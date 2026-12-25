@@ -45,6 +45,7 @@ typedef struct world {
     bool is_open;      // A sequence waits.
     bool is_forgotten; // Undo does not reach the first text.
     copy now;
+    uint32_t content; // Of `now`.
 } world;
 
 static uint32_t take(world *self) {
@@ -97,6 +98,12 @@ static bool copy_is_same(const copy *a, const copy *b) {
     return a->size == b->size && memcmp(a->text, b->text, (size_t)a->size) == 0;
 }
 
+static uint32_t content_of(const world *self) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(self->document, &info) == BLK_OK);
+    return info.content;
+}
+
 static uint64_t version_of(const world *self) {
     blk_document_info info = {.size = sizeof(info)};
     TEST_CHECK(blk_document_info_get(self->document, &info) == BLK_OK);
@@ -106,6 +113,7 @@ static uint64_t version_of(const world *self) {
 // What is true after any call.
 static void look(world *self) {
     copy_take(self, &self->now);
+    self->content = content_of(self);
     blk_selection selections[CURSORS_MAX];
     const uint32_t count = blk_editor_selections(self->editor, selections, CURSORS_MAX);
     TEST_CHECK(count > 0);
@@ -220,6 +228,11 @@ static void judge(
     TEST_CHECK(!self->is_open || result == BLK_NEEDS_TOKENS || result == BLK_BUSY ||
                (is_refused && was_open));
     if (result == BLK_OK || is_refused) TEST_CHECK(answer->text_done == 0);
+    // `now` has the text of before.
+    static copy after;
+    copy_take(self, &after);
+    TEST_CHECK(answer->is_edited == 1 || copy_is_same(&self->now, &after));
+    TEST_CHECK((answer->is_edited == 1) == (self->content != content_of(self)));
     if (result != BLK_OK && answer->text_done == 0 && !self->is_open && !was_open) {
         TEST_CHECK(version_of(self) == version);
     }
@@ -392,6 +405,10 @@ static void act_settings(world *self) {
         const blk_editor_settings settings = take_settings(self);
         const blk_result result = blk_editor_settings_set(self->editor, &settings);
         TEST_CHECK(result == BLK_OK || result == BLK_INVALID || result == BLK_BUSY);
+        blk_editor_settings now = {.size = sizeof(now)};
+        TEST_CHECK(blk_editor_settings_get(self->editor, &now) == BLK_OK);
+        TEST_CHECK(result != BLK_OK || memcmp(&now, &settings, sizeof(now)) == 0);
+        TEST_CHECK(blk_editor_settings_set(self->editor, &now) == BLK_OK);
     }
     if (kind == 2) {
         const blk_piece text = take_piece(self);

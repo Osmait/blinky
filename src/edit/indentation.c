@@ -142,7 +142,8 @@ static void indentation_lines(bk_editor *editor, const bk_moves *moves, bool to_
         if (!(to_spaces ? found.has_tab : found.has_tab_of_spaces)) continue;
         BK_ASSERT(found.bytes > 0);
         if (!indentation_line(editor, reader, line, found.bytes, to_spaces)) {
-            editor->executor.is_over = true;
+            // If it was the room of the text, the executor knows it already.
+            bk_executor_fail(&editor->executor, BK_LIMIT_FIXED);
         }
     }
 }

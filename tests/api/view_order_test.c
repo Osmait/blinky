@@ -75,7 +75,7 @@ static blk_view_hit hit_at(const view_world *self, int32_t column, int32_t row) 
 
 static void a_word_from_right_to_left(void) {
     view_world self;
-    order_open(&self, "ab " ALEF BET GIMEL " cd\nplain", BLK_VIEW_FROM_LEFT);
+    order_open(&self, "ab " ALEF BET GIMEL " cd\nplain", BLK_DIRECTION_FROM_LEFT);
     const blk_frame frame = view_world_frame(&self);
     TEST_CHECK((frame.rows[0].flags & BLK_FRAME_ROW_IS_ORDERED) != 0);
     TEST_CHECK((frame.rows[0].flags & BLK_FRAME_ROW_FROM_RIGHT) == 0);
@@ -107,7 +107,7 @@ static void a_word_from_right_to_left(void) {
 
 static void a_row_that_goes_to_the_right(void) {
     view_world self;
-    order_open(&self, ALEF "\nplain", BLK_VIEW_FROM_LEFT);
+    order_open(&self, ALEF "\nplain", BLK_DIRECTION_FROM_LEFT);
     const parts found = runs_of(&self, 1);
     TEST_CHECK(found.count == 1 && run_is(&found.runs[0], 0, 5, 0) && found.runs[0].level == 0);
     TEST_CHECK(found.runs[0].right == 5U * LETTER);
@@ -123,7 +123,7 @@ static void a_row_that_goes_to_the_right(void) {
 
 static void the_cursor_and_the_mouse(void) {
     view_world self;
-    order_open(&self, "ab " ALEF BET GIMEL " cd", BLK_VIEW_FROM_LEFT);
+    order_open(&self, "ab " ALEF BET GIMEL " cd", BLK_DIRECTION_FROM_LEFT);
     TEST_CHECK(box_at(&self, 2).left == 2U * WORLD_COLUMN && box_at(&self, 2).flags == 0);
     const blk_view_box inside = box_at(&self, 5);
     TEST_CHECK(inside.left == 5U * WORLD_COLUMN && inside.flags == BLK_BOX_IS_FROM_RIGHT);
@@ -139,7 +139,7 @@ static void the_cursor_and_the_mouse(void) {
 
 static void a_line_from_right_to_left(void) {
     view_world self;
-    order_open(&self, "abc\n" ALEF BET "\n", BLK_VIEW_FROM_RIGHT);
+    order_open(&self, "abc\n" ALEF BET "\n", BLK_DIRECTION_FROM_RIGHT);
     const blk_frame frame = view_world_frame(&self);
     // 18 columns are left of the bar.
     TEST_CHECK(frame.rows[0].start_width == 15U * LETTER && frame.rows[0].width == 18U * LETTER);
@@ -165,7 +165,7 @@ static void a_line_from_right_to_left(void) {
 
 static void a_decoration_turns_one_line(void) {
     view_world self;
-    order_open(&self, "abc\ndef", BLK_VIEW_BY_TEXT);
+    order_open(&self, "abc\ndef", BLK_DIRECTION_BY_TEXT);
     const blk_allocator allocator = app_allocator(&self.memory);
     blk_decorations *marks = NULL;
     TEST_CHECK(blk_decorations_create(&allocator, self.document, 4, &marks) == BLK_OK);
@@ -195,7 +195,7 @@ static void a_decoration_turns_one_line(void) {
 
 static void a_row_that_wraps(void) {
     view_world self;
-    order_open(&self, ALEF BET " " ALEF BET " " ALEF BET, BLK_VIEW_BY_TEXT);
+    order_open(&self, ALEF BET " " ALEF BET " " ALEF BET, BLK_DIRECTION_BY_TEXT);
     blk_view_settings settings = self.settings;
     settings.wrap = BLK_WRAP_COLUMN;
     settings.wrap_column = 3;
@@ -213,7 +213,7 @@ static void a_row_that_wraps(void) {
 // after the first question here.
 static void the_colours_come_later(void) {
     view_world self;
-    order_open(&self, "\n[\"" ALEF "\", \"" BET "\"]", BLK_VIEW_FROM_LEFT);
+    order_open(&self, "\n[\"" ALEF "\", \"" BET "\"]", BLK_DIRECTION_FROM_LEFT);
     const blk_allocator allocator = app_allocator(&self.memory);
     const blk_grammar *const grammars[] = {blk_grammar_typescript()};
     blk_languages *languages = NULL;
@@ -249,9 +249,9 @@ static void what_is_refused(void) {
     TEST_CHECK((view_world_frame(&self).rows[0].flags & BLK_FRAME_ROW_IS_ORDERED) == 0);
     TEST_CHECK(runs_of(&self, 0).count == 1);
     blk_view_settings settings = self.settings;
-    settings.direction = BLK_VIEW_FROM_RIGHT;
+    settings.direction = BLK_DIRECTION_FROM_RIGHT;
     TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_INVALID);
-    settings.direction = BLK_VIEW_BY_TEXT + 1U;
+    settings.direction = BLK_DIRECTION_BY_TEXT + 1U;
     TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_UNSUPPORTED);
     settings = self.settings;
     settings.reserved = 1;
@@ -259,7 +259,7 @@ static void what_is_refused(void) {
     blk_view_destroy(self.view);
     blk_view *other = NULL;
     blk_view_options options = view_world_options(&self);
-    self.settings.direction = BLK_VIEW_BY_TEXT;
+    self.settings.direction = BLK_DIRECTION_BY_TEXT;
     TEST_CHECK(blk_view_create(&options, &other) == BLK_INVALID);
     options = view_world_options(&self);
     options.bidi_bytes_max = options.row_bytes_max - 1U;

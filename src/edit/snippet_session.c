@@ -636,14 +636,16 @@ static void session_closing_add(bk_editor *editor, uint32_t count) {
 }
 
 // The new snippets from `first` on have room for their stops, here and in the document.
-static bool session_fits(const bk_editor *editor, uint32_t first, uint32_t count) {
+static bool session_fits(bk_editor *editor, uint32_t first, uint32_t count) {
     const bk_snippets *self = &editor->snippets;
     BK_ASSERT(first + count <= self->ones_max);
     BK_ASSERT(self->stops_count <= self->room.markers_max);
     uint64_t places = 0;
     for (uint32_t one = first; one < first + count; one += 1U) places += self->ones[one].places;
     const bk_anchors *anchors = &editor->document->anchors;
+    editor->limit = BK_LIMIT_ANCHORS;
     if (2U * places > anchors->count_max - anchors->count_used) return false;
+    editor->limit = BK_LIMIT_SNIPPET_MARKERS;
     return places <= self->room.markers_max - self->stops_count;
 }
 
@@ -860,7 +862,10 @@ bk_done bk_snippet_session_merge(bk_editor *editor, const bk_snippet_insert *ins
     if (done.result == BK_OK) {
         is_merged = !session_is_trivial(self, &self->ones[first]) &&
                     session_active(self, &fits) == count;
-        if (is_merged && !fits) done.result = BK_LIMIT_REACHED;
+        if (is_merged && !fits) {
+            editor->limit = BK_LIMIT_SNIPPET_MARKERS;
+            done.result = BK_LIMIT_REACHED;
+        }
     }
     uint32_t closing = 0;
     if (done.result == BK_OK) {

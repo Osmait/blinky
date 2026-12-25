@@ -33,6 +33,7 @@ endif()
 # Each file is written here by hand, so that a forgotten one is noticed.
 set(blinky_sources
   src/api/code_tokens.c
+  src/api/command_next.c
   src/api/colours.c
   src/api/convert.c
   src/api/decorations.c
@@ -54,11 +55,13 @@ set(blinky_sources
   src/api/brackets.c
   src/api/completion.c
   src/api/document_colours.c
+  src/api/growth.c
   src/api/editor.c
   src/api/finding.c
   src/api/layout.c
   src/api/text.c
   src/api/picks.c
+  src/api/version.c
   src/api/view.c
   src/api/view_brackets.c
   src/api/view_frame.c
@@ -273,6 +276,7 @@ set(blinky_sources
   src/text/edit.c
   src/text/followers.c
   src/text/graphemes.c
+  src/text/growers.c
   src/text/history.c
   src/text/letters.c
   src/text/marks.c

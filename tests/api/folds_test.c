@@ -85,6 +85,19 @@ static uint64_t version_of(const folds_world *self) {
     return info.version;
 }
 
+// The slow way: the first one of all of them that starts there and hides something.
+static void at_line_check(const folds_world *self, uint32_t line) {
+    blk_fold wanted = {.start_line = 0};
+    bool is_there = false;
+    for (uint32_t at = 0; !is_there && blk_folds_get(self->folds, at, &wanted) == BLK_OK; at += 1) {
+        is_there = wanted.start_line == line && wanted.end_line > line;
+    }
+    blk_fold fold = {.start_line = 77};
+    const blk_result result = blk_folds_at_line(self->folds, line, &fold);
+    TEST_CHECK(result == (is_there ? BLK_OK : BLK_NOTHING_TO_DO));
+    TEST_CHECK(is_there ? memcmp(&fold, &wanted, sizeof(fold)) == 0 : fold.start_line == 77);
+}
+
 static void what_folds_goes_out_of_the_view(void) {
     static folds_world self;
     world_open(&self, text, 0);
@@ -100,6 +113,9 @@ static void what_folds_goes_out_of_the_view(void) {
     TEST_CHECK(blk_folds_get(self.folds, 3, &fold) == BLK_INVALID);
     TEST_CHECK(blk_folds_from(self.folds, 0) == 0 && blk_folds_from(self.folds, 2) == 2);
     TEST_CHECK(blk_folds_from(self.folds, 7) == 3);
+    for (uint32_t line = 0; line < 12; line += 1) at_line_check(&self, line);
+    at_line_check(&self, UINT32_MAX);
+    TEST_CHECK(blk_folds_at_line(self.folds, 1, &fold) == BLK_OK && fold.end_line == 3);
     // The cursor in `c` goes to the end of the line that is seen.
     view_world_cursor(&self.world, 7);
     TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD, 0) == BLK_OK);
@@ -128,6 +144,7 @@ static void what_an_edit_leaves_until_the_steps(void) {
     blk_fold fold;
     TEST_CHECK(blk_folds_get(self.folds, 1, &fold) == BLK_OK);
     TEST_CHECK(fold.start_line == 1 && fold.end_line == 1);
+    TEST_CHECK(blk_folds_at_line(self.folds, 1, &fold) == BLK_NOTHING_TO_DO);
     TEST_CHECK(blk_folds_get(self.folds, 0, &fold) == BLK_OK);
     TEST_CHECK(fold.start_line == 0 && fold.end_line == 2);
     (void)steps_run(self.folds);
@@ -168,6 +185,7 @@ static void what_edits_put_out_of_order(void) {
             moved += fold.start_line < last ? 1U : 0U;
             last = fold.start_line;
         }
+        for (uint32_t line = 0; line < 12; line += 1) at_line_check(&self, line);
         world_close(&self);
     }
     TEST_CHECK(moved > 0);

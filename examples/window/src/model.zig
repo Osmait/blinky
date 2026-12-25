@@ -54,7 +54,7 @@ pub fn tell_failures() void {
 }
 
 fn tell_failure(_: ?*anyopaque, condition: [*c]const u8, path: [*c]const u8, line: u32) callconv(.c) void {
-    std.debug.print("Blinky stopped at {s}:{d}: {s}\n", .{ path, line, condition });
+    std.debug.print("Blinky {d} stopped at {s}:{d}: {s}\n", .{ c.blk_version(), path, line, condition });
 }
 
 fn now_ns() u64 {
@@ -92,7 +92,9 @@ fn release(_: ?*anyopaque, memory: ?*anyopaque, size: u64, _: u64) callconv(.c) 
 pub const allocator: c.blk_allocator = .{ .context = null, .allocate = allocate, .release = release };
 
 pub fn check(result: c.blk_result) !void {
-    if (result != c.BLK_OK) return error.Refused;
+    if (result == c.BLK_OK) return;
+    std.debug.print("Blinky said {s}\n", .{c.blk_result_name(result)});
+    return error.Refused;
 }
 
 pub fn sized(comptime T: type) T {
@@ -196,13 +198,14 @@ pub const Model = struct {
     /// How many lines stayed at the top the last time.
     sticky_count: u32 = 0,
     folds: ?*c.blk_folds = null,
+    /// By the last command that `run` ran.
+    is_edited: bool = false,
     /// How the selection grows from a word to all around it.
     growing: ?*c.blk_growing = null,
     find: Find = .{},
     help: Help = .{},
     /// What is suggested away from the cursor.
     guess: Guess = .{},
-    settings: c.blk_view_settings = undefined,
     /// How wide a letter of the font is, in pixels. Zero until it is measured.
     letter: f32 = 0,
     selections: [cursors_max]c.blk_selection = undefined,
@@ -251,19 +254,19 @@ pub const Model = struct {
         var view = sized(c.blk_view_options);
         view.allocator = allocator;
         view.editor = model.editor;
-        model.settings = sized(c.blk_view_settings);
-        view.settings = &model.settings;
-        try check(c.blk_view_settings_usual(&model.settings));
-        model.settings.flags |= c.BLK_VIEW_MEASURES_LETTERS;
-        model.settings.width = 1;
-        model.settings.height = row_height;
-        model.settings.row_height = row_height;
-        model.settings.units = units_per_pixel;
-        model.settings.narrow = 9 * units_per_pixel;
-        model.settings.wide = 2 * model.settings.narrow;
-        model.settings.control = model.settings.narrow;
-        model.settings.wrap = c.BLK_WRAP_ON;
-        model.settings.colour_lines = colour_lines_in_frame;
+        var look = sized(c.blk_view_settings);
+        view.settings = &look;
+        try check(c.blk_view_settings_usual(&look));
+        look.flags |= c.BLK_VIEW_MEASURES_LETTERS;
+        look.width = 1;
+        look.height = row_height;
+        look.row_height = row_height;
+        look.units = units_per_pixel;
+        look.narrow = 9 * units_per_pixel;
+        look.wide = 2 * look.narrow;
+        look.control = look.narrow;
+        look.wrap = c.BLK_WRAP_ON;
+        look.colour_lines = colour_lines_in_frame;
         try check(c.blk_view_create(&view, &model.view));
         try model.show_brackets();
         try model.open_folds();
@@ -402,16 +405,13 @@ pub const Model = struct {
         return false;
     }
 
-    /// Some edits of somebody else, in order, as one step of undo. The cursors stay with their text.
+    /// Some edits of somebody else, as one step of undo. The cursors stay with their text, and undo gives
+    /// them back.
     /// False if they were refused.
     pub fn edit(model: *Model, edits: []const c.blk_edit) bool {
-        var command = sized(c.blk_command);
-        command.flags = c.BLK_COMMAND_FORGETS;
-        command.edits = edits.ptr;
-        command.count = @intCast(edits.len);
         for (0..2) |_| {
-            var answer = sized(c.blk_answer);
-            const result = c.blk_document_edit(model.document, &command, &answer);
+            var answer = sized(c.blk_editor_answer);
+            const result = c.blk_editor_edit(model.editor, edits.ptr, @intCast(edits.len), &answer);
             if (result == c.BLK_OK or answer.missing_bytes == 0) return result == c.BLK_OK;
             if (!model.reserve(answer.missing_bytes)) return false;
         }
@@ -438,52 +438,13 @@ pub const Model = struct {
 
     /// Room for more text and more undo. False if there is no memory.
     pub fn reserve(model: *Model, bytes: u64) bool {
-        if (c.blk_document_reserve(model.document, bytes) != c.BLK_OK) return false;
-        model.document_grown();
-        return true;
+        return c.blk_document_reserve(model.document, bytes) == c.BLK_OK;
     }
 
-    /// Before a key has to forget the oldest undo. True if there is more room, and then
-    /// `document_grown` comes next.
-    fn reserve_ahead(model: *Model) bool {
-        if (model.room >= undo_bytes_max) return false;
-        if (c.blk_document_reserve(model.document, model.room) != c.BLK_OK) return false;
-        model.room *= 2;
-        return true;
-    }
-
-    /// For who writes without `run`, as Vim, and heard that the document is almost full.
+    /// For who heard that the document is almost full, before a key has to forget the oldest undo.
     pub fn grow_ahead(model: *Model) void {
-        if (model.reserve_ahead()) model.document_grown();
-    }
-
-    /// After `blk_document_reserve`: the colours and the folds have room for the lines of the
-    /// document as it was, so they are made again. Without memory for them, the text goes on
-    /// without colours or without folds.
-    fn document_grown(model: *Model) void {
-        model.grow_colours();
-        model.grow_folds();
-    }
-
-    /// What was folded stays so.
-    fn grow_folds(model: *Model) void {
-        const folds = model.folds orelse return;
-        var info = sized(c.blk_folds_info);
-        _ = c.blk_folds_info_get(folds, &info);
-        const gpa = std.heap.c_allocator;
-        const saved = gpa.alloc(c.blk_fold_saved, c.blk_folds_save(folds, null, 0)) catch return;
-        defer gpa.free(saved);
-        const count: u32 = @intCast(saved.len);
-        _ = c.blk_folds_save(folds, saved.ptr, count);
-        model.close_folds();
-        model.open_folds() catch return model.close_folds();
-        _ = c.blk_folds_restore(model.folds, saved.ptr, count, info.has_folded_imports);
-    }
-
-    fn grow_colours(model: *Model) void {
-        if (model.colours == null) return;
-        model.close_colours();
-        model.open_colours(model.language) catch {};
+        if (model.room >= undo_bytes_max) return;
+        if (model.reserve(model.room)) model.room *= 2;
     }
 
     pub fn close(model: *Model) void {
@@ -535,37 +496,30 @@ pub const Model = struct {
         // For this letter, or for the whole command.
         var has_waited = false;
         var has_grown = false;
-        var has_new_room = false;
-        defer if (has_new_room) model.document_grown();
+        model.is_edited = false;
         while (true) {
             var answer = sized(c.blk_editor_answer);
             const result = c.blk_editor_do(model.editor, &command, &answer);
+            if (answer.is_edited == 1) model.is_edited = true;
             if (answer.text_done > 0) {
-                command.text += answer.text_done;
-                command.text_bytes -= answer.text_done;
                 has_waited = false;
                 has_grown = false;
             }
-            if (result == c.BLK_NEEDS_WIDTHS) {
+            const next = c.blk_editor_command_next(&command, result, &answer);
+            if (next == c.BLK_NEXT_WIDTHS) {
                 model.give_widths();
-            } else if (result == c.BLK_NEEDS_TOKENS and command.flags & c.BLK_HOW_WITHOUT_TOKENS == 0) {
-                // A sequence that stays open, as a paste with its indentation, goes on from there.
-                if (answer.is_open == 1) {
-                    command = sized(c.blk_editor_command);
-                    command.kind = c.BLK_DO_SEQUENCE_CONTINUE;
-                }
+            } else if (next == c.BLK_NEXT_COLOURS) {
                 const is_ready = !has_waited and
                     c.blk_document_colours_run(model.colours, colour_lines_waited) != 0;
                 if (!is_ready) command.flags |= c.BLK_HOW_WITHOUT_TOKENS;
                 has_waited = true;
-            } else if (result != c.BLK_OK and answer.missing_bytes > 0 and !has_grown) {
+            } else if (next == c.BLK_NEXT_ROOM and !has_grown) {
                 // It is full, or a snapshot holds what could be used again.
                 const more = @max(answer.missing_bytes, model.room);
-                if (c.blk_document_reserve(model.document, more) != c.BLK_OK) return false;
+                if (!model.reserve(more)) return false;
                 has_grown = true;
-                has_new_room = true;
             } else {
-                if (answer.is_almost_full == 1 and model.reserve_ahead()) has_new_room = true;
+                if (answer.is_almost_full == 1) model.grow_ahead();
                 return result == c.BLK_OK;
             }
         }
@@ -676,27 +630,31 @@ pub const Model = struct {
     pub fn fold_at(model: *const Model, line: u32) ?c.blk_fold {
         const folds = model.folds orelse return null;
         var found: c.blk_fold = undefined;
-        if (c.blk_folds_get(folds, c.blk_folds_from(folds, line), &found) != c.BLK_OK) return null;
-        // Without its lines, the next step of the folds takes it away.
-        return if (found.start_line == line and found.end_line > line) found else null;
+        return if (c.blk_folds_at_line(folds, line, &found) == c.BLK_OK) found else null;
     }
 
     // The view ------------------------------------------------------------------------------------
 
+    pub fn view_settings(model: *const Model) c.blk_view_settings {
+        var now = sized(c.blk_view_settings);
+        std.debug.assert(c.blk_view_settings_get(model.view, &now) == c.BLK_OK);
+        return now;
+    }
+
     /// The size of the text on the screen, and the width of a letter of the font, in pixels.
     pub fn resize(model: *Model, width: u32, rows: u32, letter: f32) void {
-        var wanted = model.settings;
+        const now = model.view_settings();
+        var wanted = now;
         wanted.width = @max(width, 1);
         wanted.height = @max(rows, 1) * row_height;
         wanted.narrow = @intFromFloat(@round(letter * units_per_pixel));
         wanted.wide = 2 * wanted.narrow;
         wanted.control = wanted.narrow;
-        if (std.meta.eql(wanted, model.settings)) return;
-        if (wanted.narrow != model.settings.narrow) {
+        if (std.meta.eql(wanted, now)) return;
+        if (wanted.narrow != now.narrow) {
             c.blk_view_widths_clear(model.view);
             for (&model.letters) |*one| one.stamp = 0;
         }
-        model.settings = wanted;
         std.debug.assert(c.blk_view_settings_set(model.view, &wanted) == c.BLK_OK);
     }
 
@@ -704,14 +662,16 @@ pub const Model = struct {
     pub fn resize_as(model: *Model, other: *const Model) void {
         if (other.letter == 0 or model == other) return;
         model.letter = other.letter;
-        model.resize(other.settings.width, other.settings.height / row_height, other.letter);
+        const look = other.view_settings();
+        model.resize(look.width, look.height / row_height, other.letter);
     }
 
     /// Of the window with its gutter, before gpuzi measures it for this file.
     pub fn size_known(model: *const Model) [2]f32 {
-        if (model.letter == 0 or model.settings.width <= 1) return .{ 0, 0 };
-        const width: f32 = @floatFromInt(model.settings.width);
-        return .{ width + @import("code.zig").gutter, @floatFromInt(model.settings.height) };
+        const look = model.view_settings();
+        if (model.letter == 0 or look.width <= 1) return .{ 0, 0 };
+        const width: f32 = @floatFromInt(look.width);
+        return .{ width + @import("code.zig").gutter, @floatFromInt(look.height) };
     }
 
     pub fn rows_count(model: *Model) u32 {
@@ -747,11 +707,12 @@ pub const Model = struct {
     /// change. The screen of the view goes back to its size, which is what the keys count.
     pub fn frame(model: *Model, first: u32, end: u32) ?c.blk_frame {
         std.debug.assert(first < end);
-        var tall = model.settings;
+        const usual = model.view_settings();
+        var tall = usual;
         tall.height = @max((end - first) * row_height, tall.height);
         std.debug.assert(c.blk_view_settings_set(model.view, &tall) == c.BLK_OK);
         const made = model.frame_at(@as(u64, first) * row_height);
-        std.debug.assert(c.blk_view_settings_set(model.view, &model.settings) == c.BLK_OK);
+        std.debug.assert(c.blk_view_settings_set(model.view, &usual) == c.BLK_OK);
         return made;
     }
 
@@ -887,8 +848,9 @@ pub const Model = struct {
         const count = @min(c.blk_view_widths_missing(model.view, &letters, letters.len), letters.len);
         // There was no room for more.
         if (count == 0) c.blk_view_widths_clear(model.view);
+        const narrow = model.view_settings().narrow;
         for (letters[0..count]) |*letter| {
-            letter.width = cells_of(letter.text[0..letter.text_bytes]) * model.settings.narrow;
+            letter.width = cells_of(letter.text[0..letter.text_bytes]) * narrow;
         }
         std.debug.assert(c.blk_view_widths_set(model.view, &letters, count) == c.BLK_OK);
     }

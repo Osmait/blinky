@@ -34,23 +34,67 @@ static uint32_t bracket_tree_nodes(uint32_t items_max) {
     return nodes;
 }
 
+bk_bracket_room bk_bracket_room_create(bk_arena *arena, uint32_t items_max) {
+    BK_ASSERT(items_max > 0);
+    BK_ASSERT(items_max <= BK_BRACKET_ITEMS_MAX);
+    const uint32_t nodes_max = bracket_tree_nodes(items_max);
+    // The ones that are no leaf. There are more nodes than leaves can be.
+    const uint32_t states_max = nodes_max - (items_max / TREE_LEAF_MIN);
+    return (bk_bracket_room){
+        .nodes = bk_arena_take(arena, (uint64_t)sizeof(bk_bracket_node) * nodes_max, 64U),
+        .states = bk_arena_take(
+            arena, (uint64_t)sizeof(bk_bracket_state) * states_max, alignof(bk_bracket_state)),
+        .nodes_max = nodes_max,
+        .states_max = states_max,
+    };
+}
+
 bk_bracket_tree bk_bracket_tree_create(
     bk_arena *arena, const bk_languages *languages, uint32_t items_max) {
     BK_ASSERT(languages != NULL);
     BK_ASSERT(items_max > 0);
-    const uint32_t nodes_max = bracket_tree_nodes(items_max);
-    // The ones that are no leaf. There are more nodes than leaves can be.
-    const uint32_t states_max = nodes_max - (items_max / TREE_LEAF_MIN);
     const uint64_t drafts = (uint64_t)BK_BRACKET_BRANCH_MAX * BK_BRACKET_LEAF_MAX;
+    const bk_bracket_room room = bk_bracket_room_create(arena, items_max);
     return (bk_bracket_tree){
         .languages = languages,
-        .nodes = bk_arena_take(arena, (uint64_t)sizeof(bk_bracket_node) * nodes_max, 64U),
+        .nodes = room.nodes,
         .draft = bk_arena_take(arena, sizeof(bk_bracket_draft) * drafts, alignof(bk_bracket_draft)),
-        .states = bk_arena_take(
-            arena, (uint64_t)sizeof(bk_bracket_state) * states_max, alignof(bk_bracket_state)),
-        .states_max = states_max,
-        .nodes_max = nodes_max,
+        .states = room.states,
+        .states_max = room.states_max,
+        .nodes_max = room.nodes_max,
     };
+}
+
+void bk_bracket_tree_grow(bk_bracket_tree *tree, const bk_bracket_room *room) {
+    BK_ASSERT(room->nodes_max >= tree->nodes_max);
+    BK_ASSERT(room->states_max >= tree->states_max);
+    const uint64_t nodes_bytes = (uint64_t)sizeof(bk_bracket_node) * tree->nodes_top;
+    const uint64_t states_bytes = (uint64_t)sizeof(bk_bracket_state) * tree->states_top;
+    // The free ones too, as each one says which one is next.
+    bk_memory_allow(tree->nodes, nodes_bytes);
+    bk_memory_allow(tree->states, states_bytes);
+    bk_memory_copy(room->nodes, tree->nodes, nodes_bytes);
+    bk_memory_copy(room->states, tree->states, states_bytes);
+    tree->nodes = room->nodes;
+    tree->nodes_max = room->nodes_max;
+    tree->states = room->states;
+    tree->states_max = room->states_max;
+    bk_memory_forbid(&tree->nodes[tree->nodes_top],
+        (uint64_t)sizeof(bk_bracket_node) * (tree->nodes_max - tree->nodes_top));
+    bk_memory_forbid(&tree->states[tree->states_top],
+        (uint64_t)sizeof(bk_bracket_state) * (tree->states_max - tree->states_top));
+    uint32_t node = tree->free_first;
+    for (uint32_t left = tree->nodes_free; left > 0; left -= 1) {
+        const uint32_t next = tree->nodes[node].lead;
+        bk_memory_forbid(&tree->nodes[node], sizeof(bk_bracket_node));
+        node = next;
+    }
+    uint32_t state = tree->states_free;
+    while (state > 0) {
+        const uint32_t next = tree->states[state - 1U].depth;
+        bk_memory_forbid(&tree->states[state - 1U], sizeof(bk_bracket_state));
+        state = next;
+    }
 }
 
 // Nodes ------------------------------------------------------------------------------------------

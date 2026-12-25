@@ -54,11 +54,11 @@ function(blinky_grown_test name)
   set_tests_properties(grown_${name} PROPERTIES TIMEOUT 120
     ENVIRONMENT "${sanitizer_environment}")
 endfunction()
-foreach(part IN ITEMS actions brackets colours completion decorations diff document
+foreach(part IN ITEMS actions answer brackets colours completion decorations diff document
     document_colours echoes editor finding folds formatting given growing headings hinting indents
     many_cursors next_edit next_edit_go next_edit_show pattern picks reader scan server_tokens
-    signatures smaller sticky suggestions text view view_brackets view_frame view_guides view_items
-    view_order waiting versions)
+    settings signatures smaller sticky suggestions text view view_brackets view_frame view_guides
+    view_items view_order waiting versions)
   blinky_grown_test(api_${part}_test)
 endforeach()
 # In parts, as the test that it comes from.

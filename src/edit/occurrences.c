@@ -204,7 +204,10 @@ static bool occurrences_copy(
     const uint32_t start = occurrences_byte(text, bk_selection_first(&selection));
     const uint32_t end = occurrences_byte(text, bk_selection_last(&selection));
     BK_ASSERT(start <= end);
-    if (end - start > text->editor->occurrences.bytes_max) return false;
+    if (end - start > text->editor->occurrences.bytes_max) {
+        text->editor->limit = BK_LIMIT_FIND;
+        return false;
+    }
     *bytes = (uint32_t)bk_reader_copy(&text->reader, (bk_byte){start}, to, end - start);
     BK_ASSERT(*bytes == end - start);
     return true;
@@ -738,7 +741,9 @@ bk_result bk_occurrences_seek(bk_editor *editor, bk_occurrences_sought *sought) 
 bk_done bk_occurrences_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind >= BK_DO_ADD_NEXT_MATCH);
     BK_ASSERT(command->kind <= BK_DO_SELECT_MATCHES);
-    if (editor->occurrences.bytes_max == 0) return (bk_done){.result = BK_LIMIT_REACHED};
+    if (editor->occurrences.bytes_max == 0) {
+        return (bk_done){.result = BK_LIMIT_REACHED, .answer = {.limit = BK_LIMIT_FIND}};
+    }
     // The cursors may have followed the edit of another editor since the last call.
     bk_occurrences_check(editor);
     occurrences_text text;

@@ -3,6 +3,7 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "api/growth.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
 #include "base/app_structs.h"
@@ -18,6 +19,9 @@
 #include "rules/lexer.h"
 #include "rules/names.h"
 #include "text/document.h"
+#include "text/growers.h"
+#include "text/positions.h"
+#include "text/reader.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -64,6 +68,37 @@ static api_colours *api_colours_layout(
     return made;
 }
 
+static bk_result colours_room_take(void *context, uint64_t text_bytes_max) {
+    api_colours *made = context;
+    const bk_document *document = made->colours.document;
+    BK_ASSERT(text_bytes_max > document->limits.text_bytes_max);
+    const uint32_t usual = bk_colours_limits_usual(document->limits.text_bytes_max).lines_max;
+    const uint32_t more = bk_colours_limits_usual(text_bytes_max).lines_max - usual;
+    const bk_reader reader = bk_document_reader(document);
+    const uint32_t lines_max = made->colours.limits.lines_max;
+    // There is one state more than lines.
+    const uint32_t limit = bk_api_growth_limit(
+        lines_max, bk_line_count(&reader) + 1U, more, UINT32_MAX);
+    if (limit == lines_max) return BK_OK;
+    bk_arena arena = bk_arena_measure();
+    (void)bk_colours_states_create(&arena, limit);
+    return bk_api_growth_take(&made->growth, &made->allocator, &arena, limit);
+}
+
+static void colours_room_end(void *context, bool is_good) {
+    api_colours *made = context;
+    BK_ASSERT(made->colours.document != NULL);
+    if (!bk_api_growth_is_ready(&made->growth)) return;
+    if (is_good) {
+        bk_arena arena = bk_api_growth_arena(&made->growth);
+        const uint32_t limit = made->growth.next_max;
+        bk_colours_grow(&made->colours, bk_colours_states_create(&arena, limit), limit);
+        bk_arena_seal(&arena);
+    }
+    bk_api_growth_end(&made->growth, &made->allocator, is_good);
+    BK_ASSERT(!bk_api_growth_is_ready(&made->growth));
+}
+
 blk_result blk_document_colours_create(
     const blk_document_colours_options *options, blk_document_colours **colours) {
     BK_ASSERT(options != NULL);
@@ -92,6 +127,8 @@ blk_result blk_document_colours_create(
     made->languages = NULL;
     bk_users_use(&made->document, &bk_api_document(own.document)->users);
     bk_users_use(&made->languages, languages->users);
+    bk_api_growth_open(&made->growth, bk_api_document(own.document),
+        (bk_grower){.context = made, .prepare = colours_room_take, .finish = colours_room_end});
     BK_ASSERT(made->colours.document == bk_api_document(own.document));
     *colours = (blk_document_colours *)made;
     return BLK_OK;
@@ -101,6 +138,7 @@ void blk_document_colours_destroy(blk_document_colours *colours) {
     api_colours *made = bk_api_colours(colours);
     BK_ASSERT(made->brackets == NULL); // They go first, and so do the editors.
     BK_ASSERT(!bk_users_has_any(&made->users));
+    bk_api_growth_close(&made->growth, &made->allocator);
     bk_users_use(&made->document, NULL);
     bk_users_use(&made->languages, NULL);
     bk_app_memory_release(&made->allocator, colours, made->memory_bytes);

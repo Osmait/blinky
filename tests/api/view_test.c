@@ -72,7 +72,7 @@ static void what_is_refused(void) {
     self.settings.width = 65536;
     refused(&self, &options);
     options = view_world_options(&self);
-    self.settings.flags = 1024;
+    self.settings.flags = 2U * BLK_VIEW_KEEPS_BREAKS;
     refused_as(&self, &options, BLK_UNSUPPORTED);
     options = view_world_options(&self);
     self.settings.break_after = (blk_piece){.text = (const uint8_t *)"\xFF", .text_bytes = 1};

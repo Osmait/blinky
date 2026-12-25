@@ -123,7 +123,7 @@ static void memory_give(
 static const blk_allocator allocator = {.allocate = memory_take, .release = memory_give};
 
 _Noreturn static void fail(const char *what, blk_result result) {
-    (void)fprintf(stderr, "blinky_terminal: %s (%d)\n", what, result);
+    (void)fprintf(stderr, "blinky_terminal: %s (%s)\n", what, blk_result_name(result));
     exit(1);
 }
 
@@ -293,7 +293,6 @@ typedef struct app {
     bool save_asked;
     bool is_dragging;
     uint64_t undo_bytes; // The next reserve for undo.
-    bool has_new_room;   // The document grew, and what follows its lines did not yet.
     // Keys that came in two reads, and a paste that goes on.
     uint8_t input[INPUT_BYTES];
     uint64_t input_count;
@@ -305,7 +304,6 @@ static void widths_give(app *self);
 static void vim_follow(app *self, bool is_jump);
 static void find_follow(app *self, bool is_edited);
 static void text_changed(app *self);
-static void document_grown(app *self);
 
 static const blk_text *app_text(const app *self) {
     return blk_document_text(self->document);
@@ -350,50 +348,41 @@ static void undo_reserve(app *self) {
     if (self->undo_bytes >= UNDO_BYTES_MAX) return;
     if (blk_document_reserve(self->document, self->undo_bytes) != BLK_OK) return;
     self->undo_bytes *= 2U;
-    self->has_new_room = true;
 }
 
 // What a command lacked, and as much again for the ones after it. False if there is no such room.
 static bool room_reserve(app *self, uint64_t missing_bytes) {
     if (missing_bytes == 0) return false; // More room does not help it.
-    if (blk_document_reserve(self->document, missing_bytes * 2U) != BLK_OK &&
-        blk_document_reserve(self->document, missing_bytes) != BLK_OK) {
-        return false;
-    }
-    self->has_new_room = true;
-    return true;
+    return blk_document_reserve(self->document, missing_bytes * 2U) == BLK_OK ||
+           blk_document_reserve(self->document, missing_bytes) == BLK_OK;
 }
 
 // Tries a command until it ends, and gives it what it asks for: widths, colours or memory. Each
 // letter of the keyboard is a command of its own, so a text may go in up to one that is refused,
 // and only the ones after `text_done` are tried again.
-static blk_result run_whole(app *self, blk_editor_command rest) {
+static blk_result run_whole(app *self, blk_editor_command rest, blk_editor_answer *said) {
     bool has_waited = false; // For the colours of this letter, or of the whole command.
     bool has_grown = false;
     for (;;) {
         blk_editor_answer answer = {.size = sizeof(answer)};
         const blk_result result = blk_editor_do(self->editor, &rest, &answer);
         text_changed(self);
+        answer.is_edited |= said->is_edited; // By any of its turns.
+        *said = answer;
         if (answer.text_done > 0) {
-            rest.text += answer.text_done;
-            rest.text_bytes -= answer.text_done;
             has_waited = false;
             has_grown = false;
         }
-        if (result == BLK_NEEDS_WIDTHS) {
+        const uint32_t next = blk_editor_command_next(&rest, result, &answer);
+        if (next == BLK_NEXT_WIDTHS) {
             widths_give(self);
-        } else if (result == BLK_NEEDS_TOKENS && (rest.flags & BLK_HOW_WITHOUT_TOKENS) == 0) {
-            // A sequence that stays open, as a paste with its indentation, goes on from where it
-            // is.
-            if (answer.is_open == 1U) {
-                rest = (blk_editor_command){.size = sizeof(rest), .kind = BLK_DO_SEQUENCE_CONTINUE};
-            }
+        } else if (next == BLK_NEXT_COLOURS) {
             // The line colours go on, as far as a key may wait, and else it goes on without them.
             const bool is_ready = !has_waited &&
                                   blk_document_colours_run(self->colours, COLOUR_LINES_WAITED) != 0;
             if (!is_ready) rest.flags |= BLK_HOW_WITHOUT_TOKENS;
             has_waited = true;
-        } else if (answer.missing_bytes > 0 && !has_grown) {
+        } else if (next == BLK_NEXT_ROOM && !has_grown) {
             // It is full, or a snapshot holds what could be used again.
             if (!room_reserve(self, answer.missing_bytes)) return result;
             has_grown = true;
@@ -405,15 +394,24 @@ static blk_result run_whole(app *self, blk_editor_command rest) {
     }
 }
 
+// What a person can do about it is another thing for each limit.
+static const char *full_name(uint32_t limit_full) {
+    if (limit_full == BLK_FULL_LINE) return "A line is too long";
+    if (limit_full == BLK_FULL_SORT_LINES) return "Too many lines to sort";
+    if (limit_full == BLK_FULL_FIND) return "The selection is too long to search";
+    if (limit_full == BLK_FULL_UNDO_STEPS) return "Too many changes to undo them";
+    if (limit_full == BLK_FULL_EDITS) return "Too many changes at once";
+    return "Too much";
+}
+
 static blk_result run(app *self, const blk_editor_command *command) {
-    const uint32_t content = content_now(self);
-    const blk_result result = run_whole(self, *command);
-    if (self->has_new_room) document_grown(self);
+    blk_editor_answer said = {.size = sizeof(said)};
+    const blk_result result = run_whole(self, *command, &said);
+    const bool is_edited = said.is_edited == 1U;
     if (result == BLK_LIMIT_REACHED || result == BLK_SNAPSHOT_HOLDS_MEMORY) {
-        (void)snprintf(self->message, sizeof(self->message), "Too much");
+        (void)snprintf(self->message, sizeof(self->message), "%s", full_name(said.limit_full));
     }
     selections_read(self);
-    const bool is_edited = content_now(self) != content;
     if (is_edited) edited(self);
     if (self->find.is_open) find_follow(self, is_edited);
     return result;
@@ -644,13 +642,6 @@ static void folds_run(app *self, uint32_t kind) {
     (void)blk_folds_do(self->folds, &command);
 }
 
-// The fold that starts in a line. False if there is none, or if an edit left it with only that one.
-static bool fold_of(const app *self, uint32_t line, blk_fold *fold) {
-    const uint32_t at = blk_folds_from(self->folds, line);
-    if (blk_folds_get(self->folds, at, fold) != BLK_OK) return false;
-    return fold->start_line == line && fold->end_line > line;
-}
-
 // Find and replace -------------------------------------------------------------------------------
 
 #define LOOK_MATCH 1U
@@ -689,7 +680,6 @@ static void find_replace(app *self, uint32_t command) {
         find_step(self, true); // Nobody else edits before it ends.
         (void)blk_finding_get(box->finding, &state);
         if (state.result == BLK_OK || !room_reserve(self, state.missing_bytes)) break;
-        document_grown(self);
     }
     if (state.result != BLK_LIMIT_REACHED && state.result != BLK_SNAPSHOT_HOLDS_MEMORY) return;
     (void)snprintf(self->message, sizeof(self->message), "Too much: nothing was replaced");
@@ -1072,10 +1062,8 @@ static void proposals_accept(app *self, uint32_t at) {
         accept.values = &values;
         result = blk_completion_accept_one(help->completion, &accept, &accepted);
     }
-    // The colours are made again after it: until then it goes on with the ones that there are.
     if (result != BLK_OK && room_reserve(self, accepted.missing_bytes)) {
         result = blk_completion_accept_one(help->completion, &accept, &accepted);
-        document_grown(self);
     }
     free(edits);
     if (result != BLK_OK) {
@@ -1315,22 +1303,13 @@ static void server_settle(app *self) {
 
 // Drawing ----------------------------------------------------------------------------------------
 
-// A cell is a pixel of the view, and a row is one too.
 static void view_settings_give(app *self) {
     blk_view_settings settings = {.size = sizeof(settings)};
-    (void)blk_view_settings_usual(&settings);
-    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    (void)blk_view_settings_get(self->view, &settings);
     settings.width = self->columns > GUTTER + 1U ? self->columns - GUTTER : 1U;
     if (self->is_wrapping) settings.width += 2U; // That the view leaves free, as Monaco does.
     settings.height = self->rows - 1U;
-    settings.row_height = 1;
-    settings.narrow = 1;
-    settings.wide = 2;
-    settings.control = 1;
     settings.wrap = self->is_wrapping ? BLK_WRAP_ON : BLK_WRAP_OFF;
-    settings.columns_after = 1;
-    settings.reveal_left = 1;
-    settings.reveal_right = 1;
     (void)blk_view_settings_set(self->view, &settings);
 }
 
@@ -1577,7 +1556,7 @@ static void draw_row(app *self, drawing *now) {
     const blk_frame_row *row = &now->frame->rows[now->row];
     char number[GUTTER_BYTES] = "       ";
     blk_fold fold = {.is_collapsed = 0};
-    const bool has_fold = fold_of(self, row->line, &fold);
+    const bool has_fold = blk_folds_at_line(self->folds, row->line, &fold) == BLK_OK;
     if (row->row_in_line == 0) {
         const char *arrow = fold.is_collapsed == 1 ? "\xE2\x96\xB8" : "\xE2\x96\xBE";
         (void)snprintf(number, sizeof(number), "%6u%s", row->line + 1U, has_fold ? arrow : " ");
@@ -2407,7 +2386,6 @@ static void vim_after(app *self, uint32_t content) {
     }
     text_changed(self);
     if ((vim_state(self).flags & BLK_VIM_STATE_ALMOST_FULL) != 0) undo_reserve(self);
-    if (self->has_new_room) document_grown(self);
     selections_read(self);
     if (content_now(self) != content) edited(self);
 }
@@ -2683,7 +2661,7 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
     blk_fold fold;
     const uint32_t line = (uint32_t)line_of(self, hit.place);
     while (is_gutter && folds_step(self)) continue;
-    if (is_gutter && !is_drag && fold_of(self, line, &fold)) {
+    if (is_gutter && !is_drag && blk_folds_at_line(self->folds, line, &fold) == BLK_OK) {
         const blk_folds_press press = {.size = sizeof(press),
             .line = line,
             .where = BLK_FOLDS_PRESS_ICON,
@@ -3104,40 +3082,23 @@ static void folds_open(app *self) {
     if (result != BLK_OK) fail("cannot make the folds", result);
 }
 
-// After `blk_document_reserve`: what has room for the lines of the document as it was is made
-// again. What was folded stays so.
-static void document_grown(app *self) {
-    self->has_new_room = false;
-    if (self->colours != NULL) {
-        (void)blk_editor_colours_set(self->editor, NULL);
-        blk_document_colours_destroy(self->colours);
-        colours_open(self);
-    }
-    blk_folds_info info = {.size = sizeof(info)};
-    (void)blk_folds_info_get(self->folds, &info);
-    const uint32_t count = blk_folds_save(self->folds, NULL, 0);
-    blk_fold_saved *saved = grow(NULL, (uint64_t)(count + 1U) * sizeof(*saved));
-    (void)blk_folds_save(self->folds, saved, count);
-    blk_folds_destroy(self->folds);
-    (void)blk_editor_indents_set(self->editor, NULL);
-    blk_document_indents_destroy(self->indents);
-    folds_open(self);
-    (void)blk_folds_restore(self->folds, saved, count, info.has_folded_imports);
-    free(saved);
-}
-
+// A cell is a pixel of the view, and a row is one too.
 static void view_open(app *self) {
     blk_view_options options = {
         .size = sizeof(options), .allocator = allocator, .editor = self->editor};
     blk_view_settings settings = {.size = sizeof(settings)};
     options.settings = &settings;
     (void)blk_view_settings_usual(&settings);
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
     settings.width = 1;
     settings.height = 1;
     settings.row_height = 1;
     settings.narrow = 1;
     settings.wide = 2;
     settings.control = 1;
+    settings.columns_after = 1;
+    settings.reveal_left = 1;
+    settings.reveal_right = 1;
     const blk_result result = blk_view_create(&options, &self->view);
     if (result != BLK_OK) fail("cannot make the view", result);
     view_settings_give(self);

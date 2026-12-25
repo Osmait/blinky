@@ -43,6 +43,36 @@ uint32_t bk_bracket_pairs_usual(uint64_t text_bytes) {
     return count < BK_BRACKET_ITEMS_MAX ? (uint32_t)count : BK_BRACKET_ITEMS_MAX;
 }
 
+static uint32_t pairs_pending_max(uint32_t brackets_max) {
+    BK_ASSERT(brackets_max > 0);
+    BK_ASSERT(brackets_max <= BK_BRACKET_ITEMS_MAX);
+    if (brackets_max < BK_BRACKET_PENDING_MIN) return BK_BRACKET_PENDING_MIN;
+    return brackets_max < BK_BRACKET_PENDING_MAX ? brackets_max : BK_BRACKET_PENDING_MAX;
+}
+
+bk_bracket_pairs_room bk_bracket_pairs_room_create(bk_arena *arena, uint32_t brackets_max) {
+    BK_ASSERT(arena != NULL);
+    BK_ASSERT(brackets_max > 0);
+    return (bk_bracket_pairs_room){
+        .tree = bk_bracket_room_create(arena, brackets_max),
+        .pending = bk_stretches_create(arena, pairs_pending_max(brackets_max)),
+    };
+}
+
+void bk_bracket_pairs_grow(bk_bracket_pairs *pairs, const bk_bracket_pairs_room *room) {
+    BK_ASSERT(room->pending.count_max >= pairs->pending.count_max);
+    BK_ASSERT(!pairs->tree.is_cut);
+    bk_bracket_tree_grow(&pairs->tree, &room->tree);
+    bk_stretches pending = room->pending;
+    bk_stretches_clear(&pending, pairs->pending.total);
+    const uint32_t count = bk_stretches_count(&pairs->pending);
+    for (uint32_t at = 0; at < count; at += 1) {
+        bk_stretches_add(&pending, bk_stretches_at(&pairs->pending, at));
+    }
+    pairs->pending = pending;
+    pairs->is_full = false;
+}
+
 bk_bracket_pairs bk_bracket_pairs_create(
     bk_arena *arena, const bk_languages *languages, uint32_t brackets_max) {
     BK_ASSERT(languages != NULL);
@@ -52,16 +82,13 @@ bk_bracket_pairs bk_bracket_pairs_create(
         const uint32_t size = bk_bracket_kind_at(languages, kind)->size;
         if (size > text_max) text_max = size;
     }
-    uint32_t pending_max = brackets_max < BK_BRACKET_PENDING_MAX ? brackets_max
-                                                                 : BK_BRACKET_PENDING_MAX;
-    if (pending_max < BK_BRACKET_PENDING_MIN) pending_max = BK_BRACKET_PENDING_MIN;
     return (bk_bracket_pairs){
         .tree = bk_bracket_tree_create(arena, languages, brackets_max),
         .languages = languages,
         .text_max = text_max,
         .language = BK_INDEX_NONE,
         .document = NULL,
-        .pending = bk_stretches_create(arena, pending_max),
+        .pending = bk_stretches_create(arena, pairs_pending_max(brackets_max)),
         .line = bk_arena_take(arena, BK_LINE_BYTES_MAX, 1),
     };
 }

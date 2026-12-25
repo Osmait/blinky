@@ -24,3 +24,22 @@ typedef enum bk_result {
     /// has. Nothing changed (D8).
     BK_NEEDS_WIDTHS = -9,
 } bk_result;
+
+/// Which limit refused a command, as BLK_FULL_ of the app.
+typedef enum bk_limit {
+    BK_LIMIT_NONE,
+    BK_LIMIT_FIXED, // Nobody can make it larger.
+    BK_LIMIT_TEXT,
+    BK_LIMIT_UNDO_STEPS,
+    BK_LIMIT_ANCHORS,
+    BK_LIMIT_EDITS,
+    BK_LIMIT_EDITS_TEXT,
+    BK_LIMIT_LINE,
+    BK_LIMIT_SORT_LINES,
+    BK_LIMIT_FIND,
+    BK_LIMIT_SNIPPET_MARKERS,
+    BK_LIMIT_SNIPPET_TEXT,
+    BK_LIMIT_SNIPPET_EDITS,
+    BK_LIMIT_OTHER_EDITS,
+    BK_LIMIT_AUTHOR,
+} bk_limit;

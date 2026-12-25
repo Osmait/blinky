@@ -23,9 +23,8 @@ The model is libghostty-vt.
 - **First app:** gpuzi, through a separate package. **Second:** the native client of atomis.
 - **Not in the core:** drawing, fonts, windows, threads, timers, processes, files and network.
 
-**Four large features come last:** bidirectional layout, collaborative editing, files larger than memory, and the
-AI edit suggestions of Monaco beyond plain ghost text. The first plan left them for after 1.0. On December 25,
-2026 the owner chose to do them before: `docs/FUTURE.md` has them.
+**Large features before 1.0:** text from right to left is done (`docs/adr/0016-text-from-right-to-left.md`), and so are editing
+together (ADR 0018) and the AI edit suggestions of Monaco (ADR 0019). Files larger than memory are left. `docs/FUTURE.md` has them.
 
 ## 2. What changes from the research
 
@@ -435,7 +434,7 @@ On December 25, 2026. A version number comes out when all the phases before it a
 | 5a, 5b, 5c | Closed on December 23, 2026: their criteria pass. Version 0.8 has all of them | Nothing |
 | 6 | The editor is written: `examples/window/`, over gpuzi | G6.1, a week of the owner with it. G6.2 is met: `docs/benchmarks/phase-6.md` |
 | 7 | Started: Vim, in `modules/vim/` and in `examples/window/` | G7.1 to G7.3 |
-| 8 | Started: the package for the web, the guide of `docs/guide/`, and a review of the API (`docs/api-1.0.md`) | Phases 6 and 7, what the owner takes of the review, and the owner |
+| 8 | Started: the package for the web, the guide of `docs/guide/`, and a review of the API (`docs/api-1.0.md`), with the eight helpers that it asked for (ADR 0020) | Phases 6 and 7, what the owner takes of the review, and the owner |
 | 9 | Started on December 25, 2026. The rest of the AI suggestions of Monaco is done: an edit away from the cursor is shown in the nine ways of Monaco, with no difference in 8,426 recorded answers, and `examples/window` uses it (`docs/budgets/next-edit.md`, ADR 0019). Editing together is done: `modules/together/`, with its goals in `docs/budgets/together.md` (ADR 0018). Text from right to left is done in the core, with two goals of speed not met yet (`docs/budgets/bidi.md`, ADR 0016) | Files larger than memory, of the features of `docs/FUTURE.md` |
 
 What was measured for each criterion of phases 2b to 5c is in `docs/criteria.md`.
@@ -505,6 +504,8 @@ time is explained in writing.
 | tree-sitter up to date after a key in C, in another thread | 3.4 ms p95 at 1 MiB | ≤ 5 ms p95 at 1 MiB. **Not met:** 13 to 53 ms with real code, and the owner closed phase 4 so |
 | Monarch in a line of up to 1,000 letters | Does not apply | ≤ 100 µs p99 |
 | Monarch in a whole file of 100 MiB | Does not apply | ≤ 10 s, in steps |
+| Text in two directions, when it is on | Does not apply | The runs of a row of 120 letters in ≤ 10 µs p50, and a key with its frame in Hebrew in ≤ 100 µs p99. When it is off, a frame runs less than 5% more instructions. `docs/budgets/bidi.md` |
+| Editing together, when it is on | Does not apply | A key ≤ 1 µs more at p50 and ≤ 5 µs at p99. Joining 10,000 edits with 10,000 of one's own in ≤ 50 ms. `docs/budgets/together.md` |
 
 The figures of a frame go from less to more: E1 is the view alone (100 µs), and G4.2 and G6.2 are the whole core
 with every feature on (1 ms).

@@ -30,6 +30,9 @@ extern "C" {
 #define BLK_VERSION_MAJOR 0
 #define BLK_VERSION_MINOR 8
 #define BLK_VERSION_PATCH 0
+// The three in one number, to compare: 1002003 is the version 1.2.3.
+#define BLK_VERSION                                                                                \
+    ((BLK_VERSION_MAJOR * 1000000U) + (BLK_VERSION_MINOR * 1000U) + BLK_VERSION_PATCH)
 
 // Results -----------------------------------------------------------------------------------------
 
@@ -119,12 +122,14 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
 // that was made for it is alive: an editor, colours, brackets, decorations.
 blk_result blk_document_destroy(blk_document *document);
 
-// **Allocates**, once. Room for so many bytes more. Nothing that was there moves. It can be done 31
-// times, and `missing_bytes` asks for more each time, so a document can grow to some 3.6 GiB.
-// The colours, the brackets and the indentation of the document do not grow with it: when they are
-// made without a limit, they have room for the lines of a text as long as the document may be then.
-// After this, an app makes them again, with the folds, which need the indentation. Until then, the
-// lines without room have no colours, no brackets and no folds.
+// **Allocates**: once for the text, and once for each one of its colours, its brackets and its
+// indentation, with the allocator that each one has. Room for so many bytes more, and in those
+// three for the lines and the brackets that may come with them, also if the app chose their limit.
+// What was known stays so, and what was folded too: an app does nothing else. All of them grow or
+// none does: with BLK_OUT_OF_MEMORY nothing changed. One that `is_full` gets room for the lines
+// that the text has, and twice as many brackets.
+// It can be done 31 times, and `missing_bytes` asks for more each time, so a document can grow to
+// some 3.6 GiB.
 blk_result blk_document_reserve(blk_document *document, uint64_t text_bytes);
 
 #define BLK_NEWLINE_LF 0U
@@ -508,6 +513,14 @@ typedef void (*blk_failure_handler)(
 // For the whole process. Call it before anything else. NULL removes it.
 void blk_failure_handler_set(blk_failure_handler handler, void *context);
 
+// BLK_VERSION of the library that is running, which may be newer than this header. Any thread may
+// ask for it.
+uint32_t blk_version(void);
+
+// "BLK_INVALID" for BLK_INVALID, to write it in a log, or "unknown". It is never NULL, and it lives
+// as long as the library. Any thread may ask for it.
+const char *blk_result_name(blk_result result);
+
 // The size of each struct and the place of each field, as JSON, for languages that cannot read this
 // file. The ones that load a library while they run use the target `blinky_shared` of CMake.
 // Copies as much as fits, and answers how many bytes it has. `buffer` may be NULL.
@@ -716,6 +729,9 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
 void blk_editor_destroy(blk_editor *editor);
 
 blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings *settings);
+// The ones that it has now, as they were given: what was zero is zero. To change one of them, the
+// app gets them, changes it and gives them back. The app fills `size` first.
+blk_result blk_editor_settings_get(const blk_editor *editor, blk_editor_settings *settings);
 
 // The language of its text, for words, indentation, pairs and comments. `languages` may be NULL
 // for none, whatever `language` is, and else lives longer than the editor.
@@ -835,12 +851,30 @@ typedef struct blk_copied {
 // nothing.
 uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copied_max);
 
+// `limit_full` of `blk_editor_answer`: which limit refused a command with BLK_LIMIT_REACHED. Only
+// the first one that was found: with that one larger, there may be another.
+#define BLK_FULL_NONE 0U             // It was refused by none, or it was done.
+#define BLK_FULL_FIXED 1U            // The same for everybody, as the steps of a snippet.
+#define BLK_FULL_TEXT 2U             // `text_bytes_max` of the document: see `missing_bytes`.
+#define BLK_FULL_UNDO_STEPS 3U       // `undo_steps_max` of the document.
+#define BLK_FULL_ANCHORS 4U          // `anchors_max` of the document.
+#define BLK_FULL_EDITS 5U            // `edits_max` of the editor, as all of the next ones.
+#define BLK_FULL_EDITS_TEXT 6U       // `text_bytes_max`.
+#define BLK_FULL_LINE 7U             // `line_bytes_max`.
+#define BLK_FULL_SORT_LINES 8U       // `sort_lines_max`.
+#define BLK_FULL_FIND 9U             // `find_bytes_max`.
+#define BLK_FULL_SNIPPET_MARKERS 10U // `snippet_markers_max`.
+#define BLK_FULL_SNIPPET_BYTES 11U   // `snippet_bytes_max`.
+#define BLK_FULL_SNIPPET_EDITS 12U   // `snippet_edits_max`.
+#define BLK_FULL_OTHER_EDITS 13U     // `edits_max` of `blk_suggestions_options`.
+#define BLK_FULL_AUTHOR 14U          // What `blk_document_author_set` gave has no room.
+
 // What a command did.
 typedef struct blk_editor_answer {
     uint32_t size;             // sizeof(blk_editor_answer)
     uint32_t cursors_left_out; // Over the limit of cursors.
     // With BLK_LIMIT_REACHED from the document, or BLK_SNAPSHOT_HOLDS_MEMORY: how much to reserve.
-    // Zero if it is another limit, and then more memory does not help.
+    // Zero if it is another limit, which `limit_full` says, and then more memory does not help.
     uint64_t missing_bytes;
     uint32_t undo_forgotten; // Of the document, as `blk_answer`.
     uint32_t is_almost_full;
@@ -856,6 +890,10 @@ typedef struct blk_editor_answer {
     // The transforms of a snippet whose text does not fit. The rest of the command was done.
     uint32_t transforms_left_out;
     uint32_t reserved; // Zero.
+    // 1 if the text is another one than before the call: `content` of `blk_document_info` changed.
+    // Also when it is not BLK_OK, as after a part of a text that was typed.
+    uint32_t is_edited;
+    uint32_t limit_full; // With BLK_LIMIT_REACHED: BLK_FULL_..., which one. Else zero.
 } blk_editor_answer;
 
 // The selections, which have to be places of the text. `answer` may be NULL. BLK_BUSY, and nothing
@@ -1090,6 +1128,31 @@ typedef struct blk_editor_command {
 blk_result blk_editor_do(
     blk_editor *editor, const blk_editor_command *command, blk_editor_answer *answer);
 
+// What the app does before it runs the command again.
+#define BLK_NEXT_END 0U     // Nothing goes next: the result says how it went.
+#define BLK_NEXT_WIDTHS 1U  // Gives the widths of `blk_view_widths_missing`.
+#define BLK_NEXT_COLOURS 2U // Colours more lines, up to `line_needed`, or stops waiting for them.
+#define BLK_NEXT_ROOM 3U    // Reserves `missing_bytes` or more, or leaves it.
+
+// After `blk_editor_do`: changes the command to the one that goes next, and says BLK_NEXT_... An
+// app has a loop around both, until BLK_NEXT_END. What is left is only the text after `text_done`,
+// and after `is_open` it is BLK_DO_SEQUENCE_CONTINUE. The app decides how long a key waits: when it
+// does not wait for colours any more, it adds BLK_HOW_WITHOUT_TOKENS to `flags`.
+uint32_t blk_editor_command_next(
+    blk_editor_command *command, blk_result result, const blk_editor_answer *answer);
+
+// Edits of the app or of a server, as `executeEdits` of Monaco, in any order and with the places of
+// the text as it is now. They are one step of undo, and each cursor goes with its text. With
+// `blk_document_edit` it does too, but only from here does undo give back the cursors that there
+// were, to an editor with the focus (`blk_editor_focus_set`).
+//
+// BLK_INVALID if two of them overlap, or if a text is one of the same document. BLK_NOTHING_TO_DO
+// if they change nothing, or if the editor is read-only: then an app uses `blk_document_edit`.
+// BLK_LIMIT_REACHED with more than `edits_max` of the editor. BLK_BUSY while a sequence waits. With
+// any result but BLK_OK, the text is as it was. `answer` may be NULL.
+blk_result blk_editor_edit(
+    blk_editor *editor, const blk_edit *edits, uint32_t count, blk_editor_answer *answer);
+
 // A text that somebody types with the keyboard and that the app writes by itself, with
 // `blk_document_edit` and `blk_editor_select`, as `blinky_vim` does in Insert mode. What it does
 // between the two calls is for the proposals, the arguments and the format what BLK_DO_TYPE with
@@ -1181,9 +1244,9 @@ blk_result blk_editor_snippet_option(blk_editor *editor, uint32_t index, blk_pie
 typedef struct blk_document_colours blk_document_colours;
 
 typedef struct blk_document_colours_options {
-    uint32_t size; // sizeof(blk_document_colours_options)
-    uint32_t
-        lines_max; // Lines after it are plain. Zero is one for each 8 bytes of room, and 1,000.
+    uint32_t size;          // sizeof(blk_document_colours_options)
+    uint32_t lines_max;     // Lines after it are plain. Zero is one for each 8 bytes of room, and
+                            // 1,000. `blk_document_reserve` adds more, here and in the two below.
     uint32_t command_lines; // That one command may colour: 1,000.
     uint32_t language;      // Or BLK_LANGUAGE_UNKNOWN.
     blk_allocator allocator;
@@ -1615,11 +1678,14 @@ typedef struct blk_view blk_view;
 // A screen reader reads a text that is almost all long lines: they wrap, unless an override says
 // something.
 #define BLK_VIEW_IS_FOR_LONG_LINES 512U
+// The letters of `break_before` and `break_after` stay as they are in the view, and the two are
+// NULL. Not when it is made.
+#define BLK_VIEW_KEEPS_BREAKS 1024U
 
 // To which side the lines go that no decoration speaks of (`BLK_DECORATION_FROM_RIGHT`).
-#define BLK_VIEW_FROM_LEFT 0U // As in Monaco.
-#define BLK_VIEW_FROM_RIGHT 1U
-#define BLK_VIEW_BY_TEXT 2U // The one of the first letter of the line that has one.
+#define BLK_DIRECTION_FROM_LEFT 0U // As in Monaco.
+#define BLK_DIRECTION_FROM_RIGHT 1U
+#define BLK_DIRECTION_BY_TEXT 2U // The one of the first letter of the line that has one.
 
 // `blk_view_settings_usual` gives the ones of Monaco, and the app fills `size` first, as with any
 // answer. The app gives the size of the screen, and the ones of a row and of the letters, which
@@ -1658,7 +1724,7 @@ typedef struct blk_view_settings {
     // Monaco. They are copied.
     blk_piece break_before;
     blk_piece break_after;
-    uint32_t direction; // BLK_VIEW_FROM_LEFT or another. It needs `bidi_bytes_max`.
+    uint32_t direction; // BLK_DIRECTION_FROM_LEFT or another. It needs `bidi_bytes_max`.
     uint32_t reserved;
 } blk_view_settings;
 
@@ -1715,6 +1781,9 @@ void blk_view_destroy(blk_view *view);
 
 // Another size, another font or another option. The text that was on the screen stays there.
 blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settings);
+// The ones that it has now, as they were given, to change one of them. If its break letters are of
+// the app, they have BLK_VIEW_KEEPS_BREAKS: the view knows the letters and not their text.
+blk_result blk_view_settings_get(const blk_view *view, blk_view_settings *settings);
 
 // The decorations of its document that it paints, or NULL for none.
 blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations);
@@ -1744,6 +1813,8 @@ typedef struct blk_bracket_looks {
 
 // The looks of the brackets of `blk_editor_brackets_set`, or NULL for none.
 blk_result blk_view_brackets_set(blk_view *view, const blk_bracket_looks *looks);
+// The ones that it has now. All zero for none.
+blk_result blk_view_brackets_get(const blk_view *view, blk_bracket_looks *looks);
 
 typedef struct blk_view_info {
     uint32_t size;                 // sizeof(blk_view_info)
@@ -2371,6 +2442,17 @@ void blk_document_indents_destroy(blk_document_indents *indents);
 // what it touches, so later there is nearly always nothing to do.
 uint32_t blk_document_indents_run(blk_document_indents *indents, uint32_t lines);
 
+typedef struct blk_document_indents_info {
+    uint32_t size;        // sizeof(blk_document_indents_info)
+    uint32_t lines_known; // How these lines start, the first ones, is known.
+    uint32_t lines_max;   // The ones after these have no room.
+    uint32_t is_full;     // 1 if the lines after the known ones have none. `blk_document_reserve`
+                          // makes room for them.
+} blk_document_indents_info;
+
+blk_result blk_document_indents_info_get(
+    const blk_document_indents *indents, blk_document_indents_info *info);
+
 // Another language of the same ones.
 blk_result blk_document_indents_language_set(blk_document_indents *indents, uint32_t language);
 
@@ -2407,6 +2489,8 @@ void blk_folds_destroy(blk_folds *folds);
 
 // With another limit, or when they are turned off or on, all of them are forgotten, as in Monaco.
 blk_result blk_folds_settings_set(blk_folds *folds, uint32_t flags, uint32_t limit);
+// The flags that they have now. `limit` may be NULL.
+uint32_t blk_folds_settings_get(const blk_folds *folds, uint32_t *limit);
 
 #define BLK_FOLDS_DONE 0U         // Until the text changes.
 #define BLK_FOLDS_MORE 1U         // There are more steps.
@@ -2528,9 +2612,12 @@ typedef struct blk_fold {
 // Only while `is_stale` they are as an edit left them: one may have a single line, which hides
 // nothing, start where another one does, or be after one that starts later.
 blk_result blk_folds_get(const blk_folds *folds, uint32_t at, blk_fold *fold);
-// The number of the first one that starts at a line or after it, or how many there are. For the
-// arrows of the rows on the screen. It is zero if an edit left them out of order.
+// The number of the first one that starts at a line or after it, or how many there are, to go over
+// the ones of some lines. It is zero if an edit left them out of order.
 uint32_t blk_folds_from(const blk_folds *folds, uint32_t line);
+// The one that starts in a line and hides some other, as for the arrow of a row on the screen and
+// for a click on it, at any moment. BLK_NOTHING_TO_DO if there is none, and `*fold` stays.
+blk_result blk_folds_at_line(const blk_folds *folds, uint32_t line, blk_fold *fold);
 
 // One that is folded or was made by hand, to keep it from one session to the next.
 typedef struct blk_fold_saved {
@@ -2588,6 +2675,7 @@ void blk_picks_destroy(blk_picks *picks);
 // Another way to select forgets all of them, as each way remembers another thing. The same one
 // changes nothing.
 blk_result blk_picks_selection_set(blk_picks *picks, uint32_t selection);
+uint32_t blk_picks_selection_get(const blk_picks *picks);
 
 // One, as it is saved.
 typedef struct blk_pick {
@@ -2687,6 +2775,9 @@ void blk_completion_destroy(blk_completion *completion);
 // Closes what is open.
 blk_result blk_completion_settings_set(
     blk_completion *completion, const blk_completion_settings *settings);
+// The ones that they have now, to change one of them. It closes nothing.
+blk_result blk_completion_settings_get(
+    const blk_completion *completion, blk_completion_settings *settings);
 
 // The sources of the app are the numbers from 0 to `count - 1`, and these are the letters that open
 // each one: `triggerCharacters`. BLK_LIMIT_REACHED, and nothing changes, if there are too many.
@@ -3000,6 +3091,7 @@ blk_result blk_formatting_create(
     const blk_formatting_options *options, blk_formatting **formatting);
 void blk_formatting_destroy(blk_formatting *formatting);
 
+uint32_t blk_formatting_flags_get(const blk_formatting *formatting);
 // These two drop what was asked.
 blk_result blk_formatting_flags_set(blk_formatting *formatting, uint32_t flags);
 // `autoFormatTriggerCharacters`: the letters after which the server wants to format. More than 64
@@ -3063,6 +3155,7 @@ void blk_signatures_destroy(blk_signatures *signatures);
 
 // Without BLK_SIGNATURES_AUTOMATIC they are closed.
 blk_result blk_signatures_flags_set(blk_signatures *signatures, uint32_t flags);
+uint32_t blk_signatures_flags_get(const blk_signatures *signatures);
 
 // The letters that open them, and the ones that only ask again: `triggerCharacters` and
 // `retriggerCharacters`. They are closed. BLK_LIMIT_REACHED, and nothing changes, if there are more
@@ -3914,6 +4007,8 @@ void blk_growing_destroy(blk_growing *growing);
 // from the selections that there are. They look at the brackets of `blk_editor_brackets_set` too.
 // NULL before it is destroyed. BLK_INVALID if it is for fewer cursors than the editor may have.
 blk_result blk_editor_growing_set(blk_editor *editor, blk_growing *growing, uint32_t flags);
+// Its BLK_GROW_... flags.
+uint32_t blk_editor_growing_get(const blk_editor *editor);
 
 // The lines that stay at the top ------------------------------------------------------------------
 

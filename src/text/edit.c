@@ -559,13 +559,19 @@ static bk_result author_room(bk_document *document, const bk_edit_batch *batch, 
     if (!batch->of_others) {
         const bk_result result = bk_author_fits(document, batch->edits, batch->count, more->changes,
             more->text_bytes, more->deleted_bytes);
-        if (result != BK_OK) return result;
+        if (result != BK_OK) {
+            answer->limit = BK_LIMIT_AUTHOR;
+            return result;
+        }
         const bool is_empty = room->changes == more->changes;
         uint32_t records = is_empty ? 0U : bk_author_records(document, batch->continues);
         // The ones that come next forget nothing either.
         if (!batch->forgets) records += more->changes;
         const uint32_t kept = records_kept(document, batch->continues, batch->forgets);
-        if (records > document->history.count_max - kept) return BK_LIMIT_REACHED;
+        if (records > document->history.count_max - kept) {
+            answer->limit = BK_LIMIT_UNDO_STEPS;
+            return BK_LIMIT_REACHED;
+        }
     }
     const bk_room needed = {
         .text_bytes = room->text_bytes, .changes = room->changes, .more = room->more};
@@ -609,7 +615,10 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
         const bool has_trees = trees.now + more.trees <= room->trees_moved;
         if (turn > 0 && records + more.changes <= room->records && has_trees) break;
         // More memory does not help, and the answer has no missing bytes.
-        if (records + records_next > document->history.count_max - kept) return BK_LIMIT_REACHED;
+        if (records + records_next > document->history.count_max - kept) {
+            answer->limit = BK_LIMIT_UNDO_STEPS;
+            return BK_LIMIT_REACHED;
+        }
         room->records = records + more.changes;
         room->trees = (turn > 0 ? trees.most : trees.now) + more.trees;
         room->trees_moved = trees_moved(document, trees) + more.trees;
@@ -654,6 +663,7 @@ bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_a
     if (document->is_locked) return BK_BUSY;
     // More memory does not help, and the answer has no missing bytes.
     if (all->records > document->history.count_max - bk_room_kept(document)) {
+        answer->limit = BK_LIMIT_UNDO_STEPS;
         return BK_LIMIT_REACHED;
     }
     document->edits_ready = 0;
@@ -663,7 +673,10 @@ bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_a
     if (bk_author_is_on(document)) {
         const bk_result fits = bk_author_fits(
             document, NULL, 0, all->changes, all->text_bytes, all->deleted_bytes);
-        if (fits != BK_OK) return fits;
+        if (fits != BK_OK) {
+            answer->limit = BK_LIMIT_AUTHOR;
+            return fits;
+        }
         room = (bk_room){.text_bytes = all->text_bytes, .changes = all->changes, .more = all->more};
     }
     const bk_result result = bk_room_make(document, &room, answer);
@@ -796,7 +809,10 @@ bk_result bk_document_newline_set(
     if (document->is_locked) return BK_BUSY;
     if (document->newline_is_pair == is_pair) return BK_OK;
     bk_history *history = &document->history;
-    if (records_kept(document, continues, false) == history->count_max) return BK_LIMIT_REACHED;
+    if (records_kept(document, continues, false) == history->count_max) {
+        answer->limit = BK_LIMIT_UNDO_STEPS;
+        return BK_LIMIT_REACHED;
+    }
     bk_room_tidy(document, 1);
     bk_history_forget_redo(history);
     bk_room_make_records(document, 1, answer);
@@ -963,6 +979,11 @@ static bk_result records_room(
     return bk_room_make(document, &room, answer);
 }
 
+// The author has no room to undo, or the text of the document has not.
+static bk_limit author_limit(const bk_answer *answer) {
+    return answer->missing_bytes > 0 ? BK_LIMIT_TEXT : BK_LIMIT_AUTHOR;
+}
+
 // Undo and redo with an author, who writes them with commands of their own.
 static bk_result author_go(
     bk_document *document, uint32_t count, uint32_t flags, bk_answer *answer) {
@@ -979,6 +1000,7 @@ static bk_result author_go(
     if (gathers) bk_document_gather(document, false);
     if (result != BK_OK) {
         BK_ASSERT(document->version == version);
+        answer->limit = author_limit(answer);
         return result;
     }
     answer->missing_bytes = 0;
@@ -1014,6 +1036,7 @@ bk_result bk_document_undo_room(bk_document *document, bool is_redo, bk_answer *
         const uint32_t flags = BK_AUTHOR_ONLY_ROOM | (is_redo ? BK_AUTHOR_REDO : 0U);
         const bk_result asked = bk_author_undo(document, count, flags, &answer->missing_bytes);
         if (asked == BK_OK) answer->missing_bytes = 0;
+        if (asked != BK_OK) answer->limit = author_limit(answer);
         return asked;
     }
     const uint32_t first = is_redo ? history->undo_count : history->undo_count - count;

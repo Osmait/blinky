@@ -108,3 +108,16 @@ bool bk_api_range_is_good(const bk_document *document, uint64_t start, uint64_t 
     BK_ASSERT(end <= UINT32_MAX);
     return bk_reader_is_place(&reader, start) && bk_reader_is_place(&reader, end);
 }
+
+blk_result bk_api_edits_check(
+    const bk_document *document, const blk_edit *edits, uint32_t count, uint32_t flags) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(edits != NULL || count == 0);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const blk_edit *one = &edits[index];
+        if ((one->flags & ~flags) != 0 || one->reserved != 0) return BLK_UNSUPPORTED;
+        if (!bk_api_range_is_good(document, one->start, one->end)) return BLK_INVALID;
+        if (!bk_api_text_is_good(one->text, one->text_bytes)) return BLK_INVALID;
+    }
+    return BLK_OK;
+}

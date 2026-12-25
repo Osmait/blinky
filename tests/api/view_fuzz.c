@@ -461,6 +461,12 @@ static void act_view(world *self) {
         const blk_view_settings settings = take_settings(self);
         TEST_CHECK(blk_view_settings_set(self->view, &settings) == BLK_OK);
         self->settings = settings;
+        blk_view_settings now = {.size = sizeof(now)};
+        TEST_CHECK(blk_view_settings_get(self->view, &now) == BLK_OK);
+        now.flags &= ~BLK_VIEW_KEEPS_BREAKS;
+        now.break_before = settings.break_before;
+        now.break_after = settings.break_after;
+        TEST_CHECK(memcmp(&now, &settings, sizeof(now)) == 0);
     }
     if (kind == 1) (void)blk_view_scroll_set(self->view, (uint64_t)take(self) * 9U, take(self));
     if (kind == 2) {

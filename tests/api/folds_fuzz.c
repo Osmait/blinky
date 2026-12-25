@@ -87,6 +87,19 @@ static uint32_t lines_of(const world *self) {
     return (uint32_t)lines;
 }
 
+// The first one that starts at a line and hides something, looking at all of them.
+static void at_line_check(const world *self, uint32_t line) {
+    blk_fold wanted = {.start_line = 0};
+    bool is_there = false;
+    for (uint32_t at = 0; !is_there && blk_folds_get(self->folds, at, &wanted) == BLK_OK; at += 1) {
+        is_there = wanted.start_line == line && wanted.end_line > line;
+    }
+    blk_fold fold;
+    const blk_result result = blk_folds_at_line(self->folds, line, &fold);
+    TEST_CHECK(result == (is_there ? BLK_OK : BLK_NOTHING_TO_DO));
+    TEST_CHECK(!is_there || memcmp(&fold, &wanted, sizeof(fold)) == 0);
+}
+
 // What an app may read at any moment, also between an edit and the steps that look for the folds
 // again. An edit may leave one with a single line, and some that are not in order any more.
 static void folds_check(world *self) {
@@ -102,7 +115,10 @@ static void folds_check(world *self) {
         const uint32_t from = blk_folds_from(self->folds, fold.start_line);
         TEST_CHECK(from <= at && (info.is_stale == 1 || from == at));
         last = fold.start_line;
+        at_line_check(self, fold.start_line);
+        at_line_check(self, fold.end_line);
     }
+    at_line_check(self, UINT32_MAX);
     blk_fold none;
     TEST_CHECK(blk_folds_get(self->folds, info.count, &none) == BLK_INVALID);
 }
@@ -184,7 +200,8 @@ static void act_command(world *self) {
     const uint64_t version = info_of(self).version;
     const bool were_seen = cursors_are_seen(self);
     const blk_result result = blk_folds_do(self->folds, &command);
-    if (result == BLK_INVALID || result == BLK_UNSUPPORTED || result == BLK_BUSY) {
+    TEST_CHECK((result == BLK_UNSUPPORTED) == (command.kind > BLK_FOLDS_DO_GO_NEXT));
+    if (result == BLK_INVALID || result == BLK_BUSY || result == BLK_UNSUPPORTED) {
         TEST_CHECK(info_of(self).version == version);
         return;
     }

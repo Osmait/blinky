@@ -111,6 +111,7 @@ typedef struct bk_snippet_room {
     // Of the transforms. Whoever starts a command sets it, and so does forgetting every tree.
     uint64_t change_steps_left;
     bk_result result; // The first thing that went wrong.
+    bk_limit limit;   // With BK_LIMIT_REACHED there: which one.
 } bk_snippet_room;
 
 bk_snippet_room bk_snippet_room_create(bk_arena *arena, const bk_snippet_limits *limits);
@@ -131,6 +132,9 @@ void bk_snippet_room_back(bk_snippet_room *room, bk_snippet_mark mark);
 
 /// Keeps the first reason.
 void bk_snippet_fail(bk_snippet_room *room, bk_result reason);
+
+/// It does not fit in one of the limits of the app.
+void bk_snippet_full(bk_snippet_room *room, bk_limit limit);
 
 // Text -------------------------------------------------------------------------------------------
 

@@ -119,9 +119,9 @@ web_editor *web_editor_open(web_document *document);
 void web_editor_close(web_editor *self);
 
 /// To change some fields of what it has, and call the function after it.
-blk_editor_settings *web_editor_settings(web_editor *self);
+blk_editor_settings *web_editor_settings(const web_editor *self);
 blk_result web_editor_settings_set(web_editor *self);
-blk_view_settings *web_editor_look(web_editor *self);
+blk_view_settings *web_editor_look(const web_editor *self);
 blk_result web_editor_look_set(web_editor *self, uint32_t is_other_font);
 
 void web_editor_focus(web_editor *self, uint32_t has_focus);

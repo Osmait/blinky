@@ -25,7 +25,8 @@ That is why each struct starts with its `size`, also when it is for an answer, a
 `blk_x value = {.size = sizeof(value)}` does both things.
 
 - A field `reserved` is zero. It may mean something in another version.
-- `BLK_VERSION_MAJOR`, `BLK_VERSION_MINOR` and `BLK_VERSION_PATCH` are the version of the header.
+- `BLK_VERSION_MAJOR`, `BLK_VERSION_MINOR` and `BLK_VERSION_PATCH` are the version of the header, and `BLK_VERSION` is the
+  three in one number. `blk_version` is the same number of the library that is running, for an app that loads it.
 - A number that an app keeps in a file, as a saved fold, is its own business: the library keeps nothing.
 
 ## Misuse
@@ -34,4 +35,5 @@ A program that breaks a rule that the header says, as closing an editor before i
 used by something else cannot go before it: a document answers `BLK_BUSY` and nothing happens, and the rest stop the
 program. Not everything can be found: whoever uses an object after destroying it reads memory that is not there. The library
 checks itself in every build, and `blk_failure_handler_set` gives the app the condition, the file and the line
-before the program ends. Install it first, and write them in the log: they are what a report needs.
+before the program ends. Install it first, and write them in the log, with `blk_version`: they are what a report needs. For
+a call that was refused, `blk_result_name` gives the name of what it answered.

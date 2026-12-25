@@ -112,11 +112,38 @@ static bool code_step(code *self) {
   at a number of lines.
 - An edit moves the colours, the pairs and the folds that there are, so what is painted before the next step is nearly right.
 - A command that needs the colours of its line makes them by itself, up to `command_lines`. Past that it answers
-  `BLK_NEEDS_TOKENS`, and `line_needed` of the answer says up to where: call `blk_document_colours_run`, and then the same
-  command again, or `BLK_DO_SEQUENCE_CONTINUE` if the answer has `is_open`.
+  `BLK_NEEDS_TOKENS`, and `line_needed` of the answer says up to where. The next part is about that.
 - With `BLK_FOLDS_NEEDS_RANGES` the app gives the ranges, as the ones of a language server: `blk_folds_give`.
-- They have room for the lines that the document could have when they were made. After `blk_document_reserve`, an app that
-  needs them for more lines makes them again ([Memory and limits](memory.md)).
+- They have room for the lines that the document may have, and `blk_document_reserve` gives them more with it. An app does
+  nothing else ([Memory and limits](memory.md)).
+
+## A command that waits for something
+
+A command may need colours that are not there yet, widths of letters, or room for the text. `blk_editor_command_next` looks
+at its answer, changes the command to what is left of it, and says what the app does before running it again. So the loop
+of every app is this one:
+
+```c
+static blk_result command_run(code *self, blk_editor_command command) {
+    for (;;) {
+        blk_editor_answer answer = {.size = sizeof(answer)};
+        const blk_result result = blk_editor_do(self->editor, &command, &answer);
+        const uint32_t next = blk_editor_command_next(&command, result, &answer);
+        if (next == BLK_NEXT_COLOURS) {
+            // A key waits for so many lines and no more. Without them, a quote may not close.
+            const uint32_t is_done = blk_document_colours_run(self->colours, 2000);
+            if (is_done == 0) command.flags |= BLK_HOW_WITHOUT_TOKENS;
+        } else if (next == BLK_NEXT_ROOM) {
+            check(blk_document_reserve(self->document, 2 * answer.missing_bytes), "reserve");
+        } else {
+            return result; // `BLK_NEXT_WIDTHS` is only for a view with `BLK_VIEW_MEASURES_LETTERS`.
+        }
+    }
+}
+```
+
+What is left may be less than the whole: the letters of a text that went in are not typed again, and a paste that waits in
+the middle goes on with `BLK_DO_SEQUENCE_CONTINUE`.
 
 ## Asking and folding
 
@@ -176,6 +203,12 @@ int main(void) {
     check(blk_folds_do(self.folds, &fold), "fold");
     folds_print(&self);
     lines_print(&self);
+    const blk_editor_command type = {.size = sizeof(type),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)"// ",
+        .text_bytes = 3};
+    check(command_run(&self, type), "type");
 
     blk_folds_destroy(self.folds);
     blk_view_destroy(self.view);
@@ -202,8 +235,8 @@ on the screen: 1 2 4 5 6 7
 - **Pairs by colour, and the pair beside the cursor:** `blk_view_brackets_set` with the looks of the app. They come in the
   `looks` of each piece and in the decorations of the frame, as any other one ([Marks and decorations](marks.md)).
 - **Guides:** `blk_view_guides`, after the frame, gives the lines that go down and across, with their level for the colour.
-- **Arrows:** `blk_folds_from` is the first fold that starts at a line or after it. Ask for it with the line of each row.
-  For a click there is `blk_folds_press_do`.
+- **Arrows:** `blk_folds_at_line` gives the fold that starts in the line of a row, or `BLK_NOTHING_TO_DO`, also between an
+  edit and the next `blk_folds_step`. For a click there is `blk_folds_press_do`.
 - **Lines that stay at the top:** `blk_sticky_frame` is a small frame that goes over the other one, with the first lines of
   the folds that the screen is in.
 
