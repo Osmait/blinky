@@ -461,6 +461,53 @@ static void the_app_and_the_folds_hide_apart(void) {
     world_close(&self);
 }
 
+static void fold_is(const blk_folds *folds, uint32_t at, uint32_t start, uint32_t end) {
+    blk_fold fold;
+    TEST_CHECK(blk_folds_get(folds, at, &fold) == BLK_OK);
+    TEST_CHECK(fold.start_line == start && fold.end_line == end);
+}
+
+// Two editors of a document, each one with its own size of a tab and its own object (#303).
+static void two_sizes_of_a_tab(void) {
+    static folds_world self;
+    world_open(&self, "a\n\tb\n\t\tc\n    d\n\t\te\nf", 0);
+    blk_editor_settings settings = {.size = sizeof(settings), .tab_size = 8};
+    TEST_CHECK(blk_editor_settings_set(self.world.editor, &settings) == BLK_OK);
+    settings.tab_size = 2;
+    const blk_editor_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self.world.memory),
+        .document = self.world.document,
+        .settings = settings};
+    blk_editor *other = NULL;
+    TEST_CHECK(blk_editor_create(&options, &other) == BLK_OK);
+    const blk_document_indents_options own = {.size = sizeof(own),
+        .language = BLK_LANGUAGE_UNKNOWN,
+        .allocator = app_allocator(&self.world.memory),
+        .document = self.world.document};
+    blk_document_indents *indents = NULL;
+    TEST_CHECK(blk_document_indents_create(&own, &indents) == BLK_OK);
+    TEST_CHECK(blk_editor_indents_set(other, indents) == BLK_OK);
+    blk_folds_options of_other = options_usual(&self);
+    of_other.editor = other;
+    blk_folds *folds = NULL;
+    TEST_CHECK(blk_folds_create(&of_other, &folds) == BLK_OK);
+    TEST_CHECK(steps_run(folds) == BLK_FOLDS_DONE);
+    TEST_CHECK(steps_run(self.folds) == BLK_FOLDS_DONE);
+    TEST_CHECK(info_of(&self).count == 3);
+    fold_is(self.folds, 0, 0, 4);
+    fold_is(self.folds, 1, 1, 2);
+    fold_is(self.folds, 2, 3, 4);
+    blk_folds_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_folds_info_get(folds, &info) == BLK_OK && info.count == 2);
+    fold_is(folds, 0, 0, 4);
+    fold_is(folds, 1, 1, 4);
+    blk_folds_destroy(folds);
+    TEST_CHECK(blk_editor_indents_set(other, NULL) == BLK_OK);
+    blk_document_indents_destroy(indents);
+    blk_editor_destroy(other);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_folds_goes_out_of_the_view),
@@ -476,6 +523,7 @@ int main(void) {
         TEST_CASE(what_is_wrong),
         TEST_CASE(ranges_that_come_after_it_is_off),
         TEST_CASE(the_app_and_the_folds_hide_apart),
+        TEST_CASE(two_sizes_of_a_tab),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

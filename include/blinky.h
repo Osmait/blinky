@@ -1156,8 +1156,10 @@ blk_result blk_document_colours_type(
 // Brackets ----------------------------------------------------------------------------------------
 
 // The brackets of a document, and which ones are pairs. The editors and the views of that document
-// share them. With them, what is typed never reads the text from its start to find a bracket, and
-// a view can paint each pair by how deep it is.
+// share them, if they have the same `tab_size`: the guides have the one of the last editor that
+// took them or changed its settings. An editor with another size needs its own, with its own
+// colours. With them, what is typed never reads the text from its start to find a bracket, and a
+// view can paint each pair by how deep it is.
 typedef struct blk_document_brackets blk_document_brackets;
 
 typedef struct blk_document_brackets_options {
@@ -2208,7 +2210,9 @@ void blk_view_finding_set(blk_view *view, blk_finding *finding);
 // Folds ------------------------------------------------------------------------------------------
 
 // How each line of a document starts: how deep it is, and whether it has anything else. Folds and
-// guides need nothing else of the text. One is enough for all the editors of a document.
+// guides need nothing else of the text. One is enough for all the editors of a document that have
+// the same `tab_size`. It has the one of the last editor that took it or changed its settings, for
+// all of them, so an editor with another size needs its own.
 typedef struct blk_document_indents blk_document_indents;
 
 typedef struct blk_document_indents_options {
@@ -2239,7 +2243,7 @@ uint32_t blk_document_indents_run(blk_document_indents *indents, uint32_t lines)
 blk_result blk_document_indents_language_set(blk_document_indents *indents, uint32_t language);
 
 // The folds and the guides of an editor use them. NULL for none, which is not possible while the
-// editor has folds. The tab of the editor is theirs too.
+// editor has folds. The tab of the editor is theirs too, and of the other editors that use them.
 blk_result blk_editor_indents_set(blk_editor *editor, blk_document_indents *indents);
 
 // What can be folded in an editor, and what is folded: `FoldingController`. If the editor has a
