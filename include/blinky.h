@@ -1076,6 +1076,19 @@ typedef struct blk_editor_command {
 blk_result blk_editor_do(
     blk_editor *editor, const blk_editor_command *command, blk_editor_answer *answer);
 
+// What the app does before it runs the command again.
+#define BLK_NEXT_END 0U     // Nothing goes next: the result says how it went.
+#define BLK_NEXT_WIDTHS 1U  // Gives the widths of `blk_view_widths_missing`.
+#define BLK_NEXT_COLOURS 2U // Colours more lines, up to `line_needed`, or stops waiting for them.
+#define BLK_NEXT_ROOM 3U    // Reserves `missing_bytes` or more, or leaves it.
+
+// After `blk_editor_do`: changes the command to the one that goes next, and says BLK_NEXT_... An
+// app has a loop around both, until BLK_NEXT_END. What is left is only the text after `text_done`,
+// and after `is_open` it is BLK_DO_SEQUENCE_CONTINUE. The app decides how long a key waits: when it
+// does not wait for colours any more, it adds BLK_HOW_WITHOUT_TOKENS to `flags`.
+uint32_t blk_editor_command_next(
+    blk_editor_command *command, blk_result result, const blk_editor_answer *answer);
+
 // A text that somebody types with the keyboard and that the app writes by itself, with
 // `blk_document_edit` and `blk_editor_select`, as `blinky_vim` does in Insert mode. What it does
 // between the two calls is for the proposals, the arguments and the format what BLK_DO_TYPE with

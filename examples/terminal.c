@@ -370,25 +370,19 @@ static blk_result run_whole(app *self, blk_editor_command rest, blk_editor_answe
         answer.is_edited |= said->is_edited; // By any of its turns.
         *said = answer;
         if (answer.text_done > 0) {
-            rest.text += answer.text_done;
-            rest.text_bytes -= answer.text_done;
             has_waited = false;
             has_grown = false;
         }
-        if (result == BLK_NEEDS_WIDTHS) {
+        const uint32_t next = blk_editor_command_next(&rest, result, &answer);
+        if (next == BLK_NEXT_WIDTHS) {
             widths_give(self);
-        } else if (result == BLK_NEEDS_TOKENS && (rest.flags & BLK_HOW_WITHOUT_TOKENS) == 0) {
-            // A sequence that stays open, as a paste with its indentation, goes on from where it
-            // is.
-            if (answer.is_open == 1U) {
-                rest = (blk_editor_command){.size = sizeof(rest), .kind = BLK_DO_SEQUENCE_CONTINUE};
-            }
+        } else if (next == BLK_NEXT_COLOURS) {
             // The line colours go on, as far as a key may wait, and else it goes on without them.
             const bool is_ready = !has_waited &&
                                   blk_document_colours_run(self->colours, COLOUR_LINES_WAITED) != 0;
             if (!is_ready) rest.flags |= BLK_HOW_WITHOUT_TOKENS;
             has_waited = true;
-        } else if (answer.missing_bytes > 0 && !has_grown) {
+        } else if (next == BLK_NEXT_ROOM && !has_grown) {
             // It is full, or a snapshot holds what could be used again.
             if (!room_reserve(self, answer.missing_bytes)) return result;
             has_grown = true;

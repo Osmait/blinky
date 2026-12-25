@@ -34,6 +34,7 @@ const sources = [_][]const u8{
     "src/api/layout.c",
     "src/api/text.c",
     "src/api/picks.c",
+    "src/api/command_next.c",
     "src/api/version.c",
     "src/api/view.c",
     "src/api/view_brackets.c",

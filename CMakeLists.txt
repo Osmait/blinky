@@ -33,6 +33,7 @@ endif()
 # Each file is written here by hand, so that a forgotten one is noticed.
 set(blinky_sources
   src/api/code_tokens.c
+  src/api/command_next.c
   src/api/colours.c
   src/api/convert.c
   src/api/decorations.c

@@ -266,23 +266,18 @@ static blk_result command_run(web_editor *self, blk_editor_command rest) {
         self->answer = (blk_editor_answer){.size = sizeof(self->answer)};
         const blk_result result = blk_editor_do(self->editor, &rest, &self->answer);
         self->is_edited = self->is_edited || self->answer.is_edited != 0;
-        if (self->answer.text_done > 0) {
-            rest.text += self->answer.text_done;
-            rest.text_bytes -= self->answer.text_done;
-            has_waited = false;
-        }
-        if (web_widths_given(self, result, &turns)) continue;
-        if (result == BLK_NEEDS_TOKENS && (rest.flags & BLK_HOW_WITHOUT_TOKENS) == 0) {
-            if (self->answer.is_open != 0) {
-                rest = (blk_editor_command){.size = sizeof(rest), .kind = BLK_DO_SEQUENCE_CONTINUE};
-            }
+        if (self->answer.text_done > 0) has_waited = false;
+        const uint32_t next = blk_editor_command_next(&rest, result, &self->answer);
+        if (next == BLK_NEXT_WIDTHS) {
+            if (!web_widths_given(self, result, &turns)) return result;
+        } else if (next == BLK_NEXT_COLOURS) {
             if (!tokens_waited(self, has_waited)) rest.flags |= BLK_HOW_WITHOUT_TOKENS;
             has_waited = true;
-            continue;
+        } else if (next == BLK_NEXT_END ||
+                   !web_document_grow(self->owner, self->answer.missing_bytes)) {
+            // It is full, or a snapshot holds what could be used again.
+            return result;
         }
-        // It is full, or a snapshot holds what could be used again.
-        const bool is_short = result != BLK_OK && self->answer.missing_bytes > 0;
-        if (!is_short || !web_document_grow(self->owner, self->answer.missing_bytes)) return result;
     }
 }
 

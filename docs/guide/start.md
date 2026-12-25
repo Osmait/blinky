@@ -124,9 +124,9 @@ static void letters_type(blk_editor *editor, const char *text) {
 }
 ```
 
-A real app looks at three more answers, and tries again: `BLK_LIMIT_REACHED`, when the document has to grow
-([Memory and limits](memory.md)); `BLK_NEEDS_TOKENS`, when the line colours are late; and `BLK_NOTHING_TO_DO`, which is no
-error.
+A real app looks at three more answers. With `BLK_LIMIT_REACHED`, when the document has to grow
+([Memory and limits](memory.md)), and with `BLK_NEEDS_TOKENS`, when the line colours are late, it tries again:
+`blk_editor_command_next` says how ([Code](code.md)). And `BLK_NOTHING_TO_DO` is no error.
 
 ## A view and its frame
 

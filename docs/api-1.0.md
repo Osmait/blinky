@@ -86,7 +86,7 @@ It only adds, so it breaks nobody after 1.0. It is what the apps wrote again and
 
 | What they repeat | Who | What would replace it |
 | --- | --- | --- |
-| The loop around `blk_editor_do`: what is left after `text_done`, `BLK_DO_SEQUENCE_CONTINUE`, room, colours and widths | The four, each in its own way | A function that says which command goes next, from the command and its answer |
+| The loop around `blk_editor_do`: what is left after `text_done`, `BLK_DO_SEQUENCE_CONTINUE`, room, colours and widths | The four, each in its own way | **Done.** `blk_editor_command_next` says it, from the command and its answer |
 | Making colours, brackets, indentation and folds again after `blk_document_reserve` | Three. atomis does not | **Done.** `blk_document_reserve` that lets them grow. Proved: without it, the lines after the old room have no colours, and `blk_document_colours_run` says that all is done |
 | The fold that starts in a line | The four. The web and the window forgot that `end_line` may be the same line | **Done.** `blk_folds_at_line(folds, line, &fold)` |
 | `content` before and after a command, to know if the text changed | Three | **Done.** `is_edited` of `blk_editor_answer` |

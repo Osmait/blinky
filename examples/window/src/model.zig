@@ -501,24 +501,18 @@ pub const Model = struct {
             const result = c.blk_editor_do(model.editor, &command, &answer);
             if (answer.is_edited == 1) model.is_edited = true;
             if (answer.text_done > 0) {
-                command.text += answer.text_done;
-                command.text_bytes -= answer.text_done;
                 has_waited = false;
                 has_grown = false;
             }
-            if (result == c.BLK_NEEDS_WIDTHS) {
+            const next = c.blk_editor_command_next(&command, result, &answer);
+            if (next == c.BLK_NEXT_WIDTHS) {
                 model.give_widths();
-            } else if (result == c.BLK_NEEDS_TOKENS and command.flags & c.BLK_HOW_WITHOUT_TOKENS == 0) {
-                // A sequence that stays open, as a paste with its indentation, goes on from there.
-                if (answer.is_open == 1) {
-                    command = sized(c.blk_editor_command);
-                    command.kind = c.BLK_DO_SEQUENCE_CONTINUE;
-                }
+            } else if (next == c.BLK_NEXT_COLOURS) {
                 const is_ready = !has_waited and
                     c.blk_document_colours_run(model.colours, colour_lines_waited) != 0;
                 if (!is_ready) command.flags |= c.BLK_HOW_WITHOUT_TOKENS;
                 has_waited = true;
-            } else if (result != c.BLK_OK and answer.missing_bytes > 0 and !has_grown) {
+            } else if (next == c.BLK_NEXT_ROOM and !has_grown) {
                 // It is full, or a snapshot holds what could be used again.
                 const more = @max(answer.missing_bytes, model.room);
                 if (!model.reserve(more)) return false;
