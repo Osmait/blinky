@@ -219,6 +219,15 @@ static void joins_next(const bk_history *history, record_joins *joins) {
     BK_ASSERT(joins->record < history->undo_count);
 }
 
+// Whether some bytes that go out are next to the ones of a record in memory too: just after them,
+// as with Delete, or just before them, as with Backspace.
+static bool slots_meet(const bk_tree_item *rest, uint32_t slot, uint32_t size, bool is_after) {
+    BK_ASSERT(size > 0);
+    BK_ASSERT(rest->sums.of[BK_SUM_BYTES] > 0);
+    if (is_after) return rest->slot + rest->sums.of[BK_SUM_BYTES] == slot;
+    return slot + size == rest->slot;
+}
+
 // Somebody who types, or who deletes one letter after the other, makes one record longer.
 static bool record_continue(bk_document *document, record_joins *joins, const bk_change *change,
     const edit_removed *removed) {
@@ -241,13 +250,17 @@ static bool record_continue(bk_document *document, record_joins *joins, const bk
     }
     if (inserted > 0 || last->inserted_bytes > 0 || last->removed_bytes == 0) return false;
     bk_tree_item piece;
-    if (end_old != last->at || !removed_is_piece(document, removed, &piece)) return false;
+    if (end_old != last->at && start != last->at) return false;
+    if (!removed_is_piece(document, removed, &piece)) return false;
     if (joins->left > 0) {
         const bk_record *next = bk_history_at(history, joins->record + 1U);
         if (start < (int64_t)next->at + next->removed_bytes) return false;
     }
     const bk_tree_item rest = bk_record_piece(last);
-    if (piece.slot + piece.sums.of[BK_SUM_BYTES] != rest.slot) return false;
+    if (!slots_meet(&rest, piece.slot, piece.sums.of[BK_SUM_BYTES], start == last->at)) {
+        return false;
+    }
+    if (start == last->at) piece.slot = rest.slot;
     piece.sums = bk_tree_sums_add(&piece.sums, &rest.sums);
     if (piece.sums.of[BK_SUM_BYTES] > bk_record_piece_bytes_max(document)) return false;
     last->at = (uint32_t)start;
@@ -427,7 +440,8 @@ static bool removal_continues(const bk_document *document, const blk_edit *edit,
     BK_ASSERT(size > 0);
     BK_ASSERT((last->flags & (BK_RECORD_TREE | BK_RECORD_NEWLINE)) == 0);
     if (edit->text_bytes > 0 || last->inserted_bytes > 0 || last->removed_bytes == 0) return false;
-    if ((int64_t)edit->end - shift != last->at) return false;
+    const bool is_after = start == last->at;
+    if (!is_after && (int64_t)edit->end - shift != last->at) return false;
     if (next != NULL && start < (int64_t)next->at + next->removed_bytes) return false;
     if (size + last->removed_bytes > bk_record_piece_bytes_max(document)) return false;
     const bk_reader reader = bk_document_reader(document);
@@ -435,7 +449,8 @@ static bool removal_continues(const bk_document *document, const blk_edit *edit,
     const bk_byte place = {(uint32_t)edit->start};
     if (bk_reader_chunk_near(&reader, place, &near).size_bytes < size) return false;
     const uint32_t slot = near.leaf->slots[near.at] + (place.at - near.start);
-    return slot + size == bk_record_piece(last).slot;
+    const bk_tree_item rest = bk_record_piece(last);
+    return slots_meet(&rest, slot, (uint32_t)size, is_after);
 }
 
 // How many new records the command needs: none if each edit goes on from one of the command before.

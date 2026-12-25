@@ -593,6 +593,7 @@ else()
           hostile_test)
     target_link_libraries(${name} PRIVATE blinky_grammars)
   endforeach()
+  blinky_test(keys_test tests/text/keys_test.c ${app})
   blinky_test(letters_test tests/text/letters_test.c tests/text/spelled.c ${app})
   blinky_test(marks_test tests/text/marks_test.c tests/text/marks_model.c tests/text/marker.c
     tools/json/json.c ${app})

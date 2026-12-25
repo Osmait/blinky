@@ -23,6 +23,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Replacing all in the box of find asks for a third of the memory that it asked for: 111 MB and not 295 MB for 60,000 matches.
 - `blk_document_edit_room` promised room next to a snapshot, and then some of the edits could be refused: it did not count the copies of what the snapshot reads.
 - Edits that go on with a long step of undo are fast also after something was undone: 8,000 of them took 1.3 seconds, and take 16 ms.
+- Holding Delete makes one record of undo longer, as Backspace does, and not one more for each letter. With 500 cursors a document had no room for the 16th letter, and with 1,000 the undo lost its first letters.
 - Two threads that find an error at the same time call the handler of `blk_failure_handler_set` once, and not twice.
 - To find a text without looking at its case is up to three times faster. To guess the indentation of a file, and to write a file that was edited much, take a third of the time or less.
 - Down, "add a cursor below" and Tab with thousands of cursors in one long line take milliseconds. With 1,000 cursors in a
