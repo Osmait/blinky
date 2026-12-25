@@ -166,7 +166,8 @@ A sequence (a paste with indentation, a macro) that needs tokens in the middle s
 did so far stays, the answer says `is_open`, and the editor answers `BLK_BUSY` to everything but
 `BLK_DO_SEQUENCE_CONTINUE` and `BLK_DO_SEQUENCE_CANCEL`. Its document is locked (`bk_document_lock`, one flag), so
 edits, undo, redo and the kind of line break of anyone answer `BLK_BUSY` too. Continuing runs the rest of it; cancelling
-undoes all of it. The editor keeps one flag and the range that the paste wrote. The paste with indentation is the only
+undoes all of it. Both do so also if the editor became read-only while it waited, since nobody could take its first part
+out of the text later. The editor keeps one flag and the range that the paste wrote. The paste with indentation is the only
 sequence so far, and it keeps the two groups of undo of Monaco: the paste, and then its indentation
 (`pushUndoStop` before and after `trigger`). An editor that goes while its sequence is open leaves the text as it is
 and unlocks its document.

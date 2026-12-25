@@ -888,7 +888,8 @@ blk_result blk_editor_select(
 #define BLK_DO_REINDENT_SELECTED 80U // `editor.action.reindentselectedlines`.
 // The end of a sequence that answered BLK_NEEDS_TOKENS with `is_open` (D15): the rest of it, now
 // that the tokens are ready or with BLK_HOW_WITHOUT_TOKENS, or undo of all of it. Until then the
-// editor answers BLK_BUSY to any other command, and its document to whatever would change it.
+// editor answers BLK_BUSY to any other command, and its document to whatever would change it. Both
+// do it also if the editor became read-only while the sequence waited.
 #define BLK_DO_SEQUENCE_CONTINUE 81U
 #define BLK_DO_SEQUENCE_CANCEL 82U
 // The occurrences of the selection, or of the word at the caret, or of what find searches when it

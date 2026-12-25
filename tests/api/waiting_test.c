@@ -310,10 +310,60 @@ static void nothing_changes_while_it_waits(void) {
     world_close(&self);
 }
 
+// A paste that waits, in an editor that may become read-only then, and what ends it.
+static void paste_end(const blk_editor_command *end, bool is_read_only, seen *now) {
+    static world self;
+    blk_editor_settings settings = {
+        .size = sizeof(settings), .flags = BLK_SETTING_PASTE_INDENTS, .indent_size = 2};
+    world_open(&self, "x = 1\ny = 2\nif a\nb\nend\n", &settings, blk_grammar_ruby(), 1);
+    const blk_selection place = {.anchor = 17, .cursor = 17};
+    TEST_CHECK(blk_editor_select(self.editor, &place, 1, NULL) == BLK_OK);
+    const blk_editor_command paste = command_of(BLK_DO_PASTE, BLK_HOW_KEYBOARD, "c\nd\n");
+    TEST_CHECK(blk_editor_do(self.editor, &paste, NULL) == BLK_NEEDS_TOKENS);
+    if (is_read_only) settings.flags |= BLK_SETTING_READ_ONLY;
+    TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_OK);
+    if ((end->flags & BLK_HOW_WITHOUT_TOKENS) == 0) colours_finish(&self);
+    TEST_CHECK(blk_editor_do(self.editor, end, NULL) == BLK_OK);
+    see(&self, now);
+    if (is_read_only) {
+        // It is so for all the rest.
+        const blk_editor_command letter = command_of(BLK_DO_TYPE, 0, "x");
+        TEST_CHECK(blk_editor_do(self.editor, &letter, NULL) == BLK_NOTHING_TO_DO);
+        const blk_editor_command undo = command_of(BLK_DO_UNDO, 0, NULL);
+        TEST_CHECK(blk_editor_do(self.editor, &undo, NULL) == BLK_NOTHING_TO_DO);
+    }
+    world_close(&self);
+}
+
+// What ends a paste is not refused in an editor that is read-only by then (#366): nobody could take
+// the paste out of the text any more, nor give it its indentation.
+static void it_ends_in_a_read_only_editor(void) {
+    static const char pasted_text[] = "x = 1\ny = 2\nif a\nc\nd\nb\nend\n";
+    static const char first_text[] = "x = 1\ny = 2\nif a\nb\nend\n";
+    static const uint32_t kinds[] = {BLK_DO_SEQUENCE_CANCEL, BLK_DO_SEQUENCE_CONTINUE};
+    for (uint32_t index = 0; index < 4U; index += 1) {
+        static seen usual;
+        static seen now;
+        const uint32_t flags = index < 2U ? 0U : BLK_HOW_WITHOUT_TOKENS;
+        const blk_editor_command end = command_of(kinds[index % 2U], flags, NULL);
+        paste_end(&end, false, &usual);
+        paste_end(&end, true, &now);
+        TEST_CHECK(is_same(&usual, &now));
+        const uint64_t bytes = now.text_bytes;
+        if (end.kind == BLK_DO_SEQUENCE_CANCEL) {
+            TEST_CHECK(bytes == strlen(first_text) && memcmp(now.text, first_text, bytes) == 0);
+        } else {
+            // With the tokens, its lines have the indentation of the block.
+            TEST_CHECK((bytes > strlen(pasted_text)) == (flags == 0));
+        }
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_command_that_waits_writes_the_same),
         TEST_CASE(nothing_changes_while_it_waits),
+        TEST_CASE(it_ends_in_a_read_only_editor),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

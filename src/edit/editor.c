@@ -1318,6 +1318,28 @@ static bk_done editor_paste_indented(bk_editor *editor, const bk_do *command) {
     return done;
 }
 
+// The rest of a sequence, or undo of all of it. It started when the editor could be edited, so it
+// ends also if it is read-only now: nobody could take its first part out of the text later.
+static bk_done editor_sequence_end(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(editor->is_in_sequence);
+    BK_ASSERT(editor->document->is_locked);
+    bk_document_unlock(editor->document);
+    editor->is_in_sequence = false;
+    const bool is_read_only = editor->settings.is_read_only;
+    editor->settings.is_read_only = false;
+    bk_done done;
+    if (command->kind == BK_DO_SEQUENCE_CONTINUE) {
+        done = editor_sequence_go(editor, command->is_without_tokens);
+        // As when it does not wait: the first part changed the text, whatever the rest did.
+        if (done.result != BK_NEEDS_TOKENS) done.result = BK_OK;
+    } else {
+        const bk_do undo = {.kind = BK_DO_UNDO};
+        done = editor_do(editor, &undo);
+    }
+    editor->settings.is_read_only = is_read_only;
+    return done;
+}
+
 static bk_done editor_command(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind <= BK_DO_REPLACE_MATCHES);
     BK_ASSERT(!editor->is_in_sequence || editor->document->is_locked);
@@ -1325,16 +1347,7 @@ static bk_done editor_command(bk_editor *editor, const bk_do *command) {
                         command->kind == BK_DO_SEQUENCE_CANCEL;
     if (editor->is_in_sequence) {
         if (!is_end) return (bk_done){.result = BK_BUSY, .is_open = true};
-        bk_document_unlock(editor->document);
-        editor->is_in_sequence = false;
-        if (command->kind == BK_DO_SEQUENCE_CONTINUE) {
-            bk_done done = editor_sequence_go(editor, command->is_without_tokens);
-            // As when it does not wait: the first part changed the text, whatever the rest did.
-            if (done.result != BK_NEEDS_TOKENS) done.result = BK_OK;
-            return done;
-        }
-        const bk_do undo = {.kind = BK_DO_UNDO};
-        return editor_do(editor, &undo);
+        return editor_sequence_end(editor, command);
     }
     // The app may have changed the text, and what comes next reads the cursors.
     bk_editor_follow(editor);

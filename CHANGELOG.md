@@ -146,6 +146,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   of that Enter stay, and the snippet and the linked ranges end.
 - Selecting with the mouse while Vim inserts no longer stops the program if the end of the insert takes away blanks at the
   end of the text. Neither does putting a block with nothing in it at the end of a line.
+- `BLK_DO_SEQUENCE_CANCEL` and `BLK_DO_SEQUENCE_CONTINUE` end a paste that waits for its tokens also if the editor became
+  read-only meanwhile. The cancel left the paste in the text, and the other one left it without its indentation.
 - The lines that stay at the top may be asked for just after an edit that joins the first lines of two folds.
 - The lines that stay at the top are the starts of their lines also with more than four lines of over 64 KB around. Five
   nested blocks with such first lines ended the app.
