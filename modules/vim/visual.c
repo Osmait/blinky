@@ -339,7 +339,10 @@ bool bk_vim_visual_join(bk_vim_window *window, bool adds_spaces) {
     const uint32_t rows = region.end.row - region.start.row + 1U;
     BK_ASSERT(rows > 0);
     visual_leave(window, &region);
-    if (!bk_vim_join(window, region.start.row, rows < 2 ? 2 : rows, adds_spaces)) return false;
+    if (!bk_vim_join(window, region.start.row, rows < 2 ? 2 : rows, adds_spaces)) {
+        window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
+        return false;
+    }
     bk_vim_command_changed(window, &size);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     return true;

@@ -297,7 +297,10 @@ bool bk_vim_replace_region(bk_vim_window *window, const bk_vim_region *region, u
     window->cursor = bk_vim_byte_on_letter(window, cursor);
     window->wants_again = true;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
-    return bk_vim_edits_apply(window, &edits);
+    if (!bk_vim_edits_apply(window, &edits)) return false;
+    // A line that was cut may end before the cursor.
+    window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
+    return true;
 }
 
 /// The last two letters of what a line adds to the ones before.

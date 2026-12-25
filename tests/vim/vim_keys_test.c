@@ -527,6 +527,30 @@ static void the_size_of_an_area_is_in_columns(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// Enter over a block cuts each line once, and the cursor of Normal mode is on a letter. Both Vims
+/// write a `^M` over letters, and they put the cursor back on a letter when they draw the screen.
+static void an_enter_cuts_each_line_of_a_block_once(void) {
+    static const typed_case cases[] = {
+        {"one two\n  three\nx", "<C-v>jlr<CR>", "\ne two\n\nthree\nx", 0},
+        {"one two\n  three\nx", "l<C-v>jllr<CR>", "o\ntwo\n \nree\nx", 0},
+        {"one two\n  three\nx", "6l<C-v>jr<CR>", "one tw\n\n  thre\n\nx", 5},
+        {"one two\n  three\nx", "l<C-v>2jlr<CR>", "o\ne two\n \nthree\nx", 0},
+        {"one two\n  three\nx", "l<C-v>j$r<CR>", "o\n\n \n\nx", 0},
+        {"one two\n  three\nx", "2l<C-v>jlr<CR>G.", "on\ntwo\n  \nree\n\n", 14},
+        {"one two\n  three\nx", "2l<C-v>jlr<CR>u", "one two\n  three\nx", 2},
+        {"a\tbc\nabcdefghijklmnop", "<C-v>jllr<CR>", "\nbc\n\ndefghijklmnop", 0},
+        {"a\tbc\nabcdefghijklmnop", "j3l<C-v>8lkr<CR>", "a  \n\nabc\nlmnop", 1},
+        {"one two\n  three\nx", "wvjr<CR>", "one \n\n\n\n\n\n\n\n\nee\nx", 3},
+        {"one two\n  three\nx", "wvr<CR>", "one \nwo\n  three\nx", 3},
+        {"one two\n  three\nx", "Vr<CR>", "\n\n\n\n\n\n\n\n  three\nx", 0},
+        {"one two", "/$<CR>gnJ", "one two", 6},
+        {"one two", "/$<CR>gngJ", "one two", 6},
+        {"ab\ncd", "jv$r<CR>", "ab\n\n\n", 3},
+        {"ab\ncd", "j/$<CR>gnJ", "ab\ncd", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -540,6 +564,6 @@ int main(void) {
         TEST_CASE(a_motion_of_letters_may_end_with_the_text),
         TEST_CASE(an_insert_has_its_count_without_a_key_too),
         TEST_CASE(a_count_makes_an_area_as_large), TEST_CASE(a_count_makes_the_last_area_again),
-        TEST_CASE(the_size_of_an_area_is_in_columns)};
+        TEST_CASE(the_size_of_an_area_is_in_columns), TEST_CASE(an_enter_cuts_each_line_of_a_block_once)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
