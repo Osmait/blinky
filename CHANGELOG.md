@@ -389,6 +389,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - With a document in two windows of `blinky_vim`, a window goes with all the edits since its last key, of the app and of the
   other window. If one took back what the other did, the next command worked on another line. An insert, or lines that are
   selected, go on after an edit in the other window.
+- `:s`, `:g` and `:v` with a letter that is not ASCII just after them, as `:sí`, are an error of the command and do not end the
+  app. `:g` and `:v` take no letter as their sign, as in Vim. An operator and then a `:` that changes letters before the
+  cursor, as `d` and `:s/ó/o/`, starts at a letter, and does not end the app either.
 
 ## 0.8: language servers
 

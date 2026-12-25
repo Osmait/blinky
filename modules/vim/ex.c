@@ -176,7 +176,7 @@ static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_
         while (bk_vim_is_blank_at(text, at)) at += 1;
         const uint8_t sign = at < text.size ? text.bytes[at] : '|';
         const bool is_sign = !bk_vim_is_alpha(sign) && !bk_vim_is_digit(sign) && sign != '"' &&
-                             sign != '|' && sign != '&' && sign != '\\';
+                             sign != '|' && sign != '&' && sign != '\\' && sign < 0x80U;
         if (is_sign) {
             (void)bk_vim_ex_between(text, &at);
             // The second sign is also the first one of the text.

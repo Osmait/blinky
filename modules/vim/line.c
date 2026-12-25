@@ -106,7 +106,7 @@ static bool line_run(bk_vim_window *window) {
 }
 
 bool bk_vim_line_held(bk_vim_window *window) {
-    const bk_vim_place from = window->held.from;
+    bk_vim_place from = window->held.from;
     const bk_vim_mode mode = window->mode;
     BK_ASSERT(window->held.is_held);
     window->held.is_held = false;
@@ -121,6 +121,7 @@ bool bk_vim_line_held(bk_vim_window *window) {
     }
     if (from.row > bk_vim_row_last(window)) return false;
     if (from.column > bk_vim_line_size(window, from.row)) return false;
+    from = bk_vim_in_line(window, from); // The command may have changed the letters before it.
     const bk_vim_target target = {
         .place = bk_vim_place_of(window, window->cursor), .reach = BK_VIM_EXCLUSIVE};
     window->cursor = bk_vim_byte_of(window, from);

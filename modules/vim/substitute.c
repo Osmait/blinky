@@ -107,8 +107,8 @@ static bool substitute_is_same(bk_vim_text argument) {
     const uint8_t sign = argument.size > 0 ? argument.bytes[0] : 0;
     BK_ASSERT(argument.bytes != NULL || argument.size == 0);
     BK_ASSERT(argument.size > 0 || sign == 0);
-    return sign == 0 || bk_vim_is_alpha(sign) || bk_vim_is_digit(sign) || sign == ' ' ||
-           sign == '"' || sign == '|' || sign == '&';
+    return sign == 0 || sign >= 0x80U || bk_vim_is_alpha(sign) || bk_vim_is_digit(sign) ||
+           sign == ' ' || sign == '"' || sign == '|' || sign == '&';
 }
 
 static bool substitute_read(

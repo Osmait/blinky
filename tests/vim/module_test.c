@@ -680,6 +680,56 @@ static void a_global_at_once_is_as_line_by_line(void) {
     }
 }
 
+/// The sign that separates a pattern is one byte. A letter with an accent has two.
+static void a_command_with_an_accent_after_it_is_an_error(void) {
+    static const char *const names[] = {"s", "g", "v", "&", "&&", "~", "d", "y", "j", "m", "t",
+        "pu", "norm", "sor", "se", "noh", "k", "ma", "delm", "u", "red", "undo", "<", ">", "=",
+        "map", "nun", "p", "marks", "reg", "ju", "1", "%", ".+", "/a/s", "sil", "2,", "'", "@", "*",
+        ","};
+    static const char *const letters[] = {"\xC3\xA9", "\xC3\xADo", "\xE6\x97\xA5|d", " \xC3\xB1"};
+    vim_world world;
+    open_text(&world, "\xC3\xB3ne\ntwo\n");
+    for (uint32_t name = 0; name < sizeof(names) / sizeof(names[0]); name += 1) {
+        for (uint32_t letter = 0; letter < 4; letter += 1) {
+            char line[64];
+            (void)snprintf(line, sizeof(line), "%s%s", names[name], letters[letter]);
+            TEST_CHECK(vim_world_command(&world, line) != BLK_INVALID);
+            TEST_CHECK(blk_vim_escape(world.vim, world.window, world.time) == BLK_OK);
+        }
+    }
+    TEST_CHECK(vim_world_command(&world, "g\xC3\xA9") == BLK_UNSUPPORTED);
+    TEST_CHECK(is_text(vim_world_state(&world).message,
+        "E146: Regular expressions can't be delimited by letters"));
+    vim_world_close(&world);
+    // The other signs are as they were.
+    open_text(&world, "one\ntwo\nthree");
+    TEST_CHECK(vim_world_command(&world, "s,o,\xC3\xA9,") == BLK_OK);
+    TEST_CHECK(vim_world_command(&world, "g1tw1d") == BLK_OK);
+    vim_world_check(&world, "\xC3\xA9ne\nthree", 5);
+    vim_world_close(&world);
+}
+
+typedef struct held_case {
+    const char *keys;
+    const char *text;
+} held_case;
+
+/// Where an operator starts is a letter also after its command of `:` changed the ones before it.
+static void an_operator_over_a_command_starts_at_a_letter(void) {
+    static const held_case cases[] = {{"d:s/\xC3\xB3/o/<CR>", "\xC3\xA1"},
+        {"c:s/\xC3\xB3/o/<CR>x<Esc>", "x\xC3\xA1"}, {"d:%s/\xC3\xB3/o/<CR>", "\xC3\xA1"},
+        {"d:normal! 0x<CR>", "\xC3\xA1"}, {"gU:s/\xC3\xB3/o/<CR>", "COMO EST\xC3\xA1"},
+        {"y:s/\xC3\xB3/o/<CR>", "como est\xC3\xA1"}};
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        open_text(&world, "c\xC3\xB3mo est\xC3\xA1");
+        TEST_CHECK(vim_world_keys(&world, "$") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        vim_world_check(&world, cases[index].text, 0);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
@@ -697,6 +747,8 @@ int main(void) {
         TEST_CASE(many_substitutions_fit_in_little_room),
         TEST_CASE(a_line_that_does_not_fit_is_refused),
         TEST_CASE(the_keys_near_the_cursor_do_not_need_the_line),
-        TEST_CASE(without_a_view_it_works_too), TEST_CASE(a_global_at_once_is_as_line_by_line)};
+        TEST_CASE(without_a_view_it_works_too), TEST_CASE(a_global_at_once_is_as_line_by_line),
+        TEST_CASE(a_command_with_an_accent_after_it_is_an_error),
+        TEST_CASE(an_operator_over_a_command_starts_at_a_letter)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

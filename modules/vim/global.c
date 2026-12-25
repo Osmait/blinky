@@ -9,6 +9,7 @@
 #include "vim/ex_parts.h"
 #include "vim/insert.h"
 #include "vim/kept.h"
+#include "vim/letters.h"
 #include "vim/line.h"
 #include "vim/lines.h"
 #include "vim/matches.h"
@@ -149,6 +150,11 @@ bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
         return false;
     }
     const uint8_t sign = argument.bytes[0];
+    if (bk_vim_is_alpha(sign) || sign >= 0x80U) { // The first byte of a letter is not one.
+        bk_vim_fail(window, BK_VIM_TEXT("E146: Regular expressions can't be delimited by letters"),
+            (bk_vim_text){0});
+        return false;
+    }
     const bk_vim_text written = bk_vim_ex_between(argument, &at);
     bk_vim_build build = bk_vim_build_open(&vim->scratch);
     for (uint32_t index = 0; index < written.size; index += 1) {
