@@ -203,8 +203,11 @@ function paint() {
             const start = frame.rows[row].isFromRight ? left - more : left;
             return box("selection", start, topOf(row), width + more);
         }));
-    $("fronts").replaceChildren(...frame.cursors.map(({ row, left }) =>
-        box("cursor", left, topOf(row), 2)));
+    $("fronts").replaceChildren(...frame.cursors.map(({ row, left }) => {
+        // A line from right to left starts at the side of the page, where nobody would see it.
+        const { isFromRight, width } = frame.rows[row];
+        return box("cursor", isFromRight ? Math.min(left, width - 2) : left, topOf(row), 2);
+    }));
     for (const layer of $("code").children) layer.style.left = `${-frame.scrollLeft}px`;
     // Where the system puts what helps to write, as the list of an input method.
     const main = frame.cursors.find(({ isMain }) => isMain);

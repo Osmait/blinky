@@ -141,6 +141,7 @@ both.close();
 - A selection and a mark may be in several places of such a row, so `selections` and `decorations` have more boxes for one.
   If `goesOn` is true the line break is selected too: it goes to the right, or to the left in a row that `isFromRight`.
 - `left` of a row is not for its runs: each one has its own.
+- A line from right to left starts at the right side of the view, and so does a cursor there. Paint that one before the side.
 - `measure` gives the width of a letter alone, and in Arabic a letter beside others may be narrower or wider. In a font whose
   letters are all the same there is no difference. In another one a word may end before its place or after it.
 

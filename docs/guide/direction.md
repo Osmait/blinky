@@ -30,7 +30,8 @@ A row that has letters from right to left has the flag `BLK_FRAME_ROW_IS_ORDERED
 3. **Selections and decorations**: a range of letters may be in several places. `blk_view_boxes` gives them.
 4. **Cursor**: `blk_view_box_get` says where it is. A cursor as wide as a letter goes over the box of the letter, which is
    the one of `blk_view_boxes` for its bytes. `BLK_BOX_IS_FROM_RIGHT` says to which side the text goes there, for an app
-   that paints a small flag on its cursor.
+   that paints a small flag on its cursor. At the start of a line from right to left it is at the right side of the view, so
+   paint it before that side, or leave some pixels with `bar_width`.
 
 The width of a letter is asked alone (`BLK_VIEW_MEASURES_LETTERS`), and in Arabic a letter has other forms beside others.
 Give the width that the font has for it alone. If a part is narrower or wider when it is shaped, stretch it to the place

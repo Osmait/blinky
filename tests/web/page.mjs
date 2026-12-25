@@ -256,6 +256,15 @@ async function ordered() {
     const right = await evaluate(`document.getElementById("code").clientWidth`);
     assert.ok(right - last - one < 2 * letterWidth, `${last} of ${right}`);
 
+    // The cursor at its start is still inside of the page.
+    await key("End", { ctrl: true });
+    await key("Home");
+    await until(`(() => {
+        const cursor = document.querySelector(".cursor").getBoundingClientRect();
+        const code = document.getElementById("code").getBoundingClientRect();
+        return Math.round(code.right - cursor.right);
+    })()`, 0);
+
     // A click in the right half of the first letter of the word is the place before it.
     const at = await evaluate(`(() => {
         const box = document.querySelectorAll("#rows .run")[3].getBoundingClientRect();
