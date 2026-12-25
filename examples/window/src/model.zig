@@ -367,6 +367,26 @@ pub const Model = struct {
         }});
     }
 
+    /// What a file has now, without its mark: its letters, and how most of its lines end. It is one step
+    /// of undo. False if it was refused.
+    pub fn replace_file(model: *Model, bytes: []const u8) bool {
+        const before = model.document_info();
+        if (!model.replace_text(bytes)) return false;
+        const windows = std.mem.count(u8, bytes, "\r\n");
+        const lines = std.mem.count(u8, bytes, "\n");
+        const newline: u32 = if (2 * windows > lines) c.BLK_NEWLINE_CRLF else c.BLK_NEWLINE_LF;
+        if (lines == 0 or newline == before.newline) return true;
+        const is_same = model.document_info().version == before.version;
+        const flags: u32 = if (is_same) 0 else c.BLK_COMMAND_CONTINUES;
+        for (0..2) |_| {
+            var answer = sized(c.blk_answer);
+            const result = c.blk_document_newline_set(model.document, newline, flags, &answer);
+            if (result == c.BLK_OK or answer.missing_bytes == 0) return result == c.BLK_OK;
+            if (!model.reserve(answer.missing_bytes)) return false;
+        }
+        return false;
+    }
+
     /// Some edits of somebody else, in order, as one step of undo. The cursors stay with their text.
     /// False if they were refused.
     pub fn edit(model: *Model, edits: []const c.blk_edit) bool {

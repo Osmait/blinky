@@ -13,6 +13,8 @@ pub const Wake = struct {
     pub fn start(wake: *Wake, link: *const c.server, end: gpuzi.ChannelEnd) !void {
         var pipe: [2]std.c.fd_t = undefined;
         if (std.c.pipe(&pipe) != 0) return error.NoPipe;
+        // Not for the servers that start later: while one of them has it, it is not closed.
+        for (pipe) |one| _ = std.c.fcntl(one, std.c.F.SETFD, @as(c_int, std.c.FD_CLOEXEC));
         wake.asked = pipe[0];
         wake.ask = pipe[1];
         errdefer wake.stop();

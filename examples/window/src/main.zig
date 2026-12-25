@@ -17,6 +17,18 @@ pub const ui_options: gpuzi.Ui.Options = .{
     },
     // The thread that waits for each language server only says that there is something.
     .sources = .{ .channels = &@as([files_zig.servers_max]u32, @splat(16)) },
+    // A screen of 3840x2160 full of Chinese, where each letter is a text of its own, or of numbers,
+    // where each one has its colour. A frame that does not fit is not drawn at all.
+    .limits = .{
+        .nodes = 32_768,
+        .descriptions = 32_768,
+        .texts = 32_768,
+        .text_parts = 32_768,
+        .primitives = 65_536,
+        .blocks = 12_288,
+        .glyphs = 1_048_576,
+        .hit_areas = 32_768,
+    },
     .fonts = .{ .families = &.{.{ .name = "JetBrains Mono" }} },
     .shortcuts = @import("action.zig").shortcuts,
 };
@@ -57,6 +69,7 @@ pub fn main(init: std.process.Init) !void {
     // The window closes without asking.
     defer _ = files.keep_unsaved();
     for (&files.ends, 0..) |*end, index| end.* = ui.channels().open_pair(.of(index), .lines);
+    files.listing.has_thread = true;
     for (paths) |path| try files.open(path);
     files.at = 0;
     files.vim_settings = try vim_settings(init);
@@ -85,6 +98,8 @@ test {
     _ = @import("monkey_test.zig");
     _ = @import("project.zig");
     _ = @import("quick.zig");
+    _ = @import("work.zig");
+    _ = @import("listing.zig");
     _ = @import("arguments.zig");
     _ = @import("commands.zig");
     _ = @import("vim.zig");

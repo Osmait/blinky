@@ -4,6 +4,7 @@
 #include "blinky.h"
 #include "blinky_lsp.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -49,8 +50,9 @@ bool server_address(const char *path, char *address, uint32_t address_max) {
 }
 
 // What the child does: its input and its output are the two pipes, and what it complains is lost.
+// Without its program it says so with a byte in `told`, which closes by itself if the program runs.
 static _Noreturn void child_run(
-    const int in[2], const int out[2], const char *command, const char *folder) {
+    const int in[2], const int out[2], int told, const char *command, const char *folder) {
     char words[SERVER_PATH];
     char *arguments[ARGUMENTS_MAX + 1U];
     uint32_t count = 0;
@@ -67,7 +69,24 @@ static _Noreturn void child_run(
     (void)close(in[1]);
     (void)close(out[0]);
     (void)execvp(arguments[0], arguments);
+    (void)!write(told, "", 1);
     _exit(127);
+}
+
+// Whether the child found its program. It waits until then, which is some milliseconds.
+static bool child_runs(int told) {
+    char byte = 0;
+    ssize_t count = 0;
+    do {
+        count = read(told, &byte, 1);
+    } while (count < 0 && errno == EINTR);
+    return count == 0;
+}
+
+// The other programs that the app starts do not get it: while one has it, it is not closed.
+static bool pipe_open(int ends[2]) {
+    return pipe(ends) == 0 && fcntl(ends[0], F_SETFD, FD_CLOEXEC) == 0 &&
+           fcntl(ends[1], F_SETFD, FD_CLOEXEC) == 0;
 }
 
 bool server_start(
@@ -79,10 +98,15 @@ bool server_start(
     if (blk_lsp_create(&options, &self->lsp) != BLK_OK) return false;
     int in[2] = {-1, -1};
     int out[2] = {-1, -1};
-    if (pipe(in) == 0 && pipe(out) == 0) self->process = fork();
-    if (self->process == 0 && out[1] >= 0) child_run(in, out, command, folder);
+    int told[2] = {-1, -1};
+    const bool has_pipes = pipe_open(in) && pipe_open(out) && pipe_open(told);
+    if (has_pipes) self->process = fork();
+    if (self->process == 0 && has_pipes) child_run(in, out, told[1], command, folder);
     if (in[0] >= 0) (void)close(in[0]);
     if (out[1] >= 0) (void)close(out[1]);
+    if (told[1] >= 0) (void)close(told[1]);
+    const bool is_running = self->process > 0 && child_runs(told[0]);
+    if (told[0] >= 0) (void)close(told[0]);
     self->in = in[1];
     self->out = out[0];
     // A server that ends is a write that fails, and not the end of the app.
@@ -94,7 +118,7 @@ bool server_start(
         .name = piece_of("blinky_terminal"),
         .folder = piece_of(address),
         .folder_name = piece_of(folder)};
-    if (self->process > 0 && is_quiet && blk_lsp_start_server(self->lsp, &start) == BLK_OK) {
+    if (is_running && is_quiet && blk_lsp_start_server(self->lsp, &start) == BLK_OK) {
         return true;
     }
     server_end(self);

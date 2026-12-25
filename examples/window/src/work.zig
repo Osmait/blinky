@@ -438,8 +438,8 @@ pub const Work = struct {
 
     const Done = struct { files: u32 = 0, edits: u32 = 0 };
 
-    /// A `WorkspaceEdit`. The files that were not open are opened, so somebody sees what changed,
-    /// saves it or undoes it. Nothing is edited before every file is open.
+    /// A `WorkspaceEdit`, all of it or nothing. The files that were not open are opened, so somebody sees
+    /// what changed, saves it or undoes it. Nothing is edited before every file is open.
     fn apply(_: *Work, files: *Files, lsp: ?*const c.blk_lsp, value: u32) !Done {
         var from = std.mem.zeroes(c.blk_lsp_answer);
         from.lsp = lsp;
@@ -456,8 +456,17 @@ pub const Work = struct {
         defer files.at = std.mem.findScalar(*files_zig.File, files.list.items, seen).?;
         var room: [path_max]u8 = undefined;
         for (list[0..count]) |one| {
+            const were = files.list.items.len;
             try files.open(project.path_of(text_of(one.address), &room) orelse return error.NotAFile);
+            // The server knew it as it is in the disk, and it came with the changes of the last time.
+            if (files.list.items.len > were and files.current().is_changed()) return error.OldVersion;
         }
+        var edited: std.ArrayList(*Model) = .empty;
+        defer edited.deinit(gpa);
+        errdefer for (edited.items) |model| {
+            _ = model.run(c.BLK_DO_UNDO, .{});
+            model.help.follow(model);
+        };
         const edits = try gpa.alloc(c.blk_edit, edits_max);
         defer gpa.free(edits);
         var done: Done = .{};
@@ -469,7 +478,9 @@ pub const Work = struct {
             var edits_count: u32 = 0;
             try check(c.blk_lsp_edits_get(&from, edits.ptr, edits_max, &edits_count));
             if (edits_count == 0) continue;
+            try edited.ensureUnusedCapacity(gpa, 1);
             if (!model.edit(edits[0..edits_count])) return error.Refused;
+            edited.appendAssumeCapacity(model);
             model.find.follow(true);
             model.help.follow(model);
             done.files += 1;
@@ -479,11 +490,14 @@ pub const Work = struct {
     }
 };
 
-/// Reads lines of files, of which most are near the last one.
+/// Reads lines of files. The ones of a file come in order, and each goes on from the one before.
 const Reader = struct {
     files: *const Files,
     path: []const u8 = "",
     text: []u8 = &.{},
+    /// The last line, and the byte where it starts.
+    line: u32 = 0,
+    start: usize = 0,
 
     fn deinit(reader: *Reader) void {
         gpa.free(reader.text);
@@ -493,12 +507,23 @@ const Reader = struct {
     fn line_of(reader: *Reader, path: []const u8, line: u32) []const u8 {
         if (!std.mem.eql(u8, reader.path, path)) {
             gpa.free(reader.text);
+            reader.text = &.{};
+            reader.line = 0;
+            reader.start = 0;
             reader.text = reader.text_of_file(path) catch &.{};
-            reader.path = path;
         }
-        var lines = std.mem.splitScalar(u8, reader.text, '\n');
-        for (0..line) |_| _ = lines.next() orelse return "";
-        const found = std.mem.trim(u8, lines.next() orelse return "", " \t\r");
+        // The one of before may go away.
+        reader.path = path;
+        if (line < reader.line) {
+            reader.line = 0;
+            reader.start = 0;
+        }
+        while (reader.line < line) : (reader.line += 1) {
+            const end = std.mem.findScalarPos(u8, reader.text, reader.start, '\n') orelse return "";
+            reader.start = end + 1;
+        }
+        const end = std.mem.findScalarPos(u8, reader.text, reader.start, '\n') orelse reader.text.len;
+        const found = std.mem.trim(u8, reader.text[reader.start..end], " \t\r");
         return if (found.len > 200 or !std.unicode.utf8ValidateSlice(found)) "" else found;
     }
 
@@ -528,6 +553,24 @@ fn json_of(lsp: ?*const c.blk_lsp, value: u32, room: []u8) ![]const u8 {
     var size: u32 = 0;
     if (c.blk_lsp_value_json(lsp, value, room.ptr, @intCast(room.len), &size) != c.BLK_OK) return error.TooLong;
     return room[0..size];
+}
+
+test "the lines of a file are read in order, and from the start again" {
+    const io = std.testing.io;
+    var made = std.testing.tmpDir(.{});
+    defer made.cleanup();
+    var files: Files = undefined;
+    files.io = io;
+    files.list = .empty;
+    var room: [path_max]u8 = undefined;
+    try made.dir.writeFile(io, .{ .sub_path = "a", .data = "zero\n  one\r\n\nthree" });
+    const size = try made.dir.realPathFile(io, "a", &room);
+    var reader: Reader = .{ .files = &files };
+    defer reader.deinit();
+    const wanted = [_]struct { u32, []const u8 }{
+        .{ 1, "one" }, .{ 1, "one" }, .{ 3, "three" }, .{ 4, "" }, .{ 9, "" }, .{ 0, "zero" }, .{ 2, "" }, .{ 3, "three" },
+    };
+    for (wanted) |one| try std.testing.expectEqualStrings(one[1], reader.line_of(room[0..size], one[0]));
 }
 
 /// `SymbolKind`, from one.

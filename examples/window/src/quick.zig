@@ -80,6 +80,8 @@ pub const Quick = struct {
     kind: Kind = .files,
     /// Something is asked, and its rows will come.
     is_waiting: bool = false,
+    /// The files of the project are the ones of the last time, and the new ones will come.
+    is_listing: bool = false,
     /// Of the rows and their texts. Null while it is closed.
     memory: ?std.heap.ArenaAllocator = null,
     rows: std.ArrayList(Row) = .empty,
@@ -115,6 +117,7 @@ pub const Quick = struct {
         quick.found = .empty;
         quick.selected = 0;
         quick.is_waiting = false;
+        quick.is_listing = false;
         _ = quick.memory.?.reset(.retain_capacity);
     }
 
@@ -123,7 +126,7 @@ pub const Quick = struct {
         const memory = quick.memory.?.allocator();
         switch (quick.kind) {
             .files => {
-                const text = try project.list(files.io, memory, files.folder);
+                const text = try memory.dupe(u8, files.listing.text);
                 var names = std.mem.tokenizeScalar(u8, text, 0);
                 while (names.next()) |name| {
                     try quick.rows.append(memory, .{ .label = name, .goes = .{ .file = name } });
@@ -220,7 +223,7 @@ pub const Quick = struct {
 
     fn words_above(quick: *const Quick, room: []u8) []const u8 {
         const title = quick.kind.title();
-        if (quick.is_waiting) return std.fmt.bufPrint(room, "{s}: asking", .{title}) catch title;
+        if (quick.is_waiting or quick.is_listing) return std.fmt.bufPrint(room, "{s}: asking", .{title}) catch title;
         const has_count = quick.kind != .name and quick.kind != .line;
         if (!has_count) return title;
         return std.fmt.bufPrint(room, "{s}  ({d})", .{ title, quick.found.items.len }) catch title;

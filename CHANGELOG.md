@@ -8,6 +8,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys
   and the mouse by chance.
+- The window example ends with two language servers, and goes on when one of them ends by itself. It keeps what is not saved
+  every few seconds, two windows keep both of their texts, and a file that somebody else wrote is read with its own line ends,
+  mark and encoding. A large screen full of numbers or of Chinese is drawn, and `ctrl+p` waits for nobody. A server that
+  cannot start is said.
 - `blk_editor_typing_start` and `blk_editor_typing_end` go around a text that somebody types and that the app writes by itself,
   so that the proposals, the arguments and the format as one types hear it. `blinky_vim` does it.
 - Replacing all in several rounds never writes out of place, and one undo takes all of it back: after an Enter that left

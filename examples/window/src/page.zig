@@ -100,13 +100,34 @@ pub const Page = struct {
     pub const Data = struct {
         files: *Files,
         quick: Quick = .{},
-        /// The file that somebody wants to close with changes: the second time it is closed.
-        closing: ?*const anyopaque = null,
+        /// The file that somebody wants to close with changes: the second time it is closed, if its text
+        /// is still the same.
+        closing: ?Closing = null,
         /// The window was asked to close, which nobody can stop. A macro may go on until the next frame.
         is_leaving: bool = false,
+        /// It is good while the text and the cursor are the ones of when it was said.
         message: []const u8 = "",
         message_room: [128]u8 = undefined,
+        message_at: Moment = .{},
+        /// The last message of Vim then. Another one is newer than the one of the page.
+        vim_said: u64 = 0,
+        /// It was said that what is not saved will not be there the next time.
+        has_no_kept: bool = false,
     };
+
+    const Closing = struct { file: *const anyopaque, content: u32 };
+    const Moment = struct { file: ?*const anyopaque = null, content: u32 = 0, cursor: u64 = 0 };
+
+    fn moment_of(page: *const Page) Moment {
+        const model = page.model_of();
+        return .{ .file = model, .content = model.document_info().content, .cursor = model.selected()[0].cursor };
+    }
+
+    fn words_of_vim(page: *const Page) []const u8 {
+        const vim = if (page.data.files.vim) |*vim| vim else return "";
+        const now = vim.state(page.model_of()) orelse return "";
+        return vim_zig.slice_of(now.message);
+    }
 
     pub fn deinit(page: *Page) void {
         page.data.quick.close();
@@ -313,7 +334,7 @@ pub const Page = struct {
             return false;
         }
         if (files.list.items.len == 1) return page.quit_all(context, is_forced);
-        page.data.closing = one;
+        page.data.closing = .{ .file = one, .content = one.model.document_info().content };
         page.close_file(context);
         return true;
     }
@@ -334,6 +355,8 @@ pub const Page = struct {
     fn say(page: *Page, comptime format: []const u8, values: anytype) void {
         const text = std.fmt.bufPrint(&page.data.message_room, format, values);
         page.data.message = text catch &page.data.message_room;
+        page.data.message_at = page.moment_of();
+        page.data.vim_said = std.hash.Wyhash.hash(0, page.words_of_vim());
     }
 
     /// False if it was not, and why is said.
@@ -367,6 +390,11 @@ pub const Page = struct {
     /// The current one may be another.
     fn show_file(page: *Page, context: *Context) void {
         page.data.closing = null;
+        // The box with a list is about the file of before.
+        if (page.data.quick.is_open) {
+            if (page.data.quick.is_waiting) page.data.files.work.cancel();
+            page.data.quick.close();
+        }
         const model = page.model_of();
         {
             var code = context.lease(page.state.code) orelse return;
@@ -381,8 +409,9 @@ pub const Page = struct {
         const files = page.data.files;
         const one = files.current();
         if (files.list.items.len == 1) return page.say("It is the only file", .{});
-        if (one.is_changed() and page.data.closing != @as(?*const anyopaque, one)) {
-            page.data.closing = one;
+        const closing: Closing = .{ .file = one, .content = one.model.document_info().content };
+        if (one.is_changed() and !std.meta.eql(page.data.closing, @as(?Closing, closing))) {
+            page.data.closing = closing;
             return page.say("{s} has changes. Again to close it without them", .{one.name});
         }
         // The text looks at another one before this one goes.
@@ -432,7 +461,7 @@ pub const Page = struct {
             field.context.notify();
         }
         page.go_to_box(context, page.state.quick);
-        page.fill_quick(text);
+        page.fill_quick(context, text);
     }
 
     fn name_at_cursor(page: *Page, room: []u8) []const u8 {
@@ -448,10 +477,17 @@ pub const Page = struct {
     }
 
     /// The rows of a new list. Some come later from a server.
-    fn fill_quick(page: *Page, letters: []const u8) void {
+    fn fill_quick(page: *Page, context: *Context, letters: []const u8) void {
         const quick = &page.data.quick;
         const work = &page.data.files.work;
         const model = page.model_of();
+        if (quick.kind == .files) {
+            const listing = &page.data.files.listing;
+            listing.ask(page.data.files.io, page.data.files.folder);
+            if (listing.thread != null and !quick.is_listing) page.wait_for_listing(context);
+            quick.is_listing = listing.thread != null;
+            if (listing.failure) |failure| page.say("Cannot list the files: {t}", .{failure});
+        }
         quick.fill(page.data.files) catch |failure| page.say("Cannot list the files: {t}", .{failure});
         if (quick.kind == .problems) page.give_problems() catch {};
         quick.is_waiting = switch (quick.kind) {
@@ -521,7 +557,7 @@ pub const Page = struct {
         const text = context.read(page.state.quick).?.text();
         const is_other = quick.turn(text);
         // The server finds the ones of the project, for each letter.
-        if (is_other or quick.kind == .project_symbols) page.fill_quick(text) else quick.ask(text);
+        if (is_other or quick.kind == .project_symbols) page.fill_quick(context, text) else quick.ask(text);
     }
 
     pub fn submit_quick(page: *Page, context: *Context) void {
@@ -596,7 +632,15 @@ pub const Page = struct {
     /// From time to time, whether somebody else wrote the file.
     pub fn look_at_disk(page: *Page, context: *Context) void {
         _ = context.timers().after(context.on(.look_at_disk), look_ns) catch {};
-        switch (page.data.files.look()) {
+        const news = page.data.files.look();
+        const has_no_kept = page.data.files.has_changes() and !page.data.files.can_keep();
+        if (has_no_kept and !page.data.has_no_kept) {
+            page.say("What is not saved will be lost when the window closes", .{});
+            context.notify();
+        }
+        page.data.has_no_kept = has_no_kept;
+        page.data.files.keep_quiet();
+        switch (news) {
             .nothing => return,
             .read => page.say("Read again: somebody else wrote it", .{}),
             .conflict => page.say("Somebody else wrote the file, and it has changes here", .{}),
@@ -691,6 +735,28 @@ pub const Page = struct {
         if (went) page.show_file(context);
         page.hear_work(context);
         context.notify();
+    }
+
+    /// The files of the project may have come. What was chosen stays, if it is still there.
+    pub fn hear_listing(page: *Page, context: *Context) void {
+        const listing = &page.data.files.listing;
+        const quick = &page.data.quick;
+        if (!listing.take()) {
+            if (listing.thread != null) page.wait_for_listing(context);
+            return;
+        }
+        if (!quick.is_open or quick.kind != .files) return;
+        context.notify();
+        if (listing.failure) |failure| page.say("Cannot list the files: {t}", .{failure});
+        const selected = quick.selected;
+        quick.clear();
+        quick.fill(page.data.files) catch {};
+        quick.ask(context.read(page.state.quick).?.text());
+        quick.selected = @intCast(@min(selected, quick.found.items.len -| 1));
+    }
+
+    fn wait_for_listing(_: *Page, context: *Context) void {
+        _ = context.timers().after(context.on(.hear_listing), 20 * std.time.ns_per_ms) catch {};
     }
 
     /// What a server did of what somebody asked.
@@ -822,18 +888,21 @@ pub const Page = struct {
     }
 
     /// What the page says, or the problem at the cursor.
-    fn words_below(page: *const Page) []const u8 {
+    pub fn words_below(page: *const Page) []const u8 {
         const model = page.model_of();
-        if (page.data.files.vim) |*vim| if (vim.state(model)) |now| {
-            if (now.message.text_bytes > 0) return vim_zig.slice_of(now.message);
-        };
-        if (page.data.message.len > 0) return page.data.message;
+        const of_vim = page.words_of_vim();
+        const is_newer = of_vim.len > 0 and std.hash.Wyhash.hash(0, of_vim) != page.data.vim_said;
+        const is_good = page.data.message.len > 0 and std.meta.eql(page.data.message_at, page.moment_of());
+        if (is_good and !is_newer) return page.data.message;
+        if (of_vim.len > 0) return of_vim;
         if (model.help.problem_at(model.selected()[0].cursor)) |problem| {
             const end = std.mem.findScalar(u8, problem.message, '\n');
             return problem.message[0 .. end orelse problem.message.len];
         }
-        if (model.help.message.len > 0) return model.help.message;
         const one = page.data.files.current();
+        // That is more important than a server that does not start, until something changes.
+        const is_restored = one.restored != .no and one.restored_content == model.document_info().content;
+        if (!is_restored and model.help.message.len > 0) return model.help.message;
         return switch (one.restored) {
             .no => "",
             .yes => if (one.is_changed()) "With the changes that were not saved the last time" else "",

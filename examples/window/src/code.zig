@@ -374,8 +374,8 @@ pub const Code = struct {
         switch (action) {
             .copy, .cut => {
                 const text = code.data.model.copy() orelse {
-                    std.log.warn("nothing was copied: it is too long", .{});
-                    return;
+                    code.data.model.help.message = "Too long for the clipboard";
+                    return code.redraw(context);
                 };
                 context.copy(text);
                 if (action == .cut) code.do(context, c.BLK_DO_CUT, .{});
@@ -393,7 +393,7 @@ pub const Code = struct {
             .show_words, .definition => {
                 const help = &code.data.model.help;
                 const place = code.data.model.selected()[0].cursor;
-                const is_asked = if (action == .definition) help.ask_definition(place) else help.ask_words(place);
+                const is_asked = if (action == .definition) help.ask_definition(code.data.model, place) else help.ask_words(place);
                 if (!is_asked) help.message = "No language server for this";
                 code.redraw(context);
             },
@@ -470,7 +470,7 @@ pub const Code = struct {
         const modifiers = context.modifiers();
         if (!is_drag and modifiers.ctrl) {
             code.go_to(context, hit.place);
-            _ = code.data.model.help.ask_definition(hit.place);
+            _ = code.data.model.help.ask_definition(code.data.model, hit.place);
             return;
         }
         const kind = kind_of_press(code.state.presses, is_drag, modifiers.alt);
@@ -1017,11 +1017,18 @@ const Row = struct {
             if (one.range.start >= end) break;
             const from = @max(one.range.start, start);
             const to = @min(one.range.end, end);
-            if (from < to) {
+            const color = row.color_of(one);
+            const before = if (count > 0) &room[count - 1] else null;
+            const is_joined = before != null and before.?.end == from - start and
+                std.meta.eql(before.?.color, @as(@TypeOf(before.?.color), color));
+            // The colour of the whole text needs no part, and the same one goes on.
+            if (from < to and is_joined) {
+                before.?.end = to - start;
+            } else if (from < to and !std.meta.eql(color, ink)) {
                 room[count] = .{
                     .start = from - start,
                     .end = to - start,
-                    .color = row.color_of(one),
+                    .color = color,
                 };
                 count += 1;
             }

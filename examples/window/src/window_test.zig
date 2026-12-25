@@ -45,6 +45,10 @@ pub const Stage = struct {
     time_ns: u64,
 
     fn open(stage: *Stage, path: []const u8, text: []const u8) !void {
+        return stage.open_in(path, text, .{ .width = 900, .height = 600 });
+    }
+
+    fn open_in(stage: *Stage, path: []const u8, text: []const u8, size: anytype) !void {
         const gpa = std.testing.allocator;
         stage.time_ns = 1;
         stage.files = try .init(gpa, std.testing.io, path);
@@ -52,9 +56,15 @@ pub const Stage = struct {
         try stage.files.add(path, text);
         stage.files.current().stamp = stage.files.stamp_of(path);
         stage.model = &stage.files.current().model;
-        stage.ui = try .init(gpa, main.ui_options);
+        refused = 0;
+        var options = main.ui_options;
+        options.on_refusal = &count_refusal;
+        stage.ui = try .init(gpa, options);
         stage.page = try page_zig.show(gpa, &stage.ui, &stage.files);
-        stage.app = try .init(gpa, .{});
+        stage.app = try .init(gpa, .{
+            .size = .{ .width = size.width, .height = size.height },
+            .primitives_max = main.ui_options.limits.primitives,
+        });
         try stage.run(&.{});
     }
 
@@ -641,7 +651,6 @@ test "what somebody else writes is read, and is not lost" {
     try own.write("one.txt", "other");
     try std.testing.expectEqual(.conflict, files.look());
     try std.testing.expectEqual(.nothing, files.look());
-    files.current().is_warned = false;
     try std.testing.expectError(error.Changed, files.save());
     try files.save();
     const saved = try own.folder.dir.readFileAlloc(std.testing.io, "one.txt", std.testing.allocator, .unlimited);
@@ -712,6 +721,170 @@ test "what was not saved is there the next time" {
     last.kept = kept;
     try last.open(path);
     try std.testing.expect(!last.current().is_changed());
+}
+
+/// Another window over the same files, without servers.
+fn open_later(own: *Project, kept: ?[]const u8, path: []const u8) !Files {
+    _ = own;
+    var later: Files = try .init(std.testing.allocator, std.testing.io, path);
+    errdefer later.deinit();
+    later.has_servers = false;
+    later.kept = kept;
+    try later.open(path);
+    return later;
+}
+
+test "two windows with changes in the same file keep both" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "one\n" }});
+    defer own.close();
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const kept = try std.fmt.bufPrint(&room, "{s}/kept", .{own.at});
+    const files = &own.stage.files;
+    files.kept = kept;
+    const path = files.current().path;
+    var second = try open_later(&own, kept, path);
+    defer second.deinit();
+    try own.stage.write("a");
+    try std.testing.expect(second.current().model.replace_text("bone\n"));
+    try std.testing.expectEqual(1, files.keep_unsaved());
+    try std.testing.expectEqual(1, second.keep_unsaved());
+    var third = try open_later(&own, kept, path);
+    defer third.deinit();
+    try expect_text(&third.current().model, "aone\n");
+    // The one that it read goes away when it is saved, and the other one waits for the next window.
+    try third.save();
+    var fourth = try open_later(&own, kept, path);
+    defer fourth.deinit();
+    try expect_text(&fourth.current().model, "bone\n");
+    // Another window keeps its own in the same place, and this one does not delete it.
+    try std.testing.expect(fourth.current().model.replace_text("four\n"));
+    try std.testing.expectEqual(1, fourth.keep_unsaved());
+    second.forget(second.current());
+    // A window whose text was never kept deletes nobody's.
+    var fifth = try open_later(&own, null, path);
+    defer fifth.deinit();
+    fifth.kept = kept;
+    fifth.forget(fifth.current());
+    var sixth = try open_later(&own, kept, path);
+    defer sixth.deinit();
+    try std.testing.expect(sixth.current().restored == .yes);
+}
+
+test "what is not saved is kept while the window is open, and no other window takes it" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "one\n" }});
+    defer own.close();
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const files = &own.stage.files;
+    const path = files.current().path;
+    // Nobody can make a folder there, and it is said once.
+    files.kept = try std.fmt.bufPrint(&room, "{s}/inside", .{path});
+    try own.stage.write("a");
+    try later_in_page(&own, .look_at_disk);
+    try expect_said(&own, "What is not saved will be lost when the window closes");
+    files.kept = try std.fmt.bufPrint(&room, "{s}/kept", .{own.at});
+    try std.testing.expect(files.can_keep());
+    files.keep_quiet();
+    files.keep_quiet();
+    {
+        var second = try open_later(&own, files.kept, path);
+        defer second.deinit();
+        try std.testing.expect(second.current().restored == .no);
+    }
+    // The window ends as when the computer does.
+    files.current().guard.?.close(std.testing.io);
+    files.current().guard = null;
+    {
+        var second = try open_later(&own, files.kept, path);
+        defer second.deinit();
+        try expect_text(&second.current().model, "aone\n");
+    }
+    // Without changes nothing is kept.
+    try own.stage.press("ctrl+z");
+    files.keep_quiet();
+    var third = try open_later(&own, files.kept, path);
+    defer third.deinit();
+    try std.testing.expect(third.current().restored == .no);
+}
+
+test "a kept text says of which version of the file it is" {
+    const io = std.testing.io;
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "one\n" }});
+    defer own.close();
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const kept = try std.fmt.bufPrint(&room, "{s}/kept", .{own.at});
+    const files = &own.stage.files;
+    files.kept = kept;
+    try own.stage.write("a");
+    // Somebody writes the file before the window closes, and nobody looks at it.
+    try io.sleep(.fromMilliseconds(20), .awake);
+    try own.write("one.txt", "other\n");
+    try std.testing.expectEqual(1, files.keep_unsaved());
+    var later = try open_later(&own, kept, files.current().path);
+    defer later.deinit();
+    try std.testing.expectError(error.Changed, later.save());
+}
+
+test "saving again writes over what was told, and over nothing newer" {
+    const io = std.testing.io;
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "one\n" }});
+    defer own.close();
+    const files = &own.stage.files;
+    try own.stage.write("a");
+    try own.write("one.txt", "second\n");
+    try std.testing.expectError(error.Changed, files.save());
+    try io.sleep(.fromMilliseconds(20), .awake);
+    try own.write("one.txt", "the third\n");
+    try std.testing.expectEqual(.conflict, files.look());
+    try std.testing.expectError(error.Changed, files.save());
+    try files.save();
+    var saved: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("aone\n", try own.folder.dir.readFile(io, "one.txt", &saved));
+}
+
+test "closing with changes asks for each text" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.txt", "two\n" } });
+    defer own.close();
+    const files = &own.stage.files;
+    try own.show("two.txt");
+    try own.stage.write("x");
+    try own.stage.press("ctrl+w");
+    // It goes on being edited, so it is another text.
+    try own.stage.write("y");
+    try own.stage.press("ctrl+w");
+    try std.testing.expectEqual(2, files.list.items.len);
+    try own.stage.press("ctrl+w");
+    try std.testing.expectEqual(1, files.list.items.len);
+}
+
+test "what is read again has its own line ends, mark and encoding" {
+    const io = std.testing.io;
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "one\ntwo\n" }});
+    defer own.close();
+    const files = &own.stage.files;
+    var room: [64]u8 = undefined;
+    for ([_][2][]const u8{
+        .{ "\u{FEFF}1\r\n2\r\n", "\u{FEFF}x1\r\n2\r\n" },
+        .{ "3\n4\n5\n", "x3\n4\n5\n" },
+    }) |sample| {
+        try own.write("one.txt", sample[0]);
+        try std.testing.expectEqual(.read, files.look());
+        try std.testing.expect(!files.current().is_changed());
+        try own.stage.press("ctrl+home");
+        try own.stage.write("x");
+        try files.save();
+        try std.testing.expectEqualStrings(sample[1], try own.folder.dir.readFile(io, "one.txt", &room));
+    }
+    try own.write("one.txt", "caf\xE9 and more\n");
+    try std.testing.expectEqual(.read, files.look());
+    try expect_text(own.stage.model, "caf\u{FFFD} and more\n");
+    try own.stage.write("x");
+    try std.testing.expectError(error.NotUtf8, files.save());
 }
 
 /// Each letter is a key, as they come from a keyboard.
@@ -974,6 +1147,106 @@ test "a file that is not UTF-8 is not written without saying it" {
     try files.save();
 }
 
+test "a server that dies leaves its files good" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.c", "" }, .{ "two.c", "a bad b" }, .{ "three.c", "a bad c" } });
+    defer own.close();
+    const files = &own.stage.files;
+    // A server that takes only the changes, as all the real ones do: its client holds the text.
+    const size = std.mem.indexOfScalar(u8, &own.command, 0).?;
+    @memcpy(own.command[size..][0..9], " changes\x00");
+    files.command = own.command[0 .. size + 8 :0];
+    try own.show("three.c");
+    try own.show("two.c");
+    try wait_for(&own, has_problem);
+    try own.stage.write("x");
+    try std.testing.expectEqual(0, std.c.kill(files.servers[1].?.link.process, .KILL));
+    try wait_for(&own, is_lost);
+    try own.stage.write("y");
+    try own.show("three.c");
+    try own.stage.press("ctrl+w");
+    try std.testing.expectEqual(2, files.list.items.len);
+    try own.show("two.c");
+    try own.stage.write("z");
+    try expect_text(own.stage.model, "xyza bad b");
+}
+
+fn is_lost(own: *Project) bool {
+    return own.stage.files.servers[1].?.is_lost;
+}
+
+test "two servers with their threads end with the window" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.c", "" }, .{ "two.c", "" } });
+    defer own.close();
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    var files: Files = try .init(std.testing.allocator, std.testing.io, own.stage.files.current().path);
+    var is_open = true;
+    defer if (is_open) files.deinit();
+    for (0..2) |index| files.ends[index] = own.stage.ui.channels().open_pair(.of(index), .lines);
+    const size = std.mem.indexOfScalar(u8, &own.command, 0).?;
+    for ([_][]const u8{ "one.c", "two.c" }, [_][]const u8{ "\x00", " long\x00" }) |name, end| {
+        @memcpy(own.command[size..][0..end.len], end);
+        var command: [own.command.len]u8 = own.command;
+        const whole = try files.names.allocator().dupeSentinel(u8, std.mem.sliceTo(&command, 0), 0);
+        files.command = whole;
+        try files.open(try std.fmt.bufPrint(&room, "{s}/{s}", .{ own.at, name }));
+    }
+    // If the first thread waits for the second server, somebody has to end it.
+    var guard: Guard = .{ .process = files.servers[1].?.link.process };
+    const thread = try std.Thread.spawn(.{}, Guard.watch, .{&guard});
+    files.deinit();
+    is_open = false;
+    guard.is_over.store(true, .release);
+    thread.join();
+    try std.testing.expect(!guard.was_needed);
+}
+
+const Guard = struct {
+    process: std.c.pid_t,
+    is_over: std.atomic.Value(bool) = .init(false),
+    was_needed: bool = false,
+
+    fn watch(guard: *Guard) void {
+        for (0..1000) |_| {
+            if (guard.is_over.load(.acquire)) return;
+            std.testing.io.sleep(.fromMilliseconds(10), .awake) catch {};
+        }
+        guard.was_needed = true;
+        _ = std.c.kill(guard.process, .KILL);
+    }
+};
+
+test "a server that is not there is said, after the changes of the last time" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.c", "one\n" }});
+    defer own.close();
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const kept = try std.fmt.bufPrint(&room, "{s}/kept", .{own.at});
+    const files = &own.stage.files;
+    files.kept = kept;
+    try own.stage.write("a");
+    try std.testing.expectEqual(1, files.keep_unsaved());
+    var path: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const name = try std.fmt.bufPrint(&path, "{s}", .{files.current().path});
+    try own.write("two.c", "two\n");
+    try own.show("two.c");
+    files.remove(0);
+    files.command = "/no/such/server";
+    try files.open(name);
+    own.stage.model = &files.current().model;
+    try expect_below(&own, "With the changes that were not saved the last time");
+    try own.write("three.c", "");
+    try own.show("three.c");
+    try expect_below(&own, "No language server: /no/such/server");
+}
+
+fn expect_below(own: *Project, expected: []const u8) !void {
+    var page = own.stage.ui.lease(own.stage.page).?;
+    defer page.release();
+    try std.testing.expectEqualStrings(expected, page.value.words_below());
+}
+
 test "one server helps with two files" {
     var own: Project = undefined;
     try own.open(&.{ .{ "one.c", "x " }, .{ "two.c", "a bad b" } });
@@ -1011,6 +1284,7 @@ test "one server helps with two files" {
         .encoding = c.BLK_ENCODING_UTF8,
     };
     try std.testing.expect(has_place(&own));
+    stage.model.help.asked_cursor = before;
     try std.testing.expect(try files.follow_elsewhere());
     try expect_text(&files.current().model, "a bad b");
     try std.testing.expectEqual(4, files.current().model.selected()[0].cursor);
@@ -1067,10 +1341,15 @@ fn has_answer(own: *Project) bool {
 /// What the page does when the server says something, which in a window is `wake_up`.
 fn hear(own: *Project) !void {
     try wait_for(own, has_answer);
+    try later_in_page(own, .hear_work);
+}
+
+/// The page does it at once, as when its time comes.
+fn later_in_page(own: *Project, comptime what: anytype) !void {
     {
         var page = own.stage.ui.lease(own.stage.page).?;
         defer page.release();
-        _ = try page.context.timers().after(page.context.on(.hear_work), 1);
+        _ = try page.context.timers().after(page.context.on(what), 1);
     }
     try own.stage.run(&.{});
 }
@@ -1104,6 +1383,139 @@ test "another name for something, in every file that has it" {
     // It is one step of undo.
     try own.stage.press("ctrl+z");
     try expect_text(&files.current().model, "x + 1;\n");
+}
+
+test "another name goes nowhere if a file has changes of the last time" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.c", "x + 1;\n" }, .{ "two.c", "x + 2;\n" } });
+    defer own.close();
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const files = &own.stage.files;
+    files.kept = try std.fmt.bufPrint(&room, "{s}/kept", .{own.at});
+    var path: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    {
+        var before = try open_later(&own, files.kept, try std.fmt.bufPrint(&path, "{s}/two.c", .{own.at}));
+        defer before.deinit();
+        try std.testing.expect(before.current().model.replace_text("// new\nx + 2;\n"));
+        try std.testing.expectEqual(1, before.keep_unsaved());
+    }
+    try wait_for(&own, is_ready);
+    try own.stage.press("f2");
+    try own.stage.press("ctrl+a");
+    try own.stage.write("pear");
+    try own.stage.press("enter");
+    try hear(&own);
+    try expect_said(&own, "Some file changed. Ask again");
+    try expect_text(&files.list.items[0].model, "x + 1;\n");
+    try expect_text(&files.list.items[1].model, "// new\nx + 2;\n");
+}
+
+test "a definition in the same file leaves a mark, and a late one moves nobody" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.c", "some words\n" }});
+    defer own.close();
+    const files = &own.stage.files;
+    try wait_for(&own, is_ready);
+    try own.stage.press("end");
+    try own.stage.press("f12");
+    try wait_for(&own, has_place);
+    try std.testing.expect(try files.follow_elsewhere());
+    try std.testing.expectEqual(4, own.stage.model.selected()[0].cursor);
+    try std.testing.expect(files.go_back());
+    try std.testing.expectEqual(10, own.stage.model.selected()[0].cursor);
+    try own.stage.press("f12");
+    try own.stage.press("home");
+    try wait_for(&own, has_place);
+    try std.testing.expect(!try files.follow_elsewhere());
+    try std.testing.expectEqual(0, own.stage.model.selected()[0].cursor);
+}
+
+test "a message of the window is seen until something changes" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.c", "a bad b" }, .{ "two.c", "" } });
+    defer own.close();
+    try own.show("two.c");
+    try own.show("one.c");
+    try own.stage.press("right");
+    try own.stage.press("right");
+    try wait_for(&own, has_problem);
+    try expect_below(&own, "This is bad");
+    try own.stage.press("ctrl+s");
+    try expect_below(&own, "Saved");
+    try own.stage.press("right");
+    try expect_below(&own, "This is bad");
+}
+
+test "a copy that is too long is said" {
+    const text = try std.testing.allocator.alloc(u8, model_zig.copied_bytes_max + 1);
+    defer std.testing.allocator.free(text);
+    @memset(text, 'a');
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", text }});
+    defer own.close();
+    try own.stage.press("ctrl+a");
+    try own.stage.press("ctrl+c");
+    try expect_below(&own, "Too long for the clipboard");
+}
+
+test "another file closes the box with a list" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.txt", "two\n" } });
+    defer own.close();
+    try own.show("two.txt");
+    try own.stage.press("ctrl+p");
+    try own.stage.press("ctrl+tab");
+    {
+        var page = own.stage.ui.lease(own.stage.page).?;
+        defer page.release();
+        try std.testing.expect(!page.value.data.quick.is_open);
+    }
+    try own.stage.write("x");
+    try expect_text(&own.stage.files.current().model, "xone\n");
+}
+
+test "the files of a project are listed without waiting for them" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "" }, .{ "two.txt", "" } });
+    defer own.close();
+    const listing = &own.stage.files.listing;
+    listing.has_thread = true;
+    listing.ask(std.testing.io, own.at);
+    try std.testing.expectEqual(0, listing.text.len);
+    for (0..500) |_| {
+        if (listing.take()) break;
+        try std.testing.io.sleep(.fromMilliseconds(10), .awake);
+    }
+    try std.testing.expectEqualStrings("one.txt\x00two.txt\x00", listing.text);
+    // While another one is made, the box has this one.
+    try own.stage.press("ctrl+p");
+    var page = own.stage.ui.lease(own.stage.page).?;
+    defer page.release();
+    try std.testing.expectEqual(2, page.value.data.quick.found.items.len);
+}
+
+var refused: u32 = 0;
+
+fn count_refusal(_: gpuzi.FrameRefusal) void {
+    refused += 1;
+}
+
+test "a large screen full of numbers or of Chinese is drawn" {
+    const samples = [_]struct { []const u8, []const u8 }{
+        .{ "a.json", "[1, 22, 3, 44, 5, 66, 7, 88, 9, 10, 1, 22, 3, 44, 5, 66, 7, 88, 9, 10, 1, 22, 3, 44, 5, 66, 7, 88, 9]," },
+        .{ "a.txt", "中文的一行有很多字中文的一行有很多字中文的一行有很多字中文的一行有很多字中文的一行有很多字" },
+    };
+    for (samples) |sample| {
+        const line = try repeated(sample[1], 3, "\n");
+        defer std.testing.allocator.free(line);
+        const text = try repeated(line, 200, "");
+        defer std.testing.allocator.free(text);
+        var stage: Stage = undefined;
+        try stage.open_in(sample[0], text, .{ .width = 2560, .height = 1440 });
+        defer stage.close();
+        try std.testing.expect(stage.count(.letter) > 6_000);
+        try std.testing.expectEqual(0, refused);
+    }
 }
 
 fn is_ready(own: *Project) bool {

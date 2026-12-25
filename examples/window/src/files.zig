@@ -8,11 +8,14 @@ const project = @import("project.zig");
 const Model = model_zig.Model;
 const Server = @import("server.zig").Server;
 const Vim = @import("vim.zig").Vim;
+const Listing = @import("listing.zig").Listing;
 const Work = @import("work.zig").Work;
 const Io = std.Io;
 const Dir = std.Io.Dir;
 
 pub const servers_max = 4;
+/// Only for this person: a text that is kept may be of a file that nobody else reads.
+const kept_permissions: Io.File.Permissions = .fromMode(0o700);
 /// Places to go back to.
 const trail_max = 64;
 
@@ -26,11 +29,25 @@ pub const File = struct {
     saved_content: u32 = 0,
     /// Of the file when it was read or written. Null if it is not there.
     stamp: ?Stamp = null,
-    /// Somebody else wrote the file while this one had changes, and it was said.
-    is_warned: bool = false,
-    /// The file has bytes that are not UTF-8, which the text does not have, and nobody said it yet.
+    /// The file starts with a byte order mark.
+    has_mark: bool = false,
+    /// What somebody else wrote while this one had changes: the last one that `look` told of, and the
+    /// one that `save` asked about. Saving again writes over that one, and over no other.
+    told: ?Version = null,
+    asked: ?Version = null,
+    /// The file has bytes that are not UTF-8, which the text does not have. Saving asks once for each
+    /// content.
     is_replaced: bool = false,
+    replaced_asked: ?u32 = null,
+    /// The kept text that this window wrote or read. Another one is of another window.
+    kept: ?Kept = null,
+    /// The one that is kept while the window is open, so that no other window takes it.
+    guard: ?Io.File = null,
+    /// The content of the last time that somebody looked, and the one that is kept.
+    looked_content: ?u32 = null,
+    kept_content: ?u32 = null,
     /// What was not saved the last time. If it was refused, it goes on waiting.
+    restored_content: u32 = 0,
     restored: enum { no, yes, refused } = .no,
     /// Somebody closes the window without its changes.
     is_thrown: bool = false,
@@ -41,6 +58,16 @@ pub const File = struct {
 };
 
 const Stamp = struct { time: i96, size: u64 };
+
+/// Of a file that may not be there.
+const Version = struct { stamp: ?Stamp };
+
+/// Each text that is kept is another file of the disk, also with the same name.
+const Kept = struct { number: u8, inode: Io.File.INode };
+/// Until the window closes, a larger text is not kept: writing it would be noticed.
+const kept_bytes_max = 4 << 20;
+/// How many windows may keep a text of the same file.
+const kept_max = 16;
 
 const Step = struct { path: [:0]const u8, place: u64 };
 
@@ -60,6 +87,8 @@ pub const Files = struct {
     work: Work = .{},
     /// Instead of the server of each language, for a test.
     command: ?[:0]const u8 = null,
+    /// The files of the project.
+    listing: Listing = .{},
     /// How many files were opened up to now.
     opened: u32 = 0,
     trail: std.ArrayList(Step) = .empty,
@@ -87,6 +116,7 @@ pub const Files = struct {
         while (files.list.items.len > 0) files.remove(files.list.items.len - 1);
         if (files.vim) |*vim| vim.stop();
         files.work.deinit();
+        files.listing.deinit();
         for (files.servers) |server| if (server) |some| some.stop();
         for (files.ends) |end| if (end) |some| some.close();
         files.languages.deinit();
@@ -127,6 +157,7 @@ pub const Files = struct {
         defer files.gpa.free(text);
         try files.add(real, text);
         files.current().stamp = stamp;
+        files.current().has_mark = files.current().model.document_info().has_mark != 0;
         files.current().is_replaced = !std.unicode.utf8ValidateSlice(text);
         files.restore(files.current());
         files.help(files.current());
@@ -167,6 +198,7 @@ pub const Files = struct {
         if (files.work.model == &one.model) files.work.cancel();
         if (files.at > index or files.at == files.list.items.len) files.at -|= 1;
         if (files.vim) |*vim| vim.forget(&one.model);
+        files.release(one);
         one.model.close();
         files.gpa.free(one.path);
         files.gpa.destroy(one);
@@ -199,22 +231,26 @@ pub const Files = struct {
     }
 
     /// `error.Changed` if somebody else wrote the file, and `error.NotUtf8` if what it had would be
-    /// lost. A second one writes over it.
+    /// lost. A second one writes over it, if nothing is new since then.
     pub fn save(files: *Files) !void {
         const one = files.current();
-        if (!one.is_warned and !std.meta.eql(files.stamp_of(one.path), one.stamp)) {
-            one.is_warned = true;
+        const now: Version = .{ .stamp = files.stamp_of(one.path) };
+        if (!std.meta.eql(now.stamp, one.stamp) and !std.meta.eql(@as(?Version, now), one.asked)) {
+            one.asked = now;
             return error.Changed;
         }
-        if (one.is_replaced) {
-            one.is_replaced = false;
+        var info = one.model.document_info();
+        if (one.is_replaced and one.replaced_asked != info.content) {
+            one.replaced_asked = info.content;
             return error.NotUtf8;
         }
-        const info = one.model.document_info();
+        info.has_mark = @intFromBool(one.has_mark);
         try file.write(files.io, one.path, c.blk_document_text(one.model.document), &info);
         one.saved_content = info.content;
         one.stamp = files.stamp_of(one.path);
-        one.is_warned = false;
+        one.told = null;
+        one.asked = null;
+        one.is_replaced = false;
         files.forget(one);
         one.model.help.saved();
     }
@@ -235,12 +271,40 @@ pub const Files = struct {
 
     // What was not saved --------------------------------------------------------------------------
 
-    /// Its name says nothing of the file, and is the same each time.
-    fn kept_path(files: *const Files, one: *const File, room: *[Dir.max_path_bytes]u8) ?[]const u8 {
+    /// Its name says nothing of the file, and is the same each time. Each window that keeps another
+    /// text of the same file has another number.
+    fn kept_path(files: *const Files, one: *const File, number: u8, room: *[Dir.max_path_bytes]u8) ?[]const u8 {
         const folder = files.kept orelse return null;
         var hash: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(one.path, &hash, .{});
-        return std.fmt.bufPrint(room, "{s}/{x}", .{ folder, hash[0..16] }) catch null;
+        const name = hash[0..16];
+        if (number == 0) return std.fmt.bufPrint(room, "{s}/{x}", .{ folder, name }) catch null;
+        return std.fmt.bufPrint(room, "{s}/{x}-{d}", .{ folder, name, number }) catch null;
+    }
+
+    fn inode_of(files: *const Files, path: []const u8) ?Io.File.INode {
+        const found = Dir.cwd().statFile(files.io, path, .{}) catch return null;
+        return found.inode;
+    }
+
+    /// The path of the kept text of this window, if nobody replaced it.
+    fn own_kept(files: *const Files, one: *const File, room: *[Dir.max_path_bytes]u8) ?[]const u8 {
+        const own = one.kept orelse return null;
+        const path = files.kept_path(one, own.number, room) orelse return null;
+        return if (files.inode_of(path) == own.inode) path else null;
+    }
+
+    /// Whether there is a folder for what is not saved. It is made here the first time.
+    pub fn can_keep(files: *const Files) bool {
+        const folder = files.kept orelse return false;
+        _ = Dir.cwd().createDirPathStatus(files.io, folder, kept_permissions) catch return false;
+        Dir.cwd().access(files.io, folder, .{ .write = true, .execute = true }) catch return false;
+        return true;
+    }
+
+    pub fn has_changes(files: *const Files) bool {
+        for (files.list.items) |one| if (one.is_changed()) return true;
+        return false;
     }
 
     /// For when the window closes: how many files have changes that will be there the next time.
@@ -252,6 +316,7 @@ pub const Files = struct {
                 continue;
             }
             if (files.keep(one)) {
+                files.release(one);
                 count += 1;
             } else |failure| {
                 std.debug.print("The changes of {s} are lost: {t}\n", .{ one.path, failure });
@@ -260,39 +325,95 @@ pub const Files = struct {
         return count;
     }
 
-    fn keep(files: *Files, one: *const File) !void {
+    /// From time to time, so that little is lost if the window does not end well: each text that has
+    /// changes and that nobody writes now.
+    pub fn keep_quiet(files: *Files) void {
+        for (files.list.items) |one| {
+            const content = one.model.document_info().content;
+            defer one.looked_content = content;
+            if (one.is_changed()) {
+                const is_new = one.looked_content == content and one.kept_content != content;
+                const size = c.blk_text_end(c.blk_document_text(one.model.document)).byte;
+                if (!is_new or size > kept_bytes_max) continue;
+                files.keep(one) catch continue;
+                one.kept_content = content;
+            } else if (one.kept_content != null) files.forget(one);
+        }
+    }
+
+    fn release(files: *const Files, one: *File) void {
+        if (one.guard) |guard| guard.close(files.io);
+        one.guard = null;
+    }
+
+    fn keep(files: *Files, one: *File) !void {
+        if (files.kept == null) return error.NoFolder;
+        _ = try Dir.cwd().createDirPathStatus(files.io, files.kept.?, kept_permissions);
         var room: [Dir.max_path_bytes]u8 = undefined;
-        const path = files.kept_path(one, &room) orelse return error.NoFolder;
-        // Only for this person: the text may be of a file that nobody else reads.
-        _ = try Dir.cwd().createDirPathStatus(files.io, files.kept.?, .fromMode(0o700));
+        var number: u8 = if (one.kept) |own| own.number else 0;
+        // The ones of other windows stay.
+        const path = files.own_kept(one, &room) orelse for (0..kept_max) |index| {
+            number = @intCast(index);
+            const free = files.kept_path(one, number, &room) orelse return error.NameTooLong;
+            if (files.inode_of(free) == null) break free;
+        } else return error.TooManyKept;
         var info = one.model.document_info();
         info.newline = c.BLK_NEWLINE_LF;
         info.has_mark = 0;
         try file.write(files.io, path, c.blk_document_text(one.model.document), &info);
+        one.kept = .{ .number = number, .inode = files.inode_of(path) orelse return error.FileNotFound };
+        // Which version of the file these are the changes of. Without it, saving asks the next time.
+        const made = try Dir.cwd().openFile(files.io, path, .{ .mode = .read_write });
+        files.release(one);
+        one.guard = made;
+        // A disk without locks only lets another window take it.
+        _ = made.tryLock(files.io, .exclusive) catch {};
+        const time = if (one.stamp) |of_file| of_file.time else 0;
+        made.setTimestamps(files.io, .{ .modify_timestamp = .{ .new = .fromNanoseconds(time) } }) catch {};
     }
 
-    /// Puts it over what the file has, as one step of undo.
+    /// Puts the first one that there is over what the file has, as one step of undo.
     fn restore(files: *Files, one: *File) void {
         var room: [Dir.max_path_bytes]u8 = undefined;
-        const path = files.kept_path(one, &room) orelse return;
-        const stamp = files.stamp_of(path) orelse return;
-        const text = file.read(files.io, files.gpa, path) catch {
-            one.restored = .refused;
+        for (0..kept_max) |index| {
+            const number: u8 = @intCast(index);
+            const path = files.kept_path(one, number, &room) orelse return;
+            const found = Dir.cwd().statFile(files.io, path, .{}) catch continue;
+            if (files.is_guarded(path)) continue;
+            const text = file.read(files.io, files.gpa, path) catch {
+                one.restored = .refused;
+                return;
+            };
+            defer files.gpa.free(text);
+            if (!one.model.replace_text(text)) {
+                one.restored = .refused;
+                return;
+            }
+            one.restored = .yes;
+            one.restored_content = one.model.document_info().content;
+            one.kept = .{ .number = number, .inode = found.inode };
+            // Its changes are of another version of the file, and saving has to say so.
+            if (one.stamp) |of_file| if (of_file.time != found.mtime.nanoseconds) {
+                one.stamp = null;
+            };
             return;
-        };
-        defer files.gpa.free(text);
-        one.restored = if (one.model.replace_text(text)) .yes else .refused;
-        // Somebody wrote the file after it, and saving has to say so.
-        if (one.stamp) |of_file| if (of_file.time > stamp.time) {
-            one.stamp = null;
-        };
+        }
+    }
+
+    /// Whether a window that is open keeps its changes there.
+    fn is_guarded(files: *const Files, path: []const u8) bool {
+        const tried = Dir.cwd().openFile(files.io, path, .{}) catch return false;
+        defer tried.close(files.io);
+        return !(tried.tryLock(files.io, .shared) catch return false);
     }
 
     /// Its changes were saved, or thrown away.
-    pub fn forget(files: *const Files, one: *const File) void {
-        if (one.restored == .refused) return;
+    pub fn forget(files: *const Files, one: *File) void {
         var room: [Dir.max_path_bytes]u8 = undefined;
-        const path = files.kept_path(one, &room) orelse return;
+        defer files.release(one);
+        one.kept_content = null;
+        const path = files.own_kept(one, &room) orelse return;
+        one.kept = null;
         Dir.cwd().deleteFile(files.io, path) catch |failure| switch (failure) {
             error.FileNotFound => {},
             else => std.debug.print("Cannot delete {s}: {t}\n", .{ path, failure }),
@@ -307,16 +428,29 @@ pub const Files = struct {
         const one = files.current();
         const stamp = files.stamp_of(one.path) orelse return .nothing;
         if (std.meta.eql(@as(?Stamp, stamp), one.stamp)) return .nothing;
-        if (one.is_changed()) {
-            defer one.is_warned = true;
-            return if (one.is_warned) .nothing else .conflict;
-        }
-        const text = file.read(files.io, files.gpa, one.path) catch return .nothing;
-        defer files.gpa.free(text);
-        if (!one.model.replace_text(text)) return .conflict;
+        if (one.is_changed()) return files.tell(one, stamp);
+        const bytes = file.read(files.io, files.gpa, one.path) catch return .nothing;
+        defer files.gpa.free(bytes);
+        const has_mark = std.mem.startsWith(u8, bytes, "\u{FEFF}");
+        const text = if (has_mark) bytes["\u{FEFF}".len..] else bytes;
+        const is_good = std.unicode.utf8ValidateSlice(text);
+        // As when a file is opened: what is not UTF-8 has a sign in its place.
+        const signs = if (is_good) "" else std.fmt.allocPrint(files.gpa, "{f}", .{std.unicode.fmtUtf8(text)}) catch return .nothing;
+        defer files.gpa.free(signs);
+        if (!one.model.replace_file(if (is_good) text else signs)) return files.tell(one, stamp);
+        one.has_mark = has_mark;
+        one.is_replaced = !is_good;
+        one.replaced_asked = null;
         one.stamp = stamp;
         one.saved_content = one.model.document_info().content;
         return .read;
+    }
+
+    /// Each version of somebody else is told once.
+    fn tell(_: *const Files, one: *File, stamp: Stamp) News {
+        const now: Version = .{ .stamp = stamp };
+        defer one.told = now;
+        return if (std.meta.eql(@as(?Version, now), one.told)) .nothing else .conflict;
     }
 
     // Servers -------------------------------------------------------------------------------------
@@ -338,7 +472,7 @@ pub const Files = struct {
             var room: [Io.Dir.max_path_bytes]u8 = undefined;
             const folder = std.fmt.bufPrintSentinel(&room, "{s}", .{near}, 0) catch return;
             slot.* = Server.start(kind.command, folder, taken) orelse {
-                std.log.warn("no language server: {s}", .{kind.command});
+                one.model.help.say("No language server: {s}", .{kind.command});
                 return;
             };
             // Its thread closes it.
@@ -393,12 +527,18 @@ pub const Files = struct {
         files.go_to(place);
     }
 
-    /// Where a server says that a name is, if it is in another file.
+    /// Where a server says that a name is, in this file or in another one. An answer that comes when
+    /// the person is in another place moves nobody.
     pub fn follow_elsewhere(files: *Files) !bool {
+        for (files.list.items) |one| if (one != files.current()) {
+            if (one.model.help.elsewhere) |late| one.model.help.free_place(late);
+            one.model.help.elsewhere = null;
+        };
         const asked = &files.current().model.help;
         const place = asked.elsewhere orelse return false;
         asked.elsewhere = null;
         defer asked.free_place(place);
+        if (files.current().model.selected()[0].cursor != asked.asked_cursor) return false;
         var room: [Dir.max_path_bytes]u8 = undefined;
         const path = project.path_of(place.address, &room) orelse return error.NotAFile;
         files.leave_mark();

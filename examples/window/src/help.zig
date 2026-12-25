@@ -59,12 +59,20 @@ pub const Help = struct {
     /// What is known of `words_place` is on the screen, and whether the mouse asked for it.
     is_telling: bool = false,
     is_by_mouse: bool = false,
-    /// The definition is in another file. The page takes it.
+    /// Where the definition is, in this file or in another one. The page takes it.
     elsewhere: ?Place = null,
+    /// The cursor when it was asked. If it is another one later, nobody goes there.
+    asked_cursor: u64 = 0,
+    /// Until the text or the cursor is another one.
     message: []const u8 = "",
+    message_room: [96]u8 = undefined,
+    /// When `follow` came the last time.
+    followed: ?Moment = null,
     proposals: std.ArrayList(c.blk_proposal) = .empty,
     arguments: Arguments = .{},
     formatting: ?*c.blk_formatting = null,
+
+    const Moment = struct { version: u64, cursor: u64 };
 
     pub fn create(help: *Help, model: *Model) !void {
         var picks = sized(c.blk_picks_options);
@@ -118,7 +126,16 @@ pub const Help = struct {
     }
 
     /// After each command, with none left out: the server gets what changed.
+    pub fn say(help: *Help, comptime format: []const u8, values: anytype) void {
+        help.message = std.fmt.bufPrint(&help.message_room, format, values) catch &help.message_room;
+    }
+
     pub fn follow(help: *Help, model: *Model) void {
+        const now: Moment = .{ .version = model.document_info().version, .cursor = model.selected()[0].cursor };
+        if (help.followed) |before| if (!std.meta.eql(before, now)) {
+            help.message = "";
+        };
+        help.followed = now;
         if (help.completion) |completion| c.blk_completion_follow(completion);
         help.stop_telling();
         const version = model.document_info().version;
@@ -171,7 +188,8 @@ pub const Help = struct {
         if (request != 0) _ = c.blk_lsp_cancel(server.link.lsp, request);
     }
 
-    pub fn ask_definition(help: *Help, place: u64) bool {
+    pub fn ask_definition(help: *Help, model: *Model, place: u64) bool {
+        help.asked_cursor = model.selected()[0].cursor;
         return help.ask_name(c.BLK_LSP_TEXT_DOCUMENT_DEFINITION, place, .definition);
     }
 
@@ -501,6 +519,8 @@ pub const Help = struct {
         switch (event.kind) {
             c.BLK_LSP_LOST => {
                 help.message = "The language server ended";
+                // Also now: the client holds the text of a document until it is closed there.
+                if (help.document != 0) c.blk_lsp_document_close(help.server.?.link.lsp, help.document);
                 help.document = 0;
             },
             c.BLK_LSP_TOLD => if (event.method == c.BLK_LSP_TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS) {
@@ -521,12 +541,12 @@ pub const Help = struct {
             if (!is_answer or event.is_old == 1) return;
             // It is too late for it.
             if (event.tag == @backingInt(Asked.words) and !help.is_telling) return;
-            if (event.tag == @backingInt(Asked.definition)) try help.read_definition(model, event.value);
+            if (event.tag == @backingInt(Asked.definition)) try help.read_definition(event.value);
             if (event.tag == @backingInt(Asked.words)) try help.read_words(event.value);
         }
     }
 
-    fn read_definition(help: *Help, model: *Model, value: u32) !void {
+    fn read_definition(help: *Help, value: u32) !void {
         var from = std.mem.zeroes(c.blk_lsp_answer);
         from.lsp = help.server.?.link.lsp;
         from.value = value;
@@ -537,22 +557,14 @@ pub const Help = struct {
             help.message = "Nothing defines it";
             return;
         }
-        if (c.blk_lsp_document_find(from.lsp, found.file) != help.document) {
-            const address = try gpa.dupe(u8, text_of(found.file));
-            if (help.elsewhere) |old| gpa.free(old.address);
-            help.elsewhere = .{
-                .address = address,
-                .line = found.line,
-                .unit = found.unit,
-                .encoding = c.blk_lsp_encoding(from.lsp),
-            };
-            return;
-        }
-        var place: u64 = 0;
-        const position: c.blk_position = .{ .line = found.line, .column = found.unit };
-        const text = c.blk_document_text(model.document);
-        _ = c.blk_text_position_find(text, position, c.blk_lsp_encoding(from.lsp), &place);
-        _ = model.run(c.BLK_DO_MOVE_TO, .{ .place = place });
+        const address = try gpa.dupe(u8, text_of(found.file));
+        if (help.elsewhere) |old| gpa.free(old.address);
+        help.elsewhere = .{
+            .address = address,
+            .line = found.line,
+            .unit = found.unit,
+            .encoding = c.blk_lsp_encoding(from.lsp),
+        };
     }
 
     /// Markdown as plain lines, in its own place: without what starts a title, the lines around code,
