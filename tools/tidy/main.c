@@ -65,6 +65,7 @@ static void entry_check(
     if (!S_ISREG(status.st_mode)) return;
     tidy_place_check(report, path, whole->build, file_exists);
     tidy_dependency_check(report, path, whole->inventory);
+    if (!tidy_file_has_rules(path)) return;
     (void)file_read(path, text, sizeof(text));
     tidy_file_check(report, &(tidy_file){.path = path, .text = text});
 }

@@ -76,6 +76,7 @@ static void page_read(reading *self, FILE *from, FILE *to) {
     while (fgets(line, sizeof(line), from) != NULL) {
         self->line += 1;
         const size_t length = strlen(line);
+        if (length == 0) stop(self->page, self->line, "a line with a zero");
         if (line[length - 1U] != '\n') stop(self->page, self->line, "a line that is too long");
         line[length - 1U] = '\0';
         const bool is_code = line_is_code(self, line) && self->is_wanted;

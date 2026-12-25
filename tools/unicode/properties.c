@@ -221,8 +221,10 @@ static void use_extension(char *fields[FIELDS_MAX], uint32_t count) {
     }
     char *end = NULL;
     const uint32_t first = (uint32_t)strtoul(fields[0], &end, 16);
-    const uint32_t last = *end == '.' ? (uint32_t)strtoul(&end[2], NULL, 16) : first;
-    if (last < first || last >= POINTS) stop("a bad range", fields[0]);
+    uint32_t last = first;
+    if (strncmp(end, "..", 2) == 0) last = (uint32_t)strtoul(&end[2], &end, 16);
+    const bool is_whole = end[strspn(end, " \t")] == '\0';
+    if (!is_whole || last < first || last >= POINTS) stop("a bad range", fields[0]);
     for (uint32_t point = first; point <= last; point += 1) facts[point].set = (uint8_t)(set + 1U);
 }
 
@@ -334,7 +336,9 @@ static void names_output(output *to, const char *declaration, const char *names)
         size_t length = strlen(names);
         if (length > 90U) {
             length = 90U;
-            while (names[length - 1U] != ';' && names[length - 1U] != ',') length -= 1;
+            while (length > 0 && names[length - 1U] != ';' && names[length - 1U] != ',')
+                length -= 1;
+            if (length == 0) stop("a name is too long", declaration);
         }
         char part[128];
         (void)snprintf(part, sizeof(part), "\n    \"%.*s\"", (int)length, names);

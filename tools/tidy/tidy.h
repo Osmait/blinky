@@ -27,6 +27,10 @@ typedef struct tidy_file {
 /// Stops the program when the report is full.
 void tidy_report_add(tidy_report *report, const char *rule, const char *path, uint32_t line);
 
+/// Whether some rule looks at what a file has inside. The other ones are not read: they may be of
+/// any size and of any kind.
+bool tidy_file_has_rules(const char *path);
+
 /// The rules about one file.
 void tidy_file_check(tidy_report *report, const tidy_file *file);
 

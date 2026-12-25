@@ -45,7 +45,7 @@ static special specials[SPECIAL_MAX];
 static uint32_t specials_count;
 
 typedef struct blocks {
-    uint16_t values[POINTS / BLOCK][BLOCK];
+    uint16_t values[POINTS]; // One block after the other.
     uint32_t count;
 } blocks;
 
@@ -81,8 +81,17 @@ static void use_special(char *fields[FIELDS_MAX], uint32_t count) {
 static int special_compare(const void *a, const void *b) {
     const uint32_t a_point = ((const special *)a)->point;
     const uint32_t b_point = ((const special *)b)->point;
-    if (a_point == b_point) stop("a letter has two special cases", files_version());
+    if (a_point == b_point) return 0; // `qsort` may compare one with itself.
     return a_point < b_point ? -1 : 1;
+}
+
+// The file has them by languages, and the library looks for them in order.
+static void specials_sort(void) {
+    qsort(specials, specials_count, sizeof(specials[0]), special_compare);
+    for (uint32_t index = 1; index < specials_count; index += 1) {
+        if (specials[index].point != specials[index - 1U].point) continue;
+        stop("a letter has two special cases", files_version());
+    }
 }
 
 static void use_case_property(const record *used) {
@@ -191,13 +200,14 @@ static uint16_t class_of(uint32_t point) {
 // Writing ----------------------------------------------------------------------------------------
 
 static uint16_t block_add(blocks *all, const uint16_t *values) {
+    const size_t size_bytes = BLOCK * sizeof(values[0]);
     for (uint32_t index = 0; index < all->count; index += 1) {
-        if (memcmp(all->values[index], values, sizeof(all->values[index])) == 0) {
+        if (memcmp(&all->values[(size_t)index * BLOCK], values, size_bytes) == 0) {
             return (uint16_t)index;
         }
     }
-    if (all->count == UINT16_MAX) stop("too many blocks", files_version());
-    (void)memcpy(all->values[all->count], values, sizeof(all->values[all->count]));
+    if (all->count == POINTS / BLOCK) stop("too many blocks", files_version());
+    (void)memcpy(&all->values[(size_t)all->count * BLOCK], values, size_bytes);
     all->count += 1;
     return (uint16_t)(all->count - 1U);
 }
@@ -244,9 +254,9 @@ static void output_levels(output *to, const char *name, value_of value) {
     output_array(to, declaration, high, high_count);
     (void)snprintf(
         declaration, sizeof(declaration), "static const %s unicode_%s_middle", middle_type, name);
-    output_array(to, declaration, middle.values[0], middle.count * BLOCK);
+    output_array(to, declaration, middle.values, middle.count * BLOCK);
     (void)snprintf(declaration, sizeof(declaration), "static const uint8_t unicode_%s_low", name);
-    output_array(to, declaration, low.values[0], low.count * BLOCK);
+    output_array(to, declaration, low.values, low.count * BLOCK);
 }
 
 static void output_table(output *to) {
@@ -389,8 +399,7 @@ int main(int argument_count, char **arguments) {
     file_visit(folder, "DerivedGeneralCategory.txt", use_case_category);
     fields_visit(folder, "UnicodeData.txt", use_data);
     fields_visit(folder, "SpecialCasing.txt", use_special);
-    // The file has them by languages, and the library looks for them in order.
-    qsort(specials, specials_count, sizeof(specials[0]), special_compare);
+    specials_sort();
     static output table;
     output_table(&table);
     table_finish(arguments[argument_count - 4], &table, is_check);

@@ -2,6 +2,7 @@
 
 #include "blinky.h"
 
+#include "base/assert.h"
 #include "base/tree_nodes.h"
 #include "corpus.h"
 #include "test.h"
@@ -53,13 +54,16 @@ blk_edit session_key(session *self, uint32_t turn) {
 blk_edit session_edit(session *self, uint32_t turn) {
     blk_edit edit = session_key(self, turn);
     if (turn % 16U != 15U) return edit;
-    const uint32_t size = session_below(self->random, turn % 256U == 255U ? 4096U : 32U);
+    uint32_t size = session_below(self->random, turn % 256U == 255U ? 4096U : 32U);
+    BK_ASSERT(self->text->size_bytes > 0);
+    if (size >= self->text->size_bytes) size = self->text->size_bytes - 1U; // A small corpus.
     const uint32_t from = corpus_place(
         self->text, session_below(self->random, self->text->size_bytes - size));
     const uint32_t bytes = session_text_bytes(self->document);
-    edit.start = session_place_before(self->document, session_below(self->random, bytes - 64U));
-    edit.end = session_place_before(
-        self->document, (uint32_t)edit.start + session_below(self->random, 64U));
+    const uint32_t start = session_below(self->random, bytes > 64U ? bytes - 64U : 0);
+    edit.start = session_place_before(self->document, start);
+    const uint32_t end = (uint32_t)edit.start + session_below(self->random, 64U);
+    edit.end = session_place_before(self->document, end < bytes ? end : bytes);
     edit.text = self->text->text + from;
     const uint32_t to = corpus_place(self->text, from + size);
     edit.text_bytes = to - from;

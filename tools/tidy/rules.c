@@ -104,29 +104,40 @@ static void check_file_name(tidy_report *report, const char *path) {
     }
 }
 
-static void check_include_system(tidy_report *report, const tidy_file *file, const char *line) {
-    const char *header = strchr(line, '<');
-    BK_ASSERT(header != NULL);
+// Where the name of a header starts, with its `<` or its `"`, or NULL if the line includes none.
+// `code` is the same line without comments: one inside of a comment is not an `#include`.
+static const char *include_header(const char *line, const char *code) {
+    static const char word[] = "include";
+    size_t at = strspn(code, " \t");
+    if (code[at] != '#') return NULL;
+    at += 1U;
+    at += strspn(&code[at], " \t");
+    if (!scan_starts_with(&code[at], word)) return NULL;
+    at += strlen(word);
+    BK_ASSERT(at <= scan_line_length(line));
+    return line + at + strspn(&line[at], " \t");
+}
+
+static void check_include_system(tidy_report *report, const tidy_file *file, const char *header) {
+    BK_ASSERT(*header == '<');
     for (size_t index = 0; index < COUNT(system_headers); index += 1) {
         if (scan_starts_with(header, system_headers[index])) return;
     }
     const bool memory = strcmp(file->path, "src/base/memory.h") == 0;
     if (memory && scan_starts_with(header, system_header_sanitizer)) return;
-    tidy_report_add(report, "system_include", file->path, line_of(file->text, line));
+    tidy_report_add(report, "system_include", file->path, line_of(file->text, header));
 }
 
-static void check_include(tidy_report *report, const tidy_file *file, const char *line) {
-    const size_t length = scan_line_length(line);
-    if (memchr(line, '<', length) != NULL) {
-        check_include_system(report, file, line);
+static void check_include(tidy_report *report, const tidy_file *file, const char *header) {
+    if (*header == '<') {
+        check_include_system(report, file, header);
         return;
     }
-    const char *quote = memchr(line, '"', length);
     // What an app sees has no layer: the types that cross the border are the same at both sides.
-    if (quote != NULL && scan_starts_with(quote, "\"blinky.h\"")) return;
-    const bool below = quote != NULL && layer_rank(quote + 1) <= layer_rank(file->path + 4);
+    if (scan_starts_with(header, "\"blinky.h\"")) return;
+    const bool below = *header == '"' && layer_rank(header + 1) <= layer_rank(file->path + 4);
     if (below) return;
-    tidy_report_add(report, "layer_include", file->path, line_of(file->text, line));
+    tidy_report_add(report, "layer_include", file->path, line_of(file->text, header));
 }
 
 static bool module_may_include(const char *module, size_t length, const char *header) {
@@ -146,25 +157,25 @@ static bool module_may_include(const char *module, size_t length, const char *he
     return false;
 }
 
-static void check_include_module(tidy_report *report, const tidy_file *file, const char *line) {
+static void check_include_module(tidy_report *report, const tidy_file *file, const char *header) {
     const char *module = file->path + strlen(modules_folder);
-    const char *quote = memchr(line, '"', scan_line_length(line));
     BK_ASSERT(scan_starts_with(file->path, modules_folder));
-    if (quote == NULL) return; // Each module has its reasons for a header of the system.
-    if (module_may_include(module, strcspn(module, "/"), quote + 1)) return;
-    tidy_report_add(report, "layer_include", file->path, line_of(file->text, line));
+    if (*header == '<') return; // Each module has its reasons for a header of the system.
+    const bool is_name = *header == '"';
+    if (is_name && module_may_include(module, strcspn(module, "/"), header + 1)) return;
+    tidy_report_add(report, "layer_include", file->path, line_of(file->text, header));
 }
 
-static void check_lines(tidy_report *report, const tidy_file *file) {
+static void check_lines(tidy_report *report, const tidy_file *file, const char *code) {
     uint32_t number = 1;
     for (const char *line = file->text; line != NULL; line = scan_line_next(line)) {
         if (scan_line_length(line) > LINE_COLUMNS_MAX) {
             tidy_report_add(report, "line_length", file->path, number);
         }
-        const bool include = scan_starts_with(line, "#include");
-        if (include && in_core(file->path)) check_include(report, file, line);
-        if (include && scan_starts_with(file->path, modules_folder)) {
-            check_include_module(report, file, line);
+        const char *header = include_header(line, &code[line - file->text]);
+        if (header != NULL && in_core(file->path)) check_include(report, file, header);
+        if (header != NULL && scan_starts_with(file->path, modules_folder)) {
+            check_include_module(report, file, header);
         }
         number += 1;
     }
@@ -314,7 +325,7 @@ static void check_c(tidy_report *report, const tidy_file *file) {
         tidy_report_add(report, "unknown_layer", file->path, 0);
         return;
     }
-    check_lines(report, file);
+    check_lines(report, file, code);
     check_words(report, file, code);
     check_sizes(report, file, code);
     check_todo(report, file);
@@ -331,13 +342,18 @@ static void check_c(tidy_report *report, const tidy_file *file) {
 static void check_build(tidy_report *report, const tidy_file *file) {
     static const char *const banned[] = {
         "FetchContent", "ExternalProject", "DOWNLOAD", "find_package", "find_library", ".url ="};
+    // The comment that tells an app how to find this library.
+    static const char allowed[] = "`find_package(blinky";
     if (scan_starts_with(file->path, "tests/outside/")) return;
     for (size_t index = 0; index < COUNT(banned); index += 1) {
         const char *at = strstr(file->text, banned[index]);
-        if (at == NULL) continue;
-        // The comment that tells an app how to find this library.
-        if (strstr(file->text, "`find_package(blinky") == at - 1) continue;
-        tidy_report_add(report, "dependency_fetched", file->path, line_of(file->text, at));
+        while (at != NULL) {
+            const bool is_allowed = at > file->text && scan_starts_with(at - 1, allowed);
+            if (!is_allowed) {
+                tidy_report_add(report, "dependency_fetched", file->path, line_of(file->text, at));
+            }
+            at = strstr(at + strlen(banned[index]), banned[index]);
+        }
     }
 }
 
@@ -354,18 +370,28 @@ static void check_workflow(tidy_report *report, const tidy_file *file) {
     }
 }
 
+static bool is_build(const char *path) {
+    return scan_ends_with(path, ".cmake") || scan_ends_with(path, "CMakeLists.txt") ||
+           scan_ends_with(path, ".zon");
+}
+
+// Code of others is as they wrote it.
+static bool is_own_source(const char *path) {
+    if (scan_starts_with(path, "third_party/")) return false;
+    return scan_ends_with(path, ".c") || scan_ends_with(path, ".h");
+}
+
+bool tidy_file_has_rules(const char *path) {
+    BK_ASSERT(path != NULL);
+    return scan_ends_with(path, ".yml") || is_build(path) || is_own_source(path);
+}
+
 void tidy_file_check(tidy_report *report, const tidy_file *file) {
     BK_ASSERT(file->path != NULL);
     BK_ASSERT(file->text != NULL);
     if (scan_ends_with(file->path, ".yml")) check_workflow(report, file);
-    const bool build = scan_ends_with(file->path, ".cmake") ||
-                       scan_ends_with(file->path, "CMakeLists.txt") ||
-                       scan_ends_with(file->path, ".zon");
-    if (build) check_build(report, file);
-    // Code of others is as they wrote it.
-    if (scan_starts_with(file->path, "third_party/")) return;
-    const bool source = scan_ends_with(file->path, ".c") || scan_ends_with(file->path, ".h");
-    if (!source) return;
+    if (is_build(file->path)) check_build(report, file);
+    if (!is_own_source(file->path)) return;
     check_file_name(report, file->path);
     check_c(report, file);
 }

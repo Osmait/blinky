@@ -39,8 +39,12 @@ static bool record_parse(char *line, record *parsed) {
     if (end == line) stop("a line does not start with a code point", line);
     parsed->last = parsed->first;
     if (strncmp(end, "..", 2) == 0) parsed->last = (uint32_t)strtoul(&end[2], &end, 16);
-    if (parsed->last < parsed->first || parsed->last >= POINTS) stop("a bad range", line);
+    // Only blanks go between the range and its first field.
     const char *separator = strchr(line, ';');
+    const bool is_whole = end + strspn(end, " \t") == separator;
+    if (!is_whole || parsed->last < parsed->first || parsed->last >= POINTS) {
+        stop("a bad range", line);
+    }
     for (uint32_t field = 0; field < 2; field += 1) {
         parsed->fields[field][0] = '\0';
         if (separator == NULL) continue;
@@ -69,7 +73,7 @@ static void version_check(const char *line) {
     if (length >= sizeof(found)) stop("a bad version", line);
     (void)memcpy(found, at, length);
     found[length] = '\0';
-    if (version[0] == '\0') (void)memcpy(version, found, sizeof(found));
+    if (version[0] == '\0') (void)memcpy(version, found, length + 1U);
     if (strcmp(version, found) != 0) stop("two versions of Unicode", line);
 }
 

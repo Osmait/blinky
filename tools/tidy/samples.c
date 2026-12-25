@@ -49,6 +49,12 @@ static const sample samples_of_files[] = {
     {"layer_include", "src/text/a.c", "#include \"elsewhere.h\"\n"},
     {"system_include", "src/text/a.c", "#include <stdlib.h>\n"},
     {"system_include", "src/text/a.c", "#include <sanitizer/asan_interface.h>\n"},
+    {"system_include", "src/text/a.c", "  #  include <stdlib.h>\n"},
+    {"layer_include", "src/text/a.c", "#include /* A. */ \"base/a.h\"\n"},
+    {"layer_include", "src/text/a.c", "/* A. */ #include \"view/row.h\" // \"blinky.h\"\n"},
+    {"layer_include", "modules/lsp/a.c", "#  include \"rules/pattern.h\"\n"},
+    {NULL, "src/text/a.c", "/*\n#include <stdlib.h>\n*/\n#include \"base/a.h\" // <b>\n"},
+    {NULL, "modules/lsp/a.c", "/*\n#include \"rules/a.h\"\n*/\n#include <b.h> // \"c\"\n"},
     {"banned_word", "tests/a.c", "goto end;\n"},
     {"banned_word", "src/text/a.c", "static unsigned a;\n"},
     {"banned_word", "modules/treesitter/a.c", "longjmp(a, 1);\n"},
@@ -69,6 +75,9 @@ static const sample samples_of_files[] = {
         "DO: later.\n"},
     {"dependency_fetched", "CMakeLists.txt", "include(FetchContent)\n"},
     {"dependency_fetched", "build.zig.zon", ".a = .{ .url = \"b\" },\n"},
+    {"dependency_fetched", "a.cmake", "find_package(blinky)\n"},
+    {NULL, "a.cmake", "# `find_package(blinky 1.0)`\n"},
+    {"dependency_fetched", "a.cmake", "# `find_package(blinky 1.0)`\nfind_package(OpenSSL)\n"},
     {NULL, "third_party/a/b.c", "int main() { goto end; }\n"},
     {"workflow_pinned", "a.yml", "uses: a/b@v1\n"},
 };
@@ -99,6 +108,9 @@ static const sample samples_of_dependencies[] = {
     {"dependency_unlisted", "third_party/two/a.c", "| One | `third_party/one/` | 1.0 | MIT |\n"},
 };
 
+// No rule looks inside of these, so they are not read.
+static const char *const samples_not_read[] = {"third_party/a/b.c", "web/a.png", "docs/a.md"};
+
 static bool sample_exists(const char *path) {
     return strcmp(path, "tests/text/tested_test.c") == 0;
 }
@@ -123,6 +135,15 @@ uint32_t tidy_samples_check(void) {
         report.count = 0;
         tidy_file_check(&report, &(tidy_file){.path = each->path, .text = each->text});
         wrong += sample_judge(each, &report);
+    }
+    for (size_t index = 0; index < COUNT(samples_of_files) + COUNT(samples_not_read); index += 1) {
+        const bool is_read = index < COUNT(samples_of_files);
+        const char *path = is_read ? samples_of_files[index].path
+                                   : samples_not_read[index - COUNT(samples_of_files)];
+        if (is_read && samples_of_files[index].rule == NULL) continue;
+        if (tidy_file_has_rules(path) == is_read) continue;
+        (void)fprintf(stderr, "sample of what is read: %s\n", path);
+        wrong += 1;
     }
     for (size_t index = 0; index < COUNT(samples_of_places); index += 1) {
         const sample *each = &samples_of_places[index];

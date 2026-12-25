@@ -37,7 +37,7 @@ add_test(NAME sample_guide_output COMMAND ${CMAKE_COMMAND} -D "EXPECTED=And it p
   -D "PAGE=${PROJECT_SOURCE_DIR}/tests/samples/guide/output.md" -D "FOLDER=${guide_folder}"
   -P "${PROJECT_SOURCE_DIR}/cmake/check_guide.cmake")
 foreach(sample IN ITEMS "language:a block without a language" "end:a block without an end"
-    "empty:no block of that language")
+    "empty:no block of that language" "zero:a line with a zero")
   string(REGEX REPLACE ":.*" "" name "${sample}")
   string(REGEX REPLACE ".*:" "" expected "${sample}")
   add_test(NAME sample_guide_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"

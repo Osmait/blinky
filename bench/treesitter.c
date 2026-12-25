@@ -31,6 +31,7 @@
 #define BLOCK_BYTES (UINT64_C(64) << 20U)
 #define TOKENS_MAX (1U << 20U)
 #define LINE_TOKENS_MAX 60000U
+#define GRAMMARS_MAX 128U
 #define STEPS 100U // In one call, as an app that wants to stop soon.
 #define SAMPLES 1000U
 #define CURSORS_MAX 10U
@@ -294,8 +295,9 @@ static class_of_letter class_of_type(const blk_lexer *lexer, uint32_t type) {
 static bool lines_read(bench *self, const char *name) {
     static blk_token tokens[LINE_TOKENS_MAX];
     const blk_allocator allocator = app_allocator(&self->memory);
-    const blk_grammar *grammars[128];
-    const uint32_t count = blk_grammars_all(grammars, 128);
+    const blk_grammar *grammars[GRAMMARS_MAX];
+    const uint32_t count = blk_grammars_all(grammars, GRAMMARS_MAX);
+    TEST_CHECK(count <= GRAMMARS_MAX);
     blk_languages *languages = NULL;
     TEST_CHECK(blk_languages_create(&allocator, grammars, count, &languages) == BLK_OK);
     uint32_t language = 0;

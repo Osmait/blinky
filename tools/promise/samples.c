@@ -13,6 +13,7 @@ typedef struct sample {
 
 #define GROWS "typedef struct blk_a {\n    uint32_t size;\n    uint32_t b;\n"
 #define FIXED "typedef struct blk_a {\n    uint32_t b;\n    uint32_t c;\n"
+#define TIGHT "typedef struct blk_a {uint32_t size;uint32_t b;"
 #define END "} blk_a;\n"
 #define UNSTABLE_PART "#if defined(BLK_UNSTABLE) && !defined(X)\n"
 
@@ -40,6 +41,11 @@ static const sample samples[] = {
     {true, FIXED END, FIXED END},
     {false, FIXED END, FIXED "    uint32_t d;\n" END},
     {false, FIXED END, "typedef struct blk_b {\n    uint32_t b;\n} blk_b;\n"},
+    // As nobody formats it: no space says where a field starts.
+    {true, TIGHT "}blk_a;\n", TIGHT "uint32_t c;}blk_a;\n"},
+    {false, TIGHT "uint32_t c;}blk_a;\n", TIGHT "}blk_a;\n"},
+    {true, "typedef struct blk_a {} blk_a;\n", "typedef struct blk_a {} blk_a;\n"},
+    {false, "typedef struct blk_a {} blk_a;\n", TIGHT "}blk_a;\n"},
     {true, "#ifdef __cplusplus\nextern \"C\" {\n#endif\nint32_t a(void);\n", "int32_t a(void);\n"},
 };
 

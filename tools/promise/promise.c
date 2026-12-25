@@ -150,14 +150,22 @@ static bool field_is_kept(const char *old, const char *now) {
     return !is_list && type == bytes && strncmp(old, now, type) == 0;
 }
 
+// What goes after the first `mark`, without the space that nearly always is there.
+static const char *after(const char *text, char mark) {
+    const char *at = strchr(text, mark);
+    BK_ASSERT(at != NULL);
+    at += 1;
+    return *at == ' ' ? at + 1 : at;
+}
+
 static bool struct_is_kept(const char *old, const char *now) {
-    old += strcspn(old, "{") + 2U;
-    now += strcspn(now, "{") + 2U;
+    old = after(old, '{');
+    now = after(now, '{');
     const bool may_grow = starts(old, "uint32_t size;");
     while (*old != '}') {
         if (*now == '}' || !field_is_kept(old, now)) return false;
-        old += strcspn(old, ";") + 2U;
-        now += strcspn(now, ";") + 2U;
+        old = after(old, ';');
+        now = after(now, ';');
     }
     BK_ASSERT(*old == '}');
     return *now == '}' || may_grow;
