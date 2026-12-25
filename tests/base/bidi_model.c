@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LETTERS_MAX 1024U
+#define LETTERS_MAX BIDI_MODEL_LETTERS_MAX
 #define TEXT_MAX (LETTERS_MAX * 4U)
 // Each part may be an isolate, which is two letters more, and some to close what it opened.
 #define ITEMS_MAX (LETTERS_MAX * 4U)
@@ -617,4 +617,22 @@ void bidi_model_run(const uint8_t *actions, uint32_t action_count) {
         }
     }
     rows_check(&self, &bidi);
+}
+
+void bidi_model_levels(const bidi_model_line *line, uint32_t *levels) {
+    static model self;
+    (void)memset(&self, 0, sizeof(self));
+    TEST_CHECK(line->count <= LETTERS_MAX);
+    self.is_control_shown = line->is_control_shown;
+    self.base = line->base;
+    for (uint32_t at = 0; at < line->count; at += 1) {
+        letter_add(&self, line->points[at]);
+        self.cuts[at] = line->cuts[at];
+    }
+    model_resolve(&self);
+    uint32_t last = self.base;
+    for (uint32_t at = 0; at < line->count; at += 1) {
+        if (self.levels[at] != NONE) last = self.levels[at];
+        levels[at] = last;
+    }
 }

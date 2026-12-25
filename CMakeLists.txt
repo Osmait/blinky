@@ -223,6 +223,7 @@ set(blinky_sources
   src/view/projection.c
   src/view/scroll.c
   src/view/decorations.c
+  src/view/row_order.c
   src/view/row_pieces.c
   src/view/row_guides.c
   src/view/row_marks.c

@@ -89,8 +89,8 @@ void bk_bidi_open(bk_bidi *own, const uint8_t *text, uint32_t bytes, bool is_con
 /// A part starts at a byte. The start of the line does not need one.
 void bk_bidi_cut(bk_bidi *own, uint32_t at);
 
-/// Some bytes are one thing without a direction, whatever is written in them.
-void bk_bidi_object(bk_bidi *own, uint32_t start, uint32_t end);
+/// Whether a part starts at a byte, or the line starts or ends there.
+bool bk_bidi_is_cut(const bk_bidi *own, uint32_t at);
 
 /// Gives a level to everything. `base` is the one of the line: zero, or one from right to left.
 void bk_bidi_resolve(bk_bidi *own, uint32_t base);

@@ -100,6 +100,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/text/document_check.c tests/base/tree_check.c)
   blinky_fuzzer(cursor_rows_fuzz tests/view/cursor_rows_fuzz.c tests/view/cursor_rows_model.c
     tests/view/model_counts.c tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
+  blinky_fuzzer(row_order_fuzz tests/view/row_order_fuzz.c tests/view/row_order_model.c
+    tests/base/bidi_model.c tests/text/app.c)
   blinky_fuzzer(frame_fuzz tests/view/frame_fuzz.c tests/view/frame_model.c
     tests/text/line_edits.c tests/view/zone_place.c
     tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
@@ -543,6 +545,9 @@ else()
   blinky_test(near_test tests/view/near_test.c tests/text/app.c)
   blinky_test(reader_page_test tests/view/reader_page_test.c tools/json/json.c tests/text/app.c)
   target_include_directories(reader_page_test PRIVATE tools/json)
+  blinky_test(row_order_test tests/view/row_order_test.c tests/view/row_order_model.c
+    tests/base/bidi_model.c tests/text/app.c)
+  blinky_test_split(row_order_test 4)
   blinky_test(showing_test tests/view/showing_test.c tests/text/app.c)
   blinky_test(wrapping_test tests/view/wrapping_test.c tools/json/json.c)
   target_include_directories(wrapping_test PRIVATE tools/json)

@@ -91,15 +91,6 @@ static void a_part_is_an_isolate(void) {
     levels_check(&bidi, "23200232");
 }
 
-static void an_object_has_no_direction(void) {
-    const char *text = "א(ab)ב";
-    bk_bidi bidi = bidi_make();
-    bk_bidi_open(&bidi, (const uint8_t *)text, (uint32_t)strlen(text), false);
-    bk_bidi_object(&bidi, 2, 6);
-    bk_bidi_resolve(&bidi, 0);
-    levels_check(&bidi, "111111");
-}
-
 // U+202E turns the letters after it around, and can hide what a program does.
 static void what_is_shown_moves_nothing(void) {
     // NOLINTNEXTLINE(misc-misleading-bidirectional): it is what the test is about.
@@ -200,7 +191,6 @@ int main(void) {
         TEST_CASE(few_letters_equal_the_model),
         TEST_CASE(lines_of_a_person),
         TEST_CASE(a_part_is_an_isolate),
-        TEST_CASE(an_object_has_no_direction),
         TEST_CASE(what_is_shown_moves_nothing),
         TEST_CASE(most_texts_need_nothing),
         TEST_CASE(every_letter_from_right_to_left_is_seen),

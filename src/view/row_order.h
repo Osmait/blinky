@@ -1,0 +1,142 @@
+// Where the letters of a row are on the screen when some go from right to left. A row that has them
+// has runs: letters that are together in the text and on the screen, and go to one side. How wide
+// each letter is, and how far it is in the text, is `view/row_text.h`, and it is the same with
+// runs. `docs/budgets/bidi.md` says what it takes.
+//
+// Most rows have none. `bk_row_order_open` answers false for them, and then the widths of the text
+// are the places of the screen.
+#pragma once
+
+#include "base/arena.h"
+#include "base/bidi.h"
+#include "edit/colours.h"
+#include "language/given_tokens.h"
+#include "view/decorations.h"
+#include "view/projection.h"
+#include "view/row_text.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// Where a line starts, if no decoration says it.
+typedef enum bk_row_direction {
+    BK_ROW_FROM_LEFT,
+    BK_ROW_FROM_RIGHT,
+    BK_ROW_BY_TEXT, // Its first strong letter says it.
+} bk_row_direction;
+
+/// What the order of a line depends on, besides its text and its hints.
+typedef struct bk_row_order_rules {
+    const bk_decorations *decorations; // Or NULL.
+    bk_decorations_filter filter;
+    bk_colours *colours; // Each token with a letter from right to left is apart. Or NULL.
+    const bk_given *given[BK_GIVEN_LAYERS];
+    bk_row_direction direction;
+    uint32_t row_bytes_max; // What is after them in a row is not there.
+    uint64_t width;         // Of the screen: a row from right to left ends at its right side.
+    bool is_control_shown;
+} bk_row_order_rules;
+
+typedef struct bk_row_order_run {
+    uint32_t start;  // In the row. It ends where the next one starts.
+    uint32_t seen;   // The number of the run that is in this place of the screen, from the left.
+    uint64_t before; // How far its start is in the text.
+    uint64_t left;   // On the screen.
+} bk_row_order_run;
+
+typedef struct bk_row_order {
+    bk_row_order_rules rules;
+    const bk_projection *projection;
+    bk_bidi bidi;
+    uint8_t *text; // Of the line with its hints, or of a row if the line is too long.
+    bk_row_order_run *runs;
+    uint32_t bytes_max; // Zero if there is no memory, and then nothing is ordered.
+    // The line at hand.
+    uint32_t line;
+    uint32_t text_start; // In the line with its hints.
+    uint32_t text_bytes;
+    uint32_t base; // One if the line goes from right to left.
+    bool is_whole; // All of it is in `text`.
+    bool is_plain; // Nothing in it changes the order.
+    // The row at hand.
+    bk_view_row row;
+    uint32_t bytes;
+    uint32_t runs_count;
+    uint64_t end;  // How far the row ends in the text.
+    uint64_t left; // Where its letters are on the screen.
+    uint64_t right;
+    bool has_row;
+    bool is_rough; // Some width of it was missing, so it is looked at again.
+    bool is_ordered;
+} bk_row_order;
+
+/// Over an arena that measures it only counts. Zero bytes take nothing.
+bk_row_order bk_row_order_create(bk_arena *arena, uint32_t bytes_max);
+
+/// Forgets what it knew. Whoever asks about rows calls it before, and until then nothing that they
+/// depend on may change. `row_bytes_max` is not more than the bytes it was created with.
+void bk_row_order_start(
+    bk_row_order *own, const bk_projection *projection, const bk_row_order_rules *rules);
+
+/// What the decorations of the line at hand say of its direction: less than zero, zero, or more.
+int32_t bk_row_order_asked(const bk_row_order *own);
+
+/// Finds the runs of a row, whose line the projection has at hand. False if it has none, and then
+/// nothing else can be asked. `is_rough` is set if some width is missing.
+bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough);
+
+/// Whether the line of the row goes from right to left.
+bool bk_row_order_is_from_right(const bk_row_order *own);
+
+/// Where the cursor is painted at a byte of the row. Where two runs meet there are two places, and
+/// it is the one most at the left, as in Monaco. A place where a token starts only looks at it.
+uint64_t bk_row_order_x(const bk_row_order *own, uint32_t at, bool *is_rough);
+
+/// What is at a place of the screen.
+typedef struct bk_row_order_hit {
+    uint32_t at;    // The place between two letters that is closest.
+    uint64_t width; // How far it is in the text, as if all of it went to the right.
+    bool is_past;   // After the last letter.
+} bk_row_order_hit;
+
+bk_row_order_hit bk_row_order_at(const bk_row_order *own, uint64_t x, bool *is_rough);
+
+typedef struct bk_row_order_box {
+    uint64_t left;
+    uint64_t right;
+} bk_row_order_box;
+
+/// Goes over the boxes of some letters of the row, from the left. Two that touch are one.
+typedef struct bk_row_order_boxes {
+    uint64_t start; // How far they are in the text.
+    uint64_t end;
+    uint32_t first; // Of the runs that have them.
+    uint32_t last;
+    uint32_t seen;
+} bk_row_order_boxes;
+
+bk_row_order_boxes bk_row_order_boxes_of(
+    const bk_row_order *own, uint32_t start, uint32_t end, bool *is_rough);
+bool bk_row_order_boxes_next(
+    const bk_row_order *own, bk_row_order_boxes *walk, bk_row_order_box *box);
+
+/// From the first box of some letters to the last one. With no letters, the place of the cursor.
+bk_row_order_box bk_row_order_around(
+    const bk_row_order *own, uint32_t start, uint32_t end, bool *is_rough);
+
+/// One of the runs, from the left.
+typedef struct bk_row_order_seen {
+    bk_row_range range;
+    uint64_t left;
+    uint64_t right;
+    uint32_t level; // Of UAX #9: it goes from right to left if it is odd.
+} bk_row_order_seen;
+
+bk_row_order_seen bk_row_order_run_seen(const bk_row_order *own, uint32_t index);
+
+/// Letters of `bk_row_letters_copy` with all that the row has, from how far they are in the text to
+/// where they are on the screen.
+void bk_row_order_letters(const bk_row_order *own, bk_row_letter *letters, uint32_t count);
+
+/// A number that is another one if the runs are others. It is never zero.
+uint64_t bk_row_order_number(const bk_row_order *own);

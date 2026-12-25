@@ -194,12 +194,10 @@ void bk_bidi_cut(bk_bidi *own, uint32_t at) {
     own->has_cuts = true;
 }
 
-void bk_bidi_object(bk_bidi *own, uint32_t start, uint32_t end) {
-    BK_ASSERT(start <= end);
-    BK_ASSERT(end <= own->bytes);
-    for (uint32_t at = start; at < end; at += 1) {
-        class_set(own, at, at == start ? CLASS_OBJECT : BK_BIDI_BN);
-    }
+bool bk_bidi_is_cut(const bk_bidi *own, uint32_t at) {
+    BK_ASSERT(at <= own->bytes);
+    BK_ASSERT(own->bytes <= own->bytes_max);
+    return at == 0 || at == own->bytes || (own->classes[at] & MARK_CUT) != 0;
 }
 
 // Explicit levels (X1 to X8) ----------------------------------------------------------------------

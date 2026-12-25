@@ -24,8 +24,8 @@ not less than the bytes of the longest row (`row_bytes_max`), so a row always fi
 | The text of the line, with its hints | 1 | 10 KB |
 | Its classes and its levels | 2 | 20 KB |
 | The next letter of its sequence, and the other bracket of its pair | 8 | 78 KB |
-| The runs of a row: never more than two for each three bytes | 22 | 208 KB |
-| **All** | **33** | **316 KB** |
+| The runs of a row: each letter may be one, as `1`, a tab and `1` from right to left | 24 | 234 KB |
+| **All** | **35** | **342 KB** |
 
 With zero there is nothing, but for some pointers and numbers in the view. The tables of classes and of brackets are constant, and take 21 KB.
 
