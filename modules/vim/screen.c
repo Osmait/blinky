@@ -73,10 +73,9 @@ static bool screen_find_end(
     // Where it cannot go so far down it fails, but the cursor goes to the last one that it can.
     const bool is_done = count == 1 || bk_vim_screen_go(window, count - 1U, true);
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const uint32_t part = bk_vim_screen_part(screen, at);
     window->cursor = before;
     target->place.row = at.row;
-    target->place.column = bk_vim_screen_column(screen, at.row, part, screen->columns - 1U);
+    target->place.column = bk_vim_screen_column_by(screen, at, screen->columns - 1U);
     target->reach = BK_VIM_INCLUSIVE;
     target->wants = BK_VIM_WANTS_OLD;
     BK_ASSERT(target->place.column <= bk_vim_line_size(window, at.row));
@@ -96,9 +95,9 @@ static bool screen_find_in_row(
         return screen_find_end(window, &screen, count, target);
     }
     const uint32_t row = target->place.row;
-    const uint32_t part = bk_vim_screen_part(&screen, target->place);
     const bool is_middle = move->motion == BK_VIM_MOTION_ROW_MIDDLE;
-    uint32_t at = bk_vim_screen_column(&screen, row, part, is_middle ? screen.columns / 2U : 0U);
+    uint32_t at = bk_vim_screen_column_by(
+        &screen, target->place, is_middle ? screen.columns / 2U : 0U);
     bk_vim_near line = bk_vim_near_open(window, row);
     BK_ASSERT(at <= line.size);
     if (move->motion == BK_VIM_MOTION_ROW_LETTER) {

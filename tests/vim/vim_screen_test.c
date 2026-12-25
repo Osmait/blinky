@@ -226,6 +226,50 @@ static void a_very_long_line_has_rows_too(void) {
     }
 }
 
+static blk_view_box row_box(const vim_world *world, uint64_t place) {
+    blk_view_box box = {.size = sizeof(box)};
+    TEST_CHECK(blk_view_box_get(world->view, place, 0, &box) == BLK_OK);
+    return box;
+}
+
+/// The view counts the rows of a line of more than 64 KiB in parts, and until then the ones near
+/// its end have a number that is a guess. Each world starts without any part counted, and what the
+/// view says at the end is the answer.
+static void a_row_of_a_very_long_line_is_found_from_its_end(void) {
+    static char text[WORLD_DOCUMENT_BYTES];
+    static const struct {
+        const char *keys;
+        uint32_t rows_back; // From the row of the cursor to the one where it goes.
+        bool has_column;    // Without one, it is the one of the cursor.
+        uint32_t column;
+    } moves[] = {{"gk", 1, false, 0}, {"3gk", 3, false, 0}, {"g0", 0, true, 0}, {"gm", 0, true, 11},
+        {"g$", 0, true, 21}, {"gkgj", 0, false, 0}, {"40gk", 40, false, 0}, {"gkg$", 1, true, 21}};
+    bool is_good = true;
+    for (uint32_t size = 66000; size < 100000; size += 6007) {
+        for (uint32_t index = 0; index < sizeof(moves) / sizeof(moves[0]); index += 1) {
+            (void)memset(text, 'a', size);
+            text[size] = 0;
+            vim_world world;
+            const uint64_t place = size - 40U;
+            vim_world_open(
+                &world, vim_piece(text), place, (vim_world_size){.columns = 22, .rows = 4});
+            TEST_CHECK(vim_world_keys(&world, moves[index].keys) == BLK_OK);
+            const uint64_t cursor = vim_world_state(&world).cursor;
+            const uint32_t width = row_box(&world, 1).left;
+            const blk_view_box now = row_box(&world, cursor);
+            const blk_view_box from = row_box(&world, place);
+            const uint32_t left = moves[index].has_column ? moves[index].column * width : from.left;
+            if (from.row - now.row != moves[index].rows_back || now.left != left) {
+                (void)fprintf(stderr, "%s in %u: %u rows and %u\n", moves[index].keys, size,
+                    from.row - now.row, now.left);
+                is_good = false;
+            }
+            vim_world_close(&world);
+        }
+    }
+    TEST_CHECK(is_good);
+}
+
 /// `3g$` with less than three rows fails, and leaves the cursor at the end of the last one.
 static void too_many_rows_go_to_the_last_one(void) {
     static const struct {
@@ -249,6 +293,8 @@ int main(void) {
         TEST_CASE(another_width_leaves_the_rows_right),
         TEST_CASE(any_edit_may_go_before_a_key_of_rows), TEST_CASE(the_last_lines_may_be_hidden),
         TEST_CASE(the_first_lines_may_be_hidden), TEST_CASE(many_rows_are_as_a_few_each_time),
-        TEST_CASE(a_very_long_line_has_rows_too), TEST_CASE(too_many_rows_go_to_the_last_one)};
+        TEST_CASE(a_very_long_line_has_rows_too),
+        TEST_CASE(a_row_of_a_very_long_line_is_found_from_its_end),
+        TEST_CASE(too_many_rows_go_to_the_last_one)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -59,6 +59,13 @@ bool bk_vim_screen_sees(const bk_vim_screen *screen, uint32_t place);
 /// Which row of its line a place is in.
 uint32_t bk_vim_screen_part(const bk_vim_screen *screen, bk_vim_place place);
 
+/// Whether a place is still in the row of its line that `bk_vim_screen_part` said. In a line of
+/// more than 64 KiB the view counts the rows in parts, and until then the number is a guess: to
+/// look for another row may count some, and all that was found with the old number is to be found
+/// again. `turns` starts at zero, and after many of them the answer is that it is.
+bool bk_vim_screen_still(
+    const bk_vim_screen *screen, bk_vim_place place, uint32_t part, uint32_t *turns);
+
 /// The bytes of a line that are in one of its rows.
 typedef struct bk_vim_screen_letters {
     uint32_t start;
@@ -72,6 +79,9 @@ bk_vim_screen_letters bk_vim_screen_letters_of(
 /// The byte of a row where a column is, counted from the start of the row.
 uint32_t bk_vim_screen_column(
     const bk_vim_screen *screen, uint32_t line, uint32_t part, uint32_t column);
+
+/// The same in the row where a place is.
+uint32_t bk_vim_screen_column_by(const bk_vim_screen *screen, bk_vim_place place, uint32_t column);
 
 /// Moves the cursor some rows, with the column that was wanted. False if there are not so many, and
 /// it is as far as it gets.

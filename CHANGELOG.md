@@ -6,6 +6,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 - Vim: `gU:1,2t$` and any other operator whose motion is a line that writes ask for room before the line. When the operator
   had none, what the line wrote stayed, and the app was not asked to reserve.
+- Vim: in a line of more than 64 KiB, `gj`, `gk`, `g0`, `gm` and `g$` went some rows away the first time, or ended the app.
 - Vim: when the app answers that it has no more room, it is not asked again by the same command. An insert with a count asked
   once for each line that was left.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
