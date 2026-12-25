@@ -67,6 +67,13 @@ static const blk_next_edit_box *box_of(const blk_next_edit_shown *shown, uint32_
     return NULL;
 }
 
+// The first one of a kind, or the end of the test.
+static blk_next_edit_box box_there(const blk_next_edit_shown *shown, uint32_t kind) {
+    const blk_next_edit_box *box = box_of(shown, kind);
+    TEST_CHECK(box != NULL);
+    return box != NULL ? *box : (blk_next_edit_box){0};
+}
+
 static void box_is(const blk_next_edit_shown *shown, uint32_t kind, uint32_t left, uint32_t top,
     uint32_t width, uint32_t height) {
     const blk_next_edit_box *box = box_of(shown, kind);
@@ -105,7 +112,7 @@ static void the_room(void) {
     shown = show(&self, BLK_SHOW_NOT_BESIDE);
     TEST_CHECK(shown.way == BLK_WAY_LINES && shown.is_first == 1);
     TEST_CHECK(shown.room_line == 1 && shown.room_height == 20 && shown.room_width == 0);
-    const blk_next_edit_box before = *box_of(&shown, BLK_BOX_NEW);
+    const blk_next_edit_box before = box_there(&shown, BLK_BOX_NEW);
     TEST_CHECK(before.top == 20 && before.height == 20);
     const blk_zone zone = {.size = sizeof(zone), .place = 13, .height = shown.room_height};
     TEST_CHECK(blk_view_zone_add(self.world.view, &zone, &added) == BLK_OK);
@@ -132,7 +139,7 @@ static void a_zone_above(void) {
     TEST_CHECK(blk_next_edit_jump(self.next_edit) == BLK_OK);
     blk_next_edit_shown shown = show(&self, 0);
     TEST_CHECK(shown.way == BLK_WAY_DELETION);
-    const blk_next_edit_box before = *box_of(&shown, BLK_BOX_OLD);
+    const blk_next_edit_box before = box_there(&shown, BLK_BOX_OLD);
     TEST_CHECK(before.top >= 300 && before.top + before.height <= 311);
     const blk_zone zone = {.size = sizeof(zone), .place = 25U * LINE_BYTES, .height = 100};
     blk_mark added = {0};
@@ -206,7 +213,7 @@ static void out_of_the_screen(void) {
     // It stays in its line, and goes with it.
     view_world_cursor(&self.world, 2U * LINE_BYTES);
     shown = show(&self, 0);
-    TEST_CHECK(box_of(&shown, BLK_BOX_FAR)->top == top);
+    TEST_CHECK(box_there(&shown, BLK_BOX_FAR).top == top);
     // Where Tab goes there is no window any more.
     TEST_CHECK(blk_next_edit_jump(self.next_edit) == BLK_OK);
     shown = show(&self, 0);
