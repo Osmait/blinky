@@ -8,6 +8,7 @@
 #include "vim/insert_parts.h"
 #include "vim/lines.h"
 #include "vim/room.h"
+#include "vim/run.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -184,6 +185,29 @@ static void edits_move_replaced(bk_vim_insert *insert, const bk_vim_edits *edits
     }
 }
 
+/// Another window of the same document goes with its text.
+static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
+    struct blk_vim *vim = other->vim;
+    const bk_vim_scratch before = vim->scratch;
+    uint32_t *const places[] = {&other->cursor, &other->anchor, &other->insert.start,
+        &other->insert.start_first, &other->insert.block_origin, &other->line.origin,
+        &other->confirm.origin, &other->confirm.last};
+    BK_ASSERT(edits->count > 0);
+    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
+        *places[index] = bk_vim_edits_move(edits, *places[index], false);
+    }
+    edits_move_replaced(&other->insert, edits);
+    other->insert.indent_row = BK_VIM_NOWHERE;
+    if (vim->block_window == other->id) { // It goes on only where its cursor is.
+        other->insert.block_count = 0;
+        vim->block_window = 0;
+    }
+    bk_vim_run_forget_question(other); // Its match may not be there.
+    // What it says may have no room, which is not of the window that edits.
+    vim->scratch = before;
+    BK_ASSERT(!vim->scratch.is_full);
+}
+
 /// The other windows of the same document, and the commands that go line by line.
 static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits) {
     struct blk_vim *vim = window->vim;
@@ -197,17 +221,7 @@ static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits) 
         bk_vim_window *other = &vim->windows[index];
         if (other == window || other->buffer != window->buffer) continue;
         BK_ASSERT(other->vim == vim);
-        other->cursor = bk_vim_edits_move(edits, other->cursor, false);
-        other->anchor = bk_vim_edits_move(edits, other->anchor, false);
-        other->insert.start = bk_vim_edits_move(edits, other->insert.start, false);
-        other->insert.start_first = bk_vim_edits_move(edits, other->insert.start_first, false);
-        edits_move_replaced(&other->insert, edits);
-        other->insert.indent_row = BK_VIM_NOWHERE;
-        other->insert.block_origin = bk_vim_edits_move(edits, other->insert.block_origin, false);
-        if (vim->block_window == other->id) { // It goes on only where its cursor is.
-            other->insert.block_count = 0;
-            vim->block_window = 0;
-        }
+        edits_move_window(other, edits);
         other->version = window->version;
     }
 }

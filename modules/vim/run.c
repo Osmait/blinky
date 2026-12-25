@@ -60,6 +60,11 @@ blk_result bk_vim_run_end(bk_vim_window *window) {
     if (window->mode != BK_VIM_COMMAND_LINE) bk_vim_screen_follow(window);
     bk_vim_screen_reveal(window);
     bk_vim_tell(window);
+    // An edit here ends the question of another window.
+    for (uint32_t index = 0; index < vim->windows_max; index += 1) {
+        bk_vim_window *other = &vim->windows[index];
+        if (other->buffer != NULL && other->mode != other->mode_told) bk_vim_tell(other);
+    }
     const bool is_full = was_full || vim->scratch.is_full;
     vim->scratch.is_full = false;
     bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
@@ -218,6 +223,9 @@ void bk_vim_run_forget_question(bk_vim_window *window) {
     while (vim->frames_count > 0 && vim->frames[vim->frames_count - 1U].window == window->id) {
         vim->frames_count -= 1;
     }
+    // With nothing left to do here, the keys may be of another window.
+    const bool is_free = vim->frames_count == 0 && vim->typeahead.count == 0;
+    if (is_free && vim->keys_window == window->id) vim->keys_window = 0;
     bk_vim_confirm_end(window);
     run_finish(window);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);

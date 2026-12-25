@@ -99,9 +99,99 @@ static void a_clipboard_of_windows_has_one_break_for_each_line(void) {
     vim_world_close(&world);
 }
 
+static const char lines_of_a[] = "one a\ntwo a\nthree a\nfour a";
+
+/// Whether an event of a new mode came for a window. All the events go.
+static bool mode_changed(vim_world *world, uint32_t window) {
+    blk_vim_event event = {.size = sizeof(event)};
+    bool is_told = false;
+    while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
+        if (event.kind == BLK_VIM_EVENT_MODE && event.window_number == window) is_told = true;
+    }
+    return is_told;
+}
+
+/// `y` answers only what is asked, and not a place where the text is another one now.
+static void a_question_ends_with_the_text_it_asks_about(void) {
+    static const char *const others[] = {"dG", "Oimport x<Esc>", "ggdd", "Gx"};
+    static const char *const texts[] = {"", "import x\none a\ntwo a\nthree a\nfour a",
+        "two a\nthree a\nfour a", "one a\ntwo a\nthree a\nour a"};
+    for (uint32_t index = 0; index < 4; index += 1) {
+        vim_world world;
+        open_text(&world, lines_of_a);
+        vim_world_split(&world);
+        TEST_CHECK(vim_world_keys(&world, ":%s/a/b/gc<CR>") == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_COMMAND_LINE);
+        const uint32_t asks = world.window;
+        (void)mode_changed(&world, asks);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, others[index]) == BLK_OK);
+        // The app has to take the question away from the other window.
+        TEST_CHECK(mode_changed(&world, asks));
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        TEST_CHECK(vim_world_keys(&world, "y<Esc>") == BLK_OK);
+        const uint64_t cursor = vim_world_state(&world).cursor;
+        vim_world_check(&world, texts[index], cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// The document only knows its last command, so nothing is where it was.
+static void two_edits_of_the_app_end_what_was_open(void) {
+    vim_world world;
+    open_text(&world, lines_of_a);
+    TEST_CHECK(vim_world_keys(&world, ":%s/a/b/gc<CR>") == BLK_OK);
+    vim_world_edit(&world, 6, 26, "");
+    vim_world_edit(&world, 0, 5, "");
+    TEST_CHECK(vim_world_keys(&world, "y<Esc>") == BLK_OK);
+    vim_world_check(&world, "\n", 0);
+    vim_world_close(&world);
+    open_text(&world, lines_of_a);
+    TEST_CHECK(vim_world_keys(&world, ":%s/a/b/gc<CR>") == BLK_OK);
+    vim_world_edit(&world, 0, 0, "import x\n");
+    vim_world_edit(&world, 0, 0, "import y\n");
+    TEST_CHECK(vim_world_keys(&world, "y<Esc>") == BLK_OK);
+    vim_world_check(&world, "import y\nimport x\none a\ntwo a\nthree a\nfour a", 22);
+    vim_world_close(&world);
+    // The rows of a block that are left are only the one of the cursor.
+    open_text(&world, lines_of_a);
+    TEST_CHECK(vim_world_keys(&world, "<C-v>jjIx") == BLK_OK);
+    vim_world_edit(&world, 8, 16, "");
+    vim_world_edit(&world, 8, 18, "");
+    TEST_CHECK(vim_world_keys(&world, "y") == BLK_OK);
+    vim_world_check(&world, "xyone a\nxr a", 2);
+    vim_world_close(&world);
+    // The insert starts where the cursor went, and CTRL-U does not go before it.
+    open_text(&world, lines_of_a);
+    TEST_CHECK(vim_world_keys(&world, "jAbc") == BLK_OK);
+    vim_world_edit(&world, 0, 6, "");
+    vim_world_edit(&world, 0, 3, "");
+    TEST_CHECK(vim_world_keys(&world, "x<C-u>") == BLK_OK);
+    vim_world_check(&world, " abc\nthree a\nfour a", 4);
+    vim_world_close(&world);
+}
+
+/// The keys of a `:g` that asked something are of nobody after its question went away.
+static void a_question_that_ends_leaves_the_other_window_free(void) {
+    vim_world world;
+    open_text(&world, lines_of_a);
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, ":g/a/s/a/b/c<CR>") == BLK_OK);
+    vim_world_edit(&world, 0, 0, "x");
+    TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    vim_world_check(&world, lines_of_a, 0);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
-        TEST_CASE(a_clipboard_of_windows_has_one_break_for_each_line)};
+        TEST_CASE(a_clipboard_of_windows_has_one_break_for_each_line),
+        TEST_CASE(a_question_ends_with_the_text_it_asks_about),
+        TEST_CASE(two_edits_of_the_app_end_what_was_open),
+        TEST_CASE(a_question_that_ends_leaves_the_other_window_free)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

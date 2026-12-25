@@ -65,6 +65,10 @@ static void line_close(bk_vim_window *window) {
     }
     const uint32_t size = bk_vim_size(window);
     window->cursor = window->line.origin < size ? window->line.origin : size;
+    // Somebody else may have taken its letter away meanwhile.
+    if (window->mode == BK_VIM_NORMAL) {
+        window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
+    }
 }
 
 void bk_vim_line_cancel(bk_vim_window *window) {
@@ -75,9 +79,6 @@ void bk_vim_line_cancel(bk_vim_window *window) {
     }
     line_close(window);
     bk_vim_pending_clear(window);
-    if (window->mode == BK_VIM_NORMAL) {
-        window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
-    }
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 

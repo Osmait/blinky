@@ -17,6 +17,7 @@
 #define TEXT_MAX (1U << 20U)
 #define PLENTY_BYTES (1U << 21U)
 #define KEYS_MAX 120U
+#define RANDOM_APP 8U // What `random_app` knows.
 #define UNDO_MAX 20000U
 // The least room of one key that there is, and lines around it: some fit once, and some never.
 #define STARVED_WORK_BYTES (1U << 16U)
@@ -135,7 +136,6 @@ static blk_result random_type(vim_world *world, const char *keys) {
     return done;
 }
 
-/// What the app does by itself between two keys.
 /// Where a letter starts.
 static uint64_t random_place(const vim_world *world, uint64_t choice) {
     uint64_t at = choice % (random_size(world) + 1U);
@@ -155,6 +155,43 @@ static void random_select(vim_world *world, bool is_area) {
     TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 1) == BLK_OK);
 }
 
+// What the app does by itself between two keys.
+
+/// Changes the text without saying it. An edit that does not fit gets its room.
+static void random_edit(vim_world *world, uint64_t start, uint64_t end, const char *text) {
+    const blk_piece piece = vim_piece(text);
+    const blk_edit edit = {
+        .start = start, .end = end, .text = piece.text, .text_bytes = piece.text_bytes};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    blk_answer answer = {.size = sizeof(answer)};
+    blk_result done = blk_document_edit(world->document, &command, &answer);
+    if (done == BLK_LIMIT_REACHED && answer.missing_bytes > 0) {
+        TEST_CHECK(blk_document_reserve(world->document, answer.missing_bytes) == BLK_OK);
+        done = blk_document_edit(world->document, &command, &answer);
+    }
+    TEST_CHECK(done == BLK_OK);
+}
+
+/// Two or three edits before the module looks, as a server or a reload does.
+static void random_edits_many(vim_world *world, bool is_told) {
+    static const char *const texts[] = {"", "one\n", "\xC3\xA9", "a\nb a"};
+    static const char *const keys[] = {"y", "l", "x", "<Esc>", "u", ".", "<BS>", "a"};
+    const uint64_t choice = world->time / 10U * 2654435761U;
+    const uint32_t count = 2U + (uint32_t)(choice / 7U % 2U);
+    for (uint64_t index = 0; index < count; index += 1) {
+        const uint64_t one = random_place(world, (choice >> 3U) + (index * 13U));
+        const uint64_t other = random_place(world, (choice >> 7U) + (index * 29U));
+        const bool deletes = (choice >> index) % 2U == 0;
+        const uint64_t end = deletes && other > one ? other : one;
+        random_edit(world, one, end, texts[(choice >> (index * 2U)) % 4U]);
+    }
+    if (is_told) {
+        TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
+    } else { // The next key sees it by itself.
+        (void)random_type(world, keys[choice / 11U % 8U]);
+    }
+}
+
 static void random_app(vim_world *world, uint32_t what) {
     world->time += 10;
     if (what == 0) {
@@ -162,22 +199,13 @@ static void random_app(vim_world *world, uint32_t what) {
     } else if (what == 1) {
         TEST_CHECK(blk_vim_text(world->vim, world->window, vim_piece("app\r\n(\xC3\xA9"),
                        world->time) != BLK_INVALID);
-    } else if (what >= 4) {
+    } else if (what < 4) {
+        random_edit(world, 0, what == 2 ? 0 : random_size(world), what == 2 ? "one\n" : "");
+        TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
+    } else if (what < 6) {
         random_select(world, what == 5);
     } else {
-        const blk_edit edit = {.end = what == 2 ? 0 : random_size(world), .text = NULL};
-        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
-        const blk_edit added = {.text = (const uint8_t *)"one\n", .text_bytes = 4};
-        const blk_command adds = {.size = sizeof(adds), .edits = &added, .count = 1};
-        blk_answer answer = {.size = sizeof(answer)};
-        const blk_command *chosen = what == 2 ? &adds : &command;
-        blk_result done = blk_document_edit(world->document, chosen, &answer);
-        if (done == BLK_LIMIT_REACHED && answer.missing_bytes > 0) {
-            TEST_CHECK(blk_document_reserve(world->document, answer.missing_bytes) == BLK_OK);
-            done = blk_document_edit(world->document, chosen, &answer);
-        }
-        TEST_CHECK(done == BLK_OK);
-        TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
+        random_edits_many(world, what == 6);
     }
     random_answers(world);
 }
@@ -309,7 +337,7 @@ static void random_run_starved(const uint8_t *data, uint32_t size) {
             const blk_result done = random_type(&world, random_keys[key]);
             const blk_vim_state state = vim_world_state(&world);
             TEST_CHECK(done != BLK_LIMIT_REACHED || state.message.text_bytes > 0);
-        } else if (key < keys_count + 6U) {
+        } else if (key < keys_count + RANDOM_APP) {
             random_app(&world, key - keys_count);
         } else {
             random_step(&world);
@@ -349,7 +377,7 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
         if (key < keys_count) {
             (void)random_type(&little, random_keys[key]);
             (void)random_type(&plenty, random_keys[key]);
-        } else if (key < keys_count + 6U) {
+        } else if (key < keys_count + RANDOM_APP) {
             random_app(&little, key - keys_count);
             random_app(&plenty, key - keys_count);
         } else {

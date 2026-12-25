@@ -372,6 +372,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A text that an app gives to `blinky_vim` may have the line ends of Windows: each `\r\n` is one line break in `blk_vim_text`,
   in the answer of the clipboard and in the registers `+` and `*`. They ended the app, or left the cursor in another place.
   In a document with `\r\n`, CTRL-V Enter writes a line break too.
+- In `blinky_vim`, the question of `:s///c` ends if the text changes meanwhile in another window, or with more than one edit
+  of the app. `y` replaced letters that nobody asked about, or ended the app. The app gets the event of the new mode also for
+  the other window.
 
 ## 0.8: language servers
 

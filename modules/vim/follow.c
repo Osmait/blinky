@@ -107,6 +107,19 @@ static void follow_replaced(bk_vim_window *window) {
     }
 }
 
+/// What a change of somebody else ends, also where its places are known.
+static void follow_forget(bk_vim_window *window) {
+    if (window->insert.block_count > 0) {
+        BK_ASSERT(window->vim->block_window == window->id);
+        window->insert.block_count = 0;
+        window->vim->block_window = 0;
+    }
+    window->insert.indent_row = BK_VIM_NOWHERE;
+    window->is_screen_known = false;
+    bk_vim_run_forget_question(window); // Its match may not be there.
+    BK_ASSERT(window->insert.block_count == 0);
+}
+
 /// The places of a window after the last changes of its text.
 static void follow_text(bk_vim_window *window) {
     const blk_document *document = window->buffer->document;
@@ -114,18 +127,28 @@ static void follow_text(bk_vim_window *window) {
     BK_ASSERT(window->id > 0);
     uint32_t *const places[] = {&window->cursor, &window->anchor, &window->insert.start,
         &window->insert.start_first, &window->insert.block_origin, &window->line.origin,
-        &window->confirm.origin};
+        &window->confirm.origin, &window->confirm.last};
     for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
         *places[index] = follow_place(document, 0, *places[index], false);
     }
-    if (window->insert.block_count > 0) {
-        window->insert.block_count = 0;
-        window->vim->block_window = 0;
-    }
     follow_replaced(window);
-    window->insert.indent_row = BK_VIM_NOWHERE;
-    window->is_screen_known = false;
-    bk_vim_run_forget_question(window); // Its match may not be there.
+    follow_forget(window);
+}
+
+/// The text changed more than once, and the document only knows the last time. The selection of the
+/// editor went with all of them, so the other places go there.
+static void follow_lost(bk_vim_window *window, uint32_t cursor) {
+    uint32_t *const places[] = {&window->insert.start, &window->insert.start_first,
+        &window->insert.block_origin, &window->line.origin, &window->confirm.origin,
+        &window->confirm.last};
+    BK_ASSERT(cursor <= bk_vim_size(window));
+    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
+        *places[index] = cursor;
+    }
+    if (!bk_vim_is_visual(window->mode)) window->cursor = cursor;
+    bk_vim_replaced_forget(&window->insert);
+    follow_forget(window);
+    BK_ASSERT(window->insert.replaced_count == 0);
 }
 
 void bk_vim_follow_others(bk_vim_window *window) {
@@ -243,6 +266,8 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
             const uint32_t cursor = window->cursor;
             follow_text(window);
             if (inserts && window->vim->is_repeat_recording) window->cursor = cursor;
+        } else {
+            follow_lost(window, (uint32_t)main.cursor);
         }
         window->version = version;
     }
