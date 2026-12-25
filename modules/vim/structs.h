@@ -237,6 +237,8 @@ typedef struct bk_vim_insert {
     uint32_t one_command_frames; // How many commands were around it.
     uint32_t literal_value;
     uint32_t literal_digits;
+    uint32_t prefix;      // CTRL-G or CTRL-K, that wait for more keys. Zero is none.
+    uint32_t prefix_left; // How many.
     uint8_t literal_base;
     bool has_changed;
     bool one_command_replaces;
@@ -261,7 +263,8 @@ typedef enum bk_vim_operator {
     BK_VIM_OP_ROT13,
     BK_VIM_OP_FORMAT,
     BK_VIM_OP_JOIN,
-    BK_VIM_OP_FOLD,
+    BK_VIM_OP_FILTER,  // `!`: the line of a command opens with the rows.
+    BK_VIM_OP_MISSING, // One that is not here. It takes its motion, and does nothing.
     BK_VIM_OP_COMMENT,
     BK_VIM_OP_SURROUND,
     BK_VIM_OP_ACTION,
@@ -298,8 +301,9 @@ typedef struct bk_vim_pending {
     uint32_t keys_count;
     uint64_t repeats; // Which ones `.` does again: not a count, nor a register.
     uint32_t surround_old;
-    bool is_literal;  // CTRL-V before the letter of `f` or `r`.
-    bk_vim_text line; // What was typed after the `:` or the `/` of an operator.
+    bool is_literal;          // CTRL-V before the letter of `r`.
+    uint32_t letters_missing; // Of a digraph, CTRL-K, which is not here.
+    bk_vim_text line;         // What was typed after the `:` or the `/` of an operator.
 } bk_vim_pending;
 
 /// An operator that waits for the end of the command of `d:`, which is its motion.

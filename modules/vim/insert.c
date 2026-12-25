@@ -43,6 +43,7 @@ void bk_vim_insert_open(
     insert->has_changed = false;
     insert->is_literal = false;
     insert->is_register = false;
+    insert->prefix = 0;
     insert->is_repeating = false;
     insert->has_moved = false;
     insert->is_raw_full = false;
@@ -479,6 +480,30 @@ static void insert_start_again(bk_vim_window *window) {
     BK_ASSERT(vim->repeat_next.count == 1);
 }
 
+/// CTRL-G and CTRL-K take the keys after them, also where they do nothing here, so that no one of
+/// those is written.
+static bool insert_prefixed(bk_vim_window *window, uint32_t key) {
+    bk_vim_insert *insert = &window->insert;
+    const uint32_t prefix = insert->prefix;
+    BK_ASSERT(insert->prefix_left > 0);
+    insert->prefix_left -= 1U;
+    const bool is_left = key == BK_VIM_KEY_ESCAPE || key == BK_VIM_CTRL('c');
+    if (is_left || insert->prefix_left == 0) insert->prefix = 0;
+    if (is_left || insert->prefix != 0) return true;
+    if (prefix == BK_VIM_CTRL('k')) {
+        bk_vim_fail(window, BK_VIM_TEXT("CTRL-K is not here"), (bk_vim_text){0});
+        return false;
+    }
+    BK_ASSERT(prefix == BK_VIM_CTRL('g'));
+    if (key == 'u') { // What is typed from here on is another step of undo.
+        bk_vim_change_again(window);
+        insert->start = window->cursor;
+        return true;
+    }
+    bk_vim_fail(window, BK_VIM_TEXT("CTRL-G is only here with u"), (bk_vim_text){0});
+    return key == 'U';
+}
+
 bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
@@ -486,6 +511,7 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     bk_vim_message_pass(window);
     if (insert->is_literal) return bk_vim_insert_literal(window, key);
     if (insert->is_register) return bk_vim_insert_register(window, key);
+    if (insert->prefix != 0) return insert_prefixed(window, key);
     if (bk_vim_map_is_forgotten(&window->vim->mappings, BK_VIM_MAP_INSERT, key)) {
         window->is_unhandled = is_typed;
         return true;
@@ -500,6 +526,11 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     }
     insert_start_again(window);
     if (key == BK_VIM_CTRL('o')) return insert_one_command(window);
+    if (key == BK_VIM_CTRL('g') || key == BK_VIM_CTRL('k')) {
+        insert->prefix = key;
+        insert->prefix_left = key == BK_VIM_CTRL('k') ? 2 : 1;
+        return true;
+    }
     bool is_known = false;
     const bool is_good = bk_vim_insert_act(window, key, &is_known);
     if (!is_known && is_typed) window->is_unhandled = true;

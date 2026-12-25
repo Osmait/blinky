@@ -8,6 +8,7 @@
 #include "vim/ex.h"
 #include "vim/extensions.h"
 #include "vim/insert.h"
+#include "vim/insert_parts.h"
 #include "vim/jumps.h"
 #include "vim/key.h"
 #include "vim/letters.h"
@@ -25,6 +26,7 @@
 #include "vim/screen.h"
 #include "vim/structs.h"
 #include "vim/targets.h"
+#include "vim/typeahead.h"
 #include "vim/visual.h"
 
 #include <stdbool.h>
@@ -76,7 +78,7 @@ bool bk_vim_ended(bk_vim_window *window, bool is_done) {
 static bool normal_changes(bk_vim_operator op) {
     BK_ASSERT(op != BK_VIM_OP_NONE);
     BK_ASSERT(op <= BK_VIM_OP_ACTION);
-    return op != BK_VIM_OP_YANK && op != BK_VIM_OP_FOLD;
+    return op != BK_VIM_OP_YANK && op != BK_VIM_OP_FILTER && op != BK_VIM_OP_MISSING;
 }
 
 static bool normal_is_extension(bk_vim_operator op) {
@@ -306,7 +308,8 @@ static normal_done normal_operator(bk_vim_window *window, uint32_t key) {
         uint32_t key;
         bk_vim_operator op;
     } operators[] = {{'d', BK_VIM_OP_DELETE}, {'c', BK_VIM_OP_CHANGE}, {'y', BK_VIM_OP_YANK},
-        {'<', BK_VIM_OP_LEFT}, {'>', BK_VIM_OP_RIGHT}, {'=', BK_VIM_OP_FORMAT}};
+        {'<', BK_VIM_OP_LEFT}, {'>', BK_VIM_OP_RIGHT}, {'=', BK_VIM_OP_FORMAT},
+        {'!', BK_VIM_OP_FILTER}};
     BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
     for (uint32_t index = 0; index < sizeof(operators) / sizeof(operators[0]); index += 1) {
         if (operators[index].key != key) continue;
@@ -550,34 +553,101 @@ static uint32_t normal_letter(uint32_t key) {
     return BK_VIM_NOWHERE;
 }
 
-static bool normal_replace(bk_vim_window *window, uint32_t key) {
-    const bool is_enter = key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m');
-    const uint32_t letter = is_enter ? (uint32_t)'\n' : normal_letter(key);
-    BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
+/// `f`, `t`, `F`, `T` and `r`, when their letter is known.
+static bool normal_with_letter(bk_vim_window *window, uint32_t letter) {
+    const uint32_t command = window->pending.letter_for;
+    BK_ASSERT(letter != BK_VIM_NOWHERE);
     BK_ASSERT(window->mode <= BK_VIM_VISUAL_BLOCK);
-    if (!bk_vim_pending_add(window, key, true) || letter == BK_VIM_NOWHERE) return false;
-    if (bk_vim_is_visual(window->mode)) return bk_vim_visual_replace(window, letter);
-    return bk_vim_changed(window, bk_vim_replace_letters(window, letter, bk_vim_count(window)));
+    if (command == 'r') {
+        BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
+        if (bk_vim_is_visual(window->mode)) return bk_vim_visual_replace(window, letter);
+        const uint32_t count = bk_vim_count(window);
+        return bk_vim_changed(window, bk_vim_replace_letters(window, letter, count));
+    }
+    const bk_vim_move move = {.motion = BK_VIM_MOTION_FIND,
+        .op = window->pending.op,
+        .count = bk_vim_count_typed(window),
+        .command = command,
+        .letter = letter};
+    return normal_move(window, &move);
+}
+
+/// The keys after `r` and CTRL-V make a letter as in Insert mode.
+static bool normal_literal(bk_vim_window *window, uint32_t key) {
+    bk_vim_pending *pending = &window->pending;
+    bk_vim_literal made = {0};
+    BK_ASSERT(pending->is_literal);
+    if (!bk_vim_literal_key(&window->insert, key, &made)) {
+        pending->await = BK_VIM_AWAIT_LETTER;
+        return bk_vim_pending_add(window, key, false);
+    }
+    pending->is_literal = false;
+    if (made.code == BK_VIM_NOWHERE) return false;
+    const bool is_letter = made.code < BK_VIM_KEY_FIRST &&
+                           (made.code < 0xD800U || made.code > 0xDFFFU);
+    const uint32_t code = is_letter ? made.code : 0xFFFDU;
+    // `.` types the letter, and not its number. One of control needs CTRL-V also then.
+    const bool is_control = code < ' ' || code == 0x7FU;
+    if (is_control && !bk_vim_pending_add(window, BK_VIM_CTRL('v'), true)) return false;
+    if (!bk_vim_pending_add(window, code, true)) return false;
+    if (!normal_with_letter(window, code == '\n' ? 0U : code)) return false;
+    BK_ASSERT(window->pending.keys_count == 0);
+    return made.rest == BK_VIM_NOWHERE || bk_vim_stuff(window->vim, &made.rest, 1, false);
+}
+
+/// The two letters after CTRL-K, that would be another one: nobody has that table.
+static bool normal_digraph(bk_vim_window *window, uint32_t key) {
+    bk_vim_pending *pending = &window->pending;
+    BK_ASSERT(pending->letters_missing > 0);
+    pending->letters_missing -= 1U;
+    if (pending->letters_missing > 0) {
+        pending->await = BK_VIM_AWAIT_LETTER;
+        return bk_vim_pending_add(window, key, false);
+    }
+    bk_vim_fail(window, BK_VIM_TEXT("CTRL-K is not here"), (bk_vim_text){0});
+    BK_ASSERT(pending->await == BK_VIM_AWAIT_NONE);
+    return false;
+}
+
+/// CTRL-V before the letter of `r`, or CTRL-K, also before the one of `f`.
+static bool normal_letter_prefix(bk_vim_window *window, uint32_t key) {
+    bk_vim_pending *pending = &window->pending;
+    BK_ASSERT(pending->await == BK_VIM_AWAIT_NONE);
+    BK_ASSERT(!pending->is_literal);
+    pending->await = BK_VIM_AWAIT_LETTER;
+    if (key == BK_VIM_CTRL('k')) {
+        pending->letters_missing = 2;
+    } else {
+        pending->is_literal = true;
+        bk_vim_literal_open(&window->insert);
+    }
+    return bk_vim_pending_add(window, key, false);
 }
 
 /// The letter of `f`, a mark, `r`, `m`, `q` or `@`.
 static bool normal_letter_key(bk_vim_window *window, uint32_t key) {
     const uint32_t command = window->pending.letter_for;
     const uint32_t count = bk_vim_count(window);
+    if (window->pending.is_literal) return normal_literal(window, key);
     if (key == BK_VIM_KEY_ESCAPE || key == BK_VIM_CTRL('c')) return bk_vim_ended(window, true);
-    if (command == 'r') return normal_replace(window, key);
-    bk_vim_move move = {
-        .op = window->pending.op, .count = bk_vim_count_typed(window), .command = command};
-    if (command == 'f' || command == 't' || command == 'F' || command == 'T') {
-        move.motion = BK_VIM_MOTION_FIND;
-        move.letter = normal_letter(key);
-        if (move.letter == BK_VIM_NOWHERE) return false;
-        return bk_vim_pending_add(window, key, true) && normal_move(window, &move);
+    if (window->pending.letters_missing > 0) return normal_digraph(window, key);
+    if (command == 'f' || command == 't' || command == 'F' || command == 'T' || command == 'r') {
+        const bool is_literal = key == BK_VIM_CTRL('v') || key == BK_VIM_CTRL('q');
+        if (key == BK_VIM_CTRL('k') || (is_literal && command == 'r')) {
+            return normal_letter_prefix(window, key);
+        }
+        const bool is_enter = key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m');
+        const uint32_t letter = is_enter && command == 'r' ? (uint32_t)'\n' : normal_letter(key);
+        if (!bk_vim_pending_add(window, key, true) || letter == BK_VIM_NOWHERE) return false;
+        return normal_with_letter(window, letter);
     }
     if (!bk_vim_key_is_letter(key)) return false;
     if (command == '\'' || command == '`') {
-        move.motion = command == '`' ? BK_VIM_MOTION_MARK : BK_VIM_MOTION_MARK_LINE;
-        move.letter = key;
+        const bk_vim_move move = {.op = window->pending.op,
+            .count = bk_vim_count_typed(window),
+            .command = command,
+            .motion = command == '`' ? BK_VIM_MOTION_MARK : BK_VIM_MOTION_MARK_LINE,
+            .letter = key};
         bk_vim_target target = {0};
         if (!bk_vim_pending_add(window, key, true)) return false;
         if (!bk_vim_motion_find(window, &move, &target)) return false;
@@ -639,8 +709,11 @@ static bool normal_awaited(bk_vim_window *window, uint32_t key) {
     case BK_VIM_AWAIT_SURROUND_NEW:
         pending->await = await; // It says which one the letter is.
         return bk_vim_extend_letter(window, key);
-    case BK_VIM_AWAIT_WINDOW:
-        return bk_vim_ended(window, true); // They are of the app.
+    case BK_VIM_AWAIT_WINDOW: // They are of the app. `<C-w>gf` has one more, and so has a count.
+        if (prefix == 'g' || (key != 'g' && !bk_vim_is_digit(key))) {
+            return bk_vim_ended(window, true);
+        }
+        return normal_await(window, key, BK_VIM_AWAIT_WINDOW, false);
     case BK_VIM_AWAIT_NONE:
     case BK_VIM_AWAIT_G:
     case BK_VIM_AWAIT_Z:

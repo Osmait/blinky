@@ -100,7 +100,9 @@ uint32_t bk_vim_run_map_mode(const bk_vim_window *window) {
     const bk_vim_pending *pending = &window->pending;
     BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
-        return window->insert.is_literal || window->insert.is_register ? 0U : BK_VIM_MAP_INSERT;
+        const bk_vim_insert *insert = &window->insert;
+        const bool waits = insert->is_literal || insert->is_register || insert->prefix != 0;
+        return waits ? 0U : BK_VIM_MAP_INSERT;
     }
     if (window->mode == BK_VIM_COMMAND_LINE) {
         const bk_vim_command_line *line = &window->line;

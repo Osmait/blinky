@@ -202,29 +202,49 @@ static uint32_t insert_type_special(uint32_t key) {
     return key < 0x80U ? key : BK_VIM_NOWHERE;
 }
 
-bool bk_vim_insert_literal(bk_vim_window *window, uint32_t typed) {
-    bk_vim_insert *insert = &window->insert;
+void bk_vim_literal_open(bk_vim_insert *insert) {
+    BK_ASSERT(!insert->is_literal || insert->literal_base != 0);
+    insert->is_literal = true;
+    insert->literal_base = 'd';
+    insert->literal_value = 0;
+    insert->literal_digits = 0;
     BK_ASSERT(insert->is_literal);
+}
+
+bool bk_vim_literal_key(bk_vim_insert *insert, uint32_t typed, bk_vim_literal *made) {
     const uint32_t key = insert_type_control(typed);
     uint32_t after = BK_VIM_NOWHERE;
+    BK_ASSERT(insert->is_literal);
     if (bk_vim_key_is_letter(key)) {
         bool is_done = false;
         if (!insert_type_digit(insert, key, &is_done)) {
             after = key;
         } else if (!is_done) {
-            return true;
+            return false;
         }
     }
     insert->is_literal = false;
+    *made = (bk_vim_literal){.code = after, .rest = BK_VIM_NOWHERE};
     if (insert->literal_digits > 0) {
-        const uint32_t code = insert->literal_value == 0 ? '\n' : insert->literal_value;
-        if (!insert_type_code(window, code)) return false;
+        made->code = insert->literal_value == 0 ? '\n' : insert->literal_value;
         // The key that ended the number is typed after it.
-        const uint32_t rest = after == BK_VIM_NOWHERE && !bk_vim_key_is_letter(key) ? typed : after;
-        return rest == BK_VIM_NOWHERE || bk_vim_stuff(window->vim, &rest, 1, false);
+        made->rest = after == BK_VIM_NOWHERE && !bk_vim_key_is_letter(key) ? typed : after;
+    } else if (after == BK_VIM_NOWHERE) {
+        made->code = insert_type_special(key);
     }
-    const uint32_t code = after != BK_VIM_NOWHERE ? after : insert_type_special(key);
-    if (code != BK_VIM_NOWHERE) return insert_type_code(window, code);
+    BK_ASSERT(made->code != BK_VIM_NOWHERE || made->rest == BK_VIM_NOWHERE);
+    return true;
+}
+
+bool bk_vim_insert_literal(bk_vim_window *window, uint32_t typed) {
+    bk_vim_literal made = {0};
+    BK_ASSERT(window->insert.is_literal);
+    if (!bk_vim_literal_key(&window->insert, typed, &made)) return true;
+    if (made.code != BK_VIM_NOWHERE) {
+        if (!insert_type_code(window, made.code)) return false;
+        return made.rest == BK_VIM_NOWHERE || bk_vim_stuff(window->vim, &made.rest, 1, false);
+    }
+    const uint32_t key = insert_type_control(typed);
     // A key that writes nothing is written as its name.
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_notation_write(window->vim, &build, key);

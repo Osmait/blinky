@@ -456,6 +456,26 @@ static void what_random_keys_broke_stays_right(void) {
     vim_world_close(&world);
 }
 
+/// `gq` and `gw` ask the app for the same as `=`, with the lines of their motion.
+static void it_asks_to_format_the_lines_of_a_motion(void) {
+    static const char *const keys[] = {"=ip", "gqip", "gwj", "gqj", "Vjgq", "2gqq", "gqG"};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        vim_world world;
+        open_text(&world, "one two\nthree four");
+        const blk_piece typed = vim_piece(keys[index]);
+        for (uint64_t at = 0; at < typed.text_bytes; at += 1) {
+            const blk_result done = blk_vim_key(world.vim, world.window, typed.text[at], 1, NULL);
+            TEST_CHECK(done == BLK_OK);
+        }
+        const blk_vim_event event = next_event(&world, BLK_VIM_EVENT_REQUEST);
+        TEST_CHECK(is_text(event.name, "format"));
+        TEST_CHECK(event.line_first == 0 && event.line_last == 1);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        vim_world_check(&world, "one two\nthree four", 0);
+        vim_world_close(&world);
+    }
+}
+
 static void a_command_of_the_app_gets_what_was_typed(void) {
     vim_world world;
     open_text(&world, "one\ntwo\nthree");
@@ -764,7 +784,8 @@ int main(void) {
         TEST_CASE(it_follows_the_app), TEST_CASE(a_selection_ends_an_insert_with_its_blanks),
         TEST_CASE(a_selection_ends_an_insert_at_the_end_of_the_text),
         TEST_CASE(a_selection_in_an_insert_forgets_its_count),
-        TEST_CASE(the_text_may_change_while_a_line_is_typed), TEST_CASE(a_click_forgets_what_waits),
+        TEST_CASE(the_text_may_change_while_a_line_is_typed),
+        TEST_CASE(it_asks_to_format_the_lines_of_a_motion), TEST_CASE(a_click_forgets_what_waits),
         TEST_CASE(a_macro_with_special_keys_is_a_text),
         TEST_CASE(it_maps_keys_and_waits_for_the_rest),
         TEST_CASE(an_action_of_the_app_gets_its_range), TEST_CASE(its_registers_are_of_the_app_too),

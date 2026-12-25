@@ -84,9 +84,77 @@ static void the_undo_of_a_put_goes_where_the_area_starts(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// CTRL-G `u` in an insert, CTRL-V after `r`, `gr`, `gR` and `!`. Neovim has other keys of its own
+/// for `gr`.
+static void a_letter_may_be_made_with_control_v(void) {
+    static const typed_case cases[] = {
+        {"x", "aab<C-g>ucd<Esc>u", "xab", 2},
+        {"x", "aab<C-g>ucd<Esc>.", "xabcdabcd", 8},
+        {"x", "aab<C-g>ucd<Esc>uu", "x", 0},
+        {"x", "aab<C-g>ucd<BS><BS><BS>e<Esc>", "xae", 2},
+        {"x", "3aab<C-g>ucd<Esc>", "xabcdabcdabcd", 12},
+        {"x", "3aab<C-g>ucd<Esc>u", "xab", 2},
+        {"x", "aab<C-g>Ucd<Esc>.", "xabcdabcd", 8},
+        {"abc", ":inoremap , ,<lt>C-g>u<CR>A,b,c<Esc>", "abc,b,c", 6},
+        {"abc", ":inoremap , ,<lt>C-g>u<CR>A,b,c<Esc>u", "abc,b,", 5},
+        {"abc", "r<C-v><Tab>", "\tbc", 0},
+        {"abcd", "vlr<C-v>065", "AAcd", 0},
+        {"abc", "r<C-v>u00e9l.", "ééc", 2},
+        {"abc", "r<C-v>065l.", "AAc", 1},
+        {"abc", "r<C-v>65l.", "AAc", 1},
+        {"abc", "r<C-v>x41l.", "AAc", 1},
+        {"abc", "r<C-v>xlx", "bc", 0},
+        {"abc", "r<C-v>6xlx",
+            "\x06"
+            "c",
+            1},
+        {"abc", "r<C-v><Tab>l.", "\t\tc", 1},
+        {"abc", "2r<C-v>066", "BBc", 1},
+        {"abc", "grx", "xbc", 0},
+        {"abc", "grxl.", "xxc", 1},
+        {"abcd", "lgR12<Esc>", "a12d", 2},
+        {"abcd", "lgR1<Esc>.", "a1cd", 1},
+        {"one two", "!!<Esc>x", "ne two", 0},
+        {"one two\nthree four", "!j<Esc>x", "ne two\nthree four", 0},
+        {"one two\nthree four", "Vj!<Esc>x", "ne two\nthree four", 0},
+        {"one two\nthree four", "j!k<Esc>x", "ne two\nthree four", 0},
+        {"a\nb", "f<C-v>x", "\nb", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// They ring and write nothing. What `gq` and `!` do to the text is of the app, and it does nothing
+/// here.
+static void a_command_that_is_not_here_takes_all_of_its_keys(void) {
+    static const typed_case cases[] = {
+        {"one two\nthree four", "g@jx", "ne two\nthree four", 0},
+        {"one two\nthree four", "g@ipx", "ne two\nthree four", 0},
+        {"one two\nthree four", "g@g@x", "ne two\nthree four", 0},
+        {"one two\nthree four", "g@@x", "ne two\nthree four", 0},
+        {"one two\nthree four", "zfipx", "ne two\nthree four", 0},
+        {"one two\nthree four", "Vjzfx", "ne two\nthree four", 0},
+        {"one two\nthree four", "zyapx", "ne two\nthree four", 0},
+        {"one two\nthree four", "!ipsort<CR>x", "ne two\nthree four", 0},
+        {"one two\nthree four", "!!sort<CR>x", "ne two\nthree four", 0},
+        {"one two\nthree four", "gqipx", "ne two\nthree four", 0},
+        {"one two\nthree four", "gqqx", "ne two\nthree four", 0},
+        {"one two\nthree four", "jgwgwx", "one two\nhree four", 8},
+        {"one two\nthree four", "=gqx", "ne two\nthree four", 0},
+        {"one", "A<C-k>e:<Esc>x", "on", 1},
+        {"one", "A<C-g>j<C-g>k<Esc>x", "on", 1},
+        {"one", "r<C-k>e:x", "ne", 0},
+        {"one", "f<C-k>e:x", "ne", 0},
+        {"one", "<C-w>gf<C-w>12_<C-w>jx", "ne", 0},
+        {"one", "<C-w>ggx", "ne", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
-        TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts)};
+        TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),
+        TEST_CASE(a_letter_may_be_made_with_control_v),
+        TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

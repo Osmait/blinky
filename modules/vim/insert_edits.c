@@ -401,10 +401,7 @@ static bool insert_edits_do(bk_vim_window *window, uint32_t key) {
         break;
     }
     BK_ASSERT(key == BK_VIM_CTRL('v'));
-    window->insert.is_literal = true;
-    window->insert.literal_base = 'd';
-    window->insert.literal_value = 0;
-    window->insert.literal_digits = 0;
+    bk_vim_literal_open(&window->insert);
     return true;
 }
 

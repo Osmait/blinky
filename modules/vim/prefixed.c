@@ -47,24 +47,29 @@ static bk_vim_operator prefixed_operator(uint32_t key) {
         return BK_VIM_OP_UPPER;
     case '?':
         return BK_VIM_OP_ROT13;
+    case 'q': // The app says how: a language server, or the length of the lines.
+    case 'w':
+        return BK_VIM_OP_FORMAT;
+    case '@':
+        return BK_VIM_OP_MISSING;
     default:
         return BK_VIM_OP_NONE;
     }
 }
 
-/// `gi`, where the last insert ended, and `gI`, in the first column.
+/// `gi`, where the last insert ended, `gI`, in the first column, and `gR`, which is `R`.
 static bool prefixed_insert(bk_vim_window *window, uint32_t key) {
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
-    BK_ASSERT(key == 'i' || key == 'I');
+    BK_ASSERT(key == 'i' || key == 'I' || key == 'R');
     if (key == 'I') {
         window->cursor = bk_vim_line_start(window, bk_vim_place_of(window, window->cursor).row);
-    } else {
+    } else if (key == 'i') {
         const bk_vim_mark *mark = &window->buffer->specials[BK_VIM_MARK_INSERT];
         const uint32_t place = bk_vim_mark_place(window, mark);
         if (place != BK_VIM_NOWHERE) window->cursor = place;
     }
     bk_vim_change_begin(window);
-    bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, bk_vim_count(window), false);
+    bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, bk_vim_count(window), key == 'R');
     return bk_vim_changed(window, true);
 }
 
@@ -107,9 +112,19 @@ static bool prefixed_operator_key(bk_vim_window *window, uint32_t key) {
     if (key == 'n' || key == 'N') {
         return bk_vim_pending_add(window, key, true) && bk_vim_search_select(window, key == 'N');
     }
-    if (prefixed_operator(key) != op) return false;
+    if (prefixed_operator(key) != op || key != window->pending.op_key) return false;
     if (!bk_vim_pending_add(window, key, true)) return false;
     return bk_vim_changed(window, bk_vim_operate_lines(window, op, bk_vim_count(window)));
+}
+
+/// `gq` and `g~`, `zf`: with an area it is done, and without one it waits for the motion.
+static bool prefixed_start(bk_vim_window *window, uint32_t key, bk_vim_operator op) {
+    BK_ASSERT(op != BK_VIM_OP_NONE);
+    BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
+    if (!bk_vim_pending_add(window, key, true)) return false;
+    if (bk_vim_is_visual(window->mode)) return bk_vim_visual_operate(window, op);
+    bk_vim_pending_operator(window, op, key);
+    return true;
 }
 
 static bool prefixed_put(bk_vim_window *window, uint32_t key, bk_vim_put_how how) {
@@ -142,6 +157,7 @@ static bool prefixed_g_change(bk_vim_window *window, uint32_t key) {
         return bk_vim_ended(window, bk_vim_visual_again(window));
     case 'i':
     case 'I':
+    case 'R':
         return !is_visual && prefixed_insert(window, key);
     case 'n':
     case 'N':
@@ -174,11 +190,9 @@ static bool prefixed_g(bk_vim_window *window, uint32_t key) {
     }
     if (window->pending.op != BK_VIM_OP_NONE) return prefixed_operator_key(window, key);
     const bk_vim_operator op = prefixed_operator(key);
-    if (op != BK_VIM_OP_NONE) {
-        if (!bk_vim_pending_add(window, key, true)) return false;
-        if (bk_vim_is_visual(window->mode)) return bk_vim_visual_operate(window, op);
-        bk_vim_pending_operator(window, op, key);
-        return true;
+    if (op != BK_VIM_OP_NONE) return prefixed_start(window, key, op);
+    if (key == 'r') { // Without tabs, over which it would write the columns, it is the plain one.
+        return bk_vim_await_letter(window, key);
     }
     if (key == 'a' || key == '8') {
         return bk_vim_ended(window, prefixed_say_letter(window, key == '8'));
@@ -238,6 +252,7 @@ static bk_vim_text prefixed_fold(uint32_t key) {
 static bool prefixed_z(bk_vim_window *window, uint32_t key) {
     static const uint8_t others[] = "vxXEDjknNirmhlHLse"; // They do nothing here.
     BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
+    if (key == 'f' || key == 'y') return prefixed_start(window, key, BK_VIM_OP_MISSING);
     if (!bk_vim_pending_add(window, key, false)) return false;
     if (key == 't' || key == 'z' || key == 'b' || key == '.' || key == '-' ||
         key == BK_VIM_KEY_ENTER) {

@@ -16,6 +16,17 @@ void bk_vim_insert_record_letter(bk_vim_window *window, uint32_t letter);
 /// Writes a text where the cursor is, or over what is there in Replace mode.
 bool bk_vim_insert_put(bk_vim_window *window, bk_vim_text text);
 
+/// What the keys after a CTRL-V make: a letter, as `u00e9`, or the next key as it is.
+typedef struct bk_vim_literal {
+    uint32_t code; // A line break is a NUL. BK_VIM_NOWHERE if the key writes no letter.
+    uint32_t rest; // The key that ended a number, to type it again, or BK_VIM_NOWHERE.
+} bk_vim_literal;
+
+void bk_vim_literal_open(bk_vim_insert *insert);
+
+/// False if it waits for more digits.
+bool bk_vim_literal_key(bk_vim_insert *insert, uint32_t typed, bk_vim_literal *made);
+
 /// The key after CTRL-V, and the name of the register after CTRL-R.
 bool bk_vim_insert_literal(bk_vim_window *window, uint32_t key);
 bool bk_vim_insert_register(bk_vim_window *window, uint32_t key);

@@ -250,9 +250,11 @@ bool bk_vim_visual_operate(bk_vim_window *window, bk_vim_operator op) {
     BK_ASSERT(count > 0);
     BK_ASSERT(op < BK_VIM_OP_COMMENT);
     if (!bk_vim_operate(window, op, &region, window->pending.reg, is_shift ? count : 1U)) {
+        // It starts where a line ends if all of the area is the end of a line.
+        window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
         return false;
     }
-    if (op == BK_VIM_OP_YANK || op == BK_VIM_OP_FORMAT || op == BK_VIM_OP_FOLD) {
+    if (op == BK_VIM_OP_YANK || op == BK_VIM_OP_FORMAT) {
         return bk_vim_ended(window, true);
     }
     bk_vim_command_changed(window, &size);
@@ -402,12 +404,12 @@ static bool visual_mode(bk_vim_window *window, bk_vim_mode mode) {
     return bk_vim_ended(window, true);
 }
 
-/// `:`, with the lines of the area.
+/// `:` and `!`, with the lines of the area.
 static bool visual_open_line(bk_vim_window *window, uint32_t key) {
     const uint32_t count = bk_vim_count(window);
-    BK_ASSERT(key == ':' || key == '/' || key == '?');
+    BK_ASSERT(key == ':' || key == '!' || key == '/' || key == '?');
     BK_ASSERT(bk_vim_is_visual(window->mode));
-    if (key != ':') {
+    if (key == '/' || key == '?') {
         bk_vim_pending_clear(window);
         bk_vim_line_open(window, key, (bk_vim_text){0}, count);
         return true;
@@ -417,7 +419,8 @@ static bool visual_open_line(bk_vim_window *window, uint32_t key) {
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
     window->wants_again = true;
     bk_vim_pending_clear(window);
-    bk_vim_line_open(window, key, BK_VIM_TEXT("'<,'>"), count);
+    const bk_vim_text rows = key == '!' ? BK_VIM_TEXT("'<,'>!") : BK_VIM_TEXT("'<,'>");
+    bk_vim_line_open(window, ':', rows, count);
     return true;
 }
 
@@ -516,6 +519,7 @@ bool bk_vim_visual_key(bk_vim_window *window, uint32_t key, bool is_typed) {
         visual_other_end(window, key == 'O');
         return bk_vim_ended(window, true);
     case ':':
+    case '!':
     case '/':
     case '?':
         return visual_open_line(window, key);

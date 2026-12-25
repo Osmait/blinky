@@ -25,6 +25,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   write the text again somewhere else. And an edit of the app while a `:` line is open leaves the cursor on a letter.
 - In Vim, `.` after `r`, CTRL-A, CTRL-X or `p` of a visual area does it over an area of the same size, and not over one
   letter. A count before that `.` is left out. And `u` after `p` over an area goes to where the area starts.
+- In Vim, `gq` and `gw` ask for `format` with their lines, CTRL-G `u` ends a step of undo in an insert, `r` takes a letter made
+  with CTRL-V, and `!` opens its line. What is not there, as `g@`, `zf` and CTRL-K, takes all of its keys: the rest of them
+  was done as another command, and `gqip` wrote a `p` in the text. An app hears CTRL-G and CTRL-K in an insert no more.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

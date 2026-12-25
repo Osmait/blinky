@@ -10,6 +10,7 @@
 #include "vim/events.h"
 #include "vim/insert.h"
 #include "vim/letters.h"
+#include "vim/line.h"
 #include "vim/lines.h"
 #include "vim/registers.h"
 #include "vim/scratch.h"
@@ -543,6 +544,29 @@ static bool operators_shift(
     return true;
 }
 
+/// `!`, that opens the line of its command, and the operators that are not here.
+static bool operators_without_edits(
+    bk_vim_window *window, bk_vim_operator op, const bk_vim_region *region) {
+    const uint32_t rows = region->end.row - region->start.row;
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    BK_ASSERT(region->start.row <= region->end.row);
+    if (op == BK_VIM_OP_MISSING) {
+        bk_vim_fail(window, BK_VIM_TEXT("This operator is not here"), (bk_vim_text){0});
+        return false;
+    }
+    window->cursor = bk_vim_byte_of(window, region->start);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_build_letter(&build, '.');
+    if (rows > 0) {
+        bk_vim_build_add(&build, BK_VIM_TEXT(",.+"));
+        bk_vim_build_number(&build, rows, 10);
+    }
+    bk_vim_build_letter(&build, '!');
+    const bk_vim_text line = bk_vim_build_text(&build);
+    if (!window->vim->scratch.is_full) bk_vim_line_open(window, ':', line, 1);
+    return !window->vim->scratch.is_full;
+}
+
 bool bk_vim_operate(bk_vim_window *window, bk_vim_operator op, const bk_vim_region *region,
     uint32_t reg, uint32_t count) {
     BK_ASSERT(region->start.row <= region->end.row);
@@ -555,6 +579,9 @@ bool bk_vim_operate(bk_vim_window *window, bk_vim_operator op, const bk_vim_regi
         window->cursor = bk_vim_line_start(window, first) + bk_vim_first_column(window, first);
         window->wants_again = true;
         return true;
+    }
+    if (op == BK_VIM_OP_FILTER || op == BK_VIM_OP_MISSING) {
+        return operators_without_edits(window, op, region);
     }
     operators_undo_there(window, region);
     if (op == BK_VIM_OP_CHANGE) {

@@ -160,6 +160,9 @@ What nobody has recorded, and is not as Vim either:
 - `:g` and `:normal` go 32 deep, one inside of another, and then it is E192. There is no recursion.
 - What does not fit in the room that the app gave does nothing, and the call answers `BLK_LIMIT_REACHED`.
 - `\=` in a replacement takes a number or a string. There is no language of expressions.
+- `gq` and `gw` ask the app for `format`, as `=`, and the app says how. `gr` and `gR` are `r` and `R`.
+- `g@`, `zf`, `zy`, the letters of CTRL-K, and CTRL-G in an insert without its `u` are not here. They take their keys, and
+  nothing of them is written. `!` opens the line of its command, and no command of the system is run.
 - `U` is one `u`: nobody keeps how the last line was before all of its changes.
 - A text that ends with an end of line has an empty line after it, as in Monaco: `G` goes there, and `yG` takes it too. Vim
   does not count it.
