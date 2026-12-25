@@ -622,6 +622,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   insert, and end where Vim has them after `~`, `gu` and `gU`.
 - - In Vim, `dd` works after a `:g` that deletes all the lines but an empty first one. It did nothing, and `p` put an
   old line.
+- In Vim, a `:normal` that stops because there is no room for more ends in Normal mode, so `u` takes back what it did.
 
 ## 0.8: language servers
 

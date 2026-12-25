@@ -257,11 +257,9 @@ static void a_long_step_stops_and_is_undone_whole(void) {
         const blk_vim_state state = vim_world_state(&world);
         TEST_CHECK(state.missing_bytes == 0);
         TEST_CHECK(message_is(&state, "Too many changes for one step of undo"));
-        blk_result undone = BLK_OK;
-        for (uint32_t steps = 0; undone == BLK_OK && steps < 3U; steps += 1) {
-            TEST_CHECK(steps < 2U);
-            undone = blk_document_undo(world.document, NULL);
-        }
+        // Nobody types in the insert of a `:normal` that stopped.
+        TEST_CHECK(state.mode == BLK_VIM_NORMAL);
+        TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
         vim_world_check(&world, many, vim_world_state(&world).cursor);
         vim_world_close(&world);
     }

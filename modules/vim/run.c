@@ -341,8 +341,14 @@ static void run_key(bk_vim_window *window) {
 /// There was no room for something: the command ends there, and so do the ones around it.
 static void run_stop(struct blk_vim *vim, bk_vim_window *window) {
     BK_ASSERT(vim->scratch.is_full);
+    const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    const bool is_inside = vim->frames_count > 0;
     bk_vim_type_clear(vim);
     run_drop_frames(vim);
+    if (inserts && is_inside) { // The one of a `:normal` ends with it, and nobody types there.
+        (void)bk_vim_insert_close(window);
+        vim->scratch.is_full = true; // It is why the command failed.
+    }
     if (window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm) bk_vim_confirm_end(window);
     bk_vim_pending_clear(window);
     bk_vim_run_finish(window);
