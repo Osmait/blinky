@@ -70,7 +70,7 @@ static bool versions_are_same(
     return is_same;
 }
 
-static bool rules_are_same(const bk_row_order_rules *one, const bk_row_order_rules *other) {
+static bool order_rules_are_same(const bk_row_order_rules *one, const bk_row_order_rules *other) {
     BK_ASSERT(one != other);
     BK_ASSERT(one->direction <= BK_ROW_BY_TEXT);
     bool is_same = one->decorations == other->decorations && one->colours == other->colours;
@@ -103,7 +103,7 @@ void bk_row_order_start(
     // An app asks for the rows of a line one by one, and to order it takes time if it is long.
     const bool is_same = own->line != NO_LINE && own->projection == projection &&
                          versions_are_same(&own->versions, &now) &&
-                         rules_are_same(&own->rules, rules) && line_state_is_same(own);
+                         order_rules_are_same(&own->rules, rules) && line_state_is_same(own);
     own->projection = projection;
     own->rules = *rules;
     own->versions = now;
@@ -189,13 +189,13 @@ static void line_cut(bk_row_order *own, uint32_t joined) {
 }
 
 // From the bytes of a line to the ones with its hints, from the start to the end.
-typedef struct joined_walk {
+typedef struct order_walk {
     const bk_line_rows *rows;
     uint32_t hint; // The first one after the last place.
     uint32_t hidden;
-} joined_walk;
+} order_walk;
 
-static uint32_t joined_of(joined_walk *walk, uint32_t at) {
+static uint32_t joined_of(order_walk *walk, uint32_t at) {
     const bk_line_rows *rows = walk->rows;
     BK_ASSERT(walk->hint <= rows->hints_count);
     while (walk->hint < rows->hints_count && rows->hints[walk->hint].at <= at) {
@@ -217,7 +217,7 @@ static void line_tokens_cut(bk_row_order *own) {
     own->has_state = bk_colours_state(own->rules.colours, line->line, &own->state) !=
                      BK_COLOURS_UNKNOWN;
     BK_ASSERT(count > 0);
-    joined_walk walk = {.rows = &line->rows};
+    order_walk walk = {.rows = &line->rows};
     for (uint32_t index = 1; index < count; index += 1) {
         line_cut(own, joined_of(&walk, tokens[index].start));
     }
@@ -229,7 +229,7 @@ static void line_given_cut(bk_row_order *own, const bk_given *given) {
     BK_ASSERT(line->is_valid);
     const bk_mark_range range = {.start = line->start, .end = line->end};
     bk_given_walk found = bk_given_search(given, range);
-    joined_walk walk = {.rows = &line->rows};
+    order_walk walk = {.rows = &line->rows};
     bk_given_token token;
     while (bk_given_next(given, &found, &token)) {
         if (token.start > line->start) line_cut(own, joined_of(&walk, token.start - line->start));
@@ -268,7 +268,7 @@ static void line_hints_box(bk_row_order *own) {
 }
 
 // Orders some letters of the line at hand, all of them or the ones of a row.
-static void text_order(bk_row_order *own, const bk_view_row *what) {
+static void order_of_text(bk_row_order *own, const bk_view_row *what) {
     BK_ASSERT(what->bytes <= own->bytes_max);
     BK_ASSERT(what->line == own->line);
     own->text_start = what->joined;
@@ -297,7 +297,7 @@ static void line_open(bk_row_order *own) {
     own->is_whole = !line->is_long && bytes <= own->bytes_max;
     if (!own->is_whole) return;
     const bk_view_row whole = {.line = line->line, .bytes = (uint32_t)bytes};
-    text_order(own, &whole);
+    order_of_text(own, &whole);
 }
 
 // The row -----------------------------------------------------------------------------------------
@@ -310,7 +310,7 @@ static uint32_t row_start(const bk_row_order *own) {
     return start;
 }
 
-static bk_row_letters row_letters(const bk_row_order *own) {
+static bk_row_letters letters_of_row(const bk_row_order *own) {
     BK_ASSERT(own->has_row);
     BK_ASSERT(own->bytes <= own->row.bytes);
     return (bk_row_letters){.projection = own->projection,
@@ -351,7 +351,7 @@ static uint64_t run_right(const bk_row_order *own, uint32_t run) {
 // Finds the runs and how far each one is. A hint without letters goes with what is after it, or
 // with the last one.
 static void row_runs_find(bk_row_order *own, bool *is_rough) {
-    const bk_row_letters letters = row_letters(own);
+    const bk_row_letters letters = letters_of_row(own);
     const uint8_t *levels = &own->bidi.levels[row_start(own)];
     bk_row_near near = {.is_there = false};
     uint32_t last = UINT32_MAX;
@@ -468,7 +468,7 @@ bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough
     if (!own->is_whole) {
         bk_view_row part = *row;
         part.bytes = own->bytes;
-        text_order(own, &part);
+        order_of_text(own, &part);
         if (own->is_plain) return false;
     }
     own->row = *row;
@@ -523,7 +523,7 @@ uint64_t bk_row_order_x(const bk_row_order *own, uint32_t at, bool *is_rough) {
     BK_ASSERT(own->is_ordered);
     BK_ASSERT(is_rough != NULL);
     if (at > own->bytes) at = own->bytes;
-    const bk_row_letters letters = row_letters(own);
+    const bk_row_letters letters = letters_of_row(own);
     const uint32_t run = run_at(own, at);
     const uint64_t after = run_x(own, run, bk_row_width_before(&letters, at, is_rough));
     const bool is_start = at == own->runs[run].start && run > 0;
@@ -581,7 +581,7 @@ bk_row_order_hit bk_row_order_at(const bk_row_order *own, uint64_t x, bool *is_r
     const uint64_t inside = x < right ? x : right;
     const bool is_from_right = run_level(own, run) % 2U == 1U;
     const uint64_t width = own->runs[run].before + (is_from_right ? right - inside : inside - left);
-    const bk_row_letters letters = row_letters(own);
+    const bk_row_letters letters = letters_of_row(own);
     uint32_t at = bk_row_at_width(&letters, width, is_rough);
     // What has no width is at the ends of two runs.
     if (at < own->runs[run].start) at = own->runs[run].start;
@@ -595,7 +595,7 @@ bk_row_order_boxes bk_row_order_boxes_of(
     BK_ASSERT(start <= end);
     if (end > own->bytes) end = own->bytes;
     if (start >= end) return (bk_row_order_boxes){.seen = own->runs_count};
-    const bk_row_letters letters = row_letters(own);
+    const bk_row_letters letters = letters_of_row(own);
     bk_row_near near = {.is_there = false};
     const uint64_t first = bk_row_width_near(&letters, start, &near, is_rough);
     const uint64_t last = end == own->bytes ? own->end
