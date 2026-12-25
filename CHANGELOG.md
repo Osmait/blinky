@@ -107,6 +107,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `c` over a block writes in the empty lines too, `/two/;/T` goes on with a second search, `4zz` keeps the column
   and is a jump, `:` and `/` take the number of a letter after CTRL-V, and after `"Add` the next `p` puts the register `a`.
 - In Vim, a block of the clipboard or of `blk_vim_register_set` is put with blanks up to its widest line, as one of `y`.
+- In Vim, an operator whose motion is a line of `:` that changes the text, as `g@:sort`, does not leave the cursor after
+  the last letter.
 - In Vim, `}`, `{`, `]]`, `[[`, `vip`, `)` and `(` take from 5 to 13 times less in a long text where nothing stops them.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,

@@ -765,6 +765,23 @@ static void a_search_may_go_on_from_another(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// A line of `:` is the motion of an operator, and it may change the text. The operators that are
+/// not here leave the cursor where their text starts.
+static void an_operator_after_a_line_finds_the_text_as_it_is(void) {
+    static const typed_case cases[] = {
+        {"bbb\na\ncc", "jg@:sort<CR>", "a\nbbb\ncc", 0},
+        {"bbbbb\na\ncc", "4lg@:s/b/x/<CR>", "xbbbb\na\ncc", 0},
+        {"bbéb\nééé\ncc", "3lg@:sort<CR>", "bbéb\ncc\nééé", 0},
+        {"bbéb\nééé\ncc", "3ld:sort<CR>", "b\ncc\nééé", 0},
+        {"one two", "wg@bx", "ne two", 0},
+        {"one two\nthree", "jg@kx", "ne two\nthree", 0},
+        {"one two\nthree", "wlg@iwx", "one wo\nthree", 4},
+        {"one two\nthree", "wlvg@x", "one to\nthree", 5},
+        {"one two\nthree", "wlg@g@x", "ne two\nthree", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -782,6 +799,7 @@ int main(void) {
         TEST_CASE(an_enter_cuts_each_line_of_a_block_once),
         TEST_CASE(a_count_of_tags_larger_than_there_are_is_a_mistake),
         TEST_CASE(a_count_of_sentences_larger_than_there_are_is_a_mistake),
-        TEST_CASE(small_differences_with_vim_are_gone), TEST_CASE(a_search_may_go_on_from_another)};
+        TEST_CASE(small_differences_with_vim_are_gone), TEST_CASE(a_search_may_go_on_from_another),
+        TEST_CASE(an_operator_after_a_line_finds_the_text_as_it_is)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

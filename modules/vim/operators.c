@@ -569,6 +569,7 @@ static bool operators_without_edits(
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     BK_ASSERT(region->start.row <= region->end.row);
     if (op == BK_VIM_OP_MISSING) {
+        window->cursor = bk_vim_byte_on_letter(window, region->start);
         bk_vim_fail(window, BK_VIM_TEXT("This operator is not here"), (bk_vim_text){0});
         return false;
     }

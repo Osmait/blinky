@@ -127,7 +127,9 @@ bool bk_vim_line_held(bk_vim_window *window) {
     from = bk_vim_in_line(window, from); // The command may have changed the letters before it.
     const bk_vim_target target = {
         .place = bk_vim_place_of(window, window->cursor), .reach = BK_VIM_EXCLUSIVE};
-    window->cursor = bk_vim_byte_of(window, from);
+    // The command may have changed the text, and then there may be no letter there.
+    from = bk_vim_in_line(window, from);
+    window->cursor = bk_vim_byte_on_letter(window, from);
     const bk_vim_region region = bk_vim_region_to(window, op, from, &target);
     return bk_vim_operate_pending(window, &region);
 }
