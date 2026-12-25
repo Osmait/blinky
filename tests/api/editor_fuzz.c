@@ -212,13 +212,14 @@ static void act_tokens(world *self) {
 static void judge(
     world *self, blk_result result, const blk_editor_answer *answer, uint64_t version) {
     const bool was_open = self->is_open;
-    if (result != BLK_INVALID) self->is_open = answer->is_open == 1;
+    const bool is_refused = result == BLK_INVALID || result == BLK_UNSUPPORTED;
+    if (!is_refused) self->is_open = answer->is_open == 1;
     if (answer->undo_forgotten > 0) self->is_forgotten = true;
     TEST_CHECK(result != BLK_BUSY || was_open);
     // A command that is not valid says so also in the middle of a sequence, which goes on.
     TEST_CHECK(!self->is_open || result == BLK_NEEDS_TOKENS || result == BLK_BUSY ||
-               (result == BLK_INVALID && was_open));
-    if (result == BLK_OK || result == BLK_INVALID) TEST_CHECK(answer->text_done == 0);
+               (is_refused && was_open));
+    if (result == BLK_OK || is_refused) TEST_CHECK(answer->text_done == 0);
     if (result != BLK_OK && answer->text_done == 0 && !self->is_open && !was_open) {
         TEST_CHECK(version_of(self) == version);
     }

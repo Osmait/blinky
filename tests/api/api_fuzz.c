@@ -88,7 +88,7 @@ static void act_history(world *self) {
         const bool is_bad = newline > BLK_NEWLINE_CRLF || flags > BLK_COMMAND_CONTINUES;
         // Only a step of undo that has all the edits that it may have refuses it.
         const bool is_full = result == BLK_LIMIT_REACHED && flags == BLK_COMMAND_CONTINUES;
-        TEST_CHECK(is_bad ? result == BLK_INVALID : result == BLK_OK || is_full);
+        TEST_CHECK(is_bad ? result == BLK_UNSUPPORTED : result == BLK_OK || is_full);
         TEST_CHECK(blk_document_info_get(self->document, &info) == BLK_OK);
         TEST_CHECK(info.newline == (result == BLK_OK ? newline : newline_before));
     }
