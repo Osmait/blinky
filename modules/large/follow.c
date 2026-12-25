@@ -282,7 +282,8 @@ static void follow_write(blk_large *large, uint32_t first, uint32_t flags) {
 // The pages ---------------------------------------------------------------------------------------
 
 static uint32_t follow_breaks(const blk_large *large, uint32_t start, uint32_t bytes) {
-    return bk_large_place_line(large, start + bytes) - bk_large_place_line(large, start);
+    const blk_text *text = blk_document_text(large->document);
+    return bk_large_place_line(text, start + bytes) - bk_large_place_line(text, start);
 }
 
 // The pages at both sides stop looking at the bytes that this one had in the file.
@@ -338,10 +339,11 @@ static void follow_split(blk_large *large, uint32_t slot) {
     }
     const uint32_t start = bk_large_window_start(large, slot);
     const bool has_pairs = bk_large_page_is(&page, BK_LARGE_PAIRS);
+    const blk_text *text = blk_document_text(large->document);
     uint32_t done = 0;
     for (uint32_t piece = 0; piece < pieces; piece += 1) {
         const uint64_t end = (uint64_t)whole.text_bytes * (piece + 1U) / pieces;
-        const uint32_t cut = (uint32_t)bk_large_place_letter(large, start + (uint32_t)end).byte;
+        const uint32_t cut = (uint32_t)bk_large_place_letter(text, start + (uint32_t)end).byte;
         const uint32_t bytes = cut - start - done;
         page.breaks = follow_breaks(large, start + done, bytes);
         page.bytes = bytes + (has_pairs ? page.breaks : 0U);
@@ -463,4 +465,9 @@ blk_result bk_large_follow_piece(
     large->pieces.list[0] = *piece;
     large->pieces.count = 1;
     return follow_apply(large, slot, flags);
+}
+
+blk_result bk_large_follow_ready(blk_large *large) {
+    const blk_result result = bk_large_follow(large, 0);
+    return result == BLK_NOTHING_TO_DO ? BLK_OK : result;
 }

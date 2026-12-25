@@ -7,8 +7,6 @@
 #include "large/count.h"
 #include "large/pages.h"
 #include "large/source.h"
-#include "large/store.h"
-#include "large/structs.h"
 #include "large/window.h"
 
 #include <stdbool.h>
@@ -40,18 +38,8 @@ static void copy_some(copy_to *to, const uint8_t *from, uint64_t bytes) {
 // The text that somebody edited, with a `\r` before each `\n` if the page has them.
 static void copy_edited(blk_large *large, uint32_t index, copy_to *to) {
     const bk_large_page *page = bk_large_pages_at(&large->pages, index);
-    const uint32_t bytes = bk_large_page_edited_bytes(page);
-    BK_ASSERT(bytes <= bk_large_text_max(large->limits.page_bytes));
-    const uint32_t slot = bk_large_window_find(large, index);
-    if (slot == large->shown_count) {
-        bk_large_store_read(&large->store, (uint32_t)page->where, bytes, large->text);
-    } else if (bytes > 0) {
-        uint64_t copied = 0;
-        const blk_result read = blk_text_read(blk_document_text(large->document),
-            bk_large_window_start(large, slot), large->text, bytes, &copied);
-        BK_ASSERT(read == BLK_OK);
-        BK_ASSERT(copied == bytes);
-    }
+    const uint32_t bytes = (uint32_t)bk_large_window_text(large, index).text_bytes;
+    BK_ASSERT(bytes == bk_large_page_edited_bytes(page));
     if (!bk_large_page_is(page, BK_LARGE_PAIRS)) {
         copy_some(to, large->text, bytes);
         return;

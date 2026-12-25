@@ -23,6 +23,9 @@ BK_APP_STRUCT(large_undone, end, 24)
 BK_APP_STRUCT(large_place_info, line, 24)
 BK_APP_STRUCT(large_page, next, 56)
 BK_APP_STRUCT(large_counts, to, 40)
+BK_APP_STRUCT(large_find_options, reserved, 56)
+BK_APP_STRUCT(large_found, reserved, 40)
+BK_APP_STRUCT(large_replaced, reserved, 40)
 
 /// A page whose text is in the document. They are one after the other in it, and in the file.
 typedef struct bk_large_shown {
@@ -75,6 +78,7 @@ struct blk_large {
     bk_large_history history;
     bk_pieces pieces;
     uint64_t edits; // It goes up with each change of the file.
+    uint32_t finds; // That are alive.
 
     // What was read last. Both are good until somebody reads again.
     uint8_t *raw;

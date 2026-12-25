@@ -6,15 +6,28 @@
 
 #include <stdint.h>
 
-/// The bytes before a place of a page that is shown, `text_at` being of its text. **Reads** only if
-/// its lines end in several ways or it has something that is not UTF-8.
-blk_result bk_large_place_raw(blk_large *large, uint32_t slot, uint32_t text_at, uint32_t *raw_at);
+/// A page whose text is in a document: the one of the window, or the one of a search.
+typedef struct bk_large_placed {
+    const blk_text *text; // Of the document.
+    uint32_t index;       // In the table of pages.
+    uint32_t start;       // In the document.
+    uint32_t text_bytes;
+} bk_large_placed;
+
+/// One of the window.
+bk_large_placed bk_large_placed_of(const blk_large *large, uint32_t slot);
+
+/// The bytes before a place of a page, `text_at` being of its text. **Reads** only if its lines end
+/// in several ways or it has something that is not UTF-8, and never for its end.
+blk_result bk_large_place_raw(
+    blk_large *large, const bk_large_placed *page, uint32_t text_at, uint32_t *raw_at);
 
 /// The other way round. It goes back to the start of a letter, or of a line break.
-blk_result bk_large_place_text(blk_large *large, uint32_t slot, uint32_t raw_at, uint32_t *text_at);
+blk_result bk_large_place_text(
+    blk_large *large, const bk_large_placed *page, uint32_t raw_at, uint32_t *text_at);
 
-/// The start of the letter that has a place of the document, with all that is known of it.
-blk_place bk_large_place_letter(const blk_large *large, uint32_t place);
+/// The start of the letter that has a place of a document, with all that is known of it.
+blk_place bk_large_place_letter(const blk_text *text, uint32_t place);
 
-/// The line of a place of the document, which may be inside of a letter.
-uint32_t bk_large_place_line(const blk_large *large, uint32_t place);
+/// The line of a place of a document, which may be inside of a letter.
+uint32_t bk_large_place_line(const blk_text *text, uint32_t place);

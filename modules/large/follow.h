@@ -22,3 +22,7 @@ blk_result bk_large_follow(blk_large *large, uint32_t flags);
 /// The same for one change that is known, whose new text is of the page in `slot`.
 blk_result bk_large_follow_piece(
     blk_large *large, uint32_t slot, const bk_piece *piece, uint32_t flags);
+
+/// The same before anything else is done: BLK_OK too if nobody changed the document. If it cannot
+/// be, the document is another one now, and the places of the app are of no use.
+blk_result bk_large_follow_ready(blk_large *large);

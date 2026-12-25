@@ -33,7 +33,8 @@ typedef struct blk_large blk_large;
 
 // Results, besides the ones of `blinky.h` ---------------------------------------------------------
 
-// What has to be read is not there yet. The app calls again when it is.
+// What has to be read is not there yet. The app calls again when it is, and keeps what it has read
+// until that function ends: some of them look at two or three pages.
 #define BLK_LARGE_WAITS (-100)
 // The file is not the one that it was: it is shorter, or a page has other bytes. The app looks at
 // the file again and says how it is.
@@ -64,8 +65,9 @@ typedef struct blk_large_options {
     // takes 24 bytes for each 64 KiB, and for each page once there are 262,144: 6 MiB for 16 GiB,
     // and 24 MiB for 1 TiB.
     uint64_t file_bytes_max;
-    // How much text of what was edited may be away from the window. Zero is 16 MiB. An edit takes
-    // all of its page, so it is 256 pages of 64 KiB, until the file is saved.
+    // How much text of what was edited may be away from the window. An edit takes all of its page,
+    // until the file is saved. Zero is 16 MiB, which are 256 pages of 64 KiB, and 64 pages at least
+    // in a file whose pages are longer.
     uint64_t edited_bytes_max;
     // The text that undo may put back, and the one that redo may. Zero is 8 MiB. Each edit takes 24
     // bytes too, and there is room for one of them for each 64 bytes of this.
@@ -169,6 +171,8 @@ typedef struct blk_large_undone {
 
 // **Reads**. Undo, or redo, of the whole file: the window goes to where it was. An app calls it in
 // the place of the ones of its editor and of the document. BLK_NOTHING_TO_DO if there is nothing.
+// After BLK_LARGE_WAITS, or BLK_LIMIT_REACHED if there is no room for more edited text, a step may
+// be half done, and the next call goes on with it.
 blk_result blk_large_undo(blk_large *large, uint32_t is_redo, blk_large_undone *undone);
 
 // Saving ------------------------------------------------------------------------------------------
@@ -203,6 +207,68 @@ blk_result blk_large_saved(blk_large *large, uint64_t edits);
 // nothing more to ask, the app asks once more from zero. BLK_LIMIT_REACHED if it is longer than
 // `file_bytes_max`.
 blk_result blk_large_file_set(blk_large *large, uint64_t file_bytes, uint32_t flags);
+
+// Finding -----------------------------------------------------------------------------------------
+
+// What an editor finds is only in the window. This one goes over the whole file, some pages in each
+// call, and it does not move the window: it has a small document of its own.
+typedef struct blk_large_find blk_large_find;
+
+// **Allocates**, twice: some 3 MiB, and more with pages of more than 64 KiB.
+blk_result blk_large_find_create(blk_large *large, blk_large_find **find);
+// The large file is BLK_BUSY for its own `destroy` until then.
+blk_result blk_large_find_destroy(blk_large_find *find);
+
+#define BLK_LARGE_FIND_IGNORES_CASE 1U
+#define BLK_LARGE_FIND_BACK 2U // The last one that starts before `from`.
+
+typedef struct blk_large_find_options {
+    uint32_t size; // sizeof(blk_large_find_options)
+    uint32_t flags;
+    // A literal text with `\n` in each line break, of 4 KiB at most.
+    const uint8_t *pattern;
+    uint64_t pattern_bytes;
+    // Only whole words, as in `blk_search_options`. NULL for any.
+    const uint8_t *separators;
+    uint64_t separators_bytes;
+    uint64_t from;  // A byte of the file. `blk_large_replace` does not look at it.
+    uint32_t pages; // How many of them one call looks at. Zero is 16.
+    uint32_t reserved;
+} blk_large_find_options;
+
+typedef struct blk_large_found {
+    uint32_t size;       // sizeof(blk_large_found)
+    uint32_t text_bytes; // Of the match, in a document. Zero if there is none in those pages.
+    uint64_t start;      // Bytes of the file. `blk_large_show` goes there.
+    uint64_t end;
+    uint64_t next; // The `from` of the next question, for this match or without it.
+    uint64_t reserved;
+} blk_large_found;
+
+// **Reads**. The first match from `from` on, or the last one that starts before it.
+// BLK_NOTHING_TO_DO if there is none up to the end of the file, or to its start: who wants to go
+// around asks again from the other end. After BLK_LARGE_WAITS `found` says up to where it got.
+blk_result blk_large_find_next(
+    blk_large_find *find, const blk_large_find_options *options, blk_large_found *found);
+
+typedef struct blk_large_replaced {
+    uint32_t size;        // sizeof(blk_large_replaced)
+    uint32_t has_changed; // There is a step of undo.
+    uint64_t next;        // Up to which byte it is done.
+    uint64_t count;
+    uint64_t skipped; // The ones in a page that has something that is not UTF-8.
+    uint64_t reserved;
+} blk_large_replaced;
+
+// **Reads**. Replaces all the matches, some pages in each call: the app starts with zeros and gives
+// the same struct again until it is BLK_NOTHING_TO_DO. All of it is one step of undo. The window
+// goes to what is replaced, so an app keeps the byte of its screen and shows it at the end.
+//
+// It may stop before: BLK_LIMIT_REACHED if there is no room for more edited text, or for its undo.
+// What is done stays, `replaced` says how much, and after saving the app may go on. If the file is
+// edited in the middle, `next` is of no use.
+blk_result blk_large_replace(blk_large_find *find, const blk_large_find_options *options,
+    const uint8_t *text, uint64_t text_bytes, blk_large_replaced *replaced);
 
 // Counting ----------------------------------------------------------------------------------------
 

@@ -15,6 +15,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/text/app.c)
   blinky_large_test(large_file_test tests/large/file_test.c tests/large/world.c
     tests/text/app.c)
+  blinky_large_test(large_find_test tests/large/find_test.c tests/large/world.c
+    tests/text/app.c)
   blinky_large_test(large_module_test tests/large/module_test.c tests/text/app.c)
   blinky_large_test(large_pages_test tests/large/pages_test.c)
   blinky_large_test(large_window_test tests/large/window_test.c tests/large/model.c

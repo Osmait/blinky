@@ -29,6 +29,10 @@ void bk_large_window_seen(blk_large *large);
 /// **Reads.** The page is in the document, alone if it was not there.
 blk_result bk_large_window_show(blk_large *large, uint32_t index);
 
+/// The text of a page that is edited or shown, without reading: it is in the document or in the
+/// room of edited text. It is good until the next read.
+blk_piece bk_large_window_text(blk_large *large, uint32_t index);
+
 /// Nothing is shown, and the document is empty.
 blk_result bk_large_window_empty(blk_large *large);
 

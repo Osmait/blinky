@@ -1,6 +1,8 @@
 #define BLK_UNSTABLE
 #include "large/model.h"
 
+#include "base/fold.h"
+#include "base/utf8.h"
 #include "blinky.h"
 #include "blinky_large.h"
 #include "large/world.h"
@@ -16,6 +18,7 @@
 
 typedef struct model {
     world world;
+    blk_large_find *find;
     const uint8_t *actions;
     uint32_t action_count;
     uint32_t at;
@@ -29,6 +32,7 @@ typedef struct model {
     uint32_t steps_bytes[STEPS];
     uint32_t steps_count;
     uint64_t edits_saved; // When the file was the one of `world` for the last time.
+    bool is_half_undone;  // A step had no room to go on, so its redo goes further than its undo.
     bool is_shown;        // Something was, so an empty document is an empty file.
 } model;
 
@@ -384,6 +388,7 @@ static void act_undo(model *self) {
     if (!is_undone) {
         // Without room it may stop in the middle of a step, and what it did is of the text.
         self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
+        self->is_half_undone = true;
         return;
     }
     const uint32_t bytes = world_text(self->saved, self->saved_bytes, text);
@@ -397,7 +402,9 @@ static void act_undo(model *self) {
     TEST_CHECK(is_found);
     self->text_bytes = bytes;
     memcpy(self->text, text, bytes);
-    if (next_byte(self) % 2U != 0) return;
+    const bool was_half_undone = self->is_half_undone;
+    self->is_half_undone = false;
+    if (was_half_undone || next_byte(self) % 2U != 0) return;
     step_push(self);
     if (undo_all(self, 1)) {
         self->text_bytes = after_bytes;
@@ -405,7 +412,8 @@ static void act_undo(model *self) {
         model_saved_check(self);
         return;
     }
-    TEST_CHECK(self->world.blocks > 0);
+    // Undo left some pages cut in two, and with the room nearly full they need a bit more of it.
+    self->is_half_undone = true;
     model_save(self);
     self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
 }
@@ -493,8 +501,170 @@ static void act_replace(model *self) {
     TEST_CHECK(memcmp(self->saved, &self->world.file[mark_bytes], self->saved_bytes) == 0);
 }
 
+// Whether there is a match at a place, by the slow way: letter by letter.
+static uint32_t match_at(
+    const model *self, uint32_t start, const uint8_t *pattern, bool ignores_case, bool is_word) {
+    const uint32_t bytes = (uint32_t)strlen((const char *)pattern);
+    uint32_t at = start;
+    uint32_t done = 0;
+    while (done < bytes) {
+        if (at >= self->text_bytes) return 0;
+        const uint32_t letter = bk_utf8_letter_bytes(&self->text[at], self->text_bytes - at);
+        const uint32_t point = bk_utf8_point(&self->text[at]);
+        const uint32_t wanted = bk_utf8_point(&pattern[done]);
+        if (point != wanted && (!ignores_case || bk_fold(point) != bk_fold(wanted))) return 0;
+        at += letter;
+        done += bk_utf8_point_bytes(wanted);
+    }
+    if (is_word) {
+        // The patterns of this model have no separator and no line break.
+        const bool is_start = start == 0 || strchr(" \n", self->text[start - 1U]) != NULL;
+        const bool is_end = at == self->text_bytes || strchr(" \n", self->text[at]) != NULL;
+        if (!is_start || !is_end) return 0;
+    }
+    return at - start;
+}
+
+static bool is_letter(const model *self, uint32_t at) {
+    return at == self->text_bytes || (self->text[at] & 0xC0U) != 0x80U;
+}
+
+#define PATTERNS 8U
+static const char *const patterns[PATTERNS] = {
+    "x", "word", "\xC3\xB1", "LINE", "\nx", "\n\n", "\xC3\x91x", "a longer piece of a lineword "};
+
+typedef struct wanted {
+    blk_large_find_options options;
+    const uint8_t *pattern;
+    bool ignores_case;
+    bool is_word;
+} wanted;
+
+static wanted wanted_next(model *self) {
+    const uint32_t kind = next_byte(self) % PATTERNS;
+    wanted now = {.pattern = (const uint8_t *)patterns[kind]};
+    now.ignores_case = next_byte(self) % 2U == 0;
+    now.is_word = kind < 4 && next_byte(self) % 4U == 0;
+    now.options = (blk_large_find_options){.size = sizeof(now.options),
+        .flags = now.ignores_case ? BLK_LARGE_FIND_IGNORES_CASE : 0U,
+        .pattern = now.pattern,
+        .pattern_bytes = strlen(patterns[kind]),
+        .separators = now.is_word ? (const uint8_t *)"" : NULL,
+        .pages = 1U + (next_byte(self) % 4U)};
+    return now;
+}
+
+// An app has what it read until the function ends. Here it forgets it for a while, and then no
+// more.
+static void rounds_check(model *self, uint32_t *rounds) {
+    *rounds += 1;
+    if (*rounds > 500) self->world.waits_every = 0;
+    TEST_CHECK(*rounds < 20000);
+}
+
+static uint32_t text_at_byte(const model *self, uint64_t byte) {
+    static uint8_t before[WORLD_TEXT_MAX];
+    return world_text(self->saved, (uint32_t)byte, before);
+}
+
+static void act_find(model *self) {
+    wanted now = wanted_next(self);
+    const bool is_back = next_byte(self) % 2U == 0;
+    if (is_back) now.options.flags |= BLK_LARGE_FIND_BACK;
+    uint64_t from = next_number(self, self->saved_bytes + 1U);
+    // The start of a letter, as what is inside of one is not the same for the text of its half.
+    while (from > 0 && ((self->saved[from] & 0xC0U) == 0x80U || self->saved[from] == '\n')) {
+        from -= 1;
+    }
+    now.options.from = from;
+    const uint32_t start = text_at_byte(self, from);
+    blk_large_found found = {.size = sizeof(found)};
+    const uint32_t waits_every = self->world.waits_every;
+    blk_result result = BLK_LARGE_WAITS;
+    uint32_t rounds = 0;
+    while (result == BLK_LARGE_WAITS || (result == BLK_OK && found.text_bytes == 0)) {
+        result = blk_large_find_next(self->find, &now.options, &found);
+        if (result == BLK_OK || result == BLK_LARGE_WAITS) now.options.from = found.next;
+        rounds_check(self, &rounds);
+    }
+    self->world.waits_every = waits_every;
+    // The first one, or the last one before.
+    uint32_t place = start;
+    uint32_t bytes = 0;
+    while (bytes == 0 && (is_back ? place > 0 : place < self->text_bytes)) {
+        if (is_back) place -= 1;
+        if (is_letter(self, place)) {
+            bytes = match_at(self, place, now.pattern, now.ignores_case, now.is_word);
+        }
+        if (bytes == 0 && !is_back) place += 1;
+    }
+    if (bytes == 0) {
+        TEST_CHECK(result == BLK_NOTHING_TO_DO && found.text_bytes == 0);
+        return;
+    }
+    TEST_CHECK(result == BLK_OK);
+    TEST_CHECK(found.text_bytes == bytes);
+    TEST_CHECK(text_at_byte(self, found.start) == place);
+    TEST_CHECK(text_at_byte(self, found.end) == place + bytes);
+    TEST_CHECK(found.next == (is_back ? found.start : found.end));
+}
+
+// Which places of the text are in a page that cannot be edited is not known here, so with something
+// that is not UTF-8 only what was not skipped is compared.
+static void act_replace_all(model *self) {
+    static uint8_t text[WORLD_TEXT_MAX];
+    static const char *const others[] = {"", "x", "Word", "\n", "two\nlines", "\xC3\xB1"};
+    const wanted now = wanted_next(self);
+    const char *other = others[next_byte(self) % 6U];
+    const uint32_t other_bytes = (uint32_t)strlen(other);
+    if (self->text_bytes > TEXT_GROWS_MAX / 4U) return;
+    blk_large_replaced replaced = {.size = sizeof(replaced)};
+    step_push(self);
+    const uint32_t waits_every = self->world.waits_every;
+    blk_result result = BLK_OK;
+    uint32_t rounds = 0;
+    while (result == BLK_OK || result == BLK_LARGE_WAITS) {
+        result = blk_large_replace(
+            self->find, &now.options, (const uint8_t *)other, other_bytes, &replaced);
+        rounds_check(self, &rounds);
+    }
+    self->world.waits_every = waits_every;
+    TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_LIMIT_REACHED);
+    self->is_shown = self->is_shown || replaced.has_changed != 0;
+    uint32_t bytes = 0;
+    uint32_t at = 0;
+    uint64_t count = 0;
+    while (at < self->text_bytes) {
+        const uint32_t size = is_letter(self, at)
+                                  ? match_at(self, at, now.pattern, now.ignores_case, now.is_word)
+                                  : 0U;
+        if (size == 0) {
+            text[bytes] = self->text[at];
+            bytes += 1;
+            at += 1;
+            continue;
+        }
+        bytes_add(text, &bytes, (const uint8_t *)other, other_bytes);
+        at += size;
+        count += 1;
+    }
+    model_save(self);
+    if (result == BLK_NOTHING_TO_DO) {
+        TEST_CHECK(replaced.next == self->saved_bytes);
+        // A word that is next to one that was replaced may be another word now.
+        if (!now.is_word) TEST_CHECK(replaced.count + replaced.skipped == count);
+        if (!now.is_word && replaced.skipped == 0) {
+            memcpy(self->text, text, bytes);
+            self->text_bytes = bytes;
+            model_saved_check(self);
+        }
+    }
+    self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
+    if (replaced.has_changed == 0) self->steps_count -= 1;
+}
+
 static void model_act(model *self) {
-    switch (next_byte(self) % 20U) {
+    switch (next_byte(self) % 24U) {
     case 0:
     case 1:
         act_show(self);
@@ -532,6 +702,13 @@ static void model_act(model *self) {
     case 16:
         act_replace(self);
         break;
+    case 17:
+    case 18:
+        act_find(self);
+        break;
+    case 19:
+        act_replace_all(self);
+        break;
     default: {
         const uint64_t end = document_end(self);
         if (world_info(&self->world).window_end == 0) return;
@@ -552,11 +729,14 @@ void large_model_run(const uint8_t *actions, uint32_t action_count) {
     if (next_byte(&self) % 4U == 0) self.world.blocks = 48;
     const uint32_t page_bytes = 16U << (next_byte(&self) % 4U);
     world_open(&self.world, page_bytes, page_bytes * (4U + (next_byte(&self) % 8U)));
+    TEST_CHECK(blk_large_find_create(self.world.large, &self.find) == BLK_OK);
     self.world.waits_every = next_byte(&self) % 16U;
     if (self.world.waits_every == 1) self.world.waits_every = 0;
     while (self.at < self.action_count) {
         model_act(&self);
         model_check(&self);
     }
+    TEST_CHECK(blk_large_destroy(self.world.large) == BLK_BUSY);
+    TEST_CHECK(blk_large_find_destroy(self.find) == BLK_OK);
     world_close(&self.world);
 }

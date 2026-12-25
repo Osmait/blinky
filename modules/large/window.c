@@ -56,6 +56,26 @@ uint32_t bk_large_window_find(const blk_large *large, uint32_t index) {
     return slot;
 }
 
+blk_piece bk_large_window_text(blk_large *large, uint32_t index) {
+    const bk_large_page *page = bk_large_pages_at(&large->pages, index);
+    const uint32_t slot = bk_large_window_find(large, index);
+    const bool is_shown = slot < large->shown_count;
+    const uint32_t bytes = is_shown ? large->shown[slot].text_bytes
+                                    : bk_large_page_edited_bytes(page);
+    BK_ASSERT(bytes <= bk_large_text_max(large->limits.page_bytes));
+    if (!is_shown) {
+        BK_ASSERT(bk_large_page_is(page, BK_LARGE_EDITED));
+        bk_large_store_read(&large->store, (uint32_t)page->where, bytes, large->text);
+    } else if (bytes > 0) {
+        uint64_t copied = 0;
+        const blk_result read = blk_text_read(blk_document_text(large->document),
+            bk_large_window_start(large, slot), large->text, bytes, &copied);
+        BK_ASSERT(read == BLK_OK);
+        BK_ASSERT(copied == bytes);
+    }
+    return (blk_piece){.text = large->text, .text_bytes = bytes};
+}
+
 void bk_large_window_seen(blk_large *large) {
     blk_document_info info = {.size = sizeof(info)};
     const blk_result known = blk_document_info_get(large->document, &info);

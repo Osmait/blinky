@@ -17,7 +17,7 @@
 #include <stdint.h>
 
 #define MARK_BYTES 3U
-#define SHORT_BYTES (2U * BK_LARGE_MARGIN_BYTES)
+#define SHORT_BYTES (2U * (uint64_t)BK_LARGE_MARGIN_BYTES)
 #define NOT_OF_FILE (BK_LARGE_EDITED | BK_LARGE_GONE)
 
 // The ones that are gone go away for good, and the window keeps its own.
@@ -137,7 +137,7 @@ static blk_result file_show_again(blk_large *large, uint32_t slot) {
         if (at < count) break;
     }
     // Both texts are the same up to there, so it is inside of a letter in both or in none.
-    same = (uint32_t)bk_large_place_letter(large, start + same).byte - start;
+    same = (uint32_t)bk_large_place_letter(shown, start + same).byte - start;
     const blk_piece rest = {.text = &text.text[same], .text_bytes = text.text_bytes - same};
     const blk_result result = bk_large_window_edit(large, start + same, start + bytes, rest);
     if (result != BLK_OK) return result;
@@ -227,31 +227,48 @@ static void file_page_forget(blk_large *large, uint32_t index, uint64_t file_byt
     bk_large_pages_set(&large->pages, index, &page);
 }
 
-// In a page of a few bytes there is no room to move its start, so it goes with the one before it.
-static void file_pages_join(blk_large *large) {
-    uint32_t before = large->pages.count;
-    for (uint32_t index = 0; index < large->pages.count; index += 1) {
+// Some pages that nobody knows, one after the other in the file, share its bytes again: a page of a
+// few bytes has no room to move its start, and joining one with another has no end.
+static void file_run_share(blk_large *large, uint32_t first, uint32_t last, uint64_t bytes) {
+    const uint32_t count = last - first + 1U;
+    uint64_t each = (bytes + count - 1U) / count;
+    if (each < large->limits.page_bytes) each = large->limits.page_bytes;
+    BK_ASSERT(each <= bk_large_raw_max(large->limits.page_bytes));
+    uint64_t where = bk_large_pages_at(&large->pages, first)->where;
+    uint64_t left = bytes;
+    for (uint32_t index = first; index <= last; index += 1) {
         bk_large_page page = *bk_large_pages_at(&large->pages, index);
-        if (bk_large_page_is(&page, BK_LARGE_GONE)) continue;
-        if (bk_large_page_is(&page, BK_LARGE_EDITED)) {
-            before = large->pages.count;
-            continue;
-        }
-        if (before == large->pages.count) {
-            before = index;
-            continue;
-        }
-        bk_large_page whole = *bk_large_pages_at(&large->pages, before);
-        const uint32_t bytes = whole.bytes + page.bytes;
-        const bool is_short = whole.bytes < SHORT_BYTES || page.bytes < SHORT_BYTES;
-        if (bytes > large->limits.page_bytes && !is_short) {
-            before = index;
-            continue;
-        }
-        whole.bytes = bytes;
-        bk_large_pages_set(&large->pages, before, &whole);
-        bk_large_page_flags_set(&page, BK_LARGE_GONE);
+        page.where = where;
+        page.bytes = (uint32_t)(left < each + SHORT_BYTES ? left : each);
+        const bool is_first = index == first;
+        if (!is_first) bk_large_page_flags_set(&page, page.bytes == 0 ? BK_LARGE_GONE : 0U);
         bk_large_pages_set(&large->pages, index, &page);
+        where += page.bytes;
+        left -= page.bytes;
+    }
+    BK_ASSERT(left == 0);
+}
+
+static void file_share(blk_large *large) {
+    const bk_large_pages *pages = &large->pages;
+    uint32_t first = 0;
+    while (first < pages->count) {
+        const bk_large_page *page = bk_large_pages_at(pages, first);
+        if (bk_large_page_is(page, NOT_OF_FILE)) {
+            first += 1;
+            continue;
+        }
+        uint64_t end = page->where + page->bytes;
+        const uint64_t start = page->where;
+        uint32_t last = first;
+        while (last + 1U < pages->count) {
+            const bk_large_page *next = bk_large_pages_at(pages, last + 1U);
+            if (bk_large_page_is(next, NOT_OF_FILE) || next->where != end) break;
+            end += next->bytes;
+            last += 1;
+        }
+        file_run_share(large, first, last, end - start);
+        first = last + 1U;
     }
 }
 
@@ -267,7 +284,7 @@ blk_result bk_large_replace(blk_large *large, uint64_t file_bytes) {
         const bk_large_page *page = bk_large_pages_at(&large->pages, index);
         if (!bk_large_page_is(page, NOT_OF_FILE)) file_page_forget(large, index, file_bytes);
     }
-    file_pages_join(large);
+    file_share(large);
     file_sweep(large);
     bk_large_pages_number(&large->pages);
     large->has_mark = large->has_mark &&
