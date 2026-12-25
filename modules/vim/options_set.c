@@ -177,6 +177,19 @@ static bool options_set_value(bk_vim_window *window, const options_set_item *ite
     return true;
 }
 
+/// The value stays, for who asks for it, but nobody should think that it works.
+static void options_set_warn(bk_vim_window *window, const bk_vim_option *option) {
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    BK_ASSERT(option->name.size > 0);
+    bk_vim_build_letter(&build, '\'');
+    bk_vim_build_add(&build, option->name);
+    bk_vim_build_letter(&build, '=');
+    bk_vim_build_add(&build, bk_vim_option_value(window, option, BK_VIM_SCOPE_LOCAL));
+    bk_vim_build_add(&build, BK_VIM_TEXT("' does nothing here"));
+    bk_vim_say(window, BK_VIM_WARNS, bk_vim_build_text(&build));
+    BK_ASSERT(window->message_level == BK_VIM_WARNS);
+}
+
 static bool options_set_one(
     bk_vim_window *window, bk_vim_text text, bk_vim_option_scope scope, bk_vim_build *message) {
     options_set_item item = {.what = OPTIONS_SET};
@@ -207,7 +220,9 @@ static bool options_set_one(
         return false;
     }
     BK_ASSERT(value.bytes != NULL || value.size == 0);
-    return bk_vim_option_write(window, &item.option, value, scope);
+    if (!bk_vim_option_write(window, &item.option, value, scope)) return false;
+    if (bk_vim_option_is_idle(window, &item.option)) options_set_warn(window, &item.option);
+    return true;
 }
 
 /// `:set all`.

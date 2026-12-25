@@ -34,8 +34,10 @@ typedef struct bk_vim_target {
 typedef enum bk_vim_motion {
     BK_VIM_MOTION_NONE,
     BK_VIM_MOTION_LEFT,
+    BK_VIM_MOTION_ARROW_LEFT, // As `h`, with its own letter in `'whichwrap'`.
     BK_VIM_MOTION_BACKSPACE,
     BK_VIM_MOTION_RIGHT,
+    BK_VIM_MOTION_ARROW_RIGHT,
     BK_VIM_MOTION_SPACE,
     BK_VIM_MOTION_UP,
     BK_VIM_MOTION_DOWN,

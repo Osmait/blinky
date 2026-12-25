@@ -93,7 +93,7 @@ static const options_known options_table[] = {
     [OPTION_CLIPBOARD] = {"clipboard", "cb", BK_VIM_OPTION_TEXT, false},
     [OPTION_MAP_DEPTH] = {"maxmapdepth", "mmd", BK_VIM_OPTION_NUMBER, false},
     [OPTION_REPORT] = {"report", "", BK_VIM_OPTION_NUMBER, false},
-    [OPTION_SHOW_COMMAND] = {"showcmd", "sc", BK_VIM_OPTION_IS, false},
+    [OPTION_SHOW_COMMAND] = {"showcmd", "sc", BK_VIM_OPTION_IS, true},
     [OPTION_SHIFT_ROUND] = {"shiftround", "sr", BK_VIM_OPTION_IS, false},
     [OPTION_SMART_TAB] = {"smarttab", "sta", BK_VIM_OPTION_IS, false},
     [OPTION_UNDO_LEVELS] = {"undolevels", "ul", BK_VIM_OPTION_NUMBER, false},
@@ -298,12 +298,12 @@ static uint32_t *options_number(const options_place *from, uint32_t place) {
 /// The items of a list with commas, each one a bit.
 typedef struct options_item {
     char name[12];
-    uint32_t bit; // Zero is one that is taken, and does nothing.
+    uint32_t bit;
 } options_item;
 
 static const options_item options_numbers[] = {{"bin", BK_VIM_NUMBER_BIN},
     {"octal", BK_VIM_NUMBER_OCTAL}, {"hex", BK_VIM_NUMBER_HEX}, {"alpha", BK_VIM_NUMBER_ALPHA},
-    {"unsigned", 0}, {"blank", 0}, {"", 0}};
+    {"unsigned", BK_VIM_NUMBER_UNSIGNED}, {"blank", BK_VIM_NUMBER_BLANK}, {"", 0}};
 static const options_item options_wraps[] = {{"b", BK_VIM_WRAP_BACKSPACE}, {"s", BK_VIM_WRAP_SPACE},
     {"h", BK_VIM_WRAP_H}, {"l", BK_VIM_WRAP_L}, {"<", BK_VIM_WRAP_LEFT}, {">", BK_VIM_WRAP_RIGHT},
     {"~", BK_VIM_WRAP_TILDE}, {"[", BK_VIM_WRAP_INSERT_LEFT}, {"]", BK_VIM_WRAP_INSERT_RIGHT},
@@ -459,6 +459,24 @@ bool bk_vim_option_read(struct blk_vim *vim, const bk_vim_window *window, bk_vim
         from.buffer = &window->buffer->options;
     }
     return bk_vim_kept_set(&vim->option_value, options_value(&vim->scratch, &from, option.place));
+}
+
+bool bk_vim_option_is_idle(const bk_vim_window *window, const bk_vim_option *option) {
+    const bk_vim_options *all = &window->vim->options;
+    BK_ASSERT(option->place < BK_VIM_OPTIONS_COUNT);
+    BK_ASSERT(window->buffer != NULL);
+    switch (option->place) {
+    case OPTION_TEXT_WIDTH:
+        return window->buffer->options.text_width > 0 || window->vim->buffer_options.text_width > 0;
+    case OPTION_UNDO_LEVELS:
+        return all->undo_levels != options_first().undo_levels;
+    case OPTION_SELECTION:
+        return all->selects_exclusive;
+    case OPTION_NUMBER_FORMATS:
+        return (all->numbers & (BK_VIM_NUMBER_UNSIGNED | BK_VIM_NUMBER_BLANK)) != 0;
+    default:
+        return false;
+    }
 }
 
 static bool options_fail(

@@ -3,6 +3,7 @@
 #include "blinky_vim.h"
 
 #include "blinky.h"
+#include "blinky_grammars.h"
 
 #include "test.h"
 #include "vim_world.h"
@@ -1037,6 +1038,201 @@ static void nobody_goes_to_the_number_of_a_change(void) {
     CHECK_ROWS(rows);
 }
 
+/// What somebody notices of an option.
+typedef enum option_shows {
+    OPTION_DOES,         // The keys do something else.
+    OPTION_TELLS,        // The app has an event, and does it.
+    OPTION_SAYS_NOTHING, // It is said that it does nothing.
+} option_shows;
+
+typedef struct option_row {
+    const char *name;
+    const char *set;
+    const char *text;
+    const char *keys;
+    const char *before; // A line for both, or NULL.
+    option_shows shows;
+} option_row;
+
+static const option_row option_rows[] = {
+    {"ignorecase", "ic", "x a A", "/A<CR>x", NULL, OPTION_DOES},
+    {"smartcase", "scs", "x a A", "/A<CR>x", "set ic", OPTION_DOES},
+    {"hlsearch", "hls", "", "", NULL, OPTION_TELLS},
+    {"incsearch", "is", "a b", "/b", NULL, OPTION_DOES},
+    {"wrapscan", "nows", "a b", "$/a<CR>", NULL, OPTION_DOES},
+    {"pcre", "pcre", "x aa a+", "/a+<CR>", NULL, OPTION_DOES},
+    {"magic", "nomagic", "x aa a.", "/a.<CR>", NULL, OPTION_DOES},
+    {"timeout", "noto", "a", "a", "nmap ab x", OPTION_DOES},
+    {"timeoutlen", "tm=50", "a", "a", "nmap ab x", OPTION_DOES},
+    {"insertModeEscKeysTimeout", "insertModeEscKeysTimeout=50", "a", "ij", "imap jk <Esc>",
+        OPTION_DOES},
+    {"joinspaces", "js", "a.\nb", "J", NULL, OPTION_DOES},
+    {"startofline", "sol", "  ab\n  cd", "$G", NULL, OPTION_DOES},
+    {"nrformats", "nf=alpha", "a", "<C-a>", NULL, OPTION_DOES},
+    {"nrformats", "nf=unsigned", "", "", NULL, OPTION_SAYS_NOTHING},
+    {"nrformats", "nf+=blank", "", "", NULL, OPTION_SAYS_NOTHING},
+    {"whichwrap", "ww=h", "ab\ncd", "jh", NULL, OPTION_DOES},
+    {"whichwrap", "ww=l", "ab\ncd", "$l", NULL, OPTION_DOES},
+    {"whichwrap", "ww=<", "ab\ncd", "j<Left>", NULL, OPTION_DOES},
+    {"whichwrap", "ww=>", "ab\ncd", "$<Right>", NULL, OPTION_DOES},
+    {"whichwrap", "ww=~", "ab\ncd", "$~", NULL, OPTION_DOES},
+    {"whichwrap", "ww=[", "ab\ncd", "ji<Left>", NULL, OPTION_DOES},
+    {"whichwrap", "ww=]", "ab\ncd", "A<Right>", NULL, OPTION_DOES},
+    {"whichwrap", "ww=s", "ab\ncd", "j<BS>", NULL, OPTION_DOES},
+    {"whichwrap", "ww=b", "ab\ncd", "$ ", NULL, OPTION_DOES},
+    {"clipboard", "cb=unnamed", "ab", "yl", NULL, OPTION_DOES},
+    {"maxmapdepth", "mmd=1", "ab", "a", "nmap a b|nmap b x", OPTION_DOES},
+    {"report", "report=0", "a\nb", "yy", NULL, OPTION_DOES},
+    {"showcmd", "nosc", "", "", NULL, OPTION_TELLS},
+    {"shiftround", "sr", " a", ">>", NULL, OPTION_DOES},
+    {"undolevels", "ul=1", "", "", NULL, OPTION_SAYS_NOTHING},
+    {"surroundstyle", "surroundstyle=vim", "a ", "yss)", "nmap yss <Plug>(surround-line)",
+        OPTION_DOES},
+    {"tildeop", "top", "ab cd", "~w", NULL, OPTION_DOES},
+    {"gdefault", "gd", "aa", ":s/a/b/<CR>", NULL, OPTION_DOES},
+    {"selection", "sel=exclusive", "", "", NULL, OPTION_SAYS_NOTHING},
+    {"mapleader", "mapleader=,", "ab", ":nmap <lt>leader>a x<CR>,a", NULL, OPTION_DOES},
+    {"history", "hi=1", "a", ":s/a/b/e<CR>:s/c/d/e<CR>:<Up><Up>", NULL, OPTION_DOES},
+    {"scrolloff", "so=2", "1\n2\n3\n4\n5\n6\n7\n8\n9", "L", NULL, OPTION_DOES},
+    {"number", "nu", "", "", NULL, OPTION_TELLS},
+    {"relativenumber", "rnu", "", "", NULL, OPTION_TELLS},
+    {"wrap", "nowrap", "", "", NULL, OPTION_TELLS},
+    {"list", "list", "", "", NULL, OPTION_TELLS},
+    {"cursorline", "cul", "", "", NULL, OPTION_TELLS},
+    {"colorcolumn", "cc=80", "", "", NULL, OPTION_TELLS},
+    {"signcolumn", "scl=yes", "", "", NULL, OPTION_TELLS},
+    {"scroll", "scr=1", "1\n2\n3\n4\n5\n6\n7\n8\n9", "<C-d>", NULL, OPTION_DOES},
+    {"tabstop", "ts=2", "a", ">>", NULL, OPTION_DOES},
+    {"shiftwidth", "sw=2", "a", ">>", NULL, OPTION_DOES},
+    {"softtabstop", "sts=2", "a", "i<Tab>", NULL, OPTION_DOES},
+    {"expandtab", "et", "a", ">>", NULL, OPTION_DOES},
+    {"autoindent", "noai", "  a", "ob", NULL, OPTION_DOES},
+    {"smartindent", "nosi", "{", "oa", NULL, OPTION_DOES},
+    {"iskeyword", "isk=a-z", "a_b", "dw", NULL, OPTION_DOES},
+    {"filetype", "ft=c", "", "", NULL, OPTION_TELLS},
+    {"commentstring", "cms=#%s", "a", "gcc", "nmap gcc <Plug>(comment-line)", OPTION_DOES},
+    {"textwidth", "tw=80", "", "", NULL, OPTION_SAYS_NOTHING},
+};
+
+/// Everything that is seen after the keys goes in `seen`. True if the line of `:set` told the app.
+static bool option_look(const option_row *row, bool is_set, char *seen, size_t seen_max) {
+    vim_world world;
+    char line[64];
+    char text[256];
+    blk_vim_event event = {.size = sizeof(event)};
+    vim_world_open(&world, vim_piece(row->text), 0,
+        (vim_world_size){.columns = 40, .rows = 6, .grammar = blk_grammar_cpp()});
+    if (row->before != NULL) TEST_CHECK(vim_world_command(&world, row->before) == BLK_OK);
+    while (blk_vim_event_next(world.vim, &event) == BLK_OK) continue;
+    (void)snprintf(line, sizeof(line), "set %s", row->set);
+    if (is_set) {
+        TEST_CHECK(blk_vim_command(world.vim, world.window, vim_piece(line), world.time) == BLK_OK);
+    }
+    bool has_told = false;
+    while (blk_vim_event_next(world.vim, &event) == BLK_OK) {
+        has_told = has_told || event.kind == BLK_VIM_EVENT_OPTION ||
+                   event.kind == BLK_VIM_EVENT_SEARCH;
+    }
+    (void)blk_vim_keys(world.vim, world.window, vim_piece(row->keys), BLK_VIM_KEYS_MAP, world.time);
+    const blk_vim_state state = vim_world_state(&world);
+    (void)vim_world_text(&world, text, sizeof(text));
+    int size = snprintf(seen, seen_max, "[%s] %u %u [%.*s] [%.*s] %u", text, (uint32_t)state.cursor,
+        state.mode, (int)state.message.text_bytes, (const char *)state.message.text,
+        (int)state.line.text_bytes, (const char *)state.line.text,
+        (uint32_t)(blk_vim_wait_until(world.vim) - world.time));
+    while (blk_vim_event_next(world.vim, &event) == BLK_OK) {
+        TEST_CHECK(size > 0 && (size_t)size < seen_max);
+        size += snprintf(seen + size, seen_max - (size_t)size, " %u/%u", event.kind, event.request);
+    }
+    vim_world_close(&world);
+    return has_told;
+}
+
+/// Nobody sets an option that is only kept without knowing it.
+static void every_option_shows_something(void) {
+    enum { ROWS = sizeof(option_rows) / sizeof(option_rows[0]) };
+    vim_world world;
+    char all[4096];
+    vim_world_open(&world, vim_piece(""), 0, (vim_world_size){0});
+    TEST_CHECK(vim_world_command(&world, "set all") == BLK_OK);
+    const blk_vim_state state = vim_world_state(&world);
+    (void)snprintf(all, sizeof(all), "%.*s\n", (int)state.message.text_bytes,
+        (const char *)state.message.text);
+    vim_world_close(&world);
+    // Each line starts with two blanks or `no`, and then the name.
+    uint32_t names = 0;
+    for (const char *line = all; *line != 0; line = strchr(line, '\n') + 1) {
+        const size_t size = strcspn(line + 2, "=\n");
+        uint32_t index = 0;
+        while (index < ROWS && (strlen(option_rows[index].name) != size ||
+                                   memcmp(option_rows[index].name, line + 2, size) != 0)) {
+            index += 1;
+        }
+        if (index == ROWS) (void)fprintf(stderr, "no row for %.*s\n", (int)size, line + 2);
+        TEST_CHECK(index < ROWS);
+        names += 1;
+    }
+    TEST_CHECK(names == 45);
+    uint32_t wrong = 0;
+    for (uint32_t index = 0; index < ROWS; index += 1) {
+        const option_row *row = &option_rows[index];
+        char with[1024];
+        char without[1024];
+        const bool has_told = option_look(row, true, with, sizeof(with));
+        (void)option_look(row, false, without, sizeof(without));
+        const bool says_nothing = strstr(with, "' does nothing here]") != NULL;
+        const bool is_right = row->shows == OPTION_TELLS ? has_told
+                              : row->shows == OPTION_SAYS_NOTHING
+                                  ? says_nothing
+                                  : strcmp(with, without) != 0 && !says_nothing;
+        if (is_right) continue;
+        (void)fprintf(stderr, "%s: %s\n     and %s\n", row->set, with, without);
+        wrong += 1;
+    }
+    TEST_CHECK(wrong == 0);
+}
+
+/// Each key goes over the end of a line only with its own letter.
+static void whichwrap_has_the_arrows_and_the_tilde(void) {
+    static const commands_row rows[] = {
+        {"ab\ncd", ":set ww=<lt>,><CR>$<Right>x", "ab\nd", 3, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>j<Left>x", "a\ncd", 0, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>$lx", "a\ncd", 0, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>jhx", "ab\nd", 3, ""},
+        {"ab\ncd", ":set ww=h,l<CR>$<Right>x", "a\ncd", 0, ""},
+        {"ab\ncd", ":set ww=h,l<CR>j<Left>x", "ab\nd", 3, ""},
+        {"ab\ncd", ":set ww=h,l<CR>$lx", "ab\nd", 3, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>$d<Right>x", "\ncd", 0, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>jd<Left>x", "abd", 2, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>j5<Left>x", "b\ncd", 0, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>3<Right>x", "ab\nc", 3, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>$v<Right>d", "acd", 1, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>jv<Left>d", "abd", 2, ""},
+        {"ab\n\ncd", ":set ww=<lt>,><CR>$<Right><Right>x", "ab\n\nd", 4, ""},
+        {"ab\n\ncd", ":set ww=<lt>,><CR>jj<Left><Left>x", "a\n\ncd", 0, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>$c<Right>x<Esc>", "ax\ncd", 1, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>$y<Right>P", "abb\ncd", 1, ""},
+        {"ab\ncd", ":set ww=<CR>$ x", "a\ncd", 0, ""},
+        {"ab\ncd", ":set ww=~<CR>$~~", "aB\nCd", 4, ""},
+        {"ab\ncd", ":set ww=~<CR>4~", "AB\nCD", 4, ""},
+        {"ab\ncd", ":set ww=~<CR>$3~", "aB\nCD", 4, ""},
+        {"ab\n\ncd", ":set ww=~<CR>$~~~", "aB\n\nCd", 5, ""},
+        {"ab\n\ncd", ":set ww=~<CR>9~", "AB\n\nCD", 5, ""},
+        {"ab\ncd", ":set ww=~<CR>9~u", "ab\ncd", 0, ""},
+        {"ab\ncd", ":set ww=~<CR>j$~~", "ab\ncd", 4, ""},
+        {"ab\ncd", ":set ww=~<CR>$~.", "aB\nCd", 4, ""},
+        {"ab\ncd", ":set ww=~<CR>4~`[rX", "XB\nCD", 0, ""},
+        {"ab\ncd", ":set ww=~<CR>4~`]rX", "AB\nXD", 3, ""},
+        {"ab\ncd", ":set ww=<CR>4~", "AB\ncd", 1, ""},
+        {"ab\ncd", ":set ww=~<CR>$~x", "aB\nd", 3, ""},
+        {"ab\ncd", ":set ww=b,s,<lt>,>,[,]<CR>$i<Right><Right>X<Esc>", "ab\nXcd", 3, ""},
+        {"ab\ncd", ":set ww=<lt>,>,h,l,[,]<CR>$<Right><Left>x", "a\ncd", 0, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR>j$<Right>x", "ab\nc", 3, ""},
+        {"ab\ncd", ":set ww=<lt>,><CR><Left>x", "b\ncd", 0, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -1056,6 +1252,7 @@ int main(void) {
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
         TEST_CASE(a_class_is_not_a_capital), TEST_CASE(sort_sees_the_sign_of_a_number),
         TEST_CASE(a_command_says_what_it_does_not_take),
-        TEST_CASE(nobody_goes_to_the_number_of_a_change)};
+        TEST_CASE(nobody_goes_to_the_number_of_a_change), TEST_CASE(every_option_shows_something),
+        TEST_CASE(whichwrap_has_the_arrows_and_the_tilde)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

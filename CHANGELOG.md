@@ -631,6 +631,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   start of the line, and a line without one is a zero. It took the first number of the line.
 - In Vim, `:undo 3`, `:redo 5`, `:noh foo`, `:p x`, `:m 2 x` and `:t 2 x` answer E488, and do nothing. They did their
   work as if nothing was written after them. `:p 2` and `:nu 2` take the count.
+- In Vim, `'whichwrap'` works for `<`, `>` and `~`. `:set` warns if a value does nothing here: `'textwidth'`,
+  `'undolevels'`, `selection=exclusive`, and `unsigned` and `blank` of `'nrformats'`. An app gets
+  `BLK_VIM_EVENT_OPTION` for `'showcmd'` too.
 
 ## 0.8: language servers
 

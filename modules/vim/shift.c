@@ -132,29 +132,47 @@ bool bk_vim_shift_block(
     return bk_vim_edits_apply(window, &edits);
 }
 
+/// The letters that `~` changes, from a place on, go to `build`. The place that comes back is the
+/// one after them: with `~` in `'whichwrap'` a line goes on in the next one.
+static bk_vim_place shift_tilde_letters(
+    bk_vim_window *window, bk_vim_place at, uint32_t count, bk_vim_build *build) {
+    const bool wraps = (window->vim->options.wraps & BK_VIM_WRAP_TILDE) != 0;
+    const uint32_t last = bk_vim_row_last(window);
+    BK_ASSERT(count > 0);
+    BK_ASSERT(at.row <= last);
+    for (uint32_t left = count; left > 0;) {
+        bk_vim_near line = bk_vim_near_open(window, at.row);
+        const uint32_t before = left;
+        while (left > 0 && at.column < line.size) {
+            const uint32_t end = bk_vim_near_after(&line, at.column);
+            while (at.column < end) {
+                const uint32_t point = bk_vim_near_letter(&line, at.column);
+                bk_vim_build_letter(build, bk_vim_other_case(point));
+                at.column += bk_utf8_point_bytes(point);
+            }
+            left -= 1;
+        }
+        if (at.column < line.size || !wraps || at.row == last) break;
+        if (left == before) left -= 1; // An empty line is one of them.
+        bk_vim_build_letter(build, '\n');
+        at = (bk_vim_place){.row = at.row + 1U};
+    }
+    return at;
+}
+
 bool bk_vim_tilde(bk_vim_window *window, uint32_t count) {
     BK_ASSERT(count > 0);
-    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    bk_vim_near line = bk_vim_near_open(window, at.row);
-    if (line.size == 0) return false;
-    uint32_t end = at.column;
-    for (uint32_t left = count; left > 0 && end < line.size; left -= 1) {
-        end = bk_vim_near_after(&line, end);
-    }
+    const uint32_t start = window->cursor;
+    const bk_vim_place at = bk_vim_place_of(window, start);
+    const bool wraps = (window->vim->options.wraps & BK_VIM_WRAP_TILDE) != 0;
+    if (bk_vim_line_size(window, at.row) == 0 && !wraps) return false;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-    for (uint32_t next = at.column; next < end;) {
-        const uint32_t point = bk_vim_near_letter(&line, next);
-        bk_vim_build_letter(&build, bk_vim_other_case(point));
-        next += bk_utf8_point_bytes(point);
-    }
-    const uint32_t start = bk_vim_line_start(window, at.row);
+    const bk_vim_place end = shift_tilde_letters(window, at, count, &build);
     const bk_vim_text text = bk_vim_build_text(&build);
     bk_vim_change_begin(window);
-    const bool is_done = bk_vim_change(window, start + at.column, start + end, text);
+    const bool is_done = bk_vim_change(window, start, bk_vim_byte_of(window, end), text);
     if (is_done) {
-        const uint32_t after = at.column + text.size;
-        window->cursor = bk_vim_byte_on_letter(
-            window, (bk_vim_place){.row = at.row, .column = after});
+        window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, start + text.size));
         window->wants_again = true;
         bk_vim_insert_goes_on(window, start + after);
         // The end is the letter before the cursor, as `n_swapchar` leaves it.
@@ -162,8 +180,9 @@ bool bk_vim_tilde(bk_vim_window *window, uint32_t count) {
         const uint32_t before = now.column > 0 ? bk_vim_letter_before(window, now) : 0U;
         bk_vim_mark *marks = window->buffer->specials;
         // Not `bk_vim_change_marks`: at the end of a line it ends before it starts.
-        bk_vim_mark_set(window, &marks[BK_VIM_MARK_START], start + at.column);
-        bk_vim_mark_set(window, &marks[BK_VIM_MARK_END], start + before);
+        bk_vim_mark_set(window, &marks[BK_VIM_MARK_START], start);
+        bk_vim_mark_set(
+            window, &marks[BK_VIM_MARK_END], bk_vim_line_start(window, now.row) + before);
     }
     bk_vim_change_end(window);
     BK_ASSERT(window->cursor <= bk_vim_size(window));

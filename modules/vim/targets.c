@@ -24,10 +24,10 @@ bk_vim_motion bk_vim_motion_of(uint32_t key) {
     static const struct {
         uint32_t key;
         bk_vim_motion motion;
-    } motions[] = {{'h', BK_VIM_MOTION_LEFT}, {BK_VIM_KEY_LEFT, BK_VIM_MOTION_LEFT},
+    } motions[] = {{'h', BK_VIM_MOTION_LEFT}, {BK_VIM_KEY_LEFT, BK_VIM_MOTION_ARROW_LEFT},
         {BK_VIM_CTRL('h'), BK_VIM_MOTION_BACKSPACE},
         {BK_VIM_KEY_BACKSPACE, BK_VIM_MOTION_BACKSPACE}, {'l', BK_VIM_MOTION_RIGHT},
-        {BK_VIM_KEY_RIGHT, BK_VIM_MOTION_RIGHT}, {' ', BK_VIM_MOTION_SPACE},
+        {BK_VIM_KEY_RIGHT, BK_VIM_MOTION_ARROW_RIGHT}, {' ', BK_VIM_MOTION_SPACE},
         {'j', BK_VIM_MOTION_DOWN}, {BK_VIM_KEY_DOWN, BK_VIM_MOTION_DOWN},
         {BK_VIM_CTRL('n'), BK_VIM_MOTION_DOWN}, {BK_VIM_CTRL('j'), BK_VIM_MOTION_DOWN},
         {'k', BK_VIM_MOTION_UP}, {BK_VIM_KEY_UP, BK_VIM_MOTION_UP},
@@ -104,12 +104,24 @@ uint32_t bk_vim_row_column(const bk_vim_window *window, uint32_t row, uint32_t w
     return bk_vim_column_byte(window, row, want, past_end);
 }
 
-/// `h` and Backspace.
+/// Whether the key of a motion goes on in the line beside: each one has its letter in
+/// `'whichwrap'`.
+static bool targets_wraps(const bk_vim_window *window, bk_vim_motion motion) {
+    static const uint32_t bits[] = {[BK_VIM_MOTION_LEFT] = BK_VIM_WRAP_H,
+        [BK_VIM_MOTION_ARROW_LEFT] = BK_VIM_WRAP_LEFT,
+        [BK_VIM_MOTION_BACKSPACE] = BK_VIM_WRAP_BACKSPACE,
+        [BK_VIM_MOTION_RIGHT] = BK_VIM_WRAP_L,
+        [BK_VIM_MOTION_ARROW_RIGHT] = BK_VIM_WRAP_RIGHT,
+        [BK_VIM_MOTION_SPACE] = BK_VIM_WRAP_SPACE};
+    BK_ASSERT(motion >= BK_VIM_MOTION_LEFT);
+    BK_ASSERT(motion <= BK_VIM_MOTION_SPACE);
+    return (window->vim->options.wraps & bits[motion]) != 0;
+}
+
+/// `h`, its arrow and Backspace.
 static bool targets_left(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
     bk_vim_place *place = &target->place;
-    const uint32_t wrap = move->motion == BK_VIM_MOTION_BACKSPACE ? BK_VIM_WRAP_BACKSPACE
-                                                                  : BK_VIM_WRAP_H;
-    const bool wraps = (window->vim->options.wraps & wrap) != 0;
+    const bool wraps = targets_wraps(window, move->motion);
     const bool deletes = move->op == BK_VIM_OP_DELETE || move->op == BK_VIM_OP_CHANGE;
     bool has_moved = false;
     uint32_t size = bk_vim_line_size(window, place->row);
@@ -137,11 +149,10 @@ static bool targets_left(bk_vim_window *window, const bk_vim_move *move, bk_vim_
     return move->op != BK_VIM_OP_NONE;
 }
 
-/// `l` and the space.
+/// `l`, its arrow and the space.
 static bool targets_right(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
     bk_vim_place *place = &target->place;
-    const uint32_t wrap = move->motion == BK_VIM_MOTION_SPACE ? BK_VIM_WRAP_SPACE : BK_VIM_WRAP_L;
-    const bool wraps = (window->vim->options.wraps & wrap) != 0;
+    const bool wraps = targets_wraps(window, move->motion);
     const bool is_visual = bk_vim_is_visual(window->mode);
     const bool has_op = move->op != BK_VIM_OP_NONE;
     const uint32_t count = move->count == 0 ? 1U : move->count;

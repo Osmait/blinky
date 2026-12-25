@@ -110,6 +110,8 @@ typedef struct bk_vim_window_options {
 #define BK_VIM_NUMBER_OCTAL 2U
 #define BK_VIM_NUMBER_HEX 4U
 #define BK_VIM_NUMBER_ALPHA 8U
+#define BK_VIM_NUMBER_UNSIGNED 16U // This one and the next one do nothing.
+#define BK_VIM_NUMBER_BLANK 32U
 #define BK_VIM_WRAP_BACKSPACE 1U
 #define BK_VIM_WRAP_SPACE 2U
 #define BK_VIM_WRAP_H 4U
