@@ -227,6 +227,151 @@ test("selections and wrapping", () => {
     });
 });
 
+// Text from right to left ---------------------------------------------------------------------------
+
+const ORDERED = { ...VIEW, bidi: true };
+const texts = (pieces) => pieces.map(({ text }) => text);
+
+function withOrder(text, options, use) {
+    const document = blinky.open(text, { language: options.language });
+    const editor = document.editor({ ...ORDERED, ...options.view });
+    try {
+        return use(editor, document);
+    } finally {
+        editor.close();
+        document.close();
+    }
+}
+
+// The letters of a row as they are on the screen, from the left, one for each column.
+function screen({ content }) {
+    const columns = [];
+    for (const { left, width, isFromRight, pieces } of content.runs) {
+        const letters = [...texts(pieces).join("")];
+        if (letters[0] === "\t") letters.splice(0, 1, ...Array(width / 8).fill(" "));
+        assert.equal(letters.length * 8, width);
+        if (isFromRight) letters.reverse();
+        letters.forEach((letter, index) => { columns[left / 8 + index] = letter; });
+    }
+    return Array.from(columns, (letter) => letter ?? "·").join("");
+}
+
+test("a row in two directions has its runs", () => {
+    withOrder("say שלום (3) now\nplain", {}, (editor) => {
+        const [row, plain] = editor.frame().rows;
+        assert.deepEqual(row.content.runs.map(({ left, width, isFromRight, pieces }) =>
+            [left, width, isFromRight, texts(pieces).join("")]), [
+            [0, 32, false, "say "], [32, 8, true, ")"], [40, 8, false, "3"],
+            [48, 48, true, "שלום ("], [96, 32, false, " now"]]);
+        assert.equal(texts(row.content.pieces).join(""), "say שלום (3) now");
+        assert.deepEqual([row.isFromRight, plain.isFromRight], [false, false]);
+        assert.equal(plain.content.runs, null);
+    });
+    // Without the option nothing is ordered.
+    withEditor("say שלום", {}, (editor) => {
+        assert.equal(editor.frame().rows[0].content.runs, null);
+        assert.throws(() => editor.viewSettings({ direction: "fromRight" }), { code: "invalid" });
+    });
+});
+
+test("the pieces of a run keep their colours, and a tab is a run", () => {
+    const text = 'x = ["אב", "ג"];\t// דה\tו';
+    withOrder(text, { language: "javascript" }, (editor) => {
+        rest(editor);
+        const [row] = editor.frame().rows;
+        const { runs, pieces } = row.content;
+        // Each string is apart from the others, as in Monaco, and a tab goes as its line.
+        assert.equal(screen(row), 'x = ["בא", "ג"];    // הד   ו');
+        const letters = runs.flatMap((run) => run.pieces)
+            .filter((piece) => /[אבג]/.test(piece.text));
+        assert.ok(letters.every(({ type }) => type.startsWith("string")), JSON.stringify(letters));
+        const long = runs.flatMap((run) => texts(run.pieces)).join("");
+        assert.deepEqual([...long].toSorted(), [...texts(pieces).join("")].toSorted());
+        assert.equal(runs.filter(({ pieces: [first] }) => first.text === "\t").length, 2);
+    });
+});
+
+test("what is over a row in two directions is in several places", () => {
+    withOrder("ab אבג cd\nx", {}, (editor, document) => {
+        const mark = { look: "error", start: 1, end: 5 };
+        document.mark(mark);
+        document.mark({ look: "line", start: 0, flags: "wholeLine" });
+        const at = (column) => document.placeOf({ line: 0, column });
+        editor.select([{ anchor: at(1), cursor: at(4) }]);
+        const frame = editor.frame();
+        const boxes = (list) => list.map(({ left, width }) => [left, width]);
+        // `b`, a blank, and the first letter of the word, which is its last one from the left.
+        assert.deepEqual(boxes(frame.selections), [[8, 16], [40, 8]]);
+        const { decorations } = frame.rows[0].content;
+        const marked = (name) => boxes(decorations.filter(({ look }) => look === name));
+        assert.deepEqual(marked("error"), [[8, 16], [40, 8]]);
+        assert.deepEqual(marked("line"), [[0, 72]]);
+        assert.deepEqual(frame.cursors, [{ row: 0, left: 40, isMain: true }]);
+        editor.run("selectAll");
+        assert.deepEqual(editor.frame().selections.map(({ row, left, width, goesOn }) =>
+            [row, left, width, goesOn]), [[0, 0, 72, false], [0, 72, 0, true], [1, 0, 8, false]]);
+    });
+});
+
+// Whatever the text is, the frame says where the cursor is as `box` does.
+test("the cursor is where its box is", () => {
+    const text = 'let א = "בג (12) x";\tד\nהוז abc\n\nabc';
+    for (const direction of ["fromLeft", "fromRight", "byText"]) {
+        const view = { direction };
+        withOrder(text, { language: "javascript", view }, (editor, document) => {
+            rest(editor);
+            for (let line = 0; line < 4; line += 1) {
+                const { length } = document.lineText(line);
+                for (let column = 0; column <= length; column += 1) {
+                    const cursor = document.placeOf({ line, column });
+                    editor.select([{ cursor }]);
+                    const [found] = editor.frame().cursors;
+                    const wanted = editor.box(cursor).left;
+                    assert.equal(found.left, wanted, `${direction}, ${line}:${column}`);
+                }
+            }
+        });
+    }
+});
+
+test("lines from right to left", () => {
+    withOrder("אב\nab\n", { view: { direction: "byText" } }, (editor) => {
+        const { rows } = editor.frame();
+        assert.deepEqual(rows.map(({ isFromRight }) => isFromRight), [true, false, false]);
+        const [{ left, width }] = rows[0].content.runs;
+        assert.equal(left + width, rows[0].width);
+        assert.ok(left > 300, "it is against the right side");
+        editor.run("selectAll");
+        const frame = editor.frame();
+        assert.deepEqual(frame.selections.filter(({ row }) => row === 0)
+            .map((one) => [one.left, one.width, one.goesOn]), [[left, 16, false], [left, 0, true]]);
+        // Its place depends on how wide the view is, so its content is another one.
+        editor.viewSettings({ width: 200 });
+        const [narrow] = editor.frame().rows;
+        assert.equal(narrow.content.runs[0].left, left - 200);
+        editor.viewSettings({ direction: "fromRight" });
+        assert.deepEqual(editor.frame().rows.map(({ isFromRight }) => isFromRight),
+            [true, true, true]);
+    });
+});
+
+test("wrapped rows in two directions", () => {
+    const text = "one אבג דהו two ".repeat(8);
+    withOrder(text, { view: { wrap: "on", width: 100 } }, (editor, document) => {
+        const { rows } = editor.frame();
+        assert.ok(rows.length > 5);
+        const seen = rows.map(({ content }) => texts(content.pieces).join("")).join("");
+        assert.ok(text.startsWith(seen));
+        for (const row of rows) assert.equal(screen(row).length * 8, row.width);
+        // The end of a row, which is also the start of the next one.
+        editor.select([{ cursor: 0 }]);
+        editor.run("end");
+        const { cursors } = editor.frame();
+        assert.equal(cursors[0].row, 0);
+        assert.equal(document.positionOf(editor.selections[0].cursor).line, 0);
+    });
+});
+
 test("a size that is not said is the usual one", () => {
     const document = blinky.open("a");
     const editor = document.editor({ width: undefined, letterWidth: undefined });

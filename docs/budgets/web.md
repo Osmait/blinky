@@ -47,6 +47,7 @@ Everything is in the memory of the module, which only grows. What is given back 
 | Holes of the heap | Nothing: each one keeps its size and the next one inside of itself, 16 bytes of 64 | The heap |
 | A document | Its text and undo, 2.3 MiB of colours, 14 bytes for each bracket, 4 bytes for each line | Who opened it |
 | An editor | Its cursors, its undo of selections, its view and its folds | Who opened it, and its document longer |
+| The order of the letters | 342 KB, only with `bidi: true` | Its editor |
 | The box of find | Only from the first search on | Its editor |
 
 With the usual limits, 10,000 cursors, the core reserves 30 MiB for a document and 39 MiB for an editor with its view. Some

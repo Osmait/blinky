@@ -29,6 +29,8 @@
     #code > div { position: absolute; top: 0; left: 0; }
     #code .row { position: absolute; left: 0; white-space: pre; }
     #code .back { position: absolute; top: 0; bottom: 0; z-index: -1; }
+    /* The core said to which side its letters go, so the browser does not. */
+    #code .run { position: absolute; unicode-bidi: bidi-override; }
     #backs { z-index: 0; } #rows { z-index: 1; } #fronts { z-index: 2; }
     #backs div, #fronts div { position: absolute; }
     #bar { right: 0; width: 16px; overflow-y: scroll; }

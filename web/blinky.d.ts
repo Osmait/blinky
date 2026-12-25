@@ -115,7 +115,7 @@ export interface BlinkyDocument extends BlinkyText {
     set newline(newline: Newline);
     info(): DocumentInfo;
     snapshot(): BlinkySnapshot;
-    editor(options?: ViewOptions & { settings?: EditorSettings }): BlinkyEditor;
+    editor(options?: EditorOptions): BlinkyEditor;
     /** In order, with the places of the text before them, and all in one step of undo. */
     edit(edits: Edit[]): Result;
     changes(): { since: number; list: Change[] };
@@ -215,6 +215,14 @@ export type Close = "byLanguage" | "always" | "beforeWhitespace" | "never";
 
 export type Wrap = "off" | "on" | "column" | "bounded" | "inherit";
 
+/** What is said when an editor is opened. */
+export interface EditorOptions extends ViewOptions {
+    settings?: EditorSettings;
+    /** Arabic and Hebrew go from right to left. It takes some 350 KB, and it cannot be changed
+     * later. A row that has them has `runs`. */
+    bidi?: boolean;
+}
+
 /** Pixels, where it is a size. */
 export interface ViewOptions {
     /** `measure` turns it on by itself, and it is an error without one. */
@@ -247,6 +255,8 @@ export interface ViewOptions {
     wrapColumn?: number;
     wrapIndent?: "none" | "same" | "one" | "deep";
     whitespace?: "none" | "boundary" | "selected" | "trailing" | "all";
+    /** To which side the lines go that no mark speaks of. It needs the option `bidi`. */
+    direction?: "fromLeft" | "fromRight" | "byText";
     spaceTop?: number;
     spaceBottom?: number;
     barWidth?: number;
@@ -339,9 +349,22 @@ export interface RowDecoration {
     lane: number;
 }
 
+/** Letters that go to one side, with their place in the row. */
+export interface Run {
+    left: number;
+    width: number;
+    isFromRight: boolean;
+    /** In the order of the text, also from right to left. */
+    pieces: Piece[];
+}
+
 /** The same object while what is painted is the same. */
 export interface RowContent {
+    /** All of them, in the order of the text. */
     readonly pieces: Piece[];
+    /** From the left of the screen, if the row has letters from right to left. Then a page paints
+     * these and not `pieces`, and a decoration may be in several places. */
+    readonly runs: Run[] | null;
     readonly decorations: RowDecoration[];
 }
 
@@ -359,16 +382,21 @@ export interface Row {
     isLast: boolean;
     isCut: boolean;
     isLate: boolean;
+    /** Its line goes from right to left, against the right side of the screen. */
+    isFromRight: boolean;
     fold: null | "open" | "folded";
     content: RowContent;
 }
 
-/** `row` is the place in `rows`, and not the number of the row in the text. */
+/** `row` is the place in `rows`, and not the number of the row in the text. In a row with `runs` one
+ * selection may be several of these. */
 export interface FrameSelection {
     row: number;
     left: number;
     width: number;
     isMain: boolean;
+    /** The line break is selected too. It is painted to the right of this one, or to its left in a
+     * row that `isFromRight`. */
     goesOn: boolean;
 }
 export interface FrameCursor { row: number; left: number; isMain: boolean }

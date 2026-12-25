@@ -119,6 +119,33 @@ paint();
 - The keyboard is a `textarea` that nobody sees, and what comes from an input method are `composeStart`, `compose` and
   `composeEnd`. The end of `examples/web/page.js` has it.
 
+## Text from right to left
+
+Arabic and Hebrew need `bidi: true` when the editor is opened, which takes some 350 KB. `direction` says to which side the
+lines go: `fromLeft`, `fromRight`, or `byText`, which looks at the first letter of each one. Then a row with such letters has
+`runs`, from the left of the screen, and a page paints them in place of `pieces`:
+
+```js
+const both = blinky.open("say שלום (3)");
+const view = both.editor({ bidi: true, direction: "byText", letterWidth: 10 });
+for (const { left, width, isFromRight, pieces } of view.frame().rows[0].content.runs) {
+    const letters = pieces.map(({ text }) => text).join("");
+    console.log(left, width, isFromRight ? "rtl" : "ltr", `'${letters}'`);
+}
+view.close();
+both.close();
+```
+
+- Put each run in an element with its `left` and its `width`, with `direction: rtl` if it `isFromRight` and always with
+  `unicode-bidi: bidi-override`. The browser shapes its letters and turns its brackets around, and does not order them again.
+- A selection and a mark may be in several places of such a row, so `selections` and `decorations` have more boxes for one.
+  If `goesOn` is true the line break is selected too: it goes to the right, or to the left in a row that `isFromRight`.
+- `left` of a row is not for its runs: each one has its own.
+- `measure` gives the width of a letter alone, and in Arabic a letter beside others may be narrower or wider. In a font whose
+  letters are all the same there is no difference. In another one a word may end before its place or after it.
+
+[Text from right to left](direction.md) says the rest.
+
 ## What is left for later
 
 A long text gets its colours, its folds and its matches little by little. Call `rest` when the page has nothing to do. It
@@ -196,6 +223,10 @@ console.log(blinky.memory().used > 0);
 20     <purple>const</> a = [<green>1</>];
 40     <purple>return</> name;
 60 }
+0 40 ltr 'say '
+40 10 rtl ')'
+50 10 ltr '3'
+60 60 rtl 'שלום ('
 2 matches
 function hello(who) {
 {"start":0,"end":14} false

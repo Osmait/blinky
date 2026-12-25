@@ -42,7 +42,8 @@ function open(bytes, path) {
         { language: blinky.languageOf(path, start.split("\n", 1)[0]) });
     let over;
     try {
-        over = opened.editor({ measure, letterWidth, rowHeight: ROW, ...sizes() });
+        over = opened.editor({ bidi: true, direction: "byText", measure, letterWidth,
+            rowHeight: ROW, ...sizes() });
     } catch (error) {
         opened.close();
         throw error;
@@ -51,6 +52,7 @@ function open(bytes, path) {
     text?.close();
     [text, editor] = [opened, over];
     kept.clear();
+    $("rows").style.tabSize = editor.settings().tabSize; // Or the browser has its own.
     waiting.length = 0;
     name = path;
     saved = text.info().content;
@@ -137,6 +139,14 @@ function box(className, left, top, width, height = ROW) {
     return element;
 }
 
+function spanOf(piece) {
+    const span = document.createElement("span");
+    span.className = [themed(THEME, piece.type) ?? "", ...piece.looks].join(" ");
+    if (piece.isBlanks) span.classList.add("blanks");
+    span.textContent = piece.text;
+    return span;
+}
+
 function elementOf(content) {
     const row = document.createElement("div");
     row.className = "row";
@@ -145,12 +155,13 @@ function elementOf(content) {
         if (isWholeLine) back.style.width = "100vw";
         row.append(back);
     }
-    for (const piece of content.pieces) {
-        const span = document.createElement("span");
-        span.className = [themed(THEME, piece.type) ?? "", ...piece.looks].join(" ");
-        if (piece.isBlanks) span.classList.add("blanks");
-        span.textContent = piece.text;
-        row.append(span);
+    if (content.runs === null) row.append(...content.pieces.map(spanOf));
+    // Letters from right to left: the browser shapes them, and each run has its place.
+    for (const { left, width, isFromRight, pieces } of content.runs ?? []) {
+        const run = box("run", left, 0, width);
+        if (isFromRight) run.dir = "rtl";
+        run.append(...pieces.map(spanOf));
+        row.append(run);
     }
     return row;
 }
@@ -177,7 +188,7 @@ function paint() {
     const elements = frame.rows.map((row, index) => {
         const element = kept.get(row.content) ?? elementOf(row.content);
         element.style.top = `${topOf(index)}px`;
-        element.style.paddingLeft = `${row.left}px`;
+        element.style.paddingLeft = row.content.runs === null ? `${row.left}px` : 0;
         return element;
     });
     kept.clear();
@@ -187,8 +198,11 @@ function paint() {
     $("backs").replaceChildren(
         ...frame.guides.map(({ row, left, isActive }) =>
             box(isActive ? "guide active" : "guide", left, topOf(row), 1)),
-        ...frame.selections.map(({ row, left, width, goesOn }) =>
-            box("selection", left, topOf(row), width + (goesOn ? letterWidth : 0))));
+        ...frame.selections.map(({ row, left, width, goesOn }) => {
+            const more = goesOn ? letterWidth : 0;
+            const start = frame.rows[row].isFromRight ? left - more : left;
+            return box("selection", start, topOf(row), width + more);
+        }));
     $("fronts").replaceChildren(...frame.cursors.map(({ row, left }) =>
         box("cursor", left, topOf(row), 2)));
     for (const layer of $("code").children) layer.style.left = `${-frame.scrollLeft}px`;

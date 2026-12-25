@@ -18,6 +18,7 @@
 #define WAITED_LINES 2000U      // That a command waits for, some milliseconds. Then it goes on.
 #define FRAME_LINES 200U        // That a frame colours. `web_editor_rest` goes on after it.
 #define FIND_WORK 20000U        // Of each time, less than a millisecond.
+#define ORDER_BYTES 10000U      // Of a line that is ordered whole. A longer one goes row by row.
 
 // Making it ---------------------------------------------------------------------------------------
 
@@ -79,7 +80,8 @@ static uint32_t written_max(const web_editor *self) {
     return written < WRITTEN_MAX ? (uint32_t)written : WRITTEN_MAX;
 }
 
-static blk_result editor_make(web_editor *self, const blk_editor_settings *settings) {
+static blk_result editor_make(
+    web_editor *self, const blk_editor_settings *settings, bool has_order) {
     const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = self->owner->cursors_max,
         .allocator = web.allocator,
@@ -100,7 +102,8 @@ static blk_result editor_make(web_editor *self, const blk_editor_settings *setti
     const blk_view_options view = {.size = sizeof(view),
         .allocator = web.allocator,
         .editor = self->editor,
-        .settings = &look};
+        .settings = &look,
+        .bidi_bytes_max = has_order ? ORDER_BYTES : 0U};
     result = blk_view_create(&view, &self->view);
     if (result != BLK_OK) {
         self->view = NULL;
@@ -136,7 +139,7 @@ static bool needs_tabs(uint32_t language) {
     return false;
 }
 
-web_editor *WEB_EXPORT(web_editor_open)(web_document *document) {
+web_editor *WEB_EXPORT(web_editor_open)(web_document *document, uint32_t has_order) {
     web_editor *self = web_new(sizeof(*self));
     web.numbers[0] = BLK_OUT_OF_MEMORY;
     if (self == NULL) return NULL;
@@ -151,7 +154,7 @@ web_editor *WEB_EXPORT(web_editor_open)(web_document *document) {
     // Only the first one guesses it: the others have the one of the document.
     if (document->tab_size > 0) settings.tab_size = document->tab_size;
     if (inserts_spaces == 0) settings.flags |= BLK_SETTING_TABS;
-    const blk_result result = editor_make(self, &settings);
+    const blk_result result = editor_make(self, &settings, has_order != 0);
     web.numbers[0] = result;
     if (result != BLK_OK) {
         editor_free(self);

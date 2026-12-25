@@ -13,6 +13,8 @@ a longer one is ordered row by row. Without it nothing changes: every letter goe
 - In a line of code, a token that has some letter from right to left is apart from the others. So `["א", "ב"]` has its
   first text first, as in Monaco.
 
+In a web page the package does most of this: [In a web page](web.md) says how.
+
 ## What an app does
 
 A row that has letters from right to left has the flag `BLK_FRAME_ROW_IS_ORDERED`. The others are painted as
