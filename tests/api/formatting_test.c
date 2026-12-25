@@ -175,7 +175,12 @@ static void what_is_refused(void) {
     TEST_CHECK(state_of(&self).request == request);
     const blk_edit wrong = {.start = 0, .end = 9};
     TEST_CHECK(blk_formatting_answer(self.formatting, request, &wrong, 1, NULL) == BLK_INVALID);
+    TEST_CHECK(state_of(&self).request == request);
     text_is(&self, "a");
+    const blk_edit good = {.start = 1, .end = 1, .text = (const uint8_t *)"b", .text_bytes = 1};
+    TEST_CHECK(blk_formatting_answer(self.formatting, request, &good, 1, NULL) == BLK_OK);
+    TEST_CHECK(state_of(&self).request == 0);
+    text_is(&self, "ab");
     formatting_close(&self);
 }
 
@@ -203,6 +208,33 @@ static void a_change_that_starts_at_the_letter(void) {
     formatting_close(&self);
 }
 
+// The app reserves what the answer says that is missing, and gives the same edits again.
+static void what_does_not_fit_is_given_again(void) {
+    static formatting_world self;
+    formatting_open(&self, "a", 0);
+    static uint8_t text[1U << 20U];
+    (void)memset(text, 'b', sizeof(text));
+    const blk_edit large = {.start = 0, .end = 1, .text = text, .text_bytes = sizeof(text)};
+    TEST_CHECK(blk_formatting_ask(self.formatting, NULL) == BLK_OK);
+    const uint32_t request = state_of(&self).request;
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(
+        blk_formatting_answer(self.formatting, request, &large, 1, &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes > 0);
+    text_is(&self, "a");
+    const blk_formatting_state state = state_of(&self);
+    TEST_CHECK(state.request == request);
+    TEST_CHECK(state.cause == BLK_FORMATTING_ASKED);
+    TEST_CHECK(state.end == 1);
+    TEST_CHECK(blk_document_reserve(self.world.document, answer.missing_bytes) == BLK_OK);
+    TEST_CHECK(blk_formatting_answer(self.formatting, request, &large, 1, &answer) == BLK_OK);
+    TEST_CHECK(blk_text_end(blk_document_text(self.world.document)).byte == sizeof(text));
+    // It is not good twice.
+    TEST_CHECK(
+        blk_formatting_answer(self.formatting, request, &large, 1, NULL) == BLK_NOTHING_TO_DO);
+    formatting_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(after_a_letter),
@@ -210,6 +242,7 @@ int main(void) {
         TEST_CASE(after_a_paste),
         TEST_CASE(after_a_paste_of_several),
         TEST_CASE(what_is_refused),
+        TEST_CASE(what_does_not_fit_is_given_again),
         TEST_CASE(a_change_that_starts_at_the_letter),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

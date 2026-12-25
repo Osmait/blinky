@@ -240,6 +240,7 @@ blk_result blk_formatting_answer(blk_formatting *formatting, uint32_t request,
     if (!formatting_edits_are_good(edits, count)) return BLK_INVALID;
     if (answer != NULL && !bk_app_editor_answer_fits(answer)) return BLK_INVALID;
     if (bk_api_editor(self->editor)->is_in_sequence) return BLK_BUSY;
+    const bk_formatting_request asked = self->inside.request;
     if (!bk_formatting_answer(&self->inside, request)) return BLK_NOTHING_TO_DO;
     BK_ASSERT(self->inside.request.cause == BK_FORMATTING_CAUSE_NONE);
     if (count == 0) return BLK_OK;
@@ -247,5 +248,7 @@ blk_result blk_formatting_answer(blk_formatting *formatting, uint32_t request,
     const bk_do command = {.kind = BK_DO_EDITS, .edits = edits, .edits_count = count};
     const blk_result result = bk_api_editor_edits(self->editor, &command, answer);
     BK_ASSERT(self->inside.request.cause == BK_FORMATTING_CAUSE_NONE);
+    // The text is as it was, so the answer is still good: the app may reserve and give it again.
+    if (result != BLK_OK && result != BLK_NOTHING_TO_DO) self->inside.request = asked;
     return result;
 }

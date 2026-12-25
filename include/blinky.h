@@ -2879,7 +2879,9 @@ blk_result blk_formatting_state_get(blk_formatting *formatting, blk_formatting_s
 
 // Applies the answer to a request, in a group of undo of its own, and the cursors stay where they
 // were. Monaco has BLK_EDIT_MOVES_ANCHORS in every edit, but not in one that changes all of the
-// text. BLK_NOTHING_TO_DO if it came late: the text is as it was. `answer` may be NULL.
+// text. BLK_NOTHING_TO_DO if it came late: the text is as it was. With any other result that is not
+// BLK_OK the text is as it was too, and the same answer can be given again: after
+// BLK_LIMIT_REACHED, once `missing_bytes` are reserved. `answer` may be NULL.
 blk_result blk_formatting_answer(blk_formatting *formatting, uint32_t request,
     const blk_edit *edits, uint32_t count, blk_editor_answer *answer);
 
