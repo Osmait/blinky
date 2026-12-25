@@ -46,7 +46,7 @@ void web_measure(const web_editor *editor, blk_letter_width *letters, uint32_t c
 static uint32_t closed_editor(void) {
     web_document *document = web_document_open((const uint8_t *)"a", 1, BLK_LANGUAGE_UNKNOWN);
     if (document == NULL) return 0;
-    web_editor *editor = web_editor_open(document);
+    web_editor *editor = web_editor_open(document, 0);
     if (editor == NULL) return 0;
     volatile blk_editor_command *command = web_editor_command(editor);
     command->kind = BLK_DO_TYPE;
