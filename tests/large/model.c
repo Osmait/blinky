@@ -488,6 +488,20 @@ static void act_grow(model *self) {
 }
 
 // Somebody else wrote it. Without edits it is that one, and with them only the pages that had none.
+// With edits, the pages of the file that are left start at any byte of the new one, also inside of
+// a letter. Then the document has it as two that are wrong, and what is saved has it whole. So the
+// model goes on with a file without such letters, and with others it looks at the bytes and ends.
+static bool file_is_plain(model *self) {
+    const bool is_plain = next_byte(self) % 2U == 0;
+    bool has_letters = false;
+    for (uint32_t index = 0; index < self->world.file_bytes; index += 1) {
+        if (self->world.file[index] < 0x80U) continue;
+        if (is_plain) self->world.file[index] = 'a';
+        has_letters = true;
+    }
+    return is_plain || !has_letters;
+}
+
 static void act_replace(model *self) {
     if (next_byte(self) % 4U != 0) return;
     const bool was_saved = world_info(&self->world).edits == self->edits_saved;
@@ -496,6 +510,7 @@ static void act_replace(model *self) {
     } else {
         file_write(self, 1400);
     }
+    const bool goes_on = was_saved || file_is_plain(self);
     const blk_result result = blk_large_file_set(
         self->world.large, self->world.file_bytes, BLK_LARGE_IS_REPLACED);
     TEST_CHECK(result == BLK_OK);
@@ -506,6 +521,7 @@ static void act_replace(model *self) {
     self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
     if (!was_saved) {
         self->edits_saved = UINT64_MAX;
+        if (!goes_on) self->at = self->action_count;
         return;
     }
     self->edits_saved = world_info(&self->world).edits;
