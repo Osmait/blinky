@@ -216,7 +216,7 @@ else()
   # And in a terminal of its own, for the size of the screen and for how it ends.
   blinky_program(terminal_test tests/examples/terminal_test.c tests/test.c)
   add_test(NAME example_terminal_screen COMMAND terminal_test $<TARGET_FILE:blinky_terminal>
-    "${PROJECT_BINARY_DIR}/example_terminal_screen.txt")
+    "${PROJECT_BINARY_DIR}/example_terminal_screen.txt" $<TARGET_FILE:pretend_server>)
   set_tests_properties(example_terminal_screen PROPERTIES TIMEOUT 120
     ENVIRONMENT "${sanitizer_environment}")
   blinky_test(api_layout_test tests/api/layout_test.c tools/json/json.c)

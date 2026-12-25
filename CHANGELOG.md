@@ -32,6 +32,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, a mark in the first column goes down with its line when `O`, `P`, `:t` or `:m` write lines over it, and so do the
   jumps and `gv`. And `gv` after `p` over an area selects what was put, as in Vim.
 - `blinky_terminal` builds and passes its tests on macOS too, with the compiler of Xcode and with the one of LLVM.
+- The terminal example no longer ends with a crash after a file of no language, nor paints out of a window of one or two
+  columns. A file at the root of the disk gives its server the right address.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

@@ -88,6 +88,8 @@ drive(parts.txt "" "${many}y${escape}[Dx${save}${quit}" "${many}xy")
 string(REPEAT "var a = 1;\n" 2000 many)
 drive(together.js "${many}" "${escape}[1;5Fhello(${save}${quit}" "${many}hello()")
 drive(together_again.js "${many}" "${escape}[1;5Ff(g(h(${save}${quit}" "${many}f(g(h()))")
+# A file that no grammar is for, by its name nor by its first line, has no colours, and the rest is the same.
+drive(plain "one" "x${save}${quit}" "xone")
 # Undo, and quitting without saving needs two keys.
 drive(undo.txt "a" "b${undo}c${quit}${quit}" "a")
 # More undo than what the example reserves at the start: none of it is forgotten.
@@ -242,6 +244,14 @@ elseif(PART STREQUAL "helping")
   set(row "\"key\": \"value\",\n")
   show(help_words_large.txt "abc\n${many}" "${escape}h"
     "     1 abc\n     2 ${row}     3 ${row}     4 ${row}     5 ${row}     6 ${row}     7 ${row}  It is a fruit\n  or a word")
+  # A file at the root has a folder and an address too. It is not there, and nothing writes it.
+  set(server --server "${SERVER} where")
+  file(WRITE "${FOLDER}/help_root.keys" "abc${escape}h")
+  execute_process(COMMAND "${PROGRAM}" ${server} --show 80x5 /blinky_check_terminal.c
+    INPUT_FILE "${FOLDER}/help_root.keys" OUTPUT_VARIABLE screen RESULT_VARIABLE result TIMEOUT 20)
+  if(NOT result EQUAL 0 OR NOT screen MATCHES "It is in file:///blinky_check_terminal.c\n")
+    message(FATAL_ERROR "At the root: the example answered ${result}, and the screen is\n${screen}")
+  endif()
   # What is long is there whole.
   set(server --server "${SERVER} long")
   string(REPEAT "0" 20480 zeros)

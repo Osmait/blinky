@@ -1,7 +1,8 @@
 // A language server that knows one language with few words, for the example of the terminal: `bad`
 // is an error, and everything is defined in its first line. It says the same always. With `changes`
 // it wants only what changes in the text, and then the client keeps a snapshot. With `long` it has
-// a lot to say of each name, and its proposals bring many other edits.
+// a lot to say of each name, and its proposals bring many other edits. With `where` it says the
+// address of the file.
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -189,7 +190,13 @@ static void asked_answer(void) {
     }
 }
 
-static void hover_say(bool is_long) {
+static void hover_say(bool is_long, bool says_where) {
+    if (says_where) {
+        char where[TEXT_MAX / 2U];
+        (void)snprintf(where, sizeof(where), "{'contents':'It is in %s'}", address);
+        answer(where);
+        return;
+    }
     if (!is_long) {
         answer("{'contents':{'kind':'plaintext','value':'It is a fruit\\nor a word'}}");
         return;
@@ -249,6 +256,7 @@ static void offers_say(bool wants_changes) {
 int main(int argc, char **argv) {
     const bool wants_changes = argc > 1 && strcmp(argv[1], "changes") == 0;
     const bool is_long = argc > 1 && strcmp(argv[1], "long") == 0;
+    const bool says_where = argc > 1 && strcmp(argv[1], "where") == 0;
     while (message_read()) {
         if (is_method("initialize")) {
             offers_say(wants_changes);
@@ -260,7 +268,7 @@ int main(int argc, char **argv) {
         } else if (is_method("textDocument/definition")) {
             definition_say();
         } else if (is_method("textDocument/hover")) {
-            hover_say(is_long);
+            hover_say(is_long, says_where);
         } else if (is_method("shutdown")) {
             answer("null");
         } else if (is_method("exit")) {

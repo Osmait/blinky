@@ -1,7 +1,7 @@
 // The terminal example in a terminal: what it does when the size changes, and what it leaves behind
 // however it ends. `cmake/check_terminal.cmake` checks the rest, without one.
 //
-// terminal_test PROGRAM FILE
+// terminal_test PROGRAM FILE SERVER
 
 // A terminal of our own is only there with this name, which POSIX gives.
 // NOLINTNEXTLINE(bugprone-reserved-*,cert-dcl*,readability-identifier-naming)
@@ -30,6 +30,8 @@
 
 static const char *program;
 static const char *path;
+static const char *server; // The one of `tests/lsp/pretend_server.c`, with its arguments.
+static const char *command = "none";
 
 typedef struct terminal {
     int master;
@@ -57,7 +59,7 @@ static _Noreturn void child_run(void) {
     }
     (void)close(self.master);
     (void)close(self.slave);
-    (void)execl(program, program, "--server", "none", path, (char *)NULL);
+    (void)execl(program, program, "--server", command, path, (char *)NULL);
     _exit(127);
 }
 
@@ -173,6 +175,37 @@ static void a_resize_draws_without_a_key(void) {
     TEST_CHECK(WIFEXITED(status));
 }
 
+// What Alt+H says is over the text, and its place is counted from the width of the screen.
+static void a_box_fits_in_any_width(void) {
+    command = server;
+    terminal_open();
+    command = "none";
+    // The server takes a moment to be there, and until then nobody answers.
+    for (int turn = 0; strstr(self.shown, "It is a fruit") == NULL; turn += 1) {
+        TEST_CHECK(turn < WAIT_MS / QUIET_MS);
+        TEST_CHECK(write(self.master, "\x1bh", 2) == 2);
+        shown_settle();
+    }
+    static const uint16_t widths[] = {12, 4, 3, 2, 1};
+    for (uint32_t index = 0; index < sizeof(widths) / sizeof(widths[0]); index += 1) {
+        shown_settle();
+        shown_forget();
+        size_set(10, widths[index]);
+        shown_settle();
+        // No column is after the ones that there were, nor before zero.
+        for (const char *at = self.shown; (at = strstr(at, "\x1b[")) != NULL; at += 2) {
+            char *end = NULL;
+            (void)strtoul(&at[2], &end, 10);
+            const unsigned long column = *end == ';' ? strtoul(&end[1], &end, 10) : 0;
+            if (*end == 'H') TEST_CHECK(column <= 12U);
+        }
+    }
+    TEST_CHECK(write(self.master, "\x11", 1) == 1);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+}
+
 static void a_crash_leaves_the_terminal(void) {
     // An assertion ends the program with one of the first ones, by the machine.
     static const int signals[] = {SIGILL, SIGABRT, SIGSEGV, SIGTERM, SIGHUP};
@@ -192,10 +225,12 @@ int main(int count, char **arguments) {
     static const test_case cases[] = {
         TEST_CASE(quitting_leaves_the_terminal),
         TEST_CASE(a_resize_draws_without_a_key),
+        TEST_CASE(a_box_fits_in_any_width),
         TEST_CASE(a_crash_leaves_the_terminal),
     };
-    TEST_CHECK(count == 3);
+    TEST_CHECK(count == 4);
     program = arguments[1];
     path = arguments[2];
+    server = arguments[3];
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

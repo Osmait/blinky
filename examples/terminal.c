@@ -226,8 +226,8 @@ typedef struct app {
     const char *path;
     blk_document *document;
     blk_editor *editor;
-    blk_languages *languages;
-    blk_document_colours *colours; // NULL without a language.
+    blk_languages *languages; // NULL without a language, as the next one.
+    blk_document_colours *colours;
     blk_document_indents *indents;
     blk_folds *folds;
     blk_view *view;
@@ -1180,7 +1180,9 @@ static void screen_size(app *self) {
     struct winsize size;
     uint32_t rows = self->rows;
     uint32_t columns = self->columns;
-    if (self->is_terminal && ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_row > 2U) {
+    // One without room to draw is not looked at: the terminal cuts the one before.
+    if (self->is_terminal && ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_row > 2U &&
+        size.ws_col > 2U) {
         rows = size.ws_row;
         columns = size.ws_col;
     }
@@ -2441,8 +2443,9 @@ static void folder_find(const char *file, char *folder) {
     char tried[SERVER_PATH + 32U];
     (void)snprintf(folder, SERVER_PATH, "%s", file);
     char *slash = strrchr(folder, '/');
-    if (slash == NULL || slash == folder) return;
-    *slash = '\0';
+    if (slash == NULL) return;
+    slash[slash == folder ? 1 : 0] = '\0'; // The one of the root is its whole name.
+    if (slash == folder) return;
     const size_t size = strlen(folder);
     for (char *end = &folder[size]; end != NULL && end != folder; end = strrchr(folder, '/')) {
         *end = '\0';
@@ -2483,7 +2486,8 @@ static void server_open(app *self) {
         name += 1;
     }
     if (whole == NULL) return;
-    const int size = snprintf(file, sizeof(file), "%s/%s", whole, name);
+    const char *slash = strcmp(whole, "/") == 0 ? "" : "/";
+    const int size = snprintf(file, sizeof(file), "%s%s%s", whole, slash, name);
     free(whole);
     if (size < 0 || size >= (int)sizeof(file)) return;
     if (!server_address(file, address, sizeof(address))) return;
@@ -2598,7 +2602,8 @@ static void app_close(app *self) {
     blk_document_indents_destroy(self->indents);
     if (self->colours != NULL) blk_document_colours_destroy(self->colours);
     if (blk_document_destroy(self->document) != BLK_OK) fail("the document is busy", BLK_BUSY);
-    blk_languages_destroy(self->languages);
+    if (self->languages != NULL) blk_languages_destroy(self->languages);
+    for (uint32_t row = 0; row < SHOWN_ROWS_MAX; row += 1) free(self->shown[row].data);
     free(self->screen.data);
     free(self->clipboard.data);
     free(self->paste.data);
