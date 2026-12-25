@@ -55,6 +55,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In the terminal example the wheel with Shift, Alt or Ctrl moves the screen. It was a click, which could select the text up to
   the mouse, and the next letter took it away.
 - F1 to F5 write no letter in the terminal example in the text console of Linux, and F3 goes to the next match there.
+- In Zig, the module `blinky_all` has all the headers together. With more than one of the other modules, the document of
+  `blinky` was not the one that `blinky_vim` and `blinky_lsp` take.
 - The terminal example asks before it saves over what another program wrote in the file. It said only "Saved".
 - One byte that is not UTF-8 does not take away what was written with it in the terminal example: it is left out, and the last
   line says it. A paste with one is refused with a message, a letter may come in two parts over a slow network, and Alt takes

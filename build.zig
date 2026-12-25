@@ -1,6 +1,9 @@
 //! For a project in Zig, as gpuzi. CMake is the build that everything is checked with; this one only
-//! compiles the same files. An app adds the dependency and takes the module `blinky`, which is
-//! `include/blinky.h` read by Zig, and has the library inside.
+//! compiles the same files. An app adds the dependency and takes one module: `blinky`, which is
+//! `include/blinky.h` read by Zig with the library inside, or `blinky_all`, which also has the
+//! languages, the client of language servers, the keys of Vim and what may still change. Not two of
+//! them: Zig gives the types of each header other names, so the document of `blinky` is not the one
+//! that `blinky_vim` takes.
 const std = @import("std");
 
 // `cmake/check_zig.cmake` compares this list with the one of CMake.
@@ -520,6 +523,26 @@ pub fn build(b: *std.Build) void {
     vim_module.linkLibrary(library);
     b.installArtifact(vim_library);
 
+    // All of it as one header. A program gets only what it uses of the libraries.
+    const together = b.addWriteFiles().add("blinky_all.h",
+        \\#include <blinky_grammars.h>
+        \\#include <blinky_lsp.h>
+        \\#include <blinky_vim.h>
+        \\
+    );
+    const all_header = b.addTranslateC(.{
+        .root_source_file = together,
+        .target = target,
+        .optimize = optimize,
+    });
+    all_header.addIncludePath(b.path("include"));
+    all_header.addIncludePath(b.path("grammars"));
+    all_header.defineCMacro("BLK_UNSTABLE", "1");
+    const all_module = all_header.addModule("blinky_all");
+    for ([_]*std.Build.Step.Compile{ library, grammars_library, lsp_library, vim_library }) |one| {
+        all_module.linkLibrary(one);
+    }
+
     const tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("tests/outside/app.zig"),
         .target = target,
@@ -529,6 +552,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "blinky_grammars", .module = grammars_module },
             .{ .name = "blinky_lsp", .module = lsp_module },
             .{ .name = "blinky_vim", .module = vim_module },
+            .{ .name = "blinky_all", .module = all_module },
         },
     }) });
     b.step("test", "A document and its colours, from Zig").dependOn(&b.addRunArtifact(tests).step);

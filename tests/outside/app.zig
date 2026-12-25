@@ -4,6 +4,8 @@ const std = @import("std");
 const blinky = @import("blinky");
 const grammars = @import("blinky_grammars");
 const lsp = @import("blinky_lsp");
+const vim_keys = @import("blinky_vim");
+const all = @import("blinky_all");
 
 const Heap = struct {
     alive: u32 = 0,
@@ -103,5 +105,88 @@ test "a language server" {
     const pending = lsp.blk_lsp_pending(client, &bytes);
     try std.testing.expectStringStartsWith(pending[0..bytes], "Content-Length: ");
     lsp.blk_lsp_destroy(client);
+    try std.testing.expectEqual(0, heap.alive);
+}
+
+test "the keys of Vim" {
+    var heap: Heap = .{};
+    const options: vim_keys.blk_vim_options = .{
+        .size = @sizeOf(vim_keys.blk_vim_options),
+        .allocator = .{ .context = &heap, .allocate = Heap.allocate, .release = Heap.release },
+    };
+    var vim: ?*vim_keys.blk_vim = null;
+    try std.testing.expectEqual(vim_keys.BLK_OK, vim_keys.blk_vim_create(&options, &vim));
+    vim_keys.blk_vim_destroy(vim);
+    try std.testing.expectEqual(0, heap.alive);
+}
+
+// What takes an object of another module takes it as it is: here all of them are of one header.
+test "all of it together" {
+    var heap: Heap = .{};
+    const allocator: all.blk_allocator = .{
+        .context = &heap,
+        .allocate = Heap.allocate,
+        .release = Heap.release,
+    };
+    const text = "one two";
+    const options: all.blk_document_options = .{
+        .size = @sizeOf(all.blk_document_options),
+        .allocator = allocator,
+        .text = text,
+        .text_bytes = text.len,
+        .text_bytes_max = 1048576,
+    };
+    var document: ?*all.blk_document = null;
+    try std.testing.expectEqual(all.BLK_OK, all.blk_document_create(&options, &document));
+    const grammar = all.blk_grammar_zig();
+    var languages: ?*all.blk_languages = null;
+    try std.testing.expectEqual(all.BLK_OK, all.blk_languages_create(&allocator, &grammar, 1, &languages));
+    const editor_options: all.blk_editor_options = .{
+        .size = @sizeOf(all.blk_editor_options),
+        .allocator = allocator,
+        .document = document,
+        .settings = .{ .size = @sizeOf(all.blk_editor_settings) },
+    };
+    var editor: ?*all.blk_editor = null;
+    try std.testing.expectEqual(all.BLK_OK, all.blk_editor_create(&editor_options, &editor));
+    var view_options: all.blk_view_options = .{
+        .size = @sizeOf(all.blk_view_options),
+        .allocator = allocator,
+        .editor = editor,
+        .settings = .{ .size = @sizeOf(all.blk_view_settings) },
+    };
+    try std.testing.expectEqual(all.BLK_OK, all.blk_view_settings_usual(&view_options.settings));
+    view_options.settings.width = 60;
+    view_options.settings.height = 10;
+    view_options.settings.row_height = 1;
+    view_options.settings.narrow = 1;
+    view_options.settings.wide = 2;
+    view_options.settings.control = 1;
+    var view: ?*all.blk_view = null;
+    try std.testing.expectEqual(all.BLK_OK, all.blk_view_create(&view_options, &view));
+
+    const vim_options: all.blk_vim_options = .{ .size = @sizeOf(all.blk_vim_options), .allocator = allocator };
+    var vim: ?*all.blk_vim = null;
+    try std.testing.expectEqual(all.BLK_OK, all.blk_vim_create(&vim_options, &vim));
+    var window: u32 = 0;
+    try std.testing.expectEqual(all.BLK_OK, all.blk_vim_window_open(vim, document, editor, view, &window));
+    try std.testing.expectEqual(all.BLK_OK, all.blk_vim_key(vim, window, 'x', 0, null));
+    try std.testing.expectEqual(6, all.blk_text_end(all.blk_document_text(document)).byte);
+
+    const client_options: all.blk_lsp_options = .{ .size = @sizeOf(all.blk_lsp_options), .allocator = allocator };
+    var client: ?*all.blk_lsp = null;
+    try std.testing.expectEqual(all.BLK_OK, all.blk_lsp_create(&client_options, &client));
+    const address: all.blk_piece = .{ .text = "file:///a.zig", .text_bytes = 13 };
+    const language: all.blk_piece = .{ .text = "zig", .text_bytes = 3 };
+    var number: u32 = 0;
+    try std.testing.expectEqual(all.BLK_OK, all.blk_lsp_document_open(client, document, address, language, &number));
+    all.blk_lsp_destroy(client);
+
+    try std.testing.expectEqual(all.BLK_OK, all.blk_vim_window_close(vim, window));
+    all.blk_vim_destroy(vim);
+    all.blk_view_destroy(view);
+    all.blk_editor_destroy(editor);
+    all.blk_languages_destroy(languages);
+    try std.testing.expectEqual(all.BLK_OK, all.blk_document_destroy(document));
     try std.testing.expectEqual(0, heap.alive);
 }

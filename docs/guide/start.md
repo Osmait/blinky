@@ -10,6 +10,9 @@ target_link_libraries(app PRIVATE blinky::blinky blinky::blinky_grammars)
 `blinky_grammars` has the colours of 95 languages, and an app that wants none leaves it out. An app without CMake compiles
 the files of `src/` with its own, with `include/` and `src/` in its path, and one file of `grammars/` for each language.
 
+`build.zig` is a package for Zig. An app imports one of its modules: `blinky`, with what is stable, or `blinky_all`, with all
+the headers together. With two of them, the document of one is another type for the other.
+
 This page is a whole program. It opens a text, changes it, draws it and saves it.
 
 ## Memory
