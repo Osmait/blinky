@@ -226,7 +226,9 @@ typedef struct bk_vim_insert {
     uint32_t replaced_count;
     uint32_t replaced_max;
     bk_vim_kept replaced_text;
-    uint32_t indent_row; // The line whose indentation nobody typed, or BK_VIM_NOWHERE.
+    uint32_t replaced_bytes; // How many bytes of the text took their place, all together,
+    uint32_t replaced_end;   // and where the last one ends. With the cursor there they are good.
+    uint32_t indent_row;     // The line whose indentation nobody typed, or BK_VIM_NOWHERE.
     uint32_t block_count;
     uint32_t block_main;
     uint32_t block_origin;

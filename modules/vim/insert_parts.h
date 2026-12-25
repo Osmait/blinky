@@ -24,5 +24,22 @@ bool bk_vim_insert_register(bk_vim_window *window, uint32_t key);
 /// `is_known` false, it is of no use here.
 bool bk_vim_insert_act(bk_vim_window *window, uint32_t key, bool *is_known);
 
+// What the letters of Replace mode took away. It is good while the cursor is after them.
+
+void bk_vim_replaced_forget(bk_vim_insert *insert);
+
+/// Whether there is room for one more, before the edit that takes it away.
+bool bk_vim_replaced_fits(const bk_vim_insert *insert, uint32_t old_bytes);
+
+/// Some bytes were written up to the cursor, in the place of others.
+void bk_vim_replaced_add(bk_vim_window *window, uint32_t inserted_bytes, bk_vim_text old);
+
+/// Another edit put `size` bytes from `start` up to `end`. The letters move with the text, and are
+/// forgotten if it was in the middle of them.
+void bk_vim_replaced_move(bk_vim_insert *insert, uint64_t start, uint64_t end, uint64_t size);
+
+/// Goes back to a place, and gives back what was there.
+bool bk_vim_replaced_back(bk_vim_window *window, uint32_t start);
+
 /// The text of a block goes on only where the cursor is.
 void bk_vim_insert_alone(bk_vim_window *window);

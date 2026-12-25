@@ -5,6 +5,7 @@
 
 #include "blinky.h"
 #include "blinky_vim.h"
+#include "vim/insert_parts.h"
 #include "vim/lines.h"
 #include "vim/room.h"
 #include "vim/scratch.h"
@@ -172,6 +173,17 @@ static void edits_drop_others(const bk_vim_window *window, const bk_vim_edits *e
     }
 }
 
+/// What Replace mode of another window took away. The edits are of the text as it was, so the last
+/// one goes first.
+static void edits_move_replaced(bk_vim_insert *insert, const bk_vim_edits *edits) {
+    BK_ASSERT(edits->count > 0);
+    BK_ASSERT(insert->replaced_count <= insert->replaced_max);
+    for (uint32_t index = edits->count; index > 0 && insert->replaced_count > 0; index -= 1) {
+        const blk_edit *edit = &edits->all[index - 1U];
+        bk_vim_replaced_move(insert, edit->start, edit->end, edit->text_bytes);
+    }
+}
+
 /// The other windows of the same document, and the commands that go line by line.
 static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits) {
     struct blk_vim *vim = window->vim;
@@ -189,6 +201,7 @@ static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits) 
         other->anchor = bk_vim_edits_move(edits, other->anchor, false);
         other->insert.start = bk_vim_edits_move(edits, other->insert.start, false);
         other->insert.start_first = bk_vim_edits_move(edits, other->insert.start_first, false);
+        edits_move_replaced(&other->insert, edits);
         other->insert.indent_row = BK_VIM_NOWHERE;
         other->insert.block_origin = bk_vim_edits_move(edits, other->insert.block_origin, false);
         if (vim->block_window == other->id) { // It goes on only where its cursor is.

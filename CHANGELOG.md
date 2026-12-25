@@ -366,6 +366,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   called is out of `src/`, and a check finds the next one.
 - The lines on the screen are the last ones to forget how they wrap when a long document has no room, as the documents
   said. Nobody told it which ones they were.
+- In Replace mode of Vim, Backspace after an arrow, a click or the key Insert no longer writes old letters of another place,
+  nor ends the app near an accent. CTRL-W and CTRL-U give the old letters back. Enter takes the blanks after the cursor, as
+  in Insert mode, and Backspace in the first column goes to the line before.
 
 ## 0.8: language servers
 

@@ -35,8 +35,7 @@ void bk_vim_insert_open(
     insert->kind = kind;
     insert->count = count;
     insert->raw.size = 0;
-    insert->replaced_count = 0;
-    insert->replaced_text.size = 0;
+    bk_vim_replaced_forget(insert);
     insert->start = window->cursor;
     insert->start_first = window->cursor;
     insert->indent_row = BK_VIM_NOWHERE;
@@ -446,6 +445,7 @@ static void insert_move(bk_vim_window *window, uint32_t key) {
     }
     insert->raw.size = 0;
     insert->is_raw_full = false;
+    bk_vim_replaced_forget(insert);
     insert->count = 1;
     insert->has_moved = true;
     insert->indent_row = BK_VIM_NOWHERE;

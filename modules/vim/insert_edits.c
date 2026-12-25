@@ -39,6 +39,7 @@ static bool insert_edits_one(
     BK_ASSERT(cursor <= bk_vim_size(window) + text.size);
     bk_vim_insert_alone(window);
     if (!bk_vim_change(window, start, end, text)) return false;
+    bk_vim_replaced_move(&window->insert, start, end, text.size);
     window->cursor = cursor;
     return true;
 }
@@ -91,27 +92,12 @@ static bool insert_edits_back(bk_vim_window *window, uint32_t start) {
 
 /// Backspace in Replace mode gives back what the last letter took away.
 static bool insert_edits_give_back(bk_vim_window *window) {
-    bk_vim_insert *insert = &window->insert;
     BK_ASSERT(window->mode == BK_VIM_REPLACE);
-    if (insert->replaced_count == 0) {
-        const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-        if (at.column == 0) return true;
-        const uint32_t before = bk_vim_letter_before(window, at);
-        window->cursor -= at.column - before;
-        return true;
-    }
-    insert->replaced_count -= 1;
-    const bk_vim_replaced *last = &insert->replaced[insert->replaced_count];
-    const bk_vim_text old = bk_vim_text_part(bk_vim_kept_text(&insert->replaced_text),
-        last->old_first, last->old_first + last->old_bytes);
-    BK_ASSERT(old.size == last->old_bytes);
-    const uint32_t start = window->cursor > last->inserted_bytes
-                               ? window->cursor - last->inserted_bytes
-                               : 0U;
-    if (!bk_vim_change(window, start, window->cursor, old)) return false;
-    insert->replaced_text.size = last->old_first;
-    window->cursor = start;
-    return true;
+    BK_ASSERT(window->cursor > 0);
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    if (at.column == 0) return bk_vim_replaced_back(window, bk_vim_line_end(window, at.row - 1U));
+    const uint32_t before = bk_vim_letter_before(window, at);
+    return bk_vim_replaced_back(window, window->cursor - (at.column - before));
 }
 
 static uint32_t insert_edits_soft_tab(const bk_vim_window *window) {
@@ -201,6 +187,19 @@ bk_vim_text bk_vim_insert_indent(const bk_vim_window *window, bk_vim_place place
     return bk_vim_build_text(&build);
 }
 
+/// Enter in Replace mode. Backspace takes the line break out again, and gives the blanks back.
+static bool insert_edits_enter_over(bk_vim_window *window, uint32_t end, bk_vim_text text) {
+    const uint32_t start = window->cursor;
+    const bk_vim_text blanks = bk_vim_copy(window, start, end);
+    BK_ASSERT(window->mode == BK_VIM_REPLACE);
+    if (!bk_vim_replaced_fits(&window->insert, blanks.size)) window->vim->scratch.is_full = true;
+    if (window->vim->scratch.is_full) return false;
+    if (!insert_edits_one(window, start, end, text, start + text.size)) return false;
+    bk_vim_replaced_add(window, text.size, blanks);
+    BK_ASSERT(window->insert.replaced_end == window->cursor);
+    return true;
+}
+
 static bool insert_edits_enter(bk_vim_window *window) {
     bk_vim_insert *insert = &window->insert;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
@@ -213,21 +212,13 @@ static bool insert_edits_enter(bk_vim_window *window) {
     const bk_vim_text text = bk_vim_build_text(&build);
     uint32_t start = window->cursor;
     uint32_t end = window->cursor;
-    if (window->mode == BK_VIM_REPLACE) {
-        // Backspace takes the line break out again.
-        if (insert->replaced_count == insert->replaced_max) window->vim->scratch.is_full = true;
-        if (window->vim->scratch.is_full) return false;
-        insert->replaced[insert->replaced_count] = (bk_vim_replaced){
-            .inserted_bytes = text.size, .old_first = insert->replaced_text.size};
-        insert->replaced_count += 1;
-    } else {
-        // An indentation that nobody typed after does not stay, and the blanks that are after the
-        // cursor do not go to the new line.
-        const bool is_blank = at.column == line.size && bk_vim_near_blanks(&line) == line.size;
-        if (insert->indent_row == at.row && is_blank) start -= at.column;
-        while (indents && bk_vim_near_is_blank(&line, at.column + (end - window->cursor))) end += 1;
-        insert->indent_row = text.size > 1U ? at.row + 1U : BK_VIM_NOWHERE;
-    }
+    // The blanks that are after the cursor do not go to the new line.
+    while (indents && bk_vim_near_is_blank(&line, at.column + (end - window->cursor))) end += 1;
+    if (window->mode == BK_VIM_REPLACE) return insert_edits_enter_over(window, end, text);
+    // An indentation that nobody typed after does not stay.
+    const bool is_blank = at.column == line.size && bk_vim_near_blanks(&line) == line.size;
+    if (insert->indent_row == at.row && is_blank) start -= at.column;
+    insert->indent_row = text.size > 1U ? at.row + 1U : BK_VIM_NOWHERE;
     BK_ASSERT(start <= window->cursor);
     BK_ASSERT(window->cursor <= end);
     return insert_edits_one(window, start, end, text, start + text.size);
@@ -282,7 +273,10 @@ static uint32_t insert_edits_word(const bk_vim_window *window, bk_vim_place at, 
 static bool insert_edits_delete_to(bk_vim_window *window, uint32_t start) {
     BK_ASSERT(start <= window->cursor);
     BK_ASSERT(window->change_depth > 0);
-    if (!insert_edits_back(window, start)) return false;
+    const bool replaces = window->mode == BK_VIM_REPLACE;
+    if (replaces ? !bk_vim_replaced_back(window, start) : !insert_edits_back(window, start)) {
+        return false;
+    }
     if (start < window->insert.start) window->insert.start = start;
     if (start < window->insert.start_first) window->insert.start_first = start;
     return true;
@@ -400,6 +394,7 @@ static bool insert_edits_do(bk_vim_window *window, uint32_t key) {
     case BK_VIM_CTRL('d'):
         return insert_edits_shift(window, true);
     case BK_VIM_KEY_INSERT:
+        bk_vim_replaced_forget(&window->insert); // What Insert mode writes is not of them.
         window->mode = window->mode == BK_VIM_INSERT ? BK_VIM_REPLACE : BK_VIM_INSERT;
         return true;
     default:

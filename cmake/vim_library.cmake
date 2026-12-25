@@ -20,6 +20,7 @@ set(vim_sources
   modules/vim/insert.c
   modules/vim/insert_block.c
   modules/vim/insert_edits.c
+  modules/vim/insert_replace.c
   modules/vim/insert_type.c
   modules/vim/jumps.c
   modules/vim/kept.c

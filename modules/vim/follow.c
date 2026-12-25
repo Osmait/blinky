@@ -92,6 +92,21 @@ static void follow_record(bk_vim_window *window) {
     window->cursor = (uint32_t)cursor;
 }
 
+/// What Replace mode took away goes with the letters that are in its place.
+static void follow_replaced(bk_vim_window *window) {
+    const blk_document *document = window->buffer->document;
+    bk_vim_insert *insert = &window->insert;
+    const uint32_t count = blk_document_changes(document, NULL, 0);
+    BK_ASSERT(insert->replaced_bytes <= insert->replaced_end);
+    for (uint32_t index = 0; index < count && insert->replaced_count > 0; index += 1) {
+        blk_change change = {0};
+        (void)blk_document_changes_from(document, index, &change, 1);
+        BK_ASSERT(change.start.byte <= change.end_new.byte);
+        bk_vim_replaced_move(insert, change.start.byte, change.end_old.byte,
+            change.end_new.byte - change.start.byte);
+    }
+}
+
 /// The places of a window after the last changes of its text.
 static void follow_text(bk_vim_window *window) {
     const blk_document *document = window->buffer->document;
@@ -107,6 +122,7 @@ static void follow_text(bk_vim_window *window) {
         window->insert.block_count = 0;
         window->vim->block_window = 0;
     }
+    follow_replaced(window);
     window->insert.indent_row = BK_VIM_NOWHERE;
     window->is_screen_known = false;
     bk_vim_run_forget_question(window); // Its match may not be there.
