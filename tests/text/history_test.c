@@ -116,6 +116,35 @@ static void the_size_of_the_last_group_is_always_right(void) {
     }
 }
 
+// The records before the last one, which is still without its flags when it is added.
+static void check_group_is_known(const bk_history *history, uint32_t size) {
+    TEST_CHECK(history->group_end == history->undo_count - 1U);
+    TEST_CHECK(history->group_size == size);
+}
+
+// Counting a group of thousands of records for each edit that goes on with it is what it is for,
+// also if a person undid something before (#263).
+static void a_group_that_goes_on_is_counted_once(void) {
+    bk_history history = history_create(16);
+    for (uint32_t at = 0; at < 6; at += 1) add(&history, at, at == 0 ? BK_RECORD_OPENS : 0U);
+    check_group_is_known(&history, 5);
+
+    // Two groups of one record are undone.
+    for (uint32_t at = 0; at < 2; at += 1) add(&history, at, BK_RECORD_OPENS);
+    for (uint32_t at = 0; at < 2; at += 1) bk_history_go_back(&history);
+    bk_history_forget_redo(&history);
+    add(&history, 9, 0);
+    check_group_is_known(&history, 6);
+
+    // The group itself is undone and done again.
+    for (uint32_t at = 0; at < 7; at += 1) bk_history_go_back(&history);
+    for (uint32_t at = 0; at < 7; at += 1) bk_history_go_on(&history);
+    add(&history, 9, 0);
+    check_group_is_known(&history, 7);
+    add(&history, 9, 0);
+    check_group_is_known(&history, 8);
+}
+
 static void a_new_record_takes_the_place_of_forgotten_redo(void) {
     bk_history history = history_create(4);
     for (uint32_t at = 0; at < 3; at += 1) add(&history, at, BK_RECORD_OPENS);
@@ -146,6 +175,7 @@ int main(void) {
         TEST_CASE(redo_is_forgotten_from_its_end),
         TEST_CASE(the_ring_goes_round),
         TEST_CASE(the_size_of_the_last_group_is_always_right),
+        TEST_CASE(a_group_that_goes_on_is_counted_once),
         TEST_CASE(a_new_record_takes_the_place_of_forgotten_redo),
         TEST_CASE(misuse_stops_the_program),
     };

@@ -75,20 +75,42 @@ uint32_t bk_history_forget_redo_last(bk_history *history) {
     return end - history->redo_end;
 }
 
+// `trees` is how many of its records have one.
+static uint32_t history_group(const bk_history *history, uint32_t *trees) {
+    BK_ASSERT(history->undo_count <= history->count);
+    BK_ASSERT(history->group_end <= history->undo_count);
+    *trees = 0;
+    for (uint32_t size = 1; size <= history->undo_count; size += 1) {
+        const bool is_known = history->group_size > 0 &&
+                              history->group_end == history->undo_count + 1U - size;
+        if (is_known) {
+            *trees += history->group_trees;
+            return history->group_size + size - 1U;
+        }
+        const bk_record *record = bk_history_at(history, history->undo_count - size);
+        *trees += (record->flags & BK_RECORD_TREE) != 0 ? 1U : 0U;
+        if ((record->flags & BK_RECORD_OPENS) != 0) return size;
+    }
+    BK_ASSERT(history->undo_count == 0);
+    return 0;
+}
+
+// What is known of the last group, before another record goes after it. If a person undid
+// something, nobody knows its size any more. It is counted once, and not again for each record.
+static void history_group_know(bk_history *history) {
+    BK_ASSERT(history->undo_count > 0);
+    BK_ASSERT(history->group_end <= history->undo_count);
+    uint32_t trees = 0;
+    history->group_size = history_group(history, &trees);
+    history->group_trees = trees;
+    history->group_end = history->undo_count;
+}
+
 bk_record *bk_history_add(bk_history *history) {
     BK_ASSERT(history->redo_end == history->undo_count);
     BK_ASSERT(history->undo_count < history->count_max);
     const uint32_t index = history->undo_count;
-    if (index > 0) { // What the one before says is known by now.
-        const uint32_t flags = bk_history_at(history, index - 1U)->flags;
-        const bool opens = (flags & BK_RECORD_OPENS) != 0;
-        if (opens || (history->group_end == index - 1U && history->group_size > 0)) {
-            if (opens) history_group_forget(history);
-            history->group_size += 1;
-            history->group_trees += (flags & BK_RECORD_TREE) != 0 ? 1U : 0U;
-            history->group_end = index;
-        }
-    }
+    if (index > 0) history_group_know(history);
     if (history->count == index) history->count += 1;
     history->undo_count += 1;
     history->redo_end += 1;
@@ -121,26 +143,6 @@ bool bk_history_has_redo(const bk_history *history) {
     BK_ASSERT(history->undo_count <= history->redo_end);
     BK_ASSERT(history->redo_end <= history->count);
     return history->redo_end > history->undo_count;
-}
-
-// `trees` is how many of its records have one.
-static uint32_t history_group(const bk_history *history, uint32_t *trees) {
-    BK_ASSERT(history->undo_count <= history->count);
-    BK_ASSERT(history->group_end <= history->undo_count);
-    *trees = 0;
-    for (uint32_t size = 1; size <= history->undo_count; size += 1) {
-        const bool is_known = history->group_size > 0 &&
-                              history->group_end == history->undo_count + 1U - size;
-        if (is_known) {
-            *trees += history->group_trees;
-            return history->group_size + size - 1U;
-        }
-        const bk_record *record = bk_history_at(history, history->undo_count - size);
-        *trees += (record->flags & BK_RECORD_TREE) != 0 ? 1U : 0U;
-        if ((record->flags & BK_RECORD_OPENS) != 0) return size;
-    }
-    BK_ASSERT(history->undo_count == 0);
-    return 0;
 }
 
 uint32_t bk_history_undo_group(const bk_history *history) {
