@@ -23,6 +23,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define SEEN_FIRST 64U // Bytes of a line.
 #define NO_LINE UINT32_MAX
 // A letter without direction that is no blank, no bracket and no mark: a hint with its own width is
 // one box, whatever is written in it.
@@ -140,17 +141,24 @@ static bool line_text_is_from_right(bk_row_order *own) {
     const uint32_t all = line->end - line->start;
     const uint32_t most = all < own->bytes_max ? all : own->bytes_max;
     const bk_reader reader = bk_document_reader(own->projection->document);
-    const uint64_t bytes = bk_reader_copy(&reader, (bk_byte){line->start}, own->text, most);
-    BK_ASSERT(bytes == most);
     bk_bidi_seek seek = {.isolates = 0};
     uint32_t at = 0;
-    while (at < bytes && !seek.is_found) {
-        const uint32_t letter = bk_utf8_letter_bytes(&own->text[at], most - at);
-        if (letter == 0) break; // It is cut.
-        bk_bidi_seek_add(&seek, bk_utf8_point(&own->text[at]));
-        at += letter;
+    uint32_t bytes = 0;
+    // Almost always one of the first letters says it, so the others are only read after them.
+    while (!seek.is_found && bytes < most) {
+        const uint32_t more = bytes == 0 && most > SEEN_FIRST ? SEEN_FIRST : most - bytes;
+        const bk_byte from = {line->start + bytes};
+        const uint64_t copied = bk_reader_copy(&reader, from, &own->text[bytes], more);
+        BK_ASSERT(copied == more);
+        bytes += more;
+        while (at < bytes && !seek.is_found) {
+            const uint32_t letter = bk_utf8_letter_bytes(&own->text[at], bytes - at);
+            if (letter == 0) break; // It is cut.
+            bk_bidi_seek_add(&seek, bk_utf8_point(&own->text[at]));
+            at += letter;
+        }
     }
-    BK_ASSERT(at <= most);
+    BK_ASSERT(at <= bytes);
     return seek.is_found && seek.is_from_right;
 }
 
@@ -506,7 +514,8 @@ bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough
     BK_ASSERT(is_rough != NULL);
     if (own->bytes_max == 0) return false;
     BK_ASSERT(own->projection->line.line == row->line);
-    if (!own->is_text && row_is_there(own, row)) return own->is_ordered;
+    own->was_there = !own->is_text && row_is_there(own, row);
+    if (own->was_there) return own->is_ordered;
     own->is_text = false;
     if (own->line != row->line) line_open(own);
     own->has_row = false;

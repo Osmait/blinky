@@ -84,7 +84,8 @@ typedef struct bk_row_order {
     bool has_row;
     bool is_rough; // Some width of it was missing, so it is looked at again.
     bool is_ordered;
-    bool is_text; // It is no row, but some letters that are not in the document.
+    bool was_there; // The last question found it as it was, and measured nothing.
+    bool is_text;   // It is no row, but some letters that are not in the document.
 } bk_row_order;
 
 /// Over an arena that measures it only counts. Zero bytes take nothing.

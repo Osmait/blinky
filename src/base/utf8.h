@@ -46,3 +46,8 @@ uint64_t bk_utf8_find_byte(const uint8_t *text, uint64_t size_bytes, uint8_t byt
 /// How many of the first bytes go from `lowest` to `~`: letters of ASCII that can be seen, and
 /// spaces if `lowest` is one.
 uint32_t bk_utf8_plain_bytes(const uint8_t *text, uint32_t size_bytes, uint8_t lowest);
+
+/// How many of the first bytes are of letters whose first byte says that they go from left to right
+/// and turn no other one. The byte after them starts a letter that may do it: from U+0580 to
+/// U+0FFF, from U+2000 to U+2FFF, or from U+F000 on.
+uint32_t bk_utf8_forward_bytes(const uint8_t *text, uint32_t size_bytes);

@@ -35,6 +35,9 @@
 #define CLASSES_BLANK (CLASS_BIT(BK_BIDI_WS) | CLASS_BIT(BK_BIDI_PDI) | CLASSES_ISOLATE)
 // What X9 takes away. The other bytes of a letter are as these.
 #define CLASSES_REMOVED (CLASS_BIT(BK_BIDI_BN) | CLASS_BIT(BK_BIDI_PDF) | CLASSES_EMBEDDING)
+// What opens a level or closes one.
+#define CLASSES_MOVING                                                                             \
+    (CLASSES_EMBEDDING | CLASSES_ISOLATE | CLASS_BIT(BK_BIDI_PDF) | CLASS_BIT(BK_BIDI_PDI))
 
 _Static_assert(CLASSES_ALL <= CLASS_MASK + 1U, "a class does not fit");
 
@@ -79,14 +82,6 @@ bool bk_bidi_bracket_find(uint32_t point, bk_bidi_bracket *bracket) {
     return false;
 }
 
-// Whether a letter, or one after it with the same first byte, may ask for another order. The ones
-// from right to left are together in Unicode, so the first byte leaves almost all behind.
-static bool lead_is_asked(uint8_t lead) {
-    if (lead < 0xD6U) return false;
-    if (lead <= 0xE0U) return true; // Hebrew, Arabic, and what is after them up to U+0FFF.
-    return lead == 0xE2U || lead >= 0xEFU;
-}
-
 // A letter of the text, which is well formed. The short ones are read here, as this is what takes
 // the most time.
 static uint32_t point_at(const uint8_t *text) {
@@ -97,29 +92,18 @@ static uint32_t point_at(const uint8_t *text) {
     return bk_utf8_point(text);
 }
 
-// The bytes of the letters that a text starts with and never ask for another order, as fast as it
-// can be: the ones of ASCII, and the ones of three bytes from U+3000 to U+EFFF, as Han and Hangul.
-static uint32_t plain_bytes(const uint8_t *text, uint32_t bytes) {
-    uint32_t at = bk_utf8_plain_bytes(text, bytes, ' ');
-    BK_ASSERT(at <= bytes);
-    while (at < bytes && text[at] >= 0xE3U && text[at] <= 0xEEU) at += 3U;
-    BK_ASSERT(at <= bytes);
-    return at;
-}
-
 bool bk_bidi_is_needed(const uint8_t *text, uint32_t bytes) {
     BK_ASSERT(text != NULL || bytes == 0);
     const uint32_t asked = CLASS_BIT(BK_BIDI_R) | CLASS_BIT(BK_BIDI_AL) | CLASS_BIT(BK_BIDI_AN) |
                            CLASS_BIT(BK_BIDI_RLE) | CLASS_BIT(BK_BIDI_RLO) | CLASS_BIT(BK_BIDI_RLI);
     uint32_t at = 0;
     while (at < bytes) {
-        at += plain_bytes(&text[at], bytes - at);
+        at += bk_utf8_forward_bytes(&text[at], bytes - at);
         if (at == bytes) return false;
         BK_ASSERT(!bk_utf8_is_tail(text[at]));
+        if (class_is(bk_bidi_classify(point_at(&text[at])), asked)) return true;
         const uint32_t letter = bk_utf8_letter_bytes(&text[at], bytes - at);
         BK_ASSERT(letter > 0);
-        const bool may_be = lead_is_asked(text[at]);
-        if (may_be && class_is(bk_bidi_classify(point_at(&text[at])), asked)) return true;
         at += letter;
     }
     return false;
@@ -156,11 +140,9 @@ bk_bidi bk_bidi_create(bk_arena *arena, uint32_t bytes_max) {
 
 // A control character that is shown is a box with its name in it. A tab is not one.
 static bk_bidi_class shown_class(uint32_t point, bk_bidi_class kind) {
-    const uint32_t moving = CLASSES_EMBEDDING | CLASSES_ISOLATE | CLASS_BIT(BK_BIDI_PDF) |
-                            CLASS_BIT(BK_BIDI_PDI);
     BK_ASSERT(point <= 0x10FFFFU);
     BK_ASSERT(kind < BK_BIDI_CLASSES);
-    if (class_is(kind, moving)) return BK_BIDI_L;
+    if (class_is(kind, CLASSES_MOVING)) return BK_BIDI_L;
     if (point == 0x061CU || point == 0x200EU || point == 0x200FU) return BK_BIDI_L;
     return point < ' ' && point != '\t' ? BK_BIDI_ON : kind;
 }
@@ -721,9 +703,44 @@ static void parts_mark(bk_bidi *own) {
     BK_ASSERT(start == own->bytes);
 }
 
+// The first step and the links of a part where no letter opens a level: all of it is one sequence.
+// Most lines are so, and this is one look at each letter in place of three.
+static void part_flat(bk_bidi *own, uint32_t start, uint32_t end, uint32_t base) {
+    const uint32_t inside = level_after(base, own->base == 1U);
+    uint32_t last = NONE;
+    uint32_t first = NONE;
+    BK_ASSERT(start < end);
+    BK_ASSERT((own->seen & CLASSES_MOVING) == 0);
+    for (uint32_t at = start; at < end; at += 1) {
+        const uint32_t kind = class_now(own, at);
+        if (kind == BK_BIDI_BN) continue;
+        const bool is_apart = (own->classes[at] & MARK_APART) != 0;
+        own->pairs[at] = is_apart && inside <= BK_BIDI_DEPTH_MAX ? inside : NONE;
+        own->levels[at] = (uint8_t)base;
+        if (!is_apart && class_is(kind, CLASSES_NEUTRAL)) class_set(own, at, BK_BIDI_ON);
+        if (last == NONE) first = at;
+        if (last != NONE) own->links[last] = at;
+        last = at;
+    }
+    if (last == NONE) return;
+    own->links[last] = NONE;
+    const bk_bidi_class direction = direction_of(base);
+    const sequence all = {.own = own,
+        .first = first,
+        .level = base,
+        .before = direction,
+        .after = direction,
+        .inside = direction};
+    sequence_resolve(&all);
+}
+
 static void part_resolve(bk_bidi *own, uint32_t start, uint32_t end, uint32_t base) {
     BK_ASSERT(start < end);
     BK_ASSERT(base <= BK_BIDI_DEPTH_MAX);
+    if ((own->seen & CLASSES_MOVING) == 0) {
+        part_flat(own, start, end, base);
+        return;
+    }
     explicit_walk walk = {.own = own, .start = start, .end = end, .count = 1};
     walk.entries[0] = (explicit_entry){
         .isolate = NONE, .level = (uint8_t)base, .override = BK_BIDI_ON};

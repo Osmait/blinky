@@ -678,21 +678,23 @@ static bool row_order_open(frame_work *work) {
     return is_ordered;
 }
 
-// Where the letters of a row in two directions are.
-static void row_order_place(frame_work *work, bk_frame_row *row, bk_frame_memory *memory) {
+// Where the letters of a row in two directions are. True if it measured all the letters that are
+// seen: who counts the widths without room needs each of them to be measured once.
+static bool row_order_place(frame_work *work, bk_frame_row *row, bk_frame_memory *memory) {
     BK_ASSERT(memory->order == 0);
     BK_ASSERT((row->flags & BK_FRAME_ROW_IS_ORDERED) == 0);
     const bk_row_order *order = work->source->order;
-    if (order == NULL) return;
+    if (order == NULL) return false;
     const uint8_t *text = &work->to->text[row->text];
     const bool has_all = row->bytes == work->whole.bytes;
-    if (has_all && bk_row_order_is_plain(order, &work->whole, text)) return;
-    if (!row_order_open(work)) return;
+    if (has_all && bk_row_order_is_plain(order, &work->whole, text)) return false;
+    if (!row_order_open(work)) return false;
     row->flags |= BK_FRAME_ROW_IS_ORDERED;
     if (bk_row_order_is_from_right(order)) row->flags |= BK_FRAME_ROW_FROM_RIGHT;
     row->start_width = order->left;
     row->width = order->right;
     memory->order = bk_row_order_number(order);
+    return has_all && !order->was_there;
 }
 
 // What the decorations of the line say of its direction.
@@ -844,8 +846,10 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
     const bk_row_letters letters = {
         .projection = work->projection, .row = view, .text = text.text, .bytes = row->bytes};
     const uint64_t left_out = widths_left_out(work);
-    row->width = bk_row_width(&letters, &work->is_rough);
-    row_order_place(work, row, memory);
+    if (!row_order_place(work, row, memory)) {
+        const uint64_t width = bk_row_width(&letters, &work->is_rough);
+        if ((row->flags & BK_FRAME_ROW_IS_ORDERED) == 0) row->width = width;
+    }
     // Its letters are not as wide as the app has them, and only here somebody knows.
     const uint32_t widths = (uint32_t)(widths_left_out(work) - left_out);
     to->left_out += widths;
