@@ -435,7 +435,7 @@ On December 25, 2026. A version number comes out when all the phases before it a
 | 6 | The editor is written: `examples/window/`, over gpuzi | G6.1, a week of the owner with it. G6.2 is met: `docs/benchmarks/phase-6.md` |
 | 7 | Started: Vim, in `modules/vim/` and in `examples/window/` | G7.1 to G7.3 |
 | 8 | Started: the package for the web, the guide of `docs/guide/`, and a review of the API (`docs/api-1.0.md`), with the eight helpers that it asked for (ADR 0020) | Phases 6 and 7, what the owner takes of the review, and the owner |
-| 9 | Started on December 25, 2026. The rest of the AI suggestions of Monaco is done: an edit away from the cursor is shown in the nine ways of Monaco, with no difference in 8,426 recorded answers, and `examples/window` uses it (`docs/budgets/next-edit.md`, ADR 0019). Editing together is done: `modules/together/`, with its goals in `docs/budgets/together.md` (ADR 0018). Text from right to left is done in the core, with two goals of speed not met yet (`docs/budgets/bidi.md`, ADR 0016) | Files larger than memory, of the features of `docs/FUTURE.md` |
+| 9 | Started on December 25, 2026. The rest of the AI suggestions of Monaco is done: an edit away from the cursor is shown in the nine ways of Monaco, with no difference in 8,426 recorded answers, and `examples/window` uses it (`docs/budgets/next-edit.md`, ADR 0019). Editing together is done: `modules/together/`, with its goals in `docs/budgets/together.md` (ADR 0018). Text from right to left is done in the core, in the suggested edits, in the web package and in `examples/window`, with one goal of speed not met yet: the first frame in Hebrew when the app measures each letter (`docs/budgets/bidi.md`, ADR 0016) | Files larger than memory, of the features of `docs/FUTURE.md` |
 
 What was measured for each criterion of phases 2b to 5c is in `docs/criteria.md`.
 
@@ -451,6 +451,7 @@ What it still lacks, and what the window does meanwhile:
 | Notice of a scroll | The sticky lines may be late while the bar is dragged |
 | The place of the mouse when no button is down | There are boxes that nobody sees over the names, for the help and the links |
 | How many clicks came together | The window counts them |
+| A text that says its direction | Each text from right to left starts with U+200F and U+202E, which are not painted |
 | Asking before the window closes | What was not saved is kept, and is there the next time |
 | Keys that are not a shortcut | Each key of Vim with Control needs an action of its own, and the ones that are not in the list do nothing |
 
