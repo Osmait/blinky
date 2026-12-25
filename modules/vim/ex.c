@@ -63,21 +63,18 @@ static const ex_known ex_table[] = {{"substitute", 1, BK_VIM_EX_SUBSTITUTE, TAKE
     {"normal", 4, BK_VIM_EX_NORMAL, TAKES_BAR | TAKES_RAW, 0}, {"let", 3, BK_VIM_EX_LET, 0, 0},
     {"print", 1, BK_VIM_EX_PRINT, 0, 0}, {"number", 2, BK_VIM_EX_NUMBER, 0, 0},
     {"#", 1, BK_VIM_EX_NUMBER, 0, 0}, {"=", 1, BK_VIM_EX_LINES, 0, 0},
-    {"map", 3, BK_VIM_EX_MAP, TAKES_BAR, USUAL}, {"nmap", 2, BK_VIM_EX_MAP, TAKES_BAR, NORMAL},
-    {"vmap", 2, BK_VIM_EX_MAP, TAKES_BAR, VISUAL}, {"xmap", 2, BK_VIM_EX_MAP, TAKES_BAR, VISUAL},
-    {"omap", 2, BK_VIM_EX_MAP, TAKES_BAR, OPERATOR}, {"imap", 2, BK_VIM_EX_MAP, TAKES_BAR, INSERT},
-    {"cmap", 2, BK_VIM_EX_MAP, TAKES_BAR, LINE},
-    {"noremap", 2, BK_VIM_EX_MAP_ONCE, TAKES_BAR, USUAL},
-    {"nnoremap", 2, BK_VIM_EX_MAP_ONCE, TAKES_BAR, NORMAL},
-    {"vnoremap", 2, BK_VIM_EX_MAP_ONCE, TAKES_BAR, VISUAL},
-    {"xnoremap", 2, BK_VIM_EX_MAP_ONCE, TAKES_BAR, VISUAL},
-    {"onoremap", 3, BK_VIM_EX_MAP_ONCE, TAKES_BAR, OPERATOR},
-    {"inoremap", 3, BK_VIM_EX_MAP_ONCE, TAKES_BAR, INSERT},
-    {"cnoremap", 3, BK_VIM_EX_MAP_ONCE, TAKES_BAR, LINE}, {"unmap", 3, BK_VIM_EX_UNMAP, 0, USUAL},
-    {"nunmap", 3, BK_VIM_EX_UNMAP, 0, NORMAL}, {"vunmap", 2, BK_VIM_EX_UNMAP, 0, VISUAL},
-    {"xunmap", 2, BK_VIM_EX_UNMAP, 0, VISUAL}, {"ounmap", 2, BK_VIM_EX_UNMAP, 0, OPERATOR},
-    {"iunmap", 2, BK_VIM_EX_UNMAP, 0, INSERT}, {"cunmap", 2, BK_VIM_EX_UNMAP, 0, LINE},
-    {"mapclear", 4, BK_VIM_EX_MAP_CLEAR, 0, USUAL},
+    {"map", 3, BK_VIM_EX_MAP, 0, USUAL}, {"nmap", 2, BK_VIM_EX_MAP, 0, NORMAL},
+    {"vmap", 2, BK_VIM_EX_MAP, 0, VISUAL}, {"xmap", 2, BK_VIM_EX_MAP, 0, VISUAL},
+    {"omap", 2, BK_VIM_EX_MAP, 0, OPERATOR}, {"imap", 2, BK_VIM_EX_MAP, 0, INSERT},
+    {"cmap", 2, BK_VIM_EX_MAP, 0, LINE}, {"noremap", 2, BK_VIM_EX_MAP_ONCE, 0, USUAL},
+    {"nnoremap", 2, BK_VIM_EX_MAP_ONCE, 0, NORMAL}, {"vnoremap", 2, BK_VIM_EX_MAP_ONCE, 0, VISUAL},
+    {"xnoremap", 2, BK_VIM_EX_MAP_ONCE, 0, VISUAL},
+    {"onoremap", 3, BK_VIM_EX_MAP_ONCE, 0, OPERATOR},
+    {"inoremap", 3, BK_VIM_EX_MAP_ONCE, 0, INSERT}, {"cnoremap", 3, BK_VIM_EX_MAP_ONCE, 0, LINE},
+    {"unmap", 3, BK_VIM_EX_UNMAP, 0, USUAL}, {"nunmap", 3, BK_VIM_EX_UNMAP, 0, NORMAL},
+    {"vunmap", 2, BK_VIM_EX_UNMAP, 0, VISUAL}, {"xunmap", 2, BK_VIM_EX_UNMAP, 0, VISUAL},
+    {"ounmap", 2, BK_VIM_EX_UNMAP, 0, OPERATOR}, {"iunmap", 2, BK_VIM_EX_UNMAP, 0, INSERT},
+    {"cunmap", 2, BK_VIM_EX_UNMAP, 0, LINE}, {"mapclear", 4, BK_VIM_EX_MAP_CLEAR, 0, USUAL},
     {"nmapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, NORMAL},
     {"vmapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, VISUAL},
     {"xmapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, VISUAL},
@@ -165,6 +162,13 @@ static void ex_jump(bk_vim_window *window, uint32_t row) {
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 
+/// A mapping may have a `|` after a CTRL-V too.
+static bool ex_is_mapping(const bk_vim_ex_command *command) {
+    BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    BK_ASSERT(command->id <= BK_VIM_EX_MAP_CLEAR);
+    return command->id >= BK_VIM_EX_MAP && command->id <= BK_VIM_EX_UNMAP;
+}
+
 /// Where the argument ends: at a `|` that has no backslash. The ones of the pattern and of the text
 /// of `:s` are of them.
 static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_command *command) {
@@ -186,16 +190,18 @@ static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_
             }
         }
     }
+    const bool is_mapping = ex_is_mapping(command);
     while (at < text.size && text.bytes[at] != '|') {
-        const bool is_escaped = text.bytes[at] == '\\' && at + 1U < text.size &&
-                                text.bytes[at + 1U] == '|';
+        const bool is_escaped = at + 1U < text.size &&
+                                ((text.bytes[at] == '\\' && text.bytes[at + 1U] == '|') ||
+                                    (is_mapping && text.bytes[at] == 0x16U));
         at += is_escaped ? 2U : 1U;
     }
     BK_ASSERT(at <= text.size);
     return at;
 }
 
-/// The argument without the backslashes that a `|` needs.
+/// The argument without the backslashes, or the CTRL-V of a mapping, that a `|` needs.
 static bk_vim_text ex_argument(
     bk_vim_window *window, const bk_vim_ex_command *command, bk_vim_text written) {
     BK_ASSERT(written.bytes != NULL || written.size == 0);
@@ -206,11 +212,17 @@ static bk_vim_text ex_argument(
         return bk_vim_text_trim(written);
     }
     const bk_vim_text text = bk_vim_text_trim(written);
+    const bool is_mapping = ex_is_mapping(command);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     for (uint32_t at = 0; at < text.size; at += 1) {
-        const bool is_bar = text.bytes[at] == '\\' && at + 1U < text.size &&
-                            text.bytes[at + 1U] == '|';
-        if (!is_bar) bk_vim_build_fill(&build, text.bytes[at], 1);
+        const uint8_t letter = text.bytes[at];
+        const bool has_next = at + 1U < text.size;
+        const bool is_next = is_mapping && letter == 0x16U && has_next;
+        const bool is_bar = has_next && text.bytes[at + 1U] == '|' && (letter == '\\' || is_next);
+        if (!is_bar) bk_vim_build_fill(&build, letter, 1);
+        if (!is_next) continue;
+        at += 1; // It is of the CTRL-V, whatever it is.
+        bk_vim_build_fill(&build, text.bytes[at], 1);
     }
     return bk_vim_build_text(&build);
 }

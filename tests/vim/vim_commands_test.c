@@ -869,6 +869,53 @@ static void an_empty_line_is_left_by_a_global(void) {
     CHECK_ROWS(rows);
 }
 
+/// And one with a backslash or a CTRL-V before is of the mapping.
+static void a_bar_ends_a_mapping(void) {
+    static const commands_row rows[] = {
+        {"a b a", ":nmap Q ix<lt>Esc>|nmap W iy<lt>Esc><CR>QW", "yxa b a", 0, ""},
+        {"a b a", ":nmap Q :s/a/b/\\|d<lt>CR><CR>Q", "", 0, ""},
+        {"a b a", ":nnoremap Q :s/a/b/\\|s/b/c/<lt>CR><CR>Q", "c b a", 0, ""},
+        {"a b a", ":nmap Q :s/a/b/<lt>Bar>s/b/c/<lt>CR><CR>Q", "c b a", 0, ""},
+        {"a b a", ":imap Q x|imap W y<CR>iQW<Esc>", "xya b a", 1, ""},
+        {"a b a", ":inoremap Q x\\|y<CR>iQ<Esc>", "x|ya b a", 2, ""},
+        {"a b a", ":map Q x|map W x<CR>QW", "b a", 0, ""},
+        {"a b a", ":nmap Q x\\\\|nmap W x<CR>QW", " b a", 1, ""},
+        {"a b a", ":onoremap Q w|omap W w<CR>dQdW", "a", 0, ""},
+        {"a b a", ":cnoremap Q x|cmap W y<CR>:s/a/QW/<CR>", "xy b a", 0, ""},
+        {"a b a", ":vmap Q d|xmap W d<CR>vQvW", "b a", 0, ""},
+        {"a b a", ":nmap \\| x<CR>|", " b a", 0, ""},
+        {"a b a", ":nmap <lt>Bar> x<CR>|", " b a", 0, ""},
+        {"a b a", ":imap Q a<C-v>|b<CR>iQ<Esc>", "aa b a", 0, ""},
+        {"a b a", ":imap Q <lt>C-v>|imap W y<CR>iW<Esc>", "ya b a", 0, ""},
+        {"a b a", ":imap Q a<C-v><C-v>|b<CR>iQ<Esc>", "a|ba b a", 2, ""},
+        {"a b a", ":nmap <C-v><C-v>| x<CR>|", " b a", 0, ""},
+        {"a b a", ":nmap <lt>C-v> x|nmap W x<CR>W", " b a", 0, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
+static void a_bar_ends_every_mapping_command(void) {
+    static const char *const names[] = {"map", "nmap", "vmap", "xmap", "omap", "imap", "cmap",
+        "noremap", "nnoremap", "vnoremap", "xnoremap", "onoremap", "inoremap", "cnoremap"};
+    for (uint32_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
+        const char *name = names[index];
+        char keys[128];
+        vim_world world;
+        vim_world_open(&world, vim_piece("a b"), 0, (vim_world_size){0});
+        (void)snprintf(
+            keys, sizeof(keys), ":%s Q one|%s W two\\|three<CR>:%s<CR>", name, name, name);
+        TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+        const blk_vim_state state = vim_world_state(&world);
+        char said[256];
+        (void)snprintf(said, sizeof(said), "%.*s", (int)state.message.text_bytes,
+            (const char *)state.message.text);
+        const char *first = strstr(said, "one\n");
+        const char *second = strstr(said, "two|three");
+        TEST_CHECK(first != NULL && second != NULL && second > first);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -884,6 +931,7 @@ int main(void) {
         TEST_CASE(a_change_of_many_lines_sets_its_marks),
         TEST_CASE(a_motion_starts_the_marks_of_a_shift), TEST_CASE(marks_stay_in_the_line),
         TEST_CASE(a_normal_goes_over_the_lines_of_the_start),
-        TEST_CASE(an_empty_line_is_left_by_a_global)};
+        TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
+        TEST_CASE(a_bar_ends_every_mapping_command)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

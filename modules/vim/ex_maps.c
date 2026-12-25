@@ -173,6 +173,7 @@ bool bk_vim_ex_map(bk_vim_window *window, const bk_vim_ex_command *command) {
     BK_ASSERT(command->id >= BK_VIM_EX_MAP);
     BK_ASSERT(modes != 0);
     if (command->id == BK_VIM_EX_MAP_CLEAR) {
+        if (ex_maps_skip(command->argument).size > 0) return ex_maps_done(window, BLK_INVALID);
         bk_vim_map_clear(&window->vim->mappings, modes);
         return true;
     }
