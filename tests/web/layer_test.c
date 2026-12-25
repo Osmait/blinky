@@ -178,6 +178,23 @@ static void a_frame_has_what_is_seen(void) {
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
+// A letter that nobody saw has no width, and the last lines are far from the screen.
+static void rest_measures_what_nobody_saw(void) {
+    static char text[10003];
+    for (uint32_t at = 0; at < 10000U; at += 1) text[at] = at % 2U == 0 ? 'a' : '\n';
+    memcpy(&text[10000], "\xC3\xB1", 3);
+    web_document *document = document_of(text, "plaintext", 0);
+    web_editor *self = editor_of(document);
+    web_editor_look(self)->wrap = BLK_WRAP_ON;
+    TEST_CHECK(web_editor_look_set(self, 0) == BLK_OK);
+    TEST_CHECK(web_editor_frame(self) != NULL);
+    letters_measured = 0;
+    all_is_done(self);
+    TEST_CHECK(letters_measured == 1U);
+    web_editor_close(self);
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
 static void folds_survive_more_room(void) {
     static char lines[20000];
     for (uint32_t at = 0; at + 1U < sizeof(lines); at += 1) lines[at] = '\n';
@@ -355,6 +372,7 @@ int main(void) {
         TEST_CASE(a_text_longer_than_its_room_fits),
         TEST_CASE(a_command_writes_a_whole_text),
         TEST_CASE(a_frame_has_what_is_seen),
+        TEST_CASE(rest_measures_what_nobody_saw),
         TEST_CASE(folds_survive_more_room),
         TEST_CASE(a_fold_without_its_lines_has_no_arrow),
         TEST_CASE(find_replaces_all_without_room),

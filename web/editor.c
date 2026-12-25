@@ -447,7 +447,12 @@ uint32_t WEB_EXPORT(web_editor_rest)(web_editor *self, uint32_t lines) {
         const bool has_indents = blk_document_indents_run(owner->indents, lines) != 0;
         is_done = has_indents && folds_run(self) && is_done;
     }
-    // Last: it waits for the page if a letter has no width.
-    is_done = blk_view_step(self->view) != 0 && is_done;
-    return is_done ? 1U : 0U;
+    // It does nothing while a letter has no width, and there may be no frame that asks for it. Some
+    // of them each time, so that the page says when to stop.
+    const bool is_measured = blk_view_step(self->view) != 0;
+    if (!is_measured && blk_view_widths_missing(self->view, NULL, 0) > 0) {
+        uint32_t turns = 0;
+        (void)web_widths_given(self, BLK_NEEDS_WIDTHS, &turns);
+    }
+    return is_done && is_measured ? 1U : 0U;
 }

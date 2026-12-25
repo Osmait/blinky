@@ -637,6 +637,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `:silent`, `:keepjumps`, `:keepmarks`, `:keeppatterns`, `:lockmarks` and `:noautocmd` may go before a
   command. They were E492, and now they change nothing. `g;` and `g,` ring, for there is no list of changes.
   `docs/DIVERGENCES.md` has a list of what is not here.
+- In a web page, `rest` of an editor with `wrap` and `measure` asks for the widths that it lacks, and ends without a
+  frame. The loop of the guide never ended if a letter that nobody saw had no width.
 
 ## 0.8: language servers
 
