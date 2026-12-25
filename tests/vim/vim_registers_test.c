@@ -306,7 +306,7 @@ static void a_block_of_the_app_is_as_wide_as_its_widest_line(void) {
                 TEST_CHECK(blk_vim_register_set(world.vim, 'a', block, BLK_VIM_BLOCK) == BLK_OK);
             } else {
                 plus = (clipboard){.size = (uint32_t)block.text_bytes, .kind = BLK_VIM_BLOCK};
-                memcpy(plus.bytes, block.text, block.text_bytes);
+                memcpy(plus.bytes, block.text, (size_t)block.text_bytes);
             }
             if (cases[index].more != NULL) {
                 const blk_piece more = vim_piece(cases[index].more);

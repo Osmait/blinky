@@ -298,9 +298,10 @@ int main(int argc, char **argv) {
         if (is_method("initialize")) {
             offers_say(wants_changes);
         } else if (is_method("textDocument/didOpen") || is_method("textDocument/didChange")) {
+            // Before it says anything: who hears it may write at once.
+            if (is_deaf) (void)close(0);
             problems_say();
             if (is_deaf) {
-                (void)close(0);
                 (void)sleep(60); // Somebody ends it long before.
                 return 8;
             }

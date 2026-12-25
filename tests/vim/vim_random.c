@@ -261,7 +261,7 @@ static void random_go(vim_world *world) {
         const uint64_t place = places[index];
         const bool is_end = place == size || text[place] == '\n';
         const bool is_last = is_end && cursor < place &&
-                             memchr(text + cursor, '\n', place - cursor) == NULL;
+                             memchr(text + cursor, '\n', (size_t)(place - cursor)) == NULL;
         is_there = is_there || cursor == place || is_last;
     }
     TEST_CHECK(is_there);
