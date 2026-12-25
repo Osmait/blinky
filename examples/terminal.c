@@ -2592,11 +2592,14 @@ static void wheel(app *self, bool is_up) {
 
 // A click, a drag or the wheel, as `ESC [ < button ; x ; y M`.
 static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool is_press) {
-    if (button == 64U || button == 65U) {
-        wheel(self, button == 64U);
+    // The first two bits are the button, and the three after them are Shift, Alt and Ctrl.
+    if ((button & 64U) != 0) {
+        const uint32_t side = button & 3U; // The last two are of a wheel that goes to the sides.
+        if (side < 2U) wheel(self, side == 0);
         return;
     }
-    if ((button & 3U) != 0 || y < 1U || y >= self->rows) return;
+    // From 128 on they are more buttons, which do nothing.
+    if (button >= 128U || (button & 3U) != 0 || y < 1U || y >= self->rows) return;
     if (!is_press) {
         self->is_dragging = false;
         return;

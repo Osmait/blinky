@@ -43,6 +43,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   stops reading is taken as lost, and the example no longer uses a whole processor until it ends.
 - The terminal example draws every row again after a change of size, also if the size is the one of before when it looks.
   What the terminal had cut stayed cut.
+- In the terminal example the wheel with Shift, Alt or Ctrl moves the screen. It was a click, which could select the text up to
+  the mouse, and the next letter took it away.
 - A long path hides nothing in the last line of the terminal example: it is cut at its start, and "Not saved" and "Cannot
   save" have their room first. It is so in the line of find too.
 - A row of the terminal example that takes the whole width shows its last letter. It was cleared after it was written.

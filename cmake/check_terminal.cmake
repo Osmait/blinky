@@ -134,6 +134,11 @@ show(open.c "int f(void) {\n    a();\n\n    b();\n}\nint c;" "${escape}[B${escap
 # A click on the arrow, and another one.
 show(click.c "int f(void) {\n    a();\n}\nint c;" "${escape}[<0;7;1M${escape}[<0;7;1m"
   "     1▸int f(void) { ⋯\n     3 }\n     4 int c;")
+# With Alt, with Ctrl and with Shift the wheel is still the wheel. 66 is to a side, and 128 another button.
+foreach(button 64 65 66 68 72 80 81 128)
+  drive(wheel_${button}.c "int a;\nint b;\nint c;" "${escape}[<${button};12;3MX${save}${quit}"
+    "Xint a;\nint b;\nint c;")
+endforeach()
 elseif(PART STREQUAL "copying")
 # Copying and pasting over the same selections changes nothing, whichever cursor was the first one.
 drive(copy_matches.txt "key=1\nkey=2\nkey=3\n"
