@@ -134,6 +134,20 @@ static void when_it_indents(void) {
     go_close(&self);
 }
 
+// What the person asked for needs one Tab if it is on the screen, which has five whole rows.
+static void the_edges_of_the_screen(void) {
+    static go_world self;
+    go_open(&self, view_world_lines(20));
+    TEST_CHECK(blk_view_scroll_set(self.world.view, 5U * WORLD_ROW, 0) == BLK_OK);
+    for (uint32_t line = 2; line < 12; line += 1) {
+        const uint64_t start = UINT64_C(4) * line;
+        offer(&self, line, start, start + 3U, "ten", BLK_OFFER_ASKED);
+        const bool is_seen = line >= 5 && line < 10;
+        TEST_CHECK(key(&self) == (is_seen ? BLK_KEY_ACCEPT : BLK_KEY_JUMP));
+    }
+    go_close(&self);
+}
+
 // `showCollapsed`, and an edit that is older than what was written.
 static void a_mark_until_one_goes(void) {
     static go_world self;
@@ -458,6 +472,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(two_tabs),
         TEST_CASE(when_it_indents),
+        TEST_CASE(the_edges_of_the_screen),
         TEST_CASE(a_mark_until_one_goes),
         TEST_CASE(a_place_and_a_label),
         TEST_CASE(how_they_end),

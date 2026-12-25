@@ -303,10 +303,10 @@ static void widths_that_are_missing(void) {
 static void with_colours(void) {
     static show_world self;
     show_open(&self, "let a = 1;\nlet b = 2;", 100);
-    const blk_grammar *grammar = blk_grammar_typescript();
+    const blk_grammar *const grammars[] = {blk_grammar_typescript(), blk_grammar_python()};
     const blk_allocator allocator = app_allocator(&self.world.memory);
     blk_languages *known = NULL;
-    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &known) == BLK_OK);
+    TEST_CHECK(blk_languages_create(&allocator, grammars, 2, &known) == BLK_OK);
     const blk_document_colours_options options = {.size = sizeof(options),
         .allocator = app_allocator(&self.world.memory),
         .languages = known,
@@ -327,9 +327,32 @@ static void with_colours(void) {
     TEST_CHECK(first->end == 5);
     const blk_frame frame = view_world_frame(&self.world);
     TEST_CHECK(first->type == frame.pieces[frame.rows[0].pieces].token);
+    // The same letters in another language, where `const` is no keyword.
+    const uint32_t keyword = first->type;
+    TEST_CHECK(blk_document_colours_language_set(colours, 1) == BLK_OK);
+    (void)view_world_frame(&self.world);
+    shown = show(&self, 0);
+    letters = box_of(&shown, BLK_BOX_TEXT);
+    TEST_CHECK(letters != NULL && letters->colours_count > 0);
+    TEST_CHECK(shown.colours[letters->colours_first].type != keyword);
     TEST_CHECK(blk_editor_colours_set(self.world.editor, NULL) == BLK_OK);
     blk_document_colours_destroy(colours);
     blk_languages_destroy(known);
+    show_close(&self);
+}
+
+// The new line would go over the one after it, which nobody wants if the cursor is there.
+static void a_cursor_under_the_new_lines(void) {
+    static show_world self;
+    show_open(&self, "one two\nthree\nfour\nfive", 40);
+    const uint32_t flags = BLK_SHOW_KEEPS_ROWS | BLK_SHOW_NOT_BESIDE;
+    static const uint64_t places[] = {0, 8, 14, 19}; // The start of each line.
+    for (uint32_t line = 0; line < 4; line += 1) {
+        view_world_cursor(&self.world, places[line]);
+        offer(&self, line + 1U, 0, 7, "none(two, 2)");
+        const uint32_t way = show(&self, flags).way;
+        TEST_CHECK(way == (line == 1 ? BLK_WAY_BESIDE : BLK_WAY_LINES));
+    }
     show_close(&self);
 }
 
@@ -395,6 +418,7 @@ int main(void) {
         TEST_CASE(in_a_fold),
         TEST_CASE(widths_that_are_missing),
         TEST_CASE(with_colours),
+        TEST_CASE(a_cursor_under_the_new_lines),
         TEST_CASE(what_is_refused),
         TEST_CASE(a_few_boxes),
     };
