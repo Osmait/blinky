@@ -90,6 +90,14 @@ drive(together.js "${many}" "${escape}[1;5Fhello(${save}${quit}" "${many}hello()
 drive(together_again.js "${many}" "${escape}[1;5Ff(g(h(${save}${quit}" "${many}f(g(h()))")
 # A file that no grammar is for, by its name nor by its first line, has no colours, and the rest is the same.
 drive(plain "one" "x${save}${quit}" "xone")
+# Each file goes on with the indentation that it has, and a new one with the one that its language needs.
+drive(Makefile "all:\n\t@echo a\n" "${escape}[B${escape}[F${enter}@echo b${save}${quit}" "all:\n\t@echo a\n\t@echo b\n")
+drive(new.mk "all: x" "${escape}[F${enter}${tab}y${save}${quit}" "all: x\n\ty")
+drive(tabs.go "package a\n" "${escape}[1;5F${tab}y${save}${quit}" "package a\n\ty")
+drive(two.txt "a\n  b\n  c\n    d\n" "${escape}[1;5F${tab}y${save}${quit}" "a\n  b\n  c\n    d\n  y")
+drive(blanks.txt "a" "${tab}${save}${quit}" "    a")
+# A tab is as wide as an indentation of the file.
+show(tab_width.txt "a\n  b\n  c\n    d\n\te" "" "     1▾a\n     2 │ b\n     3▾│ c\n     4 │ │ d\n     5 │ e")
 # Undo, and quitting without saving needs two keys.
 drive(undo.txt "a" "b${undo}c${quit}${quit}" "a")
 # More undo than what the example reserves at the start: none of it is forgotten.

@@ -14,6 +14,11 @@ them, and the folds are of one editor.
 This page names its language, TypeScript. For a file that a person opens, `blk_grammars_of_file` gives the grammars that it
 needs by its name and its first line, before any is loaded. The first one is its own, so its language is the number 0.
 
+The **indentation of the file** is of the settings of the editor, so an app asks for it after it makes the document and
+before the editor. `blk_text_guess_indentation` looks at the lines: the app gives what it uses for a new file, and gets the
+size of a tab, and whether the file has tabs. That is `tab_size` and `BLK_SETTING_TABS`. A file without any indentation yet
+says nothing, so the app starts from tabs for the languages that need them, as a Makefile, or Go.
+
 An app opens them in that order, and destroys them in the other one:
 
 ```c

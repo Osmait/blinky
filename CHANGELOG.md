@@ -37,6 +37,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The terminal example replaces all the matches however many they are, and says it when it cannot. With 10,000 of them in
   58 KB nothing was replaced, without a word. It also accepts a proposal that needs more room than the document has, and
   says how many matches got no cursor.
+- The terminal example goes on with the indentation of each file, and starts with tabs in a new Makefile or a new file of Go.
+  It always wrote four blanks, and a Makefile did not run any more.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

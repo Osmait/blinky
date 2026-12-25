@@ -61,7 +61,7 @@
 #define UNDO_BYTES_MAX 268435456U // Of one reserve for undo.
 #define EDITS_MIN 16384U          // Of one command, also in a small file: it may change every line.
 #define STEPS_LETTERS 1048576U    // Undo has an edit for each letter up to here, of 32 bytes.
-#define TAB_SIZE 4U
+#define TAB_SIZE 4U               // Of a file that does not say another one.
 #define COLOUR_LINES_WAITED 100000U // That a key may colour before it goes on without tokens.
 #define GUTTER 7U                   // The number of a line, and the arrow of a fold.
 #define GUTTER_BYTES 24U
@@ -236,6 +236,7 @@ typedef struct app {
     assist help;
     popup popup;
     uint32_t language;
+    uint32_t tab_size;
     uint32_t saved_content;
     blk_selection selections[CURSORS_MAX];
     uint32_t selections_count;
@@ -1361,7 +1362,7 @@ static void draw_blank(app *self, drawing *now, const char *ansi, mark behind) {
 static void draw_tab(app *self, drawing *now, bool is_shown, mark behind) {
     const blk_frame_row *row = &now->frame->rows[now->row];
     const uint64_t visible = row->width_before + now->column - row->start_width;
-    const uint64_t count = TAB_SIZE - (visible % TAB_SIZE);
+    const uint64_t count = self->tab_size - (visible % self->tab_size);
     for (uint64_t at = 0; at < count; at += 1) {
         if (is_shown && at == 0) {
             draw_cells(self, now, (const uint8_t *)"\xE2\x86\x92", 3, 1); // An arrow.
@@ -2596,6 +2597,24 @@ static uint32_t steps_of(const bytes *text, uint32_t edits_max) {
     return letters > 4U * edits_max ? letters : 4U * edits_max;
 }
 
+// The indentation that the file already has. A new one says nothing, and in these languages a line
+// that starts with blanks is wrong, or not as everybody writes it.
+static void indentation_read(app *self, blk_editor_settings *settings) {
+    static const char *const names[] = {"Makefile", "makefile", "GNUmakefile"};
+    const char *slash = strrchr(self->path, '/');
+    const char *name = slash == NULL ? self->path : &slash[1];
+    const char *end = strrchr(name, '.');
+    bool has_tabs = end != NULL && (strcmp(end, ".go") == 0 || strcmp(end, ".mk") == 0);
+    for (uint32_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
+        if (strcmp(name, names[index]) == 0) has_tabs = true;
+    }
+    uint32_t inserts_spaces = has_tabs ? 0U : 1U;
+    self->tab_size = TAB_SIZE;
+    blk_text_guess_indentation(app_text(self), &self->tab_size, &inserts_spaces);
+    settings->tab_size = self->tab_size;
+    if (inserts_spaces == 0) settings->flags |= BLK_SETTING_TABS;
+}
+
 static void app_open(app *self) {
     bytes text = {.data = NULL};
     if (!file_read(self->path, &text)) {
@@ -2622,12 +2641,13 @@ static void app_open(app *self) {
     }
     if (result != BLK_OK) fail("cannot make the document", result);
     self->saved_content = content_now(self);
-    const blk_editor_options options = {.size = sizeof(options),
+    blk_editor_options options = {.size = sizeof(options),
         .cursors_max = CURSORS_MAX,
         .edits_max = edits_max,
         .allocator = allocator,
         .document = self->document,
-        .settings = {.size = sizeof(blk_editor_settings), .tab_size = TAB_SIZE}};
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    indentation_read(self, &options.settings);
     result = blk_editor_create(&options, &self->editor);
     if (result != BLK_OK) fail("cannot make the editor", result);
     blk_editor_focus_set(self->editor, 1);
