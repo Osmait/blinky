@@ -1104,6 +1104,7 @@ static const option_row option_rows[] = {
     {"scroll", "scr=1", "1\n2\n3\n4\n5\n6\n7\n8\n9", "<C-d>", NULL, OPTION_DOES},
     {"tabstop", "ts=2", "a", ">>", NULL, OPTION_DOES},
     {"shiftwidth", "sw=2", "a", ">>", NULL, OPTION_DOES},
+    {"smarttab", "sta", "a", "i<Tab>", "set sw=2", OPTION_DOES},
     {"softtabstop", "sts=2", "a", "i<Tab>", NULL, OPTION_DOES},
     {"expandtab", "et", "a", ">>", NULL, OPTION_DOES},
     {"autoindent", "noai", "  a", "ob", NULL, OPTION_DOES},
@@ -1172,7 +1173,7 @@ static void every_option_shows_something(void) {
         TEST_CHECK(index < ROWS);
         names += 1;
     }
-    TEST_CHECK(names == 45);
+    TEST_CHECK(names == 46);
     uint32_t wrong = 0;
     for (uint32_t index = 0; index < ROWS; index += 1) {
         const option_row *row = &option_rows[index];

@@ -19,6 +19,7 @@ typedef struct grammar_inside {
 typedef struct grammar_first_lines {
     uint32_t javascript;
     uint32_t python;
+    uint32_t shell;
     uint32_t xml;
     uint32_t makefile;
 } grammar_first_lines;

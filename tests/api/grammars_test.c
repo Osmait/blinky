@@ -107,7 +107,8 @@ static void each_name_is_of_the_language_that_the_core_says(void) {
 static void each_first_line_is_of_the_language_that_the_core_says(void) {
     static const char *const parts[] = {"#!", "#!/", "/", " ", "\t", "\r", "python", "python3",
         "python3.13", "make", "node", "nodejs", "env", "usr", "bin", "-", ".", "_", "x", "9",
-        "\xC3\xA9", "<?xml", "<svg", "<!doctype", "svg", "<", "gmake", "PYTHON", "#"};
+        "\xC3\xA9", "<?xml", "<svg", "<!doctype", "svg", "<", "gmake", "PYTHON", "#", "sh", "bash",
+        "zsh", "csh"};
     static const char *const starts[] = {"#!", "#!/", "#! /", "<", "<!doctype", ""};
     loaded core;
     loaded_open(&core, all, all_count);

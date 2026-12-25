@@ -174,7 +174,7 @@ bool bk_vim_tilde(bk_vim_window *window, uint32_t count) {
     if (is_done) {
         window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, start + text.size));
         window->wants_again = true;
-        bk_vim_insert_goes_on(window, start + after);
+        bk_vim_insert_goes_on(window, start + text.size);
         // The end is the letter before the cursor, as `n_swapchar` leaves it.
         const bk_vim_place now = bk_vim_place_of(window, window->cursor);
         const uint32_t before = now.column > 0 ? bk_vim_letter_before(window, now) : 0U;

@@ -50,7 +50,7 @@ typedef struct lines_part {
 
 /// Keeps the piece that has a byte, from it on. False at the end of the text, or inside of a
 /// letter.
-static bool lines_read(const bk_vim_window *window, bk_vim_line_found *last, uint32_t at) {
+static bool lines_from(const bk_vim_window *window, bk_vim_line_found *last, uint32_t at) {
     const uint8_t *letters = NULL;
     uint64_t bytes = 0;
     BK_ASSERT(at <= last->text_size);
@@ -73,7 +73,7 @@ static void lines_go_on(const bk_vim_window *window, bk_vim_line_found *last) {
     last->start = last->end + 1U;
     uint32_t at = last->start;
     while (at < size) {
-        const bool is_read = lines_read(window, last, at);
+        const bool is_read = lines_from(window, last, at);
         BK_ASSERT(is_read);
         const uint32_t left = last->letters_end - at;
         const uint64_t found = bk_utf8_find_byte(
@@ -91,7 +91,7 @@ static bool lines_go_back(const bk_vim_window *window, bk_vim_line_found *last) 
     const uint32_t end = last->start - 1U;
     const uint32_t from = end > LINES_BACK_BYTES ? end - LINES_BACK_BYTES : 0U;
     const bool is_here = end >= last->letters_start && end <= last->letters_end;
-    if (!is_here && !lines_read(window, last, from)) return false;
+    if (!is_here && !lines_from(window, last, from)) return false;
     if (end < last->letters_start || end > last->letters_end) return false;
     const uint8_t *letters = last->letters;
     uint32_t start = end;

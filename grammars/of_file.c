@@ -77,11 +77,12 @@ static bool is_word_at(piece line, uint64_t at) {
 
 // The blanks of Unicode are not looked for, nor its ends of line: nobody writes them there.
 static bool is_blank_at(piece line, uint64_t at) {
-    return at < line.size && (line.text[at] == ' ' || (line.text[at] >= '\t' && line.text[at] <= '\r'));
+    return at < line.size &&
+           (line.text[at] == ' ' || (line.text[at] >= '\t' && line.text[at] <= '\r'));
 }
 
-// Whether a line has a whole word from a place on. `is_free` is for what only has to start there, and
-// `has_version` for one that may have a version glued to it, as `python3.13`.
+// Whether a line has a whole word from a place on. `is_free` is for what only has to start there,
+// and `has_version` for one that may have a version glued to it, as `python3.13`.
 static bool has_word(piece line, uint64_t from, const char *word, bool is_free, bool has_version) {
     uint32_t size = 0;
     while (word[size] != '\0') size += 1;
@@ -114,6 +115,14 @@ static bool is_xml(piece line) {
     return false;
 }
 
+static bool is_shell(piece line) {
+    static const char *const names[] = {"sh", "bash", "dash", "ksh", "zsh"};
+    for (uint32_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
+        if (has_word(line, 2, names[index], false, false)) return true;
+    }
+    return false;
+}
+
 // The last language of the list that knows the line, as the core does.
 static uint32_t find_by_line(piece line) {
     const bool is_script = has_at(line, 0, "#!", 2);
@@ -124,6 +133,7 @@ static uint32_t find_by_line(piece line) {
     }
     if (is_xml(line)) return bk_grammar_lines.xml;
     if (!is_script) return NONE;
+    if (is_shell(line)) return bk_grammar_lines.shell;
     if (has_at(line, 2, "/", 1) && has_word(line, 3, "python", false, true)) {
         return bk_grammar_lines.python;
     }

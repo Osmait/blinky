@@ -21,6 +21,14 @@ Monaco decides the behaviour. Each difference is here, with its reason and its t
 | How long it looks for a word | 150 ms | A number of steps | The same line has always the same answer | `language_test.c` |
 | JSON with more than 2,000 lists inside of each other | It has colours | That line has none, and the next ones go on as before it | The state of a line has a limit | `lexer_line_test.c` |
 | A line of less than 20,000 letters whose patterns try too many ways. The shortest ones that are known: 1,307 letters of a key with points in TOML (`a.ba.b…`), 1,989 of `{a:1,{a:1,…` in Less, 7,283 of `====…` in Swift, 8,200 of `#a#a…` in CSS and SCSS, and 13,115 of `====…` in reStructuredText | It has colours, after the time that it takes | That line has none, and the next ones go on as before it | Any call has to be short, and the core has no clock (`docs/budgets/monarch.md`) | `hostile_test.c` |
+| Shell after `\'`, `"a \" b"`, `$'it\'s'`, a here document with a quote in it, or quotes inside of `$( $( ) )` and `${ }` | Everything below is a string | Code again. The lines of a here document are a string up to its word, and what is inside of `$( )` has the colours of code | It is the rest of the file, with its brackets and its Enter, and an app cannot correct a grammar | `mends_test.c`. The changes are in `oracle/own/mends.mjs` |
+| Python after `f"""` of several lines, `'''it's \''' '''`, `f"{{"` or `f''` | Everything below is a string, or the next lines are | Code again. In `f"{a[1:2]}"` each bracket has its pair | The same | `mends_test.c` |
+| MySQL, Redis and Swift after a quote with `\` before it, in `'a\'b'`, `"a\"b"` or `"""a \""" """` | Everything below is a string | Code again | The same. The rule for it is there in two of them, after another one that takes the `\` | `mends_test.c` |
+| PostgreSQL after `E'a\'b'` or `$$it's$$` | Everything below is a string | Code again. A `$$` has the colours of the code inside, unless a quote stays open in its line | The same. Most of what is between `$$` is the code of a function | `mends_test.c` |
+| C and C++ after `#include NAME` | The lines below wait for a `<` or a `"` | Code | The same | `mends_test.c` |
+| JavaScript and TypeScript after `/^[^/:]+:\/*$/` | `/*` opens a comment | It is a regular expression up to its end. A lone backtick in the text of JSX still opens a string, as in Monaco | The same | `mends_test.c` |
+| `bash`, `zsh`, `console`, `tsx`, `jsx`, `golang`, `rs`, `cs`, `docker`, `jsonc`, `md`, `kt` and others as names of a language. `.bashrc`, `.zsh`, `Containerfile`, `.pyi`, `.ipp` and others as files, and `#!/bin/bash` as a first line | Nobody knows them | They are other names of `shell`, `typescript`, `javascript`… The table is in `oracle/own/mends.mjs` | It is what people write in the blocks of a README | `mends_test.c`, `grammars_test.c` |
+| The marks of a comment in a Dockerfile, Julia, Tcl, Liquid, FreeMarker, Visual Basic and MIPS | None, or some that are not a comment there, as `<-- -->` in FreeMarker and `/* */` in Visual Basic | `#`, `#= =#`, `{% comment %}`, `<#-- -->` and `[#-- --]`. None for several lines in Visual Basic and MIPS | The command did nothing, or wrote what does not compile | `mends_test.c` |
 | A text that is only `\r` | Two line breaks | One | It is one | `source_test.c` |
 | Enter on a line longer than `line_bytes_max` (or with one above it that the rules read) | The rules of the language read the whole line | The new line keeps the indentation of the line, as if the language said nothing | Lines are copied in one piece for the patterns, in memory that the editor has from the start | `indent_test.c` |
 | A letter typed on a line longer than `line_bytes_max` | The whole line is read to close a pair, to indent, and for electric brackets; its brackets count | The letter goes in as typed, and the line has no brackets | Lines are copied in one piece, in memory that the editor has from the start | `closing_test.c`, `brackets_test.c` |
@@ -200,12 +208,11 @@ them starts to work, so the list stays true.
 | Commands of `:` | E492 | `:put`, `:retab`, `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:earlier`, `:later`, `:startinsert`, `:abbreviate`, `:smagic`, `:changes`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd` |
 | Patterns | E383 | `\%Vab`, `a\%[b]`, `\%1lab`, `\%1cab`, `\%#ab`, `\(a\)\@>b`, `\Zab` |
 | Patterns | E486 | `[[=a=]]b`, `[[.a.]]b` |
-| Keys of Normal mode | The bell | `gq`, `gw`, `g@`, `!`, `zf`, `gf`, `gx`, `g-`, `g+`, `gR`, `gr`, `g;`, `g,`, `gh`, `zg`, `[m`, `]s`, `[*`, `[#` |
+| Operators | This operator | `g@j`, `zfj`, `zyj` |
+| Keys of Normal mode | The bell | `gf`, `gx`, `g-`, `g+`, `g;`, `g,`, `gh`, `zg`, `[m`, `]s`, `[*`, `[#` |
 | Registers | The bell | `"%`, `"#`, `"=` |
 
-After the bell, the keys that Vim would take with them do what they do alone: the `j` of `gqj` goes down.
-
-- In an insert, CTRL-G is not there, so its `u` is typed. CTRL-K puts no digraph: the two letters go in. CTRL-X completes nothing.
+- In an insert, CTRL-K puts no digraph: its two letters are taken, and nothing goes in. CTRL-X completes nothing.
 - The marks `A` to `Z` are the ones of the small letters: `mB` moves the mark `b`.
 - `:silent`, `:keepjumps`, `:keepmarks`, `:keeppatterns`, `:lockmarks` and `:noautocmd` may go before a command, and only that:
   the messages, the marks, the jumps and the last search are as without them. `:silent!` does not hide an error.

@@ -4,6 +4,14 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- Code of shell keeps its colours after `\'`, `\"`, a here document or quotes inside of `$( )`, and so does Python
+  after `f"""` of several lines. There, as in Monaco, everything below was a string, its brackets had no pairs and
+  Enter did not indent. The same with MySQL, PostgreSQL, Redis, Swift, C, C++, JavaScript and TypeScript in fewer
+  places. `docs/DIVERGENCES.md` has each one.
+- The blocks `bash`, `tsx`, `jsx`, `golang`, `docker` and others of Markdown have the colours and the comments of
+  their language. A script with `#!/bin/bash`, a `.bashrc`, a `Containerfile` and a `.pyi` have a language too.
+- The commands that comment a line work in a Dockerfile, in Julia, in Tcl and in Liquid. In FreeMarker they write
+  `<#-- -->` and not `<-- -->`, and in Visual Basic there is no `/* */`.
 - An anchor of a text of more than 2 GB could stay out of the text, after removing another one, the text where that one was,
   and then writing gigabytes before it.
 - `blk_document_create` answers `BLK_LIMIT_REACHED` for a text that cannot fit without reading it, and before it asks for

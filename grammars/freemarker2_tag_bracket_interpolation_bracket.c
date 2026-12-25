@@ -1,4 +1,4 @@
-// The grammar of freemarker2.tag-bracket.interpolation-bracket, of monaco-editor 0.57.0.
+// The grammar of freemarker2.tag-bracket.interpolation-bracket, of monaco-editor 0.57.0, with the changes of oracle/own/mends.mjs.
 // Written by oracle/grammars-write.mjs.
 #include "blinky_grammars.h"
 
@@ -12,7 +12,7 @@ static const uint32_t numbers[] = {
     5, 4, 2, 2, 5, 3, 2, 3, 2, 19, 26, 29, 4, 13, 9, 23, 4, 4, 4, 4, 4, 9, 29, 7, 33, 3096, 3089,
     6, 11, 54, 25, 6, 11, 6, 10, 10, 12, 22, 58, 2, 22, 23, 17, 31, 44, 35, 35, 39, 39, 32, 50,
     35, 39, 45, 34, 30, 40, 35, 1, 1, 27, 1, 1, 28, 1, 1, 33, 1, 1, 27, 45, 12, 1, 1, 153, 31, 4,
-    4, 12, 85, 190, 179, 29, 36, 52, 28, 0, 10, 12, 10, 11, 24, 21, 11, 75, 32, 11, 74, 43, 11,
+    3, 12, 85, 190, 179, 29, 36, 52, 28, 0, 10, 12, 10, 11, 24, 21, 11, 75, 32, 11, 74, 43, 11,
     88, 54, 10, 15, 64, 3, 42, 67, 3, 45, 70, 3, 37, 73, 2, 40, 75, 2, 31, 77, 2, 105, 79, 2, 18,
     81, 2, 107, 83, 8, 108, 91, 2, 109, 93, 3, 110, 96, 3, 111, 99, 2, 112, 101, 2, 113, 103, 7,
     114, 110, 2, 115, 112, 2, 116, 114, 2, 117, 116, 1, 118, 117, 3, 119, 120, 2, 120, 122, 2,
@@ -504,14 +504,14 @@ static const uint8_t text[] =
     "freemarker2<>delimiter.angle.freemarker2freemarker2.tag-bracket.interpolation-bracket.freema"
     "rker2\"'\\[#(?!(?:assign|flush|ftl|return|global|import|include|break|continue|local|nested|"
     "nt|setting|stop|t|lt|rt|fallback))([a-zA-Z_]+)([^/\\]]*(?!\\/)\\])[^\\[]*$^\\[\\/#([a-zA-Z_]"
-    "+)[\\r\\n\\t ]*\\]$\\[----\\]\n\015\t }]),.:;=(-?\\d*\\.\\d\\w*)|([^\\`\\~\\!\\@\\#\\$\\%\\^"
-    "\\&\\*\\(\\)\\-\\=\\+\\[\\{\\]\\}\\\\\\|\\;\\:\\'\\\"\\,\\.\\<\\>\\/\\?\\s]+)\\[#(?:attempt|"
-    "autoesc|autoEsc|compress|comment|escape|noescape|function|if|list|items|sep|macro|noparse|no"
-    "Parse|noautoesc|noAutoEsc|outputformat|switch|visit|recurse)([^/\\]]*(?!\\/)\\])[^\\[]*$\\["
-    "\\/#(?:attempt|autoesc|autoEsc|compress|comment|escape|noescape|function|if|list|items|sep|m"
-    "acro|noparse|noParse|noautoesc|noAutoEsc|outputformat|switch|visit|recurse)[\\r\\n\\t ]*>fre"
-    "emarker2 (bracket/bracket)apache freemarker2 (bracket/bracket)text/x-freemarker2.tag-bracket"
-    ".interpolation-bracket";
+    "+)[\\r\\n\\t ]*\\]$[#----]\n\015\t }]),.:;=(-?\\d*\\.\\d\\w*)|([^\\`\\~\\!\\@\\#\\$\\%\\^\\&"
+    "\\*\\(\\)\\-\\=\\+\\[\\{\\]\\}\\\\\\|\\;\\:\\'\\\"\\,\\.\\<\\>\\/\\?\\s]+)\\[#(?:attempt|aut"
+    "oesc|autoEsc|compress|comment|escape|noescape|function|if|list|items|sep|macro|noparse|noPar"
+    "se|noautoesc|noAutoEsc|outputformat|switch|visit|recurse)([^/\\]]*(?!\\/)\\])[^\\[]*$\\[\\/#"
+    "(?:attempt|autoesc|autoEsc|compress|comment|escape|noescape|function|if|list|items|sep|macro"
+    "|noparse|noParse|noautoesc|noAutoEsc|outputformat|switch|visit|recurse)[\\r\\n\\t ]*>freemar"
+    "ker2 (bracket/bracket)apache freemarker2 (bracket/bracket)text/x-freemarker2.tag-bracket.int"
+    "erpolation-bracket";
 
 const blk_grammar *blk_grammar_freemarker2_tag_bracket_interpolation_bracket(void) {
     static const blk_grammar grammar = {.size = sizeof(grammar),

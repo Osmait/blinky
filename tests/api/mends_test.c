@@ -1,0 +1,302 @@
+// What the grammars of Blinky have and the ones of Monaco do not: `oracle/own/mends.mjs`.
+#include "api/view_world.h"
+#include "blinky_grammars.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define GRAMMARS_MAX 128U
+#define LINES_MAX 8U
+#define TOKENS_MAX 64U
+
+static app_memory memory;
+static blk_languages *languages;
+static blk_lexer *lexer;
+
+static const uint8_t *letters(const char *text) {
+    return (const uint8_t *)text;
+}
+
+static uint32_t language_find(const char *name) {
+    uint32_t language = BLK_LANGUAGE_UNKNOWN;
+    const blk_result result = blk_language_find(languages, letters(name), strlen(name), &language);
+    if (result != BLK_OK) (void)printf("nobody knows %s\n", name);
+    TEST_CHECK(result == BLK_OK);
+    return language;
+}
+
+static bool is_language(uint32_t language, const char *name) {
+    return language == language_find(name);
+}
+
+// Colours -----------------------------------------------------------------------------------------
+
+typedef struct painted {
+    blk_token tokens[TOKENS_MAX];
+    blk_line_colours colours;
+} painted;
+
+static void paint(painted *self, uint32_t state, const char *line) {
+    self->colours = (blk_line_colours){.size = sizeof(self->colours),
+        .state = state,
+        .text_bytes = strlen(line),
+        .text = letters(line),
+        .tokens = self->tokens,
+        .tokens_max = TOKENS_MAX};
+    TEST_CHECK(blk_lexer_line(lexer, &self->colours) == BLK_OK);
+    TEST_CHECK(self->colours.outcome == BLK_COLOURS_GOOD);
+    TEST_CHECK(self->colours.is_cut == 0);
+}
+
+typedef struct piece_of_code {
+    const char *language;
+    const char *lines[LINES_MAX];
+} piece_of_code;
+
+static const piece_of_code pieces[] = {
+    {"shell", {"echo it\\'s"}},
+    {"shell", {"echo \"a \\\" b\""}},
+    {"shell", {"echo 'a'\\''b'"}},
+    {"shell", {"echo $'it\\'s' $\"a\\\"b\""}},
+    {"shell", {"cat <<EOF", "it's here", "EOF"}},
+    {"shell", {"cat <<-'E-1' | grep \"x\" > y", "\tit's $(", "\tE-1"}},
+    {"shell", {"cat << \"THE END\"", "", "it's", "THE END"}},
+    {"shell", {"cat <<\\X >y", "`", "X"}},
+    {"shell", {"a=$(cat <<EOF", "it's", "EOF", ")"}},
+    {"shell", {"cat <<<\"it's\"; cat <<< word"}},
+    {"shell", {"[ x$(f \"$(g)\" || true) = \"x$p\" ]"}},
+    {"shell", {"a=\"$(echo \"it's $(date \"+%Y\")\")\""}},
+    {"shell", {"a=\"`echo \"it's\"`\""}},
+    {"shell", {"a=$(b", "  (c)", ")"}},
+    {"shell", {"a=\"${x:-it's}\" b=${x%'}'} c=\"${x//\\\"/}\" d=\"${x:-\"it's\"}\" e=${x:-${y}}"}},
+    {"shell", {"a=$((1 << 2)); ((b <<= c, d = (4 << 1))); e=$((16#ff + 10#$x))"}},
+    {"python", {"q = f\"\"\"", "select {a} from {{b}} where c = 'd''", "\"\"\""}},
+    {"python", {"q = f'''", "it is \\''' {a[1:2]:>{b}}", "'''"}},
+    {"python", {"'''it's \\''' '''"}},
+    {"python", {"\"\"\"a \\\"\"\" \"\"\""}},
+    {"python", {"x = f\"{{\""}},
+    {"python", {"x = f''"}},
+    {"mysql", {"SELECT 'a\\'b', \"c\\\"d\", '\\\\';"}},
+    {"pgsql", {"SELECT E'a\\'b', 'c\\', 'd''e';"}},
+    {"pgsql", {"SELECT $$it's$$, $q$it's$q$;"}},
+    {"redis", {"SET a \"b\\\"c\" 'it\\'s'"}},
+    {"swift", {"let a = \"\"\"", "b \\\"\"\" c", "\"\"\""}},
+    {"c", {"#include FT_FREETYPE_H"}},
+    {"cpp", {"#include"}},
+    {"typescript", {"const a = /^[^/:]+:\\/*$/;"}},
+    {"javascript", {"const a = /[/]/g, b = c / d[1] / e;"}},
+};
+
+// The line after it is as it would be alone, and so is every one below.
+static void the_line_after_it_is_code_again(void) {
+    for (uint32_t index = 0; index < sizeof(pieces) / sizeof(pieces[0]); index += 1) {
+        const piece_of_code *code = &pieces[index];
+        uint32_t start = 0;
+        TEST_CHECK(blk_lexer_start(lexer, language_find(code->language), &start) == BLK_OK);
+        painted one = {.colours = {.state = start}};
+        for (uint32_t line = 0; line < LINES_MAX && code->lines[line] != NULL; line += 1) {
+            paint(&one, one.colours.state, code->lines[line]);
+        }
+        if (one.colours.state != start) {
+            (void)printf("%s: %s\n", code->language, code->lines[0]);
+        }
+        TEST_CHECK(one.colours.state == start);
+    }
+}
+
+static void type_is(const painted *line, uint32_t place, const char *expected) {
+    uint32_t token = 0;
+    while (token + 1U < line->colours.tokens_count && line->tokens[token + 1U].start <= place) {
+        token += 1;
+    }
+    const uint8_t *name = NULL;
+    uint64_t size = 0;
+    TEST_CHECK(blk_lexer_type(lexer, line->tokens[token].type, &name, &size) == BLK_OK);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(name, expected, size) == 0);
+}
+
+static void what_is_inside_has_its_colour(void) {
+    uint32_t start = 0;
+    TEST_CHECK(blk_lexer_start(lexer, language_find("shell"), &start) == BLK_OK);
+    painted line;
+    paint(&line, start, "cat <<EOF | if");
+    type_is(&line, 6, "string.heredoc.shell");
+    type_is(&line, 12, "keyword.shell");
+    paint(&line, line.colours.state, "if");
+    type_is(&line, 0, "string.heredoc.shell");
+    paint(&line, line.colours.state, " EOF");
+    type_is(&line, 1, "string.heredoc.shell");
+    paint(&line, line.colours.state, "EOF");
+    type_is(&line, 0, "string.heredoc.delimiter.shell");
+    paint(&line, start, "a=\"b $(if) c\"");
+    type_is(&line, 3, "string.shell");
+    type_is(&line, 7, "keyword.shell");
+    type_is(&line, 11, "string.shell");
+    // The code between two `$$` keeps its colours.
+    TEST_CHECK(blk_lexer_start(lexer, language_find("pgsql"), &start) == BLK_OK);
+    paint(&line, start, "AS $$ SELECT 'a' $$ AS");
+    type_is(&line, 6, "keyword.sql");
+    type_is(&line, 14, "string.sql");
+    type_is(&line, 20, "keyword.sql");
+    TEST_CHECK(blk_lexer_start(lexer, language_find("python"), &start) == BLK_OK);
+    paint(&line, start, "f\"\"\"{{a}} {b}");
+    type_is(&line, 5, "string.python");
+    type_is(&line, 11, "identifier.python");
+}
+
+// Names ------------------------------------------------------------------------------------------
+
+static void names_that_people_write(void) {
+    static const char *const names[][2] = {{"bash", "shell"}, {"zsh", "shell"},
+        {"console", "shell"}, {"shellscript", "shell"}, {"tsx", "typescript"},
+        {"typescriptreact", "typescript"}, {"jsx", "javascript"}, {"javascriptreact", "javascript"},
+        {"golang", "go"}, {"rs", "rust"}, {"cs", "csharp"}, {"docker", "dockerfile"},
+        {"jsonc", "json"}, {"md", "markdown"}, {"kt", "kotlin"}};
+    for (uint32_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
+        TEST_CHECK(is_language(language_find(names[index][0]), names[index][1]));
+    }
+}
+
+static void files_of_people(void) {
+    static const char *const files[][3] = {{"install", "#!/bin/bash", "shell"},
+        {"configure", "#! /bin/sh", "shell"}, {"tool", "#!/usr/bin/env zsh", "shell"},
+        {"tool", "#!/usr/bin/env python3", "python"}, {"/a/.bashrc", "", "shell"},
+        {".zshrc", "", "shell"}, {"a.zsh", "", "shell"}, {"Containerfile", "", "dockerfile"},
+        {"types.pyi", "", "python"}, {"a.ipp", "", "cpp"}, {"a.inl", "", "cpp"}};
+    for (uint32_t index = 0; index < sizeof(files) / sizeof(files[0]); index += 1) {
+        const char *const *file = files[index];
+        uint32_t language = BLK_LANGUAGE_UNKNOWN;
+        TEST_CHECK(blk_lexer_language_of_file(lexer, letters(file[0]), strlen(file[0]),
+                       letters(file[1]), strlen(file[1]), &language) == BLK_OK);
+        TEST_CHECK(is_language(language, file[2]));
+    }
+    uint32_t language = 0;
+    TEST_CHECK(blk_lexer_language_of_file(lexer, letters("a"), 1, letters("#!/bin/fish"), 11,
+                   &language) == BLK_NOTHING_TO_DO);
+}
+
+// Comments ---------------------------------------------------------------------------------------
+
+static void text_is(const view_world *world, const char *expected) {
+    char text[256];
+    uint64_t size = 0;
+    const blk_text *shown = blk_document_text(world->document);
+    TEST_CHECK(blk_text_read(shown, 0, (uint8_t *)text, sizeof(text), &size) == BLK_OK);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(text, expected, size) == 0);
+}
+
+static blk_result comment(view_world *world, uint32_t kind) {
+    const blk_editor_command command = {.size = sizeof(command), .kind = kind, .count = 1};
+    return blk_editor_do(world->editor, &command, NULL);
+}
+
+// One that has none is here because its language has none, or because nobody knows which one.
+static bool has_no_comments(uint32_t language) {
+    static const char *const names[] = {"csp", "plaintext", "redis", "restructuredtext"};
+    for (uint32_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
+        if (is_language(language, names[index])) return true;
+    }
+    return false;
+}
+
+static void every_language_has_a_comment(void) {
+    const blk_grammar *grammars[GRAMMARS_MAX];
+    const uint32_t count = blk_grammars_all(grammars, GRAMMARS_MAX);
+    static view_world world;
+    view_world_open(&world, "a", NULL);
+    for (uint32_t language = 0; language < count; language += 1) {
+        TEST_CHECK(blk_editor_language_set(world.editor, languages, language) == BLK_OK);
+        const blk_result result = comment(&world, BLK_DO_LINE_COMMENT);
+        TEST_CHECK(result == (has_no_comments(language) ? BLK_NOTHING_TO_DO : BLK_OK));
+        if (result == BLK_OK) TEST_CHECK(comment(&world, BLK_DO_LINE_COMMENT) == BLK_OK);
+        text_is(&world, "a");
+    }
+    TEST_CHECK(blk_editor_language_set(world.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    view_world_close(&world);
+}
+
+static void the_marks_are_the_ones_of_the_language(void) {
+    static const char *const marks[][3] = {{"dockerfile", "# a", ""}, {"tcl", "# a", ""},
+        {"julia", "# a", "#= a =#"},
+        {"liquid", "{% comment %} a {% endcomment %}", "{% comment %} a {% endcomment %}"},
+        {"freemarker2", "<#-- a -->", "<#-- a -->"},
+        {"freemarker2.tag-angle.interpolation-dollar", "<#-- a -->", "<#-- a -->"},
+        {"freemarker2.tag-bracket.interpolation-dollar", "[#-- a --]", "[#-- a --]"},
+        {"vb", "' a", ""}, {"mips", "# a", ""}};
+    static const uint32_t kinds[] = {BLK_DO_LINE_COMMENT, BLK_DO_BLOCK_COMMENT};
+    for (uint32_t index = 0; index < sizeof(marks) / sizeof(marks[0]); index += 1) {
+        for (uint32_t kind = 0; kind < 2; kind += 1) {
+            static view_world world;
+            view_world_open(&world, "a", NULL);
+            const blk_selection all = {0, 1};
+            TEST_CHECK(blk_editor_select(world.editor, &all, 1, NULL) == BLK_OK);
+            const uint32_t language = language_find(marks[index][0]);
+            TEST_CHECK(blk_editor_language_set(world.editor, languages, language) == BLK_OK);
+            const char *expected = marks[index][kind + 1U];
+            const bool has = expected[0] != '\0';
+            TEST_CHECK(comment(&world, kinds[kind]) == (has ? BLK_OK : BLK_NOTHING_TO_DO));
+            text_is(&world, has ? expected : "a");
+            TEST_CHECK(blk_editor_language_set(world.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+            view_world_close(&world);
+        }
+    }
+}
+
+static void a_block_of_markdown(void) {
+    static const char *const blocks[][3] = {{"```bash\n", "a", "# a"}, {"```tsx\n", "a", "// a"},
+        {"```docker\n", "a", "# a"}, {"```golang\n", "a", "// a"}};
+    for (uint32_t index = 0; index < sizeof(blocks) / sizeof(blocks[0]); index += 1) {
+        char text[64];
+        (void)snprintf(text, sizeof(text), "%s%s\n```\n", blocks[index][0], blocks[index][1]);
+        static view_world world;
+        view_world_open(&world, text, NULL);
+        const blk_document_colours_options options = {.size = sizeof(options),
+            .language = language_find("markdown"),
+            .allocator = app_allocator(&memory),
+            .languages = languages,
+            .document = world.document};
+        blk_document_colours *colours = NULL;
+        TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_OK);
+        TEST_CHECK(blk_document_colours_run(colours, 10) == 1);
+        TEST_CHECK(blk_editor_language_set(world.editor, languages, options.language) == BLK_OK);
+        TEST_CHECK(blk_editor_colours_set(world.editor, colours) == BLK_OK);
+        view_world_cursor(&world, strlen(blocks[index][0]));
+        TEST_CHECK(comment(&world, BLK_DO_LINE_COMMENT) == BLK_OK);
+        (void)snprintf(text, sizeof(text), "%s%s\n```\n", blocks[index][0], blocks[index][2]);
+        text_is(&world, text);
+        TEST_CHECK(blk_editor_colours_set(world.editor, NULL) == BLK_OK);
+        blk_document_colours_destroy(colours);
+        TEST_CHECK(blk_editor_language_set(world.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+        view_world_close(&world);
+    }
+}
+
+int main(void) {
+    const blk_grammar *grammars[GRAMMARS_MAX];
+    const uint32_t count = blk_grammars_all(grammars, GRAMMARS_MAX);
+    TEST_CHECK(count <= GRAMMARS_MAX);
+    const blk_allocator allocator = app_allocator(&memory);
+    TEST_CHECK(blk_languages_create(&allocator, grammars, count, &languages) == BLK_OK);
+    TEST_CHECK(blk_lexer_create(&allocator, languages, &lexer) == BLK_OK);
+    static const test_case cases[] = {
+        TEST_CASE(the_line_after_it_is_code_again),
+        TEST_CASE(what_is_inside_has_its_colour),
+        TEST_CASE(names_that_people_write),
+        TEST_CASE(files_of_people),
+        TEST_CASE(every_language_has_a_comment),
+        TEST_CASE(the_marks_are_the_ones_of_the_language),
+        TEST_CASE(a_block_of_markdown),
+    };
+    const int result = test_run(cases, sizeof(cases) / sizeof(cases[0]));
+    blk_lexer_destroy(lexer);
+    blk_languages_destroy(languages);
+    TEST_CHECK(memory.alive == 0);
+    return result;
+}

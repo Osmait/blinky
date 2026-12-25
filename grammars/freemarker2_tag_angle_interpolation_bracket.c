@@ -1,4 +1,4 @@
-// The grammar of freemarker2.tag-angle.interpolation-bracket, of monaco-editor 0.57.0.
+// The grammar of freemarker2.tag-angle.interpolation-bracket, of monaco-editor 0.57.0, with the changes of oracle/own/mends.mjs.
 // Written by oracle/grammars-write.mjs.
 #include "blinky_grammars.h"
 
@@ -11,7 +11,7 @@ static const uint32_t numbers[] = {
     29, 4, 26, 18, 3, 26, 3, 40, 18, 16, 24, 61, 21, 22, 197, 22, 2, 5, 1, 1, 1, 1, 21, 3074, 10,
     5, 4, 2, 2, 5, 3, 2, 3, 2, 19, 24, 27, 4, 13, 21, 4, 4, 4, 4, 4, 9, 29, 7, 31, 3096, 3088, 6,
     11, 54, 25, 6, 11, 6, 10, 10, 12, 22, 56, 2, 22, 21, 16, 29, 42, 33, 33, 37, 37, 30, 48, 33,
-    37, 43, 32, 28, 38, 33, 1, 1, 27, 1, 1, 28, 1, 1, 33, 1, 1, 27, 43, 12, 1, 1, 149, 29, 3, 3,
+    37, 43, 32, 28, 38, 33, 1, 1, 27, 1, 1, 28, 1, 1, 33, 1, 1, 27, 43, 12, 1, 1, 149, 29, 4, 3,
     12, 85, 186, 178, 27, 34, 50, 28, 0, 10, 12, 10, 11, 24, 21, 11, 75, 32, 11, 74, 43, 11, 87,
     54, 10, 15, 64, 3, 41, 67, 3, 44, 70, 3, 36, 73, 2, 39, 75, 2, 31, 77, 2, 104, 79, 2, 18, 81,
     2, 106, 83, 8, 107, 91, 2, 108, 93, 3, 109, 96, 3, 110, 99, 2, 111, 101, 2, 112, 103, 7, 113,
@@ -499,7 +499,7 @@ static const uint8_t text[] =
     "elimiter.curly.freemarker2[]delimiter.square.freemarker2()delimiter.parenthesis.freemarker2<"
     ">delimiter.angle.freemarker2freemarker2.tag-angle.interpolation-bracket.freemarker2\"'<#(?!("
     "?:assign|flush|ftl|return|global|import|include|break|continue|local|nested|nt|setting|stop|"
-    "t|lt|rt|fallback))([a-zA-Z_]+)([^/>]*(?!\\/)>)[^<]*$^<\\/#([a-zA-Z_]+)[\\r\\n\\t ]*>$<---->"
+    "t|lt|rt|fallback))([a-zA-Z_]+)([^/>]*(?!\\/)>)[^<]*$^<\\/#([a-zA-Z_]+)[\\r\\n\\t ]*>$<#---->"
     "\n\015\t }]),.:;=(-?\\d*\\.\\d\\w*)|([^\\`\\~\\!\\@\\#\\$\\%\\^\\&\\*\\(\\)\\-\\=\\+\\[\\{\\"
     "]\\}\\\\\\|\\;\\:\\'\\\"\\,\\.\\<\\>\\/\\?\\s]+)<#(?:attempt|autoesc|autoEsc|compress|commen"
     "t|escape|noescape|function|if|list|items|sep|macro|noparse|noParse|noautoesc|noAutoEsc|outpu"

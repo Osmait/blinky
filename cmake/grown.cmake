@@ -68,5 +68,14 @@ endforeach()
 foreach(part IN ITEMS answers module notebooks proposals question sync)
   blinky_grown_test(lsp_${part}_test)
 endforeach()
-blinky_grown_test(vim_full_test)
-blinky_grown_test(vim_module_test)
+# These two are slow. They run in parts too.
+blinky_grown_program(vim_full_test)
+blinky_grown_program(vim_module_test)
+foreach(part RANGE 3)
+  add_test(NAME grown_vim_full_test_${part} COMMAND grown_vim_full_test ${part})
+  add_test(NAME grown_vim_module_test_${part} COMMAND grown_vim_module_test)
+  set_tests_properties(grown_vim_full_test_${part} PROPERTIES TIMEOUT 120
+    ENVIRONMENT "${sanitizer_environment}")
+  set_tests_properties(grown_vim_module_test_${part} PROPERTIES TIMEOUT 120
+    ENVIRONMENT "BLINKY_TEST_CASES=${part}/4;${sanitizer_environment}")
+endforeach()

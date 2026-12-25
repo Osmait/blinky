@@ -25,6 +25,9 @@ const grammar_file bk_grammar_files[] = {
     {".hpp", 4, 0, 9}, // cpp
     {".hh", 3, 0, 9}, // cpp
     {".hxx", 4, 0, 9}, // cpp
+    {".ipp", 4, 0, 9}, // cpp
+    {".inl", 4, 0, 9}, // cpp
+    {".tpp", 4, 0, 9}, // cpp
     {".cs", 3, 0, 10}, // csharp
     {".csx", 4, 0, 10}, // csharp
     {".cake", 5, 0, 10}, // csharp
@@ -35,6 +38,7 @@ const grammar_file bk_grammar_files[] = {
     {".dart", 5, 0, 14}, // dart
     {".dockerfile", 11, 0, 15}, // dockerfile
     {"dockerfile", 10, 1, 15}, // dockerfile
+    {"containerfile", 13, 1, 15}, // dockerfile
     {".ecl", 4, 0, 16}, // ecl
     {".ex", 3, 0, 17}, // elixir
     {".exs", 4, 0, 17}, // elixir
@@ -134,6 +138,7 @@ const grammar_file bk_grammar_files[] = {
     {".cpy", 4, 0, 59}, // python
     {".gyp", 4, 0, 59}, // python
     {".gypi", 5, 0, 59}, // python
+    {".pyi", 4, 0, 59}, // python
     {".qs", 3, 0, 60}, // qsharp
     {".r", 2, 0, 61}, // r
     {".rhistory", 9, 0, 61}, // r
@@ -163,6 +168,17 @@ const grammar_file bk_grammar_files[] = {
     {".scss", 5, 0, 71}, // scss
     {".sh", 3, 0, 72}, // shell
     {".bash", 5, 0, 72}, // shell
+    {".zsh", 4, 0, 72}, // shell
+    {".ksh", 4, 0, 72}, // shell
+    {".bashrc", 7, 1, 72}, // shell
+    {".bash_profile", 13, 1, 72}, // shell
+    {".bash_aliases", 13, 1, 72}, // shell
+    {".bash_logout", 12, 1, 72}, // shell
+    {".profile", 8, 1, 72}, // shell
+    {".zshrc", 6, 1, 72}, // shell
+    {".zshenv", 7, 1, 72}, // shell
+    {".zprofile", 9, 1, 72}, // shell
+    {".kshrc", 6, 1, 72}, // shell
     {".sol", 4, 0, 73}, // sol
     {".aes", 4, 0, 74}, // aes
     {".rq", 3, 0, 75}, // sparql
@@ -287,6 +303,7 @@ const uint32_t bk_grammars_open_count = sizeof(bk_grammars_open) / sizeof(bk_gra
 const grammar_first_lines bk_grammar_lines = {
     .javascript = 34,
     .python = 59,
+    .shell = 72,
     .xml = 87,
     .makefile = 91,
 };
