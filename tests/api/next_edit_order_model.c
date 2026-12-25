@@ -180,6 +180,12 @@ static uint32_t kind_in_mirror(uint32_t kind) {
     return kind == BLK_BOX_ARROW ? BLK_BOX_ARROW_FROM_RIGHT : kind;
 }
 
+// Whether a text starts with a letter. It may end before the letter does.
+static bool letter_is(const uint8_t *text, uint32_t text_bytes, const char *letter) {
+    const uint32_t bytes = (uint32_t)strlen(letter);
+    return bytes <= text_bytes && memcmp(text, letter, bytes) == 0;
+}
+
 // The letters of a box, by their number in the alphabet.
 static bool letters_are_same(const painter *left, const painter *right,
     const blk_next_edit_box *one, const blk_next_edit_box *other) {
@@ -187,14 +193,12 @@ static bool letters_are_same(const painter *left, const painter *right,
     uint32_t at = 0;
     while (at < one->text_bytes) {
         const uint8_t *letter = &left->shown.text[one->text + at];
+        const uint32_t rest = one->text_bytes - at;
         uint32_t kind = 0;
-        while (kind < MIRROR_LETTERS && memcmp(greek[kind], letter, strlen(greek[kind])) != 0) {
-            kind += 1U;
-        }
+        while (kind < MIRROR_LETTERS && !letter_is(letter, rest, greek[kind])) kind += 1U;
         TEST_CHECK(kind < MIRROR_LETTERS);
-        const uint32_t bytes = (uint32_t)strlen(hebrew[kind]);
-        if (memcmp(&right->shown.text[other->text + at], hebrew[kind], bytes) != 0) return false;
-        at += bytes;
+        if (!letter_is(&right->shown.text[other->text + at], rest, hebrew[kind])) return false;
+        at += (uint32_t)strlen(hebrew[kind]);
     }
     return true;
 }
