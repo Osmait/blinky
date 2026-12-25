@@ -58,6 +58,11 @@ bool bk_bidi_bracket_find(uint32_t point, bk_bidi_bracket *bracket) {
     uint32_t high = sizeof(unicode_bidi_brackets) / sizeof(unicode_bidi_brackets[0]);
     BK_ASSERT(bracket != NULL);
     BK_ASSERT(unicode_bidi_brackets[low][0] == '(');
+    // Almost every letter that is asked for is a blank or a sign of code.
+    if (point < 0x80U && ((point & 0x5FU) < 0x5BU || (point & 0x5FU) > 0x5DU) && point != '(' &&
+        point != ')') {
+        return false;
+    }
     while (low < high) {
         const uint32_t middle = low + ((high - low) / 2U);
         const uint32_t *found = unicode_bidi_brackets[middle];
@@ -144,11 +149,21 @@ static bk_bidi_class shown_class(uint32_t point, bk_bidi_class kind) {
     return point < ' ' && point != '\t' ? BK_BIDI_ON : kind;
 }
 
+// A letter of the text, which is well formed. The short ones are read here, as this is what takes
+// the most time.
+static uint32_t point_at(const uint8_t *text) {
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(!bk_utf8_is_tail(text[0]));
+    if (text[0] < 0x80U) return text[0];
+    if (text[0] < 0xE0U) return ((text[0] & 0x1FU) << 6U) | (text[1] & 0x3FU);
+    return bk_utf8_point(text);
+}
+
 // The class that the letter at a byte had at the start.
 static bk_bidi_class class_first(const bk_bidi *own, uint32_t at) {
     BK_ASSERT(at < own->bytes);
     BK_ASSERT(!bk_utf8_is_tail(own->text[at]));
-    const uint32_t point = bk_utf8_point(&own->text[at]);
+    const uint32_t point = point_at(&own->text[at]);
     const bk_bidi_class kind = bk_bidi_classify(point);
     return own->is_control_shown ? shown_class(point, kind) : kind;
 }
@@ -171,8 +186,16 @@ static void classes_read(bk_bidi *own, uint32_t start, uint32_t end) {
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= own->bytes);
     for (uint32_t at = start; at < end; at += 1) {
-        const bool is_tail = bk_utf8_is_tail(own->text[at]);
-        own->classes[at] = (uint8_t)(is_tail ? BK_BIDI_BN : class_first(own, at));
+        if (bk_utf8_is_tail(own->text[at])) {
+            own->classes[at] = BK_BIDI_BN;
+            continue;
+        }
+        const bk_bidi_class kind = class_first(own, at);
+        own->classes[at] = (uint8_t)kind;
+        own->seen |= CLASS_BIT(kind);
+        if (kind != BK_BIDI_ON || own->has_brackets) continue;
+        bk_bidi_bracket found;
+        own->has_brackets = bk_bidi_bracket_find(point_at(&own->text[at]), &found);
     }
 }
 
@@ -183,6 +206,8 @@ void bk_bidi_open(bk_bidi *own, const uint8_t *text, uint32_t bytes, bool is_con
     own->bytes = bytes;
     own->is_control_shown = is_control_shown;
     own->has_cuts = false;
+    own->has_brackets = false;
+    own->seen = 0;
     classes_read(own, 0, bytes);
 }
 
@@ -499,7 +524,7 @@ static bool brackets_find(const sequence *all) {
     for (uint32_t at = all->first; at != NONE; at = own->links[at]) {
         if (class_now(own, at) != BK_BIDI_ON) continue;
         bk_bidi_bracket found;
-        if (!bk_bidi_bracket_find(bk_utf8_point(&own->text[at]), &found)) continue;
+        if (!bk_bidi_bracket_find(point_at(&own->text[at]), &found)) continue;
         if (found.is_open) {
             if (depth == PAIRS_MAX) return has_pairs;
             open[depth].key = found.key;
@@ -587,13 +612,17 @@ static void neutrals_resolve(const sequence *all) {
     BK_ASSERT(first == NONE);
 }
 
+// Each step is only for some classes, and most lines have few of them.
 static void sequence_resolve(const sequence *all) {
-    BK_ASSERT(all->own != NULL);
+    const uint32_t separators = CLASS_BIT(BK_BIDI_ES) | CLASS_BIT(BK_BIDI_ET) |
+                                CLASS_BIT(BK_BIDI_CS);
+    const uint32_t seen = all->own->seen;
     BK_ASSERT(all->first < all->own->bytes);
-    weak_marks(all);
-    weak_separators(all);
-    weak_rest(all);
-    if (brackets_find(all)) brackets_resolve(all);
+    BK_ASSERT(seen != 0);
+    if ((seen & (CLASS_BIT(BK_BIDI_NSM) | CLASS_BIT(BK_BIDI_AL))) != 0) weak_marks(all);
+    if ((seen & separators) != 0) weak_separators(all);
+    if ((seen & (separators | CLASS_BIT(BK_BIDI_EN))) != 0) weak_rest(all);
+    if (all->own->has_brackets && brackets_find(all)) brackets_resolve(all);
     neutrals_resolve(all);
 }
 
@@ -701,6 +730,7 @@ static void part_resolve(bk_bidi *own, uint32_t start, uint32_t end, uint32_t ba
 static void separators_reset(bk_bidi *own) {
     uint32_t blanks = NONE; // Where they start.
     BK_ASSERT(own->base <= 1U);
+    if ((own->seen & (CLASS_BIT(BK_BIDI_S) | CLASS_BIT(BK_BIDI_B))) == 0) return;
     for (uint32_t at = 0; at < own->bytes; at += 1) {
         const bk_bidi_class kind = bk_utf8_is_tail(own->text[at]) ? BK_BIDI_BN
                                                                   : class_first(own, at);

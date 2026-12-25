@@ -59,6 +59,8 @@ typedef struct bk_bidi {
     uint32_t base;
     bool is_control_shown;
     bool has_cuts;
+    bool has_brackets;
+    uint32_t seen; // The classes that its letters had at the start, a bit for each one.
 } bk_bidi;
 
 bk_bidi_class bk_bidi_classify(uint32_t point);

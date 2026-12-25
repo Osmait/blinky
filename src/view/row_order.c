@@ -283,12 +283,12 @@ static uint64_t run_right(const bk_row_order *own, uint32_t run) {
 // with the last one.
 static void row_runs_find(bk_row_order *own, bool *is_rough) {
     const bk_row_letters letters = row_letters(own);
-    const uint32_t first = row_start(own);
+    const uint8_t *levels = &own->bidi.levels[row_start(own)];
     bk_row_near near = {.is_there = false};
     uint32_t last = UINT32_MAX;
     own->runs_count = 0;
     for (uint32_t at = 0; at < own->bytes; at += 1) {
-        const uint32_t level = bk_bidi_level(&own->bidi, first + at);
+        const uint32_t level = levels[at];
         if (level == last) continue;
         const uint64_t before = bk_row_width_near(&letters, at, &near, is_rough);
         // What is joined to a letter is painted with it, whatever its level is.
@@ -302,7 +302,7 @@ static void row_runs_find(bk_row_order *own, bool *is_rough) {
         own->runs[0] = (bk_row_order_run){.before = own->row.start_width};
         own->runs_count = 1;
     }
-    own->end = bk_row_width(&letters, is_rough);
+    own->end = bk_row_width_rest(&letters, &near, is_rough);
     BK_ASSERT(own->runs[0].before <= own->end);
 }
 

@@ -71,6 +71,9 @@ uint64_t bk_row_width_near(
 /// Where all of it ends, also what has no letters.
 uint64_t bk_row_width(const bk_row_letters *letters, bool *is_rough);
 
+/// The same, and it only measures from the last question of the same row.
+uint64_t bk_row_width_rest(const bk_row_letters *letters, const bk_row_near *near, bool *is_rough);
+
 /// The place between two letters that is closest to a width.
 uint32_t bk_row_at_width(const bk_row_letters *letters, uint64_t width, bool *is_rough);
 
