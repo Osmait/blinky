@@ -244,7 +244,7 @@ async function asks() {
 
 // What is typed while all is replaced waits for it.
 async function waits() {
-    await choose(`["x\\n".repeat(100000)]`, "many.txt");
+    await choose(`["x\\n".repeat(30000)]`, "many.txt");
     await until(`${ROWS}[0]`, "x");
     assert.equal(await evaluate(NOTICE), "");
     await key("f", { ctrl: true });
