@@ -1745,7 +1745,10 @@ blk_result blk_view_widths_set(
 // Forgets all of them: another font.
 void blk_view_widths_clear(blk_view *view);
 
-// Moves the screen. Past the end is the end. BLK_NEEDS_WIDTHS if some width is missing.
+// Moves the screen. Past the end is the end, but what was asked is kept: if more text comes, the
+// screen goes after it for that long, and with UINT64_MAX for always. To stay where it is, an app
+// that adds a turn of the wheel asks for no more than `height` of the view less the one of the
+// screen. BLK_NEEDS_WIDTHS if some width is missing.
 blk_result blk_view_scroll_set(blk_view *view, uint64_t top, uint64_t left);
 
 // After a frame: a row that the app painted is so wide, in pixels, because it has letters with a

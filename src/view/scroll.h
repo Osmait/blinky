@@ -93,7 +93,8 @@ void bk_scroll_widest_set(bk_scroll *scroll, uint32_t widest);
 uint64_t bk_scroll_height(const bk_scroll *scroll);
 uint32_t bk_scroll_width(const bk_scroll *scroll);
 
-/// Where the screen starts. Past the end is the end, and it stays there if more text comes.
+/// Where the screen starts. Past the end is the end, but what was asked is kept: if more text
+/// comes, the screen goes after it for that long.
 uint64_t bk_scroll_top(bk_scroll *scroll);
 void bk_scroll_top_set(bk_scroll *scroll, uint64_t top);
 uint32_t bk_scroll_left(const bk_scroll *scroll);

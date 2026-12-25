@@ -2645,7 +2645,11 @@ static void wheel(app *self, bool is_up) {
     blk_view_info info = {.size = sizeof(info)};
     while (blk_view_info_get(self->view, &info) == BLK_NEEDS_WIDTHS) widths_give(self);
     const uint64_t before = info.scroll_top > 3U ? info.scroll_top - 3U : 0;
-    const uint64_t top = is_up ? before : info.scroll_top + 3U;
+    // No more than to the end. The rest would be kept, and the screen would go after a new line.
+    const uint64_t screen = self->rows - 1U;
+    const uint64_t last = info.height > screen ? info.height - screen : 0;
+    const uint64_t after = info.scroll_top + 3U < last ? info.scroll_top + 3U : last;
+    const uint64_t top = is_up ? before : after;
     while (blk_view_scroll_set(self->view, top, info.scroll_left) == BLK_NEEDS_WIDTHS) {
         widths_give(self);
     }
