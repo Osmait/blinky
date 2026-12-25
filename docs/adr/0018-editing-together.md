@@ -1,6 +1,6 @@
-# 0016: Editing together is a structure that joins by itself
+# 0018: Editing together is a structure that joins by itself
 
-- Status: proposed on December 25, 2026. The owner has not looked at it yet
+- Status: accepted on December 25, 2026
 - Plan: `docs/FUTURE.md`, before version 1.0
 
 ## Context

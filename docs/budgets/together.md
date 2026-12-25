@@ -1,7 +1,7 @@
 # Editing together
 
 Several people in one document at the same time. It is a module, `together`, a library of its own, `blinky_together`,
-with its header `include/blinky_together.h`. ADR 0016 says why it is a structure that joins by itself, with the numbers.
+with its header `include/blinky_together.h`. ADR 0018 says why it is a structure that joins by itself, with the numbers.
 
 It never reads or writes by itself: bytes in, bytes out. The app has the network. Any one that takes bytes from one
 person to the others is good, and it may delay them, repeat them or change their order. Nobody has to put them in order,
