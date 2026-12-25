@@ -41,4 +41,5 @@ typedef enum bk_limit {
     BK_LIMIT_SNIPPET_TEXT,
     BK_LIMIT_SNIPPET_EDITS,
     BK_LIMIT_OTHER_EDITS,
+    BK_LIMIT_AUTHOR,
 } bk_limit;

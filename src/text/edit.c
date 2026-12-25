@@ -9,6 +9,7 @@
 #include "base/units.h"
 #include "text/anchors.h"
 #include "text/append.h"
+#include "text/author.h"
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
@@ -118,6 +119,16 @@ void bk_document_gather(bk_document *document, bool is_gathering) {
 }
 
 // Records ----------------------------------------------------------------------------------------
+
+// What was removed goes away for good, and its nodes are free for the next change.
+static void removed_forget(bk_document *document, const edit_removed *removed) {
+    bk_tree_nodes *nodes = &document->nodes;
+    BK_ASSERT(removed->tree == BK_TREE_NONE || removed->run.count == 0);
+    bk_removed_drop(document, &removed->run, removed->tree);
+    while (document->dying.root != BK_TREE_NONE) (void)bk_dying_step(document);
+    while (nodes->pending_first != BK_TREE_NONE) bk_tree_nodes_reclaim(nodes, 64);
+    BK_ASSERT(nodes->count_free <= nodes->count_total);
+}
 
 // The only piece that was removed, if it fits in a record.
 static bool removed_is_piece(
@@ -352,6 +363,7 @@ static bk_result batch_check(
         if (!source.is_valid) return BK_INVALID;
         end_before = edit->end;
         bytes += bk_source_count(&source);
+        room->deleted_bytes += edit->end - edit->start;
         room->changes += edit_is_empty(&clean) ? 0U : 1U;
     }
     BK_ASSERT(room->changes <= batch->count);
@@ -538,6 +550,34 @@ static uint32_t records_kept(const bk_document *document, bool continues, bool f
     return kept;
 }
 
+// With an author, what goes out of the text is not kept here, so nothing is forgotten to have room.
+// `room` has all that the command writes, and what comes after it.
+static bk_result author_room(bk_document *document, const bk_edit_batch *batch, const bk_room *room,
+    const bk_room *more, bk_answer *answer) {
+    BK_ASSERT(room->changes > 0);
+    BK_ASSERT(more->changes <= room->changes);
+    if (!batch->of_others) {
+        const bk_result result = bk_author_fits(document, batch->edits, batch->count, more->changes,
+            more->text_bytes, more->deleted_bytes);
+        if (result != BK_OK) {
+            answer->limit = BK_LIMIT_AUTHOR;
+            return result;
+        }
+        const bool is_empty = room->changes == more->changes;
+        uint32_t records = is_empty ? 0U : bk_author_records(document, batch->continues);
+        // The ones that come next forget nothing either.
+        if (!batch->forgets) records += more->changes;
+        const uint32_t kept = records_kept(document, batch->continues, batch->forgets);
+        if (records > document->history.count_max - kept) {
+            answer->limit = BK_LIMIT_UNDO_STEPS;
+            return BK_LIMIT_REACHED;
+        }
+    }
+    const bk_room needed = {
+        .text_bytes = room->text_bytes, .changes = room->changes, .more = room->more};
+    return bk_room_make(document, &needed, answer);
+}
+
 // Makes room for the command, and for what `room` already has. `count` is how many of its edits
 // change something, and without any there is nothing to do.
 static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, bk_room *room,
@@ -547,6 +587,7 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
     *answer = (bk_answer){.missing_bytes = 0};
     *count = 0;
     if (document->is_locked) return BK_BUSY;
+    if (batch->of_others && !bk_author_is_on(document)) return BK_INVALID;
     const bk_room more = *room;
     *room = (bk_room){.more = more.more, .continues = batch->continues, .forgets = batch->forgets};
     const bk_result checked = batch_check(document, batch, room);
@@ -562,6 +603,7 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
     }
     room->changes += more.changes;
     room->text_bytes += more.text_bytes;
+    if (bk_author_is_on(document)) return author_room(document, batch, room, &more, answer);
     // Making room moves what was deleted, and then a record may not go on where it did.
     const uint32_t kept = records_kept(document, batch->continues, batch->forgets);
     // The ones that come next forget nothing either.
@@ -605,6 +647,9 @@ void bk_document_edits_count(
     BK_ASSERT(!all->is_history);
     BK_ASSERT(all->changes <= UINT32_MAX - count);
     const trees_count trees = edits_trees(document, edits, count);
+    for (uint32_t index = 0; index < count; index += 1) {
+        all->deleted_bytes += edits[index].end - edits[index].start;
+    }
     all->changes += count;
     all->records += count;
     all->trees += trees.now;
@@ -625,9 +670,53 @@ bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_a
     bk_room room = *all;
     room.trees_moved = trees_moved(
         document, (trees_count){.now = all->trees, .most = all->trees_moved});
+    if (bk_author_is_on(document)) {
+        const bk_result fits = bk_author_fits(
+            document, NULL, 0, all->changes, all->text_bytes, all->deleted_bytes);
+        if (fits != BK_OK) {
+            answer->limit = BK_LIMIT_AUTHOR;
+            return fits;
+        }
+        room = (bk_room){.text_bytes = all->text_bytes, .changes = all->changes, .more = all->more};
+    }
     const bk_result result = bk_room_make(document, &room, answer);
     if (result == BK_OK) document->edits_ready = all->more + 1U;
     return result;
+}
+
+// The same as below with an author, who keeps what goes out. Nothing can fail.
+static void author_edit(bk_document *document, const bk_edit_batch *batch, bk_answer *answer) {
+    BK_ASSERT(bk_author_is_on(document));
+    BK_ASSERT(batch->count > 0);
+    if (!batch->of_others) {
+        bk_history_forget_redo(&document->history);
+        bk_room_make_records(document, bk_author_records(document, batch->continues), answer);
+    }
+    change_begin(document);
+    bk_record opened = {.tag = batch->tag};
+    if (!batch->continues) opened.flags = BK_RECORD_OPENS;
+    edit_line_end done = {.byte = UINT64_MAX};
+    bk_tree_sums known = {.of = {0}};
+    for (uint32_t step = batch->count; step > 0; step -= 1) {
+        blk_edit edit = batch->edits[step - 1U];
+        if (!batch->is_clean) edit.text_bytes = edit_text_bytes(document, &edit, &done);
+        if (edit_is_empty(&edit)) continue;
+        if (step > 1 && document->newline_is_pair) {
+            done.is_line_end = line_ends_at(document, &done, edit.start);
+            done.byte = edit.start;
+        }
+        if (!batch->of_others) {
+            const bk_source source = bk_source_open(edit.text, edit.text_bytes);
+            bk_author_change(document, &edit, bk_source_count(&source), opened);
+            opened.flags = 0;
+        }
+        edit_removed removed;
+        known = edit_apply(document, &edit, &known, &removed).start;
+        removed_forget(document, &removed);
+    }
+    bk_followers_finish(document);
+    if (batch->of_others) bk_author_others(document);
+    if (!batch->of_others) document->is_group_open = true;
 }
 
 bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk_answer *answer) {
@@ -639,6 +728,11 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
     BK_ASSERT(room.changes == count);
 
     // From here on nothing can fail.
+    if (bk_author_is_on(document)) {
+        author_edit(document, batch, answer);
+        answer->is_almost_full = bk_room_is_almost_full(document);
+        return BK_OK;
+    }
     bk_history_forget_redo(&document->history);
     bk_room_make_records(document, batch_records(document, batch, count), answer);
     change_begin(document);
@@ -742,16 +836,6 @@ bk_result bk_document_newline_set(
 
 // Undo and redo ----------------------------------------------------------------------------------
 
-// What was removed goes away for good, and its nodes are free for the next change.
-static void removed_forget(bk_document *document, const edit_removed *removed) {
-    bk_tree_nodes *nodes = &document->nodes;
-    BK_ASSERT(removed->tree == BK_TREE_NONE || removed->run.count == 0);
-    bk_removed_drop(document, &removed->run, removed->tree);
-    while (document->dying.root != BK_TREE_NONE) (void)bk_dying_step(document);
-    while (nodes->pending_first != BK_TREE_NONE) bk_tree_nodes_reclaim(nodes, 64);
-    BK_ASSERT(nodes->count_free <= nodes->count_total);
-}
-
 // What the record has changes its place with what is in the text. If it does not keep that, the
 // record is of no use any more. `known` is where the last one starts, as in `edit_apply`.
 static void record_swap(bk_document *document, uint32_t index, bool keeps, bk_tree_sums *known) {
@@ -766,6 +850,7 @@ static void record_swap(bk_document *document, uint32_t index, bool keeps, bk_tr
         record->slot = is_pair ? 1U : 0U;
         return;
     }
+    if ((record->flags & BK_RECORD_AUTHOR) != 0) return; // Somebody else did it already.
     const bk_reader reader = bk_document_reader(document);
     bk_change change = {.start = bk_reader_place_from(&reader, (bk_byte){record->at}, known)};
     const bk_byte end = {record->at + record->inserted_bytes};
@@ -894,6 +979,50 @@ static bk_result records_room(
     return bk_room_make(document, &room, answer);
 }
 
+// The author has no room to undo, or the text of the document has not.
+static bk_limit author_limit(const bk_answer *answer) {
+    return answer->missing_bytes > 0 ? BK_LIMIT_TEXT : BK_LIMIT_AUTHOR;
+}
+
+// Undo and redo with an author, who writes them with commands of their own.
+static bk_result author_go(
+    bk_document *document, uint32_t count, uint32_t flags, bk_answer *answer) {
+    bk_history *history = &document->history;
+    const bool is_redo = (flags & BK_AUTHOR_REDO) != 0;
+    const uint32_t content = document->content;
+    const uint64_t version = document->version;
+    BK_ASSERT(count > 0);
+    const bool gathers = !document->is_gathering;
+    if (gathers) bk_document_gather(document, true);
+    const bk_result result = bk_author_undo(document, count, flags, &answer->missing_bytes);
+    // It is one more version, also if the others left nothing to change in the text.
+    if (result == BK_OK && document->version == version) change_begin(document);
+    if (gathers) bk_document_gather(document, false);
+    if (result != BK_OK) {
+        BK_ASSERT(document->version == version);
+        answer->limit = author_limit(answer);
+        return result;
+    }
+    answer->missing_bytes = 0;
+    document->content = content;
+    if (is_redo) answer->tag = bk_history_at(history, history->undo_count)->tag;
+    bk_tree_sums known = {.of = {0}};
+    for (uint32_t step = 0; step < count; step += 1) {
+        const uint32_t index = is_redo ? history->undo_count : history->undo_count - 1U;
+        record_swap(document, index, true, &known);
+        if (is_redo) bk_history_go_on(history);
+        if (!is_redo) bk_history_go_back(history);
+    }
+    if (!is_redo) answer->tag = bk_history_at(history, history->undo_count)->tag;
+    // The text of that number did not have what the others wrote since then.
+    if (document->content < document->authorship.content) {
+        document->content = bk_document_content_next(document);
+    }
+    document->authorship.goes_on = false;
+    document->is_group_open = false;
+    return BK_OK;
+}
+
 bk_result bk_document_undo_room(bk_document *document, bool is_redo, bk_answer *answer) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(answer != NULL);
@@ -903,6 +1032,13 @@ bk_result bk_document_undo_room(bk_document *document, bool is_redo, bk_answer *
     const uint32_t count = is_redo ? bk_history_redo_group(history)
                                    : bk_history_undo_group(history);
     if (count == 0) return BK_NOTHING_TO_DO;
+    if (bk_author_is_on(document)) {
+        const uint32_t flags = BK_AUTHOR_ONLY_ROOM | (is_redo ? BK_AUTHOR_REDO : 0U);
+        const bk_result asked = bk_author_undo(document, count, flags, &answer->missing_bytes);
+        if (asked == BK_OK) answer->missing_bytes = 0;
+        if (asked != BK_OK) answer->limit = author_limit(answer);
+        return asked;
+    }
     const uint32_t first = is_redo ? history->undo_count : history->undo_count - count;
     document->edits_ready = 0;
     // Undo that has to forget something to be redone goes back without redo, and that is not room.
@@ -921,6 +1057,7 @@ bk_result bk_document_undo(bk_document *document, bk_answer *answer) {
     bk_history *history = &document->history;
     const uint32_t count = bk_history_undo_group(history);
     if (count == 0) return BK_NOTHING_TO_DO;
+    if (bk_author_is_on(document)) return author_go(document, count, 0, answer);
     // The older steps are worth more than being able to redo this one. And the text of before is
     // worth more than all of them.
     static const records_may turns[] = {{.keep = true}, {.keep = false}, {.forget = true}};
@@ -958,6 +1095,7 @@ bk_result bk_document_redo(bk_document *document, bk_answer *answer) {
     bk_history *history = &document->history;
     const uint32_t count = bk_history_redo_group(history);
     if (count == 0) return BK_NOTHING_TO_DO;
+    if (bk_author_is_on(document)) return author_go(document, count, BK_AUTHOR_REDO, answer);
     const records_may may = {.keep = true, .forget = true};
     const bk_result result = records_room(document, history->undo_count, count, may, answer);
     if (result != BK_OK) return result;

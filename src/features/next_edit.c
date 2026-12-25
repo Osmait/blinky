@@ -38,6 +38,7 @@ void bk_next_edit_clear(bk_next_edit *self) {
     self->count = 0;
     self->text_bytes = 0;
     self->is_typed = false;
+    self->is_lost = false;
 }
 
 static bool ends_in_break(bk_name text) {
@@ -179,6 +180,7 @@ void bk_next_edit_follow(
         const bk_edit_piece_fate fate = bk_edit_piece_follow(&self->pieces[index], reader, change);
         if (fate == BK_EDIT_PIECE_LOST) {
             bk_next_edit_clear(self);
+            self->is_lost = true;
             return;
         }
         if (fate == BK_EDIT_PIECE_NEARER) self->is_typed = true;

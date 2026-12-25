@@ -38,9 +38,17 @@ Versions 0.x may break the API. Each one says how to move to it.
   `BLK_NEXT_WIDTHS` or nothing more), and changes the command to what is left of it.
 - `blk_editor_edit` writes edits of the app or of a server through an editor: one step of undo, which gives back the cursors
   that there were.
+- **New library**, unstable: `blinky_together`, for several people in one document. It joins what they write, whatever comes
+  late or in another order, with undo of only one's own and the cursors of the others. `docs/guide/together.md` shows it. The
+  core has the door that it uses: `blk_document_author_set` and `BLK_COMMAND_OF_OTHERS`.
 - LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
   with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
   protocol does not have comes to the app.
+- `blk_next_edit_show` says how to paint an edit that a source suggests away from the cursor, with the rules of Monaco: its
+  letters in the row, word by word, under the old lines or beside them, and in a small window if it is out of the screen.
+  `blk_next_edit_key` says whether Tab goes there or accepts, `blk_next_edit_reject` is Escape, and `blk_next_edit_end_get`
+  tells how each one ended. All of it is under `BLK_UNSTABLE`. `blk_next_edit_set` refuses the `id` UINT32_MAX, as the header
+  said.
 - `blk_view_widths_set` changes nothing if one letter is wrong or if there is no room for all of them. The ones before it had
   their width.
 - A suggested edit (`blk_next_edit_set`) takes some 22 ms at most, and not 90. In exchange, one where 100 lines change is

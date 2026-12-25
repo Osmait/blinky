@@ -214,12 +214,12 @@ const byName = [
 	['suggestWidgetModel.test.ts', /./, '5b', 'ported', 'By hand in tests/api/suggestions_test.c'],
 	['renameSymbolProcessor.test.ts', /./, '5b', 'ported', 'By hand in tests/features/rename_guess_test.c'],
 	['inlineEdits.test.ts', /Inline Edit$|^Inline Edit (Is|Stays)/, '5b', 'ported', 'By hand in tests/api/next_edit_test.c'],
-	// How they are painted, their menus and their telemetry.
+	['inlineEditsDeletionView.test.ts', /./, '5b', 'ported', 'By hand in tests/api/next_edit_show_test.c'],
+	['inlineCompletions/test/browser/layout.test.ts', /./, '5b', 'ported', 'By hand in tests/features/far_place_test.c, and places_replay'],
+	['longDistanceWidgetPlacement.test.ts', /./, '5b', 'ported', 'By hand in tests/features/far_place_test.c, and places_replay'],
+	['inlineCompletions/test/browser/scrollToReveal.test.ts', /./, '5b', 'ported', 'By hand in tests/features/far_place_test.c, and places_replay'],
+	// The box of a rename, fonts, the DOM of ghost text, colours of the debug tool and telemetry.
 	['inlineEdits.test.ts', /./, 'app'],
-	['inlineEditsDeletionView.test.ts', /./, 'app'],
-	['inlineCompletions/test/browser/layout.test.ts', /./, 'app'],
-	['longDistanceWidgetPlacement.test.ts', /./, 'app'],
-	['inlineCompletions/test/browser/scrollToReveal.test.ts', /./, 'app'],
 	['ghostTextView.test.ts', /./, 'app'],
 	['inlineCompletions/test/browser/graph.test.ts', /./, 'app'],
 	['editKind.test.ts', /./, 'app'],
@@ -512,7 +512,7 @@ const done = {
 	documentSymbols: ['src/features/outline.h', 'outline_test, api_outline_test'],
 	gotoError: ['src/features/problems.h', 'problems_test, api_outline_test'],
 	parameterHints: ['src/features/signatures.h', 'signatures_test, api_signatures_test'],
-	inlineCompletions: ['src/features/suggestions.h', 'suggestions_test, suggestion_accept_test, ghost_text_test, next_edit_test, rename_guess_test, api_suggestions_test, api_next_edit_test, suggestions_replay, ghosts_replay'],
+	inlineCompletions: ['src/features/suggestions.h', 'suggestions_test, suggestion_accept_test, ghost_text_test, next_edit_test, edit_look_test, edit_lines_test, edit_life_test, edit_boxes_test, far_place_test, rename_guess_test, api_suggestions_test, api_next_edit_test, api_next_edit_go_test, api_next_edit_show_test, suggestions_replay, ghosts_replay, looks_replay, places_replay'],
 	codeAction: ['src/features/actions.h', 'actions_test, api_actions_test'],
 	gotoSymbol: ['src/features/references.h', 'references_test, api_actions_test'],
 	rename: ['include/blinky.h', 'api_hinting_test, api_document_test, links_test'],
@@ -569,7 +569,7 @@ optionDone.inlayHints = ['src/features/hint_labels.h', 'hint_labels_test, hint_p
 optionDone.codeLens = ['src/view/near.h', 'near_test, api_hinting_test'];
 optionDone.parameterHints = ['src/features/signatures.h', 'signatures_test, api_signatures_test'];
 optionDone.renameOnType = ['src/edit/links.h', 'links_test'];
-optionDone.inlineSuggest = ['src/features/suggestions.h', 'suggestions_test, api_suggestions_test, api_next_edit_test, suggestions_replay'];
+optionDone.inlineSuggest = ['src/features/suggestions.h', 'suggestions_test, api_suggestions_test, api_next_edit_test, api_next_edit_show_test, suggestions_replay'];
 optionDone.links = ['src/language/addresses.h', 'addresses_test, api_scan_test'];
 optionDone.doubleClickSelectsBlock = ['src/language/block_at.h', 'block_at_test'];
 optionDone.smartSelect = ['src/language/grow.h', 'grow_test, api_growing_test'];

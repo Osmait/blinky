@@ -26,6 +26,7 @@
     STRUCT(document_info, reserved_bytes, 32)                                                      \
     STRUCT(command, tag, 24)                                                                       \
     STRUCT(answer, is_almost_full, 24)                                                             \
+    STRUCT(author, undo, 40)                                                                       \
     STRUCT(save, byte, 24)                                                                         \
     STRUCT(search_options, end, 56)                                                                \
     STRUCT(grammar, text_bytes, 32)                                                                \
@@ -81,8 +82,11 @@
     STRUCT(signatures_state, unit, 48)                                                             \
     STRUCT(suggestions_options, reserved, 64)                                                      \
     STRUCT(suggestions_state, parts, 32)                                                           \
-    STRUCT(next_edit_options, reserved_more, 56)                                                   \
+    STRUCT(next_edit_options, lines_bytes_max, 64)                                                 \
     STRUCT(next_edit_state, is_typed, 24)                                                          \
+    STRUCT(offer, label, 56)                                                                       \
+    WITH_HOLE(next_edit_shown, is_first, 72)                                                       \
+    STRUCT(next_edit_end, reserved, 32)                                                            \
     STRUCT(rename_guess, reserved, 72)                                                             \
     STRUCT(echoes_options, looks, 112)                                                             \
     WITH_HOLE(diff_options, allocator, 40)                                                         \

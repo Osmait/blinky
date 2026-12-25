@@ -19,6 +19,9 @@ typedef struct bk_edit_batch {
     bool continues; // It is undone together with the one before it.
     bool forgets;   // It may forget the oldest undo to have room, as a key has to.
     bool is_clean;  // `bk_edits_clean` has seen them.
+    // It is not of this person: undo does not know it, and what can be done again stays. Only with
+    // somebody who keeps what this person does: `text/author.h`.
+    bool of_others;
 } bk_edit_batch;
 
 /// A carriage return before the end of a line is half of a break of two bytes, as servers of the

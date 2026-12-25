@@ -521,3 +521,26 @@ bool bk_colours_inserting(
     if (type != BK_NAME_NONE) *kind = bk_code_kind_of(bk_lexer_name(&colours->lexer, type));
     return true;
 }
+
+uint32_t bk_colours_loose(
+    bk_colours *colours, uint32_t *state, bk_name text, const bk_token **first) {
+    bk_lexer *lexer = &colours->lexer;
+    BK_ASSERT(first != NULL);
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    // As in `bk_colours_state`, a line without that state is plain.
+    *first = &colours_plain;
+    if (*state == BK_LEXER_NONE || colours->language == BK_INDEX_NONE) return 1;
+    BK_ASSERT(*state < lexer->lines_table.count_top);
+    const bk_line_text line = {.text = text.text,
+        .size_bytes = text.size <= BK_LINE_BYTES_MAX ? text.size : BK_LINE_BYTES_MAX + 1U,
+        .has_newline = true};
+    const uint32_t language = lexer->stacks[lexer->lines[*state].stack].language;
+    bk_line_colours made = {.tokens = colours->raw, .tokens_max = colours->limits.tokens_max};
+    bk_lexer_colour(lexer, language, *state, &line, &made);
+    *state = made.state;
+    // `tokens` has not the ones of a line of the text any more.
+    const uint32_t count = colours_tokens(colours, &made);
+    *first = colours->tokens;
+    BK_ASSERT(count > 0);
+    return count;
+}

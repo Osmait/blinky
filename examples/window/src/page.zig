@@ -174,6 +174,7 @@ pub const Page = struct {
             .close_file => page.close_file(context),
             .go_back => if (page.data.files.go_back()) page.show_file(context),
             .vim => page.flip_vim(context),
+            .guesses => page.flip_guesses(context),
         }
         context.notify();
     }
@@ -225,6 +226,15 @@ pub const Page = struct {
         if (wrong) |line| {
             page.say("Line {d} of the settings of Vim is wrong", .{line});
         } else page.say("{s}", .{if (files.vim == null) "The usual keys" else "The keys of Vim"});
+    }
+
+    fn flip_guesses(page: *Page, context: *Context) void {
+        const files = page.data.files;
+        files.flip_guesses() catch |failure| return page.say("Cannot suggest changes: {t}", .{failure});
+        page.say("{s}", .{if (files.has_guesses) "The last change is suggested in other places" else "Nothing is suggested"});
+        var code = context.lease(page.state.code) orelse return;
+        defer code.release();
+        code.context.notify();
     }
 
     /// What Vim asks of the window.

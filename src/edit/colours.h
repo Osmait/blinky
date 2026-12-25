@@ -10,6 +10,7 @@
 #include "rules/language.h"
 #include "rules/lexer.h"
 #include "rules/lexer_line.h"
+#include "rules/names.h"
 #include "text/document.h"
 
 #include <stdbool.h>
@@ -124,3 +125,10 @@ bk_colours_sure bk_colours_state(bk_colours *colours, uint32_t line, uint32_t *s
 /// False as `bk_colours_line`.
 bool bk_colours_inserting(
     bk_colours *colours, const bk_tokens_need *need, uint32_t *lines, uint32_t *kind);
+
+/// The tokens of a line that is not in the text, as one that somebody suggests, from the state
+/// before it. How many there are, at least one, valid until the next call. `*state` is the one
+/// after it. If the lexer has no room for that state, the line has no colours: nothing is forgotten
+/// for a line that may never be written.
+uint32_t bk_colours_loose(
+    bk_colours *colours, uint32_t *state, bk_name text, const bk_token **first);

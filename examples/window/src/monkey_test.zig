@@ -78,6 +78,21 @@ const Monkey = struct {
         }
     }
 
+    /// A letter more in the word that is there, some time for the source, and what somebody does then.
+    fn guess(monkey: *Monkey) !void {
+        const stage = &monkey.own.stage;
+        try monkey.stay_inside();
+        try stage.write(if (monkey.has_vim) "ax" else "x");
+        try stage.wait();
+        for (0..monkey.random.uintLessThan(u32, 4)) |_| {
+            const strokes = [_]@TypeOf(gpuzi.testing.stroke("tab")){
+                gpuzi.testing.stroke("tab"),    gpuzi.testing.stroke("tab"),    gpuzi.testing.stroke("tab"),
+                gpuzi.testing.stroke("escape"), gpuzi.testing.stroke("ctrl+z"),
+            };
+            try monkey.press(strokes[monkey.random.uintLessThan(usize, strokes.len)]);
+        }
+    }
+
     fn type_phrase(monkey: *Monkey) !void {
         const text = phrases[monkey.random.uintLessThan(usize, phrases.len)];
         note("{s}", .{text});
@@ -161,11 +176,15 @@ fn undo_all(model: *Model, name: []const u8) !void {
 }
 
 test "whatever the keys and the mouse do" {
-    try play(false);
+    try play(false, false);
+}
+
+test "whatever the keys and the mouse do, while changes are suggested" {
+    try play(false, true);
 }
 
 test "whatever the keys of Vim and the mouse do" {
-    try play(true);
+    try play(true, true);
 }
 
 /// The last things that were done, for when the library stops the program.
@@ -191,7 +210,7 @@ fn tell_last() void {
     std.debug.print("\n", .{});
 }
 
-fn play(has_vim: bool) !void {
+fn play(has_vim: bool, has_guesses: bool) !void {
     c.blk_failure_handler_set(tell_failure, null);
     defer c.blk_failure_handler_set(null, null);
     var prng: std.Random.DefaultPrng = .init(options.seed);
@@ -206,9 +225,11 @@ fn play(has_vim: bool) !void {
     defer std.process.setCurrentDir(io, before) catch unreachable;
     for (texts) |one| try monkey.own.show(one[0]);
     if (has_vim) try monkey.own.start_vim();
+    if (has_guesses) try monkey.own.stage.start_guesses();
     monkey.has_vim = has_vim;
     for (0..options.steps) |index| {
-        monkey.step() catch |wrong| {
+        const done = if (has_guesses and index % 8 == 7) monkey.guess() else monkey.step();
+        done catch |wrong| {
             std.debug.print("{t} in step {d} of the seed {d}, with Vim: {}\nafter", .{ wrong, index, options.seed, has_vim });
             tell_last();
             return wrong;

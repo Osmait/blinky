@@ -795,8 +795,7 @@ uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copi
 
 _Static_assert((uint32_t)BK_LIMIT_TEXT == BLK_FULL_TEXT, "a limit is the one of the app");
 _Static_assert((uint32_t)BK_LIMIT_FIND == BLK_FULL_FIND, "a limit is the one of the app");
-_Static_assert(
-    (uint32_t)BK_LIMIT_OTHER_EDITS == BLK_FULL_OTHER_EDITS, "a limit is the one of the app");
+_Static_assert((uint32_t)BK_LIMIT_AUTHOR == BLK_FULL_AUTHOR, "a limit is the one of the app");
 
 static blk_result editor_answer_check(const blk_editor_answer *answer) {
     return answer == NULL ? BLK_OK : bk_app_editor_answer_fits(answer);

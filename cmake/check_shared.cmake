@@ -21,7 +21,8 @@ foreach(line IN LISTS lines)
   endif()
   list(APPEND shown "${name}")
 endforeach()
-foreach(header IN ITEMS include/blinky.h include/blinky_lsp.h include/blinky_vim.h
+foreach(header IN ITEMS include/blinky.h include/blinky_lsp.h
+    include/blinky_together.h include/blinky_vim.h
     grammars/blinky_grammars.h)
   file(READ "${CMAKE_CURRENT_LIST_DIR}/../${header}" text)
   string(REGEX MATCHALL "\n[a-z][a-z0-9_ ]*[ *]blk_[a-z0-9_]+\\(" functions "${text}")

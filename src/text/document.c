@@ -11,6 +11,7 @@
 #include "blinky.h"
 #include "text/anchors.h"
 #include "text/append.h"
+#include "text/author.h"
 #include "text/blocks.h"
 #include "text/growers.h"
 #include "text/history.h"
@@ -207,6 +208,7 @@ bk_result bk_document_destroy(bk_document *document) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(document->regions_count > 0);
     if (document->followers.count > 0 || bk_users_has_any(&document->users)) return BK_BUSY;
+    if (bk_author_is_on(document)) return BK_BUSY;
     (void)bk_snapshots_collect(document);
     if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return BK_BUSY;
     document_release(document);

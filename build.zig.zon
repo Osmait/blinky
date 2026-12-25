@@ -12,6 +12,7 @@
         "grammars",
         "include",
         "modules/lsp",
+        "modules/together",
         "modules/vim",
         "src",
     },
