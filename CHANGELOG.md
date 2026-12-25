@@ -21,6 +21,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
   with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
   protocol does not have comes to the app.
+- `BLK_DOCUMENT_REFUSES_UNDO`, with `BLK_UNSTABLE`: a document whose undo and redo do nothing, in its editors too, for an app
+  that has an undo of its own.
 - `blk_view_widths_set` changes nothing if one letter is wrong or if there is no room for all of them. The ones before it had
   their width.
 - A suggested edit (`blk_next_edit_set`) takes some 22 ms at most, and not 90. In exchange, one where 100 lines change is

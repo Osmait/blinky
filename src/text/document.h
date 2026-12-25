@@ -94,6 +94,7 @@ typedef struct bk_document_options {
     const uint8_t *text; // Copied. It may be NULL if there is none.
     uint64_t text_bytes;
     bool replaces_invalid; // What is not UTF-8 becomes U+FFFD. If not, it is refused.
+    bool refuses_undo;     // As the one of the document.
 } bk_document_options;
 
 struct bk_document {
@@ -117,6 +118,7 @@ struct bk_document {
     bool newline_is_mixed;  // The file had more than one kind.
     bool has_mark;          // The file started with a byte order mark.
     bool is_group_open;     // `text/edit.h` says what it is.
+    bool refuses_undo;      // To the app. The core may take out what it did itself.
     bool is_locked;         // An editor is in the middle of a sequence: `bk_document_lock`.
 
     // Of the last command. If it made several edits (`bk_document_gather`), the ones of the last

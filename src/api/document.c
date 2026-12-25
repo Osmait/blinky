@@ -35,7 +35,8 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
     blk_document_options own;
     const blk_result known = bk_app_document_options_read(&own, options);
     if (known != BLK_OK) return known;
-    if ((own.flags & ~BLK_DOCUMENT_REPLACES_INVALID) != 0) return BLK_UNSUPPORTED;
+    if ((own.flags & ~(BLK_DOCUMENT_REPLACES_INVALID | BLK_DOCUMENT_REFUSES_UNDO)) != 0)
+        return BLK_UNSUPPORTED;
     if (own.reserved != 0) return BLK_UNSUPPORTED;
     if (own.text == NULL && own.text_bytes > 0) return BLK_INVALID;
     const bk_document_options inside = {
@@ -48,6 +49,7 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
         .text = own.text,
         .text_bytes = own.text_bytes,
         .replaces_invalid = (own.flags & BLK_DOCUMENT_REPLACES_INVALID) != 0,
+        .refuses_undo = (own.flags & BLK_DOCUMENT_REFUSES_UNDO) != 0,
     };
     bk_document *created = NULL;
     const bk_result result = bk_document_create(&inside, &created);
@@ -84,8 +86,8 @@ blk_result blk_document_info_get(const blk_document *document, blk_document_info
         .content = inside->content,
         .has_mark = inside->has_mark ? 1U : 0U,
         .newline_mixed = inside->newline_is_mixed ? 1U : 0U,
-        .can_undo = bk_history_has_undo(&inside->history) ? 1U : 0U,
-        .can_redo = bk_history_has_redo(&inside->history) ? 1U : 0U,
+        .can_undo = !inside->refuses_undo && bk_history_has_undo(&inside->history) ? 1U : 0U,
+        .can_redo = !inside->refuses_undo && bk_history_has_redo(&inside->history) ? 1U : 0U,
         .reserved_bytes = bk_document_reserved_bytes(inside),
     };
     bk_app_document_info_write(info, &own);
@@ -179,6 +181,7 @@ blk_result blk_document_undo_room(blk_document *document, uint32_t is_redo, blk_
     BK_ASSERT(document != NULL);
     const blk_result known = answer_check(answer);
     if (known != BLK_OK) return known;
+    if (bk_api_document(document)->refuses_undo) return BLK_NOTHING_TO_DO;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_undo_room(bk_api_document(document), is_redo != 0, &given);
     BK_ASSERT(result != BK_OK || given.missing_bytes == 0);
@@ -206,6 +209,7 @@ blk_result blk_document_undo(blk_document *document, blk_answer *answer) {
     bk_document *inside = bk_api_document(document);
     const blk_result known = answer_check(answer);
     if (known != BLK_OK) return known;
+    if (bk_api_document(document)->refuses_undo) return BLK_NOTHING_TO_DO;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_undo(inside, &given);
     // Without room to keep what it takes out, the text comes back and there is no redo.
@@ -217,6 +221,7 @@ blk_result blk_document_undo(blk_document *document, blk_answer *answer) {
 blk_result blk_document_undo_tag(const blk_document *document, uint32_t is_redo, uint32_t *tag) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(tag != NULL);
+    if (bk_api_document_const(document)->refuses_undo) return BLK_NOTHING_TO_DO;
     const bk_history *history = &((const bk_document *)document)->history;
     uint32_t first = history->undo_count;
     if (is_redo != 0) {
@@ -235,6 +240,7 @@ blk_result blk_document_redo(blk_document *document, blk_answer *answer) {
     bk_document *inside = bk_api_document(document);
     const blk_result known = answer_check(answer);
     if (known != BLK_OK) return known;
+    if (bk_api_document(document)->refuses_undo) return BLK_NOTHING_TO_DO;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_redo(inside, &given);
     BK_ASSERT(result != BK_OK || bk_history_has_undo(&inside->history));
