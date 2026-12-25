@@ -207,63 +207,82 @@ static void file_end_go(blk_large *large) {
     }
 }
 
-// The last page of the file does not end it any more, and what comes just after it is not what the
-// file has there. If its last line ends with a `\r` it has to keep it, and that is known when it is
-// read again.
-static void file_end_forget(blk_large *large) {
-    const bk_large_pages *pages = &large->pages;
+// The last page that is of the file, before the ones that somebody edited.
+static uint32_t file_end_of(const bk_large_pages *pages) {
     uint32_t index = pages->count - 1U;
-    if (!bk_large_page_is(bk_large_pages_at(pages, index), BK_LARGE_EDITED)) return;
     while (index > 0 && bk_large_page_is(bk_large_pages_at(pages, index), BK_LARGE_EDITED)) {
         index -= 1;
     }
-    bk_large_page page = *bk_large_pages_at(pages, index);
+    return index;
+}
+
+// What comes after a page is not what the file has there. If its last line ends with a `\r` it has
+// to keep it, and that is known when the page is read again.
+static void file_end_forget(blk_large *large, uint32_t index) {
+    bk_large_page page = *bk_large_pages_at(&large->pages, index);
     if (bk_large_page_is(&page, BK_LARGE_EDITED | BK_LARGE_PLUS)) return;
-    if (page.where + page.bytes != large->file_bytes) return;
-    if (bk_large_window_find(large, index) < large->shown_count) return;
     page.breaks = 0;
     page.sum = 0;
     bk_large_page_flags_set(&page, bk_large_page_flags(&page) & (BK_LARGE_SETTLED | BK_LARGE_GONE));
     bk_large_pages_set(&large->pages, index, &page);
 }
 
-blk_result bk_large_grow(blk_large *large, uint64_t file_bytes) {
-    BK_ASSERT(file_bytes > large->file_bytes);
-    file_end_go(large);
-    file_end_forget(large);
-    bk_large_pages *pages = &large->pages;
-    const uint64_t file_before = large->file_bytes;
-    const uint32_t count_before = pages->count;
-    const uint32_t last = count_before - 1U;
+// The pages of the last bytes of the file. The first one may start just where they do, as the page
+// before it has nothing of them.
+static bool file_add(blk_large *large, uint64_t bytes, bool is_apart) {
     const uint32_t page_bytes = large->limits.page_bytes;
-    const bk_large_page page_before = *bk_large_pages_at(pages, last);
-    // The last bytes of the file may be the ones that an edited page had.
-    const bool is_apart = bk_large_page_is(&page_before, NOT_OF_FILE | BK_LARGE_PLUS) ||
-                          page_before.where + page_before.bytes != file_before;
-    uint64_t left = file_bytes - file_before;
-    if ((left / page_bytes) + 1U > pages->count_max - pages->count) return BLK_LIMIT_REACHED;
-    if (!is_apart) left -= file_extend(large, last, left);
-    large->file_bytes = file_bytes;
-    // After a page with a text of its own, the first one starts just there.
     uint32_t flags = is_apart ? BK_LARGE_SETTLED : 0U;
+    uint64_t left = bytes;
     while (left > 0) {
         const bk_large_page page = {
-            .where = file_bytes - left,
+            .where = large->file_bytes - left,
             .bytes = left < page_bytes ? (uint32_t)left : page_bytes,
             .number_and_flags = flags,
         };
-        if (!bk_large_pages_add(pages, &page)) break;
+        if (!bk_large_pages_add(&large->pages, &page)) return false;
         left -= page.bytes;
         flags = 0;
     }
-    const uint32_t slot = bk_large_window_find(large, last);
-    blk_result result = left > 0 ? BLK_LIMIT_REACHED : BLK_OK;
-    if (result == BLK_OK && !is_apart && slot < large->shown_count) {
-        result = file_show_again(large, slot);
+    return true;
+}
+
+// The window has a page whose end is another one, or that has something else after it.
+static blk_result file_end_show(blk_large *large, uint32_t index, bool is_apart) {
+    const uint32_t slot = bk_large_window_find(large, index);
+    if (slot == large->shown_count) return BLK_OK;
+    if (!is_apart) return file_show_again(large, slot);
+    if (bk_large_page_is(bk_large_pages_at(&large->pages, index), BK_LARGE_KNOWN)) return BLK_OK;
+    blk_piece raw = {.text = NULL};
+    return bk_large_page_read(large, index, &raw);
+}
+
+blk_result bk_large_grow(blk_large *large, uint64_t file_bytes) {
+    BK_ASSERT(file_bytes > large->file_bytes);
+    file_end_go(large);
+    bk_large_pages *pages = &large->pages;
+    const uint64_t file_before = large->file_bytes;
+    const uint32_t count_before = pages->count;
+    const uint32_t end = file_end_of(pages);
+    const bk_large_page page_before = *bk_large_pages_at(pages, end);
+    // The last bytes of the file may be the ones that an edited page had.
+    const bool is_apart = end + 1U < count_before ||
+                          bk_large_page_is(&page_before, NOT_OF_FILE | BK_LARGE_PLUS) ||
+                          page_before.where + page_before.bytes != file_before;
+    uint64_t left = file_bytes - file_before;
+    if ((left / large->limits.page_bytes) + 1U > pages->count_max - pages->count) {
+        return BLK_LIMIT_REACHED;
     }
+    if (is_apart) {
+        file_end_forget(large, end);
+    } else {
+        left -= file_extend(large, end, left);
+    }
+    large->file_bytes = file_bytes;
+    blk_result result = file_add(large, left, is_apart) ? BLK_OK : BLK_LIMIT_REACHED;
+    if (result == BLK_OK) result = file_end_show(large, end, is_apart);
     if (result != BLK_OK) {
         bk_large_pages_cut(pages, count_before);
-        bk_large_pages_set(pages, last, &page_before);
+        bk_large_pages_set(pages, end, &page_before);
         large->file_bytes = file_before;
         return result;
     }

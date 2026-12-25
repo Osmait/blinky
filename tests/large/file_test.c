@@ -202,6 +202,48 @@ static void after_growing_without_text_undo_keeps_the_lines(void) {
     world_close(&self);
 }
 
+static void after_its_end_was_deleted_for_good_it_grows(void) {
+    open_with(LONG_LINES);
+    blk_large_erased erased = {.size = sizeof(erased), .start = 16, .end = 96};
+    while (blk_large_erase(self.large, &erased) == BLK_OK) {
+    }
+    TEST_CHECK(world_info(&self).bytes == 17);
+    // Another file: what was deleted cannot come back, and its place in the file is still there.
+    TEST_CHECK(blk_large_file_set(self.large, 96, BLK_LARGE_IS_REPLACED) == BLK_OK);
+    TEST_CHECK(world_info(&self).can_undo == 0);
+    (void)show(0);
+    while (blk_large_count_run(self.large, 8) == BLK_OK) {
+    }
+    const uint64_t bytes = world_info(&self).bytes;
+    FILE_IS(LONG_LINES "\nmore");
+    self.waits = 1;
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_LARGE_WAITS);
+    TEST_CHECK(world_info(&self).bytes == bytes);
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+    (void)show(world_info(&self).bytes);
+    while (blk_large_count_run(self.large, 8) == BLK_OK) {
+    }
+    TEST_CHECK(world_info(&self).lines == 3);
+    document_ends_with("0123456789abcde\n\nmore");
+    save();
+    TEST_CHECK(memcmp(self.file, "0123456789abcde\r\n\nmore", 22) == 0);
+    world_close(&self);
+}
+
+static void after_its_start_was_deleted_for_good_it_is_edited(void) {
+    // The first page that is left starts just after a `\r` of the file, and nothing is before it.
+    open_with(LONG_LINES);
+    erase_to(80);
+    TEST_CHECK(blk_large_file_set(self.large, 96, BLK_LARGE_IS_REPLACED) == BLK_OK);
+    (void)show(0);
+    document_ends_with("0123456789abcde\n");
+    put(0, 1, "\nx");
+    save();
+    TEST_CHECK(self.file_bytes == 17);
+    TEST_CHECK(memcmp(self.file, "\nx123456789abcde", 16) == 0);
+    world_close(&self);
+}
+
 static void after_growing_twice_a_page_goes_away_again(void) {
     // The last page cannot be edited, so it goes away whole, and by itself.
     open_with(TWO_LINES TWO_LINES "0123456789abcde\r0123456789abc\x80\r\r");
@@ -264,6 +306,8 @@ int main(void) {
         TEST_CASE(after_undoing_that_all_was_deleted_it_grows),
         TEST_CASE(after_undoing_and_saving_it_grows),
         TEST_CASE(after_growing_without_text_undo_keeps_the_lines),
+        TEST_CASE(after_its_end_was_deleted_for_good_it_grows),
+        TEST_CASE(after_its_start_was_deleted_for_good_it_is_edited),
         TEST_CASE(after_growing_twice_a_page_goes_away_again),
         TEST_CASE(another_file_in_its_place),
         TEST_CASE(an_empty_file_gets_a_mark),

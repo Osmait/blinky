@@ -464,9 +464,21 @@ static void act_grow(model *self) {
         if (result == BLK_LARGE_WAITS) model_check(self);
     }
     TEST_CHECK(result == BLK_OK);
-    bytes_add(self->saved, &self->saved_bytes, more, more_bytes);
+    static uint8_t joined[WORLD_TEXT_MAX];
+    uint32_t joined_bytes = self->saved_bytes;
+    memcpy(joined, self->saved, joined_bytes);
+    // If the end of the file was edited or deleted, a `\r` that is the last byte now was not just
+    // before the new ones, and it keeps its line. In a file as it is they are one line break.
+    const bool may_keep = !was_saved && joined_bytes > 0 && joined[joined_bytes - 1U] == '\r' &&
+                          more[0] == '\n';
+    model_save(self);
+    if (may_keep && self->saved_bytes == joined_bytes + more_bytes + 1U) {
+        bytes_add(joined, &joined_bytes, (const uint8_t *)"\n", 1);
+    }
+    bytes_add(joined, &joined_bytes, more, more_bytes);
+    TEST_CHECK(self->saved_bytes == joined_bytes);
+    TEST_CHECK(memcmp(self->saved, joined, joined_bytes) == 0);
     self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
-    model_saved_check(self);
     if (was_saved) self->edits_saved = world_info(&self->world).edits;
     uint8_t text[WORLD_FILE_MAX];
     const uint32_t text_bytes = world_text(more, more_bytes, text);

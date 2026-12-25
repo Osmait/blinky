@@ -97,7 +97,8 @@ static bool source_is_end_apart(const blk_large *large, uint32_t index) {
 // The same for what is before it. A text that somebody edited ends without a `\r`, and so does a
 // page with a `\n` of its own after it.
 static bool source_is_start_apart(const blk_large *large, uint32_t index) {
-    if (index == 0) return false;
+    // The first one may be of the middle of the file, if what was before it was deleted for good.
+    if (index == 0) return true;
     const bk_large_page *before = bk_large_pages_at(&large->pages, index - 1U);
     if (bk_large_page_is(before, BK_LARGE_EDITED | BK_LARGE_PLUS)) return true;
     return !bk_large_page_is(before, BK_LARGE_GONE) && source_has_hole(large, index - 1U);
