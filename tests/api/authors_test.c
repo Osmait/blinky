@@ -112,7 +112,91 @@ static void test_only_what_the_person_wrote_is_undone(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+// An author that has no room for more, or not always.
+typedef struct tight {
+    blk_result answer;
+    uint64_t missing_bytes; // Of the document, for undo.
+    uint32_t count;
+} tight;
+
+static blk_result tight_fits(void *context, const blk_edit *edits, uint32_t count,
+    uint32_t more_edits, uint64_t more_written, uint64_t more_deleted) {
+    const tight *self = context;
+    TEST_CHECK(edits != NULL || count == 0);
+    TEST_CHECK(count + more_edits > 0 && more_written + more_deleted < 64);
+    return self->answer;
+}
+
+static uint32_t tight_change(
+    void *context, uint64_t start, uint64_t end, uint64_t written_bytes, uint32_t starts) {
+    tight *self = context;
+    TEST_CHECK(start <= end && starts <= 1);
+    const uint32_t before = self->count;
+    self->count += (uint32_t)(end - start + written_bytes);
+    return before;
+}
+
+static blk_result tight_undo(
+    void *context, uint32_t first, uint32_t end, uint32_t flags, uint64_t *missing_bytes) {
+    const tight *self = context;
+    TEST_CHECK(first < end && flags <= 7U);
+    *missing_bytes = self->missing_bytes;
+    return self->answer;
+}
+
+static void refused_by(blk_editor *editor, uint32_t kind, uint32_t limit, uint64_t missing) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = kind,
+        .text = kind == BLK_DO_TYPE ? (const uint8_t *)"b" : NULL,
+        .text_bytes = kind == BLK_DO_TYPE ? 1U : 0U};
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_editor_do(editor, &command, &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.limit_full == limit);
+    TEST_CHECK(answer.missing_bytes == missing);
+    TEST_CHECK(answer.is_edited == 0);
+}
+
+static void test_an_author_without_room_is_the_limit(void) {
+    app_memory memory = {.alive = 0};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&(blk_document_options){.size = sizeof(blk_document_options),
+                                       .allocator = app_allocator(&memory),
+                                       .text_bytes_max = 4096},
+                   &document) == BLK_OK);
+    blk_editor *editor = NULL;
+    TEST_CHECK(blk_editor_create(&(blk_editor_options){.size = sizeof(blk_editor_options),
+                                     .allocator = app_allocator(&memory),
+                                     .cursors_max = 2,
+                                     .document = document},
+                   &editor) == BLK_OK);
+    tight self = {.answer = BLK_OK};
+    const blk_author author = {.size = sizeof(author),
+        .context = &self,
+        .fits = tight_fits,
+        .change = tight_change,
+        .undo = tight_undo};
+    TEST_CHECK(blk_document_author_set(document, &author) == BLK_OK);
+    TEST_CHECK(write(document, 0, 0, "a", 0) == BLK_OK);
+    self.answer = BLK_LIMIT_REACHED;
+    refused_by(editor, BLK_DO_TYPE, BLK_FULL_AUTHOR, 0);
+    refused_by(editor, BLK_DO_UNDO, BLK_FULL_AUTHOR, 0);
+    // The author has room, and the text of the document has not.
+    self.missing_bytes = 100;
+    refused_by(editor, BLK_DO_UNDO, BLK_FULL_TEXT, 100);
+    const blk_edit edit = {.start = 0, .end = 1};
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_editor_edit(editor, &edit, 1, &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.limit_full == BLK_FULL_AUTHOR && answer.missing_bytes == 0);
+    text_is(document, "a");
+
+    TEST_CHECK(blk_document_author_set(document, NULL) == BLK_OK);
+    blk_editor_destroy(editor);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+}
+
 int main(void) {
-    static const test_case cases[] = {TEST_CASE(test_only_what_the_person_wrote_is_undone)};
+    static const test_case cases[] = {TEST_CASE(test_only_what_the_person_wrote_is_undone),
+        TEST_CASE(test_an_author_without_room_is_the_limit)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

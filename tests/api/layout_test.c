@@ -168,6 +168,7 @@ typedef struct app_struct {
 
 #define APP_STRUCT(name, last, bytes)                                                              \
     {"blk_" #name, BK_APP_END_OF(blk_##name, last), sizeof(blk_##name)},
+#define APP_STRUCT_GROWN(name, last, bytes, now) APP_STRUCT(name, last, bytes)
 
 #define APP_STRUCT_GROWN(name, last, bytes, now) APP_STRUCT(name, last, bytes)
 

@@ -73,6 +73,13 @@ void bk_executor_start(bk_executor *executor) {
     executor->seen = (bk_reader_seen){.has_line = false};
 }
 
+void bk_executor_fail(bk_executor *executor, bk_limit limit) {
+    BK_ASSERT(limit != BK_LIMIT_NONE);
+    BK_ASSERT(executor->operations_count <= executor->operations_max);
+    if (!executor->is_over) executor->limit = limit;
+    executor->is_over = true;
+}
+
 void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after) {
     BK_ASSERT(after <= BK_AFTER_GIVEN);
     BK_ASSERT(executor->commands_count < executor->commands_max);
@@ -180,7 +187,7 @@ static void executor_add(bk_executor *executor, const bk_reader *reader, bk_sele
     const bk_spot first = bk_selection_first(&range);
     const bk_spot last = bk_selection_last(&range);
     if (executor->operations_count == executor->operations_max) {
-        executor->is_over = true;
+        bk_executor_fail(executor, BK_LIMIT_EDITS);
         return;
     }
     bk_command *command = &executor->commands[executor->commands_count - 1U];
@@ -245,7 +252,7 @@ void bk_executor_moves_anchors(bk_executor *executor) {
 uint8_t *bk_executor_text(bk_executor *executor, uint64_t bytes) {
     BK_ASSERT(executor->text_used <= executor->text_max);
     if (bytes > executor->text_max - executor->text_used) {
-        executor->is_over = true;
+        bk_executor_fail(executor, BK_LIMIT_EDITS_TEXT);
         return NULL;
     }
     uint8_t *room = &executor->text[executor->text_used];
@@ -720,7 +727,10 @@ bk_result bk_executor_run(bk_executor *executor, bk_document *document, const bk
     BK_ASSERT(document != NULL);
     BK_ASSERT(answer != NULL);
     *answer = (bk_answer){.missing_bytes = 0};
-    if (executor->is_over) return BK_LIMIT_REACHED;
+    if (executor->is_over) {
+        answer->limit = executor->limit;
+        return BK_LIMIT_REACHED;
+    }
     if (executor->operations_count == 0) return BK_NOTHING_TO_DO;
     executor_losers(executor);
     if (executor->commands[0].is_loser) return BK_NOTHING_TO_DO;
@@ -733,7 +743,10 @@ bk_result bk_executor_run(bk_executor *executor, bk_document *document, const bk
     if (has_trims) count = executor_trim(executor, cursors, &reader, count);
     if (count == EXECUTOR_NONE) return BK_INVALID;
     if (is_trimming) executor_old_lines(executor, &reader, count);
-    if (executor->is_over || !executor_has_room(executor, document)) return BK_LIMIT_REACHED;
+    if (executor->is_over || !executor_has_room(executor, document)) {
+        answer->limit = executor->is_over ? executor->limit : BK_LIMIT_ANCHORS;
+        return BK_LIMIT_REACHED;
+    }
     bk_edits_clean(document, executor->edits, count);
     const bk_edit_batch batch = {
         .edits = executor->edits,

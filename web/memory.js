@@ -302,17 +302,6 @@ export class Memory {
         }
     }
 
-    // Runs `use`, which writes in a struct. If it throws, the struct is as it was before.
-    trying(struct, at, use) {
-        const before = this.bytes.slice(at, at + this.sizeOf(struct));
-        try {
-            return use();
-        } catch (error) {
-            this.bytes.set(before, at);
-            throw error;
-        }
-    }
-
     // Results -------------------------------------------------------------------------------------
 
     result(number) {

@@ -509,27 +509,17 @@ static void indents_finish(void *context, const bk_reader *reader) {
 
 // The object -------------------------------------------------------------------------------------
 
-bk_indents bk_indents_create(bk_arena *arena, const bk_indents_limits *limits) {
-    BK_ASSERT(limits->lines_max > 0);
-    BK_ASSERT(limits->lines_max <= BK_INDENTS_LINES_MAX);
-    BK_ASSERT(limits->line_bytes_max >= BK_HEAD_BLANKS_MAX);
-    const uint32_t pages = (limits->lines_max / PAGE_LINES_MIN) + PAGES_MORE;
-    bk_indents indents = {
-        .nodes = bk_tree_nodes_empty(),
-        .root = BK_TREE_NONE,
+bk_indents_room bk_indents_room_create(bk_arena *arena, uint32_t lines_max) {
+    BK_ASSERT(lines_max > 0);
+    BK_ASSERT(lines_max <= BK_INDENTS_LINES_MAX);
+    const uint32_t pages = (lines_max / PAGE_LINES_MIN) + PAGES_MORE;
+    bk_indents_room room = {
         .heads = bk_arena_take(
             arena, sizeof(uint16_t) * (uint64_t)PAGE * pages, BK_ARENA_ALIGNMENT_BYTES_MAX),
         .page_next = bk_arena_take(arena, sizeof(uint32_t) * (uint64_t)pages, alignof(uint32_t)),
+        .nodes = bk_tree_nodes_empty(),
         .pages_max = pages,
-        .pages_free = pages,
-        .free_first = NONE,
-        .lines_max = limits->lines_max,
-        .version = 1,
-        .line = bk_arena_take(arena, limits->line_bytes_max, 1),
-        .line_bytes_max = limits->line_bytes_max,
-        .room = bk_pattern_room_create(
-            arena, limits->pattern_ways_max, limits->pattern_marks_words),
-        .fresh = bk_arena_take(arena, sizeof(uint16_t) * (uint64_t)FRESH_LINES, alignof(uint16_t)),
+        .lines_max = lines_max,
     };
     // The room for a change grows with the levels of the tree.
     uint32_t levels = 1;
@@ -537,8 +527,62 @@ bk_indents bk_indents_create(bk_arena *arena, const bk_indents_limits *limits) {
     BK_ASSERT(levels < BK_TREE_HEIGHT_MAX);
     const uint32_t count = (pages / NODE_PAGES_MIN) + 1U + (2U * (8U + (6U * (levels + 1U))));
     const uint32_t chunks = (count + BK_TREE_CHUNK_NODES - 1U) / BK_TREE_CHUNK_NODES;
-    bk_tree_nodes_add(&indents.nodes, arena, chunks * BK_TREE_CHUNK_NODES);
-    if (!bk_arena_is_measuring(arena)) bk_memory_forbid(indents.heads, PAGE_BYTES * pages);
+    bk_tree_nodes_add(&room.nodes, arena, chunks * BK_TREE_CHUNK_NODES);
+    if (!bk_arena_is_measuring(arena)) bk_memory_forbid(room.heads, PAGE_BYTES * pages);
+    return room;
+}
+
+// No line is in it yet.
+static void indents_room_use(bk_indents *indents, const bk_indents_room *room) {
+    BK_ASSERT(room->pages_max > 0);
+    BK_ASSERT(room->lines_max > 0);
+    indents->heads = room->heads;
+    indents->page_next = room->page_next;
+    indents->nodes = room->nodes;
+    indents->root = BK_TREE_NONE;
+    indents->pages_max = room->pages_max;
+    indents->pages_top = 0;
+    indents->pages_free = room->pages_max;
+    indents->free_first = NONE;
+    indents->lines_max = room->lines_max;
+}
+
+void bk_indents_grow(bk_indents *indents, const bk_indents_room *room) {
+    BK_ASSERT(room->lines_max > indents->lines_max);
+    BK_ASSERT(indents->touched_lines == 0);
+    const bk_indents before = *indents;
+    indents_room_use(indents, room);
+    bk_tree_sums place = {.of = {0}};
+    while (place.of[SUM_LINES] < before.known) {
+        bk_tree_sums leaf_start = {.of = {0}};
+        const bk_tree_node *leaf = bk_tree_leaf(
+            &before.nodes, before.root, place.of[SUM_LINES], &leaf_start);
+        BK_ASSERT(leaf_start.of[SUM_LINES] == place.of[SUM_LINES]);
+        for (uint32_t at = 0; at < leaf->count; at += 1) {
+            const bk_tree_item old = bk_tree_node_item(leaf, at);
+            const bk_tree_item item = page_fill(
+                indents, page_heads(&before, item_page(&old)), old.sums.of[SUM_LINES]);
+            pages_put(indents, &place, &place, &item);
+            place = bk_tree_sums_add(&place, &item.sums);
+        }
+    }
+    // The same lines, and as they were, so the version is the same too.
+    BK_ASSERT(place.of[SUM_LINES] == before.known);
+}
+
+bk_indents bk_indents_create(bk_arena *arena, const bk_indents_limits *limits) {
+    BK_ASSERT(limits->line_bytes_max >= BK_HEAD_BLANKS_MAX);
+    BK_ASSERT(limits->pattern_ways_max > 0);
+    const bk_indents_room room = bk_indents_room_create(arena, limits->lines_max);
+    bk_indents indents = {
+        .version = 1,
+        .line = bk_arena_take(arena, limits->line_bytes_max, 1),
+        .line_bytes_max = limits->line_bytes_max,
+        .room = bk_pattern_room_create(
+            arena, limits->pattern_ways_max, limits->pattern_marks_words),
+        .fresh = bk_arena_take(arena, sizeof(uint16_t) * (uint64_t)FRESH_LINES, alignof(uint16_t)),
+    };
+    indents_room_use(&indents, &room);
     return indents;
 }
 

@@ -29,6 +29,11 @@ bool bk_api_text_is_inside(const uint8_t *text, uint64_t text_bytes);
 /// A part of a document: it does not start or end inside of a letter.
 bool bk_api_range_is_good(const bk_document *document, uint64_t start, uint64_t end);
 
+/// The edits of an app: BLK_UNSUPPORTED if one has a flag that is not of `flags`, and BLK_INVALID
+/// if a place or a text is not good. It does not see if two of them overlap.
+blk_result bk_api_edits_check(
+    const bk_document *document, const blk_edit *edits, uint32_t count, uint32_t flags);
+
 /// The language of a text, as an app gives it to everything that takes one: `*inside` is
 /// `BK_INDEX_NONE` without `languages`, or with `BLK_LANGUAGE_UNKNOWN`. False if it is not one of
 /// them.

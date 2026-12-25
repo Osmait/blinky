@@ -514,10 +514,8 @@ class BlinkyEditor {
         const here = this.#here;
         const struct = "blk_editor_settings";
         const at = memory.exports.web_editor_settings(here);
-        memory.trying(struct, at, () => {
-            memory.options(struct, at, options, { flags: "BLK_SETTING_", named: EDITOR_NAMED });
-            memory.must(memory.exports.web_editor_settings_set(here), "the settings");
-        });
+        memory.options(struct, at, options, { flags: "BLK_SETTING_", named: EDITOR_NAMED });
+        memory.must(memory.exports.web_editor_settings_set(here), "the settings");
         return memory.read(struct, at);
     }
 
@@ -550,14 +548,13 @@ class BlinkyEditor {
         this.#measure = now; // It may be asked for a width while they are set.
         this.#letterWidth = letterWidth;
         try {
-            memory.trying(struct, at, () => {
-                memory.options(struct, at, { ...rest, units: UNITS },
-                    { flags: "BLK_VIEW_", named: VIEW_NAMED });
-                memory.must(set(), "the settings of the view");
-            });
+            memory.options(struct, at, { ...rest, units: UNITS },
+                { flags: "BLK_VIEW_", named: VIEW_NAMED });
+            memory.must(set(), "the settings of the view");
         } catch (error) {
             this.#measure = before.measure;
             this.#letterWidth = before.letterWidth;
+            memory.exports.web_editor_look(here); // The ones that it has.
             set(); // Nor the widths of the letters.
             throw error;
         }

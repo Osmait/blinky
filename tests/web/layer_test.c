@@ -255,9 +255,14 @@ static void folds_survive_more_room(void) {
     TEST_CHECK(web_editor_fold_of(self, 0) == 2U && web_editor_fold_of(self, 1) == 0U);
     TEST_CHECK(run(self, BLK_DO_BOTTOM, 0, "") == BLK_OK);
     TEST_CHECK(run(self, BLK_DO_PASTE, 0, lines) == BLK_OK);
-    TEST_CHECK(document->has_new_room);
     all_is_done(self);
-    TEST_CHECK(!document->has_new_room);
+    // Lines of one byte, which are more than the usual ones of any room.
+    blk_document_colours_info colours = {.size = sizeof(colours)};
+    TEST_CHECK(blk_document_colours_info_get(document->colours, &colours) == BLK_OK);
+    TEST_CHECK(colours.is_full == 0 && colours.lines_known == 20004U);
+    blk_document_indents_info indents = {.size = sizeof(indents)};
+    TEST_CHECK(blk_document_indents_info_get(document->indents, &indents) == BLK_OK);
+    TEST_CHECK(indents.is_full == 0 && indents.lines_known == 20004U);
     TEST_CHECK(web_editor_fold_of(self, 0) == 2U);
     TEST_CHECK(web_editor_fold_press(self, 0, 0) == BLK_OK);
     TEST_CHECK(web_editor_fold_of(self, 0) == 1U);
@@ -404,9 +409,10 @@ static void a_tab_is_as_wide_in_all_the_editors(void) {
     web_editor_settings(second)->tab_size = 0;
     TEST_CHECK(web_editor_settings_set(second) == BLK_OK);
     TEST_CHECK(web_editor_settings(first)->tab_size == 4U);
-    web_editor_settings(second)->tab_size = 7;
     // The rest is of each one.
-    web_editor_settings(second)->flags |= BLK_SETTING_READ_ONLY;
+    blk_editor_settings *asked = web_editor_settings(second);
+    asked->tab_size = 7;
+    asked->flags |= BLK_SETTING_READ_ONLY;
     TEST_CHECK(web_editor_settings_set(second) == BLK_OK);
     TEST_CHECK((web_editor_settings(first)->flags & BLK_SETTING_READ_ONLY) == 0);
     web_editor_close(first);

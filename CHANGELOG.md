@@ -18,6 +18,26 @@ Versions 0.x may break the API. Each one says how to move to it.
   version, a command, a flag or a value that is not here, a `reserved` that is not zero, and a grammar for another version. An
   app that tries something and goes on without it if it is not there compares with `BLK_UNSUPPORTED`. `BLK_INVALID` is only a
   mistake of the app now.
+- `blk_document_reserve` lets the colours, the brackets and the indentation of the document grow with it, also if the app gave
+  their limit. The lines after the old room were plain, and `blk_document_colours_run` said that all was done. An app that
+  made them again after reserving, with the folds, takes that out. It asks for memory up to four times now, and not once.
+- `blk_document_indents_info_get` says how many lines are known, and whether the others have no room.
+- `blk_folds_at_line` gives the fold that starts in a line. With `blk_folds_from` an app had to look also at whether an edit had
+  left it without lines to hide.
+- `blk_version` is the version of the library that is running, to compare with the new `BLK_VERSION`, and `blk_result_name`
+  is the name of a result, for a log. Both are in the stable part.
+- What an object has now: `blk_editor_settings_get`, `blk_view_settings_get`, `blk_view_brackets_get`,
+  `blk_completion_settings_get`, `blk_folds_settings_get`, `blk_formatting_flags_get`, `blk_signatures_flags_get`,
+  `blk_picks_selection_get` and `blk_editor_growing_get`. To change one setting, an app gets them, changes it and gives them
+  back. With the new `BLK_VIEW_KEEPS_BREAKS` a view keeps its break letters, which it knows without their text.
+- `is_edited` of `blk_editor_answer` says whether the call changed the text, so an app does not compare `content` before and
+  after each command.
+- `limit_full` of `blk_editor_answer` says which limit refused a command, with `BLK_FULL_LINE`, `BLK_FULL_EDITS` and the
+  others, so an app knows which option to make larger, or what to say.
+- `blk_editor_command_next` says what an app does after the answer of a command (`BLK_NEXT_COLOURS`, `BLK_NEXT_ROOM`,
+  `BLK_NEXT_WIDTHS` or nothing more), and changes the command to what is left of it.
+- `blk_editor_edit` writes edits of the app or of a server through an editor: one step of undo, which gives back the cursors
+  that there were.
 - Arabic and Hebrew: with `bidi_bytes_max` a view orders the letters of its rows as Unicode says, and the clicks, the
   selections, the arrows and the cursor follow them. [The guide](docs/guide/direction.md) says what an app does. Without it
   nothing changes.

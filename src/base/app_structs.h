@@ -34,7 +34,7 @@
     WITH_HOLE(editor_settings, compare_context, 96)                                                \
     STRUCT(editor_options, settings, 104)                                                          \
     WITH_HOLE(find, is_matching_case, 40)                                                          \
-    STRUCT(editor_answer, reserved, 48)                                                            \
+    GROWN(editor_answer, reserved, 48, limit_full)                                                 \
     STRUCT(editor_command, texts, 88)                                                              \
     STRUCT(snippet, timezone, 168)                                                                 \
     STRUCT(snippet_state, choice_end, 40)                                                          \
@@ -63,6 +63,7 @@
     STRUCT(finding_asked, replacement, 40)                                                         \
     STRUCT(finding_state, reserved, 48)                                                            \
     STRUCT(document_indents_options, reserved, 64)                                                 \
+    STRUCT(document_indents_info, is_full, 16)                                                     \
     STRUCT(folds_options, editor, 56)                                                              \
     STRUCT(folds_command, lines, 24)                                                               \
     STRUCT(folds_press, is_recursive, 20)                                                          \

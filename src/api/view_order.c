@@ -14,15 +14,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
-_Static_assert(BLK_VIEW_FROM_LEFT == (uint32_t)BK_ROW_FROM_LEFT, "the same number");
-_Static_assert(BLK_VIEW_FROM_RIGHT == (uint32_t)BK_ROW_FROM_RIGHT, "the same number");
-_Static_assert(BLK_VIEW_BY_TEXT == (uint32_t)BK_ROW_BY_TEXT, "the same number");
+_Static_assert(BLK_DIRECTION_FROM_LEFT == (uint32_t)BK_ROW_FROM_LEFT, "the same number");
+_Static_assert(BLK_DIRECTION_FROM_RIGHT == (uint32_t)BK_ROW_FROM_RIGHT, "the same number");
+_Static_assert(BLK_DIRECTION_BY_TEXT == (uint32_t)BK_ROW_BY_TEXT, "the same number");
 
 bk_row_order_rules bk_api_view_order_rules(const api_view *self) {
     const blk_view_settings *settings = &self->settings;
     const bk_frame_options *painted = &self->frames.options;
     BK_ASSERT(self->editor != NULL);
-    BK_ASSERT(settings->direction <= BLK_VIEW_BY_TEXT);
+    BK_ASSERT(settings->direction <= BLK_DIRECTION_BY_TEXT);
     // The bar is over the text, and a line from right to left ends at its left side.
     const uint32_t bar = settings->bar_width;
     const uint32_t width = settings->width > bar ? settings->width - bar : 0;

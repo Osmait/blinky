@@ -75,7 +75,17 @@ void bk_snippet_room_back(bk_snippet_room *room, bk_snippet_mark mark) {
 void bk_snippet_fail(bk_snippet_room *room, bk_result reason) {
     BK_ASSERT(reason != BK_OK);
     BK_ASSERT(room->markers != NULL);
-    if (room->result == BK_OK) room->result = reason;
+    if (room->result != BK_OK) return;
+    room->result = reason;
+    room->limit = BK_LIMIT_FIXED;
+}
+
+void bk_snippet_full(bk_snippet_room *room, bk_limit limit) {
+    BK_ASSERT(limit > BK_LIMIT_FIXED);
+    BK_ASSERT(room->markers != NULL);
+    if (room->result != BK_OK) return;
+    room->result = BK_LIMIT_REACHED;
+    room->limit = limit;
 }
 
 // Text -------------------------------------------------------------------------------------------
@@ -83,7 +93,7 @@ void bk_snippet_fail(bk_snippet_room *room, bk_result reason) {
 uint8_t *bk_snippet_reserve(bk_snippet_room *room, uint32_t bytes) {
     BK_ASSERT(room->text_count <= room->text_max);
     BK_ASSERT(room->text != NULL);
-    if (bytes > room->text_max - room->text_count) bk_snippet_fail(room, BK_LIMIT_REACHED);
+    if (bytes > room->text_max - room->text_count) bk_snippet_full(room, BK_LIMIT_SNIPPET_TEXT);
     if (room->result != BK_OK) return NULL;
     uint8_t *to = room->text + room->text_count;
     room->text_count += bytes;
@@ -130,7 +140,7 @@ void bk_slice_join(bk_snippet_room *room, bk_slice *slice, bk_slice more) {
 static uint32_t cell_add(bk_snippet_room *room, uint32_t marker) {
     BK_ASSERT(marker < room->markers_count);
     BK_ASSERT(room->cells_count <= room->cells_max);
-    if (room->cells_count == room->cells_max) bk_snippet_fail(room, BK_LIMIT_REACHED);
+    if (room->cells_count == room->cells_max) bk_snippet_full(room, BK_LIMIT_SNIPPET_MARKERS);
     if (room->result != BK_OK) return BK_MARKER_NONE;
     room->cells[room->cells_count] = (bk_cell){.marker = marker, .next = BK_MARKER_NONE};
     room->cells_count += 1U;
@@ -186,7 +196,7 @@ static void list_split(bk_snippet_room *room, uint32_t parent) {
 uint32_t bk_marker_add(bk_snippet_room *room, bk_marker_kind kind) {
     BK_ASSERT(kind <= BK_MARKER_FORMAT);
     BK_ASSERT(room->markers_count > MARKER_LOST);
-    if (room->markers_count == room->markers_max) bk_snippet_fail(room, BK_LIMIT_REACHED);
+    if (room->markers_count == room->markers_max) bk_snippet_full(room, BK_LIMIT_SNIPPET_MARKERS);
     if (room->result != BK_OK) return MARKER_LOST;
     room->markers[room->markers_count] = (bk_marker){.parent = BK_MARKER_NONE,
         .cell = BK_MARKER_NONE,
