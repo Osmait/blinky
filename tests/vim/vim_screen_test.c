@@ -1,0 +1,209 @@
+// The keys that go by rows of the screen, in a view that wraps and where not all is measured, or
+// something is hidden.
+#define BLK_UNSTABLE
+#include "blinky.h"
+#include "blinky_vim.h"
+
+#include "test.h"
+#include "vim_world.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define COLUMNS 80U
+#define ROWS 24U
+
+/// Line `n` has `n * 37 % modulo` words. The last one has no line break.
+static const char *lines_of_words(uint32_t lines, uint32_t modulo) {
+    static char text[WORLD_DOCUMENT_BYTES];
+    uint32_t size = 0;
+    for (uint32_t line = 0; line < lines; line += 1) {
+        for (uint32_t word = 0; word < line * 37U % modulo; word += 1) {
+            TEST_CHECK(size + 8U < sizeof(text));
+            (void)memcpy(text + size, "word ", 5);
+            size += 5;
+        }
+        if (line + 1U < lines) text[size++] = '\n';
+    }
+    text[size] = 0;
+    return text;
+}
+
+static void open_words(vim_world *world, uint32_t lines, uint32_t modulo) {
+    vim_world_open(world, vim_piece(lines_of_words(lines, modulo)), 0,
+        (vim_world_size){.columns = COLUMNS, .rows = ROWS});
+}
+
+static void measure_all(const vim_world *world) {
+    uint32_t steps = 0;
+    while (blk_view_step(world->view) == 0) {
+        steps += 1;
+        TEST_CHECK(steps < 100000);
+    }
+}
+
+/// The line of the cursor, from one.
+static uint32_t line_of(vim_world *world) {
+    blk_place place = {0};
+    const uint64_t cursor = vim_world_state(world).cursor;
+    TEST_CHECK(blk_text_place(blk_document_text(world->document), cursor, &place) == BLK_OK);
+    return (uint32_t)place.line + 1U;
+}
+
+/// Some keys, one after the other. With `is_measured`, all the lines are before each one.
+static uint32_t type_all(const char *const *keys, uint32_t lines, bool is_measured) {
+    vim_world world;
+    open_words(&world, lines, 30);
+    for (uint32_t index = 0; keys[index] != NULL; index += 1) {
+        if (is_measured) measure_all(&world);
+        TEST_CHECK(vim_world_keys(&world, keys[index]) == BLK_OK);
+    }
+    const uint32_t line = line_of(&world);
+    vim_world_close(&world);
+    return line;
+}
+
+/// The rows of many lines are a guess after they change. What the keys do does not depend on it.
+static void rows_that_nobody_measured_are_right_too(void) {
+    static const char *const keys[][8] = {
+        {"G", ":%s/word/longer/<CR>", "<C-d>"},
+        {"G", ":%s/word/a/g<CR>", "gj"},
+        {"G", ":%s/word/a/g<CR>", "<C-b>"},
+        {"G", ":%s/word/a/g<CR>", "<C-u>"},
+        {"G", ":%s/word/a/g<CR>", "9gk"},
+        {"G", ":%s/word/a/g<CR>", "<C-b>", "<C-f>"},
+        {"30G", ":%s/word/longer/g<CR>", "<C-f>", "30gj"},
+        {"30G", ":%s/word/longer/g<CR>", "99gk"},
+        {"30G", ":%s/word/longer/g<CR>", "<C-u>", "<C-y>", "L"},
+        {"G", "qa", "dd", "<C-u>", "q", "5@a"},
+        {":nnoremap Q 50G:%s/word/a/g<lt>CR>gj<CR>", "G", "Q"},
+    };
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        const uint32_t lines = index < 9 ? 60U : 200U;
+        TEST_CHECK(type_all(keys[index], lines, false) == type_all(keys[index], lines, true));
+    }
+    TEST_CHECK(type_all(keys[2], 60, false) == 45);
+}
+
+static void another_width_leaves_the_rows_right(void) {
+    uint32_t lines[2] = {0, 0};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        vim_world world;
+        open_words(&world, 60, 30);
+        measure_all(&world);
+        TEST_CHECK(vim_world_keys(&world, "G") == BLK_OK);
+        const blk_view_settings settings = vim_world_settings(COLUMNS - 10U, ROWS);
+        TEST_CHECK(blk_view_settings_set(world.view, &settings) == BLK_OK);
+        if (index == 1) measure_all(&world);
+        TEST_CHECK(vim_world_keys(&world, "30gk") == BLK_OK);
+        lines[index] = line_of(&world);
+        vim_world_close(&world);
+    }
+    TEST_CHECK(lines[0] == lines[1]);
+}
+
+static void open_any(vim_world *world, uint32_t run) {
+    open_words(world, 60U + (run % 3U * 40U), 20U + (run % 50U));
+    if (run % 4U == 0) TEST_CHECK(blk_view_lines_hide(world->view, 50, 10) == BLK_OK);
+    if (run % 7U == 0) TEST_CHECK(blk_view_lines_hide(world->view, 0, 5) == BLK_OK);
+    if (run % 5U == 0) TEST_CHECK(vim_world_command(world, "set scrolloff=3") == BLK_OK);
+}
+
+/// An edit and a key of rows in the same call, in any order. Where they go is the same if the app
+/// measured everything before.
+static void any_edit_may_go_before_a_key_of_rows(void) {
+    static const char *const edits[] = {"dd", "p", "J", "yyp", "u", "dG", "3dk", "Aword word<Esc>",
+        ":%s/word/a/g<CR>", ":%s/word/longer/g<CR>", ">>", "ggP", "cc<Esc>", "zz", "G", "20G"};
+    static const char *const rows[] = {"gj", "gk", "<C-d>", "<C-u>", "<C-f>", "<C-b>", "9gj", "9gk",
+        "g$", "H", "L", "M", "<C-e>", "<C-y>", "zt", "zb"};
+    enum { EDITS = sizeof(edits) / sizeof(edits[0]) };
+    enum { ROW_KEYS = sizeof(rows) / sizeof(rows[0]) };
+    test_random random = {.state = 195};
+    for (uint32_t run = 0; run < 20; run += 1) {
+        vim_world world;
+        vim_world measured;
+        open_any(&world, run);
+        open_any(&measured, run);
+        for (uint32_t key = 0; key < 8; key += 1) {
+            const char *edit = edits[test_random_next(&random) % EDITS];
+            const char *row = rows[test_random_next(&random) % ROW_KEYS];
+            char keys[64];
+            (void)snprintf(keys, sizeof(keys), "%s%s", edit, row);
+            measure_all(&measured);
+            TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+            TEST_CHECK(vim_world_keys(&measured, keys) == BLK_OK);
+            TEST_CHECK(vim_world_state(&world).cursor == vim_world_state(&measured).cursor);
+        }
+        vim_world_close(&world);
+        vim_world_close(&measured);
+    }
+}
+
+/// Many rows are gone at once, and it is the same as to go some of them each time.
+static void many_rows_are_as_a_few_each_time(void) {
+    static const char *const keys[][2] = {{"2000gj", "1000gj1000gj"}, {"G2000gk", "G1000gk1000gk"},
+        {"1025gj", "1024gjgj"}, {"99999999gj", "999gj999gj999gj"},
+        {"G99999999gk", "G999gk999gk999gk"}};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        uint64_t cursors[2] = {0, 0};
+        for (uint32_t way = 0; way < 2; way += 1) {
+            vim_world world;
+            open_words(&world, 1100, 40);
+            TEST_CHECK(blk_view_lines_hide(world.view, 700, 90) == BLK_OK);
+            TEST_CHECK(vim_world_keys(&world, keys[index][way]) == BLK_OK);
+            cursors[way] = vim_world_state(&world).cursor;
+            vim_world_close(&world);
+        }
+        TEST_CHECK(cursors[0] == cursors[1]);
+    }
+}
+
+/// What is hidden at the end of the text has no row after it.
+static void the_last_lines_may_be_hidden(void) {
+    vim_world world;
+    open_words(&world, 20, 60);
+    TEST_CHECK(blk_view_lines_hide(world.view, 17, 3) == BLK_OK);
+    measure_all(&world);
+    TEST_CHECK(vim_world_keys(&world, "G:%s/word/a/g<CR>") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "gg99gj") == BLK_OK);
+    TEST_CHECK(line_of(&world) == 17);
+    TEST_CHECK(vim_world_keys(&world, "<C-b><C-f><C-d><C-u>LzbzzztG") == BLK_OK);
+    vim_world_close(&world);
+}
+
+/// They have the row of the first line that is seen, and are not lines above it.
+static void the_first_lines_may_be_hidden(void) {
+    static const struct {
+        const char *keys;
+        uint32_t lines[2]; // Without `'scrolloff'`, and with 3.
+    } cases[] = {{"7G", {7, 7}}, {"6G", {6, 6}}, {"gg20G7G", {7, 7}}, {"G7G", {7, 7}},
+        {"G6Gzt", {6, 6}}, {"6Gzz", {6, 6}}, {"50G<C-b>", {39, 36}}, {"9G<C-u>", {6, 6}},
+        {"7Ggk", {6, 6}}, {"7G9gk", {6, 6}}, {"7G<C-e><C-y><C-y>", {7, 10}}};
+    static char text[512];
+    for (uint32_t line = 0; line < 100; line += 1)
+        (void)memcpy(text + ((size_t)line * 2U), "a\n", 3);
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        for (uint32_t off = 0; off < 2; off += 1) {
+            vim_world world;
+            vim_world_open(
+                &world, vim_piece(text), 10, (vim_world_size){.columns = COLUMNS, .rows = ROWS});
+            const char *set = off == 0 ? "set scrolloff=0" : "set scrolloff=3";
+            TEST_CHECK(vim_world_command(&world, set) == BLK_OK);
+            TEST_CHECK(blk_view_lines_hide(world.view, 0, 5) == BLK_OK);
+            TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+            TEST_CHECK(line_of(&world) == cases[index].lines[off]);
+            vim_world_close(&world);
+        }
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {TEST_CASE(rows_that_nobody_measured_are_right_too),
+        TEST_CASE(another_width_leaves_the_rows_right),
+        TEST_CASE(any_edit_may_go_before_a_key_of_rows), TEST_CASE(the_last_lines_may_be_hidden),
+        TEST_CASE(the_first_lines_may_be_hidden), TEST_CASE(many_rows_are_as_a_few_each_time)};
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

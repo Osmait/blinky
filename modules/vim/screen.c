@@ -176,11 +176,10 @@ static void screen_keep(bk_vim_window *window, const bk_vim_screen *screen, uint
 
 /// The last line up to the one of the cursor that ends inside of the window.
 static uint32_t screen_last_whole(const bk_vim_screen *screen, uint32_t row) {
-    const uint32_t end = bk_vim_screen_first(screen, screen->top) + screen->rows;
-    const uint32_t after = bk_vim_screen_first(screen, row) + bk_vim_screen_rows_all(screen, row);
+    const uint32_t end = bk_vim_screen_bottom(screen).line;
     BK_ASSERT(row < screen->lines);
-    if (after <= end) return row;
-    const uint32_t last = bk_vim_screen_before(screen, bk_vim_screen_line_at(screen, end));
+    if (row < end) return row;
+    const uint32_t last = bk_vim_screen_before(screen, end);
     BK_ASSERT(last < screen->lines);
     return last > screen->top ? last : screen->top;
 }
@@ -198,7 +197,7 @@ bool bk_vim_screen_lines(bk_vim_window *window, uint32_t count, bool is_down) {
         screen.top = count < last - top ? top + count : last;
         if (row < screen.top) row = screen.top;
     } else {
-        screen.top = count < top ? top - count : 0U;
+        screen.top = count < top - screen.first ? top - count : screen.first;
         row = screen_last_whole(&screen, row);
     }
     const bool has_off = window->options.scroll_off > 0;
@@ -206,7 +205,7 @@ bool bk_vim_screen_lines(bk_vim_window *window, uint32_t count, bool is_down) {
         row = bk_vim_screen_correct(&screen, row);
         if (screen.top == top) { // At least the cursor moves.
             if (is_down && row <= before && row < last) row += 1;
-            if (!is_down && row >= before && top != 0 && row > 0) row -= 1;
+            if (!is_down && row >= before && top != screen.first && row > 0) row -= 1;
         }
     }
     bk_vim_screen_set(&screen, screen.top);
@@ -232,7 +231,7 @@ static uint32_t screen_page_rows(const bk_vim_screen *screen, bool is_down) {
     const uint32_t least = screen->rows > 2U ? screen->rows - 2U : 0U;
     const uint32_t end = bk_vim_screen_bottom(screen).line;
     BK_ASSERT(screen->rows > 0);
-    if (is_down ? end >= screen->lines : screen->top == 0) return least + 2U;
+    if (is_down ? end >= screen->lines : screen->top <= screen->first) return least + 2U;
     const uint32_t edge = is_down ? end : screen->top - 1U;
     uint32_t rows[4] = {0};
     for (uint32_t at = 0; at < 4U; at += 1) rows[at] = screen_edge(screen, edge, is_down, at);
@@ -246,25 +245,36 @@ static uint32_t screen_page_rows(const bk_vim_screen *screen, bool is_down) {
 /// Scrolls so many rows, and then until a line starts. How many rows the cursor has to go.
 static uint32_t screen_scroll_rows(bk_vim_screen *screen, bool is_down, uint32_t count) {
     const uint32_t top = screen->top;
-    const uint32_t from = bk_vim_screen_first(screen, top);
-    const uint32_t most = is_down ? screen->rows_all - 1U - from : from;
-    const uint32_t moved = count < most ? count : most;
-    const uint32_t row = is_down ? from + moved : from - moved;
-    screen->top = bk_vim_screen_line_at(screen, row);
-    const uint32_t skipped = row - bk_vim_screen_first(screen, screen->top);
-    BK_ASSERT(screen->top < screen->lines);
-    if (skipped == 0) return count;
-    const uint32_t lines = is_down ? screen->top - top : top - screen->top;
+    bk_vim_screen_spot spot = {.line = top};
+    (void)bk_vim_screen_walk(screen, &spot, count, is_down);
+    BK_ASSERT(spot.line < screen->lines);
+    screen->top = spot.line;
+    if (spot.part == 0) return count;
+    const uint32_t lines = is_down ? spot.line - top : top - spot.line;
     const bool ends_down = lines > (is_down ? 0U : 1U) ? !is_down : is_down;
-    uint32_t rest = skipped;
+    uint32_t rest = spot.part;
     if (ends_down) {
-        rest = bk_vim_screen_rows_all(screen, screen->top) - skipped;
-        const uint32_t next = bk_vim_screen_next(screen, screen->top);
+        rest = bk_vim_screen_rows_all(screen, spot.line) - spot.part;
+        const uint32_t next = bk_vim_screen_next(screen, spot.line);
         if (next < screen->lines) screen->top = next;
     }
     BK_ASSERT(rest > 0);
     if (ends_down == is_down) return count + rest;
     return count > rest ? count - rest : 0U;
+}
+
+/// How many of so many rows there are after the last one of the window.
+static uint32_t screen_rows_under(const bk_vim_screen *screen, uint32_t count) {
+    uint32_t used = 0;
+    uint32_t line = screen->top;
+    BK_ASSERT(count <= screen->rows);
+    while (line < screen->lines && used < screen->rows + count) {
+        used += bk_vim_screen_rows_all(screen, line);
+        line = bk_vim_screen_next(screen, line);
+    }
+    const uint32_t under = used > screen->rows ? used - screen->rows : 0U;
+    BK_ASSERT(line > screen->top);
+    return under < count ? under : count;
 }
 
 /// CTRL-D and CTRL-U. A count is the new `'scroll'`.
@@ -278,11 +288,8 @@ static bool screen_half(
     const uint32_t top = screen->top;
     BK_ASSERT(rows > 0);
     uint32_t turns = rows;
-    if (is_down) { // The text does not go over the end of the window.
-        const uint32_t left = screen->rows_all - bk_vim_screen_first(screen, top);
-        const uint32_t after = left > screen->rows ? left - screen->rows : 0U;
-        if (after < rows) rows = after;
-    }
+    // The text does not go over the end of the window.
+    if (is_down) rows = screen_rows_under(screen, rows);
     if (rows > 0) turns = screen_scroll_rows(screen, is_down, rows);
     bk_vim_screen_set(screen, screen->top);
     if (turns > 0) (void)bk_vim_screen_go(window, turns, is_down);
@@ -296,8 +303,7 @@ static bool screen_whole(
     const uint32_t top = screen->top;
     const uint64_t rows = (uint64_t)count * screen_page_rows(screen, is_down);
     BK_ASSERT(count > 0);
-    const uint32_t most = screen->rows_all;
-    (void)screen_scroll_rows(screen, is_down, rows < most ? (uint32_t)rows : most);
+    (void)screen_scroll_rows(screen, is_down, rows < INT32_MAX ? (uint32_t)rows : INT32_MAX);
     bk_vim_screen_set(screen, screen->top);
     if (screen->top == top) return false;
     const uint32_t end = bk_vim_screen_bottom(screen).line;

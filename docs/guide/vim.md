@@ -139,6 +139,7 @@ threefrom another app
 | The state has `BLK_VIM_STATE_ALMOST_FULL` | Reserves, so that no key has to wait |
 | It has an action of its own, as going to a definition | `blk_vim_action_define` with a name, and `blk_vim_map` with some keys to `<Plug>(name)`. It comes back as a request |
 | The search is to be seen | `blk_vim_matches` gives the ones of a part of the text |
+| It has nothing to do | `blk_view_step`, as without Vim. The keys that go by rows of the screen measure what they need, so they are right before it too |
 | It measures its letters | Gives the widths that lack before each key: the engine asks the view where the rows are |
 
 What differs from Vim is in `docs/DIVERGENCES.md`. The two examples have these keys with `--vim`: `examples/terminal.c`, in

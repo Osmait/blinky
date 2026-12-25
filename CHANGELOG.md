@@ -18,6 +18,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   is nearly full.
 - Undo of a long step in a document that is nearly full no longer ends the app, if the step first took long texts out and
   then wrote and deleted short ones. An edit of such a step may be `BLK_LIMIT_REACHED` before, with `missing_bytes`.
+- In Vim, the keys that go by rows of the screen (`gj`, CTRL-D, CTRL-F and the others) go to the right line when the text
+  wraps and not all of it is measured, as after `:%s` or in a macro. They ended the program or went somewhere else, and with
+  the last lines hidden `:%s` never came back. With `'scrolloff'`, the first lines of a text may be hidden too.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

@@ -43,6 +43,9 @@ typedef struct vim_world_size {
     const blk_grammar *grammar; // The language of the editor, or NULL.
 } vim_world_size;
 
+/// Of its view: it wraps, and each letter has the same width.
+blk_view_settings vim_world_settings(uint32_t columns, uint32_t rows);
+
 void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_size size);
 void vim_world_close(vim_world *self);
 

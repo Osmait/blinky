@@ -18,11 +18,11 @@ blk_piece vim_piece(const char *text) {
     return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
 }
 
-static void world_view(vim_world *self, vim_world_size size) {
+blk_view_settings vim_world_settings(uint32_t columns, uint32_t rows) {
     blk_view_settings settings = {.size = sizeof(settings)};
     TEST_CHECK(blk_view_settings_usual(&settings) == BLK_OK);
-    settings.width = (size.columns * COLUMN_WIDTH) + 2U;
-    settings.height = size.rows * ROW_HEIGHT;
+    settings.width = (columns * COLUMN_WIDTH) + 2U;
+    settings.height = rows * ROW_HEIGHT;
     settings.row_height = ROW_HEIGHT;
     settings.units = 1;
     settings.narrow = COLUMN_WIDTH;
@@ -35,6 +35,10 @@ static void world_view(vim_world *self, vim_world_size size) {
     settings.break_before = vim_piece(
         ""); // As `'nolinebreak'`: a line is cut where it does not fit.
     settings.break_after = vim_piece("");
+    return settings;
+}
+
+static void world_view(vim_world *self, vim_world_size size) {
     const blk_view_options options = {.size = sizeof(options),
         .spans_max = 2048,
         .zones_max = 1,
@@ -51,7 +55,7 @@ static void world_view(vim_world *self, vim_world_size size) {
         .selections_max = 64,
         .allocator = app_allocator(&self->memory),
         .editor = self->editor,
-        .settings = settings};
+        .settings = vim_world_settings(size.columns, size.rows)};
     TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
 }
 

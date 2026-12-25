@@ -12,10 +12,10 @@ typedef struct bk_vim_screen {
     uint32_t rows; // Whole ones that fit in it.
     uint32_t columns;
     uint32_t top;   // Its first line.
+    uint32_t first; // The first line of the text that is not hidden.
     uint32_t lines; // Of the text.
-    uint32_t rows_all;
-    uint32_t left; // Pixels.
-    bool is_moved; // It does not start where a line does: the app moved it.
+    uint32_t left;  // Pixels.
+    bool is_moved;  // It does not start where a line does: the app moved it.
 } bk_vim_screen;
 
 /// False if there is no view, or nobody knows yet how it is.
@@ -24,13 +24,22 @@ bool bk_vim_screen_get(const bk_vim_window *window, bk_vim_screen *screen);
 /// Moves it so that `top` is the first line.
 void bk_vim_screen_set(bk_vim_screen *screen, uint32_t top);
 
-/// The line after another one that has rows, or `lines`. The one before it, or the first one.
+/// The line after another one that has rows, or `lines`. The one before it, or the first one that
+/// is seen.
 uint32_t bk_vim_screen_next(const bk_vim_screen *screen, uint32_t line);
 uint32_t bk_vim_screen_before(const bk_vim_screen *screen, uint32_t line);
 
-/// The row of the text where a line starts, and the line that has a row.
-uint32_t bk_vim_screen_first(const bk_vim_screen *screen, uint32_t line);
-uint32_t bk_vim_screen_line_at(const bk_vim_screen *screen, uint32_t row);
+/// A row of the text, by its line. How many rows there are before it nobody knows until they are
+/// measured, and measuring all of the text is not for a key.
+typedef struct bk_vim_screen_spot {
+    uint32_t line;
+    uint32_t part; // Which one of the line.
+} bk_vim_screen_spot;
+
+/// Goes some rows. False if the text ends before, and then it is in its last row. From a line that
+/// is folded, it goes from the row where the fold is.
+bool bk_vim_screen_walk(
+    const bk_vim_screen *screen, bk_vim_screen_spot *spot, uint32_t count, bool is_down);
 
 /// The rows of a line, and the same but as many as fit at most.
 uint32_t bk_vim_screen_rows_all(const bk_vim_screen *screen, uint32_t line);

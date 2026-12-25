@@ -24,7 +24,7 @@ void bk_vim_screen_middle_at(
     uint32_t top = line;
     bool is_full = false;
     BK_ASSERT(line < screen->lines);
-    for (uint32_t turn = is_above_first ? 1U : 0U; top > 0 && !is_full; turn += 1) {
+    for (uint32_t turn = is_above_first ? 1U : 0U; top > screen->first && !is_full; turn += 1) {
         if (turn % 2U == 0) {
             const uint32_t next = below < screen->lines ? bk_vim_screen_next(screen, below) : below;
             if (next < screen->lines) {
@@ -54,7 +54,7 @@ void bk_vim_screen_top_at(bk_vim_screen *screen, uint32_t line, bool is_put) {
     uint32_t top = line;
     uint32_t around = 0;
     BK_ASSERT(line < screen->lines);
-    while (top > 0) {
+    while (top > screen->first) {
         const uint32_t before = bk_vim_screen_before(screen, top);
         const uint32_t rows = bk_vim_screen_rows(screen, before);
         if (before < screen->top) scrolled += rows;
@@ -91,7 +91,7 @@ static bk_vim_screen_end screen_scroll_fill(bk_vim_screen *screen, uint32_t line
     uint32_t used = bk_vim_screen_rows(screen, line);
     uint32_t top = line;
     BK_ASSERT(line < screen->lines);
-    while (top > 0) {
+    while (top > screen->first) {
         const uint32_t before = bk_vim_screen_before(screen, top);
         const uint32_t rows = bk_vim_screen_rows(screen, before);
         if (used + rows > screen->rows) break;
@@ -113,7 +113,7 @@ static void screen_scroll_gather(
     uint32_t below = line;
     uint32_t extra = 0;
     BK_ASSERT(line < screen->lines);
-    while (above > 0) {
+    while (above > screen->first) {
         const uint32_t next = below < screen->lines ? bk_vim_screen_next(screen, below) : below;
         const bool is_moved = around->scrolled <= 0 || around->scrolled >= least;
         const bool is_enough = (is_moved && extra >= off) || next >= screen->lines;
@@ -204,7 +204,8 @@ bool bk_vim_screen_fit(bk_vim_screen *screen, uint32_t line) {
     const uint32_t before = screen->top;
     BK_ASSERT(line < screen->lines);
     BK_ASSERT(screen->top < screen->lines);
-    if (screen->top > 0 && (line < screen->top || screen_scroll_is_near_top(screen, line))) {
+    if (screen->top > screen->first &&
+        (line < screen->top || screen_scroll_is_near_top(screen, line))) {
         const uint32_t half = screen->rows / 2U;
         const uint32_t far = half > 3U ? half - 1U : 2U;
         if (screen->top + off >= (uint64_t)line + far) {
@@ -229,7 +230,7 @@ uint32_t bk_vim_screen_correct(const bk_vim_screen *screen, uint32_t line) {
     uint32_t above = screen_scroll_off(screen); // The rows that it needs on each side.
     uint32_t below = above;
     const bk_vim_screen_end end = bk_vim_screen_bottom(screen);
-    if (screen->top == 0) {
+    if (screen->top == screen->first) {
         above = 0;
         below = below < screen->rows / 2U ? below : screen->rows / 2U;
     }
@@ -256,6 +257,6 @@ uint32_t bk_vim_screen_correct(const bk_vim_screen *screen, uint32_t line) {
     }
     BK_ASSERT(last < screen->lines);
     if (first >= last) return last;
-    if (line < first && screen->top > 0) return first;
+    if (line < first && screen->top > screen->first) return first;
     return line > last && end.line < screen->lines ? last : line;
 }

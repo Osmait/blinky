@@ -60,6 +60,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
   `blk_text_chunk` gives a line without copying it if it is in one piece. If not, it is copied to the room of the key, once
   for each version of the document: the room knows its last 8 copies, 40 bytes each, and forgets the ones over the place that
   somebody gives back. A line is valid until the next edit.
+- **Rows of the screen.** The number of a row is a guess while the lines before it are not measured, and to look at a line
+  measures it. So no number is kept: a key goes from line to line and counts the rows of each one, which are right. Over 1,024
+  rows it is cheaper to measure all of the text with `blk_view_step` and to jump: 100,000 lines take 23 ms once.
 - **A line that does not fit.** It is a refusal of the command and never an assertion. `bk_vim_line` gives a text without
   letters that has `is_cut`, `is_full` closes the door to the document, and who gets it leaves at once. The cursor goes back to
   where it was before the unit, and the keys after it work: moving, typing, undo and all that `near.c` serves need no
@@ -100,7 +103,7 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 | `undo.c` | `blk_document_undo`, `blk_document_redo`, `blk_document_changes_from` |
 | `follow.c` | `blk_document_changes`, `blk_editor_selections`, `blk_editor_select` |
 | `matches.c` | `blk_pattern_*` (unstable, added for it) |
-| `screen_rows.c` | `blk_view_info_get` (its `rows_seen` was added for it), `blk_view_scroll_set`, `blk_view_box_get`, `blk_view_hit_get` |
+| `screen_rows.c` | `blk_view_info_get` (its `rows_seen` was added for it), `blk_view_scroll_set`, `blk_view_step`, `blk_view_box_get`, `blk_view_hit_get` |
 
 Of `src/base/`: letters, graphemes and their classes, case, sorting and the arena.
 
@@ -125,6 +128,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 mode, the registers and the first line of the screen, and then the 572 of `parity/recorded/vim-codemirror.tsv`. A case that
 differs on purpose is in `tests/vim/known.txt`, which is empty, or in `tests/vim/known_codemirror.txt`, and its reason in
 `docs/DIVERGENCES.md`. `tests/vim/module_test.c` has what is not Vim: limits, requests, and what the app does.
+`tests/vim/vim_screen_test.c` has the keys of rows where lines are not measured or are hidden.
 
 `tests/vim/vim_room_test.c` types commands in a document with little room, whose app reserves when it is asked, and in one
 that had the room from the start: the text, the cursor, the registers, the message and each step of undo are the same.
