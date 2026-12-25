@@ -74,6 +74,11 @@ blk_result bk_large_place_raw(
         *raw_at = bk_large_pages_at(&large->pages, page->index)->bytes;
         return BLK_OK;
     }
+    // Both ends of a page are known without reading it.
+    if (text_at == 0) {
+        *raw_at = 0;
+        return BLK_OK;
+    }
     if (!places_are_odd(flags)) {
         *raw_at = places_raw(page, flags, text_at);
         return BLK_OK;

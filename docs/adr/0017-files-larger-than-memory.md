@@ -67,6 +67,9 @@ Steps 1 to 8, on December 25, 2026. Step 9 waits. What is not as the table says:
   lines would be one.
 - Bytes that come at the end of a file whose end was edited, or deleted, start a line break of their own: a `\n` there does
   not join the `\r` that was before.
+- If the file is another one while something is edited, a page that is left may start inside of a letter of the new file.
+  That letter is seen as wrong until the file is opened again, and its page cannot be edited. Its bytes are saved as they
+  are.
 
 ## Consequences
 

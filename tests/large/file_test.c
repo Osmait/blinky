@@ -244,6 +244,20 @@ static void after_its_start_was_deleted_for_good_it_is_edited(void) {
     world_close(&self);
 }
 
+static void the_first_page_of_the_window_goes_without_reading(void) {
+    // The next one has two kinds of line break, so a place inside of it is known after reading it.
+    open_with("0123456789abcdefone\rtwo\nthree 45");
+    (void)show(20);
+    (void)show(0);
+    document_ends_with("0123456789abcdefone\ntwo\nthree 45");
+    self.waits = 1;
+    erase_to(16);
+    TEST_CHECK(self.waits == 1);
+    document_ends_with("one\ntwo\nthree 45");
+    self.waits = 0;
+    world_close(&self);
+}
+
 static void after_growing_twice_a_page_goes_away_again(void) {
     // The last page cannot be edited, so it goes away whole, and by itself.
     open_with(TWO_LINES TWO_LINES "0123456789abcde\r0123456789abc\x80\r\r");
@@ -308,6 +322,7 @@ int main(void) {
         TEST_CASE(after_growing_without_text_undo_keeps_the_lines),
         TEST_CASE(after_its_end_was_deleted_for_good_it_grows),
         TEST_CASE(after_its_start_was_deleted_for_good_it_is_edited),
+        TEST_CASE(the_first_page_of_the_window_goes_without_reading),
         TEST_CASE(after_growing_twice_a_page_goes_away_again),
         TEST_CASE(another_file_in_its_place),
         TEST_CASE(an_empty_file_gets_a_mark),
