@@ -11,6 +11,8 @@
 #include <string.h>
 
 #define PIECES 9U
+#define STEPS 48U
+#define TEXT_GROWS_MAX 24000U // An edit does not make the text longer than this.
 
 typedef struct model {
     world world;
@@ -18,10 +20,16 @@ typedef struct model {
     uint32_t action_count;
     uint32_t at;
     // The file as it would be saved, without its mark, and its text.
-    uint8_t saved[WORLD_FILE_MAX];
+    uint8_t saved[WORLD_TEXT_MAX];
     uint32_t saved_bytes;
     uint8_t text[WORLD_TEXT_MAX];
     uint32_t text_bytes;
+    // The texts of before each edit, for undo.
+    uint8_t steps[STEPS][WORLD_TEXT_MAX];
+    uint32_t steps_bytes[STEPS];
+    uint32_t steps_count;
+    uint64_t edits_saved; // When the file was the one of `world` for the last time.
+    bool is_shown;        // Something was, so an empty document is an empty file.
 } model;
 
 static uint32_t next_byte(model *self) {
@@ -38,13 +46,13 @@ static uint32_t next_number(model *self, uint32_t end) {
 
 // Bytes that are no letter alone, but never the start of one: a page that is cut there would have
 // one U+FFFD for each half.
-static void file_write(model *self) {
+static void file_write(model *self, uint32_t pieces_max) {
     static const char *const pieces[PIECES] = {"word ", "\n", "\xC3\xB1", "\xF0\x9F\x98\x80",
         "a longer piece of a line", "\r\n", "\r", "\x80", "\xFF"};
     // Some files are clean, others have `\r\n` in all of their lines, and others have anything.
     static const uint32_t kinds[4][2] = {{0, 5}, {0, 9}, {0, 7}, {0, 5}};
     const uint32_t kind = next_byte(self) % 4U;
-    const uint32_t count = next_number(self, 700);
+    const uint32_t count = next_number(self, pieces_max);
     uint32_t bytes = 0;
     if (next_byte(self) % 8U == 1) {
         memcpy(self->world.file, "\xEF\xBB\xBF", 3);
@@ -101,6 +109,41 @@ static void model_place_check(model *self, uint64_t place) {
     TEST_CHECK(info.line == line - first);
 }
 
+// The file as it would be saved, by parts of any size.
+static void model_save(model *self) {
+    static uint8_t saved[WORLD_TEXT_MAX];
+    const uint32_t part = 1U + next_number(self, 300);
+    const uint32_t waits = self->world.waits;
+    self->world.waits = 0;
+    uint32_t bytes = 0;
+    uint32_t rounds = 0;
+    while (true) {
+        uint64_t copied = 0;
+        const blk_result result = blk_large_copy(
+            self->world.large, bytes, &saved[bytes], part, &copied);
+        rounds += 1;
+        TEST_CHECK(rounds < 200000);
+        if (result == BLK_LARGE_WAITS) continue;
+        TEST_CHECK(result == BLK_OK);
+        TEST_CHECK(copied <= part);
+        if (copied == 0) break;
+        bytes += (uint32_t)copied;
+        TEST_CHECK(bytes + part <= WORLD_TEXT_MAX);
+    }
+    self->world.waits = waits;
+    TEST_CHECK(bytes == world_info(&self->world).bytes);
+    self->saved_bytes = bytes;
+    memcpy(self->saved, saved, bytes);
+}
+
+// The text is the one that it has to be, whatever its bytes are.
+static void model_saved_check(model *self) {
+    static uint8_t text[WORLD_TEXT_MAX];
+    model_save(self);
+    TEST_CHECK(world_text(self->saved, self->saved_bytes, text) == self->text_bytes);
+    TEST_CHECK(memcmp(text, self->text, self->text_bytes) == 0);
+}
+
 static uint64_t document_end(const model *self) {
     return blk_text_end(blk_document_text(blk_large_document(self->world.large))).byte;
 }
@@ -116,6 +159,7 @@ static void act_show(model *self) {
         return;
     }
     TEST_CHECK(result == BLK_OK);
+    self->is_shown = true;
     TEST_CHECK(place <= document_end(self));
     // The text before that byte ends there, or some bytes later if it is inside of a letter.
     const uint32_t start = world_text(
@@ -138,6 +182,7 @@ static void act_show_line(model *self) {
         return;
     }
     TEST_CHECK(result == BLK_OK);
+    self->is_shown = true;
     const uint32_t start = world_text(
         self->saved, (uint32_t)world_info(&self->world).window_start, before);
     TEST_CHECK(breaks_of(self->text, start + (uint32_t)place) == line);
@@ -169,8 +214,8 @@ static void act_slide(model *self) {
     TEST_CHECK(blk_anchor_place(document, anchor, &followed) == BLK_OK);
     TEST_CHECK(place == end || followed == after);
     TEST_CHECK(blk_anchor_remove(document, anchor) == BLK_OK);
-    if (world_info(&self->world).window_end == 0) {
-        TEST_CHECK(result == BLK_INVALID);
+    if (result == BLK_INVALID) {
+        TEST_CHECK(!self->is_shown);
         return;
     }
     const blk_large_info info = world_info(&self->world);
@@ -191,7 +236,7 @@ static void act_count(model *self) {
     }
     // Two questions before any answer, and the answers in the other order.
     blk_large_page pages[2] = {{.size = sizeof(pages[0])}, {.size = sizeof(pages[0])}};
-    if (blk_large_ask(large, next_byte(self), &pages[0]) != BLK_OK) return;
+    if (blk_large_ask(large, (uint64_t)next_byte(self) << 32U, &pages[0]) != BLK_OK) return;
     const bool has_two = blk_large_ask(large, pages[0].next, &pages[1]) == BLK_OK;
     for (uint32_t index = has_two ? 2U : 1U; index > 0; index -= 1) {
         const blk_large_page *page = &pages[index - 1U];
@@ -203,8 +248,253 @@ static void act_count(model *self) {
     }
 }
 
+static uint64_t letter_of(const model *self, uint64_t byte) {
+    const blk_text *text = blk_document_text(blk_large_document(self->world.large));
+    blk_place place = {.byte = 0};
+    uint64_t at = byte;
+    while (blk_text_place(text, at, &place) != BLK_OK) at -= 1;
+    return at;
+}
+
+static void bytes_add(uint8_t *to, uint32_t *bytes, const uint8_t *more, uint32_t more_bytes) {
+    memcpy(&to[*bytes], more, more_bytes);
+    *bytes += more_bytes;
+}
+
+static uint32_t new_text(model *self, uint8_t *text) {
+    static const char *const pieces[] = {
+        "x", "y", " ", "\n", "\xC3\xB1", "\n\n", "a text of several words", "\xF0\x9F\x98\x80"};
+    uint32_t count = next_byte(self) % 4U;
+    if (next_byte(self) % 16U == 0) count = 40;
+    uint32_t bytes = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const char *piece = pieces[next_byte(self) % 8U];
+        bytes_add(text, &bytes, (const uint8_t *)piece, (uint32_t)strlen(piece));
+    }
+    return bytes;
+}
+
+static void step_push(model *self) {
+    if (self->steps_count == STEPS) {
+        memmove(self->steps[0], self->steps[1], (STEPS - 1U) * sizeof(self->steps[0]));
+        memmove(&self->steps_bytes[0], &self->steps_bytes[1],
+            (STEPS - 1U) * sizeof(self->steps_bytes[0]));
+        self->steps_count -= 1;
+    }
+    memcpy(self->steps[self->steps_count], self->text, self->text_bytes);
+    self->steps_bytes[self->steps_count] = self->text_bytes;
+    self->steps_count += 1;
+}
+
+// Several edits in one command, from the last one to the first one in the model.
+static uint32_t edits_write(model *self, blk_edit *edits, uint8_t (*texts)[1024], uint32_t start) {
+    const uint32_t count = 1U + (next_byte(self) % 3U);
+    uint64_t end = 0;
+    uint32_t written = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint64_t left = document_end(self) - end;
+        const uint64_t from = letter_of(self, end + next_number(self, (uint32_t)left + 1U));
+        if (from < end) break;
+        const uint32_t many = next_byte(self) % 8U == 0 ? 400U : 12U;
+        uint64_t to = from + (next_byte(self) % 2U == 0 ? 0 : next_number(self, many));
+        if (to > document_end(self)) to = document_end(self);
+        to = letter_of(self, to);
+        if (to < from) to = from;
+        edits[index] = (blk_edit){.start = from, .end = to, .text = texts[index]};
+        edits[index].text_bytes = new_text(self, texts[index]);
+        end = to;
+        written += 1;
+    }
+    for (uint32_t index = written; index > 0; index -= 1) {
+        const blk_edit *edit = &edits[index - 1U];
+        const uint32_t from = start + (uint32_t)edit->start;
+        const uint32_t to = start + (uint32_t)edit->end;
+        memmove(&self->text[from + edit->text_bytes], &self->text[to], self->text_bytes - to);
+        memcpy(&self->text[from], edit->text, (size_t)edit->text_bytes);
+        self->text_bytes = self->text_bytes - (to - from) + (uint32_t)edit->text_bytes;
+    }
+    return written;
+}
+
+static void act_edit(model *self) {
+    static uint8_t texts[3][1024];
+    static uint8_t before[WORLD_TEXT_MAX];
+    static uint8_t shown[2][WORLD_TEXT_MAX];
+    if (!self->is_shown) return;
+    if (self->text_bytes > TEXT_GROWS_MAX) return;
+    blk_document *document = blk_large_document(self->world.large);
+    const uint32_t start = world_text(
+        self->saved, (uint32_t)world_info(&self->world).window_start, before);
+    const uint32_t shown_bytes = world_document(&self->world, shown[0]);
+    const uint64_t edits_before = world_info(&self->world).edits;
+    step_push(self);
+    const uint32_t commands = next_byte(self) % 8U == 0 ? 2U : 1U;
+    for (uint32_t index = 0; index < commands; index += 1) {
+        blk_edit edits[3];
+        const uint32_t count = edits_write(self, edits, texts, start);
+        const blk_command command = {.size = sizeof(command),
+            .flags = next_byte(self) % 2U == 0 ? BLK_COMMAND_FORGETS : 0U,
+            .edits = edits,
+            .count = count};
+        TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    }
+    const uint32_t flags = next_byte(self) % 4U == 0 ? BLK_LARGE_CONTINUES : 0U;
+    const blk_result result = blk_large_edited(self->world.large, flags);
+    if (result == BLK_OK) {
+        TEST_CHECK(world_info(&self->world).edits > edits_before);
+    } else {
+        // It is as it was before the command.
+        const bool is_same = result == BLK_NOTHING_TO_DO;
+        TEST_CHECK(is_same || result == BLK_LARGE_NOT_UTF8 || result == BLK_LIMIT_REACHED);
+        TEST_CHECK(world_document(&self->world, shown[1]) == shown_bytes);
+        TEST_CHECK(memcmp(shown[0], shown[1], shown_bytes) == 0);
+        self->steps_count -= 1;
+        self->text_bytes = self->steps_bytes[self->steps_count];
+        memcpy(self->text, self->steps[self->steps_count], self->text_bytes);
+        TEST_CHECK(world_info(&self->world).edits == edits_before);
+    }
+    model_saved_check(self);
+}
+
+// All of a step, also if it waits in the middle.
+static bool undo_all(model *self, uint32_t is_redo) {
+    blk_large_undone undone = {.size = sizeof(undone)};
+    uint32_t rounds = 0;
+    self->world.waits = 0;
+    while (true) {
+        const blk_result result = blk_large_undo(self->world.large, is_redo, &undone);
+        rounds += 1;
+        TEST_CHECK(rounds < 1000);
+        if (result == BLK_LARGE_WAITS) continue;
+        if (result == BLK_NOTHING_TO_DO || result == BLK_LIMIT_REACHED) return false;
+        if (result == BLK_LARGE_NOT_UTF8) return false; // The file grew there with something wrong.
+        TEST_CHECK(result == BLK_OK);
+        TEST_CHECK(undone.start <= undone.end && undone.end <= document_end(self));
+        if (undone.is_more == 0) return true;
+    }
+}
+
+static void act_undo(model *self) {
+    static uint8_t after[WORLD_TEXT_MAX];
+    static uint8_t text[WORLD_TEXT_MAX];
+    const uint32_t after_bytes = self->text_bytes;
+    memcpy(after, self->text, after_bytes);
+    const bool is_undone = undo_all(self, 0);
+    model_save(self);
+    if (!is_undone) {
+        // Without room it may stop in the middle of a step, and what it did is of the text.
+        self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
+        return;
+    }
+    const uint32_t bytes = world_text(self->saved, self->saved_bytes, text);
+    // One step of undo may be several edits, so it is one of the texts of before.
+    bool is_found = false;
+    while (self->steps_count > 0 && !is_found) {
+        self->steps_count -= 1;
+        const uint32_t step = self->steps_count;
+        is_found = self->steps_bytes[step] == bytes && memcmp(self->steps[step], text, bytes) == 0;
+    }
+    TEST_CHECK(is_found);
+    self->text_bytes = bytes;
+    memcpy(self->text, text, bytes);
+    if (next_byte(self) % 2U != 0) return;
+    step_push(self);
+    if (undo_all(self, 1)) {
+        self->text_bytes = after_bytes;
+        memcpy(self->text, after, after_bytes);
+        model_saved_check(self);
+        return;
+    }
+    TEST_CHECK(self->world.blocks > 0);
+    model_save(self);
+    self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
+}
+
+static bool file_has_mark(const model *self) {
+    static const uint8_t mark[] = {0xEF, 0xBB, 0xBF};
+    return self->world.file_bytes >= 3 && memcmp(self->world.file, mark, sizeof(mark)) == 0;
+}
+
+// Another file has all of it, and it is read from there.
+static void act_save(model *self) {
+    static uint8_t file[WORLD_FILE_MAX];
+    const blk_large_info info = world_info(&self->world);
+    if (info.edits == self->edits_saved) return;
+    model_saved_check(self);
+    const uint32_t mark_bytes = world_info(&self->world).has_mark != 0 ? 3U : 0U;
+    if (self->saved_bytes + mark_bytes > WORLD_FILE_MAX) return;
+    memcpy(file, "\xEF\xBB\xBF", mark_bytes);
+    memcpy(&file[mark_bytes], self->saved, self->saved_bytes);
+    self->world.file_bytes = self->saved_bytes + mark_bytes;
+    memcpy(self->world.file, file, self->world.file_bytes);
+    TEST_CHECK(blk_large_saved(self->world.large, info.edits + 1U) == BLK_LARGE_CHANGED);
+    TEST_CHECK(blk_large_saved(self->world.large, info.edits) == BLK_OK);
+    self->edits_saved = info.edits;
+    model_saved_check(self);
+}
+
+static void act_grow(model *self) {
+    static const char *const pieces[] = {"x and more\n", "x\xC3\xB1\r\n", "\nx", "xy\x80z\r"};
+    uint32_t kind = next_byte(self) % 4U;
+    // One that joins what there was before is another text for the undo of the model.
+    if (kind == 2 && self->steps_count > 0) kind = 0;
+    if (!self->is_shown || self->text_bytes > TEXT_GROWS_MAX) return;
+    uint8_t more[1024];
+    uint32_t more_bytes = 0;
+    const uint32_t count = 1U + (next_byte(self) % 40U);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint8_t *piece = (const uint8_t *)pieces[kind];
+        bytes_add(more, &more_bytes, piece, (uint32_t)strlen(pieces[kind]));
+    }
+    model_save(self);
+    const bool was_saved = world_info(&self->world).edits == self->edits_saved;
+    bytes_add(self->world.file, &self->world.file_bytes, more, more_bytes);
+    blk_result result = BLK_LARGE_WAITS;
+    while (result == BLK_LARGE_WAITS) {
+        result = blk_large_file_set(self->world.large, self->world.file_bytes, 0);
+        if (result == BLK_LARGE_WAITS) model_check(self);
+    }
+    TEST_CHECK(result == BLK_OK);
+    bytes_add(self->saved, &self->saved_bytes, more, more_bytes);
+    self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
+    model_saved_check(self);
+    if (was_saved) self->edits_saved = world_info(&self->world).edits;
+    uint8_t text[WORLD_FILE_MAX];
+    const uint32_t text_bytes = world_text(more, more_bytes, text);
+    for (uint32_t step = 0; step < self->steps_count; step += 1) {
+        bytes_add(self->steps[step], &self->steps_bytes[step], text, text_bytes);
+    }
+}
+
+// Somebody else wrote it. Without edits it is that one, and with them only the pages that had none.
+static void act_replace(model *self) {
+    if (next_byte(self) % 4U != 0) return;
+    const bool was_saved = world_info(&self->world).edits == self->edits_saved;
+    if (next_byte(self) % 2U == 0) {
+        self->world.file_bytes = next_number(self, self->world.file_bytes + 1U);
+    } else {
+        file_write(self, 1400);
+    }
+    const blk_result result = blk_large_file_set(
+        self->world.large, self->world.file_bytes, BLK_LARGE_IS_REPLACED);
+    TEST_CHECK(result == BLK_OK);
+    self->is_shown = false;
+    self->steps_count = 0;
+    TEST_CHECK(document_end(self) == 0 && world_info(&self->world).can_undo == 0);
+    model_save(self);
+    self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
+    if (!was_saved) {
+        self->edits_saved = UINT64_MAX;
+        return;
+    }
+    self->edits_saved = world_info(&self->world).edits;
+    const uint32_t mark_bytes = file_has_mark(self) ? 3U : 0U;
+    TEST_CHECK(self->saved_bytes == self->world.file_bytes - mark_bytes);
+    TEST_CHECK(memcmp(self->saved, &self->world.file[mark_bytes], self->saved_bytes) == 0);
+}
+
 static void model_act(model *self) {
-    switch (next_byte(self) % 8U) {
+    switch (next_byte(self) % 20U) {
     case 0:
     case 1:
         act_show(self);
@@ -222,6 +512,26 @@ static void model_act(model *self) {
     case 6:
         self->world.waits = next_byte(self) % 4U;
         break;
+    case 7:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+        act_edit(self);
+        break;
+    case 12:
+    case 13:
+        act_undo(self);
+        break;
+    case 14:
+        act_save(self);
+        break;
+    case 15:
+        act_grow(self);
+        break;
+    case 16:
+        act_replace(self);
+        break;
     default: {
         const uint64_t end = document_end(self);
         if (world_info(&self->world).window_end == 0) return;
@@ -234,13 +544,12 @@ static void model_act(model *self) {
 void large_model_run(const uint8_t *actions, uint32_t action_count) {
     static model self;
     self = (model){.actions = actions, .action_count = action_count};
-    file_write(&self);
-    static const uint8_t mark[] = {0xEF, 0xBB, 0xBF};
-    const bool has_mark = self.world.file_bytes >= 3 &&
-                          memcmp(self.world.file, mark, sizeof(mark)) == 0;
+    file_write(&self, 700);
+    const bool has_mark = file_has_mark(&self);
     self.saved_bytes = self.world.file_bytes - (has_mark ? 3U : 0U);
     memcpy(self.saved, &self.world.file[has_mark ? 3 : 0], self.saved_bytes);
     self.text_bytes = world_text(self.saved, self.saved_bytes, self.text);
+    if (next_byte(&self) % 4U == 0) self.world.blocks = 48;
     const uint32_t page_bytes = 16U << (next_byte(&self) % 4U);
     world_open(&self.world, page_bytes, page_bytes * (4U + (next_byte(&self) % 8U)));
     self.world.waits_every = next_byte(&self) % 16U;

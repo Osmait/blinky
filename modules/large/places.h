@@ -13,5 +13,8 @@ blk_result bk_large_place_raw(blk_large *large, uint32_t slot, uint32_t text_at,
 /// The other way round. It goes back to the start of a letter, or of a line break.
 blk_result bk_large_place_text(blk_large *large, uint32_t slot, uint32_t raw_at, uint32_t *text_at);
 
+/// The start of the letter that has a place of the document, with all that is known of it.
+blk_place bk_large_place_letter(const blk_large *large, uint32_t place);
+
 /// The line of a place of the document, which may be inside of a letter.
 uint32_t bk_large_place_line(const blk_large *large, uint32_t place);

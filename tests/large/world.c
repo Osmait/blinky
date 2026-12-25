@@ -41,6 +41,9 @@ void world_open(world *self, uint32_t page_bytes, uint32_t window_bytes) {
         .window_bytes = window_bytes,
         .pages_max = 4096,
         .anchors_max = 64,
+        .blocks_max = self->blocks == 0 ? 512U : self->blocks,
+        .records_max = 256,
+        .undo_text_max = 2048,
     };
     TEST_CHECK(bk_large_open(&options, &limits, &self->large) == BLK_OK);
 }

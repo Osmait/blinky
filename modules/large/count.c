@@ -97,6 +97,7 @@ bk_large_counted bk_large_count(const bk_large_question *question, const uint8_t
     counted.flags = count_kind(page, to - from, &counted.breaks);
     if (!bk_utf8_is_valid(page, to - from)) counted.flags |= BK_LARGE_INVALID;
     if (from > 0 && bytes[from - 1U] == '\r') counted.flags |= BK_LARGE_AFTER_CR;
+    if (to > from && bytes[to - 1U] == '\r') counted.flags |= BK_LARGE_ENDS_CR;
     counted.sum = count_sum(page, to - from);
     return counted;
 }

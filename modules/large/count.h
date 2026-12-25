@@ -22,9 +22,16 @@
 #define BK_LARGE_AFTER_CR 32U // A `\r` alone is just before it.
 #define BK_LARGE_EDITED 64U   // Its text is not the one of the file.
 #define BK_LARGE_GONE 128U    // Somebody deleted it whole, and undo may bring it back.
-#define BK_LARGE_FLAGS 255U
+// It ends with a `\r` alone, and what comes after it is not the one of the file any more. It is
+// saved with a `\n` after it, or both together could be one line break where there were two.
+#define BK_LARGE_PLUS 256U
+#define BK_LARGE_FLAGS 511U
+/// The ones that the bytes say.
+#define BK_LARGE_OF_BYTES (BK_LARGE_INVALID | BK_LARGE_MIXED | BK_LARGE_PAIRS | BK_LARGE_AFTER_CR)
 /// Only in an answer: most of its lines end with `\r\n`.
-#define BK_LARGE_MOST_PAIRS 256U
+#define BK_LARGE_MOST_PAIRS 512U
+/// The same: its last byte is a `\r`, and the next one is not its `\n`.
+#define BK_LARGE_ENDS_CR 1024U
 
 /// What has to be read. The places are bytes of the file.
 typedef struct bk_large_question {

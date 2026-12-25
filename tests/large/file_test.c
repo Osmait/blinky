@@ -1,0 +1,160 @@
+// The file is saved, it grows as a log does, and somebody else changes it.
+#define BLK_UNSTABLE
+#include "blinky.h"
+#include "blinky_large.h"
+#include "large/world.h"
+#include "test.h"
+
+#include <stdint.h>
+#include <string.h>
+
+static world self;
+
+static void file_is(const char *text, uint32_t bytes) {
+    self.file_bytes = bytes;
+    memcpy(self.file, text, bytes);
+}
+
+#define FILE_IS(text) file_is(text, sizeof(text) - 1U)
+
+static void open_with(const char *text) {
+    self = (world){.reads = 0};
+    file_is(text, (uint32_t)strlen(text));
+    world_open(&self, 16, 64);
+}
+
+static uint64_t show(uint64_t byte) {
+    uint64_t place = 0;
+    TEST_CHECK(blk_large_show(self.large, byte, &place) == BLK_OK);
+    return place;
+}
+
+static void insert(uint64_t place, const char *text) {
+    const blk_edit edit = {
+        .start = place, .end = place, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(blk_large_document(self.large), &command, NULL) == BLK_OK);
+    TEST_CHECK(blk_large_edited(self.large, 0) == BLK_OK);
+}
+
+static void document_ends_with(const char *text) {
+    static uint8_t shown[WORLD_TEXT_MAX];
+    const uint32_t bytes = world_document(&self, shown);
+    const uint32_t expected = (uint32_t)strlen(text);
+    TEST_CHECK(bytes >= expected);
+    TEST_CHECK(memcmp(&shown[bytes - expected], text, expected) == 0);
+}
+
+static void save(void) {
+    uint8_t saved[256];
+    uint64_t copied = 0;
+    const blk_large_info info = world_info(&self);
+    TEST_CHECK(blk_large_copy(self.large, 0, saved, sizeof(saved), &copied) == BLK_OK);
+    TEST_CHECK(copied == info.bytes);
+    memcpy(self.file, saved, (size_t)copied);
+    self.file_bytes = (uint32_t)copied;
+    TEST_CHECK(blk_large_saved(self.large, info.edits) == BLK_OK);
+}
+
+static void after_saving_undo_goes_on(void) {
+    open_with("a first line\nand a second one\nand a third one\n");
+    const uint64_t left = world_info(&self).edited_bytes_left;
+    insert(show(13), "NEW ");
+    insert(show(38), "MORE ");
+    save();
+    TEST_CHECK(world_info(&self).edited_bytes_left == left);
+    static const char expected[] = "a first line\nNEW and a second one\nand MORE a third one\n";
+    TEST_CHECK(self.file_bytes == sizeof(expected) - 1U);
+    TEST_CHECK(memcmp(self.file, expected, self.file_bytes) == 0);
+    // What was edited while the app was writing is not in the file.
+    const uint64_t edits = world_info(&self).edits;
+    insert(show(0), "x");
+    TEST_CHECK(blk_large_saved(self.large, edits) == BLK_LARGE_CHANGED);
+    blk_large_undone undone = {.size = sizeof(undone)};
+    for (uint32_t step = 0; step < 3; step += 1) {
+        TEST_CHECK(blk_large_undo(self.large, 0, &undone) == BLK_OK);
+    }
+    TEST_CHECK(blk_large_undo(self.large, 0, &undone) == BLK_NOTHING_TO_DO);
+    save();
+    TEST_CHECK(self.file_bytes == 46);
+    TEST_CHECK(memcmp(self.file, "a first line\nand a second one\nand a third one\n", 46) == 0);
+    world_close(&self);
+}
+
+static void a_log_grows(void) {
+    open_with("one\ntwo\nthree\nfou");
+    const uint64_t place = show(14);
+    FILE_IS("one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n");
+    // While it cannot be read, nothing changes, and the app tries again.
+    self.waits = 1;
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_LARGE_WAITS);
+    TEST_CHECK(world_info(&self).bytes == 17);
+    document_ends_with("three\nfou");
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(world_info(&self).bytes == 49);
+    uint64_t line_start = 0;
+    uint64_t line_end = 0;
+    const blk_text *text = blk_document_text(blk_large_document(self.large));
+    TEST_CHECK(blk_text_line(text, 3, &line_start, &line_end) == BLK_OK);
+    TEST_CHECK(line_start == place);
+    (void)show(49);
+    document_ends_with("nine\nten\n");
+    TEST_CHECK(blk_large_file_set(self.large, 100000, 0) == BLK_LIMIT_REACHED);
+    TEST_CHECK(world_info(&self).bytes == 49);
+    world_close(&self);
+}
+
+static void after_an_edit_at_its_end_it_grows_too(void) {
+    open_with("one\ntwo\n");
+    insert(show(8), "mine\n");
+    FILE_IS("one\ntwo\nthree\n");
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+    (void)show(18);
+    document_ends_with("one\ntwo\nmine\nthree\n");
+    world_close(&self);
+}
+
+static void another_file_in_its_place(void) {
+    open_with("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    insert(show(20), "MINE");
+    // It is cut, as `copytruncate` does, and what was edited is still there.
+    FILE_IS("a new one\n");
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+    const blk_large_info info = world_info(&self);
+    TEST_CHECK(info.window_end == 0 && info.can_undo == 0);
+    TEST_CHECK(info.bytes == 30);
+    (void)show(0);
+    document_ends_with("a new one\n0123MINE456789abcdef");
+    // The same length, and other bytes.
+    FILE_IS("another 1\n");
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, BLK_LARGE_IS_REPLACED) == BLK_OK);
+    (void)show(0);
+    document_ends_with("another 1\n0123MINE456789abcdef");
+    TEST_CHECK(blk_large_file_set(self.large, 5, 2) == BLK_UNSUPPORTED);
+    TEST_CHECK(blk_large_file_set(self.large, UINT64_MAX, 0) == BLK_INVALID);
+    world_close(&self);
+}
+
+static void an_empty_file_gets_a_mark(void) {
+    open_with("");
+    TEST_CHECK(show(0) == 0);
+    FILE_IS("\xEF\xBB\xBF"
+            "one\r\n");
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+    document_ends_with("one\n");
+    const blk_large_info info = world_info(&self);
+    TEST_CHECK(info.has_mark == 1 && info.bytes == 5 && info.newline == BLK_NEWLINE_CRLF);
+    world_close(&self);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(after_saving_undo_goes_on),
+        TEST_CASE(a_log_grows),
+        TEST_CASE(after_an_edit_at_its_end_it_grows_too),
+        TEST_CASE(another_file_in_its_place),
+        TEST_CASE(an_empty_file_gets_a_mark),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

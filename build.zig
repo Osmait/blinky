@@ -352,12 +352,19 @@ const grammars = [_][]const u8{
 
 // Files larger than memory: the module `blinky_large`.
 const large = [_][]const u8{
+    "modules/large/compare.c",
+    "modules/large/copy.c",
     "modules/large/count.c",
+    "modules/large/file.c",
+    "modules/large/follow.c",
+    "modules/large/history.c",
     "modules/large/module.c",
     "modules/large/open.c",
     "modules/large/pages.c",
     "modules/large/places.c",
     "modules/large/source.c",
+    "modules/large/store.c",
+    "modules/large/undo.c",
     "modules/large/window.c",
 };
 

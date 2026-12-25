@@ -9,7 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define WORLD_FILE_MAX 16384U
+#define WORLD_FILE_MAX 49152U
 #define WORLD_TEXT_MAX 49152U // Three times as much.
 
 typedef struct world {
@@ -18,6 +18,7 @@ typedef struct world {
     uint8_t file[WORLD_FILE_MAX];
     uint32_t file_bytes;
     uint32_t reads;
+    uint32_t blocks;      // Of edited text. Zero is 512.
     uint32_t waits;       // The next so many reads answer that there is nothing yet.
     uint32_t waits_every; // And one of each so many too. Zero is none.
 } world;

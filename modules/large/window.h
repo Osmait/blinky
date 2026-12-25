@@ -20,8 +20,25 @@ uint32_t bk_large_window_slot(const blk_large *large, uint64_t place, uint32_t *
 /// The slot of a page, or the count if it is not shown.
 uint32_t bk_large_window_find(const blk_large *large, uint32_t index);
 
+/// Changes the document, and nothing else knows it yet.
+blk_result bk_large_window_edit(blk_large *large, uint32_t start, uint32_t end, blk_piece text);
+
+/// The text of the document is looked at now, and the next edits are compared with it.
+void bk_large_window_seen(blk_large *large);
+
 /// **Reads.** The page is in the document, alone if it was not there.
 blk_result bk_large_window_show(blk_large *large, uint32_t index);
+
+/// Nothing is shown, and the document is empty.
+blk_result bk_large_window_empty(blk_large *large);
+
+/// The pages without text go out, and one stays at least. The document does not change.
+void bk_large_window_purge(blk_large *large);
+
+/// **Reads.** The pages from one to another are in the document, and alone if there would be no
+/// room for so many bytes more.
+blk_result bk_large_window_reach(
+    blk_large *large, uint32_t first, uint32_t last, uint32_t more_bytes);
 
 /// **Reads.** Pages enter and leave until there is enough text around a part of the document, and
 /// one more if there is room. BLK_NOTHING_TO_DO if there was nothing to move. `*moved` is how many

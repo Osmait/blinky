@@ -37,6 +37,10 @@ static bool pages_is_gone(const bk_large_page *page) {
     return bk_large_page_is(page, BK_LARGE_GONE);
 }
 
+static bool pages_is_empty(const bk_large_page *page) {
+    return pages_is_gone(page) || page->bytes == 0;
+}
+
 static void pages_sum(bk_large_sums *sums, const bk_large_page *page) {
     BK_ASSERT(sums != NULL);
     if (pages_is_gone(page)) return;
@@ -46,7 +50,6 @@ static void pages_sum(bk_large_sums *sums, const bk_large_page *page) {
     sums->breaks += page->breaks;
     sums->counted += is_known ? page->bytes : 0U;
     sums->unknown += is_known ? 0U : 1U;
-    sums->live += 1U;
 }
 
 // The sums of the groups from the one of a page on.
@@ -75,7 +78,7 @@ void bk_large_pages_open(bk_large_pages *pages, uint64_t file_bytes, uint32_t pa
         pages->pages[index] = (bk_large_page){
             .where = where,
             .bytes = left < page_bytes ? (uint32_t)left : page_bytes,
-            .number_and_flags = index << 8U,
+            .number_and_flags = index << BK_LARGE_NUMBER_SHIFT,
         };
     }
     pages_sum_from(pages, 0);
@@ -102,8 +105,59 @@ void bk_large_pages_set(bk_large_pages *pages, uint32_t index, const bk_large_pa
     group->breaks = group->breaks - before.breaks + after.breaks;
     group->counted = group->counted - before.counted + after.counted;
     group->unknown = group->unknown - before.unknown + after.unknown;
-    group->live = group->live - before.live + after.live;
     *own = *page;
+}
+
+void bk_large_pages_split(bk_large_pages *pages, uint32_t index, uint32_t more) {
+    BK_ASSERT(index < pages->count);
+    BK_ASSERT(more <= pages->count_max - pages->count);
+    const uint32_t after = pages->count - index - 1U;
+    bk_memory_move(&pages->pages[index + 1U + more], &pages->pages[index + 1U],
+        (uint64_t)after * sizeof(bk_large_page));
+    for (uint32_t at = 1; at <= more; at += 1) pages->pages[index + at] = pages->pages[index];
+    pages->count += more;
+    pages_sum_from(pages, index);
+}
+
+bool bk_large_pages_add(bk_large_pages *pages, const bk_large_page *page) {
+    BK_ASSERT(pages->count > 0);
+    const uint32_t number = bk_large_page_number(&pages->pages[pages->count - 1U]) + 1U;
+    if (pages->count == pages->count_max || number == BK_LARGE_NUMBERS_MAX) return false;
+    bk_large_page *own = &pages->pages[pages->count];
+    *own = *page;
+    own->number_and_flags = (number << BK_LARGE_NUMBER_SHIFT) | bk_large_page_flags(page);
+    pages->count += 1U;
+    pages_sum_from(pages, pages->count - 1U);
+    return true;
+}
+
+void bk_large_pages_number(bk_large_pages *pages) {
+    BK_ASSERT(pages->count > 0);
+    BK_ASSERT(pages->count <= BK_LARGE_NUMBERS_MAX);
+    for (uint32_t index = 0; index < pages->count; index += 1) {
+        bk_large_page *page = &pages->pages[index];
+        page->number_and_flags = (index << BK_LARGE_NUMBER_SHIFT) | bk_large_page_flags(page);
+    }
+}
+
+void bk_large_pages_cut(bk_large_pages *pages, uint32_t count) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= pages->count);
+    pages->count = count;
+    pages_sum_from(pages, count - 1U);
+}
+
+void bk_large_pages_sweep(bk_large_pages *pages) {
+    BK_ASSERT(pages->count > 0);
+    uint32_t kept = 0;
+    for (uint32_t index = 0; index < pages->count; index += 1) {
+        if (pages_is_gone(&pages->pages[index])) continue;
+        pages->pages[kept] = pages->pages[index];
+        kept += 1U;
+    }
+    BK_ASSERT(kept > 0);
+    pages->count = kept;
+    pages_sum_from(pages, 0);
 }
 
 bk_large_sums bk_large_pages_before(const bk_large_pages *pages, uint32_t index) {
@@ -116,12 +170,11 @@ bk_large_sums bk_large_pages_before(const bk_large_pages *pages, uint32_t index)
         sums.breaks += own->breaks;
         sums.counted += own->counted;
         sums.unknown += own->unknown;
-        sums.live += own->live;
     }
     for (uint32_t at = groups * BK_LARGE_GROUP_PAGES; at < index; at += 1) {
         pages_sum(&sums, &pages->pages[at]);
     }
-    BK_ASSERT(sums.live <= index);
+    BK_ASSERT(sums.counted <= sums.bytes);
     return sums;
 }
 
@@ -145,7 +198,9 @@ uint32_t bk_large_pages_find(const bk_large_pages *pages, uint64_t byte, uint64_
         before += page->bytes;
     }
     BK_ASSERT(byte == before); // The end of the file.
-    const uint32_t last = bk_large_pages_live_before(pages, pages->count);
+    uint32_t last = bk_large_pages_live_before(pages, pages->count);
+    if (last == pages->count) last = 0;
+    while (pages_is_gone(&pages->pages[last])) last += 1;
     BK_ASSERT(last < pages->count);
     *start = before - pages->pages[last].bytes;
     return last;
@@ -204,9 +259,9 @@ uint32_t bk_large_pages_numbered(const bk_large_pages *pages, uint32_t number) {
 uint32_t bk_large_pages_live_from(const bk_large_pages *pages, uint32_t index) {
     BK_ASSERT(index <= pages->count);
     uint32_t at = index;
-    while (at < pages->count && pages_is_gone(&pages->pages[at])) {
+    while (at < pages->count && pages_is_empty(&pages->pages[at])) {
         const bool is_start = at % BK_LARGE_GROUP_PAGES == 0;
-        const bool is_empty = pages->groups[at / BK_LARGE_GROUP_PAGES].live == 0;
+        const bool is_empty = pages->groups[at / BK_LARGE_GROUP_PAGES].bytes == 0;
         at += is_start && is_empty ? BK_LARGE_GROUP_PAGES : 1U;
     }
     BK_ASSERT(at >= index);
@@ -216,9 +271,9 @@ uint32_t bk_large_pages_live_from(const bk_large_pages *pages, uint32_t index) {
 uint32_t bk_large_pages_live_before(const bk_large_pages *pages, uint32_t index) {
     BK_ASSERT(index <= pages->count);
     uint32_t at = index;
-    while (at > 0 && pages_is_gone(&pages->pages[at - 1U])) {
+    while (at > 0 && pages_is_empty(&pages->pages[at - 1U])) {
         const bool is_end = at % BK_LARGE_GROUP_PAGES == 0;
-        const bool is_empty = pages->groups[(at - 1U) / BK_LARGE_GROUP_PAGES].live == 0;
+        const bool is_empty = pages->groups[(at - 1U) / BK_LARGE_GROUP_PAGES].bytes == 0;
         at -= is_end && is_empty ? BK_LARGE_GROUP_PAGES : 1U;
     }
     BK_ASSERT(at <= index);

@@ -20,8 +20,7 @@ static uint32_t places_flags(const blk_large *large, uint32_t slot) {
     return bk_large_page_flags(bk_large_pages_at(&large->pages, large->shown[slot].index));
 }
 
-// The start of the letter that has a place, with all that is known of it.
-static blk_place places_letter(const blk_large *large, uint32_t place) {
+blk_place bk_large_place_letter(const blk_large *large, uint32_t place) {
     const blk_text *text = blk_document_text(large->document);
     blk_place found = {.byte = 0};
     for (uint32_t back = 0; back < LETTER_BYTES_MAX && back <= place; back += 1) {
@@ -32,7 +31,7 @@ static blk_place places_letter(const blk_large *large, uint32_t place) {
 }
 
 uint32_t bk_large_place_line(const blk_large *large, uint32_t place) {
-    return (uint32_t)places_letter(large, place).line;
+    return (uint32_t)bk_large_place_letter(large, place).line;
 }
 
 // Whether the bytes of a page are not the ones of its text with a `\r` before each `\n`, or
@@ -57,8 +56,7 @@ static uint32_t places_raw(
     const blk_large *large, uint32_t slot, uint32_t flags, uint32_t text_at) {
     const uint32_t start = bk_large_window_start(large, slot);
     BK_ASSERT(text_at <= large->shown[slot].text_bytes);
-    const bool has_more = (flags & BK_LARGE_EDITED) != 0 && (flags & BK_LARGE_AFTER_CR) != 0;
-    uint32_t raw_at = text_at + (has_more ? 1U : 0U);
+    uint32_t raw_at = text_at;
     if ((flags & BK_LARGE_PAIRS) != 0) {
         raw_at += bk_large_place_line(large, start + text_at) - bk_large_place_line(large, start);
     }
@@ -68,6 +66,10 @@ static uint32_t places_raw(
 blk_result bk_large_place_raw(blk_large *large, uint32_t slot, uint32_t text_at, uint32_t *raw_at) {
     BK_ASSERT(raw_at != NULL);
     const uint32_t flags = places_flags(large, slot);
+    if (text_at == large->shown[slot].text_bytes) {
+        *raw_at = bk_large_pages_at(&large->pages, large->shown[slot].index)->bytes;
+        return BLK_OK;
+    }
     if (!places_are_odd(flags)) {
         *raw_at = places_raw(large, slot, flags, text_at);
         return BLK_OK;
@@ -91,7 +93,7 @@ blk_result bk_large_place_text(
         if (result != BLK_OK) return result;
         // Inside of a letter it stops after it.
         const uint32_t inside = at.raw > raw_at ? 1U : 0U;
-        *text_at = (uint32_t)places_letter(large, start + at.text - inside).byte - start;
+        *text_at = (uint32_t)bk_large_place_letter(large, start + at.text - inside).byte - start;
         return BLK_OK;
     }
     // The last place that has no more bytes before it than those.
@@ -105,7 +107,7 @@ blk_result bk_large_place_text(
             high = middle - 1U;
         }
     }
-    *text_at = (uint32_t)places_letter(large, start + low).byte - start;
+    *text_at = (uint32_t)bk_large_place_letter(large, start + low).byte - start;
     BK_ASSERT(*text_at <= large->shown[slot].text_bytes);
     return BLK_OK;
 }

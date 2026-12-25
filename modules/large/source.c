@@ -5,6 +5,7 @@
 #include "blinky_large.h"
 #include "large/count.h"
 #include "large/pages.h"
+#include "large/store.h"
 #include "large/structs.h"
 
 #include <stdbool.h>
@@ -30,7 +31,7 @@ bk_large_question bk_large_question_of(const blk_large *large, uint32_t index) {
     BK_ASSERT(!bk_large_page_is(page, BK_LARGE_EDITED));
     bk_large_question question = {
         .from = page->where,
-        .to = page->where + page->bytes,
+        .to = page->where + bk_large_page_file_bytes(page),
         .is_settled = bk_large_page_is(page, BK_LARGE_SETTLED),
         .is_end_settled = true,
     };
@@ -75,6 +76,13 @@ static void source_start_set(blk_large *large, uint32_t index, uint64_t where) {
     if (index > 0) source_end_set(large, index - 1U, more);
 }
 
+// Whether what comes after a page is not what the file has there.
+static bool source_is_before_edited(const blk_large *large, uint32_t index) {
+    if (index + 1U == large->pages.count) return false;
+    return bk_large_page_is(
+        bk_large_pages_at(&large->pages, index + 1U), BK_LARGE_EDITED | BK_LARGE_GONE);
+}
+
 blk_result bk_large_learn(blk_large *large, uint32_t index, const bk_large_counted *counted) {
     const bk_large_question now = bk_large_question_of(large, index);
     BK_ASSERT(counted->from <= counted->to);
@@ -83,15 +91,21 @@ blk_result bk_large_learn(blk_large *large, uint32_t index, const bk_large_count
     if (!now.is_settled) source_start_set(large, index, counted->from);
     if (!now.is_end_settled) source_start_set(large, index + 1U, counted->to);
     bk_large_page page = *bk_large_pages_at(&large->pages, index);
-    BK_ASSERT(page.bytes == counted->to - counted->from);
+    BK_ASSERT(bk_large_page_file_bytes(&page) == counted->to - counted->from);
     page.breaks = counted->breaks;
     page.sum = counted->sum;
-    uint32_t flags = BK_LARGE_KNOWN | BK_LARGE_SETTLED | (counted->flags & BK_LARGE_FLAGS);
+    uint32_t flags = BK_LARGE_KNOWN | BK_LARGE_SETTLED | (counted->flags & BK_LARGE_OF_BYTES) |
+                     (bk_large_page_flags(&page) & BK_LARGE_PLUS);
     // The text that somebody edited ends without a `\r`.
     const bool is_after_edited = index > 0 &&
                                  bk_large_page_is(
                                      bk_large_pages_at(&large->pages, index - 1U), BK_LARGE_EDITED);
     if (is_after_edited) flags &= ~BK_LARGE_AFTER_CR;
+    if ((counted->flags & BK_LARGE_ENDS_CR) != 0 && (flags & BK_LARGE_PLUS) == 0 &&
+        source_is_before_edited(large, index)) {
+        flags |= BK_LARGE_PLUS;
+        page.bytes += 1U;
+    }
     bk_large_page_flags_set(&page, flags);
     bk_large_pages_set(&large->pages, index, &page);
     if (bk_large_page_number(&page) == 0) {
@@ -126,6 +140,10 @@ blk_result bk_large_page_read(blk_large *large, uint32_t index, blk_piece *raw) 
     } else {
         const bool is_same_sum = page->sum == 0 || page->sum == counted.sum;
         if (counted.breaks != page->breaks || !is_same_sum) return BLK_LARGE_CHANGED;
+        // One that was edited and saved is read for the first time.
+        bk_large_page own = *page;
+        own.sum = counted.sum;
+        bk_large_pages_set(&large->pages, index, &own);
     }
     BK_ASSERT(counted.from >= question.read_from);
     *raw = (blk_piece){
@@ -137,6 +155,14 @@ blk_result bk_large_page_read(blk_large *large, uint32_t index, blk_piece *raw) 
 
 blk_result bk_large_page_text(blk_large *large, uint32_t index, blk_piece *text) {
     BK_ASSERT(text != NULL);
+    const bk_large_page *page = bk_large_pages_at(&large->pages, index);
+    if (bk_large_page_is(page, BK_LARGE_EDITED)) {
+        const uint32_t bytes = bk_large_page_edited_bytes(page);
+        BK_ASSERT(bytes <= bk_large_text_max(large->limits.page_bytes));
+        bk_large_store_read(&large->store, (uint32_t)page->where, bytes, large->text);
+        *text = (blk_piece){.text = large->text, .text_bytes = bytes};
+        return BLK_OK;
+    }
     blk_piece raw = {.text = NULL};
     const blk_result result = bk_large_page_read(large, index, &raw);
     if (result != BLK_OK) return result;

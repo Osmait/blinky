@@ -6,12 +6,17 @@
 #include "base/assert.h"
 
 #include "blinky.h"
+#include "large/copy.h"
 #include "large/count.h"
+#include "large/file.h"
+#include "large/follow.h"
 #include "large/open.h"
 #include "large/pages.h"
 #include "large/places.h"
 #include "large/source.h"
+#include "large/store.h"
 #include "large/structs.h"
+#include "large/undo.h"
 #include "large/window.h"
 
 #include <stdbool.h>
@@ -28,6 +33,16 @@
 #define WINDOW_BYTES_MIN (1U << 18U)
 #define WINDOW_BYTES_MAX (1U << 28U)
 #define FILE_BYTES_MORE ((uint64_t)1 << 30U)
+
+#define EDITED_BYTES_USUAL ((uint64_t)16 << 20U)
+#define EDITED_BYTES_MAX ((uint64_t)1 << 40U)
+#define UNDO_BYTES_USUAL ((uint64_t)8 << 20U)
+#define UNDO_BYTES_MIN ((uint64_t)1 << 16U)
+#define UNDO_BYTES_MAX ((uint64_t)1 << 31U)
+#define UNDO_BYTES_EACH 64U // Of text, for each record.
+
+// In `next` of a page: its number, and its order in the ones with that number.
+#define ORDER_BITS 32U
 
 #define PAGE_IS_SETTLED 1U
 #define PAGE_END_IS_SETTLED 2U
@@ -57,11 +72,19 @@ static bool large_limits(const blk_large_options *own, bk_large_limits *limits) 
     const uint64_t pages_max = (file_bytes_max / page_bytes) + PAGES_MORE;
     if (pages_max > BK_LARGE_NUMBERS_MAX) return false;
     BK_ASSERT(page_bytes <= window_bytes / WINDOW_PAGES);
+    const uint64_t edited_bytes = own->edited_bytes_max == 0 ? EDITED_BYTES_USUAL
+                                                             : own->edited_bytes_max;
+    const uint64_t undo_bytes = own->undo_bytes_max == 0 ? UNDO_BYTES_USUAL : own->undo_bytes_max;
+    if (edited_bytes < window_bytes || edited_bytes > EDITED_BYTES_MAX) return false;
+    if (undo_bytes < UNDO_BYTES_MIN || undo_bytes > UNDO_BYTES_MAX) return false;
     *limits = (bk_large_limits){
         .page_bytes = page_bytes,
         .window_bytes = window_bytes,
         .pages_max = (uint32_t)pages_max,
         .anchors_max = own->anchors_max,
+        .blocks_max = (uint32_t)(edited_bytes / BK_LARGE_BLOCK_BYTES),
+        .records_max = (uint32_t)(undo_bytes / UNDO_BYTES_EACH),
+        .undo_text_max = (uint32_t)undo_bytes,
     };
     return true;
 }
@@ -115,7 +138,11 @@ blk_result blk_large_info_get(const blk_large *large, blk_large_info *info) {
         .lines = all.breaks + 1U,
         .counted_bytes = all.counted,
         .reserved_bytes = large->size_bytes + document.reserved_bytes,
+        .edits = large->edits,
+        .edited_bytes_left = (uint64_t)large->store.free_count * BK_LARGE_BLOCK_BYTES,
         .has_mark = large->has_mark ? 1U : 0U,
+        .can_undo = large->history.done > 0 ? 1U : 0U,
+        .can_redo = large->history.done < large->history.count ? 1U : 0U,
     };
     for (uint32_t slot = 0; slot < large->shown_count; slot += 1) {
         const uint32_t index = large->shown[slot].index;
@@ -130,10 +157,18 @@ blk_result blk_large_info_get(const blk_large *large, blk_large_info *info) {
 
 // Moving ------------------------------------------------------------------------------------------
 
-// The text around a place. What cannot be read now comes later, when the app says what it shows.
-static uint64_t large_widened(blk_large *large, uint64_t place) {
+// What was done to the document goes first to the pages. If it cannot be, the document is another
+// one now, and the places of the app are of no use.
+static blk_result large_ready(blk_large *large) {
+    const blk_result result = bk_large_follow(large, 0);
+    return result == BLK_NOTHING_TO_DO ? BLK_OK : result;
+}
+
+// The text around a part of the document, whose start is answered. What cannot be read now comes
+// later, when the app says what it shows.
+static uint64_t large_widened(blk_large *large, uint64_t place, uint64_t end) {
     int64_t moved = 0;
-    (void)bk_large_window_widen(large, place, place, &moved);
+    (void)bk_large_window_widen(large, place, end, &moved);
     const uint64_t now = (uint64_t)((int64_t)place + moved);
     BK_ASSERT(now <= bk_large_window_start(large, large->shown_count));
     return now;
@@ -142,7 +177,8 @@ static uint64_t large_widened(blk_large *large, uint64_t place) {
 blk_result blk_large_show(blk_large *large, uint64_t byte, uint64_t *place) {
     BK_ASSERT(large != NULL);
     BK_ASSERT(place != NULL);
-    blk_result result = bk_large_head(large);
+    blk_result result = large_ready(large);
+    if (result == BLK_OK) result = bk_large_head(large);
     if (result != BLK_OK) return result;
     if (byte > bk_large_pages_before(&large->pages, large->pages.count).bytes) return BLK_INVALID;
     // Reading a page may move where it starts, by some bytes, and then the byte is of another one.
@@ -156,7 +192,8 @@ blk_result blk_large_show(blk_large *large, uint64_t byte, uint64_t *place) {
         uint32_t text_at = 0;
         result = bk_large_place_text(large, slot, (uint32_t)(byte - start), &text_at);
         if (result != BLK_OK) return result;
-        *place = large_widened(large, (uint64_t)bk_large_window_start(large, slot) + text_at);
+        const uint64_t found = (uint64_t)bk_large_window_start(large, slot) + text_at;
+        *place = large_widened(large, found, found);
         return BLK_OK;
     }
     BK_ASSERT(false);
@@ -167,6 +204,8 @@ blk_result blk_large_show_line(blk_large *large, uint64_t line, uint64_t *place)
     BK_ASSERT(large != NULL);
     BK_ASSERT(place != NULL);
     if (line == 0) return blk_large_show(large, 0, place);
+    const blk_result ready = large_ready(large);
+    if (ready != BLK_OK) return ready;
     uint32_t index = 0;
     uint64_t before = 0;
     if (!bk_large_pages_find_line(&large->pages, line, &index, &before)) {
@@ -182,7 +221,7 @@ blk_result blk_large_show_line(blk_large *large, uint64_t line, uint64_t *place)
     const blk_result found = blk_text_line(
         blk_document_text(large->document), shown, &line_start, &line_end);
     BK_ASSERT(found == BLK_OK);
-    *place = large_widened(large, line_start);
+    *place = large_widened(large, line_start, line_start);
     return BLK_OK;
 }
 
@@ -190,6 +229,8 @@ blk_result blk_large_slide(blk_large *large, uint64_t *start, uint64_t *end) {
     BK_ASSERT(large != NULL);
     BK_ASSERT(start != NULL);
     BK_ASSERT(end != NULL);
+    const blk_result ready = large_ready(large);
+    if (ready != BLK_OK) return ready;
     if (large->shown_count == 0 || *start > *end) return BLK_INVALID;
     if (*end > bk_large_window_start(large, large->shown_count)) return BLK_INVALID;
     int64_t moved = 0;
@@ -203,6 +244,7 @@ blk_result blk_large_place(blk_large *large, uint64_t place, blk_large_place_inf
     BK_ASSERT(large != NULL);
     BK_ASSERT(info != NULL);
     blk_result result = bk_app_large_place_info_fits(info);
+    if (result == BLK_OK) result = large_ready(large);
     if (result != BLK_OK) return result;
     blk_place inside = {.byte = 0};
     if (large->shown_count == 0) return BLK_INVALID;
@@ -225,6 +267,67 @@ blk_result blk_large_place(blk_large *large, uint64_t place, blk_large_place_inf
     return BLK_OK;
 }
 
+// Edits -------------------------------------------------------------------------------------------
+
+blk_result blk_large_edited(blk_large *large, uint32_t flags) {
+    BK_ASSERT(large != NULL);
+    if ((flags & ~BLK_LARGE_CONTINUES) != 0) return BLK_UNSUPPORTED;
+    return bk_large_follow(large, flags == 0 ? 0U : BK_LARGE_FOLLOW_CONTINUES);
+}
+
+blk_result blk_large_undo(blk_large *large, uint32_t is_redo, blk_large_undone *undone) {
+    BK_ASSERT(large != NULL);
+    BK_ASSERT(undone != NULL);
+    blk_result result = bk_app_large_undone_fits(undone);
+    if (result == BLK_OK) result = large_ready(large);
+    if (result != BLK_OK) return result;
+    bk_large_undone inside = {.start = 0};
+    result = bk_large_undo(large, is_redo != 0, &inside);
+    if (result != BLK_OK) return result;
+    const uint64_t place = large_widened(large, inside.start, inside.end);
+    const blk_large_undone own = {
+        .is_more = inside.is_more ? 1U : 0U,
+        .start = place,
+        .end = place + (inside.end - inside.start),
+    };
+    bk_app_large_undone_write(undone, &own);
+    return BLK_OK;
+}
+
+// Saving ------------------------------------------------------------------------------------------
+
+blk_result blk_large_copy(
+    blk_large *large, uint64_t byte, uint8_t *buffer, uint64_t bytes, uint64_t *copied) {
+    BK_ASSERT(large != NULL);
+    BK_ASSERT(buffer != NULL || bytes == 0);
+    BK_ASSERT(copied != NULL);
+    blk_result result = large_ready(large);
+    if (result == BLK_OK) result = bk_large_head(large);
+    if (result != BLK_OK) return result;
+    if (byte > bk_large_pages_before(&large->pages, large->pages.count).bytes) return BLK_INVALID;
+    return bk_large_copy(large, byte, buffer, bytes, copied);
+}
+
+blk_result blk_large_saved(blk_large *large, uint64_t edits) {
+    BK_ASSERT(large != NULL);
+    const blk_result ready = large_ready(large);
+    if (ready != BLK_OK) return ready;
+    if (large->edits != edits) return BLK_LARGE_CHANGED;
+    bk_large_saved(large);
+    return BLK_OK;
+}
+
+blk_result blk_large_file_set(blk_large *large, uint64_t file_bytes, uint32_t flags) {
+    BK_ASSERT(large != NULL);
+    if ((flags & ~BLK_LARGE_IS_REPLACED) != 0) return BLK_UNSUPPORTED;
+    if (file_bytes > UINT64_MAX / 2U) return BLK_INVALID;
+    const blk_result ready = large_ready(large);
+    if (ready != BLK_OK) return ready;
+    if (flags != 0 || file_bytes < large->file_bytes) return bk_large_replace(large, file_bytes);
+    if (file_bytes == large->file_bytes) return BLK_NOTHING_TO_DO;
+    return bk_large_grow(large, file_bytes);
+}
+
 // Counting ----------------------------------------------------------------------------------------
 
 blk_result blk_large_ask(const blk_large *large, uint64_t after, blk_large_page *page) {
@@ -232,11 +335,15 @@ blk_result blk_large_ask(const blk_large *large, uint64_t after, blk_large_page 
     BK_ASSERT(page != NULL);
     const blk_result known = bk_app_large_page_fits(page);
     if (known != BLK_OK) return known;
-    if (after >= BK_LARGE_NUMBERS_MAX) return BLK_NOTHING_TO_DO;
-    const uint32_t first = bk_large_pages_from(&large->pages, (uint32_t)after);
-    const uint32_t index = bk_large_pages_unknown_from(&large->pages, first);
+    const uint64_t number_after = after >> ORDER_BITS;
+    if (number_after >= BK_LARGE_NUMBERS_MAX) return BLK_NOTHING_TO_DO;
+    const uint64_t first = (uint64_t)bk_large_pages_from(&large->pages, (uint32_t)number_after) +
+                           (after & UINT32_MAX);
+    if (first >= large->pages.count) return BLK_NOTHING_TO_DO;
+    const uint32_t index = bk_large_pages_unknown_from(&large->pages, (uint32_t)first);
     if (index == large->pages.count) return BLK_NOTHING_TO_DO;
     const uint32_t number = bk_large_page_number(bk_large_pages_at(&large->pages, index));
+    const uint32_t order = index - bk_large_pages_from(&large->pages, number);
     const bk_large_question question = bk_large_question_of(large, index);
     const blk_large_page own = {
         .flags = (question.is_settled ? PAGE_IS_SETTLED : 0U) |
@@ -247,7 +354,7 @@ blk_result blk_large_ask(const blk_large *large, uint64_t after, blk_large_page 
         .to = question.to,
         .read_from = question.read_from,
         .read_to = question.read_to,
-        .next = (uint64_t)number + 1U,
+        .next = ((uint64_t)number << ORDER_BITS) + order + 1U,
     };
     bk_app_large_page_write(page, &own);
     return BLK_OK;
@@ -298,10 +405,6 @@ blk_result blk_large_counted(blk_large *large, const blk_large_counts *counts) {
     if (own.from > own.to || own.number >= BK_LARGE_NUMBERS_MAX) return BLK_INVALID;
     if (own.lines > own.to - own.from) return BLK_INVALID;
     if (own.age != large->file_age) return BLK_NOTHING_TO_DO;
-    const uint32_t index = bk_large_pages_numbered(&large->pages, own.number);
-    if (index == large->pages.count) return BLK_NOTHING_TO_DO;
-    const uint32_t flags = bk_large_page_flags(bk_large_pages_at(&large->pages, index));
-    if ((flags & (BK_LARGE_KNOWN | BK_LARGE_EDITED | BK_LARGE_GONE)) != 0) return BLK_NOTHING_TO_DO;
     const bk_large_counted counted = {
         .from = own.from,
         .to = own.to,
@@ -309,7 +412,17 @@ blk_result blk_large_counted(blk_large *large, const blk_large_counts *counts) {
         .sum = own.sum,
         .flags = own.flags,
     };
-    return bk_large_learn(large, index, &counted);
+    // One that was edited and saved may be several with the same number.
+    uint32_t index = bk_large_pages_from(&large->pages, own.number);
+    while (index < large->pages.count) {
+        const bk_large_page *page = bk_large_pages_at(&large->pages, index);
+        const uint32_t flags = bk_large_page_flags(page);
+        if (bk_large_page_number(page) != own.number) break;
+        const bool is_known = (flags & (BK_LARGE_KNOWN | BK_LARGE_EDITED | BK_LARGE_GONE)) != 0;
+        if (!is_known && bk_large_learn(large, index, &counted) == BLK_OK) return BLK_OK;
+        index += 1;
+    }
+    return BLK_NOTHING_TO_DO;
 }
 
 blk_result blk_large_count_run(blk_large *large, uint32_t pages) {

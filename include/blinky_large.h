@@ -38,6 +38,9 @@ typedef struct blk_large blk_large;
 // The file is not the one that it was: it is shorter, or a page has other bytes. The app looks at
 // the file again and says how it is.
 #define BLK_LARGE_CHANGED (-101)
+// Something that is not UTF-8 is in that page of 64 KiB, or of more in a file of more than 16 GiB.
+// It can be read and not edited, because in the document it is U+FFFD, and saving would write that.
+#define BLK_LARGE_NOT_UTF8 (-102)
 // Nobody has counted the lines up to there.
 #define BLK_LARGE_NOT_COUNTED (-103)
 
@@ -61,6 +64,12 @@ typedef struct blk_large_options {
     // takes 24 bytes for each 64 KiB, and for each page once there are 262,144: 6 MiB for 16 GiB,
     // and 24 MiB for 1 TiB.
     uint64_t file_bytes_max;
+    // How much text of what was edited may be away from the window. Zero is 16 MiB. An edit takes
+    // all of its page, so it is 256 pages of 64 KiB, until the file is saved.
+    uint64_t edited_bytes_max;
+    // The text that undo may put back, and the one that redo may. Zero is 8 MiB. Each edit takes 24
+    // bytes too, and there is room for one of them for each 64 bytes of this.
+    uint64_t undo_bytes_max;
     uint32_t anchors_max; // Of the document, as in `blk_document_options`.
     uint32_t reserved;    // Zero.
 } blk_large_options;
@@ -87,10 +96,14 @@ typedef struct blk_large_info {
     // last one may be cut. Both are far from the screen, unless a line is as long as the window.
     uint64_t window_start;
     uint64_t window_end;
-    uint64_t reserved_bytes; // All the memory that it asked for, with its document.
-    uint8_t has_mark;        // The file starts with a byte order mark.
-    uint8_t has_invalid;     // The document has something that is not UTF-8, which is U+FFFD there.
-    uint8_t reserved[6];
+    uint64_t reserved_bytes;    // All the memory that it asked for, with its document.
+    uint64_t edits;             // It goes up with each change of the file, with undo too.
+    uint64_t edited_bytes_left; // Of `edited_bytes_max`.
+    uint8_t has_mark;           // The file starts with a byte order mark.
+    uint8_t has_invalid; // The document has something that is not UTF-8, which is U+FFFD there.
+    uint8_t can_undo;
+    uint8_t can_redo;
+    uint8_t reserved[4];
 } blk_large_info;
 
 blk_result blk_large_info_get(const blk_large *large, blk_large_info *info);
@@ -126,6 +139,70 @@ typedef struct blk_large_place_info {
 // Where a place of the document is in the file. It only **reads** in a page with lines that end in
 // more than one way, or with something that is not UTF-8.
 blk_result blk_large_place(blk_large *large, uint64_t place, blk_large_place_info *info);
+
+// Edits -------------------------------------------------------------------------------------------
+
+// The app edits the document with its editor, as any other one, and then it says so.
+
+// It is undone together with the one before it, as BLK_COMMAND_CONTINUES.
+#define BLK_LARGE_CONTINUES 1U
+
+// The app calls it after each command that may have changed the document. BLK_NOTHING_TO_DO if it
+// did not. What is typed letter by letter is one step of undo for each word.
+//
+// Two answers say that it cannot be, and then the document is again as it was before the command:
+// BLK_LARGE_NOT_UTF8, and BLK_LIMIT_REACHED if there is no room for more edited text, or if the
+// document would have more than twice the window. Any other one is from putting it back, as
+// BLK_SNAPSHOT_HOLDS_MEMORY, and it is tried again in the next call of any function.
+//
+// The lines of a page that is edited are all saved with the same ending: the one that they had, or
+// the one of the file if there were several. If undo has no room for the command, it forgets it
+// all, and `can_undo` says it.
+blk_result blk_large_edited(blk_large *large, uint32_t flags);
+
+typedef struct blk_large_undone {
+    uint32_t size;    // sizeof(blk_large_undone)
+    uint32_t is_more; // The step is not over: the app calls again, now or after a frame.
+    uint64_t start;   // What came back, in the document. The app puts its cursor there.
+    uint64_t end;
+} blk_large_undone;
+
+// **Reads**. Undo, or redo, of the whole file: the window goes to where it was. An app calls it in
+// the place of the ones of its editor and of the document. BLK_NOTHING_TO_DO if there is nothing.
+blk_result blk_large_undo(blk_large *large, uint32_t is_redo, blk_large_undone *undone);
+
+// Saving ------------------------------------------------------------------------------------------
+
+// **Reads**. Copies the bytes of the file from any one on, as they would be saved now: to save it,
+// or to copy a part of it that is not in the document. `*copied` is zero only at the end. It may be
+// less than `bytes` before that, and the app goes on from there. The mark, if `has_mark` says that
+// there is one, is not copied. Each call reads whole pages, so a buffer of 1 MiB or more is good.
+blk_result blk_large_copy(
+    blk_large *large, uint64_t byte, uint8_t *buffer, uint64_t bytes, uint64_t *copied);
+
+// The app wrote all that `blk_large_copy` gives to **another** file, after the mark if there is
+// one, and from now on its function reads that one. `edits` is the one of `blk_large_info` before
+// the first copy. If something was edited since then it is BLK_LARGE_CHANGED and nothing happens:
+// what was written has parts of two moments, and the app writes it again.
+//
+// Nothing is edited any more, so all of its room is free. Undo goes on, but for whole pages that
+// were deleted: their text was only in the old file.
+blk_result blk_large_saved(blk_large *large, uint64_t edits);
+
+// The bytes that were there may be others.
+#define BLK_LARGE_IS_REPLACED 1U
+
+// **Reads**. How the file is now, when the app sees that it changed or after BLK_LARGE_CHANGED.
+//
+// - It has more bytes, as a log: they are at the end. What is on the screen stays where it was.
+// - It has less, or with BLK_LARGE_IS_REPLACED: all is forgotten but the pages that were edited,
+//   which go where they were. The lines are counted again, undo is empty and so is the document:
+//   the app calls `blk_large_show`.
+//
+// What other threads are counting is of no use after this and after saving, so when there is
+// nothing more to ask, the app asks once more from zero. BLK_LIMIT_REACHED if it is longer than
+// `file_bytes_max`.
+blk_result blk_large_file_set(blk_large *large, uint64_t file_bytes, uint32_t flags);
 
 // Counting ----------------------------------------------------------------------------------------
 
