@@ -78,6 +78,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim with a view, what is folded, or hidden with `blk_view_lines_hide`, is one line: `j` and `k` go over it, and `dd`,
   `yy`, `>>`, `V`, `gcc` and the other operators by lines take all of it. `o` and `p` go after it, and `O` and `P` before.
   `j` went inside, and `dd` deleted the first line of a function and left the rest.
+- In Vim, `it` and `at` need room only for the tags that are open, and not 17 times the size of the text. They were refused
+  over 15 MB, or over 987 KB with a `work_bytes_max` of 16 MiB.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

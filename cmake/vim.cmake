@@ -34,6 +34,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/text/app.c)
   blinky_vim_test(vim_fold_test tests/vim/vim_fold_test.c tests/vim/vim_world.c
     tests/text/app.c)
+  blinky_vim_test(vim_tags_test tests/vim/vim_tags_test.c tests/vim/vim_world.c
+    tests/text/app.c)
   blinky_vim_test(vim_near_test tests/vim/near_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test(vim_screen_test tests/vim/vim_screen_test.c tests/vim/vim_world.c
     tests/text/app.c)

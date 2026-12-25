@@ -1,0 +1,214 @@
+// `it` and `at`, compared with a slow and simple model, in texts that are in many pieces.
+#define BLK_UNSTABLE
+#include "blinky.h"
+#include "blinky_vim.h"
+
+#include "test.h"
+#include "vim_world.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define TEXT_MAX 512U
+#define TAGS_MAX 256U
+
+typedef struct model_tag {
+    uint32_t start;
+    uint32_t end;
+    char name[16];
+    bool closes;
+    bool is_used; // It has its pair, or it was inside of one.
+} model_tag;
+
+static bool model_is_name(char letter) {
+    return letter != 0 && strchr("abcdefghijklmnopqrstuvwxyz0123456789-:_.", letter) != NULL;
+}
+
+static uint32_t model_tags(const char *text, model_tag *tags) {
+    uint32_t count = 0;
+    for (uint32_t at = 0; text[at] != 0; at += 1) {
+        if (text[at] != '<') continue;
+        model_tag tag = {.start = at, .closes = text[at + 1U] == '/'};
+        uint32_t end = at + (tag.closes ? 2U : 1U);
+        uint32_t size = 0;
+        while (model_is_name(text[end])) tag.name[size++] = text[end++];
+        end += (uint32_t)strcspn(text + end, "<>");
+        if (size == 0 || text[end] != '>') continue;
+        if (!tag.closes && text[end - 1U] == '/') continue;
+        tag.end = end + 1U;
+        TEST_CHECK(count < TAGS_MAX);
+        tags[count++] = tag;
+    }
+    return count;
+}
+
+/// Each tag that closes goes back to the last one that is open with its name, and all the ones
+/// between them are left alone. The pairs come from the smallest one.
+static bool model_find(
+    const char *text, bool is_around, uint32_t wanted, uint32_t *anchor, uint32_t *cursor) {
+    static model_tag tags[TAGS_MAX];
+    const uint32_t count = model_tags(text, tags);
+    const uint32_t low = *anchor < *cursor ? *anchor : *cursor;
+    const uint32_t high = (*anchor < *cursor ? *cursor : *anchor) + 1U;
+    const bool has_area = *anchor != *cursor;
+    const uint32_t place = *cursor;
+    uint32_t pairs = 0;
+    bool is_good = false;
+    uint32_t start = 0;
+    uint32_t end = 0;
+    for (uint32_t at = 0; at < count && !(pairs >= wanted && is_good); at += 1) {
+        if (!tags[at].closes) continue;
+        uint32_t open = at;
+        while (open > 0) {
+            const model_tag *one = &tags[open - 1U];
+            if (!one->closes && !one->is_used && strcmp(one->name, tags[at].name) == 0) break;
+            open -= 1;
+        }
+        if (open == 0) continue;
+        open -= 1;
+        for (uint32_t inside = open; inside < at; inside += 1) tags[inside].is_used = true;
+        if (tags[open].start > place || place >= tags[at].end) continue;
+        pairs += 1;
+        start = is_around ? tags[open].start : tags[open].end;
+        end = is_around ? tags[at].end : tags[at].start;
+        is_good = !has_area || start < low || end > high;
+    }
+    if (!is_good) return false;
+    *anchor = start;
+    *cursor = end > start ? end - 1U : start;
+    return true;
+}
+
+static void random_text(test_random *random, char *text) {
+    static const char *const parts[] = {"<a>", "</a>", "<b>", "</b>", "<a x=1>", "<br/>", "<br>",
+        "</ab>", "<ab>", "<", ">", "</", "x", " y ", "\n", "</a >", "<a-b:c>", "</a-b:c>", "<>"};
+    const uint32_t count = test_random_next(random) % 40U;
+    text[0] = 0;
+    for (uint32_t part = 0; part < count; part += 1) {
+        test_text_add(
+            text, TEXT_MAX, parts[test_random_next(random) % (sizeof(parts) / sizeof(parts[0]))]);
+    }
+    test_text_add(text, TEXT_MAX, ".");
+}
+
+/// Writes a text in many edits, so that its pieces are of a few letters.
+static void write_in_pieces(const vim_world *world, test_random *random, const char *text) {
+    const uint32_t size = (uint32_t)strlen(text);
+    bool is_there[TEXT_MAX] = {false};
+    for (uint32_t left = size; left > 0;) {
+        uint32_t at = test_random_next(random) % size;
+        while (is_there[at]) at = (at + 1U) % size;
+        uint32_t before = 0;
+        for (uint32_t index = 0; index < at; index += 1) before += is_there[index] ? 1U : 0U;
+        uint32_t bytes = 0;
+        for (; bytes < 3 && at + bytes < size && !is_there[at + bytes]; bytes += 1) {
+            is_there[at + bytes] = true;
+        }
+        const blk_edit edit = {.start = before,
+            .end = before,
+            .text = (const uint8_t *)text + at,
+            .text_bytes = bytes};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+        left -= bytes;
+    }
+}
+
+/// Whether there is such a pair.
+static bool check_key(vim_world *world, const char *text, const char *key, bool is_around,
+    uint32_t count, uint32_t *places) {
+    uint32_t anchor = places[0];
+    uint32_t cursor = places[1];
+    const bool is_found = model_find(text, is_around, count, &anchor, &cursor);
+    TEST_CHECK(vim_world_keys(world, key) == BLK_OK);
+    const blk_vim_state state = vim_world_state(world);
+    if (state.anchor != anchor || state.cursor != cursor) {
+        (void)printf("%s from %u to %u in:\n%s\n", key, places[0], places[1], text);
+        (void)printf("%u to %u, and the model %u to %u\n", (unsigned)state.anchor,
+            (unsigned)state.cursor, anchor, cursor);
+    }
+    TEST_CHECK(state.anchor == anchor);
+    TEST_CHECK(state.cursor == cursor);
+    places[0] = anchor;
+    places[1] = cursor;
+    return is_found;
+}
+
+static void any_tags_are_as_in_the_model(void) {
+    static const char *const keys[] = {"it", "at", "2it", "2at", "3it", "9at"};
+    static const uint32_t counts[] = {1, 1, 2, 2, 3, 9};
+    test_random random = {.state = 245};
+    uint32_t found = 0;
+    for (uint32_t run = 0; run < 1000; run += 1) {
+        char text[TEXT_MAX];
+        random_text(&random, text);
+        const uint32_t size = (uint32_t)strlen(text);
+        TEST_CHECK(size > 0);
+        vim_world world;
+        vim_world_open(&world, vim_piece(""), 0, (vim_world_size){0});
+        write_in_pieces(&world, &random, text);
+        for (uint32_t again = 0; again < 8; again += 1) {
+            uint32_t places[2] = {0};
+            char go[32];
+            const uint32_t place = test_random_next(&random) % size;
+            // In a line break there is no letter, so it goes to the one before.
+            (void)snprintf(go, sizeof(go), "<Esc>%ugov", place + 1U);
+            TEST_CHECK(vim_world_keys(&world, go) == BLK_OK);
+            places[0] = (uint32_t)vim_world_state(&world).cursor;
+            places[1] = places[0];
+            for (uint32_t step = 0; step < 3; step += 1) {
+                const uint32_t key = test_random_next(&random) % 6U;
+                const bool is_around = key % 2U == 1U;
+                if (check_key(&world, text, keys[key], is_around, counts[key], places)) found += 1;
+            }
+        }
+        vim_world_close(&world);
+    }
+    TEST_CHECK(found > 2000);
+}
+
+/// The room is for the tags that are open, and not for the text.
+static void a_long_text_needs_little_room(void) {
+    static const char *const lines[] = {"<b>x</b>\n", "plain text\n"};
+    enum { TEXT_BYTES = 2000000, WORK_BYTES = 65536 };
+    char *text = malloc(TEXT_BYTES + 64U);
+    TEST_CHECK(text != NULL);
+    for (uint32_t kind = 0; kind < 2; kind += 1) {
+        const size_t line = strlen(lines[kind]);
+        size_t at = 0;
+        while (at + line < TEXT_BYTES / 2U) {
+            (void)memcpy(text + at, lines[kind], line);
+            at += line;
+        }
+        const size_t middle = at;
+        (void)memcpy(text + at, "<i>a</i>\n", 9);
+        at += 9;
+        while (at + line < TEXT_BYTES) {
+            (void)memcpy(text + at, lines[kind], line);
+            at += line;
+        }
+        text[at] = 0;
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), middle + 3U,
+            (vim_world_size){.document_bytes = 2U * TEXT_BYTES, .work_bytes = WORK_BYTES});
+        TEST_CHECK(vim_world_keys(&world, "citb<Esc>") == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).cursor == middle + 3U);
+        uint8_t now[9];
+        uint64_t bytes = 0;
+        TEST_CHECK(blk_text_read(blk_document_text(world.document), middle, now, sizeof(now),
+                       &bytes) == BLK_OK);
+        TEST_CHECK(bytes == sizeof(now) && memcmp(now, "<i>b</i>\n", sizeof(now)) == 0);
+        vim_world_close(&world);
+    }
+    free(text);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(any_tags_are_as_in_the_model), TEST_CASE(a_long_text_needs_little_room)};
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}
