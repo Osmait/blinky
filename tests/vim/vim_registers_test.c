@@ -14,6 +14,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -280,6 +281,50 @@ static void a_delete_goes_to_the_clipboard(void) {
     }
 }
 
+/// The app does not say how wide a block is, so the widest line does. As with `setreg` of Neovim
+/// 0.13.
+static void a_block_of_the_app_is_as_wide_as_its_widest_line(void) {
+    static const struct {
+        const char *block;
+        const char *more; // For the same register, with its capital letter.
+        const char *after;
+    } cases[] = {
+        {"a\nlong\nb", NULL, "1a   234\n1long234\n1b   234"},
+        {"long\na", NULL, "1long234\n1a   234\n1234"},
+        {"\xE4\xB8\x80\nabc", NULL, "1\xE4\xB8\x80 234\n1abc234\n1234"},
+        {"", NULL, "1234\n1234\n1234"},
+        {"a", "\nlong", "1a   234\n1long234\n1234"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        for (uint32_t way = 0; way < 2; way += 1) {
+            if (way == 1 && cases[index].more != NULL) continue;
+            vim_world world;
+            vim_world_open(&world, vim_piece("1234\n1234\n1234"), 0, (vim_world_size){0});
+            const blk_piece block = vim_piece(cases[index].block);
+            clipboards_start();
+            if (way == 0) {
+                TEST_CHECK(blk_vim_register_set(world.vim, 'a', block, BLK_VIM_BLOCK) == BLK_OK);
+            } else {
+                plus = (clipboard){.size = (uint32_t)block.text_bytes, .kind = BLK_VIM_BLOCK};
+                memcpy(plus.bytes, block.text, block.text_bytes);
+            }
+            if (cases[index].more != NULL) {
+                const blk_piece more = vim_piece(cases[index].more);
+                TEST_CHECK(blk_vim_register_set(world.vim, 'A', more, BLK_VIM_BLOCK) == BLK_OK);
+            }
+            const blk_result typed = vim_world_keys(&world, way == 0 ? "\"ap" : "\"+p");
+            TEST_CHECK(typed == BLK_OK || typed == BLK_BUSY);
+            clipboards_serve(&world);
+            char text[256];
+            (void)vim_world_text(&world, text, sizeof(text));
+            if (strcmp(text, cases[index].after) != 0)
+                (void)printf("%u %u: %s\n", index, way, text);
+            TEST_CHECK(strcmp(text, cases[index].after) == 0);
+            vim_world_close(&world);
+        }
+    }
+}
+
 /// Lines of 25 bytes. The world has 64 KiB for the texts of the events, as usual.
 static char *many_lines(uint32_t lines) {
     char *text = malloc(((size_t)lines * 25U) + 1U);
@@ -360,8 +405,9 @@ static void the_app_writes_the_register_without_a_name(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_registers_are_the_ones_of_a_model),
-        TEST_CASE(a_delete_goes_to_the_clipboard), TEST_CASE(a_copy_is_as_large_as_a_register),
-        TEST_CASE(one_write_waits_for_each_clipboard),
+        TEST_CASE(a_delete_goes_to_the_clipboard),
+        TEST_CASE(a_block_of_the_app_is_as_wide_as_its_widest_line),
+        TEST_CASE(a_copy_is_as_large_as_a_register), TEST_CASE(one_write_waits_for_each_clipboard),
         TEST_CASE(the_app_writes_the_register_without_a_name)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

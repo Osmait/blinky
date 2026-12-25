@@ -211,6 +211,9 @@ static void registers_append(
     bk_vim_registers *registers, uint32_t place, const bk_vim_register_text *text) {
     bk_vim_register *own = &registers->all[place];
     const bool is_lines = own->kind == BK_VIM_LINES || text->kind == BK_VIM_LINES;
+    // The width of a block of the app is not known, nor the one of two blocks if one is of the app.
+    const bool are_blocks = own->kind == BK_VIM_BLOCK && text->kind == BK_VIM_BLOCK;
+    const bool is_unknown = are_blocks && own->size > 0 && (own->width == 0 || text->width == 0);
     uint8_t *to = registers->bytes + own->first;
     uint32_t size = own->size;
     BK_ASSERT(registers->room - registers->used >= text->text.size + BREAKS_ADDED);
@@ -230,6 +233,7 @@ static void registers_append(
         own->kind = BK_VIM_BLOCK;
     }
     if (text->width > own->width) own->width = text->width;
+    if (is_unknown) own->width = 0;
     own->size = size;
     registers->used = own->first + size;
     if (size == 0) own->first = 0;

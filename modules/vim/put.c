@@ -316,19 +316,26 @@ static put_cell put_cell_find(bk_vim_text line, uint32_t column, uint32_t tab_si
     return cell;
 }
 
-/// Writes a line of the block, as many times as the count says, and says how many bytes it took.
-static uint32_t put_cell_write(
-    const put_work *work, bk_vim_build *build, bk_vim_text line, const put_cell *cell) {
-    const uint32_t tab_size = bk_vim_tab_size(work->window);
-    const uint32_t first = build->size;
+/// How wide a line of a block is. Vim measures each letter as if it was the first one.
+static uint32_t put_columns(bk_vim_text line, uint32_t tab_size) {
     uint32_t columns = 0;
     uint32_t at = 0;
-    BK_ASSERT(work->width > 0);
-    while (at < line.size) { // Vim measures each letter as if it was the first one.
+    BK_ASSERT(tab_size > 0);
+    while (at < line.size) {
         const uint32_t next = bk_vim_step_after(line, at);
         columns += bk_vim_letter_columns(line, at, next, 0, tab_size);
         at = next;
     }
+    BK_ASSERT(at == line.size);
+    return columns;
+}
+
+/// Writes a line of the block, as many times as the count says, and says how many bytes it took.
+static uint32_t put_cell_write(
+    const put_work *work, bk_vim_build *build, bk_vim_text line, const put_cell *cell) {
+    const uint32_t first = build->size;
+    const uint32_t columns = put_columns(line, bk_vim_tab_size(work->window));
+    BK_ASSERT(work->count > 0);
     const uint32_t spaces = work->width > columns ? work->width - columns : 0;
     bk_vim_build_fill(build, ' ', cell->before);
     for (uint32_t time = 0; time < work->count && !build->scratch->is_full; time += 1) {
@@ -437,12 +444,31 @@ static bool put_end(put_work *work) {
     return true;
 }
 
+/// How wide a block is. The one that comes from the app does not say it, and then it is as wide as
+/// its widest line.
+static uint32_t put_width(const bk_vim_window *window, const bk_vim_register_text *text) {
+    if (text->kind != BK_VIM_BLOCK || text->width > 0) return text->width;
+    const uint32_t tab_size = bk_vim_tab_size(window);
+    uint32_t widest = 0;
+    uint32_t start = 0;
+    BK_ASSERT(text->text.bytes != NULL || text->text.size == 0);
+    while (start < text->text.size) {
+        uint32_t end = start;
+        while (end < text->text.size && text->text.bytes[end] != '\n') end += 1;
+        const uint32_t columns = put_columns(bk_vim_text_part(text->text, start, end), tab_size);
+        if (columns > widest) widest = columns;
+        start = end + 1U;
+    }
+    BK_ASSERT(widest <= BK_VIM_COLUMN_MAX);
+    return widest;
+}
+
 static put_work put_open(
     bk_vim_window *window, const bk_vim_register_text *text, const bk_vim_put_how *how) {
     BK_ASSERT(how->count > 0);
     put_work work = {.window = window,
         .text = bk_vim_text_breaks(&window->vim->scratch, text->text, true),
-        .width = text->width == 0 ? 1U : text->width,
+        .width = put_width(window, text),
         .count = how->count,
         .kind = text->kind,
         .is_forward = !how->is_before,
