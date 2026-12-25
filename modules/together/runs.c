@@ -98,6 +98,34 @@ static void runs_pull(bk_runs *runs, uint32_t tree, uint32_t run) {
     self->person_least = least.person;
 }
 
+// What the ones above read of a run, and of all below it.
+typedef struct runs_sums {
+    uint32_t shown;
+    uint32_t key;
+    uint16_t person;
+    uint8_t depth;
+    bool has_changed;
+} runs_sums;
+
+static runs_sums runs_sums_of(const bk_runs *runs, uint32_t tree, uint32_t run) {
+    BK_ASSERT(run < runs->count);
+    const bk_run *self = &runs->all[run];
+    if (tree == BK_RUNS_NAMES) return (runs_sums){.depth = self->depth[tree]};
+    BK_ASSERT(self->shown_below >= self->shown);
+    return (runs_sums){.shown = self->shown_below,
+        .key = self->key_least,
+        .person = self->person_least,
+        .depth = self->depth[tree],
+        .has_changed = (self->flags & (BK_RUN_CHANGED | BK_RUN_CHANGED_BELOW)) != 0};
+}
+
+static bool runs_sums_are_equal(runs_sums a, runs_sums b) {
+    BK_ASSERT(a.depth > 0);
+    BK_ASSERT(b.depth > 0);
+    return a.shown == b.shown && a.key == b.key && a.person == b.person && a.depth == b.depth &&
+           a.has_changed == b.has_changed;
+}
+
 // Balance
 // ------------------------------------------------------------------------------------------
 
@@ -161,10 +189,15 @@ static uint32_t runs_balance(bk_runs *runs, uint32_t tree, uint32_t run) {
     return runs_turn(runs, tree, run, is_left);
 }
 
-static void runs_pull_up(bk_runs *runs, uint32_t tree, uint32_t run) {
+// A new leaf, and the ones above it, up to where nothing changes for the ones that are left.
+static void runs_pull_up(bk_runs *runs, uint32_t tree, uint32_t leaf) {
+    runs_pull(runs, tree, leaf);
+    uint32_t run = runs->all[leaf].links[tree].above;
     uint32_t level = 0;
     for (; run != BK_RUN_NONE && level < DEPTH_MAX; level += 1) {
+        const runs_sums before = runs_sums_of(runs, tree, run);
         run = runs_balance(runs, tree, run);
+        if (runs_sums_are_equal(before, runs_sums_of(runs, tree, run))) return;
         run = runs->all[run].links[tree].above;
     }
     BK_ASSERT(run == BK_RUN_NONE);
@@ -173,9 +206,14 @@ static void runs_pull_up(bk_runs *runs, uint32_t tree, uint32_t run) {
 void bk_runs_refresh(bk_runs *runs, uint32_t run) {
     BK_ASSERT(run < runs->count);
     BK_ASSERT(runs->all[run].shown <= runs->all[run].size);
+    // Nobody knows how this one was before, so the one above is always looked at.
+    runs_pull(runs, BK_RUNS_TEXT, run);
+    run = runs->all[run].links[BK_RUNS_TEXT].above;
     uint32_t level = 0;
     for (; run != BK_RUN_NONE && level < DEPTH_MAX; level += 1) {
+        const runs_sums before = runs_sums_of(runs, BK_RUNS_TEXT, run);
         runs_pull(runs, BK_RUNS_TEXT, run);
+        if (runs_sums_are_equal(before, runs_sums_of(runs, BK_RUNS_TEXT, run))) return;
         run = runs->all[run].links[BK_RUNS_TEXT].above;
     }
     BK_ASSERT(run == BK_RUN_NONE);
@@ -327,18 +365,6 @@ uint32_t bk_runs_find(const bk_runs *runs, uint16_t person, uint32_t count) {
     return run->person == person && count - run->count < run->size ? found : BK_RUN_NONE;
 }
 
-uint32_t bk_runs_find_from(const bk_runs *runs, uint16_t person, uint32_t count) {
-    uint32_t found = runs_named(runs, person, count);
-    if (found != BK_RUN_NONE) {
-        const bk_run *run = &runs->all[found];
-        if (run->person == person && count - run->count < run->size) return found;
-    }
-    found = bk_runs_next(runs, BK_RUNS_NAMES, found);
-    if (found == BK_RUN_NONE || runs->all[found].person != person) return BK_RUN_NONE;
-    BK_ASSERT(runs->all[found].count > count);
-    return found;
-}
-
 uint32_t bk_runs_shown(const bk_runs *runs) {
     BK_ASSERT(runs->count <= runs->count_max);
     const uint32_t root = runs->roots[BK_RUNS_TEXT];
@@ -443,8 +469,8 @@ uint32_t bk_runs_split(bk_runs *runs, uint32_t run, uint32_t at) {
     const uint32_t added = runs->count;
     runs->count += 1;
     runs->all[added] = second;
-    // The first one is right again when the second one hangs below or beside it.
-    bk_runs_refresh(runs, run);
+    // The second one hangs below the first one, so the way up from it goes by there. If it shows
+    // something, all of them change up to the first one, and if not, the first one did not change.
     runs_hang(runs, BK_RUNS_TEXT, run, added);
     runs_hang(runs, BK_RUNS_NAMES, run, added);
     return added;

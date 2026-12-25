@@ -195,23 +195,17 @@ static void check_names(world *self) {
     const uint16_t person = (uint16_t)world_random(self, PEOPLE);
     const uint32_t count = world_random(self, self->next[person] + 3U);
     const letter *found = NULL;
-    const letter *from = NULL;
     for (uint32_t index = 0; index < self->count; index += 1) {
         const letter *one = &self->letters[index];
-        if (one->person != person || one->count < count) continue;
-        if (one->count == count) found = one;
-        if (from == NULL || one->count < from->count) from = one;
+        if (one->person == person && one->count == count) found = one;
     }
     const uint32_t run = bk_runs_find(&self->runs, person, count);
     TEST_CHECK((run != BK_RUN_NONE) == (found != NULL));
-    const uint32_t after = bk_runs_find_from(&self->runs, person, count);
-    TEST_CHECK((after != BK_RUN_NONE) == (from != NULL));
-    if (run != BK_RUN_NONE) TEST_CHECK(after == run);
-    if (after == BK_RUN_NONE) return;
-    const bk_run *one = &self->runs.all[after];
+    if (run == BK_RUN_NONE) return;
+    const bk_run *one = &self->runs.all[run];
     TEST_CHECK(one->person == person);
-    TEST_CHECK(from->count >= one->count);
-    TEST_CHECK(from->count - one->count < one->size);
+    TEST_CHECK(count >= one->count);
+    TEST_CHECK(count - one->count < one->size);
 }
 
 static void test_runs_are_the_letters(void) {

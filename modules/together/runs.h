@@ -67,8 +67,6 @@ bk_runs bk_runs_create(bk_arena *arena, uint32_t count_max, const uint64_t *numb
 
 /// The run that has a byte of a person, or BK_RUN_NONE.
 uint32_t bk_runs_find(const bk_runs *runs, uint16_t person, uint32_t count);
-/// The same, or the first one of that person after it.
-uint32_t bk_runs_find_from(const bk_runs *runs, uint16_t person, uint32_t count);
 
 /// The run that shows a byte of the document, and which of its bytes it is.
 uint32_t bk_runs_holding(const bk_runs *runs, uint32_t byte, uint32_t *inside);
