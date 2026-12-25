@@ -237,6 +237,7 @@ typedef struct bk_language {
     const bk_pattern *patterns_own;
     const bk_choices *choices; // One for each state.
     const uint16_t *choices_lists;
+    bool has_others; // Some rule goes into another language.
 } bk_language;
 
 typedef struct bk_languages {

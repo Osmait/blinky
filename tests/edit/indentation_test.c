@@ -1,18 +1,22 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "blinky_grammars.h"
 #include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/indent.h"
 #include "edit/tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/positions.h"
 #include "text/reader.h"
 #include "text/room.h"
 
@@ -195,13 +199,13 @@ typedef struct ruby {
     uint64_t bytes;
 } ruby;
 
-static void ruby_open(ruby *self, const char *text) {
+// The same in the first of some languages.
+static void ruby_open_in(
+    ruby *self, const char *text, const blk_grammar *const *grammars, uint32_t count) {
     world_open(&self->world, text, LINES_MAX, TEXT_MAX, 4);
-    const blk_grammar *grammars[] = {blk_grammar_ruby()};
     const blk_allocator allocator = app_allocator(&self->world.memory);
-    TEST_CHECK(bk_languages_create(&allocator, grammars, 1, &self->languages) == BK_OK);
-    const bk_name name = {.text = (const uint8_t *)"ruby", .size = 4};
-    const uint32_t language = bk_languages_find(self->languages, name);
+    TEST_CHECK(bk_languages_create(&allocator, grammars, count, &self->languages) == BK_OK);
+    const uint32_t language = 0;
     TEST_CHECK(language != BK_INDEX_NONE);
     bk_editor_language(&self->world.editor, self->languages, language);
     self->world.editor.settings.auto_indent = BK_LEVEL_FULL;
@@ -216,6 +220,11 @@ static void ruby_open(ruby *self, const char *text) {
     bk_arena_seal(&arena);
     bk_colours_open(&self->colours, self->world.document, language);
     self->world.editor.tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &self->colours};
+}
+
+static void ruby_open(ruby *self, const char *text) {
+    const blk_grammar *grammars[] = {blk_grammar_ruby()};
+    ruby_open_in(self, text, grammars, 1);
 }
 
 static void ruby_close(ruby *self) {
@@ -264,6 +273,47 @@ static void reindent_waits_for_the_colours(void) {
     TEST_CHECK(bk_editor_do(&self.world.editor, &without).result == BK_OK);
     const bk_reader again = bk_document_reader(self.world.document);
     app_text_check(&again, wanted);
+    ruby_close(&self);
+}
+
+static void processed_is(ruby *self, uint32_t line, const char *expected) {
+    bk_editor *editor = &self->world.editor;
+    const bk_reader reader = bk_document_reader(self->world.document);
+    const uint32_t start = bk_line_start(&reader, (bk_line){line}).of[BK_SUM_BYTES];
+    const uint32_t end = bk_line_end(&reader, (bk_line){line}).of[BK_SUM_BYTES];
+    TEST_CHECK(end - start <= 64U);
+    (void)bk_reader_copy(&reader, (bk_byte){start}, editor->lines, end - start);
+    bk_name text = {.text = editor->lines, .size = end - start};
+    editor->ask = (bk_tokens_ask){
+        .tokens = &editor->tokens, .document = self->world.document, .lines = 50};
+    TEST_CHECK(bk_indent_process(editor, (bk_line){line}, 0, &text));
+    TEST_CHECK(text.size == strlen(expected));
+    TEST_CHECK(memcmp(text.text, expected, text.size) == 0);
+}
+
+// `[` is a bracket of JavaScript and not of HTML (#340): in a comment of a script, it goes.
+static void brackets_of_a_language_inside_of_another(void) {
+    static const char text[] = "<p>[</p>\n<script>\nlet a = [ // [ {\n// [\n// a\n</script>\n";
+    const blk_grammar *grammars[] = {blk_grammar_html(), blk_grammar_javascript()};
+    ruby self;
+    ruby_open_in(&self, text, grammars, 2);
+    processed_is(&self, 0, "<p>[</p>");
+    processed_is(&self, 2, "let a = [ //  ");
+    processed_is(&self, 3, "// ");
+    processed_is(&self, 4, "// a");
+    // The app gives the tokens: any line may be of any language.
+    bk_token tokens[6];
+    static const uint32_t first[] = {0, 1, 2, 3, 4, 5, 6};
+    for (uint32_t line = 0; line < 6U; line += 1) {
+        tokens[line] = (bk_token){.language = line == 3U ? 1U : 0U, .kind = BK_CODE_COMMENT};
+    }
+    self.world.editor.tokens = (bk_tokens){.source = BK_TOKENS_GIVEN,
+        .version = self.world.document->version,
+        .tokens = tokens,
+        .line_first = first,
+        .lines_count = 6};
+    processed_is(&self, 2, "let a = [ // [ ");
+    processed_is(&self, 3, "// ");
     ruby_close(&self);
 }
 
@@ -438,6 +488,7 @@ int main(void) {
         TEST_CASE(the_text_is_the_model),
         TEST_CASE(too_many_lines_are_a_limit),
         TEST_CASE(reindent_waits_for_the_colours),
+        TEST_CASE(brackets_of_a_language_inside_of_another),
         TEST_CASE(a_paste_waits_for_the_colours),
         TEST_CASE(a_paste_stays_open_until_its_tokens),
         TEST_CASE(cancelling_undoes_the_whole_paste),

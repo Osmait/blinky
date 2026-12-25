@@ -325,16 +325,29 @@ static uint32_t indent_strip(const bk_editor *editor, const bk_language *languag
     return write;
 }
 
-// Whether a copy has a bracket of the language of the editor anywhere: without one, no token can
-// change it.
-static bool indent_has_bracket(const bk_editor *editor, bk_name copy) {
-    BK_ASSERT(editor->language < editor->languages->count);
+// Whether a copy has a bracket of a language anywhere.
+static bool indent_has_bracket_of(
+    const bk_editor *editor, const bk_language *language, bk_name copy) {
     BK_ASSERT(copy.text != NULL || copy.size == 0);
-    const bk_language *language = &editor->languages->languages[editor->language];
     const indent_firsts firsts = indent_firsts_of(editor, language);
     for (uint32_t at = 0; at < copy.size; at += 1) {
         if (!indent_firsts_has(&firsts, copy.text[at])) continue;
         if (indent_bracket_at(editor, language, copy, at) > 0) return true;
+    }
+    return false;
+}
+
+// The same, of any language that the line may be of: without one, no token can change it.
+static bool indent_has_bracket(const bk_editor *editor, bk_name copy) {
+    const bk_languages *languages = editor->languages;
+    BK_ASSERT(editor->language < languages->count);
+    const bk_language *own = &languages->languages[editor->language];
+    if (indent_has_bracket_of(editor, own, copy)) return true;
+    // The app may give a line any language.
+    if (!own->has_others && editor->tokens.source != BK_TOKENS_GIVEN) return false;
+    for (uint32_t index = 0; index < languages->count; index += 1) {
+        const bk_language *language = &languages->languages[index];
+        if (language != own && indent_has_bracket_of(editor, language, copy)) return true;
     }
     return false;
 }

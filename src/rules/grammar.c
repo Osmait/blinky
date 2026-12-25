@@ -218,7 +218,7 @@ static void *table_copy(const loader *self, bk_arena *arena, bk_grammar_table ta
 }
 
 // The texts of every table, with the numbers of everybody.
-static void language_rename(const loader *self, const bk_language *language) {
+static void language_rename(const loader *self, bk_language *language) {
     const uint32_t *ids = self->ids;
     bk_state *states = language->states;
     bk_rule *rules = language->rules;
@@ -238,6 +238,8 @@ static void language_rename(const loader *self, const bk_language *language) {
     for (uint32_t index = 0; index < language->actions_count; index += 1) {
         bk_action *action = &actions[index];
         if (action->kind > BK_ACTION_FULL) continue;
+        const uint32_t into = action->embedded_kind;
+        if (into == BK_NEXT_NAME || into == BK_NEXT_LATE) language->has_others = true;
         action->token = ids[action->token];
         action->next = ids[action->next];
         action->embedded = ids[action->embedded];

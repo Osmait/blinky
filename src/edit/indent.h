@@ -88,9 +88,9 @@ bool bk_indent_metadata(bk_editor *editor, const bk_moves *moves, uint32_t line,
 
 /// `getProcessedTokens`: the brackets of the language go from the parts of a copy of a line that
 /// are strings, comments or regular expressions. The copy is in `lines` of the editor, and has the
-/// bytes of the line from `from`. Its tokens are read only when it has a bracket. False if they are
-/// not ready: then the ask has the need, unless the command goes without them, and then the copy
-/// stays as it is.
+/// bytes of the line from `from`. Its tokens are read only when it has a bracket of a language that
+/// it may be of. False if they are not ready: then the ask has the need, unless the command goes
+/// without them, and then the copy stays as it is.
 bool bk_indent_process(bk_editor *editor, bk_line line, uint32_t from, bk_name *copy);
 
 /// A line that is not cut, for `bk_indent_rules_at`.

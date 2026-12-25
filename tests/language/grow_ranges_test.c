@@ -18,7 +18,8 @@ static const bk_grow_options all = {.has_lines = true, .has_subwords = true};
 
 static bool is_of_word(char letter) {
     const bool is_letter = (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z');
-    return is_letter || letter == '_' || letter == '-';
+    const bool is_digit = letter >= '0' && letter <= '9';
+    return is_letter || is_digit || letter == '_' || letter == '-';
 }
 
 // As Monaco writes a place, with both numbers from one: `1,2` and the mark after it.
@@ -130,6 +131,9 @@ static void parts_of_words(void) {
         {"Hello-World", 6, "1,1-1,6 1,1-1,12 "},
         {"Hello-World", 7, "1,7-1,12 1,1-1,12 "},
         {"HelloWorld", 6, "1,6-1,11 1,1-1,11 "},
+        // From the place back, Monaco remembers the last letter, and goes on from the place with
+        // it.
+        {"a0BC", 3, "1,1-1,3 1,1-1,5 "},
     };
     for (uint32_t index = 0; index < sizeof(known) / sizeof(known[0]); index += 1) {
         ranges_are(known[index].text, 1, known[index].column, all, known[index].expected);
