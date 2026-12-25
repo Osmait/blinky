@@ -1,5 +1,6 @@
 //! Reading a file, and writing it whole or not at all.
 const std = @import("std");
+const builtin = @import("builtin");
 const c = @import("blinky");
 const Io = std.Io;
 const Dir = std.Io.Dir;
@@ -22,26 +23,19 @@ fn target_of(io: Io, path: []const u8, room: *[Dir.max_path_bytes]u8) ![]const u
     return room[0..try Dir.cwd().realPathFile(io, path, room)];
 }
 
-/// Writes a text beside its file, and then puts it in its place: if something fails, the old file
-/// is still there. It keeps the permissions, and a link still goes to the same file.
-pub fn write(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c.blk_document_info) !void {
-    var room: [Dir.max_path_bytes]u8 = undefined;
-    const real = if (Dir.cwd().realPathFile(io, path, &room)) |size| room[0..size] else |failure| switch (failure) {
-        // A new file, or a link to one that is not there yet.
-        error.FileNotFound => try target_of(io, path, &room),
-        else => return failure,
-    };
-    var permissions: Io.File.Permissions = .default_file;
-    if (Dir.cwd().statFile(io, real, .{})) |old| {
-        // To take the place of a file that nobody may write would be to write it.
-        try Dir.cwd().access(io, real, .{ .write = true });
-        permissions = old.permissions;
-    } else |failure| switch (failure) {
-        error.FileNotFound => {},
-        else => return failure,
-    }
-    var made = try Dir.cwd().createFileAtomic(io, real, .{ .permissions = permissions, .replace = true });
-    defer made.deinit(io);
+const Owner = struct { user: u32, group: u32 };
+
+/// Null where nobody can say it, and then nobody gives the file back to its owner.
+fn owner_of(file: Io.File) ?Owner {
+    if (builtin.os.tag != .linux) return null;
+    const linux = std.os.linux;
+    var known: linux.Statx = undefined;
+    const done = linux.statx(file.handle, "", linux.AT.EMPTY_PATH, .{ .UID = true, .GID = true }, &known);
+    if (linux.errno(done) != .SUCCESS) return null;
+    return .{ .user = known.uid, .group = known.gid };
+}
+
+fn pour(io: Io, file: Io.File, text: ?*const c.blk_text, info: *const c.blk_document_info) !void {
     var save = std.mem.zeroes(c.blk_save);
     save.size = @sizeOf(c.blk_save);
     save.newline = info.newline;
@@ -51,11 +45,67 @@ pub fn write(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c.
         var size: u64 = 0;
         if (c.blk_text_save(text, &save, &part, part.len, &size) != c.BLK_OK) return error.Refused;
         if (size == 0) break;
-        try made.file.writeStreamingAll(io, part[0..size]);
+        try file.writeStreamingAll(io, part[0..size]);
     }
+    try file.sync(io);
+}
+
+/// Writes over the same file. If the power goes meanwhile, a part of it is lost.
+fn write_over(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c.blk_document_info) !void {
+    const file = try Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
+    try pour(io, file, text, info);
+}
+
+/// Writes a text beside its file, and then puts it in its place: if something fails, the old file
+/// is still there. It keeps the permissions and the owner, and a link still goes to the same file.
+/// Where a new file cannot be the same one, it writes over it: one with two names, one of somebody
+/// else, or one whose folder is not for us.
+pub fn write(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c.blk_document_info) !void {
+    var room: [Dir.max_path_bytes]u8 = undefined;
+    const real = if (Dir.cwd().realPathFile(io, path, &room)) |size| room[0..size] else |failure| switch (failure) {
+        // A new file, or a link to one that is not there yet.
+        error.FileNotFound => try target_of(io, path, &room),
+        else => return failure,
+    };
+    var permissions: Io.File.Permissions = .default_file;
+    var owner: ?Owner = null;
+    var is_old = false;
+    if (Dir.cwd().statFile(io, real, .{})) |old| {
+        // To take the place of a file that nobody may write would be to write it.
+        try Dir.cwd().access(io, real, .{ .write = true });
+        if (old.nlink > 1) return write_over(io, real, text, info);
+        permissions = old.permissions;
+        is_old = true;
+        // Who may write a file and not read it writes over it.
+        const file = Dir.cwd().openFile(io, real, .{}) catch return write_over(io, real, text, info);
+        defer file.close(io);
+        owner = owner_of(file);
+    } else |failure| switch (failure) {
+        error.FileNotFound => {},
+        else => return failure,
+    }
+    const options: Dir.CreateFileAtomicOptions = .{ .permissions = permissions, .replace = true };
+    var made = Dir.cwd().createFileAtomic(io, real, options) catch |failure| switch (failure) {
+        error.AccessDenied, error.PermissionDenied => {
+            return if (is_old) write_over(io, real, text, info) else failure;
+        },
+        else => return failure,
+    };
+    defer made.deinit(io);
+    if (owner) |old| if (!std.meta.eql(owner_of(made.file), @as(?Owner, old))) {
+        made.file.setOwner(io, old.user, old.group) catch return write_over(io, real, text, info);
+    };
     // What the process may not give to a new file is taken out of it when it is made.
     if (permissions != Io.File.Permissions.default_file) try made.file.setPermissions(io, permissions);
-    // Before the name: if the power goes, the name is of the old text or of all the new one.
-    try made.file.sync(io);
-    try made.replace(io);
+    // All of it is in the disk before the name: if the power goes, the name is of the old text or
+    // of all the new one.
+    try pour(io, made.file, text, info);
+    made.replace(io) catch |failure| switch (failure) {
+        // Another file is mounted over it, or the folder does not let its files go.
+        error.FileBusy, error.AccessDenied, error.PermissionDenied => {
+            return if (is_old) write_over(io, real, text, info) else failure;
+        },
+        else => return failure,
+    };
 }

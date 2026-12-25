@@ -441,6 +441,96 @@ test "a file is saved whole, with its permissions, also through a link" {
     try std.testing.expectEqual(.sym_link, link.kind);
 }
 
+fn expect_file(folder: std.Io.Dir, path: []const u8, text: []const u8) !void {
+    const saved = try folder.readFileAlloc(std.testing.io, path, std.testing.allocator, .unlimited);
+    defer std.testing.allocator.free(saved);
+    try std.testing.expectEqualStrings(text, saved);
+}
+
+test "a file with two names, or in a folder that is not for us, is written over" {
+    const io = std.testing.io;
+    var folder = std.testing.tmpDir(.{ .iterate = true });
+    defer folder.cleanup();
+    try folder.dir.writeFile(io, .{ .sub_path = "one.txt", .data = "one\ntwo\n" });
+    try folder.dir.hardLink("one.txt", folder.dir, "other.txt", io, .{});
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const at = room[0..try folder.dir.realPath(io, &room)];
+    var path_room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try std.fmt.bufPrint(&path_room, "{s}/one.txt", .{at});
+    var stage: Stage = undefined;
+    try stage.open(path, "one\ntwo\n");
+    defer stage.close();
+    try stage.press("delete");
+    try stage.press("ctrl+s");
+    try expect_file(folder.dir, "one.txt", "ne\ntwo\n");
+    try expect_file(folder.dir, "other.txt", "ne\ntwo\n");
+    try folder.dir.deleteFile(io, "other.txt");
+    try folder.dir.setPermissions(io, .fromMode(0o555));
+    defer folder.dir.setPermissions(io, .fromMode(0o755)) catch {};
+    try stage.press("delete");
+    try stage.press("ctrl+s");
+    try expect_message(&stage, "Saved");
+    try expect_file(folder.dir, "one.txt", "e\ntwo\n");
+}
+
+test "a file that is saved is still of its group" {
+    const io = std.testing.io;
+    const linux = std.os.linux;
+    var groups: [64]linux.gid_t = undefined;
+    const count = linux.getgroups(groups.len, &groups);
+    if (linux.errno(count) != .SUCCESS) return error.SkipZigTest;
+    const other = for (groups[0..count]) |group| {
+        if (group != linux.getegid()) break group;
+    } else return error.SkipZigTest;
+    var folder = std.testing.tmpDir(.{});
+    defer folder.cleanup();
+    try folder.dir.writeFile(io, .{ .sub_path = "one.txt", .data = "one\n" });
+    const file = try folder.dir.openFile(io, "one.txt", .{});
+    defer file.close(io);
+    try file.setOwner(io, null, other);
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const at = room[0..try folder.dir.realPath(io, &room)];
+    var path_room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try std.fmt.bufPrint(&path_room, "{s}/one.txt", .{at});
+    var stage: Stage = undefined;
+    try stage.open(path, "one\n");
+    defer stage.close();
+    try stage.press("delete");
+    try stage.press("ctrl+s");
+    try expect_file(folder.dir, "one.txt", "ne\n");
+    const saved = try folder.dir.openFile(io, "one.txt", .{});
+    defer saved.close(io);
+    var known: linux.Statx = undefined;
+    _ = linux.statx(saved.handle, "", linux.AT.EMPTY_PATH, .{ .GID = true }, &known);
+    try std.testing.expectEqual(other, known.gid);
+}
+
+test "a file that needs tabs starts with them" {
+    var stage: Stage = undefined;
+    try stage.open("Makefile", "all:");
+    defer stage.close();
+    try stage.press("ctrl+end");
+    try stage.press("enter");
+    try stage.press("tab");
+    try stage.write("x");
+    try expect_text(stage.model, "all:\n\tx");
+}
+
+test "too many matches for one command are said" {
+    const text = try std.testing.allocator.alloc(u8, 400_000);
+    defer std.testing.allocator.free(text);
+    for (text, 0..) |*letter, index| letter.* = if (index % 4 == 0) 'a' else '-';
+    var stage: Stage = undefined;
+    try stage.open("a.txt", text);
+    defer stage.close();
+    try stage.press("ctrl+h");
+    try stage.press("ctrl+f");
+    try stage.press("ctrl+a");
+    try stage.write("a");
+    try stage.press("ctrl+alt+enter");
+    try expect_message(&stage, "Too many matches. Nothing was replaced");
+}
+
 test "find goes from one match to the next, and replaces them all" {
     var stage: Stage = undefined;
     try stage.open("a.txt", "one two\none two\none\n");
@@ -1355,7 +1445,11 @@ fn later_in_page(own: *Project, comptime what: anytype) !void {
 }
 
 fn expect_said(own: *Project, expected: []const u8) !void {
-    var page = own.stage.ui.lease(own.stage.page).?;
+    try expect_message(&own.stage, expected);
+}
+
+fn expect_message(stage: *Stage, expected: []const u8) !void {
+    var page = stage.ui.lease(stage.page).?;
     defer page.release();
     try std.testing.expectEqualStrings(expected, page.value.data.message);
 }

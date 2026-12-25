@@ -157,6 +157,17 @@ pub const Languages = struct {
     }
 };
 
+/// Whether a file without any indentation yet starts with tabs: these break without them, or
+/// their own formatter puts them.
+fn needs_tabs(path: []const u8) bool {
+    const name = std.fs.path.basename(path);
+    for ([_][]const u8{ "Makefile", "makefile", "GNUmakefile" }) |one| {
+        if (std.mem.eql(u8, name, one)) return true;
+    }
+    const extension = std.fs.path.extension(name);
+    return std.mem.eql(u8, extension, ".mk") or std.mem.eql(u8, extension, ".go");
+}
+
 pub const Model = struct {
     /// Other than the one of any other file that was open.
     number: u32 = 0,
@@ -224,7 +235,7 @@ pub const Model = struct {
         editor.allocator = allocator;
         editor.document = model.document;
         editor.settings.size = @sizeOf(c.blk_editor_settings);
-        var inserts_spaces: u32 = 1;
+        var inserts_spaces: u32 = @intFromBool(!needs_tabs(path));
         const saved = c.blk_document_text(model.document);
         c.blk_text_guess_indentation(saved, &model.tab_size, &inserts_spaces);
         editor.settings.tab_size = model.tab_size;

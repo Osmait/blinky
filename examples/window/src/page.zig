@@ -709,7 +709,11 @@ pub const Page = struct {
 
     fn go(page: *Page, context: *Context, command: u32) void {
         if (!page.model_of().find.is_open) page.open_find(context, false);
-        _ = page.model_of().find.do(page.model_of(), command);
+        const replaces = command == c.BLK_FINDING_REPLACE_ALL or command == c.BLK_FINDING_REPLACE;
+        const is_done = page.model_of().find.do(page.model_of(), command);
+        if (is_done and replaces and page.model_of().find.state().result == c.BLK_LIMIT_REACHED) {
+            page.say("Too many matches. Nothing was replaced", .{});
+        }
         page.found(context);
     }
 
