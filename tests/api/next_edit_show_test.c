@@ -124,6 +124,26 @@ static void the_room(void) {
     show_close(&self);
 }
 
+// `inlineEditsDeletionView.test.ts`: a zone above it moves what goes out, and it stays as tall.
+static void a_zone_above(void) {
+    static show_world self;
+    show_open(&self, view_world_lines(100), 100);
+    offer(&self, 1, 30U * LINE_BYTES, (30U * LINE_BYTES) + 2U, "");
+    TEST_CHECK(blk_next_edit_jump(self.next_edit) == BLK_OK);
+    blk_next_edit_shown shown = show(&self, 0);
+    TEST_CHECK(shown.way == BLK_WAY_DELETION);
+    const blk_next_edit_box before = *box_of(&shown, BLK_BOX_OLD);
+    TEST_CHECK(before.top >= 300 && before.top + before.height <= 311);
+    const blk_zone zone = {.size = sizeof(zone), .place = 25U * LINE_BYTES, .height = 100};
+    blk_mark added = {0};
+    TEST_CHECK(blk_view_zone_add(self.world.view, &zone, &added) == BLK_OK);
+    shown = show(&self, 0);
+    const blk_next_edit_box *after = box_of(&shown, BLK_BOX_OLD);
+    TEST_CHECK(after != NULL && after->top == before.top + 100U);
+    TEST_CHECK(after->height == before.height && after->left == before.left);
+    show_close(&self);
+}
+
 // It is the same while the edit is, but for the width.
 static void the_way_stays(void) {
     static show_world self;
@@ -361,6 +381,7 @@ static void a_few_boxes(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_room),
+        TEST_CASE(a_zone_above),
         TEST_CASE(the_way_stays),
         TEST_CASE(a_rename),
         TEST_CASE(out_of_the_screen),

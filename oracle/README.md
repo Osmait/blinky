@@ -102,6 +102,8 @@ node oracle/folds.mjs VSCODE DEFINITIONS parity/recorded/folds.jsonl 150
 node oracle/marks.mjs VSCODE parity/recorded/marks.jsonl
 node oracle/brackets.mjs VSCODE parity/recorded/brackets.jsonl
 node oracle/diff.mjs VSCODE parity/recorded/diff.jsonl
+node oracle/looks.mjs VSCODE parity/recorded/looks.jsonl
+node oracle/places.mjs VSCODE parity/recorded/places.jsonl
 node oracle/completion.mjs VSCODE parity/recorded/completion.jsonl
 node oracle/completion-near.mjs VSCODE parity/recorded/completion-near.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE parity/recorded/completion-sessions.jsonl 'own:completion-own?0/1/1/300'

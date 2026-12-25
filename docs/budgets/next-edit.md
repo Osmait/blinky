@@ -77,8 +77,9 @@ One block, when the object is created. With `boxes_max` at zero nothing of the t
 | --- | --- |
 | Boxes: 40 for each of 1,024 | 40 KiB |
 | The new lines: `lines_bytes_max` | 64 KiB |
-| Their colours: 8 for each 8 bytes of them | 64 KiB |
-| Where each new line starts, and what changes in it | 12 for each of `lines_max`, and 16 for each piece: 28 KiB |
+| Their colours: 8 for each 8 bytes of them, and for each line | 80 KiB |
+| Where each new line starts, and its first colour | 8 for each of `lines_max`: 16 KiB |
+| What changes in the new lines, and room for the words | 24 for each piece: 6 KiB |
 | Who has Tab, and the last 8 that ended | Less than 600 bytes, always |
 
 The object has it, and what it answers is valid until the next call about it or about its document.
