@@ -114,6 +114,23 @@ static void the_last_nodes_are_used_first(void) {
     TEST_CHECK((const void *)nodes.chunks > (const void *)places[1]);
 }
 
+// `bk_tree_node_before` and `bk_tree_node_sum` load all of them, also past the last item.
+static void every_sum_of_a_node_was_written(void) {
+    bk_tree_nodes nodes = nodes_create();
+    for (uint32_t turn = 0; turn < 2; turn += 1) { // The second time, the node was used before.
+        const uint32_t index = bk_tree_node_take(&nodes, 0);
+        const bk_tree_node *node = bk_tree_node_at(&nodes, index);
+        for (uint32_t sum = 0; sum < BK_TREE_SUMS; sum += 1) {
+            for (uint32_t at = 0; at < BK_TREE_NODE_ITEMS_MAX; at += 1) {
+                TEST_CHECK(node->sums[sum][at] == 0);
+            }
+        }
+        item_add(&nodes, index, 7);
+        TEST_CHECK(bk_tree_node_sum(node, 3) == 4);
+        bk_tree_node_empty(&nodes, index);
+    }
+}
+
 static void take_too_many(void) {
     bk_tree_nodes nodes = nodes_create();
     for (uint32_t step = 0; step <= BK_TREE_CHUNK_NODES; step += 1) {
@@ -141,6 +158,7 @@ int main(void) {
         TEST_CASE(only_leaves_that_are_not_free_have_items),
         TEST_CASE(growing_moves_no_node),
         TEST_CASE(the_last_nodes_are_used_first),
+        TEST_CASE(every_sum_of_a_node_was_written),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

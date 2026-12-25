@@ -82,6 +82,8 @@ uint32_t bk_tree_node_take(bk_tree_nodes *nodes, uint32_t level) {
     }
     bk_memory_allow(node, sizeof(*node));
     bk_memory_undefined(node, sizeof(*node));
+    // The sums of a node are added in vectors, which also load the items that it does not have.
+    bk_memory_zero(node->sums, sizeof(node->sums));
     node->references = 1;
     node->next = BK_TREE_NONE;
     node->count = 0;
@@ -211,7 +213,7 @@ bk_tree_sums bk_tree_node_before(const bk_tree_node *node, uint32_t at) {
     node_lanes second = {0};
     node_lanes third = {0};
     node_lanes fourth = {0};
-    // Nobody wrote the items after the last one. The mask leaves them out.
+    // After the last item there are zeros, or what was there before. The mask leaves them out.
     for (uint32_t lane = 0; lane < BK_TREE_NODE_ITEMS_MAX; lane += NODE_LANES) {
         const node_lanes mask = node_load(&masks[lane]);
         first += node_load(&node->sums[0][lane]) & mask;
