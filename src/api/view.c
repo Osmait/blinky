@@ -157,7 +157,8 @@ static blk_result view_settings_check(const blk_view_settings *settings, uint32_
     if (settings->wrap_override_last > BLK_WRAP_INHERIT) return BLK_UNSUPPORTED;
     if (settings->wrap_indent > BLK_WRAP_INDENT_DEEP) return BLK_UNSUPPORTED;
     if (settings->whitespace > BLK_WHITESPACE_ALL) return BLK_UNSUPPORTED;
-    if (settings->direction > BLK_DIRECTION_BY_TEXT || settings->reserved != 0) return BLK_UNSUPPORTED;
+    if (settings->direction > BLK_DIRECTION_BY_TEXT || settings->reserved != 0)
+        return BLK_UNSUPPORTED;
     if (!pixels_are_good(settings) || !letters_are_good(settings)) return BLK_INVALID;
     const blk_piece *before = &settings->break_before;
     const blk_piece *after = &settings->break_after;

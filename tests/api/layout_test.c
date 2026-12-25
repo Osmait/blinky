@@ -170,8 +170,6 @@ typedef struct app_struct {
     {"blk_" #name, BK_APP_END_OF(blk_##name, last), sizeof(blk_##name)},
 #define APP_STRUCT_GROWN(name, last, bytes, now) APP_STRUCT(name, last, bytes)
 
-#define APP_STRUCT_GROWN(name, last, bytes, now) APP_STRUCT(name, last, bytes)
-
 static uint32_t number_of(const json *parsed, uint32_t node, const char *key) {
     int64_t number = 0;
     TEST_CHECK(json_integer(parsed, json_member(parsed, node, key), &number));
