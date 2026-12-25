@@ -80,9 +80,17 @@ static void act_history(world *self) {
     if (kind == 1) (void)(blk_document_redo(self->document, NULL) == BLK_OK);
     if (kind == 2) {
         const uint32_t newline = take(self) % 3U;
-        const blk_result result = blk_document_newline_set(
-            self->document, newline, take(self) % 3U, NULL);
-        TEST_CHECK(result == BLK_OK || result == BLK_INVALID);
+        const uint32_t flags = take(self) % 3U;
+        blk_document_info info = {.size = sizeof(info)};
+        TEST_CHECK(blk_document_info_get(self->document, &info) == BLK_OK);
+        const uint32_t newline_before = info.newline;
+        const blk_result result = blk_document_newline_set(self->document, newline, flags, NULL);
+        const bool is_bad = newline > BLK_NEWLINE_CRLF || flags > BLK_COMMAND_CONTINUES;
+        // Only a step of undo that has all the edits that it may have refuses it.
+        const bool is_full = result == BLK_LIMIT_REACHED && flags == BLK_COMMAND_CONTINUES;
+        TEST_CHECK(is_bad ? result == BLK_INVALID : result == BLK_OK || is_full);
+        TEST_CHECK(blk_document_info_get(self->document, &info) == BLK_OK);
+        TEST_CHECK(info.newline == (result == BLK_OK ? newline : newline_before));
     }
     world_copy(self);
 }
@@ -226,12 +234,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     app_memory memory = {.allocations = 0};
     uint64_t text_bytes = 0;
     const uint8_t *text = take_text(&self, &text_bytes);
+    const uint32_t steps = take(&self) % 32U;
     const blk_document_options options = {.size = sizeof(options),
         .flags = BLK_DOCUMENT_REPLACES_INVALID,
         .allocator = app_allocator(&memory),
         .text = text,
         .text_bytes = text_bytes,
-        .text_bytes_max = 1U + (take(&self) * 64U)};
+        .text_bytes_max = 1U + (take(&self) * 64U),
+        // From 1 to 16 half of the times, and if not the usual one.
+        .undo_steps_max = steps < 16U ? steps + 1U : 0U};
     if (blk_document_create(&options, &self.document) != BLK_OK) return 0;
     world_copy(&self);
     while (self.left > 0) {

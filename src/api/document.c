@@ -185,7 +185,7 @@ blk_result blk_document_newline_set(
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_newline_set(
         inside, newline == BLK_NEWLINE_CRLF, flags == BLK_COMMAND_CONTINUES, &given);
-    BK_ASSERT(result == BK_OK || result == BK_BUSY);
+    BK_ASSERT(result == BK_OK || result == BK_BUSY || result == BK_LIMIT_REACHED);
     BK_ASSERT(result != BK_OK || inside->newline_is_pair == (newline == BLK_NEWLINE_CRLF));
     return answer_give(result, &given, answer);
 }

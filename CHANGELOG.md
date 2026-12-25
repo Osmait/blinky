@@ -8,6 +8,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and then writing gigabytes before it.
 - `blk_document_create` answers `BLK_LIMIT_REACHED` for a text that cannot fit without reading it, and before it asks for
   memory. A size out of any limit ended the app, and so did `blk_editor_create` without `allocate`: it is `BLK_INVALID`.
+- `blk_document_newline_set` that goes on with a step of `undo_steps_max` edits is `BLK_LIMIT_REACHED`, as the header says.
+  It ended the app.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

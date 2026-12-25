@@ -263,6 +263,36 @@ static void a_command_in_a_full_document_ends_well(void) {
     }
 }
 
+// The step has as many edits as it may have, and the end of the lines would be one more.
+static void a_full_step_refuses_another_line_ending(void) {
+    enum { STEPS = 16 };
+    app_memory memory = {.allocations = 0};
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&memory),
+        .text = letters("a \na \na \na \na \na \na \na \na \na \na \na \na \na \na \na \n"),
+        .text_bytes = 3ULL * STEPS,
+        .text_bytes_max = 65536,
+        .undo_steps_max = STEPS};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    blk_edit edits[STEPS];
+    for (uint32_t line = 0; line < STEPS; line += 1) {
+        edits[line] = (blk_edit){.start = (3ULL * line) + 1U, .end = (3ULL * line) + 2U};
+    }
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = STEPS};
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    blk_answer answer = {.size = sizeof(answer), .missing_bytes = 9};
+    TEST_CHECK(blk_document_newline_set(document, BLK_NEWLINE_CRLF, BLK_COMMAND_CONTINUES,
+                   &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes == 0);
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(document, &info) == BLK_OK);
+    TEST_CHECK(info.newline == BLK_NEWLINE_LF);
+    TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+    TEST_CHECK(blk_text_end(blk_document_text(document)).byte == options.text_bytes);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 // Somebody who has more to do than the edit asks first.
 static void it_says_if_an_edit_would_fit(void) {
     app_memory memory = {.allocations = 0};
@@ -429,6 +459,7 @@ int main(void) {
         TEST_CASE(a_full_document_says_how_much_to_reserve),
         TEST_CASE(a_command_in_a_full_document_ends_well),
         TEST_CASE(undo_without_room_for_redo),
+        TEST_CASE(a_full_step_refuses_another_line_ending),
         TEST_CASE(it_says_if_an_edit_would_fit),
         TEST_CASE(what_is_not_known_is_refused),
         TEST_CASE(a_text_that_cannot_fit_is_refused_at_once),
