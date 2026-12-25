@@ -139,6 +139,10 @@ foreach(button 64 65 66 68 72 80 81 128)
   drive(wheel_${button}.c "int a;\nint b;\nint c;" "${escape}[<${button};12;3MX${save}${quit}"
     "Xint a;\nint b;\nint c;")
 endforeach()
+# F1 to F5 of the console of Linux write nothing.
+foreach(letter A B D E)
+  drive(console_${letter}.txt "one" "${escape}[[${letter}x${save}${quit}" "xone")
+endforeach()
 elseif(PART STREQUAL "copying")
 # Copying and pasting over the same selections changes nothing, whichever cursor was the first one.
 drive(copy_matches.txt "key=1\nkey=2\nkey=3\n"
@@ -176,6 +180,7 @@ state(find_close.txt "one two" "${find}two${escape}" "find_close.txt    1:8")
 # Escape and the next key come together when the example was busy: they are still two keys.
 drive(find_escapes.txt "one two" "${find}two${escape}${escape}fx${save}${quit}" "one x")
 drive(find_escape_save.txt "one two" "x${find}two${escape}${save}${quit}" "xone two")
+state(find_console.txt "one two one\nTwo one" "${find}one${escape}[[C${escape}[[C" "Find one   2 of 3   Aa ab .* AB")
 # Replace one, all of them with a pattern, and undo all of it at once.
 drive(replace.txt "a b a b" "${replace}x${tab}b${tab}${enter}${enter}${save}${quit}" "a x a x")
 drive(replace_all.txt "a1 b22\nc333" "${find}${escape}r([a-z])(\\d+)${tab}$2$1${escape}a${save}${quit}" "1a 22b\n333c")
@@ -405,6 +410,7 @@ elseif(PART STREQUAL "vim")
   drive(vim_quit.txt "one" "x:q${enter}:q!${enter}" "one")
   drive(vim_undo.txt "one two" "dwu:x${enter}" "one two")
   drive(vim_keys.txt "one\ntwo" "${escape}[B${escape}[C${escape}[3~A${tab}é${escape}:wq${enter}" "one\nto\té")
+  drive(vim_console.txt "one two" "${escape}[[Cx:wq${enter}" "ne two")
   # The clipboard is the one of the example, and a paste of the terminal is not typed as commands.
   drive(vim_clipboard.txt "one\ntwo" "\"+yyj\"+p:wq${enter}" "one\ntwo\none")
   drive(vim_paste.txt "one" "${escape}[200~dd${escape}[201~:wq${enter}" "ddone")

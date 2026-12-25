@@ -2717,6 +2717,14 @@ static uint64_t sequence_read(const uint8_t *in, uint64_t count, uint32_t number
     *numbers_count = 0;
     uint32_t number = 0;
     bool has_number = false;
+    if (at < count && in[1] == '[' && in[at] == '[') { // F1 to F5 of the console of Linux.
+        if (count < 4U) return 0;
+        const bool is_known = in[3] >= 'A' && in[3] <= 'E';
+        numbers[0] = is_known ? 11U + (uint32_t)(in[3] - 'A') : 0U; // As in `ESC [ 11 ~`.
+        *numbers_count = 1;
+        *final = '~';
+        return 4;
+    }
     for (; at < count; at += 1) {
         const uint8_t letter = in[at];
         if (letter >= '0' && letter <= '9') {

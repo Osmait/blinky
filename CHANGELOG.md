@@ -45,6 +45,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   What the terminal had cut stayed cut.
 - In the terminal example the wheel with Shift, Alt or Ctrl moves the screen. It was a click, which could select the text up to
   the mouse, and the next letter took it away.
+- F1 to F5 write no letter in the terminal example in the text console of Linux, and F3 goes to the next match there.
 - A long path hides nothing in the last line of the terminal example: it is cut at its start, and "Not saved" and "Cannot
   save" have their room first. It is so in the line of find too.
 - A row of the terminal example that takes the whole width shows its last letter. It was cleared after it was written.
