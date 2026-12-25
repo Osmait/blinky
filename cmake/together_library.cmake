@@ -1,7 +1,19 @@
 # The module `blinky_together`: several people in one document. docs/budgets/together.md has its
 # design.
 set(together_sources
+  modules/together/cursors.c
+  modules/together/edits.c
+  modules/together/inbox.c
+  modules/together/join.c
+  modules/together/letters.c
+  modules/together/module.c
+  modules/together/own.c
+  modules/together/people.c
   modules/together/runs.c
+  modules/together/send.c
+  modules/together/show.c
+  modules/together/step.c
+  modules/together/turn.c
   modules/together/wire.c)
 add_library(blinky_together STATIC ${together_sources})
 add_library(blinky::blinky_together ALIAS blinky_together)

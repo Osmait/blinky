@@ -1,5 +1,11 @@
 # The tests of the module `blinky_together`.
 if(BLK_SANITIZERS MATCHES "fuzzer")
+  blinky_fuzzer(together_network_fuzz BYTES 2048 tests/together/network_fuzz.c
+    tests/together/network.c tests/together/letters_model.c tests/text/app.c)
+  target_include_directories(together_network_fuzz PRIVATE modules)
+  target_link_libraries(together_network_fuzz PRIVATE blinky_together)
+  blinky_fuzzer(together_message_fuzz BYTES 2048 tests/together/message_fuzz.c tests/text/app.c)
+  target_link_libraries(together_message_fuzz PRIVATE blinky_together)
 elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   function(blinky_together_test name)
     blinky_test(${name} ${ARGN})
@@ -8,6 +14,10 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   endfunction()
   blinky_together_test(together_runs_test tests/together/runs_test.c)
   blinky_together_test(together_wire_test tests/together/wire_test.c)
+  blinky_together_test(together_network_test tests/together/network_test.c
+    tests/together/network.c tests/together/letters_model.c tests/text/app.c)
+  blinky_together_test(together_editing_test tests/together/editing_test.c tests/text/app.c)
+  blinky_together_test(together_module_test tests/together/module_test.c tests/text/app.c)
 
   # With the sanitizers the library has names of theirs.
   if(NOT BLK_SANITIZERS)
