@@ -1,11 +1,14 @@
 // A chunk is its size and whether it is in use, 4 bytes, the size of the one before, 4 more, and
 // what was asked. A free one keeps its place in the list where the data was. At the end there is a
-// chunk of size zero that is always in use.
+// chunk of size zero that is always in use. The sizes are multiples of 16 and the first chunk is at
+// 8, so what is asked is always at a multiple of 16, as the one of `malloc` in every computer.
 #include "treesitter/block.h"
 
 #include "base/assert.h"
+#include "base/memory.h"
 
 #include <setjmp.h>
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -14,7 +17,7 @@
 #define HEADER_BYTES 8U
 #define CHUNK_BYTES_MIN 16U
 #define IN_USE 1U
-#define SIZE_MASK (~UINT32_C(7))
+#define SIZE_MASK (~(TS_BLOCK_ALIGNMENT_BYTES - 1U))
 #define SHELF_BITS 4U
 #define NEAR_TRIES_MAX 8U
 
@@ -36,7 +39,8 @@
 
 #ifdef BLOCK_THREADS_CHECKED
 // With glibc 2.44, ThreadSanitizer stops any program that uses `longjmp`. Only there, the ones of
-// the compiler do the same.
+// the compiler do the same. It does not hear of them, so its list of the functions that are open
+// keeps the ones that were left: what it says of a race after that may name too many of them.
 #undef setjmp
 #define setjmp(place) __builtin_setjmp((void **)(void *)(place))
 #define longjmp(place, value) __builtin_longjmp((void **)(void *)(place), value)
@@ -51,6 +55,8 @@
 #define ASAN_UNPOISON_MEMORY_REGION(memory, size) ((void)(memory), (void)(size))
 #define UNCHECKED
 #endif
+
+_Static_assert(alignof(max_align_t) <= TS_BLOCK_ALIGNMENT_BYTES, "any type may go in a chunk");
 
 typedef struct chunk {
     uint32_t size_and_use;
@@ -158,7 +164,8 @@ UNCHECKED void bk_ts_block_drop(bk_ts_block *block) {
     block->used_bytes = 0;
     block->used_bytes_peak = 0;
     ASAN_POISON_MEMORY_REGION(block->memory, block->size_bytes);
-    // The first 8 bytes stay empty, so that no chunk is at zero.
+    // The first 8 bytes stay empty, so that no chunk is at zero, and what is after its header is at
+    // 16.
     const uint32_t first = HEADER_BYTES;
     const uint32_t last = block->size_bytes - HEADER_BYTES;
     chunk_at(block, first)->before = 0;
@@ -169,7 +176,7 @@ UNCHECKED void bk_ts_block_drop(bk_ts_block *block) {
 
 void bk_ts_block_open(
     bk_ts_block *block, void *memory, uint32_t size_bytes, uint32_t stack_bytes_max) {
-    BK_ASSERT((uintptr_t)memory % 8U == 0);
+    BK_ASSERT((uintptr_t)memory % TS_BLOCK_ALIGNMENT_BYTES == 0);
     BK_ASSERT(size_bytes >= TS_BLOCK_BYTES_MIN);
     BK_ASSERT(size_bytes <= TS_BLOCK_BYTES_MAX);
     *block = (bk_ts_block){
@@ -205,7 +212,8 @@ _Noreturn void blk_ts_block_broken(void) {
 static uint32_t chunk_bytes(bk_ts_block *block, size_t size) {
     BK_ASSERT(block->size_bytes <= TS_BLOCK_BYTES_MAX);
     if (size >= block->size_bytes) block_leave(block, TS_BLOCK_FULL);
-    const uint32_t whole = ((uint32_t)size + HEADER_BYTES + 7U) & SIZE_MASK;
+    const uint32_t whole = ((uint32_t)size + HEADER_BYTES + TS_BLOCK_ALIGNMENT_BYTES - 1U) &
+                           SIZE_MASK;
     BK_ASSERT(whole > size);
     return whole < CHUNK_BYTES_MIN ? CHUNK_BYTES_MIN : whole;
 }
@@ -254,6 +262,7 @@ UNCHECKED void *blk_ts_block_malloc(size_t size) {
     chunk_cut(block, place, has, need);
     void *memory = block->memory + place + HEADER_BYTES;
     ASAN_UNPOISON_MEMORY_REGION(memory, size);
+    bk_memory_undefined(memory, size);
     return memory;
 }
 
@@ -262,7 +271,7 @@ UNCHECKED static uint32_t chunk_of(const bk_ts_block *block, const void *memory)
     const uintptr_t from = (uintptr_t)memory - (uintptr_t)block->memory;
     BK_ASSERT(from >= (uintptr_t)2 * HEADER_BYTES);
     BK_ASSERT(from < block->size_bytes);
-    BK_ASSERT(from % 8U == 0);
+    BK_ASSERT(from % TS_BLOCK_ALIGNMENT_BYTES == 0);
     const uint32_t place = (uint32_t)from - HEADER_BYTES;
     BK_ASSERT((chunk_at(block, place)->size_and_use & IN_USE) != 0);
     return place;
@@ -328,13 +337,24 @@ UNCHECKED void *blk_ts_block_realloc(void *memory, size_t size) {
         chunk_at(block, place + whole)->before = whole;
     }
     block->used_bytes -= has;
+    // All that it does not keep is new for whoever has it next, also the header of what is cut.
+    const uint32_t old_bytes = has - HEADER_BYTES;
+    const uint32_t kept = size < old_bytes ? (uint32_t)size : old_bytes;
+    bk_memory_undefined((uint8_t *)memory + kept, whole - HEADER_BYTES - kept);
     chunk_cut(block, place, whole, need);
-    ASAN_POISON_MEMORY_REGION(memory, need - HEADER_BYTES);
+    ASAN_POISON_MEMORY_REGION(memory, old_bytes);
     ASAN_UNPOISON_MEMORY_REGION(memory, size);
     return memory;
 }
 
 // ------------------------------------------------------------------------------- Running
+
+uintptr_t bk_ts_block_stack_end(uintptr_t now, uint32_t stack_bytes_max) {
+    BK_ASSERT(now > 0);
+    BK_ASSERT(stack_bytes_max > 0);
+    const uintptr_t end = now > stack_bytes_max ? now - stack_bytes_max : 0;
+    return end < TS_BLOCK_STACK_LEFT_BYTES ? TS_BLOCK_STACK_LEFT_BYTES : end;
+}
 
 // What `longjmp` leaves is only in the block, and not in variables of this function.
 bk_ts_block_end bk_ts_block_run(bk_ts_block *block, bk_ts_block_work work, void *context) {
@@ -345,8 +365,7 @@ bk_ts_block_end bk_ts_block_run(bk_ts_block *block, bk_ts_block_work work, void 
     block->out = &out;
     block->end = TS_BLOCK_DONE;
     const void *frame = __builtin_frame_address(0);
-    const uintptr_t now = (uintptr_t)frame;
-    block->stack_end = now > block->stack_bytes_max ? now - block->stack_bytes_max : 0;
+    block->stack_end = bk_ts_block_stack_end((uintptr_t)frame, block->stack_bytes_max);
     running = block;
     if (setjmp(out) == 0) { // NOLINT(cert-err52-cpp): the only way out of tree-sitter.
         work(context);

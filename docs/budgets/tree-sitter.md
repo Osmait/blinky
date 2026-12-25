@@ -27,7 +27,9 @@ target_link_libraries(app PRIVATE blinky::blinky_treesitter blinky_ts_c blinky_t
 | `blk_ts_language` | A block with one compiled query, its patterns, and the number of the app for each name of a colour | Nobody changes it once it is made, so all the documents of that language share it, in any thread |
 | `blk_ts_parse` | A block of the size that the app gives, 64 MiB for the limits of 0010, with the parser and the tree. The edits that the tree has not seen, and room for the tokens of one answer | One document. The writer calls `edited`, `begin` and `publish`, and one thread at a time calls `run` |
 
-Everything is reserved when they are created. The block is the only place where tree-sitter allocates.
+Everything is reserved when they are created. The block is the only place where tree-sitter allocates. What it gives is
+always at a multiple of 16, as what `malloc` gives, because the scanners of the grammars believe that they have that one:
+1 MiB of C takes 29.0 MiB of the block, and with multiples of 8 it took 28.4.
 
 The writer may call `edited`, `begin` and `publish` while another thread is inside of `run`. One atomic number says whose
 turn it is, and it is the last thing that each one writes: until then nobody else touches the tree, the snapshot or the
@@ -69,7 +71,7 @@ and does not pass in silence. One over a capture that repeats holds only if it d
 | --- | --- |
 | The block | It is dropped whole. If there was an old tree, it is tried once more from zero. If not, it gives up: the colours of before stay and move with the text, until the app asks or the text has half the size |
 | The steps of one text | The same, without trying again |
-| The stack of the thread | As a full block. The app says how much `run` may use |
+| The stack of the thread | As a full block. The app says how much `run` may use. If that is more than all that there is under it, the last 32 KiB of the addresses are the end |
 | The room of the tokens | The part is cut in two, where a token starts |
 | The size of the text | Over the limit of its language, `begin` says so and does nothing. The app may choose another limit |
 

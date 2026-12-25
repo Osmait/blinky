@@ -1,5 +1,6 @@
 #include "treesitter/block.h"
 
+#include "base/memory.h" // IWYU pragma: keep, for what the sanitizers answer
 #include "test.h"
 
 #include <stdalign.h>
@@ -12,7 +13,7 @@
 #define PIECES_MAX 64U
 #define STACK_BYTES (64U << 10U)
 
-static alignas(8) uint8_t memory[BLOCK_BYTES];
+static alignas(TS_BLOCK_ALIGNMENT_BYTES) uint8_t memory[BLOCK_BYTES];
 
 typedef struct piece {
     uint8_t *bytes;
@@ -33,7 +34,9 @@ static void piece_check(const piece *own) {
 }
 
 static void piece_write(piece *own, uint32_t size, uint8_t fill) {
-    TEST_CHECK((uintptr_t)own->bytes % 8U == 0);
+    // As what `malloc` gives: the scanners of the grammars may put anything there.
+    TEST_CHECK((uintptr_t)own->bytes % 16U == 0);
+    TEST_CHECK((uintptr_t)own->bytes % alignof(max_align_t) == 0);
     TEST_CHECK(own->bytes >= memory);
     TEST_CHECK(own->bytes + size <= memory + BLOCK_BYTES);
     own->size = size;
@@ -118,6 +121,25 @@ static void go_deep(void *context) {
     blk_ts_block_check_stack();
 }
 
+static void look_at_the_stack(void *context) {
+    TEST_CHECK(context == NULL);
+    blk_ts_block_check_stack();
+}
+
+// The last addresses are never for a work, however much it may use: with zero as the end no stack
+// would ever be too deep.
+static void where_the_stack_ends(void) {
+    const uint32_t left = TS_BLOCK_STACK_LEFT_BYTES;
+    TEST_CHECK(bk_ts_block_stack_end(1U << 20U, 1U << 18U) == (1U << 20U) - (1U << 18U));
+    TEST_CHECK(bk_ts_block_stack_end(1U << 16U, 1U << 18U) == left);
+    TEST_CHECK(bk_ts_block_stack_end(1U << 18U, 1U << 18U) == left);
+    TEST_CHECK(bk_ts_block_stack_end((1U << 18U) + 1U, 1U << 18U) == left);
+    TEST_CHECK(bk_ts_block_stack_end(100, UINT32_MAX) == left);
+    bk_ts_block block;
+    bk_ts_block_open(&block, memory, BLOCK_BYTES, STACK_BYTES);
+    TEST_CHECK(bk_ts_block_run(&block, look_at_the_stack, NULL) == TS_BLOCK_DONE);
+}
+
 static void ask_too_much(void *context) {
     (void)blk_ts_block_calloc(SIZE_MAX / 2U, 4);
     TEST_CHECK(context == NULL);
@@ -135,6 +157,66 @@ static void the_other_ends(void) {
     TEST_CHECK(count == 0);
 }
 
+// Whether nobody may touch a byte. Only AddressSanitizer knows it, and without it all of them are.
+static bool is_closed(const uint8_t *byte) {
+#ifdef BK_ASAN
+    return __asan_address_is_poisoned(byte) != 0;
+#else
+    return byte != NULL;
+#endif
+}
+
+static void change_sizes(void *context) {
+    static const uint32_t sizes[] = {100, 0, 24, 984, 990, 999, 1000, 1100, 3000};
+    const bk_ts_block *block = context;
+    for (uint32_t index = 0; index < sizeof(sizes) / sizeof(sizes[0]); index += 1) {
+        uint8_t *bytes = blk_ts_block_malloc(1000);
+        bytes = blk_ts_block_realloc(bytes, sizes[index]);
+        for (uint32_t at = 0; at < 4000U; at += 1) {
+            if (at >= sizes[index]) TEST_CHECK(is_closed(&bytes[at]));
+        }
+        memset(bytes, 1, sizes[index]);
+        bk_ts_block_verify(block);
+        blk_ts_block_free(bytes);
+    }
+}
+
+// What a piece leaves when it gets smaller is of nobody, and there is the header of a free chunk.
+static void the_rest_of_a_smaller_one_is_closed(void) {
+    bk_ts_block block;
+    bk_ts_block_open(&block, memory, BLOCK_BYTES, STACK_BYTES);
+    TEST_CHECK(bk_ts_block_run(&block, change_sizes, &block) == TS_BLOCK_DONE);
+}
+
+// Whether nobody wrote a byte. Only MemorySanitizer knows it, and without it none of them is.
+static bool is_new(const uint8_t *bytes, uint32_t at) {
+#ifdef BK_MSAN
+    return __msan_test_shadow(&bytes[at], 1) == 0;
+#else
+    return bytes != NULL && at < BLOCK_BYTES;
+#endif
+}
+
+static void use_again(void *context) {
+    TEST_CHECK(context == NULL);
+    uint8_t *bytes = blk_ts_block_malloc(1000);
+    memset(bytes, 1, 1000);
+    blk_ts_block_free(bytes);
+    bytes = blk_ts_block_malloc(500);
+    for (uint32_t at = 0; at < 500U; at += 1) TEST_CHECK(is_new(bytes, at));
+    memset(bytes, 1, 500);
+    bytes = blk_ts_block_realloc(bytes, 900);
+    TEST_CHECK(bytes[499] == 1);
+    for (uint32_t at = 500; at < 900U; at += 1) TEST_CHECK(is_new(bytes, at));
+}
+
+// What the one before wrote there says nothing about the next one.
+static void memory_that_comes_again_is_new(void) {
+    bk_ts_block block;
+    bk_ts_block_open(&block, memory, BLOCK_BYTES, STACK_BYTES);
+    TEST_CHECK(bk_ts_block_run(&block, use_again, NULL) == TS_BLOCK_DONE);
+}
+
 static void outside_of_a_run(void) {
     (void)blk_ts_block_malloc(8);
 }
@@ -148,6 +230,9 @@ int main(void) {
         TEST_CASE(random_pieces),
         TEST_CASE(a_full_one_is_empty_again),
         TEST_CASE(the_other_ends),
+        TEST_CASE(where_the_stack_ends),
+        TEST_CASE(the_rest_of_a_smaller_one_is_closed),
+        TEST_CASE(memory_that_comes_again_is_new),
         TEST_CASE(only_inside_of_a_run),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
