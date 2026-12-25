@@ -70,6 +70,29 @@ static void replace_mode_goes_over_the_line_breaks(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The indentation of Enter takes the place of nothing, so Backspace goes over it blank by blank,
+/// and then gives the line break back. As Neovim 0.13 and Vim 9.1.
+static void replace_mode_goes_back_blank_by_blank(void) {
+    static const char text[] = "  one b a";
+    static const typed_case cases[] = {
+        {text, ":set ai<CR>3lR<CR>x<BS>z", "  o\n  ze b a", 7},
+        {text, ":set ai<CR>3lR<CR><BS>z", "  o\n ze b a", 6},
+        {text, ":set ai<CR>3lR<CR>x<BS><BS>z", "  o\n ze b a", 6},
+        {text, ":set ai<CR>3lR<CR><BS><BS>z", "  o\nze b a", 5},
+        {text, ":set ai<CR>3lR<CR><BS><BS><BS>z", "  oze b a", 4},
+        {text, ":set ai<CR>3lR<CR>x<BS><BS><BS><BS>z", "  oze b a", 4},
+        {text, ":set ai<CR>3lRx<CR>y<BS><BS><BS><BS><BS>", text, 3},
+        {text, ":set ai<CR>3lR<CR>x<C-u>z", "  o\n  ze b a", 7},
+        {text, ":set ai<CR>3lR<CR>x<C-u><C-u>z", "  o\nze b a", 5},
+        {text, ":set ai<CR>3lR<CR>x<C-w><C-w>z", "  o\nze b a", 5},
+        {text, ":set ai<CR>3lR<CR>x<C-w><C-w><C-w>z", "  oze b a", 4},
+        // The blanks that were after the cursor come back with the line break.
+        {" one  b", ":set ai<CR>4lR<CR>x<BS><BS><BS>", " one  b", 4},
+        {"\tone", ":set ai<CR>2lR<CR>x<BS><BS>z", "\to\nze", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// The app writes over what was typed, and Backspace only goes back.
 static void replace_mode_forgets_what_the_app_changed(void) {
     vim_world world;
@@ -427,6 +450,7 @@ static void in_the_indentation_a_tab_is_a_shiftwidth(void) {
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
+        TEST_CASE(replace_mode_goes_back_blank_by_blank),
         TEST_CASE(replace_mode_forgets_what_the_app_changed),
         TEST_CASE(replace_mode_is_as_a_list_of_letters),
         TEST_CASE(after_one_command_the_insert_goes_on_where_it_ended),

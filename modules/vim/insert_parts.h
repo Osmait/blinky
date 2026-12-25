@@ -42,11 +42,15 @@ bool bk_vim_insert_act(bk_vim_window *window, uint32_t key, bool *is_known);
 
 void bk_vim_replaced_forget(bk_vim_insert *insert);
 
-/// Whether there is room for one more, before the edit that takes it away.
-bool bk_vim_replaced_fits(const bk_vim_insert *insert, uint32_t old_bytes);
+/// Whether there is room for some letters more, before the edit that takes the old ones away.
+bool bk_vim_replaced_fits(const bk_vim_insert *insert, uint32_t letters, uint32_t old_bytes);
 
 /// Some bytes were written up to the cursor, in the place of others.
 void bk_vim_replaced_add(bk_vim_window *window, uint32_t inserted_bytes, bk_vim_text old);
+
+/// Some blanks were written after the cursor, in the place of nothing, and it goes after them.
+/// Backspace takes them out one by one.
+void bk_vim_replaced_add_blanks(bk_vim_window *window, uint32_t count);
 
 /// Another edit put `size` bytes from `start` up to `end`. The letters move with the text, and are
 /// forgotten if it was in the middle of them.

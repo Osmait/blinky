@@ -69,7 +69,7 @@ static bool insert_type_over(bk_vim_window *window, bk_vim_text letter) {
                                    ? bk_vim_letter_after(window, at) - at.column
                                    : 0U;
     const bk_vim_text old = bk_vim_copy(window, window->cursor, window->cursor + old_bytes);
-    if (!bk_vim_replaced_fits(insert, old_bytes)) window->vim->scratch.is_full = true;
+    if (!bk_vim_replaced_fits(insert, 1, old_bytes)) window->vim->scratch.is_full = true;
     if (window->vim->scratch.is_full) return false;
     if (!bk_vim_change(window, window->cursor, window->cursor + old_bytes, letter)) return false;
     window->cursor += letter.size;

@@ -194,15 +194,21 @@ bk_vim_text bk_vim_insert_indent(const bk_vim_window *window, bk_vim_place place
     return bk_vim_build_text(&build);
 }
 
-/// Enter in Replace mode. Backspace takes the line break out again, and gives the blanks back.
-static bool insert_edits_enter_over(bk_vim_window *window, uint32_t end, bk_vim_text text) {
+/// Enter in Replace mode. The line break takes the place of what goes up to `end`, and the blanks
+/// after it of nothing. Backspace goes over them one by one, and then gives back what was there.
+static bool insert_edits_over(bk_vim_window *window, uint32_t end, bk_vim_text text) {
     const uint32_t start = window->cursor;
-    const bk_vim_text blanks = bk_vim_copy(window, start, end);
+    const bk_vim_text old = bk_vim_copy(window, start, end);
     BK_ASSERT(window->mode == BK_VIM_REPLACE);
-    if (!bk_vim_replaced_fits(&window->insert, blanks.size)) window->vim->scratch.is_full = true;
+    BK_ASSERT(text.size > 0 || window->vim->scratch.is_full);
+    if (!bk_vim_replaced_fits(&window->insert, text.size, old.size)) {
+        window->vim->scratch.is_full = true;
+    }
     if (window->vim->scratch.is_full) return false;
-    if (!insert_edits_one(window, start, end, text, start + text.size)) return false;
-    bk_vim_replaced_add(window, text.size, blanks);
+    if (!insert_edits_one(window, start, end, text, start + 1U)) return false;
+    bk_vim_replaced_add(window, 1, old);
+    bk_vim_replaced_add_blanks(window, text.size - 1U);
+    BK_ASSERT(window->cursor == start + text.size);
     BK_ASSERT(window->insert.replaced_end == window->cursor);
     return true;
 }
@@ -226,7 +232,7 @@ static bool insert_edits_enter(bk_vim_window *window) {
     uint32_t end = window->cursor;
     // The blanks that are after the cursor do not go to the new line.
     while (indents && bk_vim_near_is_blank(&line, at.column + (end - window->cursor))) end += 1;
-    if (window->mode == BK_VIM_REPLACE) return insert_edits_enter_over(window, end, text);
+    if (window->mode == BK_VIM_REPLACE) return insert_edits_over(window, end, text);
     // An indentation that nobody typed after does not stay.
     const bool is_blank = at.column == line.size && bk_vim_near_blanks(&line) == line.size;
     if (insert->indent_row == at.row && is_blank) start -= at.column;

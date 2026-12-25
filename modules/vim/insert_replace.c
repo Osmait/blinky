@@ -6,6 +6,7 @@
 
 #include "vim/edits.h"
 #include "vim/kept.h"
+#include "vim/lines.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -21,10 +22,10 @@ void bk_vim_replaced_forget(bk_vim_insert *insert) {
     insert->replaced_end = 0;
 }
 
-bool bk_vim_replaced_fits(const bk_vim_insert *insert, uint32_t old_bytes) {
+bool bk_vim_replaced_fits(const bk_vim_insert *insert, uint32_t letters, uint32_t old_bytes) {
     BK_ASSERT(insert->replaced_count <= insert->replaced_max);
     BK_ASSERT(insert->replaced_text.size <= insert->replaced_text.room);
-    if (insert->replaced_count == insert->replaced_max) return false;
+    if (letters > insert->replaced_max - insert->replaced_count) return false;
     return old_bytes <= insert->replaced_text.room - insert->replaced_text.size;
 }
 
@@ -40,6 +41,15 @@ void bk_vim_replaced_add(bk_vim_window *window, uint32_t inserted_bytes, bk_vim_
     insert->replaced_count += 1;
     insert->replaced_bytes += inserted_bytes;
     insert->replaced_end = window->cursor;
+}
+
+void bk_vim_replaced_add_blanks(bk_vim_window *window, uint32_t count) {
+    BK_ASSERT(count <= bk_vim_size(window) - window->cursor);
+    BK_ASSERT(count <= window->insert.replaced_max - window->insert.replaced_count);
+    for (uint32_t left = count; left > 0; left -= 1) {
+        window->cursor += 1;
+        bk_vim_replaced_add(window, 1, (bk_vim_text){0});
+    }
 }
 
 void bk_vim_replaced_move(bk_vim_insert *insert, uint64_t start, uint64_t end, uint64_t size) {
