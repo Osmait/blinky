@@ -424,7 +424,7 @@ with an example to play with. Before each one, its sketch is written [T21]. T1 t
 
 ### Where each phase is
 
-On December 24, 2026. A version number comes out when all the phases before it are closed.
+On December 25, 2026. A version number comes out when all the phases before it are closed.
 
 | Phase | State | What it waits for |
 | --- | --- | --- |
@@ -436,6 +436,7 @@ On December 24, 2026. A version number comes out when all the phases before it a
 | 6 | The editor is written: `examples/window/`, over gpuzi | G6.1, a week of the owner with it. G6.2 is met: `docs/benchmarks/phase-6.md` |
 | 7 | Started: Vim, in `modules/vim/` and in `examples/window/` | G7.1 to G7.3 |
 | 8 | Started: the package for the web, the guide of `docs/guide/`, and a review of the API (`docs/api-1.0.md`) | Phases 6 and 7, what the owner takes of the review, and the owner |
+| 9 | Started on December 25, 2026. The rest of the AI suggestions of Monaco is done: an edit away from the cursor is shown in the nine ways of Monaco, with no difference in 8,426 recorded answers, and `examples/window` uses it (`docs/budgets/next-edit.md`, ADR 0019) | The other three features of `docs/FUTURE.md` |
 
 What was measured for each criterion of phases 2b to 5c is in `docs/criteria.md`.
 
