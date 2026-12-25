@@ -151,6 +151,19 @@ static blk_view *view_open(blk_editor *editor) {
 }
 ```
 
+An app keeps no copy of the settings. It asks for the ones that there are, changes one and gives them back, as when the
+window has another size. An editor, the proposals and the rest have the same:
+
+```c
+static void view_resize(blk_view *view, uint32_t width, uint32_t height) {
+    blk_view_settings settings = {.size = sizeof(settings)};
+    check(blk_view_settings_get(view, &settings));
+    settings.width = width;
+    settings.height = height;
+    check(blk_view_settings_set(view, &settings));
+}
+```
+
 A frame is a list of rows, and each row is a list of pieces with their type of colour. The library paints nothing:
 
 ```c
@@ -221,6 +234,7 @@ int main(void) {
     const blk_selection cursor = {.anchor = 16, .cursor = 16}; // After the first bracket.
     check(blk_editor_select(editor, &cursor, 1, NULL));
     letters_type(editor, "\nputs(\"hi\");");
+    view_resize(view, 72, 12);
     frame_draw(view, colours);
     (void)printf("--\n");
     file_save(document);

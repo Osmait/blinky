@@ -79,14 +79,14 @@ static uint32_t written_max(const web_editor *self) {
     return written < WRITTEN_MAX ? (uint32_t)written : WRITTEN_MAX;
 }
 
-static blk_result editor_make(web_editor *self) {
+static blk_result editor_make(web_editor *self, const blk_editor_settings *settings) {
     const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = self->owner->cursors_max,
         .allocator = web.allocator,
         .document = self->owner->document,
         .edits_max = self->owner->edits_max,
         .text_bytes_max = written_max(self),
-        .settings = &self->settings};
+        .settings = settings};
     blk_result result = blk_editor_create(&options, &self->editor);
     if (result != BLK_OK) {
         self->editor = NULL;
@@ -95,10 +95,12 @@ static blk_result editor_make(web_editor *self) {
     result = blk_editor_language_set(self->editor, web.languages, self->owner->language);
     if (result == BLK_OK) result = parts_set(self);
     if (result != BLK_OK) return result;
+    blk_view_settings look;
+    look_start(&look);
     const blk_view_options view = {.size = sizeof(view),
         .allocator = web.allocator,
         .editor = self->editor,
-        .settings = &self->look};
+        .settings = &look};
     result = blk_view_create(&view, &self->view);
     if (result != BLK_OK) {
         self->view = NULL;
@@ -139,24 +141,23 @@ web_editor *WEB_EXPORT(web_editor_open)(web_document *document) {
     web.numbers[0] = BLK_OUT_OF_MEMORY;
     if (self == NULL) return NULL;
     self->owner = document;
-    look_start(&self->look);
-    self->settings = (blk_editor_settings){.size = sizeof(self->settings)};
+    blk_editor_settings settings = {.size = sizeof(settings)};
     // The ones that the document has room for, also if they are more than the usual ones.
-    self->settings.cursors_limit = document->cursors_max;
+    settings.cursors_limit = document->cursors_max;
     uint32_t inserts_spaces = needs_tabs(document->language) ? 0 : 1U;
-    self->settings.tab_size = TAB_SIZE_USUAL;
+    settings.tab_size = TAB_SIZE_USUAL;
     blk_text_guess_indentation(
-        blk_document_text(document->document), &self->settings.tab_size, &inserts_spaces);
+        blk_document_text(document->document), &settings.tab_size, &inserts_spaces);
     // Only the first one guesses it: the others have the one of the document.
-    if (document->tab_size > 0) self->settings.tab_size = document->tab_size;
-    if (inserts_spaces == 0) self->settings.flags |= BLK_SETTING_TABS;
-    const blk_result result = editor_make(self);
+    if (document->tab_size > 0) settings.tab_size = document->tab_size;
+    if (inserts_spaces == 0) settings.flags |= BLK_SETTING_TABS;
+    const blk_result result = editor_make(self, &settings);
     web.numbers[0] = result;
     if (result != BLK_OK) {
         editor_free(self);
         return NULL;
     }
-    document->tab_size = self->settings.tab_size;
+    document->tab_size = settings.tab_size;
     self->next = document->editors;
     document->editors = self;
     return self;
@@ -183,30 +184,42 @@ bool web_widths_given(web_editor *self, blk_result result, uint32_t *turns) {
     return count == 0 || blk_view_widths_set(self->view, letters, count) == BLK_OK;
 }
 
-blk_editor_settings *WEB_EXPORT(web_editor_settings)(web_editor *self) {
-    return &self->settings;
+// The page writes in these two, over the ones that an editor has, and gives them to the same one.
+static blk_editor_settings settings_asked;
+static blk_view_settings look_asked;
+
+blk_editor_settings *WEB_EXPORT(web_editor_settings)(const web_editor *self) {
+    settings_asked.size = sizeof(settings_asked);
+    const blk_result result = blk_editor_settings_get(self->editor, &settings_asked);
+    WEB_CHECK(result == BLK_OK);
+    return &settings_asked;
 }
 
 // The brackets and the indentation of a document have one tab size, so all its editors have it too,
 // as in Monaco.
 blk_result WEB_EXPORT(web_editor_settings_set)(web_editor *self) {
-    const blk_result result = blk_editor_settings_set(self->editor, &self->settings);
+    if (settings_asked.tab_size == 0) settings_asked.tab_size = TAB_SIZE_USUAL;
+    const blk_result result = blk_editor_settings_set(self->editor, &settings_asked);
     if (result != BLK_OK) return result;
-    if (self->settings.tab_size == 0) self->settings.tab_size = TAB_SIZE_USUAL;
-    if (self->settings.tab_size == self->owner->tab_size) return BLK_OK;
-    self->owner->tab_size = self->settings.tab_size;
+    if (settings_asked.tab_size == self->owner->tab_size) return BLK_OK;
+    self->owner->tab_size = settings_asked.tab_size;
     for (web_editor *one = self->owner->editors; one != NULL; one = one->next) {
         if (one == self) continue;
-        one->settings.tab_size = self->settings.tab_size;
+        blk_editor_settings others = {.size = sizeof(others)};
+        blk_result other = blk_editor_settings_get(one->editor, &others);
+        others.tab_size = settings_asked.tab_size;
         // What is right for one is right for all, and the rest was right before.
-        const blk_result other = blk_editor_settings_set(one->editor, &one->settings);
+        if (other == BLK_OK) other = blk_editor_settings_set(one->editor, &others);
         WEB_CHECK(other == BLK_OK);
     }
     return BLK_OK;
 }
 
-blk_view_settings *WEB_EXPORT(web_editor_look)(web_editor *self) {
-    return &self->look;
+blk_view_settings *WEB_EXPORT(web_editor_look)(const web_editor *self) {
+    look_asked.size = sizeof(look_asked);
+    const blk_result result = blk_view_settings_get(self->view, &look_asked);
+    WEB_CHECK(result == BLK_OK);
+    return &look_asked;
 }
 
 blk_result WEB_EXPORT(web_editor_look_set)(web_editor *self, uint32_t is_other_font) {
@@ -214,7 +227,7 @@ blk_result WEB_EXPORT(web_editor_look_set)(web_editor *self, uint32_t is_other_f
     uint32_t turns = 0;
     blk_result result;
     do {
-        result = blk_view_settings_set(self->view, &self->look);
+        result = blk_view_settings_set(self->view, &look_asked);
     } while (web_widths_given(self, result, &turns));
     return result;
 }

@@ -409,9 +409,10 @@ static void a_tab_is_as_wide_in_all_the_editors(void) {
     web_editor_settings(second)->tab_size = 0;
     TEST_CHECK(web_editor_settings_set(second) == BLK_OK);
     TEST_CHECK(web_editor_settings(first)->tab_size == 4U);
-    web_editor_settings(second)->tab_size = 7;
     // The rest is of each one.
-    web_editor_settings(second)->flags |= BLK_SETTING_READ_ONLY;
+    blk_editor_settings *asked = web_editor_settings(second);
+    asked->tab_size = 7;
+    asked->flags |= BLK_SETTING_READ_ONLY;
     TEST_CHECK(web_editor_settings_set(second) == BLK_OK);
     TEST_CHECK((web_editor_settings(first)->flags & BLK_SETTING_READ_ONLY) == 0);
     web_editor_close(first);

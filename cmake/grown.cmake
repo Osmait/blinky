@@ -54,7 +54,7 @@ function(blinky_grown_test name)
 endfunction()
 foreach(part IN ITEMS actions brackets colours completion decorations diff document
     document_colours echoes editor finding folds formatting given growing headings hinting indents
-    many_cursors next_edit pattern picks reader scan server_tokens signatures smaller sticky
+    many_cursors next_edit pattern picks reader scan server_tokens settings signatures smaller sticky
     suggestions text view view_brackets view_frame view_guides view_items waiting versions)
   blinky_grown_test(api_${part}_test)
 endforeach()

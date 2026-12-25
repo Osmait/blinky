@@ -285,6 +285,18 @@ blk_result blk_folds_settings_set(blk_folds *folds, uint32_t flags, uint32_t lim
     return BLK_OK;
 }
 
+uint32_t blk_folds_settings_get(const blk_folds *folds, uint32_t *limit) {
+    const bk_folds_options *options = &folds_of_const(folds)->folds.options;
+    BK_ASSERT(options->limit > 0);
+    if (limit != NULL) *limit = options->limit;
+    const uint32_t flags = (options->is_enabled ? 0U : BLK_FOLDS_OFF) |
+                           (options->uses_given ? BLK_FOLDS_HAS_RANGES : 0U) |
+                           (options->folds_imports ? BLK_FOLDS_FOLDS_IMPORTS : 0U) |
+                           (options->opens_after_end ? BLK_FOLDS_OPENS_AFTER_END : 0U);
+    BK_ASSERT((flags & ~FOLDS_FLAGS_ALL) == 0);
+    return flags;
+}
+
 // The ranges ---------------------------------------------------------------------------------
 
 blk_result blk_folds_step(blk_folds *folds, uint32_t *state) {

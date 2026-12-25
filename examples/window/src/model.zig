@@ -201,7 +201,6 @@ pub const Model = struct {
     growing: ?*c.blk_growing = null,
     find: Find = .{},
     help: Help = .{},
-    settings: c.blk_view_settings = undefined,
     /// How wide a letter of the font is, in pixels. Zero until it is measured.
     letter: f32 = 0,
     selections: [cursors_max]c.blk_selection = undefined,
@@ -250,19 +249,19 @@ pub const Model = struct {
         var view = sized(c.blk_view_options);
         view.allocator = allocator;
         view.editor = model.editor;
-        model.settings = sized(c.blk_view_settings);
-        view.settings = &model.settings;
-        try check(c.blk_view_settings_usual(&model.settings));
-        model.settings.flags |= c.BLK_VIEW_MEASURES_LETTERS;
-        model.settings.width = 1;
-        model.settings.height = row_height;
-        model.settings.row_height = row_height;
-        model.settings.units = units_per_pixel;
-        model.settings.narrow = 9 * units_per_pixel;
-        model.settings.wide = 2 * model.settings.narrow;
-        model.settings.control = model.settings.narrow;
-        model.settings.wrap = c.BLK_WRAP_ON;
-        model.settings.colour_lines = colour_lines_in_frame;
+        var look = sized(c.blk_view_settings);
+        view.settings = &look;
+        try check(c.blk_view_settings_usual(&look));
+        look.flags |= c.BLK_VIEW_MEASURES_LETTERS;
+        look.width = 1;
+        look.height = row_height;
+        look.row_height = row_height;
+        look.units = units_per_pixel;
+        look.narrow = 9 * units_per_pixel;
+        look.wide = 2 * look.narrow;
+        look.control = look.narrow;
+        look.wrap = c.BLK_WRAP_ON;
+        look.colour_lines = colour_lines_in_frame;
         try check(c.blk_view_create(&view, &model.view));
         try model.show_brackets();
         try model.open_folds();
@@ -637,20 +636,26 @@ pub const Model = struct {
 
     // The view ------------------------------------------------------------------------------------
 
+    pub fn view_settings(model: *const Model) c.blk_view_settings {
+        var now = sized(c.blk_view_settings);
+        std.debug.assert(c.blk_view_settings_get(model.view, &now) == c.BLK_OK);
+        return now;
+    }
+
     /// The size of the text on the screen, and the width of a letter of the font, in pixels.
     pub fn resize(model: *Model, width: u32, rows: u32, letter: f32) void {
-        var wanted = model.settings;
+        const now = model.view_settings();
+        var wanted = now;
         wanted.width = @max(width, 1);
         wanted.height = @max(rows, 1) * row_height;
         wanted.narrow = @intFromFloat(@round(letter * units_per_pixel));
         wanted.wide = 2 * wanted.narrow;
         wanted.control = wanted.narrow;
-        if (std.meta.eql(wanted, model.settings)) return;
-        if (wanted.narrow != model.settings.narrow) {
+        if (std.meta.eql(wanted, now)) return;
+        if (wanted.narrow != now.narrow) {
             c.blk_view_widths_clear(model.view);
             for (&model.letters) |*one| one.stamp = 0;
         }
-        model.settings = wanted;
         std.debug.assert(c.blk_view_settings_set(model.view, &wanted) == c.BLK_OK);
     }
 
@@ -658,14 +663,16 @@ pub const Model = struct {
     pub fn resize_as(model: *Model, other: *const Model) void {
         if (other.letter == 0 or model == other) return;
         model.letter = other.letter;
-        model.resize(other.settings.width, other.settings.height / row_height, other.letter);
+        const look = other.view_settings();
+        model.resize(look.width, look.height / row_height, other.letter);
     }
 
     /// Of the window with its gutter, before gpuzi measures it for this file.
     pub fn size_known(model: *const Model) [2]f32 {
-        if (model.letter == 0 or model.settings.width <= 1) return .{ 0, 0 };
-        const width: f32 = @floatFromInt(model.settings.width);
-        return .{ width + @import("code.zig").gutter, @floatFromInt(model.settings.height) };
+        const look = model.view_settings();
+        if (model.letter == 0 or look.width <= 1) return .{ 0, 0 };
+        const width: f32 = @floatFromInt(look.width);
+        return .{ width + @import("code.zig").gutter, @floatFromInt(look.height) };
     }
 
     pub fn rows_count(model: *Model) u32 {
@@ -701,11 +708,12 @@ pub const Model = struct {
     /// change. The screen of the view goes back to its size, which is what the keys count.
     pub fn frame(model: *Model, first: u32, end: u32) ?c.blk_frame {
         std.debug.assert(first < end);
-        var tall = model.settings;
+        const usual = model.view_settings();
+        var tall = usual;
         tall.height = @max((end - first) * row_height, tall.height);
         std.debug.assert(c.blk_view_settings_set(model.view, &tall) == c.BLK_OK);
         const made = model.frame_at(@as(u64, first) * row_height);
-        std.debug.assert(c.blk_view_settings_set(model.view, &model.settings) == c.BLK_OK);
+        std.debug.assert(c.blk_view_settings_set(model.view, &usual) == c.BLK_OK);
         return made;
     }
 
@@ -840,8 +848,9 @@ pub const Model = struct {
         const count = @min(c.blk_view_widths_missing(model.view, &letters, letters.len), letters.len);
         // There was no room for more.
         if (count == 0) c.blk_view_widths_clear(model.view);
+        const narrow = model.view_settings().narrow;
         for (letters[0..count]) |*letter| {
-            letter.width = cells_of(letter.text[0..letter.text_bytes]) * model.settings.narrow;
+            letter.width = cells_of(letter.text[0..letter.text_bytes]) * narrow;
         }
         std.debug.assert(c.blk_view_widths_set(model.view, &letters, count) == c.BLK_OK);
     }

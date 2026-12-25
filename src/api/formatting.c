@@ -102,6 +102,15 @@ blk_result blk_formatting_flags_set(blk_formatting *formatting, uint32_t flags) 
     return BLK_OK;
 }
 
+uint32_t blk_formatting_flags_get(const blk_formatting *formatting) {
+    BK_ASSERT(formatting != NULL);
+    const bk_formatting *inside = &((const api_formatting *)formatting)->inside;
+    const uint32_t flags = (inside->is_on_type ? BLK_FORMATTING_ON_TYPE : 0U) |
+                           (inside->is_on_paste ? BLK_FORMATTING_ON_PASTE : 0U);
+    BK_ASSERT((flags & ~FORMATTING_FLAGS) == 0);
+    return flags;
+}
+
 blk_result blk_formatting_create(
     const blk_formatting_options *options, blk_formatting **formatting) {
     BK_ASSERT(options != NULL);

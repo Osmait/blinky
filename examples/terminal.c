@@ -1297,22 +1297,13 @@ static void server_settle(app *self) {
 
 // Drawing ----------------------------------------------------------------------------------------
 
-// A cell is a pixel of the view, and a row is one too.
 static void view_settings_give(app *self) {
     blk_view_settings settings = {.size = sizeof(settings)};
-    (void)blk_view_settings_usual(&settings);
-    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    (void)blk_view_settings_get(self->view, &settings);
     settings.width = self->columns > GUTTER + 1U ? self->columns - GUTTER : 1U;
     if (self->is_wrapping) settings.width += 2U; // That the view leaves free, as Monaco does.
     settings.height = self->rows - 1U;
-    settings.row_height = 1;
-    settings.narrow = 1;
-    settings.wide = 2;
-    settings.control = 1;
     settings.wrap = self->is_wrapping ? BLK_WRAP_ON : BLK_WRAP_OFF;
-    settings.columns_after = 1;
-    settings.reveal_left = 1;
-    settings.reveal_right = 1;
     (void)blk_view_settings_set(self->view, &settings);
 }
 
@@ -3085,18 +3076,23 @@ static void folds_open(app *self) {
     if (result != BLK_OK) fail("cannot make the folds", result);
 }
 
+// A cell is a pixel of the view, and a row is one too.
 static void view_open(app *self) {
     blk_view_options options = {
         .size = sizeof(options), .allocator = allocator, .editor = self->editor};
     blk_view_settings settings = {.size = sizeof(settings)};
     options.settings = &settings;
     (void)blk_view_settings_usual(&settings);
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
     settings.width = 1;
     settings.height = 1;
     settings.row_height = 1;
     settings.narrow = 1;
     settings.wide = 2;
     settings.control = 1;
+    settings.columns_after = 1;
+    settings.reveal_left = 1;
+    settings.reveal_right = 1;
     const blk_result result = blk_view_create(&options, &self->view);
     if (result != BLK_OK) fail("cannot make the view", result);
     view_settings_give(self);

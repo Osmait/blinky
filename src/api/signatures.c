@@ -115,6 +115,15 @@ blk_result blk_signatures_flags_set(blk_signatures *signatures, uint32_t flags) 
     return BLK_OK;
 }
 
+uint32_t blk_signatures_flags_get(const blk_signatures *signatures) {
+    BK_ASSERT(signatures != NULL);
+    const bk_signatures *inside = &((const api_signatures *)signatures)->inside;
+    const uint32_t flags = (inside->is_automatic ? BLK_SIGNATURES_AUTOMATIC : 0U) |
+                           (inside->is_cycling ? BLK_SIGNATURES_CYCLE : 0U);
+    BK_ASSERT((flags & ~FLAGS_ALL) == 0);
+    return flags;
+}
+
 blk_result blk_signatures_letters_set(
     blk_signatures *signatures, blk_piece letters, blk_piece again) {
     api_signatures *self = signatures_of(signatures);

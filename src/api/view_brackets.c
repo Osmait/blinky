@@ -52,6 +52,16 @@ blk_result blk_view_brackets_set(blk_view *view, const blk_bracket_looks *looks)
     return BLK_OK;
 }
 
+blk_result blk_view_brackets_get(const blk_view *view, blk_bracket_looks *looks) {
+    const api_view *self = bk_api_view_const(view);
+    BK_ASSERT(looks != NULL);
+    const blk_result known = bk_app_bracket_looks_fits(looks);
+    if (known != BLK_OK) return known;
+    BK_ASSERT(self->bracket_looks.shows <= BLK_BRACKETS_SHOW_ALWAYS);
+    bk_app_bracket_looks_write(looks, &self->bracket_looks);
+    return BLK_OK;
+}
+
 void bk_api_view_forget(blk_view *view) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(self->frames.document != NULL);

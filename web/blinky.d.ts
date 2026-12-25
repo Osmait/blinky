@@ -224,6 +224,8 @@ export interface ViewOptions {
     hidesProblems?: boolean;
     hidesFonts?: boolean;
     isForLongLines?: boolean;
+    /** Its letters where a row may end stay. A page cannot give others, so it changes nothing. */
+    keepsBreaks?: boolean;
     width?: number;
     height?: number;
     rowHeight?: number;

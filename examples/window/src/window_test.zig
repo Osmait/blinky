@@ -99,7 +99,7 @@ pub const Stage = struct {
 
     /// Below the rows of the text is the line that says how things are.
     fn is_of_text(stage: *const Stage, shape: anytype) bool {
-        return shape.bounds[1] < @as(f32, @floatFromInt(stage.model.settings.height));
+        return shape.bounds[1] < @as(f32, @floatFromInt(stage.model.view_settings().height));
     }
 
     fn press(stage: *Stage, comptime name: []const u8) !void {
@@ -715,7 +715,7 @@ test "a line by its number, and back" {
     for (stage.app.shown()) |shape| {
         if (std.meta.eql(shape.color, look.caret_color)) top = shape.bounds[1];
     }
-    const height: f32 = @floatFromInt(stage.model.settings.height);
+    const height: f32 = @floatFromInt(stage.model.view_settings().height);
     try std.testing.expectApproxEqAbs(height / 2, top, 3 * model_zig.row_height);
     // The keys are for the text again.
     try stage.write("z");
@@ -1173,7 +1173,7 @@ test "the keys of Vim move the screen as the ones of the window do" {
     try stage.run(&.{});
     try type_keys(stage, "200Gzt");
     try stage.run(&.{});
-    const height = stage.model.settings.height;
+    const height = stage.model.view_settings().height;
     try std.testing.expect(cursor_top(stage).? < 2 * model_zig.row_height);
     try type_keys(stage, "zb");
     try stage.run(&.{});

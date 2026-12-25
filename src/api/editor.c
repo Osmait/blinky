@@ -130,12 +130,11 @@ typedef struct api_editor {
     bk_editor editor;
     blk_allocator allocator;
     uint64_t size_bytes;
-    blk_line_compare compare; // Of the app, which `api_compare` calls.
-    void *compare_context;
-    bk_selection *selections; // One for each cursor, to copy them.
-    bk_copied *copied;        // The same.
-    bk_link *links;           // One for each linked range.
-    bk_name *texts;           // One for each cursor, for a paste.
+    blk_editor_settings settings; // As the app gave them.
+    bk_selection *selections;     // One for each cursor, to copy them.
+    bk_copied *copied;            // The same.
+    bk_link *links;               // One for each linked range.
+    bk_name *texts;               // One for each cursor, for a paste.
     bk_snippet_edit *snippet_edits;
     blk_view *view;                // Or NULL.
     bk_bracket_pairs *brackets;    // Or NULL.
@@ -148,7 +147,6 @@ typedef struct api_editor {
     bk_grow_options grow_options;
     uint32_t snippet_edits_max;
     uint32_t cursors_max;
-    uint32_t page_asked; // Of its settings. Zero is the one of its view.
     uint32_t page_seen;
     event_told event; // Of the sequence that is open.
     bool is_event_kept;
@@ -175,10 +173,11 @@ static uint32_t usual_or(uint32_t limit, uint32_t usual) {
 
 static int32_t api_compare(void *context, bk_name a, bk_name b) {
     const api_editor *self = context;
-    BK_ASSERT(self->compare != NULL);
+    const blk_editor_settings *settings = &self->settings;
+    BK_ASSERT(settings->compare != NULL);
     BK_ASSERT(a.text != NULL || a.size == 0);
     BK_ASSERT(b.text != NULL || b.size == 0);
-    return self->compare(self->compare_context, a.text, a.size, b.text, b.size);
+    return settings->compare(settings->compare_context, a.text, a.size, b.text, b.size);
 }
 
 static blk_result settings_check(const blk_editor_settings *settings) {
@@ -259,8 +258,7 @@ static bk_editor_settings settings_inside(api_editor *self, const blk_editor_set
     BK_ASSERT(self != NULL);
     bk_editor_settings inside = settings_plain(settings);
     BK_ASSERT(inside.compare == NULL);
-    self->compare = settings->compare;
-    self->compare_context = settings->compare_context;
+    self->settings = *settings;
     if (settings->compare != NULL) {
         inside.compare = api_compare;
         inside.compare_context = self;
@@ -270,7 +268,7 @@ static bk_editor_settings settings_inside(api_editor *self, const blk_editor_set
 
 static void page_set(api_editor *self) {
     const uint32_t seen = self->view == NULL ? 0 : self->page_seen;
-    const uint32_t page = self->page_asked > 0 ? self->page_asked : seen;
+    const uint32_t page = self->settings.page_size > 0 ? self->settings.page_size : seen;
     BK_ASSERT(self->view != NULL || seen == 0);
     self->editor.settings.page_size = page > 0 ? page : 1U;
     BK_ASSERT(self->editor.settings.page_size > 0);
@@ -285,12 +283,28 @@ blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings
     if (known != BLK_OK) return known;
     const bk_editor_settings inside = settings_inside(self, &own);
     bk_editor_settings_set(&self->editor, &inside);
-    self->page_asked = own.page_size;
     page_set(self);
     if (self->brackets != NULL) bk_bracket_pairs_tab_size(self->brackets, inside.tab_size);
     if (self->indents != NULL) bk_api_indents_tab_set(self->indents, inside.tab_size);
     if (self->view != NULL) bk_api_view_refresh(self->view);
     BK_ASSERT(self->editor.settings.tab_size > 0);
+    return BLK_OK;
+}
+
+static const api_editor *api_of_const(const blk_editor *editor) {
+    BK_ASSERT(editor != NULL);
+    const api_editor *same = (const api_editor *)editor;
+    BK_ASSERT(same->editor.document != NULL);
+    return same;
+}
+
+blk_result blk_editor_settings_get(const blk_editor *editor, blk_editor_settings *settings) {
+    const api_editor *self = api_of_const(editor);
+    BK_ASSERT(settings != NULL);
+    const blk_result known = bk_app_editor_settings_fits(settings);
+    if (known != BLK_OK) return known;
+    BK_ASSERT(settings_check(&self->settings) == BLK_OK);
+    bk_app_editor_settings_write(settings, &self->settings);
     return BLK_OK;
 }
 
@@ -464,7 +478,6 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
     self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
     self->editor.settings = settings_inside(self, &settings);
-    self->page_asked = settings.page_size;
     bk_users_use(&self->used[USES_DOCUMENT], &self->editor.document->users);
     *editor = (blk_editor *)self;
     return BLK_OK;
@@ -939,6 +952,14 @@ blk_result blk_editor_growing_set(blk_editor *editor, blk_growing *growing, uint
     BK_ASSERT((self->growing == NULL) == (growing == NULL));
     BK_ASSERT(inside == NULL || inside->count == 0);
     return BLK_OK;
+}
+
+uint32_t blk_editor_growing_get(const blk_editor *editor) {
+    const bk_grow_options *options = &api_of_const(editor)->grow_options;
+    const uint32_t flags = (options->has_lines ? BLK_GROW_LINES : 0U) |
+                           (options->has_subwords ? BLK_GROW_SUBWORDS : 0U);
+    BK_ASSERT((flags & ~GROWS_ALL) == 0);
+    return flags;
 }
 
 // Commands ---------------------------------------------------------------------------------------

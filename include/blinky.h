@@ -678,6 +678,9 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
 void blk_editor_destroy(blk_editor *editor);
 
 blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings *settings);
+// The ones that it has now, as they were given: what was zero is zero. To change one of them, the
+// app gets them, changes it and gives them back. The app fills `size` first.
+blk_result blk_editor_settings_get(const blk_editor *editor, blk_editor_settings *settings);
 
 // The language of its text, for words, indentation, pairs and comments. `languages` may be NULL
 // for none, whatever `language` is, and else lives longer than the editor.
@@ -1573,6 +1576,9 @@ typedef struct blk_view blk_view;
 // A screen reader reads a text that is almost all long lines: they wrap, unless an override says
 // something.
 #define BLK_VIEW_IS_FOR_LONG_LINES 512U
+// The letters of `break_before` and `break_after` stay as they are in the view, and the two are
+// NULL. Not when it is made.
+#define BLK_VIEW_KEEPS_BREAKS 1024U
 
 // `blk_view_settings_usual` gives the ones of Monaco, and the app fills `size` first, as with any
 // answer. The app gives the size of the screen, and the ones of a row and of the letters, which
@@ -1660,6 +1666,9 @@ void blk_view_destroy(blk_view *view);
 
 // Another size, another font or another option. The text that was on the screen stays there.
 blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settings);
+// The ones that it has now, as they were given, to change one of them. If its break letters are of
+// the app, they have BLK_VIEW_KEEPS_BREAKS: the view knows the letters and not their text.
+blk_result blk_view_settings_get(const blk_view *view, blk_view_settings *settings);
 
 // The decorations of its document that it paints, or NULL for none.
 blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations);
@@ -1689,6 +1698,8 @@ typedef struct blk_bracket_looks {
 
 // The looks of the brackets of `blk_editor_brackets_set`, or NULL for none.
 blk_result blk_view_brackets_set(blk_view *view, const blk_bracket_looks *looks);
+// The ones that it has now. All zero for none.
+blk_result blk_view_brackets_get(const blk_view *view, blk_bracket_looks *looks);
 
 typedef struct blk_view_info {
     uint32_t size;                 // sizeof(blk_view_info)
@@ -2323,6 +2334,8 @@ void blk_folds_destroy(blk_folds *folds);
 
 // With another limit, or when they are turned off or on, all of them are forgotten, as in Monaco.
 blk_result blk_folds_settings_set(blk_folds *folds, uint32_t flags, uint32_t limit);
+// The flags that they have now. `limit` may be NULL.
+uint32_t blk_folds_settings_get(const blk_folds *folds, uint32_t *limit);
 
 #define BLK_FOLDS_DONE 0U         // Until the text changes.
 #define BLK_FOLDS_MORE 1U         // There are more steps.
@@ -2507,6 +2520,7 @@ void blk_picks_destroy(blk_picks *picks);
 // Another way to select forgets all of them, as each way remembers another thing. The same one
 // changes nothing.
 blk_result blk_picks_selection_set(blk_picks *picks, uint32_t selection);
+uint32_t blk_picks_selection_get(const blk_picks *picks);
 
 // One, as it is saved.
 typedef struct blk_pick {
@@ -2606,6 +2620,9 @@ void blk_completion_destroy(blk_completion *completion);
 // Closes what is open.
 blk_result blk_completion_settings_set(
     blk_completion *completion, const blk_completion_settings *settings);
+// The ones that they have now, to change one of them. It closes nothing.
+blk_result blk_completion_settings_get(
+    const blk_completion *completion, blk_completion_settings *settings);
 
 // The sources of the app are the numbers from 0 to `count - 1`, and these are the letters that open
 // each one: `triggerCharacters`. BLK_LIMIT_REACHED, and nothing changes, if there are too many.
@@ -2919,6 +2936,7 @@ blk_result blk_formatting_create(
     const blk_formatting_options *options, blk_formatting **formatting);
 void blk_formatting_destroy(blk_formatting *formatting);
 
+uint32_t blk_formatting_flags_get(const blk_formatting *formatting);
 // These two drop what was asked.
 blk_result blk_formatting_flags_set(blk_formatting *formatting, uint32_t flags);
 // `autoFormatTriggerCharacters`: the letters after which the server wants to format. More than 64
@@ -2982,6 +3000,7 @@ void blk_signatures_destroy(blk_signatures *signatures);
 
 // Without BLK_SIGNATURES_AUTOMATIC they are closed.
 blk_result blk_signatures_flags_set(blk_signatures *signatures, uint32_t flags);
+uint32_t blk_signatures_flags_get(const blk_signatures *signatures);
 
 // The letters that open them, and the ones that only ask again: `triggerCharacters` and
 // `retriggerCharacters`. They are closed. BLK_LIMIT_REACHED, and nothing changes, if there are more
@@ -3696,6 +3715,8 @@ void blk_growing_destroy(blk_growing *growing);
 // from the selections that there are. They look at the brackets of `blk_editor_brackets_set` too.
 // NULL before it is destroyed. BLK_INVALID if it is for fewer cursors than the editor may have.
 blk_result blk_editor_growing_set(blk_editor *editor, blk_growing *growing, uint32_t flags);
+// Its BLK_GROW_... flags.
+uint32_t blk_editor_growing_get(const blk_editor *editor);
 
 // The lines that stay at the top ------------------------------------------------------------------
 

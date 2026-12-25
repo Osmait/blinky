@@ -391,6 +391,10 @@ static void act_settings(world *self) {
         const blk_editor_settings settings = take_settings(self);
         const blk_result result = blk_editor_settings_set(self->editor, &settings);
         TEST_CHECK(result == BLK_OK || result == BLK_INVALID || result == BLK_BUSY);
+        blk_editor_settings now = {.size = sizeof(now)};
+        TEST_CHECK(blk_editor_settings_get(self->editor, &now) == BLK_OK);
+        TEST_CHECK(result != BLK_OK || memcmp(&now, &settings, sizeof(now)) == 0);
+        TEST_CHECK(blk_editor_settings_set(self->editor, &now) == BLK_OK);
     }
     if (kind == 2) {
         const blk_piece text = take_piece(self);

@@ -70,9 +70,9 @@
 #define UNITS_MAX 1024U
 // A tab of 100 of these, twice, is still a width.
 #define LETTER_UNITS_MAX (1U << 23U)
-#define VIEW_FLAGS_ALL 1023U
+#define VIEW_FLAGS_ALL 2047U
 
-_Static_assert(VIEW_FLAGS_ALL == 2U * BLK_VIEW_IS_FOR_LONG_LINES - 1U, "every flag of a view");
+_Static_assert(VIEW_FLAGS_ALL == 2U * BLK_VIEW_KEEPS_BREAKS - 1U, "every flag of a view");
 _Static_assert(BLK_FOLLOWERS_MAX == BK_FOLLOWERS_MAX, "the same number");
 _Static_assert(BLK_WRAP_INHERIT == (uint32_t)BK_WRAP_INHERIT, "the same number");
 _Static_assert(BLK_WRAP_INDENT_DEEP == (uint32_t)BK_WRAPPING_INDENT_DEEP, "the same number");
@@ -159,6 +159,8 @@ static blk_result view_settings_check(const blk_view_settings *settings, uint32_
     if (!pixels_are_good(settings) || !letters_are_good(settings)) return BLK_INVALID;
     const blk_piece *before = &settings->break_before;
     const blk_piece *after = &settings->break_after;
+    const bool keeps = (settings->flags & BLK_VIEW_KEEPS_BREAKS) != 0;
+    if (keeps && (before->text != NULL || after->text != NULL)) return BLK_INVALID;
     return (bk_api_text_is_good(before->text, before->text_bytes) &&
                bk_api_text_is_good(after->text, after->text_bytes))
                ? BLK_OK
@@ -187,9 +189,15 @@ static bk_wrap_found wrap_of(const blk_view_settings *settings) {
     return bk_wrap_find(&options);
 }
 
-static bk_result break_letters_set(
-    bk_wrapping_letters *letters, const blk_view_settings *settings) {
+// `now` has the ones of the view, or NULL while it is made, when nobody asks to keep them.
+static bk_result break_letters_set(bk_wrapping_letters *letters, const blk_view_settings *settings,
+    const bk_wrapping_letters *now) {
     BK_ASSERT(letters != NULL);
+    if (has_flag(settings, BLK_VIEW_KEEPS_BREAKS)) {
+        BK_ASSERT(now != NULL);
+        *letters = *now;
+        return BK_OK;
+    }
     const uint8_t *before = settings->break_before.text;
     uint32_t before_bytes = (uint32_t)settings->break_before.text_bytes;
     if (before == NULL) before = bk_wrapping_letters_usual(BK_WRAPPING_BEFORE, &before_bytes);
@@ -295,7 +303,14 @@ static uint32_t page_of(const blk_view_settings *settings) {
 // What the settings say, once they are good.
 static void settings_take(api_view *self, const blk_view_settings *settings) {
     BK_ASSERT(settings->row_height > 0);
+    // The flag stays while the letters are of the app, and one that keeps the usual ones has none.
+    const bool keeps = has_flag(settings, BLK_VIEW_KEEPS_BREAKS);
+    const bool are_given = settings->break_before.text != NULL ||
+                           settings->break_after.text != NULL;
+    const uint32_t before = keeps ? self->settings.flags : are_given ? BLK_VIEW_KEEPS_BREAKS : 0U;
     self->settings = *settings;
+    self->settings.flags &= ~BLK_VIEW_KEEPS_BREAKS;
+    self->settings.flags |= before & BLK_VIEW_KEEPS_BREAKS;
     self->settings.break_before = (blk_piece){.text = NULL};
     self->settings.break_after = (blk_piece){.text = NULL};
     self->wrap = wrap_of(settings);
@@ -315,7 +330,8 @@ blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settin
     if (known != BLK_OK) return known;
     BK_ASSERT(own.row_height > 0);
     bk_line_rules rules;
-    const bk_result result = break_letters_set(&rules.letters, &own);
+    const bk_result result = break_letters_set(
+        &rules.letters, &own, &self->projection.rules.letters);
     if (result != BK_OK) return bk_api_result(result);
     rules_fill(self, &own, &rules);
     rules_take(self, &rules);
@@ -325,6 +341,16 @@ blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settin
     const bk_frame_options painted = frame_options_of(self, &own);
     bk_frames_options_set(&self->frames, &painted);
     BK_ASSERT(self->projection.row_height == own.row_height);
+    return BLK_OK;
+}
+
+blk_result blk_view_settings_get(const blk_view *view, blk_view_settings *settings) {
+    const api_view *self = bk_api_view_const(view);
+    BK_ASSERT(settings != NULL);
+    const blk_result known = bk_app_view_settings_fits(settings);
+    if (known != BLK_OK) return known;
+    BK_ASSERT(view_settings_check(&self->settings, self->row_bytes_max) == BLK_OK);
+    bk_app_view_settings_write(settings, &self->settings);
     return BLK_OK;
 }
 
@@ -412,6 +438,7 @@ static blk_result view_options_check(const blk_view_options *options) {
     const uint32_t row_bytes_max = view_limit_or(options->row_bytes_max, ROW_BYTES_USUAL);
     const blk_result known = view_settings_check(options->settings, row_bytes_max);
     if (known != BLK_OK) return known;
+    if (has_flag(options->settings, BLK_VIEW_KEEPS_BREAKS)) return BLK_INVALID; // It has none yet.
     const bk_editor *editor = bk_api_editor(options->editor);
     const view_limits limits = limits_of(options, editor);
     return view_limits_are_good(&limits, editor->document) ? BLK_OK : BLK_INVALID;
@@ -506,7 +533,7 @@ blk_result blk_view_create(const blk_view_options *options, blk_view **view) {
     bk_editor *editor = bk_api_editor(own.editor);
     const view_limits limits = limits_of(&own, editor);
     bk_line_rules rules;
-    bk_result result = break_letters_set(&rules.letters, &settings);
+    bk_result result = break_letters_set(&rules.letters, &settings, NULL);
     if (result != BK_OK) return bk_api_result(result);
     bk_arena arena = bk_arena_measure();
     (void)view_layout(&arena, &limits);

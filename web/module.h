@@ -58,8 +58,6 @@ struct web_editor {
     bool has_to_repeat;    // The last command has its room now, and waits for a search to end.
     uint32_t find_command; // The last one, to do it again with more room. A search is none.
     uint32_t find_index;
-    blk_editor_settings settings;
-    blk_view_settings look;
     blk_editor_command command;
     blk_editor_answer answer;
     blk_frame frame;

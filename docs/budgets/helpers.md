@@ -74,8 +74,10 @@ With code of TypeScript, in the machine of the goals of `PLAN.md` and with other
 
 ## The fold of a line, the version, the names and the settings
 
-No memory. `blk_folds_at_line` is a binary search over what there is. `blk_..._settings_get` writes the settings that
-the object has, in the form in which the app gave them.
+`blk_folds_at_line` is a binary search over what there is. An editor and its proposals keep the settings as they were
+given, some 70 and 40 bytes more; a view did already, but for the text of its break letters, and a flag says that they
+stay. The rest are flags that go back to what they were. `blk_..._settings_get` writes the settings that the object has,
+in the form in which the app gave them.
 
 The model of the fold of a line is a walk over all the folds.
 

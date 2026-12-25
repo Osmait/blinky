@@ -26,6 +26,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   left it without lines to hide.
 - `blk_version` is the version of the library that is running, to compare with the new `BLK_VERSION`, and `blk_result_name`
   is the name of a result, for a log. Both are in the stable part.
+- What an object has now: `blk_editor_settings_get`, `blk_view_settings_get`, `blk_view_brackets_get`,
+  `blk_completion_settings_get`, `blk_folds_settings_get`, `blk_formatting_flags_get`, `blk_signatures_flags_get`,
+  `blk_picks_selection_get` and `blk_editor_growing_get`. To change one setting, an app gets them, changes it and gives them
+  back. With the new `BLK_VIEW_KEEPS_BREAKS` a view keeps its break letters, which it knows without their text.
 - LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
   with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
   protocol does not have comes to the app.
