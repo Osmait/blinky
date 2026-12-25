@@ -50,8 +50,9 @@ uint64_t bk_saving_write(
         saving->has_mark = false;
         written = MARK_BYTES;
     }
+    bk_reader_near near = {.start = 0};
     while (written < to_bytes && saving->at.at < end) {
-        const bk_chunk chunk = bk_reader_chunk_after(reader, saving->at);
+        const bk_chunk chunk = bk_reader_chunk_near(reader, saving->at, &near);
         // The tree is asked once for each piece, and not for each line.
         bk_chunk rest = chunk;
         while (written < to_bytes && rest.size_bytes > 0) {

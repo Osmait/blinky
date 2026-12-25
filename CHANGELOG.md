@@ -11,6 +11,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blk_document_newline_set` that goes on with a step of `undo_steps_max` edits is `BLK_LIMIT_REACHED`, as the header says.
   It ended the app.
 - Two threads that find an error at the same time call the handler of `blk_failure_handler_set` once, and not twice.
+- To find a text without looking at its case is up to three times faster. To guess the indentation of a file, and to write a file that was edited much, take a third of the time or less.
 - Down, "add a cursor below" and Tab with thousands of cursors in one long line take milliseconds. With 1,000 cursors in a
   line of 90 KB of a view, Down took 2.6 seconds and takes 16 milliseconds.
 - `blk_suggestions_set` with `BLK_SUGGESTIONS_KEEP` no longer needs room for the text of the one that is kept twice, and one

@@ -15,8 +15,9 @@ bool bk_breaks_next(const bk_reader *reader, uint64_t *at) {
     const uint64_t end = bk_reader_end(reader).of[BK_SUM_BYTES];
     BK_ASSERT(*at <= end);
     uint64_t place = *at;
+    bk_reader_near near = {.start = 0};
     while (place < end) {
-        const bk_chunk chunk = bk_reader_chunk_after(reader, (bk_byte){(uint32_t)place});
+        const bk_chunk chunk = bk_reader_chunk_near(reader, (bk_byte){(uint32_t)place}, &near);
         BK_ASSERT(chunk.size_bytes > 0);
         uint64_t next = 0;
         while (next < chunk.size_bytes) {

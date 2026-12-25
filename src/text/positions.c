@@ -61,13 +61,15 @@ bk_tree_sums bk_position_find(const bk_reader *reader, bk_position position, bk_
     const uint32_t sum = encoding_sum(encoding);
     if (position.line.at >= bk_line_count(reader)) return bk_reader_end(reader);
     const uint32_t start = bk_line_start(reader, position.line).of[sum];
-    const uint32_t end = bk_line_end(reader, position.line).of[sum];
-    BK_ASSERT(start <= end);
-    if (position.column >= end - start) return bk_line_end(reader, position.line);
-    const uint32_t goal = start + position.column;
-    BK_ASSERT(goal < end);
-    if (sum == BK_SUM_BYTES) return position_find_byte(reader, goal);
-    return bk_reader_locate(reader, sum, goal);
+    bk_tree_sums place = bk_line_end(reader, position.line);
+    BK_ASSERT(start <= place.of[sum]);
+    if (position.column < place.of[sum] - start) {
+        const uint32_t goal = start + position.column;
+        place = sum == BK_SUM_BYTES ? position_find_byte(reader, goal)
+                                    : bk_reader_locate(reader, sum, goal);
+    }
+    BK_ASSERT(place.of[BK_SUM_BREAKS] == position.line.at);
+    return place;
 }
 
 static bool position_is_before(const bk_position *left, const bk_position *right) {

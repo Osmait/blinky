@@ -105,6 +105,33 @@ static void a_count_goes_over_every_node(void) {
     TEST_CHECK(counts.nodes == nodes.count_total - nodes.count_free);
 }
 
+static uint32_t first_leaf(const bk_tree_nodes *nodes, uint32_t root) {
+    uint32_t index = root;
+    while (bk_tree_node_at(nodes, index)->level > 0)
+        index = bk_tree_node_at(nodes, index)->slots[0];
+    return index;
+}
+
+// A change that does not stay in one leaf copied all the nodes down to that leaf before it knew,
+// and what was removed kept the copies (#346).
+static void what_is_removed_whole_is_not_copied(void) {
+    bk_tree_nodes nodes = nodes_create();
+    uint32_t root = BK_TREE_NONE;
+    for (uint32_t step = 0; step < 600; step += 1) {
+        (void)insert(&nodes, &root, (step % 7U) * 10U, 1000U * (step + 1U));
+    }
+    const uint32_t old = root;
+    TEST_CHECK(bk_tree_node_at(&nodes, old)->level >= 2);
+    bk_tree_retain(&nodes, old);
+    const bk_tree_change change = {.start = bytes(0), .end = bytes(3005), .tree = BK_TREE_NONE};
+    bk_tree_run run;
+    const uint32_t removed = bk_tree_replace(&nodes, &root, &change, &run);
+    tree_check(&nodes, root);
+    tree_check(&nodes, removed);
+    TEST_CHECK(bk_tree_total(&nodes, removed).of[0] == 3005);
+    TEST_CHECK(first_leaf(&nodes, removed) == first_leaf(&nodes, old));
+}
+
 static void find_in_nothing(void) {
     const bk_tree_nodes nodes = nodes_create();
     const bk_tree_goal goal = {.sum = 0, .target = 0, .ends_inside = false};
@@ -139,6 +166,7 @@ int main(void) {
         TEST_CASE(an_old_version_does_not_change),
         TEST_CASE(a_tree_enters_next_to_itself),
         TEST_CASE(a_count_goes_over_every_node),
+        TEST_CASE(what_is_removed_whole_is_not_copied),
         TEST_CASE(random_changes_equal_the_model),
         TEST_CASE(misuse_stops_the_program),
     };

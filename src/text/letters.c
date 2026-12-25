@@ -51,8 +51,7 @@ static bk_chunk letters_chunk(const bk_letters *letters, bool is_after) {
 }
 
 // `bk_utf8_point` reads four bytes, and the piece may end before.
-static uint32_t letters_point(const uint8_t *text, uint32_t rest_bytes) {
-    const uint32_t size_bytes = bk_utf8_letter_bytes(text, rest_bytes);
+static uint32_t letters_point(const uint8_t *text, uint32_t size_bytes) {
     BK_ASSERT(size_bytes > 0);
     BK_ASSERT(size_bytes <= BK_UTF8_LETTER_BYTES_MAX);
     uint8_t letter[BK_UTF8_LETTER_BYTES_MAX] = {0};
@@ -78,8 +77,9 @@ bool bk_letters_next(bk_letters *letters, uint32_t *point) {
         return true;
     }
     const uint32_t rest_bytes = letters->chunk_bytes - at;
-    *point = letters_point(text, rest_bytes);
-    letters->place.at += bk_utf8_letter_bytes(text, rest_bytes);
+    const uint32_t size_bytes = bk_utf8_letter_bytes(text, rest_bytes);
+    *point = letters_point(text, size_bytes);
+    letters->place.at += size_bytes;
     return true;
 }
 
@@ -96,6 +96,11 @@ bool bk_letters_back(bk_letters *letters, uint32_t *point) {
     }
     const uint32_t end = letters->place.at - letters->chunk_start;
     uint32_t at = end - 1U;
+    if (letters->chunk[at] < 0x80) {
+        *point = letters->chunk[at];
+        letters->place.at -= 1;
+        return true;
+    }
     for (uint32_t step = 1; step < BK_UTF8_LETTER_BYTES_MAX; step += 1) {
         if (!bk_utf8_is_tail(letters->chunk[at])) break;
         BK_ASSERT(at > 0); // A piece never starts inside a letter.

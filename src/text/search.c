@@ -206,33 +206,39 @@ static uint32_t search_match_folded(const bk_search *search, uint32_t byte) {
         const uint32_t wanted = bk_utf8_point(&options->pattern[at]);
         uint32_t point = 0;
         if (!bk_letters_next(&letters, &point) || letters.place.at > options->end.at) return 0;
-        if (bk_fold(point) != bk_fold(wanted)) return 0;
+        if (point != wanted && bk_fold(point) != bk_fold(wanted)) return 0;
         at += bk_utf8_point_bytes(wanted);
     }
     return letters.place.at - byte;
 }
 
-// Whether a piece can have the pattern at a place, as far as the piece goes.
-static bool chunk_may_match(const bk_search *search, const bk_chunk *chunk, uint32_t start) {
+// Whether a piece can have the pattern at a place, as far as the piece goes. `matched_bytes` is the
+// size of the match if the piece has all of it, or else zero.
+static bool chunk_may_match(
+    const bk_search *search, const bk_chunk *chunk, uint32_t start, uint32_t *matched_bytes) {
     const bk_search_options *options = &search->options;
     BK_ASSERT(start < chunk->size_bytes);
     uint32_t rest_bytes = chunk->size_bytes - start;
+    *matched_bytes = 0;
     if (!options->ignores_case) {
         if (rest_bytes > options->pattern_bytes) rest_bytes = options->pattern_bytes;
-        return bk_memory_is_equal(&chunk->text[start], options->pattern, rest_bytes);
+        if (!bk_memory_is_equal(&chunk->text[start], options->pattern, rest_bytes)) return false;
+        if (rest_bytes == options->pattern_bytes) *matched_bytes = rest_bytes;
+        return true;
     }
     const uint8_t *text = &chunk->text[start];
     uint32_t at = 0;
     while (at < options->pattern_bytes && rest_bytes > 0) {
         const uint32_t wanted = bk_utf8_point(&options->pattern[at]);
         const uint32_t point = bk_utf8_point(text);
-        if (bk_fold(point) != bk_fold(wanted)) return false;
+        if (point != wanted && bk_fold(point) != bk_fold(wanted)) return false;
         const uint32_t size_bytes = bk_utf8_point_bytes(point);
         BK_ASSERT(size_bytes <= rest_bytes);
         text += size_bytes;
         rest_bytes -= size_bytes;
         at += bk_utf8_point_bytes(wanted);
     }
+    if (at == options->pattern_bytes) *matched_bytes = chunk->size_bytes - start - rest_bytes;
     return true;
 }
 
@@ -249,6 +255,7 @@ static uint32_t chunk_letter_start(const bk_chunk *chunk, uint32_t at) {
 typedef struct search_work {
     uint64_t done_bytes;
     uint64_t max_bytes;
+    uint32_t matched_bytes; // Of the match that the last piece has whole, or zero.
 } search_work;
 
 // The first place that could have the pattern among the `end` first ones, or `end`. It adds up what
@@ -262,7 +269,7 @@ static uint32_t search_candidate(const bk_search *search, const bk_chunk *chunk,
         at += bk_bytes_find_pair(&chunk->text[at], end - at, pair);
         if (at == end) break;
         const uint32_t start = chunk_letter_start(chunk, at);
-        if (chunk_may_match(search, chunk, start)) return start;
+        if (chunk_may_match(search, chunk, start, &work->matched_bytes)) return start;
         // A text that almost has the pattern in every place costs much more than its size.
         work->done_bytes += search->options.pattern_bytes;
         at = start + bk_utf8_letter_bytes(&chunk->text[start], chunk->size_bytes - start);
@@ -276,6 +283,7 @@ static uint32_t search_skip(const bk_search *search, const bk_chunk *chunk, sear
     const bk_byte_pair *pair = &search->pair;
     BK_ASSERT(chunk->size_bytes > 0);
     BK_ASSERT(pair->ways > 0);
+    work->matched_bytes = 0;
     uint32_t at = 0;
     if (chunk->size_bytes > pair->distance) {
         const uint32_t end = chunk->size_bytes - pair->distance;
@@ -320,8 +328,12 @@ static bk_search_state search_go(bk_search *search, search_work *work, bk_match 
         if (skipped_bytes == chunk.size_bytes) continue;
         const uint32_t start = search->at;
         work->done_bytes += options->pattern_bytes;
-        const uint32_t size_bytes = options->ignores_case ? search_match_folded(search, start)
-                                                          : search_match_exact(search, start);
+        // Only a match that goes on in another piece is compared again.
+        uint32_t size_bytes = work->matched_bytes;
+        if (size_bytes == 0) {
+            size_bytes = options->ignores_case ? search_match_folded(search, start)
+                                               : search_match_exact(search, start);
+        }
         if (size_bytes == 0) {
             const uint8_t *letter = &chunk.text[skipped_bytes];
             search->at += bk_utf8_letter_bytes(letter, chunk.size_bytes - skipped_bytes);

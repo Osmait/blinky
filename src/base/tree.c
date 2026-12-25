@@ -475,6 +475,23 @@ static void leaf_change(const bk_tree_node *leaf, bk_tree_sums before, const bk_
     if (!entered) run_add_joining(kept, change->item);
 }
 
+// Makes the nodes of a path of nobody else, and the one below it, whose index it answers. What
+// another version of the tree has is copied, so it is only for who is going to write there.
+static uint32_t tree_path_own(bk_tree_nodes *nodes, tree_path *path, uint32_t *root) {
+    *root = bk_tree_node_own(nodes, *root);
+    uint32_t index = *root;
+    for (uint32_t step = 0; step < path->count; step += 1) {
+        bk_tree_node *node = bk_tree_node_at(nodes, index);
+        const uint32_t at = path->at[step];
+        BK_ASSERT(at < node->count);
+        path->nodes[step] = index;
+        node->slots[at] = bk_tree_node_own(nodes, node->slots[at]);
+        index = node->slots[at];
+    }
+    BK_ASSERT(bk_tree_node_at(nodes, index)->level == 0);
+    return index;
+}
+
 // Most changes stay in one leaf. When this one does not, nothing that can be seen changes.
 static bool tree_replace_in_leaf(
     bk_tree_nodes *nodes, uint32_t *root, const bk_tree_change *change, bk_tree_run *removed) {
@@ -484,12 +501,10 @@ static bool tree_replace_in_leaf(
     const bk_tree_goal goal = {.target = change->start.of[0], .ends_inside = inserts};
     bk_tree_sums before = {.of = {0}};
     tree_path path = {.count = 0};
-    *root = bk_tree_node_own(nodes, *root);
     uint32_t index = *root;
     for (uint32_t level = bk_tree_node_at(nodes, index)->level; level > 0; level -= 1) {
-        bk_tree_node *node = bk_tree_node_at(nodes, index);
+        const bk_tree_node *node = bk_tree_node_at(nodes, index);
         const uint32_t at = tree_child(node, &goal, &before);
-        node->slots[at] = bk_tree_node_own(nodes, node->slots[at]);
         tree_path_add(&path, index, at);
         index = node->slots[at];
     }
@@ -502,6 +517,8 @@ static bool tree_replace_in_leaf(
     const uint32_t kept_min = path.count > 0 ? TREE_ITEMS_MIN : 1U;
     if (kept.count < kept_min) return false;
 
+    index = tree_path_own(nodes, &path, root);
+    leaf = bk_tree_node_at(nodes, index);
     tree_pair pair = {.count = 1};
     const bool fits = kept.count <= BK_TREE_NODE_ITEMS_MAX;
     const uint32_t count = fits ? kept.count : kept.count / 2U;

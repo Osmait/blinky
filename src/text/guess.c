@@ -17,7 +17,8 @@ typedef struct guess_line {
     uint32_t start; // In bytes of the text.
     uint32_t indent;
     uint32_t end;
-    uint32_t start_unit;
+    uint32_t index;
+    bk_reader_near near; // A piece of the text, where it starts.
     bool has_tabs;
 } guess_line;
 
@@ -30,23 +31,28 @@ typedef struct guess_change {
 // Reads some bytes one after another.
 typedef struct guess_letters {
     const bk_reader *reader;
+    bk_reader_near near;
     bk_chunk chunk;
     uint32_t place; // Of the text, where the chunk starts.
     uint32_t at;    // In the chunk.
 } guess_letters;
 
-static guess_letters guess_from(const bk_reader *reader, uint32_t place) {
+// `near` is a piece that was read close to there, so most times the tree is not asked.
+static guess_letters guess_from(
+    const bk_reader *reader, uint32_t place, const bk_reader_near *near) {
     BK_ASSERT(reader != NULL);
-    BK_ASSERT(place <= bk_reader_end(reader).of[BK_SUM_BYTES]);
-    return (guess_letters){
-        .reader = reader, .chunk = bk_reader_chunk_after(reader, (bk_byte){place}), .place = place};
+    BK_ASSERT(near != NULL);
+    guess_letters letters = {.reader = reader, .near = *near, .place = place};
+    letters.chunk = bk_reader_chunk_near(reader, (bk_byte){place}, &letters.near);
+    return letters;
 }
 
 // The next byte. There is one more.
 static uint8_t guess_next(guess_letters *letters) {
     if (letters->at == letters->chunk.size_bytes) {
         letters->place += letters->at;
-        letters->chunk = bk_reader_chunk_after(letters->reader, (bk_byte){letters->place});
+        letters->chunk = bk_reader_chunk_near(
+            letters->reader, (bk_byte){letters->place}, &letters->near);
         letters->at = 0;
     }
     BK_ASSERT(letters->chunk.text != NULL);
@@ -56,22 +62,24 @@ static uint8_t guess_next(guess_letters *letters) {
     return letter;
 }
 
-static uint8_t guess_letter(const bk_reader *reader, uint32_t place) {
-    BK_ASSERT(place < bk_reader_end(reader).of[BK_SUM_BYTES]);
-    guess_letters letters = guess_from(reader, place);
+// A letter of a line.
+static uint8_t guess_letter(const bk_reader *reader, const guess_line *line, uint32_t place) {
+    BK_ASSERT(place >= line->start);
+    BK_ASSERT(place < line->end);
+    guess_letters letters = guess_from(reader, place, &line->near);
     return guess_next(&letters);
 }
 
 // Whether a line has something that is not a space nor a tab, and then where.
-static bool guess_read(const bk_reader *reader, uint32_t index, guess_line *line) {
-    const bk_tree_sums start = bk_line_start(reader, (bk_line){index});
-    const uint32_t end = bk_line_end(reader, (bk_line){index}).of[BK_SUM_BYTES];
-    BK_ASSERT(start.of[BK_SUM_BYTES] <= end);
-    *line = (guess_line){
-        .start = start.of[BK_SUM_BYTES], .end = end, .start_unit = start.of[BK_SUM_UNITS]};
+static bool guess_read(
+    const bk_reader *reader, uint32_t index, bk_reader_seen *seen, guess_line *line) {
+    const bk_line_bytes bytes = bk_reader_line_seen(reader, (bk_line){index}, seen);
+    const uint32_t end = bytes.end;
+    BK_ASSERT(bytes.start <= end);
+    *line = (guess_line){.start = bytes.start, .end = end, .index = index, .near = seen->near};
     BK_ASSERT(line->indent == 0);
     if (line->start == end) return false;
-    guess_letters letters = guess_from(reader, line->start);
+    guess_letters letters = guess_from(reader, line->start, &line->near);
     for (uint32_t place = line->start; place < end; place += 1) {
         const uint8_t letter = guess_next(&letters);
         if (letter == '\t') {
@@ -95,7 +103,7 @@ static guess_rest guess_rest_of(const bk_reader *reader, const guess_line *line,
     BK_ASSERT(line->indent <= line->end - line->start);
     guess_rest rest = {.spaces = 0};
     if (shared == line->indent) return rest;
-    guess_letters letters = guess_from(reader, line->start + shared);
+    guess_letters letters = guess_from(reader, line->start + shared, &line->near);
     for (uint32_t at = shared; at < line->indent; at += 1) {
         if (guess_next(&letters) == ' ') {
             rest.spaces += 1;
@@ -111,8 +119,8 @@ static uint32_t guess_shared(const bk_reader *reader, const guess_line *a, const
     const uint32_t least = a->indent < b->indent ? a->indent : b->indent;
     BK_ASSERT(least <= a->indent);
     if (least == 0) return 0;
-    guess_letters a_letters = guess_from(reader, a->start);
-    guess_letters b_letters = guess_from(reader, b->start);
+    guess_letters a_letters = guess_from(reader, a->start, &a->near);
+    guess_letters b_letters = guess_from(reader, b->start, &b->near);
     uint32_t shared = 0;
     while (shared < least && guess_next(&a_letters) == guess_next(&b_letters)) shared += 1;
     BK_ASSERT(shared <= least);
@@ -127,14 +135,15 @@ static bool guess_is_alignment(
     BK_ASSERT(spaces > 0);
     BK_ASSERT(spaces <= b->indent);
     if (a->start == a->end) return false;
-    if (guess_letter(reader, b->start + spaces) == ' ') return false;
-    if (guess_letter(reader, a->end - 1U) != ',') return false;
+    if (guess_letter(reader, b, b->start + spaces) == ' ') return false;
+    if (guess_letter(reader, a, a->end - 1U) != ',') return false;
     // The column of `a` is in units of UTF-16.
-    const bk_unit unit = {a->start_unit + spaces - 1U};
+    const uint32_t start_unit = bk_line_start(reader, (bk_line){a->index}).of[BK_SUM_UNITS];
+    const bk_unit unit = {start_unit + spaces - 1U};
     const bk_tree_sums place = bk_unit_find(reader, unit);
     if (place.of[BK_SUM_UNITS] != unit.at) return false;
     if (place.of[BK_SUM_BYTES] >= a->end) return false;
-    return guess_letter(reader, place.of[BK_SUM_BYTES]) == ' ';
+    return guess_letter(reader, a, place.of[BK_SUM_BYTES]) == ' ';
 }
 
 // `spacesDiff`: nothing when one of them has both spaces and tabs of its own.
@@ -187,9 +196,10 @@ bk_guess bk_guess_indentation(const bk_reader *reader, bk_guess usual) {
     uint32_t with_tabs = 0;
     uint32_t with_spaces = 0;
     guess_line previous = {.start = 0}; // The first one is compared with an empty line.
+    bk_reader_seen seen = {.has_line = false};
     for (uint32_t index = 0; index < count; index += 1) {
         guess_line line;
-        if (!guess_read(reader, index, &line)) continue;
+        if (!guess_read(reader, index, &seen, &line)) continue;
         if (line.has_tabs) with_tabs += 1;
         if (!line.has_tabs && line.indent > 1) with_spaces += 1;
         BK_ASSERT(line.start + line.indent < line.end);
