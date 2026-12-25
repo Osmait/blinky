@@ -9,11 +9,11 @@
 #define VIM_RANDOM_ROWS 236U
 #define VIM_RANDOM_STARVED 252U
 
-/// Each byte is one or more keys. After them both documents are the same, the cursor is on a
-/// letter, and what is undone gives every text again. Ends the test if not.
+/// Each byte, or two, is one or more keys. After them both documents are the same, the cursor is on
+/// a letter, and what is undone gives every text again. Ends the test if not.
 void vim_random_run(const uint8_t *data, uint32_t size);
 
-#define VIM_RANDOM_SESSION_BYTES 32U
+#define VIM_RANDOM_SESSION_BYTES 40U
 
 /// The bytes of a run that makes sense, or that broke something once: where a fuzzer starts. Zero
 /// after the last one.

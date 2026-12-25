@@ -66,6 +66,7 @@ const sources = [_][]const u8{
     "src/edit/compose.c",
     "src/edit/cursor.c",
     "src/edit/cursor_lines.c",
+    "src/edit/counted.c",
     "src/edit/cursors.c",
     "src/edit/editor.c",
     "src/edit/edits.c",

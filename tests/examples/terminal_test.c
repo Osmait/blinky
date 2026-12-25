@@ -308,9 +308,11 @@ static void a_letter_of_several_bytes_does_not_wait(void) {
         struct timespec start;
         struct timespec end;
         shown_forget();
+        // Its header is a private one of the system. NOLINTNEXTLINE(misc-include-cleaner)
         TEST_CHECK(clock_gettime(CLOCK_MONOTONIC, &start) == 0);
         TEST_CHECK(write(self.master, "\xC3\xA9", 2) == 2);
         TEST_CHECK(shows("\xC3\xA9"));
+        // NOLINTNEXTLINE(misc-include-cleaner): the same.
         TEST_CHECK(clock_gettime(CLOCK_MONOTONIC, &end) == 0);
         const int64_t took_us = (end.tv_sec - start.tv_sec) * 1000000 +
                                 (end.tv_nsec - start.tv_nsec) / 1000;

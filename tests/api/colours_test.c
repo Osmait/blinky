@@ -160,14 +160,17 @@ static uint32_t nested_write(char *text, uint32_t text_max, uint32_t depth_max) 
         } else {
             for (; node % 2U == 1 && node > 1; node /= 2U, depth -= 1) {
                 TEST_CHECK(size + 8U < text_max);
+                // The text has its size. NOLINTNEXTLINE(bugprone-not-null-terminated-result)
                 (void)memcpy(&text[size], "],\n", 3);
                 size += 3;
             }
             if (node == 1) return size;
+            // NOLINTNEXTLINE(bugprone-not-null-terminated-result): the same.
             (void)memcpy(&text[size], "},\n", 3);
             size += 3;
             node += 1;
         }
+        // NOLINTNEXTLINE(bugprone-not-null-terminated-result): the same.
         (void)memcpy(&text[size], node % 2U == 1 ? "[\n" : "{\n", 2);
         size += 2;
     }

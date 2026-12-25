@@ -102,6 +102,7 @@ static uint32_t command_add(
 static uint32_t text_long(char *text) {
     uint32_t bytes = 0;
     while (bytes + 10U < 2000U) {
+        // The text has its size. NOLINTNEXTLINE(bugprone-not-null-terminated-result)
         (void)memcpy(&text[bytes], bytes % 3U == 0 ? "ab\ncd efg\n" : "0123456789", 10);
         bytes += 10U;
     }

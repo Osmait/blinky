@@ -2310,6 +2310,7 @@ static void paste_clipboard(app *self) {
 static uint64_t vim_now(const app *self) {
     struct timespec now = {.tv_sec = 0};
     // Without a terminal each run is the same, however long it takes.
+    // Its header is a private one of the system. NOLINTNEXTLINE(misc-include-cleaner)
     if (self->is_terminal) (void)clock_gettime(CLOCK_MONOTONIC, &now);
     return ((uint64_t)now.tv_sec * 1000U) + ((uint64_t)now.tv_nsec / 1000000U);
 }
@@ -2993,7 +2994,9 @@ static void signal_resizes(int number) {
     // Whoever was stopped still finds its own `errno`, which POSIX lets a signal read and write.
     // NOLINTNEXTLINE(bugprone-signal-handler,cert-msc54*,cert-sig30*)
     const int error = errno;
-    (void)number;
+    // Some systems forget it each time. One that comes before this line is lost, and it changes
+    // nothing: nobody asks for the size until the byte below is there.
+    (void)signal(number, signal_resizes);
     (void)write(resized[1], "", 1); // If it is full, there is something to read already.
     errno = error;
 }
@@ -3009,11 +3012,7 @@ static void signals_take(void) {
         (void)fcntl(resized[index], F_SETFL, O_NONBLOCK);
         (void)fcntl(resized[index], F_SETFD, FD_CLOEXEC); // Not for the language server.
     }
-    // `signal` forgets it each time in some systems, and the next one could come before it is said
-    // again.
-    struct sigaction resizes = {.sa_handler = signal_resizes, .sa_flags = SA_RESTART};
-    (void)sigemptyset(&resizes.sa_mask);
-    (void)sigaction(SIGWINCH, &resizes, NULL);
+    (void)signal(SIGWINCH, signal_resizes);
 }
 
 // Whether the size changed since the last time.
@@ -3228,8 +3227,8 @@ static void server_open(app *self) {
     if (size < 0 || size >= (int)sizeof(file)) return;
     if (!server_address(file, address, sizeof(address))) return;
     folder_find(file, folder);
-    const uint64_t bytes = blk_text_end(blk_document_text(self->document)).byte;
-    if (!server_start_for(&help->link, &allocator, command, folder, bytes)) return;
+    const uint64_t text_bytes = blk_text_end(blk_document_text(self->document)).byte;
+    if (!server_start_for(&help->link, &allocator, command, folder, text_bytes)) return;
     blk_document_info info = {.size = sizeof(info)};
     (void)blk_document_info_get(self->document, &info);
     help->version = info.version;

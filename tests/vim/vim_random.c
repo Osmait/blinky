@@ -18,6 +18,8 @@
 #define PLENTY_BYTES (1U << 21U)
 #define KEYS_MAX 120U
 #define RANDOM_APP 15U // What `random_app` knows. The last ones go to the other window.
+#define RANDOM_KEYS (RANDOM_APP + 1U) // The first key. Between them is one step back and forward.
+#define RANDOM_MORE 255U // The next byte says which one it is, of this one and the ones after it.
 #define UNDO_MAX 20000U
 // The least room of one key that there is, and lines around it: some fit once, and some never.
 #define STARVED_WORK_BYTES (1U << 16U)
@@ -32,28 +34,27 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     "^", "$", "G", "gg", "H", "M", "L", "{", "}", "(", ")", "%", "ge", "f ", "Fa", "to", "T(", ";",
     ",", "1", "2", "3", "9", "d", "c", "y", ">", "lt", "=", "g~", "gu", "gU", "g?", "gJ", "J", "x",
     "X", "D", "C", "S", "s", "r", "R", "i", "a", "I", "A", "o", "O", "gi", "p", "P", "gp", "]p",
-    "u", "<C-r>", "U", ".", "v", "V", "<C-v>", "gv", "o", "O", "<Esc>", "<Esc>", "<Esc>", "<CR>",
-    "<BS>", "<C-w>", "<C-u>", "<C-d>", "<C-o>", "<C-i>", "<Tab>", "iw", "aw", "i(", "a{", "i\"",
-    "ip", "ap", "it", "is", "\"a", "\"A", "\"_", "\"+", "\"1", "qa", "q", "@a", "@@", "ma", "'a",
-    "`a", "``", "''", "/one<CR>", "?a<CR>", "/", ":", "n", "N", "*", "#", "gn", "&", "g&", "~",
-    "<C-a>", "<C-x>", "g<C-a>", "<C-e>", "<C-y>", "<C-f>", "<C-b>", "zz", "zt", "zb", "one ", "a(b",
-    "{", "}", "x\ty", "\xC3\xA9", "e\xCC\x81", "\xF0\x9F\x98\x80", "7", "-3", ":s/a/bb/<CR>",
-    ":%s/o/00/g<CR>", ":%s/\\n/,/<CR>", ":%s/\\(a\\)\\|b/\\1\\r/g<CR>", ":g/a/d<CR>",
-    ":g/one/t.<CR>", ":g/o/normal! Ax<CR>", ":v/a/s/$/;/<CR>", ":2,3m0<CR>", ":1,2t$<CR>",
-    ":sort<CR>", ":%j<CR>", ":normal! xp<CR>", ":%normal! Iab<CR>", ":s/a/b/|s//c/|p<CR>",
-    ":d|u<CR>", ":s/o/x/gc<CR>", ":%s/\\n\\{2,}/\\r/<CR>", ":%s/a\\_.\\{-}o/x/c<CR>",
-    ":%s/\\_s\\+/\\r/<CR>", "y", "n", ":<lt>,><CR>", ":%><CR>", ":undo<CR>", ":redo<CR>",
-    ":put a<CR>", ":y a|put!<CR>", ":set sw=3 et<CR>", ":set noet ts=4<CR>", ":set tw=20<CR>",
-    ":set ai<CR>", ":set nosi<CR>", ":set si<CR>", ":nmap Q ddp<CR>", "Q", ":imap jk <lt>Esc><CR>",
-    "jk", ":nmap QQ 3@a<CR>", "gcc", "gc", "ysiw)", "ds(", "cs({", "S]", "<C-r>a",
-    "<C-r>=", "<C-v>u00e9", "<C-t>", "<C-w>s", "ZZ", "gqip", "gq", "!", "\"ap", "\"Ayy", "dd", "yy",
-    "cc", "4ix<Esc>", "3ob<Esc>", "20@a", "<Del>", "<Left>", "<Right>", "<Up>", "<Down>", "<Home>",
-    "<End>", "<Insert>", "gj", "gk", "g$", "9gj", "\\", ":%s/\\n\\{3,}/\\r\\r/<CR>",
-    ":s/{\\_.\\{-}}/x/<CR>", ":%s/one/a/g<CR>", ":%s/a/one two three/g<CR>", ":set so=3<CR>", "[[",
-    "]]", ":set cb=unnamedplus<CR>", "<C-g>u", "<C-k>", "<C-v>", "\"*", "gw", "g@", "zf",
-    "r<C-v>065", "gR", ":g/\\n\\{2,}/s//-/<CR>", ":g/a\\_so/s//~/<CR>", "<C-r><C-o>\"",
-    "<C-r><C-p>0", "<C-r><C-r>a", ":s/<C-r><C-w>/x/<CR>", "/o/e<CR>", "/a\\n/e<CR>", "?o?s-1<CR>",
-    "/a/+1<CR>", "d//e<CR>"};
+    "u", "<C-r>", "U", ".", "v", "V", "<C-v>", "gv", "<Esc>", "<CR>", "<BS>", "<C-w>", "<C-u>",
+    "<C-d>", "<C-o>", "<C-i>", "<Tab>", "iw", "aw", "i(", "a{", "i\"", "ip", "ap", "it", "is",
+    "\"a", "\"A", "\"_", "\"+", "\"1", "qa", "q", "@a", "@@", "ma", "'a", "`a", "``", "''",
+    "/one<CR>", "?a<CR>", "/", ":", "n", "N", "*", "#", "gn", "&", "g&", "~", "<C-a>", "<C-x>",
+    "g<C-a>", "<C-e>", "<C-y>", "<C-f>", "<C-b>", "zz", "zt", "zb", "one ", "a(b", "x\ty",
+    "\xC3\xA9", "e\xCC\x81", "\xF0\x9F\x98\x80", "7", "-3", ":s/a/bb/<CR>", ":%s/o/00/g<CR>",
+    ":%s/\\n/,/<CR>", ":%s/\\(a\\)\\|b/\\1\\r/g<CR>", ":g/a/d<CR>", ":g/one/t.<CR>",
+    ":g/o/normal! Ax<CR>", ":v/a/s/$/;/<CR>", ":2,3m0<CR>", ":1,2t$<CR>", ":sort<CR>", ":%j<CR>",
+    ":normal! xp<CR>", ":%normal! Iab<CR>", ":s/a/b/|s//c/|p<CR>", ":d|u<CR>", ":s/o/x/gc<CR>",
+    ":%s/\\n\\{2,}/\\r/<CR>", ":%s/a\\_.\\{-}o/x/c<CR>", ":%s/\\_s\\+/\\r/<CR>", ":<lt>,><CR>",
+    ":%><CR>", ":undo<CR>", ":redo<CR>", ":put a<CR>", ":y a|put!<CR>", ":set sw=3 et<CR>",
+    ":set noet ts=4<CR>", ":set tw=20<CR>", ":set ai<CR>", ":set nosi<CR>", ":set si<CR>",
+    ":nmap Q ddp<CR>", "Q", ":imap jk <lt>Esc><CR>", "jk", ":nmap QQ 3@a<CR>", "gcc", "gc", "ysiw)",
+    "ds(", "cs({", "S]", "<C-r>a", "<C-r>=", "<C-v>u00e9", "<C-t>", "<C-w>s", "ZZ", "gqip", "gq",
+    "!", "\"ap", "\"Ayy", "dd", "yy", "cc", "4ix<Esc>", "3ob<Esc>", "20@a", "<Del>", "<Left>",
+    "<Right>", "<Up>", "<Down>", "<Home>", "<End>", "<Insert>", "gj", "gk", "g$", "9gj", "\\",
+    ":%s/\\n\\{3,}/\\r\\r/<CR>", ":s/{\\_.\\{-}}/x/<CR>", ":%s/one/a/g<CR>",
+    ":%s/a/one two three/g<CR>", ":set so=3<CR>", "[[", "]]", ":set cb=unnamedplus<CR>", "<C-g>u",
+    "<C-k>", "\"*", "gw", "g@", "zf", "r<C-v>065", "gR", ":g/\\n\\{2,}/s//-/<CR>",
+    ":g/a\\_so/s//~/<CR>", "<C-r><C-o>\"", "<C-r><C-p>0", "<C-r><C-r>a", ":s/<C-r><C-w>/x/<CR>",
+    "/o/e<CR>", "/a\\n/e<CR>", "?o?s-1<CR>", "/a/+1<CR>", "d//e<CR>"};
 
 static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
     "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",
@@ -415,6 +416,19 @@ static const blk_grammar *random_grammar(uint32_t choice) {
     return choice % 4U == 1U ? blk_grammar_ruby() : NULL;
 }
 
+#define RANDOM_COUNT (RANDOM_KEYS + (uint32_t)(sizeof(random_keys) / sizeof(random_keys[0])))
+_Static_assert(RANDOM_COUNT <= RANDOM_MORE + 256U, "two bytes say which one it is");
+
+/// What to do next: one of the app, a step, or a key from RANDOM_KEYS on.
+static uint32_t random_choice(const uint8_t *data, uint32_t size, uint32_t *at) {
+    uint32_t choice = data[*at];
+    if (choice == RANDOM_MORE && RANDOM_COUNT > RANDOM_MORE) {
+        *at += 1;
+        choice = *at < size ? RANDOM_MORE + (data[*at] % (RANDOM_COUNT - RANDOM_MORE)) : RANDOM_APP;
+    }
+    return choice < RANDOM_COUNT ? choice : RANDOM_APP;
+}
+
 /// The lines do not always fit in the room of a key. What is refused says so, no key ends the
 /// program, and the text is right.
 static void random_run_starved(const uint8_t *data, uint32_t size) {
@@ -437,15 +451,14 @@ static void random_run_starved(const uint8_t *data, uint32_t size) {
     vim_world_open(&world, piece, cursor, window);
     random_map(&world);
     vim_world_split(&world);
-    const uint32_t keys_count = sizeof(random_keys) / sizeof(random_keys[0]);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
-        const uint32_t key = data[at];
-        if (key < keys_count) {
-            const blk_result done = random_type(&world, random_keys[key]);
+        const uint32_t choice = random_choice(data, size, &at);
+        if (choice >= RANDOM_KEYS) {
+            const blk_result done = random_type(&world, random_keys[choice - RANDOM_KEYS]);
             const blk_vim_state state = vim_world_state(&world);
             TEST_CHECK(done != BLK_LIMIT_REACHED || state.message.text_bytes > 0);
-        } else if (key < keys_count + RANDOM_APP) {
-            random_app(&world, key - keys_count);
+        } else if (choice < RANDOM_APP) {
+            random_app(&world, choice);
         } else {
             random_step(&world);
         }
@@ -486,15 +499,14 @@ static void random_run_both(
     random_map(&plenty);
     vim_world_split(&little);
     vim_world_split(&plenty);
-    const uint32_t keys_count = sizeof(random_keys) / sizeof(random_keys[0]);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
-        const uint32_t key = data[at];
-        if (key < keys_count) {
-            (void)random_type(&little, random_keys[key]);
-            (void)random_type(&plenty, random_keys[key]);
-        } else if (key < keys_count + RANDOM_APP) {
-            random_app(&little, key - keys_count);
-            random_app(&plenty, key - keys_count);
+        const uint32_t choice = random_choice(data, size, &at);
+        if (choice >= RANDOM_KEYS) {
+            (void)random_type(&little, random_keys[choice - RANDOM_KEYS]);
+            (void)random_type(&plenty, random_keys[choice - RANDOM_KEYS]);
+        } else if (choice < RANDOM_APP) {
+            random_app(&little, choice);
+            random_app(&plenty, choice);
         } else {
             random_step(&little);
             random_step(&plenty);
@@ -555,16 +567,14 @@ static const random_session random_sessions[] = {
     {{VIM_RANDOM_STARVED, 20, 32}, {"j", "yy", "p", "u", "f ", "x", "<C-r>"}},
 };
 
-static uint8_t random_key_of(const char *name) {
+static uint32_t random_key_of(const char *name) {
     const uint32_t count = sizeof(random_keys) / sizeof(random_keys[0]);
     uint32_t found = count;
     for (uint32_t index = 0; index < count; index += 1) {
         if (strcmp(random_keys[index], name) == 0) found = index;
     }
     TEST_CHECK(found < count);
-    _Static_assert(sizeof(random_keys) / sizeof(random_keys[0]) + RANDOM_APP < 256U,
-        "one byte says which key it is");
-    return (uint8_t)found;
+    return RANDOM_KEYS + found;
 }
 
 uint32_t vim_random_session(uint32_t index, uint8_t *data, uint32_t size_max) {
@@ -574,7 +584,11 @@ uint32_t vim_random_session(uint32_t index, uint8_t *data, uint32_t size_max) {
     TEST_CHECK(size_max >= VIM_RANDOM_SESSION_BYTES);
     (void)memcpy(data, session->start, size);
     for (uint32_t key = 0; key < SESSION_KEYS_MAX && session->keys[key] != NULL; key += 1) {
-        data[size] = random_key_of(session->keys[key]);
+        const uint32_t choice = random_key_of(session->keys[key]);
+        data[size] = choice < RANDOM_MORE ? (uint8_t)choice : (uint8_t)RANDOM_MORE;
+        size += 1;
+        if (choice < RANDOM_MORE) continue;
+        data[size] = (uint8_t)(choice - RANDOM_MORE);
         size += 1;
     }
     return size;
