@@ -169,6 +169,7 @@ What nobody has recorded, and is not as Vim either:
   nothing of them is written. `!` opens the line of its command, and no command of the system is run.
 - `U` is one `u`: nobody keeps how the last line was before all of its changes.
 - A text that ends with an end of line has an empty line after it, as in Monaco: `G` goes there, and `yG` takes it too. Vim
-  does not count it.
+  does not count it. So `%`, and the commands of `:` that go over all the lines, take it as well: `:sort` puts that
+  empty line first, `:g/^$/d` and `:%j` take the last end of line away, and `:%s/^/# /` leaves a last line with `# `.
 - A key without a letter, as Backspace, is U+0080 and two letters in the register of a macro. Vim has the byte `0x80`,
   which is not UTF-8, so no text could have it. Putting a macro, changing it and taking it again works as in Vim.
