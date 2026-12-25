@@ -27,7 +27,7 @@ typedef struct bk_vim_option {
     bk_vim_text name; // The long one.
 } bk_vim_option;
 
-#define BK_VIM_OPTIONS_COUNT 45U
+#define BK_VIM_OPTIONS_COUNT 46U
 
 bk_vim_option bk_vim_option_at(uint32_t place);
 

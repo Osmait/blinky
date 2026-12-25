@@ -135,6 +135,7 @@ typedef struct bk_vim_options {
     bool starts_line;
     bool shows_command;
     bool shift_round;
+    bool smart_tab; // `'smarttab'`: in the indentation, Tab and Backspace go by `'shiftwidth'`.
     bool surround_vim;
     bool tilde_operator;
     bool global_default;

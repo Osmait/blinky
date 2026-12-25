@@ -330,6 +330,35 @@ static void an_indentation_that_nobody_typed_does_not_stay(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `'smarttab'`, as in Neovim, which has it on from the start.
+static void in_the_indentation_a_tab_is_a_shiftwidth(void) {
+    static const char eight[] = "        ab";
+    static const typed_case cases[] = {
+        {eight, ":set sta sw=4 et<CR>8li<BS><Esc>", "    ab", 3},
+        {eight, ":set sta sw=4 et<CR>7li<BS><Esc>", "     ab", 3},
+        {eight, ":set sta sw=4 et<CR>8li<C-h><Esc>", "    ab", 3},
+        {eight, ":set sta sw=4 sts=2 et<CR>8li<BS><Esc>", "    ab", 3},
+        {eight, ":set sta sw=4 sts=2 et<CR>8li<Tab><Esc>", "            ab", 11},
+        {eight, ":set sta sw=0 ts=4 et<CR>8li<BS><Esc>", "    ab", 3},
+        {eight, ":set nosta sw=4 et<CR>8li<BS><Esc>", "       ab", 6},
+        {eight, ":set sw=4 et<CR>8li<BS><Esc>", "       ab", 6},
+        {"ab", ":set sta sw=4 et<CR>i<Tab><Esc>", "    ab", 3},
+        {"ab", ":set nosmarttab sw=4 et<CR>i<Tab><Esc>", "        ab", 7},
+        {"ab", ":set nosta sta sw=4 et<CR>i<Tab><Esc>", "    ab", 3},
+        {"ab", ":set sta sw=4 noet<CR>i<Tab><Esc>", "    ab", 3},
+        {"ab", ":set sta sw=4 noet<CR>i<Tab><Tab><Esc>", "\tab", 0},
+        {"ab", ":set sta sw=4 noet<CR>i<Tab><Tab><Tab><Esc>", "\t    ab", 4},
+        {"   ab", ":set sta noet<CR>3li<Tab>x<Esc>", "   \txab", 4},
+        {"   ab", ":set sta sw=4 noet<CR>3li<Tab>x<Esc>", "    xab", 4},
+        {"\t\tab", ":set sta sw=4 noet<CR>2li<BS>x<Esc>", "\t    xab", 5},
+        // After a letter it is `'softtabstop'`, or `'tabstop'`.
+        {"ab", ":set sta sw=4 et<CR>A<Tab>x<Esc>", "ab      x", 8},
+        {"x       ab", ":set sta sw=4 sts=2 et<CR>8li<BS><Esc>", "x     ab", 5},
+        {"x       ab", ":set sta sw=4 et<CR>8li<BS><Esc>", "x      ab", 6},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
@@ -338,6 +367,7 @@ int main(void) {
         TEST_CASE(after_one_command_the_insert_goes_on_where_it_ended),
         TEST_CASE(after_ctrl_o_a_dot_is_a_command),
         TEST_CASE(ctrl_d_after_a_zero_takes_all_the_indentation),
-        TEST_CASE(an_indentation_that_nobody_typed_does_not_stay)};
+        TEST_CASE(an_indentation_that_nobody_typed_does_not_stay),
+        TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

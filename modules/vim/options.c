@@ -39,6 +39,7 @@ enum {
     OPTION_REPORT,
     OPTION_SHOW_COMMAND,
     OPTION_SHIFT_ROUND,
+    OPTION_SMART_TAB,
     OPTION_UNDO_LEVELS,
     OPTION_SURROUND_STYLE,
     OPTION_TILDE_OPERATOR,
@@ -94,6 +95,7 @@ static const options_known options_table[] = {
     [OPTION_REPORT] = {"report", "", BK_VIM_OPTION_NUMBER, false},
     [OPTION_SHOW_COMMAND] = {"showcmd", "sc", BK_VIM_OPTION_IS, false},
     [OPTION_SHIFT_ROUND] = {"shiftround", "sr", BK_VIM_OPTION_IS, false},
+    [OPTION_SMART_TAB] = {"smarttab", "sta", BK_VIM_OPTION_IS, false},
     [OPTION_UNDO_LEVELS] = {"undolevels", "ul", BK_VIM_OPTION_NUMBER, false},
     [OPTION_SURROUND_STYLE] = {"surroundstyle", "", BK_VIM_OPTION_TEXT, false},
     [OPTION_TILDE_OPERATOR] = {"tildeop", "top", BK_VIM_OPTION_IS, false},
@@ -235,6 +237,8 @@ static bool *options_is(const options_place *from, uint32_t place) {
         return &from->all->shows_command;
     case OPTION_SHIFT_ROUND:
         return &from->all->shift_round;
+    case OPTION_SMART_TAB:
+        return &from->all->smart_tab;
     case OPTION_TILDE_OPERATOR:
         return &from->all->tilde_operator;
     case OPTION_GLOBAL_DEFAULT:

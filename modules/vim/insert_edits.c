@@ -101,14 +101,20 @@ static bool insert_edits_give_back(bk_vim_window *window) {
     return bk_vim_replaced_back(window, window->cursor - (at.column - before));
 }
 
-static uint32_t insert_edits_soft_tab(const bk_vim_window *window) {
+/// The step of Tab and Backspace, or zero for a tab as it is and for one letter.
+static uint32_t insert_edits_step(const bk_vim_window *window, bk_vim_place at) {
     const int32_t size = window->buffer->options.soft_tab;
+    const uint32_t width = bk_vim_shift_width(window);
     BK_ASSERT(size <= UINT16_MAX);
-    BK_ASSERT(window->buffer != NULL);
-    return size < 0 ? bk_vim_shift_width(window) : (uint32_t)size;
+    BK_ASSERT(width > 0);
+    if (window->vim->options.smart_tab && bk_vim_first_letter(window, at.row) >= at.column) {
+        return width;
+    }
+    return size < 0 ? width : (uint32_t)size;
 }
 
-/// `'softtabstop'`: Backspace goes to the stop before, and writes spaces if a tab was wider.
+/// `'softtabstop'` and `'smarttab'`: Backspace goes to the stop before, and writes spaces if a tab
+/// was wider.
 static bool insert_edits_soft_back(bk_vim_window *window, bk_vim_place at, uint32_t soft) {
     bk_vim_near line = bk_vim_near_open(window, at.row);
     const uint32_t tab_size = bk_vim_tab_size(window);
@@ -154,7 +160,7 @@ static bool insert_edits_backspace(bk_vim_window *window) {
     if (at.column == 0) return insert_edits_join(window, at.row);
     bk_vim_near line = bk_vim_near_open(window, at.row);
     BK_ASSERT(at.column <= line.size);
-    const uint32_t soft = insert_edits_soft_tab(window);
+    const uint32_t soft = insert_edits_step(window, at);
     if (soft > 0 && bk_vim_near_is_blank(&line, at.column - 1U)) {
         return insert_edits_soft_back(window, at, soft);
     }
@@ -231,12 +237,14 @@ static bool insert_edits_enter(bk_vim_window *window) {
 }
 
 static bool insert_edits_tab(bk_vim_window *window) {
-    const uint32_t soft = insert_edits_soft_tab(window);
-    const bool expands = window->buffer->options.expands_tab;
-    if (!expands && soft == 0) return bk_vim_insert_put(window, BK_VIM_TEXT("\t"));
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    bk_vim_near line = bk_vim_near_open(window, at.row);
+    const uint32_t soft = insert_edits_step(window, at);
     const uint32_t tab_size = bk_vim_tab_size(window);
+    const bool expands = window->buffer->options.expands_tab;
+    // A step that is a tab, and that is not of `'softtabstop'`, does not take the spaces before it.
+    const bool is_tab = soft == 0 || (soft == tab_size && window->buffer->options.soft_tab == 0);
+    if (!expands && is_tab) return bk_vim_insert_put(window, BK_VIM_TEXT("\t"));
+    bk_vim_near line = bk_vim_near_open(window, at.row);
     const uint32_t column = bk_vim_near_columns(&line, at.column, tab_size);
     const uint32_t step = soft > 0 ? soft : tab_size;
     const uint32_t target = column + step - (column % step);
