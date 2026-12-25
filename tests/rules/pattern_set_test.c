@@ -87,6 +87,42 @@ static void the_other_cases_come_too(void) {
     }
 }
 
+// Whether a set of one letter, alone or with another one, has a letter after its cases came.
+static void cases_have(uint32_t letter, uint32_t other, bool is_unicode, bool is_there) {
+    for (uint32_t more = 0; more < 2U; more += 1) {
+        bk_set_draft draft;
+        bk_set_draft unused;
+        drafts_open(&draft, &unused);
+        bk_set_draft_add(&draft, letter, letter);
+        if (more > 0) bk_set_draft_add(&draft, 1, 1);
+        bk_set_draft_add_cases(&draft, is_unicode);
+        TEST_CHECK(draft_has(&draft, letter));
+        TEST_CHECK(draft_has(&draft, other) == is_there);
+    }
+    TEST_CHECK(bk_set_letters_are_same(letter, other, is_unicode) == is_there);
+}
+
+// What V8 answers for each pair, in both directions. With `u` all of them are the same one.
+static void without_u_capitals_are_compared(void) {
+    static const struct {
+        uint32_t letter;
+        uint32_t other;
+        bool is_same; // Without `u`.
+    } pairs[] = {{'K', 'k', true}, {0x3B2, 0x3D0, true}, {0xB5, 0x3BC, true}, {0x3C2, 0x3C3, true},
+        {0x1FBE, 0x399, true}, {0x1E60, 0x1E9B, true}, {'k', 0x212A, false}, {'s', 0x17F, false},
+        {0xDF, 0x1E9E, false}, {0x1F80, 0x1F88, false},
+        // Their capitals are three letters, and two.
+        {0x390, 0x1FD3, false}, {0x3B0, 0x1FE3, false}, {0xFB05, 0xFB06, false},
+        // Two units each, and half a letter has no other case.
+        {0x10400, 0x10428, false}, {0x1E900, 0x1E922, false}};
+    for (uint32_t index = 0; index < sizeof(pairs) / sizeof(pairs[0]); index += 1) {
+        cases_have(pairs[index].letter, pairs[index].other, false, pairs[index].is_same);
+        cases_have(pairs[index].other, pairs[index].letter, false, pairs[index].is_same);
+        cases_have(pairs[index].letter, pairs[index].other, true, true);
+        cases_have(pairs[index].other, pairs[index].letter, true, true);
+    }
+}
+
 static void names_are_found(void) {
     bk_set_draft draft;
     bk_set_draft other;
@@ -214,6 +250,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(ranges_in_any_order_are_a_set),
         TEST_CASE(the_other_cases_come_too),
+        TEST_CASE(without_u_capitals_are_compared),
         TEST_CASE(names_are_found),
         TEST_CASE(properties_are_the_ones_of_the_files),
         TEST_CASE(a_letter_may_have_many_scripts),

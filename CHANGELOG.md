@@ -452,6 +452,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   then there was nothing left to accept. It is painted whole there, and in Monaco without those blanks.
 - `blk_symbols_mark` takes as long as there are symbols and problems, also when one problem covers all the file, as
   some tools give. With 16,000 functions it took 57 ms, and now 0.8.
+- A pattern with `BLK_PATTERN_IGNORES_CASE` and without `BLK_PATTERN_UNICODE` takes the same letters as equal as
+  JavaScript does. U+0390 and U+1FD3, U+03B0 and U+1FE3, and U+FB05 and U+FB06 were the same one, and so were the
+  capitals and the small letters outside of the BMP, as the ones of Deseret. Find always has both flags, so nothing
+  changes there.
 
 ## 0.8: language servers
 

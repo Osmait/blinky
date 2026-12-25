@@ -249,16 +249,21 @@ bool bk_set_draft_add_property(bk_set_draft *draft, const uint8_t *name, uint32_
 }
 
 // Without the flag `u`, JavaScript compares capitals and not folds. These letters are their own
-// capital, or have one that is two letters, so they are alone.
+// capital, or have one that is more than one letter, so they are alone. So are the ones of two
+// units: it looks at each half, and none has another case.
 static bool letter_is_alone(uint32_t letter) {
     BK_ASSERT(letter <= BK_PATTERN_POINT_MAX);
     if (letter < 0x17F) return false;
+    if (letter > UINT16_MAX) return true;
     if (letter == 0x17F || letter == 0x3F4 || letter == 0x1E9E) return true;
     if (letter == 0x2126 || letter == 0x212A || letter == 0x212B) return true;
     if (letter >= 0x1F80 && letter <= 0x1FAF) return true;
-    static const uint16_t others[] = {0x1FB3, 0x1FBC, 0x1FC3, 0x1FCC, 0x1FF3, 0x1FFC};
+    static const uint16_t others[] = {0x390, 0x3B0, 0x1FB3, 0x1FBC, 0x1FC3, 0x1FCC, 0x1FD3, 0x1FE3,
+        0x1FF3, 0x1FFC, 0xFB05, 0xFB06};
     for (uint32_t index = 0; index < sizeof(others) / sizeof(others[0]); index += 1) {
-        BK_ASSERT(others[index] > 0x1FAF);
+        // Only what was not answered before.
+        BK_ASSERT(others[index] > 0x17F);
+        BK_ASSERT(others[index] < 0x1F80 || others[index] > 0x1FAF);
         if (letter == others[index]) return true;
     }
     return false;
