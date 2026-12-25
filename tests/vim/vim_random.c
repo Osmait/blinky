@@ -2,6 +2,7 @@
 
 #define BLK_UNSTABLE
 #include "blinky.h"
+#include "blinky_grammars.h"
 #include "blinky_vim.h"
 
 #include "test.h"
@@ -38,14 +39,16 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     ":sort<CR>", ":%j<CR>", ":normal! xp<CR>", ":%normal! Iab<CR>", ":s/a/b/|s//c/|p<CR>",
     ":d|u<CR>", ":s/o/x/gc<CR>", "y", "n", ":<lt>,><CR>", ":%><CR>", ":undo<CR>", ":redo<CR>",
     ":put a<CR>", ":y a|put!<CR>", ":set sw=3 et<CR>", ":set noet ts=4<CR>", ":set tw=20<CR>",
-    ":set ai<CR>", ":nmap Q ddp<CR>", "Q", ":imap jk <lt>Esc><CR>", "jk", ":nmap QQ 3@a<CR>", "gcc",
-    "gc", "ysiw)", "ds(", "cs({", "S]", "<C-r>a", "<C-r>=", "<C-v>u00e9", "<C-t>", "<C-w>s", "ZZ",
-    "gqip", "gq", "!", "\"ap", "\"Ayy", "dd", "yy", "cc", "4ix<Esc>", "3ob<Esc>", "20@a", "<Del>",
-    "<Left>", "<Right>", "<Up>", "<Down>", "<Home>", "<End>", "<Insert>"};
+    ":set ai<CR>", ":set nosi<CR>", ":set si<CR>", ":nmap Q ddp<CR>", "Q", ":imap jk <lt>Esc><CR>",
+    "jk", ":nmap QQ 3@a<CR>", "gcc", "gc", "ysiw)", "ds(", "cs({", "S]", "<C-r>a",
+    "<C-r>=", "<C-v>u00e9", "<C-t>", "<C-w>s", "ZZ", "gqip", "gq", "!", "\"ap", "\"Ayy", "dd", "yy",
+    "cc", "4ix<Esc>", "3ob<Esc>", "20@a", "<Del>", "<Left>", "<Right>", "<Up>", "<Down>", "<Home>",
+    "<End>", "<Insert>"};
 
-static const char *const random_texts[] = {"", "one", "one two\n  three (a b)\n\nfour",
-    "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7", "\xC3\xA9one e\xCC\x81 \xF0\x9F\x98\x80\nab\nabab",
-    "<p>one <b>a</b></p>\n\n\n  o o o\n", "one a b\none b a\nb a one\na\no\n"};
+static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
+    "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",
+    "\xC3\xA9one e\xCC\x81 \xF0\x9F\x98\x80\nab\nabab", "<p>one <b>a</b></p>\n\n\n  o o o\n",
+    "one a b\none b a\nb a one\na\no\n"};
 
 /// What an app maps, as the engine has no keys of its own for them.
 static const char *const random_maps[] = {"nmap gcc <Plug>(comment-line)",
@@ -272,6 +275,12 @@ static uint32_t random_long_text(char *text, uint32_t text_max, const uint8_t *d
     return size + (uint32_t)sizeof(last) - 1U;
 }
 
+/// The language of the editor, which says how new lines are indented. NULL half of the times.
+static const blk_grammar *random_grammar(uint32_t choice) {
+    if (choice % 4U == 0) return blk_grammar_cpp();
+    return choice % 4U == 1U ? blk_grammar_ruby() : NULL;
+}
+
 /// The lines do not always fit in the room of a key. What is refused says so, no key ends the
 /// program, and the text is right.
 static void random_run_starved(const uint8_t *data, uint32_t size) {
@@ -279,7 +288,9 @@ static void random_run_starved(const uint8_t *data, uint32_t size) {
     static char now[TEXT_MAX * 2U];
     const blk_piece piece = {
         .text = (const uint8_t *)text, .text_bytes = random_long_text(text, sizeof(text), data)};
-    vim_world_size window = {.document_bytes = PLENTY_BYTES, .work_bytes = STARVED_WORK_BYTES};
+    vim_world_size window = {.document_bytes = PLENTY_BYTES,
+        .work_bytes = STARVED_WORK_BYTES,
+        .grammar = random_grammar(data[1])};
     if (data[2] % 4U == 0) {
         window.columns = 10U + data[2];
         window.rows = 1U + (data[2] / 4U % 8U);
@@ -319,7 +330,8 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
     }
     const blk_piece text = vim_piece(
         random_texts[data[0] % (sizeof(random_texts) / sizeof(random_texts[0]))]);
-    vim_world_size window = {.document_bytes = (uint32_t)text.text_bytes + (data[1] * 8U)};
+    vim_world_size window = {.document_bytes = (uint32_t)text.text_bytes + (data[1] * 8U),
+        .grammar = random_grammar(data[1])};
     if (data[2] % 2U != 0) {
         window.columns = 1U + (data[2] / 16U);
         window.rows = 1U + (data[2] / 2U % 8U);

@@ -28,6 +28,12 @@ typedef struct bk_indent_plan {
 /// the ask has the need, unless the command goes without them.
 bk_indent_plan bk_indent_enter(bk_editor *editor, const bk_moves *moves, bk_selection range);
 
+/// The width of the indentation that Enter gives to the line that would start at a spot, for who
+/// writes it without a command. Between two brackets it is the one of the bracket that closes, as
+/// there is one line break. `BK_NOTHING_TO_DO` if the language says nothing, or a line is too long.
+bk_result bk_indent_new_line(
+    bk_editor *editor, bk_spot spot, bool is_without_tokens, uint32_t *width);
+
 /// What typing a letter does to the indentation of its line, as `AutoIndentOperation`.
 typedef struct bk_indent_typing {
     bk_selection range; // From the start of the line to the end of the selection.

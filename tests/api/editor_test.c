@@ -949,6 +949,103 @@ static void the_word_at_a_place(void) {
     world_close(&self);
 }
 
+typedef struct ruled {
+    world world;
+    blk_languages *languages;
+} ruled;
+
+static void ruled_open(ruled *self, const blk_grammar *grammar, const char *text) {
+    world_open(&self->world, text);
+    const blk_allocator allocator = app_allocator(&self->world.memory);
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &self->languages) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self->world.editor, self->languages, 0) == BLK_OK);
+}
+
+static void ruled_close(ruled *self) {
+    TEST_CHECK(blk_editor_language_set(self->world.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    blk_languages_destroy(self->languages);
+    world_close(&self->world);
+}
+
+static uint32_t new_line_at(const world *self, uint64_t place) {
+    uint32_t columns = 1000;
+    const blk_result result = blk_editor_new_line_indent(self->editor, place, 0, &columns);
+    TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
+    TEST_CHECK((result == BLK_OK) == (columns != 1000));
+    return columns;
+}
+
+static void the_indentation_of_a_new_line(void) {
+    ruled self;
+    ruled_open(&self, blk_grammar_python(), "def f(x):\n    y = [x]\n    if y:\n");
+    TEST_CHECK(new_line_at(&self.world, 9) == 4);
+    TEST_CHECK(new_line_at(&self.world, 21) == 1000); // Python says nothing of it.
+    TEST_CHECK(new_line_at(&self.world, 31) == 8);
+    text_is(&self.world, "def f(x):\n    y = [x]\n    if y:\n");
+    uint32_t columns = 1000;
+    blk_editor *editor = self.world.editor;
+    TEST_CHECK(blk_editor_new_line_indent(editor, 99, 0, &columns) == BLK_INVALID);
+    TEST_CHECK(blk_editor_new_line_indent(editor, 9, 1, &columns) == BLK_INVALID);
+    // An app that wants no rules has none.
+    const blk_editor_settings keeps = {
+        .size = sizeof(keeps), .tab_size = 4, .auto_indent = BLK_INDENT_KEEP};
+    TEST_CHECK(blk_editor_settings_set(editor, &keeps) == BLK_OK);
+    TEST_CHECK(new_line_at(&self.world, 9) == 1000 && columns == 1000);
+    ruled_close(&self);
+    world plain;
+    world_open(&plain, "def f(x):");
+    TEST_CHECK(new_line_at(&plain, 9) == 1000);
+    world_close(&plain);
+}
+
+// What Enter writes at a place is what the function said. False if it said nothing.
+static bool new_line_is_as_enter(const blk_grammar *grammar, const char *text, uint64_t place) {
+    ruled self;
+    ruled_open(&self, grammar, text);
+    const blk_text *after = blk_document_text(self.world.document);
+    const uint64_t lines_before = blk_text_end(after).line;
+    const uint32_t columns = new_line_at(&self.world, place);
+    const blk_selection at = {.anchor = place, .cursor = place};
+    TEST_CHECK(blk_editor_select(self.world.editor, &at, 1, NULL) == BLK_OK);
+    TEST_CHECK(run_with(&self.world, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "\n") == BLK_OK);
+    after = blk_document_text(self.world.document);
+    uint8_t bytes[256];
+    uint64_t got = 0;
+    TEST_CHECK(blk_text_read(after, 0, bytes, sizeof(bytes), &got) == BLK_OK);
+    // With two line breaks, it is the last line.
+    const uint64_t lines = blk_text_end(after).line - lines_before;
+    TEST_CHECK(lines == 1 || lines == 2);
+    uint64_t start = place + 1U;
+    while (lines == 2 && bytes[start] != '\n') start += 1;
+    if (lines == 2) start += 1;
+    uint32_t written = 0;
+    while (start + written < got && bytes[start + written] == ' ') written += 1;
+    // The blanks that were after the place may stay after the indentation.
+    uint32_t blanks = 0;
+    while (text[place + blanks] == ' ') blanks += 1;
+    const bool is_ruled = columns != 1000;
+    TEST_CHECK(!is_ruled || columns == written || columns + blanks == written);
+    ruled_close(&self);
+    return is_ruled;
+}
+
+static void a_new_line_is_as_enter(void) {
+    static const char script[] = "function f(a) {\n    if (a) {\n        g({});\n    }\n"
+                                 "    /** x */\n    for (;;)\n        h([a, 1]);\n\n}\n";
+    static const char ruby[] = "class A\n    def f(x)\n        if x\n            y\n"
+                               "        else\n        end\n    end\nend\n";
+    uint32_t ruled_places = 0;
+    for (uint64_t place = 0; place < sizeof(script); place += 1) {
+        ruled_places += new_line_is_as_enter(blk_grammar_typescript(), script, place) ? 1U : 0U;
+    }
+    TEST_CHECK(ruled_places == 14);
+    ruled_places = 0;
+    for (uint64_t place = 0; place < sizeof(ruby); place += 1) {
+        ruled_places += new_line_is_as_enter(blk_grammar_ruby(), ruby, place) ? 1U : 0U;
+    }
+    TEST_CHECK(ruled_places > 60);
+}
+
 // Up to the first `z`.
 static uint64_t word_without_z(void *context, const uint8_t *text, uint64_t text_bytes) {
     *(uint32_t *)context += 1U;
@@ -1224,6 +1321,8 @@ int main(void) {
         TEST_CASE(small_commands),
         TEST_CASE(linked_ranges),
         TEST_CASE(the_word_at_a_place),
+        TEST_CASE(the_indentation_of_a_new_line),
+        TEST_CASE(a_new_line_is_as_enter),
         TEST_CASE(cursors_and_paste),
         TEST_CASE(settings_of_the_app),
         TEST_CASE(wrong_options_are_invalid),

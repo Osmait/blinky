@@ -7,6 +7,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex.h"
+#include "vim/indents.h"
 #include "vim/insert_parts.h"
 #include "vim/kept.h"
 #include "vim/key.h"
@@ -70,14 +71,7 @@ bool bk_vim_insert_open_rows(bk_vim_window *window, bk_vim_insert_kind kind, uin
     return true;
 }
 
-static bk_vim_text insert_whole_indent(const bk_vim_window *window, uint32_t row) {
-    BK_ASSERT(row <= bk_vim_row_last(window));
-    BK_ASSERT(window->buffer->options.indents);
-    return bk_vim_insert_indent(
-        window, (bk_vim_place){.row = row, .column = bk_vim_line_size(window, row)});
-}
-
-/// A line break with the indentation of a line, where it ends.
+/// A line break with its indentation, where a line ends.
 static bool insert_new_line(bk_vim_window *window, uint32_t row) {
     const uint32_t at = bk_vim_line_end(window, row);
     BK_ASSERT(window->change_depth > 0);
@@ -85,7 +79,8 @@ static bool insert_new_line(bk_vim_window *window, uint32_t row) {
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_build_letter(&build, '\n');
     if (window->buffer->options.indents) {
-        bk_vim_build_add(&build, insert_whole_indent(window, row));
+        const bk_vim_place end = {.row = row, .column = bk_vim_line_size(window, row)};
+        bk_vim_build_add(&build, bk_vim_indent_break(window, end));
     }
     const bk_vim_text text = bk_vim_build_text(&build);
     if (!bk_vim_change(window, at, at, text)) return false;
@@ -103,7 +98,7 @@ bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t coun
         const uint32_t start = bk_vim_line_start(window, row);
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
         if (window->buffer->options.indents) {
-            bk_vim_build_add(&build, insert_whole_indent(window, row));
+            bk_vim_build_add(&build, bk_vim_indent_above(window, row));
         }
         const uint32_t size = build.size;
         bk_vim_build_letter(&build, '\n');

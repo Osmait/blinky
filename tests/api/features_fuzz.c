@@ -214,6 +214,12 @@ static void act_ask(world *self) {
         TEST_CHECK(range.start <= place && place <= range.end);
     }
     if (blk_editor_block(self->editor, place, &range) == BLK_OK) range_check(self, range);
+    uint32_t columns = 0;
+    const uint32_t how = (take(self) % 2U) * BLK_HOW_WITHOUT_TOKENS;
+    const blk_result asked = blk_editor_new_line_indent(self->editor, place, how, &columns);
+    TEST_CHECK(asked == BLK_OK || asked == BLK_NOTHING_TO_DO || asked == BLK_NEEDS_TOKENS ||
+               asked == BLK_INVALID);
+    TEST_CHECK(how == 0 || asked != BLK_NEEDS_TOKENS);
     blk_hint_place hint = {.size = sizeof(hint)};
     if (blk_editor_hint_place(self->editor, place, &hint) == BLK_OK) {
         range_check(self, (blk_range){.start = hint.start, .end = hint.end});

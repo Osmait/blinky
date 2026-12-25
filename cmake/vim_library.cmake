@@ -16,6 +16,7 @@ set(vim_sources
   modules/vim/follow.c
   modules/vim/global.c
   modules/vim/histories.c
+  modules/vim/indents.c
   modules/vim/insert.c
   modules/vim/insert_block.c
   modules/vim/insert_edits.c

@@ -184,8 +184,16 @@ pub const Vim = struct {
     fn window_of(vim: *Vim, model: *Model) ?u32 {
         if (model.vim_window != 0) return model.vim_window;
         const result = c.blk_vim_window_open(vim.engine, model.document, model.editor, model.view, &model.vim_window);
-        if (result != c.BLK_OK) model.vim_window = 0;
-        return if (result == c.BLK_OK) model.vim_window else null;
+        if (result != c.BLK_OK) {
+            model.vim_window = 0;
+            return null;
+        }
+        // Tab, `>` and a new line write what the file already has.
+        var room: [64]u8 = undefined;
+        const spaces = if (model.uses_tabs) "noet" else "et";
+        const line = std.fmt.bufPrint(&room, "setlocal ts={d} sw=0 sts=-1 {s}", .{ model.tab_size, spaces }) catch unreachable;
+        std.debug.assert(c.blk_vim_command(vim.engine, model.vim_window, piece_of(line), 0) == c.BLK_OK);
+        return model.vim_window;
     }
 
     /// Before the file closes, or the keys are the usual ones again.

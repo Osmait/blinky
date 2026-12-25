@@ -35,6 +35,11 @@ Versions 0.x may break the API. Each one says how to move to it.
   changes, and reserving `missing_bytes` once is enough. With 400,000 matches it took seven tries.
 - A command that replaces a little in each of many places asks for much less memory, and so do its undo and its redo: a
   word in 100,000 lines asked for 416 MB, and asks for 116. In 800,000 lines it was refused, and now 1,700,000 fit.
+- `blk_editor_new_line_indent` says how many columns of indentation a line has if a line break goes in at a place, by the
+  rules of the language. It changes nothing. It is for who writes the line itself.
+- In Vim, Enter, `o` and `O` indent by the rules of the language of the editor, and a bracket that closes goes back to the
+  indentation of the line that opened it. `'smartindent'` is on for that, and `:set nosmartindent` turns it off. An editor
+  without a language is as before. An app should say to each window the tabs of its file: `setlocal ts=4 sw=0 sts=-1 et`.
 - `blk_grammars_of_file` gives only the grammars that a file needs, before any is loaded: its own one, and the ones that go
   inside of it. Loading them takes less than a millisecond for most languages, and all of them took 53. Both examples use it,
   and the one of the terminal opens 3 MB of text in 6 ms, where it took 46.

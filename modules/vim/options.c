@@ -58,6 +58,7 @@ enum {
     OPTION_SOFT_TAB,
     OPTION_EXPAND_TAB,
     OPTION_AUTO_INDENT,
+    OPTION_SMART_INDENT,
     OPTION_KEYWORDS,
     OPTION_FILE_TYPE,
     OPTION_COMMENT,
@@ -112,6 +113,7 @@ static const options_known options_table[] = {
     [OPTION_SOFT_TAB] = {"softtabstop", "sts", BK_VIM_OPTION_NUMBER, false},
     [OPTION_EXPAND_TAB] = {"expandtab", "et", BK_VIM_OPTION_IS, false},
     [OPTION_AUTO_INDENT] = {"autoindent", "ai", BK_VIM_OPTION_IS, false},
+    [OPTION_SMART_INDENT] = {"smartindent", "si", BK_VIM_OPTION_IS, false},
     [OPTION_KEYWORDS] = {"iskeyword", "isk", BK_VIM_OPTION_TEXT, false},
     [OPTION_FILE_TYPE] = {"filetype", "ft", BK_VIM_OPTION_TEXT, true},
     [OPTION_COMMENT] = {"commentstring", "cms", BK_VIM_OPTION_TEXT, false},
@@ -145,8 +147,11 @@ static bk_vim_options options_first(void) {
 }
 
 static bk_vim_buffer_options options_first_buffer(void) {
-    const bk_vim_buffer_options first = {
-        .tab_size = 8, .shift_width = 8, .indents = true, .keywords = bk_vim_keywords_usual()};
+    const bk_vim_buffer_options first = {.tab_size = 8,
+        .shift_width = 8,
+        .indents = true,
+        .indents_smartly = true,
+        .keywords = bk_vim_keywords_usual()};
     BK_ASSERT(first.tab_size > 0);
     BK_ASSERT(first.keywords_text[0] == 0);
     return first;
@@ -244,6 +249,8 @@ static bool *options_is(const options_place *from, uint32_t place) {
         return &from->window->shows_cursor_line;
     case OPTION_EXPAND_TAB:
         return &from->buffer->expands_tab;
+    case OPTION_SMART_INDENT:
+        return &from->buffer->indents_smartly;
     default:
         break;
     }

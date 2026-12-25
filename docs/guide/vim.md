@@ -82,6 +82,13 @@ static void app_after(app *self) {
 An answer may come later, as the one of a clipboard that has to be asked for. Until then the keys wait, and
 `blk_vim_escape` forgets the request.
 
+## Indentation
+
+A new line of Insert mode, `o` and `O` have the indentation that the language of the editor says, the one of
+`blk_editor_new_line_indent`. `:set nosmartindent` leaves only the one of the line before. A
+bracket that closes goes back to where its line was opened, if that is not more than 5,000 lines before. The module does not know the tabs of
+a file: an app says them when it opens the window, with `blk_vim_command` and a line as `setlocal ts=4 sw=0 sts=-1 et`.
+
 ## Keys
 
 `blk_vim_key` takes one key as the keyboard gives it: the letter that it writes, or a `BLK_VIM_KEY_...`, with its modifiers.

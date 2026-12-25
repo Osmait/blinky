@@ -7,6 +7,7 @@
 #include "base/utf8.h"
 
 #include "vim/edits.h"
+#include "vim/indents.h"
 #include "vim/insert.h"
 #include "vim/kept.h"
 #include "vim/key.h"
@@ -208,7 +209,7 @@ static bool insert_edits_enter(bk_vim_window *window) {
     const bool indents = window->buffer->options.indents;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_build_letter(&build, '\n');
-    if (indents) bk_vim_build_add(&build, bk_vim_insert_indent(window, at));
+    if (indents) bk_vim_build_add(&build, bk_vim_indent_break(window, at));
     const bk_vim_text text = bk_vim_build_text(&build);
     uint32_t start = window->cursor;
     uint32_t end = window->cursor;
@@ -425,15 +426,33 @@ static bool insert_edits_is_do(uint32_t key) {
     return is_found;
 }
 
+/// A letter, and with it the indentation of its line, if it closes a bracket.
+static bool insert_edits_letter(bk_vim_window *window, uint32_t letter) {
+    BK_ASSERT(bk_vim_key_is_letter(letter));
+    BK_ASSERT(window->change_depth > 0);
+    uint8_t bytes[4];
+    const bk_vim_text text = {.bytes = bytes, .size = bk_utf8_write(letter, bytes)};
+    const bool is_plain = window->mode == BK_VIM_INSERT && window->insert.block_count == 0;
+    uint32_t columns = 0;
+    if (!is_plain || !bk_vim_indent_closes(window, letter, &columns)) {
+        return bk_vim_insert_put(window, text);
+    }
+    const uint32_t start = window->cursor - bk_vim_place_of(window, window->cursor).column;
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_indent_write(window, &build, columns);
+    bk_vim_build_add(&build, text);
+    const bk_vim_text whole = bk_vim_build_text(&build);
+    window->insert.indent_row = BK_VIM_NOWHERE;
+    return insert_edits_one(window, start, window->cursor, whole, start + whole.size);
+}
+
 bool bk_vim_insert_act(bk_vim_window *window, uint32_t typed, bool *is_known) {
     BK_ASSERT(!window->insert.is_literal);
     BK_ASSERT(!window->insert.is_register);
     *is_known = true;
     if (bk_vim_key_is_letter(typed)) {
         bk_vim_insert_record(window, typed);
-        uint8_t bytes[4];
-        const uint32_t size = bk_utf8_write(typed, bytes);
-        return bk_vim_insert_put(window, (bk_vim_text){.bytes = bytes, .size = size});
+        return insert_edits_letter(window, typed);
     }
     const uint32_t key = insert_edits_same_key(typed);
     if (insert_edits_is_do(key)) {

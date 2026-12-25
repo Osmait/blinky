@@ -55,6 +55,12 @@ static void world_view(vim_world *self, vim_world_size size) {
     TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
 }
 
+static void world_language(vim_world *self, const blk_grammar *grammar) {
+    const blk_allocator allocator = app_allocator(&self->memory);
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &self->languages) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self->editor, self->languages, 0) == BLK_OK);
+}
+
 void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_size size) {
     *self = (vim_world){.time = 1000};
     const blk_document_options document = {.size = sizeof(document),
@@ -89,6 +95,7 @@ void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
     const blk_selection at = {.anchor = cursor, .cursor = cursor};
     TEST_CHECK(blk_editor_select(self->editor, &at, 1, NULL) == BLK_OK);
+    if (size.grammar != NULL) world_language(self, size.grammar);
     if (size.rows > 0) world_view(self, size);
     const blk_vim_options options = {.size = sizeof(options),
         .work_bytes_max = size.work_bytes > 0 ? size.work_bytes : 1U << 19U,
@@ -115,6 +122,7 @@ void vim_world_close(vim_world *self) {
     blk_vim_destroy(self->vim);
     if (self->view != NULL) blk_view_destroy(self->view);
     blk_editor_destroy(self->editor);
+    if (self->languages != NULL) blk_languages_destroy(self->languages);
     TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
     TEST_CHECK(self->memory.alive == 0);
 }

@@ -2,7 +2,7 @@
 if(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(vim_fuzz tests/vim/vim_fuzz.c tests/vim/vim_random.c tests/vim/vim_world.c
     tests/text/app.c)
-  target_link_libraries(vim_fuzz PRIVATE blinky_vim)
+  target_link_libraries(vim_fuzz PRIVATE blinky_vim blinky_grammars)
 elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   function(blinky_vim_test name)
     blinky_test(${name} ${ARGN})
@@ -11,9 +11,13 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   endfunction()
   blinky_vim_test(vim_module_test tests/vim/module_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test(vim_full_test tests/vim/vim_full_test.c tests/vim/vim_world.c tests/text/app.c)
+  blinky_vim_test(vim_indent_test tests/vim/vim_indent_test.c tests/vim/vim_world.c
+    tests/text/app.c)
+  target_link_libraries(vim_indent_test PRIVATE blinky_grammars)
   blinky_vim_test(vim_near_test tests/vim/near_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test(vim_random_test tests/vim/vim_random_test.c tests/vim/vim_random.c
     tests/vim/vim_world.c tests/text/app.c)
+  target_link_libraries(vim_random_test PRIVATE blinky_grammars)
   blinky_vim_test(vim_room_test tests/vim/vim_room_test.c tests/vim/vim_world.c tests/text/app.c)
 
   # What Neovim did, in parts that run at the same time.

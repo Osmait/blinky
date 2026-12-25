@@ -2,9 +2,11 @@
 
 #include "base/assert.h"
 #include "base/bytes.h"
+#include "base/result.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/brackets.h"
+#include "edit/colours.h"
 #include "edit/columns.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
@@ -760,7 +762,8 @@ static bool indent_plan_is_same(const bk_indent_plan *one, const bk_indent_plan 
            one->after == other->after && one->lines == other->lines && one->bytes == other->bytes;
 }
 
-static void indent_enter_into(
+// False if the language says nothing: the indentation is the one of the line.
+static bool indent_enter_into(
     bk_editor *editor, const bk_moves *moves, bk_selection range, bk_indent_plan *plan) {
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
     BK_ASSERT(moves->reader != NULL);
@@ -774,28 +777,57 @@ static void indent_enter_into(
         .after = BK_AFTER_END,
     };
     const bk_indent_level level = editor->settings.auto_indent;
-    if (level == BK_LEVEL_NONE) return;
+    if (level == BK_LEVEL_NONE) return false;
     const uint32_t blank = indent_blank(editor, moves, first.line);
     plan->width = indent_space_of(
         editor, moves, first.line, blank < first.column ? blank : first.column)
                       .indent;
-    if (level == BK_LEVEL_KEEP || editor->language == BK_INDEX_NONE) return;
+    if (level == BK_LEVEL_KEEP || editor->language == BK_INDEX_NONE) return false;
     bk_indent_plan ruled = *plan;
-    if (!indent_by_rules(editor, moves, first, last, &ruled) && level == BK_LEVEL_FULL) {
-        (void)indent_by_indents(editor, moves, first, last, &ruled);
+    bool is_ruled = indent_by_rules(editor, moves, first, last, &ruled);
+    if (!is_ruled && level == BK_LEVEL_FULL) {
+        is_ruled = indent_by_indents(editor, moves, first, last, &ruled);
     }
     // `isCheapToTokenize`: a line that Monaco would not colour keeps its indentation. Its tokens
     // are asked for only when the rules say something else.
-    if (indent_plan_is_same(&ruled, plan)) return;
-    if (bk_tokens_ask_ready(&editor->ask, first.line.at)) *plan = ruled;
+    if (indent_plan_is_same(&ruled, plan)) return is_ruled;
+    if (!bk_tokens_ask_ready(&editor->ask, first.line.at)) return false;
+    *plan = ruled;
+    return true;
 }
 
 bk_indent_plan bk_indent_enter(bk_editor *editor, const bk_moves *moves, bk_selection range) {
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
     BK_ASSERT(moves->reader != NULL);
     bk_indent_plan plan;
-    indent_enter_into(editor, moves, range, &plan);
+    (void)indent_enter_into(editor, moves, range, &plan);
     return plan;
+}
+
+bk_result bk_indent_new_line(
+    bk_editor *editor, bk_spot spot, bool is_without_tokens, uint32_t *width) {
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    BK_ASSERT(spot.column <= bk_moves_line_bytes(&moves, spot.line));
+    BK_ASSERT(width != NULL);
+    const bool has_colours = editor->tokens.source == BK_TOKENS_COLOURS;
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens,
+        .document = editor->document,
+        .is_without_tokens = is_without_tokens,
+        .lines = has_colours ? editor->tokens.colours->limits.command_lines : 0};
+    bk_indent_plan plan;
+    const bk_selection range = {.anchor = spot, .place = spot};
+    const bool is_ruled = indent_enter_into(editor, &moves, range, &plan);
+    const bk_tokens_ask asked = editor->ask;
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
+    if (asked.has_need) {
+        editor->need = asked.need;
+        editor->need_version = editor->document->version;
+        return BK_NEEDS_TOKENS;
+    }
+    if (!is_ruled) return BK_NOTHING_TO_DO;
+    *width = plan.second != BK_INDEX_NONE ? plan.second : plan.width;
+    return BK_OK;
 }
 
 // The texts around a typed letter, as `getIndentActionForType` matches them.

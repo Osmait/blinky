@@ -17,7 +17,8 @@ typedef struct vim_world {
     app_memory memory;
     blk_document *document;
     blk_editor *editor;
-    blk_view *view; // NULL if it has no size.
+    blk_view *view;           // NULL if it has no size.
+    blk_languages *languages; // NULL if it has no language.
     blk_vim *vim;
     uint32_t window;
     uint64_t time;
@@ -32,9 +33,10 @@ typedef struct vim_world {
 typedef struct vim_world_size {
     uint32_t columns;
     uint32_t rows;
-    uint32_t document_bytes; // The limit of the document. Zero is a usual one.
-    uint32_t undo_steps;     // The same.
-    uint32_t work_bytes;     // The room of one key. The same.
+    uint32_t document_bytes;    // The limit of the document. Zero is a usual one.
+    uint32_t undo_steps;        // The same.
+    uint32_t work_bytes;        // The room of one key. The same.
+    const blk_grammar *grammar; // The language of the editor, or NULL.
 } vim_world_size;
 
 void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_size size);

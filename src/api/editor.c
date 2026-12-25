@@ -16,6 +16,7 @@
 #include "edit/closing.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/indent.h"
 #include "edit/links.h"
 #include "edit/occurrences.h"
 #include "edit/paste.h"
@@ -675,6 +676,22 @@ blk_result blk_editor_word(blk_editor *editor, uint64_t place, blk_range *word) 
     BK_ASSERT(found.start < found.end);
     const uint64_t line = place - spot.column;
     *word = (blk_range){.start = line + found.start, .end = line + found.end};
+    return BLK_OK;
+}
+
+blk_result blk_editor_new_line_indent(
+    blk_editor *editor, uint64_t place, uint32_t flags, uint32_t *columns) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(columns != NULL);
+    if ((flags & ~BLK_HOW_WITHOUT_TOKENS) != 0) return BLK_INVALID;
+    const bk_reader reader = bk_document_reader(self->editor.document);
+    bk_spot spot = {.line = {0}, .column = 0};
+    if (!spot_of(&reader, place, &spot)) return BLK_INVALID;
+    uint32_t width = 0;
+    const bool is_without = (flags & BLK_HOW_WITHOUT_TOKENS) != 0;
+    const bk_result result = bk_indent_new_line(&self->editor, spot, is_without, &width);
+    if (result != BK_OK) return bk_api_result(result);
+    *columns = width;
     return BLK_OK;
 }
 

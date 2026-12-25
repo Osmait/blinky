@@ -759,6 +759,20 @@ test "with the keys of Vim, letters are commands until one inserts" {
     try expect_text(model, "const one = 1;!\nconst four = 2;!\nconst three = 3;!\n");
 }
 
+test "a new line of Vim has the indentation of the language and of the file" {
+    var own: Project = undefined;
+    try open_with_vim(&own, &.{.{ "one.py", "def one():\n  a\n  b\n" }});
+    defer own.close();
+    const model = own.stage.model;
+    try std.testing.expectEqual(2, model.tab_size);
+    try type_keys(&own.stage, "jjoif a:");
+    try own.stage.press("enter");
+    try type_keys(&own.stage, "b");
+    try own.stage.press("escape");
+    try type_keys(&own.stage, ">>");
+    try expect_text(model, "def one():\n  a\n  b\n  if a:\n      b\n");
+}
+
 test "Vim goes with the clipboard, the folds, the files and the find of the window" {
     var own: Project = undefined;
     try open_with_vim(&own, &.{ .{ "one.zig", "fn a() void {\n    b();\n}\nlast\n" }, .{ "two.txt", "two\n" } });

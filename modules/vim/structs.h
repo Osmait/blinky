@@ -83,6 +83,7 @@ typedef struct bk_vim_buffer_options {
     uint32_t text_width;
     bool expands_tab;
     bool indents;
+    bool indents_smartly; // `'smartindent'`: by the rules of the language of the editor.
     bk_vim_keywords keywords;
     uint8_t keywords_text[BK_VIM_NAME_BYTES * 2U];
     uint8_t file_type[BK_VIM_NAME_BYTES];
