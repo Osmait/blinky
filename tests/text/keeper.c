@@ -35,7 +35,7 @@ static blk_result keeper_fits(void *context, const blk_edit *edits, uint32_t cou
 }
 
 static uint32_t keeper_add(
-    void *context, uint64_t start, uint64_t end, uint64_t written_bytes, bool starts) {
+    void *context, uint64_t start, uint64_t end, uint64_t written_bytes, uint32_t starts) {
     keeper *self = context;
     TEST_CHECK(self->changes_count < KEEPER_CHANGES_MAX);
     const uint32_t removed_bytes = (uint32_t)(end - start);
@@ -47,7 +47,7 @@ static uint32_t keeper_add(
         .removed = keeper_copy(self, (uint32_t)start, removed_bytes)};
     self->changes_count += 1;
     self->count += removed_bytes + (uint32_t)written_bytes;
-    self->starts += starts ? 1U : 0U;
+    self->starts += starts;
     return before;
 }
 

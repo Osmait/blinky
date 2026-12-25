@@ -32,7 +32,7 @@ typedef struct bk_author {
     /// answers what the count was: it goes up by the bytes that go out and the ones that come in.
     /// `starts`: undo may be asked to come back to here.
     uint32_t (*change)(
-        void *context, uint64_t start, uint64_t end, uint64_t written_bytes, bool starts);
+        void *context, uint64_t start, uint64_t end, uint64_t written_bytes, uint32_t starts);
     /// Takes back what this person did from one count to another, or does it again, with commands
     /// `of_others`. A step may take several calls, and all of it is done in the last one, or
     /// nothing if that one is refused. `missing_bytes` is for the document to grow.

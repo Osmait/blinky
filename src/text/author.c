@@ -92,7 +92,7 @@ bool bk_author_change(
     BK_ASSERT(size <= UINT32_MAX);
     const bool is_new = bk_author_records(document, (opened.flags & BK_RECORD_OPENS) == 0) > 0;
     const uint32_t first = author->change(
-        author->context, edit->start, edit->end, written_bytes, is_new);
+        author->context, edit->start, edit->end, written_bytes, is_new ? 1U : 0U);
     BK_ASSERT(first <= UINT32_MAX - size);
     const uint32_t content_before = document->content;
     document->content = bk_document_content_next(document);
