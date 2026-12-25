@@ -332,6 +332,20 @@ static void client_event_clear(blk_lsp_event *event, uint32_t kind) {
     BK_ASSERT(event->request == 0);
 }
 
+// The number of an answer. Some servers write it as a text, though it was not one.
+static bool client_id(const bk_json *json, uint32_t id, int64_t *number) {
+    BK_ASSERT(json != NULL);
+    BK_ASSERT(number != NULL);
+    if (!bk_json_is(json, id, BK_JSON_STRING)) return bk_json_integer(json, id, number);
+    const bk_json_node *text = &json->nodes[id];
+    bk_json_node node = {.start = 0};
+    bk_json inside = {.text = &json->text[text->start],
+        .nodes = &node,
+        .text_bytes = text->count,
+        .nodes_max = 1};
+    return bk_json_read(&inside) == BK_JSON_OK && bk_json_integer(&inside, 0, number);
+}
+
 // The request that waits for `number`, or false. It does not wait any more.
 static bool client_take(bk_lsp_client *self, int64_t number, bk_lsp_request *request) {
     BK_ASSERT(request != NULL);
@@ -430,7 +444,7 @@ static bool client_answered(bk_lsp_client *self, uint32_t id, blk_lsp_event *eve
     int64_t number = 0;
     bk_lsp_request request = {.number = 0};
     BK_ASSERT(event != NULL);
-    if (!bk_json_integer(&self->json, id, &number)) return false;
+    if (!client_id(&self->json, id, &number)) return false;
     if (!client_take(self, number, &request)) return false;
     self->answered = request.number;
     client_event(event, BLK_LSP_ANSWERED, &request);
@@ -553,9 +567,8 @@ static bool client_message(bk_lsp_client *self, blk_lsp_event *event) {
     const uint32_t id = bk_json_member(json, 0, "id");
     if (!bk_json_is(json, name, BK_JSON_STRING)) {
         client_event_clear(event, BLK_LSP_SKIPPED);
-        // Without a number, or with one of nobody.
-        if (!bk_json_is(json, id, BK_JSON_NUMBER)) return true;
-        return client_answered(self, id, event);
+        // One that somebody cancelled is not for the app. What has no number is.
+        return client_answered(self, id, event) || !bk_json_is(json, id, BK_JSON_NUMBER);
     }
     const blk_piece text = client_text(json, name);
     const uint32_t method = bk_lsp_method_find(text.text, (uint32_t)text.text_bytes);
@@ -596,7 +609,7 @@ static void client_unread(
     }
     int64_t number = 0;
     bk_lsp_request request = {.number = 0};
-    if (!bk_json_integer(&json, 0, &number) || !client_take(self, number, &request)) return;
+    if (!client_id(&json, 0, &number) || !client_take(self, number, &request)) return;
     client_event(event, BLK_LSP_FAILED, &request);
     event->code = code;
     event->is_own_code = 1;

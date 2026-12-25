@@ -207,6 +207,7 @@ static void the_server_tells(void) {
     TEST_CHECK(piece_is(event.message, "rust-analyzer/status") && event.value != BLK_LSP_NONE);
     event = server_event(&world);
     TEST_CHECK(event.method == BLK_LSP_TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS);
+    TEST_CHECK(piece_is(event.message, "textDocument/publishDiagnostics"));
     // These say nothing.
     server_say(&world, "{'a':");
     server_say(&world, "[]");
@@ -443,6 +444,40 @@ static void lost_once(void) {
     }
 }
 
+// Some servers write the number of a request in another way. It has an answer all the same.
+static void other_ways_to_write_a_number(void) {
+    // What is before and after the number.
+    static const char *const ids[][2] = {{"", ""}, {"", ".0"}, {"'", "'"}, {"'", ".0'"}};
+    static const char *const nobody[][2] = {
+        {"'x", "'"}, {"'", ".5'"}, {"[", "]"}, {"{'id':", "}"}, {"'{", "}'"}, {"'0", "'"}};
+    server_open(&world, 4096, 0);
+    server_start(&world, "{'hoverProvider':true}");
+    static char body[5000];
+    // One that comes whole, and one that is too long.
+    for (uint32_t row = 0; row < 8; row += 1) {
+        uint32_t request = 0;
+        const blk_piece params = {.text = NULL};
+        TEST_CHECK(
+            blk_lsp_ask(world.lsp, BLK_LSP_TEXT_DOCUMENT_HOVER, params, 7, &request) == BLK_OK);
+        server_expect(&world, "textDocument/hover");
+        for (uint32_t index = 0; index < sizeof(nobody) / sizeof(nobody[0]); index += 1) {
+            (void)snprintf(body, sizeof(body), "{'id':%s%u%s,'result':null}", nobody[index][0],
+                request, nobody[index][1]);
+            server_say(&world, body);
+            TEST_CHECK(server_event(&world).kind == BLK_LSP_SKIPPED);
+        }
+        server_say(&world, "{'id':'','result':null}");
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_SKIPPED);
+        (void)snprintf(body, sizeof(body), "{'id':%s%u%s,'result':'%0*u'}", ids[row % 4U][0],
+            request, ids[row % 4U][1], row < 4U ? 1 : 4500, 0U);
+        server_say(&world, body);
+        const blk_lsp_event event = server_event(&world);
+        TEST_CHECK(event.kind == (row < 4U ? BLK_LSP_ANSWERED : BLK_LSP_FAILED));
+        TEST_CHECK(event.request == request && event.tag == 7);
+    }
+    server_close(&world);
+}
+
 // Each request has one event at the end, also when the server is stopped on purpose.
 static void stopped(void) {
     for (uint32_t kind = 0; kind < 2; kind += 1) {
@@ -609,6 +644,7 @@ int main(void) {
         TEST_CASE(whose_code),
         TEST_CASE(lost),
         TEST_CASE(lost_once),
+        TEST_CASE(other_ways_to_write_a_number),
         TEST_CASE(stopped),
         TEST_CASE(stopped_for_good),
         TEST_CASE(stopped_with_all_in_use),

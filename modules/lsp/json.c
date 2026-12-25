@@ -380,8 +380,14 @@ bool bk_json_integer(const bk_json *self, uint32_t node, int64_t *value) {
     // The smallest one has no positive one.
     const uint64_t limit = (uint64_t)INT64_MAX + (is_negative ? 1U : 0U);
     uint64_t sum = 0;
+    bool is_after_point = false;
     for (uint32_t at = is_negative ? 1U : 0U; at < count; at += 1) {
-        if (text[at] < '0' || text[at] > '9') return false;
+        if (is_after_point && text[at] == '0') continue;
+        if (!is_after_point && text[at] == '.') {
+            is_after_point = true;
+            continue;
+        }
+        if (is_after_point || text[at] < '0' || text[at] > '9') return false;
         const uint32_t digit = text[at] - (uint32_t)'0';
         if (sum > (limit - digit) / 10U) return false;
         sum = (sum * 10U) + digit;

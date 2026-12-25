@@ -170,6 +170,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Language servers: `is_old` of a `blk_lsp_file_edit` is 1 if the text changed after the server was asked, also when its
   answer has no versions. A rename in one file went to the wrong letters of another one that somebody was writing in. The
   problems of a text that still waits to be sent are old too.
+- Language servers: a whole number may have a point and zeros after it, as `2.0`, and the number of an answer may be a
+  text, as `"2"`. Some servers write them so, and their answers were lost without a word: the request waited for ever,
+  and the edits and problems were left out.
 - The terminal example accepts a proposal with all its other edits. With more than 16 it left all of them out without a word.
 - The document of each address that a server says is found without comparing it with all the others. To read a rename of
   2,500 files with 256 documents open took hundreds of milliseconds, and takes one or two.

@@ -61,5 +61,5 @@ bool bk_json_is(const bk_json *self, uint32_t node, bk_json_kind kind);
 /// Whether a node is a string with this text.
 bool bk_json_is_text(const bk_json *self, uint32_t node, const char *text);
 
-/// A whole number that fits. False for anything else.
+/// A whole number that fits, also with a point and only zeros after it. False for anything else.
 bool bk_json_integer(const bk_json *self, uint32_t node, int64_t *value);
