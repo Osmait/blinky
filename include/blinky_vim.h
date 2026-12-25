@@ -313,7 +313,8 @@ blk_result blk_vim_register_get(blk_vim *vim, uint32_t name, blk_piece *text, ui
 
 // A capital letter adds to it. `"` is the register `0`, and `p` puts it, as `setreg` of Vim does.
 // `+` and `*` only keep it here: nobody asks the clipboard. A `\r\n` is one line break in those
-// two, and in the others a `\r` stays, as it is Enter in a macro.
+// two, and in the others a `\r` stays, as it is Enter in a macro. `text` may be the one that
+// `blk_vim_register_get` gave, or a part of it.
 blk_result blk_vim_register_set(blk_vim *vim, uint32_t name, blk_piece text, uint32_t text_kind);
 
 // The value of an option as `:set` says it: `1`, `4`, `unnamedplus`. It is good until the next

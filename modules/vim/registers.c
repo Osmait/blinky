@@ -53,19 +53,41 @@ bool bk_vim_register_read(
     return true;
 }
 
-/// Takes the text of a register out, and moves the ones after it.
-static void registers_empty(bk_vim_registers *registers, uint32_t place) {
-    BK_ASSERT(place < BK_VIM_REGISTERS);
-    const uint32_t first = registers->all[place].first;
-    const uint32_t size = registers->all[place].size;
-    registers->all[place] = (bk_vim_register){0};
+/// Which register a text is inside of, or BK_VIM_NOWHERE. An app may give back what it was given.
+static uint32_t registers_owner(const bk_vim_registers *registers, bk_vim_text text) {
+    const uintptr_t start = (uintptr_t)text.bytes;
+    const uintptr_t room = (uintptr_t)registers->bytes;
+    BK_ASSERT(registers->used <= registers->room);
+    if (text.size == 0 || start < room || start >= room + registers->used) return BK_VIM_NOWHERE;
+    for (uint32_t place = 0; place < BK_VIM_REGISTERS; place += 1) {
+        const bk_vim_register *own = &registers->all[place];
+        if (start < room + own->first || own->size < text.size) continue;
+        if (start - room - own->first <= own->size - text.size) return place;
+    }
+    return BK_VIM_NOWHERE;
+}
+
+/// Takes the first bytes of a register out, and moves what is after them.
+static void registers_cut(bk_vim_registers *registers, uint32_t place, uint32_t size) {
+    bk_vim_register *cut = &registers->all[place];
+    BK_ASSERT(size <= cut->size);
+    BK_ASSERT(cut->first + cut->size <= registers->used);
     if (size == 0) return;
+    const uint32_t first = cut->first;
     const uint32_t after = registers->used - first - size;
     bk_memory_move(registers->bytes + first, registers->bytes + first + size, after);
     registers->used -= size;
+    cut->size -= size;
     for (uint32_t index = 0; index < BK_VIM_REGISTERS; index += 1) {
         if (registers->all[index].first > first) registers->all[index].first -= size;
     }
+}
+
+/// Takes the text of a register out, and moves the ones after it.
+static void registers_empty(bk_vim_registers *registers, uint32_t place) {
+    BK_ASSERT(place < BK_VIM_REGISTERS);
+    registers_cut(registers, place, registers->all[place].size);
+    registers->all[place] = (bk_vim_register){0};
     BK_ASSERT(registers->used <= registers->room);
 }
 
@@ -73,8 +95,9 @@ static void registers_empty(bk_vim_registers *registers, uint32_t place) {
 typedef struct registers_targets {
     uint32_t places[TARGETS_MAX];
     uint32_t count;
-    bool shifts; // `"1` to `"8` go first to the next one, and `"9` goes away.
-    bool adds;   // To what the first one has.
+    bool shifts;    // `"1` to `"8` go first to the next one, and `"9` goes away.
+    bool adds;      // To what the first one has.
+    uint32_t owner; // The register that the text is inside of, which stays, or BK_VIM_NOWHERE.
 } registers_targets;
 
 static void registers_target(registers_targets *targets, uint32_t place) {
@@ -106,6 +129,7 @@ static bool registers_is_written(const registers_targets *targets, uint32_t plac
 static bool registers_may_go(const registers_targets *targets, uint32_t place) {
     BK_ASSERT(targets->count > 0);
     BK_ASSERT(place < BK_VIM_REGISTERS);
+    if (place == targets->owner) return false;
     return place >= DELETES_OLD_FIRST && place < LETTERS_FIRST && targets->places[0] != place;
 }
 
@@ -182,10 +206,9 @@ static void registers_to_end(bk_vim_registers *registers, uint32_t place) {
     BK_ASSERT(registers->all[place].first >= first || size == 0);
 }
 
-/// Lines and letters together are lines.
+/// Lines and letters together are lines. The register is after all the others.
 static void registers_append(
     bk_vim_registers *registers, uint32_t place, const bk_vim_register_text *text) {
-    registers_to_end(registers, place);
     bk_vim_register *own = &registers->all[place];
     const bool is_lines = own->kind == BK_VIM_LINES || text->kind == BK_VIM_LINES;
     uint8_t *to = registers->bytes + own->first;
@@ -213,12 +236,58 @@ static void registers_append(
     BK_ASSERT(registers->used <= registers->room);
 }
 
+/// A register keeps only a part of what it had, which goes to its end.
+static void registers_keep_part(
+    bk_vim_registers *registers, uint32_t place, const bk_vim_register_text *text) {
+    bk_vim_register *own = &registers->all[place];
+    const uint32_t before = own->size - text->text.size;
+    BK_ASSERT(text->text.size > 0);
+    BK_ASSERT(text->text.size <= own->size);
+    bk_memory_move(registers->bytes + own->first + before, text->text.bytes, text->text.size);
+    registers_cut(registers, place, before);
+    own->kind = text->kind;
+    own->width = text->width;
+}
+
+/// Writes in all of the places, once there is room.
+static void registers_fill(bk_vim_registers *registers, const registers_targets *targets,
+    bk_vim_register_text text, uint32_t at) {
+    BK_ASSERT(targets->count > 0);
+    BK_ASSERT(targets->count <= TARGETS_MAX);
+    // The one that grows is the last, so that it is at the end the next time too.
+    for (uint32_t index = targets->count; index > 0; index -= 1) {
+        const uint32_t place = targets->places[index - 1U];
+        const bool is_added = index == 1 && targets->adds;
+        if (is_added) registers_to_end(registers, place);
+        // The register that it comes from may have moved.
+        if (targets->owner != BK_VIM_NOWHERE) {
+            text.text.bytes = registers->bytes + registers->all[targets->owner].first + at;
+        }
+        if (is_added) {
+            registers_append(registers, place, &text);
+        } else {
+            registers_put(registers, place, &text);
+        }
+    }
+}
+
 /// Writes all of them, or none if there is no room.
-static bool registers_write(bk_vim_registers *registers, const registers_targets *targets,
-    const bk_vim_register_text *text) {
+static bool registers_write(
+    bk_vim_registers *registers, registers_targets *targets, const bk_vim_register_text *text) {
     const uint64_t more = ((uint64_t)text->text.size * targets->count) +
                           (targets->adds ? BREAKS_ADDED : 0U);
     BK_ASSERT(text->text.bytes != NULL || text->text.size == 0);
+    uint32_t at = 0; // In the register that it comes from.
+    targets->owner = registers_owner(registers, text->text);
+    if (targets->owner != BK_VIM_NOWHERE) {
+        BK_ASSERT(targets->count == 1); // It comes from the app.
+        BK_ASSERT(!targets->shifts);
+        at = (uint32_t)(text->text.bytes - registers->bytes) - registers->all[targets->owner].first;
+        if (targets->owner == targets->places[0] && !targets->adds) {
+            registers_keep_part(registers, targets->owner, text);
+            return true;
+        }
+    }
     if (!registers_fits(registers, targets, more)) return false;
     if (targets->shifts) registers_shift(registers);
     for (uint32_t index = targets->adds ? 1U : 0U; index < targets->count; index += 1) {
@@ -228,15 +297,7 @@ static bool registers_write(bk_vim_registers *registers, const registers_targets
         if (more <= registers->room - registers->used) break;
         if (registers_may_go(targets, oldest - 1U)) registers_empty(registers, oldest - 1U);
     }
-    // The one that grows is the last, so that it is at the end the next time too.
-    for (uint32_t index = targets->count; index > 0; index -= 1) {
-        const uint32_t place = targets->places[index - 1U];
-        if (index == 1 && targets->adds) {
-            registers_append(registers, place, text);
-        } else {
-            registers_put(registers, place, text);
-        }
-    }
+    registers_fill(registers, targets, *text, at);
     BK_ASSERT(registers->used <= registers->room);
     return true;
 }

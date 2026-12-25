@@ -925,6 +925,103 @@ static void a_key_that_does_not_exist_is_refused(void) {
     }
 }
 
+enum { COPIED = 5, COPIED_BYTES = 24 };
+
+/// The registers of the copies, in the order that they have in the room.
+static const char copied_names[] = "a+b*c";
+
+static void check_copied(vim_world *world, char texts[COPIED][COPIED_BYTES]) {
+    for (uint32_t index = 0; index < COPIED; index += 1) {
+        blk_piece text = {0};
+        uint32_t kind = 0;
+        const blk_result got = blk_vim_register_get(
+            world->vim, (uint32_t)copied_names[index], &text, &kind);
+        TEST_CHECK(got == (texts[index][0] == 0 ? BLK_NOTHING_TO_DO : BLK_OK));
+        TEST_CHECK(is_text(text, texts[index]));
+    }
+}
+
+/// The text that `blk_vim_register_get` gives is of the room of all of them, which moves.
+static void a_register_goes_to_another_one(void) {
+    vim_world world;
+    open_text(&world, "one");
+    TEST_CHECK(
+        blk_vim_register_set(world.vim, '+', vim_piece("old text"), BLK_VIM_CHARS) == BLK_OK);
+    TEST_CHECK(
+        blk_vim_register_set(world.vim, 'a', vim_piece("hello world"), BLK_VIM_CHARS) == BLK_OK);
+    blk_piece text = {0};
+    uint32_t kind = 0;
+    TEST_CHECK(blk_vim_register_get(world.vim, 'a', &text, &kind) == BLK_OK);
+    TEST_CHECK(blk_vim_register_set(world.vim, '+', text, kind) == BLK_OK);
+    TEST_CHECK(blk_vim_register_get(world.vim, '+', &text, &kind) == BLK_OK);
+    TEST_CHECK(is_text(text, "hello world"));
+    TEST_CHECK(blk_vim_register_get(world.vim, 'a', &text, &kind) == BLK_OK);
+    TEST_CHECK(is_text(text, "hello world"));
+    vim_world_close(&world);
+}
+
+/// Any part of any register to any other one, or to itself, against a list of texts.
+static void the_registers_are_as_a_list_of_texts(void) {
+    test_random random = {.state = 242};
+    vim_world world;
+    char texts[COPIED][COPIED_BYTES] = {{0}};
+    open_text(&world, "one");
+    for (uint32_t step = 0; step < 4000; step += 1) {
+        const uint32_t to = test_random_next(&random) % COPIED;
+        const uint32_t from = test_random_next(&random) % COPIED;
+        const uint32_t name = (uint32_t)copied_names[to];
+        char now[COPIED_BYTES] = {0};
+        blk_piece text = {0};
+        uint32_t kind = 0;
+        if (test_random_next(&random) % 3U == 0) {
+            (void)snprintf(now, sizeof(now), "%.*s", (int)(test_random_next(&random) % 20U),
+                "abcdefghijklmnopqrstuv");
+            text = vim_piece(now);
+        } else if (blk_vim_register_get(world.vim, (uint32_t)copied_names[from], &text, &kind) ==
+                   BLK_OK) {
+            const uint32_t skip = test_random_next(&random) % (uint32_t)(text.text_bytes + 1U);
+            text.text += skip;
+            text.text_bytes -= skip;
+            text.text_bytes -= test_random_next(&random) % (uint32_t)(text.text_bytes + 1U);
+            (void)memcpy(now, texts[from] + skip, (size_t)text.text_bytes);
+        }
+        // Half of the times it goes after what a letter has.
+        const size_t had = strlen(texts[to]);
+        const bool is_added = to % 2U == 0 && test_random_next(&random) % 2U == 0 &&
+                              had + strlen(now) < sizeof(now);
+        const uint32_t place = is_added ? name - 'a' + 'A' : name;
+        TEST_CHECK(blk_vim_register_set(world.vim, place, text, BLK_VIM_CHARS) == BLK_OK);
+        (void)memcpy(texts[to] + (is_added ? had : 0U), now, sizeof(now) - (is_added ? had : 0U));
+        check_copied(&world, texts);
+    }
+    vim_world_close(&world);
+}
+
+/// The oldest deletes give their room, but not the one that is being copied.
+static void a_register_that_is_copied_stays_when_there_is_no_room(void) {
+    app_memory memory = {.allocations = 0};
+    blk_vim *vim = NULL;
+    const blk_vim_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&memory), .text_bytes_max = 1024};
+    static char large[2][501];
+    (void)memset(large[0], 'x', 500);
+    (void)memset(large[1], 'y', 500);
+    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_OK);
+    TEST_CHECK(blk_vim_register_set(vim, '9', vim_piece(large[0]), BLK_VIM_CHARS) == BLK_OK);
+    TEST_CHECK(blk_vim_register_set(vim, '8', vim_piece(large[1]), BLK_VIM_CHARS) == BLK_OK);
+    blk_piece text = {0};
+    uint32_t kind = 0;
+    TEST_CHECK(blk_vim_register_get(vim, '9', &text, &kind) == BLK_OK);
+    TEST_CHECK(blk_vim_register_set(vim, 'a', text, kind) == BLK_OK);
+    TEST_CHECK(blk_vim_register_get(vim, 'a', &text, &kind) == BLK_OK);
+    TEST_CHECK(is_text(text, large[0]));
+    TEST_CHECK(blk_vim_register_get(vim, '9', &text, &kind) == BLK_OK);
+    TEST_CHECK(is_text(text, large[0]));
+    TEST_CHECK(blk_vim_register_get(vim, '8', &text, &kind) == BLK_NOTHING_TO_DO);
+    blk_vim_destroy(vim);
+    TEST_CHECK(memory.alive == 0);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
@@ -951,6 +1048,8 @@ int main(void) {
         TEST_CASE(an_operator_over_a_command_starts_at_a_letter),
         TEST_CASE(the_screen_does_not_go_with_the_keys_of_a_macro),
         TEST_CASE(a_macro_has_the_keys_of_the_mappings), TEST_CASE(a_macro_has_a_key_that_waited),
-        TEST_CASE(a_key_that_does_not_exist_is_refused)};
+        TEST_CASE(a_key_that_does_not_exist_is_refused), TEST_CASE(a_register_goes_to_another_one),
+        TEST_CASE(the_registers_are_as_a_list_of_texts),
+        TEST_CASE(a_register_that_is_copied_stays_when_there_is_no_room)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

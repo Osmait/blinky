@@ -588,6 +588,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   line where nothing was typed goes away with Up, Down, Page Up and Page Down, and after CTRL-T or CTRL-D. A CTRL key after the
   number of CTRL-V, as `<C-v>65<C-w>`, is not lost.
 - `:set smarttab` (`sta`): Tab and Backspace go by one `'shiftwidth'` in the indentation. It is off from the start.
+- `blk_vim_register_set` takes the text that `blk_vim_register_get` gave, so an app may copy one register to another one. It
+  left letters of other registers in it.
 
 ## 0.8: language servers
 
