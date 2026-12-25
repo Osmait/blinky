@@ -123,7 +123,7 @@ static void memory_give(
 static const blk_allocator allocator = {.allocate = memory_take, .release = memory_give};
 
 _Noreturn static void fail(const char *what, blk_result result) {
-    (void)fprintf(stderr, "blinky_terminal: %s (%d)\n", what, result);
+    (void)fprintf(stderr, "blinky_terminal: %s (%s)\n", what, blk_result_name(result));
     exit(1);
 }
 

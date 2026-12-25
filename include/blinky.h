@@ -29,6 +29,9 @@ extern "C" {
 #define BLK_VERSION_MAJOR 0
 #define BLK_VERSION_MINOR 8
 #define BLK_VERSION_PATCH 0
+// The three in one number, to compare: 1002003 is the version 1.2.3.
+#define BLK_VERSION                                                                                \
+    ((BLK_VERSION_MAJOR * 1000000U) + (BLK_VERSION_MINOR * 1000U) + BLK_VERSION_PATCH)
 
 // Results -----------------------------------------------------------------------------------------
 
@@ -508,6 +511,14 @@ typedef void (*blk_failure_handler)(
 
 // For the whole process. Call it before anything else. NULL removes it.
 void blk_failure_handler_set(blk_failure_handler handler, void *context);
+
+// BLK_VERSION of the library that is running, which may be newer than this header. Any thread may
+// ask for it.
+uint32_t blk_version(void);
+
+// "BLK_INVALID" for BLK_INVALID, to write it in a log, or "unknown". It is never NULL, and it lives
+// as long as the library. Any thread may ask for it.
+const char *blk_result_name(blk_result result);
 
 // The size of each struct and the place of each field, as JSON, for languages that cannot read this
 // file. The ones that load a library while they run use the target `blinky_shared` of CMake.

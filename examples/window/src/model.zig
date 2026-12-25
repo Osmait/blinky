@@ -53,7 +53,7 @@ pub fn tell_failures() void {
 }
 
 fn tell_failure(_: ?*anyopaque, condition: [*c]const u8, path: [*c]const u8, line: u32) callconv(.c) void {
-    std.debug.print("Blinky stopped at {s}:{d}: {s}\n", .{ path, line, condition });
+    std.debug.print("Blinky {d} stopped at {s}:{d}: {s}\n", .{ c.blk_version(), path, line, condition });
 }
 
 fn now_ns() u64 {
@@ -91,7 +91,9 @@ fn release(_: ?*anyopaque, memory: ?*anyopaque, size: u64, _: u64) callconv(.c) 
 pub const allocator: c.blk_allocator = .{ .context = null, .allocate = allocate, .release = release };
 
 pub fn check(result: c.blk_result) !void {
-    if (result != c.BLK_OK) return error.Refused;
+    if (result == c.BLK_OK) return;
+    std.debug.print("Blinky said {s}\n", .{c.blk_result_name(result)});
+    return error.Refused;
 }
 
 pub fn sized(comptime T: type) T {

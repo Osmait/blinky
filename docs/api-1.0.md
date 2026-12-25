@@ -93,7 +93,7 @@ It only adds, so it breaks nobody after 1.0. It is what the apps wrote again and
 | Edits of the app through an editor, that keep its cursors | atomis, which pretends to be a formatter | A function for it |
 | Which limit is full, when `missing_bytes` is zero | Nobody can | A field in `blk_editor_answer` |
 | The settings that an object has now | Each app keeps a copy | `blk_view_settings_get` and the same for the others |
-| The version of the library that is running, and the name of a result | Nobody can: there are only macros | `blk_version` and `blk_result_name` |
+| The version of the library that is running, and the name of a result | Nobody can: there are only macros | **Done.** `blk_version` and `blk_result_name`, in the stable part |
 
 `BLK_SNAPSHOT_HOLDS_MEMORY` is a result that no app looks at, so a key may be lost while a snapshot lives. Proved:
 `missing_bytes` is there too, and after reserving it the same command is `BLK_OK`. So the loop has to look at `missing_bytes`

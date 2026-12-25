@@ -58,6 +58,7 @@ set(blinky_sources
   src/api/layout.c
   src/api/text.c
   src/api/picks.c
+  src/api/version.c
   src/api/view.c
   src/api/view_brackets.c
   src/api/view_frame.c
