@@ -38,6 +38,7 @@ const PAGE = ['javascript', 'css', 'json', 'typescript', 'scss', 'less'];
 // `of_file.c` looks for these by hand, because nobody has compiled a pattern yet.
 const FIRST_LINES = {
 	javascript: '^#!.*\\bnode', python: '^#!/.*\\bpython[0-9.-]*\\b',
+	shell: '^#!.*\\b(?:ba|da|k|z)?sh\\b',
 	xml: '(\\<\\?xml.*)|(\\<svg)|(\\<\\!doctype\\s+svg)', makefile: '^#!\\s*/.*\\bmake\\b',
 };
 // The names after each `nextEmbedded` of a grammar.

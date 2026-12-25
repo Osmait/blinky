@@ -1,6 +1,6 @@
 // JSON. Monaco has no grammar for it, but a scanner of its own. This one gives the same colours.
 export const about = {
-	id: 'json', aliases: ['JSON', 'json'], mimetypes: ['application/json'],
+	id: 'json', aliases: ['JSON', 'json', 'jsonc'], mimetypes: ['application/json'],
 	extensions: ['.json', '.jsonc', '.bowerrc', '.jshintrc', '.jscsrc', '.eslintrc', '.babelrc', '.har'],
 };
 

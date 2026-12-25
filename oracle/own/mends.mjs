@@ -1,8 +1,7 @@
 // What the grammars of Monaco read wrong, and how they read it here. `grammarsLoad` calls it, so the data of `grammars/`
-// and the colours that `oracle/tokens.mjs` records have the same changes. Each language has its row in
-// `docs/DIVERGENCES.md`.
+// and the colours that `oracle/tokens.mjs` records have the same changes. `docs/DIVERGENCES.md` says which ones.
 //
-// Only what makes the lines after it wrong is changed. A rule is found by its pattern, and one that is not there stops the
+// In the colours, only what makes the lines after it wrong is changed. A rule is found by its pattern, and one that is not there stops the
 // program: another version of Monaco cannot lose a change without anybody knowing.
 import { patternExpand } from '../convert.mjs';
 
@@ -154,11 +153,42 @@ function javascript(language) {
 
 const MENDS = { c, cpp: c, javascript, mysql, pgsql, python, redis, shell, swift, typescript: javascript };
 
+// Names and files that people write and Monaco does not know, as the ones of the blocks of Markdown.
+const NAMES = {
+	c: { aliases: ['h'] },
+	clojure: { aliases: ['clj', 'cljs'] },
+	cpp: { aliases: ['cc', 'cxx', 'hpp'], extensions: ['.ipp', '.inl', '.tpp'] },
+	csharp: { aliases: ['cs'] },
+	dockerfile: { aliases: ['docker', 'containerfile'], filenames: ['Containerfile'] },
+	elixir: { aliases: ['exs'] },
+	fsharp: { aliases: ['fs'] },
+	go: { aliases: ['golang'] },
+	javascript: { aliases: ['jsx', 'javascriptreact', 'mjs', 'cjs', 'node'] },
+	julia: { aliases: ['jl'] },
+	kotlin: { aliases: ['kt', 'kts'] },
+	markdown: { aliases: ['md'] },
+	'objective-c': { aliases: ['objc', 'objectivec'] },
+	powershell: { aliases: ['pwsh'] },
+	python: { aliases: ['py3', 'python3', 'pyi'], extensions: ['.pyi'] },
+	rust: { aliases: ['rs'] },
+	shell: {
+		aliases: ['bash', 'zsh', 'ksh', 'console', 'shellscript'], extensions: ['.zsh', '.ksh'],
+		filenames: ['.bashrc', '.bash_profile', '.bash_aliases', '.bash_logout', '.profile', '.zshrc', '.zshenv', '.zprofile', '.kshrc'],
+		firstLine: '^#!.*\\b(?:ba|da|k|z)?sh\\b',
+	},
+	typescript: { aliases: ['tsx', 'typescriptreact', 'mts', 'cts'] },
+};
+
 // Two languages may share one grammar, so each one gets its own.
 export function mend(grammar) {
-	const change = MENDS[grammar.name];
-	if (!change) { return grammar; }
-	const language = structuredClone(grammar.language);
-	change(language);
-	return { ...grammar, language, isMended: true };
+	const { name, about } = grammar, change = MENDS[name], names = NAMES[name];
+	if (!change && !names) { return grammar; }
+	const mended = { ...grammar, language: structuredClone(grammar.language), isMended: true };
+	change?.(mended.language);
+	if (names) {
+		const both = key => [...about[key] ?? [], ...names[key] ?? []];
+		mended.about = { ...about, aliases: both('aliases'), extensions: both('extensions'), filenames: both('filenames'),
+			firstLine: names.firstLine ?? about.firstLine };
+	}
+	return mended;
 }

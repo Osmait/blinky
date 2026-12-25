@@ -475,7 +475,8 @@ blk_result blk_lexer_type(
     const blk_lexer *lexer, uint32_t type, const uint8_t **name, uint64_t *name_bytes);
 
 // The language of a file, by its name, and then by its first line. BLK_NOTHING_TO_DO if nobody
-// knows. Each text may be NULL if it has no bytes.
+// knows. Each text may be NULL if it has no bytes. A name is known whole or by its end, so for a
+// file as `Dockerfile.dev` an app asks `blk_language_find` for the language that it wants.
 blk_result blk_lexer_language_of_file(blk_lexer *lexer, const uint8_t *path, uint64_t path_bytes,
     const uint8_t *first_line, uint64_t first_line_bytes, uint32_t *language);
 
