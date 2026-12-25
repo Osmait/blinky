@@ -171,25 +171,45 @@ static uint64_t file_extend(blk_large *large, uint32_t index, uint64_t more) {
     return taken;
 }
 
-// The page with no text that was put at the end when everything was deleted. After undo it is of no
-// use, and what comes now has to go after the last bytes of the file.
-static void file_added_go(blk_large *large) {
+// Whether the last page has nothing and nobody needs it. Undo looks for a page by its number, and
+// another piece with the same number is as good for it.
+static bool file_end_is_idle(const blk_large *large) {
     const bk_large_pages *pages = &large->pages;
     const uint32_t last = pages->count - 1U;
-    const bk_large_page page = *bk_large_pages_at(pages, last);
-    if (!bk_large_page_is(&page, BK_LARGE_EDITED) || page.bytes > 0) return;
-    if (bk_large_window_find(large, last) < large->shown_count) return;
-    if (bk_large_pages_live_before(pages, last) == pages->count) return;
-    if (bk_large_undo_has(large, bk_large_page_number(&page))) return;
-    BK_ASSERT(page.where != BK_LARGE_NOWHERE);
-    bk_large_history_cut(&large->history);
-    bk_large_store_free(&large->store, (uint32_t)page.where);
-    bk_large_pages_cut(&large->pages, last);
+    const bk_large_page *page = bk_large_pages_at(pages, last);
+    if (page->bytes > 0 || bk_large_page_is(page, BK_LARGE_GONE)) return false;
+    if (bk_large_pages_live_before(pages, last) == pages->count) return false;
+    const uint32_t slot = bk_large_window_find(large, last);
+    if (slot < large->shown_count && large->shown_count == 1) return false;
+    BK_ASSERT(last > 0);
+    const uint32_t number = bk_large_page_number(page);
+    if (number == bk_large_page_number(bk_large_pages_at(pages, last - 1U))) return true;
+    return !bk_large_undo_has(large, number);
+}
+
+// The pages with no text at the end are what is left there of something that was deleted, or that
+// was undone. What comes now has to go just after the last bytes of the file, as it may end a line
+// break or a letter that they started.
+static void file_end_go(blk_large *large) {
+    while (file_end_is_idle(large)) {
+        const uint32_t last = large->pages.count - 1U;
+        const bk_large_page page = *bk_large_pages_at(&large->pages, last);
+        const uint32_t slot = bk_large_window_find(large, last);
+        if (slot < large->shown_count) {
+            BK_ASSERT(slot + 1U == large->shown_count);
+            BK_ASSERT(large->shown[slot].text_bytes == 0);
+            large->shown_count -= 1U;
+        }
+        bk_large_history_cut(&large->history);
+        if (bk_large_page_is(&page, BK_LARGE_EDITED) && page.where != BK_LARGE_NOWHERE)
+            bk_large_store_free(&large->store, (uint32_t)page.where);
+        bk_large_pages_cut(&large->pages, last);
+    }
 }
 
 blk_result bk_large_grow(blk_large *large, uint64_t file_bytes) {
     BK_ASSERT(file_bytes > large->file_bytes);
-    file_added_go(large);
+    file_end_go(large);
     bk_large_pages *pages = &large->pages;
     const uint64_t file_before = large->file_bytes;
     const uint32_t count_before = pages->count;

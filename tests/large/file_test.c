@@ -115,6 +115,56 @@ static void after_an_edit_at_its_end_it_grows_too(void) {
     world_close(&self);
 }
 
+// Six pages of 16 bytes: what is longer than the window is deleted by pages, and not as text.
+#define TWO_LINES "0123456789abcde\r0123456789abcde\r"
+#define LONG_LINES TWO_LINES TWO_LINES TWO_LINES
+
+static void erase_all_and_undo(const char *typed) {
+    blk_large_erased erased = {.size = sizeof(erased), .start = 0, .end = self.file_bytes};
+    blk_result result = BLK_OK;
+    while (result == BLK_OK) result = blk_large_erase(self.large, &erased);
+    TEST_CHECK(result == BLK_NOTHING_TO_DO);
+    TEST_CHECK(world_info(&self).bytes == 0);
+    if (typed[0] != '\0') insert(show(0), typed);
+    while (world_info(&self).can_undo != 0) {
+        blk_large_undone undone = {.size = sizeof(undone)};
+        TEST_CHECK(blk_large_undo(self.large, 0, &undone) == BLK_OK);
+    }
+    TEST_CHECK(world_info(&self).bytes == self.file_bytes);
+}
+
+// A `\r` that was the last byte, and the `\n` that comes after it, are one line break.
+static void grows_after_a_return(uint64_t shown) {
+    (void)show(shown);
+    FILE_IS(LONG_LINES "\nx");
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+    while (blk_large_count_run(self.large, 8) == BLK_OK) {
+    }
+    const blk_large_info info = world_info(&self);
+    TEST_CHECK(info.counted_bytes == info.bytes);
+    TEST_CHECK(info.lines == 7);
+    (void)show(info.bytes);
+    document_ends_with("0123456789abcde\nx");
+    world_close(&self);
+}
+
+static void after_undoing_that_all_was_deleted_it_grows(void) {
+    open_with(LONG_LINES);
+    erase_all_and_undo("");
+    grows_after_a_return(0);
+    // What was typed there took several pages, and nothing is left in them.
+    open_with(LONG_LINES);
+    erase_all_and_undo("a text that takes more than one page of 16 bytes");
+    grows_after_a_return(96);
+}
+
+static void after_undoing_and_saving_it_grows(void) {
+    open_with(LONG_LINES);
+    erase_all_and_undo("something");
+    save();
+    grows_after_a_return(0);
+}
+
 static void another_file_in_its_place(void) {
     open_with("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
     insert(show(20), "MINE");
@@ -153,6 +203,8 @@ int main(void) {
         TEST_CASE(after_saving_undo_goes_on),
         TEST_CASE(a_log_grows),
         TEST_CASE(after_an_edit_at_its_end_it_grows_too),
+        TEST_CASE(after_undoing_that_all_was_deleted_it_grows),
+        TEST_CASE(after_undoing_and_saving_it_grows),
         TEST_CASE(another_file_in_its_place),
         TEST_CASE(an_empty_file_gets_a_mark),
     };
