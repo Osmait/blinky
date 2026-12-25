@@ -10,13 +10,16 @@ so a server only has to pass them on, and two computers alone need none.
 | Part | What it does |
 | --- | --- |
 | `runs.c` | The letters that were ever written, in the order of the text, also the ones that somebody deleted |
-| `people.c` | Who wrote, how much of each one is here, and the cursors of the ones that are there now |
+| `letters.c` | What each edit does to the runs, for the edits of this person and for the ones of others |
+| `people.c` | Who wrote, and how much of each one is here |
+| `cursors.c` | The cursors of the ones that are there now |
 | `edits.c` | The list of all that was done, to give it to who does not have it |
 | `wire.c` | Numbers and texts in the bytes of a message, and the check of all of its form |
 | `inbox.c` | The messages that wait: for a turn, or for others that come before them |
+| `step.c` | Takes the messages in their turn, and stops when the work of the step ends |
 | `join.c` | Puts what another person did in the runs |
 | `show.c` | Writes in the document what is not there yet |
-| `own.c` | Takes what this person does, and undoes it |
+| `own.c`, `turn.c` | Takes what this person does, and undoes it: the three functions of the door |
 | `send.c` | Writes messages |
 | `module.c` | Creates it, makes it larger and destroys it |
 
@@ -43,17 +46,17 @@ everything and gives the old one back: nothing has a pointer inside, only number
 | Part | Bytes | Usual limit | In all |
 | --- | --- | --- | --- |
 | A run (`runs_max`) | 64 | 65,536 | 4 MiB |
-| An edit in the list (`edits_max`) | 24 | 65,536 | 1.5 MiB |
+| An edit in the list (`edits_max`) | 32 | 65,536 | 2 MiB |
 | Letters that were deleted, once each (`kept_bytes_max`) | 1 | 1 MiB | 1 MiB |
 | Messages that wait (`inbox_bytes_max`, `messages_max`) | 1, and 24 each | 1 MiB, 1,024 | 1 MiB |
-| Letters on their way to the document, and its edits | | 256 KiB, 1,024 | 0.3 MiB |
+| Letters on their way to the document, and its edits (`writes_max`) | 1, and 40 each | 256 KiB, 16,384 | 0.9 MiB |
 | Who ever wrote (`people_max`) | 32 | 256 | 8 KiB |
 | Who is there now (`present_max`), with 64 selections | 1.1 KiB | 32 | 36 KiB |
 
 A run is in two balanced trees (AVL), by the text and by its number, with links of 4 bytes. What is seen is only in the
 document: it is read there when somebody needs it.
 
-A session of one person who types and deletes takes some 20 bytes for each key. Two people in different places do not
+A session of one person who types and deletes takes some 18 bytes for each key. Two people in different places do not
 make more runs than each one alone.
 
 ## What happens at each limit
@@ -65,6 +68,8 @@ says which limit it was. `blk_together_reserve` makes room, and everything goes 
 | --- | --- |
 | Runs, edits or letters kept, with an edit of this person | The command is refused with `BLK_LIMIT_REACHED`, as when the document is full. The text does not change |
 | The same, with undo | The same. All of the step is there, or nothing |
+| A command that writes more than the room that is left for letters kept | It is refused too, as its undo has to fit |
+| Undo, while what others wrote is not in the document yet | `BLK_LIMIT_REACHED`, and `full` says the document: first a step |
 | The same, with what another person did | It waits in its message. `blk_together_step` answers `BLK_LIMIT_REACHED`, and goes on after a reserve |
 | The document | The same. What joined already waits to be written, and the app reserves in the document |
 | The room for messages | `blk_together_receive` refuses the message. The app gives it again later, or asks for what is missing |
@@ -83,7 +88,7 @@ Numbers take from 1 to 5 bytes, by their size.
 
 | Kind | What it has |
 | --- | --- |
-| Edits | People, with how much of each one is needed before. Then edits: write, delete, undo or redo |
+| Edits | The people that it names. Then the edits, each one with who did it and its count: write, delete, undo or redo. The letters that they name say what is needed before |
 | Seen | How much of each person is here. Who gets it answers with the edits that are missing |
 | Cursors | Who, a count that goes up, a name, and the selections, as letters and not as places |
 
@@ -97,7 +102,8 @@ Numbers take from 1 to 5 bytes, by their size.
 - All the form of a message is checked before it is kept: sizes, UTF-8, no `\r`, kinds, nothing after its end.
 - An edit about letters that are not here is early. One that is wrong, as a cut inside of a letter, drops its message,
   and the step says so with the `tag` that the app gave to it.
-- **Time has a limit too.** `blk_together_step` does so much work and no more. A deletion of 10 bytes may hide a million
+- **Time has a limit too.** `blk_together_step` does so much work and no more, 100 pieces if nobody says another number.
+  An edit is two, and a long text one more for each 4 KiB. A deletion of 10 bytes may hide a million
   runs, so it can stop in the middle of one: a deletion is as many small ones as letters, and what is done of it is a
   part of it.
 - No walk depends on what a message says but through the trees, whose depth has a limit. There is no recursion.
@@ -134,19 +140,24 @@ same groups.
 
 | Without an author | |
 | --- | --- |
-| Memory of a document | 40 bytes more |
+| Memory of a document | 64 bytes more, with what is left to align them |
 | A command | One `if` for the command and one for each change |
 
 ## Goals
 
-| Measure | Goal |
-| --- | --- |
-| A key, with it on, over the one without it, in 1 MiB with 100,000 edits before | ≤ 1 µs more at p50, ≤ 5 µs more at p99 |
-| Joining 10,000 edits of another person, with 10,000 of mine that they do not have | ≤ 50 ms in all |
-| One step, with the usual work | ≤ 500 µs |
-| Memory for each key of a session that types and deletes | ≤ 32 bytes |
-| A message with one letter | ≤ 48 bytes |
-| Section 10 of `PLAN.md` with it off | The same |
+Measured on the Ryzen 5 5600X with gcc and `RelWithDebInfo`, three times each one. The worst of the three is here.
+
+| Measure | Goal | Now |
+| --- | --- | --- |
+| A key, with it on, over the one without it, in 1 MiB with 100,000 edits before | ≤ 1 µs more at p50, ≤ 5 µs more at p99 | 0.5 µs more, 1 µs more |
+| Joining 10,000 edits of another person, with 10,000 of mine that they do not have | ≤ 50 ms in all | 33 ms |
+| One step, with the usual work | ≤ 500 µs | p50 231 µs, p99 455 µs, the slowest one 504 µs |
+| Memory for each key of a session that types and deletes | ≤ 32 bytes | 18 bytes |
+| A message with one letter | ≤ 48 bytes | 37 bytes |
+| Section 10 of `PLAN.md` with it off | The same | The same: 0.33 % more instructions, some 74 for each command |
+
+Without a goal, and slower than a key: an edit in a place at random is 2.4 µs more than without the module (3.3 µs at
+p50), undoing one is 3.2 µs more (3.9 µs), and a key of another person takes 2.5 µs, from its message to the document.
 
 ## How it is tested
 
@@ -160,3 +171,7 @@ same groups.
 - **The same undo**: two editors get the same commands, one with the module and one without. Text, cursors, `can_undo`
   and every step of undo are equal.
 - **Small limits**: the same sessions with room for almost nothing, that reserves when it is asked to.
+- **Nothing lost, and nobody asks**: some sessions of the network repeat, delay and change the order, but lose nothing. In
+  them nobody asks for what is missing, so an edit that the module forgets is seen.
+- **Vim** types, repeats and undoes in a document where others write.
+- **A larger version**: the tests run over a library whose structs have one field more, as the ones of the other modules.

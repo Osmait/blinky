@@ -30,7 +30,9 @@ typedef struct blk_together_limits {
     uint32_t runs_max;
     // Texts, deletions and undos that do not go on from the one before: 65,536, of 32 bytes.
     uint32_t edits_max;
-    uint32_t kept_bytes_max;  // Letters that somebody deleted, once each: 1 MiB.
+    // Letters that somebody deleted, once each: 1 MiB. What this person writes at once has to fit
+    // too, as its undo keeps it.
+    uint32_t kept_bytes_max;
     uint32_t inbox_bytes_max; // Messages that wait: 1 MiB.
     uint32_t messages_max;    // How many of them: 1,024.
     // The places that are written at once: 16,384, of 40 bytes. A command of this person, and the

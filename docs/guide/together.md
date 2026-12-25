@@ -1,17 +1,17 @@
 # Several people in one document
 
-`blinky_together` is a library of its own, with its header `blinky_together.h`. Each person has a copy of the document, edits
-it as always, and never waits for the others. What each one does goes to the others in messages, and all the copies end with
-the same text, whatever comes late, repeated or in another order.
+`blinky_together` is a library of its own, with its header `blinky_together.h`. Each person has a copy of the document,
+edits it as always, and never waits for the others. What each one does goes to the others in messages, and all the
+copies end with the same text, whatever comes late, repeated or in another order.
 
-It has no network. It gives bytes and takes bytes, so the app chooses: a server that only passes them on, or two computers
-alone. Nobody has to put the messages in order, and nobody has to be always there.
+It has no network. It gives bytes and takes bytes, so the app chooses: a server that only passes them on, or two
+computers alone. Nobody has to put the messages in order, and nobody has to be always there.
 
 ## Starting
 
-One person starts the session with the text of the file. The others open an empty document, and get the text as the first
-messages. `session` is the number of this document for all of them. `person` is a new number at random **each time that
-somebody opens it**: two copies with the same number break the text of all.
+One person starts the session with the text of the file. The others open an empty document, and get the text as the
+first messages. `session` is the number of this document for all of them. `person` is a new number at random **each time
+that somebody opens it**: two copies with the same number break the text of all.
 
 ```c
 #define BLK_UNSTABLE
@@ -48,9 +48,10 @@ static void desk_edit(const desk *self, uint64_t start, uint64_t end, const char
 
 ## After each key, and after each message
 
-What this person did waits in the module until the app asks for it. An app does it after each key, or a few times each second
-to send less. What comes from the others is copied when it is received, and `blk_together_step` writes it in the document. It
-does a little each time, so an app that was away for hours still draws: it goes on in the next frame while `is_more` is 1.
+What this person did waits in the module until the app asks for it. An app does it after each key, or a few times each
+second to send less. What comes from the others is copied when it is received, and `blk_together_step` writes it in the
+document. It does a little each time, so an app that was away for hours still draws: it goes on in the next frame while
+`is_more` is 1.
 
 ```c
 static void desk_step(const desk *self) {
@@ -74,17 +75,18 @@ static void desk_send(const desk *from, const desk *to) {
 ```
 
 `BLK_LIMIT_REACHED` never loses anything. From an edit, `blk_together_info_get` says in `full` what has no room, and
-`blk_together_reserve` gives more: the same as with the document. From `blk_together_step`, `full` is in the answer. From
-`blk_together_receive`, the message was not taken, and the app gives it again later.
+`blk_together_reserve` gives more: the same as with the document. From `blk_together_step`, `full` is in the answer.
+From `blk_together_receive`, the message was not taken, and the app gives it again later.
 
-`BLK_INVALID` is a message that nobody of this session could write. The `tag` that the app gave to it says who it came from.
-The module does not know who sends a message, and a person who may write may delete all the text: who comes in is for the app.
+`BLK_INVALID` is a message that nobody of this session could write. The `tag` that the app gave to it says who it came
+from. The module does not know who sends a message, and a person who may write may delete all the text: who comes in is
+for the app.
 
 ## What did not arrive, and who comes later
 
-`blk_together_seen` writes how much of each person is here. Who gets it answers with `blk_together_missing`, which has only
-what is not there. It is the same for somebody new, for somebody who was away, and for a message that was lost. An app does it
-when a connection opens, and when messages wait for a while: `waiting` of the answer says so.
+`blk_together_seen` writes how much of each person is here. Who gets it answers with `blk_together_missing`, which has
+only what is not there. It is the same for somebody new, for somebody who was away, and for a message that was lost. An
+app does it when a connection opens, and when messages wait for a while: `waiting` of the answer says so.
 
 ```c
 static void desk_ask(const desk *self, const desk *other) {
@@ -103,13 +105,14 @@ static void desk_ask(const desk *self, const desk *other) {
 }
 ```
 
-With an empty piece, `blk_together_missing` writes all of it. That is how a session is saved in a file, and how it is opened
-again: the file is given to `blk_together_receive`. Saving only the text ends the session, as nobody could join it any more.
+With an empty piece, `blk_together_missing` writes all of it. That is how a session is saved in a file, and how it is
+opened again: the file is given to `blk_together_receive`. Saving only the text ends the session, as nobody could join
+it any more.
 
 ## Cursors
 
-The cursors of the others are letters and not places, so they go with the text and nobody has to move them. The app sends its
-own when they move, and paints the ones that there are, each one with the person and a name.
+The cursors of the others are letters and not places, so they go with the text and nobody has to move them. The app
+sends its own when they move, and paints the ones that there are, each one with the person and a name.
 
 ```c
 static void desk_shows_cursors(const desk *self) {
@@ -180,15 +183,17 @@ Second is at 13
 
 ## Undo
 
-Undo and redo are the ones of the document and of the editor, with the same steps: a word that is typed is one step, also if
-somebody writes in the middle of it. They take back only what the person of this copy did. A letter that two people deleted
-comes back when both undo it. What there was to undo before sharing is forgotten, and so is what there is when it ends.
+Undo and redo are the ones of the document and of the editor, with the same steps: a word that is typed is one step,
+also if somebody writes in the middle of it. They take back only what the person of this copy did. A letter that two
+people deleted comes back when both undo it. What there was to undo before sharing is forgotten, and so is what there is
+when it ends.
 
-After somebody else writes, the selections that undo would give back are of another text, so the cursor goes to what changed.
+After somebody else writes, the selections that undo would give back are of another text, so the cursor goes to what
+changed.
 
 ## What it takes
 
-With the usual limits it asks for some 9 MiB, once. A session of typing and deleting adds some 18 bytes for each key. The
-letters that somebody deletes stay in the module, as a person who is away may still write next to them: they are in
+With the usual limits it asks for some 9 MiB, once. A session of typing and deleting adds some 18 bytes for each key.
+The letters that somebody deletes stay in the module, as a person who is away may still write next to them: they are in
 `kept_bytes_max`, and a text that is written at once has to fit there too, so that it can be undone. To start again, one
 person makes a new session from the text once all have the same.

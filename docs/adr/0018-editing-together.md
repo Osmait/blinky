@@ -44,8 +44,8 @@ document.
 4. **The history of the document stays**, with two numbers for each step in place of its text. The other way was to move
    all of it for each edit of others.
 5. **One format.** A message, a state and what is missing are the same edits. There is one reader to check and to fuzz.
-6. **All that is seen is written at once.** A step changes the runs, and then the document gets the difference in one
-   command. Joining 10,000 edits is one change on the screen, and what came and went is never written.
+6. **What a step did is written at its end.** A step changes the runs, and then the document gets the difference, in as few
+   commands as fit. What came and went in the same step is never written.
 
 ## Consequences
 
