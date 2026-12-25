@@ -65,7 +65,8 @@ is painted never needs a second question, and nothing of it is in the view. When
 room to add and where, and the app adds a zone or a hint, as with ghost text.
 
 - A place in a row that wraps is in that row, so letters that change have a box in each row that they touch.
-- A line inside of a fold has no box. If all of the edit is folded, Tab goes there, which unfolds it.
+- A line inside of a fold has no box. If all of the edit is folded, Tab goes there, and the app opens the
+  fold with `blk_folds_reveal`, as after any move of the cursor.
 - Only the rows of the screen have boxes for what goes out.
 
 ## Memory

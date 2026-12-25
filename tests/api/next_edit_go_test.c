@@ -1,0 +1,456 @@
+// What a person does with an edit that a source suggests, as an app sees it: Tab, Escape, and what
+// its source is told. Also a model of it, with steps by chance.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/view_world.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define LINE_BYTES UINT64_C(4) // Of `view_world_lines`: three digits and a break.
+#define NONE UINT32_MAX
+
+typedef struct go_world {
+    view_world world;
+    blk_next_edit *next_edit;
+} go_world;
+
+static void go_open(go_world *self, const char *text) {
+    view_world_open(&self->world, text, NULL);
+    const blk_next_edit_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self->world.memory),
+        .editor = self->world.editor,
+        .boxes_max = 64};
+    TEST_CHECK(blk_next_edit_create(&options, &self->next_edit) == BLK_OK);
+}
+
+static void go_close(go_world *self) {
+    blk_next_edit_destroy(self->next_edit);
+    view_world_close(&self->world);
+}
+
+static blk_offer offer_of(uint32_t id, uint64_t start, uint64_t end, const char *text) {
+    return (blk_offer){.size = sizeof(blk_offer),
+        .edit = {.start = start,
+            .end = end,
+            .text = {.text = (const uint8_t *)text, .text_bytes = strlen(text)},
+            .id = id}};
+}
+
+static void offer(const go_world *self, uint32_t id, uint64_t start, uint64_t end, const char *text,
+    uint32_t flags) {
+    blk_offer one = offer_of(id, start, end, text);
+    one.flags = flags;
+    TEST_CHECK(blk_next_edit_offer(self->next_edit, &one) == BLK_OK);
+}
+
+static uint32_t show(const go_world *self, uint32_t flags, uint32_t way) {
+    blk_next_edit_shown shown = {.size = sizeof(shown)};
+    TEST_CHECK(blk_next_edit_show(self->next_edit, flags, &shown) == BLK_OK);
+    TEST_CHECK(shown.way == way);
+    return shown.is_first;
+}
+
+static void end_is(
+    const go_world *self, uint32_t id, uint32_t ending, uint32_t way, uint32_t next) {
+    blk_next_edit_end end = {.size = sizeof(end)};
+    TEST_CHECK(blk_next_edit_end_get(self->next_edit, &end) == BLK_OK);
+    TEST_CHECK(end.id == id && end.ending == ending && end.way == way && end.next == next);
+    TEST_CHECK(end.lost == 0);
+}
+
+static void no_ends(const go_world *self) {
+    blk_next_edit_end end = {.size = sizeof(end)};
+    TEST_CHECK(blk_next_edit_end_get(self->next_edit, &end) == BLK_NOTHING_TO_DO);
+}
+
+static uint64_t cursor_of(const go_world *self) {
+    blk_selection one = {.anchor = 0};
+    TEST_CHECK(blk_editor_selections(self->world.editor, &one, 1) == 1);
+    return one.cursor;
+}
+
+static uint32_t key(const go_world *self) {
+    return blk_next_edit_key(self->next_edit);
+}
+
+// The first Tab goes there and the second one accepts.
+static void two_tabs(void) {
+    static go_world self;
+    go_open(&self, view_world_lines(30));
+    TEST_CHECK(key(&self) == BLK_KEY_NONE);
+    TEST_CHECK(blk_next_edit_jump(self.next_edit) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_next_edit_reject(self.next_edit) == BLK_NOTHING_TO_DO);
+    offer(&self, 7, 20U * LINE_BYTES, (20U * LINE_BYTES) + 3U, "abc", 0);
+    TEST_CHECK(key(&self) == BLK_KEY_JUMP);
+    TEST_CHECK(show(&self, 0, BLK_WAY_WORDS) == 1);
+    TEST_CHECK(show(&self, 0, BLK_WAY_WORDS) == 0);
+    TEST_CHECK(blk_next_edit_jump(self.next_edit) == BLK_OK);
+    TEST_CHECK(cursor_of(&self) == 20U * LINE_BYTES);
+    // The lines around it are seen too.
+    const blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[0].line <= 19 && frame.rows[frame.rows_count - 1U].line >= 21);
+    TEST_CHECK(key(&self) == BLK_KEY_ACCEPT);
+    no_ends(&self);
+    TEST_CHECK(blk_next_edit_accept(self.next_edit, NULL) == BLK_OK);
+    end_is(&self, 7, BLK_END_ACCEPTED, BLK_WAY_WORDS, NONE);
+    no_ends(&self);
+    TEST_CHECK(key(&self) == BLK_KEY_NONE);
+    // The next one comes at once: on the screen it needs one Tab, and out of it two.
+    offer(&self, 8, 18U * LINE_BYTES, (18U * LINE_BYTES) + 3U, "abc", 0);
+    TEST_CHECK(key(&self) == BLK_KEY_ACCEPT);
+    offer(&self, 9, 0, 3, "abc", 0);
+    TEST_CHECK(key(&self) == BLK_KEY_JUMP);
+    end_is(&self, 8, BLK_END_IGNORED, BLK_WAY_HIDDEN, 9);
+    go_close(&self);
+}
+
+static void when_it_indents(void) {
+    static go_world self;
+    go_open(&self, "ab\n\n  cd ef  \ngh\n");
+    offer(&self, 1, 0, 2, "xy", 0);
+    TEST_CHECK(key(&self) == BLK_KEY_ACCEPT);
+    // In a line without letters Tab indents.
+    view_world_cursor(&self.world, 3);
+    TEST_CHECK(key(&self) == BLK_KEY_NONE);
+    // As with several lines, or all the letters of one.
+    const blk_selection all = {.anchor = 6, .cursor = 11};
+    TEST_CHECK(blk_editor_select(self.world.editor, &all, 1, NULL) == BLK_OK);
+    TEST_CHECK(key(&self) == BLK_KEY_NONE);
+    const blk_selection part = {.anchor = 7, .cursor = 11};
+    TEST_CHECK(blk_editor_select(self.world.editor, &part, 1, NULL) == BLK_OK);
+    TEST_CHECK(key(&self) == BLK_KEY_JUMP);
+    const blk_selection lines = {.anchor = 1, .cursor = 5};
+    TEST_CHECK(blk_editor_select(self.world.editor, &lines, 1, NULL) == BLK_OK);
+    TEST_CHECK(key(&self) == BLK_KEY_NONE);
+    // But not if the person asked for it, or accepts one after another.
+    offer(&self, 2, 0, 2, "xz", BLK_OFFER_ASKED);
+    TEST_CHECK(key(&self) == BLK_KEY_ACCEPT);
+    go_close(&self);
+}
+
+// `showCollapsed`, and an edit that is older than what was written.
+static void a_mark_until_one_goes(void) {
+    static go_world self;
+    go_open(&self, "one two\nthree\nfour\nfive\nsix\n");
+    offer(&self, 1, 0, 3, "ten", 0);
+    TEST_CHECK(show(&self, BLK_SHOW_MARKS, BLK_WAY_MARK) == 1);
+    TEST_CHECK(key(&self) == BLK_KEY_JUMP);
+    TEST_CHECK(blk_next_edit_jump(self.next_edit) == BLK_OK);
+    TEST_CHECK(show(&self, BLK_SHOW_MARKS, BLK_WAY_WORDS) == 0);
+    TEST_CHECK(key(&self) == BLK_KEY_ACCEPT);
+    // Away from it, it is a mark again.
+    view_world_cursor(&self.world, 20);
+    TEST_CHECK(show(&self, BLK_SHOW_MARKS, BLK_WAY_MARK) == 0);
+    TEST_CHECK(show(&self, 0, BLK_WAY_WORDS) == 0);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, "x") == BLK_OK);
+    TEST_CHECK(show(&self, 0, BLK_WAY_MARK) == 0);
+    TEST_CHECK(blk_next_edit_reject(self.next_edit) == BLK_OK);
+    end_is(&self, 1, BLK_END_REJECTED, BLK_WAY_MARK, NONE);
+    TEST_CHECK(show(&self, 0, BLK_WAY_HIDDEN) == 0);
+    // What nobody saw is not rejected.
+    offer(&self, 2, 0, 3, "ten", 0);
+    TEST_CHECK(blk_next_edit_reject(self.next_edit) == BLK_OK);
+    end_is(&self, 2, BLK_END_IGNORED, BLK_WAY_HIDDEN, NONE);
+    go_close(&self);
+}
+
+static void a_place_and_a_label(void) {
+    static go_world self;
+    go_open(&self, "one two\nthree\nfour\nfive\nsix\nseven\n");
+    offer(&self, 1, 25, 25, "", BLK_OFFER_PLACE);
+    TEST_CHECK(show(&self, 0, BLK_WAY_PLACE) == 1);
+    TEST_CHECK(blk_next_edit_accept(self.next_edit, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(key(&self) == BLK_KEY_JUMP);
+    // It follows the text.
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, "ab") == BLK_OK);
+    TEST_CHECK(blk_next_edit_jump(self.next_edit) == BLK_OK);
+    TEST_CHECK(cursor_of(&self) == 27);
+    end_is(&self, 1, BLK_END_ACCEPTED, BLK_WAY_PLACE, NONE);
+    TEST_CHECK(show(&self, 0, BLK_WAY_HIDDEN) == 0);
+    // An edit that is told in another line: Tab goes to that line, and then the edit is seen.
+    view_world_cursor(&self.world, 0);
+    blk_offer label = offer_of(2, 2, 5, "ten");
+    label.flags = BLK_OFFER_LABEL;
+    label.label = 25;
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &label) == BLK_OK);
+    TEST_CHECK(show(&self, 0, BLK_WAY_LABEL) == 1);
+    TEST_CHECK(key(&self) == BLK_KEY_JUMP);
+    TEST_CHECK(blk_next_edit_jump(self.next_edit) == BLK_OK);
+    TEST_CHECK(cursor_of(&self) == 25);
+    TEST_CHECK(show(&self, 0, BLK_WAY_WORDS) == 0);
+    TEST_CHECK(key(&self) == BLK_KEY_ACCEPT);
+    // Without the text of its label, it is as any other.
+    const blk_edit out = {.start = 24, .end = 27, .text = NULL, .text_bytes = 0};
+    const blk_command command = {.size = sizeof(command), .edits = &out, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+    TEST_CHECK(show(&self, 0, BLK_WAY_MARK) == 0);
+    TEST_CHECK(blk_next_edit_set(self.next_edit, NULL) == BLK_OK);
+    end_is(&self, 2, BLK_END_IGNORED, BLK_WAY_LABEL, NONE);
+    // A place that is taken out ends.
+    offer(&self, 3, 10, 10, "", BLK_OFFER_PLACE);
+    const blk_edit around = {.start = 8, .end = 12, .text = NULL, .text_bytes = 0};
+    const blk_command other = {.size = sizeof(other), .edits = &around, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &other, NULL) == BLK_OK);
+    blk_next_edit_end end = {.size = sizeof(end)};
+    TEST_CHECK(blk_next_edit_end_get(self.next_edit, &end) == BLK_OK);
+    TEST_CHECK(end.id == 3 && end.ending == BLK_END_IGNORED && end.is_typed_over == 1);
+    go_close(&self);
+}
+
+static void how_they_end(void) {
+    static go_world self;
+    go_open(&self, "one two\nthree\n");
+    // The same one again is not told.
+    offer(&self, 1, 0, 3, "ten", 0);
+    TEST_CHECK(show(&self, 0, BLK_WAY_WORDS) == 1);
+    offer(&self, 1, 0, 3, "ten", 0);
+    TEST_CHECK(show(&self, 0, BLK_WAY_WORDS) == 0);
+    no_ends(&self);
+    // Written against.
+    view_world_cursor(&self.world, 1);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, "z") == BLK_OK);
+    blk_next_edit_end end = {.size = sizeof(end)};
+    TEST_CHECK(blk_next_edit_end_get(self.next_edit, &end) == BLK_OK);
+    TEST_CHECK(end.ending == BLK_END_IGNORED && end.is_typed_over == 1 && end.next == NONE);
+    // Written by hand to its end, it is ignored as in Monaco, but not against it.
+    offer(&self, 2, 14, 14, "ab", 0);
+    view_world_cursor(&self.world, 14);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, "ab") == BLK_OK);
+    TEST_CHECK(blk_next_edit_end_get(self.next_edit, &end) == BLK_OK);
+    TEST_CHECK(end.id == 2 && end.ending == BLK_END_IGNORED && end.is_typed_over == 0);
+    // Nobody asks: the last 8 stay.
+    for (uint32_t id = 10; id < 21; id += 1) offer(&self, id, 0, 1, "q", 0);
+    TEST_CHECK(blk_next_edit_end_get(self.next_edit, &end) == BLK_OK);
+    TEST_CHECK(end.id == 12 && end.next == 13 && end.lost == 2);
+    TEST_CHECK(blk_next_edit_end_get(self.next_edit, &end) == BLK_OK);
+    TEST_CHECK(end.id == 13 && end.lost == 0);
+    go_close(&self);
+}
+
+static void what_is_refused(void) {
+    static go_world self;
+    go_open(&self, "one two\nthree\n");
+    blk_offer one = offer_of(1, 0, 3, "ten");
+    one.flags = 16;
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_UNSUPPORTED);
+    one.flags = BLK_OFFER_LABEL;
+    one.label = 99;
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_INVALID);
+    one.flags = BLK_OFFER_LABEL | BLK_OFFER_PLACE;
+    one.label = 0;
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_INVALID);
+    one.flags = 0;
+    one.edit.id = UINT32_MAX;
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_INVALID);
+    one.edit.id = 1;
+    one.size = 8;
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_INVALID);
+    one.size = sizeof(one) + 8U;
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_UNSUPPORTED);
+    no_ends(&self);
+    // What changes nothing is no edit, and ends the one before.
+    offer(&self, 5, 0, 3, "ten", 0);
+    one = offer_of(6, 0, 3, "one");
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_NOTHING_TO_DO);
+    end_is(&self, 5, BLK_END_IGNORED, BLK_WAY_HIDDEN, NONE);
+    no_ends(&self);
+    blk_next_edit_end end = {.size = 4};
+    TEST_CHECK(blk_next_edit_end_get(self.next_edit, &end) == BLK_INVALID);
+    go_close(&self);
+}
+
+// A slow and simple one -------------------------------------------------------------------------
+
+#define MODEL_LINES 40U
+#define MODEL_ENDS 8U
+
+typedef struct model_end {
+    uint32_t id;
+    uint32_t ending;
+    uint32_t next;
+    bool was_shown;
+} model_end;
+
+// All the edits change the three digits of one line, and nothing else changes the text but blanks
+// at the end of a line.
+typedef struct model {
+    model_end ends[MODEL_ENDS];
+    uint32_t ends_count;
+    uint32_t lost;
+    uint32_t cursor_line;
+    uint32_t id;
+    uint32_t line; // Of the edit.
+    bool is_there;
+    bool is_shown;
+    bool is_jumped;
+    uint32_t touched; // How many times the text changed after it.
+    bool wants_mark;
+    bool flows; // Nothing was written since one was accepted, or since the person asked.
+    bool is_changed[MODEL_LINES];
+} model;
+
+static void model_ends(model *self, uint32_t ending, uint32_t next) {
+    if (!self->is_there) return;
+    if (self->ends_count == MODEL_ENDS) {
+        memmove(self->ends, &self->ends[1], (MODEL_ENDS - 1U) * sizeof(self->ends[0]));
+        self->ends_count -= 1U;
+        self->lost += 1U;
+    }
+    const bool is_ignored = ending == BLK_END_REJECTED && !self->is_shown;
+    self->ends[self->ends_count] = (model_end){.id = self->id,
+        .ending = is_ignored ? BLK_END_IGNORED : ending,
+        .next = next,
+        .was_shown = self->is_shown};
+    self->ends_count += 1U;
+    self->is_there = false;
+    self->is_shown = false;
+    self->is_jumped = false;
+}
+
+static bool model_is_near(const model *self) {
+    return self->cursor_line + 1U >= self->line && self->cursor_line <= self->line + 1U;
+}
+
+static bool model_is_mark(model *self) {
+    if (!model_is_near(self)) self->is_jumped = false;
+    return (self->wants_mark || self->touched > 0) && !self->is_jumped && !self->flows;
+}
+
+static uint32_t model_key(model *self) {
+    if (!self->is_there) return BLK_KEY_NONE;
+    if (model_is_mark(self)) return BLK_KEY_JUMP;
+    return model_is_near(self) ? BLK_KEY_ACCEPT : BLK_KEY_JUMP;
+}
+
+static uint32_t random_next(uint32_t *seed, uint32_t top) {
+    *seed = (*seed * 1103515245U) + 12345U;
+    return (*seed >> 16U) % top;
+}
+
+static uint64_t line_start(const go_world *self, uint32_t line) {
+    uint64_t start = 0;
+    uint64_t end = 0;
+    const blk_text *text = blk_document_text(self->world.document);
+    TEST_CHECK(blk_text_line(text, line, &start, &end) == BLK_OK);
+    return start;
+}
+
+static void model_ends_check(const go_world *self, model *expected) {
+    for (uint32_t index = 0; index < expected->ends_count; index += 1) {
+        const model_end *own = &expected->ends[index];
+        blk_next_edit_end end = {.size = sizeof(end)};
+        TEST_CHECK(blk_next_edit_end_get(self->next_edit, &end) == BLK_OK);
+        TEST_CHECK(end.id == own->id && end.ending == own->ending && end.next == own->next);
+        TEST_CHECK((end.way != BLK_WAY_HIDDEN) == own->was_shown);
+        TEST_CHECK(end.lost == (index == 0 ? expected->lost : 0));
+    }
+    no_ends(self);
+    expected->ends_count = 0;
+    expected->lost = 0;
+}
+
+static void model_offer(const go_world *self, model *expected, uint32_t *seed) {
+    const uint32_t line = random_next(seed, MODEL_LINES);
+    if (expected->is_changed[line]) return;
+    const bool is_same = expected->is_there && random_next(seed, 4) == 0;
+    const uint32_t id = is_same ? expected->id : expected->id + 1U;
+    const uint64_t start = line_start(self, line);
+    offer(self, id, start, start + 3U, "abc", 0);
+    if (!is_same) {
+        model_ends(expected, BLK_END_IGNORED, id);
+        expected->wants_mark = false; // As the app says when it is shown.
+    }
+    expected->id = id;
+    expected->line = line;
+    expected->is_there = true;
+    expected->touched = 0;
+}
+
+static void model_step(go_world *self, model *expected, uint32_t *seed) {
+    const uint32_t step = random_next(seed, 8);
+    if (step == 0) model_offer(self, expected, seed);
+    if (step == 1) {
+        expected->cursor_line = random_next(seed, 3) == 0 ? expected->line
+                                                          : random_next(seed, MODEL_LINES);
+        view_world_cursor(&self->world, line_start(self, expected->cursor_line));
+    }
+    if (step == 2) {
+        const uint64_t end = line_start(self, MODEL_LINES);
+        const blk_edit blank = {
+            .start = end, .end = end, .text = (const uint8_t *)" ", .text_bytes = 1};
+        const blk_command command = {.size = sizeof(command), .edits = &blank, .count = 1};
+        TEST_CHECK(blk_document_edit(self->world.document, &command, NULL) == BLK_OK);
+        expected->touched += 1U;
+        expected->flows = false;
+        // One that nobody writes goes away after 20 commands.
+        if (expected->touched > 20) model_ends(expected, BLK_END_IGNORED, NONE);
+    }
+    if (step == 3) {
+        const bool wants_mark = random_next(seed, 3) == 0;
+        blk_next_edit_shown shown = {.size = sizeof(shown)};
+        TEST_CHECK(
+            blk_next_edit_show(self->next_edit, wants_mark ? BLK_SHOW_MARKS : 0, &shown) == BLK_OK);
+        expected->wants_mark = wants_mark;
+        TEST_CHECK((shown.way == BLK_WAY_HIDDEN) == !expected->is_there);
+        TEST_CHECK(shown.is_first == (expected->is_there && !expected->is_shown ? 1U : 0U));
+        if (expected->is_there) {
+            TEST_CHECK((shown.way == BLK_WAY_MARK) == model_is_mark(expected));
+        }
+        expected->is_shown = expected->is_there;
+    }
+    if (step == 4 && random_next(seed, 4) == 0) {
+        const blk_result result = blk_next_edit_reject(self->next_edit);
+        TEST_CHECK(result == (expected->is_there ? BLK_OK : BLK_NOTHING_TO_DO));
+        model_ends(expected, BLK_END_REJECTED, NONE);
+    }
+    if (step == 5) model_ends_check(self, expected);
+    if (step < 6) return;
+    // One after another, it also depends on what is on the screen.
+    const uint32_t found = key(self);
+    const bool is_seen = expected->flows && expected->is_there && found == BLK_KEY_ACCEPT;
+    const uint32_t usual = model_key(expected);
+    const uint32_t wanted = is_seen ? BLK_KEY_ACCEPT : usual;
+    TEST_CHECK(found == wanted);
+    if (wanted == BLK_KEY_JUMP) {
+        TEST_CHECK(blk_next_edit_jump(self->next_edit) == BLK_OK);
+        expected->cursor_line = expected->line;
+        expected->is_jumped = true;
+    } else if (wanted == BLK_KEY_ACCEPT) {
+        TEST_CHECK(blk_next_edit_accept(self->next_edit, NULL) == BLK_OK);
+        expected->is_changed[expected->line] = true;
+        expected->cursor_line = expected->line;
+        expected->flows = true;
+        model_ends(expected, BLK_END_ACCEPTED, NONE);
+    }
+}
+
+static void by_chance(void) {
+    for (uint32_t first = 1; first <= 40; first += 1) {
+        static go_world self;
+        go_open(&self, view_world_lines(MODEL_LINES + 1U));
+        model expected = {.id = 1, .ends_count = 0};
+        uint32_t seed = first;
+        for (uint32_t step = 0; step < 300; step += 1) model_step(&self, &expected, &seed);
+        model_ends_check(&self, &expected);
+        go_close(&self);
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(two_tabs),
+        TEST_CASE(when_it_indents),
+        TEST_CASE(a_mark_until_one_goes),
+        TEST_CASE(a_place_and_a_label),
+        TEST_CASE(how_they_end),
+        TEST_CASE(what_is_refused),
+        TEST_CASE(by_chance),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

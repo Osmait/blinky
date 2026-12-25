@@ -196,6 +196,11 @@ else()
   blinky_test(api_hinting_test tests/api/hinting_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_formatting_test tests/api/formatting_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_next_edit_test tests/api/next_edit_test.c tests/api/view_world.c tests/text/app.c)
+  blinky_test(api_next_edit_show_test tests/api/next_edit_show_test.c tests/api/view_world.c
+    tests/text/app.c)
+  target_link_libraries(api_next_edit_show_test PRIVATE blinky_grammars)
+  blinky_test(api_next_edit_go_test tests/api/next_edit_go_test.c tests/api/view_world.c
+    tests/text/app.c)
   blinky_test(api_actions_test tests/api/actions_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_headings_test tests/api/headings_test.c tests/text/app.c)
   target_link_libraries(api_headings_test PRIVATE blinky_grammars)

@@ -2,10 +2,13 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/units.h"
 #include "edit/colours.h"
 #include "edit/tokens.h"
 #include "features/edit_lines.h"
 #include "rules/names.h"
+#include "text/blocks.h"
+#include "text/reader.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -47,12 +50,32 @@ static uint32_t colours_line_add(bk_edit_colours *self, const bk_token *tokens,
     return own;
 }
 
+bool bk_edit_colours_before(const bk_edit_before *before, uint32_t *state) {
+    const uint32_t lines = bk_reader_end(before->reader).of[BK_SUM_BREAKS] + 1U;
+    BK_ASSERT(before->line <= lines);
+    BK_ASSERT(before->room != NULL);
+    if (before->line < lines) {
+        return bk_colours_state(before->colours, before->line, state) != BK_COLOURS_UNKNOWN;
+    }
+    // The state after the last line is only known by colouring it.
+    const uint32_t last = lines - 1U;
+    if (bk_colours_state(before->colours, last, state) == BK_COLOURS_UNKNOWN) return false;
+    const bk_line_bytes bytes = bk_reader_line(before->reader, (bk_line){last});
+    const uint32_t size = bytes.end - bytes.start;
+    if (size > before->room_bytes) return false;
+    const uint64_t copied = bk_reader_copy(
+        before->reader, (bk_byte){bytes.start}, before->room, size);
+    BK_ASSERT(copied == size);
+    const bk_token *tokens = NULL;
+    const bk_name text = {.text = before->room, .size = size};
+    (void)bk_colours_loose(before->colours, state, text, &tokens);
+    return true;
+}
+
 bool bk_edit_colours_set(
-    bk_edit_colours *self, bk_colours *colours, const bk_edit_lines *lines, uint32_t line) {
-    uint32_t state = 0;
+    bk_edit_colours *self, bk_colours *colours, const bk_edit_lines *lines, uint32_t state) {
     BK_ASSERT(lines->new_count <= self->lines_max);
     self->lines = 0;
-    if (bk_colours_state(colours, line, &state) == BK_COLOURS_UNKNOWN) return false;
     uint32_t count = 0;
     for (uint32_t index = 0; index < lines->new_count; index += 1) {
         const bk_name text = bk_edit_lines_get(lines, index);

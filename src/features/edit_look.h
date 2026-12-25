@@ -44,6 +44,10 @@ typedef struct bk_edit_look_question {
 
 bk_edit_look bk_edit_look_of(const bk_edit_look_question *question);
 
+/// Whether what is left of an edit can still be shown in the way that it was. The way does not
+/// change while a person writes it or moves the cursor.
+bool bk_edit_look_holds(bk_edit_look look, const bk_edit_look_question *question);
+
 /// The lines that the new text would cover, from `start` up to before `end`, when rows do not move.
 /// With a cursor in one of them it goes beside.
 bk_edit_span bk_edit_look_covers(bk_edit_look look, const bk_edit_lines *lines);

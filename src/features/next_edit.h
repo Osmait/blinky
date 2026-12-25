@@ -34,6 +34,7 @@ typedef struct bk_next_edit {
     uint64_t version;       // Of the last command that it saw.
     uint64_t version_typed; // Of the last one that did a part of it.
     bool is_typed;          // The last command did a part of it.
+    bool is_lost;           // There is none because something else was written there.
 } bk_next_edit;
 
 bk_next_edit bk_next_edit_create(bk_arena *arena, const bk_next_edit_limits *limits);

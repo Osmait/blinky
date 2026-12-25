@@ -1,0 +1,374 @@
+// What is painted for an edit that a source suggests, over a real view. A column has 2 pixels, and
+// a row has 10. `tests/features/edit_boxes_test.c` has the numbers of each way.
+#define BLK_UNSTABLE
+#include "blinky.h"
+#include "blinky_grammars.h"
+
+#include "api/view_world.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define LINE_BYTES UINT64_C(4) // Of `view_world_lines`: three digits and a break.
+
+typedef struct show_world {
+    view_world world;
+    blk_next_edit *next_edit;
+} show_world;
+
+static void next_open(show_world *self) {
+    const blk_next_edit_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self->world.memory),
+        .editor = self->world.editor,
+        .pieces_max = 16,
+        .text_bytes_max = 1024,
+        .lines_max = 32,
+        .boxes_max = 64,
+        .lines_bytes_max = 256};
+    TEST_CHECK(blk_next_edit_create(&options, &self->next_edit) == BLK_OK);
+}
+
+static void show_open(show_world *self, const char *text, uint32_t columns) {
+    blk_view_settings settings = view_world_settings();
+    settings.width = columns * (uint32_t)WORLD_COLUMN;
+    view_world_open(&self->world, text, &settings);
+    next_open(self);
+}
+
+static void show_close(show_world *self) {
+    blk_next_edit_destroy(self->next_edit);
+    view_world_close(&self->world);
+}
+
+static void offer(
+    const show_world *self, uint32_t id, uint64_t start, uint64_t end, const char *text) {
+    const blk_offer one = {.size = sizeof(one),
+        .edit = {.start = start,
+            .end = end,
+            .text = {.text = (const uint8_t *)text, .text_bytes = strlen(text)},
+            .id = id}};
+    TEST_CHECK(blk_next_edit_offer(self->next_edit, &one) == BLK_OK);
+}
+
+static blk_next_edit_shown show(const show_world *self, uint32_t flags) {
+    blk_next_edit_shown shown = {.size = sizeof(shown)};
+    TEST_CHECK(blk_next_edit_show(self->next_edit, flags, &shown) == BLK_OK);
+    TEST_CHECK(shown.left_out == 0);
+    return shown;
+}
+
+static const blk_next_edit_box *box_of(const blk_next_edit_shown *shown, uint32_t kind) {
+    for (uint32_t index = 0; index < shown->boxes_count; index += 1) {
+        if (shown->boxes[index].kind == kind) return &shown->boxes[index];
+    }
+    return NULL;
+}
+
+static void box_is(const blk_next_edit_shown *shown, uint32_t kind, uint32_t left, uint32_t top,
+    uint32_t width, uint32_t height) {
+    const blk_next_edit_box *box = box_of(shown, kind);
+    TEST_CHECK(box != NULL);
+    TEST_CHECK(box->left == left && box->top == top);
+    TEST_CHECK(box->width == width && box->height == height);
+}
+
+static void letters_are(const blk_next_edit_shown *shown, const char *expected) {
+    const blk_next_edit_box *box = box_of(shown, BLK_BOX_TEXT);
+    TEST_CHECK(box != NULL && box->text_bytes == strlen(expected));
+    TEST_CHECK(memcmp(&shown->text[box->text], expected, box->text_bytes) == 0);
+}
+
+// The answer asks for room, the app makes it, and the next answer is in it.
+static void the_room(void) {
+    static show_world self;
+    show_open(&self, "one two\nthree\nfour", 40);
+    // Letters in a row: a hint.
+    offer(&self, 1, 3, 3, " xy");
+    blk_next_edit_shown shown = show(&self, 0);
+    TEST_CHECK(shown.way == BLK_WAY_INSERTION && shown.is_first == 1 && shown.line == 0);
+    TEST_CHECK(shown.room_place == 3 && shown.room_width == 6 && shown.room_height == 0);
+    TEST_CHECK(shown.room_line == UINT32_MAX && shown.side == BLK_SIDE_SEEN);
+    letters_are(&shown, " xy");
+    box_is(&shown, BLK_BOX_TEXT, 6, 0, 6, 10);
+    const blk_hint hint = {.size = sizeof(hint), .start = 3, .end = 3, .width = 24};
+    blk_mark added = {0};
+    TEST_CHECK(blk_view_hint_add(self.world.view, &hint, &added) == BLK_OK);
+    shown = show(&self, 0);
+    TEST_CHECK(shown.is_first == 0);
+    box_is(&shown, BLK_BOX_TEXT, 6, 0, 6, 10);
+    TEST_CHECK(blk_view_hint_remove(self.world.view, added) == BLK_OK);
+    // Whole lines: a zone.
+    offer(&self, 2, 0, 13, "ten to\nthis is it");
+    shown = show(&self, BLK_SHOW_NOT_BESIDE);
+    TEST_CHECK(shown.way == BLK_WAY_LINES && shown.is_first == 1);
+    TEST_CHECK(shown.room_line == 1 && shown.room_height == 20 && shown.room_width == 0);
+    const blk_next_edit_box before = *box_of(&shown, BLK_BOX_NEW);
+    TEST_CHECK(before.top == 20 && before.height == 20);
+    const blk_zone zone = {.size = sizeof(zone), .place = 13, .height = shown.room_height};
+    TEST_CHECK(blk_view_zone_add(self.world.view, &zone, &added) == BLK_OK);
+    shown = show(&self, BLK_SHOW_NOT_BESIDE);
+    TEST_CHECK(memcmp(&before, box_of(&shown, BLK_BOX_NEW), sizeof(before)) == 0);
+    // Without room, nothing asks for it.
+    TEST_CHECK(blk_view_zone_remove(self.world.view, added) == BLK_OK);
+    view_world_cursor(&self.world, 7);
+    shown = show(&self, BLK_SHOW_NOT_BESIDE | BLK_SHOW_KEEPS_ROWS);
+    TEST_CHECK(shown.way == BLK_WAY_LINES && shown.room_height == 0);
+    // With the cursor under it, it goes beside.
+    view_world_cursor(&self.world, 15);
+    offer(&self, 3, 0, 13, "ten to\nthis is it");
+    shown = show(&self, BLK_SHOW_NOT_BESIDE | BLK_SHOW_KEEPS_ROWS);
+    TEST_CHECK(shown.way == BLK_WAY_BESIDE);
+    show_close(&self);
+}
+
+// It is the same while the edit is, but for the width.
+static void the_way_stays(void) {
+    static show_world self;
+    show_open(&self, "one two\nthree\nfour", 60);
+    offer(&self, 1, 0, 13, "ten to\nthis is it");
+    TEST_CHECK(show(&self, 0).way == BLK_WAY_BESIDE);
+    blk_view_settings settings = self.world.settings;
+    settings.width = 20U * (uint32_t)WORLD_COLUMN;
+    TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+    TEST_CHECK(show(&self, 0).way == BLK_WAY_LINES);
+    // An insertion after the cursor, which goes over to its other side.
+    offer(&self, 2, 3, 3, "ab");
+    TEST_CHECK(show(&self, 0).way == BLK_WAY_INSERTION);
+    view_world_cursor(&self.world, 6);
+    TEST_CHECK(show(&self, 0).way == BLK_WAY_INSERTION);
+    offer(&self, 3, 3, 3, "ab");
+    TEST_CHECK(show(&self, 0).way == BLK_WAY_LINES);
+    // Written by hand, only what is left is shown.
+    view_world_cursor(&self.world, 3);
+    offer(&self, 4, 3, 3, "abc");
+    TEST_CHECK(show(&self, 0).way == BLK_WAY_INSERTION);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, "a") == BLK_OK);
+    const blk_next_edit_shown shown = show(&self, 0);
+    TEST_CHECK(shown.way == BLK_WAY_INSERTION && shown.is_first == 0);
+    letters_are(&shown, "bc");
+    show_close(&self);
+}
+
+// A name has no breaks: with one, the source is wrong, and it is shown as any other edit.
+static void a_rename(void) {
+    static show_world self;
+    show_open(&self, "one two\nthree\nfour", 40);
+    blk_offer one = {.size = sizeof(one),
+        .flags = BLK_OFFER_RENAME,
+        .edit = {.start = 0, .end = 7, .text = {(const uint8_t *)"ten tw", 6}, .id = 1}};
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_OK);
+    TEST_CHECK(show(&self, 0).way == BLK_WAY_WORDS);
+    one.edit.text = (blk_piece){(const uint8_t *)"ten\ntwo", 7};
+    one.edit.id = 2;
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_OK);
+    TEST_CHECK(show(&self, BLK_SHOW_NOT_BESIDE).way == BLK_WAY_LINES);
+    one.edit = (blk_suggestion){.start = 4, .end = 11, .text = one.edit.text, .id = 3};
+    one.edit.text.text_bytes = 3;
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_OK);
+    TEST_CHECK(show(&self, BLK_SHOW_NOT_BESIDE).way == BLK_WAY_LINES);
+    show_close(&self);
+}
+
+static void out_of_the_screen(void) {
+    static show_world self;
+    show_open(&self, view_world_lines(40), 100);
+    offer(&self, 1, 30U * LINE_BYTES, (30U * LINE_BYTES) + 3U, "abc");
+    blk_next_edit_shown shown = show(&self, 0);
+    TEST_CHECK(shown.side == BLK_SIDE_BELOW && shown.line == 30);
+    const blk_next_edit_box *far = box_of(&shown, BLK_BOX_FAR);
+    TEST_CHECK(far != NULL && far->top < 50 && far->left >= 6);
+    const uint64_t top = far->top;
+    shown = show(&self, BLK_SHOW_NOT_FAR);
+    TEST_CHECK(box_of(&shown, BLK_BOX_FAR) == NULL && shown.side == BLK_SIDE_BELOW);
+    // It stays in its line, and goes with it.
+    view_world_cursor(&self.world, 2U * LINE_BYTES);
+    shown = show(&self, 0);
+    TEST_CHECK(box_of(&shown, BLK_BOX_FAR)->top == top);
+    // Where Tab goes there is no window any more.
+    TEST_CHECK(blk_next_edit_jump(self.next_edit) == BLK_OK);
+    shown = show(&self, 0);
+    TEST_CHECK(shown.side == BLK_SIDE_SEEN && box_of(&shown, BLK_BOX_FAR) == NULL);
+    // The other way.
+    offer(&self, 2, 0, 3, "abc");
+    TEST_CHECK(show(&self, 0).side == BLK_SIDE_ABOVE);
+    // A place has a window with its line.
+    const blk_offer place = {.size = sizeof(place),
+        .flags = BLK_OFFER_PLACE,
+        .edit = {.start = 5U * LINE_BYTES, .end = 5U * LINE_BYTES, .id = 3}};
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &place) == BLK_OK);
+    shown = show(&self, 0);
+    TEST_CHECK(shown.way == BLK_WAY_PLACE && shown.side == BLK_SIDE_ABOVE);
+    const blk_next_edit_box *letters = box_of(&shown, BLK_BOX_TEXT_OLD);
+    TEST_CHECK(letters != NULL && letters->text == 5U * LINE_BYTES && letters->text_bytes == 3);
+    show_close(&self);
+}
+
+static void in_a_fold(void) {
+    static show_world self;
+    show_open(&self, "a {\n  b\n  c\n}\nd", 100);
+    const blk_document_indents_options indents = {.size = sizeof(indents),
+        .allocator = app_allocator(&self.world.memory),
+        .document = self.world.document};
+    blk_document_indents *made = NULL;
+    TEST_CHECK(blk_document_indents_create(&indents, &made) == BLK_OK);
+    TEST_CHECK(blk_editor_indents_set(self.world.editor, made) == BLK_OK);
+    const blk_folds_options options = {.size = sizeof(options),
+        .limit = 100,
+        .allocator = app_allocator(&self.world.memory),
+        .editor = self.world.editor};
+    blk_folds *folds = NULL;
+    TEST_CHECK(blk_folds_create(&options, &folds) == BLK_OK);
+    uint32_t state = BLK_FOLDS_MORE;
+    while (state == BLK_FOLDS_MORE) TEST_CHECK(blk_folds_step(folds, &state) == BLK_OK);
+    const blk_folds_command fold = {.size = sizeof(fold), .kind = BLK_FOLDS_DO_FOLD_ALL};
+    TEST_CHECK(blk_folds_do(folds, &fold) == BLK_OK);
+    offer(&self, 1, 10, 11, "x");
+    blk_next_edit_shown shown = show(&self, 0);
+    TEST_CHECK(shown.side == BLK_SIDE_BELOW && box_of(&shown, BLK_BOX_FAR) != NULL);
+    TEST_CHECK(box_of(&shown, BLK_BOX_OLD) == NULL);
+    // Tab goes there, and the app opens it, as after any other move of the cursor.
+    TEST_CHECK(blk_next_edit_key(self.next_edit) == BLK_KEY_JUMP);
+    TEST_CHECK(blk_next_edit_jump(self.next_edit) == BLK_OK);
+    TEST_CHECK(blk_folds_reveal(folds) == BLK_OK);
+    shown = show(&self, 0);
+    TEST_CHECK(shown.side == BLK_SIDE_SEEN && shown.boxes_count > 0);
+    TEST_CHECK(blk_next_edit_key(self.next_edit) == BLK_KEY_ACCEPT);
+    blk_folds_destroy(folds);
+    TEST_CHECK(blk_editor_indents_set(self.world.editor, NULL) == BLK_OK);
+    blk_document_indents_destroy(made);
+    show_close(&self);
+}
+
+// Every letter that is missing. How many there were.
+static uint32_t widths_give(const show_world *self) {
+    blk_letter_width missing[32];
+    const uint32_t count = blk_view_widths_missing(self->world.view, missing, 32);
+    TEST_CHECK(count <= 32);
+    for (uint32_t index = 0; index < count; index += 1) missing[index].width = 8;
+    TEST_CHECK(blk_view_widths_set(self->world.view, missing, count) == BLK_OK);
+    return count;
+}
+
+static void widths_that_are_missing(void) {
+    static show_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    view_world_open(&self.world, "one two\nthree", &settings);
+    next_open(&self);
+    blk_frame frame = {.size = sizeof(frame)};
+    while (blk_view_frame(self.world.view, &frame) == BLK_NEEDS_WIDTHS) {
+        TEST_CHECK(widths_give(&self) > 0);
+    }
+    // Nobody measured this letter.
+    offer(&self, 1, 0, 3, "\xE2\x82\xAC");
+    blk_next_edit_shown shown = {.size = sizeof(shown), .way = 77};
+    TEST_CHECK(blk_next_edit_show(self.next_edit, 0, &shown) == BLK_NEEDS_WIDTHS);
+    TEST_CHECK(shown.way == 77);
+    TEST_CHECK(widths_give(&self) == 1);
+    // The one that was refused did not count.
+    TEST_CHECK(show(&self, 0).is_first == 1);
+    show_close(&self);
+}
+
+static void with_colours(void) {
+    static show_world self;
+    show_open(&self, "let a = 1;\nlet b = 2;", 100);
+    const blk_grammar *grammar = blk_grammar_typescript();
+    const blk_allocator allocator = app_allocator(&self.world.memory);
+    blk_languages *known = NULL;
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &known) == BLK_OK);
+    const blk_document_colours_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self.world.memory),
+        .languages = known,
+        .document = self.world.document};
+    blk_document_colours *colours = NULL;
+    TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_OK);
+    offer(&self, 1, 0, 9, "const a = 'x'");
+    blk_next_edit_shown shown = show(&self, 0);
+    const blk_next_edit_box *letters = box_of(&shown, BLK_BOX_TEXT);
+    TEST_CHECK(letters != NULL && letters->colours_count == 0);
+    TEST_CHECK(blk_editor_colours_set(self.world.editor, colours) == BLK_OK);
+    (void)view_world_frame(&self.world);
+    shown = show(&self, 0);
+    letters = box_of(&shown, BLK_BOX_TEXT);
+    TEST_CHECK(letters != NULL && letters->colours_count > 3);
+    // The first one is a keyword and ends where it does, as in the document.
+    const blk_next_edit_colour *first = &shown.colours[letters->colours_first];
+    TEST_CHECK(first->end == 5);
+    const blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(first->type == frame.pieces[frame.rows[0].pieces].token);
+    TEST_CHECK(blk_editor_colours_set(self.world.editor, NULL) == BLK_OK);
+    blk_document_colours_destroy(colours);
+    blk_languages_destroy(known);
+    show_close(&self);
+}
+
+static void what_is_refused(void) {
+    static show_world self;
+    show_open(&self, "one two\nthree\nfour", 40);
+    blk_next_edit_shown shown = {.size = sizeof(shown)};
+    TEST_CHECK(blk_next_edit_show(self.next_edit, 32, &shown) == BLK_UNSUPPORTED);
+    shown.size = 8;
+    TEST_CHECK(blk_next_edit_show(self.next_edit, 0, &shown) == BLK_INVALID);
+    shown.size = sizeof(shown);
+    // More lines than there is room for are only a mark, and are written all the same.
+    static char many[400];
+    memset(many, 'x', sizeof(many) - 1U);
+    offer(&self, 1, 0, 3, many);
+    shown = show(&self, 0);
+    TEST_CHECK(shown.way == BLK_WAY_MARK && shown.boxes_count == 1);
+    TEST_CHECK(blk_next_edit_accept(self.next_edit, NULL) == BLK_OK);
+    // One that has no room for boxes, or whose editor has no view.
+    const blk_next_edit_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self.world.memory),
+        .editor = self.world.editor};
+    blk_next_edit *other = NULL;
+    TEST_CHECK(blk_next_edit_create(&options, &other) == BLK_OK);
+    TEST_CHECK(blk_next_edit_show(other, 0, &shown) == BLK_UNSUPPORTED);
+    blk_next_edit_destroy(other);
+    blk_next_edit_options wrong = options;
+    wrong.lines_bytes_max = 64;
+    TEST_CHECK(blk_next_edit_create(&wrong, &other) == BLK_INVALID);
+    wrong.boxes_max = (1U << 16U) + 1U;
+    TEST_CHECK(blk_next_edit_create(&wrong, &other) == BLK_INVALID);
+    blk_view_destroy(self.world.view);
+    TEST_CHECK(blk_next_edit_show(self.next_edit, 0, &shown) == BLK_UNSUPPORTED);
+    const blk_view_options view = view_world_options(&self.world);
+    TEST_CHECK(blk_view_create(&view, &self.world.view) == BLK_OK);
+    show_close(&self);
+}
+
+// With few boxes, the ones that do not fit are counted.
+static void a_few_boxes(void) {
+    static show_world self;
+    show_open(&self, "one two\nthree\nfour", 40);
+    blk_next_edit_destroy(self.next_edit);
+    const blk_next_edit_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self.world.memory),
+        .editor = self.world.editor,
+        .boxes_max = 2};
+    TEST_CHECK(blk_next_edit_create(&options, &self.next_edit) == BLK_OK);
+    offer(&self, 1, 0, 13, "ten to\nthis is it");
+    blk_next_edit_shown shown = {.size = sizeof(shown)};
+    TEST_CHECK(blk_next_edit_show(self.next_edit, 0, &shown) == BLK_OK);
+    TEST_CHECK(shown.boxes_count == 2 && shown.left_out > 2);
+    show_close(&self);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(the_room),
+        TEST_CASE(the_way_stays),
+        TEST_CASE(a_rename),
+        TEST_CASE(out_of_the_screen),
+        TEST_CASE(in_a_fold),
+        TEST_CASE(widths_that_are_missing),
+        TEST_CASE(with_colours),
+        TEST_CASE(what_is_refused),
+        TEST_CASE(a_few_boxes),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

@@ -139,6 +139,22 @@ bk_edit_look bk_edit_look_of(const bk_edit_look_question *question) {
     return question->goes_beside ? BK_EDIT_LOOK_BESIDE : BK_EDIT_LOOK_LINES;
 }
 
+bool bk_edit_look_holds(bk_edit_look look, const bk_edit_look_question *question) {
+    const bk_edit_lines *lines = question->lines;
+    const bk_suggestion_edit *edit = &question->pieces[0].edit;
+    BK_ASSERT(question->count > 0);
+    BK_ASSERT(look <= BK_EDIT_LOOK_BESIDE);
+    const bool goes_in = question->count == 1 && edit->start.at == edit->end.at;
+    const bool has_both = lines->old_count > 0 && lines->new_count > 0;
+    if (look == BK_EDIT_LOOK_INSERTION) return goes_in && !has_break(edit->text);
+    if (look == BK_EDIT_LOOK_ROWS) return goes_in && has_break(edit->text);
+    if (look == BK_EDIT_LOOK_DELETION) return only_takes_out(question);
+    if (look == BK_EDIT_LOOK_WORDS) {
+        return question->is_rename || (lines->old_count == 1 && lines->new_count == 1);
+    }
+    return look == BK_EDIT_LOOK_BESIDE || has_both;
+}
+
 bk_edit_span bk_edit_look_covers(bk_edit_look look, const bk_edit_lines *lines) {
     const uint32_t first = lines->first;
     const uint32_t end = first + lines->old_count;

@@ -3,6 +3,9 @@
 // says how much memory they have.
 #pragma once
 
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "base/arena.h"
 #include "base/units.h"
 #include "features/edit_lines.h"
@@ -27,17 +30,8 @@ typedef enum bk_edit_box_kind {
     BK_EDIT_BOX_FAR,         // Around the small window of an edit out of the screen.
 } bk_edit_box_kind;
 
-typedef struct bk_edit_box {
-    uint64_t top;
-    uint32_t left;
-    uint32_t width;
-    uint32_t height;
-    uint32_t kind;          // `bk_edit_box_kind`.
-    uint32_t text;          // Of the new lines, or a byte of the document.
-    uint32_t text_bytes;    // Zero without letters.
-    uint32_t colours_first; // Of the letters. Of who calls.
-    uint32_t colours_count;
-} bk_edit_box;
+/// `kind` is a `bk_edit_box_kind`. The colours are of who calls.
+typedef blk_next_edit_box bk_edit_box;
 
 /// What is on the screen of the view.
 typedef struct bk_edit_screen {

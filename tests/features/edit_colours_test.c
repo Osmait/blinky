@@ -12,6 +12,7 @@
 #include "rules/grammar.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/reader.h"
 
@@ -79,15 +80,24 @@ static void lines_check(const char *text, uint32_t start, uint32_t end, const ch
                                      .text = {(const uint8_t *)with, (uint32_t)strlen(with)}}};
     TEST_CHECK(bk_edit_lines_set(&self.lines, &reader, &piece, 1));
     const uint32_t first = self.lines.first;
-    // Nobody coloured the lines before it.
-    if (first > 0) {
-        TEST_CHECK(!bk_edit_colours_set(&self.found, &self.colours, &self.lines, first));
+    static uint8_t room[256];
+    const bk_edit_before before = {.colours = &self.colours,
+        .reader = &reader,
+        .line = first,
+        .room = room,
+        .room_bytes = sizeof(room)};
+    uint32_t state = 0;
+    // Nobody coloured the lines before it. Without any, its state is the first one.
+    const uint32_t last = bk_reader_end(&reader).of[BK_SUM_BREAKS];
+    if ((first <= last ? first : last) > 0) {
+        TEST_CHECK(!bk_edit_colours_before(&before, &state));
         const bk_edit_span none = bk_edit_colours_get(&self.found, &self.lines, 0, 1);
         TEST_CHECK(none.start == none.end);
     }
     uint32_t steps = UINT32_MAX;
     TEST_CHECK(bk_colours_run(&self.colours, &steps));
-    TEST_CHECK(bk_edit_colours_set(&self.found, &self.colours, &self.lines, first));
+    TEST_CHECK(bk_edit_colours_before(&before, &state));
+    TEST_CHECK(bk_edit_colours_set(&self.found, &self.colours, &self.lines, state));
     static uint32_t types[8][256];
     for (uint32_t line = 0; line < self.lines.new_count; line += 1) {
         const uint32_t size = bk_edit_lines_get(&self.lines, line).size;
@@ -119,6 +129,9 @@ static void as_if_they_were_written(void) {
     lines_check("let a = 1;\nlet b = 2;\n", 10, 10, " /* one\ntwo */ let c = 'x';");
     lines_check("/* a\nlet b = 2;\n*/ let c;", 9, 10, "x */ let y");
     lines_check("let a = `x\ny`;\n", 11, 12, "${1 + 2}\nz");
+    // After the last line, with the state that it leaves.
+    lines_check("let a;", 6, 6, "\nlet b = 2;");
+    lines_check("let a; /* b", 11, 11, "\nc */ let d;\nlet e;");
 }
 
 static void more_than_there_is_room_for(void) {
@@ -130,7 +143,9 @@ static void more_than_there_is_room_for(void) {
     const bk_edit_piece piece = {
         .edit = {.start = {0}, .end = {1}, .text = {with, sizeof(with) - 1U}}};
     TEST_CHECK(bk_edit_lines_set(&self.lines, &reader, &piece, 1));
-    TEST_CHECK(bk_edit_colours_set(&self.found, &self.colours, &self.lines, 0));
+    uint32_t state = 0;
+    TEST_CHECK(bk_colours_state(&self.colours, 0, &state) != BK_COLOURS_UNKNOWN);
+    TEST_CHECK(bk_edit_colours_set(&self.found, &self.colours, &self.lines, state));
     // The last one goes on.
     const bk_edit_span span = bk_edit_colours_get(
         &self.found, &self.lines, 0, (uint32_t)sizeof(with) - 1U);
