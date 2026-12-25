@@ -815,7 +815,8 @@ else()
   set(unicode_table "${PROJECT_SOURCE_DIR}/src/base/unicode_tables.h"
     "${PROJECT_SOURCE_DIR}/src/base/unicode_folds.h"
     "${PROJECT_SOURCE_DIR}/src/rules/unicode_properties.h"
-    "${PROJECT_SOURCE_DIR}/src/base/unicode_cases.h")
+    "${PROJECT_SOURCE_DIR}/src/base/unicode_cases.h"
+    "${PROJECT_SOURCE_DIR}/modules/vim/emoji_ranges.h")
   blinky_program(unicode tools/unicode/main.c tools/unicode/files.c tools/unicode/properties.c)
   target_include_directories(unicode PRIVATE tools/unicode)
   add_custom_target(unicode_tables COMMAND unicode "${unicode_folder}" ${unicode_table} VERBATIM)
@@ -824,7 +825,7 @@ else()
     -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- $<TARGET_FILE:unicode> --check
     "${unicode_folder}" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
     "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
-    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
+    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
 endif()
 
 # ------------------------------------------------------------------------- What the library contains

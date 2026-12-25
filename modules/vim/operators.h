@@ -47,6 +47,9 @@ uint32_t bk_vim_shift_width(const bk_vim_window *window);
 bool bk_vim_shift(
     bk_vim_window *window, uint32_t first, uint32_t last, bool is_left, uint32_t amount);
 
+/// `3 lines >ed 2 times`, if they are more than `'report'`.
+void bk_vim_shift_say(bk_vim_window *window, uint32_t lines, bool is_left, uint32_t amount);
+
 bool bk_vim_shift_block(
     bk_vim_window *window, const bk_vim_region *region, bool is_left, uint32_t amount);
 

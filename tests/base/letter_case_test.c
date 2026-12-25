@@ -16,6 +16,8 @@
 typedef struct model_point {
     uint32_t upper[BK_LETTER_CASE_MAX];
     uint32_t lower[BK_LETTER_CASE_MAX];
+    uint32_t upper_simple;
+    uint32_t lower_simple;
     uint8_t upper_count;
     uint8_t lower_count;
     uint8_t kind;
@@ -93,6 +95,10 @@ static void model_data(void) {
         if (points_of(fields[12], mapped) == 1U) model[point].upper[0] = mapped[0];
         if (points_of(fields[13], mapped) == 1U) model[point].lower[0] = mapped[0];
     }
+    for (uint32_t point = 0; point < POINTS; point += 1) {
+        model[point].upper_simple = model[point].upper[0];
+        model[point].lower_simple = model[point].lower[0];
+    }
     (void)fclose(file);
 }
 
@@ -156,6 +162,8 @@ static void every_code_point_is_as_unicode_says(void) {
         for (uint32_t at = 0; at < expected->lower_count; at += 1) {
             TEST_CHECK(letters[at] == expected->lower[at]);
         }
+        TEST_CHECK(bk_letter_upper_simple(point) == expected->upper_simple);
+        TEST_CHECK(bk_letter_lower_simple(point) == expected->lower_simple);
         cased += (expected->kind & BK_LETTER_CASED) != 0 ? 1U : 0U;
     }
     TEST_CHECK(cased > 4000U);
@@ -178,6 +186,9 @@ static void known_letters(void) {
     TEST_CHECK(letters[0] == 0x1C6U);
     TEST_CHECK(bk_letter_upper(0x10428, letters) == 1U); // 𐐨, outside the BMP
     TEST_CHECK(letters[0] == 0x10400U);
+    TEST_CHECK(bk_letter_upper_simple(0xDF) == 0xDFU);
+    TEST_CHECK(bk_letter_lower_simple(0x130) == 'i');
+    TEST_CHECK(bk_letter_upper_simple(0x1FB3) == 0x1FBCU); // ᾳ
     TEST_CHECK(bk_letter_class('_') == 0);
     TEST_CHECK(bk_letter_class('\'') == BK_LETTER_CASE_IGNORABLE);
     TEST_CHECK(bk_letter_class('7') == BK_LETTER_NUMBER);

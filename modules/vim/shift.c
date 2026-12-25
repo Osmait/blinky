@@ -8,6 +8,7 @@
 #include "blinky.h"
 #include "vim/blocks.h"
 #include "vim/edits.h"
+#include "vim/events.h"
 #include "vim/insert.h"
 #include "vim/kept.h"
 #include "vim/letters.h"
@@ -78,6 +79,17 @@ static bool shift_is_there(bk_vim_near *line, uint32_t blanks, bk_vim_text text)
     while (same < blanks && bk_vim_near_byte(line, same) == text.bytes[same]) same += 1;
     BK_ASSERT(same <= blanks);
     return same == blanks;
+}
+
+void bk_vim_shift_say(bk_vim_window *window, uint32_t lines, bool is_left, uint32_t amount) {
+    BK_ASSERT(lines > 0);
+    BK_ASSERT(amount > 0);
+    if (lines <= window->vim->options.report) return;
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_build_add(&build, is_left ? BK_VIM_TEXT("<ed ") : BK_VIM_TEXT(">ed "));
+    bk_vim_build_number(&build, amount, 10);
+    bk_vim_build_add(&build, amount == 1 ? BK_VIM_TEXT(" time") : BK_VIM_TEXT(" times"));
+    bk_vim_say_lines(window, (bk_vim_text){0}, lines, bk_vim_build_text(&build));
 }
 
 bool bk_vim_shift(

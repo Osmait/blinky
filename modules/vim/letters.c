@@ -5,6 +5,7 @@
 #include "base/letter_case.h"
 #include "base/utf8.h"
 
+#include "vim/emoji_ranges.h"
 #include "vim/letter_ranges.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -199,21 +200,13 @@ bool bk_vim_keywords_have(const bk_vim_keywords *keywords, uint32_t letter) {
 }
 
 uint32_t bk_vim_upper(uint32_t letter) {
-    uint32_t letters[BK_LETTER_CASE_MAX] = {0};
-    const uint32_t count = bk_letter_upper(letter, letters);
-    BK_ASSERT(count >= 1);
-    BK_ASSERT(count <= BK_LETTER_CASE_MAX);
-    BK_ASSERT(letters[0] <= 0x10FFFFU);
-    return count == 1 ? letters[0] : letter;
+    BK_ASSERT(letter <= 0x10FFFFU);
+    return bk_letter_upper_simple(letter);
 }
 
 uint32_t bk_vim_lower(uint32_t letter) {
-    uint32_t letters[BK_LETTER_CASE_MAX] = {0};
-    const uint32_t count = bk_letter_lower(letter, letters);
-    BK_ASSERT(count >= 1);
-    BK_ASSERT(count <= BK_LETTER_CASE_MAX);
-    BK_ASSERT(letters[0] <= 0x10FFFFU);
-    return count == 1 ? letters[0] : letter;
+    BK_ASSERT(letter <= 0x10FFFFU);
+    return bk_letter_lower_simple(letter);
 }
 
 uint32_t bk_vim_other_case(uint32_t letter) {

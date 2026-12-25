@@ -105,13 +105,15 @@ void bk_vim_fail(bk_vim_window *window, bk_vim_text text, bk_vim_text after) {
     bk_vim_say(window, BK_VIM_FAILS, bk_vim_build_text(&build));
 }
 
-void bk_vim_say_count(bk_vim_window *window, uint32_t count, bk_vim_text text) {
-    BK_ASSERT(text.size > 0);
-    BK_ASSERT(window->vim != NULL);
+void bk_vim_say_lines(
+    bk_vim_window *window, bk_vim_text before, uint32_t count, bk_vim_text after) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(after.size > 0);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_build_add(&build, before);
     bk_vim_build_number(&build, count, 10);
-    bk_vim_build_letter(&build, ' ');
-    bk_vim_build_add(&build, text);
+    bk_vim_build_add(&build, count == 1 ? BK_VIM_TEXT(" line ") : BK_VIM_TEXT(" lines "));
+    bk_vim_build_add(&build, after);
     bk_vim_say(window, BK_VIM_SAYS, bk_vim_build_text(&build));
 }
 

@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define ANYWHERE UINT64_MAX
@@ -1277,6 +1278,105 @@ static void silent_goes_before_a_command(void) {
     CHECK_ROWS(rows);
 }
 
+/// Writes a line `fooX x` with a letter from U+0800 on, and how long it is.
+static size_t emoji_line(uint32_t point, char *text, size_t text_max) {
+    char letter[5] = {0};
+    uint32_t at = 0;
+    TEST_CHECK(point >= 0x800U);
+    if (point < 0x10000U) {
+        letter[at++] = (char)(0xE0U | point >> 12U);
+    } else {
+        letter[at++] = (char)(0xF0U | point >> 18U);
+        letter[at++] = (char)(0x80U | (point >> 12U & 0x3FU));
+    }
+    letter[at++] = (char)(0x80U | (point >> 6U & 0x3FU));
+    letter[at] = (char)(0x80U | (point & 0x3FU));
+    const int size = snprintf(text, text_max, "foo%s x\n", letter);
+    TEST_CHECK(size > 0 && (size_t)size < text_max);
+    return (size_t)size;
+}
+
+/// The lines of all the letters that Unicode draws as an emoji. Comes back with how many.
+static uint32_t emoji_lines(char *text, size_t text_max) {
+    char line[1024];
+    uint32_t count = 0;
+    size_t size = 0;
+    FILE *file = fopen(TEST_UNICODE_FOLDER "/emoji-data.txt", "r");
+    TEST_CHECK(file != NULL);
+    while (fgets(line, sizeof(line), file) != NULL) {
+        const char *name = strstr(line, "; Emoji_Presentation");
+        if (line[0] == '#' || name == NULL) continue;
+        char *end = NULL;
+        const uint32_t first = (uint32_t)strtoul(line, &end, 16);
+        const uint32_t last = strncmp(end, "..", 2) == 0 ? (uint32_t)strtoul(end + 2, NULL, 16)
+                                                         : first;
+        for (uint32_t point = first; point <= last; point += 1) {
+            // The colours of the skin are of the letter before them.
+            if (point >= 0x1F3FBU && point <= 0x1F3FFU) continue;
+            size += emoji_line(point, text + size, text_max - size);
+            count += 1;
+        }
+    }
+    TEST_CHECK(fclose(file) == 0);
+    return count;
+}
+
+/// `dw` over a word deletes the word, and not the emoji after it.
+static void a_word_ends_before_every_emoji(void) {
+    static char text[WORLD_DOCUMENT_BYTES];
+    static char after[WORLD_DOCUMENT_BYTES];
+    const uint32_t count = emoji_lines(text, sizeof(text));
+    TEST_CHECK(count > 1200);
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+    TEST_CHECK(vim_world_keys(&world, ":%normal dw<CR>") == BLK_OK);
+    const size_t left = vim_world_text(&world, after, sizeof(after));
+    TEST_CHECK(strstr(after, "foo") == NULL);
+    TEST_CHECK(left == strlen(text) - ((size_t)count * 3U)); // Only the words went.
+    vim_world_close(&world);
+}
+
+/// The whole message, with one blank and the times.
+static void a_count_of_lines_is_said_as_vim(void) {
+    static const commands_row rows[] = {
+        {"a\nb\nc\nd", "3yy", "a\nb\nc\nd", 0, "3 lines yanked"},
+        {"a\nb\nc\nd", "Vjj3>", "\t\t\ta\n\t\t\tb\n\t\t\tc\nd", 0, "3 lines >ed 3 times"},
+        {"a\nb\nc\nd", "Vjj2<lt>", "a\nb\nc\nd", 0, "3 lines <ed 2 times"},
+        {"a\nb\nc\nd", ":1,3>><CR>", "\t\ta\n\t\tb\n\t\tc\nd", 10, "3 lines >ed 2 times"},
+        {"a\nb\nc\nd", "<C-v>jj2>", "\t\ta\n\t\tb\n\t\tc\nd", 0, "3 lines >ed 2 times"},
+        {"a\nb\nc\nd", ":set report=0<CR>yy", "a\nb\nc\nd", 0, "1 line yanked"},
+        {"a\nb\nc\nd", ":set report=0<CR>>>", "\ta\nb\nc\nd", 0, "1 line >ed 1 time"},
+        {"a\nb\nc\nd", "<C-v>jjy", "a\nb\nc\nd", 0, "block of 3 lines yanked"},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// One letter becomes one letter, also if in other places it is three.
+static void a_letter_has_the_simple_case(void) {
+    static const commands_row rows[] = {
+        {"ᾳ x", "~", "ᾼ x", 3, ""},
+        {"ŉ x", "gUU", "ŉ X", 0, ""},
+        {"ǰ x", "gUU", "ǰ X", 0, ""},
+        {"ΐ x", "gUU", "ΐ X", 0, ""},
+        {"ﬁ x", "gUU", "ﬁ X", 0, ""},
+        {"ǅ x", "~", "Ǆ x", 2, ""},
+        {"ẞ x", "~", "ß x", 2, ""},
+        {"Aİ", ":s/.*/\\L&/<CR>", "ai", 0, ""},
+        {"ᾳb", ":s/.*/\\u&/<CR>", "ᾼb", 0, ""},
+        {"i İ", ":set ic<CR>/İ<CR>x", "i ", 1, ""},
+        {"ᾳ ᾼ", ":set ic<CR>$/ᾳ<CR>x", " ᾼ", 0, ""},
+        {"ẞ ß x", ":set ic<CR>/ß<CR>x", "ẞ  x", 4, ""},
+        {"foo🫩 x", "dw", "🫩 x", 0, ""},
+        {"foo😀 x", "dw", "😀 x", 0, ""},
+        {"foo🛘 x", "dw", "🛘 x", 0, ""},
+        {"foo🏻 x", "dw", "x", 0, ""},
+        {"foo🫩🫩bar x", "wx", "foo🫩bar x", 3, ""},
+        {"İ x", "guu", "i x", 0, ""},
+        {"ᾼ x", "guu", "ᾳ x", 0, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -1297,6 +1397,8 @@ int main(void) {
         TEST_CASE(a_class_is_not_a_capital), TEST_CASE(sort_sees_the_sign_of_a_number),
         TEST_CASE(a_command_says_what_it_does_not_take),
         TEST_CASE(nobody_goes_to_the_number_of_a_change), TEST_CASE(every_option_shows_something),
-        TEST_CASE(whichwrap_has_the_arrows_and_the_tilde), TEST_CASE(silent_goes_before_a_command)};
+        TEST_CASE(whichwrap_has_the_arrows_and_the_tilde), TEST_CASE(silent_goes_before_a_command),
+        TEST_CASE(a_word_ends_before_every_emoji), TEST_CASE(a_count_of_lines_is_said_as_vim),
+        TEST_CASE(a_letter_has_the_simple_case)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

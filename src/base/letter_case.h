@@ -29,3 +29,8 @@ uint32_t bk_letter_upper(uint32_t point, uint32_t letters[BK_LETTER_CASE_MAX]);
 
 /// The same, in lower case. The capital sigma becomes `σ`: whether it is final, the caller says.
 uint32_t bk_letter_lower(uint32_t point, uint32_t letters[BK_LETTER_CASE_MAX]);
+
+/// The simple mappings, always of one letter to one letter, as Vim has them: `ß` stays, and `ᾳ`
+/// becomes `ᾼ`.
+uint32_t bk_letter_upper_simple(uint32_t point);
+uint32_t bk_letter_lower_simple(uint32_t point);

@@ -316,8 +316,10 @@ bool bk_vim_yank(bk_vim_window *window, const bk_vim_region *region, uint32_t re
     window->cursor = bk_vim_byte_on_letter(window, cursor);
     window->wants_again = true;
     const uint32_t rows = region->end.row - region->start.row + 1U;
-    if (region->kind == BK_VIM_LINES && rows > vim->options.report) {
-        bk_vim_say_count(window, rows, BK_VIM_TEXT(" lines yanked"));
+    if (region->kind != BK_VIM_CHARS && rows > vim->options.report) {
+        const bool is_block = region->kind == BK_VIM_BLOCK;
+        const bk_vim_text before = is_block ? BK_VIM_TEXT("block of ") : (bk_vim_text){0};
+        bk_vim_say_lines(window, before, rows, BK_VIM_TEXT("yanked"));
     }
     BK_ASSERT(start <= end);
     bk_vim_change_marks(window, start, end);
@@ -555,10 +557,7 @@ static bool operators_shift(
         bk_vim_old_column(window, region);
     }
     operators_shift_marks(window, start, last);
-    if (last - first + 1U > window->vim->options.report) {
-        bk_vim_say_count(window, last - first + 1U,
-            is_left ? BK_VIM_TEXT(" lines <ed 1 time") : BK_VIM_TEXT(" lines >ed 1 time"));
-    }
+    bk_vim_shift_say(window, last - first + 1U, is_left, amount);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }

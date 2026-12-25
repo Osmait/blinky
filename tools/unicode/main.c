@@ -1,7 +1,7 @@
-// Usage: `unicode DATA TABLE FOLDS PROPERTIES CASES` reads the files of Unicode in the folder DATA
-// and writes four headers: TABLE, for graphemes; FOLDS, for letters that are the same in another
-// case; PROPERTIES, for patterns; and CASES, for writing letters in another case. With `--check`
-// before them it only says whether they are up to date.
+// Usage: `unicode DATA TABLE FOLDS PROPERTIES CASES EMOJI` reads the files of Unicode in the folder
+// DATA and writes five headers: TABLE, for graphemes; FOLDS, for letters that are the same in
+// another case; PROPERTIES, for patterns; CASES, for writing letters in another case; and EMOJI,
+// for the words of Vim. With `--check` before them it only says whether they are up to date.
 #include "base/grapheme.h"
 #include "base/letter_case.h"
 #include "files.h"
@@ -29,6 +29,7 @@ typedef struct point_facts {
     uint8_t grapheme; // As the file says, without pictures or consonants.
     uint8_t conjunct;
     bool is_picture;
+    bool is_emoji;
     uint8_t case_class; // The bits of `base/letter_case.h`.
     uint32_t upper;     // The letter in upper case, or zero if it is itself.
     uint32_t lower;
@@ -145,9 +146,11 @@ static void use_grapheme(const record *used) {
 }
 
 static void use_emoji(const record *used) {
-    if (strcmp(used->fields[0], "Extended_Pictographic") != 0) return;
+    const bool is_picture = strcmp(used->fields[0], "Extended_Pictographic") == 0;
+    const bool is_emoji = strcmp(used->fields[0], "Emoji") == 0;
     for (uint32_t point = used->first; point <= used->last; point += 1) {
-        facts[point].is_picture = true;
+        if (is_picture) facts[point].is_picture = true;
+        if (is_emoji) facts[point].is_emoji = true;
     }
 }
 
@@ -385,12 +388,34 @@ static void output_folds(output *to) {
     output_add(to, "};\n// clang-format on\n");
 }
 
-int main(int argument_count, char **arguments) {
-    const bool is_check = argument_count == 7 && strcmp(arguments[1], "--check") == 0;
-    if (argument_count != 6 && !is_check) {
-        stop("usage", "unicode [--check] DATA TABLE FOLDS PROPERTIES CASES");
+// The ones from U+0100 on: before it, `'iskeyword'` says what a letter is.
+static void output_emoji(output *to) {
+    char part[512];
+    (void)snprintf(part, sizeof(part),
+        "// Written by `tools/unicode` from the files of Unicode %s in `data/unicode`. Do not edit "
+        "it.\n#pragma once\n\n#include \"vim/letter_ranges.h\"\n\n"
+        "// The first one, the last one, and the class that Vim gives them.\n"
+        "// clang-format off\n\nstatic const bk_vim_class_range bk_vim_emoji_ranges[] = {\n",
+        files_version());
+    output_add(to, part);
+    uint32_t first = POINTS;
+    for (uint32_t point = 0x100; point <= POINTS; point += 1) {
+        const bool is_emoji = point < POINTS && facts[point].is_emoji;
+        if (is_emoji && first == POINTS) first = point;
+        if (is_emoji || first == POINTS) continue;
+        (void)snprintf(part, sizeof(part), "    {0x%X, 0x%X, 3},\n", first, point - 1U);
+        output_add(to, part);
+        first = POINTS;
     }
-    const char *folder = arguments[argument_count - 5];
+    output_add(to, "};\n// clang-format on\n");
+}
+
+int main(int argument_count, char **arguments) {
+    const bool is_check = argument_count == 8 && strcmp(arguments[1], "--check") == 0;
+    if (argument_count != 7 && !is_check) {
+        stop("usage", "unicode [--check] DATA TABLE FOLDS PROPERTIES CASES EMOJI");
+    }
+    const char *folder = arguments[argument_count - 6];
     file_visit(folder, "GraphemeBreakProperty.txt", use_grapheme);
     file_visit(folder, "DerivedCoreProperties.txt", use_derived);
     file_visit(folder, "emoji-data.txt", use_emoji);
@@ -402,15 +427,18 @@ int main(int argument_count, char **arguments) {
     specials_sort();
     static output table;
     output_table(&table);
-    table_finish(arguments[argument_count - 4], &table, is_check);
+    table_finish(arguments[argument_count - 5], &table, is_check);
     static output folds;
     output_folds(&folds);
-    table_finish(arguments[argument_count - 3], &folds, is_check);
+    table_finish(arguments[argument_count - 4], &folds, is_check);
     static output ranges;
     properties_output(folder, &ranges);
-    table_finish(arguments[argument_count - 2], &ranges, is_check);
+    table_finish(arguments[argument_count - 3], &ranges, is_check);
     static output cases;
     output_cases(&cases);
-    table_finish(arguments[argument_count - 1], &cases, is_check);
+    table_finish(arguments[argument_count - 2], &cases, is_check);
+    static output emoji;
+    output_emoji(&emoji);
+    table_finish(arguments[argument_count - 1], &emoji, is_check);
     return EXIT_SUCCESS;
 }

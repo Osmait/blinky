@@ -681,6 +681,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The page of `examples/web/` asks before it opens a file over a text that is not saved, or before it closes, and says
   when a file is not UTF-8, cannot be read or has no room. What is typed while all is replaced waits for it. All of it
   was lost without a word.
+- In Vim, `~`, `gu` and `gU` change the letters that become more than one in other places, as `ᾳ` to `ᾼ`. The emoji
+  come from the files of Unicode 18, so `w` and `dw` stop before 23 new ones. A message has one blank after its
+  number, says `1 line`, and how many times a shift was done; `:>` and a yank of a block have it too.
 
 ## 0.8: language servers
 

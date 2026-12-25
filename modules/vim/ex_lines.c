@@ -318,6 +318,7 @@ static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *comma
     window->cursor = bk_vim_byte_on_letter(
         window, (bk_vim_place){.row = range.last, .column = column});
     window->wants_again = true;
+    bk_vim_shift_say(window, range.last - range.first + 1U, is_left, more + 1U);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }

@@ -26,8 +26,8 @@ void bk_vim_say(bk_vim_window *window, uint32_t level, bk_vim_text text);
 /// An error, with something after it.
 void bk_vim_fail(bk_vim_window *window, bk_vim_text text, bk_vim_text after);
 
-/// `text` and a number before it, as `3 lines yanked`.
-void bk_vim_say_count(bk_vim_window *window, uint32_t count, bk_vim_text text);
+/// `3 lines yanked`: how many, and what was done with them. `before` may be empty.
+void bk_vim_say_lines(bk_vim_window *window, bk_vim_text before, uint32_t count, bk_vim_text after);
 
 void bk_vim_ring(bk_vim_window *window);
 

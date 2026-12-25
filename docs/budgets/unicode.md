@@ -46,6 +46,9 @@ become three. It also says the classes that the regular expressions of the case 
 | Mappings | 28 KB, constant | 1,400 runs of letters at the same distance of their cases, looked for by halves |
 | Letters that become more | 3 KB, constant | 106 of `SpecialCasing.txt`, in order |
 
+The module of Vim takes only the simple mappings, `bk_letter_upper_simple` and `bk_letter_lower_simple`, which are in the
+same runs. The generator writes its emoji too, in `modules/vim/emoji_ranges.h`: the ones with `Emoji` from U+0100 on, 2 KB.
+
 `letter_case_test.c` reads the files of Unicode again, in another way, and compares every code point.
 
 ## How it is checked
