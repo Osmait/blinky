@@ -12,6 +12,7 @@
 #include "test.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/row_order.h"
 #include "view/spans.h"
 
 #include <stdalign.h>
@@ -27,6 +28,7 @@ static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_view[1U << 20U];
 static folds_world world;
 static bk_projection projection;
 static bk_row_guide found[GUIDES_MAX];
+static bk_row_order *order_now; // Or NULL.
 
 static void view_open(const char *text, uint32_t columns) {
     const folds_world_options options = {
@@ -61,7 +63,8 @@ static bk_row_guides guides_of(uint32_t row_first, uint32_t rows_count, uint32_t
         .rows_count = rows_count,
         .units_narrow = NARROW,
         .width_max = UINT64_C(20) * NARROW,
-        .highlights_indent = true};
+        .highlights_indent = true,
+        .order = order_now};
     bk_row_guides guides = {.guides = found, .max = max};
     bk_row_guides_find(&source, &room, &guides);
     TEST_CHECK(!guides.is_rough);
@@ -113,11 +116,36 @@ static void what_does_not_fit(void) {
     view_close();
 }
 
+// The columns of a line from right to left are counted from its right side.
+static void of_a_line_from_right_to_left(void) {
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_order[32768];
+    view_open("a\n    b\n        c", 100);
+    folds_world_settle(&world);
+    bk_arena arena = bk_arena_open(memory_of_order, sizeof(memory_of_order));
+    bk_row_order order = bk_row_order_create(&arena, TEXT_MAX);
+    bk_row_order_rules rules = {
+        .direction = BK_ROW_FROM_RIGHT, .row_bytes_max = TEXT_MAX, .width = 100};
+    bk_row_order_start(&order, &projection, &rules);
+    order_now = &order;
+    TEST_CHECK(guides_of(0, 3, GUIDES_MAX).count == 3);
+    TEST_CHECK(found[0].row == 1 && found[0].level == 0 && found[0].x == 100);
+    TEST_CHECK(found[1].row == 2 && found[1].level == 0 && found[1].x == 100);
+    TEST_CHECK(found[2].row == 2 && found[2].level == 1 && found[2].x == 68);
+    // The first one is too far to the right, and the second one is not.
+    rules.width = 180;
+    bk_row_order_start(&order, &projection, &rules);
+    TEST_CHECK(guides_of(2, 1, GUIDES_MAX).count == 1);
+    TEST_CHECK(found[0].level == 1 && found[0].x == 148);
+    order_now = NULL;
+    view_close();
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(of_the_indentation),
         TEST_CASE(a_line_that_wraps),
         TEST_CASE(what_does_not_fit),
+        TEST_CASE(of_a_line_from_right_to_left),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

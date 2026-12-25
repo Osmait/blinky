@@ -105,6 +105,8 @@ static void frame_paint(blk_view *view, const blk_frame *frame) {
 }
 ```
 
+With Arabic or Hebrew a row goes to both sides, and [Text from right to left](direction.md) says what changes.
+
 ## The mouse, and painting less
 
 - `blk_view_hit_get` says what is under a pixel: its `place` and its `aside` go as they are in the command, as

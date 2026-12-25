@@ -40,7 +40,10 @@ typedef struct bk_document bk_document;
 #define BK_DECORATION_IS_PROBLEM (1U << 5U) // An error or a warning, which a view may leave out.
 #define BK_DECORATION_IS_FONT (1U << 6U)    // Another font, which a view may leave out too.
 #define BK_DECORATION_KEEPS_LANE (1U << 7U) // Every line has the lane of its glyph.
-#define BK_DECORATION_FLAGS ((1U << 8U) - 1U)
+// Its lines go to one side, whatever is written in them: `textDirection`.
+#define BK_DECORATION_FROM_LEFT (1U << 8U)
+#define BK_DECORATION_FROM_RIGHT (1U << 9U)
+#define BK_DECORATION_FLAGS ((1U << 10U) - 1U)
 
 typedef blk_decoration bk_decoration;
 
@@ -55,9 +58,7 @@ typedef struct bk_decoration_entry {
     uint32_t look;
     uint32_t owner;
     int32_t order;
-    uint16_t paint;
-    uint8_t flags;
-    uint8_t lane;
+    uint32_t bits; // `paint`, `flags` and `lane`, one after the other.
 } bk_decoration_entry;
 
 typedef struct bk_decorations {
@@ -65,6 +66,7 @@ typedef struct bk_decorations {
     bk_decoration_entry *entries; // One for each mark, with its index.
     uint64_t version;             // It goes up when one is added, changed or removed.
     uint32_t whole_count;         // The ones with BK_DECORATION_WHOLE_LINE.
+    uint32_t directed_count;      // The ones with a direction.
 } bk_decorations;
 
 /// Which ones somebody wants.
@@ -111,3 +113,9 @@ bk_decorations_walk bk_decorations_search_lines(
     const bk_decorations *decorations, bk_mark_range range, const bk_decorations_filter *filter);
 bool bk_decorations_next(
     const bk_decorations *decorations, bk_decorations_walk *walk, bk_decoration_found *found);
+
+/// What the ones that touch a line say of its direction, as `_getTextDirection` of Monaco: more
+/// than zero from right to left, less from left to right, and zero if they say nothing or as much
+/// of each. It does not matter what they paint.
+int32_t bk_decorations_direction(
+    const bk_decorations *decorations, bk_mark_range line, const bk_decorations_filter *filter);

@@ -18,6 +18,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   version, a command, a flag or a value that is not here, a `reserved` that is not zero, and a grammar for another version. An
   app that tries something and goes on without it if it is not there compares with `BLK_UNSUPPORTED`. `BLK_INVALID` is only a
   mistake of the app now.
+- Arabic and Hebrew: with `bidi_bytes_max` a view orders the letters of its rows as Unicode says, and the clicks, the
+  selections, the arrows and the cursor follow them. [The guide](docs/guide/direction.md) says what an app does. Without it
+  nothing changes.
 - **New library**, unstable: `blinky_together`, for several people in one document. It joins what they write, whatever comes
   late or in another order, with undo of only one's own and the cursors of the others. `docs/guide/together.md` shows it. The
   core has the door that it uses: `blk_document_author_set` and `BLK_COMMAND_OF_OTHERS`.

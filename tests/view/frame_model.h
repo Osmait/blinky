@@ -14,4 +14,7 @@
 
 #include <stdint.h>
 
+/// The same with words from right to left, decorations that turn lines around, and a view that
+/// orders them.
+void frame_model_order_run(const uint8_t *actions, uint32_t action_bytes, model_counts *counts);
 void frame_model_run(const uint8_t *actions, uint32_t action_bytes, model_counts *counts);

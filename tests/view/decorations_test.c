@@ -210,6 +210,60 @@ static void there_is_room_for_so_many(void) {
     decorations_close();
 }
 
+static int32_t direction_at(uint32_t start, uint32_t end, uint32_t owner, uint32_t without) {
+    const bk_decorations_filter filter = {.owner = owner, .without = without};
+    return bk_decorations_direction(
+        &decorations, (bk_mark_range){.start = start, .end = end}, &filter);
+}
+
+// `one`, `two` and `six`, with a line for each one.
+static void the_direction_of_a_line(void) {
+    decorations_open("one\ntwo\nsix", 4);
+    TEST_CHECK(direction_at(0, 3, 0, 0) == 0);
+    // It paints nothing, and touches the first two lines.
+    bk_decoration_options options = {.range = {.start = 1, .end = 4},
+        .decoration = {.owner = 1, .flags = BK_DECORATION_FROM_RIGHT}};
+    TEST_CHECK(bk_decorations_add(&decorations, &options, &added[0]) == BK_OK);
+    TEST_CHECK(decorations.directed_count == 1);
+    TEST_CHECK(direction_at(0, 3, 0, 0) == 1);
+    TEST_CHECK(direction_at(4, 7, 0, 0) == 1);
+    TEST_CHECK(direction_at(8, 11, 0, 0) == 0);
+    TEST_CHECK(direction_at(0, 3, 1, 0) == 1);
+    TEST_CHECK(direction_at(0, 3, 2, 0) == 0);
+    options.decoration.flags = BK_DECORATION_FROM_LEFT | BK_DECORATION_IS_PROBLEM;
+    TEST_CHECK(bk_decorations_add(&decorations, &options, &added[1]) == BK_OK);
+    TEST_CHECK(direction_at(0, 3, 0, 0) == 0);
+    TEST_CHECK(direction_at(0, 3, 0, BK_DECORATION_IS_PROBLEM) == 1);
+    TEST_CHECK(bk_decorations_add(&decorations, &options, &added[2]) == BK_OK);
+    TEST_CHECK(direction_at(0, 3, 0, 0) == -1);
+    TEST_CHECK(decorations.directed_count == 3);
+    const bk_decoration kept = bk_decorations_get(&decorations, added[2]);
+    TEST_CHECK(kept.flags == options.decoration.flags);
+    TEST_CHECK(kept.paint == 0 && kept.lane == 0);
+    options.decoration.flags = BK_DECORATION_WHOLE_LINE;
+    bk_decorations_change(&decorations, added[1], &options);
+    TEST_CHECK(decorations.directed_count == 2);
+    TEST_CHECK(direction_at(0, 3, 0, 0) == 0);
+    bk_decorations_remove(&decorations, added[2]);
+    TEST_CHECK(decorations.directed_count == 1);
+    bk_decorations_clear(&decorations, 1);
+    TEST_CHECK(decorations.directed_count == 0);
+    decorations_close();
+}
+
+// Everything that one may say comes back.
+static void all_the_bits_are_kept(void) {
+    decorations_open("one two", 2);
+    const bk_decoration_options options = {
+        .decoration = {.paint = BK_PAINT_ALL, .flags = BK_DECORATION_FLAGS, .lane = UINT8_MAX}};
+    TEST_CHECK(bk_decorations_add(&decorations, &options, &added[0]) == BK_OK);
+    const bk_decoration kept = bk_decorations_get(&decorations, added[0]);
+    TEST_CHECK(kept.paint == BK_PAINT_ALL);
+    TEST_CHECK(kept.flags == BK_DECORATION_FLAGS);
+    TEST_CHECK(kept.lane == UINT8_MAX);
+    decorations_close();
+}
+
 static void one_that_was_removed(void) {
     decorations_open("one two", 2);
     const bk_decoration_options options = {.decoration = {.paint = BK_PAINT_BACK}};
@@ -226,6 +280,8 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_decorations_of_monaco),
         TEST_CASE(there_is_room_for_so_many),
+        TEST_CASE(the_direction_of_a_line),
+        TEST_CASE(all_the_bits_are_kept),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
