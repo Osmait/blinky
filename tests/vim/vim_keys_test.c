@@ -1363,6 +1363,42 @@ static void a_substitution_again_leaves_the_last_search(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `e`, `b`, a search and a mark, and then `j` or `k`. The others leave the column that `j` had.
+static void a_motion_that_fails_measures_the_column_again(void) {
+    static const typed_case cases[] = {
+        {"\tg\n", "wGekx", "g\n", 0},
+        {"\tg\n", "wGEkx", "g\n", 0},
+        {"\tg\n", "wGwkx", "g\n", 0},
+        {"\tg\n", "wGWkx", "g\n", 0},
+        {"\n\tg", "jllggbjx", "\ng", 1},
+        {"\n\tg", "jllggBjx", "\ng", 1},
+        {"\n\tg", "jllgggejx", "\ng", 1},
+        {"\n\tg", "jllgggEjx", "\ng", 1},
+        {"\tg\n", "wGnkx", "g\n", 0},
+        {"\n\tg", "jllggnjx", "\ng", 1},
+        {"\tg\n\n\tg\n", "wjnkx", "g\n\n\tg\n", 0},
+        {"\tg\n", "wG'zkx", "g\n", 0},
+        {"\n\tg", "jllgg'zjx", "\ng", 1},
+        {"\tg\n\n\tg\n", "wj'zkx", "g\n\n\tg\n", 0},
+        {"\tg\n", "wG`zkx", "g\n", 0},
+        {"\n\tg", "jllgg`zjx", "\ng", 1},
+        {"\tg\n\n\tg\n", "wj`zkx", "g\n\n\tg\n", 0},
+        {"\tg\n", "wG5ekx", "g\n", 0},
+        {"\tg\n", "wG5wkx", "g\n", 0},
+        {"\n\tg", "jllgg5bjx", "\ng", 1},
+        {"\n\tg", "jllggdbjx", "\ng", 1},
+        {"\tg\n", "wG/zz<CR>kx", "g\n", 0},
+        {"\tg\n", "wG?zz<CR>kx", "g\n", 0},
+        {"\n\tg", "jllgg?zz<CR>jx", "\ng", 1},
+        {"\tg\n", "wGvek<Esc>x", "g\n", 0},
+        {"\tg\n", "wGvwk<Esc>x", "g\n", 0},
+        {"\tg\n", "wGd'zkx", "g\n", 0},
+        {"\tg\n", "wGd/zz<CR>kx", "g\n", 0},
+        {"\tg\n", "wG<C-v>ekx", "g\n", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1402,6 +1438,7 @@ int main(void) {
         TEST_CASE(the_dot_after_a_normal_ends_its_insert),
         TEST_CASE(an_empty_line_fills_its_register), TEST_CASE(a_hash_finds_a_question_mark),
         TEST_CASE(a_shift_by_name_keeps_the_column),
-        TEST_CASE(a_substitution_again_leaves_the_last_search)};
+        TEST_CASE(a_substitution_again_leaves_the_last_search),
+        TEST_CASE(a_motion_that_fails_measures_the_column_again)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

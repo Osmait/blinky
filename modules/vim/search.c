@@ -410,7 +410,10 @@ bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward,
         const bool is_found = search_part(window, part, goes_forward, count, &target);
         // `n` goes on as the command says, and not as its parts.
         window->vim->search.is_forward = is_forward;
-        if (!is_found) return false;
+        if (!is_found) {
+            window->wants_again = true; // `j` measures its column again, as after a search.
+            return false;
+        }
         if (!goes_on) return bk_vim_motion_done(window, &target);
         const uint32_t next = after + 1U;
         if (next == rest.size || (rest.bytes[next] != '/' && rest.bytes[next] != '?')) {

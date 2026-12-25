@@ -388,7 +388,17 @@ static bool targets_near_line(
     return true;
 }
 
-bool bk_vim_motion_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
+/// Whether `j` measures its column again also when the motion did not find where to go.
+static bool targets_measures(bk_vim_motion motion) {
+    BK_ASSERT(motion != BK_VIM_MOTION_NONE);
+    BK_ASSERT(motion <= BK_VIM_MOTION_SCREEN_BOTTOM);
+    const bool is_word = motion >= BK_VIM_MOTION_WORD && motion <= BK_VIM_MOTION_BIG_END_BEFORE;
+    const bool is_mark = motion == BK_VIM_MOTION_MARK || motion == BK_VIM_MOTION_MARK_LINE;
+    return is_word || is_mark || motion == BK_VIM_MOTION_SEARCH ||
+           motion == BK_VIM_MOTION_SEARCH_BACK;
+}
+
+static bool targets_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
     BK_ASSERT(move->motion != BK_VIM_MOTION_NONE);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     *target = (bk_vim_target){.place = bk_vim_place_of(window, window->cursor)};
@@ -416,6 +426,14 @@ bool bk_vim_motion_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
         return targets_rows(window, &by_lines, target);
     }
     return bk_vim_screen_find(window, move, target);
+}
+
+bool bk_vim_motion_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(move->motion != BK_VIM_MOTION_NONE);
+    const bool is_found = targets_find(window, move, target);
+    if (!is_found && targets_measures(move->motion)) window->wants_again = true;
+    return is_found;
 }
 
 void bk_vim_motion_go(bk_vim_window *window, const bk_vim_target *target) {

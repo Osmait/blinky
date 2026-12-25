@@ -78,6 +78,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, a register between two counts multiplies them: `2"a3x` is six letters, and not 23.
 - In Vim, `#` over a `?` finds it. `C` in an empty line empties its register, `cc` in a text without letters fills it, and
   `"_y` changes no mark and gives no `BLK_VIM_EVENT_YANK`.
+- In Vim, `j` and `k` after a word motion, a search or a mark that failed go by the column of the cursor.
 - In Vim, `gM` goes to the middle of the line, and `3g$` with less rows goes to the last one.
 - In Vim, `:/a//b/`, `:0;/a/` and `:2/a/` are addresses, `:5,2` alone goes to line 2, and `:2,2j` moves the cursor to its
   line.
