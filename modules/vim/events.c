@@ -145,6 +145,8 @@ bool bk_vim_request(bk_vim_window *window, const bk_vim_event *event, bk_vim_tex
     if (asked.count == 0) asked.count = 1;
     if (is_blocking) asked.flags |= BLK_VIM_EVENT_WAITS;
     if (!bk_vim_event_add(vim, &asked, name, text)) return false;
+    vim->asked[asked.number % BK_VIM_ASKED] = (bk_vim_asked){
+        .number = asked.number, .window = window->id};
     vim->request_next = vim->request_next == UINT32_MAX ? 1U : vim->request_next + 1U;
     if (is_blocking) {
         vim->blocked = (bk_vim_blocked){.number = asked.number,

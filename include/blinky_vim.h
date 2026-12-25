@@ -261,7 +261,8 @@ typedef struct blk_vim_reply {
 } blk_vim_reply;
 
 // Then it does what waited for it. A request that does not wait may be answered too, for its
-// message. BLK_INVALID if that request is not known.
+// message, which shows in the window that made it. It shows nowhere if that window was closed, or
+// after 64 more requests. BLK_INVALID if that request is not known.
 blk_result blk_vim_answer(
     blk_vim *vim, uint32_t request_number, const blk_vim_reply *reply, uint64_t time_ms);
 

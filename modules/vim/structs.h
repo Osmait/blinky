@@ -15,6 +15,7 @@
 #define BK_VIM_JUMPS_MAX 100U
 #define BK_VIM_UNDO_CURSORS 1024U // A power of two.
 #define BK_VIM_UNDO_MOVED 64U     // The same.
+#define BK_VIM_ASKED 64U          // The requests that may wait for a message. A power of two.
 #define BK_VIM_NAME_BYTES 64U
 #define BK_VIM_LINE_BYTES 1024U // Of a command line, a pattern or a message.
 #define BK_VIM_REGISTERS 42U
@@ -698,6 +699,12 @@ typedef struct bk_vim_surround {
     bool is_special;
 } bk_vim_surround;
 
+/// Which window made a request that does not wait.
+typedef struct bk_vim_asked {
+    uint32_t number; // Zero is none.
+    uint32_t window;
+} bk_vim_asked;
+
 struct blk_vim {
     blk_allocator allocator;
     uint64_t size_bytes;
@@ -725,6 +732,7 @@ struct blk_vim {
     uint32_t commands_max;
     bk_vim_blocked blocked;
     uint32_t request_next;
+    bk_vim_asked asked[BK_VIM_ASKED]; // By its number, for the message of its answer.
     uint64_t time_ms;
     uint64_t time_key_ms; // Of the last key.
     bool waits_mapping;

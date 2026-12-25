@@ -279,11 +279,10 @@ blk_result blk_vim_answer(
     if (request_number == 0 || request_number != blocked.number) {
         // Nothing waited for it: only its message says something.
         if (request_number == 0 || request_number >= vim->request_next) return BLK_INVALID;
-        for (uint32_t index = 0; index < vim->windows_max && message.size > 0; index += 1) {
-            if (vim->windows[index].buffer == NULL) continue;
-            bk_vim_say(&vim->windows[index], level, message);
-            break;
-        }
+        const bk_vim_asked *asked = &vim->asked[request_number % BK_VIM_ASKED];
+        if (asked->number != request_number || message.size == 0) return BLK_OK;
+        bk_vim_window *there = bk_vim_call_window(vim, asked->window);
+        if (there != NULL) bk_vim_say(there, level, message);
         return BLK_OK;
     }
     bk_vim_window *window = &vim->windows[blocked.window - 1U];

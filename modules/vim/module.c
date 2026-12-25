@@ -322,6 +322,10 @@ blk_result blk_vim_window_close(blk_vim *vim, uint32_t window_number) {
         vim->waits_mapping = false;
     }
     if (vim->block_window == window->id) vim->block_window = 0;
+    // Another window may have this number later.
+    for (uint32_t index = 0; index < BK_VIM_ASKED; index += 1) {
+        if (vim->asked[index].window == window->id) vim->asked[index] = (bk_vim_asked){0};
+    }
     bk_vim_jumps_clear(window);
     bk_vim_scratch_forget(&vim->scratch);
     bk_vim_buffer *buffer = window->buffer;

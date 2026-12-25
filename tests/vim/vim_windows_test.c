@@ -603,6 +603,69 @@ static void a_long_line_makes_the_history_shorter(void) {
     vim_world_close(&world);
 }
 
+static uint32_t ask_to_write(vim_world *world) {
+    TEST_CHECK(vim_world_command(world, "w") == BLK_OK);
+    const blk_vim_event event = next_request(world);
+    TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) == 0);
+    TEST_CHECK(event.window_number == world->window);
+    return event.request_number;
+}
+
+static void say(vim_world *world, uint32_t number, const char *message) {
+    const blk_vim_reply reply = {
+        .size = sizeof(reply), .is_failed = 1, .message = vim_piece(message)};
+    TEST_CHECK(blk_vim_answer(world->vim, number, &reply, world->time) == BLK_OK);
+}
+
+static bool message_is(const vim_world *world, uint32_t window, const char *message) {
+    blk_vim_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_vim_state_get(world->vim, window, &state) == BLK_OK);
+    return state.message.text_bytes == strlen(message) &&
+           (message[0] == 0 || memcmp(state.message.text, message, strlen(message)) == 0);
+}
+
+/// A file is written in its own time, and what went wrong is told where it was asked.
+static void a_late_answer_shows_where_it_was_asked(void) {
+    vim_world world;
+    open_text(&world, "one two");
+    TEST_CHECK(blk_vim_command_define(world.vim, vim_piece("write"), 1, 0) == BLK_OK);
+    vim_world_split(&world);
+    const uint32_t first = world.window;
+    const uint32_t number_first = ask_to_write(&world);
+    vim_world_go(&world);
+    const uint32_t second = world.window;
+    TEST_CHECK(first != second);
+    const uint32_t number_second = ask_to_write(&world);
+    say(&world, number_second, "No room on the disk");
+    TEST_CHECK(message_is(&world, first, ""));
+    TEST_CHECK(message_is(&world, second, "No room on the disk"));
+    say(&world, number_first, "It is read only");
+    TEST_CHECK(message_is(&world, first, "It is read only"));
+    TEST_CHECK(message_is(&world, second, "No room on the disk"));
+    // Sixty-four of them may be on their way.
+    const uint32_t old = ask_to_write(&world);
+    for (uint32_t index = 0; index < 63; index += 1) (void)ask_to_write(&world);
+    say(&world, old, "This one is known");
+    TEST_CHECK(message_is(&world, second, "This one is known"));
+    (void)ask_to_write(&world);
+    const uint32_t last = ask_to_write(&world);
+    say(&world, old + 1U, "This one is too old");
+    TEST_CHECK(!message_is(&world, first, "This one is too old"));
+    TEST_CHECK(!message_is(&world, second, "This one is too old"));
+    // The window was closed, and another one has its number.
+    TEST_CHECK(blk_vim_window_close(world.vim, second) == BLK_OK);
+    uint32_t again = 0;
+    TEST_CHECK(
+        blk_vim_window_open(world.vim, world.document, world.editor, NULL, &again) == BLK_OK);
+    TEST_CHECK(again == second);
+    say(&world, last, "Nobody asked this");
+    TEST_CHECK(message_is(&world, first, "It is read only"));
+    TEST_CHECK(message_is(&world, again, ""));
+    TEST_CHECK(blk_vim_window_close(world.vim, again) == BLK_OK);
+    world.window = first;
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -622,6 +685,7 @@ int main(void) {
         TEST_CASE(a_window_sees_all_the_edits_since_its_last_key),
         TEST_CASE(an_edit_of_another_window_is_not_a_click),
         TEST_CASE(a_line_goes_back_in_a_history_that_changed),
-        TEST_CASE(a_long_line_makes_the_history_shorter)};
+        TEST_CASE(a_long_line_makes_the_history_shorter),
+        TEST_CASE(a_late_answer_shows_where_it_was_asked)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
