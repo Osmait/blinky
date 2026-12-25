@@ -61,7 +61,8 @@ bool bk_lsp_offers_start(bk_lsp_offers *self, const bk_json *json, uint32_t capa
 /// is there. A method that the protocol does not have is no mistake, and is left out.
 bool bk_lsp_offers_add(bk_lsp_offers *self, const bk_json *json, uint32_t params);
 
-/// `client/unregisterCapability`. False if one of them is not there. The others go.
+/// `client/unregisterCapability`. False if one of them is not there, and was not left out when it
+/// was registered. The others go.
 bool bk_lsp_offers_remove(bk_lsp_offers *self, const bk_json *json, uint32_t params);
 
 /// Whether the server has a method that the client may send. The ones of the protocol itself, as

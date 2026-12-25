@@ -212,21 +212,33 @@ static uint32_t offers_find(const bk_lsp_offers *self, const bk_json *json, uint
     return BK_JSON_NONE;
 }
 
+// Whether what a server registers, or takes back, is of a method that says nothing here: one that
+// the protocol does not have, or one of the notebooks without the ones that it wants.
+static bool offers_is_left_out(const bk_json *json, uint32_t node) {
+    const uint32_t name = bk_json_member(json, node, "method");
+    if (!bk_json_is(json, bk_json_member(json, node, "id"), BK_JSON_STRING)) return false;
+    if (!bk_json_is(json, name, BK_JSON_STRING)) return false;
+    const bk_json_node *text = &json->nodes[name];
+    const uint32_t method = bk_lsp_method_find(&json->text[text->start], text->count);
+    BK_ASSERT(method <= BK_LSP_METHODS_COUNT);
+    if (method < BK_LSP_METHODS_COUNT) return offers_is_notebook(method);
+    // Two names that are no methods: they stand for all of theirs.
+    return !bk_json_is_text(json, name, "textDocument/semanticTokens") &&
+           !bk_json_is_text(json, name, "notebookDocument/sync");
+}
+
 static bool offers_add_one(bk_lsp_offers *self, const bk_json *json, uint32_t node) {
     const uint32_t id = bk_json_member(json, node, "id");
     const uint32_t name = bk_json_member(json, node, "method");
     if (!bk_json_is(json, id, BK_JSON_STRING)) return false;
     if (!bk_json_is(json, name, BK_JSON_STRING)) return false;
+    if (offers_is_left_out(json, node)) return true;
     const bk_json_node *text = &json->nodes[name];
     uint32_t method = bk_lsp_method_find(&json->text[text->start], text->count);
-    // Without the notebooks that it wants, one of theirs says nothing.
-    if (method < BK_LSP_METHODS_COUNT && offers_is_notebook(method)) return true;
-    // Two names that are no methods: they stand for all of theirs.
     const bool is_tokens = bk_json_is_text(json, name, "textDocument/semanticTokens");
     if (bk_json_is_text(json, name, "notebookDocument/sync")) {
         method = BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN;
     }
-    if (method == BK_LSP_METHODS_COUNT && !is_tokens) return true;
     const bk_json_node *from = &json->nodes[id];
     if (from->count > BK_LSP_REGISTRATION_BYTES_MAX) return false;
     if (self->registrations_count == self->registrations_max) return false;
@@ -282,11 +294,10 @@ bool bk_lsp_offers_remove(bk_lsp_offers *self, const bk_json *json, uint32_t par
     uint32_t node = bk_json_first(json, list);
     for (uint32_t index = 0; index < json->nodes[list].count; index += 1) {
         const uint32_t at = offers_find(self, json, bk_json_member(json, node, "id"));
+        // It was told that it is there, though nothing was written down.
+        if (at == BK_JSON_NONE && !offers_is_left_out(json, node)) are_all = false;
         node = json->nodes[node].next;
-        if (at == BK_JSON_NONE) {
-            are_all = false;
-            continue;
-        }
+        if (at == BK_JSON_NONE) continue;
         BK_ASSERT(at < self->registrations_count);
         offers_unchoose(self, self->registrations[at].choice);
         self->registrations_count -= 1;

@@ -235,10 +235,12 @@ static void registrations(void) {
     server_expect(&world, NULL);
     TEST_CHECK(bk_json_is(&world.json, server_at(&world, "result"), BK_JSON_NULL));
     server_say(&world, "{'id':2,'method':'client/unregisterCapability','params':"
-                       "{'unregisterations':[{'id':'f','method':'textDocument/formatting'}]}}");
+                       "{'unregisterations':[{'id':'f','method':'textDocument/formatting'},"
+                       "{'id':'x','method':'x/y'}]}}");
     TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
     TEST_CHECK(blk_lsp_has(lsp, BLK_LSP_TEXT_DOCUMENT_FORMATTING) == 0);
     server_expect(&world, NULL);
+    TEST_CHECK(bk_json_is(&world.json, server_at(&world, "result"), BK_JSON_NULL));
     // More than what fits, which is four: none of them is there, and the server knows it.
     server_say(&world, "{'id':3,'method':'client/registerCapability','params':{'registrations':["
                        "{'id':'1','method':'textDocument/hover'},"

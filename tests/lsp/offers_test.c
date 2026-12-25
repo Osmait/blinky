@@ -227,6 +227,44 @@ static bool choice_add(bk_lsp_offers *self, const char *id, const char *options)
     return bk_lsp_offers_add(self, &json, 0);
 }
 
+// What is left out when it is registered is not a mistake when it is taken back.
+static void what_was_left_out(void) {
+    static const char *const left_out[] = {"experimental/x", "", "notebookDocument/didOpen",
+        "notebookDocument/didChange", "notebookDocument/didSave", "notebookDocument/didClose"};
+    static const char *const known[] = {
+        "textDocument/hover", "textDocument/semanticTokens", "notebookDocument/sync"};
+    static char params[256];
+    bk_lsp_offers self = offers_of("{}", true);
+    bk_json json;
+    for (uint32_t index = 0; index < sizeof(left_out) / sizeof(left_out[0]); index += 1) {
+        (void)snprintf(params, sizeof(params),
+            "{'registrations':[{'id':'h','method':'textDocument/hover'},{'id':'c','method':'%s'}]}",
+            left_out[index]);
+        json = read_json(params);
+        TEST_CHECK(bk_lsp_offers_add(&self, &json, 0) && self.registrations_count == 1);
+        (void)snprintf(params, sizeof(params),
+            "{'unregisterations':[{'id':'c','method':'%s'},{'id':'h',"
+            "'method':'textDocument/hover'}]}",
+            left_out[index]);
+        json = read_json(params);
+        TEST_CHECK(bk_lsp_offers_remove(&self, &json, 0) && self.registrations_count == 0);
+    }
+    // Nobody registered these.
+    for (uint32_t index = 0; index < sizeof(known) / sizeof(known[0]); index += 1) {
+        (void)snprintf(params, sizeof(params), "{'unregisterations':[{'id':'c','method':'%s'}]}",
+            known[index]);
+        json = read_json(params);
+        TEST_CHECK(!bk_lsp_offers_remove(&self, &json, 0));
+    }
+    static const char *const wrong[] = {"{'unregisterations':[{'id':'c'}]}",
+        "{'unregisterations':[{'id':'c','method':7}]}",
+        "{'unregisterations':[{'id':7,'method':'x/y'}]}", "{'unregisterations':[7]}"};
+    for (uint32_t index = 0; index < sizeof(wrong) / sizeof(wrong[0]); index += 1) {
+        json = read_json(wrong[index]);
+        TEST_CHECK(!bk_lsp_offers_remove(&self, &json, 0));
+    }
+}
+
 // Which notebooks a server wants, and that no choice stays when its registration goes.
 static void which_notebooks(void) {
     bk_lsp_offers self = offers_of("{'notebookDocumentSync':{'notebookSelector':["
@@ -351,6 +389,7 @@ int main(void) {
         TEST_CASE(what_it_counts_in),
         TEST_CASE(what_it_has),
         TEST_CASE(said_later),
+        TEST_CASE(what_was_left_out),
         TEST_CASE(which_notebooks),
         TEST_CASE(what_the_client_can_do),
     };
