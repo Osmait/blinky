@@ -74,14 +74,12 @@ static bool surround_is_blank(const bk_vim_window *window, uint32_t place) {
 }
 
 bool bk_vim_surround_region(bk_vim_window *window, const bk_vim_region *region, bool is_special) {
-    bk_vim_surround *kept = &window->vim->surround;
+    bk_vim_surround *kept = &window->surround;
     const uint32_t first = region->start.row;
     const uint32_t last = region->end.row;
     BK_ASSERT(first <= last);
     BK_ASSERT(last <= bk_vim_row_last(window));
     *kept = (bk_vim_surround){.kind = region->kind,
-        .row_first = first,
-        .row_last = last,
         .left = region->left,
         .right = region->right,
         .is_special = is_special};
@@ -97,6 +95,7 @@ bool bk_vim_surround_region(bk_vim_window *window, const bk_vim_region *region, 
         kept->start = bk_vim_line_start(window, first);
         kept->end = bk_vim_line_end(window, last);
     }
+    kept->has_text = kept->end > kept->start;
     surround_await(window, BK_VIM_AWAIT_SURROUND_NEW, SURROUND_ADDS);
     return true;
 }
@@ -114,40 +113,47 @@ bool bk_vim_surround_lines(bk_vim_window *window) {
     }
     const uint32_t start = bk_vim_line_start(window, row) + bk_vim_first_letter(window, row);
     const uint32_t end = bk_vim_line_start(window, last) + size;
-    window->vim->surround = (bk_vim_surround){
-        .start = start, .end = end < start ? start : end, .kind = BK_VIM_CHARS};
+    window->surround = (bk_vim_surround){.start = start,
+        .end = end < start ? start : end,
+        .kind = BK_VIM_CHARS,
+        .has_text = end > start};
     window->pending.op = BK_VIM_OP_NONE;
     surround_await(window, BK_VIM_AWAIT_SURROUND_NEW, SURROUND_ADDS);
-    BK_ASSERT(window->vim->surround.start <= window->vim->surround.end);
+    BK_ASSERT(window->surround.start <= window->surround.end);
     return true;
 }
 
 static bool surround_add_block(
     bk_vim_window *window, const bk_vim_surround *kept, bk_vim_text opens, bk_vim_text closes) {
     bk_vim_edits edits = bk_vim_edits_open(window);
+    const uint32_t row_first = bk_vim_place_of(window, kept->start).row;
+    const uint32_t row_last = bk_vim_place_of(window, kept->end).row;
     BK_ASSERT(kept->kind == BK_VIM_BLOCK);
-    BK_ASSERT(kept->row_last <= bk_vim_row_last(window));
-    for (uint32_t row = kept->row_first; row <= kept->row_last; row += 1) {
+    BK_ASSERT(row_first <= row_last);
+    for (uint32_t row = row_first; row <= row_last; row += 1) {
         const bk_vim_letters letters = bk_vim_block_letters(window, row, kept->left, kept->right);
         if (letters.is_short) continue;
         const uint32_t start = bk_vim_line_start(window, row);
         bk_vim_edits_add(&edits, start + letters.start, start + letters.start, opens);
         bk_vim_edits_add(&edits, start + letters.end, start + letters.end, closes);
     }
-    const uint32_t cursor =
-        bk_vim_line_start(window, kept->row_first) +
-        bk_vim_block_letters(window, kept->row_first, kept->left, kept->right).start;
+    const uint32_t cursor = bk_vim_line_start(window, row_first) +
+                            bk_vim_block_letters(window, row_first, kept->left, kept->right).start;
     if (!bk_vim_edits_apply(window, &edits)) return false;
     window->cursor = cursor;
     return true;
 }
 
 static bool surround_add(bk_vim_window *window, const bk_vim_pair *pair) {
-    const bk_vim_surround kept = window->vim->surround;
+    bk_vim_surround kept = window->surround;
+    if (kept.end <= kept.start) {
+        if (kept.has_text) return false;
+        kept.end = kept.start; // Somebody else wrote where there was nothing.
+    }
     const bk_vim_text opens = surround_side(window, pair, false);
     const bk_vim_text closes = surround_side(window, pair, true);
     BK_ASSERT(kept.end <= bk_vim_size(window));
-    BK_ASSERT(kept.start <= kept.end || kept.kind == BK_VIM_BLOCK);
+    BK_ASSERT(kept.start <= kept.end);
     if (kept.kind == BK_VIM_BLOCK) return surround_add_block(window, &kept, opens, closes);
     bk_vim_edits edits = bk_vim_edits_open(window);
     if (kept.kind == BK_VIM_LINES && window->vim->options.surround_vim) {

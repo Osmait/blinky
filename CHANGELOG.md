@@ -590,6 +590,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `:set smarttab` (`sta`): Tab and Backspace go by one `'shiftwidth'` in the indentation. It is off from the start.
 - `blk_vim_register_set` takes the text that `blk_vim_register_get` gave, so an app may copy one register to another one. It
   left letters of other registers in it.
+- What `<Plug>(surround-add)` of Vim surrounds is of its window, and goes with the text while the last letter is not there.
+  An edit of the app meanwhile ended the app, or put the pair around other letters.
 
 ## 0.8: language servers
 

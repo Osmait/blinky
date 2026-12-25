@@ -342,6 +342,18 @@ typedef struct bk_vim_pending {
     bk_vim_text line;         // What was typed after the `:` or the `/` of an operator.
 } bk_vim_pending;
 
+/// What is surrounded once the next letter says with what. Its two places move with the text, and
+/// are of whole lines for a block.
+typedef struct bk_vim_surround {
+    uint32_t start;
+    uint32_t end;
+    bk_vim_kind kind;
+    uint32_t left;
+    uint32_t right;
+    bool is_special;
+    bool has_text; // If it has none later, somebody else took it away.
+} bk_vim_surround;
+
 /// An operator that waits for the end of the command of `d:`, which is its motion.
 typedef struct bk_vim_held {
     bk_vim_pending pending;
@@ -409,6 +421,7 @@ typedef struct bk_vim_window {
     bool block_to_end;
     bk_vim_pending pending;
     bk_vim_held held;
+    bk_vim_surround surround;
     bk_vim_insert insert;
     bk_vim_command_line line;
     bk_vim_mode line_mode; // The one to go back to.
@@ -691,18 +704,6 @@ typedef struct bk_vim_room {
     bool is_last_next; // The same, for the unit that comes now.
 } bk_vim_room;
 
-/// What surrounds something is changed after more keys, and this is where it was.
-typedef struct bk_vim_surround {
-    uint32_t start;
-    uint32_t end;
-    bk_vim_kind kind;
-    uint32_t row_first;
-    uint32_t row_last;
-    uint32_t left;
-    uint32_t right;
-    bool is_special;
-} bk_vim_surround;
-
 /// Which window made a request that does not wait.
 typedef struct bk_vim_asked {
     uint32_t number; // Zero is none.
@@ -761,6 +762,5 @@ struct blk_vim {
     uint32_t *block_places; // Where the text of a block goes, one for each row.
     uint32_t block_places_max;
     uint32_t block_window; // The window that has them, or zero.
-    bk_vim_surround surround;
     bk_vim_room room;
 };

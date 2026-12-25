@@ -699,6 +699,82 @@ static void undo_knows_the_changes_of_another_engine(void) {
     }
 }
 
+/// What the app does between `ys` with its motion and the letter that surrounds.
+typedef struct surround_case {
+    const char *text;
+    const char *keys;
+    uint32_t start; // Of the edit of the app.
+    uint32_t end;
+    const char *written;
+    uint32_t edits; // How many times, at the same place.
+    const char *after;
+} surround_case;
+
+static void open_surround(vim_world *world, const char *text) {
+    open_text(world, text);
+    TEST_CHECK(vim_world_command(world, "nmap ys <Plug>(surround-add)") == BLK_OK);
+    TEST_CHECK(vim_world_command(world, "nmap yss <Plug>(surround-line)") == BLK_OK);
+    TEST_CHECK(vim_world_command(world, "xmap S <Plug>(surround-visual)") == BLK_OK);
+}
+
+static void a_surround_goes_with_its_text(void) {
+    static const char three[] = "one two\nthree four\nfive six";
+    static const surround_case cases[] = {
+        {three, "jysiw", 0, 0, "", 0, "one two\n(three) four\nfive six"},
+        {three, "Gysiw", 0, 19, "", 1, "(five) six"},
+        {three, "jysiw", 0, 0, "import a\n", 1, "import a\none two\n(three) four\nfive six"},
+        {three, "ysiw", 0, 0, "import a\n", 1, "import a\n(one) two\nthree four\nfive six"},
+        {three, "ysiw", 3, 3, "s", 1, "(one)s two\nthree four\nfive six"},
+        {three, "ysiw", 1, 2, "NN", 1, "(oNNe) two\nthree four\nfive six"},
+        {three, "jyss", 0, 8, "", 1, "(three four)\nfive six"},
+        {three, "jVS", 0, 8, "", 1, "(three four)\nfive six"},
+        {three, ":set surroundstyle=vim<CR>jVS", 0, 8, "", 1, "(\n\tthree four\n)\nfive six"},
+        {three, "jl<C-v>jS", 0, 8, "", 1, "t(h)ree four\nf(i)ve six"},
+        // What is not there any more is not surrounded, and nothing else is.
+        {three, "jysiw", 0, 19, "", 1, "five six"},
+        {three, "Gysiw", 0, 27, "", 1, ""},
+        {three, "Gl<C-v>S", 18, 27, "", 1, "one two\nthree four"},
+        {three, "Gysiw", 0, 27, "x", 1, "x"},
+        // The document only knows the last one of some edits.
+        {three, "Gysiw", 0, 9, "", 2, "\nfive six"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const surround_case *one = &cases[index];
+        vim_world world;
+        open_surround(&world, one->text);
+        TEST_CHECK(vim_world_keys(&world, one->keys) == BLK_OK);
+        for (uint32_t edit = 0; edit < one->edits; edit += 1) {
+            vim_world_edit(&world, one->start, one->end, one->written);
+        }
+        TEST_CHECK(vim_world_keys(&world, ")") == BLK_OK);
+        vim_world_check(&world, one->after, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// Each window has its own, and the edits of the other one move it.
+static void a_surround_is_of_its_window(void) {
+    static const struct {
+        const char *keys; // In the other window, meanwhile.
+        const char *after;
+    } cases[] = {{"Gkysiw<Esc>", "one two\n(three) four\nfive six"},
+        {"ggysiw]", "[one] two\n(three) four\nfive six"},
+        {"ggOnew<Esc>", "new\none two\n(three) four\nfive six"}, {"ggdd", "(three) four\nfive six"},
+        {"ggddu", "one two\n(three) four\nfive six"}, {"ggdG", ""}, {"ggjdd", "one two\nfive six"}};
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        open_surround(&world, "one two\nthree four\nfive six");
+        vim_world_split(&world);
+        TEST_CHECK(vim_world_keys(&world, "ggjysiw") == BLK_OK);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, ")") == BLK_OK);
+        vim_world_check(&world, cases[index].after, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -720,6 +796,7 @@ int main(void) {
         TEST_CASE(a_line_goes_back_in_a_history_that_changed),
         TEST_CASE(a_long_line_makes_the_history_shorter),
         TEST_CASE(a_late_answer_shows_where_it_was_asked),
-        TEST_CASE(undo_knows_the_changes_of_another_engine)};
+        TEST_CASE(undo_knows_the_changes_of_another_engine),
+        TEST_CASE(a_surround_goes_with_its_text), TEST_CASE(a_surround_is_of_its_window)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

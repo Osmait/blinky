@@ -206,6 +206,8 @@ static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
         const bool goes_after = index < 2 && bk_vim_is_visual(other->mode);
         *places[index] = bk_vim_edits_move(edits, *places[index], goes_after);
     }
+    other->surround.start = bk_vim_edits_move(edits, other->surround.start, true);
+    other->surround.end = bk_vim_edits_move(edits, other->surround.end, false);
     bk_vim_follow_editor(other, &sides);
     edits_move_replaced(&other->insert, edits);
     other->insert.indent_row = BK_VIM_NOWHERE;

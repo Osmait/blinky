@@ -139,6 +139,9 @@ static void follow_text(bk_vim_window *window) {
         const bool goes_after = index < 2 && bk_vim_is_visual(window->mode);
         *places[index] = follow_place(document, 0, *places[index], goes_after);
     }
+    bk_vim_surround *surround = &window->surround;
+    surround->start = follow_place(document, 0, surround->start, true);
+    surround->end = follow_place(document, 0, surround->end, false);
     follow_replaced(window);
     follow_forget(window);
 }
@@ -154,6 +157,7 @@ static void follow_lost(bk_vim_window *window, uint32_t cursor) {
         *places[index] = cursor;
     }
     if (!bk_vim_is_visual(window->mode)) window->cursor = cursor;
+    window->surround = (bk_vim_surround){.has_text = true}; // Nothing, as if it went away.
     bk_vim_replaced_forget(&window->insert);
     follow_forget(window);
     BK_ASSERT(window->insert.replaced_count == 0);
