@@ -104,3 +104,14 @@ Measured in an optimized build, three times, before and after.
 | The same with the largest edit of the usual limits | 2 ms at p99 |
 | A model in the tests agrees with the way, the lines and the end of every edit made by chance | All of them |
 | What Monaco answers about the way, the lines and the place of the small window | No difference in the recorded ones |
+
+What was measured on December 25, 2026, in a computer that others were using:
+
+| Measure | Result |
+| --- | --- |
+| `edit_bench`, ten times each | 1.5% more in the middle of its 21 measures, and 9% in the worst. One binary alone changes 30% to 100% from one run to another |
+| `view_bench`, three times each | From 3% less to 7% more |
+| `blk_next_edit` without `boxes_max` | 256 bytes more: 4,414,632 |
+| With 1,024 boxes | 211,204 bytes more |
+| `blk_next_edit_show` of a change of one line, at p99 | 10 to 17 µs |
+| The largest edits that fit: 60 lines that change, 402 boxes. 1,400 new lines, 121 boxes | 0.65 ms and 0.07 ms at p99 |

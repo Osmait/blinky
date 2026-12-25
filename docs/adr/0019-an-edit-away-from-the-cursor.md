@@ -18,7 +18,7 @@ letters and the colours of the language. An app that had to put that together wo
 - **One function says what Tab does.** `blk_next_edit_key` answers nothing, go there or accept. The app asks when the key is
   pressed, so what was on the screen a moment before does not matter.
 - **What happened waits in a list.** Each edit ends once: accepted, rejected or ignored. The app takes the ends one by one
-  with `blk_next_edit_end_next` when it wants. Nobody is called.
+  with `blk_next_edit_end_get` when it wants. Nobody is called.
 - **It is an option of the object.** Without `boxes_max` there is no memory for it, and no other object knows that it exists.
 - **The colours start from the state of the line.** The new lines are coloured as if they were already in the text, with the
   lexer of the document. That gives the same as Monaco and needs no second document.
