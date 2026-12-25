@@ -629,6 +629,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and `:s` changed letters that were not of the match. And `\_S` does not count as a capital for `'smartcase'`.
 - In Vim, `:sort x`, `:sort o` and `:sort b` see the minus sign of a number. `:sort f` reads the number that is at the
   start of the line, and a line without one is a zero. It took the first number of the line.
+- In Vim, `:undo 3`, `:redo 5`, `:noh foo`, `:p x`, `:m 2 x` and `:t 2 x` answer E488, and do nothing. They did their
+  work as if nothing was written after them. `:p 2` and `:nu 2` take the count.
 
 ## 0.8: language servers
 

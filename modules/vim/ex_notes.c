@@ -229,6 +229,7 @@ bool bk_vim_ex_state(bk_vim_window *window, const bk_vim_ex_command *command) {
     BK_ASSERT(id >= BK_VIM_EX_NO_HIGHLIGHT);
     BK_ASSERT(id <= BK_VIM_EX_LINES);
     if (id == BK_VIM_EX_NO_HIGHLIGHT) {
+        if (!bk_vim_ex_nothing(window, argument)) return false;
         window->vim->search.is_shown = false;
         bk_vim_search_tell(window);
         return true;

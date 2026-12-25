@@ -144,7 +144,7 @@ static bool ex_lines_target(bk_vim_window *window, bk_vim_text argument, int64_t
         return false;
     }
     BK_ASSERT(reader.at <= argument.size);
-    return true;
+    return bk_vim_ex_nothing(window, bk_vim_text_part(argument, reader.at, argument.size));
 }
 
 /// Some lines, with an end after each one, or before each one if they go after the last line.
@@ -324,8 +324,10 @@ static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *comma
 
 /// `:p` and `:nu`.
 static bool ex_lines_show(bk_vim_window *window, const bk_vim_ex_command *command) {
-    const bk_vim_ex_range *range = &command->range;
+    bk_vim_ex_range own = command->range;
+    const bk_vim_ex_range *range = &own;
     const uint32_t want = bk_vim_want(window);
+    if (!bk_vim_ex_count(window, &own, command->argument)) return false;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     BK_ASSERT(range->last <= bk_vim_row_last(window));
     // The message has no room for more.
@@ -357,6 +359,8 @@ bool bk_vim_ex_edit_lines(bk_vim_window *window, const bk_vim_ex_command *comman
     if (id == BK_VIM_EX_COPY) return ex_lines_copy(window, command);
     if (id == BK_VIM_EX_RIGHT || id == BK_VIM_EX_LEFT) return ex_lines_shift(window, command);
     if (id == BK_VIM_EX_UNDO || id == BK_VIM_EX_REDO) {
+        // Nobody can go to the number of a change.
+        if (!bk_vim_ex_nothing(window, command->argument)) return false;
         return bk_vim_undo(window, 1, id == BK_VIM_EX_REDO);
     }
     return ex_lines_show(window, command);

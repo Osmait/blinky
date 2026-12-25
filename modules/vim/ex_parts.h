@@ -81,6 +81,9 @@ bool bk_vim_ex_address(bk_vim_ex_reader *reader, uint32_t from, int64_t *row, bo
 /// None is the row of the cursor.
 bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range);
 
+/// True if nothing was written after the name of a command that takes nothing. If not, it says it.
+bool bk_vim_ex_nothing(bk_vim_window *window, bk_vim_text written);
+
 /// `:d 3`: the count makes a range that starts in the last row of the other one.
 bool bk_vim_ex_count(bk_vim_window *window, bk_vim_ex_range *range, bk_vim_text written);
 

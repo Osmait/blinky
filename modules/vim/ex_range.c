@@ -241,6 +241,15 @@ bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range) {
     return true;
 }
 
+bool bk_vim_ex_nothing(bk_vim_window *window, bk_vim_text written) {
+    const bk_vim_text text = bk_vim_text_trim(written);
+    BK_ASSERT(text.size <= written.size);
+    if (text.size == 0) return true;
+    bk_vim_fail(window, BK_VIM_TEXT("E488: Trailing characters: "), text);
+    BK_ASSERT(window->message_level == BK_VIM_FAILS);
+    return false;
+}
+
 bool bk_vim_ex_count(bk_vim_window *window, bk_vim_ex_range *range, bk_vim_text written) {
     const bk_vim_text text = bk_vim_text_trim(written);
     const uint32_t last = bk_vim_row_last(window);

@@ -994,6 +994,49 @@ static void sort_sees_the_sign_of_a_number(void) {
     CHECK_ROWS(rows);
 }
 
+/// It does not do its work as if nothing was written.
+static void a_command_says_what_it_does_not_take(void) {
+    static const commands_row rows[] = {
+        {"1\n2\n3", "xjxjx:undo 3<CR>", "\n\n", 2, "E488"},
+        {"1\n2\n3", "xjxjx:undo 9<CR>", "\n\n", 2, "E488"},
+        {"1\n2\n3", "xjxjx:undo x<CR>", "\n\n", 2, "E488"},
+        {"1\n2\n3", "xjxjx:undo 2x<CR>", "\n\n", 2, "E488"},
+        {"1\n2\n3", "xjxjx:undo<CR>", "\n\n3", 2, ""},
+        {"1\n2\n3", "xjxjxuu:redo 5<CR>", "\n2\n3", 1, "E488"},
+        {"1\n2\n3", "xjxjxuu:redo<CR>", "\n\n3", 1, ""},
+        {"1\n2\n3", ":noh foo<CR>", "1\n2\n3", 0, "E488"},
+        {"1\n2\n3", ":noh<CR>", "1\n2\n3", 0, ""},
+        {"1\n2\n3", ":noh 3<CR>", "1\n2\n3", 0, "E488"},
+        {"1\n2\n3", ":reg a b<CR>", "1\n2\n3", 0, ""},
+        {"1\n2\n3", ":= x<CR>", "1\n2\n3", 0, ""},
+        {"1\n2\n3", ":p x<CR>", "1\n2\n3", 0, "E488"},
+        {"1\n2\n3", ":nu x<CR>", "1\n2\n3", 0, "E488"},
+        {"1\n2\n3", ":&& 2 x<CR>", "1\n2\n3", 0, "E35"},
+        {"1\n2\n3", ":marks a<CR>", "1\n2\n3", 0, ""},
+        {"1\n2\n3", ":y a b<CR>", "1\n2\n3", 0, "E488"},
+        {"1\n2\n3", ":j x<CR>", "1\n2\n3", 0, "E488"},
+        {"1\n2\n3", ":m 2 x<CR>", "1\n2\n3", 0, "E488"},
+        {"1\n2\n3", ":t 2 x<CR>", "1\n2\n3", 0, "E488"},
+        {"1\n2\n3", ":> x<CR>", "1\n2\n3", 0, "E488"},
+        {"1\n2\n3", ":> 2 x<CR>", "1\n2\n3", 0, "E488"},
+        {"1\n2\n3", ":k ab<CR>", "1\n2\n3", 0, "E471"},
+        {"1\n2\n3", ":mapclear x<CR>", "1\n2\n3", 0, "E474"},
+        {"1\n2\n3", ":nmapclear x<CR>", "1\n2\n3", 0, "E474"},
+        {"1\n2\n3", ":p 2<CR>", "1\n2\n3", 2, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// Vim does it. Here it is said that it is not there.
+static void nobody_goes_to_the_number_of_a_change(void) {
+    static const commands_row rows[] = {
+        {"1\n2\n3", "xjxjx:undo 1<CR>", "\n\n", 2, "E488"},
+        {"1\n2\n3", "xjxjx:undo 0<CR>", "\n\n", 2, "E488"},
+        {"1\n2\n3", "xjxjxuuu:undo 2<CR>", "1\n2\n3", 0, "E488"},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -1011,6 +1054,8 @@ int main(void) {
         TEST_CASE(a_normal_goes_over_the_lines_of_the_start),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
-        TEST_CASE(a_class_is_not_a_capital), TEST_CASE(sort_sees_the_sign_of_a_number)};
+        TEST_CASE(a_class_is_not_a_capital), TEST_CASE(sort_sees_the_sign_of_a_number),
+        TEST_CASE(a_command_says_what_it_does_not_take),
+        TEST_CASE(nobody_goes_to_the_number_of_a_change)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
