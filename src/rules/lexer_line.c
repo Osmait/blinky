@@ -826,6 +826,7 @@ void bk_lexer_colour(bk_lexer *lexer, uint32_t language, uint32_t state, const b
     colours->tokens[0] = (blk_token){
         .start = 0, .type = bk_lexer_name_find(lexer, nothing), .language = language};
     colours->tokens_count = 1;
+    colours->is_cut = false; // The ones that did not fit are not of this line any more.
 }
 
 void bk_lexer_places_open(bk_lexer_places *places, uint32_t size_bytes) {

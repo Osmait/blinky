@@ -129,6 +129,21 @@ static void a_line_that_is_too_much(void) {
     languages_close();
 }
 
+// It has the tokens before the mistake, and then only one: none of the ones that it has is missing.
+static void a_line_with_a_mistake_is_not_cut(void) {
+    languages_open();
+    blk_token tokens[TOKENS_MAX];
+    for (uint32_t room = 1; room < TOKENS_MAX; room += 1) {
+        blk_line_colours line = {.size = sizeof(line), .tokens = tokens, .tokens_max = room};
+        TEST_CHECK(blk_lexer_start(lexer, language_find("ruby"), &line.state) == BLK_OK);
+        TEST_CHECK(line_colour(&line, "a = 1 =end") == BLK_OK);
+        TEST_CHECK(line.outcome == BLK_COLOURS_WRONG);
+        TEST_CHECK(line.tokens_count == 1);
+        TEST_CHECK(line.is_cut == 0);
+    }
+    languages_close();
+}
+
 static void what_is_not_there_is_said(void) {
     languages_open();
     uint32_t language = 7;
@@ -230,6 +245,7 @@ int main(void) {
         TEST_CASE(a_file_gets_its_colours),
         TEST_CASE(a_language_inside_of_another),
         TEST_CASE(a_line_that_is_too_much),
+        TEST_CASE(a_line_with_a_mistake_is_not_cut),
         TEST_CASE(what_is_not_there_is_said),
         TEST_CASE(what_the_app_gives_is_checked),
         TEST_CASE(there_may_be_no_memory),

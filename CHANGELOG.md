@@ -446,6 +446,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - An answer of a formatter that does not fit in the document can be given again after `blk_document_reserve`. The
   first try dropped the request, so the second one was "too late" and the text stayed without its format. The same
   after any other result that is not BLK_OK.
+- `is_cut` of `blk_line_colours` is 0 in a line that cannot be coloured: its only token is there.
 
 ## 0.8: language servers
 
