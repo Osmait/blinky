@@ -28,9 +28,10 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   # The example, as an app that uses only the headers of `include/`.
   add_executable(blinky_large_example examples/large.c)
   target_link_libraries(blinky_large_example PRIVATE blinky_large blinky_warnings)
-  # The size of a terminal is not of POSIX. macOS hides what is not.
+  # The size of a terminal is not of POSIX, and macOS hides what is not. A file of more than 2 GB
+  # needs places of 64 bits, also in a system of 32.
   target_compile_definitions(blinky_large_example PRIVATE _POSIX_C_SOURCE=200809L _DEFAULT_SOURCE
-    $<$<PLATFORM_ID:Darwin>:_DARWIN_C_SOURCE>)
+    _FILE_OFFSET_BITS=64 $<$<PLATFORM_ID:Darwin>:_DARWIN_C_SOURCE>)
   add_test(NAME example_large COMMAND ${CMAKE_COMMAND}
     -D "PROGRAM=$<TARGET_FILE:blinky_large_example>" -D "FOLDER=${PROJECT_BINARY_DIR}/example_large"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_large.cmake")
