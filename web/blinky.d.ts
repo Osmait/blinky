@@ -57,6 +57,8 @@ export interface BlinkyText {
     /** The closest place there is. A column is in units of UTF-16, as in a string. */
     placeOf(position: Position): number;
     positionOf(place: number): Position;
+    /** The bytes to save. Without options, the line breaks and the mark are the ones of the
+     * document, and in a snapshot the ones that it had then. */
     file(options?: { newline?: Newline; hasMark?: boolean }): Uint8Array;
 }
 

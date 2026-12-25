@@ -150,11 +150,14 @@ function lookOf({ looks }, name) {
 class BlinkyText {
     #shared;
     #text;
+    #saving;
 
-    // `text` gives the `blk_text`, or throws if it is not there any more.
-    constructor(shared, text) {
+    // `text` gives the `blk_text`, or throws if it is not there any more. `saving` gives the
+    // `newline` and the `hasMark` of its file.
+    constructor(shared, text, saving) {
         this.#shared = shared;
         this.#text = text;
+        this.#saving = saving;
     }
 
     // The place after the last letter, counted in every way.
@@ -207,10 +210,13 @@ class BlinkyText {
         return { line: memory.number(0), column: memory.number(1) };
     }
 
-    // The bytes of a file with this text.
-    file({ newline = "lf", hasMark = false } = {}) {
+    // The bytes of a file with this text, with the line breaks and the mark that the file had,
+    // unless the page says others.
+    file(options = {}) {
         const { memory } = this.#shared;
         const text = this.#text();
+        const usual = this.#saving();
+        const { newline = usual.newline, hasMark = usual.hasMark } = options;
         const kind = memory.named("BLK_NEWLINE_", newline);
         const flags = hasMark ? memory.constants.BLK_SAVE_MARK : 0;
         const parts = [];
@@ -232,14 +238,15 @@ class BlinkyText {
 class BlinkySnapshot extends BlinkyText {
     #release;
 
-    constructor(shared, document) {
+    // `saving` is how the document was saved when it was taken.
+    constructor(shared, document, saving) {
         const { exports } = shared.memory;
         let at = exports.web_snapshot_take(document) >>> 0;
         if (at === 0) throw new BlinkyError("there are too many snapshots", "limitReached");
         super(shared, () => {
             if (at === 0) throw new BlinkyError("the snapshot was released", "closed");
             return exports.web_snapshot_text(at);
-        });
+        }, () => saving);
         this.#release = () => {
             if (at !== 0) exports.web_snapshot_release(document, at);
             at = 0;
@@ -256,7 +263,8 @@ class BlinkyDocument extends BlinkyText {
     #at = 0;
 
     constructor(shared, text, options) {
-        super(shared, () => shared.memory.exports.web_document_text(this.#here));
+        super(shared, () => shared.memory.exports.web_document_text(this.#here),
+            () => this.info());
         this.#shared = shared;
         const { language = null, room = 0, cursors = 0, marks = 0, lines = 0 } = options;
         const { memory } = shared;
@@ -299,12 +307,6 @@ class BlinkyDocument extends BlinkyText {
         };
     }
 
-    // With the line breaks and the mark that the file had, unless the page says others.
-    file(options = {}) {
-        const { newline, hasMark } = this.info();
-        return super.file({ newline, hasMark, ...options });
-    }
-
     get language() {
         return nameOf(this.#shared, this.#shared.memory.exports.web_document_language(this.#here));
     }
@@ -323,7 +325,7 @@ class BlinkyDocument extends BlinkyText {
     }
 
     snapshot() {
-        return new BlinkySnapshot(this.#shared, this.#here);
+        return new BlinkySnapshot(this.#shared, this.#here, this.info());
     }
 
     editor(options = {}) {
@@ -439,10 +441,11 @@ class BlinkyEditor {
         memory.must(memory.number(0), "the editor cannot be opened");
         this.#at = at;
         shared.editors.set(at, { measured: (letters, count) => this.#measured(letters, count) });
-        const { settings, ...view } = options;
+        const { settings, width = 800, height = 600, rowHeight = 20, letterWidth = 8, ...view } =
+            options;
         try {
             if (settings !== undefined) this.settings(settings);
-            this.viewSettings({ width: 800, height: 600, rowHeight: 20, letterWidth: 8, ...view });
+            this.viewSettings({ width, height, rowHeight, letterWidth, ...view });
         } catch (error) {
             this.close();
             throw error;

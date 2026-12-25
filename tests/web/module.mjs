@@ -73,6 +73,27 @@ test("a text goes in and out", () => {
     });
 });
 
+test("a snapshot is saved as its document", () => {
+    const file = Buffer.from("\uFEFFa\r\nb\r\n");
+    withEditor(new Uint8Array(file), {}, (editor, document) => {
+        const snapshot = document.snapshot();
+        const saved = (text, options) => Buffer.from(text.file(options)).toString("hex");
+        assert.equal(saved(document), file.toString("hex"));
+        assert.equal(saved(snapshot), file.toString("hex"));
+        // What is not said is as the file had it.
+        const nothing = { newline: undefined, hasMark: undefined };
+        assert.equal(saved(document, nothing), file.toString("hex"));
+        assert.equal(saved(snapshot, nothing), file.toString("hex"));
+        // The ones of its moment, and not the ones of the document later.
+        editor.type("c");
+        document.newline = "lf";
+        assert.equal(saved(snapshot), file.toString("hex"));
+        assert.equal(saved(snapshot, { newline: "lf", hasMark: false }), "610a620a");
+        snapshot.release();
+        assert.throws(() => snapshot.file(), { code: "closed" });
+    });
+});
+
 test("a text longer than the buffer, with letters of every size", () => {
     const text = "añ文\u{1F600}\n".repeat(50000);
     withEditor(text, {}, (_, document) => {
@@ -184,6 +205,15 @@ test("selections and wrapping", () => {
         assert.deepEqual([last.left, last.width, last.goesOn], [0, 8, false]);
         assert.deepEqual(editor.selections, [{ anchor: 0, cursor: document.end().byte }]);
     });
+});
+
+test("a size that is not said is the usual one", () => {
+    const document = blinky.open("a");
+    const editor = document.editor({ width: undefined, letterWidth: undefined });
+    const { width, narrow } = editor.viewSettings();
+    assert.deepEqual([width, narrow], [800, 8 * 1024]);
+    editor.close();
+    document.close();
 });
 
 test("letters that measure", () => {

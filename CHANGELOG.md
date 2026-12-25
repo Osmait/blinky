@@ -639,6 +639,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   `docs/DIVERGENCES.md` has a list of what is not here.
 - In a web page, `rest` of an editor with `wrap` and `measure` asks for the widths that it lacks, and ends without a
   frame. The loop of the guide never ended if a letter that nobody saw had no width.
+- In a web page, `file` of a snapshot gives the line breaks and the mark that the document had when it was taken. It
+  always gave `\n` and no mark, so saving one changed each line of a file with `\r\n`. An option that is `undefined` is
+  as one that is not there.
 
 ## 0.8: language servers
 

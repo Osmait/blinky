@@ -143,7 +143,8 @@ console.log(file.lineText(0));
 ## Marks, snapshots and saving
 
 A mark follows its text ([Marks and decorations](marks.md)), and `look` is any name, which comes back in the frames. A
-snapshot is the text as it was. `file` gives the bytes to save, with the line breaks that the text had:
+snapshot is the text as it was. `file` gives the bytes to save, with the line breaks and the mark that the text had. A
+snapshot gives them too, as they were then, so save one if saving takes some time:
 
 ```js
 const mark = file.mark({ look: "error", start: 0, end: 8 });
