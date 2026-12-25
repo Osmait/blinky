@@ -17,6 +17,7 @@ typedef struct header {
     size_t used;
     const char *statements[STATEMENTS_MAX];
     uint32_t count;
+    uint32_t refused; // Its lines of the preprocessor that change what an app gets.
 } header;
 
 static header headers[2];
@@ -58,6 +59,17 @@ static void end_statement(header *self, const char *start) {
     self->text[self->used] = '\0';
 }
 
+// Any other one may take a part out, as `#if 0`, give a number again, as `#undef`, or put the
+// fields of a struct in other places, as `#pragma pack`.
+static bool is_plain(const char *at) {
+    static const char *const known[] = {"#define ", "#endif", "#include ", "#ifndef BLINKY_H\n"};
+    BK_ASSERT(*at == '#');
+    for (size_t index = 0; index < sizeof(known) / sizeof(known[0]); index += 1) {
+        if (starts(at, known[index])) return true;
+    }
+    return false;
+}
+
 // The end of a line of the preprocessor. What is only for C++ is left out.
 static const char *directive(header *self, const char *at) {
     const char *end = at + strcspn(at, "\n");
@@ -66,6 +78,10 @@ static const char *directive(header *self, const char *at) {
     if (starts(at, "#ifdef __cplusplus")) {
         const char *closing = strstr(at, "#endif");
         return closing == NULL ? at + strlen(at) : closing + strlen("#endif");
+    }
+    if (!is_plain(at)) {
+        (void)fprintf(stderr, "not in the stable part: %.*s\n", (int)(end - at), at);
+        self->refused += 1;
     }
     while (*end == '\n' && end[-1] == '\\') end += 1U + strcspn(end + 1U, "\n");
     if (!starts(at, "#define ")) return end;
@@ -176,7 +192,7 @@ uint32_t promise_broken(const char *old, const char *now) {
     BK_ASSERT(now != NULL);
     header_read(&headers[0], old);
     header_read(&headers[1], now);
-    uint32_t broken = 0;
+    uint32_t broken = headers[0].refused + headers[1].refused;
     for (uint32_t index = 0; index < headers[0].count; index += 1) {
         const char *statement = headers[0].statements[index];
         if (starts(statement, "#define BLK_VERSION_")) continue;

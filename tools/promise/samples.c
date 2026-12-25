@@ -15,6 +15,7 @@ typedef struct sample {
 #define FIXED "typedef struct blk_a {\n    uint32_t b;\n    uint32_t c;\n"
 #define TIGHT "typedef struct blk_a {uint32_t size;uint32_t b;"
 #define END "} blk_a;\n"
+#define GUARD "#ifndef BLINKY_H\n#define BLINKY_H\n"
 #define UNSTABLE_PART "#if defined(BLK_UNSTABLE) && !defined(X)\n"
 
 static const sample samples[] = {
@@ -46,6 +47,14 @@ static const sample samples[] = {
     {false, TIGHT "uint32_t c;}blk_a;\n", TIGHT "}blk_a;\n"},
     {true, "typedef struct blk_a {} blk_a;\n", "typedef struct blk_a {} blk_a;\n"},
     {false, "typedef struct blk_a {} blk_a;\n", TIGHT "}blk_a;\n"},
+    // What an app gets does not depend on what it defines, nor changes in the middle.
+    {false, "int32_t a(void);\n", "#if 0\nint32_t a(void);\n#endif\n"},
+    {false, "int32_t a(void);\n", "#ifdef BLK_UNSTABLE\nint32_t a(void);\n#endif\n"},
+    {false, "int32_t a(void);\n", "# if 0\nint32_t a(void);\n# endif\n"},
+    {false, "#define BLK_A 1U\n", "#define BLK_A 1U\n#undef BLK_A\n#define BLK_A 2U\n"},
+    {false, "#define BLK_A 1U\n", "#ifdef X\n#define BLK_A 1U\n#else\n#define BLK_A 2U\n#endif\n"},
+    {false, FIXED END, "#pragma pack(1)\n" FIXED END},
+    {true, "int32_t a(void);\n", GUARD "#include <stdint.h>\nint32_t a(void);\n#endif\n"},
     {true, "#ifdef __cplusplus\nextern \"C\" {\n#endif\nint32_t a(void);\n", "int32_t a(void);\n"},
 };
 
