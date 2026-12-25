@@ -1,9 +1,13 @@
 // What Vim does with some keys, that the recorded cases do not have. Each table was compared with
 // Neovim 0.13 and Vim 9.2. Where they are not the same, its comment says which one it is.
+#define BLK_UNSTABLE
+#include "blinky_vim.h"
+
 #include "test.h"
 #include "vim_world.h"
 
 #include <stdint.h>
+#include <stdio.h>
 
 typedef struct typed_case {
     const char *text;
@@ -1399,8 +1403,23 @@ static void a_motion_that_fails_measures_the_column_again(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The blanks of the line are counted once, and not again for each one. With the sanitizers
+/// that took minutes.
+static void a_block_is_found_after_many_blanks(void) {
+    static char text[80100];
+    (void)snprintf(text, sizeof(text), "one {\n%80000stwo }\n", "");
+    static const char *const keys[] = {"2G0ya{", "2G0vi{<Esc>", "2G$yi{"};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, keys[index]) == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).message_level != BLK_VIM_FAILS);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
-    static const test_case cases[] = {
+    static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
         TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),
         TEST_CASE(a_letter_may_be_made_with_control_v),

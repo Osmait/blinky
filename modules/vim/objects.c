@@ -234,14 +234,6 @@ bool bk_vim_object_word(bk_vim_object *object, bool is_big) {
     return true;
 }
 
-/// Whether there are only blanks before a place, and `more` letters too.
-static bool objects_in_indent(const bk_vim_object *object, bk_vim_place place, uint32_t more) {
-    const uint32_t blanks = bk_vim_first_letter(object->window, place.row);
-    BK_ASSERT(more <= 1);
-    BK_ASSERT(blanks <= bk_vim_line_size(object->window, place.row));
-    return blanks >= place.column + more;
-}
-
 /// The bracket that opens around the cursor, `count` times. If there is none around, the next one.
 static bool objects_bracket_open(bk_vim_object *object, uint32_t opens, uint32_t closes) {
     bk_vim_place at = object->cursor;
@@ -264,7 +256,9 @@ static void objects_bracket_inside(bk_vim_object *object, bk_vim_place *start, b
     *starts_line = object->cursor.column == 0;
     bk_vim_walk_to(&walk, object->cursor);
     (void)bk_vim_walk_back_letter(&walk);
-    while (objects_in_indent(object, walk.at, 1)) {
+    // The line is one, and so are its blanks.
+    const uint32_t blanks = bk_vim_first_letter(object->window, walk.at.row);
+    while (blanks > walk.at.column) {
         *starts_line = true;
         if (bk_vim_walk_back_letter(&walk) != BK_VIM_STEP_LETTER) break;
     }
@@ -303,7 +297,8 @@ bool bk_vim_object_bracket(bk_vim_object *object, uint32_t opens, uint32_t close
     BK_ASSERT(opens != closes);
     if (!object->is_visual || bk_vim_place_is(object->other, object->cursor)) {
         bk_vim_walk walk = bk_vim_walk_open(object->window, object->cursor, false);
-        while (opens == '{' && objects_in_indent(object, walk.at, 1)) {
+        const uint32_t blanks = bk_vim_first_letter(object->window, walk.at.row);
+        while (opens == '{' && blanks > walk.at.column) {
             if (bk_vim_walk_on(&walk) != BK_VIM_STEP_LETTER) break;
         }
         if (bk_vim_walk_letter(&walk) == opens) (void)bk_vim_walk_on(&walk);
