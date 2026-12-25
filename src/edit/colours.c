@@ -2,6 +2,7 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/memory.h"
 #include "base/stretches.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -36,8 +37,7 @@ bk_colours bk_colours_create(
         .limits = *limits,
         .document = NULL,
         .language = BK_INDEX_NONE,
-        .states = bk_arena_take(
-            arena, (uint64_t)limits->lines_max * sizeof(uint32_t), alignof(uint32_t)),
+        .states = bk_colours_states_create(arena, limits->lines_max),
         .kept = bk_stretches_create(arena, kept_max),
         .line = bk_arena_take(arena, BK_LINE_BYTES_MAX, 1),
         .raw = bk_arena_take(arena, tokens_max * sizeof(blk_token), alignof(blk_token)),
@@ -46,6 +46,12 @@ bk_colours bk_colours_create(
         .places_line = BK_INDEX_NONE,
     };
     return colours;
+}
+
+uint32_t *bk_colours_states_create(bk_arena *arena, uint32_t lines_max) {
+    BK_ASSERT(arena != NULL);
+    BK_ASSERT(lines_max >= 2U);
+    return bk_arena_take(arena, (uint64_t)lines_max * sizeof(uint32_t), alignof(uint32_t));
 }
 
 bk_colours_limits bk_colours_limits_usual(uint64_t text_bytes) {
@@ -99,6 +105,17 @@ void bk_colours_listen(bk_colours *colours, const bk_colours_listener *listener)
 
 // Following the document
 // ---------------------------------------------------------------------------
+
+void bk_colours_grow(bk_colours *colours, uint32_t *states, uint32_t lines_max) {
+    BK_ASSERT(states != NULL);
+    BK_ASSERT(lines_max > colours->limits.lines_max);
+    // Of the text that it followed last, which may be older than the one of now.
+    const uint64_t count = colours_states(colours, colours->lines_count);
+    bk_memory_copy(states, colours->states, count * sizeof(uint32_t));
+    colours->states = states;
+    colours->limits.lines_max = lines_max;
+    colours->epoch += 1; // The lines that had no room were plain.
+}
 
 // The states while the changes of a command move them. The ones after the last change are at the
 // end of the room, so the next change, beside it, moves only the ones between both.

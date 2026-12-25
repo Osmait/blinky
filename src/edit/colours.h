@@ -74,6 +74,12 @@ bk_colours bk_colours_create(
 /// edit leaves one stretch of old states, so they are enough for a command with 1,000 of them.
 bk_colours_limits bk_colours_limits_usual(uint64_t text_bytes);
 
+/// Room for the states of so many lines, for `bk_colours_grow`.
+uint32_t *bk_colours_states_create(bk_arena *arena, uint32_t lines_max);
+
+/// Goes to a larger room, and what is known stays so. The one before is not used any more.
+void bk_colours_grow(bk_colours *colours, uint32_t *states, uint32_t lines_max);
+
 /// Starts again over a document in a language, or `BK_INDEX_NONE`. Nothing is right but the start.
 void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t language);
 

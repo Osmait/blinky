@@ -118,12 +118,14 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
 // that was made for it is alive: an editor, colours, brackets, decorations.
 blk_result blk_document_destroy(blk_document *document);
 
-// **Allocates**, once. Room for so many bytes more. Nothing that was there moves. It can be done 31
-// times, and `missing_bytes` asks for more each time, so a document can grow to some 3.6 GiB.
-// The colours, the brackets and the indentation of the document do not grow with it: when they are
-// made without a limit, they have room for the lines of a text as long as the document may be then.
-// After this, an app makes them again, with the folds, which need the indentation. Until then, the
-// lines without room have no colours, no brackets and no folds.
+// **Allocates**: once for the text, and once for each one of its colours, its brackets and its
+// indentation, with the allocator that each one has. Room for so many bytes more, and in those
+// three for the lines and the brackets that may come with them, also if the app chose their limit.
+// What was known stays so, and what was folded too: an app does nothing else. All of them grow or
+// none does: with BLK_OUT_OF_MEMORY nothing changed. One that `is_full` gets room for the lines
+// that the text has, and twice as many brackets.
+// It can be done 31 times, and `missing_bytes` asks for more each time, so a document can grow to
+// some 3.6 GiB.
 blk_result blk_document_reserve(blk_document *document, uint64_t text_bytes);
 
 #define BLK_NEWLINE_LF 0U
@@ -1130,9 +1132,9 @@ blk_result blk_editor_snippet_option(blk_editor *editor, uint32_t index, blk_pie
 typedef struct blk_document_colours blk_document_colours;
 
 typedef struct blk_document_colours_options {
-    uint32_t size; // sizeof(blk_document_colours_options)
-    uint32_t
-        lines_max; // Lines after it are plain. Zero is one for each 8 bytes of room, and 1,000.
+    uint32_t size;          // sizeof(blk_document_colours_options)
+    uint32_t lines_max;     // Lines after it are plain. Zero is one for each 8 bytes of room, and
+                            // 1,000. `blk_document_reserve` adds more, here and in the two below.
     uint32_t command_lines; // That one command may colour: 1,000.
     uint32_t language;      // Or BLK_LANGUAGE_UNKNOWN.
     blk_allocator allocator;
@@ -2262,6 +2264,17 @@ void blk_document_indents_destroy(blk_document_indents *indents);
 // Reads up to so many lines more, and at least 1,024. One if there are none left. An edit reads
 // what it touches, so later there is nearly always nothing to do.
 uint32_t blk_document_indents_run(blk_document_indents *indents, uint32_t lines);
+
+typedef struct blk_document_indents_info {
+    uint32_t size;        // sizeof(blk_document_indents_info)
+    uint32_t lines_known; // How these lines start, the first ones, is known.
+    uint32_t lines_max;   // The ones after these have no room.
+    uint32_t is_full;     // 1 if the lines after the known ones have none. `blk_document_reserve`
+                          // makes room for them.
+} blk_document_indents_info;
+
+blk_result blk_document_indents_info_get(
+    const blk_document_indents *indents, blk_document_indents_info *info);
 
 // Another language of the same ones.
 blk_result blk_document_indents_language_set(blk_document_indents *indents, uint32_t language);

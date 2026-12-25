@@ -57,6 +57,14 @@ has a way out, which is `blk_document_reserve`. The indentation had no way to sa
 | An object | Less than 100 bytes more |
 | Reserving in a text of 100 MiB with its three parts whole | Less than making them again and reading the text, by ten times or more |
 
+With code of TypeScript, in the machine of the goals of `PLAN.md` and with other programs working:
+
+| Text | Reserving, with the three parts whole | Making them again and reading the text |
+| --- | --- | --- |
+| 1 MiB | 0.4 to 0.7 ms | 125 ms |
+| 10 MiB | 3.2 to 4.1 ms | 1.4 s |
+| 100 MiB | 24 to 27 ms | 18 s |
+
 ### Checks
 
 - The model: a document that had all the room from its start. After any mix of edits and reserves, the tokens of each

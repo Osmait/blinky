@@ -13,6 +13,7 @@
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/followers.h"
+#include "text/growers.h"
 #include "text/history.h"
 #include "text/reader.h"
 
@@ -104,7 +105,8 @@ struct bk_document {
     bk_history history;
     bk_anchors anchors;
     bk_followers followers;
-    bk_users users; // Editors and colours, which do not follow it.
+    bk_grower *growers; // The first one, or NULL.
+    bk_users users;     // Editors and colours, which do not follow it.
     bk_recovery recovery;
     bk_dying dying;
     uint32_t root;
@@ -146,7 +148,8 @@ bk_result bk_document_create(const bk_document_options *options, bk_document **c
 /// BK_BUSY, and nothing happens, while there are snapshots.
 bk_result bk_document_destroy(bk_document *document);
 
-/// Allocates once, to have room for more text. What was there does not move.
+/// Allocates once, to have room for more text, and once for each of its growers. What was there
+/// does not move. If any of them cannot, nothing changes.
 bk_result bk_document_reserve(bk_document *document, uint64_t text_bytes);
 
 /// Valid until the next change of the document.

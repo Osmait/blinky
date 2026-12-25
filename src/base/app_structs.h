@@ -61,6 +61,7 @@
     STRUCT(finding_asked, replacement, 40)                                                         \
     STRUCT(finding_state, reserved, 48)                                                            \
     STRUCT(document_indents_options, reserved, 64)                                                 \
+    STRUCT(document_indents_info, is_full, 16)                                                     \
     STRUCT(folds_options, editor, 56)                                                              \
     STRUCT(folds_command, lines, 24)                                                               \
     STRUCT(folds_press, is_recursive, 20)                                                          \

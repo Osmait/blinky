@@ -45,37 +45,10 @@ static blk_result folds_open(web_editor *self) {
     return result;
 }
 
-static void saved_free(web_editor *self) {
-    if (self->saved != NULL) {
-        web_give(self->saved, self->saved_count * (uint32_t)sizeof(blk_fold_saved));
-    }
-    self->saved = NULL;
-    self->saved_count = 0;
-}
-
-blk_result web_editor_parts_set(web_editor *self) {
+static blk_result parts_set(web_editor *self) {
     blk_result result = blk_editor_colours_set(self->editor, self->owner->colours);
     if (result == BLK_OK) result = blk_editor_brackets_set(self->editor, self->owner->brackets);
-    if (result == BLK_OK) result = folds_open(self);
-    if (result == BLK_OK && self->saved != NULL && self->folds != NULL) {
-        // Some may have no room now, and the others are as they were.
-        (void)blk_folds_restore(
-            self->folds, self->saved, self->saved_count, self->has_folded_imports);
-    }
-    saved_free(self);
-    return result;
-}
-
-static void folds_save(web_editor *self) {
-    blk_folds_info info = {.size = sizeof(info)};
-    (void)blk_folds_info_get(self->folds, &info);
-    self->has_folded_imports = info.has_folded_imports;
-    const uint32_t count = blk_folds_save(self->folds, NULL, 0);
-    if (count == 0) return;
-    self->saved = web_new(count * (uint64_t)sizeof(blk_fold_saved));
-    if (self->saved == NULL) return; // Everything opens.
-    self->saved_count = count;
-    (void)blk_folds_save(self->folds, self->saved, count);
+    return result == BLK_OK ? folds_open(self) : result;
 }
 
 static void parts_leave(web_editor *self) {
@@ -84,11 +57,6 @@ static void parts_leave(web_editor *self) {
     (void)blk_editor_indents_set(self->editor, NULL);
     (void)blk_editor_brackets_set(self->editor, NULL);
     (void)blk_editor_colours_set(self->editor, NULL);
-}
-
-void web_editor_parts_leave(web_editor *self) {
-    if (self->folds != NULL) folds_save(self);
-    parts_leave(self);
 }
 
 // A pair is painted by how deep it is, and the pair of the cursor has a box.
@@ -125,7 +93,7 @@ static blk_result editor_make(web_editor *self) {
         return result;
     }
     result = blk_editor_language_set(self->editor, web.languages, self->owner->language);
-    if (result == BLK_OK) result = web_editor_parts_set(self);
+    if (result == BLK_OK) result = parts_set(self);
     if (result != BLK_OK) return result;
     const blk_view_options view = {.size = sizeof(view),
         .allocator = web.allocator,
@@ -145,8 +113,7 @@ static void editor_free(web_editor *self) {
         blk_view_finding_set(self->view, NULL);
         blk_finding_destroy(self->finding);
     }
-    if (self->editor != NULL) parts_leave(self); // Nobody opens it again, so no fold is kept.
-    saved_free(self);
+    if (self->editor != NULL) parts_leave(self);
     if (self->view != NULL) blk_view_destroy(self->view);
     if (self->editor != NULL) blk_editor_destroy(self->editor);
     web_give(self, sizeof(*self));
@@ -495,7 +462,7 @@ static bool find_run(web_editor *self) {
 
 uint32_t WEB_EXPORT(web_editor_rest)(web_editor *self, uint32_t lines) {
     const web_document *owner = self->owner;
-    (void)web_document_renew(self->owner);
+    web_document_widen(self->owner);
     bool is_done = find_run(self);
     if (owner->colours != NULL) {
         is_done = blk_document_colours_run(owner->colours, lines) != 0 && is_done;

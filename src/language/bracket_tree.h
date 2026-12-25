@@ -145,7 +145,21 @@ typedef struct bk_bracket_put {
         lead; // Of the lines after the bracket before it, up to its own, if it goes at the end.
 } bk_bracket_put;
 
+/// Where its nodes are, and what is known of its branches.
+typedef struct bk_bracket_room {
+    bk_bracket_node *nodes;
+    bk_bracket_state *states;
+    uint32_t nodes_max;
+    uint32_t states_max;
+} bk_bracket_room;
+
 /// Over an arena that measures it only counts. `items_max` items always have room.
+bk_bracket_room bk_bracket_room_create(bk_arena *arena, uint32_t items_max);
+
+/// Goes to a larger room, with all that it has. The one before is not used any more.
+void bk_bracket_tree_grow(bk_bracket_tree *tree, const bk_bracket_room *room);
+
+/// The same as for a room.
 bk_bracket_tree bk_bracket_tree_create(
     bk_arena *arena, const bk_languages *languages, uint32_t items_max);
 

@@ -5,6 +5,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/growth.h"
 #include "base/result.h"
 #include "base/users.h"
 #include "edit/colours.h"
@@ -41,6 +42,7 @@ typedef struct api_colours {
     bk_users users;             // Editors.
     bk_users *document;         // What this uses.
     bk_users *languages;
+    api_growth growth; // Of the states.
 } api_colours;
 
 api_colours *bk_api_colours(blk_document_colours *colours);

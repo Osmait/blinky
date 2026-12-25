@@ -293,7 +293,6 @@ typedef struct app {
     bool save_asked;
     bool is_dragging;
     uint64_t undo_bytes; // The next reserve for undo.
-    bool has_new_room;   // The document grew, and what follows its lines did not yet.
     // Keys that came in two reads, and a paste that goes on.
     uint8_t input[INPUT_BYTES];
     uint64_t input_count;
@@ -305,7 +304,6 @@ static void widths_give(app *self);
 static void vim_follow(app *self, bool is_jump);
 static void find_follow(app *self, bool is_edited);
 static void text_changed(app *self);
-static void document_grown(app *self);
 
 static const blk_text *app_text(const app *self) {
     return blk_document_text(self->document);
@@ -350,18 +348,13 @@ static void undo_reserve(app *self) {
     if (self->undo_bytes >= UNDO_BYTES_MAX) return;
     if (blk_document_reserve(self->document, self->undo_bytes) != BLK_OK) return;
     self->undo_bytes *= 2U;
-    self->has_new_room = true;
 }
 
 // What a command lacked, and as much again for the ones after it. False if there is no such room.
 static bool room_reserve(app *self, uint64_t missing_bytes) {
     if (missing_bytes == 0) return false; // More room does not help it.
-    if (blk_document_reserve(self->document, missing_bytes * 2U) != BLK_OK &&
-        blk_document_reserve(self->document, missing_bytes) != BLK_OK) {
-        return false;
-    }
-    self->has_new_room = true;
-    return true;
+    return blk_document_reserve(self->document, missing_bytes * 2U) == BLK_OK ||
+           blk_document_reserve(self->document, missing_bytes) == BLK_OK;
 }
 
 // Tries a command until it ends, and gives it what it asks for: widths, colours or memory. Each
@@ -408,7 +401,6 @@ static blk_result run_whole(app *self, blk_editor_command rest) {
 static blk_result run(app *self, const blk_editor_command *command) {
     const uint32_t content = content_now(self);
     const blk_result result = run_whole(self, *command);
-    if (self->has_new_room) document_grown(self);
     if (result == BLK_LIMIT_REACHED || result == BLK_SNAPSHOT_HOLDS_MEMORY) {
         (void)snprintf(self->message, sizeof(self->message), "Too much");
     }
@@ -689,7 +681,6 @@ static void find_replace(app *self, uint32_t command) {
         find_step(self, true); // Nobody else edits before it ends.
         (void)blk_finding_get(box->finding, &state);
         if (state.result == BLK_OK || !room_reserve(self, state.missing_bytes)) break;
-        document_grown(self);
     }
     if (state.result != BLK_LIMIT_REACHED && state.result != BLK_SNAPSHOT_HOLDS_MEMORY) return;
     (void)snprintf(self->message, sizeof(self->message), "Too much: nothing was replaced");
@@ -1072,10 +1063,8 @@ static void proposals_accept(app *self, uint32_t at) {
         accept.values = &values;
         result = blk_completion_accept_one(help->completion, &accept, &accepted);
     }
-    // The colours are made again after it: until then it goes on with the ones that there are.
     if (result != BLK_OK && room_reserve(self, accepted.missing_bytes)) {
         result = blk_completion_accept_one(help->completion, &accept, &accepted);
-        document_grown(self);
     }
     free(edits);
     if (result != BLK_OK) {
@@ -2407,7 +2396,6 @@ static void vim_after(app *self, uint32_t content) {
     }
     text_changed(self);
     if ((vim_state(self).flags & BLK_VIM_STATE_ALMOST_FULL) != 0) undo_reserve(self);
-    if (self->has_new_room) document_grown(self);
     selections_read(self);
     if (content_now(self) != content) edited(self);
 }
@@ -3102,28 +3090,6 @@ static void folds_open(app *self) {
         .size = sizeof(options), .allocator = allocator, .editor = self->editor};
     result = blk_folds_create(&options, &self->folds);
     if (result != BLK_OK) fail("cannot make the folds", result);
-}
-
-// After `blk_document_reserve`: what has room for the lines of the document as it was is made
-// again. What was folded stays so.
-static void document_grown(app *self) {
-    self->has_new_room = false;
-    if (self->colours != NULL) {
-        (void)blk_editor_colours_set(self->editor, NULL);
-        blk_document_colours_destroy(self->colours);
-        colours_open(self);
-    }
-    blk_folds_info info = {.size = sizeof(info)};
-    (void)blk_folds_info_get(self->folds, &info);
-    const uint32_t count = blk_folds_save(self->folds, NULL, 0);
-    blk_fold_saved *saved = grow(NULL, (uint64_t)(count + 1U) * sizeof(*saved));
-    (void)blk_folds_save(self->folds, saved, count);
-    blk_folds_destroy(self->folds);
-    (void)blk_editor_indents_set(self->editor, NULL);
-    blk_document_indents_destroy(self->indents);
-    folds_open(self);
-    (void)blk_folds_restore(self->folds, saved, count, info.has_folded_imports);
-    free(saved);
 }
 
 static void view_open(app *self) {

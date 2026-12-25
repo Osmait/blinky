@@ -435,52 +435,13 @@ pub const Model = struct {
 
     /// Room for more text and more undo. False if there is no memory.
     pub fn reserve(model: *Model, bytes: u64) bool {
-        if (c.blk_document_reserve(model.document, bytes) != c.BLK_OK) return false;
-        model.document_grown();
-        return true;
+        return c.blk_document_reserve(model.document, bytes) == c.BLK_OK;
     }
 
-    /// Before a key has to forget the oldest undo. True if there is more room, and then
-    /// `document_grown` comes next.
-    fn reserve_ahead(model: *Model) bool {
-        if (model.room >= undo_bytes_max) return false;
-        if (c.blk_document_reserve(model.document, model.room) != c.BLK_OK) return false;
-        model.room *= 2;
-        return true;
-    }
-
-    /// For who writes without `run`, as Vim, and heard that the document is almost full.
+    /// For who heard that the document is almost full, before a key has to forget the oldest undo.
     pub fn grow_ahead(model: *Model) void {
-        if (model.reserve_ahead()) model.document_grown();
-    }
-
-    /// After `blk_document_reserve`: the colours and the folds have room for the lines of the
-    /// document as it was, so they are made again. Without memory for them, the text goes on
-    /// without colours or without folds.
-    fn document_grown(model: *Model) void {
-        model.grow_colours();
-        model.grow_folds();
-    }
-
-    /// What was folded stays so.
-    fn grow_folds(model: *Model) void {
-        const folds = model.folds orelse return;
-        var info = sized(c.blk_folds_info);
-        _ = c.blk_folds_info_get(folds, &info);
-        const gpa = std.heap.c_allocator;
-        const saved = gpa.alloc(c.blk_fold_saved, c.blk_folds_save(folds, null, 0)) catch return;
-        defer gpa.free(saved);
-        const count: u32 = @intCast(saved.len);
-        _ = c.blk_folds_save(folds, saved.ptr, count);
-        model.close_folds();
-        model.open_folds() catch return model.close_folds();
-        _ = c.blk_folds_restore(model.folds, saved.ptr, count, info.has_folded_imports);
-    }
-
-    fn grow_colours(model: *Model) void {
-        if (model.colours == null) return;
-        model.close_colours();
-        model.open_colours(model.language) catch {};
+        if (model.room >= undo_bytes_max) return;
+        if (model.reserve(model.room)) model.room *= 2;
     }
 
     pub fn close(model: *Model) void {
@@ -531,8 +492,6 @@ pub const Model = struct {
         // For this letter, or for the whole command.
         var has_waited = false;
         var has_grown = false;
-        var has_new_room = false;
-        defer if (has_new_room) model.document_grown();
         while (true) {
             var answer = sized(c.blk_editor_answer);
             const result = c.blk_editor_do(model.editor, &command, &answer);
@@ -557,11 +516,10 @@ pub const Model = struct {
             } else if (result != c.BLK_OK and answer.missing_bytes > 0 and !has_grown) {
                 // It is full, or a snapshot holds what could be used again.
                 const more = @max(answer.missing_bytes, model.room);
-                if (c.blk_document_reserve(model.document, more) != c.BLK_OK) return false;
+                if (!model.reserve(more)) return false;
                 has_grown = true;
-                has_new_room = true;
             } else {
-                if (answer.is_almost_full == 1 and model.reserve_ahead()) has_new_room = true;
+                if (answer.is_almost_full == 1) model.grow_ahead();
                 return result == c.BLK_OK;
             }
         }

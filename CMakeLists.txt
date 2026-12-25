@@ -52,6 +52,7 @@ set(blinky_sources
   src/api/brackets.c
   src/api/completion.c
   src/api/document_colours.c
+  src/api/growth.c
   src/api/editor.c
   src/api/finding.c
   src/api/layout.c
@@ -259,6 +260,7 @@ set(blinky_sources
   src/text/edit.c
   src/text/followers.c
   src/text/graphemes.c
+  src/text/growers.c
   src/text/history.c
   src/text/letters.c
   src/text/marks.c

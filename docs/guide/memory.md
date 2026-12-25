@@ -1,7 +1,7 @@
 # Memory and limits
 
 Each object asks for its memory once, when it is made, and never again. So a key never waits for an allocator, and an app
-knows what a document costs before anybody writes in it. What an object cannot do is grow: when a limit is full the answer
+knows what a document costs before anybody writes in it. What an object cannot do is grow by itself: when a limit is full the answer
 is `BLK_LIMIT_REACHED`, and **nothing changed**.
 
 Most limits have a usual value, which is zero, and an app never thinks of them. These follow the size of the file, and an
@@ -72,8 +72,8 @@ which most is text. `memory_take` of `examples/terminal.c` does all of it.
 
 ## When the text does not fit
 
-Bytes are the only thing that can grow. `blk_document_reserve` asks the allocator for one block more, and nothing that was
-there moves. `missing_bytes` of the answer says how much a command needs, or zero if it is not a matter of bytes: then it
+The room of a document is the only thing that can grow. `blk_document_reserve` asks the allocator for one block more, and
+nothing that was there moves. `missing_bytes` of the answer says how much a command needs, or zero if it is not a matter of bytes: then it
 has more edits than a limit, and no memory helps.
 
 ```c
@@ -99,9 +99,12 @@ static blk_result command_run(
 - **`BLK_SNAPSHOT_HOLDS_MEMORY`** has `missing_bytes` too, so look at that number and not at the result. Waiting for the
   snapshot to go away is not always a way out: a client of language servers keeps one of each document that is open in it.
 - It can be done 31 times, so each one has to be larger than the one before: double what you reserve.
-- The colours, the brackets and the indentation of a document have room for the lines that it could have when they were
-  made. After reserving, make them again, with the folds. Until then the lines without room are plain, and nothing else
-  happens.
+- The colours, the brackets and the indentation of the document grow in the same call, with one block of their own allocator
+  each, also if the app chose their limit. What was known and what was folded stays so. All of them grow or none does: with
+  `BLK_OUT_OF_MEMORY` everything is as it was.
+- A text whose lines are shorter than usual may fill them before the document: 8 bytes for the colours, 16 for the
+  indentation, and 10 for each bracket. Then `is_full` of `blk_document_colours_info`, `blk_document_brackets_info` or
+  `blk_document_indents_info` is 1, the lines that are left are plain, and reserving makes room for them.
 
 ```c
 int main(void) {

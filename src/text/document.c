@@ -12,6 +12,7 @@
 #include "text/anchors.h"
 #include "text/append.h"
 #include "text/blocks.h"
+#include "text/growers.h"
 #include "text/history.h"
 #include "text/reader.h"
 #include "text/snapshot.h"
@@ -231,12 +232,18 @@ bk_result bk_document_reserve(bk_document *document, uint64_t text_bytes) {
     if (text_bytes > UINT32_MAX - document->limits.text_bytes_max) return BK_LIMIT_REACHED;
     const document_plan plan = document_plan_make(text_bytes, document->blocks.block_log2, 0);
     if (!plan_fits(&plan, document->blocks.count_total)) return BK_LIMIT_REACHED;
+    const bk_result prepared = bk_growers_prepare(
+        document, document->limits.text_bytes_max + text_bytes);
+    if (prepared != BK_OK) return prepared;
 
     bk_arena arena = bk_arena_measure();
     bk_tree_nodes_add(&document->nodes, &arena, plan.nodes);
     bk_blocks_add(&document->blocks, &arena, plan.blocks);
     const bk_result taken = bk_app_memory_take(&document->allocator, &arena);
-    if (taken != BK_OK) return taken;
+    if (taken != BK_OK) {
+        bk_growers_finish(document, false);
+        return taken;
+    }
 
     bk_tree_nodes_add(&document->nodes, &arena, plan.nodes);
     bk_blocks_add(&document->blocks, &arena, plan.blocks);
@@ -246,6 +253,7 @@ bk_result bk_document_reserve(bk_document *document, uint64_t text_bytes) {
     document->regions_count += 1;
     document->limits.text_bytes_max += text_bytes;
     document->recovery.blocks_spare += plan.blocks_spare;
+    bk_growers_finish(document, true);
     return BK_OK;
 }
 

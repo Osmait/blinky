@@ -115,8 +115,8 @@ static bool code_step(code *self) {
   `BLK_NEEDS_TOKENS`, and `line_needed` of the answer says up to where: call `blk_document_colours_run`, and then the same
   command again, or `BLK_DO_SEQUENCE_CONTINUE` if the answer has `is_open`.
 - With `BLK_FOLDS_NEEDS_RANGES` the app gives the ranges, as the ones of a language server: `blk_folds_give`.
-- They have room for the lines that the document could have when they were made. After `blk_document_reserve`, an app that
-  needs them for more lines makes them again ([Memory and limits](memory.md)).
+- They have room for the lines that the document may have, and `blk_document_reserve` gives them more with it. An app does
+  nothing else ([Memory and limits](memory.md)).
 
 ## Asking and folding
 

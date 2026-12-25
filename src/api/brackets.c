@@ -3,6 +3,7 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "api/growth.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
 #include "base/app_structs.h"
@@ -18,6 +19,7 @@
 #include "rules/grammar.h"
 #include "text/blocks.h"
 #include "text/document.h"
+#include "text/growers.h"
 #include "text/reader.h"
 
 #include <stdalign.h>
@@ -36,6 +38,8 @@ typedef struct api_brackets {
     api_colours *colours; // Or NULL.
     bk_users users;       // Editors.
     bk_users *languages;  // What they use.
+    uint32_t brackets_max;
+    api_growth growth;
 } api_brackets;
 
 static api_brackets *brackets_of(blk_document_brackets *brackets) {
@@ -90,6 +94,39 @@ static api_brackets *brackets_layout(
     BK_ASSERT((self == NULL) == bk_arena_is_measuring(arena));
     if (self != NULL) self->pairs = pairs;
     return self;
+}
+
+static bk_result brackets_room_take(void *context, uint64_t text_bytes_max) {
+    api_brackets *self = context;
+    const uint64_t text_bytes = self->pairs.document->limits.text_bytes_max;
+    BK_ASSERT(text_bytes_max > text_bytes);
+    const uint32_t more = bk_bracket_pairs_usual(text_bytes_max) -
+                          bk_bracket_pairs_usual(text_bytes);
+    // Nobody knows how many a text has while they do not fit.
+    const uint32_t before = self->brackets_max;
+    const uint64_t used = self->pairs.is_full ? 2U * (uint64_t)before : before;
+    const uint32_t limit = bk_api_growth_limit(before,
+        used < BK_BRACKET_ITEMS_MAX ? (uint32_t)used : BK_BRACKET_ITEMS_MAX, more,
+        BK_BRACKET_ITEMS_MAX);
+    if (limit == before) return BK_OK;
+    bk_arena arena = bk_arena_measure();
+    (void)bk_bracket_pairs_room_create(&arena, limit);
+    return bk_api_growth_take(&self->growth, &self->allocator, &arena, limit);
+}
+
+static void brackets_room_end(void *context, bool is_good) {
+    api_brackets *self = context;
+    BK_ASSERT(self->pairs.document != NULL);
+    if (!bk_api_growth_is_ready(&self->growth)) return;
+    if (is_good) {
+        bk_arena arena = bk_api_growth_arena(&self->growth);
+        self->brackets_max = self->growth.next_max;
+        const bk_bracket_pairs_room room = bk_bracket_pairs_room_create(&arena, self->brackets_max);
+        bk_arena_seal(&arena);
+        bk_bracket_pairs_grow(&self->pairs, &room);
+    }
+    bk_api_growth_end(&self->growth, &self->allocator, is_good);
+    BK_ASSERT(!bk_api_growth_is_ready(&self->growth));
 }
 
 static bk_result api_brackets_open(
@@ -148,6 +185,9 @@ blk_result blk_document_brackets_create(
         return bk_api_result(result);
     }
     bk_users_use(&self->languages, languages->users);
+    self->brackets_max = brackets_max;
+    bk_api_growth_open(&self->growth, self->pairs.document,
+        (bk_grower){.context = self, .prepare = brackets_room_take, .finish = brackets_room_end});
     *brackets = (blk_document_brackets *)self;
     return BLK_OK;
 }
@@ -158,6 +198,7 @@ void blk_document_brackets_destroy(blk_document_brackets *brackets) {
     BK_ASSERT(!bk_users_has_any(&self->users)); // The editors leave them first.
     if (self->colours != NULL) self->colours->brackets = NULL;
     bk_users_use(&self->languages, NULL);
+    bk_api_growth_close(&self->growth, &self->allocator);
     bk_bracket_pairs_close(&self->pairs);
     BK_ASSERT(self->pairs.document == NULL);
     bk_app_memory_release(&self->allocator, self, self->memory_bytes);

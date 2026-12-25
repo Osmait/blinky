@@ -255,9 +255,14 @@ static void folds_survive_more_room(void) {
     TEST_CHECK(web_editor_fold_of(self, 0) == 2U && web_editor_fold_of(self, 1) == 0U);
     TEST_CHECK(run(self, BLK_DO_BOTTOM, 0, "") == BLK_OK);
     TEST_CHECK(run(self, BLK_DO_PASTE, 0, lines) == BLK_OK);
-    TEST_CHECK(document->has_new_room);
     all_is_done(self);
-    TEST_CHECK(!document->has_new_room);
+    // Lines of one byte, which are more than the usual ones of any room.
+    blk_document_colours_info colours = {.size = sizeof(colours)};
+    TEST_CHECK(blk_document_colours_info_get(document->colours, &colours) == BLK_OK);
+    TEST_CHECK(colours.is_full == 0 && colours.lines_known == 20004U);
+    blk_document_indents_info indents = {.size = sizeof(indents)};
+    TEST_CHECK(blk_document_indents_info_get(document->indents, &indents) == BLK_OK);
+    TEST_CHECK(indents.is_full == 0 && indents.lines_known == 20004U);
     TEST_CHECK(web_editor_fold_of(self, 0) == 2U);
     TEST_CHECK(web_editor_fold_press(self, 0, 0) == BLK_OK);
     TEST_CHECK(web_editor_fold_of(self, 0) == 1U);
