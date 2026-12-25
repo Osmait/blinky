@@ -188,102 +188,99 @@ static bool tags_pop(
 }
 
 typedef struct tags_wanted {
-    uint32_t place; // The pairs that have it are the ones that count.
-    uint32_t low;   // An area that there is already. The pairs start before it.
-    uint32_t high;
+    uint32_t place; // Where it looks from.
+    uint32_t last;  // The last letter of the area. The pair closes after it.
     uint32_t count;
-    bool has_area;
-    bool is_visual;
-    bool is_around;
+    bool has_area; // If not, the tag that has the place is open too.
 } tags_wanted;
 
-typedef struct tags_found {
-    uint32_t start;
-    uint32_t end;
-    uint32_t count; // How many pairs there were until this one.
-    bool is_good;
-} tags_found;
-
-/// Whether the area is what a pair has inside already. The place is on the end of the pair if there
-/// is nothing inside.
-static bool tags_is_all(const tags_wanted *wanted, const tags_tag *opens, const tags_tag *closes) {
-    BK_ASSERT(opens->end <= closes->start);
-    BK_ASSERT(wanted->low < wanted->high);
-    if (!wanted->is_visual || wanted->low != opens->end) return false;
-    if (opens->end == closes->start) return !wanted->has_area;
-    return wanted->high == closes->start;
+/// Whether a tag is after the place, so the ones that are open now are the ones around it.
+static bool tags_is_after(const tags_wanted *wanted, const tags_tag *tag) {
+    BK_ASSERT(tag->start < tag->end);
+    BK_ASSERT(wanted->place <= wanted->last || !wanted->has_area);
+    if (wanted->has_area) return tag->start >= wanted->place;
+    return tag->closes ? tag->end > wanted->place : tag->start > wanted->place;
 }
 
-static void tags_found_next(
-    tags_found *found, const tags_wanted *wanted, const tags_tag *opens, const tags_tag *closes) {
-    BK_ASSERT(opens->end <= closes->start);
-    BK_ASSERT(wanted->count > 0);
-    // The second `it` over the same text takes the tags too.
-    const bool is_around = wanted->is_around || tags_is_all(wanted, opens, closes);
-    found->start = is_around ? opens->start : opens->end;
-    found->end = is_around ? closes->end : closes->start;
-    found->count += 1;
-    const bool has_area = !wanted->has_area || closes->start + 1U >= wanted->high;
-    found->is_good = has_area && found->count >= wanted->count;
-}
-
-/// The pairs around a place come from the smallest one, for a pair ends after the ones inside of
-/// it. If there are not as many as `wanted` says, there is none.
-static void tags_find(const bk_vim_window *window, const tags_wanted *wanted, tags_found *found) {
+/// The pair around a place, as Vim finds it. It counts the tags that are open there, also a `<br>`
+/// that nobody closes, from the last one. If that one does not close after the area, it is the
+/// first one around it that does. False if there are not so many.
+static bool tags_find(
+    const bk_vim_window *window, const tags_wanted *wanted, tags_tag *opens, tags_tag *closes) {
     tags_reader reader = tags_reader_open(window);
     tags_stack stack = {.scratch = &window->vim->scratch, .names = reader};
-    *found = (tags_found){0};
-    BK_ASSERT(wanted->low <= wanted->high);
+    BK_ASSERT(wanted->count > 0);
+    bool is_counted = false;
+    uint32_t good = 0; // How many of the first ones that are open may be the one.
     uint32_t at = tags_next(&reader, 0);
     for (; at < reader.size; at = tags_next(&reader, at)) {
-        tags_tag tag = {0};
-        tags_tag opens = {0};
-        // Nothing that is open has the place any more.
-        const bool is_outside = stack.count == 0 || stack.all[0].start > wanted->place;
-        if (at > wanted->place && is_outside) break;
-        if (!tags_read(&reader, at, &tag)) {
+        if (!tags_read(&reader, at, closes)) {
             at += 1;
             continue;
         }
-        at = tag.end;
-        if (!tag.closes) {
-            if (tags_push(&stack, &tag)) continue;
-            found->is_good = false;
-            return;
+        if (!is_counted && tags_is_after(wanted, closes)) {
+            if (stack.count < wanted->count) return false;
+            good = stack.count - wanted->count + 1U;
+            is_counted = true;
         }
-        if (!tags_pop(&stack, &reader, &tag, &opens.start)) continue;
-        if (opens.start > wanted->place || wanted->place >= tag.end) continue;
-        if (wanted->has_area && opens.start == wanted->low) continue;
-        const bool is_read = tags_read(&stack.names, opens.start, &opens);
-        BK_ASSERT(is_read);
-        tags_found_next(found, wanted, &opens, &tag);
-        if (found->is_good) return;
+        at = closes->end;
+        if (!closes->closes) {
+            if (!tags_push(&stack, closes)) return false;
+            continue;
+        }
+        if (!tags_pop(&stack, &reader, closes, &opens->start)) continue;
+        if (!is_counted || stack.count >= good) continue;
+        if (!wanted->has_area || closes->start >= wanted->last) {
+            const bool is_read = tags_read(&stack.names, opens->start, opens);
+            BK_ASSERT(is_read);
+            return true;
+        }
+        good = stack.count;
+        if (good == 0) return false;
     }
+    return false;
+}
+
+/// After the letter of a place, or after the line break if it is at the end of its line.
+static uint32_t tags_after(const bk_vim_window *window, bk_vim_place place) {
+    const uint32_t size = bk_vim_line_size(window, place.row);
+    BK_ASSERT(place.column <= size);
+    if (place.column == size) return bk_vim_line_next(window, place.row);
+    const uint32_t after = bk_vim_letter_after(window, place);
+    BK_ASSERT(after > place.column);
+    return bk_vim_line_start(window, place.row) + after;
 }
 
 bool bk_vim_object_tag(bk_vim_object *object) {
     const bk_vim_window *window = object->window;
-    const uint32_t cursor = bk_vim_byte_of(window, object->cursor);
-    const uint32_t other = object->is_visual ? bk_vim_byte_of(window, object->other) : cursor;
-    const tags_wanted wanted = {.place = other < cursor ? other : cursor,
-        .low = other < cursor ? other : cursor,
-        .high = (other < cursor ? cursor : other) + 1U,
-        .count = object->count,
-        .has_area = other != cursor,
-        .is_visual = object->is_visual,
-        .is_around = object->is_around};
-    BK_ASSERT(object->count > 0);
-    tags_found found = {0};
-    tags_find(window, &wanted, &found);
-    if (!found.is_good) return false;
-    BK_ASSERT(found.start <= found.end);
-    object->start = bk_vim_place_of(window, found.start);
-    object->cursor = bk_vim_place_of(window, found.end);
+    const bk_vim_place other = object->is_visual ? object->other : object->cursor;
+    const bool is_back = bk_vim_place_is_before(object->cursor, other);
+    const bk_vim_place last = is_back ? other : object->cursor;
+    const uint32_t low = bk_vim_byte_of(window, is_back ? object->cursor : other);
+    tags_wanted wanted = {
+        .place = low, .last = bk_vim_byte_of(window, last), .count = object->count};
+    wanted.has_area = wanted.last != low;
+    const uint32_t blanks = bk_vim_first_letter(window, last.row);
+    if (!wanted.has_area && blanks > last.column) wanted.place += blanks - last.column;
+    tags_tag opens = {0};
+    tags_tag closes = {0};
+    if (!tags_find(window, &wanted, &opens, &closes)) return false;
+    uint32_t start = opens.end;
+    uint32_t end = closes.start;
+    BK_ASSERT(start <= end);
+    // What is selected already goes with its tags.
+    const bool is_same = start == low && (end == start || end == tags_after(window, last));
+    if (object->is_around || (object->is_visual && is_same)) {
+        start = opens.start;
+        end = closes.end;
+    }
+    object->start = bk_vim_place_of(window, start);
+    object->cursor = bk_vim_place_of(window, end);
     if (object->is_visual) {
         object->other = object->start;
         object->mode = BK_VIM_VISUAL;
         bk_vim_walk walk = bk_vim_walk_open(window, object->cursor, false);
-        if (found.end > found.start) (void)bk_vim_walk_back(&walk);
+        if (end > start) (void)bk_vim_walk_back(&walk);
         object->cursor = walk.at;
     }
     return true;

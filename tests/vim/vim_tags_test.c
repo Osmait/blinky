@@ -21,7 +21,8 @@ typedef struct model_tag {
     uint32_t end;
     char name[16];
     bool closes;
-    bool is_used; // It has its pair, or it was inside of one.
+    bool is_used;  // It has its pair, or it was inside of one.
+    uint32_t pair; // The one that closes it, or zero.
 } model_tag;
 
 static bool model_is_name(char letter) {
@@ -47,19 +48,13 @@ static uint32_t model_tags(const char *text, model_tag *tags) {
 }
 
 /// Each tag that closes goes back to the last one that is open with its name, and all the ones
-/// between them are left alone. The pairs come from the smallest one.
-static bool model_find(
-    const char *text, bool is_around, uint32_t wanted, uint32_t *anchor, uint32_t *cursor) {
-    static model_tag tags[TAGS_MAX];
-    const uint32_t count = model_tags(text, tags);
-    const uint32_t low = *anchor < *cursor ? *anchor : *cursor;
-    const uint32_t high = (*anchor < *cursor ? *cursor : *anchor) + 1U;
-    const bool has_area = *anchor != *cursor;
-    uint32_t pairs = 0;
-    bool is_good = false;
-    uint32_t start = 0;
-    uint32_t end = 0;
-    for (uint32_t at = 0; at < count && !is_good; at += 1) {
+/// between them are left alone. Only the ones that close before a place, or all of them.
+static void model_pairs(model_tag *tags, uint32_t count, uint32_t before) {
+    for (uint32_t at = 0; at < count; at += 1) {
+        tags[at].is_used = false;
+        tags[at].pair = 0;
+    }
+    for (uint32_t at = 0; at < count && tags[at].start < before; at += 1) {
         if (!tags[at].closes) continue;
         uint32_t open = at;
         while (open > 0) {
@@ -70,23 +65,57 @@ static bool model_find(
         if (open == 0) continue;
         open -= 1;
         for (uint32_t inside = open; inside < at; inside += 1) tags[inside].is_used = true;
-        // It has all of the area, and starts before it.
-        if (tags[open].start > low || (has_area && tags[open].start == low)) continue;
-        if (low >= tags[at].end) continue;
-        pairs += 1;
-        is_good = pairs >= wanted && (!has_area || tags[at].start >= high - 1U);
-        // The same text again: with its tags.
-        const bool is_empty = tags[open].end == tags[at].start;
-        const bool is_same = tags[open].end == low &&
-                             (is_empty ? !has_area : tags[at].start == high);
-        const bool has_tags = is_around || is_same;
-        start = has_tags ? tags[open].start : tags[open].end;
-        end = has_tags ? tags[at].end : tags[at].start;
+        tags[open].pair = at;
     }
-    if (!is_good) return false;
-    *anchor = start;
-    *cursor = end > start ? end - 1U : start;
-    return true;
+}
+
+/// Where the tags are counted from: over the blanks of the indentation, and before the tag that
+/// closes there.
+static uint32_t model_from(const char *text, const model_tag *tags, uint32_t count, uint32_t at) {
+    uint32_t start = at;
+    while (start > 0 && text[start - 1U] == ' ') start -= 1;
+    if (start == 0 || text[start - 1U] == '\n') {
+        while (text[at] == ' ') at += 1;
+    }
+    for (uint32_t tag = 0; tag < count; tag += 1) {
+        if (tags[tag].start > at || at >= tags[tag].end) continue;
+        return tags[tag].closes ? tags[tag].start : tags[tag].end;
+    }
+    return at;
+}
+
+/// As Vim: the last tags that are open at a place, as many as `wanted`. The one that is left, or
+/// the first one around it that closes after the area, has the pair.
+static bool model_find(
+    const char *text, bool is_around, uint32_t wanted, uint32_t *anchor, uint32_t *cursor) {
+    static model_tag tags[TAGS_MAX];
+    const uint32_t count = model_tags(text, tags);
+    const uint32_t low = *anchor < *cursor ? *anchor : *cursor;
+    const uint32_t last = *anchor < *cursor ? *cursor : *anchor;
+    const uint32_t from = low == last ? model_from(text, tags, count, low) : low;
+    uint32_t open[TAGS_MAX] = {0};
+    uint32_t left = 0;
+    model_pairs(tags, count, from);
+    for (uint32_t at = 0; at < count && tags[at].start < from; at += 1) {
+        if (!tags[at].closes && !tags[at].is_used) open[left++] = at;
+    }
+    if (left < wanted) return false;
+    left -= wanted - 1U;
+    model_pairs(tags, count, UINT32_MAX);
+    for (; left > 0; left -= 1) {
+        const model_tag *one = &tags[open[left - 1U]];
+        if (one->pair == 0 || (low != last && tags[one->pair].start < last)) continue;
+        const model_tag *other = &tags[one->pair];
+        const bool is_empty = one->end == other->start;
+        // What was selected already goes with its tags.
+        const bool is_same = one->end == low && (other->start == last + 1U || is_empty);
+        const uint32_t start = is_around || is_same ? one->start : one->end;
+        const uint32_t end = is_around || is_same ? other->end : other->start;
+        *anchor = start;
+        *cursor = end > start ? end - 1U : start;
+        return true;
+    }
+    return false;
 }
 
 static void random_text(test_random *random, char *text) {

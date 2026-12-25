@@ -99,9 +99,10 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
   other engine of patterns (ADR 0012).
 
 - **The object of a tag.** `it` and `at` go through the text once, by the pieces of the document, up to the pair that they
-  look for. The room of the key has 12 bytes for each tag that is open at once, in a list that starts with 3 KiB and
-  doubles. A page of 20 MB with 900,000 `<br>` before the cursor takes 12 MiB, and one where each tag closes takes 3 KiB. It
-  was 17 times the size of the text. In 10 MB of tags `cit` in the middle takes 37 ms, the same as before.
+  look for. The tags that are open at the cursor say which one it is, and with fewer than the count it ends there. The room
+  of the key has 12 bytes for each tag that is open at once, in a list that starts with 3 KiB and doubles. A page of 20 MB
+  with 900,000 `<br>` before the cursor takes 12 MiB, and one where each tag closes takes 3 KiB. It was 17 times the size of
+  the text. In 10 MB of tags `cit` in the middle takes 37 ms, the same as before.
 - **What is folded.** The module does not know the folds: it asks the view which lines have no row, for `blk_folds` and for
   `blk_view_lines_hide`. `folds.c` keeps nothing. It believes that lines are folded only if the view knows the row of both
   ends, because `dd` deletes them. A count goes from line to line: `30000j` in a view of 65,000 lines takes 68 to 125 ms,

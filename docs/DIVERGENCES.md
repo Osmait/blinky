@@ -191,6 +191,8 @@ What nobody has recorded, and is not as Vim either:
   `w` goes over them. In Vim they take all of the fold, or jump over it, but it opens a fold when the cursor goes to one
   side, and its text is not seen. Here the app opens folds, and shows that line. The lines of a command, as in `:d`, are
   the ones that it says, without what is folded in them.
+- `it` and `at` with a count leave out what is inside of an element that is closed. Vim looks at no names there, so after
+  `<p>a<br>b</p>` it counts that `<p>` as open. Tags that cross, as `<a><b></a></b>`, are not pairs in the same way either.
 - `U` is one `u`: nobody keeps how the last line was before all of its changes.
 - A text that ends with an end of line has an empty line after it, as in Monaco: `G` goes there, and `yG` takes it too. Vim
   does not count it. So `%`, and the commands of `:` that go over all the lines, take it as well: `:sort` puts that

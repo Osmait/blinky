@@ -692,6 +692,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   sections. `]]` went to the last letter of the text, and `v]]d` deleted its last line whole.
 - In Vim, CTRL-V after an operator, as in `d<C-v>j`, takes a tab whole if it is at one of the ends, and `d<C-v>3$` goes to
   the end of each line. They took a part of the tab, and one column.
+- In Vim, `d3it` and `9d)` with fewer tags or sentences than the count do nothing, and they deleted what there was. `v9iw`
+  selects the words that there are. `it` and `at` count as Vim: from the blanks before a tag it is that one, a `<br>` that
+  is open is one, and `it` over what is selected already takes its tags too.
 
 ## 0.8: language servers
 

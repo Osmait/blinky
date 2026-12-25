@@ -838,6 +838,67 @@ static void a_motion_may_be_made_a_block(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// A count of tags or of sentences that are not there is a mistake, and nothing moves. The last
+/// step of `)` may stay at the end of the text.
+static void a_count_that_is_too_large_does_nothing(void) {
+    static const typed_case cases[] = {
+        {"<p>one <b>a</b></p>", "ld2it", "<p>one <b>a</b></p>", 1},
+        {"<p>one <b>a</b></p>", "ld2at", "<p>one <b>a</b></p>", 1},
+        {"<p>one <b>a</b></p>", "9ld2it", "<p></p>", 3},
+        {"<p>one <b>a</b></p>", "9ld2at", "", 0},
+        {"<p>one <b>a</b></p>", "9ld3it", "<p>one <b>a</b></p>", 9},
+        {"<p>one <b>a</b></p>", "9ld3at", "<p>one <b>a</b></p>", 9},
+        {"<p>one <b>a</b></p>", "9lv3itd", "<p>one <ba</b></p>", 9},
+        {"<p>one <b>a</b></p>", "9lvit3itd", "<p>one <b></b></p>", 10},
+        {"<p>one <b>a</b></p>", "9lc3itX<Esc>", "<p>one <>a</b></p>", 8},
+        {"One. Two. Three.", "3)", "One. Two. Three.", 15},
+        {"One. Two. Three.", "4)", "One. Two. Three.", 15},
+        {"One. Two. Three.", "5)", "One. Two. Three.", 0},
+        {"One. Two. Three.", "9)", "One. Two. Three.", 0},
+        {"One. Two. Three.", "3d)", "", 0},
+        {"One. Two. Three.", "4d)", "", 0},
+        {"One. Two. Three.", "5d)", "One. Two. Three.", 0},
+        {"One. Two. Three.", "9d)", "One. Two. Three.", 0},
+        {"One. Two. Three.", "9gU)", "One. Two. Three.", 0},
+        {"One. Two. Three.", "v9)d", "ne. Two. Three.", 0},
+        {"One. Two. Three.", "$9(", "One. Two. Three.", 15},
+        {"one\n\n", "3)", "one\n\n", 5},
+        {"one\n\n", "4)", "one\n\n", 0},
+        // The words that there are stay selected.
+        {"one two\nthree", "wv9iwd", "one ", 3},
+        {"one two\nthree", "wd9iw", "one two\nthree", 12},
+        {"", "c)X<Esc>", "X", 0},
+        {"", "c2)X<Esc>", "", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static void a_tag_is_counted_from_the_ones_that_are_open(void) {
+    static const typed_case cases[] = {
+        // Over the blanks before a tag, it is that one.
+        {"<div>\n  <p>one</p>\n</div>", "jdit", "<div>\n  <p></p>\n</div>", 11},
+        {"<div>\n  <p>one</p>\n</div>", "jd2it", "<div></div>", 5},
+        {"<div>\n  <p>one</p>\n</div>", "jd3it", "<div>\n  <p>one</p>\n</div>", 6},
+        // One that nobody closes counts too.
+        {"<p>a<br>b</p>", "8ldit", "<p></p>", 3},
+        {"<p>a<br>b</p>", "8ld2it", "<p></p>", 3},
+        {"<p>a<br>b</p>", "8ld3it", "<p>a<br>b</p>", 8},
+        {"<div><p>a<br>b</p></div>", "13ld2it", "<div><p></p></div>", 8},
+        {"<div><p>a<br/>b</p></div>", "14ld2it", "<div></div>", 5},
+        // What is selected goes with its tags, and then it is the one around.
+        {"<p>x <b>ab</b></p>", "8lvititd", "<p>x </p>", 5},
+        {"<p>x <b>ab</b></p>", "8lvitititd", "<p></p>", 3},
+        {"<p>x <b>ab</b></p>", "8lvatitd", "<p></p>", 3},
+        {"<p>x <b>ab</b></p>", "8lvat2atd", "<p>x </p>", 5},
+        {"<q><p>x <b>ab</b></p></q>", "11lvat2itd", "<q></q>", 3},
+        {"<p>x <b>a\xC3\xA9</b></p>", "8lvititd", "<p>x </p>", 5},
+        {"<p>x <b>a</b></p>", "8lvitd", "<p>x </p>", 5},
+        {"<a>\n<b>\nx\n</b>\n</a>", "2jvititd", "<a>\n\n</a>", 4},
+        {"<b></b>", "vititd", "", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -859,6 +920,7 @@ int main(void) {
         TEST_CASE(small_differences_with_vim_are_gone), TEST_CASE(a_search_may_go_on_from_another),
         TEST_CASE(an_operator_after_a_line_finds_the_text_as_it_is),
         TEST_CASE(a_section_that_is_not_there_goes_to_a_first_letter),
-        TEST_CASE(a_motion_may_be_made_a_block)};
+        TEST_CASE(a_motion_may_be_made_a_block), TEST_CASE(a_count_that_is_too_large_does_nothing),
+        TEST_CASE(a_tag_is_counted_from_the_ones_that_are_open)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

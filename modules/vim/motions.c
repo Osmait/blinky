@@ -208,10 +208,12 @@ static motions_sentence motions_sentence_step(bk_vim_walk *walk, bool is_forward
     BK_ASSERT(walk->window != NULL);
     BK_ASSERT(walk->at.column <= walk->line.size);
     if (bk_vim_walk_letter(walk) == BK_VIM_NOWHERE) {
-        bk_vim_step step = BK_VIM_STEP_LETTER;
-        do {
+        bk_vim_step step = is_forward ? bk_vim_walk_on_letter(walk) : bk_vim_walk_back_letter(walk);
+        // Where the text ends, only the last one of a count may stay.
+        if (step == BK_VIM_STEP_NONE && !is_last) return SENTENCE_NONE;
+        while (step != BK_VIM_STEP_NONE && bk_vim_walk_letter(walk) == BK_VIM_NOWHERE) {
             step = is_forward ? bk_vim_walk_on_letter(walk) : bk_vim_walk_back_letter(walk);
-        } while (step != BK_VIM_STEP_NONE && bk_vim_walk_letter(walk) == BK_VIM_NOWHERE);
+        }
         if (is_forward) return SENTENCE_FOUND;
     } else if (is_forward && walk->at.column == 0 &&
                bk_vim_starts_paragraph(walk->window, walk->at.row, 0, false)) {
