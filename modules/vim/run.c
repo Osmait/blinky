@@ -158,6 +158,21 @@ void bk_vim_run_abort(bk_vim_window *window) {
     BK_ASSERT(window->pending.keys_count == 0);
 }
 
+/// Records the keys that a mapping takes, as they were typed. What it does is not recorded, so the
+/// macro goes by the mapping again.
+static void run_record_mapped(
+    struct blk_vim *vim, const bk_vim_typeahead *waiting, uint32_t count) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= waiting->count);
+    if (vim->recording == 0) return;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_vim_typed typed = waiting->keys[waiting->count - 1U - index];
+        if (!typed.is_typed) continue;
+        bk_vim_record_key(&vim->recorded, typed.key);
+        vim->recorded_last += 1;
+    }
+}
+
 typedef enum run_mapped {
     RUN_KEY,   // The next key is as it is.
     RUN_AGAIN, // A mapping took its place.
@@ -183,6 +198,7 @@ static run_mapped run_map(bk_vim_window *window, bool is_late) {
     const bk_vim_typed as = {.can_map = mapping->can_map};
     BK_ASSERT(found.count == mapping->from_count);
     vim->map_depth += 1;
+    run_record_mapped(vim, &waiting, found.count);
     vim->typeahead.count -= found.count;
     if (vim->map_depth > vim->options.map_depth_max ||
         !bk_vim_type_first(vim, to, mapping->to_count, as)) {
@@ -293,12 +309,14 @@ static void run_key(bk_vim_window *window) {
     vim->map_depth = 0;
     const bool is_recorded = typed.is_typed && vim->recording != 0;
     if (is_recorded) bk_vim_record_key(&vim->recorded, typed.key);
+    if (is_recorded) vim->recorded_last += 1;
     window->is_unhandled = false;
     const bool is_done = run_dispatch(window, typed);
     if (bk_vim_room_close(window)) {
         run_waits(vim);
         return;
     }
+    vim->recorded_last = 0;
     if (!is_done) bk_vim_run_abort(window);
     // An insert may be the last thing of a line that opened a change of its own.
     bk_vim_run_finish(window);

@@ -811,6 +811,65 @@ static void the_screen_does_not_go_with_the_keys_of_a_macro(void) {
     vim_world_close(&world);
 }
 
+typedef struct recorded_case {
+    const char *maps[2];
+    const char *keys;
+    const char *recorded; // The register a.
+    const char *text;
+} recorded_case;
+
+/// As in Neovim: a macro has the keys that were typed, also the ones that a mapping took.
+static void a_macro_has_the_keys_of_the_mappings(void) {
+    static const recorded_case cases[] = {
+        {{"inoremap jk <Esc>"}, "qaA;jkjq@a", "A;jkj", "one;\ntwo;\nthree"},
+        {{"inoremap jk <Esc>"}, "qaA;j<Esc>jq", "A;j\x1Bj", "one;j\ntwo\nthree"},
+        {{"inoremap jk <Esc>"}, "qaA;jjkjq@a", "A;jjkj", "one;j\ntwo;j\nthree"},
+        {{"nnoremap <Space>d dw"}, "qa<Space>djq@a", " dj", "\n\nthree"},
+        {{"nmap gj <Plug>(vim-j)", "noremap <Plug>(vim-j) jx"}, "qagjq@a", "gj", "one\nwo\nhree"},
+        {{"nnoremap Q q"}, "qaxQj@a", "x", "ne\nwo\nthree"},
+        {{"nnoremap Q q", "nmap RR Q"}, "qaxRRj@a", "x", "ne\nwo\nthree"},
+        {{"nnoremap Q xq"}, "qajQ", "jQ", "one\nwo\nthree"},
+        {{"nnoremap Y yy"}, "qaYpq", "Yp", "one\none\ntwo\nthree"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const recorded_case *one = &cases[index];
+        vim_world world;
+        open_text(&world, "one\ntwo\nthree");
+        for (uint32_t map = 0; map < 2 && one->maps[map] != NULL; map += 1) {
+            TEST_CHECK(vim_world_command(&world, one->maps[map]) == BLK_OK);
+        }
+        TEST_CHECK(vim_world_keys(&world, one->keys) == BLK_OK);
+        blk_piece got = {0};
+        uint32_t kind = 0;
+        TEST_CHECK(blk_vim_register_get(world.vim, 'a', &got, &kind) == BLK_OK);
+        TEST_CHECK(is_text(got, one->recorded));
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        char text[64] = {0};
+        const uint32_t size = vim_world_text(&world, text, sizeof(text));
+        TEST_CHECK(size == strlen(one->text));
+        TEST_CHECK(memcmp(text, one->text, size) == 0);
+        vim_world_close(&world);
+    }
+}
+
+/// Two keys of the person for one mapping, and the first one waited for the other.
+static void a_macro_has_a_key_that_waited(void) {
+    vim_world world;
+    open_text(&world, "one\ntwo\nthree");
+    TEST_CHECK(vim_world_command(&world, "nnoremap g x") == BLK_OK);
+    TEST_CHECK(vim_world_command(&world, "nnoremap gj dd") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "qag") == BLK_OK);
+    TEST_CHECK(blk_vim_wait_end(world.vim, blk_vim_wait_until(world.vim)) == BLK_OK);
+    vim_world_check(&world, "ne\ntwo\nthree", 0);
+    TEST_CHECK(vim_world_keys(&world, "gjq") == BLK_OK);
+    blk_piece got = {0};
+    uint32_t kind = 0;
+    TEST_CHECK(blk_vim_register_get(world.vim, 'a', &got, &kind) == BLK_OK);
+    TEST_CHECK(is_text(got, "ggj"));
+    vim_world_check(&world, "two\nthree", 0);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
@@ -834,6 +893,7 @@ int main(void) {
         TEST_CASE(without_a_view_it_works_too), TEST_CASE(a_global_at_once_is_as_line_by_line),
         TEST_CASE(a_command_with_an_accent_after_it_is_an_error),
         TEST_CASE(an_operator_over_a_command_starts_at_a_letter),
-        TEST_CASE(the_screen_does_not_go_with_the_keys_of_a_macro)};
+        TEST_CASE(the_screen_does_not_go_with_the_keys_of_a_macro),
+        TEST_CASE(a_macro_has_the_keys_of_the_mappings), TEST_CASE(a_macro_has_a_key_that_waited)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

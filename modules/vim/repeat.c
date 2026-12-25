@@ -84,6 +84,7 @@ bool bk_vim_macro_start(bk_vim_window *window, uint32_t reg) {
     if (vim->recording != 0) return false;
     if (!bk_vim_is_alpha(reg) && !bk_vim_is_digit(reg) && reg != '"') return false;
     vim->recording = reg;
+    vim->recorded_last = 0;
     bk_vim_record_empty(&vim->recorded);
     return true;
 }
@@ -94,8 +95,10 @@ bool bk_vim_macro_end(bk_vim_window *window) {
     const uint32_t reg = vim->recording;
     BK_ASSERT(reg != 0);
     vim->recording = 0;
-    // The `q` that ends it was typed too. One that did not fit is not kept.
-    if (recorded->count > 0) recorded->count -= 1;
+    // The `q` that ends it was typed too, or the keys of a mapping to it. A macro that did not fit
+    // is not kept.
+    const uint32_t last = vim->recorded_last;
+    recorded->count = last < recorded->count ? recorded->count - last : 0;
     bk_vim_build build = bk_vim_build_open(&vim->scratch);
     for (uint32_t index = 0; index < recorded->count; index += 1) {
         bk_vim_raw_write(&build, recorded->keys[index]);

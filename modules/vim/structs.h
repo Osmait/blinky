@@ -630,6 +630,7 @@ typedef struct bk_vim_room {
     uint32_t keys_count;
     bk_vim_typed key;
     bk_vim_repeat recorded;
+    uint32_t recorded_last;
     bk_vim_repeat repeat;
     bk_vim_repeat repeat_next;
     uint32_t block_window;
@@ -693,6 +694,7 @@ struct blk_vim {
     uint64_t keys_budget;
     uint32_t recording; // The register, or zero.
     bk_vim_repeat recorded;
+    uint32_t recorded_last; // How many of its keys were typed for the last one that was done.
     uint32_t macro_last;
     bk_vim_repeat repeat;
     bk_vim_repeat repeat_next;
