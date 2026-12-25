@@ -39,6 +39,8 @@ void bk_vim_insert_open(
     insert->start = window->cursor;
     insert->start_first = window->cursor;
     insert->indent_row = BK_VIM_NOWHERE;
+    insert->indent_next = BK_VIM_NOWHERE;
+    insert->key_last = 0;
     // One that `.` does after CTRL-O is still its command.
     if (window->vim->typeahead.count <= insert->one_command_keys) insert->one_command = 0;
     insert->has_changed = false;
@@ -494,10 +496,11 @@ static void insert_move(bk_vim_window *window, uint32_t key) {
     bk_vim_place at = bk_vim_place_of(window, window->cursor);
     BK_ASSERT(insert_is_move(key));
     if (!insert_move_place(window, key, &at)) return;
-    bk_vim_insert_go(window, bk_vim_byte_of(window, at));
     const uint32_t code = bk_vim_key_code(key);
     const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN ||
                         code == BK_VIM_KEY_PAGE_UP || code == BK_VIM_KEY_PAGE_DOWN;
+    if (is_row) insert_drop_indent(window);
+    bk_vim_insert_go(window, bk_vim_byte_of(window, at));
     if (!is_row) window->wants_again = true;
     BK_ASSERT(window->change_depth > 0);
 }
@@ -555,6 +558,7 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
         return insert_escape(window);
     }
     if (insert_is_move(key)) {
+        insert->key_last = 0;
         insert_move(window, key);
         return true;
     }

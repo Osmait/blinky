@@ -229,7 +229,8 @@ bool bk_vim_literal_key(bk_vim_insert *insert, uint32_t typed, bk_vim_literal *m
     if (insert->literal_digits > 0) {
         made->code = insert->literal_value == 0 ? '\n' : insert->literal_value;
         // The key that ended the number is typed after it.
-        made->rest = after == BK_VIM_NOWHERE && !bk_vim_key_is_letter(key) ? typed : after;
+        const bool is_digit = after == BK_VIM_NOWHERE && bk_vim_key_is_letter(key);
+        made->rest = is_digit ? BK_VIM_NOWHERE : typed;
     } else if (after == BK_VIM_NOWHERE) {
         made->code = insert_type_special(key);
     }

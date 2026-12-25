@@ -584,6 +584,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   in the first one that is open. It shows nowhere if that window was closed.
 - Undo with `blinky_vim` finds the cursor of a change of another engine that had the same document, as when an app turns its
   Vim mode off and on. It took the one of a new change.
+- `0` CTRL-D in Insert mode takes away all the indentation, and `^` CTRL-D does it for this line only. The indentation of a new
+  line where nothing was typed goes away with Up, Down, Page Up and Page Down, and after CTRL-T or CTRL-D. A CTRL key after the
+  number of CTRL-V, as `<C-v>65<C-w>`, is not lost.
 
 ## 0.8: language servers
 

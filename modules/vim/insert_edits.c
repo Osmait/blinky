@@ -16,6 +16,7 @@
 #include "vim/near.h"
 #include "vim/notation.h"
 #include "vim/operators.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
@@ -208,7 +209,12 @@ static bool insert_edits_enter(bk_vim_window *window) {
     const bool indents = window->buffer->options.indents;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_build_letter(&build, '\n');
-    if (indents) bk_vim_build_add(&build, bk_vim_indent_break(window, at));
+    if (indents && insert->indent_next != BK_VIM_NOWHERE) {
+        bk_vim_indent_write(window, &build, insert->indent_next);
+    } else if (indents) {
+        bk_vim_build_add(&build, bk_vim_indent_break(window, at));
+    }
+    insert->indent_next = BK_VIM_NOWHERE;
     const bk_vim_text text = bk_vim_build_text(&build);
     uint32_t start = window->cursor;
     uint32_t end = window->cursor;
@@ -312,11 +318,49 @@ static bool insert_edits_line_back(bk_vim_window *window) {
     return insert_edits_delete_to(window, window->cursor - (at.column - to));
 }
 
+/// Writes the indentation of the line. The cursor goes with the letters after it.
+static bool insert_edits_indent(bk_vim_window *window, uint32_t columns) {
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_indent_write(window, &build, columns);
+    const bk_vim_text indent = bk_vim_build_text(&build);
+    const uint32_t old = bk_vim_first_letter(window, at.row);
+    const uint32_t start = window->cursor - at.column;
+    const uint32_t column = at.column >= old ? at.column - old + indent.size : indent.size;
+    // Of a line without letters, nobody typed it yet.
+    if (old < bk_vim_line_size(window, at.row)) window->insert.indent_row = BK_VIM_NOWHERE;
+    BK_ASSERT(old <= bk_vim_line_size(window, at.row));
+    BK_ASSERT(column >= indent.size);
+    return insert_edits_one(window, start, start + old, indent, start + column);
+}
+
+/// `0` CTRL-D and `^` CTRL-D: the letter goes, and so does all the indentation. After `^` the next
+/// line has it again.
+static bool insert_edits_no_indent(bk_vim_window *window, bool comes_back) {
+    BK_ASSERT(window->cursor > 0);
+    BK_ASSERT(window->change_depth > 0);
+    if (!bk_vim_room_ask(window, 2, 0)) return false;
+    const bool is_over = window->mode == BK_VIM_REPLACE;
+    if (!(is_over ? insert_edits_give_back(window)
+                  : insert_edits_back(window, window->cursor - 1U)))
+        return false;
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    if (comes_back) window->insert.indent_next = bk_vim_indent_in(window, row);
+    return insert_edits_indent(window, 0);
+}
+
 /// CTRL-T and CTRL-D: the indentation goes to the next stop, and the cursor stays in its letter.
 static bool insert_edits_shift(bk_vim_window *window, bool is_left) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     const uint32_t width = bk_vim_shift_width(window);
+    const uint32_t last = window->insert.key_before;
     BK_ASSERT(width > 0);
+    if (is_left && (last == '0' || last == '^') && at.column > 0) {
+        const bk_vim_place before = {.row = at.row, .column = bk_vim_letter_before(window, at)};
+        if (bk_vim_letter_at(window, before) == last) {
+            return insert_edits_no_indent(window, last == '^');
+        }
+    }
     const uint32_t columns = bk_vim_indent_in(window, at.row);
     uint32_t steps = columns / width;
     if (!is_left) {
@@ -324,15 +368,7 @@ static bool insert_edits_shift(bk_vim_window *window, bool is_left) {
     } else if (columns % width == 0 && steps > 0) {
         steps -= 1;
     }
-    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-    bk_vim_indent_write(window, &build, steps * width);
-    const bk_vim_text indent = bk_vim_build_text(&build);
-    const uint32_t old = bk_vim_first_letter(window, at.row);
-    const uint32_t start = window->cursor - at.column;
-    const uint32_t column = at.column >= old ? at.column - old + indent.size : indent.size;
-    window->insert.indent_row = BK_VIM_NOWHERE;
-    BK_ASSERT(old <= bk_vim_line_size(window, at.row));
-    return insert_edits_one(window, start, start + old, indent, start + column);
+    return insert_edits_indent(window, steps * width);
 }
 
 /// CTRL-E and CTRL-Y: the letter that is under the cursor, or over it.
@@ -442,6 +478,8 @@ bool bk_vim_insert_act(bk_vim_window *window, uint32_t typed, bool *is_known) {
     BK_ASSERT(!window->insert.is_literal);
     BK_ASSERT(window->insert.paste == BK_VIM_PASTE_NONE);
     *is_known = true;
+    window->insert.key_before = window->insert.key_last;
+    window->insert.key_last = typed;
     if (bk_vim_key_is_letter(typed)) {
         bk_vim_insert_record(window, typed);
         return insert_edits_letter(window, typed);

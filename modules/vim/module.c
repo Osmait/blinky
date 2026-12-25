@@ -273,7 +273,8 @@ static void module_window_clear(bk_vim_window *window) {
             .room = window->insert.replaced_text.room},
         .replaced = window->insert.replaced,
         .replaced_max = window->insert.replaced_max,
-        .indent_row = BK_VIM_NOWHERE};
+        .indent_row = BK_VIM_NOWHERE,
+        .indent_next = BK_VIM_NOWHERE};
     bk_vim_kept texts[] = {window->line.text, window->line.history_start, window->confirm.pattern,
         window->confirm.replacement, window->shown, window->message};
     for (uint32_t index = 0; index < sizeof(texts) / sizeof(texts[0]); index += 1) {

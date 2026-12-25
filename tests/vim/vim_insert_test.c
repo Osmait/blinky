@@ -271,12 +271,73 @@ static void after_ctrl_o_a_dot_is_a_command(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `:help i_0_CTRL-D`, as Neovim 0.13.
+static void ctrl_d_after_a_zero_takes_all_the_indentation(void) {
+    static const char text[] = "ab\n\t\tcd";
+    static const typed_case cases[] = {
+        {text, "jo0<C-d>x<Esc>", "ab\n\t\tcd\nx", 8},
+        {text, "jo^<C-d>x<CR>y<Esc>", "ab\n\t\tcd\nx\n\t\ty", 12},
+        {text, "jo^<C-d>x<CR>y<CR>z<Esc>", "ab\n\t\tcd\nx\n\t\ty\n\t\tz", 16},
+        {text, "jo^<C-d>x<Up><Down><CR>y<Esc>", "ab\n\t\tcd\nx\n\t\ty", 12},
+        {text, "jo^<C-d>x<Esc>oy<Esc>", "ab\n\t\tcd\nx\ny", 10},
+        {text, "jo^<C-d><CR>y<Esc>", "ab\n\t\tcd\n\n\t\ty", 11},
+        {text, "jo0<C-d><C-d>x<Esc>", "ab\n\t\tcd\nx", 8},
+        {text, "jo0<C-d>x<Esc>.", "ab\n\t\tcd\nx\nx", 10},
+        {text, "jo0<C-d>x<Esc>u", text, 3},
+        {text, "2o^<C-d>x<Esc>", "ab\nx\nx\n\t\tcd", 5},
+        {text, "jo0<C-d><C-t><Esc>", "ab\n\t\tcd\n\t", 8},
+        {text, "jA0<C-d>x<Esc>", "ab\ncdx", 5},
+        {text, "jA^<C-d>x<CR>y<Esc>", "ab\ncdx\n\t\ty", 9},
+        {text, ":set noai<CR>jA^<C-d>x<CR>y<Esc>", "ab\ncdx\ny", 7},
+        {text, "jA^<C-d>x<C-o>0<End><CR>y<Esc>", "ab\ncdx\ny", 7},
+        {text, "jA10<C-d>x<Esc>", "ab\ncd1x", 6},
+        {text, "jA0<BS>0<C-d>x<Esc>", "ab\ncdx", 5},
+        {text, "jI0<C-d>x<Esc>", "ab\nxcd", 3},
+        {text, "jR0<C-d>x<Esc>", "ab\nxd", 3},
+        // It is not the last key.
+        {text, "jAx<BS><C-d>x<Esc>", "ab\n\tcdx", 6},
+        {text, "jo0<Left><Right><C-d>x<Esc>", "ab\n\t\tcd\n\t0x", 10},
+        {text, "jA\xC3\xB0<C-d>x<Esc>", "ab\n\tcd\xC3\xB0x", 8},
+        // The key that ends a number of CTRL-V.
+        {text, "jo<C-v>65<C-d>x<Esc>", "ab\n\t\tcd\n\tAx", 10},
+        {text, "jo<C-v>48<C-d>x<Esc>", "ab\n\t\tcd\n\t0x", 10},
+        {"abc", "A<C-v>65<C-w>x<Esc>", "abcx", 3},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// The indentation of a new line where nothing was typed goes away with the cursor.
+static void an_indentation_that_nobody_typed_does_not_stay(void) {
+    static const char text[] = "ab\n    cd";
+    static const char more[] = "ab\n    cd\nef";
+    static const typed_case cases[] = {
+        {text, "jo<Up><Esc>", "ab\n    cd\n", 6},
+        {text, "jo<Down><Esc>", "ab\n    cd\n", 10},
+        {more, "jo<Down><Esc>", "ab\n    cd\n\nef", 12},
+        {more, "jo<PageUp><Esc>", "ab\n    cd\n\nef", 1},
+        {more, "jo<PageDown><Esc>", "ab\n    cd\n\nef", 12},
+        {text, "jO<Up><Esc>", "ab\n\n    cd", 1},
+        {text, "jcc<Up><Esc>", "ab\n", 1},
+        {text, "jo<C-t><Esc>", "ab\n    cd\n", 10},
+        {more, "jo<C-t><Up><Esc>", "ab\n    cd\n\nef", 8},
+        {text, "jo<C-t><CR>x<Esc>", "ab\n    cd\n\n\tx", 12},
+        {"ab\n\t\tcd", "jo<C-d><Esc>", "ab\n\t\tcd\n", 8},
+        // These leave it.
+        {text, "jo<Left><Esc>", "ab\n    cd\n    ", 12},
+        {text, "jo<Left><Up><Esc>", "ab\n    cd\n    ", 5},
+        {text, "jox<BS><Up><Esc>", "ab\n    cd\n    ", 6},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
         TEST_CASE(replace_mode_forgets_what_the_app_changed),
         TEST_CASE(replace_mode_is_as_a_list_of_letters),
         TEST_CASE(after_one_command_the_insert_goes_on_where_it_ended),
-        TEST_CASE(after_ctrl_o_a_dot_is_a_command)};
+        TEST_CASE(after_ctrl_o_a_dot_is_a_command),
+        TEST_CASE(ctrl_d_after_a_zero_takes_all_the_indentation),
+        TEST_CASE(an_indentation_that_nobody_typed_does_not_stay)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
