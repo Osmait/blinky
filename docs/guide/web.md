@@ -49,6 +49,9 @@ the median of three runs, in a computer that was doing other things too:
 | A letter with one cursor, and its frame | 0.6 | 0.6 |
 | Scrolling one screen, and its frame | 0.9 | 0.9 |
 
+A key makes all of the row where it is again, so in a long line it takes more: some 5 ms with its frame in 5,000 bytes of
+code, 9 ms in 10,000, and 1 ms in 10,000 bytes without colours. They are the least of 20 keys, in three runs of `wasm`.
+
 ## A text, an editor and its view
 
 `load` takes the module that is beside `blinky.js`, or the address, the bytes or the answer of `fetch` that you give. What

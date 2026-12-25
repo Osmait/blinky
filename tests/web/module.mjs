@@ -178,6 +178,26 @@ test("a frame, with its colours and its places", () => {
     });
 });
 
+// Its letters come in some calls, and its pieces are read in another way if it is only of ASCII.
+test("a frame of a long line", () => {
+    for (const letter of ["b", "ñ"]) {
+        const text = `a.${letter}(1); `.repeat(1000);
+        withEditor(text, { language: "javascript" }, (editor, document) => {
+            editor.viewSettings({ width: 1200 });
+            rest(editor);
+            const [row] = editor.frame().rows;
+            const shownText = row.content.pieces.map((piece) => piece.text).join("");
+            assert.ok(shownText.length > 3000 && text.startsWith(shownText));
+            const names = row.content.pieces.filter((piece) => piece.text === letter);
+            assert.ok(names.length > 300, "each one is a piece");
+            assert.ok(row.content.pieces.some(({ looks }) => looks[0] === "bracket1"));
+            editor.select([{ cursor: document.placeOf({ line: 0, column: 3500 }) }]);
+            const { cursors } = editor.frame();
+            assert.deepEqual(cursors.map(({ left }) => left), [3500 * 8]);
+        });
+    }
+});
+
 test("a row keeps its content while it is painted the same", () => {
     withEditor("one\ntwo\nthree", {}, (editor) => {
         rest(editor);

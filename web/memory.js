@@ -20,6 +20,8 @@ export class BlinkyError extends Error {
     }
 }
 
+const SIZES = { u8: 1, u16: 2, u32: 4, i32: 4, u64: 8, pointer: 4, function: 4 };
+
 // `WORD_LEFT` is `wordLeft`, and `word_left` too.
 function camel(name) {
     return name.toLowerCase().replace(/_+([a-z0-9])/g, (_, letter) => letter.toUpperCase());
@@ -45,7 +47,10 @@ export class Memory {
         for (const [name, struct] of Object.entries(layout.structs)) {
             const fields = new Map();
             for (const [field, { offset, type }] of Object.entries(struct.fields)) {
-                fields.set(camel(field), { offset, type });
+                // `u32[2]` is two of them in a row, and what is no number is another struct.
+                const [, one, count] = /^(\w+)(?:\[(\d+)\])?$/.exec(type);
+                const many = count === undefined ? null : Number(count);
+                fields.set(camel(field), { offset, type: one, many });
             }
             this.#structs.set(name, { size: struct.size, fields, list: [...fields] });
         }
@@ -65,6 +70,12 @@ export class Memory {
             this.#bytes = new Uint8Array(buffer);
         }
         return this.#bytes;
+    }
+
+    // A copy of some numbers of 32 bits, to read thousands of structs: `wordsOf` says where each
+    // field is.
+    words(at, count) {
+        return new Uint32Array(this.exports.memory.buffer, at, count).slice();
     }
 
     // What a call left in `web_numbers`.
@@ -131,32 +142,37 @@ export class Memory {
         return this.#structs.get(struct).size;
     }
 
-    #get(at, type) {
+    #get(data, at, type) {
         switch (type) {
             case "u32":
             case "pointer":
             case "function":
-                return this.data.getUint32(at, true);
+                return data.getUint32(at, true);
             case "i32":
-                return this.data.getInt32(at, true);
+                return data.getInt32(at, true);
             case "u64":
-                return this.data.getUint32(at, true) + TWO_32 * this.data.getUint32(at + 4, true);
+                return data.getUint32(at, true) + TWO_32 * data.getUint32(at + 4, true);
             case "u16":
-                return this.data.getUint16(at, true);
+                return data.getUint16(at, true);
             case "u8":
-                return this.data.getUint8(at);
+                return data.getUint8(at);
             default:
-                return this.#getMany(at, type);
+                return this.#read(data, this.#structs.get(type), at);
         }
     }
 
-    // A struct inside of another one, or some of the same type in a row.
-    #getMany(at, type) {
-        const list = /^(\w+)\[(\d+)\]$/.exec(type);
-        if (list === null) return this.read(type, at);
-        const size = { u8: 1, u16: 2, u32: 4, u64: 8 }[list[1]] ?? this.sizeOf(list[1]);
-        return Array.from({ length: Number(list[2]) }, (_, index) =>
-            this.#get(at + index * size, list[1]));
+    // A number, a struct inside of another one, or some of the same type in a row.
+    #field(data, at, { offset, type, many }) {
+        if (many === null) return this.#get(data, at + offset, type);
+        const size = SIZES[type] ?? this.sizeOf(type);
+        return Array.from({ length: many }, (_, index) =>
+            this.#get(data, at + offset + index * size, type));
+    }
+
+    #read(data, { list }, at) {
+        const found = {};
+        for (const [name, field] of list) found[name] = this.#field(data, at, field);
+        return found;
     }
 
     #set(at, type, value) {
@@ -185,23 +201,36 @@ export class Memory {
 
     // All the fields of a struct, with the names of JavaScript.
     read(struct, at) {
-        const found = {};
-        for (const [name, field] of this.#structs.get(struct).list) {
-            found[name] = this.#get(at + field.offset, field.type);
-        }
-        return found;
+        return this.#read(this.data, this.#structs.get(struct), at);
     }
 
     // So many structs in a row.
     readAll(struct, at, count) {
-        const size = this.sizeOf(struct);
-        return Array.from({ length: count }, (_, index) => this.read(struct, at + index * size));
+        const { data } = this;
+        const known = this.#structs.get(struct);
+        return Array.from({ length: count }, (_, index) =>
+            this.#read(data, known, at + index * known.size));
+    }
+
+    // Where some fields of a struct are in the numbers of `words`, and how many of them it takes. A
+    // field of a struct inside of it is `range.start`.
+    wordsOf(struct, names) {
+        const places = names.map((name) => {
+            let inside = this.#structs.get(struct);
+            let place = 0;
+            for (const part of name.split(".")) {
+                const { offset, type } = inside.fields.get(part);
+                place += offset;
+                inside = this.#structs.get(type);
+            }
+            return place / 4;
+        });
+        return { size: this.sizeOf(struct) / 4, places };
     }
 
     // One field, and where one is.
     field(struct, at, name) {
-        const { offset, type } = this.#structs.get(struct).fields.get(name);
-        return this.#get(at + offset, type);
+        return this.#field(this.data, at, this.#structs.get(struct).fields.get(name));
     }
 
     place(struct, at, name) {

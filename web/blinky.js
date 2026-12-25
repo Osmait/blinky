@@ -66,6 +66,10 @@ export async function load(source = new URL("./blinky.wasm", import.meta.url)) {
         throw new BlinkyError("there is no memory for the languages", "outOfMemory");
     }
     shared.memory = new Memory(exports);
+    // What a frame reads thousands of times in a long line, so it makes no object for each one.
+    shared.pieces = shared.memory.wordsOf("blk_row_piece",
+        ["range.start", "range.end", "token", "flags", "looks", "looksCount"]);
+    shared.letters = shared.memory.wordsOf("blk_row_letter", ["range.start", "left"]);
     return new Blinky(shared);
 }
 
@@ -776,6 +780,7 @@ class FrameReader {
     #types = new Map();
 
     constructor(shared, editor, frame) {
+        this.shared = shared;
         this.memory = shared.memory;
         this.names = shared.looks;
         this.editor = editor;
@@ -795,32 +800,47 @@ class FrameReader {
     }
 
     looks(first, count) {
+        const names = [];
+        if (count === 0) return names;
+        const { data } = this.memory;
         const at = this.frame.looks + 4 * first;
-        return Array.from({ length: count }, (_, index) =>
-            this.names[this.memory.data.getUint32(at + 4 * index, true)] ?? "");
+        for (let index = 0; index < count; index += 1) {
+            names.push(this.names[data.getUint32(at + 4 * index, true)] ?? "");
+        }
+        return names;
     }
 
     // What does not change while the stamp of a row is the same.
     inside(row) {
-        const { memory, frame } = this;
-        const text = frame.text + row.text;
-        const size = memory.sizeOf("blk_row_piece");
-        const pieces = memory.readAll(
-            "blk_row_piece", frame.pieces + row.pieces * size, row.piecesCount);
-        const { BLK_PIECE_BLANKS, BLK_PIECE_CONTROL } = memory.constants;
         const inside = { letters: null };
-        const content = {
-            pieces: pieces.map(({ range, token, flags, looks, looksCount }) => ({
-                text: memory.text(text + range.start, range.end - range.start),
-                type: this.type(token),
-                isBlanks: (flags & BLK_PIECE_BLANKS) !== 0,
-                isControl: (flags & BLK_PIECE_CONTROL) !== 0,
-                looks: this.looks(looks, looksCount),
-            })),
-        };
+        const content = { pieces: this.pieces(row) };
         content.decorations = this.decorations(row, inside);
         inside.content = content;
         return inside;
+    }
+
+    pieces(row) {
+        const { memory, frame } = this;
+        const { size, places: [start, end, token, flags, looks, looksCount] } = this.shared.pieces;
+        const words = memory.words(frame.pieces + 4 * row.pieces * size, row.piecesCount * size);
+        const { BLK_PIECE_BLANKS, BLK_PIECE_CONTROL } = memory.constants;
+        const text = frame.text + row.text;
+        // In a row of ASCII a byte is a unit, so its text is read once.
+        const whole = memory.text(text, row.bytes);
+        const isAscii = whole.length === row.bytes;
+        const pieces = [];
+        for (let at = 0; at < words.length; at += size) {
+            const from = words[at + start];
+            const to = words[at + end];
+            pieces.push({
+                text: isAscii ? whole.slice(from, to) : memory.text(text + from, to - from),
+                type: this.type(words[at + token]),
+                isBlanks: (words[at + flags] & BLK_PIECE_BLANKS) !== 0,
+                isControl: (words[at + flags] & BLK_PIECE_CONTROL) !== 0,
+                looks: this.looks(words[at + looks], words[at + looksCount]),
+            });
+        }
+        return pieces;
     }
 
     decorations(row, inside) {
@@ -867,36 +887,40 @@ class FrameReader {
         };
     }
 
-    // Where each letter of a row is. It is only asked for a row that has something to paint there.
+    // Where each letter of a row is: its byte and its pixel. It is only asked for a row that has
+    // something to paint there.
     letters(row) {
         const { memory } = this;
-        const most = Math.floor(memory.bufferBytes / memory.sizeOf("blk_row_letter"));
-        const letters = [];
-        for (let count = 1; letters.length < count;) {
-            count = memory.exports.web_editor_letters(this.editor, row.row, letters.length);
-            const some = Math.min(most, count - letters.length);
+        const { size, places: [start, left] } = this.shared.letters;
+        const most = Math.floor(memory.bufferBytes / (4 * size));
+        const starts = [];
+        const lefts = [];
+        for (let count = 1; starts.length < count;) {
+            count = memory.exports.web_editor_letters(this.editor, row.row, starts.length);
+            const some = Math.min(most, count - starts.length);
             if (some <= 0) break;
-            for (const { range, left } of
-                memory.readAll("blk_row_letter", memory.bufferAt, some)) {
-                letters.push({ start: range.start, left: left / UNITS });
+            const words = memory.words(memory.bufferAt, some * size);
+            for (let at = 0; at < words.length; at += size) {
+                starts.push(words[at + start]);
+                lefts.push((words[at + left] + 4294967296 * words[at + left + 1]) / UNITS);
             }
         }
-        return letters;
+        return { starts, lefts };
     }
 
     // Pixels from the start of the text to a byte of a row.
     left(row, inside, byte) {
         if (byte >= row.bytes) return row.width / UNITS;
         inside.letters ??= this.letters(row);
-        const { letters } = inside;
+        const { starts, lefts } = inside.letters;
         let first = 0;
-        let last = letters.length;
+        let last = starts.length;
         while (first < last) {
             const middle = (first + last) >> 1;
-            if (letters[middle].start < byte) first = middle + 1;
+            if (starts[middle] < byte) first = middle + 1;
             else last = middle;
         }
-        return first < letters.length ? letters[first].left : row.width / UNITS;
+        return first < lefts.length ? lefts[first] : row.width / UNITS;
     }
 
     selections(rows, insides) {
