@@ -522,6 +522,55 @@ static void a_command_of_many_changes(void) {
 }
 
 // How the lines end when saving is not in the text that tree-sitter sees.
+// How many calls of one step the colours take after a blank at the end of some lines, which are as
+// far from each other as they can.
+static uint32_t turns_of_cursors(world *self, uint32_t cursors) {
+    blk_edit edits[10];
+    const blk_text *text = blk_document_text(self->document);
+    const uint64_t lines = blk_text_end(text).line;
+    TEST_CHECK(cursors > 0 && cursors <= 10U);
+    for (uint32_t index = 0; index < cursors; index += 1) {
+        uint64_t start = 0;
+        uint64_t end = 0;
+        TEST_CHECK(blk_text_line(text, 1U + (index * (lines / 10U)), &start, &end) == BLK_OK);
+        edits[index] = (blk_edit){
+            .start = end, .end = end, .text = (const uint8_t *)" ", .text_bytes = 1};
+    }
+    world_edit(self, edits, cursors);
+    TEST_CHECK(blk_ts_parse_begin(self->parse, self->document, 0) == BLK_OK);
+    uint32_t turns = 0;
+    for (;; turns += 1) {
+        const uint32_t state = blk_ts_parse_run(self->parse, 1);
+        if (state == BLK_TS_END) break;
+        TEST_CHECK(state != BLK_TS_FULL);
+        uint32_t left_out = 0;
+        if (state != BLK_TS_ANSWER) continue;
+        TEST_CHECK(blk_ts_parse_publish(self->parse, self->given, &left_out) == BLK_OK);
+    }
+    return turns;
+}
+
+// What is between two cursors is not read again. Each one costs what one alone does.
+static void cursors_that_are_far(void) {
+    static char text[40000];
+    static world self;
+    uint32_t at = 0;
+    while (at + 100U < sizeof(text))
+        at = text_put(text, at, "int a = 1; // A line with some more words after it.\n");
+    text[at] = '\0';
+    world_open(&self, "c", text, 16U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    const uint32_t one = turns_of_cursors(&self, 1);
+    const uint32_t two = turns_of_cursors(&self, 2);
+    const uint32_t ten = turns_of_cursors(&self, 10);
+    (void)fprintf(stderr, "turns: %u with one cursor, %u with two, %u with ten\n", one, two, ten);
+    TEST_CHECK(two <= 3U * one);
+    TEST_CHECK(ten <= 12U * one);
+    TEST_CHECK(is_as_opened(&self));
+    world_close(&self);
+}
+
 static void other_line_ends_change_nothing(void) {
     static world self;
     world_open_long(&self, "// one\n");
@@ -1162,6 +1211,7 @@ int main(void) {
         TEST_CASE(a_text_from_two_commands_before),
         TEST_CASE(several_letters_at_once),
         TEST_CASE(a_command_of_many_changes),
+        TEST_CASE(cursors_that_are_far),
         TEST_CASE(other_line_ends_change_nothing),
         TEST_CASE(painting_stops),
         TEST_CASE(the_steps_end),

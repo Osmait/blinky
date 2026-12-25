@@ -14,7 +14,6 @@ set(lsp_sources
   modules/lsp/notebooks.c
   modules/lsp/objects.c
   modules/lsp/offers.c
-  modules/lsp/pieces.c
   modules/lsp/proposals.c
   modules/lsp/question.c
   modules/lsp/selector.c

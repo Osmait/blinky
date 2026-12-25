@@ -22,7 +22,6 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_lsp_test(lsp_notebooks_test tests/lsp/notebooks_test.c tests/lsp/notebook_model.c
     tests/lsp/server.c tests/text/app.c)
   blinky_lsp_test(lsp_offers_test tests/lsp/offers_test.c)
-  blinky_lsp_test(lsp_pieces_test tests/lsp/pieces_test.c)
   blinky_lsp_test(lsp_proposals_test tests/lsp/proposals_test.c tests/lsp/server.c tests/text/app.c)
   blinky_lsp_test(lsp_protocol_test tests/lsp/protocol_test.c tests/lsp/server.c tests/text/app.c)
   blinky_lsp_test(lsp_question_test tests/lsp/question_test.c tests/lsp/server.c tests/text/app.c)

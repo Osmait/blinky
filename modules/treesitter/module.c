@@ -10,6 +10,7 @@
 #include "rules/pattern_parse.h"
 #include "treesitter/block.h"
 #include "treesitter/colours.h"
+#include "treesitter/edits.h"
 #include "treesitter/names.h"
 #include "treesitter/paint.h"
 #include "treesitter/parse.h"
@@ -30,7 +31,6 @@
 #define PATTERN_MARKS_WORDS 1024U
 #define PART_BYTES (64U << 10U) // Of one answer, so that none takes long.
 #define TOKENS_MAX (1U << 24U)  // Of one answer. A `blk_given` has no room for more.
-#define CHANGES_READ 16U        // At a time.
 
 _Static_assert(BLK_PIECE_NO_TYPE == TS_NO_VALUE, "the same number");
 
@@ -234,72 +234,12 @@ void blk_ts_parse_destroy(blk_ts_parse *parse) {
 
 // ---------------------------------------------------------------------------- Its edits
 
-// False if it is not between two letters.
-static bool point_of(const blk_text *text, uint32_t byte, TSPoint *point) {
-    BK_ASSERT(point != NULL);
-    blk_place place = {.byte = 0};
-    if (blk_text_place(text, byte, &place) != BLK_OK) return false;
-    uint64_t start = 0;
-    uint64_t end = 0;
-    const blk_result line = blk_text_line(text, place.line, &start, &end);
-    BK_ASSERT(line == BLK_OK);
-    *point = (TSPoint){.row = (uint32_t)place.line, .column = byte - (uint32_t)start};
-    return true;
-}
-
 static uint64_t version_of(const blk_document *document) {
     blk_document_info info = {.size = sizeof(info)};
     const blk_result known = blk_document_info_get(document, &info);
     BK_ASSERT(known == BLK_OK);
     BK_ASSERT(info.version >= blk_document_changes_since(document));
     return info.version;
-}
-
-// One more change of a command, in the text that the ones before left.
-static void edit_join(TSInputEdit *edit, const blk_change *change) {
-    const uint32_t start = (uint32_t)change->start.byte;
-    const uint32_t end_old = (uint32_t)change->end_old.byte;
-    const uint32_t end_new = (uint32_t)change->end_new.byte;
-    BK_ASSERT(start <= end_old);
-    BK_ASSERT(start <= end_new);
-    if (start < edit->start_byte) edit->start_byte = start;
-    if (end_old > edit->new_end_byte) {
-        edit->old_end_byte += end_old - edit->new_end_byte;
-        edit->new_end_byte = end_old;
-    }
-    edit->new_end_byte = edit->new_end_byte - end_old + end_new;
-}
-
-// The changes of a command are one after the other, each one in the text that the last one left,
-// and nobody has those texts any more. So here they are one that covers all of them.
-static TSInputEdit edit_of(const blk_document *document) {
-    blk_change changes[CHANGES_READ];
-    const uint32_t count = blk_document_changes_from(document, 0, changes, CHANGES_READ);
-    BK_ASSERT(count > 0);
-    // Nothing changed yet, just where the first one starts.
-    const uint32_t start = (uint32_t)changes[0].start.byte;
-    TSInputEdit edit = {.start_byte = start, .old_end_byte = start, .new_end_byte = start};
-    for (uint32_t index = 0; index < count; index += 1) {
-        const uint32_t place = index % CHANGES_READ;
-        if (index > 0 && place == 0) {
-            const uint32_t same = blk_document_changes_from(document, index, changes, CHANGES_READ);
-            BK_ASSERT(same == count);
-        }
-        edit_join(&edit, &changes[place]);
-    }
-    return edit;
-}
-
-// False if `before` is not the text before that command, so nobody knows what changed.
-static bool edit_place(TSInputEdit *edit, const blk_text *before, const blk_text *now) {
-    BK_ASSERT(edit->start_byte <= edit->old_end_byte);
-    BK_ASSERT(edit->start_byte <= edit->new_end_byte);
-    const uint64_t bytes = blk_text_end(before).byte;
-    if (edit->old_end_byte > bytes) return false;
-    if (bytes - edit->old_end_byte + edit->new_end_byte != blk_text_end(now).byte) return false;
-    return point_of(now, edit->start_byte, &edit->start_point) &&
-           point_of(before, edit->old_end_byte, &edit->old_end_point) &&
-           point_of(now, edit->new_end_byte, &edit->new_end_point);
 }
 
 void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_text *before) {
@@ -315,12 +255,7 @@ void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_
     parse->is_new = true;
     if (!is_next) parse->waiting.is_lost = true;
     if (parse->waiting.is_lost) return; // Nobody reads the edits.
-    TSInputEdit edit = edit_of(document);
-    if (edit_place(&edit, before, blk_document_text(document))) {
-        bk_ts_edits_add(&parse->waiting, &edit);
-    } else {
-        parse->waiting.is_lost = true;
-    }
+    bk_ts_edits_command(&parse->waiting, document, before);
 }
 
 // ------------------------------------------------------------------------------- Its turns

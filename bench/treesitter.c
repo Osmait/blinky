@@ -33,6 +33,7 @@
 #define LINE_TOKENS_MAX 60000U
 #define STEPS 100U // In one call, as an app that wants to stop soon.
 #define SAMPLES 1000U
+#define CURSORS_MAX 10U
 #define PLACES_SHOWN 12U
 
 typedef enum class_of_letter {
@@ -178,23 +179,23 @@ static bool colours_bring(bench *self) {
     }
 }
 
-static void edit_make(bench *self, uint32_t start, uint32_t end, const char *text) {
-    const blk_edit edit = {
-        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
-    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
-    TEST_CHECK(blk_document_edit(self->document, &command, NULL) == BLK_OK);
-}
-
 // A key and what the app does inside of it, which is apart from what another thread does later.
-static uint64_t key_make(bench *self, uint32_t start, uint32_t end, const char *text) {
+static uint64_t edits_make(bench *self, const blk_edit *edits, uint32_t count) {
     blk_snapshot *before = NULL;
     TEST_CHECK(blk_snapshot_take(self->document, &before) == BLK_OK);
-    edit_make(self, start, end, text);
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = count};
+    TEST_CHECK(blk_document_edit(self->document, &command, NULL) == BLK_OK);
     const uint64_t from = report_now();
     blk_ts_parse_edited(self->parse, self->document, blk_snapshot_text(before));
     const uint64_t time = report_now() - from;
     blk_snapshot_release(before);
     return time;
+}
+
+static uint64_t key_make(bench *self, uint32_t start, uint32_t end, const char *text) {
+    const blk_edit edit = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    return edits_make(self, &edit, 1);
 }
 
 static void bench_keys(bench *self, const char *key, uint32_t samples) {
@@ -224,6 +225,38 @@ static void bench_keys(bench *self, const char *key, uint32_t samples) {
     report_times(&self->about, name);
     for (uint32_t index = 0; index < samples; index += 1) report_add(inside[index]);
     (void)snprintf(name, sizeof(name), "inside of the key, %s", shown);
+    report_times(&self->about, name);
+}
+
+// A blank at the end of a line changes no colour. With several cursors, from the first tenth of the
+// text to the last one.
+static void bench_cursors(bench *self, uint32_t cursors, uint32_t samples) {
+    static uint64_t inside[SAMPLES];
+    char name[64];
+    TEST_CHECK(cursors > 0 && cursors <= CURSORS_MAX);
+    TEST_CHECK(samples <= SAMPLES);
+    for (uint32_t sample = 0; sample < samples; sample += 1) {
+        blk_edit edits[CURSORS_MAX];
+        const blk_text *text = blk_document_text(self->document);
+        const uint64_t lines = blk_text_end(text).line;
+        const uint64_t apart = cursors > 1U ? (lines * 8U) / (UINT64_C(10) * (cursors - 1U)) : 0;
+        for (uint32_t index = 0; index < cursors; index += 1) {
+            uint64_t start = 0;
+            uint64_t end = 0;
+            const uint64_t line = (lines / 10U) + (index * apart) + sample;
+            TEST_CHECK(blk_text_line(text, line, &start, &end) == BLK_OK);
+            edits[index] = (blk_edit){
+                .start = end, .end = end, .text = (const uint8_t *)" ", .text_bytes = 1};
+        }
+        inside[sample] = edits_make(self, edits, cursors);
+        const uint64_t start = report_now();
+        TEST_CHECK(colours_bring(self));
+        report_add(report_now() - start);
+    }
+    (void)snprintf(name, sizeof(name), "up to date after a blank, cursors: %u", cursors);
+    report_times(&self->about, name);
+    for (uint32_t sample = 0; sample < samples; sample += 1) report_add(inside[sample]);
+    (void)snprintf(name, sizeof(name), "inside of the key, cursors: %u", cursors);
     report_times(&self->about, name);
 }
 
@@ -375,6 +408,9 @@ int main(int argc, char **argv) {
     } else {
         bench_keys(&self, "x", ((SAMPLES * percent) + 99U) / 100U);
         bench_keys(&self, "/*", ((SAMPLES * percent) + 999U) / 1000U);
+        bench_cursors(&self, 1, ((SAMPLES * percent) + 999U) / 1000U);
+        bench_cursors(&self, 2, ((SAMPLES * percent) + 999U) / 1000U);
+        bench_cursors(&self, 10, ((SAMPLES * percent) + 999U) / 1000U);
     }
     bench_close(&self);
     return 0;

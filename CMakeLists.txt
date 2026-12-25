@@ -78,6 +78,7 @@ set(blinky_sources
   src/base/letter_case.c
   src/base/grapheme.c
   src/base/divide.c
+  src/base/pieces.c
   src/base/sort.c
   src/base/stretches.c
   src/base/tree.c

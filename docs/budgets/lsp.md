@@ -15,7 +15,7 @@ clock: it cancels what takes too long. So it works over a process, over a WebSoc
 | `write.c` | Writes messages into the room of what goes out |
 | `client.c` | The life of the server, the requests that wait for an answer, on both sides |
 | `capabilities.c`, `offers.c` | What the client says that it can do, and what the server does |
-| `pieces.c`, `sync.c` | Tells the server what changes in each document |
+| `sync.c`, with `src/base/pieces.c` | Tells the server what changes in each document |
 | `question.c` | Writes what each method asks with, from places of the text |
 | `answers.c`, `proposals.c` | What a server answers, as what the core takes: edits, proposals, hints, folds, colours |
 

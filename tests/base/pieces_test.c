@@ -1,4 +1,4 @@
-#include "lsp/pieces.h"
+#include "base/pieces.h"
 
 #include "test.h"
 
@@ -24,12 +24,12 @@ static uint32_t change(uint32_t count, uint32_t start, uint32_t end_old, uint32_
 }
 
 // Outside of the pieces every letter is where they say, and they are in order and apart.
-static void check(const bk_lsp_pieces *pieces, uint32_t count_old, uint32_t count) {
+static void check(const bk_pieces *pieces, uint32_t count_old, uint32_t count) {
     uint32_t at = 0;
     uint32_t old = 0;
     for (uint32_t index = 0; index <= pieces->count; index += 1) {
-        const bk_lsp_piece end = {.start_old = count_old, .start_new = count};
-        const bk_lsp_piece *piece = index < pieces->count ? &pieces->list[index] : &end;
+        const bk_piece end = {.start_old = count_old, .start_new = count};
+        const bk_piece *piece = index < pieces->count ? &pieces->list[index] : &end;
         TEST_CHECK(index == 0 || index == pieces->count || piece->start_new > at);
         TEST_CHECK(piece->start_new - at == piece->start_old - old);
         for (; at < piece->start_new; at += 1) {
@@ -46,8 +46,8 @@ static void any_changes(void) {
     test_random random = {.state = 81};
     uint32_t most = 0;
     for (uint32_t round = 0; round < 20000; round += 1) {
-        bk_lsp_piece list[PIECES_MAX];
-        bk_lsp_pieces pieces = {.list = list, .list_max = PIECES_MAX};
+        bk_piece list[PIECES_MAX];
+        bk_pieces pieces = {.list = list, .list_max = PIECES_MAX};
         const uint32_t count_old = test_random_next(&random) % 200U;
         uint32_t count = count_old;
         for (uint32_t at = 0; at < count; at += 1) now[at] = at;
@@ -58,7 +58,7 @@ static void any_changes(void) {
             const uint32_t end_old = start + (test_random_next(&random) % (room + 1U));
             const uint32_t end_new = start + (test_random_next(&random) % 9U);
             count = change(count, start, end_old, end_new);
-            TEST_CHECK(bk_lsp_pieces_add(&pieces, start, end_old, end_new));
+            TEST_CHECK(bk_pieces_add(&pieces, start, end_old, end_new));
             check(&pieces, count_old, count);
         }
         if (pieces.count > most) most = pieces.count;
@@ -67,14 +67,14 @@ static void any_changes(void) {
 }
 
 static void no_room(void) {
-    bk_lsp_piece list[2];
-    bk_lsp_pieces pieces = {.list = list, .list_max = 2};
-    TEST_CHECK(bk_lsp_pieces_add(&pieces, 10, 11, 12));
-    TEST_CHECK(bk_lsp_pieces_add(&pieces, 20, 20, 21));
+    bk_piece list[2];
+    bk_pieces pieces = {.list = list, .list_max = 2};
+    TEST_CHECK(bk_pieces_add(&pieces, 10, 11, 12));
+    TEST_CHECK(bk_pieces_add(&pieces, 20, 20, 21));
     // It touches the first one.
-    TEST_CHECK(bk_lsp_pieces_add(&pieces, 12, 13, 13));
+    TEST_CHECK(bk_pieces_add(&pieces, 12, 13, 13));
     TEST_CHECK(pieces.count == 2 && list[0].end_old == 12 && list[1].start_old == 19);
-    TEST_CHECK(!bk_lsp_pieces_add(&pieces, 30, 31, 31));
+    TEST_CHECK(!bk_pieces_add(&pieces, 30, 31, 31));
 }
 
 int main(void) {

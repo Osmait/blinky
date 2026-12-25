@@ -5,10 +5,10 @@
 #pragma once
 
 #include "base/arena.h"
+#include "base/pieces.h"
 #include "base/result.h"
 #include "blinky.h"
 #include "lsp/client.h"
-#include "lsp/pieces.h"
 #include "lsp/write.h"
 
 #include <stdbool.h>
@@ -64,7 +64,7 @@ typedef struct bk_lsp_sync {
     bk_lsp_document *documents;
     bk_lsp_notebook *notebooks;
     blk_change *changes;
-    bk_lsp_piece *pieces;
+    bk_piece *pieces;
     uint32_t documents_max;
     uint32_t notebooks_max;
     uint32_t number_last;

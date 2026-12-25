@@ -39,7 +39,12 @@ answer. So `BLK_BUSY` is an answer, and not something that the app has to know b
 
 1. Before the command, the app takes a snapshot. After it, `edited` writes down each change, 36 bytes. It needs the text of
    before for one number: the column in bytes of the old end. It does not call tree-sitter.
-   A command with several changes is one that covers them, because the texts in between are gone. An editor adds one to
+   A command with several changes has one of those for each piece of the text that is different, from the last one to the
+   first: then every place is one of the text of before, and nobody needs the texts in between, which are gone. So what is
+   between two cursors is not read again. In 1 MiB of C the colours are there 2.8 ms after a key with one cursor, 2.8 with
+   two and 3.6 with ten, and `edited` takes 1, 2 and 6 µs. With one change for all, two took 105 ms. That is still so with
+   more than 32 pieces since the last text: the other half of the list is for the commands that come meanwhile. The pieces
+   are joined on the stack, 512 bytes, with `src/base/pieces.h`, as for the servers of languages. An editor adds one to
    the version for each letter of a text that comes at once, so what says that no command is missing is the version from
    before all of them, `blk_document_changes_since`. If one is missing, or the text of before does not add up, the next
    text starts from zero.

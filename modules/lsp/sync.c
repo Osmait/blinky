@@ -4,13 +4,13 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/pieces.h"
 #include "base/result.h"
 #include "blinky.h"
 #include "blinky_lsp.h"
 #include "lsp/client.h"
 #include "lsp/filter.h"
 #include "lsp/offers.h"
-#include "lsp/pieces.h"
 #include "lsp/write.h"
 
 #include <stdalign.h>
@@ -29,8 +29,7 @@ bk_lsp_sync bk_lsp_sync_create(bk_arena *arena, uint32_t documents_max, uint32_t
         .notebooks = bk_arena_take(arena, notebooks_bytes, alignof(bk_lsp_notebook)),
         .changes = bk_arena_take(
             arena, BK_LSP_CHANGES_MAX * sizeof(blk_change), alignof(blk_change)),
-        .pieces = bk_arena_take(
-            arena, BK_LSP_CHANGES_MAX * sizeof(bk_lsp_piece), alignof(bk_lsp_piece)),
+        .pieces = bk_arena_take(arena, BK_LSP_CHANGES_MAX * sizeof(bk_piece), alignof(bk_piece)),
         .documents_max = documents_max,
         .notebooks_max = notebooks_max};
     if (!bk_arena_is_measuring(arena)) {
@@ -351,8 +350,7 @@ static bool sync_whole_say(
 
 // What is different since the snapshot. False if nobody knows: there are too many changes, or the
 // app did not say all of the commands.
-static bool sync_pieces(
-    const bk_lsp_sync *self, const bk_lsp_document *one, bk_lsp_pieces *pieces) {
+static bool sync_pieces(const bk_lsp_sync *self, const bk_lsp_document *one, bk_pieces *pieces) {
     BK_ASSERT(one->before != NULL);
     BK_ASSERT(pieces->count == 0);
     if (blk_document_changes_since(one->document) != one->commands) return false;
@@ -366,7 +364,7 @@ static bool sync_pieces(
         const uint64_t end_new = change->end_new.byte;
         if (end_old > bytes) return false;
         bytes = bytes - end_old + end_new;
-        if (!bk_lsp_pieces_add(pieces, (uint32_t)start, (uint32_t)end_old, (uint32_t)end_new)) {
+        if (!bk_pieces_add(pieces, (uint32_t)start, (uint32_t)end_old, (uint32_t)end_new)) {
             return false;
         }
     }
@@ -374,14 +372,14 @@ static bool sync_pieces(
 }
 
 static bool sync_pieces_say(const bk_lsp_sync *self, bk_lsp_client *client,
-    const bk_lsp_document *one, const bk_lsp_pieces *pieces) {
+    const bk_lsp_document *one, const bk_pieces *pieces) {
     const blk_text *before = blk_snapshot_text(one->before);
     const blk_text *text = blk_document_text(one->document);
     bk_lsp_write *write = &client->write;
     BK_ASSERT(pieces->count > 0);
     change_open(self, client, one);
     for (uint32_t index = pieces->count; index > 0; index -= 1) {
-        const bk_lsp_piece *piece = &pieces->list[index - 1U];
+        const bk_piece *piece = &pieces->list[index - 1U];
         bk_lsp_write_mark(write, '{');
         bk_lsp_write_key(write, "range");
         bk_lsp_write_mark(write, '{');
@@ -704,7 +702,7 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
         sync_release(one);
         return sync_late(self, client, one);
     }
-    bk_lsp_pieces pieces = {.list = self->pieces, .list_max = BK_LSP_CHANGES_MAX};
+    bk_pieces pieces = {.list = self->pieces, .list_max = BK_LSP_CHANGES_MAX};
     // It may take less than when the snapshot was made: it registers how it is told.
     const bool takes_pieces = !one->is_late && sync_takes_pieces(client, one);
     if (takes_pieces && one->before != NULL && sync_pieces(self, one, &pieces) &&
