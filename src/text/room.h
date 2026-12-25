@@ -15,6 +15,9 @@ typedef struct bk_room {
     uint32_t trees;
     // The same if making room moves text, which splits pieces. Less than `trees` is the same as it.
     uint32_t trees_moved;
+    // How many of the changes, or groups of them, are commands of their own that come later. Each
+    // one looks for room again, when the ones before it have taken theirs.
+    uint32_t more;
     uint32_t records; // New ones. With undo and redo, as many as the changes.
     bool continues;   // It is undone with the last group.
     // With undo and redo, the changes are these records of the history.

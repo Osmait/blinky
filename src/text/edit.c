@@ -533,7 +533,7 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
     *count = 0;
     if (document->is_locked) return BK_BUSY;
     const bk_room more = *room;
-    *room = (bk_room){.continues = batch->continues, .forgets = batch->forgets};
+    *room = (bk_room){.more = more.more, .continues = batch->continues, .forgets = batch->forgets};
     const bk_result checked = batch_check(document, batch, room);
     if (checked != BK_OK) return checked;
     *count = room->changes;
@@ -572,7 +572,8 @@ bk_result bk_document_edit_room(bk_document *document, const bk_edit_batch *batc
     uint32_t more_edits, uint32_t more_bytes, bk_answer *answer) {
     BK_ASSERT(more_edits <= UINT16_MAX);
     BK_ASSERT(more_bytes <= UINT32_MAX / 4U);
-    bk_room room = {.changes = more_edits, .trees = more_edits, .text_bytes = more_bytes};
+    bk_room room = {
+        .changes = more_edits, .trees = more_edits, .more = more_edits, .text_bytes = more_bytes};
     uint32_t count = 0;
     document->edits_ready = 0;
     const bk_result result = batch_room(document, batch, &room, &count, answer);
@@ -590,7 +591,10 @@ bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_a
     if (all->records > document->history.count_max - bk_room_kept(document)) {
         return BK_LIMIT_REACHED;
     }
-    return bk_room_make(document, all, answer);
+    document->edits_ready = 0;
+    const bk_result result = bk_room_make(document, all, answer);
+    if (result == BK_OK) document->edits_ready = all->more + 1U;
+    return result;
 }
 
 bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk_answer *answer) {

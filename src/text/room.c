@@ -366,6 +366,41 @@ static uint64_t room_least(const room_search *search, const bk_tree_counts *text
     return again > counts.nodes ? again - counts.nodes : 0;
 }
 
+// What the last of several commands needs to find free, with what the ones before it take. By then
+// the tree may be higher than now.
+static uint64_t room_later(const room_search *search, const bk_tree_counts *text, uint32_t one) {
+    const bk_room *room = search->room;
+    BK_ASSERT(room->more > 0);
+    if (room->changes == 1) return one;
+    bk_room before = *room;
+    before.changes -= 1U;
+    if (before.trees > before.changes) before.trees = before.changes;
+    const uint64_t pieces = bk_append_blocks(search->document, room->text_bytes);
+    BK_ASSERT(before.changes > 0);
+    return one + room_grown(text, text->items + pieces, &before);
+}
+
+// The most nodes that one change may have to find free.
+static uint32_t room_one(const room_search *search) {
+    const bk_tree_nodes *nodes = &search->document->nodes;
+    const bk_room *room = search->room;
+    uint32_t one = 0;
+    for (uint32_t change = 0; change < room->changes; change += 1) {
+        const uint32_t needed = bk_tree_nodes_needed(
+            nodes, search->document->root, room_entering(search, change));
+        if (needed > one) one = needed;
+        if (!room->is_history) break; // They are all equal.
+    }
+    if (room->more > 0) {
+        const uint64_t items = (uint64_t)nodes->leaf_items + room_items(room->changes, room->trees);
+        const uint32_t pieces = bk_append_blocks(search->document, room->text_bytes);
+        const uint32_t last = bk_tree_nodes_needed_at(room_height(items + pieces));
+        if (last > one) one = last;
+    }
+    BK_ASSERT(one > 0);
+    return one + RECORD_NODES;
+}
+
 // Free nodes that the command may need, if it is as bad as it can be. `is_best` is after forgetting
 // all that can be forgotten, and without snapshots.
 static uint64_t room_nodes(const room_search *search, bool is_best) {
@@ -374,14 +409,7 @@ static uint64_t room_nodes(const room_search *search, bool is_best) {
     const bk_room *room = search->room;
     const uint32_t changes = room->changes;
     BK_ASSERT(changes > 0);
-    uint32_t one = 0;
-    for (uint32_t change = 0; change < changes; change += 1) {
-        const uint32_t needed = bk_tree_nodes_needed(
-            nodes, document->root, room_entering(search, change));
-        if (needed > one) one = needed;
-        if (!room->is_history) break; // They are all equal.
-    }
-    one += RECORD_NODES;
+    const uint32_t one = room_one(search);
     const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
     const uint64_t simple = ((uint64_t)one * changes) + (pieces / ITEMS_PER_NODE);
     const uint32_t undone_changes = room_group(search, is_best) + room->records;
@@ -398,6 +426,10 @@ static uint64_t room_nodes(const room_search *search, bool is_best) {
     const bool is_shared = !is_best && bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE;
     uint64_t least = room_least(search, &text, is_shared);
     if (least < one) least = one;
+    if (room->more > 0) {
+        const uint64_t later = room_later(search, &text, one);
+        if (least < later) least = later;
+    }
     if (simple < least) least = simple;
     const uint64_t undo = room_undo_nodes(search, &text, is_best);
     return undo > least ? undo : least;

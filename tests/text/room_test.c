@@ -436,6 +436,61 @@ static void undo_has_nodes_until_its_end(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+static blk_edit any_three(const bk_document *document, test_random *random, uint8_t *letters) {
+    const bk_reader reader = bk_document_reader(document);
+    const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    for (uint32_t at = 0; at < 3; at += 1) {
+        letters[at] = (uint8_t)('a' + (test_random_next(random) % 26U));
+    }
+    const uint32_t start = test_random_next(random) % (size - 2U);
+    return (blk_edit){.start = start, .end = start + 3U, .text = letters, .text_bytes = 3};
+}
+
+// An app asks for a command and for some more after it, and does them, until the answer is no. A
+// document that is nearly full said yes, and refused the last one.
+static void what_was_promised_fits(uint32_t seed, uint32_t more) {
+    static uint8_t text[10000];
+    for (uint32_t at = 0; at < sizeof(text); at += 1) text[at] = at % 40U == 39U ? '\n' : 'x';
+    app_memory memory = {.allocations = 0};
+    const bk_document_options options = {.allocator = app_allocator(&memory),
+        .limits = {.text_bytes_max = 32768,
+            .undo_records_max = 65536,
+            .edits_max = 1000,
+            .anchors_max = 256},
+        .text = text,
+        .text_bytes = sizeof(text)};
+    bk_document *document = NULL;
+    TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
+    test_random random = {.state = seed};
+    uint8_t letters[3];
+    bk_answer answer;
+    uint32_t rounds = 0;
+    while (true) {
+        blk_edit edit = any_three(document, &random, letters);
+        bk_edit_batch batch = {.edits = &edit, .count = 1};
+        const bk_result room = bk_document_edit_room(document, &batch, more, 3U * more, &answer);
+        if (room != BK_OK) {
+            TEST_CHECK(room == BK_LIMIT_REACHED);
+            break;
+        }
+        TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+        batch.continues = true;
+        for (uint32_t index = 0; index < more; index += 1) {
+            edit = any_three(document, &random, letters);
+            TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+        }
+        rounds += 1;
+    }
+    TEST_CHECK(rounds > 100);
+    document_check(document);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+static void a_promise_holds_until_its_last_edit(void) {
+    what_was_promised_fits(2, 1);
+    what_was_promised_fits(2, 8);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_full_document_says_what_is_missing),
@@ -448,6 +503,7 @@ int main(void) {
         TEST_CASE(a_document_grows_by_what_it_asks),
         TEST_CASE(many_small_replacements_ask_for_no_trees),
         TEST_CASE(undo_has_nodes_until_its_end),
+        TEST_CASE(a_promise_holds_until_its_last_edit),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

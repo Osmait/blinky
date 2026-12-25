@@ -497,6 +497,7 @@ static bool finding_round_count(bk_finding *self) {
     all->records = all->changes;
     const bool fits = all->text_bytes <= (UINT32_MAX / 2U) - self->written_bytes;
     if (fits) all->text_bytes += self->written_bytes;
+    all->more = self->rounds;
     self->rounds += 1;
     self->edits_count = 0;
     self->written_bytes = 0;
