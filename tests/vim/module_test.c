@@ -781,6 +781,36 @@ static void an_operator_over_a_command_starts_at_a_letter(void) {
     }
 }
 
+static uint64_t scroll_top(const vim_world *world) {
+    blk_view_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_view_info_get(world->view, &info) == BLK_OK);
+    return info.scroll_top;
+}
+
+/// Nobody looks at the screen between two keys that nobody typed, and to move it there for each one
+/// took most of the time of a macro. A command that reads it finds it where the cursor is.
+static void the_screen_does_not_go_with_the_keys_of_a_macro(void) {
+    static char text[4000];
+    for (uint32_t at = 0; at + 1U < sizeof(text); at += 1) text[at] = at % 4U == 3U ? '\n' : 'a';
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.columns = 40, .rows = 10});
+    TEST_CHECK(vim_world_command(&world, "nmap Q 900G500G") == BLK_OK);
+    TEST_CHECK(vim_world_command(&world, "nmap T 900GHx") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "500Gzt") == BLK_OK);
+    const uint64_t top = scroll_top(&world);
+    TEST_CHECK(top > 0);
+    TEST_CHECK(vim_world_keys(&world, "Q") == BLK_OK);
+    TEST_CHECK(scroll_top(&world) == top);
+    TEST_CHECK(vim_world_keys(&world, ":g/a/normal! $<CR>500G") == BLK_OK);
+    // Typed, it goes with each of them.
+    TEST_CHECK(vim_world_keys(&world, "500Gzt900G500G") == BLK_OK);
+    TEST_CHECK(scroll_top(&world) != top);
+    TEST_CHECK(vim_world_keys(&world, "ggT") == BLK_OK);
+    const uint64_t cursor = vim_world_state(&world).cursor;
+    TEST_CHECK(cursor > 3560 && cursor < 3600);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
@@ -803,6 +833,7 @@ int main(void) {
         TEST_CASE(the_keys_near_the_cursor_do_not_need_the_line),
         TEST_CASE(without_a_view_it_works_too), TEST_CASE(a_global_at_once_is_as_line_by_line),
         TEST_CASE(a_command_with_an_accent_after_it_is_an_error),
-        TEST_CASE(an_operator_over_a_command_starts_at_a_letter)};
+        TEST_CASE(an_operator_over_a_command_starts_at_a_letter),
+        TEST_CASE(the_screen_does_not_go_with_the_keys_of_a_macro)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

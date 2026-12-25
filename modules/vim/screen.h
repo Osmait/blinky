@@ -33,5 +33,10 @@ void bk_vim_screen_put(bk_vim_window *window, bk_vim_screen_place place);
 /// One that is far goes to the middle.
 void bk_vim_screen_follow(bk_vim_window *window);
 
+/// The same after a command that a person typed, or the last one of the others. Between two of a
+/// macro, a mapping or a `:g` nobody looks at the screen, so the next command that reads it, or the
+/// end of the call, does it. `is_typed` is false for the end of a repetition.
+void bk_vim_screen_follow_key(bk_vim_window *window, bool is_typed);
+
 /// At the end of a call, the column of the cursor is seen too, if the lines do not wrap.
 void bk_vim_screen_reveal(const bk_vim_window *window);

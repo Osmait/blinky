@@ -157,6 +157,7 @@ static bool screen_find_line(
 }
 
 bool bk_vim_screen_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
+    if (window->is_screen_late) bk_vim_screen_follow(window);
     BK_ASSERT(move->motion >= BK_VIM_MOTION_SCREEN_DOWN);
     BK_ASSERT(target->place.row <= bk_vim_row_last(window));
     if (move->motion <= BK_VIM_MOTION_SCREEN_UP) return screen_find_row(window, move, target);
@@ -185,6 +186,7 @@ static uint32_t screen_last_whole(const bk_vim_screen *screen, uint32_t row) {
 }
 
 bool bk_vim_screen_lines(bk_vim_window *window, uint32_t count, bool is_down) {
+    if (window->is_screen_late) bk_vim_screen_follow(window);
     bk_vim_screen screen = {0};
     BK_ASSERT(count > 0);
     if (!bk_vim_screen_get(window, &screen)) return true;
@@ -335,6 +337,7 @@ static bool screen_page_of_lines(
 }
 
 bool bk_vim_screen_page(bk_vim_window *window, uint32_t count, bool is_down, bool is_half) {
+    if (window->is_screen_late) bk_vim_screen_follow(window);
     bk_vim_screen screen = {0};
     if (!bk_vim_screen_get(window, &screen)) {
         return screen_page_of_lines(window, count, is_down, is_half);
@@ -364,6 +367,7 @@ bool bk_vim_screen_page(bk_vim_window *window, uint32_t count, bool is_down, boo
 }
 
 void bk_vim_screen_put(bk_vim_window *window, bk_vim_screen_place place) {
+    if (window->is_screen_late) bk_vim_screen_follow(window);
     bk_vim_screen screen = {0};
     BK_ASSERT(place <= BK_VIM_SCREEN_BOTTOM);
     if (!bk_vim_screen_get(window, &screen)) return;
@@ -379,8 +383,17 @@ void bk_vim_screen_put(bk_vim_window *window, bk_vim_screen_place place) {
     bk_vim_screen_set(&screen, screen.top);
 }
 
+void bk_vim_screen_follow_key(bk_vim_window *window, bool is_typed) {
+    const struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->buffer != NULL);
+    window->is_screen_late = !is_typed && (vim->typeahead.count > 0 || vim->frames_count > 0);
+    if (!window->is_screen_late) bk_vim_screen_follow(window);
+    BK_ASSERT(!is_typed || !window->is_screen_late);
+}
+
 void bk_vim_screen_follow(bk_vim_window *window) {
     bk_vim_screen screen = {0};
+    window->is_screen_late = false;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     if (!bk_vim_screen_get(window, &screen)) return;
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;

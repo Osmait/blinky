@@ -306,7 +306,9 @@ static void run_key(bk_vim_window *window) {
     bk_vim_insert_after_command(window);
     const bool is_complete = window->pending.keys_count == 0 &&
                              window->pending.op == BK_VIM_OP_NONE;
-    if (window->mode != BK_VIM_COMMAND_LINE && is_complete) bk_vim_screen_follow(window);
+    if (window->mode != BK_VIM_COMMAND_LINE && is_complete) {
+        bk_vim_screen_follow_key(window, typed.is_typed);
+    }
     if (vim->scratch.is_full) {
         bk_vim_room_go_back(window);
         return;
@@ -365,7 +367,9 @@ static bool run_frame(struct blk_vim *vim) {
     }
     bk_vim_run_finish(window);
     if (window->insert.one_command == 2) bk_vim_insert_after_command(window);
-    if (step == BK_VIM_STEP_ENDS && kind == BK_VIM_FRAME_REPEAT) bk_vim_screen_follow(window);
+    if (step == BK_VIM_STEP_ENDS && kind == BK_VIM_FRAME_REPEAT) {
+        bk_vim_screen_follow_key(window, false);
+    }
     bk_vim_room_go_back(window);
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     return true;

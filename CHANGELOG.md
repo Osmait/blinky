@@ -532,6 +532,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The header says what an app does when `blk_lexer_line` answers `BLK_LIMIT_REACHED` for a text that needs more than
   4,096 states, as a large JSON file: it goes on with the same state. Coloured again from its start, as the header
   said, it stops at the same line each time.
+- A macro, a mapping, `:g` and `:normal` of `blinky_vim` move the screen once at their end, and not after each of their commands.
+  `:%normal Ax` over 10,000 lines takes 0.06 s with a view, where it took 3 to 5 s.
 
 ## 0.8: language servers
 

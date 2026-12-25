@@ -408,6 +408,7 @@ typedef struct bk_vim_window {
     uint32_t screen_top;
     uint64_t screen_version;
     bool is_screen_known;
+    bool is_screen_late; // The last commands moved the cursor, and the screen did not go with them.
     uint64_t missing_bytes; // How much the document lacked in the last call, or zero.
 } bk_vim_window;
 
