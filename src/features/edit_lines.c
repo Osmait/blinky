@@ -12,6 +12,7 @@
 
 #include <stdalign.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 bk_edit_lines bk_edit_lines_create(bk_arena *arena, const bk_edit_lines_limits *limits) {

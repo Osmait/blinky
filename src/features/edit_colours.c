@@ -12,6 +12,7 @@
 
 #include <stdalign.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 bk_edit_colours bk_edit_colours_create(bk_arena *arena, uint32_t max, uint32_t lines_max) {

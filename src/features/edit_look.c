@@ -14,6 +14,7 @@
 #include "text/reader.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define WORD_UNITS_MAX 100U // `InlineEditsWordReplacementView.MAX_LENGTH`.
