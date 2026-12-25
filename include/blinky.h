@@ -15,8 +15,8 @@
 //   has 64, as a place.
 // - Inside there is only `\n`. How each line ends is said once, and it is used when saving.
 // - One thread at a time uses a document. A snapshot, and its text, can be used from any thread.
-// - Memory is only asked for where it says **Allocates**. The only
-//   other functions of the app that anything calls are the ones of `blk_author`.
+// - Memory is only asked for where it says **Allocates**. Nothing else calls the app, but what it
+//   gives in `blk_author`.
 // - Each pointer that comes out says until when it can be used.
 #ifndef BLINKY_H
 #define BLINKY_H
