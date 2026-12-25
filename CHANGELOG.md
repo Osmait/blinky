@@ -43,6 +43,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   stops reading is taken as lost, and the example no longer uses a whole processor until it ends.
 - The terminal example draws every row again after a change of size, also if the size is the one of before when it looks.
   What the terminal had cut stayed cut.
+- A long path hides nothing in the last line of the terminal example: it is cut at its start, and "Not saved" and "Cannot
+  save" have their room first. It is so in the line of find too.
 - A row of the terminal example that takes the whole width shows its last letter. It was cleared after it was written.
 - The terminal example writes nothing that the terminal would obey: a control character in the name of a file, in what a
   language server says or in the text, also from U+0080 to U+009F, is a `?`. A tab in what Alt+H says is a blank.

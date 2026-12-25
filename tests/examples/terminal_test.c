@@ -259,7 +259,12 @@ static void a_full_row_shows_its_last_letter(void) {
     TEST_CHECK(write(self.master, "\x1bz\x1b[1;5H", 8) == 8);
     shown_settle();
     TEST_CHECK(row_ends(row_seen(1, 80), DIGITS "abo"));
-    TEST_CHECK(write(self.master, "\x11\x11", 2) == 2);
+    // And the line of state, when what there is to say takes all of it.
+    size_set(10, 30);
+    TEST_CHECK(write(self.master, "\x11", 1) == 1);
+    shown_settle();
+    TEST_CHECK(row_ends(row_seen(10, 30), " +  1:1  Not saved: Ctrl+Q aga"));
+    TEST_CHECK(write(self.master, "\x11", 1) == 1);
     int status = 0;
     terminal_close(&status);
     TEST_CHECK(WIFEXITED(status));

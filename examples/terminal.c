@@ -262,6 +262,7 @@ typedef struct app {
     uint32_t rows;
     uint32_t columns;
     bytes screen;
+    bytes line;                   // The last line of the screen, until it is known what fits.
     bytes shown[SHOWN_ROWS_MAX];  // What each row of the terminal has. Empty if nobody knows.
     blk_guide guides[GUIDES_MAX]; // The ones of the last frame.
     uint32_t guides_count;
@@ -1608,8 +1609,15 @@ static uint32_t draw_field(app *self, const find_field *field, uint32_t room) {
     return total < room ? total : room;
 }
 
+// A text of this program, if it fits whole. After one that does not, there is no room for more.
+static void text_fitting(app *self, const char *text, uint32_t *room) {
+    const uint32_t count = (uint32_t)strlen(text);
+    if (count <= *room) bytes_text(&self->screen, text);
+    *room = count <= *room ? *room - count : 0U;
+}
+
 // How many matches there are, and which one has the cursor.
-static void draw_matches(app *self) {
+static void draw_matches(app *self, uint32_t room) {
     blk_finding_state state = {.size = sizeof(state)};
     char text[64] = "";
     if (blk_finding_get(self->find.finding, &state) != BLK_OK) return;
@@ -1623,17 +1631,17 @@ static void draw_matches(app *self) {
         const char *more = (state.flags & BLK_FINDING_IS_CUT) != 0 ? "+" : "";
         (void)snprintf(text, sizeof(text), "   %s of %u%s", at, state.count, more);
     }
-    bytes_text(&self->screen, text);
-    bytes_text(&self->screen, "  ");
+    text_fitting(self, text, &room);
+    text_fitting(self, "  ", &room);
     static const char *const names[] = {" Aa", " ab", " .*", " AB"};
     static const char *const names_on[] = {" [Aa]", " [ab]", " [.*]", " [AB]"};
     static const uint32_t flags[] = {BLK_FINDING_MATCHING_CASE, BLK_FINDING_WHOLE_WORD,
         BLK_FINDING_REGEX, BLK_FINDING_KEEPING_CASE};
     for (uint32_t index = 0; index < 4U; index += 1) {
         const bool is_on = (self->find.flags & flags[index]) != 0;
-        bytes_text(&self->screen, is_on ? names_on[index] : names[index]);
+        text_fitting(self, is_on ? names_on[index] : names[index], &room);
     }
-    if ((state.flags & BLK_FINDING_HAS_SCOPES) != 0) bytes_text(&self->screen, " [selection]");
+    if ((state.flags & BLK_FINDING_HAS_SCOPES) != 0) text_fitting(self, " [selection]", &room);
 }
 
 #define STATE_COLOUR "\x1b[0;48;2;49;50;68;38;2;205;214;244m"
@@ -1657,9 +1665,15 @@ static uint32_t draw_find(app *self) {
         draw_code(self, STATE_COLOUR);
         if (index == box->at) cursor = column;
     }
-    draw_matches(self);
-    bytes_text(&self->screen, "  ");
-    letters_put(&self->screen, (const uint8_t *)self->message, strlen(self->message));
+    // What there is to say has its room first.
+    self->line.count = 0;
+    if (self->message[0] != '\0') bytes_text(&self->line, "  ");
+    letters_put(&self->line, (const uint8_t *)self->message, strlen(self->message));
+    uint32_t taken = 0;
+    const uint32_t left = column < self->columns ? self->columns - column : 0U;
+    const uint32_t size = letters_fit(self->line.data, (uint32_t)self->line.count, left, &taken);
+    draw_matches(self, left - taken);
+    bytes_put(&self->screen, self->line.data, size);
     draw_code(self, "\x1b[0m");
     return cursor;
 }
@@ -1674,14 +1688,22 @@ static void letters_piece(bytes *to, blk_piece piece) {
 }
 
 // The line of `:` or `/`, or a question, in place of the line of state. Answers the column of its
-// cursor. What does not fit goes away from the start.
+// cursor. What does not fit goes away from the start, and what is after the screen is not written.
 static uint32_t draw_vim_line(app *self, const blk_vim_state *state) {
     const char kind[2] = {(char)state->line_kind, '\0'};
     draw_code(self, STATE_COLOUR "\x1b[K");
-    if (state->line_kind == 0) letters_piece(&self->screen, state->question);
+    uint32_t asked = 0; // The cells of the question.
+    if (state->line_kind == 0) {
+        self->line.count = 0;
+        letters_piece(&self->line, state->question);
+        const uint32_t size = letters_fit(
+            self->line.data, (uint32_t)self->line.count, self->columns - 1U, &asked);
+        bytes_put(&self->screen, self->line.data, size);
+    }
     bytes_text(&self->screen, kind);
     uint32_t left = 0; // The cells from a letter to the cursor.
     uint32_t cursor = 0;
+    uint32_t column = asked + 1U;
     for (uint32_t is_drawing = 0; is_drawing < 2U; is_drawing += 1) {
         cells walk = {.is_joined = false};
         for (uint32_t at = 0; at < state->line.text_bytes;) {
@@ -1690,8 +1712,9 @@ static uint32_t draw_vim_line(app *self, const blk_vim_state *state) {
             const uint32_t count = cells_next(&walk, letter, state->line.text_bytes - at, &size);
             if (is_drawing == 0) {
                 left += at < state->line_cursor ? count : 0U;
-            } else if (left + 2U < self->columns) {
+            } else if (left + 2U < self->columns && column + count <= self->columns) {
                 letters_put(&self->screen, letter, size);
+                column += count;
                 cursor += at < state->line_cursor ? count : 0U;
             }
             if (is_drawing == 1U && at < state->line_cursor) left -= count;
@@ -1699,35 +1722,30 @@ static uint32_t draw_vim_line(app *self, const blk_vim_state *state) {
         }
     }
     draw_code(self, "\x1b[0m");
-    uint32_t asked = 0; // The cells of the question.
-    if (state->line_kind == 0) {
-        const blk_piece question = state->question;
-        (void)letters_fit(question.text, (uint32_t)question.text_bytes, UINT32_MAX / 2U, &asked);
-    }
     return cursor + 1U + asked;
 }
 
 // The keys of a command that is not complete, and what there is to say, or the mode.
-static void draw_vim_state(app *self) {
+static void vim_state_put(const app *self, bytes *to) {
     static const char *const modes[] = {[BLK_VIM_INSERT] = "-- INSERT --",
         [BLK_VIM_REPLACE] = "-- REPLACE --",
         [BLK_VIM_VISUAL] = "-- VISUAL --",
         [BLK_VIM_VISUAL_LINE] = "-- VISUAL LINE --",
         [BLK_VIM_VISUAL_BLOCK] = "-- VISUAL BLOCK --"};
     const blk_vim_state state = vim_state(self);
-    bytes_text(&self->screen, "  ");
-    letters_piece(&self->screen, state.keys);
+    bytes_text(to, "  ");
+    letters_piece(to, state.keys);
     if (state.recording != 0) {
         const char name[] = {'@', (char)state.recording, '\0'};
-        bytes_text(&self->screen, "  recording ");
-        bytes_text(&self->screen, name);
+        bytes_text(to, "  recording ");
+        bytes_text(to, name);
     }
-    bytes_text(&self->screen, "  ");
+    bytes_text(to, "  ");
     if (self->message[0] != '\0') return; // It goes after this.
     if (state.message.text_bytes > 0) {
-        letters_piece(&self->screen, state.message);
+        letters_piece(to, state.message);
     } else if (state.mode < sizeof(modes) / sizeof(modes[0]) && modes[state.mode] != NULL) {
-        bytes_text(&self->screen, modes[state.mode]);
+        bytes_text(to, modes[state.mode]);
     }
 }
 
@@ -1750,7 +1768,9 @@ static void vim_cursor(app *self, const blk_frame *frame, uint64_t *row, uint64_
     *column = box.left - frame->scroll_left;
 }
 
-static void draw_state(app *self) {
+// What the line of state has after the path: whether there is something to save, where the cursor
+// is, what is wrong there and what there is to say.
+static void state_put(const app *self, bytes *to) {
     blk_place place = {.byte = 0};
     blk_place start = {.byte = 0};
     uint64_t line_start = 0;
@@ -1759,33 +1779,80 @@ static void draw_state(app *self) {
     (void)blk_text_place(app_text(self), cursor, &place);
     line_range(self, place.line, &line_start, &line_end);
     (void)blk_text_place(app_text(self), line_start, &start);
-    draw_code(self, STATE_COLOUR "\x1b[K");
-    bytes_text(&self->screen, " ");
-    letters_put(&self->screen, (const uint8_t *)self->path, strlen(self->path));
-    bytes_text(&self->screen, content_now(self) != self->saved_content ? " +  " : "    ");
-    bytes_number(&self->screen, place.line + 1U);
-    bytes_text(&self->screen, ":");
-    bytes_number(&self->screen, place.unit - start.unit + 1U);
+    bytes_text(to, content_now(self) != self->saved_content ? " +  " : "    ");
+    bytes_number(to, place.line + 1U);
+    bytes_text(to, ":");
+    bytes_number(to, place.unit - start.unit + 1U);
     if (self->selections_count > 1U && self->vim == NULL) {
-        bytes_text(&self->screen, "  ");
-        bytes_number(&self->screen, self->selections_count);
-        bytes_text(&self->screen, " cursors");
+        bytes_text(to, "  ");
+        bytes_number(to, self->selections_count);
+        bytes_text(to, " cursors");
     }
     const problem *here = problem_here(self);
     if (here != NULL) {
         const uint8_t *message = &self->help.messages.data[here->message];
         const uint8_t *end = memchr(message, '\n', here->message_bytes);
-        bytes_text(&self->screen, "  ");
-        letters_put(
-            &self->screen, message, end != NULL ? (uint64_t)(end - message) : here->message_bytes);
+        bytes_text(to, "  ");
+        letters_put(to, message, end != NULL ? (uint64_t)(end - message) : here->message_bytes);
     } else if (self->help.problems_count > 0) {
-        bytes_text(&self->screen, "  ");
-        bytes_number(&self->screen, self->help.problems_count);
-        bytes_text(&self->screen, self->help.problems_count == 1U ? " problem" : " problems");
+        bytes_text(to, "  ");
+        bytes_number(to, self->help.problems_count);
+        bytes_text(to, self->help.problems_count == 1U ? " problem" : " problems");
     }
-    if (self->vim != NULL) draw_vim_state(self);
-    if (self->vim == NULL) bytes_text(&self->screen, "  ");
-    letters_put(&self->screen, (const uint8_t *)self->message, strlen(self->message));
+    if (self->vim != NULL) {
+        vim_state_put(self, to);
+    } else if (self->message[0] != '\0') {
+        bytes_text(to, "  ");
+    }
+    letters_put(to, (const uint8_t *)self->message, strlen(self->message));
+}
+
+// A path of so many cells or less. A long one loses its start, whole folders if that is enough:
+// what matters is the name of the file.
+static void draw_path(app *self, const uint8_t *path, uint32_t path_bytes, uint32_t room) {
+    uint32_t left = 0; // The cells from a letter to the end.
+    (void)letters_fit(path, path_bytes, UINT32_MAX, &left);
+    if (left <= room) {
+        bytes_put(&self->screen, path, path_bytes);
+        return;
+    }
+    uint32_t start = path_bytes;
+    cells walk = {.is_joined = false};
+    for (uint32_t at = 0; at < path_bytes;) {
+        uint32_t size = 0;
+        const uint32_t count = cells_next(&walk, &path[at], path_bytes - at, &size);
+        const bool is_fitting = left < room && count > 0;
+        if (is_fitting && start == path_bytes) start = at;
+        if (is_fitting && path[at] == '/') {
+            start = at;
+            break;
+        }
+        left -= count;
+        at += size;
+    }
+    if (start == path_bytes) return;
+    bytes_text(&self->screen, "\xE2\x80\xA6"); // Three dots in one letter.
+    bytes_put(&self->screen, &path[start], path_bytes - start);
+}
+
+// The path has the room that the rest leaves: a question that nobody sees loses a text.
+static void draw_state(app *self) {
+    bytes *line = &self->line;
+    line->count = 0;
+    letters_put(line, (const uint8_t *)self->path, strlen(self->path));
+    const uint32_t path_bytes = (uint32_t)line->count;
+    state_put(self, line);
+    uint32_t taken = 0;
+    const uint8_t *rest = &line->data[path_bytes];
+    const uint32_t size = letters_fit(
+        rest, (uint32_t)line->count - path_bytes, self->columns, &taken);
+    draw_code(self, STATE_COLOUR "\x1b[K");
+    const uint32_t room = self->columns - taken;
+    if (room > 1U) {
+        bytes_text(&self->screen, " ");
+        draw_path(self, line->data, path_bytes, room - 1U);
+    }
+    bytes_put(&self->screen, rest, size);
     draw_code(self, "\x1b[0m");
 }
 

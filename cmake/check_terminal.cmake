@@ -57,12 +57,14 @@ function(show name text keys expected)
 endfunction()
 
 # The line of state, of 80 columns.
+# It runs in the folder of the file: the line of state cuts a long path.
+set(size 80x5)
 function(state name text keys expected)
   set(file "${FOLDER}/${name}")
   file(WRITE "${file}" "${text}")
   file(WRITE "${file}.keys" "${keys}")
-  execute_process(COMMAND "${PROGRAM}" ${server} --show 80x5 "${file}" INPUT_FILE "${file}.keys"
-    OUTPUT_VARIABLE screen RESULT_VARIABLE result TIMEOUT 20)
+  execute_process(COMMAND "${PROGRAM}" ${server} --show ${size} "${name}" INPUT_FILE "${file}.keys"
+    WORKING_DIRECTORY "${FOLDER}" OUTPUT_VARIABLE screen RESULT_VARIABLE result TIMEOUT 20)
   if(NOT result EQUAL 0)
     message(FATAL_ERROR "${name}: the example answered ${result}")
   endif()
@@ -165,7 +167,7 @@ state(find_case.txt "one two one\nTwo one" "${find}two${escape}c" "Find two   1 
 state(find_none.txt "one" "${find}two" "Find two   No results   Aa ab .* AB")
 state(find_wrong.txt "one" "${find}${escape}r(" "Find (   Wrong pattern   Aa ab [.*] AB")
 # Escape closes it, with the cursor at the match.
-state(find_close.txt "one two" "${find}two${escape}" "${FOLDER}/find_close.txt    1:8")
+state(find_close.txt "one two" "${find}two${escape}" "find_close.txt    1:8")
 # Escape and the next key come together when the example was busy: they are still two keys.
 drive(find_escapes.txt "one two" "${find}two${escape}${escape}fx${save}${quit}" "one x")
 drive(find_escape_save.txt "one two" "x${find}two${escape}${save}${quit}" "xone two")
@@ -186,13 +188,13 @@ drive(replace_line.txt "${many}" "${find}a${tab}x${escape}a${save}${quit}" "${mo
 string(REPEAT "a" 1000000 many)
 string(REPEAT "b" 4096 long)
 state(replace_huge.txt "${many}" "${replace}${tab}a${tab}${long}${escape}a"
-  "Find a  Replace bbbbbbbbbbbbb   1 of 19999+   Aa ab .* AB  Too much: nothing was replaced")
+  "Find a  Replace bbbbbbbbbbbbb   1 of 19999+    Too much: nothing was replaced")
 # Every match gets a cursor. Then the keys are of the text again.
 drive(find_all.txt "a b a b" "${find}b${escape}${enter}x${save}${quit}" "a x a x")
 # If there are more matches than cursors, that is said.
 string(REPEAT "a" 1030 many)
 state(find_all_some.txt "${many}" "${find}a${escape}${enter}"
-  "${FOLDER}/find_all_some.txt    1:2  1024 cursors  Without a cursor: 6")
+  "find_all_some.txt    1:2  1024 cursors  Without a cursor: 6")
 elseif(PART STREQUAL "saving")
 # The file that a link names is the one that changes, and the link stays.
 file(MAKE_DIRECTORY "${FOLDER}/real")
@@ -214,9 +216,9 @@ if(NOT IS_SYMLINK "${FOLDER}/link_new.txt" OR NOT EXISTS "${FOLDER}/real/new.txt
 endif()
 # Bytes that are not UTF-8 are only lost if somebody saves twice, and an edit forgets the first time.
 string(ASCII 233 latin)
-state(latin_told.txt "caf${latin}" "" "${FOLDER}/latin_told.txt    1:1  Not UTF-8: saving changes it")
+state(latin_told.txt "caf${latin}" "" "latin_told.txt    1:1  Not UTF-8: saving changes it")
 state(latin_asked.txt "caf${latin}" "x${save}"
-  "${FOLDER}/latin_asked.txt +  1:2  Not UTF-8, and some bytes would be lost: Ctrl+S again to save")
+  "…sked.txt +  1:2  Not UTF-8, and some bytes would be lost: Ctrl+S again to save")
 drive(latin_kept.txt "caf${latin}" "x${save}${quit}${quit}" "caf${latin}")
 drive(latin_edited.txt "caf${latin}" "x${save}y${save}${quit}${quit}" "caf${latin}")
 drive(latin_saved.txt "caf${latin}" "x${save}${save}${quit}" "xcaf�")
@@ -249,7 +251,19 @@ if(NOT listed MATCHES "^-rw-------[@+.]? ") # A mark there says that it has some
 endif()
 # What the terminal would obey is not written, in the text or in the name of the file.
 show(orders.txt "a${escape}[1mb${order}1mc" "" "     1 a?[1mb?1mc")
-state("orders${escape}[1m${order}.txt" "a" "" "${FOLDER}/orders?[1m?.txt    1:1")
+state("orders${escape}[1m${order}.txt" "a" "" "orders?[1m?.txt    1:1")
+# What there is to say has its room before the path, which loses its start: the name stays.
+string(REPEAT "long_folder/" 9 deep)
+state(${deep}deep.txt "a" "" "…/long_folder/long_folder/long_folder/long_folder/long_folder/deep.txt    1:1")
+state(${deep}asked.txt "a" "x${quit}" "…/long_folder/long_folder/asked.txt +  1:2  Not saved: Ctrl+Q again to quit")
+set(size 60x5)
+state(${deep}short.txt "a" "x${quit}" "…/short.txt +  1:2  Not saved: Ctrl+Q again to quit")
+set(size 40x5)
+state(a_name_of_a_file_that_is_long_too.txt "a" "x" "…_of_a_file_that_is_long_too.txt +  1:2")
+state(${deep}none.txt "a" "x${quit}" "+  1:2  Not saved: Ctrl+Q again to quit")
+# And in the line of find.
+state(${deep}found.txt "a" "x${find}a${quit}" "Find a  Not saved: Ctrl+Q again to quit")
+set(size 80x5)
 # What is beside the file is of somebody else, whatever its name is. Also a link, which names one more.
 file(REMOVE "${FOLDER}/beside.txt.blinky-save" "${FOLDER}/named.txt.blinky-save" "${FOLDER}/named.txt")
 file(WRITE "${FOLDER}/beside.txt.blinky-save" "precious")
@@ -315,10 +329,10 @@ elseif(PART STREQUAL "helping")
   # The server of `tests/lsp/pretend_server.c`, which always says the same.
   set(server --server "${SERVER}")
   # What it says that is wrong goes with the text, and goes away with it.
-  state(help_wrong.txt "a bad b" "${escape}[C${escape}[C" "${FOLDER}/help_wrong.txt    1:3  This is bad")
-  state(help_count.txt "a bad b" "" "${FOLDER}/help_count.txt    1:1  1 problem")
-  state(help_go.txt "a bad b\nc" "${escape}[B${escape}[19~" "${FOLDER}/help_go.txt    1:3  This is bad")
-  state(help_right.txt "a bad b" "${escape}[C${escape}[C${escape}[3~" "${FOLDER}/help_right.txt +  1:3")
+  state(help_wrong.txt "a bad b" "${escape}[C${escape}[C" "help_wrong.txt    1:3  This is bad")
+  state(help_count.txt "a bad b" "" "help_count.txt    1:1  1 problem")
+  state(help_go.txt "a bad b\nc" "${escape}[B${escape}[19~" "help_go.txt    1:3  This is bad")
+  state(help_right.txt "a bad b" "${escape}[C${escape}[C${escape}[3~" "help_right.txt +  1:3")
   # The proposals open with the first letter, and the next ones leave the ones that match.
   show(help_open.txt "x " "${escape}[Fa" "     1 x a\n> f apple\n  k apricot\n  s around")
   show(help_less.txt "x " "${escape}[Fap${escape}[B" "     1 x ap\n  f apple\n> k apricot")
@@ -328,7 +342,7 @@ elseif(PART STREQUAL "helping")
   drive(help_undo.txt "x\n" "${escape}[Bapr${enter}${undo}${save}${quit}" "x\napr")
   drive(help_snippet.txt "x " "${escape}[Faro${tab}1${tab}2${tab};${save}${quit}" "x around(1, 2);")
   # Where a name is, and what it is until the next key.
-  state(help_define.txt "abc def\nghi" "${escape}[B${escape}[24~" "${FOLDER}/help_define.txt    1:5")
+  state(help_define.txt "abc def\nghi" "${escape}[B${escape}[24~" "help_define.txt    1:5")
   show(help_words.txt "abc" "${escape}h" "     1 abc\n  It is a fruit\n  or a word")
   show(help_words_gone.txt "abc" "${escape}h${escape}[C" "     1 abc")
   # The server gets a file of 9 MB too, which is more than the usual room of its client.
@@ -350,9 +364,9 @@ elseif(PART STREQUAL "helping")
 elseif(PART STREQUAL "serving")
   # A server that does not read any more is lost, also if it does not end. The one that starts has only its own files.
   set(server --server "${SERVER} deaf")
-  state(help_deaf.txt "a bad b" "x" "${FOLDER}/help_deaf.txt +  1:2  1 problem  The language server ended")
+  state(help_deaf.txt "a bad b" "x" "help_deaf.txt +  1:2  1 problem  The language server ended")
   set(server --server "${SERVER} files")
-  state(help_files.txt "a bad b" "" "${FOLDER}/help_files.txt    1:1  1 problem")
+  state(help_files.txt "a bad b" "" "help_files.txt    1:1  1 problem")
   # What is long is there whole.
   set(server --server "${SERVER} long")
   string(REPEAT "0" 20480 zeros)
@@ -364,7 +378,7 @@ elseif(PART STREQUAL "serving")
   endforeach()
   drive(help_accept_many.txt "x\n" "${escape}[Blas${enter}${save}${quit}" "${uses}x\nlast250")
   drive(help_accept_wrong.txt "x\n" "${escape}[Bwro${enter}${save}${quit}" "x\nwro")
-  state(help_accept_said.txt "x\n" "${escape}[Bwro${enter}" "${FOLDER}/help_accept_said.txt +  2:4  Its other edits are wrong")
+  state(help_accept_said.txt "x\n" "${escape}[Bwro${enter}" "help_accept_said.txt +  2:4  Its other edits are wrong")
   # One that needs more room than the document has gets it.
   set(server --server "${SERVER} large")
   string(REPEAT "123456789\n" 50000 many)
@@ -395,13 +409,18 @@ elseif(PART STREQUAL "vim")
   string(REPEAT "one twenty\n" 60000 more)
   drive(vim_room.txt "${many}" ":%s/two/twenty/${enter}yGPu:wq${enter}" "${more}")
   state(vim_line.txt "one" ":s/o/a" ":s/o/a")
-  state(vim_mode.txt "one" "i" "${FOLDER}/vim_mode.txt    1:1    -- INSERT --")
+  state(vim_mode.txt "one" "i" "vim_mode.txt    1:1    -- INSERT --")
   state(vim_said.txt "one" "x:q${enter}"
-    "${FOLDER}/vim_said.txt +  1:1    No write since last change (add ! to override)")
+    "vim_said.txt +  1:1    No write since last change (add ! to override)")
+  # A command that is longer than the screen shows what is around its cursor.
+  set(size 20x5)
+  state(vim_long.txt "one" ":s/0123456789/abcdefghijk" ":56789/abcdefghijk")
+  state(vim_long_home.txt "one" ":s/0123456789/abcdefghijk${escape}[H" ":s/0123456789/abcdef")
+  set(size 80x5)
   state(vim_orders.txt "one" ":s/o/a${order}b" ":s/o/a?b")
-  state(vim_visual.txt "one two" "wve" "${FOLDER}/vim_visual.txt    1:7    -- VISUAL --")
-  state(vim_half.txt "one" "2d" "${FOLDER}/vim_half.txt    1:1  2d")
-  state(vim_macro.txt "one" "qa" "${FOLDER}/vim_macro.txt    1:1    recording @a")
+  state(vim_visual.txt "one two" "wve" "vim_visual.txt    1:7    -- VISUAL --")
+  state(vim_half.txt "one" "2d" "vim_half.txt    1:1  2d")
+  state(vim_macro.txt "one" "qa" "vim_macro.txt    1:1    recording @a")
   drive(vim_select.txt "one two" "wvecsix${escape}:x${enter}" "one six")
   drive(vim_block.txt "one\ntwo" "${paste}jIx${escape}:wq${enter}" "xone\nxtwo")
   drive(vim_save.txt "one" "x${save}x:q!${enter}" "ne")
@@ -417,8 +436,8 @@ elseif(PART STREQUAL "vim")
   set(server --vim --server "${SERVER}")
   drive(vim_accept.txt "x" "oapr${enter};${escape}:wq${enter}" "use apricot;\nx\napricot;")
   drive(vim_snippet.txt "x " "Aaro${tab}1${tab}2${tab};${escape}:wq${enter}" "x around(1, 2);")
-  state(vim_define.txt "abc def\nghi" "jgd" "${FOLDER}/vim_define.txt    1:5")
-  state(vim_problem.txt "a bad b\nc" "j]d" "${FOLDER}/vim_problem.txt    1:3  This is bad")
+  state(vim_define.txt "abc def\nghi" "jgd" "vim_define.txt    1:5")
+  state(vim_problem.txt "a bad b\nc" "j]d" "vim_problem.txt    1:3  This is bad")
   show(vim_words.txt "abc" "K" "     1 abc\n  It is a fruit\n  or a word")
 else()
   message(FATAL_ERROR "There is no part ${PART}")
