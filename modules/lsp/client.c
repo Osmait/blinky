@@ -594,7 +594,8 @@ static bool client_message(bk_lsp_client *self, blk_lsp_event *event) {
     if (!bk_json_is(json, name, BK_JSON_STRING)) {
         client_event_clear(event, BLK_LSP_SKIPPED);
         // One that somebody cancelled is not for the app. What has no number is.
-        return client_answered(self, id, event) || !bk_json_is(json, id, BK_JSON_NUMBER);
+        int64_t number = 0;
+        return client_answered(self, id, event) || !client_id(json, id, &number);
     }
     const blk_piece text = bk_lsp_text_of(json, name);
     const uint32_t method = bk_lsp_method_find(text.text, (uint32_t)text.text_bytes);

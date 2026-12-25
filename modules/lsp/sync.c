@@ -615,6 +615,19 @@ static bool sync_may_return(const bk_lsp_document *one, uint32_t notebook, blk_p
                bk_memory_is_equal(one->language, language.text, language.text_bytes));
 }
 
+// It has a new number, and its text is the one of now.
+static void sync_named(bk_lsp_sync *self, bk_lsp_document *one, blk_piece language) {
+    BK_ASSERT(self->number_last < INT32_MAX);
+    BK_ASSERT(language.text_bytes <= BK_LSP_LANGUAGE_BYTES_MAX);
+    self->number_last += 1;
+    one->number = self->number_last;
+    one->language_bytes = (uint32_t)language.text_bytes;
+    if (language.text_bytes > 0) {
+        bk_memory_copy(one->language, language.text, language.text_bytes);
+    }
+    sync_seen(one);
+}
+
 bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece address,
     blk_piece language, uint32_t notebook, bk_lsp_document **added) {
     BK_ASSERT(document != NULL);
@@ -629,34 +642,34 @@ bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece a
     while (!returns && index < self->documents_max && self->documents[index].number > 0) index += 1;
     if (index == self->documents_max || self->number_last == INT32_MAX) return BK_LIMIT_REACHED;
     bk_lsp_document *one = &self->documents[index];
-    self->number_last += 1;
-    if (returns) {
-        // The server has it by its old name, which may have other letters.
-        BK_ASSERT(one->is_told);
-        BK_ASSERT(one->before == NULL);
-        BK_ASSERT(one->version < INT32_MAX);
-        one->document = document;
-        one->commands = 0; // It may be another document, that did less.
-        one->version += 1;
-        one->next = BK_LSP_CELL_NONE;
-        one->is_late = true;
-    } else {
-        *one = (bk_lsp_document){.document = document,
-            .version = 1,
-            .notebook = notebook,
-            .next = BK_LSP_CELL_NONE,
-            .address_mark = bk_lsp_sync_mark(address),
-            .address_bytes = (uint32_t)address.text_bytes};
-        bk_memory_copy(one->address, address.text, address.text_bytes);
-    }
-    one->number = self->number_last;
-    one->language_bytes = (uint32_t)language.text_bytes;
-    if (language.text_bytes > 0) {
-        bk_memory_copy(one->language, language.text, language.text_bytes);
-    }
-    sync_seen(one);
     *added = one;
+    if (returns) {
+        BK_ASSERT(one->is_told);
+        BK_ASSERT(one->next == BK_LSP_CELL_NONE);
+        one->document = document;
+        return BK_OK;
+    }
+    *one = (bk_lsp_document){.document = document,
+        .version = 1,
+        .notebook = notebook,
+        .next = BK_LSP_CELL_NONE,
+        .address_mark = bk_lsp_sync_mark(address),
+        .address_bytes = (uint32_t)address.text_bytes};
+    bk_memory_copy(one->address, address.text, address.text_bytes);
+    sync_named(self, one, language);
     return BK_OK;
+}
+
+void bk_lsp_sync_return(bk_lsp_sync *self, bk_lsp_document *one, blk_piece language) {
+    BK_ASSERT(one->document != NULL);
+    BK_ASSERT(one->is_told);
+    BK_ASSERT(one->before == NULL);
+    BK_ASSERT(one->version < INT32_MAX);
+    // The server has it by its old name, which may have other letters.
+    one->commands = 0; // It may be another document, that did less.
+    one->version += 1;
+    one->is_late = true;
+    sync_named(self, one, language);
 }
 
 bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_document *document,

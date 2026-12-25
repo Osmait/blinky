@@ -102,9 +102,14 @@ bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_documen
     blk_piece address, blk_piece language, uint32_t *number);
 
 /// The same without telling anybody. `notebook` is the one that it is a cell of, or zero. One that
-/// comes back to its notebook before the server knew that it went is told already, and late.
+/// comes back to its notebook before the server knew that it went is told already. It only gets its
+/// document here, so it may still be dropped as if nothing had happened, or go on with
+/// `bk_lsp_sync_return`.
 bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece address,
     blk_piece language, uint32_t notebook, bk_lsp_document **added);
+
+/// One that came back has a new number and another language, and all of its text waits to go.
+void bk_lsp_sync_return(bk_lsp_sync *self, bk_lsp_document *one, blk_piece language);
 
 /// Its document goes away. Its place is taken until the server knows it.
 void bk_lsp_sync_drop(bk_lsp_document *one);

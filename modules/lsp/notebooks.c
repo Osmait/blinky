@@ -366,6 +366,7 @@ static bk_result cells_add(
     BK_ASSERT(notebook > 0);
     BK_ASSERT(cells != NULL || count == 0);
     *first = BK_LSP_CELL_NONE;
+    if (count > (uint32_t)INT32_MAX - self->number_last) return BK_LIMIT_REACHED;
     for (uint32_t index = 0; index < count; index += 1) {
         blk_lsp_cell *cell = &cells[index];
         bk_lsp_document *one = NULL;
@@ -381,10 +382,16 @@ static bk_result cells_add(
             }
             return added;
         }
-        one->kind = cell->kind;
-        cell->number = one->number;
         *link = (uint32_t)(one - self->documents);
         link = &one->next;
+    }
+    // All of them are there, so now the ones that come back may change.
+    cells_run run = {.first = *first, .count = count};
+    for (uint32_t index = 0; index < count; index += 1) {
+        bk_lsp_document *one = run_next(self, &run);
+        if (one->is_told) bk_lsp_sync_return(self, one, cells[index].language);
+        one->kind = cells[index].kind;
+        cells[index].number = one->number;
     }
     return BK_OK;
 }

@@ -331,6 +331,28 @@ static void the_server_asks_with_a_name(void) {
     server_close(&world);
 }
 
+// Some servers write the number of a request as a text.
+static void an_answer_may_have_its_number_as_a_text(void) {
+    server_open(&world, 0, 0);
+    server_start(&world, "{'hoverProvider':true}");
+    uint32_t request = 0;
+    const uint32_t method = BLK_LSP_TEXT_DOCUMENT_HOVER;
+    TEST_CHECK(blk_lsp_ask(world.lsp, method, piece("{}"), 1, &request) == BLK_OK);
+    server_say(&world, "{'id':'2','result':null}");
+    const blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_ANSWERED && event.request == request);
+    // Of one that is cancelled there is nothing to know, in any of the two ways.
+    TEST_CHECK(blk_lsp_ask(world.lsp, method, piece("{}"), 1, &request) == BLK_OK);
+    TEST_CHECK(blk_lsp_cancel(world.lsp, request) == BLK_OK);
+    server_say(&world, "{'id':'3','result':null}");
+    server_say(&world, "{'id':3,'result':null}");
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_MORE);
+    // This one is of nobody.
+    server_say(&world, "{'id':'x','result':null}");
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_SKIPPED);
+    server_close(&world);
+}
+
 static void registrations(void) {
     server_open(&world, 0, 0);
     server_start(&world, "{}");
@@ -757,6 +779,7 @@ int main(void) {
         TEST_CASE(the_server_tells),
         TEST_CASE(methods_with_a_name),
         TEST_CASE(the_server_asks_with_a_name),
+        TEST_CASE(an_answer_may_have_its_number_as_a_text),
         TEST_CASE(registrations),
         TEST_CASE(too_long),
         TEST_CASE(broken),

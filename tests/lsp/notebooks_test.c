@@ -4,7 +4,9 @@
 #include "blinky.h"
 #include "blinky_lsp.h"
 #include "lsp/notebook_model.h"
+#include "lsp/objects.h" // NOLINT(misc-include-cleaner): what is inside of a `blk_lsp`.
 #include "lsp/server.h"
+#include "lsp/sync.h"
 
 #include "test.h"
 
@@ -282,6 +284,17 @@ static void moved(void) {
 }
 
 // One that comes back with another that is refused waits as before, and may come alone.
+// The cell that went, and that the server still has.
+static const bk_lsp_document *closed_find(uint32_t book) {
+    const bk_lsp_sync *sync = &world.lsp->sync;
+    for (uint32_t index = 0; index < sync->documents_max; index += 1) {
+        const bk_lsp_document *one = &sync->documents[index];
+        if (one->number > 0 && one->notebook == book && one->document == NULL) return one;
+    }
+    TEST_CHECK(false);
+    return NULL;
+}
+
 static void moved_and_refused(void) {
     begin(ANY);
     ours[0] = cell_new("python", "a");
@@ -304,8 +317,21 @@ static void moved_and_refused(void) {
     }
     blk_lsp_cells_change in = {
         .size = sizeof(in), .notebook = book, .cells = cells, .cells_count = 2};
+    const bk_lsp_document waits = *closed_find(book);
+    cells[0].number = 77;
+    cells[0].language = piece("another");
+    cells[0].kind = BLK_LSP_CELL_TEXT;
     TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &in) == BLK_INVALID);
     TEST_CHECK(blk_lsp_document_find(world.lsp, cells[0].address) == 0);
+    // The one that came back waits as it did, and nobody was told a number.
+    const bk_lsp_document *after = closed_find(book);
+    TEST_CHECK(after->number == waits.number && after->version == waits.version);
+    TEST_CHECK(after->commands == waits.commands && after->is_late == waits.is_late);
+    TEST_CHECK(after->kind == waits.kind && after->language_bytes == waits.language_bytes);
+    TEST_CHECK(memcmp(after->language, waits.language, waits.language_bytes) == 0);
+    TEST_CHECK(cells[0].number == 77);
+    cells[0].language = piece("python");
+    cells[0].kind = BLK_LSP_CELL_CODE;
     // Another notebook cannot have it yet.
     const blk_lsp_notebook other = {.size = sizeof(other),
         .cells_count = 1,
