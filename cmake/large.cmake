@@ -25,6 +25,17 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/large/world.c tests/text/app.c)
   blinky_test_split(large_window_test 4)
 
+  # The example, as an app that uses only the headers of `include/`.
+  add_executable(blinky_large_example examples/large.c)
+  target_link_libraries(blinky_large_example PRIVATE blinky_large blinky_warnings)
+  # The size of a terminal is not of POSIX. macOS hides what is not.
+  target_compile_definitions(blinky_large_example PRIVATE _POSIX_C_SOURCE=200809L _DEFAULT_SOURCE
+    $<$<PLATFORM_ID:Darwin>:_DARWIN_C_SOURCE>)
+  add_test(NAME example_large COMMAND ${CMAKE_COMMAND}
+    -D "PROGRAM=$<TARGET_FILE:blinky_large_example>" -D "FOLDER=${PROJECT_BINARY_DIR}/example_large"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_large.cmake")
+  set_tests_properties(example_large PROPERTIES TIMEOUT 300 ENVIRONMENT "${sanitizer_environment}")
+
   # With the sanitizers the library has names of theirs.
   if(NOT BLK_SANITIZERS)
     add_test(NAME large_symbols COMMAND ${CMAKE_COMMAND} -D "NM=${CMAKE_NM}"

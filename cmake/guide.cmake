@@ -23,7 +23,7 @@ function(blinky_guide_program name page)
 endfunction()
 
 foreach(page IN ITEMS start memory threads frame direction code marks find snippets diff servers typing
-    together vim)
+    together vim large)
   blinky_guide_program(guide_${page} "docs/guide/${page}.md")
   add_test(NAME guide_${page} COMMAND ${CMAKE_COMMAND} -D "PROGRAM=$<TARGET_FILE:guide_${page}>"
     -D "GUIDE=$<TARGET_FILE:guide>" -D "PAGE=${PROJECT_SOURCE_DIR}/docs/guide/${page}.md"

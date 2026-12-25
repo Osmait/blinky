@@ -1,0 +1,77 @@
+# Drives the example of large files without a terminal: keys go in from a file, and the saved file
+# or the last screen has to be the one expected. The file has 3 MB, three times its window.
+#
+# Usage: cmake -D PROGRAM=blinky_large_example -D FOLDER=dir -P cmake/check_large.cmake
+cmake_minimum_required(VERSION 3.25)
+string(ASCII 27 escape)
+string(ASCII 2 mark)
+string(ASCII 6 find)
+string(ASCII 7 go)
+string(ASCII 11 delete)
+string(ASCII 13 enter)
+string(ASCII 17 quit)
+string(ASCII 19 save)
+string(ASCII 25 redo)
+string(ASCII 26 undo)
+set(file "${FOLDER}/large.txt")
+string(REPEAT "a line of the start\n" 75000 start) # 20 bytes each one.
+string(REPEAT "a line of the end..\n" 75000 end)
+
+function(drive name text keys expected)
+  file(WRITE "${file}" "${text}")
+  file(WRITE "${file}.keys" "${keys}")
+  execute_process(COMMAND "${PROGRAM}" "${file}" INPUT_FILE "${file}.keys"
+    OUTPUT_VARIABLE output ERROR_VARIABLE output RESULT_VARIABLE result TIMEOUT 40)
+  if(NOT result EQUAL 0)
+    message(FATAL_ERROR "${name}: the example answered ${result}\n${output}")
+  endif()
+  file(SHA256 "${file}" saved)
+  string(SHA256 wanted "${expected}")
+  if(NOT saved STREQUAL wanted)
+    file(SIZE "${file}" bytes)
+    message(FATAL_ERROR "${name}: another text was saved, of ${bytes} bytes")
+  endif()
+  if(EXISTS "${file}.saving")
+    message(FATAL_ERROR "${name}: the file of saving is still there")
+  endif()
+endfunction()
+
+function(show name text keys expected)
+  file(WRITE "${file}" "${text}")
+  file(WRITE "${file}.keys" "${keys}")
+  execute_process(COMMAND "${PROGRAM}" --show 60x5 "${file}" INPUT_FILE "${file}.keys"
+    OUTPUT_VARIABLE screen ERROR_VARIABLE screen RESULT_VARIABLE result TIMEOUT 40)
+  if(NOT result EQUAL 0)
+    message(FATAL_ERROR "${name}: the example answered ${result}\n${screen}")
+  endif()
+  string(REGEX REPLACE " +\n" "\n" screen "${screen}")
+  if(NOT screen STREQUAL expected)
+    message(FATAL_ERROR "${name}: the screen has\n${screen}\ninstead of\n${expected}")
+  endif()
+endfunction()
+
+file(MAKE_DIRECTORY "${FOLDER}")
+set(middle "here is the needle\n")
+drive(typing "${start}${middle}${end}"
+  "one ${escape}[1;5Ftwo${find}needle${enter}pin${save}${quit}"
+  "one ${start}here is the pin\n${end}two")
+drive(undo "${start}${middle}${end}"
+  "one ${escape}[1;5Ftwo${undo}${undo}${redo}${save}${quit}" "one ${start}${middle}${end}")
+# From the line of the needle to the end, which is half of the file.
+drive(deleting "${start}${middle}${end}"
+  "${go}75001${enter}${mark}${escape}[1;5F${delete}${save}${quit}" "${start}")
+drive(going_on "${start}${middle}${end}"
+  "a${save}${find}needle${enter}pin${save}${undo}${save}${quit}" "a${start}${middle}${end}")
+# With something that is not saved it asks once more.
+drive(leaving "${start}" "a${quit}${quit}" "${start}")
+
+show(line "${start}${middle}${end}" "${go}75001${enter}"
+  "       74999 a line of the start\n       75000 a line of the start\n       75001 here is the needle
+       75002 a line of the end..\n1500000 of 3000019 bytes, 150002 lines\n")
+show(part "${start}${middle}${end}" "${go}100%${enter}"
+  "      149999 a line of the end..\n      150000 a line of the end..\n      150001 a line of the end..
+      150002\n3000000 of 3000019 bytes, 150002 lines\n")
+show(nothing "${start}" "${find}needle${enter}"
+  "           1 a line of the start\n           2 a line of the start\n           3 a line of the start
+           4 a line of the start\nIt is not in the file\n")
+file(REMOVE "${file}" "${file}.keys")

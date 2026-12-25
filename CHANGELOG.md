@@ -24,6 +24,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **New library**, unstable: `blinky_together`, for several people in one document. It joins what they write, whatever comes
   late or in another order, with undo of only one's own and the cursors of the others. `docs/guide/together.md` shows it. The
   core has the door that it uses: `blk_document_author_set` and `BLK_COMMAND_OF_OTHERS`.
+- **New library**, unstable: `blinky_large`, for files larger than memory. It keeps an ordinary document over a window of the
+  file, and it edits, undoes, saves, finds, replaces and deletes in all of it, with places of 64 bits. A log may grow while
+  it is open. `docs/guide/large.md` shows it, with what is only of the window, and `examples/large.c` uses it in a terminal.
 - LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
   with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
   protocol does not have comes to the app.

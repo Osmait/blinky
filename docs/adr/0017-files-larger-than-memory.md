@@ -57,6 +57,17 @@ runs before and after with the instructions counted.
 
 Steps 1 to 6 are what a person needs to read a log and to change something in it. The rest can wait.
 
+### What was written
+
+Steps 1 to 8, on December 25, 2026. Step 9 waits. What is not as the table says:
+
+- `BLK_DOCUMENT_REFUSES_UNDO` is the option of a document that turns its undo off. It is all that changed in the core.
+- Finding is of a text and not of a pattern: by parts, what a pattern matches would depend on where the cuts are.
+- A page that ends with a `\r` alone, before one that was edited or deleted, is saved with a `\n` more. Without it both
+  lines would be one.
+- Bytes that come at the end of a file whose end was edited, or deleted, start a line break of their own: a `\n` there does
+  not join the `\r` that was before.
+
 ## Consequences
 
 - Who does not use it does not link it. Steps 1 to 8 change nothing of the core, if step 5 needs no more than it says.

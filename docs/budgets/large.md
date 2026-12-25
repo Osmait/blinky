@@ -1,9 +1,10 @@
 # Sketch: files larger than memory
 
-Status: a design with its experiment. Nothing of this is in the code yet. Record 0017 says what was chosen and what was
-not. The numbers are of December 25, 2026, with a log of 10,000,000,020 bytes and 101,766,095 lines in a SATA disk (some
-365 MiB/s that day), in a computer that other programs were using, and with 4 GiB of memory for the program and the
-pages of the file that the system keeps for it.
+Status: the window is written, in `modules/large/` (steps 1 to 8 of record 0017). The borrowed text is still a design.
+"What came out" has the numbers of the code. The ones of "Measures" are of the experiment that was done before, on December
+25, 2026, with a log of 10,000,000,020 bytes and 101,766,095 lines in a SATA disk (some 365 MiB/s that day), in a computer
+that other programs were using, and with 4 GiB of memory for the program and the pages of the file that the system keeps
+for it.
 
 ## How others do it
 
@@ -30,18 +31,18 @@ borrowed text adds a mark to the blocks, and that has to be measured when it is 
 | What | How much | Who |
 | --- | --- | --- |
 | The bytes of the file | Nothing. The app reads them when `blk_large` asks, with a function that it gives | The app |
-| Pages: where each one is, its bytes, its lines | 24 bytes for each 256 KiB: 0.9 MiB with 10 GB. With 1 TiB, pages of 1 MiB: 24 MiB | `blk_large` |
-| The document of the window | With a window of 1 MiB, 12 MiB reserved. The program with its editor and its view, 24 MiB. With 4 MiB, 21 and 37 | `blk_large` |
-| Room to read | One page | `blk_large` |
-| Pages with edits, once the window goes away from them | Their text, up to a limit of the app | `blk_large` |
-| Undo of the whole file | 32 bytes for each edit and the text that it took out and put, in a ring with a limit | `blk_large` |
+| Pages: where each one is, its bytes, its lines, its sum | 24 bytes for each 64 KiB, and for each page of up to 1 MiB once there are 262,144: 6 MiB for 16 GiB, 24 MiB for 1 TiB | `blk_large` |
+| The document of the window | With a window of 1 MiB, some 12 MiB. The window is 1 MiB up to 64 GiB, and up to 4 MiB with 256 GiB | `blk_large` |
+| Room to read | Two pages, and their text, which may be three times as long if it is not UTF-8 | `blk_large` |
+| Pages with edits, once the window goes away from them | Their text, in blocks: 16 MiB, or 64 pages if they are longer. An edit takes all of its page | `blk_large` |
+| Undo of the whole file | 24 bytes for each edit, and the text that it took out and put, in two rings: 8 MiB of text and 131,072 edits | `blk_large` |
+| Finding | Some 3 MiB, for a small document of its own. Only for who finds | `blk_large_find` |
 
-All is reserved when it is created. The numbers of the window were measured, for the whole program. The ones of the pages, of
-the edits and of the undo are only what their structs would take.
+All is reserved when it is created. A page that was deleted whole takes nothing more: it stays in the table with a mark.
 
 ## How it goes
 
-1. **Opening** reads the first 256 KiB and paints. The rest of the window comes after.
+1. **Opening** reads the first pages, of 64 KiB, and paints. The rest of the window comes after.
 2. **Moving** close to the end of the window slides it: some pages enter at one side and others leave at the other, as
    two edits of the document. The view stays where it was: its first row was the same in 160 of 160 slides.
 3. **Jumping** changes all of the text of the window.
@@ -50,6 +51,7 @@ the edits and of the undo are only what their structs would take.
 5. **Undo** moves the window to where the edit was, if it is somewhere else, and does the opposite edit. The undo of the
    document cannot do it, because its places are the ones of the window of that moment.
 6. **Saving** goes over the pages in order, always to another file: the old one is still where the pages are read from.
+   After it the pages are of the new file, and their undo goes on.
 7. **Counting lines** is a function that takes some bytes and answers their sums. Any thread may call it, several at the
    same time, and the app gives the answers back to the object.
 
@@ -59,8 +61,8 @@ in another computer.
 
 ## Measures
 
-The three ways, with the same file. "Mapped" and "read" are a document of 64 bits over all of the file, with a cache of
-64 MiB in the second, and **they have no view**: their first screen is finding 60 lines. "Window" has the real document,
+**These are of the experiment**, that chose the design. The three ways, with the same file. "Mapped" and "read" are a
+document of 64 bits over all of the file, with a cache of 64 MiB in the second, and **they have no view**: their first screen is finding 60 lines. "Window" has the real document,
 editor and view of Blinky, of 1 MiB and 4 MiB, and its times have the frame inside. The first screen, and undo from the
 other end, are one sample each: the four windows took from 3.3 to 5.2 ms to open. "As read" was not run: it is the same
 work.
@@ -152,11 +154,11 @@ document starts: its byte, and its line once it is known.
 
 | What | What the app sees meanwhile |
 | --- | --- |
-| How many lines there are | `lines_known`, and up to which byte. The app may paint a guess, from the bytes and the lines that were counted |
+| How many lines there are | `lines` and `counted_bytes`. The app may paint a guess with both |
 | The number of a line after a jump | That it is not known. The app may leave the margin empty, or count from the start of the window. After the end is read once, the lines that were not counted are only the ones of the middle |
-| Whether it is UTF-8 | Each page says it when it is read. In the window a wrong byte is U+FFFD, and that page cannot be edited unless the app says so, because saving would write U+FFFD |
-| How lines end | What the first window says. A page with edits is saved with that kind, and the others as they were |
-| The end of a match | Find answers `BLK_SEARCH_MORE`, as today, with how far it is. Its count is "at least" until the end |
+| Whether it is UTF-8 | Each page says it when it is read. In the window a wrong byte is U+FFFD, and that page cannot be edited, because saving would write U+FFFD |
+| How lines end | What the first window says. A page with edits is saved with the kind that it had, or with that one if it had several, and the others as they were |
+| Whether there is a match | `blk_large_find_next` answers BLK_OK without one, and `next` says how far it is |
 | The scroll bar | It goes by bytes from the start, and does not jump when lines are known |
 
 ## What such a file does not have
@@ -168,7 +170,7 @@ document starts: its byte, and its line once it is known.
 | An exact bar with lines that wrap | All of the lines have to be measured | The bar goes by bytes, and inside of the window rows are exact |
 | Cursors, or a selection, in two places far from each other | They are places of one document | One selection from a byte to another of the file, to copy it to a function of the app, or to delete it. A step apart |
 | Replacing in all the file, without a limit | What is written stays in memory | Page by page, until the room of the edits ends. Then it says how much is missing |
-| A pattern that matches over many lines | A search goes by parts that overlap | A match of up to 64 KiB. A longer one is not found, and it is said in the guide |
+| Finding a pattern in all the file | A match may be of any length, and a search goes by parts. A pattern would find other things by where the cuts are | A text of up to 4 KiB, also over several lines. A pattern is for the window, with the box of the editor |
 | A line longer than the window | It does not fit | It is seen in parts, and the object says that the first or the last line is cut |
 | A diff, an outline, a language server, tree-sitter | They read everything | Nothing. VS Code does not send its extensions a file of more than 50 MB either |
 | The undo of the editor | Its places are of the window | The one of `blk_large`. It puts one cursor back, and not all |
@@ -188,7 +190,7 @@ The experiment changed a file that was open, in Linux:
 - Before each read the app looks at the size and the time of the file, and tells `blk_large` if it grew, or if it is
   another one. A page that is read again and does not have the lines that it had says so too.
 - If it grew, the pages of the end are added. If it changed, the pages that nobody edited are forgotten and counted
-  again. The undo that needs one of them goes away, and the answer says it. Saving asks the app first.
+  again, and undo is empty.
 - **A borrowed text cannot be protected so.** Its bytes have to stay as they are while the document lives. The guide has
   to say that an app only maps a file that nobody else writes, and that for a log it is better to read it.
 
@@ -197,25 +199,50 @@ The experiment changed a file that was open, in Linux:
 With a file of 10 GB, on the computer of section 10 of the plan. The times without the disk are with the pages in
 memory.
 
-| What | Goal |
-| --- | --- |
-| Every measure of section 10 with a normal file | No slower: less than 3 % in the instructions, and nothing out of the noise in the times |
-| Memory of everything, with the usual limits and without edits | ≤ 64 MiB |
-| First screen, without the disk | ≤ 5 ms |
-| Jump to a byte, or to a line that is known, without the disk | ≤ 2 ms |
-| A slide with its frame, without the disk | ≤ 1 ms p99 |
-| Key plus frame | The goal of a normal file |
-| Counting lines, in one thread, without the disk | ≥ 4 GiB/s |
-| Searching a literal, without the disk | ≥ 1 GiB/s |
-| Opening 1 GiB that is borrowed, already in memory | ≤ 400 ms, and ≤ 3 % of its size in memory |
-| Allocations after creation | 0 |
+| What | Goal | What came out |
+| --- | --- | --- |
+| Every measure of section 10 with a normal file | No slower: less than 3 % in the instructions, and nothing out of the noise in the times | Met: the instructions of `text_bench` with 10 MiB of code went from 19,888,955,940 to 19,888,803,995. The only change of the core is `BLK_DOCUMENT_REFUSES_UNDO` |
+| Memory of everything, with the usual limits and without edits | ≤ 64 MiB | Met: 23 MiB, and 29 after using it. With 1 TiB, 72 |
+| First screen, without the disk | ≤ 5 ms | Met: 0.4 ms, and 0.7 to create it |
+| Jump to a byte, or to a line that is known, without the disk | ≤ 2 ms | Met: 0.4 ms p50 and 1.2 p99, with its frame |
+| A slide with its frame, without the disk | ≤ 1 ms p99 | Met: 0.05 ms p99 of all the frames of a scroll, 3.1 the longest of 40,000 |
+| Key plus frame | The goal of a normal file | Met: 0.06 ms p50 and 0.09 p99, with its slide |
+| Counting lines, in one thread, without the disk | ≥ 4 GiB/s | **Not met: from 1.9 to 2.9 GiB/s**, with the copy that the app does. There are five passes over each page |
+| Searching a literal, without the disk | ≥ 1 GiB/s | Met: from 1.7 to 2.0 GiB/s once the pages are known. The first time, which counts them too, 1.0 |
+| Opening 1 GiB that is borrowed, already in memory | ≤ 400 ms, and ≤ 3 % of its size in memory | Not written |
+| Allocations after creation | 0 | Met: the model looks at it after every run |
 
-## How it will be checked
+## What came out
+
+The code of `modules/large/`, built with GCC and `-O2`, with a source that makes its bytes when they are asked or that has
+them in memory. Other programs were using the computer, with a load from 11 to 50 for its 12 threads, so the times are not
+the best ones.
+
+| What | 10 GB, or less | 1 TiB |
+| --- | --- | --- |
+| Pages and window | 64 KiB and 1 MiB | 1 MiB and 4 MiB |
+| Creating it, and first screen, with the bytes made | 5 and 7.5 ms | 12 and 19 ms |
+| Memory of the program: open, and after using it | 23 and 29 MiB | 49 and 72 MiB |
+| Jump to a byte with its frame, p50 and p99, with the bytes made | 0.65 and 2.3 ms | 3.7 and 5.3 ms |
+| Key, slide and frame, p50, p99 and maximum | 0.06, 0.09 and 0.5 ms | 0.07, 0.19 and 0.5 ms |
+| A step of undo with its frame, p50 and p99 | 0.02 and 0.3 ms | p99 4 ms: it reads a page of 1 MiB |
+| Deleting half of the file, and undoing it, p50 | 1.7 and 1.4 ms | 19 and 15 ms |
+| Edits far from each other until there is no room | 242 | 64 |
+| Copying all of it, as to save | From 690 to 1,230 MiB/s | |
+| Counting 100,000,001 lines, with 1 thread and 3, with the bytes made | 13.5 and 5.3 s | |
+| Replacing 130,416 matches in 1.5 GB, and undoing it | 0.21 and 0.23 s | |
+
+- After undoing 958 steps, and after doing them again, all the bytes were the same as before.
+- 131,072 edits is all that undo takes in one step with the usual limits. Replacing more stops with
+  `BLK_LIMIT_REACHED`, and goes on after saving.
+- An edit that is undone still takes room: its page is of the file again only after saving.
+
+## How it is checked
 
 - A slow model has the whole file in an array, of some KiB, with pages and windows of a few bytes. Edits, jumps, slides,
-  undo and saving are compared with it, and it feeds a fuzzer.
-- The function that reads, in the tests, answers "not yet", or fewer bytes, or an error, by chance.
+  undo, saving, finding, replacing and deleting are compared with it (`tests/large/model.c`), and it feeds a fuzzer.
+- The function that reads, in the tests, answers "not yet" by chance, and has fewer bytes when the file is cut.
 - The file of the tests changes, grows and is cut between two calls.
-- A source that makes its bytes when they are asked, with 1 TiB and with a place after 2^32 in each operation, also in
-  32 bits.
+- A source that makes its bytes when they are asked, with 1 TiB and with a place after 2^32 in each operation.
+- `examples/large.c` runs with keys from a file, and what it saves is compared.
 - A borrowed text goes through every test of the text, as another way to open the same document.

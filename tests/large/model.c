@@ -780,10 +780,12 @@ void large_model_run(const uint8_t *actions, uint32_t action_count) {
     TEST_CHECK(blk_large_find_create(self.world.large, &self.find) == BLK_OK);
     self.world.waits_every = next_byte(&self) % 16U;
     if (self.world.waits_every == 1) self.world.waits_every = 0;
+    const uint32_t allocations = self.world.memory.allocations;
     while (self.at < self.action_count) {
         model_act(&self);
         model_check(&self);
     }
+    TEST_CHECK(self.world.memory.allocations == allocations);
     TEST_CHECK(blk_large_destroy(self.world.large) == BLK_BUSY);
     TEST_CHECK(blk_large_find_destroy(self.find) == BLK_OK);
     world_close(&self.world);

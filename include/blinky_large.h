@@ -293,7 +293,7 @@ blk_result blk_large_replace(blk_large_find *find, const blk_large_find_options 
 // Counting ----------------------------------------------------------------------------------------
 
 // Nobody knows how many lines a file has until all of it is read. With 10 GB that is as long as the
-// disk takes, and one or two seconds of work. An app asks for pages, reads them and counts them in
+// disk takes, and some four seconds of work. An app asks for pages, reads them and counts them in
 // as many threads as it wants, and gives back what they answer.
 typedef struct blk_large_page {
     uint32_t size;  // sizeof(blk_large_page)
@@ -329,7 +329,7 @@ blk_result blk_large_count(
 // BLK_NOTHING_TO_DO if it is of no use any more, as that page was counted or edited since then.
 blk_result blk_large_counted(blk_large *large, const blk_large_counts *counts);
 
-// **Reads**. The three together for the next `pages`, for an app with one thread: 64 KiB take 10 us
+// **Reads**. The three together for the next `pages`, for an app with one thread: 64 KiB take 25 us
 // when they are in memory. BLK_NOTHING_TO_DO when all of them are counted.
 blk_result blk_large_count_run(blk_large *large, uint32_t pages);
 
