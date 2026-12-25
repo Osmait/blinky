@@ -4,6 +4,7 @@
 #include "blinky.h"
 #include "blinky_large.h"
 #include "large/count.h"
+#include "large/history.h"
 #include "large/pages.h"
 #include "large/places.h"
 #include "large/source.h"
@@ -24,10 +25,17 @@
 static void file_sweep(blk_large *large) {
     uint32_t gone = 0;
     uint32_t slot = 0;
+    bool was_gone = false;
     for (uint32_t index = 0; index < large->pages.count; index += 1) {
-        const bool is_gone = bk_large_page_is(
-            bk_large_pages_at(&large->pages, index), BK_LARGE_GONE);
+        bk_large_page page = *bk_large_pages_at(&large->pages, index);
+        const bool is_gone = bk_large_page_is(&page, BK_LARGE_GONE);
         gone += is_gone ? 1U : 0U;
+        if (was_gone && !is_gone) {
+            // What was just before it went away, and the page that is there now ends its lines.
+            bk_large_page_flags_set(&page, bk_large_page_flags(&page) & ~BK_LARGE_AFTER_CR);
+            bk_large_pages_set(&large->pages, index, &page);
+        }
+        was_gone = is_gone;
         if (slot == large->shown_count || large->shown[slot].index != index) continue;
         BK_ASSERT(!is_gone);
         large->shown[slot].index -= gone;
@@ -163,15 +171,34 @@ static uint64_t file_extend(blk_large *large, uint32_t index, uint64_t more) {
     return taken;
 }
 
+// The page with no text that was put at the end when everything was deleted. After undo it is of no
+// use, and what comes now has to go after the last bytes of the file.
+static void file_added_go(blk_large *large) {
+    const bk_large_pages *pages = &large->pages;
+    const uint32_t last = pages->count - 1U;
+    const bk_large_page page = *bk_large_pages_at(pages, last);
+    if (!bk_large_page_is(&page, BK_LARGE_EDITED) || page.bytes > 0) return;
+    if (bk_large_window_find(large, last) < large->shown_count) return;
+    if (bk_large_pages_live_before(pages, last) == pages->count) return;
+    if (bk_large_undo_has(large, bk_large_page_number(&page))) return;
+    BK_ASSERT(page.where != BK_LARGE_NOWHERE);
+    bk_large_history_cut(&large->history);
+    bk_large_store_free(&large->store, (uint32_t)page.where);
+    bk_large_pages_cut(&large->pages, last);
+}
+
 blk_result bk_large_grow(blk_large *large, uint64_t file_bytes) {
     BK_ASSERT(file_bytes > large->file_bytes);
+    file_added_go(large);
     bk_large_pages *pages = &large->pages;
     const uint64_t file_before = large->file_bytes;
     const uint32_t count_before = pages->count;
     const uint32_t last = count_before - 1U;
     const uint32_t page_bytes = large->limits.page_bytes;
     const bk_large_page page_before = *bk_large_pages_at(pages, last);
-    const bool is_apart = bk_large_page_is(&page_before, NOT_OF_FILE | BK_LARGE_PLUS);
+    // The last bytes of the file may be the ones that an edited page had.
+    const bool is_apart = bk_large_page_is(&page_before, NOT_OF_FILE | BK_LARGE_PLUS) ||
+                          page_before.where + page_before.bytes != file_before;
     uint64_t left = file_bytes - file_before;
     if ((left / page_bytes) + 1U > pages->count_max - pages->count) return BLK_LIMIT_REACHED;
     if (!is_apart) left -= file_extend(large, last, left);
@@ -211,37 +238,57 @@ static void file_page_forget(blk_large *large, uint32_t index, uint64_t file_byt
     bk_large_page page = *bk_large_pages_at(&large->pages, index);
     BK_ASSERT(!bk_large_page_is(&page, NOT_OF_FILE));
     uint64_t end = page.where + bk_large_page_file_bytes(&page);
-    if (index == 0) page.where = 0;
+    // The first one starts after the mark, that may not be there now. If it starts later, what was
+    // before it was deleted.
+    const bool is_start = index == 0 && page.where <= MARK_BYTES;
+    if (is_start) page.where = 0;
     if (end > file_bytes) end = file_bytes;
-    const bool is_out = page.where >= file_bytes && index > 0;
+    const bool is_out = page.where >= file_bytes && !is_start;
     page.bytes = is_out ? 0U : (uint32_t)(end - page.where);
     page.breaks = 0;
     page.sum = 0;
-    // Its start was moved to the one of a letter, and that one may be another now. It moves again,
-    // but not after a text that was edited.
-    const bool is_after_edited = index > 0 &&
-                                 bk_large_page_is(
-                                     bk_large_pages_at(&large->pages, index - 1U), BK_LARGE_EDITED);
-    const uint32_t settled = is_after_edited ? BK_LARGE_SETTLED : 0U;
-    bk_large_page_flags_set(&page, is_out ? BK_LARGE_GONE : settled);
+    // Its start was moved to the one of a letter, and that one may be another now. It moves again.
+    bk_large_page_flags_set(&page, is_out ? BK_LARGE_GONE : 0U);
     bk_large_pages_set(&large->pages, index, &page);
+}
+
+// Whether the start of some pages stays where it is. What is before them may not be what the file
+// has there. And if they are the first ones, a mark may not fit in them, with others after them.
+static bool file_run_is_settled(
+    const blk_large *large, uint32_t first, uint32_t last, uint64_t bytes) {
+    const bk_large_pages *pages = &large->pages;
+    BK_ASSERT(first <= last);
+    BK_ASSERT(last < pages->count);
+    if (first > 0) return true;
+    if (bytes >= MARK_BYTES) return false;
+    for (uint32_t index = last + 1U; index < pages->count; index += 1) {
+        if (!bk_large_page_is(bk_large_pages_at(pages, index), BK_LARGE_GONE)) return true;
+    }
+    return false;
 }
 
 // Some pages that nobody knows, one after the other in the file, share its bytes again: a page of a
 // few bytes has no room to move its start, and joining one with another has no end.
 static void file_run_share(blk_large *large, uint32_t first, uint32_t last, uint64_t bytes) {
     const uint32_t count = last - first + 1U;
-    uint64_t each = (bytes + count - 1U) / count;
-    if (each < large->limits.page_bytes) each = large->limits.page_bytes;
-    BK_ASSERT(each <= bk_large_raw_max(large->limits.page_bytes));
+    const uint32_t page_bytes = large->limits.page_bytes;
+    // The usual ones, with the last ones empty. If they do not fit, all have the same: a page that
+    // takes more than that would be longer each time that the file is another one.
+    const bool is_usual = bytes <= (uint64_t)count * page_bytes;
+    const uint64_t each = is_usual ? page_bytes : bytes / count;
+    const uint32_t longer = is_usual ? 0U : (uint32_t)(bytes % count);
+    BK_ASSERT(each + (longer > 0 ? 1U : 0U) <= bk_large_raw_max(page_bytes));
     uint64_t where = bk_large_pages_at(&large->pages, first)->where;
     uint64_t left = bytes;
     for (uint32_t index = first; index <= last; index += 1) {
         bk_large_page page = *bk_large_pages_at(&large->pages, index);
         page.where = where;
-        page.bytes = (uint32_t)(left < each + SHORT_BYTES ? left : each);
-        const bool is_first = index == first;
-        if (!is_first) bk_large_page_flags_set(&page, page.bytes == 0 ? BK_LARGE_GONE : 0U);
+        const uint64_t own = each + (index - first < longer ? 1U : 0U);
+        const bool is_tail = is_usual && left < each + SHORT_BYTES;
+        page.bytes = (uint32_t)(is_tail || left < own ? left : own);
+        uint32_t flags = file_run_is_settled(large, first, last, bytes) ? BK_LARGE_SETTLED : 0U;
+        if (index > first) flags = page.bytes == 0 ? BK_LARGE_GONE : 0U;
+        bk_large_page_flags_set(&page, flags);
         bk_large_pages_set(&large->pages, index, &page);
         where += page.bytes;
         left -= page.bytes;
@@ -272,6 +319,20 @@ static void file_share(blk_large *large) {
     }
 }
 
+// If all that is left was deleted, a page with no text stays.
+static void file_keep_one(blk_large *large) {
+    const bk_large_pages *pages = &large->pages;
+    for (uint32_t index = 0; index < pages->count; index += 1) {
+        if (!bk_large_page_is(bk_large_pages_at(pages, index), BK_LARGE_GONE)) return;
+    }
+    bk_large_page page = {
+        .where = BK_LARGE_BLOCK_NONE,
+        .number_and_flags = bk_large_pages_at(pages, 0)->number_and_flags,
+    };
+    bk_large_page_flags_set(&page, BK_LARGE_KNOWN | BK_LARGE_SETTLED | BK_LARGE_EDITED);
+    bk_large_pages_set(&large->pages, 0, &page);
+}
+
 blk_result bk_large_replace(blk_large *large, uint64_t file_bytes) {
     const uint32_t page_bytes = large->limits.page_bytes;
     const uint64_t more = file_bytes > large->file_bytes ? file_bytes - large->file_bytes : 0U;
@@ -285,10 +346,11 @@ blk_result bk_large_replace(blk_large *large, uint64_t file_bytes) {
         if (!bk_large_page_is(page, NOT_OF_FILE)) file_page_forget(large, index, file_bytes);
     }
     file_share(large);
+    file_keep_one(large);
+    large->has_mark = large->has_mark &&
+                      bk_large_page_is(bk_large_pages_at(&large->pages, 0), NOT_OF_FILE);
     file_sweep(large);
     bk_large_pages_number(&large->pages);
-    large->has_mark = large->has_mark &&
-                      bk_large_page_is(bk_large_pages_at(&large->pages, 0), BK_LARGE_EDITED);
     if (file_bytes < large->file_bytes) large->file_bytes = file_bytes;
     large->file_age += 1U;
     large->edits += 1U;

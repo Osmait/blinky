@@ -26,6 +26,7 @@ BK_APP_STRUCT(large_counts, to, 40)
 BK_APP_STRUCT(large_find_options, reserved, 56)
 BK_APP_STRUCT(large_found, reserved, 40)
 BK_APP_STRUCT(large_replaced, reserved, 40)
+BK_APP_STRUCT(large_erased, reserved, 32)
 
 /// A page whose text is in the document. They are one after the other in it, and in the file.
 typedef struct bk_large_shown {

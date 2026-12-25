@@ -91,6 +91,85 @@ static void places_over_32_bits(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+static void copy_is(blk_large *large, uint64_t byte, const char *expected) {
+    char copy[64];
+    uint64_t copied = 0;
+    const uint64_t bytes = strlen(expected);
+    TEST_CHECK(blk_large_copy(large, byte, (uint8_t *)copy, bytes, &copied) == BLK_OK);
+    TEST_CHECK(copied == bytes);
+    TEST_CHECK(memcmp(copy, expected, (size_t)bytes) == 0);
+}
+
+static void an_edit_over_32_bits(void) {
+    app_memory memory = {.allocations = 0};
+    made_file file;
+    blk_large *large = made_open(&memory, &file, TERA);
+    const uint64_t byte = 5000000000U * LINE_BYTES;
+    uint64_t place = 0;
+    TEST_CHECK(blk_large_show(large, byte, &place) == BLK_OK);
+    const blk_edit edit = {
+        .start = place, .end = place + 20U, .text = (const uint8_t *)"other", .text_bytes = 5};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(blk_large_document(large), &command, NULL) == BLK_OK);
+    TEST_CHECK(blk_large_edited(large, 0) == BLK_OK);
+    copy_is(large, byte, "other ...");
+    // What comes after it is 15 bytes before.
+    copy_is(large, byte + LINE_BYTES - 15U, "00000000005000000001 ");
+    copy_is(large, TERA - 40U - 15U, "........................................");
+    // From far away, undo goes there.
+    TEST_CHECK(blk_large_show(large, 0, &place) == BLK_OK);
+    blk_large_undone undone = {.size = sizeof(undone)};
+    TEST_CHECK(blk_large_undo(large, 0, &undone) == BLK_OK);
+    TEST_CHECK(number_at(large, undone.start) == 5000000000U);
+    copy_is(large, byte, "00000000005000000000 ");
+    TEST_CHECK(blk_large_destroy(large) == BLK_OK);
+}
+
+static void deleting_over_32_bits(void) {
+    app_memory memory = {.allocations = 0};
+    made_file file;
+    blk_large *large = made_open(&memory, &file, TERA);
+    const uint64_t start = 50U * (uint64_t)LINE_BYTES;
+    blk_large_erased erased = {
+        .size = sizeof(erased), .start = start, .end = 10000000000U * LINE_BYTES};
+    blk_result result = BLK_OK;
+    while (result == BLK_OK) result = blk_large_erase(large, &erased);
+    TEST_CHECK(result == BLK_NOTHING_TO_DO);
+    TEST_CHECK(erased.start == start && erased.end == start);
+    copy_is(large, start - LINE_BYTES, "00000000000000000049 ");
+    copy_is(large, start, "00000000010000000000 ");
+    blk_large_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_large_info_get(large, &info) == BLK_OK);
+    TEST_CHECK(info.bytes == TERA - ((10000000000U - 50U) * (uint64_t)LINE_BYTES));
+    blk_large_undone undone = {.size = sizeof(undone), .is_more = 1};
+    while (undone.is_more != 0) TEST_CHECK(blk_large_undo(large, 0, &undone) == BLK_OK);
+    TEST_CHECK(blk_large_info_get(large, &info) == BLK_OK);
+    TEST_CHECK(info.bytes == TERA);
+    TEST_CHECK(info.can_undo == 0);
+    copy_is(large, 5000000000U * LINE_BYTES, "00000000005000000000 ");
+    TEST_CHECK(blk_large_destroy(large) == BLK_OK);
+}
+
+static void finding_over_32_bits(void) {
+    app_memory memory = {.allocations = 0};
+    made_file file;
+    blk_large *large = made_open(&memory, &file, TERA);
+    blk_large_find *find = NULL;
+    TEST_CHECK(blk_large_find_create(large, &find) == BLK_OK);
+    const blk_large_find_options options = {
+        .size = sizeof(options),
+        .pattern = (const uint8_t *)"5000000321 ",
+        .pattern_bytes = 11,
+        .from = 5000000000U * LINE_BYTES,
+    };
+    blk_large_found found = {.size = sizeof(found)};
+    TEST_CHECK(blk_large_find_next(find, &options, &found) == BLK_OK);
+    TEST_CHECK(found.start == (5000000321U * LINE_BYTES) + 10U);
+    TEST_CHECK(found.end == found.start + 11U);
+    TEST_CHECK(blk_large_find_destroy(find) == BLK_OK);
+    TEST_CHECK(blk_large_destroy(large) == BLK_OK);
+}
+
 static void what_an_app_does_wrong(void) {
     app_memory memory = {.allocations = 0};
     made_file file = {.bytes = 1000};
@@ -162,6 +241,9 @@ static void it_waits_for_who_uses_its_document(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(places_over_32_bits),
+        TEST_CASE(an_edit_over_32_bits),
+        TEST_CASE(deleting_over_32_bits),
+        TEST_CASE(finding_over_32_bits),
         TEST_CASE(what_an_app_does_wrong),
         TEST_CASE(it_waits_for_who_uses_its_document),
     };

@@ -6,6 +6,7 @@
 #include "blinky_large.h"
 #include "large/count.h"
 #include "large/follow.h"
+#include "large/gone.h"
 #include "large/history.h"
 #include "large/pages.h"
 #include "large/store.h"
@@ -68,6 +69,18 @@ static bool undo_has_gone(const bk_large_history *history) {
     return false;
 }
 
+bool bk_large_undo_has(const blk_large *large, uint32_t number) {
+    const bk_large_history *history = &large->history;
+    BK_ASSERT(history->done <= history->count);
+    for (uint32_t index = 0; index < history->done; index += 1) {
+        const bk_large_record *record = bk_large_history_at(history, index);
+        const bool is_gone = (record->flags & BK_LARGE_RECORD_GONE) != 0;
+        const uint32_t last = is_gone ? record->at : record->number;
+        if (record->number <= number && number <= last) return true;
+    }
+    return false;
+}
+
 void bk_large_undo_forget_gone(blk_large *large) {
     BK_ASSERT(large->history.done <= large->history.count);
     while (undo_has_gone(&large->history)) {
@@ -103,8 +116,29 @@ static undo_where undo_find(const blk_large *large, uint32_t number, uint32_t at
     return where;
 }
 
+// The pages that went away whole come back, or go away again.
+static blk_result undo_gone(
+    blk_large *large, const bk_large_record *record, bool is_redo, bk_large_undone *undone) {
+    const bk_large_pages *pages = &large->pages;
+    const uint32_t first = bk_large_pages_from(pages, record->number);
+    const uint32_t end = record->at + 1U == BK_LARGE_NUMBERS_MAX
+                             ? pages->count
+                             : bk_large_pages_from(pages, record->at + 1U);
+    BK_ASSERT(first < end);
+    *undone = (bk_large_undone){.start = 0};
+    if (!is_redo) return bk_large_gone_unset(large, first, end - 1U);
+    const blk_result result = bk_large_gone_set(large, first, end - 1U);
+    if (result != BLK_OK) return result;
+    if (large->shown[0].index < first) undone->start = large->shown[0].text_bytes;
+    undone->end = undone->start;
+    return BLK_OK;
+}
+
 static blk_result undo_one(
     blk_large *large, const bk_large_record *record, bool is_redo, bk_large_undone *undone) {
+    if ((record->flags & BK_LARGE_RECORD_GONE) != 0) {
+        return undo_gone(large, record, is_redo, undone);
+    }
     const uint32_t taken = is_redo ? record->old_bytes : record->new_bytes;
     const uint32_t given = is_redo ? record->new_bytes : record->old_bytes;
     const uint32_t text_at = record->text_at + (is_redo ? record->old_bytes : 0U);

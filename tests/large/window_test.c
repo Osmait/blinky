@@ -9,17 +9,33 @@
 #include <string.h>
 
 #define ACTION_COUNT 2048U
-#define SEED_COUNT 100U
+#define SEED_COUNT 25U // In each of the four cases, which run at the same time.
 
-static void random_actions_equal_the_model(void) {
+static void random_actions(uint32_t first) {
     static uint8_t actions[ACTION_COUNT];
-    for (uint32_t seed = 0; seed < SEED_COUNT; seed += 1) {
+    for (uint32_t seed = first; seed < first + SEED_COUNT; seed += 1) {
         test_random random = {.state = seed};
         for (uint32_t index = 0; index < ACTION_COUNT; index += 1) {
             actions[index] = (uint8_t)test_random_next(&random);
         }
         large_model_run(actions, ACTION_COUNT);
     }
+}
+
+static void random_actions_equal_the_model(void) {
+    random_actions(0);
+}
+
+static void more_actions_equal_the_model(void) {
+    random_actions(SEED_COUNT);
+}
+
+static void other_actions_equal_the_model(void) {
+    random_actions(2U * SEED_COUNT);
+}
+
+static void the_last_actions_equal_the_model(void) {
+    random_actions(3U * SEED_COUNT);
 }
 
 static void file_set(world *self, const char *line, uint32_t count) {
@@ -80,6 +96,9 @@ static void a_page_with_other_bytes(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_actions_equal_the_model),
+        TEST_CASE(more_actions_equal_the_model),
+        TEST_CASE(other_actions_equal_the_model),
+        TEST_CASE(the_last_actions_equal_the_model),
         TEST_CASE(a_screen_as_large_as_the_window),
         TEST_CASE(a_file_that_is_shorter),
         TEST_CASE(a_page_with_other_bytes),

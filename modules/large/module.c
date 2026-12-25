@@ -8,6 +8,7 @@
 #include "blinky.h"
 #include "large/copy.h"
 #include "large/count.h"
+#include "large/erase.h"
 #include "large/file.h"
 #include "large/follow.h"
 #include "large/open.h"
@@ -44,6 +45,8 @@
 
 // In `next` of a page: its number, and its order in the ones with that number.
 #define ORDER_BITS 32U
+
+#define ERASE_PARTS 32U // In each call. One is a page, or all the ones that go away whole.
 
 #define PAGE_IS_SETTLED 1U
 #define PAGE_END_IS_SETTLED 2U
@@ -294,6 +297,28 @@ blk_result blk_large_undo(blk_large *large, uint32_t is_redo, blk_large_undone *
     };
     bk_app_large_undone_write(undone, &own);
     return BLK_OK;
+}
+
+blk_result blk_large_erase(blk_large *large, blk_large_erased *erased) {
+    BK_ASSERT(large != NULL);
+    BK_ASSERT(erased != NULL);
+    blk_large_erased own;
+    blk_result result = bk_app_large_erased_read(&own, erased);
+    if (result == BLK_OK) result = bk_large_follow_ready(large);
+    if (result == BLK_OK) result = bk_large_head(large);
+    if (result != BLK_OK) return result;
+    const uint64_t bytes = bk_large_pages_before(&large->pages, large->pages.count).bytes;
+    if (own.start > own.end || own.end > bytes) return BLK_INVALID;
+    bk_large_erased inside = {
+        .start = own.start, .end = own.end, .has_changed = own.has_changed != 0};
+    for (uint32_t part = 0; result == BLK_OK && part < ERASE_PARTS; part += 1) {
+        result = bk_large_erase(large, &inside);
+    }
+    own.start = inside.start;
+    own.end = inside.end;
+    own.has_changed = inside.has_changed ? 1U : 0U;
+    bk_app_large_erased_write(erased, &own);
+    return result;
 }
 
 // Saving ------------------------------------------------------------------------------------------

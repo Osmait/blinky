@@ -214,8 +214,7 @@ static blk_result window_leave(blk_large *large, bool is_end) {
     return BLK_OK;
 }
 
-// The pages that are not from one to another go out.
-static blk_result window_only(blk_large *large, uint32_t first, uint32_t last) {
+blk_result bk_large_window_only(blk_large *large, uint32_t first, uint32_t last) {
     blk_result result = BLK_OK;
     BK_ASSERT(bk_large_window_find(large, first) < large->shown_count);
     while (result == BLK_OK && large->shown[0].index < first) result = window_leave(large, false);
@@ -288,8 +287,9 @@ blk_result bk_large_window_reach(
     const bool is_there = bk_large_window_find(large, last) < large->shown_count;
     // With the others there might be no room for all of these. The ones that are read stay, so an
     // app that has to call again for each page that it reads gets there.
-    if (!has_room || !is_there) result = window_only(large, first, last);
+    if (!has_room || !is_there) result = bk_large_window_only(large, first, last);
     for (uint32_t index = first + 1U; result == BLK_OK && index <= last; index += 1) {
+        if (bk_large_page_is(bk_large_pages_at(&large->pages, index), BK_LARGE_GONE)) continue;
         result = window_reach_one(large, index);
     }
     return result;

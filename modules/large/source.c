@@ -76,11 +76,30 @@ static void source_start_set(blk_large *large, uint32_t index, uint64_t where) {
     if (index > 0) source_end_set(large, index - 1U, more);
 }
 
+// Whether the file has something between a page and the next one: what was there was deleted, and
+// then the file was another one.
+static bool source_has_hole(const blk_large *large, uint32_t index) {
+    const bk_large_page *page = bk_large_pages_at(&large->pages, index);
+    const bk_large_page *next = bk_large_pages_at(&large->pages, index + 1U);
+    BK_ASSERT(!bk_large_page_is(page, BK_LARGE_EDITED));
+    BK_ASSERT(!bk_large_page_is(next, BK_LARGE_EDITED));
+    return page->where + bk_large_page_file_bytes(page) != next->where;
+}
+
 // Whether what comes after a page is not what the file has there.
-static bool source_is_before_edited(const blk_large *large, uint32_t index) {
+static bool source_is_end_apart(const blk_large *large, uint32_t index) {
     if (index + 1U == large->pages.count) return false;
-    return bk_large_page_is(
-        bk_large_pages_at(&large->pages, index + 1U), BK_LARGE_EDITED | BK_LARGE_GONE);
+    const bk_large_page *next = bk_large_pages_at(&large->pages, index + 1U);
+    if (bk_large_page_is(next, BK_LARGE_EDITED | BK_LARGE_GONE)) return true;
+    return source_has_hole(large, index);
+}
+
+// The same for what is before it. A text that somebody edited ends without a `\r`.
+static bool source_is_start_apart(const blk_large *large, uint32_t index) {
+    if (index == 0) return false;
+    const bk_large_page *before = bk_large_pages_at(&large->pages, index - 1U);
+    if (bk_large_page_is(before, BK_LARGE_EDITED)) return true;
+    return !bk_large_page_is(before, BK_LARGE_GONE) && source_has_hole(large, index - 1U);
 }
 
 blk_result bk_large_learn(blk_large *large, uint32_t index, const bk_large_counted *counted) {
@@ -96,20 +115,17 @@ blk_result bk_large_learn(blk_large *large, uint32_t index, const bk_large_count
     page.sum = counted->sum;
     uint32_t flags = BK_LARGE_KNOWN | BK_LARGE_SETTLED | (counted->flags & BK_LARGE_OF_BYTES) |
                      (bk_large_page_flags(&page) & BK_LARGE_PLUS);
-    // The text that somebody edited ends without a `\r`.
-    const bool is_after_edited = index > 0 &&
-                                 bk_large_page_is(
-                                     bk_large_pages_at(&large->pages, index - 1U), BK_LARGE_EDITED);
-    if (is_after_edited) flags &= ~BK_LARGE_AFTER_CR;
+    if (source_is_start_apart(large, index)) flags &= ~BK_LARGE_AFTER_CR;
     if ((counted->flags & BK_LARGE_ENDS_CR) != 0 && (flags & BK_LARGE_PLUS) == 0 &&
-        source_is_before_edited(large, index)) {
+        source_is_end_apart(large, index)) {
         flags |= BK_LARGE_PLUS;
         page.bytes += 1U;
     }
     bk_large_page_flags_set(&page, flags);
     bk_large_pages_set(&large->pages, index, &page);
     if (bk_large_page_number(&page) == 0) {
-        large->has_mark = page.where > 0;
+        // If its start was settled, it is not the one of the file, and the mark is known.
+        if (!now.is_settled) large->has_mark = page.where > 0;
         large->has_pairs = (counted->flags & BK_LARGE_MOST_PAIRS) != 0;
     }
     return BLK_OK;

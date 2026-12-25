@@ -91,8 +91,8 @@ static uint32_t history_second(const bk_large_history *history) {
 bool bk_large_history_drop(bk_large_history *history) {
     if (history->count == 0) return false;
     const uint32_t second = history_second(history);
-    BK_ASSERT(second <= history->done);
-    if (second == history->count) return false;
+    BK_ASSERT(second <= history->count);
+    if (second == history->count || second > history->done) return false;
     history->first = history_slot(history, second);
     history->count -= second;
     history->done -= second;

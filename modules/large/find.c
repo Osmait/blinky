@@ -323,21 +323,6 @@ static blk_result find_collect(blk_large_find *find, const bk_large_wanted *want
     return BLK_OK;
 }
 
-// Where a place of the window is in the file. It is the end of a text that was written, so its page
-// is an edited one, and nothing is read.
-static uint64_t find_window_byte(blk_large *large, uint32_t place) {
-    uint32_t slot = 0;
-    bk_large_placed placed = bk_large_placed_of(large, slot);
-    while (place - placed.start > placed.text_bytes) {
-        slot += 1;
-        placed = bk_large_placed_of(large, slot);
-    }
-    uint32_t raw_at = 0;
-    const blk_result result = bk_large_place_raw(large, &placed, place - placed.start, &raw_at);
-    BK_ASSERT(result == BLK_OK);
-    return bk_large_pages_before(&large->pages, placed.index).bytes + raw_at;
-}
-
 static blk_result find_replace(blk_large_find *find, const find_page *page, const find_batch *batch,
     blk_piece text, bk_large_replaced *replaced) {
     blk_large *large = find->large;
@@ -368,7 +353,7 @@ static blk_result find_replace(blk_large_find *find, const find_page *page, cons
     result = bk_large_follow(large, flags);
     if (result != BLK_OK) return result;
     const uint64_t old_end = find->matches[count - 1U].end;
-    replaced->next = find_window_byte(large, (uint32_t)(old_end + new_bytes - old_bytes));
+    replaced->next = bk_large_place_end_byte(large, (uint32_t)(old_end + new_bytes - old_bytes));
     replaced->count += count;
     replaced->has_changed = true;
     return BLK_OK;

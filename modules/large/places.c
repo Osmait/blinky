@@ -116,3 +116,16 @@ blk_result bk_large_place_text(
     BK_ASSERT(*text_at <= page->text_bytes);
     return BLK_OK;
 }
+
+uint64_t bk_large_place_end_byte(blk_large *large, uint32_t place) {
+    uint32_t slot = 0;
+    bk_large_placed placed = bk_large_placed_of(large, slot);
+    while (place - placed.start > placed.text_bytes) {
+        slot += 1;
+        placed = bk_large_placed_of(large, slot);
+    }
+    uint32_t raw_at = 0;
+    const blk_result result = bk_large_place_raw(large, &placed, place - placed.start, &raw_at);
+    BK_ASSERT(result == BLK_OK);
+    return bk_large_pages_before(&large->pages, placed.index).bytes + raw_at;
+}

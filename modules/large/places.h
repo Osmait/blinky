@@ -31,3 +31,7 @@ blk_place bk_large_place_letter(const blk_text *text, uint32_t place);
 
 /// The line of a place of a document, which may be inside of a letter.
 uint32_t bk_large_place_line(const blk_text *text, uint32_t place);
+
+/// Where a place of the window is in the file, being the end of something in an edited page. If it
+/// is between two pages it is the end of the first one, so nothing is read.
+uint64_t bk_large_place_end_byte(blk_large *large, uint32_t place);

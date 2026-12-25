@@ -108,6 +108,20 @@ void bk_large_pages_set(bk_large_pages *pages, uint32_t index, const bk_large_pa
     *own = *page;
 }
 
+void bk_large_pages_break_keep(bk_large_pages *pages, uint32_t index) {
+    bk_large_page page = *bk_large_pages_at(pages, index);
+    if (!bk_large_page_is(&page, BK_LARGE_AFTER_CR)) return;
+    BK_ASSERT(index > 0);
+    bk_large_page before = *bk_large_pages_at(pages, index - 1U);
+    BK_ASSERT(!bk_large_page_is(&before, BK_LARGE_EDITED));
+    BK_ASSERT(!bk_large_page_is(&before, BK_LARGE_PLUS));
+    before.bytes += 1U;
+    bk_large_page_flags_set(&before, bk_large_page_flags(&before) | BK_LARGE_PLUS);
+    bk_large_pages_set(pages, index - 1U, &before);
+    bk_large_page_flags_set(&page, bk_large_page_flags(&page) & ~BK_LARGE_AFTER_CR);
+    bk_large_pages_set(pages, index, &page);
+}
+
 void bk_large_pages_split(bk_large_pages *pages, uint32_t index, uint32_t more) {
     BK_ASSERT(index < pages->count);
     BK_ASSERT(more <= pages->count_max - pages->count);

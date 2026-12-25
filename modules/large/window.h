@@ -39,6 +39,9 @@ blk_result bk_large_window_empty(blk_large *large);
 /// The pages without text go out, and one stays at least. The document does not change.
 void bk_large_window_purge(blk_large *large);
 
+/// Only the pages from one to another stay, and `first` has to be there.
+blk_result bk_large_window_only(blk_large *large, uint32_t first, uint32_t last);
+
 /// **Reads.** The pages from one to another are in the document, and alone if there would be no
 /// room for so many bytes more.
 blk_result bk_large_window_reach(

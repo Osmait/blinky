@@ -79,6 +79,10 @@ const bk_large_page *bk_large_pages_at(const bk_large_pages *pages, uint32_t ind
 /// Changes one. Its number stays.
 void bk_large_pages_set(bk_large_pages *pages, uint32_t index, const bk_large_page *page);
 
+/// What was before a page in the file is not there any more, or the page is not. If the one before
+/// it ends with half of a line break, it keeps it with the other half of its own: BK_LARGE_PLUS.
+void bk_large_pages_break_keep(bk_large_pages *pages, uint32_t index);
+
 /// Puts some copies of a page after it. The caller changes them later.
 void bk_large_pages_split(bk_large_pages *pages, uint32_t index, uint32_t more);
 

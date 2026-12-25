@@ -175,6 +175,26 @@ typedef struct blk_large_undone {
 // be half done, and the next call goes on with it.
 blk_result blk_large_undo(blk_large *large, uint32_t is_redo, blk_large_undone *undone);
 
+typedef struct blk_large_erased {
+    uint32_t size;        // sizeof(blk_large_erased)
+    uint32_t has_changed; // There is a step of undo.
+    uint64_t start;       // Bytes of the file: the app says them, and here is what is left.
+    uint64_t end;
+    uint64_t reserved;
+} blk_large_erased;
+
+// **Reads**. Deletes from a byte to another one, for a selection that is longer than the window.
+// The app writes both and zeros in the rest, and gives the same struct again until it is
+// BLK_NOTHING_TO_DO: then both are where the text was, and `blk_large_show` goes there. All of it
+// is one step of undo. To write something in its place, it edits after that with
+// BLK_LARGE_CONTINUES.
+//
+// Pages that go away whole are not read, so 10 GB take some milliseconds, and nothing of them stays
+// in memory. Undo brings them back until the file is saved. BLK_LARGE_NOT_UTF8, before anything is
+// done, if one of the ends is in the middle of such a page. After BLK_LIMIT_REACHED, what was done
+// stays and may be undone.
+blk_result blk_large_erase(blk_large *large, blk_large_erased *erased);
+
 // Saving ------------------------------------------------------------------------------------------
 
 // **Reads**. Copies the bytes of the file from any one on, as they would be saved now: to save it,

@@ -116,7 +116,8 @@ static void model_place_check(model *self, uint64_t place) {
 // The file as it would be saved, by parts of any size.
 static void model_save(model *self) {
     static uint8_t saved[WORLD_TEXT_MAX];
-    const uint32_t part = 1U + next_number(self, 300);
+    // Each call finds its page again, so a long file goes by longer parts.
+    const uint32_t part = 1U + next_number(self, 300) + (self->text_bytes / 16U);
     const uint32_t waits = self->world.waits;
     self->world.waits = 0;
     uint32_t bytes = 0;
@@ -663,8 +664,51 @@ static void act_replace_all(model *self) {
     if (replaced.has_changed == 0) self->steps_count -= 1;
 }
 
+// Deletes from a byte to another one, which may be in the middle of a letter.
+static void act_erase(model *self) {
+    if (next_byte(self) % 2U != 0) return;
+    uint32_t start = next_number(self, self->saved_bytes + 1U);
+    uint32_t end = next_byte(self) % 4U == 0 ? self->saved_bytes : start + next_number(self, 1200);
+    if (next_byte(self) % 16U == 0) start = 0;
+    if (end > self->saved_bytes) end = self->saved_bytes;
+    while (start > 0 && ((self->saved[start] & 0xC0U) == 0x80U || self->saved[start] == '\n')) {
+        start -= 1;
+    }
+    while (end > start && end < self->saved_bytes &&
+           ((self->saved[end] & 0xC0U) == 0x80U || self->saved[end] == '\n')) {
+        end -= 1;
+    }
+    const uint32_t from = text_at_byte(self, start);
+    const uint32_t to = text_at_byte(self, end);
+    const uint32_t waits_every = self->world.waits_every;
+    blk_large_erased erased = {.size = sizeof(erased), .start = start, .end = end};
+    step_push(self);
+    blk_result result = BLK_OK;
+    uint32_t rounds = 0;
+    while (result == BLK_OK || result == BLK_LARGE_WAITS) {
+        result = blk_large_erase(self->world.large, &erased);
+        rounds_check(self, &rounds);
+    }
+    self->world.waits_every = waits_every;
+    if (erased.has_changed == 0) self->steps_count -= 1;
+    self->is_shown = self->is_shown || erased.has_changed != 0;
+    if (result != BLK_NOTHING_TO_DO) {
+        TEST_CHECK(result == BLK_LIMIT_REACHED || result == BLK_LARGE_NOT_UTF8);
+        // Something at an end that cannot be edited is seen before anything is done.
+        TEST_CHECK(result == BLK_LIMIT_REACHED || erased.has_changed == 0);
+        model_save(self);
+        self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
+        return;
+    }
+    memmove(&self->text[from], &self->text[to], self->text_bytes - to);
+    self->text_bytes -= to - from;
+    model_saved_check(self);
+    TEST_CHECK(erased.start == erased.end);
+    TEST_CHECK(text_at_byte(self, erased.start) == from);
+}
+
 static void model_act(model *self) {
-    switch (next_byte(self) % 24U) {
+    switch (next_byte(self) % 27U) {
     case 0:
     case 1:
         act_show(self);
@@ -708,6 +752,10 @@ static void model_act(model *self) {
         break;
     case 19:
         act_replace_all(self);
+        break;
+    case 20:
+    case 21:
+        act_erase(self);
         break;
     default: {
         const uint64_t end = document_end(self);

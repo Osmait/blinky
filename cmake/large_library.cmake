@@ -3,10 +3,12 @@ set(large_sources
   modules/large/compare.c
   modules/large/copy.c
   modules/large/count.c
+  modules/large/erase.c
   modules/large/file.c
   modules/large/find.c
   modules/large/find_module.c
   modules/large/follow.c
+  modules/large/gone.c
   modules/large/history.c
   modules/large/module.c
   modules/large/open.c

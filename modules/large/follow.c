@@ -289,15 +289,7 @@ static uint32_t follow_breaks(const blk_large *large, uint32_t start, uint32_t b
 // The pages at both sides stop looking at the bytes that this one had in the file.
 static void follow_sides(blk_large *large, uint32_t index) {
     bk_large_pages *pages = &large->pages;
-    if (bk_large_page_is(bk_large_pages_at(pages, index), BK_LARGE_AFTER_CR)) {
-        BK_ASSERT(index > 0);
-        bk_large_page before = *bk_large_pages_at(pages, index - 1U);
-        BK_ASSERT(!bk_large_page_is(&before, BK_LARGE_EDITED));
-        BK_ASSERT(!bk_large_page_is(&before, BK_LARGE_PLUS));
-        before.bytes += 1U;
-        bk_large_page_flags_set(&before, bk_large_page_flags(&before) | BK_LARGE_PLUS);
-        bk_large_pages_set(pages, index - 1U, &before);
-    }
+    bk_large_pages_break_keep(pages, index);
     if (index + 1U == pages->count) return;
     bk_large_page after = *bk_large_pages_at(pages, index + 1U);
     bk_large_page_flags_set(&after, bk_large_page_flags(&after) & ~BK_LARGE_AFTER_CR);

@@ -23,5 +23,8 @@ bool bk_large_undo_drop(blk_large *large);
 /// Forgets the steps that would bring back pages that went away whole, and the ones before them.
 void bk_large_undo_forget_gone(blk_large *large);
 
+/// Whether undo would change a page with that number, or bring it back.
+bool bk_large_undo_has(const blk_large *large, uint32_t number);
+
 /// Forgets all of them.
 void bk_large_undo_clear(blk_large *large);

@@ -13,6 +13,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_large_test(large_count_test tests/large/count_test.c)
   blinky_large_test(large_edits_test tests/large/edits_test.c tests/large/world.c
     tests/text/app.c)
+  blinky_large_test(large_erase_test tests/large/erase_test.c tests/large/world.c
+    tests/text/app.c)
   blinky_large_test(large_file_test tests/large/file_test.c tests/large/world.c
     tests/text/app.c)
   blinky_large_test(large_find_test tests/large/find_test.c tests/large/world.c
@@ -21,6 +23,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_large_test(large_pages_test tests/large/pages_test.c)
   blinky_large_test(large_window_test tests/large/window_test.c tests/large/model.c
     tests/large/world.c tests/text/app.c)
+  blinky_test_split(large_window_test 4)
 
   # With the sanitizers the library has names of theirs.
   if(NOT BLK_SANITIZERS)
