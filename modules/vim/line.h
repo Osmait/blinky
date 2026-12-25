@@ -15,5 +15,8 @@ bool bk_vim_line_text(bk_vim_window *window, bk_vim_text text);
 /// The command of `d:` is done: the operator takes what is from the old cursor to the new one.
 bool bk_vim_line_held(bk_vim_window *window);
 
+/// A call ends and it still waits: where it starts, in the text that the app may change now.
+void bk_vim_line_held_waits(bk_vim_window *window);
+
 /// Goes back to the mode that was there, and does nothing.
 void bk_vim_line_cancel(bk_vim_window *window);

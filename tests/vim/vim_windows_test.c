@@ -225,6 +225,24 @@ static void the_end_of_an_insert_closes_the_commands_of_the_app(void) {
     vim_world_close(&world);
 }
 
+/// A line that the other window opens moves the one where CTRL-O was, also when undo takes it out.
+static void after_ctrl_o_the_line_goes_with_the_other_window(void) {
+    static const char *const keys[] = {"ggOnew<Esc>", "ggOnew<Esc>u", "ggdd"};
+    static const char *const texts[] = {"new\none\ntwox\nthree", "one\ntwox\nthree", "twox\nthree"};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        vim_world world;
+        open_text(&world, "one\ntwo\nthree");
+        vim_world_split(&world);
+        TEST_CHECK(vim_world_keys(&world, "jA<C-o>") == BLK_OK);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, keys[index]) == BLK_OK);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, "zzx") == BLK_OK);
+        vim_world_check(&world, texts[index], vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
 /// Escape from the app ends what goes on in any window, and each one goes on after it.
 static void an_escape_ends_the_commands_of_the_other_window(void) {
     vim_world world;
@@ -823,6 +841,7 @@ int main(void) {
         TEST_CASE(a_window_sees_all_the_edits_since_its_last_key),
         TEST_CASE(an_edit_of_another_window_is_not_a_click),
         TEST_CASE(a_line_goes_back_in_a_history_that_changed),
+        TEST_CASE(after_ctrl_o_the_line_goes_with_the_other_window),
         TEST_CASE(a_long_line_makes_the_history_shorter),
         TEST_CASE(a_late_answer_shows_where_it_was_asked),
         TEST_CASE(undo_knows_the_changes_of_another_engine),

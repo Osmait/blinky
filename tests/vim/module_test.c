@@ -544,6 +544,68 @@ static void a_command_of_the_app_gets_what_was_typed(void) {
     vim_world_close(&world);
 }
 
+/// A command of the app is the motion of an operator, and the app changes the text before it
+/// answers. The operator still starts at its letter.
+static void an_operator_waits_where_its_letter_goes(void) {
+    static const struct {
+        const char *keys;
+        uint64_t start; // The edit of the app.
+        uint64_t end;
+        const char *text;
+        uint64_t cursor; // Where the app goes then.
+        const char *after;
+        uint64_t at;
+    } cases[] = {
+        {"wd:Go|noh<CR>", 0, 0, "", 8, "one three", 4},
+        {"wd:Go|noh<CR>", 0, 0, "> ", 10, "> one three", 6},
+        {"wd:Go|noh<CR>", 0, 0, "zero\n", 13, "zero\none three", 9},
+        {"wd:Go|noh<CR>", 0, 2, "", 6, "e three", 2},
+        {"wd:Go|noh<CR>", 4, 4, "a ", 10, "one a three", 6},
+        {"wd:Go|noh<CR>", 3, 5, "", 6, "onethree", 3},
+        {"wd:Go|noh<CR>", 13, 13, "!", 8, "one three!", 4},
+        // What the line itself changes does not move it, as in Vim.
+        {"wd:s/one/1/|Go|noh<CR>", 0, 0, "> ", 8, "> 1 twthree", 6},
+    };
+    for (uint32_t index = 0; index < 2U * (sizeof(cases) / sizeof(cases[0])); index += 1) {
+        const bool is_told = index % 2U == 0;
+        const uint64_t cursor = cases[index / 2U].cursor;
+        vim_world world;
+        open_text(&world, "one two three");
+        TEST_CHECK(
+            blk_vim_command_define(world.vim, vim_piece("Go"), 2, BLK_VIM_COMMAND_WAITS) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, cases[index / 2U].keys) == BLK_OK);
+        const blk_vim_event event = next_event(&world, BLK_VIM_EVENT_REQUEST);
+        vim_world_edit(
+            &world, cases[index / 2U].start, cases[index / 2U].end, cases[index / 2U].text);
+        if (is_told) TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+        vim_world_select(&world, cursor, cursor);
+        const blk_vim_reply reply = {.size = sizeof(reply)};
+        TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 1) == BLK_OK);
+        vim_world_check(&world, cases[index / 2U].after, cases[index / 2U].at);
+        vim_world_close(&world);
+    }
+}
+
+/// After several edits at once nobody knows where it was, and then it takes nothing away.
+static void an_operator_that_lost_its_letter_does_nothing(void) {
+    vim_world world;
+    open_text(&world, "one two three");
+    TEST_CHECK(
+        blk_vim_command_define(world.vim, vim_piece("Go"), 2, BLK_VIM_COMMAND_WAITS) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "wd:Go|noh<CR>") == BLK_OK);
+    const blk_vim_event event = next_event(&world, BLK_VIM_EVENT_REQUEST);
+    vim_world_edit(&world, 0, 0, "a ");
+    vim_world_edit(&world, 0, 0, "b ");
+    vim_world_select(&world, 12, 12);
+    const blk_vim_reply reply = {.size = sizeof(reply)};
+    TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 1) == BLK_OK);
+    vim_world_check(&world, "b a one two three", 12);
+    TEST_CHECK((vim_world_state(&world).flags & BLK_VIM_STATE_OPERATOR) == 0);
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    vim_world_check(&world, "b a one two hree", 12);
+    vim_world_close(&world);
+}
+
 static void its_options_and_matches_are_seen(void) {
     vim_world world;
     open_text(&world, "one two one");
@@ -1056,6 +1118,8 @@ int main(void) {
         TEST_CASE(a_line_after_an_operator_is_its_motion), TEST_CASE(the_last_line_has_an_end_too),
         TEST_CASE(a_question_may_be_in_each_line), TEST_CASE(what_random_keys_broke_stays_right),
         TEST_CASE(a_command_of_the_app_gets_what_was_typed),
+        TEST_CASE(an_operator_waits_where_its_letter_goes),
+        TEST_CASE(an_operator_that_lost_its_letter_does_nothing),
         TEST_CASE(its_options_and_matches_are_seen), TEST_CASE(its_limits_leave_the_text),
         TEST_CASE(many_substitutions_fit_in_little_room),
         TEST_CASE(a_line_that_does_not_fit_is_refused),

@@ -99,6 +99,7 @@ static bool line_run(bk_vim_window *window) {
     if (kind != ':') return bk_vim_search_run(window, line, kind == '/', count);
     window->held = (bk_vim_held){.pending = window->pending,
         .from = bk_vim_place_of(window, window->cursor),
+        .from_byte = window->cursor,
         .frames = vim->frames_count,
         .is_held = window->pending.op != BK_VIM_OP_NONE};
     bk_vim_pending_clear(window);
@@ -132,6 +133,16 @@ bool bk_vim_line_held(bk_vim_window *window) {
     window->cursor = bk_vim_byte_on_letter(window, from);
     const bk_vim_region region = bk_vim_region_to(window, op, from, &target);
     return bk_vim_operate_pending(window, &region);
+}
+
+void bk_vim_line_held_waits(bk_vim_window *window) {
+    bk_vim_held *held = &window->held;
+    BK_ASSERT(window->buffer != NULL);
+    if (!held->is_held) return;
+    const bool has_row = held->from.row <= bk_vim_row_last(window);
+    const bool has_place = has_row && held->from.column <= bk_vim_line_size(window, held->from.row);
+    held->from_byte = has_place ? bk_vim_byte_of(window, held->from) : BK_VIM_NOWHERE;
+    BK_ASSERT(!has_place || held->from_byte <= bk_vim_size(window));
 }
 
 /// The text changed: `'incsearch'` shows where it is.

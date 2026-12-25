@@ -124,6 +124,11 @@ Versions 0.x may break the API. Each one says how to move to it.
   next key does it, and `blk_vim_window_follow` changes no text for a click.
 - In Vim, the indentation that CTRL-T gives to a new line goes away if nothing is typed after, also where the line started
   without one.
+- In Vim, an operator that waits for a line of `:` with a command of the app, as `d:Go|noh`, starts at its letter also when
+  the app changes the text before it answers. It took away from the old column. After several edits at once, which nobody
+  can follow, it does nothing.
+- In Vim, after CTRL-O at the end of a line, the insert goes on at the end also when the app or another window opens or
+  takes out a line above meanwhile. It went on before the last letter.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

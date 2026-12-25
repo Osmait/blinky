@@ -125,6 +125,23 @@ static void follow_forget(bk_vim_window *window) {
     BK_ASSERT(window->insert.block_count == 0);
 }
 
+/// The places of a command that is not done yet, which it knows by their lines.
+static void follow_waiting(bk_vim_window *window) {
+    const blk_document *document = window->buffer->document;
+    bk_vim_held *held = &window->held;
+    const bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(insert->one_command <= 2);
+    if (held->is_held && held->from_byte != BK_VIM_NOWHERE) {
+        held->from_byte = follow_place(document, 0, held->from_byte, true);
+        held->from = bk_vim_place_of(window, held->from_byte);
+    }
+    if (insert->one_command != 0 && insert->one_command_start != BK_VIM_NOWHERE) {
+        const uint32_t start = follow_place(document, 0, insert->one_command_start, true);
+        bk_vim_insert_command_goes(window, start);
+    }
+}
+
 /// The places of a window after the last changes of its text.
 static void follow_text(bk_vim_window *window) {
     const blk_document *document = window->buffer->document;
@@ -142,6 +159,7 @@ static void follow_text(bk_vim_window *window) {
     bk_vim_surround *surround = &window->surround;
     surround->start = follow_place(document, 0, surround->start, true);
     surround->end = follow_place(document, 0, surround->end, false);
+    follow_waiting(window);
     follow_replaced(window);
     follow_forget(window);
 }
@@ -158,6 +176,11 @@ static void follow_lost(bk_vim_window *window, uint32_t cursor) {
     }
     if (!bk_vim_is_visual(window->mode)) window->cursor = cursor;
     window->surround = (bk_vim_surround){.has_text = true}; // Nothing, as if it went away.
+    window->held.is_held = false; // The operator would take another text away.
+    if (window->insert.one_command != 0 && window->insert.one_command_start != BK_VIM_NOWHERE) {
+        const uint32_t row = bk_vim_place_of(window, cursor).row;
+        bk_vim_insert_command_goes(window, bk_vim_line_start(window, row));
+    }
     bk_vim_replaced_forget(&window->insert);
     follow_forget(window);
     BK_ASSERT(window->insert.replaced_count == 0);

@@ -56,6 +56,13 @@ void bk_vim_insert_goes_on(bk_vim_window *window, uint32_t place);
 /// on, or it does after what is half done. If the macro left another insert, that one is it.
 void bk_vim_insert_after_macro(bk_vim_window *window, bool replaces);
 
+/// A call ends in the middle of the command: where the line of the insert is, in the text that the
+/// app may change now.
+void bk_vim_insert_command_waits(bk_vim_window *window);
+
+/// Somebody else changed the text, and that line starts here now.
+void bk_vim_insert_command_goes(bk_vim_window *window, uint32_t start);
+
 /// After each key: the command of CTRL-O ended, so it goes back to insert.
 void bk_vim_insert_after_command(bk_vim_window *window);
 

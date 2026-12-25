@@ -565,6 +565,49 @@ static void in_the_indentation_a_tab_is_a_shiftwidth(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The app changes the text while the command of CTRL-O is typed, and the insert still goes on
+/// after the last letter if it was there.
+static void after_ctrl_o_the_line_goes_with_the_text(void) {
+    static const struct {
+        const char *keys;
+        uint64_t start; // The edit of the app.
+        uint64_t end;
+        const char *text;
+        const char *then;
+        const char *after;
+    } cases[] = {
+        {"A<C-o>", 0, 0, "", "zzx", "onex\ntwo"},
+        {"A<C-o>", 0, 0, "\n", "zzx", "\nonex\ntwo"},
+        {"A<C-o>", 0, 0, "new\n", "zzx", "new\nonex\ntwo"},
+        {"A<C-o>z", 0, 0, "new\n", "zx", "new\nonex\ntwo"},
+        {"jA<C-o>", 0, 4, "", "zzx", "twox"},
+        {"jA<C-o>", 0, 0, "new\n", "zzx", "new\none\ntwox"},
+        {"A<C-o>", 0, 0, "> ", "zzx", "> onex\ntwo"},
+        // It goes to another line, so it is as any other command.
+        {"jA<C-o>", 0, 0, "new\n", "kx", "new\nonxe\ntwo"},
+        {"A<C-o>", 0, 0, "new\n", "kx", "nexw\none\ntwo"},
+        {"A<C-o>", 0, 0, "> ", "0x", "x> one\ntwo"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece("one\ntwo"), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        vim_world_edit(&world, cases[index].start, cases[index].end, cases[index].text);
+        TEST_CHECK(vim_world_keys(&world, cases[index].then) == BLK_OK);
+        vim_world_check(&world, cases[index].after, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+    // Several edits before the next key: only the cursor is known, and it is still in that line.
+    vim_world world;
+    vim_world_open(&world, vim_piece("one\ntwo"), 0, (vim_world_size){0});
+    TEST_CHECK(vim_world_keys(&world, "Az<C-o>") == BLK_OK);
+    vim_world_edit(&world, 0, 0, "b\n");
+    vim_world_edit(&world, 0, 0, "a\n");
+    TEST_CHECK(vim_world_keys(&world, "zzx") == BLK_OK);
+    vim_world_check(&world, "a\nb\nonezx\ntwo", 9);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
@@ -575,6 +618,7 @@ int main(void) {
         TEST_CASE(after_one_command_the_insert_goes_on_where_it_ended),
         TEST_CASE(after_ctrl_o_a_dot_is_a_command),
         TEST_CASE(after_ctrl_o_all_of_a_macro_is_commands),
+        TEST_CASE(after_ctrl_o_the_line_goes_with_the_text),
         TEST_CASE(ctrl_d_after_a_zero_takes_all_the_indentation),
         TEST_CASE(an_indentation_that_nobody_typed_does_not_stay),
         TEST_CASE(an_indentation_goes_away_with_the_key_after_a_click),

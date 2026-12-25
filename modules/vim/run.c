@@ -56,6 +56,8 @@ blk_result bk_vim_run_end(bk_vim_window *window) {
     vim->scratch.is_full = false;
     bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
     if (was_full) bk_vim_room_explain(window);
+    bk_vim_line_held_waits(window);
+    bk_vim_insert_command_waits(window);
     bk_vim_show(window);
     // Vim does it after a command and again when it paints, and the second time may still move it.
     if (window->mode != BK_VIM_COMMAND_LINE) bk_vim_screen_follow(window);

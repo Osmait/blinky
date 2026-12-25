@@ -275,6 +275,7 @@ typedef struct bk_vim_insert {
     uint32_t block_origin;
     uint32_t one_command; // CTRL-O: 1 after the key, 2 when the command may have ended.
     uint32_t one_command_row;
+    uint32_t one_command_start;   // Where that line starts when a call ends, or BK_VIM_NOWHERE.
     uint32_t one_command_frames;  // How many commands were around it.
     uint32_t one_command_keys;    // `.` is not done while more keys than these wait.
     uint32_t one_command_place;   // Where the command goes on after a letter, or BK_VIM_NOWHERE.
@@ -366,8 +367,9 @@ typedef struct bk_vim_surround {
 /// An operator that waits for the end of the command of `d:`, which is its motion.
 typedef struct bk_vim_held {
     bk_vim_pending pending;
-    bk_vim_place from;
-    uint32_t frames; // How many commands go around it.
+    bk_vim_place from;  // What the command itself changes does not move it, as in Vim.
+    uint32_t from_byte; // The same when a call ends, or BK_VIM_NOWHERE if the text has none there.
+    uint32_t frames;    // How many commands go around it.
     bool is_held;
 } bk_vim_held;
 

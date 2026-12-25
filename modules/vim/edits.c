@@ -6,6 +6,7 @@
 #include "blinky.h"
 #include "blinky_vim.h"
 #include "vim/follow.h"
+#include "vim/insert.h"
 #include "vim/insert_parts.h"
 #include "vim/lines.h"
 #include "vim/room.h"
@@ -208,6 +209,10 @@ static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
     }
     other->surround.start = bk_vim_edits_move(edits, other->surround.start, true);
     other->surround.end = bk_vim_edits_move(edits, other->surround.end, false);
+    const uint32_t line = other->insert.one_command_start;
+    if (other->insert.one_command != 0 && line != BK_VIM_NOWHERE) {
+        bk_vim_insert_command_goes(other, bk_vim_edits_move(edits, line, true));
+    }
     bk_vim_follow_editor(other, &sides);
     edits_move_replaced(&other->insert, edits);
     other->insert.indent_row = BK_VIM_NOWHERE;

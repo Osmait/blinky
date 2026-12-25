@@ -385,6 +385,23 @@ void bk_vim_insert_goes_on(bk_vim_window *window, uint32_t place) {
     insert->one_command_place = place;
 }
 
+void bk_vim_insert_command_waits(bk_vim_window *window) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(insert->one_command <= 2);
+    if (insert->one_command == 0) return;
+    const bool has_row = insert->one_command_row <= bk_vim_row_last(window);
+    insert->one_command_start = has_row ? bk_vim_line_start(window, insert->one_command_row)
+                                        : BK_VIM_NOWHERE;
+    BK_ASSERT(!has_row || insert->one_command_start <= bk_vim_size(window));
+}
+
+void bk_vim_insert_command_goes(bk_vim_window *window, uint32_t start) {
+    BK_ASSERT(window->insert.one_command_start != BK_VIM_NOWHERE);
+    BK_ASSERT(start <= bk_vim_size(window));
+    window->insert.one_command_start = start;
+    window->insert.one_command_row = bk_vim_place_of(window, start).row;
+}
+
 /// Whether the command took away the end of the line of the cursor.
 static bool insert_lost_end(const bk_vim_window *window, uint32_t row) {
     if (window->insert.one_command_version == bk_vim_version(window)) return false;
