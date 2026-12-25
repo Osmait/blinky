@@ -63,6 +63,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, a block that was taken with `$` is put with the blanks that Vim puts in short lines, the cursor after `>` of a block
   stays in its column, and `O`, `o`, `I`, `A` and `.` of a block follow Vim in short lines, in tabs and in letters of two
   columns. `gv` after `r` selects the area again, and `[` and `]` after `J`, after `r` and in a block are where Vim has them.
+- In Vim, Tab, Backspace, Enter and CTRL-T of an insert follow Vim with `'softtabstop'`, in Replace mode and in a block: two
+  Tabs over text give back all that they took, a second Tab in a block no longer leaves out the other lines, and Backspace
+  after typed spaces takes one. CTRL-U takes all of an indentation, `2o` leaves no blanks in its lines, and `.` after `gi`
+  inserts where the cursor is.
 - `blinky_terminal` builds and passes its tests on macOS too, with the compiler of Xcode and with the one of LLVM.
 - The terminal example no longer ends with a crash after a file of no language, nor paints out of a window of one or two
   columns. A file at the root of the disk gives its server the right address.

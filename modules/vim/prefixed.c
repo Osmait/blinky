@@ -68,6 +68,9 @@ static bool prefixed_insert(bk_vim_window *window, uint32_t key) {
         const bk_vim_mark *mark = &window->buffer->specials[BK_VIM_MARK_INSERT];
         const uint32_t place = bk_vim_mark_place(window, mark);
         if (place != BK_VIM_NOWHERE) window->cursor = place;
+        // `.` is an `i`, where the cursor is.
+        BK_ASSERT(window->pending.keys_count > 0);
+        window->pending.repeats = (uint64_t)1 << (window->pending.keys_count - 1U);
     }
     bk_vim_change_begin(window);
     bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, bk_vim_count(window), key == 'R');

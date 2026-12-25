@@ -34,6 +34,9 @@ uint32_t bk_vim_literal_letter(uint32_t code);
 bool bk_vim_insert_literal(bk_vim_window *window, uint32_t key);
 bool bk_vim_insert_register(bk_vim_window *window, uint32_t key);
 
+/// Whether a key would delete before the start of the text: it does nothing, also for `.`.
+bool bk_vim_insert_is_idle(const bk_vim_window *window, uint32_t key);
+
 /// A key that writes or deletes: any one but the ones that end the insert or move the cursor. With
 /// `is_known` false, it is of no use here.
 bool bk_vim_insert_act(bk_vim_window *window, uint32_t key, bool *is_known);
@@ -48,9 +51,17 @@ bool bk_vim_replaced_fits(const bk_vim_insert *insert, uint32_t letters, uint32_
 /// Some bytes were written up to the cursor, in the place of others.
 void bk_vim_replaced_add(bk_vim_window *window, uint32_t inserted_bytes, bk_vim_text old);
 
+/// A letter of one byte was written before the cursor, in the place of the last `typed` bytes, that
+/// are gone, and of `old`. It gives back what was there before all of them.
+void bk_vim_replaced_add_over(bk_vim_window *window, uint32_t typed, bk_vim_text old);
+
 /// Some blanks were written after the cursor, in the place of nothing, and it goes after them.
 /// Backspace takes them out one by one.
 void bk_vim_replaced_add_blanks(bk_vim_window *window, uint32_t count);
+
+/// The blanks before the cursor were written again, and it goes to `cursor`. The ones that are more
+/// took the place of nothing, and the last one of fewer gives back what all of them did.
+void bk_vim_replaced_blanks_are(bk_vim_window *window, uint32_t cursor);
 
 /// Another edit put `size` bytes from `start` up to `end`. The letters move with the text, and are
 /// forgotten if it was in the middle of them.

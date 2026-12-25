@@ -142,10 +142,18 @@ typedef struct replace_model {
     const char *taken[MODEL_LETTERS]; // NULL if it was after the end of the line.
     uint32_t taken_count;
     uint32_t cursor;
-    uint32_t first;     // CTRL-U stops once where the insert started.
-    bool is_first_lost; // Backspace went before it, and it is a byte that nobody moves, as in Vim.
+    uint32_t first;     // CTRL-U stops in the byte where the insert started, which nobody moves.
+    bool is_first_kept; // The cursor went after it, and then it only goes back.
+    bool has_moved;     // With a cursor key, and nothing typed since.
     bool has_changed;
 } replace_model;
+
+static uint32_t model_bytes(const replace_model *model, uint32_t letters) {
+    uint32_t bytes = 0;
+    TEST_CHECK(letters <= model->count);
+    for (uint32_t at = 0; at < letters; at += 1) bytes += (uint32_t)strlen(model->letters[at]);
+    return bytes;
+}
 
 static void model_put(replace_model *model, uint32_t at, uint32_t gone, const char *letter) {
     const uint32_t added = letter == NULL ? 0U : 1U;
@@ -160,8 +168,6 @@ static void model_put(replace_model *model, uint32_t at, uint32_t gone, const ch
 static void model_back(replace_model *model) {
     if (model->cursor == 0) return;
     model->cursor -= 1;
-    model->has_changed = true;
-    if (model->cursor < model->first) model->is_first_lost = true;
     if (model->taken_count == 0) return;
     model->taken_count -= 1;
     model_put(model, model->cursor, 1, model->taken[model->taken_count]);
@@ -170,19 +176,27 @@ static void model_back(replace_model *model) {
 static void model_move(replace_model *model, uint32_t to) {
     if (to == model->cursor) return;
     model->cursor = to;
-    const bool is_before = model->is_first_lost ? to == 0 : to <= model->first;
-    if (is_before || !model->has_changed) {
-        model->first = to;
-        model->is_first_lost = false;
-    }
     model->taken_count = 0;
+    model->has_moved = true;
 }
 
+/// Not if a letter of more than one byte goes over the place.
 static void model_line_back(replace_model *model) {
-    const uint32_t to = model->first < model->cursor ? model->first : 0U;
+    uint32_t to = model->cursor;
+    while (to > 0 && (to == model->cursor || model_bytes(model, to) != model->first)) to -= 1;
     while (model->cursor > to) model_back(model);
-    if (to < model->first) model->first = to;
-    model->is_first_lost = false;
+}
+
+/// After a key that was typed in the byte `place`.
+static void model_typed(replace_model *model, uint32_t place) {
+    const uint32_t now = model_bytes(model, model->cursor);
+    if (model->is_first_kept && now < model->first) model->first = now;
+    if (model->has_moved && model->has_changed && place > model->first) {
+        model->is_first_kept = true;
+    } else if (model->has_moved) {
+        model->first = place;
+    }
+    model->has_moved = false;
     model->has_changed = true;
 }
 
@@ -191,6 +205,7 @@ static void model_step(replace_model *model, vim_world *world, test_random *rand
     static const char *const letters[] = {"a", "\xC3\xA9", "\xF0\x9F\x98\x80", "b", " "};
     const char *letter = letters[test_random_next(random) % (sizeof(letters) / sizeof(letters[0]))];
     const char *keys = letter;
+    const uint32_t place = model_bytes(model, model->cursor);
     const uint64_t choice = test_random_next(random) % 16U;
     if (choice < 7U) {
         const bool is_over = model->cursor < model->count;
@@ -198,19 +213,21 @@ static void model_step(replace_model *model, vim_world *world, test_random *rand
         model->taken_count += 1;
         model_put(model, model->cursor, is_over ? 1U : 0U, letter);
         model->cursor += 1;
-        model->has_changed = true;
+        model_typed(model, place);
     } else if (choice < 12U) {
         keys = "<BS>";
         model_back(model);
+        if (place > 0) model_typed(model, place);
     } else if (choice == 12U) {
         keys = "<Left>";
         if (model->cursor > 0) model_move(model, model->cursor - 1U);
     } else if (choice == 13U) {
         keys = "<Right>";
         if (model->cursor < model->count) model_move(model, model->cursor + 1U);
-    } else if (choice == 14U && !model->is_first_lost) {
+    } else if (choice == 14U) {
         keys = "<C-u>";
         model_line_back(model);
+        if (place > 0) model_typed(model, place);
     } else {
         // It is in Insert mode for one letter.
         TEST_CHECK(vim_world_keys(world, "<Insert>") == BLK_OK);
@@ -219,7 +236,7 @@ static void model_step(replace_model *model, vim_world *world, test_random *rand
         model_put(model, model->cursor, 0, letter);
         model->cursor += 1;
         model->taken_count = 0;
-        model->has_changed = true;
+        model_typed(model, place);
     }
     TEST_CHECK(vim_world_keys(world, keys) == BLK_OK);
 }
@@ -608,6 +625,92 @@ static void after_ctrl_o_the_line_goes_with_the_text(void) {
     vim_world_close(&world);
 }
 
+/// What Vim 9.1 writes in the lines of a count, in an indentation that nobody typed after, and
+/// where the cursor goes from there.
+static void an_insert_ends_as_in_vim(void) {
+    static const typed_case cases[] = {
+        {"\tone", "2o<Esc>", "\tone\n\n", 6},
+        {"\tone", "3O<Esc>", "\n\n\n\tone", 2},
+        {"\tone", "2o<CR><Esc>", "\tone\n\n\n\n", 8},
+        {"    one", "2o<BS><Esc>", "    one\n\n", 9},
+        {"\nabc", "2o<Del>x<Esc>", "\nx\nxbc", 3},
+        {"  one two", "3lR<CR><CR><Esc>", "  o\n\n  ne two", 6},
+        {"  one two", "3lR<CR><CR>x<Esc>", "  o\n\n  xe two", 7},
+        {"  one two", "3lR<CR><CR><BS><BS><BS>x<Esc>", "  o\nxe two", 4},
+        {"  one two three", "3lRxy<CR><CR><BS><BS><BS><BS><Esc>", "  oxy two three", 4},
+        {"    one", "o<C-u>x<Esc>", "    one\nx", 8},
+        {"    one", "oab<C-u><C-u><C-u>x<Esc>", "    onex", 7},
+        {"    one", "S<C-u>x<Esc>", "x", 0},
+        {"    one", "S<CR><C-w>x<Esc>", "\nx", 1},
+        {"    one", "o<C-u>x<CR>y<Esc>", "    one\nx\ny", 10},
+        {"one two", "A<C-w>three four<C-w><C-w>y<Esc>", "one thry", 7},
+        {"", "2i<C-u>a<Esc>", "aa", 1},
+        {"", "2i<C-w>a<Esc>", "aa", 1},
+        {"    one two", "o<Esc>kx", "    ne two\n", 4},
+        {"    one two\nabcdefg", "S<Esc>jx", "\nabcdfg", 5},
+        {" x", "o<Del><Esc>", " x\n ", 3},
+        {"abc\nxyzabc", "i<End><Down>q<Esc>", "abc\nxyzabcq", 10},
+        {"abc\nxyzabc", "2A<Down>q<Esc>", "abc\nqxyzabc", 4},
+        {"abc\nxyzabc", "A<Down>q<Esc>", "abc\nxyzqabc", 7},
+        {"", "ix<C-o>0y<Esc>", "yx", 0},
+        {"", "ix<C-o>^y<Esc>", "yx", 0},
+        {"\t", "A<C-o>0y<Esc>", "y\t", 0},
+        {"\tone", "o^<C-d> a<CR>x<Esc>", "\tone\n a\n x", 9},
+        {"abc def", "aX<Esc>wgiY<Esc>0.", "YaXYbc def", 0},
+        {"abc def", "aX<Esc>w2giY<Esc>03.", "YYYaXYYbc def", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// CTRL-W and CTRL-U stop again where the insert started after they went over it.
+static void an_insert_stops_where_it_started(void) {
+    static const typed_case cases[] = {
+        {"one two", "A<C-w>three four<C-w><C-w>y<Esc>", "one thry", 7},
+        {"abcdefghijkl", "4lR<C-u>uvwxyz<C-u>Q<Esc>", "uvwxQfghijkl", 4},
+        {"abcdefghijkl", "4lR<C-u>uv<Right><Right><Right>ab<C-u>Q<Esc>", "uvcdQfghijkl", 4},
+        {"abcdefghijkl", "4lRZ<C-u><C-u><Right>uvwx<C-u><C-u>Q<Esc>", "Qbcdefghijkl", 0},
+        {"ab", "$a<C-o>l<C-u><Esc>", "a", 0},
+        {"on", "A<BS>é<C-w><Esc>", "", 0},
+        {"t", "R<Insert><End>y<C-u><Esc>", "t", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static void a_soft_tab_is_written_as_in_vim(void) {
+    static const typed_case cases[] = {
+        {"abcdefghijkl", ":set noet sts=4<CR>R<Tab><Tab><BS>X<Esc>", "    Xbcdefghijkl", 4},
+        {"abcdefghijkl", ":set noet sts=4<CR>R<Tab><Tab><BS><BS>X<Esc>", "Xbcdefghijkl", 0},
+        {"abcdefghijkl", ":set noet sts=4<CR>R<Tab><Tab><Esc>", "\tcdefghijkl", 0},
+        {"abcdefghijkl", ":set noet sts=4<CR>2R<Tab><Tab><Esc>", "\t\tefghijkl", 1},
+        {"abcdefghijkl", ":set noet sts=4<CR>lR<Tab><Tab><BS>X<Esc>", "a   Xcdefghijkl", 4},
+        {"abcdefghijkl", ":set noet sts=4<CR>Rab<Tab><Tab><C-u>y<Esc>", "ybcdefghijkl", 0},
+        {"    abc", ":set noet sts=4<CR>wR<Tab>x<Esc>", "    \txc", 5},
+        {"    abc", ":set noet sts=4<CR>wR<Tab><BS>x<Esc>", "    xbc", 4},
+        {"日本語", ":set noet sts=4<CR>R<Tab><Tab><BS><BS>x<Esc>", "x本語", 0},
+        {"abcdefghijkl", ":set sts=4 et<CR>R<Tab><Tab><BS>X<Esc>", "    Xcdefghijkl", 4},
+        {"abcdefghijkl", ":set noet sts=12<CR>R<Tab><BS>x<Esc>", "xbcdefghijkl", 0},
+        {"abcdefghijkl", ":set noet sts=3<CR>i<Tab><Tab><Tab>x<Esc>", "\t xabcdefghijkl", 2},
+        {"abcdefghijkl", ":set noet sts=3<CR>i<Tab><Tab><Tab><BS>x<Esc>", "      xabcdefghijkl", 6},
+        {"abcdefghijkl", ":set noet sts=12<CR>i<Tab><Tab><BS>x<Esc>", "\t    xabcdefghijkl", 5},
+        {"abcdefghijkl", ":set noet sw=6 sta<CR>i<Tab><Tab>x<Esc>", "\t    xabcdefghijkl", 5},
+        {"abcdefghijkl", ":set sts=4 et<CR>i    <BS>x<Esc>", "   xabcdefghijkl", 3},
+        {"abcdefghijkl", ":set sts=4 et<CR>i<Tab>   <BS><BS>x<Esc>", "     xabcdefghijkl", 5},
+        {"abcdefghijkl", ":set sts=4 et<CR>i<Tab>  <C-t><BS>z<Esc>", "    zabcdefghijkl", 4},
+        {"abcdefghijkl\nabcdef", ":set noet sts=4<CR><C-v>jI<Tab><Tab>x<Esc>",
+            "\txabcdefghijkl\n\txabcdef", 0},
+        {"abcdefghijkl\nabcdef", ":set noet sts=4<CR><C-v>jI<Tab><Tab><BS>x<Esc>",
+            "    xabcdefghijkl\n    xabcdef", 0},
+        {"abcdefghijkl\nabcdef", ":set noet sts=4<CR><C-v>jlc<Tab><Tab>x<Esc>",
+            "\txcdefghijkl\n\txcdef", 1},
+        {"  abc", ":set sw=4 et<CR>li<C-t>x<Esc>", "   x abc", 3},
+        {"  abc", ":set noet sw=8<CR>li<C-t>x<Esc>", "       x\tabc", 7},
+        {"      abc", ":set sw=4 et<CR>llli<C-d>x<Esc>", " x   abc", 1},
+        {"  abc", ":set sw=4 et<CR>wlix<C-t><C-w>y<Esc>", "    aybc", 5},
+        {"abc", ":set sw=4 et<CR>R  <C-t><BS><BS><BS><Esc>", " bc", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
@@ -623,6 +726,7 @@ int main(void) {
         TEST_CASE(an_indentation_that_nobody_typed_does_not_stay),
         TEST_CASE(an_indentation_goes_away_with_the_key_after_a_click),
         TEST_CASE(after_a_click_the_indentation_waits_for_who_types),
-        TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth)};
+        TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth), TEST_CASE(an_insert_ends_as_in_vim),
+        TEST_CASE(an_insert_stops_where_it_started), TEST_CASE(a_soft_tab_is_written_as_in_vim)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

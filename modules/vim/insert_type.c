@@ -266,6 +266,8 @@ bool bk_vim_insert_literal(bk_vim_window *window, uint32_t typed) {
 static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
     BK_ASSERT(text.bytes != NULL || text.size == 0);
     uint32_t at = 0;
+    // Vim takes the letters after the first one all at once, and sees no space in them.
+    if (text.size > 0 && text.bytes[0] == ' ') window->insert.has_space = true;
     while (at < text.size) {
         const uint32_t letter = bk_utf8_point(text.bytes + at);
         at += bk_utf8_point_bytes(letter);

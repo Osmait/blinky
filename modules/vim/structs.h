@@ -254,9 +254,10 @@ typedef enum bk_vim_paste {
 typedef struct bk_vim_insert {
     bk_vim_insert_kind kind;
     uint32_t count;
-    bk_vim_kept raw; // The keys, as the register `".` has them.
+    uint32_t count_want; // The column of before an insert with a count, or BK_VIM_NOWHERE.
+    bk_vim_kept raw;     // The keys, as the register `".` has them.
     uint32_t start;
-    uint32_t start_first; // `Insstart_orig`: the cursor keys do not move it.
+    uint32_t start_first; // `Insstart_orig`: where CTRL-W and CTRL-U stop once.
     bk_vim_replaced *replaced;
     uint32_t replaced_count;
     uint32_t replaced_max;
@@ -286,6 +287,8 @@ typedef struct bk_vim_insert {
     uint32_t prefix_left; // How many.
     uint8_t literal_base;
     bool has_changed;
+    bool is_first_kept; // The cursor went after `start_first`, which only goes back from then on.
+    bool has_space;     // One was typed, and Backspace takes spaces one by one. Not after a Tab.
     bool one_command_replaces;
     bool one_command_at_end;
     bool one_command_repeats; // What was typed before it is for `.`, if the command is no change.

@@ -128,6 +128,10 @@ static bool normal_motion(bk_vim_window *window, bk_vim_motion motion) {
     const bool is_visual = bk_vim_is_visual(window->mode);
     BK_ASSERT(motion != BK_VIM_MOTION_NONE);
     if (!normal_move(window, &move)) return false;
+    // After CTRL-O at the end of a line the insert goes on here, also if it has only one letter.
+    if (motion == BK_VIM_MOTION_LINE_START || motion == BK_VIM_MOTION_FIRST_LETTER) {
+        window->insert.one_command_at_end = false;
+    }
     // `$` takes each line of a block to its end, until another motion that is not `j` or `k`.
     if (is_visual && window->mode == BK_VIM_VISUAL_BLOCK) {
         if (motion == BK_VIM_MOTION_LINE_END) {
@@ -285,6 +289,8 @@ static bool normal_insert(bk_vim_window *window, uint32_t key) {
     const uint32_t start = window->cursor - at.column;
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     BK_ASSERT(count > 0);
+    // With a count, the first cursor key that goes to another line goes by the column of now.
+    const uint32_t want = count > 1 ? bk_vim_want(window) : BK_VIM_NOWHERE;
     // Vim takes note of the cursor for undo after it moved.
     if (key == 'a') {
         window->cursor = start + bk_vim_letter_after(window, at);
@@ -299,11 +305,13 @@ static bool normal_insert(bk_vim_window *window, uint32_t key) {
         const uint32_t row = key == 'o' ? fold.last : fold.first;
         if (row != at.row) window->cursor = bk_vim_line_start(window, row);
         const bool is_open = bk_vim_insert_open_line(window, key == 'o', count);
+        if (is_open) window->insert.count_want = want;
         if (!is_open) bk_vim_change_end(window);
         return bk_vim_changed(window, is_open);
     }
     const bk_vim_insert_kind kind = key == 'A' ? BK_VIM_INSERT_END : BK_VIM_INSERT_PLAIN;
     bk_vim_insert_open(window, kind, count, key == 'R');
+    window->insert.count_want = want;
     return bk_vim_changed(window, true);
 }
 
