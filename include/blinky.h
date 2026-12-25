@@ -3121,6 +3121,11 @@ typedef struct blk_next_edit_options {
     uint32_t text_bytes_max; // Of what it takes out, and of what it writes: 64 KiB.
     uint32_t lines_max;      // The same: 2,048.
     uint32_t reserved_more;  // Zero.
+    // Of one answer of `blk_next_edit_show`. Zero is for an app that never asks for them, and then
+    // it takes no memory. 1,024 are enough for a screen.
+    uint32_t boxes_max;
+    // Of the lines that change, as they would be: 64 KiB. Only with `boxes_max`.
+    uint32_t lines_bytes_max;
 } blk_next_edit_options;
 
 // **Allocates**, three times. A zero in a limit is the number that its comment says.
@@ -3148,7 +3153,139 @@ typedef struct blk_next_edit_state {
 blk_result blk_next_edit_state_get(blk_next_edit *next_edit, blk_next_edit_state *state);
 
 // Writes all the pieces, in one group of undo, and leaves one cursor after the last one.
+// BLK_NOTHING_TO_DO if there is none, or if it is only a place to go to.
 blk_result blk_next_edit_accept(blk_next_edit *next_edit, blk_editor_answer *answer);
+
+// It changes nothing: `edit.start` is a place to go to, and its text and its end do not count.
+#define BLK_OFFER_PLACE 1U
+// What it does is told at `label`, with a text of the app, until the person goes there.
+#define BLK_OFFER_LABEL 2U
+#define BLK_OFFER_RENAME 4U // It is another name for something: it is shown word by word.
+#define BLK_OFFER_ASKED 8U  // The person asked for it, so what is on the screen needs one Tab.
+
+typedef struct blk_offer {
+    uint32_t size;  // sizeof(blk_offer)
+    uint32_t flags; // BLK_OFFER_...
+    blk_suggestion edit;
+    uint64_t label;
+} blk_offer;
+
+// As `blk_next_edit_set`, with what else its source knows. With the `id` of the one that there is,
+// it is the same one again: it goes on as it was, and its source is not told that it ended.
+blk_result blk_next_edit_offer(blk_next_edit *next_edit, const blk_offer *offer);
+
+// In which way it is shown, with the rules of Monaco.
+#define BLK_WAY_HIDDEN 0U    // There is none.
+#define BLK_WAY_INSERTION 1U // Its letters go in the row, as ghost text.
+#define BLK_WAY_ROWS 2U      // The same, with more rows.
+#define BLK_WAY_DELETION 3U  // What goes out has a mark.
+#define BLK_WAY_WORDS 4U     // Each new word is under the old one.
+#define BLK_WAY_LINES 5U     // The new lines are under the old ones.
+#define BLK_WAY_BESIDE 6U    // They are at the right of the old ones.
+#define BLK_WAY_MARK 7U      // Only that there is one. The first Tab shows it.
+#define BLK_WAY_PLACE 8U
+#define BLK_WAY_LABEL 9U
+
+#define BLK_BOX_OLD 0U         // Around what goes out.
+#define BLK_BOX_OLD_LETTERS 1U // The letters that go out.
+#define BLK_BOX_NEW 2U         // Around what comes in. What is under it is not seen.
+#define BLK_BOX_NEW_LETTERS 3U // Behind the letters that come in.
+#define BLK_BOX_TEXT 4U        // Letters of `text` of the answer. None of them is a tab.
+#define BLK_BOX_TEXT_OLD 5U    // Letters of the document. One may be a tab only as a blank.
+#define BLK_BOX_COVER 6U       // Letters of a row that are painted in another place: only the back.
+#define BLK_BOX_ARROW 7U       // From a word to the new one.
+#define BLK_BOX_MARK 8U        // Something small under the place.
+#define BLK_BOX_PLACE 9U       // Where to go, or where the label starts. It has no width.
+#define BLK_BOX_FAR 10U        // Around the small window for what is out of the screen.
+
+// A part of what is painted, in the order in which it is. As in `blk_view_box`, the pixels are from
+// the start of everything.
+typedef struct blk_next_edit_box {
+    uint64_t top;
+    uint32_t left;
+    uint32_t width;
+    uint32_t height;
+    uint32_t kind;       // BLK_BOX_...
+    uint32_t text;       // Where its letters start, in `text` or in the document.
+    uint32_t text_bytes; // Zero without letters.
+    uint32_t colours_first;
+    uint32_t colours_count;
+} blk_next_edit_box;
+
+typedef struct blk_next_edit_colour {
+    uint32_t end;  // In `text`: up to here. It may be out of the box.
+    uint32_t type; // As in `blk_token`.
+} blk_next_edit_colour;
+
+// How the app wants them. Zero is as Monaco does if nobody says anything.
+#define BLK_SHOW_KEEPS_ROWS 1U    // No row moves to leave room: `allowCodeShifting` "horizontal".
+#define BLK_SHOW_KEEPS_LETTERS 2U // Nor does the rest of a row: "never".
+#define BLK_SHOW_NOT_BESIDE 4U    // `renderSideBySide` "never".
+#define BLK_SHOW_MARKS 8U         // `showCollapsed`: a mark, until the person goes there.
+#define BLK_SHOW_NOT_FAR 16U      // Without `showLongDistanceHint`.
+
+#define BLK_SIDE_SEEN 0U
+#define BLK_SIDE_ABOVE 1U // It is out of the screen, or in a fold.
+#define BLK_SIDE_BELOW 2U
+
+typedef struct blk_next_edit_shown {
+    uint32_t size; // sizeof(blk_next_edit_shown)
+    uint32_t way;  // BLK_WAY_...
+    // The room that it asks for. The app makes it, with a zone after `room_line` or a hint at
+    // `room_place`, and takes it out when the answer has no room.
+    uint64_t room_place;
+    const blk_next_edit_box *boxes; // Until the next call about it or about its document.
+    const uint8_t *text;
+    const blk_next_edit_colour *colours;
+    uint32_t boxes_count;
+    uint32_t left_out;    // The boxes that did not fit.
+    uint32_t room_line;   // UINT32_MAX without a zone, or before the first line.
+    uint32_t room_height; // Zero without a zone.
+    uint32_t room_width;  // Zero without a hint.
+    uint32_t line;        // The first one that changes, for the margin.
+    uint32_t side;        // BLK_SIDE_...
+    uint32_t is_first;    // It was never shown before: only one answer says it.
+} blk_next_edit_shown;
+
+// What to paint over the view of the editor. The app asks after each frame, as with what else is
+// over the text. BLK_NEEDS_WIDTHS as `blk_view_frame`, and BLK_UNSUPPORTED without a view or
+// without `boxes_max`. Its letters have no colours until the lines above it do, which below the
+// screen takes some `blk_document_colours_run`.
+blk_result blk_next_edit_show(blk_next_edit *next_edit, uint32_t flags, blk_next_edit_shown *shown);
+
+#define BLK_KEY_NONE 0U   // It is of the editor, such as an indentation.
+#define BLK_KEY_JUMP 1U   // `blk_next_edit_jump`.
+#define BLK_KEY_ACCEPT 2U // `blk_next_edit_accept`.
+
+// What Tab does now, as it was shown last. Nothing changes.
+uint32_t blk_next_edit_key(blk_next_edit *next_edit);
+
+// The cursor goes there and the screen shows it. Then Tab accepts it, until the cursor goes away.
+// A place to go to ends here, accepted. If it is in a fold, `blk_folds_reveal` opens it, as after
+// any other move. BLK_NOTHING_TO_DO if there is none.
+blk_result blk_next_edit_jump(blk_next_edit *next_edit);
+
+// Escape. BLK_NOTHING_TO_DO if there is none.
+blk_result blk_next_edit_reject(blk_next_edit *next_edit);
+
+#define BLK_END_IGNORED 0U // Another one came, or the text changed there.
+#define BLK_END_ACCEPTED 1U
+#define BLK_END_REJECTED 2U // Only one that was shown.
+
+typedef struct blk_next_edit_end {
+    uint32_t size; // sizeof(blk_next_edit_end)
+    uint32_t id;
+    uint32_t ending; // BLK_END_...
+    uint32_t way;    // The first one in which it was shown, or BLK_WAY_HIDDEN if it never was.
+    uint32_t is_typed_over; // The person wrote something else there.
+    uint32_t next;          // The `id` of the one that took its place, or UINT32_MAX.
+    uint32_t lost;          // How many ends there were before it that nobody asked for in time.
+    uint32_t reserved;
+} blk_next_edit_end;
+
+// How the oldest one ended that the app was not told of, for its source: each one ends once. Up to
+// 8 of them wait. BLK_NOTHING_TO_DO if there is none.
+blk_result blk_next_edit_end_get(blk_next_edit *next_edit, blk_next_edit_end *end);
 
 typedef struct blk_rename_guess {
     uint32_t size; // sizeof(blk_rename_guess)

@@ -4,7 +4,9 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "api/next_edit.h"
 #include "api/objects.h"
+#include "api/view.h"
 #include "base/app_memory.h"
 #include "base/app_structs.h"
 #include "base/arena.h"
@@ -14,11 +16,16 @@
 #include "base/users.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "features/edit_boxes.h"
+#include "features/edit_colours.h"
+#include "features/edit_life.h"
+#include "features/edit_lines.h"
 #include "features/edit_piece.h"
 #include "features/next_edit.h"
 #include "features/rename_guess.h"
 #include "features/suggestion_accept.h"
 #include "features/suggestions.h"
+#include "rules/grammar.h"
 #include "rules/names.h"
 #include "text/blocks.h"
 #include "text/change.h"
@@ -38,26 +45,19 @@
 #define NEXT_EDIT_LINES_MAX (1U << 18U)
 // Of the diff: up to 22 ms (`docs/budgets/suggestions.md`). Monaco gives it 50.
 #define NEXT_EDIT_STEPS (1ULL << 22U)
-#define SIDES 2U // What goes out, and what comes in.
+#define NEXT_EDIT_BOXES_MAX (1U << 16U)
+#define LINES_BYTES_USUAL (1U << 16U)
+#define LETTERS_OF_COLOUR 8U // For each colour of the new lines there is room for.
+#define OFFER_ALL (BLK_OFFER_PLACE | BLK_OFFER_LABEL | BLK_OFFER_RENAME | BLK_OFFER_ASKED)
 
-// One block of the allocator of the app, and two documents with it.
-typedef struct api_next_edit {
-    bk_next_edit inside;
-    bk_rename_guess guess;
-    blk_allocator allocator;
-    uint64_t size_bytes;
-    blk_editor *editor;
-    bk_users *used; // The one of `editor`.
-    bk_document *sides[SIDES];
-    uint8_t *copy;               // Of `text_bytes`: what goes out.
-    blk_edit *edits;             // The pieces, as the app reads them.
-    blk_edit *parts;             // The ones of the rename: first the names.
-    bk_suggestion_edit *written; // One of each of these for each piece, to accept them.
-    bk_spot *ends;
-    uint32_t *order;
-} api_next_edit;
+// What it is made with.
+typedef struct next_edit_limits {
+    bk_next_edit_limits inside;
+    uint32_t boxes;
+    uint32_t lines_bytes;
+} next_edit_limits;
 
-static api_next_edit *next_edit_of(blk_next_edit *next_edit) {
+api_next_edit *bk_api_next_edit(blk_next_edit *next_edit) {
     BK_ASSERT(next_edit != NULL);
     api_next_edit *same = (api_next_edit *)next_edit;
     BK_ASSERT(same->editor != NULL);
@@ -73,15 +73,57 @@ static void next_edit_leave(
     BK_ASSERT(change->end_old.of[BK_SUM_BYTES] <= bk_reader_end(reader).of[BK_SUM_BYTES]);
 }
 
+// `applyToOffsetOrUndefined`, for the place of an offer. False if it was taken out.
+static bool next_place_follow(api_next_edit *self, const bk_change *change) {
+    const uint32_t start = change->start.of[BK_SUM_BYTES];
+    const uint32_t end_old = change->end_old.of[BK_SUM_BYTES];
+    const uint32_t end_new = change->end_new.of[BK_SUM_BYTES];
+    BK_ASSERT(start <= end_old);
+    BK_ASSERT(start <= end_new);
+    if (start > self->place.at) return true;
+    if (self->place.at < end_old) return false;
+    self->place.at = self->place.at - end_old + end_new;
+    return true;
+}
+
 static void next_edit_follow(void *context, const bk_reader *reader, const bk_change *change) {
     api_next_edit *self = context;
     BK_ASSERT(self->editor != NULL);
     const uint64_t version = bk_api_editor(self->editor)->document->version;
     bk_next_edit_follow(&self->inside, reader, change, version);
     BK_ASSERT(self->inside.count <= self->inside.limits.pieces);
+    if (!self->life.is_there || self->is_accepting) return;
+    bool is_lost = self->inside.is_lost;
+    if ((self->flags & (BLK_OFFER_PLACE | BLK_OFFER_LABEL)) != 0 &&
+        !next_place_follow(self, change)) {
+        // An edit without its label is as any other.
+        is_lost = is_lost || (self->flags & BLK_OFFER_PLACE) != 0;
+        self->flags &= ~BLK_OFFER_LABEL;
+    }
+    const bool is_place = (self->flags & BLK_OFFER_PLACE) != 0;
+    if (!is_lost && (is_place || self->inside.count > 0)) return;
+    bk_edit_life_end(&self->life, BK_EDIT_IGNORED, is_lost);
 }
 
-static api_next_edit *next_edit_layout(bk_arena *arena, const bk_next_edit_limits *limits) {
+static api_next_show *next_show_layout(bk_arena *arena, const next_edit_limits *limits) {
+    BK_ASSERT(limits->boxes > 0);
+    BK_ASSERT(limits->lines_bytes > 0);
+    api_next_show *self = bk_arena_take(arena, sizeof(*self), alignof(api_next_show));
+    const bk_edit_lines_limits lines = {.pieces = limits->inside.pieces,
+        .lines = limits->inside.lines,
+        .text_bytes = limits->lines_bytes};
+    // Each line has one colour at least.
+    const uint32_t colours = (limits->lines_bytes / LETTERS_OF_COLOUR) + limits->inside.lines;
+    const api_next_show made = {.lines = bk_edit_lines_create(arena, &lines),
+        .boxes = bk_edit_boxes_create(arena, limits->boxes, limits->inside.pieces),
+        .colours = bk_edit_colours_create(arena, colours, limits->inside.lines)};
+    if (bk_arena_is_measuring(arena)) return NULL;
+    *self = made;
+    return self;
+}
+
+static api_next_edit *next_edit_layout(bk_arena *arena, const next_edit_limits *all) {
+    const bk_next_edit_limits *limits = &all->inside;
     api_next_edit *self = bk_arena_take(arena, sizeof(*self), alignof(api_next_edit));
     api_next_edit made = {.inside = bk_next_edit_create(arena, limits)};
     BK_ASSERT(limits->pieces > 0);
@@ -97,6 +139,7 @@ static api_next_edit *next_edit_layout(bk_arena *arena, const bk_next_edit_limit
         arena, (uint64_t)limits->pieces * sizeof(uint32_t), alignof(uint32_t));
     made.parts = bk_arena_take(
         arena, (uint64_t)made.guess.diff.changes_max * sizeof(blk_edit), alignof(blk_edit));
+    if (all->boxes > 0) made.show = next_show_layout(arena, all);
     if (bk_arena_is_measuring(arena)) return NULL;
     *self = made;
     return self;
@@ -111,7 +154,7 @@ static uint32_t next_edit_or(uint32_t value, uint32_t usual) {
 
 static void next_edit_release(api_next_edit *self) {
     BK_ASSERT(self->size_bytes >= sizeof(*self));
-    for (uint32_t side = 0; side < SIDES; side += 1) {
+    for (uint32_t side = 0; side < API_NEXT_EDIT_SIDES; side += 1) {
         if (self->sides[side] == NULL) continue;
         const bk_result destroyed = bk_document_destroy(self->sides[side]);
         BK_ASSERT(destroyed == BK_OK);
@@ -128,7 +171,7 @@ static bk_result sides_create(api_next_edit *self) {
             .edits_max = 1,
             .anchors_max = 1}};
     BK_ASSERT(text_bytes <= NEXT_EDIT_TEXT_MAX);
-    for (uint32_t side = 0; side < SIDES; side += 1) {
+    for (uint32_t side = 0; side < API_NEXT_EDIT_SIDES; side += 1) {
         const bk_result made = bk_document_create(&options, &self->sides[side]);
         BK_ASSERT((made == BK_OK) == (self->sides[side] != NULL));
         if (made != BK_OK) return made;
@@ -142,6 +185,9 @@ static blk_result next_edit_options_check(const blk_next_edit_options *options) 
     if (options->reserved != 0 || options->reserved_more != 0) return BLK_UNSUPPORTED;
     if (options->pieces_max > NEXT_EDIT_PIECES_MAX) return BLK_INVALID;
     if (options->lines_max > NEXT_EDIT_LINES_MAX) return BLK_INVALID;
+    if (options->boxes_max > NEXT_EDIT_BOXES_MAX) return BLK_INVALID;
+    if (options->lines_bytes_max > NEXT_EDIT_TEXT_MAX) return BLK_INVALID;
+    if (options->boxes_max == 0 && options->lines_bytes_max > 0) return BLK_INVALID;
     return options->editor != NULL ? BLK_OK : BLK_INVALID;
 }
 
@@ -152,9 +198,11 @@ blk_result blk_next_edit_create(const blk_next_edit_options *options, blk_next_e
     blk_result known = bk_app_next_edit_options_read(&own, options);
     if (known == BLK_OK) known = next_edit_options_check(&own);
     if (known != BLK_OK) return known;
-    const bk_next_edit_limits limits = {.pieces = next_edit_or(own.pieces_max, 256),
-        .text_bytes = next_edit_or(own.text_bytes_max, 1U << 16U),
-        .lines = next_edit_or(own.lines_max, 2048)};
+    const next_edit_limits limits = {.inside = {.pieces = next_edit_or(own.pieces_max, 256),
+                                         .text_bytes = next_edit_or(own.text_bytes_max, 1U << 16U),
+                                         .lines = next_edit_or(own.lines_max, 2048)},
+        .boxes = own.boxes_max,
+        .lines_bytes = next_edit_or(own.lines_bytes_max, LINES_BYTES_USUAL)};
     bk_arena arena = bk_arena_measure();
     (void)next_edit_layout(&arena, &limits);
     const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
@@ -181,7 +229,7 @@ blk_result blk_next_edit_create(const blk_next_edit_options *options, blk_next_e
 }
 
 void blk_next_edit_destroy(blk_next_edit *next_edit) {
-    api_next_edit *self = next_edit_of(next_edit);
+    api_next_edit *self = bk_api_next_edit(next_edit);
     bk_followers_remove(bk_api_editor(self->editor)->document, self);
     bk_users_use(&self->used, NULL);
     BK_ASSERT(self->inside.count <= self->inside.limits.pieces);
@@ -214,13 +262,11 @@ static blk_result next_edit_check(const api_next_edit *self, const blk_suggestio
     return bk_api_text_is_inside(edit->text.text, edit->text.text_bytes) ? BLK_OK : BLK_INVALID;
 }
 
-blk_result blk_next_edit_set(blk_next_edit *next_edit, const blk_suggestion *edit) {
-    api_next_edit *self = next_edit_of(next_edit);
-    const blk_result known = edit == NULL ? BLK_OK : next_edit_check(self, edit);
-    if (known != BLK_OK) return known;
+// The pieces of an edit that was checked. If there are none, whatever there was is gone.
+static blk_result pieces_set(api_next_edit *self, const blk_suggestion *edit) {
     bk_next_edit_clear(&self->inside);
-    if (edit == NULL) return BLK_OK;
     const uint32_t room = self->inside.limits.text_bytes;
+    BK_ASSERT(edit->start <= edit->end);
     const uint64_t out = edit->end - edit->start;
     if (out > room || edit->text.text_bytes > room) return BLK_LIMIT_REACHED;
     const bk_document *document = bk_api_editor(self->editor)->document;
@@ -245,6 +291,77 @@ blk_result blk_next_edit_set(blk_next_edit *next_edit, const blk_suggestion *edi
     return self->inside.count == 0 ? BLK_NOTHING_TO_DO : BLK_OK;
 }
 
+// What takes the place of the one that there was. With `result`, there is another one.
+static blk_result offer_take(api_next_edit *self, const blk_offer *offer, blk_result result) {
+    const bool is_place = (offer->flags & BLK_OFFER_PLACE) != 0;
+    BK_ASSERT(result != BLK_OK || is_place || self->inside.count > 0);
+    if (result != BLK_OK) {
+        bk_edit_life_end(&self->life, BK_EDIT_IGNORED, false);
+        return result;
+    }
+    // Without its flag, the label is any number.
+    const uint64_t label = (offer->flags & BLK_OFFER_LABEL) != 0 ? offer->label : 0;
+    const uint64_t place = is_place ? offer->edit.start : label;
+    self->flags = offer->flags;
+    self->place = (bk_byte){(uint32_t)place};
+    self->times += 1U;
+    const bool is_same = self->life.is_there && self->life.id == offer->edit.id;
+    if (!is_same) self->wants_mark = false;
+    const uint64_t version = bk_api_editor(self->editor)->document->version;
+    if ((offer->flags & BLK_OFFER_ASKED) != 0) bk_edit_life_flow(&self->life, version);
+    // What is on the screen only counts for one that comes after another one.
+    bk_edit_life_begin(&self->life, offer->edit.id, false);
+    blk_view *view = bk_api_editor_view(self->editor);
+    if (view != NULL && bk_edit_life_flows(&self->life, version)) {
+        const bk_reader reader = bk_document_reader(bk_api_editor(self->editor)->document);
+        const api_next_target target = bk_api_next_target(self, &reader);
+        const bool is_settled = bk_api_view_settle(bk_api_view(view));
+        self->life.was_seen = is_settled && bk_api_next_is_seen(view, &target);
+    }
+    BK_ASSERT(self->life.is_there);
+    return BLK_OK;
+}
+
+blk_result blk_next_edit_set(blk_next_edit *next_edit, const blk_suggestion *edit) {
+    api_next_edit *self = bk_api_next_edit(next_edit);
+    const blk_result known = edit == NULL ? BLK_OK : next_edit_check(self, edit);
+    if (known != BLK_OK) return known;
+    if (edit != NULL && edit->id == BK_INDEX_NONE) return BLK_INVALID;
+    BK_ASSERT(!self->is_accepting);
+    if (edit == NULL) {
+        bk_next_edit_clear(&self->inside);
+        bk_edit_life_end(&self->life, BK_EDIT_IGNORED, false);
+        return BLK_OK;
+    }
+    const blk_offer offer = {.edit = *edit};
+    return offer_take(self, &offer, pieces_set(self, edit));
+}
+
+blk_result blk_next_edit_offer(blk_next_edit *next_edit, const blk_offer *offer) {
+    api_next_edit *self = bk_api_next_edit(next_edit);
+    BK_ASSERT(offer != NULL);
+    BK_ASSERT(!self->is_accepting);
+    blk_offer own;
+    blk_result known = bk_app_offer_read(&own, offer);
+    if (known != BLK_OK) return known;
+    if ((own.flags & ~OFFER_ALL) != 0) return BLK_UNSUPPORTED;
+    const bool is_place = (own.flags & BLK_OFFER_PLACE) != 0;
+    const bool has_label = (own.flags & BLK_OFFER_LABEL) != 0;
+    if (own.edit.id == BK_INDEX_NONE || (is_place && has_label)) return BLK_INVALID;
+    if (is_place) {
+        own.edit.end = own.edit.start;
+        own.edit.text = (blk_piece){.text = NULL, .text_bytes = 0};
+    }
+    known = next_edit_check(self, &own.edit);
+    if (known != BLK_OK) return known;
+    const bk_document *document = bk_api_editor(self->editor)->document;
+    if (has_label && !bk_api_range_is_good(document, own.label, own.label)) return BLK_INVALID;
+    if (!is_place) return offer_take(self, &own, pieces_set(self, &own.edit));
+    bk_next_edit_clear(&self->inside);
+    BK_ASSERT(self->inside.count == 0);
+    return offer_take(self, &own, BLK_OK);
+}
+
 static blk_edit edit_of(const bk_suggestion_edit *edit) {
     BK_ASSERT(edit->start.at <= edit->end.at);
     BK_ASSERT(edit->text.text != NULL || edit->text.size == 0);
@@ -255,7 +372,7 @@ static blk_edit edit_of(const bk_suggestion_edit *edit) {
 }
 
 blk_result blk_next_edit_state_get(blk_next_edit *next_edit, blk_next_edit_state *state) {
-    api_next_edit *self = next_edit_of(next_edit);
+    api_next_edit *self = bk_api_next_edit(next_edit);
     BK_ASSERT(state != NULL);
     const blk_result known = bk_app_next_edit_state_fits(state);
     if (known != BLK_OK) return known;
@@ -284,7 +401,7 @@ blk_result blk_next_edit_state_get(blk_next_edit *next_edit, blk_next_edit_state
 }
 
 blk_result blk_next_edit_accept(blk_next_edit *next_edit, blk_editor_answer *answer) {
-    api_next_edit *self = next_edit_of(next_edit);
+    api_next_edit *self = bk_api_next_edit(next_edit);
     const blk_result known = answer == NULL ? BLK_OK : bk_app_editor_answer_fits(answer);
     if (known != BLK_OK) return known;
     bk_editor *editor = bk_api_editor(self->editor);
@@ -308,8 +425,14 @@ blk_result blk_next_edit_accept(blk_next_edit *next_edit, blk_editor_answer *ans
         .edits_count = count,
         .selections = &selection,
         .selections_count = 1};
+    self->is_accepting = true; // Or else, it would be written against itself.
     const blk_result result = bk_api_editor_edits(self->editor, &command, answer);
-    if (result == BLK_OK) bk_next_edit_clear(&self->inside);
+    self->is_accepting = false;
+    if (result == BLK_OK) {
+        bk_next_edit_clear(&self->inside);
+        bk_edit_life_end(&self->life, BK_EDIT_ACCEPTED, false);
+        bk_edit_life_flow(&self->life, editor->document->version);
+    }
     BK_ASSERT(result != BLK_OK || self->inside.count == 0);
     return result;
 }
@@ -322,7 +445,7 @@ static blk_piece piece_of(bk_name name) {
 
 blk_result blk_next_edit_rename(
     blk_next_edit *next_edit, const blk_suggestion *edit, blk_rename_guess *guess) {
-    api_next_edit *self = next_edit_of(next_edit);
+    api_next_edit *self = bk_api_next_edit(next_edit);
     BK_ASSERT(guess != NULL);
     blk_result known = bk_app_rename_guess_fits(guess);
     if (known != BLK_OK) return known;
