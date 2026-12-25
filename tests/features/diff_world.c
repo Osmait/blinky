@@ -29,41 +29,43 @@ static bk_diff_list world_list(bk_arena *arena) {
         .max = WORLD_ITEMS_MAX};
 }
 
-diff_world world_open(const char *original, const char *modified) {
-    diff_world world = {.steps = {.left = UINT64_MAX}};
-    world.memory = aligned_alloc(64, WORLD_BYTES);
-    TEST_CHECK(world.memory != NULL);
-    world.arena = bk_arena_open(world.memory, WORLD_BYTES);
-    // The documents keep where it is, and this object moves.
-    world.app = bk_arena_take(&world.arena, sizeof(app_memory), alignof(app_memory));
-    *world.app = (app_memory){0};
+void world_open(diff_world *self, const char *original, const char *modified) {
+    *self = (diff_world){.steps = {.left = UINT64_MAX}};
+    self->memory = aligned_alloc(64, WORLD_BYTES);
+    TEST_CHECK(self->memory != NULL);
+    self->arena = bk_arena_open(self->memory, WORLD_BYTES);
+    self->app = bk_arena_take(&self->arena, sizeof(app_memory), alignof(app_memory));
+    *self->app = (app_memory){0};
     const char *const texts[BK_DIFF_SIDES] = {original, modified};
     bk_reader readers[BK_DIFF_SIDES];
     for (uint32_t side = 0; side < BK_DIFF_SIDES; side += 1) {
-        world.documents[side] = app_document(world.app, texts[side], 1U << 16U);
-        readers[side] = bk_document_reader(world.documents[side]);
-        world.slices[side] = bk_diff_slice_create(&world.arena, WORLD_ITEMS_MAX, WORLD_ITEMS_MAX);
+        self->documents[side] = app_document(self->app, texts[side], 1U << 16U);
+        readers[side] = bk_document_reader(self->documents[side]);
+        self->slices[side] = bk_diff_slice_create(&self->arena, WORLD_ITEMS_MAX, WORLD_ITEMS_MAX);
     }
-    world.lines = bk_diff_lines_create(&world.arena, WORLD_ITEMS_MAX);
-    bk_diff_slot *slots = bk_arena_take(&world.arena,
+    self->lines = bk_diff_lines_create(&self->arena, WORLD_ITEMS_MAX);
+    bk_diff_slot *slots = bk_arena_take(&self->arena,
         (uint64_t)bk_diff_lines_slots(WORLD_ITEMS_MAX) * sizeof(bk_diff_slot),
         alignof(bk_diff_slot));
-    bk_diff_lines_open(&world.lines, &readers[0], &readers[1], slots);
+    bk_diff_lines_open(&self->lines, &readers[0], &readers[1], slots);
     uint32_t work = UINT32_MAX;
-    TEST_CHECK(bk_diff_lines_run(&world.lines, &work));
-    world.align.snakes_max = WORLD_ITEMS_MAX;
-    world.align.desk.size_bytes = bk_diff_align_bytes(WORLD_ITEMS_MAX, WORLD_ITEMS_MAX);
-    world.align.desk.memory = bk_arena_take(
-        &world.arena, world.align.desk.size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    world.list = world_list(&world.arena);
-    world.made = world_list(&world.arena);
+    TEST_CHECK(bk_diff_lines_run(&self->lines, &work));
+    self->align.snakes_max = WORLD_ITEMS_MAX;
+    self->align.desk.size_bytes = bk_diff_align_bytes(WORLD_ITEMS_MAX, WORLD_ITEMS_MAX);
+    self->align.desk.memory = bk_arena_take(
+        &self->arena, self->align.desk.size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    self->list = world_list(&self->arena);
+    self->made = world_list(&self->arena);
     const bk_diff_pair whole = {
-        {{.end = world.lines.texts[0].count}, {.end = world.lines.texts[1].count}}};
-    world_slices(&world, BK_DIFF_SLICE_TO_END, &whole, false);
-    return world;
+        {{.end = self->lines.texts[0].count}, {.end = self->lines.texts[1].count}}};
+    world_slices(self, BK_DIFF_SLICE_TO_END, &whole, false);
 }
 
 void world_close(diff_world *world) {
+    // They read the texts of this object, and not the ones of a copy that is gone.
+    for (uint32_t side = 0; side < BK_DIFF_SIDES; side += 1) {
+        TEST_CHECK(world->slices[side].text == &world->lines.texts[side]);
+    }
     TEST_CHECK(bk_document_destroy(world->documents[0]) == BK_OK);
     TEST_CHECK(bk_document_destroy(world->documents[1]) == BK_OK);
     TEST_CHECK(world->app->alive == 0);

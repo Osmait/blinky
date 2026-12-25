@@ -28,8 +28,9 @@ typedef struct diff_world {
     bk_diff_list made;
 } diff_world;
 
-/// Reads both texts, and opens a slice with all the letters of each one.
-diff_world world_open(const char *original, const char *modified);
+/// Reads both texts, and opens a slice with all the letters of each one. The slices keep where the
+/// texts of this object are, so it is not copied after this.
+void world_open(diff_world *self, const char *original, const char *modified);
 void world_close(diff_world *world);
 
 /// Slices of other lines.

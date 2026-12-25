@@ -13,7 +13,8 @@
 #include <string.h>
 
 static void near_ones(void) {
-    diff_world world = world_open("", "");
+    diff_world world;
+    world_open(&world, "", "");
     list_read(&world.list, "0-1:0-1 3-4:3-4 7-8:7-8");
     bk_diff_join_near(&world.list);
     LIST_CHECK(&world.list, "0-4:0-4 7-8:7-8"); // Two between them is near, and three is not.
@@ -29,7 +30,8 @@ static void near_ones(void) {
 static void lines_join(const char *gap, const char *before, const char *after) {
     static char text[256];
     (void)snprintf(text, sizeof(text), "a\nb\nc\n%s\nd\ne\nf", gap);
-    diff_world world = world_open(text, text);
+    diff_world world;
+    world_open(&world, text, text);
     const bk_diff_side sides[BK_DIFF_SIDES] = {
         bk_diff_text_side(&world.lines.texts[0]), bk_diff_text_side(&world.lines.texts[1])};
     list_read(&world.list, before);
@@ -87,7 +89,8 @@ static void long_join(const char *gap, uint32_t first, uint32_t second, uint32_t
     memset(text, 'x', sizeof(text));
     memcpy(&text[first], gap, size);
     text[first + size + second] = 0;
-    diff_world world = world_open(text, text);
+    diff_world world;
+    world_open(&world, text, text);
     const bk_diff_pair pairs[2] = {{{{.end = first}, {.end = first}}},
         {{{.start = first + size, .end = first + size + second},
             {.start = first + size, .end = first + size + second}}}};
@@ -116,7 +119,8 @@ static void a_few_letters_at_the_edge_of_a_line(void) {
     memcpy(&text[4], "abc", 3);
     memcpy(&text[120], ");\n", 3);
     text[200] = 0;
-    diff_world world = world_open(text, text);
+    diff_world world;
+    world_open(&world, text, text);
     list_read(&world.list, "7-120:7-120");
     bk_diff_join_long(world.slices, &world.list);
     LIST_CHECK(&world.list, "4-123:4-123");

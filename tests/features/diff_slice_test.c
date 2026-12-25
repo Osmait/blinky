@@ -13,16 +13,16 @@ static const char *const five_lines = "line1: foo\nline2: fizzbuzz\nline3: barr\
                                       "line4: hello world\nline5: bazz";
 
 // The lines 1 to 3 of `five_lines`, from 0, up to the start of the next one.
-static diff_world world_of_monaco(void) {
-    diff_world world = world_open(five_lines, five_lines);
+static void world_of_monaco(diff_world *self) {
+    world_open(self, five_lines, five_lines);
     const bk_diff_pair lines = {{{.start = 1, .end = 4}, {.start = 1, .end = 4}}};
-    world_slices(&world, BK_DIFF_SLICE_TO_NEXT, &lines, true);
-    return world;
+    world_slices(self, BK_DIFF_SLICE_TO_NEXT, &lines, true);
 }
 
 // `translateOffset` of the tests of Monaco. Its columns are places in the line here, from 0.
 static void a_place_for_each_letter(void) {
-    diff_world world = world_of_monaco();
+    diff_world world;
+    world_of_monaco(&world);
     bk_diff_slice *slice = &world.slices[0];
     static const uint32_t lengths[] = {15, 11, 18};
     static const uint32_t starts[] = {11, 27, 39};
@@ -46,7 +46,8 @@ static void a_place_for_each_letter(void) {
 
 // `extendToFullLines` of the tests of Monaco.
 static void whole_lines_around_a_range(void) {
-    diff_world world = world_of_monaco();
+    diff_world world;
+    world_of_monaco(&world);
     const bk_diff_slice *slice = &world.slices[0];
     TEST_CHECK(bk_diff_slice_line_start(slice, 20) == 16);
     TEST_CHECK(bk_diff_slice_line_after(slice, 25) == 28);
@@ -71,7 +72,8 @@ static void letters_check(const bk_diff_slice *slice, const char *expected) {
 }
 
 static void which_part_of_the_lines(void) {
-    diff_world world = world_open("a\nb\nc", "a\nx\ny");
+    diff_world world;
+    world_open(&world, "a\nb\nc", "a\nx\ny");
     const bk_diff_text *texts = world.lines.texts;
     const bk_diff_pair middle = {{{.start = 1, .end = 2}, {.start = 1, .end = 2}}};
     const bk_diff_pair last = {{{.start = 1, .end = 3}, {.start = 1, .end = 3}}};
@@ -94,7 +96,8 @@ static void which_part_of_the_lines(void) {
 }
 
 static void without_blanks(void) {
-    diff_world world = world_open("  ab  \n\t c", "");
+    diff_world world;
+    world_open(&world, "  ab  \n\t c", "");
     const bk_diff_pair lines = {{{.end = 2}, {.end = 1}}};
     world_slices(&world, BK_DIFF_SLICE_TO_END, &lines, true);
     bk_diff_slice *slice = &world.slices[0];
@@ -113,7 +116,8 @@ static void without_blanks(void) {
 
 static void letters_of_several_units(void) {
     // An emoji with a colour of skin has four units, and an `e` with an accent apart has two.
-    diff_world world = world_open("a\U0001F44D\U0001F3FDe\u0301b", "ab");
+    diff_world world;
+    world_open(&world, "a\U0001F44D\U0001F3FDe\u0301b", "ab");
     bk_diff_slice *slice = &world.slices[0];
     static const bool cuts[] = {true, true, false, false, false, true, false, true, true};
     static const uint32_t bytes[] = {0, 1, 3, 5, 7, 9, 10, 12, 13};
@@ -139,7 +143,8 @@ static void word_check(
 }
 
 static void words_and_their_parts(void) {
-    diff_world world = world_open("fooBar9 _x", "");
+    diff_world world;
+    world_open(&world, "fooBar9 _x", "");
     const bk_diff_slice *slice = &world.slices[0];
     word_check(slice, 0, false, 0, 7);
     word_check(slice, 6, false, 0, 7);
@@ -154,7 +159,8 @@ static void words_and_their_parts(void) {
 }
 
 static void too_much_does_not_fit(void) {
-    diff_world world = world_open("0123456789\nab", "");
+    diff_world world;
+    world_open(&world, "0123456789\nab", "");
     static uint16_t letters[13];
     bk_diff_slice slice = world.slices[0];
     const bk_diff_range lines = {.start = 0, .end = 2};

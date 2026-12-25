@@ -11,7 +11,8 @@
 #include <string.h>
 
 static void equal_lines_have_one_number(void) {
-    diff_world world = world_open("one\n  two\ntwo\n\none", "two  \none\n \t\nTwo\n  two");
+    diff_world world;
+    world_open(&world, "one\n  two\ntwo\n\none", "two  \none\n \t\nTwo\n  two");
     const bk_diff_line *first = world.lines.texts[0].lines;
     const bk_diff_line *second = world.lines.texts[1].lines;
     TEST_CHECK(world.lines.texts[0].count == 5);
@@ -32,7 +33,8 @@ static void equal_lines_have_one_number(void) {
 
 static void what_is_known_of_a_line(void) {
     // The blank of the second line has three bytes, and its letters four and two.
-    diff_world world = world_open("\t  a b\t\n\u3000\U0001F600\u00E9 \n", "x");
+    diff_world world;
+    world_open(&world, "\t  a b\t\n\u3000\U0001F600\u00E9 \n", "x");
     const bk_diff_text *text = &world.lines.texts[0];
     const bk_diff_line *lines = text->lines;
     TEST_CHECK(text->count == 3);
@@ -60,7 +62,8 @@ static void what_is_known_of_a_line(void) {
 }
 
 static void marks_stop_at_five(void) {
-    diff_world world = world_open("abcd\nabcde\nabcdef ghi", "");
+    diff_world world;
+    world_open(&world, "abcd\nabcde\nabcdef ghi", "");
     const bk_diff_line *lines = world.lines.texts[0].lines;
     TEST_CHECK(lines[0].marks == 4);
     TEST_CHECK(lines[1].marks == BK_DIFF_LINE_MARKS_MAX);
@@ -70,7 +73,8 @@ static void marks_stop_at_five(void) {
 
 static void the_same_in_parts_of_any_size(void) {
     static const char *const text = "ab\n  cd\u00E9\n\ncd\u00E9\nab ";
-    diff_world world = world_open(text, "ab\n");
+    diff_world world;
+    world_open(&world, text, "ab\n");
     static bk_diff_line expected[8];
     const uint32_t count = world.lines.texts[0].count;
     memcpy(expected, world.lines.texts[0].lines, count * sizeof(expected[0]));
@@ -106,7 +110,8 @@ static void many_lines_that_are_all_different(void) {
         size += 4;
     }
     text[size - 1U] = 0;
-    diff_world world = world_open(text, text);
+    diff_world world;
+    world_open(&world, text, text);
     const bk_diff_line *first = world.lines.texts[0].lines;
     const bk_diff_line *second = world.lines.texts[1].lines;
     static bool seen[8192];
@@ -122,7 +127,8 @@ static void many_lines_that_are_all_different(void) {
 
 // Two texts with the same 32 bits of hash, found by chance. What decides is the text.
 static void one_hash_for_two_lines(void) {
-    diff_world world = world_open("kiqvqntx\nswkjpjyl", "swkjpjyl\nkiqvqntx");
+    diff_world world;
+    world_open(&world, "kiqvqntx\nswkjpjyl", "swkjpjyl\nkiqvqntx");
     const bk_diff_line *first = world.lines.texts[0].lines;
     const bk_diff_line *second = world.lines.texts[1].lines;
     TEST_CHECK(first[0].text != first[1].text);

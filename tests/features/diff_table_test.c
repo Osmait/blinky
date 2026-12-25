@@ -43,7 +43,8 @@ static bk_diff_answer table_find(diff_world *world, const bk_diff_side *sides, u
 }
 
 static void letters_find(const char *original, const char *modified, const char *expected) {
-    diff_world world = world_open(original, modified);
+    diff_world world;
+    world_open(&world, original, modified);
     bk_diff_side sides[BK_DIFF_SIDES];
     world_sides(&world, sides);
     for (uint32_t part = 1; part < 40U; part += 13U) {
@@ -64,7 +65,8 @@ static void changes_of_letters(void) {
 }
 
 static void lines_find(const char *original, const char *modified, const char *expected) {
-    diff_world world = world_open(original, modified);
+    diff_world world;
+    world_open(&world, original, modified);
     const bk_diff_side sides[BK_DIFF_SIDES] = {
         bk_diff_text_side(&world.lines.texts[0]), bk_diff_text_side(&world.lines.texts[1])};
     TEST_CHECK(table_find(&world, sides, 1000) == BK_DIFF_FOUND);
@@ -88,7 +90,8 @@ static void lines_are_worth_what_they_say(void) {
 }
 
 static void it_counts_its_steps(void) {
-    diff_world world = world_open("abcd", "xyz");
+    diff_world world;
+    world_open(&world, "abcd", "xyz");
     bk_diff_side sides[BK_DIFF_SIDES];
     world_sides(&world, sides);
     world.steps = (bk_diff_steps){.left = 12};
@@ -110,7 +113,8 @@ static void the_largest_ones_that_fit(void) {
     TEST_CHECK(bk_diff_table_fits(sides));
     sides[1].count = 250;
     TEST_CHECK(!bk_diff_table_fits(sides));
-    diff_world world = world_open("", "");
+    diff_world world;
+    world_open(&world, "", "");
     for (uint32_t first = 1; first < BK_DIFF_TABLE_LINES - 1U; first += 566U) {
         sides[0] = (bk_diff_side){.lines = lines, .count = first};
         sides[1] = (bk_diff_side){.lines = lines, .count = BK_DIFF_TABLE_LINES - 1U - first};

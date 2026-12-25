@@ -10,7 +10,8 @@
 
 static void words_grow(const char *original, const char *modified, bool is_part, const char *before,
     const char *after) {
-    diff_world world = world_open(original, modified);
+    diff_world world;
+    world_open(&world, original, modified);
     bk_diff_pair items[64];
     bk_diff_list list = {.items = items, .max = 64};
     list_read(&list, before);
@@ -41,7 +42,8 @@ static void changes_in_parts_that_start_with_a_capital(void) {
 }
 
 static void too_many_do_not_fit(void) {
-    diff_world world = world_open("ab cd", "ax cy");
+    diff_world world;
+    world_open(&world, "ab cd", "ax cy");
     bk_diff_pair items[4];
     bk_diff_list list = {.items = items, .max = 4};
     list_read(&list, "1-2:1-2 4-5:4-5");
@@ -57,7 +59,8 @@ static void too_many_do_not_fit(void) {
 
 static void whole(
     const char *original, const char *modified, const char *before, const char *after) {
-    diff_world world = world_open(original, modified);
+    diff_world world;
+    world_open(&world, original, modified);
     list_read(&world.list, before);
     bk_diff_words_whole(world.slices, &world.list);
     LIST_CHECK(&world.list, after);

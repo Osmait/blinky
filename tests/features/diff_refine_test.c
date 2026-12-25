@@ -30,7 +30,8 @@ typedef struct refine_try {
 } refine_try;
 
 static found_details refine_all(const refine_try *what) {
-    diff_world world = world_open(what->texts[0], what->texts[1]);
+    diff_world world;
+    world_open(&world, what->texts[0], what->texts[1]);
     if (what->steps > 0) world.steps.left = what->steps;
     void *memory = aligned_alloc(64, 1U << 20U);
     TEST_CHECK(memory != NULL);

@@ -10,7 +10,8 @@
 
 static void letters_shift(
     const char *original, const char *modified, const char *before, const char *after) {
-    diff_world world = world_open(original, modified);
+    diff_world world;
+    world_open(&world, original, modified);
     bk_diff_side sides[BK_DIFF_SIDES];
     world_sides(&world, sides);
     list_read(&world.list, before);
@@ -21,7 +22,8 @@ static void letters_shift(
 
 static void lines_shift(
     const char *original, const char *modified, const char *before, const char *after) {
-    diff_world world = world_open(original, modified);
+    diff_world world;
+    world_open(&world, original, modified);
     const bk_diff_side sides[BK_DIFF_SIDES] = {
         bk_diff_text_side(&world.lines.texts[0]), bk_diff_text_side(&world.lines.texts[1])};
     list_read(&world.list, before);

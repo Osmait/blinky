@@ -34,7 +34,8 @@ static bk_diff_answer walk_find_all(
 }
 
 static void letters_find(const char *original, const char *modified, const char *expected) {
-    diff_world world = world_open(original, modified);
+    diff_world world;
+    world_open(&world, original, modified);
     uint32_t snakes = 0;
     for (uint32_t part = 1; part < 40U; part += 13U) {
         TEST_CHECK(walk_find_all(&world, 100, part, &snakes) == BK_DIFF_FOUND);
@@ -71,7 +72,8 @@ static void snakes_are_used_again(void) {
         first[at] = (char)('a' + (test_random_next(&random) % 3U));
         second[at] = (char)('a' + (test_random_next(&random) % 3U));
     }
-    diff_world world = world_open(first, second);
+    diff_world world;
+    world_open(&world, first, second);
     uint32_t snakes = 0;
     TEST_CHECK(walk_find_all(&world, 4096, UINT32_MAX, &snakes) == BK_DIFF_FOUND);
     // If nobody gave them back there would be tens of thousands.
@@ -126,7 +128,8 @@ static void without_room_it_starts_again(void) {
         const bool is_other = test_random_next(&random) % 6U == 0;
         second[at] = is_other ? 'z' : first[at];
     }
-    diff_world world = world_open(first, second);
+    diff_world world;
+    world_open(&world, first, second);
     uint32_t snakes = 0;
     TEST_CHECK(walk_find_all(&world, 4096, 1000, &snakes) == BK_DIFF_FOUND);
     TEST_CHECK(snakes > 500);
@@ -166,7 +169,8 @@ static void without_room_it_starts_again(void) {
 }
 
 static void it_counts_its_steps(void) {
-    diff_world world = world_open("abcdef", "abxdef");
+    diff_world world;
+    world_open(&world, "abcdef", "abxdef");
     uint32_t snakes = 0;
     TEST_CHECK(walk_find_all(&world, 10, 1000, &snakes) == BK_DIFF_FOUND);
     const uint64_t used = UINT64_MAX - world.steps.left;

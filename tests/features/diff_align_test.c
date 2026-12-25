@@ -24,13 +24,14 @@ static bk_diff_answer align_find(diff_world *world, bool may_use_table) {
 static void the_size_chooses_the_way(void) {
     static char text[252];
     for (uint32_t at = 0; at < 250U; at += 1) text[at] = 'a';
-    diff_world world = world_open(text, text);
+    diff_world world;
+    world_open(&world, text, text);
     TEST_CHECK(align_find(&world, true) == BK_DIFF_FOUND);
     TEST_CHECK(!world.align.has_table); // 500 letters together.
     LIST_CHECK(&world.list, "");
     world_close(&world);
     text[249] = 0;
-    world = world_open(text, text);
+    world_open(&world, text, text);
     TEST_CHECK(align_find(&world, true) == BK_DIFF_FOUND);
     TEST_CHECK(world.align.has_table);
     LIST_CHECK(&world.list, "");
@@ -41,7 +42,8 @@ static void the_size_chooses_the_way(void) {
 
 // The desk is dirty when each one starts.
 static void one_after_another(void) {
-    diff_world world = world_open("one two three", "one 2 three four");
+    diff_world world;
+    world_open(&world, "one two three", "one 2 three four");
     for (uint32_t time = 0; time < 6U; time += 1) {
         TEST_CHECK(align_find(&world, time % 2U == 0) == BK_DIFF_FOUND);
         LIST_CHECK(&world.list, "4-7:4-5 13-13:11-16");
@@ -50,7 +52,8 @@ static void one_after_another(void) {
 }
 
 static void with_nothing_in_a_side(void) {
-    diff_world world = world_open("", "abc");
+    diff_world world;
+    world_open(&world, "", "abc");
     world.steps = (bk_diff_steps){.is_over = true}; // Nobody looks at them.
     TEST_CHECK(align_find(&world, true) == BK_DIFF_FOUND);
     LIST_CHECK(&world.list, "0-0:0-3");
@@ -58,7 +61,8 @@ static void with_nothing_in_a_side(void) {
 }
 
 static void without_steps_or_memory_it_is_one_change(void) {
-    diff_world world = world_open("abcd", "bcde");
+    diff_world world;
+    world_open(&world, "abcd", "bcde");
     for (uint32_t way = 0; way < 2U; way += 1) {
         world.steps = (bk_diff_steps){.left = 1};
         TEST_CHECK(align_find(&world, way == 0) == BK_DIFF_LATE);
