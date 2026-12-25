@@ -3,6 +3,7 @@
 #include "blinky.h"
 
 #include "api/view_world.h"
+#include "blinky_grammars.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -303,6 +304,28 @@ static void undo_of_a_word(void) {
     suggestions_close(&self);
 }
 
+// The words are the ones of the language of the editor, as for the cursor: in C a bracket ends one.
+static void words_of_the_language(void) {
+    static suggestions_world self;
+    suggestions_open(&self, "foo");
+    const blk_allocator allocator = app_allocator(&self.world.memory);
+    const blk_grammar *const grammar = blk_grammar_c();
+    blk_languages *languages = NULL;
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &languages) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self.world.editor, languages, 0) == BLK_OK);
+    const blk_suggestion call = {.start = 0, .end = 3, .text = piece("foobar(baz.x, 1);"), .id = 1};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, &call, 1, 0) == BLK_OK);
+    static const char *const steps[] = {"foobar", "foobar(", "foobar(baz", "foobar(baz."};
+    for (uint32_t step = 0; step < sizeof(steps) / sizeof(steps[0]); step += 1) {
+        TEST_CHECK(blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_WORD, NULL, 0, NULL) ==
+                   BLK_OK);
+        text_is(&self, steps[step]);
+    }
+    TEST_CHECK(blk_editor_language_set(self.world.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    blk_languages_destroy(languages);
+    suggestions_close(&self);
+}
+
 // What is painted at two cursors is accepted at both, also if the edit goes over both.
 static void two_cursors_in_one_range(void) {
     for (uint32_t part = 0; part < 2; part += 1) {
@@ -377,6 +400,7 @@ int main(void) {
         TEST_CASE(other_edits),
         TEST_CASE(other_edits_at_the_end),
         TEST_CASE(undo_of_a_word),
+        TEST_CASE(words_of_the_language),
         TEST_CASE(two_cursors_in_one_range),
         TEST_CASE(other_edits_of_windows),
         TEST_CASE(an_import_at_the_cursor),

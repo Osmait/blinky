@@ -21,7 +21,6 @@
 #include "features/suggestions.h"
 #include "rules/grammar.h"
 #include "rules/names.h"
-#include "rules/pattern_match.h"
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
@@ -78,7 +77,6 @@ typedef struct api_suggestions {
     bk_suggestion_edit *edits;
     blk_edit *written;
     bk_selection *selections;
-    bk_pattern_room patterns;
 } api_suggestions;
 
 typedef struct suggestions_sizes {
@@ -469,7 +467,7 @@ blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
         .mode = seen.mode,
         .part = (bk_accept_part)part,
         .language = suggestions_language(editor),
-        .patterns = &self->patterns};
+        .patterns = &editor->room};
     BK_ASSERT(editor->cursors.count <= self->cursors_max);
     bk_accept_edits accepted = {.edits = self->edits, .ends = self->ends, .order = self->order};
     if (!bk_suggestion_accept(&reader, &question, &self->diff, &self->parts, &accepted)) {

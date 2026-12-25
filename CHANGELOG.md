@@ -425,6 +425,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   change nothing, and the cursor stays with `/`, `n`, `*` and `gn`.
 - In Vim, `:sort nu` and the others with `u` only take out lines that are the same. They took out all the ones with
   the same number, and all but one of the ones without a number.
+- Accepting a suggestion word by word follows the words of the language of the editor. With a language it took all up
+  to the next blank, as `bar(baz.x,` and not `bar`.
 
 ## 0.8: language servers
 
