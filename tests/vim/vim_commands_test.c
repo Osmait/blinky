@@ -840,6 +840,17 @@ static void marks_stay_in_the_line(void) {
     CHECK_ROWS(rows);
 }
 
+/// Not as Vim, which goes over their numbers. `docs/DIVERGENCES.md` has it.
+static void a_normal_goes_over_the_lines_of_the_start(void) {
+    static const commands_row rows[] = {
+        {"1\n2\n3\n4", ":%norm J<CR>", "1 2 3 4", 0, ""},
+        {"1\n2\n3\n4", ":%norm yyp<CR>", "1\n1\n2\n2\n3\n3\n4\n4", 14, ""},
+        {"1\n2\n3\n4", ":1,2norm ddp<CR>", "1\n2\n3\n4", 2, ""},
+        {"1\n2\n3\n4", ":1,2norm Oz<CR>", "z\n1\nz\n2\n3\n4", 4, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -853,6 +864,7 @@ int main(void) {
         TEST_CASE(a_look_at_the_matches_says_nothing), TEST_CASE(a_substitution_is_a_jump),
         TEST_CASE(a_global_is_one_jump), TEST_CASE(a_change_sets_its_marks),
         TEST_CASE(a_change_of_many_lines_sets_its_marks),
-        TEST_CASE(a_motion_starts_the_marks_of_a_shift), TEST_CASE(marks_stay_in_the_line)};
+        TEST_CASE(a_motion_starts_the_marks_of_a_shift), TEST_CASE(marks_stay_in_the_line),
+        TEST_CASE(a_normal_goes_over_the_lines_of_the_start)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -161,6 +161,9 @@ exception. These are the ones of the 572 of `parity/recorded/vim-codemirror.tsv`
 What nobody has recorded, and is not as Vim either:
 
 - `:g` and `:normal` go 32 deep, one inside of another, and then it is E192. There is no recursion.
+- `:normal` with a range goes once over each line that was there at the start, as `:g` does, also when its keys add, join or
+  move lines. Vim goes over the numbers of the lines. So over the lines `1`, `2`, `3` and `4`, `:%normal J` makes one line here,
+  and `1 2` and `3 4` in Vim. `:%normal yyp` copies each line, and Vim copies the first one four times.
 - What does not fit in the room that the app gave does nothing, and the call answers `BLK_LIMIT_REACHED`.
 - `\=` in a replacement takes a number or a string. There is no language of expressions, so CTRL-R `=` takes the keys up to
   Enter and says E15.
