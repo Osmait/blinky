@@ -12,7 +12,7 @@ mkdir -p build/gpuzi && git -C ../gpuzi archive 0da6b6e | tar -x -C build/gpuzi
 cd examples/window
 zig build test
 zig build -Doptimize=safe --prefix ../../build/window
-../../build/window/bin/blinky_window [--vim] FILE...
+../../build/window/bin/blinky_window [--vim] [--guess] FILE...
 ```
 
 The tests use it without a screen: they write, click and select, and look at what the graphics card would draw.
@@ -57,6 +57,18 @@ line below says the mode, the keys that wait and the macro that is being recorde
 - `"+` is the clipboard. `~/.config/blinky/vimrc` may have a line for each `:` to run at the start, as `set ignorecase` or
   `nnoremap <Space>f <Plug>(symbols)`. A line that starts with `"` is a comment.
 
+## Suggesting a change in another place
+
+With `--guess`, or "Suggest the last change in other places, or stop" of the list of commands, the last word that somebody
+changed is suggested in the next place that has the old one. There is no model behind it: it is a source that is easy to see,
+and any other one would go in the same place, `ask` of `src/guess.zig`.
+
+- What it writes is seen before it is there: letters inside of the row, a word under the old one, or a small window beside the
+  cursor if it is out of the screen. The arrow beside the numbers says in which line it is, or in which direction.
+- `tab` goes there, and `tab` again writes it. The one after it needs only one if it is on the screen. `escape` refuses it, and
+  then that word is not suggested again.
+- With the keys of Vim, `tab` does the same in every mode while there is one.
+
 ## How it is made
 
 | File | What |
@@ -67,6 +79,7 @@ line below says the mode, the keys that wait and the macro that is being recorde
 | `src/files.zig` | The open files, the disk, and the places to go back to |
 | `src/server.zig` | A language server, which `wake.zig` waits for in a thread that only wakes the window |
 | `src/help.zig` | What a server says of a file: proposals, problems, `arguments.zig` |
+| `src/guess.zig` | A source of changes away from the cursor, and what the window does with them |
 | `src/work.zig` | What a server is asked to do: lists, renames, fixes and formats |
 | `src/vim.zig` | The keys that go to `blinky_vim`, and what it asks for |
 
@@ -86,3 +99,4 @@ line below says the mode, the keys that wait and the macro that is being recorde
 - gpuzi 0.4.0 says nothing when a list is scrolled. The window knows it because another row comes under the mouse, so the
   lines that stay at the top may be late while somebody drags the bar.
 - Lines always wrap at the width of the window.
+- Every row of gpuzi has the same height, so no zone makes room for the new lines of a suggestion: they go over the rows below.

@@ -27,6 +27,11 @@ pub const warning_color = rgb(0xF9E2AF);
 pub const match_color = rgb(0x544A34);
 pub const current_color = rgb(0x8C6834);
 pub const scope_color = rgb(0x28283C);
+/// An edit that is suggested: what goes out, what comes in, and where it is.
+pub const old_color: gpuzi.Color = .{ .red = 0xF3, .green = 0x8B, .blue = 0xA8, .alpha = 40 };
+pub const old_letters_color: gpuzi.Color = .{ .red = 0xF3, .green = 0x8B, .blue = 0xA8, .alpha = 90 };
+pub const new_color = rgb(0x26332F);
+pub const new_letters_color: gpuzi.Color = .{ .red = 0xA6, .green = 0xE3, .blue = 0xA1, .alpha = 80 };
 /// Of the brackets, by how many pairs are around them.
 pub const pair_colors = [_]gpuzi.Color{ rgb(0xF9E2AF), rgb(0xCBA6F7), rgb(0x89DCEB) };
 pub const pair_color = rgb(0x45475A);

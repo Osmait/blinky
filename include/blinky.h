@@ -3249,7 +3249,8 @@ typedef struct blk_next_edit_shown {
 
 // What to paint over the view of the editor. The app asks after each frame, as with what else is
 // over the text. BLK_NEEDS_WIDTHS as `blk_view_frame`, and BLK_UNSUPPORTED without a view or
-// without `boxes_max`.
+// without `boxes_max`. Its letters have no colours until the lines above it do, which below the
+// screen takes some `blk_document_colours_run`.
 blk_result blk_next_edit_show(blk_next_edit *next_edit, uint32_t flags, blk_next_edit_shown *shown);
 
 #define BLK_KEY_NONE 0U   // It is of the editor, such as an indentation.

@@ -100,6 +100,8 @@ pub const Files = struct {
     vim: ?Vim = null,
     /// What a person sets for Vim, a line for each `:`.
     vim_settings: []const u8 = "",
+    /// The last word that changed is suggested in its other places.
+    has_guesses: bool = false,
 
     pub fn init(gpa: std.mem.Allocator, io: Io, path: []const u8) !Files {
         var room: [Dir.max_path_bytes]u8 = undefined;
@@ -184,6 +186,7 @@ pub const Files = struct {
         one.model.number = files.opened;
         files.opened += 1;
         try one.model.open(path, text);
+        if (files.has_guesses) try one.model.guess.create(&one.model);
         // Before any command: rows that are counted for another size would be the guess for this one.
         if (files.list.items.len > 0) one.model.resize_as(&files.current().model);
         one.saved_content = one.model.document_info().content;
@@ -207,6 +210,19 @@ pub const Files = struct {
     pub fn step(files: *Files, is_next: bool) void {
         const count = files.list.items.len;
         files.at = (files.at + if (is_next) 1 else count - 1) % count;
+    }
+
+    /// Suggests changes away from the cursor, or stops. If there is no memory for one file, for none.
+    pub fn flip_guesses(files: *Files) !void {
+        errdefer files.stop_guesses();
+        if (files.has_guesses) return files.stop_guesses();
+        for (files.list.items) |one| try one.model.guess.create(&one.model);
+        files.has_guesses = true;
+    }
+
+    fn stop_guesses(files: *Files) void {
+        for (files.list.items) |one| one.model.guess.destroy(&one.model);
+        files.has_guesses = false;
     }
 
     // Vim -----------------------------------------------------------------------------------------
