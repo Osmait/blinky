@@ -34,7 +34,6 @@ static blk_editor_options options_of(world *self) {
         .cursors_max = CURSORS_MAX,
         .allocator = app_allocator(&self->memory),
         .document = self->document,
-        .settings = {.size = sizeof(blk_editor_settings)},
     };
 }
 
@@ -49,7 +48,7 @@ static void world_open_with(world *self, const char *text, const blk_editor_sett
     };
     TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
     blk_editor_options options = options_of(self);
-    if (settings != NULL) options.settings = *settings;
+    options.settings = settings;
     TEST_CHECK(blk_editor_create(&options, &self->editor) == BLK_OK);
     TEST_CHECK(self->memory.alive == 2);
 }
@@ -197,7 +196,7 @@ static void wrong_options_are_invalid(void) {
     options.document = NULL;
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
     options = options_of(&self);
-    options.settings.size = 0;
+    options.settings = &(blk_editor_settings){.size = 0};
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
     options = options_of(&self);
     options.allocator.allocate = NULL;

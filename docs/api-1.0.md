@@ -15,7 +15,7 @@ In order of how much. "Breaks" is for who uses it today. Small is some hours, me
 
 | # | Where | Today | Proposal | Breaks | Work |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `blinky.h:597`, `1529`, `2468`: the options of an editor, a view and the proposals | `blk_editor_settings settings;` at the end | `const blk_editor_settings *settings;` where NULL is the usual, and the same in the other two | The four apps, some lines each | Medium |
+| 1 | `blinky.h:597`, `1529`, `2468`: the options of an editor, a view and the proposals | `blk_editor_settings settings;` at the end | **Done**: `const blk_editor_settings *settings;` where NULL is the usual, and the same in the other two | The four apps, some lines each | Medium |
 | 2 | `blinky_lsp.h:431`: `BLK_LSP_*` | `oracle/lsp.mjs` numbers the methods by their alphabetical order | **Done**: the numbers of today stay in `parity/lsp.json`, and a new method goes after the last one | Nobody | Small |
 | 3 | `blinky.h:107` and the `_destroy` functions | `blk_document_destroy` was `BLK_OK` with an editor alive | **Done**: `BLK_BUSY` while an editor or anything else follows it. The others stop with a message, as `blk_editor_destroy` does with its view | Only an app that is wrong already | Medium |
 | 4 | `blinky.h:43`, `56`: results | A struct, a command or a flag of a newer version is `BLK_INVALID`, the same as a wrong place | `BLK_UNSUPPORTED` for the three | Who compares with `BLK_INVALID` for that. No app does | Medium |

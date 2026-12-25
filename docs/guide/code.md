@@ -67,8 +67,7 @@ static void document_code_open(code *self) {
 static void editor_code_open(code *self) {
     const blk_editor_options options = {.size = sizeof(options),
         .allocator = app_allocator,
-        .document = self->document,
-        .settings = {.size = sizeof(options.settings)}};
+        .document = self->document};
     check(blk_editor_create(&options, &self->editor), "an editor");
     check(blk_editor_language_set(self->editor, self->languages, 0), "its language");
     check(blk_editor_colours_set(self->editor, self->colours), "its colours");
@@ -76,14 +75,15 @@ static void editor_code_open(code *self) {
     check(blk_editor_indents_set(self->editor, self->indents), "its indentation");
     blk_view_options view = {
         .size = sizeof(view), .allocator = app_allocator, .editor = self->editor};
-    view.settings.size = sizeof(view.settings);
-    check(blk_view_settings_usual(&view.settings), "the usual settings");
-    view.settings.width = 640;
-    view.settings.height = 400;
-    view.settings.row_height = 20;
-    view.settings.narrow = 8; // One unit in each pixel.
-    view.settings.wide = 16;
-    view.settings.control = 8;
+    blk_view_settings settings = {.size = sizeof(settings)};
+    view.settings = &settings;
+    check(blk_view_settings_usual(&settings), "the usual settings");
+    settings.width = 640;
+    settings.height = 400;
+    settings.row_height = 20;
+    settings.narrow = 8; // One unit in each pixel.
+    settings.wide = 16;
+    settings.control = 8;
     check(blk_view_create(&view, &self->view), "a view");
     const blk_folds_options folds = {
         .size = sizeof(folds), .allocator = app_allocator, .editor = self->editor};

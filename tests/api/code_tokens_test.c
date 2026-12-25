@@ -48,6 +48,8 @@ static void world_make(world *self, const char *text) {
         .text_bytes = strlen(text),
         .text_bytes_max = LEXER_APP_TEXT_MAX};
     TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
+    const blk_editor_settings settings = {
+        .size = sizeof(settings), .flags = BLK_SETTING_PASTE_INDENTS};
     const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = CURSORS_MAX,
         .allocator = allocator,
@@ -59,7 +61,7 @@ static void world_make(world *self, const char *text) {
         .line_bytes_max = 512,
         .sort_lines_max = 64,
         .find_bytes_max = 64,
-        .settings = {.size = sizeof(blk_editor_settings), .flags = BLK_SETTING_PASTE_INDENTS}};
+        .settings = &settings};
     TEST_CHECK(blk_editor_create(&options, &self->editor) == BLK_OK);
     const blk_grammar *const grammars[] = {blk_grammar_typescript(), blk_grammar_html()};
     TEST_CHECK(blk_languages_create(&allocator, grammars, 2, &self->languages) == BLK_OK);

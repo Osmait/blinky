@@ -617,8 +617,7 @@ static void editor_open(world *self) {
         .undo_selections_max = 64,
         .line_bytes_max = 1024,
         .closed_max = 8,
-        .sort_lines_max = 16,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .sort_lines_max = 16};
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
     const blk_document_colours_options colours = {.size = sizeof(colours),
         .command_lines = 2,
@@ -655,17 +654,18 @@ static void view_open(world *self) {
         .guides_max = 16,
         .allocator = self->allocator,
         .editor = self->editor};
-    options.settings.size = sizeof(options.settings);
-    TEST_CHECK(blk_view_settings_usual(&options.settings) == BLK_OK);
-    options.settings.width = 40U + take(self);
-    options.settings.height = 10U + (take(self) % 200U);
-    options.settings.row_height = 10;
-    options.settings.units = 2;
-    options.settings.narrow = 8;
-    options.settings.wide = 16;
-    options.settings.control = 8;
-    options.settings.wrap = take(self) % 4U;
-    options.settings.wrap_column = 8U + (take(self) % 30U);
+    blk_view_settings settings = {.size = sizeof(settings)};
+    options.settings = &settings;
+    TEST_CHECK(blk_view_settings_usual(&settings) == BLK_OK);
+    settings.width = 40U + take(self);
+    settings.height = 10U + (take(self) % 200U);
+    settings.row_height = 10;
+    settings.units = 2;
+    settings.narrow = 8;
+    settings.wide = 16;
+    settings.control = 8;
+    settings.wrap = take(self) % 4U;
+    settings.wrap_column = 8U + (take(self) % 30U);
     TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
     TEST_CHECK(blk_view_decorations_set(self->view, self->decorations) == BLK_OK);
     TEST_CHECK(blk_view_echoes_set(self->view, 0, self->echoes) == BLK_OK);

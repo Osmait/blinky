@@ -52,10 +52,8 @@ static void world_open_with(world *self, uint32_t cursors, const char *line_text
         .text_bytes_max = text_bytes_max,
         .anchors_max = anchors_max};
     TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
-    const blk_editor_options options = {.size = sizeof(options),
-        .allocator = allocator,
-        .document = self->document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+    const blk_editor_options options = {
+        .size = sizeof(options), .allocator = allocator, .document = self->document};
     TEST_CHECK(blk_editor_create(&options, &self->editor) == BLK_OK);
     const blk_grammar *grammars[] = {blk_grammar_typescript()};
     TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &self->languages) == BLK_OK);

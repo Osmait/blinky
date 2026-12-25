@@ -159,16 +159,17 @@ static void readers_open(app *self) {
 static void view_open(app *self) {
     blk_view_options options = {
         .size = sizeof(options), .allocator = self->allocator, .editor = self->editor};
-    options.settings.size = sizeof(options.settings);
-    TEST_CHECK(blk_view_settings_usual(&options.settings) == BLK_OK);
-    options.settings.width = COLUMNS * COLUMN_PIXELS;
-    options.settings.height = ROWS * ROW_PIXELS;
-    options.settings.row_height = ROW_PIXELS;
-    options.settings.units = 1;
-    options.settings.narrow = COLUMN_PIXELS;
-    options.settings.wide = 2U * COLUMN_PIXELS;
-    options.settings.control = COLUMN_PIXELS;
-    options.settings.wrap = self->is_wrapping ? BLK_WRAP_ON : BLK_WRAP_OFF;
+    blk_view_settings settings = {.size = sizeof(settings)};
+    options.settings = &settings;
+    TEST_CHECK(blk_view_settings_usual(&settings) == BLK_OK);
+    settings.width = COLUMNS * COLUMN_PIXELS;
+    settings.height = ROWS * ROW_PIXELS;
+    settings.row_height = ROW_PIXELS;
+    settings.units = 1;
+    settings.narrow = COLUMN_PIXELS;
+    settings.wide = 2U * COLUMN_PIXELS;
+    settings.control = COLUMN_PIXELS;
+    settings.wrap = self->is_wrapping ? BLK_WRAP_ON : BLK_WRAP_OFF;
     TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
     const blk_bracket_looks looks = {.size = sizeof(looks),
         .shows = BLK_BRACKETS_SHOW_ALWAYS,
@@ -181,10 +182,8 @@ static void view_open(app *self) {
 }
 
 static void editor_open(app *self) {
-    const blk_editor_options options = {.size = sizeof(options),
-        .allocator = self->allocator,
-        .document = self->document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+    const blk_editor_options options = {
+        .size = sizeof(options), .allocator = self->allocator, .document = self->document};
     TEST_CHECK(blk_editor_create(&options, &self->editor) == BLK_OK);
     TEST_CHECK(blk_editor_language_set(self->editor, self->languages, self->language) == BLK_OK);
     blk_editor_focus_set(self->editor, 1);

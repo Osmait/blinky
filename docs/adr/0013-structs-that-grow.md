@@ -35,10 +35,10 @@ It is in `base` and not in `api` because the reader of the grammars, which is in
 
 ## Structs inside of others
 
-`blk_editor_options`, `blk_view_options` and `blk_completion_options` have their settings inside, at the end. The
-settings may grow, as each one is read with its own `size`. The options **cannot get a field of their own**: it would
-go after the settings, and move when they grow. If one is needed, there are two ways that keep old apps: put it in the
-settings, or give it with a function of its own.
+A struct with `size` is never inside of another one, as nothing could come after it: it would move when the first one
+grows. `blk_editor_options`, `blk_view_options` and `blk_completion_options` had their settings inside, at the end, so
+they could not get a field. Since December 25, 2026, they have a pointer to them, and each one is read with its own
+`size`. NULL is the usual settings, but for a view, as only the app knows how large a letter is.
 
 ## How it is checked
 

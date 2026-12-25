@@ -504,8 +504,7 @@ static void small_open(box *self, const char *text, limits max) {
     const blk_editor_options editor = {.size = sizeof(editor),
         .cursors_max = 1,
         .allocator = app_allocator(&self->world.memory),
-        .document = self->world.document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .document = self->world.document};
     TEST_CHECK(blk_editor_create(&editor, &self->world.editor) == BLK_OK);
     const blk_finding_options options = box_options(self);
     TEST_CHECK(blk_finding_create(&options, &self->finding) == BLK_OK);

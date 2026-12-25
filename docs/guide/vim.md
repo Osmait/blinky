@@ -37,8 +37,7 @@ static void app_open(app *self, const char *text) {
     self->document = document_open(text);
     const blk_editor_options editor = {.size = sizeof(editor),
         .allocator = app_allocator,
-        .document = self->document,
-        .settings = {.size = sizeof(editor.settings)}};
+        .document = self->document};
     check(blk_editor_create(&editor, &self->editor), "make an editor");
     const blk_vim_options vim = {.size = sizeof(vim), .allocator = app_allocator};
     check(blk_vim_create(&vim, &self->vim), "make the engine");

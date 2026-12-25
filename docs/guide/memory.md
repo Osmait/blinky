@@ -123,8 +123,7 @@ int main(void) {
         .allocator = app_allocator,
         .document = document,
         .edits_max = limits.edits_max,
-        .text_bytes_max = limits.written_bytes_max,
-        .settings = {.size = sizeof(editor_options.settings)}};
+        .text_bytes_max = limits.written_bytes_max};
     blk_editor *editor = NULL;
     check(blk_editor_create(&editor_options, &editor), "make an editor");
 

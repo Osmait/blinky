@@ -122,22 +122,22 @@ int main(void) {
     blk_document *document = document_open("one\n\tdos a\xC3\xB1os\n");
     const blk_editor_options editor_options = {.size = sizeof(editor_options),
         .allocator = app_allocator,
-        .document = document,
-        .settings = {.size = sizeof(editor_options.settings)}};
+        .document = document};
     blk_editor *editor = NULL;
     check(blk_editor_create(&editor_options, &editor), "make an editor");
     blk_view_options options = {
         .size = sizeof(options), .allocator = app_allocator, .editor = editor};
-    options.settings.size = sizeof(options.settings);
-    check(blk_view_settings_usual(&options.settings), "ask for the usual settings");
-    options.settings.flags |= BLK_VIEW_MEASURES_LETTERS;
-    options.settings.width = 400;
-    options.settings.height = 200;
-    options.settings.row_height = 20;
-    options.settings.units = UNITS;
-    options.settings.narrow = 8 * UNITS;
-    options.settings.wide = 16 * UNITS;
-    options.settings.control = 8 * UNITS;
+    blk_view_settings settings = {.size = sizeof(settings)};
+    options.settings = &settings;
+    check(blk_view_settings_usual(&settings), "ask for the usual settings");
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    settings.width = 400;
+    settings.height = 200;
+    settings.row_height = 20;
+    settings.units = UNITS;
+    settings.narrow = 8 * UNITS;
+    settings.wide = 16 * UNITS;
+    settings.control = 8 * UNITS;
     blk_view *view = NULL;
     check(blk_view_create(&options, &view), "make a view");
 

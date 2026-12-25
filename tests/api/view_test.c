@@ -50,28 +50,31 @@ static void what_is_refused(void) {
     options.size -= 1U;
     refused(&self, &options);
     options = view_world_options(&self);
-    options.settings.size = 0;
+    self.settings.size = 0;
     refused(&self, &options);
     options = view_world_options(&self);
-    options.settings.row_height = 0;
+    self.settings.row_height = 0;
     refused(&self, &options);
     options = view_world_options(&self);
-    options.settings.control = 0;
+    self.settings.control = 0;
     refused(&self, &options);
     options = view_world_options(&self);
-    options.settings.units = 1025;
+    self.settings.units = 1025;
     refused(&self, &options);
     options = view_world_options(&self);
-    options.settings.wrap = BLK_WRAP_INHERIT;
+    self.settings.wrap = BLK_WRAP_INHERIT;
     refused(&self, &options);
     options = view_world_options(&self);
-    options.settings.width = 65536;
+    self.settings.width = 65536;
     refused(&self, &options);
     options = view_world_options(&self);
-    options.settings.flags = 1024;
+    self.settings.flags = 1024;
     refused(&self, &options);
     options = view_world_options(&self);
-    options.settings.break_after = (blk_piece){.text = (const uint8_t *)"\xFF", .text_bytes = 1};
+    self.settings.break_after = (blk_piece){.text = (const uint8_t *)"\xFF", .text_bytes = 1};
+    refused(&self, &options);
+    options = view_world_options(&self);
+    options.settings = NULL; // Nobody else knows how large a letter is.
     refused(&self, &options);
     // Not enough for the zones and the longest text.
     options = view_world_options(&self);
@@ -444,8 +447,7 @@ static void sixteen_views_over_one_document(void) {
         const blk_editor_options editor = {.size = sizeof(editor),
             .cursors_max = WORLD_CURSORS_MAX,
             .allocator = app_allocator(&worlds[at].memory),
-            .document = worlds[at].document,
-            .settings = {.size = sizeof(blk_editor_settings)}};
+            .document = worlds[at].document};
         TEST_CHECK(blk_editor_create(&editor, &worlds[at].editor) == BLK_OK);
         const blk_view_options options = view_world_options(&worlds[at]);
         TEST_CHECK(blk_view_create(&options, &worlds[at].view) == BLK_OK);
@@ -555,7 +557,7 @@ static void ten_long_lines_are_seen(void) {
         settings.height = screens[screen].height;
         blk_view_destroy(self.view);
         blk_view_options options = view_world_options(&self);
-        options.settings = settings;
+        self.settings = settings;
         options.rows_max = settings.height;
         TEST_CHECK(blk_view_create(&options, &self.view) == BLK_OK);
         uint64_t at = (uint64_t)size * screens[screen].part / 40U;
@@ -599,7 +601,7 @@ static void more_letters_than_there_is_room_for(void) {
     view_world_open(&self, "abcd\nxyzw\n\n\n\n\n\n\n", NULL);
     blk_view_destroy(self.view);
     blk_view_options options = view_world_options(&self);
-    options.settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    self.settings.flags |= BLK_VIEW_MEASURES_LETTERS;
     options.letters_max = 4;
     TEST_CHECK(blk_view_create(&options, &self.view) == BLK_OK);
     // Each row is made again, so it is told again.
@@ -672,11 +674,10 @@ static void a_text_as_high_as_it_can_be(void) {
     const blk_editor_options editor = {.size = sizeof(editor),
         .cursors_max = 1,
         .allocator = app_allocator(&self.memory),
-        .document = self.document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .document = self.document};
     TEST_CHECK(blk_editor_create(&editor, &self.editor) == BLK_OK);
     blk_view_options options = view_world_options(&self);
-    options.settings.row_height = 65535;
+    self.settings.row_height = 65535;
     TEST_CHECK(blk_view_create(&options, &self.view) == BLK_OK);
     TEST_CHECK(view_world_info(&self).height >= (lines + 1U) * 65535U);
     TEST_CHECK(blk_view_reveal(self.view, lines, lines, 0, 0) == BLK_OK);

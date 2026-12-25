@@ -34,8 +34,6 @@ static blk_completion_options completion_options(proposals_world *self) {
         .allocator = app_allocator(&self->world.memory),
         .editor = self->world.editor,
         .picks = self->picks};
-    options.settings.size = sizeof(options.settings);
-    TEST_CHECK(blk_completion_settings_usual(&options.settings) == BLK_OK);
     return options;
 }
 
@@ -338,8 +336,7 @@ static void others_after_an_edit_of_somebody_else(void) {
     const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = 2,
         .allocator = app_allocator(&self.world.memory),
-        .document = self.world.document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .document = self.world.document};
     blk_editor *other = NULL;
     TEST_CHECK(blk_editor_create(&options, &other) == BLK_OK);
     const blk_selection end = {.anchor = 7, .cursor = 7};
@@ -517,7 +514,10 @@ static void wrong_options(void) {
     blk_completion_options options = completion_options(&self);
     blk_completion *other = NULL;
     TEST_CHECK(blk_completion_create(&options, &other) == BLK_BUSY);
-    options.settings.enter = BLK_ENTER_SMART + 1U;
+    blk_completion_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_completion_settings_usual(&settings) == BLK_OK);
+    settings.enter = BLK_ENTER_SMART + 1U;
+    options.settings = &settings;
     TEST_CHECK(blk_completion_create(&options, &other) == BLK_INVALID);
     options = completion_options(&self);
     options.picks = NULL;
@@ -692,8 +692,7 @@ static void a_proposal_that_does_not_fit(uint32_t text_max, uint32_t word_bytes,
         .line_bytes_max = 1024,
         .undo_groups_max = 8,
         .snippet_markers_max = 64,
-        .snippet_bytes_max = 1024,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .snippet_bytes_max = 1024};
     TEST_CHECK(blk_editor_create(&editor, &self.world.editor) == BLK_OK);
     const blk_picks_options picks = {.size = sizeof(picks), .allocator = app_allocator(&memory)};
     TEST_CHECK(blk_picks_create(&picks, &self.picks) == BLK_OK);

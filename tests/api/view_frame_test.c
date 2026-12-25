@@ -204,10 +204,11 @@ static void a_long_line_has_all_its_colours(void) {
         static painted self;
         painted_open(&self, text);
         blk_view_destroy(self.world.view);
+        const blk_view_settings settings = view_world_settings();
         const blk_view_options options = {.size = sizeof(options),
             .allocator = app_allocator(&self.world.memory),
             .editor = self.world.editor,
-            .settings = view_world_settings()};
+            .settings = &settings};
         TEST_CHECK(blk_view_create(&options, &self.world.view) == BLK_OK);
         TEST_CHECK(blk_document_colours_run(self.colours, 10) == 1);
         const blk_frame frame = view_world_frame(&self.world);

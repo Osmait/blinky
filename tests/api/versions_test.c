@@ -44,8 +44,7 @@ static bool is_whole(const void *made, size_t bytes, uint32_t size) {
 static blk_editor_options options_of(world *self) {
     return (blk_editor_options){.size = sizeof(blk_editor_options),
         .allocator = app_allocator(&self->memory),
-        .document = self->document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .document = self->document};
 }
 
 static blk_result create(world *self, size_t bytes, uint32_t size) {
@@ -126,14 +125,15 @@ static void a_newer_app(void) {
     world_close(&self);
 }
 
-// The settings are inside of the options, and have a size of their own.
+// The options point to the settings, which have a size of their own.
 static void settings_of_another_version(void) {
     world self;
     world_open(&self);
     blk_editor_options options = options_of(&self);
-    options.settings.size = sizeof(blk_editor_settings) + NEWER_BYTES;
+    blk_editor_settings settings = {.size = sizeof(settings) + NEWER_BYTES};
+    options.settings = &settings;
     TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_INVALID);
-    options.settings.size = 0;
+    settings.size = 0;
     TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_INVALID);
     TEST_CHECK(self.editor == NULL);
     world_close(&self);

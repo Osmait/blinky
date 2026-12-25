@@ -75,10 +75,8 @@ static void bench_open(bench *self, const char *language) {
         .text_bytes = self->text_bytes,
         .text_bytes_max = self->text_bytes + (16ULL * MIB)};
     TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
-    const blk_editor_options editor = {.size = sizeof(editor),
-        .allocator = allocator,
-        .document = self->document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+    const blk_editor_options editor = {
+        .size = sizeof(editor), .allocator = allocator, .document = self->document};
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
     const blk_grammar *grammars[GRAMMARS_MAX];
     const uint32_t count = blk_grammars_all(grammars, GRAMMARS_MAX);
@@ -212,10 +210,8 @@ static void bench_indenting(bench *self) {
         .text_bytes_max = MIB};
     TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
     free(text);
-    const blk_editor_options with = {.size = sizeof(with),
-        .allocator = allocator,
-        .document = document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+    const blk_editor_options with = {
+        .size = sizeof(with), .allocator = allocator, .document = document};
     blk_editor *editor = NULL;
     TEST_CHECK(blk_editor_create(&with, &editor) == BLK_OK);
     uint32_t ruby = BLK_LANGUAGE_UNKNOWN;

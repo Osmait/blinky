@@ -181,17 +181,23 @@ static bool completion_options_are_good(const blk_completion_options *options) {
     if (options->items_max > ITEMS_MAX || options->near_max > ITEMS_MAX) return false;
     if (options->insert_bytes_max > INT32_MAX || options->text_bytes_max > INT32_MAX) return false;
     if (options->typed_bytes_max > INT32_MAX || options->letters_max > ITEMS_MAX) return false;
-    return options->edits_max <= ITEMS_MAX && choices_are_good(&options->settings);
+    if (options->edits_max > ITEMS_MAX || options->settings == NULL) return false;
+    return choices_are_good(options->settings);
 }
 
-// Its settings have a version of their own.
-static bool completion_options_read(
-    blk_completion_options *own, const blk_completion_options *options) {
+// Its settings have a version of their own. `own` has the ones of `settings`.
+static bool completion_options_read(blk_completion_options *own, blk_completion_settings *settings,
+    const blk_completion_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(own != options);
     if (!bk_app_completion_options_read(own, options)) return false;
-    const blk_completion_settings settings = own->settings;
-    if (!bk_app_completion_settings_read(&own->settings, &settings)) return false;
+    if (own->settings == NULL) {
+        *settings = (blk_completion_settings){.size = sizeof(*settings)};
+        if (blk_completion_settings_usual(settings) != BLK_OK) return false;
+    } else if (!bk_app_completion_settings_read(settings, own->settings)) {
+        return false;
+    }
+    own->settings = settings;
     return completion_options_are_good(own);
 }
 
@@ -232,7 +238,8 @@ blk_result blk_completion_create(
     BK_ASSERT(options != NULL);
     BK_ASSERT(completion != NULL);
     blk_completion_options own;
-    if (!completion_options_read(&own, options)) return BLK_INVALID;
+    blk_completion_settings settings;
+    if (!completion_options_read(&own, &settings, options)) return BLK_INVALID;
     if (bk_api_editor_completion(own.editor) != NULL) return BLK_BUSY;
     const bk_completion_limits limits = completion_limits(&own);
     bk_result result = BK_OK;
@@ -256,7 +263,7 @@ blk_result blk_completion_create(
     self->picks = NULL;
     bk_users_use(&self->picks, bk_api_picks_users(own.picks));
     BK_ASSERT(self->inside.seen == BK_COMPLETION_HIDDEN);
-    self->inside.settings = choices_inside(&own.settings);
+    self->inside.settings = choices_inside(&settings);
     bk_api_editor_completion_set(own.editor, (blk_completion *)self);
     *completion = (blk_completion *)self;
     return BLK_OK;

@@ -71,8 +71,7 @@ int main(void) {
 
     const blk_editor_options editor_options = {.size = sizeof(editor_options),
         .allocator = app_allocator,
-        .document = document,
-        .settings = {.size = sizeof(editor_options.settings)}};
+        .document = document};
     blk_editor *editor = NULL;
     check(blk_editor_create(&editor_options, &editor), "make an editor");
     const blk_finding_options options = {.size = sizeof(options), .allocator = app_allocator};

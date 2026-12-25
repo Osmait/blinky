@@ -47,8 +47,7 @@ static void room_open(
     const blk_editor_options editor = {.size = sizeof(editor),
         .allocator = allocator,
         .document = self->document,
-        .cursors_max = 16,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .cursors_max = 16};
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
     const blk_finding_options finding = {.size = sizeof(finding),
         .allocator = allocator,

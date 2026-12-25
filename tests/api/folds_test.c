@@ -481,7 +481,7 @@ static void two_sizes_of_a_tab(void) {
     const blk_editor_options options = {.size = sizeof(options),
         .allocator = app_allocator(&self.world.memory),
         .document = self.world.document,
-        .settings = settings};
+        .settings = &settings};
     blk_editor *other = NULL;
     TEST_CHECK(blk_editor_create(&options, &other) == BLK_OK);
     const blk_document_indents_options own = {.size = sizeof(own),

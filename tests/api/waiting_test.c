@@ -65,7 +65,7 @@ static void world_open(world *self, const char *text, const blk_editor_settings 
         .line_bytes_max = 512,
         .sort_lines_max = 64,
         .find_bytes_max = 64,
-        .settings = *settings};
+        .settings = settings};
     TEST_CHECK(blk_editor_create(&options, &self->editor) == BLK_OK);
     blk_editor_focus_set(self->editor, 1); // Undo brings its selections back only with the focus.
     TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &self->languages) == BLK_OK);
@@ -295,9 +295,7 @@ static void nothing_changes_while_it_waits(void) {
         .items_max = 10,
         .allocator = app_allocator(&self.memory),
         .editor = self.editor,
-        .picks = picks,
-        .settings = {.size = sizeof(blk_completion_settings)}};
-    TEST_CHECK(blk_completion_settings_usual(&options.settings) == BLK_OK);
+        .picks = picks};
     blk_completion *completion = NULL;
     TEST_CHECK(blk_completion_create(&options, &completion) == BLK_OK);
     const blk_selection place = {.anchor = 17, .cursor = 17};

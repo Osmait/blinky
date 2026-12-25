@@ -18,10 +18,12 @@ typedef struct view_world {
     blk_document *document;
     blk_editor *editor;
     blk_view *view;
+    blk_view_settings settings; // Of the last options that were asked for.
 } view_world;
 
 /// 20 columns and 5 rows, without wrapping.
 blk_view_settings view_world_settings(void);
+/// With the settings above, which are in the world: a test may change them before it makes a view.
 blk_view_options view_world_options(view_world *self);
 
 /// NULL for the settings above.

@@ -145,23 +145,23 @@ test "all of it together" {
         .size = @sizeOf(all.blk_editor_options),
         .allocator = allocator,
         .document = document,
-        .settings = .{ .size = @sizeOf(all.blk_editor_settings) },
     };
     var editor: ?*all.blk_editor = null;
     try std.testing.expectEqual(all.BLK_OK, all.blk_editor_create(&editor_options, &editor));
-    var view_options: all.blk_view_options = .{
+    var settings: all.blk_view_settings = .{ .size = @sizeOf(all.blk_view_settings) };
+    try std.testing.expectEqual(all.BLK_OK, all.blk_view_settings_usual(&settings));
+    settings.width = 60;
+    settings.height = 10;
+    settings.row_height = 1;
+    settings.narrow = 1;
+    settings.wide = 2;
+    settings.control = 1;
+    const view_options: all.blk_view_options = .{
         .size = @sizeOf(all.blk_view_options),
         .allocator = allocator,
         .editor = editor,
-        .settings = .{ .size = @sizeOf(all.blk_view_settings) },
+        .settings = &settings,
     };
-    try std.testing.expectEqual(all.BLK_OK, all.blk_view_settings_usual(&view_options.settings));
-    view_options.settings.width = 60;
-    view_options.settings.height = 10;
-    view_options.settings.row_height = 1;
-    view_options.settings.narrow = 1;
-    view_options.settings.wide = 2;
-    view_options.settings.control = 1;
     var view: ?*all.blk_view = null;
     try std.testing.expectEqual(all.BLK_OK, all.blk_view_create(&view_options, &view));
 

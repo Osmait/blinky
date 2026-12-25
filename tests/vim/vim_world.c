@@ -39,6 +39,7 @@ blk_view_settings vim_world_settings(uint32_t columns, uint32_t rows) {
 }
 
 static void world_view(vim_world *self, vim_world_size size) {
+    const blk_view_settings settings = vim_world_settings(size.columns, size.rows);
     const blk_view_options options = {.size = sizeof(options),
         .spans_max = 2048,
         .zones_max = 1,
@@ -55,7 +56,7 @@ static void world_view(vim_world *self, vim_world_size size) {
         .selections_max = 64,
         .allocator = app_allocator(&self->memory),
         .editor = self->editor,
-        .settings = vim_world_settings(size.columns, size.rows)};
+        .settings = &settings};
     TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
 }
 
@@ -66,6 +67,7 @@ static void world_language(vim_world *self, const blk_grammar *grammar) {
 }
 
 static void world_editor(vim_world *self, blk_editor **editor) {
+    const blk_editor_settings settings = {.size = sizeof(settings), .tab_size = 8};
     const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = 1000,
         .allocator = app_allocator(&self->memory),
@@ -86,7 +88,7 @@ static void world_editor(vim_world *self, blk_editor **editor) {
         .snippet_bytes_max = 1024,
         .snippet_edits_max = 16,
         .linked_ranges_max = 16,
-        .settings = {.size = sizeof(blk_editor_settings), .tab_size = 8}};
+        .settings = &settings};
     TEST_CHECK(blk_editor_create(&options, editor) == BLK_OK);
 }
 

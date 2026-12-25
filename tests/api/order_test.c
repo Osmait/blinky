@@ -45,21 +45,21 @@ static void editor_open(void) {
     blk_editor_options options = SIZED(blk_editor_options);
     options.document = document;
     options.cursors_max = 4;
-    options.settings.size = sizeof(options.settings);
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OK);
 }
 
 static void view_open(void) {
     blk_view_options options = SIZED(blk_view_options);
     options.editor = editor;
-    options.settings.size = sizeof(options.settings);
-    TEST_CHECK(blk_view_settings_usual(&options.settings) == BLK_OK);
-    options.settings.width = 400;
-    options.settings.height = 100;
-    options.settings.row_height = 10;
-    options.settings.narrow = 8;
-    options.settings.wide = 16;
-    options.settings.control = 8;
+    blk_view_settings settings = {.size = sizeof(settings)};
+    options.settings = &settings;
+    TEST_CHECK(blk_view_settings_usual(&settings) == BLK_OK);
+    settings.width = 400;
+    settings.height = 100;
+    settings.row_height = 10;
+    settings.narrow = 8;
+    settings.wide = 16;
+    settings.control = 8;
     TEST_CHECK(blk_view_create(&options, &view) == BLK_OK);
 }
 
@@ -273,7 +273,6 @@ static void picks_before_their_proposals(void) {
     blk_completion_options options = SIZED(blk_completion_options);
     options.editor = editor;
     options.picks = picks;
-    options.settings.size = sizeof(options.settings);
     blk_completion *completion = NULL;
     TEST_CHECK(blk_completion_create(&options, &completion) == BLK_OK);
     blk_picks_destroy(picks);

@@ -348,16 +348,20 @@ static bool options_are_good(const blk_editor_options *options) {
     BK_ASSERT(options->size > 0);
     if (options->document == NULL || !limits_are_good(options)) return false;
     if (!bk_app_allocator_is_good(&options->allocator)) return false;
-    return settings_are_good(&options->settings);
+    return options->settings != NULL && settings_are_good(options->settings);
 }
 
-// Its settings have a version of their own.
-static bool options_read(blk_editor_options *own, const blk_editor_options *options) {
+// Its settings have a version of their own. `own` has the ones of `settings`.
+static bool options_read(
+    blk_editor_options *own, blk_editor_settings *settings, const blk_editor_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(own != options);
     if (!bk_app_editor_options_read(own, options)) return false;
-    const blk_editor_settings settings = own->settings;
-    return bk_app_editor_settings_read(&own->settings, &settings) && options_are_good(own);
+    const blk_editor_settings usual = {.size = sizeof(usual)};
+    const blk_editor_settings *given = own->settings == NULL ? &usual : own->settings;
+    if (!bk_app_editor_settings_read(settings, given)) return false;
+    own->settings = settings;
+    return options_are_good(own);
 }
 
 static bk_editor_options options_inside(const blk_editor_options *options) {
@@ -387,7 +391,7 @@ static bk_editor_options options_inside(const blk_editor_options *options) {
         .snippets = {.markers_max = usual_or(options->snippet_markers_max, SNIPPET_MARKERS_USUAL),
             .text_bytes_max = usual_or(options->snippet_bytes_max, SNIPPET_BYTES_USUAL)},
         .links_max = usual_or(options->linked_ranges_max, LINKS_USUAL),
-        .settings = settings_plain(&options->settings),
+        .settings = settings_plain(options->settings),
     };
 }
 
@@ -438,7 +442,8 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
     BK_ASSERT(options != NULL);
     BK_ASSERT(editor != NULL);
     blk_editor_options own;
-    if (!options_read(&own, options)) return BLK_INVALID;
+    blk_editor_settings settings;
+    if (!options_read(&own, &settings, options)) return BLK_INVALID;
     const bk_editor_options inside = options_inside(&own);
     const uint32_t edits_max = usual_or(own.snippet_edits_max, SNIPPET_EDITS_USUAL);
     bk_arena arena = bk_arena_measure();
@@ -450,8 +455,8 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
     BK_ASSERT((void *)self == (void *)arena.memory);
     self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
-    self->editor.settings = settings_inside(self, &own.settings);
-    self->page_asked = own.settings.page_size;
+    self->editor.settings = settings_inside(self, &settings);
+    self->page_asked = settings.page_size;
     bk_users_use(&self->used[USES_DOCUMENT], &self->editor.document->users);
     *editor = (blk_editor *)self;
     return BLK_OK;

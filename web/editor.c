@@ -118,7 +118,7 @@ static blk_result editor_make(web_editor *self) {
         .document = self->owner->document,
         .edits_max = self->owner->edits_max,
         .text_bytes_max = written_max(self),
-        .settings = self->settings};
+        .settings = &self->settings};
     blk_result result = blk_editor_create(&options, &self->editor);
     if (result != BLK_OK) {
         self->editor = NULL;
@@ -130,7 +130,7 @@ static blk_result editor_make(web_editor *self) {
     const blk_view_options view = {.size = sizeof(view),
         .allocator = web.allocator,
         .editor = self->editor,
-        .settings = self->look};
+        .settings = &self->look};
     result = blk_view_create(&view, &self->view);
     if (result != BLK_OK) {
         self->view = NULL;

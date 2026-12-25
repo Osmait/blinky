@@ -7,9 +7,6 @@
 //
 // An app that is older has anything in a hole at the end, and a new field there would read it. In
 // wasm32 some structs have one of 4 bytes, and the build fails if their rows do not say so.
-//
-// Three options have their settings inside, which grow on their own: they end where the settings
-// of the first version did. Nothing can come after those settings.
 #pragma once
 
 #define BLK_UNSTABLE
@@ -33,7 +30,7 @@
     STRUCT(grammar, text_bytes, 32)                                                                \
     STRUCT(line_colours, is_cut, 48)                                                               \
     WITH_HOLE(editor_settings, compare_context, 96)                                                \
-    WITH_HOLE(editor_options, settings.compare_context, 192)                                       \
+    STRUCT(editor_options, settings, 104)                                                          \
     WITH_HOLE(find, is_matching_case, 40)                                                          \
     STRUCT(editor_answer, reserved, 48)                                                            \
     STRUCT(editor_command, texts, 88)                                                              \
@@ -50,7 +47,7 @@
     STRUCT(server_change, reserved, 32)                                                            \
     STRUCT(decoration_options, decoration, 48)                                                     \
     STRUCT(view_settings, break_after, 136)                                                        \
-    STRUCT(view_options, settings.break_after, 232)                                                \
+    STRUCT(view_options, settings, 104)                                                            \
     STRUCT(bracket_looks, is_by_kind, 52)                                                          \
     STRUCT(view_info, rows_seen, 56)                                                               \
     STRUCT(guides, is_guess, 40)                                                                   \
@@ -70,7 +67,7 @@
     STRUCT(folds_info, version, 40)                                                                \
     STRUCT(picks_options, reserved, 48)                                                            \
     STRUCT(completion_settings, reserved, 40)                                                      \
-    STRUCT(completion_options, settings.reserved, 112)                                             \
+    STRUCT(completion_options, settings, 80)                                                       \
     STRUCT(completion_state, sources, 72)                                                          \
     STRUCT(completion_answer, reserved, 40)                                                        \
     STRUCT(completion_accept, values, 32)                                                          \

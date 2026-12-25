@@ -174,8 +174,7 @@ static void app_open(app *self) {
     self->document = document_open("");
     const blk_editor_options editor_options = {.size = sizeof(editor_options),
         .allocator = app_allocator,
-        .document = self->document,
-        .settings = {.size = sizeof(editor_options.settings)}};
+        .document = self->document};
     check(blk_editor_create(&editor_options, &self->editor), "make an editor");
     const blk_picks_options picks_options = {
         .size = sizeof(picks_options), .allocator = app_allocator};
@@ -184,8 +183,6 @@ static void app_open(app *self) {
         .allocator = app_allocator,
         .editor = self->editor,
         .picks = self->picks};
-    options.settings.size = sizeof(options.settings);
-    check(blk_completion_settings_usual(&options.settings), "ask for the usual settings");
     check(blk_completion_create(&options, &self->completion), "make the proposals");
     // One source, the server, and the letters that open it: `triggerCharacters` of its answer.
     const blk_piece letters = piece_of(".");

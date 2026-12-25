@@ -46,8 +46,6 @@ static void the_proposals_hear_what_is_typed(void) {
         .allocator = app_allocator(&memory),
         .editor = world.editor,
         .picks = picks};
-    options.settings.size = sizeof(options.settings);
-    TEST_CHECK(blk_completion_settings_usual(&options.settings) == BLK_OK);
     blk_completion *completion = NULL;
     TEST_CHECK(blk_completion_create(&options, &completion) == BLK_OK);
     const blk_piece letters = vim_piece(".");
@@ -89,9 +87,7 @@ static void the_events_that_stay_keep_their_text(void) {
         .text = text.text,
         .text_bytes = text.text_bytes,
         .text_bytes_max = 1U << 16U};
-    blk_editor_options editor = {.size = sizeof(editor),
-        .allocator = allocator,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+    blk_editor_options editor = {.size = sizeof(editor), .allocator = allocator};
     TEST_CHECK(blk_document_create(&document, &editor.document) == BLK_OK);
     blk_editor *own = NULL;
     TEST_CHECK(blk_editor_create(&editor, &own) == BLK_OK);

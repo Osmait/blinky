@@ -241,8 +241,7 @@ static void world_open(world *self, app_memory *memory) {
         .undo_selections_max = 64,
         .line_bytes_max = 1024,
         .closed_max = 8,
-        .sort_lines_max = 64,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .sort_lines_max = 64};
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
     blk_editor_focus_set(self->editor, 1);
     const blk_picks_options picks = {.size = sizeof(picks),
@@ -262,8 +261,6 @@ static void world_open(world *self, app_memory *memory) {
         .allocator = allocator,
         .editor = self->editor,
         .picks = self->picks};
-    options.settings.size = sizeof(options.settings);
-    TEST_CHECK(blk_completion_settings_usual(&options.settings) == BLK_OK);
     TEST_CHECK(blk_completion_create(&options, &self->completion) == BLK_OK);
     const blk_piece letters[] = {{.text = (const uint8_t *)".(", .text_bytes = 2}, {.text = NULL},
         {.text = (const uint8_t *)".", .text_bytes = 1}};

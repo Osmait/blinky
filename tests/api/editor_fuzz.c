@@ -559,7 +559,8 @@ static bool world_open(world *self, app_memory *memory) {
         .snippet_bytes_max = 1U + (take(self) * 4U),
         .snippet_edits_max = PIECES_MAX,
         .linked_ranges_max = RANGES_MAX};
-    editor.settings = take_settings(self);
+    const blk_editor_settings settings = take_settings(self);
+    editor.settings = &settings;
     if (blk_editor_create(&editor, &self->editor) != BLK_OK) {
         TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
         return false;

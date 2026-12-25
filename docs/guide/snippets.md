@@ -54,8 +54,7 @@ int main(void) {
     blk_document *document = document_open("");
     const blk_editor_options options = {.size = sizeof(options),
         .allocator = app_allocator,
-        .document = document,
-        .settings = {.size = sizeof(options.settings)}};
+        .document = document};
     blk_editor *editor = NULL;
     check(blk_editor_create(&options, &editor), "make an editor");
 

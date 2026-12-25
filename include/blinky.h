@@ -651,9 +651,9 @@ typedef struct blk_editor_options {
     // document.
     uint32_t snippet_markers_max;
     uint32_t snippet_bytes_max;
-    uint32_t snippet_edits_max; // Of `blk_snippet`: 1,024.
-    uint32_t linked_ranges_max; // Of `blk_editor_link`: 1,024.
-    blk_editor_settings settings;
+    uint32_t snippet_edits_max;          // Of `blk_snippet`: 1,024.
+    uint32_t linked_ranges_max;          // Of `blk_editor_link`: 1,024.
+    const blk_editor_settings *settings; // Only read while it is made. NULL is the usual ones.
 } blk_editor_options;
 
 // **Allocates**, once. The editor has one cursor at the start of the text. `*editor` lives until it
@@ -1625,7 +1625,8 @@ typedef struct blk_view_options {
     uint32_t reserved;
     blk_allocator allocator;
     blk_editor *editor; // It has one view at most.
-    blk_view_settings settings;
+    // Only read while it is made. It may not be NULL: only the app knows how large a letter is.
+    const blk_view_settings *settings;
 } blk_view_options;
 
 // How many objects follow the changes of one document at most. After them, creating or opening one
@@ -2563,7 +2564,8 @@ typedef struct blk_completion_options {
     blk_allocator allocator;
     blk_editor *editor; // It lives longer.
     blk_picks *picks;   // They live longer. It may not be NULL.
-    blk_completion_settings settings;
+    // Only read while they are made. NULL is the ones of `blk_completion_settings_usual`.
+    const blk_completion_settings *settings;
 } blk_completion_options;
 
 // **Allocates**, once: 1.8 MiB with the usual limits. From then on it knows what

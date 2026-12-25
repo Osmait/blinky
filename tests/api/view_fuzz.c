@@ -532,8 +532,7 @@ static void world_open(world *self, app_memory *memory) {
         .undo_selections_max = 64,
         .line_bytes_max = 1024,
         .closed_max = 8,
-        .sort_lines_max = 64,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .sort_lines_max = 64};
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
     blk_editor_focus_set(self->editor, 1);
     TEST_CHECK(blk_decorations_create(&allocator, self->document, MARKS_MAX, &self->decorations) ==
@@ -574,7 +573,7 @@ static void world_open(world *self, app_memory *memory) {
         .selections_max = 128,
         .allocator = allocator,
         .editor = self->editor,
-        .settings = self->settings};
+        .settings = &self->settings};
     TEST_CHECK(blk_view_create(&view, &self->view) == BLK_OK);
 }
 

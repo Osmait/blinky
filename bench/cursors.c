@@ -57,10 +57,8 @@ static void world_open(
         .document = self->document};
     TEST_CHECK(blk_document_colours_create(&colours, &self->colours) == BLK_OK);
     TEST_CHECK(blk_document_colours_run(self->colours, UINT32_MAX) == 1);
-    const blk_editor_options editor = {.size = sizeof(editor),
-        .allocator = allocator,
-        .document = self->document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+    const blk_editor_options editor = {
+        .size = sizeof(editor), .allocator = allocator, .document = self->document};
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
     TEST_CHECK(blk_editor_language_set(self->editor, self->languages, 0) == BLK_OK);
     TEST_CHECK(blk_editor_colours_set(self->editor, self->colours) == BLK_OK);
@@ -155,19 +153,20 @@ static const key keys[] = {{"Enter", "\n", BLK_DO_TYPE, false},
     {"Down", NULL, BLK_DO_DOWN, true}, {"a cursor below", NULL, BLK_DO_ADD_DOWN, true}};
 
 static blk_view *view_open(world *self) {
+    const blk_view_settings settings = {.size = sizeof(settings),
+        .width = 800,
+        .height = 600,
+        .row_height = 20,
+        .units = 64,
+        .narrow = 640,
+        .wide = 1280,
+        .control = 640,
+        .wrap_column = 80,
+        .columns_after = 4};
     const blk_view_options options = {.size = sizeof(options),
         .allocator = app_allocator(&self->memory),
         .editor = self->editor,
-        .settings = {.size = sizeof(blk_view_settings),
-            .width = 800,
-            .height = 600,
-            .row_height = 20,
-            .units = 64,
-            .narrow = 640,
-            .wide = 1280,
-            .control = 640,
-            .wrap_column = 80,
-            .columns_after = 4}};
+        .settings = &settings};
     blk_view *view = NULL;
     TEST_CHECK(blk_view_create(&options, &view) == BLK_OK);
     return view;

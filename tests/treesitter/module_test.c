@@ -462,8 +462,7 @@ static blk_editor *editor_open(world *self) {
     const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = 1,
         .allocator = app_allocator(&self->memory),
-        .document = self->document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .document = self->document};
     blk_editor *editor = NULL;
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OK);
     return editor;

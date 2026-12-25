@@ -6,6 +6,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 - **Breaks the API**: `paint`, `flags` and `lane` of `blk_decoration` have 32
   bits, as the eight of `flags` were all used. Build again; code that writes them stays as it is.
+- **Breaks the API**: `settings` of `blk_editor_options`, `blk_view_options` and `blk_completion_options` is a pointer to them,
+  and not the settings themselves, so those options can get new fields. NULL is the usual ones, but a view always needs its
+  own. To move: `blk_view_settings settings = {.size = sizeof(settings)};` and `options.settings = &settings;`. An editor that
+  only had `.settings = {.size = …}` leaves the line out.
 - **Breaks the API** only for an app that was wrong: `blk_document_destroy` is `BLK_BUSY` while an editor, colours, brackets,
   indentation, decorations or anything else that was made for it is alive. It said `BLK_OK`, and the next call read memory
   that was given back. The rest of the objects stop the program with a message if something still uses them: colours, brackets,

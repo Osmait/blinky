@@ -103,8 +103,7 @@ static blk_languages *languages_open(void) {
 static blk_editor *editor_open(blk_document *document) {
     const blk_editor_options options = {.size = sizeof(options),
         .allocator = allocator,
-        .document = document,
-        .settings = {.size = sizeof(options.settings)}}; // It is a struct with a size too.
+        .document = document}; // Without `settings`, it has the usual ones.
     blk_editor *editor = NULL;
     check(blk_editor_create(&options, &editor));
     return editor;
@@ -137,14 +136,15 @@ in a terminal:
 ```c
 static blk_view *view_open(blk_editor *editor) {
     blk_view_options options = {.size = sizeof(options), .allocator = allocator, .editor = editor};
-    options.settings.size = sizeof(options.settings);
-    check(blk_view_settings_usual(&options.settings));
-    options.settings.width = 60;
-    options.settings.height = 10;
-    options.settings.row_height = 1;
-    options.settings.narrow = 1;
-    options.settings.wide = 2;
-    options.settings.control = 1;
+    blk_view_settings settings = {.size = sizeof(settings)};
+    options.settings = &settings;
+    check(blk_view_settings_usual(&settings));
+    settings.width = 60;
+    settings.height = 10;
+    settings.row_height = 1;
+    settings.narrow = 1;
+    settings.wide = 2;
+    settings.control = 1;
     blk_view *view = NULL;
     check(blk_view_create(&options, &view));
     return view;

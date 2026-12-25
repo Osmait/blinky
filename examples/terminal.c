@@ -3129,14 +3129,15 @@ static void document_grown(app *self) {
 static void view_open(app *self) {
     blk_view_options options = {
         .size = sizeof(options), .allocator = allocator, .editor = self->editor};
-    options.settings.size = sizeof(options.settings);
-    (void)blk_view_settings_usual(&options.settings);
-    options.settings.width = 1;
-    options.settings.height = 1;
-    options.settings.row_height = 1;
-    options.settings.narrow = 1;
-    options.settings.wide = 2;
-    options.settings.control = 1;
+    blk_view_settings settings = {.size = sizeof(settings)};
+    options.settings = &settings;
+    (void)blk_view_settings_usual(&settings);
+    settings.width = 1;
+    settings.height = 1;
+    settings.row_height = 1;
+    settings.narrow = 1;
+    settings.wide = 2;
+    settings.control = 1;
     const blk_result result = blk_view_create(&options, &self->view);
     if (result != BLK_OK) fail("cannot make the view", result);
     view_settings_give(self);
@@ -3254,8 +3255,6 @@ static void help_make(app *self) {
         .allocator = allocator,
         .editor = self->editor,
         .picks = help->picks};
-    options.settings.size = sizeof(options.settings);
-    (void)blk_completion_settings_usual(&options.settings);
     result = blk_completion_create(&options, &help->completion);
     if (result != BLK_OK) fail("cannot make the proposals", result);
     result = blk_decorations_create(&allocator, self->document, PROBLEMS_MAX, &help->marks);
@@ -3342,13 +3341,14 @@ static void app_open(app *self) {
     }
     if (result != BLK_OK) fail("cannot make the document", result);
     self->saved_content = content_now(self);
-    blk_editor_options options = {.size = sizeof(options),
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    indentation_read(self, &settings);
+    const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = CURSORS_MAX,
         .edits_max = edits_max,
         .allocator = allocator,
         .document = self->document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
-    indentation_read(self, &options.settings);
+        .settings = &settings};
     result = blk_editor_create(&options, &self->editor);
     if (result != BLK_OK) fail("cannot make the editor", result);
     blk_editor_focus_set(self->editor, 1);

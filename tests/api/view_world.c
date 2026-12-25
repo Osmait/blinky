@@ -29,6 +29,7 @@ blk_view_settings view_world_settings(void) {
 }
 
 blk_view_options view_world_options(view_world *self) {
+    self->settings = view_world_settings();
     return (blk_view_options){.size = sizeof(blk_view_options),
         .spans_max = 2048,
         .zones_max = 16,
@@ -45,7 +46,7 @@ blk_view_options view_world_options(view_world *self) {
         .selections_max = 64,
         .allocator = app_allocator(&self->memory),
         .editor = self->editor,
-        .settings = view_world_settings()};
+        .settings = &self->settings};
 }
 
 void view_world_open(view_world *self, const char *text, const blk_view_settings *settings) {
@@ -60,11 +61,10 @@ void view_world_open(view_world *self, const char *text, const blk_view_settings
     const blk_editor_options editor = {.size = sizeof(editor),
         .cursors_max = WORLD_CURSORS_MAX,
         .allocator = app_allocator(&self->memory),
-        .document = self->document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .document = self->document};
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
-    blk_view_options options = view_world_options(self);
-    if (settings != NULL) options.settings = *settings;
+    const blk_view_options options = view_world_options(self);
+    if (settings != NULL) self->settings = *settings;
     TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
     TEST_CHECK(self->memory.alive == 3);
 }

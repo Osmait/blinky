@@ -256,6 +256,7 @@ static blk_view_settings take_settings(world *self) {
 }
 
 static void view_open(world *self) {
+    const blk_view_settings settings = take_settings(self);
     const blk_view_options options = {.size = sizeof(options),
         .spans_max = 256,
         .zones_max = 4,
@@ -273,7 +274,7 @@ static void view_open(world *self) {
         .guides_max = 1U + (take(self) % 64U),
         .allocator = self->allocator,
         .editor = self->editor,
-        .settings = take_settings(self)};
+        .settings = &settings};
     TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
 }
 
@@ -395,8 +396,7 @@ static void editor_open(world *self) {
         .undo_selections_max = 64,
         .line_bytes_max = 1024,
         .closed_max = 8,
-        .sort_lines_max = 64,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+        .sort_lines_max = 64};
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
     blk_editor_focus_set(self->editor, 1);
     const blk_document_colours_options colours = {.size = sizeof(colours),

@@ -614,10 +614,8 @@ static void nothing_to_tell(void) {
 static void several_letters_at_once(void) {
     begin("{'textDocumentSync':2}");
     blk_document *document = document_new("abcdef");
-    const blk_editor_options options = {.size = sizeof(options),
-        .allocator = app_allocator(&world.memory),
-        .document = document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+    const blk_editor_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&world.memory), .document = document};
     blk_editor *editor = NULL;
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OK);
     uint32_t number = 0;

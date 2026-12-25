@@ -305,10 +305,8 @@ static void app_open(bench *self, folds_app *app, uint32_t cursors) {
         .text_bytes = self->text_bytes,
         .text_bytes_max = self->text_bytes + MIB};
     TEST_CHECK(blk_document_create(&text, &app->document) == BLK_OK);
-    const blk_editor_options with = {.size = sizeof(with),
-        .allocator = allocator,
-        .document = app->document,
-        .settings = {.size = sizeof(blk_editor_settings)}};
+    const blk_editor_options with = {
+        .size = sizeof(with), .allocator = allocator, .document = app->document};
     TEST_CHECK(blk_editor_create(&with, &app->editor) == BLK_OK);
     const blk_document_indents_options starts = {.size = sizeof(starts),
         .language = BLK_LANGUAGE_UNKNOWN,
