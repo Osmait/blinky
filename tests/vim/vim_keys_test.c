@@ -810,6 +810,34 @@ static void a_section_that_is_not_there_goes_to_a_first_letter(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// CTRL-V after an operator takes the same columns as before it.
+static void a_motion_may_be_made_a_block(void) {
+    static const typed_case cases[] = {
+        {"(b) \"one\"\n\tif x\n\t\ty 9\n1", "j0lld<C-v>j", "(b) \"one\"\n\t\n\ty 9\n1", 10},
+        {"(b) \"one\"\n\tif x\n\t\ty 9\n1", "j0ll<C-v>jd", "(b) \"one\"\n\t\n\ty 9\n1", 10},
+        {"\ta\nbcd", "jlld<C-v>k", "a\n", 0},
+        {"\ta\nbcd", "d<C-v>j", "a\n", 0},
+        {"\ta\nbcdefghijk", "d<C-v>j", "a\njk", 0},
+        {"\ta\nbcdefghijk", "gU<C-v>j", "\ta\nBCDEFGHIjk", 0},
+        {"\ta\nbcdefghijk", "y<C-v>jP", "\t\ta\nbcdefghibcdefghijk", 0},
+        {"\xE6\x97\xA5\xE6\x97\xA5\nabcd", "d<C-v>j", "\xE6\x97\xA5\ncd", 0},
+        {"abcd\n\xE6\x97\xA5\xE6\x97\xA5", "ld<C-v>j", "cd\n\xE6\x97\xA5", 0},
+        {"one two\nx\nfour five six", "2d<C-v>$", "\n\nfour five six", 0},
+        {"one two\nx\nfour five six", "<C-v>2$d", "\n\nfour five six", 0},
+        {"one two\nx\nfour five six", "wd<C-v>3$", "one \nx\nfour", 3},
+        {"one two\nx\nfour five six", "wd<C-v>$", "one \nx\nfour five six", 3},
+        {"one two\nx\nfour five six", "wc<C-v>3$X<Esc>", "one X\nx\nfourX", 4},
+        {"one two\nx\nfour five six", "wd<C-v>3$u", "one two\nx\nfour five six", 4},
+        {"one two\none two\none two\none two", "wd<C-v>2$jj.", "one \none \none\none", 12},
+        // The end of the line is asked for from the `$` before.
+        {"one two\nfour five six", "$d<C-v>j", "one tw\nfour f", 5},
+        {"one two\nfour five six", "j$d<C-v>b", "one two\nfour five ", 17},
+        {"one two\nfour five six", "lma$bd<C-v>`a", "owo\nfour five six", 1},
+        {"one two\nfour five six", "wd<C-v>0", "wo\nfour five six", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -830,6 +858,7 @@ int main(void) {
         TEST_CASE(a_count_of_sentences_larger_than_there_are_is_a_mistake),
         TEST_CASE(small_differences_with_vim_are_gone), TEST_CASE(a_search_may_go_on_from_another),
         TEST_CASE(an_operator_after_a_line_finds_the_text_as_it_is),
-        TEST_CASE(a_section_that_is_not_there_goes_to_a_first_letter)};
+        TEST_CASE(a_section_that_is_not_there_goes_to_a_first_letter),
+        TEST_CASE(a_motion_may_be_made_a_block)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

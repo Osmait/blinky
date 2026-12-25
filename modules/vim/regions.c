@@ -13,7 +13,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/// CTRL-V after the operator: the corners of a block.
+/// CTRL-V after the operator: the corners of a block. A tab that starts before the other end may
+/// end after it. A `$` takes each line to its end, and for Vim also one that was typed before.
 static bk_vim_region regions_block(
     const bk_vim_window *window, bk_vim_place start, bk_vim_place end) {
     uint32_t a = 0;
@@ -23,14 +24,14 @@ static bk_vim_region regions_block(
     BK_ASSERT(start.row <= end.row);
     bk_vim_letter_edges(window, start, &a, &a_last);
     bk_vim_letter_edges(window, end, &b, &b_last);
-    const bool is_first = a > b; // Which one is at the right.
-    const uint32_t right = is_first ? a_last : b_last;
+    const bool to_end = window->want == BK_VIM_COLUMN_MAX;
+    const uint32_t right = a_last > b_last ? a_last : b_last;
     BK_ASSERT(right >= a);
     BK_ASSERT(right >= b);
     return (bk_vim_region){.start = {.row = start.row},
         .end = {.row = end.row},
-        .left = is_first ? b : a,
-        .right = right,
+        .left = a < b ? a : b,
+        .right = to_end ? BK_VIM_COLUMN_MAX : right,
         .kind = BK_VIM_BLOCK,
         .is_inclusive = true};
 }

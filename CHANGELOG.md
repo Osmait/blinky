@@ -690,6 +690,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   It took all of them away.
 - In Vim, `]]`, `[[`, `][` and `[]` without an operator go to the first letter of the line, also where there are no more
   sections. `]]` went to the last letter of the text, and `v]]d` deleted its last line whole.
+- In Vim, CTRL-V after an operator, as in `d<C-v>j`, takes a tab whole if it is at one of the ends, and `d<C-v>3$` goes to
+  the end of each line. They took a part of the tab, and one column.
 
 ## 0.8: language servers
 
