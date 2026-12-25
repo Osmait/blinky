@@ -22,6 +22,10 @@ typedef struct row_guides_work {
     bk_row_guides *guides;
     bk_guide_active active; // `level` is zero for none.
     uint32_t active_above;  // The line that is seen above, if its first one is hidden.
+    // Of the row that is made: where its last guide starts, and where all of it ends.
+    bk_row_near near;
+    uint64_t row_width;
+    bool has_row_width;
 } row_guides_work;
 
 // Some lines in a row that are seen, and their rows.
@@ -36,7 +40,7 @@ typedef struct row_guides_group {
 typedef struct row_guides_row {
     bk_view_row view;
     bk_row_letters letters;
-    uint32_t brackets; // How many of its guides are of brackets.
+    bool has_brackets; // Some of its guides are of brackets.
     uint32_t end;      // After the last guide of its line, in the room.
 } row_guides_row;
 
@@ -61,14 +65,29 @@ static uint32_t row_guides_row_of(row_guides_work *work, uint32_t place) {
     return bk_projection_place_of(work->source->projection, (bk_byte){place}, BK_AFFINITY_NONE).row;
 }
 
-// How far to the right a place of the row is.
-static uint64_t row_guides_x(row_guides_work *work, const row_guides_row *row, uint32_t place) {
+// How far to the right a place of the row is. The guides come by where they start, so each one is
+// measured from the start of the one before.
+static uint64_t row_guides_x(
+    row_guides_work *work, const row_guides_row *row, uint32_t place, bool is_start) {
     const bk_view_place at = bk_projection_place_of(
         work->source->projection, (bk_byte){place}, BK_AFFINITY_NONE);
     BK_ASSERT(at.row == row->view.row);
     const uint32_t bytes = at.at < row->letters.bytes ? at.at : row->letters.bytes;
     BK_ASSERT(bytes <= row->view.bytes);
-    return bk_row_width_before(&row->letters, bytes, &work->guides->is_rough);
+    bk_row_near near = work->near;
+    const uint64_t x = bk_row_width_near(&row->letters, bytes, &near, &work->guides->is_rough);
+    if (is_start) work->near = near;
+    return x;
+}
+
+// Where the row ends, which is measured once.
+static uint64_t row_guides_width(row_guides_work *work, const row_guides_row *row) {
+    BK_ASSERT(row->letters.bytes <= row->view.bytes);
+    if (work->has_row_width) return work->row_width;
+    work->row_width = bk_row_width(&row->letters, &work->guides->is_rough);
+    work->has_row_width = true;
+    BK_ASSERT(work->row_width >= row->view.start_width);
+    return work->row_width;
 }
 
 static uint64_t row_guides_column(const row_guides_work *work, uint32_t visible) {
@@ -96,13 +115,13 @@ static bool row_guides_bracket(row_guides_work *work, const row_guides_row *row,
     if (guide->visible == 0) {
         const uint32_t from = row_guides_row_of(work, guide->from);
         if (from > at) return false;
-        made->x = from == at ? row_guides_x(work, row, guide->from)
+        made->x = from == at ? row_guides_x(work, row, guide->from, true)
                              : bk_row_width_before(&row->letters, 0, &work->guides->is_rough);
     }
     const uint32_t to = row_guides_row_of(work, guide->to);
     if (to < at || (to > at && guide->visible > 0)) return false;
-    const uint64_t end = to == at ? row_guides_x(work, row, guide->to)
-                                  : bk_row_width(&row->letters, &work->guides->is_rough);
+    const uint64_t end = to == at ? row_guides_x(work, row, guide->to, false)
+                                  : row_guides_width(work, row);
     made->width = end > made->x ? end - made->x : 0;
     return true;
 }
@@ -113,28 +132,29 @@ static bool row_guides_is_active(
     BK_ASSERT(level > 0);
     BK_ASSERT(work->active.level == 0 || work->active.start_line <= work->active.end_line);
     if (level != work->active.level) return false;
-    if (row->brackets > 0 && !work->source->highlights_both) return false;
+    if (row->has_brackets && !work->source->highlights_both) return false;
     if (row->view.line > work->active.end_line) return false;
     if (row->view.line >= work->active.start_line) return true;
     // Its first lines are hidden, and then it starts in the row above them, which may be blank.
     return row->view.line == work->active_above && row->view.is_last;
 }
 
-// How many guides of brackets are in the row. `*end` is after the last one of its line.
-static uint32_t row_guides_count(
+// Whether some guide of brackets is in the row. `*end` is after the last one of its line.
+static bool row_guides_has_some(
     row_guides_work *work, const row_guides_row *row, uint32_t first, uint32_t *end) {
     const bk_bracket_found_guides *brackets = &work->room->brackets;
     BK_ASSERT(first <= brackets->count);
     BK_ASSERT(end != NULL);
     bk_row_guide made;
-    uint32_t count = 0;
+    bool has_some = false;
     uint32_t at = first;
     while (at < brackets->count && brackets->guides[at].line == row->view.line) {
-        if (row_guides_bracket(work, row, &brackets->guides[at], &made)) count += 1;
+        // The others are only counted: with thousands in a line, measuring each one is slow.
+        if (!has_some) has_some = row_guides_bracket(work, row, &brackets->guides[at], &made);
         at += 1;
     }
     *end = at;
-    return count;
+    return has_some;
 }
 
 // The guides of brackets of a row, from `next` on, up to a column. `*is_taken` if there is one down
@@ -165,7 +185,7 @@ static void row_guides_merge(
     const bk_bracket_found_guides *brackets = &work->room->brackets;
     BK_ASSERT(first <= brackets->count);
     BK_ASSERT(work->source->indent_size > 0);
-    row->brackets = row_guides_count(work, row, first, &row->end);
+    row->has_brackets = row_guides_has_some(work, row, first, &row->end);
     uint32_t next = first;
     for (uint32_t level = 1; level <= levels; level += 1) {
         const uint32_t visible = ((level - 1U) * work->source->indent_size) + 1U;
@@ -245,6 +265,8 @@ static void row_guides_group_add(row_guides_work *work, const row_guides_group *
             source->projection, &row.view, room->text, room->text_bytes_max);
         row.letters = (bk_row_letters){
             .projection = source->projection, .row = &row.view, .text = room->text, .bytes = bytes};
+        work->near = (bk_row_near){.is_there = false};
+        work->has_row_width = false;
         while (first < room->brackets.count && room->brackets.guides[first].line < row.view.line) {
             first += 1;
         }

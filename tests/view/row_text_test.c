@@ -114,10 +114,42 @@ static void the_widths_of_the_rows(void) {
     TEST_CHECK(places > 18000);
 }
 
+// Going to the right of a row, from the last question, and also back.
+static void the_widths_from_the_last_question(void) {
+    static uint8_t text[ROW_MAX];
+    recorded_open(&recorded);
+    uint32_t places = 0;
+    while (recorded_next(&recorded)) {
+        bk_projection *projection = &recorded.projection;
+        const uint32_t count = bk_projection_rows(projection);
+        for (uint32_t index = 0; index < count; index += 1) {
+            const bk_view_row row = bk_projection_row(projection, index);
+            const uint32_t bytes = bk_row_text_copy(projection, &row, text, ROW_MAX);
+            const bk_row_letters letters = {
+                .projection = projection, .row = &row, .text = text, .bytes = bytes};
+            bool is_rough = false;
+            bk_row_near near = {.is_there = false};
+            bk_row_near jumping = {.is_there = false};
+            for (uint32_t at = 0; at <= bytes; at += 1) {
+                const uint64_t width = bk_row_width_before(&letters, at, &is_rough);
+                TEST_CHECK(bk_row_width_near(&letters, at, &near, &is_rough) == width);
+                TEST_CHECK(bk_row_width_near(&letters, at, &near, &is_rough) == width);
+                const uint32_t other = at * 7U % (bytes + 1U);
+                const uint64_t there = bk_row_width_before(&letters, other, &is_rough);
+                TEST_CHECK(bk_row_width_near(&letters, other, &jumping, &is_rough) == there);
+                places += 1;
+            }
+            TEST_CHECK(!is_rough);
+        }
+    }
+    TEST_CHECK(places > 18000);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_rows_of_monaco),
         TEST_CASE(the_widths_of_the_rows),
+        TEST_CASE(the_widths_from_the_last_question),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

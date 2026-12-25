@@ -285,16 +285,46 @@ static bool widths_next(widths_walk *walk, width_part *part) {
     return true;
 }
 
-uint64_t bk_row_width_before(const bk_row_letters *letters, uint32_t at, bool *is_rough) {
+uint64_t bk_row_width_near(
+    const bk_row_letters *letters, uint32_t at, bk_row_near *near, bool *is_rough) {
     BK_ASSERT(at <= letters->row->bytes);
     BK_ASSERT(is_rough != NULL);
-    widths_walk walk = widths_open(letters);
-    width_part part;
-    uint64_t width = walk.width;
-    while (walk.at < at && widths_next(&walk, &part)) {
-        width = part.end > at ? part.left : part.right;
+    widths_walk walk;
+    if (near->is_there && near->asked <= at) {
+        BK_ASSERT(near->at <= near->asked);
+        walk = (widths_walk){.own = letters,
+            .visible = near->visible,
+            .width = near->width,
+            .at = near->at,
+            .hint = near->hint,
+            .hint_end = near->hint_end,
+            .is_rough = near->is_rough};
+    } else {
+        walk = widths_open(letters);
     }
+    // The letter that has the byte is measured again by the next one, which may ask for the same.
+    widths_walk before = walk;
+    width_part part;
+    while (walk.at < at && widths_next(&walk, &part)) {
+        if (part.end <= at) before = walk;
+    }
+    *near = (bk_row_near){.visible = before.visible,
+        .width = before.width,
+        .asked = at,
+        .at = before.at,
+        .hint = before.hint,
+        .hint_end = before.hint_end,
+        .is_there = true,
+        .is_rough = walk.is_rough};
     *is_rough = *is_rough || walk.is_rough;
+    return before.width;
+}
+
+uint64_t bk_row_width_before(const bk_row_letters *letters, uint32_t at, bool *is_rough) {
+    BK_ASSERT(at <= letters->row->bytes);
+    bk_row_near near = {.is_there = false};
+    const uint64_t width = bk_row_width_near(letters, at, &near, is_rough);
+    BK_ASSERT(near.is_there);
     return width;
 }
 

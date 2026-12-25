@@ -112,6 +112,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A view paints the tokens of a new `blk_given` also if the allocator put it where one that was destroyed was.
 - The header says what a scroll past the end does: what was asked is kept, so the screen goes after new text for that
   long. The wheel of the terminal example stops at the end.
+- The guides that go across, `BLK_GUIDES_ACROSS`, take a time in line with the length of the row. In a line of 20 KB
+  with 4,000 of them it is some milliseconds, and it was more than a second.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
 - A step of undo with more edits than `undo_steps_max` no longer loses its start in silence. A command with

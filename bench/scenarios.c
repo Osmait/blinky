@@ -539,6 +539,38 @@ static void everything_run(app *self, uint32_t bursts) {
     }
 }
 
+// The guides of a minified line with thousands of pairs, also the ones that go across.
+static void line_guides_run(app *self) {
+    static const char part[] = "f(a[1],{b:2});";
+    static uint8_t text[PAIRS_LINE_BYTES];
+    static blk_guide lines[GUIDES_MAX];
+    for (uint32_t at = 0; at < PAIRS_LINE_BYTES; at += 1) {
+        text[at] = (uint8_t)part[at % (sizeof(part) - 1U)];
+    }
+    app line = {.allocator = self->allocator,
+        .languages = self->languages,
+        .language = self->language,
+        .text = {.text = text, .size_bytes = PAIRS_LINE_BYTES}};
+    document_open(&line);
+    editor_open(&line);
+    (void)frame_make(&line);
+    later_run(&line);
+    for (uint32_t index = 0; index < samples_of(self, DECORATED); index += 1) {
+        blk_guides guides = {.size = sizeof(guides),
+            .flags = BLK_GUIDES_PAIRS | BLK_GUIDES_ACROSS,
+            .rows_count = 1,
+            .guides = lines,
+            .guides_max = GUIDES_MAX};
+        const uint64_t start = report_now();
+        TEST_CHECK(blk_view_guides(line.view, &guides) == BLK_OK);
+        report_add(report_now() - start);
+        TEST_CHECK(guides.guides_count > 0);
+        self->steps += 1;
+    }
+    app_close(&line);
+    steps_report(self, "guides across a line of 20 KB");
+}
+
 static void app_run(app *self) {
     if (strcmp(self->about.state, "new") == 0) open_run(self);
     const uint64_t before = report_resident_bytes();
@@ -560,11 +592,13 @@ static void app_run(app *self) {
     // The places of the marks are the ones of the text without the letters that were typed.
     data_marks(bk_api_document(self->document), self->marks);
     decorations_run(self);
+    ruler_run(self);
     memory_report(self, " with 10,000 decorations", before);
     typing_run(self, "typing with 10,000 decorations", bursts);
     scroll_run(self, "scroll of 3 rows with 10,000 decorations", 3);
     saw_report(self);
     everything_run(self, bursts);
+    line_guides_run(self);
     app_close(self);
 }
 
@@ -592,6 +626,5 @@ int main(int argc, char **argv) {
     blk_languages_destroy(self.languages);
     TEST_CHECK(reserved_bytes == 0);
     corpus_destroy(&self.text);
-    ruler_run(self);
     return 0;
 }

@@ -51,6 +51,23 @@ typedef struct bk_row_letters {
 /// after its place. `is_rough` is set if some width is missing, and then the app is asked for it.
 uint64_t bk_row_width_before(const bk_row_letters *letters, uint32_t at, bool *is_rough);
 
+/// Where the last question about a row ended, for who goes to its right. It starts at zero.
+typedef struct bk_row_near {
+    uint64_t visible;
+    uint64_t width;
+    uint32_t asked;
+    uint32_t at;
+    uint32_t hint;
+    uint32_t hint_end;
+    bool is_there;
+    bool is_rough;
+} bk_row_near;
+
+/// The same as `bk_row_width_before`, and it only measures from the last question of the same row.
+/// One that is before it starts again.
+uint64_t bk_row_width_near(
+    const bk_row_letters *letters, uint32_t at, bk_row_near *near, bool *is_rough);
+
 /// Where all of it ends, also what has no letters.
 uint64_t bk_row_width(const bk_row_letters *letters, bool *is_rough);
 
