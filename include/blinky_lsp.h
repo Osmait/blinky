@@ -41,8 +41,10 @@ void blk_lsp_destroy(blk_lsp *lsp);
 
 // Bytes -------------------------------------------------------------------------------------------
 
-// What waits to be sent, until something else is asked, told or answered. The app says how much of
-// it was sent.
+// What waits to be sent. The app says how much of it was sent. It is good until the next call that
+// may write: the ones that ask, tell or answer, and also `blk_lsp_read`, because the client answers
+// some requests by itself, and `blk_lsp_sent`, because what waited for room goes then. So an app
+// that reads while it is still writing these bytes, as with io_uring, writes a copy of them.
 const uint8_t *blk_lsp_pending(const blk_lsp *lsp, uint32_t *bytes);
 blk_result blk_lsp_sent(blk_lsp *lsp, uint32_t bytes);
 
