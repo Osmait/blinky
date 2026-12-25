@@ -160,7 +160,7 @@ static void what_makes_no_sense(void) {
     two_texts self;
     two_open(&self, "a", "b");
     blk_diff_question question = question_of(&self, 8);
-    TEST_CHECK(blk_diff_open(self.diff, &question) == BLK_INVALID);
+    TEST_CHECK(blk_diff_open(self.diff, &question) == BLK_UNSUPPORTED);
     question = question_of(&self, 0);
     question.modified = NULL;
     TEST_CHECK(blk_diff_open(self.diff, &question) == BLK_INVALID);

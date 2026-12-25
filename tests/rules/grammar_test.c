@@ -33,7 +33,7 @@ static blk_grammar changed_open(const blk_grammar *good) {
     blk_grammar changed = *good;
     changed.numbers = changed_numbers;
     changed_data = (bk_grammar_data){.starts = starts, .sizes = sizes};
-    TEST_CHECK(bk_grammar_open(&changed_data, &changed));
+    TEST_CHECK(bk_grammar_open(&changed_data, &changed) == BK_OK);
     return changed;
 }
 

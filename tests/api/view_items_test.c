@@ -74,10 +74,10 @@ static void hints_that_are_refused(void) {
     TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_INVALID);
     hint = hint_of(0, "x", 1);
     hint.stops = 4;
-    TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_INVALID);
+    TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_UNSUPPORTED);
     hint = hint_of(0, "x", 1);
     hint.marks = 8;
-    TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_INVALID);
+    TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_UNSUPPORTED);
     hint = hint_of(0, "x", 1);
     hint.size = 0;
     TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_INVALID);
@@ -124,7 +124,7 @@ static void zones_between_rows(void) {
     TEST_CHECK(blk_view_zone_add(self.view, &zone, &added) == BLK_INVALID);
     zone.place = 0;
     zone.flags = 16;
-    TEST_CHECK(blk_view_zone_add(self.view, &zone, &added) == BLK_INVALID);
+    TEST_CHECK(blk_view_zone_add(self.view, &zone, &added) == BLK_UNSUPPORTED);
     view_world_close(&self);
 }
 

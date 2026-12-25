@@ -61,25 +61,27 @@ bk_users *bk_api_echoes_users(blk_echoes *echoes) {
     return &self->users;
 }
 
-static bool echo_look_is_good(const blk_decoration *look) {
+static blk_result echo_look_check(const blk_decoration *look) {
     BK_ASSERT(look != NULL);
     BK_ASSERT(BK_LANES_MAX > 0);
     // A glyph needs its lane counted, as with the matches of find.
-    if (look->paint > BK_PAINT_ALL || (look->paint & BK_PAINT_GLYPH) != 0) return false;
-    if (look->flags > BK_DECORATION_FLAGS) return false;
-    return look->lane < BK_LANES_MAX;
+    if (look->paint > BK_PAINT_ALL) return BLK_UNSUPPORTED;
+    if ((look->paint & BK_PAINT_GLYPH) != 0) return BLK_INVALID;
+    if (look->flags > BK_DECORATION_FLAGS) return BLK_UNSUPPORTED;
+    return look->lane < BK_LANES_MAX ? BLK_OK : BLK_INVALID;
 }
 
-static bool echoes_options_are_good(const blk_echoes_options *options) {
+static blk_result echoes_options_check(const blk_echoes_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(ECHOES_USUAL <= BK_MARKS_MAX);
-    if (options->reserved != 0) return false;
-    if (options->text_bytes_max > ECHO_TEXT_MAX) return false;
-    if (options->matches_max > BK_MARKS_MAX) return false;
+    if (options->reserved != 0) return BLK_UNSUPPORTED;
+    if (options->text_bytes_max > ECHO_TEXT_MAX) return BLK_INVALID;
+    if (options->matches_max > BK_MARKS_MAX) return BLK_INVALID;
     for (uint32_t kind = 0; kind < BLK_ECHO_KINDS; kind += 1) {
-        if (!echo_look_is_good(&options->looks[kind])) return false;
+        const blk_result known = echo_look_check(&options->looks[kind]);
+        if (known != BLK_OK) return known;
     }
-    return true;
+    return BLK_OK;
 }
 
 static api_echoes *echoes_layout(bk_arena *arena, const bk_echoes_limits *limits) {
@@ -102,8 +104,9 @@ blk_result blk_echoes_create(const blk_echoes_options *options, blk_echoes **ech
     BK_ASSERT(options != NULL);
     BK_ASSERT(echoes != NULL);
     blk_echoes_options own;
-    if (!bk_app_echoes_options_read(&own, options) || !echoes_options_are_good(&own))
-        return BLK_INVALID;
+    blk_result known = bk_app_echoes_options_read(&own, options);
+    if (known == BLK_OK) known = echoes_options_check(&own);
+    if (known != BLK_OK) return known;
     const bk_echoes_limits limits = {
         .text_bytes_max = own.text_bytes_max == 0 ? ECHO_TEXT_USUAL : own.text_bytes_max,
         .matches_max = own.matches_max == 0 ? ECHOES_USUAL : own.matches_max};
@@ -160,7 +163,8 @@ blk_result blk_echoes_of_selection(blk_echoes *echoes, uint32_t flags, uint32_t 
     api_echoes *self = echoes_of(echoes);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
     BK_ASSERT(self->inside.limits.text_bytes_max > 0);
-    if (self->owner == NULL || flags > BLK_ECHOES_SEVERAL_LINES) return BLK_INVALID;
+    if (self->owner == NULL) return BLK_INVALID;
+    if (flags > BLK_ECHOES_SEVERAL_LINES) return BLK_UNSUPPORTED;
     const bk_echoes_options options = {
         .units_max = units_max, .has_lines = flags == BLK_ECHOES_SEVERAL_LINES};
     return bk_api_result(bk_echoes_of_selection(&self->inside, &options));
@@ -182,7 +186,7 @@ blk_result blk_echoes_give(blk_echoes *echoes, const blk_echo *given, uint32_t c
     if (count > self->inside.limits.matches_max) return BLK_LIMIT_REACHED;
     for (uint32_t index = 0; index < count; index += 1) {
         const blk_echo *each = &given[index];
-        if (each->kind >= BLK_ECHO_KINDS || each->reserved != 0) return BLK_INVALID;
+        if (each->kind >= BLK_ECHO_KINDS || each->reserved != 0) return BLK_UNSUPPORTED;
         if (each->range.start > UINT32_MAX || each->range.end > UINT32_MAX) return BLK_INVALID;
         self->given[index] = (bk_echo){
             .match = {.start = {(uint32_t)each->range.start}, .end = {(uint32_t)each->range.end}},

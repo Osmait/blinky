@@ -3,32 +3,36 @@
 // a struct of the app in its place:
 //
 //     blk_thing_options own;
-//     if (!bk_app_thing_options_read(&own, options)) return BLK_INVALID;
+//     const blk_result known = bk_app_thing_options_read(&own, options);
+//     if (known != BLK_OK) return known;
 //
 // `own` has zeros where the one of the app ended. An answer is made apart, and written at the end:
 //
-//     if (!bk_app_thing_info_fits(info)) return BLK_INVALID;
+//     const blk_result known = bk_app_thing_info_fits(info);
+//     if (known != BLK_OK) return known;
 //     const blk_thing_info own = {.count = 1};
 //     bk_app_thing_info_write(info, &own);
 //
-// An app that is newer than the library is refused, as what it asks for may not be here.
+// An app that is newer than the library gets BLK_UNSUPPORTED, as what it asks for may not be here.
 //
 // `app_structs.h` has the ones of `blinky.h`, and each module the ones of its header.
 #pragma once
 
 #include "base/assert.h"
+#include "blinky.h"
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-/// Whether `given` is from the first version of its struct up to the one of now. It starts with
-/// its `size`.
-bool bk_app_struct_fits(const void *given, uint32_t first_bytes, uint32_t now_bytes);
+/// BLK_OK if `given` is from the first version of its struct up to the one of now, BLK_UNSUPPORTED
+/// if it is of a later one, and BLK_INVALID if there never was one so small. It starts with its
+/// `size`.
+blk_result bk_app_struct_fits(const void *given, uint32_t first_bytes, uint32_t now_bytes);
 
 /// Copies what there is in `given` to `own`, which is as the struct of now, and the rest is zero.
-/// False if it does not fit, and then `own` is all zeros.
-bool bk_app_struct_read(void *own, const void *given, uint32_t first_bytes, uint32_t now_bytes);
+/// If it does not fit, `own` is all zeros.
+blk_result bk_app_struct_read(
+    void *own, const void *given, uint32_t first_bytes, uint32_t now_bytes);
 
 /// Copies `own` to `answer`, up to where the one of the app ends. Its `size` stays as it was.
 void bk_app_struct_write(void *answer, const void *own, uint32_t now_bytes);
@@ -63,11 +67,11 @@ void bk_app_struct_write(void *answer, const void *own, uint32_t now_bytes);
         "it has a hole at the end, or fields that its row does not say");                          \
     _Static_assert(sizeof(void *) != 8 || BK_APP_END_OF(blk_##name, last) == (bytes),              \
         "a new field goes at the end, and no field changes");                                      \
-    static inline bool bk_app_##name##_fits(const blk_##name *given) {                             \
+    static inline blk_result bk_app_##name##_fits(const blk_##name *given) {                       \
         BK_ASSERT(given != NULL);                                                                  \
         return bk_app_struct_fits(given, BK_APP_END_OF(blk_##name, last), sizeof(blk_##name));     \
     }                                                                                              \
-    static inline bool bk_app_##name##_read(blk_##name *own, const blk_##name *given) {            \
+    static inline blk_result bk_app_##name##_read(blk_##name *own, const blk_##name *given) {      \
         BK_ASSERT(given != NULL);                                                                  \
         return bk_app_struct_read(                                                                 \
             own, given, BK_APP_END_OF(blk_##name, last), sizeof(blk_##name));                      \

@@ -151,8 +151,8 @@ static void what_is_wrong(void) {
     blk_signatures *other = NULL;
     TEST_CHECK(blk_signatures_create(&options, &other) == BLK_BUSY);
     options.flags = 4;
-    TEST_CHECK(blk_signatures_create(&options, &other) == BLK_INVALID);
-    TEST_CHECK(blk_signatures_flags_set(self.signatures, 4) == BLK_INVALID);
+    TEST_CHECK(blk_signatures_create(&options, &other) == BLK_UNSUPPORTED);
+    TEST_CHECK(blk_signatures_flags_set(self.signatures, 4) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_signatures_flags_set(self.signatures, BLK_SIGNATURES_CYCLE) == BLK_OK);
     run(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "(");
     TEST_CHECK(state_of(&self).is_waiting == 0);

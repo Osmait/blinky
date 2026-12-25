@@ -108,14 +108,16 @@ void blk_decorations_destroy(blk_decorations *decorations) {
     bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
-static bool decoration_is_good(const api_decorations *self, const blk_decoration_options *options) {
+static blk_result decoration_check(
+    const api_decorations *self, const blk_decoration_options *options) {
     BK_ASSERT(self->document != NULL);
     BK_ASSERT(options != NULL);
-    if (options->marks > BK_MARK_FLAGS) return false;
-    if (options->decoration.paint > BK_PAINT_ALL) return false;
-    if (options->decoration.flags > BK_DECORATION_FLAGS) return false;
-    if (options->decoration.lane >= BK_LANES_MAX) return false;
-    return bk_api_range_is_good(self->document, options->start, options->end);
+    if (options->marks > BK_MARK_FLAGS) return BLK_UNSUPPORTED;
+    if (options->decoration.paint > BK_PAINT_ALL) return BLK_UNSUPPORTED;
+    if (options->decoration.flags > BK_DECORATION_FLAGS) return BLK_UNSUPPORTED;
+    if (options->decoration.lane >= BK_LANES_MAX) return BLK_INVALID;
+    return bk_api_range_is_good(self->document, options->start, options->end) ? BLK_OK
+                                                                              : BLK_INVALID;
 }
 
 static bk_decoration_options decoration_inside(const blk_decoration_options *options) {
@@ -133,8 +135,9 @@ blk_result blk_decorations_add(
     BK_ASSERT(added != NULL);
     BK_ASSERT(options != NULL);
     blk_decoration_options own;
-    if (!bk_app_decoration_options_read(&own, options) || !decoration_is_good(self, &own))
-        return BLK_INVALID;
+    blk_result known = bk_app_decoration_options_read(&own, options);
+    if (known == BLK_OK) known = decoration_check(self, &own);
+    if (known != BLK_OK) return known;
     const bk_decoration_options inside = decoration_inside(&own);
     return bk_api_result(bk_decorations_add(&self->inside, &inside, added));
 }
@@ -144,8 +147,9 @@ blk_result blk_decorations_change(
     api_decorations *self = decorations_of(decorations);
     BK_ASSERT(options != NULL);
     blk_decoration_options own;
-    if (!bk_app_decoration_options_read(&own, options) || !decoration_is_good(self, &own))
-        return BLK_INVALID;
+    blk_result known = bk_app_decoration_options_read(&own, options);
+    if (known == BLK_OK) known = decoration_check(self, &own);
+    if (known != BLK_OK) return known;
     if (!bk_marks_is_used(&self->inside.marks, decoration)) return BLK_NOTHING_TO_DO;
     const bk_decoration_options inside = decoration_inside(&own);
     bk_decorations_change(&self->inside, decoration, &inside);
@@ -173,7 +177,8 @@ blk_result blk_decorations_get(
     const blk_decorations *decorations, blk_mark decoration, blk_decoration_options *options) {
     const api_decorations *self = decorations_const(decorations);
     BK_ASSERT(options != NULL);
-    if (!bk_app_decoration_options_fits(options)) return BLK_INVALID;
+    const blk_result known = bk_app_decoration_options_fits(options);
+    if (known != BLK_OK) return known;
     if (!bk_marks_is_used(&self->inside.marks, decoration)) return BLK_NOTHING_TO_DO;
     const bk_mark_range range = bk_marks_range(&self->inside.marks, decoration);
     const blk_decoration_options own = {.marks = bk_marks_flags(&self->inside.marks, decoration),

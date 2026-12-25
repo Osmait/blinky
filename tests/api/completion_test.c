@@ -237,7 +237,7 @@ static void on_their_own(void) {
     TEST_CHECK(blk_completion_settings_set(self.completion, &settings) == BLK_OK);
     TEST_CHECK(state_of(&self).request == 0);
     settings.hidden_kinds = 1U << BLK_PROPOSAL_KINDS;
-    TEST_CHECK(blk_completion_settings_set(self.completion, &settings) == BLK_INVALID);
+    TEST_CHECK(blk_completion_settings_set(self.completion, &settings) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_completion_is_word_end(self.completion) == 1);
     proposals_close(&self);
 }
@@ -445,7 +445,7 @@ static void answers_that_are_wrong(void) {
     TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
     blk_proposal one = word("foo", 1);
     one.kind = BLK_PROPOSAL_KINDS;
-    TEST_CHECK(answer(&self, &one, 1) == BLK_INVALID);
+    TEST_CHECK(answer(&self, &one, 1) == BLK_UNSUPPORTED);
     one = word("f\xFF", 1);
     TEST_CHECK(answer(&self, &one, 1) == BLK_INVALID);
     one = word("foo", 1);
@@ -453,7 +453,7 @@ static void answers_that_are_wrong(void) {
     one.range_insert = (blk_unit_range){.line = 0, .start = 1, .line_end = 0, .end = 0};
     TEST_CHECK(answer(&self, &one, 1) == BLK_INVALID);
     one.flags = BLK_PROPOSAL_EDITS * 2U;
-    TEST_CHECK(answer(&self, &one, 1) == BLK_INVALID);
+    TEST_CHECK(answer(&self, &one, 1) == BLK_UNSUPPORTED);
     const blk_completion_list twice[] = {{.source = 1}, {.source = 1}};
     blk_completion_answer all = {
         .size = sizeof(all), .request = state_of(&self).request, .lists = twice, .lists_count = 2};
@@ -518,7 +518,7 @@ static void wrong_options(void) {
     TEST_CHECK(blk_completion_settings_usual(&settings) == BLK_OK);
     settings.enter = BLK_ENTER_SMART + 1U;
     options.settings = &settings;
-    TEST_CHECK(blk_completion_create(&options, &other) == BLK_INVALID);
+    TEST_CHECK(blk_completion_create(&options, &other) == BLK_UNSUPPORTED);
     options = completion_options(&self);
     options.picks = NULL;
     TEST_CHECK(blk_completion_create(&options, &other) == BLK_INVALID);
@@ -535,7 +535,7 @@ static void wrong_options(void) {
         blk_completion_sources_set(self.completion, many, BLK_COMPLETION_SOURCES_MAX) == BLK_OK);
     TEST_CHECK(blk_completion_sources_set(self.completion, many, BLK_COMPLETION_SOURCES_MAX + 1U) ==
                BLK_LIMIT_REACHED);
-    TEST_CHECK(blk_completion_select(self.completion, 4) == BLK_INVALID);
+    TEST_CHECK(blk_completion_select(self.completion, 4) == BLK_UNSUPPORTED);
     blk_completion_state state = {.size = 1};
     TEST_CHECK(blk_completion_state_get(self.completion, &state) == BLK_INVALID);
     proposals_close(&self);

@@ -107,18 +107,18 @@ static void a_newer_app(void) {
     world self;
     world_open(&self);
     const uint32_t options = sizeof(blk_editor_options) + NEWER_BYTES;
-    TEST_CHECK(create(&self, options, options) == BLK_INVALID);
+    TEST_CHECK(create(&self, options, options) == BLK_UNSUPPORTED);
     TEST_CHECK(self.editor == NULL);
     TEST_CHECK(create(&self, sizeof(blk_editor_options), sizeof(blk_editor_options)) == BLK_OK);
     const uint64_t before = version(&self);
     const uint32_t command = sizeof(blk_editor_command) + NEWER_BYTES;
-    TEST_CHECK(type(&self, command, command) == BLK_INVALID);
+    TEST_CHECK(type(&self, command, command) == BLK_UNSUPPORTED);
     TEST_CHECK(version(&self) == before);
     TEST_CHECK(type(&self, sizeof(blk_editor_command), sizeof(blk_editor_command)) == BLK_OK);
     // Nothing is done, and nothing is written.
     const uint32_t bytes = sizeof(blk_answer) + NEWER_BYTES;
     blk_answer *answer = block(&bytes, sizeof(bytes), bytes, bytes);
-    TEST_CHECK(blk_document_undo(self.document, answer) == BLK_INVALID);
+    TEST_CHECK(blk_document_undo(self.document, answer) == BLK_UNSUPPORTED);
     TEST_CHECK(is_whole(answer, bytes, bytes));
     TEST_CHECK(version(&self) == before + 1U);
     free(answer);
@@ -132,7 +132,7 @@ static void settings_of_another_version(void) {
     blk_editor_options options = options_of(&self);
     blk_editor_settings settings = {.size = sizeof(settings) + NEWER_BYTES};
     options.settings = &settings;
-    TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_INVALID);
+    TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_UNSUPPORTED);
     settings.size = 0;
     TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_INVALID);
     TEST_CHECK(self.editor == NULL);
@@ -147,7 +147,7 @@ static void a_size_that_never_was(void) {
     for (uint32_t size = 0; size < sizeof(blk_editor_options); size += few) {
         TEST_CHECK(create(&self, few, size) == BLK_INVALID);
     }
-    TEST_CHECK(create(&self, few, UINT32_MAX) == BLK_INVALID);
+    TEST_CHECK(create(&self, few, UINT32_MAX) == BLK_UNSUPPORTED);
     TEST_CHECK(create(&self, sizeof(blk_editor_options), sizeof(blk_editor_options)) == BLK_OK);
     for (uint32_t size = 0; size < sizeof(blk_editor_command); size += few) {
         TEST_CHECK(type(&self, few, size) == BLK_INVALID);

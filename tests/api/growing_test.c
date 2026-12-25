@@ -25,7 +25,7 @@ static void it_grows_and_goes_back(void) {
     const blk_allocator allocator = app_allocator(&world.memory);
     blk_growing *growing = NULL;
     TEST_CHECK(blk_growing_create(&allocator, WORLD_CURSORS_MAX, &growing) == BLK_OK);
-    TEST_CHECK(blk_editor_growing_set(world.editor, growing, 4) == BLK_INVALID);
+    TEST_CHECK(blk_editor_growing_set(world.editor, growing, 4) == BLK_UNSUPPORTED);
     const uint32_t flags = BLK_GROW_LINES | BLK_GROW_SUBWORDS;
     TEST_CHECK(blk_editor_growing_set(world.editor, growing, flags) == BLK_OK);
     view_world_cursor(&world, 6);

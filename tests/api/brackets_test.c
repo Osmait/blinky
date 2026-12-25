@@ -33,7 +33,7 @@ static void the_pairs_of_a_text(void) {
     TEST_CHECK(pair.close.start == pair.end && pair.close.end == pair.end);
     TEST_CHECK(blk_document_brackets_pair(self.brackets, BLK_BRACKET_ENCLOSING, 0, &pair) ==
                BLK_NOTHING_TO_DO);
-    TEST_CHECK(blk_document_brackets_pair(self.brackets, 3, 0, &pair) == BLK_INVALID);
+    TEST_CHECK(blk_document_brackets_pair(self.brackets, 3, 0, &pair) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_document_brackets_pair(self.brackets, 0, 17, &pair) == BLK_INVALID);
     blk_range bracket;
     TEST_CHECK(blk_document_brackets_next(self.brackets, 5, 0, &bracket) == BLK_OK);
@@ -163,7 +163,7 @@ static void the_commands(void) {
     TEST_CHECK(view_world_run(&self.world, BLK_DO_BRACKET_REMOVE, NULL) == BLK_OK);
     const blk_frame frame = view_world_frame(&self.world);
     view_world_row_is(&frame, 0, "f(a, b);");
-    TEST_CHECK(view_world_run(&self.world, BLK_DO_LINE_BREAK + 1U, NULL) == BLK_INVALID);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_LINE_BREAK + 1U, NULL) == BLK_UNSUPPORTED);
     // Without brackets there is nothing to do.
     TEST_CHECK(blk_editor_brackets_set(self.world.editor, NULL) == BLK_OK);
     TEST_CHECK(view_world_run(&self.world, BLK_DO_BRACKET_JUMP, NULL) == BLK_NOTHING_TO_DO);

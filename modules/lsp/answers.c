@@ -127,7 +127,7 @@ blk_result blk_lsp_items_get(
     const blk_text *text = from->text;
     BK_ASSERT(items != NULL || items_max == 0);
     BK_ASSERT(count != NULL);
-    if (from->reserved != 0) return BLK_INVALID;
+    if (from->reserved != 0) return BLK_UNSUPPORTED;
     bk_lsp_list list = bk_lsp_list_of(lsp, value);
     uint32_t item = 0;
     *count = 0;
@@ -151,7 +151,7 @@ blk_result blk_lsp_around_get(
     const blk_text *text = from->text;
     BK_ASSERT(ranges != NULL || ranges_max == 0);
     BK_ASSERT(count != NULL);
-    if (from->reserved != 0) return BLK_INVALID;
+    if (from->reserved != 0) return BLK_UNSUPPORTED;
     const bk_json *json = &lsp->client.json;
     *count = 0;
     // Each one is inside of the JSON of the one before, so it ends.
@@ -195,7 +195,7 @@ blk_result blk_lsp_edits_get(
     const blk_text *text = from->text;
     BK_ASSERT(edits != NULL || edits_max == 0);
     BK_ASSERT(count != NULL);
-    if (from->reserved != 0) return BLK_INVALID;
+    if (from->reserved != 0) return BLK_UNSUPPORTED;
     bk_lsp_list list = bk_lsp_list_of(lsp, value);
     uint32_t item = 0;
     *count = 0;
@@ -299,7 +299,7 @@ blk_result blk_lsp_files_get(
     const uint32_t value = from->value;
     BK_ASSERT(files != NULL || files_max == 0);
     BK_ASSERT(count != NULL);
-    if (from->reserved != 0) return BLK_INVALID;
+    if (from->reserved != 0) return BLK_UNSUPPORTED;
     const bk_json *json = &lsp->client.json;
     *count = 0;
     if (value >= json->nodes_count) return BLK_OK;
@@ -350,7 +350,7 @@ blk_result blk_lsp_references_get(const blk_lsp_answer *from, blk_reference *ref
     const uint32_t value = from->value;
     BK_ASSERT(references != NULL || references_max == 0);
     BK_ASSERT(count != NULL);
-    if (from->reserved != 0) return BLK_INVALID;
+    if (from->reserved != 0) return BLK_UNSUPPORTED;
     bk_lsp_list list = bk_lsp_list_of(lsp, value);
     uint32_t item = 0;
     *count = 0;
@@ -429,7 +429,7 @@ blk_result blk_lsp_symbols_get(const blk_lsp_answer *from, blk_symbol *symbols, 
     BK_ASSERT(symbols != NULL || symbols_max == 0);
     BK_ASSERT(values != NULL || symbols_max == 0);
     BK_ASSERT(count != NULL);
-    if (from->reserved != 0) return BLK_INVALID;
+    if (from->reserved != 0) return BLK_UNSUPPORTED;
     const bk_json *json = &lsp->client.json;
     *count = 0;
     if (value >= json->nodes_count || !bk_json_is(json, value, BK_JSON_ARRAY)) return BLK_OK;
@@ -459,7 +459,7 @@ blk_result blk_lsp_folds_get(
     const uint32_t value = from->value;
     BK_ASSERT(folds != NULL || folds_max == 0);
     BK_ASSERT(count != NULL);
-    if (from->reserved != 0) return BLK_INVALID;
+    if (from->reserved != 0) return BLK_UNSUPPORTED;
     bk_lsp_list list = bk_lsp_list_of(lsp, value);
     uint32_t item = 0;
     *count = 0;
@@ -489,7 +489,7 @@ blk_result blk_lsp_numbers_get(
     const uint32_t value = from->value;
     BK_ASSERT(numbers != NULL || numbers_max == 0);
     BK_ASSERT(count != NULL);
-    if (from->reserved != 0) return BLK_INVALID;
+    if (from->reserved != 0) return BLK_UNSUPPORTED;
     bk_lsp_list list = bk_lsp_list_of(lsp, value);
     uint32_t item = 0;
     *count = 0;
@@ -530,7 +530,7 @@ blk_result blk_lsp_token_edits_get(const blk_lsp_answer *from, blk_server_edit *
     const uint32_t value = from->value;
     BK_ASSERT(edits != NULL || edits_max == 0);
     BK_ASSERT(numbers != NULL || numbers_max == 0);
-    if (from->reserved != 0) return BLK_INVALID;
+    if (from->reserved != 0) return BLK_UNSUPPORTED;
     bk_lsp_list list = bk_lsp_list_of(lsp, value);
     uint32_t item = 0;
     uint32_t used = 0;

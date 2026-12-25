@@ -73,8 +73,10 @@ blk_result blk_picks_create(const blk_picks_options *options, blk_picks **picks)
     BK_ASSERT(options != NULL);
     BK_ASSERT(picks != NULL);
     blk_picks_options own;
-    if (!bk_app_picks_options_read(&own, options) || own.reserved != 0) return BLK_INVALID;
-    if (own.selection > BLK_PICKS_RECENT_BY_PREFIX) return BLK_INVALID;
+    const blk_result known = bk_app_picks_options_read(&own, options);
+    if (known != BLK_OK) return known;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
+    if (own.selection > BLK_PICKS_RECENT_BY_PREFIX) return BLK_UNSUPPORTED;
     if (own.picks_max > UINT16_MAX || own.text_bytes_max > INT32_MAX) return BLK_INVALID;
     const uint32_t count_max = own.picks_max > 0 ? own.picks_max : PICKS_USUAL;
     const uint32_t texts_max = own.text_bytes_max > 0 ? own.text_bytes_max : PICKS_TEXT_USUAL;
@@ -102,7 +104,7 @@ void blk_picks_destroy(blk_picks *picks) {
 
 blk_result blk_picks_selection_set(blk_picks *picks, uint32_t selection) {
     api_picks *self = picks_of(picks);
-    if (selection > BLK_PICKS_RECENT_BY_PREFIX) return BLK_INVALID;
+    if (selection > BLK_PICKS_RECENT_BY_PREFIX) return BLK_UNSUPPORTED;
     BK_ASSERT(self->allocator.release != NULL);
     bk_completion_picks_open(&self->inside, (bk_completion_selection)selection);
     BK_ASSERT(self->inside.selection == (bk_completion_selection)selection);
@@ -131,7 +133,7 @@ blk_result blk_picks_get(const blk_picks *picks, uint32_t at, blk_pick *pick) {
 blk_result blk_picks_restore(blk_picks *picks, const blk_pick *pick) {
     api_picks *self = picks_of(picks);
     BK_ASSERT(pick != NULL);
-    if (pick->reserved != 0 || pick->kind >= BLK_PROPOSAL_KINDS) return BLK_INVALID;
+    if (pick->reserved != 0 || pick->kind >= BLK_PROPOSAL_KINDS) return BLK_UNSUPPORTED;
     if (!bk_api_piece_is_good(&pick->key) || !bk_api_piece_is_good(&pick->insert))
         return BLK_INVALID;
     const bk_completion_pick inside = {.key = bk_api_piece_name(&pick->key),

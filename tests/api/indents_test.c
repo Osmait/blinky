@@ -62,7 +62,8 @@ static void options_that_are_wrong(void) {
     wrong[8].lines_max = UINT32_MAX;
     blk_document_indents *indents = NULL;
     for (uint32_t at = 0; at < 9; at += 1) {
-        TEST_CHECK(blk_document_indents_create(&wrong[at], &indents) == BLK_INVALID);
+        const blk_result expected = at == 1 ? BLK_UNSUPPORTED : BLK_INVALID;
+        TEST_CHECK(blk_document_indents_create(&wrong[at], &indents) == expected);
     }
     TEST_CHECK(indents == NULL);
     view_world_close(&world);
@@ -306,7 +307,7 @@ static void a_grammar_changed_by_chance(void) {
         const blk_grammar *const grammars[] = {&changed};
         blk_languages *languages = NULL;
         const blk_result result = blk_languages_create(&allocator, grammars, 1, &languages);
-        TEST_CHECK(result == BLK_OK || result == BLK_INVALID);
+        TEST_CHECK(result == BLK_OK || result == BLK_INVALID || result == BLK_UNSUPPORTED);
         if (result != BLK_OK) continue;
         good += 1;
         language_use(languages);

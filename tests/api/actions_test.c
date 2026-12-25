@@ -51,7 +51,7 @@ static void which_actions(void) {
     TEST_CHECK(blk_actions_may_give(&filter, &refactor, &may) == BLK_OK);
     TEST_CHECK(may == 0);
     filter.flags = 4;
-    TEST_CHECK(blk_actions_choose(list, 2, &filter, &info) == BLK_INVALID);
+    TEST_CHECK(blk_actions_choose(list, 2, &filter, &info) == BLK_UNSUPPORTED);
     filter = (blk_actions_filter){.size = sizeof(filter), .excludes_count = 1};
     TEST_CHECK(blk_actions_choose(list, 2, &filter, &info) == BLK_INVALID);
     filter = (blk_actions_filter){.size = 1};
@@ -59,7 +59,7 @@ static void which_actions(void) {
     TEST_CHECK(blk_actions_may_give(&filter, &refactor, &may) == BLK_INVALID);
     filter = (blk_actions_filter){.size = sizeof(filter)};
     list[0].flags = 16;
-    TEST_CHECK(blk_actions_choose(list, 2, &filter, &info) == BLK_INVALID);
+    TEST_CHECK(blk_actions_choose(list, 2, &filter, &info) == BLK_UNSUPPORTED);
 }
 
 static void where_to_ask(void) {

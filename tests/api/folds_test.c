@@ -219,7 +219,7 @@ static void edits_and_steps(void) {
     bk_api_editor(self.world.editor)->is_in_sequence = false;
     TEST_CHECK(blk_folds_settings_set(self.folds, BLK_FOLDS_OFF, 0) == BLK_OK);
     TEST_CHECK(rows_count(&self) == 10 && info_of(&self).count == 0);
-    TEST_CHECK(blk_folds_settings_set(self.folds, 16, 0) == BLK_INVALID);
+    TEST_CHECK(blk_folds_settings_set(self.folds, 16, 0) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_folds_settings_set(self.folds, 0, 5001) == BLK_INVALID);
     world_close(&self);
 }
@@ -316,7 +316,7 @@ static void where_the_cursor_goes(void) {
     TEST_CHECK(blk_folds_get(self.folds, blk_folds_from(self.folds, 5), &fold) == BLK_OK);
     TEST_CHECK(fold.start_line == 5 && fold.is_collapsed == 1);
     saved[0].source = 3;
-    TEST_CHECK(blk_folds_restore(self.folds, saved, 1, 0) == BLK_INVALID);
+    TEST_CHECK(blk_folds_restore(self.folds, saved, 1, 0) == BLK_UNSUPPORTED);
     world_close(&self);
 }
 
@@ -333,7 +333,7 @@ static void clicks(void) {
     TEST_CHECK(blk_folds_press_do(self.folds, &press) == BLK_OK);
     TEST_CHECK(rows_count(&self) == 9);
     press.where = 3;
-    TEST_CHECK(blk_folds_press_do(self.folds, &press) == BLK_INVALID);
+    TEST_CHECK(blk_folds_press_do(self.folds, &press) == BLK_UNSUPPORTED);
     // Someone puts the cursor in a line that is hidden.
     TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_OK);
     view_world_cursor(&self.world, 7);
@@ -377,7 +377,7 @@ static void what_is_wrong(void) {
     TEST_CHECK(blk_folds_do(self.folds, &command) == BLK_INVALID);
     command.lines_count = 0;
     command.kind = BLK_FOLDS_DO_GO_NEXT + 1U;
-    TEST_CHECK(blk_folds_do(self.folds, &command) == BLK_INVALID);
+    TEST_CHECK(blk_folds_do(self.folds, &command) == BLK_UNSUPPORTED);
     // The first line that is not in the text, and the last number.
     const uint32_t after = (uint32_t)blk_text_end(blk_document_text(self.world.document)).line + 1U;
     const uint32_t missing[] = {after, UINT32_MAX};
@@ -406,7 +406,8 @@ static void what_is_wrong(void) {
     wrong[6].allocator.release = NULL;
     blk_folds *folds = NULL;
     for (uint32_t at = 0; at < 7; at += 1) {
-        TEST_CHECK(blk_folds_create(&wrong[at], &folds) == BLK_INVALID);
+        const blk_result expected = at == 1 ? BLK_UNSUPPORTED : BLK_INVALID;
+        TEST_CHECK(blk_folds_create(&wrong[at], &folds) == expected);
     }
     TEST_CHECK(folds == NULL);
     world_close(&self);

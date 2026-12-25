@@ -88,24 +88,28 @@ static const api_finding *finding_const(const blk_finding *finding) {
 
 // Making and destroying --------------------------------------------------------------------------
 
-static bool look_is_good(const blk_decoration *look) {
+static blk_result look_check(const blk_decoration *look) {
     BK_ASSERT(look != NULL);
     BK_ASSERT(BK_LANES_MAX > 0);
-    if (look->paint > BK_PAINT_ALL || look->flags > BK_DECORATION_FLAGS) return false;
-    if ((look->paint & BK_PAINT_GLYPH) != 0) return false;
-    return look->lane < BK_LANES_MAX;
+    if (look->paint > BK_PAINT_ALL || look->flags > BK_DECORATION_FLAGS) return BLK_UNSUPPORTED;
+    if ((look->paint & BK_PAINT_GLYPH) != 0) return BLK_INVALID;
+    return look->lane < BK_LANES_MAX ? BLK_OK : BLK_INVALID;
 }
 
-static bool finding_options_are_good(const blk_finding_options *options) {
+static blk_result finding_options_check(const blk_finding_options *options) {
     BK_ASSERT(options != NULL);
     const blk_finding_looks *looks = &options->looks;
     BK_ASSERT(looks != NULL);
-    if (options->text_bytes_max > TEXT_MAX || options->scopes_max > BK_MARKS_MAX) return false;
-    if (options->matches_max > BK_MARKS_MAX || options->shown_max > BK_MARKS_MAX) return false;
-    if (options->selections_max >= UINT32_MAX / 4U) return false;
-    if (options->edits_max >= UINT32_MAX / 4U) return false;
-    return look_is_good(&looks->match) && look_is_good(&looks->current) &&
-           look_is_good(&looks->current_line) && look_is_good(&looks->scope);
+    if (options->text_bytes_max > TEXT_MAX || options->scopes_max > BK_MARKS_MAX)
+        return BLK_INVALID;
+    if (options->matches_max > BK_MARKS_MAX || options->shown_max > BK_MARKS_MAX)
+        return BLK_INVALID;
+    if (options->selections_max >= UINT32_MAX / 4U) return BLK_INVALID;
+    if (options->edits_max >= UINT32_MAX / 4U) return BLK_INVALID;
+    blk_result known = look_check(&looks->match);
+    if (known == BLK_OK) known = look_check(&looks->current);
+    if (known == BLK_OK) known = look_check(&looks->current_line);
+    return known == BLK_OK ? look_check(&looks->scope) : known;
 }
 
 static uint32_t finding_limit(uint32_t asked, uint32_t usual) {
@@ -116,7 +120,7 @@ static uint32_t finding_limit(uint32_t asked, uint32_t usual) {
 }
 
 static bk_finding_options finding_inside(const blk_finding_options *options) {
-    BK_ASSERT(finding_options_are_good(options));
+    BK_ASSERT(finding_options_check(options) == BLK_OK);
     const bk_lexer_limits room = bk_lexer_limits_usual();
     const uint32_t matches = finding_limit(options->matches_max, MATCHES_USUAL);
     const uint32_t shown = finding_limit(options->shown_max, matches);
@@ -157,8 +161,9 @@ blk_result blk_finding_create(const blk_finding_options *options, blk_finding **
     BK_ASSERT(options != NULL);
     BK_ASSERT(finding != NULL);
     blk_finding_options own;
-    if (!bk_app_finding_options_read(&own, options) || !finding_options_are_good(&own))
-        return BLK_INVALID;
+    blk_result known = bk_app_finding_options_read(&own, options);
+    if (known == BLK_OK) known = finding_options_check(&own);
+    if (known != BLK_OK) return known;
     const bk_finding_options inside = finding_inside(&own);
     bk_arena arena = bk_arena_measure();
     (void)finding_layout(&arena, &inside);
@@ -252,8 +257,9 @@ blk_result blk_finding_change(blk_finding *finding, const blk_finding_asked *ask
     BK_ASSERT(asked != NULL);
     if (self->owner == NULL) return BLK_INVALID;
     blk_finding_asked own;
-    if (!bk_app_finding_asked_read(&own, asked)) return BLK_INVALID;
-    if (own.flags > ASKED_ALL) return BLK_INVALID;
+    const blk_result known = bk_app_finding_asked_read(&own, asked);
+    if (known != BLK_OK) return known;
+    if (own.flags > ASKED_ALL) return BLK_UNSUPPORTED;
     const blk_piece *text = &own.text;
     const blk_piece *replacement = &own.replacement;
     if (text->text == NULL && text->text_bytes > 0) return BLK_INVALID;
@@ -281,7 +287,8 @@ blk_result blk_finding_scopes_set(
     blk_finding *finding, const blk_range *scopes, uint32_t count, uint32_t flags) {
     api_finding *self = finding_of(finding);
     BK_ASSERT(scopes != NULL || count == 0);
-    if (self->owner == NULL || (flags & ~BLK_FINDING_MOVING) != 0) return BLK_INVALID;
+    if (self->owner == NULL) return BLK_INVALID;
+    if ((flags & ~BLK_FINDING_MOVING) != 0) return BLK_UNSUPPORTED;
     if (count > self->inside.options.scopes_max) return BLK_LIMIT_REACHED;
     if (self->inside.job == BK_FINDING_REPLACING) return BLK_BUSY;
     const bk_document *document = self->inside.editor->document;
@@ -305,7 +312,8 @@ blk_result blk_finding_scopes_take(blk_finding *finding, uint32_t flags) {
     api_finding *self = finding_of(finding);
     const uint32_t flags_all = BLK_FINDING_MOVING | BLK_FINDING_TRIMMED;
     BK_ASSERT(self->inside.options.scopes_max > 0);
-    if (self->owner == NULL || (flags & ~flags_all) != 0) return BLK_INVALID;
+    if (self->owner == NULL) return BLK_INVALID;
+    if ((flags & ~flags_all) != 0) return BLK_UNSUPPORTED;
     return bk_api_result(bk_finding_scopes_take(&self->inside,
         finding_flag(flags, BLK_FINDING_TRIMMED), finding_flag(flags, BLK_FINDING_MOVING)));
 }
@@ -314,7 +322,7 @@ blk_result blk_editor_seed(
     blk_editor *editor, uint32_t flags, uint8_t *text, uint32_t text_max, uint32_t *text_bytes) {
     BK_ASSERT(text != NULL || text_max == 0);
     BK_ASSERT(text_bytes != NULL);
-    if (flags > SEED_ALL) return BLK_INVALID;
+    if (flags > SEED_ALL) return BLK_UNSUPPORTED;
     const bk_seed_options options = {.is_multiple = finding_flag(flags, BLK_SEED_MULTIPLE),
         .is_only_taken = finding_flag(flags, BLK_SEED_ONLY_TAKEN),
         .is_regex = finding_flag(flags, BLK_SEED_REGEX)};
@@ -327,7 +335,8 @@ blk_result blk_editor_seed(
 blk_result blk_finding_do(blk_finding *finding, uint32_t command, uint32_t index) {
     api_finding *self = finding_of(finding);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
-    if (self->owner == NULL || command > BLK_FINDING_SELECT_ALL) return BLK_INVALID;
+    if (self->owner == NULL) return BLK_INVALID;
+    if (command > BLK_FINDING_SELECT_ALL) return BLK_UNSUPPORTED;
     const uint64_t version = self->inside.editor->document->version;
     const bk_result result = bk_finding_do(&self->inside, (bk_finding_command)command, index);
     BK_ASSERT(self->inside.editor != NULL);
@@ -361,7 +370,8 @@ blk_result blk_finding_get(const blk_finding *finding, blk_finding_state *state)
     const api_finding *self = finding_const(finding);
     BK_ASSERT(state != NULL);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
-    if (!bk_app_finding_state_fits(state)) return BLK_INVALID;
+    const blk_result known = bk_app_finding_state_fits(state);
+    if (known != BLK_OK) return known;
     if (self->owner == NULL) return BLK_NOTHING_TO_DO;
     const bk_finding *inside = &self->inside;
     uint32_t flags = 0;

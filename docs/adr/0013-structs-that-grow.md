@@ -13,7 +13,7 @@ field more broke every app until it was built again. That is what a `size` has t
 
 1. **An app that is older than the library works.** What its struct does not have counts as zero, so a new field has
    to mean with zero what the library did before. Nothing is read nor written after the end of the struct of the app.
-2. **An app that is newer than the library gets `BLK_INVALID`**, and nothing is done. What it asks for may not be
+2. **An app that is newer than the library gets `BLK_UNSUPPORTED`**, and nothing is done. What it asks for may not be
    here, and it has to know.
 3. The first version of each struct is the one of the first release after 0.8.0. A smaller `size` is `BLK_INVALID`.
    `src/base/app_structs.h` has all of them in one table, by the name of the last field and the bytes in 64 bits. The
