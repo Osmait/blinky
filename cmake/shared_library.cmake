@@ -6,7 +6,7 @@ if(NOT has_shared)
   return()
 endif()
 add_library(blinky_shared SHARED EXCLUDE_FROM_ALL ${blinky_sources} ${grammars} ${lsp_sources}
-  ${vim_sources})
+  ${together_sources} ${vim_sources})
 add_library(blinky::blinky_shared ALIAS blinky_shared)
 target_include_directories(blinky_shared PRIVATE src modules PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>

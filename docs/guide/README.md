@@ -14,11 +14,14 @@ compares what it prints with what the page says.
 9. [Snippets and linked ranges](snippets.md): places of a text that are written together.
 10. [What changed](diff.md): comparing two texts, and formatting without losing the cursor.
 11. [Proposals and language servers](servers.md): completion, and a client of LSP.
-12. [While somebody types](typing.md): the arguments of a function, suggestions, the other places of a word, a formatter.
-13. [The keys of Vim](vim.md): a module that an app may start and stop.
-14. [In a web page](web.md): the package with the module, and which build to choose.
-15. [What is stable](stable.md): what may change, and how you know.
+12. [While somebody types](typing.md): the arguments of a function, suggestions, an edit somewhere else, the other places of
+    a word, a formatter.
+13. [Several people in one document](together.md): a module that joins what they write, without a network of its own.
+14. [The keys of Vim](vim.md): a module that an app may start and stop.
+15. [In a web page](web.md): the package with the module, and which build to choose.
+16. [What is stable](stable.md): what may change, and how you know.
 
 `include/blinky.h` says everything about each function, and these pages only the way through them. The code of all the
 pages but the first and the web one starts with [app.h](app.h), which has the allocator and three small helpers. Two whole
-apps are in `examples/`: an editor in a terminal, in C, and one in a window, in Zig.
+apps are in `examples/`: an editor in a terminal, in C, and one in a window, in Zig. `examples/together.c` is small: two
+people who type at once over a bad network.

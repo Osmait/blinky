@@ -43,6 +43,8 @@ set(blinky_sources
   src/api/actions.c
   src/api/formatting.c
   src/api/next_edit.c
+  src/api/next_edit_go.c
+  src/api/next_edit_show.c
   src/api/hinting.c
   src/api/outline.c
   src/api/pattern.c
@@ -158,6 +160,8 @@ set(blinky_sources
   src/features/completion_typed.c
   src/features/diff.c
   src/features/echoes.c
+  src/features/far_boxes.c
+  src/features/far_place.c
   src/features/find.c
   src/features/finding.c
   src/features/finding_seed.c
@@ -167,6 +171,12 @@ set(blinky_sources
   src/features/actions.c
   src/features/formatting.c
   src/features/hint_labels.c
+  src/features/edit_boxes.c
+  src/features/edit_colours.c
+  src/features/edit_life.c
+  src/features/edit_lines.c
+  src/features/edit_look.c
+  src/features/edit_measure.c
   src/features/edit_piece.c
   src/features/next_edit.c
   src/features/rename_guess.c
@@ -255,6 +265,7 @@ set(blinky_sources
   src/rules/pattern_set.c
   src/text/anchors.c
   src/text/append.c
+  src/text/author.c
   src/text/blocks.c
   src/text/breaks.c
   src/text/guess.c
@@ -311,6 +322,7 @@ target_link_libraries(blinky_grammars PUBLIC blinky PRIVATE $<BUILD_INTERFACE:bl
 target_compile_options(blinky_grammars PRIVATE -Wno-overlength-strings)
 
 include(cmake/lsp_library.cmake)
+include(cmake/together_library.cmake)
 include(cmake/vim_library.cmake)
 include(cmake/shared_library.cmake)
 
@@ -323,9 +335,11 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   write_basic_package_version_file("${PROJECT_BINARY_DIR}/blinky-config-version.cmake"
     COMPATIBILITY SameMinorVersion)
   # The headers go to the same folder as below, which may be another one than `include`.
-  install(TARGETS blinky blinky_grammars blinky_lsp blinky_vim EXPORT blinky-config
+  install(TARGETS blinky blinky_grammars blinky_lsp blinky_together blinky_vim
+    EXPORT blinky-config
     INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
-  install(FILES include/blinky.h include/blinky_lsp.h include/blinky_vim.h
+  install(FILES include/blinky.h include/blinky_lsp.h include/blinky_together.h
+    include/blinky_vim.h
     grammars/blinky_grammars.h TYPE INCLUDE)
   install(FILES LICENSE THIRD_PARTY_NOTICES.md TYPE DOC)
   install(EXPORT blinky-config NAMESPACE blinky:: DESTINATION "${package}")
@@ -337,6 +351,7 @@ if(BLK_DEVELOPER)
   include(cmake/developer.cmake)
   include(cmake/lsp.cmake)
   include(cmake/guide.cmake)
+  include(cmake/together.cmake)
   include(cmake/vim.cmake)
   # One build is enough, and this is the one that sees who touches what it may not.
   if(BLK_SANITIZERS MATCHES "address" AND NOT BLK_SANITIZERS MATCHES "fuzzer")

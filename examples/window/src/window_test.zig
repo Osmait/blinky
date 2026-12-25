@@ -156,6 +156,41 @@ pub const Stage = struct {
         try stage.app.run(stage.ui.view(), &moments);
     }
 
+    /// Nobody touches anything for almost half a second.
+    pub fn wait(stage: *Stage) !void {
+        var moments: [40]gpuzi.testing.Moment = undefined;
+        for (&moments, 0..) |*moment, index| {
+            stage.time_ns += 10 * std.time.ns_per_ms;
+            moment.* = .{ .time_ns = stage.time_ns };
+            if (index == 1) moment.event = .{ .input = .focus_gained };
+        }
+        try stage.app.run(stage.ui.view(), &moments);
+    }
+
+    pub fn start_guesses(stage: *Stage) !void {
+        try stage.press("ctrl+shift+p");
+        try stage.write("suggest the last");
+        try stage.press("enter");
+        try std.testing.expect(stage.files.has_guesses);
+        try std.testing.expect(stage.model.guess.next_edit != null);
+    }
+
+    /// The first letter of a colour, or null.
+    fn letter_of(stage: *const Stage, color: gpuzi.Color, left_max: f32) ?[2]f32 {
+        for (stage.app.shown()) |shape| {
+            if (shape.kind != .letter or !std.meta.eql(shape.color, color) or shape.bounds[0] > left_max) continue;
+            return .{ shape.bounds[0], shape.bounds[1] };
+        }
+        return null;
+    }
+
+    fn has_box(stage: *const Stage, color: gpuzi.Color) bool {
+        for (stage.app.shown()) |shape| {
+            if (shape.kind != .letter and std.meta.eql(shape.color, color)) return true;
+        }
+        return false;
+    }
+
     fn caret_top(stage: *const Stage) f32 {
         for (stage.app.shown()) |shape| {
             if (std.meta.eql(shape.color, look.caret_color)) return shape.bounds[1];
@@ -1893,4 +1928,177 @@ test "a small file takes little memory" {
     const each = (try memory_own() -| before) / (models.len - 1);
     if (each > 3 << 20) std.debug.print("each file takes {d} KB\n", .{each >> 10});
     try std.testing.expect(each <= 3 << 20);
+}
+
+test "the last word that changed also changes in the other places, with Tab" {
+    var stage: Stage = undefined;
+    try stage.open("a.c", "int count = 1;\nint a = 2;\nprint(count);\ncounted(\"x\", count);\n");
+    defer stage.close();
+    // Nobody asked for it, and it takes nothing.
+    try stage.press("ctrl+right");
+    try stage.press("ctrl+right");
+    try stage.write("s");
+    try stage.wait();
+    try std.testing.expectEqual(null, stage.model.guess.next_edit);
+    try stage.press("backspace");
+    try stage.start_guesses();
+    try stage.write("s");
+    try std.testing.expect(!stage.model.guess.is_open());
+    try stage.wait();
+    try std.testing.expect(stage.model.guess.is_open());
+    try std.testing.expectEqual(1, stage.model.guess.shown);
+    // The first Tab goes to where the letter goes in, and nothing is written yet.
+    try stage.press("tab");
+    try std.testing.expectEqual(38, stage.model.selected()[0].cursor);
+    try expect_text(stage.model, "int counts = 1;\nint a = 2;\nprint(count);\ncounted(\"x\", count);\n");
+    try stage.press("tab");
+    try expect_text(stage.model, "int counts = 1;\nint a = 2;\nprint(counts);\ncounted(\"x\", count);\n");
+    // The next one is ready, on the screen, and needs only one. The larger word is another one.
+    try stage.press("tab");
+    try expect_text(stage.model, "int counts = 1;\nint a = 2;\nprint(counts);\ncounted(\"x\", counts);\n");
+    try std.testing.expect(!stage.model.guess.is_open());
+    try std.testing.expectEqual([3]u32{ 0, 2, 0 }, stage.model.guess.ended);
+    // Without anything that is suggested it is a Tab again, and undo gives back one by one.
+    try stage.press("ctrl+z");
+    try expect_text(stage.model, "int counts = 1;\nint a = 2;\nprint(counts);\ncounted(\"x\", count);\n");
+    try stage.press("ctrl+home");
+    try stage.press("tab");
+    try expect_text(stage.model, "    int counts = 1;\nint a = 2;\nprint(counts);\ncounted(\"x\", count);\n");
+}
+
+test "a word that is written back is not suggested, nor one that was refused" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "one\n\ntwo one\n");
+    defer stage.close();
+    try stage.start_guesses();
+    try stage.press("end");
+    try stage.write("s");
+    try stage.wait();
+    try std.testing.expect(stage.model.guess.is_open());
+    try stage.press("backspace");
+    try stage.wait();
+    try std.testing.expect(!stage.model.guess.is_open());
+    try stage.write("s");
+    try stage.wait();
+    try std.testing.expect(stage.model.guess.is_open());
+    try stage.press("escape");
+    try std.testing.expectEqual(1, stage.model.guess.ended[c.BLK_END_REJECTED]);
+    // Another letter somewhere else does not bring it back.
+    try stage.press("down");
+    try stage.write("x");
+    try stage.wait();
+    try std.testing.expect(!stage.model.guess.is_open());
+    // Stopping takes away what there is.
+    try stage.press("ctrl+shift+p");
+    try stage.write("suggest the last");
+    try stage.press("enter");
+    try std.testing.expectEqual(null, stage.model.guess.next_edit);
+}
+
+test "the letters of a suggestion have room inside of the row, and the cursor is before them" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "one\n\none = 2;\n");
+    defer stage.close();
+    try stage.start_guesses();
+    try stage.press("end");
+    const letter = stage.model.letter;
+    const before = stage.model.box_of(9).left;
+    const letters = stage.count(.letter);
+    try stage.write("s");
+    try stage.wait();
+    // The `s` that was written, the one that is suggested, and the sign beside the numbers.
+    try std.testing.expectEqual(letters + 3, stage.count(.letter));
+    const row_top = 2 * model_zig.row_height;
+    const sign = stage.letter_of(look.accent, code_zig.gutter).?;
+    try std.testing.expect(sign[1] >= row_top and sign[1] < row_top + model_zig.row_height);
+    const moved = stage.model.box_of(10).left;
+    try std.testing.expectApproxEqAbs(@as(f32, @floatFromInt(before)) + letter, @as(f32, @floatFromInt(moved)), 1.5);
+    try stage.press("tab");
+    try std.testing.expectEqual(9, stage.model.selected()[0].cursor);
+    // At the end of the word: what is suggested goes after the cursor.
+    try std.testing.expectApproxEqAbs(3 * letter, stage.caret_x().?, 1.5);
+    try stage.press("escape");
+    try std.testing.expectEqual(null, stage.model.guess.room);
+    try std.testing.expectEqual(letters + 1, stage.count(.letter));
+}
+
+test "a suggestion out of the screen has a small window, and a sign of where it is" {
+    var stage: Stage = undefined;
+    const text = try repeated("nothing here\n", 300, "print(first, second, \"x\");\n");
+    defer std.testing.allocator.free(text);
+    @memcpy(text[0..7], "second ");
+    try stage.open("a.c", text);
+    defer stage.close();
+    try stage.start_guesses();
+    // Another word with the same letters at its start: both of them are seen.
+    try stage.press("ctrl+shift+right");
+    try stage.write("last");
+    try std.testing.expect(!stage.has_box(look.new_letters_color));
+    const string = look.color_of("string");
+    try std.testing.expectEqual(null, stage.letter_of(string, 900));
+    try stage.wait();
+    try std.testing.expect(stage.has_box(look.new_letters_color));
+    // Its letters have the colours of its line, which nobody has seen yet.
+    try std.testing.expect(stage.letter_of(string, 900) != null);
+    const height: f32 = @floatFromInt(stage.model.settings.height);
+    const down = stage.letter_of(look.accent, code_zig.gutter).?;
+    try std.testing.expect(down[1] >= height - 2 * model_zig.row_height);
+    try stage.press("tab");
+    try std.testing.expectEqual(300, stage.model.cursor_position().line);
+    try std.testing.expect(stage.caret_top() < height);
+    // The first line is far now, and the window is not needed here.
+    const here = stage.letter_of(look.accent, code_zig.gutter).?;
+    try std.testing.expectApproxEqAbs(stage.caret_top(), here[1], model_zig.row_height);
+    try stage.press("ctrl+home");
+    const again = stage.letter_of(look.accent, code_zig.gutter).?;
+    try std.testing.expect(again[1] >= height - 2 * model_zig.row_height);
+    // It goes there again: the cursor went away.
+    try stage.press("tab");
+    try stage.press("tab");
+    const last = try stage.model.whole_text(std.testing.allocator);
+    defer std.testing.allocator.free(last);
+    try std.testing.expect(std.mem.endsWith(u8, last, "\nprint(first, last, \"x\");\n"));
+    try std.testing.expect(!stage.has_box(look.new_letters_color));
+}
+
+test "going to a suggestion in a fold opens it" {
+    var stage: Stage = undefined;
+    try stage.open("a.c", "int one;\nint main(void) {\n    use(one);\n    more();\n}\n");
+    defer stage.close();
+    try stage.start_guesses();
+    try stage.press("down");
+    try stage.press("ctrl+shift+[");
+    try std.testing.expectEqual(1, stage.model.fold_at(1).?.is_collapsed);
+    try stage.press("ctrl+home");
+    try stage.press("end");
+    try stage.press("left");
+    try stage.write("s");
+    try stage.wait();
+    try std.testing.expect(stage.model.guess.is_open());
+    try stage.press("tab");
+    try std.testing.expectEqual(0, stage.model.fold_at(1).?.is_collapsed);
+    try stage.press("tab");
+    try expect_text(stage.model, "int ones;\nint main(void) {\n    use(ones);\n    more();\n}\n");
+}
+
+test "suggestions with the keys of Vim" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "one\n\none two\n" }, .{ "two.txt", "x\n" } });
+    defer own.close();
+    const stage = &own.stage;
+    try own.start_vim();
+    try stage.start_guesses();
+    for ("ciw") |letter| try stage.write(&.{letter});
+    try stage.write("six");
+    try stage.wait();
+    try std.testing.expect(stage.model.guess.is_open());
+    try stage.press("escape");
+    // Also in Normal mode.
+    try std.testing.expect(stage.model.guess.is_open());
+    try stage.press("tab");
+    try stage.press("tab");
+    try expect_text(stage.model, "six\n\nsix two\n");
+    // Another file has its own.
+    try own.show("two.txt");
+    try std.testing.expect(stage.model.guess.next_edit != null);
 }

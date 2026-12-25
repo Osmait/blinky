@@ -45,6 +45,8 @@ JavaScript: it reads what is written in that language.
 | `smaller.mjs` | Writes `parity/recorded/smaller.jsonl`: the smaller edits that Monaco makes from the ones of a formatter |
 | `suggestions.mjs` | Writes `parity/recorded/suggestions.jsonl`: which suggestions are seen, and what the other cursors write |
 | `ghosts.mjs` | Writes `parity/recorded/ghosts.jsonl`: the ghost text of suggestions made by chance |
+| `looks.mjs` | Writes `parity/recorded/looks.jsonl`: in which way an edit away from the cursor is shown, and the lines and the words that change |
+| `places.mjs` | Writes `parity/recorded/places.jsonl`: where the small window goes that shows an edit out of the screen |
 | `headings.mjs` | Writes `parity/recorded/headings.jsonl`: the headings that Monaco finds in texts made by chance |
 | `written.mjs` | Writes `parity/recorded/written.jsonl`: the addresses, the colours and the letters that look like others that Monaco finds in texts made by chance, and how it writes a colour |
 | `lookalikes.mjs` | Writes `src/language/lookalike_tables.h` from the data of Monaco |
@@ -100,6 +102,8 @@ node oracle/folds.mjs VSCODE DEFINITIONS parity/recorded/folds.jsonl 150
 node oracle/marks.mjs VSCODE parity/recorded/marks.jsonl
 node oracle/brackets.mjs VSCODE parity/recorded/brackets.jsonl
 node oracle/diff.mjs VSCODE parity/recorded/diff.jsonl
+node oracle/looks.mjs VSCODE parity/recorded/looks.jsonl
+node oracle/places.mjs VSCODE parity/recorded/places.jsonl
 node oracle/completion.mjs VSCODE parity/recorded/completion.jsonl
 node oracle/completion-near.mjs VSCODE parity/recorded/completion-near.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE parity/recorded/completion-sessions.jsonl 'own:completion-own?0/1/1/300'

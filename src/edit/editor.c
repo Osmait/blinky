@@ -41,7 +41,9 @@
 #include "rules/language.h"
 #include "rules/pattern_match.h"
 #include "text/anchors.h"
+#include "text/author.h"
 #include "text/blocks.h"
+#include "text/change.h"
 #include "text/document.h"
 #include "text/edit.h"
 #include "text/positions.h"
@@ -71,6 +73,7 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
         .anchors_count = 0,
         .version = options->document->version,
         .content = options->document->content,
+        .others = options->document->authorship.versions,
         .undo = bk_undo_create(arena, options->undo_groups_max, options->undo_selections_max),
         .languages = NULL,
         .language = BK_INDEX_NONE,
@@ -968,6 +971,7 @@ static void editor_track(bk_editor *editor) {
     editor->anchors_count = 2U * editor->cursors.count;
     editor->version = editor->document->version;
     editor->content = editor->document->content;
+    editor->others = editor->document->authorship.versions;
 }
 
 static bk_spot editor_anchor_spot(
@@ -1030,6 +1034,18 @@ static void editor_group_follow(bk_editor *editor) {
     bk_undo_close_unknown(&editor->undo, content);
 }
 
+// The selections of a group of this editor, if one command changed the document and it was undo or
+// redo of it. An author may need several to write one: `text/author.h`.
+static const bk_selection *editor_saved(const bk_editor *editor, uint32_t *count) {
+    const bk_document *document = editor->document;
+    BK_ASSERT(count != NULL);
+    BK_ASSERT(editor->version < document->version);
+    const bool is_whole = bk_author_is_on(document) && document->changes_since == editor->version;
+    if (!editor->has_focus) return NULL;
+    if (document->version != editor->version + 1U && !is_whole) return NULL;
+    return bk_undo_find(&editor->undo, editor->content, document->content, count);
+}
+
 void bk_editor_follow(bk_editor *editor) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->anchors_count == 0 || editor->anchors_count == 2U * editor->cursors.count);
@@ -1037,11 +1053,10 @@ void bk_editor_follow(bk_editor *editor) {
     const bk_reader reader = bk_document_reader(editor->document);
     bk_cursors_next_start(&editor->cursors);
     uint32_t count = 0;
-    const bk_selection *saved = NULL;
-    // One command changed the document: maybe undo or redo of a group of this editor.
-    if (editor->has_focus && editor->document->version == editor->version + 1U) {
-        saved = bk_undo_find(&editor->undo, editor->content, editor->document->content, &count);
-    }
+    const bk_selection *saved = editor_saved(editor, &count);
+    // What another person writes does not end the word that this one types.
+    const uint64_t others = editor->document->authorship.versions - editor->others;
+    const bool is_of_others = others == editor->document->version - editor->version;
     if (saved != NULL) {
         editor->is_restored = editor->is_restored || !editor_has(editor, saved, count);
         for (uint32_t index = 0; index < count; index += 1) {
@@ -1055,12 +1070,29 @@ void bk_editor_follow(bk_editor *editor) {
         }
     }
     (void)bk_editor_take(editor);
-    editor->last_edit = BK_EDIT_OTHER;
+    if (!is_of_others) editor->last_edit = BK_EDIT_OTHER;
     bk_editor_settle(editor);
     bk_snippets_check(editor);
 }
 
 // Commands ---------------------------------------------------------------------------------------
+
+// After an edit of others, the selections that undo would give back are of another text. So the
+// cursor goes to the end of what changed.
+static void editor_go_to_change(bk_editor *editor) {
+    const bk_document *document = editor->document;
+    BK_ASSERT(document->changes_count > 0);
+    BK_ASSERT(editor->version == document->version);
+    // The last one that was done, so nothing moved its place.
+    const bk_change *change = &document->changes[document->changes_count - 1U];
+    const bk_reader reader = bk_document_reader(document);
+    const bk_spot spot = bk_spot_at(&reader, change->end_new.of[BK_SUM_BYTES]);
+    bk_cursors_next_start(&editor->cursors);
+    bk_cursors_next_add(
+        &editor->cursors, bk_cursor_of((bk_selection){.anchor = spot, .place = spot}));
+    (void)bk_editor_take(editor);
+    bk_editor_settle(editor);
+}
 
 static bk_done editor_undo(bk_editor *editor, bool is_redo) {
     BK_ASSERT(editor->anchors_count == 2U * editor->cursors.count);
@@ -1071,7 +1103,15 @@ static bk_done editor_undo(bk_editor *editor, bool is_redo) {
     bk_tokens_follow(&editor->tokens);
     if (done.result == BK_OK) bk_links_look(editor);
     editor->is_restored = false;
+    uint32_t count = 0;
+    const bool is_lost = done.result == BK_OK && bk_author_is_on(editor->document) &&
+                         editor->has_focus && editor->document->changes_count > 0 &&
+                         editor_saved(editor, &count) == NULL;
     bk_editor_follow(editor);
+    if (is_lost) {
+        editor_go_to_change(editor);
+        editor->is_restored = true;
+    }
     if (editor->is_restored) done.reveal.what = BK_REVEAL_CURSORS;
     editor->is_restored = false;
     return done;

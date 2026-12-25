@@ -9,7 +9,7 @@ asks its sources, and paints. The core says which one is seen, which letters are
 | List (`suggestions.c`) | The suggestions follow each edit. Which ones agree with what is typed, and which one is seen | `inlineSuggestionItem.ts`, `inlineCompletionIsVisible.ts`, `InlineCompletionsState` |
 | Accepting (`suggestion_accept.c`) | All of it, a word or a line, with every cursor | `inlineCompletionsModel.ts` |
 | Behind a list (`suggestions.c`) | The suggestion that goes on from the proposal that is selected in a list | `_computeAugmentation` |
-| Edits anywhere (`next_edit.c`, `edit_piece.c`) | An edit cut in the pieces that change, which follow what is typed | `InlineEditItem`, `SingleUpdatedNextEdit` |
+| Edits anywhere (`next_edit.c`, `edit_piece.c`) | An edit cut in the pieces that change, which follow what is typed. `next-edit.md` has how it is shown | `InlineEditItem`, `SingleUpdatedNextEdit` |
 | Renames (`rename_guess.c`) | Whether an edit is another name for something | `renameSymbolProcessor.ts` |
 
 ## Memory

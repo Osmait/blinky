@@ -66,6 +66,9 @@ yet whether their shape is good. The proposal is that 1.0 promises what three ap
 | Formatting, smaller edits | 11 | The window and atomis |
 | LSP | 46, and 14 of them nobody calls | The terminal and the window |
 
+Since that count, the next edit has six functions more, 12 in all, and the window uses ten of them. It is one app, so they stay
+under `BLK_UNSTABLE`.
+
 ## Ready as it is
 
 Used by three apps or more, and nothing to change but what the table says:

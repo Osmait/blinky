@@ -4,6 +4,7 @@ const builtin = @import("builtin");
 const c = @import("blinky");
 const grammars = @import("blinky_grammars");
 const Find = @import("find.zig").Find;
+const Guess = @import("guess.zig").Guess;
 const Help = @import("help.zig").Help;
 
 /// Units of the view in a pixel.
@@ -199,6 +200,8 @@ pub const Model = struct {
     growing: ?*c.blk_growing = null,
     find: Find = .{},
     help: Help = .{},
+    /// What is suggested away from the cursor.
+    guess: Guess = .{},
     settings: c.blk_view_settings = undefined,
     /// How wide a letter of the font is, in pixels. Zero until it is measured.
     letter: f32 = 0,
@@ -484,6 +487,7 @@ pub const Model = struct {
     }
 
     pub fn close(model: *Model) void {
+        model.guess.destroy(model);
         if (model.view) |view| c.blk_view_finding_set(view, null);
         model.find.destroy();
         if (model.help.marks != null) model.help.destroy(model);
@@ -752,13 +756,14 @@ pub const Model = struct {
     }
 
     /// More colours for a screen that is late, for some milliseconds. How long a line takes depends on
-    /// its language, so the clock says when to stop.
-    pub fn step_colours(model: *Model) void {
-        const colours = model.colours orelse return;
+    /// its language, so the clock says when to stop. True if there is nothing left.
+    pub fn step_colours(model: *Model) bool {
+        const colours = model.colours orelse return true;
         const end = now_ns() + colour_ns_after_frame;
         while (c.blk_document_colours_run(colours, colour_lines_in_step) == 0) {
-            if (now_ns() >= end) return;
+            if (now_ns() >= end) return false;
         }
+        return true;
     }
 
     /// The lines that stay at the top while what they start is on the screen, which starts at some
@@ -877,7 +882,7 @@ pub const Model = struct {
         return if (result == c.BLK_OK) name[0..bytes] else "";
     }
 
-    fn give_widths(model: *Model) void {
+    pub fn give_widths(model: *Model) void {
         var letters: [64]c.blk_letter_width = undefined;
         const count = @min(c.blk_view_widths_missing(model.view, &letters, letters.len), letters.len);
         // There was no room for more.

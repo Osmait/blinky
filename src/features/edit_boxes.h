@@ -1,0 +1,107 @@
+// What has to be painted to show an edit: a list of boxes, in pixels from the start of everything.
+// Each way of `edit_look.h` has the geometry of its widget in Monaco. `docs/budgets/next-edit.md`
+// says how much memory they have.
+#pragma once
+
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "base/arena.h"
+#include "base/units.h"
+#include "features/edit_lines.h"
+#include "features/edit_look.h"
+#include "features/edit_measure.h"
+#include "rules/names.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef enum bk_edit_box_kind {
+    BK_EDIT_BOX_OLD,         // Around what goes out.
+    BK_EDIT_BOX_OLD_LETTERS, // The letters that go out.
+    BK_EDIT_BOX_NEW,         // Around what comes in. What is under it is not seen.
+    BK_EDIT_BOX_NEW_LETTERS, // The letters that come in, behind them.
+    BK_EDIT_BOX_TEXT,        // Letters of the new lines. None of them is a tab.
+    BK_EDIT_BOX_TEXT_OLD,    // Letters of the document.
+    BK_EDIT_BOX_COVER,       // Letters of the row that are painted in another place.
+    BK_EDIT_BOX_ARROW,       // From a word to the new one.
+    BK_EDIT_BOX_MARK,        // Something is suggested here.
+    BK_EDIT_BOX_PLACE,       // Where to go, or where its label is. It has no width.
+    BK_EDIT_BOX_FAR,         // Around the small window of an edit out of the screen.
+} bk_edit_box_kind;
+
+/// `kind` is a `bk_edit_box_kind`. The colours are of who calls.
+typedef blk_next_edit_box bk_edit_box;
+
+/// What is on the screen of the view.
+typedef struct bk_edit_screen {
+    uint64_t top;
+    uint32_t height;
+    uint32_t left;
+    uint32_t width;     // Of the text, without its bar.
+    uint32_t width_all; // With it.
+} bk_edit_screen;
+
+/// The room that the rows have to leave, which is of the app: a zone after a line, or a hint.
+typedef struct bk_edit_room {
+    uint32_t line; // The zone goes after it. `BK_INDEX_NONE` before all of them, or without room.
+    uint32_t height;
+    bk_byte place; // Of the hint.
+    uint32_t width;
+} bk_edit_room;
+
+typedef struct bk_edit_boxes {
+    bk_edit_box *boxes;
+    bk_edit_word *words; // Room for them.
+    uint32_t max;
+    uint32_t words_max;
+    uint32_t count;
+    uint32_t left_out;
+    bk_edit_room room;
+} bk_edit_boxes;
+
+/// Over an arena that measures it only counts.
+bk_edit_boxes bk_edit_boxes_create(bk_arena *arena, uint32_t max, uint32_t pieces_max);
+
+void bk_edit_boxes_clear(bk_edit_boxes *self);
+
+/// One box more, or one more that is left out.
+void bk_edit_boxes_add(bk_edit_boxes *self, const bk_edit_box *box);
+
+typedef struct bk_edit_boxes_question {
+    const bk_edit_look_question *edit;
+    const bk_edit_screen *screen;
+    bk_edit_look look;
+    uint32_t narrow; // Pixels of a letter.
+    uint32_t tab;    // Columns, for the indentation.
+} bk_edit_boxes_question;
+
+/// Whether the new lines fit beside the old ones: `fitsInsideViewport`.
+bool bk_edit_boxes_fit(bk_edit_measure *measure, const bk_edit_boxes_question *question);
+
+/// Adds the boxes of the edit in its place. A line that is folded has none.
+void bk_edit_boxes_make(
+    bk_edit_boxes *self, bk_edit_measure *measure, const bk_edit_boxes_question *question);
+
+/// Only that there is something at a place. `BK_EDIT_BOX_MARK` is under its row, and
+/// `BK_EDIT_BOX_PLACE` in it, or after its end.
+void bk_edit_boxes_spot(bk_edit_boxes *self, bk_edit_measure *measure, bk_byte place,
+    bk_edit_box_kind kind, bool is_at_end);
+
+/// Letters that are not in a row of the view.
+typedef struct bk_edit_text {
+    bk_name text;            // Of a whole line.
+    uint32_t origin;         // Of its first byte, for who reads them.
+    const bk_edit_span *own; // The ones that change, from `origin` on too, in order.
+    uint32_t own_count;
+    bk_edit_box_kind kind;     // Of the letters.
+    bk_edit_box_kind own_kind; // Of what is behind the ones that change.
+    uint32_t skip;             // The first bytes of it are not painted.
+    uint64_t skip_width;       // Units of them.
+    uint64_t top;
+    uint32_t left; // Of the first letter that is painted.
+    uint32_t height;
+    uint32_t width_max; // What is not whole before it is not painted.
+} bk_edit_text;
+
+void bk_edit_boxes_text(bk_edit_boxes *self, bk_edit_measure *measure, const bk_edit_text *text);

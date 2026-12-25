@@ -6,6 +6,7 @@ const action_zig = @import("action.zig");
 const Action = action_zig.Action;
 const find_zig = @import("find.zig");
 const look = @import("look.zig");
+const guess_zig = @import("guess.zig");
 const help_zig = @import("help.zig");
 const Files = @import("files.zig").Files;
 const model_zig = @import("model.zig");
@@ -21,11 +22,15 @@ const text_style = look.text_style;
 pub const gutter = 80;
 /// Where the arrow of a fold is, before the letters.
 const arrow_left = 64;
+/// And the one of an edit that is suggested.
+const sign_left = 48;
 const ruler_letters = 100;
 const ruler: [ruler_letters]u8 = @splat('0');
 const parts_max = 256;
 /// Of a row, that say what they are under the mouse.
 const names_max = 64;
+/// Letters of one box of an edit that is suggested.
+const guess_bytes_max = 4_096;
 const name_key: u64 = 1 << 60;
 /// Between the presses of a double click.
 const click_ns = 500 * std.time.ns_per_ms;
@@ -34,6 +39,8 @@ const quick_ns = 10 * std.time.ns_per_ms;
 const arguments_ns = 120 * std.time.ns_per_ms;
 /// The mouse over a name, before saying what it is.
 const hover_ns = 300 * std.time.ns_per_ms;
+/// After the last letter, before a source suggests something.
+const guess_ns = 300 * std.time.ns_per_ms;
 /// For a frame to be on the screen.
 const settle_ns = 40 * std.time.ns_per_ms;
 
@@ -119,6 +126,27 @@ pub const Code = struct {
             const handler = context.on_with(.tick_arguments, arguments.turn);
             _ = context.timers().after(handler, arguments_ns) catch {};
         }
+        const guess = &code.data.model.guess;
+        if (guess.follow(code.data.model)) {
+            _ = context.timers().after(context.on_with(.tick_guess, guess.turn), guess_ns) catch {};
+        }
+    }
+
+    /// Nobody typed since it was asked for.
+    pub fn tick_guess(code: *Code, context: *Context, turn: u32) void {
+        const guess = &code.data.model.guess;
+        if (turn == guess.turn and guess.ask(code.data.model)) code.redraw(context);
+    }
+
+    /// Tab goes to the edit that is suggested, or writes it. False if it is for the text.
+    fn take_guess(code: *Code, context: *Context) bool {
+        const model = code.data.model;
+        const content = model.document_info().content;
+        if (!model.guess.take(model)) return false;
+        model.find.follow(model.document_info().content != content);
+        if (code.data.vim) |vim| vim.follow(model, true);
+        code.changed(context);
+        return true;
     }
 
     // The keys of Vim -----------------------------------------------------------------------------
@@ -188,7 +216,7 @@ pub const Code = struct {
             if (help.is_open()) c.blk_completion_cancel(help.completion);
             if (help.arguments.state().count > 0) c.blk_signatures_cancel(help.arguments.signatures);
             const is_normal = if (vim.state(code.data.model)) |now| now.mode == c.BLK_VIM_NORMAL and now.keys.text_bytes == 0 else true;
-            if (is_normal and (help.is_telling or code.data.model.find.is_open)) return false;
+            if (is_normal and (help.is_telling or code.data.model.guess.is_open() or code.data.model.find.is_open)) return false;
         }
         if (code.press_vim(context, vim, key) == .used) return true;
         // Out of Insert mode nothing else writes.
@@ -292,6 +320,7 @@ pub const Code = struct {
                 return true;
             }
         }
+        if (action == .tab and code.take_guess(context)) return true;
         const arguments = &model.help.arguments;
         if ((action == .up or action == .down) and arguments.state().count > 1) {
             c.blk_signatures_select(arguments.signatures, @intFromBool(action == .down));
@@ -352,6 +381,8 @@ pub const Code = struct {
         } else if (model.help.arguments.state().count > 0) {
             c.blk_signatures_cancel(model.help.arguments.signatures);
             code.redraw(context);
+        } else if (model.guess.reject()) {
+            code.redraw(context);
         } else if (model.find.is_open) {
             if (code.state.on_escape) |handler| context.tell(handler);
         } else if (model.selected().len > 1) {
@@ -363,6 +394,8 @@ pub const Code = struct {
         if (code.state.box) |box| return give_action(context, box, action);
         if (code.data.vim) |vim| {
             if (vim.is_inserting(code.data.model) and code.is_for_proposals(context, action)) return;
+            // In the other modes too, where Tab has nothing better to do than to go there.
+            if (action == .tab and code.take_guess(context)) return;
             if (code.act_in_vim(context, vim, action)) return;
         } else if (code.is_for_proposals(context, action)) return;
         if (action_zig.command_of(action)) |command| {
@@ -610,7 +643,7 @@ pub const Code = struct {
             if (next == start) break;
         }
         if (is_late) {
-            model.step_colours();
+            _ = model.step_colours();
             context.next_frame();
         }
         // The rows that are gone since the list was asked.
@@ -619,6 +652,7 @@ pub const Code = struct {
             context.next_frame();
         }
         builder.close();
+        if (is_ready) try code.add_guess(context, builder, size);
         if (is_ready) try code.add_sticky(context, builder);
         if (is_ready) try code.add_popup(context, builder, size);
         if (is_ready) try code.add_arguments(context, builder);
@@ -688,11 +722,113 @@ pub const Code = struct {
     }
 
     pub fn go_to_line(code: *Code, context: *Context, line: u32) void {
+        code.go_to(context, code.line_start(line));
+    }
+
+    fn line_start(code: *const Code, line: u32) u64 {
         var start: u64 = 0;
         const text = c.blk_document_text(code.data.model.document);
         const position: c.blk_position = .{ .line = line, .column = 0 };
         _ = c.blk_text_position_find(text, position, c.BLK_ENCODING_UTF8, &start);
-        code.go_to(context, start);
+        return start;
+    }
+
+    /// The edit that is suggested, over the rows: each box where Blinky says, in its order.
+    fn add_guess(code: *const Code, context: *const Context, builder: *gpuzi.Builder, size: [2]f32) !void {
+        const model = code.data.model;
+        const scroll = context.scroll_of(code.list_key()) orelse return;
+        const top: u64 = @intFromFloat(@max(scroll[1], 0));
+        // It may be far below what was coloured for the screen.
+        if (model.guess.is_open() and !model.step_colours()) context.next_frame();
+        const shown = model.guess.show(model, top) orelse return;
+        if (model.guess.make_room(model, &shown)) context.next_frame();
+        if (shown.way == c.BLK_WAY_HIDDEN) return;
+        for (shown.boxes[0..shown.boxes_count]) |*box| {
+            const y: f32 = @floatCast(@as(f64, @floatFromInt(box.top)) - scroll[1]);
+            if (y >= size[1] or y + @as(f32, @floatFromInt(box.height)) <= 0) continue;
+            if (box.text_bytes > 0) try code.add_guess_text(builder, &shown, box, y) else try add_guess_box(builder, box, y);
+        }
+        try code.add_guess_sign(builder, &shown, scroll[1], size[1]);
+    }
+
+    fn add_guess_text(code: *const Code, builder: *gpuzi.Builder, shown: *const c.blk_next_edit_shown, box: *const c.blk_next_edit_box, y: f32) !void {
+        const model = code.data.model;
+        var room: [guess_bytes_max]u8 = undefined;
+        if (box.text_bytes > room.len) return;
+        const bytes = room[0..box.text_bytes];
+        var parts: [parts_max]gpuzi.Text.Part = undefined;
+        var count: usize = 0;
+        if (box.kind == c.BLK_BOX_TEXT) {
+            @memcpy(bytes, shown.text[box.text..][0..box.text_bytes]);
+            var start: u32 = 0;
+            const colours = if (box.colours_count > 0) shown.colours[box.colours_first..][0..box.colours_count] else &.{};
+            for (colours) |one| {
+                const end = @min(one.end -| box.text, box.text_bytes);
+                if (end <= start) continue;
+                if (count == parts.len) break;
+                parts[count] = .{ .start = start, .end = end, .color = look.color_of(model.type_name(one.type)) };
+                count += 1;
+                start = end;
+            }
+        } else {
+            var read: u64 = 0;
+            const text = c.blk_document_text(model.document);
+            if (c.blk_text_read(text, box.text, bytes.ptr, bytes.len, &read) != c.BLK_OK) return;
+            // It may be a blank.
+            std.mem.replaceScalar(u8, bytes, '\t', ' ');
+        }
+        try builder.leaf(.{
+            .style = .{ .position = .absolute, .inset = .{
+                .left = .{ .points = gutter + @as(f32, @floatFromInt(box.left)) },
+                .top = .{ .points = y },
+            } },
+            .text = .{ .bytes = bytes, .style = text_style(ink), .parts = parts[0..count] },
+        });
+    }
+
+    fn add_guess_box(builder: *gpuzi.Builder, box: *const c.blk_next_edit_box, y: f32) !void {
+        const width: f32 = @floatFromInt(box.width);
+        const place: gpuzi.Style = .{
+            .position = .absolute,
+            .inset = .{
+                .left = .{ .points = gutter + @as(f32, @floatFromInt(box.left)) },
+                .top = .{ .points = y },
+            },
+            .width = .{ .points = if (box.kind == c.BLK_BOX_PLACE) 2 else width },
+            .height = .{ .points = @floatFromInt(box.height) },
+        };
+        switch (box.kind) {
+            c.BLK_BOX_OLD => try builder.leaf(.{ .fill = look.old_color, .radius = 3, .style = place }),
+            c.BLK_BOX_OLD_LETTERS => try builder.leaf(.{ .fill = look.old_letters_color, .style = place }),
+            c.BLK_BOX_NEW => try builder.leaf(.{ .fill = look.new_color, .radius = 3, .style = place }),
+            c.BLK_BOX_NEW_LETTERS => try builder.leaf(.{ .fill = look.new_letters_color, .style = place }),
+            c.BLK_BOX_COVER => try builder.leaf(.{ .fill = look.base, .style = place }),
+            c.BLK_BOX_ARROW => try builder.leaf(.{
+                .style = place,
+                .text = .{ .bytes = "→", .style = text_style(look.accent) },
+            }),
+            c.BLK_BOX_FAR => try builder.leaf(.{
+                .fill = look.panel,
+                .radius = 4,
+                .border_width = 1,
+                .border_color = look.accent,
+                .style = place,
+            }),
+            else => try builder.leaf(.{ .fill = look.accent, .style = place }),
+        }
+    }
+
+    /// Beside the numbers: the line that changes, or where it is if it is out of the screen.
+    fn add_guess_sign(code: *const Code, builder: *gpuzi.Builder, shown: *const c.blk_next_edit_shown, scroll: f64, height: f32) !void {
+        const sign: []const u8, const y: f32 = switch (shown.side) {
+            c.BLK_SIDE_ABOVE => .{ "↑", 0 },
+            c.BLK_SIDE_BELOW => .{ "↓", height - row_height },
+            else => .{ "→", @floatCast(@as(f64, @floatFromInt(code.data.model.box_of(code.line_start(shown.line)).top)) - scroll) },
+        };
+        try builder.leaf(.{
+            .style = .{ .position = .absolute, .inset = .{ .left = .{ .points = sign_left }, .top = .{ .points = y } } },
+            .text = .{ .bytes = sign, .style = text_style(look.accent) },
+        });
     }
 
     /// Below the cursor, or above it if it does not fit there.
@@ -832,7 +968,7 @@ const Row = struct {
                 const is_typing = caret.shape == c.BLK_VIM_CURSOR_BAR;
                 if (is_own and !(is_typing and row.composed != null)) continue;
             }
-            const x = row.x_of(cursor.at);
+            const x = row.caret_x(cursor.at);
             const is_composing = cursor.selection == 0 and row.composed != null;
             if (is_composing) try row.add_composed(builder, x) else try add_box(builder, x, 2, look.caret_color);
         }
@@ -879,9 +1015,9 @@ const Row = struct {
         const context = row.context orelse return;
         var at: u32 = 0;
         for (0..names_max) |_| {
-            while (at < letters.len and !is_of_name(letters[at])) at += 1;
+            while (at < letters.len and !guess_zig.is_of_name(letters[at])) at += 1;
             const start = at;
-            while (at < letters.len and is_of_name(letters[at])) at += 1;
+            while (at < letters.len and guess_zig.is_of_name(letters[at])) at += 1;
             if (start == at) return;
             const left = row.x_of(start);
             const x: u32 = @intFromFloat(left);
@@ -896,10 +1032,6 @@ const Row = struct {
                 },
             });
         }
-    }
-
-    fn is_of_name(letter: u8) bool {
-        return std.ascii.isAlphanumeric(letter) or letter == '_' or letter == '$' or letter >= 0x80;
     }
 
     /// Over the letters that are after it, which are still there.
@@ -978,9 +1110,10 @@ const Row = struct {
         var piece: u32 = 0;
         var run_start: u32 = 0;
         var parts: [parts_max]gpuzi.Text.Part = undefined;
+        const room = row.room_at();
         while (run_start < letters.len) {
             var end = run_start;
-            while (end < letters.len and is_plain(letters, end)) end += 1;
+            while (end < letters.len and is_plain(letters, end) and (end != room or end == run_start)) end += 1;
             // A tab, or a letter with all that is joined to it.
             if (end == run_start) end = row.letter_end(end);
             if (letters[run_start] != '\t') {
@@ -1051,6 +1184,20 @@ const Row = struct {
     fn x_of(row: *const Row, at: u32) f32 {
         if (at >= row.own().bytes) return Model.pixels(row.own().width);
         return Model.pixels(row.letters[row.letter_at(at)].left);
+    }
+
+    /// The byte that the room for the letters of a suggestion goes before, if the row has it.
+    fn room_at(row: *const Row) ?u32 {
+        if (row.model.guess.room == null) return null;
+        for (row.letters) |one| if (one.range.start == one.range.end) return one.range.start;
+        return null;
+    }
+
+    /// Where a cursor is: before that room, and not after it.
+    fn caret_x(row: *const Row, at: u32) f32 {
+        if (row.room_at() != at) return row.x_of(at);
+        for (row.letters) |one| if (one.range.start == at) return Model.pixels(one.left);
+        return row.x_of(at);
     }
 
     /// The letter that has a byte of the row.

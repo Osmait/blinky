@@ -1,0 +1,199 @@
+# Several people in one document
+
+`blinky_together` is a library of its own, with its header `blinky_together.h`. Each person has a copy of the document,
+edits it as always, and never waits for the others. What each one does goes to the others in messages, and all the
+copies end with the same text, whatever comes late, repeated or in another order.
+
+It has no network. It gives bytes and takes bytes, so the app chooses: a server that only passes them on, or two
+computers alone. Nobody has to put the messages in order, and nobody has to be always there.
+
+## Starting
+
+One person starts the session with the text of the file. The others open an empty document, and get the text as the
+first messages. `session` is the number of this document for all of them. `person` is a new number at random **each time
+that somebody opens it**: two copies with the same number break the text of all.
+
+```c
+#define BLK_UNSTABLE
+#include "app.h"
+
+#include <blinky_together.h>
+
+typedef struct desk {
+    blk_document *document;
+    blk_together *together;
+} desk;
+
+static desk desk_open(const char *text, uint64_t person, uint32_t flags) {
+    desk self = {.document = document_open(text)};
+    const blk_together_options options = {.size = sizeof(options),
+        .flags = flags,
+        .allocator = app_allocator,
+        .document = self.document,
+        .session = 1234,
+        .person = person};
+    check(blk_together_create(&options, &self.together), "share the document");
+    return self;
+}
+
+static void desk_edit(const desk *self, uint64_t start, uint64_t end, const char *text) {
+    const blk_edit edit = {.start = start,
+        .end = end,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    check(blk_document_edit(self->document, &command, NULL), "edit");
+}
+```
+
+## After each key, and after each message
+
+What this person did waits in the module until the app asks for it. An app does it after each key, or a few times each
+second to send less. What comes from the others is copied when it is received, and `blk_together_step` writes it in the
+document. It does a little each time, so an app that was away for hours still draws: it goes on in the next frame while
+`is_more` is 1.
+
+```c
+static void desk_step(const desk *self) {
+    blk_together_answer answer = {.is_more = 1};
+    while (answer.is_more != 0) {
+        answer = (blk_together_answer){.size = sizeof(answer)};
+        check(blk_together_step(self->together, 0, &answer), "join");
+    }
+}
+
+// Here the network is a call. In an app, these bytes go to a socket, and come from another one.
+static void desk_send(const desk *from, const desk *to) {
+    uint8_t message[4096];
+    uint64_t size = 0;
+    while (blk_together_send(from->together, message, sizeof(message), &size) == BLK_OK) {
+        const blk_result result = blk_together_receive(to->together, message, size, 0);
+        if (result != BLK_NOTHING_TO_DO) check(result, "receive");
+    }
+    desk_step(to);
+}
+```
+
+`BLK_LIMIT_REACHED` never loses anything. From an edit, `blk_together_info_get` says in `full` what has no room, and
+`blk_together_reserve` gives more: the same as with the document. From `blk_together_step`, `full` is in the answer.
+From `blk_together_receive`, the message was not taken, and the app gives it again later.
+
+`BLK_INVALID` is a message that nobody of this session could write. The `tag` that the app gave to it says who it came
+from. The module does not know who sends a message, and a person who may write may delete all the text: who comes in is
+for the app.
+
+## What did not arrive, and who comes later
+
+`blk_together_seen` writes how much of each person is here. Who gets it answers with `blk_together_missing`, which has
+only what is not there. It is the same for somebody new, for somebody who was away, and for a message that was lost. An
+app does it when a connection opens, and when messages wait for a while: `waiting` of the answer says so.
+
+```c
+static void desk_ask(const desk *self, const desk *other) {
+    uint8_t seen[4096];
+    uint64_t seen_bytes = 0;
+    check(blk_together_seen(self->together, seen, sizeof(seen), &seen_bytes), "say what is here");
+    const blk_piece piece = {.text = seen, .text_bytes = seen_bytes};
+    uint8_t message[4096];
+    uint64_t size = 0;
+    uint64_t from = 0;
+    while (blk_together_missing(
+               other->together, piece, &from, message, sizeof(message), &size) == BLK_OK) {
+        check(blk_together_receive(self->together, message, size, 0), "receive");
+    }
+    desk_step(self);
+}
+```
+
+With an empty piece, `blk_together_missing` writes all of it. That is how a session is saved in a file, and how it is
+opened again: the file is given to `blk_together_receive`. Saving only the text ends the session, as nobody could join
+it any more.
+
+## Cursors
+
+The cursors of the others are letters and not places, so they go with the text and nobody has to move them. The app
+sends its own when they move, and paints the ones that there are, each one with the person and a name.
+
+```c
+static void desk_shows_cursors(const desk *self) {
+    blk_together_present present = {.size = sizeof(present)};
+    for (uint32_t index = 0;
+        blk_together_present_get(self->together, index, &present) == BLK_OK; index += 1) {
+        blk_selection selections[8];
+        const uint32_t count = blk_together_selections(self->together, index, selections, 8);
+        for (uint32_t at = 0; at < count && at < 8; at += 1) {
+            printf("%.*s is at %u\n", (int)present.name_bytes, (const char *)present.name,
+                (uint32_t)selections[at].cursor);
+        }
+    }
+}
+
+int main(void) {
+    const desk first = desk_open("A list:\n", 71, BLK_TOGETHER_STARTS);
+    const desk second = desk_open("", 42, 0);
+    desk_ask(&second, &first);
+
+    // Both write at once, without knowing of the other one.
+    desk_edit(&first, 8, 8, "- bread\n");
+    desk_edit(&second, 8, 8, "- milk\n");
+    desk_edit(&second, 0, 1, "The");
+    desk_send(&first, &second);
+    desk_send(&second, &first);
+    text_print(blk_document_text(first.document));
+
+    // Undo takes back what the first one did, and nothing of the second one.
+    check(blk_document_undo(first.document, NULL), "undo");
+    desk_send(&first, &second);
+    text_print(blk_document_text(second.document));
+
+    const blk_selection selection = {.anchor = 10, .cursor = 10};
+    const blk_together_cursors cursors = {.size = sizeof(cursors),
+        .count = 1,
+        .selections = &selection,
+        .name = (const uint8_t *)"Second",
+        .name_bytes = 6};
+    uint8_t message[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint64_t size = 0;
+    check(blk_together_cursors_write(second.together, &cursors, message, sizeof(message), &size),
+        "write the cursors");
+    check(blk_together_receive(first.together, message, size, 0), "receive the cursors");
+    desk_edit(&first, 0, 0, "1. ");
+    desk_shows_cursors(&first);
+
+    check(blk_together_destroy(first.together), "stop sharing");
+    check(blk_together_destroy(second.together), "stop sharing");
+    check(blk_document_destroy(first.document), "close");
+    check(blk_document_destroy(second.document), "close");
+    return 0;
+}
+```
+
+It prints:
+
+```output
+The list:
+- bread
+- milk
+The list:
+- milk
+Second is at 13
+```
+
+`blk_together_gone` takes away the cursors of somebody who left. Their text stays.
+
+## Undo
+
+Undo and redo are the ones of the document and of the editor, with the same steps: a word that is typed is one step,
+also if somebody writes in the middle of it. They take back only what the person of this copy did. A letter that two
+people deleted comes back when both undo it. What there was to undo before sharing is forgotten, and so is what there is
+when it ends.
+
+After somebody else writes, the selections that undo would give back are of another text, so the cursor goes to what
+changed.
+
+## What it takes
+
+With the usual limits it asks for some 9 MiB, once. A session of typing and deleting adds some 18 bytes for each key.
+The letters that somebody deletes stay in the module, as a person who is away may still write next to them: they are in
+`kept_bytes_max`, and a text that is written at once has to fit there too, so that it can be undone. To start again, one
+person makes a new session from the text once all have the same.

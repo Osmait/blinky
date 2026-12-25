@@ -1,0 +1,177 @@
+# Editing together
+
+Several people in one document at the same time. It is a module, `together`, a library of its own, `blinky_together`,
+with its header `include/blinky_together.h`. ADR 0018 says why it is a structure that joins by itself, with the numbers.
+
+It never reads or writes by itself: bytes in, bytes out. The app has the network. Any one that takes bytes from one
+person to the others is good, and it may delay them, repeat them or change their order. Nobody has to put them in order,
+so a server only has to pass them on, and two computers alone need none.
+
+| Part | What it does |
+| --- | --- |
+| `runs.c` | The letters that were ever written, in the order of the text, also the ones that somebody deleted |
+| `letters.c` | What each edit does to the runs, for the edits of this person and for the ones of others |
+| `people.c` | Who wrote, and how much of each one is here |
+| `cursors.c` | The cursors of the ones that are there now |
+| `edits.c` | The list of all that was done, to give it to who does not have it |
+| `wire.c` | Numbers and texts in the bytes of a message, and the check of all of its form |
+| `inbox.c` | The messages that wait: for a turn, or for others that come before them |
+| `step.c` | Takes the messages in their turn, and stops when the work of the step ends |
+| `join.c` | Puts what another person did in the runs |
+| `show.c` | Writes in the document what is not there yet |
+| `own.c`, `turn.c` | Takes what this person does, and undoes it: the three functions of the door |
+| `send.c` | Writes messages |
+| `module.c` | Creates it, makes it larger and destroys it |
+
+## How it joins
+
+- **A number for each letter.** It is the number of who wrote it and a count of all that this person did. It never
+  changes, so an edit says "after this letter" and "these letters", and not a place that others move.
+- **Where a letter goes.** After the letter that it was written after. If several people wrote there, by a *key*: one
+  more than the keys of the letter before it and of the one after it when it was written. The larger one goes first, and
+  then the larger person. A key is always larger than the one of the letter before, so everybody finds the same order,
+  whatever came first. It is RGA.
+- **A letter that is deleted stays**, hidden, with a count of who hides it. Somebody may be writing after it, or may
+  take the deletion back. It is seen when nobody hides it.
+- **Undo is one more edit**: "what I did from here to here is off", or on again. So it never deletes what others wrote
+  inside, and a letter that two people deleted comes back only when both undo it.
+- **A run** is some letters in a row of one person, with numbers and keys in a row. A word that is typed is one run, and
+  so is a file when it is opened.
+
+## Memory
+
+One owner: the module. All of it comes once, when it is created. `blk_together_reserve` asks for a larger block, copies
+everything and gives the old one back: nothing has a pointer inside, only numbers.
+
+| Part | Bytes | Usual limit | In all |
+| --- | --- | --- | --- |
+| A run (`runs_max`) | 64 | 65,536 | 4 MiB |
+| An edit in the list (`edits_max`) | 32 | 65,536 | 2 MiB |
+| Letters that were deleted, once each (`kept_bytes_max`) | 1 | 1 MiB | 1 MiB |
+| Messages that wait (`inbox_bytes_max`, `messages_max`) | 1, and 24 each | 1 MiB, 1,024 | 1 MiB |
+| Letters on their way to the document, and its edits (`writes_max`) | 1, and 40 each | 256 KiB, 16,384 | 0.9 MiB |
+| Who ever wrote (`people_max`) | 32 | 256 | 8 KiB |
+| Who is there now (`present_max`), with 64 selections | 1.1 KiB | 32 | 36 KiB |
+
+A run is in two balanced trees (AVL), by the text and by its number, with links of 4 bytes. What is seen is only in the
+document: it is read there when somebody needs it.
+
+A session of one person who types and deletes takes some 18 bytes for each key. Two people in different places do not
+make more runs than each one alone.
+
+## What happens at each limit
+
+Nothing is ever lost in silence. What does not fit is refused, whole, before anything changes, and `blk_together_info`
+says which limit it was. `blk_together_reserve` makes room, and everything goes on.
+
+| What ends | What happens |
+| --- | --- |
+| Runs, edits or letters kept, with an edit of this person | The command is refused with `BLK_LIMIT_REACHED`, as when the document is full. The text does not change |
+| The same, with undo | The same. All of the step is there, or nothing |
+| A command that writes more than the room that is left for letters kept | It is refused too, as its undo has to fit |
+| Undo, while what others wrote is not in the document yet | `BLK_LIMIT_REACHED`, and `full` says the document: first a step |
+| The same, with what another person did | It waits in its message. `blk_together_step` answers `BLK_LIMIT_REACHED`, and goes on after a reserve |
+| The document | The same. What joined already waits to be written, and the app reserves in the document |
+| The room for messages | `blk_together_receive` refuses the message. The app gives it again later, or asks for what is missing |
+| Messages that wait for one that never comes | They hold their room. `blk_together_forget_waiting` drops them, and the app asks for what is missing |
+| People who ever wrote | Their messages wait, as with the runs |
+| People who are there now | Their cursors are refused. Their edits are not |
+| A person who did 4,294,967,295 things | Their commands are refused. The app opens the state again with another number |
+
+The list of edits and the hidden letters only grow, because somebody who is away may still need them. To start again,
+one person makes a new session from the text once all have the same.
+
+## Messages
+
+All of them start with a version, a kind, and the number of the session, so a message of another document is refused.
+Numbers take from 1 to 5 bytes, by their size.
+
+| Kind | What it has |
+| --- | --- |
+| Edits | The people that it names. Then the edits, each one with who did it and its count: write, delete, undo or redo. The letters that they name say what is needed before |
+| Seen | How much of each person is here. Who gets it answers with the edits that are missing |
+| Cursors | Who, a count that goes up, a name, and the selections, as letters and not as places |
+
+- **Repeated**: what is here already is passed over. **Early**: it waits in the inbox.
+- **A state is the same as all the edits**, from the first one. Opening it, joining and coming back after hours are one
+  thing.
+- A long text goes in several messages, cut between letters. Each one can come alone.
+
+## What comes from others is not trusted
+
+- All the form of a message is checked before it is kept: sizes, UTF-8, no `\r`, kinds, nothing after its end.
+- An edit about letters that are not here is early. One that is wrong, as a cut inside of a letter, drops its message,
+  and the step says so with the `tag` that the app gave to it.
+- **Time has a limit too.** `blk_together_step` does so much work and no more, 100 pieces if nobody says another number.
+  An edit is two, and a long text one more for each 4 KiB. A deletion of 10 bytes may hide a million
+  runs, so it can stop in the middle of one: a deletion is as many small ones as letters, and what is done of it is a
+  part of it.
+- No walk depends on what a message says but through the trees, whose depth has a limit. There is no recursion.
+- A key may not be larger than all that was written. If not, one message with the largest key would leave no place after
+  a letter.
+- **What it does not do**: say who a message is from. A person who is let in may delete all the text, or use the number
+  of another one. Who may write is for the app and its server. If somebody uses the number of this person, `BLK_INVALID`
+  says it.
+
+## The door in the core
+
+Undo of the core is a list of places and texts. Another person moves all of those places, and may write inside of them.
+To pass one edit of another over 65,536 steps takes 0.12 ms, and each one may cut a step in two. So the document has a
+small door, for whoever joins edits, this module or another one:
+
+| | |
+| --- | --- |
+| `blk_document_author_set` | Somebody keeps the edits of this person: a struct with three functions |
+| `fits` | Before a command. It may refuse it |
+| `change` | Before each change of the text, while the old one can be read. It answers a count of all that this person did |
+| `undo` | Undo or redo of what goes from one count to another |
+| `BLK_COMMAND_OF_OTHERS` | A command that is not of this person: undo does not know it, and what can be done again stays |
+
+The document still decides what a step is, as it did: `BLK_COMMAND_CONTINUES`, its tag, how many steps are kept,
+`can_undo`. Its list has only two numbers for each step, so the editor, Vim and the app undo as always, and with the
+same groups.
+
+- The text that this person deletes is not kept in the document, but in the module.
+- What was there to undo before the author came is forgotten.
+- An edit of others does not end the word that this person is typing: the editor asks the document whether all that
+  changed was of others.
+- After an edit of others, the selections that undo would give back are of another text. The cursor goes to what
+  changed.
+
+| Without an author | |
+| --- | --- |
+| Memory of a document | 64 bytes more, with what is left to align them |
+| A command | One `if` for the command and one for each change |
+
+## Goals
+
+Measured on the Ryzen 5 5600X with gcc and `RelWithDebInfo`, three times each one. The worst of the three is here.
+
+| Measure | Goal | Now |
+| --- | --- | --- |
+| A key, with it on, over the one without it, in 1 MiB with 100,000 edits before | ≤ 1 µs more at p50, ≤ 5 µs more at p99 | 0.5 µs more, 1 µs more |
+| Joining 10,000 edits of another person, with 10,000 of mine that they do not have | ≤ 50 ms in all | 33 ms |
+| One step, with the usual work | ≤ 500 µs | p50 231 µs, p99 455 µs, the slowest one 504 µs |
+| Memory for each key of a session that types and deletes | ≤ 32 bytes | 18 bytes |
+| A message with one letter | ≤ 48 bytes | 37 bytes |
+| Section 10 of `PLAN.md` with it off | The same | The same: 0.33 % more instructions, some 74 for each command |
+
+Without a goal, and slower than a key: an edit in a place at random is 2.4 µs more than without the module (3.3 µs at
+p50), undoing one is 3.2 µs more (3.9 µs), and a key of another person takes 2.5 µs, from its message to the document.
+
+## How it is tested
+
+- **The model** (`tests/together/letters_model.c`) has one letter in each place of an array, and sorts them by the rule
+  above, going over all of them each time. It has no runs, no trees and no messages.
+- **The network** (`tests/together/network.c`) has several copies, and a queue for each two of them that delays,
+  repeats, loses and changes the order. After each step, each copy has the text that the model gives for what that copy
+  has seen. At the end, all of them are equal. `together_network_fuzz` does the same with what libFuzzer says.
+- **Anything as a message**: `together_message_fuzz`, with bytes at random and with good messages that are changed a
+  little.
+- **The same undo**: two editors get the same commands, one with the module and one without. Text, cursors, `can_undo`
+  and every step of undo are equal.
+- **Small limits**: the same sessions with room for almost nothing, that reserves when it is asked to.
+- **Nothing lost, and nobody asks**: some sessions of the network repeat, delay and change the order, but lose nothing. In
+  them nobody asks for what is missing, so an edit that the module forgets is seen.
+- **Vim** types, repeats and undoes in a document where others write.
+- **A larger version**: the tests run over a library whose structs have one field more, as the ones of the other modules.

@@ -263,6 +263,7 @@ typedef struct bk_editor {
     uint32_t anchors_count; // Two for each cursor while the app has the editor, else zero.
     uint64_t version;       // Of the document, when the anchors were placed.
     uint32_t content;       // Of the document, then.
+    uint64_t others;        // How many versions were of others, then: `text/author.h`.
     bk_undo undo;
     const bk_languages *languages; // NULL, or the ones that `language` is one of.
     uint32_t language;             // `BK_INDEX_NONE` when the text has none.

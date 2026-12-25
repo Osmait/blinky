@@ -3,7 +3,7 @@
 # library. What an app does not know has to stay as it was before, and nothing is read nor written
 # after the end of its structs.
 set(grown_folder "${PROJECT_BINARY_DIR}/grown")
-foreach(header blinky.h blinky_lsp.h blinky_vim.h)
+foreach(header blinky.h blinky_lsp.h blinky_together.h blinky_vim.h)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/include/${header}")
   file(READ "${PROJECT_SOURCE_DIR}/include/${header}" text)
@@ -37,13 +37,14 @@ function(blinky_grown_library name)
 endfunction()
 blinky_grown_library(blinky_grown ${blinky_sources})
 blinky_grown_library(blinky_lsp_grown ${lsp_sources})
+blinky_grown_library(blinky_together_grown ${together_sources})
 blinky_grown_library(blinky_vim_grown ${vim_sources})
 
 # `name` as it was compiled for its own test, over the other library.
 function(blinky_grown_program name)
   add_executable(grown_${name} $<TARGET_OBJECTS:${name}>)
   target_link_libraries(grown_${name} PRIVATE $<TARGET_FILE:blinky_grammars> blinky_lsp_grown
-    blinky_vim_grown blinky_grown)
+    blinky_together_grown blinky_vim_grown blinky_grown)
   add_dependencies(grown_${name} blinky_grammars)
 endfunction()
 function(blinky_grown_test name)
@@ -54,8 +55,9 @@ function(blinky_grown_test name)
 endfunction()
 foreach(part IN ITEMS actions brackets colours completion decorations diff document
     document_colours echoes editor finding folds formatting given growing headings hinting indents
-    many_cursors next_edit pattern picks reader scan server_tokens signatures smaller sticky
-    suggestions text view view_brackets view_frame view_guides view_items view_order waiting versions)
+    many_cursors next_edit next_edit_go next_edit_show pattern picks reader scan server_tokens
+    signatures smaller sticky suggestions text view view_brackets view_frame view_guides view_items
+    view_order waiting versions)
   blinky_grown_test(api_${part}_test)
 endforeach()
 # In parts, as the test that it comes from.
@@ -68,6 +70,8 @@ endforeach()
 foreach(part IN ITEMS answers module notebooks proposals question sync)
   blinky_grown_test(lsp_${part}_test)
 endforeach()
+blinky_grown_test(together_module_test)
+blinky_grown_test(together_editing_test)
 # These two are slow. They run in parts too.
 blinky_grown_program(vim_full_test)
 blinky_grown_program(vim_module_test)
