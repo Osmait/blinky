@@ -304,7 +304,8 @@ static bool glob_set_has(const glob_list *self, uint32_t start, uint32_t letter)
     while (at < end) {
         const uint32_t first = bk_utf8_point(&self->pattern[at]);
         at += glob_letter_bytes(self->pattern, at, end);
-        // A separator is never in it.
+        // One that is written there says nothing. A range, or all but some letters, may have it, as
+        // in Monaco: `[!a]` has `/`.
         if (first == '/') continue;
         uint32_t last = first;
         if (at + 1U < end && self->pattern[at] == '-') {

@@ -35,6 +35,10 @@ static void none(void) {
     look("[{\"id\":1}]", "", false);
     look("", "", false);
     look("}}]:,\"id\":3", "", false);
+    // What is inside of one that is no number is not one either.
+    look("{\"id\":[1,2],\"result\":3}", "", false);
+    look("{\"id\":{\"x\":5},\"result\":3}", "", false);
+    look("{\"id\":[[7]],\"method\":\"x\"}", "", true);
     char text[300];
     (void)memset(text, '1', sizeof(text));
     (void)memcpy(text, "{\"id\":", 6);

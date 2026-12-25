@@ -377,13 +377,16 @@ bool bk_json_integer(const bk_json *self, uint32_t node, int64_t *value) {
     const uint8_t *text = &self->text[self->nodes[node].start];
     const uint32_t count = self->nodes[node].count;
     const bool is_negative = text[0] == '-';
-    int64_t sum = 0;
+    // The smallest one has no positive one.
+    const uint64_t limit = (uint64_t)INT64_MAX + (is_negative ? 1U : 0U);
+    uint64_t sum = 0;
     for (uint32_t at = is_negative ? 1U : 0U; at < count; at += 1) {
         if (text[at] < '0' || text[at] > '9') return false;
-        if (sum > (INT64_MAX - 9) / 10) return false;
-        sum = (sum * 10) + (text[at] - '0');
+        const uint32_t digit = text[at] - (uint32_t)'0';
+        if (sum > (limit - digit) / 10U) return false;
+        sum = (sum * 10U) + digit;
     }
-    BK_ASSERT(sum >= 0);
-    *value = is_negative ? -sum : sum;
+    BK_ASSERT(sum <= limit);
+    *value = is_negative && sum > 0 ? -(int64_t)(sum - 1U) - 1 : (int64_t)sum;
     return true;
 }

@@ -307,6 +307,77 @@ static void folds_and_numbers(void) {
     end();
 }
 
+// Two edits at one place are in the order that `blk_server_change` wants, also when the numbers of
+// the others leave no room and there is none for the ones that only take away.
+static void token_edits_at_one_place(void) {
+    begin();
+    uint32_t numbers[10] = {0};
+    blk_server_edit found[3];
+    uint32_t count = 0;
+    static const char *const both[] = {
+        "[{'start':5,'deleteCount':0,'data':[1,2,3,4,5]},{'start':5,'deleteCount':5}]",
+        "[{'start':5,'deleteCount':5},{'start':5,'deleteCount':0,'data':[1,2,3,4,5]}]"};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        const uint32_t value = say(both[index]);
+        for (uint32_t room = 5; room <= 10; room += 1) {
+            TEST_CHECK(
+                blk_lsp_token_edits_get(from(value), found, 3, &count, numbers, room) == BLK_OK);
+            TEST_CHECK(count == 2 && found[0].removed == 0 && found[1].removed == 5);
+            TEST_CHECK(found[0].count == 5 && found[0].numbers[4] == 5 && found[1].count == 0);
+        }
+    }
+    // Two that write stay as they came.
+    const uint32_t value = say("[{'start':5,'deleteCount':0,'data':[1,2,3,4,5]},"
+                               "{'start':5,'deleteCount':0,'data':[6,7,8,9,10]},"
+                               "{'start':0,'deleteCount':5}]");
+    TEST_CHECK(blk_lsp_token_edits_get(from(value), found, 3, &count, numbers, 10) == BLK_OK);
+    TEST_CHECK(found[0].start == 0 && found[1].numbers[0] == 1 && found[2].numbers[0] == 6);
+    // With no numbers at all, nobody looks at where they would be.
+    const uint32_t none = say("[{'start':5,'deleteCount':5},{'start':5,'deleteCount':5}]");
+    TEST_CHECK(blk_lsp_token_edits_get(from(none), found, 3, &count, NULL, 0) == BLK_OK);
+    TEST_CHECK(count == 2 && found[0].numbers == NULL && found[1].numbers == NULL);
+    end();
+}
+
+// An app that reads what it kept of an event of before finds nothing, and does not end.
+static void a_value_of_before(void) {
+    begin();
+    (void)say("[1,2,3,[4,5,6]]");
+    const uint32_t old = say("[{'range':{'start':{'line':0,'character':0},'end':{'line':0,"
+                             "'character':1}},'name':'a'}]") +
+                         8U;
+    (void)say("1");
+    const blk_piece address = {.text = (const uint8_t *)"file:///a", .text_bytes = 9};
+    const blk_piece language = {.text = (const uint8_t *)"c", .text_bytes = 1};
+    const uint32_t values[] = {old, 1000, UINT32_MAX - 1U, BLK_LSP_NONE};
+    for (uint32_t index = 0; index < sizeof(values) / sizeof(values[0]); index += 1) {
+        const blk_lsp_answer *answer = from(values[index]);
+        uint32_t count = 9;
+        uint32_t more = 9;
+        blk_lsp_signatures signatures = {.size = sizeof(signatures)};
+        TEST_CHECK(blk_lsp_items_get(answer, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_around_get(answer, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_edits_get(answer, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_files_get(answer, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_references_get(answer, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_symbols_get(answer, NULL, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_folds_get(answer, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_numbers_get(answer, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_token_edits_get(answer, NULL, 0, &count, NULL, 0) == BLK_OK);
+        TEST_CHECK(blk_lsp_proposals_get(answer, NULL, 0, &count, &more) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_suggestions_get(answer, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_problems_get(answer, 0, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_actions_get(answer, NULL, 0, &count) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_signatures_get(answer, &signatures) == BLK_OK && signatures.count == 0);
+        TEST_CHECK(blk_lsp_words_get(answer, NULL, 0, &count, &more) == BLK_OK && count == 0);
+        TEST_CHECK(blk_lsp_pattern_has(answer, address) == 0);
+        TEST_CHECK(blk_lsp_selector_score(answer, address, language) == 0);
+        blk_lsp_value what = {.size = sizeof(what)};
+        TEST_CHECK(blk_lsp_value_get(world.lsp, values[index], &what) == BLK_INVALID);
+    }
+    end();
+}
+
 // Whatever does not fit, an app knows how much room it needs: of the edits, and of their numbers.
 static void token_edits_that_do_not_fit(void) {
     begin();
@@ -354,6 +425,8 @@ int main(void) {
         TEST_CASE(symbols_of_any_tree),
         TEST_CASE(folds_and_numbers),
         TEST_CASE(token_edits_that_do_not_fit),
+        TEST_CASE(token_edits_at_one_place),
+        TEST_CASE(a_value_of_before),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

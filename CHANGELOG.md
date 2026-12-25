@@ -146,6 +146,14 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A cell of a notebook that goes and comes back with its address written in another way, as `%61` for `a`, before the
   server knew that it went, keeps the letters that the server has. It was closed by a name that the server did not know, and
   the app ended if the server started to want notebooks meanwhile.
+- Language servers: an answer to `shutdown` that nobody can read, or that is too long, ends the server as any other one.
+  The client waited for ever, and `blk_lsp_stop_server` said that there was nothing to do.
+- `blk_lsp_symbols_get` and `blk_lsp_pattern_has` find nothing in a value of an event of before, as the functions beside
+  them. They ended the app.
+- `blk_lsp_token_edits_get` gives two edits at the same place in the order that `blk_server_change` wants: first the one
+  that only writes. With no room left in `numbers` the one that takes away went before.
+- `blk_lsp_value_integer` reads all the whole numbers of 64 bits. The last eight of each side were `BLK_INVALID`.
+- A message too long with a list or an object as its `id` no longer makes the question with a number of inside fail.
 - The terminal example accepts a proposal with all its other edits. With more than 16 it left all of them out without a word.
 - The document of each address that a server says is found without comparing it with all the others. To read a rename of
   2,500 files with 256 documents open took hundreds of milliseconds, and takes one or two.

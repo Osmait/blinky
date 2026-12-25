@@ -53,6 +53,7 @@ static void glance_mark(bk_lsp_glance *self, uint8_t letter) {
     case '[':
         self->depth += self->depth < UINT32_MAX ? 1U : 0U;
         self->is_key = self->depth == 1;
+        self->is_id = false; // A list or an object is no number, and what it has is not either.
         break;
     case '}':
     case ']':

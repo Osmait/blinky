@@ -501,6 +501,35 @@ static void stopped_with_all_in_use(void) {
     server_close(&world);
 }
 
+// A server that answers to `shutdown` ends, whatever it says, also if nobody can read it.
+static void stopped_with_a_broken_answer(void) {
+    static char body[3000];
+    for (uint32_t kind = 0; kind < 3; kind += 1) {
+        server_open(&world, 2048, 2);
+        server_start(&world, "{'hoverProvider':true}");
+        (void)ask(BLK_LSP_TEXT_DOCUMENT_HOVER, 1);
+        server_expect(&world, "textDocument/hover");
+        TEST_CHECK(blk_lsp_stop_server(world.lsp) == BLK_OK);
+        server_expect(&world, "shutdown");
+        const uint32_t number = (uint32_t)server_number(&world, "id");
+        const int32_t bytes = snprintf(body, sizeof(body), "{'id':%u,'result':%s", number,
+            kind == 0 ? "nul}" : (kind == 1 ? "'\xFF'}" : "'"));
+        TEST_CHECK(bytes > 0);
+        if (kind == 2) {
+            // Too long.
+            (void)memset(&body[bytes], 'a', sizeof(body) - (size_t)bytes);
+            (void)memcpy(&body[sizeof(body) - 3U], "'}", 3);
+        }
+        server_say(&world, body);
+        const blk_lsp_event event = server_event(&world);
+        TEST_CHECK(event.kind == BLK_LSP_FAILED && event.tag == 1);
+        TEST_CHECK(event.code == BLK_LSP_CODE_LOST);
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_STOPPED);
+        server_expect(&world, "exit");
+        server_close(&world);
+    }
+}
+
 static void what_is_wrong(void) {
     app_memory memory = {.allocations = 0};
     blk_lsp *lsp = NULL;
@@ -545,6 +574,7 @@ int main(void) {
         TEST_CASE(stopped),
         TEST_CASE(stopped_for_good),
         TEST_CASE(stopped_with_all_in_use),
+        TEST_CASE(stopped_with_a_broken_answer),
         TEST_CASE(what_is_wrong),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

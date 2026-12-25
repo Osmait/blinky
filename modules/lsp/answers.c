@@ -424,7 +424,7 @@ blk_result blk_lsp_symbols_get(const blk_lsp_answer *from, blk_symbol *symbols, 
     if (from->reserved != 0) return BLK_INVALID;
     const bk_json *json = &lsp->client.json;
     *count = 0;
-    if (!bk_json_is(json, value, BK_JSON_ARRAY)) return BLK_OK;
+    if (value >= json->nodes_count || !bk_json_is(json, value, BK_JSON_ARRAY)) return BLK_OK;
     symbol_walk walk = {.list = value, .last = BK_JSON_NONE};
     for (uint32_t node = value + 1U; node < json->nodes[value].next; node += 1) {
         if (!symbol_next(json, &walk, node)) continue;
@@ -493,11 +493,16 @@ blk_result blk_lsp_numbers_get(
     return bk_lsp_counted(*count, numbers_max);
 }
 
+// At the same place one that only writes goes first, as the other one ends after it. Two that write
+// stay as the server wrote them, and so do their numbers. One without numbers has no place for
+// them.
 static bool token_edit_is_after(const void *context, uint32_t a, uint32_t b) {
     const blk_server_edit *edits = context;
     BK_ASSERT(edits != NULL);
     BK_ASSERT(a != b);
     if (edits[a].start != edits[b].start) return edits[a].start > edits[b].start;
+    if (edits[a].removed != edits[b].removed) return edits[a].removed > edits[b].removed;
+    if (edits[a].count == 0 || edits[b].count == 0) return edits[a].count > edits[b].count;
     return edits[a].numbers > edits[b].numbers;
 }
 

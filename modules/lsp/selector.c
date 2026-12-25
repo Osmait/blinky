@@ -15,9 +15,11 @@
 uint32_t blk_lsp_pattern_has(const blk_lsp_answer *from, blk_piece address) {
     BK_ASSERT(from != NULL);
     BK_ASSERT(from->lsp != NULL);
+    const bk_json *json = &from->lsp->client.json;
     bk_lsp_address read;
-    if (from->reserved != 0 || !bk_lsp_address_read(&read, address)) return 0;
-    return bk_lsp_filter_has_path(&from->lsp->client.json, from->value, &read) ? 1 : 0;
+    if (from->reserved != 0 || from->value >= json->nodes_count) return 0;
+    if (!bk_lsp_address_read(&read, address)) return 0;
+    return bk_lsp_filter_has_path(json, from->value, &read) ? 1 : 0;
 }
 
 uint32_t blk_lsp_selector_score_cell(const blk_lsp_answer *from, blk_piece address,

@@ -416,6 +416,14 @@ static void client_started(bk_lsp_client *self, blk_lsp_event *event) {
     event->is_own_code = is_good ? 0 : 1;
 }
 
+// `shutdown` has its answer. The server ends even if it says that something went wrong.
+static void client_shut(bk_lsp_client *self, blk_lsp_event *event) {
+    BK_ASSERT(self->life == BK_LSP_STOPPING);
+    self->life = client_tell_alone(self, BLK_LSP_EXIT) == BK_OK ? BK_LSP_ENDING : BK_LSP_LOST;
+    client_ended(self, event);
+    BK_ASSERT(event->kind != BLK_LSP_MORE);
+}
+
 // An answer. False if nobody waits for it.
 static bool client_answered(bk_lsp_client *self, uint32_t id, blk_lsp_event *event) {
     int64_t number = 0;
@@ -429,11 +437,7 @@ static bool client_answered(bk_lsp_client *self, uint32_t id, blk_lsp_event *eve
     const bool is_error = error != BK_JSON_NONE && !bk_json_is(&self->json, error, BK_JSON_NULL);
     if (is_error) client_failed(&self->json, error, event);
     if (request.method == BLK_LSP_INITIALIZE) client_started(self, event);
-    if (request.method == BLK_LSP_SHUTDOWN) {
-        // The server ends even if it says that something went wrong.
-        self->life = client_tell_alone(self, BLK_LSP_EXIT) == BK_OK ? BK_LSP_ENDING : BK_LSP_LOST;
-        client_ended(self, event);
-    }
+    if (request.method == BLK_LSP_SHUTDOWN) client_shut(self, event);
     BK_ASSERT(event->kind != BLK_LSP_MORE);
     return true;
 }
@@ -594,8 +598,9 @@ static void client_unread(
     client_event(event, BLK_LSP_FAILED, &request);
     event->code = code;
     event->is_own_code = 1;
-    if (request.method == BLK_LSP_INITIALIZE) self->life = BK_LSP_LOST;
     BK_ASSERT(event->request > 0);
+    if (request.method == BLK_LSP_INITIALIZE) self->life = BK_LSP_LOST;
+    if (request.method == BLK_LSP_SHUTDOWN) client_shut(self, event);
 }
 
 // The message that is in the frame. False if the app has nothing to know.

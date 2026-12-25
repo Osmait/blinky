@@ -105,12 +105,36 @@ static void values_are_found(void) {
     const uint32_t two = bk_json_member(&value, 0, "two");
     TEST_CHECK(!bk_json_integer(&value, bk_json_member(&value, two, "one"), &number));
     TEST_CHECK(bk_json_is_text(&value, bk_json_member(&value, 0, "three"), "x"));
-    TEST_CHECK(!bk_json_integer(&value, bk_json_member(&value, 0, "max"), &number));
+    TEST_CHECK(bk_json_integer(&value, bk_json_member(&value, 0, "max"), &number));
+    TEST_CHECK(number == INT64_MAX);
     TEST_CHECK(bk_json_first(&value, bk_json_member(&value, 0, "none")) == BK_JSON_NONE);
     // What is not there has nothing inside.
     const uint32_t nothing = bk_json_member(&value, bk_json_member(&value, 0, "four"), "one");
     TEST_CHECK(nothing == BK_JSON_NONE && bk_json_first(&value, nothing) == BK_JSON_NONE);
     TEST_CHECK(!bk_json_is_text(&value, nothing, ""));
+}
+
+// All the ones of 64 bits, and not one more.
+static void the_largest_numbers(void) {
+    static const struct {
+        const char *text;
+        int64_t number;
+    } good[] = {{"0", 0}, {"-0", 0}, {"-1", -1}, {"9223372036854775799", INT64_MAX - 8},
+        {"9223372036854775800", INT64_MAX - 7}, {"9223372036854775807", INT64_MAX},
+        {"-9223372036854775807", -INT64_MAX}, {"-9223372036854775808", INT64_MIN}};
+    static const char *const large[] = {"9223372036854775808", "-9223372036854775809",
+        "9223372036854775810", "18446744073709551616", "18446744073709551617",
+        "99999999999999999999999999"};
+    int64_t number = 0;
+    for (uint32_t index = 0; index < sizeof(good) / sizeof(good[0]); index += 1) {
+        bk_json value = json_from(good[index].text);
+        TEST_CHECK(bk_json_read(&value) == BK_JSON_OK);
+        TEST_CHECK(bk_json_integer(&value, 0, &number) && number == good[index].number);
+    }
+    for (uint32_t index = 0; index < sizeof(large) / sizeof(large[0]); index += 1) {
+        bk_json value = json_from(large[index]);
+        TEST_CHECK(bk_json_read(&value) == BK_JSON_OK && !bk_json_integer(&value, 0, &number));
+    }
 }
 
 int main(void) {
@@ -119,6 +143,7 @@ int main(void) {
         TEST_CASE(strings_lose_their_escapes),
         TEST_CASE(very_deep),
         TEST_CASE(values_are_found),
+        TEST_CASE(the_largest_numbers),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -36,6 +36,12 @@ static void letters_of_more_bytes(void) {
     TEST_CHECK(!matches("*", "\xC3") && !matches("\xC3*", "a"));
 }
 
+// As in Monaco: its recorded answers have the first one.
+static void separators_in_sets(void) {
+    TEST_CHECK(matches("[!a]", "/") && matches("a[.-0]b", "a/b"));
+    TEST_CHECK(!matches("a[/]b", "a/b") && matches("a[/c]b", "acb"));
+}
+
 static void what_makes_no_sense(void) {
     TEST_CHECK(!matches("", "") && !matches("  ", "a"));
     TEST_CHECK(!matches("{a,b", "a") && !matches("[a", "a"));
@@ -94,6 +100,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_usual_ones),
         TEST_CASE(letters_of_more_bytes),
+        TEST_CASE(separators_in_sets),
         TEST_CASE(what_makes_no_sense),
         TEST_CASE(the_limits),
         TEST_CASE(sets_inside_of_choices),
