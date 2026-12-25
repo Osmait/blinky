@@ -283,6 +283,8 @@ state(${deep}none.txt "a" "x${quit}" "+  1:2  Not saved: Ctrl+Q again to quit")
 # And in the line of find.
 state(${deep}found.txt "a" "x${find}a${quit}" "Find a  Not saved: Ctrl+Q again to quit")
 set(size 80x5)
+# What the example wrote is of nobody else, so saving again asks nothing. Also over a file of two names.
+drive(saved_twice.txt "a" "b${save}c${save}${save}d${save}${quit}" "bcda")
 # What is beside the file is of somebody else, whatever its name is. Also a link, which names one more.
 file(REMOVE "${FOLDER}/beside.txt.blinky-save" "${FOLDER}/named.txt.blinky-save" "${FOLDER}/named.txt")
 file(WRITE "${FOLDER}/beside.txt.blinky-save" "precious")
@@ -300,9 +302,9 @@ endforeach()
 file(REMOVE "${FOLDER}/two_names.txt" "${FOLDER}/two_names_other.txt")
 file(WRITE "${FOLDER}/two_names.txt" "a")
 file(CREATE_LINK "${FOLDER}/two_names.txt" "${FOLDER}/two_names_other.txt")
-drive(two_names.txt "a" "b${save}${quit}" "ba")
+drive(two_names.txt "a" "b${save}c${save}${quit}" "bca")
 file(READ "${FOLDER}/two_names_other.txt" saved)
-if(NOT saved STREQUAL "ba")
+if(NOT saved STREQUAL "bca")
   message(FATAL_ERROR "two_names_other.txt: it has the text of before: \"${saved}\"")
 endif()
 # A file that can be written is saved, also where no other one can be made.

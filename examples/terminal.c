@@ -236,6 +236,13 @@ typedef struct popup {
     uint32_t selected; // Or UINT32_MAX.
 } popup;
 
+// What says that a file is the one that was read, without reading it again. Zeros if there is none.
+typedef struct file_stamp {
+    int64_t seconds; // When it was written.
+    int64_t nanoseconds;
+    int64_t size_bytes;
+} file_stamp;
+
 typedef struct app {
     const char *path;
     blk_document *document;
@@ -261,6 +268,7 @@ typedef struct app {
     bool is_late; // Some colours are not there yet.
     uint32_t rows;
     uint32_t columns;
+    file_stamp stamp; // Of the file, when somebody looked at it the last time.
     bytes screen;
     bytes line;                   // The last line of the screen, until it is known what fits.
     bytes shown[SHOWN_ROWS_MAX];  // What each row of the terminal has. Empty if nobody knows.
@@ -280,6 +288,7 @@ typedef struct app {
     bool is_quitting;
     bool quit_asked;
     bool is_replaced; // The file has bytes that are not UTF-8, and the text does not.
+    bool is_foreign;  // Somebody else wrote the file after it was read or saved.
     bool save_asked;
     bool is_dragging;
     uint64_t undo_bytes; // The next reserve for undo.
@@ -2073,10 +2082,37 @@ static void draw(app *self) {
 
 // Files ------------------------------------------------------------------------------------------
 
+static file_stamp file_stamp_of(const struct stat *file) {
+#ifdef __APPLE__
+    const struct timespec written = file->st_mtimespec;
+#else
+    const struct timespec written = file->st_mtim;
+#endif
+    return (file_stamp){
+        .seconds = written.tv_sec, .nanoseconds = written.tv_nsec, .size_bytes = file->st_size};
+}
+
+// Whether somebody wrote the file since the last look. If it is gone, saving it loses nothing.
+static bool file_look(app *self) {
+    struct stat file;
+    if (stat(self->path, &file) != 0) return false;
+    const file_stamp now = file_stamp_of(&file);
+    const file_stamp *last = &self->stamp;
+    if (now.seconds == last->seconds && now.nanoseconds == last->nanoseconds &&
+        now.size_bytes == last->size_bytes) {
+        return false;
+    }
+    self->stamp = now;
+    self->is_foreign = true;
+    return true;
+}
+
 // False with `errno` if any part of it cannot be read: the rest would be lost when saving.
-static bool file_read(const char *path, bytes *into) {
+static bool file_read(const char *path, bytes *into, file_stamp *stamp) {
     const int file = open(path, O_RDONLY);
     if (file < 0) return errno == ENOENT; // A new file.
+    struct stat now;
+    if (fstat(file, &now) == 0) *stamp = file_stamp_of(&now); // Before what is read of it.
     uint8_t buffer[65536];
     ssize_t count = 1;
     while (count > 0) {
@@ -2182,10 +2218,15 @@ static char *file_real(const char *path) {
 
 // False if it was not saved, and the message says why.
 static bool file_save(app *self) {
-    if (self->is_replaced && !self->save_asked) {
+    // Who said yes did not know of what came later.
+    const bool is_news = file_look(self);
+    if (is_news || ((self->is_foreign || self->is_replaced) && !self->save_asked)) {
         self->save_asked = true;
-        (void)snprintf(self->message, sizeof(self->message),
-            "Not UTF-8, and some bytes would be lost: %s to save",
+        const char *why = "Not UTF-8, and some bytes would be lost";
+        if (self->is_foreign) why = "Somebody else wrote the file";
+        if (self->is_foreign && self->is_replaced)
+            why = "Somebody else wrote the file, which is not UTF-8";
+        (void)snprintf(self->message, sizeof(self->message), "%s: %s to save", why,
             self->vim != NULL ? ":w!" : "Ctrl+S again");
         return false;
     }
@@ -2195,6 +2236,10 @@ static bool file_save(app *self) {
     const bool is_good = real != NULL && file_replace(self, real, &info);
     const int error = errno;
     free(real);
+    // What changed now is of this program, also when it could not write all of it.
+    const bool was_foreign = self->is_foreign;
+    (void)file_look(self);
+    self->is_foreign = !is_good && was_foreign;
     if (!is_good) {
         (void)snprintf(self->message, sizeof(self->message), "Cannot save: %s", strerror(error));
         return false;
@@ -2313,7 +2358,10 @@ static bool vim_command(app *self, blk_piece name, bool is_forced) {
             self->message, sizeof(self->message), "No write since last change (add ! to override)");
         return false;
     }
-    if (is_forced) self->save_asked = true;
+    if (is_forced) {
+        (void)file_look(self);
+        self->save_asked = true;
+    }
     const bool is_saving = !is_quit && (is_changed || !piece_is(name, "xit"));
     if (is_saving && !file_save(self)) return false;
     if (!piece_is(name, "write")) self->is_quitting = true;
@@ -3265,7 +3313,7 @@ static void indentation_read(app *self, blk_editor_settings *settings) {
 
 static void app_open(app *self) {
     bytes text = {.data = NULL};
-    if (!file_read(self->path, &text)) {
+    if (!file_read(self->path, &text, &self->stamp)) {
         (void)fprintf(stderr, "blinky_terminal: cannot read %s: %s\n", self->path, strerror(errno));
         exit(1);
     }

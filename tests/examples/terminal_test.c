@@ -326,6 +326,78 @@ static void a_letter_of_several_bytes_does_not_wait(void) {
 }
 
 // The cursor has the shape of the mode, and at the end the one of before.
+static void file_append(const char *text) {
+    FILE *file = fopen(path, "a");
+    TEST_CHECK(file != NULL);
+    TEST_CHECK(fputs(text, file) >= 0);
+    TEST_CHECK(fclose(file) == 0);
+}
+
+static bool file_has(const char *text) {
+    static char all[4096];
+    FILE *file = fopen(path, "r");
+    TEST_CHECK(file != NULL);
+    all[fread(all, 1, sizeof(all) - 1U, file)] = '\0';
+    TEST_CHECK(fclose(file) == 0);
+    return strstr(all, text) != NULL;
+}
+
+static void keys_give(const char *keys) {
+    shown_settle();
+    shown_forget();
+    TEST_CHECK(write(self.master, keys, strlen(keys)) == (ssize_t)strlen(keys));
+}
+
+// What another program wrote is only lost if somebody saves twice.
+static void saving_asks_if_somebody_else_wrote(void) {
+    terminal_open();
+    keys_give("A");
+    TEST_CHECK(shows("Aone"));
+    file_append("else\n");
+    keys_give("\x13");
+    TEST_CHECK(shows("Somebody else wrote the file: Ctrl+S again to save"));
+    TEST_CHECK(file_has("else") && !file_has("Aone"));
+    // An edit forgets that it was asked, and so does another change of the file.
+    keys_give("B\x13");
+    TEST_CHECK(shows("Somebody else wrote the file: Ctrl+S again to save"));
+    file_append("more\n");
+    keys_give("\x13");
+    TEST_CHECK(shows("Somebody else wrote the file: Ctrl+S again to save"));
+    TEST_CHECK(file_has("more") && !file_has("ABone"));
+    keys_give("\x13");
+    TEST_CHECK(shows("Saved"));
+    TEST_CHECK(file_has("ABone") && !file_has("else"));
+    // What the example wrote is of nobody else.
+    keys_give("C\x13");
+    TEST_CHECK(shows("Saved"));
+    TEST_CHECK(file_has("ABCone"));
+    // A file that is gone is written again.
+    TEST_CHECK(remove(path) == 0);
+    keys_give("D\x13");
+    TEST_CHECK(shows("Saved"));
+    TEST_CHECK(file_has("ABCDone"));
+    TEST_CHECK(write(self.master, "\x11", 1) == 1);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+}
+
+static void vim_asks_if_somebody_else_wrote(void) {
+    has_vim = true;
+    terminal_open();
+    has_vim = false;
+    keys_give("x");
+    file_append("else\n");
+    keys_give(":wq\r");
+    TEST_CHECK(shows("Somebody else wrote the file: :w! to save"));
+    TEST_CHECK(file_has("else"));
+    keys_give(":wq!\r");
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+    TEST_CHECK(file_has("ne\none") && !file_has("else"));
+}
+
 static void vim_shows_its_mode(void) {
     has_vim = true;
     terminal_open();
@@ -409,6 +481,8 @@ int main(int count, char **arguments) {
         TEST_CASE(letters_of_a_colour_go_together),
         TEST_CASE(a_letter_may_take_long_to_come),
         TEST_CASE(a_letter_of_several_bytes_does_not_wait),
+        TEST_CASE(saving_asks_if_somebody_else_wrote),
+        TEST_CASE(vim_asks_if_somebody_else_wrote),
         TEST_CASE(vim_shows_its_mode),
         TEST_CASE(a_box_fits_in_any_width),
         TEST_CASE(a_crash_leaves_the_terminal),
