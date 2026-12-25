@@ -114,7 +114,8 @@ bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t coun
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     window->insert.start = window->cursor - at.column;
     window->insert.start_first = window->insert.start;
-    if (at.column > 0) window->insert.indent_row = at.row;
+    // Also with no blanks in it, as CTRL-T may give it some.
+    if (window->buffer->options.indents) window->insert.indent_row = at.row;
     BK_ASSERT(window->insert.start <= window->cursor);
     return true;
 }
@@ -129,8 +130,7 @@ static bool insert_repeat_step(bk_vim_window *window, bk_vim_frame *frame) {
         const uint32_t row = bk_vim_place_of(window, window->cursor).row;
         frame->has_started = true;
         if (!insert_new_line(window, row)) return false;
-        const bool has_indent = bk_vim_place_of(window, window->cursor).column > 0;
-        insert->indent_row = has_indent ? row + 1U : BK_VIM_NOWHERE;
+        insert->indent_row = window->buffer->options.indents ? row + 1U : BK_VIM_NOWHERE;
         return true;
     }
     if (frame->line_at == frame->keys_count) {

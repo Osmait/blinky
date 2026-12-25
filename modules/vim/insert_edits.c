@@ -237,7 +237,7 @@ static bool insert_edits_enter(bk_vim_window *window) {
     // An indentation that nobody typed after does not stay, also with letters after the cursor.
     const bool is_blank = bk_vim_near_blanks(&line) >= at.column;
     if (insert->indent_row == at.row && is_blank) start -= at.column;
-    insert->indent_row = text.size > 1U ? at.row + 1U : BK_VIM_NOWHERE;
+    insert->indent_row = indents ? at.row + 1U : BK_VIM_NOWHERE;
     BK_ASSERT(start <= window->cursor);
     BK_ASSERT(window->cursor <= end);
     return insert_edits_one(window, start, end, text, start + text.size);

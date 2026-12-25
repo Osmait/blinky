@@ -369,7 +369,7 @@ static bool operators_change_lines(
     window->cursor = start + indent;
     bk_vim_change_marks(window, start, start);
     bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false);
-    if (indent > 0) window->insert.indent_row = row;
+    if (window->buffer->options.indents) window->insert.indent_row = row;
     BK_ASSERT(window->mode == BK_VIM_INSERT);
     return true;
 }
