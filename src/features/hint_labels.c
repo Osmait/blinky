@@ -126,6 +126,8 @@ void bk_hint_labels_keep(
     blk_hint_label *now, uint32_t now_count, const uint32_t *had, uint32_t had_count) {
     BK_ASSERT(now != NULL || now_count == 0);
     BK_ASSERT(had != NULL || had_count == 0);
+    // An app may give the room of the label of before, which may be any. Nothing was shown with it.
+    const uint32_t most = BLK_HINT_ROOM_ANY - 1U;
     uint32_t hint = 0;
     uint32_t last = 0;
     for (uint32_t index = 0; index < now_count; index += 1) {
@@ -133,12 +135,12 @@ void bk_hint_labels_keep(
             hint += index == 0 ? 0 : 1U;
             last = index;
         }
-        now[index].room = hint < had_count ? had[hint] : 0;
+        const uint32_t room = hint < had_count ? had[hint] : 0;
+        now[index].room = room < most ? room : most;
     }
     if (now_count == 0) return;
     uint64_t room = now[last].room;
     for (uint32_t index = hint + 1U; index < had_count; index += 1) room += had[index];
-    const uint32_t most = BLK_HINT_ROOM_ANY - 1U;
     for (uint32_t index = last; index < now_count; index += 1) {
         now[index].room = room < most ? (uint32_t)room : most;
     }

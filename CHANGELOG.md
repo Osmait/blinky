@@ -176,6 +176,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - tree-sitter: a key with several cursors, a rename, or a replacement in a few places only reads again what is near each
   one, and not all that is between the first and the last. With two cursors in 1 MiB of C the colours come in 2.8 ms, and
   it took 105. It is so for up to 32 places.
+- `blk_hint_labels_keep` does not end the app when it is given the room of the labels of before, which is
+  `BLK_HINT_ROOM_ANY` in most of them. Only the last hint had a limit.
 - The terminal example accepts a proposal with all its other edits. With more than 16 it left all of them out without a word.
 - The document of each address that a server says is found without comparing it with all the others. To read a rename of
   2,500 files with 256 documents open took hundreds of milliseconds, and takes one or two.

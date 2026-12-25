@@ -183,7 +183,11 @@ static void try_labels(source *self) {
             .hint = hint,
             .room = room > 30U ? BLK_HINT_ROOM_ANY : room};
     }
-    uint32_t had[3] = {take(self) % 30U, take(self) % 30U, take(self) % 30U};
+    uint32_t had[3];
+    for (uint32_t at = 0; at < 3U; at += 1) {
+        const uint32_t units = take(self) % 31U;
+        had[at] = units == 30U ? BLK_HINT_ROOM_ANY : units;
+    }
     if (take(self) % 2U == 0) (void)blk_hint_labels_keep(labels, count, had, take(self) % 4U);
     if (blk_hint_labels_fit(labels, count, take(self) % 60U) != BLK_OK) return;
     for (uint32_t at = 0; at < count; at += 1) {

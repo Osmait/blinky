@@ -87,6 +87,13 @@ static void what_is_refused(void) {
     TEST_CHECK(blk_hint_labels_keep(&label, 1, NULL, 1) == BLK_INVALID);
     TEST_CHECK(blk_hint_labels_keep(&label, 1, NULL, 0) == BLK_OK);
     TEST_CHECK(label.room == 0);
+    // The room of the labels of before, which is not what they were shown with, ends no app.
+    blk_hint_label two[] = {label, label};
+    two[1].hint = 1;
+    const uint32_t had[] = {BLK_HINT_ROOM_ANY, BLK_HINT_ROOM_ANY};
+    TEST_CHECK(blk_hint_labels_keep(two, 2, had, 2) == BLK_OK);
+    TEST_CHECK(blk_hint_labels_fit(two, 2, 0) == BLK_OK);
+    TEST_CHECK(two[0].shown == BLK_HINT_LABEL_WHOLE && two[1].shown == BLK_HINT_LABEL_WHOLE);
 }
 
 typedef struct lens {

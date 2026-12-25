@@ -71,6 +71,22 @@ static void what_is_left_over(void) {
     bk_hint_labels_keep(labels, 0, had, 3);
 }
 
+// An app may give the `room` of the label of before, which has no limit in most of them.
+static void had_without_a_limit(void) {
+    blk_hint_label labels[] = {label("ab", 1, 0), label("cd", 1, 0), label("ef", 1, 1)};
+    const uint32_t had[] = {BLK_HINT_ROOM_ANY, BLK_HINT_ROOM_ANY, BLK_HINT_ROOM_ANY};
+    for (uint32_t count = 1; count <= 3U; count += 1) {
+        bk_hint_labels_keep(labels, 3, had, count);
+        TEST_CHECK(labels[0].room == BLK_HINT_ROOM_ANY - 1U);
+        TEST_CHECK(labels[1].room == BLK_HINT_ROOM_ANY - 1U);
+        TEST_CHECK(labels[2].room == (count == 1U ? 0 : BLK_HINT_ROOM_ANY - 1U));
+        bk_hint_labels_fit(labels, 3, 0);
+        shown_is(&labels[0], BLK_HINT_LABEL_WHOLE, 2, 2);
+        shown_is(&labels[1], BLK_HINT_LABEL_WHOLE, 2, 2);
+        TEST_CHECK(labels[1].pad == BLK_HINT_ROOM_ANY - 5U);
+    }
+}
+
 static void what_is_not_in_order(void) {
     blk_hint_label labels[] = {label("a", 2, 0), label("b", 1, 0)};
     TEST_CHECK(!bk_hint_labels_are_good(labels, 2));
@@ -121,6 +137,7 @@ int main(void) {
         TEST_CASE(letters_of_two_units),
         TEST_CASE(with_the_room_of_before),
         TEST_CASE(what_is_left_over),
+        TEST_CASE(had_without_a_limit),
         TEST_CASE(what_is_not_in_order),
         TEST_CASE(by_chance),
     };
