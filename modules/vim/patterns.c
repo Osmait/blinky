@@ -40,6 +40,7 @@ bool bk_vim_pattern_folds(bk_vim_text source, bool ignores_case, bool is_smart) 
             at += 1;
             if (source.bytes[at] == 'c') return true;
             if (source.bytes[at] == 'C') return false;
+            if (source.bytes[at] == '_' && at + 1U < source.size) at += 1; // `\_S` has two.
             if (source.bytes[at] != '%' || at + 1U >= source.size) continue;
             // The number of a letter has no case.
             const uint8_t kind = source.bytes[at + 1U];
@@ -460,8 +461,10 @@ static bool patterns_cut(bk_vim_reading *read) {
     if (kind != 's' && kind != 'e') return bk_vim_reading_fail(read, BAD_SEARCH);
     read->at += 1;
     read->groups += 1;
-    if (kind == 's') read->found.start = (uint8_t)read->groups;
-    if (kind == 'e') read->found.end = (uint8_t)read->groups;
+    // One with more groups than fit is refused by who reads what this writes.
+    const uint32_t bit = read->groups < 32U ? 1U << read->groups : 0U;
+    if (kind == 's') read->found.starts |= bit;
+    if (kind == 'e') read->found.ends |= bit;
     const bool at_start = read->at_start;
     (void)patterns_atom(read, BK_VIM_TEXT("()"), BK_VIM_ATOM_PLACE);
     read->at_start = at_start;

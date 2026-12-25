@@ -546,8 +546,8 @@ typedef struct bk_vim_repeat {
 /// Which groups of the pattern of JavaScript are the ones of Vim. Zero is none.
 typedef struct bk_vim_pattern_groups {
     uint8_t all[10]; // `\1` to `\9`.
-    uint8_t start;   // `\zs`: an empty one, whose place is where the match starts.
-    uint8_t end;     // `\ze`.
+    uint32_t starts; // A bit for each `\zs`: an empty one, whose place is where the match starts.
+    uint32_t ends;   // The same for `\ze`.
 } bk_vim_pattern_groups;
 
 /// Where the cursor goes from a match: `e+1` and the others.

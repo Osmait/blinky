@@ -625,6 +625,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, a `:normal` that stops because there is no room for more ends in Normal mode, so `u` takes back what it did.
 - In Vim, a `|` ends a mapping command, so `:nmap a b|nmap c d` makes two. `\|` puts one in the mapping, as `<Bar>`
   did, and so does CTRL-V before it. A `vimrc` that has a `|` without any of them in a mapping gives another one now.
+- In a pattern of Vim, each side of a `\|` may have its own `\zs` and `\ze`. Only the last one of the pattern worked,
+  and `:s` changed letters that were not of the match. And `\_S` does not count as a capital for `'smartcase'`.
 
 ## 0.8: language servers
 

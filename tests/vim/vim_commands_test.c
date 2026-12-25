@@ -916,6 +916,48 @@ static void a_bar_ends_every_mapping_command(void) {
     }
 }
 
+/// Where a match starts and ends is said by the alternative that it took.
+static void each_alternative_has_its_own_cut(void) {
+    static const commands_row rows[] = {
+        {"ab cd", ":%s/a\\zsb\\|c\\zsd/<&>/g<CR>", "a<b> c<d>", 0, ""},
+        {"ab cd", ":%s/a\\zeb\\|c\\zed/<&>/g<CR>", "<a>b <c>d", 0, ""},
+        {"ab cd", ":%s/a\\zsb\\|cd/<&>/g<CR>", "a<b> <cd>", 0, ""},
+        {"ab cd", ":%s/ab\\|c\\zsd/<&>/g<CR>", "<ab> c<d>", 0, ""},
+        {"ab cd", ":%s/\\(a\\zsb\\|c\\zsd\\)/<&\\1>/g<CR>", "a<bab> c<dcd>", 0, ""},
+        {"ab cd", ":%s/a\\zs\\zsb/<&>/g<CR>", "a<b> cd", 0, ""},
+        {"abab", ":%s/a\\zsb\\(a\\zsb\\)\\=/<&>/g<CR>", "aba<b>", 0, ""},
+        {"aab", ":%s/\\(a\\zs\\)*b/<&>/g<CR>", "aa<b>", 0, ""},
+        {"ab cd ef", ":%s/a\\zsb\\|c\\zsd\\|e\\zsf/<&>/g<CR>", "a<b> c<d> e<f>", 0, ""},
+        {"ab cd ef", ":%s/a\\zeb\\|c\\zed\\|\\zee\\zef/<&>/g<CR>", "<a>b <c>d <e>f", 0, ""},
+        {"ab cd ef", ":%s/a\\zsb\\ze \\|c\\zsd\\ze /<&>/g<CR>", "a<b> c<d> ef", 0, ""},
+        {"abc", ":%s/a\\zsb\\zsc/<&>/<CR>", "ab<c>", 0, ""},
+        {"abc", ":%s/a\\zeb\\zec/<&>/<CR>", "<ab>c", 0, ""},
+        {"abc", ":%s/\\zsa\\|b\\zs/<&>/g<CR>", "<a>b<>c", 0, ""},
+        {"ab cd", "/a\\zsb\\|c\\zsd<CR>rZnrY", "aZ cY", 4, ""},
+        {"ab cd", ":s/a\\zsb\\|c\\zsd//g<CR>", "a c", 0, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// For 'smartcase', also if it has an end of line in it.
+static void a_class_is_not_a_capital(void) {
+    static const commands_row rows[] = {
+        {"foobar FOObar", ":set ic scs<CR>:%s/foo\\_Sar/X/g<CR>", "X X", 0, ""},
+        {"foobar FOObar", ":set ic scs<CR>:%s/foo\\Sar/X/g<CR>", "X X", 0, ""},
+        {"foobar FOObar", ":set ic scs<CR>:%s/foo\\_[B]ar/X/g<CR>", "foobar FOObar", 0, "E486"},
+        {"foobar FOObar", ":set ic scs<CR>:%s/foo\\_[^A]ar/X/g<CR>", "X FOObar", 0, ""},
+        {"foobar FOObar", ":set ic scs<CR>:%s/foo\\%x62ar/X/g<CR>", "X X", 0, ""},
+        {"foobar FOObar", ":set ic scs<CR>:%s/foo[[:alpha:]]ar/X/g<CR>", "X X", 0, ""},
+        {"foobar FOObar", ":set ic scs<CR>:%s/foo\\_Lar/X/g<CR>", "foobar FOObar", 0, "E486"},
+        {"foobar FOObar", ":set ic scs<CR>:%s/foo\\Lar/X/g<CR>", "foobar FOObar", 0, "E486"},
+        {"foobar FOObar", ":set ic scs<CR>:%s/foo\\_.ar/X/g<CR>", "X X", 0, ""},
+        {"foobar FOObar", ":set ic scs<CR>:%s/\\V\\foobar/X/g<CR>", "X X", 0, ""},
+        {"foobar FOObar", ":set ic scs<CR>:%s/\\_Uoobar/X/g<CR>", "X FOObar", 0, ""},
+        {"foobar FOObar", ":set ic scs<CR>:%s/foo\\zsBar/X/g<CR>", "foobar FOObar", 0, "E486"},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -932,6 +974,7 @@ int main(void) {
         TEST_CASE(a_motion_starts_the_marks_of_a_shift), TEST_CASE(marks_stay_in_the_line),
         TEST_CASE(a_normal_goes_over_the_lines_of_the_start),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
-        TEST_CASE(a_bar_ends_every_mapping_command)};
+        TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
+        TEST_CASE(a_class_is_not_a_capital)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

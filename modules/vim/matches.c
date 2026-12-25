@@ -119,6 +119,21 @@ bool bk_vim_match_slow(bk_vim_window *window) {
     return false;
 }
 
+/// Where the last one of some cuts that took part is, or `place` if none did. Each alternative of a
+/// pattern may have its own.
+static uint32_t matches_cut(
+    const blk_range *groups, uint32_t count, uint32_t cuts, uint32_t place) {
+    uint64_t last = UINT64_MAX;
+    BK_ASSERT(count <= BLK_PATTERN_GROUPS_MAX);
+    BK_ASSERT((cuts & 1U) == 0); // The first one is the whole match.
+    for (uint32_t group = 1; group < count; group += 1) {
+        const uint64_t start = groups[group].start;
+        if ((cuts >> group & 1U) == 0 || start == UINT64_MAX) continue;
+        if (last == UINT64_MAX || start > last) last = start;
+    }
+    return last == UINT64_MAX ? place : (uint32_t)last;
+}
+
 bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match) {
     const bk_vim_search *search = &window->vim->search;
     blk_range groups[BLK_PATTERN_GROUPS_MAX];
@@ -139,14 +154,8 @@ bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_matc
     }
     match->start = match->starts[0];
     match->end = match->ends[0];
-    const bool has_start = of->start > 0 && of->start < count;
-    if (has_start && groups[of->start].start != UINT64_MAX) {
-        match->start = (uint32_t)groups[of->start].start;
-    }
-    const bool has_end = of->end > 0 && of->end < count;
-    if (has_end && groups[of->end].start != UINT64_MAX) {
-        match->end = (uint32_t)groups[of->end].start;
-    }
+    match->start = matches_cut(groups, count, of->starts, match->start);
+    match->end = matches_cut(groups, count, of->ends, match->end);
     if (match->end < match->start) match->end = match->start;
     return BK_VIM_FOUND_ONE;
 }
