@@ -465,14 +465,17 @@ bool bk_vim_put(bk_vim_window *window, const bk_vim_put_how *how) {
 
 /// Where the text goes after the area went away: after the cursor if the end of a line, or of the
 /// text, pushed it back.
-static bool put_is_after(const bk_vim_window *window, bk_vim_mode mode) {
+static bool put_is_after(
+    const bk_vim_window *window, const bk_vim_region *region, bk_vim_mode mode) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     const uint32_t mark = bk_vim_mark_place(window, &window->buffer->specials[BK_VIM_MARK_START]);
     BK_ASSERT(at.row <= bk_vim_row_last(window));
     BK_ASSERT(bk_vim_is_visual(mode));
     const bk_vim_place start = bk_vim_place_of(
         window, mark == BK_VIM_NOWHERE ? window->cursor : mark);
-    return mode == BK_VIM_VISUAL_LINE ? at.row < start.row : at.column < start.column;
+    // The mark went with the cursor to the line before, so it does not say where the lines were.
+    if (mode == BK_VIM_VISUAL_LINE) return at.row < region->start.row;
+    return at.column < start.column;
 }
 
 /// If the area was all the text, an empty line is left after what was put.
@@ -498,7 +501,7 @@ static bool put_area(bk_vim_window *window, const bk_vim_region *region, bk_vim_
     if (text == NULL) return put_nothing(window, how->reg);
     const bool is_empty = bk_vim_size(window) == 0;
     bk_vim_put_how own = *how;
-    own.is_before = !put_is_after(window, mode);
+    own.is_before = !put_is_after(window, region, mode);
     own.as_lines = mode == BK_VIM_VISUAL_LINE;
     put_work work = put_open(window, text, &own);
     work.is_area = true;

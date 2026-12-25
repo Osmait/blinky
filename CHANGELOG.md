@@ -28,6 +28,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `gq` and `gw` ask for `format` with their lines, CTRL-G `u` ends a step of undo in an insert, `r` takes a letter made
   with CTRL-V, and `!` opens its line. What is not there, as `g@`, `zf` and CTRL-K, takes all of its keys: the rest of them
   was done as another command, and `gqip` wrote a `p` in the text. An app hears CTRL-G and CTRL-K in an insert no more.
+- In Vim, `p` over the last lines of a text, as `yyGVp`, puts the text there and not before the line above.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

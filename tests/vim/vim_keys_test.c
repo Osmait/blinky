@@ -150,11 +150,59 @@ static void a_command_that_is_not_here_takes_all_of_its_keys(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The last lines are replaced where they were, and not one line above.
+static void an_area_that_ends_with_the_text_is_replaced_in_its_place(void) {
+    static const typed_case cases[] = {
+        {"one\ntwo\nthree", "yyGVp", "one\ntwo\none", 8},
+        {"one\ntwo\nthree", "yiwGVp", "one\ntwo\none", 8},
+        {"one\ntwo\nthree", "yyGVP", "one\ntwo\none", 8},
+        {"one\n\nthree words", "yiwGVp", "one\n\none", 5},
+        {"one\ntwo\nthree", "yyjVp", "one\none\nthree", 4},
+        {"one\ntwo\nthree", "yyjVGp", "one\none", 4},
+        {"one\ntwo\nthree", "yyVGp", "one", 0},
+        {"one\ntwo\nthree", "yiwVGp", "one", 0},
+        {"one\ntwo\nthree", "yyGV2p", "one\ntwo\none\none", 8},
+        {"one\ntwo\nthree", "yiwGvp", "one\ntwo\nonehree", 10},
+        {"one\ntwo\nthree", "yiwG$vp", "one\ntwo\nthreone", 14},
+        {"one\ntwo\nthree", "yiwG$vP", "one\ntwo\nthreone", 14},
+        {"one\ntwo\nthree", "yiwGvep", "one\ntwo\none", 10},
+        {"one\ntwo\nthree", "yyGvep", "one\ntwo\n\none\n", 9},
+        {"one\ntwo\nthree", "yyGvp", "one\ntwo\n\none\nhree", 9},
+        {"one\ntwo\nthree", "yyGwviwp", "one\ntwo\n\none\n", 9},
+        {"one\ntwo", "yiwj<C-v>p", "one\nonewo", 6},
+        {"one\ntwo", "yiwj<C-v>$p", "one\none", 6},
+        {"one\ntwo", "yiwG<C-v>k$p", "one\none", 2},
+        {"one\ntwo", "yyG<C-v>p", "one\nwo\none", 7},
+        {"one\ntwo", "yyG<C-v>$p", "one\n\none", 5},
+        {"one\ntwo\nthree", "yjGVp", "one\ntwo\none\ntwo", 8},
+        {"one\ntwo\nthree", "yiwGVgp", "one\ntwo\none", 8},
+        {"one\ntwo\nthree", "yyGVgp", "one\ntwo\none", 8},
+        {"one\ntwo\nthree", "yyGVpu", "one\ntwo\nthree", 8},
+        {"one\ntwo\nthree", "yyGVpp", "one\ntwo\none\nthree", 12},
+        {"one two", "yiwwviwp", "one one", 6},
+        {"one two", "yiwwviwP", "one one", 6},
+        {"one two", "yiw$vp", "one twone", 8},
+        {"one two\nx", "yiw$vp", "one twone\nx", 8},
+        {"one two\nx", "yiw$v$p", "one twonex", 8},
+        {"one two\nx", "yiwwv$p", "one onex", 6},
+        {"one two\nx\ny", "yiwwvjp", "one oney", 6},
+        {"one two\nx", "yiwwvjp", "one one", 6},
+        {"one two\nx", "yiwwvj$p", "one one", 6},
+        {"\n\n", "yyVp", "\n\n", 0},
+        {"", "iab<Esc>yyVp", "ab", 0},
+        {"ab", "yyVp", "ab", 0},
+        {"ab", "yiwVp", "ab", 0},
+        {"a é", "yiw$vp", "a a", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
         TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),
         TEST_CASE(a_letter_may_be_made_with_control_v),
-        TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys)};
+        TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),
+        TEST_CASE(an_area_that_ends_with_the_text_is_replaced_in_its_place)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
