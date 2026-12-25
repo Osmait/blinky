@@ -194,8 +194,9 @@ bk_vim_text bk_vim_insert_indent(const bk_vim_window *window, bk_vim_place place
     return bk_vim_build_text(&build);
 }
 
-/// Enter in Replace mode. The line break takes the place of what goes up to `end`, and the blanks
-/// after it of nothing. Backspace goes over them one by one, and then gives back what was there.
+/// Enter in Replace mode, and a Tab of spaces. The first letter takes the place of what goes up to
+/// `end`, and the blanks after it of nothing. Backspace goes over them one by one, and then gives
+/// back what was there.
 static bool insert_edits_over(bk_vim_window *window, uint32_t end, bk_vim_text text) {
     const uint32_t start = window->cursor;
     const bk_vim_text old = bk_vim_copy(window, start, end);
@@ -268,7 +269,11 @@ static bool insert_edits_tab(bk_vim_window *window) {
     }
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_build_fill(&build, ' ', target - column);
-    return bk_vim_insert_put(window, bk_vim_build_text(&build));
+    const bk_vim_text spaces = bk_vim_build_text(&build);
+    if (window->mode != BK_VIM_REPLACE) return bk_vim_insert_put(window, spaces);
+    const uint32_t after = at.column < line.size ? bk_vim_near_after(&line, at.column) : line.size;
+    window->insert.indent_row = BK_VIM_NOWHERE;
+    return insert_edits_over(window, window->cursor + (after - at.column), spaces);
 }
 
 /// Where the word before a column starts, or where the insert did, once.

@@ -93,6 +93,22 @@ static void replace_mode_goes_back_blank_by_blank(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// A Tab that writes spaces takes the place of one letter, and not of one for each space. As Neovim
+/// 0.13 and Vim 9.1.
+static void a_tab_in_replace_mode_takes_one_letter(void) {
+    static const char text[] = "abcdefghijklmnop";
+    static const typed_case cases[] = {
+        {text, ":set et sw=4<CR>R<Tab>x<Esc>", "        xcdefghijklmnop", 8},
+        {text, ":set et sw=4<CR>lR<Tab>x<BS><BS><Esc>", "a      cdefghijklmnop", 6},
+        {text, ":set et sw=4<CR>lR<Tab>x<BS><BS><BS><BS><BS><BS><BS><BS><Esc>", text, 0},
+        {text, ":set noet sts=4<CR>R<Tab>x<Esc>", "    xcdefghijklmnop", 4},
+        {text, ":set et sts=4<CR>lR<Tab>x<C-u>z<Esc>", "azcdefghijklmnop", 1},
+        {text, ":set et sts=4<CR>$R<Tab>x<Esc>", "abcdefghijklmno x", 16},
+        {text, ":set noet<CR>lR<Tab>x<Esc>", "a\txdefghijklmnop", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// The app writes over what was typed, and Backspace only goes back.
 static void replace_mode_forgets_what_the_app_changed(void) {
     vim_world world;
@@ -451,6 +467,7 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
         TEST_CASE(replace_mode_goes_back_blank_by_blank),
+        TEST_CASE(a_tab_in_replace_mode_takes_one_letter),
         TEST_CASE(replace_mode_forgets_what_the_app_changed),
         TEST_CASE(replace_mode_is_as_a_list_of_letters),
         TEST_CASE(after_one_command_the_insert_goes_on_where_it_ended),
