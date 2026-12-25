@@ -556,6 +556,7 @@ else()
     tests/view/model_counts.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
   target_include_directories(cursor_rows_test PRIVATE tools/json)
+  blinky_test_split(cursor_rows_test 2)
   # Nobody runs it here: the 10 million steps of G3.2 take many minutes. Its first lines say how.
   blinky_program(view_steps tests/view/view_steps.c tests/view/projection_model.c
     tests/text/line_edits.c

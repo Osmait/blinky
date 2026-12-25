@@ -81,6 +81,9 @@ void bk_row_order_start(
 /// What the decorations of the line at hand say of its direction: less than zero, zero, or more.
 int32_t bk_row_order_asked(const bk_row_order *own);
 
+/// Whether the line at hand goes from right to left. It forgets the row that it knew.
+bool bk_row_order_line_is_from_right(bk_row_order *own);
+
 /// Finds the runs of a row, whose line the projection has at hand. False if it has none, and then
 /// nothing else can be asked. `is_rough` is set if some width is missing.
 bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough);

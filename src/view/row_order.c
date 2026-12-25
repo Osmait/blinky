@@ -92,6 +92,17 @@ static uint32_t line_base(bk_row_order *own) {
     return line_text_is_from_right(own) ? 1U : 0U;
 }
 
+bool bk_row_order_line_is_from_right(bk_row_order *own) {
+    BK_ASSERT(own->projection != NULL);
+    BK_ASSERT(own->projection->line.is_valid);
+    if (own->bytes_max == 0) return false;
+    // It reads the text over the one that was there.
+    own->line = NO_LINE;
+    own->has_row = false;
+    own->is_ordered = false;
+    return line_base(own) == 1U;
+}
+
 // The bytes of the text and of its hints.
 static uint64_t line_bytes(const bk_projection_line *line) {
     BK_ASSERT(line->start <= line->end);

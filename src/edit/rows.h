@@ -57,6 +57,8 @@ typedef struct bk_rows {
     uint64_t (*measures)(void *context);
     /// It changes when the rows do for some reason that is not the text, such as a fold.
     uint64_t (*version)(void *context);
+    /// Whether the line of a row goes from right to left.
+    bool (*is_from_right)(void *context, uint32_t row);
     /// Whether some row was measured without knowing how wide its letters are.
     bool (*is_rough)(void *context);
 } bk_rows;

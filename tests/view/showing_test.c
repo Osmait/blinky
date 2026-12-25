@@ -12,6 +12,7 @@
 #include "view/hints.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/row_order.h"
 #include "view/scroll.h"
 #include "view/vertical.h"
 #include "view/widths.h"
@@ -33,6 +34,7 @@ static bk_document *document;
 static bk_projection projection;
 static bk_scroll scroll;
 static bk_widths widths;
+static bk_row_order *order_now; // Or NULL.
 
 // A screen of 200 pixels, with 20 letters of 10, and three rows.
 static void view_open(const char *text, uint32_t row_letters, bool is_measured) {
@@ -67,7 +69,8 @@ static bk_selection selection_of(uint32_t line, uint32_t from, uint32_t to) {
 }
 
 static bool show(const bk_showing *showing) {
-    const bk_row_room room = {.text = letters_of_row, .bytes_max = ROOM, .units = UNITS};
+    const bk_row_room room = {
+        .text = letters_of_row, .bytes_max = ROOM, .units = UNITS, .order = order_now};
     bool is_rough = false;
     bk_showing_do(&scroll, showing, &room, &is_rough);
     return !is_rough;
@@ -182,6 +185,33 @@ static void a_width_that_is_missing(void) {
     view_close();
 }
 
+// Twenty letters to the right, and twenty of Hebrew after them. The end is in the middle.
+static void a_row_in_two_directions(void) {
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_order[4096];
+    static const char text[] = "0123456789abcdefghi"
+                               "\xD7\x90\xD7\x90\xD7\x90\xD7\x90\xD7\x90"
+                               "\xD7\x90\xD7\x90\xD7\x90\xD7\x90\xD7\x90"
+                               "\xD7\x90\xD7\x90\xD7\x90\xD7\x90\xD7\x90"
+                               "\xD7\x90\xD7\x90\xD7\x90\xD7\x90\xD7\x90";
+    view_open(text, 0, false);
+    bk_arena arena = bk_arena_open(memory_of_order, sizeof(memory_of_order));
+    bk_row_order order = bk_row_order_create(&arena, ROOM);
+    const bk_row_order_rules rules = {.row_bytes_max = ROOM, .width = UINT64_C(200) * UNITS};
+    bk_row_order_start(&order, &projection, &rules);
+    order_now = &order;
+    // The end of the text is after its first letters, which are seen.
+    TEST_CHECK(show_one(selection_of(0, 59, 59)));
+    TEST_CHECK(bk_scroll_left(&scroll) == 190 + 15 - 200);
+    // The second letter of Hebrew is almost at the right side of everything.
+    TEST_CHECK(show_one(selection_of(0, 21, 21)));
+    TEST_CHECK(bk_scroll_left(&scroll) == 380 + 15 - 200);
+    // What is selected goes from its first box to the last one.
+    TEST_CHECK(show_one(selection_of(0, 51, 59)));
+    TEST_CHECK(bk_scroll_left(&scroll) == 190 - 30);
+    order_now = NULL;
+    view_close();
+}
+
 static void to_the_closest_pixel(void) {
     TEST_CHECK(bk_pixels_of(5, 4) == 1);
     TEST_CHECK(bk_pixels_of(6, 4) == 2);
@@ -198,6 +228,7 @@ int main(void) {
         TEST_CASE(rows_that_wrap_never_move),
         TEST_CASE(what_is_between_the_letters),
         TEST_CASE(a_width_that_is_missing),
+        TEST_CASE(a_row_in_two_directions),
         TEST_CASE(to_the_closest_pixel),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

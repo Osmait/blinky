@@ -314,8 +314,17 @@ static bk_cursor editor_each(const bk_moves *moves, const bk_cursor *cursor, con
     const uint32_t count = command->count == 0 ? 1 : command->count;
     const bk_do_kind kind = command->kind;
     BK_ASSERT(cursor != NULL);
-    if (kind == BK_DO_LEFT) return bk_moves_left(moves, cursor, is_selecting, count);
-    if (kind == BK_DO_RIGHT) return bk_moves_right(moves, cursor, is_selecting, count);
+    if (kind == BK_DO_LEFT || kind == BK_DO_RIGHT) {
+        // In a line from right to left what is at the left comes after. Monaco turns around only
+        // these two.
+        const bk_rows *rows = moves->rows;
+        const bool is_turned = rows != NULL &&
+                               rows->is_from_right(rows->context, cursor->place.line.at);
+        if ((kind == BK_DO_LEFT) != is_turned) {
+            return bk_moves_left(moves, cursor, is_selecting, count);
+        }
+        return bk_moves_right(moves, cursor, is_selecting, count);
+    }
     if (kind == BK_DO_LEFT_HALF || kind == BK_DO_RIGHT_HALF) {
         const uint32_t half = editor_half_line(moves, cursor->place.line);
         if (kind == BK_DO_LEFT_HALF) return bk_moves_left(moves, cursor, is_selecting, half);

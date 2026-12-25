@@ -10,6 +10,7 @@
 #include "text/positions.h"
 #include "text/reader.h"
 #include "view/projection.h"
+#include "view/row_order.h"
 #include "view/row_text.h"
 #include "view/scroll.h"
 
@@ -154,6 +155,15 @@ static uint64_t rows_measures(void *context) {
     return projection->measures;
 }
 
+static bool rows_is_from_right(void *context, uint32_t row) {
+    const bk_cursor_rows *own = context;
+    if (own->order == NULL) return false;
+    const bk_view_row found = rows_find(rows_projection(context), row);
+    BK_ASSERT(own->order->projection == own->projection);
+    BK_ASSERT(own->projection->line.line == found.line);
+    return bk_row_order_line_is_from_right(own->order);
+}
+
 static bool rows_is_rough(void *context) {
     const bk_projection *projection = rows_projection(context);
     BK_ASSERT(projection->rules.letter_widths != NULL || projection->rough_lines == 0);
@@ -178,6 +188,7 @@ void bk_cursor_rows_open(bk_cursor_rows *own, bk_projection *projection, bk_scro
         .measure = rows_measure,
         .measures = rows_measures,
         .version = rows_version,
+        .is_from_right = rows_is_from_right,
         .is_rough = rows_is_rough,
     };
 }
