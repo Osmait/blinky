@@ -17,7 +17,8 @@ uint32_t blk_version(void) {
 #define NAME(result) [-(result)] = #result
 
 const char *blk_result_name(blk_result result) {
-    static const char *const names[] = {
+    // The letters and not pointers to them, which are written when the library is loaded.
+    static const char names[][32] = {
         NAME(BLK_OK),
         NAME(BLK_LIMIT_REACHED),
         NAME(BLK_INVALID),
@@ -34,6 +35,6 @@ const char *blk_result_name(blk_result result) {
     const uint32_t at = 0U - (uint32_t)result;
     if (at >= count) return "unknown";
     BK_ASSERT(result <= BLK_OK);
-    BK_ASSERT(names[at] != NULL);
+    BK_ASSERT(names[at][0] == 'B');
     return names[at];
 }
