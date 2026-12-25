@@ -217,8 +217,8 @@ static void a_frame_has_what_is_seen(void) {
     const uint8_t *type = web_editor_type(self, first->token);
     TEST_CHECK(number(0) >= 7 && memcmp(type, "keyword", 7) == 0);
     TEST_CHECK(frame->rows[1].width == 32U);
-    TEST_CHECK(web_editor_letters(self, frame->rows[1].row, 0) == 3U);
-    const blk_row_letter *letters = (const blk_row_letter *)(const void *)web_buffer();
+    blk_row_letter letters[3];
+    TEST_CHECK(web_editor_letters(self, frame->rows[1].row, 0, letters, 3) == 3U);
     TEST_CHECK(letters[1].left == 16U && letters[2].left == 24U);
     const blk_view_hit *hit = web_editor_hit(self, 17, 15);
     TEST_CHECK(hit != NULL && hit->line == 1U && hit->place == 10U);

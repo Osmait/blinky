@@ -56,6 +56,7 @@ uint32_t WEB_EXPORT(web_text_read)(const blk_text *text, double start, double en
     const uint64_t wanted = to - from < WEB_BUFFER_BYTES ? to - from : WEB_BUFFER_BYTES;
     uint64_t copied = 0;
     if (blk_text_read(text, from, web_buffer(), wanted, &copied) != BLK_OK) return 0;
+    if (copied > 0 && (web_buffer()[0] & 0xC0U) == 0x80U) return 0; // Inside of a letter.
     return whole_letters(web_buffer(), (uint32_t)copied);
 }
 

@@ -260,6 +260,21 @@ test("a wrong setting changes nothing", () => {
     });
 });
 
+test("a wrong setting leaves the usual width of a letter", () => {
+    const wrong = [{ letterWidth: 90, rowHeight: 0 }, { letterWidth: 90, wrong: 1 },
+        { letterWidth: 90, measuresLetters: true }];
+    withEditor("éx", {}, (editor) => {
+        for (const options of wrong) {
+            assert.throws(() => editor.viewSettings(options), BlinkyError);
+        }
+        assert.throws(() => {
+            editor.viewSettings({ measure: () => { throw new Error("oops"); } });
+            editor.frame();
+        }, /oops/);
+        assert.equal(editor.frame().rows[0].width, 16);
+    });
+});
+
 test("letters are measured by `measure`", () => {
     const document = blinky.open("ab");
     const wrong = /`measure`/;
@@ -322,6 +337,67 @@ test("find, and replace all", () => {
         editor.findClose();
         assert.equal(editor.findState(), null);
     });
+});
+
+test("a find command after an edit waits for what is there now", () => {
+    for (const [command, text] of [["replaceAll", "Y Y zzz"], ["selectAll", "abc abc zzz"]]) {
+        withEditor("zzz", {}, (editor, document) => {
+            editor.find({ text: "abc", replacement: "Y" });
+            rest(editor);
+            assert.equal(editor.findState().count, 0);
+            document.edit([{ start: 0, text: "abc abc " }]);
+            assert.equal(editor.findDo(command), "ok");
+            rest(editor);
+            assert.equal(document.text(), text);
+            assert.equal(editor.selections.length, command === "selectAll" ? 2 : 1);
+        });
+    }
+});
+
+test("a line break that cannot be changed now is said", () => {
+    withEditor("a\na\n", {}, (editor, document) => {
+        editor.find({ text: "a", replacement: "x" });
+        rest(editor);
+        assert.equal(editor.findDo("replaceAll"), "ok");
+        assert.throws(() => { document.newline = "crlf"; }, { code: "busy" });
+        assert.equal(document.info().newline, "lf");
+        rest(editor);
+        document.newline = "crlf";
+        assert.equal(Buffer.from(document.file()).toString(), "x\r\nx\r\n");
+    });
+});
+
+test("an editor that does not open leaves the others as they were", () => {
+    const document = blinky.open("hello");
+    const first = document.editor({ ...VIEW, settings: { tabSize: 4 } });
+    const settings = { tabSize: 7 };
+    assert.throws(() => document.editor({ ...VIEW, settings, rowHeight: 0 }), { code: "invalid" });
+    assert.throws(() => document.editor({ ...VIEW, settings, wrong: 1 }), /no option "wrong"/);
+    assert.equal(first.settings().tabSize, 4);
+    const third = document.editor(VIEW);
+    assert.equal(third.settings().tabSize, 4);
+    const fourth = document.editor({ ...VIEW, settings });
+    assert.equal(first.settings().tabSize, 7);
+    for (const editor of [first, third, fourth]) editor.close();
+    document.close();
+});
+
+test("a text does not start or end inside of a letter", () => {
+    for (const letter of ["é", "文", "\u{1F600}"]) {
+        const bytes = Buffer.byteLength(letter);
+        const document = blinky.open(`a${letter}b`);
+        const snapshot = document.snapshot();
+        for (const text of [document, snapshot]) {
+            for (let inside = 2; inside <= bytes; inside += 1) {
+                assert.throws(() => text.text(inside, bytes + 2), { code: "invalid" });
+                assert.throws(() => text.text(0, inside), { code: "invalid" });
+                assert.equal(text.text(inside, inside), "");
+            }
+            assert.equal(text.text(1, bytes + 1), letter);
+        }
+        snapshot.release();
+        document.close();
+    }
 });
 
 test("folds", () => {

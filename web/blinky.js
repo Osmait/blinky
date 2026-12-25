@@ -359,7 +359,8 @@ class BlinkyDocument extends BlinkyText {
     set newline(newline) {
         const { memory } = this.#shared;
         const kind = memory.named("BLK_NEWLINE_", newline);
-        memory.exports.web_document_newline_set(this.#here, kind);
+        const result = memory.exports.web_document_newline_set(this.#here, kind);
+        memory.must(result, "the line break cannot be changed");
     }
 
     snapshot() {
@@ -483,8 +484,9 @@ class BlinkyEditor {
         const { settings, width = 800, height = 600, rowHeight = 20, letterWidth = 8, ...view } =
             options;
         try {
-            if (settings !== undefined) this.settings(settings);
+            // First what is only of this one: the tab size is of all the editors of the document.
             this.viewSettings({ width, height, rowHeight, letterWidth, ...view });
+            if (settings !== undefined) this.settings(settings);
         } catch (error) {
             this.close();
             throw error;
@@ -528,7 +530,7 @@ class BlinkyEditor {
         const at = memory.exports.web_editor_look(here);
         const { measure, ...rest } = options;
         const isOtherFont = measure !== undefined || rest.letterWidth !== undefined;
-        this.#letterWidth = rest.letterWidth ?? this.#letterWidth;
+        const letterWidth = rest.letterWidth ?? this.#letterWidth;
         for (const [name, field] of Object.entries(VIEW_WIDTHS)) {
             if (rest[name] !== undefined) rest[field] = Math.max(1, Math.round(rest[name] * UNITS));
             delete rest[name];
@@ -537,8 +539,8 @@ class BlinkyEditor {
             rest.wide ??= 2 * rest.narrow;
             rest.control ??= rest.narrow;
         }
-        const before = this.#measure;
-        const now = measure === undefined ? before : measure;
+        const before = { measure: this.#measure, letterWidth: this.#letterWidth };
+        const now = measure === undefined ? before.measure : measure;
         if (rest.measuresLetters && now === null) {
             throw new BlinkyError("`measuresLetters` needs `measure`", "invalid");
         }
@@ -546,6 +548,7 @@ class BlinkyEditor {
         const set = () => memory.exports.web_editor_look_set(here, isOtherFont ? 1 : 0);
         if (isOtherFont) this.#rows.clear();
         this.#measure = now; // It may be asked for a width while they are set.
+        this.#letterWidth = letterWidth;
         try {
             memory.trying(struct, at, () => {
                 memory.options(struct, at, { ...rest, units: UNITS },
@@ -553,7 +556,8 @@ class BlinkyEditor {
                 memory.must(set(), "the settings of the view");
             });
         } catch (error) {
-            this.#measure = before;
+            this.#measure = before.measure;
+            this.#letterWidth = before.letterWidth;
             set(); // Nor the widths of the letters.
             throw error;
         }
@@ -947,15 +951,30 @@ class FrameReader {
     // something to paint there.
     letters(row) {
         const { memory } = this;
+        const bytes = 4 * this.shared.letters.size;
+        const usual = Math.floor(memory.bufferBytes / bytes);
+        if (row.bytes <= usual) return this.lettersIn(row, memory.bufferAt, usual);
+        // Each call walks the whole row, so all of them are asked for at once if there is memory.
+        const at = memory.exports.web_take(row.bytes * bytes) >>> 0;
+        if (at === 0) return this.lettersIn(row, memory.bufferAt, usual);
+        try {
+            return this.lettersIn(row, at, row.bytes);
+        } finally {
+            memory.give(at, row.bytes * bytes);
+        }
+    }
+
+    lettersIn(row, room, most) {
+        const { memory } = this;
         const { size, places: [start, left] } = this.shared.letters;
-        const most = Math.floor(memory.bufferBytes / (4 * size));
         const starts = [];
         const lefts = [];
         for (let count = 1; starts.length < count;) {
-            count = memory.exports.web_editor_letters(this.editor, row.row, starts.length);
+            count = memory.exports.web_editor_letters(
+                this.editor, row.row, starts.length, room, most);
             const some = Math.min(most, count - starts.length);
             if (some <= 0) break;
-            const words = memory.words(memory.bufferAt, some * size);
+            const words = memory.words(room, some * size);
             for (let at = 0; at < words.length; at += size) {
                 starts.push(words[at + start]);
                 lefts.push((words[at + left] + 4294967296 * words[at + left + 1]) / UNITS);

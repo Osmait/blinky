@@ -435,7 +435,9 @@ blk_result WEB_EXPORT(web_find_change)(web_editor *self, const blk_finding_asked
 
 blk_result WEB_EXPORT(web_find_do)(web_editor *self, uint32_t command, uint32_t index) {
     if (!self->is_finding) return BLK_NOTHING_TO_DO;
-    if (self->has_to_repeat && command != BLK_FINDING_SEARCH) return BLK_BUSY;
+    // Nor with the matches that there were before an edit.
+    const bool is_waiting = self->has_to_repeat || self->has_to_search;
+    if (is_waiting && command != BLK_FINDING_SEARCH) return BLK_BUSY;
     const blk_result result = blk_finding_do(self->finding, command, index);
     // One that is refused does not take the place of the one that goes on, and a search only starts
     // again the one that comes before it.

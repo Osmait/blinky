@@ -34,13 +34,13 @@ uint32_t WEB_EXPORT(web_editor_guides)(web_editor *self, uint32_t row_first, uin
     return result == BLK_OK ? guides.guides_count : 0;
 }
 
-uint32_t WEB_EXPORT(web_editor_letters)(web_editor *self, uint32_t row, uint32_t first) {
+uint32_t WEB_EXPORT(web_editor_letters)(
+    web_editor *self, uint32_t row, uint32_t first, blk_row_letter *letters, uint32_t letters_max) {
     uint32_t count = 0;
     uint32_t turns = 0;
     blk_result result;
     do {
-        result = blk_view_letters(self->view, row, first, (blk_row_letter *)(void *)web_buffer(),
-            WEB_BUFFER_BYTES / sizeof(blk_row_letter), &count);
+        result = blk_view_letters(self->view, row, first, letters, letters_max, &count);
     } while (web_widths_given(self, result, &turns));
     return result == BLK_OK ? count : 0;
 }

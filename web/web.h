@@ -161,9 +161,10 @@ uint32_t web_find_seed(web_editor *self, uint32_t flags);
 const blk_frame *web_editor_frame(web_editor *self);
 /// The guides of the rows of the last frame, to the buffer.
 uint32_t web_editor_guides(web_editor *self, uint32_t row_first, uint32_t rows_count);
-/// Where the letters of a row are, from the one number `first` on, to the buffer. It says how many
-/// the row has.
-uint32_t web_editor_letters(web_editor *self, uint32_t row, uint32_t first);
+/// Where the letters of a row are, from the one number `first` on. It says how many the row has,
+/// and walks all of it.
+uint32_t web_editor_letters(
+    web_editor *self, uint32_t row, uint32_t first, blk_row_letter *letters, uint32_t letters_max);
 /// The name of the type of a token of the last frame. Its bytes go to the numbers.
 const uint8_t *web_editor_type(const web_editor *self, uint32_t type);
 
