@@ -317,7 +317,11 @@ static void it_says_if_an_edit_would_fit(void) {
     TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
     TEST_CHECK(blk_document_undo_room(document, 0, &answer) == BLK_OK);
     TEST_CHECK(blk_document_undo_room(document, 1, NULL) == BLK_NOTHING_TO_DO);
-    TEST_CHECK(blk_document_undo_room(document, 2, NULL) == BLK_INVALID);
+    // Any number but zero is yes (#299).
+    TEST_CHECK(blk_document_undo_room(document, 2, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_undo_room(document, 4, &answer) == BLK_OK);
+    TEST_CHECK(blk_document_undo_room(document, 0, NULL) == BLK_NOTHING_TO_DO);
     TEST_CHECK(blk_document_edit_room(document, &command, UINT32_MAX, 0, NULL) == BLK_INVALID);
     TEST_CHECK(blk_document_edit_room(document, &command, 0, UINT64_MAX, NULL) == BLK_INVALID);
     command.flags = 1U << 30U;

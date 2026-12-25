@@ -255,10 +255,10 @@ blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms
 
 blk_result blk_vim_window_follow(blk_vim *vim, uint32_t window_number, uint32_t is_jump) {
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
-    if (window == NULL || is_jump > 1) return BLK_INVALID;
+    if (window == NULL) return BLK_INVALID;
     vim->scratch.is_full = false;
     bk_vim_events_clean(&vim->events);
-    bk_vim_follow(window, (bk_vim_told){.is_told = true, .is_jump = is_jump == 1});
+    bk_vim_follow(window, (bk_vim_told){.is_told = true, .is_jump = is_jump != 0});
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     BK_ASSERT(window->anchor <= bk_vim_size(window));
     return bk_vim_run_end(window);

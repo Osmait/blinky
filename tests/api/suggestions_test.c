@@ -91,7 +91,7 @@ static void what_an_app_does(void) {
     TEST_CHECK(blk_suggestions_set(self.suggestions, list, 3, 0) == BLK_OK);
     TEST_CHECK(state_of(&self, 0).count == 2);
     paints(&self, 0, 3, "bar baz");
-    blk_suggestions_select(self.suggestions, 1);
+    blk_suggestions_select(self.suggestions, 2); // Any number but zero is yes.
     TEST_CHECK(state_of(&self, 0).id == 2);
     TEST_CHECK(state_of(&self, 0).index == 1);
     paints(&self, 0, 3, "biz");
@@ -189,7 +189,7 @@ static void a_proposal_alone(void) {
     type(&self, "ello.");
     TEST_CHECK(state_of(&self, 0).parts_count == 0);
     const blk_edit next = replace(6, 6, "hello");
-    TEST_CHECK(behind(&self, &next, 1) == BLK_OK);
+    TEST_CHECK(behind(&self, &next, 2) == BLK_OK); // Any number but zero is yes.
     paints(&self, 0, 6, "hello");
     TEST_CHECK(behind(&self, &next, 0) == BLK_OK);
     TEST_CHECK(state_of(&self, 0).parts_count == 0);

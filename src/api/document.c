@@ -169,9 +169,9 @@ blk_result blk_document_edit_room(blk_document *document, const blk_command *com
 
 blk_result blk_document_undo_room(blk_document *document, uint32_t is_redo, blk_answer *answer) {
     BK_ASSERT(document != NULL);
-    if (is_redo > 1 || !answer_is_good(answer)) return BLK_INVALID;
+    if (!answer_is_good(answer)) return BLK_INVALID;
     bk_answer given = {.missing_bytes = 0};
-    const bk_result result = bk_document_undo_room(bk_api_document(document), is_redo == 1, &given);
+    const bk_result result = bk_document_undo_room(bk_api_document(document), is_redo != 0, &given);
     BK_ASSERT(result != BK_OK || given.missing_bytes == 0);
     return answer_give(result, &given, answer);
 }

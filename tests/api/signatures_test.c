@@ -77,7 +77,7 @@ static void what_an_app_does(void) {
     state = state_of(&self);
     TEST_CHECK(state.seen == 1);
     TEST_CHECK(state.count == 2);
-    blk_signatures_select(self.signatures, 1);
+    blk_signatures_select(self.signatures, 2); // Any number but zero is yes.
     TEST_CHECK(state_of(&self).active == 1);
     blk_signatures_select(self.signatures, 0);
     TEST_CHECK(state_of(&self).active == 0);

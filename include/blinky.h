@@ -522,7 +522,7 @@ extern "C" {
 blk_result blk_document_edit_room(blk_document *document, const blk_command *command,
     uint32_t more_edits, uint64_t more_bytes, blk_answer *answer);
 
-// The same for undo, or for redo if `is_redo` is 1. Undo without room is done too, but then nothing
+// The same for undo, or for redo with `is_redo`. Undo without room is done too, but then nothing
 // can be redone, so here it is BLK_LIMIT_REACHED. BLK_NOTHING_TO_DO if there is none.
 blk_result blk_document_undo_room(blk_document *document, uint32_t is_redo, blk_answer *answer);
 

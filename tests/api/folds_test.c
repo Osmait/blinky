@@ -308,7 +308,11 @@ static void where_the_cursor_goes(void) {
     TEST_CHECK(run(&self, BLK_FOLDS_DO_REMOVE_MADE, 0) == BLK_OK);
     (void)steps_run(self.folds);
     TEST_CHECK(blk_folds_save(self.folds, NULL, 0) == 0);
-    TEST_CHECK(blk_folds_restore(self.folds, saved, 1, 0) == BLK_OK);
+    // Any number but zero is yes.
+    TEST_CHECK(blk_folds_restore(self.folds, saved, 1, 2) == BLK_OK);
+    blk_folds_info folds = {.size = sizeof(folds)};
+    TEST_CHECK(blk_folds_info_get(self.folds, &folds) == BLK_OK);
+    TEST_CHECK(folds.has_folded_imports == 1);
     TEST_CHECK(blk_folds_get(self.folds, blk_folds_from(self.folds, 5), &fold) == BLK_OK);
     TEST_CHECK(fold.start_line == 5 && fold.is_collapsed == 1);
     saved[0].source = 3;

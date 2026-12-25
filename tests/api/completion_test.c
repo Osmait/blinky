@@ -771,7 +771,7 @@ static void what_is_refused_can_be_given_again(void) {
     TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
     TEST_CHECK(document_bytes(&self) == FULL_BYTES + 1U);
     accept.flags = BLK_ACCEPT_INSTEAD | BLK_ACCEPT_LATE;
-    TEST_CHECK(blk_completion_other(self.completion, 1, &accept.at) == BLK_OK);
+    TEST_CHECK(blk_completion_other(self.completion, 2, &accept.at) == BLK_OK);
     blk_completion_accepted accepted = {.size = sizeof(accepted)};
     for (uint32_t turn = 0; turn < 3; turn += 1) {
         TEST_CHECK(

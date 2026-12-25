@@ -570,9 +570,7 @@ blk_result blk_editor_find_set(blk_editor *editor, const blk_find *find) {
     blk_find own;
     if (!bk_app_find_read(&own, find)) return BLK_INVALID;
     const bool is_good = (own.fields & ~BK_FIND_ALL) == 0 &&
-                         (own.text != NULL || own.text_bytes == 0) && own.is_revealed <= 1U &&
-                         own.is_regex <= 1U && own.is_whole_word <= 1U &&
-                         own.is_matching_case <= 1U;
+                         (own.text != NULL || own.text_bytes == 0);
     if (!is_good) return BLK_INVALID;
     if (own.text_bytes > UINT32_MAX) return BLK_LIMIT_REACHED;
     if (!bk_api_text_is_good(own.text, own.text_bytes)) return BLK_INVALID;

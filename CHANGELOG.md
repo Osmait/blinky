@@ -181,6 +181,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and running the colours first leaves nothing to read for the brackets.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
+- `blk_editor_find_set`, `blk_document_undo_room` and `blk_vim_window_follow` take any number but zero as a yes, as the
+  header says. A 2 was `BLK_INVALID`.
 - A command with `BLK_COMMAND_CONTINUES` and `BLK_COMMAND_FORGETS` forgets older steps, and not the start of its own one
   because of its bytes, as after replacing nearly all of the text. Undo left a text that nobody wrote. It may be
   `BLK_LIMIT_REACHED` with `missing_bytes`, also for a key, and it fits after reserving.

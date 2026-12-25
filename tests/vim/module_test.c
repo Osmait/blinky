@@ -172,6 +172,13 @@ static void it_follows_the_app(void) {
     TEST_CHECK(vim_world_keys(&world, "<Esc>`a") == BLK_OK);
     vim_world_check(&world, "> one two three", 6);
     TEST_CHECK(blk_vim_window_follow(world.vim, 0, 0) == BLK_INVALID);
+    // Any number but zero is a jump (#299).
+    const blk_selection end = {.anchor = 14, .cursor = 14};
+    TEST_CHECK(blk_editor_select(world.editor, &end, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 4) == BLK_OK);
+    vim_world_check(&world, "> one two three", 14);
+    TEST_CHECK(vim_world_keys(&world, "``") == BLK_OK);
+    vim_world_check(&world, "> one two three", 6);
     vim_world_close(&world);
 }
 
@@ -535,7 +542,7 @@ static void a_command_of_the_app_gets_what_was_typed(void) {
     TEST_CHECK(event.start == 4);
     vim_world_check(&world, "one\ntwo\nthree", 0); // The `x` waits.
     const blk_vim_reply reply = {
-        .size = sizeof(reply), .is_failed = 1, .message = vim_piece("Too loud")};
+        .size = sizeof(reply), .is_failed = 2, .message = vim_piece("Too loud")};
     TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 2000) == BLK_OK);
     const blk_vim_state state = vim_world_state(&world);
     TEST_CHECK((state.flags & BLK_VIM_STATE_WAITING) == 0);

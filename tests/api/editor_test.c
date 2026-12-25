@@ -1227,6 +1227,18 @@ static void any_number_is_true(void) {
     TEST_CHECK(bk_api_editor(self.editor)->has_focus);
     blk_editor_focus_set(self.editor, 0);
     TEST_CHECK(!bk_api_editor(self.editor)->has_focus);
+    // The flags of an app, as they are (#299).
+    const blk_find find = {.size = sizeof(find),
+        .fields = BLK_FIND_REVEALED | BLK_FIND_REGEX | BLK_FIND_WHOLE_WORD | BLK_FIND_MATCHING_CASE,
+        .is_revealed = 2,
+        .is_regex = 4,
+        .is_whole_word = 1U << 31U,
+        .is_matching_case = UINT32_MAX};
+    TEST_CHECK(blk_editor_find_set(self.editor, &find) == BLK_OK);
+    blk_find now = {.size = sizeof(now)};
+    TEST_CHECK(blk_editor_find_get(self.editor, &now) == BLK_OK);
+    TEST_CHECK(now.is_revealed == 1 && now.is_regex == 1);
+    TEST_CHECK(now.is_whole_word == 1 && now.is_matching_case == 1);
     world_close(&self);
 }
 
