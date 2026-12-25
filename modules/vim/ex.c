@@ -286,6 +286,53 @@ static bk_vim_text ex_read_name(bk_vim_ex_reader *reader) {
     return bk_vim_text_part(text, first, reader->at);
 }
 
+/// Where the command after `:silent` and the others that go before one starts, or `at`. They
+/// change nothing here. An app may have a command with one of their names.
+static uint32_t ex_modifier_end(const struct blk_vim *vim, bk_vim_text line, uint32_t at) {
+    static const struct {
+        char name[13];
+        uint8_t least;
+    } modifiers[] = {{"silent", 3}, {"keepjumps", 5}, {"keeppatterns", 5}, {"lockmarks", 3},
+        {"noautocmd", 3}, {"keepmarks", 3}};
+    bk_vim_ex_command command = {.id = BK_VIM_EX_NONE};
+    uint32_t end = at;
+    BK_ASSERT(at <= line.size);
+    while (end < line.size && bk_vim_is_alpha(line.bytes[end])) end += 1;
+    const bk_vim_text name = bk_vim_text_part(line, at, end);
+    if (name.size == 0 || ex_find(vim, name, &command)) return at;
+    for (uint32_t index = 0; index < sizeof(modifiers) / sizeof(modifiers[0]); index += 1) {
+        uint32_t size = 0;
+        while (modifiers[index].name[size] != 0) size += 1;
+        const bk_vim_text all = {.bytes = (const uint8_t *)modifiers[index].name, .size = size};
+        BK_ASSERT(size < sizeof(modifiers[0].name));
+        if (name.size < modifiers[index].least || !bk_vim_text_starts(all, name)) continue;
+        const bool has_bang = index == 0 && end < line.size && line.bytes[end] == '!';
+        return has_bang ? end + 1U : end;
+    }
+    return at;
+}
+
+/// The place after the blanks, the `:` and the ones that go before a command.
+static uint32_t ex_skip(const struct blk_vim *vim, bk_vim_text line, uint32_t from) {
+    uint32_t at = from;
+    BK_ASSERT(line.bytes != NULL || line.size == 0);
+    for (uint32_t first = BK_VIM_NOWHERE; at != first;) {
+        while (at < line.size && (bk_vim_is_blank_at(line, at) || line.bytes[at] == ':')) at += 1;
+        first = at;
+        at = ex_modifier_end(vim, line, at);
+    }
+    BK_ASSERT(at >= from);
+    return at;
+}
+
+/// Without what goes before the command. Empty if it is only a comment.
+static bk_vim_text ex_trim(const struct blk_vim *vim, bk_vim_text line) {
+    uint32_t at = ex_skip(vim, line, 0);
+    if (at < line.size && line.bytes[at] == '"') at = line.size;
+    BK_ASSERT(at <= line.size);
+    return bk_vim_text_part(line, at, line.size);
+}
+
 /// One command of a line. `rest` is what comes after its `|`.
 static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *rest) {
     bk_vim_ex_reader reader = {.window = window, .text = line};
@@ -293,6 +340,9 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
     BK_ASSERT(line.size > 0);
     BK_ASSERT(rest->size == 0);
     if (!bk_vim_ex_range_read(&reader, &command.range)) return false;
+    // Who types `:` over an area has its range before `:silent` too.
+    const bool is_area = bk_vim_text_starts(line, BK_VIM_TEXT("'<,'>"));
+    if (is_area) reader.at = ex_skip(window->vim, line, reader.at);
     while (bk_vim_is_blank_at(line, reader.at) || bk_vim_ex_letter(&reader) == ':') reader.at += 1;
     const bk_vim_text name = ex_read_name(&reader);
     if (name.size == 0) {
@@ -323,16 +373,6 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
     return ex_do(window, &command);
 }
 
-/// Without the blanks and the `:` before it. Empty if it is only a comment.
-static bk_vim_text ex_trim(bk_vim_text line) {
-    uint32_t at = 0;
-    BK_ASSERT(line.bytes != NULL || line.size == 0);
-    while (at < line.size && (bk_vim_is_blank_at(line, at) || line.bytes[at] == ':')) at += 1;
-    if (at < line.size && line.bytes[at] == '"') at = line.size;
-    BK_ASSERT(at <= line.size);
-    return bk_vim_text_part(line, at, line.size);
-}
-
 bool bk_vim_ex_open(bk_vim_window *window, bk_vim_text line) {
     struct blk_vim *vim = window->vim;
     // Its commands may change the line that they are in.
@@ -351,7 +391,7 @@ bool bk_vim_ex_run(bk_vim_window *window, bk_vim_text line) {
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     if (bk_vim_text_find(line, 0, '|') < line.size) return bk_vim_ex_open(window, line);
-    const bk_vim_text own = ex_trim(bk_vim_text_keep(&window->vim->scratch, line));
+    const bk_vim_text own = ex_trim(window->vim, bk_vim_text_keep(&window->vim->scratch, line));
     bk_vim_text rest = {0};
     if (own.size == 0) return !window->vim->scratch.is_full;
     return ex_run_one(window, own, &rest);
@@ -359,7 +399,7 @@ bool bk_vim_ex_run(bk_vim_window *window, bk_vim_text line) {
 
 /// Reads a command of only a name and an argument, which are the ones that go at once.
 static bool ex_read_simple(bk_vim_window *window, bk_vim_text line, bk_vim_ex_command *command) {
-    const bk_vim_text own = ex_trim(line);
+    const bk_vim_text own = ex_trim(window->vim, line);
     bk_vim_ex_reader reader = {.window = window, .text = own};
     BK_ASSERT(command->id == BK_VIM_EX_NONE);
     if (own.size == 0 || bk_vim_text_find(own, 0, '|') < own.size) return false;
@@ -395,7 +435,7 @@ bool bk_vim_ex_do_at_once(bk_vim_window *window, bk_vim_frame *frame) {
 }
 
 bk_vim_progress bk_vim_ex_next(bk_vim_window *window, bk_vim_frame *frame) {
-    const bk_vim_text line = ex_trim(frame->command);
+    const bk_vim_text line = ex_trim(window->vim, frame->command);
     bk_vim_text rest = {0};
     BK_ASSERT(frame->kind == BK_VIM_FRAME_LINE);
     BK_ASSERT(window->change_depth > 0);

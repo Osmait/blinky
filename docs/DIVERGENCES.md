@@ -189,3 +189,23 @@ What nobody has recorded, and is not as Vim either:
   empty line first, `:g/^$/d` and `:%j` take the last end of line away, and `:%s/^/# /` leaves a last line with `# `.
 - A key without a letter, as Backspace, is U+0080 and two letters in the register of a macro. Vim has the byte `0x80`,
   which is not UTF-8, so no text could have it. Putting a macro, changing it and taking it again works as in Vim.
+
+## What is not here
+
+These are usual in Vim, and are not made. `tests/vim/vim_missing_test.c` reads the table and types each one: it fails if one of
+them starts to work, so the list stays true.
+
+| What | What happens | Which ones |
+| --- | --- | --- |
+| Commands of `:` | E492 | `:put`, `:retab`, `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:earlier`, `:later`, `:startinsert`, `:abbreviate`, `:smagic`, `:changes`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd` |
+| Patterns | E383 | `\%Vab`, `a\%[b]`, `\%1lab`, `\%1cab`, `\%#ab`, `\(a\)\@>b`, `\Zab` |
+| Patterns | E486 | `[[=a=]]b`, `[[.a.]]b` |
+| Keys of Normal mode | The bell | `gq`, `gw`, `g@`, `!`, `zf`, `gf`, `gx`, `g-`, `g+`, `gR`, `gr`, `g;`, `g,`, `gh`, `zg`, `[m`, `]s`, `[*`, `[#` |
+| Registers | The bell | `"%`, `"#`, `"=` |
+
+After the bell, the keys that Vim would take with them do what they do alone: the `j` of `gqj` goes down.
+
+- In an insert, CTRL-G is not there, so its `u` is typed. CTRL-K puts no digraph: the two letters go in. CTRL-X completes nothing.
+- The marks `A` to `Z` are the ones of the small letters: `mB` moves the mark `b`.
+- `:silent`, `:keepjumps`, `:keepmarks`, `:keeppatterns`, `:lockmarks` and `:noautocmd` may go before a command, and only that:
+  the messages, the marks, the jumps and the last search are as without them. `:silent!` does not hide an error.

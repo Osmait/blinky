@@ -197,7 +197,6 @@ static bool prefixed_g(bk_vim_window *window, uint32_t key) {
     if (key == 'a' || key == '8') {
         return bk_vim_ended(window, prefixed_say_letter(window, key == '8'));
     }
-    if (key == ';' || key == ',') return bk_vim_ended(window, true);
     return prefixed_g_change(window, key);
 }
 

@@ -143,5 +143,5 @@ threefrom another app
 | It has nothing to do | `blk_view_step`, as without Vim. The keys that go by rows of the screen measure what they need, so they are right before it too |
 | It measures its letters | Gives the widths that lack before each key: the engine asks the view where the rows are |
 
-What differs from Vim is in `docs/DIVERGENCES.md`. The two examples have these keys with `--vim`: `examples/terminal.c`, in
+What differs from Vim is in `docs/DIVERGENCES.md`, and what is not here has a list of its own there. The two examples have these keys with `--vim`: `examples/terminal.c`, in
 C, and `examples/window/src/vim.zig`.

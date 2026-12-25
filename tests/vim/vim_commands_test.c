@@ -1233,6 +1233,49 @@ static void whichwrap_has_the_arrows_and_the_tilde(void) {
     CHECK_ROWS(rows);
 }
 
+/// And so do the others that change how a command does its work.
+static void silent_goes_before_a_command(void) {
+    static const commands_row rows[] = {
+        {"ab\nab\ncd", ":silent s/a/x/<CR>", "xb\nab\ncd", 0, ""},
+        {"ab\nab\ncd", ":silent! s/a/x/<CR>", "xb\nab\ncd", 0, ""},
+        {"ab\nab\ncd", ":sil 2d<CR>", "ab\ncd", 3, ""},
+        {"ab\nab\ncd", ":keeppatterns %s/a/x/<CR>", "xb\nxb\ncd", 3, ""},
+        {"ab\nab\ncd", ":keepp %s/a/x/<CR>", "xb\nxb\ncd", 3, ""},
+        {"ab\nab\ncd", ":keepj 3<CR>x", "ab\nab\nd", 6, ""},
+        {"ab\nab\ncd", ":lockmarks 1d<CR>", "ab\ncd", 0, ""},
+        {"ab\nab\ncd", ":loc 1d<CR>", "ab\ncd", 0, ""},
+        {"ab\nab\ncd", ":noautocmd d<CR>", "ab\ncd", 0, ""},
+        {"ab\nab\ncd", ":noa d<CR>", "ab\ncd", 0, ""},
+        {"ab\nab\ncd", ":silent keepjumps keeppatterns %s/a/x/<CR>", "xb\nxb\ncd", 3, ""},
+        {"ab\nab\ncd", ":silent! :keepj :s/a/x/<CR>", "xb\nab\ncd", 0, ""},
+        {"ab\nab\ncd", ":g/a/silent s/a/x/<CR>", "xb\nxb\ncd", 3, ""},
+        {"ab\nab\ncd", ":g/a/silent d<CR>", "cd", 0, ""},
+        {"ab\nab\ncd", ":silent g/a/d<CR>", "cd", 0, ""},
+        {"ab\nab\ncd", ":silent g/a/s/a/x/|s/b/y/<CR>", "xy\nxy\ncd", 3, ""},
+        {"ab\nab\ncd", ":silent s/a/x/|silent s/b/y/<CR>", "xy\nab\ncd", 0, ""},
+        {"ab\nab\ncd", ":silent normal! x<CR>", "b\nab\ncd", 0, ""},
+        {"ab\nab\ncd", ":silent<CR>", "ab\nab\ncd", 0, ""},
+        {"ab\nab\ncd", ":silent|d<CR>", "ab\ncd", 0, ""},
+        {"ab\nab\ncd", ":silent 9d<CR>", "ab\nab\ncd", 0, "E16"},
+        {"ab\nab\ncd", ":silent foo<CR>", "ab\nab\ncd", 0, "E492"},
+        {"ab\nab\ncd", ":silentx d<CR>", "ab\nab\ncd", 0, "E492"},
+        {"ab\nab\ncd", ":si d<CR>", "ab\nab\ncd", 0, "E492"},
+        {"ab\nab\ncd", ":keep d<CR>", "ab\ncd", 0, ""},
+        {"ab\nab\ncd", ":keepmarks d<CR>", "ab\ncd", 0, ""},
+        {"ab\nab\ncd", ":nnoremap <lt>silent> Q :silent keepp s/a/x/<lt>CR><CR>Q", "xb\nab\ncd", 0,
+            ""},
+        {"ab\nab\ncd", "Vj:silent s/a/x/<CR>", "xb\nxb\ncd", 3, ""},
+        {"ab\nab\ncd", ":silent!d<CR>", "ab\ncd", 0, ""},
+        {"ab\nab\ncd", ":silent%d<CR>", "", 0, ""},
+        {"ab\nab\ncd", ":silent '<lt>d<CR>", "ab\nab\ncd", 0, "E20"},
+        {"ab\nab\ncd", "Vj:silent d<CR>", "cd", 0, ""},
+        {"ab\nab\ncd", ":1silent d<CR>", "ab\nab\ncd", 0, "E492"},
+        {"ab\nab\ncd", ":%silent d<CR>", "ab\nab\ncd", 0, "E492"},
+        {"ab\nab\ncd", "Vj:silent normal x<CR>", "b\nb\ncd", 2, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -1253,6 +1296,6 @@ int main(void) {
         TEST_CASE(a_class_is_not_a_capital), TEST_CASE(sort_sees_the_sign_of_a_number),
         TEST_CASE(a_command_says_what_it_does_not_take),
         TEST_CASE(nobody_goes_to_the_number_of_a_change), TEST_CASE(every_option_shows_something),
-        TEST_CASE(whichwrap_has_the_arrows_and_the_tilde)};
+        TEST_CASE(whichwrap_has_the_arrows_and_the_tilde), TEST_CASE(silent_goes_before_a_command)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -634,6 +634,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `'whichwrap'` works for `<`, `>` and `~`. `:set` warns if a value does nothing here: `'textwidth'`,
   `'undolevels'`, `selection=exclusive`, and `unsigned` and `blank` of `'nrformats'`. An app gets
   `BLK_VIM_EVENT_OPTION` for `'showcmd'` too.
+- In Vim, `:silent`, `:keepjumps`, `:keepmarks`, `:keeppatterns`, `:lockmarks` and `:noautocmd` may go before a
+  command. They were E492, and now they change nothing. `g;` and `g,` ring, for there is no list of changes.
+  `docs/DIVERGENCES.md` has a list of what is not here.
 
 ## 0.8: language servers
 

@@ -51,6 +51,15 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/text/app.c)
   blinky_vim_test(vim_tags_test tests/vim/vim_tags_test.c tests/vim/vim_world.c
     tests/text/app.c)
+  # Types what `docs/DIVERGENCES.md` says that is not there.
+  blinky_program(vim_missing_test tests/vim/vim_missing_test.c tests/vim/vim_world.c
+    tests/text/app.c tests/test.c)
+  target_include_directories(vim_missing_test PRIVATE modules)
+  target_link_libraries(vim_missing_test PRIVATE blinky_vim)
+  add_test(NAME vim_missing_test COMMAND vim_missing_test
+    "${PROJECT_SOURCE_DIR}/docs/DIVERGENCES.md")
+  set_tests_properties(vim_missing_test PROPERTIES TIMEOUT 60
+    ENVIRONMENT "${sanitizer_environment}")
   blinky_vim_test(vim_near_test tests/vim/near_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test(vim_screen_test tests/vim/vim_screen_test.c tests/vim/vim_world.c
     tests/text/app.c)
