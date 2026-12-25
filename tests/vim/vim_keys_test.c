@@ -1,0 +1,92 @@
+// What Vim does with some keys, that the recorded cases do not have. Each table was compared with
+// Neovim 0.13 and Vim 9.2. Where they are not the same, its comment says which one it is.
+#include "test.h"
+#include "vim_world.h"
+
+#include <stdint.h>
+
+typedef struct typed_case {
+    const char *text;
+    const char *keys;
+    const char *after;
+    uint64_t cursor;
+} typed_case;
+
+static void check_typed(const typed_case *cases, uint32_t count) {
+    for (uint32_t index = 0; index < count; index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(cases[index].text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        vim_world_check(&world, cases[index].after, cases[index].cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// Neovim does something else with a count before `.`, and Vim leaves the count out.
+/// Vim deletes with the `.` of `p`, and Neovim puts the text.
+static void a_change_of_an_area_is_done_again_over_one_as_large(void) {
+    static const typed_case cases[] = {
+        {"abc abc abc", "viwrxw.", "xxx xxx abc", 4},
+        {"- a\n- b\n- c\n- d", "<C-v>jr*jj.", "* a\n* b\n* c\n* d", 8},
+        {"1\n1\n1\n1", "Vj<C-a>.", "3\n3\n1\n1", 0},
+        {"1\n1\n1\n1", "Vj3<C-a>.", "7\n7\n1\n1", 0},
+        {"1\n1\n1\n1", "Vj3<C-a>2.", "7\n7\n1\n1", 0},
+        {"1\n1\n1\n1\n1\n1", "Vj2g<C-a>jj.", "3\n5\n3\n5\n1\n1", 4},
+        {"1\n1\n1\n1\n1\n1", "Vj2<C-x>jj5.", "-1\n-1\n-1\n-1\n1\n1", 6},
+        {"aaa bbb ccc ddd", "yiwwviwpw.", "aaa aaa bbb ddd", 10},
+        {"aaa bbb ccc ddd", "yiwwviwPw.", "aaa aaa aaa ddd", 10},
+        {"aaa\nbbb\nccc\nddd\neee", "yyjVpj.", "aaa\naaa\nbbb\nddd\neee", 8},
+        {"aaa\nbbb\nccc\nddd\neee", "yyjVjpk.", "bbb\nccc\nddd\neee", 0},
+        {"aaa bbb ccc ddd", "yiwwviw2pw.", "aaa aaaaaa bbbbbb ddd", 16},
+        {"aaa bbb ccc ddd", "yiwwviwpw3.", "aaa aaa bbb ddd", 10},
+        {"aaa bbb ccc ddd", "yiwwviwpwu.", "aaa bbb ccc ddd", 6},
+        {"abcd\nabcd\nabcd\nabcd", "yl<C-v>jlpjj.", "acd\nacd\nabcd\nabcd", 8},
+        {"abcd\nabcd\nabcd\nabcd", "<C-v>jlrxjj.", "xxcd\nxxcd\nxxcd\nxxcd", 10},
+        {"abcd\nabcd\nabcd\nabcd", "Vrxj.", "xxxx\nxxxx\nabcd\nabcd", 5},
+        {"a\nb\nc\nd\ne\nf", "Vj>jj3.", "\ta\n\tb\n\tc\n\td\ne\nf", 6},
+        {"a\nb\nc\nd\ne\nf", "Vj>jj3..", "\ta\n\tb\n\t\tc\n\t\td\ne\nf", 6},
+        {"a\nb\nc\nd\ne\nf", "Vjdj2.", "c\nf", 2},
+        {"a\nb\nc\nd\ne\nf\ng\nh", "VjJj3.", "a b\nc d\ne\nf\ng\nh", 5},
+        {"abc abc abc abc", "vl~w3.", "ABc ABc abc abc", 4},
+        {"abc abc abc abc", "vld3.", "abc abc abc", 0},
+        {"aa\nbb\ncc\ndd\nee", "<C-v>jIx<Esc>jj3.", "xaa\nxbb\nxcc\nxdd\nee", 8},
+        {"aa\nbb\ncc\ndd\nee", "<C-v>jAx<Esc>jj3.", "axa\nbxb\ncxc\ndxd\nee", 8},
+        {"aa\nbb\ncc\ndd\nee", "<C-v>jcx<Esc>jj3.", "xa\nxb\nxc\nxd\nee", 6},
+        {"abc abc abc abc", "vlcx<Esc>w3.", "xc xc abc abc", 3},
+        {"aaa bbb ccc ddd", "yiwwviwgpw.", "aaa aaa bbb ddd", 11},
+        {"aa 1 1 1\nbb 1 1 1", "wv<C-a>w.", "aa 2 2 1\nbb 1 1 1", 5},
+        {"aa 1 1 1\nbb 1 1 1", "wv<C-a>3.", "aa 3 1 1\nbb 1 1 1", 3},
+        {"aa 1 1 1\nbb 1 1 1", "w<C-v>j<C-a>w.", "aa 2 2 1\nbb 2 2 1", 5},
+        {"aa 1 1 1\nbb 1 1 1", "w<C-v>j4<C-a>w.", "aa 5 5 1\nbb 5 5 1", 5},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// As in Vim. Neovim goes to the end that was not the cursor.
+static void the_undo_of_a_put_goes_where_the_area_starts(void) {
+    static const typed_case cases[] = {
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwwvjpu", "aaa bbb ccc ddd\nx y z\nhh ii", 4},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwjlVpu", "aaa bbb ccc ddd\nx y z\nhh ii", 16},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwlVjpu", "aaa bbb ccc ddd\nx y z\nhh ii", 0},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwwVjpu", "aaa bbb ccc ddd\nx y z\nhh ii", 0},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwjwVkpu", "aaa bbb ccc ddd\nx y z\nhh ii", 2},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiww<C-v>jlpu", "aaa bbb ccc ddd\nx y z\nhh ii", 4},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwjww<C-v>khpu", "aaa bbb ccc ddd\nx y z\nhh ii", 3},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwwviwopu", "aaa bbb ccc ddd\nx y z\nhh ii", 4},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyjwviwpu", "aaa bbb ccc ddd\nx y z\nhh ii", 18},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyjwVpu", "aaa bbb ccc ddd\nx y z\nhh ii", 16},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyjwVPu", "aaa bbb ccc ddd\nx y z\nhh ii", 16},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "wlVjdu", "aaa bbb ccc ddd\nx y z\nhh ii", 0},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyww<C-v>jpu", "aaa bbb ccc ddd\nx y z\nhh ii", 5},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyGwVpu", "aaa bbb ccc ddd\nx y z\nhh ii", 22},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwGwviwpu", "aaa bbb ccc ddd\nx y z\nhh ii", 25},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
+        TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts)};
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

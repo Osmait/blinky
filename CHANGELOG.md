@@ -23,6 +23,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   the last lines hidden `:%s` never came back. With `'scrolloff'`, the first lines of a text may be hidden too.
 - In Vim, a click or another selection of the app in the middle of `3ihello` ends its count, as in Vim, and Escape does not
   write the text again somewhere else. And an edit of the app while a `:` line is open leaves the cursor on a letter.
+- In Vim, `.` after `r`, CTRL-A, CTRL-X or `p` of a visual area does it over an area of the same size, and not over one
+  letter. A count before that `.` is left out. And `u` after `p` over an area goes to where the area starts.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

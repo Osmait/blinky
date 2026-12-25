@@ -271,30 +271,32 @@ bool bk_vim_visual_join(bk_vim_window *window, bool adds_spaces) {
     return true;
 }
 
-/// The change is over one letter when `.` does it again.
-static bool visual_changed(bk_vim_window *window, bool is_done) {
-    const bk_vim_repeat size = {.visual = BK_VIM_VISUAL};
+/// `size` is of the area before the change: `.` does it again over one as large.
+static bool visual_changed(bk_vim_window *window, const bk_vim_repeat *size, bool is_done) {
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
-    if (is_done) bk_vim_command_changed(window, &size);
+    if (is_done) bk_vim_command_changed(window, size);
     BK_ASSERT(!is_done || window->pending.keys_count == 0);
     return is_done;
 }
 
 bool bk_vim_visual_replace(bk_vim_window *window, uint32_t letter) {
     const bk_vim_region region = bk_vim_visual_region(window);
+    const bk_vim_repeat size = visual_size(window);
     BK_ASSERT(letter != BK_VIM_NOWHERE);
     BK_ASSERT(region.is_visual);
     window->mode = BK_VIM_NORMAL;
-    return visual_changed(window, bk_vim_replace_region(window, &region, letter));
+    return visual_changed(window, &size, bk_vim_replace_region(window, &region, letter));
 }
 
 bool bk_vim_visual_add(bk_vim_window *window, int64_t amount, bool grows) {
     const bk_vim_region region = bk_vim_visual_region(window);
+    bk_vim_repeat size = visual_size(window);
+    size.times = bk_vim_count_typed(window);
     BK_ASSERT(amount != 0);
     BK_ASSERT(region.is_visual);
     bk_vim_visual_save(window);
     window->mode = BK_VIM_NORMAL;
-    return visual_changed(window, bk_vim_add_region(window, &region, amount, grows));
+    return visual_changed(window, &size, bk_vim_add_region(window, &region, amount, grows));
 }
 
 bool bk_vim_visual_put(bk_vim_window *window, bool keeps, bool goes_after) {
@@ -302,13 +304,15 @@ bool bk_vim_visual_put(bk_vim_window *window, bool keeps, bool goes_after) {
     const bk_vim_mode mode = window->mode;
     const bk_vim_put_how how = {
         .reg = window->pending.reg, .count = bk_vim_count(window), .goes_after = goes_after};
+    bk_vim_repeat size = visual_size(window);
+    size.times = bk_vim_count_typed(window);
     bk_vim_visual_save(window);
     const bool is_done = bk_vim_put_region(window, &region, mode, &how, keeps);
     BK_ASSERT(region.is_visual);
     if (window->vim->blocked.keys_again > 0) return true; // It waits for the clipboard.
     if (bk_vim_is_visual(window->mode)) window->mode = BK_VIM_NORMAL;
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
-    return visual_changed(window, is_done);
+    return visual_changed(window, &size, is_done);
 }
 
 /// `I` and `A` over letters or lines: at the start of the first line, or after the end.

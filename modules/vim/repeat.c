@@ -63,8 +63,10 @@ bool bk_vim_repeat_again(bk_vim_window *window, uint32_t count) {
         bk_vim_keys_add(&keys, '"');
         bk_vim_keys_add(&keys, repeat->reg);
     }
-    const uint32_t times = count > 0 ? count : repeat->times;
-    if (repeat->visual != BK_VIM_NORMAL) repeat_select(window);
+    // Over an area it is the change of before, whatever the count is.
+    const bool is_area = repeat->visual != BK_VIM_NORMAL;
+    const uint32_t times = count > 0 && !is_area ? count : repeat->times;
+    if (is_area) repeat_select(window);
     if (times > 0) repeat_number(&keys, times);
     for (uint32_t index = 0; index < repeat->count; index += 1) {
         bk_vim_keys_add(&keys, repeat->keys[index]);

@@ -128,6 +128,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 mode, the registers and the first line of the screen, and then the 572 of `parity/recorded/vim-codemirror.tsv`. A case that
 differs on purpose is in `tests/vim/known.txt`, which is empty, or in `tests/vim/known_codemirror.txt`, and its reason in
 `docs/DIVERGENCES.md`. `tests/vim/module_test.c` has what is not Vim: limits, requests, and what the app does.
+`tests/vim/vim_keys_test.c` has keys of Vim that are not recorded, compared with Vim and Neovim by hand, and
 `tests/vim/vim_screen_test.c` has the keys of rows where lines are not measured or are hidden.
 
 `tests/vim/vim_room_test.c` types commands in a document with little room, whose app reserves when it is asked, and in one
