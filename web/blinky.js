@@ -12,6 +12,7 @@ export { BlinkyError };
 const UNITS = 1024; // Parts of a pixel, as many as there may be.
 const REST_LINES = 50; // Of each step: one of 256 bytes or less counts one.
 const FIND_WAIT_MS = 50;
+const TAB = 9;
 
 // What the layer in C paints by itself (`WEB_LOOK_...` in `web.h`), by its number.
 const LOOKS = [
@@ -28,7 +29,8 @@ const EDITOR_NAMED = { autoIndent: "BLK_INDENT_", closeBrackets: "BLK_CLOSE_",
     deleteClosed: "BLK_CLOSED_", surround: "BLK_SURROUND_", multiPaste: "BLK_PASTE_",
     matchMode: "BLK_MATCH_" };
 const VIEW_NAMED = { wrap: "BLK_WRAP_", wrapOverrideFirst: "BLK_WRAP_",
-    wrapOverrideLast: "BLK_WRAP_", wrapIndent: "BLK_WRAP_INDENT_", whitespace: "BLK_WHITESPACE_" };
+    wrapOverrideLast: "BLK_WRAP_", wrapIndent: "BLK_WRAP_INDENT_", whitespace: "BLK_WHITESPACE_",
+    direction: "BLK_DIRECTION_" };
 // The widths that a page gives in pixels, and their names in the core.
 const VIEW_WIDTHS = { letterWidth: "narrow", wideWidth: "wide", controlWidth: "control" };
 
@@ -477,12 +479,13 @@ class BlinkyEditor {
         const { memory } = shared;
         this.#shared = shared;
         this.document = document;
-        const at = memory.exports.web_editor_open(documentAt) >>> 0;
+        const { settings, bidi = false, width = 800, height = 600, rowHeight = 20, letterWidth = 8,
+            ...view } = options;
+        // The order of the letters takes memory, so it is asked for here and not later.
+        const at = memory.exports.web_editor_open(documentAt, bidi ? 1 : 0) >>> 0;
         memory.must(memory.number(0), "the editor cannot be opened");
         this.#at = at;
         shared.editors.set(at, { measured: (letters, count) => this.#measured(letters, count) });
-        const { settings, width = 800, height = 600, rowHeight = 20, letterWidth = 8, ...view } =
-            options;
         try {
             // First what is only of this one: the tab size is of all the editors of the document.
             this.viewSettings({ width, height, rowHeight, letterWidth, ...view });
@@ -809,7 +812,7 @@ class BlinkyEditor {
         const at = memory.exports.web_editor_frame(here) >>> 0;
         if (at === 0) memory.must(memory.number(0), "the frame");
         const frame = memory.read("blk_frame", at);
-        const reader = new FrameReader(this.#shared, here, frame);
+        const reader = new FrameReader(this.#shared, here, frame, () => this.selections);
         const kept = this.#rows;
         this.#rows = new Map();
         const lists = memory.readAll("blk_frame_row", frame.rows, frame.rowsCount);
@@ -836,12 +839,15 @@ class BlinkyEditor {
 class FrameReader {
     #types = new Map();
 
-    constructor(shared, editor, frame) {
+    // `selections` gives the ones of the editor.
+    constructor(shared, editor, frame, selections) {
         this.shared = shared;
         this.memory = shared.memory;
         this.names = shared.looks;
         this.editor = editor;
         this.frame = frame;
+        this.askSelections = selections;
+        this.places = null;
     }
 
     type(token) {
@@ -869,14 +875,21 @@ class FrameReader {
 
     // What does not change while the stamp of a row is the same.
     inside(row) {
-        const inside = { letters: null };
-        const content = { pieces: this.pieces(row) };
+        const inside = { letters: null, runs: null };
+        const isOrdered = (row.flags & this.memory.constants.BLK_FRAME_ROW_IS_ORDERED) !== 0;
+        const ends = [];
+        const content = { pieces: this.pieces(row, ends), runs: null };
+        if (isOrdered) {
+            inside.runs = this.runs(row);
+            content.runs = this.runsPainted(row, inside.runs, content.pieces, ends);
+        }
         content.decorations = this.decorations(row, inside);
         inside.content = content;
         return inside;
     }
 
-    pieces(row) {
+    // The byte where each one ends goes to `ends`.
+    pieces(row, ends) {
         const { memory, frame } = this;
         const { size, places: [start, end, token, flags, looks, looksCount] } = this.shared.pieces;
         const words = memory.words(frame.pieces + 4 * row.pieces * size, row.piecesCount * size);
@@ -889,6 +902,7 @@ class FrameReader {
         for (let at = 0; at < words.length; at += size) {
             const from = words[at + start];
             const to = words[at + end];
+            ends.push(to);
             pieces.push({
                 text: isAscii ? whole.slice(from, to) : memory.text(text + from, to - from),
                 type: this.type(words[at + token]),
@@ -900,6 +914,100 @@ class FrameReader {
         return pieces;
     }
 
+    // The boxes of some bytes of a row in two directions, from the left.
+    boxes(row, start, end) {
+        const { memory } = this;
+        const struct = "blk_row_box";
+        const most = Math.floor(memory.bufferBytes / memory.sizeOf(struct));
+        const count = memory.exports.web_editor_boxes(
+            this.editor, row.row, start, end, memory.bufferAt, most);
+        return memory.readAll(struct, memory.bufferAt, Math.min(count, most))
+            .map(({ left, right }) => ({ left: left / UNITS, width: (right - left) / UNITS }));
+    }
+
+    // The runs of a row in two directions, from the left. A tab is one by itself: only the core
+    // knows how wide it is.
+    runs(row) {
+        const { memory, frame } = this;
+        const struct = "blk_row_run";
+        const most = Math.floor(memory.bufferBytes / memory.sizeOf(struct));
+        const found = [];
+        for (let count = 1; found.length < count;) {
+            count = memory.exports.web_editor_runs(
+                this.editor, row.row, found.length, memory.bufferAt, most);
+            const some = Math.min(most, count - found.length);
+            if (some <= 0) break;
+            found.push(...memory.readAll(struct, memory.bufferAt, some));
+        }
+        const at = frame.text + row.text;
+        const bytes = memory.bytes.slice(at, at + row.bytes);
+        const runs = [];
+        for (const { range: { start, end }, left, right, level } of found) {
+            const isFromRight = level % 2 === 1;
+            const add = (from, to, box) => runs.push({ start: from, end: to, isFromRight, ...box });
+            const tab = bytes.indexOf(TAB, start);
+            if (tab < 0 || tab >= end) {
+                add(start, end, { left: left / UNITS, width: (right - left) / UNITS });
+                continue;
+            }
+            for (let from = start; from < end;) {
+                const next = bytes.indexOf(TAB, from);
+                const to = next === from ? from + 1 : next < 0 || next > end ? end : next;
+                add(from, to, this.boxes(row, from, to)[0]);
+                from = to;
+            }
+        }
+        return runs.sort((one, other) => one.left - other.left);
+    }
+
+    // What a page paints of each run: the pieces are cut where it ends, and go as in the text.
+    runsPainted(row, runs, pieces, ends) {
+        const { memory, frame } = this;
+        const text = frame.text + row.text;
+        const cut = new Map();
+        let at = 0;
+        for (const run of runs.toSorted((one, other) => one.start - other.start)) {
+            const inside = [];
+            cut.set(run, inside);
+            for (; at < pieces.length; at += 1) {
+                const start = at === 0 ? 0 : ends[at - 1];
+                const from = Math.max(run.start, start);
+                const to = Math.min(run.end, ends[at]);
+                // One without letters goes with what is before it.
+                if (to > from || start === ends[at]) {
+                    inside.push({ ...pieces[at], text: memory.text(text + from, to - from) });
+                }
+                if (ends[at] > run.end) break;
+            }
+        }
+        return runs.map((run) => {
+            const { left, width, isFromRight } = run;
+            return { left, width, isFromRight, pieces: cut.get(run) };
+        });
+    }
+
+    // The side where the letter at a byte starts in a row in two directions, or where the row ends.
+    edge(row, runs, byte) {
+        if (runs.length === 0) return row.startWidth / UNITS;
+        if (byte >= row.bytes) {
+            const last = runs.find(({ end }) => end === row.bytes);
+            return last.isFromRight ? last.left : last.left + last.width;
+        }
+        const run = runs.find(({ start, end }) => start <= byte && byte < end);
+        const [box] = this.boxes(row, byte, run.end);
+        return run.isFromRight ? box.left + box.width : box.left;
+    }
+
+    // Where some bytes of any row are: one place, or more in a row in two directions.
+    parts(row, inside, { start, end }) {
+        if (inside.runs === null) {
+            const left = this.left(row, inside, start);
+            return [{ left, width: this.left(row, inside, end) - left }];
+        }
+        const boxes = start < end ? this.boxes(row, start, end) : [];
+        return boxes.length > 0 ? boxes : [{ left: this.edge(row, inside.runs, start), width: 0 }];
+    }
+
     decorations(row, inside) {
         const { memory, frame } = this;
         const struct = "blk_row_decoration";
@@ -908,24 +1016,26 @@ class FrameReader {
         const paints = memory.names("BLK_PAINT_");
         return memory.readAll(struct, at, row.decorationsCount)
             .filter(({ rowFlags }) => (rowFlags & BLK_ROW_IS_HIDDEN) === 0)
-            .map(({ range, decoration }) => {
-                const left = this.left(row, inside, range.start);
-                return {
+            .flatMap(({ range, decoration }) => {
+                const isWholeLine = (decoration.flags & BLK_DECORATION_WHOLE_LINE) !== 0;
+                const parts = isWholeLine && inside.runs !== null
+                    ? [{ left: 0, width: row.width / UNITS }] : this.parts(row, inside, range);
+                return parts.map(({ left, width }) => ({
                     look: this.names[decoration.look] ?? "",
                     left,
-                    width: this.left(row, inside, range.end) - left,
-                    isWholeLine: (decoration.flags & BLK_DECORATION_WHOLE_LINE) !== 0,
+                    width,
+                    isWholeLine,
                     paint: [...paints].filter(([, bit]) => decoration.paint & bit)
                         .map(([name]) => name),
                     lane: decoration.lane,
-                };
+                }));
             });
     }
 
     row(row, { content }) {
         const { memory } = this;
-        const { BLK_FRAME_ROW_IS_LAST, BLK_FRAME_ROW_IS_CUT, BLK_FRAME_ROW_IS_LATE } =
-            memory.constants;
+        const { BLK_FRAME_ROW_IS_LAST, BLK_FRAME_ROW_IS_CUT, BLK_FRAME_ROW_IS_LATE,
+            BLK_FRAME_ROW_FROM_RIGHT } = memory.constants;
         const fold = row.rowInLine === 0 ? memory.exports.web_editor_fold_of(this.editor, row.line)
             : 0;
         return {
@@ -939,6 +1049,7 @@ class FrameReader {
             isLast: (row.flags & BLK_FRAME_ROW_IS_LAST) !== 0,
             isCut: (row.flags & BLK_FRAME_ROW_IS_CUT) !== 0,
             isLate: (row.flags & BLK_FRAME_ROW_IS_LATE) !== 0,
+            isFromRight: (row.flags & BLK_FRAME_ROW_FROM_RIGHT) !== 0,
             fold: [null, "open", "folded"][fold],
             content,
         };
@@ -999,16 +1110,20 @@ class FrameReader {
         const { memory, frame } = this;
         const list = memory.readAll(
             "blk_frame_selection", frame.selections, frame.selectionsCount);
-        return list.map(({ selection, row, range, rowFlags }) => {
-            const left = this.left(rows[row], insides[row], range.start);
-            return {
-                row,
-                left,
-                width: this.left(rows[row], insides[row], range.end) - left,
-                isMain: selection === 0,
-                // It goes on in the next row, so the line break is selected too.
-                goesOn: (rowFlags & memory.constants.BLK_ROW_ENDS) === 0,
-            };
+        return list.flatMap(({ selection, row, range, rowFlags }) => {
+            const isMain = selection === 0;
+            // It goes on in the next row, so the line break is selected too.
+            const goesOn = (rowFlags & memory.constants.BLK_ROW_ENDS) === 0;
+            const inside = insides[row];
+            const parts = this.parts(rows[row], inside, range)
+                .map((part) => ({ row, ...part, isMain, goesOn }));
+            if (inside.runs === null || !goesOn) return parts;
+            // The letter at the side of the row may be another one, so the line break is apart.
+            const { startWidth, width, flags } = rows[row];
+            const isFromRight = (flags & memory.constants.BLK_FRAME_ROW_FROM_RIGHT) !== 0;
+            const left = (isFromRight ? startWidth : width) / UNITS;
+            return [...parts.filter((part) => part.width > 0).map((part) =>
+                ({ ...part, goesOn: false })), { row, left, width: 0, isMain, goesOn }];
         });
     }
 
@@ -1016,8 +1131,21 @@ class FrameReader {
         const { memory, frame } = this;
         return memory.readAll("blk_frame_cursor", frame.cursors, frame.cursorsCount)
             .map(({ selection, row, at }) => ({
-                row, left: this.left(rows[row], insides[row], at), isMain: selection === 0,
+                row, left: this.cursor(rows[row], insides[row], at, selection),
+                isMain: selection === 0,
             }));
+    }
+
+    // Where two runs meet there are two places for a cursor, and the core says which one. At a side
+    // of a row it would speak of the row beside.
+    cursor(row, inside, at, selection) {
+        if (inside.runs === null) return this.left(row, inside, at);
+        if (at === 0 || at >= row.bytes) return this.edge(row, inside.runs, at);
+        this.places ??= this.askSelections();
+        const { exports } = this.memory;
+        const box = exports.web_editor_box(this.editor, this.places[selection].cursor, 0) >>> 0;
+        return box === 0 ? this.edge(row, inside.runs, at)
+            : this.memory.field("blk_view_box", box, "left");
     }
 
     guides(rows) {

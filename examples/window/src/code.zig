@@ -634,7 +634,7 @@ pub const Code = struct {
             for (frame.rows[0..frame.rows_count], 0..) |*one, index| {
                 if (one.row < start or one.row != next or one.row >= range.end) continue;
                 row.index = @intCast(index);
-                row.letters = model.letters_of(one.*) orelse break;
+                row.put_letters(model.letters_of(one.*) orelse break);
                 try row.add(builder, rows_key + one.row);
                 next += 1;
             }
@@ -661,7 +661,7 @@ pub const Code = struct {
     fn caret_of_vim(code: *const Code) ?Caret {
         const vim = code.data.vim orelse return null;
         const now = vim.state(code.data.model) orelse return null;
-        return .{ .box = code.data.model.box_of(now.cursor), .shape = now.cursor_shape, .mode = now.mode };
+        return .{ .place = now.cursor, .box = code.data.model.box_of(now.cursor), .shape = now.cursor_shape, .mode = now.mode };
     }
 
     /// What the search of Vim found in some rows.
@@ -669,8 +669,12 @@ pub const Code = struct {
         const vim = code.data.vim orelse return &.{};
         const model = code.data.model;
         if (first >= end) return &.{};
-        const place_first = model.hit(0, @floatFromInt(first * row_height)).place;
-        const place_last = model.hit(@floatFromInt(model.view_settings().width), @floatFromInt((end - 1) * row_height)).place;
+        // A row from right to left starts at the other side.
+        const side: f32 = @floatFromInt(model.view_settings().width);
+        const top: f64 = @floatFromInt(first * row_height);
+        const bottom: f64 = @floatFromInt((end - 1) * row_height);
+        const place_first = @min(model.hit(0, top).place, model.hit(side, top).place);
+        const place_last = @max(model.hit(0, bottom).place, model.hit(side, bottom).place);
         var found_room: [vim_zig.matches_max]c.blk_vim_match = undefined;
         var count: usize = 0;
         for (vim.matches(model, place_first, place_last + 1, &found_room)) |one| {
@@ -678,6 +682,8 @@ pub const Code = struct {
             const from = model.box_of(one.start);
             const to = model.box_of(one.end);
             room[count] = .{
+                .start = one.start,
+                .end = one.end,
                 .row_first = from.row,
                 .row_last = to.row,
                 .left = @floatFromInt(from.left),
@@ -701,7 +707,7 @@ pub const Code = struct {
             index -= 1;
             const one = frame.rows[index];
             row.index = index;
-            row.letters = model.sticky_letters_of(one) orelse return;
+            row.put_letters(model.sticky_letters_of(one) orelse return);
             const y: f32 = @floatFromInt(@as(i64, @intCast(one.top)) - @as(i64, @intCast(frame.scroll_top)));
             try builder.open(.{
                 .key = sticky_key + one.line,
@@ -752,12 +758,14 @@ pub const Code = struct {
 
     fn add_guess_text(code: *const Code, builder: *gpuzi.Builder, shown: *const c.blk_next_edit_shown, box: *const c.blk_next_edit_box, y: f32) !void {
         const model = code.data.model;
-        var room: [guess_bytes_max]u8 = undefined;
-        if (box.text_bytes > room.len) return;
-        const bytes = room[0..box.text_bytes];
+        var room: [from_right.len + guess_bytes_max]u8 = undefined;
+        if (box.text_bytes > guess_bytes_max) return;
+        @memcpy(room[0..from_right.len], from_right);
+        const bytes = room[from_right.len..][0..box.text_bytes];
+        const is_to_left = box.kind == c.BLK_BOX_TEXT_FROM_RIGHT or box.kind == c.BLK_BOX_TEXT_OLD_FROM_RIGHT;
         var parts: [parts_max]gpuzi.Text.Part = undefined;
         var count: usize = 0;
-        if (box.kind == c.BLK_BOX_TEXT) {
+        if (box.kind == c.BLK_BOX_TEXT or box.kind == c.BLK_BOX_TEXT_FROM_RIGHT) {
             @memcpy(bytes, shown.text[box.text..][0..box.text_bytes]);
             var start: u32 = 0;
             const colours = if (box.colours_count > 0) shown.colours[box.colours_first..][0..box.colours_count] else &.{};
@@ -775,6 +783,14 @@ pub const Code = struct {
             if (c.blk_text_read(text, box.text, bytes.ptr, bytes.len, &read) != c.BLK_OK) return;
             // It may be a blank.
             std.mem.replaceScalar(u8, bytes, '\t', ' ');
+        }
+        if (is_to_left) {
+            for (parts[0..count]) |*part| {
+                part.start += from_right.len;
+                part.end += from_right.len;
+            }
+            const corner: [2]f32 = .{ gutter + @as(f32, @floatFromInt(box.left)), y };
+            return add_text_to_left(builder, corner, @floatFromInt(box.width), room[0 .. from_right.len + bytes.len], parts[0..count]);
         }
         try builder.leaf(.{
             .style = .{ .position = .absolute, .inset = .{
@@ -802,9 +818,12 @@ pub const Code = struct {
             c.BLK_BOX_NEW => try builder.leaf(.{ .fill = look.new_color, .radius = 3, .style = place }),
             c.BLK_BOX_NEW_LETTERS => try builder.leaf(.{ .fill = look.new_letters_color, .style = place }),
             c.BLK_BOX_COVER => try builder.leaf(.{ .fill = look.base, .style = place }),
-            c.BLK_BOX_ARROW => try builder.leaf(.{
+            c.BLK_BOX_ARROW, c.BLK_BOX_ARROW_FROM_RIGHT => try builder.leaf(.{
                 .style = place,
-                .text = .{ .bytes = "→", .style = text_style(look.accent) },
+                .text = .{
+                    .bytes = if (box.kind == c.BLK_BOX_ARROW) "→" else "←",
+                    .style = text_style(look.accent),
+                },
             }),
             c.BLK_BOX_FAR => try builder.leaf(.{
                 .fill = look.panel,
@@ -911,7 +930,15 @@ pub const Code = struct {
 };
 
 /// The cursor of Vim, which may be over a letter.
-const Caret = struct { box: c.blk_view_box, shape: u32, mode: u32 };
+const Caret = struct { place: u64, box: c.blk_view_box, shape: u32, mode: u32 };
+
+/// What goes before letters that the view put from right to left. A text of gpuzi has no direction: it
+/// looks for its first strong letter, so a bracket alone would go to the right, and its own side would
+/// be painted. A mark that goes to the left, and an order to do the same with all that comes after it,
+/// say it. Nobody sees them.
+const from_right = "\u{200F}\u{202E}";
+/// Bytes of letters that are joined, as the ones of a word in Arabic.
+const joined_max = 256;
 
 /// A row of a frame. Letters of ASCII go together in one text, and each other one has its own place.
 const Row = struct {
@@ -920,6 +947,8 @@ const Row = struct {
     letter: f32,
     index: u32 = 0,
     letters: []const c.blk_row_letter = &.{},
+    /// In the order of the text. None in a row whose letters all go to the right.
+    runs: []const c.blk_row_run = &.{},
     guides: []const c.blk_guide = &.{},
     /// Null for a line that stays at the top.
     context: ?*const gpuzi.Context(Code) = null,
@@ -931,6 +960,19 @@ const Row = struct {
 
     fn own(row: *const Row) c.blk_frame_row {
         return row.frame.rows[row.index];
+    }
+
+    fn put_letters(row: *Row, kept: anytype) void {
+        row.letters = kept.room.items;
+        row.runs = kept.runs.items;
+    }
+
+    fn is_ordered(row: *const Row) bool {
+        return row.own().flags & c.BLK_FRAME_ROW_IS_ORDERED != 0;
+    }
+
+    fn is_from_right(row: *const Row) bool {
+        return row.own().flags & c.BLK_FRAME_ROW_FROM_RIGHT != 0;
     }
 
     fn text(row: *const Row) []const u8 {
@@ -979,6 +1021,17 @@ const Row = struct {
         for (row.marks) |mark| {
             const number = row.own().row;
             if (number < mark.row_first or number > mark.row_last) continue;
+            if (row.is_ordered()) {
+                const start = row.model.row_start(row.own());
+                const from = @min(mark.start -| start, row.own().bytes);
+                const to = @min(mark.end -| start, row.own().bytes);
+                var places = row.places_of(@intCast(from), @intCast(to));
+                const color = if (mark.is_current) look.current_color else look.match_color;
+                while (places.next()) |one| {
+                    if (one[1] > one[0]) try add_box(builder, one[0], one[1] - one[0], color);
+                }
+                continue;
+            }
             const start = if (number == mark.row_first) mark.left else Model.pixels(row.own().start_width);
             const end = if (number == mark.row_last) mark.right else Model.pixels(row.own().width);
             const color = if (mark.is_current) look.current_color else look.match_color;
@@ -989,8 +1042,19 @@ const Row = struct {
     fn add_caret(row: *const Row, builder: *gpuzi.Builder) !void {
         const caret = row.caret orelse return;
         if (caret.box.row != row.own().row or row.context == null) return;
-        const left: f32 = @floatFromInt(caret.box.left);
-        const width = row.width_at(left);
+        var left: f32 = @floatFromInt(caret.box.left);
+        var width = row.width_at(left);
+        if (row.is_ordered()) {
+            const at: u32 = @intCast(@min(caret.place -| row.model.row_start(row.own()), row.own().bytes));
+            const is_bar = caret.shape == c.BLK_VIM_CURSOR_BAR;
+            width = row.letter;
+            // One as wide as a letter goes over it, and not from the side where it starts.
+            if (is_bar) left = row.caret_x(at) else if (at < row.own().bytes) {
+                const over = row.letters[row.letter_at(at)];
+                left = Model.pixels(over.left);
+                width = @max(Model.pixels(over.right) - left, row.letter / 2);
+            } else if (row.is_from_right()) left -= width;
+        }
         switch (caret.shape) {
             c.BLK_VIM_CURSOR_BAR => if (row.composed == null) try add_box(builder, left, 2, look.caret_color),
             c.BLK_VIM_CURSOR_BLOCK => try add_box(builder, left, width, look.caret_block_color),
@@ -1018,18 +1082,20 @@ const Row = struct {
             const start = at;
             while (at < letters.len and guess_zig.is_of_name(letters[at])) at += 1;
             if (start == at) return;
-            const left = row.x_of(start);
-            const x: u32 = @intFromFloat(left);
-            try builder.leaf(.{
-                .key = name_key | @as(u64, row.own().row) << 24 | (x & 0xFF_FFFF),
-                .keys = &.{ .on_hover = context.on_hover(.over_word, x) },
-                .style = .{
-                    .position = .absolute,
-                    .inset = .{ .left = .{ .points = gutter + left }, .top = .{ .points = 0 } },
-                    .width = .{ .points = row.x_of(at) - left },
-                    .height = .{ .points = row_height },
-                },
-            });
+            var places = row.places_of(start, at);
+            while (places.next()) |one| {
+                const x: u32 = @intFromFloat(one[0]);
+                try builder.leaf(.{
+                    .key = name_key | @as(u64, row.own().row) << 24 | (x & 0xFF_FFFF),
+                    .keys = &.{ .on_hover = context.on_hover(.over_word, x) },
+                    .style = .{
+                        .position = .absolute,
+                        .inset = .{ .left = .{ .points = gutter + one[0] }, .top = .{ .points = 0 } },
+                        .width = .{ .points = one[1] - one[0] },
+                        .height = .{ .points = row_height },
+                    },
+                });
+            }
         }
     }
 
@@ -1057,11 +1123,18 @@ const Row = struct {
     fn add_selections(row: *const Row, builder: *gpuzi.Builder) !void {
         for (row.frame.selections[0..row.frame.selections_count]) |one| {
             if (one.row != row.index) continue;
-            const start = row.x_of(one.range.start);
-            var end = row.x_of(one.range.end);
-            // The line break is selected too.
-            if (one.row_flags & c.BLK_ROW_ENDS == 0) end += row.letter;
-            if (end > start) try add_box(builder, start, end - start, look.selection_color);
+            // The line break is selected too, which is where the line ends.
+            const more = if (one.row_flags & c.BLK_ROW_ENDS == 0) row.letter else 0;
+            const is_apart = row.is_ordered();
+            var places = row.places_of(one.range.start, one.range.end);
+            while (places.next()) |place| {
+                const end = if (is_apart) place[1] else place[1] + more;
+                if (end > place[0]) try add_box(builder, place[0], end - place[0], look.selection_color);
+            }
+            if (!is_apart or more == 0) continue;
+            const own_row = row.own();
+            const x = if (row.is_from_right()) Model.pixels(own_row.start_width) - more else Model.pixels(own_row.width);
+            try add_box(builder, x, more, look.selection_color);
         }
     }
 
@@ -1077,9 +1150,10 @@ const Row = struct {
                 model_zig.look_match => look.pair_color,
                 else => continue,
             };
-            const start = row.x_of(one.range.start);
-            const end = row.x_of(one.range.end);
-            if (end > start) try add_box(builder, start, end - start, color);
+            var places = row.places_of(one.range.start, one.range.end);
+            while (places.next()) |place| {
+                if (place[1] > place[0]) try add_box(builder, place[0], place[1] - place[0], color);
+            }
         }
     }
 
@@ -1093,30 +1167,83 @@ const Row = struct {
                 help_zig.look_warning => look.warning_color,
                 else => continue,
             };
-            const start = row.x_of(one.range.start);
-            const width = @max(row.x_of(one.range.end) - start, row.letter / 2);
-            try builder.leaf(.{ .fill = color, .style = .{
+            var places = row.places_of(one.range.start, one.range.end);
+            while (places.next()) |place| try builder.leaf(.{ .fill = color, .style = .{
                 .position = .absolute,
-                .inset = .{ .left = .{ .points = gutter + start }, .top = .{ .points = row_height - 3 } },
-                .width = .{ .points = width },
+                .inset = .{ .left = .{ .points = gutter + place[0] }, .top = .{ .points = row_height - 3 } },
+                .width = .{ .points = @max(place[1] - place[0], row.letter / 2) },
                 .height = .{ .points = 2 },
             } });
         }
     }
 
     fn add_letters(row: *const Row, builder: *gpuzi.Builder) !void {
-        const letters = row.text();
         var piece: u32 = 0;
-        var run_start: u32 = 0;
+        if (row.runs.len == 0) return row.add_to_right(builder, 0, row.own().bytes, &piece);
+        for (row.runs) |run| {
+            const range = run.range;
+            if (run.level % 2 == 0) {
+                try row.add_to_right(builder, range.start, range.end, &piece);
+            } else try row.add_to_left(builder, range.start, range.end, &piece);
+        }
+    }
+
+    /// Each letter has its own place here too, but the ones that change beside others: a word of them
+    /// goes whole to the font, against the side where it starts.
+    fn add_to_left(row: *const Row, builder: *gpuzi.Builder, start: u32, stop: u32, piece: *u32) !void {
+        const letters = row.text();
+        var parts: [parts_max]gpuzi.Text.Part = undefined;
+        var room: [from_right.len + joined_max]u8 = undefined;
+        @memcpy(room[0..from_right.len], from_right);
+        const hole = row.room_at();
+        var at = start;
+        while (at < stop) {
+            const first = at;
+            at = row.letter_end(at);
+            while (at < stop and at != hole and changes_beside(letters[first..]) and changes_beside(letters[at..])) {
+                const next = row.letter_end(at);
+                if (next - first > joined_max) break;
+                at = next;
+            }
+            if (at - first > joined_max or letters[first] == '\t' or letters[first] == ' ') continue;
+            var places = row.places_of(first, at);
+            const place = places.next() orelse continue;
+            const count = row.parts_of(first, at, piece, &parts);
+            for (parts[0..count]) |*part| {
+                part.start += from_right.len;
+                part.end += from_right.len;
+            }
+            @memcpy(room[from_right.len..][0 .. at - first], letters[first..at]);
+            try add_text_to_left(builder, .{ gutter + place[0], 0 }, place[1] - place[0], room[0 .. from_right.len + at - first], parts[0..count]);
+        }
+    }
+
+    /// Whether a text starts with a letter that has another form beside others, as in Arabic.
+    fn changes_beside(letters: []const u8) bool {
+        const size = std.unicode.utf8ByteSequenceLength(letters[0]) catch return false;
+        if (size > letters.len) return false;
+        return switch (std.unicode.utf8Decode(letters[0..size]) catch return false) {
+            // Arabic, Syriac, N'Ko, Mandaic and the rest of Arabic, without the signs and the digits.
+            0x620...0x65F, 0x66E...0x6D3, 0x6D5...0x6EF, 0x6FA...0x6FF => true,
+            0x710...0x77F, 0x7CA...0x7F5, 0x840...0x85B, 0x860...0x8FF => true,
+            0xFB50...0xFDFF, 0xFE70...0xFEFC, 0x200D => true,
+            else => false,
+        };
+    }
+
+    fn add_to_right(row: *const Row, builder: *gpuzi.Builder, start: u32, stop: u32, piece: *u32) !void {
+        const letters = row.text();
+        var run_start = start;
         var parts: [parts_max]gpuzi.Text.Part = undefined;
         const room = row.room_at();
-        while (run_start < letters.len) {
+        while (run_start < stop) {
             var end = run_start;
-            while (end < letters.len and is_plain(letters, end) and (end != room or end == run_start)) end += 1;
+            while (end < stop and is_plain(letters, end) and (end != room or end == run_start)) end += 1;
             // A tab, or a letter with all that is joined to it.
             if (end == run_start) end = row.letter_end(end);
             if (letters[run_start] != '\t') {
-                try row.add_run(builder, row.x_of(run_start), run_start, end, &piece, &parts);
+                const count = row.parts_of(run_start, end, piece, &parts);
+                try add_text(builder, gutter + row.x_of(run_start), letters[run_start..end], parts[0..count], ink);
             }
             run_start = end;
         }
@@ -1132,16 +1259,9 @@ const Row = struct {
         return row.letters[row.letter_at(at)].range.end;
     }
 
-    fn add_run(
-        row: *const Row,
-        builder: *gpuzi.Builder,
-        x: f32,
-        start: u32,
-        end: u32,
-        piece: *u32,
-        room: *[parts_max]gpuzi.Text.Part,
-    ) !void {
-        if (start == end) return;
+    /// The colours of some letters. The ones of a row are asked for in the order of the text.
+    fn parts_of(row: *const Row, start: u32, end: u32, piece: *u32, room: *[parts_max]gpuzi.Text.Part) usize {
+        std.debug.assert(start < end);
         const pieces = row.frame.pieces[row.own().pieces..][0..row.own().pieces_count];
         var count: usize = 0;
         while (piece.* < pieces.len and count < room.len) {
@@ -1168,7 +1288,7 @@ const Row = struct {
             if (one.range.end > end) break;
             piece.* += 1;
         }
-        try add_text(builder, gutter + x, row.text()[start..end], room[0..count], ink);
+        return count;
     }
 
     fn color_of(row: *const Row, piece: c.blk_row_piece) gpuzi.Color {
@@ -1192,8 +1312,61 @@ const Row = struct {
         return null;
     }
 
+    /// The places of some letters: more than one if they go to both sides.
+    const Places = struct {
+        letters: []const c.blk_row_letter,
+        at: usize = 0,
+        end: u32,
+        /// In a row whose letters all go to the right.
+        whole: ?[2]f32 = null,
+
+        fn next(places: *Places) ?[2]f32 {
+            if (places.whole) |whole| {
+                places.whole = null;
+                return whole;
+            }
+            if (places.at >= places.letters.len or places.letters[places.at].range.start >= places.end) return null;
+            var left = places.letters[places.at].left;
+            var right = places.letters[places.at].right;
+            places.at += 1;
+            while (places.at < places.letters.len) : (places.at += 1) {
+                const one = places.letters[places.at];
+                if (one.range.start >= places.end) break;
+                if (one.left == right) right = one.right else if (one.right == left) left = one.left else break;
+            }
+            return .{ Model.pixels(left), Model.pixels(right) };
+        }
+    };
+
+    fn places_of(row: *const Row, start: u32, end: u32) Places {
+        if (!row.is_ordered()) return .{ .letters = &.{}, .end = end, .whole = .{ row.x_of(start), row.x_of(end) } };
+        if (start >= end or start >= row.own().bytes) {
+            const x = row.caret_in_order(@min(start, row.own().bytes));
+            return .{ .letters = &.{}, .end = end, .whole = .{ x, x } };
+        }
+        return .{ .letters = row.letters, .at = row.letter_at(start), .end = end };
+    }
+
+    /// Where a cursor is in a row that goes to both sides. Where they meet only the view knows it. At a
+    /// side of the row it would speak of the row beside.
+    fn caret_in_order(row: *const Row, at: u32) f32 {
+        const own_row = row.own();
+        const side = Model.pixels(own_row.width);
+        var x = side;
+        if (row.runs.len > 0 and at > 0 and at < own_row.bytes) {
+            x = @floatFromInt(row.model.box_of(row.model.row_start(own_row) + at).left);
+        } else if (row.runs.len > 0) {
+            const is_start = at == 0;
+            const run = row.runs[if (is_start) 0 else row.runs.len - 1];
+            x = Model.pixels(if ((run.level % 2 == 1) == is_start) run.right else run.left);
+        }
+        // The start of a line from right to left is the side of the window, where it would not be seen.
+        return if (row.is_from_right() and x >= side) side - 2 else x;
+    }
+
     /// Where a cursor is: before that room, and not after it.
     fn caret_x(row: *const Row, at: u32) f32 {
+        if (row.is_ordered()) return row.caret_in_order(at);
         if (row.room_at() != at) return row.x_of(at);
         for (row.letters) |one| if (one.range.start == at) return Model.pixels(one.left);
         return row.x_of(at);
@@ -1222,6 +1395,24 @@ fn add_text(
     try builder.leaf(.{
         .style = .{ .position = .absolute, .inset = .{ .left = .{ .points = x } } },
         .text = .{ .bytes = bytes, .style = text_style(color), .parts = parts },
+    });
+}
+
+/// Letters that start with `from_right`, in a place that they may not fill.
+fn add_text_to_left(
+    builder: *gpuzi.Builder,
+    corner: [2]f32,
+    width: f32,
+    bytes: []const u8,
+    parts: []const gpuzi.Text.Part,
+) !void {
+    try builder.leaf(.{
+        .style = .{
+            .position = .absolute,
+            .inset = .{ .left = .{ .points = corner[0] }, .top = .{ .points = corner[1] } },
+            .width = .{ .points = width },
+        },
+        .text = .{ .bytes = bytes, .style = text_style(ink), .parts = parts },
     });
 }
 

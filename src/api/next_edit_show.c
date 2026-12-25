@@ -47,6 +47,8 @@ _Static_assert((uint32_t)BK_EDIT_LOOK_LABEL + 1U == BLK_WAY_LABEL, "in the same 
 _Static_assert((uint32_t)BK_EDIT_BOX_OLD == BLK_BOX_OLD, "in the same order");
 _Static_assert((uint32_t)BK_EDIT_BOX_TEXT == BLK_BOX_TEXT, "in the same order");
 _Static_assert((uint32_t)BK_EDIT_BOX_FAR == BLK_BOX_FAR, "in the same order");
+_Static_assert((uint32_t)BK_EDIT_BOX_TEXT_FROM_RIGHT == BLK_BOX_TEXT_FROM_RIGHT, "the same");
+_Static_assert((uint32_t)BK_EDIT_BOX_ARROW_FROM_RIGHT == BLK_BOX_ARROW_FROM_RIGHT, "the same");
 
 // What a call of `blk_next_edit_show` goes on with.
 typedef struct next_showing {
@@ -257,7 +259,8 @@ static blk_next_edit_shown shown_of(next_showing *self, bk_edit_look look) {
     BK_ASSERT(boxes->count <= boxes->max);
     for (uint32_t index = 0; index < boxes->count && self->has_lines; index += 1) {
         bk_edit_box *box = &boxes->boxes[index];
-        if (box->kind != BLK_BOX_TEXT || box->text_bytes == 0) continue;
+        const bool is_new = box->kind == BLK_BOX_TEXT || box->kind == BLK_BOX_TEXT_FROM_RIGHT;
+        if (!is_new || box->text_bytes == 0) continue;
         const bk_edit_span found = bk_edit_colours_get(
             &show->colours, &show->lines, box->text, box->text + box->text_bytes);
         box->colours_first = found.start;
@@ -290,6 +293,7 @@ static bool show_run(next_showing *self, bool is_mark, bk_edit_look *look) {
     while (bk_projection_is_moving(projection, &settling)) {
         bk_edit_boxes_clear(&self->show->boxes);
         self->screen = show_screen(self->inside);
+        self->measure.order = bk_api_view_order(self->inside);
         *look = show_edit(self, is_mark);
         self->side = show_side(self);
         const bool goes_far = (self->flags & BLK_SHOW_NOT_FAR) == 0 && !self->is_jumped;
@@ -341,7 +345,8 @@ static void showing_open(next_showing *self) {
     self->question = (bk_edit_boxes_question){.edit = &self->edit,
         .screen = &self->screen,
         .narrow = bk_pixels_of(view->settings.narrow, view->settings.units),
-        .tab = editor->settings.tab_size};
+        .tab = editor->settings.tab_size,
+        .colours = &self->show->colours};
 }
 
 blk_result blk_next_edit_show(

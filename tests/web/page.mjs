@@ -204,6 +204,85 @@ async function finds() {
     await until(`document.getElementById("find").hidden`, true);
 }
 
+// Where the browser painted each letter of a row, from the left: the letter and its pixel.
+async function lettersOf(row) {
+    return evaluate(`(() => {
+        const texts = document.createTreeWalker(document.querySelectorAll("#rows .row")[${row}],
+            NodeFilter.SHOW_TEXT);
+        const start = document.getElementById("code").getBoundingClientRect().left;
+        const range = document.createRange();
+        const all = [];
+        while (texts.nextNode()) {
+            const { data } = texts.currentNode;
+            for (let at = 0; at < data.length; at += 1) {
+                range.setStart(texts.currentNode, at);
+                range.setEnd(texts.currentNode, at + 1);
+                const { left, width } = range.getBoundingClientRect();
+                all.push([data[at], left - start, width]);
+            }
+        }
+        return all.sort((one, other) => one[1] - other[1]);
+    })()`);
+}
+
+// A tab is as wide on the screen as for the cursor.
+async function tabs() {
+    await choose(`["a {\\n\\tb\\n\\tc\\n}"]`, "tabs.c");
+    await until(`${ROWS}[1]`, "\tb");
+    const [, [letter, left]] = await lettersOf(1);
+    await key("ArrowDown");
+    await key("End");
+    await until(`document.getElementById("state").textContent`, "Line 2, column 3");
+    const cursor = await evaluate(`parseFloat(document.querySelector(".cursor").style.left)`);
+    const [, [, , width]] = await lettersOf(1);
+    assert.equal(letter, "b");
+    assert.ok(Math.abs(cursor - left - width) < 1, `${letter} is at ${left}, not at ${cursor}`);
+}
+
+// Hebrew: the browser puts its letters where the core says, and the mouse and the cursor go there.
+async function ordered() {
+    await choose(`["say שלום (3) now\\nab\\nאב"]`, "hebrew.txt");
+    await until(`${ROWS}.length`, 3);
+    const letters = await lettersOf(0);
+    assert.equal(letters.map(([letter]) => letter).join(""), "say )3( םולש now");
+    assert.equal(await evaluate(`document.querySelectorAll("#rows .run").length`), 6);
+    const places = await evaluate(`[...document.querySelectorAll("#rows .row")[0].children].map(
+        (run) => [parseFloat(run.style.left), parseFloat(run.style.width)])`);
+    const letterWidth = places[0][1] / 4;
+    letters.forEach(([letter, left], column) => assert.ok(
+        Math.abs(left - column * letterWidth) < letterWidth / 4, `${letter} is at ${left}`));
+    // The third line goes from right to left, against its side.
+    const [, [, last, one]] = await lettersOf(2);
+    const right = await evaluate(`document.getElementById("code").clientWidth`);
+    assert.ok(right - last - one < 2 * letterWidth, `${last} of ${right}`);
+
+    // The cursor at its start is still inside of the page.
+    await key("End", { ctrl: true });
+    await key("Home");
+    await until(`(() => {
+        const cursor = document.querySelector(".cursor").getBoundingClientRect();
+        const code = document.getElementById("code").getBoundingClientRect();
+        return Math.round(code.right - cursor.right);
+    })()`, 0);
+
+    // A click in the right half of the first letter of the word is the place before it.
+    const at = await evaluate(`(() => {
+        const box = document.querySelectorAll("#rows .run")[3].getBoundingClientRect();
+        return { x: box.right - 2, y: box.top + 10 };
+    })()`);
+    await mouse("mousePressed", at);
+    await mouse("mouseReleased", at);
+    await until(`document.getElementById("state").textContent`, "Line 1, column 5");
+    await key("ArrowRight");
+    await key("ArrowRight", { shift: true });
+    await until(`document.querySelectorAll(".selection").length`, 1);
+    await write("x");
+    // The runs from the left, and the letters of each one as they are in the text.
+    await until(`${ROWS}[0]`, "say שx)3ום ( now");
+    await key("z", { ctrl: true });
+    await until(`${ROWS}[0]`, "say )3שלום ( now");
+}
+
 // Gives a file as if somebody chose it. `content` is code, for the parts of a `File`.
 async function choose(content, name) {
     await evaluate(`(() => {
@@ -312,7 +391,7 @@ try {
     await send("Emulation.setDeviceMetricsOverride",
         { width: 900, height: 500, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-    for (const step of [edits, composes, clicks, finds, asks, opens, waits, saves]) {
+    for (const step of [edits, composes, clicks, finds, asks, tabs, ordered, opens, waits, saves]) {
         await step();
         console.log(step.name);
     }

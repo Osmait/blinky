@@ -510,6 +510,7 @@ static void bench_clicks(bench *self) {
     report_times(&self->about, "a click to its place");
 }
 
+// Also without memory for it, and then it says nothing: what comes later is the same work.
 static void bench_orders(bench *self) {
     const uint32_t samples = samples_of(self, SAMPLES);
     uint32_t count = 0;
@@ -521,9 +522,10 @@ static void bench_orders(bench *self) {
         bool is_rough = false;
         const uint64_t start = report_now();
         const bool is_ordered = core_row_order(self, &row, &is_rough);
-        report_add(report_now() - start);
+        if (self->is_ordered) report_add(report_now() - start);
         count += is_ordered ? 1U : 0U;
     }
+    if (!self->is_ordered) return;
     report_times(&self->about, "the runs of a row");
     report_value(&self->about, "rows with runs, of 100", 100.0 * count / samples);
 }
@@ -805,7 +807,7 @@ int main(int argc, char **argv) {
     bench_moves(&self);
     bench_clicks(&self);
     bench_scroll(&self);
-    if (self.is_ordered) bench_orders(&self);
+    bench_orders(&self);
     bench_everything(&self);
     if (self.is_one_line) bench_zones(&self);
     // Opening the view again leaves the hints, the zones and the hidden lines out.

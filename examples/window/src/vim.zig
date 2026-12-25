@@ -122,7 +122,8 @@ pub fn key_of_order(order: Order, held: Modifiers) ?u32 {
 }
 
 /// Some letters of the text between two places of the screen.
-pub const Mark = struct { row_first: u32, row_last: u32, left: f32, right: f32, is_current: bool };
+/// Where a match is on the screen, and in the text for a row whose letters do not all go to the right.
+pub const Mark = struct { start: u64, end: u64, row_first: u32, row_last: u32, left: f32, right: f32, is_current: bool };
 
 pub const Vim = struct {
     engine: *c.blk_vim,

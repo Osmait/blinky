@@ -115,7 +115,8 @@ uint32_t web_text_save(const blk_text *text, uint32_t newline, uint32_t flags, u
 // Editors -----------------------------------------------------------------------------------------
 
 /// The document lives longer. The result goes to the numbers.
-web_editor *web_editor_open(web_document *document);
+/// With `has_order` it orders the letters of a row, for text from right to left.
+web_editor *web_editor_open(web_document *document, uint32_t has_order);
 void web_editor_close(web_editor *self);
 
 /// To change some fields of what it has, and call the function after it.
@@ -165,6 +166,12 @@ uint32_t web_editor_guides(web_editor *self, uint32_t row_first, uint32_t rows_c
 /// and walks all of it.
 uint32_t web_editor_letters(
     web_editor *self, uint32_t row, uint32_t first, blk_row_letter *letters, uint32_t letters_max);
+/// The runs of a row with letters from right to left, and the boxes of some of its bytes. As the
+/// letters.
+uint32_t web_editor_runs(
+    web_editor *self, uint32_t row, uint32_t first, blk_row_run *runs, uint32_t runs_max);
+uint32_t web_editor_boxes(web_editor *self, uint32_t row, uint32_t start, uint32_t end,
+    blk_row_box *boxes, uint32_t boxes_max);
 /// The name of the type of a token of the last frame. Its bytes go to the numbers.
 const uint8_t *web_editor_type(const web_editor *self, uint32_t type);
 

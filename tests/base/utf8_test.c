@@ -217,6 +217,28 @@ static void plain_letters_end_at_any_other(void) {
     TEST_CHECK(bk_utf8_plain_bytes(NULL, 0, ' ') == 0);
 }
 
+// What Unicode writes from right to left is in these ranges, and so is what turns other letters.
+static bool may_turn(uint32_t point) {
+    return (point >= 0x580U && point < 0x1000U) || (point >= 0x2000U && point < 0x3000U) ||
+           point >= 0xF000U;
+}
+
+static void letters_that_turn_none(void) {
+    uint8_t text[56];
+    for (uint32_t point = 0x20; point < 0x110000U; point += point < 0x3100U ? 1U : 97U) {
+        if (point >= 0xD800U && point < 0xE000U) continue;
+        const uint32_t at = point % 50U;
+        (void)memset(text, 'x', sizeof(text));
+        const uint32_t bytes = bk_utf8_write(point, &text[at]);
+        const uint32_t expected = may_turn(point) ? at : sizeof(text);
+        TEST_CHECK(bk_utf8_forward_bytes(text, sizeof(text)) == expected);
+        const uint32_t cut = at + bytes;
+        TEST_CHECK(bk_utf8_forward_bytes(text, cut) == (may_turn(point) ? at : cut));
+        TEST_CHECK(bk_utf8_forward_bytes(text, at) == at);
+    }
+    TEST_CHECK(bk_utf8_forward_bytes(NULL, 0) == 0);
+}
+
 static void point_of_half_a_letter(void) {
     (void)bk_utf8_point((const uint8_t *)"\x80\x80\x80\x80");
 }
@@ -236,6 +258,7 @@ int main(void) {
         TEST_CASE(a_bad_letter_is_as_long_as_its_good_start),
         TEST_CASE(a_byte_is_found_in_any_place),
         TEST_CASE(plain_letters_end_at_any_other),
+        TEST_CASE(letters_that_turn_none),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

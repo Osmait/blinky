@@ -40,7 +40,12 @@ Versions 0.x may break the API. Each one says how to move to it.
   that there were.
 - Arabic and Hebrew: with `bidi_bytes_max` a view orders the letters of its rows as Unicode says, and the clicks, the
   selections, the arrows and the cursor follow them. [The guide](docs/guide/direction.md) says what an app does. Without it
-  nothing changes.
+  nothing changes. The boxes of a suggested edit follow them too, with three kinds of their own such as
+  `BLK_BOX_TEXT_FROM_RIGHT`.
+- The package for the web has it too: an editor that is opened with `bidi: true` gives `runs` in the rows with such letters,
+  and `direction` says to which side the lines go. `examples/web` paints them, and its tabs are as wide as the ones of the
+  editor.
+- `examples/window` paints Arabic and Hebrew too, in the order that the view says, also in what is selected, found or suggested.
 - **New library**, unstable: `blinky_together`, for several people in one document. It joins what they write, whatever comes
   late or in another order, with undo of only one's own and the cursors of the others. `docs/guide/together.md` shows it. The
   core has the door that it uses: `blk_document_author_set` and `BLK_COMMAND_OF_OTHERS`.

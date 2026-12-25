@@ -272,3 +272,34 @@ uint32_t bk_utf8_plain_bytes(const uint8_t *text, uint32_t size_bytes, uint8_t l
     BK_ASSERT(at <= size_bytes);
     return at;
 }
+
+static bool utf8_may_turn(uint8_t byte) {
+    if (byte < 0xD6U) return false;
+    return byte <= 0xE0U || byte == 0xE2U || byte >= 0xEFU;
+}
+
+static bool utf8_may_any_turn(const uint8_t *text) {
+    BK_ASSERT(text != NULL);
+    const utf8_bytes loaded = utf8_load(text);
+    const utf8_bytes first = (utf8_bytes)((loaded >= utf8_fill(0xD6)) &
+                                          (loaded <= utf8_fill(0xE0)));
+    const utf8_bytes others = (utf8_bytes)((loaded == utf8_fill(0xE2)) |
+                                           (loaded >= utf8_fill(0xEF)));
+    return utf8_is_any(first | others);
+}
+
+uint32_t bk_utf8_forward_bytes(const uint8_t *text, uint32_t size_bytes) {
+    BK_ASSERT(text != NULL || size_bytes == 0);
+    uint32_t at = 0;
+    while (size_bytes - at >= VECTOR_BYTES && !utf8_may_any_turn(&text[at])) at += VECTOR_BYTES;
+    // The last ones are looked at again with some of the ones before them, which had none.
+    const uint32_t rest = size_bytes - at;
+    BK_ASSERT(at % VECTOR_BYTES == 0);
+    if (at > 0 && rest < VECTOR_BYTES && !utf8_may_any_turn(&text[size_bytes - VECTOR_BYTES])) {
+        return size_bytes;
+    }
+    while (at < size_bytes && !utf8_may_turn(text[at])) at += 1U;
+    BK_ASSERT(at <= size_bytes);
+    BK_ASSERT(at == size_bytes || !bk_utf8_is_tail(text[at]));
+    return at;
+}

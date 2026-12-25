@@ -7,6 +7,8 @@
 // are the places of the screen.
 #pragma once
 
+#include "blinky.h"
+
 #include "base/arena.h"
 #include "base/bidi.h"
 #include "edit/colours.h"
@@ -82,6 +84,8 @@ typedef struct bk_row_order {
     bool has_row;
     bool is_rough; // Some width of it was missing, so it is looked at again.
     bool is_ordered;
+    bool was_there; // The last question found it as it was, and measured nothing.
+    bool is_text;   // It is no row, but some letters that are not in the document.
 } bk_row_order;
 
 /// Over an arena that measures it only counts. Zero bytes take nothing.
@@ -111,12 +115,42 @@ bool bk_row_order_is_plain(const bk_row_order *own, const bk_view_row *row, cons
 /// nothing else can be asked. `is_rough` is set if some width is missing.
 bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough);
 
+/// Letters that are not in the document, as a line of one row.
+typedef struct bk_row_order_text {
+    const uint8_t *text;
+    uint32_t bytes; // Not more than `bytes_max`. All of them are whole letters.
+    uint32_t skip;  // The first ones are before the row, and this is how wide they are.
+    uint64_t skip_width;
+    const blk_next_edit_colour *colours; // Its tokens. They end from `origin` on.
+    uint32_t colours_count;
+    uint32_t origin;
+    bool is_from_right;
+} bk_row_order_text;
+
+/// Whether a line with that text, which no decoration is about, goes from right to left.
+bool bk_row_order_text_is_from_right(const bk_row_order *own, const uint8_t *text, uint32_t bytes);
+
+/// Finds the runs of some letters, and then all that is asked about a row may be asked about them,
+/// but what is at a place of the screen and `bk_row_order_letters`. They start at zero. The row at
+/// hand is no more. `is_rough` as in `bk_row_order_open`.
+void bk_row_order_open_text(bk_row_order *own, const bk_row_order_text *text, bool *is_rough);
+
 /// Whether the line of the row goes from right to left.
 bool bk_row_order_is_from_right(const bk_row_order *own);
 
 /// Where the cursor is painted at a byte of the row. Where two runs meet there are two places, and
 /// it is the one most at the left, as in Monaco. A place where a token starts only looks at it.
 uint64_t bk_row_order_x(const bk_row_order *own, uint32_t at, bool *is_rough);
+
+/// The room that the hints without letters have at a place, which goes with the letter after it, or
+/// with the last one. Without them it has no width, and it is where one would open.
+typedef struct bk_row_order_gap {
+    uint64_t left;
+    uint64_t right;
+    bool is_from_right; // As the letter that it goes with.
+} bk_row_order_gap;
+
+bk_row_order_gap bk_row_order_gap_at(const bk_row_order *own, uint32_t at, bool *is_rough);
 
 /// Whether the letter at a byte of the row goes from right to left. At its end, the last one.
 bool bk_row_order_letter_is_from_right(const bk_row_order *own, uint32_t at);

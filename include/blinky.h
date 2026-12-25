@@ -3398,6 +3398,11 @@ blk_result blk_next_edit_offer(blk_next_edit *next_edit, const blk_offer *offer)
 #define BLK_BOX_MARK 8U        // Something small under the place.
 #define BLK_BOX_PLACE 9U       // Where to go, or where the label starts. It has no width.
 #define BLK_BOX_FAR 10U        // Around the small window for what is out of the screen.
+// Only of a view with `bidi_bytes_max`: as the ones without it, but from right to left. A box of
+// letters goes to one side, and the first ones of a `_FROM_RIGHT` are at its right.
+#define BLK_BOX_TEXT_FROM_RIGHT 11U
+#define BLK_BOX_TEXT_OLD_FROM_RIGHT 12U
+#define BLK_BOX_ARROW_FROM_RIGHT 13U
 
 // A part of what is painted, in the order in which it is. As in `blk_view_box`, the pixels are from
 // the start of everything.
