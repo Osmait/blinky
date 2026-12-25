@@ -582,6 +582,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   changes.
 - The message of `blk_vim_answer` to a request that does not wait, as the one of `:w`, shows in the window that made it and not
   in the first one that is open. It shows nowhere if that window was closed.
+- Undo with `blinky_vim` finds the cursor of a change of another engine that had the same document, as when an app turns its
+  Vim mode off and on. It took the one of a new change.
 
 ## 0.8: language servers
 

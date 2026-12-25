@@ -5,6 +5,7 @@
 #include "blinky.h"
 
 #include "test.h"
+#include "text/app.h"
 #include "vim_world.h"
 
 #include <stdbool.h>
@@ -666,6 +667,38 @@ static void a_late_answer_shows_where_it_was_asked(void) {
     vim_world_close(&world);
 }
 
+/// As an app that turns the Vim mode off and on. The history of the document stays.
+static void open_again(vim_world *world) {
+    const blk_vim_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&world->memory)};
+    blk_vim_destroy(world->vim);
+    TEST_CHECK(blk_vim_create(&options, &world->vim) == BLK_OK);
+    TEST_CHECK(blk_vim_window_open(
+                   world->vim, world->document, world->editor, NULL, &world->window) == BLK_OK);
+}
+
+/// The cursor of an old change is not the one of a new change.
+static void undo_knows_the_changes_of_another_engine(void) {
+    for (uint32_t with_app = 0; with_app < 2; with_app += 1) {
+        vim_world world;
+        open_text(&world, "1\n2\n3\n4\n5\n6");
+        TEST_CHECK(vim_world_keys(&world, "5Gx") == BLK_OK);
+        if (with_app != 0) vim_world_edit(&world, 10, 10, "!");
+        open_again(&world);
+        TEST_CHECK(vim_world_keys(&world, "ggxjx") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, "uu") == BLK_OK);
+        vim_world_check(&world, with_app != 0 ? "1\n2\n3\n4\n\n6!" : "1\n2\n3\n4\n\n6", 0);
+        TEST_CHECK(vim_world_keys(&world, with_app != 0 ? "uu" : "u") == BLK_OK);
+        vim_world_check(&world, "1\n2\n3\n4\n5\n6", 8);
+        TEST_CHECK(vim_world_keys(&world, "3<C-r>") == BLK_OK);
+        open_again(&world);
+        TEST_CHECK(vim_world_keys(&world, "Gx") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, "9u") == BLK_OK);
+        vim_world_check(&world, "1\n2\n3\n4\n5\n6", vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -686,6 +719,7 @@ int main(void) {
         TEST_CASE(an_edit_of_another_window_is_not_a_click),
         TEST_CASE(a_line_goes_back_in_a_history_that_changed),
         TEST_CASE(a_long_line_makes_the_history_shorter),
-        TEST_CASE(a_late_answer_shows_where_it_was_asked)};
+        TEST_CASE(a_late_answer_shows_where_it_was_asked),
+        TEST_CASE(undo_knows_the_changes_of_another_engine)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

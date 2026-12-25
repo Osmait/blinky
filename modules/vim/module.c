@@ -230,6 +230,23 @@ void blk_vim_destroy(blk_vim *vim) {
     bk_app_memory_release(&vim->allocator, vim, vim->size_bytes);
 }
 
+/// An engine that was here before left its tags in the history of the document, and the cursor of
+/// undo is found by them. Each change of that engine made the version go up, so the tags of this
+/// one start after them, also if the last step is of the app.
+static void module_tags_start(struct blk_vim *vim, const blk_document *document) {
+    blk_document_info info = {.size = sizeof(info)};
+    const blk_result known = blk_document_info_get(document, &info);
+    BK_ASSERT(known == BLK_OK);
+    uint32_t next = BLK_VIM_TAG_FIRST + (uint32_t)(info.version % (BLK_VIM_TAG_FIRST / 2U));
+    for (uint32_t is_redo = 0; is_redo < 2; is_redo += 1) {
+        uint32_t tag = 0;
+        const blk_result found = blk_document_undo_tag(document, is_redo, &tag);
+        if (found == BLK_OK && tag > next) next = tag;
+    }
+    if (vim->tag_next < next) vim->tag_next = next;
+    BK_ASSERT(vim->tag_next >= BLK_VIM_TAG_FIRST);
+}
+
 /// The buffer of a document, or a new one. There is always a place, as there is a window for each.
 static bk_vim_buffer *module_buffer(struct blk_vim *vim, blk_document *document) {
     bk_vim_buffer *free = NULL;
@@ -244,6 +261,7 @@ static bk_vim_buffer *module_buffer(struct blk_vim *vim, blk_document *document)
     free->document = document;
     free->options = vim->buffer_options;
     free->version_emptied = UINT64_MAX;
+    module_tags_start(vim, document);
     return free;
 }
 
