@@ -120,7 +120,7 @@ static void decorations_read(recorded_rows *self) {
         const bk_decoration_options options = {.range = {.start = recorded_number(self, item, 0),
                                                    .end = recorded_number(self, item, 1)},
             .decoration = {.look = index,
-                .paint = (uint16_t)(paint | BK_PAINT_BACK),
+                .paint = paint | BK_PAINT_BACK,
                 .flags = (kind & RECORDED_WHOLE) != 0 ? BK_DECORATION_WHOLE_LINE : 0U}};
         bk_mark added;
         TEST_CHECK(bk_decorations_add(&self->decorations, &options, &added) == BK_OK);

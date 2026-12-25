@@ -50,11 +50,21 @@ typedef struct bk_decoration_options {
     bk_decoration decoration;
 } bk_decoration_options;
 
+/// What is kept of one. The app has more room in its own, for what comes later.
+typedef struct bk_decoration_entry {
+    uint32_t look;
+    uint32_t owner;
+    int32_t order;
+    uint16_t paint;
+    uint8_t flags;
+    uint8_t lane;
+} bk_decoration_entry;
+
 typedef struct bk_decorations {
     bk_marks marks;
-    bk_decoration *entries; // One for each mark, with its index.
-    uint64_t version;       // It goes up when one is added, changed or removed.
-    uint32_t whole_count;   // The ones with BK_DECORATION_WHOLE_LINE.
+    bk_decoration_entry *entries; // One for each mark, with its index.
+    uint64_t version;             // It goes up when one is added, changed or removed.
+    uint32_t whole_count;         // The ones with BK_DECORATION_WHOLE_LINE.
 } bk_decorations;
 
 /// Which ones somebody wants.

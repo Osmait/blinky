@@ -48,10 +48,10 @@
     WITH_HOLE(given_answer, tokens, 40)                                                            \
     STRUCT(server_tokens, context, 40)                                                             \
     STRUCT(server_change, reserved, 32)                                                            \
-    STRUCT(decoration_options, decoration, 40)                                                     \
+    STRUCT(decoration_options, decoration, 48)                                                     \
     STRUCT(view_settings, break_after, 136)                                                        \
     STRUCT(view_options, settings.break_after, 232)                                                \
-    STRUCT(bracket_looks, is_by_kind, 44)                                                          \
+    STRUCT(bracket_looks, is_by_kind, 52)                                                          \
     STRUCT(view_info, rows_seen, 56)                                                               \
     STRUCT(guides, is_guess, 40)                                                                   \
     STRUCT(hint, text, 56)                                                                         \
@@ -60,7 +60,7 @@
     STRUCT(view_box, row, 24)                                                                      \
     STRUCT(reader_page, reserved, 64)                                                              \
     STRUCT(frame, cursors, 120)                                                                    \
-    STRUCT(finding_options, looks, 120)                                                            \
+    STRUCT(finding_options, looks, 152)                                                            \
     STRUCT(finding_asked, replacement, 40)                                                         \
     STRUCT(finding_state, reserved, 48)                                                            \
     STRUCT(document_indents_options, reserved, 64)                                                 \
@@ -85,7 +85,7 @@
     STRUCT(next_edit_options, reserved_more, 56)                                                   \
     STRUCT(next_edit_state, is_typed, 24)                                                          \
     STRUCT(rename_guess, reserved, 72)                                                             \
-    STRUCT(echoes_options, looks, 88)                                                              \
+    STRUCT(echoes_options, looks, 112)                                                             \
     WITH_HOLE(diff_options, allocator, 40)                                                         \
     STRUCT(diff_question, steps_max, 32)                                                           \
     STRUCT(diff_info, lacks_moves, 24)                                                             \

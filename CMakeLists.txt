@@ -72,6 +72,7 @@ set(blinky_sources
   src/api/sticky.c
   src/base/app_memory.c
   src/base/app_struct.c
+  src/base/users.c
   src/base/arena.c
   src/base/assert.c
   src/base/bytes.c

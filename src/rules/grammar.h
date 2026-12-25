@@ -10,6 +10,7 @@
 
 #include "base/arena.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "rules/bracket_kinds.h"
 #include "rules/names.h"
 #include "rules/pattern.h"
@@ -248,6 +249,8 @@ typedef struct bk_languages {
     uint32_t count;
     bk_language *languages;
     bk_bracket_kinds bracket_kinds; // Of all the languages.
+    bk_users *users; // `counted`, also for who may not change the rest. NULL if they are none.
+    bk_users counted;
 } bk_languages;
 
 /// Allocates twice, and gives one back before it ends: compiling needs a place to work. BK_INVALID

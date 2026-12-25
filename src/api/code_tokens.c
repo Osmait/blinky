@@ -6,6 +6,7 @@
 #include "api/objects.h"
 #include "base/app_structs.h"
 #include "base/assert.h"
+#include "base/users.h"
 #include "edit/editor.h"
 #include "edit/tokens.h"
 #include "rules/grammar.h"
@@ -72,6 +73,7 @@ blk_result blk_editor_tokens_set(blk_editor *editor, const blk_code_tokens *toke
     blk_view *view = bk_api_editor_view(editor);
     if (inside->tokens.source == BK_TOKENS_COLOURS && view != NULL) bk_api_view_forget(view);
     inside->tokens = made;
+    bk_api_editor_colours_use(editor, NULL);
     BK_ASSERT(inside->tokens.colours == NULL);
     BK_ASSERT((tokens == NULL) == (inside->tokens.source == BK_TOKENS_NONE));
     return BLK_OK;

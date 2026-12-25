@@ -1012,7 +1012,7 @@ static void decoration_change(model *self, source *from) {
         .marks = source_take(from, BK_MARK_FLAGS + 1U),
         .decoration = {.look = self->looks,
             .order = (int32_t)order - 2,
-            .paint = (uint16_t)paint,
+            .paint = paint,
             .flags = (uint8_t)flags}};
     if (action == 1 && self->marks_count > 0) {
         const uint32_t index = source_take(from, self->marks_count);

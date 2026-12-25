@@ -12,6 +12,7 @@
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "base/users.h"
 #include "edit/rows.h"
 #include "language/fold_ranges.h"
 #include "text/document.h"
@@ -43,6 +44,7 @@ typedef struct api_sticky {
     blk_allocator allocator;
     uint64_t size_bytes;
     blk_view *view;
+    bk_users *used; // The one of `view`.
     uint32_t lines_max;
     uint32_t forgets; // Of the view, when the last frame was made.
 } api_sticky;
@@ -104,6 +106,8 @@ blk_result blk_sticky_create(const blk_sticky_options *options, blk_sticky **sti
     self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
     self->view = own.view;
+    self->used = NULL;
+    bk_users_use(&self->used, bk_api_view_users(own.view));
     self->lines_max = own.lines_max > 0 ? own.lines_max : STICKY_USUAL;
     self->forgets = view->forgets;
     *sticky = (blk_sticky *)self;
@@ -113,6 +117,7 @@ blk_result blk_sticky_create(const blk_sticky_options *options, blk_sticky **sti
 void blk_sticky_destroy(blk_sticky *sticky) {
     api_sticky *self = sticky_of(sticky);
     bk_frames_detach(&self->frames);
+    bk_users_use(&self->used, NULL);
     BK_ASSERT(self->frames.document == NULL);
     bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }

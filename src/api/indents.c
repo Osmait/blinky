@@ -9,6 +9,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "language/indents.h"
 #include "rules/grammar.h"
 #include "text/document.h"
@@ -30,6 +31,8 @@ typedef struct api_indents {
     bk_indents inside;
     blk_allocator allocator;
     uint64_t memory_bytes;
+    bk_users users;      // Editors.
+    bk_users *languages; // What it uses.
 } api_indents;
 
 static api_indents *indents_of(blk_document_indents *indents) {
@@ -45,6 +48,12 @@ bk_indents *bk_api_indents(blk_document_indents *indents) {
     BK_ASSERT(self->allocator.release != NULL);
     BK_ASSERT(self->inside.rules.tab_size > 0);
     return &self->inside;
+}
+
+bk_users *bk_api_indents_users(blk_document_indents *indents) {
+    api_indents *self = indents_of(indents);
+    BK_ASSERT(self->allocator.release != NULL);
+    return &self->users;
 }
 
 static bool indents_options_are_good(const blk_document_indents_options *options) {
@@ -106,13 +115,18 @@ blk_result blk_document_indents_create(
         bk_app_memory_release(&own.allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
+    self->languages = NULL;
+    bk_users_open(&self->users);
+    bk_users_use(&self->languages, rules.languages->users);
     *indents = (blk_document_indents *)self;
     return BLK_OK;
 }
 
 void blk_document_indents_destroy(blk_document_indents *indents) {
     api_indents *self = indents_of(indents);
+    BK_ASSERT(!bk_users_has_any(&self->users)); // The editors leave it first.
     bk_indents_detach(&self->inside);
+    bk_users_use(&self->languages, NULL);
     BK_ASSERT(self->inside.document == NULL);
     bk_app_memory_release(&self->allocator, self, self->memory_bytes);
 }

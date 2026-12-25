@@ -4,6 +4,12 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Breaks the API**: `paint`, `flags` and `lane` of `blk_decoration` have 32
+  bits, as the eight of `flags` were all used. Build again; code that writes them stays as it is.
+- **Breaks the API** only for an app that was wrong: `blk_document_destroy` is `BLK_BUSY` while an editor, colours, brackets,
+  indentation, decorations or anything else that was made for it is alive. It said `BLK_OK`, and the next call read memory
+  that was given back. The rest of the objects stop the program with a message if something still uses them: colours, brackets,
+  growing and languages of an editor; what a view shows; the picks of the proposals; the view of the sticky lines.
 - LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
   with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
   protocol does not have comes to the app.

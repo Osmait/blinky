@@ -6,6 +6,7 @@
 #include "blinky.h"
 
 #include "base/result.h"
+#include "base/users.h"
 #include "edit/colours.h"
 #include "edit/editor.h"
 #include "edit/snippet_variables.h"
@@ -37,11 +38,29 @@ typedef struct api_colours {
     uint64_t memory_bytes;
     bk_colours colours;
     bk_bracket_pairs *brackets; // The ones that read these colours, or NULL.
+    bk_users users;             // Editors.
+    bk_users *document;         // What this uses.
+    bk_users *languages;
 } api_colours;
 
 api_colours *bk_api_colours(blk_document_colours *colours);
 
 bk_editor *bk_api_editor(blk_editor *editor);
+
+// Who uses each object, for who starts to use it. `base/users.h` says how.
+bk_users *bk_api_editor_users(blk_editor *editor);
+bk_users *bk_api_view_users(blk_view *view);
+bk_users *bk_api_brackets_users(blk_document_brackets *brackets);
+bk_users *bk_api_indents_users(blk_document_indents *indents);
+bk_users *bk_api_growing_users(blk_growing *growing);
+bk_users *bk_api_picks_users(blk_picks *picks);
+bk_users *bk_api_decorations_users(blk_decorations *decorations);
+bk_users *bk_api_given_users(const blk_given *given);
+bk_users *bk_api_finding_users(blk_finding *finding);
+bk_users *bk_api_echoes_users(blk_echoes *echoes);
+
+/// The colours that an editor uses from now on, or NULL.
+void bk_api_editor_colours_use(blk_editor *editor, bk_users *colours);
 
 /// The brackets inside of the ones of the app.
 bk_bracket_pairs *bk_api_brackets(blk_document_brackets *brackets);

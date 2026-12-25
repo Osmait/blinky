@@ -12,6 +12,7 @@
 #include "base/memory.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "base/users.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/spots.h"
@@ -63,6 +64,7 @@ typedef struct api_suggestions {
     blk_allocator allocator;
     uint64_t size_bytes;
     blk_editor *editor;
+    bk_users *used; // The one of `editor`.
     api_proposal proposal;
     bk_ghost_mode mode;
     uint32_t cursors_max;
@@ -190,6 +192,8 @@ blk_result blk_suggestions_create(
         bk_app_memory_release(&own.allocator, self, arena.size_bytes);
         return bk_api_result(added);
     }
+    self->used = NULL;
+    bk_users_use(&self->used, bk_api_editor_users(own.editor));
     *suggestions = (blk_suggestions *)self;
     return BLK_OK;
 }
@@ -198,6 +202,7 @@ void blk_suggestions_destroy(blk_suggestions *suggestions) {
     api_suggestions *self = suggestions_of(suggestions);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
     bk_followers_remove(bk_api_editor(self->editor)->document, self);
+    bk_users_use(&self->used, NULL);
     bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 

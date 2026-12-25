@@ -1,6 +1,7 @@
 # The API before 1.0
 
-- Status: a proposal, written on December 24, 2026. Nothing here is decided: the owner takes it whole, in parts, or not at all.
+- Status: a proposal, written on December 24, 2026. The owner took 1, 3, 4 and 5 on December 25, 2026. The rest is not
+  decided.
 - What was read: the three headers of `include/`, the guide, and four apps: `examples/terminal.c`, `examples/window/`, `web/`
   and the editor of atomis.
 - What says "proved" was seen with a small program, with ASan and without it. The rest comes from reading.
@@ -16,9 +17,9 @@ In order of how much. "Breaks" is for who uses it today. Small is some hours, me
 | --- | --- | --- | --- | --- | --- |
 | 1 | `blinky.h:597`, `1529`, `2468`: the options of an editor, a view and the proposals | `blk_editor_settings settings;` at the end | `const blk_editor_settings *settings;` where NULL is the usual, and the same in the other two | The four apps, some lines each | Medium |
 | 2 | `blinky_lsp.h:431`: `BLK_LSP_*` | `oracle/lsp.mjs` numbers the methods by their alphabetical order | **Done**: the numbers of today stay in `parity/lsp.json`, and a new method goes after the last one | Nobody | Small |
-| 3 | `blinky.h:107` and the `_destroy` functions | `blk_document_destroy` is `BLK_OK` with an editor alive | `BLK_BUSY` while an editor or anything else follows it. The others stop with a message, as `blk_editor_destroy` does with its view | Only an app that is wrong already | Medium |
+| 3 | `blinky.h:107` and the `_destroy` functions | `blk_document_destroy` was `BLK_OK` with an editor alive | **Done**: `BLK_BUSY` while an editor or anything else follows it. The others stop with a message, as `blk_editor_destroy` does with its view | Only an app that is wrong already | Medium |
 | 4 | `blinky.h:43`, `56`: results | A struct, a command or a flag of a newer version is `BLK_INVALID`, the same as a wrong place | `BLK_UNSUPPORTED` for the three | Who compares with `BLK_INVALID` for that. No app does | Medium |
-| 5 | `blinky.h:1384`: `blk_decoration` | `uint16_t paint; uint8_t flags; uint8_t lane;` | `uint32_t paint; uint32_t flags; uint32_t lane;` | To build again | Small |
+| 5 | `blinky.h:1384`: `blk_decoration` | `uint16_t paint; uint8_t flags; uint8_t lane;` | **Done**: `uint32_t paint; uint32_t flags; uint32_t lane;` | To build again | Small |
 | 6 | `blinky.h:1296`: `blk_given_token` | `uint32_t start; uint32_t end;` | `uint64_t start; uint64_t end;` and a `reserved` after `value` | No app uses it | Small |
 | 7 | `blinky.h:1881`, `3085`: `blk_row_piece`, `blk_echoes_options` | `given[BLK_GIVEN_LAYERS]` and `looks[BLK_ECHO_KINDS]` | `uint32_t given;`, the first one in a list of the frame, and `const blk_decoration *looks; uint32_t looks_count;` | No app uses them | Medium |
 | 8 | `blinky.h:399`, `422`, `1322`, `1407`, `3561`: five `_create` | `blk_decorations_create(allocator, document, count_max, &made)` | `blk_decorations_create(const blk_decorations_options *, blk_decorations **)`, as all the others. The same for languages, lexer, given tokens and growing | The four apps, one call each | Medium |

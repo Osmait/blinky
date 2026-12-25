@@ -11,6 +11,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "features/completion_picks.h"
 #include "rules/names.h"
 
@@ -30,6 +31,7 @@ typedef struct api_picks {
     bk_completion_picks inside;
     blk_allocator allocator;
     uint64_t memory_bytes;
+    bk_users users; // Proposals.
 } api_picks;
 
 static api_picks *picks_of(blk_picks *picks) {
@@ -44,6 +46,12 @@ bk_completion_picks *bk_api_picks(blk_picks *picks) {
     BK_ASSERT(self->allocator.release != NULL);
     BK_ASSERT(self->inside.count <= self->inside.count_max);
     return &self->inside;
+}
+
+bk_users *bk_api_picks_users(blk_picks *picks) {
+    api_picks *self = picks_of(picks);
+    BK_ASSERT(self->allocator.release != NULL);
+    return &self->users;
 }
 
 static blk_piece saved_piece(bk_name name) {
@@ -79,6 +87,7 @@ blk_result blk_picks_create(const blk_picks_options *options, blk_picks **picks)
     BK_ASSERT((void *)self == (void *)arena.memory);
     self->allocator = own.allocator;
     self->memory_bytes = arena.size_bytes;
+    bk_users_open(&self->users);
     bk_completion_picks_open(&self->inside, (bk_completion_selection)own.selection);
     *picks = (blk_picks *)self;
     return BLK_OK;
@@ -87,6 +96,7 @@ blk_result blk_picks_create(const blk_picks_options *options, blk_picks **picks)
 void blk_picks_destroy(blk_picks *picks) {
     api_picks *self = picks_of(picks);
     BK_ASSERT(self->memory_bytes > sizeof(*self));
+    BK_ASSERT(!bk_users_has_any(&self->users)); // The proposals go first.
     bk_app_memory_release(&self->allocator, self, self->memory_bytes);
 }
 

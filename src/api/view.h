@@ -5,6 +5,7 @@
 #include "blinky.h"
 
 #include "api/objects.h"
+#include "base/users.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/reveals.h"
@@ -45,6 +46,15 @@ typedef struct api_bracket_shows {
 } api_bracket_shows;
 
 /// One block of the allocator of the app: this, then its parts.
+/// What a view shows, which is destroyed after it.
+enum {
+    VIEW_USES_DECORATIONS,
+    VIEW_USES_FINDING,
+    VIEW_USES_ECHOES,
+    VIEW_USES_GIVEN = VIEW_USES_ECHOES + API_ECHO_PLACES,
+    VIEW_USES_COUNT = VIEW_USES_GIVEN + BK_GIVEN_LAYERS,
+};
+
 typedef struct api_view {
     bk_projection projection;
     bk_scroll scroll;
@@ -72,6 +82,8 @@ typedef struct api_view {
     uint32_t row_bytes_max;
     uint32_t page_size;
     uint32_t forgets; // How many times all of its rows had to be painted again.
+    bk_users users;   // Sticky lines.
+    bk_users *used[VIEW_USES_COUNT];
 } api_view;
 
 /// What the source of a frame reads, which lives as long as it does.

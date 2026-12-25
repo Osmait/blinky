@@ -10,6 +10,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "language/given_tokens.h"
 
 #include <stdalign.h>
@@ -30,6 +31,8 @@ typedef struct api_given {
     bk_given inside;
     blk_allocator allocator;
     uint64_t size_bytes;
+    bk_users *users; // Views: `counted`, also for who may not change the rest.
+    bk_users counted;
 } api_given;
 
 static api_given *given_of(blk_given *given) {
@@ -44,6 +47,13 @@ const bk_given *bk_api_given(const blk_given *given, const bk_document *document
     BK_ASSERT(document != NULL);
     const api_given *self = (const api_given *)given;
     return self->inside.document == document ? &self->inside : NULL;
+}
+
+bk_users *bk_api_given_users(const blk_given *given) {
+    BK_ASSERT(given != NULL);
+    const api_given *self = (const api_given *)given;
+    BK_ASSERT(self->users == &self->counted);
+    return self->users;
 }
 
 static api_given *given_layout(bk_arena *arena, uint32_t count_max, bool keeps_lines) {
@@ -72,6 +82,8 @@ blk_result blk_given_create(const blk_allocator *allocator, blk_document *docume
     BK_ASSERT((void *)self == (void *)arena.memory);
     self->allocator = *allocator;
     self->size_bytes = arena.size_bytes;
+    bk_users_open(&self->counted);
+    self->users = &self->counted;
     const bk_result result = bk_given_attach(&self->inside, bk_api_document(document));
     if (result != BK_OK) {
         bk_app_memory_release(allocator, self, arena.size_bytes);
@@ -84,6 +96,7 @@ blk_result blk_given_create(const blk_allocator *allocator, blk_document *docume
 void blk_given_destroy(blk_given *given) {
     api_given *self = given_of(given);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
+    BK_ASSERT(!bk_users_has_any(&self->counted)); // The views leave them first.
     bk_given_detach(&self->inside);
     bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }

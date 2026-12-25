@@ -9,6 +9,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "edit/colours.h"
 #include "edit/editor.h"
 #include "edit/tokens.h"
@@ -85,15 +86,22 @@ blk_result blk_document_colours_create(
     (void)bk_api_language(own.languages, own.language, &language);
     bk_colours_open(&made->colours, bk_api_document(own.document), language);
     made->brackets = NULL;
+    bk_users_open(&made->users);
+    made->document = NULL;
+    made->languages = NULL;
+    bk_users_use(&made->document, &bk_api_document(own.document)->users);
+    bk_users_use(&made->languages, languages->users);
     BK_ASSERT(made->colours.document == bk_api_document(own.document));
     *colours = (blk_document_colours *)made;
     return BLK_OK;
 }
 
 void blk_document_colours_destroy(blk_document_colours *colours) {
-    const api_colours *made = bk_api_colours(colours);
-    BK_ASSERT(made->memory_bytes > sizeof(api_colours));
-    BK_ASSERT(made->brackets == NULL); // They go first.
+    api_colours *made = bk_api_colours(colours);
+    BK_ASSERT(made->brackets == NULL); // They go first, and so do the editors.
+    BK_ASSERT(!bk_users_has_any(&made->users));
+    bk_users_use(&made->document, NULL);
+    bk_users_use(&made->languages, NULL);
     bk_app_memory_release(&made->allocator, colours, made->memory_bytes);
 }
 
@@ -148,10 +156,12 @@ blk_result blk_editor_colours_set(blk_editor *editor, blk_document_colours *colo
     if (!is_same && view != NULL) bk_api_view_forget(view);
     if (made == NULL) {
         inside->tokens = (bk_tokens){.source = BK_TOKENS_NONE};
+        bk_api_editor_colours_use(editor, NULL);
         BK_ASSERT(inside->tokens.colours == NULL);
         return BLK_OK;
     }
     inside->tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &made->colours};
+    bk_api_editor_colours_use(editor, &made->users);
     BK_ASSERT(inside->tokens.colours->document == inside->document);
     return BLK_OK;
 }

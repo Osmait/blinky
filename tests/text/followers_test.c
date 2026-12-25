@@ -85,6 +85,9 @@ static void the_end_of_a_command_is_heard_once(void) {
     TEST_CHECK(bk_document_edit(document, &(bk_edit_batch){.count = 0}, &answer) == BK_OK);
     TEST_CHECK(first.finishes == 3);
     TEST_CHECK(second.follows == 9 && second.finishes == 0);
+    bk_followers_remove(document, &first);
+    TEST_CHECK(bk_document_destroy(document) == BK_BUSY); // One is still there.
+    bk_followers_remove(document, &second);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
@@ -132,6 +135,10 @@ static void there_is_a_limit(void) {
     bk_followers_remove(document, &listeners[7]);
     const bk_follower last = follower_of(&listeners[BK_FOLLOWERS_MAX]);
     TEST_CHECK(bk_followers_add(document, &last) == BK_OK);
+    for (uint32_t index = 0; index <= BK_FOLLOWERS_MAX; index += 1) {
+        TEST_CHECK(bk_document_destroy(document) == BK_BUSY);
+        if (index != 7) bk_followers_remove(document, &listeners[index]);
+    }
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 

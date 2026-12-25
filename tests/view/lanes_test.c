@@ -44,7 +44,7 @@ static void lanes_close(void) {
 static void glyph_add(uint32_t lane, uint32_t first, uint32_t last, uint32_t flags) {
     const bk_decoration_options options = {
         .range = {.start = (2U * first) - 2U, .end = (2U * last) - 2U},
-        .decoration = {.paint = BK_PAINT_GLYPH, .flags = (uint8_t)flags, .lane = (uint8_t)lane}};
+        .decoration = {.paint = BK_PAINT_GLYPH, .flags = flags, .lane = lane}};
     bk_mark added;
     TEST_CHECK(bk_decorations_add(&decorations, &options, &added) == BK_OK);
 }

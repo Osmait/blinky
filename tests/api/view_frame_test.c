@@ -122,6 +122,7 @@ static void painted_open(painted *self, const char *text) {
 
 static void painted_close(painted *self) {
     TEST_CHECK(blk_editor_colours_set(self->world.editor, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self->world.editor, NULL, 0) == BLK_OK);
     blk_document_colours_destroy(self->colours);
     blk_languages_destroy(self->languages);
     view_world_close(&self->world);

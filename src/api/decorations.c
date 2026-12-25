@@ -10,6 +10,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "text/marks.h"
 #include "view/decorations.h"
 #include "view/lanes.h"
@@ -32,6 +33,7 @@ typedef struct api_decorations {
     bk_document *document;
     blk_allocator allocator;
     uint64_t size_bytes;
+    bk_users users; // Views.
 } api_decorations;
 
 static api_decorations *decorations_of(blk_decorations *decorations) {
@@ -39,6 +41,12 @@ static api_decorations *decorations_of(blk_decorations *decorations) {
     api_decorations *same = (api_decorations *)decorations;
     BK_ASSERT(same->document != NULL);
     return same;
+}
+
+bk_users *bk_api_decorations_users(blk_decorations *decorations) {
+    api_decorations *self = decorations_of(decorations);
+    BK_ASSERT(self->allocator.release != NULL);
+    return &self->users;
 }
 
 static const api_decorations *decorations_const(const blk_decorations *decorations) {
@@ -82,6 +90,7 @@ blk_result blk_decorations_create(const blk_allocator *allocator, blk_document *
     self->allocator = *allocator;
     self->size_bytes = arena.size_bytes;
     self->document = bk_api_document(document);
+    bk_users_open(&self->users);
     const bk_result result = bk_decorations_attach(&self->inside, self->document);
     if (result != BK_OK) {
         bk_app_memory_release(allocator, self, arena.size_bytes);
@@ -94,6 +103,7 @@ blk_result blk_decorations_create(const blk_allocator *allocator, blk_document *
 void blk_decorations_destroy(blk_decorations *decorations) {
     api_decorations *self = decorations_of(decorations);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
+    BK_ASSERT(!bk_users_has_any(&self->users)); // The views leave them first.
     bk_decorations_detach(&self->inside, self->document);
     bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
@@ -103,6 +113,7 @@ static bool decoration_is_good(const api_decorations *self, const blk_decoration
     BK_ASSERT(options != NULL);
     if (options->marks > BK_MARK_FLAGS) return false;
     if (options->decoration.paint > BK_PAINT_ALL) return false;
+    if (options->decoration.flags > BK_DECORATION_FLAGS) return false;
     if (options->decoration.lane >= BK_LANES_MAX) return false;
     return bk_api_range_is_good(self->document, options->start, options->end);
 }

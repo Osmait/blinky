@@ -10,6 +10,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "edit/editor.h"
 #include "edit/reveals.h"
 #include "features/echoes.h"
@@ -43,6 +44,8 @@ typedef struct api_echoes {
     uint64_t size_bytes;
     blk_editor *owner; // NULL while they are closed.
     bk_echo *given;    // Room for the ones of a language server.
+    bk_users users;    // Views.
+    bk_users *editor;  // What it uses while it is open.
 } api_echoes;
 
 static api_echoes *echoes_of(blk_echoes *echoes) {
@@ -52,11 +55,18 @@ static api_echoes *echoes_of(blk_echoes *echoes) {
     return same;
 }
 
+bk_users *bk_api_echoes_users(blk_echoes *echoes) {
+    api_echoes *self = echoes_of(echoes);
+    BK_ASSERT(self->allocator.release != NULL);
+    return &self->users;
+}
+
 static bool echo_look_is_good(const blk_decoration *look) {
     BK_ASSERT(look != NULL);
     BK_ASSERT(BK_LANES_MAX > 0);
     // A glyph needs its lane counted, as with the matches of find.
     if (look->paint > BK_PAINT_ALL || (look->paint & BK_PAINT_GLYPH) != 0) return false;
+    if (look->flags > BK_DECORATION_FLAGS) return false;
     return look->lane < BK_LANES_MAX;
 }
 
@@ -83,6 +93,8 @@ static api_echoes *echoes_layout(bk_arena *arena, const bk_echoes_limits *limits
     self->inside = inside;
     self->given = given;
     self->owner = NULL;
+    self->editor = NULL;
+    bk_users_open(&self->users);
     return self;
 }
 
@@ -114,6 +126,7 @@ blk_result blk_echoes_create(const blk_echoes_options *options, blk_echoes **ech
 
 void blk_echoes_destroy(blk_echoes *echoes) {
     api_echoes *self = echoes_of(echoes);
+    BK_ASSERT(!bk_users_has_any(&self->users)); // The views leave it first.
     blk_echoes_close(echoes);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
     BK_ASSERT(self->owner == NULL);
@@ -125,7 +138,10 @@ blk_result blk_echoes_open(blk_echoes *echoes, blk_editor *editor) {
     BK_ASSERT(editor != NULL);
     if (self->owner != NULL) return BLK_NOTHING_TO_DO;
     const bk_result result = bk_echoes_open(&self->inside, bk_api_editor(editor));
-    if (result == BK_OK) self->owner = editor;
+    if (result == BK_OK) {
+        self->owner = editor;
+        bk_users_use(&self->editor, bk_api_editor_users(editor));
+    }
     BK_ASSERT((self->owner == NULL) == (self->inside.editor == NULL));
     return bk_api_result(result);
 }
@@ -136,6 +152,7 @@ void blk_echoes_close(blk_echoes *echoes) {
     if (self->owner == NULL) return;
     bk_echoes_close(&self->inside);
     self->owner = NULL;
+    bk_users_use(&self->editor, NULL);
     BK_ASSERT(self->inside.editor == NULL);
 }
 

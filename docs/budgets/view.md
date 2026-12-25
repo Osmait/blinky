@@ -248,7 +248,7 @@ with a guess above it could look so close to the start that the screen stays the
 
 | What | How much |
 | --- | --- |
-| A decoration | 40 bytes of its mark, and 16 of its own |
+| A decoration | 40 bytes of its mark, and 16 of its own. The one of the app has 24, for what comes later |
 
 The app says how many there may be. One more is `BK_LIMIT_REACHED`, and changes nothing. How a decoration looks is a
 number of the app: the core knows where it is, what it paints, and which one goes over another.
@@ -273,7 +273,7 @@ are two of them, and each one has room for:
 | --- | --- |
 | A row | 88 bytes, and 20 more to know whether it changed |
 | The letters of the rows | What the app says, for all the rows together |
-| A decoration in a row | 28 bytes |
+| A decoration in a row | 36 bytes |
 | The part of a selection that is in a row | 20 bytes |
 | A cursor | 12 bytes |
 | A zone | 24 bytes |

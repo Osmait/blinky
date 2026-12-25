@@ -7,6 +7,7 @@
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "base/users.h"
 #include "blinky.h"
 #include "text/anchors.h"
 #include "text/blocks.h"
@@ -103,6 +104,7 @@ struct bk_document {
     bk_history history;
     bk_anchors anchors;
     bk_followers followers;
+    bk_users users; // Editors and colours, which do not follow it.
     bk_recovery recovery;
     bk_dying dying;
     uint32_t root;

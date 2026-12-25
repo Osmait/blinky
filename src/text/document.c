@@ -7,6 +7,7 @@
 #include "base/memory.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "base/users.h"
 #include "blinky.h"
 #include "text/anchors.h"
 #include "text/append.h"
@@ -183,6 +184,7 @@ bk_result bk_document_create(const bk_document_options *options, bk_document **c
     document->version_held = UINT64_MAX;
     document->recovery.blocks_spare = plan.blocks_spare;
     atomic_init(&document->released, NULL);
+    bk_users_open(&document->users);
     for (uint32_t index = 0; index < BK_SNAPSHOTS_MAX; index += 1) {
         atomic_init(&document->snapshots[index].is_held, false);
     }
@@ -203,6 +205,7 @@ bk_result bk_document_create(const bk_document_options *options, bk_document **c
 bk_result bk_document_destroy(bk_document *document) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(document->regions_count > 0);
+    if (document->followers.count > 0 || bk_users_has_any(&document->users)) return BK_BUSY;
     (void)bk_snapshots_collect(document);
     if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return BK_BUSY;
     document_release(document);

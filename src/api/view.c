@@ -15,6 +15,7 @@
 #include "base/divide.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
@@ -87,6 +88,12 @@ api_view *bk_api_view(blk_view *view) {
     BK_ASSERT(same->owner != NULL);
     BK_ASSERT(same->projection.document != NULL);
     return same;
+}
+
+bk_users *bk_api_view_users(blk_view *view) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(self->allocator.release != NULL);
+    return &self->users;
 }
 
 const api_view *bk_api_view_const(const blk_view *view) {
@@ -456,6 +463,8 @@ static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
     self->cursors_max = limits->cursors_max;
     self->forgets = 0;
     self->row_bytes_max = limits->row_bytes_max;
+    bk_users_open(&self->users);
+    for (uint32_t what = 0; what < VIEW_USES_COUNT; what += 1) self->used[what] = NULL;
     return self;
 }
 
@@ -521,6 +530,10 @@ blk_result blk_view_create(const blk_view_options *options, blk_view **view) {
 void blk_view_destroy(blk_view *view) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
+    BK_ASSERT(!bk_users_has_any(&self->users)); // The sticky lines go first.
+    for (uint32_t what = 0; what < VIEW_USES_COUNT; what += 1) {
+        bk_users_use(&self->used[what], NULL);
+    }
     bk_editor_rows_set(self->editor, NULL);
     blk_folds *folds = bk_api_editor_folds(self->owner);
     if (folds != NULL) {
@@ -539,6 +552,8 @@ void blk_view_finding_set(blk_view *view, blk_finding *finding) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(self->editor != NULL);
     self->finding = finding;
+    bk_users_use(
+        &self->used[VIEW_USES_FINDING], finding == NULL ? NULL : bk_api_finding_users(finding));
     BK_ASSERT(self->projection.document != NULL);
 }
 
@@ -547,6 +562,8 @@ blk_result blk_view_echoes_set(blk_view *view, uint32_t place, blk_echoes *echoe
     BK_ASSERT(self->editor != NULL);
     if (place >= API_ECHO_PLACES) return BLK_INVALID;
     self->echoes[place] = echoes;
+    bk_users_use(
+        &self->used[VIEW_USES_ECHOES + place], echoes == NULL ? NULL : bk_api_echoes_users(echoes));
     BK_ASSERT(self->projection.document != NULL);
     return BLK_OK;
 }
@@ -577,6 +594,8 @@ blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations
         if (inside == NULL) return BLK_INVALID;
     }
     self->decorations = inside;
+    bk_users_use(&self->used[VIEW_USES_DECORATIONS],
+        decorations == NULL ? NULL : bk_api_decorations_users(decorations));
     BK_ASSERT((self->decorations == NULL) == (decorations == NULL));
     return BLK_OK;
 }
@@ -592,6 +611,8 @@ blk_result blk_view_given_set(blk_view *view, uint32_t layer, const blk_given *g
     // Another one may be at the address of one that does not exist any more.
     if (self->given[layer] != inside) bk_api_view_forget(view);
     self->given[layer] = inside;
+    bk_users_use(
+        &self->used[VIEW_USES_GIVEN + layer], given == NULL ? NULL : bk_api_given_users(given));
     BK_ASSERT(self->projection.document != NULL);
     BK_ASSERT((self->given[layer] == NULL) == (given == NULL));
     return BLK_OK;

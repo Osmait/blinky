@@ -62,8 +62,7 @@ static void view_close(void) {
 
 static void mark_add(uint32_t start, uint32_t end, uint32_t look, int32_t order, uint32_t lane) {
     const bk_decoration_options options = {.range = {.start = start, .end = end},
-        .decoration = {
-            .look = look, .order = order, .lane = (uint8_t)lane, .paint = BK_PAINT_RULER}};
+        .decoration = {.look = look, .order = order, .lane = lane, .paint = BK_PAINT_RULER}};
     bk_mark added;
     TEST_CHECK(bk_decorations_add(&decorations, &options, &added) == BK_OK);
 }

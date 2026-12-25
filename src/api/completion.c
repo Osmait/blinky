@@ -13,6 +13,7 @@
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
+#include "base/users.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/snippet_variables.h"
@@ -86,6 +87,7 @@ typedef struct api_completion {
     blk_allocator allocator;
     uint64_t memory_bytes;
     blk_editor *editor;
+    bk_users *picks;    // What it uses.
     uint32_t left_out;  // Of the last answer.
     bool has_will_type; // The app told that it is going to type.
 } api_completion;
@@ -251,6 +253,8 @@ blk_result blk_completion_create(
     self->editor = own.editor;
     self->left_out = 0;
     self->has_will_type = false;
+    self->picks = NULL;
+    bk_users_use(&self->picks, bk_api_picks_users(own.picks));
     BK_ASSERT(self->inside.seen == BK_COMPLETION_HIDDEN);
     self->inside.settings = choices_inside(&own.settings);
     bk_api_editor_completion_set(own.editor, (blk_completion *)self);
@@ -263,6 +267,7 @@ void blk_completion_destroy(blk_completion *completion) {
     BK_ASSERT(bk_api_editor_completion(self->editor) == completion);
     bk_api_editor_completion_set(self->editor, NULL);
     bk_completion_close(&self->inside);
+    bk_users_use(&self->picks, NULL);
     BK_ASSERT(self->memory_bytes > sizeof(*self));
     bk_app_memory_release(&self->allocator, self, self->memory_bytes);
 }

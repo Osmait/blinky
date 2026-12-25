@@ -58,8 +58,7 @@ static bk_decoration decoration_of(uint32_t which, uint32_t kind, uint32_t owner
     uint32_t flags = 0;
     if ((kind & 8U) != 0) flags |= BK_DECORATION_IS_PROBLEM;
     if ((kind & 16U) != 0) flags |= BK_DECORATION_IS_FONT;
-    return (bk_decoration){
-        .look = which, .owner = owner, .paint = (uint16_t)paint, .flags = (uint8_t)flags};
+    return (bk_decoration){.look = which, .owner = owner, .paint = paint, .flags = flags};
 }
 
 static uint32_t marks_of(uint32_t kind, uint32_t stickiness) {

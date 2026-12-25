@@ -11,6 +11,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "base/utf8.h"
 #include "edit/brackets.h"
 #include "edit/closing.h"
@@ -113,6 +114,17 @@ typedef struct event_told {
     bool is_of_completion; // The proposals did it, and know it.
 } event_told;
 
+// What an editor uses, which is destroyed after it.
+enum {
+    USES_DOCUMENT,
+    USES_LANGUAGES,
+    USES_COLOURS,
+    USES_BRACKETS,
+    USES_INDENTS,
+    USES_GROWING,
+    USES_COUNT,
+};
+
 // One block of the allocator of the app: this, then the editor.
 typedef struct api_editor {
     bk_editor editor;
@@ -141,6 +153,8 @@ typedef struct api_editor {
     event_told event; // Of the sequence that is open.
     bool is_event_kept;
     bool is_typing; // Between `blk_editor_typing_start` and its end.
+    bk_users users; // Suggestions, a next edit, and finds and echoes that are open.
+    bk_users *used[USES_COUNT];
 } api_editor;
 
 static api_editor *api_of(blk_editor *editor) {
@@ -282,6 +296,20 @@ bk_editor *bk_api_editor(blk_editor *editor) {
     return &self->editor;
 }
 
+bk_users *bk_api_editor_users(blk_editor *editor) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(self->used[USES_DOCUMENT] != NULL);
+    BK_ASSERT(self->cursors_max > 0);
+    return &self->users;
+}
+
+void bk_api_editor_colours_use(blk_editor *editor, bk_users *colours) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(colours == NULL || self->editor.tokens.colours != NULL);
+    bk_users_use(&self->used[USES_COLOURS], colours);
+    BK_ASSERT(self->used[USES_COLOURS] == colours);
+}
+
 blk_view *bk_api_editor_view(blk_editor *editor) {
     const api_editor *self = api_of(editor);
     BK_ASSERT(self->editor.document != NULL);
@@ -401,6 +429,8 @@ static api_editor *api_layout(
     self->is_event_kept = false;
     self->is_typing = false;
     self->page_seen = 0;
+    bk_users_open(&self->users);
+    for (uint32_t what = 0; what < USES_COUNT; what += 1) self->used[what] = NULL;
     return self;
 }
 
@@ -422,6 +452,7 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
     self->size_bytes = arena.size_bytes;
     self->editor.settings = settings_inside(self, &own.settings);
     self->page_asked = own.settings.page_size;
+    bk_users_use(&self->used[USES_DOCUMENT], &self->editor.document->users);
     *editor = (blk_editor *)self;
     return BLK_OK;
 }
@@ -434,7 +465,9 @@ void blk_editor_destroy(blk_editor *editor) {
     BK_ASSERT(self->signatures == NULL);
     BK_ASSERT(self->formatting == NULL);
     BK_ASSERT(self->folds == NULL);
+    BK_ASSERT(!bk_users_has_any(&self->users));
     bk_editor_leave(&self->editor);
+    for (uint32_t what = 0; what < USES_COUNT; what += 1) bk_users_use(&self->used[what], NULL);
     BK_ASSERT(self->editor.anchors_count == 0);
     bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
@@ -445,7 +478,9 @@ blk_result blk_editor_language_set(
     uint32_t inside = BK_INDEX_NONE;
     if (!bk_api_language(languages, language, &inside)) return BLK_INVALID;
     const bool has_one = inside != BK_INDEX_NONE;
-    bk_editor_language(&self->editor, has_one ? bk_api_languages(languages) : NULL, inside);
+    const bk_languages *known = has_one ? bk_api_languages(languages) : NULL;
+    bk_editor_language(&self->editor, known, inside);
+    bk_users_use(&self->used[USES_LANGUAGES], known == NULL ? NULL : known->users);
     BK_ASSERT(self->editor.language == inside);
     BK_ASSERT((self->editor.languages != NULL) == has_one);
     return BLK_OK;
@@ -460,6 +495,7 @@ blk_result blk_editor_indents_set(blk_editor *editor, blk_document_indents *inde
         bk_api_indents_tab_set(indents, self->editor.settings.tab_size);
     }
     self->indents = indents;
+    bk_users_use(&self->used[USES_INDENTS], indents == NULL ? NULL : bk_api_indents_users(indents));
     BK_ASSERT(self->folds == NULL || self->indents != NULL);
     return BLK_OK;
 }
@@ -492,6 +528,8 @@ blk_result blk_editor_brackets_set(blk_editor *editor, blk_document_brackets *br
     bk_bracket_pairs *pairs = brackets == NULL ? NULL : bk_api_brackets(brackets);
     if (pairs != NULL && pairs->document != self->editor.document) return BLK_INVALID;
     self->brackets = pairs;
+    bk_users_use(
+        &self->used[USES_BRACKETS], brackets == NULL ? NULL : bk_api_brackets_users(brackets));
     BK_ASSERT(pairs == NULL || pairs->tokens != NULL);
     bk_brackets_index_set(&self->editor.brackets, pairs == NULL ? NULL : &pairs->index);
     if (pairs != NULL) bk_bracket_pairs_tab_size(pairs, self->editor.settings.tab_size);
@@ -879,6 +917,7 @@ blk_result blk_editor_growing_set(blk_editor *editor, blk_growing *growing, uint
     bk_grow *inside = growing == NULL ? NULL : bk_api_growing(growing);
     if (inside != NULL && inside->count_max < self->cursors_max) return BLK_INVALID;
     self->growing = inside;
+    bk_users_use(&self->used[USES_GROWING], growing == NULL ? NULL : bk_api_growing_users(growing));
     self->grow_options = (bk_grow_options){
         .has_lines = flag(flags, BLK_GROW_LINES), .has_subwords = flag(flags, BLK_GROW_SUBWORDS)};
     BK_ASSERT((self->growing == NULL) == (growing == NULL));

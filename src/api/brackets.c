@@ -10,6 +10,7 @@
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/stretches.h"
+#include "base/users.h"
 #include "edit/tokens.h"
 #include "language/bracket_find.h"
 #include "language/bracket_pairs.h"
@@ -33,6 +34,8 @@ typedef struct api_brackets {
     bk_bracket_pairs pairs;
     bk_tokens tokens;     // What `pairs` reads.
     api_colours *colours; // Or NULL.
+    bk_users users;       // Editors.
+    bk_users *languages;  // What they use.
 } api_brackets;
 
 static api_brackets *brackets_of(blk_document_brackets *brackets) {
@@ -47,6 +50,12 @@ bk_bracket_pairs *bk_api_brackets(blk_document_brackets *brackets) {
     api_brackets *self = brackets_of(brackets);
     BK_ASSERT(self->pairs.tokens == &self->tokens);
     return &self->pairs;
+}
+
+bk_users *bk_api_brackets_users(blk_document_brackets *brackets) {
+    api_brackets *self = brackets_of(brackets);
+    BK_ASSERT(self->allocator.release != NULL);
+    return &self->users;
 }
 
 static const bk_languages *brackets_languages(const blk_document_brackets_options *options) {
@@ -128,11 +137,14 @@ blk_result blk_document_brackets_create(
     BK_ASSERT((void *)self == (void *)arena.memory);
     self->allocator = own.allocator;
     self->memory_bytes = arena.size_bytes;
+    self->languages = NULL;
+    bk_users_open(&self->users);
     const bk_result result = api_brackets_open(self, &own);
     if (result != BK_OK) {
         bk_app_memory_release(&own.allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
+    bk_users_use(&self->languages, languages->users);
     *brackets = (blk_document_brackets *)self;
     return BLK_OK;
 }
@@ -140,7 +152,9 @@ blk_result blk_document_brackets_create(
 void blk_document_brackets_destroy(blk_document_brackets *brackets) {
     api_brackets *self = brackets_of(brackets);
     BK_ASSERT(self->colours == NULL || self->colours->brackets == &self->pairs);
+    BK_ASSERT(!bk_users_has_any(&self->users)); // The editors leave them first.
     if (self->colours != NULL) self->colours->brackets = NULL;
+    bk_users_use(&self->languages, NULL);
     bk_bracket_pairs_close(&self->pairs);
     BK_ASSERT(self->pairs.document == NULL);
     bk_app_memory_release(&self->allocator, self, self->memory_bytes);

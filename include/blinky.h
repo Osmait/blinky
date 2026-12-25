@@ -114,7 +114,8 @@ typedef struct blk_document_options {
 // order mark, and end its lines with `\n`, `\r\n` or `\r`.
 blk_result blk_document_create(const blk_document_options *options, blk_document **document);
 
-// Releases its memory. BLK_BUSY, and nothing happens, while it has snapshots.
+// Releases its memory. BLK_BUSY, and nothing happens, while it has snapshots, or while something
+// that was made for it is alive: an editor, colours, brackets, decorations.
 blk_result blk_document_destroy(blk_document *document);
 
 // **Allocates**, once. Room for so many bytes more. Nothing that was there moves. It can be done 31
@@ -414,7 +415,8 @@ typedef struct blk_languages blk_languages;
 blk_result blk_languages_create(const blk_allocator *allocator, const blk_grammar *const *grammars,
     uint32_t grammars_count, blk_languages **languages);
 
-// Everything that was made with them goes first.
+// Everything that was made with them goes first, and the editors that have one of them. If not, the
+// program stops here, and so it does with anything below that says who leaves it or goes first.
 void blk_languages_destroy(blk_languages *languages);
 
 // By its id, as `cpp`, one of its other names, as `C++`, or its type, as `text/css`.
@@ -1459,9 +1461,9 @@ typedef struct blk_decoration {
     uint32_t look;
     uint32_t owner; // The number of a view, or zero for all of them.
     int32_t order;  // `zIndex`: the higher ones are painted over the others.
-    uint16_t paint; // BLK_PAINT_...
-    uint8_t flags;  // BLK_DECORATION_...
-    uint8_t lane;   // Of a glyph, less than 8, or of the ruler.
+    uint32_t paint; // BLK_PAINT_...
+    uint32_t flags; // BLK_DECORATION_...
+    uint32_t lane;  // Of a glyph, less than 8, or of the ruler.
 } blk_decoration;
 
 typedef struct blk_decoration_options {

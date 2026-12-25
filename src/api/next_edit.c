@@ -11,6 +11,7 @@
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "base/users.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "features/edit_piece.h"
@@ -46,6 +47,7 @@ typedef struct api_next_edit {
     blk_allocator allocator;
     uint64_t size_bytes;
     blk_editor *editor;
+    bk_users *used; // The one of `editor`.
     bk_document *sides[SIDES];
     uint8_t *copy;               // Of `text_bytes`: what goes out.
     blk_edit *edits;             // The pieces, as the app reads them.
@@ -171,6 +173,7 @@ blk_result blk_next_edit_create(const blk_next_edit_options *options, blk_next_e
         next_edit_release(self);
         return bk_api_result(made);
     }
+    bk_users_use(&self->used, bk_api_editor_users(own.editor));
     BK_ASSERT(self->inside.count == 0);
     *next_edit = (blk_next_edit *)self;
     return BLK_OK;
@@ -179,6 +182,7 @@ blk_result blk_next_edit_create(const blk_next_edit_options *options, blk_next_e
 void blk_next_edit_destroy(blk_next_edit *next_edit) {
     api_next_edit *self = next_edit_of(next_edit);
     bk_followers_remove(bk_api_editor(self->editor)->document, self);
+    bk_users_use(&self->used, NULL);
     BK_ASSERT(self->inside.count <= self->inside.limits.pieces);
     next_edit_release(self);
 }

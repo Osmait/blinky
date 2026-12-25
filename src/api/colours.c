@@ -7,6 +7,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "base/utf8.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
@@ -28,6 +29,7 @@ _Static_assert(BLK_COLOURS_SLOW == (uint32_t)BK_LINE_SLOW, "the same number");
 typedef struct api_lexer {
     blk_allocator allocator;
     uint64_t memory_bytes;
+    bk_users *languages; // What it uses.
     bk_lexer lexer;
 } api_lexer;
 
@@ -121,6 +123,8 @@ blk_result blk_lexer_create(
     bk_arena_seal(&arena);
     made->allocator = *allocator;
     made->memory_bytes = arena.size_bytes;
+    made->languages = NULL;
+    bk_users_use(&made->languages, inside->users);
     bk_lexer_clear(&made->lexer);
     *lexer = (blk_lexer *)made;
     return BLK_OK;
@@ -128,8 +132,9 @@ blk_result blk_lexer_create(
 
 void blk_lexer_destroy(blk_lexer *lexer) {
     BK_ASSERT(lexer != NULL);
-    const api_lexer *made = (const api_lexer *)lexer;
+    api_lexer *made = (api_lexer *)lexer;
     BK_ASSERT(made->memory_bytes > 0);
+    bk_users_use(&made->languages, NULL);
     bk_app_memory_release(&made->allocator, lexer, made->memory_bytes);
 }
 

@@ -7,6 +7,7 @@
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "rules/bracket_kinds.h"
 #include "rules/grammar_data.h"
 #include "rules/names.h"
@@ -426,6 +427,8 @@ static bk_result languages_fill(loader *self, const blk_allocator *allocator,
     const bk_result filled = languages_layout(self, &arena, made, grammars, room);
     BK_ASSERT(filled == BK_OK);
     bk_arena_seal(&arena);
+    bk_users_open(&made->counted);
+    made->users = &made->counted;
     *created = made;
     return BK_OK;
 }
@@ -450,6 +453,7 @@ bk_result bk_languages_create(const blk_allocator *allocator, const blk_grammar 
 void bk_languages_destroy(bk_languages *languages) {
     BK_ASSERT(languages != NULL);
     BK_ASSERT(languages->memory == (void *)languages);
+    BK_ASSERT(!bk_users_has_any(&languages->counted)); // What was made with them goes first.
     bk_app_memory_release(&languages->allocator, languages->memory, languages->memory_bytes);
 }
 

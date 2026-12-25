@@ -169,7 +169,7 @@ uint32_t bk_api_view_bracket_layers(api_view *self, bk_layer *layers) {
             .ranges_count = ranges_count,
             .left_out = BK_LAYERS_NO_MARK,
             .look = asked->match};
-        if (!is_beside) layers[added].look.paint &= (uint16_t)~BK_PAINT_RULER;
+        if (!is_beside) layers[added].look.paint &= ~BK_PAINT_RULER;
         added += 1;
     }
     BK_ASSERT(added <= API_BRACKET_LAYERS_MAX);

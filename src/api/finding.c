@@ -10,6 +10,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "edit/editor.h"
 #include "edit/reveals.h"
 #include "edit/spots.h"
@@ -61,6 +62,8 @@ typedef struct api_finding {
     blk_allocator allocator;
     uint64_t size_bytes;
     blk_editor *owner; // NULL while it is closed.
+    bk_users users;    // Views.
+    bk_users *editor;  // What it uses while it is open.
 } api_finding;
 
 static api_finding *finding_of(blk_finding *finding) {
@@ -68,6 +71,12 @@ static api_finding *finding_of(blk_finding *finding) {
     api_finding *same = (api_finding *)finding;
     BK_ASSERT((same->owner == NULL) == (same->inside.editor == NULL));
     return same;
+}
+
+bk_users *bk_api_finding_users(blk_finding *finding) {
+    api_finding *self = finding_of(finding);
+    BK_ASSERT(self->allocator.release != NULL);
+    return &self->users;
 }
 
 static const api_finding *finding_const(const blk_finding *finding) {
@@ -82,7 +91,7 @@ static const api_finding *finding_const(const blk_finding *finding) {
 static bool look_is_good(const blk_decoration *look) {
     BK_ASSERT(look != NULL);
     BK_ASSERT(BK_LANES_MAX > 0);
-    if (look->paint > BK_PAINT_ALL) return false;
+    if (look->paint > BK_PAINT_ALL || look->flags > BK_DECORATION_FLAGS) return false;
     if ((look->paint & BK_PAINT_GLYPH) != 0) return false;
     return look->lane < BK_LANES_MAX;
 }
@@ -139,6 +148,8 @@ static api_finding *finding_layout(bk_arena *arena, const bk_finding_options *op
     if (bk_arena_is_measuring(arena)) return NULL;
     self->inside = inside;
     self->owner = NULL;
+    self->editor = NULL;
+    bk_users_open(&self->users);
     return self;
 }
 
@@ -165,6 +176,7 @@ blk_result blk_finding_create(const blk_finding_options *options, blk_finding **
 
 void blk_finding_destroy(blk_finding *finding) {
     api_finding *self = finding_of(finding);
+    BK_ASSERT(!bk_users_has_any(&self->users)); // The views leave it first.
     blk_finding_close(finding);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
     BK_ASSERT(self->owner == NULL);
@@ -178,7 +190,10 @@ blk_result blk_finding_open(blk_finding *finding, blk_editor *editor) {
     bk_editor *inside = bk_api_editor(editor);
     if (self->inside.options.edits_max > inside->executor.operations_max) return BLK_INVALID;
     const bk_result result = bk_finding_open(&self->inside, inside);
-    if (result == BK_OK) self->owner = editor;
+    if (result == BK_OK) {
+        self->owner = editor;
+        bk_users_use(&self->editor, bk_api_editor_users(editor));
+    }
     BK_ASSERT((self->owner == NULL) == (self->inside.editor == NULL));
     return bk_api_result(result);
 }
@@ -189,6 +204,7 @@ void blk_finding_close(blk_finding *finding) {
     if (self->owner == NULL) return;
     bk_finding_close(&self->inside);
     self->owner = NULL;
+    bk_users_use(&self->editor, NULL);
     BK_ASSERT(self->inside.editor == NULL);
 }
 
