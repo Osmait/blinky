@@ -426,7 +426,14 @@ static void an_indentation_that_nobody_typed_does_not_stay(void) {
         {more, "jo<C-t><Up><Esc>", "ab\n    cd\n\nef", 8},
         {text, "jo<C-t><CR>x<Esc>", "ab\n    cd\n\n\tx", 12},
         {"ab\n\t\tcd", "jo<C-d><Esc>", "ab\n\t\tcd\n", 8},
+        // Another Enter takes it away also with letters after the cursor.
+        {"  one b a", "3li<CR><CR>z<Esc>", "  o\n\n  zne b a", 7},
+        {"  one b a", "3li<CR><CR><CR>z<Esc>", "  o\n\n\n  zne b a", 8},
+        {"  one b a", "3li<CR><CR><Esc>u", "  one b a", 3},
         // These leave it.
+        {"  one b a", "3li<CR><Up><Esc>", "  o\n  ne b a", 1},
+        {"  one b a", "3li<CR><Left><Right><CR>z<Esc>", "  o\n  \n  zne b a", 9},
+        {"  one b a", "3li<CR> <CR>z<Esc>", "  o\n   \n   zne b a", 11},
         {text, "jo<Left><Esc>", "ab\n    cd\n    ", 12},
         {text, "jo<Left><Up><Esc>", "ab\n    cd\n    ", 5},
         {text, "jox<BS><Up><Esc>", "ab\n    cd\n    ", 6},
