@@ -5,6 +5,7 @@
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/columns.h"
+#include "edit/counted.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
@@ -314,8 +315,11 @@ bk_done bk_shift_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
     bk_reader_seen seen = {.has_line = false};
-    const bk_moves moves = {
-        .reader = &reader, .tab_size = editor->settings.tab_size, .seen = &seen};
+    bk_counted_lines counted = {.last = {0}};
+    const bk_moves moves = {.reader = &reader,
+        .tab_size = editor->settings.tab_size,
+        .seen = &seen,
+        .counted = &counted};
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);

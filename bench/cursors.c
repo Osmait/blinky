@@ -142,16 +142,40 @@ static void bench_letters(
 
 typedef struct key {
     const char *name;
-    uint32_t kind;
     const char *letter;
+    uint32_t kind;
+    bool only_moves; // There is nothing to undo.
 } key;
 
-static const key keys[] = {{"Enter", BLK_DO_TYPE, "\n"}, {"a bracket", BLK_DO_TYPE, "("},
-    {"a quote", BLK_DO_TYPE, "\""}, {"a line comment", BLK_DO_LINE_COMMENT, NULL},
-    {"a block comment", BLK_DO_BLOCK_COMMENT, NULL}};
+static const key keys[] = {{"Enter", "\n", BLK_DO_TYPE, false},
+    {"a bracket", "(", BLK_DO_TYPE, false}, {"a quote", "\"", BLK_DO_TYPE, false},
+    {"a line comment", NULL, BLK_DO_LINE_COMMENT, false},
+    {"a block comment", NULL, BLK_DO_BLOCK_COMMENT, false}, {"Tab", NULL, BLK_DO_TAB, false},
+    {"Down", NULL, BLK_DO_DOWN, true}, {"a cursor below", NULL, BLK_DO_ADD_DOWN, true}};
 
-// A list of numbers in one line, with a cursor after each comma.
-static void bench_line(const blk_grammar *grammar, const report_about *about, uint32_t cursors) {
+static blk_view *view_open(world *self) {
+    const blk_view_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self->memory),
+        .editor = self->editor,
+        .settings = {.size = sizeof(blk_view_settings),
+            .width = 800,
+            .height = 600,
+            .row_height = 20,
+            .units = 64,
+            .narrow = 640,
+            .wide = 1280,
+            .control = 640,
+            .wrap_column = 80,
+            .columns_after = 4}};
+    blk_view *view = NULL;
+    TEST_CHECK(blk_view_create(&options, &view) == BLK_OK);
+    return view;
+}
+
+// A list of numbers in one line, with a cursor after each comma, and maybe with a view that does
+// not wrap it.
+static void bench_line(
+    const blk_grammar *grammar, const report_about *about, uint32_t cursors, bool has_view) {
     char *text = malloc(((size_t)cursors + 2U) * NUMBER_BYTES_MAX);
     TEST_CHECK(text != NULL);
     TEST_CHECK(cursors <= CURSORS_MAX);
@@ -168,20 +192,22 @@ static void bench_line(const blk_grammar *grammar, const report_about *about, ui
     size += 2;
     world self;
     world_open(&self, grammar, text, size);
+    blk_view *view = has_view ? view_open(&self) : NULL;
     for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
         double least = -1;
         for (uint32_t time = 0; time < TIMES; time += 1) {
             TEST_CHECK(blk_editor_select(self.editor, selections, cursors, NULL) == BLK_OK);
             const uint64_t took = command_time(&self, keys[index].kind, keys[index].letter);
             least = least_of(least, took);
-            command_undo(&self);
+            if (!keys[index].only_moves) command_undo(&self);
             if (took > UINT64_C(1000000000)) break; // Nobody needs it five times.
         }
         char what[96];
-        (void)snprintf(what, sizeof(what), "milliseconds of %s with %u cursors in one line",
-            keys[index].name, cursors);
+        (void)snprintf(what, sizeof(what), "milliseconds of %s with %u cursors in one line%s",
+            keys[index].name, cursors, has_view ? " of a view" : "");
         report_value(about, what, least);
     }
+    if (view != NULL) blk_view_destroy(view);
     world_close(&self);
     free(text);
 }
@@ -197,6 +223,9 @@ int main(int argc, char **argv) {
     const blk_grammar *grammar = is_json ? blk_grammar_json() : blk_grammar_typescript();
     const report_about about = {.kind = is_json ? "json" : "ts", .state = "new"};
     bench_letters(grammar, &about, lines, cursors);
-    for (uint32_t part = 4; part > 0; part /= 2U) bench_line(grammar, &about, cursors / part);
+    for (uint32_t part = 4; part > 0; part /= 2U) {
+        bench_line(grammar, &about, cursors / part, false);
+        bench_line(grammar, &about, cursors / part, true);
+    }
     return 0;
 }

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "base/units.h"
+#include "edit/counted.h"
 #include "edit/cursor.h"
 #include "edit/rows.h"
 #include "text/letters.h"
@@ -31,9 +32,10 @@ typedef struct bk_moves {
     const bk_reader *reader;
     const bk_rows *rows; // If it is not NULL, a line is a row, and a column a byte of it.
     uint32_t tab_size;
-    bool is_sticky_tab_stops; // Spaces of indentation move as if they were tabs.
-    bk_reader_seen *seen;     // Of this reader and of no other. NULL if nothing is remembered.
-    bk_moves_blocks *blocks;  // The same, of the lines of the text. All zeros at the start.
+    bool is_sticky_tab_stops;  // Spaces of indentation move as if they were tabs.
+    bk_reader_seen *seen;      // Of this reader and of no other. NULL if nothing is remembered.
+    bk_moves_blocks *blocks;   // The same, of the lines of the text. All zeros at the start.
+    bk_counted_lines *counted; // The same, of the lines or of the rows.
 } bk_moves;
 
 uint32_t bk_moves_line_count(const bk_moves *moves);

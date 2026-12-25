@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   memory. A size out of any limit ended the app, and so did `blk_editor_create` without `allocate`: it is `BLK_INVALID`.
 - `blk_document_newline_set` that goes on with a step of `undo_steps_max` edits is `BLK_LIMIT_REACHED`, as the header says.
   It ended the app.
+- Down, "add a cursor below" and Tab with thousands of cursors in one long line take milliseconds. With 1,000 cursors in a
+  line of 90 KB of a view, Down took 2.6 seconds and takes 16 milliseconds.
 - `blk_suggestions_set` with `BLK_SUGGESTIONS_KEEP` no longer needs room for the text of the one that is kept twice, and one
   that is twice in the list needs no room.
 - After restoring the proposals that were accepted, accepting one too long to be remembered no longer selects another one.

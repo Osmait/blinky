@@ -89,6 +89,7 @@ set(blinky_sources
   src/edit/colours.c
   src/edit/columns.c
   src/edit/compose.c
+  src/edit/counted.c
   src/edit/cursor.c
   src/edit/cursor_lines.c
   src/edit/cursors.c

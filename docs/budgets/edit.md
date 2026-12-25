@@ -108,6 +108,10 @@ The second one is asked by each cursor, and all of them may be in one line. So `
 that was asked for, in 1.5 KiB: each one is between two tokens, and says how far somebody looked to get there. What comes
 after that does not change it, so another letter further on goes on from there. `docs/budgets/monarch.md` says it.
 
+The columns and the units of a line are counted from its start, and each cursor that goes down asks for the ones of two
+lines. So a command keeps how far it counted in the last two lines of 256 bytes or more (`bk_counted_lines`, 124 bytes in the
+stack), and goes on from there. Cursors from left to right read each line once. Ones that are in another order start again.
+
 A pair with no `notIn` closes in every kind of code, so it asks for nothing. A line that a source does not colour is one
 plain token whose brackets are brackets, as the default tokens of Monaco.
 

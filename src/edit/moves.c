@@ -3,6 +3,7 @@
 #include "base/assert.h"
 #include "base/units.h"
 #include "edit/columns.h"
+#include "edit/counted.h"
 #include "edit/cursor.h"
 #include "edit/rows.h"
 #include "text/blocks.h"
@@ -89,30 +90,60 @@ bk_letters bk_moves_letters(const bk_moves *moves, bk_spot spot) {
     return bk_letters_open_near(moves->reader, place, &moves->seen->near);
 }
 
+// The bytes and the blanks of a line, and its letters from one of its bytes.
+typedef struct moves_bounds {
+    uint32_t start;
+    uint32_t bytes;
+    uint32_t blanks;
+} moves_bounds;
+
+static moves_bounds moves_bounds_of(const bk_moves *moves, bk_line line) {
+    BK_ASSERT(moves->reader != NULL);
+    if (moves->rows != NULL) {
+        const bk_row row = moves_row(moves, line);
+        return (moves_bounds){.start = 0, .bytes = row.bytes, .blanks = row.blanks};
+    }
+    // One search in the tree, and not one for each end.
+    const bk_line_bytes bytes = moves_line(moves, line);
+    BK_ASSERT(bytes.start <= bytes.end);
+    return (moves_bounds){.start = bytes.start, .bytes = bytes.end - bytes.start, .blanks = 0};
+}
+
+static bk_letters moves_letters_in(
+    const bk_moves *moves, bk_line line, const moves_bounds *bounds, uint32_t column) {
+    BK_ASSERT(column <= bounds->bytes);
+    BK_ASSERT(bounds->bytes <= UINT32_MAX - bounds->start);
+    const bk_byte place = {bounds->start + column};
+    if (moves->rows != NULL) return bk_letters_open_text(&moves->rows->text, line.at, place);
+    bk_reader_near near = {.start = 0};
+    return bk_letters_open_near(
+        moves->reader, place, moves->seen == NULL ? &near : &moves->seen->near);
+}
+
 uint32_t bk_moves_visible(const bk_moves *moves, bk_spot spot) {
     BK_ASSERT(moves->tab_size > 0);
-    if (moves->rows == NULL && moves->seen != NULL) {
-        const bk_line_bytes bytes = bk_reader_line_seen(moves->reader, spot.line, moves->seen);
-        return bk_columns_visible_in(
-            moves->reader, bytes, spot.column, moves->tab_size, &moves->seen->near);
-    }
-    if (moves->rows == NULL) {
-        return bk_columns_visible(moves->reader, spot.line, spot.column, moves->tab_size);
-    }
-    const bk_row row = moves_row(moves, spot.line);
-    const bk_letters start = bk_moves_letters(moves, (bk_spot){.line = spot.line, .column = 0});
-    const uint32_t column = spot.column < row.bytes ? spot.column : row.bytes;
-    BK_ASSERT(start.place.at == 0);
-    return bk_columns_visible_at(&start, column, row.blanks, moves->tab_size);
+    const moves_bounds bounds = moves_bounds_of(moves, spot.line);
+    const uint32_t column = spot.column < bounds.bytes ? spot.column : bounds.bytes;
+    bk_columns_walk walk = bk_counted_get(moves->counted, BK_COUNTED_VISIBLE, spot.line, column,
+        UINT32_MAX, bk_columns_walk_start(bounds.blanks));
+    const bk_letters letters = moves_letters_in(moves, spot.line, &bounds, walk.bytes);
+    const uint32_t visible = bk_columns_walk_to(&walk, &letters, column, moves->tab_size);
+    BK_ASSERT(visible >= bounds.blanks);
+    bk_counted_put(moves->counted, BK_COUNTED_VISIBLE, spot.line, walk);
+    return visible;
 }
 
 uint32_t bk_moves_find(const bk_moves *moves, bk_line line, uint32_t visible) {
     BK_ASSERT(moves->tab_size > 0);
-    if (moves->rows == NULL) return bk_columns_find(moves->reader, line, visible, moves->tab_size);
-    const bk_row row = moves_row(moves, line);
-    const bk_letters start = bk_moves_letters(moves, (bk_spot){.line = line, .column = 0});
-    BK_ASSERT(start.place.at == 0);
-    return bk_columns_find_at(&start, row.bytes, row.blanks, visible, moves->tab_size);
+    const moves_bounds bounds = moves_bounds_of(moves, line);
+    bk_columns_walk walk = bk_counted_get(moves->counted, BK_COUNTED_FIND, line, bounds.bytes,
+        visible, bk_columns_walk_start(bounds.blanks));
+    const bk_letters letters = moves_letters_in(moves, line, &bounds, walk.bytes);
+    const uint32_t column = bk_columns_walk_find(
+        &walk, &letters, bounds.bytes, visible, moves->tab_size);
+    BK_ASSERT(column <= bounds.bytes);
+    bk_counted_put(moves->counted, BK_COUNTED_FIND, line, walk);
+    return column;
 }
 
 static bk_spot moves_stop(const bk_moves *moves, bk_spot spot, bk_affinity affinity) {
@@ -199,19 +230,20 @@ static uint32_t moves_point_units(uint32_t point) {
 static bk_spot moves_row_walk(
     const bk_moves *moves, bk_line line, uint32_t column, uint32_t units, uint32_t *walked) {
     BK_ASSERT(moves->rows != NULL);
-    bk_letters letters = bk_moves_letters(moves, (bk_spot){.line = line, .column = 0});
-    BK_ASSERT(letters.place.at == 0);
-    *walked = 0;
+    bk_columns_walk walk = bk_counted_get(
+        moves->counted, BK_COUNTED_UNITS, line, column, units, bk_columns_walk_start(0));
+    bk_letters letters = bk_moves_letters(moves, (bk_spot){.line = line, .column = walk.bytes});
+    BK_ASSERT(letters.place.at == walk.bytes);
     while (letters.place.at < column) {
-        const uint32_t before = letters.place.at;
         uint32_t point = 0;
         if (!bk_letters_next(&letters, &point)) break;
-        if (moves_point_units(point) > units - *walked) {
-            return (bk_spot){.line = line, .column = before};
-        }
-        *walked += moves_point_units(point);
+        if (moves_point_units(point) > units - walk.visible) break;
+        walk.visible += moves_point_units(point);
+        walk.bytes = letters.place.at;
     }
-    return (bk_spot){.line = line, .column = letters.place.at};
+    bk_counted_put(moves->counted, BK_COUNTED_UNITS, line, walk);
+    *walked = walk.visible;
+    return (bk_spot){.line = line, .column = walk.bytes};
 }
 
 uint32_t bk_moves_units(const bk_moves *moves, bk_spot spot) {

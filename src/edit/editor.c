@@ -10,6 +10,7 @@
 #include "edit/colours.h"
 #include "edit/comments.h"
 #include "edit/compose.h"
+#include "edit/counted.h"
 #include "edit/cursor.h"
 #include "edit/cursor_lines.h"
 #include "edit/cursor_undo.h"
@@ -841,8 +842,12 @@ static bk_done editor_move(bk_editor *editor, const bk_do *command) {
     moving.rows.rows = editor->rows;
     bk_moves_blocks blocks = {.of = {{.first = 0}}};
     bk_moves_blocks row_blocks = {.of = {{.first = 0}}};
+    bk_counted_lines counted = {.last = {0}};
+    bk_counted_lines row_counted = {.last = {0}};
     moving.text.blocks = &blocks;
     moving.rows.blocks = &row_blocks;
+    moving.text.counted = &counted;
+    moving.rows.counted = &row_counted;
     moving.command.spot = bk_editor_spot_valid(editor, command->spot);
     if (!bk_spot_is_same(moving.command.spot, command->spot)) moving.command.aside = 0;
     const bk_do_kind kind = command->kind;
@@ -877,7 +882,9 @@ static bk_done editor_move(bk_editor *editor, const bk_do *command) {
         uint32_t around = command->count < lines ? command->count + 1U : lines;
         for (uint32_t turn = 0; turn < EDITOR_MEASURES_MAX; turn += 1) {
             editor_measure(editor, &moving, around);
-            row_blocks = (bk_moves_blocks){.of = {{.first = 0}}}; // The rows have other numbers.
+            // The rows have other numbers.
+            row_blocks = (bk_moves_blocks){.of = {{.first = 0}}};
+            row_counted = (bk_counted_lines){.last = {0}};
             const uint64_t measures = rows->measures(rows->context);
             editor_moving_run(editor, &moving, &select);
             if (rows->measures(rows->context) == measures) break;
