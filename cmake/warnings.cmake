@@ -19,7 +19,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     # A `switch` over an enum has every case and no default, so a new value is noticed.
     -Wno-switch-default
     -Wno-unknown-warning-option)
-else()
+elseif(CMAKE_C_COMPILER_ID STREQUAL "GNU") # Another compiler does not know these.
   target_compile_options(blinky_warnings INTERFACE
     -Wall -Wextra -Wpedantic
     -Walloca -Wcast-align=strict -Wcast-qual -Wconversion -Wdouble-promotion

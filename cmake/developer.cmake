@@ -866,21 +866,23 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
       -P "${PROJECT_SOURCE_DIR}/cmake/check_zig.cmake")
     set_tests_properties(zig PROPERTIES TIMEOUT 300)
   endif()
-  # The header is also for C++, and for a C that does not know anything after 1999.
-  foreach(language IN ITEMS c99 c17 c++11 c++20)
-    string(REGEX REPLACE "[0-9]+" "" kind "${language}")
-    add_test(NAME header_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind} -std=${language} -Wall
-      -Wextra -Wpedantic -Werror -fsyntax-only "${PROJECT_SOURCE_DIR}/include/blinky.h")
-    # And the part that may still change.
-    add_test(NAME header_unstable_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind}
-      -std=${language} -Wall -Wextra -Wpedantic -Werror -fsyntax-only -DBLK_UNSTABLE
+  # The headers are also for C++, for a C that does not know anything after 1999, and for the C of
+  # 2023, where `bool` and others are words of the language. gcc 13 calls that one `c2x`.
+  foreach(language IN ITEMS c99 c17 c2x c++11 c++20)
+    string(REGEX MATCH "^c(\\+\\+)?" kind "${language}")
+    set(header_check ${CMAKE_C_COMPILER} -x ${kind} -std=${language} -Wall -Wextra -Wpedantic
+      -Werror -fsyntax-only "-I${PROJECT_SOURCE_DIR}/include")
+    add_test(NAME header_${language} COMMAND ${header_check}
       "${PROJECT_SOURCE_DIR}/include/blinky.h")
-    add_test(NAME header_lsp_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind} -std=${language}
-      -Wall -Wextra -Wpedantic -Werror -fsyntax-only -DBLK_UNSTABLE
-      "${PROJECT_SOURCE_DIR}/include/blinky_lsp.h")
-    add_test(NAME header_vim_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind} -std=${language}
-      -Wall -Wextra -Wpedantic -Werror -fsyntax-only -DBLK_UNSTABLE
-      "${PROJECT_SOURCE_DIR}/include/blinky_vim.h")
+    # And the part that may still change, which the others need.
+    foreach(header IN ITEMS "unstable:include/blinky" "lsp:include/blinky_lsp"
+        "vim:include/blinky_vim" "treesitter:include/blinky_treesitter"
+        "grammars:grammars/blinky_grammars")
+      string(REGEX REPLACE ":.*" "" name "${header}")
+      string(REGEX REPLACE ".*:" "" path "${header}")
+      add_test(NAME header_${name}_${language} COMMAND ${header_check} -DBLK_UNSTABLE
+        "${PROJECT_SOURCE_DIR}/${path}.h")
+    endforeach()
   endforeach()
 endif()
 

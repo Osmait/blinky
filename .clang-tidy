@@ -7,6 +7,10 @@
 # - concurrency-*: it only knows functions of libc, and the core has none. `symbols` proves it.
 # - include-cleaner ignores the headers of Linux that libc includes, as `asm-generic/errno-base.h`:
 #   a program includes the ones of POSIX, as `errno.h`, and the others are not there elsewhere.
+# - the headers of `modules/vim` are not looked at yet: `key.h` gives a number to some names of an enum
+#   and not to all, and `struct bk_vim_window` has 34 bytes of padding.
+# - `names.h` and `config.h` of `modules/treesitter` give other names to the functions of tree-sitter,
+#   so the ones that they define are not ours to choose.
 Checks: >
   -*,
   bugprone-*,
@@ -28,7 +32,8 @@ Checks: >
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
   -portability-avoid-pragma-once
 WarningsAsErrors: '*'
-HeaderFilterRegex: '/(src|tests|tools|include)/'
+HeaderFilterRegex: '/(src|modules/lsp|modules/treesitter|web|examples|tests|tools|include)/'
+ExcludeHeaderFilterRegex: '/modules/treesitter/(names|config)\.h$'
 CheckOptions:
   misc-include-cleaner.IgnoreHeaders: 'asm-generic/.*;sys/poll\.h'
   bugprone-unused-return-value.CheckedReturnTypes: '^bk_result$'
