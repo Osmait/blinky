@@ -180,6 +180,7 @@ else()
   blinky_test(api_decorations_test tests/api/decorations_test.c tests/api/view_world.c
     tests/text/app.c)
   blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
+  blinky_test(api_authors_test tests/api/authors_test.c tests/text/app.c)
   blinky_test(api_versions_test tests/api/versions_test.c tests/text/app.c)
   blinky_test(api_editor_test tests/api/editor_test.c tests/text/app.c)
   target_link_libraries(api_editor_test PRIVATE blinky_grammars)
@@ -288,7 +289,7 @@ else()
   blinky_test(cursors_test tests/edit/cursors_test.c tests/text/app.c tests/text/document_check.c
     tests/base/tree_check.c)
   blinky_test(editor_test tests/edit/editor_test.c tests/text/app.c tests/text/document_check.c
-    tests/base/tree_check.c)
+    tests/text/keeper.c tests/base/tree_check.c)
   blinky_test(edits_test tests/edit/edits_test.c tests/text/app.c tests/text/document_check.c
     tests/base/tree_check.c)
   blinky_test(tokens_test tests/edit/tokens_test.c tests/text/app.c tests/text/document_check.c
@@ -618,6 +619,8 @@ else()
   set(app tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(anchors_test tests/text/anchors_test.c tests/text/marker.c ${app})
   blinky_test(append_test tests/text/append_test.c ${app})
+  blinky_test(author_test tests/text/author_test.c tests/text/keeper.c tests/text/line_edits.c
+    ${app})
   blinky_test(blocks_test tests/text/blocks_test.c)
   blinky_test(document_test tests/text/document_test.c ${app})
   blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c
@@ -924,7 +927,8 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
       "${PROJECT_SOURCE_DIR}/include/blinky.h")
     # And the part that may still change, which the others need.
     foreach(header IN ITEMS "unstable:include/blinky" "lsp:include/blinky_lsp"
-        "vim:include/blinky_vim" "treesitter:include/blinky_treesitter"
+        "together:include/blinky_together" "vim:include/blinky_vim"
+        "treesitter:include/blinky_treesitter"
         "grammars:grammars/blinky_grammars")
       string(REGEX REPLACE ":.*" "" name "${header}")
       string(REGEX REPLACE ".*:" "" path "${header}")
@@ -1024,7 +1028,7 @@ foreach(file IN LISTS formatted)
     endif()
     continue()
   endif()
-  if(path MATCHES "^(modules|tests)/(lsp|vim)/.*\\.c$")
+  if(path MATCHES "^(modules|tests)/(lsp|together|vim)/.*\\.c$")
     add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" --
       ${lint_flags} "-I${PROJECT_SOURCE_DIR}/modules")
     continue()
@@ -1070,7 +1074,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
   set_tests_properties(symbols_optimized PROPERTIES FIXTURES_REQUIRED symbols_optimized)
 endif()
 # A module goes with the core, so its names cannot be the ones of the core either.
-foreach(module IN ITEMS lsp vim)
+foreach(module IN ITEMS lsp together vim)
   file(GLOB module_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/modules/${module}/*.c")
   set(module_text "${text}")
   foreach(file IN LISTS module_files)

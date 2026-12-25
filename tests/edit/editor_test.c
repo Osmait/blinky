@@ -3,12 +3,17 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "blinky.h"
 #include "edit/cursor.h"
 #include "rules/language.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/author.h"
 #include "text/document.h"
+#include "text/edit.h"
+#include "text/keeper.h"
 #include "text/reader.h"
+#include "text/room.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -325,6 +330,49 @@ static void delete_right_trims_the_next_line(void) {
     made_close(&self);
 }
 
+static void others_write(made *self, uint32_t place, const char *text) {
+    const blk_edit edit = {
+        .start = place, .end = place, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const bk_edit_batch batch = {.edits = &edit, .count = 1, .of_others = true};
+    bk_answer answer;
+    TEST_CHECK(bk_document_edit(self->document, &batch, &answer) == BK_OK);
+}
+
+// With somebody who keeps the undo of this person, what the others write does not end a word.
+static void a_word_goes_on_over_the_edits_of_others(void) {
+    static keeper author;
+    made self;
+    made_open(&self, "ab\ncd", 8, 8);
+    keeper_open(&author, self.document);
+    bk_editor_focus(&self.editor, true);
+    type(&self, "x");
+    others_write(&self, 6, "!!");
+    type(&self, "y");
+    text_is(&self, "xyab\ncd!!");
+    TEST_CHECK(author.starts == 1);
+    run(&self, BK_DO_UNDO);
+    text_is(&self, "ab\ncd!!");
+    // The selections that were saved are of a text without the `!!`. This is where it changed.
+    TEST_CHECK(selects(&self, 0, at(0, 0), at(0, 0)));
+    const bk_selection far = {at(1, 1), at(1, 4)};
+    (void)bk_editor_select(&self.editor, &far, 1);
+    run(&self, BK_DO_REDO);
+    text_is(&self, "xyab\ncd!!");
+    TEST_CHECK(selects(&self, 0, at(0, 2), at(0, 2)));
+
+    // Alone, undo gives them back as always.
+    const bk_selection two[2] = {{at(0, 1), at(0, 3)}, {at(1, 0), at(1, 0)}};
+    (void)bk_editor_select(&self.editor, two, 2);
+    type(&self, "zz");
+    run(&self, BK_DO_LINE_END);
+    run(&self, BK_DO_UNDO);
+    text_is(&self, "xyab\ncd!!");
+    TEST_CHECK(selects(&self, 0, at(0, 1), at(0, 3)));
+    TEST_CHECK(selects(&self, 1, at(1, 0), at(1, 0)));
+    TEST_CHECK(bk_author_set(self.document, NULL) == BK_OK);
+    made_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(spots_from_outside_are_made_valid),
@@ -339,6 +387,7 @@ int main(void) {
         TEST_CASE(a_read_only_editor_does_not_undo),
         TEST_CASE(delete_right_goes_over_a_stop),
         TEST_CASE(delete_right_trims_the_next_line),
+        TEST_CASE(a_word_goes_on_over_the_edits_of_others),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

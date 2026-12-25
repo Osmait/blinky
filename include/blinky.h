@@ -15,7 +15,8 @@
 //   has 64, as a place.
 // - Inside there is only `\n`. How each line ends is said once, and it is used when saving.
 // - One thread at a time uses a document. A snapshot, and its text, can be used from any thread.
-// - Memory is only asked for where it says **Allocates**. Nothing calls the app from another place.
+// - Memory is only asked for where it says **Allocates**. The only
+//   other functions of the app that anything calls are the ones of `blk_author`.
 // - Each pointer that comes out says until when it can be used.
 #ifndef BLINKY_H
 #define BLINKY_H
@@ -538,6 +539,51 @@ blk_result blk_document_edit_room(blk_document *document, const blk_command *com
 // The same for undo, or for redo with `is_redo`. Undo without room is done too, but then nothing
 // can be redone, so here it is BLK_LIMIT_REACHED. BLK_NOTHING_TO_DO if there is none.
 blk_result blk_document_undo_room(blk_document *document, uint32_t is_redo, blk_answer *answer);
+
+// Several people in one text ------
+
+// `blinky_together` does all of this. It is here for who has another way to join what several
+// people write.
+
+// A command that is not of the person of this document: undo does not know it, and what can be done
+// again stays. BLK_INVALID without an author.
+#define BLK_COMMAND_OF_OTHERS 4U
+
+// What `undo` of an author is asked for.
+#define BLK_AUTHOR_REDO 1U
+#define BLK_AUTHOR_IS_LAST 2U   // Of the calls of this step.
+#define BLK_AUTHOR_ONLY_ROOM 4U // Only whether it fits: nothing changes.
+
+// Who keeps what the person of this document does, to undo it when others write in the same text.
+// The document still says what a step of undo is. It keeps two counts for each one: the author
+// counts one for each byte that this person takes out or writes, in the order that it is done.
+//
+// These functions may read the document. Only `undo` writes in it.
+typedef struct blk_author {
+    uint32_t size;     // sizeof(blk_author)
+    uint32_t reserved; // Zero.
+    void *context;
+    // Before a command, with nothing changed yet: whether the author has room for it, and for
+    // `more_edits` after it, that write and delete so many bytes in all. The texts are as the app
+    // gave them, so a document may write a little less. Any answer but BLK_OK refuses the command.
+    // After `blk_document_edit_room` nobody knows what the next edits delete, and it is zero.
+    blk_result (*fits)(void *context, const blk_edit *edits, uint32_t count, uint32_t more_edits,
+        uint64_t more_written, uint64_t more_deleted);
+    // Before each change of a command, from the last one of the text to the first, while the old
+    // text can be read. It cannot refuse. It answers what the count was before the change. With
+    // `starts`, undo may be asked later to come back to here.
+    uint32_t (*change)(
+        void *context, uint64_t start, uint64_t end, uint64_t written_bytes, uint32_t starts);
+    // Undoes what goes from one count to another, or does it again, with commands that have
+    // BLK_COMMAND_OF_OTHERS. A step may need several calls. Everything is done in the last one, or
+    // nothing, if it does not answer BLK_OK. `missing_bytes` goes to the answer of the document.
+    blk_result (*undo)(
+        void *context, uint32_t first, uint32_t end, uint32_t flags, uint64_t *missing_bytes);
+} blk_author;
+
+// Sets who it is, or takes it away with NULL. What there was to undo is forgotten. The document
+// cannot be destroyed until it is taken away. BLK_BUSY in the middle of a sequence of an editor.
+blk_result blk_document_author_set(blk_document *document, const blk_author *author);
 
 // Cursors over a document, and the commands of Monaco that move them and edit. Only with
 // `BLK_UNSTABLE`: this part may change in any version until it is stable.

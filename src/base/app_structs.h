@@ -25,6 +25,7 @@
     STRUCT(document_info, reserved_bytes, 32)                                                      \
     STRUCT(command, tag, 24)                                                                       \
     STRUCT(answer, is_almost_full, 24)                                                             \
+    STRUCT(author, undo, 40)                                                                       \
     STRUCT(save, byte, 24)                                                                         \
     STRUCT(search_options, end, 56)                                                                \
     STRUCT(grammar, text_bytes, 32)                                                                \
