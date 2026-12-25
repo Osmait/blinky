@@ -285,6 +285,20 @@ static void letters_of_a_colour_go_together(void) {
     TEST_CHECK(WIFEXITED(status));
 }
 
+// As over a slow network: only an Escape is something else when nothing comes after it.
+static void a_letter_may_take_long_to_come(void) {
+    terminal_open();
+    shown_settle();
+    TEST_CHECK(write(self.master, "a\xF0\x9F", 3) == 3);
+    shown_settle();
+    TEST_CHECK(write(self.master, "\x98\x80z", 3) == 3);
+    TEST_CHECK(shows("a\xF0\x9F\x98\x80zone"));
+    TEST_CHECK(write(self.master, "\x11\x11", 2) == 2);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+}
+
 // A letter of several bytes goes in when it comes, and does not wait for the time of an Escape.
 static void a_letter_of_several_bytes_does_not_wait(void) {
     int64_t least_us = INT64_MAX;
@@ -393,6 +407,7 @@ int main(int count, char **arguments) {
         TEST_CASE(two_sizes_at_once_draw_every_row),
         TEST_CASE(a_full_row_shows_its_last_letter),
         TEST_CASE(letters_of_a_colour_go_together),
+        TEST_CASE(a_letter_may_take_long_to_come),
         TEST_CASE(a_letter_of_several_bytes_does_not_wait),
         TEST_CASE(vim_shows_its_mode),
         TEST_CASE(a_box_fits_in_any_width),

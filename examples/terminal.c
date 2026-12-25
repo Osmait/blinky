@@ -510,6 +510,16 @@ static uint32_t letter_size(const uint8_t *in, uint64_t count) {
     return size;
 }
 
+static bool is_utf8(const uint8_t *text, uint64_t text_bytes) {
+    uint64_t at = 0;
+    while (at < text_bytes) {
+        const uint32_t size = letter_size(&text[at], text_bytes - at);
+        if (size == 0 || size == LETTER_WRONG) return false;
+        at += size;
+    }
+    return true;
+}
+
 // Goes over the characters of some letters, and says how many cells each one adds. What is joined
 // to the one before adds none, which is what most terminals do.
 typedef struct cells {
@@ -2509,7 +2519,9 @@ static void paste_terminal(app *self) {
         self->paste.data[kept] = letter;
         kept += 1;
     }
-    if (self->find.is_open) {
+    if (!is_utf8(self->paste.data, kept)) {
+        (void)snprintf(self->message, sizeof(self->message), "Not UTF-8: nothing was pasted");
+    } else if (self->find.is_open) {
         find_write(self, self->paste.data, kept);
     } else if (self->vim != NULL && vim_state(self).mode == BLK_VIM_COMMAND_LINE) {
         vim_paste_line(self, (blk_piece){.text = self->paste.data, .text_bytes = kept});
@@ -2824,15 +2836,21 @@ static void key_alt(app *self, uint8_t letter) {
     if (letter == 'j') folds_run(self, BLK_FOLDS_DO_UNFOLD_ALL);
 }
 
-// Letters, as many as come in a row.
+// Letters, as many as come in a row. A byte that is not of one is left out.
 static uint64_t key_letters(app *self, const uint8_t *in, uint64_t count, bool is_last) {
     uint64_t size = 0;
+    uint32_t next = 0;
     while (size < count && in[size] >= 0x20U && in[size] != 0x7FU) {
-        const uint32_t letter = letter_size(&in[size], count - size);
-        if (letter == 0 && !is_last) break; // The rest of it did not come yet.
-        size += letter == 0 || letter == LETTER_WRONG ? 1U : letter;
+        next = letter_size(&in[size], count - size);
+        if (next == 0 || next == LETTER_WRONG) break;
+        size += next;
     }
-    if (size == 0) return 0;
+    if (size == 0) {
+        if (next == 0 && !is_last) return 0; // The rest of it did not come yet.
+        // The editor would refuse all the letters that go with it.
+        (void)snprintf(self->message, sizeof(self->message), "Not UTF-8: a byte was left out");
+        return 1;
+    }
     if (self->vim != NULL) {
         // Each letter is a key.
         uint32_t letter = 0;
@@ -2869,8 +2887,10 @@ static uint64_t key(app *self, const uint8_t *in, uint64_t count, bool is_last) 
             key_escape(self); // And then the letter: Vim takes Alt so.
             return 1;
         }
+        const uint32_t letter = letter_size(&in[1], count - 1U);
+        if (letter == 0 && !is_last) return 0;
         key_alt(self, in[1]);
-        return 2;
+        return letter == 0 || letter == LETTER_WRONG ? 2U : letter + 1U;
     }
     if (first < 0x20U || first == 0x7FU) {
         key_control(self, first);
@@ -3406,8 +3426,9 @@ int main(int count, char **arguments) {
         self.message[0] = '\0';
         keys(&self, false);
         // What is left is a sequence that is not whole, or Escape alone if no more comes soon. A
-        // paste has an end, however long it takes, and so has a file.
-        const bool may_be_whole = self.input_count > 0 && self.is_terminal && !self.is_pasting;
+        // paste has an end, however long it takes, and so have a file and a letter.
+        const bool may_be_whole = self.input_count > 0 && self.input[0] == 0x1BU &&
+                                  self.is_terminal && !self.is_pasting;
         const bool is_endless = self.input_count == INPUT_BYTES; // There is no room to read more.
         if (is_endless || (may_be_whole && !keys_wait(30))) keys(&self, true);
         if (self.is_terminal) draw(&self);

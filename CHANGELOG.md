@@ -46,6 +46,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In the terminal example the wheel with Shift, Alt or Ctrl moves the screen. It was a click, which could select the text up to
   the mouse, and the next letter took it away.
 - F1 to F5 write no letter in the terminal example in the text console of Linux, and F3 goes to the next match there.
+- One byte that is not UTF-8 does not take away what was written with it in the terminal example: it is left out, and the last
+  line says it. A paste with one is refused with a message, a letter may come in two parts over a slow network, and Alt takes
+  a whole letter.
 - A long path hides nothing in the last line of the terminal example: it is cut at its start, and "Not saved" and "Cannot
   save" have their room first. It is so in the line of find too.
 - A row of the terminal example that takes the whole width shows its last letter. It was cleared after it was written.

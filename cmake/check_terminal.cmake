@@ -4,6 +4,7 @@
 # Usage: cmake -D PROGRAM=blinky_terminal -D FOLDER=dir -D PART=editing -P cmake/check_terminal.cmake
 cmake_minimum_required(VERSION 3.25)
 string(ASCII 27 escape)
+string(ASCII 233 latin) # An `é` that is not UTF-8.
 string(ASCII 194 155 order) # U+009B, which is an `ESC [` in one letter.
 string(ASCII 1 select_all)
 string(ASCII 3 copy)
@@ -143,6 +144,13 @@ endforeach()
 foreach(letter A B D E)
   drive(console_${letter}.txt "one" "${escape}[[${letter}x${save}${quit}" "xone")
 endforeach()
+# One byte that is not UTF-8 takes away only itself, and the example says it. Alt takes a whole letter.
+drive(bad_byte.txt "" "abc${latin}def${save}${quit}" "abcdef")
+state(bad_byte_told.txt "" "abc${latin}def" "bad_byte_told.txt +  1:7  Not UTF-8: a byte was left out")
+drive(bad_byte_end.txt "" "abc${save}${latin}" "abc")
+drive(alt_letter.txt "" "${escape}ñabc${save}${quit}" "abc")
+state(bad_paste.txt "one" "${escape}[200~abc${latin}def${escape}[201~"
+  "bad_paste.txt    1:1  Not UTF-8: nothing was pasted")
 elseif(PART STREQUAL "copying")
 # Copying and pasting over the same selections changes nothing, whichever cursor was the first one.
 drive(copy_matches.txt "key=1\nkey=2\nkey=3\n"
@@ -181,6 +189,8 @@ state(find_close.txt "one two" "${find}two${escape}" "find_close.txt    1:8")
 drive(find_escapes.txt "one two" "${find}two${escape}${escape}fx${save}${quit}" "one x")
 drive(find_escape_save.txt "one two" "x${find}two${escape}${save}${quit}" "xone two")
 state(find_console.txt "one two one\nTwo one" "${find}one${escape}[[C${escape}[[C" "Find one   2 of 3   Aa ab .* AB")
+state(find_bad_paste.txt "one" "${find}one${escape}[200~abc${latin}def${escape}[201~"
+  "Find one   1 of 1   Aa ab .* AB  Not UTF-8: nothing was pasted")
 # Replace one, all of them with a pattern, and undo all of it at once.
 drive(replace.txt "a b a b" "${replace}x${tab}b${tab}${enter}${enter}${save}${quit}" "a x a x")
 drive(replace_all.txt "a1 b22\nc333" "${find}${escape}r([a-z])(\\d+)${tab}$2$1${escape}a${save}${quit}" "1a 22b\n333c")
@@ -225,7 +235,6 @@ if(NOT IS_SYMLINK "${FOLDER}/link_new.txt" OR NOT EXISTS "${FOLDER}/real/new.txt
   message(FATAL_ERROR "link_new.txt: saving put a file in the place of the link")
 endif()
 # Bytes that are not UTF-8 are only lost if somebody saves twice, and an edit forgets the first time.
-string(ASCII 233 latin)
 state(latin_told.txt "caf${latin}" "" "latin_told.txt    1:1  Not UTF-8: saving changes it")
 state(latin_asked.txt "caf${latin}" "x${save}"
   "…sked.txt +  1:2  Not UTF-8, and some bytes would be lost: Ctrl+S again to save")
@@ -411,6 +420,10 @@ elseif(PART STREQUAL "vim")
   drive(vim_undo.txt "one two" "dwu:x${enter}" "one two")
   drive(vim_keys.txt "one\ntwo" "${escape}[B${escape}[C${escape}[3~A${tab}é${escape}:wq${enter}" "one\nto\té")
   drive(vim_console.txt "one two" "${escape}[[Cx:wq${enter}" "ne two")
+  drive(vim_bad_byte.txt "one" "ia${latin}b${escape}:wq${enter}" "abone")
+  state(vim_bad_paste.txt "one" ":s${escape}[200~abc${latin}def${escape}[201~" ":s")
+  state(vim_bad_put.txt "one" "${escape}[200~abc${latin}def${escape}[201~"
+    "vim_bad_put.txt    1:1    Not UTF-8: nothing was pasted")
   # The clipboard is the one of the example, and a paste of the terminal is not typed as commands.
   drive(vim_clipboard.txt "one\ntwo" "\"+yyj\"+p:wq${enter}" "one\ntwo\none")
   drive(vim_paste.txt "one" "${escape}[200~dd${escape}[201~:wq${enter}" "ddone")
