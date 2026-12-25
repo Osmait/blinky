@@ -183,6 +183,7 @@ bk_done bk_completion_late_edits(
         self->list.items[then.item].flags |= (uint8_t)BK_COMPLETION_HAS_EDITS;
     }
     if (edits_count > self->edits_max) return (bk_done){.result = BK_LIMIT_REACHED};
+    const bool has_others = bk_completion_has_others(self);
     for (uint32_t index = 0; index < edits_count; index += 1U) {
         const bk_completion_range *range = &edits[index].range;
         const bool is_after = range->line > then.line ||
@@ -196,6 +197,8 @@ bk_done bk_completion_late_edits(
         return done;
     }
     if (then.has_typed || then.has_stop) bk_document_group_close(self->editor->document);
+    // They are of the same undo.
+    if (has_others) self->others.after = self->editor->document->content;
     bk_completion_did(self, BK_COMPLETION_EVENT_OTHER);
     return done;
 }
@@ -217,10 +220,19 @@ static uint32_t accept_next(const bk_completion *self, uint32_t at, bool is_next
     return to;
 }
 
+bool bk_completion_has_others(const bk_completion *self) {
+    const uint32_t content = self->editor->document->content;
+    BK_ASSERT(self->editor->cursors.count > 0);
+    BK_ASSERT(!self->others.is_on || self->others.at < self->model.shown_count);
+    // To put another one, the last undo is taken back: it has to be the one of the proposal, or the
+    // person already did it.
+    return self->others.is_on && (content == self->others.after || content == self->others.content);
+}
+
 uint32_t bk_completion_other(bk_completion *self, bool is_next) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(!self->others.is_on || self->others.at < self->model.shown_count);
-    if (!self->others.is_on) return BK_INDEX_NONE;
+    if (!bk_completion_has_others(self)) return BK_INDEX_NONE;
     self->others.at = accept_next(self, self->others.at, is_next);
     return self->others.at;
 }
@@ -316,6 +328,7 @@ static bool accept_undo(bk_completion *self) {
     uint32_t content = 0;
     BK_ASSERT(self->others.is_on);
     BK_ASSERT(self->others.at < self->model.shown_count);
+    if (!bk_completion_has_others(self)) return false;
     if (document->content != self->others.content) {
         if (!bk_document_group_content(document, &content)) return false;
         (void)bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
@@ -343,7 +356,10 @@ static void accept_after(bk_completion *self, const bk_completion_accept *accept
     }
     if (accept->is_asking && self->mode == BK_COMPLETION_IDLE) bk_completion_ask_again(self);
     // The options of a snippet may have taken the place of the list.
-    if (self->mode == BK_COMPLETION_IDLE || self->request.is_waiting) self->others = *others;
+    if (self->mode == BK_COMPLETION_IDLE || self->request.is_waiting) {
+        self->others = *others;
+        self->others.after = self->editor->document->content;
+    }
     if (accept->is_commit) {
         bk_completion_typed_take(&self->typed, self->editor);
         self->typed_point = typed_point;

@@ -274,6 +274,112 @@ static void the_best_and_the_others(void) {
     proposals_close(&self);
 }
 
+static void document_edit(const proposals_world *self, uint64_t at, const char *text) {
+    const blk_edit edit = {
+        .start = at, .end = at, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self->world.document, &command, NULL) == BLK_OK);
+}
+
+// Accepts `far`, and there is `foo` to put in its place.
+static void with_others(proposals_world *self, uint32_t flags) {
+    const blk_proposal words[] = {word("foo", 1), word("far", 2)};
+    TEST_CHECK(blk_completion_ask(self->completion, 0) == BLK_OK);
+    TEST_CHECK(answer(self, words, 2) == BLK_OK);
+    const blk_completion_accept accept = {.size = sizeof(accept),
+        .at = id_at(self, 0) == 2 ? 0 : 1,
+        .flags = BLK_ACCEPT_WITH_OTHERS | flags};
+    TEST_CHECK(blk_completion_accept_one(self->completion, &accept, NULL) == BLK_OK);
+    TEST_CHECK(state_of(self).others_are_ready == 1);
+}
+
+static void instead_is(proposals_world *self, const char *text) {
+    blk_completion_accept accept = {.size = sizeof(accept), .flags = BLK_ACCEPT_INSTEAD};
+    TEST_CHECK(state_of(self).others_are_ready == 1);
+    TEST_CHECK(blk_completion_other(self->completion, 1, &accept.at) == BLK_OK);
+    TEST_CHECK(blk_completion_accept_one(self->completion, &accept, NULL) == BLK_OK);
+    text_is(self, text);
+}
+
+// After what somebody else wrote there is nothing to put instead, and the text stays.
+static void others_are_gone(proposals_world *self, uint32_t is_followed, const char *text) {
+    blk_completion_accept accept = {.size = sizeof(accept), .flags = BLK_ACCEPT_INSTEAD};
+    if (is_followed != 0) blk_completion_follow(self->completion);
+    TEST_CHECK(state_of(self).others_are_ready == 0);
+    for (accept.at = 0; accept.at < 2; accept.at += 1) {
+        TEST_CHECK(blk_completion_accept_one(self->completion, &accept, NULL) == BLK_INVALID);
+    }
+    TEST_CHECK(blk_completion_other(self->completion, 1, &accept.at) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(state_of(self).others_are_ready == 0);
+    text_is(self, text);
+}
+
+// Another one in its place takes out only the one that was accepted (#357).
+static void others_after_an_edit_of_somebody_else(void) {
+    static proposals_world self;
+    for (uint32_t is_followed = 0; is_followed < 2; is_followed += 1) {
+        proposals_open(&self, "f\nend");
+        view_world_cursor(&self.world, 1);
+        with_others(&self, 0);
+        document_edit(&self, 7, "ing");
+        others_are_gone(&self, is_followed, "far\nending");
+        proposals_close(&self);
+        proposals_open(&self, "f\nend");
+        view_world_cursor(&self.world, 1);
+        with_others(&self, 0);
+        document_edit(&self, 0, "a\n");
+        others_are_gone(&self, is_followed, "a\nfar\nend");
+        proposals_close(&self);
+    }
+    // Another editor of the same document, and then it takes back what it wrote.
+    proposals_open(&self, "f\nend");
+    view_world_cursor(&self.world, 1);
+    with_others(&self, 0);
+    const blk_editor_options options = {.size = sizeof(options),
+        .cursors_max = 2,
+        .allocator = app_allocator(&self.world.memory),
+        .document = self.world.document,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    blk_editor *other = NULL;
+    TEST_CHECK(blk_editor_create(&options, &other) == BLK_OK);
+    const blk_selection end = {.anchor = 7, .cursor = 7};
+    TEST_CHECK(blk_editor_select(other, &end, 1, NULL) == BLK_OK);
+    blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_TYPE,
+        .text = (const uint8_t *)"!",
+        .text_bytes = 1};
+    TEST_CHECK(blk_editor_do(other, &command, NULL) == BLK_OK);
+    blk_completion_follow(self.completion);
+    TEST_CHECK(state_of(&self).others_are_ready == 0);
+    text_is(&self, "far\nend!");
+    command = (blk_editor_command){.size = sizeof(command), .kind = BLK_DO_UNDO};
+    TEST_CHECK(blk_editor_do(other, &command, NULL) == BLK_OK);
+    blk_completion_follow(self.completion);
+    instead_is(&self, "foo\nend");
+    blk_editor_destroy(other);
+    proposals_close(&self);
+}
+
+// Its own edits that come late are a part of it, but not if somebody else wrote before them.
+static void others_after_late_edits(void) {
+    static proposals_world self;
+    const blk_unit_edit late = {.range = {.line = 0}, .text = piece("my ")};
+    for (uint32_t is_other = 0; is_other < 2; is_other += 1) {
+        proposals_open(&self, "end\nf\nend");
+        view_world_cursor(&self.world, 5);
+        with_others(&self, BLK_ACCEPT_LATE);
+        if (is_other != 0) document_edit(&self, 11, "ing");
+        TEST_CHECK(blk_completion_late_edits(self.completion, &late, 1, NULL) == BLK_OK);
+        if (is_other == 0) {
+            text_is(&self, "my end\nfar\nend");
+            instead_is(&self, "end\nfoo\nend");
+        } else {
+            others_are_gone(&self, 0, "my end\nfar\nending");
+        }
+        proposals_close(&self);
+    }
+}
+
 static void a_letter_that_accepts(void) {
     static proposals_world self;
     proposals_open(&self, "f");
@@ -823,6 +929,8 @@ int main(void) {
         TEST_CASE(what_the_editor_does_closes_them),
         TEST_CASE(on_their_own),
         TEST_CASE(the_best_and_the_others),
+        TEST_CASE(others_after_an_edit_of_somebody_else),
+        TEST_CASE(others_after_late_edits),
         TEST_CASE(a_letter_that_accepts),
         TEST_CASE(a_snippet_with_other_edits),
         TEST_CASE(answers_that_are_wrong),

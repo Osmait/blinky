@@ -56,6 +56,10 @@ bk_result bk_completion_preview(bk_completion *self, const bk_completion_accept 
 /// (`commitCharacters`), it answers whether the app has to accept it first, with `is_commit`.
 bool bk_completion_will_type(bk_completion *self, bk_name text, bk_name commits);
 
+/// Whether another one may take the place of the last one that was accepted: there are others, and
+/// nobody else wrote after it.
+bool bk_completion_has_others(const bk_completion *self);
+
 /// Which one takes the place of the last one that was accepted, or BK_INDEX_NONE if there are no
 /// others. The app accepts it with `is_instead`.
 uint32_t bk_completion_other(bk_completion *self, bool is_next);

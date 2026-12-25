@@ -2755,6 +2755,8 @@ blk_result blk_completion_preview(blk_completion *completion, uint32_t at, uint3
     uint8_t *text, uint64_t text_bytes_max, blk_edit *edit);
 
 // Which one takes the place of the last one that was accepted with BLK_ACCEPT_WITH_OTHERS.
+// BLK_NOTHING_TO_DO if there is none, or if the text is another one since then, by anybody: what
+// somebody else wrote is never taken out with it.
 blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, uint32_t *at);
 
 // The other edits of the last one, that came late. BLK_NOTHING_TO_DO if something changed before

@@ -523,7 +523,7 @@ static blk_completion_state completion_state(const api_completion *self) {
         .task = (uint32_t)inside->task,
         .best = has_best ? inside->best_at : BLK_COMPLETION_NONE,
         .left_out = self->left_out,
-        .others_are_ready = inside->others.is_on ? 1U : 0U};
+        .others_are_ready = bk_completion_has_others(inside) ? 1U : 0U};
     if (!request->is_waiting) return own;
     own.request = request->number;
     own.cause = (uint32_t)request->cause;
@@ -646,7 +646,7 @@ static bool accept_is_there(const bk_completion *inside, const blk_completion_ac
     BK_ASSERT((accept->flags & ~ACCEPT_FLAGS_ALL) == 0);
     const bool is_best = answer_flag(accept->flags, BLK_ACCEPT_BEST);
     if (answer_flag(accept->flags, BLK_ACCEPT_INSTEAD)) {
-        return !is_best && inside->others.is_on && accept->at == inside->others.at;
+        return !is_best && bk_completion_has_others(inside) && accept->at == inside->others.at;
     }
     if (is_best) {
         return inside->task == BK_COMPLETION_TASK_ACCEPT && accept->at == inside->best_at;

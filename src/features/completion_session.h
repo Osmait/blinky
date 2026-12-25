@@ -156,6 +156,7 @@ typedef struct bk_completion_late {
 typedef struct bk_completion_others {
     uint32_t at;
     uint32_t content; // Of the document, before the first one.
+    uint32_t after;   // And after the last one, with its edits that came late.
     // What there was after the cursor then: an anchor inside of a text that goes and comes back is
     // at one end of it.
     bk_completion_suffix suffix;
