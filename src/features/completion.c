@@ -81,6 +81,9 @@ bk_result bk_completion_create(bk_completion *self, bk_arena *arena,
 void bk_completion_close(bk_completion *self) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(self->line != NULL);
+    // Nobody will read what the key has to do instead, and to know it the cursor is needed. It may
+    // still be the one of the text before the last change.
+    self->best.is_on = false;
     bk_completion_cancel(self);
     if (self->suffix.has_anchor) bk_anchor_remove(self->editor->document, self->suffix.anchor);
     self->suffix = (bk_completion_suffix){.is_on = false};

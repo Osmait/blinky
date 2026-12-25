@@ -441,6 +441,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The guide and the window example say how many letters `blk_smaller_run` may look at. Without that number a JSON file
   of 43 KB that was in one line stopped the app for seconds when it was formatted, and now it is a tenth of a second.
   The header says how long a million of them take, and that zero is no limit.
+- Destroying the proposals (`blk_completion_destroy`) after something else changed the text, while
+  `blk_completion_ask` waits for the best one, does not end the app.
 
 ## 0.8: language servers
 

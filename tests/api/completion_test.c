@@ -922,6 +922,26 @@ static void what_a_find_does_is_told(void) {
     proposals_close(&self);
 }
 
+// Tab waits for the best proposal, something else changes the text, and the app closes the file.
+// The cursor of the editor is then of the text of before.
+static void closing_after_the_text_changed(void) {
+    static const struct {
+        const char *text;
+        uint64_t cursor;
+        uint64_t deleted;
+    } rows[] = {{"one\ntwo.fo", 10, 4}, {"a\u00F1o a\u00F1o.fo", 6, 1}};
+    for (uint32_t row = 0; row < 2; row += 1) {
+        static proposals_world self;
+        proposals_open(&self, rows[row].text);
+        view_world_cursor(&self.world, rows[row].cursor);
+        TEST_CHECK(blk_completion_ask(self.completion, 1) == BLK_OK);
+        const blk_edit edit = {.start = 0, .end = rows[row].deleted};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+        proposals_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does),
@@ -946,6 +966,7 @@ int main(void) {
         TEST_CASE(the_options_of_a_snippet_have_one_source),
         TEST_CASE(what_blinky_does_is_told),
         TEST_CASE(what_a_find_does_is_told),
+        TEST_CASE(closing_after_the_text_changed),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
