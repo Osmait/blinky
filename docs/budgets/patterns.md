@@ -38,7 +38,11 @@ Trying a pattern goes back over the ways that it left open, and that can take fo
    the time is the size of the text by the size of the program. It cannot be done with references to a group, with a
    repetition whose inside may be empty, nor inside of a lookahead.
 2. **There is a number of steps for all of a line.** When it ends, the answer is that it gave up, and whoever asked decides.
-   It is the only promise (D17).
+   It is the only promise (D17). So each letter that a repetition looks at is counted: eight are a step, or two in the
+   lexer, and one that it gives back, or takes later, is a step more.
+
+A repetition that takes as few letters as it can, as `.*?`, stops at the first letter where it was before from another
+start: it took all the letters after that one then, and failed. One with a limit, as `.{0,9}?`, goes on to its own end.
 
 The lexer tries its rules at each letter of a line, and each time the pattern sees only the rest of the line. When one is
 slow and fails from the first letter of a long word, it would do the same from all the others. So for who says that it goes

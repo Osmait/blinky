@@ -324,7 +324,7 @@ static uint64_t steps_of(const bk_pattern *pattern, workshop *self, uint32_t siz
 // Twice the text is twice the work, for a pattern that fails from each letter of it.
 static void what_failed_is_not_done_again(void) {
     static const char *const patterns[] = {"\\d+?[\\d_]*e\\d", "(?:\\d[-_.]*\\d)+_",
-        "\\d*\\d*\\d*x", "[*_]?[\\d-]+(?=:.*;)", "(?:\\d|1)+x"};
+        "\\d*\\d*\\d*x", "[*_]?[\\d-]+(?=:.*;)", "(?:\\d|1)+x", "\\d.*?x", "(\\d+)?.*?x"};
     workshop *self = workshop_open();
     for (uint32_t index = 0; index < sizeof(patterns) / sizeof(patterns[0]); index += 1) {
         const bk_pattern pattern = workshop_compile(self, patterns[index], 0);
@@ -332,6 +332,28 @@ static void what_failed_is_not_done_again(void) {
         const uint64_t whole = steps_of(&pattern, self, 4000);
         TEST_CHECK(whole < (2U * half) + (half / 4U));
         TEST_CHECK(whole < 400000U);
+    }
+}
+
+// What a lazy repetition looks at is counted, or no limit would see it: the letters that it has to
+// take, also when there are not enough of them, and each one more, also where somebody was before.
+static void every_letter_that_is_looked_at_is_a_step(void) {
+    static const struct {
+        const char *source;
+        uint32_t size;
+        uint32_t letters; // The least that it looks at, from all the places where it may start.
+    } cases[] = {{"1.{1000,}?x", 4000, 2999U * 1000U}, {"1.{1000,}?x", 1000, 999U * 1000U / 2U},
+        {"1.{0,1000}?x", 4000, 2999U * 1000U}};
+    static char text[TEXT_BYTES_MAX];
+    (void)memset(text, '1', sizeof(text));
+    workshop *self = workshop_open();
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const bk_pattern pattern = workshop_compile(self, cases[index].source, 0);
+        uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+        TEST_CHECK(
+            match_try(&pattern, &self->room, text, cases[index].size, places) == BK_MATCH_NONE);
+        const uint64_t steps = STEPS - self->room.steps_left;
+        TEST_CHECK(steps >= cases[index].letters >> BK_RUN_SHIFT_USUAL);
     }
 }
 
@@ -459,6 +481,7 @@ int main(void) {
         TEST_CASE(a_later_start_may_have_another_answer),
         TEST_CASE(what_is_remembered_changes_no_answer),
         TEST_CASE(what_failed_is_not_done_again),
+        TEST_CASE(every_letter_that_is_looked_at_is_a_step),
         TEST_CASE(a_set_of_only_ascii),
         TEST_CASE(it_starts_where_it_is_told),
         TEST_CASE(as_in_javascript),

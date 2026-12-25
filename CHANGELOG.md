@@ -431,6 +431,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   made by hand with a gigabyte of letters is `BLK_LIMIT_REACHED` and never goes around.
 - `blk_document_colours_type` answers BLK_INVALID for the number of a type that no line has any more, and the program
   goes on. It stopped in a text with thousands of names of its own, as the raw strings of C++, after some edits.
+- A search with a repetition that takes as few letters as it can, as `".*?\d`, takes no more than what its steps say.
+  In a line of 60 KB one call of `blk_finding_step` was about a second, and now it is a quarter of a millisecond. A
+  line of YAML with 19,900 quotes has its colours in 3 ms, and not in 700. With a limit, as `.{0,1000}?`, all the
+  letters are counted now, so a line of tens of thousands of letters may be left before its end, as with `.{0,1000}`.
 
 ## 0.8: language servers
 

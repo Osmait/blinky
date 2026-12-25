@@ -500,13 +500,16 @@ static bool step_run_lazy(matcher *self, const bk_pattern_op *op) {
     const bk_pattern_set *set = &self->pattern->sets[op->value];
     const uint32_t least = op->to >> 16U;
     const uint32_t most = op->to & UINT16_MAX;
+    uint32_t count = 0;
     BK_ASSERT(least <= most);
-    for (uint32_t count = 0; count < least; count += 1) {
+    for (; count < least; count += 1) {
         const uint32_t size = set_step_to(self, set, self->at, op->is_back);
-        if (size == 0) return false;
+        if (size == 0) break;
         self->at = op->is_back ? self->at - size : self->at + size;
     }
     BK_ASSERT(self->at <= self->size);
+    self->steps += count >> self->room->run_shift;
+    if (count < least) return false;
     const uint32_t more = most == BK_PATTERN_NO_LIMIT ? UINT32_MAX : most - least;
     if (more > 0 && !way_open(self, WAY_RUN, self->op, self->at, more)) return false;
     self->op += 1;
@@ -794,7 +797,12 @@ static bool back_run(matcher *self, bk_pattern_way *way) {
         if (way->more != UINT32_MAX) way->more -= 1;
         if (way->more == 0) self->ways_count -= 1;
     }
-    if (!mark_is_new(self, index, at)) return false;
+    if (!mark_is_new(self, index, at)) {
+        self->steps += 1;
+        // Who was here before took all the letters from here on, and failed.
+        if (op->kind == BK_OP_RUN_LAZY && way->more == UINT32_MAX) self->ways_count -= 1;
+        return false;
+    }
     self->at = at;
     self->op = index + 1U;
     return true;
