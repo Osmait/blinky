@@ -299,9 +299,23 @@ static void slow_merge_add(uint32_t lines, const slow_range *use) {
     slow_add(&merged, use);
 }
 
-// `sanitizeAndMerge`, where the ones around are looked for among all of them.
+// By where they start. The ones of the same line stay as they were.
+static void slow_sort(slow_list *list) {
+    for (uint32_t at = 1; at < list->count; at += 1) {
+        const slow_range range = list->of[at];
+        uint32_t to = at;
+        for (; to > 0 && list->of[to - 1U].start > range.start; to -= 1) {
+            list->of[to] = list->of[to - 1U];
+        }
+        list->of[to] = range;
+    }
+}
+
+// `sanitizeAndMerge`, where the ones around are looked for among all of them. In Monaco nobody puts
+// what is kept in order.
 static void slow_merge(
-    uint32_t lines, const slow_list *a, const slow_list *b, const bk_fold_lines *selected) {
+    uint32_t lines, const slow_list *a, slow_list *b, const bk_fold_lines *selected) {
+    slow_sort(b);
     uint32_t next_a = 0;
     uint32_t next_b = 0;
     merged.count = 0;

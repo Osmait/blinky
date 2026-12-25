@@ -180,12 +180,39 @@ uint32_t bk_widths_han_run(const bk_widths *widths, const uint8_t *text, uint32_
     return count;
 }
 
+bool bk_widths_is_good(const uint8_t *text, uint32_t text_bytes, uint32_t width) {
+    return width <= BK_WRAPPING_WIDTH_MAX && text_is_measured(text, text_bytes);
+}
+
+bool bk_widths_add(bk_widths *widths, bk_font font, const uint8_t *text, uint32_t text_bytes) {
+    BK_ASSERT(font < BK_FONTS);
+    BK_ASSERT(widths->letters_count <= widths->letters_max);
+    const uint32_t bytes = text_kept(text, text_bytes);
+    uint32_t *slot = letter_slot(widths, font, text, bytes);
+    return *slot != 0 || letter_add(widths, slot, font, text, bytes) != NULL;
+}
+
+void bk_widths_drop(bk_widths *widths, uint32_t letters_count) {
+    BK_ASSERT(letters_count <= widths->letters_count);
+    BK_ASSERT(widths->letters_count - letters_count <= widths->missing_count);
+    // The last one first: its place was empty before it came, so nobody is after it in the table.
+    while (widths->letters_count > letters_count) {
+        const bk_letter_width *letter = &widths->letters[widths->letters_count - 1U];
+        BK_ASSERT(!letter->is_known);
+        uint32_t *slot = letter_slot(widths, (bk_font)letter->font, letter->text, letter->bytes);
+        BK_ASSERT(*slot == widths->letters_count);
+        *slot = 0;
+        widths->letters_count -= 1;
+        widths->missing_count -= 1;
+    }
+}
+
 bk_result bk_widths_set(bk_widths *widths, bk_font font, const uint8_t *text, uint32_t text_bytes,
     uint32_t width, bool *is_other) {
     BK_ASSERT(font < BK_FONTS);
     BK_ASSERT(is_other != NULL);
     *is_other = false;
-    if (width > BK_WRAPPING_WIDTH_MAX || !text_is_measured(text, text_bytes)) return BK_INVALID;
+    if (!bk_widths_is_good(text, text_bytes, width)) return BK_INVALID;
     const uint32_t bytes = text_kept(text, text_bytes);
     uint32_t *slot = letter_slot(widths, font, text, bytes);
     if (*slot == 0 && letter_add(widths, slot, font, text, bytes) == NULL) return BK_LIMIT_REACHED;

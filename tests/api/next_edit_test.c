@@ -10,9 +10,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
-#define TEXT_MAX 4096U
+#define TEXT_MAX 16384U
 
 typedef struct next_edit_world {
     view_world world;
@@ -201,6 +202,29 @@ static void whole_lines(void) {
     next_edit_close(&self);
 }
 
+// Every line is another one. Comparing them letter by letter would take too long, so it is one
+// piece.
+static void many_lines(void) {
+    static char out[TEXT_MAX];
+    static char with[TEXT_MAX];
+    static next_edit_world self;
+    uint32_t out_bytes = 0;
+    uint32_t with_bytes = 0;
+    for (uint32_t line = 0; line < 200U; line += 1) {
+        out_bytes += (uint32_t)snprintf(
+            &out[out_bytes], sizeof(out) - out_bytes, "    self.total_%u += item.price;\n", line);
+        with_bytes += (uint32_t)snprintf(&with[with_bytes], sizeof(with) - with_bytes,
+            "    this.sum[%u] = this.sum[%u] + price_of(item);\n", line, line);
+        TEST_CHECK(out_bytes < sizeof(out) && with_bytes < sizeof(with));
+    }
+    next_edit_open(&self, out);
+    TEST_CHECK(suggest(&self, out, out, with) == BLK_OK);
+    TEST_CHECK(state_of(&self).pieces_count == 1);
+    TEST_CHECK(blk_next_edit_accept(self.next_edit, NULL) == BLK_OK);
+    text_is(&self, with);
+    next_edit_close(&self);
+}
+
 static void what_is_refused(void) {
     static next_edit_world self;
     next_edit_open(&self, "one");
@@ -250,6 +274,7 @@ int main(void) {
         TEST_CASE(typing_before_what_goes_out),
         TEST_CASE(something_else),
         TEST_CASE(whole_lines),
+        TEST_CASE(many_lines),
         TEST_CASE(what_is_refused),
         TEST_CASE(a_rename),
     };

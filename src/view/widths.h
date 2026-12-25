@@ -67,6 +67,15 @@ void bk_widths_clear(bk_widths *widths);
 bk_width_state bk_widths_find(
     bk_widths *widths, bk_font font, const uint8_t *text, uint32_t text_bytes, uint32_t *width);
 
+/// Whether a letter may have a width: it is one that is measured, and it is not too wide.
+bool bk_widths_is_good(const uint8_t *text, uint32_t text_bytes, uint32_t width);
+
+/// Lists a letter as a missing one, if nobody knows it. False if there is no room.
+bool bk_widths_add(bk_widths *widths, bk_font font, const uint8_t *text, uint32_t text_bytes);
+
+/// Forgets the ones after the first `letters_count`, which are all missing.
+void bk_widths_drop(bk_widths *widths, uint32_t letters_count);
+
 /// `is_other` if it had another width before. `BK_INVALID` if it is not one letter that is
 /// measured, or it is too wide. `BK_LIMIT_REACHED` if there is no room, which never happens with a
 /// missing one.

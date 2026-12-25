@@ -804,33 +804,57 @@ uint32_t blk_view_widths_missing(
     return self->widths.missing_count;
 }
 
+static bool letter_is_good(const blk_letter_width *letter) {
+    if (letter->text_bytes > sizeof(letter->text) || letter->font >= BK_FONTS) return false;
+    if (letter->reserved != 0) return false;
+    BK_ASSERT(letter->text_bytes <= BK_WIDTH_TEXT_BYTES);
+    BK_ASSERT(letter->font < BK_FONTS);
+    return bk_widths_is_good(letter->text, letter->text_bytes, letter->width);
+}
+
+// Whether all of them have a place in the list. If not, it is as it was.
+static bool letters_have_room(
+    bk_widths *widths, const blk_letter_width *letters, uint32_t letters_count) {
+    const uint32_t count = widths->letters_count;
+    BK_ASSERT(letters != NULL || letters_count == 0);
+    for (uint32_t at = 0; at < letters_count; at += 1) {
+        const blk_letter_width *letter = &letters[at];
+        if (bk_widths_add(widths, (bk_font)letter->font, letter->text, letter->text_bytes)) {
+            continue;
+        }
+        bk_widths_drop(widths, count);
+        BK_ASSERT(widths->letters_count == count);
+        return false;
+    }
+    return true;
+}
+
 blk_result blk_view_widths_set(
     blk_view *view, const blk_letter_width *letters, uint32_t letters_count) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(letters != NULL || letters_count == 0);
     if (self->projection.rules.letter_widths == NULL) return BLK_UNSUPPORTED;
+    BK_ASSERT(self->projection.rules.letter_widths == &self->widths);
+    for (uint32_t at = 0; at < letters_count; at += 1) {
+        if (!letter_is_good(&letters[at])) return BLK_INVALID;
+    }
+    if (!letters_have_room(&self->widths, letters, letters_count)) return BLK_LIMIT_REACHED;
     bk_letter_width some[32];
     const uint32_t some_max = sizeof(some) / sizeof(some[0]);
-    bk_result result = BK_OK;
-    bool is_good = true;
-    for (uint32_t at = 0; at < letters_count && is_good && result == BK_OK;) {
+    for (uint32_t at = 0; at < letters_count;) {
         uint32_t count = 0;
-        for (; count < some_max && at < letters_count && is_good; at += 1) {
+        for (; count < some_max && at < letters_count; at += 1) {
             const blk_letter_width *letter = &letters[at];
-            is_good = letter->text_bytes <= sizeof(letter->text) && letter->font < BK_FONTS &&
-                      letter->reserved == 0;
-            if (!is_good) continue;
             some[count] = (bk_letter_width){.width = letter->width,
                 .bytes = (uint8_t)letter->text_bytes,
                 .font = (uint8_t)letter->font};
             bk_memory_copy(some[count].text, letter->text, letter->text_bytes);
             count += 1;
         }
-        BK_ASSERT(count <= some_max);
-        if (count > 0) result = bk_projection_widths_set(&self->projection, some, count);
+        const bk_result result = bk_projection_widths_set(&self->projection, some, count);
+        BK_ASSERT(result == BK_OK);
     }
-    if (result != BK_OK) return bk_api_result(result);
-    return is_good ? BLK_OK : BLK_INVALID;
+    return BLK_OK;
 }
 
 void blk_view_widths_clear(blk_view *view) {

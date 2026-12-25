@@ -37,6 +37,7 @@ struct web_document {
     blk_decorations *marks;
     web_editor *editors; // The first one.
     uint32_t language;
+    uint32_t tab_size; // Of all its editors. Zero until the first one opens.
     uint32_t cursors_max;
     uint32_t edits_max; // Of each of its editors.
     uint32_t snapshots;

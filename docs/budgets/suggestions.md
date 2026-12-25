@@ -55,17 +55,19 @@ Two parts of the comparison that touch are one piece. In Monaco they are two, an
 
 ### How long it takes
 
-`blk_next_edit_set` compares both texts in one call, with 2^24 steps at most (`NEXT_EDIT_STEPS`). Each line of
+`blk_next_edit_set` compares both texts in one call, with 2^22 steps at most (`NEXT_EDIT_STEPS`). Each line of
 `self.total_1 += item.price;` becomes `this.sum[1] = this.sum[1] + price_of(item);`. An optimized build in a Mac of
-2026, the middle one of three times. The last two columns are the same with 2^22 steps, which was only tried:
+2026, the middle one of three times. The last two columns are the same with the 2^24 steps that there were before:
 
-| Lines | Bytes | Time | Answer | With 2^22 | Answer |
+| Lines | Bytes | Time | Answer | With 2^24 | Answer |
 | --- | --- | --- | --- | --- | --- |
-| 20 | 651 to 982 | 3.5 ms | 40 pieces | 3.6 ms | 40 pieces |
+| 20 | 651 to 982 | 3.6 ms | 40 pieces | 3.5 ms | 40 pieces |
 | 50 | 1,641 to 2,482 | 22 ms | 100 pieces | 22 ms | 100 pieces |
-| 100 | 3,292 to 4,984 | 46 ms | 201 pieces | 21 ms | 1 piece |
-| 200 | 6,692 to 10,184 | 86 ms | It does not fit | 21 ms | 1 piece |
-| 1,200 | 40,893 to 62,586 | 83 ms | It does not fit | 20 ms | 1 piece |
+| 100 | 3,292 to 4,984 | 21 ms | 1 piece | 46 ms | 201 pieces |
+| 200 | 6,692 to 10,184 | 21 ms | 1 piece | 86 ms | It does not fit |
+| 1,200 | 40,893 to 62,586 | 20 ms | 1 piece | 83 ms | It does not fit |
+
+Who types waits for it, and nobody reads 200 pieces, so a large edit is one piece that comes sooner.
 
 ## What is not as in Monaco
 

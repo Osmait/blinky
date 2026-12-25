@@ -167,6 +167,36 @@ static void a_long_letter_is_as_its_start(void) {
     TEST_CHECK(width == 7);
 }
 
+// The last ones that were asked for go, and the others are found as before.
+static void the_last_ones_may_be_dropped(void) {
+    bk_widths widths = widths_open(60);
+    bool is_other = false;
+    char text[8];
+    uint32_t width = 0;
+    for (uint32_t name = 80; name < 110; name += 1) {
+        name_make(name, text);
+        TEST_CHECK(width_set(&widths, BK_FONT_NORMAL, text, name, &is_other) == BK_OK);
+    }
+    for (uint32_t name = 60; name < 140; name += 1) {
+        name_make(name, text);
+        const bool fits = bk_widths_add(
+            &widths, BK_FONT_NORMAL, (const uint8_t *)text, (uint32_t)strlen(text));
+        TEST_CHECK(fits == (name < 110 + 10));
+    }
+    TEST_CHECK(widths.letters_count == 60 && widths.missing_count == 30);
+    bk_widths_drop(&widths, 30);
+    TEST_CHECK(widths.letters_count == 30 && widths.missing_count == 0);
+    TEST_CHECK(widths.left_out == 0);
+    TEST_CHECK(bk_widths_missing(&widths, NULL) == NULL);
+    for (uint32_t name = 80; name < 110; name += 1) {
+        name_make(name, text);
+        TEST_CHECK(width_find(&widths, BK_FONT_NORMAL, text, &width) == BK_WIDTH_KNOWN);
+        TEST_CHECK(width == name);
+    }
+    name_make(60, text);
+    TEST_CHECK(width_find(&widths, BK_FONT_NORMAL, text, &width) == BK_WIDTH_MISSING);
+}
+
 static void the_widest_is_known_when_all_are(void) {
     bk_widths widths = widths_open(400);
     bool is_other = false;
@@ -277,6 +307,7 @@ int main(void) {
         TEST_CASE(random_steps_are_as_in_a_list),
         TEST_CASE(only_one_letter_has_a_width),
         TEST_CASE(a_long_letter_is_as_its_start),
+        TEST_CASE(the_last_ones_may_be_dropped),
         TEST_CASE(the_widest_is_known_when_all_are),
         TEST_CASE(it_asks_for_what_it_uses),
         TEST_CASE(letters_of_han_are_found_together),

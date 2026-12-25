@@ -5,6 +5,7 @@
 #include "test.h"
 
 #include <stdalign.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 #define ACTIONS 4096U
@@ -42,6 +43,46 @@ static void test_what_has_no_room_is_counted(void) {
     TEST_CHECK(merged.count == 2);
 }
 
+// Only edits leave them so: `starts` and `ends` are of ranges made by hand.
+static void made_by_hand(
+    bk_fold_list *list, const uint32_t *starts, const uint32_t *ends, uint32_t count) {
+    TEST_CHECK(count <= list->count_max);
+    for (uint32_t at = 0; at < count; at += 1) {
+        list->starts[at] = starts[at];
+        list->ends[at] = ends[at];
+        list->kinds[at] = 0;
+        list->flags[at] = (uint8_t)(BK_FOLD_IS_MADE | (at % 2U == 0 ? BK_FOLD_IS_COLLAPSED : 0));
+    }
+    list->count = count;
+}
+
+// Monaco goes over them as they are, and loses each one that starts before the last one.
+static void test_what_is_kept_may_come_in_any_order(void) {
+    bk_arena arena = bk_arena_open(memory_of_ranges, sizeof(memory_of_ranges));
+    bk_fold_list found = bk_fold_list_create(&arena, 5);
+    bk_fold_list kept = bk_fold_list_create(&arena, 5);
+    bk_fold_list merged = bk_fold_list_create(&arena, 10);
+    const uint32_t starts[] = {40, 20, 5, 22};
+    const uint32_t ends[] = {45, 30, 8, 25};
+    made_by_hand(&kept, starts, ends, 4);
+    // The first one is crossed by the one of 5 to 8, and what is made by hand wins.
+    const bk_fold_range crossed = {.start_line = 4, .end_line = 6};
+    const bk_fold_range good = {.start_line = 10, .end_line = 50};
+    bk_fold_list_add(&found, &crossed);
+    bk_fold_list_add(&found, &good);
+    const bk_fold_merge merge = {.found = &found, .kept = &kept, .lines = 100};
+    TEST_CHECK(bk_fold_list_merge(&merge, &merged) == 0);
+    const uint32_t lines[] = {5, 10, 20, 22, 40};
+    const bool are_collapsed[] = {true, false, false, false, true};
+    TEST_CHECK(merged.count == 5);
+    for (uint32_t at = 0; at < 5; at += 1) {
+        const bk_fold_range fold = bk_fold_list_at(&merged, at);
+        TEST_CHECK(fold.start_line == lines[at]);
+        TEST_CHECK(fold.is_collapsed == are_collapsed[at]);
+    }
+    TEST_CHECK(merged.ends[2] == 30 && merged.ends[4] == 45);
+}
+
 static void test_the_limit_takes_the_ones_that_are_less_deep(void) {
     const uint32_t counts[] = {2, 0, 3, 4, 0};
     bk_fold_share share = bk_fold_share_of(counts, 5, 6);
@@ -59,6 +100,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_two_lists_are_one_as_monaco_writes),
         TEST_CASE(test_what_has_no_room_is_counted),
+        TEST_CASE(test_what_is_kept_may_come_in_any_order),
         TEST_CASE(test_the_limit_takes_the_ones_that_are_less_deep),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

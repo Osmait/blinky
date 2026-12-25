@@ -109,6 +109,8 @@ static void subword_add(grow_list *list, const bk_moves *moves, bk_grow_range wo
         start -= 1;
     }
     uint32_t end = at;
+    // Going back ended in the first letter, and this goes on from the one before the place.
+    last = start < at ? grow_byte_at(moves, at - 1U) : 0;
     for (; end < word.end; end += 1) {
         const uint8_t byte = grow_byte_at(moves, end);
         if (is_capital(byte) && is_small(last)) break;

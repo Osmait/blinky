@@ -35,8 +35,8 @@
 #define NEXT_EDIT_TEXT_MAX (1U << 24U)
 #define NEXT_EDIT_PIECES_MAX (1U << 16U)
 #define NEXT_EDIT_LINES_MAX (1U << 18U)
-// Of the diff. Monaco gives it 50 ms, and these are up to 90 (`docs/budgets/suggestions.md`).
-#define NEXT_EDIT_STEPS (1ULL << 24U)
+// Of the diff: up to 22 ms (`docs/budgets/suggestions.md`). Monaco gives it 50.
+#define NEXT_EDIT_STEPS (1ULL << 22U)
 #define SIDES 2U // What goes out, and what comes in.
 
 // One block of the allocator of the app, and two documents with it.

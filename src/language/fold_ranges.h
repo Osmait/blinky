@@ -99,7 +99,8 @@ bk_fold_share bk_fold_share_of(const uint32_t *counts, uint32_t levels, uint32_t
 
 typedef struct bk_fold_merge {
     const bk_fold_list *found; // Every one that there is now.
-    bk_fold_list *kept;        // What was folded or made by hand. Its parents are lost.
+    bk_fold_list *kept;        // What was folded or made by hand, in any order. It is put in order
+                               // here, and its parents are lost.
     uint32_t lines;            // Of the text.
     bk_fold_lines selected;    // One that has changed around them opens.
 } bk_fold_merge;

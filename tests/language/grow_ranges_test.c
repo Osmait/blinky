@@ -131,9 +131,12 @@ static void parts_of_words(void) {
         {"Hello-World", 6, "1,1-1,6 1,1-1,12 "},
         {"Hello-World", 7, "1,7-1,12 1,1-1,12 "},
         {"HelloWorld", 6, "1,6-1,11 1,1-1,11 "},
-        // From the place back, Monaco remembers the last letter, and goes on from the place with
-        // it.
-        {"a0BC", 3, "1,1-1,3 1,1-1,5 "},
+        // Monaco gives `a0`, without the letter of the cursor: it goes on from the place with the
+        // last letter that it saw going back.
+        {"a0BC", 3, "1,1-1,5 "},
+        {"x_a0BC", 5, "1,3-1,7 1,1-1,7 "},
+        {"a0BCd", 3, "1,1-1,6 "},
+        {"fooBar", 4, "1,4-1,7 1,1-1,7 "},
     };
     for (uint32_t index = 0; index < sizeof(known) / sizeof(known[0]); index += 1) {
         ranges_are(known[index].text, 1, known[index].column, all, known[index].expected);

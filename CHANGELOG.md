@@ -4,6 +4,17 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
+  with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
+  protocol does not have comes to the app.
+- `blk_view_widths_set` changes nothing if one letter is wrong or if there is no room for all of them. The ones before it had
+  their width.
+- A suggested edit (`blk_next_edit_set`) takes some 22 ms at most, and not 90. In exchange, one where 100 lines change is
+  one piece and not 201. One of 200 lines was refused, and now it is seen.
+- An edit no longer loses a fold made by hand when it leaves the folds out of order, and growing the selection always has the
+  letter of the cursor. Monaco does both.
+- Web: `tabSize` is of the document, as in Monaco, and changing it in one editor changes it in the others. Each one had its
+  own, but the guides and the folds of all had the last one.
 - Vim: `%`, and `:sort`, `:g` and `:v` without a range, leave out the empty line after the last line break, as Vim does with
   a file. `:sort` put an empty line at the start, `:%s/^/# /` wrote one more `# `, and `:g/^$/d`, `:%j` and `:%s/\n/,/` took
   the last line break away. For the lines of before, write `:1,$sort`.

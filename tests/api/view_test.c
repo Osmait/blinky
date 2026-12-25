@@ -278,14 +278,32 @@ static void letters_that_are_refused(void) {
     blk_view_settings settings = view_world_settings();
     settings.flags |= BLK_VIEW_MEASURES_LETTERS;
     TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
-    // The ones before the one that is refused have theirs.
-    blk_letter_width two[2] = {letter, letter_of("\t", 9)};
+    TEST_CHECK(blk_view_widths_set(self.view, &letter, 1) == BLK_OK);
+    TEST_CHECK(view_world_frame(&self).rows[0].width == 9);
+    // If one is refused the others are as they were.
+    blk_letter_width two[2] = {letter_of("a", 10), letter_of("\t", 9)};
     TEST_CHECK(blk_view_widths_set(self.view, two, 2) == BLK_INVALID);
     TEST_CHECK(view_world_frame(&self).rows[0].width == 9);
-    two[0].width = 10;
+    two[1] = letter_of("b", 9);
     two[1].text_bytes = 33;
     TEST_CHECK(blk_view_widths_set(self.view, two, 2) == BLK_INVALID);
+    TEST_CHECK(view_world_frame(&self).rows[0].width == 9);
+    two[1] = letter_of("b", 9);
+    TEST_CHECK(blk_view_widths_set(self.view, two, 2) == BLK_OK);
     TEST_CHECK(view_world_frame(&self).rows[0].width == 10);
+    // With room for 128, none of these comes in.
+    static blk_letter_width many[128];
+    for (uint32_t at = 0; at < 128; at += 1) {
+        const char text[] = {(char)(0xC4U + (at / 64U)), (char)(0x80U + (at % 64U)), '\0'};
+        many[at] = letter_of(text, 5);
+    }
+    TEST_CHECK(blk_view_widths_set(self.view, many, 128) == BLK_LIMIT_REACHED);
+    TEST_CHECK(blk_view_widths_missing(self.view, NULL, 0) == 0);
+    // `a` and `b` have theirs.
+    many[0] = letter_of("a", 11);
+    many[1] = letter_of("b", 11);
+    TEST_CHECK(blk_view_widths_set(self.view, many, 128) == BLK_OK);
+    TEST_CHECK(view_world_frame(&self).rows[0].width == 11);
     letter.font = 4;
     TEST_CHECK(blk_view_widths_set(self.view, &letter, 1) == BLK_INVALID);
     view_world_close(&self);

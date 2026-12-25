@@ -1759,7 +1759,7 @@ uint32_t blk_view_widths_missing(
 
 // The width of some letters, also of ones that nobody asked for. BLK_UNSUPPORTED without
 // BLK_VIEW_MEASURES_LETTERS, BLK_INVALID if one is not a letter, or is a tab or another control
-// character, and BLK_LIMIT_REACHED if there are too many: the ones before it have theirs.
+// character, and BLK_LIMIT_REACHED if there is no room for all of them. Then none changes.
 blk_result blk_view_widths_set(
     blk_view *view, const blk_letter_width *letters, uint32_t letters_count);
 
@@ -3126,9 +3126,9 @@ void blk_next_edit_destroy(blk_next_edit *next_edit);
 // nothing, and BLK_LIMIT_REACHED if it does not fit. In both cases there is none.
 //
 // It compares what goes out with what comes in, all of it in this call, and who types waits for
-// it: 4 ms for 20 lines where every one changes, 22 for 50 and 46 for 100. It stops after 17
-// million steps, so never more than some 90 ms, measured in one computer of 2026. A source that
-// suggests more than that is better cut in several edits.
+// it: 4 ms for 20 lines where every one changes, and 22 for 50, measured in one computer of 2026.
+// It stops after 4 million steps, so it is never much more than that, and then what it did not
+// compare is one piece. To see each change of a larger edit, it is better cut in several.
 blk_result blk_next_edit_set(blk_next_edit *next_edit, const blk_suggestion *edit);
 
 typedef struct blk_next_edit_state {

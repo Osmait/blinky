@@ -517,14 +517,15 @@ static void merge_fill(bk_fold_list *list, const merge_range *ranges) {
 
 // The range that starts in the line 0 cannot be written here, and it is not in the first case.
 static const merge_case merge_cases[] = {
-    // sanitizeAndMerge1.
+    // sanitizeAndMerge1. What is kept is not in order, and Monaco loses the one of 18 to 80. Here
+    // nobody loses a fold for that: docs/DIVERGENCES.md.
     {.found = {{1, 100, 'A', false, BK_FOLD_FOUND}, {1, 100, 'Z', false, BK_FOLD_FOUND},
          {10, 10, 0, false, BK_FOLD_FOUND}, {20, 80, 'C', false, BK_FOLD_FOUND},
          {22, 80, 'D', true, BK_FOLD_FOUND}, {90, 101, 0, false, BK_FOLD_FOUND}},
         .kept = {{20, 80, 0, true, BK_FOLD_FOUND}, {18, 80, 0, true, BK_FOLD_FOUND},
             {21, 81, 'Z', true, BK_FOLD_FOUND}, {22, 80, 'E', true, BK_FOLD_FOUND}},
-        .merged = {{1, 100, 'A', false, BK_FOLD_FOUND}, {20, 80, 'C', true, BK_FOLD_FOUND},
-            {22, 80, 'D', true, BK_FOLD_FOUND}}},
+        .merged = {{1, 100, 'A', false, BK_FOLD_FOUND}, {18, 80, 0, true, BK_FOLD_RECOVERED},
+            {20, 80, 'C', true, BK_FOLD_FOUND}, {22, 80, 'D', true, BK_FOLD_FOUND}}},
     // sanitizeAndMerge2.
     {.found = {{1, 100, 'A', false, BK_FOLD_FOUND}, {2, 100, 'B', false, BK_FOLD_FOUND},
          {3, 19, 'C', false, BK_FOLD_FOUND}, {20, 71, 'D', false, BK_FOLD_FOUND},

@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define TAB_SIZE_USUAL 4U
 #define BLANKS_MAX 128U         // Of indentation that a command writes in each line.
 #define WRITTEN_MAX 1073741822U // The most that an editor takes.
 #define LETTERS 64U             // Whose width is asked in one call to the page.
@@ -176,9 +177,11 @@ web_editor *WEB_EXPORT(web_editor_open)(web_document *document) {
     // The ones that the document has room for, also if they are more than the usual ones.
     self->settings.cursors_limit = document->cursors_max;
     uint32_t inserts_spaces = needs_tabs(document->language) ? 0 : 1U;
-    self->settings.tab_size = 4;
+    self->settings.tab_size = TAB_SIZE_USUAL;
     blk_text_guess_indentation(
         blk_document_text(document->document), &self->settings.tab_size, &inserts_spaces);
+    // Only the first one guesses it: the others have the one of the document.
+    if (document->tab_size > 0) self->settings.tab_size = document->tab_size;
     if (inserts_spaces == 0) self->settings.flags |= BLK_SETTING_TABS;
     const blk_result result = editor_make(self);
     web.numbers[0] = result;
@@ -186,6 +189,7 @@ web_editor *WEB_EXPORT(web_editor_open)(web_document *document) {
         editor_free(self);
         return NULL;
     }
+    document->tab_size = self->settings.tab_size;
     self->next = document->editors;
     document->editors = self;
     return self;
@@ -216,8 +220,22 @@ blk_editor_settings *WEB_EXPORT(web_editor_settings)(web_editor *self) {
     return &self->settings;
 }
 
+// The brackets and the indentation of a document have one tab size, so all its editors have it too,
+// as in Monaco.
 blk_result WEB_EXPORT(web_editor_settings_set)(web_editor *self) {
-    return blk_editor_settings_set(self->editor, &self->settings);
+    const blk_result result = blk_editor_settings_set(self->editor, &self->settings);
+    if (result != BLK_OK) return result;
+    if (self->settings.tab_size == 0) self->settings.tab_size = TAB_SIZE_USUAL;
+    if (self->settings.tab_size == self->owner->tab_size) return BLK_OK;
+    self->owner->tab_size = self->settings.tab_size;
+    for (web_editor *one = self->owner->editors; one != NULL; one = one->next) {
+        if (one == self) continue;
+        one->settings.tab_size = self->settings.tab_size;
+        // What is right for one is right for all, and the rest was right before.
+        const blk_result other = blk_editor_settings_set(one->editor, &one->settings);
+        WEB_CHECK(other == BLK_OK);
+    }
+    return BLK_OK;
 }
 
 blk_view_settings *WEB_EXPORT(web_editor_look)(web_editor *self) {

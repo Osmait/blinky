@@ -388,6 +388,37 @@ static void two_editors_share_a_document(void) {
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
+// How wide a tab is belongs to the document, as in Monaco: its guides and its folds have only one.
+static void a_tab_is_as_wide_in_all_the_editors(void) {
+    web_document *document = document_of("a\n  b\n", "c", 0);
+    web_editor *first = editor_of(document);
+    TEST_CHECK(web_editor_settings(first)->tab_size == 2U);
+    web_editor *second = editor_of(document);
+    web_editor_settings(second)->tab_size = 7;
+    TEST_CHECK(web_editor_settings_set(second) == BLK_OK);
+    TEST_CHECK(web_editor_settings(first)->tab_size == 7U);
+    // One that is refused changes nobody.
+    web_editor_settings(second)->tab_size = 1000;
+    TEST_CHECK(web_editor_settings_set(second) == BLK_INVALID);
+    TEST_CHECK(web_editor_settings(first)->tab_size == 7U);
+    web_editor_settings(second)->tab_size = 0;
+    TEST_CHECK(web_editor_settings_set(second) == BLK_OK);
+    TEST_CHECK(web_editor_settings(first)->tab_size == 4U);
+    web_editor_settings(second)->tab_size = 7;
+    // The rest is of each one.
+    web_editor_settings(second)->flags |= BLK_SETTING_READ_ONLY;
+    TEST_CHECK(web_editor_settings_set(second) == BLK_OK);
+    TEST_CHECK((web_editor_settings(first)->flags & BLK_SETTING_READ_ONLY) == 0);
+    web_editor_close(first);
+    web_editor_close(second);
+    // Also for one that opens later, and nobody guesses it again.
+    web_editor *third = editor_of(document);
+    TEST_CHECK(web_editor_settings(third)->tab_size == 7U);
+    TEST_CHECK(run(third, BLK_DO_TYPE, 0, "\t") == BLK_OK);
+    web_editor_close(third);
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
 // The box of an editor is told what anybody else writes: the page, or the box of another one.
 static void find_sees_what_others_write(void) {
     web_document *document = document_of("one two\n", "c", 0);
@@ -560,6 +591,7 @@ int main(void) {
         TEST_CASE(a_refused_command_changes_nothing),
         TEST_CASE(typing_does_not_stop_a_replacement),
         TEST_CASE(two_editors_share_a_document),
+        TEST_CASE(a_tab_is_as_wide_in_all_the_editors),
         TEST_CASE(find_sees_what_others_write),
         TEST_CASE(a_snapshot_stays),
         TEST_CASE(edits_of_the_page_keep_undo),

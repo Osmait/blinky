@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/sort.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -179,18 +180,60 @@ static bool ranges_is_made(const bk_fold_list *list, uint32_t index) {
     return (list->flags[index] & BK_FOLD_IS_MADE) != 0;
 }
 
-// The parents of what is kept say which is the next one to look at for one made by hand, from each
-// one on. Edits may leave them out of order, and then every one has to be looked at.
-static void merge_link_made(bk_fold_list *kept) {
+static bool kept_fold_is_after(const void *context, uint32_t a, uint32_t b) {
+    const bk_fold_list *kept = context;
+    BK_ASSERT(a < kept->count);
+    BK_ASSERT(b < kept->count);
+    if (kept->starts[a] != kept->starts[b]) return kept->starts[a] > kept->starts[b];
+    return kept->parents[a] > kept->parents[b];
+}
+
+static void kept_fold_swap(void *context, uint32_t a, uint32_t b) {
+    bk_fold_list *kept = context;
+    BK_ASSERT(a < kept->count);
+    BK_ASSERT(b < kept->count);
+    const uint32_t start = kept->starts[a];
+    const uint32_t end = kept->ends[a];
+    const uint16_t parent = kept->parents[a];
+    const uint8_t kind = kept->kinds[a];
+    const uint8_t flags = kept->flags[a];
+    kept->starts[a] = kept->starts[b];
+    kept->ends[a] = kept->ends[b];
+    kept->parents[a] = kept->parents[b];
+    kept->kinds[a] = kept->kinds[b];
+    kept->flags[a] = kept->flags[b];
+    kept->starts[b] = start;
+    kept->ends[b] = end;
+    kept->parents[b] = parent;
+    kept->kinds[b] = kind;
+    kept->flags[b] = flags;
+}
+
+// Edits may leave what is kept out of order. Monaco goes over it as it is, and loses each one that
+// starts before the last one.
+static void merge_sort_kept(bk_fold_list *kept) {
     BK_ASSERT(kept->count <= kept->count_max);
     BK_ASSERT(kept->count <= BK_FOLDS_MAX);
     bool is_ordered = true;
     for (uint32_t index = 1; index < kept->count; index += 1) {
         if (kept->starts[index] < kept->starts[index - 1U]) is_ordered = false;
     }
+    if (is_ordered) return;
+    // The ones of the same line stay as they were: nobody needs the parents now, so they say it.
+    for (uint32_t index = 0; index < kept->count; index += 1) {
+        kept->parents[index] = (uint16_t)index;
+    }
+    const bk_sort_by by = {.is_after = kept_fold_is_after, .swap = kept_fold_swap, .context = kept};
+    bk_sort(&by, kept->count);
+}
+
+// The parents of what is kept say which is the next one made by hand, from each one on.
+static void merge_link_made(bk_fold_list *kept) {
+    BK_ASSERT(kept->count <= kept->count_max);
+    BK_ASSERT(kept->count <= BK_FOLDS_MAX);
     uint32_t next = PARENT_NONE;
     for (uint32_t index = kept->count; index > 0; index -= 1) {
-        if (!is_ordered || ranges_is_made(kept, index - 1U)) next = index - 1U;
+        if (ranges_is_made(kept, index - 1U)) next = index - 1U;
         kept->parents[index - 1U] = (uint16_t)next;
     }
 }
@@ -204,7 +247,7 @@ static bool merge_is_crossed(const ranges_merge *merge, uint32_t found) {
     while (next < kept->count) {
         next = kept->parents[next];
         if (next == PARENT_NONE || kept->starts[next] > end) return false;
-        if (ranges_is_made(kept, next) && kept->ends[next] > end) return true;
+        if (kept->ends[next] > end) return true;
         next += 1;
     }
     BK_ASSERT(next == kept->count);
@@ -252,6 +295,7 @@ uint32_t bk_fold_list_merge(const bk_fold_merge *of, bk_fold_list *merged) {
     BK_ASSERT(merged != found);
     BK_ASSERT(merged != of->kept);
     merged->count = 0;
+    merge_sort_kept(of->kept);
     merge_link_made(of->kept);
     ranges_merge merge = {.of = of, .merged = merged, .open = BK_FOLD_NONE};
     while (merge.found < found->count || merge.kept < of->kept->count) {

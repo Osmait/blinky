@@ -260,6 +260,7 @@ const byName = [
 	['viewLayout/viewLineRenderer.test.ts', /^ws-(faux-indent|monospace)$/, '3', 'own', 'The indent of a row is a number of columns, and not text'],
 	['viewLayout/viewLineRenderer.test.ts', /^(ws-|simple$|two-tokens$|two parts$|empty line$|uses part type$|unsorted-deco$)/, '3', 'ported', 'row_pieces_test, with parity/recorded/rows.jsonl'],
 	['viewLayout/viewLineRenderer.test.ts', /^issue-(18616|19207|11485|32436|30133|37208|37401|118759|38935|136622|38123|91936|119416|116939|124038)$/, '3', 'ported', 'row_pieces_test, with parity/recorded/rows.jsonl'],
+	['folding/test/browser/foldingRanges.test.ts', /^sanitizeAndMerge1$/, '4', 'different', 'No fold is lost for being out of order: docs/DIVERGENCES.md'],
 	['viewLayout/viewLineRenderer.test.ts', /^issue-99589$/, '3', 'different', 'A blank between letters of right to left is shown: docs/DIVERGENCES.md'],
 	['viewLayout/viewLineRenderer.test.ts', /^(issue-6885(-rtl)?|issue-21476|issue-20624|issue-33525-[12])$/, '3', 'own', 'Only HTML needs that a long piece is cut in parts'],
 	['viewLayout/viewLineRenderer.test.ts', /^(replaces some bad characters|issue-95685)$/, '3', 'own', 'The app writes the letters, and chooses what it paints for each one'],

@@ -190,6 +190,7 @@ export interface EditorSettings {
     pasteIndents?: boolean;
     pasteStringsKept?: boolean;
     trimsOnDelete?: boolean;
+    /** Of the document: all its editors have it. */
     tabSize?: number;
     indentSize?: number;
     /** Up to `cursors` of the document, which is the usual one. `cursorsLeftOut` of `answer` says
