@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef struct sticky_world {
     view_world world;
@@ -262,6 +263,70 @@ static void they_do_not_scroll(void) {
     }
 }
 
+// Blocks one inside of another, each one with a first line of so many letters, and after them some
+// short lines of the last one.
+#define NESTED_MAX 8U
+#define NESTED_SHORT 40U
+
+static const char *nested_text(uint32_t blocks, uint32_t letters) {
+    static char shown[(NESTED_MAX * 400016U) + (NESTED_SHORT * 16U)];
+    uint32_t size = 0;
+    TEST_CHECK(blocks <= NESTED_MAX);
+    TEST_CHECK(letters <= 400000);
+    for (uint32_t block = 0; block < blocks; block += 1) {
+        memset(&shown[size], ' ', block);
+        size += block;
+        shown[size] = (char)('A' + block);
+        memset(&shown[size + 1U], 'x', letters);
+        size += letters + 1U;
+        shown[size++] = '\n';
+    }
+    for (uint32_t line = 0; line < NESTED_SHORT; line += 1) {
+        memset(&shown[size], ' ', blocks);
+        size += blocks;
+        shown[size++] = 'y';
+        shown[size++] = '\n';
+    }
+    shown[size] = 0;
+    return shown;
+}
+
+// The projection keeps four lines of more than 64 KB. With more of them, looking at one makes a
+// guess of another, and the rows below it get other numbers (#359).
+static void the_first_lines_are_very_long(void) {
+    static const uint32_t letters[] = {30000, 70000, 400000};
+    static sticky_world self;
+    for (uint32_t index = 0; index < sizeof(letters) / sizeof(letters[0]); index += 1) {
+        for (uint32_t blocks = 3; blocks <= NESTED_MAX; blocks += 1) {
+            if (letters[index] == 400000 && blocks != 5 && blocks != NESTED_MAX) continue;
+            const char *shown = nested_text(blocks, letters[index]);
+            world_open_text(&self, shown, BLK_WRAP_ON);
+            blk_view_settings settings = view_world_settings();
+            settings.height = (uint32_t)(31U * WORLD_ROW); // Eight lines are a quarter.
+            settings.wrap = BLK_WRAP_ON;
+            TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+            blk_sticky_destroy(self.sticky);
+            blk_sticky_options options = options_usual(&self);
+            options.lines_max = BLK_STICKY_MAX;
+            TEST_CHECK(blk_sticky_create(&options, &self.sticky) == BLK_OK);
+            const uint64_t place = strlen(shown) - ((uint64_t)(blocks + 2U) * 20U);
+            TEST_CHECK(
+                blk_view_reveal(self.world.view, place, place, BLK_REVEAL_CENTER, 0) == BLK_OK);
+            (void)view_world_frame(&self.world);
+            blk_frame frame = {.size = sizeof(frame)};
+            TEST_CHECK(blk_sticky_frame(self.sticky, &frame, NULL) == BLK_OK);
+            TEST_CHECK(frame.rows_count == blocks);
+            for (uint32_t row = 0; row < blocks; row += 1) {
+                TEST_CHECK(frame.rows[row].line == row);
+                TEST_CHECK(frame.rows[row].row_in_line == 0);
+                TEST_CHECK(frame.text[frame.rows[row].text + row] == (uint8_t)('A' + row));
+                TEST_CHECK(frame.rows[row].top == frame.scroll_top + (row * WORLD_ROW));
+            }
+            world_close(&self);
+        }
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(they_go_over_the_view),
@@ -271,6 +336,7 @@ int main(void) {
         TEST_CASE(one_that_is_hidden),
         TEST_CASE(after_a_jump),
         TEST_CASE(they_do_not_scroll),
+        TEST_CASE(the_first_lines_are_very_long),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

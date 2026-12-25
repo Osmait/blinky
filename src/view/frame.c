@@ -1003,15 +1003,20 @@ static void screen_walk(frame_work *work) {
 
 static void picked_rows(frame_work *work) {
     const bk_frame_source *source = work->source;
+    const bk_reader reader = bk_document_reader(work->frames->document);
     BK_ASSERT(source->picks != NULL);
     BK_ASSERT(source->picks_count > 0);
     for (uint32_t index = 0; index < source->picks_count; index += 1) {
         const bk_frame_pick *pick = &source->picks[index];
-        BK_ASSERT(index == 0 || pick->row > source->picks[index - 1U].row);
-        // As below: there may be less rows than when it started.
-        if (pick->row >= bk_projection_rows(work->projection)) return;
-        const uint32_t height = work->projection->row_height;
-        row_add(work, pick->row, (bk_box){.top = pick->top, .height = height});
+        BK_ASSERT(index == 0 || pick->line > source->picks[index - 1U].line);
+        BK_ASSERT(bk_projection_is_seen(work->projection, (bk_line){pick->line}));
+        // Only now: with more long lines than are kept, the one before may have moved this one.
+        const bk_byte start = {bk_reader_line(&reader, (bk_line){pick->line}).start};
+        const uint32_t row = bk_projection_place_of(work->projection, start, BK_AFFINITY_NONE).row;
+        const int64_t top = (int64_t)work->to->window.top + pick->top;
+        BK_ASSERT(top >= 0);
+        const bk_box box = {.top = (uint64_t)top, .height = work->projection->row_height};
+        row_add(work, row, box);
     }
 }
 
@@ -1115,6 +1120,31 @@ static void brackets_close(const bk_frames *frames, bk_frame *to) {
     if (pairs->version != frames->brackets_version) to->is_late = true;
 }
 
+typedef struct frame_lines {
+    uint32_t first;
+    uint32_t last;
+} frame_lines;
+
+// The lines from the first row to the last one.
+static frame_lines frame_lines_of(const bk_frame_source *source, bk_scroll_window *window) {
+    bk_projection *projection = source->scroll->projection;
+    BK_ASSERT(window->first <= window->last);
+    if (source->picks_count > 0) {
+        const uint32_t last = source->picks[source->picks_count - 1U].line;
+        return (frame_lines){.first = source->picks[0].line, .last = last};
+    }
+    const uint32_t first = bk_projection_row(projection, window->first).line;
+    // There may be less rows now, and then the ones that there are not are not made.
+    const uint32_t row_end = bk_projection_rows(projection) - 1U;
+    if (window->last > row_end) window->last = row_end;
+    if (window->first > row_end) window->first = row_end;
+    const uint32_t after = bk_projection_row(projection, window->last).line;
+    const uint32_t last = after > first ? after : first;
+    bk_spans_keep(&projection->spans, first, last - first + 1U);
+    BK_ASSERT(first <= last);
+    return (frame_lines){.first = first, .last = last};
+}
+
 // Makes the next frame, without giving it. False if the width of some letter is missing. The rows
 // are settled if none of them moved while it was made.
 static bool frame_make(
@@ -1127,20 +1157,7 @@ static bool frame_make(
     bk_frame *to = &frames->frames[next];
     frame_clear(to);
     to->window = bk_scroll_window_get(source->scroll);
-    if (source->picks_count > 0) {
-        to->window.first = source->picks[0].row;
-        to->window.last = source->picks[source->picks_count - 1U].row;
-    }
-    const uint32_t line_first = bk_projection_row(projection, to->window.first).line;
-    // There may be less rows now, and then the ones that there are not are not made.
-    const uint32_t row_end = bk_projection_rows(projection) - 1U;
-    if (to->window.last > row_end) to->window.last = row_end;
-    if (to->window.first > row_end) to->window.first = row_end;
-    const uint32_t line_after = bk_projection_row(projection, to->window.last).line;
-    const uint32_t line_last = line_after > line_first ? line_after : line_first;
-    if (source->picks_count == 0) {
-        bk_spans_keep(&projection->spans, line_first, line_last - line_first + 1U);
-    }
+    const frame_lines lines = frame_lines_of(source, &to->window);
     const frame_numbers numbers = numbers_of(source->colours);
     const bool is_as_before = source->colours == frames->colours &&
                               numbers.names == frames->names_version && !frames->is_stale;
@@ -1164,7 +1181,7 @@ static bool frame_make(
     frames->tokens.left_out = 0;
     frames->merged[0].left_out = 0;
     frames->merged[1].left_out = 0;
-    selections_open(&work, line_first, line_last);
+    selections_open(&work, lines.first, lines.last);
     work.version = bk_projection_seen_version(projection);
     if (work.has_brackets) brackets_open(frames, source->brackets);
     if (source->picks_count > 0) {

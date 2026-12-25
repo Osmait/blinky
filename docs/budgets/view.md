@@ -329,8 +329,9 @@ While what a line starts is under the top of the screen, the line stays there: `
 them for one position of the screen, from the outside in, by asking the list of folds which one is around the line that
 is just under the ones that it has. Monaco goes over all the candidates. Nothing is kept between two frames.
 
-They are painted by another `bk_frames`, which is told which rows and where, so they have the same pieces, colours and
-stamps as any other row. An app that wants them makes a `blk_sticky`, and who does not pays nothing.
+They are painted by another `bk_frames`, which is told which lines and how far from the top of the screen, so they have
+the same pieces, colours and stamps as any other row. It finds the row of each one just before it paints it: with more
+long lines than are kept, looking at one line gives other numbers to the rows of the others. An app that wants them makes a `blk_sticky`, and who does not pays nothing.
 
 | What | How much | Why |
 | --- | --- | --- |

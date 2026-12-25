@@ -96,16 +96,18 @@ typedef struct bk_frame_options {
     bool is_control_shown;
 } bk_frame_options;
 
-/// What it paints. The decorations and the colours may be NULL, and there may be no layers.
-/// A row that is painted wherever it is asked, and not where it is.
+/// The first row of a line that is seen, painted wherever it is asked, and not where it is. The
+/// numbers of the rows and the top of the screen may move while the frame is made, so both are
+/// found then.
 typedef struct bk_frame_pick {
-    uint64_t top;
-    uint32_t row;
+    int32_t top; // Pixels from the top of the screen.
+    uint32_t line;
 } bk_frame_pick;
 
+/// What it paints. The decorations and the colours may be NULL, and there may be no layers.
 typedef struct bk_frame_source {
     bk_scroll *scroll;
-    const bk_frame_pick *picks; // From above to below: these rows, and not the ones that are seen.
+    const bk_frame_pick *picks; // From above to below: these, and not the rows that are seen.
     uint32_t picks_count;       // Zero for the ones that are seen.
     const bk_decorations *decorations;
     const bk_layer *layers; // Besides the decorations.

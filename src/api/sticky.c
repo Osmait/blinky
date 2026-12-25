@@ -145,8 +145,9 @@ static uint32_t sticky_picks(api_sticky *self, api_view *view, const bk_fold_lis
         const bk_byte start = {bk_reader_line(&reader, (bk_line){line->line}).start};
         // It goes up less than what is scrolled: the end of what it starts is under the top.
         BK_ASSERT((int64_t)scrolled + line->top >= 0);
-        self->picks[index] = (bk_frame_pick){.top = (uint64_t)((int64_t)scrolled + line->top),
-            .row = bk_projection_place_of(projection, start, BK_AFFINITY_NONE).row};
+        self->picks[index] = (bk_frame_pick){.top = line->top, .line = line->line};
+        // It is measured before the frame, as what is below it moves then.
+        (void)bk_projection_place_of(projection, start, BK_AFFINITY_NONE);
     }
     BK_ASSERT(count <= lines_max);
     return count;

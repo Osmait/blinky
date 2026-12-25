@@ -11,6 +11,7 @@
 #include <string.h>
 
 #define LINES_MAX 500U
+#define TEXT_USUAL (1U << 20U)
 
 blk_view_settings view_world_settings(void) {
     blk_view_settings settings = {.size = sizeof(settings)};
@@ -49,11 +50,12 @@ blk_view_options view_world_options(view_world *self) {
 
 void view_world_open(view_world *self, const char *text, const blk_view_settings *settings) {
     *self = (view_world){.memory = {.allocations = 0}};
+    const uint64_t bytes = strlen(text);
     const blk_document_options document = {.size = sizeof(document),
         .allocator = app_allocator(&self->memory),
         .text = (const uint8_t *)text,
-        .text_bytes = strlen(text),
-        .text_bytes_max = 1U << 20U};
+        .text_bytes = bytes,
+        .text_bytes_max = bytes > TEXT_USUAL ? bytes : TEXT_USUAL};
     TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
     const blk_editor_options editor = {.size = sizeof(editor),
         .cursors_max = WORLD_CURSORS_MAX,

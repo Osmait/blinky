@@ -34,6 +34,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Selecting with the mouse while Vim inserts no longer stops the program if the end of the insert takes away blanks at the
   end of the text. Neither does putting a block with nothing in it at the end of a line.
 - The lines that stay at the top may be asked for just after an edit that joins the first lines of two folds.
+- The lines that stay at the top are the starts of their lines also with more than four lines of over 64 KB around. Five
+  nested blocks with such first lines ended the app.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
 - A step of undo with more edits than `undo_steps_max` no longer loses its start in silence. A command with
