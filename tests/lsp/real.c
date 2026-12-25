@@ -389,6 +389,22 @@ static int32_t server_end(void) {
     return status;
 }
 
+// clangd goes from a source to its header with a method that the protocol does not have.
+static void header_ask(char *const *arguments) {
+    static uint8_t answer[ANSWER_MAX];
+    char params[8500];
+    blk_piece why = {.text = NULL};
+    uint32_t value = BLK_LSP_NONE;
+    uint32_t request = 0;
+    TEST_CHECK(snprintf(params, sizeof(params), "{\"uri\":\"file://%s/%s\"}", arguments[1],
+                   arguments[2]) < (int32_t)sizeof(params));
+    const blk_piece name = piece("textDocument/switchSourceHeader");
+    TEST_CHECK(blk_lsp_ask_named(lsp, name, piece(params), 1, &request) == BLK_OK);
+    const uint32_t bytes = answer_wait(request, answer, &why, &value);
+    TEST_CHECK(bytes > 8 && memcmp(&answer[bytes - 8U], "/main.h\"", 8) == 0);
+    (void)printf("  textDocument/switchSourceHeader %.*s\n", (int)bytes, (const char *)answer);
+}
+
 int main(int count, char **arguments) {
     if (count < 6) return 2;
     static char text[BYTES_MAX];
@@ -411,6 +427,7 @@ int main(int count, char **arguments) {
     write_at_random(document, number);
     TEST_CHECK(ask_all(number, blk_document_text(document), name, after, false) == good);
     compare(before, after);
+    if (strcmp(arguments[3], "c") == 0) header_ask(arguments);
     const int32_t status = server_end();
     (void)printf("%u methods answered, and it ended with %d\n", good, status);
     blk_lsp_document_close(lsp, number);

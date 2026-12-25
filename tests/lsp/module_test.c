@@ -246,6 +246,91 @@ static void the_server_tells(void) {
     server_close(&world);
 }
 
+// What the protocol does not have goes and comes by its name.
+static void methods_with_a_name(void) {
+    const blk_piece name = piece("textDocument/switchSourceHeader");
+    const blk_piece odd = piece("my\"server/\xC3\xB1");
+    uint32_t request = 0;
+    uint32_t other = 0;
+    server_open(&world, 0, 2);
+    blk_lsp *lsp = world.lsp;
+    TEST_CHECK(blk_lsp_ask_named(lsp, name, piece(""), 1, &request) == BLK_BUSY);
+    TEST_CHECK(blk_lsp_tell_named(lsp, name, piece("")) == BLK_BUSY);
+    server_start(&world, "{}");
+    TEST_CHECK(blk_lsp_ask_named(lsp, name, piece("{\"uri\":\"a\"}"), 7, &request) == BLK_OK);
+    server_expect(&world, "textDocument/switchSourceHeader");
+    TEST_CHECK(server_number(&world, "id") == 2);
+    TEST_CHECK(bk_json_is_text(&world.json, server_at(&world, "params.uri"), "a"));
+    TEST_CHECK(blk_lsp_ask_named(lsp, odd, piece(""), 8, &other) == BLK_OK);
+    TEST_CHECK(blk_lsp_ask_named(lsp, odd, piece(""), 9, &other) == BLK_LIMIT_REACHED);
+    server_expect(&world, "my\"server/\xC3\xB1");
+    server_say(&world, "{'id':3,'error':{'code':-32601,'message':'no'}}");
+    server_say(&world, "{'id':2,'result':'file:///a.h'}");
+    blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_FAILED && event.tag == 8 && event.request == other);
+    TEST_CHECK(event.code == BLK_LSP_CODE_NO_METHOD && event.method == BLK_LSP_NONE);
+    event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_ANSWERED && event.tag == 7 && event.request == request);
+    TEST_CHECK(event.method == BLK_LSP_NONE && event.value != BLK_LSP_NONE);
+    TEST_CHECK(blk_lsp_tell_named(lsp, odd, piece("[1]")) == BLK_OK);
+    server_expect(&world, "my\"server/\xC3\xB1");
+    TEST_CHECK(server_at(&world, "id") == BK_JSON_NONE);
+    // These have a number, and the client sends some of them by itself.
+    static const char *const wrong[] = {
+        "", "\xFF", "textDocument/hover", "textDocument/didOpen", "workspace/configuration"};
+    for (uint32_t index = 0; index < sizeof(wrong) / sizeof(wrong[0]); index += 1) {
+        const blk_piece one = piece(wrong[index]);
+        TEST_CHECK(blk_lsp_ask_named(lsp, one, piece(""), 1, &request) == BLK_INVALID);
+        TEST_CHECK(blk_lsp_tell_named(lsp, one, piece("")) == BLK_INVALID);
+    }
+    TEST_CHECK(blk_lsp_ask_named(lsp, name, piece("\xFF"), 1, &request) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_ask_named(lsp, name, piece(""), 1, &request) == BLK_OK);
+    TEST_CHECK(blk_lsp_cancel(lsp, request) == BLK_OK);
+    server_expect(&world, "textDocument/switchSourceHeader");
+    server_expect(&world, "$/cancelRequest");
+    server_close(&world);
+}
+
+static void the_server_asks_with_a_name(void) {
+    static const char question[] = "{'id':'q','method':'workspace/executeClientCommand',"
+                                   "'params':{'command':'java.ask'}}";
+    // Without the flag the client answers, and the app gets nothing.
+    server_open(&world, 0, 0);
+    server_start(&world, "{}");
+    server_say(&world, question);
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_MORE);
+    server_expect(&world, NULL);
+    TEST_CHECK(server_number(&world, "error.code") == BLK_LSP_CODE_NO_METHOD);
+    server_close(&world);
+    world.flags = BLK_LSP_GIVES_NAMED;
+    server_open(&world, 0, 1);
+    server_start(&world, "{}");
+    server_say(&world, question);
+    blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_ASKED && event.method == BLK_LSP_NONE);
+    TEST_CHECK(piece_is(event.message, "workspace/executeClientCommand"));
+    TEST_CHECK(blk_lsp_value_of(world.lsp, event.value, "command") != BLK_LSP_NONE);
+    // The client still answers the ones that have no room, and the ones that nobody asks an app.
+    server_say(&world, question);
+    server_say(&world, "{'id':4,'method':'textDocument/hover'}");
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_MORE);
+    server_expect(&world, NULL);
+    TEST_CHECK(server_number(&world, "error.code") == BLK_LSP_CODE_FAILED);
+    server_expect(&world, NULL);
+    TEST_CHECK(server_number(&world, "error.code") == BLK_LSP_CODE_NO_METHOD);
+    TEST_CHECK(blk_lsp_reply(world.lsp, event.request, 0, piece("[true]")) == BLK_OK);
+    server_expect(&world, NULL);
+    TEST_CHECK(bk_json_is_text(&world.json, server_at(&world, "id"), "q"));
+    // It may stop waiting, as with any other.
+    server_say(&world, question);
+    event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_ASKED);
+    server_say(&world, "{'method':'$/cancelRequest','params':{'id':'q'}}");
+    TEST_CHECK(server_event(&world).request == event.request);
+    TEST_CHECK(blk_lsp_reply(world.lsp, event.request, 0, piece("1")) == BLK_NOTHING_TO_DO);
+    server_close(&world);
+}
+
 static void registrations(void) {
     server_open(&world, 0, 0);
     server_start(&world, "{}");
@@ -670,6 +755,8 @@ int main(void) {
         TEST_CASE(the_server_asks),
         TEST_CASE(an_answer_without_room_waits),
         TEST_CASE(the_server_tells),
+        TEST_CASE(methods_with_a_name),
+        TEST_CASE(the_server_asks_with_a_name),
         TEST_CASE(registrations),
         TEST_CASE(too_long),
         TEST_CASE(broken),

@@ -250,6 +250,9 @@ the server ended
 - `blk_lsp_question_ask` asks for everything that has a place: `BLK_LSP_TEXT_DOCUMENT_HOVER`, definitions, formatting.
   `blk_lsp_has` says whether the server knows it. `blk_lsp_items_get` and the ones after it read each answer as what the core
   takes.
+- What a server has of its own goes by its name: `blk_lsp_ask_named` with `textDocument/switchSourceHeader` asks clangd for
+  the header of a file. With `BLK_LSP_GIVES_NAMED` in the options, what the server asks with a name of its own comes too, and
+  the app answers all of it.
 - Errors come alone, as `BLK_LSP_TOLD` with `BLK_LSP_TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS`, and go to decorations
   ([Marks and decorations](marks.md)).
 - `examples/terminal.c` does all of this with a real server, and `examples/terminal_server.c` is its process and its pipes.

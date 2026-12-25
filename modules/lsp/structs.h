@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-BK_APP_STRUCT(lsp_options, allocator, 56)
+BK_APP_STRUCT_GROWN(lsp_options, allocator, 56, reserved)
 BK_APP_STRUCT(lsp_event, message, 64)
 BK_APP_STRUCT(lsp_start, locale, 112)
 BK_APP_STRUCT(lsp_notebook, type, 48)

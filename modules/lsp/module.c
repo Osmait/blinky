@@ -59,11 +59,13 @@ blk_result blk_lsp_create(const blk_lsp_options *options, blk_lsp **lsp) {
     BK_ASSERT(lsp != NULL);
     blk_lsp_options own;
     if (!bk_app_lsp_options_read(&own, options)) return BLK_INVALID;
+    if (own.flags > BLK_LSP_GIVES_NAMED || own.reserved != 0) return BLK_INVALID;
     const bk_lsp_limits limits = {.message_bytes = lsp_or(own.message_bytes_max, 1U << 24U),
         .values = lsp_or(own.values_max, 1U << 20U),
         .out_bytes = lsp_or(own.out_bytes_max, 1U << 22U),
         .requests = lsp_or(own.requests_max, 256),
-        .registrations = lsp_or(own.registrations_max, 256)};
+        .registrations = lsp_or(own.registrations_max, 256),
+        .gives_named = own.flags == BLK_LSP_GIVES_NAMED};
     if (limits.message_bytes > MESSAGE_BYTES_MAX || limits.message_bytes < 1024) return BLK_INVALID;
     if (limits.out_bytes < OUT_BYTES_MIN || limits.out_bytes > OUT_BYTES_MAX) return BLK_INVALID;
     if (limits.values > VALUES_MAX || limits.requests > REQUESTS_MAX) return BLK_INVALID;
@@ -220,6 +222,28 @@ blk_result blk_lsp_tell(blk_lsp *lsp, uint32_t method, blk_piece params) {
     if (may != BLK_OK) return may;
     const bk_result opened = bk_lsp_client_tell(&lsp->client, method);
     if (opened != BK_OK) return bk_lsp_result(opened);
+    lsp_params(lsp, params);
+    return bk_lsp_result(bk_lsp_client_told(&lsp->client));
+}
+
+blk_result blk_lsp_ask_named(
+    blk_lsp *lsp, blk_piece name, blk_piece params, uint64_t tag, uint32_t *request) {
+    BK_ASSERT(request != NULL);
+    if (!bk_lsp_is_text(params)) return BLK_INVALID;
+    const blk_result may = bk_lsp_may_send_named(lsp, name);
+    if (may != BLK_OK) return may;
+    const bk_result opened = bk_lsp_client_ask_named(&lsp->client, name);
+    if (opened != BK_OK) return bk_lsp_result(opened);
+    lsp_params(lsp, params);
+    const bk_lsp_request what = {.tag = tag, .method = BLK_LSP_NONE};
+    return bk_lsp_result(bk_lsp_client_asked(&lsp->client, &what, request));
+}
+
+blk_result blk_lsp_tell_named(blk_lsp *lsp, blk_piece name, blk_piece params) {
+    if (!bk_lsp_is_text(params)) return BLK_INVALID;
+    const blk_result may = bk_lsp_may_send_named(lsp, name);
+    if (may != BLK_OK) return may;
+    bk_lsp_client_tell_named(&lsp->client, name);
     lsp_params(lsp, params);
     return bk_lsp_result(bk_lsp_client_told(&lsp->client));
 }

@@ -45,6 +45,13 @@ All of it comes once, with the client. These are its limits and what each one ta
 | More than 1,024 changes in a command | All of the text goes |
 | A header that is wrong | Nobody knows where the next message starts. The client is broken, each request ends with an error, and the app starts the server again |
 
+## What the protocol does not have
+
+The 95 methods of the protocol go by a number, and the client looks at whether the server has each one. What a server has of
+its own goes by its name, and nobody looks at it. A name of the protocol is refused there, because the client sends some of
+those by itself, and a `didOpen` of the app would leave the texts of both sides different. A name takes no memory: it is
+written, and the request keeps only its number and its `tag`.
+
 ## How a text and its server stay equal
 
 A document keeps one snapshot: the text that the server has. The app calls `blk_lsp_document_changed` after each command,

@@ -37,7 +37,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
 
   # `cmake --build build/check --target lsp_servers`: each server gets a copy of its project, where
   # it may write. The one of clangd is tests/lsp/projects/c/main.c.
-  foreach(file c/main.c zig/main.zig rust/Cargo.toml rust/src/main.rs go/go.mod go/main.go)
+  foreach(file c/main.c c/main.h zig/main.zig rust/Cargo.toml rust/src/main.rs go/go.mod go/main.go)
     configure_file("${PROJECT_SOURCE_DIR}/tests/lsp/projects/${file}"
       "${PROJECT_BINARY_DIR}/projects/${file}" COPYONLY)
   endforeach()

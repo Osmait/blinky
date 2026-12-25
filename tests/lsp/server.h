@@ -24,6 +24,7 @@ typedef struct server {
     uint8_t body[SERVER_BYTES_MAX];
     uint8_t stream[SERVER_BYTES_MAX * 2U]; // What the client has not read.
     uint32_t stream_bytes;
+    uint32_t flags;    // Of the options of the client, said before it is opened.
     uint32_t part_max; // Of the bytes that the client gets at once. Zero is all of them.
 } server;
 

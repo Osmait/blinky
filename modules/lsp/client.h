@@ -49,6 +49,7 @@ typedef struct bk_lsp_limits {
     uint32_t out_bytes;
     uint32_t requests; // The same for both sides.
     uint32_t registrations;
+    bool gives_named; // What a server asks that is not of the protocol is for the app.
 } bk_lsp_limits;
 
 typedef struct bk_lsp_client {
@@ -59,6 +60,7 @@ typedef struct bk_lsp_client {
     bk_lsp_request *requests; // One more than `requests_max`, for `shutdown`.
     bk_lsp_asked *asked;
     uint32_t requests_max;
+    bool gives_named;
     uint32_t number_last; // Of a request, ours or of the server. They are never used again.
     uint32_t answered;    // The request of ours that the last event answers, or zero.
     bk_lsp_life life;
@@ -82,8 +84,12 @@ bk_result bk_lsp_client_ask(bk_lsp_client *self, uint32_t method);
 /// Of `request`, all but its number.
 bk_result bk_lsp_client_asked(bk_lsp_client *self, const bk_lsp_request *request, uint32_t *number);
 
+/// The same with a method that is not of the protocol. Its request has BLK_LSP_NONE in `method`.
+bk_result bk_lsp_client_ask_named(bk_lsp_client *self, blk_piece name);
+
 /// The same with a notification.
 bk_result bk_lsp_client_tell(bk_lsp_client *self, uint32_t method);
+void bk_lsp_client_tell_named(bk_lsp_client *self, blk_piece name);
 bk_result bk_lsp_client_told(bk_lsp_client *self);
 
 /// Its answer is not wanted any more. BK_NOTHING_TO_DO if it came already.

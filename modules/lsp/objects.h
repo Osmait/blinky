@@ -25,3 +25,6 @@ bool bk_lsp_is_text(blk_piece piece);
 /// Whether the app may send a method now. The life of the server has functions of its own, and so
 /// do the documents.
 blk_result bk_lsp_may_send(const blk_lsp *lsp, uint32_t method);
+
+/// The same with a name that is not of the protocol.
+blk_result bk_lsp_may_send_named(const blk_lsp *lsp, blk_piece name);

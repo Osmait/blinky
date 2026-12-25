@@ -221,7 +221,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
         .requests_max = 4,
         .registrations_max = 4,
         .documents_max = 2,
-        .allocator = app_allocator(&memory)};
+        .allocator = app_allocator(&memory),
+        .flags = (flags & 32U) != 0 ? BLK_LSP_GIVES_NAMED : 0};
     TEST_CHECK(blk_lsp_create(&options, &self.lsp) == BLK_OK);
     const blk_document_options document_options = {.size = sizeof(document_options),
         .allocator = app_allocator(&memory),

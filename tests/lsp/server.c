@@ -14,6 +14,7 @@
 #include <string.h>
 
 void server_open(server *self, uint32_t message_bytes_max, uint32_t requests_max) {
+    const uint32_t flags = self->flags;
     (void)memset(self, 0, sizeof(*self));
     self->frame = bk_lsp_frame_create(self->body, SERVER_BYTES_MAX);
     const blk_lsp_options options = {.size = sizeof(options),
@@ -22,7 +23,8 @@ void server_open(server *self, uint32_t message_bytes_max, uint32_t requests_max
         .out_bytes_max = SERVER_BYTES_MAX,
         .requests_max = requests_max,
         .registrations_max = 4,
-        .allocator = app_allocator(&self->memory)};
+        .allocator = app_allocator(&self->memory),
+        .flags = flags};
     TEST_CHECK(blk_lsp_create(&options, &self->lsp) == BLK_OK);
     TEST_CHECK(self->memory.allocations == 1);
 }

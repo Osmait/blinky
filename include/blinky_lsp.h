@@ -33,7 +33,15 @@ typedef struct blk_lsp_options {
     uint32_t documents_max;     // Open at once, with the cells: 2.2 KiB each. Zero is 256.
     uint32_t notebooks_max;     // The same, and it is 2.2 KiB each too. Zero is 16.
     blk_allocator allocator;
+    uint32_t flags; // BLK_LSP_GIVES_NAMED or zero.
+    uint32_t reserved;
 } blk_lsp_options;
+
+// What a server asks with a method that the protocol does not have, as
+// `workspace/executeClientCommand` of the one of Java, comes as BLK_LSP_ASKED, with BLK_LSP_NONE in
+// `method` and its name in `message`. The app answers all of them, and the ones that it does not
+// know with BLK_LSP_CODE_NO_METHOD. Without this the client says so by itself, and nothing comes.
+#define BLK_LSP_GIVES_NAMED 1U
 
 // **Allocates**, once.
 blk_result blk_lsp_create(const blk_lsp_options *options, blk_lsp **lsp);
@@ -89,9 +97,9 @@ typedef struct blk_lsp_event {
     uint32_t is_old;      // 1 if its text is another one now, or if it is closed.
     uint32_t is_own_code; // 1 if `code` is of this client. A server may use the same numbers.
     // With BLK_LSP_FAILED, what the server says. With BLK_LSP_TOLD and BLK_LSP_ASKED, the name of
-    // the method: a server may tell something of its own, which has BLK_LSP_NONE in `method`. If it
-    // asks for something of its own, the client answers that it does not have it, and nothing
-    // comes.
+    // the method: a server may tell something of its own, which has BLK_LSP_NONE in `method`, and
+    // ask for it with BLK_LSP_GIVES_NAMED. The answer to `blk_lsp_ask_named` has BLK_LSP_NONE too,
+    // and the app knows it by its `tag`.
     blk_piece message;
 } blk_lsp_event;
 
@@ -261,6 +269,14 @@ blk_result blk_lsp_ask(
 
 // The same with one that has no answer.
 blk_result blk_lsp_tell(blk_lsp *lsp, uint32_t method, blk_piece params);
+
+// The same two for what a server has of its own, by its name, as `textDocument/switchSourceHeader`
+// of clangd. Nobody looks at whether the server has it: one that does not have what is asked
+// answers BLK_LSP_FAILED with BLK_LSP_CODE_NO_METHOD. The places of `params` are as the server
+// counts them (`blk_lsp_encoding`). BLK_INVALID for a method of the protocol, which has a number.
+blk_result blk_lsp_ask_named(
+    blk_lsp *lsp, blk_piece name, blk_piece params, uint64_t tag, uint32_t *request);
+blk_result blk_lsp_tell_named(blk_lsp *lsp, blk_piece name, blk_piece params);
 
 // No event of it will come. BLK_NOTHING_TO_DO if it does not wait.
 blk_result blk_lsp_cancel(blk_lsp *lsp, uint32_t request);

@@ -27,7 +27,8 @@ bk_lsp_client bk_lsp_client_create(bk_arena *arena, const bk_lsp_limits *limits)
     BK_ASSERT(limits->requests > 0);
     BK_ASSERT(limits->values > 0);
     const uint64_t requests = limits->requests;
-    bk_lsp_client self = {.requests_max = limits->requests, .life = BK_LSP_IDLE};
+    bk_lsp_client self = {
+        .requests_max = limits->requests, .gives_named = limits->gives_named, .life = BK_LSP_IDLE};
     self.requests = bk_arena_take(
         arena, (requests + 1U) * sizeof(bk_lsp_request), alignof(bk_lsp_request));
     self.asked = bk_arena_take(arena, requests * sizeof(bk_lsp_asked), alignof(bk_lsp_asked));
@@ -104,6 +105,40 @@ static void client_method(bk_lsp_client *self, uint32_t method) {
     bk_lsp_write_name(&self->write, bk_lsp_method_get(method)->name);
 }
 
+static void client_named(bk_lsp_client *self, blk_piece name) {
+    BK_ASSERT(name.text_bytes > 0);
+    BK_ASSERT(self->write.is_open);
+    bk_lsp_write_key(&self->write, "method");
+    bk_lsp_write_text(&self->write, name.text, name.text_bytes);
+}
+
+// The number is taken only once the message fits, so this is the next one.
+static void client_ask_params(bk_lsp_client *self) {
+    BK_ASSERT(self->number_last < NUMBER_MAX);
+    bk_lsp_write_key(&self->write, "id");
+    bk_lsp_write_integer(&self->write, (int64_t)self->number_last + 1);
+    bk_lsp_write_key(&self->write, "params");
+    BK_ASSERT(self->write.is_open);
+}
+
+bk_result bk_lsp_client_ask_named(bk_lsp_client *self, blk_piece name) {
+    BK_ASSERT(!self->write.is_open);
+    if (!client_has_room(self, BLK_LSP_NONE)) return BK_LIMIT_REACHED;
+    client_open(self);
+    client_named(self, name);
+    client_ask_params(self);
+    BK_ASSERT(self->write.is_open);
+    return BK_OK;
+}
+
+void bk_lsp_client_tell_named(bk_lsp_client *self, blk_piece name) {
+    BK_ASSERT(!self->write.is_open);
+    client_open(self);
+    client_named(self, name);
+    bk_lsp_write_key(&self->write, "params");
+    BK_ASSERT(self->write.is_open);
+}
+
 bk_result bk_lsp_client_ask(bk_lsp_client *self, uint32_t method) {
     const bk_lsp_method *what = bk_lsp_method_get(method);
     BK_ASSERT(!self->write.is_open);
@@ -111,10 +146,7 @@ bk_result bk_lsp_client_ask(bk_lsp_client *self, uint32_t method) {
     if (!client_has_room(self, method)) return BK_LIMIT_REACHED;
     client_open(self);
     client_method(self, method);
-    // The number is taken only once the message fits, so this is the next one.
-    bk_lsp_write_key(&self->write, "id");
-    bk_lsp_write_integer(&self->write, (int64_t)self->number_last + 1);
-    bk_lsp_write_key(&self->write, "params");
+    client_ask_params(self);
     BK_ASSERT(self->write.is_open);
     return BK_OK;
 }
@@ -361,7 +393,7 @@ static bool client_take(bk_lsp_client *self, int64_t number, bk_lsp_request *req
 
 static void client_event(blk_lsp_event *event, uint32_t kind, const bk_lsp_request *request) {
     BK_ASSERT(request->number > 0);
-    BK_ASSERT(request->method < BK_LSP_METHODS_COUNT);
+    BK_ASSERT(request->method < BK_LSP_METHODS_COUNT || request->method == BLK_LSP_NONE);
     client_event_clear(event, kind);
     event->method = request->method;
     event->request = request->number;
@@ -502,12 +534,13 @@ static bool client_was_asked(
     bk_result done = BK_OK;
     const bool is_known = method < BK_LSP_METHODS_COUNT && bk_lsp_method_get(method)->is_request &&
                           bk_lsp_method_get(method)->from != BK_LSP_FROM_CLIENT;
+    const bool is_named = method == BK_LSP_METHODS_COUNT && self->gives_named;
     const uint32_t at = client_find_asked(self, 0);
     BK_ASSERT(at <= self->requests_max);
-    if (!is_known) {
+    if (!is_known && !is_named) {
         done = client_answer(
             self, &asked, BLK_LSP_CODE_NO_METHOD, client_words("this client does not have it"));
-    } else if (method_is_answered(method)) {
+    } else if (is_known && method_is_answered(method)) {
         bool is_good = true;
         if (method == BLK_LSP_CLIENT_REGISTER_CAPABILITY) {
             is_good = bk_lsp_offers_add(&self->offers, &self->json, params);
