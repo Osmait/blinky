@@ -204,7 +204,9 @@ may change without an edit, as with lines that nobody measured.
 When there are more than four, the ones of up to 64 KiB leave first, because they come back exact. If one screen has more
 than four longer ones, some of them always start again with a guess. That takes rows of some 3,000 columns, or a screen
 with many rows. Then the rows may never settle, so everybody that looks for them stops after 32 turns, and asks only for
-rows that there are: looking at one may leave fewer of them. With letters of one pixel in a screen of 960 by 270, going
+rows that there are: looking at one may leave fewer of them. A line that leaves keeps its rows as a guess of its own, which
+is never joined with the lines beside it: they are shared by lines, so what it had would stay with the others each time that
+it comes back. With letters of one pixel in a screen of 960 by 270, going
 to a place and its frame take 60 ms, and some times 250.
 
 Who looks for a place of the text needs the hints of its line, and any row has them. The first one is loaded for that

@@ -133,6 +133,13 @@ static bk_tree_item item_cut_from(const bk_spans *spans, const bk_tree_item *ite
     return span_item(spans, kind == BK_SPAN_EVEN ? kind : BK_SPAN_GUESS, lines - part, rows);
 }
 
+// A guess of one line that was measured before, and has many rows.
+static bool item_is_long_guess(const bk_spans *spans, const bk_tree_item *item) {
+    BK_ASSERT(item->sums.of[SUM_LINES] > 0);
+    if (span_kind(spans, item) != BK_SPAN_GUESS) return false;
+    return item->sums.of[SUM_LINES] == 1 && item->sums.of[SUM_ROWS] > BK_SPAN_MIXED_ROWS_MAX;
+}
+
 // Makes `item` longer with the next one, if one span can say the same as both.
 static bool item_join(const bk_spans *spans, bk_tree_item *item, const bk_tree_item *next) {
     BK_ASSERT(item != next);
@@ -149,6 +156,9 @@ static bool item_join(const bk_spans *spans, bk_tree_item *item, const bk_tree_i
         return true;
     }
     if (kind == kind_next && kind == BK_SPAN_GUESS) {
+        // The rows are shared by lines, so its own would stay with the others when it is measured
+        // again.
+        if (item_is_long_guess(spans, item) || item_is_long_guess(spans, next)) return false;
         *item = span_item(spans, kind, lines, rows);
         return true;
     }

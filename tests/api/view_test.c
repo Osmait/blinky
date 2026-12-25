@@ -8,6 +8,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -815,6 +816,60 @@ static void where_the_letters_of_a_hint_are(void) {
     view_world_close(&self);
 }
 
+#define LONG_APART_MAX 8U
+#define LONG_APART_BYTES 70000U
+#define SHORT_APART 30U
+#define LONG_APART_COLUMNS 99U
+#define LONG_APART_WIDTH 200U
+
+// Asks for a place in the middle of each long line, in turns.
+static uint64_t boxes_ask(view_world *self, const uint64_t *places, uint32_t lines, bool paints) {
+    for (uint32_t line = 0; line < lines; line += 1) {
+        blk_view_box box = {.size = sizeof(box)};
+        TEST_CHECK(blk_view_box_get(self->view, places[line], 0, &box) == BLK_OK);
+        if (paints) (void)view_world_frame(self);
+    }
+    return view_world_info(self).height;
+}
+
+// Each long line is forgotten when others come, and the lines beside it kept its rows, so the text
+// was higher after each question (#360). What is not walked yet of a long line is a guess, and
+// each question makes it better, up to the rows that there are.
+static void asking_for_boxes_does_not_grow(void) {
+    static char text[(LONG_APART_MAX * (LONG_APART_BYTES + 1U + (SHORT_APART * 2U))) + 1U];
+    static const uint32_t counts[] = {4, 5, LONG_APART_MAX};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        const uint32_t lines = counts[index];
+        uint64_t places[LONG_APART_MAX];
+        uint32_t size = 0;
+        for (uint32_t line = 0; line < lines; line += 1) {
+            for (uint32_t one = 0; one < SHORT_APART; one += 1) {
+                text[size++] = 'y';
+                text[size++] = '\n';
+            }
+            places[line] = size + (LONG_APART_BYTES / 2U);
+            memset(&text[size], 'x', LONG_APART_BYTES);
+            size += LONG_APART_BYTES;
+            text[size++] = '\n';
+        }
+        text[size] = 0;
+        view_world self;
+        blk_view_settings settings = view_world_settings();
+        settings.wrap = BLK_WRAP_ON;
+        settings.width = LONG_APART_WIDTH;
+        view_world_open(&self, text, &settings);
+        // A column of the width is free, and so is the last line.
+        const uint64_t each = (LONG_APART_BYTES / LONG_APART_COLUMNS) + 1U;
+        const uint64_t height = ((lines * (each + SHORT_APART)) + 1U) * WORLD_ROW;
+        for (uint32_t turn = 0; turn < 8U; turn += 1) {
+            const uint64_t last = boxes_ask(&self, places, lines, index == 1);
+            TEST_CHECK(last <= height);
+            TEST_CHECK(last + (height / 20U) >= height);
+        }
+        view_world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(it_is_made_once),
@@ -841,6 +896,7 @@ int main(void) {
         TEST_CASE(what_nobody_saw_is_measured),
         TEST_CASE(a_text_as_high_as_it_can_be),
         TEST_CASE(any_limit_is_good_or_not),
+        TEST_CASE(asking_for_boxes_does_not_grow),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
