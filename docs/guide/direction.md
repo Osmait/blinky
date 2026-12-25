@@ -37,8 +37,10 @@ that it has, or leave the blank at its end: the next one has its own place.
 `stamp`, the mouse, the arrows and the wrapping need nothing. A click gives a place, and the left arrow goes to the left in a
 line from right to left. In a word of the other side it goes back in the text, as in Monaco.
 
-The boxes of a suggested edit (`blk_next_edit_show`) are still placed as if every letter went to the right. In a row with
-`BLK_FRAME_ROW_IS_ORDERED` they are not over its letters.
+The boxes of a suggested edit (`blk_next_edit_show`) are over the letters of these rows too, and in a line from right to left
+all of it is a mirror: the arrow points to the left, and what goes beside is at the left. A box of letters goes to one side.
+If it is to the left its kind is `BLK_BOX_TEXT_FROM_RIGHT` or `BLK_BOX_TEXT_OLD_FROM_RIGHT`, and the arrow is
+`BLK_BOX_ARROW_FROM_RIGHT`. Paint them as a run with an odd level.
 
 ```c
 #define BLK_UNSTABLE

@@ -36,5 +36,7 @@ letters and the colours of the language. An app that had to put that together wo
 
 - `blk_next_edit_set` still works as before. `blk_next_edit_offer` is the same with what a source may say of its edit.
 - The options of `blk_next_edit` get two fields at the end. With zeros in them everything is as it was.
+- In a view that orders its rows from right to left there are three more kinds of box, and a line from there is a mirror.
+  Another view never answers them. A field for the direction would change the size of a box, which apps read in a list.
 - An app paints rectangles and letters, and chooses the colours. It has to add the room for new lines by itself.
 - Another way of showing an edit is another number of the way, and an app has to treat one that it does not know as *mark*.

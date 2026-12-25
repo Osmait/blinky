@@ -14,6 +14,7 @@
 #include "view/decorations.h"
 #include "view/hints.h"
 #include "view/line_rows.h"
+#include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/row_text.h"
 
@@ -118,6 +119,7 @@ void bk_row_order_forget(bk_row_order *own) {
     own->line = NO_LINE;
     own->has_row = false;
     own->is_ordered = false;
+    own->is_text = false;
 }
 
 // The line ----------------------------------------------------------------------------------------
@@ -319,6 +321,46 @@ static bk_row_letters row_letters(const bk_row_order *own) {
         .bytes = own->bytes};
 }
 
+// As `bk_row_width_near`, for a text that is not in the document.
+static uint64_t text_width_near(
+    const bk_row_order *own, uint32_t at, bk_row_near *near, bool *is_rough) {
+    const uint8_t *text = &own->text[row_start(own)];
+    BK_ASSERT(own->is_text);
+    BK_ASSERT(at <= own->bytes);
+    if (!near->is_there || near->at > at) {
+        *near = (bk_row_near){.width = own->row.start_width, .is_there = true};
+    }
+    while (near->at < at) {
+        const uint32_t bytes = bk_line_letter_bytes(&text[near->at], own->bytes - near->at);
+        BK_ASSERT(bytes > 0);
+        if (near->at + bytes > at) break; // It is inside of a letter.
+        near->width += bk_line_letter_width(
+            &own->projection->rules, &text[near->at], bytes, near->width, is_rough);
+        near->at += bytes;
+    }
+    return near->width;
+}
+
+static uint64_t width_near(
+    const bk_row_order *own, uint32_t at, bk_row_near *near, bool *is_rough) {
+    BK_ASSERT(own->has_row);
+    BK_ASSERT(near != NULL);
+    if (own->is_text) return text_width_near(own, at, near, is_rough);
+    const bk_row_letters letters = row_letters(own);
+    return bk_row_width_near(&letters, at, near, is_rough);
+}
+
+static uint64_t width_before(const bk_row_order *own, uint32_t at, bool *is_rough) {
+    BK_ASSERT(own->has_row);
+    BK_ASSERT(at <= own->bytes);
+    if (own->is_text) {
+        bk_row_near near = {.is_there = false};
+        return text_width_near(own, at, &near, is_rough);
+    }
+    const bk_row_letters letters = row_letters(own);
+    return bk_row_width_before(&letters, at, is_rough);
+}
+
 static uint32_t run_level(const bk_row_order *own, uint32_t run) {
     BK_ASSERT(run < own->runs_count);
     BK_ASSERT(own->runs[run].start <= own->bytes);
@@ -351,7 +393,6 @@ static uint64_t run_right(const bk_row_order *own, uint32_t run) {
 // Finds the runs and how far each one is. A hint without letters goes with what is after it, or
 // with the last one.
 static void row_runs_find(bk_row_order *own, bool *is_rough) {
-    const bk_row_letters letters = row_letters(own);
     const uint8_t *levels = &own->bidi.levels[row_start(own)];
     bk_row_near near = {.is_there = false};
     uint32_t last = UINT32_MAX;
@@ -359,7 +400,7 @@ static void row_runs_find(bk_row_order *own, bool *is_rough) {
     for (uint32_t at = 0; at < own->bytes; at += 1) {
         const uint32_t level = levels[at];
         if (level == last) continue;
-        const uint64_t before = bk_row_width_near(&letters, at, &near, is_rough);
+        const uint64_t before = width_near(own, at, &near, is_rough);
         // What is joined to a letter is painted with it, whatever its level is.
         if (near.at < at) continue;
         own->runs[own->runs_count] = (bk_row_order_run){
@@ -371,7 +412,12 @@ static void row_runs_find(bk_row_order *own, bool *is_rough) {
         own->runs[0] = (bk_row_order_run){.before = own->row.start_width};
         own->runs_count = 1;
     }
-    own->end = bk_row_width_rest(&letters, &near, is_rough);
+    if (own->is_text) {
+        own->end = text_width_near(own, own->bytes, &near, is_rough);
+    } else {
+        const bk_row_letters letters = row_letters(own);
+        own->end = bk_row_width_rest(&letters, &near, is_rough);
+    }
     BK_ASSERT(own->runs[0].before <= own->end);
 }
 
@@ -420,6 +466,7 @@ static void row_runs_place(bk_row_order *own) {
     BK_ASSERT(own->end >= blanks);
     own->left = blanks;
     if (own->base == 1U) own->left = own->rules.width > own->end ? own->rules.width - own->end : 0;
+    if (own->is_text) own->left = 0;
     own->right = own->left + (own->end - blanks);
     uint64_t left = own->left;
     for (uint32_t index = 0; index < own->runs_count; index += 1) {
@@ -459,7 +506,8 @@ bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough
     BK_ASSERT(is_rough != NULL);
     if (own->bytes_max == 0) return false;
     BK_ASSERT(own->projection->line.line == row->line);
-    if (row_is_there(own, row)) return own->is_ordered;
+    if (!own->is_text && row_is_there(own, row)) return own->is_ordered;
+    own->is_text = false;
     if (own->line != row->line) line_open(own);
     own->has_row = false;
     own->is_ordered = false;
@@ -482,6 +530,46 @@ bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough
     row_runs_place(own);
     own->is_ordered = is_turned || own->base == 1U;
     return own->is_ordered;
+}
+
+bool bk_row_order_text_is_from_right(const bk_row_order *own, const uint8_t *text, uint32_t bytes) {
+    BK_ASSERT(text != NULL || bytes == 0);
+    BK_ASSERT(own->rules.direction <= BK_ROW_BY_TEXT);
+    if (own->rules.direction != BK_ROW_BY_TEXT) return own->rules.direction == BK_ROW_FROM_RIGHT;
+    bk_bidi_seek seek = {.isolates = 0};
+    for (uint32_t at = 0; at < bytes && !seek.is_found; at += 1) {
+        if (!bk_utf8_is_tail(text[at])) bk_bidi_seek_add(&seek, bk_utf8_point(&text[at]));
+    }
+    return seek.is_found && seek.is_from_right;
+}
+
+void bk_row_order_open_text(bk_row_order *own, const bk_row_order_text *text, bool *is_rough) {
+    BK_ASSERT(text->bytes <= own->bytes_max);
+    BK_ASSERT(text->skip <= text->bytes);
+    bk_row_order_forget(own);
+    for (uint32_t at = 0; at < text->bytes; at += 1) own->text[at] = text->text[at];
+    own->text_start = 0;
+    own->text_bytes = text->bytes;
+    own->base = text->is_from_right ? 1U : 0U;
+    bk_bidi_open(&own->bidi, own->text, own->text_bytes, own->rules.is_control_shown);
+    for (uint32_t index = 0; index < text->colours_count; index += 1) {
+        const uint32_t end = text->colours[index].end;
+        if (end > text->origin) line_cut(own, end - text->origin);
+    }
+    bk_bidi_resolve(&own->bidi, own->base);
+    bk_bidi_row_end(&own->bidi, text->skip, text->bytes);
+    own->bytes = text->bytes - text->skip;
+    own->row = (bk_view_row){.line = NO_LINE,
+        .joined = text->skip,
+        .bytes = own->bytes,
+        .start_width = text->skip_width,
+        .is_last = true};
+    own->is_text = true;
+    own->has_row = true;
+    row_runs_find(own, is_rough);
+    (void)row_runs_turn(own);
+    row_runs_place(own);
+    own->is_ordered = true;
 }
 
 bool bk_row_order_is_from_right(const bk_row_order *own) {
@@ -523,13 +611,30 @@ uint64_t bk_row_order_x(const bk_row_order *own, uint32_t at, bool *is_rough) {
     BK_ASSERT(own->is_ordered);
     BK_ASSERT(is_rough != NULL);
     if (at > own->bytes) at = own->bytes;
-    const bk_row_letters letters = row_letters(own);
     const uint32_t run = run_at(own, at);
-    const uint64_t after = run_x(own, run, bk_row_width_before(&letters, at, is_rough));
+    const uint64_t after = run_x(own, run, width_before(own, at, is_rough));
     const bool is_start = at == own->runs[run].start && run > 0;
     if (!is_start || bk_bidi_is_cut(&own->bidi, row_start(own) + at)) return after;
     const uint64_t before = run_x(own, run - 1U, run_after(own, run - 1U));
     return before < after ? before : after;
+}
+
+bk_row_order_gap bk_row_order_gap_at(const bk_row_order *own, uint32_t at, bool *is_rough) {
+    BK_ASSERT(own->is_ordered);
+    BK_ASSERT(!own->is_text);
+    if (at > own->bytes) at = own->bytes;
+    const bk_line_rows *rows = &own->projection->line.rows;
+    uint64_t width = 0;
+    for (uint32_t index = 0; index < rows->hints_count; index += 1) {
+        const bk_row_hint *hint = &rows->hints[index];
+        if (hint->bytes > 0 || hint->at + hint->before != own->row.joined + at) continue;
+        width += bk_hints_entry(&own->projection->hints, hint->index)->width;
+    }
+    const uint32_t run = run_at(own, at);
+    const uint64_t x = run_x(own, run, width_before(own, at, is_rough));
+    if (run_level(own, run) % 2U == 0) return (bk_row_order_gap){.left = x, .right = x + width};
+    BK_ASSERT(x >= width);
+    return (bk_row_order_gap){.left = x - width, .right = x, .is_from_right = true};
 }
 
 bool bk_row_order_letter_is_from_right(const bk_row_order *own, uint32_t at) {
@@ -567,6 +672,7 @@ static uint64_t width_outside(const bk_row_order *own, uint64_t x) {
 
 bk_row_order_hit bk_row_order_at(const bk_row_order *own, uint64_t x, bool *is_rough) {
     BK_ASSERT(own->is_ordered);
+    BK_ASSERT(!own->is_text);
     BK_ASSERT(is_rough != NULL);
     const bool is_out = x < own->left || x > own->right;
     if (is_out) {
@@ -595,11 +701,9 @@ bk_row_order_boxes bk_row_order_boxes_of(
     BK_ASSERT(start <= end);
     if (end > own->bytes) end = own->bytes;
     if (start >= end) return (bk_row_order_boxes){.seen = own->runs_count};
-    const bk_row_letters letters = row_letters(own);
     bk_row_near near = {.is_there = false};
-    const uint64_t first = bk_row_width_near(&letters, start, &near, is_rough);
-    const uint64_t last = end == own->bytes ? own->end
-                                            : bk_row_width_near(&letters, end, &near, is_rough);
+    const uint64_t first = width_near(own, start, &near, is_rough);
+    const uint64_t last = end == own->bytes ? own->end : width_near(own, end, &near, is_rough);
     return (bk_row_order_boxes){
         .start = first, .end = last, .first = run_at(own, start), .last = run_at(own, end - 1U)};
 }

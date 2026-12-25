@@ -69,6 +69,25 @@ room to add and where, and the app adds a zone or a hint, as with ghost text.
   fold with `blk_folds_reveal`, as after any move of the cursor.
 - Only the rows of the screen have boxes for what goes out.
 
+## Rows in two directions
+
+Only in a view with `bidi_bytes_max`. Without it `bk_edit_measure` has no `order`, and nothing below is asked.
+
+- **Letters of the document** may be in several parts of a row, and each part has its box.
+- **New letters** are ordered as a line of the view would be (`bk_row_order_open_text`), with the same memory. There is a box
+  for each run and for each part between tabs, and its kind says to which side it goes.
+- **A line from right to left is a mirror.** The rules of Monaco are only written from the left, so there the pixels are counted
+  from an `axis` at the right side, and the boxes are turned around at the end. The axis is the right side of the screen, or
+  of the old letters if they are wider. The direction is the one of the first line that changes.
+- **Nothing can be at the left of everything**, as nobody can go there. A new line without room there loses its end, and what
+  would start too far moves to the right if all of it fits.
+- **Letters in a row** go where the view puts a hint with only their width: with the letter after it, or with the last one. The
+  row does not move at the side of its line, so the room opens to the other side.
+- **More rows** paint again all of the first row, as new letters may change the order of the ones before them.
+
+The tests compare it with two answers that need no geometry. An edit in Hebrew is the mirror of the same one in Greek. And
+the new letters are as they are in a view of the text after it is accepted.
+
 ## Memory
 
 One block, when the object is created. With `boxes_max` at zero nothing of the table is there, but for the last row.

@@ -104,7 +104,8 @@ static void next_edit_paint(blk_next_edit *next_edit) {
 
 - The boxes come in the order in which they are painted, in pixels from the start of everything, as `blk_view_box`. Each
   kind has a colour of the app, and `BLK_BOX_NEW` and `BLK_BOX_FAR` hide what is under them. The letters have colours of the
-  language, in `colours`.
+  language, in `colours`. In a view with `bidi_bytes_max` there are three kinds more, for
+  [letters from right to left](direction.md).
 - With `room_height`, the app adds a zone after `room_line`, so that the new lines cover nothing. With `room_width`, a hint
   at `room_place`. When the answer has no room any more, it takes them out.
 - If the edit is out of the screen, a small window beside the cursor shows it (`BLK_BOX_FAR`), and `side` is where the arrow
