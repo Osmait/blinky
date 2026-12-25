@@ -117,6 +117,7 @@ static void the_widths_of_the_rows(void) {
 // Going to the right of a row, from the last question, and also back.
 static void the_widths_from_the_last_question(void) {
     static uint8_t text[ROW_MAX];
+    static bk_row_letter each[ROW_MAX];
     recorded_open(&recorded);
     uint32_t places = 0;
     while (recorded_next(&recorded)) {
@@ -128,15 +129,24 @@ static void the_widths_from_the_last_question(void) {
             const bk_row_letters letters = {
                 .projection = projection, .row = &row, .text = text, .bytes = bytes};
             bool is_rough = false;
+            // One by one, without any fast way.
+            const uint32_t count_each = bk_row_letters_copy(&letters, 0, each, ROW_MAX, &is_rough);
+            const bool has_hints = projection->line.rows.hints_count > 0;
+            uint32_t letter = 0;
             bk_row_near near = {.is_there = false};
             bk_row_near jumping = {.is_there = false};
             for (uint32_t at = 0; at <= bytes; at += 1) {
                 const uint64_t width = bk_row_width_before(&letters, at, &is_rough);
+                while (letter < count_each && each[letter].range.end <= at) letter += 1;
+                const uint64_t end = letter > 0 ? each[letter - 1U].right : row.start_width;
+                TEST_CHECK(width == end || has_hints);
                 TEST_CHECK(bk_row_width_near(&letters, at, &near, &is_rough) == width);
                 TEST_CHECK(bk_row_width_near(&letters, at, &near, &is_rough) == width);
                 const uint32_t other = at * 7U % (bytes + 1U);
                 const uint64_t there = bk_row_width_before(&letters, other, &is_rough);
                 TEST_CHECK(bk_row_width_near(&letters, other, &jumping, &is_rough) == there);
+                const uint64_t all = bk_row_width(&letters, &is_rough);
+                TEST_CHECK(bk_row_width_rest(&letters, &near, &is_rough) == all);
                 places += 1;
             }
             TEST_CHECK(!is_rough);

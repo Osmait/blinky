@@ -11,6 +11,7 @@
 #include "text/positions.h"
 #include "text/reader.h"
 #include "view/projection.h"
+#include "view/row_order.h"
 #include "view/row_text.h"
 #include "view/scroll.h"
 
@@ -88,7 +89,9 @@ static showing_part part_of(showing_work *work, const bk_selection *selection, u
         .row = start.row, .start = start.at, .end = end.at, .is_one_row = start.row == end.row};
 }
 
-static uint32_t pixels_before(showing_work *work, uint32_t row, uint32_t at) {
+// Where a part of a row is on the screen, from its first letter to the last one.
+static bk_scroll_columns part_columns(showing_work *work, const showing_part *part) {
+    const uint32_t row = part->row;
     const bk_projection *projection = work->scroll->projection;
     BK_ASSERT(row >= work->window.first);
     BK_ASSERT(row <= work->window.last);
@@ -101,9 +104,18 @@ static uint32_t pixels_before(showing_work *work, uint32_t row, uint32_t at) {
     }
     const bk_row_letters letters = {
         .projection = projection, .row = &view, .text = work->room->text, .bytes = work->bytes};
-    const uint64_t width = bk_row_width_before(
-        &letters, at < view.bytes ? at : view.bytes, &work->is_rough);
-    return bk_pixels_of(width, work->room->units);
+    const uint32_t start = part->start < view.bytes ? part->start : view.bytes;
+    const uint32_t end = part->end < view.bytes ? part->end : view.bytes;
+    bk_row_order *order = work->room->order;
+    bk_row_order_box box;
+    if (order != NULL && bk_row_order_open(order, &view, &work->is_rough)) {
+        box = bk_row_order_around(order, start, end, &work->is_rough);
+    } else {
+        box.left = bk_row_width_before(&letters, start, &work->is_rough);
+        box.right = bk_row_width_before(&letters, end, &work->is_rough);
+    }
+    return (bk_scroll_columns){.start = bk_pixels_of(box.left, work->room->units),
+        .end = bk_pixels_of(box.right, work->room->units)};
 }
 
 static bool row_is_seen(const showing_work *work, uint32_t row) {
@@ -132,10 +144,9 @@ static bool columns_find(
             }
         }
         if (last.is_one_row) {
-            const uint32_t start = pixels_before(work, last.row, last.start);
-            const uint32_t end = pixels_before(work, last.row, last.end);
-            if (start < columns->start) columns->start = start;
-            if (end > columns->end) columns->end = end;
+            const bk_scroll_columns own = part_columns(work, &last);
+            if (own.start < columns->start) columns->start = own.start;
+            if (own.end > columns->end) columns->end = own.end;
         }
         last = part;
     }

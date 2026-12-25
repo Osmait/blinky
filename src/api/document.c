@@ -7,6 +7,7 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "text/anchors.h"
+#include "text/author.h"
 #include "text/change.h"
 #include "text/document.h"
 #include "text/edit.h"
@@ -21,6 +22,7 @@
 #define UNDO_STEPS_USUAL (1U << 16U)
 #define EDITS_USUAL 1000U
 #define CHANGES_USUAL 16384U // As the edits of an editor. They take 48 bytes, and nothing else.
+#define COMMAND_FLAGS (BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS | BLK_COMMAND_OF_OTHERS)
 #define ANCHORS_USUAL (1U << 17U) // The 10,000 cursors of an editor, with what they close.
 
 static uint32_t limit_or(uint32_t limit, uint32_t usual) {
@@ -118,7 +120,7 @@ static blk_result answer_give(bk_result result, const bk_answer *inside, blk_ans
 
 static blk_result command_edits_check(const blk_command *command) {
     BK_ASSERT(command != NULL);
-    BK_ASSERT(command->flags <= (BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS));
+    BK_ASSERT((command->flags & ~COMMAND_FLAGS) == 0);
     if (command->edits == NULL && command->count > 0) return BLK_INVALID;
     for (uint32_t index = 0; index < command->count; index += 1) {
         const blk_edit *edit = &command->edits[index];
@@ -134,13 +136,14 @@ static blk_result command_read(const blk_command *command, bk_edit_batch *batch)
     blk_command own;
     const blk_result known = bk_app_command_read(&own, command);
     if (known != BLK_OK) return known;
-    if ((own.flags & ~(BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS)) != 0) return BLK_UNSUPPORTED;
+    if ((own.flags & ~COMMAND_FLAGS) != 0) return BLK_UNSUPPORTED;
     *batch = (bk_edit_batch){
         .edits = own.edits,
         .count = own.count,
         .tag = own.tag,
         .continues = (own.flags & BLK_COMMAND_CONTINUES) != 0,
         .forgets = (own.flags & BLK_COMMAND_FORGETS) != 0,
+        .of_others = (own.flags & BLK_COMMAND_OF_OTHERS) != 0,
     };
     return command_edits_check(&own);
 }
@@ -186,6 +189,26 @@ blk_result blk_document_undo_room(blk_document *document, uint32_t is_redo, blk_
     const bk_result result = bk_document_undo_room(bk_api_document(document), is_redo != 0, &given);
     BK_ASSERT(result != BK_OK || given.missing_bytes == 0);
     return answer_give(result, &given, answer);
+}
+
+_Static_assert(BLK_AUTHOR_REDO == BK_AUTHOR_REDO, "the same numbers");
+_Static_assert(BLK_AUTHOR_IS_LAST == BK_AUTHOR_IS_LAST, "the same numbers");
+_Static_assert(BLK_AUTHOR_ONLY_ROOM == BK_AUTHOR_ONLY_ROOM, "the same numbers");
+
+blk_result blk_document_author_set(blk_document *document, const blk_author *author) {
+    BK_ASSERT(document != NULL);
+    bk_document *inside = bk_api_document(document);
+    if (author == NULL) return bk_api_result(bk_author_set(inside, NULL));
+    blk_author own;
+    const blk_result known = bk_app_author_read(&own, author);
+    if (known != BLK_OK) return known;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
+    if (own.fits == NULL || own.change == NULL || own.undo == NULL) return BLK_INVALID;
+    const bk_author made = {
+        .context = own.context, .fits = own.fits, .change = own.change, .undo = own.undo};
+    const bk_result result = bk_author_set(inside, &made);
+    BK_ASSERT(result != BK_OK || bk_author_is_on(inside));
+    return bk_api_result(result);
 }
 
 blk_result blk_document_newline_set(

@@ -169,6 +169,8 @@ typedef struct app_struct {
 #define APP_STRUCT(name, last, bytes)                                                              \
     {"blk_" #name, BK_APP_END_OF(blk_##name, last), sizeof(blk_##name)},
 
+#define APP_STRUCT_GROWN(name, last, bytes, now) APP_STRUCT(name, last, bytes)
+
 static uint32_t number_of(const json *parsed, uint32_t node, const char *key) {
     int64_t number = 0;
     TEST_CHECK(json_integer(parsed, json_member(parsed, node, key), &number));
@@ -217,7 +219,7 @@ static void holes_check(const json *parsed, uint32_t of) {
 // The table of the first sizes has every struct with `size`, and no other.
 static void every_struct_with_size_can_grow(void) {
     // NOLINTNEXTLINE(bugprone-sizeof-expression): the last field of some is a pointer.
-    static const app_struct rows[] = {BK_APP_STRUCTS(APP_STRUCT, APP_STRUCT)};
+    static const app_struct rows[] = {BK_APP_STRUCTS(APP_STRUCT, APP_STRUCT, APP_STRUCT_GROWN)};
     const uint32_t rows_count = sizeof(rows) / sizeof(rows[0]);
     const json parsed = layout_parse();
     const uint32_t structs = json_member(&parsed, 0, "structs");

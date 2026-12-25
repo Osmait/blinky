@@ -1,0 +1,352 @@
+// What an app sees of the module: options, refusals, limits, and messages that make no sense.
+#define BLK_UNSTABLE
+#include "blinky.h"
+#include "blinky_together.h"
+
+#include "test.h"
+#include "text/app.h"
+#include "together/wire.h"
+
+#include <stdint.h>
+#include <string.h>
+
+#define SESSION 40U
+
+typedef struct person {
+    app_memory memory;
+    blk_document *document;
+    blk_together *together;
+} person;
+
+static blk_document *document_of(person *self, const char *text) {
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&(blk_document_options){.size = sizeof(blk_document_options),
+                                       .allocator = app_allocator(&self->memory),
+                                       .text = (const uint8_t *)text,
+                                       .text_bytes = strlen(text),
+                                       .text_bytes_max = 4096},
+                   &document) == BLK_OK);
+    return document;
+}
+
+static blk_together_options options_of(person *self, uint64_t number) {
+    return (blk_together_options){.size = sizeof(blk_together_options),
+        .flags = BLK_TOGETHER_STARTS,
+        .allocator = app_allocator(&self->memory),
+        .document = self->document,
+        .session = SESSION,
+        .person = number};
+}
+
+static void open_with(
+    person *self, const char *text, uint64_t number, const blk_together_limits *limits) {
+    *self = (person){.document = NULL};
+    self->document = document_of(self, text);
+    blk_together_options options = options_of(self, number);
+    options.limits = limits;
+    TEST_CHECK(blk_together_create(&options, &self->together) == BLK_OK);
+}
+
+static void close(person *self) {
+    TEST_CHECK(blk_together_destroy(self->together) == BLK_OK);
+    TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
+    TEST_CHECK(self->memory.alive == 0);
+}
+
+static blk_result edit(const person *self, uint64_t start, uint64_t end, const char *text) {
+    const blk_edit one = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    return blk_document_edit(self->document,
+        &(blk_command){.size = sizeof(blk_command), .edits = &one, .count = 1}, NULL);
+}
+
+static void text_is(const person *self, const char *expected) {
+    uint8_t text[256];
+    uint64_t size = 0;
+    TEST_CHECK(
+        blk_text_read(blk_document_text(self->document), 0, text, sizeof(text), &size) == BLK_OK);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(text, expected, (size_t)size) == 0);
+}
+
+static blk_together_info info_of(const person *self) {
+    blk_together_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_together_info_get(self->together, &info) == BLK_OK);
+    return info;
+}
+
+static void person_gets(const person *to, const person *from) {
+    uint8_t message[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint64_t size = 0;
+    while (blk_together_send(from->together, message, sizeof(message), &size) == BLK_OK) {
+        TEST_CHECK(blk_together_receive(to->together, message, size, 0) == BLK_OK);
+    }
+    TEST_CHECK(blk_together_step(to->together, 0, NULL) == BLK_OK);
+}
+
+static void test_what_makes_no_sense_is_refused(void) {
+    person self = {.document = NULL};
+    self.document = document_of(&self, "text");
+    blk_together *together = NULL;
+    blk_together_options options = options_of(&self, 0);
+    TEST_CHECK(blk_together_create(&options, &together) == BLK_INVALID); // Nobody.
+    options = options_of(&self, 1);
+    options.flags = 0;
+    TEST_CHECK(blk_together_create(&options, &together) == BLK_INVALID); // Whose text is it?
+    options.flags = 2;
+    TEST_CHECK(blk_together_create(&options, &together) == BLK_UNSUPPORTED);
+    struct {
+        blk_together_options options;
+        uint64_t more[8]; // Of a version that has more fields than any library of today.
+    } newer = {.options = options_of(&self, 1)};
+    newer.options.size = sizeof(newer);
+    TEST_CHECK(blk_together_create(&newer.options, &together) == BLK_UNSUPPORTED);
+    options = options_of(&self, 1);
+    options.document = NULL;
+    TEST_CHECK(blk_together_create(&options, &together) == BLK_INVALID);
+    options = options_of(&self, 1);
+    blk_together_limits limits = {.size = sizeof(limits), .people_max = 65001};
+    options.limits = &limits;
+    TEST_CHECK(blk_together_create(&options, &together) == BLK_INVALID);
+    limits = (blk_together_limits){.size = sizeof(limits), .runs_max = UINT32_MAX};
+    TEST_CHECK(blk_together_create(&options, &together) == BLK_INVALID);
+    // Each one of its two blocks may be missing.
+    options.limits = NULL;
+    for (uint32_t block = 1; block <= 2; block += 1) {
+        self.memory.fails_at = self.memory.allocations + block;
+        TEST_CHECK(blk_together_create(&options, &together) == BLK_OUT_OF_MEMORY);
+        TEST_CHECK(self.memory.alive == 1);
+    }
+    self.memory.fails_at = 0;
+    TEST_CHECK(blk_together_destroy(NULL) == BLK_OK);
+    TEST_CHECK(blk_document_destroy(self.document) == BLK_OK);
+    TEST_CHECK(self.memory.alive == 0);
+}
+
+static void test_a_command_without_room_changes_nothing(void) {
+    static const blk_together_limits limits = {
+        .size = sizeof(limits), .runs_max = 6, .edits_max = 64, .kept_bytes_max = 64};
+    person self;
+    open_with(&self, "some text", 1, &limits);
+    const uint32_t allocations = self.memory.allocations;
+    TEST_CHECK(edit(&self, 4, 4, "-") == BLK_OK); // Three runs of six.
+    TEST_CHECK(edit(&self, 2, 2, "-") == BLK_LIMIT_REACHED);
+    TEST_CHECK(info_of(&self).full == BLK_TOGETHER_FULL_RUNS);
+    text_is(&self, "some- text");
+    // Undo still has its room.
+    TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_OK);
+    text_is(&self, "some text");
+    TEST_CHECK(self.memory.allocations == allocations);
+    blk_together_limits larger = {.size = sizeof(larger), .runs_max = 5};
+    TEST_CHECK(blk_together_reserve(self.together, &larger) == BLK_INVALID);
+    larger.runs_max = 64;
+    self.memory.fails_at = self.memory.allocations + 1U;
+    TEST_CHECK(blk_together_reserve(self.together, &larger) == BLK_OUT_OF_MEMORY);
+    self.memory.fails_at = 0;
+    TEST_CHECK(blk_together_reserve(self.together, &larger) == BLK_OK);
+    TEST_CHECK(info_of(&self).runs_max == 64 && info_of(&self).edits_max == 64);
+    TEST_CHECK(edit(&self, 2, 2, "-") == BLK_OK);
+    text_is(&self, "so-me text");
+    // More than undo could keep.
+    const char *long_text = "0123456789012345678901234567890123456789012345678901234567890123456";
+    TEST_CHECK(edit(&self, 0, 0, long_text) == BLK_LIMIT_REACHED);
+    TEST_CHECK(info_of(&self).full == BLK_TOGETHER_FULL_KEPT);
+    close(&self);
+}
+
+static void test_wrong_messages_are_told(void) {
+    person self;
+    person other;
+    open_with(&self, "text", 1, NULL);
+    open_with(&other, "", 2, NULL);
+    uint8_t bytes[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint64_t size = 0;
+    TEST_CHECK(blk_together_receive(self.together, bytes, 0, 0) == BLK_INVALID);
+    TEST_CHECK(blk_together_send(self.together, bytes, 100, &size) == BLK_INVALID);
+    TEST_CHECK(blk_together_send(self.together, bytes, sizeof(bytes), &size) == BLK_OK);
+    TEST_CHECK(size <= 48);
+    TEST_CHECK(blk_together_send(self.together, bytes, sizeof(bytes), &size) == BLK_NOTHING_TO_DO);
+    uint64_t from = 0;
+    TEST_CHECK(blk_together_missing(self.together, (blk_piece){.text = NULL}, &from, bytes,
+                   sizeof(bytes), &size) == BLK_OK);
+    TEST_CHECK(
+        blk_together_message_kind(other.together, bytes, size) == BLK_TOGETHER_MESSAGE_EDITS);
+    // It is of this person, who knows it.
+    TEST_CHECK(blk_together_receive(self.together, bytes, size, 0) == BLK_NOTHING_TO_DO);
+    bytes[0] = 2;
+    TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_UNSUPPORTED);
+    bytes[0] = 1;
+    bytes[2] ^= 1U; // Another session.
+    TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_INVALID);
+    bytes[2] ^= 1U;
+    TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_OK);
+    TEST_CHECK(blk_together_step(other.together, 0, NULL) == BLK_OK);
+    text_is(&other, "text");
+    TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_NOTHING_TO_DO);
+    // Somebody writes in the name of the other one.
+    TEST_CHECK(edit(&self, 0, 0, "a") == BLK_OK);
+    TEST_CHECK(blk_together_send(self.together, bytes, sizeof(bytes), &size) == BLK_OK);
+    bk_wire_head head = bk_wire_head_read(bytes, (uint32_t)size);
+    bytes[head.people_at] = 2;
+    TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_INVALID);
+    // A deletion of what is not a letter: it has a good form, and the step finds it.
+    bk_wire_writer writer = {.bytes = bytes, .size = sizeof(bytes)};
+    bk_wire_write_head(&writer, BK_WIRE_EDITS, SESSION);
+    bk_wire_write(&writer, 1);
+    bk_wire_write_long(&writer, 3);
+    const bk_wire_edit first = {.kind = BK_WIRE_DELETE, .size = 1, .other_count = 0};
+    bk_wire_write_edit(&writer, &first);
+    TEST_CHECK(blk_together_receive(other.together, bytes, writer.at, 77) == BLK_OK);
+    blk_together_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_together_step(other.together, 0, &answer) == BLK_OK);
+    TEST_CHECK(answer.waiting == 1 && answer.is_more == 0); // It may still come.
+    blk_together_forget_waiting(other.together);
+    TEST_CHECK(info_of(&other).messages == 0);
+    writer.at = 0;
+    bk_wire_write_head(&writer, BK_WIRE_EDITS, SESSION);
+    bk_wire_write(&writer, 2);
+    bk_wire_write_long(&writer, 3);
+    bk_wire_write_long(&writer, 1);
+    const bk_wire_edit text = {.kind = BK_WIRE_WRITE,
+        .size = 2,
+        .other = BK_WIRE_NOBODY,
+        .key = 1,
+        .text = (const uint8_t *)"\xC3\xA9"};
+    bk_wire_write_edit(&writer, &text);
+    bk_wire_write_bytes(&writer, text.text, 2);
+    const bk_wire_edit half = {.kind = BK_WIRE_DELETE, .count = 2, .size = 1};
+    bk_wire_write_edit(&writer, &half);
+    TEST_CHECK(blk_together_receive(other.together, bytes, writer.at, 78) == BLK_OK);
+    TEST_CHECK(blk_together_step(other.together, 0, &answer) == BLK_INVALID);
+    TEST_CHECK(answer.tag == 78 && answer.changed == 1);
+    TEST_CHECK(info_of(&other).messages == 0);
+    text_is(&other, "\xC3\xA9text");
+    close(&self);
+    close(&other);
+}
+
+static void test_cursors_go_with_the_text(void) {
+    person self;
+    person other;
+    open_with(&self, "one two", 1, NULL);
+    open_with(&other, "", 2, NULL);
+    person_gets(&other, &self);
+    uint8_t bytes[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint64_t size = 0;
+    const blk_selection mine[2] = {{.anchor = 4, .cursor = 7}, {.anchor = 0, .cursor = 0}};
+    blk_together_cursors cursors = {.size = sizeof(cursors),
+        .count = 2,
+        .selections = mine,
+        .name = (const uint8_t *)"me",
+        .name_bytes = 2};
+    TEST_CHECK(
+        blk_together_cursors_write(self.together, &cursors, bytes, sizeof(bytes), &size) == BLK_OK);
+    TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_OK);
+    TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_together_receive(self.together, bytes, size, 0) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(edit(&other, 1, 5, "--------") == BLK_OK); // "o--------wo".
+    blk_together_present present = {.size = sizeof(present)};
+    TEST_CHECK(blk_together_present_get(other.together, 0, &present) == BLK_OK);
+    TEST_CHECK(present.person == 1 && present.selections == 2);
+    TEST_CHECK(present.name_bytes == 2 && memcmp(present.name, "me", 2) == 0);
+    TEST_CHECK(blk_together_present_get(other.together, 1, &present) == BLK_NOTHING_TO_DO);
+    blk_selection found[2];
+    TEST_CHECK(blk_together_selections(other.together, 0, found, 2) == 2);
+    TEST_CHECK(found[0].anchor == 1 || found[0].anchor == 9);
+    TEST_CHECK(found[0].cursor == 11);
+    TEST_CHECK(found[1].anchor == 0 && found[1].cursor == 0);
+    TEST_CHECK(blk_together_selections(other.together, 1, found, 2) == 0);
+    TEST_CHECK(blk_together_gone(other.together, 1) == BLK_OK);
+    TEST_CHECK(blk_together_gone(other.together, 1) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_together_selections(other.together, 0, found, 2) == 0);
+    // What is out of the text, or a name that is too long.
+    const blk_selection outside = {.anchor = 8, .cursor = 8};
+    cursors.selections = &outside;
+    cursors.count = 1;
+    TEST_CHECK(blk_together_cursors_write(self.together, &cursors, bytes, sizeof(bytes), &size) ==
+               BLK_INVALID);
+    cursors.count = 0;
+    cursors.name = bytes;
+    cursors.name_bytes = BLK_TOGETHER_NAME_BYTES_MAX + 1U;
+    TEST_CHECK(blk_together_cursors_write(self.together, &cursors, bytes, sizeof(bytes), &size) ==
+               BLK_LIMIT_REACHED);
+    close(&self);
+    close(&other);
+}
+
+static void test_seen_says_how_much_room_it_needs(void) {
+    person self;
+    person other;
+    open_with(&self, "one", 1, NULL);
+    open_with(&other, "", 2, NULL);
+    uint8_t seen[128];
+    uint8_t bytes[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint64_t size = 0;
+    TEST_CHECK(blk_together_seen(other.together, seen, 1, &size) == BLK_LIMIT_REACHED);
+    TEST_CHECK(size > 1 && size <= sizeof(seen));
+    TEST_CHECK(blk_together_seen(other.together, seen, size, &size) == BLK_OK);
+    TEST_CHECK(blk_together_message_kind(self.together, seen, size) == BLK_TOGETHER_MESSAGE_SEEN);
+    TEST_CHECK(blk_together_receive(self.together, seen, size, 0) == BLK_INVALID); // For `missing`.
+    const blk_piece theirs = {.text = seen, .text_bytes = size};
+    uint64_t from = 0;
+    uint64_t message_bytes = 0;
+    TEST_CHECK(blk_together_missing(
+                   self.together, theirs, &from, bytes, sizeof(bytes), &message_bytes) == BLK_OK);
+    TEST_CHECK(blk_together_receive(other.together, bytes, message_bytes, 0) == BLK_OK);
+    TEST_CHECK(blk_together_step(other.together, 0, NULL) == BLK_OK);
+    text_is(&other, "one");
+    TEST_CHECK(blk_together_missing(self.together, theirs, &from, bytes, sizeof(bytes),
+                   &message_bytes) == BLK_NOTHING_TO_DO);
+    from = UINT64_MAX;
+    TEST_CHECK(blk_together_missing(self.together, theirs, &from, bytes, sizeof(bytes),
+                   &message_bytes) == BLK_INVALID);
+    close(&self);
+    close(&other);
+}
+
+// Nobody asks for anything again here, so an edit that a step passes over is never seen.
+static void test_a_step_that_stops_loses_nothing(void) {
+    for (uint32_t work = 1; work < 6; work += 1) {
+        person self;
+        person other;
+        open_with(&self, "some text", 1, NULL);
+        open_with(&other, "", 2, NULL);
+        for (uint32_t index = 0; index < 40; index += 1) {
+            const uint32_t place = index % 7U;
+            TEST_CHECK(edit(&self, place, place + (index % 3U), index % 4U == 0 ? "" : "ab") !=
+                       BLK_INVALID);
+            if (index % 5U == 1) TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_OK);
+        }
+        uint8_t message[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+        uint64_t size = 0;
+        while (blk_together_send(self.together, message, sizeof(message), &size) == BLK_OK) {
+            TEST_CHECK(blk_together_receive(other.together, message, size, 0) == BLK_OK);
+        }
+        blk_together_answer answer = {.is_more = 1};
+        for (uint32_t step = 0; answer.is_more != 0; step += 1) {
+            TEST_CHECK(step < 2000);
+            answer = (blk_together_answer){.size = sizeof(answer)};
+            TEST_CHECK(blk_together_step(other.together, work, &answer) == BLK_OK);
+        }
+        TEST_CHECK(answer.waiting == 0);
+        TEST_CHECK(info_of(&other).messages == 0);
+        uint8_t text[256] = {0};
+        TEST_CHECK(blk_text_read(blk_document_text(self.document), 0, text, sizeof(text) - 1U,
+                       &size) == BLK_OK);
+        text_is(&other, (const char *)text);
+        close(&self);
+        close(&other);
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(test_what_makes_no_sense_is_refused),
+        TEST_CASE(test_a_command_without_room_changes_nothing),
+        TEST_CASE(test_wrong_messages_are_told),
+        TEST_CASE(test_cursors_go_with_the_text),
+        TEST_CASE(test_seen_says_how_much_room_it_needs),
+        TEST_CASE(test_a_step_that_stops_loses_nothing),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

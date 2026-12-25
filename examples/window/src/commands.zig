@@ -46,6 +46,7 @@ pub const list = [_]Command{
     order("Go to symbol in project", .project_symbol, "ctrl+t"),
     order("Go back", .go_back, "alt+left"),
     order("Keys of Vim, or the usual ones", .vim, ""),
+    order("Suggest the last change in other places, or stop", .guesses, ""),
     action("Go to definition", .definition, "f12"),
     order("Find references", .references, "shift+f12"),
     order("Show problems", .problems, "ctrl+shift+m"),

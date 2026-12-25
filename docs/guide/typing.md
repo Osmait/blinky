@@ -1,7 +1,7 @@
 # While somebody types
 
-Four things that an editor shows by itself: the arguments of a function, the text that a source suggests, the other places
-of a word, and the lines that a formatter puts right. Each one is an object over an editor. **None of them asks anybody and
+Five things that an editor shows by itself: the arguments of a function, the text that a source suggests, an edit that it
+suggests somewhere else, the other places of a word, and the lines that a formatter puts right. Each one is an object over an editor. **None of them asks anybody and
 none has a clock**: after each command the app looks at their state, asks its source if there is a request, and gives the
 answer. An answer that comes late is `BLK_NOTHING_TO_DO`, and the app forgets it.
 
@@ -11,6 +11,8 @@ The answers of this page are written by hand. With a language server they come f
 ```c
 #define BLK_UNSTABLE
 #include "app.h"
+
+#include <stdbool.h>
 
 static blk_piece piece_of(const char *text) {
     return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
@@ -74,6 +76,68 @@ static void suggestion_print(blk_suggestions *suggestions) {
 - `blk_suggestions_accept` takes all of it, a word or a line. All of it clears the list.
 - While a list of proposals is open, `blk_suggestions_behind` says what its proposal would write. Then only a suggestion that
   goes on from there is seen.
+
+## An edit somewhere else
+
+`blk_next_edit` has one edit, anywhere in the text. Its editor needs a view, and it needs `boxes_max`. After each frame, the
+app asks what to paint over it:
+
+```c
+static const char *const ways[] = {"nothing", "letters in a row", "more rows", "what goes out",
+    "words", "lines", "both sides", "a mark", "a place", "a label"};
+
+static void next_edit_paint(blk_next_edit *next_edit) {
+    blk_next_edit_shown shown = {.size = sizeof(shown)};
+    const blk_result result = blk_next_edit_show(next_edit, 0, &shown);
+    if (result == BLK_NEEDS_WIDTHS) return; // As with a frame: measure the letters, and ask again.
+    check(result, "ask what to paint");
+    (void)printf("%s in line %u, %s\n", ways[shown.way], shown.line,
+        shown.side == BLK_SIDE_SEEN ? "on the screen" : "out of the screen");
+    for (uint32_t at = 0; at < shown.boxes_count; at += 1) {
+        const blk_next_edit_box *box = &shown.boxes[at];
+        if (box->kind != BLK_BOX_TEXT) continue; // The others are backgrounds and borders.
+        (void)printf("  '%.*s' at %u, %llu\n", (int)box->text_bytes,
+            (const char *)&shown.text[box->text], box->left, (unsigned long long)box->top);
+    }
+}
+```
+
+- The boxes come in the order in which they are painted, in pixels from the start of everything, as `blk_view_box`. Each
+  kind has a colour of the app, and `BLK_BOX_NEW` and `BLK_BOX_FAR` hide what is under them. The letters have colours of the
+  language, in `colours`.
+- With `room_height`, the app adds a zone after `room_line`, so that the new lines cover nothing. With `room_width`, a hint
+  at `room_place`. When the answer has no room any more, it takes them out.
+- If the edit is out of the screen, a small window beside the cursor shows it (`BLK_BOX_FAR`), and `side` is where the arrow
+  of the margin points.
+
+Tab has two uses, and the core says which one it is now. If it is none, it goes to the editor. Escape is
+`blk_next_edit_reject`:
+
+```c
+static bool next_edit_tab(blk_next_edit *next_edit) {
+    const uint32_t key = blk_next_edit_key(next_edit);
+    if (key == BLK_KEY_JUMP) check(blk_next_edit_jump(next_edit), "go to it");
+    if (key == BLK_KEY_ACCEPT) check(blk_next_edit_accept(next_edit, NULL), "accept it");
+    return key != BLK_KEY_NONE;
+}
+```
+
+A source learns from what happens with what it suggests. The app knows that one was shown because `is_first` is 1, and asks
+how the others ended:
+
+```c
+static void next_edit_tell(blk_next_edit *next_edit) {
+    static const char *const endings[] = {"ignored", "accepted", "rejected"};
+    blk_next_edit_end end = {.size = sizeof(end)};
+    while (blk_next_edit_end_get(next_edit, &end) == BLK_OK) {
+        (void)printf("%u was %s\n", end.id, endings[end.ending]);
+    }
+}
+```
+
+`blk_next_edit_set` is enough for an edit. `blk_next_edit_offer` also says that it is a rename, that it is only a place to go
+to, that it is told in another place (`label`), or that the person asked for it. If the cursor goes to a line in a fold,
+`blk_folds_reveal` opens it, as after any other move.
 
 ## The other places of a word
 
@@ -178,6 +242,37 @@ int main(void) {
     text_print(blk_document_text(document));
     (void)printf("\n");
 
+    blk_view_settings settings = {.size = sizeof(settings)};
+    check(blk_view_settings_usual(&settings), "ask for the usual settings");
+    settings.width = 400;
+    settings.height = 200;
+    settings.row_height = 20;
+    settings.units = 1;
+    settings.narrow = 8;
+    settings.wide = 16;
+    settings.control = 8;
+    const blk_view_options view_options = {.size = sizeof(view_options),
+        .allocator = app_allocator,
+        .editor = editor,
+        .settings = &settings};
+    blk_view *view = NULL;
+    check(blk_view_create(&view_options, &view), "make a view");
+    const blk_next_edit_options next_options = {.size = sizeof(next_options),
+        .allocator = app_allocator,
+        .editor = editor,
+        .boxes_max = 1024};
+    blk_next_edit *next_edit = NULL;
+    check(blk_next_edit_create(&next_options, &next_edit), "make the next edit");
+    const blk_suggestion sum = {.start = 0, .end = 5, .text = piece_of("sum"), .id = 7};
+    check(blk_next_edit_set(next_edit, &sum), "give the answer of a source");
+    next_edit_paint(next_edit);
+    while (next_edit_tab(next_edit)) (void)printf("Tab\n");
+    next_edit_tell(next_edit);
+    text_print(blk_document_text(document));
+    (void)printf("\n");
+
+    blk_next_edit_destroy(next_edit);
+    blk_view_destroy(view);
     blk_suggestions_destroy(suggestions);
     blk_signatures_destroy(signatures);
     blk_formatting_destroy(formatting);
@@ -199,6 +294,14 @@ suggested at byte 28: 'total + 1);'
 suggested at byte 30: 'tal + 1);'
 nothing is suggested
 total = 1;
+total = 2;
+print(total + 1);
+words in line 0, on the screen
+  'sum' at 24, 24
+Tab
+Tab
+7 was accepted
+sum = 1;
 total = 2;
 print(total + 1);
 ```

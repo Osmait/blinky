@@ -10,6 +10,7 @@
 #include "language/bracket_pairs.h"
 #include "language/indents.h"
 #include "view/projection.h"
+#include "view/row_order.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -33,6 +34,7 @@ typedef struct bk_row_guides_source {
     bool highlights_indent;
     bool highlights_both; // The one of the indentation also where there are ones of brackets.
     bool by_kind;
+    bk_row_order *order; // Of the rows in two directions, already started. Or NULL.
 } bk_row_guides_source;
 
 /// Room for the work. Each one says how many it has.
@@ -54,7 +56,7 @@ typedef struct bk_row_guides {
     bool is_rough; // The width of some letter is missing.
 } bk_row_guides;
 
-/// The guides of some rows, by row and from the left to the right. Fills `guides->count` and what
+/// The guides of some rows, by row and from the start of its line. Fills `guides->count` and what
 /// is after it. The rows of a frame are the ones that it painted. Others may be of lines that
 /// nobody measured, which are measured, and then these are the ones that there are after that.
 void bk_row_guides_find(

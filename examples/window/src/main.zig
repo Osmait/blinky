@@ -1,6 +1,6 @@
 //! An editor in a window: Blinky says what is in each row, and gpuzi draws it with a real font.
 //!
-//! blinky_window FILE...
+//! blinky_window [--vim] [--guess] FILE...
 const std = @import("std");
 const gpuzi = @import("gpuzi");
 const files_zig = @import("files.zig");
@@ -54,10 +54,18 @@ fn vim_settings(init: std.process.Init) ![]const u8 {
 
 pub fn main(init: std.process.Init) !void {
     const arguments = try init.minimal.args.toSlice(init.arena.allocator());
-    const has_vim = arguments.len > 1 and std.mem.eql(u8, arguments[1], "--vim");
-    const paths = arguments[@min(arguments.len, @as(usize, if (has_vim) 2 else 1))..];
+    var has_vim = false;
+    var has_guesses = false;
+    var paths = arguments[@min(arguments.len, 1)..];
+    while (paths.len > 0) : (paths = paths[1..]) {
+        if (std.mem.eql(u8, paths[0], "--vim")) {
+            has_vim = true;
+        } else if (std.mem.eql(u8, paths[0], "--guess")) {
+            has_guesses = true;
+        } else break;
+    }
     if (paths.len == 0) {
-        std.debug.print("usage: blinky_window [--vim] FILE...\n", .{});
+        std.debug.print("usage: blinky_window [--vim] [--guess] FILE...\n", .{});
         std.process.exit(2);
     }
     @import("model.zig").tell_failures();
@@ -66,6 +74,7 @@ pub fn main(init: std.process.Init) !void {
     var files: Files = try .init(init.gpa, init.io, paths[0]);
     defer files.deinit();
     files.kept = try kept_folder(init);
+    files.has_guesses = has_guesses;
     // The window closes without asking.
     defer _ = files.keep_unsaved();
     for (&files.ends, 0..) |*end, index| end.* = ui.channels().open_pair(.of(index), .lines);

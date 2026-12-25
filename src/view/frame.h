@@ -23,6 +23,7 @@
 #include "view/line_rows.h"
 #include "view/projection.h"
 #include "view/row_marks.h"
+#include "view/row_order.h"
 #include "view/row_pieces.h"
 #include "view/row_text.h"
 #include "view/scroll.h"
@@ -36,6 +37,10 @@
 // It has letters with a look that may be wider or narrower: BK_DECORATION_MOVES_LETTERS.
 #define BK_FRAME_ROW_MOVES_LETTERS (1U << 3U)
 #define BK_FRAME_ROW_IS_FINAL (1U << 4U) // The empty line after the last line break.
+// Its letters are not where the text says: `view/row_order.h`. Its `start_width` and its `width`
+// are then its left and its right side on the screen.
+#define BK_FRAME_ROW_IS_ORDERED (1U << 5U)
+#define BK_FRAME_ROW_FROM_RIGHT (1U << 6U) // Its line goes from right to left. It is ordered too.
 
 typedef blk_frame_row bk_frame_row;
 
@@ -83,7 +88,9 @@ typedef struct bk_frame {
     uint32_t cursors_count;
     // Things that did not fit. Letters are never lost without BK_FRAME_ROW_IS_CUT.
     uint32_t left_out;
-    uint64_t widest;      // The `width` of the widest row.
+    // The `width` of the widest row. One from right to left takes what its letters take, because
+    // the rest of it is as wide as the screen.
+    uint64_t widest;
     bk_frame_share share; // The next frame starts with it.
     bool is_late;         // Some colours are not the right ones yet: the next frames go on.
 } bk_frame;
@@ -134,6 +141,10 @@ typedef struct bk_frame_source {
     const uint32_t *asides;
     bk_affinity affinity;
     uint32_t lines_spent; // Of `colour_lines`, before the frame.
+    // Orders the rows that have letters from right to left, or NULL. Its rules have the
+    // decorations, the colours and the layers of tokens that are here.
+    bk_row_order *order;
+    const bk_row_order_rules *order_rules;
 } bk_frame_source;
 
 /// What is known of a row that was painted. Its line follows the text.
@@ -154,6 +165,8 @@ typedef struct bk_frame_memory {
     uint32_t left_out; // What it adds to the one of the frame.
     uint32_t wanted[BK_FRAME_PARTS]; // With all the room.
     bool is_main;                    // It has the main cursor, so it takes all of its letters.
+    int8_t asked;   // What the decorations of its line say of its direction, as -1, 0 or 1.
+    uint64_t order; // `bk_row_order_number`, or zero if it is as the text says.
 } bk_frame_memory;
 
 typedef struct bk_frames {
@@ -178,6 +191,10 @@ typedef struct bk_frames {
     const bk_colours *colours;
     const bk_given *given[BK_GIVEN_LAYERS]; // As they were then.
     uint64_t given_versions[BK_GIVEN_LAYERS];
+    // As they were then too.
+    bool has_order;
+    bk_row_direction direction;
+    uint64_t order_width;
     bool is_stale; // No row may be used again.
 } bk_frames;
 

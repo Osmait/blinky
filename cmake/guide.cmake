@@ -18,11 +18,12 @@ function(blinky_guide_program name page)
   target_compile_definitions(${name} PRIVATE _POSIX_C_SOURCE=200809L)
   target_compile_options(${name} PRIVATE -pthread)
   target_link_options(${name} PRIVATE -pthread)
-  target_link_libraries(${name} PRIVATE blinky_grammars blinky_large blinky_lsp blinky_vim
-    blinky_warnings)
+  target_link_libraries(${name} PRIVATE blinky_grammars blinky_large blinky_lsp blinky_together
+    blinky_vim blinky_warnings)
 endfunction()
 
-foreach(page IN ITEMS start memory threads frame code marks find snippets diff servers typing vim)
+foreach(page IN ITEMS start memory threads frame direction code marks find snippets diff servers typing
+    together vim)
   blinky_guide_program(guide_${page} "docs/guide/${page}.md")
   add_test(NAME guide_${page} COMMAND ${CMAKE_COMMAND} -D "PROGRAM=$<TARGET_FILE:guide_${page}>"
     -D "GUIDE=$<TARGET_FILE:guide>" -D "PAGE=${PROJECT_SOURCE_DIR}/docs/guide/${page}.md"

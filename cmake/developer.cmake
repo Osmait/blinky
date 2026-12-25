@@ -78,6 +78,10 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(view_fuzz tests/api/view_fuzz.c tests/text/app.c)
   target_link_libraries(view_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(folds_api_fuzz tests/api/folds_fuzz.c tests/text/app.c)
+  blinky_fuzzer(edit_boxes_fuzz tests/features/edit_boxes_fuzz.c tests/features/edit_boxes_model.c
+    tests/text/app.c)
+  blinky_fuzzer(edit_lines_fuzz tests/features/edit_lines_fuzz.c tests/features/edit_lines_model.c
+    tests/text/app.c)
   blinky_fuzzer(features_fuzz tests/api/features_fuzz.c tests/text/app.c)
   target_link_libraries(features_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(lists_fuzz tests/api/lists_fuzz.c tests/text/app.c)
@@ -89,6 +93,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/text/app.c)
   blinky_fuzzer(pattern_fuzz IS_TEXT tests/rules/pattern_fuzz.c tests/rules/workshop.c
     tests/rules/pieces.c tests/text/app.c)
+  blinky_fuzzer(bidi_fuzz tests/base/bidi_fuzz.c tests/base/bidi_model.c)
   blinky_fuzzer(stretches_fuzz tests/base/stretches_fuzz.c tests/base/stretches_model.c)
   blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c
     tests/edit/snippet_template.c)
@@ -99,6 +104,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/text/document_check.c tests/base/tree_check.c)
   blinky_fuzzer(cursor_rows_fuzz tests/view/cursor_rows_fuzz.c tests/view/cursor_rows_model.c
     tests/view/model_counts.c tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
+  blinky_fuzzer(row_order_fuzz tests/view/row_order_fuzz.c tests/view/row_order_model.c
+    tests/base/bidi_model.c tests/text/app.c)
   blinky_fuzzer(frame_fuzz tests/view/frame_fuzz.c tests/view/frame_model.c
     tests/text/line_edits.c tests/view/zone_place.c
     tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
@@ -176,6 +183,7 @@ else()
   blinky_test(api_decorations_test tests/api/decorations_test.c tests/api/view_world.c
     tests/text/app.c)
   blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
+  blinky_test(api_authors_test tests/api/authors_test.c tests/text/app.c)
   blinky_test(api_versions_test tests/api/versions_test.c tests/text/app.c)
   blinky_test(api_editor_test tests/api/editor_test.c tests/text/app.c)
   target_link_libraries(api_editor_test PRIVATE blinky_grammars)
@@ -192,6 +200,11 @@ else()
   blinky_test(api_hinting_test tests/api/hinting_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_formatting_test tests/api/formatting_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_next_edit_test tests/api/next_edit_test.c tests/api/view_world.c tests/text/app.c)
+  blinky_test(api_next_edit_show_test tests/api/next_edit_show_test.c tests/api/view_world.c
+    tests/text/app.c)
+  target_link_libraries(api_next_edit_show_test PRIVATE blinky_grammars)
+  blinky_test(api_next_edit_go_test tests/api/next_edit_go_test.c tests/api/view_world.c
+    tests/text/app.c)
   blinky_test(api_actions_test tests/api/actions_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_headings_test tests/api/headings_test.c tests/text/app.c)
   target_link_libraries(api_headings_test PRIVATE blinky_grammars)
@@ -201,6 +214,9 @@ else()
   blinky_test(api_sticky_test tests/api/sticky_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_scan_test tests/api/scan_test.c tests/text/app.c)
   blinky_test(api_view_test tests/api/view_test.c tests/api/view_world.c tests/text/app.c)
+  blinky_test(api_view_order_test tests/api/view_order_test.c tests/api/view_world.c
+    tests/text/app.c)
+  target_link_libraries(api_view_order_test PRIVATE blinky_grammars)
   blinky_test(api_view_frame_test tests/api/view_frame_test.c tests/api/view_world.c
     tests/text/app.c)
   target_link_libraries(api_view_frame_test PRIVATE blinky_grammars)
@@ -254,6 +270,12 @@ else()
   blinky_test(arena_test tests/base/arena_test.c)
   blinky_test(assert_test tests/base/assert_test.c)
   blinky_test(bytes_test tests/base/bytes_test.c)
+  blinky_test(bidi_test tests/base/bidi_test.c tests/base/bidi_model.c)
+  include(cmake/unicode_tests.cmake)
+  blinky_test(bidi_unicode_test tests/base/bidi_unicode_test.c)
+  target_compile_definitions(bidi_unicode_test PRIVATE
+    "TEST_UNICODE_TESTS=\"${unicode_tests_folder}\"")
+  blinky_test_split(bidi_unicode_test 5)
   blinky_test(direction_test tests/base/direction_test.c)
   blinky_test(fold_test tests/base/fold_test.c)
   blinky_test(letter_case_test tests/base/letter_case_test.c)
@@ -279,7 +301,7 @@ else()
   blinky_test(cursors_test tests/edit/cursors_test.c tests/text/app.c tests/text/document_check.c
     tests/base/tree_check.c)
   blinky_test(editor_test tests/edit/editor_test.c tests/text/app.c tests/text/document_check.c
-    tests/base/tree_check.c)
+    tests/text/keeper.c tests/base/tree_check.c)
   blinky_test(edits_test tests/edit/edits_test.c tests/text/app.c tests/text/document_check.c
     tests/base/tree_check.c)
   blinky_test(tokens_test tests/edit/tokens_test.c tests/text/app.c tests/text/document_check.c
@@ -410,6 +432,23 @@ else()
   blinky_test(formatting_test tests/features/formatting_test.c)
   blinky_test(hint_labels_test tests/features/hint_labels_test.c)
   blinky_test(edit_piece_test tests/features/edit_piece_test.c tests/text/app.c)
+  blinky_test(edit_boxes_test tests/features/edit_boxes_test.c tests/features/edit_boxes_model.c
+    tests/features/edit_scene.c tests/text/app.c)
+  blinky_test(edit_colours_test tests/features/edit_colours_test.c tests/text/app.c)
+  target_link_libraries(edit_colours_test PRIVATE blinky_grammars)
+  blinky_test(edit_measure_test tests/features/edit_measure_test.c tests/features/edit_scene.c
+    tests/text/app.c)
+  blinky_test(far_boxes_test tests/features/far_boxes_test.c tests/features/edit_scene.c
+    tests/text/app.c)
+  blinky_test(edit_life_test tests/features/edit_life_test.c)
+  blinky_test(far_place_test tests/features/far_place_test.c)
+  blinky_test(places_replay tests/parity/places_replay.c tools/json/json.c)
+  target_include_directories(places_replay PRIVATE tools/json)
+  blinky_test(edit_lines_test tests/features/edit_lines_test.c tests/features/edit_lines_model.c
+    tests/text/app.c)
+  blinky_test(edit_look_test tests/features/edit_look_test.c tests/text/app.c)
+  blinky_test(looks_replay tests/parity/looks_replay.c tools/json/json.c tests/text/app.c)
+  target_include_directories(looks_replay PRIVATE tools/json)
   blinky_test(next_edit_test tests/features/next_edit_test.c tests/text/app.c)
   blinky_test(rename_guess_test tests/features/rename_guess_test.c tests/edit/snippet_world.c
     tests/text/app.c)
@@ -529,6 +568,7 @@ else()
     tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c ${recorded})
   target_include_directories(frame_test PRIVATE tools/json)
   target_link_libraries(frame_test PRIVATE blinky_grammars)
+  blinky_test_split(frame_test 2)
   blinky_test(spans_test tests/view/spans_test.c tests/view/spans_model.c tests/view/spans_check.c
     tests/base/tree_check.c)
   blinky_test(widths_test tests/view/widths_test.c)
@@ -536,6 +576,9 @@ else()
   blinky_test(near_test tests/view/near_test.c tests/text/app.c)
   blinky_test(reader_page_test tests/view/reader_page_test.c tools/json/json.c tests/text/app.c)
   target_include_directories(reader_page_test PRIVATE tools/json)
+  blinky_test(row_order_test tests/view/row_order_test.c tests/view/row_order_model.c
+    tests/base/bidi_model.c tests/text/app.c)
+  blinky_test_split(row_order_test 4)
   blinky_test(showing_test tests/view/showing_test.c tests/text/app.c)
   blinky_test(wrapping_test tests/view/wrapping_test.c tools/json/json.c)
   target_include_directories(wrapping_test PRIVATE tools/json)
@@ -543,6 +586,7 @@ else()
     tests/view/model_counts.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
   target_include_directories(cursor_rows_test PRIVATE tools/json)
+  blinky_test_split(cursor_rows_test 2)
   # Nobody runs it here: the 10 million steps of G3.2 take many minutes. Its first lines say how.
   blinky_program(view_steps tests/view/view_steps.c tests/view/projection_model.c
     tests/text/line_edits.c
@@ -592,6 +636,8 @@ else()
   set(app tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(anchors_test tests/text/anchors_test.c tests/text/marker.c ${app})
   blinky_test(append_test tests/text/append_test.c ${app})
+  blinky_test(author_test tests/text/author_test.c tests/text/keeper.c tests/text/line_edits.c
+    ${app})
   blinky_test(blocks_test tests/text/blocks_test.c)
   blinky_test(document_test tests/text/document_test.c ${app})
   blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c
@@ -832,8 +878,10 @@ else()
     "${PROJECT_SOURCE_DIR}/src/base/unicode_folds.h"
     "${PROJECT_SOURCE_DIR}/src/rules/unicode_properties.h"
     "${PROJECT_SOURCE_DIR}/src/base/unicode_cases.h"
-    "${PROJECT_SOURCE_DIR}/modules/vim/emoji_ranges.h")
-  blinky_program(unicode tools/unicode/main.c tools/unicode/files.c tools/unicode/properties.c)
+    "${PROJECT_SOURCE_DIR}/modules/vim/emoji_ranges.h"
+    "${PROJECT_SOURCE_DIR}/src/base/unicode_bidi.h")
+  blinky_program(unicode tools/unicode/main.c tools/unicode/files.c tools/unicode/properties.c
+    tools/unicode/bidi.c)
   target_include_directories(unicode PRIVATE tools/unicode)
   add_custom_target(unicode_tables COMMAND unicode "${unicode_folder}" ${unicode_table} VERBATIM)
   add_test(NAME unicode COMMAND unicode --check "${unicode_folder}" ${unicode_table})
@@ -841,7 +889,8 @@ else()
     -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- $<TARGET_FILE:unicode> --check
     "${unicode_folder}" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
     "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
-    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
+    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
+    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
 endif()
 
 # ------------------------------------------------------------------------- What the library contains
@@ -898,7 +947,8 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
       "${PROJECT_SOURCE_DIR}/include/blinky.h")
     # And the part that may still change, which the others need.
     foreach(header IN ITEMS "unstable:include/blinky" "lsp:include/blinky_lsp"
-        "vim:include/blinky_vim" "treesitter:include/blinky_treesitter"
+        "together:include/blinky_together" "vim:include/blinky_vim"
+        "treesitter:include/blinky_treesitter"
         "grammars:grammars/blinky_grammars")
       string(REGEX REPLACE ":.*" "" name "${header}")
       string(REGEX REPLACE ".*:" "" path "${header}")
@@ -979,7 +1029,7 @@ set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DI
   "-I${PROJECT_SOURCE_DIR}/grammars" "-I${PROJECT_SOURCE_DIR}/tests"
   "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/promise" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE
   "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\""
-  "-DTEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"")
+  "-DTEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"" "-DTEST_UNICODE_TESTS=\"${unicode_tests_folder}\"")
 if(APPLE)
   list(APPEND lint_flags -D_DARWIN_C_SOURCE) # As the programs have it.
 endif()
@@ -998,7 +1048,7 @@ foreach(file IN LISTS formatted)
     endif()
     continue()
   endif()
-  if(path MATCHES "^(modules|tests)/(large|lsp|vim)/.*\\.c$")
+  if(path MATCHES "^(modules|tests)/(large|lsp|together|vim)/.*\\.c$")
     add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" --
       ${lint_flags} "-I${PROJECT_SOURCE_DIR}/modules")
     continue()
@@ -1044,7 +1094,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
   set_tests_properties(symbols_optimized PROPERTIES FIXTURES_REQUIRED symbols_optimized)
 endif()
 # A module goes with the core, so its names cannot be the ones of the core either.
-foreach(module IN ITEMS large lsp vim)
+foreach(module IN ITEMS large lsp together vim)
   file(GLOB module_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/modules/${module}/*.c")
   set(module_text "${text}")
   foreach(file IN LISTS module_files)

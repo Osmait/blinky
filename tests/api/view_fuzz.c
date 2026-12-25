@@ -37,6 +37,7 @@ typedef struct world {
     blk_growing *growing;
     blk_sticky *sticky;
     blk_view_settings settings;
+    uint32_t bidi_bytes_max;
     blk_mark marks[MARKS_MAX]; // Of anything: most calls refuse the ones of others.
 } world;
 
@@ -141,9 +142,69 @@ static void letter_get(world *self, const blk_frame *frame, uint32_t row, uint32
     TEST_CHECK(false);
 }
 
+#define RUNS_MAX 160U
+
+// The view may keep the order of a line. With other settings it cannot.
+static void runs_fresh_check(
+    world *self, uint32_t row, const blk_row_run *runs, uint32_t runs_count) {
+    static blk_row_run fresh[RUNS_MAX];
+    blk_view_settings other = self->settings;
+    other.direction = (other.direction + 1U) % 3U;
+    TEST_CHECK(blk_view_settings_set(self->view, &other) == BLK_OK);
+    TEST_CHECK(blk_view_settings_set(self->view, &self->settings) == BLK_OK);
+    uint32_t count = 0;
+    TEST_CHECK(blk_view_runs(self->view, row, 0, fresh, RUNS_MAX, &count) == BLK_OK);
+    TEST_CHECK(count == runs_count);
+    TEST_CHECK(memcmp(fresh, runs, sizeof(fresh[0]) * count) == 0);
+}
+
+// The runs of a row go from its left side to the right one and have each byte once, and the boxes
+// of a part of it are inside, apart from each other.
+static void runs_check(world *self, const blk_frame *frame) {
+    const blk_frame_row *row = &frame->rows[frame->rows_count / 2U];
+    static blk_row_run runs[RUNS_MAX];
+    uint32_t count = 0;
+    // Without the widths there is nothing to say, and `letters_check` waits for them.
+    if (blk_view_runs(self->view, row->row, 0, runs, RUNS_MAX, &count) != BLK_OK) return;
+    TEST_CHECK(count <= RUNS_MAX);
+    const bool is_ordered = (row->flags & BLK_FRAME_ROW_IS_ORDERED) != 0;
+    TEST_CHECK(!is_ordered || self->bidi_bytes_max > 0);
+    if (!is_ordered) TEST_CHECK(count == 1 && runs[0].level == 0);
+    if (self->bidi_bytes_max > 0) runs_fresh_check(self, row->row, runs, count);
+    uint64_t left = runs[0].left;
+    uint32_t bytes = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        TEST_CHECK(runs[index].left == left && runs[index].right >= left);
+        left = runs[index].right;
+        bytes += runs[index].range.end - runs[index].range.start;
+        for (uint32_t other = 0; other < index; other += 1) {
+            TEST_CHECK(runs[other].range.end <= runs[index].range.start ||
+                       runs[index].range.end <= runs[other].range.start);
+        }
+    }
+    if (frame->left_out != 0) return;
+    TEST_CHECK(bytes == row->bytes && left == row->width);
+    TEST_CHECK(count == 0 || runs[0].left == row->start_width);
+    static blk_row_box boxes[RUNS_MAX];
+    const blk_row_range all = {.end = row->bytes};
+    TEST_CHECK(blk_view_boxes(self->view, row->row, all, boxes, RUNS_MAX, &count) == BLK_OK);
+    TEST_CHECK(count == (row->width > row->start_width ? 1U : 0U));
+    if (count > 0) TEST_CHECK(boxes[0].left == row->start_width && boxes[0].right == row->width);
+    const blk_row_range some = {.start = row->bytes / 3U, .end = row->bytes - (row->bytes / 3U)};
+    TEST_CHECK(blk_view_boxes(self->view, row->row, some, boxes, RUNS_MAX, &count) == BLK_OK);
+    TEST_CHECK(count <= RUNS_MAX);
+    for (uint32_t index = 0; index < count; index += 1) {
+        TEST_CHECK(boxes[index].left < boxes[index].right && boxes[index].right <= row->width);
+        TEST_CHECK(
+            boxes[index].left >= (index > 0 ? boxes[index - 1U].right + 1U : row->start_width));
+    }
+}
+
 // The letters of one of the rows cover it.
 static void letters_check(world *self, const blk_frame *frame) {
     const blk_frame_row *row = &frame->rows[frame->rows_count / 2U];
+    const bool is_ordered = (row->flags & BLK_FRAME_ROW_IS_ORDERED) != 0;
+    uint64_t sum = row->start_width;
     uint64_t left = row->start_width;
     uint32_t at = 0;
     uint32_t count = 1;
@@ -152,11 +213,17 @@ static void letters_check(world *self, const blk_frame *frame) {
         letter_get(self, frame, row->row, first, &one, &count);
         if (first == count) break;
         TEST_CHECK(one.range.start == at && one.range.end >= at);
-        TEST_CHECK(one.left == left && one.right >= left);
+        TEST_CHECK(is_ordered || one.left == left);
+        TEST_CHECK(one.right >= one.left);
+        if (is_ordered && frame->left_out == 0) {
+            TEST_CHECK(one.left >= row->start_width && one.right <= row->width);
+        }
+        sum += one.right - one.left;
         at = one.range.end;
         left = one.right;
     }
-    if (frame->left_out == 0) TEST_CHECK(at == row->bytes && left == row->width);
+    if (frame->left_out == 0) TEST_CHECK(at == row->bytes && sum == row->width);
+    TEST_CHECK(is_ordered || sum == left);
 }
 
 // Asks for a frame until there is one.
@@ -177,7 +244,10 @@ static void look(world *self) {
     static uint64_t stamps[ROWS_MAX];
     blk_frame frame = frame_get(self);
     frame_check(&frame);
-    if (frame.rows_count > 0) letters_check(self, &frame);
+    if (frame.rows_count > 0) {
+        letters_check(self, &frame);
+        runs_check(self, &frame);
+    }
     const uint32_t count = frame.rows_count;
     for (uint32_t index = 0; index < count; index += 1) stamps[index] = frame.rows[index].stamp;
     const bool is_whole = frame.left_out == 0 && frame.is_late == 0;
@@ -360,6 +430,7 @@ static blk_view_settings take_settings(world *self) {
     settings.row_bytes_max = take(self) % 64U;
     settings.colour_lines = take(self) % 8U;
     settings.owner = take(self) % 3U;
+    if (self->bidi_bytes_max > 0) settings.direction = take(self) % 3U;
     return settings;
 }
 
@@ -555,6 +626,8 @@ static void world_open(world *self, app_memory *memory) {
         .languages = languages,
         .document = self->document};
     TEST_CHECK(blk_document_brackets_create(&brackets, &self->brackets) == BLK_OK);
+    // As long as a row, or longer than most lines.
+    if ((shape & 8U) != 0) self->bidi_bytes_max = (shape & 16U) != 0 ? 64U : 512U;
     self->settings = take_settings(self);
     const bool is_small = (shape & 2U) != 0;
     const blk_view_options view = {.size = sizeof(view),
@@ -573,7 +646,8 @@ static void world_open(world *self, app_memory *memory) {
         .selections_max = 128,
         .allocator = allocator,
         .editor = self->editor,
-        .settings = &self->settings};
+        .settings = &self->settings,
+        .bidi_bytes_max = self->bidi_bytes_max};
     TEST_CHECK(blk_view_create(&view, &self->view) == BLK_OK);
 }
 

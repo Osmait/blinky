@@ -20,6 +20,7 @@
 #define EDITS_MAX 4U
 #define MARKS_MAX 8U
 #define FOUND_MAX 6U
+#define SHOWN_MAX 24U
 
 typedef struct world {
     const uint8_t *data;
@@ -139,6 +140,32 @@ static void suggestions_read(world *self) {
     }
 }
 
+// What is painted for the edit has only letters that there are, and asks for a room that there is.
+static void shown_read(world *self) {
+    blk_next_edit_shown shown = {.size = sizeof(shown)};
+    const uint32_t flags = take(self) % 32U;
+    if (blk_next_edit_show(self->next_edit, flags, &shown) != BLK_OK) return;
+    TEST_CHECK(shown.way <= BLK_WAY_LABEL && shown.side <= BLK_SIDE_BELOW);
+    TEST_CHECK(shown.boxes_count <= SHOWN_MAX);
+    TEST_CHECK(shown.way != BLK_WAY_HIDDEN || shown.boxes_count == 0);
+    for (uint32_t at = 0; at < shown.boxes_count; at += 1) {
+        const blk_next_edit_box *box = &shown.boxes[at];
+        TEST_CHECK(box->kind <= BLK_BOX_FAR && box->height > 0);
+        if (box->kind == BLK_BOX_TEXT_OLD) {
+            range_check(self, (blk_range){box->text, box->text + (uint64_t)box->text_bytes});
+        }
+        if (box->kind != BLK_BOX_TEXT) continue;
+        for (uint32_t byte = 0; byte < box->text_bytes; byte += 1) {
+            TEST_CHECK(shown.text[box->text + byte] != '\n');
+            TEST_CHECK(shown.text[box->text + byte] != '\t');
+        }
+    }
+    place_check(self, shown.room_place);
+    const blk_text *text = blk_document_text(self->document);
+    TEST_CHECK(shown.line <= blk_text_end(text).line);
+    TEST_CHECK(shown.room_line == UINT32_MAX || shown.room_line <= blk_text_end(text).line);
+}
+
 static void requests_read(world *self) {
     blk_formatting_state format = {.size = sizeof(format)};
     TEST_CHECK(blk_formatting_state_get(self->formatting, &format) == BLK_OK);
@@ -193,6 +220,7 @@ static void everything_read(world *self) {
     finding_read(self);
     suggestions_read(self);
     requests_read(self);
+    shown_read(self);
     marks_read(self);
     brackets_read(self);
     blk_change changes[2];
@@ -413,7 +441,7 @@ static void act_suggestions(world *self) {
 }
 
 static void act_next_edit(world *self) {
-    const uint32_t kind = take(self) % 4U;
+    const uint32_t kind = take(self) % 8U;
     if (kind <= 1) {
         const blk_suggestion one = take_suggestion(self);
         (void)blk_next_edit_set(self->next_edit, take(self) % 8U == 0 ? NULL : &one);
@@ -425,6 +453,29 @@ static void act_next_edit(world *self) {
         if (blk_next_edit_rename(self->next_edit, &one, &guess) != BLK_OK) return;
         TEST_CHECK(guess.names_count > 0);
         place_check(self, guess.place);
+    }
+    if (kind == 4) {
+        blk_offer one = {.size = sizeof(one),
+            .flags = take(self) % 16U,
+            .edit = take_suggestion(self),
+            .label = take_place(self)};
+        if (take(self) % 4U == 0) one.edit.id -= 1U; // The same one again.
+        (void)blk_next_edit_offer(self->next_edit, &one);
+    }
+    if (kind == 5) {
+        // As Tab does, and what it says is right.
+        const uint32_t key = blk_next_edit_key(self->next_edit);
+        blk_result done = BLK_OK;
+        if (key == BLK_KEY_JUMP) done = blk_next_edit_jump(self->next_edit);
+        if (key == BLK_KEY_ACCEPT) done = blk_next_edit_accept(self->next_edit, NULL);
+        TEST_CHECK(done != BLK_NOTHING_TO_DO);
+    }
+    if (kind == 6) (void)blk_next_edit_reject(self->next_edit);
+    if (kind == 7) {
+        blk_next_edit_end end = {.size = sizeof(end)};
+        if (blk_next_edit_end_get(self->next_edit, &end) != BLK_OK) return;
+        TEST_CHECK(end.ending <= BLK_END_REJECTED && end.way <= BLK_WAY_LABEL);
+        TEST_CHECK(end.ending != BLK_END_REJECTED || end.way != BLK_WAY_HIDDEN);
     }
 }
 
@@ -714,7 +765,9 @@ static void helpers_open(world *self) {
         .editor = self->editor,
         .pieces_max = 4,
         .text_bytes_max = 128,
-        .lines_max = 8};
+        .lines_max = 8,
+        .boxes_max = SHOWN_MAX,
+        .lines_bytes_max = 96};
     TEST_CHECK(blk_next_edit_create(&next_edit, &self->next_edit) == BLK_OK);
     const blk_formatting_options formatting = {.size = sizeof(formatting),
         .flags = 3,

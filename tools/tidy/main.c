@@ -103,8 +103,8 @@ static uint32_t repository_check(void) {
     size_t end = length;
     static const char *const parts[] = {"cmake/developer.cmake", "cmake/large.cmake",
         "cmake/large_library.cmake", "cmake/lsp.cmake", "cmake/lsp_library.cmake",
-        "cmake/treesitter.cmake", "cmake/web.cmake", "cmake/guide.cmake", "cmake/vim.cmake",
-        "cmake/vim_library.cmake"};
+        "cmake/treesitter.cmake", "cmake/web.cmake", "cmake/guide.cmake", "cmake/together.cmake",
+        "cmake/together_library.cmake", "cmake/vim.cmake", "cmake/vim_library.cmake"};
     for (size_t index = 0; index < sizeof(parts) / sizeof(parts[0]); index += 1) {
         if (end >= sizeof(whole.build)) stop("too long", parts[index]);
         end += file_read(parts[index], &whole.build[end], sizeof(whole.build) - end);

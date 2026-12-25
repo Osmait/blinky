@@ -18,11 +18,22 @@ Versions 0.x may break the API. Each one says how to move to it.
   version, a command, a flag or a value that is not here, a `reserved` that is not zero, and a grammar for another version. An
   app that tries something and goes on without it if it is not there compares with `BLK_UNSUPPORTED`. `BLK_INVALID` is only a
   mistake of the app now.
+- Arabic and Hebrew: with `bidi_bytes_max` a view orders the letters of its rows as Unicode says, and the clicks, the
+  selections, the arrows and the cursor follow them. [The guide](docs/guide/direction.md) says what an app does. Without it
+  nothing changes.
+- **New library**, unstable: `blinky_together`, for several people in one document. It joins what they write, whatever comes
+  late or in another order, with undo of only one's own and the cursors of the others. `docs/guide/together.md` shows it. The
+  core has the door that it uses: `blk_document_author_set` and `BLK_COMMAND_OF_OTHERS`.
 - LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
   with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
   protocol does not have comes to the app.
 - `BLK_DOCUMENT_REFUSES_UNDO`, with `BLK_UNSTABLE`: a document whose undo and redo do nothing, in its editors too, for an app
   that has an undo of its own.
+- `blk_next_edit_show` says how to paint an edit that a source suggests away from the cursor, with the rules of Monaco: its
+  letters in the row, word by word, under the old lines or beside them, and in a small window if it is out of the screen.
+  `blk_next_edit_key` says whether Tab goes there or accepts, `blk_next_edit_reject` is Escape, and `blk_next_edit_end_get`
+  tells how each one ended. All of it is under `BLK_UNSTABLE`. `blk_next_edit_set` refuses the `id` UINT32_MAX, as the header
+  said.
 - `blk_view_widths_set` changes nothing if one letter is wrong or if there is no room for all of them. The ones before it had
   their width.
 - A suggested edit (`blk_next_edit_set`) takes some 22 ms at most, and not 90. In exchange, one where 100 lines change is

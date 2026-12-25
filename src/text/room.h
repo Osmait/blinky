@@ -9,8 +9,9 @@
 
 /// What a command will do, to know what it needs at most.
 typedef struct bk_room {
-    uint32_t text_bytes; // New.
-    uint32_t changes;    // Of the text.
+    uint32_t text_bytes;    // New.
+    uint64_t deleted_bytes; // Only for an author, who may not have them all.
+    uint32_t changes;       // Of the text.
     // How many of them may take out more than one piece, and keep it. Each one needs a tree.
     uint32_t trees;
     // The same if making room moves text, which splits pieces. Less than `trees` is the same as it.

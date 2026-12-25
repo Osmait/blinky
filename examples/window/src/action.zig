@@ -93,6 +93,7 @@ pub const Order = enum {
     close_file,
     go_back,
     vim,
+    guesses,
 };
 
 const of_text = gpuzi.shortcuts(Action, .{

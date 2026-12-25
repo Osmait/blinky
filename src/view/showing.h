@@ -4,6 +4,7 @@
 #pragma once
 
 #include "edit/cursor.h"
+#include "view/row_order.h"
 #include "view/scroll.h"
 
 #include <stdbool.h>
@@ -13,7 +14,8 @@
 typedef struct bk_row_room {
     uint8_t *text;
     uint32_t bytes_max;
-    uint32_t units; // Of a width, in each pixel.
+    uint32_t units;      // Of a width, in each pixel.
+    bk_row_order *order; // Of the rows in two directions, already started. Or NULL.
 } bk_row_room;
 
 typedef struct bk_showing {

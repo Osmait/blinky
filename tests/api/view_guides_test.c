@@ -7,6 +7,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -71,6 +72,41 @@ static void both_kinds(void) {
     world_close();
 }
 
+// Every letter of this text is alone in its run, so a line from right to left is the same one in a
+// mirror, and so are its guides.
+static void lines_from_right_to_left(void) {
+    world_open("x({\n    a;\n    b\n});");
+    view_world_cursor(&self.world, 6);
+    blk_guides guides = asked(ALL);
+    TEST_CHECK(blk_view_guides(self.world.view, &guides) == BLK_OK && guides.guides_count > 3);
+    blk_guide plain[GUIDES_MAX];
+    const uint32_t count = guides.guides_count;
+    for (uint32_t at = 0; at < count; at += 1) {
+        plain[at] = found[at];
+    }
+    blk_view_destroy(self.world.view);
+    blk_view_options options = view_world_options(&self.world);
+    options.bidi_bytes_max = 1000;
+    self.world.settings.direction = BLK_VIEW_FROM_RIGHT;
+    TEST_CHECK(blk_view_create(&options, &self.world.view) == BLK_OK);
+    const uint64_t right = (uint64_t)(self.world.settings.width - self.world.settings.bar_width) *
+                           self.world.settings.units;
+    guides = asked(ALL);
+    TEST_CHECK(blk_view_guides(self.world.view, &guides) == BLK_OK);
+    TEST_CHECK(guides.guides_count == count && guides.has_more == 0 && guides.is_guess == 0);
+    uint32_t across = 0;
+    for (uint32_t at = 0; at < count; at += 1) {
+        const bool is_across = plain[at].kind != BLK_GUIDE_PAIR;
+        TEST_CHECK(found[at].row == plain[at].row && found[at].kind == plain[at].kind);
+        TEST_CHECK(found[at].level == plain[at].level && found[at].width == plain[at].width);
+        // One down is a line, and it is on the side where its column starts.
+        TEST_CHECK(found[at].x + plain[at].x + (is_across ? plain[at].width : 0) == right);
+        if (is_across) across += 1;
+    }
+    TEST_CHECK(across > 0 && across < count);
+    world_close();
+}
+
 static void an_editor_without_them(void) {
     world_open("{\n    a\n}");
     TEST_CHECK(blk_editor_indents_set(self.world.editor, NULL) == BLK_OK);
@@ -101,6 +137,7 @@ static void questions_that_are_wrong(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(both_kinds),
+        TEST_CASE(lines_from_right_to_left),
         TEST_CASE(an_editor_without_them),
         TEST_CASE(questions_that_are_wrong),
     };

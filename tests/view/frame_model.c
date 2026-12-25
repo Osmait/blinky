@@ -37,6 +37,7 @@
 #include "view/model_fonts.h"
 #include "view/projection.h"
 #include "view/row_marks.h"
+#include "view/row_order.h"
 #include "view/row_pieces.h"
 #include "view/scroll.h"
 #include "view/spans.h"
@@ -63,7 +64,7 @@
 #define MODEL_ROWS_MAX 64U
 #define EXACT_BYTES 64U // Of a line with guesses.
 #define MODEL_JOINED_MAX (MODEL_TEXT_MAX + (MODEL_HINTS_MAX * 32U))
-#define MODEL_MEMORY_BYTES (6U << 20U)
+#define MODEL_MEMORY_BYTES (7U << 20U)
 #define MODEL_LETTERS_MAX 700U
 #define NARROW MODEL_NARROW
 // No decoration has these.
@@ -119,6 +120,10 @@ typedef struct model {
     bk_affinity affinity;
     bool is_plain;
     bool has_guesses; // The rows of a long line are not the right ones at once.
+    bool has_order;   // Rows in two directions are ordered.
+    bk_row_order order;
+    bk_row_order slow_order; // `row_order_test` has its own model of it.
+    bk_row_direction direction;
     model_counts *counts;
 } model;
 
@@ -296,6 +301,7 @@ static void row_hints_check(
 // Where all of it ends, letter by letter, unless a hint has a width of its own.
 static void row_width_check(
     const model *self, const bk_frame *frame, const bk_frame_row *row, const bk_view_row *view) {
+    if ((row->flags & BK_FRAME_ROW_IS_ORDERED) != 0) return;
     for (uint32_t index = 0; index < line_now.hints_count; index += 1) {
         if (line_now.hints[index].width > 0) return;
     }
@@ -304,6 +310,51 @@ static void row_width_check(
         row->bytes, view->width_before, &is_rough);
     TEST_CHECK(!is_rough);
     TEST_CHECK(row->width == view->start_width + end);
+}
+
+static bk_row_order_rules order_rules_of(model *self) {
+    return (bk_row_order_rules){.decorations = &self->decorations,
+        .filter = self->options.filter,
+        .colours = self->is_plain ? NULL : &self->colours,
+        .given = {self->has_given[0] ? &self->given[0] : NULL,
+            self->has_given[1] ? &self->given[1] : NULL},
+        .direction = self->direction,
+        .row_bytes_max = self->options.row_bytes_max,
+        .width = (uint64_t)self->screen.width,
+        .is_control_shown = self->options.is_control_shown};
+}
+
+// Where the row is, asked again from nothing.
+static void row_order_check(model *self, const bk_frame_row *row, const bk_frame_memory *memory) {
+    const bool is_ordered = (row->flags & BK_FRAME_ROW_IS_ORDERED) != 0;
+    TEST_CHECK(is_ordered == (memory->order != 0));
+    if (!self->has_order) {
+        TEST_CHECK(!is_ordered);
+        return;
+    }
+    // With few steps, the colours of now may be better than the ones that it had.
+    if (self->options.colour_lines != UINT32_MAX) return;
+    const bk_row_order_rules rules = order_rules_of(self);
+    bk_row_order_start(&self->slow_order, &self->projection, &rules);
+    const bk_view_row view = bk_projection_row(&self->projection, row->row);
+    bool is_rough = false;
+    TEST_CHECK(bk_row_order_open(&self->slow_order, &view, &is_rough) == is_ordered);
+    TEST_CHECK(!is_rough);
+    const bool is_from_right = (row->flags & BK_FRAME_ROW_FROM_RIGHT) != 0;
+    if (!is_ordered) {
+        TEST_CHECK(!is_from_right);
+        return;
+    }
+    TEST_CHECK(bk_row_order_is_from_right(&self->slow_order) == is_from_right);
+    TEST_CHECK(row->start_width == self->slow_order.left);
+    TEST_CHECK(row->width == self->slow_order.right);
+    TEST_CHECK(memory->order == bk_row_order_number(&self->slow_order));
+    model_counts_add(self->counts, "compared: rows in two directions", 1);
+}
+
+static uint64_t row_extent(const bk_frame_row *row) {
+    const bool is_from_right = (row->flags & BK_FRAME_ROW_FROM_RIGHT) != 0;
+    return is_from_right ? row->width - row->start_width : row->width;
 }
 
 // What the layers say of a byte of the text. A letter is not cut: it has what its first byte has.
@@ -338,7 +389,9 @@ static void row_letters_check(
     if (is_cut) TEST_CHECK(row->bytes + 4U > self->options.row_bytes_max);
     TEST_CHECK(memcmp(&frame->text[row->text], &line_now.text[view->joined], row->bytes) == 0);
     TEST_CHECK(view->is_last == ((row->flags & BK_FRAME_ROW_IS_LAST) != 0));
-    TEST_CHECK(row->start_width == view->start_width);
+    if ((row->flags & BK_FRAME_ROW_IS_ORDERED) == 0) {
+        TEST_CHECK(row->start_width == view->start_width);
+    }
     TEST_CHECK(row->width_before == view->width_before);
 
     const bool is_late = (row->flags & BK_FRAME_ROW_IS_LATE) != 0;
@@ -689,6 +742,8 @@ static void screen_check(model *self, const bk_frame *frame, bool is_measured) {
 static void stamps_check(const model *self, const bk_frame *frame) {
     const bk_frame *before = &self->frames.frames[1U - self->frames.current];
     TEST_CHECK(before != frame);
+    const bk_frame_memory *now = self->frames.memory[self->frames.current];
+    const bk_frame_memory *last = self->frames.memory[1U - self->frames.current];
     uint64_t kept = 0;
     for (uint32_t index = 0; index < frame->rows_count; index += 1) {
         const bk_frame_row *row = &frame->rows[index];
@@ -696,6 +751,7 @@ static void stamps_check(const model *self, const bk_frame *frame) {
         for (uint32_t old = 0; old < before->rows_count; old += 1) {
             if (before->rows[old].stamp != row->stamp) continue;
             TEST_CHECK(rows_are_same(frame, row, before, &before->rows[old]));
+            TEST_CHECK(now[index].order == last[old].order);
             kept += 1;
         }
     }
@@ -821,6 +877,7 @@ static bool frame_check(model *self, bool is_measured) {
     while (is_measured && bk_projection_step(&self->projection)) {
         (void)model_fonts_give(&self->projection, self->fonts);
     }
+    const bk_row_order_rules rules = order_rules_of(self);
     const bk_frame_source from = {.scroll = &self->scroll,
         .decorations = &self->decorations,
         .colours = self->is_plain ? NULL : &self->colours,
@@ -830,7 +887,9 @@ static bool frame_check(model *self, bool is_measured) {
         .selections = self->selections,
         .selections_count = self->selections_count,
         .asides = self->asides,
-        .affinity = self->affinity};
+        .affinity = self->affinity,
+        .order = self->has_order ? &self->order : NULL,
+        .order_rules = &rules};
     const bk_frame *frame = frame_next(self, &from);
     if (self->has_brackets && self->pairs.version != self->frames.brackets_version) {
         // Its colours found other brackets, and it says that the next one is needed.
@@ -857,8 +916,9 @@ static bool frame_check(model *self, bool is_measured) {
         row_letters_check(self, frame, row, &view);
         row_brackets_check(self, frame, row, &view);
         row_width_check(self, frame, row, &view);
-        TEST_CHECK(row->width <= frame->widest);
-        is_widest_there = is_widest_there || row->width == frame->widest;
+        row_order_check(self, row, &self->frames.memory[self->frames.current][index]);
+        TEST_CHECK(row_extent(row) <= frame->widest);
+        is_widest_there = is_widest_there || row_extent(row) == frame->widest;
         const bool is_final = view.line == self->lines - 1U && line_now.start == line_now.end;
         TEST_CHECK(is_final == ((row->flags & BK_FRAME_ROW_IS_FINAL) != 0));
         row_hints_check(frame, row, &view);
@@ -914,7 +974,10 @@ static void text_change(model *self, source *from) {
         "\xE4\xBD\xA0\xE5\xA5\xBD", "\r\n", "/* ", " */", "// note", "'text'", "`",
         "\n    a\n    b\n", "const value = call(other, 12);\n", "\x01 \xC2\xA0  ", "{\n", "}", "([",
         ")"};
+    static const char *const turned[] = {"\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D ", "\xD8\xB9\xD8\xB1 12",
+        "'\xD7\x90', '\xD7\x91'", "// \xD7\x90\xD7\x91\xD7\x92\n", "\xD7\x90"};
     const char *word = words[source_take(from, sizeof(words) / sizeof(words[0]))];
+    if (self->has_order && source_take(from, 3) == 0) word = turned[source_take(from, 5)];
     const uint32_t start = letter_take(self, from);
     uint32_t bytes = source_take(from, 6) == 0 ? source_take(from, 300) : source_take(from, 4);
     if (bytes > self->bytes - start) bytes = self->bytes - start;
@@ -1006,14 +1069,17 @@ static void decoration_change(model *self, source *from) {
     }
     self->looks += 1;
     const uint32_t paint = 1U + source_take(from, BK_PAINT_ALL);
-    const uint32_t flags = source_take(from, 2) == 0 ? source_take(from, 32) : 0;
+    uint32_t flags = source_take(from, 2) == 0 ? source_take(from, 32) : 0;
+    if (self->has_order) {
+        const uint32_t side = source_take(from, 6);
+        if (side == 0) flags |= BK_DECORATION_FROM_LEFT;
+        if (side < 3) flags |= side > 0 ? BK_DECORATION_FROM_RIGHT : 0U;
+    }
     const uint32_t order = source_take(from, 5);
     const bk_decoration_options options = {.range = range_take(self, from),
         .marks = source_take(from, BK_MARK_FLAGS + 1U),
-        .decoration = {.look = self->looks,
-            .order = (int32_t)order - 2,
-            .paint = paint,
-            .flags = (uint8_t)flags}};
+        .decoration = {
+            .look = self->looks, .order = (int32_t)order - 2, .paint = paint, .flags = flags}};
     if (action == 1 && self->marks_count > 0) {
         const uint32_t index = source_take(from, self->marks_count);
         bk_decorations_change(&self->decorations, self->marks[index], &options);
@@ -1115,7 +1181,12 @@ static void selections_change(model *self, source *from) {
 
 static void options_change(model *self, source *from) {
     const uint32_t what = source_take(from, 6);
-    if (what == 5) {
+    if (self->has_order && source_take(from, 3) == 0) {
+        const uint32_t direction = source_take(from, 3);
+        self->direction = (bk_row_direction)direction;
+        self->screen.width = 300U + source_take(from, 200);
+        bk_scroll_options_set(&self->scroll, &self->screen);
+    } else if (what == 5) {
         // Other fonts, or none.
         self->fonts = source_take(from, 200);
         bk_widths_clear(&self->widths);
@@ -1283,6 +1354,8 @@ static void model_create(model *self) {
     // One layer has comments of many lines, as the ones of tree-sitter.
     self->given[0] = bk_given_create(&arena, 4U * MODEL_GIVEN_MAX, true);
     self->given[1] = bk_given_create(&arena, 4U * MODEL_GIVEN_MAX, false);
+    self->order = bk_row_order_create(&arena, 10000);
+    self->slow_order = bk_row_order_create(&arena, 10000);
     bk_arena_seal(&arena);
 }
 
@@ -1337,12 +1410,14 @@ static void model_close(model *self) {
     bk_languages_destroy(self->languages);
 }
 
-void frame_model_run(const uint8_t *actions, uint32_t action_bytes, model_counts *counts) {
+static void frame_model_play(
+    const uint8_t *actions, uint32_t action_bytes, bool has_order, model_counts *counts) {
     static model self;
     source from = {.bytes = actions, .count = action_bytes};
     const bool is_wrapping = source_take(&from, 3) > 0;
     model_open(&self, is_wrapping, source_take(&from, 2) == 0);
     self.counts = counts;
+    self.has_order = has_order;
     uint64_t mix = model_check(&self, false);
     while (from.at < action_bytes) {
         model_counts_step(counts);
@@ -1353,4 +1428,12 @@ void frame_model_run(const uint8_t *actions, uint32_t action_bytes, model_counts
         mix = model_check(&self, source_take(&from, 2) == 0);
     }
     model_close(&self);
+}
+
+void frame_model_run(const uint8_t *actions, uint32_t action_bytes, model_counts *counts) {
+    frame_model_play(actions, action_bytes, false, counts);
+}
+
+void frame_model_order_run(const uint8_t *actions, uint32_t action_bytes, model_counts *counts) {
+    frame_model_play(actions, action_bytes, true, counts);
 }

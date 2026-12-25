@@ -105,7 +105,7 @@ export interface MarkOptions {
 export type MarkGrows = "startAfter" | "endAfter" | "collapses";
 export type MarkFlag = 
     | "wholeLine" | "showEmpty" | "movesLetters" | "hideInComment" | "hideInString" | "isProblem"
-    | "isFont" | "keepsLane";
+    | "isFont" | "keepsLane" | "fromLeft" | "fromRight";
 export interface Mark { readonly index: number; readonly age: number }
 
 export interface BlinkyDocument extends BlinkyText {

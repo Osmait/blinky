@@ -35,6 +35,7 @@ static const struct {
     {"large", "base/"},
     {"lsp", "base/"},
     {"treesitter", "base/"},
+    {"together", "base/"},
     {"vim", "base/"},
     {"treesitter", "rules/pattern"}, // For `#match?`. And it reads a text as the core does:
     {"treesitter", "api/convert.h"},

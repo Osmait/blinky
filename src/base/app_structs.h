@@ -19,12 +19,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// STRUCT(name, last field, bytes in 64 bits) for each of them, or WITH_HOLE.
-#define BK_APP_STRUCTS(STRUCT, WITH_HOLE)                                                          \
+/// STRUCT(name, last field, bytes in 64 bits) for each of them, or WITH_HOLE. GROWN has the last
+/// field of now too.
+#define BK_APP_STRUCTS(STRUCT, WITH_HOLE, GROWN)                                                   \
     STRUCT(document_options, reserved, 72)                                                         \
     STRUCT(document_info, reserved_bytes, 32)                                                      \
     STRUCT(command, tag, 24)                                                                       \
     STRUCT(answer, is_almost_full, 24)                                                             \
+    STRUCT(author, undo, 40)                                                                       \
     STRUCT(save, byte, 24)                                                                         \
     STRUCT(search_options, end, 56)                                                                \
     STRUCT(grammar, text_bytes, 32)                                                                \
@@ -46,15 +48,15 @@
     STRUCT(server_tokens, context, 40)                                                             \
     STRUCT(server_change, reserved, 32)                                                            \
     STRUCT(decoration_options, decoration, 48)                                                     \
-    STRUCT(view_settings, break_after, 136)                                                        \
-    STRUCT(view_options, settings, 104)                                                            \
+    GROWN(view_settings, break_after, 136, reserved)                                               \
+    GROWN(view_options, settings, 104, reserved_more)                                              \
     STRUCT(bracket_looks, is_by_kind, 52)                                                          \
     STRUCT(view_info, rows_seen, 56)                                                               \
     STRUCT(guides, is_guess, 40)                                                                   \
     STRUCT(hint, text, 56)                                                                         \
     STRUCT(zone, look, 32)                                                                         \
     STRUCT(view_hit, zone, 48)                                                                     \
-    STRUCT(view_box, row, 24)                                                                      \
+    GROWN(view_box, row, 24, reserved)                                                             \
     STRUCT(reader_page, reserved, 64)                                                              \
     STRUCT(frame, cursors, 120)                                                                    \
     STRUCT(finding_options, looks, 152)                                                            \
@@ -79,8 +81,11 @@
     STRUCT(signatures_state, unit, 48)                                                             \
     STRUCT(suggestions_options, reserved, 64)                                                      \
     STRUCT(suggestions_state, parts, 32)                                                           \
-    STRUCT(next_edit_options, reserved_more, 56)                                                   \
+    STRUCT(next_edit_options, lines_bytes_max, 64)                                                 \
     STRUCT(next_edit_state, is_typed, 24)                                                          \
+    STRUCT(offer, label, 56)                                                                       \
+    WITH_HOLE(next_edit_shown, is_first, 72)                                                       \
+    STRUCT(next_edit_end, reserved, 32)                                                            \
     STRUCT(rename_guess, reserved, 72)                                                             \
     STRUCT(echoes_options, looks, 112)                                                             \
     WITH_HOLE(diff_options, allocator, 40)                                                         \
@@ -96,4 +101,4 @@
     STRUCT(sticky_options, view, 40)
 
 // NOLINTNEXTLINE(bugprone-sizeof-expression): the last field of some is a pointer.
-BK_APP_STRUCTS(BK_APP_STRUCT, BK_APP_STRUCT_WITH_HOLE)
+BK_APP_STRUCTS(BK_APP_STRUCT, BK_APP_STRUCT_WITH_HOLE, BK_APP_STRUCT_GROWN)
