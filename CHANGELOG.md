@@ -70,6 +70,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `BLK_OK` and wrote nothing.
 - In Vim, adding to a register with a capital letter needs room only for what is added, and a delete that has no room changes
   no register.
+- In Vim, `v` before a motion of lines, as in `dv+`, `cvj` and `>vj`, stops at the end of the line before, or takes whole
+  lines if it starts one. It took a line break too many. And `dv)` at the end of the text leaves its last letter.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

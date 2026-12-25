@@ -76,7 +76,6 @@ bk_vim_region bk_vim_region_to(const bk_vim_window *window, bk_vim_operator op, 
         region.is_inclusive = false;
         return region;
     }
-    if (force != 0) return region;
     const bool has_lines = region.end.row > region.start.row;
     if (!region.is_inclusive && !target->is_exact && region.end.column == 0 && has_lines) {
         // It ends in the line before, and takes whole lines if it starts one.
@@ -89,7 +88,8 @@ bk_vim_region bk_vim_region_to(const bk_vim_window *window, bk_vim_operator op, 
         region.is_inclusive = bk_vim_line_size(window, region.end.row) > 0;
         region.end.column = bk_vim_last_column(window, region.end.row);
     }
-    if (op == BK_VIM_OP_DELETE && region.end.row > region.start.row &&
+    // A motion that `v` made of letters does not go to whole lines this way.
+    if (op == BK_VIM_OP_DELETE && force == 0 && region.end.row > region.start.row &&
         regions_ends_line(window, region.end, region.is_inclusive) &&
         regions_starts_line(window, region.start)) {
         region.kind = BK_VIM_LINES;

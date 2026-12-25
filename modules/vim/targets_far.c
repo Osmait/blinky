@@ -107,7 +107,14 @@ bool bk_vim_target_text(
     }
     if (move->motion == BK_VIM_MOTION_SENTENCE || move->motion == BK_VIM_MOTION_SENTENCE_BEFORE) {
         const bool is_forward = move->motion == BK_VIM_MOTION_SENTENCE;
-        return bk_vim_find_sentence(window, &target->place, is_forward, count);
+        if (!bk_vim_find_sentence(window, &target->place, is_forward, count)) return false;
+        const uint32_t size = bk_vim_line_size(window, target->place.row);
+        if (move->op != BK_VIM_OP_NONE && size > 0 && target->place.column == size) {
+            // The end of the text is its last letter, as for `w`: `dv)` leaves it.
+            target->place.column = bk_vim_last_column(window, target->place.row);
+            target->reach = BK_VIM_INCLUSIVE;
+        }
+        return true;
     }
     bk_vim_paragraph paragraph = {
         .count = count, .is_forward = move->motion == BK_VIM_MOTION_PARAGRAPH};
