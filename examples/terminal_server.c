@@ -66,8 +66,12 @@ static _Noreturn void child_run(
     const int null = open("/dev/null", O_WRONLY);
     if (count == 0 || null < 0 || chdir(folder) != 0) _exit(127);
     if (dup2(in[0], 0) < 0 || dup2(out[1], 1) < 0 || dup2(null, 2) < 0) _exit(127);
-    (void)close(in[1]);
-    (void)close(out[0]);
+    // It has its three files, and these are of nobody now. One more end of a pipe that stays open
+    // hides from the other side that this one was closed.
+    const int others[] = {in[0], in[1], out[0], out[1], null};
+    for (uint32_t index = 0; index < sizeof(others) / sizeof(others[0]); index += 1) {
+        if (others[index] > 2) (void)close(others[index]);
+    }
     (void)execvp(arguments[0], arguments);
     (void)!write(told, "", 1);
     _exit(127);
@@ -170,6 +174,11 @@ static bool server_move(server *self) {
     if (pending > 0) {
         const ssize_t sent = write(self->in, bytes, pending);
         if (sent > 0) (void)blk_lsp_sent(self->lsp, (uint32_t)sent);
+        if (sent < 0 && errno != EAGAIN && errno != EINTR) {
+            // It does not read any more. It may still be there, but it is of no use.
+            blk_lsp_lose(self->lsp);
+            return true;
+        }
     }
     const ssize_t got = read(
         self->out, &self->bytes[self->bytes_count], SERVER_BYTES - self->bytes_count);
@@ -223,6 +232,20 @@ void server_wait(const server *self, int milliseconds) {
     (void)poll(files, 2, milliseconds);
 }
 
+// `exit`, which is said after it answered. It may not go in one time.
+static void last_word_say(server *self) {
+    for (uint32_t turn = 0; turn < END_TRIES; turn += 1) {
+        uint32_t pending = 0;
+        const uint8_t *bytes = blk_lsp_pending(self->lsp, &pending);
+        if (pending == 0) return;
+        const ssize_t sent = write(self->in, bytes, pending);
+        if (sent > 0) (void)blk_lsp_sent(self->lsp, (uint32_t)sent);
+        if (sent < 0 && errno != EAGAIN && errno != EINTR) return;
+        struct pollfd file = {.fd = self->in, .events = POLLOUT};
+        if (sent < 0) (void)poll(&file, 1, 20);
+    }
+}
+
 void server_end(server *self) {
     if (self->lsp == NULL) return;
     blk_lsp_event event = {.kind = BLK_LSP_MORE};
@@ -231,22 +254,24 @@ void server_end(server *self) {
             while (server_next(self, &event)) continue;
             if (self->out >= 0) server_wait(self, 20);
         }
-        // Its last word, `exit`, is said after it answered.
-        uint32_t pending = 0;
-        const uint8_t *bytes = blk_lsp_pending(self->lsp, &pending);
-        if (pending > 0) (void)!write(self->in, bytes, pending);
+        last_word_say(self);
     }
     if (self->in >= 0) (void)close(self->in);
     if (self->out >= 0) (void)close(self->out);
+    self->in = -1;
+    self->out = -1;
     if (self->process > 0) {
         pid_t ended = 0;
         for (uint32_t turn = 0; turn < END_TRIES && ended == 0; turn += 1) {
             ended = waitpid(self->process, NULL, WNOHANG);
+            if (ended < 0 && errno == EINTR) ended = 0;
             if (ended == 0) (void)poll(NULL, 0, 20);
         }
         if (ended == 0) {
             (void)kill(self->process, SIGKILL);
-            (void)waitpid(self->process, NULL, 0);
+            do {
+                ended = waitpid(self->process, NULL, 0);
+            } while (ended < 0 && errno == EINTR); // A new size of the screen, for one.
         }
     }
     blk_lsp_destroy(self->lsp);

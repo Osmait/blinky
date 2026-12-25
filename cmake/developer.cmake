@@ -205,7 +205,7 @@ else()
     $<$<PLATFORM_ID:Darwin>:_DARWIN_C_SOURCE>)
   add_executable(pretend_server tests/lsp/pretend_server.c)
   target_link_libraries(pretend_server PRIVATE blinky_warnings)
-  foreach(part editing copying finding growing saving helping)
+  foreach(part editing copying finding growing saving helping serving)
     add_test(NAME example_terminal_${part} COMMAND ${CMAKE_COMMAND}
       -D "PROGRAM=$<TARGET_FILE:blinky_terminal>" -D "SERVER=$<TARGET_FILE:pretend_server>"
       -D "FOLDER=${PROJECT_BINARY_DIR}/example_terminal"

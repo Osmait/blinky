@@ -18,8 +18,8 @@
 typedef struct server {
     blk_lsp *lsp; // NULL without a server.
     pid_t process;
-    int in;  // Where it reads. Nothing here waits for it.
-    int out; // Where it writes.
+    int in;  // Where it reads, or -1. Nothing here waits for it.
+    int out; // Where it writes, or -1.
     bool is_ready;
     // The app gets BLK_LSP_ASKED with BLK_LSP_WORKSPACE_APPLY_EDIT, and replies. Without it the
     // server is told that nothing was edited.

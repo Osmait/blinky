@@ -96,6 +96,8 @@ static void memory_small_pages(void *memory, uint64_t size_bytes) {
 
 static void *memory_take(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
     (void)context;
+    // In 32 bits a document may ask for more than what a size can say.
+    if (size_bytes > SIZE_MAX - alignment_bytes) return NULL;
     const uint64_t rounded = (size_bytes + alignment_bytes - 1U) / alignment_bytes *
                              alignment_bytes;
     void *memory = aligned_alloc((size_t)alignment_bytes, (size_t)rounded);
@@ -114,7 +116,7 @@ static void memory_give(
 static const blk_allocator allocator = {.allocate = memory_take, .release = memory_give};
 
 static void *grow(void *memory, uint64_t size_bytes) {
-    void *grown = realloc(memory, (size_t)size_bytes);
+    void *grown = size_bytes <= SIZE_MAX ? realloc(memory, (size_t)size_bytes) : NULL;
     if (grown == NULL) {
         (void)fprintf(stderr, "blinky_terminal: out of memory\n");
         exit(1);
@@ -459,6 +461,28 @@ static const char *colour_of(const app *self, uint32_t type) {
 }
 
 // Letters ----------------------------------------------------------------------------------------
+
+#define LETTER_WRONG UINT32_MAX
+
+// How many bytes the letter at the start of some bytes has. Zero if its end is not there, and
+// LETTER_WRONG if no letter of UTF-8 is so.
+static uint32_t letter_size(const uint8_t *in, uint64_t count) {
+    const uint8_t first = in[0];
+    if (first < 0x80U) return 1;
+    if (first < 0xC2U || first > 0xF4U) return LETTER_WRONG;
+    const uint32_t size = first >= 0xF0U ? 4 : first >= 0xE0U ? 3 : 2;
+    // The second byte of these four says that it is not written longer than needed, that it is not
+    // half of a pair of UTF-16, and that it is not after the last one that there is.
+    uint8_t least = first == 0xE0U ? 0xA0U : first == 0xF0U ? 0x90U : 0x80U;
+    uint8_t most = first == 0xEDU ? 0x9FU : first == 0xF4U ? 0x8FU : 0xBFU;
+    for (uint32_t at = 1; at < size; at += 1) {
+        if (at >= count) return 0;
+        if (in[at] < least || in[at] > most) return LETTER_WRONG;
+        least = 0x80U;
+        most = 0xBFU;
+    }
+    return size;
+}
 
 // Goes over the characters of some letters, and says how many cells each one adds. What is joined
 // to the one before adds none, which is what most terminals do.
@@ -1821,9 +1845,13 @@ static bool file_replace(const app *self, const char *path, const blk_document_i
     if (is_good && !is_new) is_good = fchmod(file, old.st_mode & 07777U) == 0;
     // Before the name: if the power goes, the name is of the old text or of all the new one.
     while (is_good && fsync(file) != 0) is_good = errno == EINTR;
-    if (close(file) != 0) is_good = false;
+    int error = errno; // What went wrong, before anything else may change it.
+    if (close(file) != 0 && is_good) {
+        error = errno;
+        is_good = false;
+    }
     if (is_good && rename(temporary, path) == 0) return true;
-    const int error = errno;
+    if (is_good) error = errno;
     (void)unlink(temporary);
     errno = error;
     return false;
@@ -2222,13 +2250,12 @@ static void key_alt(app *self, uint8_t letter) {
 // Letters, as many as come in a row.
 static uint64_t key_letters(app *self, const uint8_t *in, uint64_t count, bool is_last) {
     uint64_t size = 0;
-    while (size < count && in[size] >= 0x20U && in[size] != 0x7FU) size += 1;
-    if (!is_last && (in[size - 1U] & 0x80U) != 0) {
-        // The last letter may not be whole.
-        while (size > 0 && (in[size - 1U] & 0xC0U) == 0x80U) size -= 1;
-        if (size > 0 && (in[size - 1U] & 0x80U) != 0) size -= 1;
-        if (size == 0) return 0;
+    while (size < count && in[size] >= 0x20U && in[size] != 0x7FU) {
+        const uint32_t letter = letter_size(&in[size], count - size);
+        if (letter == 0 && !is_last) break; // The rest of it did not come yet.
+        size += letter == 0 || letter == LETTER_WRONG ? 1U : letter;
     }
+    if (size == 0) return 0;
     if (self->find.is_open) {
         find_write(self, in, size);
     } else {
@@ -2301,8 +2328,8 @@ static void signal_resizes(int number) {
     // Whoever was stopped still finds its own `errno`, which POSIX lets a signal read and write.
     // NOLINTNEXTLINE(bugprone-signal-handler,cert-msc54*,cert-sig30*)
     const int error = errno;
-    (void)signal(number, signal_resizes); // Some systems forget it each time.
-    (void)write(resized[1], "", 1);       // If it is full, there is something to read already.
+    (void)number;
+    (void)write(resized[1], "", 1); // If it is full, there is something to read already.
     errno = error;
 }
 
@@ -2317,7 +2344,11 @@ static void signals_take(void) {
         (void)fcntl(resized[index], F_SETFL, O_NONBLOCK);
         (void)fcntl(resized[index], F_SETFD, FD_CLOEXEC); // Not for the language server.
     }
-    (void)signal(SIGWINCH, signal_resizes);
+    // `signal` forgets it each time in some systems, and the next one could come before it is said
+    // again.
+    struct sigaction resizes = {.sa_handler = signal_resizes, .sa_flags = SA_RESTART};
+    (void)sigemptyset(&resizes.sa_mask);
+    (void)sigaction(SIGWINCH, &resizes, NULL);
 }
 
 // Whether the size changed since the last time.
@@ -2329,7 +2360,8 @@ static bool resized_read(void) {
 }
 
 static void terminal_raw(void) {
-    (void)tcgetattr(STDIN_FILENO, &terminal_before);
+    if (tcgetattr(STDIN_FILENO, &terminal_before) != 0)
+        return; // There would be nothing to restore.
     struct termios raw = terminal_before;
     raw.c_iflag &= ~(tcflag_t)(BRKINT | ICRNL | INPCK | ISTRIP | IXON);
     raw.c_oflag &= ~(tcflag_t)OPOST;
@@ -2765,7 +2797,8 @@ int main(int count, char **arguments) {
         // What is left is a sequence that is not whole, or Escape alone if no more comes soon. A
         // paste has an end, however long it takes, and so has a file.
         const bool may_be_whole = self.input_count > 0 && self.is_terminal && !self.is_pasting;
-        if (may_be_whole && !keys_wait(30)) keys(&self, true);
+        const bool is_endless = self.input_count == INPUT_BYTES; // There is no room to read more.
+        if (is_endless || (may_be_whole && !keys_wait(30))) keys(&self, true);
         if (self.is_terminal) draw(&self);
     }
     if (self.is_shown) {

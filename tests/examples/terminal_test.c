@@ -21,6 +21,7 @@
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 #define SHOWN_MAX 1048576U
@@ -175,6 +176,32 @@ static void a_resize_draws_without_a_key(void) {
     TEST_CHECK(WIFEXITED(status));
 }
 
+// A letter of several bytes goes in when it comes, and does not wait for the time of an Escape.
+static void a_letter_of_several_bytes_does_not_wait(void) {
+    int64_t least_us = INT64_MAX;
+    terminal_open();
+    shown_settle();
+    for (uint32_t turn = 0; turn < 20U; turn += 1) {
+        struct timespec start;
+        struct timespec end;
+        shown_forget();
+        TEST_CHECK(clock_gettime(CLOCK_MONOTONIC, &start) == 0);
+        TEST_CHECK(write(self.master, "\xC3\xA9", 2) == 2);
+        TEST_CHECK(shows("\xC3\xA9"));
+        TEST_CHECK(clock_gettime(CLOCK_MONOTONIC, &end) == 0);
+        const int64_t took_us = (end.tv_sec - start.tv_sec) * 1000000 +
+                                (end.tv_nsec - start.tv_nsec) / 1000;
+        if (took_us < least_us) least_us = took_us;
+        (void)shown_read(5); // The rest of what it draws.
+    }
+    // The computer may be busy, but not each time.
+    TEST_CHECK(least_us < 25000);
+    TEST_CHECK(write(self.master, "\x11\x11", 2) == 2);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+}
+
 // What Alt+H says is over the text, and its place is counted from the width of the screen.
 static void a_box_fits_in_any_width(void) {
     command = server;
@@ -225,6 +252,7 @@ int main(int count, char **arguments) {
     static const test_case cases[] = {
         TEST_CASE(quitting_leaves_the_terminal),
         TEST_CASE(a_resize_draws_without_a_key),
+        TEST_CASE(a_letter_of_several_bytes_does_not_wait),
         TEST_CASE(a_box_fits_in_any_width),
         TEST_CASE(a_crash_leaves_the_terminal),
     };

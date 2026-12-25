@@ -2,12 +2,16 @@
 // is an error, and everything is defined in its first line. It says the same always. With `changes`
 // it wants only what changes in the text, and then the client keeps a snapshot. With `long` it has
 // a lot to say of each name, and its proposals bring many other edits. With `large` its proposal
-// brings one of nearly a megabyte, and with `where` it says the address of the file.
+// brings one of nearly a megabyte, and with `where` it says the address of the file. With `deaf` it
+// stops reading once a file is open, and does not end. With `files` it ends if whoever started it
+// left one of its pipes open twice.
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #define BODY_MAX 16777216U
 #define TEXT_MAX 4096U
@@ -263,16 +267,37 @@ static void offers_say(bool wants_changes) {
     answer(offers);
 }
 
+// Whether another number names the input, the output or the errors of this program.
+static bool has_leaks(void) {
+    for (int own = 0; own < 3; own += 1) {
+        struct stat first;
+        if (fstat(own, &first) != 0) return true;
+        for (int file = 3; file < 64; file += 1) {
+            struct stat other;
+            if (fstat(file, &other) != 0) continue;
+            if (other.st_dev == first.st_dev && other.st_ino == first.st_ino) return true;
+        }
+    }
+    return false;
+}
+
 int main(int argc, char **argv) {
     const bool wants_changes = argc > 1 && strcmp(argv[1], "changes") == 0;
     const bool is_long = argc > 1 && strcmp(argv[1], "long") == 0;
     const bool is_large = argc > 1 && strcmp(argv[1], "large") == 0;
     const bool says_where = argc > 1 && strcmp(argv[1], "where") == 0;
+    const bool is_deaf = argc > 1 && strcmp(argv[1], "deaf") == 0;
+    if (argc > 1 && strcmp(argv[1], "files") == 0 && has_leaks()) return 7;
     while (message_read()) {
         if (is_method("initialize")) {
             offers_say(wants_changes);
         } else if (is_method("textDocument/didOpen") || is_method("textDocument/didChange")) {
             problems_say();
+            if (is_deaf) {
+                (void)close(0);
+                (void)sleep(60); // Somebody ends it long before.
+                return 8;
+            }
         } else if (is_method("textDocument/completion")) {
             if (is_long) many_proposals_say();
             if (is_large) large_proposal_say();

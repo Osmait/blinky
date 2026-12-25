@@ -84,6 +84,9 @@ drive(paste.txt "ab\r\ncd\r\n" "${select_all}${escape}[200~one\r\ntwo${escape}[2
 # A key that comes in two parts, as the example reads 64 KiB at once.
 string(REPEAT "y" 65534 many)
 drive(parts.txt "" "${many}y${escape}[Dx${save}${quit}" "${many}xy")
+# A sequence that never ends is not a key, and the ones after it are.
+string(REPEAT "1" 65534 many)
+drive(endless.txt "a" "${escape}[${many}x${save}${quit}" "xa")
 # Letters that come together, with one that has to wait for colours: each one goes in once.
 string(REPEAT "var a = 1;\n" 2000 many)
 drive(together.js "${many}" "${escape}[1;5Fhello(${save}${quit}" "${many}hello()")
@@ -276,6 +279,12 @@ elseif(PART STREQUAL "helping")
   if(NOT result EQUAL 0 OR NOT screen MATCHES "It is in file:///blinky_check_terminal.c\n")
     message(FATAL_ERROR "At the root: the example answered ${result}, and the screen is\n${screen}")
   endif()
+elseif(PART STREQUAL "serving")
+  # A server that does not read any more is lost, also if it does not end. The one that starts has only its own files.
+  set(server --server "${SERVER} deaf")
+  state(help_deaf.txt "a bad b" "x" "${FOLDER}/help_deaf.txt +  1:2  1 problem  The language server ended")
+  set(server --server "${SERVER} files")
+  state(help_files.txt "a bad b" "" "${FOLDER}/help_files.txt    1:1  1 problem")
   # What is long is there whole.
   set(server --server "${SERVER} long")
   string(REPEAT "0" 20480 zeros)
