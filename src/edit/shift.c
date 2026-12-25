@@ -316,10 +316,12 @@ bk_done bk_shift_do(bk_editor *editor, const bk_do *command) {
     const bk_reader reader = bk_document_reader(editor->document);
     bk_reader_seen seen = {.has_line = false};
     bk_counted_lines counted = {.last = {0}};
+    bk_moves_climbs climbs = {.of = {{.from = 0}}};
     const bk_moves moves = {.reader = &reader,
         .tab_size = editor->settings.tab_size,
         .seen = &seen,
-        .counted = &counted};
+        .counted = &counted,
+        .climbs = &climbs};
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);

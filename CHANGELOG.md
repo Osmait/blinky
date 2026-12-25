@@ -24,6 +24,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blk_document_edit_room` promised room next to a snapshot, and then some of the edits could be refused: it did not count the copies of what the snapshot reads.
 - Edits that go on with a long step of undo are fast also after something was undone: 8,000 of them took 1.3 seconds, and take 16 ms.
 - Holding Delete makes one record of undo longer, as Backspace does, and not one more for each letter. With 500 cursors a document had no room for the 16th letter, and with 1,000 the undo lost its first letters.
+- Thousands of cursors on blank lines are fast in a language with rules of indentation: Tab with 8,000 of them in a Ruby file took a minute or more, and takes 0.1 seconds. It is the same for the letter that ends `end`, Enter, and inserting a line.
 - Two threads that find an error at the same time call the handler of `blk_failure_handler_set` once, and not twice.
 - To find a text without looking at its case is up to three times faster. To guess the indentation of a file, and to write a file that was edited much, take a third of the time or less.
 - Down, "add a cursor below" and Tab with thousands of cursors in one long line take milliseconds. With 1,000 cursors in a

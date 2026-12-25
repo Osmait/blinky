@@ -212,7 +212,9 @@ static bk_done typing_enter(bk_editor *editor) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->settings.tab_size > 0);
     const bk_reader reader = bk_document_reader(editor->document);
-    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    bk_moves_climbs climbs = {.of = {{.from = 0}}};
+    const bk_moves moves = {
+        .reader = &reader, .tab_size = editor->settings.tab_size, .climbs = &climbs};
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         bk_typing_enter_one(editor, &moves, bk_cursor_selection(&editor->cursors.cursors[index]));
@@ -463,7 +465,9 @@ static bool typing_auto_indent(bk_editor *editor, bk_name typed, bk_done *done) 
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(typed.size > 0);
     const bk_reader reader = bk_document_reader(editor->document);
-    const bk_moves moves = typing_moves(editor, &reader);
+    bk_moves_climbs climbs = {.of = {{.from = 0}}};
+    bk_moves moves = typing_moves(editor, &reader);
+    moves.climbs = &climbs;
     const bool has_pair = bk_closing_opens_with(editor, typed);
     const bool is_indenting = typing_is_indenting(editor, &moves, typed, has_pair);
     if (editor->ask.has_need) {

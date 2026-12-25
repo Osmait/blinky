@@ -27,6 +27,20 @@ typedef struct bk_moves_blocks {
     bk_moves_block of[2]; // With text, and blank.
 } bk_moves_blocks;
 
+/// Lines that the rules of indentation pass over when they go up looking for the one that decides:
+/// all from `stop` to before `from`. The cursors of a command go over the same ones.
+typedef struct bk_moves_climb {
+    uint32_t from;
+    uint32_t stop; // As `from` for none.
+} bk_moves_climb;
+
+/// One for each thing that those rules look for, which `edit/indent.c` names.
+#define BK_MOVES_CLIMBS 5U
+
+typedef struct bk_moves_climbs {
+    bk_moves_climb of[BK_MOVES_CLIMBS];
+} bk_moves_climbs;
+
 /// What a move reads. Valid as long as its reader.
 typedef struct bk_moves {
     const bk_reader *reader;
@@ -36,6 +50,7 @@ typedef struct bk_moves {
     bk_reader_seen *seen;      // Of this reader and of no other. NULL if nothing is remembered.
     bk_moves_blocks *blocks;   // The same, of the lines of the text. All zeros at the start.
     bk_counted_lines *counted; // The same, of the lines or of the rows.
+    bk_moves_climbs *climbs;   // The same, of the lines of the text, for `edit/indent.h`.
 } bk_moves;
 
 uint32_t bk_moves_line_count(const bk_moves *moves);

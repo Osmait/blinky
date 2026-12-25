@@ -4,9 +4,10 @@
 //
 // First, a letter with the cursors over a text of LINES lines: 1,000 of them, one more, and
 // CURSORS. Then the keys that look at the line of each cursor, with a quarter, a half and all of
-// CURSORS in one line, `[0, 1, 2]`. The time of each one is the least of five. LANGUAGE is `ts` or
-// `json`. One process is one run. Five are needed, pinned to one core, while the computer does
-// nothing else.
+// CURSORS in one line, `[0, 1, 2]`. And Tab on the blank lines of a Ruby file where nothing is
+// indented, with a quarter, a half and all of CURSORS. The time of each one is the least of five.
+// LANGUAGE is `ts` or `json`. One process is one run. Five are needed, pinned to one core, while
+// the computer does nothing else.
 #define BLK_UNSTABLE
 #include "blinky.h"
 
@@ -212,6 +213,35 @@ static void bench_line(
     free(text);
 }
 
+// Each cursor looks up for a line that says how to indent, and there is none.
+static void bench_blank_lines(uint32_t cursors) {
+    static const char line[] = "x = 1\n\n";
+    const size_t line_bytes = sizeof(line) - 1U;
+    char *text = malloc(cursors * line_bytes);
+    TEST_CHECK(text != NULL);
+    TEST_CHECK(cursors <= CURSORS_MAX);
+    for (uint32_t index = 0; index < cursors; index += 1) {
+        memcpy(&text[index * line_bytes], line, line_bytes);
+        const uint64_t at = ((index + UINT64_C(1)) * line_bytes) - 1U;
+        selections[index] = (blk_selection){.anchor = at, .cursor = at};
+    }
+    world self;
+    world_open(&self, blk_grammar_ruby(), text, cursors * line_bytes);
+    double least = -1;
+    for (uint32_t time = 0; time < TIMES; time += 1) {
+        TEST_CHECK(blk_editor_select(self.editor, selections, cursors, NULL) == BLK_OK);
+        least = least_of(least, command_time(&self, BLK_DO_TAB, NULL));
+        command_undo(&self);
+    }
+    char what[96];
+    (void)snprintf(
+        what, sizeof(what), "milliseconds of Tab with %u cursors on blank lines", cursors);
+    const report_about about = {.kind = "ruby", .state = "new"};
+    report_value(&about, what, least);
+    world_close(&self);
+    free(text);
+}
+
 int main(int argc, char **argv) {
     TEST_CHECK(argc == 3 || argc == 4);
     const uint32_t lines = (uint32_t)strtoul(argv[1], NULL, 10);
@@ -227,5 +257,6 @@ int main(int argc, char **argv) {
         bench_line(grammar, &about, cursors / part, false);
         bench_line(grammar, &about, cursors / part, true);
     }
+    for (uint32_t part = 4; part > 0; part /= 2U) bench_blank_lines(cursors / part);
     return 0;
 }

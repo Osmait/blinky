@@ -380,6 +380,7 @@ else()
     tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(lines_test tests/edit/lines_test.c tests/text/app.c tests/text/document_check.c
     tests/text/end_of_line.c tests/base/tree_check.c)
+  blinky_test(climbs_test tests/edit/climbs_test.c tests/text/app.c)
   blinky_test(shift_test tests/edit/shift_test.c tests/text/app.c tests/text/document_check.c
     tests/base/tree_check.c)
   blinky_test(compose_test tests/edit/compose_test.c tests/text/app.c tests/text/document_check.c
@@ -546,6 +547,7 @@ else()
   target_link_libraries(tokens_test PRIVATE blinky_grammars)
   target_link_libraries(colours_test PRIVATE blinky_grammars)
   target_link_libraries(indentation_test PRIVATE blinky_grammars)
+  target_link_libraries(climbs_test PRIVATE blinky_grammars)
   target_link_libraries(comments_test PRIVATE blinky_grammars)
   blinky_test(case_text_test tests/edit/case_text_test.c)
   blinky_test(snippet_test tests/edit/snippet_test.c tests/edit/snippet_room.c

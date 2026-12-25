@@ -575,6 +575,37 @@ static indent_space indent_lead(
     return space;
 }
 
+// What the rules look for when they go up from a line. Each one passes over other lines.
+typedef enum indent_climb {
+    INDENT_CLIMB_EMPTY,  // A line that has any byte: `indent_inherit_of`.
+    INDENT_CLIMB_VALID,  // Neither blank nor ignored: `indent_valid_above`.
+    INDENT_CLIMB_NEXT,   // One that does not only indent the next one: `indent_next_stop`.
+    INDENT_CLIMB_CHANGE, // One that changes the indentation: `indent_up_from`.
+    INDENT_CLIMB_TEXT,   // One with text, as Enter sees it: `indent_good_by_enter`.
+} indent_climb;
+
+// Going up, `line` lines are left to look at. How many are left without the ones that another
+// cursor of the command passed over, and which end at the line that decided. The line of `cut` is
+// not the one of the text, so only the ones above it are known.
+static uint32_t indent_climb_skip(
+    const bk_moves *moves, bk_spot cut, indent_climb climb, uint32_t line) {
+    BK_ASSERT(climb < BK_MOVES_CLIMBS);
+    BK_ASSERT(line <= bk_line_count(moves->reader));
+    if (moves->climbs == NULL || line > cut.line.at) return line;
+    const bk_moves_climb known = moves->climbs->of[climb];
+    return line > known.stop && line <= known.from ? known.stop : line;
+}
+
+// Remembers that nothing was in the way from `from` up to `stop`, both as in `indent_climb_skip`.
+static void indent_climb_keep(
+    const bk_moves *moves, bk_spot cut, indent_climb climb, uint32_t from, uint32_t stop) {
+    BK_ASSERT(climb < BK_MOVES_CLIMBS);
+    BK_ASSERT(stop <= from);
+    if (from > cut.line.at) from = cut.line.at;
+    if (moves->climbs == NULL || stop >= from) return;
+    moves->climbs->of[climb] = (bk_moves_climb){.from = from, .stop = stop};
+}
+
 // `getPrecedingValidLine`: the first line above `below` that is neither blank nor ignored. False if
 // a line is too long. `BK_INDEX_NONE` if there is none.
 static bool indent_valid_above(
@@ -582,7 +613,10 @@ static bool indent_valid_above(
     BK_ASSERT(below <= bk_line_count(moves->reader));
     BK_ASSERT(found != NULL);
     *found = BK_INDEX_NONE;
-    for (uint32_t line = below; line > 0; line -= 1) {
+    uint32_t line = below;
+    for (; line > 0; line -= 1) {
+        line = indent_climb_skip(moves, cut, INDENT_CLIMB_VALID, line);
+        if (line == 0) break;
         bk_name text;
         if (!indent_text_of(editor, moves, cut, line - 1U, &text)) return false;
         // Monaco reads the text of a line as it is, but the one that is cut as it is processed.
@@ -592,8 +626,9 @@ static bool indent_valid_above(
         const bool is_ignored = (indent_rules_of(editor, text) & BK_LINE_INDENTS_NEVER) != 0;
         if (is_ignored || is_blank) continue;
         *found = line - 1U;
-        return true;
+        break;
     }
+    indent_climb_keep(moves, cut, INDENT_CLIMB_VALID, below, line);
     return true;
 }
 
@@ -604,14 +639,16 @@ static bool indent_next_stop(
     bk_editor *editor, const bk_moves *moves, bk_spot cut, uint32_t from, uint32_t *stop) {
     BK_ASSERT(from <= bk_line_count(moves->reader));
     BK_ASSERT(stop != NULL);
-    *stop = 0;
-    for (uint32_t line = from; line > 0; line -= 1) {
+    uint32_t line = from;
+    for (; line > 0; line -= 1) {
+        line = indent_climb_skip(moves, cut, INDENT_CLIMB_NEXT, line);
+        if (line == 0) break;
         uint32_t indents = 0;
         if (!bk_indent_rules_at(editor, moves, cut, line - 1U, &indents)) return false;
-        if ((indents & BK_LINE_INDENTS_NEXT) != 0) continue;
-        *stop = line;
-        break;
+        if ((indents & BK_LINE_INDENTS_NEXT) == 0) break;
     }
+    *stop = line;
+    indent_climb_keep(moves, cut, INDENT_CLIMB_NEXT, from, line);
     return true;
 }
 
@@ -637,9 +674,14 @@ static bool indent_up_from(bk_editor *editor, const bk_moves *moves, bk_spot cut
     indent_inherit *inherit) {
     BK_ASSERT(found < bk_line_count(moves->reader));
     BK_ASSERT(inherit != NULL);
+    const uint32_t changes = BK_LINE_INDENTS_MORE | BK_LINE_INDENTS_NEXT | BK_LINE_INDENTS_LESS;
     for (uint32_t line = found + 1U; line > 0; line -= 1) {
+        line = indent_climb_skip(moves, cut, INDENT_CLIMB_CHANGE, line);
+        if (line == 0) break;
         uint32_t indents = 0;
         if (!bk_indent_rules_at(editor, moves, cut, line - 1U, &indents)) return false;
+        if ((indents & changes) == 0) continue;
+        indent_climb_keep(moves, cut, INDENT_CLIMB_CHANGE, found + 1U, line);
         if ((indents & BK_LINE_INDENTS_MORE) != 0) {
             *inherit = (indent_inherit){.has_one = true,
                 .is_more = true,
@@ -654,13 +696,12 @@ static bool indent_up_from(bk_editor *editor, const bk_moves *moves, bk_spot cut
                 .has_one = true, .space = indent_lead(editor, moves, cut, stop), .line = stop};
             return true;
         }
-        if ((indents & BK_LINE_INDENTS_LESS) != 0) {
-            *inherit = (indent_inherit){.has_one = true,
-                .space = indent_lead(editor, moves, cut, line - 1U),
-                .line = line - 1U};
-            return true;
-        }
+        *inherit = (indent_inherit){.has_one = true,
+            .space = indent_lead(editor, moves, cut, line - 1U),
+            .line = line - 1U};
+        return true;
     }
+    indent_climb_keep(moves, cut, INDENT_CLIMB_CHANGE, found + 1U, 0);
     *inherit = (indent_inherit){
         .has_one = true, .space = indent_lead(editor, moves, cut, 0), .line = 0};
     return true;
@@ -702,17 +743,22 @@ static bool indent_inherit_of(bk_editor *editor, const bk_moves *moves, bk_spot 
     bool honors, indent_inherit *inherit) {
     BK_ASSERT(line <= bk_line_count(moves->reader));
     BK_ASSERT(editor->language != BK_INDEX_NONE);
+    BK_ASSERT(moves->climbs == NULL || editor->indent_view == NULL); // They are of the text.
     *inherit = (indent_inherit){.has_one = true, .space = {.shown = 0}, .line = BK_INDEX_NONE};
     if (line == 0) return true;
-    for (uint32_t above = line; above > 0; above -= 1) {
+    uint32_t above = line;
+    for (; above > 0; above -= 1) {
+        above = indent_climb_skip(moves, cut, INDENT_CLIMB_EMPTY, above);
+        if (above == 0) break;
         uint32_t bytes = above - 1U == cut.line.at
                              ? cut.column
                              : bk_moves_line_bytes(
                                    moves, indent_source(editor, (bk_line){above - 1U}));
         if (indent_is_given(editor, (bk_line){above - 1U})) bytes = editor->indent_view->text.size;
         if (bytes != 0) break;
-        if (above == 1) return true;
     }
+    indent_climb_keep(moves, cut, INDENT_CLIMB_EMPTY, line, above);
+    if (above == 0) return true;
     uint32_t found = BK_INDEX_NONE;
     if (!indent_valid_above(editor, moves, cut, line, &found)) return false;
     if (found == BK_INDEX_NONE) {
@@ -1120,9 +1166,12 @@ static bool indent_good_by_enter(
     BK_ASSERT(line.at < bk_line_count(moves->reader));
     BK_ASSERT(editor->language != BK_INDEX_NONE);
     uint32_t above = line.at;
-    while (above > 0 && bk_moves_first_text(moves, (bk_line){above - 1U}) == UINT32_MAX) {
-        above -= 1;
+    for (; above > 0; above -= 1) {
+        above = indent_climb_skip(moves, BK_INDENT_NO_CUT, INDENT_CLIMB_TEXT, above);
+        if (above == 0) break;
+        if (bk_moves_first_text(moves, (bk_line){above - 1U}) != UINT32_MAX) break;
     }
+    indent_climb_keep(moves, BK_INDENT_NO_CUT, INDENT_CLIMB_TEXT, line.at, above);
     if (above == 0) return false;
     const bk_line last = {above - 1U};
     const bk_spot end = {last, bk_moves_line_bytes(moves, last)};

@@ -153,6 +153,11 @@ as the regular expression of `getBracketRegExp` finds them, go from its strings,
 `'{'` opens no block. A line without any bracket is the same after that, so its tokens are not asked for: typing in a line
 without brackets needs none.
 
+Those rules go up from a line to the one that decides, and in a file where nothing is indented that is the first one. The
+text does not change while a command looks at its cursors, so it remembers the lines that say nothing, 40 bytes on the
+stack, and each cursor reads only the ones after the cursor above it. Without that, Tab with 8,000 cursors on blank lines
+of Ruby took 85 seconds, and now 0.12.
+
 Text typed on the keyboard is one command for each letter, as in Monaco. When a letter needs tokens, or
 does not fit, the letters before it went in, and the answer says how many bytes; the app gives the tokens and types the
 rest.

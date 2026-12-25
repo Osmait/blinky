@@ -1115,9 +1115,13 @@ static bk_done lines_delete_lines(bk_editor *editor, const bk_moves *moves) {
 // Inserting lines --------------------------------------------------------------------------------
 
 // `lineInsertBefore` and `lineInsertAfter`: Enter at the end of the line above, or of this one.
-static bk_done lines_insert(bk_editor *editor, const bk_moves *moves, bool is_after) {
+static bk_done lines_insert(bk_editor *editor, const bk_moves *of_text, bool is_after) {
     BK_ASSERT(editor->cursors.count > 0);
-    BK_ASSERT(moves->reader != NULL);
+    BK_ASSERT(of_text->reader != NULL);
+    bk_moves_climbs climbs = {.of = {{.from = 0}}};
+    bk_moves with = *of_text;
+    with.climbs = &climbs;
+    const bk_moves *moves = &with;
     lines_commands_start(editor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const uint32_t line = lines_cursor(editor, index).place.line.at;
@@ -1135,12 +1139,15 @@ static bk_done lines_insert(bk_editor *editor, const bk_moves *moves, bool is_af
 }
 
 // `EnterOperation.lineBreakInsert`: Enter, and each cursor stays where its selection started.
-static bk_done lines_break(bk_editor *editor, const bk_moves *moves) {
+static bk_done lines_break(bk_editor *editor, const bk_moves *of_text) {
     BK_ASSERT(editor->cursors.count > 0);
-    BK_ASSERT(moves->reader != NULL);
+    BK_ASSERT(of_text->reader != NULL);
+    bk_moves_climbs climbs = {.of = {{.from = 0}}};
+    bk_moves moves = *of_text;
+    moves.climbs = &climbs;
     lines_commands_start(editor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        bk_typing_enter_one(editor, moves, lines_cursor(editor, index));
+        bk_typing_enter_one(editor, &moves, lines_cursor(editor, index));
         bk_executor_keep_place(&editor->executor);
     }
     return lines_commands_end(editor, false);
