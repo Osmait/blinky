@@ -10,7 +10,7 @@ import { BlinkyError, Memory } from "./memory.js";
 export { BlinkyError };
 
 const UNITS = 1024; // Parts of a pixel, as many as there may be.
-const REST_LINES = 200;
+const REST_LINES = 50; // Of each step: one of 256 bytes or less counts one.
 const FIND_WAIT_MS = 50;
 
 // What the layer in C paints by itself (`WEB_LOOK_...` in `web.h`), by its number.

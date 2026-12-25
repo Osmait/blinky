@@ -652,6 +652,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   does. Formatting a file of 260 KB four times forgot what a person had typed before.
 - In a web page, `cursors: 40000` is enough for 40,000 cursors. An editor still stopped at 10,000, and `select` said `ok`.
 - In a web page, an editor of a Makefile or of a file of Go without any indentation yet starts with tabs.
+- In a web page, `rest` with long lines ends closer to the milliseconds that it is given: with lines of 5,000 bytes the
+  longest call took 48 ms, and takes 14.
 
 ## 0.8: language servers
 
