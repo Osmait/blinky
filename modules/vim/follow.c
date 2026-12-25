@@ -129,7 +129,10 @@ static void follow_text(bk_vim_window *window) {
         &window->insert.start_first, &window->insert.block_origin, &window->line.origin,
         &window->confirm.origin, &window->confirm.last};
     for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
-        *places[index] = follow_place(document, 0, *places[index], false);
+        // The first two are letters of the area in Visual mode, and what goes before them is not in
+        // it.
+        const bool goes_after = index < 2 && bk_vim_is_visual(window->mode);
+        *places[index] = follow_place(document, 0, *places[index], goes_after);
     }
     follow_replaced(window);
     follow_forget(window);
@@ -236,14 +239,56 @@ static void follow_frames(const bk_vim_window *window, bool knows_all) {
     }
 }
 
-void bk_vim_follow_others(bk_vim_window *window) {
+/// Whether the selection is the one that the window shows, which went with the text to some side.
+static bool follow_is_shown(const bk_vim_window *window, const bk_vim_sides *sides,
+    const blk_selection *main, uint32_t count) {
+    bool is_same = false;
+    BK_ASSERT(count > 0);
+    BK_ASSERT(sides->anchor[0] <= sides->anchor[1]);
+    for (uint32_t side = 0; side < 2 && !is_same; side += 1) {
+        is_same = count == window->selected_count && main->anchor == sides->anchor[side] &&
+                  main->cursor == sides->cursor[side];
+    }
+    return is_same;
+}
+
+void bk_vim_follow_editor(bk_vim_window *window, const bk_vim_sides *sides) {
+    blk_selection main = {0};
+    const uint32_t count = blk_editor_selections(window->editor, &main, 1);
+    const bool is_shown = follow_is_shown(window, sides, &main, count);
+    BK_ASSERT(count > 0);
+    window->selected_anchor = is_shown ? (uint32_t)main.anchor : sides->anchor[0];
+    window->selected_cursor = is_shown ? (uint32_t)main.cursor : sides->cursor[0];
+    if (!is_shown || !sides->is_cursor || bk_vim_is_visual(window->mode)) return;
+    window->cursor = (uint32_t)main.cursor;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+}
+
+/// The two sides of the selection after the last changes of the document.
+static bk_vim_sides follow_sides(const bk_vim_window *window) {
+    const blk_document *document = window->buffer->document;
+    const uint32_t anchor = window->selected_anchor;
+    const uint32_t cursor = window->selected_cursor;
+    BK_ASSERT(window->selected_count > 0);
+    BK_ASSERT(document != NULL);
+    return (bk_vim_sides){.anchor = {follow_place(document, 0, anchor, false),
+                              follow_place(document, 0, anchor, true)},
+        .cursor = {follow_place(document, 0, cursor, false),
+            follow_place(document, 0, cursor, true)},
+        .is_cursor = window->cursor == cursor};
+}
+
+void bk_vim_follow_others(bk_vim_window *window, uint64_t before) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {
         bk_vim_window *other = &vim->windows[index];
         if (other == window || other->buffer != window->buffer) continue;
+        if (other->version != before) continue; // Its next key sees that the text is another one.
+        const bk_vim_sides sides = follow_sides(other);
         follow_text(other);
+        bk_vim_follow_editor(other, &sides);
         other->version = window->version;
     }
     for (uint32_t index = 0; index < vim->frames_count; index += 1) {
@@ -340,24 +385,15 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
     if (told.has_edits) {
         const bool knows_all = blk_document_changes_since(document) == window->version;
         if (knows_all) {
-            // The editor moves its selection with the text, to one side or to the other.
-            is_same = false;
-            for (uint32_t side = 0; side < 2 && !is_same; side += 1) {
-                const bool goes_after = side == 1;
-                is_same = count == window->selected_count &&
-                          main.anchor ==
-                              follow_place(document, 0, window->selected_anchor, goes_after) &&
-                          main.cursor ==
-                              follow_place(document, 0, window->selected_cursor, goes_after);
-            }
+            const bk_vim_sides sides = follow_sides(window);
+            is_same = follow_is_shown(window, &sides, &main, count);
             const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-            const bool is_shown = window->cursor == window->selected_cursor;
             if (inserts && window->vim->is_repeat_recording) {
                 follow_record(window, (uint32_t)main.cursor);
             }
             follow_text(window);
             // The editor knows on which side of a text that is written there it is.
-            if (inserts && is_shown) window->cursor = (uint32_t)main.cursor;
+            if (inserts && sides.is_cursor) window->cursor = (uint32_t)main.cursor;
         } else {
             is_same = false; // Also with the same numbers, it is another place.
             follow_lost(window, (uint32_t)main.cursor);

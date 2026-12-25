@@ -210,6 +210,55 @@ static void random_command(vim_world *world) {
     TEST_CHECK(vim_world_state(world).mode == BLK_VIM_COMMAND_LINE);
 }
 
+/// Puts two marks of the document where the cursor is, before the window is left.
+static void random_marks_put(vim_world *world) {
+    static const uint32_t sides[] = {BLK_SIDE_BEFORE, BLK_SIDE_AFTER};
+    const blk_vim_state state = vim_world_state(world);
+    if (state.mode != BLK_VIM_NORMAL || state.keys.text_bytes > 0) return;
+    for (uint32_t index = 0; index < 2; index += 1) {
+        const blk_result added = blk_anchor_add(
+            world->document, state.cursor, sides[index], &world->marks[index]);
+        TEST_CHECK(added == BLK_OK || (added == BLK_LIMIT_REACHED && index == 0));
+        if (added != BLK_OK) return;
+    }
+    world->has_marks = true;
+}
+
+/// Takes them away and answers where they are.
+static void random_marks_take(vim_world *world, uint64_t places[2]) {
+    for (uint32_t index = 0; index < 2; index += 1) {
+        TEST_CHECK(
+            blk_anchor_place(world->document, world->marks[index], &places[index]) == BLK_OK);
+        TEST_CHECK(blk_anchor_remove(world->document, world->marks[index]) == BLK_OK);
+    }
+    world->has_marks = false;
+}
+
+/// To the other window. Its cursor went with the text, whoever changed it and as many times as it
+/// was, or to the last letter if the line ends there now.
+static void random_go(vim_world *world) {
+    static char text[TEXT_MAX * 2U];
+    uint64_t places[2] = {0};
+    const bool had_marks = world->has_marks;
+    if (had_marks) random_marks_take(world, places);
+    random_marks_put(world);
+    vim_world_go(world);
+    const uint32_t window = world->window;
+    (void)random_type(world, "<Ignore>");
+    if (!had_marks || world->window != window) return;
+    const uint64_t cursor = vim_world_state(world).cursor;
+    const uint32_t size = vim_world_text(world, text, sizeof(text));
+    bool is_there = false;
+    for (uint32_t index = 0; index < 2; index += 1) {
+        const uint64_t place = places[index];
+        const bool is_end = place == size || text[place] == '\n';
+        const bool is_last = is_end && cursor < place &&
+                             memchr(text + cursor, '\n', place - cursor) == NULL;
+        is_there = is_there || cursor == place || is_last;
+    }
+    TEST_CHECK(is_there);
+}
+
 static void random_app(vim_world *world, uint32_t what) {
     world->time += 10;
     if (what == 0) {
@@ -227,9 +276,7 @@ static void random_app(vim_world *world, uint32_t what) {
     } else if (what == 8) {
         random_command(world);
     } else {
-        vim_world_go(world);
-        // What the text did since its last key is known with the next one.
-        (void)random_type(world, "<Ignore>");
+        random_go(world);
     }
     random_answers(world);
 }

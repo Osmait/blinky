@@ -16,8 +16,21 @@ typedef struct bk_vim_told {
 /// Before a key: the text and the selection may be others.
 void bk_vim_follow(bk_vim_window *window, bk_vim_told told);
 
-/// After an undo or a redo in a window: the other ones of its document go with the text.
-void bk_vim_follow_others(bk_vim_window *window);
+/// After an undo or a redo in a window: the other ones of its document go with the text, if they
+/// had seen the one of `before`.
+void bk_vim_follow_others(bk_vim_window *window, uint64_t before);
+
+/// Where the selection that a window shows is after an edit: before what was written there, or
+/// after it.
+typedef struct bk_vim_sides {
+    uint32_t anchor[2];
+    uint32_t cursor[2];
+    bool is_cursor; // The one of the window was the one of the editor.
+} bk_vim_sides;
+
+/// After an edit of another window. The editor chose a side for its selection, and the cursor goes
+/// there. If it is in no side, the app selected something, and the next key sees it.
+void bk_vim_follow_editor(bk_vim_window *window, const bk_vim_sides *sides);
 
 /// After the keys: the editor shows the cursor or the area.
 void bk_vim_show(bk_vim_window *window);

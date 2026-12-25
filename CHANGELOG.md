@@ -386,6 +386,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   one copy. They wrote all of them, and took older steps of undo away if they did not fit.
 - `:g` and `:%normal` go to the right lines if the app changes the text before it answers an action that waits. After more than
   one edit nobody knows where the lines are, and the command stops with a message.
+- With a document in two windows of `blinky_vim`, a window goes with all the edits since its last key, of the app and of the
+  other window. If one took back what the other did, the next command worked on another line. An insert, or lines that are
+  selected, go on after an edit in the other window.
 
 ## 0.8: language servers
 

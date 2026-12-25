@@ -5,6 +5,7 @@
 
 #include "blinky.h"
 #include "blinky_vim.h"
+#include "vim/follow.h"
 #include "vim/insert_parts.h"
 #include "vim/lines.h"
 #include "vim/room.h"
@@ -192,10 +193,20 @@ static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
     uint32_t *const places[] = {&other->cursor, &other->anchor, &other->insert.start,
         &other->insert.start_first, &other->insert.block_origin, &other->line.origin,
         &other->confirm.origin, &other->confirm.last};
+    const uint32_t anchor = other->selected_anchor;
+    const uint32_t cursor = other->selected_cursor;
+    const bk_vim_sides sides = {
+        .anchor = {bk_vim_edits_move(edits, anchor, false), bk_vim_edits_move(edits, anchor, true)},
+        .cursor = {bk_vim_edits_move(edits, cursor, false), bk_vim_edits_move(edits, cursor, true)},
+        .is_cursor = other->cursor == cursor};
     BK_ASSERT(edits->count > 0);
     for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
-        *places[index] = bk_vim_edits_move(edits, *places[index], false);
+        // The first two are letters of the area in Visual mode, and what goes before them is not in
+        // it.
+        const bool goes_after = index < 2 && bk_vim_is_visual(other->mode);
+        *places[index] = bk_vim_edits_move(edits, *places[index], goes_after);
     }
+    bk_vim_follow_editor(other, &sides);
     edits_move_replaced(&other->insert, edits);
     other->insert.indent_row = BK_VIM_NOWHERE;
     if (vim->block_window == other->id) { // It goes on only where its cursor is.
@@ -208,8 +219,9 @@ static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
     BK_ASSERT(!vim->scratch.is_full);
 }
 
-/// The other windows of the same document, and the commands that go line by line.
-static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits) {
+/// The other windows of the same document, and the commands that go line by line. A window that did
+/// not see the text of `before` stays: its next key sees that the text is another one.
+static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits, uint64_t before) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     for (uint32_t index = 0; index < vim->frames_count; index += 1) {
@@ -221,6 +233,7 @@ static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits) 
         bk_vim_window *other = &vim->windows[index];
         if (other == window || other->buffer != window->buffer) continue;
         BK_ASSERT(other->vim == vim);
+        if (other->version != before) continue;
         edits_move_window(other, edits);
         other->version = window->version;
     }
@@ -252,7 +265,8 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
     bk_vim_change_begin(window);
     BK_ASSERT(window->change_depth > 0);
     // Between two keys of an insert somebody else may have changed the text: that is another step.
-    if (window->version != bk_vim_version(window)) bk_vim_change_again(window);
+    const uint64_t before = bk_vim_version(window);
+    if (window->version != before) bk_vim_change_again(window);
     if (!bk_vim_edits_fit(window, edits)) {
         bk_vim_change_end(window);
         return false;
@@ -270,7 +284,7 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
                 (bk_vim_undo_cursor){.tag = window->change_tag, .cursor = window->change_cursor};
         }
         window->change_has_edits = true;
-        edits_move_others(window, edits);
+        edits_move_others(window, edits, before);
     }
     BK_ASSERT(done == BLK_OK || vim->scratch.is_full);
     bk_vim_change_end(window);

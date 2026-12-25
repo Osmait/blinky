@@ -493,6 +493,48 @@ static void a_global_goes_once_to_each_line_that_is_left(void) {
     }
 }
 
+/// A window that did not see an edit of the app still does not after an edit of the other window.
+static void a_window_sees_all_the_edits_since_its_last_key(void) {
+    static const char *const others[] = {"u", "ggdd", "x", "ggddu", "<C-r>"};
+    static const char *const texts[] = {"one\ntwo\ntree\nfour", "one\ntwo\ntree\nfour",
+        "se x\none\ntwo\ntree\nfour", "use x\none\ntwo\ntree\nfour", "use x\none\ntwo\ntree\nfour"};
+    for (uint32_t index = 0; index < 5; index += 1) {
+        vim_world world;
+        open_text(&world, "one\ntwo\nthree\nfour");
+        vim_world_split(&world);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, "3Gl") == BLK_OK);
+        vim_world_edit(&world, 0, 0, "use x\n");
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, others[index]) == BLK_OK);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+        vim_world_check(&world, texts[index], vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// An insert, or an area, of a window goes on after an edit in the other one.
+static void an_edit_of_another_window_is_not_a_click(void) {
+    vim_world world;
+    open_text(&world, "one\ntwo\nthree");
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "j2ihel") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "Onew<Esc>") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "lo<Esc>") == BLK_OK);
+    vim_world_check(&world, "new\none\nhellohellotwo\nthree", 17); // A click forgets the count.
+    TEST_CHECK(vim_world_keys(&world, "ggjVj") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "jOmore<Esc>") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_VISUAL_LINE);
+    TEST_CHECK(vim_world_keys(&world, "d") == BLK_OK);
+    vim_world_check(&world, "new\nmore\nthree", 13);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -508,6 +550,8 @@ int main(void) {
         TEST_CASE(a_bracket_of_the_app_does_not_end_the_insert),
         TEST_CASE(only_escape_does_the_count),
         TEST_CASE(a_global_goes_to_its_lines_after_an_edit_of_the_app),
-        TEST_CASE(a_global_goes_once_to_each_line_that_is_left)};
+        TEST_CASE(a_global_goes_once_to_each_line_that_is_left),
+        TEST_CASE(a_window_sees_all_the_edits_since_its_last_key),
+        TEST_CASE(an_edit_of_another_window_is_not_a_click)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

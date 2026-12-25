@@ -107,6 +107,7 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
         if (room == BK_VIM_UNDO_WAITS) return false;
         (void)bk_vim_want(window); // The one of the cursor where it is now.
         blk_answer answer = {.size = sizeof(answer)};
+        const uint64_t before = bk_vim_version(window);
         const blk_result done = is_redo ? blk_document_redo(document, &answer)
                                         : blk_document_undo(document, &answer);
         if (done != BLK_OK && done != BLK_NOTHING_TO_DO) {
@@ -122,7 +123,7 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
         undo_cursor(window, bk_vim_undo_cursor_of(window, answer.tag), is_redo);
         bk_vim_room_said(window, done, &answer);
         window->version = bk_vim_version(window);
-        bk_vim_follow_others(window);
+        bk_vim_follow_others(window, before);
         // What a line of commands does after it is another step.
         if (window->change_depth > 0) bk_vim_change_again(window);
     }

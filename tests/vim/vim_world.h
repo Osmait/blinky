@@ -23,6 +23,8 @@ typedef struct vim_world {
     uint32_t window;
     blk_editor *other;     // Of the second window. NULL if there is none.
     uint32_t other_window; // With the other one, `window` says which of both gets the keys.
+    blk_anchor marks[2];   // Of a test: where the cursor of the other window has to be.
+    bool has_marks;
     uint64_t time;
     bool gives_room;      // Each request of room has its answer at once.
     uint32_t rooms_given; // How many there were.
