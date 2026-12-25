@@ -45,7 +45,8 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
     room->is_repeat_recording = vim->is_repeat_recording;
     room->clipboard_is_fresh = vim->clipboard_is_fresh;
     room->block_window = vim->block_window;
-    room->is_last = room->is_last_next;
+    // What the app said is for all of the command, and it is not done while there are frames.
+    room->is_last = room->is_last_next || (room->is_last && vim->frames_count > 0);
     room->is_last_next = false;
     room->jumps.is_kept = false;
     room->is_asked = false;

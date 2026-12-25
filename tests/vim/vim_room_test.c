@@ -249,6 +249,51 @@ static void without_more_room_it_says_so(void) {
 }
 
 /// Memory does not help here, and the message is another one.
+/// The app has no more, and it is asked once for all of the command.
+static void a_command_asks_no_more_after_a_refusal(void) {
+    static const char *const keys[] = {
+        "900oone two<Esc>", ":%normal! A and more<CR>", ":g/one/s/one/one two three/<CR>"};
+    const blk_vim_reply reply = {.size = sizeof(reply), .is_failed = 1};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, lines_make(), 0, lines_room(4096));
+        (void)vim_world_keys(&world, keys[index]);
+        uint32_t asked = 0;
+        while ((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) != 0) {
+            const uint32_t number = room_asked(&world).request_number;
+            (void)blk_vim_answer(world.vim, number, &reply, 5000);
+            asked += 1;
+        }
+        if (asked != 1) (void)fprintf(stderr, "%s: asked %u times\n", keys[index], asked);
+        TEST_CHECK(asked == 1);
+        // The next command asks again: the app may have found more.
+        (void)vim_world_keys(&world, "<Esc>:1<CR>yG");
+        (void)vim_world_keys(&world, "p");
+        TEST_CHECK((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) != 0);
+        vim_world_close(&world);
+    }
+}
+
+/// It ends when the document is full, whatever its count says.
+static void a_count_without_end_ends(void) {
+    static const char *const keys[] = {
+        "99999999999oa<Esc>", "99999999999ia<Esc>", "yy99999999999p", "x99999999999."};
+    const blk_vim_reply reply = {.size = sizeof(reply), .is_failed = 1};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, lines_make(), 0, lines_room(4096));
+        (void)vim_world_keys(&world, keys[index]);
+        while ((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) != 0) {
+            const uint32_t number = room_asked(&world).request_number;
+            (void)blk_vim_answer(world.vim, number, &reply, 5000);
+        }
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        static char now[NOW_BYTES];
+        TEST_CHECK(vim_world_text(&world, now, sizeof(now)) <= lines_bytes + 4096U);
+        vim_world_close(&world);
+    }
+}
+
 static void too_many_edits_for_one_step_are_told_apart(void) {
     vim_world world;
     static char many[2001];
@@ -420,6 +465,7 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
         TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(a_guess_refuses_nothing),
         TEST_CASE(the_keys_after_it_wait), TEST_CASE(without_more_room_it_says_so),
+        TEST_CASE(a_command_asks_no_more_after_a_refusal), TEST_CASE(a_count_without_end_ends),
         TEST_CASE(too_many_edits_for_one_step_are_told_apart),
         TEST_CASE(typing_goes_on_when_its_step_is_full),
         TEST_CASE(a_long_step_stops_and_is_undone_whole),

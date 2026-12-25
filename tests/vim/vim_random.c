@@ -23,6 +23,9 @@
 #define UNDO_MAX 20000U
 // The least room of one key that there is, and lines around it: some fit once, and some never.
 #define STARVED_WORK_BYTES (1U << 16U)
+#define STARVED_DOCUMENT_BYTES (1U << 18U) // A count of eleven digits fills it, a line at a time.
+#define COUNT_DIGITS_MAX 4U
+#define STARVED_ROOMS 4U // How many times the app has more.
 #define STARVED_LINE_MIN 40000U
 #define LONG_START 14U // Where the long line is.
 // Many lines that take several rows of the screen, so most of them are not measured.
@@ -83,8 +86,12 @@ static void random_answers(vim_world *world) {
         blk_vim_reply reply = {.size = sizeof(reply)};
         if (event.request == BLK_VIM_REQUEST_ROOM) {
             TEST_CHECK(event.missing_bytes > 0);
-            TEST_CHECK(blk_document_reserve(world->document, event.missing_bytes) == BLK_OK);
-            world->rooms_given += 1;
+            if (world->rooms_max > 0 && world->rooms_given >= world->rooms_max) {
+                reply.is_failed = 1; // The app has no more either.
+            } else {
+                TEST_CHECK(blk_document_reserve(world->document, event.missing_bytes) == BLK_OK);
+                world->rooms_given += 1;
+            }
         } else if (event.request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
             reply.text = vim_piece("from\nafar");
         } else {
@@ -132,7 +139,21 @@ static void random_same(vim_world *little, vim_world *plenty) {
     random_cursor(&state, text, size);
 }
 
+/// One digit more would make a count that writes until the document is full, a line at a time. It
+/// takes a minute, and `vim_room_test` has one of those counts.
+static bool random_is_too_many(vim_world *world, const char *keys) {
+    if (keys[0] < '0' || keys[0] > '9' || keys[1] != 0) return false;
+    const blk_piece typed = vim_world_state(world).keys;
+    if (typed.text_bytes < COUNT_DIGITS_MAX) return false;
+    for (uint64_t back = 1; back <= COUNT_DIGITS_MAX; back += 1) {
+        const uint8_t key = typed.text[typed.text_bytes - back];
+        if (key < '0' || key > '9') return false;
+    }
+    return true;
+}
+
 static blk_result random_type(vim_world *world, const char *keys) {
+    if (random_is_too_many(world, keys)) return BLK_OK;
     world->time += 10;
     world->has_click = false;
     const blk_result done = blk_vim_keys(
@@ -439,7 +460,7 @@ static void random_run_starved(const uint8_t *data, uint32_t size) {
     static char now[TEXT_MAX * 2U];
     const blk_piece piece = {
         .text = (const uint8_t *)text, .text_bytes = random_long_text(text, sizeof(text), data)};
-    vim_world_size window = {.document_bytes = PLENTY_BYTES,
+    vim_world_size window = {.document_bytes = STARVED_DOCUMENT_BYTES,
         .work_bytes = STARVED_WORK_BYTES,
         .grammar = random_grammar(data[1])};
     if (data[2] % 4U == 0) {
@@ -452,6 +473,7 @@ static void random_run_starved(const uint8_t *data, uint32_t size) {
                                 ? 0U
                                 : LONG_START + (data[2] * 8U * random_part_bytes(data));
     vim_world_open(&world, piece, cursor, window);
+    world.rooms_max = STARVED_ROOMS;
     random_map(&world);
     vim_world_split(&world);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {

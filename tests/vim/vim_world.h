@@ -29,6 +29,7 @@ typedef struct vim_world {
     uint64_t time;
     bool gives_room;      // Each request of room has its answer at once.
     uint32_t rooms_given; // How many there were.
+    uint32_t rooms_max;   // In a random test, the ones after it are refused. Zero is any number.
 } vim_world;
 
 /// What a refusal says that `waiting.c` makes up: there is nothing to reserve.
