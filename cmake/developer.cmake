@@ -39,10 +39,25 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   # Ten seconds in each change, so that a broken fuzzer is noticed. The night runs them for longer.
   set(BLK_FUZZ_SECONDS 10 CACHE STRING "How long each fuzzer runs")
   math(EXPR fuzz_timeout "${BLK_FUZZ_SECONDS} + 120")
+  # One byte chooses one of many actions, so short inputs always give something new, and libFuzzer
+  # stays with them: in ten seconds it did not get to a second key of Vim. With `-len_control=0` it
+  # tries long ones from the start, up to BYTES. With IS_TEXT the input is a text and not a list of
+  # actions, and the usual options reach more. A run starts from the inputs of the last one, which
+  # stay in the folder of the build.
   function(blinky_fuzzer name)
-    blinky_program(${name} ${ARGN} tests/test.c)
+    cmake_parse_arguments(PARSE_ARGV 1 fuzzer "IS_TEXT" "BYTES" "")
+    blinky_program(${name} ${fuzzer_UNPARSED_ARGUMENTS} tests/test.c)
+    if(NOT fuzzer_BYTES)
+      set(fuzzer_BYTES 512)
+    endif()
+    set(length -len_control=0 -max_len=${fuzzer_BYTES})
+    if(fuzzer_IS_TEXT)
+      set(length)
+    endif()
+    set(corpus "${PROJECT_BINARY_DIR}/corpus/${name}")
+    file(MAKE_DIRECTORY "${corpus}")
     add_test(NAME ${name} COMMAND ${name} -max_total_time=${BLK_FUZZ_SECONDS}
-      -rss_limit_mb=1024 -print_final_stats=1)
+      -rss_limit_mb=1024 -print_final_stats=1 ${length} "${corpus}")
     set_tests_properties(${name} PROPERTIES TIMEOUT ${fuzz_timeout})
   endfunction()
   blinky_fuzzer(api_fuzz tests/api/api_fuzz.c tests/text/app.c)
@@ -55,12 +70,12 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   target_link_libraries(features_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(lists_fuzz tests/api/lists_fuzz.c tests/text/app.c)
   target_link_libraries(folds_api_fuzz PRIVATE blinky_grammars)
-  blinky_fuzzer(lexer_fuzz tests/rules/lexer_fuzz.c tests/rules/colours.c tests/text/app.c
+  blinky_fuzzer(lexer_fuzz IS_TEXT tests/rules/lexer_fuzz.c tests/rules/colours.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(lexer_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(marks_fuzz tests/text/marks_fuzz.c tests/text/marks_model.c tests/text/marker.c
     tests/text/app.c)
-  blinky_fuzzer(pattern_fuzz tests/rules/pattern_fuzz.c tests/rules/workshop.c
+  blinky_fuzzer(pattern_fuzz IS_TEXT tests/rules/pattern_fuzz.c tests/rules/workshop.c
     tests/rules/pieces.c tests/text/app.c)
   blinky_fuzzer(stretches_fuzz tests/base/stretches_fuzz.c tests/base/stretches_model.c)
   blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c

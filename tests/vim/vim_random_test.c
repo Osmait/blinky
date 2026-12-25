@@ -3,10 +3,16 @@
 #include "vim_random.h"
 
 #include <stdint.h>
+#include <stdlib.h>
 
 #define RUNS 60U
 #define KEYS 60U
 #define RUNS_STARVED 96U
+#define RUNS_ROWS 30U
+#define PARTS 6U
+#define PARTS_STARVED 4U // The last ones, of the same case.
+
+static uint32_t part_starved = PARTS_STARVED; // All of them.
 
 static void any_keys_keep_the_text_right(void) {
     test_random random = {.state = 22376};
@@ -26,13 +32,47 @@ static void a_line_that_does_not_fit_ends_nothing(void) {
         for (uint32_t index = 0; index < KEYS; index += 1) {
             data[index] = (uint8_t)test_random_next(&random);
         }
-        data[0] = (uint8_t)(224U + (run % 32U));
+        data[0] = (uint8_t)(VIM_RANDOM_STARVED + (run % 4U));
+        if (part_starved < PARTS_STARVED && run % PARTS_STARVED != part_starved) continue;
         vim_random_run(data, KEYS);
     }
 }
 
-int main(void) {
-    static const test_case cases[] = {
-        TEST_CASE(any_keys_keep_the_text_right), TEST_CASE(a_line_that_does_not_fit_ends_nothing)};
-    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+/// The lines take several rows of a small screen, and not all of them are measured.
+static void rows_that_are_not_measured_end_nothing(void) {
+    test_random random = {.state = 195};
+    for (uint32_t run = 0; run < RUNS_ROWS; run += 1) {
+        uint8_t data[KEYS];
+        for (uint32_t index = 0; index < KEYS; index += 1) {
+            data[index] = (uint8_t)test_random_next(&random);
+        }
+        data[0] = VIM_RANDOM_ROWS;
+        vim_random_run(data, KEYS);
+    }
+}
+
+static void what_broke_once_stays_right(void) {
+    uint8_t data[VIM_RANDOM_SESSION_BYTES];
+    uint32_t sessions = 0;
+    uint32_t size = vim_random_session(0, data, sizeof(data));
+    while (size > 0) {
+        vim_random_run(data, size);
+        sessions += 1;
+        size = vim_random_session(sessions, data, sizeof(data));
+    }
+    TEST_CHECK(sessions > 10);
+}
+
+/// A number runs one part, so that all of them may run at the same time.
+int main(int argc, char **argv) {
+    static const test_case cases[] = {TEST_CASE(any_keys_keep_the_text_right),
+        TEST_CASE(rows_that_are_not_measured_end_nothing), TEST_CASE(what_broke_once_stays_right),
+        TEST_CASE(a_line_that_does_not_fit_ends_nothing)};
+    if (argc < 2) return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+    const uint32_t part = (uint32_t)strtoul(argv[1], NULL, 10);
+    TEST_CHECK(part < PARTS);
+    if (part == 0) return test_run(cases, 1);
+    if (part == 1) return test_run(&cases[1], 2);
+    part_starved = part - (PARTS - PARTS_STARVED);
+    return test_run(&cases[3], 1);
 }

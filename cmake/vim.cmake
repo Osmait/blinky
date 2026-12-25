@@ -1,6 +1,6 @@
 # The tests of the module `blinky_vim`.
 if(BLK_SANITIZERS MATCHES "fuzzer")
-  blinky_fuzzer(vim_fuzz tests/vim/vim_fuzz.c tests/vim/vim_random.c tests/vim/vim_world.c
+  blinky_fuzzer(vim_fuzz BYTES 123 tests/vim/vim_fuzz.c tests/vim/vim_random.c tests/vim/vim_world.c
     tests/text/app.c)
   target_link_libraries(vim_fuzz PRIVATE blinky_vim blinky_grammars)
 elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
@@ -30,9 +30,15 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_vim_test(vim_near_test tests/vim/near_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test(vim_screen_test tests/vim/vim_screen_test.c tests/vim/vim_world.c
     tests/text/app.c)
-  blinky_vim_test(vim_random_test tests/vim/vim_random_test.c tests/vim/vim_random.c
-    tests/vim/vim_world.c tests/text/app.c)
-  target_link_libraries(vim_random_test PRIVATE blinky_grammars)
+  blinky_program(vim_random_test tests/vim/vim_random_test.c tests/vim/vim_random.c
+    tests/vim/vim_world.c tests/text/app.c tests/test.c)
+  target_include_directories(vim_random_test PRIVATE modules)
+  target_link_libraries(vim_random_test PRIVATE blinky_vim blinky_grammars)
+  foreach(part RANGE 5)
+    add_test(NAME vim_random_test_${part} COMMAND vim_random_test ${part})
+    set_tests_properties(vim_random_test_${part} PROPERTIES TIMEOUT 60
+      ENVIRONMENT "${sanitizer_environment}")
+  endforeach()
   blinky_vim_test(vim_room_test tests/vim/vim_room_test.c tests/vim/vim_world.c tests/text/app.c)
 
   # What Neovim did, in parts that run at the same time.

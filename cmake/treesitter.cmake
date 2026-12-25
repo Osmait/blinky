@@ -55,7 +55,7 @@ foreach(language IN ITEMS c cpp go javascript json python rust tsx typescript zi
 endforeach()
 
 if(BLK_SANITIZERS MATCHES "fuzzer")
-  blinky_fuzzer(ts_module_fuzz tests/treesitter/module_fuzz.c tests/text/app.c)
+  blinky_fuzzer(ts_module_fuzz IS_TEXT tests/treesitter/module_fuzz.c tests/text/app.c)
   target_compile_definitions(ts_module_fuzz PRIVATE "TEST_QUERIES_FOLDER=\"${module}/queries\"")
   target_link_libraries(ts_module_fuzz PRIVATE blinky_treesitter blinky_ts_c blinky_ts_cpp
     blinky_ts_go blinky_ts_javascript blinky_ts_json blinky_ts_python blinky_ts_rust blinky_ts_tsx

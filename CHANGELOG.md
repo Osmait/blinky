@@ -21,6 +21,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, the keys that go by rows of the screen (`gj`, CTRL-D, CTRL-F and the others) go to the right line when the text
   wraps and not all of it is measured, as after `:%s` or in a macro. They ended the program or went somewhere else, and with
   the last lines hidden `:%s` never came back. With `'scrolloff'`, the first lines of a text may be hidden too.
+- In Vim, a click or another selection of the app in the middle of `3ihello` ends its count, as in Vim, and Escape does not
+  write the text again somewhere else. And an edit of the app while a `:` line is open leaves the cursor on a letter.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

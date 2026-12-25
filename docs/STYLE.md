@@ -41,7 +41,7 @@ Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/sampl
 | `msan` | Reading what nobody wrote |
 | `tsan` | Two threads over the same data |
 | `gcc`, `gcc32` | What only appears in optimized code, or in 32 bits |
-| `fuzz` | Orders of actions that nobody thought of |
+| `fuzz` | Orders of actions that nobody thought of. Each run starts from the inputs of the last one, in `build/fuzz/corpus/` |
 | `wasm`, `wasm-fast` | Anything that needs an operating system. And the package for the web, if there is node and `CHROMIUM` |
 
 ## Checked by a person

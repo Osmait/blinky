@@ -17,13 +17,16 @@
 #define TEXT_MAX (1U << 20U)
 #define PLENTY_BYTES (1U << 21U)
 #define KEYS_MAX 120U
-#define RANDOM_APP 13U // What `random_app` knows. The last ones go to the other window.
+#define RANDOM_APP 15U // What `random_app` knows. The last ones go to the other window.
 #define UNDO_MAX 20000U
 // The least room of one key that there is, and lines around it: some fit once, and some never.
 #define STARVED_WORK_BYTES (1U << 16U)
 #define STARVED_LINE_MIN 40000U
-#define LONG_START 14U     // Where the long line is.
-#define STARVED_FIRST 224U // The cases from this first byte on.
+#define LONG_START 14U // Where the long line is.
+// Many lines that take several rows of the screen, so most of them are not measured.
+#define ROWS_LINES 70U
+#define ROWS_BYTES_MAX 16384U
+#define SESSION_KEYS_MAX 16U
 
 static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W", "B", "E", "0",
     "^", "$", "G", "gg", "H", "M", "L", "{", "}", "(", ")", "%", "ge", "f ", "Fa", "to", "T(", ";",
@@ -44,7 +47,9 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     "jk", ":nmap QQ 3@a<CR>", "gcc", "gc", "ysiw)", "ds(", "cs({", "S]", "<C-r>a",
     "<C-r>=", "<C-v>u00e9", "<C-t>", "<C-w>s", "ZZ", "gqip", "gq", "!", "\"ap", "\"Ayy", "dd", "yy",
     "cc", "4ix<Esc>", "3ob<Esc>", "20@a", "<Del>", "<Left>", "<Right>", "<Up>", "<Down>", "<Home>",
-    "<End>", "<Insert>"};
+    "<End>", "<Insert>", "gj", "gk", "g$", "9gj", "\\", ":%s/\\n\\{3,}/\\r\\r/<CR>",
+    ":s/{\\_.\\{-}}/x/<CR>", ":%s/one/a/g<CR>", ":%s/a/one two three/g<CR>", ":set so=3<CR>", "[[",
+    "]]", ":set cb=unnamedplus<CR>", "<C-g>u", "<C-k>", "<C-v>", "\"*"};
 
 static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
     "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",
@@ -159,8 +164,6 @@ static void random_select(vim_world *world, bool is_area) {
     TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 1) == BLK_OK);
 }
 
-// What the app does by itself between two keys.
-
 /// Changes the text without saying it. An edit that does not fit gets its room.
 static void random_edit(vim_world *world, uint64_t start, uint64_t end, const char *text) {
     const blk_piece piece = vim_piece(text);
@@ -259,6 +262,30 @@ static void random_go(vim_world *world) {
     TEST_CHECK(is_there);
 }
 
+/// An edit in the middle of the text, as the one of a server.
+static void random_edit_middle(vim_world *world) {
+    static const char *const texts[] = {"", "a", "a\n", "a\nb"};
+    const uint64_t a = random_place(world, world->time * 13U);
+    const uint64_t b = random_place(world, world->time * 29U);
+    random_edit(world, a < b ? a : b, a < b ? b : a, texts[world->time % 4U]);
+    TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
+}
+
+/// Some lines are hidden, or all of them are seen again.
+static void random_hide(vim_world *world) {
+    if (world->view == NULL) return;
+    const uint32_t lines = (uint32_t)blk_text_end(blk_document_text(world->document)).line + 1U;
+    const uint32_t first = (uint32_t)(world->time * 7U % lines);
+    const uint32_t count = 1U + (uint32_t)(world->time * 3U % (lines - first));
+    if (world->time % 4U == 0) {
+        TEST_CHECK(blk_view_lines_show(world->view, 0, lines) != BLK_LIMIT_REACHED);
+    } else {
+        // At least one line has to be seen.
+        (void)blk_view_lines_hide(world->view, first, count);
+    }
+}
+
+/// What the app does by itself between two keys.
 static void random_app(vim_world *world, uint32_t what) {
     world->time += 10;
     if (what == 0) {
@@ -275,6 +302,10 @@ static void random_app(vim_world *world, uint32_t what) {
         random_edits_many(world, what == 6);
     } else if (what == 8) {
         random_command(world);
+    } else if (what == 9) {
+        random_edit_middle(world);
+    } else if (what == 10) {
+        random_hide(world);
     } else {
         random_go(world);
     }
@@ -422,25 +453,31 @@ static void random_run_starved(const uint8_t *data, uint32_t size) {
     vim_world_close(&world);
 }
 
-void vim_random_run(const uint8_t *data, uint32_t size) {
-    if (size < 3) return;
-    if (data[0] >= STARVED_FIRST) {
-        random_run_starved(data, size);
-        return;
+/// Lines of 0 to 13 times ten letters, some of them empty.
+static uint32_t random_rows_text(char *text, uint32_t text_max, const uint8_t *data) {
+    uint32_t size = 0;
+    for (uint32_t line = 0; line < ROWS_LINES; line += 1) {
+        for (uint32_t word = 0; word < (line * 37U + data[1]) % 14U; word += 1) {
+            TEST_CHECK(size + 12U < text_max);
+            const char *next = word % 5U == 4 ? "(b.) {c}. " : "one a two ";
+            for (uint32_t letter = 0; letter < 10; letter += 1) {
+                text[size++] = next[letter];
+            }
+        }
+        if (line + 1U < ROWS_LINES || data[1] % 2U == 0) text[size++] = '\n';
     }
-    const blk_piece text = vim_piece(
-        random_texts[data[0] % (sizeof(random_texts) / sizeof(random_texts[0]))]);
-    vim_world_size window = {.document_bytes = (uint32_t)text.text_bytes + (data[1] * 8U),
-        .grammar = random_grammar(data[1])};
-    if (data[2] % 2U != 0) {
-        window.columns = 1U + (data[2] / 16U);
-        window.rows = 1U + (data[2] / 2U % 8U);
-    }
+    return size;
+}
+
+/// The keys are typed in both, one with little room in its document and one with plenty.
+static void random_run_both(
+    const uint8_t *data, uint32_t size, blk_piece text, vim_world_size window) {
     vim_world little;
     vim_world plenty;
+    vim_world_size other = window;
+    other.document_bytes = PLENTY_BYTES;
     vim_world_open(&little, text, 0, window);
-    window.document_bytes = PLENTY_BYTES;
-    vim_world_open(&plenty, text, 0, window);
+    vim_world_open(&plenty, text, 0, other);
     random_map(&little);
     random_map(&plenty);
     vim_world_split(&little);
@@ -467,4 +504,74 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
     }
     vim_world_close(&little);
     vim_world_close(&plenty);
+}
+
+void vim_random_run(const uint8_t *data, uint32_t size) {
+    if (size < 3) return;
+    if (data[0] >= VIM_RANDOM_STARVED) {
+        random_run_starved(data, size);
+        return;
+    }
+    static char rows[ROWS_BYTES_MAX];
+    const bool has_rows = data[0] >= VIM_RANDOM_ROWS;
+    blk_piece text = vim_piece(
+        random_texts[data[0] % (sizeof(random_texts) / sizeof(random_texts[0]))]);
+    if (has_rows) {
+        text = (blk_piece){.text = (const uint8_t *)rows,
+            .text_bytes = random_rows_text(rows, sizeof(rows), data)};
+    }
+    vim_world_size window = {.document_bytes = (uint32_t)text.text_bytes + (data[1] * 8U),
+        .grammar = random_grammar(data[1])};
+    if (data[2] % 2U != 0 || has_rows) {
+        window.columns = 1U + (data[2] / 16U) + (has_rows ? 10U : 0U);
+        window.rows = 1U + (data[2] / 2U % 8U) + (has_rows ? data[2] % 8U : 0U);
+    }
+    random_run_both(data, size, text, window);
+}
+
+/// Keys that are together for a reason, and what broke something once. They are the names of
+/// `random_keys`, so another key there changes none of them.
+typedef struct random_session {
+    uint8_t start[3]; // The three first bytes of a run.
+    const char *keys[SESSION_KEYS_MAX];
+} random_session;
+
+static const random_session random_sessions[] = {
+    {{3, 20, 1}, {"d", "iw", "w", ".", "u", "<C-r>", "yy", "p", "\"ap"}},
+    {{3, 0, 0}, {"qa", "0", "x", "j", "q", "@a", "@@", "u"}},
+    {{4, 40, 3}, {"<C-v>", "j", "I", "one ", "<Esc>", "gv", "d", "p", "."}},
+    {{6, 200, 0}, {"c", "it", "one ", "<Esc>", ".", "/one<CR>", "n", "gn", "d", "."}},
+    {{5, 10, 33}, {":%s/o/00/g<CR>", "u", ":g/a/d<CR>", ":undo<CR>", "g&"}},
+    {{2, 100, 0}, {"o", "one ", "<CR>", "{", "<CR>", "}", "<Esc>", "\"+", "p", "u"}},
+    {{4, 20, 0}, {"e", "l", "R", "x\ty", "<Right>", "<BS>", "<Esc>"}},             // #196
+    {{6, 20, 0}, {":%s/\\n\\{3,}/\\r\\r/<CR>", "u"}},                              // #197
+    {{4, 20, 0}, {"<C-v>", "j", "l", "r", "<CR>", "u"}},                           // #258
+    {{VIM_RANDOM_ROWS, 40, 30}, {"G", ":%s/one/a/g<CR>", "gj", "<C-b>", "<C-d>"}}, // #195
+    {{VIM_RANDOM_ROWS, 41, 90}, {"qa", "dd", "<C-u>", "q", "G", "20@a", ".", "gk"}},
+    {{VIM_RANDOM_STARVED, 20, 32}, {"j", "yy", "p", "u", "f ", "x", "<C-r>"}},
+};
+
+static uint8_t random_key_of(const char *name) {
+    const uint32_t count = sizeof(random_keys) / sizeof(random_keys[0]);
+    uint32_t found = count;
+    for (uint32_t index = 0; index < count; index += 1) {
+        if (strcmp(random_keys[index], name) == 0) found = index;
+    }
+    TEST_CHECK(found < count);
+    _Static_assert(sizeof(random_keys) / sizeof(random_keys[0]) + RANDOM_APP < 256U,
+        "one byte says which key it is");
+    return (uint8_t)found;
+}
+
+uint32_t vim_random_session(uint32_t index, uint8_t *data, uint32_t size_max) {
+    if (index >= sizeof(random_sessions) / sizeof(random_sessions[0])) return 0;
+    const random_session *session = &random_sessions[index];
+    uint32_t size = sizeof(session->start);
+    TEST_CHECK(size_max >= VIM_RANDOM_SESSION_BYTES);
+    (void)memcpy(data, session->start, size);
+    for (uint32_t key = 0; key < SESSION_KEYS_MAX && session->keys[key] != NULL; key += 1) {
+        data[size] = random_key_of(session->keys[key]);
+        size += 1;
+    }
+    return size;
 }

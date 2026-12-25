@@ -116,6 +116,11 @@ static void follow_forget(bk_vim_window *window) {
     }
     window->insert.indent_row = BK_VIM_NOWHERE;
     window->is_screen_known = false;
+    if (window->mode == BK_VIM_COMMAND_LINE && window->line_mode == BK_VIM_NORMAL) {
+        // It goes back there when the line closes, and in Normal mode that is on a letter.
+        const bk_vim_place origin = bk_vim_place_of(window, window->line.origin);
+        window->line.origin = bk_vim_byte_on_letter(window, origin);
+    }
     bk_vim_run_forget_question(window); // Its match may not be there.
     BK_ASSERT(window->insert.block_count == 0);
 }
@@ -338,6 +343,8 @@ static void follow_selection(
     if (told.is_jump) bk_vim_jump_add(window, window->cursor);
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
     bool is_empty = anchor == cursor && count == 1;
+    // As after a cursor key, what was typed is not written again for the count.
+    if (inserts) window->insert.count = 1;
     if (window->mode == BK_VIM_COMMAND_LINE || (inserts && (is_empty || !told.is_told))) {
         // After an edit it is the app that wrote something, as the other bracket.
         const bool is_click = inserts && !told.has_edits && window->cursor != cursor;

@@ -3,6 +3,18 @@
 
 #include <stdint.h>
 
+/// The first byte of a run says its text. From these ones on it is another kind: many lines that
+/// take several rows, and a line that does not fit in the room of a key, which costs nine times
+/// more. So it is one run of 64.
+#define VIM_RANDOM_ROWS 236U
+#define VIM_RANDOM_STARVED 252U
+
 /// Each byte is one or more keys. After them both documents are the same, the cursor is on a
 /// letter, and what is undone gives every text again. Ends the test if not.
 void vim_random_run(const uint8_t *data, uint32_t size);
+
+#define VIM_RANDOM_SESSION_BYTES 32U
+
+/// The bytes of a run that makes sense, or that broke something once: where a fuzzer starts. Zero
+/// after the last one.
+uint32_t vim_random_session(uint32_t index, uint8_t *data, uint32_t size_max);

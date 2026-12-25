@@ -136,6 +136,8 @@ that had the room from the start: the text, the cursor, the registers, the messa
 
 `tests/vim/vim_random.c` types keys at random in two documents at once, one with little room and one with plenty, and the app
 changes the text in between. After each key both are the same and the cursor is on a letter, and at the end undo gives the
-first text again, and redo the last one. One case of each eight is of another kind: a line of 40 to 105 KB in one document,
-with the least room of a key, so lines fit at times and at times not. No key ends the program, what is refused says so, and
-the cursor is always on a letter. `vim_fuzz` looks for the keys, and `vim_random_test` has always the same ones.
+first text again, and redo the last one. One case of each sixteen has 70 lines that take several rows of the screen, so
+most of them are not measured. One of each 64 is of another kind: a line of 40 to 105 KB in one document, with the least
+room of a key, so lines fit at times and at times not. No key ends the program, what is refused says so, and the cursor is
+always on a letter. `vim_random_test` has always the same keys, and `vim_fuzz` looks for others. It starts from the
+sessions of `random_sessions`, which `vim_random_test` types too: keys that make sense together, and what broke once.
