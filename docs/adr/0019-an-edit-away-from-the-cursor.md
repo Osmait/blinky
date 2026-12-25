@@ -1,11 +1,11 @@
-# 0016: An edit away from the cursor is a list of boxes
+# 0019: An edit away from the cursor is a list of boxes
 
-- Status: proposed on December 25, 2026. The owner has not looked at it yet
+- Status: accepted on December 25, 2026
 - Plan: phase 5b, and the row of `docs/FUTURE.md` about the AI suggestions of Monaco
 
 ## Context
 
-Monaco shows an edit that is not at the cursor in nine ways, and each one is a widget that measures the page and paints itself.
+Monaco shows an edit that is not at the cursor in nine ways. Each one is a widget that measures the page and paints itself.
 The core has no widgets, no clock and nobody to call. It knows what a widget asks for: the rows, the folds, the widths of the
 letters and the colours of the language. An app that had to put that together would write some 4,000 lines again.
 

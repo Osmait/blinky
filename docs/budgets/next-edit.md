@@ -2,7 +2,7 @@
 
 A source suggests an edit anywhere in the text (`blk_next_edit`). `suggestions.md` has how it is cut in pieces and how they
 follow what is typed. Here is the rest of what Monaco does with it: how it is shown, how a person goes to it, and what its
-source is told. The record is `docs/adr/0016-an-edit-away-from-the-cursor.md`.
+source is told. The record is `docs/adr/0019-an-edit-away-from-the-cursor.md`.
 
 ## What Monaco does
 
@@ -54,8 +54,8 @@ The first line that is true. *One piece* is that the edit changes one place.
 | Anything else with lines on both sides | Lines |
 | Anything else | Beside |
 
-If rows may not move, and *words* or *lines* would cover a cursor under it, it is *beside*. The way stays the same while it is
-the same edit, but for *beside* and *lines* when the width of the view changes.
+If rows may not move, and *words* or *lines* would cover a cursor under it, it is *beside*. The way stays the same while it
+is the same edit, but for *beside* and *lines* when the width of the view changes.
 
 ## What is painted
 
