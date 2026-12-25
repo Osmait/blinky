@@ -1989,7 +1989,7 @@ typedef struct blk_frame {
     uint32_t left_out;
     uint64_t scroll_top; // Pixels.
     uint32_t scroll_left;
-    uint32_t is_late; // Some colours are not the right ones yet: the next frames go on.
+    uint32_t is_late; // Some colours or brackets are not the right ones yet: the next frames go on.
     uint32_t rows_count;
     uint32_t text_bytes;
     uint32_t pieces_count;

@@ -92,9 +92,14 @@ there reads the text, as before phase 4, and writes the same.
   The first line of each edit does not count, so an Enter with many cursors never does it. And up to 4,096 lines are read
   by the next question, in some 3 ms, if the lines below that nobody changed are more: to read those again takes longer.
 - **The colours** decide which brackets count: the ones in strings, comments and regular expressions do not. The line
-  colours of the document tell their listener each line that they colour, with its tokens, so a line is not coloured
-  twice. If a `/*` changes the lines after it, each one is told when its colours change, as `handleDidChangeTokens` of
+  colours of the document tell their listener each line that they colour, with its tokens, and that line does not wait any
+  more. So who runs the colours first colours no line twice. A question that comes before them colours the lines that wait
+  only to read their brackets, and the colours do it again: some 5 ms for 1,000 lines. If a `/*` changes the lines after it, each one is told when its colours change, as `handleDidChangeTokens` of
   Monaco. Until then they have the brackets that they had.
+- **What is painted** does not wait for thousands of lines. If more than 256 wait for their colours, a frame lets the
+  colours go forward, which tell the brackets, up to `colour_lines` of its view. Until all are read it shows the brackets
+  that moved with the text, and says that it is late. The guides and the sticky lines do the same with 256 lines.
+  Commands, and the questions of `blk_document_brackets`, read all of them.
 - **A line without colours yet** is one plain token, as the default tokens of Monaco.
 - **Tokens of the app** (`blk_document_brackets_tokens_set`): it says which lines have other ones, and the lines of an
   edit are read again without being told. Between an edit and its next tokens, the lines of the edit are plain: they are

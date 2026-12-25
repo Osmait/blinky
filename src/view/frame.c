@@ -1237,7 +1237,7 @@ static bool frame_make(
         .has_stamps = is_as_before,
         .keeps = keeps && is_as_before && numbers.states == frames->states_version &&
                  given_is_same(frames, source) && projection->version == frames->version,
-        .lines_left = frames->options.colour_lines,
+        .lines_left = frames->options.colour_lines - source->lines_spent,
         .tokens_line = NO_LINE,
         .seen_first = UINT32_MAX,
         .line_final = bk_line_count(&reader) - 1U,

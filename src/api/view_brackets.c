@@ -129,6 +129,23 @@ bool bk_api_view_pairs_are_old(const api_view *self) {
     return pairs->version != self->shows.version;
 }
 
+bool bk_api_view_pairs_show(const api_view *self, uint32_t *lines) {
+    bk_bracket_pairs *pairs = bk_api_editor_brackets(self->owner);
+    if (pairs == NULL) return false;
+    BK_ASSERT(pairs->document == self->projection.document);
+    const bool is_waiting = bk_bracket_pairs_show(pairs, lines);
+    BK_ASSERT(is_waiting == pairs->is_showing);
+    return is_waiting;
+}
+
+void bk_api_view_pairs_shown(const api_view *self) {
+    bk_bracket_pairs *pairs = bk_api_editor_brackets(self->owner);
+    if (pairs == NULL) return;
+    BK_ASSERT(pairs->document == self->projection.document);
+    bk_bracket_pairs_shown(pairs);
+    BK_ASSERT(!pairs->is_showing);
+}
+
 uint32_t bk_api_view_bracket_layers(api_view *self, bk_layer *layers) {
     const blk_bracket_looks *asked = &self->bracket_looks;
     BK_ASSERT(layers != NULL);

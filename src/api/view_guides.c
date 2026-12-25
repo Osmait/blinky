@@ -93,11 +93,14 @@ blk_result blk_view_guides(blk_view *view, blk_guides *guides) {
     source.cursor_line = bk_reader_place(&reader, (bk_byte){source.cursor}).of[BK_SUM_BREAKS];
     source.rows_count = own.rows_count;
     bk_row_guides found = {.guides = own.guides, .max = own.guides_max};
+    uint32_t lines = 0; // The frame of the view goes on with the colours.
+    const bool is_waiting = bk_api_view_pairs_show(self, &lines);
     bk_row_guides_find(&source, &self->guides_room, &found);
+    bk_api_view_pairs_shown(self);
     if (found.is_rough) return BLK_NEEDS_WIDTHS;
     own.guides_count = found.count;
     own.has_more = found.has_more ? 1U : 0U;
-    own.is_guess = found.is_guess ? 1U : 0U;
+    own.is_guess = found.is_guess || is_waiting ? 1U : 0U;
     BK_ASSERT(own.guides_count <= own.guides_max);
     bk_app_guides_write(guides, &own);
     return BLK_OK;

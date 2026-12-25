@@ -163,11 +163,11 @@ static uint32_t sticky_picks_settled(api_sticky *self, api_view *view, const bk_
     return count;
 }
 
-blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_lines) {
-    api_sticky *self = sticky_of(sticky);
+// `is_waiting` says that some brackets wait for their colours.
+static blk_result sticky_give(
+    api_sticky *self, bool is_waiting, blk_frame *frame, uint32_t *end_lines) {
     api_view *view = bk_api_view(self->view);
     BK_ASSERT(frame != NULL);
-    if (!bk_app_frame_fits(frame)) return BLK_INVALID;
     if (!bk_api_view_settle(view)) return BLK_NEEDS_WIDTHS;
     sticky_settings_take(self, view);
     static const bk_frame nothing = {.rows_count = 0};
@@ -196,10 +196,23 @@ blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_
     }
     BK_ASSERT(made->rows_count == count);
     blk_frame own = bk_api_frame_of(view, made);
-    if (bk_api_view_pairs_are_old(view)) own.is_late = 1;
+    if (is_waiting || bk_api_view_pairs_are_old(view)) own.is_late = 1;
     bk_app_frame_write(frame, &own);
     for (uint32_t index = 0; end_lines != NULL && index < count; index += 1) {
         end_lines[index] = self->lines[index].end_line;
     }
     return BLK_OK;
+}
+
+blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_lines) {
+    api_sticky *self = sticky_of(sticky);
+    const api_view *view = bk_api_view(self->view);
+    BK_ASSERT(frame != NULL);
+    if (!bk_app_frame_fits(frame)) return BLK_INVALID;
+    uint32_t lines = 0; // The frame of the view goes on with the colours.
+    const bool is_waiting = bk_api_view_pairs_show(view, &lines);
+    BK_ASSERT(lines == 0);
+    const blk_result result = sticky_give(self, is_waiting, frame, end_lines);
+    bk_api_view_pairs_shown(view);
+    return result;
 }

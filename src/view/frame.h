@@ -133,6 +133,7 @@ typedef struct bk_frame_source {
     // `bk_projection_aside`. With zero, or without them, `affinity` says it.
     const uint32_t *asides;
     bk_affinity affinity;
+    uint32_t lines_spent; // Of `colour_lines`, before the frame.
 } bk_frame_source;
 
 /// What is known of a row that was painted. Its line follows the text.

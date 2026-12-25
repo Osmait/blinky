@@ -2,6 +2,7 @@
 
 #include "base/result.h"
 #include "base/stretches.h"
+#include "base/units.h"
 #include "blinky.h"
 #include "edit/colours.h"
 #include "edit/tokens.h"
@@ -11,13 +12,18 @@
 #include "rules/language.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/followers.h"
+#include "text/reader.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+
+#define MARKS_MAX 8000U
+#define TEXT_MAX 20000U
 
 static bracket_world self;
 
@@ -336,6 +342,129 @@ static void the_version_is_of_the_known_lines(void) {
     bracket_world_close(&self);
 }
 
+// An edit whose old states the colours keep, as the ones of one command.
+static void edit_followed(uint32_t at, const char *text) {
+    app_edit(self.document, at, at, text);
+    bk_colours_follow(&self.colours);
+}
+
+// A blank before each line of `many_lines`.
+static void indent_all(void) {
+    for (uint32_t line = 1000; line > 0; line -= 1) edit_followed((line - 1U) * 5U, " ");
+}
+
+// Who runs the colours after a command over many lines leaves nothing to read (#308).
+static void the_colours_take_out_the_lines_that_wait(void) {
+    bracket_world_open(&self, many_lines(), 3000);
+    TEST_CHECK(bracket_world_run(&self));
+    indent_all();
+    const bk_stretches *pending = &self.pairs.pending;
+    TEST_CHECK(bk_stretches_count(pending) == 1 && bk_stretches_at(pending, 0).start == 0);
+    for (uint32_t told = 100; told < 1000U; told += 100U) {
+        uint32_t lines = 100;
+        TEST_CHECK(!bk_colours_run(&self.colours, &lines));
+        TEST_CHECK(bk_stretches_at(pending, 0).start == told);
+    }
+    uint32_t lines = 1000;
+    TEST_CHECK(bk_colours_run(&self.colours, &lines));
+    TEST_CHECK(bk_stretches_count(pending) == 0 && self.pairs.brought == 0);
+    TEST_CHECK(bracket_world_count(&self) == 2000U);
+    bracket_world_close(&self);
+}
+
+// What is painted does not wait for the colours of all of them.
+static void what_is_painted_reads_some_lines(void) {
+    bracket_world_open(&self, many_lines(), 3000);
+    TEST_CHECK(bracket_world_run(&self));
+    indent_all();
+    edit_followed(500U * 6U, "/*");
+    uint32_t lines = 300;
+    TEST_CHECK(bk_bracket_pairs_show(&self.pairs, &lines));
+    TEST_CHECK(lines == 0 && self.colours.known == 301U);
+    TEST_CHECK(bracket_world_count(&self) == 2000U); // As they were.
+    TEST_CHECK(self.colours.known == 301U);
+    bk_bracket_pairs_shown(&self.pairs);
+    // Without a limit of its own it goes on too.
+    uint32_t turns = 1;
+    while (bk_bracket_pairs_show(&self.pairs, &lines)) {
+        bk_bracket_pairs_shown(&self.pairs);
+        turns += 1;
+        TEST_CHECK(turns < 5U);
+    }
+    TEST_CHECK(turns > 1U);
+    TEST_CHECK(bk_stretches_count(&self.pairs.pending) > 0);
+    (void)bracket_world_count(&self);
+    TEST_CHECK(bk_stretches_count(&self.pairs.pending) == 0);
+    // The colours tell the ones that are in the comment now.
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 1000U);
+    bracket_world_close(&self);
+}
+
+static uint32_t marks_of(bracket_world *world, bk_bracket_mark *marks) {
+    bk_bracket_found_marks found = {.marks = marks, .max = MARKS_MAX};
+    const bk_reader reader = bk_document_reader(world->document);
+    const bk_bracket_range all = {.start = 0, .end = bk_reader_end(&reader).of[BK_SUM_BYTES]};
+    bk_bracket_find_marks(&world->pairs, all, false, &found);
+    TEST_CHECK(!found.has_more);
+    return found.count;
+}
+
+// The same brackets as in a new world with the same text.
+static void compare_with_new(void) {
+    static bracket_world other;
+    static char text[TEXT_MAX + 1U];
+    static bk_bracket_mark marks[2][MARKS_MAX];
+    const bk_reader reader = bk_document_reader(self.document);
+    const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    TEST_CHECK(size <= TEXT_MAX);
+    TEST_CHECK(bk_reader_copy(&reader, (bk_byte){0}, (uint8_t *)text, size) == size);
+    text[size] = 0;
+    bracket_world_open(&other, text, MARKS_MAX);
+    TEST_CHECK(bracket_world_run(&other));
+    const uint32_t count = marks_of(&self, marks[0]);
+    TEST_CHECK(count == marks_of(&other, marks[1]));
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_bracket_mark *one = &marks[0][index];
+        const bk_bracket_mark *same = &marks[1][index];
+        TEST_CHECK(one->at.start == same->at.start && one->at.kind == same->at.kind);
+        TEST_CHECK(one->level == same->level);
+    }
+    bracket_world_close(&other);
+}
+
+// Edits of any kind in the middle of it, and in the end each bracket is right.
+static void frames_between_edits(void) {
+    static const char *const texts[] = {" ", " ", " ", "(", "]", "{", "'", "\n", "/*", "*/"};
+    test_random random = {.state = 308};
+    uint32_t waited = 0;
+    for (uint32_t round = 0; round < 6U; round += 1) {
+        bracket_world_open(&self, many_lines(), MARKS_MAX);
+        TEST_CHECK(bracket_world_run(&self));
+        for (uint32_t turn = 0; turn < 4U; turn += 1) {
+            const uint32_t edits = 400U + (test_random_next(&random) % 300U);
+            for (uint32_t edit = 0; edit < edits; edit += 1) {
+                const bk_reader reader = bk_document_reader(self.document);
+                const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+                const uint32_t at = test_random_next(&random) % (size + 1U);
+                edit_followed(at, texts[test_random_next(&random) % 10U]);
+            }
+            uint32_t lines = test_random_next(&random) % 400U;
+            if (bk_bracket_pairs_show(&self.pairs, &lines)) waited += 1;
+            (void)bracket_world_count(&self);
+            bk_bracket_pairs_shown(&self.pairs);
+        }
+        if (round % 2U == 0) {
+            uint32_t lines = 0;
+            while (bk_bracket_pairs_show(&self.pairs, &lines)) bk_bracket_pairs_shown(&self.pairs);
+        }
+        TEST_CHECK(bracket_world_run(&self));
+        compare_with_new();
+        bracket_world_close(&self);
+    }
+    TEST_CHECK(waited > 6U); // Of 24, at least.
+}
+
 static void a_document_has_so_many_followers(void) {
     bracket_world_open(&self, "()", 100);
     static bk_bracket_pairs more[BK_FOLLOWERS_MAX];
@@ -371,6 +500,9 @@ int main(void) {
         TEST_CASE(lines_that_wait_are_read_once),
         TEST_CASE(the_version_is_of_the_brackets),
         TEST_CASE(the_version_is_of_the_known_lines),
+        TEST_CASE(the_colours_take_out_the_lines_that_wait),
+        TEST_CASE(what_is_painted_reads_some_lines),
+        TEST_CASE(frames_between_edits),
         TEST_CASE(a_document_has_so_many_followers),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

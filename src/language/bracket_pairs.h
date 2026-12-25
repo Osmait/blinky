@@ -40,6 +40,7 @@ typedef struct bk_bracket_pairs {
     bool is_full;          // The next line has no room.
     bool pending_is_rough; // Some lines wait only because they are between two that changed.
     uint32_t brought;      // Lines of the edits since the last question, up to some limit.
+    bool is_showing;       // Questions answer without the lines that wait.
     uint32_t lead_tail;    // The least indentation of the known lines after the last item.
     // The line of the right colours that was read again last, and with which ones.
     uint32_t fresh_line;
@@ -97,5 +98,13 @@ bool bk_bracket_pairs_run(bk_bracket_pairs *pairs, uint32_t *lines);
 /// `bk_bracket_pairs_run` reads them. With up to 4,096 they are read here if the text after them is
 /// longer than what they bring.
 void bk_bracket_pairs_ready(bk_bracket_pairs *pairs);
+
+/// For what is painted, in place of `bk_bracket_pairs_ready`, and until `bk_bracket_pairs_shown`.
+/// If hundreds of lines wait for their colours, only these go forward, up to `*lines` lines, which
+/// it takes from there, and some hundred at least. They tell the brackets of each one. If too many
+/// are left, it answers true, and the questions until then see them with the brackets that moved
+/// with the text. Called again and again, some time it answers false.
+bool bk_bracket_pairs_show(bk_bracket_pairs *pairs, uint32_t *lines);
+void bk_bracket_pairs_shown(bk_bracket_pairs *pairs);
 
 bool bk_bracket_pairs_is_complete(const bk_bracket_pairs *pairs);

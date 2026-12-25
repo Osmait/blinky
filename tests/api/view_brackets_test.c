@@ -213,6 +213,44 @@ static void another_order(void) {
     brackets_world_close(&self);
 }
 
+// A command over many lines: the frames read the brackets of so many each, and say that they are
+// late until all of them are right (#308).
+static void a_frame_does_not_wait_for_all_the_brackets(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    static char text[(6U * 900U) + 1U];
+    static const char line[] = "f(a);\n";
+    for (uint32_t at = 0; at < sizeof(text) - 1U; at += 1) text[at] = line[at % 6U];
+    brackets_world_open(&self, text);
+    const blk_bracket_looks looks = looks_usual();
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_OK);
+    blk_view_settings settings = view_world_settings();
+    settings.colour_lines = 300;
+    TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+    const blk_selection all = {.anchor = 0, .cursor = sizeof(text) - 1U};
+    TEST_CHECK(blk_editor_select(self.world.editor, &all, 1, NULL) == BLK_OK);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_INDENT, NULL) == BLK_OK);
+    blk_guide found[8];
+    blk_guides guides = {.size = sizeof(guides),
+        .flags = BLK_GUIDES_PAIRS,
+        .rows_count = 5,
+        .guides = found,
+        .guides_max = 8};
+    TEST_CHECK(blk_view_guides(self.world.view, &guides) == BLK_OK);
+    TEST_CHECK(guides.is_guess == 1);
+    uint32_t late = 0;
+    blk_frame frame = view_world_frame(&self.world);
+    for (; frame.is_late == 1; late += 1) {
+        TEST_CHECK(late < 4U);
+        TEST_CHECK(look_at(&frame, 0, 5) == LOOK_FIRST);
+        frame = view_world_frame(&self.world);
+    }
+    TEST_CHECK(late >= 2U);
+    TEST_CHECK(blk_view_guides(self.world.view, &guides) == BLK_OK);
+    TEST_CHECK(guides.is_guess == 0);
+    brackets_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(how_they_are_painted),
@@ -220,6 +258,7 @@ int main(void) {
         TEST_CASE(the_pair_that_is_shown),
         TEST_CASE(a_pair_that_a_frame_takes_out),
         TEST_CASE(another_order),
+        TEST_CASE(a_frame_does_not_wait_for_all_the_brackets),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

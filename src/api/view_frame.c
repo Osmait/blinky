@@ -116,10 +116,10 @@ bk_frame_source bk_api_frame_source(api_view *self, api_frame_parts *parts) {
         .affinity = BK_AFFINITY_NONE};
 }
 
-blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
-    api_view *self = bk_api_view(view);
-    BK_ASSERT(frame != NULL);
-    if (!bk_app_frame_fits(frame)) return BLK_INVALID;
+// `lines_spent` lines were coloured for the brackets, and `is_waiting` says that some still wait.
+static blk_result api_frame_give(
+    api_view *self, uint32_t lines_spent, bool is_waiting, blk_frame *frame) {
+    BK_ASSERT(lines_spent <= self->settings.colour_lines);
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
     const uint32_t count = bk_api_view_selections(self);
@@ -128,15 +128,28 @@ blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
     source.selections = self->selections;
     source.selections_count = count;
     source.asides = self->asides;
+    source.lines_spent = lines_spent;
     const bk_frame *made = api_frame_make(self, &source);
     if (made == NULL) {
         bk_scroll_state_set(&self->scroll, &before);
         return BLK_NEEDS_WIDTHS;
     }
     blk_frame own = bk_api_frame_of(self, made);
-    if (bk_api_view_pairs_are_old(self)) own.is_late = 1;
+    if (is_waiting || bk_api_view_pairs_are_old(self)) own.is_late = 1;
     bk_app_frame_write(frame, &own);
     return BLK_OK;
+}
+
+blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(frame != NULL);
+    if (!bk_app_frame_fits(frame)) return BLK_INVALID;
+    uint32_t lines = self->settings.colour_lines;
+    const bool is_waiting = bk_api_view_pairs_show(self, &lines);
+    const uint32_t spent = self->settings.colour_lines - lines;
+    const blk_result result = api_frame_give(self, spent, is_waiting, frame);
+    bk_api_view_pairs_shown(self);
+    return result;
 }
 
 blk_result blk_view_info_get(blk_view *view, blk_view_info *info) {

@@ -128,6 +128,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   `tab_size`. One with another size needs its own objects.
 - An edit that joins the lines of thousands of blocks, and the undo of a paste with thousands of cursors, no longer go
   over all the folds for each one: 16,000 blocks with 60,000 folds take 0.7 seconds, and they took 13.
+- After a command over thousands of lines, a frame no longer waits for the colours of all of them to know their
+  brackets: with 16,000 lines it takes 5 ms, and it took 80. It reads up to `colour_lines` of them and says `is_late`,
+  and running the colours first leaves nothing to read for the brackets.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
 - A step of undo with more edits than `undo_steps_max` no longer loses its start in silence. A command with

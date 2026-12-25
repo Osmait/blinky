@@ -32,6 +32,7 @@
 #define PAIRS_STEP_LINES 256U  // That go into the tree at once.
 #define PAIRS_WAIT_LINES 1024U // That edits bring, and a question reads before it answers.
 #define PAIRS_WAIT_MORE 4096U  // The same, if else many more would be read again.
+#define PAIRS_SHOW_LINES 256U  // That wait, and a frame reads whatever its limit is.
 #define PAIRS_SAME_LINES 16U   // Of an edit, that are compared before they are read again.
 #define PAIRS_LEAD_BYTES 2048U // Of lines without brackets. Less than what a gap can be.
 
@@ -417,6 +418,24 @@ static void pairs_follow(void *context, const bk_reader *reader, const bk_change
     }
 }
 
+// The colours are right up to a line: it does not wait any more, nor the ones before it. Those were
+// told too, or they waited only because they are between two that changed.
+static void pairs_told(bk_bracket_pairs *pairs, uint32_t line) {
+    BK_ASSERT(line < pairs->lines);
+    bk_stretches *pending = &pairs->pending;
+    if (bk_stretches_count(pending) == 0) return;
+    while (bk_stretches_count(pending) > 0) {
+        bk_stretch lines = bk_stretches_at(pending, 0);
+        if (lines.start > line) return;
+        if (lines.end > line + 1U) lines.end = line + 1U;
+        bk_stretches_first_from(pending, lines.end);
+        // Without room, the last ones are not known any more.
+        if (lines.end <= pairs->lines_known) pairs_forget_leads(pairs, lines);
+    }
+    pairs->pending_is_rough = false;
+    pairs->brought = 0;
+}
+
 // The line colours found the tokens of a line.
 static void pairs_coloured(void *context, uint32_t line, const bk_token *tokens, uint32_t count) {
     bk_bracket_pairs *pairs = context;
@@ -424,8 +443,10 @@ static void pairs_coloured(void *context, uint32_t line, const bk_token *tokens,
     BK_ASSERT(count > 0);
     if (pairs->language == BK_INDEX_NONE) return;
     if (line < pairs->lines_known) {
-        if (pairs_is_same(pairs, line, tokens, count)) return;
-        pairs_read(pairs, (bk_stretch){.start = line, .end = line + 1U}, tokens, count);
+        if (!pairs_is_same(pairs, line, tokens, count)) {
+            pairs_read(pairs, (bk_stretch){.start = line, .end = line + 1U}, tokens, count);
+        }
+        pairs_told(pairs, line);
     } else if (line == pairs->lines_known && !pairs->is_full) {
         pairs_append(pairs, 1, tokens, count);
     }
@@ -453,6 +474,7 @@ void bk_bracket_pairs_reset(bk_bracket_pairs *pairs, uint32_t language, const bk
     bk_stretches_clear(&pairs->pending, pairs->lines);
     pairs->pending_is_rough = false;
     pairs->brought = 0;
+    pairs->is_showing = false;
     pairs->fresh_line = BK_INDEX_NONE;
     if (tokens->source == BK_TOKENS_COLOURS) bk_colours_listen(tokens->colours, &pairs->listener);
 }
@@ -579,6 +601,7 @@ static void pairs_shorten(bk_bracket_pairs *pairs) {
 void bk_bracket_pairs_ready(bk_bracket_pairs *pairs) {
     BK_ASSERT(pairs->document != NULL);
     BK_ASSERT(pairs->pending.total == pairs->lines);
+    if (pairs->is_showing) return;
     if (pairs->language == BK_INDEX_NONE) {
         bk_stretches_clear(&pairs->pending, pairs->lines);
         pairs->brought = 0;
@@ -605,6 +628,48 @@ void bk_bracket_pairs_ready(bk_bracket_pairs *pairs) {
         pairs->brought = 0;
     }
     pairs_freshen(pairs);
+}
+
+// Whether to read the lines that wait would colour too many of them. One whose state nobody knows
+// is plain, and that takes nearly nothing.
+static bool pairs_wait_for_colours(const bk_bracket_pairs *pairs) {
+    BK_ASSERT(pairs->tokens->source == BK_TOKENS_COLOURS);
+    BK_ASSERT(pairs->tokens->colours->document == pairs->document);
+    uint32_t left = PAIRS_SHOW_LINES;
+    for (uint32_t index = 0; index < bk_stretches_count(&pairs->pending); index += 1) {
+        const bk_stretch lines = bk_stretches_at(&pairs->pending, index);
+        for (uint32_t line = lines.start; line < lines.end; line += 1) {
+            uint32_t state = BK_LEXER_NONE;
+            (void)bk_colours_state(pairs->tokens->colours, line, &state);
+            if (state == BK_LEXER_NONE) continue;
+            if (left == 0) return true;
+            left -= 1;
+        }
+    }
+    return false;
+}
+
+bool bk_bracket_pairs_show(bk_bracket_pairs *pairs, uint32_t *lines) {
+    BK_ASSERT(pairs->document != NULL);
+    BK_ASSERT(!pairs->is_showing);
+    if (pairs->language == BK_INDEX_NONE || pairs->tokens->source != BK_TOKENS_COLOURS)
+        return false;
+    pairs_shorten(pairs);
+    if (!pairs_wait_for_colours(pairs)) return false;
+    const uint32_t most = *lines > PAIRS_SHOW_LINES ? *lines : PAIRS_SHOW_LINES;
+    uint32_t left = most;
+    // If every line is right and some still wait, they are read as in any question.
+    const bool is_complete = bk_colours_run(pairs->tokens->colours, &left);
+    BK_ASSERT(left <= most);
+    *lines -= most - left < *lines ? most - left : *lines;
+    pairs->is_showing = !is_complete && pairs_wait_for_colours(pairs);
+    return pairs->is_showing;
+}
+
+void bk_bracket_pairs_shown(bk_bracket_pairs *pairs) {
+    BK_ASSERT(pairs->document != NULL);
+    BK_ASSERT(!pairs->is_showing || pairs->tokens->source == BK_TOKENS_COLOURS);
+    pairs->is_showing = false;
 }
 
 bool bk_bracket_pairs_is_complete(const bk_bracket_pairs *pairs) {

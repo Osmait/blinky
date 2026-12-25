@@ -106,6 +106,12 @@ uint32_t bk_api_view_bracket_layers(api_view *self, bk_layer *layers);
 /// to more lines. Then the next frame may show another pair.
 bool bk_api_view_pairs_are_old(const api_view *self);
 
+/// Around everything that a call paints, so that it does not wait for the colours of thousands of
+/// lines that a command changed: `bk_bracket_pairs_show`. If it answers true, the brackets may not
+/// be the right ones yet, and the next frames go on. Takes from `*lines` the ones that it colours.
+bool bk_api_view_pairs_show(const api_view *self, uint32_t *lines);
+void bk_api_view_pairs_shown(const api_view *self);
+
 /// The looks of the brackets. False if they have none.
 bool bk_api_view_bracket_looks(const api_view *self, bk_bracket_looks *looks);
 
