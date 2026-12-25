@@ -51,7 +51,8 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     "<End>", "<Insert>", "gj", "gk", "g$", "9gj", "\\", ":%s/\\n\\{3,}/\\r\\r/<CR>",
     ":s/{\\_.\\{-}}/x/<CR>", ":%s/one/a/g<CR>", ":%s/a/one two three/g<CR>", ":set so=3<CR>", "[[",
     "]]", ":set cb=unnamedplus<CR>", "<C-g>u", "<C-k>", "<C-v>", "\"*", "gw", "g@", "zf",
-    "r<C-v>065", "gR", ":g/\\n\\{2,}/s//-/<CR>", ":g/a\\_so/s//~/<CR>"};
+    "r<C-v>065", "gR", ":g/\\n\\{2,}/s//-/<CR>", ":g/a\\_so/s//~/<CR>", "<C-r><C-o>\"",
+    "<C-r><C-p>0", "<C-r><C-r>a", ":s/<C-r><C-w>/x/<CR>"};
 
 static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
     "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",

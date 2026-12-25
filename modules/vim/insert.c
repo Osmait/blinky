@@ -42,8 +42,8 @@ void bk_vim_insert_open(
     insert->one_command = 0;
     insert->has_changed = false;
     insert->is_literal = false;
-    insert->is_register = false;
     insert->prefix = 0;
+    insert->paste = BK_VIM_PASTE_NONE;
     insert->is_repeating = false;
     insert->has_moved = false;
     insert->is_raw_full = false;
@@ -139,7 +139,7 @@ static bool insert_repeat_step(bk_vim_window *window, bk_vim_frame *frame) {
     frame->line_at += 1;
     if (!bk_vim_run_spend(window)) return false;
     if (insert->is_literal) return bk_vim_insert_literal(window, key);
-    if (insert->is_register) return bk_vim_insert_register(window, key);
+    if (insert->paste != BK_VIM_PASTE_NONE) return bk_vim_insert_register(window, key);
     return bk_vim_insert_act(window, key, &is_known);
 }
 
@@ -510,7 +510,7 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     BK_ASSERT(window->change_depth > 0);
     bk_vim_message_pass(window);
     if (insert->is_literal) return bk_vim_insert_literal(window, key);
-    if (insert->is_register) return bk_vim_insert_register(window, key);
+    if (insert->paste != BK_VIM_PASTE_NONE) return bk_vim_insert_register(window, key);
     if (insert->prefix != 0) return insert_prefixed(window, key);
     if (bk_vim_map_is_forgotten(&window->vim->mappings, BK_VIM_MAP_INSERT, key)) {
         window->is_unhandled = is_typed;

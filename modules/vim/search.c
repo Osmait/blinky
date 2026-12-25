@@ -164,6 +164,32 @@ static search_word search_word_at(
     return word;
 }
 
+/// The word of `*`, or some signs if there is no word.
+static bool search_word_find(
+    bk_vim_window *window, bk_vim_near *line, uint32_t column, bool is_big, search_word *word) {
+    const bk_vim_keywords *keywords = &window->buffer->options.keywords;
+    BK_ASSERT(column <= line->size);
+    *word = search_word_at(keywords, line, column, !is_big);
+    if (word->start == word->end) *word = search_word_at(keywords, line, column, false);
+    BK_ASSERT(word->end <= line->size);
+    if (word->start < word->end) return true;
+    bk_vim_fail(window, BK_VIM_TEXT("E348: No string under cursor"), (bk_vim_text){0});
+    return false;
+}
+
+bool bk_vim_search_under(bk_vim_window *window, bk_vim_place at, bool is_big, bk_vim_text *word) {
+    bk_vim_near line = bk_vim_near_open(window, at.row);
+    search_word found = {0};
+    BK_ASSERT(at.column <= line.size);
+    if (!search_word_find(window, &line, at.column, is_big, &found)) return false;
+    while (is_big && found.start > 0 && !bk_vim_near_is_blank(&line, found.start - 1U)) {
+        found.start -= 1;
+    }
+    *word = bk_vim_copy(window, line.start + found.start, line.start + found.end);
+    BK_ASSERT(word->size > 0 || window->vim->scratch.is_full);
+    return !window->vim->scratch.is_full;
+}
+
 /// The pattern that finds a word as it is.
 static bk_vim_text search_word_pattern(
     const bk_vim_window *window, bk_vim_text word, bool is_whole, bool is_forward) {
@@ -185,20 +211,14 @@ static bk_vim_text search_word_pattern(
 }
 
 static bool search_star(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
-    const bk_vim_keywords *keywords = &window->buffer->options.keywords;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     bk_vim_near line = bk_vim_near_open(window, at.row);
     const bool is_forward = move->motion == BK_VIM_MOTION_STAR ||
                             move->motion == BK_VIM_MOTION_PART_STAR;
     const bool is_part = move->motion == BK_VIM_MOTION_PART_STAR ||
                          move->motion == BK_VIM_MOTION_PART_HASH;
-    search_word word = search_word_at(keywords, &line, at.column, true);
-    if (word.start == word.end) word = search_word_at(keywords, &line, at.column, false);
-    if (word.start == word.end) {
-        bk_vim_fail(window, BK_VIM_TEXT("E348: No string under cursor"), (bk_vim_text){0});
-        return false;
-    }
-    BK_ASSERT(word.end <= line.size);
+    search_word word = {0};
+    if (!search_word_find(window, &line, at.column, false, &word)) return false;
     const bk_vim_text letters = bk_vim_copy(window, line.start + word.start, line.start + word.end);
     if (window->vim->scratch.is_full) return false;
     const bk_vim_text pattern = search_word_pattern(

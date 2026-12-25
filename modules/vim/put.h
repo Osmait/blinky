@@ -1,4 +1,4 @@
-// `p` and the others, and what a register has when a command needs its text.
+// `p` and the others, what a register has when a command needs its text, and the keys of CTRL-R.
 #pragma once
 
 #include "vim/registers.h"
@@ -19,6 +19,10 @@ typedef enum bk_vim_source {
 bk_vim_source bk_vim_register_source(
     bk_vim_window *window, uint32_t name, bk_vim_register_text *text);
 
+/// Takes a key after CTRL-R, where no register was named yet. False if it is the name, or whatever
+/// is in its place. With `is_good` false, the command has to fail, and the message says why.
+bool bk_vim_paste_takes(bk_vim_window *window, bk_vim_paste *paste, uint32_t key, bool *is_good);
+
 typedef struct bk_vim_put_how {
     uint32_t reg;
     uint32_t count;
@@ -29,6 +33,13 @@ typedef struct bk_vim_put_how {
 } bk_vim_put_how;
 
 bool bk_vim_put(bk_vim_window *window, const bk_vim_put_how *how);
+
+/// The same with a text that is already here.
+bool bk_vim_put_text(
+    bk_vim_window *window, const bk_vim_register_text *text, const bk_vim_put_how *how);
+
+/// Says that nobody wrote a register. Always false.
+bool bk_vim_put_nothing(bk_vim_window *window, uint32_t name);
 
 /// `p` in Visual mode, in the place of the area. `keeps` is for `P`, which does not write the
 /// registers.

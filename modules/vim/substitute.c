@@ -357,7 +357,7 @@ static void substitute_ask(bk_vim_window *window) {
     line->kind = ':';
     line->cursor = 0;
     line->is_literal = false;
-    line->is_register = false;
+    line->paste = BK_VIM_PASTE_NONE;
     line->is_confirm = true;
     window->line_mode = BK_VIM_NORMAL;
     window->mode = BK_VIM_COMMAND_LINE;

@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 
+#include "vim/events.h"
 #include "vim/ex.h"
 #include "vim/histories.h"
 #include "vim/kept.h"
@@ -38,7 +39,7 @@ void bk_vim_line_open(bk_vim_window *window, uint32_t kind, bk_vim_text text, ui
     BK_ASSERT(window->mode != BK_VIM_COMMAND_LINE);
     line->kind = kind;
     line->is_literal = false;
-    line->is_register = false;
+    line->paste = BK_VIM_PASTE_NONE;
     line->is_confirm = false;
     const bool is_set = bk_vim_kept_set(&line->text, text);
     BK_ASSERT(is_set);
@@ -181,19 +182,102 @@ static bool line_literal(bk_vim_window *window, uint32_t key) {
     return !is_control || line_letter(window, code & 0x1FU);
 }
 
+/// A letter of the name of a file, as `'isfname'` has them.
+static bool line_is_of_name(uint8_t byte) {
+    const bk_vim_text signs = BK_VIM_TEXT("/.-_+,#$%~=");
+    BK_ASSERT(signs.size > 0);
+    BK_ASSERT(signs.bytes != NULL);
+    return bk_vim_is_alpha(byte) || bk_vim_is_digit(byte) || byte >= 0x80U ||
+           bk_vim_text_find(signs, 0, byte) < signs.size;
+}
+
+/// The name of a file where the cursor is or after it, as it is in the text.
+static bool line_name_under(bk_vim_window *window, bk_vim_place at, bk_vim_text *name) {
+    const bk_vim_text line = bk_vim_line(window, at.row);
+    uint32_t start = at.column;
+    BK_ASSERT(at.column <= line.size || window->vim->scratch.is_full);
+    if (window->vim->scratch.is_full) return false;
+    while (start < line.size && !line_is_of_name(line.bytes[start])) start += 1;
+    uint32_t end = start;
+    while (start > 0 && line_is_of_name(line.bytes[start - 1U])) start -= 1;
+    while (end < line.size && line_is_of_name(line.bytes[end])) end += 1;
+    if (start == end) {
+        bk_vim_fail(window, BK_VIM_TEXT("E446: No file name under cursor"), (bk_vim_text){0});
+        return false;
+    }
+    const bool has_sign = line.bytes[end - 1U] == '.' || line.bytes[end - 1U] == ',';
+    if (end - start > 1U && has_sign) end -= 1; // The one of the sentence.
+    *name = bk_vim_text_part(line, start, end);
+    return true;
+}
+
+/// How much of a word is typed already before the cursor of the line. CTRL-R CTRL-W puts the rest,
+/// if `'incsearch'` is on.
+static uint32_t line_typed_part(const bk_vim_window *window, bk_vim_text word) {
+    const bk_vim_keywords *keywords = &window->buffer->options.keywords;
+    const bk_vim_text line = bk_vim_kept_text(&window->line.text);
+    const uint32_t cursor = window->line.cursor;
+    uint32_t at = cursor;
+    BK_ASSERT(cursor <= line.size);
+    if (!window->vim->options.searches_typing) return 0;
+    while (at > 0) {
+        const uint32_t before = bk_vim_step_before(line, at);
+        if (bk_vim_letter_kind(keywords, bk_vim_letter_in(line, before), false) < 2U) break;
+        at = before;
+    }
+    BK_ASSERT(at <= cursor);
+    const bk_vim_text typed = bk_vim_text_part(line, at, cursor);
+    const bool folds = window->vim->options.ignores_case;
+    for (uint32_t index = 0; index < typed.size; index += 1) {
+        if (index == word.size) return 0;
+        const uint8_t own = typed.bytes[index];
+        const uint8_t other = word.bytes[index];
+        if (own != other && (!folds || bk_vim_lower(own) != bk_vim_lower(other))) return 0;
+    }
+    return typed.size;
+}
+
+/// CTRL-W, CTRL-A, CTRL-L and CTRL-F after CTRL-R: what is under the cursor of the window. The line
+/// fails if it is not there: a command never runs without a piece of it.
+static bool line_under(bk_vim_window *window, uint32_t key) {
+    const uint32_t size = bk_vim_size(window);
+    const uint32_t origin = window->line.origin < size ? window->line.origin : size;
+    const bk_vim_place at = bk_vim_place_of(window, origin);
+    bk_vim_text text = {0};
+    BK_ASSERT(window->mode == BK_VIM_COMMAND_LINE);
+    BK_ASSERT(window->line.paste == BK_VIM_PASTE_NONE);
+    if (key == BK_VIM_CTRL('l')) {
+        text = bk_vim_line(window, at.row);
+    } else if (key == BK_VIM_CTRL('f')) {
+        if (!line_name_under(window, at, &text)) return false;
+    } else if (!bk_vim_search_under(window, at, key == BK_VIM_CTRL('a'), &text)) {
+        return false;
+    }
+    if (window->vim->scratch.is_full) return false;
+    const uint32_t typed = key == BK_VIM_CTRL('w') ? line_typed_part(window, text) : 0U;
+    return bk_vim_line_text(window, bk_vim_text_part(text, typed, text.size));
+}
+
 /// The register after CTRL-R, without the end of its last line.
 static bool line_register(bk_vim_window *window, uint32_t key) {
+    bk_vim_command_line *line = &window->line;
+    const bk_vim_paste paste = line->paste;
     bk_vim_register_text text = {0};
-    BK_ASSERT(window->line.is_register);
+    bool is_good = false;
+    BK_ASSERT(paste != BK_VIM_PASTE_NONE);
     BK_ASSERT(window->mode == BK_VIM_COMMAND_LINE);
+    if (bk_vim_paste_takes(window, &line->paste, key, &is_good)) return is_good;
+    line->paste = BK_VIM_PASTE_NONE;
+    const bool is_under = key == BK_VIM_CTRL('w') || key == BK_VIM_CTRL('a') ||
+                          key == BK_VIM_CTRL('l') || key == BK_VIM_CTRL('f');
+    if (is_under) return line_under(window, key);
     if (!bk_vim_key_is_letter(key) || !bk_vim_register_is_name(key)) {
-        window->line.is_register = false;
+        bk_vim_ring(window);
         return true;
     }
     const bk_vim_source source = bk_vim_register_source(window, key, &text);
-    if (source == BK_VIM_SOURCE_WAITS) return true; // The name is typed again after the answer.
-    window->line.is_register = false;
-    if (source == BK_VIM_SOURCE_NONE) return true;
+    if (source == BK_VIM_SOURCE_WAITS) line->paste = paste; // The name is typed again then.
+    if (source != BK_VIM_SOURCE_TEXT) return true;
     uint32_t size = text.text.size;
     if (size > 0 && text.text.bytes[size - 1U] == '\n') size -= 1;
     return bk_vim_line_text(window, bk_vim_text_part(text.text, 0, size));
@@ -327,7 +411,7 @@ static bool line_command(bk_vim_window *window, uint32_t key, bool is_typed) {
         window->line.is_literal = true;
         return true;
     case BK_VIM_CTRL('r'):
-        window->line.is_register = true;
+        window->line.paste = BK_VIM_PASTE_NAME;
         return true;
     case BK_VIM_KEY_TAB:
         return line_letter(window, '\t');
@@ -352,7 +436,7 @@ bool bk_vim_line_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     BK_ASSERT(window->buffer != NULL);
     if (window->line.is_confirm) return bk_vim_confirm_key(window, key);
     if (window->line.is_literal) return line_literal(window, key);
-    if (window->line.is_register) return line_register(window, key);
+    if (window->line.paste != BK_VIM_PASTE_NONE) return line_register(window, key);
     if (bk_vim_key_is_letter(key)) return line_letter(window, key);
     return line_command(window, key, is_typed);
 }

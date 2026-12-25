@@ -427,6 +427,9 @@ static void what_random_keys_broke_stays_right(void) {
     vim_world world;
     open_text(&world, "ab");
     TEST_CHECK(vim_world_keys(&world, "i<C-r>=c<Esc>") == BLK_OK); // There are no expressions.
+    vim_world_check(&world, "ab", 0);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_INSERT); // Only the expression ended.
+    TEST_CHECK(vim_world_keys(&world, "c<Esc>") == BLK_OK);
     vim_world_check(&world, "cab", 0);
     vim_world_close(&world);
     // After the last letter, a change of an empty block ends before it starts, as in Vim.

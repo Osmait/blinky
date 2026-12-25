@@ -7,6 +7,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/kept.h"
+#include "vim/key.h"
 #include "vim/lines.h"
 #include "vim/operators.h"
 #include "vim/pending.h"
@@ -95,6 +96,34 @@ bk_vim_source bk_vim_register_source(
     if (text->text.size == 0 && text->kind == BK_VIM_CHARS) return BK_VIM_SOURCE_NONE;
     text->text = bk_vim_text_keep(&vim->scratch, text->text);
     return BK_VIM_SOURCE_TEXT;
+}
+
+bool bk_vim_paste_takes(bk_vim_window *window, bk_vim_paste *paste, uint32_t key, bool *is_good) {
+    const bool is_enter = key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m') ||
+                          key == BK_VIM_CTRL('j');
+    const bool is_escape = key == BK_VIM_KEY_ESCAPE || key == BK_VIM_CTRL('[') ||
+                           key == BK_VIM_CTRL('c');
+    BK_ASSERT(*paste != BK_VIM_PASTE_NONE);
+    BK_ASSERT(window->buffer != NULL);
+    *is_good = true;
+    if (*paste == BK_VIM_PASTE_SUM) {
+        if (is_enter || is_escape) *paste = BK_VIM_PASTE_NONE;
+        if (is_enter) {
+            // The keys were not kept: nothing here could say what they are.
+            bk_vim_fail(window, BK_VIM_TEXT("E15: Invalid expression: CTRL-R ="), (bk_vim_text){0});
+            *is_good = false;
+        }
+        return true;
+    }
+    if (key == '=') {
+        *paste = BK_VIM_PASTE_SUM;
+        return true;
+    }
+    if (*paste != BK_VIM_PASTE_NAME) return false;
+    if (key == BK_VIM_CTRL('r')) *paste = BK_VIM_PASTE_LETTERS;
+    if (key == BK_VIM_CTRL('o')) *paste = BK_VIM_PASTE_PUT;
+    if (key == BK_VIM_CTRL('p')) *paste = BK_VIM_PASTE_INDENTED;
+    return *paste != BK_VIM_PASTE_NAME;
 }
 
 /// The next line of the register, from `at`, which goes after it.
@@ -385,7 +414,10 @@ static bool put_end(put_work *work) {
     if (work->cursor.row > last) work->cursor = (bk_vim_place){.row = last};
     if (work->start.row > last) work->start.row = last;
     if (work->end.row > last) work->end.row = last;
-    window->cursor = bk_vim_byte_on_letter(window, work->cursor);
+    // Where something is typed, the cursor may be after the last letter.
+    const bool is_typing = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    window->cursor = is_typing ? bk_vim_byte_of(window, bk_vim_in_line(window, work->cursor))
+                               : bk_vim_byte_on_letter(window, work->cursor);
     window->wants_again = true;
     const bk_vim_place start = bk_vim_in_line(window, work->start);
     const bk_vim_place end = bk_vim_in_line(window, work->end);
@@ -441,7 +473,7 @@ static bool put_do(put_work *work) {
     return put_end(work);
 }
 
-static bool put_nothing(bk_vim_window *window, uint32_t name) {
+bool bk_vim_put_nothing(bk_vim_window *window, uint32_t name) {
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_build_letter(&build, name == 0 ? '"' : name);
     BK_ASSERT(build.size > 0 || window->vim->scratch.is_full);
@@ -455,8 +487,14 @@ bool bk_vim_put(bk_vim_window *window, const bk_vim_put_how *how) {
     const bk_vim_source source = bk_vim_register_source(window, how->reg, &text);
     BK_ASSERT(how->count > 0);
     if (source == BK_VIM_SOURCE_WAITS) return true;
-    if (source == BK_VIM_SOURCE_NONE) return put_nothing(window, how->reg);
-    put_work work = put_open(window, &text, how);
+    if (source == BK_VIM_SOURCE_NONE) return bk_vim_put_nothing(window, how->reg);
+    return bk_vim_put_text(window, &text, how);
+}
+
+bool bk_vim_put_text(
+    bk_vim_window *window, const bk_vim_register_text *text, const bk_vim_put_how *how) {
+    BK_ASSERT(how->count > 0);
+    put_work work = put_open(window, text, how);
     bk_vim_change_begin(window);
     const bool is_done = put_do(&work);
     bk_vim_change_end(window);
@@ -499,7 +537,7 @@ static bool put_area(bk_vim_window *window, const bk_vim_region *region, bk_vim_
     const uint32_t anchor_row = bk_vim_place_of(window, window->anchor).row;
     BK_ASSERT(window->change_depth > 0);
     if (!bk_vim_operate(window, BK_VIM_OP_DELETE, region, keeps ? '_' : 0U, 1)) return false;
-    if (text == NULL) return put_nothing(window, how->reg);
+    if (text == NULL) return bk_vim_put_nothing(window, how->reg);
     const bool is_empty = bk_vim_size(window) == 0;
     bk_vim_put_how own = *how;
     own.is_before = !put_is_after(window, region, mode);

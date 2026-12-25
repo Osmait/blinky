@@ -159,7 +159,11 @@ What nobody has recorded, and is not as Vim either:
 
 - `:g` and `:normal` go 32 deep, one inside of another, and then it is E192. There is no recursion.
 - What does not fit in the room that the app gave does nothing, and the call answers `BLK_LIMIT_REACHED`.
-- `\=` in a replacement takes a number or a string. There is no language of expressions.
+- `\=` in a replacement takes a number or a string. There is no language of expressions, so CTRL-R `=` takes the keys up to
+  Enter and says E15.
+- CTRL-R CTRL-W in the line of `:` ends the mapping that has it if there is no word under the cursor, so its command does
+  not run without a piece. CTRL-R CTRL-F puts the name of a file as it is, without looking for `~` or `$` in it, and CTRL-R
+  CTRL-P puts a register as CTRL-R does.
 - `gq` and `gw` ask the app for `format`, as `=`, and the app says how. `gr` and `gR` are `r` and `R`.
 - `g@`, `zf`, `zy`, the letters of CTRL-K, and CTRL-G in an insert without its `u` are not here. They take their keys, and
   nothing of them is written. `!` opens the line of its command, and no command of the system is run.

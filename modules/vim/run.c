@@ -101,12 +101,13 @@ uint32_t bk_vim_run_map_mode(const bk_vim_window *window) {
     BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
         const bk_vim_insert *insert = &window->insert;
-        const bool waits = insert->is_literal || insert->is_register || insert->prefix != 0;
-        return waits ? 0U : BK_VIM_MAP_INSERT;
+        const bool is_free = !insert->is_literal && insert->paste == BK_VIM_PASTE_NONE;
+        return is_free && insert->prefix == 0 ? BK_VIM_MAP_INSERT : 0U;
     }
     if (window->mode == BK_VIM_COMMAND_LINE) {
         const bk_vim_command_line *line = &window->line;
-        return line->is_literal || line->is_register || line->is_confirm ? 0U : BK_VIM_MAP_LINE;
+        const bool is_free = !line->is_literal && line->paste == BK_VIM_PASTE_NONE;
+        return is_free && !line->is_confirm ? BK_VIM_MAP_LINE : 0U;
     }
     if (pending->await != BK_VIM_AWAIT_NONE) return 0;
     if (pending->op != BK_VIM_OP_NONE) return BK_VIM_MAP_OPERATOR;

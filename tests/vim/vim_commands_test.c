@@ -207,10 +207,58 @@ static void a_large_option_ends_nothing(void) {
     }
 }
 
+/// CTRL-R with the keys that Vim has after it, in the line of `:` and where something is typed.
+static void ctrl_r_has_a_second_key(void) {
+    static const commands_row rows[] = {
+        {"aaa bbb aaa", "/aaa<CR>gg0w:%s/<C-r><C-w>/new/g<CR>", "aaa new aaa", ANYWHERE, ""},
+        {"aaa bbb aaa", ":nnoremap Q :%s/<lt>C-r><lt>C-w>/new/g<lt>CR><CR>/aaa<CR>gg0wQ",
+            "aaa new aaa", ANYWHERE, ""},
+        {"aaa bbb", "yiw:s/<C-r><C-r>0/X/<CR>", "X bbb", ANYWHERE, ""},
+        {"aaa bbb", "yiw:s/<C-r><C-o>0/X/<CR>", "X bbb", ANYWHERE, ""},
+        {"aaa b.c-d", "w:s/<C-r><C-w>/X/<CR>", "aaa X.c-d", ANYWHERE, ""},
+        {"aaa b.c-d", "wlll:s/<C-r><C-a>/X/<CR>", "aaa X", ANYWHERE, ""},
+        {"aaa bbb", "w:s/<C-r><C-l>/X/<CR>", "X", ANYWHERE, ""},
+        {"aaa (b/c.d) c", "w:s!<C-r><C-f>!X!<CR>", "aaa (X) c", ANYWHERE, ""},
+        {"see a:b.c. and", "wll:s!<C-r><C-f>!X!<CR>", "see a:X. and", ANYWHERE, ""},
+        {"aaa bbb", ":s/<C-r><C-r><C-w>/X/<CR>", "X bbb", ANYWHERE, ""},
+        {"aaa bcd", "w:set is<CR>:s/b<C-r><C-w>/X/<CR>", "aaa X", ANYWHERE, ""},
+        {"aaa bcd", "w:set nois<CR>:s/b<C-r><C-w>/X/<CR>", "aaa bcd", ANYWHERE, "E486"},
+        {"aaa bcd", "w:set is<CR>:s/xb<C-r><C-w>/X/<CR>", "aaa bcd", ANYWHERE, "E486"},
+        {"aaa --  ", ":s/a/b/<CR>:nnoremap Q :s/<lt>C-r><lt>C-w>/X/<lt>CR><CR>$Q", "baa --  ",
+            ANYWHERE, "E348"},
+        {"aaa --  ", ":s/a/b/<CR>$:s/<C-r><C-w>", "baa --  ", ANYWHERE, "E348"},
+        {"aaa --  ", "$:s/<C-r><C-f>", "aaa --  ", ANYWHERE, "E446"},
+        {"aaa bbb", ":s/<C-r>=1+1<CR>", "aaa bbb", ANYWHERE, "E15"},
+        {"aaa bbb", ":s/<C-r>=1+1<Esc>aaa/X/<CR>", "X bbb", ANYWHERE, ""},
+        {"aaa bbb", ":s/<C-r>!aaa/X/<CR>", "X bbb", ANYWHERE, ""},
+        {"aaa bbb", "yiwA <C-r><C-o>0<Esc>", "aaa bbb aaa", 10, ""},
+        {"aaa bbb", "yiwA <C-r><C-r>0<Esc>", "aaa bbb aaa", 10, ""},
+        {"aaa bbb", "yiwA <C-r><C-p>0<Esc>", "aaa bbb aaa", 10, ""},
+        {"aaa bbb", "yiw2A <C-r><C-o>0<Esc>.", "aaa bbb aaa aaa aaa aaa", 22, ""},
+        {"  aaa\nb", "yy:set ai<CR>jA<C-r><C-o>0x<Esc>", "  aaa\n  aaa\nxb", 12, ""},
+        {"  aaa\n    bc", "yy:set ai<CR>jA<C-r><C-p>0x<Esc>", "  aaa\n    aaa\nx    bc", 14, ""},
+        {"  aaa\n    bc", "yy:set ai<CR>jA<C-r><C-r>0x<Esc>", "  aaa\n    bc  aaa\n    x", 22, ""},
+        {"ab\ncd", "l<C-v>jyA<C-r><C-o>\"x<Esc>", "abb\ncddx", 7, ""},
+        {"aaa\nbbb", "vjyA<C-r><C-o>0y<Esc>.", "aaaaaa\nbyaaa\nby\nbbb", 14, ""},
+        {"aaa\nbbb", "yyix<C-r><C-o>0y<Esc>.", "aaa\naaa\nyxyxaaa\nbbb", 8, ""},
+        {"aaa\nbbb", "yy3ix<C-r><C-o>0y<Esc>", "aaa\naaa\naaa\nyyxyxxaaa\nbbb", 12, ""},
+        {"aaa\nbbb", "yiw<C-v>jI<C-r><C-o>0x<Esc>", "aaaxaaa\naaaxbbb", 0, ""},
+        {"aaa bbb", "yiwR<C-r><C-o>0x<Esc>", "aaaxaa bbb", 3, ""},
+        {"aaa bbb\nccc", "yyR<C-r><C-o>0x<BS><BS><Esc>", "aaa bbb\naaa bbb\nccc", ANYWHERE, ""},
+        {"aaa bbb", ":s/a/b/<CR>A<C-r><C-o>:x<Esc>", "baa bbbs/a/b/x", 13, ""},
+        {"aaa bbb", "A<C-r><C-o>zq<Esc>", "aaa bbbq", ANYWHERE, NULL},
+        {"x", "A<C-r>=1+1<CR>", "x", ANYWHERE, "E15"},
+        {"x", "A<C-r>=1+1<CR><Esc>", "x", ANYWHERE, NULL},
+        {"x", "A<C-r>=1+1<Esc>y<Esc>", "xy", ANYWHERE, ""},
+        {"x", "A<C-r><C-x>y<Esc>", "xy", ANYWHERE, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
         TEST_CASE(only_one_line_break_is_the_end_of_the_text), TEST_CASE(an_option_has_limits),
-        TEST_CASE(a_large_option_ends_nothing)};
+        TEST_CASE(a_large_option_ends_nothing), TEST_CASE(ctrl_r_has_a_second_key)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

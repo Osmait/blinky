@@ -6,6 +6,7 @@
 #include "base/utf8.h"
 
 #include "vim/edits.h"
+#include "vim/events.h"
 #include "vim/kept.h"
 #include "vim/key.h"
 #include "vim/letters.h"
@@ -276,24 +277,60 @@ static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
     return true;
 }
 
+/// CTRL-R with CTRL-O or CTRL-P: what `gP` does, and in a block, the same letters in each row.
+static bool insert_type_whole(
+    bk_vim_window *window, uint32_t name, const bk_vim_register_text *source, bool indents) {
+    bk_vim_insert *insert = &window->insert;
+    const bool is_letters = source->kind == BK_VIM_CHARS &&
+                            bk_vim_text_count(source->text, '\n') == 0;
+    BK_ASSERT(bk_vim_register_is_name(name));
+    BK_ASSERT(insert->paste == BK_VIM_PASTE_NONE);
+    // These keys are what is recorded, for the text may be of any kind.
+    bk_vim_insert_record(window, BK_VIM_CTRL('r'));
+    bk_vim_insert_record(window, indents ? BK_VIM_CTRL('p') : BK_VIM_CTRL('o'));
+    bk_vim_insert_record(window, name);
+    if (is_letters && window->mode == BK_VIM_INSERT) return bk_vim_insert_put(window, source->text);
+    bk_vim_insert_alone(window);
+    insert->indent_row = BK_VIM_NOWHERE;
+    insert->replaced_count = 0; // It takes the place of nothing, also in Replace mode.
+    insert->replaced_text.size = 0;
+    const bk_vim_put_how how = {
+        .reg = name, .count = 1, .is_before = true, .goes_after = true, .indents = indents};
+    return bk_vim_put_text(window, source, &how);
+}
+
 bool bk_vim_insert_register(bk_vim_window *window, uint32_t key) {
     struct blk_vim *vim = window->vim;
-    BK_ASSERT(window->insert.is_register);
-    window->insert.is_register = false;
-    // `=` has no register: there are no expressions here.
-    if (!bk_vim_key_is_letter(key) || !bk_vim_register_is_name(key)) return true;
+    bk_vim_insert *insert = &window->insert;
+    const bk_vim_paste paste = insert->paste;
+    BK_ASSERT(paste != BK_VIM_PASTE_NONE);
+    bool is_good = false;
+    if (bk_vim_paste_takes(window, &insert->paste, key, &is_good)) return is_good;
+    insert->paste = BK_VIM_PASTE_NONE;
+    if (!bk_vim_key_is_letter(key) || !bk_vim_register_is_name(key)) {
+        bk_vim_ring(window);
+        return true;
+    }
     bk_vim_register_text source = {0};
     const bk_vim_source got = bk_vim_register_source(window, key, &source);
-    if (got == BK_VIM_SOURCE_WAITS) window->insert.is_register = true;
+    if (got == BK_VIM_SOURCE_WAITS) insert->paste = paste;
+    const bool is_whole = paste == BK_VIM_PASTE_PUT || paste == BK_VIM_PASTE_INDENTED;
+    if (got == BK_VIM_SOURCE_NONE && is_whole) return bk_vim_put_nothing(window, key);
     if (got != BK_VIM_SOURCE_TEXT) return true;
-    if (key == '-' && source.kind == BK_VIM_CHARS) {
+    const bool is_named = bk_vim_is_alpha(key) || bk_vim_is_digit(key) || key == '*' || key == '+';
+    const bool is_kept = is_named || key == '-' || key == '"';
+    if (is_kept && is_whole) {
+        return insert_type_whole(window, key, &source, paste == BK_VIM_PASTE_INDENTED);
+    }
+    if (key == '-' && source.kind == BK_VIM_CHARS && paste == BK_VIM_PASTE_NAME) {
         // It is put, and then these two keys are what is recorded.
         bk_vim_insert_record(window, BK_VIM_CTRL('r'));
         bk_vim_insert_record(window, '-');
         return bk_vim_insert_put(window, source.text);
     }
-    const bool is_named = bk_vim_is_alpha(key) || bk_vim_is_digit(key) || key == '*' || key == '+';
-    if (is_named) return insert_type_text(window, source.text);
+    if (is_named || (paste != BK_VIM_PASTE_NAME && key != '.')) {
+        return insert_type_text(window, source.text);
+    }
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
     bk_vim_raw_read(source.text, &keys);
     BK_ASSERT(keys.count <= source.text.size || vim->scratch.is_full);

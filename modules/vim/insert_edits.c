@@ -440,7 +440,7 @@ static bool insert_edits_letter(bk_vim_window *window, uint32_t letter) {
 
 bool bk_vim_insert_act(bk_vim_window *window, uint32_t typed, bool *is_known) {
     BK_ASSERT(!window->insert.is_literal);
-    BK_ASSERT(!window->insert.is_register);
+    BK_ASSERT(window->insert.paste == BK_VIM_PASTE_NONE);
     *is_known = true;
     if (bk_vim_key_is_letter(typed)) {
         bk_vim_insert_record(window, typed);
@@ -461,7 +461,7 @@ bool bk_vim_insert_act(bk_vim_window *window, uint32_t typed, bool *is_known) {
         return true;
     }
     if (key == BK_VIM_CTRL('r')) {
-        window->insert.is_register = true;
+        window->insert.paste = BK_VIM_PASTE_NAME;
         return true;
     }
     if (key == BK_VIM_CTRL('a')) return insert_edits_again(window);

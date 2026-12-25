@@ -416,6 +416,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   says E487, and `+=`, `-=` and `^=` work over a negative `'softtabstop'`.
 - In Vim, `\n\n`, `\n\{3,}` and the other patterns with more than one line break no longer match at the end of the
   text, where there is only one. `:%s/\n\{3,}/\r\r/g` added empty lines there, and `:g/\n\n/d` deleted the last line.
+- In Vim, CTRL-R knows the keys that Vim has after it. In the line of `:`, CTRL-W, CTRL-A, CTRL-L and CTRL-F put the
+  word, the text between blanks, the line and the name of a file under the cursor: `:%s/CTRL-R CTRL-W/new/g` replaced
+  the last search. In Insert mode, CTRL-R, CTRL-O and CTRL-P before the name of a register put it as it is. CTRL-R `=`
+  takes its expression and says E15, for there are none.
 
 ## 0.8: language servers
 

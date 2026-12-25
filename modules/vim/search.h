@@ -34,6 +34,10 @@ bool bk_vim_search_keep(bk_vim_window *window, bk_vim_text pattern, bool is_forw
 /// `n`, `N`, `*` and `#`.
 bool bk_vim_search_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target);
 
+/// The word where the cursor is or after it, as `*` finds it, or with `is_big` what is there
+/// between blanks. False, with a message, if there is none.
+bool bk_vim_search_under(bk_vim_window *window, bk_vim_place at, bool is_big, bk_vim_text *word);
+
 /// The line of `/` or `?` was typed.
 bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward, uint32_t count);
 

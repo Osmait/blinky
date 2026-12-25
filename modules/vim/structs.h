@@ -217,6 +217,16 @@ typedef struct bk_vim_replaced {
     uint32_t old_bytes;
 } bk_vim_replaced;
 
+/// What comes after CTRL-R in Insert mode and in the line of `:`.
+typedef enum bk_vim_paste {
+    BK_VIM_PASTE_NONE,
+    BK_VIM_PASTE_NAME,     // The name of a register.
+    BK_VIM_PASTE_LETTERS,  // The name, after a second CTRL-R: each letter as it is.
+    BK_VIM_PASTE_PUT,      // After CTRL-O: as `gP` does.
+    BK_VIM_PASTE_INDENTED, // After CTRL-P: with the indentation of the line too.
+    BK_VIM_PASTE_SUM,      // The rest of an expression, after `=`. There are none here.
+} bk_vim_paste;
+
 typedef struct bk_vim_insert {
     bk_vim_insert_kind kind;
     uint32_t count;
@@ -245,7 +255,7 @@ typedef struct bk_vim_insert {
     bool one_command_replaces;
     bool one_command_at_end;
     bool is_literal;
-    bool is_register; // CTRL-R waits for the name.
+    bk_vim_paste paste; // What CTRL-R waits for.
     bool is_repeating;
     bool has_moved;   // A cursor key, and nothing typed since.
     bool is_raw_full; // Something typed did not fit in `raw`, so it is not done again.
@@ -324,7 +334,7 @@ typedef struct bk_vim_command_line {
     uint32_t origin;           // Where the cursor was.
     uint32_t count;
     bool is_literal;
-    bool is_register;
+    bk_vim_paste paste;
     bool is_confirm; // It is the question of `:s///c`.
 } bk_vim_command_line;
 
