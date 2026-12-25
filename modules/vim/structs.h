@@ -333,7 +333,7 @@ typedef struct bk_vim_command_line {
     uint32_t kind; // `:`, `/` or `?`.
     bk_vim_kept text;
     uint32_t cursor;
-    uint32_t history_at;
+    uint32_t history_at;       // The line of before that it shows, or BK_VIM_NOWHERE.
     bk_vim_kept history_start; // What was typed before looking in the history.
     uint32_t origin;           // Where the cursor was.
     uint32_t count;

@@ -44,7 +44,7 @@ void bk_vim_line_open(bk_vim_window *window, uint32_t kind, bk_vim_text text, ui
     const bool is_set = bk_vim_kept_set(&line->text, text);
     BK_ASSERT(is_set);
     line->cursor = line->text.size;
-    line->history_at = line_history(window)->count;
+    line->history_at = BK_VIM_NOWHERE;
     line->history_start.size = 0;
     line->origin = window->cursor;
     line->count = count;
@@ -316,17 +316,17 @@ static uint32_t line_big_word(bk_vim_text text, uint32_t cursor, bool is_back) {
 static bool line_old(bk_vim_window *window, bool is_back, bool by_start) {
     bk_vim_command_line *line = &window->line;
     const bk_vim_history *history = line_history(window);
-    BK_ASSERT(line->history_at <= history->count);
-    if (line->history_at == history->count) {
+    if (line->history_at == BK_VIM_NOWHERE) {
         (void)bk_vim_kept_set(&line->history_start, bk_vim_kept_text(&line->text));
     }
     const bk_vim_text start = bk_vim_kept_text(&line->history_start);
-    uint32_t at = line->history_at;
+    // The history is of all the windows, and another one may have made it shorter.
+    uint32_t at = line->history_at < history->count ? line->history_at : history->count;
     while (at != (is_back ? 0U : history->count)) {
         at = is_back ? at - 1U : at + 1U;
         const bk_vim_text found = at == history->count ? start : bk_vim_history_line(history, at);
         if (at == history->count || !by_start || bk_vim_text_starts(found, start)) {
-            line->history_at = at;
+            line->history_at = at < history->count ? at : BK_VIM_NOWHERE;
             return line_change(window, 0, line->text.size, found);
         }
     }

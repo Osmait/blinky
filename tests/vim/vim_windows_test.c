@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static void open_text(vim_world *world, const char *text) {
@@ -535,6 +536,73 @@ static void an_edit_of_another_window_is_not_a_click(void) {
     vim_world_close(&world);
 }
 
+static bool line_is(vim_world *world, const char *text) {
+    const blk_piece line = vim_world_state(world).line;
+    return line.text_bytes == strlen(text) && memcmp(line.text, text, strlen(text)) == 0;
+}
+
+/// The history is of all the windows, and the other one changes it while a line is open here.
+static void a_line_goes_back_in_a_history_that_changed(void) {
+    vim_world world;
+    open_text(&world, "abc");
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "/a<CR>/b<CR>/c<CR>/zz") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, ":set hi=1<CR>/a<CR>") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "<C-p>") == BLK_OK);
+    TEST_CHECK(line_is(&world, "a"));
+    TEST_CHECK(vim_world_keys(&world, "<C-n>") == BLK_OK);
+    TEST_CHECK(line_is(&world, "zz")); // What was typed here comes back.
+    vim_world_close(&world);
+    // It was in the middle of the history when it became shorter.
+    open_text(&world, "abc");
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "/a<CR>/b<CR>/c<CR>/zz<C-p>") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, ":set hi=1<CR>") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "<C-n>") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "<C-p>") == BLK_OK);
+    TEST_CHECK(line_is(&world, "c"));
+    vim_world_close(&world);
+    // A longer one: the last line is the one of the other window.
+    open_text(&world, "abc");
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "/a<CR>/zz") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "/b<CR>") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "<C-p>") == BLK_OK);
+    TEST_CHECK(line_is(&world, "b"));
+    TEST_CHECK(vim_world_keys(&world, "<C-n>") == BLK_OK);
+    TEST_CHECK(line_is(&world, "zz"));
+    vim_world_close(&world);
+}
+
+/// One long line takes out several short ones, also with the options as they are.
+static void a_long_line_makes_the_history_shorter(void) {
+    vim_world world;
+    static char keys[16000];
+    open_text(&world, "abc");
+    vim_world_split(&world);
+    for (uint32_t index = 0; index < 40; index += 1) {
+        (void)snprintf(keys, sizeof(keys), "/%0400u<CR>", index);
+        TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+    }
+    TEST_CHECK(vim_world_keys(&world, "/") == BLK_OK);
+    vim_world_go(&world);
+    (void)memset(keys, 'x', 1000);
+    keys[1000] = 0;
+    TEST_CHECK(vim_world_keys(&world, "/") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "<CR>") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "<C-p>") == BLK_OK);
+    TEST_CHECK(line_is(&world, keys));
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -552,6 +620,8 @@ int main(void) {
         TEST_CASE(a_global_goes_to_its_lines_after_an_edit_of_the_app),
         TEST_CASE(a_global_goes_once_to_each_line_that_is_left),
         TEST_CASE(a_window_sees_all_the_edits_since_its_last_key),
-        TEST_CASE(an_edit_of_another_window_is_not_a_click)};
+        TEST_CASE(an_edit_of_another_window_is_not_a_click),
+        TEST_CASE(a_line_goes_back_in_a_history_that_changed),
+        TEST_CASE(a_long_line_makes_the_history_shorter)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
