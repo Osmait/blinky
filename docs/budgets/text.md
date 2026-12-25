@@ -45,9 +45,12 @@ of garbage, are up to 4 GiB.
 
 `bk_room_make` knows before the first change if a command fits. It counts the nodes as if everything that may be
 forgotten was, and as if there were no snapshots. If they are not enough even so, nothing is forgotten and no snapshot
-is blamed: the answer says how much to reserve. A command with more than `edits_max` edits also counts what its undo
-needs, so nothing is written that cannot be undone: the nodes of the whole undo, and after the command at least the ones
-that one change of it may need. Undo is counted in the order in which it goes: a tree gives its nodes back only when its turn
+is blamed: the answer says how much to reserve. What only a snapshot holds is in no count of bytes, and its blocks are not
+free either, so while there is one the answer counts the blocks that are missing too, and one reserve is enough. With the
+bytes alone, 15 of 1,154 edits that were refused in random documents needed a second one.
+
+A command with more than `edits_max` edits also counts what its undo needs, so nothing is written that cannot be undone: the
+nodes of the whole undo, and after the command at least the ones that one change of it may need. Undo is counted in the order in which it goes: a tree gives its nodes back only when its turn
 comes, so the middle of a step may need more than its end.
 
 Undo looks for the room of its redo before it goes back without it, and that moves text and splits pieces. So for a step

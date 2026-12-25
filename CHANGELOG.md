@@ -184,6 +184,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A command with `BLK_COMMAND_CONTINUES` and `BLK_COMMAND_FORGETS` forgets older steps, and not the start of its own one
   because of its bytes, as after replacing nearly all of the text. Undo left a text that nobody wrote. It may be
   `BLK_LIMIT_REACHED` with `missing_bytes`, also for a key, and it fits after reserving.
+- While a snapshot is held, reserving `missing_bytes` once is enough for a large paste. It was refused a second time, with
+  another number.
 - A step of undo with more edits than `undo_steps_max` no longer loses its start in silence. A command with
   `BLK_COMMAND_CONTINUES` and without `BLK_COMMAND_FORGETS` that would do that is `BLK_LIMIT_REACHED`, with `missing_bytes`
   at zero, and so is `blk_document_newline_set`. In Vim, `:g` and `:normal` over too many lines stop and say it, and `u`

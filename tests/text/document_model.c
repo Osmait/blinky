@@ -404,7 +404,8 @@ static bk_result model_again(
     model *self, const bk_edit_batch *batch, bk_result refused, bk_answer *answer) {
     if (self->document->version % 4U != 0) return refused;
     const uint32_t forgotten = answer->forgotten_records;
-    if (refused == BK_SNAPSHOT_HOLDS_MEMORY) {
+    // A snapshot may go away, or it stays and the document grows once.
+    if (refused == BK_SNAPSHOT_HOLDS_MEMORY && self->document->version % 8U == 0) {
         snapshots_release(self);
     } else if (answer->missing_bytes > 0) {
         TEST_CHECK(bk_document_reserve(self->document, answer->missing_bytes) == BK_OK);

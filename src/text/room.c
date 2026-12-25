@@ -92,17 +92,24 @@ static bool room_has_bytes(const room_search *search) {
     return live + search->room->text_bytes <= limit;
 }
 
-static bool room_has_blocks(const room_search *search) {
+// How many free blocks the new text needs, with the ones that the recovery keeps for itself.
+static uint32_t room_blocks(const room_search *search) {
     const bk_document *document = search->document;
-    const uint32_t free = document->blocks.count_free;
     const uint32_t needed = bk_append_blocks(document, search->room->text_bytes);
     const uint32_t kept = bk_recovery_blocks_kept(document);
-    BK_ASSERT(free <= document->blocks.count_total);
     BK_ASSERT(kept > 0);
-    if (search->room->text_bytes == 0) return true;
-    if (needed > 0) return free >= needed + kept;
+    BK_ASSERT(search->room->text_bytes > 0 || needed == 0);
+    if (search->room->text_bytes == 0) return 0;
+    if (needed > 0) return needed + kept;
     // While the recovery runs, what is left of the last block may be promised to it.
-    return document->recovery.phase == BK_RECOVERY_NONE || free + 1U >= kept;
+    return document->recovery.phase == BK_RECOVERY_NONE ? 0 : kept - 1U;
+}
+
+static bool room_has_blocks(const room_search *search) {
+    const bk_blocks *blocks = &search->document->blocks;
+    BK_ASSERT(blocks->count_free <= blocks->count_total);
+    BK_ASSERT(blocks->count_total > 0);
+    return blocks->count_free >= room_blocks(search);
 }
 
 // The tree that enters the text with one of the changes, or `BK_TREE_NONE`.
@@ -738,6 +745,17 @@ static void room_free_waiting(bk_document *document, const bk_room *room) {
     BK_ASSERT(document->nodes.count_free <= document->nodes.count_total);
 }
 
+// The bytes of the blocks that are missing while a snapshot is held. What only a snapshot holds is
+// in no count of bytes, and it is not free either. Without one the recovery gives those blocks.
+static uint64_t room_held(const room_search *search) {
+    const bk_document *document = search->document;
+    BK_ASSERT(search->room->changes > 0);
+    BK_ASSERT(document->blocks.count_free <= document->blocks.count_total);
+    if (bk_snapshots_oldest(document) == BK_SNAPSHOTS_NONE || room_has_blocks(search)) return 0;
+    const uint32_t blocks = room_blocks(search) - document->blocks.count_free;
+    return (uint64_t)blocks * bk_blocks_room(&document->blocks);
+}
+
 static void room_missing(room_search *search) {
     const bk_document *document = search->document;
     const uint64_t live = document->blocks.live_bytes;
@@ -748,6 +766,8 @@ static void room_missing(room_search *search) {
     const uint64_t new_bytes = search->room->text_bytes;
     const uint64_t bytes = room_has_bytes(search) ? new_bytes : live + new_bytes - limit;
     if (bytes > missing) missing = bytes;
+    const uint64_t held = room_held(search);
+    if (held > missing) missing = held;
     // Undo of many edits in a small text needs few bytes and many nodes.
     if (!room_has_nodes(search)) {
         const uint64_t nodes = search->nodes - document->nodes.count_free;

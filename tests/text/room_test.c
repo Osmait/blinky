@@ -376,6 +376,103 @@ static void a_document_grows_by_what_it_asks(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+#define PASTE_BYTES 8000000U
+
+// How many times an edit asks for more, if the app does what each answer says.
+static uint32_t edit_reserves(bk_document *document, const blk_edit *edit) {
+    const bk_edit_batch batch = {.edits = edit, .count = 1, .forgets = true};
+    bk_answer answer;
+    uint32_t reserves = 0;
+    while (bk_document_edit(document, &batch, &answer) != BK_OK) {
+        TEST_CHECK(answer.missing_bytes > 0);
+        TEST_CHECK(bk_document_reserve(document, answer.missing_bytes) == BK_OK);
+        reserves += 1;
+        TEST_CHECK(reserves < 8U);
+    }
+    return reserves;
+}
+
+// The same for a paste. The text is replaced twice before, so what a snapshot of the first one
+// holds is not in the undo any more.
+static uint32_t paste_reserves(uint32_t text, uint32_t limit, uint32_t paste, bool has_snapshot) {
+    static uint8_t bytes[PASTE_BYTES];
+    (void)memset(bytes, 'a', sizeof(bytes));
+    app_memory memory = {.allocations = 0};
+    const bk_document_options options = {.allocator = app_allocator(&memory),
+        .limits = {.text_bytes_max = limit,
+            .undo_records_max = 1024,
+            .edits_max = 1000,
+            .anchors_max = 16},
+        .text = bytes,
+        .text_bytes = text};
+    bk_document *document = NULL;
+    TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
+    bk_snapshot *snapshot = has_snapshot ? bk_snapshot_take(document) : NULL;
+    const blk_edit other = {.end = text, .text = bytes, .text_bytes = text};
+    for (uint32_t turn = 0; turn < 2U; turn += 1) (void)edit_reserves(document, &other);
+    const blk_edit edit = {.text = bytes, .text_bytes = paste};
+    const uint32_t reserves = edit_reserves(document, &edit);
+    document_check(document);
+    if (snapshot != NULL) bk_snapshot_release(snapshot);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    return reserves;
+}
+
+// What an answer asks for is enough also while a snapshot is held, as when the app saves (#372). An
+// app that tries only once more would lose the paste.
+static void one_reserve_is_enough_next_to_a_snapshot(void) {
+    static const struct {
+        uint32_t text;
+        uint32_t limit;
+        uint32_t paste;
+    } cases[] = {{30000, 65536, 200000}, {30000, 65536, 110000}, {450000, 1048576, 1500000},
+        {2000000, 4194304, PASTE_BYTES}};
+    for (uint32_t index = 0; index < 2U * (sizeof(cases) / sizeof(cases[0])); index += 1) {
+        const uint32_t text = cases[index / 2U].text;
+        const uint32_t limit = cases[index / 2U].limit;
+        const uint32_t paste = cases[index / 2U].paste;
+        TEST_CHECK(paste_reserves(text, limit, paste, index % 2U == 1U) == 1U);
+    }
+}
+
+// The same after any edits, and with snapshots that come and go.
+static void one_reserve_is_enough_after_any_edits(void) {
+    static uint8_t bytes[300000];
+    (void)memset(bytes, 'b', sizeof(bytes));
+    test_random random = {.state = 372};
+    uint32_t asked = 0;
+    for (uint32_t turn = 0; turn < 400U; turn += 1) {
+        app_memory memory = {.allocations = 0};
+        const uint32_t limit = 4096U << (test_random_next(&random) % 6U);
+        bk_document *document = app_document(&memory, "", limit);
+        bk_snapshot *held[3] = {NULL};
+        for (uint32_t step = 0; step < 60U; step += 1) {
+            const bk_reader reader = bk_document_reader(document);
+            const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+            const uint32_t which = test_random_next(&random) % 9U;
+            if (which < 3U && held[which] != NULL) bk_snapshot_release(held[which]);
+            if (which < 3U) held[which] = bk_snapshot_take(document);
+            const uint32_t start = test_random_next(&random) % (size + 1U);
+            const uint32_t much = test_random_next(&random) % 4U == 0 ? size : 9U;
+            const uint32_t left = size - start < much ? size - start : much;
+            const blk_edit edit = {.start = start,
+                .end = start + left,
+                .text = bytes,
+                .text_bytes = test_random_next(&random) % (which == 8U ? 2U * limit : limit / 8U)};
+            const uint32_t reserves = edit_reserves(document, &edit);
+            TEST_CHECK(reserves <= 1U);
+            asked += reserves;
+            if (document->regions_count > 20U) break;
+        }
+        document_check(document);
+        for (uint32_t index = 0; index < 3U; index += 1) {
+            if (held[index] != NULL) bk_snapshot_release(held[index]);
+        }
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    }
+    TEST_CHECK(asked > 400U);
+}
+
 #define MANY 20000U
 
 // What each edit takes out is one piece, which needs no tree of its own. So a command with an edit
@@ -569,6 +666,8 @@ int main(void) {
         TEST_CASE(what_does_not_fit_forgets_nothing),
         TEST_CASE(a_snapshot_is_only_to_blame_when_it_is),
         TEST_CASE(a_document_grows_by_what_it_asks),
+        TEST_CASE(one_reserve_is_enough_next_to_a_snapshot),
+        TEST_CASE(one_reserve_is_enough_after_any_edits),
         TEST_CASE(many_small_replacements_ask_for_no_trees),
         TEST_CASE(undo_has_nodes_until_its_end),
         TEST_CASE(a_promise_holds_until_its_last_edit),
