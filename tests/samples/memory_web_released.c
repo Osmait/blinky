@@ -1,6 +1,6 @@
 // Breaks a rule on purpose. `cmake/web.cmake` checks that it is rejected, once for each name.
 // What the layer of the web does wrong with the memory of its heap, which is one array for the
-// system: it reads the settings of an editor that was closed, or writes after the end of a block.
+// system: it reads the command of an editor that was closed, or writes after the end of a block.
 #include "web/check.h"
 #include "web/heap.h"
 #include "web/module.h"
@@ -48,9 +48,10 @@ static uint32_t closed_editor(void) {
     if (document == NULL) return 0;
     web_editor *editor = web_editor_open(document);
     if (editor == NULL) return 0;
-    const volatile blk_editor_settings *settings = web_editor_settings(editor);
+    volatile blk_editor_command *command = web_editor_command(editor);
+    command->kind = BLK_DO_TYPE;
     web_editor_close(editor);
-    return settings->tab_size;
+    return command->kind;
 }
 
 // In the last bytes of its unit, which nobody else has.
