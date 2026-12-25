@@ -755,12 +755,32 @@ static void separators_reset(bk_bidi *own) {
     BK_ASSERT(blanks == NONE || blanks < own->bytes);
 }
 
+// A part that is too deep is still one thing. What X9 takes away at its start goes with the letter
+// before the part, so its class and its level go to the first letter that stays.
+static void part_whole(bk_bidi *own, uint32_t start, uint32_t end) {
+    BK_ASSERT(start < end);
+    BK_ASSERT(own->pairs[start] == NONE);
+    uint32_t first = start;
+    while (
+        bk_utf8_is_tail(own->text[first]) || class_is(class_first(own, first), CLASSES_REMOVED)) {
+        first += 1;
+        BK_ASSERT(first < end); // Some letter of it goes from right to left.
+    }
+    if (first == start) return;
+    class_set(own, first, class_now(own, start));
+    own->levels[first] = own->levels[start];
+    class_set(own, start, BK_BIDI_BN);
+}
+
 // What is inside of a part that is an isolate, after the others know their explicit levels.
 static void part_apart(bk_bidi *own, uint32_t start, uint32_t end) {
     const uint32_t inside = own->pairs[start];
     const uint32_t cut = own->classes[start] & MARK_CUT;
     BK_ASSERT((own->classes[start] & MARK_APART) != 0);
-    if (inside == NONE) return;
+    if (inside == NONE) {
+        part_whole(own, start, end);
+        return;
+    }
     BK_ASSERT(inside > own->levels[start]);
     classes_read(own, start, end);
     for (uint32_t at = start; at < end; at += 1) {

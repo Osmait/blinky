@@ -11,6 +11,7 @@
 #include <string.h>
 
 #define ROOM 256U
+#define PAIRS_DEEP 70U   // Each one is two levels.
 #define ROOM_BYTES 2560U // Ten for each one.
 
 static _Alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory[ROOM * 16U];
@@ -92,6 +93,32 @@ static void a_part_is_an_isolate(void) {
 }
 
 // U+202E turns the letters after it around, and can hide what a program does.
+// A part that is too deep to be ordered starts with a letter that nobody sees, which goes with the
+// one before the part.
+static void a_part_that_is_too_deep(void) {
+    static uint8_t text[(PAIRS_DEEP * 6U) + 8U];
+    static _Alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t room[sizeof(text) * 12U];
+    uint32_t bytes = 0;
+    for (uint32_t pair = 0; pair < PAIRS_DEEP; pair += 1) {
+        bytes += bk_utf8_write(0x202A, &text[bytes]);
+        bytes += bk_utf8_write(0x2067, &text[bytes]);
+    }
+    const uint32_t letter = bytes;
+    bytes += bk_utf8_write('a', &text[bytes]);
+    const uint32_t part = bytes;
+    bytes += bk_utf8_write(0x200B, &text[bytes]);
+    const uint32_t alef = bytes;
+    bytes += bk_utf8_write(0x05D0, &text[bytes]);
+    bk_arena arena = bk_arena_open(room, sizeof(room));
+    bk_bidi bidi = bk_bidi_create(&arena, sizeof(text));
+    bk_bidi_open(&bidi, text, bytes, false);
+    bk_bidi_cut(&bidi, part);
+    bk_bidi_resolve(&bidi, 0);
+    TEST_CHECK(bk_bidi_level(&bidi, letter) == BK_BIDI_DEPTH_MAX + 1U);
+    TEST_CHECK(bk_bidi_level(&bidi, part) == BK_BIDI_DEPTH_MAX + 1U);
+    TEST_CHECK(bk_bidi_level(&bidi, alef) == BK_BIDI_DEPTH_MAX);
+}
+
 static void what_is_shown_moves_nothing(void) {
     // NOLINTNEXTLINE(misc-misleading-bidirectional): it is what the test is about.
     const char *text = "a\xE2\x80\xAE"
@@ -191,6 +218,7 @@ int main(void) {
         TEST_CASE(few_letters_equal_the_model),
         TEST_CASE(lines_of_a_person),
         TEST_CASE(a_part_is_an_isolate),
+        TEST_CASE(a_part_that_is_too_deep),
         TEST_CASE(what_is_shown_moves_nothing),
         TEST_CASE(most_texts_need_nothing),
         TEST_CASE(every_letter_from_right_to_left_is_seen),
