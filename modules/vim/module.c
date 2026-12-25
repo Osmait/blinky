@@ -189,7 +189,9 @@ blk_result blk_vim_create(const blk_vim_options *options, blk_vim **vim) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(vim != NULL);
     blk_vim_options given;
-    if (!bk_app_vim_options_read(&given, options) || given.reserved != 0) return BLK_INVALID;
+    const blk_result known = bk_app_vim_options_read(&given, options);
+    if (known != BLK_OK) return known;
+    if (given.reserved != 0) return BLK_UNSUPPORTED;
     const blk_vim_options limits = module_limits(&given);
     if (!module_limits_are_good(&limits)) return BLK_INVALID;
     blk_pattern *compiled = NULL;

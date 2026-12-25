@@ -143,13 +143,13 @@ static void what_is_refused(void) {
     blk_suggestions_options options = suggestions_options(&self);
     blk_suggestions *other = NULL;
     options.mode = 3;
-    TEST_CHECK(blk_suggestions_create(&options, &other) == BLK_INVALID);
+    TEST_CHECK(blk_suggestions_create(&options, &other) == BLK_UNSUPPORTED);
     options.mode = 0;
     options.count_max = UINT32_MAX;
     TEST_CHECK(blk_suggestions_create(&options, &other) == BLK_LIMIT_REACHED);
-    TEST_CHECK(blk_suggestions_accept(self.suggestions, 3, NULL, 0, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_suggestions_accept(self.suggestions, 3, NULL, 0, NULL) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_suggestions_set(self.suggestions, NULL, 1, 0) == BLK_INVALID);
-    TEST_CHECK(blk_suggestions_set(self.suggestions, NULL, 0, 2) == BLK_INVALID);
+    TEST_CHECK(blk_suggestions_set(self.suggestions, NULL, 0, 2) == BLK_UNSUPPORTED);
     const blk_suggestion good = {.start = 0, .end = 3, .text = piece("f\xC3\xA9x"), .id = 1};
     TEST_CHECK(blk_suggestions_set(self.suggestions, &good, 1, 0) == BLK_OK);
     // Inside of a letter, past the end, not UTF-8, and a number that means none.

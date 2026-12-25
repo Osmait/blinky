@@ -57,7 +57,9 @@ static bk_vim_text answers_question(const bk_vim_window *window) {
 blk_result blk_vim_state_get(blk_vim *vim, uint32_t window_number, blk_vim_state *state) {
     const bk_vim_window *window = bk_vim_call_window(vim, window_number);
     if (window == NULL) return BLK_INVALID;
-    if (state == NULL || !bk_app_vim_state_fits(state)) return BLK_INVALID;
+    if (state == NULL) return BLK_INVALID;
+    const blk_result known = bk_app_vim_state_fits(state);
+    if (known != BLK_OK) return known;
     const bool is_line = window->mode == BK_VIM_COMMAND_LINE;
     const bool has_line = is_line && !window->line.is_confirm;
     blk_vim_state own = {.mode = (uint32_t)window->mode,
@@ -82,7 +84,9 @@ blk_result blk_vim_state_get(blk_vim *vim, uint32_t window_number, blk_vim_state
 
 blk_result blk_vim_event_next(blk_vim *vim, blk_vim_event *event) {
     BK_ASSERT(vim != NULL);
-    if (event == NULL || !bk_app_vim_event_fits(event)) return BLK_INVALID;
+    if (event == NULL) return BLK_INVALID;
+    const blk_result known = bk_app_vim_event_fits(event);
+    if (known != BLK_OK) return known;
     bk_vim_events *events = &vim->events;
     if (events->count == 0) return BLK_NOTHING_TO_DO;
     const bk_vim_event *next = &events->all[0];
@@ -150,7 +154,7 @@ blk_result blk_vim_map(blk_vim *vim, uint32_t flags, blk_piece from, blk_piece t
     bk_vim_text right = {0};
     BK_ASSERT(vim != NULL);
     if (answers_modes(flags) == 0) return BLK_INVALID;
-    if ((flags & ~(BK_VIM_MAP_ALL | BLK_VIM_MAP_AGAIN)) != 0) return BLK_INVALID;
+    if ((flags & ~(BK_VIM_MAP_ALL | BLK_VIM_MAP_AGAIN)) != 0) return BLK_UNSUPPORTED;
     if (!bk_vim_call_text(from, BK_VIM_LINE_BYTES, &left)) return BLK_INVALID;
     if (!bk_vim_call_text(to, BK_VIM_LINE_BYTES, &right)) return BLK_INVALID;
     const bk_vim_scratch before = answers_scratch(vim);
@@ -163,7 +167,8 @@ blk_result blk_vim_unmap(blk_vim *vim, uint32_t flags, blk_piece from) {
     bk_vim_text left = {0};
     const uint32_t modes = answers_modes(flags);
     BK_ASSERT(vim != NULL);
-    if (modes == 0 || (flags & ~(BK_VIM_MAP_ALL | BLK_VIM_MAP_OWN)) != 0) return BLK_INVALID;
+    if (modes == 0) return BLK_INVALID;
+    if ((flags & ~(BK_VIM_MAP_ALL | BLK_VIM_MAP_OWN)) != 0) return BLK_UNSUPPORTED;
     if (!bk_vim_call_text(from, BK_VIM_LINE_BYTES, &left)) return BLK_INVALID;
     const bk_vim_scratch before = answers_scratch(vim);
     BK_ASSERT(before.bytes == vim->scratch.bytes);
@@ -175,7 +180,7 @@ blk_result blk_vim_action_define(blk_vim *vim, blk_piece name, uint32_t flags, b
     bk_vim_text own = {0};
     bk_vim_text asked = {0};
     BK_ASSERT(vim != NULL);
-    if (flags >= 2U * BLK_VIM_ACTION_ENDS_VISUAL) return BLK_INVALID;
+    if (flags >= 2U * BLK_VIM_ACTION_ENDS_VISUAL) return BLK_UNSUPPORTED;
     if (!bk_vim_call_text(name, BK_VIM_NAME_BYTES - 1U, &own) || own.size == 0) return BLK_INVALID;
     if (!bk_vim_call_text(question, BK_VIM_NAME_BYTES - 1U, &asked)) return BLK_INVALID;
     const uint32_t place = bk_vim_action_place(vim, own);
@@ -193,7 +198,7 @@ blk_result blk_vim_command_define(
     blk_vim *vim, blk_piece name, uint32_t name_bytes_min, uint32_t flags) {
     bk_vim_text own = {0};
     BK_ASSERT(vim != NULL);
-    if (flags >= 2U * BLK_VIM_COMMAND_WAITS) return BLK_INVALID;
+    if (flags >= 2U * BLK_VIM_COMMAND_WAITS) return BLK_UNSUPPORTED;
     if (!bk_vim_call_text(name, BK_VIM_NAME_BYTES - 1U, &own) || own.size == 0) return BLK_INVALID;
     if (name_bytes_min == 0 || name_bytes_min > own.size) return BLK_INVALID;
     uint32_t place = 0;
@@ -238,7 +243,8 @@ blk_result blk_vim_register_get(blk_vim *vim, uint32_t name, blk_piece *text, ui
 blk_result blk_vim_register_set(blk_vim *vim, uint32_t name, blk_piece text, uint32_t text_kind) {
     bk_vim_text own = {0};
     BK_ASSERT(vim != NULL);
-    if (!bk_vim_register_is_writable(name) || text_kind > BLK_VIM_BLOCK) return BLK_INVALID;
+    if (!bk_vim_register_is_writable(name)) return BLK_INVALID;
+    if (text_kind > BLK_VIM_BLOCK) return BLK_UNSUPPORTED;
     if (!bk_vim_call_text(text, vim->registers.room, &own)) return BLK_INVALID;
     // The ones of the clipboard have a text. In another one a `\r` may be the Enter of a macro.
     const bk_vim_scratch before = answers_scratch(vim);

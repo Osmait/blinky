@@ -59,10 +59,10 @@ static void signatures_look(api_signatures *self) {
     self->last_hash = bk_cursors_hash(&editor->cursors, NULL);
 }
 
-static bool signatures_options_are_good(const blk_signatures_options *options) {
+static blk_result signatures_options_check(const blk_signatures_options *options) {
     BK_ASSERT(options != NULL);
-    if ((options->flags & ~FLAGS_ALL) != 0) return false;
-    return options->editor != NULL;
+    if ((options->flags & ~FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
+    return options->editor != NULL ? BLK_OK : BLK_INVALID;
 }
 
 static void flags_put(api_signatures *self, uint32_t flags) {
@@ -77,8 +77,9 @@ blk_result blk_signatures_create(
     BK_ASSERT(options != NULL);
     BK_ASSERT(signatures != NULL);
     blk_signatures_options own;
-    if (!bk_app_signatures_options_read(&own, options) || !signatures_options_are_good(&own))
-        return BLK_INVALID;
+    blk_result known = bk_app_signatures_options_read(&own, options);
+    if (known == BLK_OK) known = signatures_options_check(&own);
+    if (known != BLK_OK) return known;
     if (bk_api_editor_signatures(own.editor) != NULL) return BLK_BUSY;
     if (bk_api_editor(own.editor)->is_in_sequence) return BLK_BUSY;
     bk_arena arena = bk_arena_measure();
@@ -108,7 +109,7 @@ void blk_signatures_destroy(blk_signatures *signatures) {
 
 blk_result blk_signatures_flags_set(blk_signatures *signatures, uint32_t flags) {
     api_signatures *self = signatures_of(signatures);
-    if ((flags & ~FLAGS_ALL) != 0) return BLK_INVALID;
+    if ((flags & ~FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
     flags_put(self, flags);
     BK_ASSERT(self->inside.is_cycling == ((flags & BLK_SIGNATURES_CYCLE) != 0));
     return BLK_OK;
@@ -172,7 +173,8 @@ void blk_signatures_cancel(blk_signatures *signatures) {
 blk_result blk_signatures_state_get(blk_signatures *signatures, blk_signatures_state *state) {
     api_signatures *self = signatures_of(signatures);
     BK_ASSERT(state != NULL);
-    if (!bk_app_signatures_state_fits(state)) return BLK_INVALID;
+    const blk_result known = bk_app_signatures_state_fits(state);
+    if (known != BLK_OK) return known;
     const bk_signatures *inside = &self->inside;
     blk_signatures_state own = {.seen = inside->seen.request,
         .count = inside->seen.count,

@@ -66,8 +66,10 @@ blk_result blk_view_hint_add(blk_view *view, const blk_hint *hint, blk_mark *add
     BK_ASSERT(hint != NULL);
     BK_ASSERT(added != NULL);
     blk_hint own;
-    if (!bk_app_hint_read(&own, hint) || own.marks > BK_MARK_FLAGS) return BLK_INVALID;
-    if (own.stops > BLK_STOPS_NONE) return BLK_INVALID;
+    const blk_result known = bk_app_hint_read(&own, hint);
+    if (known != BLK_OK) return known;
+    if (own.marks > BK_MARK_FLAGS) return BLK_UNSUPPORTED;
+    if (own.stops > BLK_STOPS_NONE) return BLK_UNSUPPORTED;
     if (own.width > BK_WRAPPING_WIDTH_MAX) return BLK_INVALID;
     if (!bk_api_text_is_good(own.text.text, own.text.text_bytes)) return BLK_INVALID;
     if (!bk_api_range_is_good(self->projection.document, own.start, own.end)) {
@@ -101,7 +103,9 @@ blk_result blk_view_zone_add(blk_view *view, const blk_zone *zone, blk_mark *add
     BK_ASSERT(zone != NULL);
     BK_ASSERT(added != NULL);
     blk_zone own;
-    if (!bk_app_zone_read(&own, zone) || own.flags > ZONE_FLAGS_ALL) return BLK_INVALID;
+    const blk_result known = bk_app_zone_read(&own, zone);
+    if (known != BLK_OK) return known;
+    if (own.flags > ZONE_FLAGS_ALL) return BLK_UNSUPPORTED;
     BK_ASSERT(self->editor->document == self->projection.document);
     const bool is_first = (own.flags & BLK_ZONE_IS_FIRST) != 0;
     const uint64_t place = is_first ? 0 : own.place;

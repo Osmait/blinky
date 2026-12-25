@@ -211,7 +211,7 @@ static void wrong_options_are_invalid(void) {
 
     blk_editor_settings settings = {
         .size = sizeof(settings), .flags = 2U * BLK_SETTING_TRIMS_ON_DELETE};
-    TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
+    TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_UNSUPPORTED);
     const uint32_t settings_wrong[] = {
         offsetof(blk_editor_settings, auto_indent),
         offsetof(blk_editor_settings, close_brackets),
@@ -230,7 +230,9 @@ static void wrong_options_are_invalid(void) {
         settings = (blk_editor_settings){.size = sizeof(settings)};
         const uint32_t wrong = 101;
         memcpy((uint8_t *)&settings + settings_wrong[index], &wrong, sizeof(wrong));
-        TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
+        const bool is_size = settings_wrong[index] == offsetof(blk_editor_settings, tab_size);
+        const blk_result expected = is_size ? BLK_INVALID : BLK_UNSUPPORTED;
+        TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == expected);
     }
     settings = (blk_editor_settings){.size = sizeof(settings), .word_separators_bytes = 1};
     TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
@@ -242,10 +244,10 @@ static void wrong_options_are_invalid(void) {
 static void wrong_commands_are_invalid(void) {
     world self;
     world_open(&self, "é");
-    TEST_CHECK(run(&self, BLK_DO_LINE_BREAK + 1U) == BLK_INVALID);
-    TEST_CHECK(run_with(&self, BLK_DO_LEFT, 2U * BLK_HOW_KEEPING_STRINGS, NULL) == BLK_INVALID);
+    TEST_CHECK(run(&self, BLK_DO_LINE_BREAK + 1U) == BLK_UNSUPPORTED);
+    TEST_CHECK(run_with(&self, BLK_DO_LEFT, 2U * BLK_HOW_KEEPING_STRINGS, NULL) == BLK_UNSUPPORTED);
     const blk_editor_command way = {.size = sizeof(way), .kind = BLK_DO_CASE, .way = 7};
-    TEST_CHECK(blk_editor_do(self.editor, &way, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_editor_do(self.editor, &way, NULL) == BLK_UNSUPPORTED);
     const blk_editor_command middle = {.size = sizeof(middle), .kind = BLK_DO_MOVE_TO, .place = 1};
     TEST_CHECK(blk_editor_do(self.editor, &middle, NULL) == BLK_INVALID);
     const blk_editor_command past = {.size = sizeof(past), .kind = BLK_DO_MOVE_TO, .place = 3};
@@ -260,7 +262,7 @@ static void wrong_commands_are_invalid(void) {
     const blk_editor_command small = {.size = 8, .kind = BLK_DO_LEFT};
     TEST_CHECK(blk_editor_do(self.editor, &small, NULL) == BLK_INVALID);
     blk_editor_answer answer = {.size = 4};
-    TEST_CHECK(blk_editor_do(self.editor, &way, &answer) == BLK_INVALID);
+    TEST_CHECK(blk_editor_do(self.editor, &way, &answer) == BLK_UNSUPPORTED);
 
     const blk_selection inside = {.anchor = 0, .cursor = 1};
     TEST_CHECK(blk_editor_select(self.editor, &inside, 1, NULL) == BLK_INVALID);
@@ -873,7 +875,7 @@ static void a_wrong_snippet_changes_nothing(void) {
     TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
     snippet = snippet_of("x");
     snippet.flags = 2U * BLK_SNIPPET_WITHOUT_TOKENS;
-    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_UNSUPPORTED);
     snippet = snippet_of("x");
     snippet.offset_minutes = 1441;
     TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
@@ -892,7 +894,8 @@ static void a_wrong_snippet_changes_nothing(void) {
     };
     for (uint32_t index = 0; index < 4; index += 1) {
         snippet = (blk_snippet){.size = sizeof(snippet), .edits = &wrong[index], .edits_count = 1};
-        TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
+        const blk_result expected = index < 2 ? BLK_INVALID : BLK_UNSUPPORTED;
+        TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == expected);
     }
     text_is(&self, "é");
     TEST_CHECK(state_of(&self).is_open == 0);
@@ -990,7 +993,7 @@ static void the_indentation_of_a_new_line(void) {
     uint32_t columns = 1000;
     blk_editor *editor = self.world.editor;
     TEST_CHECK(blk_editor_new_line_indent(editor, 99, 0, 0, 0, &columns) == BLK_INVALID);
-    TEST_CHECK(blk_editor_new_line_indent(editor, 9, 0, 0, 1, &columns) == BLK_INVALID);
+    TEST_CHECK(blk_editor_new_line_indent(editor, 9, 0, 0, 1, &columns) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_editor_new_line_indent(editor, 9, 101, 0, 0, &columns) == BLK_INVALID);
     TEST_CHECK(blk_editor_new_line_indent(editor, 9, 0, 101, 0, &columns) == BLK_INVALID);
     TEST_CHECK(columns == 1000);

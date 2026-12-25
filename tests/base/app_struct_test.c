@@ -63,8 +63,8 @@ static void an_older_app_has_zeros_in_what_it_does_not_know(void) {
     app older = app_with(sizeof(thing_first));
     app_close(&older, sizeof(thing_first));
     blk_thing own;
-    TEST_CHECK(bk_app_thing_fits(&older.given.now));
-    TEST_CHECK(bk_app_thing_read(&own, &older.given.now));
+    TEST_CHECK(bk_app_thing_fits(&older.given.now) == BLK_OK);
+    TEST_CHECK(bk_app_thing_read(&own, &older.given.now) == BLK_OK);
     TEST_CHECK(own.count == 3);
     TEST_CHECK(own.place == 5);
     TEST_CHECK(own.more == 0);
@@ -75,7 +75,7 @@ static void an_app_of_now_gives_everything(void) {
     app same = app_with(sizeof(blk_thing));
     app_close(&same, sizeof(blk_thing));
     blk_thing own;
-    TEST_CHECK(bk_app_thing_read(&own, &same.given.now));
+    TEST_CHECK(bk_app_thing_read(&own, &same.given.now) == BLK_OK);
     TEST_CHECK(own.count == 3);
     TEST_CHECK(own.more == 7);
     app_open(&same);
@@ -86,8 +86,8 @@ static void a_newer_app_is_refused(void) {
     app newer = app_with(sizeof(thing_next));
     app_close(&newer, sizeof(thing_next));
     blk_thing own = {.count = 1};
-    TEST_CHECK(!bk_app_thing_fits(&newer.given.now));
-    TEST_CHECK(!bk_app_thing_read(&own, &newer.given.now));
+    TEST_CHECK(bk_app_thing_fits(&newer.given.now) == BLK_UNSUPPORTED);
+    TEST_CHECK(bk_app_thing_read(&own, &newer.given.now) == BLK_UNSUPPORTED);
     TEST_CHECK(own.size == 0);
     TEST_CHECK(own.count == 0);
     app_open(&newer);
@@ -100,8 +100,10 @@ static void nothing_is_before_the_first_version(void) {
         // Only its `size` is looked at.
         app_close(&wrong, sizeof(uint64_t));
         blk_thing own;
-        TEST_CHECK(!bk_app_thing_fits(&wrong.given.now));
-        TEST_CHECK(!bk_app_thing_read(&own, &wrong.given.now));
+        const blk_result expected = sizes[index] > sizeof(blk_thing) ? BLK_UNSUPPORTED
+                                                                     : BLK_INVALID;
+        TEST_CHECK(bk_app_thing_fits(&wrong.given.now) == expected);
+        TEST_CHECK(bk_app_thing_read(&own, &wrong.given.now) == expected);
         app_open(&wrong);
     }
 }

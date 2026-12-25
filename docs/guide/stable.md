@@ -18,7 +18,8 @@ Until version 1.0 the first number is 0, and the first part may change too, with
 
 Structs grow at their end. An app fills `size` with the `sizeof` of its own header, so one that was built with an older
 version works with a newer library: what its struct does not have counts as zero, and nothing is written after its end. The
-other way is refused: an app that is newer than the library gets `BLK_INVALID`.
+other way is refused: an app that is newer than the library gets `BLK_UNSUPPORTED`. A command, a flag or a value that
+the library does not know gets the same. `BLK_INVALID` is a mistake of the app: a wrong place, text or limit.
 
 That is why each struct starts with its `size`, also when it is for an answer, and why what is not said has to be zero.
 `blk_x value = {.size = sizeof(value)}` does both things.

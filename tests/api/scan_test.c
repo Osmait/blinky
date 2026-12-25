@@ -95,9 +95,9 @@ static void the_colours_of_a_text(void) {
     TEST_CHECK(blk_tint_write(&found.tint, BLK_TINT_RGB, text, &size) == BLK_OK);
     TEST_CHECK(size == strlen("rgba(1, 2, 3, 0.5)"));
     TEST_CHECK(memcmp(text, "rgba(1, 2, 3, 0.5)", size) == 0);
-    TEST_CHECK(blk_tint_write(&found.tint, BLK_TINT_HEX + 1U, text, &size) == BLK_INVALID);
+    TEST_CHECK(blk_tint_write(&found.tint, BLK_TINT_HEX + 1U, text, &size) == BLK_UNSUPPORTED);
     found.tint.reserved = 1;
-    TEST_CHECK(blk_tint_write(&found.tint, BLK_TINT_HEX, text, &size) == BLK_INVALID);
+    TEST_CHECK(blk_tint_write(&found.tint, BLK_TINT_HEX, text, &size) == BLK_UNSUPPORTED);
     found.tint.reserved = 0;
     found.tint.alpha = 1001;
     TEST_CHECK(blk_tint_write(&found.tint, BLK_TINT_HEX, text, &size) == BLK_INVALID);
@@ -147,7 +147,7 @@ static void what_is_asked_is_checked(void) {
     blk_scan scan = {.size = sizeof(scan) - 1U};
     TEST_CHECK(blk_scan_open(self.text, BLK_SCAN_TINTS, 0, &scan) == BLK_INVALID);
     scan.size = sizeof(scan);
-    TEST_CHECK(blk_scan_open(self.text, 3, 0, &scan) == BLK_INVALID);
+    TEST_CHECK(blk_scan_open(self.text, 3, 0, &scan) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_scan_open(self.text, BLK_SCAN_TINTS, 2, &scan) == BLK_INVALID);
     TEST_CHECK(blk_scan_open(self.text, BLK_SCAN_LOOKALIKES, 0, &scan) == BLK_OK);
     blk_scan_found found;

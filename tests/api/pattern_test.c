@@ -82,7 +82,7 @@ static void what_is_asked_is_checked(void) {
     world_open(&world, "a\xC3\xB1o");
     TEST_CHECK(world_find(&world, 0) == BLK_INVALID); // There is no pattern yet.
     TEST_CHECK(world_set(&world, "", 0) == BLK_INVALID);
-    TEST_CHECK(world_set(&world, "a", 16) == BLK_INVALID);
+    TEST_CHECK(world_set(&world, "a", 16) == BLK_UNSUPPORTED);
     TEST_CHECK(world_set(&world, "\xC3", 0) == BLK_INVALID);
     TEST_CHECK(world_set(&world, "a", 0) == BLK_OK);
     TEST_CHECK(world_find(&world, 0) == BLK_OK);

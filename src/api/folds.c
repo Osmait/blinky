@@ -167,15 +167,17 @@ bk_result bk_api_folds_view_set(blk_folds *folds, blk_view *view) {
 
 // The object ---------------------------------------------------------------------------------
 
-static bool folds_options_are_good(const blk_folds_options *options) {
+static blk_result folds_options_check(const blk_folds_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->reserved != 0) return false;
-    if (options->editor == NULL || (options->flags & ~FOLDS_FLAGS_ALL) != 0) return false;
-    if (options->limit > FOLDS_LIMIT_MAX || options->limit_max > FOLDS_LIMIT_MAX) return false;
+    if (options->reserved != 0) return BLK_UNSUPPORTED;
+    if (options->editor == NULL) return BLK_INVALID;
+    if ((options->flags & ~FOLDS_FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
+    if (options->limit > FOLDS_LIMIT_MAX || options->limit_max > FOLDS_LIMIT_MAX)
+        return BLK_INVALID;
     const uint32_t limit = options->limit > 0 ? options->limit : BK_FOLDS_LIMIT;
-    if (options->limit_max > 0 && options->limit_max < limit) return false;
+    if (options->limit_max > 0 && options->limit_max < limit) return BLK_INVALID;
     BK_ASSERT(limit <= FOLDS_LIMIT_MAX);
-    return options->kept_max <= BK_FOLDS_MAX;
+    return options->kept_max <= BK_FOLDS_MAX ? BLK_OK : BLK_INVALID;
 }
 
 static folds_limits folds_limits_of(const blk_folds_options *options) {
@@ -232,8 +234,9 @@ blk_result blk_folds_create(const blk_folds_options *options, blk_folds **folds)
     BK_ASSERT(options != NULL);
     BK_ASSERT(folds != NULL);
     blk_folds_options own;
-    if (!bk_app_folds_options_read(&own, options) || !folds_options_are_good(&own))
-        return BLK_INVALID;
+    blk_result known = bk_app_folds_options_read(&own, options);
+    if (known == BLK_OK) known = folds_options_check(&own);
+    if (known != BLK_OK) return known;
     if (bk_api_editor_indents(own.editor) == NULL) return BLK_INVALID;
     if (bk_api_editor_folds(own.editor) != NULL) return BLK_BUSY;
     const folds_limits limits = folds_limits_of(&own);
@@ -272,7 +275,8 @@ void blk_folds_destroy(blk_folds *folds) {
 blk_result blk_folds_settings_set(blk_folds *folds, uint32_t flags, uint32_t limit) {
     api_folds *self = folds_of(folds);
     const uint32_t asked = limit > 0 ? limit : BK_FOLDS_LIMIT;
-    if ((flags & ~FOLDS_FLAGS_ALL) != 0 || asked > self->folds.limit_max) return BLK_INVALID;
+    if ((flags & ~FOLDS_FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
+    if (asked > self->folds.limit_max) return BLK_INVALID;
     if (self->editor->is_in_sequence) return BLK_BUSY;
     const bk_folds_options inside = folds_options_inside(flags, asked);
     bk_folds_options_set(&self->folds, &inside);
@@ -335,17 +339,18 @@ static bool folds_line_is_good(const api_folds *self, uint32_t line) {
     return line <= bk_reader_end(&reader).of[BK_SUM_BREAKS];
 }
 
-static bool folds_command_is_good(const api_folds *self, const blk_folds_command *command) {
+static blk_result folds_command_check(const api_folds *self, const blk_folds_command *command) {
     BK_ASSERT(command != NULL);
-    if (command->kind > FOLDS_DO_LAST) return false;
-    if (command->lines == NULL) return command->lines_count == 0;
+    if (command->kind > FOLDS_DO_LAST) return BLK_UNSUPPORTED;
+    if (command->lines == NULL) return command->lines_count == 0 ? BLK_OK : BLK_INVALID;
     for (uint32_t index = 1; index < command->lines_count; index += 1) {
-        if (command->lines[index - 1U] > command->lines[index]) return false;
+        if (command->lines[index - 1U] > command->lines[index]) return BLK_INVALID;
     }
     BK_ASSERT(command->kind <= FOLDS_DO_LAST);
     // They are in order, so the others are in the text too.
     const uint32_t count = command->lines_count;
-    return count == 0 || folds_line_is_good(self, command->lines[count - 1U]);
+    return (count == 0 || folds_line_is_good(self, command->lines[count - 1U])) ? BLK_OK
+                                                                                : BLK_INVALID;
 }
 
 static void folds_cursor_go(api_folds *self, uint32_t line) {
@@ -431,8 +436,10 @@ blk_result blk_folds_do(blk_folds *folds, const blk_folds_command *command) {
     api_folds *self = folds_of(folds);
     BK_ASSERT(command != NULL);
     blk_folds_command own;
-    if (!bk_app_folds_command_read(&own, command)) return BLK_INVALID;
-    if (!folds_command_is_good(self, &own)) return BLK_INVALID;
+    blk_result known = bk_app_folds_command_read(&own, command);
+    if (known != BLK_OK) return known;
+    known = folds_command_check(self, &own);
+    if (known != BLK_OK) return known;
     if (!folds_are_ready(self)) return BLK_BUSY;
     const uint32_t kind = own.kind;
     blk_result result = BLK_OK;
@@ -463,8 +470,9 @@ blk_result blk_folds_press_do(blk_folds *folds, const blk_folds_press *press) {
     api_folds *self = folds_of(folds);
     BK_ASSERT(press != NULL);
     blk_folds_press own;
-    if (!bk_app_folds_press_read(&own, press) || own.where > BLK_FOLDS_PRESS_AFTER)
-        return BLK_INVALID;
+    const blk_result known = bk_app_folds_press_read(&own, press);
+    if (known != BLK_OK) return known;
+    if (own.where > BLK_FOLDS_PRESS_AFTER) return BLK_UNSUPPORTED;
     if (!folds_line_is_good(self, own.line)) return BLK_INVALID;
     if (!folds_are_ready(self)) return BLK_BUSY;
     const bk_fold_press inside = {.line = own.line,
@@ -494,7 +502,8 @@ blk_result blk_folds_reveal(blk_folds *folds) {
 blk_result blk_folds_info_get(const blk_folds *folds, blk_folds_info *info) {
     const api_folds *self = folds_of_const(folds);
     BK_ASSERT(info != NULL);
-    if (!bk_app_folds_info_fits(info)) return BLK_INVALID;
+    const blk_result known = bk_app_folds_info_fits(info);
+    if (known != BLK_OK) return known;
     const blk_folds_info own = {.count = self->folds.shown.count,
         .found = self->folds.found_count,
         .left_out = self->folds.left_out,
@@ -545,7 +554,7 @@ blk_result blk_folds_restore(
     api_folds *self = folds_of(folds);
     BK_ASSERT(saved != NULL || count == 0);
     for (uint32_t index = 0; index < count; index += 1) {
-        if (saved[index].source > BLK_FOLD_RECOVERED) return BLK_INVALID;
+        if (saved[index].source > BLK_FOLD_RECOVERED) return BLK_UNSUPPORTED;
     }
     if (self->editor->is_in_sequence) return BLK_BUSY;
     const bk_result result = bk_folds_restore(&self->folds, saved, count, has_folded_imports != 0);

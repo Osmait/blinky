@@ -242,7 +242,7 @@ static void what_is_taken_is_escaped(void) { // issue #6149, #38232
         blk_editor_seed(self.world.editor, BLK_SEED_REGEX, text, SEED_MAX, &bytes) == BLK_OK);
     TEST_CHECK(bytes == 6 && memcmp(text, "\\(3 \\*", 6) == 0);
     TEST_CHECK(blk_editor_seed(self.world.editor, 0, text, 3, &bytes) == BLK_LIMIT_REACHED);
-    TEST_CHECK(blk_editor_seed(self.world.editor, 8, text, 3, &bytes) == BLK_INVALID);
+    TEST_CHECK(blk_editor_seed(self.world.editor, 8, text, 3, &bytes) == BLK_UNSUPPORTED);
     box_ask(&self, "\\(3 \\*", "", BLK_FINDING_REGEX);
     box_run(&self, BLK_FINDING_NEXT, 0);
     selection_is(&self, 24, 28);
@@ -379,7 +379,7 @@ static void what_cannot_be_asked(void) {
     box self;
     box_open(&self, "caf\xC3\xA9 one");
     blk_finding_asked asked = {.size = sizeof(asked), .flags = 64, .text = piece("one")};
-    TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_INVALID);
+    TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_UNSUPPORTED);
     asked.flags = 0;
     asked.size = 1;
     TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_INVALID);
@@ -393,9 +393,9 @@ static void what_cannot_be_asked(void) {
     const blk_range scopes[] = {{.start = 0, .end = 4}, {.start = 0, .end = 1}, {.end = 1}};
     TEST_CHECK(blk_finding_scopes_set(self.finding, scopes, 1, 0) == BLK_INVALID);
     TEST_CHECK(blk_finding_scopes_set(self.finding, scopes, 3, 0) == BLK_LIMIT_REACHED);
-    TEST_CHECK(blk_finding_scopes_set(self.finding, &scopes[1], 1, 1) == BLK_INVALID);
-    TEST_CHECK(blk_finding_scopes_take(self.finding, 1) == BLK_INVALID);
-    TEST_CHECK(blk_finding_do(self.finding, 7, 0) == BLK_INVALID);
+    TEST_CHECK(blk_finding_scopes_set(self.finding, &scopes[1], 1, 1) == BLK_UNSUPPORTED);
+    TEST_CHECK(blk_finding_scopes_take(self.finding, 1) == BLK_UNSUPPORTED);
+    TEST_CHECK(blk_finding_do(self.finding, 7, 0) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_finding_open(self.finding, self.world.editor) == BLK_NOTHING_TO_DO);
     box_ask(&self, "(", "", BLK_FINDING_REGEX);
     TEST_CHECK(box_state(&self).pattern == BLK_PATTERN_WRONG);

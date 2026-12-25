@@ -136,21 +136,22 @@ static bk_result sides_create(api_next_edit *self) {
     return BK_OK;
 }
 
-static bool next_edit_options_are_good(const blk_next_edit_options *options) {
+static blk_result next_edit_options_check(const blk_next_edit_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->text_bytes_max > NEXT_EDIT_TEXT_MAX) return false;
-    if (options->reserved != 0 || options->reserved_more != 0) return false;
-    if (options->pieces_max > NEXT_EDIT_PIECES_MAX) return false;
-    if (options->lines_max > NEXT_EDIT_LINES_MAX) return false;
-    return options->editor != NULL;
+    if (options->text_bytes_max > NEXT_EDIT_TEXT_MAX) return BLK_INVALID;
+    if (options->reserved != 0 || options->reserved_more != 0) return BLK_UNSUPPORTED;
+    if (options->pieces_max > NEXT_EDIT_PIECES_MAX) return BLK_INVALID;
+    if (options->lines_max > NEXT_EDIT_LINES_MAX) return BLK_INVALID;
+    return options->editor != NULL ? BLK_OK : BLK_INVALID;
 }
 
 blk_result blk_next_edit_create(const blk_next_edit_options *options, blk_next_edit **next_edit) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(next_edit != NULL);
     blk_next_edit_options own;
-    if (!bk_app_next_edit_options_read(&own, options) || !next_edit_options_are_good(&own))
-        return BLK_INVALID;
+    blk_result known = bk_app_next_edit_options_read(&own, options);
+    if (known == BLK_OK) known = next_edit_options_check(&own);
+    if (known != BLK_OK) return known;
     const bk_next_edit_limits limits = {.pieces = next_edit_or(own.pieces_max, 256),
         .text_bytes = next_edit_or(own.text_bytes_max, 1U << 16U),
         .lines = next_edit_or(own.lines_max, 2048)};
@@ -203,19 +204,20 @@ static bool side_set(bk_document *side, const uint8_t *text, uint32_t text_bytes
     return result == BK_OK;
 }
 
-static bool next_edit_is_good(const api_next_edit *self, const blk_suggestion *edit) {
+static blk_result next_edit_check(const api_next_edit *self, const blk_suggestion *edit) {
     const bk_document *document = bk_api_editor(self->editor)->document;
     BK_ASSERT(edit != NULL);
     BK_ASSERT(document != NULL);
-    if (edit->reserved != 0) return false;
-    if (edit->text.text == NULL && edit->text.text_bytes > 0) return false;
-    if (!bk_api_range_is_good(document, edit->start, edit->end)) return false;
-    return bk_api_text_is_inside(edit->text.text, edit->text.text_bytes);
+    if (edit->reserved != 0) return BLK_UNSUPPORTED;
+    if (edit->text.text == NULL && edit->text.text_bytes > 0) return BLK_INVALID;
+    if (!bk_api_range_is_good(document, edit->start, edit->end)) return BLK_INVALID;
+    return bk_api_text_is_inside(edit->text.text, edit->text.text_bytes) ? BLK_OK : BLK_INVALID;
 }
 
 blk_result blk_next_edit_set(blk_next_edit *next_edit, const blk_suggestion *edit) {
     api_next_edit *self = next_edit_of(next_edit);
-    if (edit != NULL && !next_edit_is_good(self, edit)) return BLK_INVALID;
+    const blk_result known = edit == NULL ? BLK_OK : next_edit_check(self, edit);
+    if (known != BLK_OK) return known;
     bk_next_edit_clear(&self->inside);
     if (edit == NULL) return BLK_OK;
     const uint32_t room = self->inside.limits.text_bytes;
@@ -255,7 +257,8 @@ static blk_edit edit_of(const bk_suggestion_edit *edit) {
 blk_result blk_next_edit_state_get(blk_next_edit *next_edit, blk_next_edit_state *state) {
     api_next_edit *self = next_edit_of(next_edit);
     BK_ASSERT(state != NULL);
-    if (!bk_app_next_edit_state_fits(state)) return BLK_INVALID;
+    const blk_result known = bk_app_next_edit_state_fits(state);
+    if (known != BLK_OK) return known;
     const bk_next_edit *inside = &self->inside;
     blk_next_edit_state own = {.pieces = self->edits, .pieces_count = inside->count};
     if (inside->count == 0) {
@@ -282,7 +285,8 @@ blk_result blk_next_edit_state_get(blk_next_edit *next_edit, blk_next_edit_state
 
 blk_result blk_next_edit_accept(blk_next_edit *next_edit, blk_editor_answer *answer) {
     api_next_edit *self = next_edit_of(next_edit);
-    if (answer != NULL && !bk_app_editor_answer_fits(answer)) return BLK_INVALID;
+    const blk_result known = answer == NULL ? BLK_OK : bk_app_editor_answer_fits(answer);
+    if (known != BLK_OK) return known;
     bk_editor *editor = bk_api_editor(self->editor);
     if (editor->is_in_sequence) return BLK_BUSY;
     if (self->inside.count == 0) return BLK_NOTHING_TO_DO;
@@ -320,8 +324,11 @@ blk_result blk_next_edit_rename(
     blk_next_edit *next_edit, const blk_suggestion *edit, blk_rename_guess *guess) {
     api_next_edit *self = next_edit_of(next_edit);
     BK_ASSERT(guess != NULL);
-    if (!bk_app_rename_guess_fits(guess)) return BLK_INVALID;
-    if (edit == NULL || !next_edit_is_good(self, edit)) return BLK_INVALID;
+    blk_result known = bk_app_rename_guess_fits(guess);
+    if (known != BLK_OK) return known;
+    if (edit == NULL) return BLK_INVALID;
+    known = next_edit_check(self, edit);
+    if (known != BLK_OK) return known;
     bk_editor *editor = bk_api_editor(self->editor);
     if (editor->is_in_sequence) return BLK_BUSY;
     if (edit->text.text_bytes > BK_RENAME_GUESS_BYTES_MAX) return BLK_NOTHING_TO_DO;

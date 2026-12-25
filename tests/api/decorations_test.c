@@ -121,10 +121,10 @@ static void what_is_refused(void) {
     TEST_CHECK(blk_decorations_add(decorations, &options, &added) == BLK_INVALID);
     options = mark_of(0, 3, 1);
     options.marks = 8;
-    TEST_CHECK(blk_decorations_add(decorations, &options, &added) == BLK_INVALID);
+    TEST_CHECK(blk_decorations_add(decorations, &options, &added) == BLK_UNSUPPORTED);
     options = mark_of(0, 3, 1);
     options.decoration.paint = 4096;
-    TEST_CHECK(blk_decorations_add(decorations, &options, &added) == BLK_INVALID);
+    TEST_CHECK(blk_decorations_add(decorations, &options, &added) == BLK_UNSUPPORTED);
     options = mark_of(0, 3, 1);
     options.decoration.lane = 8;
     TEST_CHECK(blk_decorations_add(decorations, &options, &added) == BLK_INVALID);
