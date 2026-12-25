@@ -37,6 +37,9 @@ that it has, or leave the blank at its end: the next one has its own place.
 `stamp`, the mouse, the arrows and the wrapping need nothing. A click gives a place, and the left arrow goes to the left in a
 line from right to left. In a word of the other side it goes back in the text, as in Monaco.
 
+The boxes of a suggested edit (`blk_next_edit_show`) are still placed as if every letter went to the right. In a row with
+`BLK_FRAME_ROW_IS_ORDERED` they are not over its letters.
+
 ```c
 #define BLK_UNSTABLE
 #include "app.h"

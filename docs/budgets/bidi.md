@@ -63,6 +63,29 @@ With an optimized build and the assertions on, on the computer of section 10 of 
 | A key and its frame, 120 × 60, in Hebrew | ≤ 100 µs p99, the goal of any text |
 | The first frame of a screen of 60 rows, all in Hebrew | ≤ 1 ms p99 |
 
+## Measured
+
+On December 25, 2026, with other work on the computer: its load was from 12 to 17, and the same measure took up to twice as
+long from one round to the next. So 5% cannot be seen in the times, and the first two goals are compared by the instructions that
+`bk_frames_next` runs, which valgrind counts and which hardly change. *Before* is the commit where this work started.
+
+| Scene of `view_bench` | Before | Off | On, without letters from right to left |
+| --- | --- | --- | --- |
+| `bare code 2 plain` | 132.3 M | 134.4 M, 1.5% more | 142.7 M, 6.2% more than off |
+| `whole han_line 1 plain` | 106.6 M | 107.2 M, 0.5% more | 115.9 M, 8.1% more than off |
+| `full mixed 2 app` | 290.2 M | 292.0 M, 0.6% more | 305.0 M, 4.4% more than off |
+
+| Goal | Measured | Met |
+| --- | --- | --- |
+| Off, under 5% | 1.5% at most, in instructions of the frame | Yes |
+| On without such letters, under 5% | From 4.4% to 8.1% | **Only in one of three scenes** |
+| The runs of a row, ≤ 10 µs p50 | From 5.3 to 10.0 µs | Yes |
+| A key and its frame in Hebrew, ≤ 100 µs p99 | From 46 to 61 µs | Yes |
+| The first frame in Hebrew, ≤ 1 ms p99, with letters of one width | From 1.03 to 1.06 ms, and 0.55 to 0.93 ms p50 | **No, by 6%** |
+| The same when the app gives the width of each letter | From 2.4 to 4.5 ms p50. With it off, from 1.5 to 3.0 ms | **No** |
+
+The memory of a view of the bench goes from 17.37 to 17.72 MiB with it on, and does not change with it off.
+
 ## How it is checked
 
 - The files that Unicode publishes: `BidiCharacterTest.txt`, with its 91,000 cases, and `BidiTest.txt`, with its 490,000
