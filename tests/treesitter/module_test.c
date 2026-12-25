@@ -610,7 +610,7 @@ static void a_longer_node_that_comes_later(void) {
     world_close(&self);
 }
 
-// What is between two cursors is not read again. Each one costs what one alone does.
+// What is between two cursors is not read again, so each one more costs little.
 static void cursors_that_are_far(void) {
     static char text[40000];
     static world self;
@@ -625,8 +625,9 @@ static void cursors_that_are_far(void) {
     const uint32_t two = turns_of_cursors(&self, 2);
     const uint32_t ten = turns_of_cursors(&self, 10);
     (void)fprintf(stderr, "turns: %u with one cursor, %u with two, %u with ten\n", one, two, ten);
-    TEST_CHECK(two <= 3U * one);
-    TEST_CHECK(ten <= 12U * one);
+    // With one edit for all of them it was 32 with two and 145 with ten, and 17 with one.
+    TEST_CHECK(2U * two < 3U * one);
+    TEST_CHECK(ten < 3U * one);
     TEST_CHECK(is_as_opened(&self));
     world_close(&self);
 }
