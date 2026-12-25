@@ -34,6 +34,7 @@
 #define TOKENS_MAX 64U
 #define LETTERS_MAX (LINE_MAX + HINTS_MAX)
 #define NONE UINT32_MAX
+#define AGAIN_MAX 5U // Rows that are looked at after a change.
 
 typedef struct model_mark {
     uint32_t start;
@@ -60,6 +61,7 @@ typedef struct model {
     bk_row_order order;
     bk_row_order_rules how;
     uint32_t bytes_max;
+    uint32_t change; // What happens between two questions.
 } model;
 
 // What a row should be: each letter, and the order in which they are on the screen.
@@ -187,6 +189,7 @@ static void model_open(model *self) {
     const uint32_t rows_max = next(self, 3) == 0 ? 30U : self->bytes_max;
     const uint32_t hints = next(self, HINTS_MAX + 1U);
     const uint32_t marks = next(self, 3) == 0 ? next(self, MARKS_MAX + 1U) : 0;
+    self->change = next(self, 6);
     const uint32_t places = self->at;
     // What says where they are is before the text.
     self->at += 6U * (hints + marks);
@@ -628,6 +631,50 @@ static void row_check(model *self, uint32_t number, row_order_counts *counts) {
     selections_check(self, &expected);
 }
 
+// Something that the order depends on, or nothing.
+static void something_changes(model *self) {
+    uint32_t at = self->text_bytes / 2U;
+    while (at > 0 && bk_utf8_is_tail((uint8_t)self->text[at])) at -= 1;
+    if (self->change == 1) {
+        self->how.direction = (bk_row_direction)(((uint32_t)self->how.direction + 1U) % 3U);
+    }
+    if (self->change == 2) self->how.is_control_shown = !self->how.is_control_shown;
+    if (self->change == 3 && self->marks_count < MARKS_MAX) {
+        const model_mark mark = {.start = at, .end = at, .is_from_right = at % 2U == 0};
+        const bk_decoration_options options = {.range = {.start = at, .end = at},
+            .decoration = {
+                .flags = mark.is_from_right ? BK_DECORATION_FROM_RIGHT : BK_DECORATION_FROM_LEFT}};
+        bk_mark added;
+        TEST_CHECK(bk_decorations_add(&self->decorations, &options, &added) == BK_OK);
+        self->marks[self->marks_count] = mark;
+        self->marks_count += 1;
+    }
+    if (self->change == 4) {
+        bk_given_clear(&self->given);
+        self->cuts_count = 0;
+    }
+    if (self->change == 5) {
+        const bk_hint_options options = {.mark = {.range = {.start = at, .end = at}},
+            .text = (const uint8_t *)"\xd7\x90",
+            .text_bytes = 2};
+        bk_mark added;
+        TEST_CHECK(bk_projection_hint_add(&self->projection, &options, &added) == BK_OK);
+    }
+    bk_row_order_start(&self->order, &self->projection, &self->how);
+}
+
+// Once all is measured, the line at hand stays.
+static void nothing_changes(model *self, row_order_counts *counts) {
+    while (bk_projection_step(&self->projection)) TEST_CHECK(self->text_bytes > 0);
+    const uint32_t row = bk_projection_rows(&self->projection) - 1U;
+    bk_row_order_start(&self->order, &self->projection, &self->how);
+    row_check(self, row, counts);
+    const uint32_t line = self->order.line;
+    bk_row_order_start(&self->order, &self->projection, &self->how);
+    TEST_CHECK(self->order.line == line);
+    row_check(self, row, counts);
+}
+
 void row_order_model_run(const uint8_t *actions, uint32_t action_count, row_order_counts *counts) {
     static model self;
     (void)memset(&self, 0, sizeof(self));
@@ -637,6 +684,14 @@ void row_order_model_run(const uint8_t *actions, uint32_t action_count, row_orde
     bk_row_order_start(&self.order, &self.projection, &self.how);
     for (uint32_t row = 0; row < bk_projection_rows(&self.projection); row += 1) {
         row_check(&self, row, counts);
+    }
+    nothing_changes(&self, counts);
+    something_changes(&self);
+    // The line at hand is the last one, and how many rows there are is known.
+    while (bk_projection_step(&self.projection)) TEST_CHECK(self.text_bytes > 0);
+    const uint32_t rows = bk_projection_rows(&self.projection);
+    for (uint32_t back = 1; back <= rows && back <= AGAIN_MAX; back += 1) {
+        row_check(&self, rows - back, counts);
     }
     model_close(&self);
 }

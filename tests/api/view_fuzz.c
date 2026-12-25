@@ -144,6 +144,20 @@ static void letter_get(world *self, const blk_frame *frame, uint32_t row, uint32
 
 #define RUNS_MAX 160U
 
+// The view may keep the order of a line. With other settings it cannot.
+static void runs_fresh_check(
+    world *self, uint32_t row, const blk_row_run *runs, uint32_t runs_count) {
+    static blk_row_run fresh[RUNS_MAX];
+    blk_view_settings other = self->settings;
+    other.direction = (other.direction + 1U) % 3U;
+    TEST_CHECK(blk_view_settings_set(self->view, &other) == BLK_OK);
+    TEST_CHECK(blk_view_settings_set(self->view, &self->settings) == BLK_OK);
+    uint32_t count = 0;
+    TEST_CHECK(blk_view_runs(self->view, row, 0, fresh, RUNS_MAX, &count) == BLK_OK);
+    TEST_CHECK(count == runs_count);
+    TEST_CHECK(memcmp(fresh, runs, sizeof(fresh[0]) * count) == 0);
+}
+
 // The runs of a row go from its left side to the right one and have each byte once, and the boxes
 // of a part of it are inside, apart from each other.
 static void runs_check(world *self, const blk_frame *frame) {
@@ -156,6 +170,7 @@ static void runs_check(world *self, const blk_frame *frame) {
     const bool is_ordered = (row->flags & BLK_FRAME_ROW_IS_ORDERED) != 0;
     TEST_CHECK(!is_ordered || self->bidi_bytes_max > 0);
     if (!is_ordered) TEST_CHECK(count == 1 && runs[0].level == 0);
+    if (self->bidi_bytes_max > 0) runs_fresh_check(self, row->row, runs, count);
     uint64_t left = runs[0].left;
     uint32_t bytes = 0;
     for (uint32_t index = 0; index < count; index += 1) {

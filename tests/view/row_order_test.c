@@ -193,6 +193,22 @@ static void the_text_says_its_direction(void) {
     world_close();
 }
 
+// The same line is not ordered again, and another text in its place is.
+static void a_line_stays_while_nothing_changes(void) {
+    world_open("ab \xd7\x90\xd7\x91", BK_ROW_FROM_LEFT);
+    TEST_CHECK(row_open(0)); // It is measured here.
+    bk_row_order_start(&here.order, &here.projection, &here.how);
+    TEST_CHECK(row_open(0));
+    bk_row_order_start(&here.order, &here.projection, &here.how);
+    TEST_CHECK(here.order.line == 0);
+    TEST_CHECK(row_open(0) && here.order.runs_count == 2);
+    app_edit(here.document, 3, 7, "cd");
+    bk_row_order_start(&here.order, &here.projection, &here.how);
+    TEST_CHECK(here.order.line == UINT32_MAX);
+    TEST_CHECK(!row_open(0));
+    world_close();
+}
+
 static void without_memory_there_is_no_order(void) {
     world_open("\xd7\x90", BK_ROW_FROM_LEFT);
     bk_arena arena = bk_arena_measure();
@@ -226,6 +242,7 @@ int main(void) {
         TEST_CASE(each_token_is_apart),
         TEST_CASE(a_line_from_right_to_left),
         TEST_CASE(the_text_says_its_direction),
+        TEST_CASE(a_line_stays_while_nothing_changes),
         TEST_CASE(without_memory_there_is_no_order),
         TEST_CASE(misuse_stops_the_program),
     };

@@ -44,8 +44,20 @@ typedef struct bk_row_order_run {
     uint64_t left;   // On the screen.
 } bk_row_order_run;
 
+/// The versions of what a line was ordered with.
+typedef struct bk_row_order_versions {
+    const bk_document *document;
+    uint64_t text;
+    uint64_t hints; // And its widths.
+    uint64_t rows;
+    uint64_t decorations;
+    uint64_t given[BK_GIVEN_LAYERS];
+    uint64_t colours;
+} bk_row_order_versions;
+
 typedef struct bk_row_order {
     bk_row_order_rules rules;
+    bk_row_order_versions versions;
     const bk_projection *projection;
     bk_bidi bidi;
     uint8_t *text; // Of the line with its hints, or of a row if the line is too long.
@@ -55,9 +67,11 @@ typedef struct bk_row_order {
     uint32_t line;
     uint32_t text_start; // In the line with its hints.
     uint32_t text_bytes;
-    uint32_t base; // One if the line goes from right to left.
-    bool is_whole; // All of it is in `text`.
-    bool is_plain; // Nothing in it changes the order.
+    uint32_t base;  // One if the line goes from right to left.
+    bool is_whole;  // All of it is in `text`.
+    bool is_plain;  // Nothing in it changes the order.
+    bool has_state; // The colours knew the line, and this is the state before it.
+    uint32_t state;
     // The row at hand.
     bk_view_row row;
     uint32_t bytes;
@@ -73,10 +87,14 @@ typedef struct bk_row_order {
 /// Over an arena that measures it only counts. Zero bytes take nothing.
 bk_row_order bk_row_order_create(bk_arena *arena, uint32_t bytes_max);
 
-/// Forgets what it knew. Whoever asks about rows calls it before, and until then nothing that they
-/// depend on may change. `row_bytes_max` is not more than the bytes it was created with.
+/// Whoever asks about rows calls it before, and until then nothing that they depend on may change.
+/// The line at hand stays if nothing of it did since the last time. `row_bytes_max` is not more
+/// than the bytes it was created with.
 void bk_row_order_start(
     bk_row_order *own, const bk_projection *projection, const bk_row_order_rules *rules);
+
+/// Before something that it knows by its address may be another one there.
+void bk_row_order_forget(bk_row_order *own);
 
 /// What the decorations of the line at hand say of its direction: less than zero, zero, or more.
 int32_t bk_row_order_asked(const bk_row_order *own);

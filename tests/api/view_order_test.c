@@ -4,6 +4,7 @@
 #include "blinky.h"
 
 #include "api/view_world.h"
+#include "blinky_grammars.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -208,6 +209,39 @@ static void a_row_that_wraps(void) {
     view_world_close(&self);
 }
 
+// Two texts in a list keep their order from when the colours of their line are known, which is
+// after the first question here.
+static void the_colours_come_later(void) {
+    view_world self;
+    order_open(&self, "\n[\"" ALEF "\", \"" BET "\"]", BLK_VIEW_FROM_LEFT);
+    const blk_allocator allocator = app_allocator(&self.memory);
+    const blk_grammar *const grammars[] = {blk_grammar_typescript()};
+    blk_languages *languages = NULL;
+    TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &languages) == BLK_OK);
+    const blk_document_colours_options options = {.size = sizeof(options),
+        .command_lines = 4,
+        .allocator = allocator,
+        .languages = languages,
+        .document = self.document};
+    blk_document_colours *colours = NULL;
+    TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self.editor, colours) == BLK_OK);
+    // All is measured, so nothing else changes.
+    for (uint32_t turn = 0; turn < 8U; turn += 1) (void)blk_view_step(self.view);
+    const uint32_t bet = 8; // After `["`, the first letter and `", "`.
+    const parts before = boxes_of(&self, 1, bet, bet + 2U);
+    TEST_CHECK(before.count == 1 && box_is(&before.boxes[0], 2, 3));
+    TEST_CHECK(boxes_of(&self, 1, bet, bet + 2U).count == 1);
+    (void)blk_document_colours_run(colours, 8);
+    const parts after = boxes_of(&self, 1, bet, bet + 2U);
+    TEST_CHECK(after.count == 1 && box_is(&after.boxes[0], 7, 8));
+    TEST_CHECK(blk_editor_colours_set(self.editor, NULL) == BLK_OK);
+    TEST_CHECK(box_is(&boxes_of(&self, 1, bet, bet + 2U).boxes[0], 2, 3));
+    blk_document_colours_destroy(colours);
+    blk_languages_destroy(languages);
+    view_world_close(&self);
+}
+
 static void what_is_refused(void) {
     view_world self;
     view_world_open(&self, ALEF "a", NULL);
@@ -253,6 +287,7 @@ int main(void) {
         TEST_CASE(a_line_from_right_to_left),
         TEST_CASE(a_decoration_turns_one_line),
         TEST_CASE(a_row_that_wraps),
+        TEST_CASE(the_colours_come_later),
         TEST_CASE(what_is_refused),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

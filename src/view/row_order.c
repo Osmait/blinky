@@ -40,12 +40,81 @@ bk_row_order bk_row_order_create(bk_arena *arena, uint32_t bytes_max) {
     return own;
 }
 
+static bk_row_order_versions versions_of(
+    const bk_projection *projection, const bk_row_order_rules *rules) {
+    BK_ASSERT(projection->document != NULL);
+    bk_row_order_versions now = {.document = projection->document,
+        .text = projection->document->version,
+        .hints = projection->version,
+        .rows = bk_projection_seen_version(projection)};
+    if (rules->decorations != NULL) now.decorations = rules->decorations->version;
+    if (rules->colours != NULL) now.colours = rules->colours->epoch;
+    for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
+        if (rules->given[layer] != NULL) now.given[layer] = rules->given[layer]->version;
+    }
+    BK_ASSERT(now.document == projection->document);
+    return now;
+}
+
+static bool versions_are_same(
+    const bk_row_order_versions *one, const bk_row_order_versions *other) {
+    BK_ASSERT(one != other);
+    BK_ASSERT(one->document != NULL);
+    if (one->document != other->document || one->text != other->text) return false;
+    if (one->hints != other->hints || one->rows != other->rows) return false;
+    if (one->decorations != other->decorations || one->colours != other->colours) return false;
+    bool is_same = true;
+    for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
+        is_same = is_same && one->given[layer] == other->given[layer];
+    }
+    return is_same;
+}
+
+static bool rules_are_same(const bk_row_order_rules *one, const bk_row_order_rules *other) {
+    BK_ASSERT(one != other);
+    BK_ASSERT(one->direction <= BK_ROW_BY_TEXT);
+    bool is_same = one->decorations == other->decorations && one->colours == other->colours;
+    for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
+        is_same = is_same && one->given[layer] == other->given[layer];
+    }
+    if (!is_same || one->filter.owner != other->filter.owner) return false;
+    if (one->filter.paint != other->filter.paint) return false;
+    if (one->filter.without != other->filter.without) return false;
+    return one->direction == other->direction && one->row_bytes_max == other->row_bytes_max &&
+           one->is_control_shown == other->is_control_shown;
+}
+
+// The tokens of a line are always the same with the same state before it.
+static bool line_state_is_same(const bk_row_order *own) {
+    BK_ASSERT(own->line != NO_LINE);
+    if (own->rules.colours == NULL || (own->is_whole && own->is_plain)) return true;
+    uint32_t state = 0;
+    const bk_colours_sure sure = bk_colours_state(own->rules.colours, own->line, &state);
+    BK_ASSERT(sure <= BK_COLOURS_RIGHT);
+    if (sure == BK_COLOURS_UNKNOWN) return !own->has_state;
+    return own->has_state && own->state == state;
+}
+
 void bk_row_order_start(
     bk_row_order *own, const bk_projection *projection, const bk_row_order_rules *rules) {
     BK_ASSERT(projection != NULL);
     BK_ASSERT(own->bytes_max == 0 || rules->row_bytes_max <= own->bytes_max);
+    const bk_row_order_versions now = versions_of(projection, rules);
+    // An app asks for the rows of a line one by one, and to order it takes time if it is long.
+    const bool is_same = own->line != NO_LINE && own->projection == projection &&
+                         versions_are_same(&own->versions, &now) &&
+                         rules_are_same(&own->rules, rules) && line_state_is_same(own);
     own->projection = projection;
     own->rules = *rules;
+    own->versions = now;
+    if (!is_same) own->line = NO_LINE;
+    own->has_row = false;
+    own->is_ordered = false;
+}
+
+void bk_row_order_forget(bk_row_order *own) {
+    BK_ASSERT(own->bytes_max > 0 || own->runs == NULL);
+    BK_ASSERT(own->runs_count <= own->bytes_max + 1U);
     own->line = NO_LINE;
     own->has_row = false;
     own->is_ordered = false;
@@ -96,10 +165,7 @@ bool bk_row_order_line_is_from_right(bk_row_order *own) {
     BK_ASSERT(own->projection != NULL);
     BK_ASSERT(own->projection->line.is_valid);
     if (own->bytes_max == 0) return false;
-    // It reads the text over the one that was there.
-    own->line = NO_LINE;
-    own->has_row = false;
-    own->is_ordered = false;
+    bk_row_order_forget(own); // It reads the text over the one that was there.
     return line_base(own) == 1U;
 }
 
@@ -148,6 +214,8 @@ static void line_tokens_cut(bk_row_order *own) {
     BK_ASSERT(line->is_valid);
     if (own->rules.colours == NULL) return;
     if (!bk_colours_show(own->rules.colours, line->line, &lines, &tokens, &count)) return;
+    own->has_state = bk_colours_state(own->rules.colours, line->line, &own->state) !=
+                     BK_COLOURS_UNKNOWN;
     BK_ASSERT(count > 0);
     joined_walk walk = {.rows = &line->rows};
     for (uint32_t index = 1; index < count; index += 1) {
@@ -209,6 +277,7 @@ static void text_order(bk_row_order *own, const bk_view_row *what) {
     own->is_plain = own->base == 0 && !bk_bidi_is_needed(own->text, own->text_bytes);
     if (own->is_plain) return;
     bk_bidi_open(&own->bidi, own->text, own->text_bytes, own->rules.is_control_shown);
+    own->has_state = false;
     line_tokens_cut(own);
     for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
         if (own->rules.given[layer] != NULL) line_given_cut(own, own->rules.given[layer]);
