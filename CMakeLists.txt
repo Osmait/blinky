@@ -156,6 +156,7 @@ set(blinky_sources
   src/features/completion_typed.c
   src/features/diff.c
   src/features/echoes.c
+  src/features/far_boxes.c
   src/features/far_place.c
   src/features/find.c
   src/features/finding.c
@@ -166,9 +167,12 @@ set(blinky_sources
   src/features/actions.c
   src/features/formatting.c
   src/features/hint_labels.c
+  src/features/edit_boxes.c
+  src/features/edit_colours.c
   src/features/edit_life.c
   src/features/edit_lines.c
   src/features/edit_look.c
+  src/features/edit_measure.c
   src/features/edit_piece.c
   src/features/next_edit.c
   src/features/rename_guess.c

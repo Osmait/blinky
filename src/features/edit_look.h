@@ -18,6 +18,10 @@ typedef enum bk_edit_look {
     BK_EDIT_LOOK_WORDS,     // Each new word is under the old one.
     BK_EDIT_LOOK_LINES,     // The new lines are under the old ones.
     BK_EDIT_LOOK_BESIDE,    // The new lines are at the right of the old ones.
+    // These are not for `bk_edit_look_of`.
+    BK_EDIT_LOOK_MARK,  // Only that there is one.
+    BK_EDIT_LOOK_PLACE, // It is only a place to go to.
+    BK_EDIT_LOOK_LABEL, // What it does is told somewhere else.
 } bk_edit_look;
 
 /// `allowCodeShifting`: whether the text may move to leave room.
