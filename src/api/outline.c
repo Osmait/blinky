@@ -32,7 +32,7 @@ blk_result blk_symbols_mark(
     if (!bk_outline_marks_are_good(marks, marks_count)) return BLK_INVALID;
     BK_ASSERT(count < BK_INDEX_NONE);
     BK_ASSERT(marks_count < BK_INDEX_NONE);
-    bk_outline_mark(symbols, count, marks, marks_count);
+    (void)bk_outline_mark(symbols, count, marks, marks_count);
     return BLK_OK;
 }
 

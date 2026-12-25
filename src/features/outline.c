@@ -9,6 +9,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define OUTLINE_TAKEN_MAX 16U
+
 bool bk_outline_is_good(const blk_symbol *symbols, uint32_t count) {
     BK_ASSERT(symbols != NULL || count == 0);
     BK_ASSERT(count < BK_INDEX_NONE);
@@ -95,26 +97,94 @@ static uint32_t outline_first(
     return low;
 }
 
+// A part of the problems where none is of a parent any more: the symbols inside of it took them
+// all, and it never gets one back. So the next symbol goes over it in one step.
+typedef struct outline_taken {
+    uint32_t parent;
+    uint32_t start;
+    uint32_t end;
+} outline_taken;
+
+// Two parts that touch are one. If they do not, only the new one is kept: it is nearer.
+static void outline_taken_add(outline_taken *taken, uint32_t start, uint32_t end) {
+    BK_ASSERT(start <= end);
+    BK_ASSERT(taken->start <= taken->end);
+    if (start <= taken->end && end >= taken->start) {
+        if (taken->start < start) start = taken->start;
+        if (taken->end > end) end = taken->end;
+    }
+    taken->start = start;
+    taken->end = end;
+}
+
 // The first one that a symbol takes from the ones of its parent. The marks before are not all
-// looked at: `reach` says when none of them gets to the symbol.
-static uint32_t outline_run_start(
-    const blk_outline_mark *marks, uint32_t count, const blk_symbol *symbol) {
+// looked at: `reach` says when none of them gets to the symbol, and `taken` which ones are of
+// others. From `free` to the answer none is of its parent.
+static uint32_t outline_run_start(const blk_outline_mark *marks, uint32_t count,
+    const blk_symbol *symbol, const outline_taken *taken, uint32_t *free, uint64_t *looks) {
     const uint32_t first = outline_first(marks, count, symbol);
     BK_ASSERT(first <= count);
+    BK_ASSERT(taken->parent == symbol->parent);
+    *free = first;
     for (uint32_t at = first; at < count && marks[at].start == symbol->start; at += 1) {
         if (marks[at].end != symbol->end) break;
+        *looks += 1;
         if (marks[at].symbol == symbol->parent) return first; // The same range: none before it.
     }
-    for (uint32_t at = first; at > 0 && marks[at - 1U].reach > symbol->start; at -= 1) {
+    uint32_t at = first;
+    while (at > 0 && marks[at - 1U].reach > symbol->start) {
+        *looks += 1;
+        if (at > taken->start && at <= taken->end) {
+            at = taken->start;
+            continue;
+        }
         const blk_outline_mark *mark = &marks[at - 1U];
-        if (mark->symbol != symbol->parent) continue;
-        // Only the last one before it, as in Monaco.
-        return outline_is_over(mark, symbol) ? at - 1U : first;
+        if (mark->symbol == symbol->parent) {
+            // Only the last one before it, as in Monaco.
+            if (!outline_is_over(mark, symbol)) break;
+            *free = at - 1U;
+            return at - 1U;
+        }
+        at -= 1;
     }
+    *free = at;
     return first;
 }
 
-void bk_outline_mark(
+// Gives a symbol the problems of its parent that it is over. Answers how many it looked at.
+static uint64_t outline_take(blk_symbol *symbols, uint32_t index, blk_outline_mark *marks,
+    uint32_t marks_count, outline_taken *taken) {
+    blk_symbol *symbol = &symbols[index];
+    uint64_t looks = 0;
+    uint32_t free = 0;
+    uint32_t at = outline_run_start(marks, marks_count, symbol, taken, &free, &looks);
+    BK_ASSERT(free <= at);
+    while (at < marks_count) {
+        blk_outline_mark *mark = &marks[at];
+        looks += 1;
+        // The ones after the end of the symbol belong to nobody yet, and may be many.
+        if (mark->start >= symbol->end && mark->start > symbol->start) break;
+        if (at >= taken->start && at < taken->end) {
+            at = taken->end;
+            continue;
+        }
+        if (mark->symbol != symbol->parent) {
+            at += 1;
+            continue;
+        }
+        if (!outline_is_over(mark, symbol)) break;
+        at += 1;
+        mark->symbol = index;
+        symbol->marks += 1;
+        if (symbol->parent != BK_INDEX_NONE) symbols[symbol->parent].marks -= 1;
+        if (mark->severity > symbol->severity) symbol->severity = mark->severity;
+    }
+    BK_ASSERT(at <= marks_count);
+    outline_taken_add(taken, free, at);
+    return looks;
+}
+
+uint64_t bk_outline_mark(
     blk_symbol *symbols, uint32_t count, blk_outline_mark *marks, uint32_t marks_count) {
     BK_ASSERT(bk_outline_is_good(symbols, count));
     BK_ASSERT(bk_outline_marks_are_good(marks, marks_count));
@@ -125,19 +195,19 @@ void bk_outline_mark(
         marks[index].reach = reach;
         marks[index].symbol = BK_INDEX_NONE;
     }
-    for (uint32_t index = 0; index < count; index += 1) {
-        blk_symbol *symbol = &symbols[index];
-        const uint32_t start = outline_run_start(marks, marks_count, symbol);
-        for (uint32_t at = start; at < marks_count; at += 1) {
-            blk_outline_mark *mark = &marks[at];
-            // The ones after the end of the symbol belong to nobody yet, and may be many.
-            if (mark->start >= symbol->end && mark->start > symbol->start) break;
-            if (mark->symbol != symbol->parent) continue;
-            if (!outline_is_over(mark, symbol)) break;
-            mark->symbol = index;
-            symbol->marks += 1;
-            if (symbol->parent != BK_INDEX_NONE) symbols[symbol->parent].marks -= 1;
-            if (mark->severity > symbol->severity) symbol->severity = mark->severity;
-        }
+    // One for each depth. The deepest ones share the last one.
+    outline_taken taken[OUTLINE_TAKEN_MAX];
+    for (uint32_t depth = 0; depth < OUTLINE_TAKEN_MAX; depth += 1) {
+        taken[depth] = (outline_taken){.parent = BK_INDEX_NONE};
     }
+    uint64_t looks = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t depth = symbols[index].depth;
+        outline_taken *own = &taken[depth < OUTLINE_TAKEN_MAX ? depth : OUTLINE_TAKEN_MAX - 1U];
+        if (own->parent != symbols[index].parent) {
+            *own = (outline_taken){.parent = symbols[index].parent};
+        }
+        looks += outline_take(symbols, index, marks, marks_count, own);
+    }
+    return looks;
 }

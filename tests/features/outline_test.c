@@ -43,13 +43,13 @@ static void problems_of_each(void) {
         symbol(0, AT(6, 1), AT(10, 10))};
     blk_outline_mark marks[] = {
         mark(AT(1, 1), AT(1, 4)), mark(AT(6, 1), AT(6, 7)), mark(AT(10, 2), AT(14, 1))};
-    bk_outline_mark(symbols, 3, marks, 3);
+    (void)bk_outline_mark(symbols, 3, marks, 3);
     TEST_CHECK(symbols[0].marks == 1);
     TEST_CHECK(symbols[1].marks == 0);
     TEST_CHECK(symbols[1].severity == 0);
     TEST_CHECK(symbols[2].marks == 2);
     TEST_CHECK(marks[2].symbol == 2);
-    bk_outline_mark(symbols, 3, marks, 0);
+    (void)bk_outline_mark(symbols, 3, marks, 0);
     for (uint32_t index = 0; index < 3; index += 1) TEST_CHECK(symbols[index].severity == 0);
 }
 
@@ -58,7 +58,7 @@ static void problems_inside(void) {
     blk_symbol symbols[] = {symbol(0, AT(1, 1), AT(11, 1)), symbol(1, AT(2, 4), AT(5, 4)),
         symbol(1, AT(6, 4), AT(9, 4))};
     blk_outline_mark one[] = {mark(AT(2, 4), AT(5, 4))};
-    bk_outline_mark(symbols, 3, one, 1);
+    (void)bk_outline_mark(symbols, 3, one, 1);
     TEST_CHECK(symbols[0].marks == 0);
     TEST_CHECK(symbols[0].severity == 8);
     TEST_CHECK(symbols[1].marks == 1);
@@ -66,12 +66,12 @@ static void problems_inside(void) {
     TEST_CHECK(symbols[2].severity == 0);
     blk_outline_mark three[] = {
         mark(AT(2, 4), AT(5, 4)), mark(AT(2, 6), AT(2, 8)), mark(AT(7, 6), AT(7, 8))};
-    bk_outline_mark(symbols, 3, three, 3);
+    (void)bk_outline_mark(symbols, 3, three, 3);
     TEST_CHECK(symbols[0].marks == 0);
     TEST_CHECK(symbols[1].marks == 2);
     TEST_CHECK(symbols[2].marks == 1);
     blk_outline_mark two[] = {mark(AT(1, 4), AT(1, 11)), mark(AT(7, 6), AT(7, 8))};
-    bk_outline_mark(symbols, 3, two, 2);
+    (void)bk_outline_mark(symbols, 3, two, 2);
     TEST_CHECK(symbols[0].marks == 1);
     TEST_CHECK(symbols[1].severity == 0);
     TEST_CHECK(symbols[2].marks == 1);
@@ -150,7 +150,8 @@ static void random_ones(void) {
         const uint32_t marks_count = below(&random, MARKS_MAX);
         uint64_t start = 0;
         for (uint32_t index = 0; index < marks_count; index += 1) {
-            uint64_t end = start + below(&random, 9);
+            const uint32_t longest = below(&random, 8) == 0 ? 80 : 9;
+            uint64_t end = start + below(&random, longest);
             const uint64_t next = start + below(&random, 3);
             if (index > 0 && marks[index - 1U].start == start && end < marks[index - 1U].end) {
                 end = marks[index - 1U].end;
@@ -159,7 +160,7 @@ static void random_ones(void) {
             marks[index].severity = 1U + below(&random, 8);
             start = next;
         }
-        bk_outline_mark(symbols, count, marks, marks_count);
+        (void)bk_outline_mark(symbols, count, marks, marks_count);
         for (uint32_t index = 0; index < marks_count; index += 1) self.owners[index] = UINT32_MAX;
         for (uint32_t at = 0; at < count; at += 1) {
             self.symbols[at] = symbols[at];
@@ -176,6 +177,45 @@ static void random_ones(void) {
     }
 }
 
+#define MANY 4000U
+#define DEPTH_MAX 40U
+
+// One function after another, with a problem in each one, and some that start before all of them.
+// All of it is inside of as many symbols as `depth`.
+static uint64_t looks_of_many(uint32_t long_ones, uint32_t depth) {
+    static blk_symbol symbols[MANY + DEPTH_MAX];
+    static blk_outline_mark marks[2U * MANY];
+    const uint64_t last = (uint64_t)10U * (MANY + 1U);
+    TEST_CHECK(long_ones <= MANY);
+    TEST_CHECK(depth <= DEPTH_MAX);
+    for (uint32_t index = 0; index < depth; index += 1) symbols[index] = symbol(index, 0, 2 * last);
+    // The last ones are the longest, so they are in order.
+    for (uint32_t index = 0; index < long_ones; index += 1) marks[index] = mark(1, last + index);
+    for (uint32_t index = 0; index < MANY; index += 1) {
+        const uint64_t start = (uint64_t)10U * (index + 1U);
+        symbols[depth + index] = symbol(depth, start, start + 8U);
+        marks[long_ones + index] = mark(start + 2U, start + 4U);
+    }
+    const uint64_t looks = bk_outline_mark(symbols, depth + MANY, marks, long_ones + MANY);
+    for (uint32_t index = 0; index < MANY; index += 1) {
+        TEST_CHECK(symbols[depth + index].marks == (index < long_ones ? 2U : 1U));
+        TEST_CHECK(symbols[depth + index].severity == 8);
+    }
+    return looks;
+}
+
+// A problem that starts before all the symbols does not make each one look at all the others.
+static void one_over_all_of_them(void) {
+    const uint64_t without = looks_of_many(0, 0);
+    TEST_CHECK(without / 4U <= MANY);
+    TEST_CHECK(looks_of_many(1, 0) <= 2U * without);
+    TEST_CHECK(looks_of_many(100, 0) <= 2U * without);
+    TEST_CHECK(looks_of_many(MANY, 0) <= 3U * without);
+    // Inside of others too, and each one of those looks at all of them once.
+    TEST_CHECK(looks_of_many(1, 3) <= (3U + 4U) * without);
+    TEST_CHECK(looks_of_many(1, DEPTH_MAX) <= (DEPTH_MAX + 4U) * without);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(where_a_place_is),
@@ -183,6 +223,7 @@ int main(void) {
         TEST_CASE(problems_inside),
         TEST_CASE(what_is_not_a_tree),
         TEST_CASE(random_ones),
+        TEST_CASE(one_over_all_of_them),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

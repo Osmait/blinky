@@ -450,6 +450,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A suggestion that is accepted line by line keeps the indentation of each line, and the rest of it stays, when what
   comes after the cursor starts with a blank, as in `f(() => {| })`. The second line went in with fewer blanks, and
   then there was nothing left to accept. It is painted whole there, and in Monaco without those blanks.
+- `blk_symbols_mark` takes as long as there are symbols and problems, also when one problem covers all the file, as
+  some tools give. With 16,000 functions it took 57 ms, and now 0.8.
 
 ## 0.8: language servers
 

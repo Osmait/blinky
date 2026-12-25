@@ -22,6 +22,7 @@ bool bk_outline_marks_are_good(const blk_outline_mark *marks, uint32_t count);
 uint32_t bk_outline_at(const blk_symbol *symbols, uint32_t count, uint64_t place);
 
 /// `updateMarker`: each problem goes to the first symbol that it is over, and then to the first one
-/// inside of that one. Each symbol says how many stay in it, and the worst that it had.
-void bk_outline_mark(
+/// inside of that one. Each symbol says how many stay in it, and the worst that it had. Answers how
+/// many problems it looked at. The tests hold it.
+uint64_t bk_outline_mark(
     blk_symbol *symbols, uint32_t count, blk_outline_mark *marks, uint32_t marks_count);
