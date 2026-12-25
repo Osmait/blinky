@@ -551,9 +551,9 @@ uint32_t bk_room_kept(const bk_document *document) {
     return kept;
 }
 
-// The records that making room for a command may not forget. When its step of undo has more than
-// `edits_max`, all of that step: undo would not give the text back, and more memory is enough. Only
-// a document that cannot grow any more forgets it.
+// The records that making room for a command may not forget: all of the step of undo that it goes
+// on with. Undo would not give the text back, and more memory is enough. Only a document that
+// cannot grow any more forgets it.
 static uint32_t room_kept(const bk_document *document, const bk_room *room) {
     const uint32_t kept = bk_room_kept(document);
     BK_ASSERT(document->regions_count <= BK_DOCUMENT_REGIONS_MAX);
@@ -562,7 +562,7 @@ static uint32_t room_kept(const bk_document *document, const bk_room *room) {
     if (room_growth(document->limits.text_bytes_max) == 0) return kept;
     const uint32_t group = bk_history_undo_group(&document->history);
     BK_ASSERT(group >= kept);
-    return group + room->records > document->limits.edits_max ? group : kept;
+    return group;
 }
 
 void bk_room_make_records(bk_document *document, uint32_t count, bk_answer *answer) {

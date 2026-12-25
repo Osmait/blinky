@@ -274,10 +274,19 @@ static void plan_finish(const version *now, uint32_t copied) {
     scratch.is_pair = now->is_pair;
 }
 
+// What undo holds of the step that a command goes on with. It is never forgotten for the command,
+// if the document can grow.
+static uint64_t model_step_bytes(const model *self, const planned *plan) {
+    if (plan->group == 0 || !plan->may_grow) return 0;
+    TEST_CHECK(plan->continues);
+    TEST_CHECK(self->version_now > 0);
+    return versions[self->version_now - 1U].removed_bytes;
+}
+
 static void result_check(const model *self, const planned *plan, bk_result result) {
     const version *now = &versions[self->version_now];
     const uint64_t limit = self->limit_bytes;
-    const uint64_t held = plan->forgets ? 0 : model_held_bytes(self);
+    const uint64_t held = plan->forgets ? model_step_bytes(self, plan) : model_held_bytes(self);
     const bool fits = (uint64_t)now->size + held + plan->written_bytes <= limit;
     if (result == BK_OK) {
         TEST_CHECK(fits);
@@ -310,14 +319,14 @@ static bool plan_lacks_steps(const planned *plan, const bk_document *document, u
     return plan->group + plan->count + more > document->history.count_max;
 }
 
-// A step of undo with more than `edits_max` stays whole, unless its records do not fit. If the
+// A step of undo stays whole while the document can grow, unless its records do not fit. If the
 // command may not forget, it always does.
 static void group_check(const model *self, const planned *plan, uint32_t records_before) {
     const bk_document *document = self->document;
     if (!plan->forgets) {
         TEST_CHECK(bk_history_undo_group(&document->history) >= plan->group);
     }
-    if (plan->group <= document->limits.edits_max || !plan->may_grow) return;
+    if (!plan->may_grow) return;
     if (records_before + plan->count > document->history.count_max) return;
     TEST_CHECK(bk_history_undo_group(&document->history) >= plan->group);
 }

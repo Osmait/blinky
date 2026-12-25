@@ -181,6 +181,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   and running the colours first leaves nothing to read for the brackets.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
+- A command with `BLK_COMMAND_CONTINUES` and `BLK_COMMAND_FORGETS` forgets older steps, and not the start of its own one
+  because of its bytes, as after replacing nearly all of the text. Undo left a text that nobody wrote. It may be
+  `BLK_LIMIT_REACHED` with `missing_bytes`, also for a key, and it fits after reserving.
 - A step of undo with more edits than `undo_steps_max` no longer loses its start in silence. A command with
   `BLK_COMMAND_CONTINUES` and without `BLK_COMMAND_FORGETS` that would do that is `BLK_LIMIT_REACHED`, with `missing_bytes`
   at zero, and so is `blk_document_newline_set`. In Vim, `:g` and `:normal` over too many lines stop and say it, and `u`

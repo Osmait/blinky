@@ -85,7 +85,8 @@ static blk_result command_run(
 
 - **`is_almost_full`** comes before that, at 75%. Reserving then, between two keys, is better than in the middle of one.
 - A command that a person types forgets the oldest undo before it asks for more, and `undo_forgotten` says how much. An app
-  that wants to keep all of it reserves when `is_almost_full`.
+  that wants to keep all of it reserves when `is_almost_full`. It never forgets the start of its own step, as the first
+  keys of a word: then it asks for more.
 - **`BLK_SNAPSHOT_HOLDS_MEMORY`** has `missing_bytes` too, so look at that number and not at the result. Waiting for the
   snapshot to go away is not always a way out: a client of language servers keeps one of each document that is open in it.
 - It can be done 31 times, so each one has to be larger than the one before: double what you reserve.

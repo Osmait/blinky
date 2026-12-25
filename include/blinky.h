@@ -155,7 +155,8 @@ typedef struct blk_edit {
 
 // It is undone together with the command before it.
 #define BLK_COMMAND_CONTINUES 1U
-// It may forget the oldest undo to have room, as a key has to.
+// It may forget the oldest undo to have room, as a key has to. But not the start of the step that
+// it goes on with, while the document can grow: then it is BLK_LIMIT_REACHED, with `missing_bytes`.
 #define BLK_COMMAND_FORGETS 2U
 
 typedef struct blk_command {

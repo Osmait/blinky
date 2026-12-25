@@ -70,10 +70,11 @@ room for that, undo gives the text back and redo goes away: nothing of before is
 asks in three turns: with its redo, without it, and only then forgetting the oldest undo.
 
 **A step of undo is not left without its first half.** Only the records that a command adds are counted, and a key that
-goes on typing, or deleting, adds none. When the step that it goes on has more than `edits_max` records and the nodes
-of its undo are missing, the key is refused with what to reserve, and the step stays. Before, its first keys were
-forgotten, and undo left a text that nobody wrote: with 1,600 cursors, from the second key of a word. It is forgotten only if
-the document cannot grow any more, or if its records pass `undo_steps_max`, where more memory is of no use.
+goes on typing, or deleting, adds none. When the nodes of the undo of its step are missing, or the text, what that step
+holds and what is new have more bytes than the limit, the key is refused with what to reserve, and the step stays. Before,
+its first keys were forgotten, and undo left a text that nobody wrote: with 1,600 cursors, from the second key of a word, and
+with one that replaced nearly all of the text. It is forgotten only if the document cannot grow any more, or if its records
+pass `undo_steps_max`, where more memory is of no use.
 
 **No edit waits for all of the recovery.** A text with thousands of random edits runs out of nodes before it runs out of
 bytes. The recovery wins some by joining pieces, but it may go over all of the text to win a few. So after 512 steps in

@@ -93,6 +93,66 @@ static void undo_is_worth_more_than_redo(void) {
     }
 }
 
+#define STEP_BYTES 500000U
+
+// All the text is replaced, and a second command goes on with that step and writes some more. What
+// both need is nearly all of the document, but it can grow: so the second one is refused before it
+// forgets the first one, or undo would leave a text that nobody wrote (#371).
+static void a_step_keeps_its_start_if_the_document_can_grow(void) {
+    static const struct {
+        uint32_t text;
+        uint32_t limit;
+        uint32_t first;
+        uint32_t second;
+        uint32_t edits_max;
+        bool is_refused;
+    } cases[] = {
+        {60000, 100000, 30000, 5000, 1000, false},
+        {60000, 100000, 30000, 20000, 1000, true},
+        {60000, 100000, 39990, 100, 1000, true},
+        {STEP_BYTES, 1000000, 499990, 20, 1000, true},
+        {60000, 100000, 30000, 20000, 1, true},
+    };
+    static char text[STEP_BYTES + 1U]; // The last one ends it.
+    static uint8_t other[STEP_BYTES];
+    (void)memset(other, 'b', sizeof(other));
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        (void)memset(text, 'a', cases[index].text);
+        text[cases[index].text] = 0;
+        app_memory memory = {.allocations = 0};
+        const bk_document_options options = {.allocator = app_allocator(&memory),
+            .limits = {.text_bytes_max = cases[index].limit,
+                .undo_records_max = 1024,
+                .edits_max = cases[index].edits_max,
+                .anchors_max = 16},
+            .text = (const uint8_t *)text,
+            .text_bytes = cases[index].text};
+        bk_document *document = NULL;
+        TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
+        const blk_edit first = {
+            .end = cases[index].text, .text = other, .text_bytes = cases[index].first};
+        const bk_edit_batch all = {.edits = &first, .count = 1, .forgets = true};
+        bk_answer answer;
+        TEST_CHECK(bk_document_edit(document, &all, &answer) == BK_OK);
+        const blk_edit second = {.text = other, .text_bytes = cases[index].second};
+        const bk_edit_batch more = {
+            .edits = &second, .count = 1, .continues = true, .forgets = true};
+        const bk_result result = bk_document_edit(document, &more, &answer);
+        TEST_CHECK(result == (cases[index].is_refused ? BK_LIMIT_REACHED : BK_OK));
+        TEST_CHECK(answer.forgotten_records == 0);
+        if (result != BK_OK) {
+            TEST_CHECK(bk_document_reserve(document, answer.missing_bytes) == BK_OK);
+            TEST_CHECK(bk_document_edit(document, &more, &answer) == BK_OK);
+            TEST_CHECK(answer.forgotten_records == 0);
+        }
+        document_check(document);
+        TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+        const bk_reader reader = bk_document_reader(document);
+        app_text_check(&reader, text);
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    }
+}
+
 #define OLD_BYTES 300000U
 #define OLD_CUTS 20U
 
@@ -501,6 +561,7 @@ static void a_promise_holds_until_its_last_edit(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_full_document_says_what_is_missing),
+        TEST_CASE(a_step_keeps_its_start_if_the_document_can_grow),
         TEST_CASE(undo_is_worth_more_than_redo),
         TEST_CASE(undo_forgets_no_older_step_to_be_redone),
         TEST_CASE(a_batch_next_to_a_snapshot_has_nodes_or_is_refused),
