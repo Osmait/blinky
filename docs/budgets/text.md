@@ -47,7 +47,8 @@ of garbage, are up to 4 GiB.
 forgotten was, and as if there were no snapshots. If they are not enough even so, nothing is forgotten and no snapshot
 is blamed: the answer says how much to reserve. A command with more than `edits_max` edits also counts what its undo
 needs, so nothing is written that cannot be undone: the nodes of the whole undo, and after the command at least the ones
-that one change of it may need.
+that one change of it may need. Undo is counted in the order in which it goes: a tree gives its nodes back only when its turn
+comes, so the middle of a step may need more than its end.
 
 **Only what takes out more than one piece needs a tree**, and a tree is a node of 3.5 KiB at least. What fits in one piece
 stays in its record. `edit.c` looks at the pieces of the text to count them, also for undo and redo, where it follows the

@@ -223,6 +223,49 @@ static uint64_t room_grown(const bk_tree_counts *text, uint64_t items, const bk_
     return by_change < by_all ? by_change : by_all;
 }
 
+// Records of undo or redo that are played one after the other.
+typedef struct room_play {
+    uint32_t first;
+    uint32_t count;
+    bool is_undo;    // From the last one to the first one.
+    uint32_t before; // The changes that are played before them.
+    uint32_t trees;  // How many changes keep what they take out in a tree.
+} room_play;
+
+// The most nodes that the records need at any moment, over the ones of the text. A tree gives its
+// nodes only when its own turn comes. If the text grows first and the trees come at the end, the
+// middle needs more than the end. `counts` is the text before them, and gets their trees too.
+static uint64_t room_played(
+    const bk_document *document, const room_play *play, bk_tree_counts *counts) {
+    BK_ASSERT(play->first <= document->history.count);
+    BK_ASSERT(play->count <= document->history.count - play->first);
+    uint64_t most = 0;
+    // Without trees nothing is given, and each record needs more than the one before.
+    const uint32_t start = document->history.trees == 0 && play->count > 0 ? play->count - 1U : 0;
+    for (uint32_t step = start; step < play->count; step += 1) {
+        const uint32_t index = play->first + (play->is_undo ? play->count - 1U - step : step);
+        const bk_record *record = bk_history_at(&document->history, index);
+        if ((record->flags & BK_RECORD_TREE) != 0) {
+            counts_add(counts, bk_tree_count(&document->nodes, record->slot));
+        }
+        const uint32_t changes = play->before + step + 1U;
+        const uint32_t trees = play->trees < changes ? play->trees : changes;
+        const uint64_t again = room_again(counts->items, changes, trees);
+        if (again > counts->nodes && again - counts->nodes > most) most = again - counts->nodes;
+    }
+    return most;
+}
+
+// The same without looking at the records, if all the nodes are of the text or of them. It may be
+// more: a tree has a node for each 7 items and one more, so having it takes away one at most.
+static uint64_t room_played_most(const bk_document *document, uint64_t items, uint32_t changes) {
+    const bk_tree_counts used = room_used(document);
+    BK_ASSERT(items >= used.items);
+    BK_ASSERT(document->history.trees <= document->history.count);
+    const uint64_t again = room_again(items, changes, 0) + document->history.trees;
+    return again > used.nodes ? again - used.nodes : 0;
+}
+
 // What the undo of the command needs. A command that could not be undone is not done. With
 // `edits_max` records or less there is always enough. It does not count what redo needs: if that
 // has no place, undo goes back without it.
@@ -237,23 +280,30 @@ static uint64_t room_undo_nodes(
     const uint32_t changes = group + room->records;
     if (changes <= document->limits.edits_max) return 0;
     BK_ASSERT(group <= history->undo_count);
-    bk_tree_counts counts = *text;
+    const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
+    const uint64_t added = pieces + room_items(room->changes, room->trees);
+    uint64_t items = (uint64_t)document->nodes.leaf_items + added;
+    uint64_t needed = UINT64_MAX;
     // If all the nodes are of the text or of this group, nobody has to go over its records. Without
     // a group, the last one is of another step, and its nodes do not count.
     if (!is_best && group > 0 && room_is_all_group(document)) {
         BK_ASSERT(group == bk_history_undo_group(history));
-        counts = room_used(document);
-    } else {
-        counts_add(&counts, room_records(document, history->undo_count - group, group));
+        needed = room_played_most(document, items, changes);
     }
-    const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
-    const uint64_t items = counts.items + pieces + room_items(room->changes, room->trees);
-    const uint64_t again = room_again(items, changes, 0);
-    BK_ASSERT(again > 0);
+    if (needed > document->nodes.count_free) {
+        bk_tree_counts counts = {.items = text->items + (uint32_t)added, .nodes = text->nodes};
+        const uint64_t own = room_again(counts.items, room->records, 0);
+        const room_play play = {.first = history->undo_count - group,
+            .count = group,
+            .is_undo = true,
+            .before = room->records};
+        needed = room_played(document, &play, &counts);
+        if (own > text->nodes && own - text->nodes > needed) needed = own - text->nodes;
+        items = counts.items;
+    }
     // Each change of undo has to find free all that one may need, also if they end with fewer.
     const uint64_t one = bk_tree_nodes_needed_at(room_height(items)) + RECORD_NODES;
     const uint64_t least = one + room_grown(text, text->items + pieces, room);
-    const uint64_t needed = again > counts.nodes ? again - counts.nodes : 0;
     return needed > least ? needed : least;
 }
 
@@ -269,8 +319,13 @@ static bool room_is_plenty(const room_search *search, uint64_t simple, uint32_t 
     // The text and the records of the group have these items at most, and what they need grows with
     // them, also after taking out the nodes that they have for sure.
     const uint64_t items_now = nodes->leaf_items;
-    const uint64_t nodes_sure = room_is_all_group(document) ? nodes->count_total - nodes->count_free
-                                                            : items_now / BK_TREE_NODE_ITEMS_MAX;
+    uint64_t nodes_sure = items_now / BK_TREE_NODE_ITEMS_MAX;
+    if (room_is_all_group(document)) {
+        const uint64_t used = nodes->count_total - nodes->count_free;
+        // As in `room_played_most`: the trees give their nodes late.
+        BK_ASSERT(used >= document->history.trees);
+        nodes_sure = used - document->history.trees;
+    }
     const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
     const uint64_t items = items_now + pieces + room_items(room->changes, room->trees);
     const uint64_t again = room_again(items, group + room->records, room->trees);
@@ -287,6 +342,28 @@ static bk_tree_counts room_counts(const room_search *search) {
         counts_add(&counts, room_records(document, search->record_first, changes));
     }
     return counts;
+}
+
+// Free nodes to make all the trees again. With a snapshot, the ones that it reads are not used.
+static uint64_t room_least(const room_search *search, const bk_tree_counts *text, bool is_shared) {
+    const bk_document *document = search->document;
+    const bk_room *room = search->room;
+    BK_ASSERT(room->changes > 0);
+    BK_ASSERT(room->text_bytes == 0 || !room->is_history);
+    bk_tree_counts counts = *text;
+    uint64_t least = 0;
+    if (room->is_history) {
+        const room_play play = {.first = search->record_first,
+            .count = room->changes,
+            .is_undo = search->record_first < document->history.undo_count,
+            .trees = room->trees};
+        least = room_played(document, &play, &counts);
+    }
+    counts.items += bk_append_blocks(document, room->text_bytes);
+    const uint64_t again = room_again(counts.items, room->changes, room->trees);
+    if (is_shared) return again;
+    if (room->is_history) return least;
+    return again > counts.nodes ? again - counts.nodes : 0;
 }
 
 // Free nodes that the command may need, if it is as bad as it can be. `is_best` is after forgetting
@@ -317,14 +394,12 @@ static uint64_t room_nodes(const room_search *search, bool is_best) {
 
     // Many changes in a small text share most of their nodes. So this is enough to make all of them
     // again. If no snapshot needs the old ones, they can be used too.
-    const bk_tree_counts counts = room_counts(search);
+    const bk_tree_counts text = room_text(document);
     const bool is_shared = !is_best && bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE;
-    const uint64_t again = room_again(counts.items + pieces, changes, room->trees);
-    uint64_t least = again;
-    if (!is_shared) least = again > counts.nodes ? again - counts.nodes : 0;
+    uint64_t least = room_least(search, &text, is_shared);
     if (least < one) least = one;
     if (simple < least) least = simple;
-    const uint64_t undo = room_undo_nodes(search, &counts, is_best);
+    const uint64_t undo = room_undo_nodes(search, &text, is_best);
     return undo > least ? undo : least;
 }
 

@@ -4,6 +4,7 @@
 
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "base/units.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"
@@ -17,6 +18,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 static bk_result add(bk_document *document, uint32_t size, bool forgets, bk_answer *answer) {
     static uint8_t text[4096];
@@ -364,6 +366,76 @@ static void many_small_replacements_ask_for_no_trees(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+#define TREES 355U
+#define TREES_APART 1271U
+#define TREE_BYTES 516U // More than what a record keeps without a tree.
+#define WORDS (3U * 195U)
+
+static bk_result go_on(bk_document *document, uint32_t start, uint32_t end, bool is_first) {
+    const bool writes = start == end;
+    const blk_edit edit = {.start = start,
+        .end = end,
+        .text = (const uint8_t *)"word",
+        .text_bytes = writes ? 4U : 0U};
+    const bk_edit_batch batch = {.edits = &edit, .count = 1, .continues = !is_first};
+    bk_answer answer;
+    return bk_document_edit(document, &batch, &answer);
+}
+
+// Three words in each paragraph, after the bytes that were taken out of it.
+static uint32_t word_place(uint32_t word) {
+    const uint32_t paragraph = word / 3U;
+    return (paragraph * (TREES_APART - TREE_BYTES)) + 184U + (word % 3U * 37U);
+}
+
+// The step first keeps trees, and then it writes words and takes them out. Its undo puts the words
+// back first, and the nodes of the trees are free only at the end. In a document that is nearly
+// full, it ran out of them in the middle.
+static void undo_has_nodes_until_its_end(void) {
+    static uint8_t text[508000];
+    for (uint32_t at = 0; at < sizeof(text); at += 1) {
+        text[at] = (uint8_t)"abcdefghij klmnop qrst\n"[at % 23U];
+    }
+    app_memory memory = {.allocations = 0};
+    const bk_document_options options = {.allocator = app_allocator(&memory),
+        .limits = {.text_bytes_max = sizeof(text) + 27416U,
+            .undo_records_max = 65536,
+            .edits_max = 115,
+            .anchors_max = 256},
+        .text = text,
+        .text_bytes = sizeof(text)};
+    bk_document *document = NULL;
+    TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
+    bk_result result = BK_OK;
+    for (uint32_t at = 0; at < TREES && result == BK_OK; at += 1) {
+        const uint32_t start = at * (TREES_APART - TREE_BYTES);
+        result = go_on(document, start, start + TREE_BYTES, at == 0);
+    }
+    TEST_CHECK(result == BK_OK);
+    TEST_CHECK(document->history.trees > TREES / 2U);
+    for (uint32_t step = 0; step < 4U * WORDS && result == BK_OK; step += 1) {
+        const uint32_t start = word_place(WORDS - 1U - (step % WORDS));
+        const bool writes = step / WORDS % 2U == 0;
+        // The words before it are there: all of them are taken out from the last one.
+        const uint32_t shift = writes ? 0 : 4U * (WORDS - 1U - (step % WORDS));
+        result = go_on(document, start + shift, start + shift + (writes ? 0U : 4U), false);
+    }
+    // Either an edit was refused, or all of them can be undone.
+    TEST_CHECK(result == BK_OK || result == BK_LIMIT_REACHED);
+    bk_answer answer;
+    if (bk_document_undo(document, &answer) == BK_LIMIT_REACHED) {
+        TEST_CHECK(bk_document_reserve(document, answer.missing_bytes) == BK_OK);
+        TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    }
+    static uint8_t back[sizeof(text)];
+    const bk_reader reader = bk_document_reader(document);
+    TEST_CHECK(bk_reader_end(&reader).of[BK_SUM_BYTES] == sizeof(text));
+    TEST_CHECK(bk_reader_copy(&reader, (bk_byte){0}, back, sizeof(back)) == sizeof(back));
+    TEST_CHECK(memcmp(back, text, sizeof(back)) == 0);
+    document_check(document);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_full_document_says_what_is_missing),
@@ -375,6 +447,7 @@ int main(void) {
         TEST_CASE(a_snapshot_is_only_to_blame_when_it_is),
         TEST_CASE(a_document_grows_by_what_it_asks),
         TEST_CASE(many_small_replacements_ask_for_no_trees),
+        TEST_CASE(undo_has_nodes_until_its_end),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
