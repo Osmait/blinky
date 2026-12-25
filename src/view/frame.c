@@ -1078,9 +1078,10 @@ static void picked_rows(frame_work *work) {
         // Only now: with more long lines than are kept, the one before may have moved this one.
         const bk_byte start = {bk_reader_line(&reader, (bk_line){pick->line}).start};
         const uint32_t row = bk_projection_place_of(work->projection, start, BK_AFFINITY_NONE).row;
+        // What it starts may be lower than its row, and end just under the top of the screen.
         const int64_t top = (int64_t)work->to->window.top + pick->top;
-        BK_ASSERT(top >= 0);
-        const bk_box box = {.top = (uint64_t)top, .height = work->projection->row_height};
+        const bk_box box = {
+            .top = top > 0 ? (uint64_t)top : 0, .height = work->projection->row_height};
         row_add(work, row, box);
     }
 }

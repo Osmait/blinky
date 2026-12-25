@@ -3664,7 +3664,8 @@ void blk_sticky_destroy(blk_sticky *sticky);
 // last line of what each one starts. What it gives is valid until the next one, and
 // BLK_NEEDS_WIDTHS is as in `blk_view_frame`. The rows go with the `scroll_top` of this same frame.
 // If it is not the one of the last frame of the view, the lines above were measured now, and the
-// view needs another frame.
+// view needs another frame. No row goes above the start of everything, also if the first block of
+// the text is lower than a usual row.
 blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_lines);
 
 // Patterns ----------------------------------------------------------------------------------------

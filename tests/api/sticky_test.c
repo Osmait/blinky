@@ -11,6 +11,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#define LOW_ROW 20U // Of the test with rows that are lower.
+
 typedef struct sticky_world {
     view_world world;
     blk_document_indents *indents;
@@ -327,6 +329,53 @@ static void the_first_lines_are_very_long(void) {
     }
 }
 
+// A block of four lines at the start whose rows have a part of the usual height, at a pixel. The
+// row that stays goes up with the end of the block, and no more than to the start of everything
+// (#264).
+static void low_block_check(sticky_world *self, uint64_t height, uint32_t space, uint64_t top) {
+    TEST_CHECK(blk_view_scroll_set(self->world.view, top, 0) == BLK_OK);
+    TEST_CHECK(view_world_frame(&self->world).scroll_top == top);
+    blk_frame frame = {.size = sizeof(frame)};
+    TEST_CHECK(blk_sticky_frame(self->sticky, &frame, NULL) == BLK_OK);
+    if (top <= space || top > space + height) { // There it is just over the screen.
+        TEST_CHECK(frame.rows_count == 0);
+        return;
+    }
+    TEST_CHECK(frame.rows_count == 1);
+    TEST_CHECK(frame.rows[0].line == 0);
+    const uint64_t end = space + height;
+    const uint64_t up = end > LOW_ROW ? end - LOW_ROW : 0;
+    TEST_CHECK(frame.rows[0].top == (top < up ? top : up));
+}
+
+static void the_first_block_is_low(void) {
+    static const uint32_t percents[] = {100, 90, 75, 50, 20};
+    static const uint32_t spaces[] = {0, 3, 30};
+    for (uint32_t index = 0; index < 30U; index += 1) {
+        const uint32_t percent = percents[index % 5U];
+        const uint32_t space = spaces[index / 10U];
+        const bool is_folded = index % 10U < 5U;
+        static sticky_world self;
+        world_open_text(&self, "a\n b\n c\n d\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\no\np", BLK_WRAP_OFF);
+        blk_view_settings settings = view_world_settings();
+        settings.row_height = LOW_ROW;
+        settings.height = 8U * LOW_ROW;
+        settings.space_top = space;
+        TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+        blk_mark tall;
+        TEST_CHECK(blk_view_tall_add(
+                       self.world.view, 0, 9, BLK_ROW_PARTS * percent / 100U, &tall) == BLK_OK);
+        const blk_folds_command fold = {
+            .size = sizeof(fold), .kind = BLK_FOLDS_DO_FOLD_ALL, .levels = 1};
+        if (is_folded) TEST_CHECK(blk_folds_do(self.folds, &fold) == BLK_OK);
+        const uint64_t height = (is_folded ? UINT64_C(1) : 4U) * (LOW_ROW * percent / 100U);
+        for (uint64_t top = 0; top < space + height + LOW_ROW; top += 1) {
+            low_block_check(&self, height, space, top);
+        }
+        world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(they_go_over_the_view),
@@ -337,6 +386,7 @@ int main(void) {
         TEST_CASE(after_a_jump),
         TEST_CASE(they_do_not_scroll),
         TEST_CASE(the_first_lines_are_very_long),
+        TEST_CASE(the_first_block_is_low),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
