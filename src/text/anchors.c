@@ -232,9 +232,10 @@ void bk_anchors_leave(bk_document *document, const bk_change *change, bool moves
 
 void bk_anchors_follow(bk_document *document, const bk_change *change) {
     const bk_anchors *anchors = &document->anchors;
+    const uint32_t start = change->start.of[BK_SUM_BYTES];
     const uint32_t end_old = change->end_old.of[BK_SUM_BYTES];
     const uint32_t end_new = change->end_new.of[BK_SUM_BYTES];
-    BK_ASSERT(change->start.of[BK_SUM_BYTES] <= end_new);
+    BK_ASSERT(start <= end_new);
     BK_ASSERT(anchors->count_top <= anchors->count_max);
     if (anchors->count_used == 0) return;
     const bk_reader reader = bk_document_reader(document);
@@ -244,11 +245,17 @@ void bk_anchors_follow(bk_document *document, const bk_change *change) {
         if (block->count == 0) continue;
         if (block->low > end_old) {
             BK_ASSERT(!block->has_inside);
+            BK_ASSERT(block->high >= block->low);
+            BK_ASSERT(block->high - end_old <= UINT32_MAX - end_new);
             block->low = block->low - end_old + end_new;
             block->high = block->high - end_old + end_new;
             block->shift += end_new - end_old;
         } else if (block->has_inside || block->high > end_old) {
             block_follow(anchors, index, &reader, change);
+        } else if (block->high > start) {
+            // The last ones were removed, and now the text where they were. No range is longer than
+            // the text, or it would go around with a long insertion before it.
+            block->high = start;
         }
     }
 }

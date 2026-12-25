@@ -171,9 +171,13 @@ static void check_anchors(const bk_document *document) {
     }
     TEST_CHECK(count == anchors->count_used);
     for (uint32_t at = 0; at < anchors->count_top; at += BK_ANCHORS_BLOCK) {
-        const uint32_t in_block = anchors->blocks[at / BK_ANCHORS_BLOCK].count;
-        TEST_CHECK(in_block <= count);
-        count -= in_block;
+        const bk_anchor_block *block = &anchors->blocks[at / BK_ANCHORS_BLOCK];
+        TEST_CHECK(block->count <= count);
+        count -= block->count;
+        // A range out of the text could go around with the next long insertion.
+        const bool is_inside = block->low <= block->high &&
+                               block->high <= bk_reader_end(&reader).of[BK_SUM_BYTES];
+        TEST_CHECK(block->count == 0 || is_inside);
     }
     TEST_CHECK(count == 0);
 }

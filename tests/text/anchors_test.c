@@ -8,6 +8,7 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"
+#include "text/change.h"
 #include "text/document.h"
 #include "text/document_check.h"
 #include "text/edit.h"
@@ -173,6 +174,38 @@ static void there_is_a_limit(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// A change of a text of gigabytes, without the text. An anchor may only touch one of its ends.
+static void change_far(bk_document *document, uint32_t start, uint32_t removed, uint32_t added) {
+    bk_change change = {.start = {.of = {start}}};
+    change.end_old.of[BK_SUM_BYTES] = start + removed;
+    change.end_new.of[BK_SUM_BYTES] = start + added;
+    bk_anchors_leave(document, &change, false);
+    bk_anchors_follow(document, &change);
+}
+
+// The last anchor of a block goes away, and then the text where it was. The range of the block
+// was still there, and it went around 32 bits when a long text came before it.
+static void a_removed_anchor_leaves_no_range_behind(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "0123456789abcdefghijklmnopqrst", 4096);
+    bk_anchor near;
+    bk_anchor far;
+    TEST_CHECK(bk_anchor_add(document, 10, BK_SIDE_AFTER, &near) == BK_OK);
+    TEST_CHECK(bk_anchor_add(document, 30, BK_SIDE_AFTER, &far) == BK_OK);
+    change_far(document, 20, 0, 2200000000U);
+    TEST_CHECK(bk_anchor_place(document, far).at == 2200000030U);
+    bk_anchor_remove(document, far);
+    change_far(document, 20, 2200000010U, 0);
+    change_far(document, 0, 0, 2100000000U);
+    TEST_CHECK(bk_anchor_place(document, near).at == 2100000010U);
+    change_far(document, 6000000, 2094000010U, 0);
+    TEST_CHECK(bk_anchor_place(document, near).at == 6000000);
+    change_far(document, 5, 5999990, 0);
+    TEST_CHECK(bk_anchor_place(document, near).at == 10);
+    document_check(document);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 static void use_one_that_was_removed(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "abcd", 4096);
@@ -211,6 +244,7 @@ int main(void) {
         TEST_CASE(it_is_never_inside_a_letter),
         TEST_CASE(how_the_file_is_saved_does_not_matter),
         TEST_CASE(there_is_a_limit),
+        TEST_CASE(a_removed_anchor_leaves_no_range_behind),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
