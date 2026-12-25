@@ -211,7 +211,7 @@ static void run_add(bk_tree_run *run, const bk_tree_item *item) {
 // In a leaf, an item that starts where the last one ends makes it longer.
 static void run_add_joining(bk_tree_run *run, const bk_tree_item *item) {
     bk_tree_item *last = run->count > 0 ? &run->items[run->count - 1U] : NULL;
-    const bool joins = last != NULL && last->slot + last->sums.of[0] == item->slot;
+    const bool joins = last != NULL && (uint64_t)last->slot + last->sums.of[0] == item->slot;
     if (!joins) {
         run_add(run, item);
         return;

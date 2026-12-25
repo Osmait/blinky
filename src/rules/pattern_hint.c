@@ -71,11 +71,17 @@ static const bk_pattern_node *walk_next(hint_walk *walk) {
 
 // Spots ------------------------------------------------------------------------------------------
 
-static void spot_add(hint_spot *spot, uint8_t byte) {
+static bool spot_has(const hint_spot *spot, uint8_t byte) {
     BK_ASSERT(spot->count <= BK_BYTE_WAYS_MAX);
     for (uint32_t way = 0; way < spot->count; way += 1) {
-        if (spot->bytes[way] == byte) return;
+        if (spot->bytes[way] == byte) return true;
     }
+    return false;
+}
+
+static void spot_add(hint_spot *spot, uint8_t byte) {
+    BK_ASSERT(spot->count <= BK_BYTE_WAYS_MAX);
+    if (spot_has(spot, byte)) return;
     BK_ASSERT(spot->count < BK_BYTE_WAYS_MAX);
     spot->bytes[spot->count] = byte;
     spot->count += 1;
@@ -195,7 +201,7 @@ static void part_add_choice(
             const hint_spot *other = &one.spots[at];
             bool is_known = spot->count > 0 && other->count > 0;
             for (uint32_t way = 0; is_known && way < other->count; way += 1) {
-                is_known = spot->count < BK_BYTE_WAYS_MAX;
+                is_known = spot->count < BK_BYTE_WAYS_MAX || spot_has(spot, other->bytes[way]);
                 if (is_known) spot_add(spot, other->bytes[way]);
             }
             if (!is_known) spot->count = 0;

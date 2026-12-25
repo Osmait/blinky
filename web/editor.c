@@ -77,15 +77,17 @@ static void folds_save(web_editor *self) {
     (void)blk_folds_save(self->folds, self->saved, count);
 }
 
-void web_editor_parts_leave(web_editor *self) {
-    if (self->folds != NULL) {
-        folds_save(self);
-        blk_folds_destroy(self->folds);
-        self->folds = NULL;
-    }
+static void parts_leave(web_editor *self) {
+    if (self->folds != NULL) blk_folds_destroy(self->folds);
+    self->folds = NULL;
     (void)blk_editor_indents_set(self->editor, NULL);
     (void)blk_editor_brackets_set(self->editor, NULL);
     (void)blk_editor_colours_set(self->editor, NULL);
+}
+
+void web_editor_parts_leave(web_editor *self) {
+    if (self->folds != NULL) folds_save(self);
+    parts_leave(self);
 }
 
 // A pair is painted by how deep it is, and the pair of the cursor has a box.
@@ -142,7 +144,7 @@ static void editor_free(web_editor *self) {
         blk_view_finding_set(self->view, NULL);
         blk_finding_destroy(self->finding);
     }
-    if (self->editor != NULL) web_editor_parts_leave(self);
+    if (self->editor != NULL) parts_leave(self); // Nobody opens it again, so no fold is kept.
     saved_free(self);
     if (self->view != NULL) blk_view_destroy(self->view);
     if (self->editor != NULL) blk_editor_destroy(self->editor);

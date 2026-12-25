@@ -59,7 +59,7 @@
 #define MODEL_ZONES_MAX 4U
 #define MODEL_TALL_MAX 2U
 #define MODEL_DECORATIONS_MAX 12U
-#define MODEL_SELECTIONS_MAX 4U
+#define MODEL_SELECTIONS_MAX 12U
 #define MODEL_ROWS_MAX 64U
 #define EXACT_BYTES 64U // Of a line with guesses.
 #define MODEL_JOINED_MAX (MODEL_TEXT_MAX + (MODEL_HINTS_MAX * 32U))
@@ -1075,6 +1075,28 @@ static bk_spot spot_take(const model *self, source *from) {
     return (bk_spot){.line = {line}, .column = (byte < end ? byte : end) - start};
 }
 
+// Each selection ends before another one starts, as the ones of an editor, in any order.
+static void selections_part(model *self, source *from) {
+    bk_spot spots[2U * MODEL_SELECTIONS_MAX];
+    const uint32_t count = self->selections_count;
+    const uint32_t turn = source_take(from, MODEL_SELECTIONS_MAX);
+    TEST_CHECK(count <= MODEL_SELECTIONS_MAX);
+    for (uint32_t index = 0; index < 2U * count; index += 1) {
+        const bk_selection *own = &self->selections[index / 2U];
+        const bk_spot spot = index % 2U == 0 ? own->anchor : own->place;
+        uint32_t at = index;
+        for (; at > 0 && bk_spot_compare(spots[at - 1U], spot) > 0; at -= 1)
+            spots[at] = spots[at - 1U];
+        spots[at] = spot;
+    }
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t which = (index + turn) % count;
+        const uint32_t back = source_take(from, 2);
+        self->selections[index] = (bk_selection){
+            .anchor = spots[(2U * which) + back], .place = spots[(2U * which) + 1U - back]};
+    }
+}
+
 static void selections_change(model *self, source *from) {
     self->selections_count = source_take(from, MODEL_SELECTIONS_MAX + 1U);
     for (uint32_t index = 0; index < self->selections_count; index += 1) {
@@ -1085,6 +1107,8 @@ static void selections_change(model *self, source *from) {
         const bool has_aside = source_take(from, 3) == 0;
         self->asides[index] = has_aside ? source_take(from, 8) : 0;
     }
+    if (source_take(from, 3) > 0) selections_part(self, from);
+    if (source_take(from, 2) == 0) memset(self->asides, 0, sizeof(self->asides));
     const uint32_t affinity = source_take(from, BK_AFFINITY_RIGHT_OF_HINT + 1U);
     self->affinity = (bk_affinity)affinity;
 }

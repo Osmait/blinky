@@ -36,12 +36,16 @@ static void events_remove(bk_vim_events *events, uint32_t index) {
     BK_ASSERT(index < events->count);
     BK_ASSERT(events->count <= events->max);
     const uint32_t after = events->count - index - 1U;
+    const uint32_t size = events->all[index].name_bytes + events->all[index].text_bytes;
+    BK_ASSERT(size <= events->bytes_used);
+    events->bytes_used -= size;
     bk_memory_move(
         &events->all[index], &events->all[index + 1U], (uint64_t)after * sizeof(bk_vim_event));
     events->count -= 1;
 }
 
-/// The oldest one that is not a request goes away. False if there is none.
+/// The oldest one that is not a request goes away. False if there is none. The bytes of the others
+/// stay where they were: `bk_vim_events_clean` puts them together.
 static bool events_drop(bk_vim_events *events) {
     BK_ASSERT(events->count <= events->max);
     uint32_t oldest = 0;
@@ -62,10 +66,15 @@ bool bk_vim_event_add(
     if (events->count == events->max || size > events->bytes_max - events->bytes_used) {
         bk_vim_events_clean(events);
     }
+    bool has_dropped = false;
+    bool has_room = true;
     while (events->count == events->max || size > events->bytes_max - events->bytes_used) {
-        if (!events_drop(events)) return false;
-        bk_vim_events_clean(events);
+        has_room = events_drop(events);
+        if (!has_room) break;
+        has_dropped = true;
     }
+    if (has_dropped) bk_vim_events_clean(events);
+    if (!has_room) return false;
     bk_vim_event *added = &events->all[events->count];
     *added = *event;
     added->name_first = events->bytes_used;

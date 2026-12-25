@@ -196,19 +196,21 @@ static bk_vim_text sort_key(const sort_work *work, const sort_line *line) {
 static bool sort_measure(bk_vim_window *window, sort_work *work, uint32_t row_first) {
     const uint32_t first = bk_vim_line_start(window, row_first);
     uint32_t start = 0;
+    uint32_t ahead =
+        0; // Where the first match after the last line starts. The next ones wait for it.
     BK_ASSERT(work->count > 1);
     for (uint32_t index = 0; index < work->count; index += 1) {
         const uint32_t end = bk_vim_text_find(work->text, start, '\n');
         sort_line *line = &work->lines[index];
         *line = (sort_line){
             .start = start, .size = end - start, .key = start, .key_size = end - start};
-        if (work->how.has_pattern) {
+        if (work->how.has_pattern) line->key_size = 0;
+        if (work->how.has_pattern && ahead <= first + end) {
             bk_vim_match match = {0};
             const bk_vim_found found = bk_vim_match_next(window, first + start, &match);
             if (found == BK_VIM_FOUND_SLOW) return bk_vim_match_slow(window);
-            const bool is_found = found == BK_VIM_FOUND_ONE && match.start <= first + end;
-            line->key_size = 0;
-            if (is_found) {
+            ahead = found == BK_VIM_FOUND_ONE ? match.start : BK_VIM_NOWHERE;
+            if (ahead <= first + end) {
                 const uint32_t to = match.end - first < end ? match.end - first : end;
                 line->key = work->how.by_match ? match.start - first : to;
                 line->key_size = work->how.by_match ? to - line->key : end - to;

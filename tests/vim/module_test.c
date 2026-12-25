@@ -78,6 +78,62 @@ static void the_proposals_hear_what_is_typed(void) {
     vim_world_close(&world);
 }
 
+/// A message as large as the room of all of them sends the old ones away, and the ones that are
+/// left keep their own text.
+static void the_events_that_stay_keep_their_text(void) {
+    app_memory memory = {.allocations = 0};
+    const blk_allocator allocator = app_allocator(&memory);
+    const blk_piece text = vim_piece("a");
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = allocator,
+        .text = text.text,
+        .text_bytes = text.text_bytes,
+        .text_bytes_max = 1U << 16U};
+    blk_editor_options editor = {.size = sizeof(editor),
+        .allocator = allocator,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    TEST_CHECK(blk_document_create(&document, &editor.document) == BLK_OK);
+    blk_editor *own = NULL;
+    TEST_CHECK(blk_editor_create(&editor, &own) == BLK_OK);
+    for (uint32_t bytes = 1024; bytes < 1100; bytes += 1) {
+        const blk_vim_options options = {.size = sizeof(options),
+            .events_max = 6,
+            .event_bytes_max = bytes,
+            .allocator = allocator};
+        blk_vim *vim = NULL;
+        uint32_t window = 0;
+        TEST_CHECK(blk_vim_create(&options, &vim) == BLK_OK);
+        TEST_CHECK(blk_vim_window_open(vim, editor.document, own, NULL, &window) == BLK_OK);
+        // The command of each message is `x` as many times: some have room for few others.
+        static const uint32_t sizes[] = {90, 200, 7, 130, 240, 60, 230, 5, 250, 249, 1};
+        for (uint32_t index = 0; index < sizeof(sizes) / sizeof(sizes[0]); index += 1) {
+            char keys[300];
+            keys[0] = ':';
+            memset(&keys[1], 'x', sizes[index]);
+            memcpy(&keys[1U + sizes[index]], "<CR>", 5);
+            (void)blk_vim_keys(vim, window, vim_piece(keys), 0, 1);
+        }
+        blk_vim_event event = {.size = sizeof(event)};
+        uint32_t messages = 0;
+        while (blk_vim_event_next(vim, &event) == BLK_OK) {
+            if (event.kind != BLK_VIM_EVENT_MESSAGE) continue;
+            messages += 1;
+            static const char before[] = "E492: Not an editor command: ";
+            const uint64_t head = sizeof(before) - 1U;
+            TEST_CHECK(event.text.text_bytes > head);
+            TEST_CHECK(memcmp(event.text.text, before, sizeof(before) - 1U) == 0);
+            for (uint64_t at = head; at < event.text.text_bytes; at += 1) {
+                TEST_CHECK(event.text.text[at] == 'x');
+            }
+        }
+        TEST_CHECK(messages > 0);
+        blk_vim_destroy(vim);
+    }
+    blk_editor_destroy(own);
+    TEST_CHECK(blk_document_destroy(editor.document) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+}
+
 static void its_memory_is_two_blocks(void) {
     app_memory memory = {.allocations = 0};
     blk_vim *vim = NULL;
@@ -1121,7 +1177,8 @@ int main(void) {
         TEST_CASE(an_action_of_the_app_gets_its_range), TEST_CASE(its_registers_are_of_the_app_too),
         TEST_CASE(a_window_that_closes_is_free_again),
         TEST_CASE(the_cursor_of_another_window_goes_with_its_line),
-        TEST_CASE(its_memory_is_two_blocks), TEST_CASE(the_proposals_hear_what_is_typed),
+        TEST_CASE(the_events_that_stay_keep_their_text), TEST_CASE(its_memory_is_two_blocks),
+        TEST_CASE(the_proposals_hear_what_is_typed),
         TEST_CASE(a_line_after_an_operator_is_its_motion), TEST_CASE(the_last_line_has_an_end_too),
         TEST_CASE(a_question_may_be_in_each_line), TEST_CASE(what_random_keys_broke_stays_right),
         TEST_CASE(a_command_of_the_app_gets_what_was_typed),

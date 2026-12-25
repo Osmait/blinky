@@ -56,6 +56,9 @@ static void without_letters_for_every_match(void) {
 }
 
 static void each_option_is_a_way(void) {
+    // Four ways are kept, also if an option after them has a byte that is there already.
+    const bk_pattern_hint four = hint_of("zq|xj|vk|bw|xq", 0);
+    TEST_CHECK(four.pair.ways > 1);
     const bk_pattern_hint two = hint_of("zq|xj", 0);
     TEST_CHECK(two.pair.ways > 1);
     TEST_CHECK(bk_bytes_have(two.pair.first, 'z'));

@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each
+  match once: with one match at the end of 40,000 lines it took two seconds.
 - Code of shell keeps its colours after `\'`, `\"`, a here document or quotes inside of `$( )`, and so does Python
   after `f"""` of several lines. There, as in Monaco, everything below was a string, its brackets had no pairs and
   Enter did not indent. The same with MySQL, PostgreSQL, Redis, Swift, C, C++, JavaScript and TypeScript in fewer

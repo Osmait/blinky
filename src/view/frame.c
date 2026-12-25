@@ -220,6 +220,8 @@ typedef struct frame_work {
     uint32_t seen_count; // Selections in some of the rows.
     uint32_t seen_first; // The lines that they have.
     uint32_t seen_last;
+    bool
+        is_seen_sorted; // Each one ends before the next one starts, so a row looks only at its own.
     uint32_t tokens_line; // The line that `tokens` are of.
     uint32_t line_final;  // The last one of the text.
     bk_layers layers;     // What marks the text.
@@ -253,6 +255,74 @@ static uint32_t old_find(frame_work *work, uint32_t line, uint32_t row_in_line) 
 
 // Selections and cursors -------------------------------------------------------------------------
 
+// Sorts the ones that are seen by their place, if they are not yet. The ones of an editor never
+// touch each other but at their ends. If these do, each row looks at all of them.
+typedef struct seen_order {
+    const bk_selection *selections;
+    uint32_t *seen;
+} seen_order;
+
+static bool seen_is_after(const void *context, uint32_t a, uint32_t b) {
+    const seen_order *order = context;
+    BK_ASSERT(a != b);
+    BK_ASSERT(order->selections != NULL);
+    const bk_selection *left = &order->selections[order->seen[a]];
+    const bk_selection *right = &order->selections[order->seen[b]];
+    const int32_t first = bk_spot_compare(bk_selection_first(left), bk_selection_first(right));
+    if (first != 0) return first > 0;
+    const int32_t last = bk_spot_compare(bk_selection_last(left), bk_selection_last(right));
+    return last != 0 ? last > 0 : order->seen[a] > order->seen[b];
+}
+
+static void seen_swap(void *context, uint32_t a, uint32_t b) {
+    const seen_order *order = context;
+    BK_ASSERT(a != b);
+    BK_ASSERT(order->seen[a] != order->seen[b]);
+    const uint32_t kept = order->seen[a];
+    order->seen[a] = order->seen[b];
+    order->seen[b] = kept;
+}
+
+static void seen_sort(frame_work *work) {
+    seen_order order = {.selections = work->source->selections, .seen = work->frames->seen};
+    bool is_sorted = true;
+    BK_ASSERT(work->seen_count <= work->frames->limits.selections_max);
+    BK_ASSERT(!work->is_seen_sorted);
+    for (uint32_t index = 1; index < work->seen_count && is_sorted; index += 1) {
+        is_sorted = !seen_is_after(&order, index - 1U, index);
+    }
+    if (!is_sorted) {
+        const bk_sort_by by = {.is_after = seen_is_after, .swap = seen_swap, .context = &order};
+        bk_sort(&by, work->seen_count);
+    }
+    work->is_seen_sorted = true;
+    for (uint32_t index = 1; index < work->seen_count && work->is_seen_sorted; index += 1) {
+        const bk_selection *before = &order.selections[order.seen[index - 1U]];
+        const bk_selection *after = &order.selections[order.seen[index]];
+        work->is_seen_sorted = bk_spot_compare(
+                                   bk_selection_last(before), bk_selection_first(after)) <= 0;
+    }
+}
+
+// The first one that does not end before a place.
+static uint32_t seen_find(const frame_work *work, bk_spot place) {
+    uint32_t low = 0;
+    uint32_t high = work->is_seen_sorted ? work->seen_count : 0;
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        const uint32_t which = work->frames->seen[middle];
+        const bk_spot last = bk_selection_last(&work->source->selections[which]);
+        if (bk_spot_compare(last, place) < 0) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
+    }
+    BK_ASSERT(low <= work->seen_count);
+    BK_ASSERT(low == high);
+    return low;
+}
+
 // The ones that may have something in the rows from one line to another.
 static void selections_open(frame_work *work, uint32_t line_first, uint32_t line_last) {
     const bk_frame_source *source = work->source;
@@ -273,6 +343,7 @@ static void selections_open(frame_work *work, uint32_t line_first, uint32_t line
         if (first < work->seen_first) work->seen_first = first;
         if (last > work->seen_last) work->seen_last = last;
     }
+    seen_sort(work);
 }
 
 static bool cursor_in_row(
@@ -325,10 +396,17 @@ static uint32_t row_selections_add(
     bk_frame *to = work->to;
     const uint32_t count_max = work->frames->limits.selections_max;
     const uint32_t line_start = work->projection->line.start;
+    const bk_line_rows *rows = &work->projection->line.rows;
+    // Both ends count, so a cursor beside a hint is in one of the rows that have its byte.
+    const bk_spot from = {.line = {view->line}, .column = bk_line_rows_split(rows, view->joined)};
+    const bk_spot to_place = {
+        .line = {view->line}, .column = bk_line_rows_split(rows, view->joined + view->bytes)};
     uint32_t selected = 0;
-    for (uint32_t index = 0; index < work->seen_count; index += 1) {
+    for (uint32_t index = seen_find(work, from); index < work->seen_count; index += 1) {
         const uint32_t which = work->frames->seen[index];
         const bk_selection *selection = &work->source->selections[which];
+        const bool is_after = bk_spot_compare(bk_selection_first(selection), to_place) > 0;
+        if (is_after && work->is_seen_sorted) break;
         uint32_t at = 0;
         if (cursor_in_row(work, view, which, &at) && at <= seen->bytes) {
             BK_ASSERT(to->cursors_count < count_max);
@@ -440,12 +518,19 @@ static void row_state(frame_work *work, bk_frame_memory *memory) {
 static bool tokens_are(const frame_work *work, uint32_t start, uint32_t end, uint32_t kind) {
     BK_ASSERT(start <= end);
     BK_ASSERT(work->tokens_count > 0);
-    for (uint32_t index = 0; index < work->tokens_count; index += 1) {
-        const bk_token *token = &work->tokens[index];
-        if (token->start > end) break;
-        const bool is_last = index + 1U == work->tokens_count;
-        if (!is_last && work->tokens[index + 1U].start <= start) continue;
-        if (token->kind != kind) return false;
+    uint32_t low = 0; // The last one that starts at `start` or before.
+    uint32_t high = work->tokens_count;
+    while (high - low > 1U) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        if (work->tokens[middle].start <= start) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    for (uint32_t index = low; index < work->tokens_count; index += 1) {
+        if (work->tokens[index].start > end) break;
+        if (work->tokens[index].kind != kind) return false;
     }
     return true;
 }

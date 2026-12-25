@@ -10,6 +10,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+_Static_assert(ATOMIC_BOOL_LOCK_FREE == 2, "who gives a snapshot back never waits");
+_Static_assert(ATOMIC_POINTER_LOCK_FREE == 2, "nor does the list of the ones that came back");
+
 bk_snapshot *bk_snapshot_take(bk_document *document) {
     BK_ASSERT(document != NULL);
     (void)bk_snapshots_collect(document);

@@ -372,7 +372,8 @@ static void it_ends_in_a_read_only_editor(void) {
         TEST_CHECK(is_same(&usual, &now));
         const uint64_t bytes = now.text_bytes;
         if (end.kind == BLK_DO_SEQUENCE_CANCEL) {
-            TEST_CHECK(bytes == strlen(first_text) && memcmp(now.text, first_text, bytes) == 0);
+            TEST_CHECK(
+                bytes == strlen(first_text) && memcmp(now.text, first_text, (size_t)bytes) == 0);
         } else {
             // With the tokens, its lines have the indentation of the block.
             TEST_CHECK((bytes > strlen(pasted_text)) == (flags == 0));

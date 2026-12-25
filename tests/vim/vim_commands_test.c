@@ -316,6 +316,10 @@ static void sort_takes_out_only_whole_lines(void) {
         {"0x1 a\n0x1 b", ":sort xu<CR>", "0x1 a\n0x1 b", ANYWHERE, ""},
         {"1.5 a\n1.5 b", ":sort fu<CR>", "1.5 a\n1.5 b", ANYWHERE, ""},
         {"01 a\n1 b\n01 a", ":sort ou<CR>", "01 a\n1 b\n01 a", ANYWHERE, ""},
+        // The lines without the pattern go first, and one match is of the line where it starts.
+        {"d\nc=2\nb\na\nz=1\ny", ":sort /=/<CR>", "d\nb\na\ny\nz=1\nc=2", ANYWHERE, ""},
+        {"d\nc=2\nb\na\nz=1\ny", ":sort /=./ r<CR>", "d\nb\na\ny\nz=1\nc=2", ANYWHERE, ""},
+        {"d\nc=2\nb\na\nz\ny", ":sort /b\\na/<CR>", "d\nc=2\nb\na\nz\ny", ANYWHERE, ""},
         {"x1a\nY1A\nz2", ":sort iu /^./<CR>", "x1a\nY1A\nz2", ANYWHERE, ""},
         {"b 1\na 1\na 1", ":sort u<CR>", "a 1\nb 1", ANYWHERE, ""},
         {"2 a\n1\n2 b\n2 a\n2 a", ":sort nu<CR>", "1\n2 a\n2 b\n2 a", ANYWHERE, ""},

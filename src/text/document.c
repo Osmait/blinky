@@ -183,6 +183,9 @@ bk_result bk_document_create(const bk_document_options *options, bk_document **c
     document->version_held = UINT64_MAX;
     document->recovery.blocks_spare = plan.blocks_spare;
     atomic_init(&document->released, NULL);
+    for (uint32_t index = 0; index < BK_SNAPSHOTS_MAX; index += 1) {
+        atomic_init(&document->snapshots[index].is_held, false);
+    }
     document_layout(document, &arena, limits, plan);
     bk_arena_seal(&arena);
     document->regions[0] = (bk_region){.memory = arena.memory, .size_bytes = arena.size_bytes};
