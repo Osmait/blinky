@@ -197,19 +197,28 @@ else()
     tests/text/app.c)
   blinky_test(api_waiting_test tests/api/waiting_test.c tests/text/app.c)
   target_link_libraries(api_waiting_test PRIVATE blinky_grammars)
-  # The terminal example, as an app that uses only `blinky.h`.
+  # The terminal example, as an app that uses only the headers of `include/`.
   add_executable(blinky_terminal examples/terminal.c examples/terminal_server.c)
-  target_link_libraries(blinky_terminal PRIVATE blinky_grammars blinky_lsp blinky_warnings)
+  target_link_libraries(blinky_terminal PRIVATE blinky_grammars blinky_lsp blinky_vim
+    blinky_warnings)
   # `madvise` is not of POSIX, and `SIGWINCH` was not until 2024. macOS hides what is not.
   target_compile_definitions(blinky_terminal PRIVATE _POSIX_C_SOURCE=200809L _DEFAULT_SOURCE
     $<$<PLATFORM_ID:Darwin>:_DARWIN_C_SOURCE>)
   add_executable(pretend_server tests/lsp/pretend_server.c)
   target_link_libraries(pretend_server PRIVATE blinky_warnings)
-  foreach(part editing copying finding growing saving helping serving)
+  # The parts are the ones that the script has, so none of them is left without running.
+  set(terminal_checks "${PROJECT_SOURCE_DIR}/cmake/check_terminal.cmake")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${terminal_checks}")
+  file(STRINGS "${terminal_checks}" terminal_parts REGEX "if\\(PART STREQUAL \"[a-z]+\"\\)")
+  if(terminal_parts STREQUAL "")
+    message(FATAL_ERROR "There are no parts in ${terminal_checks}")
+  endif()
+  foreach(line IN LISTS terminal_parts)
+    string(REGEX REPLACE ".*\"([a-z]+)\".*" "\\1" part "${line}")
     add_test(NAME example_terminal_${part} COMMAND ${CMAKE_COMMAND}
       -D "PROGRAM=$<TARGET_FILE:blinky_terminal>" -D "SERVER=$<TARGET_FILE:pretend_server>"
       -D "FOLDER=${PROJECT_BINARY_DIR}/example_terminal"
-      -D "PART=${part}" -P "${PROJECT_SOURCE_DIR}/cmake/check_terminal.cmake")
+      -D "PART=${part}" -P "${terminal_checks}")
   endforeach()
   blinky_test(api_many_cursors_test tests/api/many_cursors_test.c tests/text/app.c)
   target_link_libraries(api_many_cursors_test PRIVATE blinky_grammars)

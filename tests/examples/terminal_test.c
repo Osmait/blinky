@@ -33,6 +33,7 @@ static const char *program;
 static const char *path;
 static const char *server; // The one of `tests/lsp/pretend_server.c`, with its arguments.
 static const char *command = "none";
+static bool has_vim;
 
 typedef struct terminal {
     int master;
@@ -60,6 +61,7 @@ static _Noreturn void child_run(void) {
     }
     (void)close(self.master);
     (void)close(self.slave);
+    if (has_vim) (void)execl(program, program, "--vim", "--server", command, path, (char *)NULL);
     (void)execl(program, program, "--server", command, path, (char *)NULL);
     _exit(127);
 }
@@ -202,6 +204,35 @@ static void a_letter_of_several_bytes_does_not_wait(void) {
     TEST_CHECK(WIFEXITED(status));
 }
 
+// The cursor has the shape of the mode, and at the end the one of before.
+static void vim_shows_its_mode(void) {
+    has_vim = true;
+    terminal_open();
+    has_vim = false;
+    TEST_CHECK(shows("\x1b[2 q")); // Normal mode.
+    shown_settle();
+    shown_forget();
+    TEST_CHECK(write(self.master, "i", 1) == 1);
+    TEST_CHECK(shows("\x1b[6 q"));
+    TEST_CHECK(shows("-- INSERT --"));
+    shown_settle();
+    shown_forget();
+    // Escape alone, and an operator that waits.
+    TEST_CHECK(write(self.master, "\x1b", 1) == 1);
+    TEST_CHECK(shows("\x1b[2 q"));
+    shown_settle();
+    TEST_CHECK(strstr(self.shown, "INSERT") == NULL);
+    TEST_CHECK(write(self.master, "d", 1) == 1);
+    TEST_CHECK(shows("\x1b[4 q"));
+    // The first `d` of these goes with the other one.
+    TEST_CHECK(write(self.master, "d:q!\r", 5) == 5);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+    TEST_CHECK(WEXITSTATUS(status) == 0);
+    TEST_CHECK(strstr(self.shown, "\x1b[0 q") != NULL);
+}
+
 // What Alt+H says is over the text, and its place is counted from the width of the screen.
 static void a_box_fits_in_any_width(void) {
     command = server;
@@ -253,6 +284,7 @@ int main(int count, char **arguments) {
         TEST_CASE(quitting_leaves_the_terminal),
         TEST_CASE(a_resize_draws_without_a_key),
         TEST_CASE(a_letter_of_several_bytes_does_not_wait),
+        TEST_CASE(vim_shows_its_mode),
         TEST_CASE(a_box_fits_in_any_width),
         TEST_CASE(a_crash_leaves_the_terminal),
     };

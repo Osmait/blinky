@@ -312,7 +312,9 @@ elseif(PART STREQUAL "serving")
 elseif(PART STREQUAL "vim")
   # The keys are of `blinky_vim`. The arguments go where the ones of the server do.
   set(server --vim)
-  drive(vim_edit.txt "one two\nthree" "wcwsix${escape}j.:wq${enter}" "one six\nsix")
+  # Vim and Neovim answer the same to these two: `cw` is from the cursor, which is at the end of the word.
+  drive(vim_edit.txt "one two\nthree" "wcwsix${escape}j.:wq${enter}" "one six\nthresix")
+  drive(vim_again.txt "one two\nthree" "wcwsix${escape}j0.:wq${enter}" "one six\nsix")
   drive(vim_quit.txt "one" "x:q${enter}:q!${enter}" "one")
   drive(vim_undo.txt "one two" "dwu:x${enter}" "one two")
   drive(vim_keys.txt "one\ntwo" "${escape}[B${escape}[C${escape}[3~A${tab}é${escape}:wq${enter}" "one\nto\té")
@@ -328,7 +330,27 @@ elseif(PART STREQUAL "vim")
   state(vim_mode.txt "one" "i" "${FOLDER}/vim_mode.txt    1:1    -- INSERT --")
   state(vim_said.txt "one" "x:q${enter}"
     "${FOLDER}/vim_said.txt +  1:1    No write since last change (add ! to override)")
+  state(vim_visual.txt "one two" "wve" "${FOLDER}/vim_visual.txt    1:7    -- VISUAL --")
+  state(vim_half.txt "one" "2d" "${FOLDER}/vim_half.txt    1:1  2d")
+  state(vim_macro.txt "one" "qa" "${FOLDER}/vim_macro.txt    1:1    recording @a")
+  drive(vim_select.txt "one two" "wvecsix${escape}:x${enter}" "one six")
+  drive(vim_block.txt "one\ntwo" "${paste}jIx${escape}:wq${enter}" "xone\nxtwo")
+  drive(vim_save.txt "one" "x${save}x:q!${enter}" "ne")
+  # Nothing of what is pasted after the first line is a key.
+  drive(vim_paste_line.txt "one" ":s/o/${escape}[200~x\nq${escape}[201~${enter}:wq${enter}" "xne")
+  # Tab, `>` and a new line have the indentation of the file.
+  drive(vim_shift.txt "a\n  b\nc" "G>>A${enter}d${escape}:wq${enter}" "a\n  b\n  c\n  d")
+  # More than the usual texts of the events.
+  string(REPEAT "one two\n" 9000 long)
+  drive(vim_copy_long.txt "${long}end" "\"+yGG\"+p:wq${enter}" "${long}end\n${long}end")
   show(vim_fold.c "int f(void) {\n    a();\n}\nint c;" "jzc" "     1▸int f(void) { ⋯\n     3 }\n     4 int c;")
+  # The proposals, the places of a snippet and what the server says are there as with the other keys.
+  set(server --vim --server "${SERVER}")
+  drive(vim_accept.txt "x" "oapr${enter};${escape}:wq${enter}" "use apricot;\nx\napricot;")
+  drive(vim_snippet.txt "x " "Aaro${tab}1${tab}2${tab};${escape}:wq${enter}" "x around(1, 2);")
+  state(vim_define.txt "abc def\nghi" "jgd" "${FOLDER}/vim_define.txt    1:5")
+  state(vim_problem.txt "a bad b\nc" "j]d" "${FOLDER}/vim_problem.txt    1:3  This is bad")
+  show(vim_words.txt "abc" "K" "     1 abc\n  It is a fruit\n  or a word")
 else()
   message(FATAL_ERROR "There is no part ${PART}")
 endif()

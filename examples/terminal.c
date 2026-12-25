@@ -1,8 +1,8 @@
 // A code editor in a terminal: what an app does with Blinky. `terminal_server.c` has the process of
 // its language server, and an app without one needs only `blinky.h`.
 //
-//     blinky_terminal [--server COMMAND] FILE
-//     blinky_terminal [--server COMMAND] --show COLUMNSxROWS FILE
+//     blinky_terminal [--vim] [--server COMMAND] FILE
+//     blinky_terminal [--vim] [--server COMMAND] --show COLUMNSxROWS FILE
 //
 // Ctrl+S saves and Ctrl+Q quits. The keys of the editor are the usual ones: the arrows with Shift
 // select, with Ctrl they go by words, Alt+Up and Alt+Down move lines, Ctrl+Alt+Up and Ctrl+Alt+Down
@@ -23,6 +23,10 @@
 // is defined, and Alt+H says what it is. `--server` runs another one, and `--server none` runs
 // none.
 //
+// With `--vim` the keys are the ones of Vim: `:w` and Ctrl+S save, `:q` quits, `gd` and Ctrl+] go
+// to a definition, `K` says what a name is, `[d` and `]d` go through the problems, and `zo`, `zc`,
+// `za`, `zR` and `zM` are for the folds. The proposals have the same keys as without it.
+//
 // Lines wrap, and Alt+Z changes it. Alt+F folds what is around the cursor or opens it, Alt+0 folds
 // everything, Alt+J opens everything, and so does a click on the arrow next to a number. Without a
 // terminal it reads the keys from its input and draws nothing, or with `--show` it prints the last
@@ -35,6 +39,7 @@
 #include "blinky.h"
 #include "blinky_grammars.h"
 #include "blinky_lsp.h"
+#include "blinky_vim.h"
 #include "terminal_server.h"
 
 #include <errno.h>
@@ -52,6 +57,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 #include <wchar.h>
 
@@ -114,6 +120,11 @@ static void memory_give(
 }
 
 static const blk_allocator allocator = {.allocate = memory_take, .release = memory_give};
+
+_Noreturn static void fail(const char *what, blk_result result) {
+    (void)fprintf(stderr, "blinky_terminal: %s (%d)\n", what, result);
+    exit(1);
+}
 
 static void *grow(void *memory, uint64_t size_bytes) {
     void *grown = size_bytes <= SIZE_MAX ? realloc(memory, (size_t)size_bytes) : NULL;
@@ -239,6 +250,7 @@ typedef struct app {
     popup popup;
     uint32_t language;
     uint32_t tab_size;
+    bool has_tabs; // Tab writes one.
     uint32_t saved_content;
     blk_selection selections[CURSORS_MAX];
     uint32_t selections_count;
@@ -259,6 +271,11 @@ typedef struct app {
     uint64_t pieces_end[CURSORS_MAX];
     uint32_t pieces_count;
     bool clipboard_is_line; // Copied whole, without a selection.
+    // The keys of Vim, or NULL.
+    blk_vim *vim;
+    uint32_t vim_window;
+    uint32_t vim_copied; // BLK_VIM_CHARS and the others, of the clipboard.
+    bool has_vim;
     bool is_quitting;
     bool quit_asked;
     bool is_replaced; // The file has bytes that are not UTF-8, and the text does not.
@@ -274,6 +291,7 @@ typedef struct app {
 } app;
 
 static void widths_give(app *self);
+static void vim_follow(app *self, bool is_jump);
 static void find_follow(app *self, bool is_edited);
 static void text_changed(app *self);
 static void document_grown(app *self);
@@ -301,6 +319,13 @@ static uint32_t content_now(const app *self) {
     blk_document_info info = {.size = sizeof(info)};
     (void)blk_document_info_get(self->document, &info);
     return info.content;
+}
+
+// Its texts are there until the next key.
+static blk_vim_state vim_state(const app *self) {
+    blk_vim_state state = {.size = sizeof(state)};
+    (void)blk_vim_state_get(self->vim, self->vim_window, &state);
+    return state;
 }
 
 // What was asked before an edit is asked again after it.
@@ -489,6 +514,7 @@ static uint32_t letter_size(const uint8_t *in, uint64_t count) {
 typedef struct cells {
     bool is_joined; // After U+200D.
     bool is_flag;   // After the first half of a flag.
+    uint32_t point; // The last one.
 } cells;
 
 static uint32_t cells_next(cells *self, const uint8_t *text, uint64_t text_bytes, uint32_t *size) {
@@ -502,6 +528,7 @@ static uint32_t cells_next(cells *self, const uint8_t *text, uint64_t text_bytes
     const bool is_half = point >= 0x1F1E6U && point <= 0x1F1FFU;
     const bool is_tone = point >= 0x1F3FBU && point <= 0x1F3FFU;
     const bool adds_none = self->is_joined || is_tone || (is_half && self->is_flag);
+    self->point = point;
     self->is_joined = point == 0x200DU;
     self->is_flag = is_half && !self->is_flag;
     if (adds_none) return 0;
@@ -1072,6 +1099,7 @@ static void place_go(app *self, uint64_t place) {
     const blk_editor_command command = {
         .size = sizeof(command), .kind = BLK_DO_MOVE_TO, .place = place};
     (void)run(self, &command);
+    vim_follow(self, true);
 }
 
 static void problem_go(app *self, bool is_next) {
@@ -1305,6 +1333,7 @@ typedef struct drawing {
     uint64_t first; // The first column on the screen, and the one after the last.
     uint64_t end;
     uint64_t cursor; // Where the main cursor is, or UINT64_MAX.
+    bool is_alone;   // The other ones are not seen: they are the rows of a block of Vim.
     uint32_t guide;  // The first one of the row, and the one after its last one.
     uint32_t guide_end;
 } drawing;
@@ -1350,7 +1379,7 @@ static mark mark_of(drawing *now, uint32_t at) {
         if (one->row != now->row || one->at != at) continue;
         if (one->selection == 0) {
             now->cursor = now->column;
-        } else {
+        } else if (!now->is_alone) {
             behind.is_cursor = true;
         }
     }
@@ -1541,12 +1570,96 @@ static uint32_t draw_find(app *self) {
     return cursor;
 }
 
+static bool vim_is_inserting(const app *self) {
+    const blk_vim_state state = vim_state(self);
+    return state.mode == BLK_VIM_INSERT || state.mode == BLK_VIM_REPLACE;
+}
+
+static void bytes_piece(bytes *to, blk_piece piece) {
+    bytes_put(to, piece.text, piece.text_bytes);
+}
+
+// The line of `:` or `/`, or a question, in place of the line of state. Answers the column of its
+// cursor. What does not fit goes away from the start.
+static uint32_t draw_vim_line(app *self, const blk_vim_state *state) {
+    const char kind[2] = {(char)state->line_kind, '\0'};
+    draw_code(self, STATE_COLOUR);
+    if (state->line_kind == 0) bytes_piece(&self->screen, state->question);
+    bytes_text(&self->screen, kind);
+    uint32_t left = 0; // The cells from a letter to the cursor.
+    uint32_t cursor = 0;
+    for (uint32_t is_drawing = 0; is_drawing < 2U; is_drawing += 1) {
+        cells walk = {.is_joined = false};
+        for (uint32_t at = 0; at < state->line.text_bytes;) {
+            const uint8_t *letter = &state->line.text[at];
+            uint32_t size = 0;
+            const bool is_control = *letter < 0x20U;
+            uint32_t count = cells_next(&walk, letter, state->line.text_bytes - at, &size);
+            if (is_control) count = 1;
+            if (is_drawing == 0) {
+                left += at < state->line_cursor ? count : 0U;
+            } else if (left + 2U < self->columns) {
+                bytes_put(&self->screen, is_control ? (const uint8_t *)"?" : letter, size);
+                cursor += at < state->line_cursor ? count : 0U;
+            }
+            if (is_drawing == 1U && at < state->line_cursor) left -= count;
+            at += size;
+        }
+    }
+    draw_code(self, "\x1b[K\x1b[0m");
+    return cursor + 1U + (state->line_kind == 0 ? (uint32_t)state->question.text_bytes : 0U);
+}
+
+// The keys of a command that is not complete, and what there is to say, or the mode.
+static void draw_vim_state(app *self) {
+    static const char *const modes[] = {[BLK_VIM_INSERT] = "-- INSERT --",
+        [BLK_VIM_REPLACE] = "-- REPLACE --",
+        [BLK_VIM_VISUAL] = "-- VISUAL --",
+        [BLK_VIM_VISUAL_LINE] = "-- VISUAL LINE --",
+        [BLK_VIM_VISUAL_BLOCK] = "-- VISUAL BLOCK --"};
+    const blk_vim_state state = vim_state(self);
+    bytes_text(&self->screen, "  ");
+    bytes_piece(&self->screen, state.keys);
+    if (state.recording != 0) {
+        const char name[] = {'@', (char)state.recording, '\0'};
+        bytes_text(&self->screen, "  recording ");
+        bytes_text(&self->screen, name);
+    }
+    bytes_text(&self->screen, "  ");
+    if (self->message[0] != '\0') return; // It goes after this.
+    if (state.message.text_bytes > 0) {
+        bytes_piece(&self->screen, state.message);
+    } else if (state.mode < sizeof(modes) / sizeof(modes[0]) && modes[state.mode] != NULL) {
+        bytes_text(&self->screen, modes[state.mode]);
+    }
+}
+
+// Where the cursor of Vim is on the screen, which may be over the last letter of what is selected,
+// and the shape that it has. A row of UINT64_MAX is out of it.
+static void vim_cursor(app *self, const blk_frame *frame, uint64_t *row, uint64_t *column) {
+    const blk_vim_state state = vim_state(self);
+    const bool is_bar = state.cursor_shape == BLK_VIM_CURSOR_BAR ||
+                        state.mode == BLK_VIM_COMMAND_LINE;
+    const bool is_block = state.cursor_shape == BLK_VIM_CURSOR_BLOCK;
+    draw_code(self, is_bar ? "\x1b[6 q" : is_block ? "\x1b[2 q" : "\x1b[4 q");
+    // While somebody writes it is the one of the editor, also in the places of a snippet.
+    if (vim_is_inserting(self)) return;
+    blk_view_box box = {.size = sizeof(box)};
+    *row = UINT64_MAX;
+    if (blk_view_box_get(self->view, state.cursor, 0, &box) != BLK_OK) return;
+    if (frame->rows_count == 0 || box.row < frame->rows[0].row) return;
+    if (box.row - frame->rows[0].row >= frame->rows_count || box.left < frame->scroll_left) return;
+    *row = box.row - frame->rows[0].row;
+    *column = box.left - frame->scroll_left;
+}
+
 static void draw_state(app *self) {
     blk_place place = {.byte = 0};
     blk_place start = {.byte = 0};
     uint64_t line_start = 0;
     uint64_t line_end = 0;
-    (void)blk_text_place(app_text(self), self->selections[0].cursor, &place);
+    const uint64_t cursor = self->vim != NULL ? vim_state(self).cursor : self->selections[0].cursor;
+    (void)blk_text_place(app_text(self), cursor, &place);
     line_range(self, place.line, &line_start, &line_end);
     (void)blk_text_place(app_text(self), line_start, &start);
     draw_code(self, STATE_COLOUR);
@@ -1556,7 +1669,7 @@ static void draw_state(app *self) {
     bytes_number(&self->screen, place.line + 1U);
     bytes_text(&self->screen, ":");
     bytes_number(&self->screen, place.unit - start.unit + 1U);
-    if (self->selections_count > 1U) {
+    if (self->selections_count > 1U && self->vim == NULL) {
         bytes_text(&self->screen, "  ");
         bytes_number(&self->screen, self->selections_count);
         bytes_text(&self->screen, " cursors");
@@ -1573,7 +1686,8 @@ static void draw_state(app *self) {
         bytes_number(&self->screen, self->help.problems_count);
         bytes_text(&self->screen, self->help.problems_count == 1U ? " problem" : " problems");
     }
-    bytes_text(&self->screen, "  ");
+    if (self->vim != NULL) draw_vim_state(self);
+    if (self->vim == NULL) bytes_text(&self->screen, "  ");
     bytes_text(&self->screen, self->message);
     draw_code(self, "\x1b[K\x1b[0m");
 }
@@ -1752,6 +1866,7 @@ static void draw(app *self) {
     uint64_t cursor_row = UINT64_MAX;
     uint64_t cursor_column = 0;
     drawing now = {.frame = &frame,
+        .is_alone = self->vim != NULL,
         .first = frame.scroll_left,
         .end = (uint64_t)frame.scroll_left +
                (self->columns > GUTTER ? self->columns - GUTTER : 1U)};
@@ -1769,6 +1884,7 @@ static void draw(app *self) {
         if (!self->is_terminal) bytes_text(&self->screen, "\n");
         screen_row_end(self, index, start);
     }
+    if (self->vim != NULL) vim_cursor(self, &frame, &cursor_row, &cursor_column);
     popup_make(self);
     if (!self->is_terminal) show_popup(self);
     if (self->is_terminal && self->popup.count > 0 && cursor_row != UINT64_MAX) {
@@ -1777,6 +1893,10 @@ static void draw(app *self) {
     if (self->is_terminal) screen_go(self, self->rows - 1U, 0);
     if (self->find.is_open) {
         cursor_column = draw_find(self);
+        cursor_row = self->rows - 1U;
+    } else if (self->vim != NULL && vim_state(self).mode == BLK_VIM_COMMAND_LINE) {
+        const blk_vim_state state = vim_state(self);
+        cursor_column = draw_vim_line(self, &state);
         cursor_row = self->rows - 1U;
     } else {
         cursor_column += GUTTER;
@@ -1870,12 +1990,14 @@ static char *file_real(const char *path) {
     return realpath(path, NULL);
 }
 
-static void file_save(app *self) {
+// False if it was not saved, and the message says why.
+static bool file_save(app *self) {
     if (self->is_replaced && !self->save_asked) {
         self->save_asked = true;
         (void)snprintf(self->message, sizeof(self->message),
-            "Not UTF-8, and some bytes would be lost: Ctrl+S again to save");
-        return;
+            "Not UTF-8, and some bytes would be lost: %s to save",
+            self->vim != NULL ? ":w!" : "Ctrl+S again");
+        return false;
     }
     blk_document_info info = {.size = sizeof(info)};
     (void)blk_document_info_get(self->document, &info);
@@ -1885,7 +2007,7 @@ static void file_save(app *self) {
     free(real);
     if (!is_good) {
         (void)snprintf(self->message, sizeof(self->message), "Cannot save: %s", strerror(error));
-        return;
+        return false;
     }
     self->saved_content = info.content;
     self->is_replaced = false; // The file is as the text now.
@@ -1893,6 +2015,7 @@ static void file_save(app *self) {
         (void)blk_lsp_document_saved(self->help.link.lsp, self->help.document);
     }
     (void)snprintf(self->message, sizeof(self->message), "Saved");
+    return true;
 }
 
 // The clipboard ----------------------------------------------------------------------------------
@@ -1940,6 +2063,260 @@ static void paste_clipboard(app *self) {
     (void)run(self, &command);
 }
 
+// The modifiers of a key of the terminal, as in `ESC [ 1 ; 5 A`.
+#define MOD_SHIFT 1U
+#define MOD_ALT 2U
+#define MOD_CTRL 4U
+
+// The keys of Vim --------------------------------------------------------------------------------
+
+#define VIM_COPIED_MAX 67108864U // Of `"+y`. Nobody touches it before, so it is not memory yet.
+
+static uint64_t vim_now(const app *self) {
+    struct timespec now = {.tv_sec = 0};
+    // Without a terminal each run is the same, however long it takes.
+    if (self->is_terminal) (void)clock_gettime(CLOCK_MONOTONIC, &now);
+    return ((uint64_t)now.tv_sec * 1000U) + ((uint64_t)now.tv_nsec / 1000000U);
+}
+
+static void vim_name(app *self, uint32_t method) {
+    const bool is_words = method == BLK_LSP_TEXT_DOCUMENT_HOVER;
+    name_ask(self, method, is_words ? ASKED_WORDS : ASKED_DEFINITION);
+}
+
+static void vim_problem(app *self, uint32_t is_next) {
+    problem_go(self, is_next == 1U);
+}
+
+// What the app does with a key that Vim has and `blinky_vim` does not.
+typedef struct vim_action {
+    const char *name;
+    const char *keys[2];
+    void (*run)(app *self, uint32_t what);
+    uint32_t what;
+} vim_action;
+
+static const vim_action vim_actions[] = {
+    {"definition", {"gd", "<C-]>"}, vim_name, BLK_LSP_TEXT_DOCUMENT_DEFINITION},
+    {"words", {"K", "gh"}, vim_name, BLK_LSP_TEXT_DOCUMENT_HOVER},
+    {"problem-next", {"]d"}, vim_problem, 1},
+    {"problem-previous", {"[d"}, vim_problem, 0},
+    {"fold-open", {"zo", "zO"}, folds_run, BLK_FOLDS_DO_UNFOLD},
+    {"fold-close", {"zc", "zC"}, folds_run, BLK_FOLDS_DO_FOLD},
+    {"fold-toggle", {"za", "zA"}, folds_run, BLK_FOLDS_DO_TOGGLE},
+    {"fold-open-all", {"zR"}, folds_run, BLK_FOLDS_DO_UNFOLD_ALL},
+    {"fold-close-all", {"zM"}, folds_run, BLK_FOLDS_DO_FOLD_ALL},
+};
+
+#define VIM_ACTIONS (sizeof(vim_actions) / sizeof(vim_actions[0]))
+
+static bool piece_is(blk_piece piece, const char *text) {
+    return piece.text_bytes == strlen(text) && memcmp(piece.text, text, strlen(text)) == 0;
+}
+
+// `:w`, `:q`, `:wq` and `:x`. False if it was not done, and the message says why.
+static bool vim_command(app *self, blk_piece name, bool is_forced) {
+    const bool is_changed = content_now(self) != self->saved_content;
+    const bool is_quit = piece_is(name, "quit");
+    if (is_quit && is_changed && !is_forced) {
+        (void)snprintf(
+            self->message, sizeof(self->message), "No write since last change (add ! to override)");
+        return false;
+    }
+    if (is_forced) self->save_asked = true;
+    const bool is_saving = !is_quit && (is_changed || !piece_is(name, "xit"));
+    if (is_saving && !file_save(self)) return false;
+    if (!piece_is(name, "write")) self->is_quitting = true;
+    return true;
+}
+
+// What only the app can do. A command that waits for it goes on with the answer.
+static void vim_answer(app *self, const blk_vim_event *event) {
+    blk_vim_reply reply = {.size = sizeof(reply)};
+    if (event->request == BLK_VIM_REQUEST_ROOM) {
+        reply.is_failed = room_reserve(self, event->missing_bytes) ? 0U : 1U;
+    } else if (event->request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
+        reply.is_failed = self->clipboard.count == 0 ? 1U : 0U;
+        reply.message = piece_of(self->clipboard.count == 0 ? "Nothing to paste" : "");
+        reply.text = (blk_piece){.text = self->clipboard.data, .text_bytes = self->clipboard.count};
+        reply.text_kind = self->vim_copied;
+    } else if (event->request == BLK_VIM_REQUEST_CLIPBOARD_WRITE) {
+        self->clipboard.count = 0;
+        bytes_piece(&self->clipboard, event->text);
+        self->vim_copied = event->text_kind;
+    } else if (event->request == BLK_VIM_REQUEST_COMMAND) {
+        const bool is_forced = (event->flags & BLK_VIM_EVENT_BANG) != 0;
+        reply.is_failed = vim_command(self, event->name, is_forced) ? 0U : 1U;
+    } else if (event->request == BLK_VIM_REQUEST_ACTION) {
+        const vim_action *found = NULL;
+        for (uint32_t index = 0; index < VIM_ACTIONS; index += 1) {
+            if (piece_is(event->name, vim_actions[index].name)) found = &vim_actions[index];
+        }
+        selections_read(self);
+        if (found != NULL) found->run(self, found->what);
+        vim_follow(self, false);
+    }
+    (void)blk_vim_answer(self->vim, event->request_number, &reply, vim_now(self));
+}
+
+// After each call that does something: what it asks for, and what the app does after any edit.
+static void vim_after(app *self, uint32_t content) {
+    blk_vim_event event = {.size = sizeof(event)};
+    while (blk_vim_event_next(self->vim, &event) == BLK_OK) {
+        if (event.kind == BLK_VIM_EVENT_REQUEST) vim_answer(self, &event);
+    }
+    text_changed(self);
+    if ((vim_state(self).flags & BLK_VIM_STATE_ALMOST_FULL) != 0) undo_reserve(self);
+    if (self->has_new_room) document_grown(self);
+    selections_read(self);
+    if (content_now(self) != content) edited(self);
+}
+
+// One key. False if Vim has nothing for it.
+static bool vim_press(app *self, uint32_t key) {
+    const uint32_t content = content_now(self);
+    uint32_t is_unused = 0;
+    // It asks the view where the rows are, so what lacks a width gets it before.
+    blk_view_info info = {.size = sizeof(info)};
+    while (blk_view_info_get(self->view, &info) == BLK_NEEDS_WIDTHS) widths_give(self);
+    (void)blk_vim_key(self->vim, self->vim_window, key, vim_now(self), &is_unused);
+    vim_after(self, content);
+    return is_unused == 0;
+}
+
+// The app moved the cursor or changed the text by itself.
+static void vim_follow(app *self, bool is_jump) {
+    if (self->vim == NULL) return;
+    (void)blk_vim_window_follow(self->vim, self->vim_window, is_jump ? 1U : 0U);
+    selections_read(self);
+}
+
+// A paste of the terminal in the line of `:`: its first line. What comes after it would be keys.
+static void vim_paste_line(app *self, blk_piece text) {
+    const uint32_t content = content_now(self);
+    const uint8_t *end = text.text_bytes > 0 ? memchr(text.text, '\n', text.text_bytes) : NULL;
+    if (end != NULL) text.text_bytes = (uint64_t)(end - text.text);
+    (void)blk_vim_text(self->vim, self->vim_window, text, vim_now(self));
+    vim_after(self, content);
+}
+
+// How long until a key that may be the start of another one is on its own, or -1 if none waits.
+static int vim_wait(const app *self) {
+    if (self->vim == NULL) return -1;
+    const uint64_t until = blk_vim_wait_until(self->vim);
+    const uint64_t now = vim_now(self);
+    if (until == UINT64_MAX) return -1;
+    return until > now ? (int)(until - now) : 0;
+}
+
+// Whether there was one, and nothing came after it.
+static bool vim_tick(app *self) {
+    const uint32_t content = content_now(self);
+    if (vim_wait(self) != 0) return false;
+    (void)blk_vim_wait_end(self->vim, vim_now(self));
+    vim_after(self, content);
+    return true;
+}
+
+static void vim_open(app *self) {
+    static const char *const commands[] = {"write", "quit", "wq", "xit"};
+    const blk_vim_options options = {.size = sizeof(options),
+        .windows_max = 1,
+        .event_bytes_max = VIM_COPIED_MAX,
+        .allocator = allocator};
+    blk_result result = blk_vim_create(&options, &self->vim);
+    if (result != BLK_OK) fail("cannot make the keys of Vim", result);
+    char text[64];
+    for (uint32_t index = 0; index < VIM_ACTIONS; index += 1) {
+        const vim_action *one = &vim_actions[index];
+        (void)blk_vim_action_define(self->vim, piece_of(one->name), 0, piece_of(""));
+        (void)snprintf(text, sizeof(text), "<Plug>(%s)", one->name);
+        for (uint32_t key = 0; key < 2U && one->keys[key] != NULL; key += 1) {
+            const uint32_t modes = BLK_VIM_MAP_NORMAL | BLK_VIM_MAP_VISUAL;
+            (void)blk_vim_map(self->vim, modes, piece_of(one->keys[key]), piece_of(text));
+        }
+    }
+    for (uint32_t index = 0; index < sizeof(commands) / sizeof(commands[0]); index += 1) {
+        const char *name = commands[index];
+        const uint32_t least = strcmp(name, "wq") == 0 ? 2U : 1U;
+        (void)blk_vim_command_define(self->vim, piece_of(name), least, BLK_VIM_COMMAND_BANG);
+    }
+    result = blk_vim_window_open(
+        self->vim, self->document, self->editor, self->view, &self->vim_window);
+    if (result != BLK_OK) fail("cannot open the window of Vim", result);
+    // Tab, `>` and a new line write what the file already has.
+    (void)snprintf(text, sizeof(text), "setlocal ts=%u sw=0 sts=-1 %s", self->tab_size,
+        self->has_tabs ? "noet" : "et");
+    (void)blk_vim_command(self->vim, self->vim_window, piece_of(text), 0);
+}
+
+// The key of a sequence of the terminal, or zero if Vim has none.
+static uint32_t vim_key_of(uint8_t final, uint32_t code, uint32_t mods) {
+    static const uint32_t codes[] = {[1] = BLK_VIM_KEY_HOME,
+        [2] = BLK_VIM_KEY_INSERT,
+        [3] = BLK_VIM_KEY_DELETE,
+        [4] = BLK_VIM_KEY_END,
+        [5] = BLK_VIM_KEY_PAGE_UP,
+        [6] = BLK_VIM_KEY_PAGE_DOWN,
+        [7] = BLK_VIM_KEY_HOME,
+        [8] = BLK_VIM_KEY_END};
+    static const char finals[] = "ABCDHFPQRS";
+    static const uint32_t finals_keys[] = {BLK_VIM_KEY_UP, BLK_VIM_KEY_DOWN, BLK_VIM_KEY_RIGHT,
+        BLK_VIM_KEY_LEFT, BLK_VIM_KEY_HOME, BLK_VIM_KEY_END, BLK_VIM_KEY_F1, BLK_VIM_KEY_F1 + 1U,
+        BLK_VIM_KEY_F1 + 2U, BLK_VIM_KEY_F1 + 3U};
+    uint32_t key = 0;
+    const char *at = strchr(finals, final);
+    if (at != NULL && final != 0) key = finals_keys[at - finals];
+    if (final == '~' && code < sizeof(codes) / sizeof(codes[0])) key = codes[code];
+    // The numbers of F1 to F12 skip 16 and 22.
+    if (final == '~' && code >= 11U && code <= 24U && code != 16U && code != 22U) {
+        key = BLK_VIM_KEY_F1 + code - 11U - (code > 16U ? 1U : 0U) - (code > 22U ? 1U : 0U);
+    }
+    if (final == 'Z') return BLK_VIM_KEY_TAB | BLK_VIM_SHIFT;
+    if (key == 0) return 0;
+    if ((mods & MOD_SHIFT) != 0) key |= BLK_VIM_SHIFT;
+    if ((mods & MOD_ALT) != 0) key |= BLK_VIM_ALT;
+    if ((mods & MOD_CTRL) != 0) key |= BLK_VIM_CONTROL;
+    return key;
+}
+
+// An arrow or a key with a number. False if it is of the app: a paste, F8, F12, and the arrows
+// while the proposals are open.
+static bool vim_sequence(app *self, uint8_t final, uint32_t code, uint32_t mods) {
+    blk_completion_state state;
+    const uint32_t key = vim_key_of(final, code, mods);
+    if (key == 0) return false;
+    if ((key == BLK_VIM_KEY_UP || key == BLK_VIM_KEY_DOWN) && proposals_are_open(self, &state)) {
+        return false;
+    }
+    return vim_press(self, key) || final != '~' || (code != 19U && code != 24U);
+}
+
+// Whether a place of a snippet is selected, or is there more than once. The editor writes in it
+// then: Vim has one cursor and no selection while it inserts, and it goes on from what the editor
+// did.
+static bool vim_is_filling(const app *self) {
+    blk_snippet_state snippet = {.size = sizeof(snippet)};
+    (void)blk_editor_snippet_state(self->editor, &snippet);
+    const blk_selection *first = &self->selections[0];
+    const bool is_selected = self->selections_count > 1U || first->anchor != first->cursor;
+    return snippet.is_open == 1U && is_selected && vim_is_inserting(self);
+}
+
+// A control key. The proposals and the places of a snippet go first while somebody writes.
+static void vim_control(app *self, uint8_t key) {
+    if (vim_is_inserting(self) && proposals_control(self, key)) return;
+    uint32_t which = BLK_VIM_CONTROL | (key >= 0x1BU || key == 0 ? key + 0x40U : key + 0x60U);
+    if (key == 0x09) which = BLK_VIM_KEY_TAB;
+    if (key == 0x0D) which = BLK_VIM_KEY_ENTER;
+    if (key == 0x7F) which = BLK_VIM_KEY_BACKSPACE;
+    if (key == 0x7F && vim_is_filling(self)) {
+        run_kind(self, BLK_DO_DELETE_LEFT, 0);
+        return;
+    }
+    if (!vim_press(self, which) && key == 0x13) (void)file_save(self);
+}
+
 // A paste of the terminal, with its line breaks as `\n`.
 static void paste_terminal(app *self) {
     uint64_t kept = 0;
@@ -1954,18 +2331,16 @@ static void paste_terminal(app *self) {
     }
     if (self->find.is_open) {
         find_write(self, self->paste.data, kept);
+    } else if (self->vim != NULL && vim_state(self).mode == BLK_VIM_COMMAND_LINE) {
+        vim_paste_line(self, (blk_piece){.text = self->paste.data, .text_bytes = kept});
     } else {
         run_text(self, BLK_DO_PASTE, 0, self->paste.data, kept);
+        vim_follow(self, false);
     }
     self->paste.count = 0;
 }
 
 // Keys -------------------------------------------------------------------------------------------
-
-// The modifiers of a key of the terminal, as in `ESC [ 1 ; 5 A`.
-#define MOD_SHIFT 1U
-#define MOD_ALT 2U
-#define MOD_CTRL 4U
 
 static void key_arrow(app *self, uint8_t final, uint32_t mods) {
     const uint32_t selecting = (mods & MOD_SHIFT) != 0 ? BLK_HOW_SELECTING : 0U;
@@ -2069,14 +2444,19 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
     }
     blk_editor_command command = {
         .size = sizeof(command), .kind = BLK_DO_MOVE_TO, .place = hit.place, .aside = hit.aside};
-    if (is_alt && !is_drag) command.kind = BLK_DO_CREATE_CURSOR;
+    if (is_alt && !is_drag && self->vim == NULL) command.kind = BLK_DO_CREATE_CURSOR;
     if (is_drag && self->is_dragging) command.kind = BLK_DO_LAST_MOVE_TO;
     if (is_shift || is_drag) command.flags = BLK_HOW_SELECTING;
     (void)run(self, &command);
+    vim_follow(self, false);
     self->is_dragging = true;
 }
 
 static void key_control(app *self, uint8_t key) {
+    if (self->vim != NULL) {
+        vim_control(self, key);
+        return;
+    }
     if (find_control(self, key) || proposals_control(self, key)) return;
     switch (key) {
     case 0x01:
@@ -2115,7 +2495,7 @@ static void key_control(app *self, uint8_t key) {
         }
         break;
     case 0x13:
-        file_save(self);
+        (void)file_save(self);
         break;
     case 0x15:
         run_kind(self, BLK_DO_CURSOR_UNDO, 0);
@@ -2201,9 +2581,13 @@ static void key_escape(app *self) {
     blk_completion_state state;
     if (proposals_are_open(self, &state)) {
         blk_completion_cancel(self->help.completion);
-        return;
+        if (self->vim == NULL) return;
     }
     run_kind(self, BLK_DO_SNIPPET_LEAVE, 0);
+    if (self->vim != NULL) {
+        (void)vim_press(self, BLK_VIM_KEY_ESCAPE);
+        return;
+    }
     // As in Monaco, one at a time: the other cursors, and then what is selected.
     run_kind(self, self->selections_count > 1U ? BLK_DO_ONE_CURSOR : BLK_DO_CANCEL, 0);
 }
@@ -2219,6 +2603,8 @@ static uint64_t key_sequence(app *self, const uint8_t *in, uint64_t count, bool 
     const uint32_t mods = numbers_count >= 2U && numbers[1] > 0 ? numbers[1] - 1U : 0U;
     if (is_mouse && numbers_count >= 3U) {
         key_mouse(self, numbers[0], numbers[1], numbers[2], final == 'M');
+    } else if (self->vim != NULL && vim_sequence(self, final, numbers[0], mods)) {
+        return size;
     } else if (final == '~') {
         key_tilde(self, numbers[0], mods);
     } else if (final == 'Z') {
@@ -2256,6 +2642,18 @@ static uint64_t key_letters(app *self, const uint8_t *in, uint64_t count, bool i
         size += letter == 0 || letter == LETTER_WRONG ? 1U : letter;
     }
     if (size == 0) return 0;
+    if (self->vim != NULL) {
+        // Each letter is a key.
+        uint32_t letter = 0;
+        cells walk = {.is_joined = false};
+        (void)cells_next(&walk, in, size, &letter);
+        if (vim_is_filling(self)) {
+            run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, in, letter);
+        } else {
+            (void)vim_press(self, walk.point);
+        }
+        return letter;
+    }
     if (self->find.is_open) {
         find_write(self, in, size);
     } else {
@@ -2276,6 +2674,10 @@ static uint64_t key(app *self, const uint8_t *in, uint64_t count, bool is_last) 
             return 1;
         }
         if (in[1] == '[' || in[1] == 'O') return key_sequence(self, in, count, is_last);
+        if (self->vim != NULL) {
+            key_escape(self); // And then the letter: Vim takes Alt so.
+            return 1;
+        }
         key_alt(self, in[1]);
         return 2;
     }
@@ -2306,10 +2708,14 @@ static void keys(app *self, bool is_last) {
 // The terminal -----------------------------------------------------------------------------------
 
 static struct termios terminal_before;
+static bool has_shape;            // The cursor has the one of a mode of Vim.
 static int resized[2] = {-1, -1}; // A pipe: the signal writes in it, and whoever waits wakes up.
 
 // Only with what a signal may call.
 static void terminal_restore(void) {
+    // The shape of the cursor is the one of before too.
+    static const char shape[] = "\x1b[0 q";
+    if (has_shape) (void)write(STDOUT_FILENO, shape, sizeof(shape) - 1U);
     static const char leave[] =
         "\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
     (void)write(STDOUT_FILENO, leave, sizeof(leave) - 1U);
@@ -2359,7 +2765,7 @@ static bool resized_read(void) {
     return is_new;
 }
 
-static void terminal_raw(void) {
+static void terminal_raw(bool has_vim) {
     if (tcgetattr(STDIN_FILENO, &terminal_before) != 0)
         return; // There would be nothing to restore.
     struct termios raw = terminal_before;
@@ -2373,6 +2779,7 @@ static void terminal_raw(void) {
     (void)atexit(terminal_restore);
     signals_take();
     // A line that is wider than the screen is cut, and does not push the others up.
+    has_shape = has_vim;
     static const char enter[] = "\x1b[?1049h\x1b[?7l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?2004h";
     (void)write(STDOUT_FILENO, enter, sizeof(enter) - 1U);
 }
@@ -2388,11 +2795,6 @@ static bool keys_wait(int milliseconds) {
 }
 
 // Starting ---------------------------------------------------------------------------------------
-
-_Noreturn static void fail(const char *what, blk_result result) {
-    (void)fprintf(stderr, "blinky_terminal: %s (%d)\n", what, result);
-    exit(1);
-}
 
 static void colours_open(app *self) {
     const blk_document_colours_options line_colours = {.size = sizeof(line_colours),
@@ -2636,7 +3038,9 @@ static void indentation_read(app *self, blk_editor_settings *settings) {
     const char *slash = strrchr(self->path, '/');
     const char *name = slash == NULL ? self->path : &slash[1];
     const char *end = strrchr(name, '.');
-    bool has_tabs = end != NULL && (strcmp(end, ".go") == 0 || strcmp(end, ".mk") == 0);
+    // In Vim a file that says nothing has tabs too.
+    bool has_tabs = self->has_vim ||
+                    (end != NULL && (strcmp(end, ".go") == 0 || strcmp(end, ".mk") == 0));
     for (uint32_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
         if (strcmp(name, names[index]) == 0) has_tabs = true;
     }
@@ -2644,7 +3048,8 @@ static void indentation_read(app *self, blk_editor_settings *settings) {
     self->tab_size = TAB_SIZE;
     blk_text_guess_indentation(app_text(self), &self->tab_size, &inserts_spaces);
     settings->tab_size = self->tab_size;
-    if (inserts_spaces == 0) settings->flags |= BLK_SETTING_TABS;
+    self->has_tabs = inserts_spaces == 0;
+    if (self->has_tabs) settings->flags |= BLK_SETTING_TABS;
 }
 
 static void app_open(app *self) {
@@ -2689,11 +3094,16 @@ static void app_open(app *self) {
     view_open(self);
     find_make(self);
     help_make(self);
+    if (self->has_vim) vim_open(self);
     selections_read(self);
 }
 
 static void app_close(app *self) {
     help_end(self);
+    if (self->vim != NULL) {
+        (void)blk_vim_window_close(self->vim, self->vim_window);
+        blk_vim_destroy(self->vim);
+    }
     blk_folds_destroy(self->folds);
     blk_view_finding_set(self->view, NULL);
     blk_finding_destroy(self->find.finding);
@@ -2714,7 +3124,7 @@ static void app_close(app *self) {
 static bool rest(app *self) {
     while (!keys_wait(0)) {
         if (resized_read()) return true;
-        if (server_listen(self) || proposals_tick(self)) return true;
+        if (server_listen(self) || proposals_tick(self) || vim_tick(self)) return true;
         if (self->is_late) return true;
         if (self->find.is_busy || self->find.is_stale) {
             find_step(self, false);
@@ -2732,14 +3142,15 @@ static bool rest(app *self) {
     return false;
 }
 
-// Waits for keys, for something of the server or for another size. Whether there are keys.
+// Waits for keys, for something of the server, for another size or for the end of a key of Vim.
+// Whether there are keys.
 static bool events_wait(const app *self) {
     const server *link = &self->help.link;
     struct pollfd files[4] = {{.fd = STDIN_FILENO, .events = POLLIN},
         {.fd = link->out, .events = POLLIN},
         {.fd = server_is_sending(link) ? link->in : -1, .events = POLLOUT},
         {.fd = resized[0], .events = POLLIN}};
-    return poll(files, 4, -1) > 0 && files[0].revents != 0;
+    return poll(files, 4, vim_wait(self)) > 0 && files[0].revents != 0;
 }
 
 static bool arguments_read(app *self, int count, char **arguments) {
@@ -2747,19 +3158,25 @@ static bool arguments_read(app *self, int count, char **arguments) {
     self->columns = 80;
     self->is_wrapping = true;
     int at = 1;
-    if (at + 1 < count && strcmp(arguments[at], "--server") == 0) {
-        self->help.command = arguments[at + 1];
-        at += 2;
-    }
-    if (at + 1 < count && strcmp(arguments[at], "--show") == 0) {
-        char *rest_of = NULL;
-        const unsigned long columns = strtoul(arguments[at + 1], &rest_of, 10);
-        const unsigned long rows = *rest_of == 'x' ? strtoul(&rest_of[1], NULL, 10) : 0;
-        if (columns < 10 || columns > 1000 || rows < 3 || rows > 500) return false;
-        self->is_shown = true;
-        self->columns = (uint32_t)columns;
-        self->rows = (uint32_t)rows;
-        at += 2;
+    for (; at < count && strncmp(arguments[at], "--", 2) == 0; at += 1) {
+        const char *value = at + 1 < count ? arguments[at + 1] : "";
+        if (strcmp(arguments[at], "--vim") == 0) {
+            self->has_vim = true;
+        } else if (strcmp(arguments[at], "--server") == 0) {
+            self->help.command = value;
+            at += 1;
+        } else if (strcmp(arguments[at], "--show") == 0) {
+            char *rest_of = NULL;
+            const unsigned long columns = strtoul(value, &rest_of, 10);
+            const unsigned long rows = *rest_of == 'x' ? strtoul(&rest_of[1], NULL, 10) : 0;
+            if (columns < 10 || columns > 1000 || rows < 3 || rows > 500) return false;
+            self->is_shown = true;
+            self->columns = (uint32_t)columns;
+            self->rows = (uint32_t)rows;
+            at += 1;
+        } else {
+            return false;
+        }
     }
     if (at + 1 != count) return false;
     self->path = arguments[at];
@@ -2769,15 +3186,15 @@ static bool arguments_read(app *self, int count, char **arguments) {
 int main(int count, char **arguments) {
     static app self;
     if (!arguments_read(&self, count, arguments)) {
-        (void)fprintf(
-            stderr, "usage: blinky_terminal [--server COMMAND] [--show COLUMNSxROWS] FILE\n");
+        (void)fprintf(stderr,
+            "usage: blinky_terminal [--vim] [--server COMMAND] [--show COLUMNSxROWS] FILE\n");
         return 2;
     }
     // For the width of the letters.
     if (setlocale(LC_CTYPE, "C.UTF-8") == NULL) (void)setlocale(LC_CTYPE, "");
     app_open(&self);
     self.is_terminal = !self.is_shown && isatty(STDIN_FILENO) != 0 && isatty(STDOUT_FILENO) != 0;
-    if (self.is_terminal) terminal_raw();
+    if (self.is_terminal) terminal_raw(self.has_vim);
     server_open(&self);
     if (!self.is_terminal) server_settle(&self);
     if (self.is_terminal || self.is_shown) draw(&self);

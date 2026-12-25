@@ -138,6 +138,7 @@ threefrom another app
 | `blk_vim_wait_until` gives a time | Calls `blk_vim_wait_end` then, if no key came: the start of a mapping may be a key by itself |
 | The state has `BLK_VIM_STATE_ALMOST_FULL` | Reserves, so that no key has to wait |
 | It has an action of its own, as going to a definition | `blk_vim_action_define` with a name, and `blk_vim_map` with some keys to `<Plug>(name)`. It comes back as a request |
+| A place of a snippet is selected, or is there more than once, while Vim inserts | Gives the letter to the editor, with `BLK_DO_TYPE`. Vim has one cursor and no selection there, and it goes on from what the editor wrote |
 | The search is to be seen | `blk_vim_matches` gives the ones of a part of the text |
 | It has nothing to do | `blk_view_step`, as without Vim. The keys that go by rows of the screen measure what they need, so they are right before it too |
 | It measures its letters | Gives the widths that lack before each key: the engine asks the view where the rows are |
