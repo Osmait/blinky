@@ -273,8 +273,6 @@ test "what is not one letter for each code point is where the view says" {
         .{ "go 🇩🇴 x", 7 },
         .{ "नमस्ते दुनिया", 7 },
         .{ "ภาษาไทยที่นี่", 9 },
-        .{ "كَتَبَتْ", 4 },
-        .{ "שָׁלוֹם", 4 },
         .{ "e\u{301}\u{301}中👨‍👩‍👧\u{301}", 5 },
         .{ "a\t\u{301}é\t中", 10 },
     };
@@ -301,6 +299,227 @@ test "what is not one letter for each code point is where the view says" {
         const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + wanted + 0.1 * letter, .y = 11 };
         try stage.run(&.{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } });
         try std.testing.expectEqual(place, stage.model.selected()[0].cursor);
+    }
+}
+
+/// A letter of the text that is painted: where it is, and where its picture is, which is another one
+/// for each form of a letter.
+const Painted = struct {
+    left: f32,
+    picture: [2]f32,
+
+    fn goes_before(_: void, one: Painted, other: Painted) bool {
+        return one.left < other.left;
+    }
+};
+
+/// The ones of a row, from the left.
+fn letters_painted(stage: *const Stage, row: u32, room: []Painted) []const Painted {
+    var count: usize = 0;
+    const top: f32 = @floatFromInt(row * model_zig.row_height);
+    for (stage.app.shown()) |shape| {
+        const middle = shape.bounds[1] + shape.bounds[3] / 2;
+        if (shape.kind != .letter or middle < top or middle >= top + model_zig.row_height) continue;
+        if (shape.bounds[0] < code_zig.gutter - 1) continue;
+        room[count] = .{ .left = shape.bounds[0] - code_zig.gutter, .picture = shape.parameters[0..2].* };
+        count += 1;
+    }
+    std.mem.sort(Painted, room[0..count], {}, Painted.goes_before);
+    return room[0..count];
+}
+
+test "letters from right to left are where the view says" {
+    var stage: Stage = undefined;
+    // The same letters in the first and in the last line, and only the view knows their order.
+    try stage.open("a.txt", "ab שלם cd\nx\nשלם ab\n");
+    defer stage.close();
+    const letter = stage.model.letter;
+    var room: [32]Painted = undefined;
+    // `a` and `b`, the three of the word from its last one, and `c` and `d`.
+    for ([_]f32{ 0, 1, 3, 4, 5, 7, 8 }, letters_painted(&stage, 0, &room)) |column, found| {
+        try std.testing.expectApproxEqAbs(column * letter, found.left, 0.35 * letter);
+    }
+    // A line that starts with one of them goes to the right side of the window.
+    const width: f32 = @floatFromInt(stage.model.view_settings().width);
+    for ([_]f32{ 6, 5, 3, 2, 1 }, letters_painted(&stage, 2, &room)) |column, found| {
+        try std.testing.expectApproxEqAbs(width - column * letter, found.left, 0.35 * letter + 1);
+    }
+    // To the right until the word, and inside of it to the left.
+    for ([_]f32{ 1, 2, 3, 5, 4, 3, 7 }) |column| {
+        try stage.press("right");
+        try std.testing.expectApproxEqAbs(column * letter, stage.caret_x().?, 1);
+    }
+    // A click over the first letter of the word, which is its last one from the left.
+    const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + 5.9 * letter, .y = 11 };
+    try stage.run(&.{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } });
+    try std.testing.expectEqual(3, stage.model.selected()[0].cursor);
+    // The cursor at the start of a line from right to left is still seen.
+    try stage.press("down");
+    try stage.press("down");
+    try stage.press("home");
+    try std.testing.expectApproxEqAbs(width - 2, stage.caret_x().?, 1);
+}
+
+test "letters from right to left with marks are where the view says" {
+    // Where each of the four letters ends in the text, with its marks.
+    const samples = [_]struct { []const u8, [4]u64 }{
+        .{ "كَتَبَتْ", .{ 4, 8, 12, 16 } },
+        .{ "שָׁלוֹם", .{ 6, 8, 12, 14 } },
+    };
+    for (samples) |sample| {
+        errdefer std.debug.print("in {s}\n", .{sample[0]});
+        // The same letter after it, which is at its left, and at the start of the next line.
+        var text: [128]u8 = undefined;
+        var stage: Stage = undefined;
+        try stage.open("a.txt", try std.fmt.bufPrint(&text, "{s}x\nx", .{sample[0]}));
+        defer stage.close();
+        const letter = stage.model.letter;
+        const width: f32 = @floatFromInt(stage.model.view_settings().width);
+        var room: [2][32]Painted = undefined;
+        const first = letters_painted(&stage, 0, &room[0])[0];
+        const alone = letters_painted(&stage, 1, &room[1])[0];
+        try std.testing.expectEqual(alone.picture, first.picture);
+        try std.testing.expectApproxEqAbs(width - 5 * letter + alone.left, first.left, 1.01);
+        // A click in the left half of a letter goes after it and its marks.
+        for (sample[1], 1..) |end, count| {
+            const x = width - (@as(f32, @floatFromInt(count)) - 0.1) * letter;
+            const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + x, .y = 11 };
+            try stage.run(&.{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } });
+            try std.testing.expectEqual(end, stage.model.selected()[0].cursor);
+            if (end == sample[0].len) break;
+            try std.testing.expectApproxEqAbs(width - @as(f32, @floatFromInt(count)) * letter, stage.caret_x().?, 0.51);
+        }
+    }
+}
+
+test "a selection from right to left is in two places" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "ab שלם cd\nx");
+    defer stage.close();
+    const letter = stage.model.letter;
+    // `b`, the blank and the first letter of the word.
+    _ = stage.model.run(c.BLK_DO_MOVE_TO, .{ .place = 1 });
+    _ = stage.model.run(c.BLK_DO_MOVE_TO, .{ .place = 5, .flags = c.BLK_HOW_SELECTING });
+    try stage.draw_again();
+    try expect_boxes(&stage, look.selection_color, letter, &.{ .{ 1, 2 }, .{ 5, 1 } });
+}
+
+/// The boxes of a colour, from the start of the text and in letters: where each one is, and its width.
+fn expect_boxes(stage: *const Stage, color: gpuzi.Color, letter: f32, wanted: []const [2]f32) !void {
+    var count: usize = 0;
+    for (stage.app.shown()) |shape| {
+        if (shape.kind == .letter or !std.meta.eql(shape.color, color)) continue;
+        if (count < wanted.len) {
+            try std.testing.expectApproxEqAbs(wanted[count][0] * letter, shape.bounds[0] - code_zig.gutter, 1);
+            try std.testing.expectApproxEqAbs(wanted[count][1] * letter, shape.bounds[2], 1);
+        }
+        count += 1;
+    }
+    try std.testing.expectEqual(wanted.len, count);
+}
+
+test "Vim over letters from right to left" {
+    var own: Project = undefined;
+    // The second row of the same line does not start where the line does.
+    const text = try repeated("ab שלם cd ", 13, "\n");
+    defer std.testing.allocator.free(text);
+    text["ab שלם cd".len] = '\n';
+    try open_with_vim(&own, &.{.{ "one.txt", text }});
+    defer own.close();
+    const stage = &own.stage;
+    const letter = stage.model.letter;
+    try expect_boxes(stage, look.caret_block_color, letter, &.{.{ 0, 1 }});
+    // Over the first letter of the word, which is the one at its right, and over the next one.
+    for ("lll") |key| try stage.write(&.{key});
+    try expect_boxes(stage, look.caret_block_color, letter, &.{.{ 5, 1 }});
+    try stage.write("l");
+    try expect_boxes(stage, look.caret_block_color, letter, &.{.{ 4, 1 }});
+    // What a search finds, in every row.
+    try stage.write(":");
+    try stage.write("set hlsearch");
+    try stage.press("enter");
+    try stage.write("/");
+    try stage.write("ל");
+    try stage.press("enter");
+    var found: u32 = 0;
+    for (stage.app.shown()) |shape| {
+        if (shape.kind == .letter) continue;
+        const is_match = std.meta.eql(shape.color, look.match_color) or std.meta.eql(shape.color, look.current_color);
+        if (!is_match) continue;
+        found += 1;
+        try std.testing.expectApproxEqAbs(letter, shape.bounds[2], 1);
+        // The one in the middle of its word, in the columns that repeat.
+        const column = (shape.bounds[0] - code_zig.gutter) / letter;
+        const row = @as(u32, @intFromFloat(shape.bounds[1])) / model_zig.row_height;
+        if (row < 2) try std.testing.expectApproxEqAbs(4, @mod(column, 10), 0.2);
+    }
+    try std.testing.expectEqual(13, found);
+}
+
+test "a search finds the first letter of the only line, from right to left" {
+    var own: Project = undefined;
+    try open_with_vim(&own, &.{.{ "one.txt", "שלם" }});
+    defer own.close();
+    const stage = &own.stage;
+    const letter = stage.model.letter;
+    const width: f32 = @floatFromInt(stage.model.view_settings().width);
+    try stage.write(":");
+    try stage.write("set hlsearch");
+    try stage.press("enter");
+    try stage.write("/");
+    try stage.write("ש");
+    try stage.press("enter");
+    try expect_boxes(stage, look.current_color, letter, &.{.{ width / letter - 1, 1 }});
+}
+
+test "a suggestion in letters from right to left" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "שלם ab\n\nab שלם cd\n");
+    defer stage.close();
+    try stage.start_guesses();
+    try stage.press("ctrl+shift+right");
+    try stage.write("דג");
+    try stage.wait();
+    const model = stage.model;
+    const shown = model.guess.show(model, 0).?;
+    var letters: u32 = 0;
+    for (shown.boxes[0..shown.boxes_count]) |box| {
+        if (box.text_bytes == 0) continue;
+        letters += 1;
+        try std.testing.expectEqual(c.BLK_BOX_TEXT_FROM_RIGHT, box.kind);
+        // Its two letters are painted inside of its box.
+        const row = @as(u32, @intCast(box.top)) / model_zig.row_height;
+        var room: [64]Painted = undefined;
+        var inside: u32 = 0;
+        for (letters_painted(&stage, row, &room)) |one| {
+            const left = one.left - @as(f32, @floatFromInt(box.left));
+            if (left > -0.5 * model.letter and left < 2 * model.letter) inside += 1;
+        }
+        try std.testing.expect(inside >= 2);
+    }
+    try std.testing.expect(letters > 0);
+    try stage.press("tab");
+    try stage.press("tab");
+    try expect_text(model, "דג ab\n\nab דג cd\n");
+}
+
+test "a bracket from right to left shows its other side, and a word in Arabic is joined" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "( )\nש(ש)ש\nبيت\nب ي ت\n");
+    defer stage.close();
+    var rooms: [4][16]Painted = undefined;
+    var rows: [4][]const Painted = undefined;
+    for (&rows, &rooms, 0..) |*row, *room, index| row.* = letters_painted(&stage, @intCast(index), room);
+    try std.testing.expectEqual(2, rows[0].len);
+    try std.testing.expectEqual(5, rows[1].len);
+    // From the left: a letter, the end of the bracket, a letter, and its start.
+    try std.testing.expect(!std.meta.eql(rows[0][0].picture, rows[0][1].picture));
+    try std.testing.expectEqual(rows[0][0].picture, rows[1][1].picture);
+    try std.testing.expectEqual(rows[0][1].picture, rows[1][3].picture);
+    // The same letters, together and apart.
+    try std.testing.expectEqual(rows[3].len, rows[2].len);
+    for (rows[2], rows[3]) |joined, alone| {
+        try std.testing.expect(!std.meta.eql(joined.picture, alone.picture));
     }
 }
 

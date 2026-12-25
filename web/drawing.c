@@ -45,6 +45,29 @@ uint32_t WEB_EXPORT(web_editor_letters)(
     return result == BLK_OK ? count : 0;
 }
 
+uint32_t WEB_EXPORT(web_editor_runs)(
+    web_editor *self, uint32_t row, uint32_t first, blk_row_run *runs, uint32_t runs_max) {
+    uint32_t count = 0;
+    uint32_t turns = 0;
+    blk_result result;
+    do {
+        result = blk_view_runs(self->view, row, first, runs, runs_max, &count);
+    } while (web_widths_given(self, result, &turns));
+    return result == BLK_OK ? count : 0;
+}
+
+uint32_t WEB_EXPORT(web_editor_boxes)(web_editor *self, uint32_t row, uint32_t start, uint32_t end,
+    blk_row_box *boxes, uint32_t boxes_max) {
+    const blk_row_range range = {.start = start, .end = end};
+    uint32_t count = 0;
+    uint32_t turns = 0;
+    blk_result result;
+    do {
+        result = blk_view_boxes(self->view, row, range, boxes, boxes_max, &count);
+    } while (web_widths_given(self, result, &turns));
+    return result == BLK_OK ? count : 0;
+}
+
 const uint8_t *WEB_EXPORT(web_editor_type)(const web_editor *self, uint32_t type) {
     const uint8_t *name = NULL;
     uint64_t name_bytes = 0;

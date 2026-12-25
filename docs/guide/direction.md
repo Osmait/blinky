@@ -13,6 +13,8 @@ a longer one is ordered row by row. Without it nothing changes: every letter goe
 - In a line of code, a token that has some letter from right to left is apart from the others. So `["א", "ב"]` has its
   first text first, as in Monaco.
 
+In a web page the package does most of this: [In a web page](web.md) says how.
+
 ## What an app does
 
 A row that has letters from right to left has the flag `BLK_FRAME_ROW_IS_ORDERED`. The others are painted as
@@ -28,7 +30,8 @@ A row that has letters from right to left has the flag `BLK_FRAME_ROW_IS_ORDERED
 3. **Selections and decorations**: a range of letters may be in several places. `blk_view_boxes` gives them.
 4. **Cursor**: `blk_view_box_get` says where it is. A cursor as wide as a letter goes over the box of the letter, which is
    the one of `blk_view_boxes` for its bytes. `BLK_BOX_IS_FROM_RIGHT` says to which side the text goes there, for an app
-   that paints a small flag on its cursor.
+   that paints a small flag on its cursor. At the start of a line from right to left it is at the right side of the view, so
+   paint it before that side, or leave some pixels with `bar_width`.
 
 The width of a letter is asked alone (`BLK_VIEW_MEASURES_LETTERS`), and in Arabic a letter has other forms beside others.
 Give the width that the font has for it alone. If a part is narrower or wider when it is shaped, stretch it to the place
@@ -37,8 +40,10 @@ that it has, or leave the blank at its end: the next one has its own place.
 `stamp`, the mouse, the arrows and the wrapping need nothing. A click gives a place, and the left arrow goes to the left in a
 line from right to left. In a word of the other side it goes back in the text, as in Monaco.
 
-The boxes of a suggested edit (`blk_next_edit_show`) are still placed as if every letter went to the right. In a row with
-`BLK_FRAME_ROW_IS_ORDERED` they are not over its letters.
+The boxes of a suggested edit (`blk_next_edit_show`) are over the letters of these rows too, and in a line from right to left
+all of it is a mirror: the arrow points to the left, and what goes beside is at the left. A box of letters goes to one side.
+If it is to the left its kind is `BLK_BOX_TEXT_FROM_RIGHT` or `BLK_BOX_TEXT_OLD_FROM_RIGHT`, and the arrow is
+`BLK_BOX_ARROW_FROM_RIGHT`. Paint them as a run with an odd level.
 
 ```c
 #define BLK_UNSTABLE

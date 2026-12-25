@@ -66,7 +66,7 @@ static web_document *document_of(const char *text, const char *name, double room
 
 // 40 columns and 10 rows.
 static web_editor *editor_of(web_document *document) {
-    web_editor *self = web_editor_open(document);
+    web_editor *self = web_editor_open(document, 1);
     TEST_CHECK(self != NULL && number(0) == BLK_OK);
     blk_view_settings *look = web_editor_look(self);
     look->flags |= BLK_VIEW_MEASURES_LETTERS;
@@ -225,6 +225,36 @@ static void a_frame_has_what_is_seen(void) {
     const blk_view_box *box = web_editor_box(self, 11, 0);
     TEST_CHECK(box != NULL && box->left == 24U && box->top == 10U);
     TEST_CHECK(web_editor_box(self, 8, 0) == NULL); // Inside of a letter.
+    web_editor_close(self);
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
+// Three letters of Hebrew between two of ASCII: `a`, a blank, them, a blank and `b`.
+static void a_row_in_two_directions_has_runs(void) {
+    web_document *document = document_of("a \xD7\x90\xD7\x91\xD7\x92 b\n", "plaintext", 0);
+    web_editor *self = editor_of(document);
+    const blk_frame *frame = web_editor_frame(self);
+    TEST_CHECK(frame != NULL && (frame->rows[0].flags & BLK_FRAME_ROW_IS_ORDERED) != 0);
+    blk_row_run runs[4];
+    TEST_CHECK(web_editor_runs(self, 0, 0, runs, 4) == 3U);
+    TEST_CHECK(runs[1].range.start == 2U && runs[1].range.end == 8U && runs[1].level == 1U);
+    TEST_CHECK(runs[1].left == 16U && runs[1].right == 64U);
+    TEST_CHECK(web_editor_runs(self, 0, 1, runs, 1) == 3U && runs[0].level == 1U);
+    // From the first letter to the second one of Hebrew.
+    blk_row_box boxes[2];
+    TEST_CHECK(web_editor_boxes(self, 0, 0, 4, boxes, 2) == 2U);
+    TEST_CHECK(boxes[0].left == 0 && boxes[0].right == 16U);
+    TEST_CHECK(boxes[1].left == 48U && boxes[1].right == 64U);
+    TEST_CHECK(web_editor_runs(self, 9, 0, runs, 4) == 0);
+    web_editor_close(self);
+
+    // The page did not ask for it, so all the letters go to the right.
+    self = web_editor_open(document, 0);
+    TEST_CHECK(self != NULL);
+    frame = web_editor_frame(self);
+    TEST_CHECK(frame != NULL && (frame->rows[0].flags & BLK_FRAME_ROW_IS_ORDERED) == 0);
+    web_editor_look(self)->direction = BLK_DIRECTION_FROM_RIGHT;
+    TEST_CHECK(web_editor_look_set(self, 0) == BLK_INVALID);
     web_editor_close(self);
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
@@ -590,6 +620,7 @@ int main(void) {
         TEST_CASE(a_text_longer_than_its_room_fits),
         TEST_CASE(a_command_writes_a_whole_text),
         TEST_CASE(a_frame_has_what_is_seen),
+        TEST_CASE(a_row_in_two_directions_has_runs),
         TEST_CASE(rest_measures_what_nobody_saw),
         TEST_CASE(folds_survive_more_room),
         TEST_CASE(a_fold_without_its_lines_has_no_arrow),

@@ -8,7 +8,7 @@ experiment if nobody knows whether it can work.
 
 | Feature | For whom | What is here today | What it would change |
 | --- | --- | --- | --- |
-| **Text from right to left** | Arabic, Hebrew | **Done** on December 25, 2026: [ADR 0016](adr/0016-text-from-right-to-left.md), [`bidi.md`](budgets/bidi.md) and [the guide](guide/direction.md) | Nothing more in the core. The web package does not use it yet |
+| **Text from right to left** | Arabic, Hebrew | **Done** on December 25, 2026: [ADR 0016](adr/0016-text-from-right-to-left.md), [`bidi.md`](budgets/bidi.md) and [the guide](guide/direction.md) | Nothing more in the core. The package for the web has it with `bidi: true` |
 | **Editing together** | Several people in one file | **Done**: `modules/together`, with `docs/guide/together.md` and ADR 0018 | Edits of others that come late and out of order, undo of only one's own, and the cursors of the others. The network stays in the app |
 | **The rest of the AI suggestions of Monaco** | Changes proposed away from the cursor | **Done**: `docs/budgets/next-edit.md` | Nothing more. Whoever proposes stays in the app |
 | **Files larger than memory** | Logs of many GB | The whole text is in memory. The goals of the plan go up to 100 MiB | Text that comes in parts when it is needed, so reading may have to wait. Lines, search and colours count on having all of it |

@@ -184,7 +184,7 @@ static void text_skip(far_text *self, bk_edit_measure *measure, uint32_t scrolle
     }
 }
 
-bool bk_far_boxes_make(
+static bool far_make(
     bk_edit_boxes *self, bk_edit_measure *measure, const bk_far_boxes_question *question) {
     const bk_edit_look_question *edit = question->edit->edit;
     const bk_edit_screen *screen = question->edit->screen;
@@ -233,4 +233,24 @@ bool bk_far_boxes_make(
     shown.text.width_max = inside - moved;
     bk_edit_boxes_text(self, measure, &shown.text);
     return true;
+}
+
+bool bk_far_boxes_make(
+    bk_edit_boxes *self, bk_edit_measure *measure, const bk_far_boxes_question *question) {
+    const bk_reader *reader = question->edit->edit->reader;
+    const uint32_t first = self->count;
+    BK_ASSERT(measure->axis == 0);
+    BK_ASSERT(bk_projection_is_seen(measure->projection, (bk_line){question->line}));
+    if (measure->order != NULL && bk_edit_measure_is_from_right(measure, question->line)) {
+        bk_far_line lines[BK_FAR_LINES_MAX];
+        const uint32_t count = far_lines(measure, reader, question->line, lines);
+        uint32_t axis = question->edit->screen->width;
+        for (uint32_t index = 0; index < count; index += 1) {
+            if (lines[index].width > axis) axis = lines[index].width;
+        }
+        measure->axis = axis > 0 ? axis : 1U;
+    }
+    const bool is_made = far_make(self, measure, question);
+    bk_edit_boxes_turn(self, measure, first);
+    return is_made;
 }

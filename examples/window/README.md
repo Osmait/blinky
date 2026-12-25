@@ -88,6 +88,11 @@ and any other one would go in the same place, `ask` of `src/guess.zig`.
   is not ASCII has a place of its own, so what comes after it is where the view says, whatever its font is.
 - The app has no tables to split the letters of a text: `blk_view_letters` says where each one of a row starts and ends,
   also with hints and shown blanks.
+- Arabic and Hebrew go from right to left, and a line that starts with them is at the right side of the window. The view says
+  the order (`blk_view_runs`). A letter that changes beside others goes to the font with its whole word, against the side
+  where it starts, and any other one has a place of its own.
+- A text of gpuzi 0.4.0 has no direction: it looks for the one of its first strong letter. So each one of a run from right to
+  left starts with two marks that nobody sees, U+200F and U+202E, or a bracket alone would be painted to the wrong side.
 - `blk_editor_copied` says what is copied. The parts stay in the app, because the clipboard has only the text, and a text of
   more than 1 MiB is neither copied nor cut.
 - gpuzi scrolls, and the view is told which rows are on the screen.
@@ -99,4 +104,7 @@ and any other one would go in the same place, `ask` of `src/guess.zig`.
 - gpuzi 0.4.0 says nothing when a list is scrolled. The window knows it because another row comes under the mouse, so the
   lines that stay at the top may be late while somebody drags the bar.
 - Lines always wrap at the width of the window.
+- A letter takes one column or two, whatever its font says. So a word in Arabic may end before its place or after it, and the
+  cursor inside of it is where its columns are. What an input method writes in Arabic or Hebrew starts at the cursor and goes to
+  the right until it is in the text.
 - Every row of gpuzi has the same height, so no zone makes room for the new lines of a suggestion: they go over the rows below.

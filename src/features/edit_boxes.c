@@ -2,8 +2,11 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/bidi.h"
 #include "base/units.h"
+#include "base/utf8.h"
 #include "edit/rows.h"
+#include "features/edit_colours.h"
 #include "features/edit_lines.h"
 #include "features/edit_look.h"
 #include "features/edit_measure.h"
@@ -16,6 +19,7 @@
 #include "text/reader.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/row_order.h"
 #include "view/showing.h"
 #include "view/vertical.h"
 
@@ -65,6 +69,13 @@ void bk_edit_boxes_add(bk_edit_boxes *self, const bk_edit_box *box) {
     self->count += 1U;
 }
 
+static uint32_t boxes_least(uint32_t one, uint32_t other) {
+    const uint32_t less = one < other ? one : other;
+    BK_ASSERT(less <= one);
+    BK_ASSERT(less <= other);
+    return less;
+}
+
 // Letters that are measured
 // ------------------------------------------------------------------------
 
@@ -84,6 +95,17 @@ static uint64_t boxes_walk_to(boxes_walk *walk, uint32_t at) {
     walk->width += bk_edit_measure_text(walk->measure, part, walk->width);
     walk->at = at;
     return walk->width;
+}
+
+// Whether the letters may have another order than the one of the text.
+static bool text_is_ordered(const bk_edit_measure *measure, const bk_edit_text *text) {
+    BK_ASSERT(text->text.text != NULL || text->text.size == 0);
+    BK_ASSERT(measure->axis == 0 || measure->order != NULL);
+    if (measure->order == NULL) return false;
+    if (measure->axis > 0 || text->side == BK_EDIT_TEXT_FROM_RIGHT) return true;
+    if (bk_bidi_is_needed(text->text.text, text->text.size)) return true;
+    return text->side == BK_EDIT_TEXT_BY_RULES &&
+           bk_row_order_text_is_from_right(measure->order, text->text.text, text->text.size);
 }
 
 // From where the letters are painted to one of them.
@@ -115,10 +137,10 @@ static void text_box(
 }
 
 // Up to where the letters are whole before the end of the room.
-static uint32_t text_end(bk_edit_measure *measure, const bk_edit_text *text) {
+static uint32_t text_end(bk_edit_measure *measure, uint32_t width_max, const bk_edit_text *text) {
     boxes_walk walk = {.measure = measure, .text = text->text};
     BK_ASSERT(text->skip <= text->text.size);
-    if (text->width_max == UINT32_MAX) return text->text.size;
+    if (width_max == UINT32_MAX) return text->text.size;
     (void)boxes_walk_to(&walk, text->skip);
     while (walk.at < text->text.size) {
         const uint32_t before = walk.at;
@@ -126,15 +148,108 @@ static uint32_t text_end(bk_edit_measure *measure, const bk_edit_text *text) {
             &text->text.text[before], text->text.size - before);
         BK_ASSERT(bytes > 0);
         (void)boxes_walk_to(&walk, before + bytes);
-        if (text_pixels(text, &walk) > text->width_max) return before;
+        if (text_pixels(text, &walk) > width_max) return before;
     }
     return text->text.size;
 }
 
+// Letters that are together, as a box from the left of all of them.
+static bk_edit_box ordered_box(const bk_edit_measure *measure, const bk_edit_text *text,
+    const bk_row_order_box *own, bk_edit_box_kind kind) {
+    const uint32_t left = bk_pixels_of(own->left, measure->units);
+    const uint32_t right = bk_pixels_of(own->right, measure->units);
+    const uint32_t all = bk_pixels_of(measure->order->right, measure->units);
+    BK_ASSERT(left <= right);
+    BK_ASSERT(right <= all);
+    return (bk_edit_box){.top = text->top,
+        .left = text->left + (measure->axis > 0 ? all - right : left),
+        .width = right - left,
+        .height = text->height,
+        .kind = (uint32_t)kind};
+}
+
+// The letters of a run, but for its tabs.
+static void ordered_run(bk_edit_boxes *self, bk_edit_measure *measure, const bk_edit_text *text,
+    const bk_row_order_seen *run) {
+    const bool is_from_right = run->level % 2U == 1U;
+    bk_edit_box_kind kind = text->kind;
+    BK_ASSERT(kind == BK_EDIT_BOX_TEXT || kind == BK_EDIT_BOX_TEXT_OLD);
+    BK_ASSERT(run->range.start <= run->range.end);
+    if (is_from_right) {
+        kind = kind == BK_EDIT_BOX_TEXT ? BK_EDIT_BOX_TEXT_FROM_RIGHT
+                                        : BK_EDIT_BOX_TEXT_OLD_FROM_RIGHT;
+    }
+    uint32_t start = run->range.start;
+    for (uint32_t at = start; at <= run->range.end; at += 1) {
+        const bool is_tab = at < run->range.end && text->text.text[text->skip + at] == '\t';
+        if (at < run->range.end && !is_tab) continue;
+        if (start < at) {
+            const bk_row_order_box own = bk_row_order_around(
+                measure->order, start, at, &measure->is_rough);
+            bk_edit_box box = ordered_box(measure, text, &own, kind);
+            box.text = text->origin + text->skip + start;
+            box.text_bytes = at - start;
+            bk_edit_boxes_add(self, &box);
+        }
+        start = at + 1U;
+    }
+}
+
+// The letters in the order of the screen.
+static void text_ordered(bk_edit_boxes *self, bk_edit_measure *measure, const bk_edit_text *text) {
+    bk_row_order *order = measure->order;
+    const uint8_t *letters = text->text.text;
+    // From an axis, the end of a line may be at the left of everything. Nobody would see it.
+    const uint32_t room = measure->axis > text->left ? measure->axis - text->left : 0;
+    const uint32_t width_max = measure->axis > 0 ? boxes_least(text->width_max, room)
+                                                 : text->width_max;
+    uint32_t end = text_end(measure, width_max, text);
+    // As in a row, what does not fit is not there.
+    if (end > order->bytes_max) end = order->bytes_max;
+    while (end > 0 && end < text->text.size && bk_utf8_is_tail(letters[end])) end -= 1U;
+    if (end <= text->skip) return;
+    bool is_from_right = text->side == BK_EDIT_TEXT_FROM_RIGHT;
+    if (text->side == BK_EDIT_TEXT_BY_RULES) {
+        is_from_right = bk_row_order_text_is_from_right(order, letters, end);
+    }
+    const bk_row_order_text line = {.text = letters,
+        .bytes = end,
+        .skip = text->skip,
+        .skip_width = text->skip_width,
+        .colours = text->colours,
+        .colours_count = text->colours_count,
+        .origin = text->origin,
+        .is_from_right = is_from_right};
+    bk_row_order_open_text(order, &line, &measure->is_rough);
+    const uint32_t first = text->origin + text->skip;
+    for (uint32_t index = 0; index < text->own_count; index += 1) {
+        const bk_edit_span own = text->own[index];
+        if (own.end <= first || own.start >= text->origin + end) continue;
+        const uint32_t from = own.start > first ? own.start - first : 0;
+        const uint32_t to = boxes_least(own.end - first, end - text->skip);
+        bk_row_order_boxes walk = bk_row_order_boxes_of(order, from, to, &measure->is_rough);
+        bk_row_order_box part;
+        while (bk_row_order_boxes_next(order, &walk, &part)) {
+            const bk_edit_box box = ordered_box(measure, text, &part, text->own_kind);
+            bk_edit_boxes_add(self, &box);
+        }
+    }
+    for (uint32_t index = 0; index < order->runs_count; index += 1) {
+        const bk_row_order_seen run = bk_row_order_run_seen(order, index);
+        ordered_run(self, measure, text, &run);
+    }
+    BK_ASSERT(end <= text->text.size);
+    BK_ASSERT(order->runs_count > 0);
+}
+
 void bk_edit_boxes_text(bk_edit_boxes *self, bk_edit_measure *measure, const bk_edit_text *text) {
-    const uint32_t end = text_end(measure, text);
-    BK_ASSERT(text->skip <= end);
     BK_ASSERT(text->height > 0);
+    if (text_is_ordered(measure, text)) {
+        text_ordered(self, measure, text);
+        return;
+    }
+    const uint32_t end = text_end(measure, text->width_max, text);
+    BK_ASSERT(text->skip <= end);
     boxes_walk behind = {.measure = measure, .text = text->text};
     for (uint32_t index = 0; index < text->own_count; index += 1) {
         const bk_edit_span own = text->own[index];
@@ -172,6 +287,20 @@ static bool screen_has(const bk_edit_screen *screen, uint64_t top, uint64_t bott
     return bottom > screen->top && top < screen->top + screen->height;
 }
 
+static void frame_add(bk_edit_boxes *self, const bk_edit_screen *screen, bk_edit_box_kind kind,
+    const bk_edit_stretch *frame) {
+    BK_ASSERT(frame->left <= frame->right);
+    BK_ASSERT(screen->height > 0);
+    if (frame->height == 0 || frame->left == frame->right) return;
+    if (!screen_has(screen, frame->top, frame->top + frame->height)) return;
+    const bk_edit_box box = {.top = frame->top,
+        .left = frame->left,
+        .width = frame->right - frame->left,
+        .height = frame->height,
+        .kind = (uint32_t)kind};
+    bk_edit_boxes_add(self, &box);
+}
+
 // A box for each row of the screen that a range touches.
 static void boxes_range_add(bk_edit_boxes *self, bk_edit_measure *measure,
     const bk_edit_boxes_question *question, bk_edit_word range, bk_edit_box_kind kind) {
@@ -199,16 +328,12 @@ static void boxes_range_add(bk_edit_boxes *self, bk_edit_measure *measure,
         const uint32_t row_last =
             bk_projection_place_of(measure->projection, end, BK_AFFINITY_LEFT).row;
         for (uint32_t row = row_first; row <= row_last; row += 1) {
-            const bk_edit_stretch part = bk_edit_measure_stretch(measure, row, start, end);
-            if (part.top >= question->screen->top + question->screen->height) return;
-            if (!screen_has(question->screen, part.top, part.top + part.height)) continue;
-            if (part.left == part.right) continue;
-            const bk_edit_box box = {.top = part.top,
-                .left = part.left,
-                .width = part.right - part.left,
-                .height = part.height,
-                .kind = (uint32_t)kind};
-            bk_edit_boxes_add(self, &box);
+            bk_edit_parts parts = bk_edit_measure_parts(measure, row, start, end);
+            if (parts.all.top >= question->screen->top + question->screen->height) return;
+            bk_edit_stretch part;
+            while (bk_edit_measure_next(measure, &parts, &part)) {
+                frame_add(self, question->screen, kind, &part);
+            }
         }
     }
 }
@@ -266,13 +391,6 @@ static uint32_t blanks_of(bk_name text) {
     while (bytes < text.size && (text.text[bytes] == ' ' || text.text[bytes] == '\t')) bytes += 1U;
     BK_ASSERT(bytes <= text.size);
     return bytes;
-}
-
-static uint32_t boxes_least(uint32_t one, uint32_t other) {
-    const uint32_t less = one < other ? one : other;
-    BK_ASSERT(less <= one);
-    BK_ASSERT(less <= other);
-    return less;
 }
 
 // How many letters of the start of each line are the same blanks: `getPrefixTrim`.
@@ -391,6 +509,26 @@ static uint64_t new_heights(bk_edit_measure *measure, const bk_edit_lines *lines
     return height;
 }
 
+// Some of the new letters, with the tokens that they have.
+static void new_text(bk_edit_boxes *self, bk_edit_measure *measure,
+    const bk_edit_boxes_question *question, bk_edit_text text) {
+    BK_ASSERT(text.kind == BK_EDIT_BOX_TEXT);
+    BK_ASSERT(text.colours_count == 0);
+    // A line may have another direction than the others, and what takes its place has the same.
+    const bool is_given = measure->order != NULL &&
+                          measure->order->rules.direction != BK_ROW_BY_TEXT;
+    if (is_given && text.side == BK_EDIT_TEXT_BY_RULES) {
+        text.side = measure->axis > 0 ? BK_EDIT_TEXT_FROM_RIGHT : BK_EDIT_TEXT_FROM_LEFT;
+    }
+    if (measure->order != NULL && question->colours != NULL && text.text.size > 0) {
+        const bk_edit_span found = bk_edit_colours_get(
+            question->colours, question->edit->lines, text.origin, text.origin + text.text.size);
+        text.colours = &question->colours->colours[found.start];
+        text.colours_count = found.end - found.start;
+    }
+    bk_edit_boxes_text(self, measure, &text);
+}
+
 // The letters of the new lines that are on the screen.
 static void new_lines(bk_edit_boxes *self, bk_edit_measure *measure, const new_place *place,
     const bk_edit_boxes_question *question) {
@@ -418,26 +556,71 @@ static void new_lines(bk_edit_boxes *self, bk_edit_measure *measure, const new_p
             .left = place->left,
             .height = height,
             .width_max = UINT32_MAX};
-        bk_edit_boxes_text(self, measure, &text);
+        new_text(self, measure, question, text);
     }
     BK_ASSERT(top >= place->top);
 }
 
-// Each way ----------------------------------------------------------------------------------------
+// From the right side -----------------------------------------------------------------------------
 
-static void frame_add(bk_edit_boxes *self, const bk_edit_screen *screen, bk_edit_box_kind kind,
-    const bk_edit_stretch *frame) {
-    BK_ASSERT(frame->left <= frame->right);
-    BK_ASSERT(screen->height > 0);
-    if (frame->height == 0 || frame->left == frame->right) return;
-    if (!screen_has(screen, frame->top, frame->top + frame->height)) return;
-    const bk_edit_box box = {.top = frame->top,
-        .left = frame->left,
-        .width = frame->right - frame->left,
-        .height = frame->height,
-        .kind = (uint32_t)kind};
-    bk_edit_boxes_add(self, &box);
+// Whether the first line that changes goes from right to left.
+static bool edit_is_from_right(bk_edit_measure *measure, const bk_edit_boxes_question *question) {
+    const bk_edit_lines *lines = question->edit->lines;
+    BK_ASSERT(measure->order != NULL);
+    BK_ASSERT(lines->old_count > 0 || lines->new_count > 0);
+    if (lines->old_count == 0) {
+        const bk_name line = bk_edit_lines_get(lines, 0);
+        return bk_row_order_text_is_from_right(measure->order, line.text, line.size);
+    }
+    const uint32_t first = bk_projection_line_seen(measure->projection, lines->first, false);
+    if (first >= lines->first + lines->old_count) return false;
+    return bk_edit_measure_is_from_right(measure, first);
 }
+
+// The screen as it is seen from the axis, if there is one: no old letter is after it.
+static bk_edit_screen axis_open(bk_edit_measure *measure, const bk_edit_boxes_question *question) {
+    const bk_edit_lines *lines = question->edit->lines;
+    bk_edit_screen screen = *question->screen;
+    BK_ASSERT(measure->axis == 0);
+    BK_ASSERT(screen.height > 0);
+    if (measure->order == NULL || !edit_is_from_right(measure, question)) return screen;
+    const uint32_t old = bk_edit_measure_widest(
+        measure, lines->first, lines->first + lines->old_count);
+    uint32_t axis = screen.width > 0 ? screen.width : 1U;
+    if (old > axis) axis = old;
+    measure->axis = axis;
+    const uint32_t right = screen.left + screen.width;
+    screen.left = axis > right ? axis - right : 0;
+    return screen;
+}
+
+void bk_edit_boxes_turn(bk_edit_boxes *self, bk_edit_measure *measure, uint32_t first) {
+    const uint32_t axis = measure->axis;
+    BK_ASSERT(first <= self->count);
+    BK_ASSERT(self->count <= self->max);
+    measure->axis = 0;
+    if (axis == 0) return;
+    for (uint32_t index = first; index < self->count; index += 1) {
+        bk_edit_box *box = &self->boxes[index];
+        // What is at the left of everything has no pixel. The letters were cut before it.
+        const uint32_t start = boxes_least(box->left, axis);
+        const uint32_t end = boxes_least(box->left + box->width, axis);
+        box->left = axis - end;
+        box->width = end - start;
+        if (box->kind == (uint32_t)BK_EDIT_BOX_ARROW) box->kind = BK_EDIT_BOX_ARROW_FROM_RIGHT;
+    }
+}
+
+// Where something starts that has to end before the axis: nobody can move the screen to what is at
+// the left of everything. The other side has no end.
+static uint32_t axis_fit(const bk_edit_measure *measure, uint32_t left, uint32_t width) {
+    BK_ASSERT(measure->axis == 0 || measure->order != NULL);
+    BK_ASSERT(width < UINT32_MAX / 2U);
+    if (measure->axis == 0 || left + width <= measure->axis) return left;
+    return measure->axis > width ? measure->axis - width : 0;
+}
+
+// Each way ----------------------------------------------------------------------------------------
 
 static void make_lines(
     bk_edit_boxes *self, bk_edit_measure *measure, const bk_edit_boxes_question *question) {
@@ -446,14 +629,13 @@ static void make_lines(
     if (!old_rows_find(measure, lines, &rows)) return;
     BK_ASSERT(lines->old_count > 0);
     const uint32_t prefix = prefix_of(question->edit, false);
-    const uint32_t start = bk_reader_line(question->edit->reader, (bk_line){rows.line_first}).start;
-    const uint32_t left =
-        bk_edit_measure_spot(measure, (bk_byte){start + prefix}, BK_AFFINITY_LEFT_OF_HINT).left;
-    const new_place place = {
-        .top = rows.bottom, .left = left, .skip = prefix, .heights = rows.height};
+    new_place place = {.top = rows.bottom, .skip = prefix, .heights = rows.height};
     const uint32_t old = bk_edit_measure_widest(
         measure, lines->first, lines->first + lines->old_count);
     const uint32_t width = new_width(measure, &place, question);
+    const uint32_t left = axis_fit(
+        measure, bk_edit_measure_indent(measure, rows.line_first, prefix), width);
+    place.left = left;
     const uint32_t right = old > left + width ? old : left + width;
     const uint32_t height = (uint32_t)new_heights(measure, lines, rows.height);
     BK_ASSERT(rows.top < rows.bottom);
@@ -488,7 +670,9 @@ static uint32_t beside_old_width(bk_edit_measure *measure, const bk_edit_boxes_q
 bool bk_edit_boxes_fit(bk_edit_measure *measure, const bk_edit_boxes_question *question) {
     const new_place place = {.skip = 0};
     BK_ASSERT(question->edit->lines->new_count > 0 || question->edit->lines->old_count > 0);
+    (void)axis_open(measure, question);
     const uint32_t old = beside_old_width(measure, question);
+    measure->axis = 0;
     const uint32_t width = new_width(measure, &place, question);
     BK_ASSERT(question->screen->width <= question->screen->width_all);
     const uint64_t wanted = (uint64_t)old + width + SPACE_AFTER_OLD + SPACE_AFTER_NEW +
@@ -528,7 +712,7 @@ static void make_beside(
         .is_columns = true,
         .heights = rows.height};
     const uint32_t width = new_width(measure, &place, question);
-    place.left = beside_left(measure, question, width);
+    place.left = axis_fit(measure, beside_left(measure, question, width), width + SPACE_AFTER_NEW);
     const uint32_t old = (uint32_t)(rows.bottom - rows.top);
     const uint32_t height = (uint32_t)new_heights(measure, lines, rows.height);
     BK_ASSERT(old > 0 || height > 0);
@@ -550,9 +734,7 @@ static void make_deletion(
     old_rows rows = {.top = 0};
     if (!old_rows_find(measure, lines, &rows)) return;
     const uint32_t prefix = prefix_of(question->edit, true);
-    const uint32_t start = bk_reader_line(question->edit->reader, (bk_line){rows.line_first}).start;
-    const uint32_t left =
-        bk_edit_measure_spot(measure, (bk_byte){start + prefix}, BK_AFFINITY_LEFT_OF_HINT).left;
+    const uint32_t left = bk_edit_measure_indent(measure, rows.line_first, prefix);
     const uint32_t old = bk_edit_measure_widest(
         measure, lines->first, lines->first + lines->old_count);
     const uint32_t right = old > question->narrow ? old : question->narrow;
@@ -582,12 +764,16 @@ static void word_add(bk_edit_boxes *self, bk_edit_measure *measure,
     BK_ASSERT(word->text.end <= lines->text_bytes);
     boxes_walk walk = {.measure = measure, .text = text};
     const uint32_t width = bk_pixels_of(boxes_walk_to(&walk, text.size), measure->units);
+    // The first letter of the word may be at its other side.
+    uint32_t left = spot.left;
+    if (measure->order != NULL && word->start.at < word->end.at) {
+        left = bk_edit_measure_stretch(measure, spot.row, word->start, word->end).left;
+    }
+    left = axis_fit(measure, left, arrow + width);
     const bk_edit_stretch from = {
-        .top = top, .left = spot.left, .right = spot.left + arrow, .height = spot.height};
-    const bk_edit_stretch to = {.top = top,
-        .left = spot.left + arrow,
-        .right = spot.left + arrow + width,
-        .height = spot.height};
+        .top = top, .left = left, .right = left + arrow, .height = spot.height};
+    const bk_edit_stretch to = {
+        .top = top, .left = left + arrow, .right = left + arrow + width, .height = spot.height};
     frame_add(self, screen, BK_EDIT_BOX_ARROW, &from);
     frame_add(self, screen, BK_EDIT_BOX_NEW, &to);
     if (!screen_has(screen, top, top + spot.height) || text.size == 0) return;
@@ -598,7 +784,7 @@ static void word_add(bk_edit_boxes *self, bk_edit_measure *measure,
         .left = to.left,
         .height = spot.height,
         .width_max = UINT32_MAX};
-    bk_edit_boxes_text(self, measure, &letters);
+    new_text(self, measure, question, letters);
 }
 
 static void make_words(
@@ -625,6 +811,7 @@ static void make_insertion(
     self->room.place = edit->start;
     self->room.width = bk_pixels_of(boxes_walk_to(&walk, edit->text.size), measure->units);
     if (!screen_has(question->screen, spot.top, spot.top + spot.height)) return;
+    const bk_edit_gap gap = bk_edit_measure_gap(measure, edit->start, self->room.width);
     const bk_edit_text letters = {.text = edit->text,
         .origin = question->edit->lines->changes[0].start,
         .own = question->edit->lines->changes,
@@ -632,10 +819,11 @@ static void make_insertion(
         .kind = BK_EDIT_BOX_TEXT,
         .own_kind = BK_EDIT_BOX_NEW_LETTERS,
         .top = spot.top,
-        .left = spot.left,
+        .left = gap.left,
         .height = spot.height,
-        .width_max = UINT32_MAX};
-    bk_edit_boxes_text(self, measure, &letters);
+        .width_max = gap.width,
+        .side = gap.is_from_right ? BK_EDIT_TEXT_FROM_RIGHT : BK_EDIT_TEXT_FROM_LEFT};
+    new_text(self, measure, question, letters);
 }
 
 // Around the rows that come in, without the empty ones at both ends, nor their indentation.
@@ -671,6 +859,49 @@ static void rows_frame(bk_edit_boxes *self, bk_edit_measure *measure, const new_
         .right = right,
         .height = (end - first) * place->heights};
     frame_add(self, question->screen, BK_EDIT_BOX_NEW, &frame);
+}
+
+// The same in a row of two directions, where what goes in may move any letter: all of it is painted
+// again.
+static void rows_first_whole(
+    bk_edit_boxes *self, bk_edit_measure *measure, const bk_edit_boxes_question *question) {
+    const bk_edit_lines *lines = question->edit->lines;
+    const bk_byte start = question->edit->pieces[0].edit.start;
+    const uint32_t row =
+        bk_projection_place_of(measure->projection, start, BK_AFFINITY_LEFT_OF_HINT).row;
+    uint32_t skip = 0;
+    const bk_edit_stretch cover = bk_edit_measure_row(measure, row, &skip);
+    BK_ASSERT(cover.height > 0);
+    frame_add(self, question->screen, BK_EDIT_BOX_COVER, &cover);
+    if (!screen_has(question->screen, cover.top, cover.top + cover.height)) return;
+    boxes_walk walk = {.measure = measure, .text = bk_edit_lines_get(lines, 0)};
+    BK_ASSERT(skip <= walk.text.size);
+    const bk_edit_text text = {.text = walk.text,
+        .own = lines->changes,
+        .own_count = 1,
+        .kind = BK_EDIT_BOX_TEXT,
+        .own_kind = BK_EDIT_BOX_NEW_LETTERS,
+        .skip = skip,
+        .skip_width = boxes_walk_to(&walk, skip),
+        .top = cover.top,
+        .left = cover.left,
+        .height = cover.height,
+        .width_max = UINT32_MAX};
+    new_text(self, measure, question, text);
+}
+
+// Whether the row of a place, or the line that takes its place, has letters of both directions.
+static bool rows_first_is_ordered(
+    bk_edit_measure *measure, const bk_edit_boxes_question *question) {
+    const bk_name line = bk_edit_lines_get(question->edit->lines, 0);
+    BK_ASSERT(question->edit->count > 0);
+    BK_ASSERT(question->edit->lines->new_count > 0);
+    if (measure->order == NULL) return false;
+    if (measure->axis > 0 || bk_bidi_is_needed(line.text, line.size)) return true;
+    const bk_byte start = question->edit->pieces[0].edit.start;
+    const uint32_t row =
+        bk_projection_place_of(measure->projection, start, BK_AFFINITY_LEFT_OF_HINT).row;
+    return bk_edit_measure_parts(measure, row, start, start).is_ordered;
 }
 
 // The first of the new lines goes on in the row of the place, and what was after it goes with the
@@ -718,7 +949,11 @@ static void make_rows(
     self->room.line = is_before_all ? BK_INDEX_NONE : rows.line_last;
     self->room.height = (lines->new_count - lines->old_count) * rows.height;
     rows_frame(self, measure, &place, question);
-    if (lines->old_count == 1U) rows_first(self, measure, question);
+    if (lines->old_count == 1U && rows_first_is_ordered(measure, question)) {
+        rows_first_whole(self, measure, question);
+    } else if (lines->old_count == 1U) {
+        rows_first(self, measure, question);
+    }
     new_lines(self, measure, &place, question);
 }
 
@@ -726,12 +961,20 @@ void bk_edit_boxes_make(
     bk_edit_boxes *self, bk_edit_measure *measure, const bk_edit_boxes_question *question) {
     BK_ASSERT(question->edit->lines->old_count > 0 || question->edit->lines->new_count > 0);
     BK_ASSERT(question->look <= BK_EDIT_LOOK_BESIDE);
-    if (question->look == BK_EDIT_LOOK_INSERTION) make_insertion(self, measure, question);
-    if (question->look == BK_EDIT_LOOK_ROWS) make_rows(self, measure, question);
-    if (question->look == BK_EDIT_LOOK_DELETION) make_deletion(self, measure, question);
-    if (question->look == BK_EDIT_LOOK_WORDS) make_words(self, measure, question);
-    if (question->look == BK_EDIT_LOOK_LINES) make_lines(self, measure, question);
-    if (question->look == BK_EDIT_LOOK_BESIDE) make_beside(self, measure, question);
+    if (question->look == BK_EDIT_LOOK_INSERTION) {
+        make_insertion(self, measure, question); // In its row, whatever the side of the line is.
+        return;
+    }
+    const uint32_t first = self->count;
+    const bk_edit_screen screen = axis_open(measure, question);
+    bk_edit_boxes_question own = *question;
+    own.screen = &screen;
+    if (own.look == BK_EDIT_LOOK_ROWS) make_rows(self, measure, &own);
+    if (own.look == BK_EDIT_LOOK_DELETION) make_deletion(self, measure, &own);
+    if (own.look == BK_EDIT_LOOK_WORDS) make_words(self, measure, &own);
+    if (own.look == BK_EDIT_LOOK_LINES) make_lines(self, measure, &own);
+    if (own.look == BK_EDIT_LOOK_BESIDE) make_beside(self, measure, &own);
+    bk_edit_boxes_turn(self, measure, first);
 }
 
 void bk_edit_boxes_spot(bk_edit_boxes *self, bk_edit_measure *measure, bk_byte place,
