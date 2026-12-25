@@ -24,11 +24,22 @@ typedef struct bk_vim_seek {
 bk_vim_found bk_vim_seek_find(
     bk_vim_window *window, const bk_vim_seek *seek, bk_vim_match *match, bool *has_wrapped);
 
+/// Both ends of a match, as `searchit` leaves them: the first one is where it goes on from.
+typedef struct bk_vim_search_ends {
+    bk_vim_place place;
+    bk_vim_place other;
+} bk_vim_search_ends;
+
+/// With `by_end`, the first one is the last letter of the match, if it has any.
+bk_vim_search_ends bk_vim_search_ends_of(
+    const bk_vim_window *window, const bk_vim_match *match, bool by_end);
+
 /// How many are left of `count` after one that starts at a place. When the search is back at the
 /// first one, it does not go round the text again for nothing.
 uint32_t bk_vim_seek_left(uint32_t count, uint32_t left, uint32_t place, uint32_t *first);
 
-/// The one that `n` looks for. It goes in the history and in the register `"/`.
+/// The one that `n` looks for. It goes in the history and in the register `"/`. The offset of the
+/// last one stays, as after `:s` and `:g` of Vim.
 bool bk_vim_search_keep(bk_vim_window *window, bk_vim_text pattern, bool is_forward);
 
 /// `n`, `N`, `*` and `#`.

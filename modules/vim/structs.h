@@ -499,10 +499,17 @@ typedef struct bk_vim_pattern_groups {
     uint8_t end;     // `\ze`.
 } bk_vim_pattern_groups;
 
+/// Where the cursor goes from a match: `e+1` and the others.
+typedef struct bk_vim_search_offset {
+    int32_t moved;
+    bool is_line; // It counts lines. If not, letters.
+    bool is_end;  // From the last letter of the match, and not from the first one.
+} bk_vim_search_offset;
+
 typedef struct bk_vim_search {
     bk_vim_kept pattern;
-    bk_vim_kept offset;
-    bk_vim_kept typing; // The one of `'incsearch'`.
+    bk_vim_search_offset offset; // Of the last pattern: `n` goes on with it.
+    bk_vim_kept typing;          // The one of `'incsearch'`.
     bk_vim_kept sub_pattern;
     bk_vim_kept sub_replacement;
     bk_vim_kept sub_flags;

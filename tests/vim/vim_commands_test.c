@@ -327,12 +327,128 @@ static void sort_takes_out_only_whole_lines(void) {
     CHECK_ROWS(rows);
 }
 
+/// `/x/e` and the others, and then `n`, or an operator.
+static void a_search_goes_on_with_its_offset(void) {
+    static const commands_row rows[] = {
+        {"one abc two abc end", "/abc<CR>c//e<CR>X<Esc>", "one X two abc end", 4, ""},
+        {"abc abc abc abc", "/abc/e<CR>", "abc abc abc abc", 2, ""},
+        {"abc abc abc abc", "/abc/e<CR>n", "abc abc abc abc", 6, ""},
+        {"abc abc abc abc", "/abc/e<CR>nn", "abc abc abc abc", 10, ""},
+        {"abc abc abc abc", "/abc/e<CR>nnN", "abc abc abc abc", 6, ""},
+        {"abc abc abc abc", "/abc/e<CR>N", "abc abc abc abc", 14, ""},
+        {"abc abc abc abc", "$?abc?e<CR>", "abc abc abc abc", 10, ""},
+        {"abc abc abc abc", "$?abc?e<CR>n", "abc abc abc abc", 6, ""},
+        {"abc abc abc abc", "$?abc?e<CR>N", "abc abc abc abc", 14, ""},
+        {"abc abc abc abc", "/abc/s+1<CR>", "abc abc abc abc", 1, ""},
+        {"abc abc abc abc", "/abc/s+1<CR>n", "abc abc abc abc", 5, ""},
+        {"abc abc abc abc", "/abc/s+1<CR>N", "abc abc abc abc", 13, ""},
+        {"abc abc abc abc", "/abc/s-1<CR>n", "abc abc abc abc", 7, ""},
+        {"abc abc abc abc", "/abc/s-1<CR>nN", "abc abc abc abc", 3, ""},
+        {"abc abc abc abc", "/abc/e+1<CR>nn", "abc abc abc abc", 11, ""},
+        {"abc abc abc abc", "/abc/e-1<CR>nn", "abc abc abc abc", 9, ""},
+        {"abc abc abc abc", "/abc/e<CR>/<CR>", "abc abc abc abc", 6, ""},
+        {"abc abc abc abc", "/abc/e<CR>//<CR>", "abc abc abc abc", 4, ""},
+        {"abc abc abc abc", "/abc/e<CR>/abc<CR>", "abc abc abc abc", 4, ""},
+        {"abc abc abc abc", "/abc/e<CR>?<CR>", "abc abc abc abc", 14, ""},
+        {"abc abc abc abc", "/abc/e<CR>?\?<CR>", "abc abc abc abc", 0, ""},
+        {"abc abc abc abc", "/abc/e<CR>*n", "abc abc abc abc", 8, ""},
+        {"abc abc abc abc", "/abc/e<CR>#n", "abc abc abc abc", 8, ""},
+        {"abc abc abc abc", "/abc/e<CR>g*n", "abc abc abc abc", 8, ""},
+        {"abc abc abc abc", "/abc/e<CR>:s/abc/x/<CR>n", "x abc abc abc", 4, ""},
+        {"abc abc abc abc", "2/abc/e<CR>", "abc abc abc abc", 6, ""},
+        {"abc abc abc abc", "/abc/e<CR>2n", "abc abc abc abc", 10, ""},
+        {"abc abc abc abc", "/abc/e<CR>5n", "abc abc abc abc", 6, ""},
+        {"abc abc abc abc", "d/abc/e<CR>", " abc abc abc", 0, ""},
+        {"abc abc abc abc", "/abc<CR>d//e<CR>", "abc  abc abc", 4, ""},
+        {"abc abc abc abc", "/abc<CR>y//e<CR>P", "abc abcabc abc abc", 6, ""},
+        {"abc abc abc abc", "/abc/e<CR>dn", "ab abc abc", 2, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// `/x/+1`, and offsets that go over the ends of the lines.
+static void an_offset_may_be_in_lines(void) {
+    static const commands_row rows[] = {
+        {"abc abc abc abc", "/abc/e<CR>dN", "ab", 1, ""},
+        {"abc abc abc abc", "/abc/e<CR>vnd", "ab abc abc", 2, ""},
+        {"abc abc abc abc", "/abc/s+1<CR>dn", "abc abc abc", 1, ""},
+        {"abc abc abc abc", "/abc/e<CR>x..", "abbc abc abc", 2, ""},
+        {"abc abc abc abc", "/abc/e<CR>rXn.n.", "abX abX abX abc", 10, ""},
+        {"a\nb\n  c", "/b/+1<CR>x", "a\nb\n c", 4, ""},
+        {"a\nb\n  c\nb\n  d\n e", "/b/+1<CR>nx", "a\nb\n  c\nb\n d\n e", 10, ""},
+        {"a\nb\n  c\nb\n  d\n e", "/b/+1<CR>Nx", "a\nb\n c\nb\n  d\n e", 4, ""},
+        {"a\nb\n  c\nb\n  d\n e", "/b/1<CR>nx", "a\nb\n  c\nb\n d\n e", 10, ""},
+        {"a\nb\n  c\nb\n  d\n e", "/b/-1<CR>nx", "\nb\n  c\nb\n  d\n e", 0, ""},
+        {"a\nb\n  c\nb\n  d\n e", "/b/+<CR>nx", "a\nb\n  c\nb\n d\n e", 10, ""},
+        {"a\nb\n  c\nb\n  d\n e", "/b/-<CR>nx", "\nb\n  c\nb\n  d\n e", 0, ""},
+        {"a\nb\n  c\nb\n  d\n e", "d/b/+1<CR>", "b\n  d\n e", 0, ""},
+        {"a\nb\n  c\nb\n  d\n e", "/b/+9<CR>x", "a\nb\n  c\nb\n  d\ne", 14, ""},
+        {"a\nb\n  c\nb\n  d\n e", "/b/-9<CR>nx", "\nb\n  c\nb\n  d\n e", 0, ""},
+        {"a\nb\n  c\nb\n  d\n e", "G?b?-1<CR>nx", "\nb\n  c\nb\n  d\n e", 0, ""},
+        {"a\nb\n  c\nb\n  d\n e", "G?b?+1<CR>nx", "a\nb\n  c\nb\n d\n e", 10, ""},
+        {"ab\nab\nab", "/ab/e+1<CR>", "ab\nab\nab", 3, ""},
+        {"ab\nab\nab", "/ab/e+1<CR>n", "ab\nab\nab", 6, ""},
+        {"ab\nab\nab", "/ab/e+1<CR>nn", "ab\nab\nab", 7, ""},
+        {"ab\nab\nab", "/ab/s-1<CR>", "ab\nab\nab", 1, ""},
+        {"ab\nab\nab", "/ab/s-1<CR>n", "ab\nab\nab", 4, ""},
+        {"ab\nab\nab", "/ab/s-1<CR>nn", "ab\nab\nab", 0, ""},
+        {"ab\nab\nab", "/ab/e+2<CR>nn", "ab\nab\nab", 4, ""},
+        {"ab\nab\nab", "/ab/b+1<CR>n", "ab\nab\nab", 4, ""},
+        {"aéb aéb aéb", "/éb/e<CR>n", "aéb aéb aéb", 8, ""},
+        {"aéb aéb aéb", "/a/s+1<CR>n", "aéb aéb aéb", 6, ""},
+        {"aéb aéb aéb", "/a/s+2<CR>n", "aéb aéb aéb", 8, ""},
+        {"aéb aéb aéb", "/aé/e<CR>nN", "aéb aéb aéb", 1, ""},
+        {"a\nb\nc a\nb\nc", "/a\\nb/e<CR>n", "a\nb\nc a\nb\nc", 8, ""},
+        {"a\nb\nc a\nb\nc", "/a\\nb/e<CR>nN", "a\nb\nc a\nb\nc", 2, ""},
+        {"a\nb\nc a\nb\nc", "/a\\n/e<CR>n", "a\nb\nc a\nb\nc", 6, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// At the ends of the text, and after other commands.
+static void an_offset_stays_for_the_next_searches(void) {
+    static const commands_row rows[] = {
+        {"a b a b", "/\\ze b/e<CR>n", "a b a b", 1, ""},
+        {"a b a b", "/$/e<CR>n", "a b a b", 6, ""},
+        {"abc abc abc abc", "/abc;/abc/e<CR>", "abc abc abc abc", 0, "E486"},
+        {"abc abc abc abc", "/abc/e<CR>gnd", " abc abc abc", 0, ""},
+        {"abc abc abc abc", "/abc/z<CR>n", "abc abc abc abc", 8, ""},
+        {"abc abc abc abc", "/abc/e3x<CR>n", "abc abc abc abc", 9, ""},
+        {"abc abc abc abc", ":set nowrapscan<CR>/abc/e<CR>nnnn", "abc abc abc abc", 14, "E385"},
+        {"abc abc abc abc", ":set nowrapscan<CR>$/abc/e<CR>", "abc abc abc abc", 14, "E385"},
+        {"abc abc abc abc", ":set nowrapscan<CR>?abc?e<CR>", "abc abc abc abc", 0, "E385"},
+        {"abc abc abc abc", "/abc/e<CR>:let @/='b'<CR>n", "abc abc abc abc", 5, ""},
+        {"abc abc abc abc", "qa/abc/e<CR>rXq@a@a", "abX abX abX abc", 10, ""},
+        {"abc abc abc abc", "/abc/e<CR>:s/abc/x/<CR>n", "x abc abc abc", 4, ""},
+        {"abc abc abc abc", "/abc/e<CR>:g/abc/s//x/<CR>n", "x abc abc abc", 4, ""},
+        {"abc abc abc abc", "/abc/e<CR>:g/abc/normal 0<CR>n", "abc abc abc abc", 2, ""},
+        {"abc abc\nabc abc", "/abc/e<CR>:let @/='abc'<CR>n", "abc abc\nabc abc", 4, ""},
+        {"abc abc\nabc abc", "/abc/e<CR>:sort /abc/<CR>n", "abc abc\nabc abc", 2, ""},
+        {"abc abc\nabc abc", "/abc/e<CR>:noh<CR>n", "abc abc\nabc abc", 6, ""},
+        {"a\nb\nc a\nb\nc", "/a\\nb/e<CR>2n", "a\nb\nc a\nb\nc", 2, ""},
+        {"a\nb\nc a\nb\nc", "G$?a\\nb?e<CR>2n", "a\nb\nc a\nb\nc", 8, ""},
+        {"a\nb\nc a\nb\nc", "G$?a\\nb?e<CR>n", "a\nb\nc a\nb\nc", 2, ""},
+        {"abc abc abc abc", "$?abc?e<CR>2n", "abc abc abc abc", 2, ""},
+        {"abc", "/abc/e<CR>nn", "abc", 2, ""},
+        {"abc", "/abc/e+1<CR>nn", "abc", 2, ""},
+        {"abc abc", "/abc/e+9<CR>nn", "abc abc", 6, ""},
+        {"abc abc", "/abc/s-9<CR>nn", "abc abc", 0, ""},
+        {"abc abc", "$?abc?s-9<CR>nn", "abc abc", 0, ""},
+        {"abc abc", "$?abc?e+9<CR>nn", "abc abc", 6, ""},
+        {"abc abc", "d/abc/e+9<CR>", "", 0, ""},
+        {"abc abc", "$d?abc?e-1<CR>", "abc a", 4, ""},
+        {"abc abc", "$d?abc?b+1<CR>", "abc ac", 5, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
         TEST_CASE(only_one_line_break_is_the_end_of_the_text), TEST_CASE(an_option_has_limits),
         TEST_CASE(a_large_option_ends_nothing), TEST_CASE(ctrl_r_has_a_second_key),
         TEST_CASE(a_pattern_that_takes_too_long_changes_nothing),
-        TEST_CASE(sort_takes_out_only_whole_lines)};
+        TEST_CASE(sort_takes_out_only_whole_lines), TEST_CASE(a_search_goes_on_with_its_offset),
+        TEST_CASE(an_offset_may_be_in_lines), TEST_CASE(an_offset_stays_for_the_next_searches)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

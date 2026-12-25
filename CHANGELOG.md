@@ -557,6 +557,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   one ended the app.
 - `blk_vim_create` and `blk_vim_answer` answer `BLK_INVALID` if `reserved` is not zero, as the rest of the functions. The
   header says that `blk_vim_create` asks for memory twice.
+- In Vim, `n` and `N` go on with the offset of `/word/e`, `/word/s+1` and `/word/+1`, and a search with an offset
+  starts from the cursor moved the other way round. So `c//e` and Enter on a match changes that match, and it changed
+  up to the end of the next one. An offset in lines goes to the first column.
 
 ## 0.8: language servers
 

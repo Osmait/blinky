@@ -41,6 +41,7 @@ static bool ex_range_find(
         return false;
     }
     if (!bk_vim_search_keep(window, pattern, is_forward)) return false;
+    window->vim->search.offset = (bk_vim_search_offset){0};
     const bk_vim_text kept = bk_vim_kept_text(&search->pattern);
     if (!bk_vim_match_set(window, kept, BK_VIM_CASE_USUAL)) return false;
     bk_vim_seek seek = {.from = {.row = from},

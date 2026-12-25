@@ -188,7 +188,10 @@ static bool ex_notes_let(bk_vim_window *window, bk_vim_text argument) {
     rest = bk_vim_text_trim(bk_vim_text_part(rest, adds ? 2U : 1U, rest.size));
     bk_vim_text value = {0};
     if (!ex_notes_value(window, rest, &value)) return false;
-    if (name == '/') return bk_vim_search_keep(window, value, vim->search.is_forward);
+    if (name == '/') {
+        vim->search.offset = (bk_vim_search_offset){0};
+        return bk_vim_search_keep(window, value, vim->search.is_forward);
+    }
     if (!bk_vim_register_is_writable(name)) return false;
     if (adds) {
         const bk_vim_register_text old = ex_notes_register(vim, name);
