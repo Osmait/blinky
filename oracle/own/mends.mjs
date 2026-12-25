@@ -179,12 +179,32 @@ const NAMES = {
 	typescript: { aliases: ['tsx', 'typescriptreact', 'mts', 'cts'] },
 };
 
+// The marks of a comment that Monaco does not have, or has wrong. In `mips` and `vb` there is none for several lines.
+const ANGLE = { blockComment: ['<#--', '-->'] }, BRACKET = { blockComment: ['[#--', '--]'] };
+const COMMENTS = {
+	dockerfile: { lineComment: '#' },
+	// The ones that find out which tags a text has start with these.
+	freemarker2: ANGLE,
+	'freemarker2.tag-angle.interpolation-bracket': ANGLE,
+	'freemarker2.tag-angle.interpolation-dollar': ANGLE,
+	'freemarker2.tag-auto.interpolation-bracket': ANGLE,
+	'freemarker2.tag-auto.interpolation-dollar': ANGLE,
+	'freemarker2.tag-bracket.interpolation-bracket': BRACKET,
+	'freemarker2.tag-bracket.interpolation-dollar': BRACKET,
+	julia: { lineComment: '#', blockComment: ['#=', '=#'] },
+	liquid: { blockComment: ['{% comment %}', '{% endcomment %}'] },
+	mips: { blockComment: undefined },
+	tcl: { lineComment: '#' },
+	vb: { blockComment: undefined },
+};
+
 // Two languages may share one grammar, so each one gets its own.
 export function mend(grammar) {
-	const { name, about } = grammar, change = MENDS[name], names = NAMES[name];
-	if (!change && !names) { return grammar; }
+	const { name, about, conf } = grammar, change = MENDS[name], names = NAMES[name], comments = COMMENTS[name];
+	if (!change && !names && !comments) { return grammar; }
 	const mended = { ...grammar, language: structuredClone(grammar.language), isMended: true };
 	change?.(mended.language);
+	if (comments) { mended.conf = { ...conf, comments: { ...conf.comments, ...comments } }; }
 	if (names) {
 		const both = key => [...about[key] ?? [], ...names[key] ?? []];
 		mended.about = { ...about, aliases: both('aliases'), extensions: both('extensions'), filenames: both('filenames'),
