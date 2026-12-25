@@ -489,12 +489,7 @@ static bool finding_round_count(bk_finding *self) {
     bk_room *all = &self->counted;
     BK_ASSERT(self->is_counting);
     BK_ASSERT(self->shift == 0);
-    for (uint32_t index = 0; index < self->edits_count; index += 1) {
-        const blk_edit *edit = &self->edits[index];
-        all->trees += edit->end - edit->start > 1U ? 1U : 0U;
-    }
-    all->changes += self->edits_count;
-    all->records = all->changes;
+    bk_document_edits_count(self->editor->document, self->edits, self->edits_count, all);
     const bool fits = all->text_bytes <= (UINT32_MAX / 2U) - self->written_bytes;
     if (fits) all->text_bytes += self->written_bytes;
     all->more = self->rounds;

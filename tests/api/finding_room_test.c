@@ -16,6 +16,7 @@ static blk_piece piece(const char *text) {
 
 #define MATCH_LINE "value = value + 1;\n"
 #define ROUND_EDITS 100U
+#define NODE_BYTES 3584U // `BK_DOCUMENT_NODE_BYTES`.
 
 typedef struct room_world {
     app_memory memory;
@@ -121,6 +122,28 @@ static void one_reserve_is_enough(void) {
     TEST_CHECK(done > 0);
 }
 
+// What a match takes out is one piece, which needs no tree. So replacing all asks for a little more
+// than half a node for each match, and for less than twice what is enough (#260).
+static void it_asks_for_what_it_needs(void) {
+    static const uint32_t sizes[] = {2500, 4500, 6500};
+    for (uint32_t index = 0; index < sizeof(sizes) / sizeof(sizes[0]); index += 1) {
+        const uint32_t lines = sizes[index];
+        static room_world self;
+        room_open(&self, lines, 64, 0);
+        const blk_finding_state state = room_replace_all(&self);
+        TEST_CHECK(state.result == BLK_LIMIT_REACHED);
+        room_close(&self);
+        const uint64_t asked = state.missing_bytes;
+        TEST_CHECK(asked < 2U * (uint64_t)lines * NODE_BYTES * 6U / 10U);
+        room_open(&self, lines, asked / 2U, 0);
+        TEST_CHECK(room_replace_all(&self).result == BLK_LIMIT_REACHED);
+        room_close(&self);
+        room_open(&self, lines, asked, 0);
+        TEST_CHECK(room_replace_all(&self).result == BLK_OK);
+        room_close(&self);
+    }
+}
+
 // More memory does not help.
 static void more_edits_than_the_steps_of_undo(void) {
     static room_world self;
@@ -134,6 +157,7 @@ static void more_edits_than_the_steps_of_undo(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(one_reserve_is_enough),
+        TEST_CASE(it_asks_for_what_it_needs),
         TEST_CASE(more_edits_than_the_steps_of_undo),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

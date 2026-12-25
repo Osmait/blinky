@@ -174,8 +174,8 @@ static bk_tree_counts room_used(const bk_document *document) {
     BK_ASSERT(nodes->pending_first == BK_TREE_NONE);
     BK_ASSERT(document->dying.root == BK_TREE_NONE);
     BK_ASSERT(nodes->leaf_items <= (uint64_t)nodes->count_total * BK_TREE_NODE_ITEMS_MAX);
-    return (bk_tree_counts){
-        .items = nodes->leaf_items, .nodes = nodes->count_total - nodes->count_free};
+    const uint32_t used = nodes->count_total - nodes->count_free;
+    return (bk_tree_counts){.items = nodes->leaf_items, .nodes = used, .own = used};
 }
 
 // The trees of some records.
@@ -372,7 +372,7 @@ static bk_tree_counts room_counts(const room_search *search) {
     return counts;
 }
 
-// Free nodes to make all the trees again. With a snapshot, the ones that it reads are not used.
+// Free nodes to make all the trees again, if the text has some already.
 static uint64_t room_least(const room_search *search, const bk_tree_counts *text, bool is_shared) {
     const bk_document *document = search->document;
     const bk_room *room = search->room;
@@ -389,7 +389,7 @@ static uint64_t room_least(const room_search *search, const bk_tree_counts *text
     }
     counts.items += bk_append_blocks(document, room->text_bytes);
     const uint64_t again = room_again(counts.items, room->changes, room->trees);
-    if (is_shared) return again;
+    if (is_shared) return again > text->nodes ? again - text->nodes : 0;
     if (room->is_history) return least;
     return again > counts.nodes ? again - counts.nodes : 0;
 }
@@ -406,6 +406,15 @@ static uint64_t room_later(const room_search *search, const bk_tree_counts *text
     const uint64_t pieces = bk_append_blocks(search->document, room->text_bytes);
     BK_ASSERT(before.changes > 0);
     return one + room_grown(text, text->items + pieces, &before);
+}
+
+// The nodes that a snapshot reads, and that some changes have to copy: two paths each one.
+static uint64_t room_copied(const bk_tree_counts *text, uint32_t changes) {
+    BK_ASSERT(changes > 0);
+    BK_ASSERT(text->own <= text->nodes);
+    const uint64_t paths = 2U * (uint64_t)changes * room_height(text->items);
+    const uint32_t shared = text->nodes - text->own;
+    return paths < shared ? paths : shared;
 }
 
 // The most nodes that one change may have to find free.
@@ -452,14 +461,17 @@ static uint64_t room_nodes(const room_search *search, bool is_best) {
     // again. If no snapshot needs the old ones, they can be used too.
     const bk_tree_counts text = room_text(document);
     const bool is_shared = !is_best && bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE;
-    uint64_t least = room_least(search, &text, is_shared);
+    bk_tree_counts free = text;
+    if (is_shared) free.nodes = text.own;
+    uint64_t least = room_least(search, &free, is_shared);
     if (least < one) least = one;
     if (room->more > 0) {
-        const uint64_t later = room_later(search, &text, one);
+        const uint64_t later = room_later(search, &free, one);
         if (least < later) least = later;
     }
     if (simple < least) least = simple;
-    const uint64_t undo = room_undo_nodes(search, &text, is_best);
+    uint64_t undo = room_undo_nodes(search, &text, is_best);
+    if (undo > 0 && is_shared && room->more > 0) undo += room_copied(&text, changes);
     return undo > least ? undo : least;
 }
 

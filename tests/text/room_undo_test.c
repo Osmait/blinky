@@ -11,12 +11,15 @@
 #include "text/edit.h"
 #include "text/history.h"
 #include "text/reader.h"
+#include "text/snapshot.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define TEXT_BYTES_MAX 100000U
 #define EDITS_MAX 40U
+#define MORE_MAX 256U
 
 static uint32_t any(test_random *random, uint32_t end) {
     TEST_CHECK(end > 0);
@@ -140,10 +143,51 @@ static void a_key_that_is_refused_forgets_nothing(void) {
     for (uint32_t seed = 270; seed < 295; seed += 1) refused_key_forgets_nothing(seed);
 }
 
+// Next to a snapshot, an app asks for as many edits as there is room for, and does them. Each edit
+// copies what the snapshot reads, and still none is refused (#370).
+static void promise_next_to_a_snapshot(uint32_t seed) {
+    test_random random = {.state = seed};
+    app_memory memory = {.allocations = 0};
+    const uint32_t size = 10000U + any(&random, 40000);
+    bk_document *document = document_of(&memory, size, 2U * size, 20);
+    bk_snapshot *snapshot = NULL;
+    uint32_t edits = 0;
+    uint32_t more = MORE_MAX;
+    while (more > 0) {
+        if (snapshot == NULL) snapshot = bk_snapshot_take(document);
+        uint32_t end = size_of(document);
+        blk_edit edit = any_edit(&random, any(&random, end), end);
+        bk_edit_batch batch = {.edits = &edit, .count = 1, .continues = edits > 0};
+        bk_answer answer;
+        if (bk_document_edit_room(document, &batch, more, 8U * more, &answer) != BK_OK) {
+            more /= 2U;
+            continue;
+        }
+        for (uint32_t index = 0; index <= more; index += 1) {
+            TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+            batch.continues = true;
+            edits += 1;
+            end = size_of(document);
+            edit = any_edit(&random, any(&random, end), end);
+        }
+        bk_snapshot_release(snapshot);
+        snapshot = NULL;
+    }
+    TEST_CHECK(edits > 100);
+    if (snapshot != NULL) bk_snapshot_release(snapshot);
+    document_check(document);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+static void a_promise_next_to_a_snapshot_holds(void) {
+    for (uint32_t seed = 1; seed < 20; seed += 1) promise_next_to_a_snapshot(seed);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_step_that_was_written_is_undone),
         TEST_CASE(a_key_that_is_refused_forgets_nothing),
+        TEST_CASE(a_promise_next_to_a_snapshot_holds),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

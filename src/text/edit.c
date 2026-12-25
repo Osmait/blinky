@@ -498,17 +498,17 @@ static uint32_t trees_moved(const bk_document *document, trees_count trees) {
 }
 
 // Other edits of the batch do not cut the bytes that one takes out.
-static trees_count batch_trees(const bk_document *document, const bk_edit_batch *batch) {
-    BK_ASSERT(batch->edits != NULL || batch->count == 0);
+static trees_count edits_trees(const bk_document *document, const blk_edit *edits, uint32_t count) {
+    BK_ASSERT(edits != NULL || count == 0);
     bk_reader_near near = {.leaf = NULL};
     trees_count trees = {.now = 0};
-    for (uint32_t index = 0; index < batch->count; index += 1) {
-        const blk_edit *edit = &batch->edits[index];
+    for (uint32_t index = 0; index < count; index += 1) {
+        const blk_edit *edit = &edits[index];
         const uint32_t size = (uint32_t)(edit->end - edit->start);
         if (size <= 1U) continue;
         trees_add(&trees, bytes_are_piece(document, (uint32_t)edit->start, size, &near));
     }
-    BK_ASSERT(trees.most <= batch->count);
+    BK_ASSERT(trees.most <= count);
     return trees;
 }
 
@@ -554,7 +554,7 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
     uint32_t records = 0;
     for (uint32_t turn = 0; turn < 2U; turn += 1) {
         records = *count == 0 ? 0U : batch_records(document, batch, *count);
-        const trees_count trees = batch_trees(document, batch);
+        const trees_count trees = edits_trees(document, batch->edits, batch->count);
         const bool has_trees = trees.now + more.trees <= room->trees_moved;
         if (turn > 0 && records + more.changes <= room->records && has_trees) break;
         // More memory does not help, and the answer has no missing bytes.
@@ -582,6 +582,17 @@ bk_result bk_document_edit_room(bk_document *document, const bk_edit_batch *batc
     return result;
 }
 
+void bk_document_edits_count(
+    const bk_document *document, const blk_edit *edits, uint32_t count, bk_room *all) {
+    BK_ASSERT(!all->is_history);
+    BK_ASSERT(all->changes <= UINT32_MAX - count);
+    const trees_count trees = edits_trees(document, edits, count);
+    all->changes += count;
+    all->records += count;
+    all->trees += trees.now;
+    all->trees_moved += trees.most;
+}
+
 bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_answer *answer) {
     BK_ASSERT(all->changes > 0);
     BK_ASSERT(all->records <= all->changes);
@@ -592,7 +603,10 @@ bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_a
         return BK_LIMIT_REACHED;
     }
     document->edits_ready = 0;
-    const bk_result result = bk_room_make(document, all, answer);
+    bk_room room = *all;
+    room.trees_moved = trees_moved(
+        document, (trees_count){.now = all->trees, .most = all->trees_moved});
+    const bk_result result = bk_room_make(document, &room, answer);
     if (result == BK_OK) document->edits_ready = all->more + 1U;
     return result;
 }

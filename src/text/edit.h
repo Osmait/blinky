@@ -35,8 +35,13 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
 bk_result bk_document_edit_room(bk_document *document, const bk_edit_batch *batch,
     uint32_t more_edits, uint32_t more_bytes, bk_answer *answer);
 
+/// Adds to `all` some edits that go in later, without the text that they write. Their places are
+/// the ones of the text of now, from left to right.
+void bk_document_edits_count(
+    const bk_document *document, const blk_edit *edits, uint32_t count, bk_room *all);
+
 /// The same for many edits that go in later, in several commands that are undone together. `all`
-/// has what they are in all.
+/// has what they are in all: `bk_document_edits_count` counted each one.
 bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_answer *answer);
 
 /// The same for undo or redo, with what the other one needs after it.

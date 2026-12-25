@@ -103,6 +103,15 @@ static void a_count_goes_over_every_node(void) {
     TEST_CHECK(counts.items == 600);
     TEST_CHECK(counts.leaves < counts.nodes);
     TEST_CHECK(counts.nodes == nodes.count_total - nodes.count_free);
+    TEST_CHECK(counts.own == counts.nodes);
+
+    // Another version shares all of them, and a change makes its own copy of one path.
+    bk_tree_retain(&nodes, root);
+    TEST_CHECK(bk_tree_count(&nodes, root).own == 0);
+    (void)insert(&nodes, &root, 35, 1000000);
+    const bk_tree_counts after = bk_tree_count(&nodes, root);
+    TEST_CHECK(after.own >= bk_tree_node_at(&nodes, root)->level + 1U);
+    TEST_CHECK(after.own <= bk_tree_node_at(&nodes, root)->level + 2U);
 }
 
 static uint32_t first_leaf(const bk_tree_nodes *nodes, uint32_t root) {

@@ -72,6 +72,7 @@ typedef struct bk_tree_counts {
     uint32_t items;
     uint32_t leaves;
     uint32_t nodes; // With the leaves.
+    uint32_t own;   // The nodes that are only of this tree. A change writes in them, or frees them.
 } bk_tree_counts;
 
 /// Goes over all the nodes.

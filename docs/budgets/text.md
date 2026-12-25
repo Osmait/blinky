@@ -55,6 +55,10 @@ of more than `edits_max` edits there is one node more for each seven blocks in u
 first old step is forgotten for it. Without them, undo was one to three nodes short in 1 of each 20 random documents
 that were filled with single edits.
 
+Next to a snapshot a change copies the nodes that it reads, once: after that they are only of the text. So what a command
+needs is counted against the nodes that no other version has, and an app that asks for the room of some edits gets the
+copies too. The box of find replaces next to its own snapshot, and the first round pays most of them.
+
 **Only what takes out more than one piece needs a tree**, and a tree is a node of 3.5 KiB at least. What fits in one piece
 stays in its record. `edit.c` looks at the pieces of the text to count them, also for undo and redo, where it follows the
 records to know where each one is now. Making room moves text and splits a piece at the end of each block, so there is one

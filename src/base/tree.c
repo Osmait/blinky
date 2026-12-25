@@ -146,9 +146,12 @@ bk_tree_counts bk_tree_count(const bk_tree_nodes *nodes, uint32_t root) {
     uint32_t path[BK_TREE_HEIGHT_MAX];
     uint32_t at[BK_TREE_HEIGHT_MAX];
     uint32_t depth = 1;
+    // What is under a node that has several owners is of all of them.
+    uint32_t depth_own = bk_tree_node_at(nodes, root)->references == 1 ? 1U : 0U;
     path[0] = root;
     at[0] = 0;
     counts.nodes = 1;
+    counts.own = depth_own;
     while (depth > 0) {
         const bk_tree_node *node = bk_tree_node_at(nodes, path[depth - 1U]);
         BK_ASSERT(node->count > 0);
@@ -158,16 +161,22 @@ bk_tree_counts bk_tree_count(const bk_tree_nodes *nodes, uint32_t root) {
         }
         if (node->level == 0 || at[depth - 1U] == node->count) {
             depth -= 1;
+            if (depth_own > depth) depth_own = depth;
             continue;
         }
         BK_ASSERT(depth < BK_TREE_HEIGHT_MAX);
         path[depth] = node->slots[at[depth - 1U]];
         at[depth - 1U] += 1;
         at[depth] = 0;
+        if (depth_own == depth && bk_tree_node_at(nodes, path[depth])->references == 1) {
+            depth_own += 1;
+            counts.own += 1;
+        }
         depth += 1;
         counts.nodes += 1;
     }
     BK_ASSERT(counts.leaves <= counts.nodes);
+    BK_ASSERT(counts.own <= counts.nodes);
     return counts;
 }
 
