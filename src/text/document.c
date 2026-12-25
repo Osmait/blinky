@@ -76,6 +76,15 @@ static bool limits_are_valid(const bk_document_limits *limits) {
     return limits->edits_max > 0 && limits->edits_max <= BK_EDITS_MAX;
 }
 
+// Whether a text may fit, without reading it: at most it has a mark, and each line break in two
+// bytes.
+static bool text_may_fit(const bk_document_options *options) {
+    BK_ASSERT(options->text != NULL || options->text_bytes == 0);
+    BK_ASSERT(options->limits.text_bytes_max <= UINT32_MAX);
+    if (options->text_bytes > SIZE_MAX) return false;
+    return options->text_bytes <= (options->limits.text_bytes_max * 2U) + sizeof(document_mark);
+}
+
 static bool plan_fits(const document_plan *plan, uint32_t blocks_old) {
     BK_ASSERT(plan->blocks > 0);
     BK_ASSERT(plan->block_log2 <= BK_BLOCK_LOG2_MAX);
@@ -150,7 +159,7 @@ static bk_result document_load(bk_document *document, const bk_document_options 
 bk_result bk_document_create(const bk_document_options *options, bk_document **created) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(created != NULL);
-    if (!limits_are_valid(&options->limits)) return BK_LIMIT_REACHED;
+    if (!limits_are_valid(&options->limits) || !text_may_fit(options)) return BK_LIMIT_REACHED;
     bk_document_limits own = options->limits;
     if (own.changes_max == 0) own.changes_max = own.edits_max;
     const bk_document_limits *limits = &own;

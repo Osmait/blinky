@@ -81,6 +81,9 @@ static void bad_questions(void) {
     const blk_edit odder = {.reserved = 1};
     question.edits = &odder;
     TEST_CHECK(blk_smaller_run(smaller, document, &question, &answer) == BLK_INVALID);
+    const blk_edit endless = {.text = (const uint8_t *)"a", .text_bytes = UINT64_C(1) << 32U};
+    question.edits = &endless;
+    TEST_CHECK(blk_smaller_run(smaller, document, &question, &answer) == BLK_INVALID);
     question.count = 0;
     question.reserved = 1;
     TEST_CHECK(blk_smaller_run(smaller, document, &question, &answer) == BLK_INVALID);

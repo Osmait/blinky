@@ -6,6 +6,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 - An anchor of a text of more than 2 GB could stay out of the text, after removing another one, the text where that one was,
   and then writing gigabytes before it.
+- `blk_document_create` answers `BLK_LIMIT_REACHED` for a text that cannot fit without reading it, and before it asks for
+  memory. A size out of any limit ended the app, and so did `blk_editor_create` without `allocate`: it is `BLK_INVALID`.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

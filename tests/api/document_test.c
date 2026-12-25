@@ -339,6 +339,30 @@ static void what_is_not_known_is_refused(void) {
     TEST_CHECK(blk_document_create(&options, &document) == BLK_OUT_OF_MEMORY);
 }
 
+// Nobody reads a text that cannot fit, and nobody asks for memory for it.
+static void a_text_that_cannot_fit_is_refused_at_once(void) {
+    app_memory memory = {.allocations = 0};
+    static const uint8_t pairs[] = "\xEF\xBB\xBF\r\n\r\n\r\n\r\n";
+    blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&memory),
+        .text = pairs,
+        .text_bytes_max = 4};
+    blk_document *document = NULL;
+    const uint64_t sizes[] = {
+        sizeof(pairs), UINT32_MAX, UINT64_C(1) << 32U, (UINT64_MAX / 4U) + 1U, UINT64_MAX};
+    for (uint32_t index = 0; index < sizeof(sizes) / sizeof(sizes[0]); index += 1) {
+        options.text_bytes = sizes[index];
+        TEST_CHECK(blk_document_create(&options, &document) == BLK_LIMIT_REACHED);
+        TEST_CHECK(document == NULL);
+        TEST_CHECK(memory.allocations == 0);
+    }
+    // The longest text that fits has a mark, and two bytes for each line break.
+    options.text_bytes = sizeof(pairs) - 1U;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    text_is(blk_document_text(document), "\n\n\n\n");
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 static void destroy_nothing(void) {
     (void)blk_document_destroy(NULL);
 }
@@ -407,6 +431,7 @@ int main(void) {
         TEST_CASE(undo_without_room_for_redo),
         TEST_CASE(it_says_if_an_edit_would_fit),
         TEST_CASE(what_is_not_known_is_refused),
+        TEST_CASE(a_text_that_cannot_fit_is_refused_at_once),
         TEST_CASE(the_largest_text),
         TEST_CASE(misuse_stops_the_program),
     };

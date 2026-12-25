@@ -200,6 +200,12 @@ static void wrong_options_are_invalid(void) {
     options.settings.size = 0;
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
     options = options_of(&self);
+    options.allocator.allocate = NULL;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
+    options = options_of(&self);
+    options.allocator.release = NULL;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
+    options = options_of(&self);
     self.memory.fails_at = self.memory.allocations + 1U;
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OUT_OF_MEMORY);
     TEST_CHECK(editor == NULL);

@@ -318,8 +318,9 @@ static bool limits_are_good(const blk_editor_options *options) {
 
 static bool options_are_good(const blk_editor_options *options) {
     BK_ASSERT(options != NULL);
+    BK_ASSERT(options->size > 0);
     if (options->document == NULL || !limits_are_good(options)) return false;
-    BK_ASSERT(options->allocator.allocate != NULL);
+    if (!bk_app_allocator_is_good(&options->allocator)) return false;
     return settings_are_good(&options->settings);
 }
 
