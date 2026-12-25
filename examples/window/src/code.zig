@@ -93,9 +93,8 @@ pub const Code = struct {
     }
 
     pub fn do(code: *Code, context: *Context, kind: u32, how: Model.How) void {
-        const content = code.data.model.document_info().content;
         _ = code.data.model.run(kind, how);
-        code.data.model.find.follow(code.data.model.document_info().content != content);
+        code.data.model.find.follow(code.data.model.is_edited);
         code.changed(context);
     }
 

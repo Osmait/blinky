@@ -206,6 +206,7 @@ else()
   target_link_libraries(api_growing_test PRIVATE blinky_grammars)
   blinky_test(api_sticky_test tests/api/sticky_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_scan_test tests/api/scan_test.c tests/text/app.c)
+  blinky_test(api_answer_test tests/api/answer_test.c tests/text/app.c)
   blinky_test(api_settings_test tests/api/settings_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_view_test tests/api/view_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_view_frame_test tests/api/view_frame_test.c tests/api/view_world.c

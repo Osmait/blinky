@@ -19,8 +19,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// STRUCT(name, last field, bytes in 64 bits) for each of them, or WITH_HOLE.
-#define BK_APP_STRUCTS(STRUCT, WITH_HOLE)                                                          \
+/// STRUCT(name, last field, bytes in 64 bits) for each of them, or WITH_HOLE, or GROWN with the
+/// last field of now too.
+#define BK_APP_STRUCTS(STRUCT, WITH_HOLE, GROWN)                                                   \
     STRUCT(document_options, reserved, 72)                                                         \
     STRUCT(document_info, reserved_bytes, 32)                                                      \
     STRUCT(command, tag, 24)                                                                       \
@@ -32,7 +33,7 @@
     WITH_HOLE(editor_settings, compare_context, 96)                                                \
     STRUCT(editor_options, settings, 104)                                                          \
     WITH_HOLE(find, is_matching_case, 40)                                                          \
-    STRUCT(editor_answer, reserved, 48)                                                            \
+    GROWN(editor_answer, reserved, 48, reserved_last)                                              \
     STRUCT(editor_command, texts, 88)                                                              \
     STRUCT(snippet, timezone, 168)                                                                 \
     STRUCT(snippet_state, choice_end, 40)                                                          \
@@ -97,4 +98,4 @@
     STRUCT(sticky_options, view, 40)
 
 // NOLINTNEXTLINE(bugprone-sizeof-expression): the last field of some is a pointer.
-BK_APP_STRUCTS(BK_APP_STRUCT, BK_APP_STRUCT_WITH_HOLE)
+BK_APP_STRUCTS(BK_APP_STRUCT, BK_APP_STRUCT_WITH_HOLE, BK_APP_STRUCT_GROWN)

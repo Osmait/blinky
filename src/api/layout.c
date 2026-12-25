@@ -190,6 +190,8 @@ static const layout_row layout_rows[] = {
     FIELD(blk_editor_answer, text_done, u32),
     FIELD(blk_editor_answer, transforms_left_out, u32),
     FIELD(blk_editor_answer, reserved, u32),
+    FIELD(blk_editor_answer, is_edited, u32),
+    FIELD(blk_editor_answer, reserved_last, u32),
     STRUCT(blk_find),
     FIELD(blk_find, size, u32),
     FIELD(blk_find, fields, u32),

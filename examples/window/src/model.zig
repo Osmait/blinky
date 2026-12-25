@@ -197,6 +197,8 @@ pub const Model = struct {
     /// How many lines stayed at the top the last time.
     sticky_count: u32 = 0,
     folds: ?*c.blk_folds = null,
+    /// By the last command that `run` ran.
+    is_edited: bool = false,
     /// How the selection grows from a word to all around it.
     growing: ?*c.blk_growing = null,
     find: Find = .{},
@@ -493,9 +495,11 @@ pub const Model = struct {
         // For this letter, or for the whole command.
         var has_waited = false;
         var has_grown = false;
+        model.is_edited = false;
         while (true) {
             var answer = sized(c.blk_editor_answer);
             const result = c.blk_editor_do(model.editor, &command, &answer);
+            if (answer.is_edited == 1) model.is_edited = true;
             if (answer.text_done > 0) {
                 command.text += answer.text_done;
                 command.text_bytes -= answer.text_done;

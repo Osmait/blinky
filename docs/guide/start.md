@@ -211,6 +211,9 @@ static void file_save(blk_document *document) {
 `info.content` is a number that says which text it is. An app keeps the one that it saved: while they are the same,
 nothing is left to save, also after undo.
 
+What an app does after each edit, as searching again or telling a server, is for a command whose `blk_editor_answer` has
+`is_edited`. It may have it without being `BLK_OK`: a text that was typed goes in letter by letter, until one does not fit.
+
 ## All together
 
 What was made last goes first. A view goes before its editor, and an editor before its document:

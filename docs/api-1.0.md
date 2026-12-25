@@ -89,7 +89,7 @@ It only adds, so it breaks nobody after 1.0. It is what the apps wrote again and
 | The loop around `blk_editor_do`: what is left after `text_done`, `BLK_DO_SEQUENCE_CONTINUE`, room, colours and widths | The four, each in its own way | A function that says which command goes next, from the command and its answer |
 | Making colours, brackets, indentation and folds again after `blk_document_reserve` | Three. atomis does not | **Done.** `blk_document_reserve` that lets them grow. Proved: without it, the lines after the old room have no colours, and `blk_document_colours_run` says that all is done |
 | The fold that starts in a line | The four. The web and the window forgot that `end_line` may be the same line | **Done.** `blk_folds_at_line(folds, line, &fold)` |
-| `content` before and after a command, to know if the text changed | Three | A field in `blk_editor_answer` |
+| `content` before and after a command, to know if the text changed | Three | **Done.** `is_edited` of `blk_editor_answer` |
 | Edits of the app through an editor, that keep its cursors | atomis, which pretends to be a formatter | A function for it |
 | Which limit is full, when `missing_bytes` is zero | Nobody can | A field in `blk_editor_answer` |
 | The settings that an object has now | Each app keeps a copy | **Done.** `blk_view_settings_get` and the same for the others |

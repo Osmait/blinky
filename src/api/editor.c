@@ -797,7 +797,17 @@ static blk_result editor_answer_check(const blk_editor_answer *answer) {
     return answer == NULL ? BLK_OK : bk_app_editor_answer_fits(answer);
 }
 
-static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *answer) {
+// The number of the text, to know after a call whether it is another one.
+static uint32_t content_of(const api_editor *self) {
+    const bk_document *document = self->editor.document;
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(document->content <= document->content_count);
+    return document->content;
+}
+
+// `content` is the one of before the call.
+static blk_result editor_answer_give(
+    const api_editor *self, uint32_t content, const bk_done *done, blk_editor_answer *answer) {
     BK_ASSERT(done != NULL);
     BK_ASSERT(done->result != BK_OK || done->answer.missing_bytes == 0);
     if (answer != NULL) {
@@ -811,6 +821,7 @@ static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *ans
             .is_showing_find_options = done->is_showing_find_options ? 1U : 0U,
             .text_done = done->text_done,
             .transforms_left_out = done->transforms_left_out,
+            .is_edited = content_of(self) != content ? 1U : 0U,
         };
         bk_app_editor_answer_write(answer, &own);
     }
@@ -931,13 +942,14 @@ blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections
     }
     bk_scroll_state before = {.place = 0};
     if (self->view != NULL) before = bk_api_view_before(self->view);
+    const uint32_t content = content_of(self);
     bk_done done = bk_editor_select(&self->editor, self->selections, count);
     if (self->view != NULL) bk_api_view_after(self->view, &before, &done);
     BK_ASSERT(done.cursors_left_out < count);
     // Selecting edits nothing: only the cursors change, unless a sequence waits.
     if (done.result != BK_BUSY) done.result = BK_OK;
     editor_tell(self, (event_told){.event = BK_COMPLETION_EVENT_OTHER}, &done);
-    return editor_answer_give(&done, answer);
+    return editor_answer_give(self, content, &done, answer);
 }
 
 blk_result blk_editor_growing_set(blk_editor *editor, blk_growing *growing, uint32_t flags) {
@@ -955,6 +967,7 @@ blk_result blk_editor_growing_set(blk_editor *editor, blk_growing *growing, uint
 }
 
 uint32_t blk_editor_growing_get(const blk_editor *editor) {
+    BK_ASSERT(editor != NULL);
     const bk_grow_options *options = &api_of_const(editor)->grow_options;
     const uint32_t flags = (options->has_lines ? BLK_GROW_LINES : 0U) |
                            (options->has_subwords ? BLK_GROW_SUBWORDS : 0U);
@@ -1118,6 +1131,7 @@ blk_result blk_editor_do(
         const bk_name text = {.text = own.text, .size = (uint32_t)own.text_bytes};
         bk_api_completion_type(self->completion, text);
     }
+    const uint32_t content = content_of(self);
     bk_done done;
     if (kind_is_apart(own.kind)) {
         const command_asked asked = {.kind = own.kind};
@@ -1130,7 +1144,7 @@ blk_result blk_editor_do(
     // Any number of cursors may be left out: a text has more matches than an editor has cursors.
     BK_ASSERT(self->editor.cursors.count <= self->cursors_max);
     editor_tell(self, told, &done);
-    return editor_answer_give(&done, answer);
+    return editor_answer_give(self, content, &done, answer);
 }
 
 blk_result blk_editor_typing_start(blk_editor *editor, blk_piece text) {
@@ -1179,9 +1193,10 @@ blk_result bk_api_editor_edits(
     if (self->editor.is_in_sequence) return BLK_BUSY;
     bk_document_group_close(self->editor.document);
     const command_asked asked = {.command = command};
+    const uint32_t content = content_of(self);
     const bk_done done = command_run(self, &asked);
     editor_tell(self, (event_told){.event = BK_COMPLETION_EVENT_OTHER}, &done);
-    return editor_answer_give(&done, answer);
+    return editor_answer_give(self, content, &done, answer);
 }
 
 // Snippets ---------------------------------------------------------------------------------------
@@ -1276,9 +1291,10 @@ blk_result blk_editor_snippet(
         .snippet = &insert,
         .is_without_tokens = flag(flags, BLK_SNIPPET_WITHOUT_TOKENS)};
     const command_asked asked = {.command = &inside};
+    const uint32_t content = content_of(self);
     const bk_done done = command_run(self, &asked);
     editor_tell(self, (event_told){.event = BK_COMPLETION_EVENT_OTHER}, &done);
-    return editor_answer_give(&done, answer);
+    return editor_answer_give(self, content, &done, answer);
 }
 
 blk_result blk_editor_snippet_state(blk_editor *editor, blk_snippet_state *state) {

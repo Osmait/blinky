@@ -821,6 +821,10 @@ typedef struct blk_editor_answer {
     // The transforms of a snippet whose text does not fit. The rest of the command was done.
     uint32_t transforms_left_out;
     uint32_t reserved; // Zero.
+    // 1 if the text is another one than before the call: `content` of `blk_document_info` changed.
+    // Also when it is not BLK_OK, as after a part of a text that was typed.
+    uint32_t is_edited;
+    uint32_t reserved_last; // Zero.
 } blk_editor_answer;
 
 // The selections, which have to be places of the text. `answer` may be NULL. BLK_BUSY, and nothing

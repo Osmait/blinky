@@ -261,9 +261,11 @@ static bool tokens_waited(web_editor *self, bool has_waited) {
 static blk_result command_run(web_editor *self, blk_editor_command rest) {
     bool has_waited = false;
     uint32_t turns = 0;
+    self->is_edited = false;
     for (;;) {
         self->answer = (blk_editor_answer){.size = sizeof(self->answer)};
         const blk_result result = blk_editor_do(self->editor, &rest, &self->answer);
+        self->is_edited = self->is_edited || self->answer.is_edited != 0;
         if (self->answer.text_done > 0) {
             rest.text += self->answer.text_done;
             rest.text_bytes -= self->answer.text_done;
@@ -285,16 +287,13 @@ static blk_result command_run(web_editor *self, blk_editor_command rest) {
 }
 
 blk_result WEB_EXPORT(web_editor_run)(web_editor *self) {
-    const uint32_t content = web_document_info(self->owner)->content;
     const blk_result result = command_run(self, self->command);
     // Before a key has to forget the oldest undo.
     if (self->answer.is_almost_full != 0 && self->owner->room_bytes < WEB_ROOM_AHEAD_MAX) {
         (void)web_document_grow(self->owner, 0);
     }
     if (self->is_finding) (void)blk_finding_moved(self->finding);
-    if (web_document_info(self->owner)->content != content) {
-        web_document_changed(self->owner, NULL);
-    }
+    if (self->is_edited) web_document_changed(self->owner, NULL);
     return result;
 }
 
