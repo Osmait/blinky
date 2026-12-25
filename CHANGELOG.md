@@ -90,6 +90,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   area in columns, and not in bytes.
 - In Vim, `r` and Enter over a block cuts each line once, and not once for each column. After `r` and Enter over letters,
   and after a `J` that has no line to join, the cursor is on a letter and not after the last one.
+- In Vim, a count larger than the sentences or the tags that there are is a mistake, and changes nothing: `9d)` and `d3it`
+  deleted what there was. `99999999dis` took some minutes, and now some milliseconds. A second `it` takes the tags too.
 - In Vim, `}`, `{`, `]]`, `[[`, `vip`, `)` and `(` take from 5 to 13 times less in a long text where nothing stops them.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,

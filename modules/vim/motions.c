@@ -230,8 +230,11 @@ bool bk_vim_find_sentence(
     BK_ASSERT(count > 0);
     bk_vim_walk walk = bk_vim_walk_open(window, *place, false);
     for (uint32_t left = count; left > 0; left -= 1) {
+        const bk_vim_place before = walk.at;
         const motions_sentence found = motions_sentence_step(&walk, is_forward, left == 1);
         if (found == SENTENCE_NONE) return false;
+        // At an end of the text. One time is right, and a count that is larger is a mistake.
+        if (left > 1 && bk_vim_place_is(before, walk.at)) return false;
         while (found == SENTENCE_FOUND && bk_vim_walk_is_blank(&walk)) {
             if (bk_vim_walk_on_letter(&walk) == BK_VIM_STEP_NONE) break;
         }

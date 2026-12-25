@@ -55,12 +55,11 @@ static bool model_find(
     const uint32_t low = *anchor < *cursor ? *anchor : *cursor;
     const uint32_t high = (*anchor < *cursor ? *cursor : *anchor) + 1U;
     const bool has_area = *anchor != *cursor;
-    const uint32_t place = *cursor;
     uint32_t pairs = 0;
     bool is_good = false;
     uint32_t start = 0;
     uint32_t end = 0;
-    for (uint32_t at = 0; at < count && !(pairs >= wanted && is_good); at += 1) {
+    for (uint32_t at = 0; at < count && !is_good; at += 1) {
         if (!tags[at].closes) continue;
         uint32_t open = at;
         while (open > 0) {
@@ -71,11 +70,18 @@ static bool model_find(
         if (open == 0) continue;
         open -= 1;
         for (uint32_t inside = open; inside < at; inside += 1) tags[inside].is_used = true;
-        if (tags[open].start > place || place >= tags[at].end) continue;
+        // It has all of the area, and starts before it.
+        if (tags[open].start > low || (has_area && tags[open].start == low)) continue;
+        if (low >= tags[at].end) continue;
         pairs += 1;
-        start = is_around ? tags[open].start : tags[open].end;
-        end = is_around ? tags[at].end : tags[at].start;
-        is_good = !has_area || start < low || end > high;
+        is_good = pairs >= wanted && (!has_area || tags[at].start >= high - 1U);
+        // The same text again: with its tags.
+        const bool is_empty = tags[open].end == tags[at].start;
+        const bool is_same = tags[open].end == low &&
+                             (is_empty ? !has_area : tags[at].start == high);
+        const bool has_tags = is_around || is_same;
+        start = has_tags ? tags[open].start : tags[open].end;
+        end = has_tags ? tags[at].end : tags[at].start;
     }
     if (!is_good) return false;
     *anchor = start;

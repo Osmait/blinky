@@ -189,10 +189,11 @@ static bool tags_pop(
 
 typedef struct tags_wanted {
     uint32_t place; // The pairs that have it are the ones that count.
-    uint32_t low;   // An area that there is already. The pair has to take more.
+    uint32_t low;   // An area that there is already. The pairs start before it.
     uint32_t high;
     uint32_t count;
     bool has_area;
+    bool is_visual;
     bool is_around;
 } tags_wanted;
 
@@ -203,19 +204,31 @@ typedef struct tags_found {
     bool is_good;
 } tags_found;
 
+/// Whether the area is what a pair has inside already. The place is on the end of the pair if there
+/// is nothing inside.
+static bool tags_is_all(const tags_wanted *wanted, const tags_tag *opens, const tags_tag *closes) {
+    BK_ASSERT(opens->end <= closes->start);
+    BK_ASSERT(wanted->low < wanted->high);
+    if (!wanted->is_visual || wanted->low != opens->end) return false;
+    if (opens->end == closes->start) return !wanted->has_area;
+    return wanted->high == closes->start;
+}
+
 static void tags_found_next(
     tags_found *found, const tags_wanted *wanted, const tags_tag *opens, const tags_tag *closes) {
     BK_ASSERT(opens->end <= closes->start);
     BK_ASSERT(wanted->count > 0);
-    found->start = wanted->is_around ? opens->start : opens->end;
-    found->end = wanted->is_around ? closes->end : closes->start;
+    // The second `it` over the same text takes the tags too.
+    const bool is_around = wanted->is_around || tags_is_all(wanted, opens, closes);
+    found->start = is_around ? opens->start : opens->end;
+    found->end = is_around ? closes->end : closes->start;
     found->count += 1;
-    // If the area is already all of it, the one around.
-    found->is_good = !wanted->has_area || found->start < wanted->low || found->end > wanted->high;
+    const bool has_area = !wanted->has_area || closes->start + 1U >= wanted->high;
+    found->is_good = has_area && found->count >= wanted->count;
 }
 
 /// The pairs around a place come from the smallest one, for a pair ends after the ones inside of
-/// it. If there are not as many as `wanted` says, it is the last one.
+/// it. If there are not as many as `wanted` says, there is none.
 static void tags_find(const bk_vim_window *window, const tags_wanted *wanted, tags_found *found) {
     tags_reader reader = tags_reader_open(window);
     tags_stack stack = {.scratch = &window->vim->scratch, .names = reader};
@@ -240,10 +253,11 @@ static void tags_find(const bk_vim_window *window, const tags_wanted *wanted, ta
         }
         if (!tags_pop(&stack, &reader, &tag, &opens.start)) continue;
         if (opens.start > wanted->place || wanted->place >= tag.end) continue;
+        if (wanted->has_area && opens.start == wanted->low) continue;
         const bool is_read = tags_read(&stack.names, opens.start, &opens);
         BK_ASSERT(is_read);
         tags_found_next(found, wanted, &opens, &tag);
-        if (found->count >= wanted->count && found->is_good) return;
+        if (found->is_good) return;
     }
 }
 
@@ -251,11 +265,12 @@ bool bk_vim_object_tag(bk_vim_object *object) {
     const bk_vim_window *window = object->window;
     const uint32_t cursor = bk_vim_byte_of(window, object->cursor);
     const uint32_t other = object->is_visual ? bk_vim_byte_of(window, object->other) : cursor;
-    const tags_wanted wanted = {.place = cursor,
+    const tags_wanted wanted = {.place = other < cursor ? other : cursor,
         .low = other < cursor ? other : cursor,
         .high = (other < cursor ? cursor : other) + 1U,
         .count = object->count,
         .has_area = other != cursor,
+        .is_visual = object->is_visual,
         .is_around = object->is_around};
     BK_ASSERT(object->count > 0);
     tags_found found = {0};

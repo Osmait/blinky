@@ -162,11 +162,26 @@ static void texts_first_blank(const bk_vim_object *object, bk_vim_place *place) 
     BK_ASSERT(place->row <= bk_vim_row_last(object->window));
 }
 
+/// How many turns there are still to do. There are two kinds of turn, one after the other, so if
+/// the cursor is where it was two turns before, all the others are the same: only the last ones
+/// count.
+static uint32_t texts_turns(const bk_vim_object *object, bk_vim_place before, uint32_t left) {
+    BK_ASSERT(object->window != NULL);
+    BK_ASSERT(left > 0);
+    if (!bk_vim_place_is(before, object->cursor)) return left;
+    return left % 2U == 0 ? 2U : 1U;
+}
+
 /// `findsent_forward`. The blanks between two sentences count as one.
 static void texts_sentences_on(bk_vim_object *object, uint32_t count, bool is_at_start) {
     BK_ASSERT(object->window != NULL);
     bool at_start = is_at_start;
+    bk_vim_place before = {.row = BK_VIM_NOWHERE};
     for (uint32_t left = count; left > 0; left -= 1) {
+        if (at_start) {
+            left = texts_turns(object, before, left);
+            before = object->cursor;
+        }
         object->cursor = texts_sentence(object, object->cursor, true);
         if (at_start) texts_first_blank(object, &object->cursor);
         if (left == 1 || at_start) (void)texts_step(object, &object->cursor, false);
@@ -199,7 +214,12 @@ static void texts_sentence_extend_back(
             object->cursor = texts_sentence(object, object->cursor, true);
         }
     }
+    bk_vim_place before = {.row = BK_VIM_NOWHERE};
     for (uint32_t left = object->count * (object->is_around ? 2U : 1U); left > 0; left -= 1) {
+        if (at_start) {
+            left = texts_turns(object, before, left);
+            before = object->cursor;
+        }
         if (at_start) texts_first_blank(object, &object->cursor);
         const bool is_blank = texts_is_blank_at(object, object->cursor);
         if (!at_start || (!object->is_around && !is_blank)) {
