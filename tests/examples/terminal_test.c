@@ -178,6 +178,32 @@ static void a_resize_draws_without_a_key(void) {
     TEST_CHECK(WIFEXITED(status));
 }
 
+// A small window cuts what the terminal has. If it is as before when the program looks, it was cut
+// all the same.
+static void two_sizes_at_once_draw_every_row(void) {
+    terminal_open();
+    shown_settle();
+    int status = 0;
+    TEST_CHECK(kill(self.process, SIGSTOP) == 0);
+    TEST_CHECK(waitpid(self.process, &status, WUNTRACED) == self.process);
+    shown_forget();
+    size_set(10, 30);
+    size_set(30, 100);
+    TEST_CHECK(kill(self.process, SIGCONT) == 0);
+    TEST_CHECK(shows("\x1b[2;1H"));
+    TEST_CHECK(shows("\x1b[29;1H"));
+    shown_settle();
+    // And a key writes only its row again.
+    shown_forget();
+    TEST_CHECK(write(self.master, "x", 1) == 1);
+    TEST_CHECK(shows("xone"));
+    shown_settle();
+    TEST_CHECK(strstr(self.shown, "\x1b[29;1H") == NULL);
+    TEST_CHECK(write(self.master, "\x11\x11", 2) == 2);
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+}
+
 // The colour is said once for the letters that have it, and again where another one starts.
 static void letters_of_a_colour_go_together(void) {
     terminal_open();
@@ -298,6 +324,7 @@ int main(int count, char **arguments) {
     static const test_case cases[] = {
         TEST_CASE(quitting_leaves_the_terminal),
         TEST_CASE(a_resize_draws_without_a_key),
+        TEST_CASE(two_sizes_at_once_draw_every_row),
         TEST_CASE(letters_of_a_colour_go_together),
         TEST_CASE(a_letter_of_several_bytes_does_not_wait),
         TEST_CASE(vim_shows_its_mode),

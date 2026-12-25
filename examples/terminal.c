@@ -3172,7 +3172,10 @@ static void app_close(app *self) {
 // edit, and the lines that nobody saw. Whether there is something new to draw.
 static bool rest(app *self) {
     while (!keys_wait(0)) {
-        if (resized_read()) return true;
+        if (resized_read()) {
+            shown_forget(self); // Also with the size of before: it may have been another one.
+            return true;
+        }
         if (server_listen(self) || proposals_tick(self) || vim_tick(self)) return true;
         if (self->is_late) return true;
         if (self->find.is_busy || self->find.is_stale) {
