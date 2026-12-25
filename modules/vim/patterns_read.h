@@ -34,6 +34,7 @@ typedef struct bk_vim_level {
     uint32_t group;         // Where it starts in what is written.
     uint32_t part;          // The same of the last concat: what an "and" ends.
     uint32_t groups_before; // How many of JavaScript there were.
+    uint32_t groups_part;   // The same where `part` starts.
     uint32_t number;        // The one of Vim, or zero.
     bool takes_some;        // The atoms of the last concat cannot all be of no letters.
     bool may_take_none;     // One of the branches before may.

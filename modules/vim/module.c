@@ -72,9 +72,10 @@ static bool module_limits_are_good(const blk_vim_options *limits) {
         if (tables[index] > ITEMS_MAX) return false;
     }
     BK_ASSERT(limits->keys_max > 0);
-    // A message, a line of `:` and a few lines of text have to fit.
+    // A message, a line of `:` and a few lines of text have to fit. In an insert, the letter of
+    // `r`.
     return limits->work_bytes_max >= WORK_BYTES_MIN && limits->event_bytes_max >= 1024U &&
-           limits->history_bytes_max >= 2048U;
+           limits->history_bytes_max >= 2048U && limits->insert_bytes_max >= 16U;
 }
 
 static bk_vim_kept module_kept(bk_arena *arena, uint32_t room) {

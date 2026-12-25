@@ -15,6 +15,15 @@ Versions 0.x may break the API. Each one says how to move to it.
   letter of the cursor. Monaco does both.
 - Web: `tabSize` is of the document, as in Monaco, and changing it in one editor changes it in the others. Each one had its
   own, but the guides and the folds of all had the last one.
+- Vim: a `\zs` or a `\ze` inside of `\@<=`, `\@=`, `\@<!` or `\@!`, or before a `\&`, cuts nothing. A match could start
+  before the place where it was looked for, and then `blk_vim_matches`, `:s///g` and `:s///n` did not end, or an assertion stopped
+  the app.
+- Vim: `insert_bytes_max` is 16 at least. With less than 4, `r` with a letter of several bytes stopped the app.
+- Vim: a block that the app gives with `\r\n` as ends of line had two blanks more in each line when it was put.
+- LSP: the answer to a request that was cancelled says nothing also if the server writes its number as a text. It came as
+  `BLK_LSP_SKIPPED`.
+- LSP: if a cell of `blk_lsp_notebook_changed` or `blk_lsp_notebook_open` is refused, the ones before it that were coming
+  back stay as they were, and no `number` of `cells` is written.
 - Vim: `%`, and `:sort`, `:g` and `:v` without a range, leave out the empty line after the last line break, as Vim does with
   a file. `:sort` put an empty line at the start, `:%s/^/# /` wrote one more `# `, and `:g/^$/d`, `:%j` and `:%s/\n/,/` took
   the last line break away. For the lines of before, write `:1,$sort`.

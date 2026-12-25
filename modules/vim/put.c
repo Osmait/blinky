@@ -372,7 +372,7 @@ static void put_block(put_work *work) {
     uint32_t end_column = 0;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     BK_ASSERT(work->lines > 0);
-    for (uint32_t index = 0; index < work->lines; index += 1) {
+    for (uint32_t index = 0; index < work->lines && !window->vim->scratch.is_full; index += 1) {
         const uint32_t row = work->at.row + index;
         const bool is_new = row > row_last;
         const bk_vim_text line = is_new ? (bk_vim_text){0} : bk_vim_line(window, row);
@@ -458,17 +458,18 @@ static bool put_end(put_work *work) {
 }
 
 /// How wide a block is. The one that comes from the app does not say it, and then it is as wide as
-/// its widest line.
-static uint32_t put_width(const bk_vim_window *window, const bk_vim_register_text *text) {
+/// its widest line. `lines` is its text with one byte for each line break.
+static uint32_t put_width(
+    const bk_vim_window *window, const bk_vim_register_text *text, bk_vim_text lines) {
     if (text->kind != BK_VIM_BLOCK || text->width > 0) return text->width;
     const uint32_t tab_size = bk_vim_tab_size(window);
     uint32_t widest = 0;
     uint32_t start = 0;
-    BK_ASSERT(text->text.bytes != NULL || text->text.size == 0);
-    while (start < text->text.size) {
+    BK_ASSERT(lines.bytes != NULL || lines.size == 0);
+    while (start < lines.size) {
         uint32_t end = start;
-        while (end < text->text.size && text->text.bytes[end] != '\n') end += 1;
-        const uint32_t columns = put_columns(bk_vim_text_part(text->text, start, end), tab_size);
+        while (end < lines.size && lines.bytes[end] != '\n') end += 1;
+        const uint32_t columns = put_columns(bk_vim_text_part(lines, start, end), tab_size);
         if (columns > widest) widest = columns;
         start = end + 1U;
     }
@@ -479,9 +480,10 @@ static uint32_t put_width(const bk_vim_window *window, const bk_vim_register_tex
 static put_work put_open(
     bk_vim_window *window, const bk_vim_register_text *text, const bk_vim_put_how *how) {
     BK_ASSERT(how->count > 0);
+    const bk_vim_text lines = bk_vim_text_breaks(&window->vim->scratch, text->text, true);
     put_work work = {.window = window,
-        .text = bk_vim_text_breaks(&window->vim->scratch, text->text, true),
-        .width = put_width(window, text),
+        .text = lines,
+        .width = put_width(window, text, lines),
         .count = how->count,
         .kind = text->kind,
         .is_forward = !how->is_before,

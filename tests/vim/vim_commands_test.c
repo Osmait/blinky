@@ -1051,6 +1051,45 @@ static void each_alternative_has_its_own_cut(void) {
 }
 
 /// For 'smartcase', also if it has an end of line in it.
+static void a_cut_that_is_only_looked_at_cuts_nothing(void) {
+    static const commands_row rows[] = {
+        {"ab", ":%s/\\(\\zsa\\ze\\)\\@<=b//gn<CR>", "ab", ANYWHERE, "1 match on 1 line"},
+        {"ab", ":%s/\\(\\zsa\\ze\\)\\@<=b/X/g<CR>", "aX", 0, ""},
+        {"ab", ":%s/\\(\\zs\\zea\\)\\@<=b/X/g<CR>", "aX", 0, ""},
+        {"ab ab", ":%s/\\(\\zsa\\ze\\)\\@<=b/X/gc<CR>yy", "aX aX", ANYWHERE, NULL},
+        {"a\nc\n", ":2s/\\(\\zsa\\n\\)\\@<=c/X/<CR>", "a\nX\n", 2, ""},
+        {"b\nd\na\nc\n", ":2,4sort r /\\(\\zsa\\n\\)\\@<=c/<CR>", "b\nd\na\nc\n", ANYWHERE, ""},
+        {"a\nc\n", ":sort r /\\(\\zsa\\n\\)\\@<=c/<CR>", "a\nc\n", ANYWHERE, ""},
+        {"abc", ":%s/a\\(\\zsb\\)\\@=b/X/<CR>", "Xc", 0, ""},
+        {"abcd", ":%s/a\\(bc\\ze\\)\\@=b/X/<CR>", "Xcd", 0, ""},
+        {"abc", ":%s/a\\(\\(\\zsb\\)c\\)\\@=b/X/<CR>", "Xc", 0, ""},
+        {"abab", ":%s/a\\(x\\ze\\)\\@!b/X/g<CR>", "XX", 0, ""},
+        {"cb", ":%s/\\(a\\zs\\)\\@<!b/X/<CR>", "cX", 0, ""},
+        {"abc", ":%s/\\(a\\zsb\\)\\&ab/X/<CR>", "Xc", 0, ""},
+        {"abc", ":%s/ab\\ze\\&abc/X/<CR>", "X", 0, ""},
+        {"abc", ":%s/\\(ab\\zec\\)\\&a\\zsb/X/<CR>", "aXc", 0, ""},
+        // The ones that are outside do cut.
+        {"abc", ":%s/a\\zsb\\(\\zec\\)\\@=/X/<CR>", "aXc", 0, ""},
+        {"abc", ":%s/\\(\\zea\\)\\@<=b\\zsc/X/<CR>", "abX", 0, ""},
+        {"abc", ":%s/\\(\\zsa\\)\\@=ab\\zec/X/<CR>", "Xc", 0, ""},
+        // Vim takes the `b` here, but only if nothing comes after: docs/DIVERGENCES.md.
+        {"abc", ":%s/a\\(b\\ze\\)\\@=/X/<CR>", "Xbc", 0, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// Each edit is between the lines that a `:g` still goes to.
+static void a_global_goes_with_edits_among_its_lines(void) {
+    static const commands_row rows[] = {
+        {"xa\nxa\nxa\nxa", ":g/x/.,+1s/a/b\\rb/<CR>", "xb\nb\nxb\nb\nxb\nb\nxb\nb", ANYWHERE, ""},
+        {"xa\na\nxa\na\nxa", ":g/x/.,$s/a/aa/<CR>", "xaa\naa\nxaaa\naaa\nxaaaa", ANYWHERE, ""},
+        {"xaaa\nxaaa\nxaaa", ":g/x/.,$s/a//<CR>", "xaa\nxa\nx", ANYWHERE, ""},
+        {"x1\nx2\nx3\nx4", ":g/x/.,$s/$/!/<CR>", "x1!\nx2!!\nx3!!!\nx4!!!!", ANYWHERE, ""},
+        {"x1\nx2\nx3", ":g/x/.,$s/^/-/<CR>", "-x1\n--x2\n---x3", ANYWHERE, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 static void a_class_is_not_a_capital(void) {
     static const commands_row rows[] = {
         {"foobar FOObar", ":set ic scs<CR>:%s/foo\\_Sar/X/g<CR>", "X X", 0, ""},
@@ -1504,8 +1543,9 @@ int main(void) {
         TEST_CASE(the_end_of_the_text_stays), TEST_CASE(the_empty_line_at_the_end_may_be_named),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
-        TEST_CASE(a_class_is_not_a_capital), TEST_CASE(sort_sees_the_sign_of_a_number),
-        TEST_CASE(a_command_says_what_it_does_not_take),
+        TEST_CASE(a_cut_that_is_only_looked_at_cuts_nothing),
+        TEST_CASE(a_global_goes_with_edits_among_its_lines), TEST_CASE(a_class_is_not_a_capital),
+        TEST_CASE(sort_sees_the_sign_of_a_number), TEST_CASE(a_command_says_what_it_does_not_take),
         TEST_CASE(nobody_goes_to_the_number_of_a_change), TEST_CASE(every_option_shows_something),
         TEST_CASE(whichwrap_has_the_arrows_and_the_tilde), TEST_CASE(silent_goes_before_a_command),
         TEST_CASE(a_word_ends_before_every_emoji), TEST_CASE(a_count_of_lines_is_said_as_vim),

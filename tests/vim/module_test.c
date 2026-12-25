@@ -151,6 +151,9 @@ static void its_memory_is_two_blocks(void) {
     options.work_bytes_max = UINT32_MAX;
     TEST_CHECK(blk_vim_create(&options, &vim) == BLK_INVALID);
     options.work_bytes_max = 0;
+    options.insert_bytes_max = 15; // `r` keeps a letter there, and it has to fit.
+    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_INVALID);
+    options.insert_bytes_max = 0;
     options.size = 3;
     TEST_CHECK(blk_vim_create(&options, &vim) == BLK_INVALID);
     options.size = sizeof(options);
@@ -687,6 +690,10 @@ static void its_options_and_matches_are_seen(void) {
     TEST_CHECK(blk_vim_matches(world.vim, world.window, 0, 11, matches, 1) == 2);
     TEST_CHECK(vim_world_command(&world, "nohlsearch") == BLK_OK);
     TEST_CHECK((vim_world_state(&world).flags & BLK_VIM_STATE_MATCHES) == 0);
+    // A cut before the match would give the same one again and again.
+    TEST_CHECK(vim_world_keys(&world, "/\\(\\zsw\\ze\\)\\@<=o<CR>") == BLK_OK);
+    TEST_CHECK(blk_vim_matches(world.vim, world.window, 0, 11, matches, 4) == 1);
+    TEST_CHECK(matches[0].start == 6 && matches[0].end == 7);
     vim_world_close(&world);
 }
 

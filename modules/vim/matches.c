@@ -165,6 +165,9 @@ bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_matc
     match->start = matches_cut(groups, count, of->starts, match->start);
     match->end = matches_cut(groups, count, of->ends, match->end);
     if (match->end < match->start) match->end = match->start;
+    // So whoever goes on from its end, or a letter after an empty one, does go on.
+    BK_ASSERT(match->start >= from);
+    BK_ASSERT(match->end <= match->ends[0]);
     return BK_VIM_FOUND_ONE;
 }
 

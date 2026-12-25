@@ -32,7 +32,7 @@ typedef struct blk_vim_options {
     uint32_t repeat_keys_max;   // Of a macro, and of the change that `.` repeats. Zero is 16,384.
     uint32_t mappings_max;      // Zero is 512.
     uint32_t mapping_keys_max;  // Of all the mappings. Zero is 16,384.
-    uint32_t insert_bytes_max;  // Of one insert, for `.` and `3i`. Zero is 64 KiB.
+    uint32_t insert_bytes_max;  // Of one insert, for `.` and `3i`. 16 at least. Zero is 64 KiB.
     uint32_t block_rows_max;    // Where `I`, `A` and `c` of a block write. Zero is 1,000,000.
     uint32_t windows_max;       // Zero is 16.
     uint32_t events_max;        // That wait. Zero is 256.

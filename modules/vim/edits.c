@@ -155,9 +155,20 @@ static void edits_move_frame(bk_vim_frame *frame, const bk_vim_edits *edits) {
         frame->moved += (int64_t)bk_vim_edits_move(edits, (uint32_t)next, goes_after) - next;
         return;
     }
+    // The lines go from the first to the last one, and so do the edits.
+    bk_vim_edits rest = *edits;
+    int64_t moved = 0; // By the ones that are before the rest.
     for (uint32_t index = frame->line_at; index < frame->lines_count; index += 1) {
         const int64_t line = (int64_t)frame->lines[index] + frame->moved;
-        frame->lines[index] = edits_move_line(edits, (uint32_t)line);
+        while (rest.count > 0 && rest.all[0].end < (uint64_t)line) {
+            moved += (int64_t)rest.all[0].text_bytes -
+                     (int64_t)(rest.all[0].end - rest.all[0].start);
+            rest.all += 1;
+            rest.count -= 1;
+        }
+        const uint32_t place = rest.count > 0 ? edits_move_line(&rest, (uint32_t)line)
+                                              : (uint32_t)line;
+        frame->lines[index] = (uint32_t)((int64_t)place + moved);
     }
     frame->moved = 0;
 }
@@ -222,6 +233,7 @@ static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
     }
     bk_vim_run_forget_question(other); // Its match may not be there.
     // What it says may have no room, which is not of the window that edits.
+    bk_vim_scratch_return(&vim->scratch, before.used);
     vim->scratch = before;
     BK_ASSERT(!vim->scratch.is_full);
 }

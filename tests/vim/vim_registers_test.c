@@ -292,6 +292,7 @@ static void a_block_of_the_app_is_as_wide_as_its_widest_line(void) {
         {"a\nlong\nb", NULL, "1a   234\n1long234\n1b   234"},
         {"long\na", NULL, "1long234\n1a   234\n1234"},
         {"\xE4\xB8\x80\nabc", NULL, "1\xE4\xB8\x80 234\n1abc234\n1234"},
+        {"a\r\nlong\r\nb", NULL, "1a   234\n1long234\n1b   234"},
         {"", NULL, "1234\n1234\n1234"},
         {"a", "\nlong", "1a   234\n1long234\n1234"},
     };

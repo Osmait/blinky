@@ -131,6 +131,7 @@ static bk_vim_scratch answers_scratch(struct blk_vim *vim) {
 static blk_result answers_done(struct blk_vim *vim, bk_vim_scratch before, blk_result result) {
     const bool is_full = vim->scratch.is_full;
     BK_ASSERT(before.bytes == vim->scratch.bytes);
+    bk_vim_scratch_return(&vim->scratch, before.used);
     vim->scratch = before;
     vim->scratch.is_full = false;
     BK_ASSERT(vim->scratch.used <= vim->scratch.size);

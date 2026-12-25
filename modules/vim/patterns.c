@@ -216,6 +216,7 @@ static bool patterns_open(bk_vim_reading *read, bool is_group) {
     }
     bk_vim_build_add(&read->out, is_group ? BK_VIM_TEXT("(") : BK_VIM_TEXT("(?:"));
     level->part = read->out.size;
+    level->groups_part = read->groups;
     read->atom = BK_VIM_ATOM_NONE;
     read->at_start = true;
     read->at_break = false;
@@ -240,12 +241,24 @@ static bool patterns_close(bk_vim_reading *read) {
     return true;
 }
 
+/// What is only looked at cuts nothing: a cut before the match would give the same match for ever.
+/// The two engines of Vim do not agree there, and the one that it takes does this.
+static void patterns_forget_cuts(bk_vim_reading *read, uint32_t groups_before) {
+    BK_ASSERT(groups_before <= read->groups);
+    BK_ASSERT((read->found.starts & read->found.ends) == 0);
+    // The bit of a group is its number, and the zero is the whole match.
+    const uint32_t kept = groups_before < 31U ? (2U << groups_before) - 1U : UINT32_MAX;
+    read->found.starts &= kept;
+    read->found.ends &= kept;
+}
+
 /// `\|` and `\&`.
 static bool patterns_branch(bk_vim_reading *read, bool is_and) {
     bk_vim_level *level = &read->levels[read->depth];
     BK_ASSERT(level->part <= read->out.size);
     if (is_and) {
         // What comes after starts in the same place.
+        patterns_forget_cuts(read, level->groups_part);
         patterns_insert(read, level->part, BK_VIM_TEXT("(?="));
         bk_vim_build_add(&read->out, BK_VIM_TEXT(")"));
     } else {
@@ -255,6 +268,7 @@ static bool patterns_branch(bk_vim_reading *read, bool is_and) {
     }
     level->takes_some = false;
     level->part = read->out.size;
+    level->groups_part = read->groups;
     read->atom = BK_VIM_ATOM_NONE;
     read->at_start = true;
     read->at_break = false;
@@ -383,6 +397,7 @@ static bool patterns_look(bk_vim_reading *read) {
     for (uint32_t index = 0; index < sizeof(looks) / sizeof(looks[0]); index += 1) {
         if (!bk_vim_text_starts(rest, looks[index].sign)) continue;
         read->at += looks[index].sign.size;
+        patterns_forget_cuts(read, read->groups - read->atom_groups);
         patterns_breaks(read, read->atom_first, read->out.size, BREAK_LOOKED_AT);
         patterns_insert(read, read->atom_first, looks[index].start);
         bk_vim_build_letter(&read->out, ')');
@@ -490,6 +505,7 @@ static bool patterns_cut(bk_vim_reading *read) {
     if (kind == 'e') read->found.ends |= bit;
     const bool at_start = read->at_start;
     (void)patterns_atom(read, BK_VIM_TEXT("()"), BK_VIM_ATOM_PLACE);
+    read->atom_groups = 1;
     read->at_start = at_start;
     BK_ASSERT(read->groups > 0);
     return true;

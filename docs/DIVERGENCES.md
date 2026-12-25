@@ -177,6 +177,10 @@ What nobody has recorded, and is not as Vim either:
   `exclusive`, and `unsigned` and `blank` in `'nrformats'`. No line is broken while it is typed, `u` goes as far as the
   document has, and the last letter of an area is always inside.
 - What does not fit in the room that the app gave does nothing, and the call answers `BLK_LIMIT_REACHED`.
+- `\zs` and `\ze` inside of what is only looked at, as `\(a\zs\)\@<=b` or before a `\&`, cut nothing. Vim does the same,
+  but for a `\ze` in a `\@=` that ends the pattern: `a\(b\ze\)\@=` matches `ab` there and `a` here. Its two engines do not
+  agree on these, and with the old one `\(\zsa\ze\)\@<=b` never ends in `:s///g`.
+- `:sort` with a pattern looks at the text, so `\n` may be in it. Vim looks at each line alone.
 - `\=` in a replacement takes a number or a string. There is no language of expressions, so CTRL-R `=` takes the keys up to
   Enter and says E15.
 - CTRL-R CTRL-W in the line of `:` ends the mapping that has it if there is no word under the cursor, so its command does
