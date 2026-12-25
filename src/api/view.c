@@ -589,6 +589,8 @@ blk_result blk_view_given_set(blk_view *view, uint32_t layer, const blk_given *g
         inside = bk_api_given(given, self->projection.document);
         if (inside == NULL) return BLK_INVALID;
     }
+    // Another one may be at the address of one that does not exist any more.
+    if (self->given[layer] != inside) bk_api_view_forget(view);
     self->given[layer] = inside;
     BK_ASSERT(self->projection.document != NULL);
     BK_ASSERT((self->given[layer] == NULL) == (given == NULL));

@@ -6,6 +6,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -220,6 +221,67 @@ static void what_they_take(void) {
     view_world_close(&self);
 }
 
+// An allocator with one place, which it gives again and again.
+typedef struct one_place {
+    alignas(64) uint8_t memory[1U << 16U];
+    bool is_taken;
+} one_place;
+
+static void *place_take(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
+    one_place *self = context;
+    TEST_CHECK(!self->is_taken && size_bytes <= sizeof(self->memory) && alignment_bytes <= 64);
+    self->is_taken = true;
+    return self->memory;
+}
+
+static void place_release(
+    void *context, void *released, uint64_t size_bytes, uint64_t alignment_bytes) {
+    one_place *self = context;
+    TEST_CHECK(self->is_taken && released == self->memory);
+    TEST_CHECK(size_bytes > 0 && alignment_bytes > 0);
+    self->is_taken = false;
+}
+
+static blk_given *given_in(one_place *place, view_world *world, const blk_given_token *tokens) {
+    const blk_allocator allocator = {
+        .context = place, .allocate = place_take, .release = place_release};
+    blk_given *given = NULL;
+    TEST_CHECK(blk_given_create(&allocator, world->document, 10, 0, &given) == BLK_OK);
+    TEST_CHECK(blk_view_given_set(world->view, 0, given) == BLK_OK);
+    const blk_given_answer answer = answer_of(version_of(world), 7, tokens, 1);
+    uint32_t left_out = 9;
+    TEST_CHECK(blk_given_set(given, &answer, &left_out) == BLK_OK && left_out == 0);
+    return given;
+}
+
+// A server starts again, and the tokens of the new one are where the old ones were (#361).
+static void others_at_the_same_place(void) {
+    static one_place place;
+    static const blk_given_token old[] = {{0, 3, 7}};
+    static const blk_given_token young[] = {{0, 3, 9}};
+    view_world self;
+    view_world_open(&self, "one two", NULL);
+    blk_given *given = given_in(&place, &self, old);
+    blk_frame frame = view_world_frame(&self);
+    piece_is(&frame, 0, 3, 7);
+    const uint64_t stamp = frame.rows[0].stamp;
+    TEST_CHECK(blk_view_given_set(self.view, 0, NULL) == BLK_OK);
+    const blk_given *before = given;
+    blk_given_destroy(given);
+    given = given_in(&place, &self, young);
+    TEST_CHECK(given == before);
+    frame = view_world_frame(&self);
+    piece_is(&frame, 0, 3, 9);
+    TEST_CHECK(frame.rows[0].stamp != stamp);
+    const uint64_t stamp_new = frame.rows[0].stamp;
+    TEST_CHECK(blk_view_given_set(self.view, 0, given) == BLK_OK);
+    frame = view_world_frame(&self);
+    TEST_CHECK(frame.rows[0].stamp == stamp_new); // It is the same one.
+    TEST_CHECK(blk_view_given_set(self.view, 0, NULL) == BLK_OK);
+    blk_given_destroy(given);
+    view_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(they_are_in_the_pieces),
@@ -227,6 +289,7 @@ int main(void) {
         TEST_CASE(a_part_of_a_long_token),
         TEST_CASE(what_is_wrong),
         TEST_CASE(what_they_take),
+        TEST_CASE(others_at_the_same_place),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

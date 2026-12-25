@@ -109,6 +109,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   search that is in each one of 100,000 lines, and it took 14.
 - Asking for boxes, or other places, in five or more lines of over 64 KB with wrapping no longer makes the text higher
   each time.
+- A view paints the tokens of a new `blk_given` also if the allocator put it where one that was destroyed was.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
 - A step of undo with more edits than `undo_steps_max` no longer loses its start in silence. A command with
