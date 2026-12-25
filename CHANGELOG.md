@@ -18,6 +18,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   version, a command, a flag or a value that is not here, a `reserved` that is not zero, and a grammar for another version. An
   app that tries something and goes on without it if it is not there compares with `BLK_UNSUPPORTED`. `BLK_INVALID` is only a
   mistake of the app now.
+- Arabic and Hebrew: with `bidi_bytes_max` a view orders the letters of its rows as Unicode says, and the clicks, the
+  selections, the arrows and the cursor follow them. [The guide](docs/guide/direction.md) says what an app does. Without it
+  nothing changes.
 - LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
   with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
   protocol does not have comes to the app.

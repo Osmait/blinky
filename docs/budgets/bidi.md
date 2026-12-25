@@ -44,10 +44,11 @@ What it gives is valid until somebody asks for another row.
 ## How much work
 
 - A view without that memory asks one thing for each row: whether there is a `bk_row_order`.
-- With it, a row that is made looks once at its letters for one that is not of ASCII. A row that stays from the last frame
-  looks at nothing.
+- With it, a row that is made looks once at its letters for one that may ask for another order. A row that stays from the
+  last frame looks at nothing.
 - The levels of a line take time in proportion to its bytes, times the depth of its brackets, which is 63 at most. The
-  rows of one line that are made together share them.
+  rows of one line that are made together share them, and so do the questions of an app until something of the line changes:
+  its text, its hints, its colours, or what the decorations say.
 - A row with runs is one walk over its letters, and one sort by levels.
 
 ## Goals
