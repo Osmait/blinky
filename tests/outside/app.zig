@@ -4,6 +4,7 @@ const std = @import("std");
 const blinky = @import("blinky");
 const grammars = @import("blinky_grammars");
 const lsp = @import("blinky_lsp");
+const people = @import("blinky_together");
 const vim_keys = @import("blinky_vim");
 const all = @import("blinky_all");
 
@@ -105,6 +106,30 @@ test "a language server" {
     const pending = lsp.blk_lsp_pending(client, &bytes);
     try std.testing.expectStringStartsWith(pending[0..bytes], "Content-Length: ");
     lsp.blk_lsp_destroy(client);
+    try std.testing.expectEqual(0, heap.alive);
+}
+
+test "several people in one document" {
+    var heap: Heap = .{};
+    const allocator: people.blk_allocator = .{ .context = &heap, .allocate = Heap.allocate, .release = Heap.release };
+    const document_options: people.blk_document_options = .{
+        .size = @sizeOf(people.blk_document_options),
+        .allocator = allocator,
+        .text_bytes_max = 4096,
+    };
+    var document: ?*people.blk_document = null;
+    try std.testing.expectEqual(people.BLK_OK, people.blk_document_create(&document_options, &document));
+    const options: people.blk_together_options = .{
+        .size = @sizeOf(people.blk_together_options),
+        .flags = people.BLK_TOGETHER_STARTS,
+        .allocator = allocator,
+        .document = document,
+        .person = 1,
+    };
+    var one: ?*people.blk_together = null;
+    try std.testing.expectEqual(people.BLK_OK, people.blk_together_create(&options, &one));
+    try std.testing.expectEqual(people.BLK_OK, people.blk_together_destroy(one));
+    try std.testing.expectEqual(people.BLK_OK, people.blk_document_destroy(document));
     try std.testing.expectEqual(0, heap.alive);
 }
 

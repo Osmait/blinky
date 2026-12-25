@@ -322,9 +322,11 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   write_basic_package_version_file("${PROJECT_BINARY_DIR}/blinky-config-version.cmake"
     COMPATIBILITY SameMinorVersion)
   # The headers go to the same folder as below, which may be another one than `include`.
-  install(TARGETS blinky blinky_grammars blinky_lsp blinky_vim EXPORT blinky-config
+  install(TARGETS blinky blinky_grammars blinky_lsp blinky_together blinky_vim
+    EXPORT blinky-config
     INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
-  install(FILES include/blinky.h include/blinky_lsp.h include/blinky_vim.h
+  install(FILES include/blinky.h include/blinky_lsp.h include/blinky_together.h
+    include/blinky_vim.h
     grammars/blinky_grammars.h TYPE INCLUDE)
   install(FILES LICENSE THIRD_PARTY_NOTICES.md TYPE DOC)
   install(EXPORT blinky-config NAMESPACE blinky:: DESTINATION "${package}")

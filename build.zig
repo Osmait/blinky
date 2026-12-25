@@ -1,9 +1,9 @@
 //! For a project in Zig, as gpuzi. CMake is the build that everything is checked with; this one only
 //! compiles the same files. An app adds the dependency and takes one module: `blinky`, which is
 //! `include/blinky.h` read by Zig with the library inside, or `blinky_all`, which also has the
-//! languages, the client of language servers, the keys of Vim and what may still change. Not two of
-//! them: Zig gives the types of each header other names, so the document of `blinky` is not the one
-//! that `blinky_vim` takes.
+//! languages, the client of language servers, several people in one document, the keys of Vim and
+//! what may still change. Not two of them: Zig gives the types of each header other names, so the
+//! document of `blinky` is not the one that `blinky_vim` takes.
 const std = @import("std");
 
 // `cmake/check_zig.cmake` compares this list with the one of CMake.
@@ -372,6 +372,24 @@ const lsp = [_][]const u8{
     "modules/lsp/sync.c","modules/lsp/write.c",
 };
 
+// Several people in one document: the module `blinky_together`.
+const together = [_][]const u8{
+    "modules/together/cursors.c",
+    "modules/together/edits.c",
+    "modules/together/inbox.c",
+    "modules/together/join.c",
+    "modules/together/letters.c",
+    "modules/together/module.c",
+    "modules/together/own.c",
+    "modules/together/people.c",
+    "modules/together/runs.c",
+    "modules/together/send.c",
+    "modules/together/show.c",
+    "modules/together/step.c",
+    "modules/together/turn.c",
+    "modules/together/wire.c",
+};
+
 // The keys of Vim: the module `blinky_vim`.
 const vim = [_][]const u8{
     "modules/vim/answers.c",
@@ -525,15 +543,34 @@ pub fn build(b: *std.Build) void {
     vim_module.linkLibrary(library);
     b.installArtifact(vim_library);
 
+    const together_header = b.addTranslateC(.{
+        .root_source_file = b.path("include/blinky_together.h"),
+        .target = target,
+        .optimize = optimize,
+    });
+    together_header.addIncludePath(b.path("include"));
+    together_header.defineCMacro("BLK_UNSTABLE", "1");
+    const together_module = together_header.addModule("blinky_together");
+    const people = b.createModule(.{ .target = target, .optimize = optimize });
+    people.addIncludePath(b.path("src"));
+    people.addIncludePath(b.path("include"));
+    people.addIncludePath(b.path("modules"));
+    people.addCSourceFiles(.{ .files = &together, .flags = &.{ "-std=c11", "-fno-common", "-fno-builtin-bcmp" } });
+    const together_library = b.addLibrary(.{ .name = "blinky_together", .root_module = people });
+    together_module.linkLibrary(together_library);
+    together_module.linkLibrary(library);
+    b.installArtifact(together_library);
+
     // All of it as one header. A program gets only what it uses of the libraries.
-    const together = b.addWriteFiles().add("blinky_all.h",
+    const all_text = b.addWriteFiles().add("blinky_all.h",
         \\#include <blinky_grammars.h>
         \\#include <blinky_lsp.h>
+        \\#include <blinky_together.h>
         \\#include <blinky_vim.h>
         \\
     );
     const all_header = b.addTranslateC(.{
-        .root_source_file = together,
+        .root_source_file = all_text,
         .target = target,
         .optimize = optimize,
     });
@@ -541,7 +578,10 @@ pub fn build(b: *std.Build) void {
     all_header.addIncludePath(b.path("grammars"));
     all_header.defineCMacro("BLK_UNSTABLE", "1");
     const all_module = all_header.addModule("blinky_all");
-    for ([_]*std.Build.Step.Compile{ library, grammars_library, lsp_library, vim_library }) |one| {
+    const libraries = [_]*std.Build.Step.Compile{
+        library, grammars_library, lsp_library, together_library, vim_library,
+    };
+    for (libraries) |one| {
         all_module.linkLibrary(one);
     }
 
@@ -553,6 +593,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "blinky", .module = module },
             .{ .name = "blinky_grammars", .module = grammars_module },
             .{ .name = "blinky_lsp", .module = lsp_module },
+            .{ .name = "blinky_together", .module = together_module },
             .{ .name = "blinky_vim", .module = vim_module },
             .{ .name = "blinky_all", .module = all_module },
         },

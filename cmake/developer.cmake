@@ -901,7 +901,8 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
       "${PROJECT_SOURCE_DIR}/include/blinky.h")
     # And the part that may still change, which the others need.
     foreach(header IN ITEMS "unstable:include/blinky" "lsp:include/blinky_lsp"
-        "vim:include/blinky_vim" "treesitter:include/blinky_treesitter"
+        "together:include/blinky_together" "vim:include/blinky_vim"
+        "treesitter:include/blinky_treesitter"
         "grammars:grammars/blinky_grammars")
       string(REGEX REPLACE ":.*" "" name "${header}")
       string(REGEX REPLACE ".*:" "" path "${header}")
