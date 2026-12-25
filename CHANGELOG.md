@@ -126,6 +126,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   with 4,000 of them it is some milliseconds, and it was more than a second.
 - The header says that the editors of one document share its indentation and its brackets only if they have the same
   `tab_size`. One with another size needs its own objects.
+- An edit that joins the lines of thousands of blocks, and the undo of a paste with thousands of cursors, no longer go
+  over all the folds for each one: 16,000 blocks with 60,000 folds take 0.7 seconds, and they took 13.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
 - A step of undo with more edits than `undo_steps_max` no longer loses its start in silence. A command with

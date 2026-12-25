@@ -68,6 +68,10 @@ void bk_fold_list_add(bk_fold_list *list, const bk_fold_range *fold);
 /// may start where another one ends: the ones around any line are still around each other.
 bool bk_fold_list_nest(bk_fold_list *list);
 
+/// Whether one is after the one before it and inside of the same one as when they were nested, if
+/// the ones before it are too. If all of them are, nesting them again would change nothing.
+bool bk_fold_list_is_next(const bk_fold_list *list, uint32_t index);
+
 /// Whether each one starts after the one before it. They may cross.
 bool bk_fold_list_is_sorted(const bk_fold_list *list);
 

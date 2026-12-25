@@ -39,6 +39,7 @@ typedef struct folds_change {
     const bk_change *change;
     uint32_t line;     // The first one.
     uint32_t line_old; // The last one, before the change.
+    uint32_t line_end; // Where the first one ends, before the change or after it.
     uint32_t delta;    // How many lines more, which may be less than none.
     bool moves_all;
 } folds_change;
@@ -46,11 +47,20 @@ typedef struct folds_change {
 static folds_change folds_change_of(const bk_reader *reader, const bk_change *change) {
     BK_ASSERT(reader != NULL);
     BK_ASSERT(change->start.of[BK_SUM_BREAKS] <= change->end_old.of[BK_SUM_BREAKS]);
+    const bk_line line = {change->start.of[BK_SUM_BREAKS]};
     return (folds_change){.reader = reader,
         .change = change,
-        .line = change->start.of[BK_SUM_BREAKS],
+        .line = line.at,
+        .line_end = bk_reader_line(reader, line).end,
         .line_old = change->end_old.of[BK_SUM_BREAKS],
         .delta = change->end_new.of[BK_SUM_BREAKS] - change->end_old.of[BK_SUM_BREAKS]};
+}
+
+// After edits that joined many blocks thousands of ends are in the first line, so it is found once.
+static uint32_t folds_line_end(const folds_change *of, uint32_t line) {
+    BK_ASSERT(line >= of->line);
+    BK_ASSERT(of->line_end >= of->change->start.of[BK_SUM_BYTES]);
+    return line == of->line ? of->line_end : bk_reader_line(of->reader, (bk_line){line}).end;
 }
 
 // Where a place goes: `*tail` becomes how far it will be from the start of the change, or the byte
@@ -59,7 +69,7 @@ static uint32_t place_leave(
     const folds_change *of, uint32_t line, uint32_t *tail, bk_side side, uint32_t flag_before) {
     BK_ASSERT(line >= of->line);
     BK_ASSERT(line <= of->line_old);
-    const uint32_t end = bk_reader_line(of->reader, (bk_line){line}).end;
+    const uint32_t end = folds_line_end(of, line);
     BK_ASSERT(*tail <= end);
     const uint32_t place = end - *tail;
     if (place > of->change->end_old.of[BK_SUM_BYTES]) return 0;
@@ -74,8 +84,7 @@ static uint32_t place_leave(
     return flag_before << 1U;
 }
 
-// Answers how many of its ends are in the lines of the change.
-static uint32_t range_leave(bk_folds *folds, const folds_change *change, uint32_t index) {
+static void range_leave(bk_folds *folds, const folds_change *change, uint32_t index) {
     _Static_assert(START_IS_INSIDE == START_IS_BEFORE << 1U, "the flags of a start are together");
     _Static_assert(END_IS_INSIDE == END_IS_BEFORE << 1U, "the flags of an end are together");
     bk_fold_list *shown = &folds->shown;
@@ -83,21 +92,17 @@ static uint32_t range_leave(bk_folds *folds, const folds_change *change, uint32_
     const bool grows = (shown->flags[index] & GROWS) != 0;
     const uint32_t start = shown->starts[index];
     const uint32_t end = shown->ends[index];
-    uint32_t touched = 0;
     uint32_t flags = shown->flags[index];
     BK_ASSERT((flags & (OF_START | OF_END)) == 0);
     if (start >= change->line && start <= change->line_old) {
         const bk_side side = grows ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
         flags |= place_leave(change, start, &folds->start_tails[index], side, START_IS_BEFORE);
-        touched += 1;
     }
     if (end >= change->line && end <= change->line_old) {
         const bk_side side = grows ? BK_SIDE_AFTER : BK_SIDE_BEFORE;
         flags |= place_leave(change, end, &folds->end_tails[index], side, END_IS_BEFORE);
-        touched += 1;
     }
     shown->flags[index] = (uint8_t)flags;
-    return touched;
 }
 
 // The parents of what is shown, and in which order it is.
@@ -116,29 +121,23 @@ static void folds_leave(
     if (shown->count == 0) return;
     folds_change of = folds_change_of(reader, change);
     of.moves_all = moves_all;
-    uint32_t touched = 0;
     if (!folds->is_ordered) {
-        for (uint32_t index = 0; index < shown->count; index += 1) {
-            touched += range_leave(folds, &of, index);
-        }
+        for (uint32_t index = 0; index < shown->count; index += 1) range_leave(folds, &of, index);
         return;
     }
     // The ones that start in those lines, and the ones around the first line.
     const uint32_t first = bk_fold_list_from(shown, of.line);
     uint32_t index = first;
     while (index < shown->count && shown->starts[index] <= of.line_old) {
-        touched += range_leave(folds, &of, index);
+        range_leave(folds, &of, index);
         index += 1;
     }
     index = first == 0 ? BK_FOLD_NONE : first - 1U;
     while (index != BK_FOLD_NONE) {
-        touched += range_leave(folds, &of, index);
+        range_leave(folds, &of, index);
         index = bk_fold_list_parent(shown, index);
     }
-    BK_ASSERT(touched <= 2U * shown->count);
-    // Two ends that were in different lines may be in the same one, or change places.
-    const bool has_lines = of.delta != 0 || of.line != of.line_old;
-    if (has_lines && touched > 1U) folds->is_ordered = false;
+    BK_ASSERT(index == BK_FOLD_NONE);
 }
 
 typedef struct folds_place {
@@ -156,9 +155,10 @@ static folds_place place_follow(const folds_change *of, folds_place place, uint3
     const bool is_before = which == START_IS_BEFORE || which == END_IS_BEFORE;
     if (!is_before) byte = bk_anchor_follow(of->reader, of->change, place.tail);
     BK_ASSERT(byte.at <= of->change->end_new.of[BK_SUM_BYTES]);
-    const uint32_t line = is_before ? of->line
-                                    : bk_reader_place(of->reader, byte).of[BK_SUM_BREAKS];
-    const uint32_t end = bk_reader_line(of->reader, (bk_line){line}).end;
+    // What was in the change is not before it.
+    const bool is_first = is_before || byte.at <= of->line_end;
+    const uint32_t line = is_first ? of->line : bk_reader_place(of->reader, byte).of[BK_SUM_BREAKS];
+    const uint32_t end = folds_line_end(of, line);
     BK_ASSERT(byte.at <= end);
     return (folds_place){.line = line, .tail = end - byte.at};
 }
@@ -190,6 +190,24 @@ static void folds_shift(bk_fold_list *shown, uint32_t first, uint32_t delta) {
     for (uint32_t index = first; index < shown->count; index += 1) shown->ends[index] += delta;
 }
 
+// After a change, only looking at the ones that it touched: whether they are still in order, and
+// each one is directly inside of the same one. They are the ones from `first` to before `last`, and
+// the ones around the one before them. The ones after `last` start after all of the change.
+static bool folds_are_as_before(const bk_fold_list *shown, uint32_t first, uint32_t last) {
+    BK_ASSERT(first <= last);
+    BK_ASSERT(last <= shown->count);
+    uint32_t inside = first == 0 ? BK_FOLD_NONE : first - 1U;
+    while (inside != BK_FOLD_NONE) {
+        const uint32_t around = bk_fold_list_parent(shown, inside);
+        if (around != BK_FOLD_NONE && shown->ends[around] < shown->ends[inside]) return false;
+        inside = around;
+    }
+    for (uint32_t index = first; index < last; index += 1) {
+        if (!bk_fold_list_is_next(shown, index)) return false;
+    }
+    return true;
+}
+
 static void folds_follow(void *context, const bk_reader *reader, const bk_change *change) {
     bk_folds *folds = context;
     bk_fold_list *shown = &folds->shown;
@@ -197,7 +215,7 @@ static void folds_follow(void *context, const bk_reader *reader, const bk_change
     if (shown->count == 0) return;
     const folds_change of = folds_change_of(reader, change);
     BK_ASSERT(folds->options.is_enabled);
-    // `leave` may have seen that they are not in order. The same ones were touched, or all of them.
+    // The same ones as in `leave`, or all of them.
     if (!folds->is_ordered) {
         for (uint32_t index = 0; index < shown->count; index += 1) range_follow(folds, &of, index);
         folds_nest(folds);
@@ -206,14 +224,16 @@ static void folds_follow(void *context, const bk_reader *reader, const bk_change
     const uint32_t first = bk_fold_list_from(shown, of.line);
     uint32_t last = first;
     while (last < shown->count && shown->starts[last] <= of.line_old) last += 1;
-    uint32_t index = first == 0 ? BK_FOLD_NONE : first - 1U;
-    while (index != BK_FOLD_NONE) {
+    for (uint32_t index = first == 0 ? BK_FOLD_NONE : first - 1U; index != BK_FOLD_NONE;) {
         range_follow(folds, &of, index);
         index = bk_fold_list_parent(shown, index);
     }
-    for (index = first; index < last; index += 1) range_follow(folds, &of, index);
+    for (uint32_t index = first; index < last; index += 1) range_follow(folds, &of, index);
     BK_ASSERT(first <= last);
     folds_shift(shown, last, of.delta);
+    // Two ends that were in different lines may be in the same one, or change places.
+    const bool has_lines = of.delta != 0 || of.line != of.line_old;
+    if (has_lines && !folds_are_as_before(shown, first, last)) folds_nest(folds);
 }
 
 // What is shown ----------------------------------------------------------------------------------

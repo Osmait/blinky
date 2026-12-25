@@ -48,6 +48,8 @@
 #define GRAMMARS_MAX 128U
 #define CURSORS_MAX 10000U
 #define NAME_BYTES 64U
+#define BLOCKS_MAX 16000U
+#define LIMIT_HIGH 60000U // Of the ranges, as an app may ask for.
 // Of two bytes. A page has at most twice its lines, and the tree and the ranges are small.
 #define ROOM_BYTES ((size_t)256U * MIB)
 
@@ -290,6 +292,7 @@ typedef struct folds_app {
     blk_editor *editor;
     blk_document_indents *indents;
     blk_folds *folds;
+    uint32_t limit; // Zero is the usual one.
 } folds_app;
 
 // As an app has them, with a cursor in each of the first lines.
@@ -313,8 +316,10 @@ static void app_open(bench *self, folds_app *app, uint32_t cursors) {
         .document = app->document};
     TEST_CHECK(blk_document_indents_create(&starts, &app->indents) == BLK_OK);
     TEST_CHECK(blk_editor_indents_set(app->editor, app->indents) == BLK_OK);
-    const blk_folds_options options = {
-        .size = sizeof(options), .allocator = allocator, .editor = app->editor};
+    const blk_folds_options options = {.size = sizeof(options),
+        .limit = app->limit,
+        .allocator = allocator,
+        .editor = app->editor};
     TEST_CHECK(blk_folds_create(&options, &app->folds) == BLK_OK);
     TEST_CHECK(cursors <= CURSORS_MAX);
     for (uint32_t index = 0; index < cursors; index += 1) {
@@ -369,6 +374,43 @@ static void bench_cursors(bench *self, uint32_t cursors) {
     app_close(&app);
 }
 
+// A command that writes many blocks in one line each, and its undo.
+static void bench_blocks(bench *self, uint32_t limit) {
+    static const char block[] = "f() {\n  return x;\n}\n";
+    static const char line[] = " return x; ";
+    static blk_edit edits[BLOCKS_MAX];
+    static char text[BLOCKS_MAX * sizeof(block)];
+    const uint32_t block_bytes = sizeof(block) - 1U;
+    const uint32_t count = samples_of(self, BLOCKS_MAX);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t start = index * block_bytes;
+        memcpy(&text[start], block, block_bytes);
+        edits[index] = (blk_edit){.start = start + 5U,
+            .end = start + block_bytes - 2U,
+            .text = (const uint8_t *)line,
+            .text_bytes = sizeof(line) - 1U};
+    }
+    bench blocks = {.memory = {.allocations = 0}, .text = text};
+    blocks.text_bytes = (uint64_t)count * block_bytes;
+    folds_app app = {.limit = limit};
+    app_open(&blocks, &app, 1);
+    uint32_t state = BLK_FOLDS_MORE;
+    while (state == BLK_FOLDS_MORE) TEST_CHECK(blk_folds_step(app.folds, &state) == BLK_OK);
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = count};
+    const uint64_t start = report_now();
+    TEST_CHECK(blk_document_edit(app.document, &command, NULL) == BLK_OK);
+    const uint64_t middle = report_now();
+    const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+    TEST_CHECK(blk_editor_do(app.editor, &undo, NULL) == BLK_OK);
+    const uint64_t end = report_now();
+    char name[NAME_BYTES];
+    (void)snprintf(name, sizeof(name), "ms to join the lines of %u blocks, limit %u", count, limit);
+    report_value(&self->about, name, (double)(middle - start) / 1e6);
+    (void)snprintf(name, sizeof(name), "ms to undo it, limit %u", limit);
+    report_value(&self->about, name, (double)(end - middle) / 1e6);
+    app_close(&app);
+}
+
 int main(int argc, char **argv) {
     TEST_CHECK(argc == 5);
     const uint32_t size_mib = (uint32_t)strtoul(argv[2], NULL, 10);
@@ -384,6 +426,8 @@ int main(int argc, char **argv) {
     for (uint32_t cursors = 1; cursors <= CURSORS_MAX; cursors *= 100U) {
         bench_cursors(&self, cursors);
     }
+    bench_blocks(&self, 0);
+    bench_blocks(&self, LIMIT_HIGH);
     self.document = app_document(&self.memory, self.text, (uint32_t)self.text_bytes + MIB);
     TEST_CHECK(munmap(self.text, ROOM_BYTES) == 0);
     report_value(&self.about, "lines", document_lines(&self));

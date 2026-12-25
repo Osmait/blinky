@@ -934,8 +934,26 @@ void folds_model_merge(const uint8_t *actions, uint32_t action_bytes) {
 
 // The run ----------------------------------------------------------------------------------------
 
+// An edit only looks at the ranges that it touched: nesting all of them again says the same.
+static void model_nest_check(const bk_folds *folds) {
+    static uint32_t starts[RANGES_MAX];
+    static uint32_t ends[RANGES_MAX];
+    static uint16_t parents[RANGES_MAX];
+    const bk_fold_list *list = &folds->shown;
+    TEST_CHECK(list->count <= RANGES_MAX);
+    bk_fold_list again = *list;
+    again.starts = starts;
+    again.ends = ends;
+    again.parents = parents;
+    memcpy(starts, list->starts, list->count * sizeof(starts[0]));
+    memcpy(ends, list->ends, list->count * sizeof(ends[0]));
+    TEST_CHECK(bk_fold_list_nest(&again) == folds->is_ordered);
+    TEST_CHECK(memcmp(parents, list->parents, list->count * sizeof(parents[0])) == 0);
+}
+
 static void model_check(const folds_model *self) {
     const bk_fold_list *list = &self->folds.shown;
+    model_nest_check(&self->folds);
     TEST_CHECK(list->count == shown.count);
     for (uint32_t at = 0; at < shown.count; at += 1) {
         const bk_fold_range fold = bk_fold_list_at(list, at);
