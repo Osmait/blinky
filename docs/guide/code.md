@@ -202,8 +202,8 @@ on the screen: 1 2 4 5 6 7
 - **Pairs by colour, and the pair beside the cursor:** `blk_view_brackets_set` with the looks of the app. They come in the
   `looks` of each piece and in the decorations of the frame, as any other one ([Marks and decorations](marks.md)).
 - **Guides:** `blk_view_guides`, after the frame, gives the lines that go down and across, with their level for the colour.
-- **Arrows:** `blk_folds_from` is the first fold that starts at a line or after it. Ask for it with the line of each row.
-  For a click there is `blk_folds_press_do`.
+- **Arrows:** `blk_folds_at_line` gives the fold that starts in the line of a row, or `BLK_NOTHING_TO_DO`, also between an
+  edit and the next `blk_folds_step`. For a click there is `blk_folds_press_do`.
 - **Lines that stay at the top:** `blk_sticky_frame` is a small frame that goes over the other one, with the first lines of
   the folds that the screen is in.
 

@@ -636,13 +636,6 @@ static void folds_run(app *self, uint32_t kind) {
     (void)blk_folds_do(self->folds, &command);
 }
 
-// The fold that starts in a line. False if there is none, or if an edit left it with only that one.
-static bool fold_of(const app *self, uint32_t line, blk_fold *fold) {
-    const uint32_t at = blk_folds_from(self->folds, line);
-    if (blk_folds_get(self->folds, at, fold) != BLK_OK) return false;
-    return fold->start_line == line && fold->end_line > line;
-}
-
 // Find and replace -------------------------------------------------------------------------------
 
 #define LOOK_MATCH 1U
@@ -1566,7 +1559,7 @@ static void draw_row(app *self, drawing *now) {
     const blk_frame_row *row = &now->frame->rows[now->row];
     char number[GUTTER_BYTES] = "       ";
     blk_fold fold = {.is_collapsed = 0};
-    const bool has_fold = fold_of(self, row->line, &fold);
+    const bool has_fold = blk_folds_at_line(self->folds, row->line, &fold) == BLK_OK;
     if (row->row_in_line == 0) {
         const char *arrow = fold.is_collapsed == 1 ? "\xE2\x96\xB8" : "\xE2\x96\xBE";
         (void)snprintf(number, sizeof(number), "%6u%s", row->line + 1U, has_fold ? arrow : " ");
@@ -2671,7 +2664,7 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
     blk_fold fold;
     const uint32_t line = (uint32_t)line_of(self, hit.place);
     while (is_gutter && folds_step(self)) continue;
-    if (is_gutter && !is_drag && fold_of(self, line, &fold)) {
+    if (is_gutter && !is_drag && blk_folds_at_line(self->folds, line, &fold) == BLK_OK) {
         const blk_folds_press press = {.size = sizeof(press),
             .line = line,
             .where = BLK_FOLDS_PRESS_ICON,

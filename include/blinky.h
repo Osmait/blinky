@@ -2433,9 +2433,12 @@ typedef struct blk_fold {
 // Only while `is_stale` they are as an edit left them: one may have a single line, which hides
 // nothing, start where another one does, or be after one that starts later.
 blk_result blk_folds_get(const blk_folds *folds, uint32_t at, blk_fold *fold);
-// The number of the first one that starts at a line or after it, or how many there are. For the
-// arrows of the rows on the screen. It is zero if an edit left them out of order.
+// The number of the first one that starts at a line or after it, or how many there are, to go over
+// the ones of some lines. It is zero if an edit left them out of order.
 uint32_t blk_folds_from(const blk_folds *folds, uint32_t line);
+// The one that starts in a line and hides some other, as for the arrow of a row on the screen and
+// for a click on it, at any moment. BLK_NOTHING_TO_DO if there is none, and `*fold` stays.
+blk_result blk_folds_at_line(const blk_folds *folds, uint32_t line, blk_fold *fold);
 
 // One that is folded or was made by hand, to keep it from one session to the next.
 typedef struct blk_fold_saved {

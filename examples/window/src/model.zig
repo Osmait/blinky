@@ -630,9 +630,7 @@ pub const Model = struct {
     pub fn fold_at(model: *const Model, line: u32) ?c.blk_fold {
         const folds = model.folds orelse return null;
         var found: c.blk_fold = undefined;
-        if (c.blk_folds_get(folds, c.blk_folds_from(folds, line), &found) != c.BLK_OK) return null;
-        // Without its lines, the next step of the folds takes it away.
-        return if (found.start_line == line and found.end_line > line) found else null;
+        return if (c.blk_folds_at_line(folds, line, &found) == c.BLK_OK) found else null;
     }
 
     // The view ------------------------------------------------------------------------------------

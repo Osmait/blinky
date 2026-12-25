@@ -22,6 +22,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   their limit. The lines after the old room were plain, and `blk_document_colours_run` said that all was done. An app that
   made them again after reserving, with the folds, takes that out. It asks for memory up to four times now, and not once.
 - `blk_document_indents_info_get` says how many lines are known, and whether the others have no room.
+- `blk_folds_at_line` gives the fold that starts in a line. With `blk_folds_from` an app had to look also at whether an edit had
+  left it without lines to hide.
 - LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
   with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
   protocol does not have comes to the app.

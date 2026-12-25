@@ -349,10 +349,7 @@ blk_result WEB_EXPORT(web_editor_fold_press)(
 uint32_t WEB_EXPORT(web_editor_fold_of)(const web_editor *self, uint32_t line) {
     if (self->folds == NULL) return 0;
     blk_fold fold = {.start_line = 0};
-    const uint32_t at = blk_folds_from(self->folds, line);
-    if (blk_folds_get(self->folds, at, &fold) != BLK_OK || fold.start_line != line) return 0;
-    // Its lines were deleted, and the next step of the folds takes it away.
-    if (fold.end_line == fold.start_line) return 0;
+    if (blk_folds_at_line(self->folds, line, &fold) != BLK_OK) return 0;
     return fold.is_collapsed != 0 ? 2U : 1U;
 }
 

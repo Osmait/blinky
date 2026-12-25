@@ -516,20 +516,41 @@ blk_result blk_folds_info_get(const blk_folds *folds, blk_folds_info *info) {
     return BLK_OK;
 }
 
+static blk_fold fold_of_range(const bk_fold_range *range) {
+    BK_ASSERT(range->start_line <= range->end_line);
+    BK_ASSERT((uint32_t)range->source <= BLK_FOLD_RECOVERED);
+    return (blk_fold){.start_line = range->start_line,
+        .end_line = range->end_line,
+        .kind = range->kind,
+        .source = (uint32_t)range->source,
+        .is_collapsed = range->is_collapsed ? 1U : 0U};
+}
+
 blk_result blk_folds_get(const blk_folds *folds, uint32_t at, blk_fold *fold) {
     const api_folds *self = folds_of_const(folds);
     BK_ASSERT(fold != NULL);
     if (at >= self->folds.shown.count) return BLK_INVALID;
     const bk_fold_range range = bk_fold_list_at(&self->folds.shown, at);
     // An edit may have left it with one line, until the steps look for them again.
-    BK_ASSERT(range.start_line <= range.end_line);
     BK_ASSERT(range.start_line < range.end_line || self->folds.is_stale);
-    *fold = (blk_fold){.start_line = range.start_line,
-        .end_line = range.end_line,
-        .kind = range.kind,
-        .source = (uint32_t)range.source,
-        .is_collapsed = range.is_collapsed ? 1U : 0U};
+    *fold = fold_of_range(&range);
     return BLK_OK;
+}
+
+blk_result blk_folds_at_line(const blk_folds *folds, uint32_t line, blk_fold *fold) {
+    const api_folds *self = folds_of_const(folds);
+    BK_ASSERT(fold != NULL);
+    const bk_fold_list *shown = &self->folds.shown;
+    // There is more than one only if an edit joined their lines, or left them out of order.
+    for (uint32_t at = blk_folds_from(folds, line); at < shown->count; at += 1) {
+        const bk_fold_range range = bk_fold_list_at(shown, at);
+        if (range.start_line > line && self->folds.is_sorted) break;
+        if (range.start_line != line || range.end_line == line) continue;
+        *fold = fold_of_range(&range);
+        BK_ASSERT(fold->end_line > line);
+        return BLK_OK;
+    }
+    return BLK_NOTHING_TO_DO;
 }
 
 uint32_t blk_folds_from(const blk_folds *folds, uint32_t line) {
