@@ -360,6 +360,38 @@ test "letters from right to left are where the view says" {
     try std.testing.expectApproxEqAbs(width - 2, stage.caret_x().?, 1);
 }
 
+test "letters from right to left with marks are where the view says" {
+    // Where each of the four letters ends in the text, with its marks.
+    const samples = [_]struct { []const u8, [4]u64 }{
+        .{ "كَتَبَتْ", .{ 4, 8, 12, 16 } },
+        .{ "שָׁלוֹם", .{ 6, 8, 12, 14 } },
+    };
+    for (samples) |sample| {
+        errdefer std.debug.print("in {s}\n", .{sample[0]});
+        // The same letter after it, which is at its left, and at the start of the next line.
+        var text: [128]u8 = undefined;
+        var stage: Stage = undefined;
+        try stage.open("a.txt", try std.fmt.bufPrint(&text, "{s}x\nx", .{sample[0]}));
+        defer stage.close();
+        const letter = stage.model.letter;
+        const width: f32 = @floatFromInt(stage.model.view_settings().width);
+        var room: [2][32]Painted = undefined;
+        const first = letters_painted(&stage, 0, &room[0])[0];
+        const alone = letters_painted(&stage, 1, &room[1])[0];
+        try std.testing.expectEqual(alone.picture, first.picture);
+        try std.testing.expectApproxEqAbs(width - 5 * letter + alone.left, first.left, 1.01);
+        // A click in the left half of a letter goes after it and its marks.
+        for (sample[1], 1..) |end, count| {
+            const x = width - (@as(f32, @floatFromInt(count)) - 0.1) * letter;
+            const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + x, .y = 11 };
+            try stage.run(&.{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } });
+            try std.testing.expectEqual(end, stage.model.selected()[0].cursor);
+            if (end == sample[0].len) break;
+            try std.testing.expectApproxEqAbs(width - @as(f32, @floatFromInt(count)) * letter, stage.caret_x().?, 0.51);
+        }
+    }
+}
+
 test "a selection from right to left is in two places" {
     var stage: Stage = undefined;
     try stage.open("a.txt", "ab שלם cd\nx");
