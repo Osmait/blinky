@@ -184,7 +184,8 @@ static void act_command(world *self) {
     const uint64_t version = info_of(self).version;
     const bool were_seen = cursors_are_seen(self);
     const blk_result result = blk_folds_do(self->folds, &command);
-    if (result == BLK_INVALID || result == BLK_BUSY) {
+    TEST_CHECK((result == BLK_UNSUPPORTED) == (command.kind > BLK_FOLDS_DO_GO_NEXT));
+    if (result == BLK_INVALID || result == BLK_BUSY || result == BLK_UNSUPPORTED) {
         TEST_CHECK(info_of(self).version == version);
         return;
     }
