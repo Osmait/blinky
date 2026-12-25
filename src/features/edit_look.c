@@ -45,7 +45,7 @@ static bool is_blank(bk_name text) {
     return true;
 }
 
-static uint32_t units_of(bk_name text) {
+static uint32_t look_units(bk_name text) {
     BK_ASSERT(text.text != NULL || text.size == 0);
     const uint32_t units = text.size == 0 ? 0 : bk_name_units(text);
     BK_ASSERT(units <= text.size);
@@ -84,7 +84,7 @@ static bool only_takes_out(const bk_edit_look_question *question) {
         const bk_suggestion_edit *edit = &question->pieces[index].edit;
         if (edit->start.at == edit->end.at || !is_blank(edit->text)) return false;
         const look_out out = out_of(question->reader, edit);
-        if (out.is_blank && out.units_all <= units_of(edit->text)) return false;
+        if (out.is_blank && out.units_all <= look_units(edit->text)) return false;
     }
     return true;
 }
@@ -106,7 +106,7 @@ static bool is_word(const bk_edit_look_question *question) {
     if (question->lines->old_count != 1 || question->lines->new_count != 1) return false;
     const look_out out = out_of(question->reader, edit);
     if (out.units >= WORD_UNITS_MAX) return false;
-    if (units_of(last_line(edit->text)) >= WORD_UNITS_MAX) return false;
+    if (look_units(last_line(edit->text)) >= WORD_UNITS_MAX) return false;
     if (out.has_tab || has_tab(edit->text)) return false;
     if (edit->start.at < edit->end.at) return true;
     bk_letters letters = bk_letters_open(question->reader, edit->start);

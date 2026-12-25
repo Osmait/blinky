@@ -251,8 +251,13 @@ static void what_is_refused(void) {
     one.edit.id = 1;
     one.size = 8;
     TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_INVALID);
-    one.size = sizeof(one) + 8U;
-    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_UNSUPPORTED);
+    // From an app that is newer than the library, also than the one of `cmake/grown.cmake`.
+    struct {
+        blk_offer offer;
+        uint64_t more[8];
+    } newer = {.offer = offer_of(1, 0, 3, "ten"), .more = {[7] = 1}};
+    newer.offer.size = sizeof(newer);
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &newer.offer) == BLK_UNSUPPORTED);
     no_ends(&self);
     // What changes nothing is no edit, and ends the one before.
     offer(&self, 5, 0, 3, "ten", 0);

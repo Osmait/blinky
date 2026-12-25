@@ -74,7 +74,7 @@ static void next_edit_leave(
 }
 
 // `applyToOffsetOrUndefined`, for the place of an offer. False if it was taken out.
-static bool place_follow(api_next_edit *self, const bk_change *change) {
+static bool next_place_follow(api_next_edit *self, const bk_change *change) {
     const uint32_t start = change->start.of[BK_SUM_BYTES];
     const uint32_t end_old = change->end_old.of[BK_SUM_BYTES];
     const uint32_t end_new = change->end_new.of[BK_SUM_BYTES];
@@ -94,7 +94,8 @@ static void next_edit_follow(void *context, const bk_reader *reader, const bk_ch
     BK_ASSERT(self->inside.count <= self->inside.limits.pieces);
     if (!self->life.is_there || self->is_accepting) return;
     bool is_lost = self->inside.is_lost;
-    if ((self->flags & (BLK_OFFER_PLACE | BLK_OFFER_LABEL)) != 0 && !place_follow(self, change)) {
+    if ((self->flags & (BLK_OFFER_PLACE | BLK_OFFER_LABEL)) != 0 &&
+        !next_place_follow(self, change)) {
         // An edit without its label is as any other.
         is_lost = is_lost || (self->flags & BLK_OFFER_PLACE) != 0;
         self->flags &= ~BLK_OFFER_LABEL;

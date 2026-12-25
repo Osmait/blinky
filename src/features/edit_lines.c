@@ -28,7 +28,8 @@ bk_edit_lines bk_edit_lines_create(bk_arena *arena, const bk_edit_lines_limits *
 }
 
 // Some of the text that stays.
-static bool lines_keep(bk_edit_lines *self, const bk_reader *reader, uint32_t from, uint32_t to) {
+static bool new_lines_keep(
+    bk_edit_lines *self, const bk_reader *reader, uint32_t from, uint32_t to) {
     BK_ASSERT(from <= to);
     BK_ASSERT(self->text_bytes <= self->limits.text_bytes);
     if (to - from > self->limits.text_bytes - self->text_bytes) return false;
@@ -39,7 +40,7 @@ static bool lines_keep(bk_edit_lines *self, const bk_reader *reader, uint32_t fr
     return true;
 }
 
-static bool lines_write(bk_edit_lines *self, bk_name text) {
+static bool new_lines_write(bk_edit_lines *self, bk_name text) {
     BK_ASSERT(self->text_bytes <= self->limits.text_bytes);
     BK_ASSERT(text.text != NULL || text.size == 0);
     if (text.size > self->limits.text_bytes - self->text_bytes) return false;
@@ -105,13 +106,13 @@ static bool lines_make(
     uint32_t from = top.start;
     for (uint32_t index = 0; index < count; index += 1) {
         const bk_suggestion_edit *edit = &pieces[index].edit;
-        if (!lines_keep(self, reader, from, edit->start.at)) return false;
+        if (!new_lines_keep(self, reader, from, edit->start.at)) return false;
         self->changes[index].start = self->text_bytes;
-        if (!lines_write(self, edit->text)) return false;
+        if (!new_lines_write(self, edit->text)) return false;
         self->changes[index].end = self->text_bytes;
         from = edit->end.at;
     }
-    if (!lines_keep(self, reader, from, bottom.end)) return false;
+    if (!new_lines_keep(self, reader, from, bottom.end)) return false;
     if (!lines_split(self)) return false;
     self->first = first;
     self->old_count = last - first + 1U;
