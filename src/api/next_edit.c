@@ -299,7 +299,9 @@ static blk_result offer_take(api_next_edit *self, const blk_offer *offer, blk_re
         bk_edit_life_end(&self->life, BK_EDIT_IGNORED, false);
         return result;
     }
-    const uint64_t place = is_place ? offer->edit.start : offer->label;
+    // Without its flag, the label is any number.
+    const uint64_t label = (offer->flags & BLK_OFFER_LABEL) != 0 ? offer->label : 0;
+    const uint64_t place = is_place ? offer->edit.start : label;
     self->flags = offer->flags;
     self->place = (bk_byte){(uint32_t)place};
     self->times += 1U;

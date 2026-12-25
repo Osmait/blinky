@@ -251,6 +251,13 @@ static void what_is_refused(void) {
     one.edit.id = 1;
     one.size = 8;
     TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_INVALID);
+    // Without its flag nobody looks at the label.
+    one = offer_of(1, 0, 3, "ten");
+    one.flags = BLK_OFFER_ASKED;
+    one.label = 99;
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &one) == BLK_OK);
+    TEST_CHECK(blk_next_edit_set(self.next_edit, NULL) == BLK_OK);
+    end_is(&self, 1, BLK_END_IGNORED, BLK_WAY_HIDDEN, NONE);
     // From an app that is newer than the library, also than the one of `cmake/grown.cmake`.
     struct {
         blk_offer offer;
