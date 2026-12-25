@@ -20,16 +20,16 @@ typedef struct vim_world {
     blk_view *view;           // NULL if it has no size.
     blk_languages *languages; // NULL if it has no language.
     blk_vim *vim;
+    blk_editor *other; // Of the second window. NULL if there is none.
     uint32_t window;
-    blk_editor *other;     // Of the second window. NULL if there is none.
     uint32_t other_window; // With the other one, `window` says which of both gets the keys.
     blk_anchor marks[2];   // Of a test: where the cursor of the other window has to be.
+    uint64_t time;
+    uint32_t rooms_given; // How many requests of room there were.
+    uint32_t rooms_max;   // In a random test, the ones after it are refused. Zero is any number.
+    bool gives_room;      // Each request of room has its answer at once.
     bool has_marks;
     bool has_click; // One that the module was not told, so its cursor is still the old one.
-    uint64_t time;
-    bool gives_room;      // Each request of room has its answer at once.
-    uint32_t rooms_given; // How many there were.
-    uint32_t rooms_max;   // In a random test, the ones after it are refused. Zero is any number.
 } vim_world;
 
 /// What a refusal says that `waiting.c` makes up: there is nothing to reserve.
