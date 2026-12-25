@@ -307,6 +307,8 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
 bool bk_vim_insert_close(bk_vim_window *window) {
     BK_ASSERT(window->vim != NULL);
     BK_ASSERT(window->change_depth > 0);
+    // Nobody typed the Escape, and `.` has to leave the insert too.
+    bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
     return insert_end(window, false);
 }
 

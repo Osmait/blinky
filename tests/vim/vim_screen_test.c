@@ -226,11 +226,29 @@ static void a_very_long_line_has_rows_too(void) {
     }
 }
 
+/// `3g$` with less than three rows fails, and leaves the cursor at the end of the last one.
+static void too_many_rows_go_to_the_last_one(void) {
+    static const struct {
+        const char *text;
+        const char *keys;
+        uint64_t cursor;
+    } rows[] = {
+        {"abc\nde", "2g$", 5}, {"abc\nde", "3g$", 5}, {"abc\nde", "d3g$", 5}, {"abc", "3g$", 2}};
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(rows[index].text), 0,
+            (vim_world_size){.columns = COLUMNS, .rows = ROWS});
+        TEST_CHECK(vim_world_keys(&world, rows[index].keys) == BLK_OK);
+        vim_world_check(&world, rows[index].text, rows[index].cursor);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(rows_that_nobody_measured_are_right_too),
         TEST_CASE(another_width_leaves_the_rows_right),
         TEST_CASE(any_edit_may_go_before_a_key_of_rows), TEST_CASE(the_last_lines_may_be_hidden),
         TEST_CASE(the_first_lines_may_be_hidden), TEST_CASE(many_rows_are_as_a_few_each_time),
-        TEST_CASE(a_very_long_line_has_rows_too)};
+        TEST_CASE(a_very_long_line_has_rows_too), TEST_CASE(too_many_rows_go_to_the_last_one)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

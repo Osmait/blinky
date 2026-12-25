@@ -1042,6 +1042,306 @@ static void the_ends_of_the_text_are_as_in_vim(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `gM`: the middle of the line, or as many of each hundred letters as its count.
+static void the_middle_of_a_line_is_the_one_of_vim(void) {
+    static const typed_case cases[] = {
+        {"abcdef", "gMix<Esc>", "abcxdef", 3},
+        {"abcde", "gMix<Esc>", "abxcde", 2},
+        {"ab", "gMix<Esc>", "axb", 1},
+        {"abcdef", "50gMix<Esc>", "abcxdef", 3},
+        {"abcdef", "30gMix<Esc>", "axbcdef", 1},
+        {"abcdef", "100gMix<Esc>", "abcdexf", 5},
+        {"abc def", "llgMix<Esc>", "abcx def", 3},
+        {"\tabc", "$dgM", "c", 0},
+        {"abcdef\nabcdef", "gMjix<Esc>", "abcdef\nabcxdef", 10},
+        {"abcdef\nabcdef", "101gMix<Esc>", "abcxdef\nabcdef", 3},
+        {"日本語", "gMix<Esc>", "日x本語", 3},
+        {"abcdef", "vgMd", "ef", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// CTRL-A and CTRL-X, over an area too.
+static void a_number_that_grows_leaves_its_marks(void) {
+    static const typed_case cases[] = {
+        {"o1 2", "V<C-a>`[ix<Esc>", "ox2 2", 1},
+        {"o1 2", "V<C-a>`]ix<Esc>", "ox2 2", 1},
+        {"o9 2", "V<C-a>`]ix<Esc>", "o1x0 2", 2},
+        {"o9 2", "vl<C-a>`]ix<Esc>", "o1x0 2", 2},
+        {"o9 2", "vl<C-a>`[ix<Esc>", "ox10 2", 1},
+        {"o9\no9", "Vj<C-a>`[ix<Esc>", "ox10\no10", 1},
+        {"o9\no9", "Vj<C-a>`]ix<Esc>", "o10\no1x0", 6},
+        {"o9\no9", "Vjg<C-a>`]ix<Esc>", "o10\no1x1", 6},
+        {"o9\no9", "l<C-v>j<C-a>`]ix<Esc>", "o10\no1x0", 6},
+        {"o9\nab", "Vj<C-a>`]ix<Esc>", "o1x0\nab", 2},
+        {"o9\nab", "Vj<C-a>`[ix<Esc>", "ox10\nab", 1},
+        {"9 a", "<C-a>`]ix<Esc>", "1x0 a", 1},
+        {"a 9 a", "5<C-a>`]ix<Esc>", "a 1x4 a", 3},
+        {"wo", "lVg<C-a>`<lt>ix<Esc>", "xwo", 0},
+        {"w1o", "llV<C-a>`<lt>ix<Esc>", "xw2o", 0},
+        {"x b y", ":set nf+=alpha<CR>ll<C-a>`]iX<Esc>", "x Xc y", 2},
+        {"x b y", ":set nf+=alpha<CR>V<C-a>`]iX<Esc>", "Xy b y", 0},
+        {"x b y", ":set nf+=alpha<CR>V<C-a>`[iX<Esc>", "Xy b y", 0},
+        {"b y", ":set nf+=alpha<CR><C-a>`]iX<Esc>", "Xc y", 0},
+        {"a -9 y", "<C-a>`]iX<Esc>", "a -X8 y", 3},
+        {"a -19 y", "V<C-a>`[iX<Esc>", "a -X18 y", 3},
+        {"a -19 y", "V<C-a>`]iX<Esc>", "a -1X8 y", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `'<`, `gv` and `Vap`.
+static void an_area_of_lines_has_the_marks_of_vim(void) {
+    static const typed_case cases[] = {
+        {"\n?\n", "VapJ", "?", 0},
+        {"a\n\nb\n\n", "jVapd", "a", 0},
+        {"a\n\nb\n", "jVapd", "a", 0},
+        {"wo", "lV<Esc>`<lt>ix<Esc>", "xwo", 0},
+        {"w1o", "llV~`<lt>ix<Esc>", "xW1O", 0},
+        {"w1o", "llV<Esc>~`<lt>ix<Esc>", "xw1O", 0},
+        {"\no0", "vD`>ix<Esc>", "xo0", 0},
+        {"abc\ndef", "llVjU`<lt>iX<Esc>", "XABC\nDEF", 0},
+        {"abc\ndef\nghi", "lvlYgvd", "a\ndef\nghi", 0},
+        {"abc\ndef\nghi", "lVjy`<lt>iX<Esc>", "Xabc\ndef\nghi", 0},
+        {"abc\ndef\nghi", "lVj<Esc>gv<Esc>`<lt>iX<Esc>", "Xabc\ndef\nghi", 0},
+        {"abc\ndef\nghi", "lVj<Esc>d`<lt>", "ef\nghi", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `:0;`, `:/a//b/`, `:3,1` and `:2,2j`.
+static void an_address_goes_on_from_another_one(void) {
+    static const typed_case cases[] = {
+        {"a\nb\na", "jj:0;/a/s/$/x/<CR>", "ax\nb\na", 0},
+        {"a\nb\na", "jj:0;+1s/$/x/<CR>", "ax\nb\na", 0},
+        {"a\nb\na", ":-1;.+1s/$/x/<CR>", "ax\nb\na", 0},
+        {"a\nb\na", "jj:0/a/s/$/x/<CR>", "ax\nb\na", 0},
+        {"a\nb", ":%j 3<CR>ix<Esc>", "a\nxb", 2},
+        {"a\n b", "$:2,2j!<CR>ix<Esc>", "a\nx b", 2},
+        {"a\n b\nc", "$:2,2j!<CR>ix<Esc>", "a\nx b\nc", 2},
+        {"a\n b\nc", "$:2j 1<CR>ix<Esc>", "a\nx b\nc", 2},
+        {"a\nb\na\nb\nc", "jj:0/a//b/s/$/x/<CR>", "a\nbx\na\nb\nc", 2},
+        {"a\nb\na\nb\nc", ":/a//b/s/$/x/<CR>", "a\nb\na\nbx\nc", 6},
+        {"a\nb\na\nb\nc", ":2/a/s/$/x/<CR>", "a\nb\nax\nb\nc", 4},
+        {"a\nb\na\nb\nc", ":$?a?s/$/x/<CR>", "a\nb\nax\nb\nc", 4},
+        {"a\nb\na\nb\nc", ":$?a??b?s/$/x/<CR>", "a\nbx\na\nb\nc", 2},
+        {"a\nb\na\nb\nc", ":/a/+1/c/s/$/x/<CR>", "a\nb\na\nb\ncx", 8},
+        {"a\nb\na\nb\nc", ":$/a/s/$/x/<CR>", "ax\nb\na\nb\nc", 0},
+        {"a\nb\na\nb\nc", "jj:3;0;+2d<CR>", "a\nb\nc", 0},
+        {"a\nb\na\nb\nc", "jj:m0/a/<CR>", "a\na\nb\nb\nc", 2},
+        {"a\nb\na\nb\nc", "jma:'a/a/s/$/x/<CR>", "a\nb\nax\nb\nc", 4},
+        {"a\nb", "G:2;-1<CR>ix<Esc>", "xa\nb", 0},
+        {"a\nb", "gg:?b?;-1<CR>ix<Esc>", "xa\nb", 0},
+        {"a\nb", "gg:?b?;1<CR>ix<Esc>", "xa\nb", 0},
+        {"\no", "gg:?o?;-1<CR>ix<Esc>", "x\no", 0},
+        {"\no", "gg:/o/;-1<CR>ix<Esc>", "x\no", 0},
+        {"\no", "gg:2;-1<CR>ix<Esc>", "x\no", 0},
+        {"\no", "gg:2,1<CR>ix<Esc>", "x\no", 0},
+        {"ab\ncd\nef", ":3,1<CR>ix<Esc>", "xab\ncd\nef", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `\_s`, `[a\n]` and `[^a\n]`.
+static void a_class_takes_the_end_of_the_text(void) {
+    static const typed_case cases[] = {
+        {"a", ":%s/\\_s\\+/-/g<CR>", "a-", 0},
+        {"a\nb", ":%s/\\_s\\+/-/g<CR>", "a-b-", 0},
+        {"a\nb", ":%s/\\_s/-/g<CR>", "a-b-", 0},
+        {"a \nb \n", ":%s/\\_s/-/g<CR>", "a--b---", 0},
+        {"a\nb", ":%s/b\\_s/-/g<CR>", "a\n-", 2},
+        {"a\nb", ":%s/\\_./-/g<CR>", "----", 0},
+        {"a\nb", ":%s/b\\_./-/g<CR>", "a\n-", 2},
+        {"a\nb", ":%s/\\_[b]/-/g<CR>", "a---", 0},
+        {"a\nb", ":%s/\\_a/-/g<CR>", "----", 0},
+        {"", ":%s/\\_.\\+/-/g<CR>", "-", 0},
+        {"", ":%s/\\_s/-/g<CR>", "-", 0},
+        {"a\nb", "/b\\_s<CR>x", "a\n", 2},
+        {"a\nb", ":g/\\_s/s/$/x/<CR>", "ax\nbx", 3},
+        {"a\nb", ":g/b\\_s/s/$/x/<CR>", "a\nbx", 2},
+        {"a\nb", ":%s/[^b\\n]\\+/-/g<CR>", "-\nb", 0},
+        {"a\nb\nc", ":%s/[^b\\n]/-/g<CR>", "-\nb\n-", 4},
+        {"a\nb\nc", ":%s/\\_[^b]/-/g<CR>", "--b---", 0},
+        {"a\nb\nc", ":%s/\\_[^b\\n]/-/g<CR>", "--b---", 0},
+        {"a b\n c", ":%s/\\_s/-/g<CR>", "a-b--c-", 0},
+        {"ab\ncd", ":%s/[a\\n]/-/<CR>", "-b\ncd-", 3},
+        {"ab\ncda", ":%s/[a\\n]/-/g<CR>", "-b-cd--", 0},
+        {"a\nb", ":%s/b\\|\\n/-/g<CR>", "a---", 0},
+        {"a\nb", ":%s/[b\\n]/-/g<CR>", "a---", 0},
+        {"a\nb", ":%s/[^b\\n]/-/g<CR>", "-\nb", 0},
+        {"a\nb", ":%s/\\_a\\|x/-/g<CR>", "----", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// And the marks of `:t`, the cursor of `:s///n`, and the pattern of `:&` after a `:g`.
+static void a_jump_that_does_not_move_is_no_jump(void) {
+    static const typed_case cases[] = {
+        {"a\nb\na\nb\nc", ":t2/b/<CR>", "a\nb\na\nb\na\nc", 8},
+        {"wo\nab", "/o<CR>gg0``ix<Esc>", "xwo\nab", 0},
+        {"a\nb", ":t2<CR>gg`[x", "a\nb\n", 4},
+        {"a\nb", ":1t2<CR>gg`]x", "a\nb\n", 4},
+        {"a\nb", ":t.<CR>gg`]x", "a\n\nb", 2},
+        {"a\nb", ":%t$<CR>gg`[x", "a\nb\n\nb", 4},
+        {"a\nb", ":%t0<CR>gg`]x", "a\n\na\nb", 2},
+        {"a\nb", ":%t1<CR>gg`]x", "a\na\n\nb", 4},
+        {"\n", ":t2<CR>gg`[ix<Esc>", "\n\nx", 2},
+        {"a\n", ":t2<CR>gg`[ix<Esc>", "a\n\nxa", 3},
+        {"a\n b b", "j$:s/b/c/n<CR>ix<Esc>", "a\n xb b", 3},
+        {" a b\n b b", "$:%s/b/c/n<CR>ix<Esc>", " xa b\n b b", 1},
+        {"b", ":s/zq/zz/e<CR>:g/b/>><CR>&", "\t\tzz", 2},
+        {"b\nb", ":s/zq/zz/e<CR>:g/b/&&<CR>", "zz\nzz", 3},
+        {"b\nb", ":s/zq/zz/e<CR>:g/b/><CR>&", "\tb\n\tzz", 4},
+        {"b\nb", ":s/zq/zz/e<CR>:g/b/><CR>:&&<CR>", "\tb\n\tzz", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `2"a3x` is six letters.
+static void a_register_goes_between_two_counts(void) {
+    static const typed_case cases[] = {
+        {"a b c d e f g h", "2\"a3x", "d e f g h", 0},
+        {"a b c d e f g h", "2\"a3dw", "g h", 0},
+        {"a b c d e f g h", "2\"a3d2l", "g h", 0},
+        {"ab", "yl2\"03p", "aaaaaaab", 6},
+        {"ab", "\"zylp<C-x>.", "aab", 1},
+        {"a b c d e f g h", "2\"a3\"b2x", "g h", 0},
+        {"a b c d e f g h", "2\"a\"b2x", "c d e f g h", 0},
+        {"a b c d e f g h", "v2\"a3ld", " e f g h", 0},
+        {"a b c d e f g h", "v2\"a3l<Esc>x", "a b c  e f g h", 6},
+        {"a 1", "2\"a3<C-a>", "a 7", 2},
+        {"a 1", "2\"a3<C-a>.", "a 13", 3},
+        {"a b c d e f g h", "2\"a3x.", "g h", 0},
+        {"a b c d e f g h", "2\"a3x4.", "f g h", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `"_P` over lines, the last empty line, and "`.".
+static void a_put_leaves_the_lines_and_the_marks_of_vim(void) {
+    static const typed_case cases[] = {
+        {"\n", "V\"_P", "\n", 0},
+        {"a\nb", "V\"_P", "\nb", 0},
+        {"a\nb", "V\"_p", "\nb", 0},
+        {"\nab\nc", "V\"_P", "\nab\nc", 0},
+        {"ab\ncd\nef", "jVj\"_p", "ab\n", 3},
+        {"ab\ncd\nef", "jV\"_2p", "ab\n\n\nef", 3},
+        {"x\n", "ylVp", "x\n", 0},
+        {"x\n", "ylVP", "x\n", 0},
+        {"x\n", "yyVp", "x\n", 0},
+        {"x\n", "yyvjp", "\nx\n", 1},
+        {"x\n", "<C-v>jyVp", "x\n\n", 0},
+        {"\n", "yyVp", "\n", 0},
+        {"\n", "yyvp", "\n\n", 1},
+        {"\n", "yyvjp", "\n\n", 1},
+        {"\n\n", "yyvjp", "\n\n", 1},
+        {"\n", "<C-v>jyvjp", "\n", 0},
+        {"  ", "ylgp`.ix<Esc>", " x  ", 1},
+        {"  ", "yl2p`.ix<Esc>", " x   ", 1},
+        {"abc", "yl2p`.ix<Esc>", "axaabc", 1},
+        {"abc", "yl2P`.ix<Esc>", "xaaabc", 0},
+        {"abc", "yw2P`.ix<Esc>", "xabcabcabc", 0},
+        {"abc d", "ywP`.ix<Esc>", "xabc abc d", 0},
+        {"abc d", "ywp`.ix<Esc>", "axabc bc d", 1},
+        {"abc d", "ywgP`.ix<Esc>", "xabc abc d", 0},
+        {"abc d", "ywgp`.ix<Esc>", "axabc bc d", 1},
+        {"abc d", "yw3gp`.ix<Esc>", "axabc abc abc bc d", 1},
+        {"abc d", "yw3p`.ix<Esc>", "axabc abc abc bc d", 1},
+        {"abc d\nef", "<C-v>jyp`.ix<Esc>", "xaabc d\neef", 0},
+        {"abc d\nef", "<C-v>jy2p`.ix<Esc>", "xaaabc d\neeef", 0},
+        {"abc d\nef", "ylv3p`.ix<Esc>", "xaaabc d\nef", 0},
+        {"abc d\nef", "yw~~`.ix<Esc>", "AxBc d\nef", 1},
+        {"abc d\nef", "2~`.ix<Esc>", "xABc d\nef", 0},
+        {"abc d\nef", "yygp`.ix<Esc>", "abc d\nxabc d\nef", 6},
+        {"abc d\nef", "yygP`.ix<Esc>", "xabc d\nabc d\nef", 0},
+        {"abc d\nef", "yl<C-v>jp`.ix<Esc>", "abc d\nxaf", 6},
+        {"abc d\nef", "yll<C-v>jp`.ix<Esc>", "aac d\nexa", 7},
+        {"abc d\nef", "<C-v>jyl<C-v>jp`.ix<Esc>", "xaac d\nee", 0},
+        {"abc d\nef", "<C-v>jylp`.ix<Esc>", "xabac d\nefe", 0},
+        {"abc d\nef", "ywjvp`.ix<Esc>", "abc d\nxabc f", 6},
+        {"abc d\nef", "ywjvlp`.ix<Esc>", "abc d\nxabc ", 6},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// And the one after a CTRL-A that found no number.
+static void the_dot_after_a_normal_ends_its_insert(void) {
+    static const typed_case cases[] = {
+        {"ab", "x<C-a>.", "b", 0},
+        {"a", ":normal! Ax<CR>..", "axxx", 3},
+        {"a", ":normal! Ax<CR>.lih<Esc>", "axhx", 2},
+        {"a", ":normal! Ax<CR>.x", "ax", 1},
+        {"a", ":normal! ix<CR>.x", "xa", 0},
+        {"a", ":normal! cwx<CR>.x", "", 0},
+        {"a b", ":normal! cwx<CR>w.ihh<Esc>", "x hhx", 3},
+        {"a", ":normal! 2Ax<CR>.x", "axxx", 3},
+        {"a", ":normal! Rx<CR>.x", "", 0},
+        {"a\nb", ":%normal! Ax<CR>.x", "ax\nbx", 4},
+        {"a\nb", ":g/./normal! Ax<CR>.x", "ax\nbx", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `C` and `cc`. `"_y` fills nothing, and leaves the marks.
+static void an_empty_line_fills_its_register(void) {
+    static const typed_case cases[] = {
+        {"abc d", "yww\"_yl`]ix<Esc>", "abcx d", 3},
+        {"abc d", "ywlv\"_y`]ix<Esc>", "abcx d", 3},
+        {"abc d", "ywl\"_yy`]ix<Esc>", "abcx d", 3},
+        {"abc d", "ylw\"_yb`]ix<Esc>", "xabc d", 0},
+        {"", "ccX<Esc>[p", "\nX", 0},
+        {"", "ccX<Esc>P", "\nX", 0},
+        {"", "ccX<Esc>p", "X\n", 2},
+        {"a\n\nb", "xjC<Esc>P", "\n\nb", 1},
+        {"a\n\nb", "xjc$<Esc>P", "\n\nb", 1},
+        {"a\n\nb", "xjcg_<Esc>P", "\n\nb", 1},
+        {"a\n\nb", "\"qxj\"qC<Esc>\"qP", "\n\nb", 1},
+        {"a\n\nb", "xjC<Esc>\"-P", "\n\nb", 1},
+        {"a\n\nb", "xjcvl<Esc>P", "\n\nb", 1},
+        {"", "Sq<Esc>P", "\nq", 0},
+        {"", "c_q<Esc>P", "\nq", 0},
+        {"", "\"qccq<Esc>\"qP", "\nq", 0},
+        {"", "\"qccq<Esc>\"1P", "\nq", 0},
+        {"", "Vcq<Esc>P", "\nq", 0},
+        {"ab\n", "yljC<Esc>P", "ab\n", 3},
+        {"ab\n", "yljcEX<Esc>P", "ab\nX", 3},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `#` over something that is not a word.
+static void a_hash_finds_a_question_mark(void) {
+    static const typed_case cases[] = {
+        {"\t?", "d#", "?", 0},
+        {"\t?", "0d#", "?", 0},
+        {"\t?", "0#ix<Esc>", "\tx?", 1},
+        {"\t? ?", "0#ix<Esc>", "\t? x?", 3},
+        {"a ?", "l#ix<Esc>", "a x?", 2},
+        {"a ? ?", "l#ix<Esc>", "a ? x?", 4},
+        {"a?b ?? ??", "$#ix<Esc>", "a?b x?? ??", 4},
+        {"a?b ?? ??", "$#nix<Esc>", "a?b ?? x??", 7},
+        {"a?b ?? ??", "$g#ix<Esc>", "a?b x?? ??", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `:>` and `:<`.
+static void a_shift_by_name_keeps_the_column(void) {
+    static const typed_case cases[] = {
+        {"wo\nab", "2l:%<lt><CR>ix<Esc>", "wo\naxb", 4},
+        {"wo\nab", "l:<lt><CR>ix<Esc>", "wxo\nab", 1},
+        {"wo\nab", "l:2<lt><CR>ix<Esc>", "wo\naxb", 4},
+        {"o\n\n\n\ne\t", ":><CR>4dd", "e\t", 0},
+        {"o\n\ne\t", ":><CR>2dd", "e\t", 0},
+        {"o\ne\t", ":><CR>dd", "e\t", 0},
+        {"o\nab c", ":><CR>dd", "ab c", 0},
+        {"o\nab c", ":><CR>j", "\to\nab c", 3},
+        {"o\nab c", "l:><CR>j", "\to\nab c", 3},
+        {"ooo\nab c", "ll:><CR>j", "\tooo\nab c", 7},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1069,6 +1369,17 @@ int main(void) {
         TEST_CASE(a_wide_letter_counts_from_its_first_column),
         TEST_CASE(a_block_is_as_wide_as_in_vim),
         TEST_CASE(the_marks_after_a_change_are_the_ones_of_vim),
-        TEST_CASE(the_ends_of_the_text_are_as_in_vim)};
+        TEST_CASE(the_ends_of_the_text_are_as_in_vim),
+        TEST_CASE(the_middle_of_a_line_is_the_one_of_vim),
+        TEST_CASE(a_number_that_grows_leaves_its_marks),
+        TEST_CASE(an_area_of_lines_has_the_marks_of_vim),
+        TEST_CASE(an_address_goes_on_from_another_one),
+        TEST_CASE(a_class_takes_the_end_of_the_text),
+        TEST_CASE(a_jump_that_does_not_move_is_no_jump),
+        TEST_CASE(a_register_goes_between_two_counts),
+        TEST_CASE(a_put_leaves_the_lines_and_the_marks_of_vim),
+        TEST_CASE(the_dot_after_a_normal_ends_its_insert),
+        TEST_CASE(an_empty_line_fills_its_register), TEST_CASE(a_hash_finds_a_question_mark),
+        TEST_CASE(a_shift_by_name_keeps_the_column)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

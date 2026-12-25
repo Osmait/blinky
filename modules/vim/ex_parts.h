@@ -50,6 +50,7 @@ typedef struct bk_vim_ex_range {
     uint32_t first;
     uint32_t last;
     uint32_t given; // How many addresses there were, up to 2.
+    bool is_turned; // The last one was before the first one.
 } bk_vim_ex_range;
 
 /// A command that was read.
@@ -77,7 +78,7 @@ void bk_vim_ex_blanks(bk_vim_ex_reader *reader);
 
 /// An address, from a row on: `.`, `$`, `'a`, `/x/` or `12`, with `+3` after it. The row -1 is the
 /// one before the first. False if it failed. `is_there` says if there was one.
-bool bk_vim_ex_address(bk_vim_ex_reader *reader, uint32_t from, int64_t *row, bool *is_there);
+bool bk_vim_ex_address(bk_vim_ex_reader *reader, int64_t from, int64_t *row, bool *is_there);
 
 /// None is the row of the cursor.
 bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range);

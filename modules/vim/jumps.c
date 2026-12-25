@@ -90,6 +90,17 @@ void bk_vim_jump_add(bk_vim_window *window, uint32_t place) {
     if (!bk_vim_ex_in_global(window)) jumps_add(window, place);
 }
 
+void bk_vim_jump_check(bk_vim_window *window, uint32_t place, uint32_t mark) {
+    BK_ASSERT(place <= bk_vim_size(window));
+    BK_ASSERT(window->buffer != NULL);
+    if (window->cursor != place || bk_vim_ex_in_global(window)) return;
+    if (mark == BK_VIM_NOWHERE) {
+        bk_vim_mark_clear(window, &window->jump_mark);
+    } else {
+        bk_vim_mark_set(window, &window->jump_mark, mark);
+    }
+}
+
 bool bk_vim_jump_go(bk_vim_window *window, uint32_t count, bool is_back) {
     BK_ASSERT(count > 0);
     BK_ASSERT(window->jump_at <= window->jumps_count);
@@ -140,7 +151,7 @@ static bk_vim_special jumps_special(uint32_t letter) {
     }
 }
 
-/// `'<` and `'>`. The second one is the end of its line, if the area was of lines.
+/// `'<` and `'>`. If the area was of lines they are the start of a line and the end of one.
 static uint32_t jumps_area(const bk_vim_window *window, bool is_end) {
     bk_vim_visual visual = {.mode = BK_VIM_NORMAL};
     BK_ASSERT(window->buffer != NULL);
@@ -148,8 +159,8 @@ static uint32_t jumps_area(const bk_vim_window *window, bool is_end) {
     const uint32_t first = visual.start < visual.end ? visual.start : visual.end;
     const uint32_t last = visual.start < visual.end ? visual.end : visual.start;
     BK_ASSERT(first <= last);
-    if (!is_end) return first;
-    if (visual.mode != BK_VIM_VISUAL_LINE) return last;
+    if (visual.mode != BK_VIM_VISUAL_LINE) return is_end ? last : first;
+    if (!is_end) return bk_vim_line_start(window, bk_vim_place_of(window, first).row);
     return bk_vim_line_end(window, bk_vim_place_of(window, last).row);
 }
 

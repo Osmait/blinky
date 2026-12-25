@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 
+#include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/folds.h"
 #include "vim/jumps.h"
@@ -82,6 +83,8 @@ bk_vim_motion bk_vim_motion_after_g(uint32_t key) {
         return BK_VIM_MOTION_ROW_END;
     case 'm':
         return BK_VIM_MOTION_ROW_MIDDLE;
+    case 'M':
+        return BK_VIM_MOTION_LINE_MIDDLE;
     case 'o':
         return BK_VIM_MOTION_BYTE;
     case '*':
@@ -308,6 +311,18 @@ static bool targets_line(bk_vim_window *window, const bk_vim_move *move, bk_vim_
     return true;
 }
 
+/// `gM`: the middle of a line, or as many columns of each hundred as the count says.
+static bool targets_middle(
+    const bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
+    const uint32_t row = target->place.row;
+    const uint64_t columns = bk_vim_columns_in(window, row);
+    BK_ASSERT(move->motion == BK_VIM_MOTION_LINE_MIDDLE);
+    BK_ASSERT(target->reach == BK_VIM_EXCLUSIVE);
+    const uint32_t part = move->count > 0 && move->count <= 100U ? move->count : 50U;
+    target->place.column = bk_vim_row_column(window, row, (uint32_t)(columns * part / 100U));
+    return true;
+}
+
 /// The column of `G` and the others, with the one that was wanted as it is.
 static uint32_t targets_line_column(const bk_vim_window *window, uint32_t row) {
     BK_ASSERT(row <= bk_vim_row_last(window));
@@ -384,6 +399,7 @@ bool bk_vim_motion_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     if (motion <= BK_VIM_MOTION_BIG_WORD_END) return targets_word(window, move, target);
     if (motion <= BK_VIM_MOTION_BIG_END_BEFORE) return targets_word_back(window, move, target);
     if (motion <= BK_VIM_MOTION_COLUMN) return targets_line(window, move, target);
+    if (motion == BK_VIM_MOTION_LINE_MIDDLE) return targets_middle(window, move, target);
     if (motion <= BK_VIM_MOTION_FIND_BACK) return bk_vim_target_letter(window, move, target);
     if (motion <= BK_VIM_MOTION_BYTE) return targets_whole(window, move, target);
     if (motion <= BK_VIM_MOTION_THIS_LINE) return targets_near_line(window, move, target);
@@ -404,11 +420,14 @@ bool bk_vim_motion_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
 
 void bk_vim_motion_go(bk_vim_window *window, const bk_vim_target *target) {
     BK_ASSERT(target->place.row <= bk_vim_row_last(window));
-    if (target->is_jump) bk_vim_jump_add(window, window->cursor);
+    const uint32_t before = window->cursor;
+    const uint32_t mark = bk_vim_mark_place(window, &window->jump_mark);
+    if (target->is_jump) bk_vim_jump_add(window, before);
     const bk_vim_place place = bk_vim_is_visual(window->mode)
                                    ? bk_vim_in_line(window, target->place)
                                    : bk_vim_on_letter(window, target->place);
     window->cursor = bk_vim_byte_of(window, place);
+    if (target->is_jump) bk_vim_jump_check(window, before, mark);
     bk_vim_motion_want(window, target);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }

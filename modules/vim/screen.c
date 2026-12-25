@@ -70,7 +70,8 @@ static bool screen_find_end(
     bk_vim_window *window, const bk_vim_screen *screen, uint32_t count, bk_vim_target *target) {
     const uint32_t before = window->cursor;
     BK_ASSERT(count > 0);
-    if (count > 1 && !bk_vim_screen_go(window, count - 1U, true)) return false;
+    // Where it cannot go so far down it fails, but the cursor goes to the last one that it can.
+    const bool is_done = count == 1 || bk_vim_screen_go(window, count - 1U, true);
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     const uint32_t part = bk_vim_screen_part(screen, at);
     window->cursor = before;
@@ -81,7 +82,8 @@ static bool screen_find_end(
     BK_ASSERT(target->place.column <= bk_vim_line_size(window, at.row));
     window->want = bk_vim_columns_at(window, target->place);
     window->wants_again = false;
-    return true;
+    if (!is_done) window->cursor = bk_vim_byte_of(window, target->place);
+    return is_done;
 }
 
 /// `g0`, `g^`, `gm` and `g$`.

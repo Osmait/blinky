@@ -67,18 +67,15 @@ static uint32_t numbers_back(bk_vim_text line, uint32_t from, uint32_t formats) 
 /// Where a number starts, at the cursor or after it.
 static uint32_t numbers_start(bk_vim_text line, uint32_t from, uint32_t formats, bool is_visual) {
     BK_ASSERT(from <= line.size);
-    uint32_t at = from;
-    if (is_visual) {
-        while (at < line.size && !bk_vim_is_digit(line.bytes[at])) at += 1;
-        return at;
-    }
-    const uint32_t back = numbers_back(line, from, formats);
-    if (numbers_prefix_at(line, back, formats) != 0) return back - 1U;
     const bool has_alpha = (formats & BK_VIM_NUMBER_ALPHA) != 0;
+    const uint32_t back = is_visual ? from : numbers_back(line, from, formats);
+    if (!is_visual && numbers_prefix_at(line, back, formats) != 0) return back - 1U;
+    uint32_t at = from;
     while (at < line.size && !bk_vim_is_digit(line.bytes[at]) &&
            !(has_alpha && bk_vim_is_alpha(line.bytes[at]))) {
         at += 1;
     }
+    if (is_visual) return at;
     while (at > 0 && bk_vim_is_digit(line.bytes[at - 1U]) &&
            !(has_alpha && bk_vim_is_alpha(numbers_letter(line, at)))) {
         at -= 1;
@@ -241,7 +238,7 @@ bool bk_vim_add(bk_vim_window *window, int64_t amount) {
         BK_ASSERT(text.size > 0);
         window->cursor = start + text.size - 1U;
         window->wants_again = true;
-        bk_vim_change_marks(window, start, start + text.size);
+        bk_vim_change_marks(window, start, window->cursor);
     }
     bk_vim_change_end(window);
     return is_done;
@@ -274,6 +271,7 @@ static void numbers_part(const bk_vim_window *window, const bk_vim_region *regio
 bool bk_vim_add_region(
     bk_vim_window *window, const bk_vim_region *region, int64_t amount, bool grows) {
     bk_vim_edits edits = bk_vim_edits_open(window);
+    uint32_t first = BK_VIM_NOWHERE; // `[` is the first digit, after the minus.
     int64_t step = 1;
     BK_ASSERT(region->start.row <= region->end.row);
     for (uint32_t row = region->start.row; row <= region->end.row; row += 1) {
@@ -289,6 +287,7 @@ bool bk_vim_add_region(
         if (grows) step += 1;
         const uint32_t start = bk_vim_line_start(window, row);
         bk_vim_edits_add(&edits, start + number.start, start + number.end, text);
+        if (first == BK_VIM_NOWHERE) first = start + number.start + (number.is_negative ? 1U : 0U);
     }
     bk_vim_place cursor = region->start;
     if (region->kind == BK_VIM_BLOCK) {
@@ -296,7 +295,14 @@ bool bk_vim_add_region(
     }
     if (region->kind == BK_VIM_LINES) cursor.column = 0;
     window->cursor = bk_vim_byte_on_letter(window, cursor);
+    uint32_t last = 0;
+    if (edits.count > 0) {
+        const blk_edit *edit = &edits.all[edits.count - 1U];
+        last = bk_vim_edits_move(&edits, (uint32_t)edit->start, false);
+        last += (uint32_t)edit->text_bytes - 1U;
+    }
     if (!bk_vim_edits_apply(window, &edits)) return false;
+    if (first != BK_VIM_NOWHERE) bk_vim_change_marks(window, first < last ? first : last, last);
     window->cursor = bk_vim_byte_on_letter(window, cursor);
     window->wants_again = true;
     BK_ASSERT(window->cursor <= bk_vim_size(window));

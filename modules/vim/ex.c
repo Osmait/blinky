@@ -158,9 +158,12 @@ static void ex_jump(bk_vim_window *window, uint32_t row) {
     const uint32_t last = bk_vim_row_last(window);
     const uint32_t there = row < last ? row : last;
     BK_ASSERT(there <= last);
-    bk_vim_jump_add(window, window->cursor);
+    const uint32_t before = window->cursor;
+    const uint32_t mark = bk_vim_mark_place(window, &window->jump_mark);
+    bk_vim_jump_add(window, before);
     const uint32_t want = bk_vim_want(window);
     window->cursor = bk_vim_line_start(window, there) + bk_vim_line_column(window, there, want);
+    bk_vim_jump_check(window, before, mark);
     if (window->vim->options.starts_line) window->wants_again = true;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
@@ -355,7 +358,9 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
     const bk_vim_text name = ex_read_name(&reader);
     if (name.size == 0) {
         *rest = bk_vim_text_part(line, reader.at + 1U, line.size + 1U);
-        if (command.range.given > 0) ex_jump(window, command.range.last);
+        // To the last one that was written, also in `:5,2`.
+        const uint32_t row = command.range.is_turned ? command.range.first : command.range.last;
+        if (command.range.given > 0) ex_jump(window, row);
         return true;
     }
     if (!ex_find(window->vim, name, &command)) {

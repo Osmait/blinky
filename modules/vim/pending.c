@@ -50,14 +50,20 @@ uint32_t bk_vim_count_typed(const bk_vim_window *window) {
     return is_typed ? count : 0;
 }
 
+void bk_vim_count_keep(bk_vim_window *window) {
+    window->pending.count_before = bk_vim_count_typed(window);
+    window->pending.count = 0;
+    BK_ASSERT(window->pending.count_before <= COUNT_MAX);
+    BK_ASSERT(bk_vim_count(window) > 0);
+}
+
 void bk_vim_pending_operator(bk_vim_window *window, bk_vim_operator op, uint32_t key) {
     bk_vim_pending *pending = &window->pending;
     BK_ASSERT(pending->op == BK_VIM_OP_NONE);
     BK_ASSERT(op != BK_VIM_OP_NONE);
     pending->op = op;
     pending->op_key = key;
-    pending->count_before = pending->count;
-    pending->count = 0;
+    bk_vim_count_keep(window);
 }
 
 bool bk_vim_await_letter(bk_vim_window *window, uint32_t key) {

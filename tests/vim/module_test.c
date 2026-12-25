@@ -1167,6 +1167,18 @@ static void a_register_that_is_copied_stays_when_there_is_no_room(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+/// The app ends an insert, and nobody typed the Escape. `.` ends its own too.
+static void the_dot_ends_the_insert_that_the_app_ended(void) {
+    vim_world world;
+    vim_world_open(&world, vim_piece("a b"), 0, (vim_world_size){0});
+    TEST_CHECK(vim_world_keys(&world, "cwx") == BLK_OK);
+    TEST_CHECK(blk_vim_escape(world.vim, world.window, 0) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "w.") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+    vim_world_check(&world, "x x", 2);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
@@ -1198,6 +1210,7 @@ int main(void) {
         TEST_CASE(a_macro_has_the_keys_of_the_mappings), TEST_CASE(a_macro_has_a_key_that_waited),
         TEST_CASE(a_key_that_does_not_exist_is_refused), TEST_CASE(a_register_goes_to_another_one),
         TEST_CASE(the_registers_are_as_a_list_of_texts),
-        TEST_CASE(a_register_that_is_copied_stays_when_there_is_no_room)};
+        TEST_CASE(a_register_that_is_copied_stays_when_there_is_no_room),
+        TEST_CASE(the_dot_ends_the_insert_that_the_app_ended)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -121,7 +121,13 @@ static bool ex_lines_join(bk_vim_window *window, const bk_vim_ex_command *comman
     BK_ASSERT(range.last <= last);
     if (count == 1 && range.given < 2 && !has_count) count = 2;
     if (count > last - range.first + 1U) count = last - range.first + 1U;
-    if (count < 2) return true;
+    if (count < 2) { // The cursor only goes there.
+        const uint32_t column = bk_vim_place_of(window, window->cursor).column;
+        const bk_vim_place place = {.row = range.first, .column = column};
+        window->cursor = bk_vim_byte_on_letter(window, place);
+        window->wants_again = true;
+        return true;
+    }
     if (!bk_vim_join(window, range.first, count, !command->has_bang)) return false;
     bk_vim_ex_go(window, range.first);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
@@ -223,7 +229,10 @@ static bool ex_lines_copy(bk_vim_window *window, const bk_vim_ex_command *comman
     const bk_vim_text text = ex_lines_text(window, range, row == (int64_t)bk_vim_row_last(window));
     BK_ASSERT(range->first <= range->last);
     if (!bk_vim_change_lines(window, place, text)) return false;
-    ex_lines_end(window, (uint32_t)(row + 1) + (range->last - range->first), want);
+    const uint32_t first = (uint32_t)(row + 1);
+    const uint32_t last = first + (range->last - range->first);
+    bk_vim_change_marks(window, bk_vim_line_start(window, first), bk_vim_line_start(window, last));
+    ex_lines_end(window, last, want);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }
@@ -295,6 +304,13 @@ static bool ex_lines_move(bk_vim_window *window, const bk_vim_ex_command *comman
     return true;
 }
 
+/// Whether `:>` or `:<` does something in a line.
+static bool ex_lines_moves(const bk_vim_window *window, uint32_t row, bool is_left) {
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    BK_ASSERT(window->buffer != NULL);
+    return is_left ? bk_vim_indent_in(window, row) > 0 : bk_vim_line_size(window, row) > 0;
+}
+
 /// `:>>` goes twice: one of the signs is the name, and the others are in the argument.
 static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *command) {
     const bool is_left = command->id == BK_VIM_EX_LEFT;
@@ -304,20 +320,22 @@ static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *comma
     while (more < command->argument.size && command->argument.bytes[more] == sign) more += 1;
     const bk_vim_text rest = bk_vim_text_part(command->argument, more, command->argument.size);
     if (!bk_vim_ex_count(window, &range, rest)) return false;
+    const bool wants_again = window->wants_again;
     const uint32_t want = bk_vim_want(window);
+    // The column is the indentation of the last line that moves.
+    uint32_t row = range.last;
+    while (row > range.first && !ex_lines_moves(window, row, is_left)) row -= 1;
+    const bool moves = ex_lines_moves(window, row, is_left);
     if (!bk_vim_shift(window, range.first, range.last, is_left, more + 1U)) return false;
     const bk_vim_place end = {.row = range.last, .column = bk_vim_line_size(window, range.last)};
     bk_vim_change_marks(
         window, bk_vim_line_start(window, range.first), bk_vim_byte_on_letter(window, end));
     BK_ASSERT(range.last <= bk_vim_row_last(window));
-    // The column is the indentation of the last line that has something.
-    uint32_t column = bk_vim_line_column(window, range.first, want);
-    uint32_t row = range.last;
-    while (row > range.first && bk_vim_line_size(window, row) == 0) row -= 1;
-    if (bk_vim_line_size(window, row) > 0) column = bk_vim_first_letter(window, row);
+    const uint32_t column = moves ? bk_vim_first_letter(window, row)
+                                  : bk_vim_line_column(window, range.first, want);
     window->cursor = bk_vim_byte_on_letter(
         window, (bk_vim_place){.row = range.last, .column = column});
-    window->wants_again = true;
+    window->wants_again = wants_again; // `j` goes to the column of before.
     bk_vim_shift_say(window, range.last - range.first + 1U, is_left, more + 1U);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;

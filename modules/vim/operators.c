@@ -197,12 +197,19 @@ static bool operators_delete_chars(
     return true;
 }
 
+/// All the lines went away, and the empty one that is there is not a line of the text.
+static bool operators_has_none(const bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    const bool has_none = window->buffer->version_emptied == bk_vim_version(window);
+    BK_ASSERT(!has_none || bk_vim_size(window) == 0);
+    return has_none;
+}
+
 static bool operators_delete_lines(
     bk_vim_window *window, const bk_vim_region *region, uint32_t reg) {
     const uint32_t last = bk_vim_row_last(window);
-    const uint32_t size = bk_vim_size(window);
     BK_ASSERT(region->end.row <= last);
-    if (size == 0 && window->buffer->version_emptied == bk_vim_version(window)) return true;
+    if (operators_has_none(window)) return true;
     uint32_t start = bk_vim_line_start(window, region->start.row);
     const uint32_t end = bk_vim_line_next(window, region->end.row);
     // The last line takes the line break before it, so that no empty line is left.
@@ -326,6 +333,7 @@ bool bk_vim_yank(bk_vim_window *window, const bk_vim_region *region, uint32_t re
     }
     window->cursor = bk_vim_byte_on_letter(window, cursor);
     window->wants_again = true;
+    if (reg == '_') return true; // Nothing was taken, so the marks stay.
     const uint32_t rows = region->end.row - region->start.row + 1U;
     if (region->kind != BK_VIM_CHARS && rows > vim->options.report) {
         const bool is_block = region->kind == BK_VIM_BLOCK;
@@ -356,11 +364,11 @@ static bool operators_change_chars(
     uint32_t end = 0;
     bk_vim_region_bytes(window, region, &start, &end);
     BK_ASSERT(start <= end);
-    if (start != end) {
-        if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
-        if (!bk_vim_delete_keep(window, region, reg)) return false;
-        if (!bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
-    }
+    if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
+    // `C` in an empty line leaves nothing in the register, and `s` leaves it as it was.
+    const bool is_kept = start != end || (region->is_inclusive && !operators_has_none(window));
+    if (is_kept && !bk_vim_delete_keep(window, region, reg)) return false;
+    if (start != end && !bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     window->cursor = start;
     bk_vim_change_marks(window, start, start);
     bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false);
@@ -377,7 +385,7 @@ static bool operators_change_lines(
     const uint32_t end = bk_vim_line_end(window, region->end.row);
     BK_ASSERT(start + indent <= end);
     if (!bk_vim_change_fits(window, start + indent, end, (bk_vim_text){0})) return false;
-    if (bk_vim_size(window) > 0 && !bk_vim_delete_keep(window, region, reg)) return false;
+    if (!operators_has_none(window) && !bk_vim_delete_keep(window, region, reg)) return false;
     if (start + indent < end && !bk_vim_change(window, start + indent, end, (bk_vim_text){0})) {
         return false;
     }

@@ -207,7 +207,9 @@ static bool substitute_is_again(
     const bk_vim_place at = bk_vim_place_of(window, start);
     BK_ASSERT(start <= bk_vim_size(window));
     BK_ASSERT(walk->last == BK_VIM_NOWHERE || walk->last <= start);
-    if (start == walk->end) return at.column > 0 || start < bk_vim_size(window);
+    const uint32_t size = bk_vim_size(window);
+    if (start == size && window->vim->search.compiled_groups.takes_some) return false;
+    if (start == walk->end) return at.column > 0 || start < size;
     if (at.column == 0) return false;
     if (walk->has_breaks || walk->last == BK_VIM_NOWHERE) return false;
     const bool is_end = at.column == bk_vim_line_size(window, at.row);
@@ -226,6 +228,15 @@ static void substitute_in_line(
     BK_ASSERT(walk->next > start);
 }
 
+/// Whether a match that ends with the text took the end of the last line too.
+static bool substitute_has_end(const bk_vim_window *window) {
+    const bk_vim_pattern_groups *groups = &window->vim->search.compiled_groups;
+    BK_ASSERT(window->vim->search.is_compiled);
+    BK_ASSERT(bk_vim_size(window) > 0);
+    if (groups->has_ends) return true;
+    return groups->has_breaks && bk_vim_line_size(window, bk_vim_row_last(window)) == 0;
+}
+
 /// Where the one after a match that counts is looked for. `next` is the line after its start.
 static void substitute_after(
     const bk_vim_window *window, substitute_walk *walk, const bk_vim_match *match) {
@@ -234,9 +245,7 @@ static void substitute_after(
     BK_ASSERT(match->end <= size);
     walk->end = BK_VIM_NOWHERE;
     // The end of the last line is one more line break, and `\n\+` took it too.
-    if (match->end == size && match->start < size &&
-        bk_vim_line_size(window, bk_vim_row_last(window)) == 0 &&
-        window->vim->search.compiled_groups.has_breaks) {
+    if (match->end == size && match->start < size && substitute_has_end(window)) {
         walk->from = size + 1U;
         return;
     }
@@ -247,7 +256,9 @@ static void substitute_after(
     } else if (is_long || !walk->is_global) {
         const uint32_t next = walk->next < size ? walk->next : size;
         if (is_long) walk->last = BK_VIM_NOWHERE; // It may end after the next one starts.
-        walk->from = next > walk->limit || next == match->start ? size + 1U : next;
+        const bool is_last = walk->next > size;   // The end of the last line is not another one.
+        const bool is_end = is_last || next > walk->limit || next == match->start;
+        walk->from = is_end ? size + 1U : next;
         return;
     }
     if (match->start == match->end) {
@@ -356,6 +367,8 @@ static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const s
     }
     if (how->only_counts) {
         substitute_marks(window, first, after);
+        const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+        if (!bk_vim_ex_in_global(window)) bk_vim_ex_go(window, row);
         substitute_say(window, count, lines, true);
         return true;
     }

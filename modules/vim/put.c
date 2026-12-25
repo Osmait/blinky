@@ -415,6 +415,18 @@ static void put_block(put_work *work) {
     if (!work->goes_after) work->cursor = work->start;
 }
 
+/// `. is where the text starts, and not where the cursor goes. The same letters in each row of a
+/// block are one change after another, so it is in the last one.
+static uint32_t put_changed(const put_work *work, bk_vim_place start) {
+    const bk_vim_edits *edits = &work->edits;
+    BK_ASSERT(work->lines > 0);
+    BK_ASSERT(start.row <= bk_vim_row_last(work->window));
+    if (work->kind == BK_VIM_BLOCK) return bk_vim_line_start(work->window, start.row);
+    const bool is_in_line = work->kind == BK_VIM_CHARS && work->lines == 1 && edits->count > 0;
+    if (!is_in_line) return bk_vim_byte_of(work->window, start);
+    return bk_vim_edits_move(edits, (uint32_t)edits->all[edits->count - 1U].start, false);
+}
+
 /// Does the edits, and leaves the cursor and the marks.
 static bool put_end(put_work *work) {
     bk_vim_window *window = work->window;
@@ -440,6 +452,7 @@ static bool put_end(put_work *work) {
     bk_vim_mark *const marks = window->buffer->specials;
     bk_vim_mark_set(window, &marks[BK_VIM_MARK_START], bk_vim_byte_of(window, start));
     bk_vim_mark_set(window, &marks[BK_VIM_MARK_END], bk_vim_byte_of(window, end));
+    if (!is_typing) window->change_mark = put_changed(work, start);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }
@@ -573,10 +586,11 @@ static bool put_area(bk_vim_window *window, const bk_vim_region *region, bk_vim_
     const bk_vim_register_text *text, const bk_vim_put_how *how, bool keeps) {
     const bk_vim_place end = bk_vim_place_of(window, window->cursor);
     const uint32_t anchor_row = bk_vim_place_of(window, window->anchor).row;
+    const bool is_empty = mode == BK_VIM_VISUAL_LINE && region->start.row == 0 &&
+                          region->end.row == bk_vim_row_last(window); // No line is left.
     BK_ASSERT(window->change_depth > 0);
     if (!bk_vim_operate(window, BK_VIM_OP_DELETE, region, keeps ? '_' : 0U, 1)) return false;
     if (text == NULL) return bk_vim_put_nothing(window, how->reg);
-    const bool is_empty = bk_vim_size(window) == 0;
     bk_vim_put_how own = *how;
     own.is_before = !put_is_after(window, region, mode);
     own.as_lines = mode == BK_VIM_VISUAL_LINE;
@@ -612,6 +626,8 @@ bool bk_vim_put_region(bk_vim_window *window, const bk_vim_region *region, bk_vi
     const uint64_t rows = goes_down ? region->end.row - region->start.row + 1U : 1U;
     const uint64_t bytes = (uint64_t)text.text.size + 1U;
     if (!bk_vim_room_ask(window, rows + 1U, bytes * rows * how->count)) return false;
+    // `"_` has letters, but none of them: lines leave an empty one.
+    const bool is_hole = how->reg == '_' && mode == BK_VIM_VISUAL_LINE;
     window->mode = BK_VIM_NORMAL;
     bk_vim_change_begin(window);
     if (!window->change_has_edits) { // Undo goes where the area starts, as after its operators.
@@ -622,7 +638,7 @@ bool bk_vim_put_region(bk_vim_window *window, const bk_vim_region *region, bk_vi
         window->change_cursor = bk_vim_byte_of(window, start);
     }
     const bool is_done = put_area(
-        window, region, mode, source == BK_VIM_SOURCE_TEXT ? &text : NULL, how, keeps);
+        window, region, mode, source == BK_VIM_SOURCE_TEXT || is_hole ? &text : NULL, how, keeps);
     bk_vim_change_end(window);
     return is_done;
 }

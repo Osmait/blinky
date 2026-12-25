@@ -31,11 +31,12 @@ void bk_vim_ex_blanks(bk_vim_ex_reader *reader) {
     BK_ASSERT(reader->at <= reader->text.size);
 }
 
-/// The row of the next match, or of the one before.
+/// The row of the next match, or of the one before. From -1, the first row is looked at too.
 static bool ex_range_find(
-    bk_vim_window *window, bk_vim_text written, bool is_forward, uint32_t from, int64_t *row) {
+    bk_vim_window *window, bk_vim_text written, bool is_forward, int64_t from, int64_t *row) {
     const bk_vim_search *search = &window->vim->search;
-    BK_ASSERT(from <= bk_vim_row_last(window));
+    BK_ASSERT(from >= -1);
+    BK_ASSERT(from <= (int64_t)bk_vim_row_last(window));
     const bk_vim_text pattern = written.size > 0 ? written : bk_vim_kept_text(&search->pattern);
     if (pattern.size == 0) {
         bk_vim_fail(window, BK_VIM_TEXT("E35: No previous regular expression"), (bk_vim_text){0});
@@ -45,11 +46,13 @@ static bool ex_range_find(
     window->vim->search.offset = (bk_vim_search_offset){0};
     const bk_vim_text kept = bk_vim_kept_text(&search->pattern);
     if (!bk_vim_match_set(window, kept, BK_VIM_CASE_USUAL)) return false;
-    bk_vim_seek seek = {.from = {.row = from},
+    bk_vim_seek seek = {.from = {.row = from < 0 ? 0U : (uint32_t)from},
         .is_forward = is_forward,
         .wraps = window->vim->options.wraps_scan,
         .takes_start = is_forward};
-    if (is_forward) seek.from.row = from < bk_vim_row_last(window) ? from + 1U : 0U;
+    if (is_forward) {
+        seek.from.row = from < (int64_t)bk_vim_row_last(window) ? (uint32_t)(from + 1) : 0U;
+    }
     bk_vim_match match = {0};
     bool has_wrapped = false;
     const bk_vim_found found = bk_vim_seek_find(window, &seek, &match, &has_wrapped);
@@ -92,12 +95,11 @@ bk_vim_text bk_vim_ex_between(bk_vim_text text, uint32_t *at) {
 }
 
 /// `/x/`, `?x?`, and the ones with a backslash, which look for what was looked for before.
-static bool ex_range_pattern(
-    bk_vim_ex_reader *reader, uint32_t from, int64_t *row, bool *is_there) {
+static bool ex_range_pattern(bk_vim_ex_reader *reader, int64_t from, int64_t *row, bool *is_there) {
     const struct blk_vim *vim = reader->window->vim;
     const uint8_t sign = bk_vim_ex_letter(reader);
     BK_ASSERT(sign == '/' || sign == '?' || sign == '\\');
-    BK_ASSERT(from <= bk_vim_row_last(reader->window));
+    BK_ASSERT(from >= -1);
     if (sign != '\\') {
         *is_there = true;
         const bk_vim_text pattern = bk_vim_ex_between(reader->text, &reader->at);
@@ -113,9 +115,9 @@ static bool ex_range_pattern(
 }
 
 /// Where an address starts, without what is added to it.
-static bool ex_range_base(bk_vim_ex_reader *reader, uint32_t from, int64_t *row, bool *is_there) {
+static bool ex_range_base(bk_vim_ex_reader *reader, int64_t from, int64_t *row, bool *is_there) {
     const uint8_t letter = bk_vim_ex_letter(reader);
-    BK_ASSERT(from <= bk_vim_row_last(reader->window));
+    BK_ASSERT(from >= -1);
     BK_ASSERT(!*is_there);
     if (letter == '/' || letter == '?' || letter == '\\') {
         return ex_range_pattern(reader, from, row, is_there);
@@ -132,7 +134,8 @@ static bool ex_range_base(bk_vim_ex_reader *reader, uint32_t from, int64_t *row,
     return letter != '\'' || ex_range_mark(reader, row);
 }
 
-bool bk_vim_ex_address(bk_vim_ex_reader *reader, uint32_t from, int64_t *row, bool *is_there) {
+bool bk_vim_ex_address(bk_vim_ex_reader *reader, int64_t from, int64_t *row, bool *is_there) {
+    const int64_t last = bk_vim_row_last(reader->window);
     BK_ASSERT(row != NULL);
     BK_ASSERT(is_there != NULL);
     *is_there = false;
@@ -142,12 +145,17 @@ bool bk_vim_ex_address(bk_vim_ex_reader *reader, uint32_t from, int64_t *row, bo
     while (true) {
         bk_vim_ex_blanks(reader);
         const uint8_t sign = bk_vim_ex_letter(reader);
+        if (*is_there && (sign == '/' || sign == '?')) { // It is looked for from there.
+            const int64_t there = *row < -1 ? -1 : *row > last ? last : *row;
+            if (!ex_range_pattern(reader, there, row, is_there)) return false;
+            continue;
+        }
         const bool is_sign = sign == '+' || sign == '-';
         if (!is_sign && !(*is_there && bk_vim_is_digit(sign))) break;
         if (is_sign) reader->at += 1;
         const uint32_t number = bk_vim_number_read(reader->text, &reader->at);
         const int64_t moved = number == BK_VIM_NOWHERE ? 1 : (int64_t)number;
-        if (reader->has_first && *row >= 0 && *row <= (int64_t)bk_vim_row_last(reader->window)) {
+        if (reader->has_first && *row >= 0 && *row <= last) {
             *row = bk_vim_fold_of(reader->window, (uint32_t)*row).last;
         }
         *row += sign == '-' ? -moved : moved;
@@ -179,21 +187,22 @@ static bool ex_range_area(bk_vim_window *window, bk_vim_ex_range *range) {
     return true;
 }
 
-/// After a `;` the cursor goes to the line of the address.
-static uint32_t ex_range_move(bk_vim_window *window, int64_t row) {
+/// After a `;` the cursor goes to the line of the address. The one after 0 counts from before the
+/// first line.
+static int64_t ex_range_move(bk_vim_window *window, int64_t row) {
     const uint32_t last = bk_vim_row_last(window);
     const uint32_t there = row<0 ? 0U : row>(int64_t) last ? last : (uint32_t)row;
     const uint32_t column = bk_vim_place_of(window, window->cursor).column;
     BK_ASSERT(there <= last);
     window->cursor = bk_vim_byte_on_letter(window, (bk_vim_place){.row = there, .column = column});
     BK_ASSERT(window->cursor <= bk_vim_size(window));
-    return there;
+    return row < 0 ? -1 : (int64_t)there;
 }
 
 /// Reads all the addresses. The last two count.
 static bool ex_range_all(bk_vim_ex_reader *reader, int64_t rows[2], uint32_t *given) {
     bk_vim_window *window = reader->window;
-    uint32_t from = bk_vim_place_of(window, window->cursor).row;
+    int64_t from = bk_vim_place_of(window, window->cursor).row;
     bool goes_on = true;
     BK_ASSERT(*given == 0);
     while (goes_on) {
@@ -243,6 +252,7 @@ bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range) {
     range->first = first < 0 ? 0U : (uint32_t)first;
     range->last = last < 0 ? 0U : (uint32_t)last;
     range->given = given;
+    range->is_turned = is_turned;
     return true;
 }
 

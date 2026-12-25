@@ -376,10 +376,10 @@ static normal_done normal_change(bk_vim_window *window, uint32_t key) {
         is_done = bk_vim_tilde(window, count);
         break;
     case BK_VIM_CTRL('a'):
-        is_done = bk_vim_add(window, (int64_t)count);
-        break;
     case BK_VIM_CTRL('x'):
-        is_done = bk_vim_add(window, -(int64_t)count);
+        is_done = bk_vim_add(window, key == BK_VIM_CTRL('a') ? (int64_t)count : -(int64_t)count);
+        // `.` is this one also if there was no number.
+        if (!is_done && !window->vim->scratch.is_full) bk_vim_command_changed(window, NULL);
         break;
     case 'x':
     case 'X':
@@ -449,7 +449,7 @@ static bool normal_say_where(bk_vim_window *window) {
 /// What changes nothing by itself, or does another command.
 static normal_done normal_command(bk_vim_window *window, uint32_t key) {
     const uint32_t count = bk_vim_count(window);
-    const uint32_t typed = window->pending.count;
+    const uint32_t typed = bk_vim_count_typed(window);
     BK_ASSERT(count > 0);
     BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
     bool is_done = true;
@@ -711,6 +711,7 @@ static bool normal_awaited(bk_vim_window *window, uint32_t key) {
     case BK_VIM_AWAIT_REGISTER:
         if (!bk_vim_key_is_letter(key) || !bk_vim_register_is_name(key)) return false;
         pending->reg = key;
+        bk_vim_count_keep(window);
         return bk_vim_pending_add(window, key, false);
     case BK_VIM_AWAIT_LETTER:
         if (pending->letter_for == 0) return bk_vim_extend_letter(window, key);

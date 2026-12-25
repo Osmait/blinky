@@ -160,6 +160,20 @@ static void patterns_settle(bk_vim_reading *read) {
     level->takes_some = true;
 }
 
+/// Nothing comes after the last atom. If it is one as `\_s`, the end of the text is one of its line
+/// breaks. Inside of a group it is not, for there may be something after it.
+static void patterns_end(bk_vim_reading *read) {
+    const uint32_t first = read->atom_first;
+    const bool is_repeated = read->atom == BK_VIM_ATOM_REPEATED;
+    BK_ASSERT(read->depth == 0);
+    BK_ASSERT(first <= read->out.size || read->out.scratch->is_full);
+    if (read->break_last != first + 1U || read->at_break) return;
+    if (is_repeated && read->atom_has_all) read->found.has_ends = true;
+    if (read->atom != BK_VIM_ATOM_LETTERS && !(is_repeated && read->atom_least == 1)) return;
+    patterns_insert(read, first, BK_VIM_TEXT("(?:"));
+    bk_vim_build_add(&read->out, BK_VIM_TEXT("|(?![^]))"));
+}
+
 /// Something that is an atom by itself.
 static bool patterns_atom(bk_vim_reading *read, bk_vim_text text, bk_vim_atom atom) {
     BK_ASSERT(text.size > 0);
@@ -234,6 +248,7 @@ static bool patterns_branch(bk_vim_reading *read, bool is_and) {
         patterns_insert(read, level->part, BK_VIM_TEXT("(?="));
         bk_vim_build_add(&read->out, BK_VIM_TEXT(")"));
     } else {
+        if (read->depth == 0) patterns_end(read);
         bk_vim_build_add(&read->out, BK_VIM_TEXT("|"));
         level->may_take_none = level->may_take_none || !level->takes_some;
     }
@@ -335,9 +350,10 @@ static bool patterns_repeat(bk_vim_reading *read, uint32_t sign) {
     if (sign == '+') times.least = 1;
     if (sign == '=' || sign == '?') times.most = 1;
     if (times.least > 1 && !read->atom_may_be_none) patterns_repeat_breaks(read, &times);
+    read->atom_least = times.least;
     if (times.least == 0) read->atom_may_be_none = true;
-    const bool has_all = times.most == BK_VIM_NOWHERE && !times.is_lazy;
-    if (has_all && read->break_last > read->atom_first) read->found.has_breaks = true;
+    read->atom_has_all = times.most == BK_VIM_NOWHERE && !times.is_lazy;
+    if (read->atom_has_all && read->break_last > read->atom_first) read->found.has_breaks = true;
     bk_vim_build *out = &read->out;
     bk_vim_build_letter(out, '{');
     bk_vim_build_number(out, times.least, 10);
@@ -578,6 +594,8 @@ bk_vim_pattern bk_vim_pattern_read(
         .at_start = true};
     bool goes_on = true;
     while (goes_on) goes_on = patterns_step(&read);
+    if (read.error.size == 0) patterns_end(&read);
+    read.found.takes_some = read.levels[0].takes_some && !read.levels[0].may_take_none;
     return (bk_vim_pattern){.source = bk_vim_build_text(&read.out),
         .groups = read.found,
         .ignores_case = read.folds,

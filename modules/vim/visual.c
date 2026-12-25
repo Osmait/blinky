@@ -608,12 +608,23 @@ static bk_vim_operator visual_operator(bk_vim_window *window, uint32_t key) {
     }
 }
 
+/// `D`, `Y` and the others take lines, but the area that they leave for `gv` is the one of before.
+static bool visual_operate(bk_vim_window *window, bk_vim_operator op, bk_vim_mode mode) {
+    const bk_vim_mode now = window->mode;
+    BK_ASSERT(bk_vim_is_visual(mode));
+    BK_ASSERT(bk_vim_is_visual(now));
+    const bool is_done = bk_vim_visual_operate(window, op);
+    if (now != mode && !bk_vim_is_visual(window->mode)) window->buffer->visual.mode = mode;
+    return is_done;
+}
+
 static bool visual_change_key(bk_vim_window *window, uint32_t key) {
+    const bk_vim_mode mode = window->mode;
     const bk_vim_operator op = visual_operator(window, key);
     const int64_t count = bk_vim_count(window);
     BK_ASSERT(count > 0);
     if (!bk_vim_pending_add(window, key, true)) return false;
-    if (op != BK_VIM_OP_NONE) return bk_vim_visual_operate(window, op);
+    if (op != BK_VIM_OP_NONE) return visual_operate(window, op, mode);
     switch (key) {
     case 'J':
         return bk_vim_visual_join(window, true);

@@ -178,6 +178,7 @@ bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
     }
     if (!bk_vim_search_keep(window, pattern, true)) return false;
     const bk_vim_text kept = bk_vim_kept_text(&vim->search.pattern);
+    if (!bk_vim_kept_set(&vim->search.sub_pattern, kept)) return false; // `:&` looks for it too.
     if (!bk_vim_match_set(window, kept, BK_VIM_CASE_USUAL)) return false;
     bk_vim_text rest = bk_vim_text_trim(bk_vim_text_part(argument, at, argument.size));
     if (rest.size == 0) rest = BK_VIM_TEXT("p");

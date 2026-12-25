@@ -13,6 +13,10 @@ void bk_vim_pending_clear(bk_vim_window *window);
 /// How many times, of the operator and of the motion together. The first one is zero if nobody
 /// typed it, and the other one is 1.
 uint32_t bk_vim_count_typed(const bk_vim_window *window);
+
+/// What was typed is the count of before, as the 2 of `2"a3x` and of `2d3w`. The next one
+/// multiplies it.
+void bk_vim_count_keep(bk_vim_window *window);
 uint32_t bk_vim_count(const bk_vim_window *window);
 
 /// An operator waits for its motion. The count until now is its own.

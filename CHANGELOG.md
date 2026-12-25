@@ -71,6 +71,21 @@ Versions 0.x may break the API. Each one says how to move to it.
   The app gets those lines in the event too. The commands that the app defines have it when the range has two addresses.
 - In Vim, `:%s/\n\+/x/g` puts one text for the empty lines at the end, and not two. `:ka` is `:k a`, `v2is` from an empty
   line and the column of `j` after an undo of nothing are as in Vim, and `:s` with a letter as its sign says E146.
+- In Vim, `.` after `:normal! Ax`, or after an insert that the app ended with `blk_vim_escape`, ends its insert. It stayed in
+  Insert mode, and the next keys were written. `.` after a CTRL-A that found no number is that CTRL-A.
+- In Vim, `p` and `P` over the only line before an empty last one, as `yyVp`, leave that empty line, and `"_P` over lines
+  leaves an empty one.
+- In Vim, a register between two counts multiplies them: `2"a3x` is six letters, and not 23.
+- In Vim, `#` over a `?` finds it. `C` in an empty line empties its register, `cc` in a text without letters fills it, and
+  `"_y` changes no mark and gives no `BLK_VIM_EVENT_YANK`.
+- In Vim, `gM` goes to the middle of the line, and `3g$` with less rows goes to the last one.
+- In Vim, `:/a//b/`, `:0;/a/` and `:2/a/` are addresses, `:5,2` alone goes to line 2, and `:2,2j` moves the cursor to its
+  line.
+- In Vim, `\_s`, `\_.` and the other classes with a line break take the end of the last line, as `\n` does, and `[^a\n]`
+  does not take a line break.
+- In Vim, `:&` after a `:g` looks for the pattern of the `:g`, and `''` after a jump that did not move is still the place of
+  before. `[`, `]`, `.` and `<` are where Vim has them after CTRL-A, `:t`, `p` with a count, `~` and `V`, `gv` after `D` or
+  `Y` of an area has its mode, and `j` after `:>` keeps its column.
 - `blinky_terminal` builds and passes its tests on macOS too, with the compiler of Xcode and with the one of LLVM.
 - The terminal example no longer ends with a crash after a file of no language, nor paints out of a window of one or two
   columns. A file at the root of the disk gives its server the right address.

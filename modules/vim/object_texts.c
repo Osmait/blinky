@@ -110,7 +110,8 @@ bool bk_vim_object_paragraph(bk_vim_object *object) {
         while (start > 0 && texts_is_blank(object, start - 1U)) start -= 1;
     }
     if (object->is_visual) {
-        if (object->other.row == start && start == end && object->mode == BK_VIM_VISUAL_LINE) {
+        // From the first line of a paragraph, an area of that line grows.
+        if (object->other.row == start && object->mode == BK_VIM_VISUAL_LINE) {
             return texts_extend(object, start);
         }
         object->other = (bk_vim_place){.row = start};

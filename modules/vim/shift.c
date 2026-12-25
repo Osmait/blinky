@@ -182,6 +182,7 @@ bool bk_vim_tilde(bk_vim_window *window, uint32_t count) {
     const bk_vim_place end = shift_tilde_letters(window, at, count, &build);
     const bk_vim_text text = bk_vim_build_text(&build);
     bk_vim_change_begin(window);
+    window->change_mark = start;
     const bool is_done = bk_vim_change(window, start, bk_vim_byte_of(window, end), text);
     if (is_done) {
         window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, start + text.size));

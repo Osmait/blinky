@@ -289,7 +289,7 @@ bool bk_vim_search_under(bk_vim_window *window, bk_vim_place at, bool is_big, bk
 
 /// The pattern that finds a word as it is.
 static bk_vim_text search_word_pattern(
-    const bk_vim_window *window, bk_vim_text word, bool is_whole, bool is_forward) {
+    const bk_vim_window *window, bk_vim_text word, bool is_whole) {
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     const bool is_magic = window->vim->options.magic;
     const bk_vim_text signs = is_magic ? BK_VIM_TEXT("/.*~[^$\\") : BK_VIM_TEXT("/^$\\");
@@ -297,9 +297,7 @@ static bk_vim_text search_word_pattern(
     if (is_whole) bk_vim_build_add(&build, BK_VIM_TEXT("\\<"));
     for (uint32_t at = 0; at < word.size; at += 1) {
         const uint8_t byte = word.bytes[at];
-        const bool is_sign = bk_vim_text_find(signs, 0, byte) < signs.size ||
-                             (byte == '?' && !is_forward);
-        if (is_sign) bk_vim_build_letter(&build, '\\');
+        if (bk_vim_text_find(signs, 0, byte) < signs.size) bk_vim_build_letter(&build, '\\');
         bk_vim_build_fill(&build, byte, 1);
     }
     if (is_whole) bk_vim_build_add(&build, BK_VIM_TEXT("\\>"));
@@ -318,8 +316,7 @@ static bool search_star(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     if (!search_word_find(window, &line, at.column, false, &word)) return false;
     const bk_vim_text letters = bk_vim_copy(window, line.start + word.start, line.start + word.end);
     if (window->vim->scratch.is_full) return false;
-    const bk_vim_text pattern = search_word_pattern(
-        window, letters, word.is_word && !is_part, is_forward);
+    const bk_vim_text pattern = search_word_pattern(window, letters, word.is_word && !is_part);
     if (!bk_vim_search_keep(window, pattern, is_forward)) return false;
     window->vim->search.offset = (bk_vim_search_offset){0};
     if (!bk_vim_match_set(window, pattern, BK_VIM_CASE_STAR)) return false;

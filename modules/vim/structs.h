@@ -562,6 +562,8 @@ typedef struct bk_vim_pattern_groups {
     uint32_t starts; // A bit for each `\zs`: an empty one, whose place is where the match starts.
     uint32_t ends;   // The same for `\ze`.
     bool has_breaks; // As many line breaks as there are, as `\n\+`.
+    bool has_ends;   // As many letters and line breaks, as `\_s\+`, and nothing after them.
+    bool takes_some; // It takes something always, so one without letters is the end of the text.
 } bk_vim_pattern_groups;
 
 /// Where the cursor goes from a match: `e+1` and the others.

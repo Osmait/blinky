@@ -287,7 +287,7 @@ bool bk_vim_reading_collection(bk_vim_reading *read, bool has_break) {
             is_closed = true;
         } else if (is_break) {
             read->at += 2;
-            takes_break = true;
+            takes_break = has_break || !is_not; // `[^a\n]` does not take it, as `[^a]`.
         } else if (!patterns_class_name(read) && !patterns_class_part(read)) {
             return false;
         }
@@ -304,5 +304,6 @@ bool bk_vim_reading_collection(bk_vim_reading *read, bool has_break) {
     if (takes_break != is_not) bk_vim_build_add(out, BK_VIM_TEXT("\\n"));
     bk_vim_build_letter(out, ']');
     patterns_class_done(read, first, BK_VIM_ATOM_LETTERS);
+    if (takes_break) read->break_last = first + 1U;
     return true;
 }
