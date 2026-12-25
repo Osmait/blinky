@@ -16,7 +16,6 @@
 #include <stdint.h>
 
 #define SCRATCH_BYTES BK_LINE_BYTES_MAX
-#define LATE_BYTES 8192U
 #define CASES_DEPTH_MAX 16U
 
 bk_name bk_lexer_group(const bk_lexer_match *match, uint32_t group) {
@@ -211,9 +210,9 @@ static const bk_pattern *late_compile(
     if (error != BK_PATTERN_GOOD) return NULL;
     bk_arena measure = bk_arena_measure();
     (void)bk_pattern_copy(&measure, &made);
-    if (measure.used_bytes > LATE_BYTES) return NULL;
-    bk_memory_allow(late->memory, LATE_BYTES);
-    bk_arena arena = bk_arena_open(late->memory, LATE_BYTES);
+    if (measure.used_bytes > BK_LEXER_LATE_BYTES) return NULL;
+    bk_memory_allow(late->memory, BK_LEXER_LATE_BYTES);
+    bk_arena arena = bk_arena_open(late->memory, BK_LEXER_LATE_BYTES);
     late->pattern = bk_pattern_copy(&arena, &made);
     lexer->late_clock += 1;
     late->used = lexer->late_clock;

@@ -16,7 +16,6 @@
 #define REPEAT_MAX 1000U
 #define NUMBER_MAX 100000U
 // Each level is a sequence, a choice, a group and a repetition.
-#define TASKS_MAX ((4U * BK_PATTERN_DEPTH_MAX) + 8U)
 
 bk_pattern_workshop bk_pattern_workshop_create(bk_arena *arena, const bk_pattern_limits *limits) {
     BK_ASSERT(limits->nodes_max > 0);
@@ -35,7 +34,7 @@ bk_pattern_workshop bk_pattern_workshop_create(bk_arena *arena, const bk_pattern
     shop.frames = bk_arena_take(arena, (uint64_t)sizeof(bk_pattern_frame) * BK_PATTERN_DEPTH_MAX,
         alignof(bk_pattern_frame));
     shop.tasks = bk_arena_take(
-        arena, (uint64_t)sizeof(bk_pattern_task) * TASKS_MAX, alignof(bk_pattern_task));
+        arena, (uint64_t)sizeof(bk_pattern_task) * BK_PATTERN_TASKS_MAX, alignof(bk_pattern_task));
     shop.draft = bk_set_draft_create(arena, limits->drafts_max);
     shop.part = bk_set_draft_create(arena, limits->drafts_max);
     shop.other = bk_set_draft_create(arena, limits->drafts_max);

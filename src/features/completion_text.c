@@ -1,10 +1,10 @@
 #include "features/completion_text.h"
 
 #include "base/assert.h"
-#include "base/letter_case.h"
 #include "base/memory.h"
 #include "base/utf8.h"
 #include "edit/case_text.h"
+#include "edit/cases.h"
 #include "features/fuzzy_text.h"
 #include "rules/names.h"
 #include "rules/pattern_set.h"
@@ -52,55 +52,13 @@ bool bk_completion_text_is_same(bk_name a, bk_name b) {
     return a.size == b.size && bk_memory_is_equal(a.text, b.text, a.size);
 }
 
-// The letters of a text in lower case, one by one. The text starts at `start`: the last sigma does
+// Whether two texts are the same in lower case, from the start of a letter on. The last sigma does
 // not know what there was before.
-typedef struct text_lower {
-    bk_name text;
-    uint32_t start;
-    uint32_t at;
-    uint32_t letters[BK_LETTER_CASE_MAX];
-    uint32_t count;
-    uint32_t next;
-} text_lower;
-
-static bool text_lower_next(text_lower *lower, uint32_t *letter) {
-    BK_ASSERT(lower->start <= lower->at);
-    BK_ASSERT(lower->at <= lower->text.size);
-    if (lower->next == lower->count) {
-        if (lower->at == lower->text.size) return false;
-        uint32_t bytes = 0;
-        const uint32_t point = bk_case_point(lower->text, lower->at, &bytes);
-        const uint32_t after = lower->at + bytes;
-        const bool is_final = point == BK_LETTER_SIGMA &&
-                              bk_case_is_cased_before(
-                                  lower->text, lower->at, lower->start, NULL, 0) &&
-                              !bk_case_is_cased_after(lower->text, after, lower->text.size);
-        lower->letters[0] = BK_LETTER_FINAL_SIGMA;
-        lower->count = is_final ? 1U : bk_letter_lower(point, lower->letters);
-        lower->next = 0;
-        lower->at = after;
-    }
-    BK_ASSERT(lower->next < lower->count);
-    BK_ASSERT(lower->count <= BK_LETTER_CASE_MAX);
-    *letter = lower->letters[lower->next];
-    lower->next += 1U;
-    return true;
-}
-
-// Whether two texts are the same in lower case, from the start of a letter on.
 static bool text_is_same_lower(bk_name a, bk_name b, uint32_t start) {
-    text_lower left = {.text = a, .start = start, .at = start};
-    text_lower right = {.text = b, .start = start, .at = start};
     BK_ASSERT(start < a.size);
     BK_ASSERT(start < b.size);
-    while (true) {
-        uint32_t left_letter = 0;
-        uint32_t right_letter = 0;
-        const bool has_left = text_lower_next(&left, &left_letter);
-        const bool has_right = text_lower_next(&right, &right_letter);
-        if (has_left != has_right || left_letter != right_letter) return false;
-        if (!has_left) return true;
-    }
+    return bk_case_is_same_lower((bk_name){.text = &a.text[start], .size = a.size - start},
+        (bk_name){.text = &b.text[start], .size = b.size - start});
 }
 
 uint32_t bk_completion_text_lower(bk_name text, uint8_t *to, uint32_t to_max) {

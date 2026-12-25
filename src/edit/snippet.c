@@ -12,7 +12,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define DEFAULTS_MAX 1024U
 // Where a marker that did not fit goes. Nobody reads it, because the room already has a reason.
 #define MARKER_LOST 0U
 
@@ -32,7 +31,7 @@ bk_snippet_room bk_snippet_room_create(bk_arena *arena, const bk_snippet_limits 
     room.cells = bk_arena_take(arena, sizeof(bk_cell) * 2U * markers, alignof(bk_cell));
     room.text = bk_arena_take(arena, limits->text_bytes_max, 1);
     room.defaults = bk_arena_take(
-        arena, sizeof(bk_snippet_default) * DEFAULTS_MAX, alignof(bk_snippet_default));
+        arena, sizeof(bk_snippet_default) * BK_SNIPPET_DEFAULTS_MAX, alignof(bk_snippet_default));
     room.shop = bk_pattern_workshop_create(arena, &regex_limits);
     if (!bk_arena_is_measuring(arena)) bk_snippet_room_clear(&room);
     return room;

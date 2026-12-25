@@ -11,6 +11,7 @@
 
 #define BK_NODE_NONE UINT16_MAX
 #define BK_PATTERN_DEPTH_MAX 64U
+#define BK_PATTERN_TASKS_MAX ((4U * BK_PATTERN_DEPTH_MAX) + 8U)
 
 typedef enum bk_pattern_error {
     BK_PATTERN_GOOD,

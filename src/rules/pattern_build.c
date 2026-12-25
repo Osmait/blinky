@@ -13,7 +13,6 @@
 
 #define OP_NONE UINT32_MAX
 // Each level is a sequence, a choice, a group and a repetition.
-#define TASKS_MAX ((4U * BK_PATTERN_DEPTH_MAX) + 8U)
 
 static uint32_t op_add(bk_pattern_workshop *shop, bk_pattern_op op) {
     BK_ASSERT(op.kind <= BK_OP_END);
@@ -47,7 +46,7 @@ static void ops_land(bk_pattern_workshop *shop, uint32_t list) {
 
 static void task_push(bk_pattern_workshop *shop, uint16_t node) {
     BK_ASSERT(node < shop->nodes_count);
-    BK_ASSERT(shop->tasks_count < TASKS_MAX); // The parser limits how deep it is.
+    BK_ASSERT(shop->tasks_count < BK_PATTERN_TASKS_MAX); // The parser limits how deep it is.
     shop->tasks[shop->tasks_count] = (bk_pattern_task){
         .node = node, .child = shop->nodes[node].inside, .mark = OP_NONE, .jumps = OP_NONE};
     shop->tasks_count += 1;
@@ -55,7 +54,7 @@ static void task_push(bk_pattern_workshop *shop, uint16_t node) {
 
 static void task_end(bk_pattern_workshop *shop) {
     BK_ASSERT(shop->tasks_count > 0);
-    BK_ASSERT(shop->tasks_count <= TASKS_MAX);
+    BK_ASSERT(shop->tasks_count <= BK_PATTERN_TASKS_MAX);
     shop->tasks_count -= 1;
 }
 

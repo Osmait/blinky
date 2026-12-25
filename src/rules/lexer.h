@@ -17,6 +17,7 @@
 
 #define BK_LEXER_NONE UINT32_MAX
 #define BK_LEXER_LATE_MAX 16U
+#define BK_LEXER_LATE_BYTES 8192U // Of the memory of each one.
 // Letters of UTF-16, as Monaco. A longer line has no colours.
 #define BK_LINE_UNITS_MAX 20000U
 #define BK_LINE_BYTES_MAX 60000U // Three for each one, at most.

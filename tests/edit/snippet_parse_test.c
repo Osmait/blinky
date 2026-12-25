@@ -9,6 +9,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static const bk_snippet_limits large = {.markers_max = 32768, .text_bytes_max = 1U << 20U};
@@ -81,6 +82,22 @@ static void growth_ends(void) {
     bk_snippet_room_clear(room);
     const uint32_t root = bk_snippet_parse(room, snippet_name("${1:a}$1"), plain);
     TEST_CHECK(snippet_is(room, root, "aa"));
+}
+
+// Each number with a text is kept in a list, and what does not fit in it is not written after it.
+static void as_many_texts_as_fit(void) {
+    static char text[20000];
+    const bk_snippet_limits many = {.markers_max = 4096, .text_bytes_max = 20000};
+    for (uint32_t more = 0; more < 3U; more += 1) {
+        uint32_t size = 0;
+        for (uint32_t index = 1; index <= BK_SNIPPET_DEFAULTS_MAX + more * 500U; index += 1) {
+            size += (uint32_t)snprintf(&text[size], sizeof(text) - size, "${%u:a}", index);
+        }
+        bk_snippet_room *room = snippet_room_open(many);
+        (void)bk_snippet_parse(room, snippet_name(text), plain);
+        TEST_CHECK(room->result == (more == 0 ? BK_OK : BK_LIMIT_REACHED));
+        TEST_CHECK(room->defaults_count == BK_SNIPPET_DEFAULTS_MAX);
+    }
 }
 
 // Each one that does not close gives what it has to the one around it, which costs steps too.
@@ -227,8 +244,9 @@ static void other_regexes(void) {
 
 int main(void) {
     const test_case cases[] = {TEST_CASE(tokens), TEST_CASE(deep), TEST_CASE(growth_ends),
-        TEST_CASE(what_never_closes_has_a_limit), TEST_CASE(small_rooms), TEST_CASE(final_places),
-        TEST_CASE(after), TEST_CASE(a_front_changes_nothing),
-        TEST_CASE(many_templates_cost_the_same_each), TEST_CASE(other_regexes)};
+        TEST_CASE(as_many_texts_as_fit), TEST_CASE(what_never_closes_has_a_limit),
+        TEST_CASE(small_rooms), TEST_CASE(final_places), TEST_CASE(after),
+        TEST_CASE(a_front_changes_nothing), TEST_CASE(many_templates_cost_the_same_each),
+        TEST_CASE(other_regexes)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

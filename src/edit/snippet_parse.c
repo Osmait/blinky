@@ -13,7 +13,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define DEFAULTS_MAX 1024U
 #define FILLS_MAX 64U
 // Bytes of tokens, or placeholders looked at. A template that goes back again and again ends here.
 #define STEPS_MAX 4000000U
@@ -482,7 +481,7 @@ static void parser_run(parser *self, uint32_t root) {
 // Among the ones from `first` on.
 static bk_snippet_default *default_find_from(
     bk_snippet_room *room, uint32_t first, uint64_t index) {
-    BK_ASSERT(room->defaults_count <= DEFAULTS_MAX);
+    BK_ASSERT(room->defaults_count <= BK_SNIPPET_DEFAULTS_MAX);
     BK_ASSERT(first <= room->defaults_count);
     const uint32_t cost = room->defaults_count - first + 1U;
     if (cost > room->steps_left) bk_snippet_fail(room, BK_LIMIT_REACHED);
@@ -513,7 +512,8 @@ static void front_collect(
     // The final place never has the text of another.
     if (marker->kind != BK_MARKER_PLACEHOLDER || marker->index == 0) return;
     if (marker->count > 0 && default_find(room, marker->index) == NULL) {
-        if (room->defaults_count == DEFAULTS_MAX) bk_snippet_fail(room, BK_LIMIT_REACHED);
+        if (room->defaults_count == BK_SNIPPET_DEFAULTS_MAX)
+            bk_snippet_fail(room, BK_LIMIT_REACHED);
         if (room->result != BK_OK) return;
         marker->is_default = true;
         room->defaults[room->defaults_count] = (bk_snippet_default){

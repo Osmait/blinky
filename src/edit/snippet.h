@@ -82,6 +82,9 @@ typedef struct bk_snippet_default {
     bool is_open;   // It is being copied into another one now.
 } bk_snippet_default;
 
+/// How many of them one snippet may have.
+#define BK_SNIPPET_DEFAULTS_MAX 1024U
+
 typedef struct bk_snippet_limits {
     uint32_t markers_max;
     uint32_t text_bytes_max;

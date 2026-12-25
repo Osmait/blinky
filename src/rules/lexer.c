@@ -13,7 +13,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define LATE_BYTES 8192U
 #define NESTED_DEPTH_MAX 16U
 
 bk_lexer_limits bk_lexer_limits_usual(void) {
@@ -77,7 +76,7 @@ bk_lexer bk_lexer_create(
     lexer.late = bk_arena_take(
         arena, (uint64_t)sizeof(bk_late_pattern) * BK_LEXER_LATE_MAX, alignof(bk_late_pattern));
     for (uint32_t index = 0; index < BK_LEXER_LATE_MAX; index += 1) {
-        uint8_t *memory = bk_arena_take(arena, LATE_BYTES, BK_ARENA_ALIGNMENT_BYTES_MAX);
+        uint8_t *memory = bk_arena_take(arena, BK_LEXER_LATE_BYTES, BK_ARENA_ALIGNMENT_BYTES_MAX);
         if (!bk_arena_is_measuring(arena)) {
             lexer.late[index] = (bk_late_pattern){.memory = memory};
         }
