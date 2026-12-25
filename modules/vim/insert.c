@@ -39,7 +39,8 @@ void bk_vim_insert_open(
     insert->start = window->cursor;
     insert->start_first = window->cursor;
     insert->indent_row = BK_VIM_NOWHERE;
-    insert->one_command = 0;
+    // One that `.` does after CTRL-O is still its command.
+    if (window->vim->typeahead.count <= insert->one_command_keys) insert->one_command = 0;
     insert->has_changed = false;
     insert->is_literal = false;
     insert->prefix = 0;
@@ -231,6 +232,9 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
     }
     window->wants_again = true;
     bk_vim_change_end(window);
+    // `.` after CTRL-O does the change of before this insert.
+    insert->one_command_repeats = is_one_command && window->vim->is_repeat_recording;
+    if (is_one_command) window->vim->is_repeat_recording = false;
     bk_vim_repeat_keep(window->vim);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     return is_good;
@@ -290,21 +294,44 @@ static bool insert_one_command(bk_vim_window *window) {
     const bool is_good = insert_end(window, true);
     insert->one_command = 1;
     insert->one_command_frames = window->vim->frames_count;
+    insert->one_command_keys = UINT32_MAX;
+    insert->one_command_place = BK_VIM_NOWHERE;
+    insert->one_command_version = bk_vim_version(window);
     window->is_one_command = true;
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     return is_good;
 }
 
-/// The cursor goes after the last letter again, if it was there or the command was `$`.
+void bk_vim_insert_goes_on(bk_vim_window *window, uint32_t place) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(place <= bk_vim_size(window));
+    BK_ASSERT(insert->one_command <= 2);
+    if (insert->one_command == 0 || window->vim->frames_count > insert->one_command_frames) return;
+    insert->one_command_place = place;
+}
+
+/// Whether the command took away the end of the line of the cursor.
+static bool insert_lost_end(const bk_vim_window *window, uint32_t row) {
+    if (window->insert.one_command_version == bk_vim_version(window)) return false;
+    const uint32_t start = bk_vim_mark_place(window, &window->buffer->specials[BK_VIM_MARK_START]);
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    BK_ASSERT(start == BK_VIM_NOWHERE || start <= bk_vim_size(window));
+    return start == bk_vim_line_start(window, row) + bk_vim_line_size(window, row);
+}
+
+/// The cursor goes after the last letter again, if it was there, the command was `$` or it took
+/// away all that there was after it.
 static void insert_go_after(bk_vim_window *window) {
     const bk_vim_insert *insert = &window->insert;
+    if (insert->one_command_place != BK_VIM_NOWHERE) window->cursor = insert->one_command_place;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     const uint32_t size = bk_vim_line_size(window, at.row);
     BK_ASSERT(at.column <= size);
     const uint32_t column = bk_vim_columns_at(window, at);
     const uint32_t want = bk_vim_want(window);
     const bool was_there = insert->one_command_at_end && at.row == insert->one_command_row;
-    if ((!was_there && want <= column) || at.column >= size) return;
+    if (at.column >= size) return;
+    if (!was_there && want <= column && !insert_lost_end(window, at.row)) return;
     if (bk_vim_letter_after(window, at) != size) return;
     window->cursor += size - at.column;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
@@ -318,6 +345,8 @@ void bk_vim_insert_after_command(bk_vim_window *window) {
         insert->one_command = 2;
         return;
     }
+    // `.` types the keys of its change, and an insert of them may have a count.
+    if (window->vim->typeahead.count > insert->one_command_keys || insert->is_repeating) return;
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
         insert->one_command = 0; // The command started another insert.
         window->is_one_command = false;
@@ -329,6 +358,11 @@ void bk_vim_insert_after_command(bk_vim_window *window) {
                             window->vim->frames_count > insert->one_command_frames;
     if (window->mode != BK_VIM_NORMAL || is_waiting) return;
     insert_go_after(window);
+    // Without another change, the insert is still what `.` does.
+    if (insert->one_command_repeats && window->vim->repeat_next.count > 0) {
+        window->vim->is_repeat_recording = true;
+        bk_vim_repeat_keep(window->vim);
+    }
     bk_vim_change_begin(window);
     bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, 1, insert->one_command_replaces);
     insert->one_command_at_end = false;

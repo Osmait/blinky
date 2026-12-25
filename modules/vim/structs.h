@@ -245,7 +245,10 @@ typedef struct bk_vim_insert {
     uint32_t block_origin;
     uint32_t one_command; // CTRL-O: 1 after the key, 2 when the command may have ended.
     uint32_t one_command_row;
-    uint32_t one_command_frames; // How many commands were around it.
+    uint32_t one_command_frames;  // How many commands were around it.
+    uint32_t one_command_keys;    // `.` is not done while more keys than these wait.
+    uint32_t one_command_place;   // Where the command goes on after a letter, or BK_VIM_NOWHERE.
+    uint64_t one_command_version; // Of the text, before the command.
     uint32_t literal_value;
     uint32_t literal_digits;
     uint32_t prefix;      // CTRL-G or CTRL-K, that wait for more keys. Zero is none.
@@ -254,6 +257,7 @@ typedef struct bk_vim_insert {
     bool has_changed;
     bool one_command_replaces;
     bool one_command_at_end;
+    bool one_command_repeats; // What was typed before it is for `.`, if the command is no change.
     bool is_literal;
     bk_vim_paste paste; // What CTRL-R waits for.
     bool is_repeating;

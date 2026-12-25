@@ -73,6 +73,8 @@ bool bk_vim_repeat_again(bk_vim_window *window, uint32_t count) {
     }
     if (vim->scratch.is_full) return false;
     BK_ASSERT(keys.count > 0);
+    // After CTRL-O these are all of one command.
+    if (window->insert.one_command != 0) window->insert.one_command_keys = vim->typeahead.count;
     return bk_vim_stuff(vim, keys.all, keys.count, false);
 }
 

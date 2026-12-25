@@ -156,6 +156,7 @@ bool bk_vim_tilde(bk_vim_window *window, uint32_t count) {
         window->cursor = bk_vim_byte_on_letter(
             window, (bk_vim_place){.row = at.row, .column = after});
         window->wants_again = true;
+        bk_vim_insert_goes_on(window, start + after);
         bk_vim_change_marks(window, start + at.column, start + after);
     }
     bk_vim_change_end(window);

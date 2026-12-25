@@ -222,10 +222,61 @@ static void replace_mode_is_as_a_list_of_letters(void) {
     }
 }
 
+/// What Neovim 0.13 does: the insert goes on after the last letter if all that was after it went
+/// away, or if the command ended there.
+static void after_one_command_the_insert_goes_on_where_it_ended(void) {
+    static const char text[] = "foo bar baz";
+    static const typed_case cases[] = {
+        {"foo(a, b)", "fa<Right>i<C-o>D)<Esc>", "foo(a)", 5},
+        {text, "wi<C-o>Dx<Esc>", "foo x", 4},
+        {text, "wwix<C-o>Dy<Esc>", "foo bar xy", 9},
+        {text, "wwi<C-o>dwx<Esc>", "foo bar x", 8},
+        {text, "wwi<C-o>diwx<Esc>", "foo bar x", 8},
+        {text, "$i<C-o>x!<Esc>", "foo bar ba!", 10},
+        {"foo bar", "wi<C-o>vedx<Esc>", "foo x", 4},
+        {"foo bar", "wi<C-o>v$dxy<Esc>", "foo xy", 5},
+        {"foo bar", "wi<C-o>D<Left>x<Esc>", "foox ", 3},
+        {"foo bar\nbaz", "wi<C-o>vjdx<Esc>", "foo x", 4},
+        {"foo bar\nxy bar", "wi<C-o><C-v>jlldx<Esc>", "foo x\nxy b", 4},
+        {"\xC3\xA9 b\xC3\xA1r", "wi<C-o>Dx<Esc>", "\xC3\xA9 x", 3},
+        {text, "wR<C-o>Dxy<Esc>", "foo xy", 5},
+        {text, "wRxy<C-o>D<BS><BS>z<Esc>", "foo zy", 4},
+        {text, "wi<C-o>dwx<Esc>", "foo xbaz", 4},
+        {"foo bar", "wi<C-o>~x<Esc>", "foo Bxar", 5},
+        {"foo bar", "wi<C-o>9~x<Esc>", "foo BARx", 7},
+        {"foo bar", "yiwi<C-o>Px<Esc>", "fooxfoo bar", 3},
+        {"foo bar", "yiwi<C-o>2px<Esc>", "ffoofooxoo bar", 7},
+        {"foo bar", "yiwA<C-o>Px<Esc>", "foo bafoorx", 10},
+        {"foo bar", "yiwwi<C-o>viwpx<Esc>", "foo foox", 7},
+        {"foo bar", "yiwwR<C-o>Px<Esc>", "foo fooxar", 7},
+        {"foo\nbar", "yyjli<C-o>px<Esc>", "foo\nbar\nxfoo", 8},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `.` typed its keys in the text. It does the change of before the insert.
+static void after_ctrl_o_a_dot_is_a_command(void) {
+    static const char text[] = "foo bar baz";
+    static const typed_case cases[] = {
+        {text, "xi<C-o>.y<Esc>", "yo bar baz", 0},
+        {text, "xi<C-o>2.y<Esc>", "y bar baz", 0},
+        {text, "dwiq<C-o>.y<Esc>", "qybaz", 1},
+        {text, "iab<Esc>wi<C-o>.y<Esc>", "abfoo aybbar baz", 7},
+        {text, "2iab<Esc>wi<C-o>.y<Esc>", "ababfoo abaybbar baz", 11},
+        {text, "iab<Esc>wi<C-o>.y<C-o>.z<Esc>", "abfoo ayazbbbar baz", 9},
+        {text, "xiab<C-o>.cd<Esc>", "abcdo bar baz", 3},
+        {text, "xiab<C-o>0<Esc>w.", "aboo abbar baz", 7},
+        {text, "xiab<C-o>.<Esc>w.", "abo ar baz", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
         TEST_CASE(replace_mode_forgets_what_the_app_changed),
-        TEST_CASE(replace_mode_is_as_a_list_of_letters)};
+        TEST_CASE(replace_mode_is_as_a_list_of_letters),
+        TEST_CASE(after_one_command_the_insert_goes_on_where_it_ended),
+        TEST_CASE(after_ctrl_o_a_dot_is_a_command)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

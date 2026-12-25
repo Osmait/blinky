@@ -536,6 +536,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `:%normal Ax` over 10,000 lines takes 0.06 s with a view, where it took 3 to 5 s.
 - A macro that `q` records has the keys that a mapping took, so `qa` with `jk` for Escape, `gcc` or a `<Leader>` key does the
   same with `@a`. A mapping to `q` ends it without taking off a key.
+- After CTRL-O and a command that takes away the end of the line, as `D`, what is typed goes at the end, and not before the last
+  letter. After a put or `~` it goes after what they wrote, and `.` does its change and does not write its keys in the text.
 
 ## 0.8: language servers
 

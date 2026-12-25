@@ -6,6 +6,7 @@
 #include "blinky_vim.h"
 #include "vim/edits.h"
 #include "vim/events.h"
+#include "vim/insert.h"
 #include "vim/kept.h"
 #include "vim/key.h"
 #include "vim/lines.h"
@@ -33,9 +34,10 @@ typedef struct put_work {
     bool is_forward;
     bool goes_after;
     bool indents;
-    bool splits;   // Lines go between the two parts of the line of the cursor.
-    bool is_area;  // It takes the place of a Visual area.
-    uint32_t last; // The last row that the area had.
+    bool splits;    // Lines go between the two parts of the line of the cursor.
+    bool is_area;   // It takes the place of a Visual area.
+    bool is_inside; // Some letters inside of a line, and the cursor stays at the last one.
+    uint32_t last;  // The last row that the area had.
     bk_vim_place at;
     bk_vim_place start;
     bk_vim_place end;
@@ -272,6 +274,7 @@ static void put_in_line(put_work *work) {
     const uint32_t letter = text.size - bk_vim_step_before(text, text.size);
     work->end.column = work->at.column + text.size - letter;
     work->cursor.column = work->goes_after ? work->at.column + text.size : work->end.column;
+    work->is_inside = !work->goes_after;
 }
 
 /// What a line of a block does in a line of the text.
@@ -419,6 +422,10 @@ static bool put_end(put_work *work) {
     window->cursor = is_typing ? bk_vim_byte_of(window, bk_vim_in_line(window, work->cursor))
                                : bk_vim_byte_on_letter(window, work->cursor);
     window->wants_again = true;
+    if (work->is_inside) {
+        const uint32_t row = bk_vim_line_start(window, work->cursor.row);
+        bk_vim_insert_goes_on(window, row + bk_vim_letter_after(window, work->cursor));
+    }
     const bk_vim_place start = bk_vim_in_line(window, work->start);
     const bk_vim_place end = bk_vim_in_line(window, work->end);
     // Not `bk_vim_change_marks`: a block with nothing in it may end before it starts, as in Vim.

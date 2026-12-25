@@ -48,6 +48,10 @@ void bk_vim_insert_leave(bk_vim_window *window);
 /// inserted until now is what `.` does.
 void bk_vim_insert_go(bk_vim_window *window, uint32_t place);
 
+/// A put or `~` ended just before `place`, which may be after the last letter of its line. After
+/// CTRL-O the insert goes on there. Without one it does nothing.
+void bk_vim_insert_goes_on(bk_vim_window *window, uint32_t place);
+
 /// After each key: the command of CTRL-O ended, so it goes back to insert.
 void bk_vim_insert_after_command(bk_vim_window *window);
 
