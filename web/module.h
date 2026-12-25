@@ -8,6 +8,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// A document that asks for so much more room each time forgets its oldest undo and does not grow.
+#define WEB_ROOM_AHEAD_MAX (64U << 20U)
+
 /// What there is once in the module.
 typedef struct web_module {
     blk_allocator allocator; // Over the heap.

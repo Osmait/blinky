@@ -76,7 +76,8 @@ const blk_document_info *web_document_info(web_document *self);
 blk_result web_document_language_set(web_document *self, uint32_t language);
 uint32_t web_document_language(const web_document *self);
 
-/// Edits of the page, all in one step of undo. The document asks for more memory if it needs it.
+/// Edits of the page, all in one step of undo. The document asks for more memory if it needs it,
+/// and forgets its oldest undo only after some 128 MiB, as with the commands of an editor.
 blk_result web_document_edit(web_document *self, const blk_edit *edits, uint32_t count);
 blk_result web_document_newline_set(web_document *self, uint32_t newline);
 

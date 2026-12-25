@@ -16,7 +16,7 @@
 #define CURSORS_USUAL 10000U
 #define MARKS_USUAL 10000U
 #define LINES_MAX (1U << 29U)
-#define ROOM_TURNS 34U // A document grows 31 times at most.
+#define ROOM_TURNS 35U // A document grows 31 times at most.
 
 uint64_t web_place_of(double place) {
     return place >= 0 && place < 9007199254740992.0 ? (uint64_t)place : UINT64_MAX;
@@ -223,14 +223,21 @@ void web_document_changed(web_document *self, const web_editor *writer) {
 
 blk_result WEB_EXPORT(web_document_edit)(
     web_document *self, const blk_edit *edits, uint32_t count) {
-    const blk_command command = {
-        .size = sizeof(command), .flags = BLK_COMMAND_FORGETS, .edits = edits, .count = count};
+    blk_command command = {.size = sizeof(command), .edits = edits, .count = count};
     blk_result result = BLK_LIMIT_REACHED;
     for (uint32_t turn = 0; turn < ROOM_TURNS; turn += 1) {
         blk_answer answer = {.size = sizeof(answer)};
         result = blk_document_edit(self->document, &command, &answer);
-        if (result == BLK_OK || answer.missing_bytes == 0) break;
-        if (!web_document_grow(self, answer.missing_bytes)) return BLK_OUT_OF_MEMORY;
+        if (result == BLK_OK) break;
+        // The oldest undo is only forgotten when there is a lot of it, as with a command of an
+        // editor, or when more room does not help.
+        const bool forgets = (command.flags & BLK_COMMAND_FORGETS) != 0;
+        const bool is_short = answer.missing_bytes > 0;
+        const bool is_ahead = is_short && (forgets || self->room_bytes < WEB_ROOM_AHEAD_MAX);
+        if (is_ahead && web_document_grow(self, answer.missing_bytes)) continue;
+        if (is_ahead && forgets) return BLK_OUT_OF_MEMORY;
+        if (forgets || (!is_short && result != BLK_LIMIT_REACHED)) break;
+        command.flags = BLK_COMMAND_FORGETS;
     }
     if (result == BLK_OK) web_document_changed(self, NULL);
     // What follows the text without an editor has to know of every change.

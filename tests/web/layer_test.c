@@ -392,6 +392,48 @@ static void a_snapshot_stays(void) {
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
+// A page that formats gives all of the text again, and what a person typed before is not forgotten.
+static void edits_of_the_page_keep_undo(void) {
+    static char text[260001];
+    for (uint32_t at = 0; at + 1U < sizeof(text); at += 1) text[at] = at % 60U == 59U ? '\n' : 'x';
+    web_document *document = document_of(text, "plaintext", 0);
+    web_editor *self = editor_of(document);
+    TEST_CHECK(run(self, BLK_DO_TYPE, 0, "MINE") == BLK_OK);
+    for (uint32_t turn = 0; turn < 30U; turn += 1) {
+        web_text_end(web_document_text(document));
+        const blk_edit all = {.start = 0,
+            .end = (uint64_t)number(0),
+            .text = (const uint8_t *)text,
+            .text_bytes = strlen(text)};
+        TEST_CHECK(web_document_edit(document, &all, 1) == BLK_OK);
+    }
+    uint32_t undone = 0;
+    while (run(self, BLK_DO_UNDO, 0, "") == BLK_OK) undone += 1U;
+    TEST_CHECK(undone == 31U);
+    TEST_CHECK(web_text_read(web_document_text(document), 0, 5) == 5U);
+    TEST_CHECK(memcmp(web_buffer(), "xxxxx", 5) == 0);
+    web_editor_close(self);
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
+// With no more room to have, the oldest undo goes away and the edit still fits.
+static void an_edit_forgets_when_it_has_to(void) {
+    static char text[8000001];
+    memset(text, 'x', sizeof(text) - 1U);
+    web_document *document = document_of("", "plaintext", 0);
+    for (uint32_t turn = 0; turn < 60U; turn += 1) {
+        web_text_end(web_document_text(document));
+        const blk_edit all = {.start = 0,
+            .end = (uint64_t)number(0),
+            .text = (const uint8_t *)text,
+            .text_bytes = strlen(text)};
+        TEST_CHECK(web_document_edit(document, &all, 1) == BLK_OK);
+    }
+    // It does not grow for ever: 480 MB were given.
+    TEST_CHECK(web_document_info(document)->reserved_bytes < (UINT64_C(300) << 20U));
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
 static void a_mark_follows_the_text(void) {
     web_document *document = document_of("one two\n", "c", 0);
     const blk_decoration_options options = {.size = sizeof(options),
@@ -467,6 +509,8 @@ int main(void) {
         TEST_CASE(two_editors_share_a_document),
         TEST_CASE(find_sees_what_others_write),
         TEST_CASE(a_snapshot_stays),
+        TEST_CASE(edits_of_the_page_keep_undo),
+        TEST_CASE(an_edit_forgets_when_it_has_to),
         TEST_CASE(a_mark_follows_the_text),
         TEST_CASE(what_is_not_text_is_replaced),
         TEST_CASE(nothing_is_left),

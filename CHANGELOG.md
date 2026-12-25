@@ -648,6 +648,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   11 ms of the processor and not 47, and with 10,000 bytes of plain text 1.4 and not 9.6.
 - In a web page, a "next" that is pressed or a letter that is typed while all is replaced no longer cancels it when the
   document lacks room. All of them said `ok`, and nothing was replaced.
+- In a web page, `edit` of a document asks for more memory before it forgets the oldest undo, as a command of an editor
+  does. Formatting a file of 260 KB four times forgot what a person had typed before.
 
 ## 0.8: language servers
 

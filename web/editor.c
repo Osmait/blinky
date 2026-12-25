@@ -10,14 +10,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define BLANKS_MAX 128U             // Of indentation that a command writes in each line.
-#define WRITTEN_MAX 1073741822U     // The most that an editor takes.
-#define LETTERS 64U                 // Whose width is asked in one call to the page.
-#define TURNS_MAX 1024U             // Of asking for something that is missing.
-#define WAITED_LINES 2000U          // That a command waits for, some milliseconds. Then it goes on.
-#define FRAME_LINES 200U            // That a frame colours. `web_editor_rest` goes on after it.
-#define ROOM_AHEAD_MAX (64U << 20U) // After it, the oldest undo is forgotten.
-#define FIND_WORK 20000U            // Of each time, less than a millisecond.
+#define BLANKS_MAX 128U         // Of indentation that a command writes in each line.
+#define WRITTEN_MAX 1073741822U // The most that an editor takes.
+#define LETTERS 64U             // Whose width is asked in one call to the page.
+#define TURNS_MAX 1024U         // Of asking for something that is missing.
+#define WAITED_LINES 2000U      // That a command waits for, some milliseconds. Then it goes on.
+#define FRAME_LINES 200U        // That a frame colours. `web_editor_rest` goes on after it.
+#define FIND_WORK 20000U        // Of each time, less than a millisecond.
 
 // Making it ---------------------------------------------------------------------------------------
 
@@ -272,7 +271,7 @@ blk_result WEB_EXPORT(web_editor_run)(web_editor *self) {
     const uint32_t content = web_document_info(self->owner)->content;
     const blk_result result = command_run(self, self->command);
     // Before a key has to forget the oldest undo.
-    if (self->answer.is_almost_full != 0 && self->owner->room_bytes < ROOM_AHEAD_MAX) {
+    if (self->answer.is_almost_full != 0 && self->owner->room_bytes < WEB_ROOM_AHEAD_MAX) {
         (void)web_document_grow(self->owner, 0);
     }
     if (self->is_finding) (void)blk_finding_moved(self->finding);
