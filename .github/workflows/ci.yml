@@ -1,4 +1,5 @@
-# The same command that a person runs. Nothing is checked only here.
+# The same command that a person runs, without the fuzzers: they only run in the computer of a person,
+# with `cmake -P cmake/night.cmake`. Nothing is checked only here.
 name: ci
 on:
   push:
@@ -37,4 +38,4 @@ jobs:
           tar --extract --file zig.tar.xz --strip-components 1 --directory "$RUNNER_TEMP/zig"
           rm zig.tar.xz
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
-      - run: cmake -P cmake/ci.cmake
+      - run: cmake -D WITHOUT=fuzz -P cmake/ci.cmake

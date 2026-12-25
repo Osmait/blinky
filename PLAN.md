@@ -464,10 +464,10 @@ What it still lacks, and what the window does meanwhile:
 | ASan and UBSan; a 32-bit build; every limit empty, exact and exceeded; creation with each allocation failing | Every change |
 | Each structure against a slow and simple model, with fixed seeds | Every change |
 | `tidy`, `clang-format`, `clang-tidy` and the strictest warnings of clang and gcc | Every change |
-| **Simulator**, as the VOPR of TigerBeetle: one seed drives keys, commands, late replies of a server, snapshots, colours that arrive late and full limits, including one that is never released while somebody types. A failure prints its seed and is cut down to the shortest case | Fixed seeds every change, random ones every night |
+| **Simulator**, as the VOPR of TigerBeetle: one seed drives keys, commands, late replies of a server, snapshots, colours that arrive late and full limits, including one that is never released while somebody types. A failure prints its seed and is cut down to the shortest case | Fixed seeds every change, random ones in a night of `cmake -P cmake/night.cmake`, in the computer of the owner and not on GitHub |
 | TSan with a thread that reads snapshots while another edits | Every change |
 | MemorySanitizer, which sees reads of memory that nobody wrote. It replaces valgrind, which does not understand our arenas | Every change |
-| libFuzzer on text, commands, regex, snippets and LSP; random seeds | Ten seconds in each change, and longer every night |
+| libFuzzer on text, commands, regex, snippets and LSP; random seeds | Ten seconds in each change, and eight minutes of each one in a night. Only in the computer of the owner, as chosen on December 25, 2026: GitHub runs none |
 | Benchmarks against the saved results | Before closing a phase |
 
 - **Memory of this machine:** every test and benchmark runs with a limit (`systemd-run -p MemoryMax=4G`). A
@@ -550,7 +550,7 @@ The owner asked for better performance than Monaco, so it is a goal and not a ho
 | Effort spent again on what libeditor already does | Phase 3 closes with less than libeditor offers | Reuse its designs and data; the owner reviews after phases 0 and 3 |
 | Phase 0 grows without end | More than 6 experiments before phase 1, or one that asks for what a phase already asks | Nothing is added to it without removing something |
 | The projection is too complex | E1, or repeated failures of G3.2 | No phase 4 until it passes |
-| C corrupts memory in silence | Failures only in the nightly run | Sanitizers from the first commit, checked indexes, little pointer arithmetic |
+| C corrupts memory in silence | Failures only in a long run of the fuzzers | Sanitizers from the first commit, checked indexes, little pointer arithmetic |
 | Reserving at the start takes too much for many open files | E2 | Smaller limits by default, and `blk_doc_reserve` when the app sees the warning |
 | Recovering block by block does not work | E2 | Return to the owner with the cost of each option (O10) |
 | Monarch colours are poorer than those of tree-sitter | The owner does not like them in G3.3 | tree-sitter for small files, and semantic tokens of LSP on top |

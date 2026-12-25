@@ -47,7 +47,8 @@ For people and for coding agents alike. `PLAN.md` says what is built and why. Se
 | --- | --- | --- |
 | `cmake --workflow --preset check` | Clang with every rule, and the tests with ASan and UBSan | Seconds |
 | `cmake --build build/check --target format` | Formats every file | Less than a second |
-| `cmake -P cmake/ci.cmake` | Every preset, the same as GitHub | Less than a minute |
+| `cmake -P cmake/ci.cmake` | Every preset. GitHub runs the same without `fuzz` | Less than a minute |
 | `cmake --workflow --preset fuzz` | Ten seconds of each fuzzer | |
+| `cmake -P cmake/night.cmake` | Eight minutes of each fuzzer, for a night. Only here, and never on GitHub | Some two hours |
 
 The other presets are `gcc`, `gcc32`, `msan`, `tsan`, `wasm` and `wasm-fast`. `docs/STYLE.md` says what each one catches.

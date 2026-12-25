@@ -873,19 +873,6 @@ else()
       -D "ROOT=${PROJECT_SOURCE_DIR}" -D "PACKAGE=${package}" -D "CHANGES=${changes}"
       ${version_check})
   endforeach()
-  # Here and not in the night, so that who adds a fuzzer knows at once that they do not fit.
-  set(nightly_check ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}")
-  add_test(NAME nightly COMMAND ${nightly_check}
-    -D "WORKFLOW=${PROJECT_SOURCE_DIR}/.github/workflows/nightly.yml"
-    -P "${PROJECT_SOURCE_DIR}/cmake/check_nightly.cmake")
-  foreach(sample IN ITEMS "long:and the job has 90" "silent:does not show what a fuzzer found")
-    string(REGEX REPLACE ":.*" "" name "${sample}")
-    string(REGEX REPLACE ".*:" "" expected "${sample}")
-    add_test(NAME sample_nightly_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"
-      -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${nightly_check}
-      -D "WORKFLOW=${PROJECT_SOURCE_DIR}/tests/samples/nightly_${name}.yml"
-      -P "${PROJECT_SOURCE_DIR}/cmake/check_nightly.cmake")
-  endforeach()
   blinky_program(promise tools/promise/main.c tools/promise/promise.c tools/promise/samples.c)
   target_include_directories(promise PRIVATE tools/promise)
   add_test(NAME promise_samples COMMAND promise --samples)
