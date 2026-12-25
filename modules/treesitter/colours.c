@@ -273,8 +273,8 @@ static bool text_is_same(const blk_text *text, node_bytes one, node_bytes other)
     return true;
 }
 
-static bool condition_matches(const bk_ts_condition *condition, const blk_text *text,
-    node_bytes node, bk_pattern_room *room) {
+static bool match_holds(const bk_ts_condition *condition, const blk_text *text, node_bytes node,
+    bk_pattern_room *room) {
     BK_ASSERT(condition->kind == TS_CONDITION_MATCH);
     BK_ASSERT(node.is_there);
     uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
@@ -283,7 +283,10 @@ static bool condition_matches(const bk_ts_condition *condition, const blk_text *
         .pieces_start = node.start,
         .size_bytes = node.end - node.start};
     room->steps_left = MATCH_STEPS_MAX;
-    return bk_pattern_match(&condition->match, room, &part, places) == BK_MATCH_FOUND;
+    const bk_match_result found = bk_pattern_match(&condition->match, room, &part, places);
+    // Nobody knows whether it is there, so neither `#match?` nor `#not-match?` holds.
+    if (found == BK_MATCH_GAVE_UP) return false;
+    return (found == BK_MATCH_FOUND) != condition->is_not;
 }
 
 static bool node_is_one_of(const bk_ts_colours *colours, const bk_ts_condition *condition,
@@ -325,9 +328,10 @@ static bool condition_holds(const bk_ts_colours *colours, const bk_ts_condition 
     node_bytes node = node_next(match, condition->capture, &at);
     while (node.is_there) {
         const bool is_good = condition->kind == TS_CONDITION_MATCH
-                                 ? condition_matches(condition, text, node, room)
-                                 : node_is_one_of(colours, condition, text, node);
-        if (is_good == condition->is_not) return false;
+                                 ? match_holds(condition, text, node, room)
+                                 : node_is_one_of(colours, condition, text, node) !=
+                                       condition->is_not;
+        if (!is_good) return false;
         node = node_next(match, condition->capture, &at);
     }
     return true;

@@ -69,7 +69,8 @@ typedef struct bk_ts_colours_source {
 bk_ts_query_result bk_ts_colours_open(bk_ts_colours *colours, const bk_ts_colours_source *source,
     bk_pattern_workshop *shop, bk_arena *patterns);
 
-/// Whether the conditions of a match hold in that text. A pattern that takes too long does not.
+/// Whether the conditions of a match hold in that text. One whose pattern takes too long does not,
+/// also if it asks for no match.
 bool bk_ts_colours_hold(const bk_ts_colours *colours, const TSQueryMatch *match,
     const blk_text *text, bk_pattern_room *room);
 

@@ -45,6 +45,8 @@ typedef struct blk_ts_language_options {
     // capture that repeats, as `(comment)+ @doc`, has to hold for each one of its nodes. After an
     // edit it is looked at again in all the lines of each match that has the edit, or that is
     // beside it. What the edit left out of a match may keep its colour until its own line changes.
+    // A pattern has 100,000 steps for each node. If it needs more, as over a very long comment,
+    // neither `#match?` nor `#not-match?` holds.
     const char *query;
     blk_ts_value value_of; // Only while it is created.
     void *context;

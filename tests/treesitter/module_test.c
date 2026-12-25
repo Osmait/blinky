@@ -556,6 +556,37 @@ static uint32_t turns_of_cursors(world *self, uint32_t cursors) {
     return turns;
 }
 
+// How many letters have a colour in a string of small words that ends in NOTE.
+static uint32_t letters_with_colour(const char *query, uint32_t bytes) {
+    static char text[8000];
+    static uint8_t values[TEXT_BYTES_MAX];
+    static world self;
+    TEST_CHECK(bytes + 16U < sizeof(text));
+    uint32_t at = text_put(text, 0, "\"");
+    while (at < bytes) at = text_put(text, at, "ab ");
+    text[text_put(text, at, "NOTE\"\n")] = '\0';
+    world_open_query(&self, blk_ts_grammar_json(), query, (uint32_t)strlen(query), text, 4U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    values_read(&self, self.given, values);
+    uint32_t count = 0;
+    for (uint32_t place = 0; place < at; place += 1) count += values[place] == 0 ? 0U : 1U;
+    world_close(&self);
+    return count;
+}
+
+// Nobody knows whether it matches, so it is neither for the ones that do nor for the others.
+static void a_pattern_that_takes_too_long(void) {
+    static const char match[] = "((string) @a (#match? @a \"([a-z]+ ?)+NOTE\"))";
+    static const char not_match[] = "((string) @a (#not-match? @a \"([a-z]+ ?)+NOTE\"))";
+    static const char other[] = "((string) @a (#not-match? @a \"^NOTE\"))";
+    TEST_CHECK(letters_with_colour(match, 100) >= 100U);
+    TEST_CHECK(letters_with_colour(not_match, 100) == 0);
+    TEST_CHECK(letters_with_colour(match, 6000) == 0);
+    TEST_CHECK(letters_with_colour(not_match, 6000) == 0);
+    TEST_CHECK(letters_with_colour(other, 6000) >= 6000U);
+}
+
 // Of two nodes that start in the same place the shorter one wins, also when both go on after what
 // is painted at a time: a line that changed, or a part of a long text.
 static void a_longer_node_that_comes_later(void) {
@@ -1234,6 +1265,7 @@ int main(void) {
         TEST_CASE(a_text_from_two_commands_before),
         TEST_CASE(several_letters_at_once),
         TEST_CASE(a_command_of_many_changes),
+        TEST_CASE(a_pattern_that_takes_too_long),
         TEST_CASE(a_longer_node_that_comes_later),
         TEST_CASE(cursors_that_are_far),
         TEST_CASE(other_line_ends_change_nothing),
