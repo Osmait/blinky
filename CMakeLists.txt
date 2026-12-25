@@ -252,6 +252,7 @@ set(blinky_sources
   src/rules/pattern_set.c
   src/text/anchors.c
   src/text/append.c
+  src/text/author.c
   src/text/blocks.c
   src/text/breaks.c
   src/text/guess.c

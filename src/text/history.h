@@ -17,6 +17,9 @@
 #define BK_RECORD_TREE 2U
 // No text changed, only the line ending that is written when saving. `slot` has the other one.
 #define BK_RECORD_NEWLINE 4U
+// Somebody else has it: `text/author.h`. `at` is the first of its counts, and `inserted_bytes` how
+// many there are.
+#define BK_RECORD_AUTHOR 8U
 
 typedef struct bk_record {
     uint32_t at; // A byte.

@@ -592,6 +592,8 @@ else()
   set(app tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(anchors_test tests/text/anchors_test.c tests/text/marker.c ${app})
   blinky_test(append_test tests/text/append_test.c ${app})
+  blinky_test(author_test tests/text/author_test.c tests/text/keeper.c tests/text/line_edits.c
+    ${app})
   blinky_test(blocks_test tests/text/blocks_test.c)
   blinky_test(document_test tests/text/document_test.c ${app})
   blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c
