@@ -29,7 +29,8 @@ typedef struct vim_world {
     uint32_t rooms_max;   // In a random test, the ones after it are refused. Zero is any number.
     bool gives_room;      // Each request of room has its answer at once.
     bool has_marks;
-    bool has_click; // One that the module was not told, so its cursor is still the old one.
+    bool has_moved_lines; // `:m` was typed. A cursor goes with its line, and no mark does.
+    bool has_click;       // One that the module was not told, so its cursor is still the old one.
 } vim_world;
 
 /// What a refusal says that `waiting.c` makes up: there is nothing to reserve.

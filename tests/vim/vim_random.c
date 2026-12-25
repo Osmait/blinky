@@ -154,6 +154,7 @@ static bool random_is_too_many(vim_world *world, const char *keys) {
 
 static blk_result random_type(vim_world *world, const char *keys) {
     if (random_is_too_many(world, keys)) return BLK_OK;
+    world->has_moved_lines = world->has_moved_lines || strstr(keys, "3m0") != NULL;
     world->time += 10;
     world->has_click = false;
     const blk_result done = blk_vim_keys(
@@ -276,7 +277,7 @@ static void random_go(vim_world *world) {
     vim_world_go(world);
     const uint32_t window = world->window;
     (void)random_type(world, "<Ignore>");
-    if (!had_marks || world->window != window) return;
+    if (!had_marks || world->has_moved_lines || world->window != window) return;
     const uint64_t cursor = vim_world_state(world).cursor;
     const uint32_t size = vim_world_text(world, text, sizeof(text));
     // Of two texts that went in where it was, one may be before it and the other one after it.
