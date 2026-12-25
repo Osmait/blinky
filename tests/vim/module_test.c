@@ -870,6 +870,29 @@ static void a_macro_has_a_key_that_waited(void) {
     vim_world_close(&world);
 }
 
+/// The names of the keys end at F12.
+static void a_key_that_does_not_exist_is_refused(void) {
+    static const char *const before[] = {
+        "", "i", "i<C-v>", "R<C-v>", ":", ":<C-v>", "v", "d", "f", "qa", "\"", ":<C-r>"};
+    static const uint32_t with[] = {
+        0, BLK_VIM_SHIFT, BLK_VIM_CONTROL, BLK_VIM_ALT, BLK_VIM_CONTROL | BLK_VIM_SHIFT};
+    static const uint32_t keys[] = {BLK_VIM_KEY_F1 + 12U, BLK_VIM_KEY_F1 + 23U, 0x110100U,
+        0x110101U, 0x120000U, 0x1FFFFFU, 0xD800U};
+    for (uint32_t index = 0; index < sizeof(before) / sizeof(before[0]); index += 1) {
+        vim_world world;
+        open_text(&world, "one two");
+        TEST_CHECK(vim_world_keys(&world, before[index]) == BLK_OK);
+        for (uint32_t key = 0; key < 7U * 5U; key += 1) {
+            const uint32_t code = keys[key % 7U] | with[key / 7U];
+            TEST_CHECK(blk_vim_key(world.vim, world.window, code, 5000, NULL) == BLK_INVALID);
+        }
+        // The last one that there is, after any of them.
+        const uint32_t last = BLK_VIM_KEY_F1 + 11U;
+        TEST_CHECK(blk_vim_key(world.vim, world.window, last, 5000, NULL) == BLK_OK);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
@@ -894,6 +917,7 @@ int main(void) {
         TEST_CASE(a_command_with_an_accent_after_it_is_an_error),
         TEST_CASE(an_operator_over_a_command_starts_at_a_letter),
         TEST_CASE(the_screen_does_not_go_with_the_keys_of_a_macro),
-        TEST_CASE(a_macro_has_the_keys_of_the_mappings), TEST_CASE(a_macro_has_a_key_that_waited)};
+        TEST_CASE(a_macro_has_the_keys_of_the_mappings), TEST_CASE(a_macro_has_a_key_that_waited),
+        TEST_CASE(a_key_that_does_not_exist_is_refused)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

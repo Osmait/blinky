@@ -542,6 +542,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   macro, asks for the room that it needs. It stopped half way with "The document has no room for it", or lost the start of the
   step in silence.
 - Up in a line of `:` or `/` does not end the app if another window made the history shorter, and Down gives back what was typed.
+- `blk_vim_key` answers `BLK_INVALID` for a key after F12, as the header says. It took them, and after CTRL-V in Insert mode
+  one ended the app.
 
 ## 0.8: language servers
 

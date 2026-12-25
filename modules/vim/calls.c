@@ -114,9 +114,8 @@ blk_result blk_vim_key(
     blk_vim *vim, uint32_t window_number, uint32_t key, uint64_t time_ms, uint32_t *is_unused) {
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
     if (is_unused != NULL) *is_unused = 0;
-    if (window == NULL || key > ((uint32_t)BK_VIM_MODIFIERS | (uint32_t)BK_VIM_KEY_F12))
-        return BLK_INVALID;
     const uint32_t letter = key & ~(uint32_t)BK_VIM_MODIFIERS;
+    if (window == NULL || letter > (uint32_t)BK_VIM_KEY_F12) return BLK_INVALID;
     if (letter >= 0xD800U && letter <= 0xDFFFU) return BLK_INVALID; // Half of a pair of UTF-16.
     const uint32_t own = bk_vim_key_normal(key);
     const bool is_typing = calls_typing_start(window, own);
