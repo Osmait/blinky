@@ -10,6 +10,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   memory. A size out of any limit ended the app, and so did `blk_editor_create` without `allocate`: it is `BLK_INVALID`.
 - `blk_document_newline_set` that goes on with a step of `undo_steps_max` edits is `BLK_LIMIT_REACHED`, as the header says.
   It ended the app.
+- Shift+Alt+Click after replacing all the matches of `^` with nothing, with several cursors, ended the app.
 - After `BLK_OK` of `blk_document_edit_room`, the last of the edits that it promised is no longer refused in a document that
   is nearly full.
 - Undo of a long step in a document that is nearly full no longer ends the app, if the step first took long texts out and

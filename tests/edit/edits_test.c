@@ -236,6 +236,35 @@ static void an_undo_leaves_no_cursors_before_it(void) {
     made_close(&self);
 }
 
+// Replacing matches that are empty with nothing writes nothing, and leaves one cursor. It is the
+// one added last too (#362).
+static void one_cursor_is_left_when_nothing_is_replaced(void) {
+    static const struct {
+        bk_do_kind kind;
+        bk_selection after;
+    } lasts[] = {
+        {BK_DO_LAST_MOVE_TO, {{{0}, 0}, {{1}, 3}}},
+        {BK_DO_LAST_LINE_SELECT, {{{1}, 0}, {{1}, 7}}},
+        {BK_DO_LAST_WORD_SELECT, {{{1}, 0}, {{1}, 3}}},
+    };
+    for (uint32_t index = 0; index < sizeof(lasts) / sizeof(lasts[0]); index += 1) {
+        made self;
+        made_open(&self, "abc\nabc def", 8, 8);
+        const bk_selection two[] = {{at(0, 0), at(0, 0)}, {at(1, 1), at(1, 1)}};
+        (void)bk_editor_select(&self.editor, two, 2);
+        const blk_edit starts[] = {{.start = 0, .end = 0}, {.start = 4, .end = 4}};
+        const bk_do replace = {.kind = BK_DO_REPLACE_MATCHES, .edits = starts, .edits_count = 2};
+        TEST_CHECK(bk_editor_do(&self.editor, &replace).result == BK_NOTHING_TO_DO);
+        TEST_CHECK(self.editor.cursors.count == 1);
+        const bk_do last = {.kind = lasts[index].kind, .spot = at(1, 3)};
+        TEST_CHECK(bk_editor_do(&self.editor, &last).result == BK_OK);
+        TEST_CHECK(self.editor.cursors.count == 1);
+        TEST_CHECK(selects(&self, 0, lasts[index].after.anchor, lasts[index].after.place));
+        text_is(&self, "abc\nabc def");
+        made_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_cursors_follow_the_edits),
@@ -244,6 +273,7 @@ int main(void) {
         TEST_CASE(a_read_only_editor_edits_nothing),
         TEST_CASE(an_empty_edit_moves_no_anchors),
         TEST_CASE(an_undo_leaves_no_cursors_before_it),
+        TEST_CASE(one_cursor_is_left_when_nothing_is_replaced),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

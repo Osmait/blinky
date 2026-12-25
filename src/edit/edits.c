@@ -108,6 +108,8 @@ bk_done bk_edits_replace(bk_editor *editor, const bk_do *command) {
     const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
     // Even if there is nothing to write.
     if (done.result != BK_OK && done.result != BK_NOTHING_TO_DO) editor->cursors.count = count;
+    // Nobody took the cursors again, so the one added last may be one that went away.
+    if (done.result == BK_NOTHING_TO_DO) bk_cursors_resize(&editor->cursors, 1);
     if (is_one) bk_document_group_close(editor->document);
     return done;
 }
