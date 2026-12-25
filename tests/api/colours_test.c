@@ -12,6 +12,8 @@
 
 #define GRAMMARS_MAX 128U
 #define TOKENS_MAX 64U
+#define NESTED_DEPTH 12U
+#define NESTED_LINES (4U * ((1U << NESTED_DEPTH) - 1U)) // Two for each one, but the first.
 #define UNKNOWN_STATE 999999U
 
 static app_memory memory;
@@ -144,6 +146,82 @@ static void a_line_with_a_mistake_is_not_cut(void) {
     languages_close();
 }
 
+// Writes a list or an object with two inside of it, and so on: as many ways to be inside of others
+// as twice for each level. Answers how many bytes it has.
+static uint32_t nested_write(char *text, uint32_t text_max, uint32_t depth_max) {
+    uint32_t size = 0;
+    uint32_t node = 1; // The two inside of it are twice its number, and one more.
+    uint32_t depth = 0;
+    while (true) {
+        TEST_CHECK(size + 8U < text_max);
+        if (depth < depth_max) {
+            node *= 2U;
+            depth += 1;
+        } else {
+            for (; node % 2U == 1 && node > 1; node /= 2U, depth -= 1) {
+                TEST_CHECK(size + 8U < text_max);
+                (void)memcpy(&text[size], "],\n", 3);
+                size += 3;
+            }
+            if (node == 1) return size;
+            (void)memcpy(&text[size], "},\n", 3);
+            size += 3;
+            node += 1;
+        }
+        (void)memcpy(&text[size], node % 2U == 1 ? "[\n" : "{\n", 2);
+        size += 2;
+    }
+}
+
+typedef struct full_lines {
+    uint32_t first;
+    uint32_t count;
+    uint32_t lines; // All of them.
+} full_lines;
+
+// Colours a text, going on from the state before each line that has no room for its own.
+static full_lines text_colour(const char *text, uint32_t size, uint32_t language) {
+    full_lines full = {.first = 0};
+    blk_token tokens[TOKENS_MAX];
+    blk_line_colours line = {.size = sizeof(line), .tokens = tokens, .tokens_max = TOKENS_MAX};
+    TEST_CHECK(blk_lexer_start(lexer, language, &line.state) == BLK_OK);
+    for (uint32_t at = 0; at < size; full.lines += 1) {
+        const char *end = strchr(&text[at], '\n');
+        TEST_CHECK(end != NULL);
+        line.text = letters(&text[at]);
+        line.text_bytes = (uint64_t)(end - &text[at]);
+        at = (uint32_t)(end - text) + 1U;
+        const uint32_t before = line.state;
+        const blk_result result = blk_lexer_line(lexer, &line);
+        TEST_CHECK(result == BLK_OK || result == BLK_LIMIT_REACHED);
+        if (result == BLK_OK) continue;
+        TEST_CHECK(line.state == before);
+        if (full.count == 0) full.first = full.lines;
+        full.count += 1;
+    }
+    return full;
+}
+
+// A text may need more states than there are. Clearing them does not help, and going on does
+// (#392).
+static void a_text_with_too_many_states(void) {
+    static char text[80000];
+    languages_open();
+    const uint32_t language = language_find("json");
+    const uint32_t size = nested_write(text, sizeof(text), NESTED_DEPTH);
+    text[size] = '\0';
+    const full_lines full = text_colour(text, size, language);
+    TEST_CHECK(full.lines == NESTED_LINES);
+    TEST_CHECK(full.first > 4096);
+    TEST_CHECK(full.count > 0);
+    TEST_CHECK(full.count < 100);
+    blk_lexer_clear(lexer);
+    const full_lines again = text_colour(text, size, language);
+    TEST_CHECK(again.first == full.first);
+    TEST_CHECK(again.count == full.count);
+    languages_close();
+}
+
 static void what_is_not_there_is_said(void) {
     languages_open();
     uint32_t language = 7;
@@ -246,6 +324,7 @@ int main(void) {
         TEST_CASE(a_language_inside_of_another),
         TEST_CASE(a_line_that_is_too_much),
         TEST_CASE(a_line_with_a_mistake_is_not_cut),
+        TEST_CASE(a_text_with_too_many_states),
         TEST_CASE(what_is_not_there_is_said),
         TEST_CASE(what_the_app_gives_is_checked),
         TEST_CASE(there_may_be_no_memory),

@@ -465,8 +465,11 @@ typedef struct blk_line_colours {
     uint32_t is_cut;  // There were more tokens than room. The state is good.
 } blk_line_colours;
 
-// BLK_LIMIT_REACHED if there is no room for more states: after `blk_lexer_clear`, the text is
-// coloured again from its start.
+// BLK_LIMIT_REACHED if there is no room for more states, and `state` stays as it was. If the lexer
+// coloured other texts before, `blk_lexer_clear` makes room, and the text is coloured again from
+// its start. But a text may need more than the 4,096 that there are: in JSON each way to be inside
+// of lists and objects is one. Then it stops at the same line again. The app leaves that line
+// without colours and gives the next one with the same `state`, as `blk_document_colours` does.
 blk_result blk_lexer_line(blk_lexer *lexer, blk_line_colours *colours);
 
 // The name of a type, as `string.escape.cpp`. A theme looks for its longest start. Valid until the

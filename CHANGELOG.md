@@ -456,6 +456,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   JavaScript does. U+0390 and U+1FD3, U+03B0 and U+1FE3, and U+FB05 and U+FB06 were the same one, and so were the
   capitals and the small letters outside of the BMP, as the ones of Deseret. Find always has both flags, so nothing
   changes there.
+- The header says what an app does when `blk_lexer_line` answers `BLK_LIMIT_REACHED` for a text that needs more than
+  4,096 states, as a large JSON file: it goes on with the same state. Coloured again from its start, as the header
+  said, it stops at the same line each time.
 
 ## 0.8: language servers
 
