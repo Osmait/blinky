@@ -15,6 +15,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define TAB_SIZE_MAX 9999U // As in Vim.
+#define INDENT_MAX 65535U  // The columns of one step, which Vim does not limit.
 #define KEYWORDS_USUAL BK_VIM_TEXT("@,48-57,_,192-255")
 
 enum {
@@ -455,39 +457,53 @@ bool bk_vim_option_read(struct blk_vim *vim, const bk_vim_window *window, bk_vim
     return bk_vim_kept_set(&vim->option_value, options_value(&vim->scratch, &from, option.place));
 }
 
-static bool options_refuse(bk_vim_window *window, uint32_t place, bk_vim_text value) {
+static bool options_fail(
+    bk_vim_window *window, bk_vim_text error, uint32_t place, bk_vim_text value) {
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     BK_ASSERT(place < BK_VIM_OPTIONS_COUNT);
     bk_vim_build_add(&build, options_name(options_table[place].name));
     bk_vim_build_letter(&build, '=');
     bk_vim_build_add(&build, value);
-    bk_vim_fail(window, BK_VIM_TEXT("E474: Invalid argument: "), bk_vim_build_text(&build));
+    bk_vim_fail(window, error, bk_vim_build_text(&build));
     BK_ASSERT(window->message_level == BK_VIM_FAILS);
     return false;
+}
+
+static bool options_refuse(bk_vim_window *window, uint32_t place, bk_vim_text value) {
+    BK_ASSERT(place < BK_VIM_OPTIONS_COUNT);
+    BK_ASSERT(value.bytes != NULL || value.size == 0);
+    return options_fail(window, BK_VIM_TEXT("E474: Invalid argument: "), place, value);
+}
+
+/// The largest number that an option takes.
+static uint32_t options_most(uint32_t place) {
+    BK_ASSERT(place < BK_VIM_OPTIONS_COUNT);
+    BK_ASSERT(options_table[place].kind == BK_VIM_OPTION_NUMBER);
+    if (place == OPTION_TAB_SIZE) return TAB_SIZE_MAX;
+    return place == OPTION_SHIFT_WIDTH || place == OPTION_SOFT_TAB ? INDENT_MAX : UINT32_MAX;
 }
 
 static bool options_write_number(
     bk_vim_window *window, const options_place *to, uint32_t place, bk_vim_text value) {
     const bool is_soft = place == OPTION_SOFT_TAB;
-    const bool is_less = is_soft && value.size > 0 && value.bytes[0] == '-';
+    const bool is_less = value.size > 0 && value.bytes[0] == '-';
     uint32_t at = is_less ? 1U : 0U;
     const uint32_t number = bk_vim_number_read(value, &at);
-    BK_ASSERT(options_table[place].kind == BK_VIM_OPTION_NUMBER);
     if (number == BK_VIM_NOWHERE || at < value.size) {
         bk_vim_fail(window, BK_VIM_TEXT("E521: Number required after =: "), value);
         return false;
     }
-    if (place == OPTION_TAB_SIZE && number == 0) {
-        bk_vim_fail(window, BK_VIM_TEXT("E487: Argument must be positive: tabstop="), value);
-        return false;
+    if ((is_less && number > 0 && !is_soft) || (place == OPTION_TAB_SIZE && number == 0)) {
+        return options_fail(window, BK_VIM_TEXT("E487: Argument must be positive: "), place, value);
     }
+    if (number > options_most(place)) return options_refuse(window, place, value);
     if (is_soft) {
-        const int32_t own = (int32_t)(number < INT32_MAX ? number : INT32_MAX);
-        to->buffer->soft_tab = is_less ? -own : own;
+        to->buffer->soft_tab = is_less ? -(int32_t)number : (int32_t)number;
     } else {
         *options_number(to, place) = number;
     }
     BK_ASSERT(to->buffer->tab_size > 0);
+    BK_ASSERT(to->buffer->shift_width <= INDENT_MAX);
     return true;
 }
 
@@ -504,7 +520,12 @@ static bool options_write_text(
         return true;
     }
     if (place == OPTION_SELECTION) {
-        to->all->selects_exclusive = bk_vim_text_is(value, BK_VIM_TEXT("exclusive"));
+        const bool is_exclusive = bk_vim_text_is(value, BK_VIM_TEXT("exclusive"));
+        if (!is_exclusive && !bk_vim_text_is(value, BK_VIM_TEXT("inclusive")) &&
+            !bk_vim_text_is(value, BK_VIM_TEXT("old"))) {
+            return options_refuse(window, place, value);
+        }
+        to->all->selects_exclusive = is_exclusive;
         return true;
     }
     const options_item *items = options_list(to, place, &bits);

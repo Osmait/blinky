@@ -411,6 +411,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `:g/,\n/s//, /` and the others whose empty `:s` takes the pattern of a `:g` over several lines ended the
   program. They go line by line again, and so does one with `~` in the pattern of the `:g`, which changed more lines
   than it should.
+- In Vim, `:set` refuses what ended the program with the next key: `'tabstop'` goes from 1 to 9999, as in Vim, and
+  `'shiftwidth'` and `'softtabstop'` go to 65535. `:set selection=x` and `:set tabstop!` are errors, a negative number
+  says E487, and `+=`, `-=` and `^=` work over a negative `'softtabstop'`.
 
 ## 0.8: language servers
 

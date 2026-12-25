@@ -97,23 +97,33 @@ static void options_set_say(bk_vim_window *window, const bk_vim_option *option,
     bk_vim_build_add(message, value);
 }
 
+/// A number, which may have a sign. False if it is not one.
+static bool options_set_number(bk_vim_text text, int64_t *number) {
+    const bool is_less = text.size > 0 && text.bytes[0] == '-';
+    uint32_t at = is_less ? 1U : 0U;
+    const uint32_t read = bk_vim_number_read(text, &at);
+    BK_ASSERT(number != NULL);
+    BK_ASSERT(at <= text.size);
+    if (read == BK_VIM_NOWHERE || at < text.size) return false;
+    *number = is_less ? -(int64_t)read : (int64_t)read;
+    return true;
+}
+
 /// A number and another one, as text. False if one of them is not a number.
 static bool options_set_count(bk_vim_window *window, options_set_what what, bk_vim_text value,
     bk_vim_text other, bk_vim_text *sum) {
-    uint32_t at = 0;
-    uint32_t other_at = 0;
-    const uint32_t first = bk_vim_number_read(value, &at);
-    const uint32_t second = bk_vim_number_read(other, &other_at);
-    if (first == BK_VIM_NOWHERE || second == BK_VIM_NOWHERE || other_at < other.size) return false;
-    const bool is_less = what == OPTIONS_TAKE && second > first;
-    uint64_t total = (uint64_t)first + second;
-    if (what == OPTIONS_TAKE) total = is_less ? second - first : first - second;
-    if (what == OPTIONS_ADD_BEFORE) total = (uint64_t)first * second;
+    int64_t first = 0;
+    int64_t second = 0;
+    if (!options_set_number(value, &first) || !options_set_number(other, &second)) return false;
+    // None of both is so large that this goes round.
+    const int64_t total = what == OPTIONS_TAKE  ? first - second
+                          : what == OPTIONS_ADD ? first + second
+                                                : first * second;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-    if (is_less) bk_vim_build_letter(&build, '-');
-    bk_vim_build_number(&build, total, 10);
+    if (total < 0) bk_vim_build_letter(&build, '-');
+    bk_vim_build_number(&build, (uint64_t)(total < 0 ? -total : total), 10);
     *sum = bk_vim_build_text(&build);
-    BK_ASSERT(at <= value.size);
+    BK_ASSERT(what >= OPTIONS_ADD);
     BK_ASSERT(sum->size > 0 || window->vim->scratch.is_full);
     return true;
 }
@@ -187,7 +197,10 @@ static bool options_set_one(
         options_set_say(window, &item.option, scope, message);
         return true;
     }
-    if (is_text && item.what == OPTIONS_TURN) return true;
+    if (is_text && item.what == OPTIONS_TURN) {
+        bk_vim_fail(window, BK_VIM_TEXT("E488: Trailing characters: "), text);
+        return false;
+    }
     bk_vim_text value = {0};
     if (!options_set_value(window, &item, scope, &value)) {
         bk_vim_fail(window, BK_VIM_TEXT("E474: Invalid argument: "), text);
