@@ -19,6 +19,7 @@
 #include "view/layers.h"
 #include "view/projection.h"
 #include "view/row_guides.h"
+#include "view/row_order.h"
 #include "view/scroll.h"
 #include "view/showing.h"
 #include "view/widths.h"
@@ -77,6 +78,7 @@ typedef struct api_view {
     bk_selection *selections; // One for each cursor.
     uint32_t *asides;         // The same.
     uint8_t *row_text;        // The letters of one row.
+    bk_row_order order;       // Of the rows in two directions, if there is memory for it.
     bk_row_guides_room guides_room;
     uint32_t cursors_max;
     uint32_t row_bytes_max;
@@ -90,6 +92,7 @@ typedef struct api_view {
 typedef struct api_frame_parts {
     bk_layers layers;
     bk_bracket_looks looks;
+    bk_row_order_rules order;
 } api_frame_parts;
 
 /// What is painted, without the selections.
@@ -127,4 +130,9 @@ void bk_api_view_pairs_shown(const api_view *self);
 /// The looks of the brackets. False if they have none.
 bool bk_api_view_bracket_looks(const api_view *self, bk_bracket_looks *looks);
 
-bk_row_room bk_api_view_room(const api_view *self);
+/// Orders the rows of now, for one question, and what it knew before is forgotten. NULL if the view
+/// has no memory for it, and then every row goes to the right.
+bk_row_order *bk_api_view_order(api_view *self);
+bk_row_order_rules bk_api_view_order_rules(const api_view *self);
+
+bk_row_room bk_api_view_room(api_view *self);

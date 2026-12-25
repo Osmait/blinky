@@ -38,6 +38,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   `BLK_NEXT_WIDTHS` or nothing more), and changes the command to what is left of it.
 - `blk_editor_edit` writes edits of the app or of a server through an editor: one step of undo, which gives back the cursors
   that there were.
+- Arabic and Hebrew: with `bidi_bytes_max` a view orders the letters of its rows as Unicode says, and the clicks, the
+  selections, the arrows and the cursor follow them. [The guide](docs/guide/direction.md) says what an app does. Without it
+  nothing changes.
 - **New library**, unstable: `blinky_together`, for several people in one document. It joins what they write, whatever comes
   late or in another order, with undo of only one's own and the cursors of the others. `docs/guide/together.md` shows it. The
   core has the door that it uses: `blk_document_author_set` and `BLK_COMMAND_OF_OTHERS`.

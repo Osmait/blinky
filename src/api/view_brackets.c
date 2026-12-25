@@ -16,6 +16,7 @@
 #include "view/frame.h"
 #include "view/lanes.h"
 #include "view/layers.h"
+#include "view/row_order.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -67,6 +68,7 @@ void bk_api_view_forget(blk_view *view) {
     BK_ASSERT(self->frames.document != NULL);
     // Other brackets at the same address may have the number of the last ones.
     self->frames.is_stale = true;
+    bk_row_order_forget(&self->order);
     self->forgets += 1;
     BK_ASSERT(self->editor != NULL);
 }

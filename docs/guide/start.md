@@ -124,6 +124,20 @@ static void letters_type(blk_editor *editor, const char *text) {
 }
 ```
 
+What the app writes by itself, as an import, a rename of a server or a file that changed in the disk, is
+`blk_editor_edit`. All of the edits are one step of undo, and the cursors go with their text:
+
+```c
+static void include_add(blk_editor *editor) {
+    static const char line[] = "#include <stdio.h>\n\n";
+    const blk_edit edit = {.start = 0,
+        .end = 0, // It takes nothing out.
+        .text = (const uint8_t *)line,
+        .text_bytes = sizeof(line) - 1U};
+    check(blk_editor_edit(editor, &edit, 1, NULL));
+}
+```
+
 A real app looks at three more answers. With `BLK_LIMIT_REACHED`, when the document has to grow
 ([Memory and limits](memory.md)), and with `BLK_NEEDS_TOKENS`, when the line colours are late, it tries again:
 `blk_editor_command_next` says how ([Code](code.md)). And `BLK_NOTHING_TO_DO` is no error.
@@ -236,6 +250,7 @@ int main(void) {
 
     const blk_selection cursor = {.anchor = 16, .cursor = 16}; // After the first bracket.
     check(blk_editor_select(editor, &cursor, 1, NULL));
+    include_add(editor); // The cursor stays after its bracket.
     letters_type(editor, "\nputs(\"hi\");");
     view_resize(view, 72, 12);
     frame_draw(view, colours);
@@ -254,12 +269,16 @@ int main(void) {
 It prints the frame, with the keywords between angles, and then the file:
 
 ```output
-1|<int> main(<void>) {
-2|    puts("hi");
-3|    <return> 0;
-4|}
-5|
+1|<#include> <<>stdio.h<>>
+2|
+3|<int> main(<void>) {
+4|    puts("hi");
+5|    <return> 0;
+6|}
+7|
 --
+#include <stdio.h>
+
 int main(void) {
     puts("hi");
     return 0;

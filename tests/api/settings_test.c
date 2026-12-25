@@ -141,6 +141,32 @@ static void the_ones_of_a_view(void) {
     world_close(&self);
 }
 
+// The direction of the text is only for a view that may turn its rows.
+static void the_direction_of_a_view(void) {
+    static settings_world self;
+    world_open(&self, "text");
+    blk_view_settings now = {.size = sizeof(now)};
+    TEST_CHECK(blk_view_settings_get(self.world.view, &now) == BLK_OK);
+    TEST_CHECK(now.direction == BLK_VIEW_FROM_LEFT);
+    blk_view *other = NULL;
+    blk_view_options options = view_world_options(&self.world);
+    blk_view_settings settings = view_world_settings();
+    settings.direction = BLK_VIEW_BY_TEXT;
+    options.settings = &settings;
+    TEST_CHECK(blk_view_create(&options, &other) == BLK_INVALID);
+    options.bidi_bytes_max = 10000;
+    blk_view_destroy(self.world.view); // An editor has only one.
+    TEST_CHECK(blk_view_create(&options, &other) == BLK_OK);
+    self.world.view = other;
+    TEST_CHECK(blk_view_settings_get(other, &now) == BLK_OK);
+    TEST_CHECK(now.direction == BLK_VIEW_BY_TEXT);
+    now.direction = BLK_VIEW_FROM_RIGHT;
+    TEST_CHECK(blk_view_settings_set(other, &now) == BLK_OK);
+    TEST_CHECK(blk_view_settings_get(other, &now) == BLK_OK);
+    TEST_CHECK(now.direction == BLK_VIEW_FROM_RIGHT);
+    world_close(&self);
+}
+
 static uint32_t rows_of(blk_view *view) {
     blk_view_info info = {.size = sizeof(info)};
     TEST_CHECK(blk_view_info_get(view, &info) == BLK_OK);
@@ -251,8 +277,8 @@ static void the_ones_that_are_only_flags(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_ones_of_an_editor),
-        TEST_CASE(the_ones_of_a_view), TEST_CASE(the_letters_where_a_row_ends),
-        TEST_CASE(the_looks_of_the_brackets), TEST_CASE(the_ones_of_the_proposals),
-        TEST_CASE(the_ones_that_are_only_flags)};
+        TEST_CASE(the_ones_of_a_view), TEST_CASE(the_direction_of_a_view),
+        TEST_CASE(the_letters_where_a_row_ends), TEST_CASE(the_looks_of_the_brackets),
+        TEST_CASE(the_ones_of_the_proposals), TEST_CASE(the_ones_that_are_only_flags)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

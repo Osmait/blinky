@@ -2,13 +2,15 @@
 // after another width. The protocol is the one of section 10 of PLAN.md, and what is measured is
 // what E1 measured (`docs/adr/0003-view-as-spans-of-lines.md`).
 //
-// Usage: view_bench SCENE KIND SIZE WIDTHS PERCENT
+// Usage: view_bench SCENE KIND SIZE WIDTHS PERCENT [ordered]
 //
 // SCENE is `bare`, with SIZE thousands of lines, `full`, which is the same with one hidden range
 // and one hint for each 10 lines and one zone for each 100, or `whole`, with SIZE MiB of text. KIND
 // is one of `corpus.h`, `mixed`, which is code with some lines in Chinese and with emoji, or
-// `han_line`, one line in Chinese without spaces. WIDTHS is `plain`, or `app` if each letter has a
-// width of the app. PERCENT of the samples are taken. One process is one run. Five are needed,
+// `han_line`, one line in Chinese without spaces. `hebrew` has lines as wide as the screen, in
+// Hebrew with some code, and `hebrew_long` the same in lines of almost 10,000 bytes. WIDTHS is
+// `plain`, or `app` if each letter has a width of the app. PERCENT of the samples are taken. With
+// `ordered` the view orders its rows in two directions. One process is one run. Five are needed,
 // pinned to one core, while the computer does nothing else.
 #include "blinky.h"
 
@@ -32,6 +34,7 @@
 #include "view/hints.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/row_order.h"
 #include "view/row_text.h"
 #include "view/scroll.h"
 #include "view/spans.h"
@@ -87,11 +90,13 @@ typedef struct bench {
     bk_frames frames;
     bk_widths widths;
     bk_cursor_rows rows;
+    bk_row_order order;
     const look *seen;
     test_random random;
     uint32_t percent;
     bool is_measured; // The app gives the widths.
     bool is_one_line;
+    bool is_ordered; // It has memory for rows in two directions.
 } bench;
 
 // The core --------------------------------------------------------------------------------------
@@ -127,8 +132,17 @@ static bool core_widths_give(bench *self) {
     return true;
 }
 
+static bk_row_order_rules core_order_rules(void) {
+    return (bk_row_order_rules){.direction = BK_ROW_BY_TEXT,
+        .row_bytes_max = ROW_BYTES_MAX,
+        .width = (uint64_t)COLUMNS * NARROW};
+}
+
 static const bk_frame *core_frame(bench *self) {
-    const bk_frame_source source = {.scroll = &self->scroll};
+    const bk_row_order_rules rules = core_order_rules();
+    const bk_frame_source source = {.scroll = &self->scroll,
+        .order = self->is_ordered ? &self->order : NULL,
+        .order_rules = &rules};
     const bk_frame *frame = bk_frames_next(&self->frames, &source);
     while (frame == NULL) {
         TEST_CHECK(core_widths_give(self));
@@ -187,6 +201,7 @@ static void core_view_take(bench *self, bk_arena *arena) {
     self->scroll = bk_scroll_create(arena);
     self->frames = bk_frames_create(arena, &frames);
     self->widths = bk_widths_create(arena, 16384);
+    self->order = bk_row_order_create(arena, self->is_ordered ? ROW_BYTES_MAX : 0);
 }
 
 static void core_view_open(bench *self) {
@@ -203,6 +218,11 @@ static void core_view_open(bench *self) {
     const bk_frame_options options = {.row_bytes_max = ROW_BYTES_MAX, .colour_lines = 1000};
     bk_frames_attach_over(&self->frames, &self->projection, &options);
     bk_cursor_rows_open(&self->rows, &self->projection, &self->scroll);
+    if (self->is_ordered) {
+        const bk_row_order_rules order = core_order_rules();
+        bk_row_order_start(&self->order, &self->projection, &order);
+        self->rows.order = &self->order;
+    }
     bk_editor_rows_set(&self->editor, &self->rows.rows);
 }
 
@@ -313,6 +333,14 @@ static void core_zone_add(bench *self, uint32_t place, uint32_t height) {
     TEST_CHECK(bk_vertical_zone_add(&self->projection, &zone, &added) == BK_OK);
 }
 
+/// Orders a row as for one question of an app. False if all of it goes to the right.
+static bool core_row_order(bench *self, const bk_view_row *row, bool *is_rough) {
+    if (!self->is_ordered) return false;
+    const bk_row_order_rules rules = core_order_rules();
+    bk_row_order_start(&self->order, &self->projection, &rules);
+    return bk_row_order_open(&self->order, row, is_rough);
+}
+
 /// The byte of the text that is closest to a pixel of the screen.
 static uint32_t core_hit(bench *self, uint32_t x, uint32_t y) {
     static uint8_t text[ROW_BYTES_MAX];
@@ -324,6 +352,11 @@ static uint32_t core_hit(bench *self, uint32_t x, uint32_t y) {
         const uint32_t row = bk_vertical_at(&self->projection, top + y).row;
         const bk_view_row seen = bk_projection_row(&self->projection, row);
         place.row = seen.row;
+        if (core_row_order(self, &seen, &is_rough)) {
+            place.at = bk_row_order_at(&self->order, (uint64_t)x * PIXEL, &is_rough).at;
+            if (is_rough) TEST_CHECK(core_widths_give(self));
+            continue;
+        }
         const uint32_t bytes = bk_row_text_copy(&self->projection, &seen, text, sizeof(text));
         const bk_row_letters letters = {
             .projection = &self->projection, .row = &seen, .text = text, .bytes = bytes};
@@ -477,6 +510,24 @@ static void bench_clicks(bench *self) {
     report_times(&self->about, "a click to its place");
 }
 
+static void bench_orders(bench *self) {
+    const uint32_t samples = samples_of(self, SAMPLES);
+    uint32_t count = 0;
+    for (uint32_t index = 0; index < samples; index += 1) {
+        if (index % KEYS_IN_PLACE == 0) place_change(self);
+        const uint64_t down = core_height(self) * below(self, 1U << 20U) >> 20U;
+        const uint32_t at = bk_vertical_at(&self->projection, down).row;
+        const bk_view_row row = bk_projection_row(&self->projection, at);
+        bool is_rough = false;
+        const uint64_t start = report_now();
+        const bool is_ordered = core_row_order(self, &row, &is_rough);
+        report_add(report_now() - start);
+        count += is_ordered ? 1U : 0U;
+    }
+    report_times(&self->about, "the runs of a row");
+    report_value(&self->about, "rows with runs, of 100", 100.0 * count / samples);
+}
+
 static void bench_scroll(bench *self) {
     const uint32_t samples = samples_of(self, self->is_one_line ? SAMPLES / 10U : SAMPLES);
     const uint32_t parts = 1U << 20U;
@@ -628,6 +679,37 @@ static corpus han_create(uint32_t size_bytes) {
     return text;
 }
 
+// Words in Hebrew, and one of code for each four.
+static corpus hebrew_create(uint32_t lines, uint32_t letters_max) {
+    static const char *const code[] = {"a[12]", "(x)", "i += 1", "\"b\"", "2026-12-25"};
+    test_random random = {.state = 5};
+    const uint32_t bytes = lines * ((letters_max * 2U) + 1U);
+    corpus text = {.text = malloc(bytes)};
+    TEST_CHECK(text.text != NULL);
+    for (uint32_t line = 0; line < lines; line += 1) {
+        uint32_t left = letters_max;
+        while (left > 12U) {
+            const uint32_t which = test_random_next(&random) % 20U;
+            const uint32_t letters = which < 5U ? (uint32_t)strlen(code[which])
+                                                : 2U + (test_random_next(&random) % 7U);
+            if (which < 5U) memcpy(&text.text[text.size_bytes], code[which], letters);
+            for (uint32_t letter = 0; letter < letters && which >= 5U; letter += 1) {
+                text.text[text.size_bytes + (letter * 2U)] = 0xD7;
+                const uint32_t last = 0x90U + (test_random_next(&random) % 27U);
+                text.text[text.size_bytes + (letter * 2U) + 1U] = (uint8_t)last;
+            }
+            text.size_bytes += which < 5U ? letters : letters * 2U;
+            text.text[text.size_bytes] = ' ';
+            text.size_bytes += 1U;
+            left -= letters + 1U;
+        }
+        text.text[text.size_bytes] = '\n';
+        text.size_bytes += 1U;
+    }
+    TEST_CHECK(text.size_bytes <= bytes);
+    return text;
+}
+
 // Takes a line of each one by turns. With only one kind, it takes the first lines of it.
 static corpus lines_create(const char *const *names, uint32_t lines) {
     corpus from[8];
@@ -658,6 +740,8 @@ static corpus text_create(const char *kind, uint32_t size, bool is_whole) {
         return strcmp(kind, "han_line") == 0 ? han_create(size_bytes)
                                              : corpus_create(kind, size_bytes);
     }
+    if (strcmp(kind, "hebrew") == 0) return hebrew_create(size * 1000U, COLUMNS - 2U);
+    if (strcmp(kind, "hebrew_long") == 0) return hebrew_create(size * 10U, 5200U);
     const char *names[8] = {kind, kind, kind, kind, kind, kind, kind, kind};
     if (strcmp(kind, "mixed") == 0) {
         for (uint32_t index = 0; index < 8U; index += 1) names[index] = "code";
@@ -691,7 +775,7 @@ static const char *state_of(const char *scene, bool is_measured) {
 }
 
 int main(int argc, char **argv) {
-    TEST_CHECK(argc == 6);
+    TEST_CHECK(argc == 6 || argc == 7);
     const bool is_whole = strcmp(argv[1], "whole") == 0;
     const bool is_full = strcmp(argv[1], "full") == 0;
     TEST_CHECK(is_whole || is_full || strcmp(argv[1], "bare") == 0);
@@ -705,6 +789,8 @@ int main(int argc, char **argv) {
     self.percent = (uint32_t)strtoul(argv[5], NULL, 10);
     TEST_CHECK(self.percent > 0);
     TEST_CHECK(self.percent <= 100);
+    self.is_ordered = argc == 7;
+    if (self.is_ordered) TEST_CHECK(strcmp(argv[6], "ordered") == 0);
     self.random.state = 7;
     corpus text = text_create(argv[2], size, is_whole);
     self.about = (report_about){.kind = argv[2],
@@ -719,6 +805,7 @@ int main(int argc, char **argv) {
     bench_moves(&self);
     bench_clicks(&self);
     bench_scroll(&self);
+    if (self.is_ordered) bench_orders(&self);
     bench_everything(&self);
     if (self.is_one_line) bench_zones(&self);
     // Opening the view again leaves the hints, the zones and the hidden lines out.

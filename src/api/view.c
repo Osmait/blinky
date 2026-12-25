@@ -36,6 +36,7 @@
 #include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/row_guides.h"
+#include "view/row_order.h"
 #include "view/row_pieces.h"
 #include "view/scroll.h"
 #include "view/showing.h"
@@ -156,6 +157,7 @@ static blk_result view_settings_check(const blk_view_settings *settings, uint32_
     if (settings->wrap_override_last > BLK_WRAP_INHERIT) return BLK_UNSUPPORTED;
     if (settings->wrap_indent > BLK_WRAP_INDENT_DEEP) return BLK_UNSUPPORTED;
     if (settings->whitespace > BLK_WHITESPACE_ALL) return BLK_UNSUPPORTED;
+    if (settings->direction > BLK_VIEW_BY_TEXT || settings->reserved != 0) return BLK_UNSUPPORTED;
     if (!pixels_are_good(settings) || !letters_are_good(settings)) return BLK_INVALID;
     const blk_piece *before = &settings->break_before;
     const blk_piece *after = &settings->break_after;
@@ -328,6 +330,7 @@ blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settin
     if (known != BLK_OK) return known;
     known = view_settings_check(&own, self->row_bytes_max);
     if (known != BLK_OK) return known;
+    if (own.direction != BLK_VIEW_FROM_LEFT && self->order.bytes_max == 0) return BLK_INVALID;
     BK_ASSERT(own.row_height > 0);
     bk_line_rules rules;
     const bk_result result = break_letters_set(
@@ -340,6 +343,7 @@ blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settin
     bk_scroll_options_set(&self->scroll, &seen);
     const bk_frame_options painted = frame_options_of(self, &own);
     bk_frames_options_set(&self->frames, &painted);
+    (void)bk_api_view_order(self);
     BK_ASSERT(self->projection.row_height == own.row_height);
     return BLK_OK;
 }
@@ -372,6 +376,7 @@ typedef struct view_limits {
     uint32_t cursors_max;
     uint32_t row_bytes_max;
     uint32_t guides_max;
+    uint32_t bidi_bytes_max; // Zero is none.
 } view_limits;
 
 static uint32_t view_limit_or(uint32_t limit, uint32_t usual) {
@@ -407,7 +412,8 @@ static view_limits limits_of(const blk_view_options *options, const bk_editor *e
         .letters_max = view_limit_or(options->letters_max, LETTERS_USUAL),
         .cursors_max = editor->cursors.count_max,
         .row_bytes_max = view_limit_or(options->row_bytes_max, ROW_BYTES_USUAL),
-        .guides_max = view_limit_or(options->guides_max, GUIDES_USUAL)};
+        .guides_max = view_limit_or(options->guides_max, GUIDES_USUAL),
+        .bidi_bytes_max = options->bidi_bytes_max};
 }
 
 static bool view_limits_are_good(const view_limits *limits, const bk_document *document) {
@@ -418,10 +424,13 @@ static bool view_limits_are_good(const view_limits *limits, const bk_document *d
     const uint32_t all[] = {projection->spans_max, projection->tall_max, projection->hints_max,
         projection->hint_text_max, frames->pieces.items_max, frames->rows_max, frames->text_max,
         frames->decorations_max, frames->selections_max, frames->tokens_max, limits->row_bytes_max,
-        limits->guides_max};
+        limits->guides_max, limits->bidi_bytes_max};
     for (uint32_t at = 0; at < sizeof(all) / sizeof(all[0]); at += 1) {
         if (all[at] > VIEW_LIMIT_MAX) return false;
     }
+    // It orders whole rows.
+    const uint32_t bidi = limits->bidi_bytes_max;
+    if (bidi > 0 && bidi < limits->row_bytes_max) return false;
     if (projection->zones_max > BK_ZONES_MAX || limits->letters_max > BK_WIDTHS_MAX) return false;
     // The spans of the longest text that there may be, and the ones that are kept for the zones.
     const uint64_t bytes = document->limits.text_bytes_max;
@@ -434,11 +443,13 @@ static blk_result view_options_check(const blk_view_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(VIEW_LIMIT_MAX <= BK_SPANS_MAX);
     if (options->editor == NULL || options->settings == NULL) return BLK_INVALID;
-    if (options->reserved != 0) return BLK_UNSUPPORTED;
+    if (options->reserved != 0 || options->reserved_more != 0) return BLK_UNSUPPORTED;
     const uint32_t row_bytes_max = view_limit_or(options->row_bytes_max, ROW_BYTES_USUAL);
     const blk_result known = view_settings_check(options->settings, row_bytes_max);
     if (known != BLK_OK) return known;
     if (has_flag(options->settings, BLK_VIEW_KEEPS_BREAKS)) return BLK_INVALID; // It has none yet.
+    const bool is_turned = options->settings->direction != BLK_VIEW_FROM_LEFT;
+    if (is_turned && options->bidi_bytes_max == 0) return BLK_INVALID;
     const bk_editor *editor = bk_api_editor(options->editor);
     const view_limits limits = limits_of(options, editor);
     return view_limits_are_good(&limits, editor->document) ? BLK_OK : BLK_INVALID;
@@ -478,11 +489,13 @@ static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
     const bk_scroll scroll = bk_scroll_create(arena);
     const bk_frames frames = bk_frames_create(arena, &limits->frames);
     const bk_widths widths = bk_widths_create(arena, limits->letters_max);
+    const bk_row_order order = bk_row_order_create(arena, limits->bidi_bytes_max);
     if (bk_arena_is_measuring(arena)) return NULL;
     self->projection = projection;
     self->scroll = scroll;
     self->frames = frames;
     self->widths = widths;
+    self->order = order;
     self->decorations = NULL;
     for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) self->given[layer] = NULL;
     self->finding = NULL;
@@ -554,6 +567,7 @@ blk_result blk_view_create(const blk_view_options *options, blk_view **view) {
     }
     settings_take(self, &settings);
     bk_cursor_rows_open(&self->rows, &self->projection, &self->scroll);
+    self->rows.order = bk_api_view_order(self);
     bk_editor_rows_set(editor, &self->rows.rows);
     blk_folds *folds = bk_api_editor_folds(self->owner);
     if (folds != NULL) {
@@ -634,6 +648,7 @@ blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations
         if (inside == NULL) return BLK_INVALID;
     }
     self->decorations = inside;
+    (void)bk_api_view_order(self); // The commands ask it for the direction of a line.
     bk_users_use(&self->used[VIEW_USES_DECORATIONS],
         decorations == NULL ? NULL : bk_api_decorations_users(decorations));
     BK_ASSERT((self->decorations == NULL) == (decorations == NULL));
@@ -660,11 +675,13 @@ blk_result blk_view_given_set(blk_view *view, uint32_t layer, const blk_given *g
 
 // What is on the screen --------------------------------------------------------------------------
 
-bk_row_room bk_api_view_room(const api_view *self) {
+bk_row_room bk_api_view_room(api_view *self) {
     BK_ASSERT(self->row_text != NULL);
     BK_ASSERT(self->settings.units > 0);
-    return (bk_row_room){
-        .text = self->row_text, .bytes_max = self->row_bytes_max, .units = self->settings.units};
+    return (bk_row_room){.text = self->row_text,
+        .bytes_max = self->row_bytes_max,
+        .units = self->settings.units,
+        .order = bk_api_view_order(self)};
 }
 
 uint32_t bk_api_view_selections(api_view *self) {

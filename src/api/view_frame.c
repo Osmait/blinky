@@ -23,6 +23,7 @@
 #include "view/projection.h"
 #include "view/reader_page.h"
 #include "view/row_marks.h"
+#include "view/row_order.h"
 #include "view/row_pieces.h"
 #include "view/row_text.h"
 #include "view/ruler.h"
@@ -39,6 +40,8 @@ _Static_assert(BLK_FRAME_ROW_IS_CUT == BK_FRAME_ROW_IS_CUT, "the same number");
 _Static_assert(BLK_FRAME_ROW_IS_LATE == BK_FRAME_ROW_IS_LATE, "the same number");
 _Static_assert(BLK_FRAME_ROW_MOVES_LETTERS == BK_FRAME_ROW_MOVES_LETTERS, "the same number");
 _Static_assert(BLK_FRAME_ROW_IS_FINAL == BK_FRAME_ROW_IS_FINAL, "the same number");
+_Static_assert(BLK_FRAME_ROW_IS_ORDERED == BK_FRAME_ROW_IS_ORDERED, "the same number");
+_Static_assert(BLK_FRAME_ROW_FROM_RIGHT == BK_FRAME_ROW_FROM_RIGHT, "the same number");
 _Static_assert(BLK_PIECE_BLANKS == BK_PIECE_BLANKS, "the same number");
 _Static_assert(BLK_PIECE_CONTROL == BK_PIECE_CONTROL, "the same number");
 _Static_assert(BLK_PIECE_BEFORE == BK_PIECE_BEFORE, "the same number");
@@ -105,6 +108,7 @@ bk_frame_source bk_api_frame_source(api_view *self, api_frame_parts *parts) {
     BK_ASSERT(self->editor != NULL);
     parts->layers = bk_api_view_layers(self);
     const bool has_looks = bk_api_view_bracket_looks(self, &parts->looks);
+    parts->order = bk_api_view_order_rules(self);
     return (bk_frame_source){.scroll = &self->scroll,
         .units = self->settings.units,
         .decorations = self->decorations,
@@ -113,7 +117,9 @@ bk_frame_source bk_api_frame_source(api_view *self, api_frame_parts *parts) {
         .colours = self->editor->tokens.colours,
         .given = {self->given[0], self->given[1]},
         .brackets = has_looks ? &parts->looks : NULL,
-        .affinity = BK_AFFINITY_NONE};
+        .affinity = BK_AFFINITY_NONE,
+        .order = self->order.bytes_max > 0 ? &self->order : NULL,
+        .order_rules = &parts->order};
 }
 
 // `lines_spent` lines were coloured for the brackets, and `is_waiting` says that some still wait.
@@ -205,17 +211,31 @@ static uint64_t pixel_of(uint64_t scrolled, int32_t pixel) {
 typedef enum hit_side { HIT_ROW, HIT_BEFORE, HIT_AFTER } hit_side;
 
 // On which side of the text a pixel is, as Monaco: over the text, over the screen or at its left it
-// is before, and under them, or at the right of the screen, after.
-static hit_side hit_side_of(const api_view *self, int32_t x, int32_t y, uint64_t down) {
+// is before, and under them, or at the right of the screen, after. The sides of a row from right to
+// left are the other ones.
+static hit_side hit_side_of(
+    const api_view *self, int32_t x, int32_t y, uint64_t down, bool is_from_right) {
     const blk_view_settings *settings = &self->settings;
     BK_ASSERT(settings->narrow > 0);
     BK_ASSERT(down <= INT64_MAX);
     if (y < 0 || down < settings->space_top) return HIT_BEFORE;
     if (y >= (int64_t)settings->height) return HIT_AFTER;
-    if (x < 0) return HIT_BEFORE; // Also under the last row, where it is the start of that row.
-    if (x >= (int64_t)settings->width) return HIT_AFTER;
+    // Also under the last row, where it is the start of that row.
+    if (x < 0) return is_from_right ? HIT_AFTER : HIT_BEFORE;
+    if (x >= (int64_t)settings->width) return is_from_right ? HIT_BEFORE : HIT_AFTER;
     const uint64_t height = down - settings->space_top;
     return height >= bk_vertical_height(&self->projection) ? HIT_AFTER : HIT_ROW;
+}
+
+// What is at a place of a row that goes to the right.
+static bk_row_order_hit row_hit(
+    api_view *self, const bk_view_row *row, uint64_t width, bool *is_rough) {
+    const bk_row_letters letters = api_row_letters(self, row, self->row_bytes_max);
+    BK_ASSERT(letters.bytes <= row->bytes);
+    BK_ASSERT(is_rough != NULL);
+    return (bk_row_order_hit){.at = bk_row_at_width(&letters, width, is_rough),
+        .width = width,
+        .is_past = width > bk_row_width(&letters, is_rough)};
 }
 
 // What is at a place of the screen, once.
@@ -227,24 +247,27 @@ static void hit_find(api_view *self, int32_t x, int32_t y, blk_view_hit *hit, bo
     const uint64_t height = down > space ? down - space : 0;
     const bk_vertical_spot spot = bk_vertical_at(projection, height);
     const bk_view_row row = bk_projection_row(projection, spot.row);
-    const hit_side side = hit_side_of(self, x, y, down);
-    const bk_row_letters letters = api_row_letters(self, &row, self->row_bytes_max);
+    bk_row_order *order = bk_api_view_order(self);
+    const bool is_ordered = order != NULL && bk_row_order_open(order, &row, is_rough);
+    const bool is_from_right = is_ordered && bk_row_order_is_from_right(order);
+    const hit_side side = hit_side_of(self, x, y, down, is_from_right);
     const uint64_t width = pixel_of(bk_scroll_left(&self->scroll), x) * self->settings.units;
+    const bk_row_order_hit seen = is_ordered ? bk_row_order_at(order, width, is_rough)
+                                             : row_hit(self, &row, width, is_rough);
     uint32_t at = side == HIT_BEFORE ? 0 : row.bytes;
-    if (side == HIT_ROW) at = bk_row_at_width(&letters, width, is_rough);
-    const uint64_t row_width = bk_row_width(&letters, is_rough);
+    if (side == HIT_ROW) at = seen.at;
     const bk_view_place stop = bk_projection_stop(
         projection, (bk_view_place){.row = row.row, .at = at}, BK_AFFINITY_NONE);
     const bk_byte place = bk_projection_text_at(projection, stop);
     const uint32_t aside = bk_projection_aside(projection, stop);
     const uint32_t narrow = self->settings.narrow;
-    const uint64_t visible = bk_divide(width + (narrow / 2U), narrow).whole;
+    const uint64_t visible = bk_divide(seen.width + (narrow / 2U), narrow).whole;
     *hit = (blk_view_hit){.aside = aside,
         .place = place.at,
         .visible = visible < UINT32_MAX ? (uint32_t)visible : UINT32_MAX,
         .row = stop.row,
         .line = row.line,
-        .is_past_row = width > row_width ? 1U : 0U,
+        .is_past_row = seen.is_past ? 1U : 0U,
         .is_past_end = height >= bk_vertical_height(projection) ? 1U : 0U,
         .is_in_zone = spot.zone == BK_NO_ZONE ? 0U : 1U};
     if (hit->is_in_zone == 1U) hit->zone = bk_marks_at(&projection->heights.zones, spot.zone);
@@ -283,19 +306,29 @@ blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_
     bk_view_row row = {.row = 0};
     bk_box found = {.height = 0};
     uint64_t width = 0;
+    bool is_from_right = false;
     bk_settling settling = {.turns = 0};
     while (bk_projection_is_moving(projection, &settling)) {
         const bk_view_place seen = bk_vertical_place(projection, &asked, &found);
         row = bk_projection_row(projection, seen.row);
+        bk_row_order *order = bk_api_view_order(self);
+        if (order != NULL && bk_row_order_open(order, &row, &is_rough)) {
+            const uint32_t at = seen.at < order->bytes ? seen.at : order->bytes;
+            width = bk_row_order_x(order, at, &is_rough);
+            is_from_right = bk_row_order_letter_is_from_right(order, at);
+            continue;
+        }
         const bk_row_letters letters = api_row_letters(self, &row, self->row_bytes_max);
         const uint32_t at = seen.at < letters.bytes ? seen.at : letters.bytes;
         width = bk_row_width_before(&letters, at, &is_rough);
+        is_from_right = false;
     }
     if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
     const blk_view_box own = {.left = bk_pixels_of(width, self->settings.units),
         .top = found.top + self->settings.space_top,
         .height = found.height,
-        .row = row.row};
+        .row = row.row,
+        .flags = is_from_right ? BLK_BOX_IS_FROM_RIGHT : 0U};
     bk_app_view_box_write(box, &own);
     BK_ASSERT(own.height > 0);
     return BLK_OK;
@@ -317,6 +350,10 @@ blk_result blk_view_letters(blk_view *view, uint32_t row, uint32_t first, blk_ro
         const bk_view_row found = bk_projection_row(projection, row);
         const bk_row_letters own = api_row_letters(self, &found, bytes_max);
         *count = bk_row_letters_copy(&own, first, letters, letters_max, &is_rough);
+        bk_row_order *order = bk_api_view_order(self);
+        if (order == NULL || !bk_row_order_open(order, &found, &is_rough)) continue;
+        const uint32_t left = *count > first ? *count - first : 0;
+        bk_row_order_letters(order, letters, left < letters_max ? left : letters_max);
     }
     if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
     return BLK_OK;

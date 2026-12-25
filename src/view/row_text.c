@@ -1,6 +1,7 @@
 #include "view/row_text.h"
 
 #include "base/assert.h"
+#include "base/grapheme.h"
 #include "base/memory.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -285,23 +286,54 @@ static bool widths_next(widths_walk *walk, width_part *part) {
     return true;
 }
 
+// Goes on from the last question.
+static widths_walk widths_open_near(const bk_row_letters *letters, const bk_row_near *near) {
+    BK_ASSERT(near->is_there);
+    BK_ASSERT(near->at <= near->asked);
+    return (widths_walk){.own = letters,
+        .visible = near->visible,
+        .width = near->width,
+        .at = near->at,
+        .hint = near->hint,
+        .hint_end = near->hint_end,
+        .is_rough = near->is_rough};
+}
+
+// Whether a place is between two letters for sure, by the two code points at its sides. One that is
+// not may be between two letters too.
+static bool widths_is_apart(const bk_row_letters *letters, uint32_t at) {
+    const uint8_t *text = letters->text;
+    BK_ASSERT(at > 0);
+    BK_ASSERT(at <= letters->bytes);
+    if (at == letters->bytes) return true;
+    if (bk_utf8_is_tail(text[at])) return false;
+    uint32_t before = at - 1U;
+    while (before > 0 && bk_utf8_is_tail(text[before])) before -= 1;
+    return bk_grapheme_is_apart(bk_utf8_point(&text[before]), bk_utf8_point(&text[at]));
+}
+
+// Measures at once all the letters up to a place, if nothing else is between them.
+static void widths_jump(widths_walk *walk, uint32_t at) {
+    const bk_row_letters *letters = walk->own;
+    const bk_projection *projection = letters->projection;
+    BK_ASSERT(letters->bytes <= letters->row->bytes);
+    if (projection->line.rows.hints_count > 0 || walk->at >= at || at > letters->bytes) return;
+    if (!widths_is_apart(letters, at)) return;
+    const uint64_t width = bk_line_text_width(&projection->rules, &letters->text[walk->at],
+        at - walk->at, walk->visible, &walk->is_rough);
+    walk->visible += width;
+    walk->width += width;
+    walk->at = at;
+    BK_ASSERT(walk->hint == 0);
+}
+
 uint64_t bk_row_width_near(
     const bk_row_letters *letters, uint32_t at, bk_row_near *near, bool *is_rough) {
     BK_ASSERT(at <= letters->row->bytes);
     BK_ASSERT(is_rough != NULL);
-    widths_walk walk;
-    if (near->is_there && near->asked <= at) {
-        BK_ASSERT(near->at <= near->asked);
-        walk = (widths_walk){.own = letters,
-            .visible = near->visible,
-            .width = near->width,
-            .at = near->at,
-            .hint = near->hint,
-            .hint_end = near->hint_end,
-            .is_rough = near->is_rough};
-    } else {
-        walk = widths_open(letters);
-    }
+    const bool is_after = near->is_there && near->asked <= at;
+    widths_walk walk = is_after ? widths_open_near(letters, near) : widths_open(letters);
+    widths_jump(&walk, at);
     // The letter that has the byte is measured again by the next one, which may ask for the same.
     widths_walk before = walk;
     width_part part;
@@ -328,19 +360,35 @@ uint64_t bk_row_width_before(const bk_row_letters *letters, uint32_t at, bool *i
     return width;
 }
 
-uint64_t bk_row_width(const bk_row_letters *letters, bool *is_rough) {
+static uint64_t widths_finish(widths_walk *walk, bool *is_rough) {
+    const bk_row_letters *letters = walk->own;
+    width_part part;
     BK_ASSERT(letters->text != NULL || letters->bytes == 0);
     BK_ASSERT(is_rough != NULL);
-    widths_walk walk = widths_open(letters);
-    width_part part;
-    if (letters->projection->line.rows.hints_count == 0) {
+    if (letters->projection->line.rows.hints_count == 0 && walk->at < letters->bytes) {
         // Nothing else is between the letters, so all of them are measured at once.
-        return walk.width + bk_line_text_width(&letters->projection->rules, letters->text,
-                                letters->bytes, walk.visible, is_rough);
+        const uint32_t left = letters->bytes - walk->at;
+        walk->width += bk_line_text_width(&letters->projection->rules, &letters->text[walk->at],
+            left, walk->visible, &walk->is_rough);
+        walk->at = letters->bytes;
     }
-    while (widths_next(&walk, &part)) BK_ASSERT(part.left <= part.right);
-    *is_rough = *is_rough || walk.is_rough;
-    return walk.width;
+    while (widths_next(walk, &part)) BK_ASSERT(part.left <= part.right);
+    *is_rough = *is_rough || walk->is_rough;
+    return walk->width;
+}
+
+uint64_t bk_row_width(const bk_row_letters *letters, bool *is_rough) {
+    widths_walk walk = widths_open(letters);
+    BK_ASSERT(walk.at == 0);
+    BK_ASSERT(walk.own == letters);
+    return widths_finish(&walk, is_rough);
+}
+
+uint64_t bk_row_width_rest(const bk_row_letters *letters, const bk_row_near *near, bool *is_rough) {
+    widths_walk walk = near->is_there ? widths_open_near(letters, near) : widths_open(letters);
+    BK_ASSERT(walk.at <= letters->bytes);
+    BK_ASSERT(walk.own == letters);
+    return widths_finish(&walk, is_rough);
 }
 
 uint32_t bk_row_at_width(const bk_row_letters *letters, uint64_t width, bool *is_rough) {

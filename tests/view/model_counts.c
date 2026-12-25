@@ -25,3 +25,10 @@ void model_counts_add(model_counts *self, const char *name, uint64_t added) {
     }
     self->counts[index] += added;
 }
+
+uint64_t model_counts_of(const model_counts *self, const char *name) {
+    for (uint32_t index = 0; index < self->names_count; index += 1) {
+        if (strcmp(self->names[index], name) == 0) return self->counts[index];
+    }
+    return 0;
+}

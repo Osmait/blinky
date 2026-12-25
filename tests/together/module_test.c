@@ -66,7 +66,7 @@ static void text_is(const person *self, const char *expected) {
     TEST_CHECK(
         blk_text_read(blk_document_text(self->document), 0, text, sizeof(text), &size) == BLK_OK);
     TEST_CHECK(size == strlen(expected));
-    TEST_CHECK(memcmp(text, expected, size) == 0);
+    TEST_CHECK(memcmp(text, expected, (size_t)size) == 0);
 }
 
 static blk_together_info info_of(const person *self) {

@@ -33,6 +33,10 @@ const char *files_version(void);
 /// Calls `use` for each line, with its first two values.
 void file_visit(const char *folder, const char *name, record_use use);
 
+/// The same for the comments that say the value of what has no line of its own, which Unicode calls
+/// missing. A later one goes over the ones before it.
+void missing_visit(const char *folder, const char *name, record_use use);
+
 /// Calls `use` for each line, with everything between its `;`.
 void fields_visit(const char *folder, const char *name, fields_use use);
 

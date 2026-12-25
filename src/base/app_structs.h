@@ -19,8 +19,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// STRUCT(name, last field, bytes in 64 bits) for each of them, or WITH_HOLE, or GROWN with the
-/// last field of now too.
+/// STRUCT(name, last field, bytes in 64 bits) for each of them, or WITH_HOLE. GROWN has the last
+/// field of now too.
 #define BK_APP_STRUCTS(STRUCT, WITH_HOLE, GROWN)                                                   \
     STRUCT(document_options, reserved, 72)                                                         \
     STRUCT(document_info, reserved_bytes, 32)                                                      \
@@ -48,15 +48,15 @@
     STRUCT(server_tokens, context, 40)                                                             \
     STRUCT(server_change, reserved, 32)                                                            \
     STRUCT(decoration_options, decoration, 48)                                                     \
-    STRUCT(view_settings, break_after, 136)                                                        \
-    STRUCT(view_options, settings, 104)                                                            \
+    GROWN(view_settings, break_after, 136, reserved)                                               \
+    GROWN(view_options, settings, 104, reserved_more)                                              \
     STRUCT(bracket_looks, is_by_kind, 52)                                                          \
     STRUCT(view_info, rows_seen, 56)                                                               \
     STRUCT(guides, is_guess, 40)                                                                   \
     STRUCT(hint, text, 56)                                                                         \
     STRUCT(zone, look, 32)                                                                         \
     STRUCT(view_hit, zone, 48)                                                                     \
-    STRUCT(view_box, row, 24)                                                                      \
+    GROWN(view_box, row, 24, reserved)                                                             \
     STRUCT(reader_page, reserved, 64)                                                              \
     STRUCT(frame, cursors, 120)                                                                    \
     STRUCT(finding_options, looks, 152)                                                            \

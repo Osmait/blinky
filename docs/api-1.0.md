@@ -130,8 +130,8 @@ object is created, and that a `blk_languages` never changes and any thread may u
 - **Results**: after each one of `blk_editor_do` an app can go on, but for the limit without a name.
 - **Growth**: an old app with a new library works, and `cmake/grown.cmake` checks it.
 - **Units**: places are bytes with 64 bits, but for 6. Lines have 32 bits after `BLK_UNSTABLE`, as the header says.
-- **From right to left**: `blk_row_letter` has a left and a right for each letter. A selection is a range of bytes of its row, and
-  the app will paint several boxes with the letters. Nothing has to change.
+- **From right to left**: it is done, and nothing had to change. `blk_view_runs` and `blk_view_boxes` are new, and so are some
+  fields at the end of `blk_view_options`, `blk_view_settings` and `blk_view_box`.
 - **Several people**: `blk_command` has a `size`, flags and a `tag`, so undo of only one's own has where to go.
 - **Files larger than memory**: a function with a result can say "wait". `blk_text_end` and the few that give a value cannot,
   and those files would need their own object. It is better than a result in functions that never fail today.

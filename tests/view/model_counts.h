@@ -19,3 +19,5 @@ void model_counts_step(model_counts *self);
 void model_counts_rebuilt(model_counts *self);
 /// `name` is a text of the program: it is kept, and not copied.
 void model_counts_add(model_counts *self, const char *name, uint64_t added);
+/// Zero for a name that nobody added to.
+uint64_t model_counts_of(const model_counts *self, const char *name);

@@ -51,7 +51,7 @@ static void what_is_refused(void) {
     view_world_open(&self, "one", NULL);
     blk_view_destroy(self.view);
     blk_view_options options = view_world_options(&self);
-    options.size -= 1U;
+    options.size = (uint32_t)offsetof(blk_view_options, bidi_bytes_max) - 1U; // The first ones.
     refused(&self, &options);
     options = view_world_options(&self);
     self.settings.size = 0;
@@ -699,15 +699,18 @@ static void any_limit_is_good_or_not(void) {
     uint32_t *const limits[] = {&options.spans_max, &options.zones_max, &options.tall_max,
         &options.hints_max, &options.hint_bytes_max, &options.letters_max, &options.rows_max,
         &options.text_bytes_max, &options.row_bytes_max, &options.pieces_max, &options.tokens_max,
-        &options.decorations_max, &options.selections_max, &options.guides_max};
+        &options.decorations_max, &options.selections_max, &options.guides_max,
+        &options.bidi_bytes_max};
     for (uint32_t index = 0; index < sizeof(limits) / sizeof(limits[0]); index += 1) {
         const uint32_t usual = *limits[index];
         for (uint32_t least = 1; least <= 9U; least += 1) {
             *limits[index] = least;
             const blk_result made = blk_view_create(&options, &self.view);
-            // The spans depend on the zones, and the letters of a row on its settings.
+            // The spans depend on the zones, the letters of a row on its settings, and the ones
+            // that are ordered are at least a row.
             const bool may_refuse = limits[index] == &options.spans_max ||
-                                    limits[index] == &options.row_bytes_max;
+                                    limits[index] == &options.row_bytes_max ||
+                                    limits[index] == &options.bidi_bytes_max;
             TEST_CHECK(made == BLK_OK || (may_refuse && made == BLK_INVALID));
             if (made == BLK_OK) blk_view_destroy(self.view);
         }

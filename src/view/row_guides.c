@@ -8,6 +8,7 @@
 #include "language/guides.h"
 #include "rules/grammar.h"
 #include "view/projection.h"
+#include "view/row_order.h"
 #include "view/row_text.h"
 
 #include <stdbool.h>
@@ -40,16 +41,20 @@ typedef struct row_guides_group {
 typedef struct row_guides_row {
     bk_view_row view;
     bk_row_letters letters;
-    bool has_brackets; // Some of its guides are of brackets.
-    uint32_t end;      // After the last guide of its line, in the room.
+    bool has_brackets;         // Some of its guides are of brackets.
+    uint32_t end;              // After the last guide of its line, in the room.
+    const bk_row_order *order; // NULL if its letters are where the text says.
+    bool is_from_right;
 } row_guides_row;
 
-// False if it is too far to the right, and so are the ones after it.
-static bool row_guides_add(row_guides_work *work, const bk_row_guide *guide) {
+// False if it is too far to the right, and so are the ones after it. In a row in two directions the
+// ones after it may be anywhere.
+static bool row_guides_add(
+    row_guides_work *work, const row_guides_row *row, const bk_row_guide *guide) {
     bk_row_guides *guides = work->guides;
     BK_ASSERT(guides->count <= guides->max);
     BK_ASSERT(guide->row >= work->source->row_first);
-    if (guide->x > work->source->width_max) return false;
+    if (guide->x > work->source->width_max) return row->order != NULL;
     if (guides->count == guides->max) {
         guides->has_more = true;
         return false;
@@ -74,6 +79,7 @@ static uint64_t row_guides_x(
     BK_ASSERT(at.row == row->view.row);
     const uint32_t bytes = at.at < row->letters.bytes ? at.at : row->letters.bytes;
     BK_ASSERT(bytes <= row->view.bytes);
+    if (row->order != NULL) return bk_row_order_x(row->order, bytes, &work->guides->is_rough);
     bk_row_near near = work->near;
     const uint64_t x = bk_row_width_near(&row->letters, bytes, &near, &work->guides->is_rough);
     if (is_start) work->near = near;
@@ -83,6 +89,7 @@ static uint64_t row_guides_x(
 // Where the row ends, which is measured once.
 static uint64_t row_guides_width(row_guides_work *work, const row_guides_row *row) {
     BK_ASSERT(row->letters.bytes <= row->view.bytes);
+    if (row->order != NULL) return row->is_from_right ? row->order->left : row->order->right;
     if (work->has_row_width) return work->row_width;
     work->row_width = bk_row_width(&row->letters, &work->guides->is_rough);
     work->has_row_width = true;
@@ -90,10 +97,24 @@ static uint64_t row_guides_width(row_guides_work *work, const row_guides_row *ro
     return work->row_width;
 }
 
-static uint64_t row_guides_column(const row_guides_work *work, uint32_t visible) {
+// Where the row starts.
+static uint64_t row_guides_start(row_guides_work *work, const row_guides_row *row) {
+    BK_ASSERT(row->letters.bytes <= row->view.bytes);
+    if (row->order != NULL) return row->is_from_right ? row->order->right : row->order->left;
+    const uint64_t start = bk_row_width_before(&row->letters, 0, &work->guides->is_rough);
+    BK_ASSERT(start == row->view.start_width);
+    return start;
+}
+
+// A column of the line, from its right side if it goes to the left.
+static uint64_t row_guides_column(
+    const row_guides_work *work, const row_guides_row *row, uint32_t visible) {
     BK_ASSERT(visible > 0);
     BK_ASSERT(work->source->units_narrow > 0);
-    return (uint64_t)(visible - 1U) * work->source->units_narrow;
+    const uint64_t width = (uint64_t)(visible - 1U) * work->source->units_narrow;
+    if (!row->is_from_right) return width;
+    const uint64_t right = row->order->right + row->view.start_width;
+    return right > width ? right - width : 0;
 }
 
 // A guide of a pair, as it is in one of the rows of its line. False if it is not there.
@@ -109,19 +130,24 @@ static bool row_guides_bracket(row_guides_work *work, const row_guides_row *row,
         .level = guide->level,
         .is_active = guide->is_active ? 1U : 0U,
         .width = work->source->units_narrow};
-    if (guide->visible > 0) made->x = row_guides_column(work, guide->visible);
+    if (guide->visible > 0) made->x = row_guides_column(work, row, guide->visible);
     if (!guide->is_across) return true;
     made->kind = guide->is_top ? BLK_GUIDE_TOP : BLK_GUIDE_BOTTOM;
     if (guide->visible == 0) {
         const uint32_t from = row_guides_row_of(work, guide->from);
         if (from > at) return false;
         made->x = from == at ? row_guides_x(work, row, guide->from, true)
-                             : bk_row_width_before(&row->letters, 0, &work->guides->is_rough);
+                             : row_guides_start(work, row);
     }
     const uint32_t to = row_guides_row_of(work, guide->to);
     if (to < at || (to > at && guide->visible > 0)) return false;
     const uint64_t end = to == at ? row_guides_x(work, row, guide->to, false)
                                   : row_guides_width(work, row);
+    if (row->order != NULL && end < made->x) {
+        made->width = made->x - end;
+        made->x = end;
+        return true;
+    }
     made->width = end > made->x ? end - made->x : 0;
     return true;
 }
@@ -173,7 +199,7 @@ static bool row_guides_before(row_guides_work *work, const row_guides_row *row, 
             *is_taken = !guide->is_across;
             return true;
         }
-        if (is_there && !row_guides_add(work, &made)) return false;
+        if (is_there && !row_guides_add(work, row, &made)) return false;
         *next += 1;
     }
     return true;
@@ -196,14 +222,14 @@ static void row_guides_merge(
             .kind = BLK_GUIDE_INDENT,
             .level = level - 1U,
             .is_active = row_guides_is_active(work, row, level) ? 1U : 0U,
-            .x = row_guides_column(work, visible),
+            .x = row_guides_column(work, row, visible),
             .width = work->source->units_narrow};
-        if (!row_guides_add(work, &indent)) return;
+        if (!row_guides_add(work, row, &indent)) return;
     }
     for (; next < row->end; next += 1) {
         bk_row_guide made;
         if (!row_guides_bracket(work, row, &brackets->guides[next], &made)) continue;
-        if (!row_guides_add(work, &made)) return;
+        if (!row_guides_add(work, row, &made)) return;
     }
 }
 
@@ -265,6 +291,11 @@ static void row_guides_group_add(row_guides_work *work, const row_guides_group *
             source->projection, &row.view, room->text, room->text_bytes_max);
         row.letters = (bk_row_letters){
             .projection = source->projection, .row = &row.view, .text = room->text, .bytes = bytes};
+        bk_row_order *order = source->order;
+        if (order != NULL && bk_row_order_open(order, &row.view, &work->guides->is_rough)) {
+            row.order = order;
+            row.is_from_right = bk_row_order_is_from_right(order);
+        }
         work->near = (bk_row_near){.is_there = false};
         work->has_row_width = false;
         while (first < room->brackets.count && room->brackets.guides[first].line < row.view.line) {

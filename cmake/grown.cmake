@@ -57,7 +57,7 @@ foreach(part IN ITEMS actions answer brackets colours completion decorations dif
     document_colours echoes editor finding folds formatting given growing headings hinting indents
     many_cursors next_edit next_edit_go next_edit_show pattern picks reader scan server_tokens
     settings signatures smaller sticky suggestions text view view_brackets view_frame view_guides
-    view_items waiting versions)
+    view_items view_order waiting versions)
   blinky_grown_test(api_${part}_test)
 endforeach()
 # In parts, as the test that it comes from.

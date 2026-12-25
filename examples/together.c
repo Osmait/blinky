@@ -196,7 +196,7 @@ int main(void) {
         desk_draws(&desks[1]);
         printf("\n");
     }
-    const bool is_same = sizes[0] == sizes[1] && memcmp(texts[0], texts[1], sizes[0]) == 0;
+    const bool is_same = sizes[0] == sizes[1] && memcmp(texts[0], texts[1], (size_t)sizes[0]) == 0;
     printf("%s\n", is_same ? "Both have the same text." : "The texts are not the same.");
     desk_close(&desks[0]);
     desk_close(&desks[1]);

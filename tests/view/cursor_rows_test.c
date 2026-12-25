@@ -21,6 +21,7 @@
 #include "view/line_rows.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/row_order.h"
 #include "view/row_text.h"
 #include "view/scroll.h"
 #include "view/spans.h"
@@ -616,6 +617,42 @@ static void a_long_page_over_lines_that_nobody_measured(void) {
     }
 }
 
+// Only the arrows are turned around, and only in a line that goes from right to left, as in Monaco.
+static void the_arrows_in_a_line_from_right_to_left(void) {
+    static view self;
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_order[4096];
+    small_open(&self, "\xD7\x90\xD7\x91 cd\nab \xD7\x90\xD7\x91\n", 0);
+    bk_arena arena = bk_arena_open(memory_of_order, sizeof(memory_of_order));
+    bk_row_order order = bk_row_order_create(&arena, 64);
+    const bk_row_order_rules by_text = {
+        .direction = BK_ROW_BY_TEXT, .row_bytes_max = 64, .width = 1000};
+    bk_row_order_start(&order, &self.projection, &by_text);
+    self.rows.order = &order;
+    const bk_cursor *cursor = &self.editor.cursors.cursors[0];
+    const bk_do left = {.kind = BK_DO_LEFT};
+    const bk_do right = {.kind = BK_DO_RIGHT};
+    TEST_CHECK(bk_editor_do(&self.editor, &left).result == BK_OK);
+    TEST_CHECK(cursor->place.column == 2);
+    const bk_do three = {.kind = BK_DO_LEFT, .count = 3, .is_selecting = true};
+    TEST_CHECK(bk_editor_do(&self.editor, &three).result == BK_OK);
+    TEST_CHECK(cursor->start_first.column == 2 && cursor->place.column == 6);
+    TEST_CHECK(bk_editor_do(&self.editor, &right).result == BK_OK);
+    TEST_CHECK(cursor->place.column == 2);
+    // The ends of the line, half of it and the words are the ones of the text.
+    TEST_CHECK(bk_editor_do(&self.editor, &(bk_do){.kind = BK_DO_END}).result == BK_OK);
+    TEST_CHECK(cursor->place.column == 7);
+    TEST_CHECK(bk_editor_do(&self.editor, &(bk_do){.kind = BK_DO_LEFT_HALF}).result == BK_OK);
+    TEST_CHECK(cursor->place.column == 4);
+    // Past its end is the line of below, which goes to the right.
+    TEST_CHECK(bk_editor_do(&self.editor, &(bk_do){.kind = BK_DO_END}).result == BK_OK);
+    TEST_CHECK(bk_editor_do(&self.editor, &left).result == BK_OK);
+    TEST_CHECK(cursor->place.line.at == 1 && cursor->place.column == 0);
+    TEST_CHECK(bk_editor_do(&self.editor, &right).result == BK_OK);
+    TEST_CHECK(cursor->place.line.at == 1 && cursor->place.column == 1);
+    self.rows.order = NULL;
+    view_close(&self);
+}
+
 static void random_steps_need_no_measures(void) {
     static uint8_t actions[ACTIONS];
     for (uint32_t seed = 0; seed < 10; seed += 1) {
@@ -634,6 +671,7 @@ int main(void) {
         TEST_CASE(an_end_of_a_row_is_not_the_start_of_the_next),
         TEST_CASE(the_screen_is_what_the_scroll_says),
         TEST_CASE(a_long_page_over_lines_that_nobody_measured),
+        TEST_CASE(the_arrows_in_a_line_from_right_to_left),
         TEST_CASE(random_steps_need_no_measures),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

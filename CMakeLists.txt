@@ -66,6 +66,7 @@ set(blinky_sources
   src/api/view_brackets.c
   src/api/view_frame.c
   src/api/view_guides.c
+  src/api/view_order.c
   src/api/folds.c
   src/api/indents.c
   src/api/view_items.c
@@ -81,6 +82,7 @@ set(blinky_sources
   src/base/arena.c
   src/base/assert.c
   src/base/bytes.c
+  src/base/bidi.c
   src/base/direction.c
   src/base/fold.c
   src/base/letter_case.c
@@ -235,6 +237,7 @@ set(blinky_sources
   src/view/projection.c
   src/view/scroll.c
   src/view/decorations.c
+  src/view/row_order.c
   src/view/row_pieces.c
   src/view/row_guides.c
   src/view/row_marks.c

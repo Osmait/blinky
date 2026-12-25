@@ -96,6 +96,7 @@ blk_result blk_view_guides(blk_view *view, blk_guides *guides) {
     const bk_reader reader = bk_document_reader(projection->document);
     source.cursor_line = bk_reader_place(&reader, (bk_byte){source.cursor}).of[BK_SUM_BREAKS];
     source.rows_count = own.rows_count;
+    source.order = bk_api_view_order(self);
     bk_row_guides found = {.guides = own.guides, .max = own.guides_max};
     uint32_t lines = 0; // The frame of the view goes on with the colours.
     const bool is_waiting = bk_api_view_pairs_show(self, &lines);

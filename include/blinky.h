@@ -1471,6 +1471,10 @@ typedef struct blk_mark {
 #define BLK_DECORATION_IS_PROBLEM 32U  // An error or a warning, which a view may leave out.
 #define BLK_DECORATION_IS_FONT 64U     // Another font, which a view may leave out too.
 #define BLK_DECORATION_KEEPS_LANE 128U // Every line has the lane of its glyph.
+// The lines that it touches go to one side, whatever it paints, in a view that has `bidi_bytes_max`
+// and only if it is of `blk_decorations`: `textDirection`. With several, the most of them win.
+#define BLK_DECORATION_FROM_LEFT 256U
+#define BLK_DECORATION_FROM_RIGHT 512U
 
 #define BLK_GIVEN_LAYERS 2U // One over another, in one view.
 
@@ -1673,6 +1677,11 @@ typedef struct blk_view blk_view;
 // NULL. Not when it is made.
 #define BLK_VIEW_KEEPS_BREAKS 1024U
 
+// To which side the lines go that no decoration speaks of (`BLK_DECORATION_FROM_RIGHT`).
+#define BLK_VIEW_FROM_LEFT 0U // As in Monaco.
+#define BLK_VIEW_FROM_RIGHT 1U
+#define BLK_VIEW_BY_TEXT 2U // The one of the first letter of the line that has one.
+
 // `blk_view_settings_usual` gives the ones of Monaco, and the app fills `size` first, as with any
 // answer. The app gives the size of the screen, and the ones of a row and of the letters, which
 // cannot be zero.
@@ -1710,6 +1719,8 @@ typedef struct blk_view_settings {
     // Monaco. They are copied.
     blk_piece break_before;
     blk_piece break_after;
+    uint32_t direction; // BLK_VIEW_FROM_LEFT or another. It needs `bidi_bytes_max`.
+    uint32_t reserved;
 } blk_view_settings;
 
 blk_result blk_view_settings_usual(blk_view_settings *settings);
@@ -1740,6 +1751,12 @@ typedef struct blk_view_options {
     blk_editor *editor; // It has one view at most.
     // Only read while it is made. It may not be NULL: only the app knows how large a letter is.
     const blk_view_settings *settings;
+    // Zero, the usual one, is for an app without text from right to left: all of it goes to the
+    // right. With more, the letters of a row are ordered as Unicode says, in lines of up to so many
+    // bytes. A longer one is ordered row by row. It is not less than `row_bytes_max`, and each byte
+    // takes 35 of memory: 10,000 is a good one.
+    uint32_t bidi_bytes_max;
+    uint32_t reserved_more;
 } blk_view_options;
 
 // How many objects follow the changes of one document at most. After them, creating or opening one
@@ -1824,7 +1841,7 @@ blk_result blk_view_info_get(blk_view *view, blk_view_info *info);
 #define BLK_GUIDES_BY_KIND 256U      // `independentColorPoolPerBracketType`.
 
 #define BLK_GUIDE_INDENT 0U
-#define BLK_GUIDE_PAIR 1U   // Down, on its left side.
+#define BLK_GUIDE_PAIR 1U   // Down, at `x`.
 #define BLK_GUIDE_TOP 2U    // Across, at the top of the row.
 #define BLK_GUIDE_BOTTOM 3U // Across, at its bottom.
 
@@ -1833,7 +1850,7 @@ typedef struct blk_guide {
     uint32_t kind;  // BLK_GUIDE_...
     uint32_t level; // From zero, for its colour. The one of a pair is the one of its brackets.
     uint32_t is_active;
-    uint64_t x;     // Units from the start of the text.
+    uint64_t x;     // Units from the left of the text, also in a line from right to left.
     uint64_t width; // Of one across. The others have the width of a column.
 } blk_guide;
 
@@ -1842,7 +1859,7 @@ typedef struct blk_guides {
     uint32_t flags;      // BLK_GUIDES_INDENTS and the ones after it.
     uint32_t row_first;  // The ones of the last frame, or other ones. Past the end, the last one.
     uint32_t rows_count; // Up to `rows_max` of the view.
-    blk_guide *guides;   // Where they go: by row, and from the left to the right.
+    blk_guide *guides;   // Where they go: by row, and from the start of its line on.
     uint32_t guides_max;
     // What it answers.
     uint32_t guides_count;
@@ -2003,7 +2020,14 @@ typedef struct blk_view_box {
     uint64_t top;
     uint32_t height;
     uint32_t row;
+    uint32_t flags; // BLK_BOX_...
+    uint32_t reserved;
 } blk_view_box;
+
+// The letter after the place, or the last one at the end of its row, goes from right to left. So it
+// starts at its right side. Where letters of both kinds meet there are two places on the screen,
+// and the box is the one at the left, as in Monaco.
+#define BLK_BOX_IS_FROM_RIGHT 1U
 
 // BLK_NEEDS_WIDTHS as `blk_view_frame`.
 blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_view_box *box);
@@ -2047,6 +2071,11 @@ typedef struct blk_row_range {
 #define BLK_FRAME_ROW_MOVES_LETTERS 8U
 // The empty line after the last line break, whose number `renderFinalNewline` may hide.
 #define BLK_FRAME_ROW_IS_FINAL 16U
+// It has letters from right to left. `blk_view_runs` says where they are, and its `start_width` and
+// its `width` are its left and its right side on the screen.
+#define BLK_FRAME_ROW_IS_ORDERED 32U
+// Its line goes from right to left, against the right side of the screen. It is ordered too.
+#define BLK_FRAME_ROW_FROM_RIGHT 64U
 
 typedef struct blk_frame_row {
     uint64_t stamp; // Another number only if what is painted in the row changed.
@@ -2169,6 +2198,34 @@ typedef struct blk_row_letter {
 // BLK_NEEDS_WIDTHS as `blk_view_frame`, for the letters that the frame left out.
 blk_result blk_view_letters(blk_view *view, uint32_t row, uint32_t first, blk_row_letter *letters,
     uint32_t letters_max, uint32_t *count);
+
+// Letters of a row that are together in the text and on the screen, and go to one side.
+typedef struct blk_row_run {
+    blk_row_range range;
+    uint64_t left; // Units, as the `width` of a row.
+    uint64_t right;
+    uint32_t level; // Of Unicode (UAX #9). They go from right to left if it is odd.
+    uint32_t reserved;
+} blk_row_run;
+
+// The runs of a row, from the left of the screen, for an app that shapes the letters: a font joins
+// letters inside of a run, and never two runs. `row`, `first`, `*count` and what it answers are as
+// in `blk_view_letters`. A row that is not BLK_FRAME_ROW_IS_ORDERED is one run, and an app does not
+// need to ask.
+blk_result blk_view_runs(blk_view *view, uint32_t row, uint32_t first, blk_row_run *runs,
+    uint32_t runs_max, uint32_t *count);
+
+typedef struct blk_row_box {
+    uint64_t left; // Units, as the `width` of a row.
+    uint64_t right;
+} blk_row_box;
+
+// Where some letters of a row are, as the ones of a selection or of a decoration: several boxes if
+// it goes to both sides, from the left, and two that touch are one. The bytes are the ones of a
+// `blk_row_range`, and what is after the end of the row counts as its end. The rest is as in
+// `blk_view_runs`.
+blk_result blk_view_boxes(blk_view *view, uint32_t row, blk_row_range range, blk_row_box *boxes,
+    uint32_t boxes_max, uint32_t *count);
 
 // Pixels of a ruler.
 typedef struct blk_ruler_part {

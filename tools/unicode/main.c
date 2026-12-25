@@ -1,9 +1,11 @@
-// Usage: `unicode DATA TABLE FOLDS PROPERTIES CASES EMOJI` reads the files of Unicode in the folder
-// DATA and writes five headers: TABLE, for graphemes; FOLDS, for letters that are the same in
-// another case; PROPERTIES, for patterns; CASES, for writing letters in another case; and EMOJI,
-// for the words of Vim. With `--check` before them it only says whether they are up to date.
+// Usage: `unicode DATA TABLE FOLDS PROPERTIES CASES EMOJI BIDI` reads the files of Unicode in the
+// folder DATA and writes six headers: TABLE, for graphemes; FOLDS, for letters that are the same in
+// another case; PROPERTIES, for patterns; CASES, for writing letters in another case; EMOJI, for
+// the words of Vim; and BIDI, for text from right to left. With `--check` before them it only says
+// whether they are up to date.
 #include "base/grapheme.h"
 #include "base/letter_case.h"
+#include "bidi.h"
 #include "files.h"
 #include "properties.h"
 
@@ -410,12 +412,24 @@ static void output_emoji(output *to) {
     output_add(to, "};\n// clang-format on\n");
 }
 
+static void output_bidi(output *to) {
+    char part[256];
+    (void)snprintf(part, sizeof(part),
+        "// Written by `tools/unicode` from the files of Unicode %s in `data/unicode`. Do not edit "
+        "it.\n#pragma once\n\n#include <stdint.h>\n\n// clang-format off\n",
+        files_version());
+    output_add(to, part);
+    output_levels(to, "bidi", bidi_class_of);
+    bidi_output_brackets(to);
+    output_add(to, "// clang-format on\n");
+}
+
 int main(int argument_count, char **arguments) {
-    const bool is_check = argument_count == 8 && strcmp(arguments[1], "--check") == 0;
-    if (argument_count != 7 && !is_check) {
-        stop("usage", "unicode [--check] DATA TABLE FOLDS PROPERTIES CASES EMOJI");
+    const bool is_check = argument_count == 9 && strcmp(arguments[1], "--check") == 0;
+    if (argument_count != 8 && !is_check) {
+        stop("usage", "unicode [--check] DATA TABLE FOLDS PROPERTIES CASES EMOJI BIDI");
     }
-    const char *folder = arguments[argument_count - 6];
+    const char *folder = arguments[argument_count - 7];
     file_visit(folder, "GraphemeBreakProperty.txt", use_grapheme);
     file_visit(folder, "DerivedCoreProperties.txt", use_derived);
     file_visit(folder, "emoji-data.txt", use_emoji);
@@ -425,20 +439,24 @@ int main(int argument_count, char **arguments) {
     fields_visit(folder, "UnicodeData.txt", use_data);
     fields_visit(folder, "SpecialCasing.txt", use_special);
     specials_sort();
+    bidi_read(folder);
     static output table;
     output_table(&table);
-    table_finish(arguments[argument_count - 5], &table, is_check);
+    table_finish(arguments[argument_count - 6], &table, is_check);
     static output folds;
     output_folds(&folds);
-    table_finish(arguments[argument_count - 4], &folds, is_check);
+    table_finish(arguments[argument_count - 5], &folds, is_check);
     static output ranges;
     properties_output(folder, &ranges);
-    table_finish(arguments[argument_count - 3], &ranges, is_check);
+    table_finish(arguments[argument_count - 4], &ranges, is_check);
     static output cases;
     output_cases(&cases);
-    table_finish(arguments[argument_count - 2], &cases, is_check);
+    table_finish(arguments[argument_count - 3], &cases, is_check);
     static output emoji;
     output_emoji(&emoji);
-    table_finish(arguments[argument_count - 1], &emoji, is_check);
+    table_finish(arguments[argument_count - 2], &emoji, is_check);
+    static output bidi;
+    output_bidi(&bidi);
+    table_finish(arguments[argument_count - 1], &bidi, is_check);
     return EXIT_SUCCESS;
 }

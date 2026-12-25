@@ -25,7 +25,7 @@ bool bk_show_is_done(const blk_together *together) {
     return bk_runs_changed_next(runs, BK_RUN_NONE) == BK_RUN_NONE;
 }
 
-static blk_edit show_edit(const bk_written *letters, uint32_t run) {
+static blk_edit written_edit(const bk_written *letters, uint32_t run) {
     const bk_run *self = &letters->runs.all[run];
     const uint64_t place = bk_runs_place(&letters->runs, run);
     if (!bk_run_is_seen(self)) {
@@ -64,7 +64,7 @@ static show_command show_gather(blk_together *together) {
     const bk_written *letters = &together->letters;
     show_command command = {.next = bk_runs_changed_next(&letters->runs, BK_RUN_NONE)};
     while (command.next != BK_RUN_NONE && command.runs < together->limits.runs_max) {
-        const blk_edit edit = show_edit(letters, command.next);
+        const blk_edit edit = written_edit(letters, command.next);
         blk_edit *last = command.edits == 0 ? NULL : &together->writes[command.edits - 1U];
         if (last == NULL || !show_joins(last, &edit)) {
             if (command.edits == together->limits.writes_max) break;
