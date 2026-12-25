@@ -143,6 +143,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - What tree-sitter gets of its block is at a multiple of 16, as what `malloc` gives. It takes 2% more of `block_bytes`.
 - With tree-sitter, when `blk_ts_parse_publish` answers `BLK_INVALID`, because too much was written since the text was taken,
   the other parts of that text are not painted any more. The next `blk_ts_parse_run` is `BLK_TS_END`.
+- A cell of a notebook that goes and comes back with its address written in another way, as `%61` for `a`, before the
+  server knew that it went, keeps the letters that the server has. It was closed by a name that the server did not know, and
+  the app ended if the server started to want notebooks meanwhile.
 - The terminal example accepts a proposal with all its other edits. With more than 16 it left all of them out without a word.
 - The document of each address that a server says is found without comparing it with all the others. To read a rename of
   2,500 files with 256 documents open took hundreds of milliseconds, and takes one or two.

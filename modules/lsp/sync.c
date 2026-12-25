@@ -293,16 +293,15 @@ static void change_open(
         bk_lsp_write_mark(write, '[');
         return;
     }
-    bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, one->notebook);
+    const bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, one->notebook);
     BK_ASSERT(notebook != NULL);
     BK_ASSERT(notebook->version < INT32_MAX);
-    notebook->version += 1;
     bk_lsp_write_key(write, "notebookDocument");
     bk_lsp_write_mark(write, '{');
     bk_lsp_write_key(write, "uri");
     bk_lsp_write_text(write, notebook->address, notebook->address_bytes);
     bk_lsp_write_key(write, "version");
-    bk_lsp_write_integer(write, notebook->version);
+    bk_lsp_write_integer(write, notebook->version + 1); // It is that one once it fits.
     bk_lsp_write_mark(write, '}');
     bk_lsp_write_key(write, "change");
     bk_lsp_write_mark(write, '{');
@@ -319,10 +318,12 @@ static void change_open(
     bk_lsp_write_mark(write, '[');
 }
 
-static bool change_close(bk_lsp_client *client, const bk_lsp_document *one) {
+static bool change_close(
+    const bk_lsp_sync *self, bk_lsp_client *client, const bk_lsp_document *one) {
+    const bool is_inside = sync_is_inside(client, one);
     BK_ASSERT(client->write.is_open);
     bk_lsp_write_mark(&client->write, ']');
-    if (sync_is_inside(client, one)) {
+    if (is_inside) {
         bk_lsp_write_mark(&client->write, '}');
         bk_lsp_write_mark(&client->write, ']');
         bk_lsp_write_mark(&client->write, '}');
@@ -331,6 +332,7 @@ static bool change_close(bk_lsp_client *client, const bk_lsp_document *one) {
     bk_lsp_write_mark(&client->write, '}');
     const bk_result told = bk_lsp_client_told(client);
     BK_ASSERT(told == BK_OK || told == BK_LIMIT_REACHED);
+    if (told == BK_OK && is_inside) bk_lsp_sync_notebook(self, one->notebook)->version += 1;
     return told == BK_OK;
 }
 
@@ -342,7 +344,7 @@ static bool sync_whole_say(
     bk_lsp_write_mark(&client->write, '{');
     write_whole(&client->write, one->document);
     bk_lsp_write_mark(&client->write, '}');
-    return change_close(client, one);
+    return change_close(self, client, one);
 }
 
 // What is different since the snapshot. False if nobody knows: there are too many changes, or the
@@ -389,7 +391,7 @@ static bool sync_pieces_say(const bk_lsp_sync *self, bk_lsp_client *client,
         bk_lsp_write_mark(write, '}');
     }
     BK_ASSERT(write->is_open);
-    return change_close(client, one);
+    return change_close(self, client, one);
 }
 
 // Keeping it up to date --------------------------------------------------------------------------
@@ -580,20 +582,28 @@ bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece a
     while (!returns && index < self->documents_max && self->documents[index].number > 0) index += 1;
     if (index == self->documents_max || self->number_last == INT32_MAX) return BK_LIMIT_REACHED;
     bk_lsp_document *one = &self->documents[index];
-    BK_ASSERT(!returns || one->version < INT32_MAX);
     self->number_last += 1;
-    *one = (bk_lsp_document){.document = document,
-        .number = self->number_last,
-        .version = returns ? one->version + 1U : 1U,
-        .notebook = notebook,
-        .next = BK_LSP_CELL_NONE,
-        .is_told = returns,
-        .is_late = returns,
-        .is_alone = returns && one->is_alone,
-        .address_mark = bk_lsp_sync_mark(address),
-        .address_bytes = (uint32_t)address.text_bytes,
-        .language_bytes = (uint32_t)language.text_bytes};
-    bk_memory_copy(one->address, address.text, address.text_bytes);
+    if (returns) {
+        // The server has it by its old name, which may have other letters.
+        BK_ASSERT(one->is_told);
+        BK_ASSERT(one->before == NULL);
+        BK_ASSERT(one->version < INT32_MAX);
+        one->document = document;
+        one->commands = 0; // It may be another document, that did less.
+        one->version += 1;
+        one->next = BK_LSP_CELL_NONE;
+        one->is_late = true;
+    } else {
+        *one = (bk_lsp_document){.document = document,
+            .version = 1,
+            .notebook = notebook,
+            .next = BK_LSP_CELL_NONE,
+            .address_mark = bk_lsp_sync_mark(address),
+            .address_bytes = (uint32_t)address.text_bytes};
+        bk_memory_copy(one->address, address.text, address.text_bytes);
+    }
+    one->number = self->number_last;
+    one->language_bytes = (uint32_t)language.text_bytes;
     if (language.text_bytes > 0) {
         bk_memory_copy(one->language, language.text, language.text_bytes);
     }

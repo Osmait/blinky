@@ -10,6 +10,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static blk_piece piece(const char *text) {
@@ -280,6 +281,84 @@ static void moved_and_refused(void) {
     end(book);
 }
 
+// Leaves room for so many bytes, or for one or two less.
+static void fill(uint32_t left) {
+    static char params[SERVER_BYTES_MAX];
+    uint32_t bytes = 0;
+    // The first one says how much all of them need.
+    (void)snprintf(params, sizeof(params), "{\"value\":\"%05u\"}", 0U);
+    TEST_CHECK(blk_lsp_tell(world.lsp, BLK_LSP_SET_TRACE, piece(params)) == BLK_OK);
+    (void)blk_lsp_pending(world.lsp, &bytes);
+    const uint32_t rest = SERVER_BYTES_MAX - (2U * bytes) - left + 2U;
+    (void)snprintf(params, sizeof(params), "{\"value\":\"%0*u\"}", (int32_t)rest, 0U);
+    TEST_CHECK(blk_lsp_tell(world.lsp, BLK_LSP_SET_TRACE, piece(params)) == BLK_OK);
+    (void)blk_lsp_pending(world.lsp, &bytes);
+    TEST_CHECK(bytes + left <= SERVER_BYTES_MAX && bytes + left + 3U > SERVER_BYTES_MAX);
+}
+
+// A cell that the server has as a document goes, without room to say it, and the server wants
+// notebooks then. It comes back with a shorter address that is the same one, so that has room.
+static void back_with_other_letters(void) {
+    static char name[NAME_MAX];
+    // To close the cell takes 2,166. The least is for the answer to the server.
+    for (uint32_t left = 200; left < 2160; left += 20) {
+        begin("{'textDocumentSync':2,'hoverProvider':true}");
+        ours[0] = cell_new("python", "a");
+        (void)memcpy(ours[0].name, "cell:", 6);
+        (void)memcpy(name, "cell:", 6);
+        for (uint32_t at = 0; at < 681; at += 1) {
+            (void)memcpy(&ours[0].name[5U + (at * 3U)], "%61", 4);
+            (void)memcpy(&name[5U + at], "a", 2);
+        }
+        ours_count = 1;
+        edit(ours[0].document, 0, 0, "z");
+        const uint32_t book = book_open();
+        (void)their_read();
+        fill(left);
+        const blk_lsp_cells_change out = {.size = sizeof(out), .notebook = book, .removed = 1};
+        TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &out) == BLK_OK);
+        server_say(&world, WANTS);
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+        // Another document, that did less than the one of before.
+        TEST_CHECK(blk_document_destroy(ours[0].document) == BLK_OK);
+        ours[0].document = document_new("b");
+        blk_lsp_cell cell = {.document = ours[0].document,
+            .address = piece(name),
+            .language = piece("python"),
+            .kind = BLK_LSP_CELL_CODE};
+        const blk_lsp_cells_change in = {
+            .size = sizeof(in), .notebook = book, .cells = &cell, .cells_count = 1};
+        TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &in) == BLK_OK);
+        ours[0].number = cell.number;
+        TEST_CHECK(blk_lsp_document_find(world.lsp, piece(name)) == cell.number);
+        TEST_CHECK(hover(cell.number) == BLK_LIMIT_REACHED);
+        // It has the name that the server knows since the start.
+        (void)their_read();
+        check_same(NULL);
+        TEST_CHECK(hover(cell.number) == BLK_OK);
+        end(book);
+    }
+}
+
+// A change that has no room is said later, once, however many times it was tried.
+static void one_version_for_each_change(void) {
+    begin(ANY);
+    ours[0] = cell_new("python", "a");
+    ours_count = 1;
+    const uint32_t book = book_open();
+    (void)their_read();
+    const int64_t before = theirs.version;
+    fill(20);
+    for (uint32_t turn = 0; turn < 5; turn += 1) {
+        edit(ours[0].document, 0, 0, "z");
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, ours[0].number) == BLK_LIMIT_REACHED);
+    }
+    (void)their_read();
+    check_same(NULL);
+    TEST_CHECK(theirs.version == before + 1);
+    end(book);
+}
+
 static void what_is_refused(void) {
     begin(NULL);
     ours[0] = cell_new("python", "a");
@@ -377,6 +456,8 @@ int main(void) {
         TEST_CASE(registered_later),
         TEST_CASE(moved),
         TEST_CASE(moved_and_refused),
+        TEST_CASE(back_with_other_letters),
+        TEST_CASE(one_version_for_each_change),
         TEST_CASE(what_is_refused),
         TEST_CASE(only_what_it_wants),
     };

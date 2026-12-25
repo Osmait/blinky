@@ -12,7 +12,7 @@
 
 #define CELLS_MAX 24U
 #define TEXT_MAX 4096U
-#define NAME_MAX 64U
+#define NAME_MAX 2080U // The longest address, and more.
 
 // What the server has.
 typedef struct their_cell {

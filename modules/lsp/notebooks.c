@@ -448,12 +448,14 @@ bk_result bk_lsp_notebooks_changed(
     if (added != BK_OK) return added;
     BK_ASSERT(notebook->version < INT32_MAX);
     notebook->version += 1;
-    const bool was_late = notebook->is_late;
+    bool was_late = notebook->is_late;
     notebook_change what = notebook_join(self, notebook, change, fresh);
     notebook_choose(self, client, notebook);
     cells_run run = what.fresh;
     for (bk_lsp_document *one = run_next(self, &run); one != NULL; one = run_next(self, &run)) {
         if (one->is_wanted) what.new_count += 1;
+        // The server has it as a document, which is closed before its notebook is opened again.
+        if (one->is_alone) was_late = true;
     }
     notebook->is_late = notebook->is_told;
     if (notebook->is_told && !was_late &&
