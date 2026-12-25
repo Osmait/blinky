@@ -453,6 +453,14 @@ void bk_languages_destroy(bk_languages *languages) {
     bk_app_memory_release(&languages->allocator, languages->memory, languages->memory_bytes);
 }
 
+const bk_languages *bk_languages_none(void) {
+    static const bk_languages none = {.count = 0};
+    BK_ASSERT(none.languages == NULL);
+    BK_ASSERT(none.names.count_max == 0);
+    BK_ASSERT(none.bracket_kinds.count == 0);
+    return &none;
+}
+
 // Looking for something --------------------------------------------------------------------------
 
 uint32_t bk_languages_find(const bk_languages *languages, bk_name name) {

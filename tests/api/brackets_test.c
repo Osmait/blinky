@@ -103,7 +103,6 @@ static void wrong_options(void) {
     blk_document_brackets_options options = brackets_world_options(&self);
     TEST_CHECK(blk_document_brackets_create(&options, &other) == BLK_BUSY);
     options.colours = NULL;
-    TEST_CHECK(blk_document_brackets_create(&options, &other) == BLK_INVALID);
     options.languages = self.languages;
     options.language = 1;
     TEST_CHECK(blk_document_brackets_create(&options, &other) == BLK_INVALID);

@@ -6,6 +6,7 @@
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/utf8.h"
+#include "rules/grammar.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/reader.h"
@@ -52,6 +53,24 @@ const bk_reader *bk_api_reader(const blk_text *text) {
     const bk_reader *reader = (const bk_reader *)text;
     BK_ASSERT(reader->nodes != NULL);
     return reader;
+}
+
+const bk_languages *bk_api_languages(const blk_languages *languages) {
+    if (languages == NULL) return bk_languages_none();
+    const bk_languages *same = (const bk_languages *)languages;
+    BK_ASSERT((same->count == 0) == (same->languages == NULL));
+    BK_ASSERT(same->count > 0 || same == bk_languages_none());
+    return same;
+}
+
+bool bk_api_language(const blk_languages *languages, uint32_t language, uint32_t *inside) {
+    BK_ASSERT(inside != NULL);
+    BK_ASSERT(BLK_LANGUAGE_UNKNOWN != BK_INDEX_NONE);
+    *inside = BK_INDEX_NONE;
+    if (languages == NULL || language == BLK_LANGUAGE_UNKNOWN) return true;
+    if (language >= bk_api_languages(languages)->count) return false;
+    *inside = language;
+    return true;
 }
 
 blk_place bk_api_place(const bk_tree_sums *sums) {

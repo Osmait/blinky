@@ -33,11 +33,10 @@ api_colours *bk_api_colours(blk_document_colours *colours) {
 
 static bool colours_options_are_good(const blk_document_colours_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->languages == NULL || options->document == NULL) return false;
-    const bk_languages *languages = (const bk_languages *)options->languages;
-    BK_ASSERT(languages->count > 0);
+    if (options->document == NULL) return false;
     if (options->lines_max == 1) return false; // The state after a line is one more.
-    return options->language == BLK_LANGUAGE_UNKNOWN || options->language < languages->count;
+    uint32_t language = BK_INDEX_NONE;
+    return bk_api_language(options->languages, options->language, &language);
 }
 
 static bk_colours_limits colours_limits(const blk_document_colours_options *options) {
@@ -64,13 +63,6 @@ static api_colours *api_colours_layout(
     return made;
 }
 
-static uint32_t colours_language(uint32_t language) {
-    BK_ASSERT(BLK_LANGUAGE_UNKNOWN != BK_INDEX_NONE);
-    const uint32_t inside = language == BLK_LANGUAGE_UNKNOWN ? BK_INDEX_NONE : language;
-    BK_ASSERT(inside < BLK_LANGUAGE_UNKNOWN || inside == BK_INDEX_NONE);
-    return inside;
-}
-
 blk_result blk_document_colours_create(
     const blk_document_colours_options *options, blk_document_colours **colours) {
     BK_ASSERT(options != NULL);
@@ -79,7 +71,7 @@ blk_result blk_document_colours_create(
     if (!bk_app_document_colours_options_read(&own, options) || !colours_options_are_good(&own))
         return BLK_INVALID;
     const bk_colours_limits limits = colours_limits(&own);
-    const bk_languages *languages = (const bk_languages *)own.languages;
+    const bk_languages *languages = bk_api_languages(own.languages);
     bk_arena arena = bk_arena_measure();
     (void)api_colours_layout(&arena, languages, &limits);
     const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
@@ -89,7 +81,9 @@ blk_result blk_document_colours_create(
     BK_ASSERT((void *)made == (void *)arena.memory);
     made->allocator = own.allocator;
     made->memory_bytes = arena.size_bytes;
-    bk_colours_open(&made->colours, bk_api_document(own.document), colours_language(own.language));
+    uint32_t language = BK_INDEX_NONE;
+    (void)bk_api_language(own.languages, own.language, &language);
+    bk_colours_open(&made->colours, bk_api_document(own.document), language);
     made->brackets = NULL;
     BK_ASSERT(made->colours.document == bk_api_document(own.document));
     *colours = (blk_document_colours *)made;
@@ -105,13 +99,14 @@ void blk_document_colours_destroy(blk_document_colours *colours) {
 
 blk_result blk_document_colours_language_set(blk_document_colours *colours, uint32_t language) {
     api_colours *made = bk_api_colours(colours);
-    const uint32_t count = made->colours.lexer.languages->count;
-    BK_ASSERT(count > 0);
-    if (language != BLK_LANGUAGE_UNKNOWN && language >= count) return BLK_INVALID;
-    bk_colours_open(&made->colours, made->colours.document, colours_language(language));
-    BK_ASSERT(made->colours.language == colours_language(language));
+    const blk_languages *languages = (const blk_languages *)made->colours.lexer.languages;
+    BK_ASSERT(languages != NULL);
+    uint32_t inside = BK_INDEX_NONE;
+    if (!bk_api_language(languages, language, &inside)) return BLK_INVALID;
+    bk_colours_open(&made->colours, made->colours.document, inside);
+    BK_ASSERT(made->colours.language == inside);
     if (made->brackets != NULL) {
-        bk_bracket_pairs_reset(made->brackets, colours_language(language), made->brackets->tokens);
+        bk_bracket_pairs_reset(made->brackets, inside, made->brackets->tokens);
     }
     return BLK_OK;
 }

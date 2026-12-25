@@ -51,9 +51,9 @@ bk_bracket_pairs *bk_api_brackets(blk_document_brackets *brackets) {
 
 static const bk_languages *brackets_languages(const blk_document_brackets_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->colours != NULL) return bk_api_colours(options->colours)->colours.lexer.languages;
-    const bk_languages *languages = (const bk_languages *)options->languages;
-    BK_ASSERT(languages == NULL || languages->count > 0);
+    if (options->colours == NULL) return bk_api_languages(options->languages);
+    const bk_languages *languages = bk_api_colours(options->colours)->colours.lexer.languages;
+    BK_ASSERT(languages != NULL);
     return languages;
 }
 
@@ -61,20 +61,19 @@ static bool brackets_options_are_good(const blk_document_brackets_options *optio
     BK_ASSERT(options != NULL);
     if (options->reserved != 0) return false;
     if (options->document == NULL || options->brackets_max > BK_BRACKET_ITEMS_MAX) return false;
-    const bk_languages *languages = brackets_languages(options);
-    if (languages == NULL) return false;
     if (options->colours != NULL) {
         const bk_document *document = bk_api_document(options->document);
         return bk_api_colours(options->colours)->colours.document == document;
     }
-    BK_ASSERT(languages->count > 0);
-    return options->language == BLK_LANGUAGE_UNKNOWN || options->language < languages->count;
+    uint32_t language = BK_INDEX_NONE;
+    return bk_api_language(options->languages, options->language, &language);
 }
 
 // The same layout when it measures and when it makes.
 static api_brackets *brackets_layout(
     bk_arena *arena, const bk_languages *languages, uint32_t brackets_max) {
     BK_ASSERT(brackets_max > 0);
+    BK_ASSERT(languages != NULL);
     api_brackets *self = bk_arena_take(arena, sizeof(api_brackets), alignof(api_brackets));
     const bk_bracket_pairs pairs = bk_bracket_pairs_create(arena, languages, brackets_max);
     BK_ASSERT((self == NULL) == bk_arena_is_measuring(arena));
@@ -85,14 +84,16 @@ static api_brackets *brackets_layout(
 static bk_result api_brackets_open(
     api_brackets *self, const blk_document_brackets_options *options) {
     BK_ASSERT(self->pairs.document == NULL);
-    uint32_t language = options->language == BLK_LANGUAGE_UNKNOWN ? BK_INDEX_NONE
-                                                                  : options->language;
+    BK_ASSERT(self->pairs.languages == brackets_languages(options));
+    uint32_t language = BK_INDEX_NONE;
     self->colours = NULL;
     self->tokens = (bk_tokens){.source = BK_TOKENS_NONE};
     if (options->colours != NULL) {
         self->colours = bk_api_colours(options->colours);
         self->tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &self->colours->colours};
         language = self->colours->colours.language;
+    } else {
+        (void)bk_api_language(options->languages, options->language, &language);
     }
     const bk_bracket_text_of text = {.document = bk_api_document(options->document),
         .language = language,

@@ -256,6 +256,9 @@ bk_result bk_languages_create(const blk_allocator *allocator, const blk_grammar 
     uint32_t grammars_count, bk_languages **created);
 void bk_languages_destroy(bk_languages *languages);
 
+/// For who has none and needs some: without a language, a name nor a bracket. Nobody destroys them.
+const bk_languages *bk_languages_none(void);
+
 /// By its id, one of its other names, or its type, as in `text/css`. If there are two, the last
 /// one. `BK_INDEX_NONE` if there is none.
 uint32_t bk_languages_find(const bk_languages *languages, bk_name name);

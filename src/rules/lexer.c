@@ -63,7 +63,7 @@ bk_lexer bk_lexer_create(
         .sets_max = 128,
         .ranges_max = 1024,
         .drafts_max = 1024};
-    BK_ASSERT(languages->count > 0);
+    BK_ASSERT((languages->count == 0) == (languages->languages == NULL));
     BK_ASSERT(limits->steps_per_line > 0);
     BK_ASSERT(limits->line_units <= BK_LINE_UNITS_MAX);
     const uint64_t word = sizeof(uint64_t);

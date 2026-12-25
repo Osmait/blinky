@@ -235,7 +235,7 @@ static void wrong_options_are_invalid(void) {
     }
     settings = (blk_editor_settings){.size = sizeof(settings), .word_separators_bytes = 1};
     TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
-    TEST_CHECK(blk_editor_language_set(self.editor, NULL, 0) == BLK_INVALID);
+    TEST_CHECK(blk_editor_language_set(self.editor, NULL, 0) == BLK_OK); // Of nobody (#301).
     TEST_CHECK(blk_editor_language_set(self.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
     world_close(&self);
 }

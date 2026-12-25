@@ -539,11 +539,12 @@ static void world_open(world *self, app_memory *memory) {
     TEST_CHECK(blk_decorations_create(&allocator, self->document, MARKS_MAX, &self->decorations) ==
                BLK_OK);
     const uint32_t shape = take(self);
+    const blk_languages *languages = (shape & 4U) != 0 ? NULL : languages_get();
     if ((shape & 1U) != 0) {
         const blk_document_colours_options colours = {.size = sizeof(colours),
             .command_lines = 4,
             .allocator = allocator,
-            .languages = languages_get(),
+            .languages = languages,
             .document = self->document};
         TEST_CHECK(blk_document_colours_create(&colours, &self->colours) == BLK_OK);
         TEST_CHECK(blk_editor_colours_set(self->editor, self->colours) == BLK_OK);
@@ -552,7 +553,7 @@ static void world_open(world *self, app_memory *memory) {
         .brackets_max = 64,
         .allocator = allocator,
         .colours = self->colours,
-        .languages = languages_get(),
+        .languages = languages,
         .document = self->document};
     TEST_CHECK(blk_document_brackets_create(&brackets, &self->brackets) == BLK_OK);
     self->settings = take_settings(self);

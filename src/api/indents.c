@@ -53,10 +53,8 @@ static bool indents_options_are_good(const blk_document_indents_options *options
     if (options->document == NULL || options->lines_max > BK_INDENTS_LINES_MAX) return false;
     if (options->line_bytes_max > INT32_MAX) return false;
     if (options->line_bytes_max > 0 && options->line_bytes_max < BK_HEAD_BLANKS_MAX) return false;
-    if (options->language == BLK_LANGUAGE_UNKNOWN) return true;
-    const bk_languages *languages = (const bk_languages *)options->languages;
-    BK_ASSERT(languages == NULL || languages->count > 0);
-    return languages != NULL && options->language < languages->count;
+    uint32_t language = BK_INDEX_NONE;
+    return bk_api_language(options->languages, options->language, &language);
 }
 
 static bk_indents_limits indents_limits(const blk_document_indents_options *options) {
@@ -98,10 +96,10 @@ blk_result blk_document_indents_create(
     BK_ASSERT((void *)self == (void *)arena.memory);
     self->allocator = own.allocator;
     self->memory_bytes = arena.size_bytes;
-    const bool is_known = own.language != BLK_LANGUAGE_UNKNOWN;
-    const bk_indents_rules rules = {.languages = (const bk_languages *)own.languages,
-        .language = is_known ? own.language : BK_INDEX_NONE,
+    bk_indents_rules rules = {.languages = bk_api_languages(own.languages),
+        .language = BK_INDEX_NONE,
         .tab_size = INDENTS_TAB_FIRST};
+    (void)bk_api_language(own.languages, own.language, &rules.language);
     const bk_result result = bk_indents_attach(
         &self->inside, bk_api_document(own.document), &rules);
     if (result != BK_OK) {
@@ -134,12 +132,9 @@ uint32_t blk_document_indents_run(blk_document_indents *indents, uint32_t lines)
 blk_result blk_document_indents_language_set(blk_document_indents *indents, uint32_t language) {
     api_indents *self = indents_of(indents);
     bk_indents_rules rules = self->inside.rules;
-    BK_ASSERT(rules.languages == NULL || rules.languages->count > 0);
-    rules.language = BK_INDEX_NONE;
-    if (language != BLK_LANGUAGE_UNKNOWN) {
-        if (rules.languages == NULL || language >= rules.languages->count) return BLK_INVALID;
-        rules.language = language;
-    }
+    BK_ASSERT(rules.languages != NULL);
+    const blk_languages *languages = (const blk_languages *)rules.languages;
+    if (!bk_api_language(languages, language, &rules.language)) return BLK_INVALID;
     bk_indents_rules_set(&self->inside, &rules);
     BK_ASSERT(self->inside.rules.language == rules.language);
     return BLK_OK;

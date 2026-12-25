@@ -56,7 +56,7 @@ static void options_that_are_wrong(void) {
     wrong[2].document = NULL;
     wrong[3].allocator.allocate = NULL;
     wrong[4].allocator.release = NULL;
-    wrong[5].language = 0; // Of no languages.
+    wrong[5].allocator = (blk_allocator){.context = NULL};
     wrong[6].line_bytes_max = 100;
     wrong[7].line_bytes_max = UINT32_MAX;
     wrong[8].lines_max = UINT32_MAX;
@@ -111,6 +111,117 @@ static void of_another_document(void) {
     blk_document_indents_destroy(indents);
     view_world_close(&other);
     view_world_close(&world);
+}
+
+typedef struct spoken {
+    const blk_languages *languages;
+    uint32_t language;
+} spoken;
+
+// What takes a language, all with the same pair of values.
+typedef struct speakers {
+    view_world world;
+    blk_document_colours *colours;
+    blk_document_brackets *brackets;
+    blk_document_indents *indents;
+    blk_headings *headings;
+} speakers;
+
+static void speakers_give(speakers *self, spoken of, blk_result expected) {
+    const blk_allocator allocator = app_allocator(&self->world.memory);
+    const blk_document_colours_options colours = {.size = sizeof(colours),
+        .language = of.language,
+        .allocator = allocator,
+        .languages = of.languages,
+        .document = self->world.document};
+    TEST_CHECK(blk_document_colours_create(&colours, &self->colours) == expected);
+    const blk_document_brackets_options brackets = {.size = sizeof(brackets),
+        .allocator = allocator,
+        .languages = of.languages,
+        .document = self->world.document,
+        .language = of.language};
+    TEST_CHECK(blk_document_brackets_create(&brackets, &self->brackets) == expected);
+    blk_document_indents_options indents = options_usual(&self->world);
+    indents.languages = of.languages;
+    indents.language = of.language;
+    TEST_CHECK(blk_document_indents_create(&indents, &self->indents) == expected);
+    TEST_CHECK(blk_editor_language_set(self->world.editor, of.languages, of.language) == expected);
+    const blk_headings_options headings = {.size = sizeof(headings),
+        .flags = BLK_HEADINGS_REGIONS | BLK_HEADINGS_MARKS,
+        .allocator = allocator};
+    TEST_CHECK(blk_headings_create(&headings, &self->headings) == BLK_OK);
+    const blk_text *text = blk_document_text(self->world.document);
+    TEST_CHECK(blk_headings_open(self->headings, text, of.languages, of.language) == expected);
+}
+
+static void speakers_close(speakers *self) {
+    blk_headings_destroy(self->headings);
+    if (self->indents != NULL) blk_document_indents_destroy(self->indents);
+    if (self->brackets != NULL) blk_document_brackets_destroy(self->brackets);
+    if (self->colours != NULL) blk_document_colours_destroy(self->colours);
+    view_world_close(&self->world);
+}
+
+// Nothing of a language is there: no region, no pair, no comment and no type.
+static void speakers_are_plain(speakers *self) {
+    blk_heading heading;
+    TEST_CHECK(blk_headings_next(self->headings, 10000, &heading) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_editor_colours_set(self->world.editor, self->colours) == BLK_OK);
+    TEST_CHECK(blk_editor_brackets_set(self->world.editor, self->brackets) == BLK_OK);
+    TEST_CHECK(blk_editor_indents_set(self->world.editor, self->indents) == BLK_OK);
+    view_world_cursor(&self->world, 14);
+    static const char *const typed[] = {"(", "\n", "\"", "}", ")"};
+    for (uint32_t text = 0; text < 5U; text += 1) {
+        TEST_CHECK(view_world_run(&self->world, BLK_DO_TYPE, typed[text]) == BLK_OK);
+        TEST_CHECK(blk_document_colours_run(self->colours, 100) == 1);
+        TEST_CHECK(blk_document_brackets_run(self->brackets, 100) == 1);
+        TEST_CHECK(blk_document_indents_run(self->indents, 100) == 1);
+        (void)view_world_frame(&self->world);
+    }
+    TEST_CHECK(view_world_run(&self->world, BLK_DO_LINE_COMMENT, NULL) == BLK_NOTHING_TO_DO);
+    const blk_frame frame = view_world_frame(&self->world);
+    view_world_row_is(&frame, 0, "// #region One(");
+    view_world_row_is(&frame, 1, "\"})");
+    blk_bracket_pair pair;
+    TEST_CHECK(blk_document_brackets_pair(self->brackets, BLK_BRACKET_BESIDE, 14, &pair) ==
+               BLK_NOTHING_TO_DO);
+    for (uint32_t piece = 0; piece < frame.pieces_count; piece += 1) {
+        TEST_CHECK(frame.pieces[piece].token == BLK_PIECE_NO_TYPE);
+    }
+    TEST_CHECK(blk_editor_indents_set(self->world.editor, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_brackets_set(self->world.editor, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self->world.editor, NULL) == BLK_OK);
+}
+
+// An app keeps one pair of values for each file, and gives it to all of them (#301).
+static void a_text_without_a_language(void) {
+    app_memory memory = {.allocations = 0};
+    const blk_allocator allocator = app_allocator(&memory);
+    const blk_grammar *const grammars[] = {blk_grammar_typescript()};
+    blk_languages *languages = NULL;
+    TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &languages) == BLK_OK);
+    const spoken without[] = {
+        {NULL, 0}, {NULL, BLK_LANGUAGE_UNKNOWN}, {languages, BLK_LANGUAGE_UNKNOWN}};
+    for (uint32_t index = 0; index < 3U; index += 1) {
+        static speakers self;
+        self = (speakers){.colours = NULL};
+        view_world_open(&self.world, "// #region One\n", NULL);
+        speakers_give(&self, without[index], BLK_OK);
+        speakers_are_plain(&self);
+        speakers_close(&self);
+    }
+    // Any other number is one of them.
+    static const uint32_t wrong[] = {
+        1, BLK_LANGUAGE_UNKNOWN - 1U, BLK_LANGUAGE_UNKNOWN + 1U, UINT32_MAX};
+    for (uint32_t index = 0; index < 4U; index += 1) {
+        static speakers self;
+        self = (speakers){.colours = NULL};
+        view_world_open(&self.world, "a", NULL);
+        speakers_give(&self, (spoken){languages, wrong[index]}, BLK_INVALID);
+        speakers_close(&self);
+    }
+    blk_languages_destroy(languages);
+    TEST_CHECK(memory.alive == 0);
 }
 
 #define NUMBERS_MAX 8192U
@@ -212,6 +323,7 @@ int main(void) {
         TEST_CASE(options_that_are_wrong),
         TEST_CASE(another_language),
         TEST_CASE(of_another_document),
+        TEST_CASE(a_text_without_a_language),
         TEST_CASE(a_grammar_changed_by_chance),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

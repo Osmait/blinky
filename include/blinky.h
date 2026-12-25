@@ -444,6 +444,10 @@ void blk_lexer_clear(blk_lexer *lexer);
 blk_result blk_lexer_start(blk_lexer *lexer, uint32_t language, uint32_t *state);
 
 // It is not one of the languages: the rest of the number is its name, as a type.
+//
+// Alone, it is a text without a language, for everything that takes `languages` and `language`.
+// NULL as `languages` says the same, and then the number is not looked at. Any other number is one
+// of them, or it is BLK_INVALID.
 #define BLK_LANGUAGE_UNKNOWN 0x80000000U
 
 // From here to the next one, or to the end of the line.
@@ -659,7 +663,7 @@ void blk_editor_destroy(blk_editor *editor);
 blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings *settings);
 
 // The language of its text, for words, indentation, pairs and comments. `languages` may be NULL
-// for none, and else lives longer than the editor.
+// for none, whatever `language` is, and else lives longer than the editor.
 blk_result blk_editor_language_set(
     blk_editor *editor, const blk_languages *languages, uint32_t language);
 
@@ -1123,7 +1127,7 @@ typedef struct blk_document_colours_options {
     uint32_t command_lines; // That one command may colour: 1,000.
     uint32_t language;      // Or BLK_LANGUAGE_UNKNOWN.
     blk_allocator allocator;
-    const blk_languages *languages; // They live longer.
+    const blk_languages *languages; // They live longer. Or NULL: every line is plain.
     blk_document *document;         // It lives longer.
 } blk_document_colours_options;
 
@@ -1134,7 +1138,7 @@ blk_result blk_document_colours_create(
 // The editors that use them leave them first.
 void blk_document_colours_destroy(blk_document_colours *colours);
 
-// Another language, or the same one again, from the start of the text.
+// Another language of the same ones, or the same one again, from the start of the text.
 // `editor.action.forceRetokenize` is this, and then `blk_document_colours_run` with all the lines.
 blk_result blk_document_colours_language_set(blk_document_colours *colours, uint32_t language);
 
@@ -1178,7 +1182,7 @@ typedef struct blk_document_brackets_options {
     // The ones in strings and comments are not brackets, and the language is the one of the
     // colours. They live longer, and only one object reads them. Or NULL.
     blk_document_colours *colours;
-    const blk_languages *languages; // Without colours. They live longer.
+    const blk_languages *languages; // Without colours. They live longer. Or NULL.
     blk_document *document;         // It lives longer.
     uint32_t language;              // Without colours. Or BLK_LANGUAGE_UNKNOWN: it has none.
     uint32_t reserved;
@@ -3542,7 +3546,7 @@ blk_result blk_headings_create(const blk_headings_options *options, blk_headings
 void blk_headings_destroy(blk_headings *headings);
 
 // Starts with a text, which stays as it is until the last one. The language says what a region is,
-// and what the end of a comment is, which is not in the name of a mark. Without `languages`, there
+// and what the end of a comment is, which is not in the name of a mark. Without a language, there
 // are no regions.
 blk_result blk_headings_open(blk_headings *headings, const blk_text *text,
     const blk_languages *languages, uint32_t language);

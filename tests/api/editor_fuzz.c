@@ -464,6 +464,11 @@ static const blk_languages *languages_get(void) {
     return languages;
 }
 
+// The last number is a text without a language, and then it does not matter which one is said.
+static const blk_languages *languages_of(uint32_t number) {
+    return number == LANGUAGES ? NULL : languages_get();
+}
+
 // The brackets of the document, with its colours if it has them.
 static void brackets_open(world *self, app_memory *memory, uint32_t language) {
     const blk_document_brackets_options brackets = {.size = sizeof(brackets),
@@ -471,7 +476,7 @@ static void brackets_open(world *self, app_memory *memory, uint32_t language) {
         .language = language,
         .allocator = app_allocator(memory),
         .colours = self->colours,
-        .languages = self->colours == NULL ? languages_get() : NULL,
+        .languages = self->colours == NULL ? languages_of(language) : NULL,
         .document = self->document};
     TEST_CHECK(blk_document_brackets_create(&brackets, &self->brackets) == BLK_OK);
     TEST_CHECK(blk_editor_brackets_set(self->editor, self->brackets) == BLK_OK);
@@ -497,9 +502,9 @@ static void parts_open(world *self, app_memory *memory) {
     TEST_CHECK(blk_editor_growing_set(self->editor, self->growing, take(self) % 4U) == BLK_OK);
     const uint32_t language = take(self) % (3U * (LANGUAGES + 1U));
     const uint32_t number = language % (LANGUAGES + 1U);
-    if (number == LANGUAGES) return;
-    TEST_CHECK(blk_editor_language_set(self->editor, languages_get(), number) == BLK_OK);
-    if (language >= 2U * (LANGUAGES + 1U)) {
+    const blk_languages *languages = languages_of(number);
+    TEST_CHECK(blk_editor_language_set(self->editor, languages, number) == BLK_OK);
+    if (number < LANGUAGES && language >= 2U * (LANGUAGES + 1U)) {
         app_open(self, memory, number);
         return;
     }
@@ -508,7 +513,7 @@ static void parts_open(world *self, app_memory *memory) {
             .command_lines = 1U + (take(self) % 4U),
             .language = number,
             .allocator = allocator,
-            .languages = languages_get(),
+            .languages = languages,
             .document = self->document};
         TEST_CHECK(blk_document_colours_create(&colours, &self->colours) == BLK_OK);
         TEST_CHECK(blk_editor_colours_set(self->editor, self->colours) == BLK_OK);

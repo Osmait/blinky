@@ -126,11 +126,12 @@ blk_result blk_headings_open(blk_headings *headings, const blk_text *text,
     const blk_languages *languages, uint32_t language) {
     api_headings *self = headings_of(headings);
     BK_ASSERT(text != NULL);
-    const bk_languages *known = (const bk_languages *)languages;
-    if (known != NULL && language >= known->count) return BLK_INVALID;
+    uint32_t number = BK_INDEX_NONE;
+    if (!bk_api_language(languages, language, &number)) return BLK_INVALID;
     bk_headings_options options = {.marks = self->marks, .room = &self->room};
-    if (known != NULL) {
-        const bk_language *own = &known->languages[language];
+    if (number != BK_INDEX_NONE) {
+        const bk_languages *known = bk_api_languages(languages);
+        const bk_language *own = &known->languages[number];
         options.comment_open = bk_names_at(&known->names, own->own.comment_open);
         options.comment_close = bk_names_at(&known->names, own->own.comment_close);
         const uint32_t opens = own->own.fold_open;

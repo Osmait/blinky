@@ -442,16 +442,12 @@ void blk_editor_destroy(blk_editor *editor) {
 blk_result blk_editor_language_set(
     blk_editor *editor, const blk_languages *languages, uint32_t language) {
     api_editor *self = api_of(editor);
-    if (language == BLK_LANGUAGE_UNKNOWN) {
-        bk_editor_language(&self->editor, NULL, BK_INDEX_NONE);
-        return BLK_OK;
-    }
-    if (languages == NULL) return BLK_INVALID;
-    const bk_languages *inside = (const bk_languages *)languages;
-    BK_ASSERT(inside->count > 0);
-    if (language >= inside->count) return BLK_INVALID;
-    bk_editor_language(&self->editor, inside, language);
-    BK_ASSERT(self->editor.language == language);
+    uint32_t inside = BK_INDEX_NONE;
+    if (!bk_api_language(languages, language, &inside)) return BLK_INVALID;
+    const bool has_one = inside != BK_INDEX_NONE;
+    bk_editor_language(&self->editor, has_one ? bk_api_languages(languages) : NULL, inside);
+    BK_ASSERT(self->editor.language == inside);
+    BK_ASSERT((self->editor.languages != NULL) == has_one);
     return BLK_OK;
 }
 

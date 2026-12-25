@@ -5,6 +5,7 @@
 
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "rules/grammar.h"
 #include "text/document.h"
 #include "text/reader.h"
 
@@ -27,5 +28,13 @@ bool bk_api_text_is_inside(const uint8_t *text, uint64_t text_bytes);
 
 /// A part of a document: it does not start or end inside of a letter.
 bool bk_api_range_is_good(const bk_document *document, uint64_t start, uint64_t end);
+
+/// The language of a text, as an app gives it to everything that takes one: `*inside` is
+/// `BK_INDEX_NONE` without `languages`, or with `BLK_LANGUAGE_UNKNOWN`. False if it is not one of
+/// them.
+bool bk_api_language(const blk_languages *languages, uint32_t language, uint32_t *inside);
+
+/// The languages that an app gives, or the ones of who has none.
+const bk_languages *bk_api_languages(const blk_languages *languages);
 
 blk_place bk_api_place(const bk_tree_sums *sums);
