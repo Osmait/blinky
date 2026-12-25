@@ -204,6 +204,20 @@ static void insert_keep_last(bk_vim_window *window) {
     BK_ASSERT(is_kept);
 }
 
+/// `[ and `] of an insert: where it started, and the cursor. The ones of a block that is not
+/// changed end in its last row.
+static void insert_marks(const bk_vim_window *window) {
+    const bk_vim_insert *insert = &window->insert;
+    const uint32_t start = insert->start < window->cursor ? insert->start : window->cursor;
+    uint32_t end = window->cursor;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    if (insert->block_count > 0 && insert->kind != BK_VIM_INSERT_BLOCK_CHANGE) {
+        BK_ASSERT(window->vim->block_window == window->id);
+        end = window->vim->block_places[insert->block_count - 1U];
+    }
+    bk_vim_change_marks(window, start, end > start ? end : start);
+}
+
 /// Ends the insert. After CTRL-O the cursor only goes back from the end of the line. False if the
 /// count could not be done, and it ended anyway.
 static bool insert_end(bk_vim_window *window, bool is_one_command) {
@@ -216,7 +230,10 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
     const bool is_good = insert_repeat(window);
     insert_drop_indent(window);
     // Not after a cursor key with nothing typed since then.
-    if (!insert->has_moved) insert_keep_last(window);
+    if (!insert->has_moved) {
+        insert_keep_last(window);
+        insert_marks(window);
+    }
     bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_INSERT], window->cursor);
     bk_vim_insert_alone(window);
     window->mode = BK_VIM_NORMAL;
@@ -470,7 +487,10 @@ void bk_vim_insert_go(bk_vim_window *window, uint32_t place) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(place <= bk_vim_size(window));
-    if (!insert->has_moved) insert_keep_last(window);
+    if (!insert->has_moved) {
+        insert_keep_last(window);
+        insert_marks(window);
+    }
     bk_vim_change_end(window);
     bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
     bk_vim_repeat_keep(window->vim);

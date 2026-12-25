@@ -8,6 +8,7 @@
 #include "vim/ex.h"
 #include "vim/ex_parts.h"
 #include "vim/insert.h"
+#include "vim/jumps.h"
 #include "vim/kept.h"
 #include "vim/letters.h"
 #include "vim/line.h"
@@ -194,6 +195,7 @@ bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
         .command = rest,
         .output = {.bytes = output, .room = BK_VIM_LINE_BYTES}};
     BK_ASSERT(output != NULL);
+    bk_vim_jump_add(window, window->cursor);
     return global_open(window, &frame, &lines);
 }
 

@@ -306,6 +306,9 @@ static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *comma
     if (!bk_vim_ex_count(window, &range, rest)) return false;
     const uint32_t want = bk_vim_want(window);
     if (!bk_vim_shift(window, range.first, range.last, is_left, more + 1U)) return false;
+    const bk_vim_place end = {.row = range.last, .column = bk_vim_line_size(window, range.last)};
+    bk_vim_change_marks(
+        window, bk_vim_line_start(window, range.first), bk_vim_byte_on_letter(window, end));
     BK_ASSERT(range.last <= bk_vim_row_last(window));
     // The column is the indentation of the last line that has something.
     uint32_t column = bk_vim_line_column(window, range.first, want);

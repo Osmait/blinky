@@ -157,7 +157,13 @@ bool bk_vim_tilde(bk_vim_window *window, uint32_t count) {
             window, (bk_vim_place){.row = at.row, .column = after});
         window->wants_again = true;
         bk_vim_insert_goes_on(window, start + after);
-        bk_vim_change_marks(window, start + at.column, start + after);
+        // The end is the letter before the cursor, as `n_swapchar` leaves it.
+        const bk_vim_place now = bk_vim_place_of(window, window->cursor);
+        const uint32_t before = now.column > 0 ? bk_vim_letter_before(window, now) : 0U;
+        bk_vim_mark *marks = window->buffer->specials;
+        // Not `bk_vim_change_marks`: at the end of a line it ends before it starts.
+        bk_vim_mark_set(window, &marks[BK_VIM_MARK_START], start + at.column);
+        bk_vim_mark_set(window, &marks[BK_VIM_MARK_END], start + before);
     }
     bk_vim_change_end(window);
     BK_ASSERT(window->cursor <= bk_vim_size(window));

@@ -389,6 +389,7 @@ typedef struct bk_vim_confirm {
     uint32_t done;       // How many it put.
     uint32_t last;       // Where the last one is.
     uint32_t origin;     // Where the cursor was.
+    uint32_t first;      // Where it started to look.
     uint32_t match_case; // One of bk_vim_case.
     bool is_global;
     bk_vim_kept pattern;

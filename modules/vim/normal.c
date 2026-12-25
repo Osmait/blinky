@@ -753,6 +753,12 @@ bool bk_vim_normal_key(bk_vim_window *window, uint32_t key, bool is_typed) {
         pending->count = count < COUNT_MAX ? (uint32_t)count : COUNT_MAX;
         return bk_vim_pending_add(window, key, false);
     }
+    if (key == BK_VIM_KEY_DELETE && pending->count != 0) { // The last digit goes away.
+        BK_ASSERT(pending->keys_count > 0);
+        pending->count /= 10U;
+        pending->keys_count -= 1;
+        return true;
+    }
     if (key == '"' && pending->op == BK_VIM_OP_NONE) {
         return normal_await(window, key, BK_VIM_AWAIT_REGISTER, false);
     }

@@ -504,10 +504,30 @@ static bool operators_case_change(
     window->cursor = bk_vim_byte_on_letter(window, cursor);
     if (!bk_vim_edits_apply(window, &edits)) return false;
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
-    bk_vim_change_marks(window, start, start);
+    // The end is the last letter that changed.
+    const blk_edit *edit = &edits.all[edits.count - 1U];
+    const uint32_t end = bk_vim_edits_move(&edits, (uint32_t)edit->start, false) +
+                         (uint32_t)edit->text_bytes;
+    bk_vim_place last = bk_vim_place_of(window, end);
+    if (last.column > 0) last.column = bk_vim_letter_before(window, last);
+    const uint32_t from = (uint32_t)edits.all[0].start;
+    const uint32_t letter = bk_vim_byte_of(window, last);
+    bk_vim_change_marks(window, from < letter ? from : letter, letter);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     BK_ASSERT(edits.count <= edits.room);
     return true;
+}
+
+/// `[ and `] after a shift: where the region started, and the last letter of its last line.
+static void operators_shift_marks(const bk_vim_window *window, bk_vim_place start, uint32_t last) {
+    const uint32_t size = bk_vim_line_size(window, start.row);
+    const uint32_t end = bk_vim_line_end(window, last);
+    if (start.column > size) start.column = size;
+    BK_ASSERT(start.row <= last);
+    BK_ASSERT(end <= bk_vim_size(window));
+    const uint32_t letter = bk_vim_byte_on_letter(window, bk_vim_place_of(window, end));
+    const uint32_t from = bk_vim_byte_of(window, start);
+    bk_vim_change_marks(window, from < letter ? from : letter, letter);
 }
 
 static bool operators_shift(
@@ -516,6 +536,12 @@ static bool operators_shift(
     const uint32_t last = region->end.row;
     const uint32_t want = window->want;
     const uint32_t amount = region->is_visual ? count : 1U;
+    bk_vim_place start = {.row = first};
+    // An area of lines starts in the first column, and a motion where it was or where it went.
+    if (region->kind != BK_VIM_LINES || !region->is_visual) start.column = region->start.column;
+    if (region->kind == BK_VIM_BLOCK) {
+        start.column = bk_vim_column_byte(window, first, region->left, false);
+    }
     BK_ASSERT(amount > 0);
     if (region->kind == BK_VIM_BLOCK) {
         if (!bk_vim_shift_block(window, region, is_left, amount)) return false;
@@ -527,6 +553,7 @@ static bool operators_shift(
         window->cursor = bk_vim_line_start(window, first) + bk_vim_line_column(window, first, want);
         bk_vim_old_column(window, region);
     }
+    operators_shift_marks(window, start, last);
     if (last - first + 1U > window->vim->options.report) {
         bk_vim_say_count(window, last - first + 1U,
             is_left ? BK_VIM_TEXT(" lines <ed 1 time") : BK_VIM_TEXT(" lines >ed 1 time"));

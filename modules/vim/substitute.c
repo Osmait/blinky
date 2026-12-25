@@ -6,6 +6,7 @@
 #include "vim/events.h"
 #include "vim/ex.h"
 #include "vim/ex_parts.h"
+#include "vim/jumps.h"
 #include "vim/kept.h"
 #include "vim/key.h"
 #include "vim/letters.h"
@@ -301,10 +302,22 @@ static uint32_t substitute_last(const bk_vim_edits *edits) {
     return place;
 }
 
+/// `'[` and `']`: the first line and the last one of where it looked, as they are now.
+static void substitute_marks(const bk_vim_window *window, uint32_t first, uint32_t after) {
+    const uint32_t size = bk_vim_size(window);
+    BK_ASSERT(first <= size);
+    const uint32_t end = after < size - first ? size - after : first;
+    BK_ASSERT(end <= size);
+    bk_vim_change_marks(window, bk_vim_line_start(window, bk_vim_place_of(window, first).row),
+        bk_vim_line_start(window, bk_vim_place_of(window, end).row));
+}
+
 /// Changes, or only counts, all the matches.
 static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const substitute_how *how,
     bk_vim_text replacement) {
     const uint32_t used = window->vim->scratch.used;
+    const uint32_t first = walk->from;
+    const uint32_t after = bk_vim_size(window) - walk->limit;
     bk_vim_edits edits = bk_vim_edits_open(window);
     bk_vim_match match = {0};
     uint32_t count = 0;
@@ -329,11 +342,14 @@ static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const s
         return false;
     }
     if (how->only_counts) {
+        substitute_marks(window, first, after);
         substitute_say(window, count, lines, true);
         return true;
     }
     const uint32_t last = substitute_last(&edits);
+    bk_vim_jump_add(window, window->cursor);
     if (!bk_vim_edits_apply(window, &edits)) return false;
+    substitute_marks(window, first, after);
     // The places may have filled it, and the message needs some.
     bk_vim_scratch_return(&window->vim->scratch, used);
     bk_vim_ex_go(window, bk_vim_place_of(window, last).row);
@@ -468,6 +484,7 @@ void bk_vim_confirm_end(bk_vim_window *window) {
     if (confirm->done > 0) {
         const uint32_t last = confirm->last < size ? confirm->last : size;
         window->cursor = bk_vim_line_start(window, bk_vim_place_of(window, last).row);
+        substitute_marks(window, confirm->first, confirm->after);
     }
     window->wants_again = true;
     bk_vim_change_end(window);
@@ -499,6 +516,7 @@ static bool substitute_open(bk_vim_window *window, substitute_walk *walk, const 
     const substitute_parts *parts) {
     bk_vim_confirm *confirm = &window->confirm;
     bk_vim_match match = {0};
+    const uint32_t first = walk->from;
     BK_ASSERT(how->asks);
     if (!substitute_next(window, walk, &match)) {
         if (walk->is_slow) return bk_vim_match_slow(window) || bk_vim_ex_in_global(window);
@@ -516,6 +534,8 @@ static bool substitute_open(bk_vim_window *window, substitute_walk *walk, const 
     confirm->done = 0;
     confirm->last = match.start;
     confirm->origin = window->cursor;
+    confirm->first = first;
+    bk_vim_jump_add(window, window->cursor);
     confirm->match_case = how->letters;
     confirm->is_global = how->is_global;
     bk_vim_change_begin(window);
@@ -614,6 +634,20 @@ static uint32_t substitute_line(bk_vim_window *window, uint32_t start, const sub
     return edits->count - before;
 }
 
+/// How many line breaks the edits write, from one on.
+static uint32_t substitute_breaks(const bk_vim_edits *edits, uint32_t index) {
+    uint32_t breaks = 0;
+    BK_ASSERT(index < edits->count);
+    for (; index < edits->count; index += 1) {
+        const blk_edit *edit = &edits->all[index];
+        const bk_vim_text text = {.bytes = edit->text, .size = (uint32_t)edit->text_bytes};
+        uint32_t at = bk_vim_text_find(text, 0, '\n');
+        for (; at < text.size; at = bk_vim_text_find(text, at + 1U, '\n')) breaks += 1;
+    }
+    BK_ASSERT(breaks < BK_VIM_NOWHERE);
+    return breaks;
+}
+
 /// The next lines of a `:g`.
 static bool substitute_each(bk_vim_window *window, bk_vim_frame *frame, const substitute_how *how,
     bk_vim_text replacement) {
@@ -642,6 +676,12 @@ static bool substitute_each(bk_vim_window *window, bk_vim_frame *frame, const su
     frame->line_at = next; // The edits move the lines that are left.
     if (!bk_vim_edits_apply(window, &edits)) return false;
     if (edits.count > 0) window->wants_again = true;
+    if (count > 0) {
+        const uint32_t row = bk_vim_place_of(window, last).row;
+        const uint32_t breaks = substitute_breaks(&edits, edits.count - count);
+        const uint32_t start = bk_vim_line_start(window, row > breaks ? row - breaks : 0U);
+        bk_vim_change_marks(window, start, bk_vim_line_start(window, row));
+    }
     bk_vim_scratch_return(&window->vim->scratch, used); // For the message.
     window->cursor = last;
     if (count > 0) bk_vim_ex_go(window, bk_vim_place_of(window, last).row);

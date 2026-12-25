@@ -5,6 +5,7 @@
 #include "base/memory.h"
 
 #include "vim/edits.h"
+#include "vim/ex_parts.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/scratch.h"
@@ -58,7 +59,7 @@ void bk_vim_jumps_restore(bk_vim_window *window) {
     window->jump_at = before->at < window->jumps_count ? before->at : window->jumps_count;
 }
 
-void bk_vim_jump_add(bk_vim_window *window, uint32_t place) {
+static void jumps_add(bk_vim_window *window, uint32_t place) {
     const uint32_t row = bk_vim_place_of(window, place).row;
     BK_ASSERT(window->jumps_count <= BK_VIM_JUMPS_MAX);
     jumps_keep(window);
@@ -82,6 +83,13 @@ void bk_vim_jump_add(bk_vim_window *window, uint32_t place) {
     BK_ASSERT(window->jumps_count <= BK_VIM_JUMPS_MAX);
 }
 
+void bk_vim_jump_add(bk_vim_window *window, uint32_t place) {
+    BK_ASSERT(place <= bk_vim_size(window));
+    BK_ASSERT(window->buffer != NULL);
+    // A `:g` adds the place where it starts, and nothing of what it does adds another one.
+    if (!bk_vim_ex_in_global(window)) jumps_add(window, place);
+}
+
 bool bk_vim_jump_go(bk_vim_window *window, uint32_t count, bool is_back) {
     BK_ASSERT(count > 0);
     BK_ASSERT(window->jump_at <= window->jumps_count);
@@ -89,7 +97,7 @@ bool bk_vim_jump_go(bk_vim_window *window, uint32_t count, bool is_back) {
     if (is_back) {
         // The place where it goes back from can be reached with CTRL-I.
         if (window->jump_at == window->jumps_count) {
-            bk_vim_jump_add(window, window->cursor);
+            jumps_add(window, window->cursor);
             if (window->jumps_count == 0) return false;
             window->jump_at = window->jumps_count - 1U;
         }

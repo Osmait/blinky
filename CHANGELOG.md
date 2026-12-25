@@ -597,6 +597,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   left letters of other registers in it.
 - What `<Plug>(surround-add)` of Vim surrounds is of its window, and goes with the text while the last letter is not there.
   An edit of the app meanwhile ended the app, or put the pair around other letters.
+- In Vim, `''` goes back after `:s` and `:g`. CTRL-H is the same as Backspace in Normal mode, and goes to the line
+  before. Delete after a count takes its last digit away. And `'[` and `']` are set by `:s`, by the shifts and by an
+  insert, and end where Vim has them after `~`, `gu` and `gU`.
 
 ## 0.8: language servers
 
