@@ -27,6 +27,7 @@ typedef struct substitute_parts {
     bk_vim_text replacement;
     bk_vim_text flags;
     bk_vim_text count;
+    bool is_again; // The pattern is one of before, so `n` still looks for its own.
 } substitute_parts;
 
 typedef struct substitute_how {
@@ -137,7 +138,10 @@ static bool substitute_read(
         return parts->pattern.size > 0 || substitute_none_before(window);
     }
     if (!search->has_sub) return substitute_none_before(window);
-    const bool is_last = command->id == BK_VIM_EX_SAME_TEXT;
+    // `:~` and the flag `r` say that it is the last one that was looked for.
+    const bool is_last = command->id == BK_VIM_EX_SAME_TEXT ||
+                         bk_vim_text_find(argument, 0, 'r') < argument.size;
+    parts->is_again = true;
     parts->pattern = bk_vim_kept_text(is_last ? &search->pattern : &search->sub_pattern);
     parts->replacement = bk_vim_kept_text(&search->sub_replacement);
     bk_vim_text rest = bk_vim_text_trim(argument);
@@ -578,7 +582,7 @@ static bool substitute_keep(bk_vim_window *window, const substitute_parts *parts
     const bool is_kept = bk_vim_kept_set(&search->sub_pattern, parts->pattern) &&
                          bk_vim_kept_set(&search->sub_replacement, parts->replacement) &&
                          bk_vim_kept_set(&search->sub_flags, parts->flags) &&
-                         bk_vim_search_keep(window, parts->pattern, true);
+                         (parts->is_again || bk_vim_search_keep(window, parts->pattern, true));
     if (!is_kept) window->vim->scratch.is_full = true;
     if (is_kept) search->has_sub = true;
     return is_kept;

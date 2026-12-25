@@ -83,6 +83,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   line.
 - In Vim, `\_s`, `\_.` and the other classes with a line break take the end of the last line, as `\n` does, and `[^a\n]`
   does not take a line break.
+- In Vim, `&`, `:&&` and `:s` alone do not change what `n` looks for, and `:&r` takes the pattern of the last search.
 - In Vim, `:&` after a `:g` looks for the pattern of the `:g`, and `''` after a jump that did not move is still the place of
   before. `[`, `]`, `.` and `<` are where Vim has them after CTRL-A, `:t`, `p` with a count, `~` and `V`, `gv` after `D` or
   `Y` of an area has its mode, and `j` after `:>` keeps its column.

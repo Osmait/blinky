@@ -1342,6 +1342,27 @@ static void a_shift_by_name_keeps_the_column(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `n` after `&` looks for what it did before, and the flag `r` takes that pattern.
+static void a_substitution_again_leaves_the_last_search(void) {
+    static const typed_case cases[] = {
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>:&&<CR>nix<Esc>", "x o b\nxo a b", 6},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>&nix<Esc>", "x o b\nxo a b", 6},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>&:s//z/<CR>", "x z b\no a b", 0},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>:&&<CR>:s//z/<CR>", "x z b\no a b", 0},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>:%&&<CR>g&", "x x b\nx x b", 6},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>:s<CR>nix<Esc>", "x o b\nxo a b", 6},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>:&r<CR>nix<Esc>", "x x b\nxo a b", 6},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>:g/b/&&<CR>nix<Esc>", "x o x\nxo a x", 6},
+        {"a o b\no a b", ":s/a/x/<CR>?b<CR>&nix<Esc>", "x o xb\no x b", 4},
+        {"o a o", ":s/a/x/<CR>/o<CR>u&i<C-r>/<Esc>", "oo x o", 0},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>:&r<CR>:&&<CR>", "x x b\no a b", 0},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>:s r<CR>", "x x b\no a b", 0},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>:&&r<CR>", "x x b\no a b", 0},
+        {"a o b\no a b", ":s/a/x/<CR>/o<CR>:g/b/&r<CR>nix<Esc>", "x o x\nxo a x", 6},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1380,6 +1401,7 @@ int main(void) {
         TEST_CASE(a_put_leaves_the_lines_and_the_marks_of_vim),
         TEST_CASE(the_dot_after_a_normal_ends_its_insert),
         TEST_CASE(an_empty_line_fills_its_register), TEST_CASE(a_hash_finds_a_question_mark),
-        TEST_CASE(a_shift_by_name_keeps_the_column)};
+        TEST_CASE(a_shift_by_name_keeps_the_column),
+        TEST_CASE(a_substitution_again_leaves_the_last_search)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
