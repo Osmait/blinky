@@ -19,6 +19,9 @@ typedef enum bk_vim_case {
 /// Makes a pattern ready. False if it makes no sense, and the message says why.
 bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters);
 
+/// The same, without a word if it makes no sense.
+bool bk_vim_match_try(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters);
+
 typedef enum bk_vim_found {
     BK_VIM_FOUND_NONE,
     BK_VIM_FOUND_ONE,
@@ -30,6 +33,16 @@ bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_matc
 
 /// Says that the pattern takes too long. Always false.
 bool bk_vim_match_slow(bk_vim_window *window);
+
+/// Where a look for all the matches of a row may start, if the ones that end up to a place of it do
+/// not matter: the start of the row, or how far the last one came.
+uint32_t bk_vim_looked_from(const bk_vim_window *window, uint32_t row, uint32_t place);
+
+/// Keeps how far it came: a place where a match of the row ended, or its start.
+void bk_vim_looked_keep(bk_vim_window *window, uint32_t row, uint32_t from);
+
+/// `bk_vim_match_next` for who asks again and again: it does not try twice what takes too long.
+bk_vim_found bk_vim_looked_next(bk_vim_window *window, uint32_t from, bk_vim_match *match);
 
 /// Where to look for another match after one that took nothing.
 uint32_t bk_vim_match_step(const bk_vim_window *window, uint32_t place);

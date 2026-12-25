@@ -5,6 +5,7 @@
 #include "base/memory.h"
 
 #include "blinky.h"
+#include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/kept.h"
 #include "vim/letters.h"
@@ -18,14 +19,6 @@
 #include <stdint.h>
 
 #define TOO_LARGE BK_VIM_TEXT("E363: Pattern uses too much memory: ")
-
-static bool matches_refuse(bk_vim_window *window, bk_vim_text error, bk_vim_text pattern) {
-    BK_ASSERT(error.size > 0);
-    BK_ASSERT(window->vim != NULL);
-    const bool wants_it = error.bytes[error.size - 1U] == ' ';
-    bk_vim_fail(window, error, wants_it ? pattern : (bk_vim_text){0});
-    return false;
-}
 
 /// A pattern of JavaScript as it is, for `'pcre'`.
 static bk_vim_pattern matches_plain(bk_vim_text source, const bk_vim_pattern_how *how) {
@@ -66,19 +59,22 @@ static bool matches_is_ready(const bk_vim_search *search, bk_vim_text pattern, u
     return bk_vim_text_is(ready, pattern) && bk_vim_text_find(pattern, 0, '~') == pattern.size;
 }
 
-bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters) {
+/// Makes a pattern ready. If not, `error` says why, or it is empty if there was no room.
+static bool matches_prepare(
+    bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters, bk_vim_text *error) {
     struct blk_vim *vim = window->vim;
     bk_vim_search *search = &vim->search;
     bk_vim_pattern_how how = {.keywords = &window->buffer->options.keywords};
     const uint32_t flags = matches_flags(vim, letters, &how);
     BK_ASSERT(search->compiled != NULL);
-    if (pattern.size > BK_VIM_LINE_BYTES) return matches_refuse(window, TOO_LARGE, pattern);
+    *error = TOO_LARGE;
+    if (pattern.size > BK_VIM_LINE_BYTES) return false;
     if (matches_is_ready(search, pattern, flags, how.keywords)) return true;
     const bk_vim_pattern read = vim->options.is_javascript
                                     ? matches_plain(pattern, &how)
                                     : bk_vim_pattern_read(&vim->scratch, pattern, &how);
-    if (vim->scratch.is_full) return false;
-    if (read.error.size > 0) return matches_refuse(window, read.error, pattern);
+    *error = read.error;
+    if (vim->scratch.is_full || read.error.size > 0) return false;
     search->is_compiled = false;
     const uint32_t modes = BLK_PATTERN_LINES | (read.ignores_case ? BLK_PATTERN_IGNORES_CASE : 0U);
     blk_result set = blk_pattern_set(
@@ -86,11 +82,11 @@ bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case le
     if (set == BLK_INVALID && vim->options.is_javascript) {
         set = blk_pattern_set(search->compiled, read.source.bytes, read.source.size, modes);
     }
-    if (set == BLK_LIMIT_REACHED) return matches_refuse(window, TOO_LARGE, pattern);
-    if (set != BLK_OK) {
-        return matches_refuse(window, BK_VIM_TEXT("E383: Invalid search string: "), pattern);
-    }
+    *error = set == BLK_LIMIT_REACHED ? TOO_LARGE : BK_VIM_TEXT("E383: Invalid search string: ");
+    if (set != BLK_OK) return false;
     search->is_compiled = true;
+    search->compiled_number += 1;
+    if (search->compiled_number == 0) search->compiled_number = 1; // Zero is no one.
     search->compiled_flags = flags;
     search->compiled_keywords = *how.keywords;
     search->compiled_groups = read.groups;
@@ -98,6 +94,23 @@ bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case le
     if (pattern.size > 0) bk_memory_copy(search->compiled_key, pattern.bytes, pattern.size);
     BK_ASSERT(search->compiled_size <= BK_VIM_LINE_BYTES);
     return true;
+}
+
+bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters) {
+    bk_vim_text error = {0};
+    BK_ASSERT(window->vim != NULL);
+    if (matches_prepare(window, pattern, letters, &error)) return true;
+    if (window->vim->scratch.is_full) return false;
+    BK_ASSERT(error.size > 0);
+    const bool wants_it = error.bytes[error.size - 1U] == ' ';
+    bk_vim_fail(window, error, wants_it ? pattern : (bk_vim_text){0});
+    return false;
+}
+
+bool bk_vim_match_try(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters) {
+    bk_vim_text error = {0};
+    BK_ASSERT(window->vim != NULL);
+    return matches_prepare(window, pattern, letters, &error);
 }
 
 bool bk_vim_match_slow(bk_vim_window *window) {
@@ -136,6 +149,57 @@ bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_matc
     }
     if (match->end < match->start) match->end = match->start;
     return BK_VIM_FOUND_ONE;
+}
+
+/// Whether what a window keeps is of the text and of the pattern of now.
+static bool matches_looked_now(const bk_vim_window *window) {
+    const bk_vim_looked *looked = &window->looked;
+    BK_ASSERT(window->vim->search.is_compiled);
+    BK_ASSERT(window->vim->search.compiled_number != 0);
+    return looked->pattern == window->vim->search.compiled_number &&
+           looked->version == bk_vim_version(window);
+}
+
+/// What a window keeps, empty if it was of another text or of another pattern.
+static bk_vim_looked *matches_looked(bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    if (!matches_looked_now(window)) {
+        window->looked = (bk_vim_looked){.version = bk_vim_version(window),
+            .pattern = window->vim->search.compiled_number,
+            .slow = BK_VIM_NOWHERE};
+    }
+    BK_ASSERT(window->looked.line <= window->looked.from);
+    return &window->looked;
+}
+
+uint32_t bk_vim_looked_from(const bk_vim_window *window, uint32_t row, uint32_t place) {
+    const uint32_t line = bk_vim_line_start(window, row);
+    const bk_vim_looked *looked = &window->looked;
+    BK_ASSERT(line <= place);
+    const bool is_of_line = matches_looked_now(window) && looked->line == line;
+    if (!is_of_line || looked->from > place) return line;
+    BK_ASSERT(looked->from >= line);
+    return looked->from;
+}
+
+void bk_vim_looked_keep(bk_vim_window *window, uint32_t row, uint32_t from) {
+    bk_vim_looked *looked = matches_looked(window);
+    const uint32_t line = bk_vim_line_start(window, row);
+    BK_ASSERT(from >= line);
+    // After its end another row starts, which goes from its own start.
+    if (from > line && from >= bk_vim_line_end(window, row)) return;
+    looked->line = line;
+    looked->from = from;
+}
+
+bk_vim_found bk_vim_looked_next(bk_vim_window *window, uint32_t from, bk_vim_match *match) {
+    bk_vim_looked *looked = matches_looked(window);
+    BK_ASSERT(from <= bk_vim_size(window));
+    if (looked->slow == from) return BK_VIM_FOUND_SLOW;
+    const bk_vim_found found = bk_vim_match_next(window, from, match);
+    if (found == BK_VIM_FOUND_SLOW) looked->slow = from;
+    BK_ASSERT(found == BK_VIM_FOUND_SLOW || looked->slow != from);
+    return found;
 }
 
 uint32_t bk_vim_match_step(const bk_vim_window *window, uint32_t place) {

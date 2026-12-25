@@ -378,6 +378,16 @@ typedef struct bk_vim_confirm {
     bk_vim_kept replacement;
 } bk_vim_confirm;
 
+/// How far somebody looked in a line, match by match. With a long line, the next look starts there
+/// and not at the start of the line.
+typedef struct bk_vim_looked {
+    uint64_t version; // Of the document then.
+    uint32_t pattern; // `compiled_number` then. Zero is no one.
+    uint32_t line;    // Where the line starts.
+    uint32_t from;    // Where the next match is looked for, after the ones before.
+    uint32_t slow;    // The pattern takes too long from here on, or BK_VIM_NOWHERE.
+} bk_vim_looked;
+
 typedef struct bk_vim_window {
     struct blk_vim *vim;
     bk_vim_buffer *buffer; // NULL if the place is free.
@@ -398,6 +408,7 @@ typedef struct bk_vim_window {
     bk_vim_command_line line;
     bk_vim_mode line_mode; // The one to go back to.
     bk_vim_confirm confirm;
+    bk_vim_looked looked;
     bk_vim_mark jumps[BK_VIM_JUMPS_MAX];
     uint32_t jumps_count;
     uint32_t jump_at;
@@ -536,6 +547,7 @@ typedef struct bk_vim_search {
     bk_vim_keywords compiled_keywords;
     bk_vim_pattern_groups compiled_groups;
     bool is_compiled;
+    uint32_t compiled_number; // Another one for each pattern.
     uint32_t typing_start;
     uint32_t typing_end;
     bool is_forward;

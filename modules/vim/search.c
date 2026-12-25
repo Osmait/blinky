@@ -426,12 +426,13 @@ uint32_t bk_vim_search_matches(bk_vim_window *window, const bk_vim_matches_asked
     uint32_t count = 0;
     BK_ASSERT(asked->start <= asked->end);
     if (asked->start > size || !search_shown(window, &pattern)) return 0;
-    if (!bk_vim_match_set(window, pattern, BK_VIM_CASE_USUAL)) return 0;
+    if (!bk_vim_match_try(window, pattern, BK_VIM_CASE_USUAL)) return 0;
     const uint32_t row = bk_vim_place_of(window, (uint32_t)asked->start).row;
-    uint32_t from = bk_vim_line_start(window, row);
+    uint32_t from = bk_vim_looked_from(window, row, (uint32_t)asked->start);
+    uint32_t before = from; // The matches up to here are not the ones that are asked.
     bk_vim_match match = {0};
     while (
-        bk_vim_match_next(window, from, &match) == BK_VIM_FOUND_ONE && match.start < asked->end) {
+        bk_vim_looked_next(window, from, &match) == BK_VIM_FOUND_ONE && match.start < asked->end) {
         const bool is_empty = match.start == match.end;
         if (match.end > asked->start || (is_empty && match.start >= asked->start)) {
             const uint32_t place = search->is_typing ? search->typing_start : window->cursor;
@@ -445,7 +446,9 @@ uint32_t bk_vim_search_matches(bk_vim_window *window, const bk_vim_matches_asked
         }
         if (is_empty && match.start >= size) break;
         from = is_empty ? bk_vim_match_step(window, match.start) : match.end;
+        if (from <= asked->start) before = from;
     }
+    bk_vim_looked_keep(window, row, before);
     BK_ASSERT(match.start <= match.end || count == 0);
     return count;
 }

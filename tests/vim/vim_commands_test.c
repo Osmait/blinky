@@ -504,6 +504,90 @@ static void marks_come_back_with_the_undo_of_m(void) {
     CHECK_ROWS(rows);
 }
 
+/// Asks for the matches of many parts of a text, forward and back. The slow model is all of them,
+/// and the ones that touch the part.
+static void check_parts(vim_world *world, uint64_t size) {
+    static blk_vim_match all[2000];
+    static blk_vim_match part[2000];
+    const uint32_t count = blk_vim_matches(world->vim, world->window, 0, size + 1U, all, 2000);
+    TEST_CHECK(count > 10 && count <= 2000);
+    uint32_t seed = 7;
+    for (uint32_t round = 0; round < 400; round += 1) {
+        seed = (seed * 1103515245U) + 12345U;
+        const uint64_t start = (seed >> 8U) % size;
+        const uint64_t end = start + ((seed >> 4U) % 60U);
+        const uint32_t found = blk_vim_matches(world->vim, world->window, start, end, part, 2000);
+        uint32_t next = 0;
+        for (uint32_t index = 0; index < count; index += 1) {
+            const blk_vim_match *match = &all[index];
+            const bool is_empty = match->start == match->end;
+            if (match->start >= end) break;
+            if (match->end <= start && !(is_empty && match->start >= start)) continue;
+            TEST_CHECK(next < found);
+            TEST_CHECK(part[next].start == match->start);
+            TEST_CHECK(part[next].end == match->end);
+            TEST_CHECK(part[next].is_current == match->is_current);
+            next += 1;
+        }
+        TEST_CHECK(next == found);
+        if (round % 40U != 39U) continue;
+        TEST_CHECK(vim_world_keys(world, "n") == BLK_OK); // Now another one is the current one.
+        TEST_CHECK(blk_vim_matches(world->vim, world->window, 0, size + 1U, all, 2000) == count);
+    }
+}
+
+/// A frame starts from what the one before found, and it says the same as one that starts again.
+static void a_part_has_the_matches_of_the_whole(void) {
+    static const char *const patterns[] = {
+        "one", "o*", "\\<\\w", "ne\\n\\?", "e \\zs\\w", "\\(one \\)\\@<=o", "$", "x*$"};
+    static char text[4000];
+    uint32_t size = 0;
+    for (uint32_t index = 0; index < 400; index += 1) { // Two long lines, and some short ones.
+        const char *word = index == 180 || index > 390 ? "one\n" : index % 3U == 0 ? "wo " : "one ";
+        while (*word != 0) {
+            text[size] = *word;
+            word += 1;
+            size += 1;
+        }
+    }
+    for (uint32_t index = 0; index < sizeof(patterns) / sizeof(patterns[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_command(&world, "set hlsearch") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, "/") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, patterns[index]) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, "<CR>") == BLK_OK);
+        check_parts(&world, size);
+        // Another text of the same size, and then another pattern.
+        TEST_CHECK(vim_world_keys(&world, "ggxp") == BLK_OK);
+        check_parts(&world, size);
+        TEST_CHECK(vim_world_keys(&world, "/ <CR>") == BLK_OK);
+        check_parts(&world, size);
+        vim_world_close(&world);
+    }
+}
+
+/// An app that draws again when there are events would never rest.
+static void a_look_at_the_matches_says_nothing(void) {
+    static char text[12001];
+    for (uint32_t index = 0; index < 12000; index += 1) text[index] = index % 5U == 4U ? ' ' : 'w';
+    static const char *const typed[] = {"/w.*z", "/\\(", "/[a", "/w\\{2", "?\\)"};
+    for (uint32_t index = 0; index < sizeof(typed) / sizeof(typed[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_command(&world, "set hlsearch incsearch") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, typed[index]) == BLK_OK);
+        blk_vim_event event = {.size = sizeof(event)};
+        while (blk_vim_event_next(world.vim, &event) == BLK_OK) TEST_CHECK(event.kind != 0);
+        for (uint32_t frame = 0; frame < 3; frame += 1) {
+            blk_vim_match match;
+            TEST_CHECK(blk_vim_matches(world.vim, world.window, 9000, 9100, &match, 1) == 0);
+            TEST_CHECK(blk_vim_event_next(world.vim, &event) == BLK_NOTHING_TO_DO);
+        }
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -512,6 +596,8 @@ int main(void) {
         TEST_CASE(a_pattern_that_takes_too_long_changes_nothing),
         TEST_CASE(sort_takes_out_only_whole_lines), TEST_CASE(a_search_goes_on_with_its_offset),
         TEST_CASE(an_offset_may_be_in_lines), TEST_CASE(an_offset_stays_for_the_next_searches),
-        TEST_CASE(marks_go_with_the_lines_of_m), TEST_CASE(marks_come_back_with_the_undo_of_m)};
+        TEST_CASE(marks_go_with_the_lines_of_m), TEST_CASE(marks_come_back_with_the_undo_of_m),
+        TEST_CASE(a_part_has_the_matches_of_the_whole),
+        TEST_CASE(a_look_at_the_matches_says_nothing)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
