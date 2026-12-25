@@ -15,6 +15,14 @@
 #include <stdint.h>
 
 #define REPEATS_MAX 1000U
+
+// The last line has a line break too, although the text ends there. It is only one: nothing that
+// takes letters comes after it. The three are as long, so that one is written over another.
+#define BREAK_OR_END BK_VIM_TEXT("(?:\\n|(?![^]))")
+#define BREAK_ONLY BK_VIM_TEXT("(?:\\n|(?!)[^])")
+#define BREAK_LOOKED_AT                                                                            \
+    BK_VIM_TEXT("(?:(?![^])|\\n)") // As the first one, in what is only looked at.
+
 #define BAD_SEARCH BK_VIM_TEXT("E383: Invalid search string: ")
 
 bool bk_vim_reading_fail(bk_vim_reading *read, bk_vim_text error) {
@@ -122,6 +130,35 @@ static void patterns_insert(bk_vim_reading *read, uint32_t at, bk_vim_text text)
     bk_memory_copy(read->out.bytes + at, text.bytes, text.size);
 }
 
+/// Writes over each line break that may be the end of the text, from a place to another one.
+static void patterns_breaks(bk_vim_reading *read, uint32_t first, uint32_t last, bk_vim_text as) {
+    const bk_vim_text from = BREAK_OR_END;
+    BK_ASSERT(as.size == from.size);
+    BK_ASSERT(last <= read->out.size || read->out.scratch->is_full);
+    if (read->out.scratch->is_full) return;
+    const bk_vim_text written = bk_vim_build_text(&read->out);
+    for (uint32_t at = first; at + from.size <= last;) {
+        if (bk_vim_text_starts(bk_vim_text_part(written, at, last), from)) {
+            bk_memory_copy(read->out.bytes + at, as.bytes, as.size);
+            at += as.size;
+        } else {
+            at += 1;
+        }
+    }
+}
+
+/// The last atom is whole, for what comes now is no `*` nor the ones like it. If it takes letters,
+/// the line breaks before it are not the end of the text.
+static void patterns_settle(bk_vim_reading *read) {
+    bk_vim_level *level = &read->levels[read->depth];
+    const bool is_place = read->atom == BK_VIM_ATOM_NONE || read->atom == BK_VIM_ATOM_PLACE;
+    BK_ASSERT(level->part <= read->out.size || read->out.scratch->is_full);
+    if (is_place || read->atom_may_be_none) return;
+    BK_ASSERT(read->atom_first >= level->part);
+    patterns_breaks(read, level->part, read->atom_first, BREAK_ONLY);
+    level->takes_some = true;
+}
+
 /// Something that is an atom by itself.
 static bool patterns_atom(bk_vim_reading *read, bk_vim_text text, bk_vim_atom atom) {
     BK_ASSERT(text.size > 0);
@@ -151,16 +188,18 @@ static bool patterns_open(bk_vim_reading *read, bool is_group) {
         return bk_vim_reading_fail(read, BK_VIM_TEXT("E363: Pattern uses too much memory: "));
     }
     read->depth += 1;
-    read->levels[read->depth].group = read->out.size;
+    bk_vim_level *level = &read->levels[read->depth];
+    *level = (bk_vim_level){.group = read->out.size, .groups_before = read->groups};
     if (is_group) {
         read->groups += 1;
         read->groups_vim += 1;
         if (read->groups_vim > 9U)
             return bk_vim_reading_fail(read, BK_VIM_TEXT("E51: Too many \\("));
         read->found.all[read->groups_vim] = (uint8_t)read->groups;
+        level->number = read->groups_vim;
     }
     bk_vim_build_add(&read->out, is_group ? BK_VIM_TEXT("(") : BK_VIM_TEXT("(?:"));
-    read->levels[read->depth].part = read->out.size;
+    level->part = read->out.size;
     read->atom = BK_VIM_ATOM_NONE;
     read->at_start = true;
     read->at_break = false;
@@ -170,8 +209,12 @@ static bool patterns_open(bk_vim_reading *read, bool is_group) {
 static bool patterns_close(bk_vim_reading *read) {
     BK_ASSERT(read->depth < BK_VIM_PATTERN_DEPTH);
     if (read->depth == 0) return bk_vim_reading_fail(read, BK_VIM_TEXT("E55: Unmatched \\)"));
-    const uint32_t first = read->levels[read->depth].group;
+    const bk_vim_level *level = &read->levels[read->depth];
+    const uint32_t first = level->group;
     read->depth -= 1;
+    read->atom_may_be_none = level->may_take_none || !level->takes_some;
+    read->atom_groups = read->groups - level->groups_before;
+    if (read->atom_may_be_none) read->groups_none |= 1U << level->number;
     bk_vim_build_add(&read->out, BK_VIM_TEXT(")"));
     read->atom_first = first;
     read->atom = BK_VIM_ATOM_LETTERS;
@@ -191,7 +234,9 @@ static bool patterns_branch(bk_vim_reading *read, bool is_and) {
         bk_vim_build_add(&read->out, BK_VIM_TEXT(")"));
     } else {
         bk_vim_build_add(&read->out, BK_VIM_TEXT("|"));
+        level->may_take_none = level->may_take_none || !level->takes_some;
     }
+    level->takes_some = false;
     level->part = read->out.size;
     read->atom = BK_VIM_ATOM_NONE;
     read->at_start = true;
@@ -236,6 +281,43 @@ static bool patterns_brace(bk_vim_reading *read, patterns_times *times) {
            (times->most <= REPEATS_MAX || times->most == BK_VIM_NOWHERE);
 }
 
+/// How long an atom may be to be written twice. Each group around it does it again.
+#define TWICE_BYTES_MAX 256U
+
+/// Only the last turn of an atom may take the end of the text as a line break. The ones that have
+/// to be before it are written apart: `\n\{3,}` is two line breaks, and then one or more. An atom
+/// with groups inside is not written twice, so in it the end of the text counts for nothing.
+static void patterns_repeat_breaks(bk_vim_reading *read, patterns_times *times) {
+    bk_vim_build *out = &read->out;
+    const uint32_t first = read->atom_first;
+    BK_ASSERT(times->least > 1);
+    BK_ASSERT(first <= out->size || out->scratch->is_full);
+    if (out->scratch->is_full) return;
+    const bk_vim_text atom = bk_vim_text_part(bk_vim_build_text(out), first, out->size);
+    uint32_t at = 0;
+    while (at < atom.size &&
+           !bk_vim_text_starts(bk_vim_text_part(atom, at, atom.size), BREAK_OR_END)) {
+        at += 1;
+    }
+    if (at == atom.size) return; // It has none.
+    const bool is_group = atom.size > 1U && atom.bytes[0] == '(' && atom.bytes[1] != '?';
+    if (atom.size > TWICE_BYTES_MAX || read->atom_groups > (is_group ? 1U : 0U)) {
+        patterns_breaks(read, first, out->size, BREAK_ONLY);
+        return;
+    }
+    bk_vim_build before = bk_vim_build_open(out->scratch);
+    if (is_group) bk_vim_build_add(&before, BK_VIM_TEXT("(?:"));
+    bk_vim_build_add(&before, bk_vim_text_part(atom, is_group ? 1U : 0U, atom.size));
+    bk_vim_build_letter(&before, '{');
+    bk_vim_build_number(&before, times->least - 1U, 10);
+    bk_vim_build_letter(&before, '}');
+    if (out->scratch->is_full) return;
+    patterns_insert(read, first, bk_vim_build_text(&before));
+    patterns_breaks(read, first, first + before.size, BREAK_ONLY);
+    if (times->most != BK_VIM_NOWHERE) times->most -= times->least - 1U;
+    times->least = 1;
+}
+
 /// `*` and the others, after an atom.
 static bool patterns_repeat(bk_vim_reading *read, uint32_t sign) {
     patterns_times times = {.most = BK_VIM_NOWHERE};
@@ -251,6 +333,8 @@ static bool patterns_repeat(bk_vim_reading *read, uint32_t sign) {
     }
     if (sign == '+') times.least = 1;
     if (sign == '=' || sign == '?') times.most = 1;
+    if (times.least > 1 && !read->atom_may_be_none) patterns_repeat_breaks(read, &times);
+    if (times.least == 0) read->atom_may_be_none = true;
     bk_vim_build *out = &read->out;
     bk_vim_build_letter(out, '{');
     bk_vim_build_number(out, times.least, 10);
@@ -279,6 +363,7 @@ static bool patterns_look(bk_vim_reading *read) {
     for (uint32_t index = 0; index < sizeof(looks) / sizeof(looks[0]); index += 1) {
         if (!bk_vim_text_starts(rest, looks[index].sign)) continue;
         read->at += looks[index].sign.size;
+        patterns_breaks(read, read->atom_first, read->out.size, BREAK_LOOKED_AT);
         patterns_insert(read, read->atom_first, looks[index].start);
         bk_vim_build_letter(&read->out, ')');
         read->atom = BK_VIM_ATOM_PLACE;
@@ -397,6 +482,7 @@ static bool patterns_reference(bk_vim_reading *read, uint32_t digit) {
     bk_vim_build_number(&read->out, read->found.all[group], 10);
     (void)patterns_atom(read, BK_VIM_TEXT(")"), BK_VIM_ATOM_LETTERS);
     read->atom_first = first;
+    read->atom_may_be_none = (read->groups_none & (1U << group)) != 0;
     return true;
 }
 
@@ -422,8 +508,7 @@ static bool patterns_escape(bk_vim_reading *read, uint32_t letter) {
     if (bk_vim_reading_class(read, letter, false)) return true;
     switch (letter) {
     case 'n':
-        // The last line has one too, although the text ends there.
-        (void)patterns_atom(read, BK_VIM_TEXT("(?:\\n|(?![^]))"), BK_VIM_ATOM_LETTERS);
+        (void)patterns_atom(read, BREAK_OR_END, BK_VIM_ATOM_LETTERS);
         read->at_break = true;
         return true;
     case 't':
@@ -434,9 +519,6 @@ static bool patterns_escape(bk_vim_reading *read, uint32_t letter) {
         return patterns_letter(read, '\r');
     case 'b':
         return patterns_letter(read, 0x08);
-    case 'c':
-    case 'C':
-        return true; // It is already known, for the whole pattern.
     case 'z':
         return patterns_cut(read);
     case '_':
@@ -448,11 +530,28 @@ static bool patterns_escape(bk_vim_reading *read, uint32_t letter) {
     return bk_vim_reading_fail(read, BAD_SEARCH);
 }
 
+/// Whether a token goes on with the atom before it.
+static bool patterns_goes_on(bk_vim_token token) {
+    const bk_vim_text repeats = BK_VIM_TEXT("*+=?{@");
+    BK_ASSERT(token.letter <= 0x10FFFFU);
+    if (token.kind != BK_VIM_TOKEN_MAGIC) return false;
+    BK_ASSERT(token.letter < 0x80U);
+    return bk_vim_text_find(repeats, 0, (uint8_t)token.letter) < repeats.size;
+}
+
 /// Reads one token. False at the end, or with an error.
 static bool patterns_step(bk_vim_reading *read) {
     const bk_vim_token token = patterns_next(read);
     BK_ASSERT(read->error.size == 0);
     BK_ASSERT(read->at <= read->source.size);
+    const bool is_case = token.kind == BK_VIM_TOKEN_ESCAPE &&
+                         (token.letter == 'c' || token.letter == 'C');
+    if (is_case) return true; // It is already known, for the whole pattern.
+    if (!patterns_goes_on(token)) {
+        patterns_settle(read);
+        read->atom_may_be_none = false;
+        read->atom_groups = 0;
+    }
     if (token.kind == BK_VIM_TOKEN_LETTER) return patterns_letter(read, token.letter);
     if (token.kind == BK_VIM_TOKEN_MAGIC) return patterns_sign(read, token.letter);
     if (token.kind == BK_VIM_TOKEN_ESCAPE) return patterns_escape(read, token.letter);

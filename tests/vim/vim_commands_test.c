@@ -100,6 +100,56 @@ static void a_global_over_lines_goes_line_by_line(void) {
     CHECK_ROWS(rows);
 }
 
+/// The last line has an end too, but after it there is no other line.
+static void only_one_line_break_is_the_end_of_the_text(void) {
+    static const commands_row rows[] = {
+        {"a\nb", ":%s/\\n\\n/-/g<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\nb", ":%s/\\n\\{3,}/-/g<CR>", "a\nb", ANYWHERE, "E486"},
+        {"x\ny\n", ":%s/\\n\\n\\n\\+/\\r\\r/g<CR>", "x\ny\n", ANYWHERE, "E486"},
+        {"a\n\n\n\nb\nc\n", ":%s/\\n\\{3,}/\\r\\r/g<CR>", "a\n\nb\nc\n", ANYWHERE, ""},
+        {"a\n\n\n\nb", ":%s/\\n\\{3,}/\\r\\r/<CR>", "a\n\nb", ANYWHERE, ""},
+        {"a\n\n\n\nb", ":%s/\\n\\n\\n\\+/\\r\\r/<CR>", "a\n\nb", ANYWHERE, ""},
+        {"a\n\n\n\nb", ":%s/\\n\\{3,}/\\r\\r/n<CR>", "a\n\n\n\nb", ANYWHERE,
+            "2 matches on 2 lines"},
+        {"a\n\nb", ":g/\\n\\n/d<CR>", "\nb", ANYWHERE, ""},
+        {"a\n\nb", ":g/\\n\\n/normal Ax<CR>", "ax\n\nb", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n/-/g<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n\\n*/-/g<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n\\+/-/g<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/b\\n/-/g<CR>", "a\n-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n\\{2}/-/g<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\n\nb\n", ":%s/\\n\\{2}/-/g<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n\\{-2,}/-/<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\nb", ":%s/\\(\\n\\)\\{2,}/-/g<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\n\nb\n", ":%s/\\(\\n\\)\\{2,}/-/g<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\(\\n\\)\\{1,}/-/g<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\%(\\%(\\n\\)\\{2}\\)\\{2}/-/g<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\n\n\nb\n\n\n", ":%s/\\%(\\%(\\n\\)\\{2}\\)\\{2}/-/g<CR>", "a\n\n\nb-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n\\_s/-/<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\nb", ":%s/\\(\\n\\|x\\)\\n/-/<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\nb", ":%s/\\n\\%(\\n\\|x\\)/-/<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\nb", ":%s/\\n\\%(\\n\\|x*\\)/-/<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n\\=\\n/-/<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n\\{0,2}\\n/-/<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n\\zs\\n/-/<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\nb", ":%s/\\(\\n\\)\\1/-/<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\nb", ":%s/\\(x*\\)\\n\\1/-/<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/b\\n\\@=/-/<CR>", "a\n-", ANYWHERE, ""},
+        {"a\nb", ":%s/b\\n\\@=\\n/-/<CR>", "a\n-", ANYWHERE, ""},
+        {"a\nb", ":%s/b\\ze\\n/-/<CR>", "a\n-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n$/-/<CR>", "a\nb-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n\\c/-/<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\%(x*\\)\\c\\n\\%(x*\\)\\c/-/<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\v(\\n)+/-/<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", ":%s/\\v\\n{2}/-/<CR>", "a\nb", ANYWHERE, "E486"},
+        {"a\n", ":%s/\\n\\n/-/<CR>", "a-", ANYWHERE, ""},
+        {"\n", ":%s/\\n/-/<CR>", "--", ANYWHERE, ""},
+        {"a\nb", ":%s/\\n.*\\&\\n\\n\\=/-/<CR>", "a-b-", ANYWHERE, ""},
+        {"a\nb", "/\\n\\n<CR>", "a\nb", 0, "E486"},
+    };
+    CHECK_ROWS(rows);
+}
+
 static void an_option_has_limits(void) {
     static const commands_row rows[] = {
         {"a", ":set shiftwidth=65536<CR>>>", "\ta", ANYWHERE, NULL},
@@ -159,7 +209,8 @@ static void a_large_option_ends_nothing(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
-        TEST_CASE(a_global_over_lines_goes_line_by_line), TEST_CASE(an_option_has_limits),
+        TEST_CASE(a_global_over_lines_goes_line_by_line),
+        TEST_CASE(only_one_line_break_is_the_end_of_the_text), TEST_CASE(an_option_has_limits),
         TEST_CASE(a_large_option_ends_nothing)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

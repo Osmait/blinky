@@ -31,8 +31,12 @@ typedef enum bk_vim_atom {
 
 /// A parenthesis that is open, or the whole pattern.
 typedef struct bk_vim_level {
-    uint32_t group; // Where it starts in what is written.
-    uint32_t part;  // The same of the last concat: what an "and" ends.
+    uint32_t group;         // Where it starts in what is written.
+    uint32_t part;          // The same of the last concat: what an "and" ends.
+    uint32_t groups_before; // How many of JavaScript there were.
+    uint32_t number;        // The one of Vim, or zero.
+    bool takes_some;        // The atoms of the last concat cannot all be of no letters.
+    bool may_take_none;     // One of the branches before may.
 } bk_vim_level;
 
 typedef struct bk_vim_reading {
@@ -45,8 +49,11 @@ typedef struct bk_vim_reading {
     uint32_t depth;
     uint32_t atom_first; // Where the last atom starts in what is written.
     bk_vim_atom atom;
-    bool at_start; // Of a branch, where `^` is the start of a line, and `*` a letter.
-    bool at_break; // After `\n`, where `^` is that too.
+    uint32_t atom_groups;  // How many of JavaScript there are in it.
+    bool atom_may_be_none; // It may take no letters, as with a `*`, or a group with an empty side.
+    uint32_t groups_none;  // A bit for each group of Vim that may take none.
+    bool at_start;         // Of a branch, where `^` is the start of a line, and `*` a letter.
+    bool at_break;         // After `\n`, where `^` is that too.
     bool folds;
     uint32_t groups;     // Of JavaScript.
     uint32_t groups_vim; // Of Vim.

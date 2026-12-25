@@ -414,6 +414,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `:set` refuses what ended the program with the next key: `'tabstop'` goes from 1 to 9999, as in Vim, and
   `'shiftwidth'` and `'softtabstop'` go to 65535. `:set selection=x` and `:set tabstop!` are errors, a negative number
   says E487, and `+=`, `-=` and `^=` work over a negative `'softtabstop'`.
+- In Vim, `\n\n`, `\n\{3,}` and the other patterns with more than one line break no longer match at the end of the
+  text, where there is only one. `:%s/\n\{3,}/\r\r/g` added empty lines there, and `:g/\n\n/d` deleted the last line.
 
 ## 0.8: language servers
 
