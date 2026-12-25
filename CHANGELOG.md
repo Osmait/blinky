@@ -646,6 +646,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   something. The count stayed as it was, and "next" in the same match, until somebody typed.
 - In a web page, the frame after a key in a long line takes a third to a fourth of what it took: with 10,000 bytes of code,
   11 ms of the processor and not 47, and with 10,000 bytes of plain text 1.4 and not 9.6.
+- In a web page, a "next" that is pressed or a letter that is typed while all is replaced no longer cancels it when the
+  document lacks room. All of them said `ok`, and nothing was replaced.
 
 ## 0.8: language servers
 

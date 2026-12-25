@@ -53,7 +53,8 @@ struct web_editor {
     blk_finding *finding;  // NULL until the first search.
     bool is_finding;       // It is open.
     bool has_to_search;    // The text changed since the last search.
-    uint32_t find_command; // The last one, to do it again with more room.
+    bool has_to_repeat;    // The last command has its room now, and waits for a search to end.
+    uint32_t find_command; // The last one, to do it again with more room. A search is none.
     uint32_t find_index;
     // What was folded, while the folds are made again.
     blk_fold_saved *saved;

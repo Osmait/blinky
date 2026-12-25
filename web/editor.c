@@ -387,18 +387,27 @@ void WEB_EXPORT(web_find_close)(web_editor *self) {
     blk_finding_close(self->finding);
     self->is_finding = false;
     self->has_to_search = false;
+    self->has_to_repeat = false;
+    self->find_command = BLK_FINDING_SEARCH;
 }
 
 blk_result WEB_EXPORT(web_find_change)(web_editor *self, const blk_finding_asked *asked) {
     if (!self->is_finding) return BLK_NOTHING_TO_DO;
+    if (self->has_to_repeat) return BLK_BUSY; // As in the middle of it.
     return blk_finding_change(self->finding, asked);
 }
 
 blk_result WEB_EXPORT(web_find_do)(web_editor *self, uint32_t command, uint32_t index) {
     if (!self->is_finding) return BLK_NOTHING_TO_DO;
-    self->find_command = command;
-    self->find_index = index;
-    return blk_finding_do(self->finding, command, index);
+    if (self->has_to_repeat && command != BLK_FINDING_SEARCH) return BLK_BUSY;
+    const blk_result result = blk_finding_do(self->finding, command, index);
+    // One that is refused does not take the place of the one that goes on, and a search only starts
+    // again the one that comes before it.
+    if (result == BLK_OK && command != BLK_FINDING_SEARCH) {
+        self->find_command = command;
+        self->find_index = index;
+    }
+    return result;
 }
 
 const blk_finding_state *WEB_EXPORT(web_find_state)(web_editor *self) {
@@ -414,12 +423,22 @@ uint32_t WEB_EXPORT(web_find_seed)(web_editor *self, uint32_t flags) {
     return result == BLK_OK ? bytes : 0;
 }
 
+// Asks for the room that the last command lacked. The core searches again after a command that is
+// refused, and until that ends the text is free, so what somebody types may not take its place.
+static void find_room(web_editor *self) {
+    const blk_finding_state *state = web_find_state(self);
+    if (state == NULL || state->result != BLK_LIMIT_REACHED || state->missing_bytes == 0) return;
+    if (self->has_to_repeat || self->find_command == BLK_FINDING_SEARCH) return;
+    self->has_to_repeat = web_document_grow(self->owner, state->missing_bytes);
+    // Without memory it stays refused, and the page is told.
+    if (!self->has_to_repeat) self->find_command = BLK_FINDING_SEARCH;
+}
+
 // Goes on with a search or with what replaces all. It starts again if the document lacked room.
 static bool find_run(web_editor *self) {
     if (!self->is_finding) return true;
     if (self->has_to_search && blk_finding_do(self->finding, BLK_FINDING_SEARCH, 0) == BLK_OK) {
         self->has_to_search = false;
-        self->find_command = BLK_FINDING_SEARCH;
     }
     const uint32_t content = web_document_info(self->owner)->content;
     const bool is_idle = blk_finding_step(self->finding, FIND_WORK) != 0;
@@ -427,15 +446,10 @@ static bool find_run(web_editor *self) {
     if (web_document_info(self->owner)->content != content) {
         web_document_changed(self->owner, self);
     }
-    if (!is_idle) return false;
-    const blk_finding_state *state = web_find_state(self);
-    if (state == NULL || state->result != BLK_LIMIT_REACHED || state->missing_bytes == 0) {
-        return !self->has_to_search;
-    }
-    // What is missing is said for one part of the work, so it may be asked for some times. Each one
-    // gives twice as much as the one before.
-    if (self->find_command == BLK_FINDING_SEARCH) return true;
-    if (!web_document_grow(self->owner, state->missing_bytes)) return true;
+    find_room(self);
+    if (!is_idle || self->has_to_search) return false;
+    if (!self->has_to_repeat) return true;
+    self->has_to_repeat = false;
     return blk_finding_do(self->finding, self->find_command, self->find_index) != BLK_OK;
 }
 

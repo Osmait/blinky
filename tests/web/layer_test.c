@@ -266,6 +266,57 @@ static void find_replaces_all_without_room(void) {
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
+// 20,000 lines with `x`, and 60 letters for each one: the document has no room for them.
+static web_editor *editor_with_x(void) {
+    static char text[40001];
+    static char instead[61];
+    for (uint32_t at = 0; at + 1U < sizeof(text); at += 1) text[at] = at % 2U == 0 ? 'x' : '\n';
+    memset(instead, 'y', sizeof(instead) - 1U);
+    web_editor *self = editor_of(document_of(text, "c", 1000));
+    TEST_CHECK(web_find_open(self) == BLK_OK && find(self, "x", instead) == BLK_OK);
+    all_is_done(self);
+    TEST_CHECK(web_find_do(self, BLK_FINDING_REPLACE_ALL, 0) == BLK_OK);
+    return self;
+}
+
+static void editor_with_y(web_editor *self, uint32_t letters_more) {
+    web_document *document = self->owner;
+    all_is_done(self);
+    TEST_CHECK(web_find_state(self)->result == BLK_OK && web_find_state(self)->count == 0);
+    web_text_end(web_document_text(document));
+    TEST_CHECK(number(0) == INT64_C(20000) * 61 + letters_more);
+    web_editor_close(self);
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
+static void a_refused_command_changes_nothing(void) {
+    web_editor *self = editor_with_x();
+    TEST_CHECK(web_find_do(self, BLK_FINDING_NEXT, 0) == BLK_BUSY);
+    editor_with_y(self, 0);
+    // Also while it waits for more room.
+    self = editor_with_x();
+    for (uint32_t turn = 0; web_editor_rest(self, 1000) == 0; turn += 1) {
+        TEST_CHECK(turn < 100000U);
+        const blk_result result = web_find_do(self, BLK_FINDING_NEXT, 0);
+        TEST_CHECK(result == BLK_BUSY || (web_find_state(self)->flags & BLK_FINDING_IS_BUSY) == 0);
+    }
+    editor_with_y(self, 0);
+}
+
+// The text is free for a moment while the document gets more room, and what is typed then is kept.
+static void typing_does_not_stop_a_replacement(void) {
+    web_editor *self = editor_with_x();
+    uint32_t typed = 0;
+    for (uint32_t turn = 0; typed == 0 && turn < 100000U; turn += 1) {
+        (void)web_editor_rest(self, 1000);
+        const blk_result result = run(self, BLK_DO_TYPE, 0, "z");
+        TEST_CHECK(result == BLK_OK || result == BLK_BUSY);
+        if (result == BLK_OK) typed += 1U;
+    }
+    TEST_CHECK(typed == 1U);
+    editor_with_y(self, typed);
+}
+
 static void two_editors_share_a_document(void) {
     web_document *document = document_of("one two\n", "c", 0);
     web_editor *first = editor_of(document);
@@ -411,6 +462,8 @@ int main(void) {
         TEST_CASE(folds_survive_more_room),
         TEST_CASE(a_fold_without_its_lines_has_no_arrow),
         TEST_CASE(find_replaces_all_without_room),
+        TEST_CASE(a_refused_command_changes_nothing),
+        TEST_CASE(typing_does_not_stop_a_replacement),
         TEST_CASE(two_editors_share_a_document),
         TEST_CASE(find_sees_what_others_write),
         TEST_CASE(a_snapshot_stays),
