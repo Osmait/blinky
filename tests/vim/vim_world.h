@@ -25,6 +25,7 @@ typedef struct vim_world {
     uint32_t other_window; // With the other one, `window` says which of both gets the keys.
     blk_anchor marks[2];   // Of a test: where the cursor of the other window has to be.
     bool has_marks;
+    bool has_click; // One that the module was not told, so its cursor is still the old one.
     uint64_t time;
     bool gives_room;      // Each request of room has its answer at once.
     uint32_t rooms_given; // How many there were.

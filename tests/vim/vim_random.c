@@ -134,6 +134,7 @@ static void random_same(vim_world *little, vim_world *plenty) {
 
 static blk_result random_type(vim_world *world, const char *keys) {
     world->time += 10;
+    world->has_click = false;
     const blk_result done = blk_vim_keys(
         world->vim, world->window, vim_piece(keys), BLK_VIM_KEYS_MAP, world->time);
     TEST_CHECK(done != BLK_INVALID);
@@ -165,7 +166,8 @@ static void random_select(vim_world *world, bool is_area) {
         .anchor = anchor, .cursor = is_area ? random_place(world, world->time * 31U) : anchor};
     TEST_CHECK(blk_editor_select(world->editor, &at, 1, NULL) == BLK_OK);
     // The next key sees it by itself, if the app does not say it.
-    if (world->time % 3U == 0) return;
+    world->has_click = world->time % 3U == 0;
+    if (world->has_click) return;
     TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 1) == BLK_OK);
 }
 
@@ -222,7 +224,7 @@ static void random_command(vim_world *world) {
 static void random_marks_put(vim_world *world) {
     static const uint32_t sides[] = {BLK_SIDE_BEFORE, BLK_SIDE_AFTER};
     const blk_vim_state state = vim_world_state(world);
-    if (state.mode != BLK_VIM_NORMAL || state.keys.text_bytes > 0) return;
+    if (state.mode != BLK_VIM_NORMAL || state.keys.text_bytes > 0 || world->has_click) return;
     for (uint32_t index = 0; index < 2; index += 1) {
         const blk_result added = blk_anchor_add(
             world->document, state.cursor, sides[index], &world->marks[index]);
