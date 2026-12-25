@@ -51,7 +51,7 @@ pub const Files = struct {
     folder: [:0]u8,
     list: std.ArrayList(*File) = .empty,
     at: usize = 0,
-    languages: ?*c.blk_languages = null,
+    languages: model_zig.Languages = .{},
     servers: [servers_max]?*Server = @splat(null),
     /// What the thread of each server wakes the window with. Null in a test.
     ends: [servers_max]?gpuzi.ChannelEnd = @splat(null),
@@ -89,7 +89,7 @@ pub const Files = struct {
         files.work.deinit();
         for (files.servers) |server| if (server) |some| some.stop();
         for (files.ends) |end| if (end) |some| some.close();
-        if (files.languages) |languages| c.blk_languages_destroy(languages);
+        files.languages.deinit();
         files.list.deinit(files.gpa);
         files.trail.deinit(files.gpa);
         files.names.deinit();
@@ -142,7 +142,6 @@ pub const Files = struct {
 
     /// A file with a text that nobody read. It becomes the current one.
     pub fn add(files: *Files, path: []const u8, text: []const u8) !void {
-        if (files.languages == null) files.languages = try model_zig.create_languages();
         try files.list.ensureUnusedCapacity(files.gpa, 1);
         const one = try files.gpa.create(File);
         errdefer files.gpa.destroy(one);
@@ -150,7 +149,7 @@ pub const Files = struct {
         errdefer files.gpa.free(real);
         one.* = .{ .name = files.name_of(real), .path = real };
         errdefer one.model.close();
-        one.model.languages = files.languages;
+        one.model.languages = try files.languages.of_file(path, text);
         one.model.number = files.opened;
         files.opened += 1;
         try one.model.open(path, text);

@@ -11,6 +11,9 @@ them, and the folds are of one editor.
 | `blk_document_indents` | Nothing | The guides and the folds |
 | `blk_folds` | An editor with the indentation | The arrows, the lines that are hidden, and the ones that stay at the top |
 
+This page names its language, TypeScript. For a file that a person opens, `blk_grammars_of_file` gives the grammars that it
+needs by its name and its first line, before any is loaded. The first one is its own, so its language is the number 0.
+
 An app opens them in that order, and destroys them in the other one:
 
 ```c

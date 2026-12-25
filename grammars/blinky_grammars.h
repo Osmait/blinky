@@ -111,6 +111,17 @@ const blk_grammar *blk_grammar_zig(void);
 // that calls it links the data of every language, about 1 MiB.
 uint32_t blk_grammars_all(const blk_grammar **grammars, uint32_t grammars_max);
 
+// The ones that a file needs, so an app loads a few and not all: it takes less than a millisecond
+// and some KiB for most languages, and not 50 ms and 7 MiB. The first one is the language of the
+// file, as `blk_lexer_language_of_file` says it, and so its number is 0 after
+// `blk_languages_create` with this list. After it are the ones that go inside of it. In Markdown and
+// MDX that is all of them, with the ones that they name first.
+//
+// It says how many there are, also if they do not fit, and 0 if nobody knows the file. In a page, a
+// script of an unusual type, as `text/x-python`, has no colours. It links the data of every language.
+uint32_t blk_grammars_of_file(const uint8_t *path, uint64_t path_bytes, const uint8_t *first_line,
+    uint64_t first_line_bytes, const blk_grammar **grammars, uint32_t grammars_max);
+
 #ifdef __cplusplus
 }
 #endif

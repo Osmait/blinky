@@ -2307,20 +2307,17 @@ static void colours_open(app *self) {
 
 // The language of the file, and the colours of its lines.
 static void language_open(app *self, const bytes *text) {
-    const blk_grammar *grammars[GRAMMARS_MAX];
-    const uint32_t count = blk_grammars_all(grammars, GRAMMARS_MAX);
-    blk_result result = blk_languages_create(&allocator, grammars, count, &self->languages);
-    if (result != BLK_OK) fail("cannot make the languages", result);
-    blk_lexer *lexer = NULL;
-    result = blk_lexer_create(&allocator, self->languages, &lexer);
-    if (result != BLK_OK) fail("cannot make the lexer", result);
     uint64_t first_end = 0;
     while (first_end < text->count && text->data[first_end] != '\n') first_end += 1;
     self->language = BLK_LANGUAGE_UNKNOWN;
-    result = blk_lexer_language_of_file(lexer, (const uint8_t *)self->path, strlen(self->path),
-        text->data, first_end, &self->language);
-    blk_lexer_destroy(lexer);
-    if (result != BLK_OK) return;
+    const blk_grammar *grammars[GRAMMARS_MAX];
+    const uint32_t count = blk_grammars_of_file((const uint8_t *)self->path, strlen(self->path),
+        text->data, first_end, grammars, GRAMMARS_MAX);
+    if (count == 0) return;
+    if (count > GRAMMARS_MAX) fail("too many grammars", BLK_LIMIT_REACHED);
+    const blk_result result = blk_languages_create(&allocator, grammars, count, &self->languages);
+    if (result != BLK_OK) fail("cannot make the languages", result);
+    self->language = 0; // The first one is the one of the file.
     (void)blk_editor_language_set(self->editor, self->languages, self->language);
     colours_open(self);
 }

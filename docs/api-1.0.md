@@ -98,6 +98,29 @@ It only adds, so it breaks nobody after 1.0. It is what the apps wrote again and
 `missing_bytes` is there too, and after reserving it the same command is `BLK_OK`. So the loop has to look at `missing_bytes`
 and not at the result.
 
+### Only the grammars of what is open
+
+**Done on December 24, 2026**, with the approval of the owner: `blk_grammars_of_file` in `blinky_grammars.h`, and nothing in
+the core. An app that shows files of any language loaded the 95 grammars when it started, for only then it could ask for the
+language of a file. The best of 15 times each, with other programs working:
+
+| Grammars | Time | Memory that stays |
+| --- | --- | --- |
+| All of them | 53 ms | 7.0 MiB |
+| C++ | 0.28 ms | 49 KiB |
+| Rust | 0.21 ms | 40 KiB |
+| TypeScript | 0.54 ms | 71 KiB |
+
+What an app has to know:
+
+- The numbers of languages and types are of each `blk_languages`, so an app makes the colours of its theme for each one.
+- A lexer takes 1.6 MiB and belongs to one `blk_languages`. Both examples had one for each document already.
+- Markdown and MDX may have a block of any language, so their list has all the grammars, and they take what they took. An app
+  that wants less gives a smaller `grammars_max`, and the blocks of the other languages have no colours.
+
+The other way, that the core loads a language when it is needed, breaks two promises: that nothing is allocated after an
+object is created, and that a `blk_languages` never changes and any thread may use it.
+
 ## Looked at, and right
 
 - **Results**: after each one of `blk_editor_do` an app can go on, but for the limit without a name.

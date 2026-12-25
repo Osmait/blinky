@@ -35,6 +35,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   changes, and reserving `missing_bytes` once is enough. With 400,000 matches it took seven tries.
 - A command that replaces a little in each of many places asks for much less memory, and so do its undo and its redo: a
   word in 100,000 lines asked for 416 MB, and asks for 116. In 800,000 lines it was refused, and now 1,700,000 fit.
+- `blk_grammars_of_file` gives only the grammars that a file needs, before any is loaded: its own one, and the ones that go
+  inside of it. Loading them takes less than a millisecond for most languages, and all of them took 53. Both examples use it,
+  and the one of the terminal opens 3 MB of text in 6 ms, where it took 46.
 - An edit with `BLK_COMMAND_CONTINUES` takes the same however many its step of undo has.
 - `blk_document_brackets_tokens_set` says how to find the lines that have other tokens after several edits.
 - Undo forgets no older step only to be able to redo the last one.

@@ -84,21 +84,70 @@ pub fn sized(comptime T: type) T {
     return value;
 }
 
-/// Every language that Blinky has. The models that use them end before.
-pub fn create_languages() !?*c.blk_languages {
-    var all: [256]?*const c.blk_grammar = undefined;
-    const count = grammars.blk_grammars_all(@ptrCast(&all), all.len);
-    var languages: ?*c.blk_languages = null;
-    try check(c.blk_languages_create(&allocator, &all, count, &languages));
-    return languages;
-}
+const languages_max = 256;
+
+/// The grammars of a file: its own one, and then the ones that go inside of it.
+const Needed = struct {
+    list: [languages_max]?*const c.blk_grammar = undefined,
+    count: u32 = 0,
+
+    fn of_file(path: []const u8, text: []const u8) Needed {
+        const first_end = std.mem.findScalar(u8, text, '\n') orelse text.len;
+        var needed: Needed = .{};
+        needed.count = grammars.blk_grammars_of_file(
+            path.ptr,
+            path.len,
+            text.ptr,
+            first_end,
+            @ptrCast(&needed.list),
+            needed.list.len,
+        );
+        std.debug.assert(needed.count <= needed.list.len);
+        return needed;
+    }
+
+    /// Null if nobody knows the file. If not, its language is the number zero.
+    fn create(needed: *const Needed) !?*c.blk_languages {
+        if (needed.count == 0) return null;
+        var languages: ?*c.blk_languages = null;
+        try check(c.blk_languages_create(&allocator, &needed.list, needed.count, &languages));
+        return languages;
+    }
+};
+
+/// The languages of all the files that were open, so two files of one language have the same. The
+/// models that use them end before.
+pub const Languages = struct {
+    list: [languages_max]Some = undefined,
+    count: usize = 0,
+
+    const Some = struct { grammar: *const c.blk_grammar, languages: *c.blk_languages };
+
+    pub fn deinit(all: *Languages) void {
+        for (all.list[0..all.count]) |some| c.blk_languages_destroy(some.languages);
+        all.* = undefined;
+    }
+
+    /// Null if nobody knows the file.
+    pub fn of_file(all: *Languages, path: []const u8, text: []const u8) !?*c.blk_languages {
+        const needed: Needed = .of_file(path, text);
+        if (needed.count == 0) return null;
+        const grammar = needed.list[0].?;
+        for (all.list[0..all.count]) |some| if (some.grammar == grammar) return some.languages;
+        const languages = (try needed.create()).?;
+        all.list[all.count] = .{ .grammar = grammar, .languages = languages };
+        all.count += 1;
+        return languages;
+    }
+};
 
 pub const Model = struct {
     /// Other than the one of any other file that was open.
     number: u32 = 0,
     document: ?*c.blk_document = null,
     editor: ?*c.blk_editor = null,
-    /// Of all the files, if somebody gave them before it was opened.
+    /// Of the file, and of what goes inside of it. It makes its own ones if nobody gave them before
+    /// it was opened. Null if nobody knows the file.
     languages: ?*c.blk_languages = null,
     owns_languages: bool = false,
     colours: ?*c.blk_document_colours = null,
@@ -223,25 +272,13 @@ pub const Model = struct {
 
     fn open_language(model: *Model, path: []const u8, text: []const u8) !void {
         if (model.languages == null) {
-            model.languages = try create_languages();
-            model.owns_languages = true;
+            const needed: Needed = .of_file(path, text);
+            model.languages = try needed.create();
+            model.owns_languages = model.languages != null;
         }
-        var lexer: ?*c.blk_lexer = null;
-        try check(c.blk_lexer_create(&allocator, model.languages, &lexer));
-        defer c.blk_lexer_destroy(lexer);
-        const first_end = std.mem.findScalar(u8, text, '\n') orelse text.len;
-        var language: u32 = c.BLK_LANGUAGE_UNKNOWN;
-        const found = c.blk_lexer_language_of_file(
-            lexer,
-            path.ptr,
-            path.len,
-            text.ptr,
-            first_end,
-            &language,
-        );
-        if (found != c.BLK_OK) return;
-        try check(c.blk_editor_language_set(model.editor, model.languages, language));
-        try model.open_colours(language);
+        if (model.languages == null) return;
+        try check(c.blk_editor_language_set(model.editor, model.languages, 0));
+        try model.open_colours(0);
     }
 
     fn open_colours(model: *Model, language: u32) !void {

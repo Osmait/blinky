@@ -52,17 +52,18 @@ Vim, and no language server.
 
 | | Blinky | Neovim |
 | --- | --- | --- |
-| Open 3 MB | 46 ms | 20 ms |
-| Open 53 MB, 1.7 million lines | 89 ms | 95 ms |
-| Memory with 3 MB | 33 MB | 16 MB |
-| Memory with 53 MB | 89 MB | 72 MB |
+| Open 3 MB | 6 ms | 21 ms |
+| Open 53 MB, 1.7 million lines | 41 ms | 86 ms |
+| Memory with 3 MB | 28 MB | 16 MB |
+| Memory with 53 MB | 82 MB | 72 MB |
 | A letter, 3 MB of text | 0.33 and 0.72 ms | 0.22 and 0.45 ms |
 | A letter, a header of C with colours | 0.47 and 0.75 ms | 0.29 and 0.54 ms |
 | A line down | 0.16 and 0.49 ms | 0.22 and 0.43 ms |
 | A page down, text | 0.40 and 0.60 ms | 0.30 and 0.63 ms |
 | A page down, a header of C with colours | 0.68 and 0.91 ms | 1.8 and 2.7 ms |
 
-- Of the 46 ms to open, 43 are to load the grammars of every language. Neovim loads the one of the file.
+- Opening and its memory were measured again that evening, two runs each, after the example loads only the grammars of its
+  file. With the ones of every language it took 46 and 89 ms, and 33 and 89 MB. A file of Markdown still loads all of them.
 - For a letter the example makes three frames: the text, the colours that were late, and the folds.
 
 A terminal that does not answer `CSI 5 n` makes Neovim wait 100 ms, and a program that measures has to answer it.
