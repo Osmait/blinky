@@ -225,6 +225,33 @@ static void the_end_of_an_insert_closes_the_commands_of_the_app(void) {
     vim_world_close(&world);
 }
 
+/// Escape from the app ends the question of `:s` with all that was around it, and what comes after
+/// is another step of undo.
+static void an_escape_ends_a_question(void) {
+    static const char *const before[] = {"", "ihel", "2ohel"};
+    for (uint32_t index = 0; index < 2U * (sizeof(before) / sizeof(before[0])); index += 1) {
+        const bool is_typed = index % 2U == 0;
+        char kept[64];
+        vim_world world;
+        open_text(&world, "one two\nthree");
+        TEST_CHECK(vim_world_keys(&world, before[index / 2U]) == BLK_OK);
+        if (is_typed) TEST_CHECK(vim_world_keys(&world, "<Esc>") == BLK_OK);
+        (void)vim_world_text(&world, kept, sizeof(kept));
+        if (is_typed) {
+            TEST_CHECK(vim_world_keys(&world, ":%s/o/x/gc<CR>y") == BLK_OK);
+        } else {
+            TEST_CHECK(vim_world_command(&world, "%s/o/x/gc") == BLK_OK);
+            TEST_CHECK(vim_world_keys(&world, "y") == BLK_OK);
+        }
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_COMMAND_LINE);
+        TEST_CHECK(blk_vim_escape(world.vim, world.window, world.time) == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+        vim_world_check(&world, kept, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
 /// A line that the other window opens moves the one where CTRL-O was, also when undo takes it out.
 static void after_ctrl_o_the_line_goes_with_the_other_window(void) {
     static const char *const keys[] = {"ggOnew<Esc>", "ggOnew<Esc>u", "ggdd"};
@@ -840,7 +867,7 @@ int main(void) {
         TEST_CASE(a_global_goes_once_to_each_line_that_is_left),
         TEST_CASE(a_window_sees_all_the_edits_since_its_last_key),
         TEST_CASE(an_edit_of_another_window_is_not_a_click),
-        TEST_CASE(a_line_goes_back_in_a_history_that_changed),
+        TEST_CASE(a_line_goes_back_in_a_history_that_changed), TEST_CASE(an_escape_ends_a_question),
         TEST_CASE(after_ctrl_o_the_line_goes_with_the_other_window),
         TEST_CASE(a_long_line_makes_the_history_shorter),
         TEST_CASE(a_late_answer_shows_where_it_was_asked),

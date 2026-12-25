@@ -246,6 +246,8 @@ blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms
     window->is_one_command = false;
     bk_vim_visual_close(window);
     bk_vim_pending_clear(window);
+    bk_vim_run_finish(window); // The line that a question was of is still open.
+    BK_ASSERT(window->change_depth == 0);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     BK_ASSERT(vim->typeahead.count == 0);
     return bk_vim_run_end(window);

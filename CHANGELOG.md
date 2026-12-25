@@ -129,6 +129,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   can follow, it does nothing.
 - In Vim, after CTRL-O at the end of a line, the insert goes on at the end also when the app or another window opens or
   takes out a line above meanwhile. It went on before the last letter.
+- `blk_vim_escape` over the question of `:s///c` leaves nothing open. If the next key was `u`, a build with assertions ended
+  there.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys
