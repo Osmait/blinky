@@ -178,8 +178,12 @@ console.log(blinky.memory().used > 0);
 - The memory of a module only grows. What is closed serves for the next one.
 - About four editors with find fit over one document: each one is up to six of the 32 objects that may follow it.
 - All of it works in the thread of the page. To have it in another one, load the package in a worker.
-- If something is used wrong the module stops for good, and each call after it throws. The `code` is `failure`, and the
-  message has the condition.
+- A mistake inside of the module stops it for good: each call after it throws the same error, whose `code` is `failure` and
+  whose message has the condition. Only what reads a text still answers: `text`, `lineText`, `file` and `info` of a document
+  and of its snapshots. So give the bytes of `file` to who wrote them, in another file and not over the one that they have,
+  as something may be wrong in them, and load the module again.
+- What `measure` throws goes out when the call that asked is over, and that letter has the usual width until `measure` is
+  given again.
 - Proposals and language servers are not in the package. An app that needs them adds its own functions in C beside `web/`,
   over the same `blinky.h` ([Proposals and language servers](servers.md)).
 - The names may still change ([What is stable](stable.md)).

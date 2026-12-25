@@ -418,6 +418,75 @@ test("the types have the names of the module", () => {
     assert.deepEqual(flags("ViewOptions"), names("BLK_VIEW_"));
 });
 
+// Loads the package with some functions of the module changed. No call of it that fails is known.
+async function loadWith(change) {
+    const { instantiate } = WebAssembly;
+    WebAssembly.instantiate = async (...values) => {
+        const { exports } = await instantiate(...values);
+        return { exports: { ...exports, ...change(exports) } };
+    };
+    try {
+        return await load(compiled);
+    } finally {
+        WebAssembly.instantiate = instantiate;
+    }
+}
+
+test("after a failure only the text is read", async () => {
+    const wrong = [
+        ["web_give", (exports) => exports.web_give(0, 0), /block != NULL/],
+        ["a trap", () => { throw new WebAssembly.RuntimeError("unreachable"); }, /unreachable/],
+    ];
+    for (const [what, fails, message] of wrong) {
+        let isWrong = false;
+        const one = await loadWith((exports) => ({ web_editor_fold: (...values) =>
+            (isWrong ? fails(exports) : exports.web_editor_fold(...values)) }));
+        const file = Buffer.from("\uFEFFone\r\ntwo");
+        const document = one.open(new Uint8Array(file));
+        const snapshot = document.snapshot();
+        const editor = document.editor(VIEW);
+        editor.type("a");
+        isWrong = true;
+        const errors = [];
+        for (const use of [() => editor.fold("foldAll"), () => editor.type("b"),
+            () => editor.frame(), () => editor.rest(), () => editor.close(),
+            () => document.edit([{ start: 0, text: "c" }]), () => one.open("")]) {
+            assert.throws(use, (error) => errors.push(error) > 0, what);
+        }
+        assert.ok(errors[0] instanceof BlinkyError);
+        assert.equal(errors[0].code, "failure");
+        assert.match(errors[0].message, message);
+        assert.deepEqual(new Set(errors).size, 1, "the same one each time");
+        assert.equal(document.text(), "aone\ntwo");
+        assert.equal(document.lineText(1), "two");
+        assert.equal(Buffer.from(document.file()).toString(), "\uFEFFaone\r\ntwo");
+        assert.equal(Buffer.from(snapshot.file()).toString(), file.toString());
+    }
+    // Another module knows nothing of it.
+    withEditor("a", {}, (editor) => assert.equal(editor.type("b"), "ok"));
+});
+
+test("what `measure` throws goes out when the call is over", () => {
+    const document = blinky.open("ab");
+    let isWrong = false;
+    const measure = (letter) => {
+        if (isWrong) throw new Error(`no ${letter}`);
+        return 5;
+    };
+    const editor = document.editor({ ...VIEW, measure });
+    assert.equal(editor.frame().rows[0].width, 10);
+    isWrong = true;
+    editor.type("xyz");
+    assert.throws(() => editor.frame(), /no x/);
+    // The usual width, until the page gives them again.
+    assert.equal(editor.frame().rows[0].width, 10 + 3 * 8);
+    isWrong = false;
+    editor.viewSettings({ measure });
+    assert.equal(editor.frame().rows[0].width, 25);
+    editor.close();
+    document.close();
+});
+
 // `load` turns this call into an error with the text of the condition.
 test("a failure goes out of the module", () => {
     let said = null;

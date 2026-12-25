@@ -1,7 +1,8 @@
 // The types of `blinky.js`. A place is a number of bytes of the text in UTF-8.
 
 export class BlinkyError extends Error {
-    /** `outOfMemory`, `invalid`, `closed`, `busy`, `failure`... */
+    /** `outOfMemory`, `invalid`, `closed`, `busy`... After a `failure` each call throws it again, but
+     * for the ones of `BlinkyText` and `info`: save the text apart, and load the module again. */
     readonly code: string;
 }
 
@@ -231,7 +232,7 @@ export interface ViewOptions {
     wideWidth?: number;
     controlWidth?: number;
     /** The width of one letter. `font` is 1 for bold, 2 for italic and 3 for both. It calls nothing
-     * of here. */
+     * of here. What it throws goes out when the call that asked is over. */
     measure?: ((letter: string, font: number) => number) | null;
     wrap?: Wrap;
     wrapOverrideFirst?: Wrap;

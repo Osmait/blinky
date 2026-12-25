@@ -656,6 +656,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   longest call took 48 ms, and takes 14.
 - In a web page, a wrong option of `settings` or `viewSettings` changes nothing. It stayed, and each later call failed
   too. `measuresLetters` without `measure` is an error when it is set, and not in the next frame.
+- In a web page, after an error with the `code` `failure` each call throws it again, as the guide said, and a trap of the
+  module is one too. What reads a text still answers, so a page can save it, and the guide says how. What `measure`
+  throws no longer leaves a command in the middle: it goes out when the call is over.
 
 ## 0.8: language servers
 

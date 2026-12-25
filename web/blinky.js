@@ -43,21 +43,55 @@ async function moduleOf(source) {
     return WebAssembly.compile(from);
 }
 
+// What may still be called after a failure: it only reads a text, so that a page can save it.
+const READS = new Set(["web_document_text", "web_document_info", "web_document_language",
+    "web_language_name", "web_memory", "web_snapshot_text", "web_text_end", "web_text_read",
+    "web_text_line", "web_text_place", "web_text_position", "web_text_save"]);
+
+// The functions of the module, which remember the first failure. It left what it was doing in the
+// middle, so each call after it throws the same error.
+function guarded(exports, shared) {
+    const guard = (name, call) => (...values) => {
+        if (shared.failure !== null && !READS.has(name)) throw shared.failure;
+        let result;
+        try {
+            result = call(...values);
+        } catch (error) {
+            // A trap, or no more stack. Any other one is of what the page gave.
+            if (error instanceof WebAssembly.RuntimeError || error instanceof RangeError) {
+                shared.failure ??= new BlinkyError(`the module stopped: ${error.message}`, "failure");
+                throw shared.failure;
+            }
+            throw error;
+        }
+        if (shared.thrown === null) return result;
+        const { error } = shared.thrown;
+        shared.thrown = null;
+        throw error;
+    };
+    const names = Object.keys(exports);
+    return Object.fromEntries(names.map((name) =>
+        [name, name === "memory" ? exports.memory : guard(name, exports[name])]));
+}
+
 // `source` is the address of the module, an answer of `fetch`, its bytes, or a module that was
 // compiled before. Each call makes another module, with its own memory.
 export async function load(source = new URL("./blinky.wasm", import.meta.url)) {
-    const shared = { memory: null, editors: new Map() };
+    // `failure` is the first one, and `thrown` has what `measure` threw in the call of now.
+    const shared = { memory: null, editors: new Map(), failure: null, thrown: null };
     let exports = null;
     const imports = {
         measure(editor, letters, count) {
             shared.editors.get(editor >>> 0).measured(letters >>> 0, count);
         },
-        // The module stops where it is, and nothing of it can be used any more.
+        // The module stops where it is, and only its texts can be read after it.
         fail(condition, file, line) {
             const bytes = new Uint8Array(exports.memory.buffer);
             const text = (at) =>
                 new TextDecoder().decode(bytes.subarray(at >>> 0, bytes.indexOf(0, at >>> 0)));
-            throw new BlinkyError(`${text(condition)} (${text(file)}:${line})`, "failure");
+            shared.failure ??=
+                new BlinkyError(`${text(condition)} (${text(file)}:${line})`, "failure");
+            throw shared.failure;
         },
     };
     const module = await moduleOf(source);
@@ -65,7 +99,7 @@ export async function load(source = new URL("./blinky.wasm", import.meta.url)) {
     if (exports.web_start() !== 0) {
         throw new BlinkyError("there is no memory for the languages", "outOfMemory");
     }
-    shared.memory = new Memory(exports);
+    shared.memory = new Memory(guarded(exports, shared));
     // What a frame reads thousands of times in a long line, so it makes no object for each one.
     shared.pieces = shared.memory.wordsOf("blk_row_piece",
         ["range.start", "range.end", "token", "flags", "looks", "looksCount"]);
@@ -435,6 +469,7 @@ class BlinkyEditor {
     #shared;
     #at = 0;
     #measure = null;
+    #letterWidth = 0; // The usual one, in pixels.
     #rows = new Map(); // What was read of each row, by its stamp.
 
     constructor(shared, document, documentAt, options) {
@@ -493,6 +528,7 @@ class BlinkyEditor {
         const at = memory.exports.web_editor_look(here);
         const { measure, ...rest } = options;
         const isOtherFont = measure !== undefined || rest.letterWidth !== undefined;
+        this.#letterWidth = rest.letterWidth ?? this.#letterWidth;
         for (const [name, field] of Object.entries(VIEW_WIDTHS)) {
             if (rest[name] !== undefined) rest[field] = Math.max(1, Math.round(rest[name] * UNITS));
             delete rest[name];
@@ -524,7 +560,9 @@ class BlinkyEditor {
         return memory.read(struct, at);
     }
 
-    // The core asks for the widths while it works, so `measure` calls nothing of here.
+    // The core asks for the widths while it works, so `measure` calls nothing of here. If it throws,
+    // the core ends what it does with the usual width, and the call throws it then: an error that
+    // goes through the module leaves it in the middle.
     #measured(letters, count) {
         const { memory } = this.#shared;
         const struct = "blk_letter_width";
@@ -533,7 +571,12 @@ class BlinkyEditor {
             const at = letters + index * size;
             const bytes = Math.min(memory.field(struct, at, "textBytes"), 32);
             const text = memory.text(memory.place(struct, at, "text"), bytes);
-            const width = this.#measure(text, memory.field(struct, at, "font"));
+            let width = this.#letterWidth;
+            try {
+                width = this.#measure(text, memory.field(struct, at, "font"));
+            } catch (error) {
+                this.#shared.thrown ??= { error };
+            }
             memory.fieldSet(struct, at, "width", Math.max(0, Math.round(width * UNITS)));
         }
     }
