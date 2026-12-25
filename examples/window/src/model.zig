@@ -402,16 +402,13 @@ pub const Model = struct {
         return false;
     }
 
-    /// Some edits of somebody else, in order, as one step of undo. The cursors stay with their text.
+    /// Some edits of somebody else, as one step of undo. The cursors stay with their text, and undo gives
+    /// them back.
     /// False if they were refused.
     pub fn edit(model: *Model, edits: []const c.blk_edit) bool {
-        var command = sized(c.blk_command);
-        command.flags = c.BLK_COMMAND_FORGETS;
-        command.edits = edits.ptr;
-        command.count = @intCast(edits.len);
         for (0..2) |_| {
-            var answer = sized(c.blk_answer);
-            const result = c.blk_document_edit(model.document, &command, &answer);
+            var answer = sized(c.blk_editor_answer);
+            const result = c.blk_editor_edit(model.editor, edits.ptr, @intCast(edits.len), &answer);
             if (result == c.BLK_OK or answer.missing_bytes == 0) return result == c.BLK_OK;
             if (!model.reserve(answer.missing_bytes)) return false;
         }

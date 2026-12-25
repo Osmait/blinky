@@ -80,6 +80,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(command_next_fuzz tests/api/command_next_fuzz.c tests/api/command_next_model.c
     tests/text/app.c)
   target_link_libraries(command_next_fuzz PRIVATE blinky_grammars)
+  blinky_fuzzer(editor_edit_fuzz tests/api/editor_edit_fuzz.c tests/api/editor_edit_model.c
+    tests/text/app.c)
   blinky_fuzzer(limits_fuzz tests/api/limits_fuzz.c tests/api/limits_model.c tests/text/app.c)
   blinky_fuzzer(view_fuzz tests/api/view_fuzz.c tests/text/app.c)
   target_link_libraries(view_fuzz PRIVATE blinky_grammars)
@@ -214,6 +216,8 @@ else()
   blinky_test(api_command_next_test tests/api/command_next_test.c tests/api/command_next_model.c
     tests/text/app.c)
   target_link_libraries(api_command_next_test PRIVATE blinky_grammars)
+  blinky_test(api_editor_edit_test tests/api/editor_edit_test.c tests/api/editor_edit_model.c
+    tests/text/app.c)
   blinky_test(api_limits_test tests/api/limits_test.c tests/api/limits_model.c tests/text/app.c)
   blinky_test(api_settings_test tests/api/settings_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_view_test tests/api/view_test.c tests/api/view_world.c tests/text/app.c)

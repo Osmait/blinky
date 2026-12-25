@@ -1089,6 +1089,18 @@ blk_result blk_editor_do(
 uint32_t blk_editor_command_next(
     blk_editor_command *command, blk_result result, const blk_editor_answer *answer);
 
+// Edits of the app or of a server, as `executeEdits` of Monaco, in any order and with the places of
+// the text as it is now. They are one step of undo, and each cursor goes with its text. With
+// `blk_document_edit` it does too, but only from here does undo give back the cursors that there
+// were, to an editor with the focus (`blk_editor_focus_set`).
+//
+// BLK_INVALID if two of them overlap, or if a text is one of the same document. BLK_NOTHING_TO_DO
+// if they change nothing, or if the editor is read-only: then an app uses `blk_document_edit`.
+// BLK_LIMIT_REACHED with more than `edits_max` of the editor. BLK_BUSY while a sequence waits. With
+// any result but BLK_OK, the text is as it was. `answer` may be NULL.
+blk_result blk_editor_edit(
+    blk_editor *editor, const blk_edit *edits, uint32_t count, blk_editor_answer *answer);
+
 // A text that somebody types with the keyboard and that the app writes by itself, with
 // `blk_document_edit` and `blk_editor_select`, as `blinky_vim` does in Insert mode. What it does
 // between the two calls is for the proposals, the arguments and the format what BLK_DO_TYPE with

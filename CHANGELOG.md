@@ -36,6 +36,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   others, so an app knows which option to make larger, or what to say.
 - `blk_editor_command_next` says what an app does after the answer of a command (`BLK_NEXT_COLOURS`, `BLK_NEXT_ROOM`,
   `BLK_NEXT_WIDTHS` or nothing more), and changes the command to what is left of it.
+- `blk_editor_edit` writes edits of the app or of a server through an editor: one step of undo, which gives back the cursors
+  that there were.
 - LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
   with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
   protocol does not have comes to the app.

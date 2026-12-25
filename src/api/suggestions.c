@@ -257,18 +257,6 @@ blk_result blk_suggestions_set(
     return BLK_OK;
 }
 
-static blk_result edits_check(const bk_document *document, const blk_edit *edits, uint32_t count) {
-    BK_ASSERT(document != NULL);
-    BK_ASSERT(edits != NULL || count == 0);
-    for (uint32_t index = 0; index < count; index += 1) {
-        const blk_edit *one = &edits[index];
-        if (one->flags != 0 || one->reserved != 0) return BLK_UNSUPPORTED;
-        if (!bk_api_range_is_good(document, one->start, one->end)) return BLK_INVALID;
-        if (!bk_api_text_is_good(one->text, one->text_bytes)) return BLK_INVALID;
-    }
-    return BLK_OK;
-}
-
 blk_result blk_suggestions_behind(
     blk_suggestions *suggestions, const blk_edit *proposal, uint32_t mode, uint32_t is_preview) {
     api_suggestions *self = suggestions_of(suggestions);
@@ -276,7 +264,7 @@ blk_result blk_suggestions_behind(
     if (mode > BLK_SUGGESTIONS_SUBWORD_SMART) return BLK_UNSUPPORTED;
     const bk_document *document = bk_api_editor(self->editor)->document;
     if (proposal != NULL) {
-        const blk_result known = edits_check(document, proposal, 1);
+        const blk_result known = bk_api_edits_check(document, proposal, 1, 0);
         if (known != BLK_OK) return known;
         if (!bk_api_text_is_inside(proposal->text, proposal->text_bytes)) return BLK_INVALID;
     }
@@ -463,7 +451,7 @@ blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
     bk_editor *editor = bk_api_editor(self->editor);
     if (editor->is_in_sequence) return BLK_BUSY;
     if (others_count > self->others_max) return bk_api_editor_full(BK_LIMIT_OTHER_EDITS, answer);
-    known = edits_check(editor->document, others, others_count);
+    known = bk_api_edits_check(editor->document, others, others_count, 0);
     if (known != BLK_OK) return known;
     const bk_reader reader = suggestions_look(self);
     const suggestion_seen seen = suggestions_seen(self, &reader);

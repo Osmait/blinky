@@ -258,8 +258,7 @@ blk_result blk_formatting_answer(blk_formatting *formatting, uint32_t request,
     BK_ASSERT(self->inside.request.cause == BK_FORMATTING_CAUSE_NONE);
     if (count == 0) return BLK_OK;
     BK_ASSERT(edits != NULL);
-    const bk_do command = {.kind = BK_DO_EDITS, .edits = edits, .edits_count = count};
-    const blk_result result = bk_api_editor_edits(self->editor, &command, answer);
+    const blk_result result = blk_editor_edit(self->editor, edits, count, answer);
     BK_ASSERT(self->inside.request.cause == BK_FORMATTING_CAUSE_NONE);
     // The text is as it was, so the answer is still good: the app may reserve and give it again.
     if (result != BLK_OK && result != BLK_NOTHING_TO_DO) self->inside.request = asked;

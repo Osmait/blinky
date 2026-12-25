@@ -1273,6 +1273,22 @@ bk_snippet_values bk_api_snippet_values(const blk_snippet *snippet) {
     };
 }
 
+blk_result blk_editor_edit(
+    blk_editor *editor, const blk_edit *edits, uint32_t count, blk_editor_answer *answer) {
+    api_editor *self = api_of(editor);
+    const blk_result known = editor_answer_check(answer);
+    if (known != BLK_OK) return known;
+    if (edits == NULL && count > 0) return BLK_INVALID;
+    if (self->editor.is_in_sequence) return BLK_BUSY;
+    const blk_result checked = bk_api_edits_check(
+        self->editor.document, edits, count, BLK_EDIT_MOVES_ANCHORS);
+    if (checked != BLK_OK) return checked;
+    if (count == 0) return BLK_NOTHING_TO_DO;
+    BK_ASSERT(edits != NULL);
+    const bk_do command = {.kind = BK_DO_EDITS, .edits = edits, .edits_count = count};
+    return bk_api_editor_edits(editor, &command, answer);
+}
+
 blk_result blk_editor_snippet(
     blk_editor *editor, const blk_snippet *snippet, blk_editor_answer *answer) {
     api_editor *self = api_of(editor);
