@@ -266,6 +266,31 @@ static uint64_t room_played_most(const bk_document *document, uint64_t items, ui
     return again > used.nodes ? again - used.nodes : 0;
 }
 
+// What the recovery may add to the nodes that a command needs, if it fills so many blocks. A piece
+// that does not fit at the end of one is split. The trees may get one level more too.
+static uint64_t splits_nodes(uint32_t blocks) {
+    const uint64_t level = bk_tree_nodes_needed_at(2) - bk_tree_nodes_needed_at(1);
+    BK_ASSERT(blocks > 0);
+    BK_ASSERT(level > 0);
+    return (((uint64_t)blocks + ITEMS_PER_NODE - 1U) / ITEMS_PER_NODE) + (2U * level) + 1U;
+}
+
+static uint64_t room_splits(const bk_document *document) {
+    BK_ASSERT(document->blocks.count_total > 0);
+    BK_ASSERT(document->blocks.count_free <= document->blocks.count_total);
+    return splits_nodes(document->blocks.count_total);
+}
+
+// The same for the undo of a command. The blocks without anything do not count: more memory would
+// change the answer, and the room that somebody asked for would not be enough.
+static uint64_t room_splits_used(const room_search *search) {
+    const bk_blocks *blocks = &search->document->blocks;
+    BK_ASSERT(blocks->count_free <= blocks->count_total);
+    const uint32_t added = bk_append_blocks(search->document, search->room->text_bytes);
+    BK_ASSERT(added == 0 || search->room->text_bytes > 0);
+    return splits_nodes(blocks->count_total - blocks->count_free + added + 1U);
+}
+
 // What the undo of the command needs. A command that could not be undone is not done. With
 // `edits_max` records or less there is always enough. It does not count what redo needs: if that
 // has no place, undo goes back without it.
@@ -283,14 +308,16 @@ static uint64_t room_undo_nodes(
     const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
     const uint64_t added = pieces + room_items(room->changes, room->trees);
     uint64_t items = (uint64_t)document->nodes.leaf_items + added;
-    uint64_t needed = UINT64_MAX;
+    // Undo looks first for the room of its redo too, and that may split pieces and find nothing.
+    const uint64_t splits = room_splits_used(search);
+    uint64_t needed = UINT64_MAX - splits;
     // If all the nodes are of the text or of this group, nobody has to go over its records. Without
     // a group, the last one is of another step, and its nodes do not count.
     if (!is_best && group > 0 && room_is_all_group(document)) {
         BK_ASSERT(group == bk_history_undo_group(history));
         needed = room_played_most(document, items, changes);
     }
-    if (needed > document->nodes.count_free) {
+    if (needed + splits > document->nodes.count_free) {
         bk_tree_counts counts = {.items = text->items + (uint32_t)added, .nodes = text->nodes};
         const uint64_t own = room_again(counts.items, room->records, 0);
         const room_play play = {.first = history->undo_count - group,
@@ -304,7 +331,7 @@ static uint64_t room_undo_nodes(
     // Each change of undo has to find free all that one may need, also if they end with fewer.
     const uint64_t one = bk_tree_nodes_needed_at(room_height(items)) + RECORD_NODES;
     const uint64_t least = one + room_grown(text, text->items + pieces, room);
-    return needed > least ? needed : least;
+    return (needed > least ? needed : least) + splits;
 }
 
 // Whether there are so many free nodes that a command which goes with a long group fits, and its
@@ -330,7 +357,8 @@ static bool room_is_plenty(const room_search *search, uint64_t simple, uint32_t 
     const uint64_t items = items_now + pieces + room_items(room->changes, room->trees);
     const uint64_t again = room_again(items, group + room->records, room->trees);
     const uint64_t one = bk_tree_nodes_needed_at(room_height(items)) + RECORD_NODES;
-    return simple <= nodes->count_free && again + one <= nodes->count_free + nodes_sure;
+    const uint64_t needed = again + one + room_splits_used(search);
+    return simple <= nodes->count_free && needed <= nodes->count_free + nodes_sure;
 }
 
 // The text, and the trees that enter in it.
@@ -433,16 +461,6 @@ static uint64_t room_nodes(const room_search *search, bool is_best) {
     if (simple < least) least = simple;
     const uint64_t undo = room_undo_nodes(search, &text, is_best);
     return undo > least ? undo : least;
-}
-
-// What the recovery may add to the nodes that a command needs. It moves text to other blocks, and a
-// piece that does not fit at the end of one is split. The trees may get one level more too.
-static uint64_t room_splits(const bk_document *document) {
-    BK_ASSERT(document->blocks.count_total > 0);
-    const uint32_t splits = document->blocks.count_total;
-    const uint64_t level = bk_tree_nodes_needed_at(2) - bk_tree_nodes_needed_at(1);
-    BK_ASSERT(level > 0);
-    return ((splits + ITEMS_PER_NODE - 1U) / ITEMS_PER_NODE) + (2U * level) + 1U;
 }
 
 // Whether so many nodes more than what the command needs are not there, also after forgetting all
@@ -590,6 +608,20 @@ static uint32_t room_old_records(room_search *search) {
     return 0;
 }
 
+// What there must be over the count of the nodes before the first step is forgotten. After each one
+// the recovery goes on and splits pieces, and with a long step of undo that count is all there is.
+// With a snapshot nothing is forgotten here: `room_keep_promise` looks at it when it is released.
+static uint64_t room_margin(const room_search *search) {
+    const bk_document *document = search->document;
+    const bk_room *room = search->room;
+    BK_ASSERT(room->changes > 0);
+    BK_ASSERT(search->kept <= document->history.undo_count);
+    if (room->is_history || !room->forgets) return 0;
+    if (search->kept + room->changes <= document->limits.edits_max) return 0;
+    if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return 0;
+    return room_splits(document);
+}
+
 // Forgets the oldest records if that gives the missing nodes back at once. The recovery would have
 // to go over all of the text, maybe many times, and that is a pause that a person sees. With a
 // snapshot their nodes stay, and it is of no use.
@@ -598,9 +630,10 @@ static bool room_forget_old(room_search *search) {
     if (!search->room->forgets) return false;
     if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return false;
     const uint32_t count = room_old_records(search);
+    BK_ASSERT(!search->room->is_history || count <= search->record_first);
     BK_ASSERT(count <= document->history.undo_count);
     BK_ASSERT(count <= FORGOTTEN_AT_ONCE_MAX);
-    if (count == 0) return false;
+    if (count == 0 || room_lacks(search, room_margin(search))) return false;
     const uint32_t forgotten = search->answer->forgotten_records;
     while (search->answer->forgotten_records - forgotten < count) {
         if (!room_forget_one(search)) break;
@@ -749,8 +782,10 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
             continue;
         }
         // Nothing is forgotten, and nobody waits, if that is not going to be enough.
-        if (!search.may_forget && room_lacks(&search, 0)) {
+        if (!search.may_forget && room_lacks(&search, room_margin(&search))) {
             if (room_recover(&search)) continue;
+            search.nodes = 0; // The last steps may have made it fit.
+            if (has_bytes && room_has_blocks(&search) && room_has_nodes(&search)) return BK_OK;
             // A recovery that is in the middle lacks the nodes that a snapshot has. Without it, it
             // goes on, and the text may need fewer.
             const bool is_stopped = document->recovery.phase != BK_RECOVERY_NONE;

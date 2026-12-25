@@ -1,0 +1,149 @@
+// What a long step of undo needs, with random documents that are almost full. A person holds a key
+// or plays a macro, and each command goes on with the step until one does not fit.
+#include "text/room.h"
+
+#include "base/result.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/document_check.h"
+#include "text/edit.h"
+#include "text/history.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define TEXT_BYTES_MAX 100000U
+#define EDITS_MAX 40U
+
+static uint32_t any(test_random *random, uint32_t end) {
+    TEST_CHECK(end > 0);
+    return test_random_next(random) % end;
+}
+
+// Lines of 41 bytes.
+static bk_document *document_of(
+    app_memory *memory, uint32_t text_bytes, uint32_t text_bytes_max, uint32_t edits_max) {
+    static uint8_t text[TEXT_BYTES_MAX];
+    TEST_CHECK(text_bytes <= TEXT_BYTES_MAX);
+    for (uint32_t at = 0; at < text_bytes; at += 1) text[at] = at % 41U == 40U ? '\n' : 'a';
+    const bk_document_options options = {.allocator = app_allocator(memory),
+        .limits = {.text_bytes_max = text_bytes_max,
+            .undo_records_max = 65536,
+            .edits_max = edits_max,
+            .anchors_max = 256},
+        .text = text,
+        .text_bytes = text_bytes};
+    bk_document *document = NULL;
+    TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
+    return document;
+}
+
+static uint32_t size_of(const bk_document *document) {
+    const bk_reader reader = bk_document_reader(document);
+    return bk_reader_end(&reader).of[BK_SUM_BYTES];
+}
+
+// An edit after a byte, that takes out some bytes, or writes some, or both.
+static blk_edit any_edit(test_random *random, uint32_t start, uint32_t end) {
+    static const uint8_t letters[] = "wwwwwwwwwwww";
+    const uint32_t left = end - start;
+    uint32_t removed = any(random, 3) == 0 ? 0 : any(random, 20);
+    if (removed > left) removed = left;
+    const uint32_t written = removed == 0 ? 1U + any(random, 8) : any(random, 8);
+    return (blk_edit){
+        .start = start, .end = start + removed, .text = letters, .text_bytes = written};
+}
+
+// Single edits go on with one step until one does not fit. Then the step is undone (#256).
+static void step_is_undone(uint32_t seed) {
+    test_random random = {.state = seed};
+    app_memory memory = {.allocations = 0};
+    const uint32_t size = 50000U + any(&random, 50000);
+    const uint32_t size_max = size + any(&random, size);
+    bk_document *document = document_of(&memory, size, size_max, 1);
+    bk_answer answer;
+    bk_result result = BK_OK;
+    uint32_t edits = 0;
+    while (result == BK_OK) {
+        const uint32_t end = size_of(document);
+        const blk_edit edit = any_edit(&random, any(&random, end), end);
+        const bk_edit_batch batch = {.edits = &edit, .count = 1, .continues = edits > 0};
+        result = bk_document_edit(document, &batch, &answer);
+        if (result == BK_OK) edits += 1;
+    }
+    TEST_CHECK(result == BK_LIMIT_REACHED);
+    TEST_CHECK(edits > 0);
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    TEST_CHECK(size_of(document) == size);
+    document_check(document);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+static void a_step_that_was_written_is_undone(void) {
+    for (uint32_t seed = 1; seed < 20; seed += 1) step_is_undone(seed);
+}
+
+// Some commands of their own, each one with some edits.
+static void commands_make(bk_document *document, test_random *random, uint32_t edits_max) {
+    for (uint32_t command = 5U + any(random, 60); command > 0; command -= 1) {
+        blk_edit edits[EDITS_MAX];
+        const uint32_t wanted = 1U + any(random, edits_max);
+        const uint32_t end = size_of(document);
+        uint32_t count = 0;
+        uint32_t at = any(random, (2U * end / wanted) + 1U);
+        while (count < wanted && at <= end) {
+            edits[count] = any_edit(random, at, end);
+            at = (uint32_t)edits[count].end + 1U + any(random, (2U * end / wanted) + 1U);
+            count += 1;
+        }
+        if (count == 0) continue;
+        const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+        bk_answer answer;
+        TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+        bk_document_group_close(document);
+    }
+}
+
+// Many cursors hold Delete, and all of it is one step. When a key does not fit, nothing of before
+// was forgotten for it (#261).
+static void refused_key_forgets_nothing(uint32_t seed) {
+    test_random random = {.state = seed};
+    app_memory memory = {.allocations = 0};
+    bk_document *document = document_of(&memory, 5000, 10000, 20);
+    commands_make(document, &random, 20);
+    const uint32_t cursors = 10U + any(&random, 11);
+    const uint32_t apart = size_of(document) / cursors;
+    bk_answer answer;
+    for (uint32_t key = 0; key + 2U < apart; key += 1) {
+        blk_edit edits[EDITS_MAX];
+        for (uint32_t cursor = 0; cursor < cursors; cursor += 1) {
+            const uint64_t start = (uint64_t)cursor * (apart - key);
+            edits[cursor] = (blk_edit){.start = start, .end = start + 1U};
+        }
+        const bk_edit_batch batch = {
+            .edits = edits, .count = cursors, .continues = key > 0, .forgets = true};
+        const uint32_t count = document->history.undo_count;
+        if (bk_document_edit(document, &batch, &answer) == BK_OK) continue;
+        TEST_CHECK(answer.missing_bytes > 0);
+        TEST_CHECK(answer.forgotten_records == 0);
+        TEST_CHECK(document->history.undo_count == count);
+        break;
+    }
+    document_check(document);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+static void a_key_that_is_refused_forgets_nothing(void) {
+    for (uint32_t seed = 270; seed < 295; seed += 1) refused_key_forgets_nothing(seed);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(a_step_that_was_written_is_undone),
+        TEST_CASE(a_key_that_is_refused_forgets_nothing),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

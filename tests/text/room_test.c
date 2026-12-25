@@ -366,7 +366,6 @@ static void many_small_replacements_ask_for_no_trees(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
-#define TREES 355U
 #define TREES_APART 1271U
 #define TREE_BYTES 516U // More than what a record keeps without a tree.
 #define WORDS (3U * 195U)
@@ -391,7 +390,7 @@ static uint32_t word_place(uint32_t word) {
 // The step first keeps trees, and then it writes words and takes them out. Its undo puts the words
 // back first, and the nodes of the trees are free only at the end. In a document that is nearly
 // full, it ran out of them in the middle.
-static void undo_has_nodes_until_its_end(void) {
+static uint32_t undo_after_trees(uint32_t trees) {
     static uint8_t text[508000];
     for (uint32_t at = 0; at < sizeof(text); at += 1) {
         text[at] = (uint8_t)"abcdefghij klmnop qrst\n"[at % 23U];
@@ -407,12 +406,12 @@ static void undo_has_nodes_until_its_end(void) {
     bk_document *document = NULL;
     TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
     bk_result result = BK_OK;
-    for (uint32_t at = 0; at < TREES && result == BK_OK; at += 1) {
+    for (uint32_t at = 0; at < trees && result == BK_OK; at += 1) {
         const uint32_t start = at * (TREES_APART - TREE_BYTES);
         result = go_on(document, start, start + TREE_BYTES, at == 0);
     }
-    TEST_CHECK(result == BK_OK);
-    TEST_CHECK(document->history.trees > TREES / 2U);
+    TEST_CHECK(document->history.trees > 300);
+    const uint32_t records = document->history.undo_count;
     for (uint32_t step = 0; step < 4U * WORDS && result == BK_OK; step += 1) {
         const uint32_t start = word_place(WORDS - 1U - (step % WORDS));
         const bool writes = step / WORDS % 2U == 0;
@@ -420,6 +419,7 @@ static void undo_has_nodes_until_its_end(void) {
         const uint32_t shift = writes ? 0 : 4U * (WORDS - 1U - (step % WORDS));
         result = go_on(document, start + shift, start + shift + (writes ? 0U : 4U), false);
     }
+    const uint32_t words = document->history.undo_count - records;
     // Either an edit was refused, or all of them can be undone.
     TEST_CHECK(result == BK_OK || result == BK_LIMIT_REACHED);
     bk_answer answer;
@@ -434,6 +434,13 @@ static void undo_has_nodes_until_its_end(void) {
     TEST_CHECK(memcmp(back, text, sizeof(back)) == 0);
     document_check(document);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    return words;
+}
+
+// With as many trees as there may be, and with some less, which leaves room for words too.
+static void undo_has_nodes_until_its_end(void) {
+    (void)undo_after_trees(355);
+    TEST_CHECK(undo_after_trees(310) > 100);
 }
 
 static blk_edit any_three(const bk_document *document, test_random *random, uint8_t *letters) {
