@@ -326,6 +326,57 @@ static void words_of_the_language(void) {
     suggestions_close(&self);
 }
 
+// What comes after the cursor starts with blanks, which are not of the suggestion.
+static void lines_before_a_blank(void) {
+    static const struct {
+        const char *text;
+        uint64_t cursor;
+        const char *suggestion;
+        const char *lines[4]; // After each line that is accepted.
+    } rows[] = {
+        {"f(() => {})", 9, "\n    g();\n    h();\n",
+            {"f(() => {\n})", "f(() => {\n    g();\n})", "f(() => {\n    g();\n    h();\n})"}},
+        {"f(() => { })", 9, "\n    g();\n    h();\n",
+            {"f(() => {\n })", "f(() => {\n    g();\n })", "f(() => {\n    g();\n    h();\n })"}},
+        {"def f(): # why", 8, "\n    a = 1\n    b = 2",
+            {"def f():\n # why", "def f():\n    a = 1\n # why",
+                "def f():\n    a = 1\n    b = 2 # why"}},
+        {"if (a) {  \n", 8, "\n  b();\n  c();\n}",
+            {"if (a) {\n  \n", "if (a) {\n  b();\n  \n", "if (a) {\n  b();\n  c();\n  \n",
+                "if (a) {\n  b();\n  c();\n}  \n"}}};
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        static suggestions_world self;
+        suggestions_open(&self, rows[row].text);
+        view_world_cursor(&self.world, rows[row].cursor);
+        const blk_suggestion one = {.start = rows[row].cursor,
+            .end = rows[row].cursor,
+            .text = piece(rows[row].suggestion),
+            .id = 1};
+        TEST_CHECK(blk_suggestions_set(self.suggestions, &one, 1, 0) == BLK_OK);
+        for (uint32_t line = 0; line < 4U && rows[row].lines[line] != NULL; line += 1) {
+            TEST_CHECK(blk_suggestions_accept(
+                           self.suggestions, BLK_SUGGESTIONS_LINE, NULL, 0, NULL) == BLK_OK);
+            text_is(&self, rows[row].lines[line]);
+        }
+        TEST_CHECK(blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_LINE, NULL, 0, NULL) ==
+                   BLK_NOTHING_TO_DO);
+        // Typed letter by letter, its next line is there until the last one.
+        suggestions_close(&self);
+        suggestions_open(&self, rows[row].text);
+        view_world_cursor(&self.world, rows[row].cursor);
+        TEST_CHECK(blk_suggestions_set(self.suggestions, &one, 1, 0) == BLK_OK);
+        TEST_CHECK(blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_LINE, NULL, 0, NULL) ==
+                   BLK_OK);
+        for (uint32_t at = 1; rows[row].suggestion[at] != '\n'; at += 1) {
+            TEST_CHECK(state_of(&self, 0).parts_count == 1);
+            const char letter[2] = {rows[row].suggestion[at], '\0'};
+            type(&self, letter);
+        }
+        TEST_CHECK(state_of(&self, 0).parts_count == 1);
+        suggestions_close(&self);
+    }
+}
+
 // What is painted at two cursors is accepted at both, also if the edit goes over both.
 static void two_cursors_in_one_range(void) {
     for (uint32_t part = 0; part < 2; part += 1) {
@@ -401,6 +452,7 @@ int main(void) {
         TEST_CASE(other_edits_at_the_end),
         TEST_CASE(undo_of_a_word),
         TEST_CASE(words_of_the_language),
+        TEST_CASE(lines_before_a_blank),
         TEST_CASE(two_cursors_in_one_range),
         TEST_CASE(other_edits_of_windows),
         TEST_CASE(an_import_at_the_cursor),

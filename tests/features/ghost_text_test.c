@@ -108,6 +108,12 @@ static void indentation(void) {
     ghost_is_in_both("[ ]", "return 1", " [return 1]");
     ghost_is_in_both("bar[ foo]", "foobar", NULL);
     ghost_is_in_both("bar[\tfoo]", "foobar", NULL);
+    // The blanks after what is replaced are not of the suggestion. Monaco takes them for its own.
+    ghost_is_in_both("[]  })", "    g();\n    h();\n", "[    g();\n    h();\n]  })");
+    ghost_is_in_both("[] })", "  }", "[  }] })");
+    ghost_is_in_both("  []  a", "  b", "  [  b]  a");
+    ghost_is_in_both("[  ]  a", "    b", "  [  b]  a");
+    ghost_is_in_both("[ ]  a", "\tb", " [b]  a");
 }
 
 // "Multi Part Diffing", 1 and 2, and "Parenthesis Matching".

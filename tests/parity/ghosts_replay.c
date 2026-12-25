@@ -27,6 +27,8 @@
 #define PARTS_MAX 256U
 #define MEMORY_BYTES (4U << 20U)
 #define WRONG_SHOWN_MAX 10U
+// Of the recorded ones, the ones where Monaco takes the blanks after the suggestion for its own.
+#define OWN_ANSWERS 25U
 
 static const char *file_name = FILE_NAME;
 
@@ -54,7 +56,41 @@ static bool ghost_is(const json *record, uint32_t answer, const bk_ghost_questio
     return true;
 }
 
-static bool question_play(bk_letter_diff *diff, const json *record) {
+// The blanks at the start of the line go on after what is replaced (`docs/DIVERGENCES.md`).
+static bool has_blanks_after(const char *text, const bk_ghost_question *question) {
+    if (text[question->end.at] != ' ' && text[question->end.at] != '\t') return false;
+    for (uint32_t at = question->end.at; at > 0 && text[at - 1U] != '\n'; at -= 1) {
+        if (text[at - 1U] != ' ' && text[at - 1U] != '\t') return false;
+    }
+    return true;
+}
+
+// What is replaced, with what is painted in its places, is the suggestion and nothing else.
+static bool is_all_painted(
+    const char *text, const bk_ghost_question *question, const bk_ghost_parts *parts) {
+    uint32_t at = question->start.at;
+    uint32_t same = 0;
+    for (uint32_t index = 0; index <= parts->count; index += 1) {
+        const bool is_last = index == parts->count;
+        const uint32_t next = is_last ? question->end.at : parts->parts[index].place.at;
+        for (; at < next; at += 1, same += 1) {
+            if (same == question->text_bytes) return false;
+            if ((uint8_t)text[at] != question->text[same]) return false;
+        }
+        if (is_last) continue;
+        if (parts->parts[index].start != same) return false;
+        same = parts->parts[index].end;
+    }
+    return same == question->text_bytes;
+}
+
+typedef enum played {
+    PLAYED_WRONG,
+    PLAYED_AS_MONACO,
+    PLAYED_OWN, // Another answer, where Blinky has its own.
+} played;
+
+static played question_play(bk_letter_diff *diff, const json *record) {
     static char text[TEXT_BYTES_MAX];
     static char suggestion[TEXT_BYTES_MAX];
     static bk_ghost_part parts[PARTS_MAX];
@@ -80,8 +116,10 @@ static bool question_play(bk_letter_diff *diff, const json *record) {
     const uint32_t answer = json_item(record, 0, 7);
     const bool is_same = is_shown == (record->nodes[answer].kind == JSON_ARRAY) &&
                          (!is_shown || ghost_is(record, answer, &question, &found));
+    const bool is_own = !is_same && is_shown && has_blanks_after(text, &question) &&
+                        is_all_painted(text, &question, &found);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
-    return is_same;
+    return is_same ? PLAYED_AS_MONACO : is_own ? PLAYED_OWN : PLAYED_WRONG;
 }
 
 static void as_in_monaco(void) {
@@ -93,7 +131,8 @@ static void as_in_monaco(void) {
     bk_letter_diff diff = bk_letter_diff_create(&arena, &limits);
     FILE *file = fopen(file_name, "rb");
     TEST_CHECK(file != NULL);
-    uint32_t played = 0;
+    uint32_t count = 0;
+    uint32_t own = 0;
     uint32_t wrong = 0;
     while (fgets(line, sizeof(line), file) != NULL) {
         const size_t size = strlen(line);
@@ -101,15 +140,18 @@ static void as_in_monaco(void) {
         json record = {
             .text = line, .text_bytes = (uint32_t)size, .nodes = nodes, .nodes_max = NODES_MAX};
         TEST_CHECK(json_parse(&record));
-        played += 1;
-        if (question_play(&diff, &record)) continue;
+        count += 1;
+        const played answer = question_play(&diff, &record);
+        own += answer == PLAYED_OWN ? 1U : 0U;
+        if (answer != PLAYED_WRONG) continue;
         wrong += 1;
-        if (wrong <= WRONG_SHOWN_MAX) (void)printf("line %u: %s", played, line);
+        if (wrong <= WRONG_SHOWN_MAX) (void)printf("line %u: %s", count, line);
     }
-    (void)printf("%u questions, %u wrong\n", played, wrong);
+    (void)printf("%u questions, %u with an own answer, %u wrong\n", count, own, wrong);
     TEST_CHECK(fclose(file) == 0);
-    TEST_CHECK(played > 0);
+    TEST_CHECK(count > 0);
     TEST_CHECK(wrong == 0);
+    if (strcmp(file_name, FILE_NAME) == 0) TEST_CHECK(own == OWN_ANSWERS);
 }
 
 int main(int count, char **arguments) {

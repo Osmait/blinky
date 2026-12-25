@@ -74,6 +74,9 @@ static void ghost_skip_indentation(
         indentation += 1;
     }
     if (edit->start > indentation) return;
+    // The blanks after what is replaced are of what comes after it. Monaco takes them for the
+    // indentation of the suggestion, and then paints it without as many (`docs/DIVERGENCES.md`).
+    if (indentation > edit->end) indentation = edit->end;
     const uint8_t *text = &question->text[edit->from];
     const uint32_t text_bytes = question->text_bytes - edit->from;
     const uint32_t replaced = indentation - edit->start;
@@ -86,7 +89,7 @@ static void ghost_skip_indentation(
         while (skipped < text_bytes && ghost_is_blank(text[skipped])) skipped += 1;
     }
     edit->from += skipped;
-    edit->start = indentation < edit->end ? indentation : edit->end;
+    edit->start = indentation;
 }
 
 // Letters in the list of a side of the difference, as `getElements` of `smartDiff`.

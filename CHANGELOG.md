@@ -447,6 +447,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   first try dropped the request, so the second one was "too late" and the text stayed without its format. The same
   after any other result that is not BLK_OK.
 - `is_cut` of `blk_line_colours` is 0 in a line that cannot be coloured: its only token is there.
+- A suggestion that is accepted line by line keeps the indentation of each line, and the rest of it stays, when what
+  comes after the cursor starts with a blank, as in `f(() => {| })`. The second line went in with fewer blanks, and
+  then there was nothing left to accept. It is painted whole there, and in Monaco without those blanks.
 
 ## 0.8: language servers
 
