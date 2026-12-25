@@ -650,6 +650,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   document lacks room. All of them said `ok`, and nothing was replaced.
 - In a web page, `edit` of a document asks for more memory before it forgets the oldest undo, as a command of an editor
   does. Formatting a file of 260 KB four times forgot what a person had typed before.
+- In a web page, `cursors: 40000` is enough for 40,000 cursors. An editor still stopped at 10,000, and `select` said `ok`.
 
 ## 0.8: language servers
 

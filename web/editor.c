@@ -156,6 +156,8 @@ web_editor *WEB_EXPORT(web_editor_open)(web_document *document) {
     self->owner = document;
     look_start(&self->look);
     self->settings = (blk_editor_settings){.size = sizeof(self->settings)};
+    // The ones that the document has room for, also if they are more than the usual ones.
+    self->settings.cursors_limit = document->cursors_max;
     uint32_t inserts_spaces = 1;
     self->settings.tab_size = 4;
     blk_text_guess_indentation(

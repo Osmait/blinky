@@ -35,7 +35,7 @@ export interface DocumentOptions {
     language?: string | null;
     /** Bytes for what is written and for undo. It asks for more when they end. */
     room?: number;
-    /** The most cursors of an editor: 10,000. */
+    /** The most cursors of an editor: 10,000. `cursorsLimit` of its settings may say fewer. */
     cursors?: number;
     /** The most marks: 10,000. */
     marks?: number;
@@ -191,6 +191,8 @@ export interface EditorSettings {
     trimsOnDelete?: boolean;
     tabSize?: number;
     indentSize?: number;
+    /** Up to `cursors` of the document, which is the usual one. `cursorsLeftOut` of `answer` says
+     * how many did not fit. */
     cursorsLimit?: number;
     pageSize?: number;
     autoIndent?: "full" | "advanced" | "brackets" | "keep" | "none";

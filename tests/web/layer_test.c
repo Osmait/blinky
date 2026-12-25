@@ -121,6 +121,32 @@ static void commands_edit_and_undo(void) {
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
+static void the_cursors_that_are_asked_for_are_there(void) {
+    static char text[24001];
+    static blk_selection cursors[12000];
+    for (uint32_t at = 0; at + 1U < sizeof(text); at += 1) text[at] = at % 2U == 0 ? 'a' : '\n';
+    for (uint32_t at = 0; at < 12000U; at += 1) {
+        cursors[at] = (blk_selection){.anchor = at * UINT64_C(2), .cursor = at * UINT64_C(2)};
+    }
+    double *numbers = web_numbers();
+    numbers[0] = numbers[2] = numbers[3] = 0;
+    numbers[1] = 12000;
+    web_document *document = web_document_open(
+        (const uint8_t *)text, (uint32_t)strlen(text), BLK_LANGUAGE_UNKNOWN);
+    TEST_CHECK(document != NULL && number(0) == BLK_OK);
+    web_editor *self = editor_of(document);
+    TEST_CHECK(web_editor_select(self, cursors, 12000) == BLK_OK);
+    TEST_CHECK(web_editor_answer(self)->cursors_left_out == 0);
+    TEST_CHECK(web_editor_selections(self, NULL, 0) == 12000U);
+    // And fewer, if the page says it later.
+    web_editor_settings(self)->cursors_limit = 100;
+    TEST_CHECK(web_editor_settings_set(self) == BLK_OK);
+    TEST_CHECK(web_editor_select(self, cursors, 12000) == BLK_OK);
+    TEST_CHECK(web_editor_selections(self, NULL, 0) == 100U);
+    web_editor_close(self);
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
 static void a_text_longer_than_its_room_fits(void) {
     // Lines so short that the usual room of the colours is not enough.
     static char more[40001];
@@ -497,6 +523,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(languages_have_names),
         TEST_CASE(commands_edit_and_undo),
+        TEST_CASE(the_cursors_that_are_asked_for_are_there),
         TEST_CASE(a_text_longer_than_its_room_fits),
         TEST_CASE(a_command_writes_a_whole_text),
         TEST_CASE(a_frame_has_what_is_seen),
