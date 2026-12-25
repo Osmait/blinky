@@ -133,7 +133,9 @@ void fields_visit(const char *folder, const char *name, fields_use use) {
     (void)fclose(file);
 }
 
-void file_visit(const char *folder, const char *name, record_use use) {
+// Calls `use` for each line that starts with `prefix`, without it.
+static void records_visit(
+    const char *folder, const char *name, const char *prefix, record_use use) {
     char path[PATH_SIZE_BYTES_MAX];
     const int length = snprintf(path, sizeof(path), "%s/%s", folder, name);
     if (length < 0 || (size_t)length >= sizeof(path)) stop("the path is too long", folder);
@@ -144,13 +146,23 @@ void file_visit(const char *folder, const char *name, record_use use) {
     while (fgets(line, sizeof(line), file) != NULL) {
         if (strchr(line, '\n') == NULL && feof(file) == 0) stop("a line is too long", path);
         version_check(line);
+        if (strncmp(line, prefix, strlen(prefix)) != 0) continue;
         record parsed;
-        if (!record_parse(line, &parsed)) continue;
+        if (!record_parse(&line[strlen(prefix)], &parsed)) continue;
         use(&parsed);
         records += 1;
     }
     if (ferror(file) != 0 || records == 0) stop("cannot read", path);
     (void)fclose(file);
+}
+
+void file_visit(const char *folder, const char *name, record_use use) {
+    records_visit(folder, name, "", use);
+}
+
+// As `# @missing: 0590..05FF; Right_To_Left`.
+void missing_visit(const char *folder, const char *name, record_use use) {
+    records_visit(folder, name, "# @missing: ", use);
 }
 
 void output_add(output *to, const char *text) {

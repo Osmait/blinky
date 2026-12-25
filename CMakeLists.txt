@@ -76,6 +76,7 @@ set(blinky_sources
   src/base/arena.c
   src/base/assert.c
   src/base/bytes.c
+  src/base/bidi.c
   src/base/direction.c
   src/base/fold.c
   src/base/letter_case.c

@@ -1,6 +1,6 @@
 # 0016: Text from right to left is ordered by row, and only where it is
 
-- Status: proposed on December 25, 2026
+- Status: accepted on December 25, 2026, by the owner
 - Plan: it was out of scope until 1.0, and the owner wants it before
 - Sketch: [`docs/budgets/bidi.md`](../budgets/bidi.md)
 
@@ -67,8 +67,9 @@ Read in its sources, and measured in Chromium where the browser decides.
   of a line are one paragraph.
 - Monaco also cuts a token where a decoration changes the letters, and each part is an isolate: a word with an error in its
   middle is broken in three. Here only the colours cut.
+- Unicode goes 125 levels deep. A token that is deeper goes whole to one side, and its letters are not ordered.
 
 ## What it costs
 
-- Two files of Unicode more, and a table of 10 KB.
+- Two files of Unicode more, and tables of 21 KB.
 - The files of the tests of UAX #9 are 15 MB, so they are compressed in the repository.

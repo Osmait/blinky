@@ -27,7 +27,7 @@ not less than the bytes of the longest row (`row_bytes_max`), so a row always fi
 | The runs of a row: never more than two for each three bytes | 22 | 208 KB |
 | **All** | **33** | **316 KB** |
 
-With zero there is nothing, but for some pointers and numbers in the view. The table of classes is constant.
+With zero there is nothing, but for some pointers and numbers in the view. The tables of classes and of brackets are constant, and take 21 KB.
 
 What it gives is valid until somebody asks for another row.
 
@@ -38,7 +38,8 @@ What it gives is valid until somebody asks for another row.
 - A line longer than the memory is not refused: each of its rows is ordered as if it were a line.
 - The automatic direction looks at the same number of bytes from the start of the line, without hints. If no letter there
   is strong, it goes from left to right.
-- Explicit letters go 125 levels deep, and brackets 63, as UAX #9 says. What is deeper has no effect.
+- Explicit letters go 125 levels deep, and brackets 63, as UAX #9 says. What is deeper has no effect, and a token that is
+  deeper has one level for all of its letters.
 
 ## How much work
 

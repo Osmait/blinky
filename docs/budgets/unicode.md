@@ -51,9 +51,17 @@ same runs. The generator writes its emoji too, in `modules/vim/emoji_ranges.h`: 
 
 `letter_case_test.c` reads the files of Unicode again, in another way, and compares every code point.
 
+## Direction
+
+`base/bidi.h` has the order of the letters of a line in two directions (UAX #9), and [`bidi.md`](bidi.md) its design. The
+generator writes `src/base/unicode_bidi.h` with the class of each letter, in 20 KB and three levels as the others, and the
+128 brackets of `BidiBrackets.txt`.
+
 ## How it is checked
 
 - All the cases of `GraphemeBreakTest.txt`, which Unicode publishes for this.
 - Going back equals a slow version that always starts at the beginning, with random letters of every class.
+- All the cases of `BidiTest.txt` and `BidiCharacterTest.txt`, and random lines against a model that writes each rule of
+  UAX #9 as it is.
 - The generator stops if a letter has two classes that the rules do not expect together, as a new version of Unicode may
   bring.
