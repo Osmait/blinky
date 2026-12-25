@@ -42,7 +42,9 @@ typedef struct blk_ts_language_options {
     uint32_t query_bytes; // Of `query`.
     const blk_ts_grammar *grammar;
     // Of colours. Of two patterns for the same letters, the last one counts. A condition over a
-    // capture that repeats, as `(comment)+ @doc`, has to hold for each one of its nodes.
+    // capture that repeats, as `(comment)+ @doc`, has to hold for each one of its nodes. After an
+    // edit it is looked at again in all the lines of each match that has the edit, or that is
+    // beside it. What the edit left out of a match may keep its colour until its own line changes.
     const char *query;
     blk_ts_value value_of; // Only while it is created.
     void *context;

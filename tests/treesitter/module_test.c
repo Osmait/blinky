@@ -22,6 +22,7 @@
 #define TOKENS_MAX 8192U
 #define NAMES_MAX 64U
 #define STEPS_MANY 1000000U
+#define SESSIONS_OF_GROUPS 40U
 
 // Each name gets the number of when it came. `string.special` and the like come as their first
 // part.
@@ -388,8 +389,8 @@ static bool begin_keeps_tree(world *self) {
     return info.has_tree == 1;
 }
 
-// The colours of now are the ones of a tree that never saw another text.
-static void colours_check(world *self) {
+// Whether the colours of now are the ones of a tree that never saw another text.
+static bool is_as_opened(world *self) {
     static uint8_t values[TEXT_BYTES_MAX];
     static uint8_t expected[TEXT_BYTES_MAX];
     // It takes long to open a large block with the sanitizers.
@@ -400,9 +401,13 @@ static void colours_check(world *self) {
     TEST_CHECK(parse_finish(parse, given, 1000) == BLK_TS_END);
     values_read(self, self->given, values);
     values_read(self, given, expected);
-    TEST_CHECK(memcmp(values, expected, sizeof(values)) == 0);
     blk_given_destroy(given);
     blk_ts_parse_destroy(parse);
+    return memcmp(values, expected, sizeof(values)) == 0;
+}
+
+static void colours_check(world *self) {
+    TEST_CHECK(is_as_opened(self));
 }
 
 static void colours_are_new(world *self) {
@@ -850,6 +855,140 @@ static void conditions_of_many_nodes(void) {
     }
 }
 
+static void text_write(world *self, uint32_t start, uint32_t end, const char *text) {
+    const blk_edit edit = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    world_edit(self, &edit, 1);
+}
+
+static const char far_match[] = "((comment)+ @comment (#match? @comment \"NOTE\"))";
+
+// A condition looks at nodes of other lines, so a key changes the colour of those lines too.
+static void a_condition_over_several_lines(void) {
+    static const char call[] = "((call_expression function: (identifier) @x arguments: "
+                               "(argument_list (string_literal) @string)) (#eq? @x \"sql\"))";
+    // What is after the last capture of the condition is always there, so tree-sitter gives the
+    // first one before it knows the other.
+    static const char sides[] = "((assignment_expression left: (identifier) @x right: (_) @string)"
+                                " (#eq? @x \"sql\"))";
+    static const struct {
+        const char *query;
+        const char *text;
+        const char *word; // Its first letters are the ones that change.
+        const char *other;
+    } rows[] = {
+        {far_match, "// NOTE a\n// NOTE b\n// NOTE c\n", "NOTE c", "DONE"},
+        {far_match, "// NOTE a\n// NOTE b\n// DONE c\n", "DONE c", "NOTE"},
+        {far_match, "// DONE a\n// NOTE b\n// NOTE c\n", "DONE a", "NOTE"},
+        {far_match, "// NOTE a\n\n\n// DONE b\n\n\n// NOTE c\n", "DONE b", "NOTE"},
+        // One group is two now, and two are one.
+        {far_match, "// NOTE a\n// NOTE b\n// DONE\n// NOTE c\n// NOTE d\n", "// DONE", "int x;"},
+        {far_match, "// NOTE a\n// NOTE b\nint x;\n// NOTE c\n// DONE d\n", "int x;", "// NOTE"},
+        // Nothing is left to paint where the edit was.
+        {far_match, "// NOTE a\n// NOTE b\n// DONE", "// DONE", ""},
+        {call, "int a = sqx(\n    \"one\");\n", "sqx", "sql"},
+        {call, "int a = sql(\n    \"one\");\n", "sql", "sqx"},
+        {sides, "int f() {\n  sqx =\n    1;\n}\n", "sqx", "sql"},
+        {sides, "int f() {\n  sql =\n    1;\n}\n", "sql", "sqx"},
+    };
+    static world self;
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        const char *text = rows[index].text;
+        world_open_query(&self, blk_ts_grammar_c(), rows[index].query,
+            (uint32_t)strlen(rows[index].query), text, 4U << 20U);
+        TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+        TEST_CHECK(parse_finish(self.parse, self.given, 1) == BLK_TS_END);
+        const uint32_t start = (uint32_t)(strstr(text, rows[index].word) - text);
+        const uint32_t bytes = (uint32_t)strcspn(rows[index].word, index < 4U ? " " : "");
+        text_write(&self, start, start + bytes, rows[index].other);
+        TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+        TEST_CHECK(parse_finish(self.parse, self.given, 1) == BLK_TS_END);
+        const bool is_good = is_as_opened(&self);
+        if (!is_good) (void)fprintf(stderr, "the row %u\n", index);
+        TEST_CHECK(is_good);
+        world_close(&self);
+    }
+}
+
+// The other node is many nodes later, so to look for it pauses many times.
+static void a_condition_over_a_long_call(void) {
+    static const char query[] = "((call_expression function: (identifier) @x arguments: "
+                                "(argument_list (string_literal) @string .)) (#eq? @x \"sql\"))";
+    static char text[9000];
+    static world self;
+    uint32_t at = text_put(text, 0, "int a = sqx(\n");
+    while (at + 40U < sizeof(text)) at = text_put(text, at, "    b + 1,\n");
+    at = text_put(text, at, "    \"one\");\n");
+    text[at] = '\0';
+    world_open_query(&self, blk_ts_grammar_c(), query, (uint32_t)strlen(query), text, 16U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    text_write(&self, 10, 11, "l"); // `sql`
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1) == BLK_TS_END);
+    word_is(&self, text, "\"one", "string");
+    TEST_CHECK(is_as_opened(&self));
+    world_close(&self);
+}
+
+// Each of its ends changes the colour of the comments beside it.
+static void a_long_paste_between_two_groups(void) {
+    static const char text[] = "// NOTE a\nint x;\n// NOTE b\n";
+    static char pasted[9000];
+    static world self;
+    uint32_t at = text_put(pasted, 0, "// DONE\n");
+    while (at + 40U < sizeof(pasted)) at = text_put(pasted, at, "int y;\n");
+    at = text_put(pasted, at, "// DONE");
+    pasted[at] = '\0';
+    world_open_query(
+        &self, blk_ts_grammar_c(), far_match, (uint32_t)strlen(far_match), text, 16U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1) == BLK_TS_END);
+    word_is(&self, text, "// NOTE b", "comment");
+    text_write(&self, 10, 16, pasted);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1) == BLK_TS_END);
+    TEST_CHECK(is_as_opened(&self));
+    world_close(&self);
+}
+
+// Lines that come and go in groups of comments, and the last colours are the ones of a new parse.
+static void sessions_of_groups(void) {
+    static const char *const lines[] = {
+        "// NOTE a\n", "// NOTE b\n", "// NOTE c\n", "// DONE\n", "int x;\n", "\n"};
+    static world self;
+    test_random random = {.state = 269};
+    uint32_t different = 0;
+    for (uint32_t round = 0; round < SESSIONS_OF_GROUPS; round += 1) {
+        world_open_query(&self, blk_ts_grammar_c(), far_match, (uint32_t)strlen(far_match),
+            "// NOTE a\n// NOTE b\n// NOTE c\nint y;\n// NOTE d\n// NOTE e\n", 4U << 20U);
+        for (uint32_t step = 0; step < 6U; step += 1) {
+            for (uint32_t edit = test_random_next(&random) % 3U; edit > 0; edit -= 1) {
+                const blk_text *text = blk_document_text(self.document);
+                uint64_t start = 0;
+                uint64_t end = 0;
+                const uint64_t line = test_random_next(&random) % (blk_text_end(text).line + 1U);
+                TEST_CHECK(blk_text_line(text, line, &start, &end) == BLK_OK);
+                const bool is_new = test_random_next(&random) % 2U == 0;
+                const char *with = lines[test_random_next(&random) % 6U];
+                if (!is_new && end < text_bytes_of(&self)) end += 1;
+                text_write(&self, (uint32_t)start, (uint32_t)(is_new ? start : end), with);
+            }
+            const blk_result begun = blk_ts_parse_begin(self.parse, self.document, 0);
+            TEST_CHECK(begun == BLK_OK || begun == BLK_NOTHING_TO_DO);
+            if (begun == BLK_OK) {
+                // Without a pause. After one, tree-sitter 0.27 may give the first node of a long
+                // group before it knows the others.
+                TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+            }
+        }
+        if (!is_as_opened(&self)) different += 1;
+        world_close(&self);
+    }
+    if (different > 0) (void)fprintf(stderr, "%u sessions are different\n", different);
+    TEST_CHECK(different == 0);
+}
+
 static void what_is_wrong(void) {
     uint32_t error_byte = 0;
     TEST_CHECK(language_result("(string) @string", &error_byte) == BLK_OK);
@@ -1032,6 +1171,10 @@ int main(void) {
         TEST_CASE(an_answer_that_comes_too_late),
         TEST_CASE(every_query),
         TEST_CASE(conditions_of_many_nodes),
+        TEST_CASE(a_condition_over_several_lines),
+        TEST_CASE(a_condition_over_a_long_call),
+        TEST_CASE(a_long_paste_between_two_groups),
+        TEST_CASE(sessions_of_groups),
         TEST_CASE(what_is_wrong),
         TEST_CASE(the_largest_options),
         TEST_CASE(a_long_line_is_not_painted_whole),

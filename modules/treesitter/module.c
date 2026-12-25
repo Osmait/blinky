@@ -370,13 +370,20 @@ static uint32_t parse_paint(blk_ts_parse *parse, const blk_text *text, uint32_t 
     if (inside->parts_count == 0) return parse_end(parse, BLK_TS_END);
     bk_ts_part *last = &inside->parts[inside->parts_count - 1U];
     BK_ASSERT(last->start < last->end);
+    const uint32_t text_bytes = (uint32_t)blk_text_end(text).byte;
+    if (parse->language->colours.is_far && !inside->is_reach_done) {
+        const bk_ts_paint_result reached = bk_ts_paint_reach(
+            inside, &parse->language->colours, text, steps);
+        if (reached != TS_PAINT_GAVE_UP) return BLK_TS_MORE;
+        bk_ts_parse_forget(inside, text_bytes);
+        return parse_end(parse, BLK_TS_FULL);
+    }
     bk_ts_part part = *last;
     if (part.end - part.start > PART_BYTES) {
         part.end = part.start + PART_BYTES;
         blk_place place;
         while (blk_text_place(text, part.end, &place) != BLK_OK) part.end -= 1; // Up to 3 times.
     }
-    const uint32_t text_bytes = (uint32_t)blk_text_end(text).byte;
     const bk_ts_paint_result painted = bk_ts_paint(
         inside, &parse->language->colours, text, part, &parse->room, steps);
     if (painted == TS_PAINT_MORE) return BLK_TS_MORE;
@@ -387,7 +394,10 @@ static uint32_t parse_paint(blk_ts_parse *parse, const blk_text *text, uint32_t 
     parse->answer = (bk_ts_part){.start = part.start, .end = parse->room.flat.place};
     parse->answer_count = parse->room.flat.count;
     last->start = parse->answer.end;
-    if (last->start == last->end) inside->parts_count -= 1;
+    if (last->start == last->end) {
+        inside->parts_count -= 1;
+        inside->is_reach_done = false;
+    }
     state_set(parse, PARSE_ANSWERED);
     return BLK_TS_ANSWER;
 }

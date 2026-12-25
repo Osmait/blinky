@@ -14,6 +14,8 @@
 
 // Patterns that are open at once in one place. More of them leave the oldest one.
 #define MATCHES_MAX 1024U
+#define BESIDE_BYTES_MAX 1024U // Blanks between an edit and what is beside it.
+#define LONG_PART_BYTES 4096U
 
 void bk_ts_flat_open(bk_ts_flat *flat, bk_ts_part part, blk_given_token *tokens, uint32_t max) {
     BK_ASSERT(max > 0);
@@ -145,6 +147,107 @@ static void paint_go(void *context) {
     parse->cursor = NULL;
 }
 
+// Does some steps of one of the two, inside of the block.
+static bk_ts_paint_result paint_run(paint_work *work, void (*go)(void *context), uint32_t steps) {
+    bk_ts_parse *parse = work->parse;
+    BK_ASSERT(!parse->is_running);
+    BK_ASSERT(steps > 0);
+    parse->steps_left = steps;
+    parse->is_paused = false;
+    if (bk_ts_block_run(&parse->block, go, work) != TS_BLOCK_DONE) return TS_PAINT_GAVE_UP;
+    if (!parse->is_paused) return TS_PAINT_DONE;
+    if (parse->steps_total < parse->steps_max) return TS_PAINT_MORE;
+    bk_ts_block_drop(&parse->block);
+    return TS_PAINT_GAVE_UP;
+}
+
+static void reach_go(void *context) {
+    const paint_work *work = context;
+    bk_ts_parse *parse = work->parse;
+    if (parse->cursor == NULL) paint_begin(work);
+    BK_ASSERT(parse->cursor != NULL);
+    BK_ASSERT(!parse->is_paused);
+    TSQueryMatch match;
+    // Not the captures, as in `paint_go`: one may come before the ones after it are known.
+    while (ts_query_cursor_next_match(parse->cursor, &match)) {
+        if (!bk_ts_colours_are_far(work->colours, match.pattern_index)) continue;
+        bk_ts_part all = {.start = UINT32_MAX, .end = 0};
+        for (uint32_t index = 0; index < match.capture_count; index += 1) {
+            const uint32_t start = ts_node_start_byte(match.captures[index].node);
+            const uint32_t end = ts_node_end_byte(match.captures[index].node);
+            if (start < all.start) all.start = start;
+            if (end > all.end) all.end = end;
+        }
+        // The cursor also gives the ones of other nodes that are beside these ones.
+        if (all.start >= work->part.end || all.end <= work->part.start) continue;
+        if (all.start < parse->reach.start) parse->reach.start = all.start;
+        if (all.end > parse->reach.end) parse->reach.end = all.end;
+    }
+    if (parse->is_paused) return;
+    ts_query_cursor_delete(parse->cursor);
+    parse->cursor = NULL;
+}
+
+// A blank, or the end of a line.
+static bool is_blank_at(const blk_text *text, uint32_t byte) {
+    const uint8_t *letters = NULL;
+    uint64_t count = 0;
+    const blk_result found = blk_text_chunk(text, byte, &letters, &count);
+    BK_ASSERT(found == BLK_OK);
+    BK_ASSERT(count > 0);
+    return letters[0] == ' ' || letters[0] == '\t' || letters[0] == '\n' || letters[0] == '\r';
+}
+
+// With a letter of what is before and after it. A group may start or end now beside an edit.
+static bk_ts_part part_beside(const blk_text *text, bk_ts_part part) {
+    const uint32_t size = (uint32_t)blk_text_end(text).byte;
+    BK_ASSERT(part.start < part.end);
+    BK_ASSERT(part.end <= size);
+    const uint32_t first = part.start > BESIDE_BYTES_MAX ? part.start - BESIDE_BYTES_MAX : 0;
+    const uint32_t last = size - part.end > BESIDE_BYTES_MAX ? part.end + BESIDE_BYTES_MAX : size;
+    while (part.start > first && is_blank_at(text, part.start - 1U)) part.start -= 1;
+    if (part.start > first) part.start -= 1;
+    while (part.end < last && is_blank_at(text, part.end)) part.end += 1;
+    if (part.end < last) part.end += 1;
+    return part;
+}
+
+// Where to look for what goes on out of a part. It crosses one of its ends, so in a long part only
+// they count: the whole of it would take as long as its colours.
+static bk_ts_part part_look(const blk_text *text, bk_ts_part part, bool is_at_end) {
+    bk_ts_part look = part_beside(text, part);
+    BK_ASSERT(look.start <= part.start);
+    BK_ASSERT(look.end >= part.end);
+    const bool is_long = part.end - part.start > LONG_PART_BYTES;
+    if (is_long && is_at_end) look.start = part.end - 1U;
+    if (is_long && !is_at_end) look.end = part.start + 1U;
+    return look;
+}
+
+bk_ts_paint_result bk_ts_paint_reach(
+    bk_ts_parse *parse, const bk_ts_colours *colours, const blk_text *text, uint32_t steps) {
+    BK_ASSERT(parse->parts_count > 0);
+    BK_ASSERT(!parse->is_reach_done);
+    bk_ts_part *last = &parse->parts[parse->parts_count - 1U];
+    if (parse->cursor == NULL && !parse->is_reach_at_end) parse->reach = *last;
+    paint_work work = {.parse = parse,
+        .colours = colours,
+        .text = text,
+        .part = part_look(text, *last, parse->is_reach_at_end)};
+    const bk_ts_paint_result result = paint_run(&work, reach_go, steps);
+    if (result != TS_PAINT_DONE) return result;
+    if (last->end - last->start > LONG_PART_BYTES && !parse->is_reach_at_end) {
+        parse->is_reach_at_end = true;
+        return TS_PAINT_MORE;
+    }
+    BK_ASSERT(parse->reach.start <= last->start);
+    BK_ASSERT(parse->reach.end >= last->end);
+    *last = parse->reach;
+    parse->is_reach_at_end = false;
+    parse->is_reach_done = true;
+    return TS_PAINT_DONE;
+}
+
 bk_ts_paint_result bk_ts_paint(bk_ts_parse *parse, const bk_ts_colours *colours,
     const blk_text *text, bk_ts_part part, bk_ts_paint_room *room, uint32_t steps) {
     BK_ASSERT(!parse->is_running);
@@ -154,14 +257,8 @@ bk_ts_paint_result bk_ts_paint(bk_ts_parse *parse, const bk_ts_colours *colours,
     BK_ASSERT(room->flat.end == part.end);
     paint_work work = {
         .parse = parse, .colours = colours, .text = text, .room = room, .part = part};
-    parse->steps_left = steps;
-    parse->is_paused = false;
-    if (bk_ts_block_run(&parse->block, paint_go, &work) != TS_BLOCK_DONE) return TS_PAINT_GAVE_UP;
-    if (parse->is_paused) {
-        if (parse->steps_total < parse->steps_max) return TS_PAINT_MORE;
-        bk_ts_block_drop(&parse->block);
-        return TS_PAINT_GAVE_UP;
-    }
+    const bk_ts_paint_result result = paint_run(&work, paint_go, steps);
+    if (result != TS_PAINT_DONE) return result;
     bk_ts_flat_close(&room->flat);
     BK_ASSERT(room->flat.place > part.start);
     return TS_PAINT_DONE;

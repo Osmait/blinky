@@ -29,6 +29,8 @@ void bk_ts_parse_open(bk_ts_parse *parse, const TSLanguage *grammar, uint64_t st
     parse->steps_total = 0;
     parse->steps_left = 0;
     parse->parts_count = 0;
+    parse->is_reach_at_end = false;
+    parse->is_reach_done = false;
 }
 
 void bk_ts_edits_add(bk_ts_edits *edits, const TSInputEdit *edit) {
@@ -205,6 +207,10 @@ static bk_ts_part part_of_edit(const blk_text *text, const TSTree *made, bk_ts_p
         if (start < part.start) part.start = start;
         if (end > part.end) part.end = end;
     }
+    // At the end nothing may be left, and what is before it may still have another colour.
+    if (part.start == part.end && part.start > 0) {
+        part.start = place_between(text, part.start - 1U, false);
+    }
     return part;
 }
 
@@ -265,6 +271,8 @@ static void parts_find(const parse_work *work, const TSTree *made) {
     bk_ts_parse *parse = work->parse;
     BK_ASSERT(made != NULL);
     BK_ASSERT(parse->parts_count == 0);
+    parse->is_reach_at_end = false;
+    parse->is_reach_done = parse->tree == NULL; // There is nothing out of the whole text.
     if (parse->tree == NULL) {
         parts_add(parse, (bk_ts_part){.start = 0, .end = work->text_bytes});
         return;

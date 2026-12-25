@@ -27,6 +27,7 @@ typedef enum bk_ts_condition_kind {
 typedef struct bk_ts_condition {
     bk_ts_condition_kind kind;
     bool is_not;
+    bool is_far;      // Its pattern has several nodes, and may be in several lines.
     uint32_t pattern; // Of the query: it only holds with all its conditions.
     uint32_t capture;
     uint32_t other;               // The other capture, or how many words.
@@ -51,6 +52,7 @@ typedef struct bk_ts_colours {
     uint32_t values[TS_NAMES_MAX]; // Of each capture.
     bk_ts_condition conditions[TS_CONDITIONS_MAX];
     uint32_t conditions_count;
+    bool is_far; // One of them is.
     uint32_t error_at;
 } bk_ts_colours;
 
@@ -70,3 +72,7 @@ bk_ts_query_result bk_ts_colours_open(bk_ts_colours *colours, const bk_ts_colour
 /// Whether the conditions of a match hold in that text. A pattern that takes too long does not.
 bool bk_ts_colours_hold(const bk_ts_colours *colours, const TSQueryMatch *match,
     const blk_text *text, bk_pattern_room *room);
+
+/// Whether a pattern has a condition and several nodes. Then the letters of one node may change the
+/// colour of the others.
+bool bk_ts_colours_are_far(const bk_ts_colours *colours, uint32_t pattern);

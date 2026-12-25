@@ -44,8 +44,11 @@ typedef struct bk_ts_parse {
     uint64_t steps_total;   // Of the text of now.
     uint32_t steps_left;    // Of this call.
     bool is_paused;         // This call used all of its steps.
-    bk_ts_part parts[TS_PARTS_MAX]; // In order, and none touches another.
+    bk_ts_part parts[TS_PARTS_MAX]; // In order. None touches another until one is made longer.
     uint32_t parts_count;
+    bk_ts_part reach;     // Of the matches that touch the last part, as far as they were found.
+    bool is_reach_at_end; // Its start was looked at already.
+    bool is_reach_done;   // The last part is as long as the conditions of its matches need.
 } bk_ts_parse;
 
 /// Its block is open and empty.

@@ -164,6 +164,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Language servers: `BLK_LSP_LOST` comes once, as `BLK_LSP_STOPPED`, and then `blk_lsp_read` reads all the bytes and
   answers `BLK_LSP_MORE`. It came in each call for ever, so an app that read until `BLK_LSP_MORE`, as the header and the
   guide say, never went on once its server ended. The guide says what to do then.
+- tree-sitter: after an edit, a condition over several nodes, as `((comment)+ @doc (#match? @doc "NOTE"))`, is looked at
+  again in all their lines. The ones that were not edited kept their old colour. It only happens with a query that an app
+  brings.
 - The terminal example accepts a proposal with all its other edits. With more than 16 it left all of them out without a word.
 - The document of each address that a server says is found without comparing it with all the others. To read a rename of
   2,500 files with 256 documents open took hundreds of milliseconds, and takes one or two.

@@ -54,6 +54,11 @@ typedef struct bk_ts_paint_room {
     bk_ts_flat flat; // Of the part that is being painted.
 } bk_ts_paint_room;
 
+/// Makes the last part as long as the matches that touch it, or what is beside it, and whose
+/// condition looks at several nodes: the ones that did not change may have another colour now.
+bk_ts_paint_result bk_ts_paint_reach(
+    bk_ts_parse *parse, const bk_ts_colours *colours, const blk_text *text, uint32_t steps);
+
 /// Paints the start of a part, up to where the tokens fit.
 bk_ts_paint_result bk_ts_paint(bk_ts_parse *parse, const bk_ts_colours *colours,
     const blk_text *text, bk_ts_part part, bk_ts_paint_room *room, uint32_t steps);

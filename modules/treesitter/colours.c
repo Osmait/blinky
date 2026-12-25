@@ -94,6 +94,21 @@ static bk_ts_query_result condition_match(
     return TS_QUERY_GOOD;
 }
 
+// Whether a match of a pattern may have more than one node with a name.
+static bool pattern_is_far(const TSQuery *query, uint32_t pattern) {
+    BK_ASSERT(query != NULL);
+    BK_ASSERT(pattern < ts_query_pattern_count(query));
+    const uint32_t count = ts_query_capture_count(query);
+    uint32_t nodes = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const TSQuantifier times = ts_query_capture_quantifier_for_id(query, pattern, index);
+        if (times == TSQuantifierZero) continue;
+        const bool is_one = times == TSQuantifierOne || times == TSQuantifierZeroOrOne;
+        nodes += is_one ? 1U : 2U;
+    }
+    return nodes > 1U;
+}
+
 // The steps of one condition: its name, a capture, and what it is compared with.
 static bk_ts_query_result condition_make(
     query_work *work, uint32_t pattern, const TSQueryPredicateStep *steps, uint32_t count) {
@@ -107,7 +122,10 @@ static bk_ts_query_result condition_make(
     if (count < 3 || steps[1].type != TSQueryPredicateStepTypeCapture) return TS_QUERY_UNKNOWN;
     if (colours->conditions_count == TS_CONDITIONS_MAX) return TS_QUERY_FULL;
     bk_ts_condition *made = &colours->conditions[colours->conditions_count];
-    *made = (bk_ts_condition){.pattern = pattern, .capture = steps[1].value_id};
+    *made = (bk_ts_condition){.is_far = pattern_is_far(colours->query, pattern),
+        .pattern = pattern,
+        .capture = steps[1].value_id};
+    colours->is_far = colours->is_far || made->is_far;
     colours->conditions_count += 1;
     made->is_not = name_is(name, "not-match?") || name_is(name, "not-eq?");
     const bool is_text = steps[2].type == TSQueryPredicateStepTypeString;
@@ -177,6 +195,7 @@ bk_ts_query_result bk_ts_colours_open(bk_ts_colours *colours, const bk_ts_colour
     colours->grammar = source->grammar;
     colours->query = NULL;
     colours->conditions_count = 0;
+    colours->is_far = false;
     colours->error_at = 0;
     query_work work = {.colours = colours, .source = source, .shop = shop, .patterns = patterns};
     const bk_ts_block_end end = bk_ts_block_run(&colours->block, query_make, &work);
@@ -326,4 +345,13 @@ bool bk_ts_colours_hold(const bk_ts_colours *colours, const TSQueryMatch *match,
         if (!condition_holds(colours, condition, match, text, room)) return false;
     }
     return true;
+}
+
+bool bk_ts_colours_are_far(const bk_ts_colours *colours, uint32_t pattern) {
+    BK_ASSERT(colours->query != NULL);
+    BK_ASSERT(colours->conditions_count <= TS_CONDITIONS_MAX);
+    for (uint32_t index = 0; index < colours->conditions_count; index += 1) {
+        if (colours->conditions[index].pattern == pattern) return colours->conditions[index].is_far;
+    }
+    return false;
 }
