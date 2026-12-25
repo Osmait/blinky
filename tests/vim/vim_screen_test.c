@@ -162,6 +162,21 @@ static void many_rows_are_as_a_few_each_time(void) {
 }
 
 /// What is hidden at the end of the text has no row after it.
+/// The app may hide the line of the cursor and tell nobody, and a hidden line has no rows.
+static void the_line_of_the_cursor_may_be_hidden(void) {
+    static const char *const keys[] = {
+        "gj", "gk", "3gj", "g$", "2g$", "g0", "gm", "<C-d>", "<C-u>", "<C-f>", "<C-b>", "<C-e>"};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        vim_world world;
+        open_words(&world, 20, 60);
+        TEST_CHECK(vim_world_keys(&world, "9Gw") == BLK_OK);
+        TEST_CHECK(blk_view_lines_hide(world.view, 6, 5) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, keys[index]) == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        vim_world_close(&world);
+    }
+}
+
 static void the_last_lines_may_be_hidden(void) {
     vim_world world;
     open_words(&world, 20, 60);
@@ -291,7 +306,8 @@ static void too_many_rows_go_to_the_last_one(void) {
 int main(void) {
     static const test_case cases[] = {TEST_CASE(rows_that_nobody_measured_are_right_too),
         TEST_CASE(another_width_leaves_the_rows_right),
-        TEST_CASE(any_edit_may_go_before_a_key_of_rows), TEST_CASE(the_last_lines_may_be_hidden),
+        TEST_CASE(any_edit_may_go_before_a_key_of_rows),
+        TEST_CASE(the_line_of_the_cursor_may_be_hidden), TEST_CASE(the_last_lines_may_be_hidden),
         TEST_CASE(the_first_lines_may_be_hidden), TEST_CASE(many_rows_are_as_a_few_each_time),
         TEST_CASE(a_very_long_line_has_rows_too),
         TEST_CASE(a_row_of_a_very_long_line_is_found_from_its_end),

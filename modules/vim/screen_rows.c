@@ -297,8 +297,8 @@ bk_vim_screen_letters bk_vim_screen_letters_of(
     const bk_vim_screen *screen, uint32_t line, uint32_t part) {
     const uint32_t rows = bk_vim_screen_rows_all(screen, line);
     BK_ASSERT(line < screen->lines);
-    BK_ASSERT(rows > 0);
-    const bool is_last = part + 1U >= rows;
+    BK_ASSERT(screen->rows > 0);
+    const bool is_last = part + 1U >= rows; // A line that is hidden has none.
     const uint32_t start = screen_rows_byte(screen, line, part);
     const uint32_t end = is_last ? bk_vim_line_size(screen->window, line)
                                  : screen_rows_byte(screen, line, part + 1U);
