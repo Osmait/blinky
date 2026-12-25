@@ -554,7 +554,7 @@ static uint32_t comment_line_block(bk_editor *editor, const bk_moves *moves,
     comment_text end = {.at = COMMENT_NONE};
     if (!comment_copy(editor, moves, first.line.at, COMMENT_START_LINE, &start.line) ||
         !comment_copy(editor, moves, last.line.at, COMMENT_END_LINE, &end.line)) {
-        editor->executor.is_over = true;
+        bk_executor_fail(&editor->executor, BK_LIMIT_LINE);
         return 0;
     }
     const uint32_t open_units = bk_name_units(marks->open);
@@ -726,7 +726,7 @@ static void comment_block_one(bk_editor *editor, const bk_moves *moves,
     if (!comment_copy(editor, moves, first.line.at, COMMENT_START_LINE, &start.line) ||
         !comment_copy(editor, moves, last.line.at, COMMENT_END_LINE, &end.line)) {
         bk_executor_command(&editor->executor, selection, BK_AFTER_END);
-        editor->executor.is_over = true;
+        bk_executor_fail(&editor->executor, BK_LIMIT_LINE);
         return;
     }
     BK_ASSERT(editor->executor.commands_count < editor->cursors.count);

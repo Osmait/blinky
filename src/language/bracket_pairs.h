@@ -59,6 +59,18 @@ typedef struct bk_bracket_pairs {
 bk_bracket_pairs bk_bracket_pairs_create(
     bk_arena *arena, const bk_languages *languages, uint32_t brackets_max);
 
+/// What grows with the text.
+typedef struct bk_bracket_pairs_room {
+    bk_bracket_room tree;
+    bk_stretches pending;
+} bk_bracket_pairs_room;
+
+/// Over an arena that measures it only counts.
+bk_bracket_pairs_room bk_bracket_pairs_room_create(bk_arena *arena, uint32_t brackets_max);
+
+/// Goes to a larger room, and what is known stays so. The one before is not used any more.
+void bk_bracket_pairs_grow(bk_bracket_pairs *pairs, const bk_bracket_pairs_room *room);
+
 /// One for each 10 bytes of the text, and 1,000 more.
 uint32_t bk_bracket_pairs_usual(uint64_t text_bytes);
 

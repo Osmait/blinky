@@ -5,6 +5,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/growth.h"
 #include "base/result.h"
 #include "base/users.h"
 #include "edit/colours.h"
@@ -41,6 +42,7 @@ typedef struct api_colours {
     bk_users users;             // Editors.
     bk_users *document;         // What this uses.
     bk_users *languages;
+    api_growth growth; // Of the states.
 } api_colours;
 
 api_colours *bk_api_colours(blk_document_colours *colours);
@@ -96,6 +98,9 @@ void bk_api_completion_type(blk_completion *completion, bk_name text);
 /// Runs edits of the core in a group of undo of their own, as a command of the app: the view and
 /// the objects of the editor know it.
 blk_result bk_api_editor_edits(blk_editor *editor, const bk_do *command, blk_editor_answer *answer);
+
+/// The answer of a command that was refused before it ran.
+blk_result bk_api_editor_full(bk_limit limit, blk_editor_answer *answer);
 
 /// Something that is no command of the app changed the text of an editor or moved its cursors: a
 /// proposal, a find, or going to another echo. It tells the objects that look at it, and the

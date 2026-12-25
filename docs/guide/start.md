@@ -124,9 +124,23 @@ static void letters_type(blk_editor *editor, const char *text) {
 }
 ```
 
-A real app looks at three more answers, and tries again: `BLK_LIMIT_REACHED`, when the document has to grow
-([Memory and limits](memory.md)); `BLK_NEEDS_TOKENS`, when the line colours are late; and `BLK_NOTHING_TO_DO`, which is no
-error.
+What the app writes by itself, as an import, a rename of a server or a file that changed in the disk, is
+`blk_editor_edit`. All of the edits are one step of undo, and the cursors go with their text:
+
+```c
+static void include_add(blk_editor *editor) {
+    static const char line[] = "#include <stdio.h>\n\n";
+    const blk_edit edit = {.start = 0,
+        .end = 0, // It takes nothing out.
+        .text = (const uint8_t *)line,
+        .text_bytes = sizeof(line) - 1U};
+    check(blk_editor_edit(editor, &edit, 1, NULL));
+}
+```
+
+A real app looks at three more answers. With `BLK_LIMIT_REACHED`, when the document has to grow
+([Memory and limits](memory.md)), and with `BLK_NEEDS_TOKENS`, when the line colours are late, it tries again:
+`blk_editor_command_next` says how ([Code](code.md)). And `BLK_NOTHING_TO_DO` is no error.
 
 ## A view and its frame
 
@@ -148,6 +162,19 @@ static blk_view *view_open(blk_editor *editor) {
     blk_view *view = NULL;
     check(blk_view_create(&options, &view));
     return view;
+}
+```
+
+An app keeps no copy of the settings. It asks for the ones that there are, changes one and gives them back, as when the
+window has another size. An editor, the proposals and the rest have the same:
+
+```c
+static void view_resize(blk_view *view, uint32_t width, uint32_t height) {
+    blk_view_settings settings = {.size = sizeof(settings)};
+    check(blk_view_settings_get(view, &settings));
+    settings.width = width;
+    settings.height = height;
+    check(blk_view_settings_set(view, &settings));
 }
 ```
 
@@ -198,6 +225,9 @@ static void file_save(blk_document *document) {
 `info.content` is a number that says which text it is. An app keeps the one that it saved: while they are the same,
 nothing is left to save, also after undo.
 
+What an app does after each edit, as searching again or telling a server, is for a command whose `blk_editor_answer` has
+`is_edited`. It may have it without being `BLK_OK`: a text that was typed goes in letter by letter, until one does not fit.
+
 ## All together
 
 What was made last goes first. A view goes before its editor, and an editor before its document:
@@ -220,7 +250,9 @@ int main(void) {
 
     const blk_selection cursor = {.anchor = 16, .cursor = 16}; // After the first bracket.
     check(blk_editor_select(editor, &cursor, 1, NULL));
+    include_add(editor); // The cursor stays after its bracket.
     letters_type(editor, "\nputs(\"hi\");");
+    view_resize(view, 72, 12);
     frame_draw(view, colours);
     (void)printf("--\n");
     file_save(document);
@@ -237,12 +269,16 @@ int main(void) {
 It prints the frame, with the keywords between angles, and then the file:
 
 ```output
-1|<int> main(<void>) {
-2|    puts("hi");
-3|    <return> 0;
-4|}
-5|
+1|<#include> <<>stdio.h<>>
+2|
+3|<int> main(<void>) {
+4|    puts("hi");
+5|    <return> 0;
+6|}
+7|
 --
+#include <stdio.h>
+
 int main(void) {
     puts("hi");
     return 0;

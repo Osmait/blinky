@@ -120,13 +120,13 @@ static void has_text(const order_show *self, uint32_t kind, uint32_t left, const
 static void letters_in_a_row(void) {
     static order_show self;
     // The word goes on to the left, in a line that starts there: the room opens at its right side.
-    order_open(&self, "a " ALEF BET " c", BLK_VIEW_FROM_LEFT);
+    order_open(&self, "a " ALEF BET " c", BLK_DIRECTION_FROM_LEFT);
     order_offer(&self, 4, 4, GIMEL, 0);
     TEST_CHECK(self.shown.way == BLK_WAY_INSERTION && self.shown.room_width == 2);
     has_text(&self, BLK_BOX_TEXT_FROM_RIGHT, 6, GIMEL);
     order_close(&self);
     // In a line from the right, the letters at the left are the ones that move.
-    order_open(&self, ALEF BET, BLK_VIEW_FROM_RIGHT);
+    order_open(&self, ALEF BET, BLK_DIRECTION_FROM_RIGHT);
     order_offer(&self, 4, 4, "ab", 0);
     has_text(&self, BLK_BOX_TEXT, 92, "ab");
     has_box(&self, BLK_BOX_NEW_LETTERS, 92, 4);
@@ -139,7 +139,7 @@ static void letters_in_a_row(void) {
 static void a_word_of_each_side(void) {
     static order_show self;
     // The new word starts at the right side of the old one, under it.
-    order_open(&self, ALEF " cat", BLK_VIEW_FROM_RIGHT);
+    order_open(&self, ALEF " cat", BLK_DIRECTION_FROM_RIGHT);
     order_offer(&self, 3, 6, "dog", 0);
     TEST_CHECK(self.shown.way == BLK_WAY_WORDS);
     has_box(&self, BLK_BOX_OLD, 90, 6);
@@ -151,7 +151,7 @@ static void a_word_of_each_side(void) {
 static void what_goes_out_in_parts(void) {
     static order_show self;
     // A blank and the first letter of a word that goes to the other side.
-    order_open(&self, "a " ALEF BET GIMEL, BLK_VIEW_FROM_LEFT);
+    order_open(&self, "a " ALEF BET GIMEL, BLK_DIRECTION_FROM_LEFT);
     order_offer(&self, 1, 4, "", 0);
     TEST_CHECK(self.shown.way == BLK_WAY_DELETION);
     has_box(&self, BLK_BOX_OLD_LETTERS, 2, 2);
@@ -162,7 +162,7 @@ static void what_goes_out_in_parts(void) {
 // What takes the place of a line has its direction, whatever its letters say.
 static void a_line_that_somebody_turned(void) {
     static order_show self;
-    order_open(&self, "one\ntwo", BLK_VIEW_FROM_LEFT);
+    order_open(&self, "one\ntwo", BLK_DIRECTION_FROM_LEFT);
     const blk_allocator allocator = app_allocator(&self.world.memory);
     blk_decorations *marks = NULL;
     TEST_CHECK(blk_decorations_create(&allocator, self.world.document, 4, &marks) == BLK_OK);
@@ -186,7 +186,7 @@ static void a_line_that_somebody_turned(void) {
 // A line that is wider than the screen loses its end, and not its start.
 static void a_line_without_room(void) {
     static order_show self;
-    order_open(&self, ALEF "\n" BET, BLK_VIEW_FROM_RIGHT);
+    order_open(&self, ALEF "\n" BET, BLK_DIRECTION_FROM_RIGHT);
     char text[2U * 64U + 2U] = "";
     for (uint32_t at = 0; at < 64; at += 1) (void)memcpy(&text[(size_t)at * 2U], GIMEL, 2);
     order_offer(&self, 0, 5, text, BLK_SHOW_NOT_BESIDE);

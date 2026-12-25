@@ -45,37 +45,10 @@ static blk_result folds_open(web_editor *self) {
     return result;
 }
 
-static void saved_free(web_editor *self) {
-    if (self->saved != NULL) {
-        web_give(self->saved, self->saved_count * (uint32_t)sizeof(blk_fold_saved));
-    }
-    self->saved = NULL;
-    self->saved_count = 0;
-}
-
-blk_result web_editor_parts_set(web_editor *self) {
+static blk_result parts_set(web_editor *self) {
     blk_result result = blk_editor_colours_set(self->editor, self->owner->colours);
     if (result == BLK_OK) result = blk_editor_brackets_set(self->editor, self->owner->brackets);
-    if (result == BLK_OK) result = folds_open(self);
-    if (result == BLK_OK && self->saved != NULL && self->folds != NULL) {
-        // Some may have no room now, and the others are as they were.
-        (void)blk_folds_restore(
-            self->folds, self->saved, self->saved_count, self->has_folded_imports);
-    }
-    saved_free(self);
-    return result;
-}
-
-static void folds_save(web_editor *self) {
-    blk_folds_info info = {.size = sizeof(info)};
-    (void)blk_folds_info_get(self->folds, &info);
-    self->has_folded_imports = info.has_folded_imports;
-    const uint32_t count = blk_folds_save(self->folds, NULL, 0);
-    if (count == 0) return;
-    self->saved = web_new(count * (uint64_t)sizeof(blk_fold_saved));
-    if (self->saved == NULL) return; // Everything opens.
-    self->saved_count = count;
-    (void)blk_folds_save(self->folds, self->saved, count);
+    return result == BLK_OK ? folds_open(self) : result;
 }
 
 static void parts_leave(web_editor *self) {
@@ -84,11 +57,6 @@ static void parts_leave(web_editor *self) {
     (void)blk_editor_indents_set(self->editor, NULL);
     (void)blk_editor_brackets_set(self->editor, NULL);
     (void)blk_editor_colours_set(self->editor, NULL);
-}
-
-void web_editor_parts_leave(web_editor *self) {
-    if (self->folds != NULL) folds_save(self);
-    parts_leave(self);
 }
 
 // A pair is painted by how deep it is, and the pair of the cursor has a box.
@@ -111,26 +79,28 @@ static uint32_t written_max(const web_editor *self) {
     return written < WRITTEN_MAX ? (uint32_t)written : WRITTEN_MAX;
 }
 
-static blk_result editor_make(web_editor *self) {
+static blk_result editor_make(web_editor *self, const blk_editor_settings *settings) {
     const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = self->owner->cursors_max,
         .allocator = web.allocator,
         .document = self->owner->document,
         .edits_max = self->owner->edits_max,
         .text_bytes_max = written_max(self),
-        .settings = &self->settings};
+        .settings = settings};
     blk_result result = blk_editor_create(&options, &self->editor);
     if (result != BLK_OK) {
         self->editor = NULL;
         return result;
     }
     result = blk_editor_language_set(self->editor, web.languages, self->owner->language);
-    if (result == BLK_OK) result = web_editor_parts_set(self);
+    if (result == BLK_OK) result = parts_set(self);
     if (result != BLK_OK) return result;
+    blk_view_settings look;
+    look_start(&look);
     const blk_view_options view = {.size = sizeof(view),
         .allocator = web.allocator,
         .editor = self->editor,
-        .settings = &self->look};
+        .settings = &look};
     result = blk_view_create(&view, &self->view);
     if (result != BLK_OK) {
         self->view = NULL;
@@ -145,8 +115,7 @@ static void editor_free(web_editor *self) {
         blk_view_finding_set(self->view, NULL);
         blk_finding_destroy(self->finding);
     }
-    if (self->editor != NULL) parts_leave(self); // Nobody opens it again, so no fold is kept.
-    saved_free(self);
+    if (self->editor != NULL) parts_leave(self);
     if (self->view != NULL) blk_view_destroy(self->view);
     if (self->editor != NULL) blk_editor_destroy(self->editor);
     web_give(self, sizeof(*self));
@@ -172,24 +141,23 @@ web_editor *WEB_EXPORT(web_editor_open)(web_document *document) {
     web.numbers[0] = BLK_OUT_OF_MEMORY;
     if (self == NULL) return NULL;
     self->owner = document;
-    look_start(&self->look);
-    self->settings = (blk_editor_settings){.size = sizeof(self->settings)};
+    blk_editor_settings settings = {.size = sizeof(settings)};
     // The ones that the document has room for, also if they are more than the usual ones.
-    self->settings.cursors_limit = document->cursors_max;
+    settings.cursors_limit = document->cursors_max;
     uint32_t inserts_spaces = needs_tabs(document->language) ? 0 : 1U;
-    self->settings.tab_size = TAB_SIZE_USUAL;
+    settings.tab_size = TAB_SIZE_USUAL;
     blk_text_guess_indentation(
-        blk_document_text(document->document), &self->settings.tab_size, &inserts_spaces);
+        blk_document_text(document->document), &settings.tab_size, &inserts_spaces);
     // Only the first one guesses it: the others have the one of the document.
-    if (document->tab_size > 0) self->settings.tab_size = document->tab_size;
-    if (inserts_spaces == 0) self->settings.flags |= BLK_SETTING_TABS;
-    const blk_result result = editor_make(self);
+    if (document->tab_size > 0) settings.tab_size = document->tab_size;
+    if (inserts_spaces == 0) settings.flags |= BLK_SETTING_TABS;
+    const blk_result result = editor_make(self, &settings);
     web.numbers[0] = result;
     if (result != BLK_OK) {
         editor_free(self);
         return NULL;
     }
-    document->tab_size = self->settings.tab_size;
+    document->tab_size = settings.tab_size;
     self->next = document->editors;
     document->editors = self;
     return self;
@@ -216,30 +184,42 @@ bool web_widths_given(web_editor *self, blk_result result, uint32_t *turns) {
     return count == 0 || blk_view_widths_set(self->view, letters, count) == BLK_OK;
 }
 
-blk_editor_settings *WEB_EXPORT(web_editor_settings)(web_editor *self) {
-    return &self->settings;
+// The page writes in these two, over the ones that an editor has, and gives them to the same one.
+static blk_editor_settings settings_asked;
+static blk_view_settings look_asked;
+
+blk_editor_settings *WEB_EXPORT(web_editor_settings)(const web_editor *self) {
+    settings_asked.size = sizeof(settings_asked);
+    const blk_result result = blk_editor_settings_get(self->editor, &settings_asked);
+    WEB_CHECK(result == BLK_OK);
+    return &settings_asked;
 }
 
 // The brackets and the indentation of a document have one tab size, so all its editors have it too,
 // as in Monaco.
 blk_result WEB_EXPORT(web_editor_settings_set)(web_editor *self) {
-    const blk_result result = blk_editor_settings_set(self->editor, &self->settings);
+    if (settings_asked.tab_size == 0) settings_asked.tab_size = TAB_SIZE_USUAL;
+    const blk_result result = blk_editor_settings_set(self->editor, &settings_asked);
     if (result != BLK_OK) return result;
-    if (self->settings.tab_size == 0) self->settings.tab_size = TAB_SIZE_USUAL;
-    if (self->settings.tab_size == self->owner->tab_size) return BLK_OK;
-    self->owner->tab_size = self->settings.tab_size;
+    if (settings_asked.tab_size == self->owner->tab_size) return BLK_OK;
+    self->owner->tab_size = settings_asked.tab_size;
     for (web_editor *one = self->owner->editors; one != NULL; one = one->next) {
         if (one == self) continue;
-        one->settings.tab_size = self->settings.tab_size;
+        blk_editor_settings others = {.size = sizeof(others)};
+        blk_result other = blk_editor_settings_get(one->editor, &others);
+        others.tab_size = settings_asked.tab_size;
         // What is right for one is right for all, and the rest was right before.
-        const blk_result other = blk_editor_settings_set(one->editor, &one->settings);
+        if (other == BLK_OK) other = blk_editor_settings_set(one->editor, &others);
         WEB_CHECK(other == BLK_OK);
     }
     return BLK_OK;
 }
 
-blk_view_settings *WEB_EXPORT(web_editor_look)(web_editor *self) {
-    return &self->look;
+blk_view_settings *WEB_EXPORT(web_editor_look)(const web_editor *self) {
+    look_asked.size = sizeof(look_asked);
+    const blk_result result = blk_view_settings_get(self->view, &look_asked);
+    WEB_CHECK(result == BLK_OK);
+    return &look_asked;
 }
 
 blk_result WEB_EXPORT(web_editor_look_set)(web_editor *self, uint32_t is_other_font) {
@@ -247,7 +227,7 @@ blk_result WEB_EXPORT(web_editor_look_set)(web_editor *self, uint32_t is_other_f
     uint32_t turns = 0;
     blk_result result;
     do {
-        result = blk_view_settings_set(self->view, &self->look);
+        result = blk_view_settings_set(self->view, &look_asked);
     } while (web_widths_given(self, result, &turns));
     return result;
 }
@@ -281,40 +261,34 @@ static bool tokens_waited(web_editor *self, bool has_waited) {
 static blk_result command_run(web_editor *self, blk_editor_command rest) {
     bool has_waited = false;
     uint32_t turns = 0;
+    self->is_edited = false;
     for (;;) {
         self->answer = (blk_editor_answer){.size = sizeof(self->answer)};
         const blk_result result = blk_editor_do(self->editor, &rest, &self->answer);
-        if (self->answer.text_done > 0) {
-            rest.text += self->answer.text_done;
-            rest.text_bytes -= self->answer.text_done;
-            has_waited = false;
-        }
-        if (web_widths_given(self, result, &turns)) continue;
-        if (result == BLK_NEEDS_TOKENS && (rest.flags & BLK_HOW_WITHOUT_TOKENS) == 0) {
-            if (self->answer.is_open != 0) {
-                rest = (blk_editor_command){.size = sizeof(rest), .kind = BLK_DO_SEQUENCE_CONTINUE};
-            }
+        self->is_edited = self->is_edited || self->answer.is_edited != 0;
+        if (self->answer.text_done > 0) has_waited = false;
+        const uint32_t next = blk_editor_command_next(&rest, result, &self->answer);
+        if (next == BLK_NEXT_WIDTHS) {
+            if (!web_widths_given(self, result, &turns)) return result;
+        } else if (next == BLK_NEXT_COLOURS) {
             if (!tokens_waited(self, has_waited)) rest.flags |= BLK_HOW_WITHOUT_TOKENS;
             has_waited = true;
-            continue;
+        } else if (next == BLK_NEXT_END ||
+                   !web_document_grow(self->owner, self->answer.missing_bytes)) {
+            // It is full, or a snapshot holds what could be used again.
+            return result;
         }
-        // It is full, or a snapshot holds what could be used again.
-        const bool is_short = result != BLK_OK && self->answer.missing_bytes > 0;
-        if (!is_short || !web_document_grow(self->owner, self->answer.missing_bytes)) return result;
     }
 }
 
 blk_result WEB_EXPORT(web_editor_run)(web_editor *self) {
-    const uint32_t content = web_document_info(self->owner)->content;
     const blk_result result = command_run(self, self->command);
     // Before a key has to forget the oldest undo.
     if (self->answer.is_almost_full != 0 && self->owner->room_bytes < WEB_ROOM_AHEAD_MAX) {
         (void)web_document_grow(self->owner, 0);
     }
     if (self->is_finding) (void)blk_finding_moved(self->finding);
-    if (web_document_info(self->owner)->content != content) {
-        web_document_changed(self->owner, NULL);
-    }
+    if (self->is_edited) web_document_changed(self->owner, NULL);
     return result;
 }
 
@@ -382,10 +356,7 @@ blk_result WEB_EXPORT(web_editor_fold_press)(
 uint32_t WEB_EXPORT(web_editor_fold_of)(const web_editor *self, uint32_t line) {
     if (self->folds == NULL) return 0;
     blk_fold fold = {.start_line = 0};
-    const uint32_t at = blk_folds_from(self->folds, line);
-    if (blk_folds_get(self->folds, at, &fold) != BLK_OK || fold.start_line != line) return 0;
-    // Its lines were deleted, and the next step of the folds takes it away.
-    if (fold.end_line == fold.start_line) return 0;
+    if (blk_folds_at_line(self->folds, line, &fold) != BLK_OK) return 0;
     return fold.is_collapsed != 0 ? 2U : 1U;
 }
 
@@ -495,7 +466,7 @@ static bool find_run(web_editor *self) {
 
 uint32_t WEB_EXPORT(web_editor_rest)(web_editor *self, uint32_t lines) {
     const web_document *owner = self->owner;
-    (void)web_document_renew(self->owner);
+    web_document_widen(self->owner);
     bool is_done = find_run(self);
     if (owner->colours != NULL) {
         is_done = blk_document_colours_run(owner->colours, lines) != 0 && is_done;

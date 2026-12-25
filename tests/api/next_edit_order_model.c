@@ -274,8 +274,8 @@ void next_edit_mirror_run(const uint8_t *actions, uint32_t action_count) {
     write_letters(&left.edit, &what.edit, greek);
     write_letters(&right.text, &what.text, hebrew);
     write_letters(&right.edit, &what.edit, hebrew);
-    painter_open(&left, left.text.text, &what, BLK_VIEW_FROM_LEFT);
-    painter_open(&right, right.text.text, &what, BLK_VIEW_FROM_RIGHT);
+    painter_open(&left, left.text.text, &what, BLK_DIRECTION_FROM_LEFT);
+    painter_open(&right, right.text.text, &what, BLK_DIRECTION_FROM_RIGHT);
     painter_show(&left, &what);
     painter_show(&right, &what);
     const blk_next_edit_shown *one = &left.shown;
@@ -476,7 +476,8 @@ void next_edit_accepted_run(const uint8_t *actions, uint32_t action_count) {
     painter_show(&before, &what);
     const uint32_t way = before.shown.way;
     const bool is_whole = way == BLK_WAY_ROWS || way == BLK_WAY_LINES || way == BLK_WAY_BESIDE;
-    if (is_whole) text_check(&before, &after, way == BLK_WAY_ROWS && direction != BLK_VIEW_BY_TEXT);
+    if (is_whole)
+        text_check(&before, &after, way == BLK_WAY_ROWS && direction != BLK_DIRECTION_BY_TEXT);
     old_check(&before, &what);
     if (way == BLK_WAY_INSERTION) room_check(&before, &what);
     painter_close(&before);

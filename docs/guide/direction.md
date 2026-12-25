@@ -6,8 +6,8 @@ puts the letters of each row in the order of Unicode (UAX #9). The app shapes th
 A view does it only if it has memory for it. `bidi_bytes_max` is how long a line may be, in bytes, to be ordered whole, and
 a longer one is ordered row by row. Without it nothing changes: every letter goes to the right.
 
-- `direction` of the settings says to which side the lines go. `BLK_VIEW_FROM_LEFT` is the one of Monaco, and
-  `BLK_VIEW_BY_TEXT` looks at the first letter of each line. A decoration may say it for some lines, with
+- `direction` of the settings says to which side the lines go. `BLK_DIRECTION_FROM_LEFT` is the one of Monaco, and
+  `BLK_DIRECTION_BY_TEXT` looks at the first letter of each line. A decoration may say it for some lines, with
   `BLK_DECORATION_FROM_RIGHT` or `BLK_DECORATION_FROM_LEFT`.
 - A line from right to left is against the right side of the screen, before the bar (`bar_width`).
 - In a line of code, a token that has some letter from right to left is apart from the others. So `["א", "ב"]` has its
@@ -92,7 +92,7 @@ int main(void) {
     settings.narrow = 10 * UNITS;
     settings.wide = 20 * UNITS;
     settings.control = 10 * UNITS;
-    settings.direction = BLK_VIEW_BY_TEXT;
+    settings.direction = BLK_DIRECTION_BY_TEXT;
     const blk_view_options options = {.size = sizeof(options),
         .allocator = app_allocator,
         .editor = editor,

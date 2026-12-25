@@ -111,6 +111,13 @@ blk_result blk_picks_selection_set(blk_picks *picks, uint32_t selection) {
     return BLK_OK;
 }
 
+uint32_t blk_picks_selection_get(const blk_picks *picks) {
+    BK_ASSERT(picks != NULL);
+    const uint32_t selection = (uint32_t)((const api_picks *)picks)->inside.selection;
+    BK_ASSERT(selection <= BLK_PICKS_RECENT_BY_PREFIX);
+    return selection;
+}
+
 uint32_t blk_picks_count(const blk_picks *picks) {
     BK_ASSERT(picks != NULL);
     const api_picks *self = (const api_picks *)picks;

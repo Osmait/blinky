@@ -839,6 +839,7 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
     }
     search.nodes = room_nodes(&search, false);
     room_missing(&search);
+    answer->limit = BK_LIMIT_TEXT;
     if (result == BK_SNAPSHOT_HOLDS_MEMORY) document->version_held = document->version;
     return result;
 }

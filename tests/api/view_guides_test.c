@@ -87,7 +87,7 @@ static void lines_from_right_to_left(void) {
     blk_view_destroy(self.world.view);
     blk_view_options options = view_world_options(&self.world);
     options.bidi_bytes_max = 1000;
-    self.world.settings.direction = BLK_VIEW_FROM_RIGHT;
+    self.world.settings.direction = BLK_DIRECTION_FROM_RIGHT;
     TEST_CHECK(blk_view_create(&options, &self.world.view) == BLK_OK);
     const uint64_t right = (uint64_t)(self.world.settings.width - self.world.settings.bar_width) *
                            self.world.settings.units;

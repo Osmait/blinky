@@ -500,7 +500,7 @@ static void weak_rest(const sequence *all) {
 // Brackets (N0) -----------------------------------------------------------------------------------
 
 // BD16: each one that opens a pair gets where it is closed. False if there is none.
-static bool brackets_find(const sequence *all) {
+static bool bidi_brackets_find(const sequence *all) {
     bk_bidi *own = all->own;
     struct {
         uint32_t key;
@@ -610,12 +610,12 @@ static void sequence_resolve(const sequence *all) {
     if ((seen & (CLASS_BIT(BK_BIDI_NSM) | CLASS_BIT(BK_BIDI_AL))) != 0) weak_marks(all);
     if ((seen & separators) != 0) weak_separators(all);
     if ((seen & (separators | CLASS_BIT(BK_BIDI_EN))) != 0) weak_rest(all);
-    if (all->own->has_brackets && brackets_find(all)) brackets_resolve(all);
+    if (all->own->has_brackets && bidi_brackets_find(all)) brackets_resolve(all);
     neutrals_resolve(all);
 }
 
 // The explicit level of what comes after the last letter of a sequence, or the one of the part.
-static uint32_t level_next(const bk_bidi *own, uint32_t last, uint32_t end, uint32_t base) {
+static uint32_t bidi_level_next(const bk_bidi *own, uint32_t last, uint32_t end, uint32_t base) {
     BK_ASSERT(last < end);
     // An isolate that nobody closed goes on to the end (X10).
     const bool is_apart = (own->classes[last] & MARK_APART) != 0;
@@ -637,7 +637,7 @@ static void sequences_resolve(bk_bidi *own, uint32_t start, uint32_t end, uint32
         if ((own->classes[at] & MARK_FIRST) != 0) {
             uint32_t last = at;
             while (own->links[last] != NONE) last = own->links[last];
-            const uint32_t after = level_next(own, last, end, base);
+            const uint32_t after = bidi_level_next(own, last, end, base);
             const sequence all = {.own = own,
                 .first = at,
                 .level = level,

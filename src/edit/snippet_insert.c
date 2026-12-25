@@ -195,8 +195,13 @@ static bk_result insert_result(const insertion *self) {
     BK_ASSERT(self->room != NULL);
     BK_ASSERT(self->editor != NULL);
     if (self->editor->ask.has_need) return BK_NEEDS_TOKENS;
-    if (self->room->result != BK_OK) return self->room->result;
-    return self->editor->executor.is_over ? BK_LIMIT_REACHED : BK_OK;
+    if (self->room->result != BK_OK) {
+        self->editor->limit = self->room->limit;
+        return self->room->result;
+    }
+    if (!self->editor->executor.is_over) return BK_OK;
+    self->editor->limit = self->editor->executor.limit;
+    return BK_LIMIT_REACHED;
 }
 
 // From cursors -----------------------------------------------------------------------------------
@@ -507,7 +512,10 @@ bk_result bk_snippet_from_edits(bk_editor *editor, const bk_snippet_insert *inse
     bk_executor *executor = &editor->executor;
     BK_ASSERT(insert->edits_count > 0);
     BK_ASSERT(snippets->ones_count == 0);
-    if (insert->edits_count > executor->operations_max) return BK_LIMIT_REACHED;
+    if (insert->edits_count > executor->operations_max) {
+        editor->limit = BK_LIMIT_EDITS;
+        return BK_LIMIT_REACHED;
+    }
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     const insertion self = {

@@ -191,6 +191,9 @@ static void act_proposals(world *self) {
         settings.focus = take(self) % 4U;
         settings.enter = take(self) % 3U;
         TEST_CHECK(blk_completion_settings_set(self->completion, &settings) == BLK_OK);
+        blk_completion_settings now = {.size = sizeof(now)};
+        TEST_CHECK(blk_completion_settings_get(self->completion, &now) == BLK_OK);
+        TEST_CHECK(memcmp(&now, &settings, sizeof(now)) == 0);
         break;
     }
     default: {

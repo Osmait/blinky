@@ -3,6 +3,7 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "api/growth.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
 #include "base/app_structs.h"
@@ -13,6 +14,9 @@
 #include "language/indents.h"
 #include "rules/grammar.h"
 #include "text/document.h"
+#include "text/growers.h"
+#include "text/positions.h"
+#include "text/reader.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -33,6 +37,7 @@ typedef struct api_indents {
     uint64_t memory_bytes;
     bk_users users;      // Editors.
     bk_users *languages; // What it uses.
+    api_growth growth;
 } api_indents;
 
 static api_indents *indents_of(blk_document_indents *indents) {
@@ -67,13 +72,19 @@ static blk_result indents_options_check(const blk_document_indents_options *opti
     return bk_api_language(options->languages, options->language, &language) ? BLK_OK : BLK_INVALID;
 }
 
-static bk_indents_limits indents_limits(const blk_document_indents_options *options) {
-    const uint64_t text_bytes = bk_api_document(options->document)->limits.text_bytes_max;
+static uint32_t indents_lines_usual(uint64_t text_bytes) {
     const uint64_t lines = (text_bytes / LINE_BYTES_USED) + LINES_MORE;
     BK_ASSERT(lines <= BK_INDENTS_LINES_MAX);
     BK_ASSERT(lines >= LINES_MORE);
+    return (uint32_t)lines;
+}
+
+static bk_indents_limits indents_limits(const blk_document_indents_options *options) {
+    const uint64_t text_bytes = bk_api_document(options->document)->limits.text_bytes_max;
+    BK_ASSERT(text_bytes > 0);
+    BK_ASSERT(options->lines_max <= BK_INDENTS_LINES_MAX);
     return (bk_indents_limits){
-        .lines_max = options->lines_max > 0 ? options->lines_max : (uint32_t)lines,
+        .lines_max = options->lines_max > 0 ? options->lines_max : indents_lines_usual(text_bytes),
         .line_bytes_max = options->line_bytes_max > 0 ? options->line_bytes_max : LINE_BYTES_USUAL,
         .pattern_ways_max = PATTERN_WAYS,
         .pattern_marks_words = PATTERN_MARKS_WORDS};
@@ -87,6 +98,36 @@ static api_indents *indents_layout(bk_arena *arena, const bk_indents_limits *lim
     BK_ASSERT(inside.document == NULL);
     if (self != NULL) self->inside = inside;
     return self;
+}
+
+static bk_result indents_room_take(void *context, uint64_t text_bytes_max) {
+    api_indents *self = context;
+    const bk_document *document = self->inside.document;
+    BK_ASSERT(text_bytes_max > document->limits.text_bytes_max);
+    const uint32_t more = indents_lines_usual(text_bytes_max) -
+                          indents_lines_usual(document->limits.text_bytes_max);
+    const bk_reader reader = bk_document_reader(document);
+    const uint32_t before = self->inside.lines_max;
+    const uint32_t limit = bk_api_growth_limit(
+        before, bk_line_count(&reader), more, BK_INDENTS_LINES_MAX);
+    if (limit == before) return BK_OK;
+    bk_arena arena = bk_arena_measure();
+    (void)bk_indents_room_create(&arena, limit);
+    return bk_api_growth_take(&self->growth, &self->allocator, &arena, limit);
+}
+
+static void indents_room_end(void *context, bool is_good) {
+    api_indents *self = context;
+    BK_ASSERT(self->inside.document != NULL);
+    if (!bk_api_growth_is_ready(&self->growth)) return;
+    if (is_good) {
+        bk_arena arena = bk_api_growth_arena(&self->growth);
+        const bk_indents_room room = bk_indents_room_create(&arena, self->growth.next_max);
+        bk_arena_seal(&arena);
+        bk_indents_grow(&self->inside, &room);
+    }
+    bk_api_growth_end(&self->growth, &self->allocator, is_good);
+    BK_ASSERT(!bk_api_growth_is_ready(&self->growth));
 }
 
 blk_result blk_document_indents_create(
@@ -120,6 +161,8 @@ blk_result blk_document_indents_create(
     self->languages = NULL;
     bk_users_open(&self->users);
     bk_users_use(&self->languages, rules.languages->users);
+    bk_api_growth_open(&self->growth, self->inside.document,
+        (bk_grower){.context = self, .prepare = indents_room_take, .finish = indents_room_end});
     *indents = (blk_document_indents *)self;
     return BLK_OK;
 }
@@ -127,6 +170,7 @@ blk_result blk_document_indents_create(
 void blk_document_indents_destroy(blk_document_indents *indents) {
     api_indents *self = indents_of(indents);
     BK_ASSERT(!bk_users_has_any(&self->users)); // The editors leave it first.
+    bk_api_growth_close(&self->growth, &self->allocator);
     bk_indents_detach(&self->inside);
     bk_users_use(&self->languages, NULL);
     BK_ASSERT(self->inside.document == NULL);
@@ -153,6 +197,22 @@ blk_result blk_document_indents_language_set(blk_document_indents *indents, uint
     if (!bk_api_language(languages, language, &rules.language)) return BLK_INVALID;
     bk_indents_rules_set(&self->inside, &rules);
     BK_ASSERT(self->inside.rules.language == rules.language);
+    return BLK_OK;
+}
+
+blk_result blk_document_indents_info_get(
+    const blk_document_indents *indents, blk_document_indents_info *info) {
+    BK_ASSERT(indents != NULL);
+    BK_ASSERT(info != NULL);
+    const blk_result known = bk_app_document_indents_info_fits(info);
+    if (known != BLK_OK) return known;
+    const bk_indents *inside = &((const api_indents *)indents)->inside;
+    BK_ASSERT(inside->document != NULL);
+    BK_ASSERT(inside->known <= inside->lines_max);
+    const blk_document_indents_info own = {.lines_known = inside->known,
+        .lines_max = inside->lines_max,
+        .is_full = bk_indents_is_done(inside) && !bk_indents_is_whole(inside) ? 1U : 0U};
+    bk_app_document_indents_info_write(info, &own);
     return BLK_OK;
 }
 

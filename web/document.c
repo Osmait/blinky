@@ -46,9 +46,9 @@ static blk_result parts_open(web_document *self) {
     const uint64_t usual = self->bytes_max / 8U + 1000U;
     const uint64_t twice = 2U * (uint64_t)lines_now(self);
     const uint64_t lines = usual > twice ? usual : twice;
-    self->lines_max = lines < LINES_MAX ? (uint32_t)lines : LINES_MAX;
+    const uint32_t lines_max = lines < LINES_MAX ? (uint32_t)lines : LINES_MAX;
     const blk_document_colours_options colours = {.size = sizeof(colours),
-        .lines_max = self->lines_max,
+        .lines_max = lines_max,
         .language = self->language,
         .allocator = web.allocator,
         .languages = web.languages,
@@ -63,7 +63,7 @@ static blk_result parts_open(web_document *self) {
     result = blk_document_brackets_create(&brackets, &self->brackets);
     if (result != BLK_OK) return result;
     const blk_document_indents_options indents = {.size = sizeof(indents),
-        .lines_max = self->lines_max,
+        .lines_max = lines_max,
         .language = self->language,
         .allocator = web.allocator,
         .document = self->document,
@@ -185,32 +185,19 @@ bool web_document_grow(web_document *self, uint64_t missing_bytes) {
     }
     if (result != BLK_OK) return false;
     self->room_bytes = wanted * 2U;
-    self->bytes_max += wanted;
-    self->has_new_room = true;
     return true;
 }
 
-// Whether some lines have no colours or no folds, and would have them if the parts were made again.
-static bool parts_are_small(const web_document *self) {
-    if (self->colours == NULL) return self->has_new_room;
+void web_document_widen(web_document *self) {
+    if (self->colours == NULL) return;
+    blk_document_colours_info colours = {.size = sizeof(colours)};
+    (void)blk_document_colours_info_get(self->colours, &colours);
     blk_document_brackets_info brackets = {.size = sizeof(brackets)};
     (void)blk_document_brackets_info_get(self->brackets, &brackets);
-    if (self->has_new_room && brackets.is_full != 0) return true;
-    const uint32_t lines = lines_now(self);
-    return lines > self->lines_max && self->lines_max < LINES_MAX;
-}
-
-bool web_document_renew(web_document *self) {
-    if (!parts_are_small(self)) return true;
-    for (web_editor *one = self->editors; one != NULL; one = one->next) web_editor_parts_leave(one);
-    parts_close(self);
-    self->has_new_room = false;
-    const bool is_open = parts_open(self) == BLK_OK;
-    if (!is_open) parts_close(self);
-    for (web_editor *one = self->editors; one != NULL; one = one->next) {
-        (void)web_editor_parts_set(one);
-    }
-    return is_open;
+    blk_document_indents_info indents = {.size = sizeof(indents)};
+    (void)blk_document_indents_info_get(self->indents, &indents);
+    if (colours.is_full + brackets.is_full + indents.is_full == 0) return;
+    (void)web_document_grow(self, 0); // Without memory, those lines stay plain.
 }
 
 // Edits -------------------------------------------------------------------------------------------

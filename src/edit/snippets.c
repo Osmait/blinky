@@ -64,7 +64,9 @@ static bk_done snippets_insert(bk_editor *editor, const bk_snippet_insert *inser
     bk_snippets *self = &editor->snippets;
     BK_ASSERT(insert != NULL);
     BK_ASSERT(insert->values != NULL);
-    if (self->room.markers == NULL) return (bk_done){.result = BK_LIMIT_REACHED};
+    if (self->room.markers == NULL) {
+        return (bk_done){.result = BK_LIMIT_REACHED, .answer = {.limit = BK_LIMIT_SNIPPET_MARKERS}};
+    }
     // Edits never go inside of another snippet.
     if (self->is_open && insert->edits != NULL) bk_snippets_end(editor);
     const uint32_t content = editor->document->content;

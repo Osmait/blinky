@@ -102,6 +102,15 @@ blk_result blk_formatting_flags_set(blk_formatting *formatting, uint32_t flags) 
     return BLK_OK;
 }
 
+uint32_t blk_formatting_flags_get(const blk_formatting *formatting) {
+    BK_ASSERT(formatting != NULL);
+    const bk_formatting *inside = &((const api_formatting *)formatting)->inside;
+    const uint32_t flags = (inside->is_on_type ? BLK_FORMATTING_ON_TYPE : 0U) |
+                           (inside->is_on_paste ? BLK_FORMATTING_ON_PASTE : 0U);
+    BK_ASSERT((flags & ~FORMATTING_FLAGS) == 0);
+    return flags;
+}
+
 blk_result blk_formatting_create(
     const blk_formatting_options *options, blk_formatting **formatting) {
     BK_ASSERT(options != NULL);
@@ -249,8 +258,7 @@ blk_result blk_formatting_answer(blk_formatting *formatting, uint32_t request,
     BK_ASSERT(self->inside.request.cause == BK_FORMATTING_CAUSE_NONE);
     if (count == 0) return BLK_OK;
     BK_ASSERT(edits != NULL);
-    const bk_do command = {.kind = BK_DO_EDITS, .edits = edits, .edits_count = count};
-    const blk_result result = bk_api_editor_edits(self->editor, &command, answer);
+    const blk_result result = blk_editor_edit(self->editor, edits, count, answer);
     BK_ASSERT(self->inside.request.cause == BK_FORMATTING_CAUSE_NONE);
     // The text is as it was, so the answer is still good: the app may reserve and give it again.
     if (result != BLK_OK && result != BLK_NOTHING_TO_DO) self->inside.request = asked;

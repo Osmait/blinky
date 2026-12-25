@@ -115,6 +115,7 @@ typedef struct bk_executor {
     bool is_trimming;      // `trimAutoWhitespace` of the model.
     bool is_in_rounds;     // More edits come with places of this same text, so nothing is trimmed.
     bool is_over;          // Something did not fit, so nothing is done.
+    bk_limit limit;        // With `is_over`: the first one that was too small.
 } bk_executor;
 
 bk_executor bk_executor_create(
@@ -122,6 +123,9 @@ bk_executor bk_executor_create(
 
 /// Forgets the last command.
 void bk_executor_start(bk_executor *executor);
+
+/// The command does not fit in a limit, so nothing of it is done.
+void bk_executor_fail(bk_executor *executor, bk_limit limit);
 
 /// The next cursor, in the order of the cursors, with its selection. Its operations come after it.
 void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after);

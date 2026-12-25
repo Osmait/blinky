@@ -87,9 +87,10 @@ typedef struct api_completion {
     blk_allocator allocator;
     uint64_t memory_bytes;
     blk_editor *editor;
-    bk_users *picks;    // What it uses.
-    uint32_t left_out;  // Of the last answer.
-    bool has_will_type; // The app told that it is going to type.
+    blk_completion_settings settings; // As the app gave them.
+    bk_users *picks;                  // What it uses.
+    uint32_t left_out;                // Of the last answer.
+    bool has_will_type;               // The app told that it is going to type.
 } api_completion;
 
 static api_completion *completion_of(blk_completion *completion) {
@@ -271,6 +272,7 @@ blk_result blk_completion_create(
     bk_users_use(&self->picks, bk_api_picks_users(own.picks));
     BK_ASSERT(self->inside.seen == BK_COMPLETION_HIDDEN);
     self->inside.settings = choices_inside(&settings);
+    self->settings = settings;
     bk_api_editor_completion_set(own.editor, (blk_completion *)self);
     *completion = (blk_completion *)self;
     return BLK_OK;
@@ -309,7 +311,20 @@ blk_result blk_completion_settings_set(
     // of no use.
     bk_completion_cancel(&self->inside);
     self->inside.settings = choices_inside(&own);
+    self->settings = own;
     BK_ASSERT(self->inside.selected == BK_INDEX_NONE);
+    return BLK_OK;
+}
+
+blk_result blk_completion_settings_get(
+    const blk_completion *completion, blk_completion_settings *settings) {
+    BK_ASSERT(completion != NULL);
+    const api_completion *self = (const api_completion *)completion;
+    BK_ASSERT(settings != NULL);
+    const blk_result known = bk_app_completion_settings_fits(settings);
+    if (known != BLK_OK) return known;
+    BK_ASSERT(choices_check(&self->settings) == BLK_OK);
+    bk_app_completion_settings_write(settings, &self->settings);
     return BLK_OK;
 }
 

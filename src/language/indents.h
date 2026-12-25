@@ -83,7 +83,22 @@ typedef struct bk_indents {
     uint32_t touched_lines;
 } bk_indents;
 
+/// Where the lines are kept.
+typedef struct bk_indents_room {
+    uint16_t *heads;
+    uint32_t *page_next;
+    bk_tree_nodes nodes;
+    uint32_t pages_max;
+    uint32_t lines_max;
+} bk_indents_room;
+
 bk_indents bk_indents_create(bk_arena *arena, const bk_indents_limits *limits);
+
+/// Over an arena that measures it only counts.
+bk_indents_room bk_indents_room_create(bk_arena *arena, uint32_t lines_max);
+
+/// Goes to a larger room, and what is known stays so. The one before is not used any more.
+void bk_indents_grow(bk_indents *indents, const bk_indents_room *room);
 
 /// From now on it follows a document, until `bk_indents_detach`. Its address cannot change
 /// meanwhile. `BK_LIMIT_REACHED` if too many objects follow it. It reads nothing yet.

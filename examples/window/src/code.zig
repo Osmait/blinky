@@ -100,9 +100,8 @@ pub const Code = struct {
     }
 
     pub fn do(code: *Code, context: *Context, kind: u32, how: Model.How) void {
-        const content = code.data.model.document_info().content;
         _ = code.data.model.run(kind, how);
-        code.data.model.find.follow(code.data.model.document_info().content != content);
+        code.data.model.find.follow(code.data.model.is_edited);
         code.changed(context);
     }
 
@@ -188,7 +187,7 @@ pub const Code = struct {
             code.reveal(context);
         } else {
             // gpuzi scrolls as little as it can, so the last row says where the first one is.
-            const rows = model.settings.height / row_height;
+            const rows = model.view_settings().height / row_height;
             const wanted = if (shown < first) shown else shown + rows - 1;
             model.is_revealed = true;
             context.reveal_row(code.list_key(), @min(wanted, model.rows_count() -| 1));
@@ -671,7 +670,7 @@ pub const Code = struct {
         const model = code.data.model;
         if (first >= end) return &.{};
         const place_first = model.hit(0, @floatFromInt(first * row_height)).place;
-        const place_last = model.hit(@floatFromInt(model.settings.width), @floatFromInt((end - 1) * row_height)).place;
+        const place_last = model.hit(@floatFromInt(model.view_settings().width), @floatFromInt((end - 1) * row_height)).place;
         var found_room: [vim_zig.matches_max]c.blk_vim_match = undefined;
         var count: usize = 0;
         for (vim.matches(model, place_first, place_last + 1, &found_room)) |one| {

@@ -137,7 +137,7 @@ static blk_document_colours_info info_of(blk_document_colours *colours) {
     return info;
 }
 
-// The lines after the last one with room are plain, and an app can know it and make them again.
+// The lines after the last one with room are plain, and an app can know it.
 static void lines_without_room(void) {
     static brackets_world self;
     self = (brackets_world){.brackets = NULL};
@@ -165,6 +165,32 @@ static void lines_without_room(void) {
     TEST_CHECK(blk_document_colours_run(few, 100) == 1);
     info = info_of(few);
     TEST_CHECK(info.lines_known == 5 && info.lines_max == 5 && info.is_full == 0);
+    blk_document_colours_destroy(few);
+    brackets_world_close(&self);
+}
+
+// A view paints again a line that had no room, once there is some.
+static void a_view_paints_what_gets_room(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "a\nb\nc\nvar d");
+    blk_document_colours_options options = colours_options(&self, self.world.document);
+    options.lines_max = 3;
+    blk_document_colours *few = NULL;
+    TEST_CHECK(blk_document_colours_create(&options, &few) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self.world.editor, few) == BLK_OK);
+    TEST_CHECK(blk_document_colours_run(few, 100) == 1);
+    blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[3].pieces_count == 1);
+    const uint64_t stamp = frame.rows[3].stamp;
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[3].stamp == stamp);
+    TEST_CHECK(blk_document_reserve(self.world.document, 1) == BLK_OK);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[3].stamp != stamp);
+    TEST_CHECK(frame.rows[3].pieces_count > 1);
+    TEST_CHECK(info_of(few).is_full == 0);
+    TEST_CHECK(blk_editor_colours_set(self.world.editor, NULL) == BLK_OK);
     blk_document_colours_destroy(few);
     brackets_world_close(&self);
 }
@@ -247,6 +273,7 @@ int main(void) {
         TEST_CASE(without_a_language),
         TEST_CASE(any_limit_is_good_or_not),
         TEST_CASE(lines_without_room),
+        TEST_CASE(a_view_paints_what_gets_room),
         TEST_CASE(a_type_that_went_away),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
