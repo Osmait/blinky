@@ -58,6 +58,10 @@ uint32_t bk_vim_letter_before(const bk_vim_window *window, bk_vim_place place);
 void bk_vim_letter_edges(
     const bk_vim_window *window, bk_vim_place place, uint32_t *first, uint32_t *last);
 
+/// The column of the screen where a cursor of Normal is seen: the last one of a tab, and the first
+/// one of any other letter, however wide it is.
+uint32_t bk_vim_cursor_column(const bk_vim_window *window, bk_vim_place place);
+
 /// How many columns there are before a place, and in a whole row.
 uint32_t bk_vim_columns_at(const bk_vim_window *window, bk_vim_place place);
 uint32_t bk_vim_columns_in(const bk_vim_window *window, uint32_t row);

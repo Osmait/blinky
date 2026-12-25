@@ -12,7 +12,9 @@
 #include "blinky_vim.h"
 
 #include "test.h"
+#include "vim/lines.h"
 #include "vim/registers.h"
+#include "vim/structs.h"
 #include "vim_world.h"
 
 #include <stdbool.h>
@@ -304,6 +306,21 @@ static void replay_compare(
     replay_top(world, one, report);
 }
 
+/// Who recorded the cases put the cursor in its place with the last column of its letter as the one
+/// that `j` wants, as `virtcol('.')` says it. For a letter of two columns that is not what a cursor
+/// that goes there by itself has, in Vim or in Neovim, so here it starts in the same way.
+static void replay_want(vim_world *world) {
+    bk_vim_window *window = NULL;
+    for (uint32_t index = 0; index < world->vim->windows_max; index += 1) {
+        if (world->vim->windows[index].id == world->window) window = &world->vim->windows[index];
+    }
+    TEST_CHECK(window != NULL);
+    uint32_t first = 0;
+    const bk_vim_place place = bk_vim_place_of(window, window->cursor);
+    bk_vim_letter_edges(window, place, &first, &window->want);
+    window->wants_again = false;
+}
+
 /// Types a case. The fields that are not keys are as they are in the file.
 static void replay_run(replay_file *file, replay_case *one, replay_report *report) {
     static char text[TEXT_BYTES];
@@ -341,6 +358,7 @@ static void replay_run(replay_file *file, replay_case *one, replay_report *repor
         if (rest != NULL) *rest++ = 0;
         (void)vim_world_command(&world, line);
     }
+    replay_want(&world);
     for (uint32_t index = 6; index + 1U < one->want; index += 1) {
         const blk_result done = vim_world_keys(&world, one->fields[index]);
         if (done != BLK_OK) replay_say(report, "answer", "BLK_OK", "another one");

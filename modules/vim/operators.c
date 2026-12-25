@@ -24,13 +24,11 @@
 uint32_t bk_vim_want(bk_vim_window *window) {
     if (!window->wants_again) return window->want;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    uint32_t first = 0;
-    uint32_t last = 0;
-    bk_vim_letter_edges(window, at, &first, &last);
-    // On a tab, the cursor is on its last column, but not where a text or an area goes on from it.
+    // A tab counts from its first column where a text or an area goes on from it.
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-    const bool is_before = bk_vim_is_visual(window->mode) && window->cursor < window->anchor;
-    const uint32_t column = inserts || is_before ? first : last;
+    const bool is_before = bk_vim_is_visual(window->mode) && window->cursor <= window->anchor;
+    const uint32_t column = inserts || is_before ? bk_vim_columns_at(window, at)
+                                                 : bk_vim_cursor_column(window, at);
     window->want = column;
     window->wants_again = false;
     BK_ASSERT(window->want != BK_VIM_COLUMN_MAX);

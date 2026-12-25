@@ -25,6 +25,7 @@
 void bk_vim_visual_open(bk_vim_window *window, bk_vim_mode mode) {
     BK_ASSERT(bk_vim_is_visual(mode));
     BK_ASSERT(window->cursor <= bk_vim_size(window));
+    (void)bk_vim_want(window); // On a tab it is still the column of Normal mode.
     window->anchor = window->cursor;
     window->mode = mode;
     window->block_to_end = false;
@@ -235,6 +236,7 @@ static bk_vim_repeat visual_size(bk_vim_window *window) {
 void bk_vim_visual_select(bk_vim_window *window, const bk_vim_repeat *size, uint32_t times) {
     const bk_vim_place from = bk_vim_place_of(window, window->cursor);
     const uint64_t rows_left = bk_vim_row_last(window) - from.row;
+    const uint32_t before = bk_vim_want(window);
     BK_ASSERT(bk_vim_is_visual(size->visual));
     BK_ASSERT(times > 0);
     uint64_t rows = 0;
@@ -242,10 +244,8 @@ void bk_vim_visual_select(bk_vim_window *window, const bk_vim_repeat *size, uint
         rows = ((uint64_t)size->rows + 1U) * times - 1U;
     }
     const uint32_t row = from.row + (uint32_t)(rows < rows_left ? rows : rows_left);
-    uint32_t first = 0;
-    uint32_t last = 0;
-    bk_vim_letter_edges(window, from, &first, &last);
-    uint64_t want = last + (((uint64_t)size->columns + 1U) * times) - 1U;
+    uint64_t want = bk_vim_cursor_column(window, from) + (((uint64_t)size->columns + 1U) * times) -
+                    1U;
     if (size->visual == BK_VIM_VISUAL && size->rows > 0) want = size->columns;
     if (size->to_end || want > BK_VIM_COLUMN_MAX) want = BK_VIM_COLUMN_MAX;
     const bool is_lines = size->visual == BK_VIM_VISUAL_LINE && !size->to_end;
@@ -255,8 +255,9 @@ void bk_vim_visual_select(bk_vim_window *window, const bk_vim_repeat *size, uint
     const bk_vim_place to = bk_vim_in_line(window, (bk_vim_place){.row = row, .column = column});
     window->cursor = bk_vim_byte_of(window, to);
     window->block_to_end = size->to_end && size->visual == BK_VIM_VISUAL_BLOCK;
-    window->want = (uint32_t)want;
-    window->wants_again = is_lines;
+    // Where the cursor did not move, the column is still the one of Normal mode.
+    window->want = is_lines ? before : (uint32_t)want;
+    window->wants_again = is_lines && window->cursor != window->anchor;
 }
 
 void bk_vim_visual_start(bk_vim_window *window, bk_vim_mode mode, uint32_t count) {
@@ -476,7 +477,7 @@ static void visual_other_end(bk_vim_window *window, bool is_side) {
         window->anchor = cursor;
         window->cursor = anchor;
     }
-    window->wants_again = true;
+    if (window->cursor != cursor) window->wants_again = true;
 }
 
 static bool visual_mode(bk_vim_window *window, bk_vim_mode mode) {

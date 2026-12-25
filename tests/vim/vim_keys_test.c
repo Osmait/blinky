@@ -918,6 +918,37 @@ static void a_tag_is_counted_from_the_ones_that_are_open(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// Only a tab counts from its last column. After `1v` and `.`, Neovim 0.13 counts letters.
+static void a_wide_letter_counts_from_its_first_column(void) {
+    static const typed_case cases[] = {
+        {"a日本語 b\n日 z", "lj", "a日本語 b\n日 z", 13},
+        {"a日本語 b\nabcdefgh", "llj", "a日本語 b\nabcdefgh", 16},
+        {"abcdefgh\na日本語 b", "jllk", "abcdefgh\na日本語 b", 3},
+        {"abcdefgh\na日本語 b", "jlgg", "abcdefgh\na日本語 b", 1},
+        {"日本語日\nabcdefgh", "llG", "日本語日\nabcdefgh", 17},
+        {"日本語日\nabcdefgh", "ll:2<CR>", "日本語日\nabcdefgh", 17},
+        {"日本語日本語\nabcdefghijkl", "lldd", "abcdefghijkl", 4},
+        {"日本語日\nabcdefgh", "llvj<Esc>", "日本語日\nabcdefgh", 17},
+        {"abcdefghijkl\n日本語日本語", "jlvk<Esc>", "abcdefghijkl\n日本語日本語", 2},
+        {"日本語日\nabcdefgh", "jl<C-v>kyllp", "日本語日日\nabcdefabgh", 9},
+        {"abcd\nabcdefgh", "a<C-v><C-a><Esc>j",
+            "a\x01"
+            "bcd\nabcdefgh",
+            7},
+        {"日本語日本語", "vly1vd", "語日本語", 0},
+        {"日本語日本語", "vyl1vd", "日語日本語", 3},
+        {"日本語日本語", "vyl2vd", "日日本語", 3},
+        {"ab日本語日\n日本語日", "<C-v>jlyll1vd", "ab語日\n日日", 2},
+        {"ab日本語日本語", "vlrxll.", "xxx本語日本語", 2},
+        {"\ta\nabcdefghijkl", "j", "\ta\nabcdefghijkl", 10},
+        {"\ta\nabcdefghijkl", "vj<Esc>", "\ta\nabcdefghijkl", 10},
+        {"a\ta\nabcdefghijkl", "lvhlj<Esc>", "a\ta\nabcdefghijkl", 5},
+        {"a\ta\nabcdefghijkl", "lvoj<Esc>", "a\ta\nabcdefghijkl", 11},
+        {"none\n\tdeep\nabcdefghijkl", "Vd.", "abcdefghijkl", 7},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -941,6 +972,7 @@ int main(void) {
         TEST_CASE(an_operator_after_a_line_finds_the_text_as_it_is),
         TEST_CASE(a_section_that_is_not_there_goes_to_a_first_letter),
         TEST_CASE(a_motion_may_be_made_a_block), TEST_CASE(a_count_that_is_too_large_does_nothing),
-        TEST_CASE(a_tag_is_counted_from_the_ones_that_are_open)};
+        TEST_CASE(a_tag_is_counted_from_the_ones_that_are_open),
+        TEST_CASE(a_wide_letter_counts_from_its_first_column)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

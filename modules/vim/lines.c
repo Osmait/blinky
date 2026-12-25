@@ -361,6 +361,15 @@ void bk_vim_letter_edges(
     BK_ASSERT(*first <= *last);
 }
 
+uint32_t bk_vim_cursor_column(const bk_vim_window *window, bk_vim_place place) {
+    uint32_t first = 0;
+    uint32_t last = 0;
+    BK_ASSERT(window->buffer != NULL);
+    bk_vim_letter_edges(window, place, &first, &last);
+    BK_ASSERT(first <= last);
+    return bk_vim_letter_at(window, place) == '\t' ? last : first;
+}
+
 uint32_t bk_vim_columns_at(const bk_vim_window *window, bk_vim_place place) {
     bk_vim_near line = bk_vim_near_open(window, place.row);
     const uint32_t columns = bk_vim_near_columns(&line, place.column, bk_vim_tab_size(window));

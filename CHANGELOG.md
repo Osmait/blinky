@@ -58,6 +58,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `p` over the last lines of a text, as `yyGVp`, puts the text there and not before the line above.
 - In Vim, a mark in the first column goes down with its line when `O`, `P`, `:t` or `:m` write lines over it, and so do the
   jumps and `gv`. And `gv` after `p` over an area selects what was put, as in Vim.
+- In Vim, `j`, `k`, `G`, `1v` and `.` from a letter of two columns, as one of Japanese, go by its first column, as in Vim. They
+  went one letter too far.
 - `blinky_terminal` builds and passes its tests on macOS too, with the compiler of Xcode and with the one of LLVM.
 - The terminal example no longer ends with a crash after a file of no language, nor paints out of a window of one or two
   columns. A file at the root of the disk gives its server the right address.
