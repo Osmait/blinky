@@ -107,8 +107,8 @@ static void only_one_line_break_is_the_end_of_the_text(void) {
     static const commands_row rows[] = {
         {"a\nb", ":%s/\\n\\n/-/g<CR>", "a\nb", ANYWHERE, "E486"},
         {"a\nb", ":%s/\\n\\{3,}/-/g<CR>", "a\nb", ANYWHERE, "E486"},
-        {"x\ny\n", ":%s/\\n\\n\\n\\+/\\r\\r/g<CR>", "x\ny\n", ANYWHERE, "E486"},
-        {"a\n\n\n\nb\nc\n", ":%s/\\n\\{3,}/\\r\\r/g<CR>", "a\n\nb\nc\n", ANYWHERE, ""},
+        {"x\ny\n", ":1,$s/\\n\\n\\n\\+/\\r\\r/g<CR>", "x\ny\n", ANYWHERE, "E486"},
+        {"a\n\n\n\nb\nc\n", ":1,$s/\\n\\{3,}/\\r\\r/g<CR>", "a\n\nb\nc\n", ANYWHERE, ""},
         {"a\n\n\n\nb", ":%s/\\n\\{3,}/\\r\\r/<CR>", "a\n\nb", ANYWHERE, ""},
         {"a\n\n\n\nb", ":%s/\\n\\n\\n\\+/\\r\\r/<CR>", "a\n\nb", ANYWHERE, ""},
         {"a\n\n\n\nb", ":%s/\\n\\{3,}/\\r\\r/n<CR>", "a\n\n\n\nb", ANYWHERE,
@@ -120,13 +120,13 @@ static void only_one_line_break_is_the_end_of_the_text(void) {
         {"a\nb", ":%s/\\n\\+/-/g<CR>", "a-b-", ANYWHERE, ""},
         {"a\nb", ":%s/b\\n/-/g<CR>", "a\n-", ANYWHERE, ""},
         {"a\nb", ":%s/\\n\\{2}/-/g<CR>", "a\nb", ANYWHERE, "E486"},
-        {"a\n\nb\n", ":%s/\\n\\{2}/-/g<CR>", "a-b-", ANYWHERE, ""},
+        {"a\n\nb\n", ":1,$s/\\n\\{2}/-/g<CR>", "a-b-", ANYWHERE, ""},
         {"a\nb", ":%s/\\n\\{-2,}/-/<CR>", "a\nb", ANYWHERE, "E486"},
         {"a\nb", ":%s/\\(\\n\\)\\{2,}/-/g<CR>", "a\nb", ANYWHERE, "E486"},
-        {"a\n\nb\n", ":%s/\\(\\n\\)\\{2,}/-/g<CR>", "a-b-", ANYWHERE, ""},
+        {"a\n\nb\n", ":1,$s/\\(\\n\\)\\{2,}/-/g<CR>", "a-b-", ANYWHERE, ""},
         {"a\nb", ":%s/\\(\\n\\)\\{1,}/-/g<CR>", "a-b-", ANYWHERE, ""},
         {"a\nb", ":%s/\\%(\\%(\\n\\)\\{2}\\)\\{2}/-/g<CR>", "a\nb", ANYWHERE, "E486"},
-        {"a\n\n\nb\n\n\n", ":%s/\\%(\\%(\\n\\)\\{2}\\)\\{2}/-/g<CR>", "a\n\n\nb-", ANYWHERE, ""},
+        {"a\n\n\nb\n\n\n", ":1,$s/\\%(\\%(\\n\\)\\{2}\\)\\{2}/-/g<CR>", "a\n\n\nb-", ANYWHERE, ""},
         {"a\nb", ":%s/\\n\\_s/-/<CR>", "a\nb", ANYWHERE, "E486"},
         {"a\nb", ":%s/\\(\\n\\|x\\)\\n/-/<CR>", "a\nb", ANYWHERE, "E486"},
         {"a\nb", ":%s/\\n\\%(\\n\\|x\\)/-/<CR>", "a\nb", ANYWHERE, "E486"},
@@ -144,8 +144,8 @@ static void only_one_line_break_is_the_end_of_the_text(void) {
         {"a\nb", ":%s/\\%(x*\\)\\c\\n\\%(x*\\)\\c/-/<CR>", "a-b-", ANYWHERE, ""},
         {"a\nb", ":%s/\\v(\\n)+/-/<CR>", "a-b-", ANYWHERE, ""},
         {"a\nb", ":%s/\\v\\n{2}/-/<CR>", "a\nb", ANYWHERE, "E486"},
-        {"a\n", ":%s/\\n\\n/-/<CR>", "a-", ANYWHERE, ""},
-        {"\n", ":%s/\\n/-/<CR>", "--", ANYWHERE, ""},
+        {"a\n", ":1,$s/\\n\\n/-/<CR>", "a-", ANYWHERE, ""},
+        {"\n", ":1,$s/\\n/-/<CR>", "--", ANYWHERE, ""},
         {"a\nb", ":%s/\\n.*\\&\\n\\n\\=/-/<CR>", "a-b-", ANYWHERE, ""},
         {"a\nb", "/\\n\\n<CR>", "a\nb", 0, "E486"},
     };
@@ -846,13 +846,118 @@ static void marks_stay_in_the_line(void) {
     CHECK_ROWS(rows);
 }
 
-/// Not as Vim, which goes over their numbers. `docs/DIVERGENCES.md` has it.
-static void a_normal_goes_over_the_lines_of_the_start(void) {
+/// Vim does the keys for a number of line after another, whatever they do to the lines. When there
+/// are not so many left, it is the last one. As Vim 9.1 and Neovim write the file. The cursor is
+/// anywhere where a key of the last line goes to the empty one after it.
+static void a_normal_goes_over_the_numbers_of_the_lines(void) {
     static const commands_row rows[] = {
-        {"1\n2\n3\n4", ":%norm J<CR>", "1 2 3 4", 0, ""},
-        {"1\n2\n3\n4", ":%norm yyp<CR>", "1\n1\n2\n2\n3\n3\n4\n4", 14, ""},
-        {"1\n2\n3\n4", ":1,2norm ddp<CR>", "1\n2\n3\n4", 2, ""},
-        {"1\n2\n3\n4", ":1,2norm Oz<CR>", "z\n1\nz\n2\n3\n4", 4, ""},
+        {"1\n2\n3\n4", ":%norm J<CR>", "1 2\n3 4", 4, NULL},
+        {"1\n2\n3\n4", ":%norm yyp<CR>", "1\n1\n1\n1\n1\n2\n3\n4", 8, ""},
+        {"1\n2\n3\n4", ":1,2norm ddp<CR>", "2\n3\n1\n4", 4, ""},
+        {"1\n2\n3\n4", ":1,2norm Oz<CR>", "z\nz\n1\n2\n3\n4", 2, ""},
+        {"1\n2\n3\n4\n", ":%normal J<CR>", "1 2\n3 4\n", 4, NULL},
+        {"1\n2\n3\n4\n", ":%normal JA;<CR>", "1 2;\n3 4;\n", 5, NULL},
+        {"1\n2\n3\n4\n", ":%normal dd<CR>", "", 0, NULL},
+        {"1\n2\n3\n4", ":%normal ddAx<CR>", "x", 0, NULL},
+        {"1\n2\n3\n4\n", ":%normal Ax<CR>", "1x\n2x\n3x\n4x\n", 10, NULL},
+        {"1\n2\n3\n4\n", ":%normal yyp<CR>", "1\n1\n1\n1\n1\n2\n3\n4\n", 8, NULL},
+        {"1\n2\n3\n4", ":%normal ddp<CR>", "2\n3\n4\n1", 6, NULL},
+        {"1\n2\n3\n4\n", ":%normal Oz<CR>", "z\nz\nz\nz\n1\n2\n3\n4\n", 6, NULL},
+        {"1\n2\n3\n4\n", ":%normal oz<CR>", "1\nz\nz\nz\nz\n2\n3\n4\n", 8, NULL},
+        {"1\n2\n3\n4\n", ":2,3normal dd<CR>", "1\n3\n", ANYWHERE, NULL},
+        {"1\n2\n3\n4\n", ":3,4normal dd<CR>", "1\n2\n", ANYWHERE, NULL},
+        {"1\n2\n3\n4", ":3,4normal ddix<CR>", "1\nx2", 2, NULL},
+        {"1\n2\n3\n4\n", ":2,4normal ggdd<CR>", "4\n", 0, NULL},
+        {"1\n2\n3\n4\n", ":%normal :1,2dix<CR>", "1\n2\n3\n4\n", 6, NULL},
+        {"\n", ":%normal Ax<CR>", "x\n", 0, NULL},
+        {"1\n2\n3\n4\n5\n", ":%normal J<CR>", "1 2\n3 4\n5\n", 8, NULL},
+        {"1\n2\n3\n4\n5\n", ":g/./normal J<CR>", "1 2\n3 4\n5\n", 8, NULL},
+        {"1\n2\n3\n4", ":%normal 2dd<CR>", "3\n4", 2, NULL},
+        {"1\n2\n3\n4\n", ":%normal ddk<CR>", "", 0, NULL},
+        {"1\n2\n3\n4\n", ":%normal ggOz<CR>", "z\nz\nz\nz\n1\n2\n3\n4\n", 0, NULL},
+        {"1\n2\n3\n4\n", ":%normal jx<CR>", "1\n\n\n\n", ANYWHERE, NULL},
+        {"1\n2\n3\n4\n", ":%normal u<CR>", "1\n2\n3\n4\n", 6, NULL},
+        {"1\n2\n3\n4\n", ":%normal V<CR>", "1\n2\n3\n4\n", 6, NULL},
+        {"1\n2\n3\n4\n", ":%normal d<CR>", "1\n2\n3\n4\n", 6, NULL},
+        {"1\n2\n3\n4", ":%normal J<CR>", "1 2\n3 4", 4, NULL},
+        {"1\n2\n3\n4", ":%normal dd<CR>", "", 0, NULL},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// The empty line after the last line break is not one of "all the lines", and a range without it
+/// does not take that line break away. As Vim 9.1 and Neovim write the file.
+static void the_end_of_the_text_stays(void) {
+    static const commands_row rows[] = {
+        {"1\n2\n3\n4\n", ":%s/\\n//<CR>", "1234\n", 3, NULL},
+        {"1\n2\n3\n4\n", ":%s/\\n/,/<CR>", "1,2,3,4,\n", 0, NULL},
+        {"1\n2\n3\n4\n", ":%s/\\n/;\\r/<CR>", "1;\n2;\n3;\n4;\n\n", 12, NULL},
+        {"1\n2\n3\n4\n", ":%s/$/;/<CR>", "1;\n2;\n3;\n4;\n", 9, NULL},
+        {"1\n2\n3\n4\n", ":%s/\\n\\n//<CR>", "1\n2\n3\n4\n", 0, NULL},
+        {"1\n2\n3\n4\n", ":%j<CR>", "1 2 3 4\n", 0, NULL},
+        {"1\n2\n3\n4\n", ":%d<CR>", "", 0, NULL},
+        {"1\n2\n3\n4\n", ":%m0<CR>", "1\n2\n3\n4\n", 6, NULL},
+        {"1\n2\n3\n4\n", ":%><CR>", "\t1\n\t2\n\t3\n\t4\n", 10, NULL},
+        {"1\n2\n3\n4\n", ":g/^$/d<CR>", "1\n2\n3\n4\n", 0, NULL},
+        {"1\n2\n3\n4\n", ":v/[13]/d<CR>", "1\n3\n", 2, NULL},
+        {"1\n2\n3\n4\n", ":g/./m0<CR>", "4\n3\n2\n1\n", 0, NULL},
+        {"1\n2\n3\n4\n", ":g/./d<CR>", "", 0, NULL},
+        {"1\n2\n3\n4\n", ":g/$/s/$/x/<CR>", "1x\n2x\n3x\n4x\n", 9, NULL},
+        {"1\n2\n3\n4\n", ":g/4/j<CR>", "1\n2\n3\n4\n", 6, NULL},
+        {"1\n2\n3\n4\n", ":g/3/j<CR>", "1\n2\n3 4\n", 4, NULL},
+        {"1\n2\n3\n4\n", ":g/\\n/s/\\n/,/<CR>", "1,2\n3,4\n", 4, NULL},
+        {"1\n2\n3\n4\n", ":sort!<CR>", "4\n3\n2\n1\n", 0, NULL},
+        {"b\n\na\n", ":sort<CR>", "\na\nb\n", 0, NULL},
+        {"b\n\na\n", ":sort u<CR>", "\na\nb\n", 0, NULL},
+        {"b\n\n\n", ":g/^$/d<CR>", "b\n", 0, NULL},
+        {"b\n\n\n", ":%s/^$/x/<CR>", "b\nx\nx\n", 4, NULL},
+        {"b\n\n\n", ":sort<CR>", "\n\nb\n", 0, NULL},
+        {"\n", ":%s/^/x/<CR>", "x\n", 0, NULL},
+        {"b\n", ":%j<CR>", "b\n", 0, NULL},
+        {"b\n", ":%s/\\n//<CR>", "b\n", 0, NULL},
+        {"1\n2\n3\n4\n5\n", ":g/\\n/s/\\n/,/<CR>", "1,2\n3,4\n5,\n", 8, NULL},
+        {"1\n2\n3\n4\n", ":4s/\\n//<CR>", "1\n2\n3\n4\n", 6, NULL},
+        {"1\n2\n3\n4\n", ":4s/\\n/,/<CR>", "1\n2\n3\n4,\n", 6, NULL},
+        {"1\n2\n3\n4\n", ":4j<CR>", "1\n2\n3\n4\n", 6, NULL},
+        {"1\n2\n3\n4\n", ":3,4j<CR>", "1\n2\n3 4\n", 4, NULL},
+        {"b\na\n", ":sort<CR>", "a\nb\n", 0, ""},
+        // After a `y`, Escape leaves the cursor where the question was, on a letter.
+        {"one a b\none b a\nb a one\n", ":%s/\\n\\+/\\r/gc<CR>y<Esc>",
+            "one a b\none b a\nb a one\n", 14, ""},
+        {"one a b\none b a\nb a one\n", ":%s/\\n\\+/\\r/gc<CR>ny<Esc>",
+            "one a b\none b a\nb a one\n", 22, ""},
+        {"1\n2\n3\n4\n", ":v/[13]/.d<CR>", "1\n3\n", 2, ""},
+        {"b\n\n\n", ":g/^$/.d<CR>", "b\n", 0, ""},
+        {"abc\ndef\n", "ll:2s/\\n//<CR>", "abc\ndef\n", 6, ""},
+        {"b\na\n", ":%s/^/# /<CR>", "# b\n# a\n", 4, ""},
+        {"a\nb\n", ":%s/\\n\\n\\+/\\r\\r/g<CR>", "a\nb\n", 0, "E486"},
+        {"a\n\n\n\nb\n", ":%s/\\n\\n\\+/\\r\\r/g<CR>", "a\n\nb\n", 3, ""},
+        {"a\n\nb\n", ":%s/\\n\\{2}/-/g<CR>", "a-b\n", 0, ""},
+        {"a\n\n\n", ":%s/\\n\\+\\%$//<CR>", "a\n", 0, ""},
+        {"a\nb\n", ":%s/b\\%$/x/<CR>", "a\nx\n", 2, ""},
+        {"a\nb\n", ":%s/b\\_s*/x/<CR>", "a\nx\n", 2, ""},
+        {"a\nb\n", ":g/\\n\\n/d<CR>", "a\nb\n", 0, "Pattern not found"},
+        {"a \n\nb \n", ":%s/\\s\\+$//<CR>", "a\n\nb\n", 3, ""},
+        {"1\n2\n", ":%s/\\n/,/c<CR>a", "1,2,\n", 0, NULL},
+        {"1\n2\n", ":%s/\\n/,/c<CR>yy", "1,2,\n", 0, NULL},
+        {"1\n2\n", ":%s/\\n/,/gc<CR>ny", "1\n2,\n", 2, NULL},
+        {"1\n2\n", ":%s/2\\n/x/<CR>", "1\nx\n", 2, ""},
+        {"1\n2\n", ":%s/2\\n/x/gc<CR>y", "1\nx\n", 2, NULL},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// Who names the empty line, with `$` or its number, has it. The keys count it too.
+static void the_empty_line_at_the_end_may_be_named(void) {
+    static const commands_row rows[] = {
+        {"b\na\n", ":1,$sort<CR>", "\na\nb", ANYWHERE, ""},
+        {"b\na\n", ":3s/^/x/<CR>", "b\na\nx", ANYWHERE, ""},
+        {"b\na\n", ":1,$normal Ax<CR>", "bx\nax\nx", ANYWHERE, ""},
+        {"b\na\n", ":1,$s/\\n/,/<CR>", "b,a,,", ANYWHERE, ""},
+        {"b\na\n", ":2,3j<CR>", "b\na", ANYWHERE, ""},
+        {"b\na\n", "jJ", "b\na", ANYWHERE, ""},
+        {"b\na\n", "j:normal J<CR>", "b\na", ANYWHERE, ""},
+        {"b\na\n", "ggVG:sort<CR>", "\na\nb", ANYWHERE, ""},
     };
     CHECK_ROWS(rows);
 }
@@ -1395,7 +1500,8 @@ int main(void) {
         TEST_CASE(a_global_is_one_jump), TEST_CASE(a_change_sets_its_marks),
         TEST_CASE(a_change_of_many_lines_sets_its_marks),
         TEST_CASE(a_motion_starts_the_marks_of_a_shift), TEST_CASE(marks_stay_in_the_line),
-        TEST_CASE(a_normal_goes_over_the_lines_of_the_start),
+        TEST_CASE(a_normal_goes_over_the_numbers_of_the_lines),
+        TEST_CASE(the_end_of_the_text_stays), TEST_CASE(the_empty_line_at_the_end_may_be_named),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
         TEST_CASE(a_class_is_not_a_capital), TEST_CASE(sort_sees_the_sign_of_a_number),

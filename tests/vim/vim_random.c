@@ -45,6 +45,7 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     "\xC3\xA9", "e\xCC\x81", "\xF0\x9F\x98\x80", "7", "-3", ":s/a/bb/<CR>", ":%s/o/00/g<CR>",
     ":%s/\\n/,/<CR>", ":%s/\\(a\\)\\|b/\\1\\r/g<CR>", ":g/a/d<CR>", ":g/one/t.<CR>",
     ":g/o/normal! Ax<CR>", ":v/a/s/$/;/<CR>", ":2,3m0<CR>", ":1,2t$<CR>", ":sort<CR>", ":%j<CR>",
+    ":%normal J<CR>", ":2,3normal ddp<CR>", ":%s/\\n/,/<CR>", ":g/a/j<CR>", ":%s/\\n\\+/\\r/gc<CR>",
     ":normal! xp<CR>", ":%normal! Iab<CR>", ":s/a/b/|s//c/|p<CR>", ":d|u<CR>", ":s/o/x/gc<CR>",
     ":%s/\\n\\{2,}/\\r/<CR>", ":%s/a\\_.\\{-}o/x/c<CR>", ":%s/\\_s\\+/\\r/<CR>", ":<lt>,><CR>",
     ":%><CR>", ":undo<CR>", ":redo<CR>", ":put a<CR>", ":y a|put!<CR>", ":set sw=3 et<CR>",

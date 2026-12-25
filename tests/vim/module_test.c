@@ -489,7 +489,7 @@ static void a_line_after_an_operator_is_its_motion(void) {
 static void the_last_line_has_an_end_too(void) {
     static const typed_case cases[] = {
         {"a\nb", ":%s/\\n/,/g<CR>", "a,b,", 0},
-        {"a\nb\n", ":%s/\\n/,/g<CR>", "a,b,,", 0},
+        {"a\nb\n", ":1,$s/\\n/,/g<CR>", "a,b,,", 0},
         {"a\nb\nc", ":%s/\\n//<CR>", "abc", 2},
         {"a\nb\nc", ":1,2s/\\n\\=/;/g<CR>", ";a;b;c", 0},
         {"d", ":%s/b*/X/g<CR>", "Xd", 0},

@@ -235,7 +235,7 @@ bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range) {
     if (sign == '%' || sign == '*') {
         reader->at += 1;
         if (sign == '*') return ex_range_area(window, range);
-        *range = (bk_vim_ex_range){.last = bk_vim_row_last(window), .given = 2};
+        *range = (bk_vim_ex_range){.last = bk_vim_row_last_written(window), .given = 2};
         return true;
     }
     int64_t rows[2] = {0, 0};
@@ -254,6 +254,19 @@ bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range) {
     range->given = given;
     range->is_turned = is_turned;
     return true;
+}
+
+uint32_t bk_vim_ex_row_last(const bk_vim_window *window, uint32_t row) {
+    const uint32_t written = bk_vim_row_last_written(window);
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    BK_ASSERT(written <= bk_vim_row_last(window));
+    return row <= written ? written : row;
+}
+
+bool bk_vim_ex_leaves_end(const bk_vim_window *window, const bk_vim_ex_range *range) {
+    BK_ASSERT(range->first <= range->last);
+    BK_ASSERT(range->last <= bk_vim_row_last(window));
+    return bk_vim_ex_row_last(window, range->last) < bk_vim_row_last(window);
 }
 
 void bk_vim_ex_range_folds(const bk_vim_window *window, bk_vim_ex_range *range, bool is_whole) {
@@ -276,7 +289,7 @@ bool bk_vim_ex_nothing(bk_vim_window *window, bk_vim_text written) {
 
 bool bk_vim_ex_count(bk_vim_window *window, bk_vim_ex_range *range, bk_vim_text written) {
     const bk_vim_text text = bk_vim_text_trim(written);
-    const uint32_t last = bk_vim_row_last(window);
+    const uint32_t last = bk_vim_ex_row_last(window, range->last);
     uint32_t at = 0;
     BK_ASSERT(range->last <= last);
     if (text.size == 0) return true;

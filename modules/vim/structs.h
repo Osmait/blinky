@@ -406,6 +406,7 @@ typedef struct bk_vim_confirm {
     uint32_t first;      // Where it started to look.
     uint32_t match_case; // One of bk_vim_case.
     bool is_global;
+    bool keeps_end; // The last line break of the text stays.
     bk_vim_kept pattern;
     bk_vim_kept replacement;
 } bk_vim_confirm;
@@ -656,16 +657,18 @@ typedef struct bk_vim_frame {
     bk_vim_text command;   // The one of `:g`, or what is left of a line or of a text.
     uint32_t *keys;        // The ones of `:normal`.
     uint32_t keys_count;
-    uint32_t *lines; // Where each line starts. NULL if there are none: it is done once.
+    uint32_t *lines; // Where each line starts. NULL if there are none, or if they are rows.
     uint32_t lines_count;
-    uint32_t line_at;
-    int64_t moved; // How much the lines that are left moved, all of them the same.
+    uint32_t line_at; // The next line. With `has_rows` it is a row, up to the count.
+    int64_t moved;    // How much the lines that are left moved, all of them the same.
     uint32_t origin;
     bk_vim_kept output; // What `:g/x/p` says.
     bool can_map;
     bool has_started;
     bool is_lost;      // The app changed the text more than once: nobody knows where its lines are.
     bool goes_at_once; // Its command does many of the lines with one edit of the document.
+    bool has_rows;     // A `:normal` with a range, which goes by the numbers of the lines.
+    bool keeps_end;    // The last line break is not of its range, and stays.
 } bk_vim_frame;
 
 typedef struct bk_vim_action {

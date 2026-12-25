@@ -148,9 +148,10 @@ Monaco decides the behaviour. Each difference is here, with its reason and its t
 
 # Where the module of Vim differs from Neovim
 
-`blinky_vim` is compared with Neovim, and not with Monaco. The 22,376 cases of `parity/recorded/vim.tsv` have no
-exception. These are the ones of the 572 of `parity/recorded/vim-codemirror.tsv`, each with its name in
-`tests/vim/known_codemirror.txt`. A test fails if one of them starts to pass.
+`blinky_vim` is compared with Neovim, and not with Monaco. These are the exceptions of the 572 cases of
+`parity/recorded/vim-codemirror.tsv`, each with its name in `tests/vim/known_codemirror.txt`. The 22,376 of
+`parity/recorded/vim.tsv` have only `end-of-text`, with 7 cases in `tests/vim/known.txt`. A test fails if one of them
+starts to pass.
 
 | Name | Keys | Neovim | Here | Why |
 | --- | --- | --- | --- | --- |
@@ -163,15 +164,13 @@ exception. These are the ones of the 572 of `parity/recorded/vim-codemirror.tsv`
 | `block-insert-live` | `<C-v>2jllIhello` | Only the first line has the text until `<Esc>` | All the lines have it while it is typed | The other lines are cursors that are seen. After `<Esc>` the text is the same |
 | `repeat-visual-mode` | `<C-v>jR0<Esc>2j.` | 0.13 repeats `R`, `S`, `C`, `D` and `X` with the mode that the area had | They are repeated by lines | Neovim 0.12.5 does it by lines, and the same keys are a case of `vim.tsv` that passes |
 | `repeat-arrows` | `Oxyz<BS><Down><Esc>.` | 0.13 repeats the arrows of an insert too | `.` has what was typed after the last arrow | It is what 0.12.5 does, as the cases of `vim.tsv` with an arrow say |
+| `end-of-text` | `:%s/$/;/g`, `:sort`, `:v/x/`, `:%y` over a text whose last line is empty | That line is one of all the lines | It is what comes after the last line break, and it is not | In a text of Blinky both are the same. In a file it is the line break of its end, and there Neovim leaves it too |
 | `replace-break` | `wvjr<CR>` | A `^M` in the place of each letter | A line break in the place of each letter | A document has no `\r` inside |
 | `repeat-columns` | `vl~j0.` with a tab in the area | 0.13 counts the letters of the area | `.` counts its columns, as `1v` does | It is what Vim 9.2 does, and Neovim itself for `1v` |
 
 What nobody has recorded, and is not as Vim either:
 
 - `:g` and `:normal` go 32 deep, one inside of another, and then it is E192. There is no recursion.
-- `:normal` with a range goes once over each line that was there at the start, as `:g` does, also when its keys add, join or
-  move lines. Vim goes over the numbers of the lines. So over the lines `1`, `2`, `3` and `4`, `:%normal J` makes one line here,
-  and `1 2` and `3 4` in Vim. `:%normal yyp` copies each line, and Vim copies the first one four times.
 - Some options are only kept, and `:set` warns that they do nothing here: `'textwidth'`, `'undolevels'`, `'selection'` with
   `exclusive`, and `unsigned` and `blank` in `'nrformats'`. No line is broken while it is typed, `u` goes as far as the
   document has, and the last letter of an area is always inside.
@@ -195,9 +194,11 @@ What nobody has recorded, and is not as Vim either:
 - `it` and `at` with a count leave out what is inside of an element that is closed. Vim looks at no names there, so after
   `<p>a<br>b</p>` it counts that `<p>` as open. Tags that cross, as `<a><b></a></b>`, are not pairs in the same way either.
 - `U` is one `u`: nobody keeps how the last line was before all of its changes.
-- A text that ends with an end of line has an empty line after it, as in Monaco: `G` goes there, and `yG` takes it too. Vim
-  does not count it. So `%`, and the commands of `:` that go over all the lines, take it as well: `:sort` puts that
-  empty line first, `:g/^$/d` and `:%j` take the last end of line away, and `:%s/^/# /` leaves a last line with `# `.
+- A text that ends with an end of line has an empty line after it, as in Monaco: `G`, `$` and `j` go there, `yG` takes it
+  too, and `J` in the line before it takes the last end of line away. Vim does not count it. The commands of `:` do as Vim:
+  `%`, and `:sort` or `:g` without a range, are for the lines before it, and a range that does not have it leaves the last
+  end of line as it is, also in `:%s/\n/,/`, `:g/x/j` and `:%normal J`. Who names it, as `:1,$sort` or an area up to `G`,
+  has it. `:w` without a range is for all of the text.
 - A key without a letter, as Backspace, is U+0080 and two letters in the register of a macro. Vim has the byte `0x80`,
   which is not UTF-8, so no text could have it. Putting a macro, changing it and taking it again works as in Vim.
 

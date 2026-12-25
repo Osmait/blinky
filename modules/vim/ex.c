@@ -372,7 +372,10 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
         return false;
     }
     if (command.range.given == 0 && (command.flags & TAKES_ALL) != 0) {
-        command.range = (bk_vim_ex_range){.last = bk_vim_row_last(window)};
+        // The app writes the text whole.
+        const bool is_app = command.id == BK_VIM_EX_APP;
+        command.range = (bk_vim_ex_range){
+            .last = is_app ? bk_vim_row_last(window) : bk_vim_row_last_written(window)};
     }
     bk_vim_ex_range_folds(window, &command.range, (command.flags & TAKES_FOLD) != 0);
     // In `:s!a!b!` it is the sign.

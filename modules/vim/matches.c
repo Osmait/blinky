@@ -60,12 +60,13 @@ static bool matches_is_ready(const bk_vim_search *search, bk_vim_text pattern, u
 }
 
 /// Makes a pattern ready. If not, `error` says why, or it is empty if there was no room.
-static bool matches_prepare(
-    bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters, bk_vim_text *error) {
+static bool matches_prepare(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters,
+    bool keeps_end, bk_vim_text *error) {
     struct blk_vim *vim = window->vim;
     bk_vim_search *search = &vim->search;
-    bk_vim_pattern_how how = {.keywords = &window->buffer->options.keywords};
-    const uint32_t flags = matches_flags(vim, letters, &how);
+    bk_vim_pattern_how how = {
+        .keywords = &window->buffer->options.keywords, .ends_with_break = keeps_end};
+    const uint32_t flags = matches_flags(vim, letters, &how) | (keeps_end ? 16U : 0U);
     BK_ASSERT(search->compiled != NULL);
     *error = TOO_LARGE;
     if (pattern.size > BK_VIM_LINE_BYTES) return false;
@@ -97,9 +98,16 @@ static bool matches_prepare(
 }
 
 bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters) {
+    BK_ASSERT(window->vim != NULL);
+    BK_ASSERT(letters <= BK_VIM_CASE_SAME);
+    return bk_vim_match_set_range(window, pattern, letters, false);
+}
+
+bool bk_vim_match_set_range(
+    bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters, bool keeps_end) {
     bk_vim_text error = {0};
     BK_ASSERT(window->vim != NULL);
-    if (matches_prepare(window, pattern, letters, &error)) return true;
+    if (matches_prepare(window, pattern, letters, keeps_end, &error)) return true;
     if (window->vim->scratch.is_full) return false;
     BK_ASSERT(error.size > 0);
     const bool wants_it = error.bytes[error.size - 1U] == ' ';
@@ -110,7 +118,7 @@ bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case le
 bool bk_vim_match_try(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters) {
     bk_vim_text error = {0};
     BK_ASSERT(window->vim != NULL);
-    return matches_prepare(window, pattern, letters, &error);
+    return matches_prepare(window, pattern, letters, false, &error);
 }
 
 bool bk_vim_match_slow(bk_vim_window *window) {

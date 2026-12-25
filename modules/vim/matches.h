@@ -19,6 +19,11 @@ typedef enum bk_vim_case {
 /// Makes a pattern ready. False if it makes no sense, and the message says why.
 bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters);
 
+/// The same for a range. With `keeps_end` the last line break of the text is the end of the last
+/// line, and there is not one more after it.
+bool bk_vim_match_set_range(
+    bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters, bool keeps_end);
+
 /// The same, without a word if it makes no sense.
 bool bk_vim_match_try(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters);
 

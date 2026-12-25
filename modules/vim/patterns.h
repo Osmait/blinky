@@ -17,6 +17,7 @@ typedef struct bk_vim_pattern_how {
     bool is_magic;
     bool ignores_case;
     bool is_smart;
+    bool ends_with_break; // The last line break of the text is the end of the last line.
 } bk_vim_pattern_how;
 
 typedef struct bk_vim_pattern {

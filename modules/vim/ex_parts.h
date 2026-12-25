@@ -93,8 +93,18 @@ bool bk_vim_ex_nothing(bk_vim_window *window, bk_vim_text written);
 /// `:d 3`: the count makes a range that starts in the last row of the other one.
 bool bk_vim_ex_count(bk_vim_window *window, bk_vim_ex_range *range, bk_vim_text written);
 
+/// The last row that a command may join when its range ends in `row`. If that is not the empty one
+/// after the last line break, the line break stays.
+uint32_t bk_vim_ex_row_last(const bk_vim_window *window, uint32_t row);
+
+/// Whether the text ends with a line break that stays, for the line after it is not of the range.
+bool bk_vim_ex_leaves_end(const bk_vim_window *window, const bk_vim_ex_range *range);
+
 /// The cursor goes to the first letter of a row.
 void bk_vim_ex_go(bk_vim_window *window, uint32_t row);
+
+/// The cursor goes to the same column of a row.
+void bk_vim_ex_go_same(bk_vim_window *window, uint32_t row);
 
 /// What goes between two signs, as the pattern of `:s/a/b/` from the first sign on. `at` ends after
 /// the second one. A sign with a backslash is one more letter.
@@ -129,6 +139,9 @@ bk_vim_progress bk_vim_ex_next(bk_vim_window *window, bk_vim_frame *frame);
 
 /// Whether a `:g` is going on.
 bool bk_vim_ex_in_global(const bk_vim_window *window);
+
+/// Whether the keys of now are of a `:g` or of a `:normal` that leaves the last line break.
+bool bk_vim_ex_keeps_end(const bk_vim_window *window);
 
 /// Says something. What the commands of a `:g` say is one message, at its end.
 void bk_vim_ex_say(bk_vim_window *window, bk_vim_text text);

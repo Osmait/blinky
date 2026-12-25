@@ -13,6 +13,9 @@
 
 uint32_t bk_vim_rows(const bk_vim_window *window);
 uint32_t bk_vim_row_last(const bk_vim_window *window);
+
+/// The last row that Vim would count: the empty one after the last line break is not a line there.
+uint32_t bk_vim_row_last_written(const bk_vim_window *window);
 uint32_t bk_vim_size(const bk_vim_window *window);
 
 /// A line without its end.

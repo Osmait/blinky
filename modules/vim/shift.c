@@ -9,6 +9,7 @@
 #include "vim/blocks.h"
 #include "vim/edits.h"
 #include "vim/events.h"
+#include "vim/ex_parts.h"
 #include "vim/insert.h"
 #include "vim/kept.h"
 #include "vim/letters.h"
@@ -403,7 +404,8 @@ static uint32_t shift_spaces(const bk_vim_window *window, shift_ending ending, u
 }
 
 bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_spaces) {
-    const uint32_t last = bk_vim_row_last(window);
+    const uint32_t last = bk_vim_ex_keeps_end(window) ? bk_vim_ex_row_last(window, row)
+                                                      : bk_vim_row_last(window);
     BK_ASSERT(count >= 2);
     BK_ASSERT(row <= last);
     if (count - 1U > last - row && count <= 2) return false;

@@ -168,6 +168,7 @@ static void patterns_end(bk_vim_reading *read) {
     BK_ASSERT(read->depth == 0);
     BK_ASSERT(first <= read->out.size || read->out.scratch->is_full);
     if (read->break_last != first + 1U || read->at_break) return;
+    if (read->how->ends_with_break) return;
     if (is_repeated && read->atom_has_all) read->found.has_ends = true;
     if (read->atom != BK_VIM_ATOM_LETTERS && !(is_repeated && read->atom_least == 1)) return;
     patterns_insert(read, first, BK_VIM_TEXT("(?:"));
@@ -401,7 +402,11 @@ static bool patterns_percent(bk_vim_reading *read) {
     read->at += 1;
     if (kind == '(') return patterns_open(read, false);
     if (kind == '^') return patterns_atom(read, BK_VIM_TEXT("(?<![^])"), BK_VIM_ATOM_PLACE);
-    if (kind == '$') return patterns_atom(read, BK_VIM_TEXT("(?![^])"), BK_VIM_ATOM_PLACE);
+    if (kind == '$') {
+        return patterns_atom(read,
+            read->how->ends_with_break ? BK_VIM_TEXT("(?!\\n[^]|[^\\n])") : BK_VIM_TEXT("(?![^])"),
+            BK_VIM_ATOM_PLACE);
+    }
     const bool is_code = kind == 'd' || kind == 'x' || kind == 'u' || kind == 'U' || kind == 'o';
     const uint32_t letter = is_code ? bk_vim_reading_code(read, kind) : BK_VIM_NOWHERE;
     if (letter == BK_VIM_NOWHERE) return bk_vim_reading_fail(read, BAD_SEARCH);
@@ -530,7 +535,8 @@ static bool patterns_escape(bk_vim_reading *read, uint32_t letter) {
     if (bk_vim_reading_class(read, letter, false)) return true;
     switch (letter) {
     case 'n':
-        (void)patterns_atom(read, BREAK_OR_END, BK_VIM_ATOM_LETTERS);
+        (void)patterns_atom(
+            read, read->how->ends_with_break ? BREAK_ONLY : BREAK_OR_END, BK_VIM_ATOM_LETTERS);
         read->break_last = read->atom_first + 1U;
         read->at_break = true;
         return true;

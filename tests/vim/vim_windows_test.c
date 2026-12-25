@@ -453,6 +453,11 @@ static bool is_waiting(vim_world *world) {
 /// An action of the app changes the text before it answers, and the lines that are left go with it.
 static void a_global_goes_to_its_lines_after_an_edit_of_the_app(void) {
     static const char *const commands[] = {":g/fn/normal X<CR>", ":1,4normal X<CR>"};
+    // `:normal` goes to the line 1, 2, 3 and 4, whatever goes in before them.
+    static const uint64_t steps[] = {13, 8};
+    static const char *const texts[] = {
+        "// note\nfn a\n// note\nfn b\n// note\nfn c\n// note\nfn d",
+        "// note\n// note\n// note\n// note\nfn a\nfn b\nfn c\nfn d"};
     for (uint32_t index = 0; index < 2; index += 1) {
         vim_world world;
         open_text(&world, "fn a\nfn b\nfn c\nfn d");
@@ -461,12 +466,12 @@ static void a_global_goes_to_its_lines_after_an_edit_of_the_app(void) {
         for (uint32_t line = 0; line < 4; line += 1) {
             const uint32_t number = next_request(&world).request_number;
             const uint64_t cursor = vim_world_state(&world).cursor;
-            TEST_CHECK(cursor == (uint64_t)line * 13U);
+            TEST_CHECK(cursor == line * steps[index]);
             vim_world_edit(&world, cursor, cursor, "// note\n");
             answer(&world, number);
         }
         TEST_CHECK(!is_waiting(&world));
-        vim_world_check(&world, "// note\nfn a\n// note\nfn b\n// note\nfn c\n// note\nfn d", 39);
+        vim_world_check(&world, texts[index], 3U * steps[index]);
         vim_world_close(&world);
     }
     // Nobody knows where the lines are after two edits, and it says so.

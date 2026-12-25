@@ -37,6 +37,13 @@ uint32_t bk_vim_row_last(const bk_vim_window *window) {
     return rows - 1U;
 }
 
+uint32_t bk_vim_row_last_written(const bk_vim_window *window) {
+    const uint32_t last = bk_vim_row_last(window);
+    const bool is_after = last > 0 && bk_vim_line_size(window, last) == 0;
+    BK_ASSERT(window->buffer != NULL);
+    return is_after ? last - 1U : last;
+}
+
 uint32_t bk_vim_size(const bk_vim_window *window) {
     const blk_place end = blk_text_end(lines_text(window));
     BK_ASSERT(end.byte < BK_VIM_NOWHERE);

@@ -326,6 +326,7 @@ void bk_vim_follow_others(bk_vim_window *window, uint64_t before) {
     for (uint32_t index = 0; index < vim->frames_count; index += 1) {
         bk_vim_frame *frame = &vim->frames[index];
         if (vim->windows[frame->window - 1U].buffer != window->buffer) continue;
+        if (frame->lines == NULL) continue;
         for (uint32_t line = frame->line_at; line < frame->lines_count; line += 1) {
             const int64_t place = (int64_t)frame->lines[line] + frame->moved;
             frame->lines[line] = follow_place(window->buffer->document, 0, (uint32_t)place, false);

@@ -4,6 +4,12 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- Vim: `%`, and `:sort`, `:g` and `:v` without a range, leave out the empty line after the last line break, as Vim does with
+  a file. `:sort` put an empty line at the start, `:%s/^/# /` wrote one more `# `, and `:g/^$/d`, `:%j` and `:%s/\n/,/` took
+  the last line break away. For the lines of before, write `:1,$sort`.
+- Vim: `:normal` with a range goes over the numbers of the lines, as in Vim, and not over the lines that were there at the
+  start. `:%normal J` joins the lines by pairs. For each line of the start there is `:g/^/normal`.
+- Vim: Escape in the question of `:s///c` left the cursor after the last letter of its line when the match was a line break.
 - Vim: `gU:1,2t$` and any other operator whose motion is a line that writes ask for room before the line. When the operator
   had none, what the line wrote stayed, and the app was not asked to reserve.
 - Vim: `a{` and `i{` after 40,000 blanks in one line take 3 ms and not 2 seconds.

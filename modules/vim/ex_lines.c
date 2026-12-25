@@ -61,6 +61,14 @@ static bk_vim_edits ex_lines_deletes(
     return edits;
 }
 
+/// The last row where the cursor may stay after a delete: of a `:g`, not the empty one of the end.
+static uint32_t ex_lines_last(const bk_vim_window *window) {
+    const bool keeps_end = bk_vim_ex_keeps_end(window);
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->vim != NULL);
+    return keeps_end ? bk_vim_row_last_written(window) : bk_vim_row_last(window);
+}
+
 /// Each delete goes to the register 1 and moves the ones before, so only the last ones stay.
 #define REGISTERS_OF_LINES 9U
 
@@ -85,7 +93,9 @@ static bool ex_lines_delete_each(bk_vim_window *window, bk_vim_frame *frame) {
     frame->line_at += count; // The edits move the lines that are left.
     if (!bk_vim_edits_apply(window, &edits)) return false;
     if (is_all) window->buffer->version_emptied = bk_vim_version(window);
-    bk_vim_ex_go(window, is_last ? bk_vim_row_last(window) : bk_vim_place_of(window, place).row);
+    const uint32_t most = ex_lines_last(window);
+    const uint32_t there = is_last ? most : bk_vim_place_of(window, place).row;
+    bk_vim_ex_go(window, there < most ? there : most);
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;
     const uint32_t line = bk_vim_line_start(window, row);
     bk_vim_change_marks(window, line, line);
@@ -107,13 +117,22 @@ static bool ex_lines_take(bk_vim_window *window, const bk_vim_ex_command *comman
         return is_done;
     }
     if (!bk_vim_operate(window, BK_VIM_OP_DELETE, &region, reg, 1)) return false;
-    bk_vim_ex_go(window, range.first);
+    const uint32_t most = ex_lines_last(window);
+    bk_vim_ex_go(window, range.first < most ? range.first : most);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }
 
+void bk_vim_ex_go_same(bk_vim_window *window, uint32_t row) {
+    const uint32_t column = bk_vim_place_of(window, window->cursor).column;
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    window->cursor = bk_vim_byte_on_letter(window, (bk_vim_place){.row = row, .column = column});
+    window->wants_again = true;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+}
+
 static bool ex_lines_join(bk_vim_window *window, const bk_vim_ex_command *command) {
-    const uint32_t last = bk_vim_row_last(window);
+    const uint32_t last = bk_vim_ex_row_last(window, command->range.last);
     const bool has_count = command->argument.size > 0;
     bk_vim_ex_range range = command->range;
     if (!bk_vim_ex_count(window, &range, command->argument)) return false;
@@ -122,10 +141,7 @@ static bool ex_lines_join(bk_vim_window *window, const bk_vim_ex_command *comman
     if (count == 1 && range.given < 2 && !has_count) count = 2;
     if (count > last - range.first + 1U) count = last - range.first + 1U;
     if (count < 2) { // The cursor only goes there.
-        const uint32_t column = bk_vim_place_of(window, window->cursor).column;
-        const bk_vim_place place = {.row = range.first, .column = column};
-        window->cursor = bk_vim_byte_on_letter(window, place);
-        window->wants_again = true;
+        bk_vim_ex_go_same(window, range.first);
         return true;
     }
     if (!bk_vim_join(window, range.first, count, !command->has_bang)) return false;

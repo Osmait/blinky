@@ -35,6 +35,7 @@ typedef struct substitute_how {
     bool only_counts;
     bool may_fail;
     bool asks;
+    bool keeps_end; // The last line break of the text stays.
     bk_vim_case letters;
 } substitute_how;
 
@@ -340,6 +341,14 @@ static void substitute_marks(const bk_vim_window *window, uint32_t first, uint32
         bk_vim_line_start(window, bk_vim_place_of(window, end).row));
 }
 
+/// Where the edit of a match ends. The last line break of the text may be of the match and stay.
+static uint32_t substitute_until(const bk_vim_window *window, uint32_t end, bool keeps_end) {
+    const uint32_t size = bk_vim_size(window);
+    BK_ASSERT(end <= size);
+    BK_ASSERT(!keeps_end || size > 0);
+    return keeps_end && end == size ? size - 1U : end;
+}
+
 /// Changes, or only counts, all the matches.
 static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const substitute_how *how,
     bk_vim_text replacement) {
@@ -356,7 +365,8 @@ static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const s
         if (how->only_counts) continue;
         bk_vim_text text = {0};
         if (!bk_vim_match_expand(window, &match, replacement, &text)) return false;
-        bk_vim_edits_add(&edits, match.start, match.end, text);
+        const uint32_t end = substitute_until(window, match.end, how->keeps_end);
+        bk_vim_edits_add(&edits, match.start, end, text);
     }
     BK_ASSERT(lines <= count);
     if (window->vim->scratch.is_full) return false;
@@ -436,7 +446,8 @@ static bool substitute_ready(bk_vim_window *window) {
     BK_ASSERT(window->line.is_confirm);
     BK_ASSERT(confirm->pattern.size > 0);
     const bk_vim_text pattern = bk_vim_kept_text(&confirm->pattern);
-    return bk_vim_match_set(window, pattern, (bk_vim_case)confirm->match_case);
+    return bk_vim_match_set_range(
+        window, pattern, (bk_vim_case)confirm->match_case, confirm->keeps_end);
 }
 
 /// Puts the replacement in the match of the question, and in all the ones after it with `is_all`.
@@ -452,7 +463,8 @@ static bool substitute_put(bk_vim_window *window, bool is_all) {
     while (goes_on) {
         bk_vim_text text = {0};
         if (!bk_vim_match_expand(window, &match, replacement, &text)) return false;
-        bk_vim_edits_add(&edits, match.start, match.end, text);
+        const uint32_t end = substitute_until(window, match.end, confirm->keeps_end);
+        bk_vim_edits_add(&edits, match.start, end, text);
         if (window->vim->scratch.is_full) return false;
         goes_on = is_all && substitute_next(window, &walk, &match);
     }
@@ -537,7 +549,9 @@ bool bk_vim_confirm_key(bk_vim_window *window, uint32_t key) {
                         key == BK_VIM_CTRL('[');
     if (!is_end) return true; // The question stays.
     bk_vim_confirm_end(window);
-    if (window->confirm.done > 0) window->cursor = asked;
+    if (window->confirm.done > 0) { // The match may be the end of a line.
+        window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, asked));
+    }
     return true;
 }
 
@@ -568,6 +582,7 @@ static bool substitute_open(bk_vim_window *window, substitute_walk *walk, const 
     bk_vim_jump_add(window, window->cursor);
     confirm->match_case = how->letters;
     confirm->is_global = how->is_global;
+    confirm->keeps_end = how->keeps_end;
     bk_vim_change_begin(window);
     substitute_ask(window);
     BK_ASSERT(window->line.is_confirm);
@@ -722,11 +737,14 @@ static bool substitute_each(bk_vim_window *window, bk_vim_frame *frame, const su
 
 static bool substitute_do(bk_vim_window *window, const bk_vim_ex_range *range,
     const substitute_parts *parts, const substitute_how *how) {
+    const uint32_t last = bk_vim_ex_row_last(window, range->last);
     BK_ASSERT(range->first <= range->last);
     if (substitute_joins(parts) && !window->vim->options.is_javascript) {
         const uint32_t rows = range->last - range->first + 1U;
-        const uint32_t joined = range->last < bk_vim_row_last(window) ? rows + 1U : rows;
-        return joined < 2 || bk_vim_join(window, range->first, joined, false);
+        const uint32_t joined = range->last < last ? rows + 1U : rows;
+        if (joined >= 2) return bk_vim_join(window, range->first, joined, false);
+        bk_vim_ex_go_same(window, range->first);
+        return true;
     }
     substitute_walk walk = {.from = bk_vim_line_start(window, range->first),
         .limit = bk_vim_line_end(window, range->last),
@@ -755,7 +773,8 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
     if (scratch->is_full) return false;
     if (!bk_vim_ex_count(window, &range, parts.count)) return false;
     if (!substitute_mean(window, parts.flags, &how)) return false;
-    if (!bk_vim_match_set(window, parts.pattern, how.letters)) return false;
+    how.keeps_end = bk_vim_ex_leaves_end(window, &range);
+    if (!bk_vim_match_set_range(window, parts.pattern, how.letters, how.keeps_end)) return false;
     // Both may be made of the ones before, so who starts again needs those.
     bk_vim_search *search = &window->vim->search;
     const bk_vim_text old = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_replacement));
