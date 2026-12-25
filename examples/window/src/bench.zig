@@ -42,6 +42,7 @@ fn draw(model: *Model, first: u32) void {
         }
     }
     const sticky = model.sticky_frame(@as(u64, first) * model_zig.row_height) orelse return;
+    if (sticky.rows_count == 0) return;
     for (sticky.rows[0..sticky.rows_count]) |row| _ = model.sticky_letters_of(row);
 }
 
