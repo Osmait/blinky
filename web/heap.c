@@ -6,6 +6,37 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#if defined(__SANITIZE_ADDRESS__)
+#define WEB_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define WEB_ASAN 1
+#endif
+#endif
+#ifdef WEB_ASAN
+#include <sanitizer/asan_interface.h>
+#endif
+
+// The memory of the heap is one array for AddressSanitizer, so a build with it is told which bytes
+// nobody has. Only the start of each hole is used, by the heap.
+static void bytes_forbid(const uint8_t *bytes, uint64_t count) {
+#ifdef WEB_ASAN
+    __asan_poison_memory_region(bytes, (size_t)count);
+#else
+    (void)bytes;
+    (void)count;
+#endif
+}
+
+static void bytes_allow(const uint8_t *bytes, uint64_t count) {
+#ifdef WEB_ASAN
+    __asan_unpoison_memory_region(bytes, (size_t)count);
+#else
+    (void)bytes;
+    (void)count;
+#endif
+}
+
 // A stretch that nobody has. The holes go by address, and no two of them touch.
 typedef struct hole {
     uint64_t bytes;
@@ -36,9 +67,12 @@ static void hole_add(web_heap *heap, uint64_t before, uint64_t start, uint64_t b
     const uint64_t next = is_first ? heap->first : hole_at(heap, before)->next;
     WEB_CHECK(start + bytes <= next);
     hole *made = hole_at(heap, start);
+    bytes_forbid(&heap->base[start], bytes);
+    bytes_allow(&heap->base[start], sizeof(*made));
     *made = (hole){.bytes = bytes, .next = next};
     if (next < heap->size_bytes && start + bytes == next) {
         const hole joined = *hole_at(heap, next);
+        bytes_forbid(&heap->base[next], sizeof(joined));
         made->bytes += joined.bytes;
         made->next = joined.next;
     }
@@ -52,6 +86,7 @@ static void hole_add(web_heap *heap, uint64_t before, uint64_t start, uint64_t b
     if (before + last->bytes == start) {
         last->bytes += made->bytes;
         last->next = made->next;
+        bytes_forbid(&heap->base[start], sizeof(*made));
     }
 }
 
@@ -98,6 +133,7 @@ void *web_heap_take(web_heap *heap, uint64_t bytes) {
             uint64_t next = found.next;
             if (found.bytes > size) {
                 next = at + size;
+                bytes_allow(&heap->base[next], sizeof(found));
                 *hole_at(heap, next) = (hole){.bytes = found.bytes - size, .next = found.next};
             }
             if (before == heap->size_bytes) {
@@ -106,6 +142,9 @@ void *web_heap_take(web_heap *heap, uint64_t bytes) {
                 hole_at(heap, before)->next = next;
             }
             heap->used_bytes += size;
+            // What is left of its last unit is of nobody.
+            bytes_forbid(&heap->base[at], size);
+            bytes_allow(&heap->base[at], bytes);
             return &heap->base[at];
         }
         if (turn == 0 && !heap_grow(heap, size)) return NULL;

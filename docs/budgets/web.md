@@ -70,6 +70,8 @@ The grammars of the 95 languages are data, and most of it. `BLK_WEB_LANGUAGES` o
 ## Checks
 
 - The heap against a slow model, which knows who has each block of 64 bytes, with random actions and with a fuzzer.
+- The heap tells ASan which bytes nobody has: a sample reads a closed editor and another one writes after a block, and
+  both have to be caught.
 - The layer in this computer with ASan and UBSan, as any other test, with an app that measures letters.
 - The module and its JavaScript with node, in both builds: a text, commands by name, frames, find and snapshots.
 - The page of `examples/web/` in Chromium, with the keyboard and the mouse of the browser.

@@ -19,6 +19,15 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   target_link_libraries(web_heap_test PRIVATE blinky_web)
   blinky_test(web_layer_test tests/web/layer_test.c)
   target_link_libraries(web_layer_test PRIVATE blinky_web)
+  if(BLK_SANITIZERS MATCHES "address")
+    blinky_program(sample_memory_web_released tests/samples/memory_web_released.c)
+    target_link_libraries(sample_memory_web_released PRIVATE blinky_web)
+    foreach(mistake IN ITEMS editor end)
+      add_test(NAME sample_memory_web_${mistake} COMMAND ${CMAKE_COMMAND}
+        -D "EXPECTED=use-after-poison" -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" --
+        $<TARGET_FILE:sample_memory_web_released> ${mistake})
+    endforeach()
+  endif()
   return()
 endif()
 

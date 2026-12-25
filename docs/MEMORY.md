@@ -64,9 +64,11 @@ AddressSanitizer watches `malloc`, and here nobody calls it. So `src/base/memory
 | --- | --- | --- |
 | Using a mark or an anchor that was given back | Its bytes are forbidden until it is taken again | `memory_mark_released.c`, `memory_anchor_released.c` |
 | Using a name, a token, a line, a bracket or a room of Vim that went back | The same | `memory_free_place.c`, `memory_vim_released.c` |
+| Using a block of the heap of the web that was given back, or what is after its end | The same, in `web/heap.c` | `memory_web_released.c` |
 | Writing after the end of a piece | 16 forbidden bytes between two pieces, only in those builds | `memory_past_end.c` |
 | Reading what nobody wrote | Each piece is marked for MemorySanitizer | `memory_undefined.c` |
 | Giving back twice, or an index out of range | An assertion, in every build | `marks_test.c`, `anchors_test.c` |
 
-A new structure that keeps its own free space must use `bk_memory_forbid` and `bk_memory_allow` too. Writing after
+A new structure that keeps its own free space must use `bk_memory_forbid` and `bk_memory_allow` too. The layer of the web
+includes nothing of `src/`, so its heap has two functions of its own. Writing after
 the end of a place **into the next one in use is not caught**: they are side by side.

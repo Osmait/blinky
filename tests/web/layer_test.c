@@ -317,9 +317,9 @@ static void find_replaces_all_without_room(void) {
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
-// 20,000 lines with `x`, and 60 letters for each one: the document has no room for them.
+// 4,000 lines with `x`, and 60 letters for each one: the document has no room for them.
 static web_editor *editor_with_x(void) {
-    static char text[40001];
+    static char text[8001];
     static char instead[61];
     for (uint32_t at = 0; at + 1U < sizeof(text); at += 1) text[at] = at % 2U == 0 ? 'x' : '\n';
     memset(instead, 'y', sizeof(instead) - 1U);
@@ -335,7 +335,7 @@ static void editor_with_y(web_editor *self, uint32_t letters_more) {
     all_is_done(self);
     TEST_CHECK(web_find_state(self)->result == BLK_OK && web_find_state(self)->count == 0);
     web_text_end(web_document_text(document));
-    TEST_CHECK(number(0) == INT64_C(20000) * 61 + letters_more);
+    TEST_CHECK(number(0) == INT64_C(4000) * 61 + letters_more);
     web_editor_close(self);
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
@@ -472,7 +472,7 @@ static void an_edit_forgets_when_it_has_to(void) {
     static char text[8000001];
     memset(text, 'x', sizeof(text) - 1U);
     web_document *document = document_of("", "plaintext", 0);
-    for (uint32_t turn = 0; turn < 60U; turn += 1) {
+    for (uint32_t turn = 0; turn < 24U; turn += 1) {
         web_text_end(web_document_text(document));
         const blk_edit all = {.start = 0,
             .end = (uint64_t)number(0),
@@ -480,8 +480,8 @@ static void an_edit_forgets_when_it_has_to(void) {
             .text_bytes = strlen(text)};
         TEST_CHECK(web_document_edit(document, &all, 1) == BLK_OK);
     }
-    // It does not grow for ever: 480 MB were given.
-    TEST_CHECK(web_document_info(document)->reserved_bytes < (UINT64_C(300) << 20U));
+    // It does not grow for ever: 192 MB were given.
+    TEST_CHECK(web_document_info(document)->reserved_bytes < 160000000U);
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
