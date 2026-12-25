@@ -1014,6 +1014,34 @@ static void the_marks_after_a_change_are_the_ones_of_vim(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// What Vim 9.1 and Neovim 0.13 answer about an undo of nothing, the sentences that start in an
+/// empty line, and the line break of the last line.
+static void the_ends_of_the_text_are_as_in_vim(void) {
+    static const typed_case cases[] = {
+        {"one two\n\n\nfour five", "wjujjx", "one two\n\n\nour five", 10},
+        {"one two\n\n\nfour five", "wj<C-r>jjx", "one two\n\n\nour five", 10},
+        {"one two\n\n\nfour five", "wxjujujjx", "one two\n\n\nour five", 10},
+        {"one two\nthree four\n\nfive six\n\n\nseven", "4jlv2isd",
+            "one two\nthree four\n\nfive six\nseven", 29},
+        {"one two\nthree four\n\nfive six\n\n\nseven", "4jv2isd",
+            "one two\nthree four\n\nfive six\nseven", 29},
+        {"a\n\n\nb\nc", "jv2isd", "a\nb\nc", 2},
+        {"a\n\n\nb. c\n\n\nd", "jv2isd", "a\nb. c\n\n\nd", 2},
+        {"\n\nb", "v2isd", "b", 0},
+        {"one\ntwo\n", ":%s/\\n\\+/\\r/g<CR>", "one\ntwo\n", 8},
+        {"one\n\ntwo\n\n", ":%s/\\n\\+/-/<CR>", "one-two-", 0},
+        {"one\n\ntwo\n\n", ":%s/\\v\\n+/-/g<CR>", "one-two-", 0},
+        {"one\n\ntwo\n\n", ":%s/\\%(\\s*\\n\\)\\+/-/g<CR>", "one-two-", 0},
+        {"one\n\ntwo\n\n", ":%s/\\_s*\\n/-/g<CR>", "one-two-", 0},
+        {"one\n\ntwo\n\n", ":%s/\\n*$/-/g<CR>", "one-\ntwo-", 5},
+        {"one\n\ntwo\n\n", ":%s/\\n\\{-1,}/-/g<CR>", "one--two---", 0},
+        {"one\n\ntwo\n\n", ":%s/\\n/-/g<CR>", "one--two---", 0},
+        {"one\ntwo\n", ":%s/\\n\\+/-/gc<CR>yyyyy", "one-two-", 0},
+        {"a\nb\nc", ":2ka<CR>x'ax", "\n\nc", 1},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1040,6 +1068,7 @@ int main(void) {
         TEST_CASE(a_tag_is_counted_from_the_ones_that_are_open),
         TEST_CASE(a_wide_letter_counts_from_its_first_column),
         TEST_CASE(a_block_is_as_wide_as_in_vim),
-        TEST_CASE(the_marks_after_a_change_are_the_ones_of_vim)};
+        TEST_CASE(the_marks_after_a_change_are_the_ones_of_vim),
+        TEST_CASE(the_ends_of_the_text_are_as_in_vim)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

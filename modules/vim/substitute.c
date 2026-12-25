@@ -108,8 +108,8 @@ static bool substitute_is_same(bk_vim_text argument) {
     const uint8_t sign = argument.size > 0 ? argument.bytes[0] : 0;
     BK_ASSERT(argument.bytes != NULL || argument.size == 0);
     BK_ASSERT(argument.size > 0 || sign == 0);
-    return sign == 0 || sign >= 0x80U || bk_vim_is_alpha(sign) || bk_vim_is_digit(sign) ||
-           sign == ' ' || sign == '"' || sign == '|' || sign == '&';
+    return sign == 0 || bk_vim_is_alpha(sign) || bk_vim_is_digit(sign) || sign == ' ' ||
+           sign == '"' || sign == '|' || sign == '&';
 }
 
 static bool substitute_read(
@@ -121,6 +121,12 @@ static bool substitute_read(
     if (command->id == BK_VIM_EX_SUBSTITUTE && !substitute_is_same(argument)) {
         const uint8_t sign = argument.bytes[0];
         uint32_t at = 0;
+        if (sign >= 0x80U) { // The first byte of a letter is not one.
+            bk_vim_fail(window,
+                BK_VIM_TEXT("E146: Regular expressions can't be delimited by letters"),
+                (bk_vim_text){0});
+            return false;
+        }
         parts->pattern = substitute_pattern(window, bk_vim_ex_between(argument, &at), sign);
         if (at < argument.size) {
             at -= 1; // The sign in the middle is of both.
@@ -227,6 +233,13 @@ static void substitute_after(
     BK_ASSERT(match->start < walk->next);
     BK_ASSERT(match->end <= size);
     walk->end = BK_VIM_NOWHERE;
+    // The end of the last line is one more line break, and `\n\+` took it too.
+    if (match->end == size && match->start < size &&
+        bk_vim_line_size(window, bk_vim_row_last(window)) == 0 &&
+        window->vim->search.compiled_groups.has_breaks) {
+        walk->from = size + 1U;
+        return;
+    }
     const bool is_long = match->end >= walk->next; // It takes the end of its line.
     if (is_long && !walk->only_looks) {
         // The line where it ends is now the one where it starts, and the rest of it is looked at.

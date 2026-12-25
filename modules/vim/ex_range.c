@@ -5,6 +5,7 @@
 #include "base/assert.h"
 
 #include "vim/events.h"
+#include "vim/folds.h"
 #include "vim/jumps.h"
 #include "vim/kept.h"
 #include "vim/letters.h"
@@ -146,6 +147,9 @@ bool bk_vim_ex_address(bk_vim_ex_reader *reader, uint32_t from, int64_t *row, bo
         if (is_sign) reader->at += 1;
         const uint32_t number = bk_vim_number_read(reader->text, &reader->at);
         const int64_t moved = number == BK_VIM_NOWHERE ? 1 : (int64_t)number;
+        if (reader->has_first && *row >= 0 && *row <= (int64_t)bk_vim_row_last(reader->window)) {
+            *row = bk_vim_fold_of(reader->window, (uint32_t)*row).last;
+        }
         *row += sign == '-' ? -moved : moved;
         // Numbers without end do not make it go round.
         if (*row > (int64_t)UINT32_MAX) *row = UINT32_MAX;
@@ -206,6 +210,7 @@ static bool ex_range_all(bk_vim_ex_reader *reader, int64_t rows[2], uint32_t *gi
         *given = *given == 0 ? 1U : 2U;
         if (!goes_on) break;
         reader->at += 1;
+        reader->has_first = true;
         if (sign == ';') from = ex_range_move(window, row);
     }
     BK_ASSERT(*given <= 2);
@@ -239,6 +244,15 @@ bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range) {
     range->last = last < 0 ? 0U : (uint32_t)last;
     range->given = given;
     return true;
+}
+
+void bk_vim_ex_range_folds(const bk_vim_window *window, bk_vim_ex_range *range, bool is_whole) {
+    BK_ASSERT(range->first <= range->last);
+    BK_ASSERT(range->last <= bk_vim_row_last(window));
+    if (!is_whole && range->given < 2) return;
+    if (bk_vim_ex_in_global(window)) return; // It goes line by line.
+    range->first = bk_vim_fold_of(window, range->first).first;
+    range->last = bk_vim_fold_of(window, range->last).last;
 }
 
 bool bk_vim_ex_nothing(bk_vim_window *window, bk_vim_text written) {

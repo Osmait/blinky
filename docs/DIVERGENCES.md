@@ -187,12 +187,11 @@ What nobody has recorded, and is not as Vim either:
 - No text has a carriage return, so where Vim writes one there is a line break: CTRL-V and Enter in an insert and after
   `r`, and `r` with Enter over an area.
 - `'smarttab'` is off from the start, as in Vim. Neovim has it on, but the recorded cases are of one that had it off. With
-  `:set sta`, Tab and Backspace go by `'shiftwidth'` in the indentation. In Replace mode Backspace goes letter by letter.
+  `:set sta`, Tab and Backspace go by `'shiftwidth'` in the indentation.
 - What is folded is one line for `j`, `k`, `+`, `-` and `_`, for the operators by lines, `V`, `o`, `O` and the puts of
   lines. In what goes by letters it is not: `x` and `dw` in the line of a closed fold take only letters of that line, and
   `w` goes over them. In Vim they take all of the fold, or jump over it, but it opens a fold when the cursor goes to one
-  side, and its text is not seen. Here the app opens folds, and shows that line. The lines of a command, as in `:d`, are
-  the ones that it says, without what is folded in them.
+  side, and its text is not seen. Here the app opens folds, and shows that line.
 - `it` and `at` with a count leave out what is inside of an element that is closed. Vim looks at no names there, so after
   `<p>a<br>b</p>` it counts that `<p>` as open. Tags that cross, as `<a><b></a></b>`, are not pairs in the same way either.
 - `U` is one `u`: nobody keeps how the last line was before all of its changes.

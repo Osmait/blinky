@@ -336,6 +336,8 @@ static bool patterns_repeat(bk_vim_reading *read, uint32_t sign) {
     if (sign == '=' || sign == '?') times.most = 1;
     if (times.least > 1 && !read->atom_may_be_none) patterns_repeat_breaks(read, &times);
     if (times.least == 0) read->atom_may_be_none = true;
+    const bool has_all = times.most == BK_VIM_NOWHERE && !times.is_lazy;
+    if (has_all && read->break_last > read->atom_first) read->found.has_breaks = true;
     bk_vim_build *out = &read->out;
     bk_vim_build_letter(out, '{');
     bk_vim_build_number(out, times.least, 10);
@@ -499,6 +501,7 @@ static bool patterns_under(bk_vim_reading *read) {
         return patterns_atom(read, BK_VIM_TEXT("(?<![^\\n])"), BK_VIM_ATOM_PLACE);
     }
     if (kind == '$') return patterns_atom(read, BK_VIM_TEXT("(?![^\\n])"), BK_VIM_ATOM_PLACE);
+    read->break_last = read->out.size + 1U;
     if (kind == '.') return patterns_atom(read, BK_VIM_TEXT("[^]"), BK_VIM_ATOM_LETTERS);
     if (kind == '[') return bk_vim_reading_collection(read, true);
     BK_ASSERT(read->at <= read->source.size);
@@ -512,6 +515,7 @@ static bool patterns_escape(bk_vim_reading *read, uint32_t letter) {
     switch (letter) {
     case 'n':
         (void)patterns_atom(read, BREAK_OR_END, BK_VIM_ATOM_LETTERS);
+        read->break_last = read->atom_first + 1U;
         read->at_break = true;
         return true;
     case 't':

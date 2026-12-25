@@ -119,6 +119,32 @@ static const fold_case cases_of_vim[] = {
     {"Vjygvd", 1, 1, "int b() {~  two;~}~end"},
     {"VydGu", 1, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end"},
     {"Vjkd", 1, 1, "}~int b() {~  two;~}~end"},
+    // A line of a closed fold in a range of `:` is all of the fold.
+    {":2d<CR>", 1, 1, "}~int b() {~  two;~}~end"},
+    {":2,3d<CR>", 1, 1, "}~int b() {~  two;~}~end"},
+    {":3,4d<CR>", 1, 1, "int b() {~  two;~}~end"},
+    {":4,5d<CR>", 4, 1, "int a() {~  one;~  two;~}~end"},
+    {"j:.,+1d<CR>", 4, 1, "int a() {~  one;~  two;~}~end"},
+    {":.,.+1d<CR>", 1, 1, "int b() {~  two;~}~end"},
+    {"2:d<CR>", 1, 1, "int b() {~  two;~}~end"},
+    {":3d 2<CR>", 3, 1, "int a() {~  one;~int b() {~  two;~}~end"},
+    {":2y<CR>Gp", 9, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end~int a() {~  one;~  two;"},
+    {":2><CR>", 3, 4, "\tint a() {~\t  one;~\t  two;~}~int b() {~  two;~}~end"},
+    {":2,2><CR>", 3, 4, "\tint a() {~\t  one;~\t  two;~}~int b() {~  two;~}~end"},
+    {":2j<CR>", 1, 1, "int a() { one; two;~}~int b() {~  two;~}~end"},
+    {":2m$<CR>", 8, 1, "}~int b() {~  two;~}~end~int a() {~  one;~  two;"},
+    {":2t$<CR>", 11, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end~int a() {~  one;~  two;"},
+    {":5t3<CR>", 5, 1, "int a() {~  one;~  two;~int b() {~  two;~}~int b() {~  two;~}~end"},
+    {":2s/$/x/<CR>", 3, 3, "int a() {x~  one;x~  two;x~}~int b() {~  two;~}~end"},
+    {":s/$/x/<CR>", 3, 3, "int a() {x~  one;x~  two;x~}~int b() {~  two;~}~end"},
+    {":2s/$/x/ 2<CR>", 4, 1, "int a() {~  one;~  two;x~}x~int b() {~  two;~}~end"},
+    {":2g/n/s/$/x/<CR>", 2, 3, "int a() {x~  one;x~  two;~}~int b() {~  two;~}~end"},
+    {":g/one/d<CR>", 2, 3, "int a() {~  two;~}~int b() {~  two;~}~end"},
+    {":2normal Ax<CR>", 2, 7, "int a() {~  one;x~  two;~}~int b() {~  two;~}~end"},
+    {":2,2normal Ax<CR>", 3, 7, "int a() {x~  one;x~  two;x~}~int b() {~  two;~}~end"},
+    {":2sort!<CR>", 1, 1, "int a() {~  two;~  one;~}~int b() {~  two;~}~end"},
+    {":%s/$/x/<CR>", 8, 1, "int a() {x~  one;x~  two;x~}x~int b() {x~  two;x~}x~endx"},
+    {":2m2<CR>", 1, 1, "int a() {~  one;~  two;~}~int b() {~  two;~}~end"},
 };
 
 typedef struct fold_world {
@@ -260,8 +286,35 @@ static void what_is_not_known_is_not_folded(void) {
     }
 }
 
+/// `:w` of a line of a closed fold asks the app for the fold. A command that the app made only has
+/// it if two lines are said, as in Vim.
+static void a_command_of_the_app_has_all_of_the_fold(void) {
+    static const struct {
+        const char *line;
+        uint32_t first;
+        uint32_t last;
+    } cases[] = {{"2w x", 0, 2}, {"w x", 0, 7}, {"4w x", 3, 3}, {"4,5w x", 3, 5}, {"Own", 0, 0},
+        {"2Own", 1, 1}, {"2,2Own", 0, 2}};
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        fold_world self;
+        blk_vim_event event = {.size = sizeof(event)};
+        fold_open(&self, false);
+        TEST_CHECK(blk_vim_command_define(
+                       self.world.vim, vim_piece("Own"), 3, BLK_VIM_COMMAND_RANGE) == BLK_OK);
+        TEST_CHECK(vim_world_command(&self.world, cases[index].line) == BLK_OK);
+        while (event.kind != BLK_VIM_EVENT_REQUEST) {
+            TEST_CHECK(blk_vim_event_next(self.world.vim, &event) == BLK_OK);
+        }
+        TEST_CHECK(event.request == BLK_VIM_REQUEST_COMMAND);
+        TEST_CHECK(event.line_first == cases[index].first);
+        TEST_CHECK(event.line_last == cases[index].last);
+        fold_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(what_the_app_hides_is_one_line),
-        TEST_CASE(a_fold_is_one_line), TEST_CASE(what_is_not_known_is_not_folded)};
+        TEST_CASE(a_fold_is_one_line), TEST_CASE(what_is_not_known_is_not_folded),
+        TEST_CASE(a_command_of_the_app_has_all_of_the_fold)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

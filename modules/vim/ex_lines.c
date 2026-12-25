@@ -119,7 +119,7 @@ static bool ex_lines_join(bk_vim_window *window, const bk_vim_ex_command *comman
     if (!bk_vim_ex_count(window, &range, command->argument)) return false;
     uint32_t count = range.last - range.first + 1U;
     BK_ASSERT(range.last <= last);
-    if (range.given < 2 && !has_count) count = 2;
+    if (count == 1 && range.given < 2 && !has_count) count = 2;
     if (count > last - range.first + 1U) count = last - range.first + 1U;
     if (count < 2) return true;
     if (!bk_vim_join(window, range.first, count, !command->has_bang)) return false;

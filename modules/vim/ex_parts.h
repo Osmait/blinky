@@ -69,6 +69,7 @@ typedef struct bk_vim_ex_reader {
     bk_vim_window *window;
     bk_vim_text text;
     uint32_t at;
+    bool has_first; // An address was read before, so `+1` counts from the end of a closed fold.
 } bk_vim_ex_reader;
 
 uint8_t bk_vim_ex_letter(const bk_vim_ex_reader *reader); // Zero at the end.
@@ -80,6 +81,10 @@ bool bk_vim_ex_address(bk_vim_ex_reader *reader, uint32_t from, int64_t *row, bo
 
 /// None is the row of the cursor.
 bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range);
+
+/// A line of a closed fold in a range is all the fold. `is_whole` is that the command says so with
+/// one address too, or with none.
+void bk_vim_ex_range_folds(const bk_vim_window *window, bk_vim_ex_range *range, bool is_whole);
 
 /// True if nothing was written after the name of a command that takes nothing. If not, it says it.
 bool bk_vim_ex_nothing(bk_vim_window *window, bk_vim_text written);

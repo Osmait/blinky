@@ -67,6 +67,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   Tabs over text give back all that they took, a second Tab in a block no longer leaves out the other lines, and Backspace
   after typed spaces takes one. CTRL-U takes all of an indentation, `2o` leaves no blanks in its lines, and `.` after `gi`
   inserts where the cursor is.
+- In Vim, a line of a closed fold in the range of a command of `:` is all of the fold, as in `:3d`, `:3,5s/a/b/` or `:3w`.
+  The app gets those lines in the event too. The commands that the app defines have it when the range has two addresses.
+- In Vim, `:%s/\n\+/x/g` puts one text for the empty lines at the end, and not two. `:ka` is `:k a`, `v2is` from an empty
+  line and the column of `j` after an undo of nothing are as in Vim, and `:s` with a letter as its sign says E146.
 - `blinky_terminal` builds and passes its tests on macOS too, with the compiler of Xcode and with the one of LLVM.
 - The terminal example no longer ends with a crash after a file of no language, nor paints out of a window of one or two
   columns. A file at the root of the disk gives its server the right address.

@@ -925,6 +925,9 @@ static void a_command_with_an_accent_after_it_is_an_error(void) {
     TEST_CHECK(vim_world_command(&world, "g\xC3\xA9") == BLK_UNSUPPORTED);
     TEST_CHECK(is_text(vim_world_state(&world).message,
         "E146: Regular expressions can't be delimited by letters"));
+    TEST_CHECK(vim_world_command(&world, "s\xE6\x97\xA5o\xE6\x97\xA5") == BLK_UNSUPPORTED);
+    TEST_CHECK(is_text(vim_world_state(&world).message,
+        "E146: Regular expressions can't be delimited by letters"));
     vim_world_close(&world);
     // The other signs are as they were.
     open_text(&world, "one\ntwo\nthree");

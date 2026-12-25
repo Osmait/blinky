@@ -561,6 +561,7 @@ typedef struct bk_vim_pattern_groups {
     uint8_t all[10]; // `\1` to `\9`.
     uint32_t starts; // A bit for each `\zs`: an empty one, whose place is where the match starts.
     uint32_t ends;   // The same for `\ze`.
+    bool has_breaks; // As many line breaks as there are, as `\n\+`.
 } bk_vim_pattern_groups;
 
 /// Where the cursor goes from a match: `e+1` and the others.

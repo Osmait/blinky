@@ -25,9 +25,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define TAKES_BAR 1U // The rest of the line is its argument, also after a `|`.
-#define TAKES_ALL 2U // Without a range, it is for all the lines.
-#define TAKES_RAW 4U // Its argument keeps its blanks.
+#define TAKES_BAR 1U  // The rest of the line is its argument, also after a `|`.
+#define TAKES_ALL 2U  // Without a range, it is for all the lines.
+#define TAKES_RAW 4U  // Its argument keeps its blanks.
+#define TAKES_FOLD 8U // A line of a closed fold is all of it, also if it is the only one.
 
 #define USUAL ((uint8_t)BK_VIM_MAP_USUAL)
 #define NORMAL ((uint8_t)BK_VIM_MAP_NORMAL)
@@ -45,15 +46,17 @@ typedef struct ex_known {
 } ex_known;
 
 /// In the order in which Vim looks for a name that is not complete.
-static const ex_known ex_table[] = {{"substitute", 1, BK_VIM_EX_SUBSTITUTE, TAKES_RAW, 0},
-    {"&", 1, BK_VIM_EX_SAME, 0, 0}, {"&&", 2, BK_VIM_EX_SAME_FLAGS, 0, 0},
-    {"~", 1, BK_VIM_EX_SAME_TEXT, 0, 0},
-    {"global", 1, BK_VIM_EX_GLOBAL, TAKES_BAR | TAKES_ALL | TAKES_RAW, 0},
-    {"vglobal", 1, BK_VIM_EX_GLOBAL, TAKES_BAR | TAKES_ALL | TAKES_RAW, 0},
-    {"sort", 3, BK_VIM_EX_SORT, TAKES_ALL, 0}, {"delete", 1, BK_VIM_EX_DELETE, 0, 0},
-    {"yank", 1, BK_VIM_EX_YANK, 0, 0}, {"join", 1, BK_VIM_EX_JOIN, 0, 0},
-    {"move", 1, BK_VIM_EX_MOVE, 0, 0}, {"copy", 2, BK_VIM_EX_COPY, 0, 0},
-    {"t", 1, BK_VIM_EX_COPY, 0, 0}, {">", 1, BK_VIM_EX_RIGHT, 0, 0}, {"<", 1, BK_VIM_EX_LEFT, 0, 0},
+static const ex_known ex_table[] = {
+    {"substitute", 1, BK_VIM_EX_SUBSTITUTE, TAKES_RAW | TAKES_FOLD, 0},
+    {"&", 1, BK_VIM_EX_SAME, TAKES_FOLD, 0}, {"&&", 2, BK_VIM_EX_SAME_FLAGS, TAKES_FOLD, 0},
+    {"~", 1, BK_VIM_EX_SAME_TEXT, TAKES_FOLD, 0},
+    {"global", 1, BK_VIM_EX_GLOBAL, TAKES_BAR | TAKES_ALL | TAKES_RAW | TAKES_FOLD, 0},
+    {"vglobal", 1, BK_VIM_EX_GLOBAL, TAKES_BAR | TAKES_ALL | TAKES_RAW | TAKES_FOLD, 0},
+    {"sort", 3, BK_VIM_EX_SORT, TAKES_ALL | TAKES_FOLD, 0},
+    {"delete", 1, BK_VIM_EX_DELETE, TAKES_FOLD, 0}, {"yank", 1, BK_VIM_EX_YANK, TAKES_FOLD, 0},
+    {"join", 1, BK_VIM_EX_JOIN, TAKES_FOLD, 0}, {"move", 1, BK_VIM_EX_MOVE, TAKES_FOLD, 0},
+    {"copy", 2, BK_VIM_EX_COPY, TAKES_FOLD, 0}, {"t", 1, BK_VIM_EX_COPY, TAKES_FOLD, 0},
+    {">", 1, BK_VIM_EX_RIGHT, TAKES_FOLD, 0}, {"<", 1, BK_VIM_EX_LEFT, TAKES_FOLD, 0},
     {"undo", 1, BK_VIM_EX_UNDO, 0, 0}, {"redo", 3, BK_VIM_EX_REDO, 0, 0},
     {"nohlsearch", 3, BK_VIM_EX_NO_HIGHLIGHT, 0, 0}, {"set", 2, BK_VIM_EX_SET, 0, 0},
     {"setlocal", 4, BK_VIM_EX_SET_LOCAL, 0, 0}, {"setglobal", 4, BK_VIM_EX_SET_GLOBAL, 0, 0},
@@ -61,8 +64,8 @@ static const ex_known ex_table[] = {{"substitute", 1, BK_VIM_EX_SUBSTITUTE, TAKE
     {"marks", 5, BK_VIM_EX_MARKS, 0, 0}, {"delmarks", 4, BK_VIM_EX_FORGET_MARKS, 0, 0},
     {"mark", 2, BK_VIM_EX_MARK, 0, 0}, {"k", 1, BK_VIM_EX_MARK, 0, 0},
     {"normal", 4, BK_VIM_EX_NORMAL, TAKES_BAR | TAKES_RAW, 0}, {"let", 3, BK_VIM_EX_LET, 0, 0},
-    {"print", 1, BK_VIM_EX_PRINT, 0, 0}, {"number", 2, BK_VIM_EX_NUMBER, 0, 0},
-    {"#", 1, BK_VIM_EX_NUMBER, 0, 0}, {"=", 1, BK_VIM_EX_LINES, 0, 0},
+    {"print", 1, BK_VIM_EX_PRINT, TAKES_FOLD, 0}, {"number", 2, BK_VIM_EX_NUMBER, TAKES_FOLD, 0},
+    {"#", 1, BK_VIM_EX_NUMBER, TAKES_FOLD, 0}, {"=", 1, BK_VIM_EX_LINES, 0, 0},
     {"map", 3, BK_VIM_EX_MAP, 0, USUAL}, {"nmap", 2, BK_VIM_EX_MAP, 0, NORMAL},
     {"vmap", 2, BK_VIM_EX_MAP, 0, VISUAL}, {"xmap", 2, BK_VIM_EX_MAP, 0, VISUAL},
     {"omap", 2, BK_VIM_EX_MAP, 0, OPERATOR}, {"imap", 2, BK_VIM_EX_MAP, 0, INSERT},
@@ -82,10 +85,10 @@ static const ex_known ex_table[] = {{"substitute", 1, BK_VIM_EX_SUBSTITUTE, TAKE
     {"imapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, INSERT},
     {"cmapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, LINE},
     // The ones that only the app can do.
-    {"write", 1, BK_VIM_EX_APP, TAKES_ALL, 0}, {"wall", 2, BK_VIM_EX_APP, 0, 0},
-    {"update", 2, BK_VIM_EX_APP, 0, 0}, {"quit", 1, BK_VIM_EX_APP, 0, 0},
-    {"wq", 2, BK_VIM_EX_APP, 0, 0}, {"xit", 1, BK_VIM_EX_APP, 0, 0},
-    {"exit", 3, BK_VIM_EX_APP, 0, 0}, {"qall", 2, BK_VIM_EX_APP, 0, 0},
+    {"write", 1, BK_VIM_EX_APP, TAKES_ALL | TAKES_FOLD, 0}, {"wall", 2, BK_VIM_EX_APP, 0, 0},
+    {"update", 2, BK_VIM_EX_APP, TAKES_FOLD, 0}, {"quit", 1, BK_VIM_EX_APP, 0, 0},
+    {"wq", 2, BK_VIM_EX_APP, TAKES_FOLD, 0}, {"xit", 1, BK_VIM_EX_APP, TAKES_FOLD, 0},
+    {"exit", 3, BK_VIM_EX_APP, TAKES_FOLD, 0}, {"qall", 2, BK_VIM_EX_APP, 0, 0},
     {"quitall", 5, BK_VIM_EX_APP, 0, 0}, {"wqall", 3, BK_VIM_EX_APP, 0, 0},
     {"xall", 2, BK_VIM_EX_APP, 0, 0}, {"edit", 1, BK_VIM_EX_APP, 0, 0},
     {"enew", 3, BK_VIM_EX_APP, 0, 0}, {"buffer", 1, BK_VIM_EX_APP, 0, 0},
@@ -282,6 +285,11 @@ static bk_vim_text ex_read_name(bk_vim_ex_reader *reader) {
         const bk_vim_text rest = bk_vim_text_part(text, first, text.size);
         reader->at += bk_vim_text_starts(rest, BK_VIM_TEXT("&&")) ? 2U : 1U;
     }
+    if (reader->at == first + 2U && text.bytes[first] == 'k') { // `:ka` is `:k a`.
+        bk_vim_ex_command command = {.id = BK_VIM_EX_NONE};
+        const bk_vim_text name = bk_vim_text_part(text, first, reader->at);
+        if (!ex_find(reader->window->vim, name, &command)) reader->at -= 1U;
+    }
     BK_ASSERT(reader->at <= text.size);
     return bk_vim_text_part(text, first, reader->at);
 }
@@ -361,6 +369,7 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
     if (command.range.given == 0 && (command.flags & TAKES_ALL) != 0) {
         command.range = (bk_vim_ex_range){.last = bk_vim_row_last(window)};
     }
+    bk_vim_ex_range_folds(window, &command.range, (command.flags & TAKES_FOLD) != 0);
     // In `:s!a!b!` it is the sign.
     if (bk_vim_ex_letter(&reader) == '!' && command.id != BK_VIM_EX_SUBSTITUTE) {
         command.has_bang = true;

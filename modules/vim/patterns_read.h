@@ -48,6 +48,7 @@ typedef struct bk_vim_reading {
     bk_vim_level levels[BK_VIM_PATTERN_DEPTH];
     uint32_t depth;
     uint32_t atom_first; // Where the last atom starts in what is written.
+    uint32_t break_last; // After the start of the last one that takes line breaks, or zero.
     bk_vim_atom atom;
     uint32_t atom_groups;  // How many of JavaScript there are in it.
     bool atom_may_be_none; // It may take no letters, as with a `*`, or a group with an empty side.

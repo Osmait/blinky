@@ -230,10 +230,11 @@ static void texts_sentence_extend_back(
     BK_ASSERT(object->cursor.row <= bk_vim_row_last(object->window));
 }
 
-/// The area grows from the end where the cursor is.
-static bool texts_sentence_extend(bk_vim_object *object, bk_vim_place start) {
+/// The area grows from the end where the cursor is. `from` is where the cursor was, which is not
+/// `start` if a sentence was one place and nothing more.
+static bool texts_sentence_extend(bk_vim_object *object, bk_vim_place start, bk_vim_place from) {
     BK_ASSERT(object->is_visual);
-    bk_vim_place place = start;
+    bk_vim_place place = from;
     if (bk_vim_place_is_before(start, object->other)) {
         (void)texts_step(object, &place, false);
         texts_sentence_extend_back(object, start, place);
@@ -256,7 +257,7 @@ bool bk_vim_object_sentence(bk_vim_object *object) {
     bk_vim_place place = start;
     object->cursor = texts_sentence(object, object->cursor, true);
     if (object->is_visual && !bk_vim_place_is(start, object->other)) {
-        return texts_sentence_extend(object, start);
+        return texts_sentence_extend(object, start, start);
     }
     while (texts_is_blank_at(object, place) && texts_step(object, &place, true)) {
     }
@@ -284,7 +285,9 @@ bool bk_vim_object_sentence(bk_vim_object *object) {
     }
     if (object->is_visual) {
         // `is` on a single blank would stay there for ever.
-        if (bk_vim_place_is(start, object->cursor)) return texts_sentence_extend(object, start);
+        if (bk_vim_place_is(start, object->cursor)) {
+            return texts_sentence_extend(object, start, place);
+        }
         object->other = start;
         object->mode = BK_VIM_VISUAL;
         return true;

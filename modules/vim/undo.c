@@ -136,6 +136,7 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
             bk_vim_say(window, BK_VIM_SAYS,
                 is_redo ? BK_VIM_TEXT("Already at newest change")
                         : BK_VIM_TEXT("Already at oldest change"));
+            window->wants_again = true; // In a shorter line the column is the one of now.
             break;
         }
         undo_cursor(window, bk_vim_undo_cursor_of(window, answer.tag), is_redo);
