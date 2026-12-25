@@ -17,6 +17,10 @@ uint32_t bk_vim_size(const bk_vim_window *window);
 
 /// A line without its end.
 bk_vim_text bk_vim_line(const bk_vim_window *window, uint32_t row);
+
+/// Copies the first bytes of a line, and says how many. They may end inside of a letter.
+uint32_t bk_vim_line_top(
+    const bk_vim_window *window, uint32_t row, uint8_t *bytes, uint32_t bytes_max);
 uint32_t bk_vim_line_start(const bk_vim_window *window, uint32_t row);
 uint32_t bk_vim_line_end(const bk_vim_window *window, uint32_t row);
 uint32_t bk_vim_line_size(const bk_vim_window *window, uint32_t row);

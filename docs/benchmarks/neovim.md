@@ -43,6 +43,20 @@ the median of three runs that took turns. **The text at the end is the same, byt
 
 The room of one command was 512 MiB. The usual one is 256 MiB since that evening, and it refuses none of these.
 
+Keys that go to an end of the text because nothing stops them before. Measured on December 25, 2026, over 100,000 lines
+of 53 letters without an empty line or the end of a sentence. Milliseconds, the best of nine or more, and of six for the
+code of before.
+
+| Keys | Blinky | Before | Neovim |
+| --- | --- | --- | --- |
+| `}` | 7 | 57 | 3 |
+| `{` | 11 | 59 | 4 |
+| `]]` | 7 | 54 | 4 |
+| `[[` | 11 | 60 | 6 |
+| `vip` | 8 | 84 | 4 |
+| `)` | 39 | 352 | 88 |
+| `(` | 48 | 682 | 80 |
+
 ## The whole program
 
 `examples/terminal.c` and Neovim in a terminal of 120 by 40 that answers what they ask. From the key until the last byte

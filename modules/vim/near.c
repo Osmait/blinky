@@ -6,6 +6,7 @@
 #include "base/utf8.h"
 
 #include "blinky.h"
+#include "vim/lines.h"
 #include "vim/structs.h"
 
 #include <stdbool.h>
@@ -21,16 +22,10 @@ static const blk_text *near_text(const bk_vim_near *near) {
 }
 
 bk_vim_near bk_vim_near_open(const bk_vim_window *window, uint32_t row) {
-    bk_vim_near near = {.window = window};
-    uint64_t start = 0;
-    uint64_t end = 0;
-    const blk_result found = blk_text_line(near_text(&near), row, &start, &end);
-    BK_ASSERT(found == BLK_OK);
-    BK_ASSERT(start <= end);
-    BK_ASSERT(end < BK_VIM_NOWHERE);
-    near.start = (uint32_t)start;
-    near.size = (uint32_t)(end - start);
-    return near;
+    const uint32_t start = bk_vim_line_start(window, row);
+    const uint32_t size = bk_vim_line_size(window, row);
+    BK_ASSERT(size < BK_VIM_NOWHERE - start);
+    return (bk_vim_near){.window = window, .start = start, .size = size};
 }
 
 /// The bytes from a place on: a whole letter if one starts there. Half of what is read is before
@@ -160,6 +155,31 @@ uint32_t bk_vim_near_width(bk_vim_near *near, uint32_t at, uint32_t column, uint
     if (byte < 0x7FU) return 1;
     const uint32_t columns = blk_letter_columns(bk_vim_near_letter(near, at));
     return columns == 0 ? 1U : columns;
+}
+
+uint32_t bk_vim_near_pass(bk_vim_near *near, uint32_t at, const uint8_t signs[3], bool is_forward) {
+    BK_ASSERT(at < near->size);
+    (void)near_load(near, at);
+    const uint8_t *bytes = near->bytes;
+    uint32_t here = at - near->first;
+    const uint32_t last = near->count - 1U;
+    BK_ASSERT(here <= last);
+    // Two letters of ASCII are apart, and one beside another letter may be a part of it.
+    for (;;) {
+        const uint8_t letter = bytes[here];
+        const bool is_sign = letter == signs[0] || letter == signs[1] || letter == signs[2];
+        if (letter >= 0x80U || is_sign) break;
+        if (is_forward) {
+            if (here == last || bytes[here + 1U] >= 0x80U) break;
+            here += 1;
+        } else {
+            const bool is_first = here == 1 && near->first == 0;
+            if (here == 0 || bytes[here - 1U] >= 0x80U) break;
+            if (!is_first && (here == 1 || bytes[here - 2U] >= 0x80U)) break;
+            here -= 1;
+        }
+    }
+    return near->first + here;
 }
 
 uint32_t bk_vim_near_plain(bk_vim_near *near, uint32_t at, uint32_t most) {

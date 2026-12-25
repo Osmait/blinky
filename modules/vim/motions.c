@@ -61,12 +61,9 @@ static bool motions_has_macro(bk_vim_text line, const char (*macros)[3], uint32_
 bool bk_vim_starts_paragraph(
     const bk_vim_window *window, uint32_t row, uint8_t section, bool with_ends) {
     // Three bytes say it, whatever the size of the line is.
-    bk_vim_near whole = bk_vim_near_open(window, row);
     uint8_t bytes[MACRO_LINE_BYTES] = {0};
-    bk_vim_text line = {.bytes = bytes};
-    for (; line.size < whole.size && line.size < MACRO_LINE_BYTES; line.size += 1) {
-        bytes[line.size] = bk_vim_near_byte(&whole, line.size);
-    }
+    const bk_vim_text line = {
+        .bytes = bytes, .size = bk_vim_line_top(window, row, bytes, MACRO_LINE_BYTES)};
     BK_ASSERT(section == 0 || section == '{' || section == '}');
     if (line.size == 0) return section == 0;
     const uint8_t first = line.bytes[0];
@@ -121,8 +118,11 @@ bool bk_vim_find_paragraph(
     return true;
 }
 
+static const uint8_t motions_sentence_signs[3] = {'.', '!', '?'};
+
 static bool motions_ends_sentence(uint32_t letter) {
-    return letter == '.' || letter == '!' || letter == '?';
+    const uint8_t *signs = motions_sentence_signs;
+    return letter == signs[0] || letter == signs[1] || letter == signs[2];
 }
 
 static bool motions_closes_sentence(uint32_t letter) {
@@ -191,6 +191,12 @@ static motions_sentence motions_sentence_scan(bk_vim_walk *walk, bool is_forward
             return SENTENCE_FOUND;
         }
         if (motions_sentence_ends(walk)) return SENTENCE_FOUND;
+        const uint32_t next = bk_vim_near_pass(
+            &walk->line, walk->at.column, motions_sentence_signs, is_forward);
+        if (next != walk->at.column) {
+            walk->at.column = next;
+            continue;
+        }
         const bk_vim_step step = is_forward ? bk_vim_walk_on_letter(walk)
                                             : bk_vim_walk_back_letter(walk);
         if (step == BK_VIM_STEP_NONE) return is_last ? SENTENCE_FOUND_AT_END : SENTENCE_NONE;

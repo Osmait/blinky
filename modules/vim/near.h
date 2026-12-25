@@ -39,6 +39,10 @@ uint32_t bk_vim_near_width(bk_vim_near *near, uint32_t at, uint32_t column, uint
 /// How many letters in a row, from a place on, take one byte and one column each. At most `most`,
 /// and it may be fewer than there are.
 uint32_t bk_vim_near_plain(bk_vim_near *near, uint32_t at, uint32_t most);
+
+/// Forward or back, over letters of ASCII that are none of three signs, and never past the first or
+/// the last letter of the line. It may stop before: it answers the same place if it is on a sign.
+uint32_t bk_vim_near_pass(bk_vim_near *near, uint32_t at, const uint8_t signs[3], bool is_forward);
 uint32_t bk_vim_near_columns(bk_vim_near *near, uint32_t at, uint32_t tab_size);
 uint32_t bk_vim_near_at_column(
     bk_vim_near *near, uint32_t column, uint32_t tab_size, bool past_end);

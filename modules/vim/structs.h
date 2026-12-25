@@ -194,12 +194,17 @@ typedef struct bk_vim_undo_moved {
 
 #define BK_VIM_MARKS 26U // One for each letter.
 
-/// Where the last line that was looked for is. A command asks for the same one several times.
+/// Where the last line that was looked for is. A command asks for the same one several times, and
+/// then for the next one, so it remembers the piece of the document where they are too.
 typedef struct bk_vim_line_found {
     uint64_t version; // Of the document then.
     uint32_t row;
     uint32_t start;
     uint32_t end;
+    uint32_t text_size;
+    const uint8_t *letters; // Of the document, and valid while it has that version.
+    uint32_t letters_start; // Where they are in the text.
+    uint32_t letters_end;
     bool is_known;
 } bk_vim_line_found;
 

@@ -23,8 +23,8 @@
 static const char *const parts[] = {"a", "one two ", "   ", "\t", "\t\t", "\x01", "\x7F",
     "\xC3\xA9", "e\xCC\x81", "\xCC\x81", "\xCC\x81\xCC\x81\xCC\x81\xCC\x81\xCC\x81\xCC\x81",
     "\xE4\xB8\x80", "\xF0\x9F\x98\x80", "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7",
-    "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8", "\xF0\x9F\x87\xAA", "\xE2\x80\x8D",
-    "\xE1\x84\x80\xE1\x85\xA1", "0123456789012345678901234567890123456789"};
+    "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8", "\xF0\x9F\x87\xAA", "\xE2\x80\x8D", "\xD8\x80", ".",
+    "a.b!? ", "\xE1\x84\x80\xE1\x85\xA1", "0123456789012345678901234567890123456789"};
 
 /// The line as it is read at once.
 static bk_vim_text near_whole(vim_world *world) {
@@ -58,6 +58,28 @@ static void near_check_place(bk_vim_near *near, bk_vim_text line, uint32_t at) {
                bk_vim_letter_columns(line, at, bk_vim_step_after(line, at), columns, TAB_SIZE));
 }
 
+static bool near_is_passed(bk_vim_text line, uint32_t at) {
+    const uint8_t letter = line.bytes[at];
+    return letter < 0x80U && letter != '.' && letter != '!' && letter != '?';
+}
+
+/// It goes only over letters of ASCII that are not signs, stops where a letter starts, and does
+/// move if the letters beside it are of ASCII too.
+static void near_check_pass(bk_vim_near *near, bk_vim_text line, uint32_t at) {
+    static const uint8_t signs[3] = {'.', '!', '?'};
+    if (at == line.size || near_model_grapheme(line, at) != at) return;
+    const uint32_t next = bk_vim_near_pass(near, at, signs, true);
+    TEST_CHECK(next >= at && next < line.size);
+    TEST_CHECK(near_model_grapheme(line, next) == next);
+    for (uint32_t over = at; over < next; over += 1) TEST_CHECK(near_is_passed(line, over));
+    const bool goes_on = near_is_passed(line, at) && at + 1U < line.size;
+    if (goes_on && line.bytes[at + 1U] < 0x80U) TEST_CHECK(next > at);
+    const uint32_t before = bk_vim_near_pass(near, at, signs, false);
+    TEST_CHECK(before <= at);
+    TEST_CHECK(near_model_grapheme(line, before) == before);
+    for (uint32_t over = at; over > before; over -= 1) TEST_CHECK(near_is_passed(line, over));
+}
+
 /// Places that go on, go back and jump, each one with the same reader.
 static void near_check(const bk_vim_window *window, vim_world *world, test_random *random) {
     const bk_vim_text line = near_whole(world);
@@ -77,6 +99,7 @@ static void near_check(const bk_vim_window *window, vim_world *world, test_rando
         TEST_CHECK(start == line.size || (line.bytes[start] & 0xC0U) != 0x80U);
         TEST_CHECK(place - start < 4U);
         near_check_place(&near, line, start);
+        near_check_pass(&near, line, start);
         for (uint32_t past = 0; past < 2U; past += 1) {
             TEST_CHECK(bk_vim_near_at_column(&near, place, TAB_SIZE, past == 1U) ==
                        bk_vim_byte_at_column(line, place, TAB_SIZE, past == 1U));
@@ -113,7 +136,65 @@ static void it_reads_as_the_whole_line(void) {
     }
 }
 
+/// The lines beside the last one that was asked, which need no search, are as in the document.
+static void lines_check(const bk_vim_window *window, const vim_world *world, uint32_t row) {
+    const blk_text *text = blk_document_text(world->document);
+    uint64_t start = 0;
+    uint64_t end = 0;
+    TEST_CHECK(blk_text_line(text, row, &start, &end) == BLK_OK);
+    TEST_CHECK(bk_vim_line_start(window, row) == start);
+    TEST_CHECK(bk_vim_line_end(window, row) == end);
+    uint8_t top[5] = {0};
+    uint8_t wanted[5] = {0};
+    uint64_t count = end - start < sizeof(top) ? end - start : sizeof(top);
+    TEST_CHECK(bk_vim_line_top(window, row, top, sizeof(top)) == count);
+    if (count > 0) TEST_CHECK(blk_text_read(text, start, wanted, count, &count) == BLK_OK);
+    TEST_CHECK(memcmp(top, wanted, sizeof(top)) == 0);
+}
+
+/// Some text in some place. Sometimes it is longer than what is read to go back.
+static void lines_write(const vim_world *world, test_random *random, bool is_long) {
+    static const char *const texts[] = {"\n", "\n\n", "one", "one\ntwo", "\xC3\xA9\n",
+        "\xE4\xB8\x80", "0123456789012345678901234567890123456789\n"};
+    const uint64_t size = blk_text_end(blk_document_text(world->document)).byte;
+    uint64_t at = size == 0 ? 0U : test_random_next(random) % size;
+    blk_place place = {0};
+    while (blk_text_place(blk_document_text(world->document), at, &place) != BLK_OK) at -= 1;
+    char text[8192] = {0};
+    if (is_long) {
+        (void)memset(text, 'x', 5000);
+    } else {
+        const uint32_t kind = test_random_next(random) % (sizeof(texts) / sizeof(texts[0]));
+        test_text_add(text, sizeof(text), texts[kind]);
+    }
+    const blk_edit added = {
+        .start = at, .end = at, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &added, .count = 1};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+}
+
+static void the_lines_beside_are_right(void) {
+    test_random random = {.state = 246};
+    vim_world world;
+    vim_world_open(&world, vim_piece(""), 0, (vim_world_size){0});
+    bk_vim_buffer buffer = {.document = world.document};
+    const bk_vim_window window = {.buffer = &buffer};
+    for (uint32_t run = 0; run < 500; run += 1) {
+        lines_write(&world, &random, run % 40U == 39U);
+        const uint32_t rows = bk_vim_rows(&window);
+        uint32_t row = test_random_next(&random) % rows;
+        for (uint32_t step = 0; step < 40U; step += 1) {
+            const bool is_down = (run + (step / 15U)) % 2U == 0;
+            lines_check(&window, &world, row);
+            if (is_down && row + 1U < rows) row += 1;
+            if (!is_down && row > 0) row -= 1;
+        }
+    }
+    vim_world_close(&world);
+}
+
 int main(void) {
-    static const test_case cases[] = {TEST_CASE(it_reads_as_the_whole_line)};
+    static const test_case cases[] = {
+        TEST_CASE(it_reads_as_the_whole_line), TEST_CASE(the_lines_beside_are_right)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

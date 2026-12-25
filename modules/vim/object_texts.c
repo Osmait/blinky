@@ -14,7 +14,14 @@
 #include <stdint.h>
 
 static bool texts_is_blank(const bk_vim_object *object, uint32_t row) {
-    BK_ASSERT(object->window != NULL);
+    // The first bytes say it for nearly all of them.
+    uint8_t top[32];
+    const uint32_t count = bk_vim_line_top(object->window, row, top, sizeof(top));
+    BK_ASSERT(count <= sizeof(top));
+    for (uint32_t at = 0; at < count; at += 1) {
+        if (top[at] != ' ' && top[at] != '\t') return false;
+    }
+    if (count < sizeof(top)) return true;
     return bk_vim_first_letter(object->window, row) == bk_vim_line_size(object->window, row);
 }
 

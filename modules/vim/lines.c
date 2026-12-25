@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 #include "base/grapheme.h"
+#include "base/memory.h"
 #include "base/utf8.h"
 
 #include "blinky.h"
@@ -14,6 +15,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+/// How far before a line the piece of the one before it is looked for.
+#define LINES_BACK_BYTES 4096U
 
 static const blk_text *lines_text(const bk_vim_window *window) {
     BK_ASSERT(window->buffer != NULL);
@@ -44,11 +48,78 @@ typedef struct lines_part {
     uint32_t end;
 } lines_part;
 
+/// Keeps the piece that has a byte, from it on. False at the end of the text, or inside of a
+/// letter.
+static bool lines_read(const bk_vim_window *window, bk_vim_line_found *last, uint32_t at) {
+    const uint8_t *letters = NULL;
+    uint64_t bytes = 0;
+    BK_ASSERT(at <= last->text_size);
+    if (at >= last->letters_start && at < last->letters_end) return true;
+    if (blk_text_chunk(lines_text(window), at, &letters, &bytes) != BLK_OK) return false;
+    if (bytes == 0) return false;
+    last->letters = letters;
+    last->letters_start = at;
+    last->letters_end = at + (uint32_t)bytes;
+    BK_ASSERT(last->letters_end <= last->text_size);
+    return true;
+}
+
+/// The line after the last one that was found, which exists.
+static void lines_go_on(const bk_vim_window *window, bk_vim_line_found *last) {
+    const uint32_t size = last->text_size;
+    BK_ASSERT(last->is_known);
+    BK_ASSERT(last->end < size);
+    last->row += 1;
+    last->start = last->end + 1U;
+    uint32_t at = last->start;
+    while (at < size) {
+        const bool is_read = lines_read(window, last, at);
+        BK_ASSERT(is_read);
+        const uint32_t left = last->letters_end - at;
+        const uint64_t found = bk_utf8_find_byte(
+            last->letters + (at - last->letters_start), left, '\n');
+        at += (uint32_t)found;
+        if (found < left) break;
+    }
+    last->end = at;
+}
+
+/// The line before the last one that was found. False if it does not start in the same piece.
+static bool lines_go_back(const bk_vim_window *window, bk_vim_line_found *last) {
+    BK_ASSERT(last->is_known);
+    BK_ASSERT(last->start > 0);
+    const uint32_t end = last->start - 1U;
+    const uint32_t from = end > LINES_BACK_BYTES ? end - LINES_BACK_BYTES : 0U;
+    const bool is_here = end >= last->letters_start && end <= last->letters_end;
+    if (!is_here && !lines_read(window, last, from)) return false;
+    if (end < last->letters_start || end > last->letters_end) return false;
+    const uint8_t *letters = last->letters;
+    uint32_t start = end;
+    while (start > last->letters_start && letters[start - 1U - last->letters_start] != '\n') {
+        start -= 1;
+    }
+    if (start == last->letters_start && start > 0) {
+        last->letters_end = last->letters_start; // It starts before: next time it is read again.
+        return false;
+    }
+    last->row -= 1;
+    last->start = start;
+    last->end = end;
+    return true;
+}
+
 static lines_part lines_find(const bk_vim_window *window, uint32_t row) {
     bk_vim_line_found *last = &window->buffer->line_found;
     const uint64_t version = bk_vim_version(window);
-    if (last->is_known && last->row == row && last->version == version) {
-        return (lines_part){.start = last->start, .end = last->end};
+    if (last->is_known && last->version == version) {
+        if (last->row == row) return (lines_part){.start = last->start, .end = last->end};
+        if (row == last->row + 1U) {
+            lines_go_on(window, last);
+            return (lines_part){.start = last->start, .end = last->end};
+        }
+        if (row + 1U == last->row && lines_go_back(window, last)) {
+            return (lines_part){.start = last->start, .end = last->end};
+        }
     }
     uint64_t start = 0;
     uint64_t end = 0;
@@ -60,6 +131,7 @@ static lines_part lines_find(const bk_vim_window *window, uint32_t row) {
         .row = row,
         .start = (uint32_t)start,
         .end = (uint32_t)end,
+        .text_size = bk_vim_size(window),
         .is_known = true};
     return (lines_part){.start = last->start, .end = last->end};
 }
@@ -86,6 +158,25 @@ bk_vim_text bk_vim_line(const bk_vim_window *window, uint32_t row) {
         bk_vim_scratch_copied(scratch, &wanted, copy);
     }
     return (bk_vim_text){.bytes = copy, .size = size};
+}
+
+uint32_t bk_vim_line_top(
+    const bk_vim_window *window, uint32_t row, uint8_t *bytes, uint32_t bytes_max) {
+    const lines_part line = lines_find(window, row);
+    const bk_vim_line_found *last = &window->buffer->line_found;
+    const uint32_t size = line.end - line.start;
+    const uint32_t count = size < bytes_max ? size : bytes_max;
+    BK_ASSERT(bytes_max > 0);
+    if (count == 0) return 0;
+    if (line.start >= last->letters_start && line.start + count <= last->letters_end) {
+        bk_memory_copy(bytes, last->letters + (line.start - last->letters_start), count);
+        return count;
+    }
+    uint64_t copied = 0;
+    const blk_result read = blk_text_read(lines_text(window), line.start, bytes, count, &copied);
+    BK_ASSERT(read == BLK_OK);
+    BK_ASSERT(copied == count);
+    return count;
 }
 
 uint32_t bk_vim_line_start(const bk_vim_window *window, uint32_t row) {

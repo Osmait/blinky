@@ -58,6 +58,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **Lines.** Most keys need only what is around the cursor. `near.c` reads a line by pieces of 256 bytes, which are in the
   variable of who asks and cost no room: what it does takes as long as the letters that it goes over, and not as the line. The
   columns before a place are counted over the pieces of the document as they are, 16 letters of ASCII at once.
+- **The next line.** A buffer remembers the last line that was looked for, with the piece of the document where it is, 48
+  bytes in all. The line after it ends at the next line break of that piece, and the one before starts at the last one, so
+  what goes line by line does not search in the tree.
 - **Whole lines.** `bk_vim_line` is for who needs all the letters together: brackets, quotes, numbers, comments and blocks.
   `blk_text_chunk` gives a line without copying it if it is in one piece. If not, it is copied to the room of the key, once
   for each version of the document: the room knows its last 8 copies, 40 bytes each, and forgets the ones over the place that
