@@ -3324,8 +3324,11 @@ typedef struct blk_smaller_question {
     // Monaco formats with BLK_EDIT_MOVES_ANCHORS in all of them, which the smaller ones keep.
     const blk_edit *edits;
     uint32_t count;
-    uint32_t reserved;  // Zero.
-    uint64_t steps_max; // How many letters it may look at in each edit. Zero for no limit.
+    uint32_t reserved; // Zero.
+    // How many letters it may look at in each edit. The call does not go in parts, and a million
+    // take some 2 to 6 ms: with 50,000,000 a whole file is a third of a second at most. Zero is not
+    // a usual number but no limit, and then a file of 50 KB that was in one line may take seconds.
+    uint64_t steps_max;
 } blk_smaller_question;
 
 typedef struct blk_smaller_answer {

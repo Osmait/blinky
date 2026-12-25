@@ -402,6 +402,9 @@ pub const Work = struct {
         var question = sized(c.blk_smaller_question);
         question.edits = edits.ptr;
         question.count = count;
+        // A text that needs more is written as the server gave it. Without a limit the window could
+        // stop for seconds.
+        question.steps_max = 50_000_000;
         var small = sized(c.blk_smaller_answer);
         try check(c.blk_smaller_run(work.smaller, model.document, &question, &small));
         var state = sized(c.blk_formatting_state);

@@ -438,6 +438,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Another proposal in place of the one that was accepted (`BLK_ACCEPT_INSTEAD`) takes out only that one. If the app or
   another editor of the document wrote after it, what they wrote was taken out in its place, and now
   `others_are_ready` is 0, `blk_completion_other` answers BLK_NOTHING_TO_DO and the text stays.
+- The guide and the window example say how many letters `blk_smaller_run` may look at. Without that number a JSON file
+  of 43 KB that was in one line stopped the app for seconds when it was formatted, and now it is a tenth of a second.
+  The header says how long a million of them take, and that zero is no limit.
 
 ## 0.8: language servers
 

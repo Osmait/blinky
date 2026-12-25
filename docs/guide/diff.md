@@ -64,7 +64,8 @@ static void text_format(blk_document *document, const char *formatted) {
         .end = blk_text_end(blk_document_text(document)).byte,
         .text = (const uint8_t *)formatted,
         .text_bytes = strlen(formatted)};
-    const blk_smaller_question question = {.size = sizeof(question), .edits = &whole, .count = 1};
+    const blk_smaller_question question = {
+        .size = sizeof(question), .edits = &whole, .count = 1, .steps_max = 50000000};
     blk_smaller_answer answer = {.size = sizeof(answer)};
     check(blk_smaller_run(smaller, document, &question, &answer), "make them smaller");
     for (uint32_t at = 0; at < answer.count; at += 1) {
@@ -118,6 +119,10 @@ changed: lines 1 to 2 were 1 to 3
 added: lines 3 to 4 were 4 to 4
   bytes 15 to 20
 ```
+
+`steps_max` says how long the app may wait, because `blk_smaller_run` does all of its work in one call: with 50,000,000 it is
+less than a third of a second. A text that needs more, as a JSON file of 20 KB that was in one line, is written as it came,
+in one edit (`is_coarse`). With zero there is no limit, and that file with 50 KB takes some seconds.
 
 The snapshot of what was saved holds its old text while it is alive, so an app with little memory keeps the file instead,
 and opens it as another document to compare.
