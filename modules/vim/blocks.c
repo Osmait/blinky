@@ -113,7 +113,7 @@ bool bk_vim_block_replace(
     }
     blocks_part(build, line, 0, block->start);
     bk_vim_build_fill(build, ' ', block->spaces_before);
-    const bool cuts = letter == '\r'; // The line, and once: what is after starts another one.
+    const bool cuts = letter == '\n'; // The line, and once: what is after starts another one.
     if (cuts && count > 0) count = 1;
     for (uint32_t index = 0; index < count; index += 1) bk_vim_build_letter(build, letter);
     if (!block->is_short) {
