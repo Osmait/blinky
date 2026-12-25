@@ -542,16 +542,27 @@ static bool substitute_joins(const substitute_parts *parts) {
     return flags.size == 0 || bk_vim_text_find(BK_VIM_TEXT("glp#"), 0, flags.bytes[0]) < 4U;
 }
 
+/// Whether a pattern means the same for each line of a `:g`, and takes nothing of the next one. `~`
+/// is the text of the time before, and `\%#` or `\%23l` are a place of now.
+static bool substitute_is_of_line(bk_vim_text pattern) {
+    BK_ASSERT(pattern.bytes != NULL);
+    BK_ASSERT(pattern.size > 0);
+    if (bk_vim_text_find(pattern, 0, '~') < pattern.size) return false;
+    if (bk_vim_text_find(pattern, 0, '%') < pattern.size) return false;
+    if (bk_vim_text_find(pattern, 0, '\n') < pattern.size) return false;
+    return !substitute_has_breaks(pattern);
+}
+
 bool bk_vim_ex_substitute_is_apart(const bk_vim_window *window, bk_vim_text argument) {
     BK_ASSERT(argument.bytes != NULL || argument.size == 0);
     if (window->vim->options.is_javascript || substitute_is_same(argument)) return false;
-    // `~` is the text of the time before, and `\%#` or `\%23l` are a place of now.
-    if (bk_vim_text_find(argument, 0, '~') < argument.size) return false;
-    if (bk_vim_text_find(argument, 0, '%') < argument.size) return false;
-    if (substitute_has_breaks(argument)) return false;
+    if (!substitute_is_of_line(argument)) return false;
     const uint8_t sign = argument.bytes[0];
     uint32_t at = 0;
-    (void)bk_vim_ex_between(argument, &at);
+    if (bk_vim_ex_between(argument, &at).size == 0) { // The one of the `:g` again.
+        const bk_vim_text kept = bk_vim_kept_text(&window->vim->search.pattern);
+        if (kept.size == 0 || !substitute_is_of_line(kept)) return false;
+    }
     if (at < argument.size) {
         at -= 1; // As in `substitute_read`.
         BK_ASSERT(argument.bytes[at] == sign);

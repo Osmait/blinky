@@ -685,8 +685,8 @@ static void check_same(vim_world *once, vim_world *each) {
 /// `:g` does many lines with one edit of the document, but not if its command has a range, as `.d`:
 /// nobody can tell one from the other.
 static void a_global_at_once_is_as_line_by_line(void) {
-    static const char *const patterns[] = {
-        "g/a/", "g/one/", "v/a/", "g/^$/", "g/./", "v/one/", "g/^/", "2,9g/a/", "g/two\\|b/"};
+    static const char *const patterns[] = {"g/a/", "g/one/", "v/a/", "g/^$/", "g/./", "v/one/",
+        "g/^/", "2,9g/a/", "g/two\\|b/", "g/a\\n/", "g/one\\_s\\=/", "g/a~\\=/"};
     static const char *const commands[] = {"d", "delete", "t.", "copy .", "t .", "s/a/b/",
         "s//xyz/g", "s/one/a\\rnew/", "s/a/-/ge", "s/\\s*$/;/", "s/^/> /",
         "s/\\(a\\) \\(a\\)/\\2\\1/", "s/\\w\\zsa//gi", "s/a/two\\rlines/g", "s/rare/x/",

@@ -408,6 +408,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `:s` over several lines goes on where the match ended, as Vim does. `:%s/\n\{3,}/\r\r/`, which squeezes
   blank lines, ended the program, and so did any pattern whose match could start again inside of itself, also with the
   flag `c`. The message counts the lines that were joined as one.
+- In Vim, `:g/,\n/s//, /` and the others whose empty `:s` takes the pattern of a `:g` over several lines ended the
+  program. They go line by line again, and so does one with `~` in the pattern of the `:g`, which changed more lines
+  than it should.
 
 ## 0.8: language servers
 

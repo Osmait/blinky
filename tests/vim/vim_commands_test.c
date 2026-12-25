@@ -86,7 +86,22 @@ static void a_match_over_lines_is_not_found_again_inside(void) {
     CHECK_ROWS(rows);
 }
 
+/// `s//x/` has the pattern of its `:g`.
+static void a_global_over_lines_goes_line_by_line(void) {
+    static const commands_row rows[] = {
+        {"a,\nb\nc,\nd\ne", ":g/,\\n/s//, /<CR>", "a, b\nc, d\ne", ANYWHERE, ""},
+        {"x\nfoo\nbar\ny", "/foo\\nbar<CR>:g//s//baz/<CR>", "x\nbaz\ny", ANYWHERE, ""},
+        {"x\nfoo\nbar\ny", ":g/foo\\nbar/s/foo\\nbar/baz/<CR>", "x\nbaz\ny", ANYWHERE, ""},
+        {"aXc\naXbc\nabX", ":s/X/b/<CR>:g/a~/s//y/<CR>", "yc\naXbc\nabX", ANYWHERE, NULL},
+        {"a b\nc d\ne", ":g/b\\_sc/s//-/<CR>", "a - d\ne", ANYWHERE, ""},
+        {"a\nb\na\nb", ":g/a\\%x0a/s//-/<CR>", "-b\n-b", ANYWHERE, ""},
+        {"a\nb\na\nb", ":g/a[\\n]/s//-/<CR>", "-b\n-b", ANYWHERE, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
-    static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside)};
+    static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
+        TEST_CASE(a_global_over_lines_goes_line_by_line)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
