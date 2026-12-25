@@ -49,6 +49,9 @@ static uint32_t count_cut(const uint8_t *bytes, uint32_t at, uint32_t size) {
         const uint32_t start = at - back;
         const uint32_t letter = bk_utf8_letter_bytes(&bytes[start], size - start);
         if (letter > back) return start + letter;
+        // The start of a letter with no end is one U+FFFD, so it is not cut either.
+        const uint32_t broken = letter == 0 ? bk_utf8_error_bytes(&bytes[start], size - start) : 0U;
+        if (broken > back) return start + broken;
         if (!bk_utf8_is_tail(bytes[start])) break;
     }
     return at;

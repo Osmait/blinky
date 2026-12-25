@@ -29,12 +29,16 @@ static uint64_t show(uint64_t byte) {
     return place;
 }
 
-static void insert(uint64_t place, const char *text) {
+static void put(uint64_t start, uint64_t end, const char *text) {
     const blk_edit edit = {
-        .start = place, .end = place, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
     const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
     TEST_CHECK(blk_document_edit(blk_large_document(self.large), &command, NULL) == BLK_OK);
     TEST_CHECK(blk_large_edited(self.large, 0) == BLK_OK);
+}
+
+static void insert(uint64_t place, const char *text) {
+    put(place, place, text);
 }
 
 static void document_ends_with(const char *text) {
@@ -119,17 +123,30 @@ static void after_an_edit_at_its_end_it_grows_too(void) {
 #define TWO_LINES "0123456789abcde\r0123456789abcde\r"
 #define LONG_LINES TWO_LINES TWO_LINES TWO_LINES
 
-static void erase_all_and_undo(const char *typed) {
-    blk_large_erased erased = {.size = sizeof(erased), .start = 0, .end = self.file_bytes};
+static void erase_to(uint64_t end) {
+    blk_large_erased erased = {.size = sizeof(erased), .start = 0, .end = end};
     blk_result result = BLK_OK;
     while (result == BLK_OK) result = blk_large_erase(self.large, &erased);
     TEST_CHECK(result == BLK_NOTHING_TO_DO);
+}
+
+static void erase_all(void) {
+    erase_to(world_info(&self).bytes);
     TEST_CHECK(world_info(&self).bytes == 0);
-    if (typed[0] != '\0') insert(show(0), typed);
-    while (world_info(&self).can_undo != 0) {
-        blk_large_undone undone = {.size = sizeof(undone)};
-        TEST_CHECK(blk_large_undo(self.large, 0, &undone) == BLK_OK);
+}
+
+static void undo_all(uint32_t is_redo) {
+    blk_large_undone undone = {.size = sizeof(undone)};
+    while (blk_large_undo(self.large, is_redo, &undone) == BLK_OK) {
     }
+    const blk_large_info info = world_info(&self);
+    TEST_CHECK((is_redo != 0 ? info.can_redo : info.can_undo) == 0);
+}
+
+static void erase_all_and_undo(const char *typed) {
+    erase_all();
+    if (typed[0] != '\0') insert(show(0), typed);
+    undo_all(0);
     TEST_CHECK(world_info(&self).bytes == self.file_bytes);
 }
 
@@ -163,6 +180,47 @@ static void after_undoing_and_saving_it_grows(void) {
     erase_all_and_undo("something");
     save();
     grows_after_a_return(0);
+}
+
+// The last line of the file ends with a `\r`, and what is after it now may start with a `\n`.
+static void after_growing_without_text_undo_keeps_the_lines(void) {
+    open_with(LONG_LINES);
+    erase_all();
+    FILE_IS(LONG_LINES "xmore");
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+    undo_all(0);
+    undo_all(1);
+    TEST_CHECK(world_info(&self).bytes == 5);
+    undo_all(0);
+    const uint64_t end = show(world_info(&self).bytes);
+    document_ends_with("0123456789abcde\nxmore");
+    put(end - 5U, end - 4U, "\n");
+    document_ends_with("0123456789abcde\n\nmore");
+    save();
+    // Two line breaks in the file too, and not a `\r\n`.
+    TEST_CHECK(memcmp(&self.file[self.file_bytes - 8U], "e\r\n\nmore", 8) == 0);
+    world_close(&self);
+}
+
+static void after_growing_twice_a_page_goes_away_again(void) {
+    // The last page cannot be edited, so it goes away whole, and by itself.
+    open_with(TWO_LINES TWO_LINES "0123456789abcde\r0123456789abc\x80\r\r");
+    const uint32_t bytes = self.file_bytes;
+    erase_to(bytes - 16U);
+    erase_all();
+    undo_all(0);
+    undo_all(1);
+    (void)show(0);
+    memcpy(&self.file[bytes], "more", 4);
+    self.file_bytes = bytes + 4U;
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+    undo_all(0);
+    undo_all(1);
+    TEST_CHECK(world_info(&self).bytes == 4);
+    undo_all(0);
+    (void)show(world_info(&self).bytes);
+    document_ends_with("0123456789abc\xEF\xBF\xBD\n\nmore");
+    world_close(&self);
 }
 
 static void another_file_in_its_place(void) {
@@ -205,6 +263,8 @@ int main(void) {
         TEST_CASE(after_an_edit_at_its_end_it_grows_too),
         TEST_CASE(after_undoing_that_all_was_deleted_it_grows),
         TEST_CASE(after_undoing_and_saving_it_grows),
+        TEST_CASE(after_growing_without_text_undo_keeps_the_lines),
+        TEST_CASE(after_growing_twice_a_page_goes_away_again),
         TEST_CASE(another_file_in_its_place),
         TEST_CASE(an_empty_file_gets_a_mark),
     };

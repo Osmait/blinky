@@ -207,9 +207,30 @@ static void file_end_go(blk_large *large) {
     }
 }
 
+// The last page of the file does not end it any more, and what comes just after it is not what the
+// file has there. If its last line ends with a `\r` it has to keep it, and that is known when it is
+// read again.
+static void file_end_forget(blk_large *large) {
+    const bk_large_pages *pages = &large->pages;
+    uint32_t index = pages->count - 1U;
+    if (!bk_large_page_is(bk_large_pages_at(pages, index), BK_LARGE_EDITED)) return;
+    while (index > 0 && bk_large_page_is(bk_large_pages_at(pages, index), BK_LARGE_EDITED)) {
+        index -= 1;
+    }
+    bk_large_page page = *bk_large_pages_at(pages, index);
+    if (bk_large_page_is(&page, BK_LARGE_EDITED | BK_LARGE_PLUS)) return;
+    if (page.where + page.bytes != large->file_bytes) return;
+    if (bk_large_window_find(large, index) < large->shown_count) return;
+    page.breaks = 0;
+    page.sum = 0;
+    bk_large_page_flags_set(&page, bk_large_page_flags(&page) & (BK_LARGE_SETTLED | BK_LARGE_GONE));
+    bk_large_pages_set(&large->pages, index, &page);
+}
+
 blk_result bk_large_grow(blk_large *large, uint64_t file_bytes) {
     BK_ASSERT(file_bytes > large->file_bytes);
     file_end_go(large);
+    file_end_forget(large);
     bk_large_pages *pages = &large->pages;
     const uint64_t file_before = large->file_bytes;
     const uint32_t count_before = pages->count;

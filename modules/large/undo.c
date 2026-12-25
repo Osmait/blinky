@@ -9,6 +9,7 @@
 #include "large/gone.h"
 #include "large/history.h"
 #include "large/pages.h"
+#include "large/source.h"
 #include "large/store.h"
 #include "large/structs.h"
 #include "large/window.h"
@@ -127,6 +128,12 @@ static blk_result undo_gone(
     BK_ASSERT(first < end);
     *undone = (bk_large_undone){.start = 0};
     if (!is_redo) return bk_large_gone_unset(large, first, end - 1U);
+    // If the file grew in between, how the first one starts may not be known any more.
+    if (!bk_large_page_is(bk_large_pages_at(pages, first), BK_LARGE_KNOWN)) {
+        blk_piece raw = {.text = NULL};
+        const blk_result read = bk_large_page_read(large, first, &raw);
+        if (read != BLK_OK) return read;
+    }
     const blk_result result = bk_large_gone_set(large, first, end - 1U);
     if (result != BLK_OK) return result;
     if (large->shown[0].index < first) undone->start = large->shown[0].text_bytes;

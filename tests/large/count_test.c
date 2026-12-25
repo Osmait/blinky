@@ -57,6 +57,19 @@ static void bytes_that_are_no_letter_stay(void) {
     TEST_CHECK((count(file, 3, 6).flags & BK_LARGE_INVALID) != 0);
 }
 
+static void a_letter_without_its_end_is_not_cut(void) {
+    // It is one U+FFFD in a document, and in two pages it would be two.
+    const char *file = "a\xF0\x9F\x98z\xE2\x82z";
+    TEST_CHECK(count(file, 0, 2).to == 4);
+    TEST_CHECK(count(file, 2, 8).from == 4);
+    TEST_CHECK(count(file, 3, 8).from == 4);
+    TEST_CHECK(count(file, 4, 8).from == 4);
+    TEST_CHECK(count(file, 6, 8).from == 7);
+    // At the end of the file too. A byte that cannot follow is of the next one.
+    TEST_CHECK(count("abc\xF0\x9F", 4, 5).from == 5);
+    TEST_CHECK(count("abc\xE0\x80", 4, 5).from == 4);
+}
+
 static void lines_have_a_kind(void) {
     const uint32_t kinds = BK_LARGE_PAIRS | BK_LARGE_MIXED | BK_LARGE_MOST_PAIRS;
     static const struct {
@@ -161,6 +174,7 @@ int main(void) {
         TEST_CASE(a_cut_goes_after_the_line_break),
         TEST_CASE(a_mark_is_not_of_the_first_page),
         TEST_CASE(bytes_that_are_no_letter_stay),
+        TEST_CASE(a_letter_without_its_end_is_not_cut),
         TEST_CASE(lines_have_a_kind),
         TEST_CASE(the_sum_sees_a_change),
         TEST_CASE(the_text_has_one_kind_of_break),
