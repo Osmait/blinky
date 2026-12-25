@@ -375,6 +375,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In `blinky_vim`, the question of `:s///c` ends if the text changes meanwhile in another window, or with more than one edit
   of the app. `y` replaced letters that nobody asked about, or ended the app. The app gets the event of the new mode also for
   the other window.
+- `blk_vim_escape`, and a selection of the mouse, end also the commands that the app or a `:normal` left open in Insert mode,
+  and the ones that another window was in the middle of. The next `u` ended the app. A mapping that goes round inside of a
+  `:normal` left the same.
 
 ## 0.8: language servers
 

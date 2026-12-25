@@ -186,12 +186,80 @@ static void a_question_that_ends_leaves_the_other_window_free(void) {
     vim_world_close(&world);
 }
 
+/// What the app asks for in Insert mode leaves nothing open when the insert ends in another way.
+static void the_end_of_an_insert_closes_the_commands_of_the_app(void) {
+    static const char first[] = "one two\nthree";
+    vim_world world;
+    open_text(&world, first);
+    TEST_CHECK(vim_world_keys(&world, "ihello") == BLK_OK);
+    TEST_CHECK(vim_world_command(&world, "set hlsearch") == BLK_OK);
+    TEST_CHECK(blk_vim_escape(world.vim, world.window, world.time) == BLK_OK);
+    vim_world_check(&world, "helloone two\nthree", 4);
+    TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+    vim_world_check(&world, first, 0);
+    // The mouse selects, and then it is a click.
+    TEST_CHECK(vim_world_keys(&world, "ihello") == BLK_OK);
+    TEST_CHECK(vim_world_command(&world, "set hlsearch") == BLK_OK);
+    vim_world_select(&world, 2, 5);
+    TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 1) == BLK_OK);
+    vim_world_click(&world, 1);
+    TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+    vim_world_check(&world, first, 0);
+    // An operator that waited for the end of the line of `:`.
+    TEST_CHECK(vim_world_keys(&world, "c:normal! xp<CR>") == BLK_OK);
+    TEST_CHECK(blk_vim_escape(world.vim, world.window, world.time) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+    vim_world_check(&world, first, 0);
+    // What is typed after the command is of the same insert.
+    TEST_CHECK(vim_world_keys(&world, "ihel") == BLK_OK);
+    TEST_CHECK(vim_world_command(&world, "set hlsearch") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "lo<Esc>u") == BLK_OK);
+    vim_world_check(&world, first, 0);
+    vim_world_close(&world);
+}
+
+/// Escape from the app ends what goes on in any window, and each one goes on after it.
+static void an_escape_ends_the_commands_of_the_other_window(void) {
+    vim_world world;
+    vim_world_open(
+        &world, vim_piece("one two\nthree"), 0, (vim_world_size){.document_bytes = 4096});
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "99999ix<Esc>") == BLK_OK);
+    TEST_CHECK((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) != 0);
+    vim_world_go(&world);
+    TEST_CHECK(blk_vim_escape(world.vim, world.window, world.time) == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) == 0);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_INSERT);
+    world.gives_room = true;
+    TEST_CHECK(vim_world_keys(&world, "y<Esc>") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+    vim_world_close(&world);
+}
+
+/// A mapping that goes round ends the `:normal` that typed it, and what it did is a step of undo.
+static void a_mapping_that_goes_round_leaves_nothing_open(void) {
+    vim_world world;
+    open_text(&world, "one two\nthree");
+    TEST_CHECK(vim_world_command(&world, "nmap P Q") == BLK_OK);
+    TEST_CHECK(vim_world_command(&world, "nmap Q P") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, ":%normal xP<CR>") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).message_level == BLK_VIM_FAILS);
+    vim_world_check(&world, "ne two\nthree", 0);
+    TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+    vim_world_check(&world, "one two\nthree", 0);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
         TEST_CASE(a_clipboard_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_question_ends_with_the_text_it_asks_about),
         TEST_CASE(two_edits_of_the_app_end_what_was_open),
-        TEST_CASE(a_question_that_ends_leaves_the_other_window_free)};
+        TEST_CASE(a_question_that_ends_leaves_the_other_window_free),
+        TEST_CASE(the_end_of_an_insert_closes_the_commands_of_the_app),
+        TEST_CASE(an_escape_ends_the_commands_of_the_other_window),
+        TEST_CASE(a_mapping_that_goes_round_leaves_nothing_open)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

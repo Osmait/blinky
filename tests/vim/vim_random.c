@@ -17,7 +17,7 @@
 #define TEXT_MAX (1U << 20U)
 #define PLENTY_BYTES (1U << 21U)
 #define KEYS_MAX 120U
-#define RANDOM_APP 8U // What `random_app` knows.
+#define RANDOM_APP 9U // What `random_app` knows.
 #define UNDO_MAX 20000U
 // The least room of one key that there is, and lines around it: some fit once, and some never.
 #define STARVED_WORK_BYTES (1U << 16U)
@@ -192,6 +192,18 @@ static void random_edits_many(vim_world *world, bool is_told) {
     }
 }
 
+/// A command of the app, as the ones of a menu. A question refuses it.
+static void random_command(vim_world *world) {
+    static const char *const lines[] = {"set hlsearch", "s/a/b/", "normal! x", "g/one/normal! Ax",
+        "noh|d", "normal! ione", "set noai|set ai", "%s/o/x/gc"};
+    const char *line = lines[world->time / 10U % (sizeof(lines) / sizeof(lines[0]))];
+    const blk_result done = blk_vim_command(
+        world->vim, world->window, vim_piece(line), world->time);
+    TEST_CHECK(done != BLK_INVALID);
+    const blk_vim_state state = vim_world_state(world);
+    TEST_CHECK(done != BLK_BUSY || state.mode == BLK_VIM_COMMAND_LINE);
+}
+
 static void random_app(vim_world *world, uint32_t what) {
     world->time += 10;
     if (what == 0) {
@@ -204,8 +216,10 @@ static void random_app(vim_world *world, uint32_t what) {
         TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
     } else if (what < 6) {
         random_select(world, what == 5);
-    } else {
+    } else if (what < 8) {
         random_edits_many(world, what == 6);
+    } else {
+        random_command(world);
     }
     random_answers(world);
 }

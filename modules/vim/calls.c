@@ -235,11 +235,7 @@ blk_result blk_vim_wait_end(blk_vim *vim, uint64_t time_ms) {
 blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms) {
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
     if (window == NULL) return BLK_INVALID;
-    vim->blocked = (bk_vim_blocked){0};
-    bk_vim_type_clear(vim);
-    vim->frames_count = 0;
-    vim->keys_window = 0;
-    vim->waits_mapping = false;
+    bk_vim_run_forget_all(vim);
     window->held.is_held = false;
     bk_vim_room_answered(vim, false);
     bk_vim_run_start(window, time_ms);

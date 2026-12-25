@@ -27,6 +27,14 @@ bool bk_vim_run_spend(bk_vim_window *window);
 /// nobody typed.
 void bk_vim_run_abort(bk_vim_window *window);
 
+/// Ends the changes that a command left open, as one that failed does. The ones of an insert, or of
+/// a `:g` or a `:normal` around it, stay.
+void bk_vim_run_finish(bk_vim_window *window);
+
+/// Forgets the keys that wait, what the app has to answer and the commands around them, of
+/// whichever window they are.
+void bk_vim_run_forget_all(struct blk_vim *vim);
+
 /// Which mappings are good in the state of a window. Zero is none.
 uint32_t bk_vim_run_map_mode(const bk_vim_window *window);
 

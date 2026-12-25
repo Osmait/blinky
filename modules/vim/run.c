@@ -72,13 +72,25 @@ blk_result bk_vim_run_end(bk_vim_window *window) {
     return is_full ? BLK_LIMIT_REACHED : BLK_OK;
 }
 
+/// The commands that go on end where they are, and so does what they would do at their end.
+static void run_drop_frames(struct blk_vim *vim) {
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        bk_vim_window *window = &vim->windows[vim->frames[index].window - 1U];
+        BK_ASSERT(window->buffer != NULL);
+        window->insert.is_repeating = false;
+        window->held.is_held = false;
+    }
+    vim->frames_count = 0;
+}
+
 bool bk_vim_run_spend(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     vim->keys_done += 1;
     BK_ASSERT(vim->keys_budget > 0);
     if (vim->keys_done <= vim->keys_budget) return true;
     bk_vim_type_clear(vim);
-    vim->frames_count = 0;
+    run_drop_frames(vim);
     bk_vim_fail(window, BK_VIM_TEXT("E169: Command too recursive"), (bk_vim_text){0});
     BK_ASSERT(vim->typeahead.count == 0);
     return false;
@@ -173,7 +185,7 @@ static run_mapped run_map(bk_vim_window *window, bool is_late) {
         !bk_vim_type_first(vim, to, mapping->to_count, as)) {
         vim->map_depth = 0;
         bk_vim_type_clear(vim);
-        vim->frames_count = 0;
+        run_drop_frames(vim);
         bk_vim_fail(window, BK_VIM_TEXT("E223: Recursive mapping"), (bk_vim_text){0});
         bk_vim_ring(window);
         return RUN_ENDS;
@@ -198,22 +210,39 @@ static bool run_dispatch(bk_vim_window *window, bk_vim_typed typed) {
     return bk_vim_normal_key(window, typed.key, typed.is_typed);
 }
 
-/// The changes that a command left open, as one that failed does. The ones of a `:g` or a `:normal`
-/// around it stay.
-static void run_finish(bk_vim_window *window) {
+void bk_vim_run_finish(bk_vim_window *window) {
     const struct blk_vim *vim = window->vim;
     uint32_t depth = 0;
     BK_ASSERT(window->buffer != NULL);
-    // An insert has its own, and so does the question of a substitution.
-    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) return;
+    // The question of a substitution has its own.
     if (window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm) return;
     for (uint32_t index = 0; index < vim->frames_count; index += 1) {
         if (vim->frames[index].window == window->id) depth = vim->frames[index].change_depth;
+    }
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
+        // An insert has one, which its end closes, and it has all the ones around it.
+        if (window->change_depth > depth + 1U) window->change_depth = depth + 1U;
+        BK_ASSERT(window->change_depth > 0);
+        return;
     }
     if (window->change_depth <= depth) return;
     window->change_depth = depth + 1U;
     bk_vim_change_end(window);
     BK_ASSERT(window->change_depth == depth);
+}
+
+void bk_vim_run_forget_all(struct blk_vim *vim) {
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    vim->blocked = (bk_vim_blocked){0};
+    bk_vim_type_clear(vim);
+    vim->keys_window = 0;
+    vim->waits_mapping = false;
+    // All of them are of one window: no key goes to another one meanwhile.
+    bk_vim_window *window = NULL;
+    if (vim->frames_count > 0) window = &vim->windows[vim->frames[0].window - 1U];
+    run_drop_frames(vim);
+    if (window != NULL) bk_vim_run_finish(window);
+    BK_ASSERT(vim->typeahead.count == 0);
 }
 
 void bk_vim_run_forget_question(bk_vim_window *window) {
@@ -227,7 +256,7 @@ void bk_vim_run_forget_question(bk_vim_window *window) {
     const bool is_free = vim->frames_count == 0 && vim->typeahead.count == 0;
     if (is_free && vim->keys_window == window->id) vim->keys_window = 0;
     bk_vim_confirm_end(window);
-    run_finish(window);
+    bk_vim_run_finish(window);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
 }
 
@@ -269,7 +298,7 @@ static void run_key(bk_vim_window *window) {
     }
     if (!is_done) bk_vim_run_abort(window);
     // An insert may be the last thing of a line that opened a change of its own.
-    run_finish(window);
+    bk_vim_run_finish(window);
     if (is_recorded && window->is_unhandled && vim->recorded.count > 0) vim->recorded.count -= 1;
     bk_vim_insert_after_command(window);
     const bool is_complete = window->pending.keys_count == 0 &&
@@ -287,10 +316,10 @@ static void run_key(bk_vim_window *window) {
 static void run_stop(struct blk_vim *vim, bk_vim_window *window) {
     BK_ASSERT(vim->scratch.is_full);
     bk_vim_type_clear(vim);
-    vim->frames_count = 0;
+    run_drop_frames(vim);
     if (window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm) bk_vim_confirm_end(window);
     bk_vim_pending_clear(window);
-    run_finish(window);
+    bk_vim_run_finish(window);
     BK_ASSERT(vim->typeahead.count == 0);
 }
 
@@ -331,7 +360,7 @@ static bool run_frame(struct blk_vim *vim) {
         window->is_failed = true;
         bk_vim_run_abort(window);
     }
-    run_finish(window);
+    bk_vim_run_finish(window);
     if (window->insert.one_command == 2) bk_vim_insert_after_command(window);
     if (step == BK_VIM_STEP_ENDS && kind == BK_VIM_FRAME_REPEAT) bk_vim_screen_follow(window);
     bk_vim_room_go_back(window);
@@ -355,7 +384,7 @@ void bk_vim_run(struct blk_vim *vim, bool is_late) {
             bk_vim_run_abort(window);
             const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
             if (inserts) (void)bk_vim_insert_close(window);
-            run_finish(window);
+            bk_vim_run_finish(window);
             break;
         }
         const run_mapped mapped = run_map(window, !is_waiting);
@@ -363,7 +392,10 @@ void bk_vim_run(struct blk_vim *vim, bool is_late) {
             vim->waits_mapping = true;
             return;
         }
-        if (mapped == RUN_ENDS) break;
+        if (mapped == RUN_ENDS) {
+            bk_vim_run_finish(window);
+            break;
+        }
         if (mapped == RUN_AGAIN) {
             is_waiting = true;
             continue;
