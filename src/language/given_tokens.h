@@ -59,8 +59,9 @@ typedef struct bk_given_change {
 typedef struct bk_given {
     bk_document *document; // NULL if they follow none.
     bk_given_block *blocks;
-    uint32_t *free; // The blocks that nobody uses.
+    uint32_t *free; // The blocks that somebody used, and nobody does now.
     uint32_t free_count;
+    uint32_t blocks_top; // From this one on, nobody has used them.
     uint32_t blocks_max;
     uint32_t count_max; // Tokens.
     bk_given_list shown;

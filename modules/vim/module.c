@@ -180,6 +180,7 @@ static struct blk_vim *module_layout(bk_arena *arena, const blk_vim_options *lim
     }
     if (bk_arena_is_measuring(arena)) return NULL;
     BK_ASSERT(self != NULL);
+    bk_memory_forbid(rooms.scratch.bytes, rooms.scratch.size);
     *self = rooms;
     return self;
 }

@@ -86,6 +86,7 @@ bk_result bk_anchor_add(bk_document *document, uint64_t byte, bk_side side, bk_a
         }
     }
     BK_ASSERT(age % 2U == 0);
+    bk_memory_undefined(&anchors->slots[index], SLOT_BYTES);
     anchors->count_used += 1;
     bk_anchor_block *block = &anchors->blocks[index / BK_ANCHORS_BLOCK];
     block_add(block, (uint32_t)byte);

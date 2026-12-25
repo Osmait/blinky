@@ -110,6 +110,8 @@ void bk_blocks_tail_next(bk_blocks *blocks, uint64_t age) {
     const bk_block_place *place = &blocks->places[index];
     bk_memory_allow(place->text, bk_blocks_room(blocks));
     bk_memory_undefined(place->text, bk_blocks_room(blocks));
+    const uint32_t marks = (1U << blocks->block_log2) / BK_BLOCK_MARK_BYTES;
+    bk_memory_undefined(place->marks, (uint64_t)sizeof(bk_block_mark) * marks);
     place->marks[0] = (bk_block_mark){.breaks = 0, .points = 0, .units = 0};
     if (old == BK_BLOCK_NONE) return;
     if (blocks->blocks[old].live_bytes == 0) block_wait(blocks, old, age);

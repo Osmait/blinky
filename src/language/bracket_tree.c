@@ -2,6 +2,7 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/memory.h"
 #include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
 
@@ -58,11 +59,14 @@ static uint32_t bracket_tree_take(bk_bracket_tree *tree) {
     uint32_t node = tree->nodes_top;
     if (tree->nodes_free > 0) {
         node = tree->free_first;
+        bk_memory_allow(&tree->nodes[node], sizeof(bk_bracket_node));
         tree->free_first = tree->nodes[node].lead;
         tree->nodes_free -= 1;
     } else {
         tree->nodes_top += 1;
+        bk_memory_allow(&tree->nodes[node], sizeof(bk_bracket_node));
     }
+    bk_memory_undefined(&tree->nodes[node], sizeof(bk_bracket_node));
     BK_ASSERT(node < tree->nodes_max);
     BK_ASSERT(tree->nodes_top <= tree->nodes_max);
     tree->nodes[node].count = 0;
@@ -77,12 +81,15 @@ void bk_bracket_tree_state_take(bk_bracket_tree *tree, uint32_t node) {
     BK_ASSERT(tree->nodes[node].state == 0);
     uint32_t place = tree->states_free;
     if (place > 0) {
+        bk_memory_allow(&tree->states[place - 1U], sizeof(bk_bracket_state));
         tree->states_free = tree->states[place - 1U].depth;
     } else {
         if (tree->states_top == tree->states_max) return;
         tree->states_top += 1;
         place = tree->states_top;
+        bk_memory_allow(&tree->states[place - 1U], sizeof(bk_bracket_state));
     }
+    bk_memory_undefined(&tree->states[place - 1U], sizeof(bk_bracket_state));
     tree->states[place - 1U].is_known = false;
     tree->states[place - 1U].is_lost = false;
     tree->nodes[node].state = place;
@@ -96,10 +103,12 @@ static void bracket_tree_give(bk_bracket_tree *tree, uint32_t node) {
         tree->states[state - 1U].depth = tree->states_free;
         tree->states_free = state;
         tree->nodes[node].state = 0;
+        bk_memory_forbid(&tree->states[state - 1U], sizeof(bk_bracket_state));
     }
     tree->nodes[node].lead = tree->free_first;
     tree->free_first = node;
     tree->nodes_free += 1;
+    bk_memory_forbid(&tree->nodes[node], sizeof(bk_bracket_node));
 }
 
 void bk_bracket_tree_clear(bk_bracket_tree *tree) {
@@ -113,6 +122,8 @@ void bk_bracket_tree_clear(bk_bracket_tree *tree) {
     tree->size = 0;
     tree->near.key = 0;
     tree->is_cut = false;
+    bk_memory_forbid(tree->nodes, (uint64_t)sizeof(bk_bracket_node) * tree->nodes_max);
+    bk_memory_forbid(tree->states, (uint64_t)sizeof(bk_bracket_state) * tree->states_max);
     tree->root = bracket_tree_take(tree);
     tree->nodes[tree->root].lead = BK_BRACKET_LEAD_NONE;
 }

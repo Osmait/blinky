@@ -47,6 +47,15 @@ static bk_lexer_table table_create(bk_arena *arena, uint32_t count_max) {
     };
 }
 
+// Nobody uses any stack nor any state.
+static void lexer_forbid(const bk_lexer *lexer) {
+    const bk_lexer_limits *limits = &lexer->limits;
+    BK_ASSERT(limits->stacks_max == lexer->stacks_table.count_max);
+    BK_ASSERT(limits->lines_max == lexer->lines_table.count_max);
+    bk_memory_forbid(lexer->stacks, (uint64_t)sizeof(bk_stack) * limits->stacks_max);
+    bk_memory_forbid(lexer->lines, (uint64_t)sizeof(bk_line_state) * limits->lines_max);
+}
+
 bk_lexer bk_lexer_create(
     bk_arena *arena, const bk_languages *languages, const bk_lexer_limits *limits) {
     static const bk_pattern_limits late_limits = {.nodes_max = 2048,
@@ -87,6 +96,7 @@ bk_lexer bk_lexer_create(
     lexer.line = bk_arena_take(arena, BK_LINE_BYTES_MAX + 1U, 1);
     lexer.scratch = bk_arena_take(arena, BK_LINE_BYTES_MAX + 1U, 1);
     lexer.small = bk_arena_take(arena, BK_LINE_BYTES_MAX + 1U, 1);
+    if (!bk_arena_is_measuring(arena)) lexer_forbid(&lexer);
     return lexer;
 }
 
@@ -106,6 +116,7 @@ void bk_lexer_clear(bk_lexer *lexer) {
     lexer->stacks_table.free_first = BK_LEXER_NONE;
     lexer->lines_table.count_top = 0;
     lexer->lines_table.free_first = BK_LEXER_NONE;
+    lexer_forbid(lexer);
     for (uint32_t index = 0; index < BK_LEXER_LATE_MAX; index += 1) lexer->late[index].used = 0;
     lexer->late_clock = 0;
     lexer->is_full = false;
@@ -155,19 +166,22 @@ static uint32_t hash_mix(uint32_t first, uint32_t second, uint32_t third) {
     return hash * 2246822519U;
 }
 
-// A number that is free, or `BK_LEXER_NONE`. `next` is what was in the first field of that one.
-static uint32_t table_take(bk_lexer_table *table, const uint32_t *next) {
-    const uint32_t index = table->free_first;
+// A number that is free, or `BK_LEXER_NONE`. The first field of its place says the next one.
+static uint32_t table_take(bk_lexer_table *table, void *all, uint64_t size_bytes) {
+    const uint32_t free = table->free_first;
     BK_ASSERT(table->count_top <= table->count_max);
-    if (index != BK_LEXER_NONE) {
-        BK_ASSERT(next != NULL);
-        table->free_first = *next;
-        return index;
+    if (free == BK_LEXER_NONE && table->count_top == table->count_max) return BK_LEXER_NONE;
+    const uint32_t index = free == BK_LEXER_NONE ? table->count_top : free;
+    uint8_t *place = (uint8_t *)all + (size_bytes * index);
+    bk_memory_allow(place, size_bytes);
+    if (free == BK_LEXER_NONE) {
+        table->count_top += 1;
+    } else {
+        bk_memory_copy(&table->free_first, place, sizeof(uint32_t));
     }
-    if (table->count_top == table->count_max) return BK_LEXER_NONE;
-    table->count_top += 1;
+    bk_memory_undefined(place, size_bytes);
     BK_ASSERT(table->count_top <= table->mask);
-    return table->count_top - 1U;
+    return index;
 }
 
 // `a.b.c` is the state `a.b.c` of the grammar, or `a.b`, or `a`.
@@ -209,9 +223,7 @@ uint32_t bk_lexer_stack(bk_lexer *lexer, uint32_t language, uint32_t parent, uin
     if (table->places[place] != 0) return table->places[place] - 1U;
     const uint32_t state = state_find(lexer, language, name);
     if (state == BK_LEXER_NONE) return BK_LEXER_NONE;
-    const uint32_t free = table->free_first;
-    const uint32_t index = table_take(
-        table, free == BK_LEXER_NONE ? NULL : &lexer->stacks[free].parent);
+    const uint32_t index = table_take(table, lexer->stacks, sizeof(bk_stack));
     if (index == BK_LEXER_NONE) {
         lexer->is_full = true;
         return BK_LEXER_NONE;
@@ -248,9 +260,7 @@ uint32_t bk_lexer_line(bk_lexer *lexer, const bk_line_state *state) {
     BK_ASSERT(state->nested == BK_LEXER_NONE || state->embedded != BK_LEXER_NONE);
     const uint32_t place = line_place(lexer, state);
     if (table->places[place] != 0) return table->places[place] - 1U;
-    const uint32_t free = table->free_first;
-    const uint32_t index = table_take(
-        table, free == BK_LEXER_NONE ? NULL : &lexer->lines[free].stack);
+    const uint32_t index = table_take(table, lexer->lines, sizeof(bk_line_state));
     if (index == BK_LEXER_NONE) {
         lexer->is_full = true;
         return BK_LEXER_NONE;
@@ -339,7 +349,9 @@ static void stacks_rebuild(bk_lexer *lexer) {
             const uint32_t place = stack_place(lexer, stack->language, stack->parent, stack->name);
             table->places[place] = index;
         } else {
+            bk_memory_allow(stack, sizeof(*stack));
             *stack = (bk_stack){.parent = table->free_first};
+            bk_memory_forbid(stack, sizeof(*stack));
             table->free_first = index - 1U;
         }
     }
@@ -356,7 +368,9 @@ static void lines_rebuild(bk_lexer *lexer) {
             BK_ASSERT(line->stack < lexer->stacks_table.count_top);
             table->places[line_place(lexer, line)] = index;
         } else {
+            bk_memory_allow(line, sizeof(*line));
             *line = (bk_line_state){.stack = table->free_first};
+            bk_memory_forbid(line, sizeof(*line));
             table->free_first = index - 1U;
         }
     }

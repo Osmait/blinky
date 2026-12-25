@@ -27,13 +27,22 @@ static uint32_t name_hash(bk_name name) {
     return hash ^ (hash >> 15U);
 }
 
+// What no name has: the places from the last one on, and the bytes after the last one.
+static void names_forbid(const bk_names *names) {
+    const uint64_t slots = (uint64_t)names->count_max - names->count_top;
+    BK_ASSERT(names->count_top <= names->count_max);
+    BK_ASSERT(names->bytes_used <= names->bytes_max);
+    bk_memory_forbid(&names->slots[names->count_top], sizeof(bk_name_slot) * slots);
+    bk_memory_forbid(&names->bytes[names->bytes_used], names->bytes_max - names->bytes_used);
+}
+
 bk_names bk_names_create(
     bk_arena *arena, uint32_t count_max, uint32_t bytes_max, uint32_t id_first) {
     BK_ASSERT(count_max > 0);
     BK_ASSERT(count_max <= UINT32_MAX / 8U);
     uint32_t table_count = 4;
     while (table_count < count_max * 2U) table_count *= 2U;
-    return (bk_names){
+    const bk_names names = {
         .bytes = bk_arena_take(arena, bytes_max, 1),
         .slots = bk_arena_take(
             arena, (uint64_t)sizeof(bk_name_slot) * count_max, alignof(bk_name_slot)),
@@ -44,6 +53,8 @@ bk_names bk_names_create(
         .bytes_max = bytes_max,
         .free_first = BK_NAME_NONE,
     };
+    if (!bk_arena_is_measuring(arena)) names_forbid(&names);
+    return names;
 }
 
 void bk_names_clear(bk_names *names) {
@@ -54,6 +65,7 @@ void bk_names_clear(bk_names *names) {
     names->count_top = 0;
     names->bytes_used = 0;
     names->free_first = BK_NAME_NONE;
+    names_forbid(names);
 }
 
 bool bk_names_is_used(const bk_names *names, uint32_t id) {
@@ -104,9 +116,12 @@ uint32_t bk_names_add(bk_names *names, bk_name name) {
         if (names->count_top == names->count_max) return BK_NAME_NONE;
         index = names->count_top;
         names->count_top += 1;
+        bk_memory_allow(&names->slots[index], sizeof(bk_name_slot));
     }
     BK_ASSERT(index < names->count_top);
     const name_head head = {.index = index, .size = name.size};
+    bk_memory_allow(&names->bytes[names->bytes_used], (uint64_t)HEAD_BYTES + name.size);
+    bk_memory_undefined(&names->bytes[names->bytes_used], (uint64_t)HEAD_BYTES + name.size);
     bk_memory_copy(&names->bytes[names->bytes_used], &head, sizeof(head));
     names->bytes_used += HEAD_BYTES;
     names->slots[index] = (bk_name_slot){.start = names->bytes_used, .size = name.size};
@@ -138,6 +153,7 @@ static void names_pack(bk_names *names) {
     }
     BK_ASSERT(at == names->bytes_used);
     names->bytes_used = done;
+    names_forbid(names);
 }
 
 void bk_names_keep(bk_names *names, const uint64_t *bits) {

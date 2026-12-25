@@ -29,6 +29,8 @@ void *bk_vim_scratch_take(bk_vim_scratch *scratch, uint64_t size_bytes) {
     }
     uint8_t *piece = scratch->bytes + scratch->used;
     scratch->used += (uint32_t)scratch_round(size_bytes);
+    bk_memory_allow(piece, size_bytes);
+    bk_memory_undefined(piece, size_bytes);
     return piece;
 }
 
@@ -41,6 +43,8 @@ void *bk_vim_scratch_grow(
     if (start + scratch_round(size_bytes) == scratch->used) {
         if (scratch_round(wanted_bytes) <= scratch->size - start) {
             scratch->used = start + (uint32_t)scratch_round(wanted_bytes);
+            bk_memory_allow(piece, wanted_bytes);
+            bk_memory_undefined((uint8_t *)piece + size_bytes, wanted_bytes - size_bytes);
             return piece;
         }
         scratch->is_full = true;
@@ -65,6 +69,7 @@ uint32_t bk_vim_scratch_most(
 void bk_vim_scratch_return(bk_vim_scratch *scratch, uint32_t used) {
     BK_ASSERT(used <= scratch->used);
     BK_ASSERT(scratch->used <= scratch->size);
+    bk_memory_forbid(scratch->bytes + used, scratch->used - used);
     scratch->used = used;
     for (uint32_t index = 0; index < BK_VIM_COPIES; index += 1) {
         bk_vim_copied *copy = &scratch->copies[index];
@@ -175,10 +180,13 @@ bk_vim_text bk_vim_build_close(const bk_vim_build *build, uint32_t used) {
     BK_ASSERT(used <= scratch->used);
     BK_ASSERT(build->bytes == NULL || build->bytes >= scratch->bytes + used);
     if (scratch->is_full || build->size == 0) return bk_vim_build_text(build);
-    bk_vim_scratch_return(scratch, used);
-    uint8_t *bytes = bk_vim_scratch_take(scratch, build->size);
-    BK_ASSERT(bytes != NULL); // It was there, and more.
+    // The text goes to the start of all that goes back, and then only it is taken again.
+    uint8_t *bytes = scratch->bytes + used;
+    bk_memory_allow(bytes, scratch->used - used);
     bk_memory_move(bytes, build->bytes, build->size);
+    bk_vim_scratch_return(scratch, used);
+    scratch->used += (uint32_t)scratch_round(build->size);
+    bk_memory_allow(bytes, build->size);
     return (bk_vim_text){.bytes = bytes, .size = build->size};
 }
 

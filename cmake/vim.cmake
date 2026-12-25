@@ -44,6 +44,15 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   endforeach()
   blinky_vim_test(vim_room_test tests/vim/vim_room_test.c tests/vim/vim_world.c tests/text/app.c)
 
+  if(BLK_SANITIZERS MATCHES "address")
+    blinky_program(sample_memory_vim_released tests/samples/memory_vim_released.c)
+    target_include_directories(sample_memory_vim_released PRIVATE modules)
+    target_link_libraries(sample_memory_vim_released PRIVATE blinky_vim)
+    add_test(NAME sample_memory_vim_released COMMAND ${CMAKE_COMMAND}
+      -D "EXPECTED=use-after-poison" -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" --
+      $<TARGET_FILE:sample_memory_vim_released>)
+  endif()
+
   # What Neovim did, in parts that run at the same time.
   # `build/check/vim_corpus_replay FILE KNOWN 0 1 GROUP KEYS` says all that is not the same.
   blinky_program(vim_corpus_replay tests/vim/corpus_replay.c tests/vim/vim_world.c

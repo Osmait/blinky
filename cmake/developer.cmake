@@ -1041,4 +1041,10 @@ if(BLK_SANITIZERS MATCHES "address")
     blinky_sample(memory_${name} use-after-poison $<TARGET_FILE:sample_memory_${name}>)
   endforeach()
   target_sources(sample_memory_anchor_released PRIVATE tests/text/app.c tests/test.c)
+  blinky_program(sample_memory_free_place tests/samples/memory_free_place.c tests/text/app.c
+    tests/test.c)
+  foreach(structure IN ITEMS names tokens lines brackets snakes)
+    blinky_sample(memory_free_${structure} use-after-poison
+      $<TARGET_FILE:sample_memory_free_place> ${structure})
+  endforeach()
 endif()

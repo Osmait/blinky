@@ -32,6 +32,7 @@
 // Two pages in a row never fit in one, so a full tree has two for each `PAGE` lines.
 #define PAGE_LINES_MIN (PAGE / 2U)
 #define PAGES_MORE 8U
+#define PAGE_BYTES ((uint64_t)sizeof(uint16_t) * PAGE)
 // What enters, and what is left of the pages at its ends and of their neighbours.
 #define FRESH_LINES (5U * PAGE)
 #define NODE_PAGES_MIN (BK_TREE_NODE_ITEMS_MAX / 3U)
@@ -57,11 +58,13 @@ static uint32_t page_take(bk_indents *indents) {
     indents->pages_free -= 1;
     if (page != NONE) {
         indents->free_first = indents->page_next[page];
-        return page;
+    } else {
+        page = indents->pages_top;
+        BK_ASSERT(page < indents->pages_max);
+        indents->pages_top += 1;
     }
-    page = indents->pages_top;
-    BK_ASSERT(page < indents->pages_max);
-    indents->pages_top += 1;
+    bk_memory_allow(page_heads(indents, page), PAGE_BYTES);
+    bk_memory_undefined(page_heads(indents, page), PAGE_BYTES);
     return page;
 }
 
@@ -71,6 +74,7 @@ static void page_release(bk_indents *indents, uint32_t page) {
     indents->page_next[page] = indents->free_first;
     indents->free_first = page;
     indents->pages_free += 1;
+    bk_memory_forbid(page_heads(indents, page), PAGE_BYTES);
 }
 
 static uint32_t item_page(const bk_tree_item *item) {
@@ -534,6 +538,7 @@ bk_indents bk_indents_create(bk_arena *arena, const bk_indents_limits *limits) {
     const uint32_t count = (pages / NODE_PAGES_MIN) + 1U + (2U * (8U + (6U * (levels + 1U))));
     const uint32_t chunks = (count + BK_TREE_CHUNK_NODES - 1U) / BK_TREE_CHUNK_NODES;
     bk_tree_nodes_add(&indents.nodes, arena, chunks * BK_TREE_CHUNK_NODES);
+    if (!bk_arena_is_measuring(arena)) bk_memory_forbid(indents.heads, PAGE_BYTES * pages);
     return indents;
 }
 

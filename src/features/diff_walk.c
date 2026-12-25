@@ -48,8 +48,9 @@ bk_diff_walk bk_diff_walk_create(bk_arena *arena, uint32_t items_max, uint32_t s
         walk.reach[sign] = bk_arena_take(arena, size_bytes, alignof(uint32_t));
         walk.paths[sign] = bk_arena_take(arena, size_bytes, alignof(uint32_t));
     }
-    walk.snakes = bk_arena_take(
-        arena, (uint64_t)snakes_max * sizeof(bk_diff_snake), alignof(bk_diff_snake));
+    const uint64_t snakes_bytes = (uint64_t)snakes_max * sizeof(bk_diff_snake);
+    walk.snakes = bk_arena_take(arena, snakes_bytes, alignof(bk_diff_snake));
+    if (!bk_arena_is_measuring(arena)) bk_memory_forbid(walk.snakes, snakes_bytes);
     return walk;
 }
 
@@ -60,12 +61,15 @@ static uint32_t snake_take(bk_diff_walk *walk, const bk_diff_snake *snake) {
     uint32_t taken = walk->snake_free;
     BK_ASSERT(snake->count > 0);
     if (taken != 0) {
+        bk_memory_allow(&walk->snakes[taken - 1U], sizeof(bk_diff_snake));
         walk->snake_free = walk->snakes[taken - 1U].before;
     } else {
         if (walk->snakes_used == walk->snakes_max) return 0;
         walk->snakes_used += 1;
         taken = walk->snakes_used;
+        bk_memory_allow(&walk->snakes[taken - 1U], sizeof(bk_diff_snake));
     }
+    bk_memory_undefined(&walk->snakes[taken - 1U], sizeof(bk_diff_snake));
     walk->snakes[taken - 1U] = *snake;
     if (snake->before != 0) walk->snakes[snake->before - 1U].users += 1;
     BK_ASSERT(taken <= walk->snakes_max);
@@ -84,6 +88,7 @@ static void snake_drop(bk_diff_walk *walk, uint32_t dropped) {
         const uint32_t before = snake->before;
         snake->before = walk->snake_free;
         walk->snake_free = place;
+        bk_memory_forbid(snake, sizeof(*snake));
         place = before;
     }
 }
@@ -158,6 +163,7 @@ static void walk_begin(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_st
     BK_ASSERT(sides[1].count > 0);
     BK_ASSERT(sides[0].count <= walk->items_max);
     BK_ASSERT(sides[1].count <= walk->items_max);
+    bk_memory_forbid(walk->snakes, (uint64_t)walk->snakes_used * sizeof(bk_diff_snake));
     walk->snakes_used = 0;
     walk->snake_free = 0;
     walk->round = 0;

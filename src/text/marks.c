@@ -472,15 +472,13 @@ bk_result bk_marks_add(bk_marks *marks, const bk_mark_options *options, bk_mark 
     }
     bk_mark_node *node = mark_at(marks, index);
     bk_memory_allow(node, NODE_BYTES);
-    if (is_new) {
-        node->age = 0;
-    } else {
-        marks->free_first = node->parent;
-    }
-    BK_ASSERT(node->age % 2U == 0);
+    const uint32_t age = is_new ? 0 : node->age;
+    if (!is_new) marks->free_first = node->parent;
+    bk_memory_undefined(node, NODE_BYTES);
+    BK_ASSERT(age % 2U == 0);
     node->start = options->range.start;
     node->end = options->range.end;
-    node->age += 1;
+    node->age = age + 1U;
     node->value = options->value;
     node->flags = options->flags;
     marks->count += 1;

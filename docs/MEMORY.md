@@ -41,8 +41,12 @@ is no pool for all of them: it would need 4 bytes more for each place, and each 
 | `text/marks.c`, `text/anchors.c` | Its age, because the app may ask with an old number | The age, in every build, and AddressSanitizer for the rest |
 | `base/tree_nodes.c` | Who points to it, the next one, its count and its level | An assertion, and AddressSanitizer for its items |
 | `text/blocks.c` | Nothing of the text. Its state is in a table apart | AddressSanitizer |
-| `rules/names.c` | A size that no name has | An assertion |
-| `rules/lexer.c`, `language/indents.c`, `language/bracket_tree.c` | All of it | **Nothing yet** |
+| `rules/names.c` | A size that no name has | An assertion, and AddressSanitizer for its letters and for the places that nobody used |
+| `rules/lexer.c`, `language/bracket_tree.c`, `features/diff_walk.c` | Nothing. The next one is in it | AddressSanitizer |
+| `language/indents.c`, `language/given_tokens.c` | Nothing. The list is in a table apart | AddressSanitizer |
+
+The room of a key of Vim (`modules/vim/scratch.c`) is not a list, but what goes back is forbidden too, and so is what is
+left at the end of each piece.
 
 - Take the places that nobody used in order, with a count, and not from the list. So nothing writes in all of them when
   the object is created, and the system does not give their pages before they are needed.
@@ -59,6 +63,7 @@ AddressSanitizer watches `malloc`, and here nobody calls it. So `src/base/memory
 | Error | How it is caught | Proved by |
 | --- | --- | --- |
 | Using a mark or an anchor that was given back | Its bytes are forbidden until it is taken again | `memory_mark_released.c`, `memory_anchor_released.c` |
+| Using a name, a token, a line, a bracket or a room of Vim that went back | The same | `memory_free_place.c`, `memory_vim_released.c` |
 | Writing after the end of a piece | 16 forbidden bytes between two pieces, only in those builds | `memory_past_end.c` |
 | Reading what nobody wrote | Each piece is marked for MemorySanitizer | `memory_undefined.c` |
 | Giving back twice, or an index out of range | An assertion, in every build | `marks_test.c`, `anchors_test.c` |

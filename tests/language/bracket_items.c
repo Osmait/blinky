@@ -325,7 +325,11 @@ void bracket_items_check(bracket_items *self) {
     TEST_CHECK(walk.key == tree->size);
     TEST_CHECK(walk.nodes == tree->nodes_top - tree->nodes_free);
     uint32_t states_free = 0;
-    for (uint32_t at = tree->states_free; at > 0; at = tree->states[at - 1U].depth) {
+    for (uint32_t at = tree->states_free; at > 0;) {
+        const bk_bracket_state *state = &tree->states[at - 1U];
+        bk_memory_allow(state, sizeof(*state)); // Only its first bytes say which one is next.
+        at = state->depth;
+        bk_memory_forbid(state, sizeof(*state));
         states_free += 1;
     }
     TEST_CHECK(states == tree->states_top - states_free);

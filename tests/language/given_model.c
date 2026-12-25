@@ -193,7 +193,7 @@ static uint32_t painting_count(const painting *paint) {
 static void model_check_blocks(const bk_given *given) {
     const bk_given_list *list = &given->shown;
     TEST_CHECK(given->next.count == 0);
-    TEST_CHECK(list->count + given->free_count == given->blocks_max);
+    TEST_CHECK(list->count + given->free_count == given->blocks_top);
     uint32_t tokens = 0;
     for (uint32_t at = 0; at < list->count; at += 1) {
         TEST_CHECK(list->counts[at] > 0);
@@ -474,6 +474,6 @@ void given_model_run(const uint8_t *actions, uint32_t action_bytes) {
     bk_followers_remove(self->document, self);
     bk_given_detach(&self->given);
     TEST_CHECK(self->given.shown.count == 0);
-    TEST_CHECK(self->given.free_count == self->given.blocks_max);
+    TEST_CHECK(self->given.free_count == self->given.blocks_top);
     TEST_CHECK(bk_document_destroy(self->document) == BK_OK);
 }

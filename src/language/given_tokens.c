@@ -66,19 +66,28 @@ static void list_close(bk_given_list *list, uint32_t at, uint32_t count) {
 }
 
 static void block_put(bk_given *given, bk_given_list *list, uint32_t at, uint32_t start) {
-    BK_ASSERT(given->free_count > 0);
     BK_ASSERT(list->count <= given->blocks_max);
-    given->free_count -= 1;
-    list->blocks[at] = given->free[given->free_count];
+    uint32_t block = given->blocks_top;
+    if (given->free_count > 0) {
+        given->free_count -= 1;
+        block = given->free[given->free_count];
+    } else {
+        BK_ASSERT(block < given->blocks_max);
+        given->blocks_top += 1;
+    }
+    bk_memory_allow(&given->blocks[block], sizeof(bk_given_block));
+    bk_memory_undefined(&given->blocks[block], sizeof(bk_given_block));
+    list->blocks[at] = block;
     list->starts[at] = start;
     list->counts[at] = 0;
 }
 
 static void block_give_back(bk_given *given, const bk_given_list *list, uint32_t at) {
     BK_ASSERT(list->counts[at] == 0);
-    BK_ASSERT(given->free_count < given->blocks_max);
+    BK_ASSERT(given->free_count < given->blocks_top);
     given->free[given->free_count] = list->blocks[at];
     given->free_count += 1;
+    bk_memory_forbid(&given->blocks[list->blocks[at]], sizeof(bk_given_block));
 }
 
 // The first block with a token that ends at a byte or after it.
@@ -141,14 +150,14 @@ static void list_tidy(bk_given *given, bk_given_list *list, uint32_t first, uint
 }
 
 static void list_clear(bk_given *given, bk_given_list *list) {
-    BK_ASSERT(list->count + given->free_count <= given->blocks_max);
+    BK_ASSERT(list->count + given->free_count <= given->blocks_top);
     for (uint32_t at = 0; at < list->count; at += 1) {
         list->counts[at] = 0;
         block_give_back(given, list, at);
     }
     list->count = 0;
     list->tokens = 0;
-    BK_ASSERT(given->free_count > 0);
+    BK_ASSERT(given->free_count <= given->blocks_top);
 }
 
 // Edits ------------------------------------------------------------------------------------------
@@ -677,7 +686,6 @@ bk_given bk_given_create(bk_arena *arena, uint32_t count_max, bool keeps_lines) 
         .blocks = bk_arena_take(
             arena, (uint64_t)blocks_max * sizeof(bk_given_block), alignof(bk_given_block)),
         .free = bk_arena_take(arena, (uint64_t)blocks_max * sizeof(uint32_t), alignof(uint32_t)),
-        .free_count = blocks_max,
         .blocks_max = blocks_max,
         .count_max = count_max,
         .shown = list_create(arena, blocks_max),
@@ -687,10 +695,8 @@ bk_given bk_given_create(bk_arena *arena, uint32_t count_max, bool keeps_lines) 
         .version = 1,
         .keeps_lines = keeps_lines,
     };
-    if (bk_arena_is_measuring(arena)) return given;
-    // The first ones are given first, so that a text without tokens touches no memory.
-    for (uint32_t index = 0; index < blocks_max; index += 1) {
-        given.free[index] = blocks_max - 1U - index;
+    if (!bk_arena_is_measuring(arena)) {
+        bk_memory_forbid(given.blocks, (uint64_t)blocks_max * sizeof(bk_given_block));
     }
     return given;
 }
