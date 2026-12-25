@@ -36,7 +36,7 @@ typedef struct blk_vim_options {
     uint32_t block_rows_max;    // Where `I`, `A` and `c` of a block write. Zero is 1,000,000.
     uint32_t windows_max;       // Zero is 16.
     uint32_t events_max;        // That wait. Zero is 256.
-    uint32_t event_bytes_max;   // Of their texts. Zero is 64 KiB.
+    uint32_t event_bytes_max;   // Of their texts, but the one of a clipboard. Zero is 64 KiB.
     uint32_t actions_max;       // Of the app, with the names after `<Plug>`. Zero is 128.
     uint32_t commands_max;      // Of the app, as `:Name`. Zero is 64.
     uint32_t history_bytes_max; // Of the lines of `:`, and the same of `/`. Zero is 64 KiB.
@@ -204,6 +204,7 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 #define BLK_VIM_EVENT_REQUEST 9U // `request` says what.
 
 #define BLK_VIM_REQUEST_CLIPBOARD_READ 1U // It waits for the text.
+// With what the register has when the request is taken. One waits for each clipboard: the last one.
 #define BLK_VIM_REQUEST_CLIPBOARD_WRITE 2U
 #define BLK_VIM_REQUEST_ACTION 3U  // `name` is of an action.
 #define BLK_VIM_REQUEST_COMMAND 4U // `name` is of a line of `:`, and `text` what comes after.
@@ -309,8 +310,9 @@ blk_result blk_vim_command_define(
 // break. BLK_NOTHING_TO_DO if it is empty.
 blk_result blk_vim_register_get(blk_vim *vim, uint32_t name, blk_piece *text, uint32_t *text_kind);
 
-// A capital letter adds to it. `+` and `*` only keep it here: nobody asks the clipboard. A `\r\n`
-// is one line break in those two, and in the others a `\r` stays, as it is Enter in a macro.
+// A capital letter adds to it. `"` is the register `0`, and `p` puts it, as `setreg` of Vim does.
+// `+` and `*` only keep it here: nobody asks the clipboard. A `\r\n` is one line break in those
+// two, and in the others a `\r` stays, as it is Enter in a macro.
 blk_result blk_vim_register_set(blk_vim *vim, uint32_t name, blk_piece text, uint32_t text_kind);
 
 // The value of an option as `:set` says it: `1`, `4`, `unnamedplus`. It is good until the next

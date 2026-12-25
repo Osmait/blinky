@@ -109,9 +109,8 @@ bool bk_vim_macro_end(bk_vim_window *window) {
     bk_vim_record_empty(recorded);
     if (is_full || vim->scratch.is_full) return false;
     const bk_vim_register_text text = {.text = bk_vim_build_text(&build), .kind = BK_VIM_CHARS};
-    const bool is_kept = bk_vim_register_write(&vim->registers, reg == '"' ? '0' : reg, &text);
+    const bool is_kept = bk_vim_register_write(&vim->registers, reg, &text);
     if (!is_kept) vim->scratch.is_full = true;
-    if (is_kept && reg == '"') vim->registers.unnamed = '0';
     BK_ASSERT(vim->recording == 0);
     return is_kept;
 }

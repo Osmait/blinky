@@ -202,11 +202,10 @@ static bool ex_notes_let(bk_vim_window *window, bk_vim_text argument) {
     const bk_vim_register_text text = {
         .text = value, .kind = has_break ? BK_VIM_LINES : BK_VIM_CHARS};
     BK_ASSERT(name != 0);
-    if (!bk_vim_register_write(&vim->registers, name == '"' ? '0' : name, &text)) {
+    if (!bk_vim_register_write(&vim->registers, name, &text)) {
         vim->scratch.is_full = true;
         return false;
     }
-    if (name == '"') vim->registers.unnamed = '0';
     BK_ASSERT(vim->registers.used <= vim->registers.room);
     return true;
 }

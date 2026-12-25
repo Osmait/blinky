@@ -113,6 +113,13 @@ blk_result blk_vim_event_next(blk_vim *vim, blk_vim_event *event) {
         .name = {.text = events->bytes + next->name_first, .text_bytes = next->name_bytes},
         .text = {.text = events->bytes + next->text_first, .text_bytes = next->text_bytes},
         .missing_bytes = next->missing_bytes};
+    if (next->kind == BLK_VIM_EVENT_REQUEST && next->request == BLK_VIM_REQUEST_CLIPBOARD_WRITE) {
+        bk_vim_register_text kept = {0};
+        const bool is_there = bk_vim_register_read(&vim->registers, next->reg, &kept);
+        BK_ASSERT(is_there);
+        own.text = answers_piece(kept.text);
+        own.text_kind = (uint32_t)kept.kind;
+    }
     // Its texts stay where they are until the next call that changes something.
     events->count -= 1;
     bk_memory_move(

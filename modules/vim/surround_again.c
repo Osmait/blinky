@@ -157,8 +157,7 @@ static bool again_register_set(bk_vim_window *window, bk_vim_text text, bk_vim_k
     bk_vim_registers *registers = &window->vim->registers;
     const bk_vim_register_text own = {.text = text, .kind = kind};
     BK_ASSERT(kind != BK_VIM_BLOCK || text.size > 0);
-    if (!bk_vim_register_write(registers, '0', &own)) return false;
-    registers->unnamed = '0';
+    if (!bk_vim_register_write(registers, '"', &own)) return false;
     BK_ASSERT(registers->unnamed == '0');
     return true;
 }

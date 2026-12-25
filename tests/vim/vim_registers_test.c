@@ -1,0 +1,367 @@
+// The registers of Vim against a slow model of them, and what goes to the clipboards of the app.
+#define BLK_UNSTABLE
+#include "vim/registers.h"
+
+#include "blinky.h"
+#include "blinky_vim.h"
+
+#include "test.h"
+#include "text/app.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+#include "vim_world.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define ROOM 64U
+#define TEXT_MAX 40U
+#define STEPS 200000U
+#define CLIPBOARDS (BK_VIM_CLIPBOARD_STAR | BK_VIM_CLIPBOARD_PLUS)
+#define BIG_BYTES (1U << 20U)
+
+// The model --------------------------------------------------------------------------------------
+
+/// Each register has its own room, and nothing of the others moves.
+typedef struct model_register {
+    uint8_t bytes[ROOM + 2U];
+    uint32_t size;
+    bk_vim_kind kind;
+} model_register;
+
+typedef struct model {
+    model_register all[128]; // By the name.
+    uint32_t unnamed;
+} model;
+
+static const char model_names[] = "0123456789-ab+*";
+
+static uint32_t model_used(const model *self) {
+    uint32_t used = 0;
+    for (const char *name = model_names; *name != 0; name += 1) {
+        used += self->all[(uint8_t)*name].size;
+    }
+    return used;
+}
+
+/// Without a limit. The text has more room than any one that fits.
+static void model_put(model *self, uint32_t name, const bk_vim_register_text *text) {
+    const bool adds = name >= 'A' && name <= 'Z';
+    model_register *own = &self->all[adds ? name | 0x20U : name];
+    if (!adds) *own = (model_register){.kind = text->kind};
+    const bool is_lines = own->kind == BK_VIM_LINES || text->kind == BK_VIM_LINES;
+    uint8_t bytes[ROOM + TEXT_MAX + 4U];
+    uint32_t size = own->size;
+    memcpy(bytes, own->bytes, size);
+    if (adds && is_lines && size > 0 && bytes[size - 1U] != '\n') bytes[size++] = '\n';
+    if (text->text.size > 0) memcpy(bytes + size, text->text.bytes, text->text.size);
+    size += text->text.size;
+    if (adds && is_lines && (size == 0 || bytes[size - 1U] != '\n')) bytes[size++] = '\n';
+    if (adds && is_lines) own->kind = BK_VIM_LINES;
+    if (adds && !is_lines && text->kind == BK_VIM_BLOCK) own->kind = BK_VIM_BLOCK;
+    own->size = size;
+    memcpy(own->bytes, bytes, size < sizeof(own->bytes) ? size : sizeof(own->bytes));
+}
+
+static void model_clipboards(
+    model *self, uint32_t name, uint32_t clipboards, const bk_vim_register_text *text) {
+    if (name != 0) return;
+    if ((clipboards & BK_VIM_CLIPBOARD_PLUS) != 0) model_put(self, '+', text);
+    if ((clipboards & BK_VIM_CLIPBOARD_STAR) != 0) model_put(self, '*', text);
+}
+
+static void model_yank(
+    model *self, uint32_t name, uint32_t clipboards, const bk_vim_register_text *text) {
+    const uint32_t own = name == 0 || name == '"' ? '0' : name;
+    if (name == '_') return;
+    model_put(self, own, text);
+    self->unnamed = own >= 'A' && own <= 'Z' ? own | 0x20U : own;
+    model_clipboards(self, name, clipboards, text);
+}
+
+static void model_delete(model *self, uint32_t name, uint32_t clipboards,
+    const bk_vim_register_text *text, bool is_long, bool is_big) {
+    const bool is_named = name != 0 && name != '"';
+    if (name == '_') return;
+    if (is_named) model_put(self, name, text);
+    if (is_named) self->unnamed = name >= 'A' && name <= 'Z' ? name | 0x20U : name;
+    if (is_long || is_big) {
+        for (uint32_t place = '9'; place > '1'; place -= 1) {
+            self->all[place] = self->all[place - 1U];
+        }
+        model_put(self, '1', text);
+        self->unnamed = '1';
+    }
+    if (!is_named && !is_long) {
+        model_put(self, '-', text);
+        self->unnamed = '-';
+    }
+    model_clipboards(self, name, clipboards, text);
+}
+
+/// The oldest deletes go, but the one that was just written, until the rest fits. `more` is the
+/// room that is asked for and may not be used.
+static bool model_fits(model *self, uint32_t kept, uint32_t more) {
+    for (uint32_t place = '9'; place > '1' && model_used(self) + more > ROOM; place -= 1) {
+        if (place != kept) self->all[place] = (model_register){0};
+    }
+    return model_used(self) + more <= ROOM;
+}
+
+/// How many bytes a capital letter did not use of the two that it asks for.
+static uint32_t model_spare(const model *before, const model *after, uint32_t name, uint32_t size) {
+    if (name < 'A' || name > 'Z') return 0;
+    const uint32_t own = name | 0x20U;
+    return before->all[own].size + size + 2U - after->all[own].size;
+}
+
+static void model_check(const model *self, const bk_vim_registers *registers) {
+    TEST_CHECK(registers->used == model_used(self));
+    TEST_CHECK(registers->used <= registers->room);
+    for (const char *name = model_names; *name != 0; name += 1) {
+        const model_register *own = &self->all[(uint8_t)*name];
+        bk_vim_register_text read = {0};
+        TEST_CHECK(bk_vim_register_read(registers, (uint8_t)*name, &read));
+        TEST_CHECK(read.text.size == own->size);
+        TEST_CHECK(own->size == 0 || memcmp(read.text.bytes, own->bytes, own->size) == 0);
+        TEST_CHECK(own->size == 0 || read.kind == own->kind);
+    }
+}
+
+static void the_registers_are_the_ones_of_a_model(void) {
+    static const char names[] = {
+        0, 0, 0, '"', '_', '0', '1', '2', '8', '9', '-', 'a', 'b', 'A', 'A', 'B', '+', '*'};
+    static model now;
+    static model next;
+    uint8_t room[ROOM];
+    now = (model){0};
+    bk_vim_registers registers = {.bytes = room, .room = ROOM};
+    test_random random = {334};
+    uint32_t refused = 0;
+    for (uint32_t step = 0; step < STEPS; step += 1) {
+        uint8_t bytes[TEXT_MAX + 1U];
+        const uint32_t most = test_random_next(&random) % 4U == 0 ? TEXT_MAX : 8U;
+        const uint32_t size = test_random_next(&random) % (most + 1U);
+        for (uint32_t at = 0; at < size; at += 1) {
+            bytes[at] = (uint8_t)"abcdefg\n"[test_random_next(&random) % 8U];
+        }
+        const bk_vim_register_text text = {.text = {.bytes = bytes, .size = size},
+            .kind = (bk_vim_kind)(test_random_next(&random) % 3U)};
+        const uint32_t name = (uint8_t)names[test_random_next(&random) % sizeof(names)];
+        const uint32_t clipboards = test_random_next(&random) % (CLIPBOARDS + 1U);
+        const uint32_t how = test_random_next(&random) % 3U;
+        const bool has_lines = test_random_next(&random) % 2U == 0;
+        const bool is_big = test_random_next(&random) % 4U == 0;
+        const bool is_long = has_lines || text.kind == BK_VIM_LINES;
+        next = now;
+        bool is_done = false;
+        if (how == 0) {
+            if (name == 0) continue;
+            is_done = bk_vim_register_write(&registers, name, &text);
+            if (name != '_') model_put(&next, name == '"' ? '0' : name, &text);
+            if (name == '"') next.unnamed = '0';
+        } else if (how == 1) {
+            is_done = bk_vim_register_yank(&registers, name, clipboards, &text);
+            model_yank(&next, name, clipboards, &text);
+        } else {
+            is_done = bk_vim_register_delete(
+                &registers, name, clipboards, &text, has_lines, is_big);
+            model_delete(&next, name, clipboards, &text, is_long, is_big);
+        }
+        // With a digit the text is in the next place after a delete.
+        const bool goes_on = how == 2 && (is_long || is_big);
+        const uint32_t kept = name == 0 ? 0 : name + (goes_on ? 1U : 0U);
+        const uint32_t spare = model_spare(&now, &next, name, size);
+        TEST_CHECK(is_done == model_fits(&next, kept, spare));
+        if (is_done) now = next; // One that is refused changes nothing.
+        if (is_done) TEST_CHECK(registers.unnamed == now.unnamed || now.unnamed == 0);
+        refused += is_done ? 0U : 1U;
+        model_check(&now, &registers);
+    }
+    TEST_CHECK(refused > STEPS / 100U);
+    TEST_CHECK(refused < STEPS / 2U);
+}
+
+// The clipboards of the app ----------------------------------------------------------------------
+
+typedef struct clipboard {
+    char bytes[BIG_BYTES + 1U];
+    uint32_t size;
+    uint32_t kind;
+    uint32_t writes;
+} clipboard;
+
+static clipboard plus;
+static clipboard star;
+
+/// Does what the engine asks for, as an app.
+static void clipboards_serve(vim_world *world) {
+    blk_vim_event event = {.size = sizeof(event)};
+    while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
+        if (event.kind != BLK_VIM_EVENT_REQUEST) continue;
+        TEST_CHECK(event.reg == '+' || event.reg == '*');
+        clipboard *own = event.reg == '+' ? &plus : &star;
+        if (event.request == BLK_VIM_REQUEST_CLIPBOARD_WRITE) {
+            TEST_CHECK(event.text.text_bytes < sizeof(own->bytes));
+            own->size = (uint32_t)event.text.text_bytes;
+            if (own->size > 0) memcpy(own->bytes, event.text.text, own->size);
+            own->bytes[own->size] = 0;
+            own->kind = event.text_kind;
+            own->writes += 1;
+            continue;
+        }
+        TEST_CHECK(event.request == BLK_VIM_REQUEST_CLIPBOARD_READ);
+        const blk_vim_reply reply = {.size = sizeof(reply),
+            .text = {.text = (const uint8_t *)own->bytes, .text_bytes = own->size},
+            .text_kind = own->kind};
+        TEST_CHECK(blk_vim_answer(world->vim, event.request_number, &reply, 9) == BLK_OK);
+    }
+}
+
+static void clipboards_start(void) {
+    plus = (clipboard){.bytes = "OLD", .size = 3};
+    star = (clipboard){.bytes = "OLD", .size = 3};
+}
+
+typedef struct clipboard_case {
+    const char *option;
+    const char *keys;
+    const char *after;
+    const char *plus;
+    const char *star;
+} clipboard_case;
+
+/// As in Neovim 0.13 with a clipboard of its own.
+static void a_delete_goes_to_the_clipboard(void) {
+    static const clipboard_case cases[] = {
+        {"unnamedplus", "yyp", "one two\none two\nthree\nfour", "one two\n", "OLD"},
+        {"unnamedplus", "ddp", "three\none two\nfour", "one two\n", "OLD"},
+        {"unnamedplus", "xp", "noe two\nthree\nfour", "o", "OLD"},
+        {"unnamedplus", "dwjP", "two\none three\nfour", "one ", "OLD"},
+        {"unnamedplus", "cwx<Esc>jP", "x two\nonethree\nfour", "one", "OLD"},
+        {"unnamedplus", "ccx<Esc>p", "x\none two\nthree\nfour", "one two\n", "OLD"},
+        {"unnamedplus", "yiwwviwp", "one one\nthree\nfour", "two", "OLD"},
+        {"unnamedplus", "yiwwviwP", "one one\nthree\nfour", "one", "OLD"},
+        {"unnamedplus", "\"_ddp", "tOLDhree\nfour", "OLD", "OLD"},
+        {"unnamedplus", "\"add\"ap", "three\none two\nfour", "OLD", "OLD"},
+        {"unnamedplus", "\"addp", "tOLDhree\nfour", "OLD", "OLD"},
+        {"unnamedplus", "l<C-v>jd", "oe two\ntree\nfour", "n\nh", "OLD"},
+        {"unnamed", "ddp", "three\none two\nfour", "OLD", "one two\n"},
+        {"unnamed", "xp", "noe two\nthree\nfour", "OLD", "o"},
+        {"unnamed,unnamedplus", "yiwP", "oneone two\nthree\nfour", "one", "one"},
+        {"unnamed,unnamedplus", "dd", "three\nfour", "one two\n", "one two\n"},
+        {"", "dd", "three\nfour", "OLD", "OLD"},
+        {"", "\"+dd\"+p", "three\none two\nfour", "one two\n", "OLD"},
+        {"", "\"+x\"+p", "noe two\nthree\nfour", "o", "OLD"},
+        {"", "\"*cwx<Esc>", "x two\nthree\nfour", "OLD", "one"},
+        {"", "V\"+d", "three\nfour", "one two\n", "OLD"},
+        {"", ":d +<CR>\"+p", "three\none two\nfour", "one two\n", "OLD"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const clipboard_case *own = &cases[index];
+        char line[64] = "set clipboard=";
+        vim_world world;
+        vim_world_open(&world, vim_piece("one two\nthree\nfour"), 0, (vim_world_size){0});
+        test_text_add(line, sizeof(line), own->option);
+        TEST_CHECK(vim_world_command(&world, line) == BLK_OK);
+        clipboards_start();
+        const blk_result typed = vim_world_keys(&world, own->keys);
+        TEST_CHECK(typed == BLK_OK || typed == BLK_BUSY);
+        clipboards_serve(&world);
+        char text[256];
+        (void)vim_world_text(&world, text, sizeof(text));
+        TEST_CHECK(strcmp(text, own->after) == 0);
+        TEST_CHECK(strcmp(plus.bytes, own->plus) == 0);
+        TEST_CHECK(strcmp(star.bytes, own->star) == 0);
+        vim_world_close(&world);
+    }
+}
+
+/// Lines of 25 bytes. The world has 64 KiB for the texts of the events, as usual.
+static char *many_lines(uint32_t lines) {
+    char *text = malloc(((size_t)lines * 25U) + 1U);
+    TEST_CHECK(text != NULL);
+    for (uint32_t line = 0; line < lines; line += 1) {
+        memcpy(text + ((size_t)line * 25U), "abcdefghijklmnopqrstuvwx\n", 25);
+    }
+    text[(size_t)lines * 25U] = 0;
+    return text;
+}
+
+static void a_copy_is_as_large_as_a_register(void) {
+    const uint32_t lines = 40000; // Almost a megabyte.
+    char *text = many_lines(lines);
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.document_bytes = 4U << 20U});
+    // One with the usual limits.
+    blk_vim_destroy(world.vim);
+    const blk_vim_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&world.memory)};
+    TEST_CHECK(blk_vim_create(&options, &world.vim) == BLK_OK);
+    TEST_CHECK(blk_vim_window_open(world.vim, world.document, world.editor, NULL, &world.window) ==
+               BLK_OK);
+    clipboards_start();
+    TEST_CHECK(vim_world_keys(&world, "\"+yG") == BLK_OK);
+    clipboards_serve(&world);
+    TEST_CHECK(plus.writes == 1);
+    TEST_CHECK(plus.kind == BLK_VIM_LINES);
+    TEST_CHECK(plus.size == (lines * 25U) + 1U); // The last line is empty.
+    TEST_CHECK(memcmp(plus.bytes, text, (size_t)lines * 25U) == 0);
+    TEST_CHECK(vim_world_keys(&world, "\"+dG") == BLK_OK);
+    clipboards_serve(&world);
+    TEST_CHECK(plus.writes == 2);
+    vim_world_check(&world, "", 0);
+    vim_world_close(&world);
+    free(text);
+}
+
+/// The events have 256 places, and nobody takes one before the end.
+static void one_write_waits_for_each_clipboard(void) {
+    static const char *const keys[] = {":%normal yyAx<CR>", ":%normal ddOx<CR>"};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        char *text = many_lines(1000);
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_command(&world, "set clipboard=unnamed,unnamedplus") == BLK_OK);
+        clipboards_start();
+        TEST_CHECK(vim_world_keys(&world, keys[index]) == BLK_OK);
+        clipboards_serve(&world);
+        TEST_CHECK(plus.writes == 1);
+        TEST_CHECK(star.writes == 1);
+        static char after[WORLD_DOCUMENT_BYTES];
+        const uint32_t size = vim_world_text(&world, after, sizeof(after));
+        uint32_t letters = 0;
+        for (uint32_t at = 0; at + 1U < size; at += 1) {
+            if (after[at] == 'x' && after[at + 1U] == '\n') letters += 1;
+        }
+        TEST_CHECK(letters >= 1000U);
+        vim_world_close(&world);
+        free(text);
+    }
+}
+
+static void the_app_writes_the_register_without_a_name(void) {
+    vim_world world;
+    blk_piece text = {0};
+    uint32_t kind = 9;
+    vim_world_open(&world, vim_piece("one"), 0, (vim_world_size){0});
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    TEST_CHECK(blk_vim_register_set(world.vim, '"', vim_piece("two\n"), BLK_VIM_LINES) == BLK_OK);
+    TEST_CHECK(blk_vim_register_get(world.vim, '"', &text, &kind) == BLK_OK);
+    TEST_CHECK(text.text_bytes == 4 && memcmp(text.text, "two\n", 4) == 0);
+    TEST_CHECK(kind == BLK_VIM_LINES);
+    TEST_CHECK(vim_world_keys(&world, "p") == BLK_OK);
+    vim_world_check(&world, "ne\ntwo", 3);
+    vim_world_close(&world);
+}
+
+int main(void) {
+    static const test_case cases[] = {TEST_CASE(the_registers_are_the_ones_of_a_model),
+        TEST_CASE(a_delete_goes_to_the_clipboard), TEST_CASE(a_copy_is_as_large_as_a_register),
+        TEST_CASE(one_write_waits_for_each_clipboard),
+        TEST_CASE(the_app_writes_the_register_without_a_name)};
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

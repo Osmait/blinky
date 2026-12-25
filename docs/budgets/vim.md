@@ -31,7 +31,7 @@ usual ones are in parentheses.
 | Mappings | `mappings_max` (512) × 24 bytes, and `mapping_keys_max` (16,384) × 4 | `:map` ends with an error |
 | Histories | `history_bytes_max` (64 KiB) for each of two | The oldest lines go |
 | What `.` repeats, and a macro that is recorded | 3 × `repeat_keys_max` (16,384) × 4 bytes | A change that is longer is done, and `.` repeats nothing after it. A macro ends there. Both ring |
-| Events | `events_max` (256) × 80 bytes, and `event_bytes_max` (64 KiB) for their texts | The oldest that is not a request goes. A request without room is refused with its command |
+| Events | `events_max` (256) × 80 bytes, and `event_bytes_max` (64 KiB) for their texts, but the one of a clipboard, which is read from its register | The oldest that is not a request goes, and a new write of a clipboard takes the place of the one that waits. A request without room is refused with its command |
 | The state of a window | `windows_max` (16) × 2.6 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
 | Its jumps | 100 × 12 bytes, as in Vim | The oldest goes |
 | The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |

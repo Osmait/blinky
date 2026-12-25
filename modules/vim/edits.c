@@ -378,15 +378,22 @@ bool bk_vim_change_fits(bk_vim_window *window, uint32_t start, uint32_t end, bk_
     return bk_vim_edits_fit(window, &edits);
 }
 
+/// Zero is no tag, and an app that uses small ones does not find its own here.
+static uint32_t edits_tag_next(struct blk_vim *vim) {
+    BK_ASSERT(vim != NULL);
+    vim->tag_next += 1;
+    if (vim->tag_next < BLK_VIM_TAG_FIRST) vim->tag_next = BLK_VIM_TAG_FIRST;
+    BK_ASSERT(vim->tag_next != 0);
+    return vim->tag_next;
+}
+
 void bk_vim_change_again(bk_vim_window *window) {
-    struct blk_vim *vim = window->vim;
     BK_ASSERT(window->change_depth > 0);
     if (!window->change_has_edits) return;
     window->change_has_edits = false;
     window->change_cursor = window->cursor;
-    vim->tag_next += 1;
-    window->change_tag = vim->tag_next;
-    BK_ASSERT(window->change_tag != 0);
+    window->change_tag = edits_tag_next(window->vim);
+    BK_ASSERT(window->change_tag >= BLK_VIM_TAG_FIRST);
 }
 
 void bk_vim_change_begin(bk_vim_window *window) {
@@ -396,10 +403,7 @@ void bk_vim_change_begin(bk_vim_window *window) {
         window->change_cursor = next != BK_VIM_NOWHERE ? next : window->cursor;
         window->change_next_cursor = BK_VIM_NOWHERE;
         window->change_has_edits = false;
-        window->vim->tag_next += 1;
-        // Zero is no tag, and an app that uses small ones does not find its own here.
-        if (window->vim->tag_next < BLK_VIM_TAG_FIRST) window->vim->tag_next = BLK_VIM_TAG_FIRST;
-        window->change_tag = window->vim->tag_next;
+        window->change_tag = edits_tag_next(window->vim);
     }
     window->change_depth += 1;
     BK_ASSERT(window->change_tag >= BLK_VIM_TAG_FIRST);

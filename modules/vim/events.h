@@ -43,6 +43,10 @@ void bk_vim_event_region(
 bool bk_vim_request(bk_vim_window *window, const bk_vim_event *event, bk_vim_text name,
     bk_vim_text text, bool is_blocking);
 
+/// Asks the app to write a clipboard, `+` or `*`, with what its register has when the app takes the
+/// request. So one request that waits is enough for each of them, and it needs no room.
+bool bk_vim_request_clipboard(bk_vim_window *window, uint32_t reg);
+
 /// An action of the app, by its name. Some are always there, as the ones of the folds.
 /// `region` is NULL for the place of the cursor, and `letter` zero if it asked for none.
 bool bk_vim_ask(

@@ -18,7 +18,7 @@ bool bk_vim_delete(bk_vim_window *window, const bk_vim_region *region, uint32_t 
 
 /// Keeps in the registers what is going to be deleted. False if it does not fit, and then nothing
 /// is.
-bool bk_vim_delete_keep(const bk_vim_window *window, const bk_vim_region *region, uint32_t reg);
+bool bk_vim_delete_keep(bk_vim_window *window, const bk_vim_region *region, uint32_t reg);
 bool bk_vim_yank(bk_vim_window *window, const bk_vim_region *region, uint32_t reg);
 
 /// Some lines, from the start of the first one to the end of the last.
@@ -73,6 +73,3 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo);
 
 /// `curswant`: the column that `j` and `k` want. It is measured again if the cursor moved.
 uint32_t bk_vim_want(bk_vim_window *window);
-
-/// Tells the app what the clipboard has now, if the text went there.
-bool bk_vim_clipboard_write(bk_vim_window *window, uint32_t reg);

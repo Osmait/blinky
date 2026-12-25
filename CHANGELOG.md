@@ -63,6 +63,13 @@ Versions 0.x may break the API. Each one says how to move to it.
   folder that cannot, or if it is mounted.
 - The terminal example says a colour once for all the letters that have it, so it writes between a third and a sixth of what it
   wrote for each key.
+- In Vim, a delete and a change write the clipboard too, with `"+d` and with `clipboard=unnamedplus` or `unnamed`, so `ddp`
+  and `xp` work with that option. With both words in it, the two clipboards are written. The request has the text that the
+  register has when `blk_vim_event_next` takes it: a copy may be as large as a register and not only of 64 KB, and only the
+  last one waits for each clipboard. `blk_vim_register_set` with `"` writes the register `0`, as `setreg`. It answered
+  `BLK_OK` and wrote nothing.
+- In Vim, adding to a register with a capital letter needs room only for what is added, and a delete that has no room changes
+  no register.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

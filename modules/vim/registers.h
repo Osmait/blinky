@@ -23,14 +23,15 @@ bool bk_vim_register_is_writable(uint32_t name);
 bool bk_vim_register_read(
     const bk_vim_registers *registers, uint32_t name, bk_vim_register_text *read);
 
-/// Writes a register, or adds to it with a capital letter. False if there is no room, and then it
-/// is as it was. The text is not of a register.
+/// Writes a register, or adds to it with a capital letter. `""` is `"0`, as `setreg` does it. False
+/// if there is no room, and then all of them are as they were. The text is not of a register.
 bool bk_vim_register_write(
     bk_vim_registers *registers, uint32_t name, const bk_vim_register_text *text);
 
 /// What a yank and a delete do with a text. A name of zero is none. A delete with more than one
-/// line, or `is_big`, goes to `"1`, and a small one to `"-`.
-bool bk_vim_register_yank(
-    bk_vim_registers *registers, uint32_t name, const bk_vim_register_text *text);
-bool bk_vim_register_delete(bk_vim_registers *registers, uint32_t name,
+/// line, or `is_big`, goes to `"1`, and a small one to `"-`. Without a name the text also goes to
+/// the ones of `clipboards`, which are BK_VIM_CLIPBOARD_...
+bool bk_vim_register_yank(bk_vim_registers *registers, uint32_t name, uint32_t clipboards,
+    const bk_vim_register_text *text);
+bool bk_vim_register_delete(bk_vim_registers *registers, uint32_t name, uint32_t clipboards,
     const bk_vim_register_text *text, bool has_lines, bool is_big);

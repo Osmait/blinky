@@ -138,7 +138,18 @@ static bk_vim_register_text operators_text(
     return text;
 }
 
-bool bk_vim_delete_keep(const bk_vim_window *window, const bk_vim_region *region, uint32_t reg) {
+/// Asks the app to write the clipboards that a command with this register wrote here.
+static bool operators_tell_clipboards(bk_vim_window *window, uint32_t reg) {
+    const uint32_t clipboards = window->vim->options.clipboard;
+    const bool has_plus = reg == '+' || (reg == 0 && (clipboards & BK_VIM_CLIPBOARD_PLUS) != 0);
+    const bool has_star = reg == '*' || (reg == 0 && (clipboards & BK_VIM_CLIPBOARD_STAR) != 0);
+    BK_ASSERT(clipboards <= (BK_VIM_CLIPBOARD_STAR | BK_VIM_CLIPBOARD_PLUS));
+    BK_ASSERT(window->id > 0);
+    if (has_plus && !bk_vim_request_clipboard(window, '+')) return false;
+    return !has_star || bk_vim_request_clipboard(window, '*');
+}
+
+bool bk_vim_delete_keep(bk_vim_window *window, const bk_vim_region *region, uint32_t reg) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(region->start.row <= region->end.row);
     if (reg == '_') return true;
@@ -147,10 +158,10 @@ bool bk_vim_delete_keep(const bk_vim_window *window, const bk_vim_region *region
     const bool has_lines = region->start.row != region->end.row ||
                            bk_vim_text_find(text.text, 0, '\n') < text.text.size;
     const bool is_kept = bk_vim_register_delete(
-        &vim->registers, reg, &text, has_lines, region->is_big);
+        &vim->registers, reg, vim->options.clipboard, &text, has_lines, region->is_big);
     if (!is_kept) vim->scratch.is_full = true;
     BK_ASSERT(is_kept || vim->scratch.is_full);
-    return is_kept;
+    return is_kept && operators_tell_clipboards(window, reg);
 }
 
 static bool operators_delete_chars(
@@ -283,10 +294,12 @@ static uint32_t operators_yank_end(const bk_vim_window *window, uint32_t start, 
 bool bk_vim_yank(bk_vim_window *window, const bk_vim_region *region, uint32_t reg) {
     struct blk_vim *vim = window->vim;
     const bk_vim_register_text text = operators_text(window, region);
-    if (vim->scratch.is_full || !bk_vim_register_yank(&vim->registers, reg, &text)) {
+    if (vim->scratch.is_full ||
+        !bk_vim_register_yank(&vim->registers, reg, vim->options.clipboard, &text)) {
         vim->scratch.is_full = true;
         return false;
     }
+    if (!operators_tell_clipboards(window, reg)) return false;
     uint32_t start = bk_vim_line_start(window, region->start.row);
     uint32_t end = bk_vim_line_end(window, region->end.row);
     bk_vim_place cursor = region->start;
@@ -304,7 +317,6 @@ bool bk_vim_yank(bk_vim_window *window, const bk_vim_region *region, uint32_t re
     }
     BK_ASSERT(start <= end);
     bk_vim_change_marks(window, start, end);
-    if (!bk_vim_clipboard_write(window, reg)) return false;
     const bk_vim_event event = {.kind = BLK_VIM_EVENT_YANK,
         .window = window->id,
         .start = start,
@@ -315,30 +327,6 @@ bool bk_vim_yank(bk_vim_window *window, const bk_vim_region *region, uint32_t re
     (void)bk_vim_event_add(vim, &event, (bk_vim_text){0}, (bk_vim_text){0});
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
-}
-
-bool bk_vim_clipboard_write(bk_vim_window *window, uint32_t reg) {
-    struct blk_vim *vim = window->vim;
-    uint32_t name = reg;
-    BK_ASSERT(vim->options.clipboard <= (BK_VIM_CLIPBOARD_STAR | BK_VIM_CLIPBOARD_PLUS));
-    if (reg == 0 && vim->options.clipboard != 0) {
-        name = (vim->options.clipboard & BK_VIM_CLIPBOARD_PLUS) != 0 ? '+' : '*';
-        bk_vim_register_text text = {0};
-        if (!bk_vim_register_read(&vim->registers, '"', &text)) return true;
-        text.text = bk_vim_text_keep(&vim->scratch, text.text);
-        if (vim->scratch.is_full || !bk_vim_register_write(&vim->registers, name, &text)) {
-            return false;
-        }
-    }
-    if (name != '+' && name != '*') return true;
-    bk_vim_register_text text = {0};
-    if (!bk_vim_register_read(&vim->registers, name, &text)) return true;
-    const bk_vim_event event = {.kind = BLK_VIM_EVENT_REQUEST,
-        .request = BLK_VIM_REQUEST_CLIPBOARD_WRITE,
-        .reg = name,
-        .text_kind = text.kind};
-    BK_ASSERT(text.kind <= BK_VIM_BLOCK);
-    return bk_vim_request(window, &event, (bk_vim_text){0}, text.text, false);
 }
 
 static bool operators_change_chars(

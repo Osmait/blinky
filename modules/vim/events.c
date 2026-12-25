@@ -32,16 +32,22 @@ void bk_vim_events_clean(bk_vim_events *events) {
     events->bytes_used = used;
 }
 
+static void events_remove(bk_vim_events *events, uint32_t index) {
+    BK_ASSERT(index < events->count);
+    BK_ASSERT(events->count <= events->max);
+    const uint32_t after = events->count - index - 1U;
+    bk_memory_move(
+        &events->all[index], &events->all[index + 1U], (uint64_t)after * sizeof(bk_vim_event));
+    events->count -= 1;
+}
+
 /// The oldest one that is not a request goes away. False if there is none.
 static bool events_drop(bk_vim_events *events) {
     BK_ASSERT(events->count <= events->max);
     uint32_t oldest = 0;
     while (oldest < events->count && events->all[oldest].kind == BLK_VIM_EVENT_REQUEST) oldest += 1;
     if (oldest == events->count) return false;
-    const uint32_t after = events->count - oldest - 1U;
-    bk_memory_move(
-        &events->all[oldest], &events->all[oldest + 1U], (uint64_t)after * sizeof(bk_vim_event));
-    events->count -= 1;
+    events_remove(events, oldest);
     BK_ASSERT(oldest <= events->count);
     return true;
 }
@@ -147,6 +153,21 @@ bool bk_vim_request(bk_vim_window *window, const bk_vim_event *event, bk_vim_tex
             .reg = asked.reg};
     }
     return true;
+}
+
+bool bk_vim_request_clipboard(bk_vim_window *window, uint32_t reg) {
+    bk_vim_events *events = &window->vim->events;
+    const bk_vim_event event = {.request = BLK_VIM_REQUEST_CLIPBOARD_WRITE, .reg = reg};
+    BK_ASSERT(reg == '+' || reg == '*');
+    BK_ASSERT(events->count <= events->max);
+    for (uint32_t index = 0; index < events->count; index += 1) {
+        const bk_vim_event *other = &events->all[index];
+        if (other->kind != BLK_VIM_EVENT_REQUEST || other->request != event.request) continue;
+        if (other->reg != reg) continue;
+        events_remove(events, index);
+        break;
+    }
+    return bk_vim_request(window, &event, (bk_vim_text){0}, (bk_vim_text){0}, false);
 }
 
 void bk_vim_event_region(
