@@ -215,6 +215,12 @@ bool web_document_renew(web_document *self) {
 
 // Edits -------------------------------------------------------------------------------------------
 
+void web_document_changed(web_document *self, const web_editor *writer) {
+    for (web_editor *one = self->editors; one != NULL; one = one->next) {
+        if (one != writer) one->has_to_search = one->is_finding;
+    }
+}
+
 blk_result WEB_EXPORT(web_document_edit)(
     web_document *self, const blk_edit *edits, uint32_t count) {
     const blk_command command = {
@@ -226,6 +232,7 @@ blk_result WEB_EXPORT(web_document_edit)(
         if (result == BLK_OK || answer.missing_bytes == 0) break;
         if (!web_document_grow(self, answer.missing_bytes)) return BLK_OUT_OF_MEMORY;
     }
+    if (result == BLK_OK) web_document_changed(self, NULL);
     // What follows the text without an editor has to know of every change.
     if (result == BLK_OK && self->colours != NULL) {
         (void)blk_document_colours_run(self->colours, 0);

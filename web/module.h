@@ -80,6 +80,10 @@ bool web_document_grow(web_document *self, uint64_t missing_bytes);
 /// lines that do not fit are plain.
 bool web_document_renew(web_document *self);
 
+/// The text changed, so each open box of find has to search again. The one of `writer` does it by
+/// itself, and NULL is none.
+void web_document_changed(web_document *self, const web_editor *writer);
+
 /// What an editor reads of its document, or nothing before it is destroyed.
 blk_result web_editor_parts_set(web_editor *self);
 void web_editor_parts_leave(web_editor *self);

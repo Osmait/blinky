@@ -642,6 +642,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In a web page, `file` of a snapshot gives the line breaks and the mark that the document had when it was taken. It
   always gave `\n` and no mark, so saving one changed each line of a file with `\r\n`. An option that is `undefined` is
   as one that is not there.
+- In a web page, the box of find searches again after `edit` of the document, and after another editor of it replaces
+  something. The count stayed as it was, and "next" in the same match, until somebody typed.
 
 ## 0.8: language servers
 

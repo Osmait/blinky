@@ -286,6 +286,41 @@ static void two_editors_share_a_document(void) {
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
+// The box of an editor is told what anybody else writes: the page, or the box of another one.
+static void find_sees_what_others_write(void) {
+    web_document *document = document_of("one two\n", "c", 0);
+    web_editor *first = editor_of(document);
+    web_editor *second = editor_of(document);
+    TEST_CHECK(web_find_open(first) == BLK_OK && find(first, "one", "") == BLK_OK);
+    all_is_done(first);
+    TEST_CHECK(web_find_state(first)->count == 1U);
+    const char *more = "one one one\n";
+    const blk_edit edit = {
+        .start = 8, .end = 8, .text = (const uint8_t *)more, .text_bytes = strlen(more)};
+    TEST_CHECK(web_document_edit(document, &edit, 1) == BLK_OK);
+    all_is_done(first);
+    TEST_CHECK(web_find_state(first)->count == 4U);
+    // All of them, which goes on in the steps.
+    TEST_CHECK(web_find_open(second) == BLK_OK && find(second, "two", "one") == BLK_OK);
+    all_is_done(second);
+    TEST_CHECK(web_find_do(second, BLK_FINDING_REPLACE_ALL, 0) == BLK_OK);
+    all_is_done(second);
+    all_is_done(first);
+    TEST_CHECK(web_find_state(first)->count == 5U);
+    // And one, the first time to go to it.
+    TEST_CHECK(find(second, "one", "two") == BLK_OK);
+    all_is_done(second);
+    for (uint32_t turn = 0; turn < 2U; turn += 1) {
+        TEST_CHECK(web_find_do(second, BLK_FINDING_REPLACE, 0) == BLK_OK);
+        all_is_done(second);
+    }
+    all_is_done(first);
+    TEST_CHECK(web_find_state(first)->count == 4U && web_find_state(second)->count == 4U);
+    web_editor_close(first);
+    web_editor_close(second);
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
 static void a_snapshot_stays(void) {
     web_document *document = document_of("a\xC3\xB1o\r\nb", "c", 0);
     blk_snapshot *snapshot = web_snapshot_take(document);
@@ -377,6 +412,7 @@ int main(void) {
         TEST_CASE(a_fold_without_its_lines_has_no_arrow),
         TEST_CASE(find_replaces_all_without_room),
         TEST_CASE(two_editors_share_a_document),
+        TEST_CASE(find_sees_what_others_write),
         TEST_CASE(a_snapshot_stays),
         TEST_CASE(a_mark_follows_the_text),
         TEST_CASE(what_is_not_text_is_replaced),

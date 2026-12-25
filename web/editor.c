@@ -277,9 +277,7 @@ blk_result WEB_EXPORT(web_editor_run)(web_editor *self) {
     }
     if (self->is_finding) (void)blk_finding_moved(self->finding);
     if (web_document_info(self->owner)->content != content) {
-        for (web_editor *one = self->owner->editors; one != NULL; one = one->next) {
-            one->has_to_search = one->is_finding;
-        }
+        web_document_changed(self->owner, NULL);
     }
     return result;
 }
@@ -423,7 +421,13 @@ static bool find_run(web_editor *self) {
         self->has_to_search = false;
         self->find_command = BLK_FINDING_SEARCH;
     }
-    if (blk_finding_step(self->finding, FIND_WORK) == 0) return false;
+    const uint32_t content = web_document_info(self->owner)->content;
+    const bool is_idle = blk_finding_step(self->finding, FIND_WORK) != 0;
+    // It searches by itself after what it replaces, and the other ones have to be told.
+    if (web_document_info(self->owner)->content != content) {
+        web_document_changed(self->owner, self);
+    }
+    if (!is_idle) return false;
     const blk_finding_state *state = web_find_state(self);
     if (state == NULL || state->result != BLK_LIMIT_REACHED || state->missing_bytes == 0) {
         return !self->has_to_search;
