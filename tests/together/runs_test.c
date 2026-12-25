@@ -45,7 +45,7 @@ static void world_open(world *self, uint64_t seed) {
     bk_arena arena = bk_arena_measure();
     (void)bk_runs_create(&arena, RUNS_MAX, numbers);
     const uint64_t bytes = (arena.used_bytes + 63U) / 64U * 64U;
-    self->memory = aligned_alloc(64, bytes);
+    self->memory = aligned_alloc(64, (size_t)bytes);
     TEST_CHECK(self->memory != NULL);
     arena = bk_arena_open(self->memory, bytes);
     self->runs = bk_runs_create(&arena, RUNS_MAX, numbers);

@@ -63,7 +63,7 @@ static void text_is(blk_document *document, const char *expected) {
     uint64_t read = 0;
     TEST_CHECK(blk_text_read(blk_document_text(document), 0, text, sizeof(text), &read) == BLK_OK);
     TEST_CHECK(read == size);
-    TEST_CHECK(memcmp(text, expected, size) == 0);
+    TEST_CHECK(memcmp(text, expected, (size_t)size) == 0);
 }
 
 static void test_only_what_the_person_wrote_is_undone(void) {

@@ -145,14 +145,14 @@ static uint32_t copy_text(const copy *one, uint8_t *text) {
 }
 
 static void copy_check(network *self, const copy *one) {
-    static uint8_t message[1024];
+    static uint8_t asked[1024];
     static uint8_t expected[MODEL_LETTERS_MAX];
     static uint8_t text[MODEL_LETTERS_MAX];
     const blk_together_info info = copy_info(one);
     if (info.has_unsent != 0 || info.has_unseen != 0) return;
     uint64_t size = 0;
-    TEST_CHECK(blk_together_seen(one->together, message, sizeof(message), &size) == BLK_OK);
-    const model_seen seen = letters_model_seen(&self->model, message, (uint32_t)size);
+    TEST_CHECK(blk_together_seen(one->together, asked, sizeof(asked), &size) == BLK_OK);
+    const model_seen seen = letters_model_seen(&self->model, asked, (uint32_t)size);
     const uint32_t text_bytes = copy_text(one, text);
     TEST_CHECK(letters_model_text(&self->model, &seen, expected) == text_bytes);
     TEST_CHECK(memcmp(text, expected, text_bytes) == 0);
