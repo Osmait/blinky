@@ -1,8 +1,8 @@
 // A language server that knows one language with few words, for the example of the terminal: `bad`
 // is an error, and everything is defined in its first line. It says the same always. With `changes`
 // it wants only what changes in the text, and then the client keeps a snapshot. With `long` it has
-// a lot to say of each name, and its proposals bring many other edits. With `where` it says the
-// address of the file.
+// a lot to say of each name, and its proposals bring many other edits. With `large` its proposal
+// brings one of nearly a megabyte, and with `where` it says the address of the file.
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -13,6 +13,7 @@
 #define TEXT_MAX 4096U
 #define SAID_MAX 1048576U
 #define LONG_BYTES 20480
+#define LARGE_BYTES 900000
 #define OTHERS 250U // Proposals, of so many edits each.
 #define OTHER_EDITS 17U
 
@@ -230,6 +231,15 @@ static void many_proposals_say(void) {
     answer(list);
 }
 
+static void large_proposal_say(void) {
+    static char list[LARGE_BYTES + 256];
+    (void)snprintf(list, sizeof(list),
+        "[{'label':'large','additionalTextEdits':[{'newText':'%0*d',"
+        "'range':{'start':{'line':0,'character':0},'end':{'line':0,'character':0}}}]}]",
+        LARGE_BYTES, 0);
+    answer(list);
+}
+
 static void proposals_say(void) {
     answer("[{'label':'apple','kind':3},"
            "{'label':'apricot','kind':14,'additionalTextEdits':[{'newText':'use apricot;\\n',"
@@ -256,6 +266,7 @@ static void offers_say(bool wants_changes) {
 int main(int argc, char **argv) {
     const bool wants_changes = argc > 1 && strcmp(argv[1], "changes") == 0;
     const bool is_long = argc > 1 && strcmp(argv[1], "long") == 0;
+    const bool is_large = argc > 1 && strcmp(argv[1], "large") == 0;
     const bool says_where = argc > 1 && strcmp(argv[1], "where") == 0;
     while (message_read()) {
         if (is_method("initialize")) {
@@ -264,7 +275,8 @@ int main(int argc, char **argv) {
             problems_say();
         } else if (is_method("textDocument/completion")) {
             if (is_long) many_proposals_say();
-            if (!is_long) proposals_say();
+            if (is_large) large_proposal_say();
+            if (!is_long && !is_large) proposals_say();
         } else if (is_method("textDocument/definition")) {
             definition_say();
         } else if (is_method("textDocument/hover")) {

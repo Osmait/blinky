@@ -60,6 +60,7 @@
 #define ROOM_BYTES 1048576U       // Over the text, and with it what undo keeps, before a reserve.
 #define UNDO_BYTES_MAX 268435456U // Of one reserve for undo.
 #define EDITS_MIN 16384U          // Of one command, also in a small file: it may change every line.
+#define STEPS_LETTERS 1048576U    // Undo has an edit for each letter up to here, of 32 bytes.
 #define TAB_SIZE 4U
 #define COLOUR_LINES_WAITED 100000U // That a key may colour before it goes on without tokens.
 #define GUTTER 7U                   // The number of a line, and the arrow of a fold.
@@ -313,6 +314,17 @@ static void undo_reserve(app *self) {
     self->has_new_room = true;
 }
 
+// What a command lacked, and as much again for the ones after it. False if there is no such room.
+static bool room_reserve(app *self, uint64_t missing_bytes) {
+    if (missing_bytes == 0) return false; // More room does not help it.
+    if (blk_document_reserve(self->document, missing_bytes * 2U) != BLK_OK &&
+        blk_document_reserve(self->document, missing_bytes) != BLK_OK) {
+        return false;
+    }
+    self->has_new_room = true;
+    return true;
+}
+
 // Tries a command until it ends, and gives it what it asks for: widths, colours or memory. Each
 // letter of the keyboard is a command of its own, so a text may go in up to one that is refused,
 // and only the ones after `text_done` are tried again.
@@ -344,10 +356,8 @@ static blk_result run_whole(app *self, blk_editor_command rest) {
             has_waited = true;
         } else if (answer.missing_bytes > 0 && !has_grown) {
             // It is full, or a snapshot holds what could be used again.
-            const uint64_t more = answer.missing_bytes * 2U;
-            if (blk_document_reserve(self->document, more) != BLK_OK) return result;
+            if (!room_reserve(self, answer.missing_bytes)) return result;
             has_grown = true;
-            self->has_new_room = true;
         } else {
             // Before a key has to forget the oldest undo.
             if (answer.is_almost_full == 1U) undo_reserve(self);
@@ -549,14 +559,34 @@ static void find_follow(app *self, bool is_edited) {
     find_step(self, !self->is_terminal);
 }
 
+// Replaces. All of them or none, so if the document has no room it is done again when it has.
+static void find_replace(app *self, uint32_t command) {
+    find_box *box = &self->find;
+    blk_finding_state state = {.size = sizeof(state)};
+    for (uint32_t turn = 0; turn < 2U; turn += 1) {
+        box->is_busy = blk_finding_do(box->finding, command, 0) == BLK_OK;
+        if (!box->is_busy) return;
+        find_step(self, true); // Nobody else edits before it ends.
+        (void)blk_finding_get(box->finding, &state);
+        if (state.result == BLK_OK || !room_reserve(self, state.missing_bytes)) break;
+        document_grown(self);
+    }
+    if (state.result != BLK_LIMIT_REACHED && state.result != BLK_SNAPSHOT_HOLDS_MEMORY) return;
+    (void)snprintf(self->message, sizeof(self->message), "Too much: nothing was replaced");
+}
+
 static void find_do(app *self, uint32_t command) {
     find_box *box = &self->find;
     find_step(self, true); // Whatever was left.
     const uint32_t content = content_now(self);
-    if (blk_finding_do(box->finding, command, 0) != BLK_OK) return;
-    box->is_busy = true;
-    // Nobody else edits before all is replaced.
-    find_step(self, !self->is_terminal || command == BLK_FINDING_REPLACE_ALL);
+    if (command == BLK_FINDING_REPLACE || command == BLK_FINDING_REPLACE_ALL) {
+        find_replace(self, command);
+    } else {
+        if (blk_finding_do(box->finding, command, 0) != BLK_OK) return;
+        box->is_busy = true;
+        // The keys after it are for the cursors that it leaves.
+        find_step(self, !self->is_terminal || command == BLK_FINDING_SELECT_ALL);
+    }
     if (content_now(self) != content) edited(self);
     blk_completion_follow(self->help.completion);
 }
@@ -662,7 +692,13 @@ static void find_alt(app *self, uint8_t letter) {
     if (letter == 'l') find_scope(self);
     if (letter == 'a') find_do(self, BLK_FINDING_REPLACE_ALL);
     if (letter == '\r') {
+        blk_finding_state state = {.size = sizeof(state)};
         find_do(self, BLK_FINDING_SELECT_ALL);
+        (void)blk_finding_get(self->find.finding, &state);
+        if (state.left_out > 0) {
+            (void)snprintf(
+                self->message, sizeof(self->message), "Without a cursor: %u", state.left_out);
+        }
         find_close(self); // The keys are for the cursors now.
     }
 }
@@ -905,15 +941,21 @@ static void proposals_accept(app *self, uint32_t at) {
     blk_snippet values = {.size = sizeof(values)};
     blk_completion_accept accept = {
         .size = sizeof(accept), .at = at, .edits = edits, .edits_count = count};
-    blk_result result = blk_completion_accept_one(help->completion, &accept, NULL);
+    blk_completion_accepted accepted = {.size = sizeof(accepted)};
+    blk_result result = blk_completion_accept_one(help->completion, &accept, &accepted);
     if (result == BLK_NEEDS_TOKENS) {
         (void)blk_document_colours_run(self->colours, COLOUR_LINES_WAITED);
-        result = blk_completion_accept_one(help->completion, &accept, NULL);
+        result = blk_completion_accept_one(help->completion, &accept, &accepted);
     }
     if (result == BLK_NEEDS_TOKENS) {
         values.flags = BLK_SNIPPET_WITHOUT_TOKENS;
         accept.values = &values;
-        result = blk_completion_accept_one(help->completion, &accept, NULL);
+        result = blk_completion_accept_one(help->completion, &accept, &accepted);
+    }
+    // The colours are made again after it: until then it goes on with the ones that there are.
+    if (result != BLK_OK && room_reserve(self, accepted.missing_bytes)) {
+        result = blk_completion_accept_one(help->completion, &accept, &accepted);
+        document_grown(self);
     }
     free(edits);
     if (result != BLK_OK) {
@@ -2548,6 +2590,12 @@ static uint32_t edits_of(const bytes *text) {
     return edits < UINT32_MAX / 4U ? (uint32_t)edits : UINT32_MAX / 4U;
 }
 
+// How many edits undo keeps. Replacing all is one command, and in a line it may be every letter.
+static uint32_t steps_of(const bytes *text, uint32_t edits_max) {
+    const uint32_t letters = text->count < STEPS_LETTERS ? (uint32_t)text->count : STEPS_LETTERS;
+    return letters > 4U * edits_max ? letters : 4U * edits_max;
+}
+
 static void app_open(app *self) {
     bytes text = {.data = NULL};
     if (!file_read(self->path, &text)) {
@@ -2563,7 +2611,7 @@ static void app_open(app *self) {
         .anchors_max = 4U * CURSORS_MAX + 64U};
     self->undo_bytes = ROOM_BYTES;
     const uint32_t edits_max = edits_of(&text);
-    document.undo_steps_max = 4U * edits_max;
+    document.undo_steps_max = steps_of(&text, edits_max);
     blk_result result = blk_document_create(&document, &self->document);
     if (result == BLK_INVALID) {
         // It can be read, but saving it writes something else.

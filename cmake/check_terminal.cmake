@@ -163,8 +163,24 @@ drive(replace_all.txt "a1 b22\nc333" "${find}${escape}r([a-z])(\\d+)${tab}$2$1${
 drive(replace_undo.txt "a1 b22" "${find}${escape}r\\d+${tab}x${escape}a${undo}${save}${quit}" "a1 b22")
 # Going from find to replace keeps what was written, and not the match that is selected.
 drive(replace_keeps.txt "two tao\ntwo" "${find}${escape}rt.o${replace}x${escape}a${save}${quit}" "x x\nx")
+# However many there are, also when the document has to grow for them, or all of them are in one line.
+string(REPEAT "one a two a\n" 20000 many)
+string(REPEAT "one bbbbbbbb two bbbbbbbb\n" 20000 more)
+drive(replace_many.txt "${many}" "${find}a${tab}bbbbbbbb${escape}a${save}${quit}" "${more}")
+string(REPEAT "a b " 80000 many)
+string(REPEAT "x b " 80000 more)
+drive(replace_line.txt "${many}" "${find}a${tab}x${escape}a${save}${quit}" "${more}")
+# What does not fit in any document changes nothing, and that is said. It would be more than 4 GiB.
+string(REPEAT "a" 1000000 many)
+string(REPEAT "b" 4096 long)
+state(replace_huge.txt "${many}" "${replace}${tab}a${tab}${long}${escape}a"
+  "Find a  Replace bbbbbbbbbbbbb   1 of 19999+   Aa ab .* AB  Too much: nothing was replaced")
 # Every match gets a cursor. Then the keys are of the text again.
 drive(find_all.txt "a b a b" "${find}b${escape}${enter}x${save}${quit}" "a x a x")
+# If there are more matches than cursors, that is said.
+string(REPEAT "a" 1030 many)
+state(find_all_some.txt "${many}" "${find}a${escape}${enter}"
+  "${FOLDER}/find_all_some.txt    1:2  1024 cursors  Without a cursor: 6")
 elseif(PART STREQUAL "saving")
 # The file that a link names is the one that changes, and the link stays.
 file(MAKE_DIRECTORY "${FOLDER}/real")
@@ -264,6 +280,11 @@ elseif(PART STREQUAL "helping")
   drive(help_accept_many.txt "x\n" "${escape}[Blas${enter}${save}${quit}" "${uses}x\nlast250")
   drive(help_accept_wrong.txt "x\n" "${escape}[Bwro${enter}${save}${quit}" "x\nwro")
   state(help_accept_said.txt "x\n" "${escape}[Bwro${enter}" "${FOLDER}/help_accept_said.txt +  2:4  Its other edits are wrong")
+  # One that needs more room than the document has gets it.
+  set(server --server "${SERVER} large")
+  string(REPEAT "123456789\n" 50000 many)
+  string(REPEAT "0" 900000 zeros)
+  drive(help_accept_large.txt "" "${escape}[200~${many}${escape}[201~lar${enter}${save}${quit}" "${zeros}${many}large")
   # A server that gets only the changes: its client keeps a snapshot of the text, which holds what a paste over all of it
   # would use again. The paste goes in, and the next key does not write over what is still selected.
   set(server --server "${SERVER} changes")

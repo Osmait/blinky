@@ -34,6 +34,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blinky_terminal` builds and passes its tests on macOS too, with the compiler of Xcode and with the one of LLVM.
 - The terminal example no longer ends with a crash after a file of no language, nor paints out of a window of one or two
   columns. A file at the root of the disk gives its server the right address.
+- The terminal example replaces all the matches however many they are, and says it when it cannot. With 10,000 of them in
+  58 KB nothing was replaced, without a word. It also accepts a proposal that needs more room than the document has, and
+  says how many matches got no cursor.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys
