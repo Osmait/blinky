@@ -21,8 +21,8 @@ typedef enum bk_lsp_life {
     BK_LSP_READY,
     BK_LSP_STOPPING, // It was asked to stop.
     BK_LSP_ENDING,   // It answered that it stops, and what waits for it fails.
-    BK_LSP_STOPPED,
-    BK_LSP_LOST, // It ended, or nobody understands it.
+    BK_LSP_STOPPED,  // The app knows that it ended, as it was asked or by itself.
+    BK_LSP_LOST,     // It ended by itself, or nobody understands it, and the app has to know.
 } bk_lsp_life;
 
 /// A request of ours that waits.

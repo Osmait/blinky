@@ -319,7 +319,7 @@ bk_result bk_lsp_client_stop(bk_lsp_client *self) {
 void bk_lsp_client_lose(bk_lsp_client *self) {
     BK_ASSERT(!self->write.is_open);
     BK_ASSERT(self->life <= BK_LSP_LOST);
-    // It ends because it was asked to, and the next events say so, or they did already.
+    // It ends because it was asked to, and the next events say so, or the app knows it already.
     if (self->life == BK_LSP_ENDING || self->life == BK_LSP_STOPPED) return;
     self->life = BK_LSP_LOST;
 }
@@ -369,7 +369,8 @@ static void client_ended(bk_lsp_client *self, blk_lsp_event *event) {
         return;
     }
     client_event_clear(event, self->life == BK_LSP_LOST ? BLK_LSP_LOST : BLK_LSP_STOPPED);
-    if (self->life == BK_LSP_ENDING) self->life = BK_LSP_STOPPED;
+    // Once, so an app that reads until there is nothing else ends.
+    self->life = BK_LSP_STOPPED;
     BK_ASSERT(event->request == 0);
 }
 

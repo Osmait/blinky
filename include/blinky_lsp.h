@@ -57,7 +57,10 @@ blk_result blk_lsp_sent(blk_lsp *lsp, uint32_t bytes);
 // app that is BLK_LSP_FAILED, and a request of the server has an error as its answer.
 #define BLK_LSP_SKIPPED 6U
 #define BLK_LSP_STOPPED 7U // It ended as it was asked, and its process will. Nothing comes later.
-#define BLK_LSP_LOST 8U    // It ended by itself, or nobody can understand it any more.
+// It ended by itself, or nobody can understand it any more. Nothing comes later here either: the
+// app ends its process, closes what it opened, and makes another client if it wants the server
+// again.
+#define BLK_LSP_LOST 8U
 
 // `code` is the one of the server, or one of these. `is_own_code` says which.
 #define BLK_LSP_CODE_LOST (-1)     // The server is not there any more.
@@ -89,14 +92,15 @@ typedef struct blk_lsp_event {
 // Reads up to the next event. `*taken` is how many bytes it read, and the app comes back with the
 // others until it answers BLK_LSP_MORE. Each request has one event at its end, unless the app
 // cancelled it: the ones that wait fail with BLK_LSP_CODE_LOST before BLK_LSP_STOPPED or
-// BLK_LSP_LOST.
+// BLK_LSP_LOST. One of these two comes once, and after it each call reads all the bytes and answers
+// BLK_LSP_MORE.
 //
 // The values of an event and its texts are good until the next call.
 blk_result blk_lsp_read(blk_lsp *lsp, const uint8_t *bytes, uint64_t bytes_count, uint64_t *taken,
     blk_lsp_event *event);
 
-// The process of the server ended. The next events say what was lost. After BLK_LSP_STOPPED nothing
-// was, and there are none.
+// The process of the server ended. The next events say what was lost. After BLK_LSP_STOPPED or
+// BLK_LSP_LOST the app knows it, and there are none.
 void blk_lsp_lose(blk_lsp *lsp);
 
 // The life of a server ----------------------------------------------------------------------------

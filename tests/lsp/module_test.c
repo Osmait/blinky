@@ -380,7 +380,8 @@ static void lost(void) {
         TEST_CHECK(event.code == BLK_LSP_CODE_LOST);
     }
     TEST_CHECK(server_event(&world).kind == BLK_LSP_LOST);
-    TEST_CHECK(server_event(&world).kind == BLK_LSP_LOST);
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_MORE);
+    TEST_CHECK(world.stream_bytes == 0);
     uint32_t request = 0;
     const blk_piece none = {.text = NULL};
     TEST_CHECK(blk_lsp_ask(world.lsp, BLK_LSP_TEXT_DOCUMENT_HOVER, none, 0, &request) == BLK_BUSY);
@@ -404,6 +405,42 @@ static void lost(void) {
     TEST_CHECK(server_event(&world).kind == BLK_LSP_FAILED);
     TEST_CHECK(server_event(&world).kind == BLK_LSP_LOST);
     server_close(&world);
+}
+
+// An app that reads until there is nothing else, as the header says, always ends, and it is told
+// once that its server ended.
+static void lost_once(void) {
+    static const char *const words[] = {"", "Starting the server\n",
+        "Content-Length: 42\r\n\r\n{\"id\":1,\"error\":{\"code\":1,\"message\":\"no\"}}",
+        "Content-Length: no\r\n\r\n"};
+    for (uint32_t kind = 0; kind < 8; kind += 1) {
+        server_open(&world, 0, 0);
+        const blk_lsp_start start = {.size = sizeof(start)};
+        TEST_CHECK(blk_lsp_start_server(world.lsp, &start) == BLK_OK);
+        const char *said = words[kind % 4U];
+        // The process ends before all that it said is read, or after it.
+        if (kind == 0 || kind >= 4) blk_lsp_lose(world.lsp);
+        uint32_t lost = 0;
+        for (uint32_t time = 0; time < 3; time += 1) {
+            uint64_t left = strlen(said);
+            const uint8_t *bytes = (const uint8_t *)said;
+            blk_lsp_event event = {.size = sizeof(event)};
+            uint32_t turns = 0;
+            do {
+                uint64_t taken = 0;
+                TEST_CHECK(blk_lsp_read(world.lsp, bytes, left, &taken, &event) == BLK_OK);
+                bytes += taken;
+                left -= taken;
+                lost += event.kind == BLK_LSP_LOST ? 1U : 0U;
+                turns += 1;
+                TEST_CHECK(turns < 10);
+            } while (event.kind != BLK_LSP_MORE);
+            TEST_CHECK(left == 0 && lost == 1);
+            blk_lsp_lose(world.lsp);
+        }
+        TEST_CHECK(blk_lsp_stop_server(world.lsp) == BLK_NOTHING_TO_DO);
+        server_close(&world);
+    }
 }
 
 // Each request has one event at the end, also when the server is stopped on purpose.
@@ -571,6 +608,7 @@ int main(void) {
         TEST_CASE(broken),
         TEST_CASE(whose_code),
         TEST_CASE(lost),
+        TEST_CASE(lost_once),
         TEST_CASE(stopped),
         TEST_CASE(stopped_for_good),
         TEST_CASE(stopped_with_all_in_use),

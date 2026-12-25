@@ -68,6 +68,7 @@ document, and gets places of the document.
 ```c
 static void event_do(app *self, const blk_lsp_event *event) {
     if (event->kind == BLK_LSP_READY) (void)printf("the server is ready\n");
+    if (event->kind == BLK_LSP_LOST) (void)printf("the server ended\n");
     if (event->request == 0 || event->request != self->question) return;
     if (event->kind != BLK_LSP_ANSWERED) return;
     // `is_old` says that the text changed meanwhile. Then the places are of a snapshot that the app
@@ -98,6 +99,12 @@ static void server_listen(app *self, const uint8_t *bytes, uint64_t count) {
     } while (event.kind != BLK_LSP_MORE);
 }
 ```
+
+A server may end by itself, or write something that nobody understands, as a line of its log. Then all the questions that
+wait fail, and `BLK_LSP_LOST` comes once. When the process ends, the app says so with `blk_lsp_lose`, and reads once more with
+no bytes to get those events. That client is of no use any more, and the editor goes on without it: end the process, close
+the documents of the client, and destroy it. To have the server again, make another client, start it, and open the same
+documents. Do not do it for ever: one that ends some times in few minutes will end again, and a person should know.
 
 All the text of a file goes when it opens, so `out_bytes_max` of the client is also the longest file that the server gets,
 with its escapes. With zero it is 4 MiB. For a longer one, `blk_lsp_question_ask` and `blk_lsp_document_changed` answer
@@ -214,6 +221,10 @@ int main(void) {
     text_print(blk_document_text(self.document));
     (void)printf("\n");
 
+    // The process of the server ends without being asked. That is said once.
+    blk_lsp_lose(self.lsp);
+    server_listen(&self, NULL, 0);
+    server_listen(&self, NULL, 0);
     blk_lsp_document_close(self.lsp, self.file); // Before the document: it keeps a snapshot.
     blk_lsp_destroy(self.lsp);
     blk_completion_destroy(self.completion);
@@ -228,6 +239,7 @@ int main(void) {
 the server is ready
 > printf
 printf();
+the server ended
 ```
 
 ## The rest

@@ -177,13 +177,15 @@ static void event_read(const feed *self, const blk_lsp_event *event) {
 }
 
 static void feed_bytes(feed *self, const uint8_t *bytes, uint64_t count) {
-    while (count > 0 && !self->is_lost) {
+    while (count > 0) {
         blk_lsp_event event = {.size = sizeof(event)};
         uint64_t taken = 0;
         TEST_CHECK(blk_lsp_read(self->lsp, bytes, count, &taken, &event) == BLK_OK);
         TEST_CHECK(taken <= count);
         TEST_CHECK(event.kind == BLK_LSP_MORE || taken > 0 || event.kind == BLK_LSP_FAILED ||
                    event.kind == BLK_LSP_LOST);
+        // It is lost once, and nothing comes after it.
+        TEST_CHECK(!self->is_lost || (event.kind == BLK_LSP_MORE && taken == count));
         bytes += taken;
         count -= taken;
         if (event.kind == BLK_LSP_LOST) self->is_lost = true;
