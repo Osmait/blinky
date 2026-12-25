@@ -28,6 +28,7 @@ bool bk_row_range_of(const bk_projection *projection, const bk_view_row *row, bk
     bk_row_decoration *found);
 
 /// What marks the row, the ones that are painted first at the start. Gives how many there are,
-/// which may be more than there is room for.
+/// which may be more than there is room for. The ones that only paint letters, and all of them
+/// before the byte `from` of the row, are left out and not counted.
 uint32_t bk_row_decorations_find(const bk_projection *projection, const bk_view_row *row,
-    const bk_layers *layers, bk_row_decoration *found, uint32_t found_max);
+    const bk_layers *layers, uint32_t from, bk_row_decoration *found, uint32_t found_max);

@@ -106,6 +106,7 @@ bk_frame_source bk_api_frame_source(api_view *self, api_frame_parts *parts) {
     parts->layers = bk_api_view_layers(self);
     const bool has_looks = bk_api_view_bracket_looks(self, &parts->looks);
     return (bk_frame_source){.scroll = &self->scroll,
+        .units = self->settings.units,
         .decorations = self->decorations,
         .layers = parts->layers.layers,
         .layers_count = parts->layers.count,

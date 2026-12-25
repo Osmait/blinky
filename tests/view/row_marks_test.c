@@ -68,7 +68,7 @@ static void decorations_check(const bk_view_row *row) {
     const bk_layers layers = {
         .decorations = &recorded.decorations, .filter = {.paint = BK_PAINT_ALL}};
     const uint32_t count = bk_row_decorations_find(
-        &recorded.projection, row, &layers, found, RECORDED_DECORATIONS_MAX);
+        &recorded.projection, row, &layers, 0, found, RECORDED_DECORATIONS_MAX);
     TEST_CHECK(count <= RECORDED_DECORATIONS_MAX);
     const uint32_t parts = recorded_member(&recorded, 0, "parts");
     const uint32_t decorations = recorded_member(&recorded, 0, "decorations");

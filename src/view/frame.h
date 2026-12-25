@@ -46,11 +46,22 @@ typedef blk_frame_selection bk_frame_selection;
 
 typedef blk_frame_cursor bk_frame_cursor;
 
+/// What the rows of a frame share.
+typedef enum bk_frame_part {
+    BK_FRAME_TEXT = 0, // Bytes.
+    BK_FRAME_PIECES,
+    BK_FRAME_DECORATIONS,
+} bk_frame_part;
+#define BK_FRAME_PARTS 3U
+
 /// The most that one row may take of what there is for all of them, so that no row is empty because
-/// of the ones above it. The rows that want less take only that.
+/// of the ones above it. The rows that want less take only that. The one of the main cursor has all
+/// of its letters.
 typedef struct bk_frame_share {
-    uint32_t text; // Bytes.
-    uint32_t pieces;
+    uint32_t most[BK_FRAME_PARTS]; // `UINT32_MAX` if everything fits.
+    // Pixels from the start of the rows. A row that does not fit first loses what is before them,
+    // which is not on the screen. It moves by halves of a screen, so that most rows stay.
+    uint32_t left;
 } bk_frame_share;
 
 /// In a piece, `token` is the type of its colour, or `BK_INDEX_NONE`. The app has to find its name
@@ -73,7 +84,7 @@ typedef struct bk_frame {
     // Things that did not fit. Letters are never lost without BK_FRAME_ROW_IS_CUT.
     uint32_t left_out;
     uint64_t widest;      // The `width` of the widest row.
-    bk_frame_share share; // `UINT32_MAX` if everything fits. The next frame starts with it.
+    bk_frame_share share; // The next frame starts with it.
     bool is_late;         // Some colours are not the right ones yet: the next frames go on.
 } bk_frame;
 
@@ -107,6 +118,7 @@ typedef struct bk_frame_pick {
 /// What it paints. The decorations and the colours may be NULL, and there may be no layers.
 typedef struct bk_frame_source {
     bk_scroll *scroll;
+    uint32_t units;             // Of the width of a letter, in each pixel. Zero is one.
     const bk_frame_pick *picks; // From above to below: these, and not the rows that are seen.
     uint32_t picks_count;       // Zero for the ones that are seen.
     const bk_decorations *decorations;
@@ -139,8 +151,8 @@ typedef struct bk_frame_memory {
     bool is_long;      // A line that is cut in parts: its rows may change without an edit.
     bool is_lost;      // Something had no room besides its share, so it may have it the next time.
     uint32_t left_out; // What it adds to the one of the frame.
-    uint32_t text_wanted; // With all the room.
-    uint32_t pieces_wanted;
+    uint32_t wanted[BK_FRAME_PARTS]; // With all the room.
+    bool is_main;                    // It has the main cursor, so it takes all of its letters.
 } bk_frame_memory;
 
 typedef struct bk_frames {

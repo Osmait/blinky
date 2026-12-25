@@ -218,6 +218,8 @@ typedef struct marks_walk {
     uint32_t next; // The first mark that did not start.
     uint32_t active_count;
     uint32_t at;
+    uint32_t first;       // The first piece of the row.
+    uint32_t join_before; // Of its bytes. Zero if nothing is joined.
 } marks_walk;
 
 // A part of the row that is under the same marks.
@@ -278,6 +280,8 @@ static void looks_swap(void *context, uint32_t a, uint32_t b) {
 static void looks_add(const marks_walk *walk, marks_part *part) {
     bk_row_pieces *pieces = walk->pieces;
     part->looks = pieces->looks_count;
+    // Its letters are joined with others.
+    if (part->range.start < part->range.end && part->range.end <= walk->join_before) return;
     for (uint32_t index = 0; index < walk->active_count; index += 1) {
         const bk_row_mark *mark = &pieces->marks[pieces->active[index]];
         const bool is_here = mark->range.start == mark->range.end;
@@ -337,25 +341,39 @@ static bool marks_next(marks_walk *walk, marks_part *part) {
 // Both together
 // --------------------------------------------------------------------------------------
 
-static void piece_add(bk_row_pieces *pieces, const bk_row_piece *piece, uint32_t first) {
-    BK_ASSERT(pieces->items_count <= pieces->items_max);
+// Whether a piece of letters can be a part of one without colours. The letters of the others are as
+// wide as before only if they stay alone.
+static bool piece_is_joined(const marks_walk *walk, const bk_row_piece *piece) {
     BK_ASSERT(piece->range.start <= piece->range.end);
-    if (pieces->items_count < pieces->items_max) {
-        pieces->items[pieces->items_count] = *piece;
+    BK_ASSERT(walk->first <= walk->pieces->items_count);
+    if (piece->range.end > walk->join_before) return false;
+    return (piece->flags & ~BK_PIECE_BLANKS) == 0;
+}
+
+static void piece_add(marks_walk *walk, const bk_row_piece *piece) {
+    bk_row_pieces *pieces = walk->pieces;
+    BK_ASSERT(pieces->items != NULL);
+    BK_ASSERT(pieces->items_count <= pieces->items_max);
+    bk_row_piece *last = pieces->items_count > walk->first
+                             ? &pieces->items[pieces->items_count - 1U]
+                             : NULL;
+    const bool is_joined = piece_is_joined(walk, piece);
+    const bool goes_on = is_joined && last != NULL && piece_is_joined(walk, last);
+    if (!goes_on && pieces->items_count < pieces->items_max) {
+        const bk_row_piece plain = {.range = piece->range, .token = BK_PIECE_NO_TOKEN};
+        pieces->items[pieces->items_count] = is_joined ? plain : *piece;
         pieces->items_count += 1;
         return;
     }
     // Its letters are not lost: they look as the ones before them.
     pieces->left_out += 1;
     pieces->items_left_out += 1;
-    if (pieces->items_count > first) {
-        pieces->items[pieces->items_count - 1U].range.end = piece->range.end;
-    }
+    if (last != NULL) last->range.end = piece->range.end;
 }
 
 // Cuts a piece by the marks over it. `part` is the next one with marks, which may go on after it.
 static bool piece_cut(
-    marks_walk *walk, const bk_row_piece *piece, marks_part *part, bool has_part, uint32_t first) {
+    marks_walk *walk, const bk_row_piece *piece, marks_part *part, bool has_part) {
     bk_row_piece rest = *piece;
     BK_ASSERT(piece->range.start < piece->range.end);
     while (has_part && part->range.start < piece->range.end) {
@@ -363,7 +381,7 @@ static bool piece_cut(
         if (part->range.start > rest.range.start) {
             bk_row_piece before = rest;
             before.range.end = part->range.start;
-            piece_add(walk->pieces, &before, first);
+            piece_add(walk, &before);
         }
         const bool is_over = part->range.end > piece->range.end;
         const bk_row_piece marked = {
@@ -374,7 +392,7 @@ static bool piece_cut(
             .looks = part->looks,
             .looks_count = part->looks_count,
         };
-        piece_add(walk->pieces, &marked, first);
+        piece_add(walk, &marked);
         rest.range.start = marked.range.end;
         if (is_over) {
             part->range.start = piece->range.end;
@@ -382,24 +400,22 @@ static bool piece_cut(
         }
         has_part = marks_next(walk, part);
     }
-    if (rest.range.start < rest.range.end) piece_add(walk->pieces, &rest, first);
+    if (rest.range.start < rest.range.end) piece_add(walk, &rest);
     return has_part;
 }
 
-uint32_t bk_row_pieces_add(bk_row_pieces *pieces, const bk_row_text *row) {
-    const uint32_t first = pieces->items_count;
-    BK_ASSERT(row->bytes == 0 || row->tokens[row->tokens_count - 1U] == row->bytes);
-    const bk_sort_by by = {.is_after = mark_is_after, .swap = marks_swap, .context = pieces};
-    bk_sort(&by, pieces->marks_count);
-    marks_walk walk = {.pieces = pieces};
+// Goes over the row once. Its marks are in order.
+static void row_cut(bk_row_pieces *pieces, const bk_row_text *row, uint32_t join_before) {
+    marks_walk walk = {.pieces = pieces, .first = pieces->items_count, .join_before = join_before};
     marks_part part = {.flags = 0};
+    BK_ASSERT(join_before <= row->bytes);
     bool has_part = marks_next(&walk, &part);
     row_letters letters = letters_open(row);
     uint32_t at = 0;
     while (at < row->bytes) {
         const bk_row_piece piece = piece_next(&letters, at);
         at = piece.range.end;
-        has_part = piece_cut(&walk, &piece, &part, has_part, first);
+        has_part = piece_cut(&walk, &piece, &part, has_part);
     }
     // What goes after the last letter.
     while (has_part) {
@@ -410,8 +426,22 @@ uint32_t bk_row_pieces_add(bk_row_pieces *pieces, const bk_row_text *row) {
             .flags = part.flags,
             .looks = part.looks,
             .looks_count = part.looks_count};
-        piece_add(pieces, &piece, first);
+        piece_add(&walk, &piece);
         has_part = marks_next(&walk, &part);
+    }
+}
+
+uint32_t bk_row_pieces_add(bk_row_pieces *pieces, const bk_row_text *row) {
+    const uint32_t first = pieces->items_count;
+    BK_ASSERT(row->bytes == 0 || row->tokens[row->tokens_count - 1U] == row->bytes);
+    const bk_sort_by by = {.is_after = mark_is_after, .swap = marks_swap, .context = pieces};
+    bk_sort(&by, pieces->marks_count);
+    const bk_row_pieces before = *pieces;
+    row_cut(pieces, row, 0);
+    if (pieces->items_left_out > before.items_left_out && row->join_before > 0) {
+        // Again, without what nobody is looking at.
+        *pieces = before;
+        row_cut(pieces, row, row->join_before);
     }
     pieces->marks_count = 0;
     BK_ASSERT(pieces->items_count >= first);

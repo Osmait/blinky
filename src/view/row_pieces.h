@@ -49,6 +49,9 @@ typedef struct bk_row_text {
     bk_blanks blanks;
     bool is_control_shown;
     bool has_more; // Another row of the same line, or the part that is left out.
+    // If there is no room for all the pieces, the ones that end up to this byte lose their colours
+    // first, so that the ones after it have room.
+    uint32_t join_before;
 } bk_row_text;
 
 #define BK_PIECE_BLANKS (1U << 0U)  // Show them.
@@ -90,7 +93,9 @@ void bk_row_pieces_clear(bk_row_pieces *pieces);
 void bk_row_pieces_mark(bk_row_pieces *pieces, const bk_row_mark *mark);
 
 /// Adds the pieces of a row with those marks, and gives how many. If there is no room for all, the
-/// last one goes to the end of the row.
+/// ones before `join_before` are joined in pieces without a token and without looks, but for the
+/// ones that have a width that is not the one of their letters. If there is still no room, the last
+/// one goes to the end of the row.
 uint32_t bk_row_pieces_add(bk_row_pieces *pieces, const bk_row_text *row);
 
 /// Whether there is room for some pieces that are together in another one.

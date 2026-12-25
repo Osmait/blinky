@@ -339,7 +339,8 @@ static uint32_t list_write(char *text, uint32_t numbers) {
     return size + 1U;
 }
 
-// The first rows do not leave the ones below without letters nor pieces (#159).
+// The first rows do not leave the ones below without letters nor pieces (#159). The first one has
+// the cursor, so it has all of its letters.
 static void each_row_has_its_part(void) {
     static view self;
     static char text[10001];
@@ -359,13 +360,15 @@ static void each_row_has_its_part(void) {
         TEST_CHECK(frame->rows_count == 10);
         for (uint32_t row = 0; row < 9; row += 1) {
             const bk_frame_row *made = &frame->rows[row];
-            TEST_CHECK(made->bytes == (row == 4 ? 6 : frame->rows[0].bytes));
+            const bk_frame_row *other = &frame->rows[row == 0 ? 0 : 1];
+            TEST_CHECK(made->bytes == (row == 4 ? 6 : other->bytes));
             TEST_CHECK(made->pieces_count == (row == 4 ? 6 : frame->rows[0].pieces_count));
             TEST_CHECK(time == 0 || is_same(&self, frame, row, row));
             const bk_row_piece *last = &frame->pieces.items[made->pieces + made->pieces_count - 1U];
             TEST_CHECK(last->range.end == made->bytes);
         }
-        TEST_CHECK(frame->rows[0].bytes > 400);
+        TEST_CHECK(frame->rows[0].bytes == 960);
+        TEST_CHECK(frame->rows[1].bytes > 400);
         TEST_CHECK(frame->rows[0].pieces_count > 100);
         TEST_CHECK((self.frames.tokens.count == 777) == (time > 0));
         stamps_keep(&self, frame);
@@ -377,6 +380,77 @@ static void each_row_has_its_part(void) {
     TEST_CHECK(frame->rows[0].bytes == 960);
     TEST_CHECK(frame->rows[0].pieces_count == 256);
     view_close(&self);
+}
+
+#define RIGHT_ROWS 9U
+#define RIGHT_BYTES 882U
+#define RIGHT_COLUMNS 100U // Of the screen.
+#define RIGHT_STEP 13U     // Columns.
+#define RIGHT_STEPS ((RIGHT_BYTES - RIGHT_COLUMNS) / RIGHT_STEP)
+
+static uint32_t right_types[RIGHT_STEPS + 1U][RIGHT_ROWS][RIGHT_COLUMNS];
+
+// Keeps the colour of each letter on the screen, or compares it.
+static void right_colours(const bk_frame *frame, uint32_t step, bool is_kept) {
+    const uint32_t left = step * RIGHT_STEP;
+    for (uint32_t row = 0; row < RIGHT_ROWS; row += 1) {
+        const bk_frame_row *made = &frame->rows[row];
+        TEST_CHECK(made->bytes == RIGHT_BYTES);
+        uint32_t end = 0;
+        for (uint32_t index = 0; index < made->pieces_count; index += 1) {
+            const bk_row_piece *piece = &frame->pieces.items[made->pieces + index];
+            TEST_CHECK(piece->range.start == end);
+            end = piece->range.end;
+            for (uint32_t at = piece->range.start; at < end; at += 1) {
+                if (at < left || at >= left + RIGHT_COLUMNS) continue;
+                uint32_t *type = &right_types[step][row][at - left];
+                if (is_kept) *type = piece->token;
+                TEST_CHECK(*type == piece->token);
+            }
+        }
+        TEST_CHECK(end == RIGHT_BYTES);
+    }
+}
+
+// With more pieces than there is room for, what is on the screen has its colours at every column,
+// and not only the start of each row (#223).
+static void a_screen_at_the_right_has_its_colours(void) {
+    static view self;
+    static const char statement[] = "longname = 12345678; ";
+    static char text[(RIGHT_ROWS * (RIGHT_BYTES + 1U)) + 1U];
+    uint32_t size = 0;
+    for (uint32_t row = 0; row < RIGHT_ROWS; row += 1) {
+        for (uint32_t at = 0; at < RIGHT_BYTES; at += 1) {
+            // Each row starts at another letter of it.
+            text[size++] = statement[(at + (row * 5U)) % (sizeof(statement) - 1U)];
+        }
+        text[size++] = '\n';
+    }
+    text[size] = 0;
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        bk_frame_limits limits = limits_usual;
+        limits.tokens_max = 1000;
+        limits.text_max = 16384;
+        if (turn == 0) limits.pieces.items_max = 4000;
+        view_open(&self, text, &limits);
+        for (uint32_t step = 0; step <= RIGHT_STEPS; step += 1) {
+            (void)view_frame(&self); // The width of the rows is known after the first one.
+            bk_scroll_widest_set(&self.scroll, RIGHT_BYTES * 10U);
+            bk_scroll_left_set(&self.scroll, (uint64_t)step * RIGHT_STEP * 10U);
+            const bk_frame *frame = view_frame(&self);
+            TEST_CHECK((frame->left_out > 0) == (turn > 0));
+            right_colours(frame, step, turn == 0);
+            // The same place again makes nothing.
+            stamps_keep(&self, frame);
+            self.frames.tokens.count = 777;
+            frame = view_frame(&self);
+            TEST_CHECK(self.frames.tokens.count == 777);
+            for (uint32_t row = 0; row < RIGHT_ROWS; row += 1) {
+                TEST_CHECK(is_same(&self, frame, row, row));
+            }
+        }
+        view_close(&self);
+    }
 }
 
 // Without the width of a letter there is no frame, and the last one is still there.
@@ -777,6 +851,7 @@ int main(void) {
         TEST_CASE(a_whole_line_ends_in_a_cut),
         TEST_CASE(what_has_no_room_is_told_again),
         TEST_CASE(each_row_has_its_part),
+        TEST_CASE(a_screen_at_the_right_has_its_colours),
         TEST_CASE(a_frame_waits_for_the_widths),
         TEST_CASE(a_guess_gives_its_place_to_the_right_rows),
         TEST_CASE(a_guess_gives_its_place_to_the_right_width),

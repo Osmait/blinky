@@ -330,6 +330,58 @@ static void a_token_that_ends_inside_of_a_letter(void) {
     }
 }
 
+// Without room for all, the ones before the screen are joined first. What has a width of its own
+// stays, or the letters on the screen would be at another place.
+static void what_is_before_the_screen_is_joined(void) {
+    static const uint8_t text[] = "abcdefgh\x01jklmnop";
+    enum { BYTES = sizeof(text) - 1U };
+    uint32_t tokens[BYTES];
+    for (uint32_t index = 0; index < BYTES; index += 1) tokens[index] = index + 1U;
+    const bk_row_text row = {.text = text,
+        .bytes = BYTES,
+        .tokens = tokens,
+        .tokens_count = BYTES,
+        .is_control_shown = true,
+        .join_before = 12};
+    static const bk_row_mark marks[] = {
+        {.range = {.start = 1, .end = 3}, .look = 7, .kind = BK_ROW_MARK_TEXT},
+        {.range = {.start = 4, .end = 4}, .look = 8, .kind = BK_ROW_MARK_WIDTH},
+        {.range = {.start = 11, .end = 14}, .look = 9, .kind = BK_ROW_MARK_TEXT}};
+    for (uint32_t items = 16; items <= 17; items += 1) {
+        bk_row_pieces pieces = pieces_open(items, 8, 8);
+        for (uint32_t index = 0; index < 3; index += 1) bk_row_pieces_mark(&pieces, &marks[index]);
+        const uint32_t count = bk_row_pieces_add(&pieces, &row);
+        if (items == 17) {
+            // There is room for all of them: 16 letters and what has only a width.
+            TEST_CHECK(count == 17);
+            TEST_CHECK(pieces.left_out == 0);
+            TEST_CHECK(pieces.items[0].token == 0);
+            continue;
+        }
+        // To `d`, the width, to `h`, the control one, to `l`, and the four after them.
+        static const uint32_t ends[] = {4, 4, 8, 9, 12, 13, 14, 15, 16};
+        TEST_CHECK(count == sizeof(ends) / sizeof(ends[0]));
+        TEST_CHECK(pieces.items_left_out == 17U - count);
+        TEST_CHECK(pieces.left_out == pieces.items_left_out);
+        for (uint32_t index = 0; index < count; index += 1) {
+            const bk_row_piece *piece = &pieces.items[index];
+            TEST_CHECK(piece->range.end == ends[index]);
+            TEST_CHECK(index == 0 || piece->range.start == ends[index - 1U]);
+            const bool is_plain = index == 0 || index == 2 || index == 4;
+            if (index != 1) {
+                TEST_CHECK(piece->token == (is_plain ? BK_PIECE_NO_TOKEN : ends[index] - 1U));
+            }
+            const bool has_look = index == 1 || index == 5 || index == 6;
+            TEST_CHECK(piece->looks_count == (has_look ? 1U : 0U));
+        }
+        TEST_CHECK(pieces.items[1].flags == BK_PIECE_WIDTH);
+        TEST_CHECK(pieces.looks[pieces.items[1].looks] == 8);
+        TEST_CHECK(pieces.items[3].flags == BK_PIECE_CONTROL);
+        TEST_CHECK(pieces.looks[pieces.items[5].looks] == 9);
+        TEST_CHECK(pieces.looks_count == 2);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_rows_of_monaco),
@@ -339,6 +391,7 @@ int main(void) {
         TEST_CASE(letters_that_look_as_the_others),
         TEST_CASE(what_is_copied_takes_as_much),
         TEST_CASE(a_token_that_ends_inside_of_a_letter),
+        TEST_CASE(what_is_before_the_screen_is_joined),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

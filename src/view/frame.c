@@ -55,7 +55,7 @@ static bk_frame frame_create(bk_arena *arena, const bk_frame_limits *limits) {
     BK_ASSERT(limits->rows_max > 0);
     BK_ASSERT(limits->text_max > 0);
     const uint64_t rows = limits->rows_max;
-    const bk_frame_share share = {.text = NO_SHARE, .pieces = NO_SHARE};
+    const bk_frame_share share = {.most = {NO_SHARE, NO_SHARE, NO_SHARE}};
     const uint64_t selections = limits->selections_max;
     return (bk_frame){
         .rows = bk_arena_take(arena, rows * sizeof(bk_frame_row), alignof(bk_frame_row)),
@@ -233,7 +233,9 @@ typedef struct frame_work {
     uint32_t span_end; // The row after the ones that are known to be together, or zero.
     uint32_t span_row; // The first one of them, which starts a line.
     uint32_t span_line;
-    bool is_rough; // The width of some row is not known.
+    bool is_rough;      // The width of some row is not known.
+    uint32_t left_rows; // How many rows there were when `left_at` was found, and that one, or zero.
+    uint32_t left_at;   // The byte of the row where `left` of the share is.
 } frame_work;
 
 // The row of the last frame that was at the same place, or `NO_ROW`.
@@ -541,12 +543,56 @@ static uint32_t share_limit(uint32_t most, uint32_t share) {
     return share < most ? share : most;
 }
 
+// Whether there is so much room that one row may have all of its letters.
+static bool main_is_whole(const bk_frames *frames) {
+    BK_ASSERT(frames->limits.text_max > 0);
+    BK_ASSERT(frames->options.row_bytes_max > 0);
+    return frames->options.row_bytes_max <= frames->limits.text_max / 2U;
+}
+
+// The most bytes that a row may have if there is room.
+static uint32_t row_text_most(const frame_work *work, const bk_frame_share *share, bool is_main) {
+    const uint32_t most = work->frames->options.row_bytes_max;
+    BK_ASSERT(most > 0);
+    BK_ASSERT(!is_main || main_is_whole(work->frames));
+    return is_main ? most : share_limit(most, share->most[BK_FRAME_TEXT]);
+}
+
 // The most bytes that the next row may have.
-static uint32_t row_text_limit(const frame_work *work) {
+static uint32_t row_text_limit(const frame_work *work, bool is_main) {
     const uint32_t room = work->frames->limits.text_max - work->to->text_bytes;
-    const uint32_t limit = share_limit(work->frames->options.row_bytes_max, work->to->share.text);
+    const uint32_t limit = row_text_most(work, &work->to->share, is_main);
     BK_ASSERT(room <= work->frames->limits.text_max);
     return room < limit ? room : limit;
+}
+
+// Whether a row has the main cursor, and there is room for all of its letters: a person writes
+// there.
+static bool row_is_main(const frame_work *work, const bk_view_row *view) {
+    BK_ASSERT(work->projection->line.line == view->line);
+    BK_ASSERT(work->source->selections != NULL || work->source->selections_count == 0);
+    if (work->source->selections_count == 0 || !main_is_whole(work->frames)) return false;
+    uint32_t at = 0;
+    return cursor_in_row(work, view, 0, &at);
+}
+
+// The byte of the next row where the part of the frame that may be on the screen starts. Its
+// letters are copied where they are going to be.
+static uint32_t row_left(frame_work *work, const bk_view_row *view) {
+    bk_frame *to = work->to;
+    if (to->share.left == 0) return 0;
+    if (work->left_rows == to->rows_count + 1U) return work->left_at;
+    const bk_row_letters letters = {.projection = work->projection,
+        .row = view,
+        .text = &to->text[to->text_bytes],
+        .bytes = bk_row_text_copy(work->projection, view, &to->text[to->text_bytes], view->bytes)};
+    BK_ASSERT(letters.bytes == view->bytes);
+    const uint32_t units = work->source->units > 0 ? work->source->units : 1U;
+    const uint64_t width = (uint64_t)to->share.left * units;
+    work->left_at = bk_row_at_width(&letters, width, &work->is_rough);
+    work->left_rows = to->rows_count + 1U;
+    BK_ASSERT(work->left_at <= view->bytes);
+    return work->left_at;
 }
 
 // What did not fit until now.
@@ -577,7 +623,7 @@ static void row_losses_set(
 // The pieces of the row, up to its share of them.
 static uint32_t row_pieces_add(frame_work *work, const bk_row_text *text, bk_frame_memory *memory) {
     bk_row_pieces *pieces = &work->to->pieces;
-    const uint32_t share = work->to->share.pieces;
+    const uint32_t share = work->to->share.most[BK_FRAME_PIECES];
     const uint32_t most = pieces->items_max;
     const uint32_t room = most - pieces->items_count;
     const uint32_t left_out = pieces->items_left_out;
@@ -586,16 +632,17 @@ static uint32_t row_pieces_add(frame_work *work, const bk_row_text *text, bk_fra
     if (share < room) pieces->items_max = pieces->items_count + share;
     const uint32_t count = bk_row_pieces_add(pieces, text);
     pieces->items_max = most;
-    memory->pieces_wanted = count + (pieces->items_left_out - left_out);
-    if (memory->pieces_wanted > count && share > room) memory->is_lost = true;
+    const uint32_t wanted = count + (pieces->items_left_out - left_out);
+    memory->wanted[BK_FRAME_PIECES] = wanted;
+    if (wanted > count && share > room) memory->is_lost = true;
     return count;
 }
 
 // A row without what is after its cut, which is not on the screen. The other rows of the frame need
 // that room.
-static bk_view_row row_seen(const frame_work *work, const bk_view_row *view) {
+static bk_view_row row_seen(const frame_work *work, const bk_view_row *view, bool is_main) {
     bk_view_row seen = *view;
-    seen.bytes = bk_row_text_fit(work->projection, view, row_text_limit(work));
+    seen.bytes = bk_row_text_fit(work->projection, view, row_text_limit(work, is_main));
     BK_ASSERT(seen.bytes <= view->bytes);
     BK_ASSERT(!view->is_cut_last);
     const bool is_cut = seen.bytes < view->bytes;
@@ -611,13 +658,13 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
     bk_frame *to = work->to;
     const bk_frames *frames = work->frames;
     const uint32_t bytes_max = frames->options.row_bytes_max;
-    const uint32_t limit = row_text_limit(work);
+    const uint32_t limit = row_text_limit(work, memory->is_main);
     const row_losses before = row_losses_now(work);
     const bool is_cut = (row->flags & BK_FRAME_ROW_IS_CUT) != 0;
     row->bytes = bk_row_text_copy(work->projection, view, &to->text[to->text_bytes], limit);
     BK_ASSERT(row->bytes == view->bytes);
     if (is_cut && limit < bytes_max) to->left_out += 1;
-    memory->is_lost = is_cut && limit < share_limit(bytes_max, to->share.text);
+    memory->is_lost = is_cut && limit < row_text_most(work, &to->share, memory->is_main);
     if (work->has_brackets) row_brackets_mark(work, view, row->bytes, memory);
     static const bk_token plain = {.type = BK_INDEX_NONE};
     const bool has_tokens = memory->is_painted;
@@ -651,7 +698,8 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
         .selected_count = selected,
         .blanks = frames->options.blanks,
         .is_control_shown = frames->options.is_control_shown,
-        .has_more = !view->is_last};
+        .has_more = !view->is_last,
+        .join_before = to->share.most[BK_FRAME_PIECES] == NO_SHARE ? 0 : row_left(work, view)};
     row->pieces_count = row_pieces_add(work, &text, memory);
     const bk_row_letters letters = {
         .projection = work->projection, .row = view, .text = text.text, .bytes = row->bytes};
@@ -696,20 +744,22 @@ static bool decorations_are_same(
 
 // Whether a row of the last frame would have as many letters and pieces as it had. How much there
 // is of one that is cut depends on the share of each row.
-static bool row_fits(const frame_work *work, uint32_t old) {
+static bool row_fits(const frame_work *work, uint32_t old, bool is_main) {
     const bk_frame_row *row = &work->from->rows[old];
     const bk_frame_memory *memory = &work->from_memory[old];
     const bk_frame_share *share = &work->to->share;
     const bk_frame_share *before = &work->from->share;
-    const uint32_t limit = row_text_limit(work);
+    const uint32_t limit = row_text_limit(work, is_main);
+    const uint32_t pieces = share->most[BK_FRAME_PIECES];
     BK_ASSERT(old < work->from->rows_count);
-    BK_ASSERT(row->pieces_count <= memory->pieces_wanted);
-    if (memory->is_lost || limit < row->bytes || share->pieces < row->pieces_count) return false;
+    BK_ASSERT(row->pieces_count <= memory->wanted[BK_FRAME_PIECES]);
+    if (memory->is_lost || limit < row->bytes || pieces < row->pieces_count) return false;
     const bool is_cut = (row->flags & BK_FRAME_ROW_IS_CUT) != 0;
-    const uint32_t bytes_max = work->frames->options.row_bytes_max;
-    if (is_cut && limit != share_limit(bytes_max, before->text)) return false;
-    const bool is_short = memory->pieces_wanted > row->pieces_count;
-    if (is_short && share->pieces != before->pieces) return false;
+    if (is_cut && limit != row_text_most(work, before, memory->is_main)) return false;
+    const bool is_short = memory->wanted[BK_FRAME_PIECES] > row->pieces_count;
+    if (is_short && pieces != before->most[BK_FRAME_PIECES]) return false;
+    // What is before the screen lost its colours.
+    if (is_short && share->left != before->left) return false;
     return bk_row_pieces_has_room(
         &work->to->pieces, &work->from->pieces, row->pieces, row->pieces_count);
 }
@@ -738,7 +788,7 @@ static bool row_can_stay(const frame_work *work, const bk_view_row *view, const 
     if ((old->flags & BK_FRAME_ROW_IS_CUT) != (row->flags & BK_FRAME_ROW_IS_CUT)) return false;
     if (old->bytes != view->bytes) return false;
     if (old->decorations_count != row->decorations_count) return false;
-    if (!row_fits(work, work->old)) return false;
+    if (!row_fits(work, work->old, memory->is_main)) return false;
     return decorations_are_same(&work->from->decorations[old->decorations],
         &work->to->decorations[row->decorations], row->decorations_count);
 }
@@ -753,7 +803,7 @@ static void row_stay(const frame_work *work, bk_frame_row *row, bk_frame_memory 
     row->width = old->width;
     row->flags = old->flags & ~BK_FRAME_ROW_IS_FINAL;
     row->pieces_count = old->pieces_count;
-    memory->pieces_wanted = old_memory->pieces_wanted;
+    memory->wanted[BK_FRAME_PIECES] = old_memory->wanted[BK_FRAME_PIECES];
     memory->left_out = old_memory->left_out;
     to->left_out += old_memory->left_out;
     bk_memory_copy(&to->text[row->text], &work->from->text[old->text], old->bytes);
@@ -787,17 +837,28 @@ static bool row_is_same(const frame_work *work, const bk_frame_row *row, const b
     return decorations_are_same(left, right, row->decorations_count);
 }
 
-static void row_decorations_add(frame_work *work, const bk_view_row *view, bk_frame_row *row) {
+static void row_decorations_add(
+    frame_work *work, const bk_view_row *view, bk_frame_row *row, bk_frame_memory *memory) {
     bk_frame *to = work->to;
     const uint32_t room = work->frames->limits.decorations_max - to->decorations_count;
     BK_ASSERT(room <= work->frames->limits.decorations_max);
     row->decorations = to->decorations_count;
     if (work->layers.decorations == NULL && work->layers.count == 0) return;
-    const uint32_t count = bk_row_decorations_find(
-        work->projection, view, &work->layers, &to->decorations[to->decorations_count], room);
-    row->decorations_count = count < room ? count : room;
+    const uint32_t share = to->share.most[BK_FRAME_DECORATIONS];
+    const uint32_t most = share < room ? share : room;
+    bk_row_decoration *found = &to->decorations[to->decorations_count];
+    const uint32_t wanted = bk_row_decorations_find(
+        work->projection, view, &work->layers, 0, found, most);
+    uint32_t count = wanted;
+    // First the ones that somebody may be looking at.
+    const uint32_t left = wanted > most ? row_left(work, view) : 0;
+    if (left > 0) {
+        count = bk_row_decorations_find(work->projection, view, &work->layers, left, found, most);
+    }
+    memory->wanted[BK_FRAME_DECORATIONS] = wanted;
+    row->decorations_count = count < most ? count : most;
     to->decorations_count += row->decorations_count;
-    to->left_out += count - row->decorations_count;
+    to->left_out += wanted - row->decorations_count;
     BK_ASSERT(to->decorations_count <= work->frames->limits.decorations_max);
 }
 
@@ -848,7 +909,7 @@ static bool row_is_untouched(const frame_work *work, uint32_t old) {
     BK_ASSERT(old < work->from->rows_count);
     if (memory->is_dirty || memory->is_long || memory->has_selection) return false;
     if (memory->line >= work->seen_first && memory->line <= work->seen_last) return false;
-    if (row->decorations_count > 0 || !row_fits(work, old)) return false;
+    if (row->decorations_count > 0 || !row_fits(work, old, false)) return false;
     // It may have looks that nobody asks for now.
     if (!work->has_brackets && memory->brackets != 0) return false;
     if (work->has_brackets) {
@@ -868,6 +929,8 @@ static bool row_take(frame_work *work, uint32_t number, bk_box box) {
     bk_frame_memory memory = work->from_memory[old];
     memory.state = 0;
     memory.is_painted = false;
+    memory.is_main = false;
+    memory.wanted[BK_FRAME_DECORATIONS] = 0;
     row_state(work, &memory);
     const bk_frame_memory *before = &work->from_memory[old];
     if (memory.state != before->state || memory.is_painted != before->is_painted) return false;
@@ -924,16 +987,18 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
         .text = to->text_bytes,
         .pieces = to->pieces.items_count,
         .flags = view.is_last ? BK_FRAME_ROW_IS_LAST : 0U};
-    const bk_view_row seen = row_seen(work, &view);
+    const bool is_main = row_is_main(work, &view);
+    const bk_view_row seen = row_seen(work, &view, is_main);
     if (seen.bytes < view.bytes) row.flags |= BK_FRAME_ROW_IS_CUT;
     const uint32_t selected = row_selections_add(work, &view, &seen);
-    row_decorations_add(work, &seen, &row);
     const uint32_t old = old_find(work, view.line, view.row_in_line);
     bk_frame_memory memory = {.line = view.line,
         .row_in_line = view.row_in_line,
         .joined = view.joined,
-        .text_wanted = view.bytes < bytes_max ? view.bytes : bytes_max,
+        .wanted = {[BK_FRAME_TEXT] = view.bytes < bytes_max ? view.bytes : bytes_max},
+        .is_main = is_main,
         .has_selection = selected > 0 && frames->options.blanks == BK_BLANKS_SELECTED};
+    row_decorations_add(work, &seen, &row, &memory);
     row_state(work, &memory);
     row_brackets(work, &seen, old, &memory);
     if (old != NO_ROW && row_can_stay(work, &seen, &row, &memory)) {
@@ -1196,17 +1261,32 @@ static bool frame_make(
     return !work.is_rough && !bk_projection_is_rough(projection);
 }
 
+// What the rows of a frame want of one part of it.
+typedef struct share_ask {
+    const bk_frame_memory *rows;
+    uint32_t count;
+    uint32_t room; // Without what the row of the main cursor takes.
+    bk_frame_part part;
+} share_ask;
+
+// What one row wants of what is shared.
+static uint32_t share_wanted(const share_ask *ask, uint32_t row) {
+    const bk_frame_memory *memory = &ask->rows[row];
+    BK_ASSERT(row < ask->count);
+    BK_ASSERT((uint32_t)ask->part < BK_FRAME_PARTS);
+    return ask->part == BK_FRAME_TEXT && memory->is_main ? 0 : memory->wanted[ask->part];
+}
+
 // The most that each row may take so that all of them fit: the room, without what is taken by the
 // rows that want less, between the other ones.
-static uint32_t share_find(
-    const bk_frame_memory *rows, uint32_t rows_count, uint32_t room, bool is_text) {
-    uint32_t share = rows_count > 0 ? room / rows_count : NO_SHARE;
-    BK_ASSERT(room > 0);
+static uint32_t share_find(const share_ask *ask) {
+    uint32_t share = ask->count > 0 ? ask->room / ask->count : NO_SHARE;
+    BK_ASSERT(ask->room > 0);
     for (uint32_t turn = 0; turn < SHARE_TURNS_MAX; turn += 1) {
-        uint32_t left = room;
+        uint32_t left = ask->room;
         uint32_t cut = 0;
-        for (uint32_t index = 0; index < rows_count; index += 1) {
-            const uint32_t wanted = is_text ? rows[index].text_wanted : rows[index].pieces_wanted;
+        for (uint32_t index = 0; index < ask->count; index += 1) {
+            const uint32_t wanted = share_wanted(ask, index);
             if (wanted <= share) {
                 BK_ASSERT(wanted <= left);
                 left -= wanted;
@@ -1223,44 +1303,77 @@ static uint32_t share_find(
 
 // Whether the rows fit with the share that they had, and would not have much more with another one.
 // If not, `*share` is that one. It leaves some room, so that a key does not change all the rows.
-static bool share_is_good(const bk_frame_memory *rows, uint32_t rows_count, uint32_t room,
-    bool is_text, uint32_t *share) {
+static bool share_is_good(const share_ask *ask, uint32_t *share) {
     uint64_t wanted = 0;
     uint64_t taken = 0;
     BK_ASSERT(*share > 0);
-    for (uint32_t index = 0; index < rows_count; index += 1) {
-        const uint32_t one = is_text ? rows[index].text_wanted : rows[index].pieces_wanted;
+    for (uint32_t index = 0; index < ask->count; index += 1) {
+        const uint32_t one = share_wanted(ask, index);
         wanted += one;
         taken += one < *share ? one : *share;
     }
     BK_ASSERT(taken <= wanted);
-    if (taken <= room && taken == wanted) return true;
-    const uint32_t best = share_find(rows, rows_count, room, is_text);
-    if (taken <= room && best != NO_SHARE && best <= *share + (best / 8U)) return true;
+    if (taken <= ask->room && taken == wanted) return true;
+    const uint32_t best = share_find(ask);
+    if (taken <= ask->room && best != NO_SHARE && best <= *share + (best / 8U)) return true;
     const uint32_t before = *share;
     *share = best == NO_SHARE ? best : best - (best / 16U);
     return *share == before;
+}
+
+// The room of a part of the next frame for all the rows that share it.
+static uint32_t share_room(const bk_frames *frames, bk_frame_part part) {
+    if (part == BK_FRAME_PIECES) return frames->limits.pieces.items_max;
+    if (part == BK_FRAME_DECORATIONS) return frames->limits.decorations_max;
+    const bk_frame *to = &frames->frames[1U - frames->current];
+    const bk_frame_memory *rows = frames->memory[1U - frames->current];
+    uint32_t room = frames->limits.text_max;
+    for (uint32_t index = 0; index < to->rows_count; index += 1) {
+        if (!rows[index].is_main) continue;
+        BK_ASSERT(main_is_whole(frames));
+        BK_ASSERT(rows[index].wanted[part] < room);
+        room -= rows[index].wanted[part];
+        break; // Only one row has it.
+    }
+    return room;
 }
 
 // Whether the rows of the next frame took what they should. If not, they are made again with other
 // shares, and the last time with the same for all, which always fits.
 static bool frame_is_shared(bk_frames *frames, bool is_last) {
     bk_frame *to = &frames->frames[1U - frames->current];
-    const bk_frame_memory *rows = frames->memory[1U - frames->current];
     const uint32_t count = to->rows_count;
-    const uint32_t text_max = frames->limits.text_max;
-    const uint32_t items_max = frames->limits.pieces.items_max;
-    BK_ASSERT(text_max > 0);
-    BK_ASSERT(items_max > 0);
-    const bool has_text = share_is_good(rows, count, text_max, true, &to->share.text);
-    const bool has_pieces = share_is_good(rows, count, items_max, false, &to->share.pieces);
-    if (has_text && has_pieces) return true;
-    BK_ASSERT(count > 0);
-    const uint32_t pieces = count < items_max ? items_max / count : 1U;
-    if (is_last) to->share.text = count < text_max ? text_max / count : 1U;
-    // Without its letters, nobody knows how many pieces a row wants.
-    if (is_last || (!has_text && pieces < to->share.pieces)) to->share.pieces = pieces;
-    return false;
+    bool is_good = true;
+    bool has_text = true;
+    for (uint32_t part = 0; part < BK_FRAME_PARTS; part += 1) {
+        const share_ask ask = {.rows = frames->memory[1U - frames->current],
+            .count = count,
+            .room = share_room(frames, (bk_frame_part)part),
+            .part = (bk_frame_part)part};
+        uint32_t *share = &to->share.most[part];
+        if (ask.room == 0) continue; // Of decorations that the app does not have.
+        const bool is_part_good = share_is_good(&ask, share);
+        is_good = is_good && is_part_good;
+        if (part == BK_FRAME_TEXT) has_text = is_part_good;
+        const uint32_t equal = count > 0 && count < ask.room ? ask.room / count : 1U;
+        // Without its letters, nobody knows how much of the rest a row wants.
+        const bool is_blind = part != BK_FRAME_TEXT && !has_text && equal < *share;
+        if (is_blind || (is_last && !is_good)) *share = equal;
+    }
+    BK_ASSERT(is_good || count > 0);
+    return is_good;
+}
+
+// What is before the screen, for the rows that do not fit: whole halves of a screen, and at least
+// one of them stays.
+static uint32_t left_of(const bk_scroll *scroll) {
+    const uint32_t half = scroll->options.width / 2U;
+    const uint32_t left = bk_scroll_left(scroll);
+    if (half == 0 || left < 2U * half) return 0;
+    const uint32_t halves = (left / half) - 1U;
+    BK_ASSERT(halves > 0);
+    BK_ASSERT(halves * half <= left);
+    return halves * half;
 }
 
 // Finding a cursor may count a part of a long line that was a guess, and then the rows that are
@@ -1271,7 +1384,9 @@ static bool frame_make_settled(bk_frames *frames, const bk_frame_source *source,
     bk_bracket_seen_forget(&frames->brackets);
     bool is_settled = false;
     bool is_whole = true;
-    frames->frames[1U - frames->current].share = frames->frames[frames->current].share;
+    bk_frame *to = &frames->frames[1U - frames->current];
+    to->share = frames->frames[frames->current].share;
+    to->share.left = left_of(source->scroll);
     for (uint32_t turn = 0; turn < TURNS_MAX && is_whole && !is_settled; turn += 1) {
         is_whole = frame_make(frames, source, keeps, &is_settled);
         if (!is_whole || turn + 1U == TURNS_MAX) break;

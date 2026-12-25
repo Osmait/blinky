@@ -156,8 +156,20 @@ static bk_mark_range row_text_range(const bk_projection *projection, const bk_vi
     return (bk_mark_range){.start = own->start + first, .end = own->start + last};
 }
 
+// Whether nobody sees it if what is before a byte of the row is not on the screen. What goes before
+// or after its letters takes room, and the margin is always there.
+static bool found_is_before(const bk_row_decoration *found, uint32_t from) {
+    const uint32_t paint_letters = BK_PAINT_TEXT | BK_PAINT_BACK | BK_PAINT_RULER |
+                                   BK_PAINT_MINIMAP;
+    BK_ASSERT(found->range.start <= found->range.end);
+    BK_ASSERT((found->decoration.paint & ~BK_PAINT_ALL) == 0);
+    if (found->range.end >= from) return false;
+    if ((found->decoration.flags & BK_DECORATION_WHOLE_LINE) != 0) return false;
+    return (found->decoration.paint & ~paint_letters) == 0;
+}
+
 uint32_t bk_row_decorations_find(const bk_projection *projection, const bk_view_row *row,
-    const bk_layers *layers, bk_row_decoration *found, uint32_t found_max) {
+    const bk_layers *layers, uint32_t from, bk_row_decoration *found, uint32_t found_max) {
     const bk_projection_line *own = &projection->line;
     BK_ASSERT(own->is_valid);
     BK_ASSERT(own->line == row->line);
@@ -173,7 +185,7 @@ uint32_t bk_row_decorations_find(const bk_projection *projection, const bk_view_
         const bool is_whole = (each.decoration.flags & BK_DECORATION_WHOLE_LINE) != 0;
         const bool is_here = is_whole ? whole_range_of(projection, row, each.range, &one)
                                       : bk_row_range_of(projection, row, each.range, &one);
-        if (!is_here) continue;
+        if (!is_here || found_is_before(&one, from)) continue;
         if (count < found_max) found[count] = one;
         count += 1;
     }

@@ -295,11 +295,20 @@ of the screen no old row is near, and nobody looks for them.
 
 **No row takes the room of the ones below it.** When the letters or the pieces of all the rows do not fit, there is a
 share: the most that one row may have. The rows that want less take what they want, and the others the rest in equal parts.
-So with lines of 15,000 bytes in 60 rows each one has 8,192, and what is lost is at its right end. Each row remembers what
-it wanted, so the share is known when the frame is made, and then the rows are made again, twice at most in the measures
+So with lines of 15,000 bytes in 60 rows each one has 8,192 letters. The row of the main cursor has all of its letters, as a
+person writes there, and the others share the rest. The decorations are shared in the same way. Each row remembers what it
+wanted, so the share is known when the frame is made, and then the rows are made again, twice at most in the measures
 below. It stays for the next frame while everything fits and nobody would have an eighth more with another one, and a
 sixteenth of it is left free, so a key does not change it. A row that was cut by its share is kept as any other one, if the
 share is the same.
+
+**What a row loses is not on the screen.** Of the letters it loses the ones at its right end: a frame has them from the start of
+the row, so without wrapping a row that is not the one of the cursor ends there. Of the pieces and of the decorations it first
+loses the ones that are before the screen. Their letters are there in one piece without colours, and what has a width of
+its own stays, so nothing on the screen moves. That is counted in halves of a screen, so a little scroll to the side
+makes no row again. The row is cut in pieces twice, and only if it does not fit. Going to another half makes the rows that
+do not fit again, as the first time: 8 to 15 ms with 40 rows of 5,000 bytes of JSON, and 28 to 53 with 100 of 9,000. Most of
+it is finding the colours of the lines.
 
 | JSON without wrapping, 60 rows, 24th of December of 2026 | Before | Now |
 | --- | --- | --- |

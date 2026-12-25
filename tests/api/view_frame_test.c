@@ -9,6 +9,7 @@
 #include "text/app.h"
 
 #include <stdalign.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -437,6 +438,96 @@ static void a_wide_row_moves_the_end(void) {
     view_world_close(&self);
 }
 
+#define RIGHT_LINES 6U
+#define RIGHT_BYTES 900U
+#define RIGHT_EACH 7U // Bytes from a mark to the next one.
+
+static bool row_has_mark(const blk_frame *frame, const blk_frame_row *row, uint32_t start) {
+    for (uint32_t index = 0; index < row->decorations_count; index += 1) {
+        const blk_row_decoration *one = &frame->decorations[row->decorations + index];
+        if (one->range.start == start) return one->range.end == start + 2U;
+    }
+    return false;
+}
+
+static bool row_has_look(const blk_frame *frame, const blk_frame_row *row, uint32_t at) {
+    for (uint32_t index = 0; index < row->pieces_count; index += 1) {
+        const blk_row_piece *piece = &frame->pieces[row->pieces + index];
+        if (at < piece->range.start || at >= piece->range.end) continue;
+        return piece->looks_count == 1 && frame->looks[piece->looks] == 5;
+    }
+    return false;
+}
+
+static void right_open(view_world *self, blk_decorations **decorations) {
+    static char text[(RIGHT_LINES * (RIGHT_BYTES + 1U)) + 1U];
+    memset(text, 'x', sizeof(text));
+    for (uint32_t line = 1; line <= RIGHT_LINES; line += 1) {
+        text[((size_t)line * (RIGHT_BYTES + 1U)) - 1U] = '\n';
+    }
+    text[sizeof(text) - 1U] = 0;
+    view_world_open(self, text, NULL);
+    blk_view_destroy(self->view);
+    blk_view_options options = view_world_options(self);
+    options.text_bytes_max = 3000; // Less than a half of what the rows have.
+    TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
+    const blk_allocator allocator = app_allocator(&self->memory);
+    TEST_CHECK(blk_decorations_create(&allocator, self->document, 1000, decorations) == BLK_OK);
+    for (uint32_t line = 0; line < RIGHT_LINES; line += 1) {
+        for (uint32_t at = 0; at + 2U <= RIGHT_BYTES; at += RIGHT_EACH) {
+            const uint64_t start = (line * (RIGHT_BYTES + 1U)) + at;
+            const blk_decoration_options one = {.size = sizeof(one),
+                .start = start,
+                .end = start + 2U,
+                .decoration = {.look = 5, .paint = BLK_PAINT_TEXT}};
+            blk_mark mark;
+            TEST_CHECK(blk_decorations_add(*decorations, &one, &mark) == BLK_OK);
+        }
+    }
+    TEST_CHECK(blk_view_decorations_set(self->view, *decorations) == BLK_OK);
+}
+
+// Every mark on the screen is there, with its look.
+static void right_marks_check(const blk_frame *frame) {
+    const uint32_t left = frame->scroll_left / (uint32_t)WORLD_COLUMN;
+    for (uint32_t each = 0; each < frame->rows_count; each += 1) {
+        const blk_frame_row *row = &frame->rows[each];
+        for (uint32_t at = 0; at + 2U <= row->bytes; at += RIGHT_EACH) {
+            if (at < left || at + 2U > left + 20U) continue;
+            TEST_CHECK(row_has_mark(frame, row, at));
+            TEST_CHECK(row_has_look(frame, row, at));
+        }
+    }
+}
+
+// A person writes at the right of a line, and each row has room for less letters than that. The
+// row of the main cursor has all of its own, and its marks are the ones on the screen (#223).
+static void a_cursor_at_the_right_is_seen(void) {
+    view_world self;
+    blk_decorations *decorations = NULL;
+    right_open(&self, &decorations);
+    for (uint32_t step = 0; step < 4U * 21U; step += 1) {
+        const uint32_t line = step / 21U;
+        const uint32_t column = step % 21U * 45U;
+        const uint64_t place = (line * (RIGHT_BYTES + 1U)) + column;
+        view_world_cursor(&self, place);
+        TEST_CHECK(blk_view_reveal(self.view, place, place, BLK_REVEAL_NEAREST, 0) == BLK_OK);
+        blk_frame frame = {.size = sizeof(frame)};
+        TEST_CHECK(blk_view_frame(self.view, &frame) == BLK_OK);
+        TEST_CHECK(frame.left_out > 0);
+        TEST_CHECK(frame.cursors_count == 1);
+        TEST_CHECK(frame.cursors[0].at == column);
+        const blk_frame_row *row = &frame.rows[frame.cursors[0].row];
+        TEST_CHECK(row->line == line);
+        TEST_CHECK(row->bytes == RIGHT_BYTES);
+        TEST_CHECK((row->flags & BLK_FRAME_ROW_IS_CUT) == 0);
+        right_marks_check(&frame);
+    }
+    TEST_CHECK(blk_view_decorations_set(self.view, NULL) == BLK_OK);
+    blk_decorations_destroy(decorations);
+    view_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_is_painted),
@@ -452,6 +543,7 @@ int main(void) {
         TEST_CASE(what_is_around_the_text),
         TEST_CASE(the_widest_row),
         TEST_CASE(a_row_that_is_cut),
+        TEST_CASE(a_cursor_at_the_right_is_seen),
         TEST_CASE(a_wide_row_moves_the_end),
         TEST_CASE(what_marks_the_text),
     };
