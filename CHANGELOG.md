@@ -85,6 +85,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   `j` went inside, and `dd` deleted the first line of a function and left the rest.
 - In Vim, `it` and `at` need room only for the tags that are open, and not 17 times the size of the text. They were refused
   over 15 MB, or over 987 KB with a `work_bytes_max` of 16 MiB.
+- In Vim, the count is not lost in `3o<Esc>`, nor in `3I` and `3A` over an area, nor before `v`, `V` and CTRL-V: `3Vd`
+  deletes three lines, and after an area `1v` and `2V` select one or two times its size. `.` counts the letters of an
+  area in columns, and not in bytes.
 - In Vim, `}`, `{`, `]]`, `[[`, `vip`, `)` and `(` take from 5 to 13 times less in a long text where nothing stops them.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,

@@ -5,41 +5,16 @@
 
 #include "vim/ex.h"
 #include "vim/letters.h"
-#include "vim/lines.h"
 #include "vim/notation.h"
 #include "vim/registers.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
+#include "vim/visual.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-/// An area as large as the one of the change, from the cursor on.
-static void repeat_select(bk_vim_window *window) {
-    const bk_vim_repeat *repeat = &window->vim->repeat;
-    const bk_vim_place from = bk_vim_place_of(window, window->cursor);
-    const uint32_t last = bk_vim_row_last(window);
-    BK_ASSERT(bk_vim_is_visual(repeat->visual));
-    BK_ASSERT(from.row <= last);
-    const uint32_t row = repeat->rows < last - from.row ? from.row + repeat->rows : last;
-    uint32_t column = from.column;
-    if (repeat->visual == BK_VIM_VISUAL) {
-        column = repeat->rows == 0 ? from.column + repeat->columns : repeat->columns;
-    } else if (repeat->visual == BK_VIM_VISUAL_BLOCK) {
-        const uint32_t before = bk_vim_columns_at(window, from);
-        column = bk_vim_column_byte(window, row, before + repeat->columns, true);
-    }
-    window->anchor = window->cursor;
-    window->cursor = bk_vim_byte_of(window, bk_vim_in_line(window, (bk_vim_place){row, column}));
-    window->mode = repeat->visual;
-    window->block_to_end = repeat->to_end;
-    if (repeat->to_end) {
-        window->want = BK_VIM_COLUMN_MAX;
-        window->wants_again = false;
-    }
-}
 
 static void repeat_number(bk_vim_keys *keys, uint32_t number) {
     BK_ASSERT(number > 0);
@@ -66,7 +41,7 @@ bool bk_vim_repeat_again(bk_vim_window *window, uint32_t count) {
     // Over an area it is the change of before, whatever the count is.
     const bool is_area = repeat->visual != BK_VIM_NORMAL;
     const uint32_t times = count > 0 && !is_area ? count : repeat->times;
-    if (is_area) repeat_select(window);
+    if (is_area) bk_vim_visual_select(window, repeat, 1);
     if (times > 0) repeat_number(&keys, times);
     for (uint32_t index = 0; index < repeat->count; index += 1) {
         bk_vim_keys_add(&keys, repeat->keys[index]);

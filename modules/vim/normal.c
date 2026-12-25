@@ -456,14 +456,14 @@ static normal_done normal_command(bk_vim_window *window, uint32_t key) {
         is_done = bk_vim_undo(window, count, true);
         break;
     case 'v':
-        bk_vim_visual_open(window, BK_VIM_VISUAL);
+        bk_vim_visual_start(window, BK_VIM_VISUAL, typed);
         break;
     case 'V':
-        bk_vim_visual_open(window, BK_VIM_VISUAL_LINE);
+        bk_vim_visual_start(window, BK_VIM_VISUAL_LINE, typed);
         break;
     case BK_VIM_CTRL('v'):
     case BK_VIM_CTRL('q'):
-        bk_vim_visual_open(window, BK_VIM_VISUAL_BLOCK);
+        bk_vim_visual_start(window, BK_VIM_VISUAL_BLOCK, typed);
         break;
     case BK_VIM_CTRL('o'):
         is_done = bk_vim_jump_go(window, count, true);

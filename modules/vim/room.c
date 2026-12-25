@@ -39,6 +39,7 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
     room->recorded_last = vim->recorded_last;
     room->repeat = vim->repeat;
     room->repeat_next = vim->repeat_next;
+    room->area = vim->area;
     room->is_repeat_recording = vim->is_repeat_recording;
     room->clipboard_is_fresh = vim->clipboard_is_fresh;
     room->block_window = vim->block_window;
@@ -79,6 +80,7 @@ static void room_restore(bk_vim_window *window) {
     vim->recorded_last = room->recorded_last;
     vim->repeat = room->repeat;
     vim->repeat_next = room->repeat_next;
+    vim->area = room->area;
     vim->is_repeat_recording = room->is_repeat_recording;
     vim->clipboard_is_fresh = room->clipboard_is_fresh;
     vim->block_window = room->block_window;

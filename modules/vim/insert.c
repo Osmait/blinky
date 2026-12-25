@@ -149,13 +149,12 @@ static bool insert_repeat_step(bk_vim_window *window, bk_vim_frame *frame) {
 /// The keys of the insert, to type them again for its count. False if it does not have to.
 static bool insert_repeat_open(bk_vim_window *window, bk_vim_frame *frame) {
     bk_vim_insert *insert = &window->insert;
-    const bool is_block = insert->kind == BK_VIM_INSERT_BLOCK ||
-                          insert->kind == BK_VIM_INSERT_BLOCK_END ||
-                          insert->kind == BK_VIM_INSERT_BLOCK_CHANGE;
     const uint32_t count = insert->count;
+    // Without a key, `o` and `O` still open their lines.
+    const bool opens = insert->kind == BK_VIM_INSERT_BELOW || insert->kind == BK_VIM_INSERT_ABOVE;
     BK_ASSERT(!insert->is_repeating);
     insert->count = 1;
-    if (count <= 1 || insert->raw.size == 0 || is_block || insert->is_raw_full) return false;
+    if (count <= 1 || (insert->raw.size == 0 && !opens) || insert->is_raw_full) return false;
     bk_vim_keys keys = bk_vim_keys_open(&window->vim->scratch);
     bk_vim_raw_read(bk_vim_kept_text(&insert->raw), &keys);
     *frame = (bk_vim_frame){.kind = BK_VIM_FRAME_REPEAT,

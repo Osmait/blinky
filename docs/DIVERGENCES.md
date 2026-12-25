@@ -155,6 +155,7 @@ exception. These are the ones of the 572 of `parity/recorded/vim-codemirror.tsv`
 | `block-insert-live` | `<C-v>2jllIhello` | Only the first line has the text until `<Esc>` | All the lines have it while it is typed | The other lines are cursors that are seen. After `<Esc>` the text is the same |
 | `repeat-visual-mode` | `<C-v>jR0<Esc>2j.` | 0.13 repeats `R`, `S`, `C`, `D` and `X` with the mode that the area had | They are repeated by lines | Neovim 0.12.5 does it by lines, and the same keys are a case of `vim.tsv` that passes |
 | `repeat-arrows` | `Oxyz<BS><Down><Esc>.` | 0.13 repeats the arrows of an insert too | `.` has what was typed after the last arrow | It is what 0.12.5 does, as the cases of `vim.tsv` with an arrow say |
+| `repeat-columns` | `vl~j0.` with a tab in the area | 0.13 counts the letters of the area | `.` counts its columns, as `1v` does | It is what Vim 9.2 does, and Neovim itself for `1v` |
 
 What nobody has recorded, and is not as Vim either:
 

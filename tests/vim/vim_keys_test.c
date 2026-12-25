@@ -379,6 +379,154 @@ static void a_motion_of_letters_may_end_with_the_text(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The count of an insert over an area, and of one where nothing is typed.
+static void an_insert_has_its_count_without_a_key_too(void) {
+    static const typed_case cases[] = {
+        {"ab\ncd", "3o<Esc>", "ab\n\n\n\ncd", 5},
+        {"ab\ncd", "3O<Esc>", "\n\n\nab\ncd", 2},
+        {"ab\ncd", "3o<Esc>j.", "ab\n\n\n\ncd\n\n\n", 11},
+        {"ab\ncd", "3o<Esc>2.", "ab\n\n\n\n\n\ncd", 7},
+        {"ab\ncd", "3o<Esc>u", "ab\ncd", 0},
+        {"ab\ncd", "2ox<Esc>", "ab\nx\nx\ncd", 5},
+        {"ab\ncd", "j3o<Esc>", "ab\ncd\n\n\n", 8},
+        {"ab\ncd", "3o<CR><Esc>", "ab\n\n\n\n\n\n\ncd", 8},
+        {"abc def ghi", "viwcx<Esc>w1vd", "x  ghi", 2},
+        {"abc\nabc\nabc", "<C-v>j3I-<Esc>", "---abc\n---abc\nabc", 0},
+        {"abc\nabc\nabc", "<C-v>j$3A-<Esc>", "abc---\nabc---\nabc", 0},
+        {"abc\nabc\nabc", "<C-v>j3A-<Esc>", "a---bc\na---bc\nabc", 0},
+        {"abc\nabc\nabc", "<C-v>jl3cx<Esc>", "xc\nxc\nabc", 0},
+        {"abc\nabc\nabc", "<C-v>jl3sx<Esc>", "xc\nxc\nabc", 0},
+        {"abc\nabc\nabc", "<C-v>j3I-<Esc>jj.", "---abc\n---abc\n---abc", 14},
+        {"abc\nabc\nabc", "<C-v>j2Iab<Esc>u", "abc\nabc\nabc", 0},
+        {"abc\nabc\nabc", "V3I-<Esc>", "---abc\nabc\nabc", 2},
+        {"abc\nabc\nabc", "V3A-<Esc>", "---abc\nabc\nabc", 2},
+        {"abc\nabc\nabc", "Vj2I-<Esc>", "--abc\nabc\nabc", 1},
+        {"abc\nabc\nabc", "<C-v>j$2A-<Esc>G.", "abc--\nabc--\nabc--", 12},
+        {"abc def", "v3I-<Esc>", "---abc def", 2},
+        {"abc def", "v3A-<Esc>", "---abc def", 2},
+        {"abc def", "ve3A-<Esc>", "abc--- def", 5},
+        {"abc def", "v3cx<Esc>", "xbc def", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// Without an area before, a count is of letters or of lines.
+static void a_count_makes_an_area_as_large(void) {
+    static const typed_case cases[] = {
+        {"a\nb\nc\nd\ne", "3Vd", "d\ne", 0},
+        {"a\nb\nc\nd\ne", "9Vd", "", 0},
+        {"a\nb\nc\nd\ne", "j3Vd", "a\ne", 2},
+        {"a\nb\nc\nd\ne", "3Vjd", "e", 0},
+        {"a\nb\nc\nd\ne", "3Vd.", "", 0},
+        {"a\nb\nc\nd\ne", "2V>", "\ta\n\tb\nc\nd\ne", 0},
+        {"abcdef", "3vd", "def", 0},
+        {"abcdef", "l3vd", "aef", 1},
+        {"abcdef", "9vd", "", 0},
+        {"abcdef", "$3vd", "abcde", 4},
+        {"abcdef", "3v<Esc>x", "abdef", 2},
+        {"abcdef", "3vd.", "", 0},
+        {"abcdef", "3vlyx", "bcdef", 0},
+        {"abcdef", "3v$d", "", 0},
+        {"abcdef", "1vd", "bcdef", 0},
+        {"abcdef\nabcdef\nabcdef", "3<C-v>jd", "def\ndef\nabcdef", 0},
+        {"abcdef\nabcdef\nabcdef", "l3<C-v>jd", "aef\naef\nabcdef", 1},
+        {"abcdef\nabcdef\nabcdef", "9<C-v>d", "\nabcdef\nabcdef", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// After an area, the count says how many times its size, in the mode that it had.
+static void a_count_makes_the_last_area_again(void) {
+    static const typed_case cases[] = {
+        {"a\nb\nc\nd\ne", "2Vd1Vd", "e", 0},
+        {"a\nb\nc\nd\ne", "2Vd2Vd", "", 0},
+        {"a\nb\nc\nd\ne", "Vd3Vd", "e", 0},
+        {"a\nb\nc\nd\ne", "Vyjj2Vd", "a\nb\ne", 4},
+        {"a\nb\nc\nd\ne", "VjyG1Vd", "a\nb\nc\nd", 6},
+        {"a\nb\nc\nd\ne", "Vjy3Vd", "", 0},
+        {"abcdef", "3vd2vd", "", 0},
+        {"abcdef", "v$ygg01vd", "", 0},
+        {"abcdef", "v$ylll1vd", "abc", 2},
+        {"abcdef", "3vd1vd", "", 0},
+        {"abcdef", "2vy2vrx", "xxxxef", 0},
+        {"abcdef", "2vy2v~", "ABCDef", 0},
+        {"abc def ghi", "viwyw1vd", "abc  ghi", 4},
+        {"abc def ghi", "viwyw2vd", "abc i", 4},
+        {"abc def ghi", "viwyww1vd", "abc def ", 7},
+        {"abc def ghi", "viwyw1Vd", "abc  ghi", 4},
+        {"abc def ghi", "viwyw1<C-v>d", "abc  ghi", 4},
+        {"abc def ghi", "viw<Esc>w3vd", "abc  ghi", 4},
+        {"abc def ghi", "viw~w1vd", "ABC  ghi", 4},
+        {"abc def ghi", "3vyw1v<Esc>x", "abc de ghi", 6},
+        {"abcdef\nabcdef\nabcdef", "<C-v>jlyll1<C-v>d", "abef\nabef\nabcdef", 2},
+        {"abcdef\nabcdef\nabcdef", "<C-v>jlyll2<C-v>d", "ab\nab\nab", 1},
+        {"abcdef\nabcdef\nabcdef", "<C-v>lly1<C-v>d", "def\nabcdef\nabcdef", 0},
+        {"abcdef\nabcdef\nabcdef", "<C-v>j$yl1vd", "a\na\nabcdef", 0},
+        {"abcdef\nabcdef\nabcdef", "<C-v>jlylj1vd", "abcdef\nadef\nadef", 8},
+        {"abcdef\nabcdef\nabcdef", "vjlyl1vd", "acdef\nabcdef", 1},
+        {"abcdef\nabcdef\nabcdef", "vjlyj1vd", "abcdef\ncdef", 7},
+        {"abcdef\nabcdef\nabcdef", "vjly1vd", "cdef\nabcdef", 0},
+        {"abcdef\nabcdef\nabcdef", "vjy2vd", "bcdef", 0},
+        {"abcdef\nabcdef\nabcdef", "vjlyl2vd", "acdef", 1},
+        {"abcdef\nabcdef\nabcdef", "<C-v>jly2<C-v>d", "ef\nef\nef", 0},
+        {"abcdef\nabcdef\nabcdef", "Vy1<C-v>d", "abcdef\nabcdef", 0},
+        {"abcdef\nabcdef\nabcdef", "<C-v>lyj1Vd", "abcdef\ncdef\nabcdef", 7},
+        {"abcdef\nabcdef\nabcdef", "<C-v>jllylj3vd", "abcdef\na\na", 7},
+        {"a\nb\nc\nd\ne\nf\ng", "Vjyjj2Vd", "a\nb\ng", 4},
+        {"a\nb\nc\nd\ne\nf\ng", "Vjyjj1Vd", "a\nb\ne\nf\ng", 4},
+        {"a\nb\nc\nd\ne\nf\ng", "Vjyjj3Vd", "a\nb", 2},
+        {"a\nb\nc\nd\ne\nf\ng", "Vjy5j2Vd", "a\nb\nc\nd\ne", 8},
+        {"a\nb\nc\nd\ne\nf\ng", "Vjy2V<Esc>x", "a\nb\nc\n\ne\nf\ng", 6},
+        {"a\nb\nc\nd\ne\nf\ng", "Vjd2Vd", "g", 0},
+        {"a\nb\nc\nd\ne\nf\ng", "Vj>jj1V>", "\ta\n\tb\n\tc\n\td\ne\nf\ng", 6},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// A tab counts as wide as it is, and `$` goes to the end of each line.
+static void the_size_of_an_area_is_in_columns(void) {
+    static const typed_case cases[] = {
+        {"éé abcd\nab éécd", "vld", " abcd\nab éécd", 0},
+        {"éé abcd\nab éécd", "vldj.", " abcd\n éécd", 6},
+        {"éé abcd\nab éécd", "vlrxj0.", "xx abcd\nxx éécd", 8},
+        {"éé abcd\nab éécd", "vlrxjw.", "xx abcd\nab xxcd", 11},
+        {"éé abcd\nab éécd", "jvlrxgg0.", "xx abcd\nxx éécd", 0},
+        {"éé abcd\nab éécd", "jvlrxggw.", "éé xxcd\nxx éécd", 5},
+        {"éé abcd\nab éécd", "v$dj.", "", 0},
+        {"éé abcd\nab éécd", "v$rxj.", "xxxxxxx\nxxxxxxx", 8},
+        {"éé abcd\nab éécd", "vj0lrxj.", "xxxxxxx\nxx éécd", 8},
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "vlrxj0.", "xxb\tc\nxxxxxxxxijklmnopqrstuvwxyz", 6},
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "v2lrxj0.", "xxx\tc\nxxxxxxxxxjklmnopqrstuvwxyz",
+            6},
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "jv8lrxk0.", "xxx\tc\nxxxxxxxxxjklmnopqrstuvwxyz",
+            0},
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "vly1vrx", "xxb\tc\nabcdefghijklmnopqrstuvwxyz", 0},
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "vlyj01vrx", "a\tb\tc\nxxxxxxxxijklmnopqrstuvwxyz",
+            6},
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "v2ly1vrx", "xxx\tc\nabcdefghijklmnopqrstuvwxyz",
+            0},
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "jv8lygg01vrx",
+            "xxx\tc\nabcdefghijklmnopqrstuvwxyz", 0},
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "<C-v>lrxj0.",
+            "xxxxxxxxb\tc\nxxxxxxxxijklmnopqrstuvwxyz", 12},
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "l<C-v>lrxj0.",
+            "axxxxxxxx\tc\nxxxxxxxxijklmnopqrstuvwxyz", 12},
+        {"one two\nthree four\nfive", "v$yj01vd", "one two\nfive", 8},
+        {"one two\nthree four\nfive", "v$yjw1vd", "one two\nthree five", 14},
+        {"one two\nthree four\nfive", "vj$yj01vd", "one two\n", 8},
+        {"one two\nthree four\nfive", "V$yj1Vd", "one two\nfive", 11},
+        {"one two\nthree four\nfive", "V$yj1V<Esc>x", "one two\nthree fou\nfive", 16},
+        {"one two\nthree four\nfive", "v$dj0.", "three four\n", 11},
+        {"one two\nthree four\nfive", "vj$d.", "", 0},
+        {"one two\nthree four\nfive", "v$~jw.", "ONE TWO\nthree FOUR\nfive", 14},
+        {"one two\nthree four\nfive", "<C-v>j$rxjw.", "xxxxxxx\nxxxxxxxxxx\nxxxx", 19},
+        {"one two\nthree four\nfive", "<C-v>$yj1<C-v>jd", "one two\n\n", 8},
+        {"one two\nthree four\nfive", "v$y2vd", "three four\nfive", 0},
+        {"a\tb\nabcdefghijk\nabcdefghijk", "2lvhjd", "a\tcdefghijk\nabcdefghijk", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -389,6 +537,9 @@ int main(void) {
         TEST_CASE(a_mark_goes_down_with_its_line),
         TEST_CASE(an_area_that_was_replaced_is_selected_again),
         TEST_CASE(a_motion_may_be_made_of_letters),
-        TEST_CASE(a_motion_of_letters_may_end_with_the_text)};
+        TEST_CASE(a_motion_of_letters_may_end_with_the_text),
+        TEST_CASE(an_insert_has_its_count_without_a_key_too),
+        TEST_CASE(a_count_makes_an_area_as_large), TEST_CASE(a_count_makes_the_last_area_again),
+        TEST_CASE(the_size_of_an_area_is_in_columns)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

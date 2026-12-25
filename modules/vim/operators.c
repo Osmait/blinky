@@ -27,9 +27,10 @@ uint32_t bk_vim_want(bk_vim_window *window) {
     uint32_t first = 0;
     uint32_t last = 0;
     bk_vim_letter_edges(window, at, &first, &last);
-    // On a tab, the cursor is on its last column.
+    // On a tab, the cursor is on its last column, but not where a text or an area goes on from it.
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-    const uint32_t column = inserts ? first : last;
+    const bool is_before = bk_vim_is_visual(window->mode) && window->cursor < window->anchor;
+    const uint32_t column = inserts || is_before ? first : last;
     window->want = column;
     window->wants_again = false;
     BK_ASSERT(window->want != BK_VIM_COLUMN_MAX);

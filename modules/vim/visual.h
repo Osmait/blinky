@@ -8,6 +8,13 @@
 
 void bk_vim_visual_open(bk_vim_window *window, bk_vim_mode mode);
 
+/// `v`, `V` and CTRL-V with their count, or zero: so many letters or lines, or so many times the
+/// size of the last area that an operator had.
+void bk_vim_visual_start(bk_vim_window *window, bk_vim_mode mode, uint32_t count);
+
+/// An area of a size from the cursor on.
+void bk_vim_visual_select(bk_vim_window *window, const bk_vim_repeat *size, uint32_t times);
+
 /// Goes back to Normal mode, and remembers the area for `gv`.
 void bk_vim_visual_close(bk_vim_window *window);
 

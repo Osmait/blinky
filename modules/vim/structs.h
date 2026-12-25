@@ -537,9 +537,9 @@ typedef struct bk_vim_repeat {
     uint32_t reg;
     uint32_t times;
     bk_vim_mode visual; // Normal if it was not over an area.
-    uint32_t rows;
-    uint32_t columns;
-    bool to_end;
+    uint32_t rows;      // Of the area, after the first one.
+    uint32_t columns;   // After the first one, or the last one if it has some rows of letters.
+    bool to_end;        // The columns are up to the end of each line.
     bool is_full;
 } bk_vim_repeat;
 
@@ -696,6 +696,7 @@ typedef struct bk_vim_room {
     uint32_t recorded_last;
     bk_vim_repeat repeat;
     bk_vim_repeat repeat_next;
+    bk_vim_repeat area;
     uint32_t block_window;
     bk_vim_lack lack;
     bool has_key;
@@ -756,6 +757,7 @@ struct blk_vim {
     uint32_t macro_last;
     bk_vim_repeat repeat;
     bk_vim_repeat repeat_next;
+    bk_vim_repeat area; // How large the last area of an operator was, for `1v`. It has no keys.
     bool is_repeat_recording;
     uint32_t find_command; // `f`, `t`, `F` or `T`, and its letter.
     uint32_t find_letter;
