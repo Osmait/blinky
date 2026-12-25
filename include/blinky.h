@@ -3090,6 +3090,11 @@ void blk_next_edit_destroy(blk_next_edit *next_edit);
 
 // In the place of the one that there was. NULL only clears it. BLK_NOTHING_TO_DO if it changes
 // nothing, and BLK_LIMIT_REACHED if it does not fit. In both cases there is none.
+//
+// It compares what goes out with what comes in, all of it in this call, and who types waits for
+// it: 4 ms for 20 lines where every one changes, 22 for 50 and 46 for 100. It stops after 17
+// million steps, so never more than some 90 ms, measured in one computer of 2026. A source that
+// suggests more than that is better cut in several edits.
 blk_result blk_next_edit_set(blk_next_edit *next_edit, const blk_suggestion *edit);
 
 typedef struct blk_next_edit_state {
