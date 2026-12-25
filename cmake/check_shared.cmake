@@ -21,7 +21,7 @@ foreach(line IN LISTS lines)
   endif()
   list(APPEND shown "${name}")
 endforeach()
-foreach(header IN ITEMS include/blinky.h include/blinky_lsp.h
+foreach(header IN ITEMS include/blinky.h include/blinky_large.h include/blinky_lsp.h
     include/blinky_together.h include/blinky_vim.h
     grammars/blinky_grammars.h)
   file(READ "${CMAKE_CURRENT_LIST_DIR}/../${header}" text)

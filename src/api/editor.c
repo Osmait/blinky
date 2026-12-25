@@ -1120,6 +1120,11 @@ blk_result blk_editor_do(
     if (known != BLK_OK) return known;
     known = editor_answer_check(answer);
     if (known != BLK_OK) return known;
+    const bool is_undo = own.kind == BLK_DO_UNDO || own.kind == BLK_DO_REDO;
+    if (is_undo && self->editor.document->refuses_undo) {
+        const bk_done nothing = {.result = BK_NOTHING_TO_DO};
+        return editor_answer_give(self, content_of(self), &nothing, answer);
+    }
     bk_spot spot = {.line = {0}, .column = 0};
     const bk_reader reader = bk_document_reader(self->editor.document);
     if (!spot_of(&reader, own.place, &spot)) return BLK_INVALID;

@@ -541,6 +541,11 @@ uint64_t blk_layout_json(char *buffer, uint64_t buffer_bytes);
 extern "C" {
 #endif
 
+// For the `flags` of `blk_document_options`: undo and redo do nothing, here and in its editors, as
+// if there were none. The app has an undo of its own, because the places of this one say nothing to
+// it: the document of `blinky_large.h` is only a part of a file, and not always the same one.
+#define BLK_DOCUMENT_REFUSES_UNDO 2U
+
 // Whether a command would fit now, for who can still wait: the text does not change. After BLK_OK
 // the same command is done, and so are `more_edits` after it that add `more_bytes` in all: 65,535
 // at most, and less than 1 GiB. If not, `answer` is as the one of the command. One that changes

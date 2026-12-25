@@ -37,6 +37,9 @@ static const sample samples_of_files[] = {
     {NULL, "modules/vim/a.c",
         "#include \"base/arena.h\"\n#include \"blinky.h\"\n#include \"blinky_vim.h\"\n"
         "#include \"vim/lines.h\"\n"},
+    {NULL, "modules/large/a.c",
+        "#include \"base/arena.h\"\n#include \"blinky_large.h\"\n#include \"large/pages.h\"\n"},
+    {"layer_include", "modules/large/a.c", "#include \"text/source.h\"\n"},
     {"layer_include", "modules/vim/a.c", "#include \"rules/pattern.h\"\n"},
     {"layer_include", "modules/vim/a.c", "#include \"lsp/json.h\"\n"},
     {NULL, "modules/together/a.c",

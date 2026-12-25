@@ -181,6 +181,7 @@ bk_result bk_document_create(const bk_document_options *options, bk_document **c
     bk_memory_zero(document, sizeof(*document));
     document->allocator = options->allocator;
     document->limits = *limits;
+    document->refuses_undo = options->refuses_undo;
     document->root = BK_TREE_NONE;
     document->dying.root = BK_TREE_NONE;
     document->version_held = UINT64_MAX;

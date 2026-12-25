@@ -363,7 +363,7 @@ static void what_is_not_known_is_refused(void) {
     options.size -= 4;
     TEST_CHECK(blk_document_create(&options, &document) == BLK_INVALID);
     options.size = sizeof(options);
-    options.flags = 2;
+    options.flags = 4;
     TEST_CHECK(blk_document_create(&options, &document) == BLK_UNSUPPORTED);
     options.flags = 0;
     options.text = letters("a\xFF");
@@ -479,6 +479,42 @@ static void changes_come_in_parts(void) {
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
+// Its undo is of who owns it, as with a window over a large file.
+static void a_document_that_refuses_undo(void) {
+    app_memory memory = {.allocations = 0};
+    const blk_document_options options = {.size = sizeof(options),
+        .flags = BLK_DOCUMENT_REFUSES_UNDO,
+        .allocator = app_allocator(&memory),
+        .text_bytes_max = 4096};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    const blk_editor_options editor_options = {
+        .size = sizeof(editor_options), .allocator = options.allocator, .document = document};
+    blk_editor *editor = NULL;
+    TEST_CHECK(blk_editor_create(&editor_options, &editor) == BLK_OK);
+    TEST_CHECK(document_write(document, 0, 0, "one", NULL) == BLK_OK);
+    const blk_editor_command types = {
+        .size = sizeof(types), .kind = BLK_DO_TYPE, .text = letters("x"), .text_bytes = 1};
+    TEST_CHECK(blk_editor_do(editor, &types, NULL) == BLK_OK);
+    const uint32_t kinds[] = {BLK_DO_UNDO, BLK_DO_REDO};
+    for (uint32_t is_redo = 0; is_redo < 2; is_redo += 1) {
+        const blk_editor_command command = {.size = sizeof(command), .kind = kinds[is_redo]};
+        blk_editor_answer answer = {.size = sizeof(answer)};
+        TEST_CHECK(blk_editor_do(editor, &command, &answer) == BLK_NOTHING_TO_DO);
+        uint32_t tag = 0;
+        TEST_CHECK(blk_document_undo_tag(document, is_redo, &tag) == BLK_NOTHING_TO_DO);
+        TEST_CHECK(blk_document_undo_room(document, is_redo, NULL) == BLK_NOTHING_TO_DO);
+    }
+    TEST_CHECK(blk_document_undo(document, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_document_redo(document, NULL) == BLK_NOTHING_TO_DO);
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(document, &info) == BLK_OK);
+    TEST_CHECK(info.can_undo == 0 && info.can_redo == 0);
+    TEST_CHECK(blk_text_end(blk_document_text(document)).byte == 4);
+    blk_editor_destroy(editor);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
@@ -488,6 +524,7 @@ int main(void) {
         TEST_CASE(a_full_document_says_how_much_to_reserve),
         TEST_CASE(a_command_in_a_full_document_ends_well),
         TEST_CASE(undo_without_room_for_redo),
+        TEST_CASE(a_document_that_refuses_undo),
         TEST_CASE(a_full_step_refuses_another_line_ending),
         TEST_CASE(it_says_if_an_edit_would_fit),
         TEST_CASE(what_each_edit_of_the_limit_takes),
