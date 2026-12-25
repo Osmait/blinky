@@ -151,6 +151,91 @@ static void follow_lost(bk_vim_window *window, uint32_t cursor) {
     BK_ASSERT(window->insert.replaced_count == 0);
 }
 
+/// A change of the app, for the lines of a `:g`.
+typedef struct follow_lines {
+    uint64_t start;
+    uint64_t end;
+    int64_t more;       // How many bytes there are more after it.
+    bool starts_line;   // Where it starts, a line does.
+    bool has_break;     // It left whole lines, so what comes after it starts a line.
+    bool has_less_rows; // The line where it starts goes away with it.
+} follow_lines;
+
+static follow_lines follow_lines_of(const bk_vim_window *window, uint32_t index) {
+    const blk_document *document = window->buffer->document;
+    blk_change change = {0};
+    (void)blk_document_changes_from(document, index, &change, 1);
+    BK_ASSERT(change.start.byte <= change.end_old.byte);
+    BK_ASSERT(change.start.byte <= change.end_new.byte);
+    const uint32_t start = follow_place(document, index + 1U, (uint32_t)change.start.byte, false);
+    const uint32_t end = follow_place(document, index + 1U, (uint32_t)change.end_new.byte, false);
+    const uint64_t rows_old = change.end_old.line - change.start.line;
+    const uint64_t rows_new = change.end_new.line - change.start.line;
+    return (follow_lines){.start = change.start.byte,
+        .end = change.end_old.byte,
+        .more = (int64_t)change.end_new.byte - (int64_t)change.end_old.byte,
+        .starts_line = bk_vim_place_of(window, start).column == 0,
+        .has_break = end > start && bk_vim_place_of(window, end).column == 0,
+        .has_less_rows = rows_old > rows_new};
+}
+
+/// Where a line is after a change, or BK_VIM_NOWHERE if it went away, or into the one before.
+static uint32_t follow_line(const follow_lines *change, uint32_t line) {
+    BK_ASSERT(change->start <= change->end);
+    BK_ASSERT(line < BK_VIM_NOWHERE);
+    if (line < change->start) return line;
+    if (line > change->end) return (uint32_t)((int64_t)line + change->more);
+    if (line == change->start) {
+        if (change->end > change->start) return change->has_less_rows ? BK_VIM_NOWHERE : line;
+        return change->has_break ? (uint32_t)((int64_t)line + change->more) : line;
+    }
+    if (line < change->end) return BK_VIM_NOWHERE;
+    if (!change->has_break && !change->starts_line) return BK_VIM_NOWHERE;
+    return (uint32_t)((int64_t)line + change->more);
+}
+
+/// The lines that a `:g` or a `:normal` still has to go to, after the app changed the text while it
+/// waited for an answer.
+static void follow_frame(const bk_vim_window *window, bk_vim_frame *frame) {
+    const uint32_t count = blk_document_changes(window->buffer->document, NULL, 0);
+    BK_ASSERT(frame->lines != NULL);
+    BK_ASSERT(frame->line_at <= frame->lines_count);
+    for (uint32_t index = 0; index < count && frame->line_at < frame->lines_count; index += 1) {
+        const follow_lines change = follow_lines_of(window, index);
+        const int64_t next = (int64_t)frame->lines[frame->line_at] + frame->moved;
+        if ((int64_t)change.end < next) { // The most usual: it is one sum for all.
+            frame->moved += change.more;
+            continue;
+        }
+        uint32_t kept = frame->line_at;
+        for (uint32_t line = frame->line_at; line < frame->lines_count; line += 1) {
+            const uint32_t place = (uint32_t)((int64_t)frame->lines[line] + frame->moved);
+            const uint32_t moved = follow_line(&change, place);
+            if (moved == BK_VIM_NOWHERE) continue;
+            frame->lines[kept] = moved;
+            kept += 1;
+        }
+        frame->lines_count = kept;
+        frame->moved = 0;
+    }
+}
+
+/// The commands that go line by line, which wait for something meanwhile.
+static void follow_frames(const bk_vim_window *window, bool knows_all) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        bk_vim_frame *frame = &vim->frames[index];
+        BK_ASSERT(frame->window > 0);
+        if (frame->window != window->id || frame->lines == NULL) continue;
+        if (knows_all) {
+            follow_frame(window, frame);
+        } else {
+            frame->is_lost = true;
+        }
+    }
+}
+
 void bk_vim_follow_others(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(window->buffer != NULL);
@@ -274,8 +359,10 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
             // The editor knows on which side of a text that is written there it is.
             if (inserts && is_shown) window->cursor = (uint32_t)main.cursor;
         } else {
+            is_same = false; // Also with the same numbers, it is another place.
             follow_lost(window, (uint32_t)main.cursor);
         }
+        follow_frames(window, knows_all);
         window->version = version;
     }
     follow_clamp(window);

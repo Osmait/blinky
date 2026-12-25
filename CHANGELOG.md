@@ -384,6 +384,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A click in Insert mode of `blinky_vim` starts another insert, as an arrow key and as in Vim: `u` and `.` are only of what was
   typed after it. Only Escape does the count of `5ix`: a selection of the mouse, `blk_vim_escape` and `blk_vim_command` leave
   one copy. They wrote all of them, and took older steps of undo away if they did not fit.
+- `:g` and `:%normal` go to the right lines if the app changes the text before it answers an action that waits. After more than
+  one edit nobody knows where the lines are, and the command stops with a message.
 
 ## 0.8: language servers
 

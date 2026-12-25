@@ -270,6 +270,17 @@ static bk_vim_progress global_text(bk_vim_window *window, bk_vim_frame *frame) {
     return is_done ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
 }
 
+/// The app changed the text more than once while a line waited for it, and the others may be
+/// anywhere.
+static bk_vim_progress global_lost(bk_vim_window *window, bk_vim_frame *frame) {
+    BK_ASSERT(frame->is_lost);
+    BK_ASSERT(frame->lines != NULL);
+    if (frame->kind == BK_VIM_FRAME_NORMAL && frame->has_started) global_end_line(window);
+    bk_vim_fail(
+        window, BK_VIM_TEXT("The app changed the text, and the command stopped"), (bk_vim_text){0});
+    return BK_VIM_STEP_FAILS;
+}
+
 bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
     bk_vim_window *window = &vim->windows[frame->window - 1U];
     if (frame->kind == BK_VIM_FRAME_LINE) return bk_vim_ex_next(window, frame);
@@ -279,6 +290,7 @@ bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
     BK_ASSERT(frame->line_at <= frame->lines_count);
     const bool has_lines = frame->lines != NULL;
     const bool is_last = has_lines ? frame->line_at == frame->lines_count : frame->has_started;
+    if (frame->is_lost && !is_last) return global_lost(window, frame);
     if (frame->kind == BK_VIM_FRAME_NORMAL) {
         if (frame->has_started) global_end_line(window);
         if (is_last) return BK_VIM_STEP_ENDS;

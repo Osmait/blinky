@@ -382,6 +382,117 @@ static void only_escape_does_the_count(void) {
     vim_world_close(&world);
 }
 
+static void define_note(vim_world *world) {
+    TEST_CHECK(blk_vim_action_define(
+                   world->vim, vim_piece("note"), BLK_VIM_ACTION_WAITS, vim_piece("")) == BLK_OK);
+    TEST_CHECK(blk_vim_map(world->vim, BLK_VIM_MAP_NORMAL, vim_piece("X"),
+                   vim_piece("<Plug>(note)")) == BLK_OK);
+}
+
+static void answer(vim_world *world, uint32_t number) {
+    const blk_vim_reply reply = {.size = sizeof(reply)};
+    TEST_CHECK(blk_vim_answer(world->vim, number, &reply, world->time) == BLK_OK);
+}
+
+static bool is_waiting(vim_world *world) {
+    return (vim_world_state(world).flags & BLK_VIM_STATE_WAITING) != 0;
+}
+
+/// An action of the app changes the text before it answers, and the lines that are left go with it.
+static void a_global_goes_to_its_lines_after_an_edit_of_the_app(void) {
+    static const char *const commands[] = {":g/fn/normal X<CR>", ":1,4normal X<CR>"};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        vim_world world;
+        open_text(&world, "fn a\nfn b\nfn c\nfn d");
+        define_note(&world);
+        TEST_CHECK(vim_world_keys(&world, commands[index]) == BLK_OK);
+        for (uint32_t line = 0; line < 4; line += 1) {
+            const uint32_t number = next_request(&world).request_number;
+            const uint64_t cursor = vim_world_state(&world).cursor;
+            TEST_CHECK(cursor == (uint64_t)line * 13U);
+            vim_world_edit(&world, cursor, cursor, "// note\n");
+            answer(&world, number);
+        }
+        TEST_CHECK(!is_waiting(&world));
+        vim_world_check(&world, "// note\nfn a\n// note\nfn b\n// note\nfn c\n// note\nfn d", 39);
+        vim_world_close(&world);
+    }
+    // Nobody knows where the lines are after two edits, and it says so.
+    vim_world world;
+    open_text(&world, "fn a\nfn b\nfn c\nfn d");
+    define_note(&world);
+    TEST_CHECK(vim_world_keys(&world, ":g/fn/normal X<CR>") == BLK_OK);
+    const uint32_t number = next_request(&world).request_number;
+    vim_world_edit(&world, 0, 0, "x\n");
+    vim_world_edit(&world, 0, 0, "y\n");
+    answer(&world, number);
+    TEST_CHECK(!is_waiting(&world));
+    TEST_CHECK(vim_world_state(&world).message_level == BLK_VIM_FAILS);
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    vim_world_check(&world, "y\nx\nn a\nfn b\nfn c\nfn d", 4);
+    vim_world_close(&world);
+}
+
+#define NOTE_LINES 8U
+#define NOTE_BYTES 5U
+
+/// An edit of whole lines, or in one of them, that leaves the numbers of the others as they are.
+/// Answers the number of the line that went away, or NOTE_LINES.
+static uint32_t random_note(vim_world *world, test_random *random) {
+    char text[1024];
+    static const char *const added[] = {"new\n", " z", "one\ntwo\n", "\nx"};
+    const uint32_t size = vim_world_text(world, text, sizeof(text));
+    uint32_t line = test_random_next(random) % size;
+    while (line > 0 && text[line - 1U] != '\n') line -= 1;
+    uint32_t end = line;
+    while (end < size && text[end] != '\n') end += 1;
+    const uint32_t kind = test_random_next(random) % 5U;
+    if (kind < 4) {
+        const uint32_t place = kind % 2U == 0 ? line : end; // Before the line, or at its end.
+        vim_world_edit(world, place, place, added[kind]);
+        return NOTE_LINES;
+    }
+    const bool is_note = strncmp(text + line, "fn ", 3) == 0;
+    const uint32_t number = is_note ? (uint32_t)(text[line + 3U] - '0') : NOTE_LINES;
+    if (end < size) {
+        vim_world_edit(world, line, end + 1U, "");
+    } else if (line > 0) {
+        vim_world_edit(world, line - 1U, end, "");
+    } else {
+        return NOTE_LINES;
+    }
+    return number;
+}
+
+/// Each line that is still there when its turn comes has it once, and in order.
+static void a_global_goes_once_to_each_line_that_is_left(void) {
+    test_random random = {.state = 201};
+    for (uint32_t run = 0; run < 400; run += 1) {
+        char text[1024];
+        bool is_gone[NOTE_LINES + 1U] = {false};
+        vim_world world;
+        open_text(&world, "fn 0\nfn 1\nfn 2\nfn 3\nfn 4\nfn 5\nfn 6\nfn 7");
+        define_note(&world);
+        TEST_CHECK(vim_world_keys(&world, ":g/fn/normal X<CR>") == BLK_OK);
+        uint32_t wanted = 0;
+        while (is_waiting(&world)) {
+            const uint32_t number = next_request(&world).request_number;
+            const uint64_t cursor = vim_world_state(&world).cursor;
+            const uint32_t size = vim_world_text(&world, text, sizeof(text));
+            while (wanted < NOTE_LINES && is_gone[wanted]) wanted += 1;
+            TEST_CHECK(wanted < NOTE_LINES);
+            TEST_CHECK(cursor + NOTE_BYTES - 1U <= size);
+            TEST_CHECK(text[cursor] == 'f' && text[cursor + 3U] == (char)('0' + wanted));
+            wanted += 1;
+            is_gone[random_note(&world, &random)] = true;
+            answer(&world, number);
+        }
+        while (wanted < NOTE_LINES && is_gone[wanted]) wanted += 1;
+        TEST_CHECK(wanted == NOTE_LINES);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -395,6 +506,8 @@ int main(void) {
         TEST_CASE(a_macro_of_another_window_goes_on), TEST_CASE(a_mapping_that_asks_keeps_the_keys),
         TEST_CASE(a_click_starts_another_insert),
         TEST_CASE(a_bracket_of_the_app_does_not_end_the_insert),
-        TEST_CASE(only_escape_does_the_count)};
+        TEST_CASE(only_escape_does_the_count),
+        TEST_CASE(a_global_goes_to_its_lines_after_an_edit_of_the_app),
+        TEST_CASE(a_global_goes_once_to_each_line_that_is_left)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
