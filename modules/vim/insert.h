@@ -41,6 +41,13 @@ bool bk_vim_insert_text(bk_vim_window *window, bk_vim_text text);
 /// Goes back to Normal mode, always. False if the count could not be done.
 bool bk_vim_insert_close(bk_vim_window *window);
 
+/// The same where nobody typed Escape, as a selection of the mouse: the count is forgotten.
+void bk_vim_insert_leave(bk_vim_window *window);
+
+/// The cursor goes to another place, with a key or a click. It ends a step of undo, and what was
+/// inserted until now is what `.` does.
+void bk_vim_insert_go(bk_vim_window *window, uint32_t place);
+
 /// After each key: the command of CTRL-O ended, so it goes back to insert.
 void bk_vim_insert_after_command(bk_vim_window *window);
 

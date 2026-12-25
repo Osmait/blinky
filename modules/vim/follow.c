@@ -62,9 +62,10 @@ static uint32_t follow_place(
     return (uint32_t)moved;
 }
 
-/// What the app wrote just before the cursor of an insert, as a proposal or the other bracket, is
-/// also of the change that `.` does again.
-static void follow_record(bk_vim_window *window) {
+/// What the app wrote just before the cursor of an insert, as a proposal, is also of the change
+/// that
+/// `.` does again. The bracket that it closed is after the one of the editor, and is not.
+static void follow_record(bk_vim_window *window, uint32_t editor_cursor) {
     const blk_document *document = window->buffer->document;
     struct blk_vim *vim = window->vim;
     BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
@@ -74,7 +75,9 @@ static void follow_record(bk_vim_window *window) {
     for (uint32_t index = 0; index < count && index < CHANGES_AT_ONCE; index += 1) {
         blk_change change = {0};
         (void)blk_document_changes_from(document, index, &change, 1);
-        if (change.end_old.byte != cursor) {
+        const uint32_t end = follow_place(
+            document, index + 1U, (uint32_t)change.end_new.byte, false);
+        if (change.end_old.byte != cursor || end > editor_cursor) {
             cursor = follow_change(&change, cursor, false);
             continue;
         }
@@ -84,12 +87,9 @@ static void follow_record(bk_vim_window *window) {
         }
         const uint32_t start = follow_place(
             document, index + 1U, (uint32_t)change.start.byte, true);
-        const uint32_t end = follow_place(
-            document, index + 1U, (uint32_t)change.end_new.byte, false);
         if (start < end) bk_vim_record_text(&vim->repeat_next, bk_vim_copy(window, start, end));
         cursor = change.end_new.byte;
     }
-    window->cursor = (uint32_t)cursor;
 }
 
 /// What Replace mode took away goes with the letters that are in its place.
@@ -209,6 +209,9 @@ static void follow_selection(
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
     bool is_empty = anchor == cursor && count == 1;
     if (window->mode == BK_VIM_COMMAND_LINE || (inserts && (is_empty || !told.is_told))) {
+        // After an edit it is the app that wrote something, as the other bracket.
+        const bool is_click = inserts && !told.has_edits && window->cursor != cursor;
+        if (is_click) bk_vim_insert_go(window, cursor);
         window->cursor = cursor;
         if (inserts) bk_vim_insert_alone(window);
         window->wants_again = true;
@@ -216,7 +219,7 @@ static void follow_selection(
     }
     if (inserts) {
         // It may take away the blanks that it wrote, and the editor moves its selection then.
-        (void)bk_vim_insert_close(window);
+        bk_vim_insert_leave(window);
         blk_selection moved = {0};
         const uint32_t moved_count = blk_editor_selections(window->editor, &moved, 1);
         BK_ASSERT(moved_count > 0);
@@ -248,7 +251,8 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
     BK_ASSERT(count > 0);
     bool is_same = count == window->selected_count && main.anchor == window->selected_anchor &&
                    main.cursor == window->selected_cursor;
-    if (window->version != version) {
+    told.has_edits = window->version != version;
+    if (told.has_edits) {
         const bool knows_all = blk_document_changes_since(document) == window->version;
         if (knows_all) {
             // The editor moves its selection with the text, to one side or to the other.
@@ -262,10 +266,13 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
                               follow_place(document, 0, window->selected_cursor, goes_after);
             }
             const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-            if (inserts && window->vim->is_repeat_recording) follow_record(window);
-            const uint32_t cursor = window->cursor;
+            const bool is_shown = window->cursor == window->selected_cursor;
+            if (inserts && window->vim->is_repeat_recording) {
+                follow_record(window, (uint32_t)main.cursor);
+            }
             follow_text(window);
-            if (inserts && window->vim->is_repeat_recording) window->cursor = cursor;
+            // The editor knows on which side of a text that is written there it is.
+            if (inserts && is_shown) window->cursor = (uint32_t)main.cursor;
         } else {
             follow_lost(window, (uint32_t)main.cursor);
         }

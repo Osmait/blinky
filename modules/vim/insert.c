@@ -241,6 +241,13 @@ bool bk_vim_insert_close(bk_vim_window *window) {
     return insert_end(window, false);
 }
 
+void bk_vim_insert_leave(bk_vim_window *window) {
+    BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
+    window->insert.count = 1;
+    (void)bk_vim_insert_close(window);
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+}
+
 /// Escape. The keys are typed again for the count, one by one, and then it ends.
 static bool insert_escape(bk_vim_window *window) {
     bk_vim_frame frame = {.kind = BK_VIM_FRAME_REPEAT};
@@ -422,21 +429,15 @@ static bool insert_is_move(uint32_t key) {
     return is_side && (modifiers == BK_VIM_SHIFT || modifiers == BK_VIM_CONTROL);
 }
 
-/// A cursor key ends a step of undo, and what was inserted until now is what `.` does.
-static void insert_move(bk_vim_window *window, uint32_t key) {
+void bk_vim_insert_go(bk_vim_window *window, uint32_t place) {
     bk_vim_insert *insert = &window->insert;
-    bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    BK_ASSERT(insert_is_move(key));
-    if (!insert_move_place(window, key, &at)) return;
+    BK_ASSERT(window->change_depth > 0);
+    BK_ASSERT(place <= bk_vim_size(window));
     if (!insert->has_moved) insert_keep_last(window);
     bk_vim_change_end(window);
     bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
     bk_vim_repeat_keep(window->vim);
-    window->cursor = bk_vim_byte_of(window, at);
-    const uint32_t code = bk_vim_key_code(key);
-    const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN ||
-                        code == BK_VIM_KEY_PAGE_UP || code == BK_VIM_KEY_PAGE_DOWN;
-    if (!is_row) window->wants_again = true;
+    window->cursor = place;
     bk_vim_change_begin(window);
     bk_vim_insert_alone(window);
     insert->start = window->cursor;
@@ -448,7 +449,21 @@ static void insert_move(bk_vim_window *window, uint32_t key) {
     bk_vim_replaced_forget(insert);
     insert->count = 1;
     insert->has_moved = true;
+    insert->is_literal = false;
+    insert->is_register = false;
     insert->indent_row = BK_VIM_NOWHERE;
+}
+
+/// A cursor key of Insert mode.
+static void insert_move(bk_vim_window *window, uint32_t key) {
+    bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    BK_ASSERT(insert_is_move(key));
+    if (!insert_move_place(window, key, &at)) return;
+    bk_vim_insert_go(window, bk_vim_byte_of(window, at));
+    const uint32_t code = bk_vim_key_code(key);
+    const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN ||
+                        code == BK_VIM_KEY_PAGE_UP || code == BK_VIM_KEY_PAGE_DOWN;
+    if (!is_row) window->wants_again = true;
     BK_ASSERT(window->change_depth > 0);
 }
 

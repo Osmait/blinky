@@ -383,7 +383,7 @@ void bk_vim_run(struct blk_vim *vim, bool is_late) {
         if (!bk_vim_run_spend(window)) {
             bk_vim_run_abort(window);
             const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-            if (inserts) (void)bk_vim_insert_close(window);
+            if (inserts) bk_vim_insert_leave(window);
             bk_vim_run_finish(window);
             break;
         }

@@ -10,6 +10,7 @@
 typedef struct bk_vim_told {
     bool is_told; // It is the only thing that the call does.
     bool is_jump;
+    bool has_edits; // The text is another one too. `bk_vim_follow` knows it by itself.
 } bk_vim_told;
 
 /// Before a key: the text and the selection may be others.

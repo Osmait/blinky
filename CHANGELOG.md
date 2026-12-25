@@ -381,6 +381,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - With two windows of one `blk_vim`: `q` in one, a macro that starts in the other one and a letter in the first one rings the
   bell, where it ended the app. A mapping that waited and asks something, as `:g` with `:s///c`, answers `BLK_BUSY` to the key
   of the other window, which ended the app too.
+- A click in Insert mode of `blinky_vim` starts another insert, as an arrow key and as in Vim: `u` and `.` are only of what was
+  typed after it. Only Escape does the count of `5ix`: a selection of the mouse, `blk_vim_escape` and `blk_vim_command` leave
+  one copy. They wrote all of them, and took older steps of undo away if they did not fit.
 
 ## 0.8: language servers
 

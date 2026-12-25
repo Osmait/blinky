@@ -66,7 +66,9 @@ blk_result blk_vim_window_close(blk_vim *vim, uint32_t window_number);
 
 // The app changed the text or the selection by itself: a click, another cursor, an answer of a
 // server. The marks and the cursor go with the text. A selection starts Visual mode, and an empty
-// one ends it. A key does the same by itself, so this is for the app that wants to draw before it.
+// one ends it. In Insert mode another cursor in the same text is as a cursor key: what is typed
+// after it is another insert. A key does the same by itself, so this is for the app that wants to
+// draw before it.
 // With `is_jump`, CTRL-O comes back to where the cursor was.
 blk_result blk_vim_window_follow(blk_vim *vim, uint32_t window_number, uint32_t is_jump);
 

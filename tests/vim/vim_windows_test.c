@@ -300,6 +300,88 @@ static void a_mapping_that_asks_keeps_the_keys(void) {
     }
 }
 
+typedef struct click_case {
+    const char *keys;
+    uint64_t place;
+    const char *more;
+    const char *text;
+} click_case;
+
+/// A click in Insert mode starts another insert, as an arrow key does.
+static void a_click_starts_another_insert(void) {
+    // What Vim 9.1 does with the mouse of a terminal.
+    static const click_case cases[] = {{"ihello ", 3, "y<Esc>.", "helyylo one two"},
+        {"ihello ", 3, "y<Esc>u", "hello one two"}, {"ihello ", 3, "y<Esc>uu", "one two"},
+        {"5ix", 2, "<Esc>", "xone two"}, {"5ix", 2, "y<Esc>", "xoyne two"},
+        {"ihello <C-v>", 3, "y<Esc>", "helylo one two"},
+        // The same place is no move.
+        {"ihello ", 6, "y<Esc>u", "one two"}, {"3ix", 1, "<Esc>", "xxxone two"}};
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const click_case *one = &cases[index];
+        vim_world world;
+        open_text(&world, "one two");
+        TEST_CHECK(vim_world_keys(&world, one->keys) == BLK_OK);
+        vim_world_click(&world, one->place);
+        TEST_CHECK(vim_world_keys(&world, one->more) == BLK_OK);
+        vim_world_check(&world, one->text, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// The app closes a bracket and puts the cursor before it: the insert goes on.
+static void a_bracket_of_the_app_does_not_end_the_insert(void) {
+    vim_world world;
+    open_text(&world, "one\ntwo");
+    TEST_CHECK(vim_world_keys(&world, "if(") == BLK_OK);
+    vim_world_edit(&world, 2, 2, ")");
+    vim_world_click(&world, 2);
+    TEST_CHECK(vim_world_keys(&world, "a<Esc>") == BLK_OK);
+    vim_world_check(&world, "f(a)one\ntwo", 2);
+    // `.` is what the person typed.
+    TEST_CHECK(vim_world_keys(&world, "j0.") == BLK_OK);
+    vim_world_check(&world, "f(a)one\nf(atwo", 10);
+    vim_world_close(&world);
+    // A proposal goes before the cursor, in the place of what was typed of it, and `.` has it.
+    open_text(&world, "\n");
+    TEST_CHECK(vim_world_keys(&world, "ipri") == BLK_OK);
+    vim_world_edit(&world, 0, 3, "print");
+    vim_world_click(&world, 5);
+    TEST_CHECK(vim_world_keys(&world, "x<Esc>j.") == BLK_OK);
+    vim_world_check(&world, "printx\nprintx", 12);
+    vim_world_close(&world);
+}
+
+/// The count is of who types Escape. The other ways to end an insert leave one copy, and take away
+/// no step of undo to write more.
+static void only_escape_does_the_count(void) {
+    for (uint32_t way = 0; way < 3; way += 1) {
+        vim_world world;
+        vim_world_open(
+            &world, vim_piece("one two\nthree"), 0, (vim_world_size){.document_bytes = 4096});
+        TEST_CHECK(vim_world_keys(&world, "x9999ihello") == BLK_OK);
+        const char *text = "hellone two\nthree";
+        if (way == 0) {
+            TEST_CHECK(blk_vim_escape(world.vim, world.window, world.time) == BLK_OK);
+        } else if (way == 1) {
+            vim_world_select(&world, 2, 4);
+            TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 1) == BLK_OK);
+            TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_VISUAL);
+        } else {
+            TEST_CHECK(vim_world_command(&world, "normal! x") == BLK_OK);
+            text = "hellne two\nthree";
+        }
+        vim_world_check(&world, text, vim_world_state(&world).cursor);
+        TEST_CHECK(vim_world_keys(&world, "<Esc>9u") == BLK_OK);
+        vim_world_check(&world, "one two\nthree", 0);
+        vim_world_close(&world);
+    }
+    vim_world world;
+    open_text(&world, "one two");
+    TEST_CHECK(vim_world_keys(&world, ":normal! 5ix<CR>") == BLK_OK);
+    vim_world_check(&world, "xxxxxone two", 4);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -310,7 +392,9 @@ int main(void) {
         TEST_CASE(the_end_of_an_insert_closes_the_commands_of_the_app),
         TEST_CASE(an_escape_ends_the_commands_of_the_other_window),
         TEST_CASE(a_mapping_that_goes_round_leaves_nothing_open),
-        TEST_CASE(a_macro_of_another_window_goes_on),
-        TEST_CASE(a_mapping_that_asks_keeps_the_keys)};
+        TEST_CASE(a_macro_of_another_window_goes_on), TEST_CASE(a_mapping_that_asks_keeps_the_keys),
+        TEST_CASE(a_click_starts_another_insert),
+        TEST_CASE(a_bracket_of_the_app_does_not_end_the_insert),
+        TEST_CASE(only_escape_does_the_count)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

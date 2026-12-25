@@ -242,7 +242,7 @@ blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms
     bk_vim_run_start(window, time_ms);
     if (window->mode == BK_VIM_COMMAND_LINE) bk_vim_line_cancel(window);
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
-        (void)bk_vim_insert_close(window);
+        bk_vim_insert_leave(window);
     }
     window->insert.one_command = 0;
     window->is_one_command = false;
