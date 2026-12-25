@@ -654,6 +654,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In a web page, an editor of a Makefile or of a file of Go without any indentation yet starts with tabs.
 - In a web page, `rest` with long lines ends closer to the milliseconds that it is given: with lines of 5,000 bytes the
   longest call took 48 ms, and takes 14.
+- In a web page, a wrong option of `settings` or `viewSettings` changes nothing. It stayed, and each later call failed
+  too. `measuresLetters` without `measure` is an error when it is set, and not in the next frame.
 
 ## 0.8: language servers
 

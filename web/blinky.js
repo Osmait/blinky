@@ -471,14 +471,16 @@ class BlinkyEditor {
 
     // Settings ------------------------------------------------------------------------------------
 
-    // Changes the ones that are given, and says all of them.
+    // Changes the ones that are given, and says all of them. If one is wrong, none changes.
     settings(options = {}) {
         const { memory } = this.#shared;
         const here = this.#here;
         const struct = "blk_editor_settings";
         const at = memory.exports.web_editor_settings(here);
-        memory.options(struct, at, options, { flags: "BLK_SETTING_", named: EDITOR_NAMED });
-        memory.must(memory.exports.web_editor_settings_set(here), "the settings");
+        memory.trying(struct, at, () => {
+            memory.options(struct, at, options, { flags: "BLK_SETTING_", named: EDITOR_NAMED });
+            memory.must(memory.exports.web_editor_settings_set(here), "the settings");
+        });
         return memory.read(struct, at);
     }
 
@@ -499,15 +501,26 @@ class BlinkyEditor {
             rest.wide ??= 2 * rest.narrow;
             rest.control ??= rest.narrow;
         }
-        if (measure !== undefined) {
-            this.#measure = measure;
-            rest.measuresLetters = measure !== null;
+        const before = this.#measure;
+        const now = measure === undefined ? before : measure;
+        if (rest.measuresLetters && now === null) {
+            throw new BlinkyError("`measuresLetters` needs `measure`", "invalid");
         }
-        memory.options(struct, at, { ...rest, units: UNITS },
-            { flags: "BLK_VIEW_", named: VIEW_NAMED });
-        const result = memory.exports.web_editor_look_set(here, isOtherFont ? 1 : 0);
-        memory.must(result, "the settings of the view");
+        if (measure !== undefined) rest.measuresLetters ??= measure !== null;
+        const set = () => memory.exports.web_editor_look_set(here, isOtherFont ? 1 : 0);
         if (isOtherFont) this.#rows.clear();
+        this.#measure = now; // It may be asked for a width while they are set.
+        try {
+            memory.trying(struct, at, () => {
+                memory.options(struct, at, { ...rest, units: UNITS },
+                    { flags: "BLK_VIEW_", named: VIEW_NAMED });
+                memory.must(set(), "the settings of the view");
+            });
+        } catch (error) {
+            this.#measure = before;
+            set(); // Nor the widths of the letters.
+            throw error;
+        }
         return memory.read(struct, at);
     }
 

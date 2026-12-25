@@ -236,6 +236,41 @@ test("a size that is not said is the usual one", () => {
     document.close();
 });
 
+test("a wrong setting changes nothing", () => {
+    withEditor("a\n", {}, (editor) => {
+        const settings = editor.settings();
+        assert.throws(() => editor.settings({ tabSize: 1000 }), { code: "invalid" });
+        assert.throws(() => editor.settings({ tabSize: 2, wrong: 1 }), /no option "wrong"/);
+        assert.throws(() => editor.settings({ tabSize: 2, autoIndent: "wrong" }), /no "wrong"/);
+        assert.deepEqual(editor.settings(), settings);
+        assert.equal(editor.settings({ tabSize: 3 }).tabSize, 3);
+        const view = editor.viewSettings();
+        assert.throws(() => editor.viewSettings({ rowHeight: 0 }), { code: "invalid" });
+        assert.throws(() => editor.viewSettings({ width: 333, wrong: 1 }), /no option "wrong"/);
+        // The letters are measured as before too.
+        const measure = () => 100;
+        assert.throws(() => editor.viewSettings({ measure, wrap: "wrong" }), /no "wrong"/);
+        assert.deepEqual(editor.viewSettings(), view);
+        assert.equal(editor.viewSettings({ height: 120 }).height, 120);
+        assert.equal(editor.frame().rows[0].width, 8);
+        editor.viewSettings({ measure });
+        assert.throws(() => editor.viewSettings({ measure: () => 7, rowHeight: 0 }), BlinkyError);
+        editor.type("b");
+        assert.equal(editor.frame().rows[0].width, 200);
+    });
+});
+
+test("letters are measured by `measure`", () => {
+    const document = blinky.open("ab");
+    const wrong = /`measure`/;
+    assert.throws(() => document.editor({ ...VIEW, measuresLetters: true }), wrong);
+    const editor = document.editor({ ...VIEW, measure: () => 5 });
+    assert.throws(() => editor.viewSettings({ measuresLetters: true, measure: null }), wrong);
+    assert.equal(editor.frame().rows[0].width, 10);
+    editor.close();
+    document.close();
+});
+
 test("letters that measure", () => {
     const asked = [];
     const document = blinky.open("iW文\n");

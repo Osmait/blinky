@@ -211,6 +211,7 @@ export type Wrap = "off" | "on" | "column" | "bounded" | "inherit";
 
 /** Pixels, where it is a size. */
 export interface ViewOptions {
+    /** `measure` turns it on by itself, and it is an error without one. */
     measuresLetters?: boolean;
     keepsWords?: boolean;
     cutsEscaped?: boolean;
@@ -379,6 +380,7 @@ export interface Frame {
 
 export interface BlinkyEditor {
     readonly document: BlinkyDocument;
+    /** Changes some, and says all of them. If one is wrong it throws, and none changes. */
     settings(options?: EditorSettings): Record<string, unknown>;
     viewSettings(options?: ViewOptions): Record<string, unknown>;
     focus(hasFocus?: boolean): void;
