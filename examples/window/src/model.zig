@@ -21,7 +21,11 @@ const sticky_kept = 16;
 const Letters = struct {
     stamp: u64 = 0, // Of no row.
     room: std.ArrayList(c.blk_row_letter) = .empty,
+    /// In the order of the text. Only of a row that has letters from right to left.
+    runs: std.ArrayList(c.blk_row_run) = .empty,
 };
+/// The longest line of Arabic or Hebrew that is ordered whole. A longer one goes row by row.
+const ordered_bytes_max = 10_000;
 /// Lines that a key waits for when a command needs colours that are not there yet: some milliseconds.
 /// Right after a jump far down they are not enough, and then it goes on without colours, as Monaco.
 pub const colour_lines_waited = 1_000;
@@ -267,6 +271,8 @@ pub const Model = struct {
         look.control = look.narrow;
         look.wrap = c.BLK_WRAP_ON;
         look.colour_lines = colour_lines_in_frame;
+        look.direction = c.BLK_DIRECTION_BY_TEXT;
+        view.bidi_bytes_max = ordered_bytes_max;
         try check(c.blk_view_create(&view, &model.view));
         try model.show_brackets();
         try model.open_folds();
@@ -463,7 +469,10 @@ pub const Model = struct {
         if (model.document) |document| std.debug.assert(c.blk_document_destroy(document) == c.BLK_OK);
         if (model.owns_languages) c.blk_languages_destroy(model.languages);
         model.copied.deinit(std.heap.c_allocator);
-        for (&model.letters) |*one| one.room.deinit(std.heap.c_allocator);
+        for (&model.letters) |*one| {
+            one.room.deinit(std.heap.c_allocator);
+            one.runs.deinit(std.heap.c_allocator);
+        }
         model.* = .{};
     }
 
@@ -675,21 +684,26 @@ pub const Model = struct {
     }
 
     pub fn rows_count(model: *Model) u32 {
-        var info = sized(c.blk_view_info);
-        while (c.blk_view_info_get(model.view, &info) == c.BLK_NEEDS_WIDTHS) model.give_widths();
-        return info.rows_count;
+        return model.info().rows_count;
     }
 
     /// The view of Blinky has the same screen as gpuzi, from a row on, for a key that counts its rows.
     pub fn show_from(model: *Model, row: u32) void {
-        const top = @as(u64, row) * row_height;
+        model.scroll_to(@as(u64, row) * row_height);
+    }
+
+    fn scroll_to(model: *Model, top: u64) void {
         while (c.blk_view_scroll_set(model.view, top, 0) == c.BLK_NEEDS_WIDTHS) model.give_widths();
     }
 
+    fn info(model: *Model) c.blk_view_info {
+        var now = sized(c.blk_view_info);
+        while (c.blk_view_info_get(model.view, &now) == c.BLK_NEEDS_WIDTHS) model.give_widths();
+        return now;
+    }
+
     pub fn row_shown(model: *Model) u32 {
-        var info = sized(c.blk_view_info);
-        while (c.blk_view_info_get(model.view, &info) == c.BLK_NEEDS_WIDTHS) model.give_widths();
-        return @intCast(info.scroll_top / row_height);
+        return @intCast(model.info().scroll_top / row_height);
     }
 
     /// Counts some of the rows that are still a guess. True if none is left.
@@ -748,7 +762,7 @@ pub const Model = struct {
     }
 
     fn frame_at(model: *Model, top: u64) ?c.blk_frame {
-        while (c.blk_view_scroll_set(model.view, top, 0) == c.BLK_NEEDS_WIDTHS) model.give_widths();
+        model.scroll_to(top);
         var made = sized(c.blk_frame);
         while (true) {
             const result = c.blk_view_frame(model.view, &made);
@@ -773,20 +787,22 @@ pub const Model = struct {
     }
 
     /// Where each letter of a row of the last frame is, until this is asked for another row. The view
-    /// knows how the letters are split and how wide each one is. Null if there is no memory.
-    pub fn letters_of(model: *Model, row: c.blk_frame_row) ?[]const c.blk_row_letter {
+    /// knows how the letters are split, how wide each one is and to which side it goes. Null if there
+    /// is no memory.
+    pub fn letters_of(model: *Model, row: c.blk_frame_row) ?*const Letters {
         return model.letters_in(&model.letters[row.stamp % letters_kept], row);
     }
 
     /// The same for a line that stays at the top: those frames have stamps of their own.
-    pub fn sticky_letters_of(model: *Model, row: c.blk_frame_row) ?[]const c.blk_row_letter {
+    pub fn sticky_letters_of(model: *Model, row: c.blk_frame_row) ?*const Letters {
         return model.letters_in(&model.letters[letters_kept + row.stamp % sticky_kept], row);
     }
 
-    fn letters_in(model: *Model, kept: *Letters, row: c.blk_frame_row) ?[]const c.blk_row_letter {
+    fn letters_in(model: *Model, kept: *Letters, row: c.blk_frame_row) ?*const Letters {
         std.debug.assert(row.stamp > 0);
-        if (kept.stamp == row.stamp) return kept.room.items;
+        if (kept.stamp == row.stamp) return kept;
         kept.stamp = 0;
+        if (!model.read_runs(kept, row)) return null;
         var count: u32 = 0;
         while (true) {
             const room = kept.room.allocatedSlice();
@@ -799,10 +815,44 @@ pub const Model = struct {
             if (count <= room.len) {
                 kept.room.items.len = count;
                 kept.stamp = row.stamp;
-                return kept.room.items;
+                return kept;
             }
             kept.room.ensureTotalCapacity(std.heap.c_allocator, count) catch return null;
         }
+    }
+
+    fn read_runs(model: *Model, kept: *Letters, row: c.blk_frame_row) bool {
+        kept.runs.items.len = 0;
+        if (row.flags & c.BLK_FRAME_ROW_IS_ORDERED == 0) return true;
+        var count: u32 = 0;
+        while (true) {
+            const room = kept.runs.allocatedSlice();
+            const result = c.blk_view_runs(model.view, row.row, 0, room.ptr, @intCast(room.len), &count);
+            if (result == c.BLK_NEEDS_WIDTHS) {
+                model.give_widths();
+                continue;
+            }
+            std.debug.assert(result == c.BLK_OK);
+            if (count <= room.len) break;
+            kept.runs.ensureTotalCapacity(std.heap.c_allocator, count) catch return false;
+        }
+        kept.runs.items.len = count;
+        // They come from the left of the screen, and the colours of a row go as the text.
+        std.mem.sort(c.blk_row_run, kept.runs.items, {}, goes_before);
+        return true;
+    }
+
+    fn goes_before(_: void, one: c.blk_row_run, other: c.blk_row_run) bool {
+        return one.range.start < other.range.start;
+    }
+
+    /// The place of the text where a row starts, which is what is at that side of it.
+    pub fn row_start(model: *Model, row: c.blk_frame_row) u64 {
+        const before = model.info().scroll_top;
+        model.scroll_to(row.top);
+        defer model.scroll_to(before);
+        const is_from_right = row.flags & c.BLK_FRAME_ROW_FROM_RIGHT != 0;
+        return model.hit_at(if (is_from_right) std.math.maxInt(i32) else -1, @floatFromInt(row.top)).place;
     }
 
     pub fn pixels(units: u64) f32 {
@@ -825,10 +875,11 @@ pub const Model = struct {
 
     /// The place under a pixel, counted from the start of the whole text.
     pub fn hit(model: *Model, x: f32, y: f64) c.blk_view_hit {
-        var info = sized(c.blk_view_info);
-        while (c.blk_view_info_get(model.view, &info) == c.BLK_NEEDS_WIDTHS) model.give_widths();
-        const top = @as(f64, @floatFromInt(info.scroll_top));
-        const left: i32 = @intFromFloat(@max(x, 0));
+        return model.hit_at(@intFromFloat(@max(x, 0)), y);
+    }
+
+    fn hit_at(model: *Model, left: i32, y: f64) c.blk_view_hit {
+        const top = @as(f64, @floatFromInt(model.info().scroll_top));
         var found = sized(c.blk_view_hit);
         while (c.blk_view_hit_get(model.view, left, @intFromFloat(y - top), &found) ==
             c.BLK_NEEDS_WIDTHS) model.give_widths();
