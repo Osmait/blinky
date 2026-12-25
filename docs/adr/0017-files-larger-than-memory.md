@@ -1,6 +1,6 @@
 # 0017: A large file is an ordinary document over a window
 
-- Status: proposed on December 25, 2026. The owner has not looked at it yet
+- Status: accepted on December 25, 2026
 - Plan: `docs/FUTURE.md`, D2, D3, D16, section 10
 - Sketch and measures: `docs/budgets/large.md`
 

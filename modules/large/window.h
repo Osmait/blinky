@@ -1,0 +1,29 @@
+// The document that has a part of the file: some pages that follow one another. Each change of it
+// is one edit of an ordinary document, so everything that follows the document follows it too.
+#pragma once
+
+#include "large/structs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// How much text a document with this window needs, with what is deleted and kept until later.
+uint64_t bk_large_document_bytes(const bk_large_limits *limits);
+uint32_t bk_large_shown_max(const bk_large_limits *limits);
+
+/// Where in the document the text of a page starts. `slot` may be the count, for its end.
+uint32_t bk_large_window_start(const blk_large *large, uint32_t slot);
+
+/// Which page shown has a place, and where it starts. At the end of the text it is the last one.
+uint32_t bk_large_window_slot(const blk_large *large, uint64_t place, uint32_t *start);
+
+/// The slot of a page, or the count if it is not shown.
+uint32_t bk_large_window_find(const blk_large *large, uint32_t index);
+
+/// **Reads.** The page is in the document, alone if it was not there.
+blk_result bk_large_window_show(blk_large *large, uint32_t index);
+
+/// **Reads.** Pages enter and leave until there is enough text around a part of the document, and
+/// one more if there is room. BLK_NOTHING_TO_DO if there was nothing to move. `*moved` is how many
+/// bytes that part moved forward.
+blk_result bk_large_window_widen(blk_large *large, uint64_t start, uint64_t end, int64_t *moved);

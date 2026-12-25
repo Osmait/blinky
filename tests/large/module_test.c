@@ -1,0 +1,169 @@
+// The module as an app sees it, with a file that makes its bytes when they are asked: a line of 100
+// bytes has its number at the start.
+#define BLK_UNSTABLE
+#include "blinky_large.h"
+
+#include "blinky.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define LINE_BYTES 100U
+#define TERA ((uint64_t)1 << 40U)
+
+typedef struct made_file {
+    uint64_t bytes;
+} made_file;
+
+static void line_make(uint64_t line, uint8_t *to) {
+    char number[24];
+    (void)snprintf(number, sizeof(number), "%020llu ", (unsigned long long)line);
+    memset(to, '.', LINE_BYTES);
+    memcpy(to, number, 21);
+    to[LINE_BYTES - 1U] = '\n';
+}
+
+static blk_result made_read(
+    void *context, uint64_t byte, uint8_t *buffer, uint64_t bytes, uint64_t *read_bytes) {
+    const made_file *file = context;
+    const uint64_t left = byte < file->bytes ? file->bytes - byte : 0;
+    const uint64_t count = bytes < left ? bytes : left;
+    uint64_t at = 0;
+    while (at < count) {
+        uint8_t line[LINE_BYTES];
+        const uint64_t inside = (byte + at) % LINE_BYTES;
+        line_make((byte + at) / LINE_BYTES, line);
+        const uint64_t rest = LINE_BYTES - inside < count - at ? LINE_BYTES - inside : count - at;
+        memcpy(&buffer[at], &line[inside], (size_t)rest);
+        at += rest;
+    }
+    *read_bytes = count;
+    return BLK_OK;
+}
+
+static blk_large *made_open(app_memory *memory, made_file *file, uint64_t bytes) {
+    *file = (made_file){.bytes = bytes};
+    const blk_large_options options = {
+        .size = sizeof(options),
+        .allocator = app_allocator(memory),
+        .read = made_read,
+        .read_context = file,
+        .file_bytes = bytes,
+        .file_bytes_max = bytes,
+        .anchors_max = 64,
+    };
+    blk_large *large = NULL;
+    TEST_CHECK(blk_large_create(&options, &large) == BLK_OK);
+    return large;
+}
+
+static uint64_t number_at(blk_large *large, uint64_t place) {
+    char number[24] = "";
+    uint64_t copied = 0;
+    const blk_text *text = blk_document_text(blk_large_document(large));
+    TEST_CHECK(blk_text_read(text, place, (uint8_t *)number, 20, &copied) == BLK_OK);
+    TEST_CHECK(copied == 20);
+    return strtoull(number, NULL, 10);
+}
+
+static void places_over_32_bits(void) {
+    app_memory memory = {.allocations = 0};
+    made_file file;
+    blk_large *large = made_open(&memory, &file, TERA);
+    const uint64_t lines[] = {0, 1, 42949672, 42949673, 42949674, 5000000000U, 10995116276U};
+    for (uint32_t index = 0; index < sizeof(lines) / sizeof(lines[0]); index += 1) {
+        uint64_t place = 0;
+        TEST_CHECK(blk_large_show(large, lines[index] * LINE_BYTES, &place) == BLK_OK);
+        TEST_CHECK(number_at(large, place) == lines[index]);
+        blk_large_place_info info = {.size = sizeof(info)};
+        TEST_CHECK(blk_large_place(large, place, &info) == BLK_OK);
+        TEST_CHECK(info.byte == lines[index] * LINE_BYTES);
+    }
+    uint64_t place = 0;
+    TEST_CHECK(blk_large_show(large, TERA, &place) == BLK_OK);
+    TEST_CHECK(blk_large_show(large, TERA + 1U, &place) == BLK_INVALID);
+    TEST_CHECK(blk_large_show_line(large, 5000000000U, &place) == BLK_LARGE_NOT_COUNTED);
+    TEST_CHECK(blk_large_destroy(large) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+}
+
+static void what_an_app_does_wrong(void) {
+    app_memory memory = {.allocations = 0};
+    made_file file = {.bytes = 1000};
+    blk_large_options options = {
+        .size = sizeof(options),
+        .allocator = app_allocator(&memory),
+        .read = made_read,
+        .read_context = &file,
+        .file_bytes = 1000,
+    };
+    blk_large *large = NULL;
+    options.size += 64U;
+    TEST_CHECK(blk_large_create(&options, &large) == BLK_UNSUPPORTED);
+    options.size = sizeof(options);
+    options.reserved = 1;
+    TEST_CHECK(blk_large_create(&options, &large) == BLK_UNSUPPORTED);
+    options.reserved = 0;
+    options.read = NULL;
+    TEST_CHECK(blk_large_create(&options, &large) == BLK_INVALID);
+    options.read = made_read;
+    options.file_bytes_max = 999;
+    TEST_CHECK(blk_large_create(&options, &large) == BLK_INVALID);
+    options.file_bytes_max = 0;
+    options.window_bytes = 1000;
+    TEST_CHECK(blk_large_create(&options, &large) == BLK_INVALID);
+    options.window_bytes = 0;
+    options.file_bytes = UINT64_MAX;
+    TEST_CHECK(blk_large_create(&options, &large) == BLK_INVALID);
+    options.file_bytes = 1000;
+    // Without memory for one or for the other, nothing stays.
+    for (uint32_t fails = 1; fails <= 2; fails += 1) {
+        memory = (app_memory){.fails_at = fails};
+        TEST_CHECK(blk_large_create(&options, &large) == BLK_OUT_OF_MEMORY);
+        TEST_CHECK(memory.alive == 0);
+    }
+    memory = (app_memory){.fails_at = 0};
+    TEST_CHECK(blk_large_create(&options, &large) == BLK_OK);
+    uint64_t place = 0;
+    uint64_t end = 0;
+    TEST_CHECK(blk_large_slide(large, &place, &end) == BLK_INVALID); // It shows nothing yet.
+    blk_large_place_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_large_place(large, 0, &info) == BLK_INVALID);
+    TEST_CHECK(blk_large_show(large, 0, &place) == BLK_OK);
+    end = 1001;
+    TEST_CHECK(blk_large_slide(large, &place, &end) == BLK_INVALID);
+    TEST_CHECK(blk_large_place(large, 1001, &info) == BLK_INVALID);
+    // An answer that is not of its question.
+    const blk_large_counts wrong = {.size = sizeof(wrong), .lines = 9, .from = 1, .to = 5};
+    TEST_CHECK(blk_large_counted(large, &wrong) == BLK_INVALID);
+    TEST_CHECK(blk_large_destroy(large) == BLK_OK);
+}
+
+static void it_waits_for_who_uses_its_document(void) {
+    app_memory memory = {.allocations = 0};
+    made_file file;
+    blk_large *large = made_open(&memory, &file, 1000);
+    blk_snapshot *snapshot = NULL;
+    TEST_CHECK(blk_snapshot_take(blk_large_document(large), &snapshot) == BLK_OK);
+    TEST_CHECK(blk_large_destroy(large) == BLK_BUSY);
+    uint64_t place = 0;
+    TEST_CHECK(blk_large_show(large, 500, &place) == BLK_OK);
+    TEST_CHECK(number_at(large, place) == 5);
+    blk_snapshot_release(snapshot);
+    TEST_CHECK(blk_large_destroy(large) == BLK_OK);
+    TEST_CHECK(blk_large_destroy(NULL) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(places_over_32_bits),
+        TEST_CASE(what_an_app_does_wrong),
+        TEST_CASE(it_waits_for_who_uses_its_document),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

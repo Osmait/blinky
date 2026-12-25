@@ -32,6 +32,7 @@ static const struct {
     const char *module;
     const char *header; // Or how it starts.
 } modules_includes[] = {
+    {"large", "base/"},
     {"lsp", "base/"},
     {"treesitter", "base/"},
     {"vim", "base/"},

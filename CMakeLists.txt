@@ -307,6 +307,7 @@ target_link_libraries(blinky_grammars PUBLIC blinky PRIVATE $<BUILD_INTERFACE:bl
 # this project supports takes it.
 target_compile_options(blinky_grammars PRIVATE -Wno-overlength-strings)
 
+include(cmake/large_library.cmake)
 include(cmake/lsp_library.cmake)
 include(cmake/vim_library.cmake)
 include(cmake/shared_library.cmake)
@@ -320,10 +321,10 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   write_basic_package_version_file("${PROJECT_BINARY_DIR}/blinky-config-version.cmake"
     COMPATIBILITY SameMinorVersion)
   # The headers go to the same folder as below, which may be another one than `include`.
-  install(TARGETS blinky blinky_grammars blinky_lsp blinky_vim EXPORT blinky-config
+  install(TARGETS blinky blinky_grammars blinky_large blinky_lsp blinky_vim EXPORT blinky-config
     INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
-  install(FILES include/blinky.h include/blinky_lsp.h include/blinky_vim.h
-    grammars/blinky_grammars.h TYPE INCLUDE)
+  install(FILES include/blinky.h include/blinky_large.h include/blinky_lsp.h
+    include/blinky_vim.h grammars/blinky_grammars.h TYPE INCLUDE)
   install(FILES LICENSE THIRD_PARTY_NOTICES.md TYPE DOC)
   install(EXPORT blinky-config NAMESPACE blinky:: DESTINATION "${package}")
   install(FILES "${PROJECT_BINARY_DIR}/blinky-config-version.cmake" DESTINATION "${package}")
@@ -332,6 +333,7 @@ endif()
 if(BLK_DEVELOPER)
   enable_testing()
   include(cmake/developer.cmake)
+  include(cmake/large.cmake)
   include(cmake/lsp.cmake)
   include(cmake/guide.cmake)
   include(cmake/vim.cmake)

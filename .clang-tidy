@@ -32,7 +32,7 @@ Checks: >
   -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
   -portability-avoid-pragma-once
 WarningsAsErrors: '*'
-HeaderFilterRegex: '/(src|modules/lsp|modules/treesitter|web|examples|tests|tools|include)/'
+HeaderFilterRegex: '/(src|modules/large|modules/lsp|modules/treesitter|web|examples|tests|tools|include)/'
 ExcludeHeaderFilterRegex: '/modules/treesitter/(names|config)\.h$'
 CheckOptions:
   misc-include-cleaner.IgnoreHeaders: 'asm-generic/.*;sys/poll\.h'

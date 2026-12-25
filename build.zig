@@ -350,6 +350,17 @@ const grammars = [_][]const u8{
     "grammars/zig.c",
 };
 
+// Files larger than memory: the module `blinky_large`.
+const large = [_][]const u8{
+    "modules/large/count.c",
+    "modules/large/module.c",
+    "modules/large/open.c",
+    "modules/large/pages.c",
+    "modules/large/places.c",
+    "modules/large/source.c",
+    "modules/large/window.c",
+};
+
 // The client of language servers: the module `blinky_lsp`.
 const lsp = [_][]const u8{
     "modules/lsp/answers.c",
@@ -488,6 +499,24 @@ pub fn build(b: *std.Build) void {
     grammars_module.linkLibrary(grammars_library);
     b.installArtifact(grammars_library);
 
+    const large_header = b.addTranslateC(.{
+        .root_source_file = b.path("include/blinky_large.h"),
+        .target = target,
+        .optimize = optimize,
+    });
+    large_header.addIncludePath(b.path("include"));
+    large_header.defineCMacro("BLK_UNSTABLE", "1");
+    const large_module = large_header.addModule("blinky_large");
+    const window = b.createModule(.{ .target = target, .optimize = optimize });
+    window.addIncludePath(b.path("src"));
+    window.addIncludePath(b.path("include"));
+    window.addIncludePath(b.path("modules"));
+    window.addCSourceFiles(.{ .files = &large, .flags = &.{ "-std=c11", "-fno-common", "-fno-builtin-bcmp" } });
+    const large_library = b.addLibrary(.{ .name = "blinky_large", .root_module = window });
+    large_module.linkLibrary(large_library);
+    large_module.linkLibrary(library);
+    b.installArtifact(large_library);
+
     const lsp_header = b.addTranslateC(.{
         .root_source_file = b.path("include/blinky_lsp.h"),
         .target = target,
@@ -527,6 +556,7 @@ pub fn build(b: *std.Build) void {
     // All of it as one header. A program gets only what it uses of the libraries.
     const together = b.addWriteFiles().add("blinky_all.h",
         \\#include <blinky_grammars.h>
+        \\#include <blinky_large.h>
         \\#include <blinky_lsp.h>
         \\#include <blinky_vim.h>
         \\
@@ -540,7 +570,7 @@ pub fn build(b: *std.Build) void {
     all_header.addIncludePath(b.path("grammars"));
     all_header.defineCMacro("BLK_UNSTABLE", "1");
     const all_module = all_header.addModule("blinky_all");
-    for ([_]*std.Build.Step.Compile{ library, grammars_library, lsp_library, vim_library }) |one| {
+    for ([_]*std.Build.Step.Compile{ library, grammars_library, large_library, lsp_library, vim_library }) |one| {
         all_module.linkLibrary(one);
     }
 
@@ -551,6 +581,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "blinky", .module = module },
             .{ .name = "blinky_grammars", .module = grammars_module },
+            .{ .name = "blinky_large", .module = large_module },
             .{ .name = "blinky_lsp", .module = lsp_module },
             .{ .name = "blinky_vim", .module = vim_module },
             .{ .name = "blinky_all", .module = all_module },

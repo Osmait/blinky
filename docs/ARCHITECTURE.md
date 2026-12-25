@@ -28,7 +28,8 @@ does that with the projection and the tokens (D15).
 and `tidy` refuses the rest (`layer_include`): `base` for all of them, and for `treesitter` also the engine of patterns
 and `api/convert.h`, which gives it a text to read. `treesitter` has finer colours for small files (`docs/budgets/tree-sitter.md`), and is
 built with `BLK_TREE_SITTER`, from the sources that are compressed in `modules/treesitter/sources`. `lsp` speaks with a language server
-(`docs/budgets/lsp.md`), and `vim` turns keys into the commands of Vim (`docs/budgets/vim.md`).
+(`docs/budgets/lsp.md`), `vim` turns keys into the commands of Vim (`docs/budgets/vim.md`), and `large` opens files larger
+than memory, with an ordinary document over a window of them (`docs/budgets/large.md`).
 
 ## For the web
 
