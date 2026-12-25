@@ -354,6 +354,29 @@ static void a_window_that_closes_is_free_again(void) {
     vim_world_close(&world);
 }
 
+/// `:m` in one window takes the cursor of the other one with its line, and undo too.
+static void the_cursor_of_another_window_goes_with_its_line(void) {
+    vim_world world;
+    open_text(&world, "one\ntwo\nthree\nfour");
+    uint32_t second = 0;
+    TEST_CHECK(
+        blk_vim_window_open(world.vim, world.document, world.editor, NULL, &second) == BLK_OK);
+    const uint32_t first = world.window;
+    world.window = second;
+    TEST_CHECK(vim_world_keys(&world, "jl") == BLK_OK);
+    world.window = first;
+    TEST_CHECK(vim_world_keys(&world, "gg:2m$<CR>") == BLK_OK);
+    world.window = second;
+    TEST_CHECK(vim_world_state(&world).cursor == 16);
+    world.window = first;
+    TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+    world.window = second;
+    TEST_CHECK(vim_world_state(&world).cursor == 5);
+    TEST_CHECK(blk_vim_window_close(world.vim, second) == BLK_OK);
+    world.window = first;
+    vim_world_close(&world);
+}
+
 /// Some keys over a text, and how it ends.
 typedef struct typed_case {
     const char *text;
@@ -913,8 +936,9 @@ int main(void) {
         TEST_CASE(a_macro_with_special_keys_is_a_text),
         TEST_CASE(it_maps_keys_and_waits_for_the_rest),
         TEST_CASE(an_action_of_the_app_gets_its_range), TEST_CASE(its_registers_are_of_the_app_too),
-        TEST_CASE(a_window_that_closes_is_free_again), TEST_CASE(its_memory_is_two_blocks),
-        TEST_CASE(the_proposals_hear_what_is_typed),
+        TEST_CASE(a_window_that_closes_is_free_again),
+        TEST_CASE(the_cursor_of_another_window_goes_with_its_line),
+        TEST_CASE(its_memory_is_two_blocks), TEST_CASE(the_proposals_hear_what_is_typed),
         TEST_CASE(a_line_after_an_operator_is_its_motion), TEST_CASE(the_last_line_has_an_end_too),
         TEST_CASE(a_question_may_be_in_each_line), TEST_CASE(what_random_keys_broke_stays_right),
         TEST_CASE(a_command_of_the_app_gets_what_was_typed),

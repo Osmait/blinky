@@ -5,6 +5,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex_parts.h"
+#include "vim/jumps.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/operators.h"
@@ -227,6 +228,26 @@ static bool ex_lines_copy(bk_vim_window *window, const bk_vim_ex_command *comman
     return true;
 }
 
+/// Takes the lines of a range out, and writes them after a row that is not one of them.
+static bool ex_lines_move_text(bk_vim_window *window, const bk_vim_ex_range *range, int64_t row) {
+    const uint32_t last = bk_vim_row_last(window);
+    const uint32_t place = ex_lines_place(window, row);
+    const bk_vim_text text = ex_lines_text(window, range, row == (int64_t)last);
+    uint32_t start = bk_vim_line_start(window, range->first);
+    const uint32_t end = bk_vim_line_next(window, range->last);
+    // With the last line goes the end of the one before.
+    if (range->last == last && range->first > 0) start = bk_vim_line_end(window, range->first - 1U);
+    const bool goes_up = place <= start;
+    BK_ASSERT(goes_up || place >= end);
+    bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.are_lines = true;
+    if (goes_up) bk_vim_edits_add(&edits, place, place, text);
+    bk_vim_edits_add(&edits, start, end, (bk_vim_text){0});
+    if (!goes_up) bk_vim_edits_add(&edits, place, place, text);
+    BK_ASSERT(edits.count == 2 || window->vim->scratch.is_full);
+    return bk_vim_edits_apply(window, &edits);
+}
+
 static bool ex_lines_move(bk_vim_window *window, const bk_vim_ex_command *command) {
     const uint32_t want = bk_vim_want(window);
     const bk_vim_ex_range *range = &command->range;
@@ -242,22 +263,34 @@ static bool ex_lines_move(bk_vim_window *window, const bk_vim_ex_command *comman
         ex_lines_end(window, range->last, want); // They are there.
         return true;
     }
-    const uint32_t place = ex_lines_place(window, row);
-    const bk_vim_text text = ex_lines_text(window, range, row == (int64_t)last);
-    uint32_t start = bk_vim_line_start(window, range->first);
-    const uint32_t end = bk_vim_line_next(window, range->last);
-    // With the last line goes the end of the one before.
-    if (range->last == last && range->first > 0) start = bk_vim_line_end(window, range->first - 1U);
-    const bool goes_up = place <= start;
-    BK_ASSERT(goes_up || place >= end);
-    bk_vim_edits edits = bk_vim_edits_open(window);
-    edits.are_lines = true;
-    if (goes_up) bk_vim_edits_add(&edits, place, place, text);
-    bk_vim_edits_add(&edits, start, end, (bk_vim_text){0});
-    if (!goes_up) bk_vim_edits_add(&edits, place, place, text);
-    if (!bk_vim_edits_apply(window, &edits)) return false;
+    // As if the last line had an end too, which is how the marks see it.
+    const uint32_t size = bk_vim_size(window);
+    const uint32_t first = bk_vim_line_start(window, range->first);
+    const uint32_t bytes = bk_vim_line_end(window, range->last) + 1U - first;
+    const bk_vim_lines_moved moved = {.start = first,
+        .bytes = bytes,
+        .to = row == (int64_t)last ? size + 1U : ex_lines_place(window, row)};
+    bk_vim_followers followers = {0};
+    if (!bk_vim_followers_find(window, &moved, &followers)) return false;
+    bk_vim_change_begin(window);
+    const bool is_first = !window->change_has_edits;
+    const bool is_done = ex_lines_move_text(window, range, row);
+    if (!is_done) {
+        bk_vim_change_end(window);
+        return false;
+    }
+    if (is_first) bk_vim_moved_keep(window, &moved);
+    bk_vim_followers_go(window, &followers);
     const uint32_t lines = range->last - range->first + 1U;
-    ex_lines_end(window, goes_up ? (uint32_t)(row + (int64_t)lines) : (uint32_t)row, want);
+    const bool goes_up = row < (int64_t)range->first;
+    const uint32_t row_first = (uint32_t)(goes_up ? row + 1 : row + 1 - (int64_t)lines);
+    const uint32_t row_last = row_first + lines - 1U;
+    bk_vim_change_marks(
+        window, bk_vim_line_start(window, row_first), bk_vim_line_start(window, row_last));
+    // `. is in the first line that is another one.
+    window->change_mark = bk_vim_line_start(window, goes_up ? row_first : range->first);
+    bk_vim_change_end(window);
+    ex_lines_end(window, row_last, want);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }

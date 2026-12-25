@@ -442,6 +442,68 @@ static void an_offset_stays_for_the_next_searches(void) {
     CHECK_ROWS(rows);
 }
 
+/// The letters, `gv` and the mappings that move lines up and down.
+static void marks_go_with_the_lines_of_m(void) {
+    static const commands_row rows[] = {
+        {"a\nb\nc\nd\ne", "jVj:m '>+1<CR>gvd", "a\nd\ne", 4, ""},
+        {"a\nb\nc\nd\ne", ":vnoremap J :m '>+1<lt>CR>gv<CR>jVjJJd", "a\nd\ne", 4, ""},
+        {"a\nb\nc\nd\ne", ":vnoremap K :m '<lt>-2<lt>CR>gv<CR>jjVjKd", "a\nb\ne", 2, ""},
+        {"a\nb\nc\nd\ne", ":vnoremap J :m '>+1<lt>CR>gv=gv<CR>jVjJJd", "a\nd\ne", 4, ""},
+        {"a\nb\nc\nd\ne", "jma:m$<CR>'ax", "a\nc\nd\ne\n", 8, ""},
+        {"a\nb\nc\nd\ne", "jma:m0<CR>'ax", "\na\nc\nd\ne", 0, ""},
+        {"a\nb\nc\nd\ne", "jma:m$<CR>u'ax", "a\n\nc\nd\ne", 2, ""},
+        {"a\nb\nc\nd\ne", "jma:m$<CR>u<C-r>'ax", "a\nc\nd\ne\n", 8, ""},
+        {"a\nb\nc\nd\ne", "jma:m2<CR>'ax", "a\n\nc\nd\ne", 2, ""},
+        {"a\nb\nc\nd\ne", "jjma:2m3<CR>'ax", "a\n\nb\nd\ne", 2, ""},
+        {"a\nb\nc\nd\ne", "Gma:2m$<CR>'ax", "a\nc\nd\n\nb", 6, ""},
+        {"a\nb\nc\nd\ne", "Gma:m0<CR>'ax", "\na\nb\nc\nd", 0, ""},
+        {"a\nb\nc\nd\ne", "Gma:m1<CR>'ax", "a\n\nb\nc\nd", 2, ""},
+        {"a\nb\nc\nd\ne", "ma:m$<CR>'ax", "b\nc\nd\ne\n", 8, ""},
+        {"a\nb\nc\nd\ne", "3Gma:4m0<CR>'ax", "d\na\nb\n\ne", 6, ""},
+        {"abc\nabcd\nabcde\nd\ne", "jllma:m$<CR>`ax", "abc\nabcde\nd\ne\nabd", 16, ""},
+        {"abc\nabcd\nabcde\nd\ne", "jllma:2,3m0<CR>`ax", "abd\nabcde\nabc\nd\ne", 2, ""},
+        {"abc\nabcd\nabcde\nd\ne", "jjlllma:2,3m0<CR>`ax", "abcd\nabce\nabc\nd\ne", 8, ""},
+        {"abc\nabcd\nabcde\nd\ne", "jj$ma:2,3m$<CR>`ax", "abc\nd\ne\nabcd\nabcd", 16, ""},
+        {"abc\nabcd\nabcde\nd\ne", "Glma:$m0<CR>gg`ax", "\nabc\nabcd\nabcde\nd", 0, ""},
+        {"abc\nabcd\nabcde\nd\nefg", "G$ma:4,$m0<CR>gg`ax", "d\nef\nabc\nabcd\nabcde", 3, ""},
+        {"abc\nabcd\nabcde\nd\nefg", ":2,3m$<CR>'[x", "abc\nd\nefg\nbcd\nabcde", 10, ""},
+        {"abc\nabcd\nabcde\nd\nefg", ":2,3m$<CR>gg']x", "abc\nd\nefg\nabcd\nbcde", 15, ""},
+        {"abc\nabcd\nabcde\nd\nefg", ":3,4m0<CR>G'[x", "bcde\nd\nabc\nabcd\nefg", 0, ""},
+        {"abc\nabcd\nabcde\nd\nefg", ":3,4m0<CR>G']x", "abcde\n\nabc\nabcd\nefg", 6, ""},
+        {"abc\nabcd\nabcde\nd\nefg", ":3,$m0<CR>G']x", "abcde\nd\nfg\nabc\nabcd", 8, ""},
+        {"abc\nabcd\nabcde\nd\nefg", "jllvjh:m$<CR>gvd", "abc\nd\nefg\nabcde", 12, ""},
+        {"abc\nabcd\nabcde\nd\nefg", "jl<C-v>jl:m$<CR>gvd", "abc\nd\nefg\nad\nade", 11, ""},
+        {"abc\nabcd\nabcde\nd\nefg", "jlixx<Esc>gg:2m$<CR>gg`.x", "abc\nbcde\nd\nefg\naxxbcd", 4,
+            ""},
+        {"abc\nabcd\nabcde\nd\nefg", "jlixx<Esc>gg:2m$<CR>gg`^x", "abc\nabcde\nd\nefg\naxxcd", 19,
+            ""},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// And the marks of the change, the jumps, and texts with empty lines.
+static void marks_come_back_with_the_undo_of_m(void) {
+    static const commands_row rows[] = {
+        {"abc\nabcd\nabcde\nd\nefg", "jlixx<Esc>gg:2m$<CR>gg'.x", "abc\nbcde\nd\nefg\naxxbcd", 4,
+            ""},
+        {"abc\nabcd\nabcde\nd\nefg", "2GG:2m0<CR><C-o>x", "abcd\nbc\nabcde\nd\nefg", 5, ""},
+        {"abc\nabcd\nabcde\nd\nefg", "2GG:2m3<CR><C-o>x", "bc\nabcde\nabcd\nd\nefg", 0, ""},
+        {"abc\nabcd\nabcde\nd\nefg", "jma:g/./m0<CR>'ax", "efg\nd\nabcde\nbcd\nabc", 12, ""},
+        {"\n\na\n", "jma:m$<CR>'aix<Esc>", "\na\n\nx", 4, ""},
+        {"\n\na\n", "Gma:m0<CR>'aix<Esc>", "x\n\n\na", 0, ""},
+        {"\n\na\n", "jma:m0<CR>'aix<Esc>", "x\n\na\n", 0, ""},
+        {"\nb\na\n", "jma:$m0<CR>'aix<Esc>", "\n\nxb\na", 2, ""},
+        {"a\nb\nc\nd\ne", "jma:m$<CR>uu<C-r>u'ax", "a\n\nc\nd\ne", 2, ""},
+        {"a\nb\nc\nd\ne", "Gma:m0<CR>u'ax", "a\nb\nc\nd\n", 8, ""},
+        {"a\nb\nc\nd\ne", "Gma:m0<CR>u<C-r>'ax", "\na\nb\nc\nd", 0, ""},
+        {"a\nb\nc\nd\ne", "jjma:2m3<CR>u'ax", "a\nb\n\nd\ne", 4, ""},
+        {"a\nb\nc\nd\ne", "jVjma:m '>+1<CR>gv:m '>+1<CR>uugvd", "a\nd\ne", 2, ""},
+        {"a\nb\nc\nd\ne", ":2m$<CR>gg`.x", "a\n\nd\ne\nb", 2, ""},
+        {"a\nb\nc\nd\ne", ":4m0<CR>G`.x", "\na\nb\nc\ne", 0, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -449,6 +511,7 @@ int main(void) {
         TEST_CASE(a_large_option_ends_nothing), TEST_CASE(ctrl_r_has_a_second_key),
         TEST_CASE(a_pattern_that_takes_too_long_changes_nothing),
         TEST_CASE(sort_takes_out_only_whole_lines), TEST_CASE(a_search_goes_on_with_its_offset),
-        TEST_CASE(an_offset_may_be_in_lines), TEST_CASE(an_offset_stays_for_the_next_searches)};
+        TEST_CASE(an_offset_may_be_in_lines), TEST_CASE(an_offset_stays_for_the_next_searches),
+        TEST_CASE(marks_go_with_the_lines_of_m), TEST_CASE(marks_come_back_with_the_undo_of_m)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

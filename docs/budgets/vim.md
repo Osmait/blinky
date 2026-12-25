@@ -35,8 +35,9 @@ usual ones are in parentheses.
 | The state of a window | `windows_max` (16) × 2.6 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
 | Its jumps | 100 × 12 bytes, as in Vim | The oldest goes |
 | The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |
-| A buffer | `windows_max` × 8.8 KiB | It has always one, for there is a place for each window |
+| A buffer | `windows_max` × 9.8 KiB | It has always one, for there is a place for each window |
 | Its undo cursors | 1,024 × 8 bytes, of those | Undo that is older leaves the cursor in the first line that changed |
+| Its steps that only moved lines | 64 × 16 bytes, of those | Undo of one that is older leaves the marks where the lines were |
 | Rows of a block that is inserted | `block_rows_max` (1,000,000) × 4 bytes | The insert is refused |
 | The pattern that runs | One `blk_pattern`, of the core | A pattern that does not fit in it is refused as one that is wrong |
 

@@ -14,6 +14,7 @@
 #define BK_VIM_NOWHERE UINT32_MAX
 #define BK_VIM_JUMPS_MAX 100U
 #define BK_VIM_UNDO_CURSORS 1024U // A power of two.
+#define BK_VIM_UNDO_MOVED 64U     // The same.
 #define BK_VIM_NAME_BYTES 64U
 #define BK_VIM_LINE_BYTES 1024U // Of a command line, a pattern or a message.
 #define BK_VIM_REGISTERS 42U
@@ -175,6 +176,20 @@ typedef struct bk_vim_undo_cursor {
     uint32_t cursor;
 } bk_vim_undo_cursor;
 
+/// Whole lines that go to another place of the text, as `:m` does it. In bytes, and as if the last
+/// line had a line break too.
+typedef struct bk_vim_lines_moved {
+    uint32_t start;
+    uint32_t bytes;
+    uint32_t to; // Where they go in the text of before: not inside of them.
+} bk_vim_lines_moved;
+
+/// A step of undo that only moved lines: the marks go back with them.
+typedef struct bk_vim_undo_moved {
+    uint32_t tag; // Zero is no one.
+    bk_vim_lines_moved moved;
+} bk_vim_undo_moved;
+
 #define BK_VIM_MARKS 26U // One for each letter.
 
 /// Where the last line that was looked for is. A command asks for the same one several times.
@@ -194,6 +209,7 @@ typedef struct bk_vim_buffer {
     bk_vim_mark specials[BK_VIM_MARK_SPECIALS];
     bk_vim_visual visual;
     bk_vim_undo_cursor undo_cursors[BK_VIM_UNDO_CURSORS];
+    bk_vim_undo_moved undo_moved[BK_VIM_UNDO_MOVED];
     bool is_almost_full;      // As the last edit left the document.
     uint64_t version_emptied; // Every line was deleted, and nothing has changed since then.
     bk_vim_line_found line_found;

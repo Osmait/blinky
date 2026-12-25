@@ -7,10 +7,12 @@
 #include "vim/edits.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
+#include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/visual.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 static void jumps_drop(bk_vim_window *window, uint32_t index) {
@@ -184,6 +186,111 @@ bool bk_vim_letter_mark_set(bk_vim_window *window, uint32_t letter, uint32_t pla
     }
     if (letter != '[' && letter != ']') return false;
     bk_vim_mark_set(window, &buffer->specials[jumps_special(letter)], place);
+    return true;
+}
+
+/// Where a place is after some lines moved.
+static uint32_t jumps_moved(const bk_vim_lines_moved *moved, uint32_t place) {
+    const uint32_t end = moved->start + moved->bytes;
+    const bool goes_up = moved->to <= moved->start;
+    BK_ASSERT(moved->bytes > 0);
+    BK_ASSERT(goes_up || moved->to >= end);
+    if (place >= moved->start && place < end) {
+        const uint32_t first = goes_up ? moved->to : moved->to - moved->bytes;
+        return first + (place - moved->start);
+    }
+    // The lines between go the other way.
+    if (goes_up && place >= moved->to && place < moved->start) return place + moved->bytes;
+    if (!goes_up && place >= end && place < moved->to) return place - moved->bytes;
+    return place;
+}
+
+/// What one window, and the document of all of them, have that goes with its line.
+#define FOLLOWERS_OF_BUFFER (BK_VIM_MARKS + (uint32_t)BK_VIM_MARK_SPECIALS)
+#define FOLLOWERS_OF_WINDOW (BK_VIM_JUMPS_MAX + 3U)
+
+static void jumps_follow(const bk_vim_window *window, const bk_vim_lines_moved *moved,
+    bk_vim_followers *followers, bk_vim_mark *mark) {
+    if (!mark->is_set) return;
+    const uint32_t place = bk_vim_mark_place(window, mark);
+    BK_ASSERT(followers->all != NULL);
+    BK_ASSERT(place <= bk_vim_size(window));
+    followers->all[followers->count] = (bk_vim_follower){
+        .mark = mark, .place = jumps_moved(moved, place)};
+    followers->count += 1;
+}
+
+bool bk_vim_followers_find(
+    bk_vim_window *window, const bk_vim_lines_moved *moved, bk_vim_followers *followers) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_buffer *buffer = window->buffer;
+    const uint64_t most = FOLLOWERS_OF_BUFFER + ((uint64_t)buffer->windows * FOLLOWERS_OF_WINDOW);
+    BK_ASSERT(buffer->windows > 0);
+    *followers = (bk_vim_followers){
+        .all = bk_vim_scratch_take(&vim->scratch, most * sizeof(bk_vim_follower))};
+    if (vim->scratch.is_full) return false;
+    for (uint32_t index = 0; index < BK_VIM_MARKS; index += 1) {
+        jumps_follow(window, moved, followers, &buffer->marks[index]);
+    }
+    for (uint32_t index = 0; index < BK_VIM_MARK_SPECIALS; index += 1) {
+        const bool is_of_change = index == BK_VIM_MARK_START || index == BK_VIM_MARK_END ||
+                                  index == BK_VIM_MARK_CHANGE;
+        if (!is_of_change) jumps_follow(window, moved, followers, &buffer->specials[index]);
+    }
+    for (uint32_t at = 0; at < vim->windows_max; at += 1) {
+        bk_vim_window *other = &vim->windows[at];
+        if (other->buffer != buffer) continue;
+        for (uint32_t index = 0; index < other->jumps_count; index += 1) {
+            jumps_follow(window, moved, followers, &other->jumps[index]);
+        }
+        jumps_follow(window, moved, followers, &other->jump_mark);
+        if (other == window) continue;
+        uint32_t *const cursors[] = {&other->cursor, &other->anchor};
+        for (uint32_t index = 0; index < 2; index += 1) {
+            followers->all[followers->count] = (bk_vim_follower){
+                .cursor = cursors[index], .place = jumps_moved(moved, *cursors[index])};
+            followers->count += 1;
+        }
+    }
+    BK_ASSERT(followers->count <= most);
+    return true;
+}
+
+void bk_vim_followers_go(bk_vim_window *window, const bk_vim_followers *followers) {
+    const uint32_t size = bk_vim_size(window);
+    BK_ASSERT(followers->all != NULL);
+    BK_ASSERT(followers->count > 0 || !window->jump_mark.is_set);
+    for (uint32_t index = 0; index < followers->count; index += 1) {
+        const bk_vim_follower *follower = &followers->all[index];
+        const uint32_t place = follower->place < size ? follower->place : size;
+        if (follower->cursor != NULL) *follower->cursor = place;
+        if (follower->mark == NULL) continue;
+        // One that is right already keeps its anchor.
+        if (bk_vim_mark_place(window, follower->mark) == place) continue;
+        bk_vim_mark_set(window, follower->mark, place);
+    }
+}
+
+void bk_vim_moved_keep(const bk_vim_window *window, const bk_vim_lines_moved *moved) {
+    const uint32_t tag = window->change_tag;
+    BK_ASSERT(tag != 0);
+    BK_ASSERT(moved->bytes > 0);
+    window->buffer->undo_moved[tag % BK_VIM_UNDO_MOVED] = (bk_vim_undo_moved){
+        .tag = tag, .moved = *moved};
+}
+
+bool bk_vim_moved_of(
+    const bk_vim_window *window, uint32_t tag, bool is_redo, bk_vim_lines_moved *moved) {
+    const bk_vim_undo_moved *found = &window->buffer->undo_moved[tag % BK_VIM_UNDO_MOVED];
+    if (tag == 0 || found->tag != tag) return false;
+    *moved = found->moved;
+    BK_ASSERT(moved->bytes > 0);
+    if (is_redo) return true;
+    // The other way round.
+    const bool goes_up = moved->to <= moved->start;
+    BK_ASSERT(goes_up || moved->to >= moved->start + moved->bytes);
+    moved->to = goes_up ? moved->start + moved->bytes : moved->start;
+    moved->start = goes_up ? found->moved.to : found->moved.to - moved->bytes;
     return true;
 }
 

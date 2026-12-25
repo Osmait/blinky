@@ -8,6 +8,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/follow.h"
+#include "vim/jumps.h"
 #include "vim/key.h"
 #include "vim/lines.h"
 #include "vim/room.h"
@@ -80,6 +81,20 @@ static void undo_cursor(bk_vim_window *window, uint32_t saved, bool is_redo) {
         window, &window->buffer->specials[BK_VIM_MARK_CHANGE], bk_vim_line_start(window, row));
 }
 
+/// The marks that go with the lines that the next step moves. False if there are none.
+static bool undo_followers(bk_vim_window *window, bool is_redo, bk_vim_followers *followers) {
+    const blk_document *document = window->buffer->document;
+    uint32_t tag = 0;
+    bk_vim_lines_moved moved = {0};
+    BK_ASSERT(document != NULL);
+    if (blk_document_undo_tag(document, is_redo ? 1U : 0U, &tag) != BLK_OK) return false;
+    if (!bk_vim_moved_of(window, tag, is_redo, &moved)) return false;
+    BK_ASSERT(moved.bytes > 0);
+    if (bk_vim_followers_find(window, &moved, followers)) return true;
+    window->vim->scratch.is_full = false; // The step goes without them.
+    return false;
+}
+
 /// The steps that are left are another command, as if somebody typed it.
 static bool undo_later(bk_vim_window *window, uint32_t left, bool is_redo) {
     uint32_t keys[11] = {0};
@@ -108,6 +123,9 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
         (void)bk_vim_want(window); // The one of the cursor where it is now.
         blk_answer answer = {.size = sizeof(answer)};
         const uint64_t before = bk_vim_version(window);
+        bk_vim_followers followers = {0};
+        const uint32_t used = window->vim->scratch.used;
+        const bool has_followers = undo_followers(window, is_redo, &followers);
         const blk_result done = is_redo ? blk_document_redo(document, &answer)
                                         : blk_document_undo(document, &answer);
         if (done != BLK_OK && done != BLK_NOTHING_TO_DO) {
@@ -124,6 +142,8 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
         bk_vim_room_said(window, done, &answer);
         window->version = bk_vim_version(window);
         bk_vim_follow_others(window, before);
+        if (has_followers) bk_vim_followers_go(window, &followers);
+        bk_vim_scratch_return(&window->vim->scratch, used);
         // What a line of commands does after it is another step.
         if (window->change_depth > 0) bk_vim_change_again(window);
     }

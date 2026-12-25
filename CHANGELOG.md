@@ -560,6 +560,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `n` and `N` go on with the offset of `/word/e`, `/word/s+1` and `/word/+1`, and a search with an offset
   starts from the cursor moved the other way round. So `c//e` and Enter on a match changes that match, and it changed
   up to the end of the next one. An offset in lines goes to the first column.
+- In Vim, the marks, the last selection and the jumps go with the lines that `:m` moves, also with undo and redo. So
+  the usual mappings, such as `vnoremap J :m '>+1<CR>gv`, move the same lines with each key. `:m` sets `'[`, `']` and
+  `'.` as Vim does. It takes 1 KiB more for each window.
 
 ## 0.8: language servers
 

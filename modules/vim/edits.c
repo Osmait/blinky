@@ -341,6 +341,8 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
             window->buffer->undo_cursors[window->change_tag % BK_VIM_UNDO_CURSORS] =
                 (bk_vim_undo_cursor){.tag = window->change_tag, .cursor = window->change_cursor};
         }
+        // A step that does more than to move some lines is not known.
+        window->buffer->undo_moved[window->change_tag % BK_VIM_UNDO_MOVED].tag = 0;
         window->change_has_edits = true;
         edits_move_others(window, edits, before);
     }
