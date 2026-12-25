@@ -458,6 +458,15 @@ static void cursors_check(const model *self, const model_row *row) {
             }
         }
         TEST_CHECK(bk_row_order_x(&self->order, at, &is_rough) == x);
+        uint32_t letter = at < row->bytes ? after : row->count - 1U;
+        while (letter < row->count &&
+               row->letters[letter].range.start == row->letters[letter].range.end &&
+               (at < row->bytes ? letter + 1U < row->count : letter > 0)) {
+            letter = at < row->bytes ? letter + 1U : letter - 1U;
+        }
+        const bool is_from_right = row->bytes == 0 ? row->base == 1U
+                                                   : letter_is_from_right(row, letter);
+        TEST_CHECK(bk_row_order_letter_is_from_right(&self->order, at) == is_from_right);
         const bk_row_order_box none = bk_row_order_around(&self->order, at, at, &is_rough);
         TEST_CHECK(none.left == x && none.right == x);
     }

@@ -449,6 +449,12 @@ uint64_t bk_row_order_x(const bk_row_order *own, uint32_t at, bool *is_rough) {
     return before < after ? before : after;
 }
 
+bool bk_row_order_letter_is_from_right(const bk_row_order *own, uint32_t at) {
+    BK_ASSERT(own->is_ordered);
+    BK_ASSERT(own->runs_count > 0);
+    return run_level(own, run_at(own, at < own->bytes ? at : own->bytes)) % 2U == 1U;
+}
+
 // The run under a place of the screen, or the closest one.
 static uint32_t run_under(const bk_row_order *own, uint64_t x) {
     uint32_t low = 0;

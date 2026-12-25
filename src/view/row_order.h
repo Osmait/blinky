@@ -95,6 +95,9 @@ bool bk_row_order_is_from_right(const bk_row_order *own);
 /// it is the one most at the left, as in Monaco. A place where a token starts only looks at it.
 uint64_t bk_row_order_x(const bk_row_order *own, uint32_t at, bool *is_rough);
 
+/// Whether the letter at a byte of the row goes from right to left. At its end, the last one.
+bool bk_row_order_letter_is_from_right(const bk_row_order *own, uint32_t at);
+
 /// What is at a place of the screen.
 typedef struct bk_row_order_hit {
     uint32_t at;    // The place between two letters that is closest.

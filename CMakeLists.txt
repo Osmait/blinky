@@ -61,6 +61,7 @@ set(blinky_sources
   src/api/view_brackets.c
   src/api/view_frame.c
   src/api/view_guides.c
+  src/api/view_order.c
   src/api/folds.c
   src/api/indents.c
   src/api/view_items.c
