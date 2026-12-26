@@ -98,7 +98,8 @@ there reads the text, as before phase 4, and writes the same.
   Monaco. Until then they have the brackets that they had.
 - **What is painted** does not wait for thousands of lines. If more than 256 wait for their colours, a frame lets the
   colours go forward, which tell the brackets, up to `colour_lines` of its view. Until all are read it shows the brackets
-  that moved with the text, and says that it is late. The guides and the sticky lines do the same with 256 lines.
+  that moved with the text, and says that it is late. The guides, the sticky lines and the ruler do the same with
+  256 lines.
   Commands, and the questions of `blk_document_brackets`, read all of them.
 - **A line without colours yet** is one plain token, as the default tokens of Monaco.
 - **Tokens of the app** (`blk_document_brackets_tokens_set`): it says which lines have other ones, and the lines of an

@@ -380,7 +380,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   over all the folds for each one: 16,000 blocks with 60,000 folds take 0.7 seconds, and they took 13.
 - After a command over thousands of lines, a frame no longer waits for the colours of all of them to know their
   brackets: with 16,000 lines it takes 5 ms, and it took 80. It reads up to `colour_lines` of them and says `is_late`,
-  and running the colours first leaves nothing to read for the brackets.
+  and running the colours first leaves nothing to read for the brackets. `blk_view_ruler` does not wait either: 3 ms and not
+  64 for 8,000 lines. Its marks of the brackets are right after the first frame that is not late.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
 - `blk_completion_sources_set` answers `BLK_LIMIT_REACHED` with more than `BLK_COMPLETION_SOURCES_MAX` sources, as the

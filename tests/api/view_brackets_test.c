@@ -214,7 +214,7 @@ static void another_order(void) {
 }
 
 // A command over many lines: the frames read the brackets of so many each, and say that they are
-// late until all of them are right (#308).
+// late until all of them are right (#308). The ruler does not wait either.
 static void a_frame_does_not_wait_for_all_the_brackets(void) {
     static brackets_world self;
     self = (brackets_world){.brackets = NULL};
@@ -248,6 +248,17 @@ static void a_frame_does_not_wait_for_all_the_brackets(void) {
     TEST_CHECK(late >= 2U);
     TEST_CHECK(blk_view_guides(self.world.view, &guides) == BLK_OK);
     TEST_CHECK(guides.is_guess == 0);
+    // If the ruler waited, the guides after it would be right.
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_INDENT, NULL) == BLK_OK);
+    blk_ruler_mark marks[8];
+    TEST_CHECK(blk_view_ruler(self.world.view, 100, 2, marks, 8) == 0);
+    TEST_CHECK(blk_view_guides(self.world.view, &guides) == BLK_OK);
+    TEST_CHECK(guides.is_guess == 1);
+    // Beside a bracket, once a frame is not late, it has the marks of the pair.
+    view_world_cursor(&self.world, blk_text_end(blk_document_text(self.world.document)).byte - 3U);
+    while (view_world_frame(&self.world).is_late == 1) late += 1;
+    TEST_CHECK(late < 8U);
+    TEST_CHECK(blk_view_ruler(self.world.view, 100, 2, marks, 8) > 0);
     brackets_world_close(&self);
 }
 
