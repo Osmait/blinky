@@ -55,6 +55,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   thousands of such edits without a step, only what is folded or made by hand is in the list until the next one.
 - **Faster**: Enter with thousands of cursors in one line of kilobytes. When the rules of the language would read the same
   line more than 128 times `line_bytes_max`, every new line keeps the indentation of its line.
+- **Faster**: a view with `bidi_bytes_max` and text from right to left in a wrapped line that is longer than it. Each row read
+  the colours, the given tokens and the hints of all the line. A key took 160 ms in a line of 20 KB with colours that are not
+  ready, and 69 ms in one of 1 MB with given tokens. Now it takes 2.5 ms and 0.4 ms.
 - **Faster**: moving by words, or deleting them, with thousands of cursors in one long word or in one row of blanks. Each
   cursor read all of it. With 8,192 cursors in a word of 64 KiB it took seconds, and now it takes milliseconds.
 - **Faster**: Toggle Block Comment with thousands of cursors in one line. Each cursor copied the line and looked for the marks

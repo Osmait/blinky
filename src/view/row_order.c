@@ -16,6 +16,7 @@
 #include "view/line_rows.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/row_pieces.h"
 #include "view/row_text.h"
 
 #include <stdalign.h>
@@ -198,61 +199,95 @@ static void line_cut(bk_row_order *own, uint32_t joined) {
     if (!bk_utf8_is_tail(own->text[at])) bk_bidi_cut(&own->bidi, at);
 }
 
-// From the bytes of a line to the ones with its hints, from the start to the end.
-typedef struct order_walk {
-    const bk_line_rows *rows;
-    uint32_t hint; // The first one after the last place.
-    uint32_t hidden;
-} order_walk;
-
-static uint32_t joined_of(order_walk *walk, uint32_t at) {
-    const bk_line_rows *rows = walk->rows;
-    BK_ASSERT(walk->hint <= rows->hints_count);
-    while (walk->hint < rows->hints_count && rows->hints[walk->hint].at <= at) {
-        walk->hidden += rows->hints[walk->hint].bytes;
-        walk->hint += 1;
+// From a byte of the line to the one with its hints, after the ones that are there.
+static uint32_t joined_of(const bk_line_rows *rows, uint32_t at) {
+    BK_ASSERT(rows->hints != NULL || rows->hints_count == 0);
+    uint32_t low = 0;
+    uint32_t high = rows->hints_count;
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        if (rows->hints[middle].at <= at) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
     }
-    BK_ASSERT(at <= UINT32_MAX - walk->hidden);
-    return at + walk->hidden;
+    if (low == 0) return at;
+    const bk_row_hint *last = &rows->hints[low - 1U];
+    BK_ASSERT(at <= UINT32_MAX - last->before - last->bytes);
+    return at + last->before + last->bytes;
 }
 
-static void line_tokens_cut(bk_row_order *own) {
+// Only what is known: this does not colour other lines. `range` is what the text at hand has of the
+// line: with thousands of tokens and of rows, each row only looks at its own.
+static void line_tokens_cut(bk_row_order *own, bk_row_range range) {
     const bk_projection_line *line = &own->projection->line;
     const bk_token *tokens = NULL;
     uint32_t count = 0;
-    uint32_t lines = 0; // Only what is known: this does not colour other lines.
+    uint32_t lines = 0;
     BK_ASSERT(line->is_valid);
     if (own->rules.colours == NULL) return;
     if (!bk_colours_show(own->rules.colours, line->line, &lines, &tokens, &count)) return;
     own->has_state = bk_colours_state(own->rules.colours, line->line, &own->state) !=
                      BK_COLOURS_UNKNOWN;
     BK_ASSERT(count > 0);
-    order_walk walk = {.rows = &line->rows};
-    for (uint32_t index = 1; index < count; index += 1) {
-        line_cut(own, joined_of(&walk, tokens[index].start));
+    uint32_t low = 1;
+    uint32_t high = count;
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        if (tokens[middle].start <= range.start) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
+    }
+    for (uint32_t index = low; index < count && tokens[index].start < range.end; index += 1) {
+        line_cut(own, joined_of(&line->rows, tokens[index].start));
     }
 }
 
-static void line_given_cut(bk_row_order *own, const bk_given *given) {
+static void line_given_cut(bk_row_order *own, const bk_given *given, bk_row_range part) {
     const bk_projection_line *line = &own->projection->line;
     BK_ASSERT(given->document == own->projection->document);
     BK_ASSERT(line->is_valid);
-    const bk_mark_range range = {.start = line->start, .end = line->end};
+    const bk_mark_range range = {.start = line->start + part.start, .end = line->start + part.end};
     bk_given_walk found = bk_given_search(given, range);
-    order_walk walk = {.rows = &line->rows};
     bk_given_token token;
     while (bk_given_next(given, &found, &token)) {
-        if (token.start > line->start) line_cut(own, joined_of(&walk, token.start - line->start));
-        if (token.end < line->end) line_cut(own, joined_of(&walk, token.end - line->start));
+        if (token.start > range.start) {
+            line_cut(own, joined_of(&line->rows, token.start - line->start));
+        }
+        if (token.end < range.end) line_cut(own, joined_of(&line->rows, token.end - line->start));
     }
+}
+
+// The first hint with letters in the text at hand, or after it.
+static uint32_t hint_first(const bk_row_order *own) {
+    const bk_line_rows *rows = &own->projection->line.rows;
+    BK_ASSERT(rows->hints != NULL || rows->hints_count == 0);
+    BK_ASSERT(own->text_bytes <= own->bytes_max);
+    uint32_t low = 0;
+    uint32_t high = rows->hints_count;
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        const bk_row_hint *hint = &rows->hints[middle];
+        if (hint->at + hint->before + hint->bytes <= own->text_start) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
+    }
+    return low;
 }
 
 static void line_hints_cut(bk_row_order *own) {
     const bk_line_rows *rows = &own->projection->line.rows;
     BK_ASSERT(own->bidi.bytes == own->text_bytes);
     BK_ASSERT(rows->hints != NULL || rows->hints_count == 0);
-    for (uint32_t index = 0; index < rows->hints_count; index += 1) {
+    const uint32_t text_end = own->text_start + own->text_bytes;
+    for (uint32_t index = hint_first(own); index < rows->hints_count; index += 1) {
         const bk_row_hint *hint = &rows->hints[index];
+        if (hint->at + hint->before >= text_end) break;
         if (hint->bytes == 0) continue;
         line_cut(own, hint->at + hint->before);
         line_cut(own, hint->at + hint->before + hint->bytes);
@@ -265,10 +300,11 @@ static void line_hints_box(bk_row_order *own) {
     const bk_line_rows *rows = &projection->line.rows;
     const uint64_t text_end = (uint64_t)own->text_start + own->text_bytes;
     BK_ASSERT(text_end <= UINT32_MAX);
-    for (uint32_t index = 0; index < rows->hints_count; index += 1) {
+    for (uint32_t index = hint_first(own); index < rows->hints_count; index += 1) {
         const bk_row_hint *hint = &rows->hints[index];
-        if (bk_hints_entry(&projection->hints, hint->index)->width == 0) continue;
         const uint32_t first = hint->at + hint->before;
+        if (first >= text_end) break;
+        if (bk_hints_entry(&projection->hints, hint->index)->width == 0) continue;
         const uint32_t start = first > own->text_start ? first : own->text_start;
         const uint32_t end = first + hint->bytes < text_end ? first + hint->bytes
                                                             : (uint32_t)text_end;
@@ -288,9 +324,10 @@ static void order_of_text(bk_row_order *own, const bk_view_row *what) {
     if (own->is_plain) return;
     bk_bidi_open(&own->bidi, own->text, own->text_bytes, own->rules.is_control_shown);
     own->has_state = false;
-    line_tokens_cut(own);
+    const bk_row_range range = bk_row_text_range(own->projection, what, own->text_bytes);
+    line_tokens_cut(own, range);
     for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
-        if (own->rules.given[layer] != NULL) line_given_cut(own, own->rules.given[layer]);
+        if (own->rules.given[layer] != NULL) line_given_cut(own, own->rules.given[layer], range);
     }
     line_hints_cut(own);
     bk_bidi_resolve(&own->bidi, own->base);

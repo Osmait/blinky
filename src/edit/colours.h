@@ -58,10 +58,12 @@ struct bk_colours {
     uint8_t *line;
     blk_token *raw;
     bk_token *tokens;
-    // The line that `tokens` has, while the document and `epoch` are these: all the cursors of a
-    // command may ask for the same one.
+    // The line that `tokens` has, while the document, `epoch` and the state before it are these:
+    // all the cursors of a command, or all the rows of the line, may ask for the same one.
     uint32_t seen_line; // `BK_INDEX_NONE` for none.
     uint32_t seen_count;
+    uint32_t seen_state;
+    bool seen_was_full; // Of the lexer.
     uint64_t seen_version;
     uint64_t seen_epoch;
     // The same for `bk_colours_inserting`: how to go on from the middle of a line.

@@ -408,6 +408,42 @@ static void each_edit_of_a_command_keeps_the_lines_after_it(void) {
 }
 
 // More lines than the room: the ones after it are plain.
+// How many tokens a line that is painted has, without colouring any other.
+static uint32_t shown(world *self, uint32_t line) {
+    const bk_token *first = NULL;
+    uint32_t count = 0;
+    uint32_t steps = 0;
+    TEST_CHECK(bk_colours_show(&self->colours, line, &steps, &first, &count));
+    TEST_CHECK(self->colours.seen_line == line);
+    return count;
+}
+
+// Each row of a long line asks for its old tokens, so they are not read again until something of
+// what they depend on is another.
+static void old_tokens_stay_too(void) {
+    world self;
+    world_open(&self, "a\nlet b = 1;\nlet c = 'x' + 'y';\nd", 64);
+    world_check(&self);
+    const uint32_t code = shown(&self, 1);
+    TEST_CHECK(code > 1);
+    write_at(&self, 0, 1, "/*");
+    TEST_CHECK(sure_of(&self, 1) == BK_COLOURS_OLD);
+    TEST_CHECK(shown(&self, 1) == code);
+    // Only who reads the line again would write over this one.
+    self.colours.tokens[0].type = 12345;
+    TEST_CHECK(shown(&self, 1) == code);
+    TEST_CHECK(self.colours.tokens[0].type == 12345);
+    TEST_CHECK(shown(&self, 2) != code);
+    TEST_CHECK(self.colours.tokens[0].type != 12345);
+    TEST_CHECK(shown(&self, 1) == code);
+    // Now it is in the comment, with the same text.
+    uint32_t steps = UINT32_MAX;
+    TEST_CHECK(bk_colours_run(&self.colours, &steps));
+    TEST_CHECK(shown(&self, 1) == 1);
+    world_check(&self);
+    world_close(&self);
+}
+
 static void lines_after_the_room_are_plain(void) {
     world self;
     world_open(&self, "'a\n'b\n'c\n'd", 3);
@@ -553,6 +589,7 @@ int main(void) {
         TEST_CASE(only_what_changed_is_read_again),
         TEST_CASE(a_line_is_read_once),
         TEST_CASE(lines_are_read_until_one_ends_as_before),
+        TEST_CASE(old_tokens_stay_too),
         TEST_CASE(lines_after_the_room_are_plain),
         TEST_CASE(a_full_lexer_does_not_look_again_each_time),
         TEST_CASE(each_edit_of_a_command_keeps_the_lines_after_it),

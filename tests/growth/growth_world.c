@@ -112,7 +112,7 @@ static void readers_open(growth_world *self, blk_allocator allocator) {
     TEST_CHECK(blk_editor_growing_set(self->editor, self->growing, 0) == BLK_OK);
 }
 
-static void view_open(growth_world *self, blk_allocator allocator) {
+static void view_open(growth_world *self, const growth_row *row, blk_allocator allocator) {
     blk_view_settings settings = {.size = sizeof(settings)};
     TEST_CHECK(blk_view_settings_usual(&settings) == BLK_OK);
     settings.width = COLUMNS * COLUMN_PIXELS;
@@ -126,7 +126,9 @@ static void view_open(growth_world *self, blk_allocator allocator) {
     const blk_view_options options = {.size = sizeof(options),
         .allocator = allocator,
         .editor = self->editor,
-        .settings = &settings};
+        .row_bytes_max = row->bidi,
+        .settings = &settings,
+        .bidi_bytes_max = row->bidi};
     TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
     const blk_bracket_looks looks = {.size = sizeof(looks),
         .shows = BLK_BRACKETS_SHOW_ALWAYS,
@@ -187,7 +189,7 @@ void growth_world_open(growth_world *self, const growth_row *row, uint32_t size)
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
     TEST_CHECK(blk_editor_language_set(self->editor, self->languages, 0) == BLK_OK);
     readers_open(self, allocator);
-    view_open(self, allocator);
+    view_open(self, row, allocator);
     vim_open(self, allocator);
     cursors_put(self, row, &text);
     free(text.text);

@@ -76,6 +76,7 @@ struct growth_row {
     uint32_t command; // BLK_DO_..., or what `run` says.
     uint32_t flags;
     uint32_t way;
+    uint32_t bidi;       // `bidi_bytes_max` and `row_bytes_max` of the view. Zero is the usual one.
     const char *letters; // That are typed, or the keys of Vim. `#` is the size.
 };
 

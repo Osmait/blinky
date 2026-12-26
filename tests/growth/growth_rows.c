@@ -504,6 +504,94 @@ static void prepare_letter(growth_world *world, const growth_row *row) {
     TEST_CHECK(blk_editor_do(world->editor, &command, NULL) == BLK_OK);
 }
 
+// Two directions ----------------------------------------------------------------------------------
+
+#define MIXED_EVERY 64U // Bytes of the line, with a letter from right to left at the start of them.
+#define MIXED_ROW "\xd7\x90"
+
+/// A short line, and the one of the text with letters from right to left in every row.
+static void prepare_mixed(growth_world *world, const growth_row *row) {
+    (void)row;
+    const uint32_t bytes = (uint32_t)blk_text_end(blk_document_text(world->document)).byte;
+    const uint32_t count = 1U + (bytes / MIXED_EVERY);
+    blk_edit *edits = malloc(count * sizeof(blk_edit));
+    TEST_CHECK(edits != NULL);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const char *text = index == 0 ? "x\n" MIXED_ROW : MIXED_ROW;
+        const uint64_t at = (uint64_t)index * MIXED_EVERY;
+        edits[index] = (blk_edit){
+            .start = at, .end = at, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    }
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = count};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+    free(edits);
+}
+
+/// Where the letters of every row are. The first line changed, so the colours are the old ones.
+static void run_runs(growth_world *world, const growth_row *row) {
+    (void)row;
+    const blk_edit edit = {.start = 0, .end = 0, .text = (const uint8_t *)"/*", .text_bytes = 2};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+    blk_view_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_view_info_get(world->view, &info) == BLK_OK);
+    uint32_t ordered = 0;
+    for (uint32_t at = 0; at < info.rows_count; at += 1) {
+        blk_row_run runs[8];
+        uint32_t count = 0;
+        TEST_CHECK(blk_view_runs(world->view, at, 0, runs, 8, &count) == BLK_OK);
+        ordered += count > 1 ? 1U : 0U;
+    }
+    TEST_CHECK(ordered > info.rows_count / 2U);
+}
+
+/// One for each word of the line.
+static void prepare_hinted(growth_world *world, const growth_row *row) {
+    prepare_mixed(world, row);
+    const uint64_t bytes = blk_text_end(blk_document_text(world->document)).byte;
+    const uint32_t count = world->size / MARKS_EVERY;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint64_t at = 2U + ((bytes - 2U) / MIXED_EVERY / 2U * index / count * MIXED_EVERY);
+        const blk_hint hint = {.size = sizeof(hint), .start = at, .end = at, .text = piece_of(":")};
+        blk_mark mark;
+        TEST_CHECK(blk_view_hint_add(world->view, &hint, &mark) == BLK_OK);
+    }
+}
+
+static blk_given *given;
+
+static void prepare_given(growth_world *world, const growth_row *row) {
+    prepare_mixed(world, row);
+    const uint32_t bytes = (uint32_t)blk_text_end(blk_document_text(world->document)).byte;
+    const uint32_t count = world->size;
+    const blk_allocator allocator = app_allocator(&world->memory);
+    TEST_CHECK(blk_given_create(&allocator, world->document, count, 0, &given) == BLK_OK);
+    TEST_CHECK(blk_view_given_set(world->view, 0, given) == BLK_OK);
+    blk_given_token *tokens = malloc(count * sizeof(blk_given_token));
+    TEST_CHECK(tokens != NULL);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t at = 4U + (2U * index);
+        tokens[index] = (blk_given_token){.start = at, .end = at + 1U, .value = index};
+    }
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(world->document, &info) == BLK_OK);
+    const blk_given_answer answer = {.size = sizeof(answer),
+        .count = count,
+        .version = info.version,
+        .end = bytes,
+        .tokens = tokens};
+    uint32_t left_out = 0;
+    TEST_CHECK(blk_given_set(given, &answer, &left_out) == BLK_OK);
+    TEST_CHECK(left_out == 0);
+    free(tokens);
+}
+
+static void run_given(growth_world *world, const growth_row *row) {
+    run_runs(world, row);
+    TEST_CHECK(blk_view_given_set(world->view, 0, NULL) == BLK_OK);
+    blk_given_destroy(given);
+}
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -702,6 +790,13 @@ const growth_row growth_rows[] = {
         .command = 1),
     RUN("Tab with an edit and many in the blanks", SPACES, MIDDLE, AS_MUCH, AS_MUCH, tab,
         .prepare = prepare_tab),
+    // Text from right to left. The first ones have lines that are ordered row by row.
+    RUN("order rows with old colours", SIGNS, START, AS_MUCH, AS_MUCH, runs,
+        .prepare = prepare_mixed, .bidi = 1000),
+    RUN("order rows with hints", SIGNS, START, AS_MUCH, AS_MUCH, runs, .prepare = prepare_hinted,
+        .bidi = 1000),
+    RUN("order rows with given tokens", SIGNS, START, AS_MUCH, AS_MUCH, given,
+        .prepare = prepare_given, .bidi = 1000),
     // Vim.
     RUN("Vim: x", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "x"),
     RUN("Vim: dd", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "dd"),

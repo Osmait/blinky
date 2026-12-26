@@ -426,12 +426,36 @@ bk_colours_sure bk_colours_state(bk_colours *colours, uint32_t line, uint32_t *s
     return line < colours->known ? BK_COLOURS_RIGHT : BK_COLOURS_OLD;
 }
 
-// Whether `tokens` has the right tokens of a line. The state before it is right too.
+// Whether `tokens` has the ones of a line, with the state that is before it now.
 static bool colours_has_seen(const bk_colours *colours, uint32_t line) {
-    BK_ASSERT(line < colours->known);
+    BK_ASSERT(line < colours->lines_count);
     BK_ASSERT(colours->version == colours->document->version);
     return colours->seen_line == line && colours->seen_version == colours->version &&
-           colours->seen_epoch == colours->epoch;
+           colours->seen_epoch == colours->epoch &&
+           colours->seen_state == *colours_state(colours, line);
+}
+
+// The tokens of a line whose state is known, right or old. How many there are in `tokens`.
+static uint32_t colours_see(bk_colours *colours, uint32_t line) {
+    BK_ASSERT(line < colours->known || bk_stretches_has(&colours->kept, line));
+    BK_ASSERT(colours->tokens != NULL);
+    if (colours_has_seen(colours, line)) {
+        colours->lexer.was_full = colours->seen_was_full;
+        return colours->seen_count;
+    }
+    // If there is no room for the state of the line, `epoch` goes up, and next time it is tried
+    // again.
+    const uint64_t epoch = colours->epoch;
+    const uint32_t state = *colours_state(colours, line);
+    uint32_t bytes = 0;
+    const bk_line_colours made = colours_of(colours, line, &bytes);
+    colours->seen_count = colours_tokens(colours, &made);
+    colours->seen_line = line;
+    colours->seen_state = state;
+    colours->seen_was_full = colours->lexer.was_full;
+    colours->seen_version = colours->version;
+    colours->seen_epoch = epoch;
+    return colours->seen_count;
 }
 
 bool bk_colours_line(
@@ -447,19 +471,7 @@ bool bk_colours_line(
     }
     if (!colours_up_to(colours, line, lines)) return false;
     *first = colours->tokens;
-    if (colours_has_seen(colours, line)) {
-        *count = colours->seen_count;
-        return true;
-    }
-    // If there is no room for the state of the line, `epoch` goes up, and next time it is tried
-    // again.
-    colours->seen_epoch = colours->epoch;
-    uint32_t bytes = 0;
-    const bk_line_colours made = colours_of(colours, line, &bytes);
-    *count = colours_tokens(colours, &made);
-    colours->seen_line = line;
-    colours->seen_count = *count;
-    colours->seen_version = colours->version;
+    *count = colours_see(colours, line);
     return true;
 }
 
@@ -469,9 +481,7 @@ bool bk_colours_show(
     uint32_t state = 0;
     BK_ASSERT(*lines == 0);
     if (bk_colours_state(colours, line, &state) == BK_COLOURS_UNKNOWN) return false;
-    uint32_t bytes = 0;
-    const bk_line_colours made = colours_of(colours, line, &bytes);
-    *count = colours_tokens(colours, &made);
+    *count = colours_see(colours, line);
     *first = colours->tokens;
     BK_ASSERT(*count > 0);
     return true;
