@@ -183,7 +183,11 @@ static void follow_lost(bk_vim_window *window, uint32_t cursor) {
     for (uint32_t index = BK_VIM_PLACES_AREA; index < BK_VIM_PLACES; index += 1) {
         *places[index] = cursor;
     }
-    if (!bk_vim_is_visual(window->mode)) window->cursor = cursor;
+    if (!bk_vim_is_visual(window->mode)) {
+        // A command line that opened from Visual mode goes back to its area.
+        window->cursor = cursor;
+        window->anchor = cursor;
+    }
     window->surround = (bk_vim_surround){.has_text = true}; // Nothing, as if it went away.
     window->held.is_held = false; // The operator would take another text away.
     if (window->insert.one_command != 0 && window->insert.one_command_start != BK_VIM_NOWHERE) {

@@ -211,6 +211,20 @@ static void two_edits_of_the_app_end_what_was_open(void) {
     vim_world_close(&world);
 }
 
+/// The line that opens from Visual mode goes back to its area, whose start may be gone.
+static void two_edits_of_the_app_move_the_area_below_a_line(void) {
+    vim_world world;
+    open_text(&world, "ab\ncd");
+    TEST_CHECK(vim_world_keys(&world, "lvj/x") == BLK_OK);
+    vim_world_edit(&world, 0, 0, "\xC3\xA9");
+    vim_world_edit(&world, 0, 2, "\xF0\x9F\x98\x80");
+    TEST_CHECK(vim_world_keys(&world, "<Esc>") == BLK_OK);
+    const blk_vim_state state = vim_world_state(&world);
+    TEST_CHECK(state.mode == BLK_VIM_VISUAL);
+    TEST_CHECK(state.anchor == state.cursor);
+    vim_world_close(&world);
+}
+
 /// The keys of a `:g` that asked something are of nobody after its question went away.
 static void a_question_that_ends_leaves_the_other_window_free(void) {
     vim_world world;
@@ -893,6 +907,7 @@ int main(void) {
         TEST_CASE(a_question_ends_with_the_text_it_asks_about),
         TEST_CASE(a_question_that_changed_something_ends_too),
         TEST_CASE(two_edits_of_the_app_end_what_was_open),
+        TEST_CASE(two_edits_of_the_app_move_the_area_below_a_line),
         TEST_CASE(a_question_that_ends_leaves_the_other_window_free),
         TEST_CASE(the_end_of_an_insert_closes_the_commands_of_the_app),
         TEST_CASE(an_escape_ends_the_commands_of_the_other_window),
