@@ -3026,7 +3026,9 @@ typedef struct blk_completion_accepted {
 
 // Accepts one. If it is refused, the text and the list are as they were, and after giving what is
 // missing it can be accepted again. Only if it is BLK_ACCEPT_INSTEAD and has other edits, the one
-// that was there may be gone. `accepted` may be NULL.
+// that was there may be gone. If its other edits had room and its text did not, they went in and
+// out again: a cursor of another editor that was in what they replace may be beside it. `accepted`
+// may be NULL.
 blk_result blk_completion_accept_one(blk_completion *completion,
     const blk_completion_accept *accept, blk_completion_accepted *accepted);
 
