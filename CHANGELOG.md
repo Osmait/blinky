@@ -70,6 +70,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   `blk_next_edit_key` says whether Tab goes there or accepts, `blk_next_edit_reject` is Escape, and `blk_next_edit_end_get`
   tells how each one ended. All of it is under `BLK_UNSTABLE`. `blk_next_edit_set` refuses the `id` UINT32_MAX, as the header
   said.
+- Vim: a command of `blk_vim_command_define` takes only what its flags say. Lines, a `!` or a text that they do not have are
+  E481, E477 and E488, and no request comes. An app whose command takes a name or lines adds `BLK_VIM_COMMAND_ARGUMENTS` or
+  `BLK_VIM_COMMAND_RANGE`.
 - `blk_view_widths_set` changes nothing if one letter is wrong or if there is no room for all of them. The ones before it had
   their width.
 - A suggested edit (`blk_next_edit_set`) takes some 22 ms at most, and not 90. In exchange, one where 100 lines change is

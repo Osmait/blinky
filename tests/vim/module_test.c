@@ -606,6 +606,46 @@ static void a_command_of_the_app_gets_what_was_typed(void) {
     vim_world_close(&world);
 }
 
+/// What the flags of a command do not have is refused with the words of Vim, and nobody asks the
+/// app.
+static void a_command_of_the_app_takes_only_what_it_says(void) {
+    static const struct {
+        const char *line;
+        uint32_t flags;
+        const char *message; // Empty if it goes to the app.
+    } cases[] = {{"Quiet", 0, ""}, {"Quiet ", 0, ""}, {"2,3Quiet", 0, "E481: No range allowed"},
+        {"%Quiet", 0, "E481: No range allowed"},
+        {"2Quiet", BLK_VIM_COMMAND_BANG, "E481: No range allowed"},
+        {"8,9Quiet", 0, "E481: No range allowed"},
+        {"8,9Quiet", BLK_VIM_COMMAND_RANGE, "E16: Invalid range"},
+        {"2,3Quiet! a", 0, "E481: No range allowed"}, {"2,3Quiet", BLK_VIM_COMMAND_RANGE, ""},
+        {"Quiet!", 0, "E477: No ! allowed"}, {"Quiet! a", 0, "E477: No ! allowed"},
+        {"Quiet!", BLK_VIM_COMMAND_RANGE | BLK_VIM_COMMAND_ARGUMENTS, "E477: No ! allowed"},
+        {"Quiet!", BLK_VIM_COMMAND_BANG, ""},
+        {"Quiet a name", 0, "E488: Trailing characters: a name"},
+        {"Quiet! a", BLK_VIM_COMMAND_BANG, "E488: Trailing characters: a"},
+        {"Quiet a name", BLK_VIM_COMMAND_ARGUMENTS, ""},
+        // The ones of the module take what they took.
+        {"2,3edit! a", 0, ""}};
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        const bool is_asked = cases[index].message[0] == 0;
+        open_text(&world, "one\ntwo\nthree");
+        TEST_CHECK(
+            blk_vim_command_define(world.vim, vim_piece("Quiet"), 5, cases[index].flags) == BLK_OK);
+        TEST_CHECK(
+            vim_world_command(&world, cases[index].line) == (is_asked ? BLK_OK : BLK_UNSUPPORTED));
+        bool was_asked = false;
+        blk_vim_event event = {.size = sizeof(event)};
+        while (blk_vim_event_next(world.vim, &event) == BLK_OK) {
+            was_asked = was_asked || event.kind == BLK_VIM_EVENT_REQUEST;
+        }
+        TEST_CHECK(was_asked == is_asked);
+        if (!is_asked) TEST_CHECK(is_text(vim_world_state(&world).message, cases[index].message));
+        vim_world_close(&world);
+    }
+}
+
 /// A command of the app is the motion of an operator, and the app changes the text before it
 /// answers. The operator still starts at its letter.
 static void an_operator_waits_where_its_letter_goes(void) {
@@ -1200,6 +1240,7 @@ int main(void) {
         TEST_CASE(a_line_after_an_operator_is_its_motion), TEST_CASE(the_last_line_has_an_end_too),
         TEST_CASE(a_question_may_be_in_each_line), TEST_CASE(what_random_keys_broke_stays_right),
         TEST_CASE(a_command_of_the_app_gets_what_was_typed),
+        TEST_CASE(a_command_of_the_app_takes_only_what_it_says),
         TEST_CASE(an_operator_waits_where_its_letter_goes),
         TEST_CASE(an_operator_that_lost_its_letter_does_nothing),
         TEST_CASE(its_options_and_matches_are_seen), TEST_CASE(its_limits_leave_the_text),

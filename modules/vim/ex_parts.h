@@ -57,8 +57,9 @@ typedef struct bk_vim_ex_range {
 typedef struct bk_vim_ex_command {
     bk_vim_ex_id id;
     bk_vim_text name; // The long one.
-    uint32_t flags;   // Of the table, or BLK_VIM_COMMAND_... if it is of the app.
-    uint32_t modes;   // Of a mapping.
+    uint32_t flags;   // Of the table.
+    uint32_t modes;   // Of a mapping, or BLK_VIM_COMMAND_... if the app defined it.
+    bool is_defined;  // By the app, with the flags of `modes`.
     bk_vim_ex_range range;
     bool has_bang;
     bk_vim_text argument;

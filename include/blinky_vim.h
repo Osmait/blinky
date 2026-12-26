@@ -306,9 +306,11 @@ blk_result blk_vim_action_define(blk_vim *vim, blk_piece name, uint32_t flags, b
 #define BLK_VIM_COMMAND_RANGE 1U
 #define BLK_VIM_COMMAND_BANG 2U
 #define BLK_VIM_COMMAND_ARGUMENTS 4U
-#define BLK_VIM_COMMAND_WAITS 8U
+#define BLK_VIM_COMMAND_WAITS 8U // The keys after it wait for the answer.
 
-// A command for `:`, which may be typed with its first `name_bytes_min` letters.
+// A command for `:`, which may be typed with its first `name_bytes_min` letters. It takes only what
+// its flags say: lines before it, a `!`, or a text after it. With another thing it fails as in Vim,
+// and the app gets no request.
 blk_result blk_vim_command_define(
     blk_vim *vim, blk_piece name, uint32_t name_bytes_min, uint32_t flags);
 

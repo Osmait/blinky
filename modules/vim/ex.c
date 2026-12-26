@@ -121,6 +121,7 @@ static bool ex_find(const struct blk_vim *vim, bk_vim_text name, bk_vim_ex_comma
         command->id = BK_VIM_EX_APP;
         command->name = all;
         command->modes = own->flags;
+        command->is_defined = true;
         return true;
     }
     const ex_known *found = NULL;
@@ -233,12 +234,33 @@ static bk_vim_text ex_argument(
     return bk_vim_build_text(&build);
 }
 
+/// Whether a command that the app defined may have what goes before its argument. If not, it says
+/// so.
+static bool ex_may_have(bk_vim_window *window, const bk_vim_ex_command *command) {
+    BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    BK_ASSERT(!command->is_defined || command->id == BK_VIM_EX_APP);
+    if (!command->is_defined) return true;
+    if (command->range.given > 0 && (command->modes & BLK_VIM_COMMAND_RANGE) == 0) {
+        bk_vim_fail(window, BK_VIM_TEXT("E481: No range allowed"), (bk_vim_text){0});
+        return false;
+    }
+    if (command->has_bang && (command->modes & BLK_VIM_COMMAND_BANG) == 0) {
+        bk_vim_fail(window, BK_VIM_TEXT("E477: No ! allowed"), (bk_vim_text){0});
+        return false;
+    }
+    return true;
+}
+
 /// A command of the app.
 static bool ex_ask(bk_vim_window *window, const bk_vim_ex_command *command) {
     const bk_vim_ex_range *range = &command->range;
     const bool waits = (command->modes & BLK_VIM_COMMAND_WAITS) != 0;
     BK_ASSERT(command->id == BK_VIM_EX_APP);
     BK_ASSERT(range->last <= bk_vim_row_last(window));
+    if (command->is_defined && (command->modes & BLK_VIM_COMMAND_ARGUMENTS) == 0 &&
+        !bk_vim_ex_nothing(window, command->argument)) {
+        return false;
+    }
     const bk_vim_event event = {.request = BLK_VIM_REQUEST_COMMAND,
         .flags = (command->has_bang ? BLK_VIM_EVENT_BANG : 0U) |
                  (range->given > 0 ? BLK_VIM_EVENT_HAS_RANGE : 0U),
@@ -367,6 +389,12 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
         bk_vim_fail(window, BK_VIM_TEXT("E492: Not an editor command: "), line);
         return false;
     }
+    // In `:s!a!b!` it is the sign.
+    if (bk_vim_ex_letter(&reader) == '!' && command.id != BK_VIM_EX_SUBSTITUTE) {
+        command.has_bang = true;
+        reader.at += 1;
+    }
+    if (!ex_may_have(window, &command)) return false;
     if (command.range.last > bk_vim_row_last(window)) {
         bk_vim_fail(window, BK_VIM_TEXT("E16: Invalid range"), (bk_vim_text){0});
         return false;
@@ -378,11 +406,6 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
             .last = is_app ? bk_vim_row_last(window) : bk_vim_row_last_written(window)};
     }
     bk_vim_ex_range_folds(window, &command.range, (command.flags & TAKES_FOLD) != 0);
-    // In `:s!a!b!` it is the sign.
-    if (bk_vim_ex_letter(&reader) == '!' && command.id != BK_VIM_EX_SUBSTITUTE) {
-        command.has_bang = true;
-        reader.at += 1;
-    }
     const uint32_t end = ex_argument_end(&reader, &command);
     command.argument = ex_argument(window, &command, bk_vim_text_part(line, reader.at, end));
     *rest = bk_vim_text_part(line, end + 1U, line.size + 1U);
