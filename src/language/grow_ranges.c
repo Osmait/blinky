@@ -7,6 +7,7 @@
 #include "edit/moves.h"
 #include "language/bracket_find.h"
 #include "rules/language.h"
+#include "rules/names.h"
 #include "text/blocks.h"
 #include "text/reader.h"
 
@@ -86,23 +87,16 @@ static bool is_capital(uint8_t byte) {
     return byte >= 'A' && byte <= 'Z';
 }
 
-static uint8_t grow_byte_at(const bk_moves *moves, uint32_t at) {
-    uint8_t byte = 0;
-    BK_ASSERT(moves->reader != NULL);
-    const uint64_t copied = bk_reader_copy(moves->reader, (bk_byte){at}, &byte, 1);
-    BK_ASSERT(copied <= 1U);
-    return byte;
-}
-
-// The part of a word that has a place, as `foo` in `fooBar` or in `foo_bar`. All of it is of
-// ASCII, so the bytes say it.
-static void subword_add(grow_list *list, const bk_moves *moves, bk_grow_range word, uint32_t at) {
+// The part of a word that has a place, as `foo` in `fooBar` or in `foo_bar`, in bytes of its line.
+// All of it is of ASCII, so the bytes say it.
+static bk_word subword_find(bk_name text, bk_word word, uint32_t at) {
     BK_ASSERT(word.start <= at);
     BK_ASSERT(at <= word.end);
+    BK_ASSERT(word.end <= text.size);
     uint8_t last = 0;
     uint32_t start = at + 1U;
     while (start > word.start) {
-        const uint8_t byte = start - 1U < word.end ? grow_byte_at(moves, start - 1U) : 0;
+        const uint8_t byte = start - 1U < word.end ? text.text[start - 1U] : 0;
         if (start - 1U != at && (byte == '_' || byte == '-')) break;
         if (is_small(byte) && is_capital(last)) break;
         last = byte;
@@ -110,29 +104,28 @@ static void subword_add(grow_list *list, const bk_moves *moves, bk_grow_range wo
     }
     uint32_t end = at;
     // Going back ended in the first letter, and this goes on from the one before the place.
-    last = start < at ? grow_byte_at(moves, at - 1U) : 0;
+    last = start < at ? text.text[at - 1U] : 0;
     for (; end < word.end; end += 1) {
-        const uint8_t byte = grow_byte_at(moves, end);
+        const uint8_t byte = text.text[end];
         if (is_capital(byte) && is_small(last)) break;
         if (byte == '_' || byte == '-') break;
         last = byte;
     }
     BK_ASSERT(start >= word.start);
-    BK_ASSERT(end <= word.end);
-    if (start < end) range_add(list, start, end);
+    return (bk_word){.start = start, .end = end};
 }
 
 static void grow_words_add(grow_list *list, const bk_grow_place *place, uint32_t from) {
     const bk_moves *moves = place->moves;
     BK_ASSERT(place->spot.column <= bk_moves_line_bytes(moves, place->spot.line));
     if (place->word != NULL) {
-        const bk_grow_range word = {
-            .start = from + place->word->start, .end = from + place->word->end};
+        const bk_word word = *place->word;
         BK_ASSERT(word.start < word.end);
         if (place->options.has_subwords) {
-            subword_add(list, moves, word, from + place->spot.column);
+            const bk_word part = subword_find(place->text, word, place->spot.column);
+            if (part.start < part.end) range_add(list, from + part.start, from + part.end);
         }
-        range_add(list, word.start, word.end);
+        range_add(list, from + word.start, from + word.end);
     }
     const uint32_t bytes = bk_moves_line_bytes(moves, place->spot.line);
     if (bytes > 0 && bk_moves_first_text(moves, place->spot.line) == UINT32_MAX) {

@@ -638,6 +638,11 @@ static void prepare_by_text(growth_world *world, const growth_row *row) {
     TEST_CHECK(blk_view_settings_set(world->view, &settings) == BLK_OK);
 }
 
+static void prepare_grown(growth_world *world, const growth_row *row) {
+    prepare_letter(world, row);
+    prepare_command(world, BLK_DO_GROW);
+}
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -783,6 +788,9 @@ const growth_row growth_rows[] = {
         .prepare = prepare_letter, TYPED = "\""),
     DO("a bracket with many after a letter", SPACES, WORDS, AS_MUCH, AS_MUCH, TYPE,
         .prepare = prepare_letter, TYPED = "("),
+    DO("many grow after a letter", SPACES, WORDS, AS_MUCH, HARDLY, GROW, .prepare = prepare_letter),
+    DO("many shrink after a letter", SPACES, WORDS, AS_MUCH, HARDLY, SHRINK,
+        .prepare = prepare_grown),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),

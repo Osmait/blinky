@@ -64,6 +64,7 @@ static void ranges_are(const char *text, uint32_t line, uint32_t column, bk_grow
     const bk_grow_place place = {.moves = &moves,
         .spot = {.line = {line - 1U}, .column = column - 1U},
         .word = start < end ? &word : NULL,
+        .text = {.text = (const uint8_t *)&text[from], .size = (uint32_t)strlen(&text[from])},
         .pairs = &self.pairs,
         .options = options};
     check(&place, expected);

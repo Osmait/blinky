@@ -148,8 +148,10 @@ bool bk_language_word(
     BK_ASSERT(at <= line.size);
     BK_ASSERT(language == NULL || language->own.word > 0);
     uint32_t cut = 0;
-    if (line.size > WORD_LINE_UNITS_MAX &&
-        bk_utf8_count(line.text, line.size).units > WORD_LINE_UNITS_MAX) {
+    // A unit is three bytes at most, so only a short line has to be counted.
+    if (line.size > 3U * WORD_LINE_UNITS_MAX ||
+        (line.size > WORD_LINE_UNITS_MAX &&
+            bk_utf8_count(line.text, line.size).units > WORD_LINE_UNITS_MAX)) {
         const uint32_t half = WORD_LINE_UNITS_MAX / 2U;
         cut = units_before(line, at, half - 1U);
         line.size = units_after(line, at, half + 1U) - cut;

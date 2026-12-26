@@ -30,6 +30,7 @@ typedef struct bk_grow_place {
     const bk_moves *moves; // Of the text.
     bk_spot spot;
     const bk_word *word;        // The one at the place, in its line, or NULL.
+    bk_name text;               // Of that line, if there is a word.
     bk_bracket_pairs *pairs;    // Or NULL. They are not looked at if there are `given` ones.
     const bk_grow_range *given; // From the server of the language, in any order.
     uint32_t given_count;

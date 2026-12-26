@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "edit/counted.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/moves.h"
@@ -114,14 +115,19 @@ bk_done bk_grow_do(bk_grow *grow, bk_bracket_pairs *pairs, bk_editor *editor,
     uint32_t lines = UINT32_MAX;
     if (pairs != NULL) (void)bk_bracket_pairs_run(pairs, &lines);
     const bk_reader reader = bk_document_reader(editor->document);
-    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    bk_counted_lines counted = {.last = {0}};
+    const bk_moves moves = {
+        .reader = &reader, .tab_size = editor->settings.tab_size, .counted = &counted};
+    bk_word_line read = {.has_text = false}; // The cursors are often in one line.
     for (uint32_t index = 0; index < grow->count; index += 1) {
         const bk_spot spot = grow->origins[index].place;
         bk_word word;
-        const bool has_word = bk_word_at_spot(editor, spot, &word) == BK_OK;
+        const bool has_word = bk_word_line_read(editor, spot.line, &read) &&
+                              bk_word_in_line(editor, &read, spot.column, &word) == BK_OK;
         const bk_grow_place place = {.moves = &moves,
             .spot = spot,
             .word = has_word ? &word : NULL,
+            .text = read.text,
             .pairs = pairs,
             .options = options};
         grow_one(grow, &place, index, is_growing);

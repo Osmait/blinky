@@ -15,6 +15,24 @@
 /// tokens, and without them the line has the language of the text.
 bool bk_word_at(bk_editor *editor, bk_name text, bk_spot spot, bk_word *word);
 
+/// A line in the room of the editor for lines, for who asks about many of its places. It lasts
+/// until something else uses that room, or changes the text.
+typedef struct bk_word_line {
+    bool has_text; // False at the start.
+    bk_line line;
+    bk_name text;
+    // The last part of one language that somebody asked about. It is empty for none.
+    bk_word part;
+    uint32_t part_language; // Or BK_INDEX_NONE for the one of the text.
+    uint32_t part_token;    // Its first token.
+} bk_word_line;
+
+/// Reads a line, unless it is the one that is there. False if it is longer than `line_bytes_max`.
+bool bk_word_line_read(bk_editor *editor, bk_line line, bk_word_line *read);
+
+/// As `bk_word_at_spot`, at a byte of a line that was read.
+bk_result bk_word_in_line(bk_editor *editor, bk_word_line *read, uint32_t column, bk_word *word);
+
 /// The same out of a command, with the tokens that are ready. BK_NOTHING_TO_DO if there is no word
 /// there, and BK_LIMIT_REACHED if the line is longer than `line_bytes_max`.
 bk_result bk_word_at_spot(bk_editor *editor, bk_spot spot, bk_word *word);

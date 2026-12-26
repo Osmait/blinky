@@ -1,6 +1,7 @@
 #include "edit/word_at.h"
 
 #include "base/result.h"
+#include "base/units.h"
 #include "blinky.h"
 #include "blinky_grammars.h"
 #include "edit/cursor.h"
@@ -89,6 +90,50 @@ static void words_where_two_languages_meet(void) {
     bk_languages_destroy(languages);
 }
 
+// Many places of one line, in any order, are the same as each one with the line read again: what
+// was kept of the last place is not of another one (#518).
+static void one_line_is_read_for_many_places(void) {
+    static const char letters[] = "ab-< .";
+    app_memory memory = {.allocations = 0};
+    bk_languages *languages = languages_open(&memory);
+    test_random random = {.state = 518};
+    for (uint32_t round = 0; round < 200U; round += 1) {
+        char text[41] = "";
+        bk_token tokens[41];
+        const uint32_t size = 1U + test_random_next(&random) % 40U;
+        uint32_t count = 0;
+        for (uint32_t at = 0; at < size; at += 1) {
+            text[at] = letters[test_random_next(&random) % 6U];
+            if (at > 0 && test_random_next(&random) % 4U > 0) continue;
+            tokens[count] = (bk_token){.start = at, .language = test_random_next(&random) % 3U};
+            count += 1;
+        }
+        const uint32_t line_first[] = {0, count};
+        snippet_world world;
+        snippet_world_open(&world, text);
+        bk_editor_language(&world.editor, languages, 0);
+        world.editor.tokens = (bk_tokens){.source = BK_TOKENS_GIVEN,
+            .version = world.document->version,
+            .tokens = tokens,
+            .line_first = line_first,
+            .lines_count = 1};
+        bk_word_line read = {.has_text = false};
+        for (uint32_t step = 0; step < 60U; step += 1) {
+            const uint32_t column = test_random_next(&random) % (size + 1U);
+            bk_word alone = {.start = 0};
+            bk_word word = {.start = 0};
+            const bk_result expected = bk_word_at_spot(
+                &world.editor, (bk_spot){.column = column}, &alone);
+            TEST_CHECK(bk_word_line_read(&world.editor, (bk_line){0}, &read));
+            TEST_CHECK(bk_word_in_line(&world.editor, &read, column, &word) == expected);
+            if (expected != BK_OK) continue;
+            TEST_CHECK(word.start == alone.start && word.end == alone.end);
+        }
+        snippet_world_close(&world);
+    }
+    bk_languages_destroy(languages);
+}
+
 // `issue #61296`, with the words of CSS: the letter in the middle is in none of them.
 static void words_around_an_emoji(void) {
     app_memory memory = {.allocations = 0};
@@ -169,6 +214,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(words_of_a_plain_text),
         TEST_CASE(words_where_two_languages_meet),
+        TEST_CASE(one_line_is_read_for_many_places),
         TEST_CASE(words_around_an_emoji),
         TEST_CASE(tokens_and_whole_words),
         TEST_CASE(a_long_line_is_a_limit),
