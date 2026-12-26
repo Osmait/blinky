@@ -390,7 +390,7 @@ static void row_make(const model *self, const bk_view_row *row, model_row *to, b
     to->bytes = bk_row_text_fit(&self->projection, row, self->how.row_bytes_max);
     to->base = base_of(self);
     TEST_CHECK(bk_row_text_copy(&self->projection, row, to->text, to->bytes) == to->bytes);
-    *is_part = line->is_long || whole > self->bytes_max;
+    *is_part = whole > self->bytes_max;
     const uint32_t start = *is_part ? row->joined : 0;
     levels_find(self, to, start, *is_part ? to->bytes : whole, levels);
     (void)memcpy(to->levels, &levels[row->joined - start], to->bytes * sizeof(levels[0]));
