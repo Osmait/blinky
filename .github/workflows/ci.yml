@@ -39,3 +39,5 @@ jobs:
           rm zig.tar.xz
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       - run: cmake -D WITHOUT=fuzz -P cmake/ci.cmake
+        env:
+          CHROMIUM: /usr/bin/google-chrome

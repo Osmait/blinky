@@ -707,7 +707,7 @@ static struct termios terminal_before;
 
 static void terminal_restore(void) {
     static const char leave[] = "\x1b[m\x1b[?7h\x1b[?25h\x1b[?1049l";
-    (void)write(STDOUT_FILENO, leave, sizeof(leave) - 1U);
+    (void)!write(STDOUT_FILENO, leave, sizeof(leave) - 1U);
     (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &terminal_before);
 }
 

@@ -26,15 +26,19 @@
     },
     {
       "name": "gcc",
-      "description": "What is shipped: optimized, with assertions. Also the symbols",
+      "description": "What is shipped: optimized, with assertions. Also the symbols. `_FORTIFY_SOURCE` is as in Ubuntu, whose gcc turns it on by itself and then warns of more",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_FLAGS": "-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3"
+      }
     },
     {
       "name": "gcc32",
-      "description": "The tests in 32 bits, where a size does not fit in a pointer",
+      "description": "The tests in 32 bits, where a size does not fit in a pointer. Some gcc have no SSE there unless they are told, and then a vector is another thing",
       "inherits": "gcc",
-      "cacheVariables": { "CMAKE_C_FLAGS": "-m32", "BLK_TREE_SITTER": "OFF" }
+      "cacheVariables": { "CMAKE_C_FLAGS": "-m32 -msse2 -mfpmath=sse -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3", "BLK_TREE_SITTER": "OFF" }
     },
     {
       "name": "msan",

@@ -79,8 +79,12 @@ if(NOT BLK_DEVELOPER)
   return()
 endif()
 
-# Without node, or without a browser that `CHROMIUM` names, the test is skipped and says so.
+# Without node, or without a browser that `CHROMIUM` names, the test is skipped and says so. That is
+# for the computer of a person. Nobody reads it in CI, so there it is an error.
 find_program(BLK_NODE node)
+if(NOT BLK_NODE AND DEFINED ENV{CI})
+  message(FATAL_ERROR "There is no node here")
+endif()
 function(blinky_web_test name)
   if(BLK_NODE)
     add_test(NAME ${name} COMMAND ${BLK_NODE} ${ARGN})

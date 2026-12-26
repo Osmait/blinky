@@ -2959,10 +2959,10 @@ static int resized[2] = {-1, -1}; // A pipe: the signal writes in it, and whoeve
 static void terminal_restore(void) {
     // The shape of the cursor is the one of before too.
     static const char shape[] = "\x1b[0 q";
-    if (has_shape) (void)write(STDOUT_FILENO, shape, sizeof(shape) - 1U);
+    if (has_shape) (void)!write(STDOUT_FILENO, shape, sizeof(shape) - 1U);
     static const char leave[] =
         "\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
-    (void)write(STDOUT_FILENO, leave, sizeof(leave) - 1U);
+    (void)!write(STDOUT_FILENO, leave, sizeof(leave) - 1U);
     (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &terminal_before);
 }
 
@@ -2981,7 +2981,7 @@ static void signal_resizes(int number) {
     // Some systems forget it each time. One that comes before this line is lost, and it changes
     // nothing: nobody asks for the size until the byte below is there.
     (void)signal(number, signal_resizes);
-    (void)write(resized[1], "", 1); // If it is full, there is something to read already.
+    (void)!write(resized[1], "", 1); // If it is full, there is something to read already.
     errno = error;
 }
 
@@ -3023,7 +3023,7 @@ static void terminal_raw(bool has_vim) {
     // A line that is wider than the screen is cut, and does not push the others up.
     has_shape = has_vim;
     static const char enter[] = "\x1b[?1049h\x1b[?7l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?2004h";
-    (void)write(STDOUT_FILENO, enter, sizeof(enter) - 1U);
+    (void)!write(STDOUT_FILENO, enter, sizeof(enter) - 1U);
 }
 
 // Whether more keys come before some time.
@@ -3429,8 +3429,9 @@ int main(int count, char **arguments) {
     while (!self.is_quitting) {
         while (self.is_terminal && rest(&self)) draw(&self);
         if (self.is_terminal && !events_wait(&self)) continue;
-        const ssize_t got = read(
-            STDIN_FILENO, &self.input[self.input_count], (size_t)(INPUT_BYTES - self.input_count));
+        // There is always room here. Said so that gcc can follow it.
+        const size_t taken = self.input_count < INPUT_BYTES ? self.input_count : INPUT_BYTES;
+        const ssize_t got = read(STDIN_FILENO, &self.input[taken], INPUT_BYTES - taken);
         if (got < 0 && errno == EINTR) continue;
         if (got <= 0) {
             keys(&self, true); // The end of the input: what is left goes as it is.

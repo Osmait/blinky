@@ -51,6 +51,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   # Ten seconds in each change, so that a broken fuzzer is noticed. The night runs them for longer.
   set(BLK_FUZZ_SECONDS 10 CACHE STRING "How long each fuzzer runs")
   math(EXPR fuzz_timeout "${BLK_FUZZ_SECONDS} + 120")
+  # An input that does not end is written to `timeout-...` before `ctest` stops the program.
+  set(fuzz_input_seconds 60)
   # One byte chooses one of many actions, so short inputs always give something new, and libFuzzer
   # stays with them: in ten seconds it did not get to a second key of Vim. With `-len_control=0` it
   # tries long ones from the start, up to BYTES. With IS_TEXT the input is a text and not a list of
@@ -69,7 +71,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     set(corpus "${PROJECT_BINARY_DIR}/corpus/${name}")
     file(MAKE_DIRECTORY "${corpus}")
     add_test(NAME ${name} COMMAND ${name} -max_total_time=${BLK_FUZZ_SECONDS}
-      -rss_limit_mb=1024 -print_final_stats=1 ${length} "${corpus}")
+      -timeout=${fuzz_input_seconds} -rss_limit_mb=1024 -print_final_stats=1 ${length} "${corpus}")
     set_tests_properties(${name} PROPERTIES TIMEOUT ${fuzz_timeout})
   endfunction()
   blinky_fuzzer(api_fuzz tests/api/api_fuzz.c tests/text/app.c)
@@ -943,13 +945,17 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     -D "LIBRARY=$<TARGET_FILE:blinky_shared>" -P "${PROJECT_SOURCE_DIR}/cmake/check_shared.cmake")
   set_tests_properties(shared_symbols PROPERTIES FIXTURES_REQUIRED shared)
   # The same library from Zig. One build is enough.
-  if(CMAKE_C_FLAGS STREQUAL "")
+  if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     list(JOIN blinky_sources "," sources_joined)
     add_test(NAME zig COMMAND ${CMAKE_COMMAND} -D "SOURCES=${sources_joined}"
       -D "ROOT=${PROJECT_SOURCE_DIR}" -D "BUILD=${PROJECT_BINARY_DIR}"
       -P "${PROJECT_SOURCE_DIR}/cmake/check_zig.cmake")
-    set_tests_properties(zig PROPERTIES TIMEOUT 300)
+    set_tests_properties(zig PROPERTIES TIMEOUT 300 LABELS packaging)
   endif()
+  # They build the library again, and what they look at hardly ever changes: `quick.cmake` leaves
+  # them for `ci.cmake`.
+  set_tests_properties(outside inside shared_build shared_load shared_symbols PROPERTIES
+    LABELS packaging)
   # The headers are also for C++, for a C that does not know anything after 1999, and for the C of
   # 2023, where `bool` and others are words of the language. gcc 13 calls that one `c2x`.
   foreach(language IN ITEMS c99 c17 c2x c++11 c++20)

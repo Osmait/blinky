@@ -13,7 +13,10 @@ endforeach()
 
 execute_process(COMMAND ${command} OUTPUT_VARIABLE output ERROR_VARIABLE output_error
   RESULT_VARIABLE result)
-string(FIND "${output}${output_error}" "${EXPECTED}" position)
+# CMake cuts its own messages in lines of some 77 letters, so a path in one of them changes where.
+string(REGEX REPLACE "[ \n]+" " " said "${output}${output_error}")
+string(REGEX REPLACE "[ \n]+" " " expected "${EXPECTED}")
+string(FIND "${said}" "${expected}" position)
 if(result EQUAL 0)
   message(FATAL_ERROR "This had to fail, and it passed:\n${command}")
 elseif(position EQUAL -1)
