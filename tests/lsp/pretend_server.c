@@ -5,7 +5,8 @@
 // brings one of nearly a megabyte, and with `where` it says the address of the file. With `deaf` it
 // stops reading once a file is open, and does not end. With `files` it ends if whoever started it
 // left one of its pipes open twice. With `chatty` it says something for ever once a file is open.
-// With `far` a name is defined in another file, whose address is long.
+// With `far` a name is defined in another file, whose address is long. With `many` and a number it
+// formats with an edit in each one of so many lines, and renames so many letters of the first one.
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -17,7 +18,8 @@
 
 #define BODY_MAX 16777216U
 #define TEXT_MAX 4096U
-#define SAID_MAX 1048576U
+#define SAID_MAX 8388608U
+#define LOG_BYTES 1048576U
 #define LONG_BYTES 20480
 #define LARGE_BYTES 900000
 #define OTHERS 250U // Proposals, of so many edits each.
@@ -131,6 +133,29 @@ static void rename_say(void) {
     (void)snprintf(changes, sizeof(changes), "{'changes':{'%s':%s,'%.*s/two.c':%s}}", address,
         edits, (int32_t)(end - address), address, edits);
     answer(changes);
+}
+
+// Two blanks at the start of each line, or another name for every second letter of the first one.
+static void many_say(uint32_t count, bool is_rename) {
+    static char all[SAID_MAX - 64U];
+    char name[64] = "  ";
+    size_t at = 0;
+    if (is_rename) {
+        value_read("\"newName\":\"", "\"", name, sizeof(name));
+        at = (size_t)snprintf(all, sizeof(all), "{'changes':{'%s':", address);
+    }
+    all[at++] = '[';
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t line = is_rename ? 0 : index;
+        const uint32_t start = is_rename ? 2U * index : 0;
+        at += (size_t)snprintf(&all[at], sizeof(all) - at,
+            "%s{'newText':'%s','range':{'start':{'line':%u,'character':%u},"
+            "'end':{'line':%u,'character':%u}}}",
+            index == 0 ? "" : ",", name, line, start, line, is_rename ? start + 1U : start);
+        if (at >= sizeof(all) - TEXT_MAX) exit(10);
+    }
+    (void)snprintf(&all[at], sizeof(all) - at, "%s", is_rename ? "]}}" : "]");
+    answer(all);
 }
 
 static void references_say(void) {
@@ -302,7 +327,7 @@ static bool has_leaks(void) {
 // As one that repeats an error in its log. Many in each write, so nobody finds the pipe empty.
 static _Noreturn void log_repeat(void) {
     static const char params[] = "'method':'window/logMessage','params':{'type':1,'message':'no'}";
-    static char pipe_buffer[SAID_MAX];
+    static char pipe_buffer[LOG_BYTES];
     if (setvbuf(stdout, pipe_buffer, _IOFBF, sizeof(pipe_buffer)) != 0) exit(9);
     static char line[128];
     const int32_t bytes = snprintf(line, sizeof(line), "{'jsonrpc':'2.0',%s}", params);
@@ -322,6 +347,9 @@ int main(int argc, char **argv) {
     const bool is_deaf = argc > 1 && strcmp(argv[1], "deaf") == 0;
     const bool is_far = argc > 1 && strcmp(argv[1], "far") == 0;
     const bool is_chatty = argc > 1 && strcmp(argv[1], "chatty") == 0;
+    const uint32_t many = argc > 2 && strcmp(argv[1], "many") == 0
+                              ? (uint32_t)strtoul(argv[2], NULL, 10)
+                              : 0;
     if (argc > 1 && strcmp(argv[1], "files") == 0 && has_leaks()) return 7;
     while (message_read()) {
         if (is_method("initialize")) {
@@ -347,6 +375,10 @@ int main(int argc, char **argv) {
             answer("null");
         } else if (is_method("exit")) {
             return 0;
+        } else if (many > 0 && is_method("textDocument/rename")) {
+            many_say(many, true);
+        } else if (many > 0 && is_method("textDocument/formatting")) {
+            many_say(many, false);
         } else {
             asked_answer();
         }

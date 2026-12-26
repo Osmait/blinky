@@ -1922,6 +1922,57 @@ test "a file of 9 MB has the help of its server" {
     try std.testing.expect(own.stage.model.help.server == null);
 }
 
+test "a server may change more places than a file usually has" {
+    const gpa = std.testing.allocator;
+    const lines = try repeated("x\n", 40_000, "");
+    defer gpa.free(lines);
+    const formatted = try repeated("  x\n", 40_000, "");
+    defer gpa.free(formatted);
+    const places = try repeated("x ", 20_000, "\n");
+    defer gpa.free(places);
+    const renamed = try repeated("pear ", 20_000, "\n");
+    defer gpa.free(renamed);
+    const samples = [_]struct { []const u8, []const u8, []const u8, []const u8 }{
+        .{ " many 40000", lines, formatted, "Formatted" },
+        .{ " many 20000", try std.mem.concat(gpa, u8, &.{ places, lines }), try std.mem.concat(gpa, u8, &.{ renamed, lines }), "20000 places of 1 file renamed, and not saved" },
+        // So many in so little text are more than what its undo has room for.
+        .{ " many 20000", places, places, "There are too many edits to do them" },
+    };
+    defer gpa.free(samples[1][1]);
+    defer gpa.free(samples[1][2]);
+    for (samples, 0..) |sample, index| {
+        errdefer std.debug.print("in the sample {d}\n", .{index});
+        var own: Project = undefined;
+        try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.c", sample[1] } });
+        defer own.close();
+        const size = std.mem.indexOfScalar(u8, &own.command, 0).?;
+        @memcpy(own.command[size..][0..sample[0].len], sample[0]);
+        own.command[size + sample[0].len] = 0;
+        own.stage.files.command = own.command[0 .. size + sample[0].len :0];
+        try own.show("two.c");
+        try wait_for(&own, is_ready);
+        if (index == 0) {
+            try own.stage.press("alt+shift+f");
+        } else {
+            try own.stage.press("f2");
+            try own.stage.press("ctrl+a");
+            try own.stage.write("pear");
+            try own.stage.press("enter");
+        }
+        try hear(&own);
+        try expect_said(&own, sample[3]);
+        const text = try own.stage.model.whole_text(gpa);
+        defer gpa.free(text);
+        try std.testing.expect(std.mem.eql(u8, sample[2], text));
+        if (index == 2) continue;
+        // It is one step of undo.
+        try own.stage.press("ctrl+z");
+        const before = try own.stage.model.whole_text(gpa);
+        defer gpa.free(before);
+        try std.testing.expect(std.mem.eql(u8, sample[1], before));
+    }
+}
+
 test "a server that never pauses leaves the window its keys" {
     var own: Project = undefined;
     try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.c", "a bad b\n" } });

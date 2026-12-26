@@ -180,6 +180,8 @@ pub const Model = struct {
     number: u32 = 0,
     document: ?*c.blk_document = null,
     editor: ?*c.blk_editor = null,
+    /// The most that one step of undo takes.
+    edits_max: u32 = 0,
     /// Of the file, and of what goes inside of it. It makes its own ones if nobody gave them before
     /// it was opened. Null if nobody knows the file.
     languages: ?*c.blk_languages = null,
@@ -242,6 +244,7 @@ pub const Model = struct {
         var editor = sized(c.blk_editor_options);
         editor.cursors_max = cursors_max;
         editor.edits_max = edits;
+        model.edits_max = edits;
         editor.allocator = allocator;
         editor.document = model.document;
         var settings = sized(c.blk_editor_settings);

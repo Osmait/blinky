@@ -21,7 +21,6 @@ const gpa = std.heap.c_allocator;
 
 const rows_max = 5_000;
 const symbols_max = 20_000;
-const edits_max = 1 << 14;
 const files_max = 1_000;
 const actions_max = 200;
 const json_max = 1 << 16;
@@ -197,6 +196,7 @@ pub const Work = struct {
         from.value = event.value;
         work.read(files, server, model, tag, &from) catch |failure| switch (failure) {
             error.OldVersion => work.say("Some file changed. Ask again", .{}),
+            error.TooMany => work.say("There are too many edits to do them", .{}),
             error.MovesFiles => work.say("It also moves files, which is not done here", .{}),
             else => work.say("The answer cannot be used: {t}", .{failure}),
         };
@@ -389,24 +389,26 @@ pub const Work = struct {
     fn read_format(work: *Work, model: *Model, from: *const c.blk_lsp_answer) !void {
         const formatting = model.help.formatting;
         errdefer c.blk_formatting_cancel(formatting);
-        const edits = try gpa.alloc(c.blk_edit, edits_max);
+        const edits = try edits_of(from);
         defer gpa.free(edits);
-        var count: u32 = 0;
-        try check(c.blk_lsp_edits_get(from, edits.ptr, edits_max, &count));
         if (work.smaller == null) {
             var options = sized(c.blk_smaller_options);
             options.allocator = model_zig.allocator;
             try check(c.blk_smaller_create(&options, &work.smaller));
         }
-        for (edits[0..count]) |*one| one.flags |= c.BLK_EDIT_MOVES_ANCHORS;
+        for (edits) |*one| one.flags |= c.BLK_EDIT_MOVES_ANCHORS;
         var question = sized(c.blk_smaller_question);
         question.edits = edits.ptr;
-        question.count = count;
+        question.count = @intCast(edits.len);
         // A text that needs more is written as the server gave it. Without a limit the window could
         // stop for seconds.
         question.steps_max = 50_000_000;
         var small = sized(c.blk_smaller_answer);
-        try check(c.blk_smaller_run(work.smaller, model.document, &question, &small));
+        if (c.blk_smaller_run(work.smaller, model.document, &question, &small) != c.BLK_OK) {
+            // There are more than it takes. As they came they do the same, with more text in the undo.
+            small.edits = edits.ptr;
+            small.count = @intCast(edits.len);
+        }
         var state = sized(c.blk_formatting_state);
         _ = c.blk_formatting_state_get(formatting, &state);
         if (state.request == 0) return work.say("The text changed. Ask again", .{});
@@ -417,6 +419,7 @@ pub const Work = struct {
                 if (!model.reserve(2 * answer_of.missing_bytes)) return error.OutOfMemory;
                 continue;
             }
+            if (result != c.BLK_OK and edits.len > model.edits_max) return error.TooMany;
             try check(result);
             break;
         }
@@ -470,28 +473,37 @@ pub const Work = struct {
             _ = model.run(c.BLK_DO_UNDO, .{});
             model.help.follow(model);
         };
-        const edits = try gpa.alloc(c.blk_edit, edits_max);
-        defer gpa.free(edits);
         var done: Done = .{};
         for (list[0..count]) |one| {
             try files.open(project.path_of(text_of(one.address), &room).?);
             const model = &files.current().model;
             from.text = c.blk_document_text(model.document);
             from.value = one.edits;
-            var edits_count: u32 = 0;
-            try check(c.blk_lsp_edits_get(&from, edits.ptr, edits_max, &edits_count));
-            if (edits_count == 0) continue;
+            const edits = try edits_of(&from);
+            defer gpa.free(edits);
+            if (edits.len == 0) continue;
             try edited.ensureUnusedCapacity(gpa, 1);
-            if (!model.edit(edits[0..edits_count])) return error.Refused;
+            if (!model.edit(edits)) return if (edits.len > model.edits_max) error.TooMany else error.Refused;
             edited.appendAssumeCapacity(model);
             model.find.follow(true);
             model.help.follow(model);
             done.files += 1;
-            done.edits += edits_count;
+            done.edits += @intCast(edits.len);
         }
         return done;
     }
 };
+
+/// All the edits of an answer: a format may have one for each line. It is for `free`.
+fn edits_of(from: *const c.blk_lsp_answer) ![]c.blk_edit {
+    var count: u32 = 0;
+    // Without room it only says how many there are.
+    _ = c.blk_lsp_edits_get(from, null, 0, &count);
+    const edits = try gpa.alloc(c.blk_edit, count);
+    errdefer gpa.free(edits);
+    try check(c.blk_lsp_edits_get(from, edits.ptr, count, &count));
+    return edits;
+}
 
 /// Reads lines of files. The ones of a file come in order, and each goes on from the one before.
 const Reader = struct {
