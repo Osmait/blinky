@@ -40,6 +40,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   narrow as if nothing after the fold was seen. An edit under a zone that takes all of the screen is out of it, and Tab goes there
   before it writes. It was told as seen. Showing an edit stopped the program in a view without height, or with letters of less
   than half a pixel.
+- **Different from Monaco**: decorations with one look and several orders are different marks in `blk_view_ruler`. One that had to
+  go over another look could be joined to one that goes under it, or not be there.
 - **Different from Monaco**: the new word of a next edit goes over the old one when under it it would not be whole on the screen, as
   in the last row. Nothing said what Tab would write.
 - **Different from Monaco**: with several selections, Remove Duplicate Lines and Delete All Left or Right leave each cursor in

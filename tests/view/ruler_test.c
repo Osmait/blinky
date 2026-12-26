@@ -23,6 +23,10 @@
 
 #define NARROW 16U
 #define MARKS_MAX 1024U
+// Of the random decorations. All of them together are remembered by the ruler.
+#define LOOKS 3U
+#define LANES 2U
+#define ORDERS 2U
 #define TEXT_MAX 65536U
 
 static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_view[1U << 20U];
@@ -139,6 +143,25 @@ static void marks_are_joined(void) {
     view_close();
 }
 
+// The same look over and under another one: it may not lose its order, or what goes over the other
+// one would not be seen (#553).
+static void each_order_is_apart(void) {
+    view_open("a\na\na\na\na\na\na\na\na\na", 0, 0);
+    mark_add(0, 18, 5, 1, 1);
+    mark_add(4, 8, 6, 5, 1);
+    mark_add(4, 4, 5, 10, 1);
+    mark_add(6, 6, 5, 10, 1);
+    mark_add(18, 18, 5, -3, 1);
+    const bk_ruler_options options = {.height = 100, .height_min = 2};
+    TEST_CHECK(bk_ruler_marks(&scroll, &options, &everything, marks, 8) == 4);
+    TEST_CHECK(marks[0].order == -3 && marks[0].part.from == 90 && marks[0].part.to == 100);
+    TEST_CHECK(marks[1].order == 1 && marks[1].part.from == 0 && marks[1].part.to == 100);
+    TEST_CHECK(marks[2].look == 6 && marks[2].order == 5);
+    TEST_CHECK(marks[3].look == 5 && marks[3].order == 10);
+    TEST_CHECK(marks[3].part.from == 20 && marks[3].part.to == 40);
+    view_close();
+}
+
 // A layer starts again at the top, also with the look of the decorations.
 static void layers_go_one_after_another(void) {
     view_open("a\na\na\na\na\na\na\na\na\na", 0, 0);
@@ -179,16 +202,18 @@ static void many_looks(void) {
     view_close();
 }
 
-// Every decoration asks where it is, without leaving any out, for one look in one lane.
+// Every decoration asks where it is, without leaving any out, for one look with one
+// order in one lane.
 static uint32_t marks_slow(
-    const bk_ruler_options *options, uint32_t look, uint32_t lane, bk_ruler_mark *found) {
+    const bk_ruler_options *options, const bk_ruler_mark *of, bk_ruler_mark *found) {
     const bk_decorations_filter ruler = {.paint = BK_PAINT_RULER};
     bk_decorations_walk walk = bk_decorations_search(
         &decorations, (bk_mark_range){.start = 0, .end = UINT32_MAX}, &ruler);
     bk_decoration_found each;
     uint32_t count = 0;
     while (bk_decorations_next(&decorations, &walk, &each)) {
-        if (each.decoration.look != look || each.decoration.lane != lane) continue;
+        if (each.decoration.look != of->look || each.decoration.lane != of->lane) continue;
+        if (each.decoration.order != of->order) continue;
         const bk_ruler_part part = bk_ruler_range(&scroll, options, each.range);
         if (count > 0 && part.from <= found[count - 1U].part.to + 1U) {
             bk_ruler_mark *last = &found[count - 1U];
@@ -196,7 +221,8 @@ static uint32_t marks_slow(
             continue;
         }
         TEST_CHECK(count < MARKS_MAX);
-        found[count] = (bk_ruler_mark){.part = part, .look = look, .lane = (uint8_t)lane};
+        found[count] = *of;
+        found[count].part = part;
         count += 1;
     }
     return count;
@@ -207,18 +233,21 @@ static void slow_check(const bk_ruler_options *options) {
     const uint32_t count = bk_ruler_marks(&scroll, options, &everything, marks, MARKS_MAX);
     TEST_CHECK(count <= MARKS_MAX);
     uint32_t at = 0;
-    for (uint32_t look = 0; look < 3; look += 1) {
-        for (uint32_t lane = 0; lane < 2; lane += 1) {
-            const uint32_t expected = marks_slow(options, look, lane, slow);
-            TEST_CHECK(at + expected <= count);
-            for (uint32_t index = 0; index < expected; index += 1) {
-                TEST_CHECK(marks[at + index].look == look);
-                TEST_CHECK(marks[at + index].lane == lane);
-                TEST_CHECK(marks[at + index].part.from == slow[index].part.from);
-                TEST_CHECK(marks[at + index].part.to == slow[index].part.to);
-            }
-            at += expected;
+    // As they are painted: by order, by look and by lane.
+    for (uint32_t kind = 0; kind < ORDERS * LOOKS * LANES; kind += 1) {
+        const bk_ruler_mark of = {.order = (int32_t)(kind / (LOOKS * LANES)) - 1,
+            .look = kind / LANES % LOOKS,
+            .lane = kind % LANES};
+        const uint32_t expected = marks_slow(options, &of, slow);
+        TEST_CHECK(at + expected <= count);
+        for (uint32_t index = 0; index < expected; index += 1) {
+            TEST_CHECK(marks[at + index].order == of.order);
+            TEST_CHECK(marks[at + index].look == of.look);
+            TEST_CHECK(marks[at + index].lane == of.lane);
+            TEST_CHECK(marks[at + index].part.from == slow[index].part.from);
+            TEST_CHECK(marks[at + index].part.to == slow[index].part.to);
         }
+        at += expected;
     }
     TEST_CHECK(at == count);
 }
@@ -266,8 +295,9 @@ static void any_decorations(void) {
             const uint32_t start = below(&random, bytes + 1U);
             const uint32_t most = bytes - start < 60U ? bytes - start : 60U;
             const uint32_t size = below(&random, 4) == 0 ? below(&random, most + 1U) : 0;
-            const uint32_t look = below(&random, 3);
-            mark_add(start, start + size, look, 0, below(&random, 2));
+            const uint32_t look = below(&random, LOOKS);
+            const int32_t order = (int32_t)below(&random, ORDERS) - 1;
+            mark_add(start, start + size, look, order, below(&random, LANES));
         }
         const uint32_t height = 50U + below(&random, 1500);
         const bk_ruler_options options = {.height = height, .height_min = 1U + below(&random, 12)};
@@ -332,6 +362,7 @@ int main(void) {
         TEST_CASE(pixel_ratio_2_dom_height_300),
         TEST_CASE(what_is_short_is_made_higher),
         TEST_CASE(marks_are_joined),
+        TEST_CASE(each_order_is_apart),
         TEST_CASE(layers_go_one_after_another),
         TEST_CASE(many_looks),
         TEST_CASE(any_decorations),

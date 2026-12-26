@@ -103,9 +103,11 @@ bk_ruler_part bk_ruler_range(
 
 // Marks ------------------------------------------------------------------------------------------
 
-// The last mark of a look in a lane.
+// The last mark of a look in a lane. With another order it is another mark: something may be
+// painted between them.
 typedef struct ruler_look {
     uint32_t look;
+    int32_t order;
     uint32_t lane;
     uint32_t mark;    // Of the list, or after its end if there was no room.
     uint32_t to;      // Where it ends.
@@ -123,7 +125,9 @@ static ruler_look *look_find(ruler_looks *looks, const bk_decoration *decoration
     BK_ASSERT(looks->oldest < LOOKS_MAX);
     for (uint32_t index = 0; index < looks->count; index += 1) {
         ruler_look *each = &looks->last[index];
-        if (each->look == decoration->look && each->lane == decoration->lane) return each;
+        const bool is_same = each->look == decoration->look && each->lane == decoration->lane &&
+                             each->order == decoration->order;
+        if (is_same) return each;
     }
     return NULL;
 }
@@ -137,7 +141,8 @@ static ruler_look *look_add(ruler_looks *looks, const bk_decoration *decoration)
         looks->oldest = (looks->oldest + 1U) % LOOKS_MAX;
     }
     BK_ASSERT(index < LOOKS_MAX);
-    looks->last[index] = (ruler_look){.look = decoration->look, .lane = decoration->lane};
+    looks->last[index] = (ruler_look){
+        .look = decoration->look, .order = decoration->order, .lane = decoration->lane};
     BK_ASSERT(looks->last[index].covered == 0);
     return &looks->last[index];
 }
