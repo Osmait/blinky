@@ -354,6 +354,27 @@ typedef struct comment_text {
     uint32_t at;
 } comment_text;
 
+// What a search of a mark says for more than one byte: from any of them, the same.
+typedef struct comment_known {
+    uint32_t from;
+    uint32_t to;
+    uint32_t at; // Where the mark is, or COMMENT_NONE.
+    bool is_set;
+} comment_known;
+
+// A line that the cursors of a command share, in `editor->lines`, and what they found in it. The
+// next one goes on from there, and does not read the line again.
+typedef struct comment_shared {
+    bk_name line;
+    uint32_t number;
+    bool has_line;
+    const uint8_t *open_mark; // The marks that they looked for: another language has others.
+    const uint8_t *close_mark;
+    comment_known open;   // The last one up to a byte.
+    comment_known close;  // The first one from a byte.
+    comment_known inside; // The same, from the end of the mark that opens.
+} comment_shared;
+
 // The byte of a line with so many units before it: inside a letter, its start, or the next one
 // with `is_up`. Past the end, the end.
 static uint32_t comment_byte(bk_name line, int64_t units, bool is_up) {
@@ -382,37 +403,100 @@ static bool comment_is_at(bk_name line, uint32_t at, bk_name mark) {
     return true;
 }
 
+// The first byte from `from` where the mark is, or COMMENT_NONE.
+static uint32_t comment_next(bk_name line, bk_name mark, uint32_t from, comment_known *known) {
+    BK_ASSERT(mark.size > 0);
+    BK_ASSERT(from <= line.size);
+    if (known->is_set && known->from <= from && from <= known->to) return known->at;
+    comment_known found = {.from = from, .to = line.size, .at = COMMENT_NONE, .is_set = true};
+    for (uint32_t at = from; at < line.size; at += 1) {
+        if (known->is_set && at == known->from) {
+            found.to = known->to;
+            found.at = known->at;
+            break;
+        }
+        if (!comment_is_at(line, at, mark)) continue;
+        found.to = at;
+        found.at = at;
+        break;
+    }
+    *known = found;
+    return found.at;
+}
+
+// The last byte up to `to` where the mark is, or COMMENT_NONE.
+static uint32_t comment_last(bk_name line, bk_name mark, uint32_t to, comment_known *known) {
+    BK_ASSERT(mark.size > 0);
+    BK_ASSERT(to <= line.size);
+    if (mark.size > line.size) return COMMENT_NONE;
+    if (to > line.size - mark.size) to = line.size - mark.size;
+    if (known->is_set && known->from <= to && to <= known->to) return known->at;
+    comment_known found = {.from = 0, .to = to, .at = COMMENT_NONE, .is_set = true};
+    for (uint32_t back = to + 1U; back > 0; back -= 1) {
+        if (known->is_set && back - 1U == known->to) {
+            found.from = known->from;
+            found.at = known->at;
+            break;
+        }
+        if (!comment_is_at(line, back - 1U, mark)) continue;
+        found.from = back - 1U;
+        found.at = back - 1U;
+        break;
+    }
+    *known = found;
+    return found.at;
+}
+
 // `indexOf` from so many units: the first byte where the mark is, or COMMENT_NONE.
 static uint32_t comment_find(bk_name line, bk_name mark, int64_t units) {
     BK_ASSERT(mark.size > 0);
     BK_ASSERT(line.text != NULL || line.size == 0);
-    for (uint32_t at = comment_byte(line, units, true); at < line.size; at += 1) {
-        if (comment_is_at(line, at, mark)) return at;
-    }
-    return COMMENT_NONE;
+    comment_known known = {.is_set = false};
+    return comment_next(line, mark, comment_byte(line, units, true), &known);
 }
 
 // `lastIndexOf` up to so many units.
 static uint32_t comment_find_last(bk_name line, bk_name mark, int64_t units) {
     BK_ASSERT(mark.size > 0);
     BK_ASSERT(line.text != NULL || line.size == 0);
-    if (mark.size > line.size) return COMMENT_NONE;
-    uint32_t at = comment_byte(line, units < 0 ? 0 : units, false);
-    if (at > line.size - mark.size) at = line.size - mark.size;
-    for (uint32_t back = at + 1U; back > 0; back -= 1) {
-        if (comment_is_at(line, back - 1U, mark)) return back - 1U;
-    }
-    return COMMENT_NONE;
+    comment_known known = {.is_set = false};
+    return comment_last(line, mark, comment_byte(line, units < 0 ? 0 : units, false), &known);
 }
 
-// Whether the mark is anywhere between two bytes, in any order, as `substring` takes them.
-static bool comment_has_between(bk_name line, uint32_t from, uint32_t to, bk_name mark) {
-    BK_ASSERT(from <= line.size);
-    BK_ASSERT(to <= line.size);
+// The byte that is so many units after a place of a line, or before it: the end of the line, or its
+// start, if there are not so many, and the last letter that fits if it is inside of one.
+static uint32_t comment_byte_from(bk_name line, uint32_t at, uint32_t units, bool is_back) {
+    BK_ASSERT(at <= line.size);
+    BK_ASSERT(at == line.size || !bk_utf8_is_tail(line.text[at]));
+    for (uint32_t left = units; left > 0;) {
+        if (is_back ? at == 0 : at == line.size) break;
+        uint32_t other = at;
+        if (is_back) {
+            other -= 1U;
+            while (other > 0 && bk_utf8_is_tail(line.text[other])) other -= 1U;
+        } else {
+            other += bk_utf8_letter_bytes(&line.text[at], line.size - at);
+        }
+        const uint32_t bytes = is_back ? at - other : other - at;
+        BK_ASSERT(bytes > 0);
+        const uint32_t letter_units = bytes == BK_UTF8_LETTER_BYTES_MAX ? 2U : 1U;
+        if (letter_units > left) break;
+        left -= letter_units;
+        at = other;
+    }
+    return at;
+}
+
+// Whether the mark that closes is anywhere between two bytes, in any order, as `substring` takes
+// them.
+static bool comment_closes_between(
+    comment_shared *shared, uint32_t from, uint32_t to, bk_name mark) {
+    BK_ASSERT(from <= shared->line.size);
+    BK_ASSERT(to <= shared->line.size);
     const uint32_t low = from < to ? from : to;
     const uint32_t high = from < to ? to : from;
-    const bk_name part = {.text = &line.text[low], .size = high - low};
-    return comment_find(part, mark, 0) != COMMENT_NONE;
+    const uint32_t at = comment_next(shared->line, mark, low, &shared->inside);
+    return at != COMMENT_NONE && at + mark.size <= high;
 }
 
 static uint32_t comment_units_at(bk_name line, uint32_t at) {
@@ -433,6 +517,31 @@ static bool comment_copy(
     BK_ASSERT(read == bytes);
     *copy = (bk_name){.text = to, .size = bytes};
     return true;
+}
+
+// A line for a cursor, which also needs line `other`. NULL if it is longer than `line_bytes_max`.
+static comment_shared *comment_share(bk_editor *editor, const bk_moves *moves,
+    const bk_comment_marks *marks, comment_shared shared[2], uint32_t line, uint32_t other) {
+    uint32_t place = shared[0].has_line && shared[0].number == other ? 1U : 0U;
+    for (uint32_t index = 0; index < 2U; index += 1) {
+        if (shared[index].has_line && shared[index].number == line) place = index;
+    }
+    comment_shared *self = &shared[place];
+    if (!self->has_line || self->number != line) {
+        *self = (comment_shared){.number = line};
+        self->has_line = comment_copy(editor, moves, line, place, &self->line);
+        if (!self->has_line) return NULL;
+    }
+    if (self->open_mark != marks->open.text || self->close_mark != marks->close.text) {
+        self->open.is_set = false;
+        self->close.is_set = false;
+        self->inside.is_set = false;
+        self->open_mark = marks->open.text;
+        self->close_mark = marks->close.text;
+    }
+    BK_ASSERT(self->number == line);
+    BK_ASSERT(self->line.size <= editor->line_bytes_max);
+    return self;
 }
 
 // Text in room of the executor: a space if `is_space_before`, the mark, and a space if
@@ -712,42 +821,57 @@ static void comment_lines(bk_editor *editor, const bk_moves *moves, bk_comment_w
     }
 }
 
+// `_execute` of `BlockCommentCommand`, until it knows where the marks around a selection are, or
+// COMMENT_NONE for both. `start` and `end` are the lines of its ends.
+static void comment_around(comment_shared *start, comment_shared *end,
+    const bk_comment_marks *marks, bk_selection selection, uint32_t found[2]) {
+    const bk_spot first = bk_selection_first(&selection);
+    const bk_spot last = bk_selection_last(&selection);
+    BK_ASSERT(start->number == first.line.at);
+    BK_ASSERT(end->number == last.line.at);
+    const uint32_t open = comment_last(start->line, marks->open,
+        comment_byte_from(start->line, first.column, bk_name_units(marks->open), false),
+        &start->open);
+    const uint32_t close = comment_next(end->line, marks->close,
+        comment_byte_from(end->line, last.column, bk_name_units(marks->close), true), &end->close);
+    found[0] = COMMENT_NONE;
+    found[1] = COMMENT_NONE;
+    if (open == COMMENT_NONE || close == COMMENT_NONE) return;
+    const uint32_t after_open = open + marks->open.size;
+    const bool has_close = start == end
+                               ? comment_closes_between(start, after_open, close, marks->close)
+                               : comment_closes_between(
+                                     start, after_open, start->line.size, marks->close) ||
+                                     comment_closes_between(end, 0, close, marks->close);
+    // A closing mark between them: they are not of the same comment.
+    if (has_close) return;
+    found[0] = open;
+    found[1] = close;
+}
+
 // `BlockCommentCommand` for a cursor: the marks around its selection go, or come.
 static void comment_block_one(bk_editor *editor, const bk_moves *moves,
-    const bk_comment_marks *marks, bk_selection selection) {
+    const bk_comment_marks *marks, bk_selection selection, comment_shared shared[2]) {
     if (marks->open.size == 0 || marks->close.size == 0) {
         bk_executor_command(&editor->executor, selection, BK_AFTER_END);
         return;
     }
     const bk_spot first = bk_selection_first(&selection);
     const bk_spot last = bk_selection_last(&selection);
-    comment_text start = {.at = COMMENT_NONE};
-    comment_text end = {.at = COMMENT_NONE};
-    if (!comment_copy(editor, moves, first.line.at, COMMENT_START_LINE, &start.line) ||
-        !comment_copy(editor, moves, last.line.at, COMMENT_END_LINE, &end.line)) {
+    comment_shared *first_line = comment_share(
+        editor, moves, marks, shared, first.line.at, last.line.at);
+    comment_shared *last_line = comment_share(
+        editor, moves, marks, shared, last.line.at, first.line.at);
+    if (first_line == NULL || last_line == NULL) {
         bk_executor_command(&editor->executor, selection, BK_AFTER_END);
         bk_executor_fail(&editor->executor, BK_LIMIT_LINE);
         return;
     }
     BK_ASSERT(editor->executor.commands_count < editor->cursors.count);
-    start.at = comment_find_last(start.line, marks->open,
-        (int64_t)bk_moves_units(moves, first) + bk_name_units(marks->open));
-    end.at = comment_find(
-        end.line, marks->close, (int64_t)bk_moves_units(moves, last) - bk_name_units(marks->close));
-    if (start.at != COMMENT_NONE && end.at != COMMENT_NONE) {
-        const uint32_t after_open = start.at + marks->open.size;
-        const bool has_close = first.line.at == last.line.at
-                                   ? comment_has_between(
-                                         start.line, after_open, end.at, marks->close)
-                                   : comment_has_between(
-                                         start.line, after_open, start.line.size, marks->close) ||
-                                         comment_has_between(end.line, 0, end.at, marks->close);
-        // A closing mark between them: they are not of the same comment.
-        if (has_close) {
-            start.at = COMMENT_NONE;
-            end.at = COMMENT_NONE;
-        }
-    }
+    uint32_t found[2];
+    comment_around(first_line, last_line, marks, selection, found);
+    const comment_text start = {.line = first_line->line, .at = found[0]};
+    comment_text end = {.line = last_line->line, .at = found[1]};
     const bool is_spaced = editor->settings.is_comment_spaced;
     if (start.at == COMMENT_NONE || end.at == COMMENT_NONE) {
         const bool is_empty = bk_spot_is_same(first, last);
@@ -801,11 +925,12 @@ bk_done bk_comments_do(bk_editor *editor, const bk_do *command) {
         BK_ASSERT(command->comment_way <= BK_COMMENT_REMOVE);
         comment_lines(editor, &moves, command->comment_way);
     } else {
+        comment_shared shared[2] = {{.has_line = false}, {.has_line = false}};
         for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
             const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
             const bk_spot start = bk_selection_first(&selection);
             const bk_comment_marks marks = bk_comments_marks(editor, start);
-            comment_block_one(editor, &moves, &marks, selection);
+            comment_block_one(editor, &moves, &marks, selection, shared);
         }
     }
     const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);

@@ -14,6 +14,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   line more than 128 times `line_bytes_max`, every new line keeps the indentation of its line.
 - **Faster**: moving by words, or deleting them, with thousands of cursors in one long word or in one row of blanks. Each
   cursor read all of it. With 8,192 cursors in a word of 64 KiB it took seconds, and now it takes milliseconds.
+- **Faster**: Toggle Block Comment with thousands of cursors in one line. Each cursor copied the line and looked for the marks
+  in all of it. With 8,192 cursors in a line of 64 KiB it took 2.3 s, and now it takes some 40 ms.
 - **Breaks the API**: `paint`, `flags` and `lane` of `blk_decoration` have 32
   bits, as the eight of `flags` were all used. Build again; code that writes them stays as it is.
 - **Breaks the API**: `settings` of `blk_editor_options`, `blk_view_options` and `blk_completion_options` is a pointer to them,

@@ -127,6 +127,17 @@ static void run_marks(growth_world *world, const growth_row *row) {
     }
 }
 
+/// All the text is inside of one comment.
+static void prepare_commented(growth_world *world, const growth_row *row) {
+    (void)row;
+    const uint64_t bytes = blk_text_end(blk_document_text(world->document)).byte;
+    const blk_edit edits[2] = {
+        {.start = 0, .end = 0, .text = (const uint8_t *)"/*", .text_bytes = 2},
+        {.start = bytes, .end = bytes, .text = (const uint8_t *)"*/", .text_bytes = 2}};
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = 2};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+}
+
 /// The text of the app has as many lines as there are cursors: one for each.
 static void run_paste(growth_world *world, const growth_row *row) {
     blk_piece *pieces = malloc(world->size * sizeof(blk_piece));
@@ -282,6 +293,11 @@ const growth_row growth_rows[] = {
     DO("many between signs to the word", SIGNS, WORDS, AS_MUCH, HARDLY, WORD_RIGHT,
         .way = BLK_WORD_ACCESSIBLE),
     DO("many in one line grow", LONG, WORDS, AS_MUCH, HARDLY, GROW),
+    DO("a comment for each one in one line", LONG, WORDS, AS_MUCH, AS_MUCH, BLOCK_COMMENT),
+    DO("the same without colours", LONG, WORDS, AS_MUCH, AS_MUCH, BLOCK_COMMENT,
+        .flags = BLK_HOW_WITHOUT_TOKENS),
+    DO("many inside of one comment", LETTERS, WORDS, AS_MUCH, AS_MUCH, BLOCK_COMMENT,
+        .prepare = prepare_commented),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),

@@ -297,6 +297,194 @@ static void a_space_of_both_marks(void) {
     }
 }
 
+// The model: `BlockCommentCommand` for each selection alone, as Monaco writes it, with every search
+// from the start of its line ----------------------------------------------------------------------
+
+#define PIECES_MAX 14U
+#define SELECTIONS_MAX 4U
+
+typedef struct change {
+    uint32_t from; // Bytes of the text.
+    uint32_t to;
+    const char *text;
+    uint32_t cursor;
+} change;
+
+typedef struct model {
+    char text[TEXT_MAX];
+    uint32_t places[PIECES_MAX + 1U]; // Where each piece starts, and the end.
+    uint32_t count;
+    change changes[2U * SELECTIONS_MAX];
+    uint32_t changes_count;
+} model;
+
+static uint32_t model_line(const model *self, uint32_t place) {
+    uint32_t start = place;
+    while (start > 0 && self->text[start - 1U] != '\n') start -= 1U;
+    return start;
+}
+
+static uint32_t model_units(const model *self, uint32_t from, uint32_t to) {
+    uint32_t units = 0;
+    for (uint32_t at = from; at < to; at += 1) {
+        const uint8_t byte = (uint8_t)self->text[at];
+        if ((byte & 0xC0U) != 0x80U) units += byte >= 0xF0U ? 2U : 1U;
+    }
+    return units;
+}
+
+static bool model_is(const model *self, uint32_t at, const char *mark) {
+    return strncmp(&self->text[at], mark, strlen(mark)) == 0;
+}
+
+static bool model_has_close(const model *self, uint32_t a, uint32_t b) {
+    const uint32_t low = a < b ? a : b;
+    const uint32_t high = a < b ? b : a;
+    for (uint32_t at = low; at + 2U <= high; at += 1) {
+        if (model_is(self, at, "*/")) return true;
+    }
+    return false;
+}
+
+static void model_change(
+    model *self, uint32_t cursor, uint32_t from, uint32_t to, const char *text) {
+    self->changes[self->changes_count++] = (change){from, to, text, cursor};
+}
+
+static void model_comment(model *self, uint32_t cursor, uint32_t first, uint32_t last) {
+    const uint32_t first_line = model_line(self, first);
+    const uint32_t last_line = model_line(self, last);
+    const uint32_t none = UINT32_MAX;
+    const uint32_t first_end = first_line + (uint32_t)strcspn(&self->text[first_line], "\n");
+    const uint32_t last_end = last_line + (uint32_t)strcspn(&self->text[last_line], "\n");
+    uint32_t open = none;
+    for (uint32_t at = first_line; at < first_end; at += 1) {
+        const bool is_up_to = model_units(self, first_line, at) <=
+                              model_units(self, first_line, first) + 2U;
+        if (is_up_to && model_is(self, at, "/*")) open = at;
+    }
+    uint32_t close = none;
+    for (uint32_t at = last_end; at > last_line; at -= 1) {
+        const bool is_from = model_units(self, last_line, at - 1U) + 2U >=
+                             model_units(self, last_line, last);
+        if (is_from && model_is(self, at - 1U, "*/")) close = at - 1U;
+    }
+    bool has_both = open != none && close != none;
+    if (has_both && first_line == last_line) has_both = !model_has_close(self, open + 2U, close);
+    if (has_both && first_line != last_line) {
+        has_both = !model_has_close(self, open + 2U, first_end) &&
+                   !model_has_close(self, last_line, close);
+    }
+    if (!has_both && first == last) model_change(self, cursor, first, first, "/*  */");
+    if (!has_both && first != last) {
+        model_change(self, cursor, first, first, "/* ");
+        model_change(self, cursor, last, last, " */");
+    }
+    if (!has_both) return;
+    const uint32_t inside = open + (self->text[open + 2U] == ' ' ? 3U : 2U);
+    const bool is_spaced = close > last_line && self->text[close - 1U] == ' ';
+    model_change(self, cursor, open, inside, "");
+    model_change(self, cursor, is_spaced ? close - 1U : close, close + 2U, "");
+}
+
+// Whether no change is over another one, which would make one of them lose. Leaves them in order.
+static bool model_is_plain(model *self) {
+    for (uint32_t at = 1; at < self->changes_count; at += 1) {
+        for (uint32_t back = at; back > 0; back -= 1) {
+            const change after = self->changes[back];
+            if (self->changes[back - 1U].from <= after.from) break;
+            self->changes[back] = self->changes[back - 1U];
+            self->changes[back - 1U] = after;
+        }
+    }
+    for (uint32_t at = 1; at < self->changes_count; at += 1) {
+        if (self->changes[at - 1U].to >= self->changes[at].from) return false;
+    }
+    return true;
+}
+
+static void model_random(model *self, uint32_t *state) {
+    static const char *const pieces[] = {
+        "a", "/*", "*/", " ", "\xC3\xA9", "\xF0\x9F\x98\x80", "\n", "/", "*", "bc"};
+    *self = (model){.count = 0};
+    uint32_t size = 0;
+    for (uint32_t index = 0; index < PIECES_MAX; index += 1) {
+        *state = (*state * 1103515245U) + 12345U;
+        const char *piece = pieces[(*state >> 8U) % 10U];
+        self->places[self->count++] = size;
+        (void)memcpy(&self->text[size], piece, strlen(piece) + 1U);
+        size += (uint32_t)strlen(piece);
+    }
+    self->places[self->count++] = size;
+}
+
+static bk_spot model_spot(const model *self, uint32_t place) {
+    bk_spot spot = {.line = {0}, .column = place - model_line(self, place)};
+    for (uint32_t at = 0; at < place; at += 1) spot.line.at += self->text[at] == '\n' ? 1U : 0U;
+    return spot;
+}
+
+static uint32_t model_add(char *to, uint32_t size, const char *text, uint32_t bytes) {
+    TEST_CHECK(size + bytes < 2U * TEXT_MAX);
+    (void)memcpy(&to[size], text, bytes);
+    to[size + bytes] = '\0';
+    return size + bytes;
+}
+
+static void model_check(const model *self, const world *wide) {
+    char expected[2U * TEXT_MAX] = "";
+    uint32_t size = 0;
+    uint32_t from = 0;
+    for (uint32_t at = 0; at < self->changes_count; at += 1) {
+        const change *next = &self->changes[at];
+        size = model_add(expected, size, &self->text[from], next->from - from);
+        size = model_add(expected, size, next->text, (uint32_t)strlen(next->text));
+        from = next->to;
+    }
+    (void)model_add(expected, size, &self->text[from], (uint32_t)strlen(&self->text[from]));
+    const bk_reader reader = bk_document_reader(wide->document);
+    app_text_check(&reader, expected);
+}
+
+// Selections in one line or in several, in any order: what one finds in a line serves the others,
+// and each one does what it does alone.
+static void selections_that_share_a_line(void) {
+    uint32_t state = 11;
+    uint32_t checked = 0;
+    for (uint32_t round = 0; round < 3000U; round += 1) {
+        model self;
+        model_random(&self, &state);
+        bk_selection selections[SELECTIONS_MAX];
+        uint32_t at = 0;
+        uint32_t count = 0;
+        while (count < SELECTIONS_MAX && at < self.count) {
+            state = (state * 1103515245U) + 12345U;
+            const uint32_t first = at + ((state >> 8U) % 3U);
+            const uint32_t last = first + ((state >> 12U) % 3U);
+            if (last >= self.count) break;
+            model_comment(&self, count, self.places[first], self.places[last]);
+            const bk_selection selection = {.anchor = model_spot(&self, self.places[first]),
+                .place = model_spot(&self, self.places[last])};
+            // The last one goes first in half of the rounds, and in the others the text says it.
+            for (uint32_t to = count; to > 0 && round % 2U == 0; to -= 1)
+                selections[to] = selections[to - 1U];
+            selections[round % 2U == 0 ? 0 : count] = selection;
+            count += 1;
+            at = last + 1U;
+        }
+        if (count == 0 || !model_is_plain(&self)) continue;
+        world wide;
+        world_open(&wide, self.text, "c", 64);
+        (void)bk_editor_select(&wide.editor, selections, count);
+        const bk_do command = {.kind = BK_DO_BLOCK_COMMENT};
+        TEST_CHECK(bk_editor_do(&wide.editor, &command).result == BK_OK);
+        model_check(&self, &wide);
+        world_close(&wide);
+        checked += count > 1U ? 1U : 0U;
+    }
+    TEST_CHECK(checked > 500U);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(line_comments_come_and_go),
@@ -307,6 +495,7 @@ int main(void) {
         TEST_CASE(the_marks_of_lines_are_aligned),
         TEST_CASE(lines_with_marks_and_without),
         TEST_CASE(a_space_of_both_marks),
+        TEST_CASE(selections_that_share_a_line),
     };
     const int code = test_run(cases, sizeof(cases) / sizeof(cases[0]));
     if (languages != NULL) bk_languages_destroy(languages);
