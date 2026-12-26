@@ -98,6 +98,27 @@ static void without_room_the_last_lines_wait(void) {
     bracket_world_close(&self);
 }
 
+// Two brackets that are far from each other have items without a bracket between them. The last one
+// that is left after an edit without room may be inside of a letter.
+static void without_room_far_from_the_brackets(void) {
+    static char text[8193];
+    for (uint32_t at = 0; at < 8192U; at += 1) text[at] = "\xC3\xA9"[at % 2U];
+    // Many brackets, and letters before the last one until there is no room for what goes between.
+    for (uint32_t lead = 0; lead < 2U; lead += 1) {
+        const uint32_t end = 2250U;
+        bracket_world_open(&self, many_lines(), 1);
+        app_edit(self.document, end, 5000, lead == 0 ? "(" : ";(");
+        TEST_CHECK(bracket_world_run(&self));
+        uint32_t turns = 0;
+        while (!self.pairs.is_full) {
+            TEST_CHECK(turns < 120U);
+            app_edit(self.document, end + lead, end + lead, text);
+            turns += 1;
+        }
+        bracket_world_close(&self);
+    }
+}
+
 // A letter in every tenth line, with the brackets of the others inside of strings. The colours miss
 // some changes, so no line has any. Answers how many changes there were.
 static uint32_t change_strings(uint32_t brackets_max) {
@@ -491,6 +512,7 @@ int main(void) {
         TEST_CASE(it_reads_so_many_lines_as_it_is_told),
         TEST_CASE(the_colours_bring_the_lines),
         TEST_CASE(without_room_the_last_lines_wait),
+        TEST_CASE(without_room_far_from_the_brackets),
         TEST_CASE(many_changes_before_a_question),
         TEST_CASE(more_changes_than_room),
         TEST_CASE(many_new_lines_are_read_in_steps),

@@ -121,6 +121,17 @@ static void pairs_forget(bk_bracket_pairs *pairs, const bk_reader *reader, uint3
     bk_stretches_cut(&pairs->pending, line);
 }
 
+// The line of the last item of the tree, or the first one without items. An item without a bracket,
+// between two that are far from each other, may be inside of a letter.
+static uint32_t pairs_last_line(const bk_bracket_pairs *pairs, const bk_reader *reader) {
+    if (pairs->tree.size == 0) return 0;
+    uint32_t place = pairs->tree.size - 1U;
+    BK_ASSERT(place <= bk_reader_end(reader).of[BK_SUM_BYTES]);
+    while (!bk_reader_is_place(reader, place)) place -= 1U;
+    BK_ASSERT(place < pairs->tree.size);
+    return bk_reader_place(reader, (bk_byte){place}).of[BK_SUM_BREAKS];
+}
+
 // After a change of the tree that may have had no room: the lines whose brackets went are not
 // known. `has_room` says whether the change ended, in the line `line` if not.
 static void pairs_check_room(
@@ -130,9 +141,7 @@ static void pairs_check_room(
     uint32_t first = line;
     if (has_room) {
         // The last item that is left may be in a line that lost others.
-        const uint32_t size = pairs->tree.size;
-        first = size == 0 ? 0U
-                          : bk_reader_locate(reader, BK_SUM_BYTES, size - 1U).of[BK_SUM_BREAKS];
+        first = pairs_last_line(pairs, reader);
     }
     BK_ASSERT(first < pairs->lines);
     pairs->is_full = true;
