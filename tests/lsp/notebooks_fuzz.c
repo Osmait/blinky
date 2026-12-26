@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 // libFuzzer calls it from another file, so it cannot be static.
 // NOLINTNEXTLINE(misc-use-internal-linkage)
@@ -21,6 +22,18 @@ static void read_for_room(void) {
     uint32_t pending = 0;
     (void)blk_lsp_pending(world.lsp, &pending);
     if (pending > SERVER_BYTES_MAX / 2U) (void)their_read();
+}
+
+// Something else that the server has not read leaves so many KiB for the notebook, or less.
+static void crowd(uint32_t left) {
+    static uint8_t params[SERVER_BYTES_MAX];
+    uint32_t pending = 0;
+    (void)blk_lsp_pending(world.lsp, &pending);
+    if (pending + ((left + 1U) * 1024U) >= SERVER_BYTES_MAX) return;
+    (void)memset(params, '1', sizeof(params));
+    const blk_piece piece = {
+        .text = params, .text_bytes = SERVER_BYTES_MAX - pending - ((left + 1U) * 1024U)};
+    TEST_CHECK(blk_lsp_tell(world.lsp, BLK_LSP_SET_TRACE, piece) == BLK_OK);
 }
 
 // What the server asks for once it started: the notebooks with all of their cells, the ones with
@@ -84,6 +97,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         const uint32_t pick = notebook_below(&source, 16);
         if (pick > 3) {
             any_step(book, &source);
+            continue;
+        }
+        if (pick == 2) {
+            crowd(notebook_below(&source, 8));
             continue;
         }
         if (pick == 0) {

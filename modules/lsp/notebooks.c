@@ -554,10 +554,13 @@ bk_result bk_lsp_notebooks_cell(
     bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, cell->notebook);
     BK_ASSERT(notebook != NULL);
     BK_ASSERT(cell->document != NULL);
-    if (!notebook->is_long) return BK_OK;
-    notebook->is_long = false;
-    (void)notebook_tell(self, client, notebook);
-    return notebook->is_long ? BK_UNSUPPORTED : BK_OK;
+    // Nearly always the server has the notebook, or does not want it.
+    if (!(notebook->is_told ? notebook->is_late : notebook->is_wanted)) return BK_OK;
+    notebook->is_long = false; // One of its cells is another one.
+    if (notebook_tell(self, client, notebook)) return BK_OK;
+    if (notebook->is_long) return BK_UNSUPPORTED;
+    // The change itself was said if the server has the cell, whatever else waits.
+    return cell->is_told || !cell->is_wanted ? BK_OK : BK_LIMIT_REACHED;
 }
 
 void bk_lsp_notebooks_forget(

@@ -22,6 +22,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   are closed. It went on getting what changed in them.
 - What a language server registers, or takes back, and the client refuses comes with `BLK_LSP_CODE_FAILED` in `code`. It was as
   one that is good, so an app could watch files for a registration that was not there.
+- `blk_lsp_document_changed` with a cell whose notebook waits to be opened says `BLK_LIMIT_REACHED`, or `BLK_UNSUPPORTED` once
+  the notebook is too long, as with any other document. It said `BLK_OK`, and the server did not have the change.
+- What a language server registers, or takes back, and the client refuses has `BLK_LSP_CODE_FAILED` in `code`. It was as one
+  that is good, so an app could watch files for a registration that was not there.
 - A language server that takes back some of the notebooks or cells that it asked for, and still wants others, is told that
   they are closed. It went on getting what changed in them.
 - Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.

@@ -453,6 +453,39 @@ static void back_with_other_letters(void) {
     }
 }
 
+// A cell of a notebook that waits to be opened answers as a document that waits: there is no room
+// now, or there never will be.
+static void changed_while_it_waits(void) {
+    static char big[4000];
+    (void)memset(big, 'b', sizeof(big) - 1U);
+    begin(ANY);
+    for (uint32_t at = 0; at < 16; at += 1) ours[at] = cell_new("python", at == 0 ? "a" : big);
+    ours_count = 16;
+    fill(200);
+    const uint32_t book = book_open();
+    blk_document *document = ours[0].document;
+    TEST_CHECK(hover(ours[0].number) == BLK_LIMIT_REACHED);
+    edit(document, 0, 0, "z");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, ours[0].number) == BLK_LIMIT_REACHED);
+    // One more is too much for all of the room, and nobody waits for that.
+    edit(document, 0, 0, big);
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, ours[0].number) == BLK_LIMIT_REACHED);
+    edit(document, 0, 0, big);
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, ours[0].number) == BLK_UNSUPPORTED);
+    TEST_CHECK(hover(ours[0].number) == BLK_UNSUPPORTED);
+    // Shorter again, and what was there before still waits.
+    edit(document, 0, 2U * (sizeof(big) - 1U), "");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, ours[0].number) == BLK_LIMIT_REACHED);
+    TEST_CHECK(hover(ours[0].number) == BLK_LIMIT_REACHED);
+    (void)their_read();
+    check_same(NULL);
+    edit(document, 0, 0, "y");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, ours[0].number) == BLK_OK);
+    (void)their_read();
+    check_same(NULL);
+    end(book);
+}
+
 // A change that has no room is said later, once, however many times it was tried.
 static void one_version_for_each_change(void) {
     begin(ANY);
@@ -572,6 +605,7 @@ int main(void) {
         TEST_CASE(moved),
         TEST_CASE(moved_and_refused),
         TEST_CASE(back_with_other_letters),
+        TEST_CASE(changed_while_it_waits),
         TEST_CASE(one_version_for_each_change),
         TEST_CASE(what_is_refused),
         TEST_CASE(only_what_it_wants),

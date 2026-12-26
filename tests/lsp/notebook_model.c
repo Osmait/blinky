@@ -1,9 +1,12 @@
 #include "lsp/notebook_model.h"
 
+#include "base/result.h"
 #include "blinky.h"
 #include "blinky_lsp.h"
 #include "lsp/json.h"
+#include "lsp/objects.h" // NOLINT(misc-include-cleaner): what is inside of a `blk_lsp`.
 #include "lsp/server.h"
+#include "lsp/sync.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -350,6 +353,15 @@ static void step_said(blk_result result) {
     late_count += result == BLK_OK ? 0U : 1U;
 }
 
+// The app is told that a change waits if the server is to get the cell and does not have it.
+static void check_said(uint32_t number, blk_result result) {
+    const bk_lsp_document *cell = bk_lsp_sync_get(&world.lsp->sync, number);
+    TEST_CHECK(cell != NULL);
+    if (cell->is_told || !cell->is_wanted) return;
+    const bk_result may = bk_lsp_sync_may_ask(&world.lsp->sync, &world.lsp->client, cell);
+    TEST_CHECK(result == (may == BK_LIMIT_REACHED ? BLK_LIMIT_REACHED : BLK_OK));
+}
+
 void any_step(uint32_t book, notebook_source *source) {
     static const char *const languages[] = {"python", "markdown", "python", "sql"};
     static const char *const words[] = {"a", "\n", "\xF0\x9F\x98\x80", "x = 1\ny", "\"", ""};
@@ -363,7 +375,9 @@ void any_step(uint32_t book, notebook_source *source) {
         const uint64_t start = notebook_below(source, 2) == 0 ? 0 : bytes;
         edit(cell->document, bytes > 200 ? 0 : start, bytes > 200 ? bytes : start,
             words[notebook_below(source, 6)]);
-        step_said(blk_lsp_document_changed(world.lsp, cell->number));
+        const blk_result said = blk_lsp_document_changed(world.lsp, cell->number);
+        check_said(cell->number, said);
+        step_said(said);
     } else if (pick == 6 && ours_count > 0) {
         const uint32_t at = notebook_below(source, ours_count);
         blk_lsp_document_close(world.lsp, ours[at].number);
