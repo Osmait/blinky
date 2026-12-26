@@ -1,0 +1,355 @@
+// What a person does in a window with the keys of Vim, and what the app does with what Vim asks.
+#include "simulator/simulator.h"
+
+#include "blinky.h"
+#include "blinky_vim.h"
+#include "test.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define KEY_TIME 10U
+#define EVENTS_MAX 1000U
+#define MATCHES_MAX 32U
+#define DIGITS_MAX 4U
+
+/// What any call that goes on with a command may answer. What does not fit ends the command, and
+/// what it had already done stays.
+#define VIM_ALLOWED                                                                                \
+    (SIM_LIMITS | SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_BUSY) | SIM_BIT(BLK_UNSUPPORTED) |      \
+        SIM_CHANGES)
+
+static blk_vim_state vim_state(const sim *self, const sim_editor *editor) {
+    blk_vim_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_vim_state_get(self->vim, editor->window, &state) == BLK_OK);
+    return state;
+}
+
+/// Some window with the keys of Vim, or NULL.
+static sim_editor *vim_any(sim *self) {
+    const uint32_t first = sim_choose(self, SIM_EDITORS_MAX);
+    for (uint32_t index = 0; index < SIM_EDITORS_MAX; index += 1) {
+        sim_editor *editor = &self->editors[(first + index) % SIM_EDITORS_MAX];
+        if (editor->editor != NULL && editor->window != 0) return editor;
+    }
+    return NULL;
+}
+
+// What Vim asks -----------------------------------------------------------------------------------
+
+/// The answer to a request. `who` is the window.
+static void vim_answer_event(sim *self, const sim_event *event);
+
+static uint32_t vim_editor_number(const sim *self, uint32_t window) {
+    for (uint32_t index = 0; index < SIM_EDITORS_MAX; index += 1) {
+        const sim_editor *editor = &self->editors[index];
+        if (editor->editor != NULL && editor->window == window) return editor->number;
+    }
+    return 0;
+}
+
+static void vim_request(sim *self, const blk_vim_event *event) {
+    TEST_CHECK(event->request_number > 0);
+    if (event->request == BLK_VIM_REQUEST_CLIPBOARD_WRITE) {
+        if (event->text.text_bytes <= sizeof(self->clipboard)) {
+            (void)memcpy(self->clipboard, event->text.text, (size_t)event->text.text_bytes);
+            self->clipboard_bytes = (uint32_t)event->text.text_bytes;
+            self->clipboard_kind = event->text_kind;
+        }
+    }
+    if (event->request == BLK_VIM_REQUEST_ROOM) {
+        TEST_CHECK(event->missing_bytes > 0);
+        self->vim_missing_bytes = event->missing_bytes;
+    }
+    self->vim_request = event->request_number;
+    self->vim_request_kind = event->request;
+    sim_say(self, "  vim asks %u, number %u", event->request, event->request_number);
+    sim_later(self, vim_answer_event, vim_editor_number(self, event->window_number),
+        event->request_number);
+}
+
+/// The app takes the events that wait.
+static void vim_events(sim *self) {
+    blk_vim_event event = {.size = sizeof(event)};
+    for (uint32_t turn = 0; turn < EVENTS_MAX; turn += 1) {
+        const blk_result done = blk_vim_event_next(self->vim, &event);
+        if (done == BLK_NOTHING_TO_DO) return;
+        TEST_CHECK(done == BLK_OK);
+        const sim_editor *editor = sim_editor_of(
+            self, vim_editor_number(self, event.window_number));
+        if (event.kind == BLK_VIM_EVENT_YANK && editor != NULL) {
+            TEST_CHECK(event.start <= event.end);
+        }
+        if (event.kind == BLK_VIM_EVENT_MESSAGE) sim_say_piece(self, "vim says", event.text);
+        if (event.kind == BLK_VIM_EVENT_REQUEST) vim_request(self, &event);
+    }
+    TEST_CHECK(false);
+}
+
+static void vim_time_event(sim *self, const sim_event *event) {
+    sim_editor *editor = sim_editor_of(self, event->who);
+    const uint64_t until = blk_vim_wait_until(self->vim);
+    if (until == UINT64_MAX) return;
+    if (self->time < until) self->time = until;
+    sim_say(self, "vim waited");
+    sim_vim_did(
+        self, editor, "blk_vim_wait_end", blk_vim_wait_end(self->vim, self->time), VIM_ALLOWED);
+}
+
+/// The cursor is on a letter, and only in an empty line after it.
+static void vim_cursor_check(const sim *self, const sim_editor *editor) {
+    const blk_vim_state state = vim_state(self, editor);
+    const sim_model *model = &editor->of->model;
+    sim_place_check(editor->of, state.cursor);
+    sim_place_check(editor->of, state.anchor);
+    TEST_CHECK(state.line_cursor <= state.line.text_bytes);
+    if (state.mode != BLK_VIM_NORMAL || state.keys.text_bytes > 0 || state.cursor == 0) return;
+    if ((state.flags & (BLK_VIM_STATE_WAITING | BLK_VIM_STATE_ONE_COMMAND)) != 0) return;
+    const bool is_end = state.cursor == model->text_bytes || model->text[state.cursor] == '\n';
+    TEST_CHECK(!is_end || model->text[state.cursor - 1U] == '\n');
+}
+
+void sim_vim_did(
+    sim *self, sim_editor *editor, const char *name, blk_result result, uint32_t allowed) {
+    // It forgets the oldest undo without saying it when a letter does not fit.
+    for (uint32_t index = 0; index < SIM_DOCUMENTS_MAX; index += 1) {
+        sim_document *of = &self->documents[index];
+        if (self->text_bytes_max == 0 || self->undo_steps_max != 0) of->may_forget = true;
+    }
+    sim_did(self, name, result, allowed);
+    if (self->has_ended) return;
+    vim_events(self);
+    if (editor == NULL || editor->editor == NULL || editor->window == 0) return;
+    if (result != BLK_BUSY) vim_cursor_check(self, editor);
+    if (blk_vim_wait_until(self->vim) != UINT64_MAX) {
+        sim_later(self, vim_time_event, editor->number, 0);
+    }
+}
+
+static void vim_answer_event(sim *self, const sim_event *event) {
+    sim_editor *editor = sim_editor_of(self, event->who);
+    const bool is_last = event->request == self->vim_request;
+    const uint32_t kind = is_last ? self->vim_request_kind : 0U;
+    blk_vim_reply reply = {.size = sizeof(reply), .is_failed = sim_choose(self, 4) == 3 ? 1U : 0U};
+    if (kind == BLK_VIM_REQUEST_CLIPBOARD_READ) {
+        reply.text = (blk_piece){.text = self->clipboard, .text_bytes = self->clipboard_bytes};
+        reply.text_kind = self->clipboard_kind;
+    }
+    if (kind == BLK_VIM_REQUEST_ROOM && editor != NULL) {
+        const bool has_room = sim_gives_room(self) &&
+                              sim_reserve(self, editor->of, self->vim_missing_bytes);
+        if (!has_room) reply.is_failed = 1;
+    }
+    if (sim_choose(self, 4) == 3) reply.message = sim_piece("said");
+    self->time += KEY_TIME;
+    sim_say(self, "answer to vim, number %u, failed %u", event->request, reply.is_failed);
+    // It may be forgotten already: by Escape, by another window that closed. Then nothing goes on,
+    // and the window sees with its next key what the others did in the text.
+    const bool goes_on = is_last && editor != NULL && editor->window != 0 &&
+                         (vim_state(self, editor).flags & BLK_VIM_STATE_WAITING) != 0;
+    sim_vim_did(self, goes_on ? editor : NULL, "blk_vim_answer",
+        blk_vim_answer(self->vim, event->request, &reply, self->time),
+        VIM_ALLOWED | SIM_BIT(BLK_INVALID));
+}
+
+void sim_vim_look(sim *self) {
+    for (uint32_t index = 0; index < SIM_EDITORS_MAX; index += 1) {
+        const sim_editor *editor = &self->editors[index];
+        if (editor->editor == NULL || editor->window == 0) continue;
+        (void)vim_state(self, editor);
+        blk_vim_match matches[MATCHES_MAX];
+        const uint32_t count = blk_vim_matches(
+            self->vim, editor->window, 0, editor->of->model.text_bytes, matches, MATCHES_MAX);
+        for (uint32_t at = 0; at < count && at < MATCHES_MAX; at += 1) {
+            sim_range_check(editor->of, matches[at].start, matches[at].end);
+        }
+    }
+}
+
+// Keys --------------------------------------------------------------------------------------------
+
+/// Another digit would make a count that writes until the document is full, a line at a time.
+static bool vim_is_too_many(const sim *self, const sim_editor *editor, const char *keys) {
+    if (keys[0] < '0' || keys[0] > '9') return false;
+    const blk_piece typed = vim_state(self, editor).keys;
+    if (typed.text_bytes < DIGITS_MAX) return false;
+    for (uint64_t back = 1; back <= DIGITS_MAX; back += 1) {
+        const uint8_t key = typed.text[typed.text_bytes - back];
+        if (key < '0' || key > '9') return false;
+    }
+    return true;
+}
+
+static void vim_type(sim *self, sim_editor *editor, const char *keys) {
+    if (self->has_ended || vim_is_too_many(self, editor, keys)) return;
+    self->vim_letters_at = 0;
+    self->time += KEY_TIME;
+    sim_say(self, "  window %u: %s", editor->number, keys);
+    const blk_result done = blk_vim_keys(
+        self->vim, editor->window, sim_piece(keys), BLK_VIM_KEYS_MAP, self->time);
+    sim_vim_did(self, editor, "blk_vim_keys", done, VIM_ALLOWED);
+}
+
+void sim_vim_escape(sim *self, sim_editor *editor) {
+    self->vim_letters_at = 0;
+    self->time += KEY_TIME;
+    const blk_result done = blk_vim_escape(self->vim, editor->window, self->time);
+    sim_vim_did(self, editor, "blk_vim_escape", done, VIM_ALLOWED);
+}
+
+void sim_do_vim_keys(sim *self) {
+    static const char *const keys[] = {"x", "dd", "p", "u", "<C-r>", ".", "j", "k", "w", "b", "G",
+        "gg", "<Esc>", "ia", "o", "cw", "A;", "ofoo<Esc>", "yy", "P", "J", "D", "v", "V", "<C-v>",
+        "d", "y", "c", ">", "lt", "2", "3", "h", "l", "e", "$", "0", "^", "}", "{", "%", "i", "a",
+        "I", "A", "O", "S", "R", "r", "s", "X", "~", "\"a", "\"+", "\"+p", "\"+yy", "\"Ayy", "qa",
+        "q", "@a", "@@", "2@a", "20@a", "ma", "'a", "`a", "``", "/foo<CR>", "?a<CR>", "n", "N", "*",
+        "#", "gn", "&", "<C-a>", "<C-x>", "<C-d>", "<C-u>", "<C-f>", "<C-b>", "<C-e>", "<C-y>",
+        "zz", "zt", "H", "M", "L", "iw", "aw", "i(", "a{", "ip", "it", "is", "f ", "t)", ";", ",",
+        "<CR>", "<BS>", "<C-w>", "<C-o>", "<C-i>", "<Tab>", "<C-r>a", "<C-r>+", "<Del>", "<Left>",
+        "<Right>", "<Up>", "<Down>", "<Home>", "<End>", "gv", "gi", "g;", "gJ", "g&", "gqip",
+        "==", "=G", "g??", "gUU", "jk", "Q", "QQ", "ga", "gcc", "gcj", "zc", "zo", "za", "zR", "zM",
+        "zj", "4ix<Esc>", "<C-v>jjIab<Esc>", "<C-v>jA;<Esc>", "xp", "ddp", "yyp", "3dd", "d2j",
+        "dG", "dgg", "ggVGd", "gj", "gk", "g$", "<C-t>", "<C-k>", "gp", "]p", "[[", "]]", "(", ")"};
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    const uint32_t count = 1U + sim_choose(self, 4);
+    for (uint32_t index = 0; index < count; index += 1) {
+        vim_type(self, editor, keys[sim_choose(self, sizeof(keys) / sizeof(keys[0]))]);
+    }
+}
+
+/// A letter in Insert mode is in the text, or Vim says why not.
+void sim_do_vim_insert(sim *self) {
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    const uint32_t kind = sim_choose(self, 4);
+    if (kind == 3) {
+        self->time += KEY_TIME;
+        const blk_piece text = sim_words(self);
+        sim_say_piece(self, "text", text);
+        sim_vim_did(self, editor, "blk_vim_text",
+            blk_vim_text(self->vim, editor->window, text, self->time), VIM_ALLOWED);
+        return;
+    }
+    // The keys of before may wait for a letter of theirs, as CTRL-K in Insert mode does.
+    if (self->vim_letters_at != editor->number) vim_type(self, editor, "<Esc><Esc>i");
+    if (self->has_ended) return;
+    self->vim_letters_at = editor->number;
+    const blk_vim_state before = vim_state(self, editor);
+    const bool is_plain = before.mode == BLK_VIM_INSERT && before.keys.text_bytes == 0 &&
+                          (before.flags & BLK_VIM_STATE_WAITING) == 0 &&
+                          blk_vim_wait_until(self->vim) == UINT64_MAX;
+    self->time += KEY_TIME;
+    const uint32_t letter = kind == 2 ? 0xE9U : 'x';
+    const blk_result done = blk_vim_key(self->vim, editor->window, letter, self->time, NULL);
+    sim_vim_did(self, editor, "blk_vim_key", done, VIM_ALLOWED);
+    if (done != BLK_OK) self->vim_letters_at = 0;
+    if (!is_plain || done != BLK_OK || self->has_ended) return;
+    const blk_vim_state state = vim_state(self, editor);
+    if ((state.flags & BLK_VIM_STATE_WAITING) != 0 || state.message_level == BLK_VIM_FAILS) return;
+    TEST_CHECK(state.mode == BLK_VIM_INSERT && state.cursor > 0);
+    const uint8_t *text = &editor->of->model.text[state.cursor - 1U];
+    TEST_CHECK(text[0] == (kind == 2 ? 0xA9U : 'x'));
+}
+
+/// A question that stays open, for what the others do while it is.
+void sim_do_vim_question(sim *self) {
+    static const char *const questions[] = {"<Esc>:%s/o/xy/gc<CR>", "<Esc>:s/a/b/gc<CR>",
+        "<Esc>:%s/foo/a/c<CR>", "<Esc>:%s/\\n/,/gc<CR>", "<Esc>:g/o/s/o/a/gc<CR>",
+        "<Esc>:%s/^/# /c<CR>", "<Esc>:2,$s/\\w\\+/a\\rb/gc<CR>", "<Esc>:%s/a\\|o//gc<CR>"};
+    static const char *const answers[] = {"y", "n", "a", "q", "l", "<C-e>", "<Esc>", "<C-y>"};
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    const blk_vim_state state = vim_state(self, editor);
+    if (state.mode == BLK_VIM_COMMAND_LINE && state.line_kind == 0) {
+        vim_type(self, editor, answers[sim_choose(self, 8)]);
+        return;
+    }
+    vim_type(self, editor, questions[sim_choose(self, 8)]);
+}
+
+/// A line of `:`, typed or from a menu.
+void sim_do_vim_line(sim *self) {
+    static const char *const lines[] = {"%s/o/00/g", "s/a/bb/", "g/a/d", "g/o/normal! Ax", "sort",
+        "v/a/s/$/;/", "2,3m0", "1,2t$", "%j", "%normal J", "normal! ione", "d|u", "undo", "redo",
+        "put a", "y a|put!", "set sw=3 et", "set tw=20", "set ai", "set noai|set ai", "set si",
+        "nmap Q ddp", "imap jk <Esc>", "nmap QQ 3@a", "unmap Q", "Ask 1", "1,2Ask! b", "%s/\\n/,/",
+        "g/foo/t.", "g/a/j", "set so=3", "set hlsearch", "noh|d", "set cb=unnamedplus", "%>",
+        "g/o/s/o/x/c", "%normal! gcc", "%norm .", "set nowrapscan", "g/foo/normal! \"+p", "$d",
+        "1d", "%d", "set ic", "%s//x/g", "normal @a", "g/a/normal @a", "s/\\zs/x/g"};
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    const uint32_t kind = sim_choose(self, 2);
+    const char *line = lines[sim_choose(self, sizeof(lines) / sizeof(lines[0]))];
+    if (kind == 0) {
+        char keys[128] = "";
+        test_text_add(keys, sizeof(keys), "<Esc>:");
+        if (strstr(line, "<Esc>") != NULL) line = "imap jk <lt>Esc>";
+        test_text_add(keys, sizeof(keys), line);
+        test_text_add(keys, sizeof(keys), "<CR>");
+        vim_type(self, editor, keys);
+        return;
+    }
+    self->time += KEY_TIME;
+    sim_say(self, "  window %u: :%s", editor->number, line);
+    sim_vim_did(self, editor, "blk_vim_command",
+        blk_vim_command(self->vim, editor->window, sim_piece(line), self->time), VIM_ALLOWED);
+}
+
+/// What the app does with Vim by itself.
+void sim_do_vim_app(sim *self) {
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    const uint32_t kind = sim_choose(self, 5);
+    if (kind == 0) {
+        sim_vim_escape(self, editor);
+    } else if (kind == 1) { // Any number but zero is a jump.
+        const uint32_t is_jump = sim_choose(self, 3);
+        sim_vim_did(self, editor, "blk_vim_window_follow",
+            blk_vim_window_follow(self->vim, editor->window, is_jump), VIM_ALLOWED);
+    } else if (kind == 2) {
+        const uint32_t name = (uint8_t)"a0\"+b"[sim_choose(self, 5)];
+        const blk_piece text = sim_words(self);
+        sim_did(self, "blk_vim_register_set",
+            blk_vim_register_set(self->vim, name, text, sim_choose(self, 3)),
+            SIM_BIT(BLK_LIMIT_REACHED));
+    } else if (kind == 3) {
+        const sim_document *of = editor->of;
+        const uint32_t was = editor->window;
+        TEST_CHECK(blk_vim_window_close(self->vim, was) == BLK_OK);
+        TEST_CHECK(blk_vim_window_open(self->vim, of->document, editor->editor, editor->view,
+                       &editor->window) == BLK_OK);
+        sim_vim_did(self, editor, "window closed and opened", BLK_OK, 0);
+    } else {
+        blk_piece text;
+        uint32_t text_kind = 0;
+        const uint32_t name = (uint8_t)"a0\"+-."[sim_choose(self, 6)];
+        sim_did(self, "blk_vim_register_get",
+            blk_vim_register_get(self->vim, name, &text, &text_kind),
+            SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_INVALID));
+    }
+}
+
+/// A click in some window, also in the middle of a command. The app may say it, or not.
+void sim_do_vim_click(sim *self) {
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    const uint32_t kind = sim_choose(self, 4);
+    const blk_range range = sim_range(self, editor->of);
+    const blk_selection place = {
+        .anchor = kind == 3 ? range.start : range.end, .cursor = range.end};
+    sim_say(self, "  window %u: from %u to %u", editor->number, (uint32_t)place.anchor,
+        (uint32_t)place.cursor);
+    const blk_result done = blk_editor_select(editor->editor, &place, 1, NULL);
+    sim_did(self, "blk_editor_select", done, editor->is_open ? SIM_BIT(BLK_BUSY) : 0U);
+    if (done != BLK_OK || kind == 1 || self->has_ended) return;
+    sim_vim_did(self, editor, "blk_vim_window_follow",
+        blk_vim_window_follow(self->vim, editor->window, 1), VIM_ALLOWED);
+}
+
+void sim_do_vim_time(sim *self) {
+    const sim_event now = {.who = 0};
+    vim_time_event(self, &now);
+}

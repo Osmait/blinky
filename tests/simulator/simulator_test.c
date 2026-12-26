@@ -1,0 +1,79 @@
+// Some seeds of the simulator, and what it found before. A seed that fails says the shortest list
+// of actions, which goes here with its correction.
+#include "simulator/run.h"
+#include "simulator/shrink.h"
+#include "test.h"
+
+#include <inttypes.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define SEEDS_EACH 12U
+#define SHRINK_SECONDS 10U
+
+/// What a failure printed, and what was wrong.
+static const char *const found[] = {
+    // All of the first choices.
+    "x0 edit:0 undo:0 type:0 vim_keys:0 find:0 find_go:0 complete:0 accept:0 server:0",
+};
+
+static void simulator_found(void) {
+    for (size_t index = 0; index < sizeof(found) / sizeof(found[0]); index += 1) {
+        static sim_run run;
+        TEST_CHECK(sim_run_read(&run, found[index]));
+        TEST_CHECK(sim_run_judge(&run, found[index], 0));
+    }
+}
+
+/// What is written is what was read.
+static void simulator_run_written(void) {
+    static sim_run other;
+    static char text[SIM_RUN_TEXT_BYTES];
+    const sim_run run = sim_run_of_seed(1);
+    sim_run_write(&run, text, sizeof(text));
+    TEST_CHECK(sim_run_read(&other, text));
+    TEST_CHECK(other.setup == run.setup && other.steps_count == run.steps_count);
+    TEST_CHECK(memcmp(other.steps, run.steps, sizeof(run.steps[0]) * run.steps_count) == 0);
+    TEST_CHECK(!sim_run_read(&other, "x1 nothing:1"));
+    TEST_CHECK(!sim_run_read(&other, "x1 edit:z"));
+}
+
+static void simulator_seeds(uint32_t part) {
+    for (uint32_t index = 0; index < SEEDS_EACH; index += 1) {
+        const uint64_t seed = 1U + ((uint64_t)part * SEEDS_EACH) + index;
+        char name[64];
+        (void)snprintf(name, sizeof(name), "seed %" PRIu64, seed);
+        const sim_run run = sim_run_of_seed(seed);
+        TEST_CHECK(sim_run_judge(&run, name, SHRINK_SECONDS));
+    }
+}
+
+static void simulator_seeds_1(void) {
+    simulator_seeds(0);
+}
+
+static void simulator_seeds_2(void) {
+    simulator_seeds(1);
+}
+
+static void simulator_seeds_3(void) {
+    simulator_seeds(2);
+}
+
+static void simulator_seeds_4(void) {
+    simulator_seeds(3);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(simulator_seeds_1),
+        TEST_CASE(simulator_seeds_2),
+        TEST_CASE(simulator_seeds_3),
+        TEST_CASE(simulator_seeds_4),
+        TEST_CASE(simulator_found),
+        TEST_CASE(simulator_run_written),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

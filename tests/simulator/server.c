@@ -1,0 +1,325 @@
+// A language server that is made up: it keeps the text that it is told, and says late, out of order
+// or never what it is asked. And the part of the app that speaks with it.
+#include "simulator/server.h"
+
+#include "blinky.h"
+#include "blinky_lsp.h"
+#include "lsp/json.h"
+#include "lsp/server.h"
+#include "simulator/simulator.h"
+#include "test.h"
+
+#include <inttypes.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MESSAGES_MAX 1000U
+#define BODY_BYTES 4096U
+#define ADDRESS_BYTES 64U
+#define REQUESTS_MAX SIM_SERVER_REQUESTS
+
+// What the server knows ---------------------------------------------------------------------------
+
+static sim_server_text *server_text_of(sim_server *self, uint32_t number) {
+    for (uint32_t index = 0; index < SIM_SERVER_TEXTS; index += 1) {
+        sim_server_text *text = &self->texts[index];
+        if (text->is_open && text->number == number) return text;
+    }
+    return NULL;
+}
+
+/// The number at the end of the address of the last message.
+static uint32_t server_address(const sim_server *self) {
+    const uint32_t node = server_at(&self->wire, "params.textDocument.uri");
+    if (node == BK_JSON_NONE) return 0;
+    const bk_json_node *address = &self->wire.json.nodes[node];
+    char copy[ADDRESS_BYTES] = {0};
+    TEST_CHECK(address->count < sizeof(copy));
+    (void)memcpy(copy, &self->wire.json.text[address->start], address->count);
+    const char *mark = strrchr(copy, '-');
+    TEST_CHECK(mark != NULL);
+    return (uint32_t)strtoul(mark + 1, NULL, 10);
+}
+
+static void server_text_open(sim_server *self) {
+    const uint32_t node = server_at(&self->wire, "params.textDocument.text");
+    const bk_json_node *said = &self->wire.json.nodes[node];
+    TEST_CHECK(server_text_of(self, server_address(self)) == NULL);
+    for (uint32_t index = 0; index < SIM_SERVER_TEXTS; index += 1) {
+        sim_server_text *text = &self->texts[index];
+        if (text->is_open) continue;
+        TEST_CHECK(said->count <= sizeof(text->text));
+        (void)memcpy(text->text, &self->wire.json.text[said->start], said->count);
+        text->text_bytes = said->count;
+        text->number = server_address(self);
+        text->is_open = true;
+        return;
+    }
+    TEST_CHECK(false);
+}
+
+static void server_text_change(sim_server *self, uint32_t encoding) {
+    sim_server_text *text = server_text_of(self, server_address(self));
+    TEST_CHECK(text != NULL);
+    const uint32_t list = server_at(&self->wire, "params.contentChanges");
+    const uint32_t count = self->wire.json.nodes[list].count;
+    uint32_t change = bk_json_first(&self->wire.json, list);
+    for (uint32_t index = 0; index < count; index += 1) {
+        server_edit(
+            &self->wire, change, encoding, text->text, &text->text_bytes, sizeof(text->text));
+        change = self->wire.json.nodes[change].next;
+    }
+}
+
+// What the server says ----------------------------------------------------------------------------
+
+static void server_read(sim *self);
+
+/// A few edits in some lines, which may be out of the text.
+static void server_edits_write(sim *self, char *body, size_t body_max) {
+    static const char *const texts[] = {"", "x", "foo\\n", "  ", "a\\r\\nb"};
+    const uint32_t count = sim_choose(self, 4);
+    uint32_t line = 0;
+    test_text_add(body, body_max, "[");
+    for (uint32_t index = 0; index < count; index += 1) {
+        char edit[256];
+        line += sim_choose(self, 4) + (index > 0 ? 1U : 0U);
+        const uint32_t start = sim_choose(self, 6);
+        (void)snprintf(edit, sizeof(edit),
+            "%s{'range':{'start':{'line':%u,'character':%u},'end':{'line':%u,'character':%u}},"
+            "'newText':'%s'}",
+            index > 0 ? "," : "", line, start, line, start + sim_choose(self, 5),
+            texts[sim_choose(self, 5)]);
+        test_text_add(body, body_max, edit);
+    }
+    test_text_add(body, body_max, "]");
+}
+
+static void server_result_write(sim *self, uint32_t method, char *body, size_t body_max) {
+    switch (method) {
+    case BLK_LSP_TEXT_DOCUMENT_COMPLETION:
+        test_text_add(body, body_max,
+            sim_choose(self, 2) == 0
+                ? "[{'label':'foo'},{'label':'one','insertText':'one($1)','insertTextFormat':2},"
+                  "{'label':'x'},{'label':'forEach'}]"
+                : "{'isIncomplete':true,'items':[{'label':'foobar'},{'label':'a'}]}");
+        break;
+    case BLK_LSP_TEXT_DOCUMENT_SIGNATURE_HELP:
+        test_text_add(body, body_max,
+            "{'signatures':[{'label':'f(a, b)'},{'label':'f(a)'}],'activeSignature':1}");
+        break;
+    case BLK_LSP_TEXT_DOCUMENT_FOLDING_RANGE:
+        test_text_add(
+            body, body_max, "[{'startLine':0,'endLine':2},{'startLine':3,'endLine':9000}]");
+        break;
+    case BLK_LSP_TEXT_DOCUMENT_DOCUMENT_HIGHLIGHT:
+        test_text_add(body, body_max,
+            "[{'range':{'start':{'line':0,'character':0},'end':{'line':0,'character':3}}}]");
+        break;
+    case BLK_LSP_TEXT_DOCUMENT_SEMANTIC_TOKENS_FULL:
+        test_text_add(body, body_max, "{'data':[0,0,3,1,0,1,2,2,0,0,0,3,1,2,0]}");
+        break;
+    default:
+        server_edits_write(self, body, body_max);
+        break;
+    }
+}
+
+static void server_answer_event(sim *self, const sim_event *event) {
+    if (event->who != self->server->age) return; // It was of a server that is gone.
+    char body[BODY_BYTES];
+    const sim_server_request *asked = &self->server->requests[event->request % REQUESTS_MAX];
+    if (asked->id != event->request) return;
+    (void)snprintf(body, sizeof(body), "{'jsonrpc':'2.0','id':%u,", asked->id);
+    if (asked->method == BLK_LSP_INITIALIZE) {
+        test_text_add(body, sizeof(body),
+            "'result':{'capabilities':{'textDocumentSync':{'openClose':true,'change':2},"
+            "'completionProvider':{},'signatureHelpProvider':{},'foldingRangeProvider':true,"
+            "'documentFormattingProvider':true,'documentRangeFormattingProvider':true,"
+            "'documentOnTypeFormattingProvider':{'firstTriggerCharacter':';'},"
+            "'documentHighlightProvider':true,'semanticTokensProvider':{'full':true,'legend':{}}}"
+            "}");
+    } else if (sim_choose(self, 8) == 7) {
+        test_text_add(body, sizeof(body), "'error':{'code':-32801,'message':'no'}");
+    } else {
+        test_text_add(body, sizeof(body), "'result':");
+        server_result_write(self, asked->method, body, sizeof(body));
+    }
+    test_text_add(body, sizeof(body), "}");
+    server_say(&self->server->wire, body);
+    sim_say(self, "the server answers %u", asked->id);
+    server_read(self);
+}
+
+/// What the client sent, for the server.
+static void server_message(sim *self) {
+    static const struct {
+        const char *name;
+        uint32_t method;
+    } methods[] = {{"initialize", BLK_LSP_INITIALIZE},
+        {"textDocument/completion", BLK_LSP_TEXT_DOCUMENT_COMPLETION},
+        {"textDocument/signatureHelp", BLK_LSP_TEXT_DOCUMENT_SIGNATURE_HELP},
+        {"textDocument/foldingRange", BLK_LSP_TEXT_DOCUMENT_FOLDING_RANGE},
+        {"textDocument/documentHighlight", BLK_LSP_TEXT_DOCUMENT_DOCUMENT_HIGHLIGHT},
+        {"textDocument/semanticTokens/full", BLK_LSP_TEXT_DOCUMENT_SEMANTIC_TOKENS_FULL},
+        {"textDocument/formatting", BLK_LSP_TEXT_DOCUMENT_FORMATTING},
+        {"textDocument/rangeFormatting", BLK_LSP_TEXT_DOCUMENT_RANGE_FORMATTING},
+        {"textDocument/onTypeFormatting", BLK_LSP_TEXT_DOCUMENT_ON_TYPE_FORMATTING}};
+    sim_server *own = self->server;
+    const bk_json *json = &own->wire.json;
+    const uint32_t name = server_at(&own->wire, "method");
+    if (name == BK_JSON_NONE) return; // An answer of the app.
+    if (bk_json_is_text(json, name, "textDocument/didOpen")) server_text_open(own);
+    if (bk_json_is_text(json, name, "textDocument/didChange")) {
+        server_text_change(own, blk_lsp_encoding(own->wire.lsp));
+    }
+    if (bk_json_is_text(json, name, "textDocument/didClose")) {
+        sim_server_text *text = server_text_of(own, server_address(own));
+        TEST_CHECK(text != NULL);
+        text->is_open = false;
+    }
+    if (server_at(&own->wire, "id") == BK_JSON_NONE) return;
+    for (uint32_t index = 0; index < sizeof(methods) / sizeof(methods[0]); index += 1) {
+        if (!bk_json_is_text(json, name, methods[index].name)) continue;
+        const uint32_t id = (uint32_t)server_number(&own->wire, "id");
+        own->requests[id % REQUESTS_MAX] = (sim_server_request){
+            .id = id, .method = methods[index].method};
+        sim_later(self, server_answer_event, own->age, id);
+    }
+}
+
+/// All that waits to be sent gets there.
+static void server_take(sim *self) {
+    for (uint32_t turn = 0; turn < MESSAGES_MAX; turn += 1) {
+        if (!server_next(&self->server->wire)) return;
+        server_message(self);
+    }
+    TEST_CHECK(false);
+}
+
+// What the app does with it -----------------------------------------------------------------------
+
+static void server_read(sim *self) {
+    sim_server *own = self->server;
+    for (uint32_t turn = 0; turn < MESSAGES_MAX && own->wire.stream_bytes > 0; turn += 1) {
+        const blk_lsp_event event = server_event(&own->wire);
+        if (event.kind == BLK_LSP_MORE) break;
+        sim_say(
+            self, "  lsp event %u of request %u, old %u", event.kind, event.request, event.is_old);
+        TEST_CHECK(event.kind != BLK_LSP_LOST && event.kind != BLK_LSP_SKIPPED);
+        sim_answer_take(self, &event);
+        if (self->has_ended) return;
+    }
+    TEST_CHECK(own->wire.stream_bytes == 0);
+    server_take(self);
+}
+
+static void server_start_it(sim *self) {
+    sim_server *own = self->server;
+    server_open(&own->wire, 1U << 16U, REQUESTS_MAX);
+    own->wire.part_max = own->part_max;
+    own->age = sim_number(self);
+    for (uint32_t index = 0; index < SIM_SERVER_TEXTS; index += 1) {
+        own->texts[index].is_open = false;
+    }
+    for (uint32_t index = 0; index < REQUESTS_MAX; index += 1) {
+        own->requests[index] = (sim_server_request){.id = 0};
+        own->asked[index] = (sim_server_asked){.request = 0};
+    }
+    const blk_lsp_start start = {.size = sizeof(start)};
+    TEST_CHECK(blk_lsp_start_server(own->wire.lsp, &start) == BLK_OK);
+    server_take(self);
+}
+
+struct sim_server *sim_server_open(sim *self) {
+    static sim_server made;
+    static const uint32_t parts[] = {0, 1, 7, 100};
+    self->server = &made;
+    made.part_max = parts[sim_choose(self, 4)];
+    server_start_it(self);
+    return &made;
+}
+
+void sim_server_close(sim *self) {
+    server_close(&self->server->wire);
+}
+
+void sim_server_document_open(sim *self, sim_document *of) {
+    char address[ADDRESS_BYTES];
+    TEST_CHECK(of->server == 0);
+    (void)snprintf(address, sizeof(address), "file:///a/b-%u", of->number);
+    TEST_CHECK(blk_lsp_document_open(self->server->wire.lsp, of->document, sim_piece(address),
+                   sim_piece("c"), &of->server) == BLK_OK);
+    sim_say(self, "  document %u is open in the server", of->number);
+    of->is_untold = false;
+    server_take(self);
+}
+
+void sim_server_document_close(sim *self, sim_document *of) {
+    if (of->server == 0) return;
+    blk_lsp_document_close(self->server->wire.lsp, of->server);
+    of->server = 0;
+    server_take(self);
+}
+
+/// The text that the server has is the one of the document.
+static void server_told_check(sim *self, const sim_document *of) {
+    const sim_server_text *text = server_text_of(self->server, of->number);
+    if (text == NULL) return; // It is not ready yet.
+    TEST_CHECK(text->text_bytes == of->model.text_bytes);
+    TEST_CHECK(memcmp(text->text, of->model.text, text->text_bytes) == 0);
+}
+
+void sim_server_tell(sim *self, sim_document *of) {
+    if (of->server == 0 || !of->is_untold) return;
+    const blk_result done = blk_lsp_document_changed(self->server->wire.lsp, of->server);
+    sim_say(self, "  blk_lsp_document_changed -> %s", blk_result_name(done));
+    TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED || done == BLK_UNSUPPORTED);
+    server_take(self);
+    of->is_untold = done != BLK_OK;
+    if (done == BLK_OK) server_told_check(self, of);
+}
+
+void sim_do_server(sim *self) {
+    const uint32_t kind = sim_choose(self, 4);
+    sim_document *of = sim_any_document(self);
+    if (kind == 0) {
+        if (of->server == 0) sim_server_document_open(self, of);
+    } else if (kind == 1) {
+        sim_server_document_close(self, of);
+    } else if (kind == 2) { // Its process ends, and the app starts another one.
+        blk_lsp_lose(self->server->wire.lsp);
+        blk_lsp_event event = {.size = sizeof(event)};
+        uint64_t taken = 0;
+        for (uint32_t turn = 0; turn < MESSAGES_MAX && event.kind != BLK_LSP_LOST; turn += 1) {
+            TEST_CHECK(blk_lsp_read(self->server->wire.lsp, NULL, 0, &taken, &event) == BLK_OK);
+            TEST_CHECK(event.kind != BLK_LSP_MORE);
+            sim_answer_take(self, &event);
+            if (self->has_ended) return;
+        }
+        for (uint32_t index = 0; index < SIM_DOCUMENTS_MAX; index += 1) {
+            sim_document *each = &self->documents[index];
+            if (each->document == NULL || each->server == 0) continue;
+            blk_lsp_document_close(self->server->wire.lsp, each->server);
+            each->server = 0;
+        }
+        server_close(&self->server->wire);
+        server_start_it(self);
+        sim_server_document_open(self, of);
+    } else {
+        char body[BODY_BYTES] = "";
+        (void)snprintf(body, sizeof(body),
+            "{'jsonrpc':'2.0','id':%u,'method':'workspace/applyEdit','params':{'edit':{'changes':{"
+            "'file:///a/b-%u':",
+            sim_number(self), of->number);
+        server_edits_write(self, body, sizeof(body));
+        test_text_add(body, sizeof(body), "}}}}");
+        server_say(&self->server->wire, body);
+        server_read(self);
+    }
+    sim_done(self, "the server");
+}
