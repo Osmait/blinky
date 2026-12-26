@@ -379,11 +379,62 @@ static void it_ends_in_a_read_only_editor(void) {
     }
 }
 
+static blk_result find_do(blk_finding *finding, uint32_t command) {
+    TEST_CHECK(blk_finding_do(finding, command, 0) == BLK_OK);
+    while (blk_finding_step(finding, 1000) == 0) {
+    }
+    blk_finding_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_finding_get(finding, &state) == BLK_OK);
+    return state.result;
+}
+
+// The box of find replaces nothing while a paste waits in its editor, and does it later.
+static void find_waits_for_it(void) {
+    static world self;
+    static seen before;
+    static seen now;
+    const blk_editor_settings settings = {
+        .size = sizeof(settings), .flags = BLK_SETTING_PASTE_INDENTS, .indent_size = 2};
+    world_open(&self, "x = 1\ny = 2\nif a\nb\nend\n", &settings, blk_grammar_ruby(), 1);
+    blk_finding *finding = NULL;
+    const blk_finding_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&self.memory), .edits_max = 256};
+    TEST_CHECK(blk_finding_create(&options, &finding) == BLK_OK);
+    TEST_CHECK(blk_finding_open(finding, self.editor) == BLK_OK);
+    // It is found where the cursor is, and has nothing selected.
+    const blk_finding_asked query = {.size = sizeof(query),
+        .text = {.text = (const uint8_t *)"^", .text_bytes = 1},
+        .replacement = {.text = (const uint8_t *)"z", .text_bytes = 1},
+        .flags = BLK_FINDING_REGEX};
+    TEST_CHECK(blk_finding_change(finding, &query) == BLK_OK);
+    const blk_selection place = {.anchor = 17, .cursor = 17};
+    TEST_CHECK(blk_editor_select(self.editor, &place, 1, NULL) == BLK_OK);
+    const blk_editor_command paste = command_of(BLK_DO_PASTE, BLK_HOW_KEYBOARD, "c\nd\n");
+    TEST_CHECK(blk_editor_do(self.editor, &paste, NULL) == BLK_NEEDS_TOKENS);
+    see(&self, &before);
+    TEST_CHECK(find_do(finding, BLK_FINDING_SEARCH) == BLK_OK);
+    TEST_CHECK(find_do(finding, BLK_FINDING_REPLACE) == BLK_BUSY);
+    see(&self, &now);
+    TEST_CHECK(is_same(&before, &now));
+    colours_finish(&self);
+    const blk_editor_command end = command_of(BLK_DO_SEQUENCE_CONTINUE, 0, NULL);
+    TEST_CHECK(blk_editor_do(self.editor, &end, NULL) == BLK_OK);
+    see(&self, &before);
+    TEST_CHECK(find_do(finding, BLK_FINDING_SEARCH) == BLK_OK);
+    TEST_CHECK(find_do(finding, BLK_FINDING_NEXT) == BLK_OK);
+    TEST_CHECK(find_do(finding, BLK_FINDING_REPLACE) == BLK_OK);
+    see(&self, &now);
+    TEST_CHECK(now.text_bytes == before.text_bytes + 1U);
+    blk_finding_destroy(finding);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_command_that_waits_writes_the_same),
         TEST_CASE(nothing_changes_while_it_waits),
         TEST_CASE(it_ends_in_a_read_only_editor),
+        TEST_CASE(find_waits_for_it),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -403,7 +403,8 @@ static uint32_t finding_units(const uint8_t *text, uint32_t text_bytes) {
 
 static bk_result finding_edit(bk_finding *self, const bk_do *command) {
     const bk_done done = bk_editor_do(self->editor, command);
-    BK_ASSERT(!done.is_open);
+    // Of a paste that waits: it goes on, and the text cannot change until it ends.
+    BK_ASSERT(!done.is_open || done.result == BK_BUSY);
     self->answer.missing_bytes = done.answer.missing_bytes;
     self->answer.forgotten_records += done.answer.forgotten_records;
     BK_ASSERT(done.result != BK_OK || done.answer.missing_bytes == 0);
