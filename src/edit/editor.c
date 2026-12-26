@@ -1380,8 +1380,13 @@ static bk_done editor_sequence_end(bk_editor *editor, const bk_do *command) {
     bk_done done;
     if (command->kind == BK_DO_SEQUENCE_CONTINUE) {
         done = editor_sequence_go(editor, command->is_without_tokens);
-        // As when it does not wait: the first part changed the text, whatever the rest did.
-        if (done.result != BK_NEEDS_TOKENS) done.result = BK_OK;
+        // As when it does not wait: the first part changed the text, whatever the rest did. So what
+        // the rest had no room for is not missing.
+        if (done.result != BK_NEEDS_TOKENS) {
+            done.result = BK_OK;
+            done.answer.missing_bytes = 0;
+            done.answer.limit = BK_LIMIT_NONE;
+        }
     } else {
         const bk_do undo = {.kind = BK_DO_UNDO};
         done = editor_do(editor, &undo);

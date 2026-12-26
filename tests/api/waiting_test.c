@@ -25,7 +25,8 @@ typedef struct world {
     blk_editor *editor;
     blk_languages *languages;
     blk_document_colours *colours;
-    uint32_t document_flags; // Said before it is opened.
+    uint32_t document_flags; // Said before it is opened, as the next one.
+    uint32_t text_bytes_max; // Zero is TEXT_MAX.
 } world;
 
 typedef struct counts {
@@ -54,7 +55,7 @@ static void world_open(world *self, const char *text, const blk_editor_settings 
         .allocator = allocator,
         .text = (const uint8_t *)text,
         .text_bytes = strlen(text),
-        .text_bytes_max = TEXT_MAX};
+        .text_bytes_max = self->text_bytes_max == 0 ? TEXT_MAX : self->text_bytes_max};
     TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
     const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = CURSORS_MAX,
@@ -381,6 +382,41 @@ static void it_ends_in_a_read_only_editor(void) {
     }
 }
 
+// The paste fits, and its indentation does not: it ends without it, and says that all went well. It
+// said so with the bytes that were missing, and the app ended.
+static void its_end_may_have_no_room(void) {
+    static const char text[] = "x = 1\ny = 2\nif a\nb\nend\n";
+    static const char paste_text[] = "c\nd\n";
+    static world self;
+    const blk_editor_settings settings = {
+        .size = sizeof(settings), .flags = BLK_SETTING_PASTE_INDENTS, .indent_size = 2};
+    const uint32_t least = (uint32_t)(strlen(text) + strlen(paste_text));
+    uint32_t ends[2] = {0, 0}; // Without its indentation, and with it.
+    for (uint32_t more = 0; more < 64; more += 1) {
+        self.text_bytes_max = least + more;
+        world_open(&self, text, &settings, blk_grammar_ruby(), 1);
+        const blk_selection place = {.anchor = 17, .cursor = 17};
+        TEST_CHECK(blk_editor_select(self.editor, &place, 1, NULL) == BLK_OK);
+        const blk_editor_command paste = command_of(BLK_DO_PASTE, BLK_HOW_KEYBOARD, paste_text);
+        const blk_result waits = blk_editor_do(self.editor, &paste, NULL);
+        TEST_CHECK(waits == BLK_NEEDS_TOKENS || waits == BLK_LIMIT_REACHED);
+        if (waits == BLK_NEEDS_TOKENS) {
+            colours_finish(&self);
+            const blk_editor_command end = command_of(BLK_DO_SEQUENCE_CONTINUE, 0, NULL);
+            blk_editor_answer answer = {.size = sizeof(answer)};
+            TEST_CHECK(blk_editor_do(self.editor, &end, &answer) == BLK_OK);
+            TEST_CHECK(answer.is_open == 0);
+            TEST_CHECK(answer.missing_bytes == 0 && answer.limit_full == 0);
+            const uint64_t bytes = blk_text_end(blk_document_text(self.document)).byte;
+            TEST_CHECK(bytes >= least);
+            ends[bytes > least ? 1 : 0] += 1;
+        }
+        world_close(&self);
+    }
+    TEST_CHECK(ends[0] > 0 && ends[1] > 0);
+    self.text_bytes_max = 0;
+}
+
 // Every other command is refused, also one of something that the editor does not have, as brackets.
 // Or else the app would believe that the paste ended, and nobody would end it.
 static void every_command_is_refused_while_it_waits(void) {
@@ -467,6 +503,7 @@ int main(void) {
         TEST_CASE(a_command_that_waits_writes_the_same),
         TEST_CASE(nothing_changes_while_it_waits),
         TEST_CASE(it_ends_in_a_read_only_editor),
+        TEST_CASE(its_end_may_have_no_room),
         TEST_CASE(every_command_is_refused_while_it_waits),
         TEST_CASE(find_waits_for_it),
     };
