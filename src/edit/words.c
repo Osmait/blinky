@@ -101,106 +101,132 @@ static words_line words_line_of(const bk_word_classes *words, bk_line line) {
         .size = bk_moves_line_bytes(words->moves, line)};
 }
 
-// Whether a letter of `sort` ends a word of `kind` that was read up to it.
-static bool words_ends(words_kind kind, words_class sort) {
-    BK_ASSERT(kind <= WORDS_SIGNS);
-    BK_ASSERT(sort <= WORDS_SEPARATOR);
-    if (sort == WORDS_BLANK) return kind != WORDS_NONE;
-    if (sort == WORDS_REGULAR) return kind == WORDS_SIGNS;
-    return kind == WORDS_WORD;
-}
+// Stretches ---------------------------------------------------------------------------------------
 
-static words_kind words_kind_of(words_kind kind, words_class sort) {
-    BK_ASSERT(kind <= WORDS_SIGNS);
-    BK_ASSERT(sort <= WORDS_SEPARATOR);
-    if (sort == WORDS_BLANK) return kind;
-    return sort == WORDS_REGULAR ? WORDS_WORD : WORDS_SIGNS;
-}
-
-// Whether a letter of `sort` is outside a word of `kind`, as `_findEndOfWord` and
-// `_findStartOfWord` ask.
-static bool words_is_outside(words_kind kind, words_class sort) {
-    BK_ASSERT(kind != WORDS_NONE);
-    BK_ASSERT(sort <= WORDS_SEPARATOR);
-    if (sort == WORDS_BLANK) return true;
-    if (kind == WORDS_WORD) return sort == WORDS_SEPARATOR;
-    return sort == WORDS_REGULAR;
-}
-
-// `_findEndOfWord`: where a word of `kind` that starts at `from` ends.
-static uint32_t words_end_of(const words_line *line, words_kind kind, uint32_t from) {
-    BK_ASSERT(from <= line->size);
-    bk_letters letters = bk_letters_open(line->words->moves->reader, (bk_byte){line->start + from});
-    while (letters.place.at < line->start + line->size) {
-        const uint32_t at = letters.place.at - line->start;
-        uint32_t point = 0;
-        const bool has_point = bk_letters_next(&letters, &point);
-        BK_ASSERT(has_point);
-        if (words_is_outside(kind, words_class_of(line->words, point))) return at;
+// The stretch of a kind that has a byte of the text, if some cursor went over it.
+static bool words_seen(
+    const bk_word_classes *words, bk_word_seen_kind kind, uint32_t byte, bk_word_stretch *stretch) {
+    BK_ASSERT(kind < BK_WORD_SEEN_KINDS);
+    BK_ASSERT(stretch != NULL);
+    if (words->seen == NULL) return false;
+    for (uint32_t index = 0; index < BK_WORD_SEEN_EACH; index += 1) {
+        const bk_word_stretch *seen = &words->seen->of[kind][index];
+        if (seen->from > byte || byte >= seen->to) continue;
+        *stretch = *seen;
+        return true;
     }
-    return line->size;
+    return false;
 }
 
-// `_findStartOfWord`: where a word of `kind` that ends at `to` starts.
-static uint32_t words_start_of(const words_line *line, words_kind kind, uint32_t to) {
-    BK_ASSERT(to <= line->size);
-    bk_letters letters = bk_letters_open(line->words->moves->reader, (bk_byte){line->start + to});
-    while (letters.place.at > line->start) {
-        const uint32_t after = letters.place.at - line->start;
-        uint32_t point = 0;
-        const bool has_point = bk_letters_back(&letters, &point);
-        BK_ASSERT(has_point);
-        if (words_is_outside(kind, words_class_of(line->words, point))) return after;
+static void words_see(
+    const bk_word_classes *words, bk_word_seen_kind kind, bk_word_stretch stretch) {
+    BK_ASSERT(kind < BK_WORD_SEEN_KINDS);
+    if (words->seen == NULL || stretch.from >= stretch.to) return;
+    uint8_t *next = &words->seen->next[kind];
+    BK_ASSERT(*next < BK_WORD_SEEN_EACH);
+    words->seen->of[kind][*next] = stretch;
+    *next = (uint8_t)((*next + 1U) % BK_WORD_SEEN_EACH);
+}
+
+// The byte of the text that says which stretch is at one side of a column.
+static uint32_t words_beside(const words_line *line, uint32_t column, bool is_left) {
+    BK_ASSERT(column <= line->size);
+    BK_ASSERT(is_left ? column > 0 : column < line->size);
+    return is_left ? line->start + column - 1U : line->start + column;
+}
+
+// All the letters in a row of the class of the one before `column`, or of the one after it. They
+// are a word, or the blanks between two.
+static bk_word_stretch words_run(const words_line *line, uint32_t column, bool is_left) {
+    bk_word_stretch run;
+    const uint32_t beside = words_beside(line, column, is_left);
+    if (words_seen(line->words, BK_WORD_SEEN_RUN, beside, &run)) return run;
+    const bk_byte place = {line->start + column};
+    bk_reader_near near = {.start = 0};
+    bk_letters back = bk_letters_open_near(line->words->moves->reader, place, &near);
+    bk_letters ahead = back;
+    bk_letters first = back;
+    uint32_t point = 0;
+    const bool has_first = is_left ? bk_letters_back(&first, &point)
+                                   : bk_letters_next(&first, &point);
+    BK_ASSERT(has_first);
+    const words_class sort = words_class_of(line->words, point);
+    run = (bk_word_stretch){.from = place.at,
+        .to = place.at,
+        .sort = (uint8_t)sort,
+        .before = WORDS_BLANK,
+        .after = WORDS_BLANK};
+    while (back.place.at > line->start && bk_letters_back(&back, &point)) {
+        const words_class other = words_class_of(line->words, point);
+        run.before = (uint8_t)other;
+        if (other != sort) break;
+        run.from = back.place.at;
     }
-    return 0;
+    if (run.from == line->start) run.before = WORDS_BLANK;
+    while (ahead.place.at < line->start + line->size && bk_letters_next(&ahead, &point)) {
+        const words_class other = words_class_of(line->words, point);
+        run.after = (uint8_t)other;
+        if (other != sort) break;
+        run.to = ahead.place.at;
+    }
+    if (run.to == line->start + line->size) run.after = WORDS_BLANK;
+    BK_ASSERT(run.from <= beside);
+    BK_ASSERT(beside < run.to);
+    words_see(line->words, BK_WORD_SEEN_RUN, run);
+    return run;
 }
 
 // `_findPreviousWordOnLine`: the word that ends last before `column`, or that `column` is in.
 static bool words_before(const words_line *line, uint32_t column, words_found *found) {
     BK_ASSERT(column <= line->size);
-    words_kind kind = WORDS_NONE;
-    bk_letters letters = bk_letters_open(
-        line->words->moves->reader, (bk_byte){line->start + column});
-    while (letters.place.at > line->start) {
-        const uint32_t after = letters.place.at - line->start;
-        uint32_t point = 0;
-        const bool has_point = bk_letters_back(&letters, &point);
-        BK_ASSERT(has_point);
-        const words_class sort = words_class_of(line->words, point);
-        if (words_ends(kind, sort)) {
-            *found = (words_found){after, words_end_of(line, kind, after), kind, sort};
-            return true;
-        }
-        kind = words_kind_of(kind, sort);
+    // The second run is a word if the first one is of blanks.
+    for (uint32_t step = 0; column > 0; step += 1) {
+        BK_ASSERT(step < 2U);
+        const bk_word_stretch run = words_run(line, column, true);
+        column = run.from - line->start;
+        if (run.sort == WORDS_BLANK) continue;
+        *found = (words_found){.start = column,
+            .end = run.to - line->start,
+            .kind = run.sort == WORDS_REGULAR ? WORDS_WORD : WORDS_SIGNS,
+            .next = (words_class)run.before};
+        return true;
     }
-    if (kind == WORDS_NONE) return false;
-    *found = (words_found){0, words_end_of(line, kind, 0), kind, WORDS_BLANK};
-    BK_ASSERT(found->start <= found->end);
-    return true;
+    return false;
 }
 
 // `_findNextWordOnLine`: the word that starts first after `column`, or that `column` is in.
 static bool words_after(const words_line *line, uint32_t column, words_found *found) {
     BK_ASSERT(column <= line->size);
-    words_kind kind = WORDS_NONE;
-    bk_letters letters = bk_letters_open(
-        line->words->moves->reader, (bk_byte){line->start + column});
-    while (letters.place.at < line->start + line->size) {
-        const uint32_t at = letters.place.at - line->start;
-        uint32_t point = 0;
-        const bool has_point = bk_letters_next(&letters, &point);
-        BK_ASSERT(has_point);
-        const words_class sort = words_class_of(line->words, point);
-        if (words_ends(kind, sort)) {
-            *found = (words_found){words_start_of(line, kind, at), at, kind, sort};
-            return true;
-        }
-        kind = words_kind_of(kind, sort);
+    for (uint32_t step = 0; column < line->size; step += 1) {
+        BK_ASSERT(step < 2U);
+        const bk_word_stretch run = words_run(line, column, false);
+        column = run.to - line->start;
+        if (run.sort == WORDS_BLANK) continue;
+        *found = (words_found){.start = run.from - line->start,
+            .end = column,
+            .kind = run.sort == WORDS_REGULAR ? WORDS_WORD : WORDS_SIGNS,
+            .next = (words_class)run.after};
+        return true;
     }
-    if (kind == WORDS_NONE) return false;
-    *found = (words_found){words_start_of(line, kind, line->size), line->size, kind, WORDS_BLANK};
-    BK_ASSERT(found->start <= found->end);
-    return true;
+    return false;
+}
+
+// Where the blanks that end at `column` start, or `column` if there are none.
+static uint32_t words_blanks_before(const words_line *line, uint32_t column) {
+    BK_ASSERT(column <= line->size);
+    if (column == 0) return column;
+    const bk_word_stretch run = words_run(line, column, true);
+    BK_ASSERT(run.from >= line->start);
+    return run.sort == WORDS_BLANK ? run.from - line->start : column;
+}
+
+// Where the blanks that start at `column` end, or `column` if there are none.
+static uint32_t words_blanks_after(const words_line *line, uint32_t column) {
+    BK_ASSERT(column <= line->size);
+    if (column == line->size) return column;
+    const bk_word_stretch run = words_run(line, column, false);
+    BK_ASSERT(run.to > line->start);
+    return run.sort == WORDS_BLANK ? run.to - line->start : column;
 }
 
 // A run of separators that is one unit of UTF-16 before a word: what a fast start goes over.
@@ -218,6 +244,51 @@ static bool words_is_lone_sign(const words_line *line, const words_found *found)
 
 // Moves -------------------------------------------------------------------------------------------
 
+// The last word of letters that starts before `column`, or the start of the line. Signs may be as
+// many words as there are letters.
+static uint32_t words_letters_left(const words_line *line, uint32_t column) {
+    BK_ASSERT(column <= line->size);
+    bk_word_stretch far = {.from = line->start, .to = line->start + column};
+    words_found found = {.start = column, .kind = WORDS_NONE};
+    while (found.start > 0) {
+        const uint32_t beside = words_beside(line, found.start, true);
+        bk_word_stretch seen;
+        if (words_seen(line->words, BK_WORD_SEEN_FAR_LEFT, beside, &seen)) {
+            far.from = seen.from;
+            break;
+        }
+        if (!words_before(line, found.start, &found)) break;
+        if (found.kind != WORDS_WORD) continue;
+        far.from = line->start + found.start;
+        break;
+    }
+    words_see(line->words, BK_WORD_SEEN_FAR_LEFT, far);
+    BK_ASSERT(far.from <= line->start + column);
+    return far.from - line->start;
+}
+
+// The first word of letters that starts at `first` or after it, or the end of the line.
+static uint32_t words_letters_right(const words_line *line, uint32_t column, uint32_t first) {
+    BK_ASSERT(column <= first);
+    bk_word_stretch far = {.from = line->start + first, .to = line->start + line->size};
+    words_found found = {.end = column, .kind = WORDS_NONE};
+    while (found.end < line->size) {
+        const uint32_t from = found.end > first ? found.end : first;
+        bk_word_stretch seen;
+        if (words_seen(line->words, BK_WORD_SEEN_FAR_RIGHT, line->start + from, &seen)) {
+            far.to = seen.to;
+            break;
+        }
+        if (!words_after(line, found.end, &found)) break;
+        if (found.kind != WORDS_WORD || found.start < first) continue;
+        far.to = line->start + found.start;
+        break;
+    }
+    words_see(line->words, BK_WORD_SEEN_FAR_RIGHT, far);
+    BK_ASSERT(far.to <= line->start + line->size);
+    return far.to - line->start;
+}
+
 static bk_spot words_left_of(
     const bk_word_classes *words, bk_spot spot, bk_word_way way, bool has_many) {
     BK_ASSERT(way != BK_WORD_PART);
@@ -226,13 +297,13 @@ static bk_spot words_left_of(
         spot.column = bk_moves_line_bytes(words->moves, spot.line);
     }
     const words_line line = words_line_of(words, spot.line);
+    BK_ASSERT(spot.column <= line.size);
+    if (way == BK_WORD_ACCESSIBLE) {
+        return (bk_spot){spot.line, words_letters_left(&line, spot.column)};
+    }
     words_found found;
     bool has = words_before(&line, spot.column, &found);
     if (way == BK_WORD_START_FAST && !has_many && has && words_is_lone_sign(&line, &found)) {
-        has = words_before(&line, found.start, &found);
-    }
-    for (uint32_t step = 0; way == BK_WORD_ACCESSIBLE && has && found.kind == WORDS_SIGNS; step++) {
-        BK_ASSERT(step <= line.size);
         has = words_before(&line, found.start, &found);
     }
     if (way == BK_WORD_END) {
@@ -251,21 +322,17 @@ static bk_spot words_right_of(const bk_word_classes *words, bk_spot spot, bk_wor
         spot = (bk_spot){{spot.line.at + 1U}, 0};
     }
     const words_line line = words_line_of(words, spot.line);
+    BK_ASSERT(spot.column <= line.size);
+    if (way == BK_WORD_ACCESSIBLE) {
+        // On the next line, as if the cursor were before its first letter.
+        const uint32_t first = is_down ? 0 : spot.column + 1U;
+        return (bk_spot){spot.line, words_letters_right(&line, spot.column, first)};
+    }
     words_found found;
     bool has = words_after(&line, spot.column, &found);
     if (way == BK_WORD_END) {
         if (has && words_is_lone_sign(&line, &found)) has = words_after(&line, found.end, &found);
         return (bk_spot){spot.line, has ? found.end : line.size};
-    }
-    if (way == BK_WORD_ACCESSIBLE) {
-        // On the next line, as if the cursor were before its first letter.
-        const int64_t column = is_down ? -1 : (int64_t)spot.column;
-        for (uint32_t step = 0; has && (found.kind == WORDS_SIGNS || found.start <= column);) {
-            BK_ASSERT(step <= line.size);
-            step += 1U;
-            has = words_after(&line, found.end, &found);
-        }
-        return (bk_spot){spot.line, has ? found.start : line.size};
     }
     if (has && !is_down && spot.column >= found.start) has = words_after(&line, found.end, &found);
     return (bk_spot){spot.line, has ? found.start : line.size};
@@ -306,24 +373,53 @@ static bool words_part_at(uint32_t left, uint32_t right, uint32_t after, bool is
            (after_kind == WORDS_LOWER || after_kind == WORDS_DIGIT);
 }
 
-// The letters around a place of a line: before it, after it, and the one after that, or zero.
-static bool words_around(
-    const words_line *line, uint32_t column, uint32_t *left, uint32_t *right, uint32_t *after) {
+// Whether a part of a word starts at a column that has a letter at each side.
+static bool words_is_part(const words_line *line, uint32_t column, bool is_left) {
     BK_ASSERT(column > 0);
     BK_ASSERT(column < line->size);
-    const bk_reader *reader = line->words->moves->reader;
-    bk_letters back = bk_letters_open(reader, (bk_byte){line->start + column});
-    if (!bk_letters_back(&back, left)) return false;
-    bk_letters ahead = bk_letters_open(reader, (bk_byte){line->start + column});
-    if (!bk_letters_next(&ahead, right)) return false;
-    *after = 0;
-    if (ahead.place.at < line->start + line->size) (void)bk_letters_next(&ahead, after);
-    return true;
+    bk_reader_near near = {.start = 0};
+    bk_letters back = bk_letters_open_near(
+        line->words->moves->reader, (bk_byte){line->start + column}, &near);
+    bk_letters ahead = back;
+    uint32_t left = 0;
+    uint32_t right = 0;
+    uint32_t after = 0;
+    if (!bk_letters_back(&back, &left) || !bk_letters_next(&ahead, &right)) return false;
+    if (ahead.place.at < line->start + line->size) (void)bk_letters_next(&ahead, &after);
+    return words_part_at(left, right, after, is_left);
 }
 
-// `_moveWordPartLeft`. `best` is the nearest place that was found, and nothing is looked for past
-// it.
-static bk_spot words_part_left(const bk_word_classes *words, bk_spot spot, bk_spot best) {
+// The part of a word before `column`, or the one after it, up to where `_moveWordPartLeft` or
+// `_moveWordPartRight` stop. A part does not leave its run: a word starts or ends there.
+static bk_word_stretch words_part(const words_line *line, uint32_t column, bool is_left) {
+    const bk_word_seen_kind kind = is_left ? BK_WORD_SEEN_PART_LEFT : BK_WORD_SEEN_PART_RIGHT;
+    const uint32_t beside = words_beside(line, column, is_left);
+    bk_word_stretch part;
+    if (words_seen(line->words, kind, beside, &part)) return part;
+    part = words_run(line, column, is_left);
+    const bk_reader *reader = line->words->moves->reader;
+    bk_letters back = bk_letters_open(reader, (bk_byte){line->start + column});
+    bk_letters ahead = back;
+    uint32_t point = 0;
+    const bool has_letter = is_left ? bk_letters_back(&back, &point)
+                                    : bk_letters_next(&ahead, &point);
+    BK_ASSERT(has_letter);
+    while (back.place.at > part.from) {
+        if (words_is_part(line, back.place.at - line->start, is_left)) part.from = back.place.at;
+        (void)bk_letters_back(&back, &point);
+    }
+    while (ahead.place.at < part.to) {
+        if (words_is_part(line, ahead.place.at - line->start, is_left)) part.to = ahead.place.at;
+        (void)bk_letters_next(&ahead, &point);
+    }
+    BK_ASSERT(part.from <= beside);
+    BK_ASSERT(beside < part.to);
+    words_see(line->words, kind, part);
+    return part;
+}
+
+// `moveWordPartLeft`: the nearest of the starts, the ends and the parts.
+static bk_spot words_part_left(const bk_word_classes *words, bk_spot spot) {
     BK_ASSERT(spot.line.at < bk_line_count(words->moves->reader));
     if (spot.column == 0) {
         if (spot.line.at == 0) return spot;
@@ -332,94 +428,36 @@ static bk_spot words_part_left(const bk_word_classes *words, bk_spot spot, bk_sp
     }
     const words_line line = words_line_of(words, spot.line);
     BK_ASSERT(spot.column <= line.size);
-    bk_letters letters = bk_letters_open(words->moves->reader, (bk_byte){line.start + spot.column});
-    uint32_t point = 0;
-    (void)bk_letters_back(&letters, &point);
-    BK_ASSERT(best.line.at == spot.line.at);
-    while (letters.place.at > line.start + best.column) {
-        const uint32_t column = letters.place.at - line.start;
-        BK_ASSERT(column < spot.column);
-        uint32_t left = 0;
-        uint32_t right = 0;
-        uint32_t after = 0;
-        if (words_around(&line, column, &left, &right, &after) &&
-            words_part_at(left, right, after, true)) {
-            return (bk_spot){spot.line, column};
-        }
-        (void)bk_letters_back(&letters, &point);
-    }
-    return best;
+    return (bk_spot){spot.line, words_part(&line, spot.column, true).from - line.start};
 }
 
-// `_moveWordPartRight`, up to `best`.
-static bk_spot words_part_right(const bk_word_classes *words, bk_spot spot, bk_spot best) {
+// `moveWordPartRight`.
+static bk_spot words_part_right(const bk_word_classes *words, bk_spot spot) {
     const words_line line = words_line_of(words, spot.line);
     BK_ASSERT(spot.column <= line.size);
+    BK_ASSERT(spot.line.at < bk_line_count(words->moves->reader));
     if (spot.column == line.size) {
         if (spot.line.at + 1U >= bk_line_count(words->moves->reader)) return spot;
         return (bk_spot){{spot.line.at + 1U}, 0};
     }
-    bk_letters letters = bk_letters_open(words->moves->reader, (bk_byte){line.start + spot.column});
-    uint32_t point = 0;
-    (void)bk_letters_next(&letters, &point);
-    BK_ASSERT(best.line.at == spot.line.at);
-    while (letters.place.at < line.start + best.column) {
-        const uint32_t column = letters.place.at - line.start;
-        uint32_t left = 0;
-        uint32_t right = 0;
-        uint32_t after = 0;
-        if (words_around(&line, column, &left, &right, &after) &&
-            words_part_at(left, right, after, false)) {
-            return (bk_spot){spot.line, column};
-        }
-        (void)bk_letters_next(&letters, &point);
-    }
-    BK_ASSERT(spot.column < line.size);
-    return best;
+    return (bk_spot){spot.line, words_part(&line, spot.column, false).to - line.start};
 }
 
 bk_spot bk_words_left(const bk_word_classes *words, bk_spot spot, bk_word_way way, bool has_many) {
     BK_ASSERT(way <= BK_WORD_PART);
     BK_ASSERT(spot.line.at < bk_line_count(words->moves->reader));
-    if (way != BK_WORD_PART) return words_left_of(words, spot, way, has_many);
-    // `moveWordPartLeft`: the nearest of the starts, the ends and the parts.
-    bk_spot best = words_left_of(words, spot, BK_WORD_START, has_many);
-    const bk_spot end = words_left_of(words, spot, BK_WORD_END, has_many);
-    if (bk_spot_compare(end, best) > 0) best = end;
-    const bk_spot part = words_part_left(words, spot, best);
-    if (bk_spot_compare(part, best) > 0) best = part;
-    return best;
+    if (way == BK_WORD_PART) return words_part_left(words, spot);
+    return words_left_of(words, spot, way, has_many);
 }
 
 bk_spot bk_words_right(const bk_word_classes *words, bk_spot spot, bk_word_way way) {
     BK_ASSERT(way <= BK_WORD_PART);
     BK_ASSERT(spot.line.at < bk_line_count(words->moves->reader));
-    if (way != BK_WORD_PART) return words_right_of(words, spot, way);
-    bk_spot best = words_right_of(words, spot, BK_WORD_START);
-    const bk_spot end = words_right_of(words, spot, BK_WORD_END);
-    if (bk_spot_compare(end, best) < 0) best = end;
-    const bk_spot part = words_part_right(words, spot, best);
-    if (bk_spot_compare(part, best) < 0) best = part;
-    return best;
+    if (way == BK_WORD_PART) return words_part_right(words, spot);
+    return words_right_of(words, spot, way);
 }
 
 // Deletes ----------------------------------------------------------------------------------------
-
-static uint8_t words_byte(const words_line *line, uint32_t column) {
-    BK_ASSERT(column < line->size);
-    uint8_t byte = 0;
-    const uint64_t copied = bk_reader_copy(
-        line->words->moves->reader, (bk_byte){line->start + column}, &byte, 1);
-    BK_ASSERT(copied == 1U);
-    return byte;
-}
-
-static bool words_is_blank_at(const words_line *line, uint32_t column) {
-    BK_ASSERT(column < line->size);
-    BK_ASSERT(line->words != NULL);
-    const uint8_t byte = words_byte(line, column);
-    return byte == ' ' || byte == '\t';
-}
 
 static bk_selection words_range(bk_line from_line, uint32_t from, bk_line to_line, uint32_t to) {
     BK_ASSERT(from_line.at <= to_line.at);
@@ -445,8 +483,7 @@ bool bk_words_delete_left(const bk_word_classes *words, bk_spot place, bk_word_w
     BK_ASSERT(place.column <= line.size);
     if (is_spacing) {
         // `_deleteWordLeftWhitespace`: two blanks or more before the cursor go alone.
-        uint32_t blank = place.column;
-        while (blank > 0 && words_is_blank_at(&line, blank - 1U)) blank -= 1U;
+        const uint32_t blank = words_blanks_before(&line, place.column);
         if (blank + 2U <= place.column) {
             *range = words_range(place.line, blank, place.line, place.column);
             return true;
@@ -489,8 +526,7 @@ bool bk_words_delete_right(const bk_word_classes *words, bk_spot place, bk_word_
     if (place.line.at + 1U == lines && place.column == line.size) return false;
     if (is_spacing) {
         // `_deleteWordRightWhitespace`: the blanks after the cursor go alone.
-        uint32_t blank = place.column;
-        while (blank < line.size && words_is_blank_at(&line, blank)) blank += 1U;
+        const uint32_t blank = words_blanks_after(&line, place.column);
         if (blank > place.column) {
             *range = words_range(place.line, place.column, place.line, blank);
             return true;
@@ -512,14 +548,12 @@ bool bk_words_delete_right(const bk_word_classes *words, bk_spot place, bk_word_
 static bool words_inside_blanks(const words_line *line, uint32_t column, bk_selection *range) {
     BK_ASSERT(column <= line->size);
     if (line->size == 0) return false;
-    uint32_t left = column > 0 ? column - 1U : 0;
-    if (!words_is_blank_at(line, left)) return false;
-    uint32_t right = column < line->size - 1U ? column : line->size - 1U;
-    if (!words_is_blank_at(line, right)) return false;
-    while (left > 0 && words_is_blank_at(line, left - 1U)) left -= 1U;
-    while (right + 1U < line->size && words_is_blank_at(line, right + 1U)) right += 1U;
-    BK_ASSERT(left <= right);
-    *range = words_range(line->line, left, line->line, right + 1U);
+    const bool is_left = column > 0;
+    const bk_word_stretch run = words_run(line, column, is_left);
+    if (run.sort != WORDS_BLANK) return false;
+    // The letter after the cursor, if there is one, is one of them too.
+    if (column < line->size && run.to <= line->start + column) return false;
+    *range = words_range(line->line, run.from - line->start, line->line, run.to - line->start);
     return true;
 }
 
@@ -539,9 +573,8 @@ static bk_selection words_with_blanks(
     uint32_t start = found->start;
     uint32_t end = found->end;
     if (!is_word_only) {
-        const uint32_t was = end;
-        while (end < line->size && words_is_blank_at(line, end)) end += 1U;
-        while (end == was && start > 0 && words_is_blank_at(line, start - 1U)) start -= 1U;
+        end = words_blanks_after(line, end);
+        if (end == found->end) start = words_blanks_before(line, start);
     }
     BK_ASSERT(start <= end);
     return words_with_place(line, column, start, end);
@@ -696,7 +729,9 @@ bk_done bk_words_move(bk_editor *editor, const bk_moves *moves, const bk_do *com
     BK_ASSERT(command->kind == BK_DO_WORD_LEFT || command->kind == BK_DO_WORD_RIGHT);
     bk_cursors *cursors = &editor->cursors;
     BK_ASSERT(cursors->count > 0);
-    const bk_word_classes words = bk_words_of(moves, words_separators_for(editor, command->word));
+    bk_word_classes words = bk_words_of(moves, words_separators_for(editor, command->word));
+    bk_word_seen seen = {.next = {0}};
+    words.seen = &seen;
     const bool has_many = cursors->count > 1U;
     bk_cursors_next_start(cursors);
     for (uint32_t index = 0; index < cursors->count; index += 1) {
@@ -776,7 +811,9 @@ static bk_selection words_delete_part(const bk_editor *editor, const bk_word_cla
 
 // `ReplaceCommand` with an empty text over the range of each cursor.
 static void words_delete(bk_editor *editor, const bk_moves *moves, const bk_do *command) {
-    const bk_word_classes words = bk_words_of(moves, editor->settings.word_separators);
+    bk_word_classes words = bk_words_of(moves, editor->settings.word_separators);
+    bk_word_seen seen = {.next = {0}};
+    words.seen = &seen;
     BK_ASSERT(editor->executor.commands_count == 0);
     BK_ASSERT(editor->cursors.count > 0);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {

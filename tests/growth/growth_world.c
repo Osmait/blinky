@@ -65,6 +65,8 @@ static void write_one(written *self, growth_text kind, uint32_t line, uint32_t s
     if (kind == GROWTH_NEST) write_line(self, line < size / 2U ? "x({\n" : "})\n");
     if (kind == GROWTH_LONG) write_line(self, "word(1) ");
     if (kind == GROWTH_LETTERS) write_line(self, "a");
+    if (kind == GROWTH_SPACES) write_line(self, " ");
+    if (kind == GROWTH_SIGNS) write_line(self, "+ ");
 }
 
 static written text_write(growth_text kind, uint32_t size) {

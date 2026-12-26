@@ -374,6 +374,74 @@ static void deletes_take_what_the_model_says(void) {
     each_random(4, deletes_at);
 }
 
+static bk_spot place_random(const model *self, test_random *random) {
+    const uint32_t line = test_random_next(random) % (uint32_t)self->count;
+    const uint32_t size = (uint32_t)strlen(self->lines[line]);
+    return (bk_spot){.line = {line}, .column = test_random_next(random) % (size + 1U)};
+}
+
+// The cursors of a command, in any order: what the first ones read changes nothing for the others.
+static void cursors_share_what_they_read(void) {
+    test_random random = {.state = 5};
+    for (uint32_t round = 0; round < 6000U; round += 1) {
+        model self;
+        model_random(&self, &random);
+        world wide;
+        world_open(&wide, &self);
+        bk_word_seen seen = {.next = {0}};
+        bk_word_classes words = wide.words;
+        words.seen = &seen;
+        const bk_word_way way = (bk_word_way)(round % 5U);
+        const bk_word_way delete_way = way == BK_WORD_END ? BK_WORD_END : BK_WORD_START;
+        const bool is_left = round % 2U == 0;
+        for (uint32_t cursor = 0; cursor < 16U; cursor += 1) {
+            const bk_spot spot = place_random(&self, &random);
+            check_spot(is_left ? bk_words_left(&words, spot, way, false)
+                               : bk_words_right(&words, spot, way),
+                model_move(&self, spot, way, is_left));
+            bk_selection range = {0};
+            bk_spot to = {0};
+            const bool has = is_left
+                                 ? bk_words_delete_left(&words, spot, delete_way, true, &range)
+                                 : bk_words_delete_right(&words, spot, delete_way, true, &range);
+            TEST_CHECK(has == model_delete(&self, spot, delete_way, true, is_left, &to));
+            if (has) check_spot(is_left ? range.anchor : range.place, to);
+            range = bk_words_delete_inside(&words, spot, false);
+            const bk_selection alone = bk_words_delete_inside(&wide.words, spot, false);
+            check_spot(range.anchor, alone.anchor);
+            check_spot(range.place, alone.place);
+        }
+        world_close(&wide);
+    }
+}
+
+// Letters of two, three and four bytes, and a separator of them.
+static void letters_of_many_bytes(void) {
+    static const char text[] = "\xC3\xA9\xE2\x82\xAC  \xF0\x9F\x98\x80z\xC2\xA7\xC2\xA7\xC3\xA9";
+    static const uint32_t places[] = {0, 2, 5, 6, 7, 11, 12, 14, 16, 18};
+    static const uint32_t starts[] = {0, 0, 0, 0, 0, 7, 7, 12, 12, 16};
+    static const uint32_t ends[] = {5, 5, 12, 12, 12, 12, 16, 16, 18, 18};
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, text, 4096);
+    const bk_reader reader = bk_document_reader(document);
+    const bk_moves moves = {.reader = &reader, .tab_size = 4};
+    static const uint8_t separator[] = "\xC2\xA7";
+    bk_word_classes words = bk_words_of(&moves, (bk_name){.text = separator, .size = 2});
+    const uint32_t count = sizeof(places) / sizeof(places[0]);
+    for (uint32_t round = 0; round < 4U; round += 1) {
+        bk_word_seen seen = {.next = {0}};
+        words.seen = round < 2U ? NULL : &seen;
+        for (uint32_t index = 0; index < count; index += 1) {
+            const uint32_t at = round % 2U == 0 ? index : count - 1U - index;
+            const bk_spot spot = {.column = places[at]};
+            check_spot(
+                bk_words_left(&words, spot, BK_WORD_START, true), (bk_spot){.column = starts[at]});
+            check_spot(bk_words_right(&words, spot, BK_WORD_END), (bk_spot){.column = ends[at]});
+        }
+    }
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 // A few by hand: delete inside a word, and a double click.
 static void inside_and_double_click(void) {
     model self = {.lines = {"  a", " b  c ", "foo.bar"}, .count = 3};
@@ -414,6 +482,8 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(moves_go_as_the_model_says),
         TEST_CASE(deletes_take_what_the_model_says),
+        TEST_CASE(cursors_share_what_they_read),
+        TEST_CASE(letters_of_many_bytes),
         TEST_CASE(inside_and_double_click),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
