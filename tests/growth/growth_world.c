@@ -68,9 +68,7 @@ static void write_one(written *self, growth_text kind, uint32_t line, uint32_t s
     if (kind == GROWTH_SPACES) write_line(self, " ");
     if (kind == GROWTH_SIGNS) write_line(self, "+ ");
     if (kind == GROWTH_PAIRS) write_line(self, "()");
-}
-
-    if (kind == GROWTH_PAIRS) write_line(self, line % 2U == 0 ? "()" : "+ ");
+    if (kind == GROWTH_APART) write_line(self, line % 2U == 0 ? "()" : "+ ");
 }
 
 static written text_write(growth_text kind, uint32_t size) {

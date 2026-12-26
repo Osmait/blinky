@@ -843,7 +843,7 @@ const growth_row growth_rows[] = {
         .bidi = 1000),
     RUN("order rows with given tokens", SIGNS, START, AS_MUCH, AS_MUCH, given,
         .prepare = prepare_given, .bidi = 1000),
-    RUN("guides of a row in two directions", PAIRS, START, AS_MUCH, AS_MUCH, guides,
+    RUN("guides of a row in two directions", APART, START, AS_MUCH, AS_MUCH, guides,
         .prepare = prepare_wide_mixed, .bidi = 100000),
     DO("many left, and a line has a direction", LONG, WORDS, AS_MUCH, HARDLY, LEFT,
         .prepare = prepare_directed, .bidi = 10000),
