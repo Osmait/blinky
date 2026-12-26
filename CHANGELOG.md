@@ -20,6 +20,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   answered `BLK_OK`. It happened when what was deleted was at the end of a long text that had been pasted and saved.
 - A language server that takes back some of the notebooks or cells that it asked for, and still wants others, is told that they
   are closed. It went on getting what changed in them.
+- What a language server registers, or takes back, and the client refuses comes with `BLK_LSP_CODE_FAILED` in `code`. It was as
+  one that is good, so an app could watch files for a registration that was not there.
+- A language server that takes back some of the notebooks or cells that it asked for, and still wants others, is told that
+  they are closed. It went on getting what changed in them.
 - Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.
 - **Next edits**: once the person went to its label, an edit is as any other one: what is far from the screen has its small window,
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does

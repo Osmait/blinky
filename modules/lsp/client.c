@@ -550,6 +550,8 @@ static bool client_was_asked(
         const blk_piece words = is_good ? (blk_piece){.text = NULL} : client_words("not possible");
         done = client_answer(self, &asked, is_good ? 0 : BLK_LSP_CODE_FAILED, words);
         event->kind = BLK_LSP_TOLD;
+        event->code = is_good ? 0 : BLK_LSP_CODE_FAILED;
+        event->is_own_code = is_good ? 0 : 1;
     } else if (at == self->requests_max || self->number_last == NUMBER_MAX) {
         done = client_answer(self, &asked, BLK_LSP_CODE_FAILED, client_words("too many requests"));
     } else {

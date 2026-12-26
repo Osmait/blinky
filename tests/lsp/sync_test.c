@@ -679,7 +679,9 @@ static void registered_how(void) {
         char body[512];
         (void)snprintf(body, sizeof(body), "{'id':1,'method':'client/%s", rows[index].says);
         server_say(&world, body);
-        TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+        const blk_lsp_event event = server_event(&world);
+        TEST_CHECK(event.kind == BLK_LSP_TOLD);
+        TEST_CHECK((event.code == BLK_LSP_CODE_FAILED) == rows[index].is_refused);
         server_expect(&world, NULL);
         TEST_CHECK((server_at(&world, "error") != BK_JSON_NONE) == rows[index].is_refused);
         for (uint32_t turn = 0; turn < 2; turn += 1) {

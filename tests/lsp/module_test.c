@@ -399,7 +399,7 @@ static void registrations(void) {
                        "{'id':'w','method':'workspace/didChangeWatchedFiles',"
                        "'registerOptions':{'watchers':[]}}]}}");
     const blk_lsp_event event = server_event(&world);
-    TEST_CHECK(event.kind == BLK_LSP_TOLD);
+    TEST_CHECK(event.kind == BLK_LSP_TOLD && event.code == 0 && event.is_own_code == 0);
     TEST_CHECK(blk_lsp_value_of(lsp, event.value, "registrations") != BLK_LSP_NONE);
     TEST_CHECK(blk_lsp_has(lsp, BLK_LSP_TEXT_DOCUMENT_FORMATTING) == 1);
     TEST_CHECK(blk_lsp_has(lsp, BLK_LSP_WORKSPACE_DID_CHANGE_WATCHED_FILES) == 1);
@@ -418,10 +418,21 @@ static void registrations(void) {
                        "{'id':'2','method':'textDocument/hover'},"
                        "{'id':'3','method':'textDocument/hover'},"
                        "{'id':'4','method':'textDocument/hover'}]}}");
-    TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+    blk_lsp_event refused = server_event(&world);
+    TEST_CHECK(refused.kind == BLK_LSP_TOLD);
+    // And so does the app, which would watch files for nobody.
+    TEST_CHECK(refused.code == BLK_LSP_CODE_FAILED && refused.is_own_code == 1);
     TEST_CHECK(blk_lsp_has(lsp, BLK_LSP_TEXT_DOCUMENT_HOVER) == 0);
     server_expect(&world, NULL);
     TEST_CHECK(server_number(&world, "error.code") == BLK_LSP_CODE_FAILED);
+    // One that is not there is an error, and the others go.
+    server_say(&world, "{'id':4,'method':'client/unregisterCapability','params':"
+                       "{'unregisterations':[{'id':'f','method':'textDocument/formatting'},"
+                       "{'id':'w','method':'workspace/didChangeWatchedFiles'}]}}");
+    refused = server_event(&world);
+    TEST_CHECK(refused.kind == BLK_LSP_TOLD);
+    TEST_CHECK(refused.code == BLK_LSP_CODE_FAILED && refused.is_own_code == 1);
+    TEST_CHECK(blk_lsp_has(lsp, BLK_LSP_WORKSPACE_DID_CHANGE_WATCHED_FILES) == 0);
     server_close(&world);
 }
 

@@ -66,7 +66,11 @@ blk_result blk_lsp_sent(blk_lsp *lsp, uint32_t bytes);
 #define BLK_LSP_ANSWERED 2U // `request` of the app. `value` is the result.
 #define BLK_LSP_FAILED 3U   // `request` of the app has no answer. `code` says why.
 #define BLK_LSP_ASKED 4U    // The server waits for `blk_lsp_reply` to `request`. `value` has what.
-#define BLK_LSP_TOLD 5U // Something of the server that waits for nothing, or that has its answer.
+// Something of the server that waits for nothing, or that has its answer. `code` is zero, but for
+// what the client refused by itself, which is BLK_LSP_CODE_FAILED: a registration that has no room
+// or makes no sense, and then none of its message is there, or one to take back that is not there,
+// and then the others of its message went.
+#define BLK_LSP_TOLD 5U
 // A message that nobody understands, or that is too long. If it is an answer to a request of the
 // app that is BLK_LSP_FAILED, and a request of the server has an error as its answer.
 #define BLK_LSP_SKIPPED 6U
