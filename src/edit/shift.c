@@ -26,10 +26,23 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// What the last line needed. The cursors of one line all write the same indentation, and only the
+// edit of one of them stays.
+typedef struct shift_last {
+    const uint8_t *text; // The indentation that was written last, or NULL for none.
+    uint32_t size;
+    uint32_t shown; // Where the text of its line was.
+    // The last answer of `shift_extra`. No line is the first one, which has nothing above.
+    uint32_t line;
+    uint32_t before;
+    uint32_t extra;
+} shift_last;
+
 // One `ShiftCommand`.
 typedef struct shift {
     bk_editor *editor;
     const bk_moves *moves;
+    shift_last *last;
     bk_selection selection;
     bk_spot first;
     bool is_less;       // `isUnshift`.
@@ -63,8 +76,11 @@ static uint32_t shift_line_start(const bk_moves *moves, bk_line line) {
 
 // `/^\s*$/` of the line.
 static bool shift_is_blank(const bk_moves *moves, bk_line line) {
+    // The cursors of the line remember where the spaces and the tabs end.
+    const uint32_t first = bk_moves_first_text(moves, line);
+    if (first == UINT32_MAX) return true;
     const uint32_t end = shift_line_start(moves, line) + bk_moves_line_bytes(moves, line);
-    bk_letters letters = bk_moves_letters(moves, (bk_spot){line, 0});
+    bk_letters letters = bk_moves_letters(moves, (bk_spot){line, first});
     while (letters.place.at < end) {
         uint32_t point = 0;
         const bool has_point = bk_letters_next(&letters, &point);
@@ -106,7 +122,7 @@ static uint32_t shift_blank_at(const bk_moves *moves, bk_line line, uint32_t col
 // The spaces that Enter after the line above writes, which are not part of the indentation of a
 // line that is off its stops: a rule that continues a comment, say. `before` is what the line
 // before this one had.
-static uint32_t shift_extra(const shift *self, bk_line line, uint32_t blank, uint32_t before) {
+static uint32_t shift_extra_find(const shift *self, bk_line line, uint32_t blank, uint32_t before) {
     BK_ASSERT(line.at > 0);
     const bk_editor_settings *settings = &self->editor->settings;
     const uint32_t shown = bk_moves_visible(self->moves, (bk_spot){line, blank});
@@ -131,6 +147,18 @@ static uint32_t shift_extra(const shift *self, bk_line line, uint32_t blank, uin
     return extra;
 }
 
+// The same, asked once for all the cursors of a line: the answer reads the line above.
+static uint32_t shift_extra(shift *self, bk_line line, uint32_t blank, uint32_t before) {
+    shift_last *last = self->last;
+    BK_ASSERT(line.at > 0);
+    BK_ASSERT(last != NULL);
+    if (last->line == line.at && last->before == before) return last->extra;
+    last->line = line.at;
+    last->before = before;
+    last->extra = shift_extra_find(self, line, blank, before);
+    return last->extra;
+}
+
 static void shift_add(
     shift *self, bk_line line, uint32_t end, const uint8_t *text, uint32_t bytes) {
     BK_ASSERT(text != NULL || bytes == 0);
@@ -138,6 +166,28 @@ static void shift_add(
     const bk_spot start = {line, 0};
     const bk_selection range = {.anchor = start, .place = {line, end}};
     bk_executor_add(&self->editor->executor, self->moves->reader, range, text, bytes, false);
+}
+
+// The indentation of a line whose text is at the column `shown`, and its bytes. NULL for none, or
+// if there is no room.
+static const uint8_t *shift_write(shift *self, uint32_t shown, uint32_t *size) {
+    const bk_editor_settings *settings = &self->editor->settings;
+    shift_last *last = self->last;
+    BK_ASSERT(last->text != NULL || last->size == 0);
+    *size = shift_text(settings, shown, self->is_less, NULL);
+    if (*size == 0) return NULL;
+    // The commands of one executor all go to the same side.
+    if (last->text != NULL && last->shown == shown) {
+        BK_ASSERT(last->size == *size);
+        return last->text;
+    }
+    uint8_t *written = bk_executor_text(&self->editor->executor, *size);
+    if (written == NULL) return NULL;
+    (void)shift_text(settings, shown, self->is_less, written);
+    last->text = written;
+    last->size = *size;
+    last->shown = shown;
+    return written;
 }
 
 // A line with stops for the indentation: it goes to the next stop, or to the one before. Answers
@@ -159,12 +209,10 @@ static uint32_t shift_line_stops(shift *self, bk_line line, uint32_t before) {
         }
     }
     if (self->is_less && blank == 0) return extra;
-    const bk_editor_settings *settings = &self->editor->settings;
     const uint32_t shown = bk_moves_visible(self->moves, (bk_spot){line, blank});
-    const uint32_t size = shift_text(settings, shown, self->is_less, NULL);
-    uint8_t *written = size == 0 ? NULL : bk_executor_text(&self->editor->executor, size);
+    uint32_t size = 0;
+    const uint8_t *written = shift_write(self, shown, &size);
     if (size > 0 && written == NULL) return extra;
-    (void)shift_text(settings, shown, self->is_less, written);
     shift_add(self, line, blank, written, size);
     if (line.at == self->first.line.at && !bk_selection_is_empty(&self->selection)) {
         self->start_stays = self->first.column <= blank;
@@ -209,8 +257,8 @@ static void shift_line_plain(shift *self, bk_line line) {
 
 // `ShiftCommand`: each line of the selection, with the selection kept as the text moves. On a
 // blank line, the cursor goes after the new indentation.
-static void shift_lines(
-    bk_editor *editor, const bk_moves *moves, bk_selection selection, bool is_less) {
+static void shift_lines(bk_editor *editor, const bk_moves *moves, shift_last *shared,
+    bk_selection selection, bool is_less) {
     BK_ASSERT(editor->executor.commands_count < editor->cursors.count);
     const bk_spot first = bk_selection_first(&selection);
     const bk_spot last = bk_selection_last(&selection);
@@ -219,6 +267,7 @@ static void shift_lines(
     BK_ASSERT(first.line.at <= end);
     shift self = {.editor = editor,
         .moves = moves,
+        .last = shared,
         .selection = selection,
         .first = first,
         .is_less = is_less,
@@ -288,7 +337,8 @@ static bool shift_tab_blank(bk_editor *editor, const bk_moves *moves, bk_selecti
 
 // `TabOperation`: a blank line gets its indentation, a cursor or a part of a line goes to the next
 // stop, and whole lines shift.
-static void shift_tab(bk_editor *editor, const bk_moves *moves, bk_selection selection) {
+static void shift_tab(
+    bk_editor *editor, const bk_moves *moves, shift_last *shared, bk_selection selection) {
     const bk_spot first = bk_selection_first(&selection);
     const bk_spot last = bk_selection_last(&selection);
     BK_ASSERT(first.line.at <= last.line.at);
@@ -306,7 +356,7 @@ static void shift_tab(bk_editor *editor, const bk_moves *moves, bk_selection sel
         shift_jump(editor, moves, selection, false);
         return;
     }
-    shift_lines(editor, moves, selection, false);
+    shift_lines(editor, moves, shared, selection, false);
 }
 
 bk_done bk_shift_do(bk_editor *editor, const bk_do *command) {
@@ -322,13 +372,14 @@ bk_done bk_shift_do(bk_editor *editor, const bk_do *command) {
         .seen = &seen,
         .counted = &counted,
         .climbs = &climbs};
+    shift_last shared = {.text = NULL};
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         if (command->kind == BK_DO_TAB) {
-            shift_tab(editor, &moves, selection);
+            shift_tab(editor, &moves, &shared, selection);
         } else {
-            shift_lines(editor, &moves, selection, command->kind == BK_DO_OUTDENT);
+            shift_lines(editor, &moves, &shared, selection, command->kind == BK_DO_OUTDENT);
         }
     }
     // Tokens that are not ready stop it before anything changes, the group of undo too.

@@ -136,6 +136,19 @@ static void model_line(
     model_replace(line, blank, with, count);
 }
 
+// One line with stops and as many cursors.
+static void model_cursors(char *line, uint32_t cursors, bool is_less, bool is_spaces) {
+    if (cursors == 0) return;
+    if (is_less || model_blank(line) > 0) {
+        model_line(line, is_less, is_spaces, true, true);
+        return;
+    }
+    char with[LINE_MAX];
+    const uint32_t bytes = cursors * (is_spaces ? 4U : 1U);
+    for (uint32_t at = 0; at < bytes; at += 1) with[at] = is_spaces ? ' ' : '\t';
+    model_replace(line, 0, with, bytes);
+}
+
 static void model_text(const model *self, char *text) {
     size_t at = 0;
     for (uint32_t line = 0; line < self->count; line += 1) {
@@ -188,6 +201,54 @@ static void lines_shift_as_the_model_says(void) {
     }
 }
 
+// Some cursors, two of them often in the same line. Their edits are over the same blanks, so only
+// one stays, but where there are no blanks each one adds its own. What the line before wrote is
+// not of this one (#519).
+static void cursors_shift_their_lines(void) {
+    static const char letters[] = "  \t a";
+    test_random random = {.state = 519};
+    for (uint32_t round = 0; round < 400U; round += 1) {
+        model self = {.count = 3};
+        for (uint32_t line = 0; line < self.count; line += 1) {
+            const uint32_t size = 1U + test_random_next(&random) % 9U;
+            for (uint32_t at = 0; at < size; at += 1) {
+                self.lines[line][at] = letters[test_random_next(&random) % 5U];
+            }
+            self.lines[line][size] = '\0';
+        }
+        static char text[TEXT_MAX * 2U];
+        model_text(&self, text);
+        const bool is_spaces = test_random_next(&random) % 2U == 0;
+        const bool is_less = test_random_next(&random) % 2U == 0;
+        world it;
+        world_open(&it, text, is_spaces, true);
+        bk_selection cursors[4];
+        uint32_t there[3] = {0};
+        for (uint32_t index = 0; index < 4U; index += 1) {
+            const uint32_t line = test_random_next(&random) % self.count;
+            const uint32_t size = (uint32_t)strlen(self.lines[line]);
+            const uint32_t column = test_random_next(&random) % (size + 1U);
+            cursors[index] = on(line, column, line, column);
+            bool is_new = true; // Two in one place are one.
+            for (uint32_t other = 0; other < index; other += 1) {
+                if (bk_spot_is_same(cursors[other].place, cursors[index].place)) is_new = false;
+            }
+            there[line] += is_new ? 1U : 0U;
+        }
+        TEST_CHECK(bk_editor_select(&it.editor, cursors, 4).result == BK_OK);
+        const bk_do command = {.kind = is_less ? BK_DO_OUTDENT : BK_DO_INDENT};
+        const bk_result result = bk_editor_do(&it.editor, &command).result;
+        TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
+        for (uint32_t line = 0; line < self.count; line += 1) {
+            model_cursors(self.lines[line], there[line], is_less, is_spaces);
+        }
+        model_text(&self, text);
+        const bk_reader reader = bk_document_reader(it.document);
+        app_text_check(&reader, text);
+        world_close(&it);
+    }
+}
+
 // Tab --------------------------------------------------------------------------------------------
 
 // On a blank line, the indentation of one level; on a line with it, the next stop.
@@ -232,6 +293,7 @@ static void tab_shifts_whole_lines(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(lines_shift_as_the_model_says),
+        TEST_CASE(cursors_shift_their_lines),
         TEST_CASE(tab_fills_a_blank_line),
         TEST_CASE(tab_jumps_to_the_next_stop),
         TEST_CASE(tab_shifts_whole_lines),

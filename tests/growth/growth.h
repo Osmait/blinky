@@ -27,6 +27,7 @@ typedef enum growth_text {
     GROWTH_LETTERS, // Letters of one word.
     GROWTH_SPACES,  // Spaces of one line.
     GROWTH_SIGNS,   // Signs of one line, with a space after each one.
+    GROWTH_PAIRS,   // Pairs of brackets of one line, without anything inside.
 } growth_text;
 
 typedef enum growth_cursors {

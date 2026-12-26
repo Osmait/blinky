@@ -468,6 +468,31 @@ static void run_suggestions_with_an_end(growth_world *world, const growth_row *r
 
 // Many cursors ------------------------------------------------------------------------------------
 
+static void prepare_command(growth_world *world, uint32_t kind) {
+    const blk_editor_command command = {.size = sizeof(command), .kind = kind};
+    TEST_CHECK(blk_editor_do(world->editor, &command, NULL) == BLK_OK);
+}
+
+static void prepare_indent(growth_world *world, const growth_row *row) {
+    (void)row;
+    prepare_command(world, BLK_DO_INDENT);
+}
+
+/// A line above, and one blank before the text: Outdent asks what Enter does in the one above.
+static void prepare_below(growth_world *world, const growth_row *row) {
+    (void)row;
+    const size_t bytes = (size_t)world->size + 2U;
+    char *above = malloc(bytes);
+    TEST_CHECK(above != NULL);
+    memset(above, 'a', world->size);
+    above[world->size] = '\n';
+    above[world->size + 1U] = ' ';
+    const blk_edit edit = {.text = (const uint8_t *)above, .text_bytes = bytes};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+    free(above);
+}
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -604,6 +629,10 @@ const growth_row growth_rows[] = {
     DO("many inside of one comment", LETTERS, WORDS, AS_MUCH, AS_MUCH, BLOCK_COMMENT,
         .prepare = prepare_commented),
     DO("many in the only line down", LONG, WORDS, AS_MUCH, HARDLY, DOWN, .prepare = prepare_wide),
+    DO("outdent what many in one line indented", LONG, WORDS, AS_MUCH, AS_MUCH, OUTDENT,
+        .prepare = prepare_indent),
+    DO("outdent many in one line below another", PAIRS, WORDS, AS_MUCH, AS_MUCH, OUTDENT,
+        .prepare = prepare_below),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),
