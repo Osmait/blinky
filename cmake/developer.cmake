@@ -97,7 +97,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     set_tests_properties(${name} PROPERTIES TIMEOUT ${fuzz_timeout})
   endfunction()
   blinky_fuzzer(api_fuzz tests/api/api_fuzz.c tests/text/app.c)
-  blinky_fuzzer(editor_fuzz tests/api/editor_fuzz.c tests/api/lexer_app.c tests/text/app.c)
+  blinky_fuzzer(editor_fuzz tests/api/editor_fuzz.c tests/api/any_command.c tests/api/lexer_app.c
+    tests/text/app.c)
   target_link_libraries(editor_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(parts_fuzz tests/api/parts_fuzz.c tests/api/parts_model.c tests/text/app.c)
   target_link_libraries(parts_fuzz PRIVATE blinky_grammars)
@@ -107,7 +108,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(editor_edit_fuzz tests/api/editor_edit_fuzz.c tests/api/editor_edit_model.c
     tests/text/app.c)
   blinky_fuzzer(limits_fuzz tests/api/limits_fuzz.c tests/api/limits_model.c tests/text/app.c)
-  blinky_fuzzer(view_fuzz tests/api/view_fuzz.c tests/text/app.c)
+  blinky_fuzzer(view_fuzz tests/api/view_fuzz.c tests/api/any_command.c tests/text/app.c)
   target_link_libraries(view_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(next_edit_order_fuzz tests/api/next_edit_order_fuzz.c
     tests/api/next_edit_order_model.c tests/api/view_world.c tests/text/app.c)
@@ -156,7 +157,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/base/tree_check.c
     tests/language/heads.c tests/text/app.c)
   target_link_libraries(indents_fuzz PRIVATE blinky_grammars)
-  blinky_fuzzer(proposals_fuzz tests/api/proposals_fuzz.c tests/text/app.c)
+  blinky_fuzzer(proposals_fuzz tests/api/proposals_fuzz.c tests/api/any_command.c
+    tests/text/app.c)
   blinky_fuzzer(completion_fuzz tests/features/completion_fuzz.c
     tests/features/completion_slow.c tests/features/completion_world.c tests/text/app.c)
   blinky_fuzzer(completion_model_fuzz tests/features/completion_model_fuzz.c
@@ -260,6 +262,7 @@ else()
   blinky_test(api_sticky_test tests/api/sticky_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_scan_test tests/api/scan_test.c tests/text/app.c)
   blinky_test(api_answer_test tests/api/answer_test.c tests/text/app.c)
+  blinky_test(api_any_command_test tests/api/any_command_test.c tests/api/any_command.c)
   blinky_test(api_command_next_test tests/api/command_next_test.c tests/api/command_next_model.c
     tests/text/app.c)
   target_link_libraries(api_command_next_test PRIVATE blinky_grammars)

@@ -5,7 +5,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
-#include "api/objects.h"
+#include "api/any_command.h"
 #include "blinky_grammars.h"
 #include "test.h"
 #include "text/app.h"
@@ -288,10 +288,8 @@ static void look_at_top(world *self) {
 }
 
 static void act_command(world *self) {
-    static const uint32_t common[] = {BLK_DO_TYPE, BLK_DO_DOWN, BLK_DO_DOWN + 1U, BLK_DO_END,
-        BLK_DO_BOTTOM, BLK_DO_TOP, BLK_DO_UNDO, BLK_DO_REDO};
-    const uint32_t which = take(self);
-    const uint32_t kind = which < 160 ? common[which % 8U] : which % (BK_API_DO_LAST + 1U);
+    const uint32_t first = take(self);
+    const uint32_t kind = any_command(&any_commands_of_view, first, take(self));
     const blk_piece text = take_word(self);
     const blk_editor_command command = {.size = sizeof(command),
         .kind = kind,

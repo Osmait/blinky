@@ -4,7 +4,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
-#include "api/objects.h"
+#include "api/any_command.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -68,12 +68,11 @@ static blk_completion_state state_of(const world *self) {
 }
 
 static void act_command(world *self) {
-    static const uint32_t common[] = {BLK_DO_TYPE, BLK_DO_TYPE, BLK_DO_DELETE_LEFT, BLK_DO_LEFT,
-        BLK_DO_RIGHT, BLK_DO_UNDO, BLK_DO_REDO, BLK_DO_ADD_DOWN};
-    const uint32_t which = take(self);
+    const uint32_t first = take(self);
+    const uint32_t kind = any_command(&any_commands_of_proposals, first, take(self));
     const blk_piece text = take_word(self);
     const blk_editor_command command = {.size = sizeof(command),
-        .kind = which < 200 ? common[which % 8U] : which % (BK_API_DO_LAST + 1U),
+        .kind = kind,
         .flags = take(self) % 4U == 0 ? BLK_HOW_SELECTING : BLK_HOW_KEYBOARD,
         .text = text.text,
         .text_bytes = text.text_bytes};

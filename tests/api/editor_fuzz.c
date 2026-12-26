@@ -4,6 +4,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/any_command.h"
 #include "api/lexer_app.h"
 #include "api/objects.h"
 #include "blinky_grammars.h"
@@ -240,12 +241,9 @@ static void judge(
     look(self);
 }
 
-// Any command. The ones that look at the brackets, and the growing, have something to do only in
-// some places, so they come more often.
 static uint32_t take_kind(world *self) {
-    const uint32_t which = take(self);
-    const uint32_t rare = BLK_DO_SHRINK - BLK_DO_BRACKET_JUMP + 1U;
-    return which < 32U ? BLK_DO_BRACKET_JUMP + (which % rare) : which % (BK_API_DO_LAST + 1U);
+    const uint32_t first = take(self);
+    return any_command(&any_commands_of_editor, first, take(self));
 }
 
 // What a cut has to take out. Selections that are one over another copy some text twice.
