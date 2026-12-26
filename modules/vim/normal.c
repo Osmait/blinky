@@ -651,6 +651,10 @@ static bool normal_letter_key(bk_vim_window *window, uint32_t key) {
         const bool is_enter = key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m');
         const uint32_t letter = is_enter && command == 'r' ? (uint32_t)'\n' : normal_letter(key);
         if (!bk_vim_pending_add(window, key, true) || letter == BK_VIM_NOWHERE) return false;
+        const bool is_tab = command == 'r' && letter == '\t' && window->mode == BK_VIM_NORMAL;
+        if (is_tab && bk_vim_replace_has_tabs(window)) {
+            return bk_vim_ended(window, bk_vim_replace_with_tabs(window, count));
+        }
         return normal_with_letter(window, letter);
     }
     if (!bk_vim_key_is_letter(key)) return false;

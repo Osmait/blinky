@@ -93,6 +93,80 @@ static void replace_mode_goes_back_blank_by_blank(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The Tab of `r` and the tabs of any register are keys, so they go by the options as the ones that
+/// a person types. After CTRL-V, and over an area, `r` writes the letter. As Neovim 0.13 and Vim 9.
+static void a_tab_that_nobody_types_goes_by_the_options(void) {
+    static const typed_case cases[] = {
+        {"one two", ":set et ts=4 sw=4<CR>r<Tab>", "    ne two", 3},
+        {"one two", ":set et ts=4 sw=4<CR>3r<Tab>w.", "                        ", 23},
+        {"one two", ":set et ts=4 sw=4<CR>9r<Tab>x", "ne two", 0},
+        {"one two", ":set et ts=4 sw=4<CR>lr<Tab>w.", "o        two", 7},
+        {"one two", ":set et ts=4 sw=4<CR>wr<Tab>u", "one two", 4},
+        {"one two", ":set et ts=4 sw=4<CR>r<C-v><Tab>", "\tne two", 0},
+        {"one two", ":set et ts=4 sw=4<CR>2r<C-v><Tab>w.", "\t\t\t\ttwo", 3},
+        {"one two", ":set et ts=4 sw=4<CR>viwr<Tab>", "\t\t\t two", 0},
+        {"one two", ":set et ts=4 sw=4<CR>r<Tab>w3.", "                two", 15},
+        {"one two", ":set et ts=4 sw=4<CR>r<Tab>A<C-a><Esc>", "    ne two  ", 11},
+        {"one two", ":set et ts=4 sw=4<CR>A<C-o>r<Tab>x<Esc>", "one tw  x", 8},
+        {"one two", ":set et ts=4 sw=4<CR>i<C-o>r<Tab>x<Esc>", "   x ne two", 3},
+        {" one\n two", ":set et ts=4 sw=4<CR>qqr<Tab>qj0@q", "    one\n    two", 11},
+        {"a\tb", ":set et ts=4 sw=4<CR>\"ayyo<C-r>a", "a\tb\na   b\n", 10},
+        {"a\tb", ":set et ts=4 sw=4<CR>\"ayyo<C-r><C-r>a<Esc>.", "a\tb\na   b\n\na   b\n", 17},
+        {"a\tb\nlong line here", ":set et ts=4 sw=4<CR>\"ayw\"byljR<C-r>a<BS><Esc>",
+            "a\tb\na  ng line here", 6},
+        {"a\tb", ":set et ts=4 sw=4<CR>\"ayyoxy<C-r>a<Esc>", "a\tb\nxya b\n", 10},
+        {"a\tb", ":set et ts=4 sw=4<CR>l\"aylo<C-r>a<C-r>a<Esc>", "a\tb\n        ", 11},
+        {"a\tb", ":set et ts=4 sw=4<CR>yyo<C-r>0", "a\tb\na   b\n", 10},
+        {"one two\none two", ":set et ts=4 sw=4<CR>:%normal r<Tab><CR>", "    ne two\n    ne two",
+            14},
+        {"one", ":set et ts=4 sw=4<CR>r<Tab>gg.", "    ne", 3},
+        {"one two", ":set sts=4<CR>r<Tab>", "\tne two", 0},
+        {"one two", ":set sts=4<CR>3r<Tab>w.", "\t\t\t \t\t\t", 6},
+        {"one two", ":set sts=4<CR>lr<Tab>w.", "o\t\t two", 2},
+        {"one two", ":set sts=4<CR>wr<Tab>u", "one two", 4},
+        {"one two", ":set sts=4<CR>r<C-v><Tab>", "\tne two", 0},
+        {"one two", ":set sts=4<CR>2r<C-v><Tab>w.", "\t\t\t\ttwo", 3},
+        {"one two", ":set sts=4<CR>viwr<Tab>", "\t\t\t two", 0},
+        {"one two", ":set sts=4<CR>r<Tab>w3.", "\t\t\t\ttwo", 3},
+        {"one two", ":set sts=4<CR>r<Tab>A<C-a><Esc>", "\tne two\t", 7},
+        {"one two", ":set sts=4<CR>A<C-o>r<Tab>x<Esc>", "one tw\tx", 7},
+        {"one two", ":set sts=4<CR>i<C-o>r<Tab>x<Esc>", "x\tne two", 0},
+        {" one\n two", ":set sts=4<CR>qqr<Tab>qj0@q", "\tone\n\ttwo", 5},
+        {"a\tb", ":set sts=4<CR>\"ayyo<C-r>a", "a\tb\na   b\n", 10},
+        {"a\tb", ":set sts=4<CR>\"ayyo<C-r><C-r>a<Esc>.", "a\tb\na   b\n\na   b\n", 17},
+        {"a\tb\nlong line here", ":set sts=4<CR>\"ayw\"byljR<C-r>a<BS><Esc>",
+            "a\tb\naong line here", 4},
+        {"a\tb", ":set sts=4<CR>\"ayyoxy<C-r>a<Esc>", "a\tb\nxya b\n", 10},
+        {"a\tb", ":set sts=4<CR>l\"aylo<C-r>a<C-r>a<Esc>", "a\tb\n\t", 4},
+        {"a\tb", ":set sts=4<CR>yyo<C-r>0", "a\tb\na   b\n", 10},
+        {"one two\none two", ":set sts=4<CR>:%normal r<Tab><CR>", "\tne two\n\tne two", 8},
+        {"one", ":set sts=4<CR>r<Tab>gg.", "\tne", 0},
+        {"one two", ":set sw=4 sta<CR>r<Tab>", "    ne two", 3},
+        {"one two", ":set sw=4 sta<CR>3r<Tab>w.", "\t     \t\t", 7},
+        {"one two", ":set sw=4 sta<CR>9r<Tab>x", "ne two", 0},
+        {"one two", ":set sw=4 sta<CR>lr<Tab>w.", "o\t\t two", 2},
+        {"one two", ":set sw=4 sta<CR>wr<Tab>u", "one two", 4},
+        {"one two", ":set sw=4 sta<CR>r<C-v><Tab>", "\tne two", 0},
+        {"one two", ":set sw=4 sta<CR>2r<C-v><Tab>w.", "\t\t\t\ttwo", 3},
+        {"one two", ":set sw=4 sta<CR>viwr<Tab>", "\t\t\t two", 0},
+        {"one two", ":set sw=4 sta<CR>r<Tab>w3.", "    \t\ttwo", 5},
+        {"one two", ":set sw=4 sta<CR>r<Tab>A<C-a><Esc>", "    ne two\t", 10},
+        {"one two", ":set sw=4 sta<CR>A<C-o>r<Tab>x<Esc>", "one tw\tx", 7},
+        {"one two", ":set sw=4 sta<CR>i<C-o>r<Tab>x<Esc>", "   x ne two", 3},
+        {" one\n two", ":set sw=4 sta<CR>qqr<Tab>qj0@q", "    one\n    two", 11},
+        {"a\tb", ":set sw=4 sta<CR>\"ayyo<C-r>a", "a\tb\na\tb\n", 8},
+        {"a\tb", ":set sw=4 sta<CR>\"ayyo<C-r><C-r>a<Esc>.", "a\tb\na\tb\n\na\tb\n", 13},
+        {"a\tb\nlong line here", ":set sw=4 sta<CR>\"ayw\"byljR<C-r>a<BS><Esc>",
+            "a\tb\naong line here", 4},
+        {"a\tb", ":set sw=4 sta<CR>\"ayyoxy<C-r>a<Esc>", "a\tb\nxya\tb\n", 10},
+        {"a\tb", ":set sw=4 sta<CR>l\"aylo<C-r>a<C-r>a<Esc>", "a\tb\n\t", 4},
+        {"a\tb", ":set sw=4 sta<CR>yyo<C-r>0", "a\tb\na\tb\n", 8},
+        {"one two\none two", ":set sw=4 sta<CR>:%normal r<Tab><CR>", "    ne two\n    ne two", 14},
+        {"one", ":set sw=4 sta<CR>r<Tab>gg.", "    ne", 3},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// A Tab that writes spaces takes the place of one letter, and not of one for each space. As Neovim
 /// 0.13 and Vim 9.1.
 static void a_tab_in_replace_mode_takes_one_letter(void) {
@@ -727,6 +801,7 @@ int main(void) {
         TEST_CASE(an_indentation_goes_away_with_the_key_after_a_click),
         TEST_CASE(after_a_click_the_indentation_waits_for_who_types),
         TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth), TEST_CASE(an_insert_ends_as_in_vim),
-        TEST_CASE(an_insert_stops_where_it_started), TEST_CASE(a_soft_tab_is_written_as_in_vim)};
+        TEST_CASE(an_insert_stops_where_it_started), TEST_CASE(a_soft_tab_is_written_as_in_vim),
+        TEST_CASE(a_tab_that_nobody_types_goes_by_the_options)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

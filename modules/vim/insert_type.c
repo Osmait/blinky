@@ -262,7 +262,8 @@ bool bk_vim_insert_literal(bk_vim_window *window, uint32_t typed) {
     return bk_vim_insert_put(window, name);
 }
 
-/// Each letter as after CTRL-V, but the line breaks.
+/// Each letter as after CTRL-V, but the line breaks and the tabs. Those are the keys, so a tab goes
+/// by `'expandtab'` and `'softtabstop'`, with any register.
 static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
     BK_ASSERT(text.bytes != NULL || text.size == 0);
     uint32_t at = 0;
@@ -271,13 +272,14 @@ static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
     while (at < text.size) {
         const uint32_t letter = bk_utf8_point(text.bytes + at);
         at += bk_utf8_point_bytes(letter);
-        if (letter == '\n') {
+        if (letter == '\n' || letter == '\t') {
+            const uint32_t key = letter == '\t' ? BK_VIM_KEY_TAB : BK_VIM_CTRL('j');
             bool is_known = false;
             if (!bk_vim_insert_act(window, BK_VIM_CTRL('j'), &is_known)) return false;
             BK_ASSERT(is_known);
             continue;
         }
-        if ((letter < 0x20U && letter != '\t') || letter == 0x7FU) {
+        if (letter < 0x20U || letter == 0x7FU) {
             bk_vim_insert_record(window, BK_VIM_CTRL('v'));
         }
         bk_vim_insert_record_letter(window, letter);

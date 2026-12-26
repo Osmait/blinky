@@ -12,11 +12,14 @@
 #include "vim/ex_parts.h"
 #include "vim/insert.h"
 #include "vim/kept.h"
+#include "vim/key.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/near.h"
+#include "vim/notation.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
+#include "vim/typeahead.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -248,15 +251,51 @@ static uint32_t shift_letter(uint32_t letter) {
     return letter == '\r' ? (uint32_t)'\n' : letter;
 }
 
+/// Where some letters from the cursor on end. False if the line has not so many.
+static bool shift_letters_end(const bk_vim_window *window, uint32_t count, uint32_t *end) {
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    bk_vim_near line = bk_vim_near_open(window, at.row);
+    BK_ASSERT(count > 0);
+    *end = at.column;
+    for (uint32_t left = count; left > 0; left -= 1) {
+        if (*end >= line.size) return false;
+        *end = bk_vim_near_after(&line, *end);
+    }
+    BK_ASSERT(*end <= line.size);
+    return true;
+}
+
+bool bk_vim_replace_has_tabs(const bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->vim != NULL);
+    return window->buffer->options.expands_tab || window->vim->options.smart_tab;
+}
+
+bool bk_vim_replace_with_tabs(bk_vim_window *window, uint32_t count) {
+    struct blk_vim *vim = window->vim;
+    uint32_t end = 0;
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    if (!shift_letters_end(window, count, &end)) return false;
+    BK_ASSERT(end > 0);
+    bk_vim_build build = bk_vim_build_open(&vim->scratch);
+    bk_vim_build_number(&build, count, 10);
+    const bk_vim_text digits = bk_vim_build_text(&build);
+    bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
+    for (uint32_t at = 0; at < digits.size; at += 1) bk_vim_keys_add(&keys, digits.bytes[at]);
+    bk_vim_keys_add(&keys, 'R');
+    bk_vim_keys_add(&keys, BK_VIM_KEY_TAB);
+    bk_vim_keys_add(&keys, BK_VIM_KEY_ESCAPE);
+    if (vim->scratch.is_full) return false;
+    // After CTRL-O these are all of one command.
+    if (window->insert.one_command != 0) window->insert.one_command_keys = vim->typeahead.count;
+    return bk_vim_stuff(vim, keys.all, keys.count, false);
+}
+
 bool bk_vim_replace_letters(bk_vim_window *window, uint32_t letter, uint32_t count) {
     BK_ASSERT(count > 0);
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    bk_vim_near line = bk_vim_near_open(window, at.row);
-    uint32_t end = at.column;
-    for (uint32_t left = count; left > 0; left -= 1) {
-        if (end >= line.size) return false;
-        end = bk_vim_near_after(&line, end);
-    }
+    uint32_t end = 0;
+    if (!shift_letters_end(window, count, &end)) return false;
     if (!shift_keep_letter(window, letter)) return false;
     bk_vim_change_begin(window);
     bool is_done = false;

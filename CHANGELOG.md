@@ -77,6 +77,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   seventh of what it did.
 - Vim: `]p`, `[p`, `]P` and `[P` over a selection take its place, as `p` does. They put the text beside it and stayed in
   Visual mode. `gP` over one writes the registers, and puts lines over a block and not under it, as in Neovim.
+- Vim: with `'expandtab'`, `r<Tab>` writes spaces, and so does CTRL-R with the tabs of any register. It did only with `"`.
 - `blk_view_widths_set` changes nothing if one letter is wrong or if there is no room for all of them. The ones before it had
   their width.
 - A suggested edit (`blk_next_edit_set`) takes some 22 ms at most, and not 90. In exchange, one where 100 lines change is

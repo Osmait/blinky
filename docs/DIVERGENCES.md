@@ -192,6 +192,8 @@ What nobody has recorded, and is not as Vim either:
 - `:sort` with a pattern looks at the text, so `\n` may be in it. Vim looks at each line alone.
 - `\=` in a replacement takes a number or a string. There is no language of expressions, so CTRL-R `=` takes the keys up to
   Enter and says E15.
+- CTRL-R types the tabs of any register, so with `'expandtab'` or `'softtabstop'` they are as the ones of the keyboard. Vim and
+  Neovim 0.9 do so too. Neovim 0.13 puts a register with two lines or more as it is, if it is not `"`.
 - CTRL-R CTRL-W in the line of `:` ends the mapping that has it if there is no word under the cursor, so its command does
   not run without a piece. CTRL-R CTRL-F puts the name of a file as it is, without looking for `~` or `$` in it, and CTRL-R
   CTRL-P puts a register as CTRL-R does.
