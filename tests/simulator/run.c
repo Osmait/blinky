@@ -140,6 +140,7 @@ static blk_result run_undo_one(sim *self, sim_document *of, bool is_redo, blk_an
         *answer = (blk_answer){.size = sizeof(*answer)};
         // What is seen first does not forget what can be redone.
         fits = blk_document_undo_room(of->document, is_redo ? 1U : 0U, answer);
+        if (answer->undo_forgotten > 0) of->may_forget = true;
         if (fits == BLK_OK) break;
         if (fits == BLK_NOTHING_TO_DO) return fits;
         TEST_CHECK((SIM_BIT(fits) & SIM_LIMITS) != 0);
@@ -149,6 +150,7 @@ static blk_result run_undo_one(sim *self, sim_document *of, bool is_redo, blk_an
     const blk_result done = is_redo ? blk_document_redo(of->document, answer)
                                     : blk_document_undo(of->document, answer);
     TEST_CHECK(done == BLK_OK || fits != BLK_OK);
+    if (answer->undo_forgotten > 0) of->may_forget = true;
     return done;
 }
 
@@ -176,9 +178,12 @@ static void run_undo_all(sim *self, sim_document *of) {
         TEST_CHECK(of->model.first_bytes == 0 ||
                    memcmp(of->model.text, of->model.first, of->model.first_bytes) == 0);
     }
+    of->may_forget = false;
     for (; steps > 0; steps -= 1) {
         done = run_undo_one(self, of, true, &answer);
         if ((SIM_BIT(done) & SIM_LIMITS) != 0) return;
+        // To redo one, the ones that are furthest away may go, and the answer says it.
+        if (done == BLK_NOTHING_TO_DO && of->may_forget) return;
         TEST_CHECK(done == BLK_OK);
         sim_model_follow(&of->model, of->document);
         if (of->model.is_too_long) return;

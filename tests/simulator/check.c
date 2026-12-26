@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#define FOLDS_OPEN_MAX 512U
 #define SAID_BYTES_MAX 60U
 #define FOUND_MAX 32U
 
@@ -173,6 +174,8 @@ static void check_folds(const sim_editor *editor) {
     TEST_CHECK(blk_folds_info_get(editor->folds, &info) == BLK_OK);
     const uint64_t lines = blk_text_end(blk_document_text(editor->of->document)).line + 1U;
     blk_fold before = {.start_line = 0};
+    uint32_t ends[FOLDS_OPEN_MAX]; // The last lines of the ones that are open.
+    uint32_t open = 0;
     for (uint32_t at = 0; at < info.count; at += 1) {
         blk_fold fold;
         TEST_CHECK(blk_folds_get(editor->folds, at, &fold) == BLK_OK);
@@ -181,8 +184,11 @@ static void check_folds(const sim_editor *editor) {
             TEST_CHECK(fold.start_line < fold.end_line);
             TEST_CHECK(at == 0 || fold.start_line > before.start_line);
             // One is inside of another, or they are apart.
-            TEST_CHECK(at == 0 || fold.end_line <= before.end_line ||
-                       fold.start_line >= before.end_line || info.count > 2);
+            while (open > 0 && ends[open - 1U] <= fold.start_line) open -= 1;
+            TEST_CHECK(open == 0 || fold.end_line <= ends[open - 1U]);
+            TEST_CHECK(open < FOLDS_OPEN_MAX);
+            ends[open] = fold.end_line;
+            open += 1;
         }
         before = fold;
     }

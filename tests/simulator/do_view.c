@@ -235,6 +235,23 @@ static sim_editor *fold_any(sim *self) {
     return NULL;
 }
 
+#define FOLD_ALLOWED                                                                               \
+    (SIM_BIT(BLK_BUSY) | SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_LIMIT_REACHED) | SIM_CHANGES)
+
+/// The ranges of the app, as the ones of a server.
+static void fold_give(sim *self, const sim_editor *editor, uint64_t version) {
+    blk_fold_given given[GIVEN_MAX];
+    const uint32_t count = sim_choose(self, GIVEN_MAX + 1U);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t line = sim_choose(self, view_lines(editor));
+        given[index] = (blk_fold_given){
+            .start_line = line, .end_line = line + sim_choose(self, view_lines(editor) - line)};
+    }
+    sim_did(self, "blk_folds_give",
+        blk_folds_give(editor->folds, version, count == 0 ? NULL : given, count),
+        FOLD_ALLOWED | SIM_BIT(BLK_INVALID)); // Not everybody asks for them.
+}
+
 /// The steps that are left are done, unless something else is open.
 static void fold_end(sim *self, sim_editor *editor) {
     uint32_t state = BLK_FOLDS_MORE;
@@ -246,16 +263,28 @@ static void fold_end(sim *self, sim_editor *editor) {
         }
     }
     TEST_CHECK(state != BLK_FOLDS_MORE);
+    if (state != BLK_FOLDS_NEEDS_RANGES) return;
+    fold_give(self, editor, editor->of->model.version);
+    state = BLK_FOLDS_MORE;
+    for (uint32_t turn = 0; turn < TURNS_MAX && state == BLK_FOLDS_MORE; turn += 1) {
+        TEST_CHECK(blk_folds_step(editor->folds, &state) == BLK_OK);
+    }
+    TEST_CHECK(state == BLK_FOLDS_DONE);
 }
-
-#define FOLD_ALLOWED                                                                               \
-    (SIM_BIT(BLK_BUSY) | SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_LIMIT_REACHED) | SIM_CHANGES)
 
 void sim_do_fold(sim *self) {
     sim_editor *editor = fold_any(self);
     if (editor == NULL) return;
     if (sim_choose(self, 4) != 3) fold_end(self, editor);
-    const uint32_t line = sim_choose(self, view_lines(editor));
+    uint32_t line = sim_choose(self, view_lines(editor));
+    // Most of the time, one where there is something to fold.
+    blk_folds_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_folds_info_get(editor->folds, &info) == BLK_OK);
+    blk_fold fold = {.start_line = line};
+    if (info.count > 0 && sim_choose(self, 4) != 3) {
+        TEST_CHECK(blk_folds_get(editor->folds, sim_choose(self, info.count), &fold) == BLK_OK);
+    }
+    line = fold.start_line;
     if (sim_choose(self, 3) == 2) {
         const blk_folds_press press = {.size = sizeof(press),
             .line = line,
@@ -294,17 +323,7 @@ void sim_do_fold_app(sim *self) {
         sim_did(self, "blk_folds_restore",
             blk_folds_restore(editor->folds, saved, count, sim_choose(self, 2)), FOLD_ALLOWED);
     } else if (kind == 3) {
-        blk_fold_given given[GIVEN_MAX];
-        const uint32_t count = sim_choose(self, GIVEN_MAX + 1U);
-        for (uint32_t index = 0; index < count; index += 1) {
-            const uint32_t line = sim_choose(self, view_lines(editor));
-            given[index] = (blk_fold_given){
-                .start_line = line, .end_line = line + sim_choose(self, view_lines(editor) - line)};
-        }
-        const uint64_t version = editor->of->model.version - (sim_choose(self, 4) / 3U);
-        sim_did(self, "blk_folds_give",
-            blk_folds_give(editor->folds, version, count == 0 ? NULL : given, count),
-            FOLD_ALLOWED | SIM_BIT(BLK_INVALID)); // Not everybody asks for them.
+        fold_give(self, editor, editor->of->model.version - (sim_choose(self, 4) / 3U));
     } else {
         blk_folds_forget_given(editor->folds);
         sim_done(self, "blk_folds_forget_given");

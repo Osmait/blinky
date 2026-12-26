@@ -86,6 +86,47 @@ static blk_range frame_line(const sim_model *model, uint32_t line) {
     return (blk_range){.start = start, .end = end};
 }
 
+/// What the last answer says of a letter of the text.
+static uint32_t frame_given_at(const sim_document *of, uint64_t place) {
+    for (uint32_t index = 0; index < of->tokens_count; index += 1) {
+        const blk_given_token *token = &of->tokens[index];
+        if (place >= token->start && place < token->end) return token->value;
+    }
+    return BLK_PIECE_NO_TYPE;
+}
+
+static bool frame_is_plain(const sim_model *model, uint64_t place) {
+    return place >= model->text_bytes || model->text[place] < 0x80U;
+}
+
+/// The type of each piece has a name. While the text is the one that they are for, each letter has
+/// the token that the app gave for it. `start` is where the text of the row starts. A token may end
+/// in the middle of a letter of several bytes, so only the ones of one byte between others of one
+/// byte are looked at.
+static void frame_given_check(
+    const sim_document *of, const blk_frame *frame, const blk_frame_row *row, uint64_t start) {
+    for (uint32_t each = 0; each < row->pieces_count; each += 1) {
+        const uint32_t type = frame->pieces[row->pieces + each].token;
+        const uint8_t *name = NULL;
+        uint64_t bytes = 0;
+        if (type == BLK_PIECE_NO_TYPE) continue;
+        TEST_CHECK(blk_document_colours_type(of->colours, type, &name, &bytes) == BLK_OK);
+        TEST_CHECK(name != NULL || bytes == 0); // The one of plain text is empty.
+    }
+    if (of->tokens_version != of->model.version) return;
+    for (uint32_t each = 0; each < row->pieces_count; each += 1) {
+        const blk_row_piece *piece = &frame->pieces[row->pieces + each];
+        if ((piece->flags & BLK_PIECE_BLANKS) != 0) continue; // Painted as marks, without colours.
+        for (uint32_t at = piece->range.start; at < piece->range.end; at += 1) {
+            const uint64_t place = start + at;
+            const bool is_alone = (place == 0 || frame_is_plain(&of->model, place - 1U)) &&
+                                  frame_is_plain(&of->model, place) &&
+                                  frame_is_plain(&of->model, place + 1U);
+            TEST_CHECK(!is_alone || piece->given[0] == frame_given_at(of, place));
+        }
+    }
+}
+
 /// The rows of a line that are on the screen, one after another, are a part of that line: from its
 /// start if the first one is there, and up to its end if the last one is.
 static uint32_t frame_line_check(const sim_editor *editor, const blk_frame *frame, uint32_t first) {
@@ -113,6 +154,11 @@ static uint32_t frame_line_check(const sim_editor *editor, const blk_frame *fram
     if (frame->rows[first].row_in_line == 0) {
         TEST_CHECK(memcmp(text, shown, bytes) == 0);
         TEST_CHECK(!has_end || bytes == line_bytes);
+        uint64_t start = range.start;
+        for (uint32_t row = first; row < index && start < range.start + bytes; row += 1) {
+            frame_given_check(editor->of, frame, &frame->rows[row], start);
+            start += frame->rows[row].bytes;
+        }
     } else if (has_end) {
         TEST_CHECK(memcmp(&text[line_bytes - bytes], shown, bytes) == 0);
     }

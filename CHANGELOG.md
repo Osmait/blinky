@@ -1023,6 +1023,25 @@ Versions 0.x may break the API. Each one says how to move to it.
   not all the list at each step: going through 16,384 took 0.1 to 0.3 s. So a wrong entry of a list that was changed after
   sorting it is only `BLK_INVALID` when it is one of those two.
 - **Faster**: `blk_editor_snippet_option` goes straight to its option. Listing 16,384 of them took 40 to 170 ms.
+- While a paste waits for the colours, every other command answers `BLK_BUSY` with `is_open`, also one that has nothing to
+  do, as a jump to a bracket in an editor without brackets, or undo in a document that refuses it. And replacing one match
+  of the box of find answers `BLK_BUSY` too, where it ended the app.
+- A paste that waited for the colours, and whose indentation has no room, ends with `BLK_OK` and without `missing_bytes`:
+  its text is there. It ended the app.
+- `blk_view_ruler` may be asked after an edit of another editor and before the next frame. If the text was shorter then, it
+  ended the app.
+- A letter that is typed over parts of two linked ranges, as both names of a tag, is in the text and ends the links. One
+  range wrote its old text over it.
+- `start` of what to format after a paste of whole lines is never inside of a letter.
+- An edit without room for the brackets does not end the app after more than 4 KB without any bracket, with letters of
+  several bytes.
+- In Vim, a click or a selection of the app while the count of `4ix<Esc>` waits for room ends the count. It ended the app, or
+  wrote the rest where the click was. A `:` or a `/` from Visual mode goes back to a whole area after two edits of the app.
+  And a macro that ends in an insert with CTRL-O does not end the app when it was started after another CTRL-O.
+- In Vim, a key after a request of room does not read letters that the document moved to make it. It could end the app, or
+  move the cursor to a wrong place.
+- The edits that a language server gives for another file, as a rename does, are old if that file was closed and opened again
+  after the question. They looked good, and went into another text.
 
 ## 0.8: language servers
 

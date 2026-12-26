@@ -21,8 +21,10 @@
 #define SIM_SNAPSHOTS_MAX 4U
 #define SIM_ANCHORS_MAX 8U
 #define SIM_MARKS_MAX 8U
+#define SIM_TOKENS_MAX 32U
 #define SIM_ROWS_MAX 40U
-#define SIM_LANGUAGES 5U
+#define SIM_LANGUAGES 6U
+#define SIM_LANGUAGE_RUBY 5U // The one with rules of indentation.
 #define SIM_ACTIONS_MAX 128U
 #define SIM_TEXTS_BYTES (1U << 16U) // Of the long texts of a step.
 #define SIM_GIVEN_MAX 32U
@@ -58,9 +60,13 @@ typedef struct sim_document {
     blk_document_indents *indents;
     blk_decorations *decorations;
     blk_given *given;
+    blk_given_token tokens[SIM_TOKENS_MAX]; // What it has, for the text of `tokens_version`.
+    uint32_t tokens_count;
+    uint64_t tokens_version;
     blk_anchor anchors[SIM_ANCHORS_MAX];
     blk_mark marks[SIM_MARKS_MAX];
     uint32_t anchors_count;
+    uint32_t anchors_max;
     uint32_t language;
     uint32_t number; // Another one for each document that is opened.
     uint32_t server; // Its number in the client of the server, or zero.
@@ -94,6 +100,8 @@ typedef struct sim_editor {
     uint32_t completion_asked; // The requests that somebody is thinking about.
     uint32_t signatures_asked;
     uint32_t formatting_asked;
+    uint64_t opened_hash;      // Of the text before the sequence that is open.
+    uint32_t accepted_before;  // The text before the proposal that was accepted, and after it.
     uint32_t accepted_content; // Of the text after the last proposal.
     uint32_t selections_count; // What there was at the last look.
     blk_selection selections[SIM_CURSORS_MAX];
@@ -238,6 +246,9 @@ void sim_view_open(sim *self, sim_editor *editor);
 void sim_view_close(sim *self, sim_editor *editor);
 blk_view_settings sim_view_settings(sim *self);
 blk_editor_settings sim_editor_settings(sim *self);
+/// The tokens of a server or of another parser. What they paint is compared with the frames until
+/// the text changes.
+void sim_given_set(sim *self, sim_document *of, const blk_given_answer *answer);
 /// The app has more room, or it says that it has not.
 bool sim_gives_room(sim *self);
 /// Asks for room, and says whether there is now.
@@ -290,11 +301,14 @@ void sim_requests_follow(sim *self);
 
 // What several actions do -------------------------------------------------------------------------
 
+/// The app answers itself which proposals there are.
+void sim_proposals_give(sim *self, sim_editor *editor, uint32_t request);
 /// Runs a command of an editor as an app does, with what it needs in the middle: room, widths and
 /// colours, now or later.
 blk_result sim_command(sim *self, sim_editor *editor, const blk_editor_command *asked);
 /// Of an editor whose sequence is open.
 void sim_sequence_cancel(sim *self, sim_editor *editor);
+void sim_language_set(sim *self, sim_document *of, uint32_t language);
 /// An edit of the app, with room if it needs it and there is.
 blk_result sim_edit(
     sim *self, sim_document *of, const blk_edit *edits, uint32_t count, uint32_t flags);
@@ -310,6 +324,8 @@ void sim_vim_look(sim *self);
 
 /// Each file with actions has them here, and the table is in `actions.c`.
 void sim_do_edit(sim *self);
+void sim_do_promise(sim *self);
+void sim_do_step(sim *self);
 void sim_do_undo(sim *self);
 void sim_do_newline(sim *self);
 void sim_do_snapshot(sim *self);
@@ -337,6 +353,8 @@ void sim_do_sequence(sim *self);
 void sim_do_setting(sim *self);
 void sim_do_occurrences(sim *self);
 void sim_do_vim_keys(sim *self);
+void sim_do_vim_half(sim *self);
+void sim_do_vim_click_insert(sim *self);
 void sim_do_vim_insert(sim *self);
 void sim_do_vim_question(sim *self);
 void sim_do_vim_line(sim *self);

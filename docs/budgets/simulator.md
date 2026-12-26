@@ -13,8 +13,12 @@ comes late. Here anything may happen between two other things. It is what `VOPR`
   suggestions, a proposed change and folds, or without some of them.
 - Find with its replace, the marks of a word, and snapshots that are saved by parts while the text changes.
 - A client of LSP, and a server that is made up. The server keeps the text that it was told, which has to be the one of
-  the document. It answers late, out of order, with an error, with places out of the text, or never. Its process may end.
+  the document. It answers late, out of order, with an error, with places out of the text, with something that nobody can
+  read, or never. A rename changes another file than the one where it was asked. The app stops it, or its process ends by
+  itself.
 - A clipboard that answers later, an app that gives room, refuses it, or changes its mind, and a system without memory.
+- Two windows of Vim that share the registers, the macro and the last change: one waits for the last key of a command
+  while something is typed in the other one.
 
 What an app does later is an event in a queue. An action adds it, and the seed chooses after how many actions it happens.
 There is no clock, no thread and nothing random but the seed, so the same seed is the same run in every computer.
@@ -39,12 +43,14 @@ After each call, in a model that knows what the header says and shares no code w
 - Every place that the core gives is in the text and between two letters: cursors, links, tab stops, anchors, decorations,
   folds, what was found, what is asked to a server.
 - A letter that is typed is before the cursor.
+- What `blk_document_edit_room` promised fits, and undo of several edits of one step gives back the text of before them.
 - A text that was given to a call is the one that `--say` printed: each step has its own place for the ones that it makes.
 - What is done in the background ends in a number of parts that depends on the size of the text.
 
-After some of the calls, as it takes longer: each view has a frame, whose rows are in order and whose pieces have the text
-of the document. At the end nothing waits any more, undoing everything gives the first text, redoing gives the last one,
-and closing everything leaves no memory taken. An action that needs more than 5 seconds of processor does not end.
+After some of the calls, as it takes longer: each view has a frame, whose rows are in order, whose pieces have the text of
+the document, and whose letters have the token that a server gave for them. At the end nothing waits any more, undoing
+everything gives the first text, redoing gives the last one, and closing everything leaves no memory nor any anchor taken.
+An action that needs more than 5 seconds of processor does not end.
 
 ## Limits
 

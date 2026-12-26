@@ -12,6 +12,8 @@
 #define EDITS_MAX 3U
 #define TOKENS_MAX 8U
 #define PART_BYTES 64U
+#define MORE_MAX 8U
+#define ROUNDS_FILLING 60U
 
 static void app_answer(sim_document *of, const blk_answer *answer) {
     if (answer->undo_forgotten > 0) of->may_forget = true;
@@ -64,6 +66,78 @@ void sim_do_edit(sim *self) {
         used += 1;
     }
     (void)sim_edit(self, of, edits, used, flags);
+}
+
+/// Some bytes of the text, and a short one in their place.
+static blk_edit app_little_edit(sim *self, const sim_document *of) {
+    const uint64_t end = sim_place(self, of);
+    uint64_t start = sim_place(self, of);
+    if (start > end || end - start > PART_BYTES) start = end;
+    return (blk_edit){
+        .start = start, .end = end, .text = (const uint8_t *)"abcd", .text_bytes = 3U};
+}
+
+/// The app asks whether a command and some more fit, and holds the document to what it says.
+void sim_do_promise(sim *self) {
+    sim_document *of = sim_any_document(self);
+    const uint32_t flags = sim_choose(self, 2) * BLK_COMMAND_FORGETS;
+    const uint32_t more = sim_choose(self, MORE_MAX + 1U);
+    // Sometimes until it says that there is no room, which is where it may be wrong.
+    const bool is_filling = self->text_bytes_max == 0 && sim_choose(self, 3) == 2;
+    const uint32_t rounds = is_filling ? ROUNDS_FILLING : 1U + sim_choose(self, MORE_MAX);
+    for (uint32_t round = 0; round < rounds; round += 1) {
+        if (is_filling) sim_choices_refill(self);
+        blk_edit edit = app_little_edit(self, of);
+        blk_command command = {.size = sizeof(command), .flags = flags, .edits = &edit, .count = 1};
+        blk_answer answer = {.size = sizeof(answer)};
+        const blk_result fits = blk_document_edit_room(
+            of->document, &command, more, more * edit.text_bytes, &answer);
+        app_answer(of, &answer);
+        sim_did(self, "blk_document_edit_room", fits, SIM_LIMITS | SIM_BIT(BLK_BUSY));
+        if (fits != BLK_OK || self->has_ended) return;
+        for (uint32_t index = 0; index <= more; index += 1) {
+            answer = (blk_answer){.size = sizeof(answer)};
+            const blk_result done = blk_document_edit(of->document, &command, &answer);
+            app_answer(of, &answer);
+            sim_did(self, "an edit that was promised", done, SIM_BIT(BLK_NOTHING_TO_DO));
+            if (self->has_ended) return;
+            edit = app_little_edit(self, of);
+            command.flags = flags | BLK_COMMAND_CONTINUES;
+        }
+    }
+}
+
+/// Several edits of one step, and undo takes all of them out.
+void sim_do_step(sim *self) {
+    sim_document *of = sim_any_document(self);
+    const uint32_t flags = sim_choose(self, 4) == 0 ? 0U : BLK_COMMAND_FORGETS;
+    const uint32_t count = 2U + sim_choose(self, 3);
+    const uint32_t before = of->model.content;
+    const uint64_t hash = sim_hash(of->model.text, of->model.text_bytes);
+    bool has_changed = false;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const blk_range range = sim_range(self, of);
+        const bool is_all = sim_choose(self, 4) == 0;
+        const blk_piece text = sim_choose(self, 2) == 0 ? sim_words(self) : sim_words_long(self);
+        const blk_edit edit = {.start = is_all ? 0 : range.start,
+            .end = is_all ? of->model.text_bytes : range.end,
+            .text = text.text,
+            .text_bytes = text.text_bytes};
+        sim_say(self, "  from %u to %u", (uint32_t)edit.start, (uint32_t)edit.end);
+        sim_say_piece(self, "text", text);
+        const blk_result done = sim_edit(
+            self, of, &edit, 1, flags | (has_changed ? BLK_COMMAND_CONTINUES : 0U));
+        if (self->has_ended) return;
+        // One that writes what was there is no step.
+        has_changed = has_changed || (done == BLK_OK && of->model.content != before);
+    }
+    if (!has_changed) return;
+    blk_answer answer = {.size = sizeof(answer)};
+    const blk_result done = blk_document_undo(of->document, &answer);
+    app_answer(of, &answer);
+    sim_did(self, "blk_document_undo of a step", done, 0);
+    TEST_CHECK(of->model.content == before);
+    TEST_CHECK(sim_hash(of->model.text, of->model.text_bytes) == hash);
 }
 
 /// What `blk_document_undo_room` says is what undo does.
@@ -245,10 +319,8 @@ void sim_do_window(sim *self) {
     sim_done(self, "opened");
 }
 
-void sim_do_language(sim *self) {
-    sim_document *of = sim_any_document(self);
-    if (sim_is_busy(self, of)) return;
-    of->language = sim_choose(self, SIM_LANGUAGES);
+void sim_language_set(sim *self, sim_document *of, uint32_t language) {
+    of->language = language;
     if (of->colours != NULL) {
         TEST_CHECK(blk_document_colours_language_set(of->colours, of->language) == BLK_OK);
     }
@@ -260,6 +332,12 @@ void sim_do_language(sim *self) {
             blk_editor_language_set(editor->editor, sim_languages(), of->language) == BLK_OK);
     }
     sim_done(self, "another language");
+}
+
+void sim_do_language(sim *self) {
+    sim_document *of = sim_any_document(self);
+    if (sim_is_busy(self, of)) return;
+    sim_language_set(self, of, sim_choose(self, SIM_LANGUAGES));
 }
 
 // Marks -------------------------------------------------------------------------------------------
@@ -313,6 +391,44 @@ void sim_do_mark(sim *self) {
         SIM_BIT(BLK_LIMIT_REACHED) | SIM_BIT(BLK_INVALID));
 }
 
+void sim_given_set(sim *self, sim_document *of, const blk_given_answer *answer) {
+    TEST_CHECK(answer->count <= SIM_TOKENS_MAX);
+    uint32_t left_out = 0;
+    const blk_result done = blk_given_set(of->given, answer, &left_out);
+    if (done == BLK_OK) {
+        // An answer of before goes through the edits, and then nobody here knows where it is.
+        const bool is_known = left_out == 0 && answer->version == of->model.version;
+        of->tokens_version = is_known ? answer->version : UINT64_MAX;
+        of->tokens_count = answer->count;
+        const size_t bytes = sizeof(of->tokens[0]) * answer->count;
+        if (bytes > 0) (void)memcpy(of->tokens, answer->tokens, bytes);
+    }
+    sim_did(self, "blk_given_set", done, SIM_BIT(BLK_INVALID));
+}
+
+/// Another object for them, which may be where the old one was in the memory. It has its tokens
+/// before the views know it.
+static void app_given_replace(sim *self, sim_document *of, const blk_given_answer *answer) {
+    for (uint32_t index = 0; index < SIM_EDITORS_MAX; index += 1) {
+        const sim_editor *editor = &self->editors[index];
+        if (editor->editor == NULL || editor->of != of || editor->view == NULL) continue;
+        TEST_CHECK(blk_view_given_set(editor->view, 0, NULL) == BLK_OK);
+    }
+    blk_given_destroy(of->given);
+    of->tokens_version = UINT64_MAX;
+    TEST_CHECK(
+        blk_given_create(&self->allocator, of->document, SIM_TOKENS_MAX, 0, &of->given) == BLK_OK);
+    uint32_t left_out = 0;
+    const blk_result done = blk_given_set(of->given, answer, &left_out);
+    TEST_CHECK(done == BLK_OK || done == BLK_INVALID);
+    for (uint32_t index = 0; index < SIM_EDITORS_MAX; index += 1) {
+        const sim_editor *editor = &self->editors[index];
+        if (editor->editor == NULL || editor->of != of || editor->view == NULL) continue;
+        TEST_CHECK(blk_view_given_set(editor->view, 0, of->given) == BLK_OK);
+    }
+    sim_done(self, "another blk_given");
+}
+
 /// Tokens of another parser, for the text of now or of some versions ago.
 void sim_do_given(sim *self) {
     sim_document *of = sim_any_document(self);
@@ -334,9 +450,8 @@ void sim_do_given(sim *self) {
         .start = 0,
         .end = of->model.text_bytes,
         .tokens = tokens};
-    uint32_t left_out = 0;
-    sim_did(
-        self, "blk_given_set", blk_given_set(of->given, &answer, &left_out), SIM_BIT(BLK_INVALID));
+    if (sim_choose(self, 4) == 3) app_given_replace(self, of, &answer);
+    sim_given_set(self, of, &answer);
 }
 
 // The background ----------------------------------------------------------------------------------

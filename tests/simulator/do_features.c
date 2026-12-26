@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #define WORK 100U
 #define PREVIEW_BYTES 512U
@@ -230,20 +231,91 @@ static void complete_late_event(sim *self, const sim_event *event) {
     sim_did(self, "blk_completion_late_edits", done, USUAL | SIM_BIT(BLK_INVALID));
 }
 
-/// What the others wrote stays when one takes the place of another.
+static void complete_accept(sim *self, sim_editor *editor, bool is_instead);
+
+/// The key for another one instead, some time after one was accepted. Before it, the person may
+/// take back the one that is there.
+static void complete_instead_event(sim *self, const sim_event *event) {
+    sim_editor *editor = sim_editor_of(self, event->who);
+    if (editor == NULL || editor->completion == NULL) return;
+    if (sim_choose(self, 3) == 0) {
+        const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+        (void)sim_command(self, editor, &undo);
+        if (self->has_ended) return;
+    }
+    complete_accept(self, editor, true);
+}
+
 void sim_do_accept(sim *self) {
     sim_editor *editor = feature_any(self, complete_has);
     if (editor == NULL) return;
+    const bool is_instead = sim_choose(self, 4) == 3;
+    if (!is_instead && complete_state(editor).seen < BLK_COMPLETION_OPEN) {
+        // Nothing is seen, so the person asks, and the app has the answer at once.
+        const blk_result asked = blk_completion_ask(editor->completion, 0);
+        sim_did(self, "blk_completion_ask", asked, USUAL | SIM_BIT(BLK_NEEDS_TOKENS));
+        const uint32_t request = complete_state(editor).request;
+        if (self->has_ended || request == 0) return;
+        sim_proposals_give(self, editor, request);
+        if (self->has_ended) return;
+    }
+    complete_accept(self, editor, is_instead);
+}
+
+/// `additionalTextEdits`: an import, a text for which there may be no room, and places that are not
+/// in the text or that are over the ones of the proposal.
+static void complete_edits(sim *self, blk_completion_accept *accept, blk_unit_edit edits[2]) {
+    const uint32_t kind = sim_choose(self, 6);
+    if (kind < 3) return;
+    edits[0] = (blk_unit_edit){.text = sim_piece("import foo;\n")};
+    edits[1] = (blk_unit_edit){.text = {.text = NULL}};
+    if (kind == 4) edits[0].text = sim_words_long(self);
+    if (kind == 5) {
+        const uint32_t line = sim_choose(self, 4);
+        const uint32_t start = sim_choose(self, 8);
+        edits[1].range = (blk_unit_range){
+            .line = line, .start = start, .line_end = line, .end = start + sim_choose(self, 4)};
+        edits[1].text = sim_words(self);
+    }
+    accept->edits = edits;
+    accept->edits_count = kind == 5 ? 2 : 1;
+    sim_say(self, "  with %u other edits, kind %u", accept->edits_count, kind);
+}
+
+/// Accepts it. If there is no room for its text, its other edits go in and out again: the cursors
+/// of another window go with the text and may not be where they were, but the ones of this one are.
+static blk_result complete_run(sim *self, sim_editor *editor, const blk_completion_accept *accept,
+    blk_completion_accepted *accepted) {
+    blk_selection before[SIM_CURSORS_MAX];
+    blk_selection now[SIM_CURSORS_MAX];
+    const uint32_t count = blk_editor_selections(editor->editor, before, SIM_CURSORS_MAX);
+    const blk_result done = blk_completion_accept_one(editor->completion, accept, accepted);
+    const bool is_instead = (accept->flags & BLK_ACCEPT_INSTEAD) != 0;
+    if (done != BLK_OK && done != BLK_NOTHING_TO_DO && !is_instead) {
+        TEST_CHECK(blk_editor_selections(editor->editor, now, SIM_CURSORS_MAX) == count);
+        TEST_CHECK(memcmp(now, before, sizeof(now[0]) * count) == 0);
+    }
+    if (accepted->undo_forgotten > 0) editor->of->may_forget = true;
+    sim_did(self, "blk_completion_accept_one", done,
+        USUAL | SIM_BIT(BLK_INVALID) | SIM_BIT(BLK_UNSUPPORTED) | SIM_BIT(BLK_NEEDS_TOKENS) |
+            // With a text that is there already, a snippet goes to its next place.
+            (is_instead || accept->edits_count > 0 || done == BLK_NOTHING_TO_DO ? SIM_CHANGES
+                                                                                : 0U));
+    return done;
+}
+
+/// What the others wrote stays when one takes the place of another.
+static void complete_accept(sim *self, sim_editor *editor, bool is_instead) {
     const blk_completion_state state = complete_state(editor);
-    const uint32_t kind = sim_choose(self, 4);
     blk_completion_accept accept = {.size = sizeof(accept)};
-    if (kind == 3) {
+    if (is_instead) {
         const uint32_t content = editor->of->model.content;
         const blk_result found = blk_completion_other(
             editor->completion, sim_choose(self, 3), &accept.at);
         sim_did(self, "blk_completion_other", found, USUAL);
-        // After somebody else's edit there is none.
-        TEST_CHECK(found != BLK_OK || content == editor->accepted_content);
+        // After somebody else's edit there is none. After undo there is.
+        TEST_CHECK(found != BLK_OK || content == editor->accepted_content ||
+                   content == editor->accepted_before);
         if (found != BLK_OK || self->has_ended) return;
         accept.flags = BLK_ACCEPT_INSTEAD | BLK_ACCEPT_WITH_OTHERS;
     } else if (state.seen < BLK_COMPLETION_OPEN || state.count == 0) {
@@ -255,17 +327,20 @@ void sim_do_accept(sim *self) {
         accept.flags |= sim_choose(self, 2) * BLK_ACCEPT_LATE;
         complete_preview(editor, accept.at);
     }
-    const bool is_instead = (accept.flags & BLK_ACCEPT_INSTEAD) != 0;
+    blk_unit_edit edits[2];
+    complete_edits(self, &accept, edits);
+    const uint32_t content_before = editor->of->model.content;
     blk_completion_accepted accepted = {.size = sizeof(accepted)};
-    const blk_result done = blk_completion_accept_one(editor->completion, &accept, &accepted);
-    if (accepted.undo_forgotten > 0) editor->of->may_forget = true;
-    sim_did(self, "blk_completion_accept_one", done,
-        USUAL | SIM_BIT(BLK_INVALID) | SIM_BIT(BLK_UNSUPPORTED) | SIM_BIT(BLK_NEEDS_TOKENS) |
-            (is_instead ? SIM_CHANGES : 0U));
+    const blk_result done = complete_run(self, editor, &accept, &accepted);
     if (self->has_ended) return;
+    if (!is_instead && done != BLK_OK) TEST_CHECK(editor->of->model.content == content_before);
     // One whose text is there already writes nothing, and still another one may take its place.
     const bool is_accepted = done == BLK_OK || done == BLK_NOTHING_TO_DO;
     if (is_accepted) editor->accepted_content = editor->of->model.content;
+    if (is_accepted && !is_instead) editor->accepted_before = content_before;
+    if ((accept.flags & BLK_ACCEPT_WITH_OTHERS) != 0) {
+        sim_later(self, complete_instead_event, editor->number, 0);
+    }
     if (done != BLK_OK) return;
     if ((accept.flags & BLK_ACCEPT_LATE) != 0) {
         sim_later(self, complete_late_event, editor->number, 0);
@@ -341,6 +416,8 @@ void sim_do_suggest(sim *self) {
         blk_suggestions_select(editor->suggestions, sim_choose(self, 2));
         sim_done(self, "blk_suggestions_select");
     } else if (kind == 3) {
+        if (sim_choose(self, 2) == 0) suggest_give(self, editor);
+        if (self->has_ended) return;
         const uint32_t part = sim_choose(self, 3);
         const bool is_busy = sim_is_busy(self, editor->of);
         blk_editor_answer answer = {.size = sizeof(answer)};
@@ -379,19 +456,21 @@ static void next_edit_show(sim *self, sim_editor *editor) {
             SIM_BIT(BLK_BUSY));
 }
 
+static void next_edit_give(sim *self, sim_editor *editor) {
+    const blk_range range = sim_range(self, editor->of);
+    const blk_suggestion edit = {
+        .start = range.start, .end = range.end, .text = sim_words(self), .id = sim_number(self)};
+    sim_did(self, "blk_next_edit_set", blk_next_edit_set(editor->next_edit, &edit),
+        USUAL | SIM_BIT(BLK_INVALID) | SIM_CHANGES);
+}
+
 void sim_do_next_edit(sim *self) {
     sim_editor *editor = feature_any(self, next_edit_has);
     if (editor == NULL) return;
     const uint32_t kind = sim_choose(self, 6);
-    if (kind < 2) {
-        const blk_range range = sim_range(self, editor->of);
-        const blk_suggestion edit = {.start = range.start,
-            .end = range.end,
-            .text = sim_words(self),
-            .id = sim_number(self)};
-        sim_did(self, "blk_next_edit_set", blk_next_edit_set(editor->next_edit, &edit),
-            USUAL | SIM_BIT(BLK_INVALID) | SIM_CHANGES);
-    } else if (kind == 2) {
+    if (kind < 2 || sim_choose(self, 2) == 0) next_edit_give(self, editor);
+    if (kind < 2 || self->has_ended) return;
+    if (kind == 2) {
         next_edit_show(self, editor);
     } else if (kind == 3) {
         blk_editor_answer answer = {.size = sizeof(answer)};

@@ -45,6 +45,7 @@ static void answer_format(
             editor->formatting, request, edits, count, &answer);
         if (answer.undo_forgotten > 0) editor->of->may_forget = true;
         TEST_CHECK(done != BLK_BUSY || is_busy);
+        TEST_CHECK(turn == 0 || done != BLK_NOTHING_TO_DO); // The answer was still good.
         sim_did(self, "blk_formatting_answer", done, ANSWERED | SIM_BIT(BLK_BUSY));
         if (done != BLK_LIMIT_REACHED || answer.missing_bytes == 0) return;
         // It can be given again, once there is room.
@@ -54,11 +55,13 @@ static void answer_format(
 
 // The app answers by itself -----------------------------------------------------------------------
 
-static void app_proposals_event(sim *self, const sim_event *event) {
+void sim_proposals_give(sim *self, sim_editor *editor, uint32_t request) {
     static const char *const labels[] = {"foo", "one", "x", "forEach", "a", "bar"};
-    static const char *const inserts[] = {"foo", "one($1)$0", "x\ny", "", "a.b", "foo foo"};
-    sim_editor *editor = sim_editor_of(self, event->who);
-    if (editor == NULL || editor->completion == NULL) return;
+    // It has more places than an editor of here takes.
+    static const char places[] =
+        "$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1"
+        "$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1$1";
+    static const char *const inserts[] = {"foo", "one($1)$0", "x\ny", "", "a.b", "foo foo", places};
     blk_completion_state state = {.size = sizeof(state)};
     TEST_CHECK(blk_completion_state_get(editor->completion, &state) == BLK_OK);
     blk_proposal proposals[ITEMS_MAX];
@@ -69,7 +72,7 @@ static void app_proposals_event(sim *self, const sim_event *event) {
         const blk_unit_range range = {
             .line = state.line, .start = start, .line_end = state.line, .end = state.unit};
         proposals[index] = (blk_proposal){.label = sim_piece(labels[sim_choose(self, 6)]),
-            .insert = sim_piece(inserts[sim_choose(self, 6)]),
+            .insert = sim_piece(inserts[sim_choose(self, 7)]),
             .range_insert = range,
             .range_replace = range,
             .kind = sim_choose(self, BLK_PROPOSAL_KINDS),
@@ -79,8 +82,13 @@ static void app_proposals_event(sim *self, const sim_event *event) {
     const blk_completion_list list = {
         .proposals = proposals, .count = count, .is_incomplete = sim_choose(self, 2)};
     // It says the number that it was asked with, also when it is another one now.
-    answer_proposals(
-        self, editor, event->request, state.request == event->request ? state.sources : 1U, &list);
+    answer_proposals(self, editor, request, state.request == request ? state.sources : 1U, &list);
+}
+
+static void app_proposals_event(sim *self, const sim_event *event) {
+    sim_editor *editor = sim_editor_of(self, event->who);
+    if (editor == NULL || editor->completion == NULL) return;
+    sim_proposals_give(self, editor, event->request);
 }
 
 static void app_signatures_event(sim *self, const sim_event *event) {
@@ -215,9 +223,7 @@ static void answer_tokens(
         .version = asked->version,
         .end = of->model.text_bytes,
         .tokens = tokens};
-    uint32_t left_out = 0;
-    sim_did(
-        self, "blk_given_set", blk_given_set(of->given, &answer, &left_out), SIM_BIT(BLK_INVALID));
+    sim_given_set(self, of, &answer);
 }
 
 static void answer_good(
@@ -252,6 +258,46 @@ static void answer_good(
     }
 }
 
+/// The edits of a file that is open. False if they did not go in.
+static bool answer_file(sim *self, const blk_lsp_file_edit *file) {
+    for (uint32_t index = 0; index < SIM_DOCUMENTS_MAX; index += 1) {
+        sim_document *of = &self->documents[index];
+        if (of->document == NULL || of->server == 0 || of->server != file->document) continue;
+        const blk_lsp_answer from = {
+            .lsp = answer_lsp(self), .text = blk_document_text(of->document), .value = file->edits};
+        blk_edit edits[EDITS_MAX];
+        uint32_t count = 0;
+        const blk_result done = blk_lsp_edits_get(&from, edits, EDITS_MAX, &count);
+        TEST_CHECK(done == BLK_OK || done == BLK_INVALID);
+        return done == BLK_OK && sim_edit(self, of, edits, count, 0) == BLK_OK;
+    }
+    return false;
+}
+
+/// What a rename changes, in any of the texts. It does not say of which version, so it is of the
+/// one that the server had when it was asked, and if it is another one now it is old.
+static void answer_rename(sim *self, const blk_lsp_event *event) {
+    const blk_lsp_answer from = {.lsp = answer_lsp(self), .value = event->value};
+    const sim_server_request *asked = &self->server->requests[event->request % SIM_SERVER_REQUESTS];
+    TEST_CHECK(asked->id == event->request);
+    blk_lsp_file_edit files[FILES_MAX];
+    uint32_t count = 0;
+    TEST_CHECK(blk_lsp_files_get(&from, files, FILES_MAX, &count) == BLK_OK);
+    if (count == 0 || files[0].document == 0 || files[0].is_old == 1) return;
+    for (uint32_t index = 0; index < SIM_DOCUMENTS_MAX; index += 1) {
+        const sim_document *of = &self->documents[index];
+        if (of->document == NULL || of->server != files[0].document) continue;
+        if (of->is_untold) return; // The client does not know yet that it is another text.
+        const uint64_t hash = sim_hash(of->model.text, of->model.text_bytes);
+        bool is_same = false;
+        for (uint32_t at = 0; at < SIM_SERVER_TEXTS; at += 1) {
+            is_same = is_same || (asked->numbers[at] == of->number && asked->hashes[at] == hash);
+        }
+        TEST_CHECK(is_same);
+    }
+    (void)answer_file(self, &files[0]);
+}
+
 /// The answer to something that the app asked, as `asked` says.
 static void answer_answered(sim *self, const blk_lsp_event *event, const sim_server_asked *asked) {
     sim_editor *editor = sim_editor_of(self, asked->editor);
@@ -263,6 +309,10 @@ static void answer_answered(sim *self, const blk_lsp_event *event, const sim_ser
     }
     if (event->kind == BLK_LSP_FAILED) {
         answer_failed(self, asked, editor);
+        return;
+    }
+    if (asked->method == BLK_LSP_TEXT_DOCUMENT_RENAME) {
+        answer_rename(self, event);
         return;
     }
     // What is old is of no use, but for the proposals, which the core checks.
@@ -285,22 +335,11 @@ static void answer_answered(sim *self, const blk_lsp_event *event, const sim_ser
 /// The server wants to change files, as after a rename.
 static void answer_apply(sim *self, const blk_lsp_event *event) {
     blk_lsp *lsp = answer_lsp(self);
-    blk_lsp_answer from = {.lsp = lsp, .value = blk_lsp_value_of(lsp, event->value, "edit")};
+    const blk_lsp_answer from = {.lsp = lsp, .value = blk_lsp_value_of(lsp, event->value, "edit")};
     blk_lsp_file_edit files[FILES_MAX];
     uint32_t count = 0;
     TEST_CHECK(blk_lsp_files_get(&from, files, FILES_MAX, &count) == BLK_OK);
-    bool is_done = false;
-    for (uint32_t index = 0; index < SIM_DOCUMENTS_MAX && count == 1; index += 1) {
-        sim_document *of = &self->documents[index];
-        if (of->document == NULL || of->server == 0 || of->server != files[0].document) continue;
-        blk_edit edits[EDITS_MAX];
-        from.text = blk_document_text(of->document);
-        from.value = files[0].edits;
-        const blk_result done = blk_lsp_edits_get(&from, edits, EDITS_MAX, &count);
-        TEST_CHECK(done == BLK_OK || done == BLK_INVALID);
-        if (done == BLK_OK) is_done = sim_edit(self, of, edits, count, 0) == BLK_OK;
-        break;
-    }
+    const bool is_done = count == 1 && answer_file(self, &files[0]);
     const blk_result done = blk_lsp_reply(
         lsp, event->request, 0, sim_piece(is_done ? "{\"applied\":true}" : "{\"applied\":false}"));
     TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED);
@@ -320,8 +359,8 @@ void sim_answer_take(sim *self, const blk_lsp_event *event) {
         answer_answered(self, event, &asked);
         return;
     }
-    // Nobody asked it, or it has its answer already. How it starts is asked by the client.
-    TEST_CHECK(event->method == BLK_LSP_INITIALIZE);
+    // Nobody asked it, or it has its answer already. The client asks how it starts and ends.
+    TEST_CHECK(event->method == BLK_LSP_INITIALIZE || event->method == BLK_LSP_SHUTDOWN);
 }
 
 // What the core asks ------------------------------------------------------------------------------
@@ -393,10 +432,11 @@ void sim_requests_follow(sim *self) {
 /// The folds, the marks and the tokens, which the app asks for by itself.
 void sim_do_ask(sim *self) {
     static const uint32_t methods[] = {BLK_LSP_TEXT_DOCUMENT_FOLDING_RANGE,
-        BLK_LSP_TEXT_DOCUMENT_DOCUMENT_HIGHLIGHT, BLK_LSP_TEXT_DOCUMENT_SEMANTIC_TOKENS_FULL};
+        BLK_LSP_TEXT_DOCUMENT_DOCUMENT_HIGHLIGHT, BLK_LSP_TEXT_DOCUMENT_SEMANTIC_TOKENS_FULL,
+        BLK_LSP_TEXT_DOCUMENT_RENAME};
     sim_editor *editor = sim_any_editor(self);
     if (editor == NULL) return;
-    const sim_server_asked asked = {.method = methods[sim_choose(self, 3)],
+    const sim_server_asked asked = {.method = methods[sim_choose(self, 4)],
         .editor = editor->number,
         .place = sim_place(self, editor->of)};
     (void)answer_ask(self, editor->of, &asked);

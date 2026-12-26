@@ -44,6 +44,24 @@ static const struct {
         "find:0 room:0 fold:0 sequence:0 vim_keys:0 open:0 sequence:0 command:0 vim_keys:0 "
         "vim_keys:0 vim_click:d05"},
     {"the first text of two edits was the one of the second", "x0 edits:2933067f7623"},
+    {"the indentation of a paste had no room",
+        "xb46f close:7830c57d5ddb4699 promise:aa81 sequence:7b"},
+    {"a command said nothing of a paste that waits",
+        "x3145b sequence:17e command:14712c16c7677f9c history:7"},
+    {"a rename for a file that was closed and opened again",
+        "xfa89d9813de4b58e type:74076 vim_half:0 history:5 find:1 find_go:0 compose:3acf7 "
+        "vim_app:0 edit:0 vim_keys:0 vim_keys:0 hide:0 vim_keys:0 command:0 click:0 "
+        "vim_question:0 vim_question:0 vim_time:0 newline:0 setting:0 vim_line:9 vim_keys:a "
+        "find_go:40 close:0 find_go:0 next_edit:0 sequence:d6 snapshot:0 ask:0 sequence:0 "
+        "find_go:0 ask:a3761 sequence:543f type:0 server:e089 fold:0 history:0 vim_keys:0 "
+        "server:0 next_edit:0"},
+    {"Vim read letters that the document had moved",
+        "x8cdeabb64f3bef47 promise:f1a180b59452d293 format:ec8f vim_keys:103e4f4e2e21ece0 "
+        "vim_line:0 vim_app:0 fold:0 vim_keys:ef12 command:0 vim_keys:0 vim_keys:0 vim_keys:0 "
+        "find:0 view:0 vim_keys:0 ask:0 echoes:0 fold:0 window:d914ee7cb0 format:0 "
+        "suggest:6cd22251e20a899c window:61c9abd6eca6d14d edit:5 promise:0 format:0 window:9 "
+        "vim_keys:ef04 vim_keys:0 vim_keys:0 edit:0 vim_keys:0 vim_keys:0 vim_question:0 "
+        "edit:c94f3ae3acdc9e9 vim_keys:9e91 find:0 select:0 vim_click:0 vim_keys:4a vim_keys:0"},
 };
 
 static void simulator_found(void) {

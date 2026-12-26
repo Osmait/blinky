@@ -23,6 +23,9 @@ typedef struct sim_server_text {
 typedef struct sim_server_request {
     uint32_t id;
     uint32_t method;
+    // The texts that the server had then, by their numbers. Zero is none.
+    uint32_t numbers[SIM_SERVER_TEXTS];
+    uint64_t hashes[SIM_SERVER_TEXTS];
 } sim_server_request;
 
 /// What the app asked, until its answer comes.
@@ -42,6 +45,7 @@ typedef struct sim_server {
     server wire;
     uint32_t age; // Another number for each server that starts.
     uint32_t part_max;
+    bool is_stopping; // The app asked it to end.
     sim_server_text texts[SIM_SERVER_TEXTS];
     sim_server_request requests[SIM_SERVER_REQUESTS];
     sim_server_asked asked[SIM_SERVER_REQUESTS];

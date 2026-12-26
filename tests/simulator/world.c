@@ -23,7 +23,8 @@ const blk_languages *sim_languages(void) {
     if (languages == NULL) {
         const blk_allocator allocator = app_allocator(&memory);
         const blk_grammar *const grammars[SIM_LANGUAGES] = {blk_grammar_typescript(),
-            blk_grammar_cpp(), blk_grammar_python(), blk_grammar_html(), blk_grammar_markdown()};
+            blk_grammar_cpp(), blk_grammar_python(), blk_grammar_html(), blk_grammar_markdown(),
+            blk_grammar_ruby()};
         TEST_CHECK(blk_languages_create(&allocator, grammars, SIM_LANGUAGES, &languages) == BLK_OK);
     }
     return languages;
@@ -96,7 +97,9 @@ static void document_marks_open(sim *self, sim_document *of) {
     TEST_CHECK(
         blk_decorations_create(&self->allocator, of->document, 16, &of->decorations) == BLK_OK);
     const uint32_t flags = sim_choose(self, 2) * BLK_GIVEN_KEEPS_LINES;
-    TEST_CHECK(blk_given_create(&self->allocator, of->document, 32, flags, &of->given) == BLK_OK);
+    TEST_CHECK(blk_given_create(
+                   &self->allocator, of->document, SIM_TOKENS_MAX, flags, &of->given) == BLK_OK);
+    of->tokens_version = UINT64_MAX; // Nobody gave any.
 }
 
 void sim_document_open(sim *self, sim_document *of) {
@@ -118,6 +121,7 @@ void sim_document_open(sim *self, sim_document *of) {
         .edits_max = 64,
         .anchors_max = sim_choose(self, 4) == 3 ? 64U : 2048U};
     TEST_CHECK(blk_document_create(&options, &of->document) == BLK_OK);
+    of->anchors_max = options.anchors_max;
     sim_choices_refill(self);
     of->number = sim_number(self);
     of->language = sim_choose(self, SIM_LANGUAGES);
@@ -129,6 +133,17 @@ void sim_document_open(sim *self, sim_document *of) {
     if (sim_choose(self, 8) != 7) document_colours_open(self, of);
     document_marks_open(self, of);
     if (sim_choose(self, 2) == 0) sim_server_document_open(self, of);
+}
+
+/// With everything over it closed, only the app has anchors: there is room for all the others.
+static void document_anchors_check(const sim_document *of) {
+    uint32_t count = of->anchors_count;
+    blk_anchor anchor;
+    while (count <= of->anchors_max &&
+           blk_anchor_add(of->document, 0, BLK_SIDE_BEFORE, &anchor) == BLK_OK) {
+        count += 1;
+    }
+    TEST_CHECK(count == of->anchors_max);
 }
 
 void sim_document_close(sim *self, sim_document *of) {
@@ -149,6 +164,7 @@ void sim_document_close(sim *self, sim_document *of) {
     blk_document_indents_destroy(of->indents);
     if (of->brackets != NULL) blk_document_brackets_destroy(of->brackets);
     if (of->colours != NULL) blk_document_colours_destroy(of->colours);
+    document_anchors_check(of);
     TEST_CHECK(blk_document_destroy(of->document) == BLK_OK);
     of->document = NULL;
 }

@@ -7,6 +7,8 @@
 const sim_action sim_actions[] = {
     // The app and its documents.
     {"edit", 8, sim_do_edit},
+    {"promise", 2, sim_do_promise},
+    {"step", 2, sim_do_step},
     {"undo", 6, sim_do_undo},
     {"newline", 1, sim_do_newline},
     {"snapshot", 3, sim_do_snapshot},
@@ -36,11 +38,13 @@ const sim_action sim_actions[] = {
     {"occurrences", 2, sim_do_occurrences},
     // The keys of Vim.
     {"vim_keys", 20, sim_do_vim_keys},
+    {"vim_half", 6, sim_do_vim_half},
     {"vim_insert", 6, sim_do_vim_insert},
     {"vim_question", 4, sim_do_vim_question},
     {"vim_line", 5, sim_do_vim_line},
     {"vim_app", 3, sim_do_vim_app},
     {"vim_click", 4, sim_do_vim_click},
+    {"vim_click_insert", 1, sim_do_vim_click_insert},
     {"vim_time", 1, sim_do_vim_time},
     // The screen.
     {"scroll", 2, sim_do_scroll},

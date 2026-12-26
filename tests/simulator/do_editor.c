@@ -13,6 +13,7 @@
 #define DO_LAST BLK_DO_LINE_BREAK
 #define COLOUR_LINES 50U
 #define PLACES_MAX 4U
+#define KEYS_BYTES_MAX 1024U
 
 // Running a command -------------------------------------------------------------------------------
 
@@ -23,6 +24,7 @@ static blk_result editor_once(
     const bool is_busy = sim_is_busy(self, of);
     const bool was_open = editor->is_open;
     const uint32_t content = of->model.content;
+    if (!was_open) editor->opened_hash = sim_hash(of->model.text, of->model.text_bytes);
     *answer = (blk_editor_answer){.size = sizeof(*answer)};
     const blk_result done = blk_editor_do(editor->editor, command, answer);
     if (answer->undo_forgotten > 0) of->may_forget = true;
@@ -41,6 +43,12 @@ static blk_result editor_once(
         (SIM_COMMAND & ~SIM_BIT(BLK_BUSY)) | (is_busy ? SIM_BIT(BLK_BUSY) : 0U) |
             SIM_BIT(BLK_INVALID) | SIM_BIT(BLK_UNSUPPORTED) | changes);
     if (!self->has_ended) TEST_CHECK((answer->is_edited == 1) == (content != of->model.content));
+    // What waited goes away whole.
+    const bool is_cancelled = was_open && !editor->is_open &&
+                              command->kind == BLK_DO_SEQUENCE_CANCEL;
+    if (is_cancelled && !self->has_ended) {
+        TEST_CHECK(sim_hash(of->model.text, of->model.text_bytes) == editor->opened_hash);
+    }
     return done;
 }
 
@@ -110,8 +118,14 @@ void sim_do_type(sim *self) {
     const uint32_t kind = sim_choose(self, 4);
     const bool is_letter = kind < 2;
     const uint32_t which = sim_choose(self, 5);
-    const blk_piece text = is_letter ? sim_piece(letters[which])
-                                     : (kind == 2 ? sim_word(self) : sim_words(self));
+    blk_piece text = is_letter ? sim_piece(letters[which])
+                               : (kind == 2 ? sim_word(self) : sim_words(self));
+    // Each letter is a key, and one in a line of thousands takes a millisecond: more of them at
+    // once would look as an action that does not end. A paste has them all.
+    if (text.text_bytes > KEYS_BYTES_MAX) {
+        text.text_bytes = KEYS_BYTES_MAX;
+        while ((text.text[text.text_bytes] & 0xC0U) == 0x80U) text.text_bytes -= 1;
+    }
     const blk_editor_command command = {.size = sizeof(command),
         .kind = BLK_DO_TYPE,
         .flags = BLK_HOW_KEYBOARD,
@@ -352,7 +366,48 @@ void sim_do_compose(sim *self) {
     sim_later(self, editor_compose_event, editor->number, 1U + sim_choose(self, 3));
 }
 
-/// The colours that a sequence waits for came, or somebody stopped it.
+/// Somebody else has the file now, or not any more.
+static void editor_read_only(sim *self, sim_editor *editor) {
+    blk_editor_settings now = {.size = sizeof(now)};
+    TEST_CHECK(blk_editor_settings_get(editor->editor, &now) == BLK_OK);
+    now.flags ^= BLK_SETTING_READ_ONLY;
+    sim_did(self, "read only, or not any more", blk_editor_settings_set(editor->editor, &now), 0);
+}
+
+static void editor_read_only_event(sim *self, const sim_event *event) {
+    sim_editor *editor = sim_editor_of(self, event->who);
+    if (editor != NULL) editor_read_only(self, editor);
+}
+
+/// A paste that needs the colours of lines that changed just now, more than what a command colours
+/// by itself, so it may stay open.
+static void editor_sequence_start(sim *self) {
+    sim_editor *editor = sim_any_editor(self);
+    if (editor == NULL || editor->of->colours == NULL || sim_is_busy(self, editor->of)) return;
+    sim_language_set(self, editor->of, SIM_LANGUAGE_RUBY);
+    if (self->has_ended) return;
+    blk_editor_settings now = {.size = sizeof(now)};
+    TEST_CHECK(blk_editor_settings_get(editor->editor, &now) == BLK_OK);
+    now.flags = (now.flags | BLK_SETTING_PASTE_INDENTS) & ~BLK_SETTING_READ_ONLY;
+    now.auto_indent = 0;
+    sim_did(self, "blk_editor_settings_set", blk_editor_settings_set(editor->editor, &now), 0);
+    const blk_piece first = sim_piece("a\nb\nc\nd\ne\nf\ng\nh\nif a\n");
+    const blk_edit edit = {.text = first.text, .text_bytes = first.text_bytes};
+    if (sim_edit(self, editor->of, &edit, 1, 0) != BLK_OK || self->has_ended) return;
+    const blk_selection below = {.anchor = first.text_bytes, .cursor = first.text_bytes};
+    sim_did(self, "blk_editor_select", blk_editor_select(editor->editor, &below, 1, NULL), 0);
+    const blk_piece text = sim_piece(sim_choose(self, 2) == 0 ? "c\nd\n" : "if b\nx\nend\n");
+    const blk_editor_command paste = {.size = sizeof(paste),
+        .kind = BLK_DO_PASTE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = text.text,
+        .text_bytes = text.text_bytes};
+    (void)sim_command(self, editor, &paste);
+    if (self->has_ended || !editor->is_open) return;
+    if (sim_choose(self, 2) == 0) sim_later(self, editor_read_only_event, editor->number, 0);
+}
+
+/// The colours that a sequence waits for came, or somebody stopped it. Without one, it starts one.
 void sim_do_sequence(sim *self) {
     for (uint32_t index = 0; index < SIM_EDITORS_MAX; index += 1) {
         sim_editor *editor = &self->editors[index];
@@ -364,6 +419,7 @@ void sim_do_sequence(sim *self) {
         (void)sim_command(self, editor, &command);
         return;
     }
+    editor_sequence_start(self);
 }
 
 // Settings ----------------------------------------------------------------------------------------
@@ -373,11 +429,7 @@ void sim_do_setting(sim *self) {
     if (editor == NULL) return;
     const uint32_t kind = sim_choose(self, 4);
     if (kind == 0) { // Only this one: somebody else has the file now.
-        blk_editor_settings now = {.size = sizeof(now)};
-        TEST_CHECK(blk_editor_settings_get(editor->editor, &now) == BLK_OK);
-        now.flags ^= BLK_SETTING_READ_ONLY;
-        sim_did(
-            self, "read only, or not any more", blk_editor_settings_set(editor->editor, &now), 0);
+        editor_read_only(self, editor);
     } else if (kind == 1) {
         const blk_editor_settings settings = sim_editor_settings(self);
         sim_did(self, "blk_editor_settings_set", blk_editor_settings_set(editor->editor, &settings),
