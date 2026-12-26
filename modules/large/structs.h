@@ -51,6 +51,7 @@ typedef struct bk_large_limits {
     uint32_t blocks_max;  // Of edited text.
     uint32_t records_max; // Of undo.
     uint32_t undo_text_max;
+    uint32_t document_more; // Bytes of the document, besides the ones that the window needs.
 } bk_large_limits;
 
 struct blk_large {
@@ -70,6 +71,9 @@ struct blk_large {
     blk_document *document;
     blk_snapshot *before; // The text of the document when somebody looked at it for the last time.
     uint64_t version;     // The one that the document had then.
+    // Why the last command could not be, if the document could not be put back as it was before it.
+    // Nothing else is done until it is.
+    blk_result refused;
     bk_large_shown *shown;
     bk_large_plan *plan; // One for each of `shown`.
     uint32_t shown_count;

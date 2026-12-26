@@ -160,11 +160,149 @@ static void what_ends_a_letter_goes_with_it(void) {
     }
 }
 
+// A document whose memory is full of what a snapshot still has ------------------------------------
+
+#define LINES_COUNT 512U
+#define LINE_BYTES 32U
+#define PASTE_BYTES 1000U
+
+static blk_result edit(uint64_t start, uint64_t end, const uint8_t *text, uint64_t text_bytes) {
+    const blk_edit one = {.start = start, .end = end, .text = text, .text_bytes = text_bytes};
+    const blk_command command = {
+        .size = sizeof(command), .flags = BLK_COMMAND_FORGETS, .edits = &one, .count = 1};
+    return blk_document_edit(blk_large_document(self.large), &command, NULL);
+}
+
+// Lines that are all different, and all with the same letters at their end. Pages of 64 bytes and a
+// window of 1,024, and a document with little room.
+static void open_small(uint32_t undo_text) {
+    self = (world){.undo_text = undo_text, .more = 1U << 14U};
+    for (uint32_t index = 0; index < LINES_COUNT; index += 1) {
+        uint8_t *line = &self.file[(size_t)index * LINE_BYTES];
+        memset(line, 'a', LINE_BYTES);
+        for (uint32_t digit = 0; digit < 9; digit += 1) {
+            line[digit] = (uint8_t)('0' + ((index >> digit) & 1U));
+        }
+        memset(&line[LINE_BYTES - 9U], 'x', 8);
+        line[LINE_BYTES - 1U] = '\n';
+    }
+    self.file_bytes = LINES_COUNT * LINE_BYTES;
+    world_open(&self, 64, 1024);
+}
+
+// Undo has no room for it, so it goes away as another edit.
+static blk_result paste_and_delete(uint64_t place, uint32_t bytes) {
+    static uint8_t paste[PASTE_BYTES];
+    memset(paste, 'P', sizeof(paste));
+    TEST_CHECK(bytes <= PASTE_BYTES);
+    blk_result result = edit(place, place, paste, bytes);
+    if (result == BLK_OK) result = blk_large_edited(self.large, 0);
+    if (result == BLK_OK) result = edit(place, place + bytes, NULL, 0);
+    if (result == BLK_OK) result = blk_large_edited(self.large, 0);
+    return result;
+}
+
+// The app takes a snapshot, and then somebody pastes and deletes until there is no room for so many
+// bytes more. Large pastes first, or the document would have no room for deleting either.
+static blk_snapshot *fill(uint32_t bytes) {
+    blk_snapshot *snapshot = NULL;
+    uint64_t place = 0;
+    TEST_CHECK(blk_large_show(self.large, 4096, &place) == BLK_OK);
+    TEST_CHECK(blk_snapshot_take(blk_large_document(self.large), &snapshot) == BLK_OK);
+    for (uint32_t size = PASTE_BYTES; size >= bytes; size = size > 2U * bytes ? size / 2U : bytes) {
+        blk_result result = BLK_OK;
+        while (result == BLK_OK) result = paste_and_delete(place, size);
+        TEST_CHECK(result == BLK_SNAPSHOT_HOLDS_MEMORY);
+        if (size == bytes) break;
+    }
+    return snapshot;
+}
+
+// One step of undo gives that text back.
+static void undo_is(const uint8_t *before, uint32_t bytes) {
+    blk_large_undone undone = {.size = sizeof(undone), .is_more = 1};
+    while (undone.is_more != 0) {
+        TEST_CHECK(blk_large_undo(self.large, 0, &undone) == BLK_OK);
+    }
+    TEST_CHECK(copy() == bytes);
+    TEST_CHECK(memcmp(copied, before, bytes) == 0);
+}
+
+// What does not fit in its step of undo is put back, and that has no room either. The app lets its
+// snapshot go and asks again.
+static void deleting_again_deletes_no_more(void) {
+    uint32_t held = 0;
+    for (uint32_t bytes = 20; bytes <= 60; bytes += 1) {
+        open_small(140); // A page of 64 bytes in each step, and not two.
+        blk_snapshot *snapshot = fill(bytes);
+        // All of it is in the window already.
+        const uint32_t end = (uint32_t)world_info(&self).window_end - 20U;
+        const uint32_t first = end - 150U;
+        TEST_CHECK(first >= world_info(&self).window_start);
+        blk_large_erased erased = {.size = sizeof(erased), .start = first, .end = end};
+        blk_result result = BLK_OK;
+        while (result == BLK_OK) {
+            result = blk_large_erase(self.large, &erased);
+            if (result != BLK_SNAPSHOT_HOLDS_MEMORY || snapshot == NULL) continue;
+            held += erased.has_changed;
+            blk_snapshot_release(snapshot);
+            snapshot = NULL;
+            result = BLK_OK;
+        }
+        TEST_CHECK(result == BLK_LIMIT_REACHED);
+        const uint32_t start = (uint32_t)erased.end;
+        const uint32_t left = copy();
+        TEST_CHECK(start > first && start < end);
+        TEST_CHECK(left == self.file_bytes - (end - start));
+        TEST_CHECK(memcmp(copied, self.file, start) == 0);
+        TEST_CHECK(memcmp(&copied[start], &self.file[end], left - start) == 0);
+        if (snapshot != NULL) blk_snapshot_release(snapshot);
+        undo_is(self.file, self.file_bytes);
+        world_close(&self);
+    }
+    TEST_CHECK(held > 0);
+}
+
+// The same when it replaces: what it says that it did is what it did.
+static void replacing_again_counts_all(void) {
+    uint32_t held = 0;
+    for (uint32_t bytes = 5; bytes <= 30; bytes += 1) {
+        open_small(60); // The two lines of a page in each step, and not four.
+        blk_large_find *find = NULL;
+        TEST_CHECK(blk_large_find_create(self.large, &find) == BLK_OK);
+        blk_snapshot *snapshot = fill(bytes);
+        const blk_large_find_options options = {
+            .size = sizeof(options), .pattern = (const uint8_t *)"xxxxxxxx", .pattern_bytes = 8};
+        blk_large_replaced replaced = {
+            .size = sizeof(replaced), .next = world_info(&self).window_start};
+        blk_result result = BLK_OK;
+        while (result == BLK_OK) {
+            result = blk_large_replace(find, &options, (const uint8_t *)"yy", 2, &replaced);
+            if (result != BLK_SNAPSHOT_HOLDS_MEMORY || snapshot == NULL) continue;
+            held += replaced.has_changed;
+            blk_snapshot_release(snapshot);
+            snapshot = NULL;
+            result = BLK_OK;
+        }
+        TEST_CHECK(result == BLK_LIMIT_REACHED);
+        const uint32_t left = copy();
+        TEST_CHECK(replaced.count == 2);
+        TEST_CHECK(left == self.file_bytes - (6U * replaced.count));
+        if (snapshot != NULL) blk_snapshot_release(snapshot);
+        TEST_CHECK(blk_large_find_destroy(find) == BLK_OK);
+        undo_is(self.file, self.file_bytes);
+        world_close(&self);
+    }
+    TEST_CHECK(held > 0);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_place_after_lines_that_end_with_a_return),
         TEST_CASE(what_a_file_got_stays_after_a_redo),
         TEST_CASE(what_ends_a_letter_goes_with_it),
+        TEST_CASE(replacing_again_counts_all),
+        TEST_CASE(deleting_again_deletes_no_more),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

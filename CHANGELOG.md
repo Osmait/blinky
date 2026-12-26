@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A
   language server that asks for more than 50 settings at once gets an answer for each one.
 - A row with letters from right to left that a command measured before its colours were known is painted once, and not twice.
+- **Large files**: after `BLK_SNAPSHOT_HOLDS_MEMORY`, calling `blk_large_erase` or `blk_large_replace` again does what was
+  asked, and no more. With a small `undo_bytes_max` a refused part stayed in the document and was done twice.
 - **Large files**: redo of a long deletion, after the file grew, leaves the new lines there. It took them out too, and nobody
   had deleted them.
 - **Large files**: undo and redo after a file with `\r\n` grew wrote the text back in another place, or found nothing, and

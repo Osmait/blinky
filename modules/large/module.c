@@ -46,6 +46,9 @@
 // In `next` of a page: its number, and its order in the ones with that number.
 #define ORDER_BITS 32U
 
+// For the edits of one command, which leave their pieces apart.
+#define DOCUMENT_BYTES_MORE (1U << 20U)
+
 #define ERASE_PARTS 32U // In each call. One is a page, or all the ones that go away whole.
 
 #define PAGE_IS_SETTLED 1U
@@ -93,6 +96,7 @@ static bool large_limits(const blk_large_options *own, bk_large_limits *limits) 
         .blocks_max = (uint32_t)(edited_bytes / BK_LARGE_BLOCK_BYTES),
         .records_max = (uint32_t)(undo_bytes / UNDO_BYTES_EACH),
         .undo_text_max = (uint32_t)undo_bytes,
+        .document_more = DOCUMENT_BYTES_MORE,
     };
     return true;
 }

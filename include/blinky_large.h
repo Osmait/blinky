@@ -155,7 +155,8 @@ blk_result blk_large_place(blk_large *large, uint64_t place, blk_large_place_inf
 // Two answers say that it cannot be, and then the document is again as it was before the command:
 // BLK_LARGE_NOT_UTF8, and BLK_LIMIT_REACHED if there is no room for more edited text, or if the
 // document would have more than twice the window. Any other one is from putting it back, as
-// BLK_SNAPSHOT_HOLDS_MEMORY, and it is tried again in the next call of any function.
+// BLK_SNAPSHOT_HOLDS_MEMORY. The next call of any function does only that, and once the document is
+// as it was it answers one of those two.
 //
 // The lines of a page that is edited are all saved with the same ending: the one that they had, or
 // the one of the file if there were several. If undo has no room for the command, it forgets it

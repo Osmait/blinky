@@ -24,9 +24,9 @@ uint32_t bk_large_shown_max(const bk_large_limits *limits) {
 uint64_t bk_large_document_bytes(const bk_large_limits *limits) {
     BK_ASSERT(limits->window_bytes >= limits->page_bytes);
     // An edit may leave twice the window, and all of it may be changed while the old text is still
-    // held. The last part is for the edits of one command, which leave their pieces apart.
+    // held.
     return (4U * (uint64_t)limits->window_bytes) + (limits->window_bytes / 2U) +
-           bk_large_text_max(limits->page_bytes) + (1U << 20U);
+           bk_large_text_max(limits->page_bytes) + limits->document_more;
 }
 
 uint32_t bk_large_window_start(const blk_large *large, uint32_t slot) {

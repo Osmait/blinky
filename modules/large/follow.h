@@ -16,7 +16,8 @@
 #define BK_LARGE_FOLLOW_IS_UNDO 4U
 
 /// Looks at what changed since the last time. BLK_NOTHING_TO_DO if nothing did. If it answers any
-/// other thing than BLK_OK, the document is as it was, or it will be the next time.
+/// other thing than BLK_OK, the document is as it was. If it could not be put back, the answer is
+/// why, and the next time does only that: once it is, the answer is the first refusal.
 blk_result bk_large_follow(blk_large *large, uint32_t flags);
 
 /// The same for one change that is known, whose new text is of the page in `slot`.

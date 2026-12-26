@@ -395,12 +395,19 @@ static blk_result follow_put_back(blk_large *large) {
     return BLK_OK;
 }
 
+// The document is not looked at again: with other flags it could be good now, and who asked for it
+// goes on as if nothing had changed.
+static blk_result follow_refuse(blk_large *large, blk_result refused) {
+    BK_ASSERT(refused != BLK_OK);
+    const blk_result back = follow_put_back(large);
+    large->refused = back == BLK_OK ? BLK_OK : refused;
+    return back == BLK_OK ? refused : back;
+}
+
 static blk_result follow_apply(blk_large *large, uint32_t first, uint32_t flags) {
+    BK_ASSERT(large->refused == BLK_OK);
     const blk_result result = follow_check(large, first, flags);
-    if (result != BLK_OK) {
-        const blk_result back = follow_put_back(large);
-        return back == BLK_OK ? result : back;
-    }
+    if (result != BLK_OK) return follow_refuse(large, result);
     if ((flags & BK_LARGE_FOLLOW_IS_UNDO) == 0) follow_write(large, first, flags);
     follow_commit(large);
     return BLK_OK;
@@ -428,6 +435,7 @@ static bool follow_changes(blk_large *large) {
 }
 
 blk_result bk_large_follow(blk_large *large, uint32_t flags) {
+    if (large->refused != BLK_OK) return follow_refuse(large, large->refused);
     blk_document_info info = {.size = sizeof(info)};
     const blk_result known = blk_document_info_get(large->document, &info);
     BK_ASSERT(known == BLK_OK);
