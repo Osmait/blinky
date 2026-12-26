@@ -112,7 +112,8 @@ typedef struct blk_lsp_event {
 // Reads up to the next event. `*taken` is how many bytes it read, and the app comes back with the
 // others until it answers BLK_LSP_MORE. Each request has one event at its end, unless the app
 // cancelled it: the ones that wait fail with BLK_LSP_CODE_LOST before BLK_LSP_STOPPED or
-// BLK_LSP_LOST. One of these two comes once, and after it each call reads all the bytes and answers
+// BLK_LSP_LOST, and among them may be `initialize` and `shutdown`, which the client asks by itself.
+// One of these two comes once, and after it each call reads all the bytes and answers
 // BLK_LSP_MORE.
 //
 // The values of an event and its texts are good until the next call.

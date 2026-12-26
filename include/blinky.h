@@ -271,7 +271,10 @@ blk_result blk_anchor_place(const blk_document *document, blk_anchor anchor, uin
 // A text that does not change.
 typedef struct blk_text blk_text;
 
-// The text as it is now. Valid until the next change of the document.
+// The text as it is now. Valid until the next call that may change the document, also if nothing
+// changes: an edit that is refused, `blk_document_edit_room` and `blk_document_reserve` may move
+// its letters to recover memory. Ask for it again after them. What has to live longer is a
+// snapshot.
 const blk_text *blk_document_text(blk_document *document);
 
 // Keeps the text as it is now. It costs the same for any size. BLK_LIMIT_REACHED if there are
@@ -2092,7 +2095,8 @@ typedef struct blk_reader_page {
     uint32_t reserved;
 } blk_reader_page;
 
-// `rows` is `accessibilityPageSize`, which is 10 in Monaco. BLK_INVALID if it is zero.
+// `rows` is `accessibilityPageSize`, which is 10 in Monaco. BLK_INVALID if it is zero, and
+// BLK_NEEDS_WIDTHS as `blk_view_frame`.
 blk_result blk_view_reader_page(blk_view *view, uint32_t rows, blk_reader_page *page);
 
 // Frames ------------------------------------------------------------------------------------------
