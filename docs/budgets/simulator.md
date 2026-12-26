@@ -39,6 +39,7 @@ After each call, in a model that knows what the header says and shares no code w
 - Every place that the core gives is in the text and between two letters: cursors, links, tab stops, anchors, decorations,
   folds, what was found, what is asked to a server.
 - A letter that is typed is before the cursor.
+- A text that was given to a call is the one that `--say` printed: each step has its own place for the ones that it makes.
 - What is done in the background ends in a number of parts that depends on the size of the text.
 
 After some of the calls, as it takes longer: each view has a frame, whose rows are in order and whose pieces have the text

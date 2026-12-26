@@ -289,6 +289,7 @@ void sim_look(sim *self) {
 
 void sim_did(sim *self, const char *name, blk_result result, uint32_t allowed) {
     sim_say(self, "  %s -> %s", name, blk_result_name(result));
+    sim_words_check(self);
     if (self->has_ended) return;
     const bool is_allowed = result == BLK_OK ||
                             (result < 0 && result > -31 && (allowed & SIM_BIT(result)) != 0);

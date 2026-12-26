@@ -24,6 +24,8 @@
 #define SIM_ROWS_MAX 40U
 #define SIM_LANGUAGES 5U
 #define SIM_ACTIONS_MAX 128U
+#define SIM_TEXTS_BYTES (1U << 16U) // Of the long texts of a step.
+#define SIM_GIVEN_MAX 32U
 
 /// An action and the numbers that it takes, which are all in `choices`: with zero, it takes the
 /// first one of everything. So a step does the same whatever goes before it.
@@ -162,6 +164,14 @@ struct sim {
     uint32_t text_bytes_max;
     uint32_t undo_steps_max;
     uint32_t looks; // Calls since it was read.
+    // The texts that this step made, which stay as they are until it ends.
+    char texts[SIM_TEXTS_BYTES];
+    uint32_t texts_bytes;
+    uint32_t given_count;
+    struct {
+        blk_piece text;
+        uint64_t hash;
+    } given[SIM_GIVEN_MAX];
 };
 
 #define SIM_ROOM_ALWAYS 0U
@@ -190,8 +200,12 @@ uint32_t sim_number(sim *self);
 /// A place between two letters, any of them.
 uint64_t sim_place(sim *self, const sim_document *of);
 blk_range sim_range(sim *self, const sim_document *of);
-/// Something that a person or a server writes. Always UTF-8.
+/// Something that a person or a server writes. Always UTF-8, and it stays until the step ends.
 blk_piece sim_words(sim *self);
+/// One of up to 120 lines, which is as much as a small document has room for.
+blk_piece sim_words_long(sim *self);
+/// The ones of this step are as they were made.
+void sim_words_check(const sim *self);
 /// A short one, of one line.
 blk_piece sim_word(sim *self);
 /// One that is open. There is always a document, and maybe no editor: then it is NULL.

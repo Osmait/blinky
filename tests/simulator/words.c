@@ -8,6 +8,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#define LONG_BYTES_MAX 8192U
+
 uint32_t sim_choose(sim *self, uint32_t count) {
     TEST_CHECK(count > 0);
     const uint32_t chosen = (uint32_t)(self->choices % count);
@@ -19,6 +21,8 @@ void sim_choices_set(sim *self, uint64_t choices) {
     self->choices = choices;
     self->choices_first = choices;
     self->refills = 0;
+    self->texts_bytes = 0;
+    self->given_count = 0;
 }
 
 void sim_choices_refill(sim *self) {
@@ -63,24 +67,46 @@ blk_piece sim_word(sim *self) {
     return sim_piece(words[sim_choose(self, sizeof(words) / sizeof(words[0]))]);
 }
 
-/// Many lines, or a long one.
-static blk_piece sim_words_long(sim *self) {
-    static char text[8192];
+/// Many lines, or a long one. Each one has its own place until the step ends, as an edit has
+/// several texts at once.
+static blk_piece words_long(sim *self) {
     static const char *const lines[] = {"one (two)\n", "  if (a) {\n", "}\n", "\n",
         "a long line that wraps, with foo and some more words in it ", "\tfoo \"b\" \xC3\xA9\r\n"};
     const uint32_t count = 1U + sim_choose(self, 120);
     const uint32_t first = sim_choose(self, 6);
     const uint32_t step = sim_choose(self, 6);
-    text[0] = 0;
+    char *text = &self->texts[self->texts_bytes];
+    const size_t left = sizeof(self->texts) - self->texts_bytes;
+    const size_t room = left < LONG_BYTES_MAX ? left : LONG_BYTES_MAX;
     size_t size = 0;
     for (uint32_t index = 0; index < count; index += 1) {
-        const char *line = lines[(first + (index * step)) % 6U];
-        const size_t line_bytes = strlen(line);
-        if (size + line_bytes >= sizeof(text)) break;
-        (void)memcpy(&text[size], line, line_bytes + 1U);
-        size += line_bytes;
+        const blk_piece line = sim_piece(lines[(first + (index * step)) % 6U]);
+        if (size + line.text_bytes > room) break;
+        (void)memcpy(&text[size], line.text, (size_t)line.text_bytes);
+        size += (size_t)line.text_bytes;
     }
-    return sim_piece(text);
+    self->texts_bytes += (uint32_t)size;
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = size};
+}
+
+/// What a call was given is what was printed, whatever was made after it.
+static blk_piece words_keep(sim *self, blk_piece text) {
+    if (self->given_count == SIM_GIVEN_MAX) return text;
+    self->given[self->given_count].text = text;
+    self->given[self->given_count].hash = sim_hash(text.text, text.text_bytes);
+    self->given_count += 1;
+    return text;
+}
+
+void sim_words_check(const sim *self) {
+    for (uint32_t index = 0; index < self->given_count; index += 1) {
+        const blk_piece text = self->given[index].text;
+        TEST_CHECK(sim_hash(text.text, text.text_bytes) == self->given[index].hash);
+    }
+}
+
+blk_piece sim_words_long(sim *self) {
+    return words_keep(self, words_long(self));
 }
 
 blk_piece sim_words(sim *self) {

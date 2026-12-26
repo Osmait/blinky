@@ -2,6 +2,7 @@
 // of actions, which goes here with its correction.
 #include "simulator/run.h"
 #include "simulator/shrink.h"
+#include "simulator/simulator.h"
 #include "test.h"
 
 #include <inttypes.h>
@@ -12,6 +13,11 @@
 
 #define SEEDS_EACH 12U
 #define SHRINK_SECONDS 10U
+// How `sim_words` chooses a long text: which kind it is, its lines, and the first one and the next.
+#define LONG_KINDS 16U
+#define LONG_KIND 15U
+#define LONG_LINES 120U
+#define LONG_CHOICES (UINT64_C(36) * LONG_LINES * LONG_KINDS) // All that it takes.
 
 /// What was wrong, and what the failure printed.
 static const struct {
@@ -37,6 +43,7 @@ static const struct {
         "command:0 window:52 vim_keys:0 vim_keys:0 next_edit:0 paste:0 vim_keys:d88391eb5ac15b73 "
         "find:0 room:0 fold:0 sequence:0 vim_keys:0 open:0 sequence:0 command:0 vim_keys:0 "
         "vim_keys:0 vim_click:d05"},
+    {"the first text of two edits was the one of the second", "x0 edits:2933067f7623"},
 };
 
 static void simulator_found(void) {
@@ -44,6 +51,29 @@ static void simulator_found(void) {
         static sim_run run;
         TEST_CHECK(sim_run_read(&run, found[index].run));
         TEST_CHECK(sim_run_judge(&run, found[index].what, 0));
+    }
+}
+
+/// The numbers that make `sim_words` give a long text of so many lines, from the line `first` on.
+static uint64_t simulator_long(uint32_t lines, uint32_t first) {
+    return LONG_KIND + (LONG_KINDS * (lines - 1U + (LONG_LINES * (uint64_t)first)));
+}
+
+/// The first text of two is as it was after the second one, be that one longer or shorter (#478).
+static void simulator_texts_stay(void) {
+    static sim self;
+    static const uint32_t lines[][2] = {{1, 1}, {1, 100}, {100, 1}, {7, 7}};
+    for (size_t index = 0; index < sizeof(lines) / sizeof(lines[0]); index += 1) {
+        const uint64_t second = simulator_long(lines[index][1], 1);
+        sim_choices_set(&self, simulator_long(lines[index][0], 0) + (LONG_CHOICES * second));
+        const blk_piece text = sim_words(&self);
+        static uint8_t before[SIM_TEXTS_BYTES];
+        TEST_CHECK(text.text_bytes > 0 && text.text_bytes <= sizeof(before));
+        (void)memcpy(before, text.text, (size_t)text.text_bytes);
+        const blk_piece other = sim_words(&self);
+        TEST_CHECK(other.text_bytes > 0 && other.text != text.text);
+        TEST_CHECK(memcmp(before, text.text, (size_t)text.text_bytes) == 0);
+        sim_words_check(&self);
     }
 }
 
@@ -93,6 +123,7 @@ int main(void) {
         TEST_CASE(simulator_seeds_3),
         TEST_CASE(simulator_seeds_4),
         TEST_CASE(simulator_found),
+        TEST_CASE(simulator_texts_stay),
         TEST_CASE(simulator_run_written),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
