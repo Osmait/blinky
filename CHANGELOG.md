@@ -140,6 +140,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   after `f"""` of several lines. There, as in Monaco, everything below was a string, its brackets had no pairs and
   Enter did not indent. The same with MySQL, PostgreSQL, Redis, Swift, C, C++, JavaScript and TypeScript in fewer
   places. `docs/DIVERGENCES.md` has each one.
+- In Markdown, `node <18` or `we <3 you` opens no tag any more. All the lines below lost their colours, and the command
+  that comments a line wrote `<!-- -->` in a block of shell. A tag that stays open ends with its paragraph.
 - The blocks `bash`, `tsx`, `jsx`, `golang`, `docker` and others of Markdown have the colours and the comments of
   their language. A script with `#!/bin/bash`, a `.bashrc`, a `Containerfile` and a `.pyi` have a language too.
 - The commands that comment a line work in a Dockerfile, in Julia, in Tcl and in Liquid. In FreeMarker they write

@@ -90,6 +90,14 @@ static const piece_of_code pieces[] = {
     {"cpp", {"#include"}},
     {"typescript", {"const a = /^[^/:]+:\\/*$/;"}},
     {"javascript", {"const a = /[/]/g, b = c / d[1] / e;"}},
+    {"markdown", {"Works with node <18 and later."}},
+    {"markdown", {"we <3 you"}},
+    {"markdown", {"less than <0.1% of them"}},
+    {"markdown", {"a Map<String, List<X>> or <a.b c"}},
+    {"markdown", {"if a <b then", ""}},
+    {"markdown", {"if a <b then", "```", "ls a", "```"}},
+    {"markdown", {"<b>c</b> <br/> <my-tag a=\"b\"> <https://a.b/c> <me@x.org>"}},
+    {"markdown", {"<div class=\"a\"", "  id=\"b\"", ">"}},
 };
 
 // The line after it is as it would be alone, and so is every one below.
@@ -148,6 +156,36 @@ static void what_is_inside_has_its_colour(void) {
     paint(&line, start, "f\"\"\"{{a}} {b}");
     type_is(&line, 5, "string.python");
     type_is(&line, 11, "identifier.python");
+}
+
+static void a_tag_of_markdown_has_a_name(void) {
+    uint32_t start = 0;
+    TEST_CHECK(blk_lexer_start(lexer, language_find("markdown"), &start) == BLK_OK);
+    painted line;
+    paint(&line, start, "a <3 *b* <c.d *e*");
+    type_is(&line, 2, "");
+    type_is(&line, 5, "emphasis.md");
+    type_is(&line, 9, "");
+    type_is(&line, 14, "emphasis.md");
+    paint(&line, start, "<my-tag a=\"b\"> <br/> </b>");
+    type_is(&line, 0, "tag.md");
+    type_is(&line, 8, "attribute.name.html.md");
+    type_is(&line, 10, "string.html.md");
+    type_is(&line, 15, "tag.md");
+    type_is(&line, 21, "tag.md");
+    // An address has the colours of a tag, and what is in it is no emphasis.
+    paint(&line, start, "<https://a.b/?x=*1*> <1.b@x.org> *c*");
+    type_is(&line, 0, "tag.md");
+    type_is(&line, 17, "attribute.name.html.md");
+    type_is(&line, 19, "tag.md");
+    type_is(&line, 21, "tag.md");
+    type_is(&line, 31, "tag.md");
+    type_is(&line, 33, "emphasis.md");
+    paint(&line, start, "<div class=\"a\"");
+    paint(&line, line.colours.state, "  id=\"b\">");
+    type_is(&line, 2, "attribute.name.html.md");
+    type_is(&line, 8, "tag.md");
+    TEST_CHECK(line.colours.state == start);
 }
 
 // Names ------------------------------------------------------------------------------------------
@@ -251,7 +289,8 @@ static void the_marks_are_the_ones_of_the_language(void) {
 
 static void a_block_of_markdown(void) {
     static const char *const blocks[][3] = {{"```bash\n", "a", "# a"}, {"```tsx\n", "a", "// a"},
-        {"```docker\n", "a", "# a"}, {"```golang\n", "a", "// a"}};
+        {"```docker\n", "a", "# a"}, {"```golang\n", "a", "// a"},
+        {"node <18\n\n```bash\n", "a", "# a"}, {"if a <b then\n```bash\n", "a", "# a"}};
     for (uint32_t index = 0; index < sizeof(blocks) / sizeof(blocks[0]); index += 1) {
         char text[64];
         (void)snprintf(text, sizeof(text), "%s%s\n```\n", blocks[index][0], blocks[index][1]);
@@ -288,6 +327,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_line_after_it_is_code_again),
         TEST_CASE(what_is_inside_has_its_colour),
+        TEST_CASE(a_tag_of_markdown_has_a_name),
         TEST_CASE(names_that_people_write),
         TEST_CASE(files_of_people),
         TEST_CASE(every_language_has_a_comment),

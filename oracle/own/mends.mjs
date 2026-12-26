@@ -151,7 +151,18 @@ function javascript(language) {
 	change(/(\[)(\^?)(?=(?:[^\]\\\/]|\\.)+)/, /(\[)(\^?)(?=(?:[^\]\\]|\\.)+)/);
 }
 
-const MENDS = { c, cpp: c, javascript, mysql, pgsql, python, redis, shell, swift, typescript: javascript };
+// The name of a tag starts with a letter, as CommonMark says, so `node <18` opens none. An address between `<` and `>` has
+// the colours of a tag, and ends in its line. What stays open ends with its paragraph: at an empty line, or where a block of code starts.
+function markdown(language) {
+	rulesReplace(language, /<(\w+)\/>/, ([, ...action]) => [[/<([a-zA-Z]\w*)\/>/, ...action]]);
+	rulesReplace(language, /<(\w+)(\-|\w)*/, ([, ...action]) => [
+		[/<(\w+)(?:-[\w-]*)?(?![\w-])(?=[^\s<>:@]*[:@][^\s<>]*>)/, ...action],
+		[/<([a-zA-Z]\w*)(?:-[\w-]*)?(?=[\s\/>]|$)/, ...action],
+	]);
+	language.tokenizer.tag.unshift([/^\s*$/, '', '@pop'], [/^\s*(?:```|~~~)/, '@rematch', '@pop']);
+}
+
+const MENDS = { c, cpp: c, javascript, markdown, mysql, pgsql, python, redis, shell, swift, typescript: javascript };
 
 // Names and files that people write and Monaco does not know, as the ones of the blocks of Markdown.
 const NAMES = {
