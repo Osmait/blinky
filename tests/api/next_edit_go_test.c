@@ -86,7 +86,7 @@ static void text_is(const view_world *self, const char *expected) {
     uint64_t copied = 0;
     const blk_text *now = blk_document_text(self->document);
     TEST_CHECK(blk_text_read(now, 0, text, sizeof(text), &copied) == BLK_OK);
-    TEST_CHECK(copied == strlen(expected) && memcmp(text, expected, copied) == 0);
+    TEST_CHECK(copied == strlen(expected) && memcmp(text, expected, strlen(expected)) == 0);
 }
 
 static uint32_t key(const go_world *self) {
