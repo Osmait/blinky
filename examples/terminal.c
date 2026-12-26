@@ -2551,7 +2551,10 @@ static void vim_open(app *self) {
     for (uint32_t index = 0; index < sizeof(commands) / sizeof(commands[0]); index += 1) {
         const char *name = commands[index];
         const uint32_t least = strcmp(name, "wq") == 0 ? 2U : 1U;
-        (void)blk_vim_command_define(self->vim, piece_of(name), least, BLK_VIM_COMMAND_BANG);
+        // What writes may have a name and some lines, which the example answers itself.
+        const uint32_t more = BLK_VIM_COMMAND_RANGE | BLK_VIM_COMMAND_ARGUMENTS;
+        const uint32_t flags = BLK_VIM_COMMAND_BANG | (strcmp(name, "quit") == 0 ? 0U : more);
+        (void)blk_vim_command_define(self->vim, piece_of(name), least, flags);
     }
     result = blk_vim_window_open(
         self->vim, self->document, self->editor, self->view, &self->vim_window);
@@ -3552,8 +3555,9 @@ int main(int count, char **arguments) {
         while (self.is_terminal && rest(&self)) draw(&self);
         if (self.is_terminal && !events_wait(&self)) continue;
         // There is always room here. Said so that gcc can follow it.
-        const size_t taken = self.input_count < INPUT_BYTES ? self.input_count : INPUT_BYTES;
-        const ssize_t got = read(STDIN_FILENO, &self.input[taken], INPUT_BYTES - taken);
+        const size_t most = INPUT_BYTES;
+        const size_t taken = self.input_count < most ? (size_t)self.input_count : most;
+        const ssize_t got = read(STDIN_FILENO, &self.input[taken], most - taken);
         if (got < 0 && errno == EINTR) continue;
         if (got <= 0) {
             keys(&self, true); // The end of the input: what is left goes as it is.

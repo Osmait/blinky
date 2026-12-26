@@ -938,7 +938,7 @@ endif()
 if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   add_test(NAME outside COMMAND ${CMAKE_COMMAND} -D "BUILD=${PROJECT_BINARY_DIR}"
     -D "SOURCE=${PROJECT_SOURCE_DIR}" -D "COMPILER=${CMAKE_C_COMPILER}"
-    -D "FLAGS=${CMAKE_C_FLAGS}" -P "${PROJECT_SOURCE_DIR}/cmake/check_outside.cmake")
+    -D "FLAGS=-O1 ${CMAKE_C_FLAGS}" -P "${PROJECT_SOURCE_DIR}/cmake/check_outside.cmake")
   set_tests_properties(outside PROPERTIES TIMEOUT 60 RESOURCE_LOCK build)
   # The source inside of an app in C++, that has other warnings.
   get_filename_component(compiler_folder "${CMAKE_C_COMPILER}" DIRECTORY)
@@ -953,7 +953,7 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   endif()
   add_test(NAME inside COMMAND ${CMAKE_COMMAND} -D "BUILD=${PROJECT_BINARY_DIR}"
     -D "SOURCE=${PROJECT_SOURCE_DIR}" -D "COMPILER=${CMAKE_C_COMPILER}"
-    -D "COMPILER_CXX=${compiler_cxx}" -D "FLAGS=${CMAKE_C_FLAGS}"
+    -D "COMPILER_CXX=${compiler_cxx}" -D "FLAGS=-O1 ${CMAKE_C_FLAGS}"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_inside.cmake")
   set_tests_properties(inside PROPERTIES TIMEOUT 120)
   # A program that loads the library while it runs.
