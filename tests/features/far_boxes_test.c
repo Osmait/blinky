@@ -72,6 +72,34 @@ static void a_long_line(void) {
     scene_close();
 }
 
+// Letters of 2, 3 and 4 bytes at each side of the room for a row, which has 256 bytes here (#510).
+static void a_long_line_of_wide_letters(void) {
+    static const char *const letters[] = {"\xC3\xA9", "\xE0\xA4\x85", "\xF0\x90\x90\x80"};
+    static char text[512];
+    for (uint32_t index = 0; index < 12; index += 1) {
+        const uint32_t size = (index / 4U) + 2U;
+        const uint32_t before = index % 4U;
+        memset(text, 'x', before);
+        uint32_t bytes = before;
+        for (; bytes < 400; bytes += size) memcpy(&text[bytes], letters[size - 2U], size);
+        memcpy(&text[bytes], "\nb\n", 4);
+        const uint32_t cut = before + ((256U - before) / size * size);
+        const bk_edit_piece piece = scene_piece(cut - (4U * size), cut, "");
+        scene_open(text, 0, &piece, 1);
+        for (uint32_t is_place = 0; is_place < 2; is_place += 1) {
+            const bk_far_boxes_question far = {
+                .edit = &stage.question, .line = 2, .place = {cut}, .is_place = is_place == 1};
+            bk_edit_boxes_clear(&stage.boxes);
+            TEST_CHECK(bk_far_boxes_make(&stage.boxes, &stage.measure, &far));
+            const bk_edit_box *last = &stage.boxes.boxes[stage.boxes.count - 1U];
+            TEST_CHECK(last->kind == BK_EDIT_BOX_TEXT_OLD);
+            TEST_CHECK((last->text - before) % size == 0);
+            TEST_CHECK(last->text + last->text_bytes == cut);
+        }
+        scene_close();
+    }
+}
+
 static void a_fold_is_nothing(void) {
     const bk_edit_piece piece = scene_piece(0, 1, "x");
     scene_open("a\nb\nc\nd\ne\nf", 0, &piece, 1);
@@ -87,6 +115,7 @@ int main(void) {
         TEST_CASE(out_of_the_screen),
         TEST_CASE(only_deletions),
         TEST_CASE(a_long_line),
+        TEST_CASE(a_long_line_of_wide_letters),
         TEST_CASE(a_fold_is_nothing),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

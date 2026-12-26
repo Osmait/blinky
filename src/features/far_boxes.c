@@ -53,17 +53,14 @@ static void text_old(
     if (size > measure->row_bytes_max) {
         size = measure->row_bytes_max;
         // Only whole letters.
-        const bk_tree_sums cut = bk_reader_place(edit->reader, (bk_byte){bytes.start + size});
-        size = cut.of[BK_SUM_BYTES] - bytes.start;
+        while (size > 0 && !bk_reader_is_place(edit->reader, (uint64_t)bytes.start + size)) {
+            size -= 1U;
+        }
     }
     const uint64_t copied = bk_reader_copy(
         edit->reader, (bk_byte){bytes.start}, measure->row_text, size);
     BK_ASSERT(copied == size);
     BK_ASSERT(size <= measure->row_bytes_max);
-    while (size > 0 && copied < bytes.end - bytes.start &&
-           (measure->row_text[size - 1U] & 0xC0U) == 0x80U) {
-        size -= 1U;
-    }
     self->text.text = (bk_name){.text = measure->row_text, .size = size};
     self->text.origin = bytes.start;
     self->text.kind = BK_EDIT_BOX_TEXT_OLD;
