@@ -3901,8 +3901,11 @@ typedef struct blk_actions_info {
     uint32_t reserved;
 } blk_actions_info;
 
-// Leaves the actions that the filter lets pass, in the order to show them: the ones that solve a
-// problem first, then the preferred ones, and the rest as they were.
+// Leaves the actions that the filter lets pass, in the order to show them, as Monaco:
+// - The ones with BLK_ACTION_OF_AI go after all the others, also if they solve a problem.
+// - Then the ones that solve a problem go first.
+// - Then the preferred ones go first.
+// - What is the same in all of that goes by `id`. The disabled ones are among the others.
 blk_result blk_actions_choose(
     blk_action *actions, uint32_t count, const blk_actions_filter *filter, blk_actions_info *info);
 

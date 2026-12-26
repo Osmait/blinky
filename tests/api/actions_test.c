@@ -62,6 +62,32 @@ static void which_actions(void) {
     TEST_CHECK(blk_actions_choose(list, 2, &filter, &info) == BLK_UNSUPPORTED);
 }
 
+// What decides first: who made it, then whether it solves a problem, then whether it is preferred,
+// and then its number.
+static void in_which_order(void) {
+    blk_action two[] = {
+        {.kind = piece("quickfix"), .id = 0, .flags = BLK_ACTION_OF_AI | BLK_ACTION_SOLVES},
+        {.kind = piece("refactor"), .id = 1}};
+    const blk_actions_filter filter = {.size = sizeof(filter)};
+    blk_actions_info info = {.count = 0};
+    TEST_CHECK(blk_actions_choose(two, 2, &filter, &info) == BLK_OK);
+    TEST_CHECK(info.count == 2 && info.good == 2);
+    TEST_CHECK(two[0].id == 1 && two[1].id == 0);
+    // Every flag, with the numbers from the last one to the first.
+    static const uint32_t ranks[] = {
+        BLK_ACTION_SOLVES | BLK_ACTION_PREFERRED, BLK_ACTION_SOLVES, BLK_ACTION_PREFERRED, 0};
+    blk_action all[32];
+    for (uint32_t at = 0; at < 32; at += 1)
+        all[at] = (blk_action){.id = 31U - at, .flags = at % 16U};
+    TEST_CHECK(blk_actions_choose(all, 32, &filter, &info) == BLK_OK);
+    TEST_CHECK(info.count == 32 && info.good == 16);
+    for (uint32_t at = 0; at < 32; at += 1) {
+        const uint32_t shown = all[at].flags & ~BLK_ACTION_DISABLED;
+        TEST_CHECK(shown == (ranks[(at / 4U) % 4U] | (at < 16 ? 0U : BLK_ACTION_OF_AI)));
+        TEST_CHECK(at % 4U == 0 || all[at].id > all[at - 1U].id);
+    }
+}
+
 static void where_to_ask(void) {
     static view_world world;
     view_world_open(&world, "a\n\n b", NULL);
@@ -78,6 +104,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(from_reference_to_reference),
         TEST_CASE(which_actions),
+        TEST_CASE(in_which_order),
         TEST_CASE(where_to_ask),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
