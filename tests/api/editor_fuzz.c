@@ -248,6 +248,21 @@ static uint32_t take_kind(world *self) {
     return which < 32U ? BLK_DO_BRACKET_JUMP + (which % rare) : which % (BK_API_DO_LAST + 1U);
 }
 
+// What a cut has to take out. Selections that are one over another copy some text twice.
+static uint64_t copied_bytes(world *self) {
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(self->editor, &settings) == BLK_OK);
+    if ((settings.flags & BLK_SETTING_KEEPS_OVERLAPS) != 0) return 0;
+    blk_copied copied[CURSORS_MAX];
+    const uint32_t parts = blk_editor_copied(self->editor, copied, CURSORS_MAX);
+    TEST_CHECK(parts <= CURSORS_MAX);
+    uint64_t bytes = 0;
+    for (uint32_t index = 0; index < parts; index += 1) {
+        bytes += copied[index].end - copied[index].start;
+    }
+    return bytes;
+}
+
 static void act_command(world *self) {
     blk_piece pieces[PIECES_MAX];
     blk_editor_command command = {
@@ -275,8 +290,13 @@ static void act_command(world *self) {
     command.text_bytes = text.text_bytes;
     blk_editor_answer answer = {.size = sizeof(answer)};
     const uint64_t version = version_of(self);
+    const uint64_t copied = copied_bytes(self);
+    const uint64_t bytes = self->now.size;
     const blk_result result = blk_editor_do(self->editor, &command, &answer);
     judge(self, result, &answer, version);
+    // Nothing that was copied stays. A line break may go with each part, and what is linked to it.
+    if (command.kind == BLK_DO_CUT && result == BLK_OK)
+        TEST_CHECK(self->now.size + copied <= bytes);
 }
 
 static void act_type(world *self) {

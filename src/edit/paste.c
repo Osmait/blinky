@@ -282,47 +282,98 @@ static void paste_column(bk_editor *editor, const bk_moves *moves, const bk_do *
 
 // Cut --------------------------------------------------------------------------------------------
 
+// The selections in the order of the text, to say what each one copies and cuts. Monaco asks each
+// one alone, so what it copies of a line that has a selection and an empty one is more than what it
+// cuts.
+typedef struct paste_walk {
+    const bk_editor *editor;
+    const uint32_t *order;
+    uint32_t next;         // In `order`.
+    uint32_t ahead;        // The first one with text that is not before `next`.
+    bk_selection selected; // Of the ones with text before `next`, the one that ends last.
+    bool has_selected;
+} paste_walk;
+
+static paste_walk paste_walk_open(bk_editor *editor) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->cursors.count <= editor->cursors.count_max);
+    return (paste_walk){.editor = editor, .order = bk_lines_cursors_in_order(editor)};
+}
+
+static bk_selection paste_walk_at(const paste_walk *walk, uint32_t at) {
+    BK_ASSERT(at < walk->editor->cursors.count);
+    BK_ASSERT(walk->order != NULL);
+    return bk_cursor_selection(&walk->editor->cursors.cursors[walk->order[at]]);
+}
+
+// The next selection. For an empty one, answers whether another one has some text of its line: then
+// its line stays, and `taker` is that one.
+static bool paste_walk_next(paste_walk *walk, bk_selection *selection, bk_selection *taker) {
+    const uint32_t count = walk->editor->cursors.count;
+    BK_ASSERT(walk->next < count);
+    BK_ASSERT(walk->ahead <= count);
+    *selection = paste_walk_at(walk, walk->next);
+    walk->next += 1U;
+    if (!bk_selection_is_empty(selection)) {
+        const bk_spot last = bk_selection_last(selection);
+        if (!walk->has_selected || bk_spot_compare(bk_selection_last(&walk->selected), last) < 0) {
+            walk->selected = *selection;
+            walk->has_selected = true;
+        }
+        return false;
+    }
+    const bk_spot start = {selection->place.line, 0};
+    if (walk->has_selected && bk_spot_compare(start, bk_selection_last(&walk->selected)) < 0) {
+        *taker = walk->selected;
+        return true;
+    }
+    if (walk->ahead < walk->next) walk->ahead = walk->next;
+    for (; walk->ahead < count; walk->ahead += 1U) {
+        *taker = paste_walk_at(walk, walk->ahead);
+        if (!bk_selection_is_empty(taker)) break;
+    }
+    return walk->ahead < count && bk_selection_first(taker).line.at == start.line.at;
+}
+
 // What an empty selection cuts: its line and the line break after it, or the one before it on the
-// last line, unless the cut before took that one.
-static bk_selection paste_cut_line(
-    const bk_moves *moves, bk_line line, bool has_last, bk_line last_end) {
+// last line, unless the cuts before, which end at `cut_end`, took that one.
+static bk_selection paste_cut_line(const bk_moves *moves, bk_line line, bk_spot cut_end) {
     const uint32_t lines = bk_line_count(moves->reader);
     BK_ASSERT(line.at < lines);
     BK_ASSERT(moves->reader != NULL);
+    const bk_spot start = {line, 0};
     if (line.at + 1U < lines) {
-        const bk_spot start = {line, 0};
         const bk_spot end = {{line.at + 1U}, 0};
         return (bk_selection){.anchor = start, .place = end};
     }
     const bk_spot end = {line, bk_moves_line_bytes(moves, line)};
-    if (line.at > 0 && !(has_last && last_end.at == line.at)) {
+    if (line.at > 0 && bk_spot_compare(cut_end, start) < 0) {
         const bk_line before = {line.at - 1U};
-        const bk_spot start = {before, bk_moves_line_bytes(moves, before)};
-        return (bk_selection){.anchor = start, .place = end};
+        const bk_spot start_before = {before, bk_moves_line_bytes(moves, before)};
+        return (bk_selection){.anchor = start_before, .place = end};
     }
-    const bk_spot start = {line, 0};
     return (bk_selection){.anchor = start, .place = end};
 }
 
 // `DeleteOperations.cut`: the selections from the first to the last.
 static void paste_cut(bk_editor *editor, const bk_moves *moves) {
-    bk_cursors *cursors = &editor->cursors;
-    BK_ASSERT(cursors->count > 0);
+    BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->executor.commands_count == 0);
-    bk_cursors_order(cursors);
-    bool has_last = false;
-    bk_line last_end = {0};
-    for (uint32_t index = 0; index < cursors->count; index += 1) {
-        const bk_selection selection = bk_cursor_selection(
-            &cursors->cursors[cursors->order[index]]);
+    paste_walk walk = paste_walk_open(editor);
+    bk_spot cut_end = {{0}, 0};
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        bk_selection selection;
+        bk_selection taker;
+        const bool is_taken = paste_walk_next(&walk, &selection, &taker);
         bk_executor_command(&editor->executor, selection, BK_AFTER_END);
         bk_selection range = selection;
         if (bk_selection_is_empty(&selection)) {
             if (!editor->settings.is_cutting_lines) continue;
-            range = paste_cut_line(moves, selection.place.line, has_last, last_end);
-            has_last = true;
-            last_end = bk_selection_last(&range).line;
+            // With the same edit as the one that has text there, one of both cursors goes away.
+            range = is_taken ? taker : paste_cut_line(moves, selection.place.line, cut_end);
         }
+        const bk_spot last = bk_selection_last(&range);
+        if (!is_taken && bk_spot_compare(cut_end, last) < 0) cut_end = last;
         bk_executor_add(&editor->executor, moves->reader, range, NULL, 0, false);
     }
 }
@@ -332,20 +383,22 @@ uint32_t bk_paste_copied(bk_editor *editor, bk_copied *copied, uint32_t copied_m
     BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
-    const uint32_t *order = bk_lines_cursors_in_order(editor);
+    paste_walk walk = paste_walk_open(editor);
     uint32_t count = 0;
-    uint32_t previous = UINT32_MAX; // The line where the selection before this one starts.
+    uint32_t line_before = UINT32_MAX; // The last one that an empty selection copied.
     for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
-        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[order[at]]);
+        bk_selection selection;
+        bk_selection taker;
+        const bool is_taken = paste_walk_next(&walk, &selection, &taker);
         const bk_spot first = bk_selection_first(&selection);
-        const bool is_line = bk_selection_is_empty(&selection);
-        const bool is_same_line = first.line.at == previous;
-        if (is_line && !editor->settings.is_cutting_lines) continue;
-        previous = first.line.at;
-        // Two empty ones copy their line once.
-        if (is_line && is_same_line) continue;
         bk_selection range = {.anchor = first, .place = bk_selection_last(&selection)};
+        const bool is_line = bk_selection_is_empty(&selection);
         if (is_line) {
+            // Two empty ones copy their line once.
+            if (is_taken || !editor->settings.is_cutting_lines || first.line.at == line_before) {
+                continue;
+            }
+            line_before = first.line.at;
             range.anchor.column = 0;
             range.place.column = bk_moves_line_bytes(&moves, first.line);
         }

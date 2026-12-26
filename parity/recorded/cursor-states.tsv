@@ -2806,8 +2806,8 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 0	Blinky: lines editor.action.sortLinesDescending 10	played
 0	Blinky: lines editor.action.sortLinesDescending 11	played
 0	Blinky: lines editor.action.removeDuplicateLines 0	played
-0	Blinky: lines editor.action.removeDuplicateLines 1	played
-0	Blinky: lines editor.action.removeDuplicateLines 2	played
+0	Blinky: lines editor.action.removeDuplicateLines 1	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.removeDuplicateLines 2	different: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.removeDuplicateLines 3	played
 0	Blinky: lines editor.action.removeDuplicateLines 4	played
 0	Blinky: lines editor.action.removeDuplicateLines 5	played
@@ -2815,11 +2815,11 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 0	Blinky: lines editor.action.removeDuplicateLines 7	played
 0	Blinky: lines editor.action.removeDuplicateLines 8	played
 0	Blinky: lines editor.action.removeDuplicateLines 9	played
-0	Blinky: lines editor.action.removeDuplicateLines 10	played
+0	Blinky: lines editor.action.removeDuplicateLines 10	different: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.removeDuplicateLines 11	played
 0	Blinky: lines editor.action.reverseLines 0	played
 0	Blinky: lines editor.action.reverseLines 1	played
-0	Blinky: lines editor.action.reverseLines 2	played
+0	Blinky: lines editor.action.reverseLines 2	different: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.reverseLines 3	played
 0	Blinky: lines editor.action.reverseLines 4	played
 0	Blinky: lines editor.action.reverseLines 5	played
@@ -3288,13 +3288,13 @@ own:mix-own	Blinky: mix mix 59	played
 0	Blinky: small options 9	played
 0	Blinky: small options 10	played
 0	Blinky: small options 11	played
-0	Blinky: small options 12	played
+0	Blinky: small options 12	different: docs/DIVERGENCES.md
 0	Blinky: small options 13	played
 0	Blinky: small options 14	played
 0	Blinky: small options 15	played
 0	Blinky: small options 16	played
 0	Blinky: small options 17	played
-0	Blinky: small options 18	played
+0	Blinky: small options 18	different: docs/DIVERGENCES.md
 0	Blinky: small options 19	played
 0	Blinky: small options 20	played
 0	Blinky: small options 21	played
@@ -3306,10 +3306,10 @@ own:mix-own	Blinky: mix mix 59	played
 0	Blinky: small options 27	played
 0	Blinky: small options 28	played
 0	Blinky: small options 29	played
-0	Blinky: small options 30	played
+0	Blinky: small options 30	different: docs/DIVERGENCES.md
 0	Blinky: small options 31	played
 0	Blinky: small options 32	played
-0	Blinky: small options 33	played
+0	Blinky: small options 33	different: docs/DIVERGENCES.md
 0	Blinky: small options 34	played
 0	Blinky: small options 35	played
 0	Blinky: small options 36	played
@@ -3362,7 +3362,7 @@ own:mix-own	Blinky: mix mix 59	played
 1	Blinky: more mix mix 44	played
 1	Blinky: more mix mix 45	played
 1	Blinky: more mix mix 46	played
-1	Blinky: more mix mix 47	played
+1	Blinky: more mix mix 47	different: docs/DIVERGENCES.md
 1	Blinky: more mix mix 48	played
 1	Blinky: more mix mix 49	played
 1	Blinky: more mix mix 50	played

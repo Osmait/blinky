@@ -123,10 +123,12 @@ typedef struct play {
     const char *title;
     uint32_t step; // From zero.
     bool has_failed;
-    bool is_unsupported; // A command needs what a later phase brings.
-    bool is_by_rows;     // Its rows are not just its lines, or it says what the screen has.
-    bool is_far;         // The step that comes next has a line that Monaco would not colour.
-    bk_result last;      // What the last command answered.
+    uint32_t failed_step;                // The first one.
+    const struct difference *difference; // Of this test, or NULL.
+    bool is_unsupported;                 // A command needs what a later phase brings.
+    bool is_by_rows; // Its rows are not just its lines, or it says what the screen has.
+    bool is_far;     // The step that comes next has a line that Monaco would not colour.
+    bk_result last;  // What the last command answered.
     model models[MODELS_MAX];
     editor_slot editors[EDITORS_MAX];
 } play;
@@ -178,9 +180,46 @@ static bool is_null(const json *record, uint32_t node) {
     return node == JSON_NONE || record->nodes[node].kind == JSON_NULL;
 }
 
+// A recorded test where Blinky does something else on purpose, and the first step where it is seen.
+// Each one is in `docs/DIVERGENCES.md`. What comes after that step is not looked at.
+typedef struct difference {
+    const char *title;
+    uint32_t step;
+} difference;
+
+static const difference differences[] = {
+    // Monaco throws where two selections share a line.
+    {"Blinky: lines editor.action.removeDuplicateLines 1", 11},
+    {"Blinky: lines editor.action.removeDuplicateLines 2", 11},
+    {"Blinky: lines editor.action.removeDuplicateLines 10", 11},
+    {"Blinky: lines editor.action.reverseLines 2", 17},
+    // Each cursor goes to where its own text was.
+    {"Blinky: more mix mix 47", 110},
+    // An empty selection before some selected text of its line does not cut the line.
+    {"Blinky: small options 12", 17},
+    {"Blinky: small options 18", 17},
+    {"Blinky: small options 30", 11},
+    {"Blinky: small options 33", 28},
+};
+
+// Only for the recorded file: another one has other tests with the same titles.
+static const difference *difference_of(const char *title) {
+    for (uint32_t index = 0; index < sizeof(differences) / sizeof(differences[0]); index += 1) {
+        if (strcmp(differences[index].title, title) == 0) return &differences[index];
+    }
+    return NULL;
+}
+
+static bool is_expected(uint32_t step) {
+    return self.difference != NULL && self.difference->step == step;
+}
+
 static void fail(const char *what) {
     if (!self.has_failed && !self.is_unsupported) {
-        printf("%s\n  step %u: %s\n", self.title, self.step, what);
+        self.failed_step = self.step;
+        if (!is_expected(self.step)) {
+            printf("%s\n  step %u: %s\n", self.title, self.step, what);
+        }
     }
     self.has_failed = true;
 }
@@ -2479,6 +2518,7 @@ typedef struct totals {
 // What happened with each test, a line each: its file, its title and `played`, `failed` or why it
 // was not played. `oracle/ledger.mjs` reads it from `parity/recorded/cursor-states.tsv`, which
 // has to be the same.
+#define RECORDED TEST_PARITY_FOLDER "/recorded/cursor.jsonl"
 static char states[1U << 20U];
 static uint32_t states_bytes;
 
@@ -2493,7 +2533,7 @@ static void state_add(const json *record, const char *title, const char *state) 
     states_bytes += (uint32_t)written;
 }
 
-static void test_play(const json *record, totals *counts) {
+static void test_play(const json *record, totals *counts, bool is_recorded) {
     static char title[256];
     const uint32_t size = json_text(record, json_member(record, 0, "title"), title, 255);
     title[size < 255 ? size : 255] = '\0';
@@ -2505,6 +2545,7 @@ static void test_play(const json *record, totals *counts) {
     }
     self.title = title;
     self.has_failed = false;
+    self.difference = is_recorded ? difference_of(title) : NULL;
     self.is_unsupported = false;
     self.is_by_rows = false;
     is_overtyping = false;
@@ -2526,6 +2567,11 @@ static void test_play(const json *record, totals *counts) {
         return;
     }
     counts->played += 1;
+    if (self.has_failed && is_expected(self.failed_step)) {
+        state_add(record, title, "different: docs/DIVERGENCES.md");
+        return;
+    }
+    if (self.difference != NULL) fail("it was different on purpose, and now it is not");
     if (self.has_failed) counts->failed += 1;
     state_add(record, title,
         self.has_failed   ? "failed"
@@ -2544,7 +2590,7 @@ static bool states_check(const char *path, replay_part part, uint32_t lines) {
         TEST_CHECK(fclose(file) == 0);
         return true;
     }
-    if (strcmp(path, TEST_PARITY_FOLDER "/recorded/cursor.jsonl") != 0) return true;
+    if (strcmp(path, RECORDED) != 0) return true;
     FILE *file = fopen(TEST_PARITY_FOLDER "/recorded/cursor-states.tsv", "r");
     TEST_CHECK(file != NULL);
     static char kept[1024];
@@ -2582,7 +2628,7 @@ static totals file_play(const char *path, replay_part part) {
             .nodes_max = NODES_MAX};
         TEST_CHECK(json_parse(&record));
         self.record = record;
-        test_play(&record, &counts);
+        test_play(&record, &counts, strcmp(path, RECORDED) == 0);
     }
     TEST_CHECK(fclose(file) == 0);
     return counts;
@@ -2595,7 +2641,7 @@ static void reasons_print(void) {
 }
 
 int main(int argc, char **argv) {
-    const char *path = argc > 1 ? argv[1] : TEST_PARITY_FOLDER "/recorded/cursor.jsonl";
+    const char *path = argc > 1 ? argv[1] : RECORDED;
     for (uint32_t index = 0; index < MODELS_MAX; index += 1)
         self.models[index] = (model){.name = ""};
     // Another recording comes with its own languages.

@@ -254,6 +254,124 @@ static void copies_as_monaco_does(void) {
     }
 }
 
+// The model of cut: what each selection has goes, and the line of an empty one does if no selection
+// has a byte of it. What goes is what was copied, but for the line breaks of whole lines.
+typedef struct cut_model {
+    char text[TEXT_MAX];
+    uint32_t size;
+    bool goes[TEXT_MAX];
+    uint32_t parts[4][3]; // Where it starts and ends, and whether it is a line.
+    uint32_t parts_count;
+} cut_model;
+
+static void model_part(cut_model *self, uint32_t start, uint32_t end, bool is_line) {
+    uint32_t at = self->parts_count;
+    for (; at > 0 && self->parts[at - 1U][0] > start; at -= 1U) {
+        (void)memcpy(self->parts[at], self->parts[at - 1U], sizeof(self->parts[0]));
+    }
+    self->parts[at][0] = start;
+    self->parts[at][1] = end;
+    self->parts[at][2] = is_line ? 1U : 0U;
+    self->parts_count += 1U;
+}
+
+static void model_cut_line(cut_model *self, uint32_t place) {
+    uint32_t start = place;
+    uint32_t end = place;
+    while (start > 0 && self->text[start - 1U] != '\n') start -= 1U;
+    while (end < self->size && self->text[end] != '\n') end += 1U;
+    const bool has_break = end < self->size;
+    for (uint32_t at = start; at < end + (has_break ? 1U : 0U); at += 1U) {
+        if (self->goes[at]) return; // Of a selection, or of another empty one.
+    }
+    for (uint32_t part = 0; part < self->parts_count; part += 1U) {
+        // The last line may be empty, and then no byte of it says that it goes already.
+        if (self->parts[part][2] == 1U && self->parts[part][0] == start) return;
+    }
+    model_part(self, start, end, true);
+    for (uint32_t at = start; at < end; at += 1U) self->goes[at] = true;
+    if (has_break) self->goes[end] = true;
+    if (!has_break && start > 0) self->goes[start - 1U] = true;
+}
+
+static void model_cut(cut_model *self, uint32_t places[4][2], uint32_t count) {
+    self->parts_count = 0;
+    (void)memset(self->goes, 0, sizeof(self->goes));
+    for (uint32_t index = 0; index < count; index += 1U) {
+        const uint32_t start = places[index][0];
+        const uint32_t end = places[index][1];
+        if (start == end) continue;
+        model_part(self, start, end, false);
+        for (uint32_t at = start; at < end; at += 1U) self->goes[at] = true;
+    }
+    // From the first line, as the break before the last one may be of the line before it.
+    for (uint32_t place = 0; place <= self->size; place += 1U) {
+        for (uint32_t index = 0; index < count; index += 1U) {
+            const bool is_here = places[index][0] == place && places[index][1] == place;
+            if (is_here) model_cut_line(self, place);
+        }
+    }
+    uint32_t left = 0;
+    for (uint32_t at = 0; at < self->size; at += 1U) {
+        if (!self->goes[at]) self->text[left++] = self->text[at];
+    }
+    self->text[left] = '\0';
+}
+
+// Selections that do not touch, in the order of the text, and how many.
+static uint32_t cut_places(test_random *random, uint32_t size, uint32_t places[4][2]) {
+    uint32_t count = 0;
+    uint32_t at = test_random_next(random) % 3U;
+    while (at <= size && count < 4U) {
+        uint32_t end = at;
+        if (test_random_next(random) % 2U == 0) end += 1U + (test_random_next(random) % 5U);
+        if (end > size) end = size;
+        places[count][0] = at;
+        places[count][1] = end;
+        count += 1U;
+        at = end + 1U + (test_random_next(random) % 4U);
+    }
+    return count;
+}
+
+static void what_is_cut_is_what_was_copied(void) {
+    test_random random = {.state = 477};
+    for (uint32_t round = 0; round < 20000U; round += 1U) {
+        cut_model model = {.size = test_random_next(&random) % 14U};
+        for (uint32_t at = 0; at < model.size; at += 1U) {
+            model.text[at] = test_random_next(&random) % 4U == 0 ? '\n' : (char)('a' + at);
+        }
+        uint32_t places[4][2];
+        const uint32_t count = cut_places(&random, model.size, places);
+        if (count == 0) continue;
+        world self;
+        world_open(&self, model.text);
+        bk_reader reader = bk_document_reader(self.document);
+        bk_selection selections[4];
+        const uint32_t turn = test_random_next(&random) % count;
+        for (uint32_t index = 0; index < count; index += 1U) {
+            const uint32_t *place = places[(index + turn) % count];
+            selections[index] = (bk_selection){
+                .anchor = bk_spot_at(&reader, place[0]), .place = bk_spot_at(&reader, place[1])};
+        }
+        (void)bk_editor_select(&self.editor, selections, count);
+        model_cut(&model, places, count);
+        bk_copied copied[4];
+        TEST_CHECK(bk_paste_copied(&self.editor, copied, 4) == model.parts_count);
+        for (uint32_t part = 0; part < model.parts_count; part += 1U) {
+            const bk_selection range = copied[part].range;
+            TEST_CHECK(bk_spot_byte(&reader, range.anchor) == model.parts[part][0]);
+            TEST_CHECK(bk_spot_byte(&reader, range.place) == model.parts[part][1]);
+            TEST_CHECK(copied[part].is_line == (model.parts[part][2] == 1U));
+        }
+        const bk_result result = bk_editor_do(&self.editor, &(bk_do){.kind = BK_DO_CUT}).result;
+        TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
+        reader = bk_document_reader(self.document);
+        app_text_check(&reader, model.text);
+        world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(lines_as_the_model_splits_them),
@@ -262,6 +380,7 @@ int main(void) {
         TEST_CASE(a_block_keeps_its_column),
         TEST_CASE(cut_takes_whole_lines),
         TEST_CASE(copies_as_monaco_does),
+        TEST_CASE(what_is_cut_is_what_was_copied),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

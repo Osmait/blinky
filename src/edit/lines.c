@@ -902,6 +902,23 @@ static bk_done lines_sort_lines(bk_editor *editor, const bk_moves *moves, bool i
     return lines_commands_end(editor, true);
 }
 
+// The end, in `order`, of the cursors that share a line with the one at `at` or with another of
+// them, and the last line of them all. The edits of an action on whole lines would overlap, and
+// Monaco throws.
+static uint32_t lines_sharing(
+    const bk_editor *editor, const uint32_t *order, uint32_t at, uint32_t *last) {
+    BK_ASSERT(at < editor->cursors.count);
+    BK_ASSERT(order != NULL);
+    uint32_t end = at + 1U;
+    for (; end < editor->cursors.count; end += 1) {
+        const bk_selection next = lines_cursor(editor, order[end]);
+        if (bk_selection_first(&next).line.at > *last) break;
+        const uint32_t next_last = bk_selection_last(&next).line.at;
+        if (next_last > *last) *last = next_last;
+    }
+    return end;
+}
+
 // `DeleteDuplicateLinesAction` on lines `first` to `last`: the first of equal lines stays.
 // Answers how many stay, and writes them to the executor, or false if they are too many.
 static bool lines_unique(bk_editor *editor, const bk_moves *moves, uint32_t first, uint32_t last,
@@ -942,16 +959,24 @@ static bk_done lines_delete_duplicates(bk_editor *editor, const bk_moves *moves)
     if (lines_count(moves) == 1U && lines_bytes(moves, 0) == 0) {
         return (bk_done){.result = BK_NOTHING_TO_DO};
     }
-    const uint32_t count = editor->cursors.count;
+    bk_cursors *cursors = &editor->cursors;
+    const uint32_t count = cursors->count;
     const bk_selection one = lines_cursor(editor, 0);
     const bool is_all = count == 1U && one.anchor.line.at == one.place.line.at;
+    const uint32_t *order = bk_lines_cursors_in_order(editor);
     bk_lines_edits_start(editor);
+    // Monaco goes in the order of the cursors, and then what the ones below delete moves the ones
+    // above. Here each one goes back to its place in that order.
+    for (uint32_t index = 0; index < count && !is_all; index += 1) {
+        bk_cursors_next_add(cursors, cursors->cursors[index]);
+    }
     uint32_t deleted = 0;
-    for (uint32_t index = 0; index < count; index += 1) {
+    for (uint32_t at = 0; at < count;) {
         const bk_selection selection = is_all ? lines_everything(moves)
-                                              : lines_cursor(editor, index);
+                                              : lines_cursor(editor, order[at]);
         const uint32_t first = bk_selection_first(&selection).line.at;
-        const uint32_t last = bk_selection_last(&selection).line.at;
+        uint32_t last = bk_selection_last(&selection).line.at;
+        const uint32_t end = lines_sharing(editor, order, at, &last);
         uint32_t kept = 0;
         uint32_t last_units = 0;
         if (!lines_unique(editor, moves, first, last, &kept, &last_units)) {
@@ -959,16 +984,13 @@ static bk_done lines_delete_duplicates(bk_editor *editor, const bk_moves *moves)
         }
         BK_ASSERT(kept > 0);
         BK_ASSERT(kept <= last - first + 1U);
-        // The cursors are not in the order of the text, so a line may be before the first one,
-        // which is the start of the text.
-        const int64_t start = (int64_t)first - deleted;
-        const int64_t end = start + kept - 1;
-        const bk_spot top = lines_spot(0, 0);
+        BK_ASSERT(deleted <= first);
+        const uint32_t start = first - deleted;
         const bk_selection after = {
-            .anchor = start < 0 ? top : lines_spot((uint32_t)start, 0),
-            .place = end < 0 ? top : lines_spot((uint32_t)end, last_units),
-        };
-        if (!is_all) bk_cursors_next_add(&editor->cursors, bk_cursor_of(after));
+            .anchor = lines_spot(start, 0), .place = lines_spot(start + kept - 1U, last_units)};
+        for (; at < end; at += 1) {
+            if (!is_all) cursors->next[order[at]] = bk_cursor_of(after);
+        }
         deleted += last - first + 1U - kept;
     }
     return bk_lines_edits_end(editor, true);
@@ -996,32 +1018,56 @@ static bk_spot lines_reversed_spot(bk_spot spot, uint32_t first, uint32_t last) 
     return lines_spot(last - spot.line.at + first, spot.column);
 }
 
+// Lines `first` to `last` from the last one to the first, or false if they have no room.
+static bool lines_reverse_group(
+    bk_editor *editor, const bk_moves *moves, uint32_t first, uint32_t last) {
+    BK_ASSERT(first <= last);
+    uint32_t bytes = 0;
+    uint8_t *text = lines_text_of(editor, moves, first, last, &bytes);
+    if (text == NULL) return false;
+    uint32_t at = 0;
+    for (uint32_t line = last + 1U; line > first; line -= 1U) {
+        if (line <= last) text[at++] = '\n';
+        at += lines_write(moves, line - 1U, &text[at]);
+    }
+    BK_ASSERT(at == bytes);
+    lines_add(
+        editor, moves, lines_range(lines_spot(first, 0), lines_end(moves, last)), text, bytes);
+    return true;
+}
+
 static bk_done lines_reverse(bk_editor *editor, const bk_moves *moves) {
-    const uint32_t count = editor->cursors.count;
+    bk_cursors *cursors = &editor->cursors;
+    const uint32_t count = cursors->count;
     const bk_selection one = lines_cursor(editor, 0);
     const bool is_all = count == 1U && one.anchor.line.at == one.place.line.at;
+    const uint32_t *order = bk_lines_cursors_in_order(editor);
     bk_lines_edits_start(editor);
     for (uint32_t index = 0; index < count; index += 1) {
-        const bk_selection original = lines_cursor(editor, index);
-        const bk_selection selection = is_all ? lines_everything(moves) : original;
+        bk_cursors_next_add(cursors, cursors->cursors[index]);
+    }
+    for (uint32_t at = 0; at < count;) {
+        const bk_selection selection = is_all ? lines_everything(moves)
+                                              : lines_cursor(editor, order[at]);
         uint32_t first = 0;
         uint32_t last = 0;
         lines_to_reverse(moves, selection, &first, &last);
-        uint32_t bytes = 0;
-        uint8_t *text = lines_text_of(editor, moves, first, last, &bytes);
-        if (text == NULL) break;
-        uint32_t at = 0;
-        for (uint32_t line = last + 1U; line > first; line -= 1U) {
-            if (line <= last) text[at++] = '\n';
-            at += lines_write(moves, line - 1U, &text[at]);
+        uint32_t end = at + 1U;
+        for (; end < count; end += 1) {
+            uint32_t next_first = 0;
+            uint32_t next_last = 0;
+            lines_to_reverse(moves, lines_cursor(editor, order[end]), &next_first, &next_last);
+            if (next_first > last) break;
+            if (next_last > last) last = next_last;
         }
-        BK_ASSERT(at == bytes);
-        lines_add(
-            editor, moves, lines_range(lines_spot(first, 0), lines_end(moves, last)), text, bytes);
-        bk_selection after = {.anchor = lines_reversed_spot(original.anchor, first, last),
-            .place = lines_reversed_spot(original.place, first, last)};
-        if (bk_selection_is_empty(&original)) after.anchor = after.place;
-        bk_cursors_next_add(&editor->cursors, bk_cursor_of(after));
+        if (!lines_reverse_group(editor, moves, first, last)) break;
+        for (; at < end; at += 1) {
+            const bk_selection original = lines_cursor(editor, order[at]);
+            bk_selection after = {.anchor = lines_reversed_spot(original.anchor, first, last),
+                .place = lines_reversed_spot(original.place, first, last)};
+            if (bk_selection_is_empty(&original)) after.anchor = after.place;
+            cursors->next[order[at]] = bk_cursor_of(after);
+        }
     }
     return bk_lines_edits_end(editor, false);
 }
@@ -1110,7 +1156,8 @@ static bk_done lines_delete_lines(bk_editor *editor, const bk_moves *moves) {
     for (uint32_t at = 1; at < count; at += 1) {
         const lines_deleting next = lines_deleting_of(editor, moves, order[at]);
         if (group.last + 1U >= next.first) {
-            group.last = next.last;
+            // One inside of another ends before it, and Monaco takes that end.
+            if (next.last > group.last) group.last = next.last;
             continue;
         }
         lines_delete_group(editor, moves, group, &deleted);
@@ -1224,6 +1271,33 @@ static void lines_edge_cursor(bk_editor *editor, bk_spot spot, bool is_primary, 
         &editor->cursors, bk_cursor_of((bk_selection){.anchor = spot, .place = spot}));
 }
 
+// What the ranges before took out: so many lines, and where the text after the last one of them, in
+// `line` from `units`, is now.
+typedef struct lines_gone {
+    uint32_t lines;
+    uint32_t line;
+    uint32_t units;
+    bk_spot place; // In units of UTF-16.
+} lines_gone;
+
+// Where a range starts in the text after, in units of UTF-16, and then it goes too. Monaco counts
+// only the lines, and only to the left and for a range that ends where its line starts.
+static bk_spot lines_edge_after(const bk_moves *moves, bk_selection range, lines_gone *gone) {
+    const bk_spot first = bk_selection_first(&range);
+    const bk_spot last = bk_selection_last(&range);
+    BK_ASSERT(gone->lines <= first.line.at);
+    bk_spot spot = lines_spot(first.line.at - gone->lines, bk_moves_units(moves, first));
+    if (first.line.at == gone->line) {
+        BK_ASSERT(spot.column >= gone->units);
+        spot.column = gone->place.column + spot.column - gone->units;
+    }
+    gone->lines += last.line.at - first.line.at;
+    gone->line = last.line.at;
+    gone->units = bk_moves_units(moves, last);
+    gone->place = spot;
+    return spot;
+}
+
 // `AbstractDeleteAllToBoundaryAction`: the ranges to the edges, in order and merged where they
 // meet, go; each cursor goes to the start of its range, the one of the primary cursor first.
 static bk_done lines_delete_to_edge(bk_editor *editor, const bk_moves *moves, bool is_right) {
@@ -1235,7 +1309,7 @@ static bk_done lines_delete_to_edge(bk_editor *editor, const bk_moves *moves, bo
     // The primary cursor goes first, so it waits in the first place of the new cursors.
     bk_cursors_next_add(&editor->cursors, editor->cursors.cursors[0]);
     bk_spot primary = {.line = {UINT32_MAX}, .column = 0};
-    uint32_t deleted = 0;
+    lines_gone gone = {.lines = 0, .line = UINT32_MAX};
     bk_selection range = lines_to_edge(moves, lines_cursor(editor, order[0]), is_right);
     for (uint32_t at = 1; at <= count; at += 1) {
         if (at < count) {
@@ -1246,12 +1320,7 @@ static bk_done lines_delete_to_edge(bk_editor *editor, const bk_moves *moves, bo
                 continue;
             }
         }
-        const bk_spot first = bk_selection_first(&range);
-        const bk_spot last = bk_selection_last(&range);
-        // In units of UTF-16: the line may be another one after the edits.
-        bk_spot spot = lines_spot(first.line.at, bk_moves_units(moves, first));
-        if (!is_right && last.column == 0 && deleted > 0) spot.line.at -= deleted;
-        if (!is_right) deleted += last.line.at - first.line.at;
+        const bk_spot spot = lines_edge_after(moves, range, &gone);
         lines_edge_cursor(editor, spot, lines_meet(range, primary_before), &primary);
         lines_add(editor, moves, range, NULL, 0);
         if (at < count) range = lines_to_edge(moves, lines_cursor(editor, order[at]), is_right);
@@ -1271,10 +1340,21 @@ static bk_done lines_delete_to_edge(bk_editor *editor, const bk_moves *moves, bo
 
 // Joining lines ----------------------------------------------------------------------------------
 
+// The last line that a group joins, as `JoinLinesAction` has it.
+static uint32_t lines_join_last(const bk_moves *moves, bk_selection group) {
+    const bk_spot first = bk_selection_first(&group);
+    const bk_spot last = bk_selection_last(&group);
+    BK_ASSERT(first.line.at <= last.line.at);
+    BK_ASSERT(last.line.at < lines_count(moves));
+    if (first.line.at != last.line.at) return last.line.at;
+    return first.line.at + 1U < lines_count(moves) ? first.line.at + 1U : first.line.at;
+}
+
 // `selections.reduce` of `JoinLinesAction`: selections that touch the same lines join, and an
 // empty one on the line where the next one starts gives way to it. Answers how many are left, in
 // `editor->cursor_order` past the cursors, and moves the primary one along.
-static uint32_t lines_join_groups(bk_editor *editor, bk_selection *primary, bk_selection *groups) {
+static uint32_t lines_join_groups(
+    bk_editor *editor, const bk_moves *moves, bk_selection *primary, bk_selection *groups) {
     const uint32_t count = editor->cursors.count;
     BK_ASSERT(count > 0);
     const uint32_t *order = bk_lines_cursors_in_order(editor);
@@ -1292,13 +1372,18 @@ static uint32_t lines_join_groups(bk_editor *editor, bk_selection *primary, bk_s
             previous = current;
             continue;
         }
-        const uint32_t gap = is_empty ? previous_last.line.at + 1U : previous_last.line.at;
-        if (current_first > gap) {
+        // One on a single line joins the next one. Monaco forgets it here for one with text, and
+        // throws when both write that line.
+        if (current_first > lines_join_last(moves, previous)) {
             groups[left++] = previous;
             previous = current;
             continue;
         }
-        previous = lines_range(bk_selection_first(&previous), bk_selection_last(&current));
+        // One inside of another ends before it, and Monaco takes that end.
+        const bk_spot current_last = bk_selection_last(&current);
+        const bool is_inside = bk_spot_compare(current_last, previous_last) < 0;
+        previous = lines_range(
+            bk_selection_first(&previous), is_inside ? previous_last : current_last);
     }
     groups[left++] = previous;
     BK_ASSERT(left <= count);
@@ -1363,16 +1448,6 @@ static uint32_t lines_text_units(const uint8_t *text, uint32_t bytes) {
     return units;
 }
 
-// The last line that a group joins, as `JoinLinesAction` has it.
-static uint32_t lines_join_last(const bk_moves *moves, bk_selection group) {
-    const bk_spot first = bk_selection_first(&group);
-    const bk_spot last = bk_selection_last(&group);
-    BK_ASSERT(first.line.at <= last.line.at);
-    BK_ASSERT(last.line.at < lines_count(moves));
-    if (first.line.at != last.line.at) return last.line.at;
-    return first.line.at + 1U < lines_count(moves) ? first.line.at + 1U : first.line.at;
-}
-
 // One group of `JoinLinesAction`: its lines become one. Answers its selection after, in units of
 // UTF-16 that may be outside of the line: with blanks that go away, its end may be before its
 // start.
@@ -1418,7 +1493,7 @@ static bk_done lines_join(bk_editor *editor, const bk_moves *moves) {
     bk_selection primary = lines_cursor(editor, 0);
     bk_cursors *cursors = &editor->cursors;
     bk_lines_edits_start(editor);
-    const uint32_t count = lines_join_groups(editor, &primary, editor->join_groups);
+    const uint32_t count = lines_join_groups(editor, moves, &primary, editor->join_groups);
     BK_ASSERT(count > 0);
     BK_ASSERT(count <= cursors->count_max);
     bk_selection primary_units = primary;

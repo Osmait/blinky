@@ -847,7 +847,9 @@ blk_result blk_editor_new_block_indent(blk_editor *editor, uint64_t place, uint3
     uint32_t indent_size, uint32_t flags, blk_block_indent *indent);
 
 // A part of what the selections copy. An empty one copies its line, once for all the ones there,
-// with a line break after it that is not in the range, as the last line of a text has none.
+// with a line break after it that is not in the range, as the last line of a text has none. If
+// another one has some text of that line, the empty one copies nothing, and BLK_DO_CUT leaves the
+// rest there.
 typedef struct blk_copied {
     uint64_t start;
     uint64_t end;

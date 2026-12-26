@@ -1,11 +1,15 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "edit/editor.h"
+#include "edit/spots.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/end_of_line.h"
 #include "text/reader.h"
@@ -382,12 +386,242 @@ static void letters_and_edges(void) {
     world_close(&wide);
 }
 
+// Several selections -----------------------------------------------------------------------------
+
+typedef struct many_case {
+    const char *text;
+    const char *expected;
+    bk_do_kind kind;
+    uint32_t count;
+    uint32_t after_count;
+    uint32_t before[3][2]; // Bytes, the anchor and the place.
+    uint32_t after[3][2];
+    bool keeps_overlaps;
+} many_case;
+
+#define UNIQUE "x\na\na\ny\nb\nb\nz"
+#define FOUR "ab\ncd\nef\ngh"
+#define FIVE "a\nb\nc\nd\ne"
+
+// In all of them but the ones of one selection, Monaco leaves other cursors, other lines, or
+// throws.
+static const many_case many_cases[] = {
+    // What is deleted moves only what is after it, in any order of the cursors (#463).
+    {UNIQUE, "x\na\ny\nb\nz", BK_DO_DELETE_DUPLICATES, 2, 2, {{2, 5}, {8, 11}}, {{2, 3}, {6, 7}},
+        false},
+    {UNIQUE, "x\na\ny\nb\nz", BK_DO_DELETE_DUPLICATES, 2, 2, {{8, 11}, {2, 5}}, {{6, 7}, {2, 3}},
+        false},
+    // Two that share a line are one.
+    {"a\na\nb\nb", "a\nb", BK_DO_DELETE_DUPLICATES, 2, 1, {{0, 2}, {3, 7}}, {{0, 3}}, false},
+    {"ab\ncd", "ab\ncd", BK_DO_DELETE_DUPLICATES, 2, 1, {{1, 1}, {2, 2}}, {{0, 2}}, false},
+    // Turned around, their ends cross in the line that they share.
+    {"ab\ncd\nef", "ef\ncd\nab", BK_DO_REVERSE_LINES, 2, 1, {{0, 4}, {5, 8}}, {{6, 2}}, false},
+    {"ab\ncd", "ab\ncd", BK_DO_REVERSE_LINES, 2, 2, {{1, 1}, {2, 2}}, {{1, 1}, {2, 2}}, false},
+    // Each cursor goes to where its own text was (#471).
+    {FOUR, "abcd\ne\ngh", BK_DO_DELETE_ALL_RIGHT, 2, 2, {{2, 2}, {7, 7}}, {{2, 2}, {6, 6}}, false},
+    {FOUR, "abcd\ne\ngh", BK_DO_DELETE_ALL_RIGHT, 2, 2, {{7, 7}, {2, 2}}, {{6, 6}, {2, 2}}, false},
+    {FOUR, "abcd\nf\ngh", BK_DO_DELETE_ALL_LEFT, 2, 2, {{3, 3}, {7, 7}}, {{2, 2}, {5, 5}}, false},
+    {"abcde", "bce", BK_DO_DELETE_ALL_RIGHT, 2, 2, {{0, 1}, {3, 4}}, {{0, 0}, {2, 2}}, false},
+    {"ab\ncdef", "abde", BK_DO_DELETE_ALL_RIGHT, 3, 2, {{2, 2}, {3, 4}, {6, 6}}, {{2, 2}, {4, 4}},
+        false},
+    // One inside of another adds nothing (#472).
+    {FIVE, "e", BK_DO_DELETE_LINES, 2, 1, {{0, 7}, {2, 3}}, {{1, 1}}, true},
+    {FIVE, "e", BK_DO_DELETE_LINES, 2, 1, {{2, 3}, {7, 0}}, {{0, 0}}, true},
+    {FIVE, "a b c d\ne", BK_DO_JOIN_LINES, 2, 1, {{0, 7}, {2, 3}}, {{0, 7}}, true},
+    {FIVE, "a b c d\ne", BK_DO_JOIN_LINES, 2, 1, {{2, 3}, {0, 7}}, {{0, 7}}, true},
+    // One inside of its line joins the next one, so it shares it with who is there (#476).
+    {FOUR, "ab cd\nef\ngh", BK_DO_JOIN_LINES, 2, 1, {{0, 1}, {4, 4}}, {{0, 4}}, false},
+    {FOUR, "ab cd\nef\ngh", BK_DO_JOIN_LINES, 2, 1, {{0, 1}, {3, 4}}, {{0, 4}}, false},
+    {FOUR, "ab cd\nef\ngh", BK_DO_JOIN_LINES, 2, 1, {{4, 4}, {1, 0}}, {{0, 4}}, false},
+    {FOUR, "ab cd\nef gh", BK_DO_JOIN_LINES, 2, 2, {{0, 1}, {7, 7}}, {{0, 1}, {8, 8}}, false},
+};
+
+static bk_selection many_selection(const bk_reader *reader, const uint32_t bytes[2]) {
+    return (bk_selection){
+        .anchor = bk_spot_at(reader, bytes[0]), .place = bk_spot_at(reader, bytes[1])};
+}
+
+static void many_run(const many_case *one) {
+    world wide;
+    world_open(&wide, one->text, SORT_LINES_MAX, NULL);
+    wide.editor.settings.is_merging_overlaps = !one->keeps_overlaps;
+    bk_reader reader = bk_document_reader(wide.document);
+    bk_selection before[3];
+    for (uint32_t at = 0; at < one->count; at += 1) {
+        before[at] = many_selection(&reader, one->before[at]);
+    }
+    (void)bk_editor_select(&wide.editor, before, one->count);
+    const bool is_same = strcmp(one->text, one->expected) == 0;
+    const bk_result result = bk_editor_do(&wide.editor, &(bk_do){.kind = one->kind}).result;
+    TEST_CHECK(result == BK_OK || (is_same && result == BK_NOTHING_TO_DO));
+    world_check(&wide, one->expected);
+    reader = bk_document_reader(wide.document);
+    TEST_CHECK(wide.editor.cursors.count == one->after_count);
+    for (uint32_t at = 0; at < one->after_count; at += 1) {
+        const bk_selection after = many_selection(&reader, one->after[at]);
+        const bk_selection got = bk_cursor_selection(&wide.editor.cursors.cursors[at]);
+        TEST_CHECK(bk_spot_is_same(got.anchor, after.anchor));
+        TEST_CHECK(bk_spot_is_same(got.place, after.place));
+    }
+    if (!is_same) {
+        TEST_CHECK(bk_editor_do(&wide.editor, &(bk_do){.kind = BK_DO_UNDO}).result == BK_OK);
+        world_check(&wide, one->text);
+    }
+    world_close(&wide);
+}
+
+static void several_selections_change_their_own_lines(void) {
+    for (uint32_t at = 0; at < sizeof(many_cases) / sizeof(many_cases[0]); at += 1) {
+        many_run(&many_cases[at]);
+    }
+}
+
+// The model of the edges: what each selection takes goes, one byte at a time, and each cursor is
+// where what is left of the text before its range ends.
+static void edge_range(
+    const char *text, const uint32_t place[2], bool is_right, uint32_t range[2]) {
+    const uint32_t size = (uint32_t)strlen(text);
+    range[0] = place[0];
+    range[1] = place[1];
+    const bool is_empty = place[0] == place[1];
+    if (is_right && is_empty) {
+        while (range[1] < size && text[range[1]] != '\n') range[1] += 1U;
+        if (range[1] == place[1] && range[1] < size) range[1] += 1U;
+    }
+    if (!is_right) {
+        while (range[0] > 0 && text[range[0] - 1U] != '\n') range[0] -= 1U;
+        if (is_empty && range[0] == place[0] && range[0] > 0) range[0] -= 1U;
+    }
+}
+
+typedef struct many_random {
+    char text[TEXT_MAX];
+    uint32_t places[4][2];
+    uint32_t count;
+} many_random;
+
+static many_random many_make(test_random *random) {
+    many_random made = {.count = 0};
+    const uint32_t size = test_random_next(random) % 16U;
+    for (uint32_t at = 0; at < size; at += 1U) {
+        made.text[at] = test_random_next(random) % 3U == 0
+                            ? '\n'
+                            : (char)('a' + (test_random_next(random) % 2U));
+    }
+    uint32_t at = test_random_next(random) % 3U;
+    while (made.count == 0 || (at <= size && made.count < 4U)) {
+        if (at > size) at = size;
+        uint32_t end = at;
+        if (test_random_next(random) % 2U == 0) end += 1U + (test_random_next(random) % 5U);
+        if (end > size) end = size;
+        made.places[made.count][0] = at;
+        made.places[made.count][1] = end;
+        made.count += 1U;
+        at = end + 1U + (test_random_next(random) % 4U);
+    }
+    return made;
+}
+
+// Runs it with the selections turned, and copies the text and the cursors, in the order of the
+// text.
+static uint32_t many_do(
+    many_random *made, uint32_t turn, bk_do_kind kind, char *after, uint32_t places[4][2]) {
+    world wide;
+    world_open(&wide, made->text, SORT_LINES_MAX * 2U, NULL);
+    bk_reader reader = bk_document_reader(wide.document);
+    bk_selection before[4];
+    for (uint32_t at = 0; at < made->count; at += 1U) {
+        before[at] = many_selection(&reader, made->places[(at + turn) % made->count]);
+    }
+    (void)bk_editor_select(&wide.editor, before, made->count);
+    const bk_result result = bk_editor_do(&wide.editor, &(bk_do){.kind = kind}).result;
+    // The selections are right, so nothing says that they are not.
+    TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
+    reader = bk_document_reader(wide.document);
+    const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    (void)bk_reader_copy(&reader, (bk_byte){0}, (uint8_t *)after, size);
+    after[size] = '\0';
+    bk_cursors *cursors = &wide.editor.cursors;
+    bk_cursors_order(cursors);
+    for (uint32_t at = 0; at < cursors->count; at += 1U) {
+        const bk_selection one = bk_cursor_selection(&cursors->cursors[cursors->order[at]]);
+        places[at][0] = (uint32_t)bk_spot_byte(&reader, bk_selection_first(&one));
+        places[at][1] = (uint32_t)bk_spot_byte(&reader, bk_selection_last(&one));
+    }
+    const uint32_t count = cursors->count;
+    world_close(&wide);
+    return count;
+}
+
+static void edges_check(
+    many_random *made, bool is_right, const char *after, uint32_t count, uint32_t places[4][2]) {
+    bool goes[TEXT_MAX] = {false};
+    uint32_t starts[4];
+    for (uint32_t index = 0; index < made->count; index += 1U) {
+        uint32_t range[2];
+        edge_range(made->text, made->places[index], is_right, range);
+        starts[index] = range[0];
+        for (uint32_t at = range[0]; at < range[1]; at += 1U) goes[at] = true;
+    }
+    char left[TEXT_MAX] = {0};
+    uint32_t size = 0;
+    uint32_t found = 0;
+    for (uint32_t at = 0; at <= strlen(made->text); at += 1U) {
+        for (uint32_t index = 0; index < made->count; index += 1U) {
+            if (starts[index] != at) continue;
+            if (found > 0 && places[found - 1U][0] == size) continue; // They are one now.
+            TEST_CHECK(found < count);
+            TEST_CHECK(places[found][0] == size);
+            TEST_CHECK(places[found][1] == size);
+            found += 1U;
+        }
+        if (made->text[at] != '\0' && !goes[at]) left[size++] = made->text[at];
+    }
+    TEST_CHECK(found == count);
+    TEST_CHECK(strcmp(left, after) == 0);
+}
+
+// The order of the selections says only which one is the primary one.
+static void any_order_of_the_selections_does_the_same(void) {
+    static const bk_do_kind of_lines[] = {BK_DO_DELETE_DUPLICATES, BK_DO_REVERSE_LINES,
+        BK_DO_DELETE_LINES, BK_DO_JOIN_LINES, BK_DO_DELETE_ALL_LEFT, BK_DO_DELETE_ALL_RIGHT};
+    test_random random = {.state = 463};
+    for (uint32_t round = 0; round < 12000U; round += 1U) {
+        many_random made = many_make(&random);
+        const bk_do_kind kind = of_lines[round % (sizeof(of_lines) / sizeof(of_lines[0]))];
+        char first[TEXT_MAX];
+        uint32_t first_places[4][2];
+        const uint32_t count = many_do(&made, 0, kind, first, first_places);
+        const bool is_right = kind == BK_DO_DELETE_ALL_RIGHT;
+        if (is_right || kind == BK_DO_DELETE_ALL_LEFT) {
+            edges_check(&made, is_right, first, count, first_places);
+        }
+        const uint32_t turn = test_random_next(&random) % made.count;
+        char second[TEXT_MAX];
+        uint32_t second_places[4][2];
+        const uint32_t second_count = many_do(&made, turn, kind, second, second_places);
+        TEST_CHECK(strcmp(first, second) == 0);
+        // Of the cursors in one line that goes, the first one says the column, as in Monaco.
+        if (kind == BK_DO_DELETE_LINES) continue;
+        // One in the last line, if it is empty, has nothing to join. It stays only if it is the
+        // primary one, as in Monaco.
+        const size_t size = strlen(made.text);
+        const bool is_at_end = made.places[made.count - 1U][0] == size;
+        const bool is_blank = size == 0 || made.text[size - 1U] == '\n';
+        if (kind == BK_DO_JOIN_LINES && is_at_end && is_blank) continue;
+        TEST_CHECK(second_count == count);
+        TEST_CHECK(memcmp(first_places, second_places, count * sizeof(first_places[0])) == 0);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(actions_do_what_the_model_says),
         TEST_CASE(sorting_has_a_compare_and_a_limit),
         TEST_CASE(one_selection_is_sorted_once),
         TEST_CASE(letters_and_edges),
+        TEST_CASE(several_selections_change_their_own_lines),
+        TEST_CASE(any_order_of_the_selections_does_the_same),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

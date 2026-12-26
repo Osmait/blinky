@@ -4,6 +4,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Different from Monaco**: with several selections, Remove Duplicate Lines and Delete All Left or Right leave each cursor in
+  its own text, and not in lines that nobody chose. Join Lines, Remove Duplicate Lines and Reverse Lines work when two selections
+  share a line: it was `BLK_INVALID`. A selection inside of another one no longer makes Delete Lines and Join Lines take less.
+- **Different from Monaco**: `blk_editor_copied` says what `BLK_DO_CUT` takes out. An empty selection in a line where another one
+  has some text copies and cuts nothing. Before, some text was copied and stayed in the document.
 - **Faster**: a macro, `:normal`, `iab<Esc>` or anything else that changes the document twice without a frame between them made
   all the lines be coloured again, and the screen had no colours meanwhile. Now the colours follow every change, whoever makes
   it, so an app that changes the document by itself does not have to call `blk_document_colours_run` after each one. They are
