@@ -1050,6 +1050,32 @@ static void each_alternative_has_its_own_cut(void) {
     CHECK_ROWS(rows);
 }
 
+/// The one before may end in a cut, and then the next one starts right there.
+static void a_match_after_a_cut_is_seen(void) {
+    static const commands_row rows[] = {
+        {"a,,,b,c", ":s/,\\zs/ /g<CR>", "a, , , b, c", 0, "4 substitutions on 1 line"},
+        {"a,,,b,c", ":s/,\\zs//gn<CR>", "a,,,b,c", 0, "4 matches on 1 line"},
+        {"a,,,b,c", ":%s/,\\zs/ /gc<CR>yyyy", "a, , , b, c", ANYWHERE, NULL},
+        {"a,,,b,c", ":%s/,\\zs/ /gc<CR>nyny", "a,, ,b, c", ANYWHERE, NULL},
+        {"a,,,b,c", ":%s/,\\zs/ /gc<CR>a", "a, , , b, c", 0, NULL},
+        {"1234", ":s/\\d\\zs/ /g<CR>", "1 2 3 4 ", 0, ""},
+        {"aab", ":s/a\\zs/-/g<CR>", "a-a-b", 0, ""},
+        {"xaab\nyaa", ":g/a/s/a\\zs/-/g<CR>", "xa-a-b\nya-a-", 7, ""},
+        {"abab", ":s/\\(a\\|b\\)\\zs/-/g<CR>", "a-b-a-b-", 0, ""},
+        {"a,,\n,b", ":%s/,\\zs\\|b/-/g<CR>", "a,-,-\n,--", 6, ""},
+        {"aab\naa", ":%s/a\\zs\\n\\=/-/g<CR>", "a-a-b\na-a-", 6, ""},
+        {"aaa", ":s/a\\zs/-/<CR>", "a-aa", 0, ""},
+        // One that is empty in all of it is not found again in its place.
+        {"aabb", ":s/x*/-/g<CR>", "-a-a-b-b", 0, "4 substitutions on 1 line"},
+        {"aabb", ":s/a*/-/g<CR>", "-b-b", 0, ""},
+        {"aabaa", ":s/a*\\zs/-/g<CR>", "aa-baa-", 0, ""},
+        {"aXbXX", ":s/X*\\zs/-/g<CR>", "-aX-bXX-", 0, ""},
+        {"aab", ":s/\\zea/-/g<CR>", "-a-ab", 0, ""},
+        {"aabb\n\nab", ":%s/x*/-/g<CR>", "-a-a-b-b\n-\n-a-b", 11, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 /// For 'smartcase', also if it has an end of line in it.
 /// A backslash in `[]` is a letter if what follows it is not a digit of its base.
 static void a_class_with_a_backslash_and_no_number(void) {
@@ -1662,7 +1688,7 @@ int main(void) {
         TEST_CASE(the_end_of_the_text_stays), TEST_CASE(the_empty_line_at_the_end_may_be_named),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
-        TEST_CASE(a_class_with_a_backslash_and_no_number),
+        TEST_CASE(a_match_after_a_cut_is_seen), TEST_CASE(a_class_with_a_backslash_and_no_number),
         TEST_CASE(quotes_again_after_a_letter_of_two_bytes),
         TEST_CASE(a_cut_that_is_only_looked_at_cuts_nothing),
         TEST_CASE(a_global_goes_with_edits_among_its_lines), TEST_CASE(a_class_is_not_a_capital),

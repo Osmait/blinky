@@ -267,7 +267,12 @@ static void substitute_after(
         return;
     }
     if (match->start == match->end) {
-        walk->from = match->start < size ? bk_vim_match_step(window, match->start) : size + 1U;
+        // With a `\zs` only what counts of it is empty, and the next one may start right there. One
+        // that is empty again is not another one.
+        const bool has_cut = window->vim->search.compiled_groups.starts != 0;
+        const uint32_t next = match->end == size ? size + 1U : match->end;
+        walk->from = has_cut || next > size ? next : bk_vim_match_step(window, match->end);
+        if (has_cut) walk->end = match->end;
         return;
     }
     walk->from = match->end;

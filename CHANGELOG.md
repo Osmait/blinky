@@ -147,6 +147,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   once for each line that was left.
 - Vim: a text that got shorter from another window or from the app, while `:s///gc` asked about a match and had already
   changed one, ended the app if the range did not start in the first line.
+- Vim: `:s/,\zs/ /g` left out a match that started where the one before ended, so `a,,,b` got two blanks and not three. The
+  count of `:s///gn` was wrong too, and `c` did not ask about those places.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each
