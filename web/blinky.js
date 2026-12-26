@@ -126,6 +126,8 @@ class Blinky {
         this.#shared = shared;
         // The looks that a page names, by number. The first ones are of the layer.
         shared.looks = [...LOOKS];
+        shared.lookNumbers = new Map(
+            LOOKS.map((name, look) => [name, look]).filter(([name]) => name !== ""));
     }
 
     // The numbers of `blinky.h`, by their names there.
@@ -181,9 +183,13 @@ function languageOf({ memory }, name) {
 }
 
 // A name of the page for how something is painted, as a number of the core.
-function lookOf({ looks }, name) {
-    const known = looks.indexOf(name);
-    return known > 0 ? known : looks.push(name) - 1;
+function lookOf({ looks, lookNumbers }, name) {
+    let look = lookNumbers.get(name);
+    if (look === undefined) {
+        look = looks.push(name) - 1;
+        lookNumbers.set(name, look);
+    }
+    return look;
 }
 
 // A text that is read: the one of a document as it is now, or a snapshot.
@@ -511,15 +517,17 @@ class BlinkyEditor {
 
     // Settings ------------------------------------------------------------------------------------
 
-    // Changes the ones that are given, and says all of them. If one is wrong, none changes.
+    // Changes the ones that are given, and says all of them, as they are given. If one is wrong,
+    // none changes.
     settings(options = {}) {
         const { memory } = this.#shared;
         const here = this.#here;
         const struct = "blk_editor_settings";
         const at = memory.exports.web_editor_settings(here);
-        memory.options(struct, at, options, { flags: "BLK_SETTING_", named: EDITOR_NAMED });
+        const names = { flags: "BLK_SETTING_", named: EDITOR_NAMED };
+        memory.options(struct, at, options, names);
         memory.must(memory.exports.web_editor_settings_set(here), "the settings");
-        return memory.read(struct, at);
+        return memory.optionsOf(struct, at, names);
     }
 
     // The same with the ones of the view. `width`, `height` and the widths are pixels. `measure`
@@ -546,13 +554,13 @@ class BlinkyEditor {
             throw new BlinkyError("`measuresLetters` needs `measure`", "invalid");
         }
         if (measure !== undefined) rest.measuresLetters ??= measure !== null;
+        const names = { flags: "BLK_VIEW_", named: VIEW_NAMED };
         const set = () => memory.exports.web_editor_look_set(here, isOtherFont ? 1 : 0);
         if (isOtherFont) this.#rows.clear();
         this.#measure = now; // It may be asked for a width while they are set.
         this.#letterWidth = letterWidth;
         try {
-            memory.options(struct, at, { ...rest, units: UNITS },
-                { flags: "BLK_VIEW_", named: VIEW_NAMED });
+            memory.options(struct, at, { ...rest, units: UNITS }, names);
             memory.must(set(), "the settings of the view");
         } catch (error) {
             this.#measure = before.measure;
@@ -561,7 +569,12 @@ class BlinkyEditor {
             set(); // Nor the widths of the letters.
             throw error;
         }
-        return memory.read(struct, at);
+        const { units, ...found } = memory.optionsOf(struct, at, names);
+        for (const [name, field] of Object.entries(VIEW_WIDTHS)) {
+            found[name] = found[field] / units;
+            delete found[field];
+        }
+        return found;
     }
 
     // The core asks for the widths while it works, so `measure` calls nothing of here. If it throws,

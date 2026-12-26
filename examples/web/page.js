@@ -258,8 +258,12 @@ function changed() {
 
 let resting = 0;
 function rest() {
-    const isDone = editor.rest(6);
-    while (waiting.length > 0 && !didWait(waiting[0], isDone)) waiting.shift();
+    let isDone = editor.rest(6);
+    // What is done now may leave more to do, and then the next one may have to wait for it.
+    while (waiting.length > 0 && !didWait(waiting[0], isDone)) {
+        waiting.shift();
+        isDone = false;
+    }
     if (!isWaiting) requestAnimationFrame(paint);
     isWaiting = true;
     if (!isDone) resting = setTimeout(rest);

@@ -28,7 +28,8 @@ export interface Blinky {
     memory(): { used: number; total: number };
     /** By its name, and then by its first line. */
     languageOf(path: string, firstLine?: string): string | null;
-    open(text?: string | Uint8Array, options?: DocumentOptions): BlinkyDocument;
+    /** A string, or the bytes of a file in UTF-8. */
+    open(text?: string | Uint8Array | ArrayBuffer, options?: DocumentOptions): BlinkyDocument;
 }
 
 export interface DocumentOptions {
@@ -416,9 +417,10 @@ export interface Frame {
 
 export interface BlinkyEditor {
     readonly document: BlinkyDocument;
-    /** Changes some, and says all of them. If one is wrong it throws, and none changes. */
-    settings(options?: EditorSettings): Record<string, unknown>;
-    viewSettings(options?: ViewOptions): Record<string, unknown>;
+    /** Changes some, and says all of them as they are given, so they are good for another editor.
+     * If one is wrong it throws, and none changes. */
+    settings(options?: EditorSettings): Required<EditorSettings>;
+    viewSettings(options?: ViewOptions): Required<Omit<ViewOptions, "measure">>;
     focus(hasFocus?: boolean): void;
     run(name: CommandName, options?: CommandOptions): Result;
     /** As the keyboard: a bracket closes, and Enter indents. */

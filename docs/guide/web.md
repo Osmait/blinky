@@ -175,6 +175,8 @@ console.log(file.lineText(0));
 ## Marks, snapshots and saving
 
 A mark follows its text ([Marks and decorations](marks.md)), and `look` is any name, which comes back in the frames. A
+name stays in the module for good, some tens of bytes, so give a name to each kind of mark, or to each problem of a file,
+and not a new one each time that the same marks are made again. A
 snapshot is the text as it was. `file` gives the bytes to save, with the line breaks and the mark that the text had. A
 snapshot gives them too, as they were then, so save one if saving takes some time. If `wasReplaced` is true the text was not
 UTF-8, and what could not be read is a `U+FFFD` now: tell it before somebody saves it.

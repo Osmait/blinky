@@ -20,6 +20,14 @@ export class BlinkyError extends Error {
     }
 }
 
+// The bytes in UTF-8 of what a page gives as a text. Half of a pair of UTF-16 becomes U+FFFD.
+function bytesOf(text) {
+    if (typeof text === "string") return encoder.encode(text);
+    if (text instanceof ArrayBuffer) return new Uint8Array(text);
+    if (ArrayBuffer.isView(text) && text.BYTES_PER_ELEMENT === 1) return text;
+    throw new BlinkyError("a text is a string or its bytes in UTF-8", "invalid");
+}
+
 const SIZES = { u8: 1, u16: 2, u32: 4, i32: 4, u64: 8, pointer: 4, function: 4 };
 
 // `WORD_LEFT` is `wordLeft`, and `word_left` too.
@@ -110,9 +118,9 @@ export class Memory {
     }
 
     // Copies some texts one after another, each one a string or its bytes in UTF-8, and says where
-    // each one is while `use` runs. Half of a pair of UTF-16 becomes U+FFFD.
+    // each one is while `use` runs.
     texts(texts, use) {
-        const parts = texts.map((text) => (typeof text === "string" ? encoder.encode(text) : text));
+        const parts = texts.map(bytesOf);
         const total = parts.reduce((sum, part) => sum + part.length, 0);
         const copy = (at) => {
             let next = at;
@@ -300,6 +308,32 @@ export class Memory {
                 throw new BlinkyError(`there is no option "${name}"`, "invalid");
             }
         }
+    }
+
+    // The way back: the options of a struct as `options` takes them. What a page cannot give, such
+    // as a pointer, is left out.
+    optionsOf(struct, at, { flags, named }) {
+        const found = {};
+        const bits = this.field(struct, at, "flags");
+        for (const [name, bit] of this.names(flags)) found[name] = (bits & bit) !== 0;
+        for (const [name, field] of this.#structs.get(struct).list) {
+            if (field.type !== "u32" || ["size", "flags", "reserved"].includes(name)) continue;
+            const value = this.#field(this.data, at, field);
+            found[name] = name in named ? this.#nameOf(named[name], value, named) : value;
+        }
+        return found;
+    }
+
+    // `BLK_WRAP_INDENT_NONE` starts with `BLK_WRAP_` too, but it is a choice of `BLK_WRAP_INDENT_`.
+    #nameOf(start, value, named) {
+        const others = Object.values(named)
+            .filter((other) => other !== start && other.startsWith(start));
+        for (const [name, one] of Object.entries(this.constants)) {
+            if (one !== value || !name.startsWith(start)) continue;
+            if (others.some((other) => name.startsWith(other))) continue;
+            return camel(name.slice(start.length));
+        }
+        return value;
     }
 
     // Results -------------------------------------------------------------------------------------

@@ -76,6 +76,11 @@ Versions 0.x may break the API. Each one says how to move to it.
   letter, as it did if it ends there.
 - Web: an editor that does not open leaves the tab size of the others as it was, and a wrong option of `viewSettings` leaves
   `letterWidth` as it was.
+- **Breaks the API** of the package for the web: `settings()` and `viewSettings()` give the options as `setSettings` and
+  `setViewSettings` take them. They gave the fields of the C struct, such as `flags`, `units` and `narrow`. To move: read
+  `letterWidth` for `narrow`, and the name of each option for its bit of `flags`.
+- Web: `open` and every other text take an `ArrayBuffer` too, and what is not a text is `invalid`. Both stopped the module.
+- Web: marks with a `look` of their own cost the same each, however many names there are. The names stay until the module goes.
 - A double click beside a quote of a comment, or of a text without colours, selects a word. Monaco selects up to the last
   quote of the line or of the comment.
 - Completion: when the one to put instead of another did not fit, after an undo of the person, the next one could stop the app.

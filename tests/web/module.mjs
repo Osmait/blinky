@@ -375,10 +375,51 @@ test("wrapped rows in two directions", () => {
 test("a size that is not said is the usual one", () => {
     const document = blinky.open("a");
     const editor = document.editor({ width: undefined, letterWidth: undefined });
-    const { width, narrow } = editor.viewSettings();
-    assert.deepEqual([width, narrow], [800, 8 * 1024]);
+    const { width, letterWidth } = editor.viewSettings();
+    assert.deepEqual([width, letterWidth], [800, 8]);
     editor.close();
     document.close();
+});
+
+// The names of an interface of the types, but the ones that `without` has.
+function optionsOf(name, without = []) {
+    const types = fs.readFileSync(path.join(folder, "blinky.d.ts"), "utf8");
+    const [, inside] = new RegExp(`export interface ${name} {([^]*?)\\n}`).exec(types);
+    return [...inside.matchAll(/^ {4}(\w+)\?:/gm)].map(([, one]) => one)
+        .filter((one) => !without.includes(one)).toSorted();
+}
+
+test("the settings come back as they are given", () => {
+    withEditor("\ta\n", {}, (editor) => {
+        assert.deepEqual(Object.keys(editor.settings()).toSorted(), optionsOf("EditorSettings"));
+        assert.deepEqual(Object.keys(editor.viewSettings()).toSorted(),
+            optionsOf("ViewOptions", ["measure"]));
+        assert.equal(editor.settings().tabs, true);
+        for (const readOnly of [true, false, true]) {
+            assert.equal(editor.settings().readOnly, !readOnly);
+            assert.equal(editor.settings({ readOnly }).readOnly, readOnly);
+        }
+        const given = { autoIndent: "keep", closeQuotes: "beforeWhitespace", surround: "quotes",
+            deleteClosed: "never", multiPaste: "full", matchMode: "anyCase", tabSize: 3 };
+        const settings = editor.settings(given);
+        assert.deepEqual({ ...settings, ...given }, settings);
+        assert.deepEqual(editor.settings(settings), settings);
+        const look = { wrap: "column", wrapOverrideLast: "inherit", wrapIndent: "deep",
+            whitespace: "trailing", keepsWords: true, letterWidth: 7.5, wideWidth: 14,
+            controlWidth: 9.25 };
+        const view = editor.viewSettings(look);
+        assert.deepEqual({ ...view, ...look }, view);
+        assert.deepEqual(editor.viewSettings(view), view);
+        // Each choice is the one that was given, and not another one with the same number.
+        for (const wrap of ["off", "on", "column", "bounded"]) {
+            assert.equal(editor.viewSettings({ wrap }).wrap, wrap);
+        }
+    });
+    // The ones of an editor are good for another one.
+    withEditor("a", {}, (one) => withEditor("b", {}, (other) => {
+        one.settings({ readOnly: true, tabSize: 7 });
+        assert.deepEqual(other.settings(one.settings()), one.settings());
+    }));
 });
 
 test("a wrong setting changes nothing", () => {
@@ -585,6 +626,54 @@ test("marks and edits of the page", () => {
         assert.equal(document.markRemove(mark), true);
         assert.equal(document.markPlace(mark), null);
         assert.equal(document.edit([{ start: 2, end: 1 }]), "invalid");
+    });
+});
+
+test("many marks with a name of their own", () => {
+    const count = 20000;
+    const document = blinky.open("a\n".repeat(count), { marks: count });
+    const editor = document.editor(VIEW);
+    // Nobody looks at the names one by one: it would be some 200 million of them.
+    const { indexOf } = Array.prototype;
+    let looked = 0;
+    Array.prototype.indexOf = function (...values) {
+        looked += this.length;
+        return indexOf.apply(this, values);
+    };
+    try {
+        for (let line = 0; line < count; line += 1) {
+            document.mark({ look: `problem-${line}`, start: 2 * line, end: 2 * line + 1,
+                paint: ["text"] });
+        }
+    } finally {
+        Array.prototype.indexOf = indexOf;
+    }
+    assert.ok(looked < 100 * count, `${looked} names were looked at`);
+    assert.deepEqual(editor.frame().rows[3].content.pieces[0].looks, ["problem-3"]);
+    editor.close();
+    document.close();
+});
+
+test("a text is a string or bytes, and nothing else", () => {
+    withEditor("one", {}, (editor, document) => {
+        const file = new TextEncoder().encode("né");
+        for (const text of [file, file.buffer, new Uint8ClampedArray(file)]) {
+            const other = blinky.open(text);
+            assert.equal(other.text(), "né");
+            other.close();
+        }
+        const wrong = { code: "invalid", message: /string or its bytes/ };
+        for (const text of [5, null, true, {}, [97], new Uint16Array(2),
+            new DataView(file.buffer)]) {
+            assert.throws(() => blinky.open(text), wrong);
+            assert.throws(() => editor.type(text), wrong);
+            assert.throws(() => document.edit([{ start: 0, text }]), wrong);
+            assert.throws(() => editor.find({ text: "o", replacement: text }), wrong);
+            assert.throws(() => blinky.languageOf(text), wrong);
+        }
+        // Nothing of it stopped the module.
+        assert.equal(editor.type("x"), "ok");
+        assert.equal(document.text(), "xone");
     });
 });
 

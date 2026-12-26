@@ -12,6 +12,10 @@ import path from "node:path";
 
 const folder = process.argv[2];
 const chromium = process.env.CHROMIUM;
+if (!chromium && process.env.CI) {
+    console.error("CHROMIUM does not say where a browser is, and nobody would see that it was skipped");
+    process.exit(1);
+}
 if (!chromium) {
     console.log("SKIPPED: CHROMIUM does not say where a browser is");
     process.exit(0);
@@ -86,9 +90,9 @@ async function evaluate(expression) {
 const ROWS = `[...document.querySelectorAll("#rows .row")].map((row) => row.textContent)`;
 
 // Asks until it is so, for ten seconds: a page paints some time after a key.
-async function until(expression, expected) {
+async function until(expression, expected, seconds = 10) {
     let found;
-    for (const end = Date.now() + 10000; Date.now() < end;) {
+    for (const end = Date.now() + 1000 * seconds; Date.now() < end;) {
         assert.deepEqual(problems, []);
         found = await evaluate(expression);
         try {
@@ -347,6 +351,35 @@ async function waits() {
     assert.equal(await evaluate(`${ROWS}.some((row) => row === "x")`), false);
 }
 
+// The same when there is no room for what is replaced, and the button is pressed again and again.
+async function full() {
+    await choose(`["ax\\n".repeat(100000)]`, "full.txt");
+    await until(`${ROWS}[0]`, "ax");
+    await key("f", { ctrl: true });
+    await evaluate(`(() => {
+        document.getElementById("wanted").value = "x";
+        document.getElementById("instead").value = "y".repeat(16000);
+        document.getElementById("wanted").dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await until(`document.getElementById("found").textContent.endsWith("of 19999")`, true);
+    // With a clock that is stopped, each `rest` goes on until there is nothing left to do. Without
+    // it, that only happens if the last step ends in time. A command of find waits as always.
+    await evaluate(`(() => {
+        const { now } = Performance.prototype;
+        performance.now = () => (new Error().stack.includes("findDo") ? now.call(performance) : 0);
+        for (let time = 0; time < 3; time += 1) document.getElementById("replaceAll").click();
+        const keys = document.getElementById("keys");
+        for (const letter of "MY WORK") {
+            keys.value = letter;
+            keys.dispatchEvent(new Event("input"));
+        }
+    })()`);
+    await until(`${ROWS}[0].includes("MY WORK")`, true);
+    assert.equal(await evaluate(NOTICE), "");
+    assert.equal(await evaluate(`${ROWS}[1]`), "ax");
+    await evaluate("delete performance.now");
+}
+
 // After a failure of the module the text can still be saved, with another name.
 async function saves() {
     await evaluate(`(() => {
@@ -391,7 +424,8 @@ try {
     await send("Emulation.setDeviceMetricsOverride",
         { width: 900, height: 500, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-    for (const step of [edits, composes, clicks, finds, asks, tabs, ordered, opens, waits, saves]) {
+    for (const step of [edits, composes, clicks, finds, asks, tabs, ordered, opens, full, waits,
+        saves]) {
         await step();
         console.log(step.name);
     }
