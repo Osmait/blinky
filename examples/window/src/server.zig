@@ -33,14 +33,16 @@ pub const Server = struct {
     signature_again: std.ArrayList(u8) = .empty,
     models: std.ArrayList(*Model) = .empty,
 
-    /// Both paths live longer. The thread says through `end` that there is something to read, and
+    /// Both paths live longer. The client has room for a file of `text_max` bytes: one server is for all
+    /// the files of its language, also the ones that come later, and what it does not use is not memory
+    /// of the computer. The thread says through `end` that there is something to read, and
     /// without it somebody calls `listen` from time to time. Null if it cannot run.
-    pub fn start(command: [:0]const u8, folder: [:0]const u8, end: ?gpuzi.ChannelEnd) ?*Server {
+    pub fn start(command: [:0]const u8, folder: [:0]const u8, text_max: u64, end: ?gpuzi.ChannelEnd) ?*Server {
         const server = gpa.create(Server) catch return null;
         server.* = .{ .link = std.mem.zeroes(c.server), .command = command };
         server.link.in = -1;
         server.link.out = -1;
-        if (!c.server_start(&server.link, &model_zig.allocator, command, folder)) {
+        if (!c.server_start_for(&server.link, &model_zig.allocator, command, folder, text_max)) {
             gpa.destroy(server);
             return null;
         }

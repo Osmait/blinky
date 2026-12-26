@@ -232,6 +232,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   letters of different widths, with the cursor and the clicks in other places.
 - In the window, a text that was not saved and that a window reads again is of no other window until it ends. Two of them could
   take the same one, and the older one could write over what the newer one kept.
+- In the window, a language server helps with files of up to 64 MB, and not of 4. A longer one says so, and so does a file
+  that is opened after its server ended. Both had no help and said nothing.
 - In Zig, the module `blinky_all` has all the headers together. With more than one of the other modules, the document of
   `blinky` was not the one that `blinky_vim` and `blinky_lsp` take.
 - The terminal example asks before it saves over what another program wrote in the file. It said only "Saved".

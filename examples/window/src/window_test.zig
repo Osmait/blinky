@@ -1831,7 +1831,7 @@ test "a file that is not UTF-8 is not written without saying it" {
 
 test "a server that dies leaves its files good" {
     var own: Project = undefined;
-    try own.open(&.{ .{ "one.c", "" }, .{ "two.c", "a bad b" }, .{ "three.c", "a bad c" } });
+    try own.open(&.{ .{ "one.c", "" }, .{ "two.c", "a bad b" }, .{ "three.c", "a bad c" }, .{ "four.c", "a bad d" } });
     defer own.close();
     const files = &own.stage.files;
     // A server that takes only the changes, as all the real ones do: its client holds the text.
@@ -1846,8 +1846,14 @@ test "a server that dies leaves its files good" {
     try wait_for(&own, is_lost);
     try own.stage.write("y");
     try own.show("three.c");
+    // One that is opened later says why nobody helps with it.
+    try own.show("four.c");
+    try expect_below(&own, "The language server ended, and helps no new file");
+    try own.stage.write("w");
+    try expect_text(own.stage.model, "wa bad d");
+    try own.show("three.c");
     try own.stage.press("ctrl+w");
-    try std.testing.expectEqual(2, files.list.items.len);
+    try std.testing.expectEqual(3, files.list.items.len);
     try own.show("two.c");
     try own.stage.write("z");
     try expect_text(own.stage.model, "xyza bad b");
@@ -1898,6 +1904,23 @@ const Guard = struct {
         _ = std.c.kill(guard.process, .KILL);
     }
 };
+
+test "a file of 9 MB has the help of its server" {
+    const text = try repeated("another line\n", 9_000_000 / 13, "");
+    defer std.testing.allocator.free(text);
+    @memcpy(text[0..8], "a bad b\n");
+    var own: Project = undefined;
+    // The server starts with a small one, and it is the same one for both.
+    try own.open(&.{ .{ "one.c", "one\n" }, .{ "two.c", text }, .{ "three.c", "a bad b\n" } });
+    defer own.close();
+    try own.show("two.c");
+    try wait_for(&own, has_problem);
+    // One that is too long says so, and has no server.
+    own.stage.files.server_text_max = 7;
+    try own.show("three.c");
+    try expect_below(&own, "The file is too long for its language server");
+    try std.testing.expect(own.stage.model.help.server == null);
+}
 
 test "a server that never pauses leaves the window its keys" {
     var own: Project = undefined;

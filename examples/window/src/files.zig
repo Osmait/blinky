@@ -83,6 +83,8 @@ pub const Files = struct {
     /// What the thread of each server wakes the window with. Null in a test.
     ends: [servers_max]?gpuzi.ChannelEnd = @splat(null),
     has_servers: bool = true,
+    /// The largest file that a server is told about.
+    server_text_max: u64 = 64 << 20,
     /// What a server was asked to do.
     work: Work = .{},
     /// Instead of the server of each language, for a test.
@@ -485,25 +487,32 @@ pub const Files = struct {
         if (!files.has_servers) return;
         var kind = project.server_of(one.path) orelse return;
         if (files.command) |command| kind.command = command;
+        if (c.blk_text_end(c.blk_document_text(one.model.document)).byte > files.server_text_max) {
+            return one.model.help.say("The file is too long for its language server", .{});
+        }
         for (&files.servers, &files.ends) |*slot, *end| {
             if (slot.*) |server| {
                 if (!std.mem.eql(u8, server.command, kind.command)) continue;
-                _ = server.attach(&one.model, one.path, kind.language);
-                return;
+                return files.attach(server, one, kind.language);
             }
             const taken = end.*;
             const near = project.folder_with(files.io, one.path, kind.signs) orelse files.folder;
             var room: [Io.Dir.max_path_bytes]u8 = undefined;
             const folder = std.fmt.bufPrintSentinel(&room, "{s}", .{near}, 0) catch return;
-            slot.* = Server.start(kind.command, folder, taken) orelse {
+            slot.* = Server.start(kind.command, folder, files.server_text_max, taken) orelse {
                 one.model.help.say("No language server: {s}", .{kind.command});
                 return;
             };
             // Its thread closes it.
             end.* = null;
-            _ = slot.*.?.attach(&one.model, one.path, kind.language);
-            return;
+            return files.attach(slot.*.?, one, kind.language);
         }
+    }
+
+    fn attach(_: *const Files, server: *Server, one: *File, language: []const u8) void {
+        if (server.attach(&one.model, one.path, language)) return;
+        const why = if (server.is_lost) "The language server ended, and helps no new file" else "The language server does not take this file";
+        one.model.help.say("{s}", .{why});
     }
 
     /// Reads what every server says.

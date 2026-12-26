@@ -15,12 +15,12 @@ zig build -Doptimize=safe --prefix ../../build/window
 ../../build/window/bin/blinky_window [--vim] [--guess] FILE...
 ```
 
-The text has the font that the computer gives for `monospace` (`fc-match monospace` says which one). All its letters need the
-same width.
+The text has the font that the computer gives for `monospace` (`fc-match monospace` says which one). All its letters need
+the same width.
 
-The tests use it without a screen: they write, click and select, and look at what the graphics card would draw. They pass with
-JetBrains Mono and with Noto Sans Mono. With DejaVu Sans Mono two of them fail by the rounding of a pixel: "each letter is where
-the font puts it", and the one of the letters from right to left with marks.
+The tests use it without a screen: they write, click and select, and look at what the graphics card would draw. They pass
+with JetBrains Mono and with Noto Sans Mono. With DejaVu Sans Mono two of them fail by the rounding of a pixel: "each letter
+is where the font puts it", and the one of the letters from right to left with marks.
 
 ## What it does
 
@@ -41,13 +41,13 @@ start with:
 | `f8`, `ctrl+shift+m` | The next problem, and the list of them |
 
 Closing the window does not ask. What was not saved is kept in `~/.local/state/blinky`, or in `$XDG_STATE_HOME/blinky`, and is
-there again when the file is opened, as a change that can be undone. While the window is open it is kept too, some seconds
-after the last key, for when the program or the computer does not end well. A text of more than 4 MB is only kept when the
-window closes, so there what was not saved is lost if the program is killed.
+there again when the file is opened, as a change that can be undone. While the window is open it is kept too, some
+seconds after the last key, for when the program or the computer does not end well. A text of more than 4 MB is only kept
+when the window closes, so there what was not saved is lost if the program is killed.
 
 The last rows need a language server, which has to be in the `PATH`: `clangd`, `zls`, `rust-analyzer` or `gopls`. One of each
-kind works for all the files of the project. What a server edits in other files is opened and not saved, so it can be seen
-and undone.
+kind works for all the files of the project, up to 64 MB each. What a server edits in other files is opened and not saved,
+so it can be seen and undone.
 
 ## With the keys of Vim
 
