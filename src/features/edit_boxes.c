@@ -325,11 +325,13 @@ static void boxes_range_add(bk_edit_boxes *self, bk_edit_measure *measure,
     const uint32_t last = bk_reader_place(reader, range.end).of[BK_SUM_BREAKS];
     BK_ASSERT(range.start.at <= range.end.at);
     BK_ASSERT(first <= last);
-    // The ones before the screen are not measured.
+    // The ones before the screen are not measured. The one at its top is: without that, where it is
+    // would be a guess, as if the lines around it had the same rows.
     const uint64_t height = question->screen->top > measure->space_top
                                 ? question->screen->top - measure->space_top
                                 : 0;
-    const uint32_t seen = bk_vertical_line_at(measure->projection, height).at;
+    const uint32_t row_top = bk_vertical_at(measure->projection, height).row;
+    const uint32_t seen = bk_projection_row(measure->projection, row_top).line;
     const uint32_t from = first > seen ? first : seen;
     for (uint32_t line = from; line <= last; line += 1) {
         if (!bk_projection_is_seen(measure->projection, (bk_line){line})) continue;

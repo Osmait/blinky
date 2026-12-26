@@ -71,7 +71,9 @@ bk_vertical_spot bk_vertical_at_near(bk_projection *projection, uint64_t height,
 /// lines there are before it. False for the others, and then `bk_vertical_row` knows better.
 bool bk_vertical_line_box(const bk_projection *projection, bk_line line, bk_box *box);
 /// The line at a height, without measuring it, and in a zone perhaps the one after it. All the ones
-/// before it end there or before. Past the end, the last one that is seen.
+/// before it end there or before, if every line around it has one row. If not, it is a guess, as if
+/// all of them had the same rows, and `bk_vertical_at` knows better. Past the end, the last one
+/// that is seen.
 bk_line bk_vertical_line_at(const bk_projection *projection, uint64_t height);
 
 /// For the projection: some lines changed, and what they have over their rows is looked at again.

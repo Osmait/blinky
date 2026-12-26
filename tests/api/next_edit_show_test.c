@@ -520,6 +520,33 @@ static void a_word_in_the_last_row(void) {
     show_close(&self);
 }
 
+// Its word is all of the second row, which goes up with the screen. The old one has a box while
+// some pixel of it is seen, and nobody accepts a blank that nothing tells.
+static void a_blank_in_a_wrapped_word(void) {
+    static show_world self;
+    static const char *const blanks[] = {
+        " ", "\xe2\x80\xa8"}; // The second one is a line separator.
+    for (uint32_t round = 0; round < 42; round += 1) {
+        const uint64_t top = round / 2U;
+        show_open(&self, "/// MARK: - y\none\n\n\n\n\n", 9);
+        blk_view_settings settings = self.world.settings;
+        settings.height = 13;
+        settings.wrap = BLK_WRAP_COLUMN;
+        settings.wrap_column = 9;
+        TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+        TEST_CHECK(view_world_info(&self.world).rows_count == 8);
+        (void)view_world_frame(&self.world);
+        TEST_CHECK(blk_view_scroll_set(self.world.view, top, 0) == BLK_OK);
+        ask_for(&self, 5, 5, blanks[round % 2U], BLK_OFFER_ASKED);
+        const blk_next_edit_shown shown = show(&self, BLK_SHOW_KEEPS_LETTERS | BLK_SHOW_NOT_BESIDE);
+        TEST_CHECK(shown.way == BLK_WAY_WORDS);
+        TEST_CHECK((box_of(&shown, BLK_BOX_OLD) != NULL) == (top < 20));
+        TEST_CHECK((shown.side == BLK_SIDE_SEEN) == (top >= 7 && top <= 10));
+        TEST_CHECK(shown.side != BLK_SIDE_SEEN || any_is_seen(&self, &shown, BLK_BOX_NEW));
+        show_close(&self);
+    }
+}
+
 // The first and the last of its rows are out of the screen, or only one of them.
 static void more_rows_than_the_screen(void) {
     static show_world self;
@@ -668,6 +695,7 @@ int main(void) {
         TEST_CASE(a_few_boxes),
         TEST_CASE(beside_a_high_zone),
         TEST_CASE(a_word_in_the_last_row),
+        TEST_CASE(a_blank_in_a_wrapped_word),
         TEST_CASE(more_rows_than_the_screen),
         TEST_CASE(a_view_without_height),
         TEST_CASE(any_view_by_chance),
