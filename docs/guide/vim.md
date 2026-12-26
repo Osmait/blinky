@@ -88,6 +88,10 @@ A new line of Insert mode, `o` and `O` have the indentation that the language of
 bracket that closes goes back to where its line was opened, if that is not more than 5,000 lines before. The module does not know the tabs of
 a file: an app says them when it opens the window, with `blk_vim_command` and a line as `setlocal ts=4 sw=0 sts=-1 et`.
 
+A person may change them later. `BLK_VIM_EVENT_OPTION` says it for `'tabstop'`, `'wrap'` and the others that an app draws. The
+keys follow `'tabstop'` at once, so it has to go to `blk_editor_settings_set` of the editors of that document: if not, `j` goes
+to another column than the one that is seen.
+
 ## Keys
 
 `blk_vim_key` takes one key as the keyboard gives it: the letter that it writes, or a `BLK_VIM_KEY_...`, with its modifiers.

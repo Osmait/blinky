@@ -248,6 +248,10 @@ pub const Page = struct {
             };
             const waits = event.flags & c.BLK_VIM_EVENT_WAITS != 0;
             const name = vim_zig.slice_of(event.name);
+            if (event.kind == c.BLK_VIM_EVENT_OPTION) {
+                page.set_option(vim, event.window_number, name, vim_zig.slice_of(event.text));
+                continue;
+            }
             var is_failed = false;
             switch (event.request) {
                 c.BLK_VIM_REQUEST_CLIPBOARD_READ => {
@@ -272,6 +276,24 @@ pub const Page = struct {
             if (!waits) continue;
             const still = if (page.data.files.vim) |*same| same else return;
             still.answer(event.request_number, "", is_failed, now_ms(context));
+        }
+    }
+
+    /// `:set`: what is drawn is of the window. The keys count the columns with this `tabstop` already.
+    fn set_option(page: *Page, vim: *vim_zig.Vim, window: u32, name: []const u8, value: []const u8) void {
+        for (page.data.files.list.items) |file| {
+            const model = &file.model;
+            if (model.vim_window != window) continue;
+            if (std.mem.eql(u8, name, "tabstop")) {
+                const size = std.fmt.parseInt(u32, value, 10) catch return;
+                if (model.set_tab_size(size)) return;
+                // The keys go back to the one that is drawn.
+                vim.set_tab_size(model);
+                return page.say("Tabs cannot be so wide", .{});
+            }
+            // All the lines wrap, as nothing goes to the side to see the end of one.
+            if (std.mem.eql(u8, name, "wrap") and std.mem.eql(u8, value, "1")) return;
+            return page.say("The window has no '{s}{s}'", .{ if (std.mem.eql(u8, name, "wrap")) "no" else "", name });
         }
     }
 

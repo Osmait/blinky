@@ -197,9 +197,14 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 #define BLK_VIM_EVENT_STATE 2U   // The keys that wait, the command line or the recording.
 #define BLK_VIM_EVENT_MESSAGE 3U // `text` and `level`.
 #define BLK_VIM_EVENT_BELL 4U
-#define BLK_VIM_EVENT_SEARCH 5U  // The matches are others.
-#define BLK_VIM_EVENT_YANK 6U    // From `start` up to `end`.
-#define BLK_VIM_EVENT_OPTION 7U  // `name` has now the value of `text`.
+#define BLK_VIM_EVENT_SEARCH 5U // The matches are others.
+#define BLK_VIM_EVENT_YANK 6U   // From `start` up to `end`.
+// An option of the window has now another value: `name` is the long one, and `text` the value,
+// which is `0` or `1` for the ones that are on or off. Only these are told, as what they do is of
+// the app: `tabstop`, `wrap`, `number`, `relativenumber`, `list`, `cursorline`, `colorcolumn`,
+// `signcolumn`, `showcmd` and `filetype`. The columns of Vim follow `tabstop` at once, so the app
+// gives it to its editors of that document. It hears the ones that it sets too.
+#define BLK_VIM_EVENT_OPTION 7U
 #define BLK_VIM_EVENT_FIND 8U    // `f` and the others went to `letter`. `count` is 1 if forward.
 #define BLK_VIM_EVENT_REQUEST 9U // `request` says what.
 

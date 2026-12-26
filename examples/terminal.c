@@ -2471,11 +2471,40 @@ static void vim_answer(app *self, const blk_vim_event *event) {
     (void)blk_vim_answer(self->vim, event->request_number, &reply, vim_now(self));
 }
 
+// `:set`: what is drawn is of the app. The keys of Vim count the columns with this `tabstop`
+// already.
+static void vim_option(app *self, const blk_vim_event *event) {
+    char value[24];
+    (void)snprintf(
+        value, sizeof(value), "%.*s", (int)event->text.text_bytes, (const char *)event->text.text);
+    if (piece_is(event->name, "tabstop")) {
+        blk_editor_settings settings = {.size = sizeof(settings)};
+        (void)blk_editor_settings_get(self->editor, &settings);
+        settings.tab_size = (uint32_t)strtoul(value, NULL, 10);
+        const blk_result result = blk_editor_settings_set(self->editor, &settings);
+        if (result == BLK_OK) {
+            self->tab_size = settings.tab_size;
+        } else {
+            // The keys go back to the one that is drawn.
+            (void)snprintf(value, sizeof(value), "set ts=%u", self->tab_size);
+            (void)blk_vim_command(self->vim, self->vim_window, piece_of(value), vim_now(self));
+            (void)snprintf(self->message, sizeof(self->message), "Tabs cannot be so wide");
+        }
+    } else if (piece_is(event->name, "wrap")) {
+        self->is_wrapping = strcmp(value, "0") != 0;
+        view_settings_give(self);
+    } else {
+        (void)snprintf(self->message, sizeof(self->message), "The example has no '%.*s'",
+            (int)event->name.text_bytes, (const char *)event->name.text);
+    }
+}
+
 // After each call that does something: what it asks for, and what the app does after any edit.
 static void vim_after(app *self, uint32_t content) {
     blk_vim_event event = {.size = sizeof(event)};
     while (blk_vim_event_next(self->vim, &event) == BLK_OK) {
         if (event.kind == BLK_VIM_EVENT_REQUEST) vim_answer(self, &event);
+        if (event.kind == BLK_VIM_EVENT_OPTION) vim_option(self, &event);
     }
     text_changed(self);
     if ((vim_state(self).flags & BLK_VIM_STATE_ALMOST_FULL) != 0) undo_reserve(self);

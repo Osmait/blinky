@@ -1240,8 +1240,9 @@ static void nobody_goes_to_the_number_of_a_change(void) {
 
 /// What somebody notices of an option.
 typedef enum option_shows {
-    OPTION_DOES,         // The keys do something else.
-    OPTION_TELLS,        // The app has an event, and does it.
+    OPTION_DOES,  // The keys do something else.
+    OPTION_TELLS, // The app has an event, and does it.
+    OPTION_DOES_BOTH,
     OPTION_SAYS_NOTHING, // It is said that it does nothing.
 } option_shows;
 
@@ -1302,7 +1303,7 @@ static const option_row option_rows[] = {
     {"colorcolumn", "cc=80", "", "", NULL, OPTION_TELLS},
     {"signcolumn", "scl=yes", "", "", NULL, OPTION_TELLS},
     {"scroll", "scr=1", "1\n2\n3\n4\n5\n6\n7\n8\n9", "<C-d>", NULL, OPTION_DOES},
-    {"tabstop", "ts=2", "a", ">>", NULL, OPTION_DOES},
+    {"tabstop", "ts=2", "a", ">>", NULL, OPTION_DOES_BOTH},
     {"shiftwidth", "sw=2", "a", ">>", NULL, OPTION_DOES},
     {"smarttab", "sta", "a", "i<Tab>", "set sw=2", OPTION_DOES},
     {"softtabstop", "sts=2", "a", "i<Tab>", NULL, OPTION_DOES},
@@ -1476,15 +1477,49 @@ static void every_option_shows_something(void) {
         const bool has_told = option_look(row, true, with, sizeof(with));
         (void)option_look(row, false, without, sizeof(without));
         const bool says_nothing = strstr(with, "' does nothing here]") != NULL;
-        const bool is_right = row->shows == OPTION_TELLS ? has_told
-                              : row->shows == OPTION_SAYS_NOTHING
-                                  ? says_nothing
-                                  : strcmp(with, without) != 0 && !says_nothing;
+        const bool tells = row->shows == OPTION_TELLS || row->shows == OPTION_DOES_BOTH;
+        const bool does = row->shows == OPTION_DOES || row->shows == OPTION_DOES_BOTH;
+        const bool is_right = has_told == tells &&
+                              says_nothing == (row->shows == OPTION_SAYS_NOTHING) &&
+                              (!does || strcmp(with, without) != 0);
         if (is_right) continue;
         (void)fprintf(stderr, "%s: %s\n     and %s\n", row->set, with, without);
         wrong += 1;
     }
     TEST_CHECK(wrong == 0);
+}
+
+/// The app draws the cells, and the keys count them. An option that makes a key go to another
+/// column has to be told, or what is drawn is another thing.
+static void an_option_that_moves_the_columns_is_told(void) {
+    static const char text[] = "\t\treturn 1;\n0123456789012345678901\n\ta\tb";
+    uint32_t moved = 0;
+    for (uint32_t index = 0; index < sizeof(option_rows) / sizeof(option_rows[0]); index += 1) {
+        const option_row *row = &option_rows[index];
+        char line[64];
+        vim_world world;
+        blk_vim_event event = {.size = sizeof(event)};
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.columns = 40, .rows = 6});
+        TEST_CHECK(vim_world_keys(&world, "2lj") == BLK_OK);
+        const uint64_t before = vim_world_state(&world).cursor;
+        while (blk_vim_event_next(world.vim, &event) == BLK_OK) continue;
+        (void)snprintf(line, sizeof(line), "set %s", row->set);
+        TEST_CHECK(blk_vim_command(world.vim, world.window, vim_piece(line), world.time) == BLK_OK);
+        bool is_told = false;
+        while (blk_vim_event_next(world.vim, &event) == BLK_OK) {
+            const bool is_it = event.kind == BLK_VIM_EVENT_OPTION &&
+                               event.name.text_bytes == strlen(row->name) &&
+                               memcmp(event.name.text, row->name, strlen(row->name)) == 0;
+            is_told = is_told || is_it;
+        }
+        TEST_CHECK(vim_world_keys(&world, "gg02lj") == BLK_OK);
+        const bool moves = vim_world_state(&world).cursor != before;
+        if (moves && !is_told) (void)fprintf(stderr, "%s: nobody is told\n", row->set);
+        TEST_CHECK(is_told || !moves);
+        moved += moves ? 1U : 0U;
+        vim_world_close(&world);
+    }
+    TEST_CHECK(moved > 0); // `tabstop` does.
 }
 
 /// Each key goes over the end of a line only with its own letter.
@@ -1697,6 +1732,7 @@ int main(void) {
         TEST_CASE(what_is_added_to_a_pattern_stays_in_the_text),
         TEST_CASE(the_letters_of_one_case_are_not_only_of_ascii),
         TEST_CASE(a_search_says_which_end_it_hit), TEST_CASE(a_sort_reads_only_one_number),
+        TEST_CASE(an_option_that_moves_the_columns_is_told),
         TEST_CASE(whichwrap_has_the_arrows_and_the_tilde), TEST_CASE(silent_goes_before_a_command),
         TEST_CASE(a_word_ends_before_every_emoji), TEST_CASE(a_count_of_lines_is_said_as_vim),
         TEST_CASE(a_letter_has_the_simple_case)};

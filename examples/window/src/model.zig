@@ -653,6 +653,16 @@ pub const Model = struct {
         return now;
     }
 
+    /// False if no tab is so wide: then it is the one of before.
+    pub fn set_tab_size(model: *Model, tab_size: u32) bool {
+        var settings = sized(c.blk_editor_settings);
+        std.debug.assert(c.blk_editor_settings_get(model.editor, &settings) == c.BLK_OK);
+        settings.tab_size = tab_size;
+        if (c.blk_editor_settings_set(model.editor, &settings) != c.BLK_OK) return false;
+        model.tab_size = tab_size;
+        return true;
+    }
+
     /// The size of the text on the screen, and the width of a letter of the font, in pixels.
     pub fn resize(model: *Model, width: u32, rows: u32, letter: f32) void {
         const now = model.view_settings();

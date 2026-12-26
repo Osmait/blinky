@@ -197,6 +197,12 @@ pub const Vim = struct {
         return model.vim_window;
     }
 
+    pub fn set_tab_size(vim: *Vim, model: *const Model) void {
+        var room: [32]u8 = undefined;
+        const line = std.fmt.bufPrint(&room, "set ts={d}", .{model.tab_size}) catch unreachable;
+        _ = c.blk_vim_command(vim.engine, model.vim_window, piece_of(line), 0);
+    }
+
     /// Before the file closes, or the keys are the usual ones again.
     pub fn forget(vim: *Vim, model: *Model) void {
         if (model.vim_window == 0) return;
@@ -244,11 +250,11 @@ pub const Vim = struct {
         return c.blk_vim_wait_end(vim.engine, now_ms) != c.BLK_NOTHING_TO_DO;
     }
 
-    /// Something that it asks for. What only tells how it is, is in `state`.
+    /// Something that it asks for, or an option that is drawn. What only tells how it is, is in `state`.
     pub fn next(vim: *Vim) ?c.blk_vim_event {
         var event = sized(c.blk_vim_event);
         while (c.blk_vim_event_next(vim.engine, &event) == c.BLK_OK) {
-            if (event.kind == c.BLK_VIM_EVENT_REQUEST) return event;
+            if (event.kind == c.BLK_VIM_EVENT_REQUEST or event.kind == c.BLK_VIM_EVENT_OPTION) return event;
             if (event.kind == c.BLK_VIM_EVENT_BELL and vim.is_back) vim.is_out = true;
         }
         return null;

@@ -489,6 +489,18 @@ elseif(PART STREQUAL "vim")
   string(REPEAT "one two\n" 9000 long)
   drive(vim_copy_long.txt "${long}end" "\"+yGG\"+p:wq${enter}" "${long}end\n${long}end")
   show(vim_fold.c "int f(void) {\n    a();\n}\nint c;" "jzc" "     1▸int f(void) { ⋯\n     3 }\n     4 int c;")
+  # What `:set` changes is drawn, and the cursor of `j` is in the column that is seen.
+  set(tabs "\t\treturn 1;\n0123456789012345678901")
+  show(vim_tabs.txt "${tabs}" ":set ts=8${enter}"
+    "     1 │       │       \n       return 1;\n     2 01234567890123456\n       78901")
+  show(vim_tabs_less.txt "${tabs}" ":set ts=2${enter}wjrX" "     1 │ │ return 1;\n     2 0123X567890123456\n       78901")
+  # Wider than any that is drawn: the ones of before stay.
+  show(vim_tabs_wide.txt "${tabs}" ":set ts=2${enter}:set ts=200${enter}wjrX"
+    "     1 │ │ return 1;\n     2 0123X567890123456\n       78901")
+  show(vim_wrap.txt "0123456789012345678901" ":set nowrap${enter}" "     1 01234567890123456")
+  show(vim_wrap_again.txt "0123456789012345678901" ":set nowrap${enter}:set wrap${enter}"
+    "     1 01234567890123456\n       78901")
+  state(vim_no_list.txt "one" ":set list${enter}" "vim_no_list.txt    1:1    The example has no 'list'")
   # The proposals, the places of a snippet and what the server says are there as with the other keys.
   set(server --vim --server "${SERVER}")
   drive(vim_accept.txt "x" "oapr${enter};${escape}:wq${enter}" "use apricot;\nx\napricot;")

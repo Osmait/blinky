@@ -1556,6 +1556,23 @@ test "with the keys of Vim, letters are commands until one inserts" {
     try expect_text(model, "const one = 1;!\nconst four = 2;!\nconst three = 3;!\n");
 }
 
+test "a `:set` of Vim is drawn, and the cursor of `j` stays under it" {
+    var own: Project = undefined;
+    try open_with_vim(&own, &.{.{ "one.txt", "\t\treturn 1;\n0123456789012345678901\n" }});
+    defer own.close();
+    const stage = &own.stage;
+    const letter = stage.model.letter;
+    for ([_]struct { []const u8, f32 }{ .{ "set ts=8", 16 }, .{ "set ts=2", 4 }, .{ "set ts=200", 4 } }) |one| {
+        try type_keys(stage, "gg0:");
+        try stage.write(one[0]);
+        try stage.press("enter");
+        try type_keys(stage, "w");
+        try expect_boxes(stage, look.caret_block_color, letter, &.{.{ one[1], 1 }});
+        try type_keys(stage, "j");
+        try expect_boxes(stage, look.caret_block_color, letter, &.{.{ one[1], 1 }});
+    }
+}
+
 test "a new line of Vim has the indentation of the language and of the file" {
     var own: Project = undefined;
     try open_with_vim(&own, &.{.{ "one.py", "def one():\n  a\n  b\n" }});

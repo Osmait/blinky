@@ -156,6 +156,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   does not take back the command before it any more.
 - Vim: `.` after `I` or `A` over letters or lines writes in an area as large, and not where the insert of before ended:
   `viwA)<Esc>w.` closes the second word too. A count before that `.` does not repeat the text any more.
+- Vim: `:set tabstop=8` sends `BLK_VIM_EVENT_OPTION`, as the other options that an app draws, and the header has the list of
+  them. Without it the keys counted columns that nobody saw. An app gives the size to `blk_editor_settings_set`.
+- The examples do what `:set ts=8` says, and the one of the terminal `:set nowrap` too. They say which options they have not.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each
