@@ -150,7 +150,9 @@ static const key keys[] = {{"Enter", "\n", BLK_DO_TYPE, false},
     {"a bracket", "(", BLK_DO_TYPE, false}, {"a quote", "\"", BLK_DO_TYPE, false},
     {"a line comment", NULL, BLK_DO_LINE_COMMENT, false},
     {"a block comment", NULL, BLK_DO_BLOCK_COMMENT, false}, {"Tab", NULL, BLK_DO_TAB, false},
-    {"Down", NULL, BLK_DO_DOWN, true}, {"a cursor below", NULL, BLK_DO_ADD_DOWN, true}};
+    {"a line below", NULL, BLK_DO_LINE_AFTER, false},
+    {"a line above", NULL, BLK_DO_LINE_BEFORE, false}, {"Down", NULL, BLK_DO_DOWN, true},
+    {"a cursor below", NULL, BLK_DO_ADD_DOWN, true}};
 
 static blk_view *view_open(world *self) {
     const blk_view_settings settings = {.size = sizeof(settings),

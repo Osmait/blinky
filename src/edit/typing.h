@@ -3,6 +3,7 @@
 #pragma once
 
 #include "edit/editor.h"
+#include "edit/indent.h"
 #include "edit/moves.h"
 
 #include <stdbool.h>
@@ -23,6 +24,10 @@ bk_done bk_typing_run_alone(bk_editor *editor);
 /// indentation of the new line.
 void bk_typing_enter_one(
     bk_editor *editor, const bk_moves *moves, bk_selection selection, bool is_plain);
+
+/// The same with what `bk_indent_enter` said of that place, for the cursors that share it.
+void bk_typing_enter_as(
+    bk_editor *editor, const bk_moves *moves, bk_selection selection, const bk_indent_plan *plan);
 
 /// `ReplaceOvertypeCommand`: the range that a text takes in overtype, from a selection.
 bk_selection bk_typing_overtype(

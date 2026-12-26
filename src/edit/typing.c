@@ -188,24 +188,32 @@ void bk_typing_enter_one(
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
     BK_ASSERT(moves->reader != NULL);
     const bk_indent_plan plan = bk_indent_enter(editor, moves, selection, is_plain);
+    bk_typing_enter_as(editor, moves, selection, &plan);
+}
+
+void bk_typing_enter_as(
+    bk_editor *editor, const bk_moves *moves, bk_selection selection, const bk_indent_plan *plan) {
+    BK_ASSERT(moves->reader != NULL);
+    BK_ASSERT(plan->rest.size == 0 || plan->rest.text != NULL);
     const bk_editor_settings *settings = &editor->settings;
-    const uint32_t indentation = bk_indent_text(settings, plan.width, NULL);
-    uint32_t bytes = 1U + indentation + plan.rest.size;
-    if (plan.second != BK_INDEX_NONE) bytes += 1U + bk_indent_text(settings, plan.second, NULL);
+    const uint32_t indentation = bk_indent_text(settings, plan->width, NULL);
+    uint32_t bytes = 1U + indentation + plan->rest.size;
+    if (plan->second != BK_INDEX_NONE) bytes += 1U + bk_indent_text(settings, plan->second, NULL);
     uint8_t *text = bk_executor_text(&editor->executor, bytes);
     bk_executor_command(&editor->executor, selection, BK_AFTER_END);
     if (text == NULL) return;
     text[0] = '\n';
-    (void)bk_indent_text(settings, plan.width, &text[1]);
-    for (uint32_t at = 0; at < plan.rest.size; at += 1)
-        text[1U + indentation + at] = plan.rest.text[at];
-    if (plan.second != BK_INDEX_NONE) {
-        const uint32_t second = 1U + indentation + plan.rest.size;
+    (void)bk_indent_text(settings, plan->width, &text[1]);
+    for (uint32_t at = 0; at < plan->rest.size; at += 1)
+        text[1U + indentation + at] = plan->rest.text[at];
+    if (plan->second != BK_INDEX_NONE) {
+        const uint32_t second = 1U + indentation + plan->rest.size;
         text[second] = '\n';
-        (void)bk_indent_text(settings, plan.second, &text[second + 1U]);
+        (void)bk_indent_text(settings, plan->second, &text[second + 1U]);
     }
-    bk_executor_add(&editor->executor, moves->reader, plan.range, text, bytes, true);
-    if (plan.after == BK_AFTER_MOVED) bk_executor_offset(&editor->executor, plan.lines, plan.bytes);
+    bk_executor_add(&editor->executor, moves->reader, plan->range, text, bytes, true);
+    if (plan->after == BK_AFTER_MOVED)
+        bk_executor_offset(&editor->executor, plan->lines, plan->bytes);
 }
 
 // `EnterOperation.getEdits`: Enter always starts a new group of undo.

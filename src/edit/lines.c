@@ -15,6 +15,7 @@
 #include "edit/tokens.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
+#include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/names.h"
 #include "text/document.h"
@@ -1129,8 +1130,10 @@ static bk_done lines_insert(bk_editor *editor, const bk_moves *of_text, bool is_
     bk_moves with = *of_text;
     with.climbs = &climbs;
     const bk_moves *moves = &with;
-    const bool is_plain = bk_indent_is_costly(editor, moves);
     lines_commands_start(editor);
+    // All the cursors of a line ask the same, and the answer reads all of the line.
+    bk_indent_plan plan = {.width = 0};
+    uint32_t planned = BK_INDEX_NONE;
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const uint32_t line = lines_cursor(editor, index).place.line.at;
         if (!is_after && line == 0) {
@@ -1141,7 +1144,10 @@ static bk_done lines_insert(bk_editor *editor, const bk_moves *of_text, bool is_
             continue;
         }
         const bk_spot end = lines_end(moves, is_after ? line : line - 1U);
-        bk_typing_enter_one(editor, moves, lines_range(end, end), is_plain);
+        const bk_selection range = lines_range(end, end);
+        if (planned != line) plan = bk_indent_enter(editor, moves, range, false);
+        planned = line;
+        bk_typing_enter_as(editor, moves, range, &plan);
     }
     return lines_commands_end(editor, false);
 }

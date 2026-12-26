@@ -62,7 +62,7 @@ static void world_open(
         .text_bytes_max = TEXT_MAX,
         .undo_groups_max = 8,
         .undo_selections_max = 2U * cursors_max,
-        .line_bytes_max = 64,
+        .line_bytes_max = 65536,
         .pattern_ways_max = 4096,
         .pattern_marks_words = 4096,
         .closed_max = 4,
@@ -222,11 +222,49 @@ static void thousands_of_cursors_ask_the_same_lines_once(void) {
     bk_languages_destroy(of_ruby);
 }
 
+// A line below, and one above, with a cursor every 32 letters of a long line. Each cursor asked
+// what Enter does at the end of the same line, and read all of it (#452).
+static void thousands_of_cursors_ask_the_same_enter_once(void) {
+    bk_languages *of_ruby = languages_open(blk_grammar_ruby());
+    enum { LINE = CURSORS_MAX * 32 };
+    static char text[(2 * LINE) + 8];
+    static char after[(2 * LINE) + 8 + (CURSORS_MAX * 5)];
+    static bk_selection selections[CURSORS_MAX];
+    // The new lines have the blanks of the long one.
+    (void)memset(text, 'x', sizeof(text) - 1U);
+    (void)memset(text, ' ', 4);
+    text[LINE] = '\n';
+    for (uint32_t before = 0; before < 2; before += 1) {
+        for (uint32_t index = 0; index < CURSORS_MAX; index += 1) {
+            const bk_spot spot = {.line = {before}, .column = index * 32U};
+            selections[index] = (bk_selection){.anchor = spot, .place = spot};
+        }
+        static world self;
+        world_open(&self, text, of_ruby, CURSORS_MAX);
+        TEST_CHECK(bk_editor_select(&self.editor, selections, CURSORS_MAX).result == BK_OK);
+        const bk_do command = {.kind = before == 0 ? BK_DO_LINE_AFTER : BK_DO_LINE_BEFORE};
+        TEST_CHECK(bk_editor_do(&self.editor, &command).result == BK_OK);
+        size_t size = LINE;
+        (void)memcpy(after, text, size);
+        for (uint32_t index = 0; index < CURSORS_MAX; index += 1) {
+            after[size] = '\n';
+            (void)memset(&after[size + 1U], ' ', 4);
+            size += 5;
+        }
+        (void)memcpy(&after[size], &text[LINE], sizeof(text) - LINE);
+        const bk_reader reader = bk_document_reader(self.document);
+        app_text_check(&reader, after);
+        world_close(&self);
+    }
+    bk_languages_destroy(of_ruby);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_is_known_changes_no_answer),
         TEST_CASE(a_line_that_is_known_is_not_read_again),
         TEST_CASE(thousands_of_cursors_ask_the_same_lines_once),
+        TEST_CASE(thousands_of_cursors_ask_the_same_enter_once),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
