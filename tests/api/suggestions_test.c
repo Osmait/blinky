@@ -268,6 +268,42 @@ static void one_that_goes_on(void) {
     suggestions_close(&self);
 }
 
+static void part_is(const blk_ghost_part *part, uint64_t place, const char *text, uint32_t more) {
+    TEST_CHECK(part->place == place);
+    TEST_CHECK(part->is_further == more);
+    TEST_CHECK(part->text.text_bytes == strlen(text));
+    TEST_CHECK(memcmp(part->text.text, text, strlen(text)) == 0);
+}
+
+// What the proposal writes ends at the same letter at every cursor, also after a bracket that the
+// other cursors have already.
+static void what_goes_on_at_each_cursor(void) {
+    static suggestions_world self;
+    suggestions_open(&self, "x)\nx)");
+    const blk_selection cursors[] = {{1, 1}, {4, 4}};
+    TEST_CHECK(blk_editor_select(self.world.editor, cursors, 2, NULL) == BLK_OK);
+    const blk_suggestion one = {.start = 0, .end = 2, .text = piece("xab\xC3\xA9z)"), .id = 1};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, &one, 1, 0) == BLK_OK);
+    const char *const proposals[] = {"xab\xC3\xA9", "xa", "xab\xC3\xA9z"};
+    const char *const plain[] = {"ab\xC3\xA9", "a", "ab\xC3\xA9z"};
+    const char *const further[] = {"z", "b\xC3\xA9z", NULL};
+    for (uint32_t row = 0; row < 3; row += 1) {
+        const blk_edit proposal = replace(0, 1, proposals[row]);
+        TEST_CHECK(behind(&self, &proposal, 1) == BLK_OK);
+        for (uint32_t cursor = 0; cursor < 2; cursor += 1) {
+            const blk_suggestions_state state = state_of(&self, cursor);
+            TEST_CHECK(state.parts_count == (further[row] == NULL ? 1U : 2U));
+            part_is(&state.parts[0], cursors[cursor].cursor, plain[row], 0);
+            if (further[row] == NULL) continue;
+            part_is(&state.parts[1], cursors[cursor].cursor, further[row], 1);
+        }
+    }
+    TEST_CHECK(
+        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, NULL, 0, NULL) == BLK_OK);
+    text_is(&self, "xab\xC3\xA9z)\nxab\xC3\xA9z)");
+    suggestions_close(&self);
+}
+
 // `inlineCompletions.test.ts`, "Additional Text Edits", and where the cursors go.
 static void other_edits(void) {
     static suggestions_world self;
@@ -622,6 +658,13 @@ static uint32_t painted_is_accepted(random_lines *self) {
     lines_open(&world, self);
     const blk_suggestion one = suggestion_choose(self);
     TEST_CHECK(blk_suggestions_set(world.suggestions, &one, 1, 0) == BLK_OK);
+    if (choose(self, 2) == 0) {
+        const blk_edit proposal = {.start = one.start,
+            .end = one.end,
+            .text = one.text.text,
+            .text_bytes = place_in(self, self->text)};
+        TEST_CHECK(behind(&world, &proposal, choose(self, 2)) == BLK_OK);
+    }
     seen_line seen[LINES];
     uint32_t painted = 0;
     for (uint32_t line = 0; line < LINES; line += 1) {
@@ -669,6 +712,7 @@ int main(void) {
         TEST_CASE(a_proposal_alone),
         TEST_CASE(one_that_does_not_agree),
         TEST_CASE(one_that_goes_on),
+        TEST_CASE(what_goes_on_at_each_cursor),
         TEST_CASE(other_edits),
         TEST_CASE(other_edits_at_the_end),
         TEST_CASE(undo_of_a_word),

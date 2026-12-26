@@ -334,22 +334,16 @@ static suggestion_seen suggestions_seen(api_suggestions *self, const bk_reader *
 // What the parts of a cursor are: of the suggestion, or of the same one at another cursor.
 static bool suggestions_paint(
     api_suggestions *self, const bk_reader *reader, const suggestion_seen *seen, uint32_t cursor) {
-    const bk_suggestion_edit *edit = &seen->edit;
-    bk_suggestion_edit own = *edit;
+    const bk_accept_question question = {.edit = &seen->edit,
+        .cursors = self->cursors,
+        .cursors_count = cursor + 1U,
+        .preview_bytes = seen->preview_bytes,
+        .mode = seen->mode};
+    bk_suggestion_edit own;
     BK_ASSERT(cursor < self->cursors_max);
-    self->parts.count = 0;
-    if (cursor > 0 &&
-        !bk_suggestion_repeat(reader, edit, self->cursors[0], self->cursors[cursor], &own)) {
+    if (!bk_suggestion_paint(reader, &question, cursor, &self->diff, &self->parts, &own)) {
         return false;
     }
-    const bk_ghost_question question = {.start = own.start,
-        .end = own.end,
-        .text = own.text.text,
-        .text_bytes = own.text.size,
-        .preview_bytes = seen->preview_bytes < own.text.size ? seen->preview_bytes : own.text.size,
-        .cursor = self->cursors[cursor].at,
-        .mode = seen->mode};
-    if (!bk_ghost_text(reader, &question, &self->diff, &self->parts)) self->parts.count = 0;
     for (uint32_t index = 0; index < self->parts.count; index += 1) {
         const bk_ghost_part *part = &self->parts.parts[index];
         self->shown[index] = (blk_ghost_part){.place = part->place.at,
@@ -357,7 +351,7 @@ static bool suggestions_paint(
             .is_further = part->is_preview ? 1U : 0U};
     }
     BK_ASSERT(self->parts.count <= self->parts.max);
-    return self->parts.count > 0;
+    return true;
 }
 
 // How many parts there are at a cursor.

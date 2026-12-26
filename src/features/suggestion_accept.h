@@ -25,11 +25,17 @@ typedef struct bk_accept_question {
     const bk_suggestion_edit *edit;
     const bk_byte *cursors; // The first one is the main one. All of them are different.
     uint32_t cursors_count;
+    uint32_t preview_bytes; // At the end of `edit`: more than the proposal of a list would write.
     bk_ghost_mode mode;
     bk_accept_part part;
     const bk_language *language; // Of the words, or NULL.
     bk_pattern_room *patterns;
 } bk_accept_question;
+
+/// What is painted at one of the cursors, and what accepting all of it writes there: `edit` for the
+/// main one, and the same one there for the others. False if nothing is painted.
+bool bk_suggestion_paint(const bk_reader *reader, const bk_accept_question *question,
+    uint32_t cursor, bk_letter_diff *diff, bk_ghost_parts *parts, bk_suggestion_edit *painted);
 
 /// With room for one of each for each cursor.
 typedef struct bk_accept_edits {

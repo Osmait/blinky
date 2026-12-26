@@ -992,6 +992,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   is open is one, and `it` over what is selected already takes its tags too.
 - Accepting a word or a line of a suggestion with several cursors writes it only at the ones where the suggestion is painted,
   and the others go away, as with all of it. It was written also in lines without its text.
+- `is_further` of `blk_ghost_part` starts at the same letter at every cursor. At the ones after the first it could be some
+  letters away, or in the middle of one, when the text after the cursor was the end of the suggestion too.
 
 ## 0.8: language servers
 

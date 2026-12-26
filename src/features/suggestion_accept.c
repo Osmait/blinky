@@ -49,17 +49,37 @@ static uint32_t part_bytes(const bk_accept_question *question, bk_name text) {
     return blanks < end ? blanks : end;
 }
 
-static bool is_painted(const bk_reader *reader, const bk_accept_question *question,
-    const bk_suggestion_edit *edit, uint32_t cursor, bk_letter_diff *diff, bk_ghost_parts *parts) {
-    BK_ASSERT(edit->start.at <= edit->end.at);
+// How much of what is left of an edit, without what the text has at its ends, is of the preview.
+static uint32_t preview_left(const bk_accept_question *question, const bk_suggestion_edit *own) {
+    const bk_name text = question->edit->text;
+    BK_ASSERT(question->preview_bytes <= text.size);
+    if (own->text.size == 0) return 0;
+    const uint32_t start = (uint32_t)(own->text.text - text.text);
+    BK_ASSERT(start + own->text.size <= text.size);
+    const uint32_t preview = text.size - question->preview_bytes;
+    if (preview <= start) return own->text.size;
+    const uint32_t plain = preview - start;
+    return plain < own->text.size ? own->text.size - plain : 0;
+}
+
+bool bk_suggestion_paint(const bk_reader *reader, const bk_accept_question *question,
+    uint32_t cursor, bk_letter_diff *diff, bk_ghost_parts *parts, bk_suggestion_edit *painted) {
+    BK_ASSERT(question->edit->start.at <= question->edit->end.at);
     BK_ASSERT(cursor < question->cursors_count);
-    const bk_ghost_question ghost = {.start = edit->start,
-        .end = edit->end,
-        .text = edit->text.text,
-        .text_bytes = edit->text.size,
-        .cursor = question->cursors[cursor].at,
+    const bk_byte place = question->cursors[cursor];
+    *painted = *question->edit;
+    if (cursor > 0 &&
+        !bk_suggestion_repeat(reader, question->edit, question->cursors[0], place, painted)) {
+        return false;
+    }
+    const bk_ghost_question ghost = {.start = painted->start,
+        .end = painted->end,
+        .text = painted->text.text,
+        .text_bytes = painted->text.size,
+        .preview_bytes = preview_left(question, painted),
+        .cursor = place.at,
         .mode = question->mode};
-    return bk_ghost_text(reader, &ghost, diff, parts);
+    return bk_ghost_text(reader, &ghost, diff, parts) && parts->count > 0;
 }
 
 // As the executor puts them: what is written at the start of a range goes before it, and two that
@@ -130,8 +150,8 @@ bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *que
     BK_ASSERT(question->cursors_count > 0);
     BK_ASSERT(accepted->edits != NULL);
     accepted->count = 0;
-    bk_suggestion_edit edit = *question->edit;
-    if (!is_painted(reader, question, &edit, 0, diff, parts) || parts->count == 0) return false;
+    bk_suggestion_edit edit;
+    if (!bk_suggestion_paint(reader, question, 0, diff, parts, &edit)) return false;
     const bk_ghost_part first = parts->parts[0];
     const bk_name shown = {.text = &edit.text.text[first.start], .size = first.end - first.start};
     bool is_whole = question->part == BK_ACCEPT_ALL;
@@ -153,9 +173,7 @@ bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *que
         const bk_byte own = question->cursors[index];
         // All of it says where it goes, as `state.edits`: a part has less text around it to
         // compare, or none, and it would be written where nothing is painted.
-        if (!bk_suggestion_repeat(reader, question->edit, question->cursors[0], own, next))
-            continue;
-        if (!is_painted(reader, question, next, index, diff, parts)) continue;
+        if (!bk_suggestion_paint(reader, question, index, diff, parts, next)) continue;
         if (!is_whole && !bk_suggestion_repeat(reader, &edit, question->cursors[0], own, next)) {
             continue;
         }

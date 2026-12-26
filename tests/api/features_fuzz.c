@@ -117,6 +117,17 @@ static void finding_read(world *self) {
     TEST_CHECK(blk_finding_match(self->finding, state.count, &match) == BLK_NOTHING_TO_DO);
 }
 
+// Each part is painted alone, so it has whole letters.
+static void letters_check(blk_piece text) {
+    uint64_t at = 0;
+    while (at < text.text_bytes) {
+        const uint32_t letter = text.text[at];
+        TEST_CHECK(letter < 0x80U || letter >= 0xC0U);
+        at += letter < 0x80U ? 1U : (letter < 0xE0U ? 2U : (letter < 0xF0U ? 3U : 4U));
+    }
+    TEST_CHECK(at == text.text_bytes && at > 0);
+}
+
 static void suggestions_read(world *self) {
     for (uint32_t cursor = 0; cursor <= CURSORS_MAX; cursor += 1) {
         blk_suggestions_state state = {.size = sizeof(state)};
@@ -126,6 +137,7 @@ static void suggestions_read(world *self) {
         TEST_CHECK((state.count == 0) == (state.id == UINT32_MAX));
         for (uint32_t at = 0; at < state.parts_count; at += 1) {
             place_check(self, state.parts[at].place);
+            letters_check(state.parts[at].text);
             TEST_CHECK(at == 0 || state.parts[at - 1U].place <= state.parts[at].place);
         }
     }
