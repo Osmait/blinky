@@ -1004,12 +1004,12 @@ Versions 0.x may break the API. Each one says how to move to it.
   took some milliseconds, also with every automatic way to open them turned off.
 - **Fixed**: the late answer of a formatter to a letter could take out what was written since below the line of that letter.
   Now an answer that reaches what changed is `BLK_NOTHING_TO_DO`, and none of its edits goes in.
-- **Fixed**: a letter that the keyboard typed and that did not go in, because the editor is read-only or there was no room, no
-  longer asks for proposals, arguments or a formatter, nor takes the place of what was asked by hand. Of a text that went in
+- **Fixed**: a letter that the keyboard typed and that did not go in, because the editor is read-only or there was no room,
+  no longer asks for proposals, arguments or a formatter, nor takes the place of what was asked by hand. Of a text that went in
   in part, only the part counts. A paste that waited for its colours and was cancelled asks for no formatter either.
 - **Fixed**: with ranges that change together (`blk_editor_link`), the request to format what was pasted in one of them had
   the place of before the others changed: an empty one, or one too long.
-- **Fixed**: `blk_echoes_go` stayed in the same mark when it touched the one before, and the ones after it were never reached.
+- **Fixed**: `blk_echoes_go` stayed in the same mark when it touched the one before, and never reached the ones after it.
 - **Faster**: `blk_references_next` and `blk_problems_next` from the one that is shown read only that one and the next, and
   not all the list at each step: going through 16,384 took 0.1 to 0.3 s. So a wrong entry of a list that was changed after
   sorting it is only `BLK_INVALID` when it is one of those two.
