@@ -98,6 +98,12 @@ static void try_symbols(source *self) {
     if (blk_symbols_at(symbols, count, place, &found) == BLK_OK && found != UINT32_MAX) {
         TEST_CHECK(found < count);
         TEST_CHECK(symbols[found].start <= place && place <= symbols[found].end);
+        // No one inside of it has the place, or it would be that one.
+        for (uint32_t at = found + 1U; at < count && symbols[at].depth > symbols[found].depth;
+            at += 1) {
+            const bool is_in = symbols[at].start <= place && place <= symbols[at].end;
+            TEST_CHECK(symbols[at].depth > symbols[found].depth + 1U || !is_in);
+        }
     }
     if (blk_symbols_mark(symbols, count, marks, marks_count) != BLK_OK) return;
     uint32_t sum = 0;

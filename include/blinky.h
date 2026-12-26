@@ -3789,8 +3789,10 @@ typedef struct blk_symbol {
     uint32_t severity; // The worst one in it or inside of it. Zero if there are none.
 } blk_symbol;
 
-// The deepest one with a place inside, or at an end: where the cursor is. UINT32_MAX in `found` if
-// there is none.
+// Where the cursor is, as Monaco says it: the first symbol of depth zero with the place inside, or
+// at an end; then the first one inside of that one, and so on until none has it. UINT32_MAX in
+// `found` if there is none. So where one ends and the next one starts it is in the one that ends,
+// even if the next one has a deeper one there.
 blk_result blk_symbols_at(
     const blk_symbol *symbols, uint32_t count, uint64_t place, uint32_t *found);
 

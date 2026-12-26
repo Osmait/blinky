@@ -37,6 +37,19 @@ static void where_a_place_is(void) {
     TEST_CHECK(bk_outline_at(NULL, 0, 0) == UINT32_MAX);
 }
 
+// Where one ends and the next one starts, or where both are, Monaco stays in the first one: also if
+// only the other one has something inside.
+static void between_two_symbols(void) {
+    const blk_symbol after[] = {symbol(0, 0, 4), symbol(0, 4, 10), symbol(1, 4, 8)};
+    TEST_CHECK(bk_outline_at(after, 3, 4) == 0);
+    TEST_CHECK(bk_outline_at(after, 3, 5) == 2);
+    const blk_symbol before[] = {symbol(0, 0, 4), symbol(1, 2, 4), symbol(0, 4, 10)};
+    TEST_CHECK(bk_outline_at(before, 3, 4) == 1);
+    const blk_symbol over[] = {symbol(0, 0, 6), symbol(0, 4, 10), symbol(1, 4, 8)};
+    TEST_CHECK(bk_outline_at(over, 3, 6) == 0);
+    TEST_CHECK(bk_outline_at(over, 3, 7) == 2);
+}
+
 // "OutlineElement - updateMarker".
 static void problems_of_each(void) {
     blk_symbol symbols[] = {symbol(0, AT(1, 1), AT(1, 10)), symbol(0, AT(2, 1), AT(5, 1)),
@@ -129,6 +142,27 @@ static uint32_t below(test_random *random, uint32_t limit) {
     return test_random_next(random) % limit;
 }
 
+// `_getItemEnclosingPosition`, step by step: the first child with the place, and then its children.
+static uint32_t model_at(const blk_symbol *symbols, uint32_t count, uint64_t place) {
+    uint32_t parents[SYMBOLS_MAX];
+    for (uint32_t index = 0; index < count; index += 1) {
+        parents[index] = index == 0 ? UINT32_MAX : index - 1U;
+        while (
+            parents[index] != UINT32_MAX && symbols[parents[index]].depth >= symbols[index].depth) {
+            parents[index] = parents[parents[index]];
+        }
+    }
+    uint32_t found = UINT32_MAX;
+    uint32_t index = 0;
+    while (index < count) {
+        const bool is_in = symbols[index].start <= place && place <= symbols[index].end;
+        const bool is_found = parents[index] == found && is_in;
+        if (is_found) found = index;
+        index = is_found ? 0 : index + 1U; // Its children, from the start again.
+    }
+    return found;
+}
+
 static uint32_t random_tree(test_random *random, blk_symbol *symbols) {
     const uint32_t count = below(random, SYMBOLS_MAX);
     uint32_t depth_max = 0;
@@ -138,6 +172,21 @@ static uint32_t random_tree(test_random *random, blk_symbol *symbols) {
         depth_max = symbols[index].depth + 1U;
     }
     return count;
+}
+
+static void random_places(void) {
+    test_random random = {.state = 482};
+    uint32_t deeper = 0;
+    for (uint32_t round = 0; round < 5000; round += 1) {
+        blk_symbol symbols[SYMBOLS_MAX];
+        const uint32_t count = random_tree(&random, symbols);
+        for (uint32_t index = 0; index < count; index += 1) symbols[index].end += 30;
+        const uint64_t place = below(&random, 110);
+        const uint32_t found = bk_outline_at(symbols, count, place);
+        TEST_CHECK(found == model_at(symbols, count, place));
+        deeper += found != UINT32_MAX && symbols[found].depth > 1;
+    }
+    TEST_CHECK(deeper > 100);
 }
 
 static void random_ones(void) {
@@ -219,6 +268,8 @@ static void one_over_all_of_them(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(where_a_place_is),
+        TEST_CASE(between_two_symbols),
+        TEST_CASE(random_places),
         TEST_CASE(problems_of_each),
         TEST_CASE(problems_inside),
         TEST_CASE(what_is_not_a_tree),
