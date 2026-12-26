@@ -2423,11 +2423,12 @@ typedef struct blk_finding_state {
     // Lines that may have more matches: the pattern takes too long there, or needs too much room.
     uint32_t lines_left;
     uint32_t left_out; // Matches that did not fit when all were selected.
-    // How the last command ended. BLK_BUSY if somebody edited before it did. BLK_LIMIT_REACHED if
-    // something had no room: replacing all is all or nothing, so the text is as it was, and
-    // `missing_bytes` says how much to reserve, or zero if that does not help: the texts do not fit
-    // in the box, or its edits in `undo_steps_max` of the document. BLK_SNAPSHOT_HOLDS_MEMORY only
-    // for a snapshot of the app.
+    // How the last command ended. BLK_BUSY if somebody edited before it did, or changed what ends a
+    // word, or made the editor read only before all was replaced: then nothing was.
+    // BLK_LIMIT_REACHED if something had no room: replacing all is all or nothing, so the text is
+    // as it was, and `missing_bytes` says how much to reserve, or zero if that does not help: the
+    // texts do not fit in the box, or its edits in `undo_steps_max` of the document.
+    // BLK_SNAPSHOT_HOLDS_MEMORY only for a snapshot of the app.
     blk_result result;
     uint64_t missing_bytes;
     uint32_t undo_forgotten; // Of the document, as `blk_answer`.

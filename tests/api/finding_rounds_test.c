@@ -194,6 +194,87 @@ static void with_linked_ranges(void) {
     box_close(&self);
 }
 
+static blk_finding_state box_state(const box *self) {
+    blk_finding_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_finding_get(self->finding, &state) == BLK_OK);
+    return state;
+}
+
+static void read_only_set(box *self, bool is_read_only) {
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(self->world.editor, &settings) == BLK_OK);
+    settings.flags &= ~BLK_SETTING_READ_ONLY;
+    if (is_read_only) settings.flags |= BLK_SETTING_READ_ONLY;
+    TEST_CHECK(blk_editor_settings_set(self->world.editor, &settings) == BLK_OK);
+}
+
+static void text_is(const box *self, const char *expected) {
+    static text_copy now;
+    read_all(self, &now);
+    TEST_CHECK(now.size == strlen(expected));
+    TEST_CHECK(memcmp(now.text, expected, now.size) == 0);
+}
+
+// Nothing is left in the undo history, and the document can be edited again.
+static void nothing_was_done(box *self, const char *text) {
+    text_is(self, text);
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(self->world.document, &info) == BLK_OK);
+    TEST_CHECK(info.can_undo == 0 && info.can_redo == 0);
+    TEST_CHECK(blk_finding_moved(self->finding) == BLK_OK);
+    TEST_CHECK(view_world_run(&self->world, BLK_DO_TYPE, "z") == BLK_OK);
+}
+
+// So many short steps after it starts, somebody makes the editor read only: all of it, or nothing
+// (#462). Replacing one match looks for it first, and it is the same.
+static void it_becomes_read_only(void) {
+    static const char text[] = "foo foo foo foo";
+    static const uint32_t commands[] = {BLK_FINDING_REPLACE_ALL, BLK_FINDING_REPLACE};
+    static const char *const replaced[] = {"x x x x", "x foo foo foo"};
+    bool has_stopped_written = false; // With some of the matches written, and not all.
+    for (uint32_t index = 0; index < 2; index += 1) {
+        uint32_t stopped = 0;
+        bool is_over = false;
+        for (uint32_t steps = 0; !is_over; steps += 1) {
+            static box self;
+            TEST_CHECK(steps < 1000);
+            box_open(&self, text, 1);
+            const blk_finding_asked asked = {.size = sizeof(asked),
+                .flags = BLK_FINDING_LOOPING,
+                .text = piece("foo"),
+                .replacement = piece("x")};
+            TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_OK);
+            box_wait(&self);
+            const blk_selection first = {.anchor = 0, .cursor = 3};
+            TEST_CHECK(blk_editor_select(self.world.editor, &first, 1, NULL) == BLK_OK);
+            TEST_CHECK(blk_finding_do(self.finding, commands[index], 0) == BLK_OK);
+            for (uint32_t step = 0; step < steps; step += 1) {
+                is_over = is_over || blk_finding_step(self.finding, 1) == 1;
+            }
+            if (!is_over) {
+                static text_copy before;
+                read_all(&self, &before);
+                // Written to the end, and only the search that comes later is left.
+                const bool is_replaced = before.size == strlen(replaced[index]) &&
+                                         memcmp(before.text, replaced[index], before.size) == 0;
+                read_only_set(&self, true);
+                box_wait(&self);
+                TEST_CHECK(box_state(&self).result == (is_replaced ? BLK_OK : BLK_BUSY));
+                TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, "z") == BLK_NOTHING_TO_DO);
+                read_only_set(&self, false);
+                if (is_replaced) text_is(&self, replaced[index]);
+                if (!is_replaced) nothing_was_done(&self, text);
+                has_stopped_written = has_stopped_written ||
+                                      (!is_replaced && before.size != sizeof(text) - 1U);
+                stopped += 1;
+            }
+            box_close(&self);
+        }
+        TEST_CHECK(stopped > 1);
+    }
+    TEST_CHECK(has_stopped_written);
+}
+
 static uint64_t draw_place(box *self) {
     const uint64_t end = blk_text_end(blk_document_text(self->world.document)).byte;
     return draw(self, (uint32_t)end + 1U);
@@ -258,6 +339,7 @@ int main(void) {
         TEST_CASE(with_two_letters_in_a_line_break),
         TEST_CASE(with_a_snippet_open),
         TEST_CASE(with_linked_ranges),
+        TEST_CASE(it_becomes_read_only),
         TEST_CASE(after_anything),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

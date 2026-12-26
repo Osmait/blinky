@@ -550,16 +550,29 @@ static void finding_replace_leave(bk_finding *self) {
     self->job = BK_FINDING_IDLE;
 }
 
+// Undo of the rounds. They went in when the editor could be edited, so they go back also if it is
+// read only now: nobody could take them out later.
+static bk_result finding_undo(bk_finding *self) {
+    bk_editor_settings *settings = &self->editor->settings;
+    BK_ASSERT(self->snapshot == NULL);
+    const bool is_read_only = settings->is_read_only;
+    settings->is_read_only = false;
+    const bk_done undone = bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
+    settings->is_read_only = is_read_only;
+    BK_ASSERT(!undone.is_open);
+    return undone.result;
+}
+
 // Replacing all is all or nothing: the rounds that went in go back.
 static bk_result finding_replace_back(bk_finding *self, bk_result result) {
     bk_document *document = self->editor->document;
     BK_ASSERT(!document->is_locked);
     BK_ASSERT(self->snapshot == NULL);
     if (document->content != self->content) {
-        const bk_done undone = bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
+        const bk_result undone = finding_undo(self);
         // Without nodes even for that, they stay, and the person may still undo them.
-        BK_ASSERT((undone.result == BK_OK) == (document->content == self->content));
-        if (undone.result == BK_OK) bk_document_redo_forget(document);
+        BK_ASSERT((undone == BK_OK) == (document->content == self->content));
+        if (undone == BK_OK) bk_document_redo_forget(document);
     }
     // The snapshot was the one of the box, if there is no other one.
     (void)bk_snapshots_collect(document);
@@ -689,13 +702,22 @@ static void finding_select_step(bk_finding *self, uint32_t *work) {
         .place = bk_spot_at(&self->reader, match.end.at)};
 }
 
+// Whether somebody made the editor read only before what it does was written.
+static bool finding_is_refused(const bk_finding *self) {
+    BK_ASSERT(self->editor != NULL);
+    BK_ASSERT(self->job != BK_FINDING_IDLE);
+    const bool is_one = self->job == BK_FINDING_HUNTING && self->command == BK_FINDING_REPLACE;
+    return self->editor->settings.is_read_only && (is_one || self->job == BK_FINDING_REPLACING);
+}
+
 bool bk_finding_step(bk_finding *self, uint32_t work) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(work > 0);
     if (self->job == BK_FINDING_IDLE) return false;
-    bool is_other = finding_separators(self);
+    const bool is_refused = finding_is_refused(self);
+    bool is_other = finding_separators(self) || is_refused;
     if (self->job == BK_FINDING_REPLACING) {
-        // Half of the matches would be of other words.
+        // Half of the matches would be of other words, or stay as they were.
         if (is_other) finding_replace_end(self, BK_BUSY);
         is_other = false;
     } else {

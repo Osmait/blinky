@@ -26,6 +26,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   version, a command, a flag or a value that is not here, a `reserved` that is not zero, and a grammar for another version. An
   app that tries something and goes on without it if it is not there compares with `BLK_UNSUPPORTED`. `BLK_INVALID` is only a
   mistake of the app now.
+- An editor that becomes read only in the middle of `BLK_FINDING_REPLACE_ALL` gets its text back, and the result is `BLK_BUSY`.
+  Some of the matches were replaced, and it said `BLK_OK`.
 - `BLK_FINDING_REPLACE` in several parts of the text changes nothing out of them. If the first part had no match, it could go to
   one that was in none, and the next one replaced it. With more matches than the limit, so did `BLK_FINDING_NEXT` and
   `BLK_FINDING_PREVIOUS`.
