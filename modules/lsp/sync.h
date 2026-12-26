@@ -31,7 +31,10 @@ typedef struct bk_lsp_document {
     uint64_t commands;      // The version of the document then, which counts its commands.
     uint32_t
         request_last; // Of the client when the text changed, or when it went if it had to wait.
-    uint64_t room;    // That all of its text takes at least, once it did not fit. Or zero.
+    // Of the client when the last text was closed before this one was opened. What was asked up to
+    // then may be about another text that had this address.
+    uint32_t request_closed;
+    uint64_t room;         // That all of its text takes at least, once it did not fit. Or zero.
     uint32_t address_mark; // `bk_lsp_sync_mark` of its address.
     uint32_t address_bytes;
     uint32_t language_bytes;
@@ -71,7 +74,7 @@ typedef struct bk_lsp_sync {
     uint32_t documents_max;
     uint32_t notebooks_max;
     uint32_t number_last;
-    uint32_t reserved;
+    uint32_t request_closed; // Of the client when the app closed the last text.
 } bk_lsp_sync;
 
 bk_lsp_sync bk_lsp_sync_create(bk_arena *arena, uint32_t documents_max, uint32_t notebooks_max);

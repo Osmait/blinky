@@ -247,6 +247,11 @@ static blk_lsp_file_edit file_edited(
     if (document == NULL) return file;
     int64_t said = 0;
     file.document = document->number;
+    const uint32_t request = lsp->client.answered;
+    if (request > 0 && request <= document->request_closed) {
+        file.is_old = 1; // It was closed and opened since then, and its versions start again.
+        return file;
+    }
     const bool is_behind = bk_lsp_sync_is_behind(&lsp->client, document);
     if (bk_json_integer(json, version, &said)) {
         file.is_old = said != bk_lsp_sync_version(document) || is_behind ? 1 : 0;
@@ -254,7 +259,6 @@ static blk_lsp_file_edit file_edited(
     }
     // The server does not say it, so it is of the text that it had when it was asked. If it was not
     // asked, nobody knows.
-    const uint32_t request = lsp->client.answered;
     const bool is_other = is_behind || request <= document->request_last;
     file.is_old = request > 0 && is_other ? 1 : 0;
     return file;

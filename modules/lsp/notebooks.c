@@ -350,6 +350,7 @@ void bk_lsp_notebooks_offered(bk_lsp_sync *self, const bk_lsp_client *client) {
 static void cell_drop(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document *one) {
     BK_ASSERT(one->notebook > 0);
     bk_lsp_sync_drop(one);
+    self->request_closed = client->number_last;
     one->next = BK_LSP_CELL_NONE;
     if (!one->is_told || client->life > BK_LSP_READY) {
         one->number = 0;

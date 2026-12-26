@@ -639,6 +639,7 @@ static void sync_named(bk_lsp_sync *self, bk_lsp_document *one, blk_piece langua
     BK_ASSERT(self->number_last < INT32_MAX);
     BK_ASSERT(language.text_bytes <= BK_LSP_LANGUAGE_BYTES_MAX);
     self->number_last += 1;
+    one->request_closed = self->request_closed;
     one->number = self->number_last;
     one->language_bytes = (uint32_t)language.text_bytes;
     if (language.text_bytes > 0) {
@@ -790,6 +791,7 @@ void bk_lsp_sync_forget(bk_lsp_sync *self, bk_lsp_client *client, uint32_t numbe
     BK_ASSERT(!client->write.is_open);
     if (one == NULL) return;
     bk_lsp_sync_drop(one);
+    self->request_closed = client->number_last;
     BK_ASSERT(one->notebook == 0);
     if (!one->is_told || client->life > BK_LSP_READY) {
         one->number = 0;

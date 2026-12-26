@@ -281,6 +281,8 @@ static void write_over(blk_document *one, uint32_t one_number, const char *text,
 static uint32_t other_is_old(uint32_t request, uint32_t form, uint32_t other) {
     static const char *const forms[] = {"'result':{'changes':{'file:///b':[]}}",
         "'result':{'documentChanges':[{'textDocument':{'uri':'file:///b','version':null},"
+        "'edits':[]}]}",
+        "'result':{'documentChanges':[{'textDocument':{'uri':'file:///b','version':1},"
         "'edits':[]}]}"};
     const blk_lsp_event event = answer_with(request, forms[form]);
     TEST_CHECK(event.kind == BLK_LSP_ANSWERED && event.request == request && event.is_old == 0);
@@ -290,6 +292,36 @@ static uint32_t other_is_old(uint32_t request, uint32_t form, uint32_t other) {
     TEST_CHECK(blk_lsp_files_get(&answer, &file, 1, &count) == BLK_OK && count == 1);
     TEST_CHECK(file.document == other);
     return file.is_old;
+}
+
+// It was closed while the answer was on its way, and opened again with another text. Its versions
+// start again, so a version does not say it either.
+static void a_file_that_was_closed_and_opened(void) {
+    const blk_lsp_question rename = {.method = BLK_LSP_TEXT_DOCUMENT_RENAME, .text = piece("c")};
+    for (uint32_t form = 0; form < 3; form += 1) {
+        begin(SERVER, "ab\n");
+        const blk_document_options options = {.size = sizeof(options),
+            .allocator = app_allocator(&world.memory),
+            .text_bytes_max = 1U << 10U};
+        blk_document *other = NULL;
+        uint32_t other_number = 0;
+        TEST_CHECK(blk_document_create(&options, &other) == BLK_OK);
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, other, piece("file:///b"), piece("c"), &other_number) == BLK_OK);
+        server_expect(&world, "textDocument/didOpen");
+        uint32_t request = ask(rename);
+        blk_lsp_document_close(world.lsp, other_number);
+        server_expect(&world, "textDocument/didClose");
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, other, piece("file:///b"), piece("c"), &other_number) == BLK_OK);
+        server_expect(&world, "textDocument/didOpen");
+        TEST_CHECK(other_is_old(request, form, other_number) == 1);
+        request = ask(rename);
+        TEST_CHECK(other_is_old(request, form, other_number) == 0);
+        blk_lsp_document_close(world.lsp, other_number);
+        TEST_CHECK(blk_document_destroy(other) == BLK_OK);
+        end();
+    }
 }
 
 // The same for the problems of `b`, which come without being asked.
@@ -361,6 +393,7 @@ int main(void) {
         TEST_CASE(answers_that_are_old),
         TEST_CASE(when_to_ask_for_colours_again),
         TEST_CASE(other_files_that_are_old),
+        TEST_CASE(a_file_that_was_closed_and_opened),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
