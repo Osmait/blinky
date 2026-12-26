@@ -694,6 +694,50 @@ static void a_snippet_goes_in(void) {
     world_close(&self);
 }
 
+// The options of the active choice are these, asked in any order, and no more.
+static void options_are(world *self, const char *const *options, uint32_t count) {
+    TEST_CHECK(state_of(self).options_count == count);
+    blk_piece option = {.text = NULL};
+    for (uint32_t step = 0; step < 3U * count; step += 1) {
+        const uint32_t index = step < count ? step : (step * 7U + 3U) % count;
+        TEST_CHECK(blk_editor_snippet_option(self->editor, index, &option) == BLK_OK);
+        TEST_CHECK(option.text_bytes == strlen(options[index]));
+        TEST_CHECK(memcmp(option.text, options[index], (size_t)option.text_bytes) == 0);
+    }
+    TEST_CHECK(blk_editor_snippet_option(self->editor, count, &option) == BLK_INVALID);
+    TEST_CHECK(blk_editor_snippet_option(self->editor, UINT32_MAX, &option) == BLK_INVALID);
+}
+
+// Each choice has its own ones: with another before and after, a copy of it, a snippet inside of
+// another, several cursors, and one more snippet in the room of the one before.
+static void the_options_of_each_choice(void) {
+    static const char *const first[] = {"one", "t,wo", "three", "four"};
+    static const char *const second[] = {"a", "b", "\xC3\xA9"};
+    static const char *const inside[] = {"x", "y"};
+    world self;
+    world_open(&self, "\n");
+    const blk_selection two[] = {{.anchor = 1, .cursor = 1}, {.anchor = 0, .cursor = 0}};
+    TEST_CHECK(blk_editor_select(self.editor, two, 2, NULL) == BLK_OK);
+    const blk_snippet both = snippet_of(
+        "$2 ${1|one,t\\,wo,three,four|} ${3:c ${4:d}} ${2|a,b,\xC3\xA9|} $1$0");
+    const blk_snippet nested = snippet_of("${1|x,y|}-${2:z}$0");
+    for (uint32_t round = 0; round < 2; round += 1) {
+        TEST_CHECK(blk_editor_snippet(self.editor, &both, NULL) == BLK_OK);
+        options_are(&self, first, 4);
+        TEST_CHECK(run(&self, BLK_DO_SNIPPET_NEXT) == BLK_OK);
+        options_are(&self, second, 3);
+        TEST_CHECK(run(&self, BLK_DO_SNIPPET_PREVIOUS) == BLK_OK);
+        options_are(&self, first, 4);
+        TEST_CHECK(blk_editor_snippet(self.editor, &nested, NULL) == BLK_OK);
+        options_are(&self, inside, 2);
+        TEST_CHECK(run(&self, BLK_DO_SNIPPET_LEAVE) == BLK_OK);
+        TEST_CHECK(blk_editor_snippet(self.editor, &nested, NULL) == BLK_OK);
+        options_are(&self, inside, 2);
+        TEST_CHECK(run(&self, BLK_DO_SNIPPET_LEAVE) == BLK_OK);
+    }
+    world_close(&self);
+}
+
 // As many cursors as there may be, on every other line, and the first one is the last of the text.
 static void every_cursor_to_the_edge(void) {
     world self;
@@ -1509,6 +1553,7 @@ int main(void) {
         TEST_CASE(a_sequence_ends_with_its_editor),
         TEST_CASE(occurrences_and_find),
         TEST_CASE(a_snippet_goes_in),
+        TEST_CASE(the_options_of_each_choice),
         TEST_CASE(every_cursor_to_the_edge),
         TEST_CASE(what_a_snippet_forgets),
         TEST_CASE(a_snippet_of_edits),

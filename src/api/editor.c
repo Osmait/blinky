@@ -1417,10 +1417,7 @@ blk_result blk_editor_snippet_option(blk_editor *editor, uint32_t index, blk_pie
     if (state.choice == BK_MARKER_NONE) return BLK_INVALID;
     const bk_marker *choice = &room->markers[state.choice];
     if (index >= choice->count) return BLK_INVALID;
-    uint32_t cell = choice->first;
-    for (uint32_t before = 0; before < index; before += 1) cell = room->cells[cell].next;
-    BK_ASSERT(cell != BK_MARKER_NONE);
-    const bk_name text = bk_slice_name(room, room->markers[room->cells[cell].marker].text);
+    const bk_name text = bk_slice_name(room, bk_marker_option(room, state.choice, index));
     *option = (blk_piece){.text = text.text, .text_bytes = text.size};
     return BLK_OK;
 }

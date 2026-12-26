@@ -1013,6 +1013,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Faster**: `blk_references_next` and `blk_problems_next` from the one that is shown read only that one and the next, and
   not all the list at each step: going through 16,384 took 0.1 to 0.3 s. So a wrong entry of a list that was changed after
   sorting it is only `BLK_INVALID` when it is one of those two.
+- **Faster**: `blk_editor_snippet_option` goes straight to its option. Listing 16,384 of them took 40 to 170 ms.
 
 ## 0.8: language servers
 

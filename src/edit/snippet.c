@@ -253,7 +253,21 @@ void bk_marker_option_add(bk_snippet_room *room, uint32_t choice, bk_slice text)
     const uint32_t option = bk_marker_add(room, BK_MARKER_TEXT);
     if (room->result != BK_OK) return;
     room->markers[option].text = text;
+    BK_ASSERT(
+        room->markers[choice].count == 0 || room->markers[choice].last + 1U == room->cells_count);
     list_add(room, choice, option);
+}
+
+bk_slice bk_marker_option(const bk_snippet_room *room, uint32_t choice, uint32_t index) {
+    const bk_marker *self = &room->markers[choice];
+    BK_ASSERT(self->kind == BK_MARKER_CHOICE);
+    BK_ASSERT(index < self->count);
+    const uint32_t cell = self->first + index;
+    BK_ASSERT(cell <= self->last);
+    const bk_marker *option = &room->markers[room->cells[cell].marker];
+    BK_ASSERT(option->parent == choice);
+    BK_ASSERT(option->cell == cell);
+    return option->text;
 }
 
 void bk_marker_append_all(bk_snippet_room *room, uint32_t parent, uint32_t from) {

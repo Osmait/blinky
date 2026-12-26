@@ -160,8 +160,11 @@ void bk_marker_append(bk_snippet_room *room, uint32_t parent, uint32_t child);
 /// The same, for a new text.
 void bk_marker_append_text(bk_snippet_room *room, uint32_t parent, bk_slice text);
 
-/// One more option of a choice. Two of them are never joined.
+/// One more option of a choice. Two of them are never joined. All of them go one after another:
+/// nothing else is put in a list between the first one and the last one.
 void bk_marker_option_add(bk_snippet_room *room, uint32_t choice, bk_slice text);
+/// The text of an option, without going through the ones before it.
+bk_slice bk_marker_option(const bk_snippet_room *room, uint32_t choice, uint32_t index);
 
 /// Moves all the children of a marker to the end of another one.
 void bk_marker_append_all(bk_snippet_room *room, uint32_t parent, uint32_t from);

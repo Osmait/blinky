@@ -242,6 +242,32 @@ static void run_problems(growth_world *world, const growth_row *row) {
     free(list);
 }
 
+// All the options of a choice of a snippet, as an app that lists them. Many times: to put the
+// snippet in is not what is looked at here.
+static void run_options(growth_world *world, const growth_row *row) {
+    const uint32_t count = world->size / LIST_EVERY;
+    (void)row;
+    // `${1|v,v|}`, with a zero after it.
+    static const char start[] = "${1|";
+    static const char end[] = "|}";
+    const size_t options = 2U * (size_t)count - 1U;
+    char *text = calloc(options + sizeof(start) + sizeof(end), 1);
+    TEST_CHECK(text != NULL);
+    for (size_t at = 0; start[at] != 0; at += 1) text[at] = start[at];
+    for (size_t at = 0; at < options; at += 1) text[4U + at] = at % 2U == 0 ? 'v' : ',';
+    for (size_t at = 0; end[at] != 0; at += 1) text[4U + options + at] = end[at];
+    const blk_snippet snippet = {.size = sizeof(snippet), .text = piece_of(text)};
+    TEST_CHECK(blk_editor_snippet(world->editor, &snippet, NULL) == BLK_OK);
+    free(text);
+    for (uint32_t time = 0; time < 100U; time += 1) {
+        blk_piece option = {.text = NULL};
+        for (uint32_t at = 0; at < count; at += 1) {
+            TEST_CHECK(blk_editor_snippet_option(world->editor, at, &option) == BLK_OK);
+        }
+        TEST_CHECK(blk_editor_snippet_option(world->editor, count, &option) == BLK_INVALID);
+    }
+}
+
 // Proposals ---------------------------------------------------------------------------------------
 
 #define KEYS_EVERY 125U // For 16 of them, and four times as many.
@@ -571,6 +597,7 @@ const growth_row growth_rows[] = {
     // Lists of the app.
     RUN("go through all the references", CODE, START, AS_MUCH, HARDLY, references),
     RUN("go through all the problems", CODE, START, AS_MUCH, HARDLY, problems),
+    RUN("list the options of a snippet", CODE, START, AS_MUCH, AS_MUCH, options),
     // Proposals and suggestions.
     RUN("letters that open no proposals", CODE, START, AS_MUCH, HARDLY, proposals,
         .flags = BLK_QUICK_OFF, .letters = "x"),
