@@ -70,14 +70,30 @@ static bool undo_has_gone(const bk_large_history *history) {
     return false;
 }
 
+// Whether a record changes a page with that number, or takes it away.
+static bool undo_is_of(const bk_large_record *record, uint32_t number) {
+    const bool is_gone = (record->flags & BK_LARGE_RECORD_GONE) != 0;
+    const uint32_t last = is_gone ? record->at : record->number;
+    BK_ASSERT(record->number <= last);
+    return record->number <= number && number <= last;
+}
+
+bool bk_large_undo_takes(const blk_large *large, uint32_t number) {
+    const bk_large_history *history = &large->history;
+    BK_ASSERT(history->done <= history->count);
+    for (uint32_t index = history->done; index < history->count; index += 1) {
+        const bk_large_record *record = bk_large_history_at(history, index);
+        const bool is_gone = (record->flags & BK_LARGE_RECORD_GONE) != 0;
+        if (is_gone && undo_is_of(record, number)) return true;
+    }
+    return false;
+}
+
 bool bk_large_undo_has(const blk_large *large, uint32_t number) {
     const bk_large_history *history = &large->history;
     BK_ASSERT(history->done <= history->count);
     for (uint32_t index = 0; index < history->done; index += 1) {
-        const bk_large_record *record = bk_large_history_at(history, index);
-        const bool is_gone = (record->flags & BK_LARGE_RECORD_GONE) != 0;
-        const uint32_t last = is_gone ? record->at : record->number;
-        if (record->number <= number && number <= last) return true;
+        if (undo_is_of(bk_large_history_at(history, index), number)) return true;
     }
     return false;
 }

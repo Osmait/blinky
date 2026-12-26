@@ -277,7 +277,10 @@ blk_result bk_large_grow(blk_large *large, uint64_t file_bytes) {
     if (is_apart) {
         file_end_forget(large, end);
     } else {
-        left -= file_extend(large, end, left);
+        // What redo takes away whole has nothing of what comes now, except the end of a letter or
+        // of a line break that it started.
+        const bool is_taken = bk_large_undo_takes(large, bk_large_page_number(&page_before));
+        left -= file_extend(large, end, is_taken ? 0U : left);
     }
     large->file_bytes = file_bytes;
     blk_result result = file_add(large, left, is_apart) ? BLK_OK : BLK_LIMIT_REACHED;

@@ -26,5 +26,8 @@ void bk_large_undo_forget_gone(blk_large *large);
 /// Whether undo would change a page with that number, or bring it back.
 bool bk_large_undo_has(const blk_large *large, uint32_t number);
 
+/// Whether redo would take away all of a page with that number.
+bool bk_large_undo_takes(const blk_large *large, uint32_t number);
+
 /// Forgets all of them.
 void bk_large_undo_clear(blk_large *large);

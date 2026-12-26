@@ -398,46 +398,6 @@ static bool undo_all(model *self, uint32_t is_redo) {
     }
 }
 
-static void act_undo(model *self) {
-    static uint8_t after[WORLD_TEXT_MAX];
-    static uint8_t text[WORLD_TEXT_MAX];
-    const uint32_t after_bytes = self->text_bytes;
-    memcpy(after, self->text, after_bytes);
-    const bool is_undone = undo_all(self, 0);
-    model_save(self);
-    if (!is_undone) {
-        // Without room it may stop in the middle of a step, and what it did is of the text.
-        self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
-        self->is_half_undone = true;
-        return;
-    }
-    const uint32_t bytes = world_text(self->saved, self->saved_bytes, text);
-    // One step of undo may be several edits, so it is one of the texts of before.
-    bool is_found = false;
-    while (self->steps_count > 0 && !is_found) {
-        self->steps_count -= 1;
-        const uint32_t step = self->steps_count;
-        is_found = self->steps_bytes[step] == bytes && memcmp(self->steps[step], text, bytes) == 0;
-    }
-    TEST_CHECK(is_found);
-    self->text_bytes = bytes;
-    memcpy(self->text, text, bytes);
-    const bool was_half_undone = self->is_half_undone;
-    self->is_half_undone = false;
-    if (was_half_undone || next_byte(self) % 2U != 0) return;
-    step_push(self);
-    if (undo_all(self, 1)) {
-        self->text_bytes = after_bytes;
-        memcpy(self->text, after, after_bytes);
-        model_saved_check(self);
-        return;
-    }
-    // Undo left some pages cut in two, and with the room nearly full they need a bit more of it.
-    self->is_half_undone = true;
-    model_save(self);
-    self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
-}
-
 static bool file_has_mark(const model *self) {
     static const uint8_t mark[] = {0xEF, 0xBB, 0xBF};
     return self->world.file_bytes >= 3 && memcmp(self->world.file, mark, sizeof(mark)) == 0;
@@ -484,7 +444,7 @@ static void grown(model *self, const uint8_t *more, uint32_t more_bytes, bool wa
     TEST_CHECK(memcmp(self->saved, joined, joined_bytes) == 0);
 }
 
-static void act_grow(model *self) {
+static void grow(model *self) {
     static const char *const pieces[] = {"x and more\n", "x\xC3\xB1\r\n", "\nx", "xy\x80z\r"};
     uint32_t kind = next_byte(self) % 4U;
     // One that joins what there was before is another text for the undo of the model.
@@ -513,6 +473,56 @@ static void act_grow(model *self) {
     for (uint32_t step = 0; step < self->steps_count; step += 1) {
         bytes_add(self->steps[step], &self->steps_bytes[step], text, text_bytes);
     }
+}
+
+// Takes a step out, and sometimes puts it back, also after the file got something.
+static void act_undo(model *self) {
+    static uint8_t after[WORLD_TEXT_MAX];
+    static uint8_t text[WORLD_TEXT_MAX];
+    uint32_t after_bytes = self->text_bytes;
+    memcpy(after, self->text, after_bytes);
+    const bool is_undone = undo_all(self, 0);
+    model_save(self);
+    if (!is_undone) {
+        // Without room it may stop in the middle of a step, and what it did is of the text.
+        self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
+        self->is_half_undone = true;
+        return;
+    }
+    const uint32_t bytes = world_text(self->saved, self->saved_bytes, text);
+    // One step of undo may be several edits, so it is one of the texts of before.
+    bool is_found = false;
+    while (self->steps_count > 0 && !is_found) {
+        self->steps_count -= 1;
+        const uint32_t step = self->steps_count;
+        is_found = self->steps_bytes[step] == bytes && memcmp(self->steps[step], text, bytes) == 0;
+    }
+    TEST_CHECK(is_found);
+    self->text_bytes = bytes;
+    memcpy(self->text, text, bytes);
+    const bool was_half_undone = self->is_half_undone;
+    self->is_half_undone = false;
+    if (was_half_undone || next_byte(self) % 2U != 0) return;
+    step_push(self);
+    if (next_byte(self) % 4U == 0) {
+        const uint32_t before = self->text_bytes;
+        grow(self);
+        bytes_add(after, &after_bytes, &self->text[before], self->text_bytes - before);
+    }
+    if (undo_all(self, 1)) {
+        self->text_bytes = after_bytes;
+        memcpy(self->text, after, after_bytes);
+        model_saved_check(self);
+        return;
+    }
+    // Undo left some pages cut in two, and with the room nearly full they need a bit more of it.
+    self->is_half_undone = true;
+    model_save(self);
+    self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
+}
+
+static void act_grow(model *self) {
+    grow(self);
     if (next_byte(self) % 4U == 0) act_undo(self);
 }
 

@@ -107,9 +107,64 @@ static void a_place_after_lines_that_end_with_a_return(void) {
     }
 }
 
+// What the file got after an undo is not what the redo takes out.
+static void what_a_file_got_stays_after_a_redo(void) {
+#define FIRST "0123456789abcde\n"
+#define SEVERAL FIRST MANY
+    static const char *const files[] = {
+        SEVERAL, SEVERAL "0123456", SEVERAL FIRST, SEVERAL "01\r", SEVERAL "012\x80"};
+    for (uint32_t kind = 0; kind < sizeof(files) / sizeof(files[0]); kind += 1) {
+        // Some eight pages, so what is deleted is longer than the window and goes by whole ones.
+        open_with(files[kind]);
+        (void)show(0);
+        const uint32_t bytes = self.file_bytes;
+        erase(16, bytes);
+        undo(0);
+        grow("new\n");
+        grow("and more\n");
+        undo(1);
+        copy_is(FIRST "new\nand more\n");
+        undo(0);
+        TEST_CHECK(copy() == self.file_bytes);
+        TEST_CHECK(memcmp(copied, self.file, self.file_bytes) == 0);
+        (void)show(self.file_bytes);
+        undo(1);
+        TEST_CHECK(copy() == 16 + 13);
+        world_close(&self);
+    }
+}
+
+// Except the end of what the file had cut in two.
+static void what_ends_a_letter_goes_with_it(void) {
+    static const char *const starts[] = {"\xC3", "\r"};
+    static const char *const ends[] = {"\xB1", "\n"};
+    for (uint32_t kind = 0; kind < 2; kind += 1) {
+        open_with(SEVERAL);
+        add(starts[kind]);
+        TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+        (void)show(0);
+        erase(16, self.file_bytes);
+        undo(0);
+        grow(ends[kind]);
+        grow("new\n");
+        const uint32_t bytes = self.file_bytes;
+        TEST_CHECK(copy() == bytes && memcmp(copied, self.file, bytes) == 0);
+        while (blk_large_count_run(self.large, 8) == BLK_OK) {
+        }
+        TEST_CHECK(world_info(&self).lines == 28U + kind);
+        undo(1);
+        copy_is(FIRST "new\n");
+        undo(0);
+        TEST_CHECK(copy() == bytes && memcmp(copied, self.file, bytes) == 0);
+        world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_place_after_lines_that_end_with_a_return),
+        TEST_CASE(what_a_file_got_stays_after_a_redo),
+        TEST_CASE(what_ends_a_letter_goes_with_it),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
