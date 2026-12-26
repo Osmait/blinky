@@ -26,7 +26,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_test_split(large_window_test 4)
 
   # The example, as an app that uses only the headers of `include/`.
-  add_executable(blinky_large_example examples/large.c)
+  add_executable(blinky_large_example examples/large.c examples/terminal_file.c
+    examples/terminal_mode.c)
   target_link_libraries(blinky_large_example PRIVATE blinky_large blinky_warnings)
   # The size of a terminal is not of POSIX, and macOS hides what is not. A file of more than 2 GB
   # needs places of 64 bits, also in a system of 32.
@@ -36,6 +37,15 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     -D "PROGRAM=$<TARGET_FILE:blinky_large_example>" -D "FOLDER=${PROJECT_BINARY_DIR}/example_large"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_large.cmake")
   set_tests_properties(example_large PROPERTIES TIMEOUT 300 ENVIRONMENT "${sanitizer_environment}")
+  blinky_program(example_large_test tests/examples/large_test.c tests/examples/terminal.c
+    tests/test.c)
+  # In parts that run at the same time, each one with its own folder.
+  foreach(part RANGE 3)
+    add_test(NAME example_large_screen_${part} COMMAND example_large_test
+      $<TARGET_FILE:blinky_large_example> "${PROJECT_BINARY_DIR}/example_large_screen_${part}")
+    set_tests_properties(example_large_screen_${part} PROPERTIES TIMEOUT 120
+      ENVIRONMENT "BLINKY_TEST_CASES=${part}/4;${sanitizer_environment}")
+  endforeach()
 
   # With the sanitizers the library has names of theirs.
   if(NOT BLK_SANITIZERS)

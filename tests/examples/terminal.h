@@ -17,6 +17,7 @@ typedef struct terminal {
     int slave;
     pid_t process; // The program, or the shell that started it.
     struct termios before;
+    bool has_mouse; // It asked for the mouse and for whole pastes.
     uint32_t shown_count;
     char shown[SHOWN_MAX]; // What the program wrote, with a zero at the end.
 } terminal;

@@ -31,7 +31,8 @@ function(drive name text keys expected)
     file(SIZE "${file}" bytes)
     message(FATAL_ERROR "${name}: another text was saved, of ${bytes} bytes")
   endif()
-  if(EXISTS "${file}.saving")
+  file(GLOB copies "${file}.saving*")
+  if(copies)
     message(FATAL_ERROR "${name}: the file of saving is still there")
   endif()
 endfunction()
@@ -71,6 +72,11 @@ show(line "${start}${middle}${end}" "${go}75001${enter}"
 show(part "${start}${middle}${end}" "${go}100%${enter}"
   "      149999 a line of the end..\n      150000 a line of the end..\n      150001 a line of the end..
       150002\n3000000 of 3000019 bytes, 150002 lines\n")
+# At the end of a line that is much wider than the screen, up to what a view gives of a row.
+string(REPEAT "abcdefghi " 420 wide)
+show(wide "${wide}" "${escape}[F" "           1 fghi abcdefghi abcdefghi abcdefghi abcdefghi\n\n\n\n4200 of 4200 bytes, 1 lines\n")
+string(REPEAT "abcdefghi " 999 wide)
+show(widest "${wide}" "${escape}[F" "           1 fghi abcdefghi abcdefghi abcdefghi abcdefghi\n\n\n\n9990 of 9990 bytes, 1 lines\n")
 show(nothing "${start}" "${find}needle${enter}"
   "           1 a line of the start\n           2 a line of the start\n           3 a line of the start
            4 a line of the start\nIt is not in the file\n")

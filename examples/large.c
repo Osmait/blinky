@@ -10,11 +10,15 @@
 // cursor is, and Ctrl+K deletes from there to the cursor, even if it is most of the file. Ctrl+Z
 // and Ctrl+Y undo and redo, Ctrl+S saves and Ctrl+Q quits.
 //
-// The lines are counted while nobody writes a key, and what another program adds at the end comes
-// in by itself. With `--show` the keys come from a file, and the last screen is printed.
+// What has to read all of the file, as finding or going to a line, says how far it is, and any key
+// stops it. The lines are counted while nobody writes a key, and what another program adds at the
+// end comes in by itself. With `--show` the keys come from a file, and the last screen is printed.
 #define BLK_UNSTABLE
 #include <blinky.h>
 #include <blinky_large.h>
+
+#include "terminal_file.h"
+#include "terminal_mode.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -26,7 +30,6 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
-#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -35,14 +38,25 @@
 #define COLUMNS_MAX 1024U
 #define ROWS_MAX 500U
 #define COPY_BYTES 1048576U
+#define LETTERS_MAX 10000U // Of a row: the most that a view gives, unless its options say another.
+#define STEP_PAGES 16U     // Of 64 KiB: what is done between two looks at the keys.
+#define STEPS_DRAWN 100U   // And between two frames.
+#define BESIDE ".saving-XXXXXX" // After the name of the file, for `mkstemp`.
 #define CONTROL(letter) ((uint32_t)(letter) & 0x1FU)
+
+// What goes on while no key waits.
+enum work { WORK_NONE, WORK_LINE, WORK_FIND };
+
+// What another program did with the file.
+enum file_change { FILE_SAME, FILE_LONGER, FILE_CHANGED };
 
 typedef struct app {
     char *path;
     char *beside; // Where it is saved before it takes the name of the other one.
+    size_t beside_bytes;
     int file;
-    uint64_t file_bytes;
-    struct timespec changed;
+    struct stat seen; // How the file was when it was opened, saved or followed.
+    bool is_foreign;  // Another program changed it, and there are edits that are not saved.
     blk_large *large;
     blk_large_find *find;
     blk_document *document;
@@ -57,7 +71,11 @@ typedef struct app {
     bool has_mark;
     uint64_t mark;        // A byte of the file.
     uint64_t edits_saved; // `edits` of the large file when it was saved.
-    char asking;          // The letter of the question that is open, or zero.
+    enum work work;
+    uint64_t line;       // The one of WORK_LINE.
+    uint64_t find_from;  // Where WORK_FIND goes on.
+    bool is_second_turn; // It went back to the start of the file.
+    char asking;         // The letter of the question that is open, or zero.
     char answer[256];
     uint32_t answer_bytes;
     char pattern[256];
@@ -156,21 +174,6 @@ static void go_to_byte(app *self, uint64_t byte) {
     cursor_set(self, place, place, BLK_REVEAL_CENTER_OUTSIDE);
 }
 
-static void go_to_line(app *self, uint64_t line) {
-    uint64_t place = 0;
-    blk_result result = blk_large_show_line(self->large, line, &place);
-    // An app with more to do would say how it goes, and let the person cancel it.
-    while (
-        result == BLK_LARGE_NOT_COUNTED && went_well(self, blk_large_count_run(self->large, 256))) {
-        result = blk_large_show_line(self->large, line, &place);
-    }
-    if (result == BLK_INVALID) {
-        say(self, "The file does not have so many lines");
-    } else if (went_well(self, result)) {
-        cursor_set(self, place, place, BLK_REVEAL_CENTER_OUTSIDE);
-    }
-}
-
 // Edits -------------------------------------------------------------------------------------------
 
 static void command_run(
@@ -213,32 +216,78 @@ static void marked_delete(app *self) {
     go_to_byte(self, erased.end);
 }
 
-// Finding -----------------------------------------------------------------------------------------
+// What takes long ---------------------------------------------------------------------------------
+
+// Some pages more until the line is known. Whether there is more to do.
+static bool line_step(app *self) {
+    uint64_t place = 0;
+    const blk_result result = blk_large_show_line(self->large, self->line, &place);
+    if (result == BLK_LARGE_NOT_COUNTED) {
+        return went_well(self, blk_large_count_run(self->large, STEP_PAGES));
+    }
+    self->work = WORK_NONE;
+    if (result == BLK_INVALID) {
+        say(self, "The file does not have so many lines");
+    } else if (went_well(self, result)) {
+        cursor_set(self, place, place, BLK_REVEAL_CENTER_OUTSIDE);
+    }
+    return false;
+}
+
+static void found_show(app *self, const blk_large_found *found) {
+    uint64_t place = 0;
+    if (!went_well(self, blk_large_show(self->large, found->start, &place))) return;
+    cursor_set(self, place, place + found->text_bytes, BLK_REVEAL_CENTER_OUTSIDE);
+}
+
+// Some pages more: up to the end, and then once more from the start. Whether there is more to do.
+static bool find_step(app *self) {
+    const blk_large_find_options options = {.size = sizeof(options),
+        .pattern = (const uint8_t *)self->pattern,
+        .pattern_bytes = self->pattern_bytes,
+        .from = self->find_from,
+        .pages = STEP_PAGES};
+    blk_large_found found = {.size = sizeof(found)};
+    const blk_result result = blk_large_find_next(self->find, &options, &found);
+    self->find_from = found.next;
+    if (result == BLK_OK && found.text_bytes == 0) return true;
+    if (result == BLK_NOTHING_TO_DO && !self->is_second_turn) {
+        self->is_second_turn = true;
+        self->find_from = 0;
+        return true;
+    }
+    self->work = WORK_NONE;
+    if (result == BLK_NOTHING_TO_DO) {
+        say(self, "It is not in the file");
+    } else if (went_well(self, result)) {
+        found_show(self, &found);
+    }
+    return false;
+}
+
+// What may have to read all of the file goes by steps while no key waits, and any key ends it.
+static bool work_step(app *self) {
+    if (self->work == WORK_LINE) return line_step(self);
+    if (self->work == WORK_FIND) return find_step(self);
+    return false;
+}
+
+static void work_start(app *self, enum work work) {
+    self->work = work;
+    // With the keys in a file nobody waits, and the next key is for after it.
+    while (!self->is_terminal && work_step(self)) continue;
+}
 
 static void find_next(app *self) {
     if (self->pattern_bytes == 0) return;
-    blk_large_find_options options = {.size = sizeof(options),
-        .pattern = (const uint8_t *)self->pattern,
-        .pattern_bytes = self->pattern_bytes,
-        .from = cursor_byte(self)};
-    blk_large_found found = {.size = sizeof(found)};
-    // Up to the end, and then once more from the start.
-    for (uint32_t turn = 0; turn < 2U && found.text_bytes == 0; turn += 1) {
-        blk_result result = BLK_OK;
-        while (result == BLK_OK && found.text_bytes == 0) {
-            result = blk_large_find_next(self->find, &options, &found);
-            options.from = found.next;
-        }
-        if (result != BLK_NOTHING_TO_DO && !went_well(self, result)) return;
-        if (result == BLK_NOTHING_TO_DO) options.from = 0;
-    }
-    if (found.text_bytes == 0) {
-        say(self, "It is not in the file");
-        return;
-    }
-    uint64_t place = 0;
-    if (!went_well(self, blk_large_show(self->large, found.start, &place))) return;
-    cursor_set(self, place, place + found.text_bytes, BLK_REVEAL_CENTER_OUTSIDE);
+    self->find_from = cursor_byte(self);
+    self->is_second_turn = false;
+    work_start(self, WORK_FIND);
+}
+
+static void go_to_line(app *self, uint64_t line) {
+    self->line = line;
+    work_start(self, WORK_LINE);
 }
 
 // The answer to the question of the last line.
@@ -305,31 +354,127 @@ static struct timespec written_at(const struct stat *file) {
 }
 
 static void file_stamp(app *self) {
-    struct stat now;
-    if (fstat(self->file, &now) != 0) return;
-    self->file_bytes = (uint64_t)now.st_size;
-    self->changed = written_at(&now);
+    if (fstat(self->file, &self->seen) != 0) say(self, "The file cannot be read");
 }
 
-// Always to another file, as the old one is still where the pages are read from.
+// Whether the name is of another file now, or somebody wrote in the one that it was. One that is
+// gone is of nobody: what was opened can still be read, and saving makes it again.
+static bool file_is_other(const app *self) {
+    struct stat now;
+    if (stat(self->path, &now) != 0) return false;
+    const struct timespec before = written_at(&self->seen);
+    const struct timespec after = written_at(&now);
+    return now.st_dev != self->seen.st_dev || now.st_ino != self->seen.st_ino ||
+           now.st_size != self->seen.st_size || after.tv_sec != before.tv_sec ||
+           after.tv_nsec != before.tv_nsec;
+}
+
+// As most editors do, and logs that start again: the name goes to a new file, and the one that is
+// open does not change any more. False if it is the same one.
+static bool file_open_again(app *self) {
+    struct stat now;
+    const int file = open(self->path, O_RDONLY | O_CLOEXEC);
+    const bool is_other = file >= 0 && fstat(file, &now) == 0 && S_ISREG(now.st_mode) &&
+                          (now.st_dev != self->seen.st_dev || now.st_ino != self->seen.st_ino);
+    if (!is_other) {
+        if (file >= 0) (void)close(file);
+        return false;
+    }
+    (void)close(self->file);
+    self->file = file;
+    return true;
+}
+
+// Looks if another program changed the file. What was edited stays.
+static enum file_change file_follow(app *self) {
+    if (!file_is_other(self)) return FILE_SAME;
+    const bool was_saved = info_of(self).edits == self->edits_saved;
+    const uint64_t byte = cursor_byte(self);
+    const off_t bytes_before = self->seen.st_size;
+    self->message[0] = 0;
+    const bool is_replaced = file_open_again(self);
+    file_stamp(self);
+    const bool is_longer = !is_replaced && self->seen.st_size > bytes_before;
+    const blk_result result = blk_large_file_set(
+        self->large, (uint64_t)self->seen.st_size, is_longer ? 0U : BLK_LARGE_IS_REPLACED);
+    self->is_counting = true;
+    if (!went_well(self, result)) return FILE_CHANGED;
+    if (was_saved) self->edits_saved = info_of(self).edits;
+    if (is_longer) return FILE_LONGER;
+    self->work = WORK_NONE;
+    self->is_foreign = !was_saved;
+    const uint64_t end = info_of(self).bytes;
+    go_to_byte(self, byte < end ? byte : end);
+    say(self, "Another program changed the file");
+    return FILE_CHANGED;
+}
+
+// Says why nothing was saved, with what the system says.
+static void refusal_say(app *self, const char *what) {
+    (void)snprintf(self->message, sizeof(self->message), "%s: %s", what,
+        strerror(errno)); // NOLINT(concurrency-mt-unsafe): there is one thread.
+}
+
+// What a new file would take away without a word: what somebody else wrote, or a file that nobody
+// may write.
+static bool file_may_be_saved(app *self) {
+    if (file_follow(self) == FILE_CHANGED && !self->is_foreign) return false;
+    if (self->is_foreign) {
+        self->is_foreign = false;
+        say(self, "Another program changed the file: Ctrl+S again to save over it");
+        return false;
+    }
+    if (access(self->path, W_OK) != 0 && errno != ENOENT) {
+        refusal_say(self, "The file cannot be written");
+        return false;
+    }
+    return true;
+}
+
+// Gives the new file what the old one has beside its text. False if something cannot be the same.
+static bool file_dress(const app *self, int file) {
+    const struct stat *old = &self->seen;
+    const bool is_owned = fchown(file, old->st_uid, old->st_gid) == 0;
+    // Without its owner, what only the owner could do is for nobody.
+    const mode_t mode = old->st_mode & (is_owned ? 07777U : 0777U);
+    const bool is_moded = fchmod(file, mode) == 0;
+    return file_attributes_copy(self->file, file) && is_owned && is_moded && old->st_nlink == 1;
+}
+
+// Always to another file, as the old one is still where the pages are read from. Its name is one
+// that nobody has, and it goes away if the example ends before it is whole.
 static void file_save(app *self) {
-    struct stat before;
-    const int file = open(self->beside, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
+    if (!file_may_be_saved(self)) return;
+    (void)snprintf(self->beside, self->beside_bytes, "%s" BESIDE, self->path);
+    terminal_mode_unfinished(self->beside);
+    const int file = mkstemp(self->beside);
     if (file < 0) {
-        (void)snprintf(self->message, sizeof(self->message), "It cannot make a new file: %s",
-            strerror(errno)); // NOLINT(concurrency-mt-unsafe): there is one thread.
+        terminal_mode_unfinished(NULL);
+        refusal_say(self, "It cannot make a new file there");
         return;
     }
+    (void)fcntl(file, F_SETFD, FD_CLOEXEC);
     const blk_large_info info = info_of(self);
     self->message[0] = 0;
-    const bool is_written = fstat(self->file, &before) == 0 &&
-                            fchmod(file, before.st_mode & 07777U) == 0 &&
-                            copy_write(self, file, &info) && rename(self->beside, self->path) == 0;
-    if (!is_written) {
-        if (self->message[0] == 0)
-            say(self, "The disk does not take it, and the file is as it was");
-        (void)unlink(self->beside);
+    const bool is_same = file_dress(self, file);
+    bool is_written = file_room_take(file, info.bytes) && copy_write(self, file, &info);
+    if (!is_written && self->message[0] == 0) {
+        refusal_say(self, "Not saved, and the file is as it was");
+    }
+    // The copy may take minutes.
+    const bool is_other = is_written && file_is_other(self);
+    if (is_written && !is_other && rename(self->beside, self->path) != 0) {
+        refusal_say(self, "Not saved, and the file is as it was");
+        is_written = false;
+    }
+    if (!is_written || is_other) (void)unlink(self->beside);
+    terminal_mode_unfinished(NULL);
+    if (!is_written || is_other) {
         (void)close(file);
+        if (is_other && file_follow(self) != FILE_SAME) {
+            self->is_foreign = false;
+            say(self, "Another program changed the file meanwhile: Ctrl+S again to save");
+        }
         return;
     }
     (void)close(self->file);
@@ -337,33 +482,7 @@ static void file_save(app *self) {
     check(blk_large_saved(self->large, info.edits), "go on with the new file");
     self->edits_saved = info_of(self).edits;
     file_stamp(self);
-    say(self, "Saved");
-}
-
-// If another program changed the file. What was edited stays.
-static bool file_follow(app *self) {
-    struct stat now;
-    if (fstat(self->file, &now) != 0) return false;
-    const uint64_t bytes = (uint64_t)now.st_size;
-    const struct timespec written = written_at(&now);
-    const bool is_same_time = written.tv_sec == self->changed.tv_sec &&
-                              written.tv_nsec == self->changed.tv_nsec;
-    if (is_same_time && bytes == self->file_bytes) return false;
-    const bool was_saved = info_of(self).edits == self->edits_saved;
-    const bool is_longer = bytes > self->file_bytes;
-    const uint64_t byte = cursor_byte(self);
-    self->message[0] = 0;
-    const blk_result result = blk_large_file_set(
-        self->large, bytes, is_longer ? 0U : BLK_LARGE_IS_REPLACED);
-    file_stamp(self);
-    self->is_counting = true;
-    if (!went_well(self, result)) return true;
-    if (was_saved) self->edits_saved = info_of(self).edits;
-    if (is_longer) return true;
-    const uint64_t end = info_of(self).bytes;
-    go_to_byte(self, byte < end ? byte : end);
-    say(self, "Another program changed the file");
-    return true;
+    say(self, is_same ? "Saved" : "Saved, but its owner, its access list or its names are others");
 }
 
 // The screen --------------------------------------------------------------------------------------
@@ -384,6 +503,7 @@ static blk_view_settings settings_of(const app *self) {
     settings.reveal_right = 2;
     settings.bar_width = 0;
     settings.bar_height = 0;
+    settings.row_bytes_max = LETTERS_MAX;
     return settings;
 }
 
@@ -417,14 +537,14 @@ static bool is_selected(const blk_frame *frame, uint32_t row, uint32_t at) {
 
 // Each letter goes to its own column, so a text from right to left needs nothing more.
 static void row_draw(app *self, const blk_frame *frame, uint32_t index) {
-    static blk_row_letter letters[COLUMNS_MAX * 4U];
+    static blk_row_letter letters[LETTERS_MAX];
     static const uint8_t *cells[COLUMNS_MAX];
     static uint32_t cell_letters[COLUMNS_MAX];
     const blk_frame_row *row = &frame->rows[index];
     const uint32_t width = self->columns - MARGIN;
     uint32_t count = 0;
-    check(blk_view_letters(self->view, row->row, 0, letters, COLUMNS_MAX * 4U, &count), "a row");
-    if (count > COLUMNS_MAX * 4U) count = COLUMNS_MAX * 4U;
+    check(blk_view_letters(self->view, row->row, 0, letters, LETTERS_MAX, &count), "a row");
+    if (count > LETTERS_MAX) count = LETTERS_MAX;
     memset(cells, 0, sizeof(cells));
     for (uint32_t at = 0; at < count; at += 1) {
         if (letters[at].left < frame->scroll_left) continue;
@@ -452,11 +572,11 @@ static void row_draw(app *self, const blk_frame *frame, uint32_t index) {
 
 static uint32_t cursor_column(
     const app *self, const blk_frame *frame, const blk_frame_cursor *cursor) {
-    static blk_row_letter letters[COLUMNS_MAX * 4U];
+    static blk_row_letter letters[LETTERS_MAX];
     const uint32_t row = frame->rows[cursor->row].row;
     uint32_t count = 0;
-    check(blk_view_letters(self->view, row, 0, letters, COLUMNS_MAX * 4U, &count), "a row");
-    if (count > COLUMNS_MAX * 4U) count = COLUMNS_MAX * 4U;
+    check(blk_view_letters(self->view, row, 0, letters, LETTERS_MAX, &count), "a row");
+    if (count > LETTERS_MAX) count = LETTERS_MAX;
     uint64_t left = 0;
     for (uint32_t at = 0; at < count; at += 1) {
         if (letters[at].range.start >= cursor->at) {
@@ -476,6 +596,13 @@ static void state_draw(app *self) {
             (int)self->answer_bytes, self->answer);
     } else if (self->message[0] != 0) {
         (void)snprintf(line, sizeof(line), "%s", self->message);
+    } else if (self->work != WORK_NONE) {
+        const uint64_t done = self->work == WORK_FIND ? self->find_from : info.counted_bytes;
+        (void)snprintf(line, sizeof(line), "%s: %llu%%. Any key stops it",
+            self->work == WORK_LINE ? "Counting lines"
+            : self->is_second_turn  ? "Finding from the start"
+                                    : "Finding",
+            (unsigned long long)(info.bytes == 0 ? 100U : done / (info.bytes / 100U + 1U)));
     } else {
         const uint64_t byte = cursor_byte(self);
         const uint64_t part = info.bytes == 0 ? 100U : info.counted_bytes * 100U / info.bytes;
@@ -643,6 +770,7 @@ static void answer_key(app *self, const uint8_t *keys, uint32_t bytes) {
 // Takes the next key, and answers how many bytes it has. Zero if there are more to come.
 static uint32_t key_take(app *self, const uint8_t *keys, uint32_t count) {
     self->message[0] = 0;
+    self->work = WORK_NONE;
     if (keys[0] == 0x1BU) return key_sequence(self, keys, count);
     const uint32_t bytes = letter_bytes(keys[0]);
     if (bytes > count) return 0;
@@ -690,49 +818,35 @@ static void keys_take(app *self) {
 // before.
 static bool keys_wait(app *self) {
     for (uint32_t steps = 0;; steps += 1) {
-        struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
-        if (poll(&input, 1, self->is_counting ? 0 : 500) > 0) return true;
-        if (screen_size(self) || file_follow(self)) return false;
+        struct pollfd files[] = {
+            {.fd = STDIN_FILENO, .events = POLLIN}, {.fd = terminal_mode_file(), .events = POLLIN}};
+        const bool is_busy = self->is_counting || self->work != WORK_NONE;
+        const int ready = poll(files, 2, is_busy ? 0 : 500);
+        if (ready > 0 && files[0].revents != 0) return true;
+        const bool is_new = terminal_mode_is_new();
+        if (screen_size(self) || is_new || file_follow(self) != FILE_SAME) return false;
+        if (steps == STEPS_DRAWN) return false;
+        if (self->work != WORK_NONE) {
+            if (!work_step(self)) return false;
+            continue;
+        }
         if (!self->is_counting) continue;
-        const blk_result result = blk_large_count_run(self->large, 16);
+        const blk_result result = blk_large_count_run(self->large, STEP_PAGES);
         self->is_counting = result == BLK_OK;
         if (result != BLK_OK && result != BLK_NOTHING_TO_DO) (void)went_well(self, result);
-        if (!self->is_counting || steps == 100U) return false;
+        if (!self->is_counting) return false;
     }
 }
 
 // Starting ----------------------------------------------------------------------------------------
 
-static struct termios terminal_before;
-
-static void terminal_restore(void) {
-    static const char leave[] = "\x1b[m\x1b[?7h\x1b[?25h\x1b[?1049l";
-    (void)!write(STDOUT_FILENO, leave, sizeof(leave) - 1U);
-    (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &terminal_before);
-}
-
-static void terminal_raw(void) {
-    if (tcgetattr(STDIN_FILENO, &terminal_before) != 0) return;
-    struct termios raw = terminal_before;
-    raw.c_iflag &= ~(tcflag_t)(BRKINT | ICRNL | INPCK | ISTRIP | IXON);
-    raw.c_oflag &= ~(tcflag_t)OPOST;
-    raw.c_cflag |= (tcflag_t)CS8;
-    raw.c_lflag &= ~(tcflag_t)(ECHO | ICANON | IEXTEN | ISIG);
-    raw.c_cc[VMIN] = 1;
-    raw.c_cc[VTIME] = 0;
-    (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
-    (void)atexit(terminal_restore);
-    (void)fputs("\x1b[?1049h\x1b[?7l", stdout);
-}
-
 static bool file_open(app *self, const char *path) {
     // A link stays as it is: what is saved is the file that it points to.
     self->path = realpath(path, NULL);
     if (self->path == NULL) return false;
-    const size_t bytes = strlen(self->path) + sizeof(".saving");
-    self->beside = malloc(bytes);
+    self->beside_bytes = strlen(self->path) + sizeof(BESIDE);
+    self->beside = malloc(self->beside_bytes);
     if (self->beside == NULL) return false;
-    (void)snprintf(self->beside, bytes, "%s.saving", self->path);
     self->file = open(self->path, O_RDONLY | O_CLOEXEC);
     struct stat now;
     if (self->file < 0 || fstat(self->file, &now) != 0) return false;
@@ -746,7 +860,7 @@ static void app_open(app *self) {
         .allocator = allocator,
         .read = file_read,
         .read_context = self,
-        .file_bytes = self->file_bytes};
+        .file_bytes = (uint64_t)self->seen.st_size};
     check(blk_large_create(&large, &self->large), "open the file");
     check(blk_large_find_create(self->large, &self->find), "get ready to find");
     self->document = blk_large_document(self->large);
@@ -777,6 +891,8 @@ static void app_close(app *self) {
 
 int main(int count, char **arguments) {
     static app self = {.columns = 80, .rows = 24};
+    static const char enter[] = "\x1b[?1049h\x1b[?7l";
+    static const char leave[] = "\x1b[m\x1b[?7h\x1b[?25h\x1b[?1049l";
     const bool is_shown = count == 4 && strcmp(arguments[1], "--show") == 0;
     if (is_shown) {
         char *end = NULL;
@@ -796,7 +912,7 @@ int main(int count, char **arguments) {
     }
     self.is_terminal = !is_shown && isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1;
     app_open(&self);
-    if (self.is_terminal) terminal_raw();
+    if (self.is_terminal) terminal_mode_enter(enter, leave);
     while (!self.is_over) {
         if (self.is_terminal) {
             draw(&self);

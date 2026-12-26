@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **The example of large files** never saves over what another program wrote without asking, follows a file that takes the
+  name of the one that it opened, and leaves no copy behind when a signal ends it. A search that takes long stops with any
+  key. Lines of up to 10,000 bytes are drawn whole.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A
   language server that asks for more than 50 settings at once gets an answer for each one.
 - Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.

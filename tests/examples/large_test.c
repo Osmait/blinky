@@ -1,0 +1,231 @@
+// The example of large files in a terminal: what it does with what other programs do to its file,
+// with what takes long, and what it leaves behind. `cmake/check_large.cmake` checks the rest,
+// without a terminal.
+//
+// example_large_test PROGRAM FOLDER
+#include "terminal.h"
+#include "test.h"
+
+#include <dirent.h>
+#include <errno.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define PATH_BYTES 4096
+#define HUGE_BYTES 4294967296 // Nearly all of it is a hole, which takes no room in the disk.
+
+static const char *program;
+static const char *folder; // Only for this program.
+static char path[PATH_BYTES];
+static char other[PATH_BYTES];
+
+static void file_write(const char *name, const char *text) {
+    FILE *file = fopen(name, "w");
+    TEST_CHECK(file != NULL);
+    TEST_CHECK(fputs(text, file) >= 0);
+    TEST_CHECK(fclose(file) == 0);
+}
+
+static bool file_has(const char *name, const char *text) {
+    static char all[4096];
+    FILE *file = fopen(name, "r");
+    TEST_CHECK(file != NULL);
+    all[fread(all, 1, sizeof(all) - 1U, file)] = '\0';
+    TEST_CHECK(fclose(file) == 0);
+    return strstr(all, text) != NULL;
+}
+
+// How many files of the folder have something in their name.
+static uint32_t files_with(const char *part) {
+    DIR *names = opendir(folder);
+    TEST_CHECK(names != NULL);
+    uint32_t count = 0;
+    // One thread. NOLINTNEXTLINE(concurrency-mt-unsafe)
+    for (const struct dirent *one = readdir(names); one != NULL; one = readdir(names)) {
+        if (strstr(one->d_name, part) != NULL) count += 1;
+    }
+    TEST_CHECK(closedir(names) == 0);
+    return count;
+}
+
+static void example_open(void) {
+    const char *arguments[] = {program, path, NULL};
+    terminal_start(program, arguments);
+    TEST_CHECK(terminal_shows(" bytes, "));
+}
+
+static void example_quit(void) {
+    TEST_CHECK(write(self.master, "\x11\x11", 2) == 2);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+    TEST_CHECK(WEXITSTATUS(status) == 0);
+    TEST_CHECK(files_with(".saving-") == 0);
+}
+
+// As an editor saves, and as a log starts again.
+static void name_give_to_another(const char *text) {
+    file_write(other, text);
+    TEST_CHECK(rename(other, path) == 0);
+}
+
+static void another_file_with_the_name_is_followed(void) {
+    file_write(path, "one\n");
+    example_open();
+    TEST_CHECK(terminal_shows("one"));
+    terminal_settle();
+    terminal_forget();
+    name_give_to_another("two\n");
+    TEST_CHECK(terminal_shows("two"));
+    TEST_CHECK(terminal_shows("Another program changed the file"));
+    // And what grows is the new one.
+    FILE *file = fopen(path, "a");
+    TEST_CHECK(file != NULL);
+    TEST_CHECK(fputs("three\n", file) >= 0);
+    TEST_CHECK(fclose(file) == 0);
+    TEST_CHECK(terminal_shows("three"));
+    example_quit();
+}
+
+static void saving_over_another_file_asks(void) {
+    file_write(path, "one\n");
+    example_open();
+    terminal_keys("A");
+    TEST_CHECK(terminal_shows("Aone"));
+    name_give_to_another("somebody else\n");
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Another program changed the file: Ctrl+S again to save over it"));
+    TEST_CHECK(file_has(path, "somebody else"));
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "Aone"));
+    example_quit();
+}
+
+static void saving_takes_no_other_file_away(void) {
+    static char beside[PATH_BYTES + 16];
+    (void)snprintf(beside, sizeof(beside), "%s.saving", path);
+    file_write(beside, "of somebody\n");
+    file_write(path, "one\n");
+    TEST_CHECK(chmod(path, S_IRUSR | S_IWUSR | S_IRGRP) == 0);
+    example_open();
+    terminal_keys("A\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "Aone"));
+    TEST_CHECK(file_has(beside, "of somebody"));
+    struct stat now;
+    TEST_CHECK(stat(path, &now) == 0);
+    TEST_CHECK((now.st_mode & 07777U) == (S_IRUSR | S_IWUSR | S_IRGRP));
+    TEST_CHECK(remove(beside) == 0);
+    example_quit();
+}
+
+static void a_file_that_nobody_may_write_stays(void) {
+    if (geteuid() == 0) {
+        (void)puts("skipped: the administrator may write every file");
+        return;
+    }
+    file_write(path, "one\n");
+    TEST_CHECK(chmod(path, S_IRUSR) == 0);
+    example_open();
+    terminal_keys("A\x13");
+    TEST_CHECK(terminal_shows("The file cannot be written: "));
+    TEST_CHECK(file_has(path, "one") && !file_has(path, "Aone"));
+    example_quit();
+    TEST_CHECK(remove(path) == 0);
+}
+
+static void huge_open(off_t bytes) {
+    file_write(path, "one\n");
+    TEST_CHECK(truncate(path, bytes) == 0);
+    example_open();
+}
+
+// While it counts it draws, so nobody waits here until it is quiet.
+static void keys_write(const char *keys) {
+    terminal_forget();
+    TEST_CHECK(write(self.master, keys, strlen(keys)) == (ssize_t)strlen(keys));
+}
+
+// It would take seconds, and longer in a file that is larger.
+static void a_key_stops_a_search(void) {
+    huge_open(HUGE_BYTES);
+    keys_write("\x06needle\r");
+    TEST_CHECK(terminal_shows("Finding: "));
+    keys_write("x");
+    TEST_CHECK(terminal_shows("xone"));
+    TEST_CHECK(strstr(self.shown, "It is not in the file") == NULL);
+    // And one for a line that nobody has counted yet.
+    keys_write("\a5000\r");
+    TEST_CHECK(terminal_shows("Counting lines: "));
+    keys_write("y");
+    TEST_CHECK(terminal_shows("xyone"));
+    TEST_CHECK(strstr(self.shown, "so many lines") == NULL);
+    example_quit();
+}
+
+static void what_is_not_stopped_ends(void) {
+    file_write(path, "one\ntwo\nthree\n");
+    example_open();
+    terminal_keys("\x06three\r");
+    TEST_CHECK(terminal_shows("13 of 14 bytes"));
+    terminal_keys("\x06nowhere\r");
+    TEST_CHECK(terminal_shows("It is not in the file"));
+    terminal_keys("\a2\r");
+    TEST_CHECK(terminal_shows("4 of 14 bytes"));
+    terminal_keys("\a9\r");
+    TEST_CHECK(terminal_shows("The file does not have so many lines"));
+    example_quit();
+}
+
+static void a_signal_while_it_saves_leaves_no_copy(void) {
+    huge_open(HUGE_BYTES / 4);
+    keys_write("x\x13");
+    for (uint32_t turn = 0; files_with(".saving-") == 0; turn += 1) {
+        TEST_CHECK(turn < WAIT_MS);
+        (void)poll(NULL, 0, 1);
+    }
+    TEST_CHECK(kill(self.process, SIGTERM) == 0);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFSIGNALED(status));
+    TEST_CHECK(WTERMSIG(status) == SIGTERM);
+    TEST_CHECK(files_with(".saving-") == 0);
+    TEST_CHECK(file_has(path, "one") && !file_has(path, "xone"));
+}
+
+int main(int count, char **arguments) {
+    static const test_case cases[] = {
+        TEST_CASE(another_file_with_the_name_is_followed),
+        TEST_CASE(saving_over_another_file_asks),
+        TEST_CASE(saving_takes_no_other_file_away),
+        TEST_CASE(a_file_that_nobody_may_write_stays),
+        TEST_CASE(a_key_stops_a_search),
+        TEST_CASE(what_is_not_stopped_ends),
+        TEST_CASE(a_signal_while_it_saves_leaves_no_copy),
+    };
+    if (count != 3) {
+        (void)fprintf(stderr, "usage: %s PROGRAM FOLDER\n", arguments[0]);
+        return 1;
+    }
+    program = arguments[1];
+    folder = arguments[2];
+    if (mkdir(folder, S_IRWXU) != 0 && errno != EEXIST) {
+        perror(folder);
+        return 1;
+    }
+    (void)snprintf(path, sizeof(path), "%s/large.txt", folder);
+    (void)snprintf(other, sizeof(other), "%s/other.txt", folder);
+    const int result = test_run(cases, sizeof(cases) / sizeof(cases[0]));
+    (void)remove(path); // The sparse one says that it has gigabytes.
+    return result;
+}
