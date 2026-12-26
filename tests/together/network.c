@@ -115,11 +115,11 @@ static blk_together_info copy_info(const copy *one) {
     return info;
 }
 
-// Doubles what has no room.
+// Doubles what has no room. The runs get one more, so that they are nearly always full.
 static void copy_reserve(copy *one, uint32_t full, uint64_t missing_bytes) {
     const blk_together_info info = copy_info(one);
     blk_together_limits limits = {.size = sizeof(limits)};
-    if (full == BLK_TOGETHER_FULL_RUNS) limits.runs_max = 2U * info.runs_max;
+    if (full == BLK_TOGETHER_FULL_RUNS) limits.runs_max = info.runs_max + 1U;
     if (full == BLK_TOGETHER_FULL_EDITS) limits.edits_max = 2U * info.edits_max;
     if (full == BLK_TOGETHER_FULL_KEPT) limits.kept_bytes_max = 2U * info.kept_bytes_max;
     if (full == BLK_TOGETHER_FULL_PEOPLE) limits.people_max = 2U * info.people_max;
@@ -268,6 +268,21 @@ static bool person_may_do(const network *self, const copy *one) {
     return person == self->model.people || self->model.counts[person] < THINGS_LAST;
 }
 
+// With more room each time that it is refused.
+static void person_commands(copy *one, const blk_command *command) {
+    blk_result result = BLK_LIMIT_REACHED;
+    for (uint32_t turn = 0; result == BLK_LIMIT_REACHED; turn += 1) {
+        TEST_CHECK(turn < 64);
+        blk_answer answer = {.size = sizeof(answer)};
+        result = blk_document_edit(one->document, command, &answer);
+        if (result != BLK_LIMIT_REACHED) break;
+        const bool is_document = answer.missing_bytes > 0;
+        copy_reserve(one, is_document ? BLK_TOGETHER_FULL_DOCUMENT : copy_info(one).full,
+            answer.missing_bytes);
+    }
+    TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
+}
+
 static void person_edits(network *self, copy *one, uint32_t flags) {
     static const char *const words[] = {
         "", "a", "bc", "\n", "\xC3\xA9", "\xF0\x9F\x98\x80x", "some words", "\n    "};
@@ -298,17 +313,23 @@ static void person_edits(network *self, copy *one, uint32_t flags) {
     }
     const blk_command command = {
         .size = sizeof(command), .flags = flags, .edits = edits, .count = count};
-    blk_result result = BLK_LIMIT_REACHED;
-    for (uint32_t turn = 0; result == BLK_LIMIT_REACHED; turn += 1) {
-        TEST_CHECK(turn < 64);
-        blk_answer answer = {.size = sizeof(answer)};
-        result = blk_document_edit(one->document, &command, &answer);
-        if (result != BLK_LIMIT_REACHED) break;
-        const bool is_document = answer.missing_bytes > 0;
-        copy_reserve(one, is_document ? BLK_TOGETHER_FULL_DOCUMENT : copy_info(one).full,
-            answer.missing_bytes);
+    person_commands(one, &command);
+}
+
+// Goes on just after the last text, each one a step of its own: one run for several of them.
+static void person_goes_on(network *self, copy *one) {
+    static uint8_t text[MODEL_LETTERS_MAX];
+    const uint32_t steps = 1U + next(self, 3);
+    const uint32_t size = copy_text(one, text);
+    uint64_t at = letter_start(text, size, next(self, size + 1U));
+    for (uint32_t step = 0; step < steps && person_may_do(self, one); step += 1) {
+        const blk_edit edit = {
+            .start = at, .end = at, .text = (const uint8_t *)"xy", .text_bytes = 2};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        person_commands(one, &command);
+        self->written += 2;
+        at += 2;
     }
-    TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
 }
 
 static void person_undoes(network *self, copy *one, bool is_redo) {
@@ -319,12 +340,16 @@ static void person_undoes(network *self, copy *one, bool is_redo) {
     for (uint32_t turn = 0; result == BLK_LIMIT_REACHED; turn += 1) {
         TEST_CHECK(turn < 64);
         const uint32_t size = copy_text(one, before);
+        const blk_together_info info = copy_info(one);
         blk_answer answer = {.size = sizeof(answer)};
         result = is_redo ? blk_document_redo(one->document, &answer)
                          : blk_document_undo(one->document, &answer);
         if (result != BLK_LIMIT_REACHED) break;
+        // Nor is something left for the next step to write.
         TEST_CHECK(copy_text(one, after) == size && memcmp(before, after, size) == 0);
-        if (copy_info(one).has_unseen != 0) {
+        TEST_CHECK(copy_info(one).has_unseen == info.has_unseen);
+        TEST_CHECK(copy_info(one).edits == info.edits);
+        if (info.has_unseen != 0) {
             copy_step(self, one, 1);
             continue;
         }
@@ -333,6 +358,16 @@ static void person_undoes(network *self, copy *one, bool is_redo) {
             answer.missing_bytes);
     }
     TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
+}
+
+// Undoes some steps just after all that another one wrote, which left hardly any room.
+static void person_takes_back(network *self, uint32_t index, uint32_t other) {
+    copy *one = &self->copies[index];
+    copy_ask(self, index, other, true);
+    copy_step_all(self, one);
+    const uint32_t steps = 1U + next(self, 4);
+    for (uint32_t step = 0; step < steps; step += 1) person_undoes(self, one, false);
+    if (next(self, 2) == 0) person_undoes(self, one, true);
 }
 
 // The selections of one of them, for another one.
@@ -420,6 +455,10 @@ static void network_act(network *self) {
         person_edits(self, one, action < 3 ? BLK_COMMAND_CONTINUES : 0);
     } else if (action < 8) {
         person_undoes(self, one, action == 7);
+    } else if (action == 20) {
+        person_goes_on(self, one);
+    } else if (action == 21) {
+        person_takes_back(self, index, other);
     } else if (action < 12) {
         network_deliver(self);
     } else if (action < 15) {

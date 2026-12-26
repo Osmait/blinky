@@ -209,8 +209,8 @@ blk_result bk_own_start(blk_together *together, uint32_t text_bytes) {
 // Undo
 // ---------------------------------------------------------------------------------------------
 
-// Everything as it was before the first call of this step. Turning back what was not turned does
-// nothing, and what was cut stays cut.
+// Everything as it was before the first call of this step. All of each entry was done, so its cuts
+// are there, and what was cut stays cut.
 static void own_undo_back(blk_together *together) {
     bk_edits *edits = &together->edits;
     BK_ASSERT(together->own.is_undoing);
@@ -229,7 +229,7 @@ static void own_undo_back(blk_together *together) {
     together->own.is_undoing = false;
 }
 
-// Turns some things off or on, all of them. If not, what was done is for `own_undo_back`.
+// Turns some things off or on, all of them or none. The calls before it are for `own_undo_back`.
 static bool own_turn(blk_together *together, uint32_t first, uint32_t end, bool is_redo) {
     bk_edits *edits = &together->edits;
     BK_ASSERT(first < end);
@@ -240,7 +240,13 @@ static bool own_turn(blk_together *together, uint32_t first, uint32_t end, bool 
     uint32_t work = UINT32_MAX;
     uint32_t full = BK_FULL_NONE;
     bk_turn turn = bk_turn_open(together, together->me, first, end, is_redo);
-    // It goes in the list also if it stops in the middle, to be turned back.
+    bk_turn_go(together, &turn, &work, &full);
+    BK_ASSERT(turn.is_on == (full != BK_FULL_NONE));
+    if (turn.is_on) {
+        together->full = full;
+        bk_turn_back(together, &turn, end);
+        return false;
+    }
     bk_edits_add(edits, &together->people,
         &(bk_entry){.count = own_seen(together),
             .size = end - first,
@@ -248,10 +254,7 @@ static bool own_turn(blk_together *together, uint32_t first, uint32_t end, bool 
             .person = together->me,
             .other = together->me,
             .kind = is_redo ? BK_ENTRY_ON : BK_ENTRY_OFF});
-    bk_turn_go(together, &turn, &work, &full);
-    BK_ASSERT(turn.is_on == (full != BK_FULL_NONE));
-    if (turn.is_on) together->full = full;
-    return !turn.is_on;
+    return true;
 }
 
 blk_result bk_own_undo(

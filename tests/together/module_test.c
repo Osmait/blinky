@@ -154,6 +154,105 @@ static void test_a_command_without_room_changes_nothing(void) {
     close(&self);
 }
 
+// Somebody else writes in many places, until this person has no run left. Each text takes two.
+static void runs_fill(const person *self, const person *other) {
+    const blk_together_info info = info_of(self);
+    const blk_together_limits even = {
+        .size = sizeof(even), .runs_max = info.runs_max + ((info.runs_max - info.runs) % 2U)};
+    TEST_CHECK(blk_together_reserve(self->together, &even) == BLK_OK);
+    for (uint32_t at = 12; info_of(self).runs < even.runs_max; at += 2) {
+        TEST_CHECK(at < 40);
+        TEST_CHECK(edit(other, at, at, "X") == BLK_OK);
+        person_gets(self, other);
+    }
+}
+
+// The room that a command left for its undo may be gone when it comes, as the others use it too.
+static void test_an_undo_without_room_changes_nothing(void) {
+    static const blk_together_limits limits = {.size = sizeof(limits), .runs_max = 16};
+    static const char *const steps[] = {"abc", "def", "ghi"};
+    for (uint32_t undone = 0; undone < 3; undone += 1) {
+        person self;
+        person other;
+        open_with(&self, "0123456789012345678901234567890123456789", 1, &limits);
+        open_with(&other, "", 2, NULL);
+        // One run, and each step is a part of it. The middle one deletes something too.
+        for (uint32_t step = 0; step < 3; step += 1) {
+            const uint32_t at = 3U * step;
+            TEST_CHECK(edit(&self, at, at + (step == 1 ? 1U : 0U), steps[step]) == BLK_OK);
+        }
+        for (uint32_t step = 0; step < undone; step += 1) {
+            TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_OK);
+        }
+        person_gets(&other, &self);
+        runs_fill(&self, &other);
+        uint8_t before[128] = {0};
+        uint8_t after[128] = {0};
+        uint64_t size = 0;
+        const blk_text *text = blk_document_text(self.document);
+        TEST_CHECK(blk_text_read(text, 0, before, sizeof(before) - 1U, &size) == BLK_OK);
+        const uint32_t edits = info_of(&self).edits;
+        for (uint32_t turn = 0; turn < 2; turn += 1) {
+            const blk_result room = blk_document_undo_room(self.document, 0, NULL);
+            const blk_result result = blk_document_undo(self.document, NULL);
+            TEST_CHECK(room == result);
+            if (result == BLK_OK) break; // Its cuts were there already.
+            TEST_CHECK(result == BLK_LIMIT_REACHED);
+            TEST_CHECK(info_of(&self).full == BLK_TOGETHER_FULL_RUNS);
+            TEST_CHECK(info_of(&self).has_unseen == 0 && info_of(&self).edits == edits);
+            text_is(&self, (const char *)before);
+        }
+        const blk_together_limits larger = {.size = sizeof(larger), .runs_max = 64};
+        TEST_CHECK(blk_together_reserve(self.together, &larger) == BLK_OK);
+        while (blk_document_undo(self.document, NULL) == BLK_OK) {
+        }
+        while (blk_document_redo(self.document, NULL) == BLK_OK) {
+        }
+        for (uint32_t step = 0; step < undone; step += 1) {
+            TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_OK);
+        }
+        TEST_CHECK(blk_text_read(blk_document_text(self.document), 0, after, sizeof(after) - 1U,
+                       &size) == BLK_OK);
+        TEST_CHECK(memcmp(before, after, sizeof(before)) == 0);
+        person_gets(&other, &self);
+        text_is(&other, (const char *)after);
+        close(&self);
+        close(&other);
+    }
+}
+
+// The first half of a text is off when there is no room to keep the second one.
+static void test_an_undo_that_stops_in_the_middle(void) {
+    static const blk_together_limits limits = {.size = sizeof(limits), .kept_bytes_max = 8};
+    person self;
+    person other;
+    open_with(&self, "0123456789", 1, &limits);
+    open_with(&other, "", 2, NULL);
+    TEST_CHECK(edit(&self, 0, 0, "abcdef") == BLK_OK);
+    person_gets(&other, &self);
+    TEST_CHECK(edit(&other, 3, 3, "-") == BLK_OK);
+    TEST_CHECK(edit(&other, 7, 11, "") == BLK_OK);
+    person_gets(&self, &other);
+    text_is(&self, "abc-def456789");
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_LIMIT_REACHED);
+        TEST_CHECK(info_of(&self).full == BLK_TOGETHER_FULL_KEPT);
+        TEST_CHECK(info_of(&self).has_unseen == 0);
+        person_gets(&self, &other); // Nothing is left to be written.
+        text_is(&self, "abc-def456789");
+    }
+    const blk_together_limits larger = {.size = sizeof(larger), .kept_bytes_max = 64};
+    TEST_CHECK(blk_together_reserve(self.together, &larger) == BLK_OK);
+    TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_OK);
+    text_is(&self, "-456789");
+    TEST_CHECK(blk_document_redo(self.document, NULL) == BLK_OK);
+    text_is(&self, "abc-def456789");
+    person_gets(&other, &self);
+    text_is(&other, "abc-def456789");
+    close(&self);
+    close(&other);
+}
+
 static void test_wrong_messages_are_told(void) {
     person self;
     person other;
@@ -343,6 +442,8 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_what_makes_no_sense_is_refused),
         TEST_CASE(test_a_command_without_room_changes_nothing),
+        TEST_CASE(test_an_undo_without_room_changes_nothing),
+        TEST_CASE(test_an_undo_that_stops_in_the_middle),
         TEST_CASE(test_wrong_messages_are_told),
         TEST_CASE(test_cursors_go_with_the_text),
         TEST_CASE(test_seen_says_how_much_room_it_needs),

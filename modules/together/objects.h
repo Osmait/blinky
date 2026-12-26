@@ -79,6 +79,9 @@ bk_turn bk_turn_open(
 /// Goes on as far as `work` reaches. When `is_on` is false it is done. If it is not, and there is
 /// work left, `full` says why.
 void bk_turn_go(blk_together *together, bk_turn *turn, uint32_t *work, uint32_t *full);
+/// Takes back what was done of one that stopped in the middle, and no more: the letters that it did
+/// not get to may need a cut, and there may be no room for it. What was done has its cuts already.
+void bk_turn_back(blk_together *together, const bk_turn *turn, uint32_t end);
 
 // show.c -----------------------------------------------------------------------------------------
 

@@ -46,7 +46,7 @@ typedef struct any_copy {
 
 static void any_open(any_copy *self) {
     static const blk_together_limits limits = {.size = sizeof(limits),
-        .runs_max = 12,
+        .runs_max = 8,
         .edits_max = 48,
         .kept_bytes_max = 24,
         .inbox_bytes_max = 512,
