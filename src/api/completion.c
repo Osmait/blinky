@@ -370,6 +370,13 @@ void bk_api_completion_type(blk_completion *completion, bk_name text) {
     self->has_will_type = true;
 }
 
+void bk_api_completion_typed(blk_completion *completion, uint32_t last) {
+    api_completion *self = completion_of(completion);
+    BK_ASSERT(last <= 0x10FFFFU);
+    BK_ASSERT(!self->inside.editor->is_in_sequence);
+    self->inside.typed_point = last;
+}
+
 void blk_completion_follow(blk_completion *completion) {
     api_completion *self = completion_of(completion);
     if (self->inside.editor->is_in_sequence) return;

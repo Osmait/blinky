@@ -497,7 +497,7 @@ static void two_keys_keep_the_colours_of_the_rest(void) {
 }
 
 // Ruby, with colours that do not reach its end in one command, and the cursor after `def a`.
-static uint64_t pasting_open(coloured *self) {
+static uint64_t pasting_ready(coloured *self) {
     static char text[4096];
     static const char line[] = "a = 1\n";
     uint32_t at = 0;
@@ -524,6 +524,11 @@ static uint64_t pasting_open(coloured *self) {
     self->end = (uint64_t)at + 6U;
     const blk_selection place = {.anchor = self->end, .cursor = self->end};
     TEST_CHECK(blk_editor_select(self->world.editor, &place, 1, NULL) == BLK_OK);
+    return at;
+}
+
+static uint64_t pasting_open(coloured *self) {
+    const uint64_t at = pasting_ready(self);
     TEST_CHECK(
         run_with(&self->world, BLK_DO_PASTE, BLK_HOW_KEYBOARD, "b\n  end") == BLK_NEEDS_TOKENS);
     return at;
@@ -548,6 +553,34 @@ static void a_paste_waits_open(void) {
     TEST_CHECK(answer.is_open == 0);
     tail_is(&self.world, at, "def a\n    b\nend");
     coloured_close(&self);
+}
+
+// What was pasted is formatted when it has its indentation, and not at all if it is taken out.
+static void a_paste_that_waits_is_formatted(void) {
+    static const uint32_t ends[] = {BLK_DO_SEQUENCE_CONTINUE, BLK_DO_SEQUENCE_CANCEL};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        coloured self;
+        const uint64_t at = pasting_ready(&self);
+        const blk_formatting_options options = {.size = sizeof(options),
+            .flags = BLK_FORMATTING_ON_PASTE,
+            .allocator = app_allocator(&self.world.memory),
+            .editor = self.world.editor};
+        blk_formatting *formatting = NULL;
+        TEST_CHECK(blk_formatting_create(&options, &formatting) == BLK_OK);
+        TEST_CHECK(
+            run_with(&self.world, BLK_DO_PASTE, BLK_HOW_KEYBOARD, "b\n  end") == BLK_NEEDS_TOKENS);
+        blk_formatting_state state = {.size = sizeof(state)};
+        TEST_CHECK(blk_formatting_state_get(formatting, &state) == BLK_OK);
+        TEST_CHECK(state.request == 0);
+        TEST_CHECK(blk_document_colours_run(self.colours, 1000) == 1);
+        const blk_editor_command end = {.size = sizeof(end), .kind = ends[index]};
+        TEST_CHECK(blk_editor_do(self.world.editor, &end, NULL) == BLK_OK);
+        tail_is(&self.world, at, index == 0 ? "def a\n    b\nend" : "def a\n");
+        TEST_CHECK(blk_formatting_state_get(formatting, &state) == BLK_OK);
+        TEST_CHECK((state.request > 0) == (index == 0));
+        blk_formatting_destroy(formatting);
+        coloured_close(&self);
+    }
 }
 
 // An editor that goes in the middle of a sequence leaves the paste, and its document free.
@@ -1472,6 +1505,7 @@ int main(void) {
         TEST_CASE(a_key_goes_on_without_tokens),
         TEST_CASE(colours_of_another_document_are_invalid),
         TEST_CASE(a_paste_waits_open),
+        TEST_CASE(a_paste_that_waits_is_formatted),
         TEST_CASE(a_sequence_ends_with_its_editor),
         TEST_CASE(occurrences_and_find),
         TEST_CASE(a_snippet_goes_in),

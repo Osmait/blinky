@@ -107,7 +107,8 @@ _Static_assert(HOWS_ALL == 2U * BLK_HOW_KEEPING_STRINGS - 1U, "every way a comma
 // What a command is for the objects that look at the editor.
 typedef struct event_told {
     bk_completion_event event;
-    uint32_t typed_last; // The last letter that the keyboard typed, or zero.
+    uint32_t typed_last; // The last letter that the keyboard typed and that went in, or zero.
+    bool is_refused;     // All of what was typed, or its last letters.
     bool is_mouse;
     bool is_paste;
     bk_spot paste_start;   // Where the main selection started before it.
@@ -917,6 +918,7 @@ static uint32_t text_last(const uint8_t *text, uint64_t size) {
     return bk_utf8_point(&text[start]);
 }
 
+// What a command is for them, before it runs.
 static event_told event_of(const blk_editor_command *command) {
     BK_ASSERT(command != NULL);
     BK_ASSERT(command->text_bytes <= UINT32_MAX);
@@ -924,6 +926,18 @@ static event_told event_of(const blk_editor_command *command) {
         .event = completion_event(command), .is_mouse = command_is_of_mouse(command->kind)};
     const bool is_typed = command->kind == BLK_DO_TYPE && flag(command->flags, BLK_HOW_KEYBOARD);
     if (is_typed) told.typed_last = text_last(command->text, command->text_bytes);
+    return told;
+}
+
+// The same once it ran: a letter that was refused is as if nobody had typed it. Going over one that
+// closes a pair is not a refusal.
+static event_told event_after(
+    event_told told, const blk_editor_command *command, const bk_done *done) {
+    BK_ASSERT(done->text_done <= command->text_bytes);
+    BK_ASSERT(done->result != BK_OK || done->text_done == 0);
+    if (done->result == BK_OK) return told;
+    told.is_refused = true;
+    if (told.typed_last != 0) told.typed_last = text_last(command->text, done->text_done);
     return told;
 }
 
@@ -946,6 +960,7 @@ static void editor_tell(api_editor *self, event_told told, const bk_done *done) 
     const bool is_waiting = done->result == BK_NEEDS_TOKENS || done->result == BK_NEEDS_WIDTHS;
     if (is_waiting && done->text_done == 0) return;
     if (self->completion != NULL && !kept.is_of_completion) {
+        if (kept.is_refused) bk_api_completion_typed(self->completion, kept.typed_last);
         bk_api_completion_did(self->completion, kept.event);
     }
     if (self->signatures != NULL) {
@@ -1177,7 +1192,9 @@ blk_result blk_editor_do(
     }
     // Any number of cursors may be left out: a text has more matches than an editor has cursors.
     BK_ASSERT(self->editor.cursors.count <= self->cursors_max);
-    editor_tell(self, told, &done);
+    // Undo took out all that was pasted, and there is nothing to format.
+    if (own.kind == BLK_DO_SEQUENCE_CANCEL) self->event.is_paste = false;
+    editor_tell(self, event_after(told, &own, &done), &done);
     return editor_answer_give(self, content, &done, answer);
 }
 

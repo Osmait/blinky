@@ -94,6 +94,8 @@ bk_completion_picks *bk_api_picks(blk_picks *picks);
 /// The editor did something, or is going to type a text from the keyboard.
 void bk_api_completion_did(blk_completion *completion, bk_completion_event event);
 void bk_api_completion_type(blk_completion *completion, bk_name text);
+/// Not all of it went in: the last letter that did, or zero. Before it knows what the editor did.
+void bk_api_completion_typed(blk_completion *completion, uint32_t last);
 
 /// Runs edits of the core in a group of undo of their own, as a command of the app: the view and
 /// the objects of the editor know it.

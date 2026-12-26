@@ -204,6 +204,7 @@ else()
   target_link_libraries(api_mends_test PRIVATE blinky_grammars)
   blinky_test(api_completion_test tests/api/completion_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_signatures_test tests/api/signatures_test.c tests/api/view_world.c tests/text/app.c)
+  blinky_test(api_refused_test tests/api/refused_test.c tests/text/app.c)
   blinky_test(api_pattern_test tests/api/pattern_test.c tests/text/app.c)
   blinky_test(api_picks_test tests/api/picks_test.c tests/text/app.c)
   blinky_program(api_code_tokens_test tests/api/code_tokens_test.c tests/api/lexer_app.c
