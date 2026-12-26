@@ -20,16 +20,20 @@ pub const Wake = struct {
         errdefer wake.stop();
         const files: Files = .{ .asked = pipe[0], .in = link.in, .out = link.out };
         wake.thread = try std.Thread.spawn(.{}, wait, .{ files, end });
-        wake.again(link);
+        wake.again(link, false);
     }
 
     /// The next thing that the server says, or that it can read more, wakes the window. Somebody
-    /// calls it after reading what there was, and after anything that is said to the server.
-    pub fn again(wake: *const Wake, link: *const c.server) void {
+    /// calls it after reading what there was, and after anything that is said to the server. With
+    /// more to read it wakes at once: that is in the memory of the window, and not in the pipe.
+    pub fn again(wake: *const Wake, link: *const c.server, has_more: bool) void {
         if (wake.thread == null or link.out < 0) return;
-        const is_sending: u8 = @intFromBool(c.server_is_sending(link));
-        _ = std.c.write(wake.ask, &.{is_sending}, 1);
+        const now: State = .{ .is_sending = c.server_is_sending(link), .has_more = has_more };
+        _ = std.c.write(wake.ask, std.mem.asBytes(&now), 1);
     }
+
+    /// The byte that goes to the thread.
+    const State = packed struct(u8) { is_sending: bool, has_more: bool, reserved: u6 = 0 };
 
     /// Before the server ends, which closes its files.
     pub fn stop(wake: *Wake) void {
@@ -44,14 +48,14 @@ pub const Wake = struct {
     fn wait(files: Files, end: gpuzi.ChannelEnd) void {
         defer end.close();
         while (true) {
-            var is_sending: [1]u8 = undefined;
-            if (std.c.read(files.asked, &is_sending, 1) != 1) return;
+            var now: State = undefined;
+            if (std.c.read(files.asked, std.mem.asBytes(&now), 1) != 1) return;
             var polled = [_]std.c.pollfd{
                 .{ .fd = files.asked, .events = std.c.POLL.IN, .revents = 0 },
                 .{ .fd = files.out, .events = std.c.POLL.IN, .revents = 0 },
-                .{ .fd = if (is_sending[0] == 1) files.in else -1, .events = std.c.POLL.OUT, .revents = 0 },
+                .{ .fd = if (now.is_sending) files.in else -1, .events = std.c.POLL.OUT, .revents = 0 },
             };
-            if (std.c.poll(&polled, polled.len, -1) < 0) continue;
+            if (std.c.poll(&polled, polled.len, if (now.has_more) 0 else -1) < 0) continue;
             if (polled[0].revents & std.c.POLL.HUP != 0) return;
             // Now something waits to be sent, or nothing does.
             if (polled[0].revents != 0) continue;

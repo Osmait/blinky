@@ -459,6 +459,28 @@ static void a_box_fits_in_any_width(void) {
     TEST_CHECK(WIFEXITED(status));
 }
 
+// The keys go between what it says, and the program ends in the time that any server has for it.
+static void a_server_that_never_pauses_stops_no_key(void) {
+    static char chatty[4096];
+    TEST_CHECK(snprintf(chatty, sizeof(chatty), "%s chatty", server) < (int)sizeof(chatty));
+    command = chatty;
+    terminal_open();
+    command = "none";
+    static const char letters[] = "abcdefghijklmnopqrst";
+    for (uint32_t index = 0; index + 1U < sizeof(letters); index += 1) {
+        const char seen[] = {letters[index], 'o', 'n', 'e', '\0'};
+        shown_forget();
+        TEST_CHECK(write(self.master, &letters[index], 1) == 1);
+        TEST_CHECK(shows(seen));
+        if (index == 0) (void)poll(NULL, 0, QUIET_MS); // By now it says nothing else.
+    }
+    TEST_CHECK(write(self.master, "\x11\x11", 2) == 2);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+    TEST_CHECK(WEXITSTATUS(status) == 0);
+}
+
 static void a_crash_leaves_the_terminal(void) {
     // An assertion ends the program with one of the first ones, by the machine.
     static const int signals[] = {SIGILL, SIGABRT, SIGSEGV, SIGTERM, SIGHUP};
@@ -487,6 +509,7 @@ int main(int count, char **arguments) {
         TEST_CASE(vim_asks_if_somebody_else_wrote),
         TEST_CASE(vim_shows_its_mode),
         TEST_CASE(a_box_fits_in_any_width),
+        TEST_CASE(a_server_that_never_pauses_stops_no_key),
         TEST_CASE(a_crash_leaves_the_terminal),
     };
     TEST_CHECK(count == 4);

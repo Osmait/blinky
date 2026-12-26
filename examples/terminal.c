@@ -1275,11 +1275,13 @@ static void event_do(app *self, const blk_lsp_event *event) {
     }
 }
 
-// Everything that the server said up to now. Whether there was something.
+// What the server said up to now, or a part of it if it is a lot: the keys go before the rest.
+// Whether there was something, and then there may be more.
 static bool server_listen(app *self) {
     blk_lsp_event event;
     bool is_new = false;
-    while (server_next(&self->help.link, &event)) {
+    for (uint32_t turn = 0; turn < SERVER_TURN; turn += 1) {
+        if (!server_next(&self->help.link, &event)) break;
         event_do(self, &event);
         is_new = true;
     }

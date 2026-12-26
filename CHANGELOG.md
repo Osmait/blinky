@@ -215,6 +215,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   the lines, writes nothing: it went over the file that is open. In the window, `:2,3w` is refused too.
 - In the terminal example, a click on the arrow of a fold that moves before it lets go selects nothing. It selected all the
   text up to the cursor, and the next letter took it away. The same from the last line.
+- A language server that talks without a pause does not keep the keys waiting any more, in the terminal example and in the
+  window, and quitting gives it a second as to any other one. A key could wait two seconds, and quitting took some more.
 - In Zig, the module `blinky_all` has all the headers together. With more than one of the other modules, the document of
   `blinky` was not the one that `blinky_vim` and `blinky_lsp` take.
 - The terminal example asks before it saves over what another program wrote in the file. It said only "Saved".

@@ -16,6 +16,7 @@
 #define SERVER_PATH 4096U
 #define SERVER_KEPT 8U
 #define SERVER_KEPT_BYTES 1024U
+#define SERVER_TURN 256U // Things that an app hears before it looks at something else.
 
 /// An answer that the client had no room for.
 typedef struct server_kept {
@@ -46,7 +47,10 @@ bool server_start(
 bool server_start_for(server *self, const blk_allocator *allocator, const char *command,
     const char *folder, uint64_t text_bytes);
 
-/// The next thing that happened, without waiting for it. False if there is nothing else.
+/// The next thing that happened, without waiting for it. False if there is nothing else. A server
+/// may talk without a pause, so nobody waits for that: after SERVER_TURN of them an app looks at
+/// its keys, and then it comes back without waiting. BLK_LSP_MORE is something that the server
+/// asked and that has its answer already.
 bool server_next(server *self, blk_lsp_event *event);
 
 /// Answers something that the server asked, with JSON of less than `SERVER_KEPT_BYTES`. A server

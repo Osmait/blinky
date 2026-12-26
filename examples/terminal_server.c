@@ -15,10 +15,12 @@
 #include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define ARGUMENTS_MAX 32U
 #define END_TRIES 50U // Of 20 ms: what a server has to end by itself.
+#define END_MS 1000   // And what it has to answer before, however much it says.
 
 static blk_piece piece_of(const char *text) {
     return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
@@ -249,6 +251,8 @@ bool server_next(server *self, blk_lsp_event *event) {
             const bool is_edit = event->method == BLK_LSP_WORKSPACE_APPLY_EDIT;
             if (is_edit && self->edits_files) return true;
             server_answer(self, event);
+            event->kind = BLK_LSP_MORE;
+            return true; // The app has its turn, also with one that asks all the time.
         } else {
             if (event->kind == BLK_LSP_READY) self->is_ready = true;
             if (event->kind == BLK_LSP_LOST || event->kind == BLK_LSP_STOPPED) {
@@ -275,6 +279,26 @@ void server_wait(const server *self, int milliseconds) {
     (void)poll(files, 2, milliseconds);
 }
 
+static int64_t now_ms(void) {
+    struct timespec now = {.tv_sec = 0};
+    // Its header is a private one of the system. NOLINTNEXTLINE(misc-include-cleaner)
+    (void)clock_gettime(CLOCK_MONOTONIC, &now);
+    return ((int64_t)now.tv_sec * 1000) + (now.tv_nsec / 1000000);
+}
+
+// Until it answered that it stops. One that says something all the time has no more than the rest.
+static void end_wait(server *self) {
+    const int64_t end_ms = now_ms() + END_MS;
+    blk_lsp_event event = {.kind = BLK_LSP_MORE};
+    while (self->out >= 0) {
+        uint32_t turn = 0;
+        while (turn < SERVER_TURN && server_next(self, &event)) turn += 1;
+        const int64_t left_ms = end_ms - now_ms();
+        if (left_ms <= 0) return;
+        if (self->out >= 0) server_wait(self, left_ms < 20 ? (int)left_ms : 20);
+    }
+}
+
 // `exit`, which is said after it answered. It may not go in one time.
 static void last_word_say(server *self) {
     for (uint32_t turn = 0; turn < END_TRIES; turn += 1) {
@@ -291,12 +315,8 @@ static void last_word_say(server *self) {
 
 void server_end(server *self) {
     if (self->lsp == NULL) return;
-    blk_lsp_event event = {.kind = BLK_LSP_MORE};
     if (self->is_ready && blk_lsp_stop_server(self->lsp) == BLK_OK) {
-        for (uint32_t turn = 0; turn < END_TRIES && self->out >= 0; turn += 1) {
-            while (server_next(self, &event)) continue;
-            if (self->out >= 0) server_wait(self, 20);
-        }
+        end_wait(self);
         last_word_say(self);
     }
     if (self->in >= 0) (void)close(self->in);

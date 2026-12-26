@@ -4,7 +4,7 @@
 // a lot to say of each name, and its proposals bring many other edits. With `large` its proposal
 // brings one of nearly a megabyte, and with `where` it says the address of the file. With `deaf` it
 // stops reading once a file is open, and does not end. With `files` it ends if whoever started it
-// left one of its pipes open twice.
+// left one of its pipes open twice. With `chatty` it says something for ever once a file is open.
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -286,6 +286,20 @@ static bool has_leaks(void) {
     return false;
 }
 
+// As one that repeats an error in its log. Many in each write, so nobody finds the pipe empty.
+static _Noreturn void log_repeat(void) {
+    static const char params[] = "'method':'window/logMessage','params':{'type':1,'message':'no'}";
+    static char pipe_buffer[SAID_MAX];
+    if (setvbuf(stdout, pipe_buffer, _IOFBF, sizeof(pipe_buffer)) != 0) exit(9);
+    static char line[128];
+    const int32_t bytes = snprintf(line, sizeof(line), "{'jsonrpc':'2.0',%s}", params);
+    for (int32_t at = 0; at < bytes; at += 1) {
+        if (line[at] == '\'') line[at] = '"';
+    }
+    while (printf("Content-Length: %d\r\n\r\n%s", bytes, line) > 0) continue;
+    exit(8); // Nobody reads it any more.
+}
+
 int main(int argc, char **argv) {
     const bool wants_changes = argc > 1 && strcmp(argv[1], "changes") == 0;
     const bool is_long = argc > 1 && strcmp(argv[1], "long") == 0;
@@ -293,6 +307,7 @@ int main(int argc, char **argv) {
     const bool says_where = argc > 1 && strcmp(argv[1], "where") == 0;
     const bool gives_orders = argc > 1 && strcmp(argv[1], "orders") == 0;
     const bool is_deaf = argc > 1 && strcmp(argv[1], "deaf") == 0;
+    const bool is_chatty = argc > 1 && strcmp(argv[1], "chatty") == 0;
     if (argc > 1 && strcmp(argv[1], "files") == 0 && has_leaks()) return 7;
     while (message_read()) {
         if (is_method("initialize")) {
@@ -301,6 +316,7 @@ int main(int argc, char **argv) {
             // Before it says anything: who hears it may write at once.
             if (is_deaf) (void)close(0);
             problems_say();
+            if (is_chatty) log_repeat();
             if (is_deaf) {
                 (void)sleep(60); // Somebody ends it long before.
                 return 8;

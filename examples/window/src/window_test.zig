@@ -8,6 +8,7 @@ const look = @import("look.zig");
 const page_zig = @import("page.zig");
 const model_zig = @import("model.zig");
 const Files = @import("files.zig").Files;
+const Wake = @import("wake.zig").Wake;
 const Model = model_zig.Model;
 
 /// A text many times, and then another one. It is for `free`.
@@ -1578,6 +1579,47 @@ const Guard = struct {
         _ = std.c.kill(guard.process, .KILL);
     }
 };
+
+test "a server that never pauses leaves the window its keys" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.c", "a bad b\n" } });
+    defer own.close();
+    const size = std.mem.indexOfScalar(u8, &own.command, 0).?;
+    @memcpy(own.command[size..][0..8], " chatty\x00");
+    own.stage.files.command = own.command[0 .. size + 7 :0];
+    try own.show("two.c");
+    try wait_for(&own, has_problem);
+    for ("xyz") |letter| {
+        own.stage.files.listen();
+        try own.stage.write(&.{letter});
+    }
+    try expect_text(own.stage.model, "xyza bad b\n");
+}
+
+test "what is left of what a server said wakes the window again" {
+    var pipes: [2][2]std.c.fd_t = undefined;
+    for (&pipes) |*pipe| try std.testing.expectEqual(0, std.c.pipe(pipe));
+    defer for (pipes) |pipe| for (pipe) |one| {
+        _ = std.c.close(one);
+    };
+    var link = std.mem.zeroes(c.server);
+    link.in = pipes[0][1];
+    link.out = pipes[1][0];
+    const ends = gpuzi.ChannelEnd.pair() orelse return error.NoPair;
+    defer ends[0].close();
+    var wake: Wake = .{};
+    try wake.start(&link, ends[1]);
+    defer wake.stop();
+    // The pipe is empty, so the server alone would wake nobody.
+    try std.testing.expect(!try is_told(ends[0], 100));
+    wake.again(&link, true);
+    try std.testing.expect(try is_told(ends[0], 5_000));
+}
+
+fn is_told(end: gpuzi.ChannelEnd, wait_ms: c_int) !bool {
+    var polled = [_]std.c.pollfd{.{ .fd = end.socket, .events = std.c.POLL.IN, .revents = 0 }};
+    return std.c.poll(&polled, polled.len, wait_ms) > 0;
+}
 
 test "a server that is not there is said, after the changes of the last time" {
     var own: Project = undefined;

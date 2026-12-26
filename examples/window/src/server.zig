@@ -24,6 +24,8 @@ pub const Server = struct {
     wake: Wake = .{},
     command: [:0]const u8,
     is_lost: bool = false,
+    /// `listen` left something for the next time.
+    has_more: bool = false,
     /// The letters that open the proposals of this server, once it is ready.
     letters: std.ArrayList(u8) = .empty,
     /// The ones that open the arguments of a function, and the ones that only ask again.
@@ -99,11 +101,17 @@ pub const Server = struct {
         server.again();
     }
 
-    /// Everything that it said up to now, without waiting. True if something is new.
+    /// What it said up to now, without waiting. True if something is new. One that never stops
+    /// would leave the window without its keys, so a part of what is a lot goes the next time.
     pub fn listen(server: *Server, files: *Files) bool {
         var event: c.blk_lsp_event = undefined;
         var is_new = false;
-        while (c.server_next(&server.link, &event)) {
+        server.has_more = true;
+        for (0..c.SERVER_TURN) |_| {
+            if (!c.server_next(&server.link, &event)) {
+                server.has_more = false;
+                break;
+            }
             is_new = true;
             switch (event.kind) {
                 c.BLK_LSP_READY => server.read_letters(event.value) catch {},
@@ -121,7 +129,7 @@ pub const Server = struct {
 
     /// After anything that is said to the server, or read from it.
     pub fn again(server: *Server) void {
-        server.wake.again(&server.link);
+        server.wake.again(&server.link, server.has_more);
     }
 
     fn read_letters(server: *Server, value: u32) !void {
