@@ -26,6 +26,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   version, a command, a flag or a value that is not here, a `reserved` that is not zero, and a grammar for another version. An
   app that tries something and goes on without it if it is not there compares with `BLK_UNSUPPORTED`. `BLK_INVALID` is only a
   mistake of the app now.
+- Adding and moving to a match answer `BLK_UNSUPPORTED` when find has the focus and a regular expression as `x.y`, as selecting
+  all of them did. They looked for it as if it was a text. One without special letters is still the same as its text.
 - `BLK_FINDING_SELECT_ALL` never selects more than `selections_max`. If the selection was already a match, there was one more.
 - `missing_bytes` and `undo_forgotten` of `blk_finding_state` are zero when a box opens over another editor, and `left_out` is
   zero after selecting all of no matches, or when an edit stops it. They were the ones of the time before.

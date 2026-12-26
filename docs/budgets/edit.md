@@ -194,7 +194,8 @@ them at a time into the room. The searches are the literal ones of `text/search.
 `findPreviousMatch` and `findMatches` of Monaco do them: from the end of the last selection to the end of the text,
 and then again from the start. A command that would search a regular expression of find (find has the focus, or the
 setting is `findOptions`, and find is revealed with a regular expression) waits for the regular expressions of phase
-5a, and answers `BLK_UNSUPPORTED` today.
+5a, and answers `BLK_UNSUPPORTED` today. One without special letters is the same as its text, so adding and moving to a
+match search it, as Monaco does; Monaco also searches `x.y` as a text, and here that is refused.
 
 The editor answers too when a command asks the find widget to show its options (`highlightFindOptions`), so the app
 can do it.

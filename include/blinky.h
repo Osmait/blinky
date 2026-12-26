@@ -1012,7 +1012,8 @@ blk_result blk_editor_select(
 #define BLK_DO_SEQUENCE_CONTINUE 81U
 #define BLK_DO_SEQUENCE_CANCEL 82U
 // The occurrences of the selection, or of the word at the caret, or of what find searches when it
-// has the focus. They select only; BLK_UNSUPPORTED for the regular expressions of find.
+// has the focus. They select only; BLK_UNSUPPORTED for the regular expressions of find. For one
+// without special letters, as `foo`, only selecting all of them says so.
 #define BLK_DO_ADD_NEXT_MATCH 83U      // `editor.action.addSelectionToNextFindMatch` (Ctrl+D).
 #define BLK_DO_ADD_PREVIOUS_MATCH 84U  // `editor.action.addSelectionToPreviousFindMatch`.
 #define BLK_DO_MOVE_NEXT_MATCH 85U     // `editor.action.moveSelectionToNextFindMatch`.

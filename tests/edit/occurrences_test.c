@@ -99,7 +99,8 @@ static void long_texts_are_a_limit(void) {
     world_close(&self);
 }
 
-// Selecting all with the regular expression of find waits for phase 5a, and changes nothing.
+// The box of find has the regular expressions. No command searches one as if it was a text, nor
+// changes anything (#473).
 static void the_regex_of_find_is_unsupported(void) {
     world self;
     world_open(&self, "abc abc", FIND_MAX);
@@ -109,8 +110,30 @@ static void the_regex_of_find_is_unsupported(void) {
         .is_revealed = true,
         .is_regex = true};
     TEST_CHECK(bk_editor_find(&self.editor, &change) == BK_OK);
+    static const bk_do_kind kinds[] = {BK_DO_SELECT_MATCHES, BK_DO_ADD_NEXT_MATCH,
+        BK_DO_ADD_PREVIOUS_MATCH, BK_DO_MOVE_NEXT_MATCH, BK_DO_MOVE_PREVIOUS_MATCH};
+    for (uint32_t index = 0; index < sizeof(kinds) / sizeof(kinds[0]); index += 1) {
+        TEST_CHECK(world_do(&self, kinds[index]).result == BK_UNSUPPORTED);
+        TEST_CHECK(self.editor.cursors.count == 1);
+        TEST_CHECK(!self.editor.occurrences.is_open);
+        const bk_selection now = bk_cursor_selection(&self.editor.cursors.cursors[0]);
+        TEST_CHECK(now.anchor.column == 0 && now.place.column == 0);
+    }
+    // One without special letters finds the same as its text, as in a test of Monaco.
+    const bk_find_change plain = {
+        .fields = BK_FIND_TEXT, .text = {.text = (const uint8_t *)"bc", .size = 2}};
+    TEST_CHECK(bk_editor_find(&self.editor, &plain) == BK_OK);
     TEST_CHECK(world_do(&self, BK_DO_SELECT_MATCHES).result == BK_UNSUPPORTED);
-    TEST_CHECK(self.editor.cursors.count == 1);
+    TEST_CHECK(world_do(&self, BK_DO_MOVE_NEXT_MATCH).result == BK_OK);
+    const bk_selection found = bk_cursor_selection(&self.editor.cursors.cursors[0]);
+    TEST_CHECK(found.anchor.column == 1 && found.place.column == 3);
+    TEST_CHECK(bk_editor_find(&self.editor, &change) == BK_OK);
+    // In the text, the occurrences are the ones of the selection, and not of find.
+    world_select(&self, (bk_selection){.anchor = {{0}, 0}, .place = {{0}, 0}});
+    bk_editor_text_focus(&self.editor, true);
+    TEST_CHECK(world_do(&self, BK_DO_MOVE_NEXT_MATCH).result == BK_OK);
+    const bk_selection word = bk_cursor_selection(&self.editor.cursors.cursors[0]);
+    TEST_CHECK(word.anchor.column == 0 && word.place.column == 3);
     world_close(&self);
 }
 

@@ -642,6 +642,23 @@ static bool occurrences_is_find_regex(const bk_editor *editor) {
            bk_find_is_regex(&editor->find);
 }
 
+// Whether find has a regular expression that is not the same as its text. Its box searches them,
+// and here the text would be found and not what the person asked for.
+static bool occurrences_is_find_pattern(const bk_editor *editor) {
+    static const char special[] = {
+        '\\', '^', '$', '.', '*', '+', '?', '(', ')', '[', ']', '{', '}', '|'};
+    const bk_find *find = &editor->find;
+    if (!occurrences_is_find(editor) || !bk_find_is_regex(find)) return false;
+    BK_ASSERT(find->text != NULL);
+    BK_ASSERT(find->text_bytes > 0);
+    for (uint32_t at = 0; at < find->text_bytes; at += 1) {
+        for (uint32_t index = 0; index < sizeof(special); index += 1) {
+            if (find->text[at] == (uint8_t)special[index]) return true;
+        }
+    }
+    return false;
+}
+
 static bk_done occurrences_run(const occurrences_text *text, bk_do_kind kind) {
     bk_editor *editor = text->editor;
     BK_ASSERT(kind >= BK_DO_ADD_NEXT_MATCH);
@@ -659,6 +676,10 @@ static bk_done occurrences_run(const occurrences_text *text, bk_do_kind kind) {
     if (done.result != BK_OK) return done;
     if (!is_same) {
         done = occurrences_words(text);
+        return done;
+    }
+    if (!editor->occurrences.is_open && occurrences_is_find_pattern(editor)) {
+        done.result = BK_UNSUPPORTED;
         return done;
     }
     const bk_result started = occurrences_start(text);
