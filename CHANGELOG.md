@@ -4,6 +4,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.
 - **Next edits**: once the person went to its label, an edit is as any other one: what is far from the screen has its small window,
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does
   changes nothing, and takes milliseconds with thousands of selections in one line. Deleting the text of a label could stop the

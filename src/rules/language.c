@@ -211,15 +211,24 @@ uint32_t bk_language_first_word(const bk_language *language, bk_pattern_room *ro
 
 // Indentation ------------------------------------------------------------------------------------
 
-uint32_t bk_language_indent(const bk_language *language, bk_pattern_room *room, bk_name line) {
+bool bk_language_indents(
+    const bk_language *language, bk_pattern_room *room, bk_name line, uint32_t which) {
     const bk_own_rules *own = &language->own;
-    const uint32_t patterns[] = {
-        own->indent_more, own->indent_less, own->indent_next, own->indent_never};
+    BK_ASSERT(line.text != NULL || line.size == 0);
+    BK_ASSERT(which == BK_LINE_INDENTS_MORE || which == BK_LINE_INDENTS_LESS ||
+              which == BK_LINE_INDENTS_NEXT || which == BK_LINE_INDENTS_NEVER);
+    uint32_t pattern = own->indent_never;
+    if (which == BK_LINE_INDENTS_MORE) pattern = own->indent_more;
+    if (which == BK_LINE_INDENTS_LESS) pattern = own->indent_less;
+    if (which == BK_LINE_INDENTS_NEXT) pattern = own->indent_next;
+    return pattern != 0 && bk_language_matches(language, room, pattern, line);
+}
+
+uint32_t bk_language_indent(const bk_language *language, bk_pattern_room *room, bk_name line) {
     uint32_t answer = 0;
     BK_ASSERT(line.text != NULL || line.size == 0);
-    for (uint32_t index = 0; index < sizeof(patterns) / sizeof(patterns[0]); index += 1) {
-        if (patterns[index] == 0) continue;
-        if (bk_language_matches(language, room, patterns[index], line)) answer |= 1U << index;
+    for (uint32_t which = BK_LINE_INDENTS_MORE; which <= BK_LINE_INDENTS_NEVER; which *= 2U) {
+        if (bk_language_indents(language, room, line, which)) answer |= which;
     }
     BK_ASSERT(answer < 2U * BK_LINE_INDENTS_NEVER);
     return answer;

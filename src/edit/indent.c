@@ -511,6 +511,15 @@ static uint32_t indent_rules_of(bk_editor *editor, bk_name text) {
     return bk_language_indent(language, &editor->room, text);
 }
 
+// One of them alone. The rules for more read the whole line in some languages, as Ruby, and the
+// ones for less only its start.
+static bool indent_rule_is(bk_editor *editor, bk_name text, uint32_t which) {
+    BK_ASSERT(editor->language < editor->languages->count);
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    const bk_language *language = &editor->languages->languages[editor->language];
+    return bk_language_indents(language, &editor->room, text, which);
+}
+
 // Whether the language has `indentationRules`.
 static bool indent_has_rules(const bk_editor *editor) {
     BK_ASSERT(editor->languages != NULL);
@@ -619,7 +628,7 @@ static bool indent_valid_above(
         bool is_blank = indent_is_blank(text);
         if (!bk_indent_process(editor, (bk_line){line - 1U}, 0, &text)) return false;
         if (line - 1U == cut.line.at) is_blank = indent_is_blank(text);
-        const bool is_ignored = (indent_rules_of(editor, text) & BK_LINE_INDENTS_NEVER) != 0;
+        const bool is_ignored = indent_rule_is(editor, text, BK_LINE_INDENTS_NEVER);
         if (is_ignored || is_blank) continue;
         *found = line - 1U;
         break;
@@ -781,7 +790,7 @@ static bool indent_by_indents(
         if (!indent_line(editor, moves, last.line, INDENT_END, &end)) return false;
         bk_name rest = {.text = &end.text[last.column], .size = end.size - last.column};
         if (!bk_indent_process(editor, last.line, last.column, &rest)) return false;
-        if ((indent_rules_of(editor, rest) & BK_LINE_INDENTS_LESS) != 0) {
+        if (indent_rule_is(editor, rest, BK_LINE_INDENTS_LESS)) {
             after = indent_shift(&editor->settings, after, true);
         }
     }
@@ -925,10 +934,21 @@ bk_result bk_indent_new_line(bk_editor *editor, bk_spot spot, const bk_indent_as
 
 // The texts around a typed letter, as `getIndentActionForType` matches them.
 typedef struct indent_around {
-    uint32_t without; // What the rules say of the line without the letter.
-    uint32_t with;    // And with it.
-    bool is_blank;    // The line without it is only whitespace.
+    bk_name with;    // The line with the letter, in the place of INDENT_PREVIOUS.
+    uint32_t before; // How much of it is before the letter.
+    uint32_t typed;
+    bool is_blank; // The line without it is only whitespace.
 } indent_around;
+
+// Takes the letter out of the line.
+static bk_name indent_without(bk_editor *editor, const indent_around *around) {
+    uint8_t *joined = &editor->lines[(uint64_t)INDENT_PREVIOUS * editor->line_bytes_max];
+    BK_ASSERT(around->with.text == joined);
+    BK_ASSERT(around->before + around->typed <= around->with.size);
+    const uint32_t size = around->with.size - around->typed;
+    for (uint32_t at = around->before; at < size; at += 1) joined[at] = joined[at + around->typed];
+    return (bk_name){.text = joined, .size = size};
+}
 
 // False if a line is too long.
 static bool indent_around_of(bk_editor *editor, const bk_moves *moves, bk_spot first, bk_spot last,
@@ -948,16 +968,13 @@ static bool indent_around_of(bk_editor *editor, const bk_moves *moves, bk_spot f
     if ((uint64_t)before.size + typed.size + after.size > editor->line_bytes_max) return false;
     uint8_t *joined = &editor->lines[(uint64_t)INDENT_PREVIOUS * editor->line_bytes_max];
     for (uint32_t at = 0; at < before.size; at += 1) joined[at] = before.text[at];
-    for (uint32_t at = 0; at < after.size; at += 1) joined[before.size + at] = after.text[at];
-    const bk_name without = {.text = joined, .size = before.size + after.size};
-    around->without = indent_rules_of(editor, without);
-    around->is_blank = indent_is_blank(without);
-    for (uint32_t at = after.size; at > 0; at -= 1) {
-        joined[before.size + typed.size + at - 1U] = joined[before.size + at - 1U];
-    }
+    const uint32_t written = before.size + typed.size;
     for (uint32_t at = 0; at < typed.size; at += 1) joined[before.size + at] = typed.text[at];
-    around->with = indent_rules_of(
-        editor, (bk_name){.text = joined, .size = without.size + typed.size});
+    for (uint32_t at = 0; at < after.size; at += 1) joined[written + at] = after.text[at];
+    *around = (indent_around){.with = {.text = joined, .size = written + after.size},
+        .before = before.size,
+        .typed = typed.size,
+        .is_blank = indent_is_blank(before) && indent_is_blank(after)};
     return true;
 }
 
@@ -969,9 +986,12 @@ static bool indent_for_type(bk_editor *editor, const bk_moves *moves, bk_selecti
     const bk_spot last = bk_selection_last(&selection);
     indent_around around;
     if (!indent_around_of(editor, moves, first, last, typed, &around)) return false;
-    const bool is_less = (around.with & BK_LINE_INDENTS_LESS) != 0;
+    // Most letters end here, so nothing else is looked at before: `with` is lost after `without`.
+    const bool is_less = indent_rule_is(editor, around.with, BK_LINE_INDENTS_LESS);
+    const bool has_next = editor->languages->languages[editor->language].own.indent_next != 0;
+    const bool is_more = has_next && indent_rule_is(editor, around.with, BK_LINE_INDENTS_MORE);
     indent_inherit inherit;
-    if ((around.without & BK_LINE_INDENTS_LESS) == 0 && is_less) {
+    if (is_less && !indent_rule_is(editor, indent_without(editor, &around), BK_LINE_INDENTS_LESS)) {
         if (!indent_inherit_of(editor, moves, BK_INDENT_NO_CUT, first.line.at, false, &inherit)) {
             return false;
         }
@@ -979,12 +999,11 @@ static bool indent_for_type(bk_editor *editor, const bk_moves *moves, bk_selecti
                                   : indent_shift(&editor->settings, inherit.space, true);
         return inherit.has_one;
     }
-    if (!bk_spot_is_same(first, last) || first.line.at == 0) return false;
+    if (!is_more || !bk_spot_is_same(first, last) || first.line.at == 0) return false;
     bk_name previous;
     if (!indent_text_of(editor, moves, BK_INDENT_NO_CUT, first.line.at - 1U, &previous))
         return false;
-    const bool is_after_next = (indent_rules_of(editor, previous) & BK_LINE_INDENTS_NEXT) != 0;
-    if (!is_after_next || (around.with & BK_LINE_INDENTS_MORE) == 0) return false;
+    if (!indent_rule_is(editor, previous, BK_LINE_INDENTS_NEXT)) return false;
     if (!indent_inherit_of(editor, moves, BK_INDENT_NO_CUT, first.line.at, false, &inherit)) {
         return false;
     }
@@ -1407,7 +1426,7 @@ bool bk_indent_enter_change(
     if (!indent_line(editor, moves, (bk_line){line}, INDENT_END, &moved)) return false;
     if (!indent_has_inside(moved, written)) return false;
     indent_space wanted = indent_with_append(settings, prefix, written);
-    if ((indent_rules_of(editor, moved) & BK_LINE_INDENTS_LESS) != 0) {
+    if (indent_rule_is(editor, moved, BK_LINE_INDENTS_LESS)) {
         wanted = indent_shift(settings, wanted, true);
     }
     const int64_t difference = (int64_t)indent_count_of(settings, wanted) -

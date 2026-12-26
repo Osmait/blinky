@@ -36,6 +36,10 @@ uint32_t bk_language_first_word(const bk_language *language, bk_pattern_room *ro
 #define BK_LINE_INDENTS_NEXT 4U  // Only the next line.
 #define BK_LINE_INDENTS_NEVER 8U // It stays as it is.
 
+/// Whether a line does one of those to the indentation. The others are not looked at.
+bool bk_language_indents(
+    const bk_language *language, bk_pattern_room *room, bk_name line, uint32_t which);
+
 /// What a line does to the indentation: some of those.
 uint32_t bk_language_indent(const bk_language *language, bk_pattern_room *room, bk_name line);
 
