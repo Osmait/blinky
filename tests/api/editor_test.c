@@ -1148,6 +1148,31 @@ static void linked_ranges(void) {
     world_close(&self);
 }
 
+// A selection from one range to the other: the letter that is typed is of both, and stays.
+static void a_letter_over_two_linked_ranges(void) {
+    static const blk_selection over[] = {{.anchor = 0, .cursor = 6}, {.anchor = 6, .cursor = 0}};
+    static const blk_range ranges[] = {{.start = 0, .end = 3}, {.start = 4, .end = 7}};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        world self;
+        world_open(&self, "foo foo");
+        TEST_CHECK(blk_editor_select(self.editor, &over[index], 1, NULL) == BLK_OK);
+        TEST_CHECK(blk_editor_link(self.editor, ranges, 2, NULL, NULL) == BLK_OK);
+        TEST_CHECK(run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "x") == BLK_OK);
+        text_is(&self, "xo");
+        TEST_CHECK(blk_editor_linked(self.editor, NULL, 0) == 0);
+        world_close(&self);
+    }
+    // One that is all in the first range changes both, also beside the other one.
+    static const blk_selection inside = {.anchor = 1, .cursor = 3};
+    world self;
+    world_open(&self, "foo.foo");
+    TEST_CHECK(blk_editor_select(self.editor, &inside, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_link(self.editor, ranges, 2, NULL, NULL) == BLK_OK);
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "x") == BLK_OK);
+    text_is(&self, "fx.fx");
+    world_close(&self);
+}
+
 // `issue #168836`: an indentation that is the size of a tab changes with it.
 static void the_indentation_follows_the_tab(void) {
     blk_editor_settings settings = {.size = sizeof(settings), .tab_size = 2};
@@ -1416,6 +1441,7 @@ int main(void) {
         TEST_CASE(a_composition_ends_later),
         TEST_CASE(small_commands),
         TEST_CASE(linked_ranges),
+        TEST_CASE(a_letter_over_two_linked_ranges),
         TEST_CASE(the_word_at_a_place),
         TEST_CASE(the_indentation_of_a_new_line),
         TEST_CASE(a_new_line_is_as_enter),

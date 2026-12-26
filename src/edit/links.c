@@ -114,6 +114,25 @@ bk_result bk_links_set(bk_editor *editor, const bk_link *ranges, uint32_t count,
     return result;
 }
 
+// Whether the edits left something in a range other than the first one. After a selection from one
+// to the other, the text of the first one would take the place of the letter that was typed.
+static bool links_is_shared(const bk_editor *editor) {
+    const bk_document *document = editor->document;
+    BK_ASSERT(editor->links.count > 0);
+    BK_ASSERT(document->changes_first <= document->changes_count);
+    for (uint32_t other = 1; other < editor->links.count; other += 1) {
+        const bk_link range = bk_links_range(editor, other);
+        for (uint32_t at = document->changes_first; at < document->changes_count; at += 1) {
+            const bk_change *change = &document->changes[at];
+            if (change->start.of[BK_SUM_BYTES] <= range.end &&
+                change->end_new.of[BK_SUM_BYTES] >= range.start) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 void bk_links_look(bk_editor *editor) {
     bk_links *self = &editor->links;
     BK_ASSERT(self->count <= self->ranges_max);
@@ -129,7 +148,11 @@ void bk_links_look(bk_editor *editor) {
         is_inside = change->start.of[BK_SUM_BYTES] <= first.end &&
                     change->end_old.of[BK_SUM_BYTES] >= first.start;
     }
-    if (is_inside) self->is_due = true;
+    if (is_inside && links_is_shared(editor)) {
+        bk_links_end(editor);
+    } else if (is_inside) {
+        self->is_due = true;
+    }
 }
 
 // Whether a letter of UTF-8 starts there, or the text ends.

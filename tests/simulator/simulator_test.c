@@ -25,6 +25,7 @@ static const struct {
     {"the same, in the last line",
         "xe36e910dc3a70af3 edit:127f03628cb416a0 snapshot:0 type:0 accept:0 vim_click:0 command:0 "
         "paste:392b12bdf1 screen:e30ef"},
+    {"a letter over two linked ranges was lost", "x0 vim_click:406 link:857632 type:ef68dc2d695"},
 };
 
 static void simulator_found(void) {
