@@ -145,6 +145,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   word of the shell.
 - In Markdown, `node <18` or `we <3 you` opens no tag any more. All the lines below lost their colours, and the command
   that comments a line wrote `<!-- -->` in a block of shell. A tag that stays open ends with its paragraph.
+- In Perl, `s/a/b/;` does not take the colours of the next line away, and neither do `1 << 2`, `'\\'` or `$h{y}`. In PHP the lines
+  of a `<<<EOT` text are a string, and an apostrophe in them opens nothing.
 - The blocks `bash`, `tsx`, `jsx`, `golang`, `docker` and others of Markdown have the colours and the comments of
   their language. A script with `#!/bin/bash`, a `.bashrc`, a `Containerfile` and a `.pyi` have a language too.
 - The commands that comment a line work in a Dockerfile, in Julia, in Tcl and in Liquid. In FreeMarker they write

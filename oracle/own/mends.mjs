@@ -27,28 +27,40 @@ function rulesReplaceAll(language, changes) {
 // A `\` goes with the letter after it, whatever that is, and also with the end of the line.
 const escaped = (token, quote) => [[/\\./, token], [new RegExp(`[^\\\\${quote}]+`), token], [/\\/, token]];
 
-// The name of the state has the word that ends a document, whatever its letters are. Above it goes the rest of this line, which
-// is code. A word that is made of pieces, as `E"O"F`, or that something else follows, as in `[1<<2]`, opens nothing.
-const documentOpen = (mark, state, first = [{ token: 'constants', next: `${state}.$4` }, 'white']) => [["'", "[^']+", "'"], ['"', '[^"]+', '"'], ['\\\\?', '[^\\s;&|<>()`\'"\\\\$[\\]{}=*?#]+', '']]
-	.map(([open, word, close]) => [new RegExp(`(${mark})(\\s*)(${open})(${word})(${close})(?=[\\s;&|<>()\`]|$)`),
-		[...first, 'string.heredoc.delimiter', { token: 'string.heredoc', next: '@documentRest' }, 'string.heredoc.delimiter']]);
-// Another one in the same line goes above the first, so both are one text that ends where the last one does.
-const documentMore = (mark, state) => documentOpen(mark, state, [{ token: 'constants', switchTo: '@documentsEnd' },
-	{ token: 'white', next: `${state}.$4` }]);
-const documentLines = (state, line) => [[line, { cases: {
-	[`$S0==${state}.$1`]: { token: 'string.heredoc.delimiter', next: '@pop' }, '@default': 'string.heredoc' } }]];
+// The texts that start in the line after `<<` and end at a word. The name of the state has that word, whatever its letters are.
+// Above it goes the rest of the line, which is code. Another one in the same line goes above the first, so both are one text that
+// ends where the last one does. WORDS has the blanks, the open quote, the word and the close quote of each way to write it, and
+// STATES what goes before the word, the pattern of a line and its state. It gives the rules that open one.
+function documents({ tokenizer }, words, states, [mark, white]) {
+	const delimiter = 'string.heredoc.delimiter';
+	const open = first => states.flatMap(([before, , state]) => words.map(([blanks, ...word]) =>
+		[new RegExp(`(${before})(${blanks})${word.slice(0, 3).map(x => `(${x})`).join('')}${word[3] ?? ''}`),
+			[...first(`${state}.$4`), delimiter, { token: 'string.heredoc', next: '@documentRest' }, delimiter]]));
+	tokenizer.documentRest = [[/^/, '', '@pop'], ...open(next => [{ token: mark, switchTo: '@documentsEnd' }, { token: white, next }]),
+		{ include: '@root' }];
+	tokenizer.documentsEnd = [[/^/, '', '@popall']];
+	for (const [, line, state] of states) {
+		tokenizer[state.slice(1)] = [[line, { cases: {
+			[`$S0==${state.slice(1)}.$1`]: { token: delimiter, next: '@pop' }, '@default': 'string.heredoc' } }]];
+	}
+	return open(next => [{ token: mark, next }, white]);
+}
 
 function shell(language) {
 	const { tokenizer } = language;
 	// Its words are in small letters here, and the shell looks at that.
 	language.ignoreCase = false;
+	// A word that is made of pieces, as `E"O"F`, or that something else follows, as in `[1<<2]`, opens nothing.
+	const end = '(?=[\\s;&|<>()`]|$)';
+	const opens = documents(language, [['\\s*', "'", "[^']*", "'", end], ['\\s*', '"', '[^"]*', '"', end],
+		['\\s*', '\\\\?', '[^\\s;&|<>()`\'"\\\\$[\\]{}=*?#]+', '', end]],
+	[['<<-', /^\t*(.*)$/, '@documentTabs'], ['<<(?!<)', /^(.*)$/, '@document']], ['constants', 'white']);
 	rulesReplaceAll(language, [
 		// Inside of `$( )` there is code again, with its own strings, and after it the string goes on.
 		[/'/, [[/'/, 'string', '@stringBody']]],
 		[/\$\(/, [[/\$\((?=\()/, 'variable', '@sum'], [/\$\(/, 'variable', '@command']]],
 		// `<<<` has a text of the same line.
-		[/(<<[-<]?)(\s*)(['"`]?)([\w\-]+)(['"`]?)/, [[/<<</, 'constants'], ...documentOpen('<<-', '@documentTabs'),
-			...documentOpen('<<', '@document')]],
+		[/(<<[-<]?)(\s*)(['"`]?)([\w\-]+)(['"`]?)/, [[/<<</, 'constants'], ...opens]],
 	]);
 	tokenizer.root.unshift([/\\./, ''], [/\((?=\()/, '@brackets', '@sumInside']);
 	tokenizer.stringBody = [[/'/, 'string', '@pop'], [/./, 'string']];
@@ -88,11 +100,6 @@ function shell(language) {
 	tokenizer.sum = [[/\)/, 'variable', '@pop'], [/\(/, '@brackets', '@sumInside'], { include: '@sumBody' }];
 	tokenizer.sumInside = [[/\)/, '@brackets', '@pop'], [/\(/, '@brackets', '@push'], { include: '@sumBody' }];
 	tokenizer.sumBody = [[/<<=?/, 'delimiter'], [/\d+#\w*/, 'number'], [/#/, 'delimiter'], { include: '@root' }];
-	tokenizer.documentRest = [[/^/, '', '@pop'], [/<<</, 'constants'], ...documentMore('<<-', '@documentTabs'),
-		...documentMore('<<', '@document'), { include: '@root' }];
-	tokenizer.documentsEnd = [[/^/, '', '@popall']];
-	tokenizer.document = documentLines('document', /^(.+)$/);
-	tokenizer.documentTabs = documentLines('documentTabs', /^\t*(.*)$/);
 }
 
 function python(language) {
@@ -173,7 +180,75 @@ function markdown(language) {
 	language.tokenizer.tag.unshift([/^\s*$/, '', '@pop'], [/^\s*(?:```|~~~)/, '@rematch', '@pop']);
 }
 
-const MENDS = { c, cpp: c, javascript, markdown, mysql, pgsql, python, redis, shell, swift, typescript: javascript };
+// The operators of Perl that quote. As the name of a key, a method or a function they are only a name.
+function perl(language) {
+	const { tokenizer } = language;
+	const pattern = '(\\/(?:\\[\\^?\\]?(?:\\\\.|[^\\]\\\\])*\\]|\\\\.|[^\\/\\\\[])+\\/\\w*)';
+	const name = '(?:qr|qq|qx|qw|q|m|s|tr|y)(?!\\w)';
+	tokenizer.root.unshift(
+		[new RegExp(`${name}(?=\\s*(?:\\}|=>))`), ''],
+		[new RegExp(`(->)(\\s*)(${name})`), ['operators', 'white', '']],
+		[new RegExp(`(sub)(\\s+)(${name})`), ['keyword', 'white', '']],
+		[/\$["'`]/, 'variable.predefined'],
+		[/`/, 'string', '@commandString'],
+		// After any of these a `/` does not divide.
+		[new RegExp(`(=~|!~|&&|\\|\\||[!,?])(\\s*)${pattern}`), ['operators', 'white', 'regexp']],
+		[new RegExp(`([({])(\\s*)${pattern}`), ['@brackets', 'white', 'regexp']],
+		[new RegExp(`(and|grep|if|not|or|return|split|unless|until|while)(\\s+)${pattern}`),
+			[{ cases: { '@keywords': 'keyword', '@default': 'type.identifier' } }, 'white', 'regexp']]);
+	tokenizer.commandString = [[/`/, 'string', '@pop'], [/\\./, 'string.escape'], { include: '@variables' }, [/./, 'string']];
+	rulesReplaceAll(language, [
+		[/\\'/, [[/\\[\\']/, 'string.escape']]],
+		// `<<` and a word together, or a quote.
+		[/<<\s*['"`]?([\w\-]+)['"`]?/, documents(language, [['', '', '[a-zA-Z_]\\w*', ''], ['\\s*', "'", "[^']*", "'"],
+			['\\s*', '"', '[^"]*', '"']], [['<<~', /^\s*(.*)$/, '@documentIndented'], ['<<', /^(.*)$/, '@document']],
+		['string.heredoc.delimiter', 'string.heredoc.delimiter'])],
+	]);
+	// `s` and `tr` have two halves, and after them, or after the only one of `m`, there may be flags. So what comes last goes
+	// first in the stack. Between brackets each half has its own ones, and a line may end between them.
+	const halves = (names, token, first, second) => [['(', ')'], ['[', ']'], ['{', '}'], ['<', '>']].map(([open, close]) =>
+		[new RegExp(`(${names})(\\s*)(\\${open})`), [{ token, switchTo: '@flags' },
+			{ token, ...second && { next: `@${second}Second` } }, { token, next: `@${first}.${open}.${close}` }]]).concat(
+		[`(${names})()([^\\w\\s.;)\\]}>])`, `(${names})(\\s+)([^\\w\\s.;)\\]}>#=,:+*?&-])`, `(${names})(\\s+)(\\w)`].map(pattern =>
+			[new RegExp(pattern), [{ token, switchTo: '@flags' }, { token, ...second && { next: `@${second}.$3.$3` } },
+				{ token, next: `@${first}.$3.$3` }]]));
+	const second = (state, token) => [[/\s+/, 'white'], [/#.*$/, 'comment'],
+		...[['(', ')'], ['[', ']'], ['{', '}'], ['<', '>']].map(([open, close]) =>
+			[new RegExp(`\\${open}`), { token, switchTo: `@${state}.${open}.${close}` }]),
+		[/[^\w\s]/, { token, switchTo: `@${state}.$0.$0` }], [/(?=.)/, '', '@pop']];
+	const kept = tokenizer.quotedConstructs.filter(([pattern]) => /q\|qw|qq\|qx/.test(pattern.source))
+		.map(([pattern, ...action]) => [new RegExp(pattern.source.replace('|tr|y', '')), ...action]);
+	tokenizer.quotedConstructs = [...kept, ...halves('qr|m', 'regexp.delim', 'qregexp'),
+		...halves('s', 'regexp.delim', 'qregexp', 'changed'), ...halves('tr|y', 'string.delim', 'qstring', 'qstring'),
+		// It was only a name.
+		[/\w+/, '', '@pop']];
+	// The end goes first: in `s@a@b@g` it is not the start of a variable.
+	const quoted = (token, inside, escape) => [[/\\./, escape], [/$S3/, token, '@pop'], [/$S2/, token, '@push'],
+		{ include: '@variables' }, [/./, inside]];
+	tokenizer.qregexp = quoted('regexp.delim', 'regexp', 'regexp.escape');
+	tokenizer.changed = quoted('regexp.delim', 'string', 'string.escape');
+	tokenizer.qqstring = quoted('string.delim', 'string', 'string.escape');
+	tokenizer.changedSecond = second('changed', 'regexp.delim');
+	tokenizer.qstringSecond = second('qstring', 'string.delim');
+	// Below a string there may be the text of a `<<`, so not everything ends with it.
+	tokenizer.stringBody.unshift([/'/, 'string', '@pop']);
+	tokenizer.dblStringBody.unshift([/"/, 'string', '@pop']);
+	delete tokenizer.regexpModifiers;
+	tokenizer.flags = [[/^/, '', '@pop'], [/[msixpodualngcer]+/, 'regexp.modifier', '@pop'], [/(?=.)/, '', '@pop']];
+}
+
+// Only a line that starts with the word ends the text of `<<<`, and code may come after it.
+function php(language) {
+	const token = 'string.heredoc.delimiter.php';
+	language.tokenizer.phpRoot.unshift(...['"', "'", ''].map(quote =>
+		[new RegExp(`<<<[ \\t]*${quote}([a-zA-Z_]\\w*)${quote}\\s*$`), token, '@phpDocument.$1']));
+	language.tokenizer.phpDocument = [
+		[/^(\s*)([a-zA-Z_]\w*)/, { cases: { '$S0==phpDocument.$2': { token, next: '@pop' }, '@default': 'string.heredoc.php' } }],
+		[/.+/, 'string.heredoc.php'],
+	];
+}
+
+const MENDS = { c, cpp: c, javascript, markdown, mysql, perl, pgsql, php, python, redis, shell, swift, typescript: javascript };
 
 // Names and files that people write and Monaco does not know, as the ones of the blocks of Markdown.
 const NAMES = {

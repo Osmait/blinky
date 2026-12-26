@@ -102,6 +102,23 @@ static const piece_of_code pieces[] = {
     {"cpp", {"#include"}},
     {"typescript", {"const a = /^[^/:]+:\\/*$/;"}},
     {"javascript", {"const a = /[/]/g, b = c / d[1] / e;"}},
+    {"perl", {"$x =~ s/a/b/;", "a"}},
+    {"perl", {"$x =~ s/^\\s+//;", "$x =~ m/a/", "a"}},
+    {"perl", {"$x =~ s/\"/\\\"/g; tr/a'/b\"/; y/a/'/d;"}},
+    {"perl", {"s{", " a's {1}}", " # it's", " {b\"s}gx;"}},
+    {"perl", {"s{a}/it's/; s(a)[']; s<a> <\">e; s,',\",; tr{'}{\"}; m{a{1}'}x;"}},
+    {"perl", {"$x = $x << 2; $y = 1 <<$z;"}},
+    {"perl", {"if ($a eq '\\\\') { f('it\\'s'); }"}},
+    {"perl", {"$h{y} = 1; $h{ s }; %a = (s => 1, q=>2); $a->y('b'); sub m { }"}},
+    {"perl", {"s@a@b@g; s$'$a$; my(@o)=`it's $x`;"}},
+    {"perl", {"if (/it's/ && !/[/\"]/x) {} $y =~ /'/ or split /\"/ and f;"}},
+    {"perl", {"local $\" = ','; $' . $x;"}},
+    {"perl", {"print <<\"A B\", \"c\";", "it's", "A B"}},
+    {"perl", {"f(<<A, <<~'B');", "it's", "A", "\"", "  B", "a"}},
+    {"perl", {"print <<A . 'b';", "A;", " A", "A"}},
+    {"php", {"$a = <<<EOT", "it's", "EOT;"}},
+    {"php", {"f(<<<'EOT'", "it's EOT", "  EOTA \"", "  EOT, \"b\");"}},
+    {"php", {"$a = <<<\"EOT\"", "", "\"", "EOT . 'c';"}},
     {"markdown", {"Works with node <18 and later."}},
     {"markdown", {"we <3 you"}},
     {"markdown", {"less than <0.1% of them"}},
@@ -119,6 +136,10 @@ static void the_line_after_it_is_code_again(void) {
         uint32_t start = 0;
         TEST_CHECK(blk_lexer_start(lexer, language_find(code->language), &start) == BLK_OK);
         painted one = {.colours = {.state = start}};
+        if (is_language(language_find(code->language), "php")) {
+            paint(&one, start, "<?php");
+            start = one.colours.state;
+        }
         for (uint32_t line = 0; line < LINES_MAX && code->lines[line] != NULL; line += 1) {
             paint(&one, one.colours.state, code->lines[line]);
         }
@@ -242,6 +263,81 @@ static void documents_of_shell_made_by_chance(void) {
         if (one.colours.state != start) (void)printf("%s%s%s\n", open[0], word, open[1]);
         TEST_CHECK(one.colours.state == start);
     }
+}
+
+// One statement: an operator that quotes, between any letters, with quotes inside of it.
+static void quote_of_perl(test_random *random, char *line, size_t line_max) {
+    static const char *const names[] = {"q", "qq", "qw", "qx", "m", "qr", "s", "tr", "y"};
+    static const char *const pairs[][2] = {{"(", ")"}, {"[", "]"}, {"{", "}"}, {"<", ">"},
+        {"/", "/"}, {"!", "!"}, {",", ","}, {"|", "|"}, {"#", "#"}, {"@", "@"}, {"%", "%"},
+        {"'", "'"}, {"\"", "\""}};
+    static const char *const insides[] = {"", "a", "\\\\", "it\\'s \\\"", "$x y", "my $", "\\/"};
+    static const char *const flags[] = {"", "", "g", "ex"};
+    const uint32_t name = test_random_next(random) % 9U;
+    const char *const *pair = pairs[test_random_next(random) % 13U];
+    line[0] = '\0';
+    test_text_add(line, line_max, (test_random_next(random) & 1U) != 0 ? "$x =~ " : "f ");
+    test_text_add(line, line_max, names[name]);
+    for (uint32_t half = 0; half < (name >= 6U ? 2U : 1U); half += 1) {
+        if (half == 0 || pair[0] != pair[1]) test_text_add(line, line_max, pair[0]);
+        test_text_add(line, line_max, insides[test_random_next(random) % 7U]);
+        // A pair inside of another one does not end it.
+        if (pair[0][0] != pair[1][0] && (test_random_next(random) & 1U) != 0) {
+            test_text_add(line, line_max, pair[0]);
+            test_text_add(line, line_max, "'");
+            test_text_add(line, line_max, pair[1]);
+        }
+        test_text_add(line, line_max, pair[1]);
+    }
+    if (name >= 4U) test_text_add(line, line_max, flags[test_random_next(random) % 4U]);
+    test_text_add(line, line_max, (test_random_next(random) & 1U) != 0 ? ";" : " or my $y;");
+}
+
+static void quotes_of_perl_made_by_chance(void) {
+    uint32_t start = 0;
+    TEST_CHECK(blk_lexer_start(lexer, language_find("perl"), &start) == BLK_OK);
+    test_random random = {.state = 441};
+    for (uint32_t turn = 0; turn < 4000; turn += 1) {
+        char line[128];
+        quote_of_perl(&random, line, sizeof(line));
+        painted one;
+        paint(&one, start, line);
+        if (one.colours.state != start) (void)printf("%s\n", line);
+        TEST_CHECK(one.colours.state == start);
+    }
+}
+
+static void what_is_inside_of_perl_and_php(void) {
+    uint32_t start = 0;
+    TEST_CHECK(blk_lexer_start(lexer, language_find("perl"), &start) == BLK_OK);
+    painted line;
+    paint(&line, start, "s/a/b/g; tr/a/b/; $h{y}; m{a}");
+    type_is(&line, 0, "regexp.delim.perl");
+    type_is(&line, 2, "regexp.perl");
+    type_is(&line, 3, "regexp.delim.perl");
+    type_is(&line, 4, "string.perl");
+    type_is(&line, 5, "regexp.delim.perl");
+    type_is(&line, 6, "regexp.modifier.perl");
+    type_is(&line, 7, "delimiter.perl");
+    type_is(&line, 9, "string.delim.perl");
+    type_is(&line, 14, "string.perl");
+    type_is(&line, 21, "");
+    // A flag is in the line of its match.
+    paint(&line, line.colours.state, "my $a;");
+    type_is(&line, 0, "type.identifier.perl");
+    paint(&line, start, "f(<<A, my $b);");
+    type_is(&line, 2, "string.heredoc.delimiter.perl");
+    type_is(&line, 7, "type.identifier.perl");
+    paint(&line, line.colours.state, "my");
+    type_is(&line, 0, "string.heredoc.perl");
+    TEST_CHECK(blk_lexer_start(lexer, language_find("php"), &start) == BLK_OK);
+    paint(&line, start, "<?php $a = <<<A");
+    type_is(&line, 11, "string.heredoc.delimiter.php");
+    paint(&line, line.colours.state, "if");
+    type_is(&line, 0, "string.heredoc.php");
+    paint(&line, line.colours.state, " A if");
+    type_is(&line, 1, "string.heredoc.delimiter.php");
+    type_is(&line, 3, "keyword.php");
 }
 
 static void a_tag_of_markdown_has_a_name(void) {
@@ -414,6 +510,8 @@ int main(void) {
         TEST_CASE(the_line_after_it_is_code_again),
         TEST_CASE(what_is_inside_has_its_colour),
         TEST_CASE(documents_of_shell_made_by_chance),
+        TEST_CASE(quotes_of_perl_made_by_chance),
+        TEST_CASE(what_is_inside_of_perl_and_php),
         TEST_CASE(a_tag_of_markdown_has_a_name),
         TEST_CASE(names_that_people_write),
         TEST_CASE(files_of_people),
