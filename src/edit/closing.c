@@ -17,9 +17,7 @@
 #include "rules/language.h"
 #include "rules/names.h"
 #include "text/anchors.h"
-#include "text/blocks.h"
 #include "text/document.h"
-#include "text/positions.h"
 #include "text/reader.h"
 
 #include <stdalign.h>
@@ -163,18 +161,19 @@ static uint32_t closing_point_before(bk_name line, uint32_t at) {
     return closing_point_at((bk_name){.text = line.text, .size = at}, start);
 }
 
-static bool closing_line(
-    bk_editor *editor, const bk_moves *moves, bk_line line, uint32_t place, bk_name *copy) {
+// Some bytes of a line, in one of the places of the copies. Only what is looked at is copied: a
+// line where many cursors typed is in thousands of pieces, and each of those cursors asks here.
+static bk_name closing_copy(
+    bk_editor *editor, const bk_moves *moves, bk_word part, uint32_t line_start, uint32_t place) {
     BK_ASSERT(place <= CLOSING_BEFORE);
-    BK_ASSERT(line.at < bk_line_count(moves->reader));
-    const uint32_t bytes = bk_moves_line_bytes(moves, line);
-    if (bytes > editor->line_bytes_max) return false;
+    BK_ASSERT(part.start <= part.end);
+    BK_ASSERT(part.end - part.start <= editor->line_bytes_max);
+    const uint32_t bytes = part.end - part.start;
     uint8_t *to = &editor->lines[(uint64_t)place * editor->line_bytes_max];
-    const bk_byte start = {bk_line_start(moves->reader, line).of[BK_SUM_BYTES]};
-    const uint64_t copied = bk_reader_copy(moves->reader, start, to, bytes);
+    const uint64_t copied = bk_reader_copy(
+        moves->reader, (bk_byte){line_start + part.start}, to, bytes);
     BK_ASSERT(copied == bytes);
-    *copy = (bk_name){.text = to, .size = bytes};
-    return true;
+    return (bk_name){.text = to, .size = bytes};
 }
 
 // Which pairs ------------------------------------------------------------------------------------
@@ -199,19 +198,39 @@ static bool closing_opens_at(
     BK_ASSERT(pair->kind == BK_PAIR_CLOSING);
     BK_ASSERT(typed.size > 0);
     const bk_name open = closing_text(editor, pair->open);
-    bk_name line;
-    if (!closing_line(editor, moves, place.line, CLOSING_LINE, &line)) return false;
+    if (bk_moves_line_bytes(moves, place.line) > editor->line_bytes_max) return false;
     const uint32_t before = open.size - typed.size;
     if (before > place.column) return false;
-    const bk_name there = {.text = &line.text[place.column - before], .size = before};
-    if (!closing_starts_with(open, there)) return false;
+    const uint32_t start = bk_moves_base(moves, place.line);
+    const bk_word part = {.start = place.column - before, .end = place.column};
+    if (!closing_starts_with(open, closing_copy(editor, moves, part, start, CLOSING_LINE))) {
+        return false;
+    }
     if (pair->before == 0) return true;
     if ((uint64_t)place.column + typed.size > editor->line_bytes_max) return false;
+    const bk_word all = {.start = 0, .end = place.column};
     uint8_t *joined = &editor->lines[(uint64_t)CLOSING_BEFORE * editor->line_bytes_max];
-    for (uint32_t at = 0; at < place.column; at += 1) joined[at] = line.text[at];
+    (void)closing_copy(editor, moves, all, start, CLOSING_BEFORE);
     for (uint32_t at = 0; at < typed.size; at += 1) joined[place.column + at] = typed.text[at];
     const bk_name text = {.text = joined, .size = place.column + typed.size};
     return bk_language_matches(closing_language(editor), &editor->room, pair->before, text);
+}
+
+// The bytes after a cursor that `closing_closes_at` may look at: a letter, or a text of a pair.
+static uint32_t closing_after(const bk_editor *editor) {
+    const bk_language *language = closing_language(editor);
+    uint32_t most = BK_UTF8_LETTER_BYTES_MAX;
+    BK_ASSERT(language->pairs_count > 0);
+    for (uint32_t index = 0; index < language->pairs_count; index += 1) {
+        const bk_pair *pair = &language->pairs[index];
+        if (pair->kind != BK_PAIR_CLOSING) continue;
+        const uint32_t open = closing_text(editor, pair->open).size;
+        const uint32_t close = closing_text(editor, pair->close).size;
+        if (open > most) most = open;
+        if (close > most) most = close;
+    }
+    BK_ASSERT(most >= BK_UTF8_LETTER_BYTES_MAX);
+    return most;
 }
 
 // `_findAutoClosingPairOpen`: of the pairs whose open text ends with the letter and is before every
@@ -343,8 +362,9 @@ static bool closing_is_word_unit(const bk_editor *editor, uint32_t unit) {
 typedef struct closing_ask {
     const bk_pair *pair;
     bk_name typed;
-    uint32_t back;     // The letter is already there, so many bytes before each cursor.
-    bk_name contained; // The close text of the pair inside, or empty.
+    uint32_t back;        // The letter is already there, so many bytes before each cursor.
+    uint32_t after_bytes; // What is looked at after a cursor, at most.
+    bk_name contained;    // The close text of the pair inside, or empty.
     bk_auto_close when;
     uint32_t kind;
     bool is_contained_present; // At every cursor, the close text of the pair inside is after it.
@@ -408,13 +428,23 @@ static bool closing_tokens_allow(bk_editor *editor, const bk_pair *pair, bk_spot
 static bool closing_closes_at(
     bk_editor *editor, const bk_moves *moves, closing_ask *ask, bk_spot place) {
     BK_ASSERT(ask->when != BK_CLOSE_NEVER);
-    bk_name line;
-    if (!closing_line(editor, moves, place.line, CLOSING_LINE, &line)) return false;
-    BK_ASSERT(place.column <= line.size);
-    const bk_name after = {.text = &line.text[place.column], .size = line.size - place.column};
+    const uint32_t bytes = bk_moves_line_bytes(moves, place.line);
+    if (bytes > editor->line_bytes_max) return false;
+    BK_ASSERT(place.column <= bytes);
+    BK_ASSERT(place.column >= ask->back);
+    // The letter before the pair, the ones of it that are already there, and what is after.
+    const uint32_t before = place.column - ask->back;
+    const uint32_t rest = bytes - place.column;
+    const bk_word part = {
+        .start = before < BK_UTF8_LETTER_BYTES_MAX ? 0 : before - BK_UTF8_LETTER_BYTES_MAX,
+        .end = place.column + (rest < ask->after_bytes ? rest : ask->after_bytes)};
+    const bk_name line = closing_copy(
+        editor, moves, part, bk_moves_base(moves, place.line), CLOSING_LINE);
+    const uint32_t at = place.column - part.start;
+    const bk_name after = {.text = &line.text[at], .size = line.size - at};
     if (!closing_starts_with(after, ask->contained)) ask->is_contained_present = false;
     if (after.size > 0) {
-        const uint32_t unit = closing_unit_of(closing_point_at(line, place.column), false);
+        const uint32_t unit = closing_unit_of(closing_point_at(line, at), false);
         const bool may = closing_may_close_before(editor, ask->when, ask->kind, unit);
         if (!may && !closing_is_before_close(editor, after)) return false;
     }
@@ -431,10 +461,10 @@ static bool closing_closes_at(
     }
     const bool is_single = bk_name_units(closing_text(editor, ask->pair->open)) == 1U;
     const bool is_word_quote = ask->typed.text[0] == '\'' || ask->typed.text[0] == '"';
-    const uint32_t before = place.column - ask->back;
     if (is_single && ask->typed.size == 1 && is_word_quote && ask->when != BK_CLOSE_ALWAYS &&
         before > 0) {
-        const uint32_t unit = closing_unit_of(closing_point_before(line, before), true);
+        const uint32_t unit = closing_unit_of(
+            closing_point_before(line, before - part.start), true);
         if (closing_is_word_unit(editor, unit)) return false;
     }
     // `isCheapToTokenize`: a line that Monaco would not colour closes no pair. Plain tokens let
@@ -470,7 +500,11 @@ bool bk_closing_pair(
     }
     const bk_pair *pair = closing_find_open(editor, moves, typed, back);
     if (pair == NULL) return false;
-    closing_ask ask = {.pair = pair, .typed = typed, .back = back, .is_contained_present = true};
+    closing_ask ask = {.pair = pair,
+        .typed = typed,
+        .back = back,
+        .after_bytes = closing_after(editor),
+        .is_contained_present = true};
     ask.kind = closing_kind(editor, pair, typed);
     ask.when = closing_setting(editor, ask.kind);
     if (ask.when == BK_CLOSE_NEVER || !closing_has_room(editor)) return false;

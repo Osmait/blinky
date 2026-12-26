@@ -48,6 +48,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   it took 3 s to say so. Indent and Outdent below a long line no longer read that line for each cursor.
 - **Faster**: undo of a command that wrote in one line with thousands of cursors. Undoing Insert Line Before with 8,000 took
   0.36 s, and now it takes 33 ms. An edit with tens of thousands of anchors looks at fewer of them.
+- **Faster**: a bracket or a quote typed with thousands of cursors in one line where they typed before. Each cursor copied
+  the whole line. With 4,000 cursors in 54 KB, `(` took 0.68 s, and now it takes 12 ms.
 - **Breaks the API**: `paint`, `flags` and `lane` of `blk_decoration` have 32
   bits, as the eight of `flags` were all used. Build again; code that writes them stays as it is.
 - **Breaks the API**: `settings` of `blk_editor_options`, `blk_view_options` and `blk_completion_options` is a pointer to them,

@@ -34,11 +34,10 @@ typedef struct world {
     bk_editor editor;
 } world;
 
-// An editor of plain text: its brackets close, and quotes surround a selection.
-static void world_open_with(
-    world *self, const char *chars, uint32_t closed_max, uint32_t line_bytes_max) {
+static void world_open_in(world *self, const blk_grammar *grammar, const char *chars,
+    uint32_t closed_max, uint32_t line_bytes_max) {
     self->memory = (app_memory){.allocations = 0};
-    const blk_grammar *grammars[] = {blk_grammar_plaintext()};
+    const blk_grammar *grammars[] = {grammar};
     const blk_allocator allocator = app_allocator(&self->memory);
     TEST_CHECK(bk_languages_create(&allocator, grammars, 1, &self->languages) == BK_OK);
     self->document = app_document(&self->memory, chars, TEXT_MAX);
@@ -68,8 +67,13 @@ static void world_open_with(
     arena = bk_arena_open(self->place, self->bytes);
     self->editor = bk_editor_create(&arena, &options);
     bk_arena_seal(&arena);
-    const bk_name name = {.text = (const uint8_t *)"plaintext", .size = 9};
-    bk_editor_language(&self->editor, self->languages, bk_languages_find(self->languages, name));
+    bk_editor_language(&self->editor, self->languages, 0);
+}
+
+// An editor of plain text: its brackets close, and quotes surround a selection.
+static void world_open_with(
+    world *self, const char *chars, uint32_t closed_max, uint32_t line_bytes_max) {
+    world_open_in(self, blk_grammar_plaintext(), chars, closed_max, line_bytes_max);
 }
 
 static void world_open(world *self, const char *chars, uint32_t closed_max) {
@@ -216,6 +220,48 @@ static void long_lines_close_nothing(void) {
     world_close(&self);
 }
 
+// A quote at the end of a line of JavaScript without tokens, so that all of it is plain code.
+static void quote_check(const char *before, const char *separators, const char *expected) {
+    world self;
+    world_open_in(&self, blk_grammar_javascript(), before, 8, 128);
+    self.editor.settings.word_separators = (bk_name){
+        .text = (const uint8_t *)separators, .size = (uint32_t)strlen(separators)};
+    const uint32_t place = (uint32_t)strlen(before);
+    world_select(&self, place, place);
+    world_type(&self, "\"");
+    world_check(&self, expected, place + 1U);
+    world_close(&self);
+}
+
+// `beforeText` of a pair, which no grammar of here has: a comment only closes at the start of a
+// line. The pattern is of the first rule of Enter.
+static void all_that_is_before_can_say_no(void) {
+    static const char *const cases[][2] = {{"  /*", "  /** */"}, {"ab /*", "ab /**"}};
+    for (uint32_t index = 0; index < 2U; index += 1) {
+        world self;
+        world_open_in(&self, blk_grammar_javascript(), cases[index][0], 8, 128);
+        const bk_language *language = &self.languages->languages[0];
+        for (uint32_t pair = 0; pair < language->pairs_count; pair += 1) {
+            language->pairs[pair].before = language->enters[0].before;
+        }
+        const uint32_t place = (uint32_t)strlen(cases[index][0]);
+        world_select(&self, place, place);
+        world_type(&self, "*");
+        world_check(&self, cases[index][1], place + 1U);
+        world_close(&self);
+    }
+}
+
+// The whole letter before a quote says if it is of a word.
+static void a_quote_after_a_word_does_not_close(void) {
+    quote_check("a", "=", "a\"");
+    quote_check("=", "=", "=\"\"");
+    quote_check("ab \xC3\xB1", "=", "ab \xC3\xB1\"");
+    quote_check("ab \xC2\xAB", "=\xC2\xAB", "ab \xC2\xAB\"\"");
+    quote_check("ab \xE4\xBD\xA0", "=\xC2\xAB", "ab \xE4\xBD\xA0\"");
+    quote_check("ab \xF0\x9F\x98\x80", "=\xC2\xAB", "ab \xF0\x9F\x98\x80\"");
+}
+
 // Each remembered character is a closing letter of the text, after its pair, and the groups are
 // within their room.
 static void closed_check(const world *self) {
@@ -267,6 +313,8 @@ int main(void) {
         TEST_CASE(the_oldest_goes_first),
         TEST_CASE(selections_get_surrounded),
         TEST_CASE(long_lines_close_nothing),
+        TEST_CASE(all_that_is_before_can_say_no),
+        TEST_CASE(a_quote_after_a_word_does_not_close),
         TEST_CASE(what_is_closed_stays_true),
         TEST_CASE(leaving_gives_back_the_anchors),
     };

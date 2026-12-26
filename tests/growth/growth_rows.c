@@ -493,6 +493,17 @@ static void prepare_below(growth_world *world, const growth_row *row) {
     free(above);
 }
 
+/// A letter with each cursor. It leaves the line in as many pieces as there are.
+static void prepare_letter(growth_world *world, const growth_row *row) {
+    (void)row;
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)"a",
+        .text_bytes = 1};
+    TEST_CHECK(blk_editor_do(world->editor, &command, NULL) == BLK_OK);
+}
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -634,6 +645,10 @@ const growth_row growth_rows[] = {
     DO("outdent many in one line below another", PAIRS, WORDS, AS_MUCH, AS_MUCH, OUTDENT,
         .prepare = prepare_below),
     DO("a line before each one in one line", LONG, WORDS, AS_MUCH, AS_MUCH, LINE_BEFORE),
+    DO("a quote with many after a letter", SPACES, WORDS, AS_MUCH, AS_MUCH, TYPE,
+        .prepare = prepare_letter, TYPED = "\""),
+    DO("a bracket with many after a letter", SPACES, WORDS, AS_MUCH, AS_MUCH, TYPE,
+        .prepare = prepare_letter, TYPED = "("),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),
