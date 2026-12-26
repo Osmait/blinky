@@ -20,6 +20,12 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told);
 /// had seen the one of `before`.
 void bk_vim_follow_others(bk_vim_window *window, uint64_t before);
 
+/// The places of the text that a window remembers, but for the ones that need more than to go with
+/// it. The first ones are the ends of the area of Visual mode, whose letters stay in it.
+#define BK_VIM_PLACES 9U
+#define BK_VIM_PLACES_AREA 2U
+void bk_vim_window_places(bk_vim_window *window, uint32_t *places[BK_VIM_PLACES]);
+
 /// Where the selection that a window shows is after an edit: before what was written there, or
 /// after it.
 typedef struct bk_vim_sides {

@@ -202,9 +202,7 @@ static void edits_move_replaced(bk_vim_insert *insert, const bk_vim_edits *edits
 static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
     struct blk_vim *vim = other->vim;
     const bk_vim_scratch before = vim->scratch;
-    uint32_t *const places[] = {&other->cursor, &other->anchor, &other->insert.start,
-        &other->insert.start_first, &other->insert.block_origin, &other->line.origin,
-        &other->confirm.origin, &other->confirm.last};
+    uint32_t *places[BK_VIM_PLACES];
     const uint32_t anchor = other->selected_anchor;
     const uint32_t cursor = other->selected_cursor;
     const bk_vim_sides sides = {
@@ -212,10 +210,10 @@ static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
         .cursor = {bk_vim_edits_move(edits, cursor, false), bk_vim_edits_move(edits, cursor, true)},
         .is_cursor = other->cursor == cursor};
     BK_ASSERT(edits->count > 0);
-    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
-        // The first two are letters of the area in Visual mode, and what goes before them is not in
-        // it.
-        const bool goes_after = index < 2 && bk_vim_is_visual(other->mode);
+    bk_vim_window_places(other, places);
+    for (uint32_t index = 0; index < BK_VIM_PLACES; index += 1) {
+        // What goes before the letters of the area is not in it.
+        const bool goes_after = index < BK_VIM_PLACES_AREA && bk_vim_is_visual(other->mode);
         *places[index] = bk_vim_edits_move(edits, *places[index], goes_after);
     }
     other->surround.start = bk_vim_edits_move(edits, other->surround.start, true);

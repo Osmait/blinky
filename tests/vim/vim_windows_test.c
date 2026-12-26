@@ -144,6 +144,38 @@ static void a_question_ends_with_the_text_it_asks_about(void) {
     }
 }
 
+/// `'[` is of the line where it started to look, which goes with the text as the match does. The
+/// text may end before it now.
+static void a_question_that_changed_something_ends_too(void) {
+    for (uint32_t index = 0; index < 5; index += 1) {
+        vim_world world;
+        open_text(&world, "one\ntwo\nthree\nfoo foo foo");
+        vim_world_split(&world);
+        TEST_CHECK(vim_world_keys(&world, "G:s/foo/X/gc<CR>y") == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_COMMAND_LINE);
+        if (index == 0) {
+            vim_world_go(&world);
+            TEST_CHECK(vim_world_keys(&world, "jdG") == BLK_OK);
+            vim_world_go(&world);
+        } else if (index == 4) { // The first one of the text, which is still there.
+            vim_world_edit(&world, 0, 4, "");
+        } else {
+            vim_world_edit(&world, 3, 20, "");
+            if (index == 3) vim_world_edit(&world, 2, 3, ""); // The document forgets the first.
+        }
+        if (index == 1) TEST_CHECK(vim_world_keys(&world, "y") == BLK_OK);
+        if (index > 1) {
+            TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+        }
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        TEST_CHECK(vim_world_keys(&world, "<Esc>gg'[") == BLK_OK);
+        static const char *const texts[] = {
+            "one", "onefoo", "onefoo", "onfoo", "two\nthree\nX foo foo"};
+        vim_world_check(&world, texts[index], index == 4 ? 10 : 0);
+        vim_world_close(&world);
+    }
+}
+
 /// The document only knows its last command, so nothing is where it was.
 static void two_edits_of_the_app_end_what_was_open(void) {
     vim_world world;
@@ -859,6 +891,7 @@ int main(void) {
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
         TEST_CASE(a_clipboard_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_question_ends_with_the_text_it_asks_about),
+        TEST_CASE(a_question_that_changed_something_ends_too),
         TEST_CASE(two_edits_of_the_app_end_what_was_open),
         TEST_CASE(a_question_that_ends_leaves_the_other_window_free),
         TEST_CASE(the_end_of_an_insert_closes_the_commands_of_the_app),

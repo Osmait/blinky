@@ -142,18 +142,28 @@ static void follow_waiting(bk_vim_window *window) {
     }
 }
 
+void bk_vim_window_places(bk_vim_window *window, uint32_t *places[BK_VIM_PLACES]) {
+    uint32_t *const all[] = {&window->cursor, &window->anchor, &window->insert.start,
+        &window->insert.start_first, &window->insert.block_origin, &window->line.origin,
+        &window->confirm.origin, &window->confirm.last, &window->confirm.first};
+    _Static_assert(sizeof(all) / sizeof(all[0]) == BK_VIM_PLACES, "all of them have a place");
+    BK_ASSERT(window->buffer != NULL);
+    for (uint32_t index = 0; index < BK_VIM_PLACES; index += 1) {
+        BK_ASSERT(all[index] != NULL);
+        places[index] = all[index];
+    }
+}
+
 /// The places of a window after the last changes of its text.
 static void follow_text(bk_vim_window *window) {
     const blk_document *document = window->buffer->document;
     BK_ASSERT(document != NULL);
     BK_ASSERT(window->id > 0);
-    uint32_t *const places[] = {&window->cursor, &window->anchor, &window->insert.start,
-        &window->insert.start_first, &window->insert.block_origin, &window->line.origin,
-        &window->confirm.origin, &window->confirm.last};
-    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
-        // The first two are letters of the area in Visual mode, and what goes before them is not in
-        // it.
-        const bool goes_after = index < 2 && bk_vim_is_visual(window->mode);
+    uint32_t *places[BK_VIM_PLACES];
+    bk_vim_window_places(window, places);
+    for (uint32_t index = 0; index < BK_VIM_PLACES; index += 1) {
+        // What goes before the letters of the area is not in it.
+        const bool goes_after = index < BK_VIM_PLACES_AREA && bk_vim_is_visual(window->mode);
         *places[index] = follow_place(document, 0, *places[index], goes_after);
     }
     bk_vim_surround *surround = &window->surround;
@@ -167,11 +177,10 @@ static void follow_text(bk_vim_window *window) {
 /// The text changed more than once, and the document only knows the last time. The selection of the
 /// editor went with all of them, so the other places go there.
 static void follow_lost(bk_vim_window *window, uint32_t cursor) {
-    uint32_t *const places[] = {&window->insert.start, &window->insert.start_first,
-        &window->insert.block_origin, &window->line.origin, &window->confirm.origin,
-        &window->confirm.last};
+    uint32_t *places[BK_VIM_PLACES];
     BK_ASSERT(cursor <= bk_vim_size(window));
-    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
+    bk_vim_window_places(window, places);
+    for (uint32_t index = BK_VIM_PLACES_AREA; index < BK_VIM_PLACES; index += 1) {
         *places[index] = cursor;
     }
     if (!bk_vim_is_visual(window->mode)) window->cursor = cursor;

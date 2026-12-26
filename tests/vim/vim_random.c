@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 // A text that is longer ends the run: `:%s` twice a key makes one of any size.
@@ -575,8 +576,13 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
     random_run_both(data, size, text, window);
 }
 
+// What a session has of `random_app`, by its number there.
+#define SESSION_EMPTIES "app 3"
+#define SESSION_EDITS "app 6"
+#define SESSION_GOES "app 14"
+
 /// Keys that are together for a reason, and what broke something once. They are the names of
-/// `random_keys`, so another key there changes none of them.
+/// `random_keys`, so another key there changes none of them, or something of the app.
 typedef struct random_session {
     uint8_t start[3]; // The three first bytes of a run.
     const char *keys[SESSION_KEYS_MAX];
@@ -598,11 +604,20 @@ static const random_session random_sessions[] = {
     {{VIM_RANDOM_ROWS, 255, 84}, {"gU", ":1,2t$<CR>", "u"}}, // Room for both, or for none.
     {{VIM_RANDOM_STARVED, 20, 32}, {"j", "yy", "p", "u", "f ", "x", "<C-r>"}},
     {{5, 10, 0}, {"yy", "j", "l", "v", "[p", "d", "u"}}, // #436
+    // A question that changed something, not in the first line, and then another one edits. #418
+    {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_GOES, "gg", "d", "G", SESSION_GOES, "y"}},
+    {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_EMPTIES, "y", "u"}},
+    {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_EDITS, "y", "u"}},
 };
 
 static uint32_t random_key_of(const char *name) {
     const uint32_t count = sizeof(random_keys) / sizeof(random_keys[0]);
     uint32_t found = count;
+    if (strncmp(name, "app ", 4) == 0) {
+        const uint32_t what = (uint32_t)strtoul(name + 4, NULL, 10);
+        TEST_CHECK(what < RANDOM_APP);
+        return what;
+    }
     for (uint32_t index = 0; index < count; index += 1) {
         if (strcmp(random_keys[index], name) == 0) found = index;
     }
