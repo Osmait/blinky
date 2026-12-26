@@ -123,6 +123,7 @@ void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_
         .actions_max = 32,
         .commands_max = 16,
         .history_bytes_max = 1U << 14U,
+        .flags = size.flags,
         .allocator = app_allocator(&self->memory)};
     TEST_CHECK(blk_vim_create(&options, &self->vim) == BLK_OK);
     TEST_CHECK(blk_vim_window_open(

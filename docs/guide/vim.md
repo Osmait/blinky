@@ -92,6 +92,13 @@ A person may change them later. `BLK_VIM_EVENT_OPTION` says it for `'tabstop'`, 
 keys follow `'tabstop'` at once, so it has to go to `blk_editor_settings_set` of the editors of that document: if not, `j` goes
 to another column than the one that is seen.
 
+## Pairs
+
+Vim closes no bracket by itself, and a person who comes from another editor expects it. With `BLK_VIM_CLOSES_PAIRS` in `flags`
+of `blk_vim_options`, Insert mode does it: `(` writes `()` with the cursor inside, `)` goes over the one that is there,
+Backspace deletes both and Enter opens a line between them. The language of the editor says the pairs, and `close_brackets`,
+`close_quotes` and the others of `blk_editor_settings` say when. `.` and macros do it again.
+
 ## Keys
 
 `blk_vim_key` takes one key as the keyboard gives it: the letter that it writes, or a `BLK_VIM_KEY_...`, with its modifiers.

@@ -235,6 +235,8 @@ else()
   blinky_test(api_version_test tests/api/version_test.c)
   blinky_test(api_smaller_test tests/api/smaller_test.c tests/text/app.c)
   blinky_test(api_outline_test tests/api/outline_test.c)
+  blinky_test(api_pairs_test tests/api/pairs_test.c tests/text/app.c)
+  target_link_libraries(api_pairs_test PRIVATE blinky_grammars)
   blinky_test(api_hinting_test tests/api/hinting_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_formatting_test tests/api/formatting_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_next_edit_test tests/api/next_edit_test.c tests/api/view_world.c tests/text/app.c)
@@ -438,6 +440,9 @@ else()
   target_link_libraries(bracket_kinds_test PRIVATE blinky_grammars)
   blinky_test(closing_test tests/edit/closing_test.c tests/text/app.c tests/text/document_check.c
     tests/base/tree_check.c)
+  blinky_test(pair_at_test tests/edit/pair_at_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  target_link_libraries(pair_at_test PRIVATE blinky_grammars)
   blinky_test(paste_test tests/edit/paste_test.c tests/text/app.c tests/text/document_check.c
     tests/base/tree_check.c)
   blinky_test(cases_test tests/edit/cases_test.c tests/text/app.c tests/text/document_check.c

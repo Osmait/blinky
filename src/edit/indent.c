@@ -886,8 +886,8 @@ bool bk_indent_is_costly(const bk_editor *editor, const bk_moves *moves) {
     return again > max;
 }
 
-bk_result bk_indent_new_line(
-    bk_editor *editor, bk_spot spot, const bk_indent_asked *asked, uint32_t *width) {
+bk_result bk_indent_new_line(bk_editor *editor, bk_spot spot, const bk_indent_asked *asked,
+    uint32_t *width, uint32_t *inside) {
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_editor_settings settings = editor->settings;
     BK_ASSERT(asked->tab_size > 0);
@@ -917,7 +917,9 @@ bk_result bk_indent_new_line(
         return BK_NEEDS_TOKENS;
     }
     if (!is_ruled) return BK_NOTHING_TO_DO;
-    *width = plan.second != BK_INDEX_NONE ? plan.second : plan.width;
+    const bool is_block = plan.second != BK_INDEX_NONE;
+    *width = is_block ? plan.second : plan.width;
+    *inside = is_block ? plan.width : BK_INDEX_NONE;
     return BK_OK;
 }
 

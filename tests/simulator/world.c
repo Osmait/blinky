@@ -459,6 +459,7 @@ static void world_vim_open(sim *self) {
         .actions_max = 8,
         .commands_max = 8,
         .history_bytes_max = 2048,
+        .flags = sim_choose(self, 2) * BLK_VIM_CLOSES_PAIRS,
         .allocator = self->allocator};
     TEST_CHECK(blk_vim_create(&options, &self->vim) == BLK_OK);
     TEST_CHECK(blk_vim_action_define(self->vim, sim_piece("ask"),

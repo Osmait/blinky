@@ -458,6 +458,11 @@ static const blk_grammar *random_grammar(uint32_t choice) {
     return choice % 4U == 1U ? blk_grammar_ruby() : NULL;
 }
 
+/// Whether pairs close by themselves. Half of the times, with any language.
+static uint32_t random_flags(uint32_t choice) {
+    return choice / 4U % 2U == 0 ? BLK_VIM_CLOSES_PAIRS : 0U;
+}
+
 #define RANDOM_COUNT (RANDOM_KEYS + (uint32_t)(sizeof(random_keys) / sizeof(random_keys[0])))
 _Static_assert(RANDOM_COUNT <= RANDOM_MORE + 256U, "two bytes say which one it is");
 
@@ -480,7 +485,8 @@ static void random_run_starved(const uint8_t *data, uint32_t size) {
         .text = (const uint8_t *)text, .text_bytes = random_long_text(text, sizeof(text), data)};
     vim_world_size window = {.document_bytes = STARVED_DOCUMENT_BYTES,
         .work_bytes = STARVED_WORK_BYTES,
-        .grammar = random_grammar(data[1])};
+        .grammar = random_grammar(data[1]),
+        .flags = random_flags(data[1])};
     if (data[2] % 4U == 0) {
         window.columns = 10U + data[2];
         window.rows = 1U + (data[2] / 4U % 8U);
@@ -580,7 +586,8 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
             .text_bytes = random_rows_text(rows, sizeof(rows), data)};
     }
     vim_world_size window = {.document_bytes = (uint32_t)text.text_bytes + (data[1] * 8U),
-        .grammar = random_grammar(data[1])};
+        .grammar = random_grammar(data[1]),
+        .flags = random_flags(data[1])};
     if (data[2] % 2U != 0 || has_rows) {
         window.columns = 1U + (data[2] / 16U) + (has_rows ? 10U : 0U);
         window.rows = 1U + (data[2] / 2U % 8U) + (has_rows ? data[2] % 8U : 0U);

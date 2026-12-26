@@ -234,6 +234,26 @@ static void everything_read(world *self) {
 // What an app asks about a place, with no change
 // -----------------------------------------------------
 
+static void ask_pairs(world *self, uint64_t place, uint32_t how) {
+    static const char letters[] = "(){}[]\"'`a>*/";
+    const uint8_t letter = (uint8_t)letters[take(self) % (sizeof(letters) - 1U)];
+    uint32_t does = 0;
+    blk_piece close = {.text = NULL};
+    const blk_result asked = blk_editor_pair_typed(
+        self->editor, place, (blk_piece){.text = &letter, .text_bytes = 1}, how, &does, &close);
+    TEST_CHECK(how == 0 || asked != BLK_NEEDS_TOKENS);
+    if (asked == BLK_OK) TEST_CHECK((does == BLK_PAIR_CLOSES) == (close.text_bytes > 0));
+    blk_range pair = {.start = 0};
+    if (blk_editor_pair_deleted(self->editor, place, &pair) == BLK_OK) {
+        range_check(self, pair);
+        TEST_CHECK(pair.start < place && place < pair.end);
+        TEST_CHECK(blk_editor_pair_closed(self->editor, place, pair) != BLK_INVALID);
+    }
+    blk_block_indent indent = {.inside = 0};
+    const blk_result block = blk_editor_new_block_indent(self->editor, place, 0, 0, how, &indent);
+    TEST_CHECK(how == 0 || block != BLK_NEEDS_TOKENS);
+}
+
 static void act_ask(world *self) {
     const uint64_t place = take_place(self);
     blk_range range;
@@ -248,6 +268,7 @@ static void act_ask(world *self) {
     TEST_CHECK(asked == BLK_OK || asked == BLK_NOTHING_TO_DO || asked == BLK_NEEDS_TOKENS ||
                asked == BLK_INVALID);
     TEST_CHECK(how == 0 || asked != BLK_NEEDS_TOKENS);
+    ask_pairs(self, place, how);
     blk_hint_place hint = {.size = sizeof(hint)};
     if (blk_editor_hint_place(self->editor, place, &hint) == BLK_OK) {
         range_check(self, (blk_range){.start = hint.start, .end = hint.end});

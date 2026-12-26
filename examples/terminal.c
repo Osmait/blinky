@@ -2564,6 +2564,7 @@ static void vim_open(app *self) {
     const blk_vim_options options = {.size = sizeof(options),
         .windows_max = 1,
         .event_bytes_max = VIM_COPIED_MAX,
+        .flags = BLK_VIM_CLOSES_PAIRS,
         .allocator = allocator};
     blk_result result = blk_vim_create(&options, &self->vim);
     if (result != BLK_OK) fail("cannot make the keys of Vim", result);

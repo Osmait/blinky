@@ -139,6 +139,7 @@ pub const Vim = struct {
     pub fn start() !Vim {
         var options = sized(c.blk_vim_options);
         options.windows_max = windows_max;
+        options.flags = c.BLK_VIM_CLOSES_PAIRS;
         // Twice the usual one, for the largest files. Nobody touches what a command does not use, so it
         // is not memory until then.
         options.work_bytes_max = 512 << 20;

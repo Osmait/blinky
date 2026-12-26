@@ -24,6 +24,15 @@ extern "C" {
 
 typedef struct blk_vim blk_vim;
 
+// What the engine does besides what Vim does, in `flags`.
+//
+// In Insert mode, what is typed closes the pairs of the language of the editor, by its settings and
+// as without Vim: the letter that closes goes after the cursor, typing it goes over it, Backspace
+// between both deletes both, and Enter between two brackets opens a line for the cursor. It is so
+// for each key, also of a macro and of `.`, and not in Replace mode, in a block or with a text that
+// comes whole. Without a language nothing closes.
+#define BLK_VIM_CLOSES_PAIRS 1U
+
 typedef struct blk_vim_options {
     uint32_t size;              // sizeof(blk_vim_options)
     uint32_t work_bytes_max;    // Of one command, with the lines it reads. Zero is 256 MiB.
@@ -40,7 +49,7 @@ typedef struct blk_vim_options {
     uint32_t actions_max;       // Of the app, with the names after `<Plug>`. Zero is 128.
     uint32_t commands_max;      // Of the app, as `:Name`. Zero is 64.
     uint32_t history_bytes_max; // Of the lines of `:`, and the same of `/`. Zero is 64 KiB.
-    uint32_t reserved;
+    uint32_t flags;             // BLK_VIM_CLOSES_PAIRS, or zero.
     blk_allocator allocator;
 } blk_vim_options;
 

@@ -9,6 +9,7 @@
 #include "vim/edits.h"
 #include "vim/indents.h"
 #include "vim/insert.h"
+#include "vim/insert_pairs.h"
 #include "vim/kept.h"
 #include "vim/key.h"
 #include "vim/letters.h"
@@ -186,6 +187,9 @@ static bool insert_edits_backspace(bk_vim_window *window) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     BK_ASSERT(window->cursor > 0);
     if (at.column == 0) return insert_edits_join(window, at.row);
+    bool is_pair = false;
+    if (!bk_vim_pair_delete(window, &is_pair)) return false;
+    if (is_pair) return true;
     bk_vim_near line = bk_vim_near_open(window, at.row);
     BK_ASSERT(at.column <= line.size);
     bool is_indent = false;
@@ -261,9 +265,10 @@ static bool insert_edits_enter(bk_vim_window *window) {
     // What `^` CTRL-D took away comes back, but in a line that has another indentation.
     const bool comes_back = insert->indent_next != BK_VIM_NOWHERE &&
                             (at.column == 0 || bk_vim_near_blanks(&line) == 0);
+    const uint32_t after = comes_back ? 0U : bk_vim_pair_break(window, at, &build);
     if (indents && comes_back) {
         bk_vim_indent_write(window, &build, insert->indent_next);
-    } else if (indents) {
+    } else if (indents && after == 0) {
         bk_vim_build_add(&build, bk_vim_indent_break(window, at));
     }
     insert->indent_next = BK_VIM_NOWHERE;
@@ -283,7 +288,7 @@ static bool insert_edits_enter(bk_vim_window *window) {
     BK_ASSERT(start <= window->cursor);
     BK_ASSERT(window->cursor <= end);
     if (window->mode == BK_VIM_REPLACE) return insert_edits_over(window, start, end, text);
-    return insert_edits_one(window, start, end, text, start + text.size);
+    return insert_edits_one(window, start, end, text, start + text.size - after);
 }
 
 /// Where the blanks before the cursor change, for them and a Tab to go up to the column `target`
@@ -629,6 +634,9 @@ static bool insert_edits_letter(bk_vim_window *window, uint32_t letter) {
     BK_ASSERT(window->change_depth > 0);
     uint8_t bytes[4];
     const bk_vim_text text = {.bytes = bytes, .size = bk_utf8_write(letter, bytes)};
+    bool is_pair = false;
+    if (!bk_vim_pair_type(window, text, &is_pair)) return false;
+    if (is_pair) return true;
     const bool is_plain = window->mode == BK_VIM_INSERT && window->insert.block_count == 0;
     uint32_t columns = 0;
     if (!is_plain || !bk_vim_indent_closes(window, letter, &columns)) {

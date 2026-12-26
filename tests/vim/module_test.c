@@ -153,11 +153,11 @@ static void its_memory_is_two_blocks(void) {
     options.size = 3;
     TEST_CHECK(blk_vim_create(&options, &vim) == BLK_INVALID);
     options.size = sizeof(options);
-    options.reserved = 7; // It may mean something in another version.
+    options.flags = 6; // It may mean something in another version.
     memory.allocations = 0;
     TEST_CHECK(blk_vim_create(&options, &vim) == BLK_UNSUPPORTED);
     TEST_CHECK(memory.allocations == 0);
-    options.reserved = 0;
+    options.flags = 0;
     TEST_CHECK(blk_vim_create(&options, &vim) == BLK_OK);
     TEST_CHECK(memory.allocations == 2);
     blk_vim_destroy(vim);

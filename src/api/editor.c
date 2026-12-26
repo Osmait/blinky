@@ -739,10 +739,10 @@ blk_result blk_editor_word(blk_editor *editor, uint64_t place, blk_range *word) 
     return BLK_OK;
 }
 
-blk_result blk_editor_new_line_indent(blk_editor *editor, uint64_t place, uint32_t tab_size,
-    uint32_t indent_size, uint32_t flags, uint32_t *columns) {
+static blk_result new_line_ask(blk_editor *editor, uint64_t place, uint32_t tab_size,
+    uint32_t indent_size, uint32_t flags, blk_block_indent *found) {
     api_editor *self = api_of(editor);
-    BK_ASSERT(columns != NULL);
+    BK_ASSERT(found != NULL);
     if ((flags & ~BLK_HOW_WITHOUT_TOKENS) != 0) return BLK_UNSUPPORTED;
     if (tab_size > TAB_SIZE_MAX || indent_size > TAB_SIZE_MAX) return BLK_INVALID;
     const bk_reader reader = bk_document_reader(self->editor.document);
@@ -755,9 +755,33 @@ blk_result blk_editor_new_line_indent(blk_editor *editor, uint64_t place, uint32
         .indent_size = usual_or(indent_size, indent_usual),
         .is_without_tokens = (flags & BLK_HOW_WITHOUT_TOKENS) != 0};
     uint32_t width = 0;
-    const bk_result result = bk_indent_new_line(&self->editor, spot, &asked, &width);
+    uint32_t inside = 0;
+    const bk_result result = bk_indent_new_line(&self->editor, spot, &asked, &width, &inside);
     if (result != BK_OK) return bk_api_result(result);
-    *columns = width;
+    BK_ASSERT(width != BK_INDEX_NONE);
+    *found = (blk_block_indent){.inside = inside, .after = width};
+    return BLK_OK;
+}
+
+blk_result blk_editor_new_line_indent(blk_editor *editor, uint64_t place, uint32_t tab_size,
+    uint32_t indent_size, uint32_t flags, uint32_t *columns) {
+    BK_ASSERT(columns != NULL);
+    BK_ASSERT(editor != NULL);
+    blk_block_indent found = {.inside = 0};
+    const blk_result result = new_line_ask(editor, place, tab_size, indent_size, flags, &found);
+    if (result == BLK_OK) *columns = found.after;
+    return result;
+}
+
+blk_result blk_editor_new_block_indent(blk_editor *editor, uint64_t place, uint32_t tab_size,
+    uint32_t indent_size, uint32_t flags, blk_block_indent *indent) {
+    BK_ASSERT(indent != NULL);
+    BK_ASSERT(editor != NULL);
+    blk_block_indent found = {.inside = 0};
+    const blk_result result = new_line_ask(editor, place, tab_size, indent_size, flags, &found);
+    if (result != BLK_OK) return result;
+    if (found.inside == BK_INDEX_NONE) return BLK_NOTHING_TO_DO;
+    *indent = found;
     return BLK_OK;
 }
 

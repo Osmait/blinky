@@ -48,6 +48,7 @@ set(blinky_sources
   src/api/next_edit_show.c
   src/api/hinting.c
   src/api/outline.c
+  src/api/pairs.c
   src/api/pattern.c
   src/api/smaller.c
   src/api/suggestions.c
@@ -112,6 +113,7 @@ set(blinky_sources
   src/edit/occurrences.c
   src/edit/indent.c
   src/edit/moves.c
+  src/edit/pair_at.c
   src/edit/paste.c
   src/edit/path_name.c
   src/edit/reveals.c

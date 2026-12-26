@@ -44,6 +44,7 @@ typedef struct vim_world_size {
     uint32_t undo_steps;        // The same.
     uint32_t work_bytes;        // The room of one key. The same.
     const blk_grammar *grammar; // The language of the editor, or NULL.
+    uint32_t flags;             // Of the module.
 } vim_world_size;
 
 /// Of its view: it wraps, and each letter has the same width.

@@ -983,6 +983,19 @@ static uint32_t new_line_at(const world *self, uint64_t place) {
     return columns;
 }
 
+static void the_indentation_of_a_block(void) {
+    ruled self;
+    ruled_open(&self, blk_grammar_cpp(), "    f({})\n");
+    blk_block_indent indent = {.inside = 99};
+    blk_editor *editor = self.world.editor;
+    TEST_CHECK(blk_editor_new_block_indent(editor, 7, 4, 4, 0, &indent) == BLK_OK);
+    TEST_CHECK(indent.inside == 8 && indent.after == 4);
+    TEST_CHECK(new_line_at(&self.world, 7) == 4);
+    TEST_CHECK(blk_editor_new_block_indent(editor, 9, 4, 4, 0, &indent) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_editor_new_block_indent(editor, 99, 4, 4, 0, &indent) == BLK_INVALID);
+    ruled_close(&self);
+}
+
 static void the_indentation_of_a_new_line(void) {
     ruled self;
     ruled_open(&self, blk_grammar_python(), "def f(x):\n    y = [x]\n    if y:\n");
@@ -1444,6 +1457,7 @@ int main(void) {
         TEST_CASE(a_letter_over_two_linked_ranges),
         TEST_CASE(the_word_at_a_place),
         TEST_CASE(the_indentation_of_a_new_line),
+        TEST_CASE(the_indentation_of_a_block),
         TEST_CASE(a_new_line_is_as_enter),
         TEST_CASE(a_new_line_with_every_size),
         TEST_CASE(cursors_and_paste),

@@ -835,6 +835,17 @@ blk_result blk_editor_block(blk_editor *editor, uint64_t place, blk_range *block
 blk_result blk_editor_new_line_indent(blk_editor *editor, uint64_t place, uint32_t tab_size,
     uint32_t indent_size, uint32_t flags, uint32_t *columns);
 
+// Between two brackets, or two tags, Enter writes two line breaks. These are the columns of the
+// line of the cursor, which is inside, and of the one of the bracket that closes.
+typedef struct blk_block_indent {
+    uint32_t inside;
+    uint32_t after;
+} blk_block_indent;
+
+// As `blk_editor_new_line_indent`. BLK_NOTHING_TO_DO where Enter writes one line break.
+blk_result blk_editor_new_block_indent(blk_editor *editor, uint64_t place, uint32_t tab_size,
+    uint32_t indent_size, uint32_t flags, blk_block_indent *indent);
+
 // A part of what the selections copy. An empty one copies its line, once for all the ones there,
 // with a line break after it that is not in the range, as the last line of a text has none.
 typedef struct blk_copied {
@@ -1127,6 +1138,27 @@ typedef struct blk_editor_command {
 // NULL.
 blk_result blk_editor_do(
     blk_editor *editor, const blk_editor_command *command, blk_editor_answer *answer);
+
+// What a letter does with the pairs of the language, for an app that writes it by itself.
+#define BLK_PAIR_DOES_NOTHING 0U // It is only a letter.
+#define BLK_PAIR_CLOSES 1U       // `close` goes after it, and the cursor between both.
+#define BLK_PAIR_GOES_OVER 2U    // The same letter is there, and the cursor goes after it.
+
+// What BLK_DO_TYPE would do with `letter`, which is one, with the only cursor at `place`: by the
+// settings of the editor, and with its pairs. `close` is of the languages of the editor.
+// BLK_NEEDS_TOKENS as `blk_editor_do`, but not with BLK_HOW_WITHOUT_TOKENS in `flags`, which takes
+// no other. An app that closes a pair says it with `blk_editor_pair_closed`.
+blk_result blk_editor_pair_typed(blk_editor *editor, uint64_t place, blk_piece letter,
+    uint32_t flags, uint32_t *does, blk_piece *close);
+
+// The two letters of a pair, if deleting the one before `place` deletes both. If not,
+// BLK_NOTHING_TO_DO.
+blk_result blk_editor_pair_deleted(blk_editor *editor, uint64_t place, blk_range *pair);
+
+// The app wrote a pair, and what closes it starts at `place`. From then on it is as one that the
+// editor closed: typing what closes it goes over it, and deleting what opens it deletes both, as
+// long as the cursor stays inside. So the cursor goes there before, with `blk_editor_select`.
+blk_result blk_editor_pair_closed(blk_editor *editor, uint64_t place, blk_range pair);
 
 // What the app does before it runs the command again.
 #define BLK_NEXT_END 0U     // Nothing goes next: the result says how it went.

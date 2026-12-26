@@ -445,6 +445,12 @@ Versions 0.x may break the API. Each one says how to move to it.
   an empty file with all its objects took 12 MB, and it takes 0.5 MB. An app has to do it in its allocator.
 - `blk_editor_new_line_indent` says how many columns of indentation a line has if a line break goes in at a place, by the
   rules of the language. It changes nothing. It is for who writes the line itself, with its own sizes of a tab and of a level.
+- In Vim, what is typed in Insert mode can close the pairs of the language, with `BLK_VIM_CLOSES_PAIRS` in the new `flags` of
+  `blk_vim_options`: typing what closes goes over it, Backspace between both deletes both, and Enter between brackets opens
+  a line for the cursor. The settings of the editor say which pairs, as without Vim. `flags` is where `reserved` was.
+- For an app that writes the letters by itself: `blk_editor_pair_typed` says what a letter does with the pairs,
+  `blk_editor_pair_deleted` whether Backspace deletes two letters, and `blk_editor_new_block_indent` the two lines that Enter
+  writes between brackets. `blk_editor_pair_closed` tells the editor that the app closed one.
 - In Vim, Enter, `o` and `O` indent by the rules of the language of the editor, and a bracket that closes goes back to the
   indentation of the line that opened it. `'smartindent'` is on for that, and `:set nosmartindent` turns it off. An editor
   without a language is as before. An app should say to each window the tabs of its file: `setlocal ts=4 sw=0 sts=-1 et`.

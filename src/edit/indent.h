@@ -44,10 +44,11 @@ typedef struct bk_indent_asked {
 
 /// The width of the indentation that Enter gives to the line that would start at a spot, for who
 /// writes it without a command. It is the one that is seen, with tabs of `tab_size`. Between two
-/// brackets it is the one of the bracket that closes, as there is one line break.
+/// brackets it is the one of the bracket that closes, as there is one line break, and `*inside` is
+/// the one of the line that Enter writes between them. If it writes one line, `BK_INDEX_NONE`.
 /// `BK_NOTHING_TO_DO` if the language says nothing, or a line is too long.
-bk_result bk_indent_new_line(
-    bk_editor *editor, bk_spot spot, const bk_indent_asked *asked, uint32_t *width);
+bk_result bk_indent_new_line(bk_editor *editor, bk_spot spot, const bk_indent_asked *asked,
+    uint32_t *width, uint32_t *inside);
 
 /// What typing a letter does to the indentation of its line, as `AutoIndentOperation`.
 typedef struct bk_indent_typing {
