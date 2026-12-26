@@ -227,11 +227,6 @@ blk_result WEB_EXPORT(web_document_edit)(
         command.flags = BLK_COMMAND_FORGETS;
     }
     if (result == BLK_OK) web_document_changed(self, NULL);
-    // What follows the text without an editor has to know of every change.
-    if (result == BLK_OK && self->colours != NULL) {
-        (void)blk_document_colours_run(self->colours, 0);
-        (void)blk_document_brackets_run(self->brackets, 0);
-    }
     return result;
 }
 

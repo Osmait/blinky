@@ -19,6 +19,7 @@
 #include "rules/lexer.h"
 #include "rules/names.h"
 #include "text/document.h"
+#include "text/followers.h"
 #include "text/growers.h"
 #include "text/positions.h"
 #include "text/reader.h"
@@ -99,6 +100,13 @@ static void colours_room_end(void *context, bool is_good) {
     BK_ASSERT(!bk_api_growth_is_ready(&made->growth));
 }
 
+static void colours_finish(void *context, const bk_reader *reader) {
+    bk_colours *colours = context;
+    BK_ASSERT(reader != NULL);
+    BK_ASSERT(colours->document != NULL);
+    bk_colours_follow(colours);
+}
+
 blk_result blk_document_colours_create(
     const blk_document_colours_options *options, blk_document_colours **colours) {
     BK_ASSERT(options != NULL);
@@ -122,6 +130,12 @@ blk_result blk_document_colours_create(
     (void)bk_api_language(own.languages, own.language, &language);
     bk_colours_open(&made->colours, bk_api_document(own.document), language);
     made->brackets = NULL;
+    const bk_follower follower = {.context = &made->colours, .finish = colours_finish};
+    const bk_result added = bk_followers_add(bk_api_document(own.document), &follower);
+    if (added != BK_OK) {
+        bk_app_memory_release(&own.allocator, made, arena.size_bytes);
+        return bk_api_result(added);
+    }
     bk_users_open(&made->users);
     made->document = NULL;
     made->languages = NULL;
@@ -138,6 +152,7 @@ void blk_document_colours_destroy(blk_document_colours *colours) {
     api_colours *made = bk_api_colours(colours);
     BK_ASSERT(made->brackets == NULL); // They go first, and so do the editors.
     BK_ASSERT(!bk_users_has_any(&made->users));
+    bk_followers_remove(made->growth.document, &made->colours);
     bk_api_growth_close(&made->growth, &made->allocator);
     bk_users_use(&made->document, NULL);
     bk_users_use(&made->languages, NULL);

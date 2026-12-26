@@ -477,6 +477,30 @@ static void indents_leave(
     if (indents->touched_lines > 0 && !change_is_in_line(change)) touched_read(indents, reader);
 }
 
+// Some lines are one now, as when many are joined, one edit for each: the line is read once, at the
+// end. False if that is not all that waits, and then nothing changes.
+static bool touched_join(bk_indents *indents, uint32_t line, uint32_t removed) {
+    BK_ASSERT(removed > 0);
+    BK_ASSERT(line < indents->known);
+    if (removed == 1U || removed > indents->known - line) return false;
+    const uint32_t first = indents->touched;
+    const uint32_t end = first + indents->touched_lines;
+    uint32_t end_new = line + 1U;
+    if (indents->touched_lines > 0) {
+        if (first < line || first > line + removed) return false;
+        if (end > line + removed) end_new = end - (removed - 1U);
+    }
+    // Until then it has what the first of them had.
+    const bk_heads heads = bk_indents_around(indents, line);
+    const uint32_t fresh_first = 2U * PAGE; // Where `indents_replace` reads.
+    indents->fresh[fresh_first] = heads.of[line - heads.line];
+    indents_replace(indents, line, removed, 1);
+    indents->touched = line;
+    indents->touched_lines = end_new - line;
+    BK_ASSERT(indents->touched + indents->touched_lines <= indents->known);
+    return true;
+}
+
 static void indents_follow(void *context, const bk_reader *reader, const bk_change *change) {
     bk_indents *indents = context;
     const uint32_t line = change->start.of[BK_SUM_BREAKS];
@@ -485,6 +509,7 @@ static void indents_follow(void *context, const bk_reader *reader, const bk_chan
     if (line >= indents->known) return;
     BK_ASSERT(removed > 0);
     BK_ASSERT(added > 0);
+    if (added == 1U && touched_join(indents, line, removed)) return;
     if (change_is_in_line(change)) {
         touched_add(indents, reader, line);
         return;

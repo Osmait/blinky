@@ -28,6 +28,9 @@
 #define END_IS_BEFORE 64U
 #define END_IS_INSIDE 128U
 #define VERSION_NONE UINT64_MAX
+#define KEPT_BY_A_MERGE (BK_FOLD_IS_COLLAPSED | BK_FOLD_IS_MADE | BK_FOLD_IS_RECOVERED)
+#define FOLLOWED_FEW 64U
+#define FOLLOWED_MAX (1U << 18U) // Some milliseconds.
 #define OF_START (START_IS_BEFORE | START_IS_INSIDE)
 #define OF_END (END_IS_BEFORE | END_IS_INSIDE)
 
@@ -37,30 +40,41 @@
 typedef struct folds_change {
     const bk_reader *reader;
     const bk_change *change;
-    uint32_t line;     // The first one.
-    uint32_t line_old; // The last one, before the change.
-    uint32_t line_end; // Where the first one ends, before the change or after it.
-    uint32_t delta;    // How many lines more, which may be less than none.
+    uint32_t line;      // The first one.
+    uint32_t line_old;  // The last one, before the change.
+    uint32_t line_end;  // Where the first one ends, before the change or after it.
+    uint32_t line_last; // The last one, before the change or after it.
+    uint32_t last_end;
+    uint32_t delta; // How many lines more, which may be less than none.
     bool moves_all;
 } folds_change;
 
-static folds_change folds_change_of(const bk_reader *reader, const bk_change *change) {
+/// `is_after`: whether `reader` has the text that the change leaves.
+static folds_change folds_change_of(
+    const bk_reader *reader, const bk_change *change, bool is_after) {
     BK_ASSERT(reader != NULL);
     BK_ASSERT(change->start.of[BK_SUM_BREAKS] <= change->end_old.of[BK_SUM_BREAKS]);
     const bk_line line = {change->start.of[BK_SUM_BREAKS]};
+    const bk_line last = {(is_after ? change->end_new : change->end_old).of[BK_SUM_BREAKS]};
+    const uint32_t end = bk_reader_line(reader, line).end;
     return (folds_change){.reader = reader,
         .change = change,
         .line = line.at,
-        .line_end = bk_reader_line(reader, line).end,
+        .line_end = end,
+        .line_last = last.at,
+        .last_end = last.at == line.at ? end : bk_reader_line(reader, last).end,
         .line_old = change->end_old.of[BK_SUM_BREAKS],
         .delta = change->end_new.of[BK_SUM_BREAKS] - change->end_old.of[BK_SUM_BREAKS]};
 }
 
-// After edits that joined many blocks thousands of ends are in the first line, so it is found once.
+// After edits that joined many blocks thousands of ends are in the first line of a change or in the
+// last one, so both are found once.
 static uint32_t folds_line_end(const folds_change *of, uint32_t line) {
     BK_ASSERT(line >= of->line);
     BK_ASSERT(of->line_end >= of->change->start.of[BK_SUM_BYTES]);
-    return line == of->line ? of->line_end : bk_reader_line(of->reader, (bk_line){line}).end;
+    if (line == of->line) return of->line_end;
+    if (line == of->line_last) return of->last_end;
+    return bk_reader_line(of->reader, (bk_line){line}).end;
 }
 
 // Where a place goes: `*tail` becomes how far it will be from the start of the change, or the byte
@@ -114,14 +128,50 @@ static void folds_nest(bk_folds *folds) {
     BK_ASSERT(shown->count > 1U || folds->is_sorted);
 }
 
+// The ranges that are open and were found go. The next merge does not look at them, and finds them
+// again if they are still there.
+static void folds_drop_open(bk_folds *folds) {
+    bk_fold_list *shown = &folds->shown;
+    uint32_t count = 0;
+    for (uint32_t index = 0; index < shown->count; index += 1) {
+        BK_ASSERT((shown->flags[index] & (OF_START | OF_END)) == 0);
+        if ((shown->flags[index] & KEPT_BY_A_MERGE) == 0) continue;
+        shown->starts[count] = shown->starts[index];
+        shown->ends[count] = shown->ends[index];
+        shown->kinds[count] = shown->kinds[index];
+        shown->flags[count] = shown->flags[index];
+        folds->start_tails[count] = folds->start_tails[index];
+        folds->end_tails[count] = folds->end_tails[index];
+        count += 1;
+    }
+    BK_ASSERT(count <= shown->count);
+    shown->count = count;
+    folds->version += 1;
+    folds_nest(folds);
+}
+
+// An edit that joins or moves lines may look at every range, and a command may make as many edits
+// as there are lines. So there is a limit for all of them, until the next merge.
+static void folds_follow_more(bk_folds *folds, uint32_t looked) {
+    BK_ASSERT(looked <= folds->shown.count);
+    BK_ASSERT(folds->followed <= FOLLOWED_MAX + folds->shown.count_max);
+    if (looked <= FOLLOWED_FEW || folds->followed > FOLLOWED_MAX) return;
+    folds->followed += looked;
+}
+
 static void folds_leave(
     void *context, const bk_reader *reader, const bk_change *change, bool moves_all) {
     bk_folds *folds = context;
     const bk_fold_list *shown = &folds->shown;
+    if (folds->followed > FOLLOWED_MAX && folds->is_stale) {
+        folds_drop_open(folds);
+        folds->followed = 0;
+    }
     if (shown->count == 0) return;
-    folds_change of = folds_change_of(reader, change);
+    folds_change of = folds_change_of(reader, change, false);
     of.moves_all = moves_all;
     if (!folds->is_ordered) {
+        folds_follow_more(folds, shown->count);
         for (uint32_t index = 0; index < shown->count; index += 1) range_leave(folds, &of, index);
         return;
     }
@@ -132,6 +182,7 @@ static void folds_leave(
         range_leave(folds, &of, index);
         index += 1;
     }
+    folds_follow_more(folds, index - first);
     index = first == 0 ? BK_FOLD_NONE : first - 1U;
     while (index != BK_FOLD_NONE) {
         range_leave(folds, &of, index);
@@ -213,7 +264,7 @@ static void folds_follow(void *context, const bk_reader *reader, const bk_change
     bk_fold_list *shown = &folds->shown;
     folds->is_stale = folds->options.is_enabled;
     if (shown->count == 0) return;
-    const folds_change of = folds_change_of(reader, change);
+    const folds_change of = folds_change_of(reader, change, true);
     BK_ASSERT(folds->options.is_enabled);
     // The same ones as in `leave`, or all of them.
     if (!folds->is_ordered) {
@@ -233,7 +284,10 @@ static void folds_follow(void *context, const bk_reader *reader, const bk_change
     folds_shift(shown, last, of.delta);
     // Two ends that were in different lines may be in the same one, or change places.
     const bool has_lines = of.delta != 0 || of.line != of.line_old;
-    if (has_lines && !folds_are_as_before(shown, first, last)) folds_nest(folds);
+    if (has_lines && !folds_are_as_before(shown, first, last)) {
+        folds_follow_more(folds, shown->count);
+        folds_nest(folds);
+    }
 }
 
 // What is shown ----------------------------------------------------------------------------------
@@ -247,8 +301,7 @@ void bk_folds_touch(bk_folds *folds) {
         const uint32_t flags = shown->flags[index];
         BK_ASSERT((flags & (OF_START | OF_END)) == 0);
         const uint32_t end = shown->ends[index];
-        const uint32_t wants = BK_FOLD_IS_COLLAPSED | BK_FOLD_IS_MADE | BK_FOLD_IS_RECOVERED;
-        const bool grows = end >= hidden && (flags & wants) != 0;
+        const bool grows = end >= hidden && (flags & KEPT_BY_A_MERGE) != 0;
         shown->flags[index] = (uint8_t)(grows ? flags | GROWS : flags & ~GROWS);
         if ((flags & BK_FOLD_IS_COLLAPSED) != 0 && end >= hidden) hidden = end + 1U;
     }
@@ -260,6 +313,7 @@ void bk_folds_publish(bk_folds *folds) {
     BK_ASSERT(published.count <= published.count_max);
     folds->next = folds->shown;
     folds->shown = published;
+    folds->followed = 0;
     for (uint32_t index = 0; index < published.count; index += 1) folds->start_tails[index] = 0;
     for (uint32_t index = 0; index < published.count; index += 1) folds->end_tails[index] = 0;
     folds_nest(folds);
@@ -271,11 +325,10 @@ void bk_folds_publish(bk_folds *folds) {
 static void folds_keep(bk_folds *folds, const bk_fold_lines *selected) {
     const bk_fold_list *shown = &folds->shown;
     bk_fold_list *kept = &folds->kept;
-    const uint32_t wants = BK_FOLD_IS_COLLAPSED | BK_FOLD_IS_MADE | BK_FOLD_IS_RECOVERED;
     BK_ASSERT(kept->count_max >= shown->count);
     uint32_t count = 0;
     for (uint32_t index = 0; index < shown->count; index += 1) {
-        uint32_t flags = shown->flags[index] & wants;
+        uint32_t flags = shown->flags[index] & KEPT_BY_A_MERGE;
         if (flags == 0) continue;
         // It opens for a cursor that is inside of it now.
         const bool opens = (flags & BK_FOLD_IS_COLLAPSED) != 0 &&

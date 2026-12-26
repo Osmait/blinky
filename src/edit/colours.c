@@ -75,6 +75,63 @@ static uint32_t colours_states(const bk_colours *colours, uint32_t lines_count) 
     return (uint32_t)(wanted < max ? wanted : max);
 }
 
+// The state before a line, wherever it is now.
+static uint32_t *colours_state(const bk_colours *colours, uint32_t line) {
+    const uint32_t before = colours->states_before;
+    const uint32_t max = colours->limits.lines_max;
+    BK_ASSERT(line < before + colours->states_after);
+    BK_ASSERT(colours->states_after <= max - before);
+    return &colours->states[line < before ? line : max - colours->states_after + (line - before)];
+}
+
+// The hole goes after so many states.
+static void states_seek(bk_colours *colours, uint32_t before) {
+    BK_ASSERT(before <= colours->states_before + colours->states_after);
+    BK_ASSERT(colours->states_after <= colours->limits.lines_max - colours->states_before);
+    uint32_t *states = colours->states;
+    const uint32_t max = colours->limits.lines_max;
+    while (colours->states_before > before) {
+        colours->states_before -= 1U;
+        colours->states_after += 1U;
+        states[max - colours->states_after] = states[colours->states_before];
+    }
+    while (colours->states_before < before) {
+        states[colours->states_before] = states[max - colours->states_after];
+        colours->states_before += 1U;
+        colours->states_after -= 1U;
+    }
+}
+
+// The hole goes to the end, where there is a place for so many states. What the new ones say is not
+// known.
+static void states_close(bk_colours *colours, uint32_t count) {
+    states_seek(colours, colours->states_before + colours->states_after);
+    BK_ASSERT(colours->states_after == 0);
+    BK_ASSERT(count <= colours->limits.lines_max);
+    colours->states_before = count;
+}
+
+// Lines `start` to `end_old` became `start` to `end_new`: the state before `start` stays, and the
+// ones that nobody knows are left as they are. The last ones go if there is no room.
+static void states_change(bk_colours *colours, uint32_t start, uint32_t end_old, uint32_t end_new) {
+    const uint32_t count = colours->states_before + colours->states_after;
+    const uint32_t max = colours->limits.lines_max;
+    BK_ASSERT(start <= end_old);
+    BK_ASSERT(start <= end_new);
+    if (end_old == end_new) return; // Most keys do not change how many lines there are.
+    if (start + 1U >= count) return;
+    states_seek(colours, end_old + 1U < count ? end_old + 1U : count);
+    const uint32_t before = end_new + 1U < max ? end_new + 1U : max;
+    const uint32_t room = max - before;
+    if (colours->states_after > room) {
+        uint32_t *to = &colours->states[before];
+        const uint32_t *from = &colours->states[max - colours->states_after];
+        for (uint32_t left = room; left > 0; left -= 1) to[left - 1U] = from[left - 1U];
+        colours->states_after = room;
+    }
+    colours->states_before = before;
+}
+
 void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t language) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(language == BK_INDEX_NONE || language < colours->lexer.languages->count);
@@ -85,6 +142,8 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
     colours->language = language;
     colours->lines_count = bk_line_count(&reader);
     colours->known = 0;
+    colours->states_before = colours_states(colours, colours->lines_count);
+    colours->states_after = 0;
     bk_stretches_clear(&colours->kept, colours->lines_count + 1U);
     colours->room_wait = 0;
     colours->epoch += 1; // Also without a language: what was seen had other colours.
@@ -93,7 +152,7 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
     if (language == BK_INDEX_NONE) return;
     const uint32_t start = bk_lexer_start(&colours->lexer, language);
     BK_ASSERT(start != BK_LEXER_NONE); // A lexer that was cleared has room for it.
-    colours->states[0] = start;
+    *colours_state(colours, 0) = start;
     colours->known = 1;
 }
 
@@ -110,57 +169,16 @@ void bk_colours_grow(bk_colours *colours, uint32_t *states, uint32_t lines_max) 
     BK_ASSERT(states != NULL);
     BK_ASSERT(lines_max > colours->limits.lines_max);
     // Of the text that it followed last, which may be older than the one of now.
-    const uint64_t count = colours_states(colours, colours->lines_count);
-    bk_memory_copy(states, colours->states, count * sizeof(uint32_t));
+    const uint32_t before = colours->states_before;
+    const uint32_t after = colours->states_after;
+    const uint32_t *last = &colours->states[colours->limits.lines_max - after];
+    bk_memory_copy(states, colours->states, (uint64_t)before * sizeof(uint32_t));
+    bk_memory_copy(&states[lines_max - after], last, (uint64_t)after * sizeof(uint32_t));
     colours->states = states;
     colours->limits.lines_max = lines_max;
+    const uint32_t count = colours_states(colours, colours->lines_count);
+    if (count != before + after) states_close(colours, count);
     colours->epoch += 1; // The lines that had no room were plain.
-}
-
-// The states while the changes of a command move them. The ones after the last change are at the
-// end of the room, so the next change, beside it, moves only the ones between both.
-typedef struct states_hole {
-    uint32_t *states;
-    uint32_t before;
-    uint32_t after;
-    uint32_t max;
-} states_hole;
-
-// The hole goes after so many states.
-static void hole_seek(states_hole *hole, uint32_t before) {
-    BK_ASSERT(before <= hole->before + hole->after);
-    BK_ASSERT(hole->after <= hole->max - hole->before);
-    uint32_t *states = hole->states;
-    while (hole->before > before) {
-        hole->before -= 1U;
-        hole->after += 1U;
-        states[hole->max - hole->after] = states[hole->before];
-    }
-    while (hole->before < before) {
-        states[hole->before] = states[hole->max - hole->after];
-        hole->before += 1U;
-        hole->after -= 1U;
-    }
-}
-
-// Lines `start` to `end_old` became `start` to `end_new`: the state before `start` stays, and the
-// ones that nobody knows are left as they are. The last ones go if there is no room.
-static void hole_change(states_hole *hole, uint32_t start, uint32_t end_old, uint32_t end_new) {
-    const uint32_t count = hole->before + hole->after;
-    BK_ASSERT(start <= end_old);
-    BK_ASSERT(start <= end_new);
-    if (end_old == end_new) return; // Most keys do not change how many lines there are.
-    if (start + 1U >= count) return;
-    hole_seek(hole, end_old + 1U < count ? end_old + 1U : count);
-    const uint32_t before = end_new + 1U < hole->max ? end_new + 1U : hole->max;
-    const uint32_t room = hole->max - before;
-    if (hole->after > room) {
-        uint32_t *to = &hole->states[before];
-        const uint32_t *from = &hole->states[hole->max - hole->after];
-        for (uint32_t left = room; left > 0; left -= 1) to[left - 1U] = from[left - 1U];
-        hole->after = room;
-    }
-    hole->before = before;
 }
 
 // Room for one stretch more. Without it the last lines lose their states, and wait for all the ones
@@ -192,6 +210,10 @@ static void colours_change(
     bk_stretches_cut(&colours->kept, new_states);
     if (colours->known > new_states) colours->known = new_states;
     colours->lines_count = lines;
+    // Where the room ends some states went, or come back without anybody knowing them.
+    if (colours->states_before + colours->states_after != new_states) {
+        states_close(colours, new_states);
+    }
     BK_ASSERT(colours->kept.total == lines + 1U);
 }
 
@@ -204,23 +226,22 @@ void bk_colours_follow(bk_colours *colours) {
     const bk_reader reader = bk_document_reader(document);
     const bool is_next = document->version == colours->version + 1U;
     if (is_next) {
-        states_hole hole = {.states = colours->states,
-            .before = colours_states(colours, colours->lines_count),
-            .max = colours->limits.lines_max};
         for (uint32_t index = document->changes_first; index < document->changes_count;
             index += 1) {
             const bk_change *change = &document->changes[index];
             const uint32_t start = change->start.of[BK_SUM_BREAKS];
             const uint32_t end_old = change->end_old.of[BK_SUM_BREAKS];
             const uint32_t end_new = change->end_new.of[BK_SUM_BREAKS];
-            hole_change(&hole, start, end_old, end_new);
+            states_change(colours, start, end_old, end_new);
             colours_change(colours, start, end_old, end_new);
         }
-        hole_seek(&hole, hole.before + hole.after);
     } else {
         colours->known = colours->known < 1U ? colours->known : 1U;
-        bk_stretches_clear(&colours->kept, bk_line_count(&reader) + 1U);
+        const uint32_t lines = bk_line_count(&reader);
+        bk_stretches_clear(&colours->kept, lines + 1U);
+        states_close(colours, colours_states(colours, lines));
     }
+    BK_ASSERT(colours->lines_count == bk_line_count(&reader) || !is_next);
     colours->lines_count = bk_line_count(&reader);
     colours->version = document->version;
     BK_ASSERT(colours->known <= colours_states(colours, colours->lines_count));
@@ -242,14 +263,14 @@ static void colours_room(bk_colours *colours) {
     colours->epoch += 1;
     bk_lexer_keep_open(&colours->lexer);
     for (uint32_t line = 0; line < colours->known; line += 1) {
-        bk_lexer_keep_state(&colours->lexer, colours->states[line]);
+        bk_lexer_keep_state(&colours->lexer, *colours_state(colours, line));
     }
     uint32_t looked = colours->known;
     const uint32_t kept = bk_stretches_count(&colours->kept);
     for (uint32_t index = 0; index < kept; index += 1) {
         const bk_stretch each = bk_stretches_at(&colours->kept, index);
         for (uint32_t line = each.start; line < each.end; line += 1) {
-            bk_lexer_keep_state(&colours->lexer, colours->states[line]);
+            bk_lexer_keep_state(&colours->lexer, *colours_state(colours, line));
         }
         looked += each.end - each.start;
     }
@@ -294,7 +315,7 @@ static bk_line_colours colours_of(bk_colours *colours, uint32_t line, uint32_t *
         BK_ASSERT(copied == end - start);
     }
     *bytes = end - start <= BK_LINE_BYTES_MAX ? end - start : 0;
-    return colours_text(colours, colours->states[line], text);
+    return colours_text(colours, *colours_state(colours, line), text);
 }
 
 // The tokens of the lexer as a command reads them: at least one. Monarch gives every token the bit
@@ -345,8 +366,8 @@ static void colours_next(bk_colours *colours, uint32_t *lines) {
     if (bk_stretches_count(&colours->kept) > 0) kept = bk_stretches_at(&colours->kept, 0);
     BK_ASSERT(kept.end == 0 || kept.start >= known);
     const bool is_kept = kept.start == known;
-    const bool is_right = is_kept && colours->states[known] == after;
-    colours->states[known] = after;
+    const bool is_right = is_kept && *colours_state(colours, known) == after;
+    *colours_state(colours, known) = after;
     colours->known = is_right ? kept.end : known + 1U;
     if (is_kept) bk_stretches_first_from(&colours->kept, colours->known);
 }
@@ -401,7 +422,7 @@ bk_colours_sure bk_colours_state(bk_colours *colours, uint32_t line, uint32_t *s
     if (line >= colours->known && !bk_stretches_has(&colours->kept, line)) {
         return BK_COLOURS_UNKNOWN;
     }
-    *state = colours->states[line];
+    *state = *colours_state(colours, line);
     return line < colours->known ? BK_COLOURS_RIGHT : BK_COLOURS_OLD;
 }
 
@@ -473,7 +494,7 @@ static void colours_places(bk_colours *colours, uint32_t line, uint32_t size) {
 static uint32_t colours_type_at(
     bk_colours *colours, const bk_tokens_need *need, const bk_line_text *text, uint32_t size) {
     bk_lexer *lexer = &colours->lexer;
-    const uint32_t state = colours->states[need->line];
+    const uint32_t state = *colours_state(colours, need->line);
     uint32_t type = BK_NAME_NONE;
     BK_ASSERT(need->column <= size);
     colours_places(colours, need->line, size);

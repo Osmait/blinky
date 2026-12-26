@@ -31,6 +31,7 @@
 #define INDENT_PREVIOUS 0U // The places of the copies of lines.
 #define INDENT_START 1U
 #define INDENT_END 2U
+#define LINES_AGAIN_MAX 128U // Each one of `line_bytes_max`: some tens of milliseconds.
 
 // Whitespace, by how wide it is: with a stop every `tab_size`, as `visibleColumnFromColumn` counts
 // it, and with a stop every `indent_size`, as `normalizeIndentation` does. The rest says whether it
@@ -818,8 +819,8 @@ static bool indent_plan_is_same(const bk_indent_plan *one, const bk_indent_plan 
 }
 
 // False if the language says nothing: the indentation is the one of the line.
-static bool indent_enter_into(
-    bk_editor *editor, const bk_moves *moves, bk_selection range, bk_indent_plan *plan) {
+static bool indent_enter_into(bk_editor *editor, const bk_moves *moves, bk_selection range,
+    bool is_plain, bk_indent_plan *plan) {
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
     BK_ASSERT(moves->reader != NULL);
     const bk_spot first = bk_selection_first(&range);
@@ -837,7 +838,7 @@ static bool indent_enter_into(
     plan->width = indent_space_of(
         editor, moves, first.line, blank < first.column ? blank : first.column)
                       .indent;
-    if (level == BK_LEVEL_KEEP || editor->language == BK_INDEX_NONE) return false;
+    if (is_plain || level == BK_LEVEL_KEEP || editor->language == BK_INDEX_NONE) return false;
     bk_indent_plan ruled = *plan;
     bool is_ruled = indent_by_rules(editor, moves, first, last, &ruled);
     if (!is_ruled && level == BK_LEVEL_FULL) {
@@ -851,12 +852,38 @@ static bool indent_enter_into(
     return true;
 }
 
-bk_indent_plan bk_indent_enter(bk_editor *editor, const bk_moves *moves, bk_selection range) {
+bk_indent_plan bk_indent_enter(
+    bk_editor *editor, const bk_moves *moves, bk_selection range, bool is_plain) {
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
     BK_ASSERT(moves->reader != NULL);
     bk_indent_plan plan;
-    (void)indent_enter_into(editor, moves, range, &plan);
+    (void)indent_enter_into(editor, moves, range, is_plain, &plan);
     return plan;
+}
+
+bool bk_indent_is_costly(const bk_editor *editor, const bk_moves *moves) {
+    const uint64_t max = LINES_AGAIN_MAX * (uint64_t)editor->line_bytes_max;
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(moves->reader != NULL);
+    uint32_t seen = BK_INDEX_NONE;
+    uint32_t seen_bytes = 0;
+    uint64_t again = 0;
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection range = bk_cursor_selection(&editor->cursors.cursors[index]);
+        const bk_line line = bk_selection_first(&range).line;
+        if (line.at == seen) {
+            again += seen_bytes;
+            continue;
+        }
+        // Enter reads the one above too. A line that is too long is not read.
+        const uint32_t own = bk_moves_line_bytes(moves, line);
+        const uint32_t above = line.at == 0 ? 0
+                                            : bk_moves_line_bytes(moves, (bk_line){line.at - 1U});
+        seen = line.at;
+        seen_bytes = own <= editor->line_bytes_max ? own : 0;
+        seen_bytes += above <= editor->line_bytes_max ? above : 0;
+    }
+    return again > max;
 }
 
 bk_result bk_indent_new_line(
@@ -880,7 +907,7 @@ bk_result bk_indent_new_line(
         .lines = has_colours ? editor->tokens.colours->limits.command_lines : 0};
     bk_indent_plan plan;
     const bk_selection range = {.anchor = spot, .place = spot};
-    const bool is_ruled = indent_enter_into(editor, &moves, range, &plan);
+    const bool is_ruled = indent_enter_into(editor, &moves, range, false, &plan);
     editor->settings = settings;
     const bk_tokens_ask done = editor->ask;
     editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};

@@ -1129,6 +1129,7 @@ static bk_done lines_insert(bk_editor *editor, const bk_moves *of_text, bool is_
     bk_moves with = *of_text;
     with.climbs = &climbs;
     const bk_moves *moves = &with;
+    const bool is_plain = bk_indent_is_costly(editor, moves);
     lines_commands_start(editor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const uint32_t line = lines_cursor(editor, index).place.line.at;
@@ -1140,7 +1141,7 @@ static bk_done lines_insert(bk_editor *editor, const bk_moves *of_text, bool is_
             continue;
         }
         const bk_spot end = lines_end(moves, is_after ? line : line - 1U);
-        bk_typing_enter_one(editor, moves, lines_range(end, end));
+        bk_typing_enter_one(editor, moves, lines_range(end, end), is_plain);
     }
     return lines_commands_end(editor, false);
 }
@@ -1152,9 +1153,10 @@ static bk_done lines_break(bk_editor *editor, const bk_moves *of_text) {
     bk_moves_climbs climbs = {.of = {{.from = 0}}};
     bk_moves moves = *of_text;
     moves.climbs = &climbs;
+    const bool is_plain = bk_indent_is_costly(editor, &moves);
     lines_commands_start(editor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        bk_typing_enter_one(editor, &moves, lines_cursor(editor, index));
+        bk_typing_enter_one(editor, &moves, lines_cursor(editor, index), is_plain);
         bk_executor_keep_place(&editor->executor);
     }
     return lines_commands_end(editor, false);

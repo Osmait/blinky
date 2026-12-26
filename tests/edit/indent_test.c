@@ -66,7 +66,7 @@ static bk_indent_plan plan_in(const char *text, bk_editor *editor, bk_selection 
     bk_document *document = app_document(&memory, text, 4096);
     const bk_reader reader = bk_document_reader(document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
-    const bk_indent_plan plan = bk_indent_enter(editor, &moves, range);
+    const bk_indent_plan plan = bk_indent_enter(editor, &moves, range, false);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
     return plan;
 }

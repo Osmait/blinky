@@ -16,14 +16,13 @@ typedef struct bk_document bk_document;
 #define BK_FOLLOWERS_MAX 32U
 
 typedef struct bk_follower {
-    void *context; // It is also its name.
+    void *context; // It is also its name. Any of the others is NULL if there is nothing to do then.
     /// Before each change, while the old text can be read. `moves_all`: BLK_EDIT_MOVES_ANCHORS.
     void (*leave)(void *context, const bk_reader *reader, const bk_change *change, bool moves_all);
     /// After it, with the new text.
     void (*follow)(void *context, const bk_reader *reader, const bk_change *change);
     /// After the last change of a command, with the text that it leaves. Who does something for
     /// each line may do here at once what all the changes need. Nobody asks it anything before.
-    /// NULL if there is nothing to do.
     void (*finish)(void *context, const bk_reader *reader);
 } bk_follower;
 

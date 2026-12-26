@@ -191,6 +191,42 @@ static void what_edits_put_out_of_order(void) {
     TEST_CHECK(moved > 0);
 }
 
+// Each edit that joins a line looks at every range that is in the line by then. After enough of
+// them the ranges that are open go until the next steps, and what is folded stays.
+static void thousands_of_lines_that_are_joined(void) {
+    enum { BLOCKS = 2000, BLOCK_BYTES = 5, JOINED = 1500 };
+    static char blocks[(BLOCKS * BLOCK_BYTES) + 1];
+    for (uint32_t at = 0; at < BLOCKS * BLOCK_BYTES; at += 1) blocks[at] = "a\n b\n"[at % 5U];
+    static folds_world self;
+    world_open(&self, blocks, 0);
+    (void)steps_run(self.folds);
+    TEST_CHECK(info_of(&self).count == BLOCKS);
+    const uint32_t line = (2U * BLOCKS) - 2U;
+    const blk_folds_command fold_it = {
+        .size = sizeof(fold_it), .kind = BLK_FOLDS_DO_FOLD, .lines = &line, .lines_count = 1};
+    TEST_CHECK(blk_folds_do(self.folds, &fold_it) == BLK_OK);
+    blk_fold fold;
+    TEST_CHECK(blk_folds_get(self.folds, BLOCKS - 1U, &fold) == BLK_OK);
+    const uint32_t end = fold.end_line;
+    // "a b", and then the next block goes after it: from the end, so that no place moves.
+    for (uint32_t at = JOINED; at > 0; at -= 1) {
+        const uint64_t start = (uint64_t)(at - 1U) * BLOCK_BYTES;
+        const blk_edit edits[] = {
+            {.start = start + 1U, .end = start + 2U}, {.start = start + 4U, .end = start + 5U}};
+        const blk_command command = {.size = sizeof(command), .edits = edits, .count = 2};
+        TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+    }
+    TEST_CHECK(info_of(&self).count < BLOCKS - JOINED);
+    const uint32_t last = info_of(&self).count - 1U;
+    TEST_CHECK(blk_folds_get(self.folds, last, &fold) == BLK_OK);
+    TEST_CHECK(fold.start_line == line - (2U * JOINED));
+    TEST_CHECK(fold.end_line == end - (2U * JOINED));
+    TEST_CHECK(fold.is_collapsed != 0);
+    (void)steps_run(self.folds);
+    TEST_CHECK(info_of(&self).count == BLOCKS - JOINED);
+    world_close(&self);
+}
+
 static void a_view_that_comes_and_goes(void) {
     static folds_world self;
     world_open(&self, text, 0);
@@ -536,6 +572,7 @@ int main(void) {
         TEST_CASE(what_folds_goes_out_of_the_view),
         TEST_CASE(what_an_edit_leaves_until_the_steps),
         TEST_CASE(what_edits_put_out_of_order),
+        TEST_CASE(thousands_of_lines_that_are_joined),
         TEST_CASE(a_view_that_comes_and_goes),
         TEST_CASE(edits_and_steps),
         TEST_CASE(a_fold_that_reaches_a_cursor_opens),

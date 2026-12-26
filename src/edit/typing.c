@@ -183,10 +183,11 @@ static bk_done typing_text(
 }
 
 // `EnterOperation._enter`: a line break, and the indentation of the new line.
-void bk_typing_enter_one(bk_editor *editor, const bk_moves *moves, bk_selection selection) {
+void bk_typing_enter_one(
+    bk_editor *editor, const bk_moves *moves, bk_selection selection, bool is_plain) {
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
     BK_ASSERT(moves->reader != NULL);
-    const bk_indent_plan plan = bk_indent_enter(editor, moves, selection);
+    const bk_indent_plan plan = bk_indent_enter(editor, moves, selection, is_plain);
     const bk_editor_settings *settings = &editor->settings;
     const uint32_t indentation = bk_indent_text(settings, plan.width, NULL);
     uint32_t bytes = 1U + indentation + plan.rest.size;
@@ -215,9 +216,11 @@ static bk_done typing_enter(bk_editor *editor) {
     bk_moves_climbs climbs = {.of = {{.from = 0}}};
     const bk_moves moves = {
         .reader = &reader, .tab_size = editor->settings.tab_size, .climbs = &climbs};
+    const bool is_plain = bk_indent_is_costly(editor, &moves);
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        bk_typing_enter_one(editor, &moves, bk_cursor_selection(&editor->cursors.cursors[index]));
+        const bk_selection each = bk_cursor_selection(&editor->cursors.cursors[index]);
+        bk_typing_enter_one(editor, &moves, each, is_plain);
     }
     // Tokens that are not ready stop it before anything changes, the group of undo too.
     if (editor->ask.has_need) return (bk_done){.result = BK_NEEDS_TOKENS};

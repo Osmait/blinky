@@ -44,10 +44,14 @@ struct bk_colours {
     uint64_t version;            // Of the document, when it last followed it.
     uint32_t language;           // `BK_INDEX_NONE`: a plain text.
     uint32_t lines_count;        // Of the text followed.
-    uint32_t *states;            // Before each line.
-    uint32_t known;              // The states before the lines up to here are right.
-    uint64_t epoch;              // Up when a number may get another meaning, or for lack of room.
-    uint32_t room_wait;          // Lines to colour before the lexer may make room again.
+    // The state before each line. The ones after the last edit are at the end of the room, so an
+    // edit moves only the ones between it and the edit before it.
+    uint32_t *states;
+    uint32_t states_before; // How many are at the start of the room.
+    uint32_t states_after;  // And at its end.
+    uint32_t known;         // The states before the lines up to here are right.
+    uint64_t epoch;         // Up when a number may get another meaning, or for lack of room.
+    uint32_t room_wait;     // Lines to colour before the lexer may make room again.
     // Old states after some edits, over one place for each state: each stretch is right if the
     // state that it starts with comes out the same. None starts before `known`.
     bk_stretches kept;
@@ -88,8 +92,8 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
 /// lives until there is another one. NULL for none.
 void bk_colours_listen(bk_colours *colours, const bk_colours_listener *listener);
 
-/// Moves the states with the changes of the document: the ones of its last command, or all of them
-/// if it missed one.
+/// Moves the states with the changes of the last command of the document. It has to be called after
+/// each one, as a follower does: when it misses one, nothing is right but the start.
 void bk_colours_follow(bk_colours *colours);
 
 /// Colours up to `*lines` lines after the right ones, and takes them from `*lines`. A long line is

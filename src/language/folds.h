@@ -64,6 +64,7 @@ typedef struct bk_folds {
     bool is_ordered;         // And none crosses another. Otherwise an edit looks at all of them.
     bool is_sorted;          // By where they start, and no two start in the same line.
     bool has_folded_imports; // Only once, so that what a person opens stays open.
+    uint32_t followed;       // Ranges that edits looked at since the last merge, if they were many.
     uint32_t left_out;       // In the last merge, because there was no room.
     uint64_t version;        // It goes up when something that is shown changes, but for an edit.
 } bk_folds;

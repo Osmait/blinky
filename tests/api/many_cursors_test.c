@@ -105,6 +105,44 @@ static void enter_works_each_time(void) {
     world_close(&self);
 }
 
+// Each cursor matches the rules with all that there is before it in its line. When that would be
+// read too many times nobody asks them, and every new line gets the indentation of the line.
+static void enter_in_one_long_line_treats_every_cursor_the_same(void) {
+    static const char piece[] = "{aaaaaaaaaaaaaa\n";
+    static const struct {
+        uint32_t cursors;
+        const char *after;
+    } cases[] = {{100, "\n    aaaaaaaaaaaaaa{"}, {3000, "\naaaaaaaaaaaaaa{"}};
+    const uint32_t bytes = (uint32_t)strlen(piece) - 1U;
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const uint32_t count = cases[index].cursors;
+        world self;
+        world_open_with(&self, 3000, piece, 0, ROOM_BYTES);
+        // All of them in one line.
+        for (uint32_t at = 0; at < 3000U * bytes; at += 1) text[at] = (uint8_t)piece[at % bytes];
+        const blk_edit all = {.start = 0,
+            .end = 3000U * (uint64_t)(bytes + 1U),
+            .text = text,
+            .text_bytes = 3000U * (uint64_t)bytes};
+        const blk_command command = {.size = sizeof(command), .edits = &all, .count = 1};
+        TEST_CHECK(blk_document_edit(self.document, &command, NULL) == BLK_OK);
+        for (uint32_t at = 0; at < count; at += 1) {
+            selections[at].anchor = ((uint64_t)at * bytes) + 1U;
+            selections[at].cursor = selections[at].anchor;
+        }
+        TEST_CHECK(blk_editor_select(self.editor, selections, count, NULL) == BLK_OK);
+        TEST_CHECK(run(&self, BLK_DO_TYPE, "\n") == BLK_OK);
+        uint64_t size = 0;
+        TEST_CHECK(blk_text_read(blk_document_text(self.document), 0, made, sizeof(made), &size) ==
+                   BLK_OK);
+        const size_t each = strlen(cases[index].after);
+        for (uint32_t at = 0; at + 1U < count; at += 1) {
+            TEST_CHECK(memcmp(&made[1U + (at * each)], cases[index].after, each) == 0);
+        }
+        world_close(&self);
+    }
+}
+
 static void a_pair_closes_at_every_cursor(void) {
     static const uint32_t cursors[] = {1000, 1025, LINES_MAX};
     for (uint32_t index = 0; index < sizeof(cursors) / sizeof(cursors[0]); index += 1) {
@@ -323,6 +361,7 @@ static void the_lines_between_the_cursors_keep_their_colours(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(enter_works_each_time),
+        TEST_CASE(enter_in_one_long_line_treats_every_cursor_the_same),
         TEST_CASE(a_pair_closes_at_every_cursor),
         TEST_CASE(a_pair_closes_whatever_the_order_of_the_cursors),
         TEST_CASE(a_snippet_goes_in_with_any_room_for_anchors),

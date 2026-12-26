@@ -4,6 +4,14 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Faster**: a macro, `:normal`, `iab<Esc>` or anything else that changes the document twice without a frame between them made
+  all the lines be coloured again, and the screen had no colours meanwhile. Now the colours follow every change, whoever makes
+  it, so an app that changes the document by itself does not have to call `blk_document_colours_run` after each one. They are
+  one of the `BLK_FOLLOWERS_MAX` objects of the document.
+- **Faster**: joining thousands of lines at once in Vim (`ggVGJ`) or moving them one by one (`:g/^/m0`), with folds. After
+  thousands of such edits without a step, only what is folded or made by hand is in the list until the next one.
+- **Faster**: Enter with thousands of cursors in one line of kilobytes. When the rules of the language would read the same
+  line more than 128 times `line_bytes_max`, every new line keeps the indentation of its line.
 - **Breaks the API**: `paint`, `flags` and `lane` of `blk_decoration` have 32
   bits, as the eight of `flags` were all used. Build again; code that writes them stays as it is.
 - **Breaks the API**: `settings` of `blk_editor_options`, `blk_view_options` and `blk_completion_options` is a pointer to them,

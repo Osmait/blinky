@@ -65,10 +65,10 @@ text with more states than the limit would read them all for each line.
 2a the states took at most 0.13 times the text. The lines after `lines_max` are plain.
 
 The app owns them: `blk_document_colours` is made once for each document, with its own allocation, and the editors of
-that document share it (`blk_editor_colours_set`). It
-follows the edits of the document by its version, and an editor makes it follow each of its changes: when it misses one,
-as when an app changes the document twice by itself, it is right again only from the start. It lives longer than the editors that use it, and shorter than its
-document and its languages.
+that document share it (`blk_editor_colours_set`). It is one of the followers of the document, so it sees every change,
+whoever makes it. The states have a hole where the last edit was: the next one moves only the ones between both, so a
+thousand edits without a frame, as the ones of a macro, cost a thousand small moves. It lives longer than the editors
+that use it, and shorter than its document and its languages.
 
 ## Tokens inside a command (D15)
 

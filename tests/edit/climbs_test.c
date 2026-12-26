@@ -114,8 +114,8 @@ static void line_check(world *self, const bk_moves *with, uint32_t line) {
     for (uint32_t column = 0; column <= bytes; column += bytes == 0 ? 1U : bytes) {
         const bk_spot spot = {.line = {line}, .column = column};
         const bk_selection at = {.anchor = spot, .place = spot};
-        const bk_indent_plan one = bk_indent_enter(editor, with, at);
-        const bk_indent_plan other = bk_indent_enter(editor, &without, at);
+        const bk_indent_plan one = bk_indent_enter(editor, with, at, false);
+        const bk_indent_plan other = bk_indent_enter(editor, &without, at, false);
         TEST_CHECK(one.width == other.width);
         TEST_CHECK(one.second == other.second);
         TEST_CHECK(one.bytes == other.bytes);

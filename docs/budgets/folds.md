@@ -116,6 +116,10 @@ pairs. If there are more, the answer says so.
 
 ## Time
 
+An edit that joins or moves lines may look at every range that touches them, and one command of Vim may be thousands of
+edits. So all the edits between two merges look at 262,144 ranges at most, some milliseconds. After that the ones that are
+open and were found go, as the next merge finds them again, and only what is folded or made by hand goes on moving.
+
 A key that does not change how its line starts: a search in the tree and the blanks of one line. Enter: the same, half a
 page moved, and the numbers of the ranges below. The rest are steps of the app. A mark that starts with `^`, as nearly
 all of them, is only looked for at the start of the line.

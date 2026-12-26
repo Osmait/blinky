@@ -265,6 +265,38 @@ static void a_type_that_went_away(void) {
     view_world_close(&self);
 }
 
+static void edit_at(blk_document *document, uint64_t place, const char *text) {
+    const blk_edit edit = {
+        .start = place, .end = place, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+}
+
+// An app or Vim may edit several times before anybody asks for a colour. Only the lines that
+// changed are read again, and nothing on the screen loses its colours meanwhile.
+static void some_edits_without_a_frame(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    static char text[4096];
+    text[0] = '\0';
+    for (uint32_t line = 0; line < 200; line += 1) {
+        test_text_add(text, sizeof(text), "const a = 1;\n");
+    }
+    brackets_world_open(&self, text);
+    TEST_CHECK(blk_document_colours_run(self.colours, 1000) == 1);
+    blk_document *document = self.world.document;
+    edit_at(document, UINT64_C(13) * 100U, "b\nc\n");
+    edit_at(document, 0, "d\n");
+    edit_at(document, UINT64_C(13) * 150U, "e");
+    TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+    blk_document_colours_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_colours_info_get(self.colours, &info) == BLK_OK);
+    TEST_CHECK(info.lines_known <= 1);
+    // The line of each edit, the ones that it added, and the one after them.
+    TEST_CHECK(blk_document_colours_run(self.colours, 10) == 1);
+    brackets_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(lines_get_their_colours),
@@ -275,6 +307,7 @@ int main(void) {
         TEST_CASE(lines_without_room),
         TEST_CASE(a_view_paints_what_gets_room),
         TEST_CASE(a_type_that_went_away),
+        TEST_CASE(some_edits_without_a_frame),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

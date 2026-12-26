@@ -1238,9 +1238,8 @@ blk_result blk_editor_snippet_option(blk_editor *editor, uint32_t index, blk_pie
 
 // The colours of the lines of a document, for the commands that read tokens: the state of Monarch
 // before each line, and up to which line it is right. The editors of that document share it, and it
-// follows what they do. An app that changes the document without an editor calls
-// `blk_document_colours_run` after each change, also with zero lines: when it misses one, every
-// line is coloured again. Without colours, nor tokens of the app, a command reads no tokens.
+// follows every change, whoever makes it. Without colours, nor tokens of the app, a command reads
+// no tokens.
 typedef struct blk_document_colours blk_document_colours;
 
 typedef struct blk_document_colours_options {
@@ -1255,6 +1254,7 @@ typedef struct blk_document_colours_options {
 } blk_document_colours_options;
 
 // **Allocates**, once, 2.3 MiB and 4 bytes for each line. `*colours` lives until it is destroyed.
+// BLK_LIMIT_REACHED if too many objects follow the document: `BLK_FOLLOWERS_MAX`.
 blk_result blk_document_colours_create(
     const blk_document_colours_options *options, blk_document_colours **colours);
 
@@ -1765,11 +1765,11 @@ typedef struct blk_view_options {
 } blk_view_options;
 
 // How many objects follow the changes of one document at most. After them, creating or opening one
-// is BLK_LIMIT_REACHED. These are one each: a view, decorations, given tokens, the brackets, the
-// indentation, the folds, and one more if the folds have a view; the sticky lines, the proposals,
-// the suggestions, the next edit, and what asks for a formatter. A box of find that is open is
-// three, and echoes that are open are two. An editor is none. So sixteen editors with a view each
-// leave room for sixteen more, and there are 32 decorations at most.
+// is BLK_LIMIT_REACHED. These are one each: a view, decorations, given tokens, the colours, the
+// brackets, the indentation, the folds, and one more if the folds have a view; the sticky lines,
+// the proposals, the suggestions, the next edit, and what asks for a formatter. A box of find that
+// is open is three, and echoes that are open are two. An editor is none. So sixteen editors with a
+// view each leave room for sixteen more, and there are 32 decorations at most.
 #define BLK_FOLLOWERS_MAX 32U
 
 // **Allocates**, once. BLK_BUSY if the editor has a view, and BLK_LIMIT_REACHED if too many objects
@@ -2610,7 +2610,9 @@ typedef struct blk_fold {
 
 // They are in order of their first line, and no two have the same one. Each one hides some line.
 // Only while `is_stale` they are as an edit left them: one may have a single line, which hides
-// nothing, start where another one does, or be after one that starts later.
+// nothing, start where another one does, or be after one that starts later. And after thousands of
+// edits that join or move lines without a step, only the ones that a step keeps are there: what is
+// folded, and what a person made.
 blk_result blk_folds_get(const blk_folds *folds, uint32_t at, blk_fold *fold);
 // The number of the first one that starts at a line or after it, or how many there are, to go over
 // the ones of some lines. It is zero if an edit left them out of order.
