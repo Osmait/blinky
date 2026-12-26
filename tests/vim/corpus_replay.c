@@ -349,6 +349,7 @@ static void replay_run(replay_file *file, replay_case *one, replay_report *repor
     world.gives_room = true;
     // What Neovim had before each case, and is not usual here.
     (void)vim_world_command(&world, "set commentstring=//\\ %s");
+    (void)vim_world_command(&world, "set nrformats=bin,octal,hex");
     static char setup[TEXT_BYTES];
     (void)replay_text(&file->setups[strtoul(one->fields[4], NULL, 10)], setup);
     char *rest = setup;

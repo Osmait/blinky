@@ -1,5 +1,6 @@
 // What the module does not have, as the table of `docs/DIVERGENCES.md` says it. Each one is typed,
-// and has to answer what the table says: if one is made, its name has to go from there.
+// and has to answer what the table says: if one is made, its name has to go from there. And the
+// options that start with another value than in Neovim, which the same document has to name.
 #define BLK_UNSTABLE
 #include "blinky_vim.h"
 
@@ -19,14 +20,19 @@
 
 static const char *file_name;
 
-/// The part of the file from the title of the list on. It ends with a zero.
-static const char *missing_section(char *bytes) {
+/// All of the file. It ends with a zero.
+static void missing_read(char *bytes) {
     FILE *file = fopen(file_name, "rb");
     TEST_CHECK(file != NULL);
     const size_t size = fread(bytes, 1, FILE_BYTES_MAX, file);
     TEST_CHECK(size > 0 && size < FILE_BYTES_MAX);
     TEST_CHECK(fclose(file) == 0);
     bytes[size] = 0;
+}
+
+/// The part of the file from the title of the list on.
+static const char *missing_section(char *bytes) {
+    missing_read(bytes);
     const char *section = strstr(bytes, "\n## What is not here\n");
     TEST_CHECK(section != NULL);
     return section;
@@ -119,9 +125,99 @@ static void the_keys_of_the_list_do_something_else(void) {
     }
 }
 
+/// Whether an item of a list, or a row of a table, has this name and says how it is from the start.
+/// The name alone is not enough: it may be there for something else.
+static bool missing_has_default(const char *bytes, const char *quoted) {
+    for (const char *at = strstr(bytes, quoted); at != NULL; at = strstr(at + 1, quoted)) {
+        const char *start = at;
+        while (start > bytes && !(start[0] == '\n' && (start[1] == '-' || start[1] == '|'))) {
+            start -= 1;
+        }
+        const char *end = strchr(at, '\n');
+        while (end != NULL && end[1] == ' ') end = strchr(end + 1, '\n');
+        const char *said = strstr(start, "from the start");
+        if (said != NULL && end != NULL && said < end) return true;
+    }
+    return false;
+}
+
+/// `nvim --clean` 0.13, as `:set all` writes each one here. Not here: `'scroll'`, which is of the
+/// height of the window, and what Neovim does not have.
+static void a_default_that_is_not_the_one_of_neovim_is_in_the_document(void) {
+    static const struct {
+        const char *name;
+        const char *value;
+    } defaults[] = {
+        {"noignorecase", ""},
+        {"nosmartcase", ""},
+        {"  hlsearch", ""},
+        {"  incsearch", ""},
+        {"  wrapscan", ""},
+        {"  magic", ""},
+        {"  timeout", ""},
+        {"  timeoutlen=", "1000"},
+        {"nojoinspaces", ""},
+        {"nostartofline", ""},
+        {"  nrformats=", "bin,hex"},
+        {"  whichwrap=", "b,s"},
+        {"  clipboard=", ""},
+        {"  maxmapdepth=", "1000"},
+        {"  report=", "2"},
+        {"  showcmd", ""},
+        {"noshiftround", ""},
+        {"  smarttab", ""},
+        {"  undolevels=", "1000"},
+        {"notildeop", ""},
+        {"nogdefault", ""},
+        {"  selection=", "inclusive"},
+        {"  history=", "10000"},
+        {"  scrolloff=", "0"},
+        {"nonumber", ""},
+        {"norelativenumber", ""},
+        {"  wrap", ""},
+        {"nolist", ""},
+        {"nocursorline", ""},
+        {"  colorcolumn=", ""},
+        {"  signcolumn=", "auto"},
+        {"  tabstop=", "8"},
+        {"  shiftwidth=", "8"},
+        {"  softtabstop=", "0"},
+        {"noexpandtab", ""},
+        {"  autoindent", ""},
+        {"nosmartindent", ""},
+        {"  iskeyword=", "@,48-57,_,192-255"},
+        {"  filetype=", ""},
+        {"  commentstring=", ""},
+        {"  textwidth=", "0"},
+    };
+    static char bytes[FILE_BYTES_MAX + 1U];
+    char all[4096];
+    vim_world world;
+    missing_read(bytes);
+    vim_world_open(&world, vim_piece(""), 0, (vim_world_size){0});
+    TEST_CHECK(vim_world_command(&world, "set all") == BLK_OK);
+    const blk_vim_state state = vim_world_state(&world);
+    (void)snprintf(all, sizeof(all), "\n%.*s\n", (int)state.message.text_bytes,
+        (const char *)state.message.text);
+    vim_world_close(&world);
+    uint32_t wrong = 0;
+    for (uint32_t index = 0; index < sizeof(defaults) / sizeof(defaults[0]); index += 1) {
+        const char *name = defaults[index].name + 2; // After the blanks, or the `no`.
+        char line[96];
+        char quoted[64];
+        (void)snprintf(line, sizeof(line), "\n%s%s\n", defaults[index].name, defaults[index].value);
+        (void)snprintf(quoted, sizeof(quoted), "`'%.*s'`", (int)strcspn(name, "="), name);
+        if (strstr(all, line) != NULL || missing_has_default(bytes, quoted)) continue;
+        (void)fprintf(stderr, "%s has another value in Neovim, and no line says so\n", quoted);
+        wrong += 1;
+    }
+    TEST_CHECK(wrong == 0);
+}
+
 int main(int argc, char **argv) {
     static const test_case cases[] = {TEST_CASE(what_is_said_to_be_missing_is_missing),
-        TEST_CASE(the_keys_of_the_list_do_something_else)};
+        TEST_CASE(the_keys_of_the_list_do_something_else),
+        TEST_CASE(a_default_that_is_not_the_one_of_neovim_is_in_the_document)};
     TEST_CHECK(argc == 2);
     file_name = argv[1];
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

@@ -139,7 +139,7 @@ static bk_vim_options options_first(void) {
         .has_timeout = true,
         .shows_command = true,
         .timeout_ms = 1000,
-        .numbers = BK_VIM_NUMBER_BIN | BK_VIM_NUMBER_OCTAL | BK_VIM_NUMBER_HEX,
+        .numbers = BK_VIM_NUMBER_BIN | BK_VIM_NUMBER_HEX,
         .wraps = BK_VIM_WRAP_BACKSPACE | BK_VIM_WRAP_SPACE,
         .map_depth_max = 1000,
         .report = 2,

@@ -204,6 +204,8 @@ What nobody has recorded, and is not as Vim either:
   `r`, and `r` with Enter over an area.
 - `'smarttab'` is off from the start, as in Vim. Neovim has it on, but the recorded cases are of one that had it off. With
   `:set sta`, Tab and Backspace go by `'shiftwidth'` in the indentation.
+- `'hlsearch'` and `'incsearch'` are off from the start too, `'history'` is 50 and not 10000, and `'signcolumn'` is empty
+  until somebody sets it: how the signs are drawn is of the app.
 - What is folded is one line for `j`, `k`, `+`, `-` and `_`, for the operators by lines, `V`, `o`, `O` and the puts of
   lines. In what goes by letters it is not: `x` and `dw` in the line of a closed fold take only letters of that line, and
   `w` goes over them. In Vim they take all of the fold, or jump over it, but it opens a fold when the cursor goes to one

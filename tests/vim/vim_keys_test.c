@@ -1462,6 +1462,27 @@ static void a_block_is_found_after_many_blanks(void) {
     }
 }
 
+/// A zero before a number is not octal until `'nrformats'` says so. As Neovim 0.13 with its usual
+/// options.
+static void a_number_with_a_zero_before_is_decimal(void) {
+    static const typed_case cases[] = {
+        {"07", "<C-a>", "08", 1},
+        {"v1.09.07", "$<C-a>", "v1.09.08", 7},
+        {"2026.12.07", "$<C-a>", "2026.12.08", 9},
+        {"010", "<C-x>", "009", 2},
+        {"-07", "<C-a>", "-06", 2},
+        {"08", "<C-x>", "07", 1},
+        {"000", "<C-x>", "-001", 3},
+        {"0x0f", "<C-a>", "0x10", 3},
+        {"0b11", "<C-a>", "0b100", 4},
+        {"07", ":set nf+=octal<CR><C-a>", "010", 2},
+        {"07", ":set nf=octal<CR><C-a>", "010", 2},
+        {"img07.png\nimg07.png\nimg07.png", "VGg<C-a>", "img08.png\nimg09.png\nimg10.png", 0},
+        {"099", "<C-a>", "100", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1503,6 +1524,7 @@ int main(void) {
         TEST_CASE(an_empty_line_fills_its_register), TEST_CASE(a_hash_finds_a_question_mark),
         TEST_CASE(a_shift_by_name_keeps_the_column),
         TEST_CASE(a_substitution_again_leaves_the_last_search),
-        TEST_CASE(a_motion_that_fails_measures_the_column_again)};
+        TEST_CASE(a_motion_that_fails_measures_the_column_again),
+        TEST_CASE(a_number_with_a_zero_before_is_decimal)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
