@@ -64,7 +64,9 @@ static bool question_play(const json *record) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, text, 65536);
     const bk_reader reader = bk_document_reader(document);
-    const bool is_seen = bk_suggestion_agrees(&reader, &edit, (bk_byte){number_of(record, 0, 4)});
+    bk_suggestion_line cursor = bk_suggestion_line_open(
+        &reader, (bk_byte){number_of(record, 0, 4)});
+    const bool is_seen = bk_suggestion_agrees(&reader, &edit, &cursor);
     const bool is_same = is_seen == (number_of(record, 0, 6) == 1U) &&
                          repeat_is(record, &reader, &edit);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);

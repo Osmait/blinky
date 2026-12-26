@@ -32,9 +32,23 @@ bk_suggestion_edit bk_suggestion_trim(const bk_reader *reader, const bk_suggesti
 bool bk_suggestion_repeat(const bk_reader *reader, const bk_suggestion_edit *edit, bk_byte first,
     bk_byte other, bk_suggestion_edit *repeated);
 
+/// The line of a cursor, as far as some suggestion needed it: one for all the ones that are asked
+/// about, while the text is the same. So its indentation is read once.
+typedef struct bk_suggestion_line {
+    bk_byte cursor;
+    uint32_t line;
+    uint32_t start;
+    uint32_t indent; // Where its indentation ends, or BK_INDEX_NONE if nobody asked yet.
+    uint32_t blanks; // Up to here everything is blank, also after the indentation.
+    bool is_known;   // What is there is not blank.
+} bk_suggestion_line;
+
+bk_suggestion_line bk_suggestion_line_open(const bk_reader *reader, bk_byte cursor);
+
 /// `inlineCompletionIsVisible`: what is typed up to the cursor is the start of what is suggested,
 /// and the letters after the cursor are in the rest, in order and in any case.
-bool bk_suggestion_agrees(const bk_reader *reader, const bk_suggestion_edit *edit, bk_byte cursor);
+bool bk_suggestion_agrees(
+    const bk_reader *reader, const bk_suggestion_edit *edit, bk_suggestion_line *line);
 
 typedef struct bk_suggestions_limits {
     uint32_t count;
@@ -96,7 +110,7 @@ bk_suggestion_edit bk_suggestions_edit(const bk_suggestions *self, uint32_t at);
 
 /// Whether one is seen with the cursor there.
 bool bk_suggestions_is_visible(
-    const bk_suggestions *self, const bk_reader *reader, uint32_t at, bk_byte cursor);
+    const bk_suggestions *self, const bk_reader *reader, uint32_t at, bk_suggestion_line *line);
 
 /// `singleTextRemoveCommonPrefix`: an edit without what the text has already at its start, looking
 /// only up to `end`.

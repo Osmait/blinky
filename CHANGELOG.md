@@ -998,6 +998,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   nothing of it is painted. It wrote all of it.
 - **Faster**: `blk_suggestions_set` with many suggestions, or with long ones that end the same: 64 that share 4,000 letters
   took 179 ms, and take 3.
+- **Faster**: `blk_suggestions_state_get` and `blk_suggestions_select` with the cursor after a long indentation read it once,
+  and not once for each suggestion.
 
 ## 0.8: language servers
 

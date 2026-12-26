@@ -206,10 +206,10 @@ static void run_diff(growth_world *world, const growth_row *row) {
 #define SUGGESTIONS_EVERY 125U // For 16 of them, and four times as many.
 #define SUGGESTION_END 1000U
 
-/// `count` suggestions that write another word, before the first `end` letters of the text or in
-/// the place of the main cursor. All of them can be seen.
+/// `count` suggestions that write another word, and `end` letters after it. All of them can be
+/// seen.
 static void suggestions_give(
-    blk_suggestions *suggestions, uint32_t count, uint64_t at, uint32_t end) {
+    blk_suggestions *suggestions, uint32_t count, blk_range replaced, uint32_t end) {
     const uint32_t bytes = SUGGESTION_BYTES + end;
     char *text = malloc((size_t)count * bytes);
     blk_suggestion *list = malloc(count * sizeof(blk_suggestion));
@@ -220,8 +220,8 @@ static void suggestions_give(
         TEST_CHECK(snprintf(word, sizeof(word), "v%07u", index) == (int)SUGGESTION_BYTES);
         memcpy(own, word, SUGGESTION_BYTES);
         memset(&own[SUGGESTION_BYTES], 'a', end);
-        list[index] = (blk_suggestion){.start = at,
-            .end = at + end,
+        list[index] = (blk_suggestion){.start = replaced.start,
+            .end = replaced.end,
             .text = {.text = (const uint8_t *)own, .text_bytes = bytes},
             .id = index};
     }
@@ -253,9 +253,25 @@ static void suggestions_are(blk_suggestions *suggestions, uint32_t count) {
 static void run_suggestions(growth_world *world, const growth_row *row) {
     (void)row;
     blk_suggestions *suggestions = suggestions_open(world, world->size, 0);
-    suggestions_give(suggestions, world->size, 0, 0);
+    suggestions_give(suggestions, world->size, (blk_range){0, 0}, 0);
     suggestions_are(suggestions, world->size);
     blk_suggestions_destroy(suggestions);
+}
+
+/// One look at suggestions that are after the blanks of a line, or with `command` in their place.
+static blk_suggestions *asked;
+
+static void prepare_seen(growth_world *world, const growth_row *row) {
+    const uint32_t count = world->size / SUGGESTIONS_EVERY;
+    asked = suggestions_open(world, count, 0);
+    const uint64_t end = world->size;
+    suggestions_give(asked, count, (blk_range){row->command == 0 ? end : 0, end}, 0);
+}
+
+static void run_seen(growth_world *world, const growth_row *row) {
+    (void)row;
+    suggestions_are(asked, world->size / SUGGESTIONS_EVERY);
+    blk_suggestions_destroy(asked);
 }
 
 /// They write a word before the same letters, and say those too.
@@ -263,7 +279,7 @@ static void run_suggestions_with_an_end(growth_world *world, const growth_row *r
     (void)row;
     const uint32_t count = world->size / SUGGESTIONS_EVERY;
     blk_suggestions *suggestions = suggestions_open(world, count, SUGGESTION_END);
-    suggestions_give(suggestions, count, 0, SUGGESTION_END);
+    suggestions_give(suggestions, count, (blk_range){0, SUGGESTION_END}, SUGGESTION_END);
     suggestions_are(suggestions, count);
     blk_suggestions_destroy(suggestions);
 }
@@ -442,6 +458,10 @@ const growth_row growth_rows[] = {
     // Suggestions.
     RUN("many suggestions", CODE, START, AS_MUCH, HARDLY, suggestions),
     RUN("suggestions with the same end", LETTERS, START, AS_MUCH, HARDLY, suggestions_with_an_end),
+    RUN("suggestions after many blanks", SPACES, END, AS_MUCH, HARDLY, seen,
+        .prepare = prepare_seen),
+    RUN("suggestions over many blanks", SPACES, END, AS_MUCH, HARDLY, seen, .prepare = prepare_seen,
+        .command = 1),
     // Vim.
     RUN("Vim: x", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "x"),
     RUN("Vim: dd", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "dd"),

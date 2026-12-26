@@ -121,16 +121,6 @@ static void wanted_skip_blanks(wanted_letters *self) {
     BK_ASSERT(self->at <= self->text.size);
 }
 
-static void there_skip_blanks(bk_letters *there, uint32_t end) {
-    bk_letters next = *there;
-    uint32_t point = 0;
-    BK_ASSERT(there->place.at <= end);
-    while (next.place.at < end && bk_letters_next(&next, &point) && bk_letter_is_space(point)) {
-        *there = next;
-    }
-    BK_ASSERT(there->place.at <= end);
-}
-
 // `toLowerCase` of one letter, the first one that it becomes.
 static uint32_t lower_of(uint32_t point) {
     uint32_t letters[BK_LETTER_CASE_MAX];
@@ -156,60 +146,106 @@ static bool there_is_inside(bk_letters *there, uint32_t end, wanted_letters *wan
     return true;
 }
 
-// The end of the indentation of a line.
-static uint32_t suggestion_indent(const bk_reader *reader, bk_line_bytes line) {
-    bk_letters letters = bk_letters_open(reader, (bk_byte){line.start});
-    uint32_t end = line.start;
-    uint32_t point = 0;
-    BK_ASSERT(line.start <= line.end);
-    while (end < line.end && bk_letters_next(&letters, &point)) {
-        if (point != ' ' && point != '\t') break;
-        end = letters.place.at;
-    }
-    BK_ASSERT(end <= line.end);
-    return end;
+bk_suggestion_line bk_suggestion_line_open(const bk_reader *reader, bk_byte cursor) {
+    BK_ASSERT(cursor.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);
+    const uint32_t line = bk_reader_place(reader, cursor).of[BK_SUM_BREAKS];
+    const bk_line_bytes bytes = bk_reader_line(reader, (bk_line){line});
+    BK_ASSERT(bytes.start <= cursor.at);
+    return (bk_suggestion_line){.cursor = cursor,
+        .line = line,
+        .start = bytes.start,
+        .indent = BK_INDEX_NONE,
+        .blanks = bytes.start};
 }
 
-bool bk_suggestion_agrees(const bk_reader *reader, const bk_suggestion_edit *edit, bk_byte cursor) {
+static uint32_t line_indent(const bk_reader *reader, bk_suggestion_line *line) {
+    if (line->indent != BK_INDEX_NONE) return line->indent;
+    const uint32_t end = bk_reader_line(reader, (bk_line){line->line}).end;
+    bk_letters letters = bk_letters_open(reader, (bk_byte){line->start});
+    uint32_t point = 0;
+    line->indent = line->start;
+    BK_ASSERT(line->start <= end);
+    while (line->indent < end && bk_letters_next(&letters, &point)) {
+        if (point != ' ' && point != '\t') break;
+        line->indent = letters.place.at;
+    }
+    BK_ASSERT(line->indent <= end);
+    line->blanks = line->indent;
+    return line->indent;
+}
+
+// Goes over the blanks of a place that has only blanks before it in its line.
+static void there_skip_indentation(
+    const bk_reader *reader, bk_suggestion_line *line, bk_letters *there, uint32_t end) {
+    BK_ASSERT(there->place.at <= line->blanks);
+    BK_ASSERT(there->place.at <= end);
+    if (line->blanks < end && !line->is_known) {
+        bk_letters next = bk_letters_open(reader, (bk_byte){line->blanks});
+        uint32_t point = 0;
+        while (line->blanks < end && bk_letters_next(&next, &point) && bk_letter_is_space(point)) {
+            line->blanks = next.place.at;
+        }
+        line->is_known = line->blanks < end;
+    }
+    const uint32_t to = line->blanks < end ? line->blanks : end;
+    if (to > there->place.at) *there = bk_letters_open(reader, (bk_byte){to});
+}
+
+// Both are cut where the cursor is: as many units of UTF-16 from the start. It is no more work than
+// the text that is suggested, however far the cursor is.
+static uint32_t wanted_cut(
+    const bk_reader *reader, wanted_letters wanted, uint32_t start, uint32_t cursor) {
+    bk_letters there = bk_letters_open(reader, (bk_byte){start});
+    uint32_t units = 0; // Of the text, and of what is wanted.
+    uint32_t units_wanted = 0;
+    uint32_t point = 0;
+    bool has_more = true;
+    BK_ASSERT(wanted.at <= wanted.text.size);
+    while (has_more && there.place.at < cursor && bk_letters_next(&there, &point)) {
+        units += units_of(point);
+        while (has_more && units_wanted < units) {
+            has_more = wanted_next(&wanted, &point);
+            if (has_more) units_wanted += units_of(point);
+        }
+    }
+    BK_ASSERT(wanted.at <= wanted.text.size);
+    return wanted.at;
+}
+
+bool bk_suggestion_agrees(
+    const bk_reader *reader, const bk_suggestion_edit *edit, bk_suggestion_line *line) {
+    const uint32_t cursor = line->cursor.at;
     const uint32_t same = bk_ghost_prefix(
         reader, edit->start, edit->end, edit->text.text, edit->text.size);
     const uint32_t start = edit->start.at + same;
-    const uint32_t line = bk_reader_place(reader, (bk_byte){start}).of[BK_SUM_BREAKS];
     BK_ASSERT(start <= edit->end.at);
-    BK_ASSERT(cursor.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);
-    if (bk_reader_place(reader, cursor).of[BK_SUM_BREAKS] != line) return false;
+    BK_ASSERT(cursor <= bk_reader_end(reader).of[BK_SUM_BYTES]);
+    if (bk_reader_place(reader, (bk_byte){start}).of[BK_SUM_BREAKS] != line->line) return false;
     if (start == edit->end.at && same == edit->text.size) return false;
-    // Both are cut where the cursor is: as many units of UTF-16 from the start.
     wanted_letters wanted = {.text = edit->text, .at = same};
-    bk_letters there = bk_letters_open(reader, (bk_byte){start});
-    uint32_t cut = same;
-    uint32_t units = 0;
-    uint32_t point = 0;
-    while (there.place.at < cursor.at && bk_letters_next(&there, &point)) units += units_of(point);
-    for (uint32_t left = units; left > 0 && wanted_next(&wanted, &point);) {
-        left = left > units_of(point) ? left - units_of(point) : 0;
-        cut = wanted.at;
-    }
-    uint32_t middle = cursor.at > start ? cursor.at : start;
+    const uint32_t cut = wanted_cut(reader, wanted, start, cursor);
+    uint32_t middle = cursor > start ? cursor : start;
     if (middle > edit->end.at) middle = edit->end.at;
-    there = bk_letters_open(reader, (bk_byte){start});
-    wanted = (wanted_letters){.text = {.text = edit->text.text, .size = cut}, .at = same};
-    const bool is_indentation = start <=
-                                suggestion_indent(reader, bk_reader_line(reader, (bk_line){line}));
+    bk_letters there = bk_letters_open(reader, (bk_byte){start});
+    wanted.text.size = cut;
+    const bool is_indentation = start <= line_indent(reader, line);
     if (is_indentation) {
-        there_skip_blanks(&there, middle);
+        there_skip_indentation(reader, line, &there, middle);
         wanted_skip_blanks(&wanted);
     }
     const bool has_before = there.place.at < middle;
     const bool has_wanted_before = wanted.at < cut;
     while (there.place.at < middle) {
+        uint32_t point = 0;
         uint32_t letter = 0;
         const bool is_there = bk_letters_next(&there, &point);
         BK_ASSERT(is_there);
         if (!wanted_next(&wanted, &letter) || letter != point) return false;
     }
     wanted = (wanted_letters){.text = edit->text, .at = cut};
-    if (is_indentation && !has_before) there_skip_blanks(&there, edit->end.at);
+    if (is_indentation && !has_before) {
+        there_skip_indentation(reader, line, &there, edit->end.at);
+    }
     if (is_indentation && !has_wanted_before) wanted_skip_blanks(&wanted);
     return there_is_inside(&there, edit->end.at, &wanted);
 }
@@ -304,12 +340,12 @@ bk_suggestion_edit bk_suggestions_edit(const bk_suggestions *self, uint32_t at) 
 }
 
 bool bk_suggestions_is_visible(
-    const bk_suggestions *self, const bk_reader *reader, uint32_t at, bk_byte cursor) {
+    const bk_suggestions *self, const bk_reader *reader, uint32_t at, bk_suggestion_line *line) {
     const bk_suggestion_edit edit = bk_suggestions_edit(self, at);
     BK_ASSERT(edit.end.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);
     BK_ASSERT(edit.start.at <= edit.end.at);
     if (!bk_spot_is_same(bk_spot_at(reader, edit.start.at), self->items[at].first)) return false;
-    return bk_suggestion_agrees(reader, &edit, cursor);
+    return bk_suggestion_agrees(reader, &edit, line);
 }
 
 bk_suggestions_seen bk_suggestions_look(
@@ -317,8 +353,13 @@ bk_suggestions_seen bk_suggestions_look(
     bk_suggestions_seen seen = {.at = BK_INDEX_NONE};
     uint32_t first = BK_INDEX_NONE;
     BK_ASSERT(self->count <= self->limits.count);
+    if (self->count == 0) {
+        self->selected = BK_INDEX_NONE;
+        return seen;
+    }
+    bk_suggestion_line line = bk_suggestion_line_open(reader, cursor);
     for (uint32_t index = 0; index < self->count; index += 1) {
-        if (!bk_suggestions_is_visible(self, reader, index, cursor)) continue;
+        if (!bk_suggestions_is_visible(self, reader, index, &line)) continue;
         if (first == BK_INDEX_NONE) first = index;
         if (self->items[index].id == self->selected) {
             seen.at = index;
@@ -342,8 +383,9 @@ void bk_suggestions_select(
     BK_ASSERT(seen.at < self->count);
     const uint32_t step = is_next ? 1U : seen.count - 1U;
     uint32_t left = (seen.index + step) % seen.count;
+    bk_suggestion_line line = bk_suggestion_line_open(reader, cursor);
     for (uint32_t index = 0; index < self->count; index += 1) {
-        if (!bk_suggestions_is_visible(self, reader, index, cursor)) continue;
+        if (!bk_suggestions_is_visible(self, reader, index, &line)) continue;
         if (left == 0) {
             self->selected = self->items[index].id;
             self->turn += 1;
@@ -360,7 +402,8 @@ static bool suggestion_is_good(
     BK_ASSERT(at < self->count);
     BK_ASSERT(item->start.at <= item->end.at);
     if (cursor.at < item->start.at || cursor.at > item->end.at) return false;
-    if (!bk_suggestions_is_visible(self, reader, at, cursor)) return false;
+    bk_suggestion_line line = bk_suggestion_line_open(reader, cursor);
+    if (!bk_suggestions_is_visible(self, reader, at, &line)) return false;
     const bk_spot length = length_of(reader, item->start, item->end);
     return bk_spot_compare(length, (bk_spot){.line = {item->lines}, .column = item->column}) >= 0;
 }

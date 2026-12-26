@@ -369,7 +369,8 @@ static void letters_after_the_cursor(void) {
             .end = {(uint32_t)strlen(list[index].there)},
             .text = {.text = (const uint8_t *)list[index].wanted,
                 .size = (uint32_t)strlen(list[index].wanted)}};
-        TEST_CHECK(bk_suggestion_agrees(&reader, &edit, (bk_byte){0}) == list[index].agrees);
+        bk_suggestion_line line = bk_suggestion_line_open(&reader, (bk_byte){0});
+        TEST_CHECK(bk_suggestion_agrees(&reader, &edit, &line) == list[index].agrees);
         scene_close();
     }
 }
@@ -586,6 +587,46 @@ static void each_one_once(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// What one of them read of the line of the cursor is the same for the others.
+static void one_look_at_the_line(void) {
+    static const char *const letters[] = {" ", " ", "\t", "a", "\n", "\xC2\xA0"};
+    test_random random = {.state = 491};
+    uint32_t agree = 0;
+    for (uint32_t turn = 0; turn < 300; turn += 1) {
+        char text[32] = "";
+        for (uint32_t left = (test_random_next(&random) >> 8U) % 10U; left > 0; left -= 1) {
+            test_text_add(text, sizeof(text), letters[(test_random_next(&random) >> 8U) % 6U]);
+        }
+        app_memory app = {.allocations = 0};
+        bk_document *document = app_document(&app, text, 65536);
+        const bk_reader reader = bk_document_reader(document);
+        uint32_t places[3];
+        bk_suggestion_line shared = {.line = 0};
+        for (uint32_t index = 0; index < 30; index += 1) {
+            for (uint32_t at = 0; at < 3; at += 1) {
+                places[at] = (test_random_next(&random) >> 8U) % ((uint32_t)strlen(text) + 1U);
+                if (((uint8_t)text[places[at]] & 0xC0U) == 0x80U) places[at] -= 1;
+            }
+            const bool is_ordered = places[0] < places[1];
+            char written[16] = "";
+            for (uint32_t left = (test_random_next(&random) >> 8U) % 5U; left > 0; left -= 1) {
+                test_text_add(
+                    written, sizeof(written), letters[(test_random_next(&random) >> 8U) % 6U]);
+            }
+            const bk_suggestion_edit edit = {.start = {places[is_ordered ? 0 : 1]},
+                .end = {places[is_ordered ? 1 : 0]},
+                .text = {.text = (const uint8_t *)written, .size = (uint32_t)strlen(written)}};
+            if (index == 0) shared = bk_suggestion_line_open(&reader, (bk_byte){places[2]});
+            bk_suggestion_line alone = bk_suggestion_line_open(&reader, shared.cursor);
+            const bool expected = bk_suggestion_agrees(&reader, &edit, &alone);
+            TEST_CHECK(bk_suggestion_agrees(&reader, &edit, &shared) == expected);
+            agree += expected ? 1U : 0U;
+        }
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    }
+    TEST_CHECK(agree > 300);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(typing_agrees),
@@ -604,6 +645,7 @@ int main(void) {
         TEST_CASE(whole_lines),
         TEST_CASE(too_many),
         TEST_CASE(each_one_once),
+        TEST_CASE(one_look_at_the_line),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
