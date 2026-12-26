@@ -224,6 +224,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - On a full disk, saving takes nothing away from a file that no other one can replace, as one with two names, in the example of
   the terminal and in the window. It was cut first, and the end of the old text was in no place. The window does not say then
   that somebody else wrote the file.
+- In Linux, saving in the example of the terminal or in the window keeps the access list of a file and its other attributes.
+  The people in the list could not open it any more, and its group could write it.
 - In Zig, the module `blinky_all` has all the headers together. With more than one of the other modules, the document of
   `blinky` was not the one that `blinky_vim` and `blinky_lsp` take.
 - The terminal example asks before it saves over what another program wrote in the file. It said only "Saved".

@@ -78,7 +78,8 @@ fn write_over(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c
 }
 
 /// Writes a text beside its file, and then puts it in its place: if something fails, the old file
-/// is still there. It keeps the permissions and the owner, and a link still goes to the same file.
+/// is still there. It keeps the permissions, the owner and in Linux the access list, and a link still
+/// goes to the same file.
 /// Where a new file cannot be the same one, it writes over it: one with two names, one of somebody
 /// else, or one whose folder is not for us.
 pub fn write(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c.blk_document_info) !void {
@@ -117,6 +118,9 @@ pub fn write(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c.
     };
     // What the process may not give to a new file is taken out of it when it is made.
     if (permissions != Io.File.Permissions.default_file) try made.file.setPermissions(io, permissions);
+    if (old_file) |from| if (!c.file_attributes_copy(from.handle, made.file.handle)) {
+        return write_over(io, real, text, info);
+    };
     // All of it is in the disk before the name: if the power goes, the name is of the old text or
     // of all the new one.
     try fill(io, made.file, text, info);

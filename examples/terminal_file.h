@@ -13,3 +13,9 @@ bool file_room_take(int file, uint64_t size_bytes);
 /// Ends a file after a text that was written over a longer one, and gives back the room that was
 /// not used. False with `errno`.
 bool file_end_set(int file, uint64_t size_bytes);
+
+/// Gives to `to` what `from` has beside its owner and its permissions: its access list, and what
+/// other programs keep with it. False if something cannot be the same. It goes after `fchmod`,
+/// because with a list the bits of the group mean another thing. Only in Linux: in other systems
+/// it says yes and does nothing, so there a list is lost if the file is replaced.
+bool file_attributes_copy(int from, int to);

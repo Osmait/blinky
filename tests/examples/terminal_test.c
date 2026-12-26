@@ -27,6 +27,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef __linux__
+#include <sys/xattr.h>
+#endif
+
 #define SHOWN_MAX 1048576U
 #define WAIT_MS 20000 // For something that has to come, on a computer that is busy.
 #define QUIET_MS 400  // Without anything new, it is waiting for a key.
@@ -497,6 +501,72 @@ static void a_full_disk_takes_nothing_away(void) {
     TEST_CHECK(WEXITSTATUS(status) == 0);
 }
 
+#ifdef __linux__
+
+// What `setfacl -m u:1234:rw` writes over a file of `rw-r-----`: the bits of the group are then the
+// most that anybody in the list may do.
+static const uint8_t access_list[] = {2, 0, 0, 0, // Its version.
+    1, 0, 6, 0, 0xFF, 0xFF, 0xFF, 0xFF,           // The owner.
+    2, 0, 6, 0, 0xD2, 0x04, 0, 0,                 // The user 1234.
+    4, 0, 4, 0, 0xFF, 0xFF, 0xFF, 0xFF,           // The group.
+    0x10, 0, 6, 0, 0xFF, 0xFF, 0xFF, 0xFF,        // The mask.
+    0x20, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF};       // The others.
+
+static bool has_attribute(const char *name, const void *value, size_t size) {
+    uint8_t found[256];
+    return getxattr(path, name, found, sizeof(found)) == (ssize_t)size &&
+           memcmp(found, value, size) == 0;
+}
+
+static void key_save_quit(void) {
+    keys_give("x\x13");
+    TEST_CHECK(shows("Saved"));
+    TEST_CHECK(write(self.master, "\x11", 1) == 1);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+    TEST_CHECK(file_has("xone"));
+}
+
+static void saving_keeps_the_access_list(void) {
+    terminal_open();
+    TEST_CHECK(chmod(path, 0640) == 0);
+    const char *list = "system.posix_acl_access";
+    if (setxattr(path, list, access_list, sizeof(access_list), 0) != 0 ||
+        setxattr(path, "user.note", "mine", 4, 0) != 0) {
+        TEST_CHECK(errno == ENOTSUP);
+        (void)printf("    not tried: this disk has no access lists\n");
+    }
+    const bool has_lists = has_attribute(list, access_list, sizeof(access_list));
+    const bool has_notes = has_attribute("user.note", "mine", 4);
+    key_save_quit();
+    TEST_CHECK(has_attribute(list, access_list, sizeof(access_list)) == has_lists);
+    TEST_CHECK(has_attribute("user.note", "mine", 4) == has_notes);
+    TEST_CHECK(remove(path) == 0); // The next cases have a file of their own.
+}
+
+// A folder may give a list to its new files, and the one that is saved is not new.
+static void saving_takes_no_access_list_of_the_folder(void) {
+    static char folder[4096];
+    static char file[4096 + 16];
+    const char *before = path;
+    const char *list = "system.posix_acl_default";
+    (void)snprintf(folder, sizeof(folder), "%s.list", path);
+    (void)snprintf(file, sizeof(file), "%s/one.txt", folder);
+    TEST_CHECK(mkdir(folder, 0755) == 0 || errno == EEXIST);
+    TEST_CHECK(removexattr(folder, list) == 0 || errno == ENODATA || errno == ENOTSUP);
+    TEST_CHECK(remove(file) == 0 || errno == ENOENT);
+    path = file;
+    terminal_open();
+    const bool has_lists = setxattr(folder, list, access_list, sizeof(access_list), 0) == 0;
+    TEST_CHECK(has_lists || errno == ENOTSUP);
+    key_save_quit();
+    TEST_CHECK(getxattr(path, "system.posix_acl_access", NULL, 0) < 0);
+    path = before;
+}
+
+#endif
+
 // Escape and `O` come together over a slow network, and the letters after them come later.
 static void vim_takes_an_escape_that_comes_with_a_command(void) {
     has_vim = true;
@@ -623,6 +693,10 @@ int main(int count, char **arguments) {
         TEST_CASE(saving_asks_if_somebody_else_wrote),
         TEST_CASE(vim_asks_if_somebody_else_wrote),
         TEST_CASE(a_full_disk_takes_nothing_away),
+#ifdef __linux__
+        TEST_CASE(saving_keeps_the_access_list),
+        TEST_CASE(saving_takes_no_access_list_of_the_folder),
+#endif
         TEST_CASE(vim_takes_an_escape_that_comes_with_a_command),
         TEST_CASE(vim_shows_its_mode),
         TEST_CASE(a_box_fits_in_any_width),

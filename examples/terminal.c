@@ -2174,6 +2174,17 @@ static bool file_write_over(const app *self, const char *path, const blk_documen
     return file >= 0 && file_fill(self, file, info);
 }
 
+// Gives a new file the owner, the permissions and the rest of what the old one has. False if it
+// cannot be the same for everybody who uses it.
+static bool file_dress(int file, const char *path, const struct stat *old) {
+    const int from = open(path, O_RDONLY);
+    const bool is_same = from >= 0 && fchown(file, old->st_uid, old->st_gid) == 0 &&
+                         fchmod(file, old->st_mode & 07777U) == 0 &&
+                         file_attributes_copy(from, file);
+    if (from >= 0) (void)close(from);
+    return is_same;
+}
+
 // Puts a file with the text in the place of another one, or of none. `path` names no link. That
 // would also take the place of a file that nobody may write, so it asks before.
 static bool file_replace(const app *self, const char *path, const blk_document_info *info) {
@@ -2199,9 +2210,8 @@ static bool file_replace(const app *self, const char *path, const blk_document_i
     }
     const mode_t mask = umask(0);
     (void)umask(mask);
-    const mode_t mode = is_new ? (mode_t)(0666U & ~(unsigned)mask) : old.st_mode & 07777U;
-    const bool is_same = (is_new || fchown(file, old.st_uid, old.st_gid) == 0) &&
-                         fchmod(file, mode) == 0;
+    const bool is_same = is_new ? fchmod(file, (mode_t)(0666U & ~(unsigned)mask)) == 0
+                                : file_dress(file, path, &old);
     if (!is_same) {
         (void)close(file);
         (void)unlink(temporary);

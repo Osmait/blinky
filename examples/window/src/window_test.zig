@@ -803,6 +803,41 @@ test "a full disk takes nothing away, and nobody else is blamed" {
     try std.testing.expectEqual(0, linux.W.EXITSTATUS(ended));
 }
 
+test "a file that is saved keeps what other programs keep with it" {
+    const io = std.testing.io;
+    const linux = std.os.linux;
+    if (@import("builtin").os.tag != .linux) return error.SkipZigTest;
+    var folder = std.testing.tmpDir(.{});
+    defer folder.cleanup();
+    try folder.dir.writeFile(io, .{ .sub_path = "one.txt", .data = "one\n" });
+    var room: [std.Io.Dir.max_path_bytes + 1]u8 = undefined;
+    const at = room[0..try folder.dir.realPath(io, &room)];
+    var path_room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try std.fmt.bufPrintSentinel(&path_room, "{s}/one.txt", .{at}, 0);
+    // The user 1234 may read and write it, and the group only read it.
+    const list = "\x02\x00\x00\x00" ++ "\x01\x00\x06\x00\xff\xff\xff\xff" ++
+        "\x02\x00\x06\x00\xd2\x04\x00\x00" ++ "\x04\x00\x04\x00\xff\xff\xff\xff" ++
+        "\x10\x00\x06\x00\xff\xff\xff\xff" ++ "\x20\x00\x00\x00\xff\xff\xff\xff";
+    const all = [_][2][:0]const u8{ .{ "system.posix_acl_access", list }, .{ "user.note", "mine" } };
+    for (all) |one| {
+        const done = linux.setxattr(path, one[0], one[1].ptr, one[1].len, 0);
+        if (linux.errno(done) == .OPNOTSUPP) return error.SkipZigTest;
+        try std.testing.expectEqual(.SUCCESS, linux.errno(done));
+    }
+    var stage: Stage = undefined;
+    try stage.open(path, "one\n");
+    defer stage.close();
+    try stage.press("delete");
+    try stage.press("ctrl+s");
+    try expect_file(folder.dir, "one.txt", "ne\n");
+    for (all) |one| {
+        var found: [128]u8 = undefined;
+        const size = linux.getxattr(path, one[0], &found, found.len);
+        try std.testing.expectEqual(.SUCCESS, linux.errno(size));
+        try std.testing.expectEqualStrings(one[1], found[0..size]);
+    }
+}
+
 test "a file that is saved is still of its group" {
     const io = std.testing.io;
     const linux = std.os.linux;
