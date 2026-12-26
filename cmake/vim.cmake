@@ -112,6 +112,12 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   set_tests_properties(vim_corpus_codemirror PROPERTIES TIMEOUT 240
     ENVIRONMENT "${sanitizer_environment}")
 
+  # Text objects in texts made by chance, with the answers of Neovim: `oracle/vim-objects.mjs`.
+  add_test(NAME vim_corpus_objects COMMAND vim_corpus_replay
+    "${parity_folder}/recorded/vim-objects.tsv" "${PROJECT_SOURCE_DIR}/tests/vim/known.txt" 0 1)
+  set_tests_properties(vim_corpus_objects PROPERTIES TIMEOUT 60
+    ENVIRONMENT "${sanitizer_environment}")
+
   # The same with a build of the module that waits for room before every command.
   add_library(blinky_vim_waiting STATIC EXCLUDE_FROM_ALL ${vim_sources})
   target_include_directories(blinky_vim_waiting PRIVATE src modules)

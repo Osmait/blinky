@@ -1,0 +1,1959 @@
+setup	
+text	{[]})b c)
+case	bracket	0	0	1	0	-	y2a[	|	n	-	0	1	0	1		=
+case	bracket	0	0	3	0	-	d2ab	|	n	-	0	3	0	3		=
+case	bracket	0	0	3	0	-	da[	|	n	-	0	3	0	3		=
+case	bracket	0	0	0	0	-	cibZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	0	0	2	0	-	ya>	|	n	-	0	2	0	2		=
+text	{[Z]})b c)
+case	bracket	0	0	0	0	-	ci]Z<Esc>	|	n	-	0	2	0	2		1	.v:Z
+text	[<(}{'"')>]()"("	  
+text	[<Z>]()"("	  
+case	bracket	2	0	4	0	-	ci<lt>Z<Esc>	|	n	-	0	2	0	2		3	"v:(}{'"')	-v:(}{'"')	.v:Z
+text	[<(}{'"')>]Z"("	  
+case	bracket	2	0	9	0	-	ca)Z<Esc>	|	n	-	0	11	0	11		4	"v:()	-v:()	.v:Z
+case	bracket	2	1	0	0	-	ci[Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	2	0	7	0	-	y2iB	|	n	-	0	7	0	7		=
+case	bracket	2	0	7	0	-	diB	|	n	-	0	7	0	7		=
+text	[<(Z)>]()"("	  
+case	bracket	2	0	6	0	-	ci)Z<Esc>	|	n	-	0	3	0	3		5	"v:}{'"'	-v:}{'"'	.v:Z
+text	, {(<)>'('	  {")})	  "}
+case	bracket	6	1	6	0	-	di)	|	n	-	1	6	1	6		=
+text	, {Z}
+case	bracket	6	0	1	0	-	ci}Z<Esc>	|	n	-	0	3	0	3		7	"v:(<)>'('\n  {")})\n  "	.v:Z	1v:(<)>'('\n  {")})\n  "
+case	bracket	6	1	4	0	-	ya)	|	n	-	0	8	0	8		=	"v:('\n  {")	0v:('\n  {")
+text	, {(<)>'('	  Z)	  "}
+case	bracket	6	1	4	0	-	caBZ<Esc>	|	n	-	1	2	1	2		8	"v:{")}	-v:{")}	.v:Z
+text	, {(<)>'Z})	  "}
+case	bracket	6	1	3	0	-	cabZ<Esc>	|	n	-	0	8	0	8		9	"v:('\n  {")	.v:Z	1v:('\n  {")
+case	bracket	6	2	2	0	-	ci[Z<Esc>	|	n	-	2	2	2	2		=
+text	<, ((b c'"'	)[]("\\""))"a b"){>, '('
+case	bracket	10	1	0	0	-	y2a(	|	n	-	0	3	0	3		=	"v:((b c'"'\n)[]("\\""))	0v:((b c'"'\n)[]("\\""))
+text	<, (Z)"a b"){>, '('
+case	bracket	10	0	7	0	-	c2ibZ<Esc>	|	n	-	0	4	0	4		11	"v:(b c'"'\n)[]("\\"")	.v:Z	1v:(b c'"'\n)[]("\\"")
+text	<, ((Z	)[]("\\""))"a b"){>, '('
+case	bracket	10	0	5	0	-	ci(Z<Esc>	|	n	-	0	5	0	5		12	"v:b c'"'	-v:b c'"'	.v:Z
+case	bracket	10	0	3	0	-	ca{Z<Esc>	|	n	-	0	3	0	3		=
+text	<, ((b c'"'	)("\\""))"a b"){>, '('
+case	bracket	10	1	1	0	-	da[	|	n	-	1	1	1	1		13	"v:[]	-v:[]
+case	bracket	10	1	10	0	-	ya<lt>	|	n	-	0	0	0	0		=	"v:<, ((b c'"'\n)[]("\\""))"a b"){>	0v:<, ((b c'"'\n)[]("\\""))"a b"){>
+text	[("("(, "\\"")(, {)é)'"']}<{"("{"}< (>}<a>>b c
+case	bracket	14	0	28	0	-	y2a}	|	n	-	0	28	0	28		=
+text	[]}<{"("{"}< (>}<a>>b c
+case	bracket	14	0	3	0	-	di]	|	n	-	0	1	0	1		15	"v:("("(, "\\"")(, {)é)'"'	-v:("("(, "\\"")(, {)é)'"'
+text	[("("(, "\\"")(, {)é)'"']}b c
+case	bracket	14	0	2	0	-	da>	|	n	-	0	26	0	26		16	"v:<{"("{"}< (>}<a>>	-v:<{"("{"}< (>}<a>>
+case	bracket	14	0	43	0	-	ca>Z<Esc>	|	n	-	0	43	0	43		=
+case	bracket	14	0	7	0	-	yi(	|	n	-	0	6	0	6		=	"v:, "\\""	0v:, "\\""
+case	bracket	14	0	33	0	-	d2a(	|	n	-	0	33	0	33		=
+text	}{
+case	bracket	17	0	0	0	-	y2a[	|	n	-	0	0	0	0		=
+case	bracket	17	0	0	0	-	daB	|	n	-	0	0	0	0		=
+case	bracket	17	0	1	0	-	y2ab	|	n	-	0	1	0	1		=
+case	bracket	17	0	1	0	-	da{	|	n	-	0	1	0	1		=
+case	bracket	17	0	0	0	-	yib	|	n	-	0	0	0	0		=
+case	bracket	17	0	1	0	-	d2a(	|	n	-	0	1	0	1		=
+text	'"'["\\""]
+case	bracket	18	0	8	0	-	ci<lt>Z<Esc>	|	n	-	0	8	0	8		=
+case	bracket	18	0	5	0	-	da)	|	n	-	0	5	0	5		=
+case	bracket	18	0	7	0	-	yi]	|	n	-	0	4	0	4		=	"v:"\\""	0v:"\\""
+case	bracket	18	0	1	0	-	ya[	|	n	-	0	3	0	3		=	"v:["\\""]	0v:["\\""]
+case	bracket	18	0	5	0	-	d2a(	|	n	-	0	5	0	5		=
+text	'"'Z
+case	bracket	18	0	7	0	-	ca[Z<Esc>	|	n	-	0	3	0	3		19	"v:["\\""]	-v:["\\""]	.v:Z
+text	)b c{ }(<["(""a b"]a{'"''('	}}><>{	)
+case	bracket	20	2	0	0	-	yib	|	n	-	0	26	0	26		=	"v:'\n}}><>{	0v:'\n}}><>{
+case	bracket	20	1	4	0	-	ya{	|	n	-	1	4	1	4		=
+text	)b c{ }(<>{	)
+case	bracket	20	0	0	0	-	da>	|	n	-	0	8	0	8		21	"v:<["(""a b"]a{'"''('\n}}>	1v:<["(""a b"]a{'"''('\n}}>
+text	)b c{ }(<["(	)
+case	bracket	20	1	4	0	-	d2i(	|	n	-	0	11	0	11		22	"v:""a b"]a{'"''('\n}}><>{	1v:""a b"]a{'"''('\n}}><>{
+case	bracket	20	2	0	0	-	yi)	|	n	-	0	26	0	26		=	"v:'\n}}><>{	0v:'\n}}><>{
+case	bracket	20	2	0	0	-	y2a[	|	n	-	2	0	2	0		=
+text	, []	  , 
+case	bracket	23	0	0	0	-	yi)	|	n	-	0	0	0	0		=
+case	bracket	23	1	0	0	-	y2a]	|	n	-	1	0	1	0		=
+case	bracket	23	0	2	0	-	ya<lt>	|	n	-	0	2	0	2		=
+case	bracket	23	0	2	0	-	yi}	|	n	-	0	2	0	2		=
+case	bracket	23	0	1	0	-	ca{Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	23	0	3	0	-	dib	|	n	-	0	3	0	3		=
+text	[)b c({ }}"\\"")]
+case	bracket	24	0	12	0	-	di<lt>	|	n	-	0	12	0	12		=
+case	bracket	24	0	7	0	-	di>	|	n	-	0	7	0	7		=
+text	[)b c(Z)]
+case	bracket	24	0	11	0	-	ci)Z<Esc>	|	n	-	0	6	0	6		25	"v:{ }}"\\""	-v:{ }}"\\""	.v:Z
+case	bracket	24	0	5	0	-	c2i<lt>Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	24	0	13	0	-	ya[	|	n	-	0	0	0	0		=	"v:[)b c({ }}"\\"")]	0v:[)b c({ }}"\\"")]
+case	bracket	24	0	11	0	-	cibZ<Esc>	|	n	-	0	6	0	6		25	"v:{ }}"\\""	-v:{ }}"\\""	.v:Z
+text	<[<"(""""\\""><{'('(b c>]{[{'"'{	  }]><"("{}"[("("é)'"')"]>\\(
+text	<[]{[{'"'{	  }]><"("{}"[("("é)'"')"]>\\(
+case	bracket	26	0	1	0	-	di]	|	n	-	0	2	0	2		27	"v:<"(""""\\""><{'('(b c>	-v:<"(""""\\""><{'('(b c>
+text	<[<"(""""\\""><{'('(b c>]{[{'"'{	  }]><"()"]>\\(
+case	bracket	26	1	25	0	-	dib	|	n	-	1	8	1	8		28	"v:"{}"[("("é)'"'	-v:"{}"[("("é)'"'
+case	bracket	26	1	1	0	-	ya>	|	n	-	0	0	0	0		=	"v:<[<"(""""\\""><{'('(b c>]{[{'"'{\n  }]>	0v:<[<"(""""\\""><{'('(b c>]{[{'"'{\n  }]>
+case	bracket	26	1	24	0	-	di]	|	n	-	1	24	1	24		=
+case	bracket	26	0	14	0	-	ci(Z<Esc>	|	n	-	0	14	0	14		=
+case	bracket	26	1	13	0	-	d2aB	|	n	-	1	13	1	13		=
+text	[{"\\""["\\""]b c'"'}"{]{([]["a b"{"(""]"}"{)"b c}\\(
+case	bracket	29	0	19	0	-	da(	|	n	-	0	19	0	19		=
+case	bracket	29	0	31	0	-	da(	|	n	-	0	31	0	31		=
+text	[{"\\""[]b c'"'}"{]{([]["a b"{"(""]"}"{)"b c}\\(
+case	bracket	29	0	6	0	-	di[	|	n	-	0	7	0	7		30	"v:"\\""	-v:"\\""
+case	bracket	29	0	14	0	-	y2i)	|	n	-	0	35	0	35		=	"v:""]"}"{	0v:""]"}"{
+case	bracket	29	0	18	0	-	y2aB	|	n	-	0	18	0	18		=
+case	bracket	29	0	25	0	-	yi<lt>	|	n	-	0	25	0	25		=
+text	<>
+case	bracket	31	0	1	0	-	di>	|	n	-	0	1	0	1		=
+case	bracket	31	0	1	0	-	ca{Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	31	0	1	0	-	da{	|	n	-	0	1	0	1		=
+text	Z
+case	bracket	31	0	1	0	-	ca<lt>Z<Esc>	|	n	-	0	0	0	0		32	"v:<>	-v:<>	.v:Z
+case	bracket	31	0	1	0	-	di<lt>	|	n	-	0	1	0	1		=
+case	bracket	31	0	1	0	-	ci]Z<Esc>	|	n	-	0	1	0	1		=
+text	{a"}"(< "("'('é>b c<'('>)})
+case	bracket	33	0	23	0	-	y2a)	|	n	-	0	12	0	12		=	"v:('é>b c<'('>)	0v:('é>b c<'('>)
+text	{a"}"(< "("'(Z)})
+case	bracket	33	0	17	0	-	cibZ<Esc>	|	n	-	0	13	0	13		34	"v:'é>b c<'('>	-v:'é>b c<'('>	.v:Z
+case	bracket	33	0	22	0	-	d2iB	|	n	-	0	22	0	22		=
+case	bracket	33	0	27	0	-	ci[Z<Esc>	|	n	-	0	27	0	27		=
+case	bracket	33	0	3	0	-	yi)	|	n	-	0	6	0	6		=	"v:< "("'('é>b c<'('>	0v:< "("'('é>b c<'('>
+case	bracket	33	0	7	0	-	d2aB	|	n	-	0	7	0	7		=
+text	'"''"'<{((){"a b""{\\(}[]}>a
+text	'"''"'<{((){"a b""{\\(}}>a
+case	bracket	35	0	6	0	-	da]	|	n	-	0	22	0	22		36	"v:[]	-v:[]
+case	bracket	35	0	1	0	-	y2iB	|	n	-	0	12	0	12		=	"v:"a b""{\\(}[]	0v:"a b""{\\(}[]
+case	bracket	35	0	26	0	-	cabZ<Esc>	|	n	-	0	26	0	26		=
+text	'"''"'<{(()Z>a
+case	bracket	35	0	17	0	-	caBZ<Esc>	|	n	-	0	11	0	11		37	"v:{"a b""{\\(}[]}	-v:{"a b""{\\(}[]}	.v:Z
+case	bracket	35	0	5	0	-	ca)Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	35	0	15	0	-	y2i<lt>	|	n	-	0	15	0	15		=
+text	[{}a)]<'('()>
+case	bracket	38	0	5	0	-	yi}	|	n	-	0	5	0	5		=
+case	bracket	38	0	10	0	-	yiB	|	n	-	0	10	0	10		=
+text	Z<'('()>
+case	bracket	38	0	3	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		39	"v:[{}a)]	-v:[{}a)]	.v:Z
+case	bracket	38	0	0	0	-	di(	|	n	-	0	11	0	11		=
+case	bracket	38	0	2	0	-	ya>	|	n	-	0	6	0	6		=	"v:<'('()>	0v:<'('()>
+case	bracket	38	0	0	0	-	d2a]	|	n	-	0	0	0	0		=
+text	( {})
+case	bracket	40	0	0	0	-	d2ib	|	n	-	0	0	0	0		=
+case	bracket	40	0	4	0	-	d2a>	|	n	-	0	4	0	4		=
+case	bracket	40	0	0	0	-	ya[	|	n	-	0	0	0	0		=
+case	bracket	40	0	4	0	-	ya<lt>	|	n	-	0	4	0	4		=
+case	bracket	40	0	1	0	-	ca>Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	40	0	1	0	-	da]	|	n	-	0	1	0	1		=
+text	a}
+case	bracket	41	0	0	0	-	ciBZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	41	0	1	0	-	d2i)	|	n	-	0	1	0	1		=
+case	bracket	41	0	1	0	-	ca>Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	41	0	0	0	-	y2a}	|	n	-	0	0	0	0		=
+case	bracket	41	0	1	0	-	yi(	|	n	-	0	1	0	1		=
+case	bracket	41	0	0	0	-	da)	|	n	-	0	0	0	0		=
+text	<é>['('<()"(")>]
+case	bracket	42	0	12	0	-	yi(	|	n	-	0	12	0	12		=
+text	<é>Z
+case	bracket	42	0	3	0	-	ca]Z<Esc>	|	n	-	0	4	0	4		43	"v:['('<()"(")>]	-v:['('<()"(")>]	.v:Z
+text	<é>['(Z)>]
+case	bracket	42	0	15	0	-	cibZ<Esc>	|	n	-	0	7	0	7		44	"v:'<()"("	-v:'<()"("	.v:Z
+case	bracket	42	0	8	0	-	ya}	|	n	-	0	8	0	8		=
+case	bracket	42	0	3	0	-	yib	|	n	-	0	7	0	7		=	"v:'<()"("	0v:'<()"("
+case	bracket	42	0	16	0	-	ya)	|	n	-	0	6	0	6		=	"v:('<()"(")	0v:('<()"(")
+text	((
+case	bracket	45	0	0	0	-	ci(Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	45	0	0	0	-	ya[	|	n	-	0	0	0	0		=
+case	bracket	45	0	1	0	-	ci(Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	45	0	1	0	-	y2ib	|	n	-	0	1	0	1		=
+case	bracket	45	0	1	0	-	da}	|	n	-	0	1	0	1		=
+case	bracket	45	0	1	0	-	yi{	|	n	-	0	1	0	1		=
+text	\\([[["é"}")] [	"("\\("a b"]()]<{	}}b ca><[)"a b"b c][a{]"\\""><>]({"}
+case	bracket	46	1	4	0	-	yi{	|	n	-	2	0	2	0		=
+case	bracket	46	1	6	0	-	yi>	|	n	-	1	15	1	15		=	"v:{\n}}b ca	0v:{\n}}b ca
+text	\\([[["é"}")] [	"()"a b"b c][a{]"\\""><>]({"}
+case	bracket	46	0	11	0	-	di(	|	n	-	1	2	1	2		47	"v:"\\("a b"]()]<{\n}}b ca><[	1v:"\\("a b"]()]<{\n}}b ca><[
+case	bracket	46	0	0	0	-	yi)	|	n	-	1	12	1	12		=
+text	\\([[["é"}")] [	"Z"a b"b c][a{]"\\""><>]({"}
+case	bracket	46	0	14	0	-	ca(Z<Esc>	|	n	-	1	1	1	1		48	"v:("\\("a b"]()]<{\n}}b ca><[)	.v:Z	1v:("\\("a b"]()]<{\n}}b ca><[)
+case	bracket	46	0	11	0	-	ca(Z<Esc>	|	n	-	1	1	1	1		48	"v:("\\("a b"]()]<{\n}}b ca><[)	.v:Z	1v:("\\("a b"]()]<{\n}}b ca><[)
+text	"}"
+case	bracket	49	0	2	0	-	c2a]Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	49	0	1	0	-	di)	|	n	-	0	1	0	1		=
+case	bracket	49	0	0	0	-	da>	|	n	-	0	0	0	0		=
+case	bracket	49	0	1	0	-	yiB	|	n	-	0	1	0	1		=
+case	bracket	49	0	2	0	-	y2a}	|	n	-	0	2	0	2		=
+case	bracket	49	0	0	0	-	ca]Z<Esc>	|	n	-	0	0	0	0		=
+text	)({{,  "("}"("("a b"a"\\"")["}" ]}{[\\( ]b c{\\(())}}{}<>){	  }
+case	bracket	50	0	27	0	-	y2a(	|	n	-	0	27	0	27		=
+text	)({{,  "("}"("("a b"a"\\"")["}" ]}{[\\( ]b c}{}<>){	  }
+case	bracket	50	0	45	0	-	daB	|	n	-	0	42	0	42		51	"v:{\\(())}	-v:{\\(())}
+case	bracket	50	1	1	0	-	ca<lt>Z<Esc>	|	n	-	1	1	1	1		=
+case	bracket	50	0	10	0	-	y2i(	|	n	-	0	2	0	2		=	"v:{{,  "("}"("("a b"a"\\"")["}" ]}{[\\( ]b c{\\(()	0v:{{,  "("}"("("a b"a"\\"")["}" ]}{[\\( ]b c{\\(()
+case	bracket	50	1	1	0	-	ya]	|	n	-	1	1	1	1		=
+case	bracket	50	1	1	0	-	yi]	|	n	-	1	1	1	1		=
+text	{"}"[<"\\""é>](	 )<, a>}
+case	bracket	52	0	8	0	-	diB	|	n	-	0	8	0	8		=
+case	bracket	52	1	6	0	-	da[	|	n	-	1	6	1	6		=
+case	bracket	52	0	8	0	-	yaB	|	n	-	0	8	0	8		=
+case	bracket	52	0	9	0	-	daB	|	n	-	0	9	0	9		=
+case	bracket	52	0	14	0	-	ca{Z<Esc>	|	n	-	0	14	0	14		=
+case	bracket	52	0	13	0	-	y2i[	|	n	-	0	13	0	13		=
+text	 <>é(
+case	bracket	53	0	0	0	-	y2a(	|	n	-	0	0	0	0		=
+case	bracket	53	0	0	0	-	da(	|	n	-	0	0	0	0		=
+case	bracket	53	0	0	0	-	yi>	|	n	-	0	2	0	2		=
+case	bracket	53	0	2	0	-	da{	|	n	-	0	2	0	2		=
+case	bracket	53	0	2	0	-	d2a}	|	n	-	0	2	0	2		=
+case	bracket	53	0	2	0	-	ya)	|	n	-	0	2	0	2		=
+text	{(<"}">(, ))"(é}[)]
+case	bracket	54	0	10	0	-	ci}Z<Esc>	|	n	-	0	10	0	10		=
+case	bracket	54	0	11	0	-	di}	|	n	-	0	11	0	11		=
+case	bracket	54	0	12	0	-	d2ib	|	n	-	0	12	0	12		=
+case	bracket	54	0	1	0	-	yab	|	n	-	0	1	0	1		=	"v:(<"}">(, ))	0v:(<"}">(, ))
+case	bracket	54	0	19	0	-	c2a[Z<Esc>	|	n	-	0	19	0	19		=
+case	bracket	54	0	13	0	-	c2i[Z<Esc>	|	n	-	0	13	0	13		=
+text	{"}<"("<>>{("\\""[]'(')b c}
+case	bracket	55	0	15	0	-	di]	|	n	-	0	17	0	17		=
+case	bracket	55	0	9	0	-	di]	|	n	-	0	17	0	17		=
+text	{"}{("\\""[]'(')b c}
+case	bracket	55	0	2	0	-	da>	|	n	-	0	3	0	3		56	"v:<"("<>>	-v:<"("<>>
+case	bracket	55	0	22	0	-	ya<lt>	|	n	-	0	22	0	22		=
+case	bracket	55	0	11	0	-	di<lt>	|	n	-	0	11	0	11		=
+text	{"}<"("<>>{("\\""'(')b c}
+case	bracket	55	0	1	0	-	da[	|	n	-	0	16	0	16		57	"v:[]	-v:[]
+text	(é
+case	bracket	58	0	1	0	-	diB	|	n	-	0	1	0	1		=
+case	bracket	58	0	1	0	-	ca)Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	58	0	0	0	-	d2a(	|	n	-	0	0	0	0		=
+case	bracket	58	0	0	0	-	c2i<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	58	0	1	0	-	y2a(	|	n	-	0	1	0	1		=
+case	bracket	58	0	1	0	-	ci{Z<Esc>	|	n	-	0	1	0	1		=
+text	(a
+case	bracket	59	0	0	0	-	y2ib	|	n	-	0	0	0	0		=
+case	bracket	59	0	0	0	-	d2ib	|	n	-	0	0	0	0		=
+case	bracket	59	0	1	0	-	da]	|	n	-	0	1	0	1		=
+case	bracket	59	0	1	0	-	ci)Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	59	0	1	0	-	yi]	|	n	-	0	1	0	1		=
+case	bracket	59	0	1	0	-	daB	|	n	-	0	1	0	1		=
+text	{}é["("{}][ <>"a b"b c]
+case	bracket	60	0	11	0	-	y2a)	|	n	-	0	11	0	11		=
+case	bracket	60	0	1	0	-	yi<lt>	|	n	-	0	14	0	14		=
+text	{}éZ[ <>"a b"b c]
+case	bracket	60	0	4	0	-	ca]Z<Esc>	|	n	-	0	4	0	4		61	"v:["("{}]	-v:["("{}]	.v:Z
+text	{}é["("{}][ "a b"b c]
+case	bracket	60	0	13	0	-	da<lt>	|	n	-	0	13	0	13		62	"v:<>	-v:<>
+text	{}é["("Z][ <>"a b"b c]
+case	bracket	60	0	7	0	-	caBZ<Esc>	|	n	-	0	8	0	8		63	"v:{}	-v:{}	.v:Z
+case	bracket	60	0	21	0	-	y2i{	|	n	-	0	21	0	21		=
+text	()b c
+case	bracket	64	0	2	0	-	c2i]Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	64	0	1	0	-	di>	|	n	-	0	1	0	1		=
+case	bracket	64	0	2	0	-	da[	|	n	-	0	2	0	2		=
+case	bracket	64	0	4	0	-	ca<lt>Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	64	0	4	0	-	c2aBZ<Esc>	|	n	-	0	4	0	4		=
+case	bracket	64	0	3	0	-	ya}	|	n	-	0	3	0	3		=
+text	((	  )
+case	bracket	65	0	0	0	-	ci]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	65	0	0	0	-	di>	|	n	-	0	0	0	0		=
+case	bracket	65	1	1	0	-	c2i<lt>Z<Esc>	|	n	-	1	1	1	1		=
+case	bracket	65	1	2	0	-	da[	|	n	-	1	2	1	2		=
+case	bracket	65	0	0	0	-	y2i(	|	n	-	0	0	0	0		=
+case	bracket	65	0	1	0	-	yiB	|	n	-	0	1	0	1		=
+text	[[("}"]b c("}"< \\(><}" {>)][{{'"'}{a}é}, , ]'('
+text	[[("}"]b c][{{'"'}{a}é}, , ]'('
+case	bracket	66	0	15	0	-	da(	|	n	-	0	10	0	10		67	"v:("}"< \\(><}" {>)	-v:("}"< \\(><}" {>)
+case	bracket	66	0	22	0	-	ca{Z<Esc>	|	n	-	0	22	0	22		=
+case	bracket	66	0	43	0	-	d2aB	|	n	-	0	43	0	43		=
+case	bracket	66	0	2	0	-	yi<lt>	|	n	-	0	15	0	15		=	"v: \\(	0v: \\(
+text	[[("}"]b c("}"< \\(><}" {>)][Z, , ]'('
+case	bracket	66	0	31	0	-	c2a{Z<Esc>	|	n	-	0	28	0	28		68	"v:{{'"'}{a}é}	-v:{{'"'}{a}é}	.v:Z
+case	bracket	66	0	34	0	-	ci)Z<Esc>	|	n	-	0	34	0	34		=
+text	[(<}é, >}, )()]"("
+text	[()()]"("
+case	bracket	69	0	6	0	-	di)	|	n	-	0	2	0	2		70	"v:<}é, >}, 	-v:<}é, >}, 
+text	Z"("
+case	bracket	69	0	8	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		71	"v:[(<}é, >}, )()]	-v:[(<}é, >}, )()]	.v:Z
+case	bracket	69	0	18	0	-	ca<lt>Z<Esc>	|	n	-	0	18	0	18		=
+case	bracket	69	0	2	0	-	ciBZ<Esc>	|	n	-	0	2	0	2		=
+case	bracket	69	0	17	0	-	di>	|	n	-	0	17	0	17		=
+case	bracket	69	0	15	0	-	diB	|	n	-	0	15	0	15		=
+text	<{[]}})><>
+case	bracket	72	0	5	0	-	di{	|	n	-	0	5	0	5		=
+case	bracket	72	0	7	0	-	di)	|	n	-	0	7	0	7		=
+text	<Z})><>
+case	bracket	72	0	0	0	-	ca}Z<Esc>	|	n	-	0	1	0	1		73	"v:{[]}	-v:{[]}	.v:Z
+case	bracket	72	0	5	0	-	yi<lt>	|	n	-	0	1	0	1		=	"v:{[]}})	0v:{[]}})
+case	bracket	72	0	4	0	-	di[	|	n	-	0	4	0	4		=
+case	bracket	72	0	3	0	-	y2ab	|	n	-	0	3	0	3		=
+text	'('\\(
+case	bracket	74	0	3	0	-	ciBZ<Esc>	|	n	-	0	3	0	3		=
+case	bracket	74	0	0	0	-	ca>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	74	0	0	0	-	ca{Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	74	0	4	0	-	dib	|	n	-	0	4	0	4		=
+case	bracket	74	0	3	0	-	c2i<lt>Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	74	0	2	0	-	d2i[	|	n	-	0	2	0	2		=
+text	 '"'<"a b"[["\\"" ]][	  ]>
+case	bracket	75	0	19	0	-	yi}	|	n	-	0	19	0	19		=
+case	bracket	75	0	16	0	-	yi<lt>	|	n	-	0	5	0	5		=	"v:"a b"[["\\"" ]][\n  ]	0v:"a b"[["\\"" ]][\n  ]
+text	 '"'<Z>
+case	bracket	75	1	0	0	-	ci>Z<Esc>	|	n	-	0	5	0	5		76	"v:"a b"[["\\"" ]][\n  ]	.v:Z	1v:"a b"[["\\"" ]][\n  ]
+case	bracket	75	0	3	0	-	ya)	|	n	-	0	3	0	3		=
+case	bracket	75	0	18	0	-	ca(Z<Esc>	|	n	-	0	18	0	18		=
+case	bracket	75	0	15	0	-	c2i>Z<Esc>	|	n	-	0	15	0	15		=
+text	<["}", )]([}][\\( ]'('<>) >
+text	<["}", )]([}][\\( ]'(Z) >
+case	bracket	77	0	5	0	-	ci(Z<Esc>	|	n	-	0	20	0	20		78	"v:'<>	-v:'<>	.v:Z
+text	
+case	bracket	77	0	3	0	-	da<lt>	|	n	-	0	0	0	0		79	"v:<["}", )]([}][\\( ]'('<>) >	-v:<["}", )]([}][\\( ]'('<>) >
+case	bracket	77	0	18	0	-	y2i[	|	n	-	0	18	0	18		=
+case	bracket	77	0	24	0	-	ca[Z<Esc>	|	n	-	0	24	0	24		=
+case	bracket	77	0	14	0	-	y2a}	|	n	-	0	14	0	14		=
+case	bracket	77	0	12	0	-	ya)	|	n	-	0	9	0	9		=	"v:([}][\\( ]'('<>)	0v:([}][\\( ]'('<>)
+text		[<{b ca}[a"("]>""}"]
+text		
+case	bracket	80	1	18	0	-	da]	|	n	-	1	0	1	0		81	"v:[<{b ca}[a"("]>""}"]	-v:[<{b ca}[a"("]>""}"]
+case	bracket	80	1	14	0	-	dab	|	n	-	1	14	1	14		=
+case	bracket	80	1	10	0	-	ca(Z<Esc>	|	n	-	1	10	1	10		=
+case	bracket	80	0	0	0	-	cibZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	80	0	0	0	-	ca(Z<Esc>	|	n	-	0	0	0	0		=
+text		[""}"]
+case	bracket	80	0	0	0	-	da>	|	n	-	1	1	1	1		82	"v:<{b ca}[a"("]>	-v:<{b ca}[a"("]>
+text	({"}"}	  )"a b"
+case	bracket	83	1	6	0	-	c2i}Z<Esc>	|	n	-	1	6	1	6		=
+case	bracket	83	1	2	0	-	di>	|	n	-	1	2	1	2		=
+case	bracket	83	0	3	0	-	ca<lt>Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	83	1	2	0	-	d2i)	|	n	-	1	2	1	2		=
+case	bracket	83	0	4	0	-	di{	|	n	-	0	4	0	4		=
+case	bracket	83	0	5	0	-	ci[Z<Esc>	|	n	-	0	5	0	5		=
+text	'"'
+case	bracket	84	0	1	0	-	y2aB	|	n	-	0	1	0	1		=
+case	bracket	84	0	2	0	-	ya}	|	n	-	0	2	0	2		=
+case	bracket	84	0	2	0	-	ya(	|	n	-	0	2	0	2		=
+case	bracket	84	0	1	0	-	d2i[	|	n	-	0	1	0	1		=
+case	bracket	84	0	0	0	-	c2i[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	84	0	1	0	-	c2i}Z<Esc>	|	n	-	0	1	0	1		=
+text	, 
+case	bracket	85	0	1	0	-	ca>Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	85	0	1	0	-	d2i>	|	n	-	0	1	0	1		=
+case	bracket	85	0	0	0	-	y2a<lt>	|	n	-	0	0	0	0		=
+case	bracket	85	0	0	0	-	ya{	|	n	-	0	0	0	0		=
+case	bracket	85	0	0	0	-	ca]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	85	0	0	0	-	ci[Z<Esc>	|	n	-	0	0	0	0		=
+text	(}
+case	bracket	86	0	0	0	-	y2a[	|	n	-	0	0	0	0		=
+case	bracket	86	0	0	0	-	ya{	|	n	-	0	0	0	0		=
+case	bracket	86	0	0	0	-	ci{Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	86	0	0	0	-	d2a}	|	n	-	0	0	0	0		=
+case	bracket	86	0	1	0	-	ya>	|	n	-	0	1	0	1		=
+case	bracket	86	0	0	0	-	ci}Z<Esc>	|	n	-	0	0	0	0		=
+text	<\\(	"}"><<[{, "a b""]>><b c	b c>{
+case	bracket	87	1	19	0	-	d2a<lt>	|	n	-	1	19	1	19		=
+case	bracket	87	1	22	0	-	y2ab	|	n	-	1	22	1	22		=
+text	<<[{, "a b""]>><b c	b c>{
+case	bracket	87	0	2	0	-	da<lt>	|	n	-	0	0	0	0		88	"v:<\\(\n"}">	1v:<\\(\n"}">
+case	bracket	87	0	2	0	-	ca{Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	87	2	2	0	-	yi<lt>	|	n	-	1	20	1	20		=	"v:b c\nb c	0v:b c\nb c
+case	bracket	87	1	20	0	-	caBZ<Esc>	|	n	-	1	20	1	20		=
+text	"a b"
+case	bracket	89	0	1	0	-	y2i[	|	n	-	0	1	0	1		=
+case	bracket	89	0	3	0	-	c2i>Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	89	0	3	0	-	yaB	|	n	-	0	3	0	3		=
+case	bracket	89	0	3	0	-	ca{Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	89	0	0	0	-	di}	|	n	-	0	0	0	0		=
+case	bracket	89	0	4	0	-	ya]	|	n	-	0	4	0	4		=
+text		é
+case	bracket	90	0	0	0	-	ci)Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	90	1	0	0	-	ca]Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	90	1	0	0	-	c2i<lt>Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	90	0	0	0	-	da]	|	n	-	0	0	0	0		=
+case	bracket	90	1	0	0	-	yi)	|	n	-	1	0	1	0		=
+case	bracket	90	0	0	0	-	di]	|	n	-	0	0	0	0		=
+text	{{
+case	bracket	91	0	1	0	-	di>	|	n	-	0	1	0	1		=
+case	bracket	91	0	0	0	-	y2i)	|	n	-	0	0	0	0		=
+case	bracket	91	0	1	0	-	daB	|	n	-	0	1	0	1		=
+case	bracket	91	0	0	0	-	ca>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	91	0	1	0	-	da<lt>	|	n	-	0	1	0	1		=
+case	bracket	91	0	0	0	-	d2a(	|	n	-	0	0	0	0		=
+text	{<"a b"> })[]
+case	bracket	92	0	6	0	-	da(	|	n	-	0	6	0	6		=
+case	bracket	92	0	0	0	-	c2ibZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	92	0	2	0	-	y2a(	|	n	-	0	2	0	2		=
+case	bracket	92	0	12	0	-	da>	|	n	-	0	12	0	12		=
+text	{ })[]
+case	bracket	92	0	0	0	-	da>	|	n	-	0	1	0	1		93	"v:<"a b">	-v:<"a b">
+case	bracket	92	0	12	0	-	yi[	|	n	-	0	12	0	12		=
+text	"'"'
+case	bracket	94	0	3	0	-	cabZ<Esc>	|	n	-	0	3	0	3		=
+case	bracket	94	0	0	0	-	di<lt>	|	n	-	0	0	0	0		=
+case	bracket	94	0	1	0	-	diB	|	n	-	0	1	0	1		=
+case	bracket	94	0	3	0	-	di<lt>	|	n	-	0	3	0	3		=
+case	bracket	94	0	1	0	-	y2i}	|	n	-	0	1	0	1		=
+case	bracket	94	0	3	0	-	diB	|	n	-	0	3	0	3		=
+text	[, ]} 
+case	bracket	95	0	2	0	-	ya)	|	n	-	0	2	0	2		=
+case	bracket	95	0	5	0	-	ca>Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	95	0	0	0	-	ca)Z<Esc>	|	n	-	0	0	0	0		=
+text	Z} 
+case	bracket	95	0	3	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		96	"v:[, ]	-v:[, ]	.v:Z
+text	[]} 
+case	bracket	95	0	2	0	-	di[	|	n	-	0	1	0	1		97	"v:, 	-v:, 
+case	bracket	95	0	5	0	-	c2a{Z<Esc>	|	n	-	0	5	0	5		=
+text	"("(		
+case	bracket	98	2	0	0	-	ci)Z<Esc>	|	n	-	2	0	2	0		=
+case	bracket	98	0	0	0	-	ya]	|	n	-	0	0	0	0		=
+case	bracket	98	2	0	0	-	yi[	|	n	-	2	0	2	0		=
+case	bracket	98	1	0	0	-	da)	|	n	-	1	0	1	0		=
+case	bracket	98	2	0	0	-	d2a>	|	n	-	2	0	2	0		=
+case	bracket	98	2	0	0	-	da[	|	n	-	2	0	2	0		=
+text	()
+case	bracket	99	0	0	0	-	da{	|	n	-	0	0	0	0		=
+case	bracket	99	0	1	0	-	c2i<lt>Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	99	0	1	0	-	d2a]	|	n	-	0	1	0	1		=
+case	bracket	99	0	0	0	-	ca<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	99	0	1	0	-	ca<lt>Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	99	0	1	0	-	da)	|	n	-	0	0	0	0		79	"v:()	-v:()
+text	(("}" é{)<"(">}){{<'('>, [)	  	"\\""]\\(}}
+text	(("}" é{)<"(">}){{<'('>, [Z]\\(}}
+case	bracket	100	1	1	0	-	ci]Z<Esc>	|	n	-	0	27	0	27		101	"v:)\n  \n"\\""	.v:Z	1v:)\n  \n"\\""
+case	bracket	100	1	0	0	-	ya[	|	n	-	0	26	0	26		=	"v:[)\n  \n"\\""]	0v:[)\n  \n"\\""]
+text	(("}" é{)<"(">}){{Z, [)	  	"\\""]\\(}}
+case	bracket	100	0	18	0	-	ca<lt>Z<Esc>	|	n	-	0	19	0	19		102	"v:<'('>	-v:<'('>	.v:Z
+case	bracket	100	1	0	0	-	yiB	|	n	-	0	19	0	19		=	"v:<'('>, [)\n  \n"\\""]\\(	0v:<'('>, [)\n  \n"\\""]\\(
+case	bracket	100	2	3	0	-	y2iB	|	n	-	0	18	0	18		=	"v:{<'('>, [)\n  \n"\\""]\\(}	0v:{<'('>, [)\n  \n"\\""]\\(}
+case	bracket	100	2	8	0	-	di>	|	n	-	2	8	2	8		=
+text	"}"{	}'('
+case	bracket	103	0	1	0	-	yi]	|	n	-	0	1	0	1		=
+case	bracket	103	1	2	0	-	yiB	|	n	-	1	2	1	2		=
+case	bracket	103	0	3	0	-	yi}	|	n	-	1	0	1	0		=
+case	bracket	103	0	0	0	-	da}	|	n	-	0	0	0	0		=
+case	bracket	103	0	3	0	-	c2a]Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	103	0	0	0	-	da(	|	n	-	0	0	0	0		=
+text	"\\""
+case	bracket	104	0	1	0	-	yi<lt>	|	n	-	0	1	0	1		=
+case	bracket	104	0	0	0	-	y2ib	|	n	-	0	0	0	0		=
+case	bracket	104	0	0	0	-	daB	|	n	-	0	0	0	0		=
+case	bracket	104	0	3	0	-	ci}Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	104	0	0	0	-	di[	|	n	-	0	0	0	0		=
+case	bracket	104	0	2	0	-	di[	|	n	-	0	2	0	2		=
+text	[]("a b""(""}"<)(é()>)"a b"[]
+text	[]Z(é()>)"a b"[]
+case	bracket	105	0	17	0	-	c2a)Z<Esc>	|	n	-	0	2	0	2		106	"v:("a b""(""}"<)	-v:("a b""(""}"<)	.v:Z
+text	[]("a b""(""}")"a b"[]
+case	bracket	105	0	7	0	-	da<lt>	|	n	-	0	14	0	14		107	"v:<)(é()>	-v:<)(é()>
+case	bracket	105	0	25	0	-	di{	|	n	-	0	25	0	25		=
+case	bracket	105	0	5	0	-	ca}Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	105	0	3	0	-	y2a}	|	n	-	0	3	0	3		=
+case	bracket	105	0	19	0	-	ya]	|	n	-	0	28	0	28		=	"v:[]	0v:[]
+text	(\\()[{<{>{"(""{}""}"}()]
+case	bracket	108	0	19	0	-	dab	|	n	-	0	19	0	19		=
+case	bracket	108	0	8	0	-	y2a(	|	n	-	0	21	0	21		=	"v:()	0v:()
+text	(\\()
+case	bracket	108	0	0	0	-	da]	|	n	-	0	3	0	3		109	"v:[{<{>{"(""{}""}"}()]	-v:[{<{>{"(""{}""}"}()]
+case	bracket	108	0	23	0	-	da>	|	n	-	0	23	0	23		=
+case	bracket	108	0	1	0	-	yaB	|	n	-	0	1	0	1		=
+case	bracket	108	0	23	0	-	di>	|	n	-	0	23	0	23		=
+text	{}{[<b cé"}"><\\({>]\\(, "("}"("
+case	bracket	110	0	8	0	-	yi{	|	n	-	0	8	0	8		=
+case	bracket	110	0	5	0	-	ca{Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	110	0	25	0	-	ya]	|	n	-	0	25	0	25		=
+case	bracket	110	0	3	0	-	ya]	|	n	-	0	3	0	3		=	"v:[<b cé"}"><\\({>]	0v:[<b cé"}"><\\({>]
+case	bracket	110	0	30	0	-	d2a>	|	n	-	0	30	0	30		=
+case	bracket	110	0	29	0	-	ci>Z<Esc>	|	n	-	0	29	0	29		=
+text	<}[]b c>{}{[(["}"]["}", )]{a		"a b"}]{{éé})	é}"\\""é}
+case	bracket	111	2	1	0	-	yi[	|	n	-	0	12	0	12		=	"v:(["}"]["}", )]{a\n\n"a b"}	0v:(["}"]["}", )]{a\n\n"a b"}
+case	bracket	111	1	0	0	-	ci)Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	111	0	22	0	-	yi{	|	n	-	0	27	0	27		=	"v:a\n\n"a b"	0v:a\n\n"a b"
+case	bracket	111	2	11	0	-	di)	|	n	-	2	11	2	11		=
+text	<}[]b c>{}{Z{{éé})	é}"\\""é}
+case	bracket	111	2	0	0	-	ca]Z<Esc>	|	n	-	0	11	0	11		112	"v:[(["}"]["}", )]{a\n\n"a b"}]	.v:Z	1v:[(["}"]["}", )]{a\n\n"a b"}]
+text	<}[]b c>{}{[(["}"]["}", )]Z]{{éé})	é}"\\""é}
+case	bracket	111	2	5	0	-	ca}Z<Esc>	|	n	-	0	26	0	26		113	"v:{a\n\n"a b"}	.v:Z	1v:{a\n\n"a b"}
+text	<(("}"))é>
+case	bracket	114	0	6	0	-	daB	|	n	-	0	6	0	6		=
+text	<(Z)é>
+case	bracket	114	0	5	0	-	c2i)Z<Esc>	|	n	-	0	2	0	2		115	"v:("}")	-v:("}")	.v:Z
+case	bracket	114	0	6	0	-	ya)	|	n	-	0	2	0	2		=	"v:("}")	0v:("}")
+case	bracket	114	0	1	0	-	c2a)Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	114	0	1	0	-	ci{Z<Esc>	|	n	-	0	1	0	1		=
+text	<Z>
+case	bracket	114	0	6	0	-	ci<lt>Z<Esc>	|	n	-	0	1	0	1		116	"v:(("}"))é	-v:(("}"))é	.v:Z
+text	[]
+case	bracket	117	0	0	0	-	ca{Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	117	0	1	0	-	da}	|	n	-	0	1	0	1		=
+case	bracket	117	0	0	0	-	cabZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	117	0	0	0	-	ca<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	117	0	1	0	-	di(	|	n	-	0	1	0	1		=
+case	bracket	117	0	0	0	-	y2aB	|	n	-	0	0	0	0		=
+text	"}("\\""<>[]b c){'"'é"a}
+text	"}("\\""<Z>[]b c){'"'é"a}
+case	bracket	118	0	1	0	-	ci<lt>Z<Esc>	|	n	-	0	8	0	8		119	.v:Z
+case	bracket	118	0	23	0	-	ca>Z<Esc>	|	n	-	0	23	0	23		=
+text	"}Z{'"'é"a}
+case	bracket	118	0	1	0	-	cabZ<Esc>	|	n	-	0	2	0	2		120	"v:("\\""<>[]b c)	-v:("\\""<>[]b c)	.v:Z
+case	bracket	118	0	18	0	-	d2a{	|	n	-	0	18	0	18		=
+case	bracket	118	0	19	0	-	ya{	|	n	-	0	19	0	19		=
+case	bracket	118	0	8	0	-	c2abZ<Esc>	|	n	-	0	8	0	8		=
+text	('"'{{b c(((}a{	  (}}["a b"}])b c
+case	bracket	121	0	1	0	-	yi>	|	n	-	0	1	0	1		=
+case	bracket	121	1	14	0	-	da<lt>	|	n	-	1	14	1	14		=
+text	('"'{{b c(((}a{	  (}}[Z])b c
+case	bracket	121	1	10	0	-	ci[Z<Esc>	|	n	-	1	6	1	6		122	"v:"a b"}	-v:"a b"}	.v:Z
+case	bracket	121	0	4	0	-	cibZ<Esc>	|	n	-	0	4	0	4		=
+case	bracket	121	0	7	0	-	yi]	|	n	-	1	6	1	6		=	"v:"a b"}	0v:"a b"}
+case	bracket	121	1	2	0	-	d2i)	|	n	-	1	2	1	2		=
+text	a<>[\\(()(<'"' >é\\()b c]
+case	bracket	123	0	23	0	-	yi(	|	n	-	0	23	0	23		=
+case	bracket	123	0	19	0	-	ca{Z<Esc>	|	n	-	0	19	0	19		=
+case	bracket	123	0	11	0	-	caBZ<Esc>	|	n	-	0	11	0	11		=
+case	bracket	123	0	15	0	-	ya[	|	n	-	0	3	0	3		=	"v:[\\(()(<'"' >é\\()b c]	0v:[\\(()(<'"' >é\\()b c]
+case	bracket	123	0	6	0	-	ca}Z<Esc>	|	n	-	0	6	0	6		=
+case	bracket	123	0	4	0	-	di}	|	n	-	0	4	0	4		=
+text	( <((b c"("	  é))>
+case	bracket	124	0	2	0	-	c2i>Z<Esc>	|	n	-	0	2	0	2		=
+text	( <Z>
+case	bracket	124	1	4	0	-	ci>Z<Esc>	|	n	-	0	3	0	3		125	"v:((b c"("\n  é))	.v:Z	1v:((b c"("\n  é))
+case	bracket	124	1	1	0	-	ya>	|	n	-	0	2	0	2		=	"v:<((b c"("\n  é))>	0v:<((b c"("\n  é))>
+case	bracket	124	1	4	0	-	yi<lt>	|	n	-	0	3	0	3		=	"v:((b c"("\n  é))	0v:((b c"("\n  é))
+text	( <(Z)>
+case	bracket	124	0	10	0	-	c2a(Z<Esc>	|	n	-	0	4	0	4		126	"v:(b c"("\n  é)	.v:Z	1v:(b c"("\n  é)
+text	( Z
+case	bracket	124	1	2	0	-	ca>Z<Esc>	|	n	-	0	2	0	2		127	"v:<((b c"("\n  é))>	.v:Z	1v:<((b c"("\n  é))>
+text	<<>b c>[[()]]"a b""\\""
+text	<<>b c>[[]]"a b""\\""
+case	bracket	128	0	9	0	-	di]	|	n	-	0	9	0	9		129	"v:()	-v:()
+case	bracket	128	0	15	0	-	di{	|	n	-	0	15	0	15		=
+case	bracket	128	0	10	0	-	dab	|	n	-	0	9	0	9		129	"v:()	-v:()
+text	<<>b c>[[(Z)]]"a b""\\""
+case	bracket	128	0	3	0	-	cibZ<Esc>	|	n	-	0	10	0	10		130	.v:Z
+case	bracket	128	0	13	0	-	y2iB	|	n	-	0	13	0	13		=
+case	bracket	128	0	9	0	-	cibZ<Esc>	|	n	-	0	10	0	10		130	.v:Z
+text	'(''"'['"'{("\\"")<	  "}"><,  "a b">}}{}]{"{"}"[][]	}'"'}
+case	bracket	131	2	1	0	-	ya{	|	n	-	2	1	2	1		=
+case	bracket	131	0	1	0	-	di(	|	n	-	0	1	0	1		=
+case	bracket	131	0	4	0	-	dib	|	n	-	0	4	0	4		=
+case	bracket	131	2	3	0	-	y2a>	|	n	-	2	3	2	3		=
+case	bracket	131	2	1	0	-	ci}Z<Esc>	|	n	-	2	1	2	1		=
+case	bracket	131	2	0	0	-	ca]Z<Esc>	|	n	-	2	0	2	0		=
+text	}<\\('('a>, 	
+case	bracket	132	1	0	0	-	d2i]	|	n	-	1	0	1	0		=
+case	bracket	132	1	0	0	-	c2a<lt>Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	132	1	0	0	-	da)	|	n	-	1	0	1	0		=
+case	bracket	132	1	0	0	-	ya)	|	n	-	1	0	1	0		=
+case	bracket	132	1	0	0	-	cabZ<Esc>	|	n	-	1	0	1	0		=
+case	bracket	132	0	5	0	-	yi)	|	n	-	0	5	0	5		=
+text	(()
+case	bracket	133	0	0	0	-	d2a}	|	n	-	0	0	0	0		=
+text	(
+case	bracket	133	0	1	0	-	dab	|	n	-	0	0	0	0		134	"v:()	-v:()
+case	bracket	133	0	2	0	-	ya{	|	n	-	0	2	0	2		=
+case	bracket	133	0	0	0	-	ci<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	133	0	0	0	-	c2i)Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	133	0	1	0	-	ya)	|	n	-	0	1	0	1		=	"v:()	0v:()
+text	\\({){<)("\\""é>[]}}
+case	bracket	135	0	6	0	-	d2a]	|	n	-	0	6	0	6		=
+case	bracket	135	0	12	0	-	d2i(	|	n	-	0	12	0	12		=
+text	\\({)Z}
+case	bracket	135	0	5	0	-	ca}Z<Esc>	|	n	-	0	4	0	4		136	"v:{<)("\\""é>[]}	-v:{<)("\\""é>[]}	.v:Z
+case	bracket	135	0	17	0	-	ya>	|	n	-	0	17	0	17		=
+text	\\({){<)("\\""é>[Z]}}
+case	bracket	135	0	6	0	-	ci]Z<Esc>	|	n	-	0	16	0	16		137	.v:Z
+case	bracket	135	0	12	0	-	d2a<lt>	|	n	-	0	12	0	12		=
+text	é
+case	bracket	138	0	0	0	-	d2a)	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	ci{Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	ca<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	d2iB	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	c2aBZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	yiB	|	n	-	0	0	0	0		=
+text	{}()}[]<)<><}[	  "a b""("]>{}}>)
+text	{}()}[]<)<><}[	Z]>{}}>)
+case	bracket	139	1	5	0	-	ci[Z<Esc>	|	n	-	1	0	1	0		140	"v:  "a b""("	-v:  "a b""("	.v:Z
+text	{}()}<)<><}[	  "a b""("]>{}}>)
+case	bracket	139	0	6	0	-	da[	|	n	-	0	5	0	5		141	"v:[]	-v:[]
+case	bracket	139	0	12	0	-	y2i<lt>	|	n	-	0	8	0	8		=	"v:)<><}[\n  "a b""("]>{}}	0v:)<><}[\n  "a b""("]>{}}
+case	bracket	139	0	2	0	-	y2a}	|	n	-	0	2	0	2		=
+text	{}()}[]<)<>{}}>)
+case	bracket	139	1	1	0	-	da>	|	n	-	0	11	0	11		142	"v:<}[\n  "a b""("]>	1v:<}[\n  "a b""("]>
+text	{}()}[]<>)
+case	bracket	139	0	4	0	-	di<lt>	|	n	-	0	8	0	8		143	"v:)<><}[\n  "a b""("]>{}}	1v:)<><}[\n  "a b""("]>{}}
+text	a{"\\""}é[('"')]}
+text	a{"\\""}é[]}
+case	bracket	144	0	0	0	-	di[	|	n	-	0	10	0	10		145	"v:('"')	-v:('"')
+case	bracket	144	0	16	0	-	yaB	|	n	-	0	16	0	16		=
+case	bracket	144	0	9	0	-	di>	|	n	-	0	9	0	9		=
+case	bracket	144	0	12	0	-	y2a[	|	n	-	0	12	0	12		=
+text	aé[('"')]}
+case	bracket	144	0	2	0	-	da}	|	n	-	0	1	0	1		146	"v:{"\\""}	-v:{"\\""}
+text	a{"\\""}éZ}
+case	bracket	144	0	4	0	-	ca]Z<Esc>	|	n	-	0	9	0	9		147	"v:[('"')]	-v:[('"')]	.v:Z
+text	{	  (é{\\(})"a b"<>}[<{\\(, "\\(}>{ <><}a"(">)}([])b c]
+text	{	Z}[<{\\(, "\\(}>{ <><}a"(">)}([])b c]
+case	bracket	148	0	0	0	-	ci}Z<Esc>	|	n	-	1	0	1	0		149	"v:  (é{\\(})"a b"<>	-v:  (é{\\(})"a b"<>	.v:Z
+case	bracket	148	1	27	0	-	d2i{	|	n	-	1	27	1	27		=
+case	bracket	148	1	27	0	-	yi>	|	n	-	1	20	1	20		=	"v:{\\(, "\\(}	0v:{\\(, "\\(}
+case	bracket	148	1	25	0	-	ya<lt>	|	n	-	1	19	1	19		=	"v:<{\\(, "\\(}>	0v:<{\\(, "\\(}>
+case	bracket	148	1	45	0	-	di}	|	n	-	1	45	1	45		=
+case	bracket	148	1	14	0	-	c2abZ<Esc>	|	n	-	1	14	1	14		=
+text	[b c'"'"\\""[(b c é{)'"'	]][()	'"'"a b")[]]
+text	[b c'"'"\\""][()	'"'"a b")[]]
+case	bracket	150	1	0	0	-	da[	|	n	-	0	11	0	11		151	"v:[(b c é{)'"'\n]	1v:[(b c é{)'"'\n]
+case	bracket	150	1	0	0	-	c2ibZ<Esc>	|	n	-	1	0	1	0		=
+case	bracket	150	1	4	0	-	ya{	|	n	-	1	4	1	4		=
+text	[b c'"'"\\""[()'"'	]][()	'"'"a b")[]]
+case	bracket	150	0	7	0	-	dib	|	n	-	0	13	0	13		152	"v:b c é{	-v:b c é{
+case	bracket	150	1	3	0	-	ya>	|	n	-	1	3	1	3		=
+case	bracket	150	1	0	0	-	da<lt>	|	n	-	1	0	1	0		=
+text	"
+case	bracket	153	0	0	0	-	ca)Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	yaB	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	ca}Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	ya]	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	yi]	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	d2a<lt>	|	n	-	0	0	0	0		=
+text	"	  ()[]
+case	bracket	154	0	0	0	-	di(	|	n	-	1	3	1	3		=
+case	bracket	154	0	0	0	-	ya)	|	n	-	1	2	1	2		=	"v:()	0v:()
+case	bracket	154	1	0	0	-	y2aB	|	n	-	1	0	1	0		=
+case	bracket	154	1	2	0	-	y2a[	|	n	-	1	2	1	2		=
+case	bracket	154	0	0	0	-	da<lt>	|	n	-	0	0	0	0		=
+case	bracket	154	1	0	0	-	ca}Z<Esc>	|	n	-	1	0	1	0		=
+text	["a b"[], 	  ](({})<b cb c">)
+text	Z(({})<b cb c">)
+case	bracket	155	0	4	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		156	"v:["a b"[], \n  ]	.v:Z	1v:["a b"[], \n  ]
+text	["a b"[], 	  ](({Z})<b cb c">)
+case	bracket	155	0	0	0	-	ci}Z<Esc>	|	n	-	1	6	1	6		157	.v:Z
+case	bracket	155	0	4	0	-	yi{	|	n	-	1	6	1	6		=
+case	bracket	155	0	5	0	-	yi<lt>	|	n	-	1	9	1	9		=	"v:b cb c"	0v:b cb c"
+case	bracket	155	1	5	0	-	ya)	|	n	-	1	4	1	4		=	"v:({})	0v:({})
+case	bracket	155	1	16	0	-	ya]	|	n	-	1	16	1	16		=
+text	["a"}"]["]
+case	bracket	158	0	2	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		32	"v:["a"}"]["]	-v:["a"}"]["]	.v:Z
+case	bracket	158	0	5	0	-	ca{Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	158	0	8	0	-	d2a}	|	n	-	0	8	0	8		=
+case	bracket	158	0	4	0	-	ca>Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	158	0	6	0	-	ca)Z<Esc>	|	n	-	0	6	0	6		=
+case	bracket	158	0	0	0	-	da<lt>	|	n	-	0	0	0	0		=
+text	[]a, 
+case	bracket	159	0	0	0	-	yaB	|	n	-	0	0	0	0		=
+case	bracket	159	0	4	0	-	ci[Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	159	0	4	0	-	ci{Z<Esc>	|	n	-	0	4	0	4		=
+text	Za, 
+case	bracket	159	0	1	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		160	"v:[]	-v:[]	.v:Z
+case	bracket	159	0	0	0	-	d2i<lt>	|	n	-	0	0	0	0		=
+case	bracket	159	0	0	0	-	ya]	|	n	-	0	0	0	0		=	"v:[]	0v:[]
+text	\\()[, b c{["\\"""("(]((\\(){'('}]
+text	\\()[, b c{[Z]((\\(){'('}]
+case	bracket	161	0	17	0	-	ci]Z<Esc>	|	n	-	0	11	0	11		162	"v:"\\"""("(	-v:"\\"""("(	.v:Z
+case	bracket	161	0	13	0	-	di)	|	n	-	0	13	0	13		=
+case	bracket	161	0	25	0	-	ci(Z<Esc>	|	n	-	0	25	0	25		=
+text	\\()
+case	bracket	161	0	2	0	-	da]	|	n	-	0	2	0	2		163	"v:[, b c{["\\"""("(]((\\(){'('}]	-v:[, b c{["\\"""("(]((\\(){'('}]
+text	\\()Z
+case	bracket	161	0	2	0	-	ca[Z<Esc>	|	n	-	0	3	0	3		164	"v:[, b c{["\\"""("(]((\\(){'('}]	-v:[, b c{["\\"""("(]((\\(){'('}]	.v:Z
+case	bracket	161	0	11	0	-	da(	|	n	-	0	11	0	11		=
+text	"("
+case	bracket	165	0	0	0	-	ya]	|	n	-	0	0	0	0		=
+case	bracket	165	0	0	0	-	yiB	|	n	-	0	0	0	0		=
+case	bracket	165	0	0	0	-	d2ib	|	n	-	0	0	0	0		=
+case	bracket	165	0	0	0	-	yi]	|	n	-	0	0	0	0		=
+case	bracket	165	0	1	0	-	y2i<lt>	|	n	-	0	1	0	1		=
+case	bracket	165	0	0	0	-	yi]	|	n	-	0	0	0	0		=
+text	"("\\(<"("( >'"'
+case	bracket	166	0	9	0	-	da[	|	n	-	0	9	0	9		=
+case	bracket	166	0	9	0	-	di)	|	n	-	0	9	0	9		=
+case	bracket	166	0	0	0	-	y2a(	|	n	-	0	0	0	0		=
+case	bracket	166	0	12	0	-	ca)Z<Esc>	|	n	-	0	12	0	12		=
+case	bracket	166	0	14	0	-	da{	|	n	-	0	14	0	14		=
+text	"("\\(<Z>'"'
+case	bracket	166	0	3	0	-	ci<lt>Z<Esc>	|	n	-	0	6	0	6		167	"v:"("( 	-v:"("( 	.v:Z
+text	[)[]{"a b", }]é{}
+text	[)[]{"a b", }]é{Z}
+case	bracket	168	0	17	0	-	ciBZ<Esc>	|	n	-	0	17	0	17		169	.v:Z
+case	bracket	168	0	9	0	-	dab	|	n	-	0	9	0	9		=
+case	bracket	168	0	6	0	-	y2a<lt>	|	n	-	0	6	0	6		=
+case	bracket	168	0	14	0	-	y2i{	|	n	-	0	14	0	14		=
+case	bracket	168	0	1	0	-	ca(Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	168	0	14	0	-	di[	|	n	-	0	14	0	14		=
+text	[{	  (<	'"'b c"(">())]
+case	bracket	170	1	2	0	-	c2i[Z<Esc>	|	n	-	1	2	1	2		=
+case	bracket	170	0	0	0	-	yi[	|	n	-	0	1	0	1		=	"v:{\n  (<\n'"'b c"(">())	0v:{\n  (<\n'"'b c"(">())
+case	bracket	170	1	3	0	-	caBZ<Esc>	|	n	-	1	3	1	3		=
+text	[{	  (Z)]
+case	bracket	170	1	0	0	-	ci(Z<Esc>	|	n	-	1	3	1	3		171	"v:<\n'"'b c"(">()	.v:Z	1v:<\n'"'b c"(">()
+case	bracket	170	2	3	0	-	yi(	|	n	-	1	3	1	3		=	"v:<\n'"'b c"(">()	0v:<\n'"'b c"(">()
+case	bracket	170	1	2	0	-	caBZ<Esc>	|	n	-	1	2	1	2		=
+text	(b c<b c>(	'"'{})
+case	bracket	172	1	4	0	-	ya<lt>	|	n	-	1	4	1	4		=
+case	bracket	172	0	6	0	-	da]	|	n	-	0	6	0	6		=
+case	bracket	172	1	5	0	-	ya)	|	n	-	0	9	0	9		=	"v:(\n'"'{})	0v:(\n'"'{})
+case	bracket	172	0	9	0	-	yiB	|	n	-	1	4	1	4		=
+case	bracket	172	1	4	0	-	ca[Z<Esc>	|	n	-	1	4	1	4		=
+case	bracket	172	0	5	0	-	yib	|	n	-	0	5	0	5		=
+text	}
+case	bracket	173	0	0	0	-	ci(Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	y2a]	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	yi[	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	yi[	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	y2i]	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	yiB	|	n	-	0	0	0	0		=
+text	[<>(]{}{}
+case	bracket	174	0	2	0	-	yaB	|	n	-	0	5	0	5		=	"v:{}	0v:{}
+case	bracket	174	0	8	0	-	yib	|	n	-	0	8	0	8		=
+text	[]{}{}
+case	bracket	174	0	0	0	-	di]	|	n	-	0	1	0	1		175	"v:<>(	-v:<>(
+case	bracket	174	0	7	0	-	di[	|	n	-	0	7	0	7		=
+case	bracket	174	0	7	0	-	ya[	|	n	-	0	7	0	7		=
+case	bracket	174	0	5	0	-	di[	|	n	-	0	5	0	5		=
+text	, {()}
+case	bracket	176	0	3	0	-	c2a<lt>Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	176	0	0	0	-	ya]	|	n	-	0	0	0	0		=
+case	bracket	176	0	4	0	-	di(	|	n	-	0	4	0	4		=
+case	bracket	176	0	3	0	-	d2a)	|	n	-	0	3	0	3		=
+case	bracket	176	0	1	0	-	ci{Z<Esc>	|	n	-	0	3	0	3		7	"v:()	-v:()	.v:Z
+case	bracket	176	0	4	0	-	di(	|	n	-	0	4	0	4		=
+text	<"\\"""a b"("\\"">{("\\""<(	>"b c)		}"a b"
+case	bracket	177	1	0	0	-	di[	|	n	-	1	0	1	0		=
+case	bracket	177	1	2	0	-	yib	|	n	-	1	0	1	0		=	"v:>"b c	0v:>"b c
+case	bracket	177	2	0	0	-	da(	|	n	-	2	0	2	0		=
+text	<"\\"""a b"("\\"">{	}"a b"
+case	bracket	177	0	6	0	-	di}	|	n	-	0	16	0	16		178	"v:("\\""<(\n>"b c)\n	1v:("\\""<(\n>"b c)\n
+case	bracket	177	0	16	0	-	yi}	|	n	-	0	17	0	17		=	"v:("\\""<(\n>"b c)\n	0v:("\\""<(\n>"b c)\n
+text	<"\\"""a b"("\\"">Z"a b"
+case	bracket	177	2	0	0	-	caBZ<Esc>	|	n	-	0	16	0	16		179	"v:{("\\""<(\n>"b c)\n\n}	.v:Z	1v:{("\\""<(\n>"b c)\n\n}
+text	<[<"(">é]}()>()
+case	bracket	180	0	13	0	-	di]	|	n	-	0	13	0	13		=
+case	bracket	180	0	9	0	-	da<lt>	|	n	-	0	0	0	0		99	"v:<[<"(">é]}()>	-v:<[<"(">é]}()>
+case	bracket	180	0	1	0	-	da}	|	n	-	0	1	0	1		=
+case	bracket	180	0	11	0	-	ya>	|	n	-	0	0	0	0		=	"v:<[<"(">é]}()>	0v:<[<"(">é]}()>
+case	bracket	180	0	4	0	-	d2i{	|	n	-	0	4	0	4		=
+case	bracket	180	0	14	0	-	caBZ<Esc>	|	n	-	0	14	0	14		=
+text	({\\(['('\\(("}"]['('	  ]<"}", >}}"}"{"a b"<(	>b c"("})"}"'"'
+case	bracket	181	1	10	0	-	di)	|	n	-	1	10	1	10		=
+case	bracket	181	1	11	0	-	d2aB	|	n	-	1	11	1	11		=
+text	({}}"}"{"a b"<(	>b c"("})"}"'"'
+case	bracket	181	0	7	0	-	di}	|	n	-	0	2	0	2		182	"v:\\(['('\\(("}"]['('\n  ]<"}", >	1v:\\(['('\\(("}"]['('\n  ]<"}", >
+case	bracket	181	0	14	0	-	d2a{	|	n	-	0	14	0	14		=
+case	bracket	181	2	4	0	-	c2iBZ<Esc>	|	n	-	2	4	2	4		=
+case	bracket	181	0	14	0	-	d2i{	|	n	-	0	14	0	14		=
+text	[<(>]\\(()
+case	bracket	183	0	5	0	-	ca[Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	183	0	7	0	-	di>	|	n	-	0	7	0	7		=
+case	bracket	183	0	6	0	-	c2i[Z<Esc>	|	n	-	0	6	0	6		=
+text	\\(()
+case	bracket	183	0	4	0	-	da[	|	n	-	0	0	0	0		184	"v:[<(>]	-v:[<(>]
+case	bracket	183	0	5	0	-	d2i>	|	n	-	0	5	0	5		=
+case	bracket	183	0	7	0	-	ci}Z<Esc>	|	n	-	0	7	0	7		=
+text	"\\""} 
+case	bracket	185	0	3	0	-	ca>Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	185	0	4	0	-	ca}Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	185	0	2	0	-	di>	|	n	-	0	2	0	2		=
+case	bracket	185	0	2	0	-	da{	|	n	-	0	2	0	2		=
+case	bracket	185	0	3	0	-	c2a]Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	185	0	4	0	-	ci>Z<Esc>	|	n	-	0	4	0	4		=
+text	 "a b"
+case	bracket	186	0	2	0	-	yi[	|	n	-	0	2	0	2		=
+case	bracket	186	0	0	0	-	c2iBZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	186	0	4	0	-	ca(Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	186	0	4	0	-	y2a]	|	n	-	0	4	0	4		=
+case	bracket	186	0	0	0	-	ca<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	186	0	5	0	-	ci]Z<Esc>	|	n	-	0	5	0	5		=
+text	"\\""(<'('"">)
+case	bracket	187	0	7	0	-	ya(	|	n	-	0	7	0	7		=	"v:('"">)	0v:('"">)
+text	"\\""(<Z>)
+case	bracket	187	0	1	0	-	ci<lt>Z<Esc>	|	n	-	0	6	0	6		188	"v:'('""	-v:'('""	.v:Z
+case	bracket	187	0	6	0	-	ya<lt>	|	n	-	0	5	0	5		=	"v:<'('"">	0v:<'('"">
+case	bracket	187	0	1	0	-	daB	|	n	-	0	1	0	1		=
+case	bracket	187	0	3	0	-	d2i}	|	n	-	0	3	0	3		=
+text	"\\""(<'Z
+case	bracket	187	0	9	0	-	ca(Z<Esc>	|	n	-	0	7	0	7		189	"v:('"">)	-v:('"">)	.v:Z
+text	[{"}"]
+case	bracket	190	0	1	0	-	d2a}	|	n	-	0	1	0	1		=
+case	bracket	190	0	3	0	-	d2i<lt>	|	n	-	0	3	0	3		=
+case	bracket	190	0	4	0	-	ya<lt>	|	n	-	0	4	0	4		=
+case	bracket	190	0	0	0	-	yib	|	n	-	0	0	0	0		=
+case	bracket	190	0	1	0	-	d2i[	|	n	-	0	1	0	1		=
+case	bracket	190	0	0	0	-	ca(Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	da{	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	y2a}	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	ya(	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	c2i[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	ya]	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	c2a[Z<Esc>	|	n	-	0	0	0	0		=
+text	({<<(b c><(>>}(a"a b")
+text	({}(a"a b")
+case	bracket	191	0	11	0	-	di{	|	n	-	0	2	0	2		192	"v:<<(b c><(>>	-v:<<(b c><(>>
+case	bracket	191	0	14	0	-	y2iB	|	n	-	0	14	0	14		=
+text	((a"a b")
+case	bracket	191	0	3	0	-	daB	|	n	-	0	1	0	1		193	"v:{<<(b c><(>>}	-v:{<<(b c><(>>}
+text	({Z}(a"a b")
+case	bracket	191	0	10	0	-	ci{Z<Esc>	|	n	-	0	2	0	2		194	"v:<<(b c><(>>	-v:<<(b c><(>>	.v:Z
+case	bracket	191	0	15	0	-	da]	|	n	-	0	15	0	15		=
+text	({<<(b c><(>>}(Z)
+case	bracket	191	0	18	0	-	ci)Z<Esc>	|	n	-	0	15	0	15		195	"v:a"a b"	-v:a"a b"	.v:Z
+case	bracket	173	0	0	0	-	ca}Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	d2a)	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	c2i[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	ca)Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	c2i<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	yi[	|	n	-	0	0	0	0		=
+text	<<é"("	  >'"'{}>"
+case	bracket	196	0	2	0	-	y2aB	|	n	-	0	2	0	2		=
+case	bracket	196	0	5	0	-	ca]Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	196	0	5	0	-	ca)Z<Esc>	|	n	-	0	5	0	5		=
+text	<Z>"
+case	bracket	196	0	0	0	-	ci>Z<Esc>	|	n	-	0	1	0	1		197	"v:<é"("\n  >'"'{}	.v:Z	1v:<é"("\n  >'"'{}
+case	bracket	196	0	1	0	-	ca]Z<Esc>	|	n	-	0	1	0	1		=
+text	<Z'"'{}>"
+case	bracket	196	1	2	0	-	ca>Z<Esc>	|	n	-	0	1	0	1		198	"v:<é"("\n  >	.v:Z	1v:<é"("\n  >
+text	"a b"a
+case	bracket	199	0	3	0	-	ya>	|	n	-	0	3	0	3		=
+case	bracket	199	0	2	0	-	yi{	|	n	-	0	2	0	2		=
+case	bracket	199	0	1	0	-	ci{Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	199	0	5	0	-	c2abZ<Esc>	|	n	-	0	5	0	5		=
+case	bracket	199	0	3	0	-	ya<lt>	|	n	-	0	3	0	3		=
+case	bracket	199	0	2	0	-	di>	|	n	-	0	2	0	2		=
+text	<'('{(		)<{\\("\\""> é}>é[<"}"[	a	  ]>\\(<({)>]
+case	bracket	200	0	0	0	-	ya{	|	n	-	0	0	0	0		=
+case	bracket	200	0	4	0	-	y2i{	|	n	-	0	4	0	4		=
+case	bracket	200	4	11	0	-	di(	|	n	-	4	11	4	11		=
+text	<'('{(		)<{\\("\\""> é}>éZ
+case	bracket	200	4	3	0	-	ca]Z<Esc>	|	n	-	2	17	2	17		201	"v:[<"}"[\na\n  ]>\\(<({)>]	.v:Z	1v:[<"}"[\na\n  ]>\\(<({)>]
+case	bracket	200	4	8	0	-	y2aB	|	n	-	4	8	4	8		=
+case	bracket	200	2	18	0	-	c2a[Z<Esc>	|	n	-	2	18	2	18		=
+text	é'"'()b c
+case	bracket	202	0	5	0	-	yi>	|	n	-	0	5	0	5		=
+case	bracket	202	0	5	0	-	ca}Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	202	0	8	0	-	ci{Z<Esc>	|	n	-	0	8	0	8		=
+text	é'"'(Z)b c
+case	bracket	202	0	4	0	-	ci)Z<Esc>	|	n	-	0	6	0	6		203	.v:Z
+case	bracket	202	0	2	0	-	y2i}	|	n	-	0	2	0	2		=
+case	bracket	202	0	8	0	-	di[	|	n	-	0	8	0	8		=
+text	b c
+case	bracket	204	0	0	0	-	ya]	|	n	-	0	0	0	0		=
+case	bracket	204	0	0	0	-	di>	|	n	-	0	0	0	0		=
+case	bracket	204	0	1	0	-	ca>Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	204	0	2	0	-	ya>	|	n	-	0	2	0	2		=
+case	bracket	204	0	0	0	-	d2a[	|	n	-	0	0	0	0		=
+case	bracket	204	0	0	0	-	di>	|	n	-	0	0	0	0		=
+text	", \\({
+case	bracket	205	0	4	0	-	c2aBZ<Esc>	|	n	-	0	4	0	4		=
+case	bracket	205	0	3	0	-	ca(Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	205	0	4	0	-	di{	|	n	-	0	4	0	4		=
+case	bracket	205	0	4	0	-	d2ib	|	n	-	0	4	0	4		=
+case	bracket	205	0	0	0	-	ya)	|	n	-	0	0	0	0		=
+case	bracket	205	0	1	0	-	cabZ<Esc>	|	n	-	0	1	0	1		=
+case	bracket	165	0	2	0	-	yi>	|	n	-	0	2	0	2		=
+case	bracket	165	0	0	0	-	ya<lt>	|	n	-	0	0	0	0		=
+case	bracket	165	0	0	0	-	yi)	|	n	-	0	0	0	0		=
+case	bracket	165	0	2	0	-	yi<lt>	|	n	-	0	2	0	2		=
+case	bracket	165	0	1	0	-	ca<lt>Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	165	0	0	0	-	di[	|	n	-	0	0	0	0		=
+text	{{<>"\\""[]}{{'"'	"a b"}"}"}{{({))}("}"b c{"}""})}
+text	{{<>"\\""[]}{{'"'	"a b"}"}"})}
+case	bracket	206	1	23	0	-	da{	|	n	-	1	10	1	10		207	"v:{{({))}("}"b c{"}""}	-v:{{({))}("}"b c{"}""}
+case	bracket	206	0	0	0	-	yi]	|	n	-	0	9	0	9		=
+case	bracket	206	1	6	0	-	ya{	|	n	-	0	11	0	11		=	"v:{{'"'\n"a b"}"}	0v:{{'"'\n"a b"}"}
+case	bracket	206	0	3	0	-	di>	|	n	-	0	3	0	3		=
+text	{{<>"\\""[]}{{'"'	"a b"}"}"}{{())}("}"b c{"}""})}
+case	bracket	206	0	1	0	-	di)	|	n	-	1	13	1	13		208	"v:{	-v:{
+case	bracket	206	0	8	0	-	yi)	|	n	-	1	13	1	13		=	"v:{	0v:{
+text	"\\""{()
+case	bracket	209	0	5	0	-	y2i[	|	n	-	0	5	0	5		=
+case	bracket	209	0	1	0	-	di[	|	n	-	0	1	0	1		=
+case	bracket	209	0	3	0	-	ca[Z<Esc>	|	n	-	0	3	0	3		=
+text	"\\""{
+case	bracket	209	0	2	0	-	da)	|	n	-	0	4	0	4		210	"v:()	-v:()
+case	bracket	209	0	2	0	-	ya<lt>	|	n	-	0	2	0	2		=
+case	bracket	209	0	3	0	-	da>	|	n	-	0	3	0	3		=
+text	"("{}<(['('	  "("(]'"'{}()){[]"\\""}"\\""()>
+case	bracket	211	1	28	0	-	ya)	|	n	-	1	27	1	27		=	"v:()	0v:()
+case	bracket	211	0	5	0	-	yi<lt>	|	n	-	0	6	0	6		=	"v:(['('\n  "("(]'"'{}()){[]"\\""}"\\""()	0v:(['('\n  "("(]'"'{}()){[]"\\""}"\\""()
+case	bracket	211	0	7	0	-	yib	|	n	-	0	7	0	7		=
+text	"("{}<(['('	  "("(]'"'Z()){[]"\\""}"\\""()>
+case	bracket	211	0	9	0	-	ca{Z<Esc>	|	n	-	1	10	1	10		212	"v:{}	-v:{}	.v:Z
+case	bracket	211	1	20	0	-	yi}	|	n	-	1	16	1	16		=	"v:[]"\\""	0v:[]"\\""
+case	bracket	211	1	23	0	-	caBZ<Esc>	|	n	-	1	23	1	23		=
+text	"a b"<[][]('"')>
+case	bracket	213	0	9	0	-	di[	|	n	-	0	9	0	9		=
+case	bracket	213	0	1	0	-	di]	|	n	-	0	7	0	7		=
+case	bracket	213	0	8	0	-	ya(	|	n	-	0	10	0	10		=	"v:('"')	0v:('"')
+case	bracket	213	0	11	0	-	d2aB	|	n	-	0	11	0	11		=
+text	"a b"<[][]()>
+case	bracket	213	0	4	0	-	di)	|	n	-	0	11	0	11		214	"v:'"'	-v:'"'
+text	"a b"<[]('"')>
+case	bracket	213	0	7	0	-	da]	|	n	-	0	6	0	6		215	"v:[]	-v:[]
+text	(}(\\(	)"(")"}"<>
+text	(}(\\(	)"(")"}"
+case	bracket	216	1	3	0	-	da<lt>	|	n	-	1	7	1	7		217	"v:<>	-v:<>
+text	(}(	)"(")"}"<>
+case	bracket	216	0	2	0	-	dib	|	n	-	0	2	0	2		218	"v:\\(	-v:\\(
+case	bracket	216	0	1	0	-	c2i>Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	216	1	7	0	-	y2a{	|	n	-	1	7	1	7		=
+case	bracket	216	1	2	0	-	yi<lt>	|	n	-	1	9	1	9		=
+case	bracket	216	0	3	0	-	di(	|	n	-	0	2	0	2		218	"v:\\(	-v:\\(
+text	[éé{é}]()"}"{<{é{}"("())>"}"[\\(a]<'"'>}
+case	bracket	219	0	30	0	-	yi}	|	n	-	0	18	0	18		=	"v:é{}"("())>"}"[\\(a]<'"'>	0v:é{}"("())>"}"[\\(a]<'"'>
+case	bracket	219	0	30	0	-	yi]	|	n	-	0	33	0	33		=	"v:\\(a	0v:\\(a
+case	bracket	219	0	8	0	-	ya}	|	n	-	0	5	0	5		=	"v:{é}	0v:{é}
+case	bracket	219	0	41	0	-	d2a<lt>	|	n	-	0	41	0	41		=
+text	[éé{é}]()"}"{<{é{}"("Z)>"}"[\\(a]<'"'>}
+case	bracket	219	0	6	0	-	c2abZ<Esc>	|	n	-	0	25	0	25		220	"v:()	-v:()	.v:Z
+case	bracket	219	0	42	0	-	di}	|	n	-	0	42	0	42		=
+text	(}< ("a b")	>")"(""\\""
+text	(}Z")"(""\\""
+case	bracket	221	1	0	0	-	ca>Z<Esc>	|	n	-	0	2	0	2		222	"v:< ("a b")\n>	.v:Z	1v:< ("a b")\n>
+case	bracket	221	0	4	0	-	yiB	|	n	-	0	4	0	4		=
+case	bracket	221	1	4	0	-	ci}Z<Esc>	|	n	-	1	4	1	4		=
+case	bracket	221	1	8	0	-	ci)Z<Esc>	|	n	-	1	8	1	8		=
+case	bracket	221	0	6	0	-	c2a[Z<Esc>	|	n	-	0	6	0	6		=
+case	bracket	221	1	3	0	-	ci<lt>Z<Esc>	|	n	-	1	3	1	3		=
+text	()[{["}"]}(<	   "(")>"{(b c}<>)]<><(), b c(>
+case	bracket	223	1	29	0	-	yi[	|	n	-	1	29	1	29		=
+text	()[{Z}(<	   "(")>"{(b c}<>)]<><(), b c(>
+case	bracket	223	0	3	0	-	ci}Z<Esc>	|	n	-	0	4	0	4		224	"v:["}"]	-v:["}"]	.v:Z
+text	()[{["}"]}(<	   "(")>"{]<><(), b c(>
+case	bracket	223	1	11	0	-	dab	|	n	-	1	10	1	10		225	"v:(b c}<>)	-v:(b c}<>)
+text	()[{["}"]}(<	   "(")>"{()]<><(), b c(>
+case	bracket	223	1	12	0	-	di(	|	n	-	1	11	1	11		226	"v:b c}<>	-v:b c}<>
+case	bracket	223	1	7	0	-	ya}	|	n	-	1	9	1	9		=	"v:{(b c}	0v:{(b c}
+case	bracket	223	0	0	0	-	y2a{	|	n	-	0	0	0	0		=
+text	(, [<>{"a b"}{}][	  "}"(("a b")]	  )é
+case	bracket	227	1	3	0	-	d2a(	|	n	-	1	3	1	3		=
+case	bracket	227	0	10	0	-	ya}	|	n	-	0	6	0	6		=	"v:{"a b"}	0v:{"a b"}
+text	(, Z[	  "}"(("a b")]	  )é
+case	bracket	227	0	15	0	-	ca[Z<Esc>	|	n	-	0	3	0	3		228	"v:[<>{"a b"}{}]	-v:[<>{"a b"}{}]	.v:Z
+case	bracket	227	1	4	0	-	caBZ<Esc>	|	n	-	1	4	1	4		=
+case	bracket	227	0	1	0	-	ca]Z<Esc>	|	n	-	0	3	0	3		228	"v:[<>{"a b"}{}]	-v:[<>{"a b"}{}]	.v:Z
+case	bracket	227	2	0	0	-	y2i>	|	n	-	2	0	2	0		=
+text	{{}b c
+case	bracket	229	0	1	0	-	ca)Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	229	0	0	0	-	ya}	|	n	-	0	0	0	0		=
+case	bracket	229	0	2	0	-	yi<lt>	|	n	-	0	2	0	2		=
+case	bracket	229	0	0	0	-	yaB	|	n	-	0	0	0	0		=
+case	bracket	229	0	1	0	-	ya<lt>	|	n	-	0	1	0	1		=
+case	bracket	229	0	0	0	-	d2iB	|	n	-	0	0	0	0		=
+text	"}"{}b c"("
+case	bracket	230	0	5	0	-	yi{	|	n	-	0	5	0	5		=
+case	bracket	230	0	8	0	-	daB	|	n	-	0	8	0	8		=
+case	bracket	230	0	2	0	-	ca(Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	230	0	4	0	-	ya(	|	n	-	0	4	0	4		=
+case	bracket	230	0	3	0	-	ya}	|	n	-	0	3	0	3		=	"v:{}	0v:{}
+case	bracket	230	0	3	0	-	c2a}Z<Esc>	|	n	-	0	3	0	3		=
+text	{<<>a	  "(">{(a	"\\""'"')"("b cé}}("\\"")'('
+case	bracket	231	2	18	0	-	d2a}	|	n	-	2	18	2	18		=
+case	bracket	231	2	19	0	-	d2a>	|	n	-	2	19	2	19		=
+text	{<<>a	  "()"("b cé}}("\\"")'('
+case	bracket	231	1	4	0	-	di(	|	n	-	1	4	1	4		232	"v:">{(a\n"\\""'"'	1v:">{(a\n"\\""'"'
+case	bracket	231	0	4	0	-	y2a>	|	n	-	0	4	0	4		=
+case	bracket	231	1	6	0	-	c2i)Z<Esc>	|	n	-	1	6	1	6		=
+case	bracket	231	1	5	0	-	yi[	|	n	-	1	5	1	5		=
+text	()[]}
+case	bracket	233	0	2	0	-	yi>	|	n	-	0	2	0	2		=
+case	bracket	233	0	4	0	-	ca]Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	233	0	2	0	-	yi}	|	n	-	0	2	0	2		=
+case	bracket	233	0	0	0	-	yi}	|	n	-	0	0	0	0		=
+case	bracket	233	0	0	0	-	ya[	|	n	-	0	2	0	2		=	"v:[]	0v:[]
+case	bracket	233	0	3	0	-	yi<lt>	|	n	-	0	3	0	3		=
+text	)
+case	bracket	234	0	0	0	-	di>	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	ya{	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	ca}Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	ciBZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	yiB	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	da(	|	n	-	0	0	0	0		=
+text	"}"<a(	("<"}"é>)>[<"<>{"("}>	  "}"]{}
+case	bracket	235	2	0	0	-	yi<lt>	|	n	-	2	0	2	0		=
+case	bracket	235	1	18	0	-	c2i]Z<Esc>	|	n	-	1	18	1	18		=
+case	bracket	235	2	5	0	-	ya]	|	n	-	1	11	1	11		=	"v:[<"<>{"("}>\n  "}"]	0v:[<"<>{"("}>\n  "}"]
+case	bracket	235	1	13	0	-	d2a>	|	n	-	1	13	1	13		=
+case	bracket	235	1	2	0	-	yi{	|	n	-	1	2	1	2		=
+text	"}"<a(	("<"}"é>)>[Z]{}
+case	bracket	235	1	0	0	-	ci]Z<Esc>	|	n	-	1	12	1	12		236	"v:<"<>{"("}>\n  "}"	.v:Z	1v:<"<>{"("}>\n  "}"
+text	 ["("(\\(a'(')é]
+case	bracket	237	0	8	0	-	ya<lt>	|	n	-	0	8	0	8		=
+case	bracket	237	0	15	0	-	yi]	|	n	-	0	2	0	2		=	"v:"("(\\(a'(')é	0v:"("(\\(a'(')é
+case	bracket	237	0	4	0	-	ya)	|	n	-	0	4	0	4		=
+text	 []
+case	bracket	237	0	2	0	-	di]	|	n	-	0	2	0	2		238	"v:"("(\\(a'(')é	-v:"("(\\(a'(')é
+text	 ["("(\\(a'(Z)é]
+case	bracket	237	0	12	0	-	ci(Z<Esc>	|	n	-	0	11	0	11		239	"v:'	-v:'	.v:Z
+case	bracket	237	0	1	0	-	daB	|	n	-	0	1	0	1		=
+text	('('{a [	"a b"[]()]<('"' 	  )(b c'('ab c)[]>}
+text	('('{}
+case	bracket	240	1	14	0	-	diB	|	n	-	0	5	0	5		241	"v:a [\n"a b"[]()]<('"' \n  )(b c'('ab c)[]>	1v:a [\n"a b"[]()]<('"' \n  )(b c'('ab c)[]>
+case	bracket	240	1	0	0	-	c2a)Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	240	1	13	0	-	c2abZ<Esc>	|	n	-	1	13	1	13		=
+text	('('{a [	"a b"[]()]<Z>}
+case	bracket	240	2	11	0	-	ci>Z<Esc>	|	n	-	1	11	1	11		242	"v:('"' \n  )(b c'('ab c)[]	.v:Z	1v:('"' \n  )(b c'('ab c)[]
+case	bracket	240	1	4	0	-	c2a)Z<Esc>	|	n	-	1	4	1	4		=
+case	bracket	240	1	11	0	-	y2a>	|	n	-	1	11	1	11		=
+text	()[	"]
+case	bracket	243	0	0	0	-	d2i<lt>	|	n	-	0	0	0	0		=
+case	bracket	243	0	0	0	-	yi]	|	n	-	1	0	1	0		=	"v:"	0v:"
+case	bracket	243	1	0	0	-	ci{Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	243	0	2	0	-	ca>Z<Esc>	|	n	-	0	2	0	2		=
+text	()[	Z]
+case	bracket	243	0	0	0	-	ci]Z<Esc>	|	n	-	1	0	1	0		244	"v:"	-v:"	.v:Z
+case	bracket	243	0	0	0	-	y2a<lt>	|	n	-	0	0	0	0		=
+text		(
+case	bracket	245	0	0	0	-	yi[	|	n	-	0	0	0	0		=
+case	bracket	245	0	0	0	-	ci[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	245	1	0	0	-	y2aB	|	n	-	1	0	1	0		=
+case	bracket	245	1	0	0	-	da[	|	n	-	1	0	1	0		=
+case	bracket	245	0	0	0	-	yaB	|	n	-	0	0	0	0		=
+case	bracket	245	0	0	0	-	caBZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	99	0	0	0	-	ca{Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	99	0	1	0	-	ya]	|	n	-	0	1	0	1		=
+case	bracket	99	0	1	0	-	di}	|	n	-	0	1	0	1		=
+case	bracket	99	0	1	0	-	da>	|	n	-	0	1	0	1		=
+case	bracket	99	0	0	0	-	yiB	|	n	-	0	0	0	0		=
+case	bracket	99	0	0	0	-	di}	|	n	-	0	0	0	0		=
+text	a{<(a, }){""}"}, >[, }	  ]}
+case	bracket	246	1	1	0	-	ca{Z<Esc>	|	n	-	1	1	1	1		=
+text	a{<Z>[, }	  ]}
+case	bracket	246	0	10	0	-	ci>Z<Esc>	|	n	-	0	3	0	3		247	"v:(a, }){""}"}, 	-v:(a, }){""}"}, 	.v:Z
+case	bracket	246	1	0	0	-	ya]	|	n	-	0	18	0	18		=	"v:[, }\n  ]	0v:[, }\n  ]
+case	bracket	246	1	3	0	-	daB	|	n	-	1	3	1	3		=
+case	bracket	246	0	4	0	-	ya[	|	n	-	0	18	0	18		=	"v:[, }\n  ]	0v:[, }\n  ]
+case	bracket	246	1	2	0	-	ca{Z<Esc>	|	n	-	1	2	1	2		=
+text	{
+case	bracket	248	0	0	0	-	ca(Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	248	0	0	0	-	c2a[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	248	0	0	0	-	d2a<lt>	|	n	-	0	0	0	0		=
+case	bracket	248	0	0	0	-	ci>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	248	0	0	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	248	0	0	0	-	yib	|	n	-	0	0	0	0		=
+text		[(('('){<("}"	)é("a b"")\\(>]
+text		[(('('){<("}"	)é(Z)\\(>]
+case	bracket	249	2	3	0	-	ci(Z<Esc>	|	n	-	2	4	2	4		250	"v:"a b""	-v:"a b""	.v:Z
+case	bracket	249	0	0	0	-	y2a<lt>	|	n	-	0	0	0	0		=
+case	bracket	249	0	0	0	-	daB	|	n	-	0	0	0	0		=
+case	bracket	249	1	10	0	-	caBZ<Esc>	|	n	-	1	10	1	10		=
+case	bracket	249	0	0	0	-	da(	|	n	-	0	0	0	0		=
+case	bracket	249	0	0	0	-	di(	|	n	-	0	0	0	0		=
+text	[][]}
+case	bracket	251	0	3	0	-	yi)	|	n	-	0	3	0	3		=
+case	bracket	251	0	0	0	-	d2i>	|	n	-	0	0	0	0		=
+case	bracket	251	0	1	0	-	d2i<lt>	|	n	-	0	1	0	1		=
+case	bracket	251	0	4	0	-	da[	|	n	-	0	4	0	4		=
+text	[]Z}
+case	bracket	251	0	3	0	-	ca[Z<Esc>	|	n	-	0	2	0	2		252	"v:[]	-v:[]	.v:Z
+case	bracket	251	0	2	0	-	y2a}	|	n	-	0	2	0	2		=
+text		  
+case	bracket	253	0	0	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	253	1	1	0	-	di>	|	n	-	1	1	1	1		=
+case	bracket	253	1	0	0	-	ci[Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	253	0	0	0	-	di(	|	n	-	0	0	0	0		=
+case	bracket	253	1	0	0	-	yab	|	n	-	1	0	1	0		=
+case	bracket	253	0	0	0	-	ya>	|	n	-	0	0	0	0		=
+text	 <<()( b c)"a b">{"\\""["}"a}][	  ]}}"(">\\(<[<>]>
+case	bracket	254	1	3	0	-	ca}Z<Esc>	|	n	-	1	3	1	3		=
+case	bracket	254	1	5	0	-	ya>	|	n	-	0	1	0	1		=	"v:<<()( b c)"a b">{"\\""["}"a}][\n  ]}}"(">	0v:<<()( b c)"a b">{"\\""["}"a}][\n  ]}}"(">
+case	bracket	254	1	11	0	-	ca)Z<Esc>	|	n	-	1	11	1	11		=
+text	 <Z>\\(<[<>]>
+case	bracket	254	0	19	0	-	ci>Z<Esc>	|	n	-	0	2	0	2		255	"v:<()( b c)"a b">{"\\""["}"a}][\n  ]}}"("	.v:Z	1v:<()( b c)"a b">{"\\""["}"a}][\n  ]}}"("
+case	bracket	254	1	2	0	-	cabZ<Esc>	|	n	-	1	2	1	2		=
+case	bracket	254	1	16	0	-	ca]Z<Esc>	|	n	-	1	16	1	16		=
+text	<>b c
+case	bracket	256	0	1	0	-	y2iB	|	n	-	0	1	0	1		=
+case	bracket	256	0	0	0	-	y2a)	|	n	-	0	0	0	0		=
+case	bracket	256	0	2	0	-	y2a[	|	n	-	0	2	0	2		=
+case	bracket	256	0	3	0	-	c2abZ<Esc>	|	n	-	0	3	0	3		=
+case	bracket	256	0	1	0	-	y2a{	|	n	-	0	1	0	1		=
+case	bracket	256	0	2	0	-	ya(	|	n	-	0	2	0	2		=
+text	é(éb c
+case	bracket	257	0	0	0	-	dib	|	n	-	0	0	0	0		=
+case	bracket	257	0	0	0	-	cibZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	257	0	6	0	-	di}	|	n	-	0	6	0	6		=
+case	bracket	257	0	6	0	-	d2i(	|	n	-	0	6	0	6		=
+case	bracket	257	0	0	0	-	ca]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	257	0	6	0	-	ca(Z<Esc>	|	n	-	0	6	0	6		=
+case	bracket	204	0	1	0	-	d2a[	|	n	-	0	1	0	1		=
+case	bracket	204	0	2	0	-	yi]	|	n	-	0	2	0	2		=
+case	bracket	204	0	1	0	-	c2a}Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	204	0	1	0	-	di]	|	n	-	0	1	0	1		=
+case	bracket	204	0	2	0	-	yi>	|	n	-	0	2	0	2		=
+case	bracket	204	0	0	0	-	ciBZ<Esc>	|	n	-	0	0	0	0		=
+text	<, {{(}<>	"("}(>"("	  "
+case	bracket	258	0	6	0	-	da]	|	n	-	0	6	0	6		=
+case	bracket	258	2	1	0	-	c2i<lt>Z<Esc>	|	n	-	2	1	2	1		=
+case	bracket	258	2	2	0	-	ci{Z<Esc>	|	n	-	2	2	2	2		=
+case	bracket	258	1	5	0	-	ci(Z<Esc>	|	n	-	1	5	1	5		=
+text	<, {Z}(>"("	  "
+case	bracket	258	0	3	0	-	ci}Z<Esc>	|	n	-	0	4	0	4		259	"v:{(}<>\n"("	.v:Z	1v:{(}<>\n"("
+case	bracket	258	2	1	0	-	ciBZ<Esc>	|	n	-	2	1	2	1		=
+text	"("'"'[<()>	  ()]
+text	"("'"'[<()>	  ]
+case	bracket	260	1	3	0	-	da)	|	n	-	1	2	1	2		261	"v:()	-v:()
+case	bracket	260	1	1	0	-	d2i(	|	n	-	1	1	1	1		=
+text	"("'"'[	  ()]
+case	bracket	260	0	1	0	-	da<lt>	|	n	-	0	6	0	6		262	"v:<()>	-v:<()>
+case	bracket	260	1	3	0	-	ya<lt>	|	n	-	1	3	1	3		=
+text	"("'"'[<()>	  (Z)]
+case	bracket	260	1	2	0	-	ci(Z<Esc>	|	n	-	1	3	1	3		263	.v:Z
+case	bracket	260	1	4	0	-	ci(Z<Esc>	|	n	-	1	4	1	4		=
+text	{{)}é}[]"\\""
+case	bracket	264	0	3	0	-	yi}	|	n	-	0	2	0	2		=	"v:)	0v:)
+case	bracket	264	0	9	0	-	da{	|	n	-	0	9	0	9		=
+case	bracket	264	0	8	0	-	y2i]	|	n	-	0	8	0	8		=
+case	bracket	264	0	1	0	-	ya<lt>	|	n	-	0	1	0	1		=
+case	bracket	264	0	8	0	-	yiB	|	n	-	0	8	0	8		=
+case	bracket	264	0	8	0	-	ya}	|	n	-	0	8	0	8		=
+text	\\(
+case	bracket	265	0	1	0	-	yi{	|	n	-	0	1	0	1		=
+case	bracket	265	0	0	0	-	cibZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	265	0	0	0	-	da{	|	n	-	0	0	0	0		=
+case	bracket	265	0	0	0	-	ca<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	265	0	1	0	-	c2a}Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	265	0	1	0	-	yi[	|	n	-	0	1	0	1		=
+text	< >[]
+case	bracket	266	0	2	0	-	da}	|	n	-	0	2	0	2		=
+case	bracket	266	0	1	0	-	di}	|	n	-	0	1	0	1		=
+case	bracket	266	0	0	0	-	yib	|	n	-	0	0	0	0		=
+case	bracket	266	0	2	0	-	ci{Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	266	0	1	0	-	y2a)	|	n	-	0	1	0	1		=
+text	< >Z
+case	bracket	266	0	2	0	-	ca]Z<Esc>	|	n	-	0	3	0	3		267	"v:[]	-v:[]	.v:Z
+text	'(''('}
+case	bracket	268	0	5	0	-	ca)Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	268	0	6	0	-	da[	|	n	-	0	6	0	6		=
+case	bracket	268	0	1	0	-	c2abZ<Esc>	|	n	-	0	1	0	1		=
+case	bracket	268	0	5	0	-	daB	|	n	-	0	5	0	5		=
+case	bracket	268	0	6	0	-	ciBZ<Esc>	|	n	-	0	6	0	6		=
+case	bracket	268	0	6	0	-	cibZ<Esc>	|	n	-	0	6	0	6		=
+text	) }
+case	bracket	269	0	1	0	-	ca]Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	269	0	1	0	-	c2aBZ<Esc>	|	n	-	0	1	0	1		=
+case	bracket	269	0	1	0	-	ciBZ<Esc>	|	n	-	0	1	0	1		=
+case	bracket	269	0	2	0	-	ya}	|	n	-	0	2	0	2		=
+case	bracket	269	0	1	0	-	ci[Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	269	0	2	0	-	ca[Z<Esc>	|	n	-	0	2	0	2		=
+text	"\\""{}b c
+case	bracket	270	0	6	0	-	d2a[	|	n	-	0	6	0	6		=
+case	bracket	270	0	0	0	-	yi>	|	n	-	0	0	0	0		=
+case	bracket	270	0	2	0	-	ya(	|	n	-	0	2	0	2		=
+case	bracket	270	0	4	0	-	ya[	|	n	-	0	4	0	4		=
+case	bracket	270	0	3	0	-	c2aBZ<Esc>	|	n	-	0	3	0	3		=
+case	bracket	270	0	5	0	-	y2i(	|	n	-	0	5	0	5		=
+text	{((é, é'(')"(")<'(''('b cb c><é{{\\(b c}>}
+case	bracket	271	0	23	0	-	di]	|	n	-	0	23	0	23		=
+case	bracket	271	0	12	0	-	ya{	|	n	-	0	12	0	12		=
+case	bracket	271	0	29	0	-	ca]Z<Esc>	|	n	-	0	29	0	29		=
+text	{((é, é'(')"(")Z<é{{\\(b c}>}
+case	bracket	271	0	11	0	-	ca>Z<Esc>	|	n	-	0	17	0	17		272	"v:<'(''('b cb c>	-v:<'(''('b cb c>	.v:Z
+case	bracket	271	0	16	0	-	dab	|	n	-	0	16	0	16		=
+case	bracket	271	0	18	0	-	ca{Z<Esc>	|	n	-	0	18	0	18		=
+text	{{['('b c'"')]a("}")<({))("a b", é'"')a>}[]
+case	bracket	273	0	41	0	-	y2a}	|	n	-	0	41	0	41		=
+text	{{['('b c'"')]a("}")Z}[]
+case	bracket	273	0	22	0	-	ca>Z<Esc>	|	n	-	0	20	0	20		274	"v:<({))("a b", é'"')a>	-v:<({))("a b", é'"')a>	.v:Z
+text	{{['('b c'"')]a("}")<({))a>}[]
+case	bracket	273	0	26	0	-	da)	|	n	-	0	25	0	25		275	"v:("a b", é'"')	-v:("a b", é'"')
+text	{{['('b c'"')]a("}")<Z>}[]
+case	bracket	273	0	35	0	-	ci>Z<Esc>	|	n	-	0	21	0	21		276	"v:({))("a b", é'"')a	-v:({))("a b", é'"')a	.v:Z
+text	{{['('b c'"')]a("}")<>}[]
+case	bracket	273	0	19	0	-	di<lt>	|	n	-	0	21	0	21		277	"v:({))("a b", é'"')a	-v:({))("a b", é'"')a
+case	bracket	273	0	42	0	-	da<lt>	|	n	-	0	42	0	42		=
+text	, (([é'"'	  '"']))	
+case	bracket	278	2	0	0	-	yi(	|	n	-	2	0	2	0		=
+case	bracket	278	2	0	0	-	ciBZ<Esc>	|	n	-	2	0	2	0		=
+case	bracket	278	0	9	0	-	y2a{	|	n	-	0	9	0	9		=
+text	, (())	
+case	bracket	278	0	4	0	-	dib	|	n	-	0	4	0	4		279	"v:[é'"'\n  '"']	1v:[é'"'\n  '"']
+case	bracket	278	2	0	0	-	ci]Z<Esc>	|	n	-	2	0	2	0		=
+case	bracket	278	2	0	0	-	d2a[	|	n	-	2	0	2	0		=
+text	(<>{}{}
+case	bracket	280	0	2	0	-	ya>	|	n	-	0	1	0	1		=	"v:<>	0v:<>
+case	bracket	280	0	6	0	-	yiB	|	n	-	0	6	0	6		=
+case	bracket	280	0	4	0	-	da)	|	n	-	0	4	0	4		=
+case	bracket	280	0	1	0	-	yi)	|	n	-	0	1	0	1		=
+case	bracket	280	0	5	0	-	y2i}	|	n	-	0	5	0	5		=
+case	bracket	280	0	2	0	-	yiB	|	n	-	0	4	0	4		=
+text	<>}
+case	bracket	281	0	1	0	-	ya{	|	n	-	0	1	0	1		=
+case	bracket	281	0	2	0	-	dib	|	n	-	0	2	0	2		=
+case	bracket	281	0	2	0	-	yi)	|	n	-	0	2	0	2		=
+case	bracket	281	0	1	0	-	ya}	|	n	-	0	1	0	1		=
+case	bracket	281	0	0	0	-	y2ib	|	n	-	0	0	0	0		=
+case	bracket	281	0	0	0	-	d2i]	|	n	-	0	0	0	0		=
+text	(<a"a b"[, "{}]>"("[])"
+case	bracket	282	0	6	0	-	ca(Z<Esc>	|	n	-	0	6	0	6		=
+case	bracket	282	0	20	0	-	d2a>	|	n	-	0	20	0	20		=
+case	bracket	282	0	4	0	-	da<lt>	|	n	-	0	4	0	4		=
+case	bracket	282	0	11	0	-	da)	|	n	-	0	11	0	11		=
+case	bracket	282	0	19	0	-	c2ibZ<Esc>	|	n	-	0	19	0	19		=
+case	bracket	282	0	19	0	-	dab	|	n	-	0	19	0	19		=
+text	}<{}[['"' "\\"")]]<>><("("\\()(é>b c
+case	bracket	283	0	8	0	-	da(	|	n	-	0	8	0	8		=
+text	}<{}[['"' "\\"")]]<>><()(é>b c
+case	bracket	283	0	27	0	-	d2i(	|	n	-	0	22	0	22		284	"v:"("\\(	-v:"("\\(
+case	bracket	283	0	28	0	-	di[	|	n	-	0	28	0	28		=
+case	bracket	283	0	33	0	-	ya(	|	n	-	0	33	0	33		=
+case	bracket	283	0	2	0	-	ya{	|	n	-	0	2	0	2		=	"v:{}	0v:{}
+case	bracket	283	0	8	0	-	c2a}Z<Esc>	|	n	-	0	8	0	8		=
+text	 "\\""
+case	bracket	285	0	2	0	-	ci>Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	285	0	4	0	-	yi(	|	n	-	0	4	0	4		=
+case	bracket	285	0	0	0	-	y2i>	|	n	-	0	0	0	0		=
+case	bracket	285	0	4	0	-	c2a(Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	285	0	1	0	-	ci)Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	285	0	4	0	-	d2i)	|	n	-	0	4	0	4		=
+text	}(
+case	bracket	286	0	0	0	-	d2aB	|	n	-	0	0	0	0		=
+case	bracket	286	0	1	0	-	ca}Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	286	0	0	0	-	ca]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	286	0	0	0	-	ca{Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	286	0	0	0	-	di<lt>	|	n	-	0	0	0	0		=
+case	bracket	286	0	1	0	-	yab	|	n	-	0	1	0	1		=
+text	[	  "("{]{[{)}	('(')]\\(<{}) >}<{(b c))('"')a}"a b"}>
+case	bracket	287	1	0	0	-	ya{	|	n	-	1	5	1	5		=	"v:{]{[{)}\n('(')]\\(<{}) >}<{(b c))('"')a}"a b"}	0v:{]{[{)}\n('(')]\\(<{}) >}<{(b c))('"')a}"a b"}
+text	[	  "(">
+case	bracket	287	0	0	0	-	da}	|	n	-	1	5	1	5		288	"v:{]{[{)}\n('(')]\\(<{}) >}<{(b c))('"')a}"a b"}	1v:{]{[{)}\n('(')]\\(<{}) >}<{(b c))('"')a}"a b"}
+case	bracket	287	2	7	0	-	c2a<lt>Z<Esc>	|	n	-	2	7	2	7		=
+text	[	  "("{}>
+case	bracket	287	1	4	0	-	di{	|	n	-	1	6	1	6		289	"v:]{[{)}\n('(')]\\(<{}) >}<{(b c))('"')a}"a b"	1v:]{[{)}\n('(')]\\(<{}) >}<{(b c))('"')a}"a b"
+text	Z{[{)}	('(')]\\(<{}) >}<{(b c))('"')a}"a b"}>
+case	bracket	287	1	6	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		290	"v:[\n  "("{]	.v:Z	1v:[\n  "("{]
+text	[	  "("{]{[{)}	('(')]\\(Z}<{(b c))('"')a}"a b"}>
+case	bracket	287	0	0	0	-	ca<lt>Z<Esc>	|	n	-	2	8	2	8		291	"v:<{}) >	-v:<{}) >	.v:Z
+text	"\\""[\\("('"''"'{'"'}\\()][], 
+text	"\\""[][], 
+case	bracket	292	0	14	0	-	di]	|	n	-	0	5	0	5		293	"v:\\("('"''"'{'"'}\\()	-v:\\("('"''"'{'"'}\\()
+case	bracket	292	0	16	0	-	yiB	|	n	-	0	16	0	16		=	"v:'"'	0v:'"'
+text	"\\""Z[], 
+case	bracket	292	0	7	0	-	ca]Z<Esc>	|	n	-	0	4	0	4		294	"v:[\\("('"''"'{'"'}\\()]	-v:[\\("('"''"'{'"'}\\()]	.v:Z
+text	"\\""[Z][], 
+case	bracket	292	0	14	0	-	ci]Z<Esc>	|	n	-	0	5	0	5		295	"v:\\("('"''"'{'"'}\\()	-v:\\("('"''"'{'"'}\\()	.v:Z
+case	bracket	292	0	5	0	-	da>	|	n	-	0	5	0	5		=
+case	bracket	292	0	24	0	-	c2i>Z<Esc>	|	n	-	0	24	0	24		=
+text	é"\\""
+case	bracket	296	0	4	0	-	yi)	|	n	-	0	4	0	4		=
+case	bracket	296	0	5	0	-	di)	|	n	-	0	5	0	5		=
+case	bracket	296	0	2	0	-	d2a<lt>	|	n	-	0	2	0	2		=
+case	bracket	296	0	3	0	-	ci)Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	296	0	0	0	-	ca)Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	296	0	5	0	-	ciBZ<Esc>	|	n	-	0	5	0	5		=
+text	""}"
+case	bracket	297	0	3	0	-	yab	|	n	-	0	3	0	3		=
+case	bracket	297	0	3	0	-	ca>Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	297	0	1	0	-	c2i[Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	297	0	1	0	-	y2a<lt>	|	n	-	0	1	0	1		=
+case	bracket	297	0	2	0	-	ci}Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	297	0	2	0	-	ca]Z<Esc>	|	n	-	0	2	0	2		=
+text	(){[{"("[b c]} ] 
+case	bracket	298	0	16	0	-	ca[Z<Esc>	|	n	-	0	16	0	16		=
+text	(){[{"("[Z]} ] 
+case	bracket	298	0	10	0	-	ci[Z<Esc>	|	n	-	0	9	0	9		299	"v:b c	-v:b c	.v:Z
+case	bracket	298	0	7	0	-	c2a}Z<Esc>	|	n	-	0	7	0	7		=
+case	bracket	298	0	6	0	-	ca)Z<Esc>	|	n	-	0	6	0	6		=
+case	bracket	298	0	15	0	-	y2ab	|	n	-	0	15	0	15		=
+case	bracket	298	0	10	0	-	yi]	|	n	-	0	9	0	9		=	"v:b c	0v:b c
+case	bracket	31	0	1	0	-	c2iBZ<Esc>	|	n	-	0	1	0	1		=
+case	bracket	31	0	1	0	-	da<lt>	|	n	-	0	0	0	0		79	"v:<>	-v:<>
+case	bracket	31	0	0	0	-	ci}Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	31	0	1	0	-	ca[Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	31	0	0	0	-	c2a<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	31	0	0	0	-	ya{	|	n	-	0	0	0	0		=
+text	, , (}{{a	}'"'}, \\()
+case	bracket	300	1	3	0	-	ya[	|	n	-	1	3	1	3		=
+case	bracket	300	1	6	0	-	ya)	|	n	-	0	4	0	4		=	"v:(}{{a\n}'"'}, \\()	0v:(}{{a\n}'"'}, \\()
+text	, , 
+case	bracket	300	1	8	0	-	da)	|	n	-	0	3	0	3		301	"v:(}{{a\n}'"'}, \\()	1v:(}{{a\n}'"'}, \\()
+case	bracket	300	1	2	0	-	dab	|	n	-	0	3	0	3		301	"v:(}{{a\n}'"'}, \\()	1v:(}{{a\n}'"'}, \\()
+text	, , ()
+case	bracket	300	0	1	0	-	di)	|	n	-	0	5	0	5		302	"v:}{{a\n}'"'}, \\(	1v:}{{a\n}'"'}, \\(
+case	bracket	300	0	4	0	-	d2i[	|	n	-	0	4	0	4		=
+text		  '('
+case	bracket	303	0	0	0	-	yi{	|	n	-	0	0	0	0		=
+case	bracket	303	1	1	0	-	y2i>	|	n	-	1	1	1	1		=
+case	bracket	303	0	0	0	-	diB	|	n	-	0	0	0	0		=
+case	bracket	303	0	0	0	-	di}	|	n	-	0	0	0	0		=
+case	bracket	303	1	4	0	-	ci>Z<Esc>	|	n	-	1	4	1	4		=
+case	bracket	303	0	0	0	-	c2a}Z<Esc>	|	n	-	0	0	0	0		=
+text	({<"a b"'"'< >\\(>}[("a b"	  )]}[]<[['"' 	]"\\"""](	)	  "(">
+case	bracket	304	3	0	0	-	yi>	|	n	-	1	8	1	8		=	"v:[['"' \n]"\\"""](\n)\n  "("	0v:[['"' \n]"\\"""](\n)\n  "("
+text	({<"a b"'"'< >\\(>}Z}[]<[['"' 	]"\\"""](	)	  "(">
+case	bracket	304	0	14	0	-	ca]Z<Esc>	|	n	-	0	18	0	18		305	"v:[("a b"\n  )]	.v:Z	1v:[("a b"\n  )]
+case	bracket	304	4	0	0	-	daB	|	n	-	4	0	4	0		=
+text	({<"a b"'"'< >\\(>}[("a b"	  )]}[]<>
+case	bracket	304	1	2	0	-	di>	|	n	-	1	8	1	8		306	"v:[['"' \n]"\\"""](\n)\n  "("	1v:[['"' \n]"\\"""](\n)\n  "("
+case	bracket	304	3	0	0	-	ci{Z<Esc>	|	n	-	3	0	3	0		=
+case	bracket	304	2	3	0	-	d2i(	|	n	-	2	3	2	3		=
+text	<(([	]){}'('>{}
+case	bracket	307	1	1	0	-	da]	|	n	-	1	1	1	1		=
+case	bracket	307	0	1	0	-	yib	|	n	-	0	1	0	1		=
+case	bracket	307	1	1	0	-	yi[	|	n	-	1	1	1	1		=
+case	bracket	307	0	2	0	-	ya)	|	n	-	0	2	0	2		=	"v:([\n])	0v:([\n])
+case	bracket	307	0	3	0	-	di[	|	n	-	1	0	1	0		=
+case	bracket	307	0	0	0	-	yi{	|	n	-	1	3	1	3		=
+case	bracket	134	0	0	0	-	d2ib	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	ya>	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	y2ib	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	yi>	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	yi)	|	n	-	0	0	0	0		=
+text	{a}(	  '"')}{<\\(<{">>{}}
+text	{a}Z}{<\\(<{">>{}}
+case	bracket	308	0	1	0	-	ca(Z<Esc>	|	n	-	0	3	0	3		309	"v:(\n  '"')	.v:Z	1v:(\n  '"')
+case	bracket	308	1	9	0	-	c2a(Z<Esc>	|	n	-	1	9	1	9		=
+case	bracket	308	0	3	0	-	yi]	|	n	-	0	3	0	3		=
+case	bracket	308	1	2	0	-	y2a]	|	n	-	1	2	1	2		=
+text	{Z}(	  '"')}{<\\(<{">>{}}
+case	bracket	308	0	1	0	-	ci{Z<Esc>	|	n	-	0	1	0	1		310	"v:a	-v:a	.v:Z
+case	bracket	308	1	18	0	-	y2ib	|	n	-	1	18	1	18		=
+text	'('	  {, <"}">"}["a b"b c	  <>]
+case	bracket	311	2	3	0	-	c2ibZ<Esc>	|	n	-	2	3	2	3		=
+text	'('	  {}">"}["a b"b c	  <>]
+case	bracket	311	0	0	0	-	diB	|	n	-	1	3	1	3		312	"v:, <"	-v:, <"
+case	bracket	311	2	1	0	-	y2a>	|	n	-	2	1	2	1		=
+case	bracket	311	0	1	0	-	yib	|	n	-	0	1	0	1		=
+case	bracket	311	2	1	0	-	y2a)	|	n	-	2	1	2	1		=
+case	bracket	311	0	2	0	-	c2i>Z<Esc>	|	n	-	0	2	0	2		=
+text	(	  	(<>)\\(
+case	bracket	313	0	0	0	-	yi)	|	n	-	0	0	0	0		=
+case	bracket	313	0	0	0	-	ci)Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	313	0	0	0	-	yi[	|	n	-	0	0	0	0		=
+case	bracket	313	2	0	0	-	yi{	|	n	-	2	0	2	0		=
+case	bracket	313	2	5	0	-	ca]Z<Esc>	|	n	-	2	5	2	5		=
+case	bracket	313	2	5	0	-	ci<lt>Z<Esc>	|	n	-	2	5	2	5		=
+text	}()(({"("a b"}{'('"}""'('}[)a"a b"])})}é
+text	}()(({"("a b"}{'('"}""'('})})}é
+case	bracket	314	0	19	0	-	da[	|	n	-	0	26	0	26		315	"v:[)a"a b"]	-v:[)a"a b"]
+case	bracket	314	0	13	0	-	cabZ<Esc>	|	n	-	0	13	0	13		=
+case	bracket	314	0	12	0	-	yi]	|	n	-	0	27	0	27		=	"v:)a"a b"	0v:)a"a b"
+case	bracket	314	0	22	0	-	caBZ<Esc>	|	n	-	0	22	0	22		=
+case	bracket	314	0	32	0	-	di>	|	n	-	0	32	0	32		=
+text	}()(({"("a b"}{'('"}""'('}Z)})}é
+case	bracket	314	0	13	0	-	ca]Z<Esc>	|	n	-	0	26	0	26		316	"v:[)a"a b"]	-v:[)a"a b"]	.v:Z
+text	())	  
+case	bracket	317	1	0	0	-	ya<lt>	|	n	-	1	0	1	0		=
+case	bracket	317	1	1	0	-	di{	|	n	-	1	1	1	1		=
+case	bracket	317	1	1	0	-	ca)Z<Esc>	|	n	-	1	1	1	1		=
+case	bracket	317	1	1	0	-	di)	|	n	-	1	1	1	1		=
+case	bracket	317	0	0	0	-	yi{	|	n	-	0	0	0	0		=
+case	bracket	317	0	1	0	-	ci{Z<Esc>	|	n	-	0	1	0	1		=
+text	}, , 
+case	bracket	318	0	4	0	-	di{	|	n	-	0	4	0	4		=
+case	bracket	318	0	0	0	-	y2aB	|	n	-	0	0	0	0		=
+case	bracket	318	0	2	0	-	ci>Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	318	0	4	0	-	ca{Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	318	0	0	0	-	di(	|	n	-	0	0	0	0		=
+case	bracket	318	0	3	0	-	ci(Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	104	0	0	0	-	ya{	|	n	-	0	0	0	0		=
+case	bracket	104	0	3	0	-	yi}	|	n	-	0	3	0	3		=
+case	bracket	104	0	2	0	-	yi]	|	n	-	0	2	0	2		=
+case	bracket	104	0	0	0	-	di<lt>	|	n	-	0	0	0	0		=
+case	bracket	104	0	0	0	-	yab	|	n	-	0	0	0	0		=
+case	bracket	104	0	1	0	-	d2a>	|	n	-	0	1	0	1		=
+case	bracket	138	0	0	0	-	di>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	ca}Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	da[	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	ya{	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	y2a]	|	n	-	0	0	0	0		=
+text	[]a)	
+case	bracket	319	0	3	0	-	da>	|	n	-	0	3	0	3		=
+case	bracket	319	1	0	0	-	ya<lt>	|	n	-	1	0	1	0		=
+case	bracket	319	1	0	0	-	ya}	|	n	-	1	0	1	0		=
+case	bracket	319	1	0	0	-	c2i>Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	319	1	0	0	-	ya[	|	n	-	1	0	1	0		=
+case	bracket	319	1	0	0	-	daB	|	n	-	1	0	1	0		=
+text	(é)
+case	bracket	320	0	1	0	-	dab	|	n	-	0	0	0	0		79	"v:(é)	-v:(é)
+case	bracket	320	0	0	0	-	yaB	|	n	-	0	0	0	0		=
+case	bracket	320	0	1	0	-	da)	|	n	-	0	0	0	0		79	"v:(é)	-v:(é)
+case	bracket	320	0	1	0	-	ci[Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	320	0	3	0	-	ciBZ<Esc>	|	n	-	0	3	0	3		=
+case	bracket	320	0	0	0	-	da{	|	n	-	0	0	0	0		=
+text	[](<({}>)
+case	bracket	321	0	5	0	-	yi{	|	n	-	0	6	0	6		=
+case	bracket	321	0	1	0	-	di{	|	n	-	0	6	0	6		=
+text	[](<({Z}>)
+case	bracket	321	0	2	0	-	ci{Z<Esc>	|	n	-	0	6	0	6		322	.v:Z
+text	[](<Z>)
+case	bracket	321	0	3	0	-	ci<lt>Z<Esc>	|	n	-	0	4	0	4		323	"v:({}	-v:({}	.v:Z
+text	[]()
+case	bracket	321	0	1	0	-	da>	|	n	-	0	3	0	3		324	"v:<({}>	-v:<({}>
+case	bracket	321	0	7	0	-	ca[Z<Esc>	|	n	-	0	7	0	7		=
+case	bracket	153	0	0	0	-	di[	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	di[	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	ya}	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	ci>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	ca<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	yi}	|	n	-	0	0	0	0		=
+text	<"}"[]"\\""(b c)>{'('('"'\\(}
+text	<"}"[]"\\""(b c)>
+case	bracket	325	0	3	0	-	da}	|	n	-	0	15	0	15		326	"v:{'('('"'\\(}	-v:{'('('"'\\(}
+case	bracket	325	0	22	0	-	ci)Z<Esc>	|	n	-	0	22	0	22		=
+text	<"}"[]"\\""()>{'('('"'\\(}
+case	bracket	325	0	14	0	-	di)	|	n	-	0	11	0	11		327	"v:b c	-v:b c
+case	bracket	325	0	22	0	-	d2a{	|	n	-	0	22	0	22		=
+case	bracket	325	0	8	0	-	da{	|	n	-	0	15	0	15		326	"v:{'('('"'\\(}	-v:{'('('"'\\(}
+case	bracket	325	0	7	0	-	ca]Z<Esc>	|	n	-	0	7	0	7		=
+text	<	  <()<>>('"'{)>{<}'"'>
+case	bracket	328	0	0	0	-	ca]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	328	1	20	0	-	yaB	|	n	-	1	20	1	20		=
+case	bracket	328	0	0	0	-	ci[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	328	1	13	0	-	yi}	|	n	-	1	13	1	13		=
+case	bracket	328	0	0	0	-	y2i)	|	n	-	0	0	0	0		=
+case	bracket	328	0	0	0	-	ciBZ<Esc>	|	n	-	0	0	0	0		=
+text	"("	  
+case	bracket	329	1	1	0	-	ca{Z<Esc>	|	n	-	1	1	1	1		=
+case	bracket	329	1	1	0	-	di)	|	n	-	1	1	1	1		=
+case	bracket	329	1	1	0	-	da<lt>	|	n	-	1	1	1	1		=
+case	bracket	329	1	1	0	-	ci{Z<Esc>	|	n	-	1	1	1	1		=
+case	bracket	329	0	0	0	-	ya>	|	n	-	0	0	0	0		=
+case	bracket	329	1	0	0	-	y2i]	|	n	-	1	0	1	0		=
+text	"("{}"a b"
+case	bracket	330	0	8	0	-	c2a)Z<Esc>	|	n	-	0	8	0	8		=
+case	bracket	330	0	1	0	-	da<lt>	|	n	-	0	1	0	1		=
+case	bracket	330	0	9	0	-	yaB	|	n	-	0	9	0	9		=
+case	bracket	330	0	1	0	-	ya(	|	n	-	0	1	0	1		=
+case	bracket	330	0	5	0	-	ci[Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	330	0	1	0	-	da[	|	n	-	0	1	0	1		=
+text	{(\\('"'{aé("a b"}["\\""	  ])'"'{{}({)}
+case	bracket	331	0	19	0	-	d2aB	|	n	-	0	19	0	19		=
+text	{(\\('"'{aé("a b"}[	  ])'"'{{}({)}
+case	bracket	331	0	20	0	-	di]	|	n	-	0	18	0	18		332	"v:"\\""	-v:"\\""
+case	bracket	331	1	7	0	-	c2i}Z<Esc>	|	n	-	1	7	1	7		=
+case	bracket	331	1	8	0	-	yi}	|	n	-	1	9	1	9		=
+case	bracket	331	1	7	0	-	c2a<lt>Z<Esc>	|	n	-	1	7	1	7		=
+text	{(\\('"'{aéZ'"'{{}({)}
+case	bracket	331	1	2	0	-	ca(Z<Esc>	|	n	-	0	11	0	11		333	"v:("a b"}["\\""\n  ])	.v:Z	1v:("a b"}["\\""\n  ])
+text	<("(")	[<'"'"a b">	  é]\\(>{(}'('
+text	<("(")	[<'"'"a b">	  é]\\(>'('
+case	bracket	334	1	2	0	-	da{	|	n	-	2	8	2	8		335	"v:{(}	-v:{(}
+case	bracket	334	0	0	0	-	d2i]	|	n	-	0	0	0	0		=
+text	<("(")	[Z]\\(>{(}'('
+case	bracket	334	1	6	0	-	ci[Z<Esc>	|	n	-	1	1	1	1		336	"v:<'"'"a b">\n  é	.v:Z	1v:<'"'"a b">\n  é
+case	bracket	334	2	9	0	-	d2i]	|	n	-	2	9	2	9		=
+case	bracket	334	1	8	0	-	ya{	|	n	-	2	8	2	8		=	"v:{(}	0v:{(}
+case	bracket	334	2	9	0	-	cabZ<Esc>	|	n	-	2	9	2	9		=
+text	{b c<	  >(b c)}()([])[[(, ]]){{}	  {}}{
+text	Z()([])[[(, ]]){{}	  {}}{
+case	bracket	337	0	1	0	-	ca}Z<Esc>	|	n	-	0	0	0	0		338	"v:{b c<\n  >(b c)}	.v:Z	1v:{b c<\n  >(b c)}
+case	bracket	337	0	4	0	-	y2a}	|	n	-	0	4	0	4		=
+case	bracket	337	1	3	0	-	d2i<lt>	|	n	-	1	3	1	3		=
+case	bracket	337	2	0	0	-	di}	|	n	-	2	3	2	3		=
+text	{b c<	  >(b c)}()([])[[(){{}	  {}}{
+case	bracket	337	1	21	0	-	di)	|	n	-	1	18	1	18		339	"v:, ]]	-v:, ]]
+case	bracket	337	2	3	0	-	c2a(Z<Esc>	|	n	-	2	3	2	3		=
+text	\\('"'[(é(\\()"("{	  ab c})"("	]
+case	bracket	340	2	0	0	-	ya[	|	n	-	0	5	0	5		=	"v:[(é(\\()"("{\n  ab c})"("\n]	0v:[(é(\\()"("{\n  ab c})"("\n]
+text	\\('"'[(éZ"("{	  ab c})"("	]
+case	bracket	340	0	9	0	-	ca(Z<Esc>	|	n	-	0	9	0	9		341	"v:(\\()	-v:(\\()	.v:Z
+text	\\('"'[(é(\\()"("{	})"("	]
+case	bracket	340	0	11	0	-	di{	|	n	-	1	0	1	0		342	"v:  ab c	-v:  ab c
+case	bracket	340	2	0	0	-	da<lt>	|	n	-	2	0	2	0		=
+case	bracket	340	2	0	0	-	d2a<lt>	|	n	-	2	0	2	0		=
+text	\\('"'[(é(\\()"(Z)"("	]
+case	bracket	340	0	15	0	-	ci(Z<Esc>	|	n	-	0	15	0	15		343	"v:"{\n  ab c}	.v:Z	1v:"{\n  ab c}
+text	'"'<é{b c{	}é("\\""a"é)}[]>b c<	  [{b cb c}[b c'('"("]{"\\""'"'}{)aé}}]>
+text	'"'<é{Z}[]>b c<	  [{b cb c}[b c'('"("]{"\\""'"'}{)aé}}]>
+case	bracket	344	1	10	0	-	ci{Z<Esc>	|	n	-	0	7	0	7		345	"v:b c{\n}é("\\""a"é)	.v:Z	1v:b c{\n}é("\\""a"é)
+case	bracket	344	2	26	0	-	yi<lt>	|	n	-	2	0	2	0		=	"v:  [{b cb c}[b c'('"("]{"\\""'"'}{)aé}}]	0v:  [{b cb c}[b c'('"("]{"\\""'"'}{)aé}}]
+text	'"'<é{b c{	}é("\\""a"é)}[]>b c<	  [{b cb c}[b c'('"("]{}{)aé}}]>
+case	bracket	344	2	28	0	-	diB	|	n	-	2	23	2	23		346	"v:"\\""'"'	-v:"\\""'"'
+case	bracket	344	2	23	0	-	y2a]	|	n	-	2	23	2	23		=
+case	bracket	344	2	39	0	-	ca}Z<Esc>	|	n	-	2	39	2	39		=
+case	bracket	344	0	2	0	-	yi(	|	n	-	1	4	1	4		=	"v:"\\""a"é	0v:"\\""a"é
+text	é[()()]
+case	bracket	347	0	0	0	-	yi{	|	n	-	0	0	0	0		=
+case	bracket	347	0	7	0	-	caBZ<Esc>	|	n	-	0	7	0	7		=
+case	bracket	347	0	4	0	-	d2a{	|	n	-	0	4	0	4		=
+case	bracket	347	0	2	0	-	da<lt>	|	n	-	0	2	0	2		=
+case	bracket	347	0	4	0	-	d2a(	|	n	-	0	4	0	4		=
+case	bracket	347	0	2	0	-	c2i{Z<Esc>	|	n	-	0	2	0	2		=
+text	"a b"<[{)"}", } ](<{b c(>"<'('>)[{ '"''('}{'(''"'{}]}>"("
+case	bracket	348	0	41	0	-	da)	|	n	-	0	41	0	41		=
+text	"a b"<[{)"}", } ](<{b c(Z)[{ '"''('}{'(''"'{}]}>"("
+case	bracket	348	0	9	0	-	c2i)Z<Esc>	|	n	-	0	24	0	24		349	"v:>"<'('>	-v:>"<'('>	.v:Z
+case	bracket	348	0	20	0	-	ya<lt>	|	n	-	0	18	0	18		=	"v:<{b c(>	0v:<{b c(>
+text	"a b"<>"("
+case	bracket	348	0	25	0	-	di<lt>	|	n	-	0	6	0	6		350	"v:[{)"}", } ](<{b c(>"<'('>)[{ '"''('}{'(''"'{}]}	-v:[{)"}", } ](<{b c(>"<'('>)[{ '"''('}{'(''"'{}]}
+case	bracket	348	0	39	0	-	ya]	|	n	-	0	32	0	32		=	"v:[{ '"''('}{'(''"'{}]	0v:[{ '"''('}{'(''"'{}]
+text	"a b"<[", } ](<{b c(>"<'('>)[{ '"''('}{'(''"'{}]}>"("
+case	bracket	348	0	8	0	-	da}	|	n	-	0	7	0	7		351	"v:{)"}	-v:{)"}
+case	bracket	234	0	0	0	-	yaB	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	yi)	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	ya>	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	yaB	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	d2i]	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	y2i(	|	n	-	0	0	0	0		=
+text	[[[b c]<>]]		
+text	[[Z]]		
+case	bracket	352	0	2	0	-	c2i[Z<Esc>	|	n	-	0	2	0	2		353	"v:[b c]<>	-v:[b c]<>	.v:Z
+case	bracket	352	1	0	0	-	di[	|	n	-	1	0	1	0		=
+case	bracket	352	2	0	0	-	da(	|	n	-	2	0	2	0		=
+case	bracket	352	1	0	0	-	y2a)	|	n	-	1	0	1	0		=
+case	bracket	352	2	0	0	-	da(	|	n	-	2	0	2	0		=
+case	bracket	352	2	0	0	-	yi]	|	n	-	2	0	2	0		=
+text	()é	{
+case	bracket	354	0	0	0	-	ya>	|	n	-	0	0	0	0		=
+case	bracket	354	1	0	0	-	dab	|	n	-	1	0	1	0		=
+case	bracket	354	1	0	0	-	di{	|	n	-	1	0	1	0		=
+case	bracket	354	1	0	0	-	yi<lt>	|	n	-	1	0	1	0		=
+case	bracket	354	1	0	0	-	ca)Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	354	1	0	0	-	d2aB	|	n	-	1	0	1	0		=
+case	bracket	134	0	0	0	-	ca}Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	ya[	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	di]	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	d2aB	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	yi]	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	da>	|	n	-	0	0	0	0		=
+case	bracket	85	0	0	0	-	ci(Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	85	0	0	0	-	yi(	|	n	-	0	0	0	0		=
+case	bracket	85	0	0	0	-	ca]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	85	0	0	0	-	da<lt>	|	n	-	0	0	0	0		=
+case	bracket	85	0	0	0	-	ci]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	85	0	0	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	y2a(	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	ca(Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	c2ibZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	cabZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	y2i{	|	n	-	0	0	0	0		=
+case	bracket	138	0	0	0	-	d2aB	|	n	-	0	0	0	0		=
+text	, {}
+case	bracket	355	0	2	0	-	daB	|	n	-	0	1	0	1		85	"v:{}	-v:{}
+case	bracket	355	0	3	0	-	c2i}Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	355	0	3	0	-	c2a[Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	355	0	1	0	-	da)	|	n	-	0	1	0	1		=
+case	bracket	355	0	3	0	-	da{	|	n	-	0	1	0	1		85	"v:{}	-v:{}
+case	bracket	355	0	3	0	-	yib	|	n	-	0	3	0	3		=
+text	"a b"("\\""b c)
+case	bracket	356	0	12	0	-	daB	|	n	-	0	12	0	12		=
+text	"a b"()
+case	bracket	356	0	0	0	-	dib	|	n	-	0	6	0	6		357	"v:"\\""b c	-v:"\\""b c
+case	bracket	356	0	0	0	-	ca]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	356	0	3	0	-	diB	|	n	-	0	3	0	3		=
+case	bracket	356	0	9	0	-	yi)	|	n	-	0	6	0	6		=	"v:"\\""b c	0v:"\\""b c
+case	bracket	356	0	7	0	-	ca{Z<Esc>	|	n	-	0	7	0	7		=
+text	(()[[]]))a
+text	([[]]))a
+case	bracket	358	0	2	0	-	dab	|	n	-	0	1	0	1		359	"v:()	-v:()
+case	bracket	358	0	7	0	-	di<lt>	|	n	-	0	7	0	7		=
+case	bracket	358	0	9	0	-	ya>	|	n	-	0	9	0	9		=
+case	bracket	358	0	5	0	-	ya{	|	n	-	0	5	0	5		=
+case	bracket	358	0	8	0	-	y2i{	|	n	-	0	8	0	8		=
+case	bracket	358	0	5	0	-	yi[	|	n	-	0	5	0	5		=
+text		{<<"a b">["a b"]>)\\(}{}
+case	bracket	360	1	0	0	-	yiB	|	n	-	1	1	1	1		=	"v:<<"a b">["a b"]>)\\(	0v:<<"a b">["a b"]>)\\(
+text		{)\\(}{}
+case	bracket	360	0	0	0	-	da<lt>	|	n	-	1	1	1	1		361	"v:<<"a b">["a b"]>	-v:<<"a b">["a b"]>
+text		{<<"a b">Z>)\\(}{}
+case	bracket	360	0	0	0	-	ca]Z<Esc>	|	n	-	1	9	1	9		362	"v:["a b"]	-v:["a b"]	.v:Z
+case	bracket	360	1	8	0	-	c2a(Z<Esc>	|	n	-	1	8	1	8		=
+case	bracket	360	1	11	0	-	ya<lt>	|	n	-	1	1	1	1		=	"v:<<"a b">["a b"]>	0v:<<"a b">["a b"]>
+text		{Z}{}
+case	bracket	360	0	0	0	-	ciBZ<Esc>	|	n	-	1	1	1	1		363	"v:<<"a b">["a b"]>)\\(	-v:<<"a b">["a b"]>)\\(	.v:Z
+text	[["("]{)]}[("}"){]<()>
+text	[["("]{)]}Z<()>
+case	bracket	364	0	9	0	-	ca]Z<Esc>	|	n	-	0	10	0	10		365	"v:[("}"){]	-v:[("}"){]	.v:Z
+case	bracket	364	0	7	0	-	yi{	|	n	-	0	7	0	7		=	"v:)]	0v:)]
+case	bracket	364	0	19	0	-	y2a{	|	n	-	0	19	0	19		=
+case	bracket	364	0	8	0	-	c2a]Z<Esc>	|	n	-	0	8	0	8		=
+case	bracket	364	0	7	0	-	yi)	|	n	-	0	7	0	7		=
+case	bracket	364	0	15	0	-	yi<lt>	|	n	-	0	19	0	19		=	"v:()	0v:()
+text	'('<[]>[(]
+case	bracket	366	0	1	0	-	di{	|	n	-	0	1	0	1		=
+text	'('[(]
+case	bracket	366	0	4	0	-	da>	|	n	-	0	3	0	3		367	"v:<[]>	-v:<[]>
+case	bracket	366	0	0	0	-	c2a>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	366	0	6	0	-	da{	|	n	-	0	6	0	6		=
+case	bracket	366	0	8	0	-	yi}	|	n	-	0	8	0	8		=
+case	bracket	366	0	7	0	-	c2i{Z<Esc>	|	n	-	0	7	0	7		=
+text	{"}"[<), >< éb c{>"\\""](é, < a>{)} <	  , >
+case	bracket	368	1	3	0	-	ya}	|	n	-	1	3	1	3		=
+case	bracket	368	1	3	0	-	y2i}	|	n	-	1	3	1	3		=
+case	bracket	368	1	3	0	-	yi)	|	n	-	1	3	1	3		=
+case	bracket	368	1	3	0	-	ca(Z<Esc>	|	n	-	1	3	1	3		=
+case	bracket	368	0	33	0	-	da]	|	n	-	0	33	0	33		=
+text	{"}"Z(é, < a>{)} <	  , >
+case	bracket	368	0	9	0	-	ca[Z<Esc>	|	n	-	0	4	0	4		369	"v:[<), >< éb c{>"\\""]	-v:[<), >< éb c{>"\\""]	.v:Z
+text	[é{}]
+text	[Z]
+case	bracket	370	0	4	0	-	ci[Z<Esc>	|	n	-	0	1	0	1		371	"v:é{}	-v:é{}	.v:Z
+text	[é]
+case	bracket	370	0	3	0	-	da{	|	n	-	0	3	0	3		372	"v:{}	-v:{}
+case	bracket	370	0	1	0	-	yi]	|	n	-	0	1	0	1		=	"v:é{}	0v:é{}
+case	bracket	370	0	3	0	-	ya)	|	n	-	0	3	0	3		=
+text	[éZ]
+case	bracket	370	0	1	0	-	ca{Z<Esc>	|	n	-	0	3	0	3		373	"v:{}	-v:{}	.v:Z
+case	bracket	370	0	3	0	-	da<lt>	|	n	-	0	3	0	3		=
+case	bracket	134	0	0	0	-	ca<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	caBZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	yi}	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	yiB	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	yi(	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	ci}Z<Esc>	|	n	-	0	0	0	0		=
+text	("\\""<\\([a	]{} '('{}>{"("	 })"("
+text	("\\""<Z>{"("	 })"("
+case	bracket	374	0	5	0	-	ci>Z<Esc>	|	n	-	0	6	0	6		375	"v:\\([a\n]{} '('{}	.v:Z	1v:\\([a\n]{} '('{}
+case	bracket	374	2	0	0	-	ya<lt>	|	n	-	2	0	2	0		=
+case	bracket	374	1	11	0	-	di]	|	n	-	1	11	1	11		=
+case	bracket	374	1	12	0	-	y2i>	|	n	-	1	12	1	12		=
+case	bracket	374	2	2	0	-	yi(	|	n	-	1	13	1	13		=	"v:"\n }	0v:"\n }
+case	bracket	374	0	6	0	-	d2i)	|	n	-	0	6	0	6		=
+text	"\\""({{"\\""	"}"'"'}'"'}"}""\\"")
+case	bracket	376	0	9	0	-	ya{	|	n	-	0	6	0	6		=	"v:{"\\""\n"}"'"'}	0v:{"\\""\n"}"'"'}
+text	"\\""()
+case	bracket	376	0	5	0	-	di(	|	n	-	0	5	0	5		377	"v:{{"\\""\n"}"'"'}'"'}"}""\\""	1v:{{"\\""\n"}"'"'}'"'}"}""\\""
+case	bracket	376	1	6	0	-	c2i<lt>Z<Esc>	|	n	-	1	6	1	6		=
+text	"\\""({Z'"'}"}""\\"")
+case	bracket	376	0	9	0	-	caBZ<Esc>	|	n	-	0	6	0	6		378	"v:{"\\""\n"}"'"'}	.v:Z	1v:{"\\""\n"}"'"'}
+case	bracket	376	1	3	0	-	yi(	|	n	-	0	5	0	5		=	"v:{{"\\""\n"}"'"'}'"'}"}""\\""	0v:{{"\\""\n"}"'"'}'"'}"}""\\""
+case	bracket	376	1	18	0	-	y2a{	|	n	-	1	18	1	18		=
+text	["}"], <>({{b c}'"'}["}""("])
+case	bracket	379	0	28	0	-	ya[	|	n	-	0	28	0	28		=
+text	["}"], <>({{b c}'"'}[])
+case	bracket	379	0	10	0	-	di]	|	n	-	0	21	0	21		380	"v:"}""("	-v:"}""("
+case	bracket	379	0	20	0	-	c2i)Z<Esc>	|	n	-	0	20	0	20		=
+case	bracket	379	0	17	0	-	ya}	|	n	-	0	10	0	10		=	"v:{{b c}'"'}	0v:{{b c}'"'}
+text	["}"], <>({{b c}'"'}[Z])
+case	bracket	379	0	5	0	-	ci[Z<Esc>	|	n	-	0	21	0	21		381	"v:"}""("	-v:"}""("	.v:Z
+case	bracket	379	0	16	0	-	d2a]	|	n	-	0	16	0	16		=
+text	{	  {}}({{}{( (a)("}" ))\\()'('}
+case	bracket	382	0	0	0	-	d2a>	|	n	-	0	0	0	0		=
+text	{	  {}}Z'('}
+case	bracket	382	0	0	0	-	cabZ<Esc>	|	n	-	1	5	1	5		383	"v:({{}{( (a)("}" ))\\()	-v:({{}{( (a)("}" ))\\()	.v:Z
+text	{	  {}}({{}Z
+case	bracket	382	1	14	0	-	ca}Z<Esc>	|	n	-	1	9	1	9		384	"v:{( (a)("}" ))\\()'('}	-v:{( (a)("}" ))\\()'('}	.v:Z
+text	({{}{( (a)("}" ))\\()'('}
+case	bracket	382	0	0	0	-	da}	|	n	-	0	0	0	0		385	"v:{\n  {}}	1v:{\n  {}}
+case	bracket	382	0	0	0	-	d2i>	|	n	-	0	0	0	0		=
+text	Z({{}{( (a)("}" ))\\()'('}
+case	bracket	382	0	0	0	-	ca}Z<Esc>	|	n	-	0	0	0	0		386	"v:{\n  {}}	.v:Z	1v:{\n  {}}
+text		  a"a b"((<	>'"'"}"))
+text		  a"a b"(())
+case	bracket	387	2	6	0	-	dib	|	n	-	1	10	1	10		388	"v:<\n>'"'"}"	1v:<\n>'"'"}"
+case	bracket	387	1	3	0	-	yi]	|	n	-	1	3	1	3		=
+text		  a"a b"((Z))
+case	bracket	387	2	5	0	-	ci)Z<Esc>	|	n	-	1	10	1	10		389	"v:<\n>'"'"}"	.v:Z	1v:<\n>'"'"}"
+case	bracket	387	0	0	0	-	y2a)	|	n	-	1	9	1	9		=	"v:(<\n>'"'"}")	0v:(<\n>'"'"}")
+case	bracket	387	0	0	0	-	di[	|	n	-	0	0	0	0		=
+case	bracket	387	2	6	0	-	d2a[	|	n	-	2	6	2	6		=
+text	<\\( 	  {}><	  , "}"<<""("{b c>"("">>){}
+case	bracket	390	1	2	0	-	yab	|	n	-	1	2	1	2		=
+case	bracket	390	1	0	0	-	ya(	|	n	-	1	0	1	0		=
+case	bracket	390	1	0	0	-	ya}	|	n	-	1	2	1	2		=	"v:{}	0v:{}
+text	<\\( 	  {}><	  , "}"<<""("{b c>"{}
+case	bracket	390	1	5	0	-	d2a)	|	n	-	2	19	2	19		391	"v:("">>)	-v:("">>)
+case	bracket	390	0	3	0	-	d2a(	|	n	-	2	19	2	19		391	"v:("">>)	-v:("">>)
+case	bracket	390	1	4	0	-	ya[	|	n	-	1	4	1	4		=
+text	()()
+case	bracket	392	0	2	0	-	d2i}	|	n	-	0	2	0	2		=
+case	bracket	392	0	2	0	-	yib	|	n	-	0	3	0	3		=
+case	bracket	392	0	3	0	-	y2ab	|	n	-	0	3	0	3		=
+case	bracket	392	0	0	0	-	d2ab	|	n	-	0	0	0	0		=
+case	bracket	392	0	1	0	-	d2i>	|	n	-	0	1	0	1		=
+case	bracket	392	0	3	0	-	daB	|	n	-	0	3	0	3		=
+text	<'('>{}'"'
+case	bracket	393	0	9	0	-	yi<lt>	|	n	-	0	9	0	9		=
+case	bracket	393	0	9	0	-	cibZ<Esc>	|	n	-	0	9	0	9		=
+case	bracket	393	0	0	0	-	c2i[Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	393	0	4	0	-	diB	|	n	-	0	6	0	6		=
+case	bracket	393	0	3	0	-	di}	|	n	-	0	6	0	6		=
+case	bracket	393	0	7	0	-	ci[Z<Esc>	|	n	-	0	7	0	7		=
+text	'('
+case	bracket	394	0	1	0	-	ci{Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	394	0	0	0	-	ca]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	394	0	0	0	-	ya>	|	n	-	0	0	0	0		=
+case	bracket	394	0	0	0	-	di}	|	n	-	0	0	0	0		=
+case	bracket	394	0	0	0	-	ya<lt>	|	n	-	0	0	0	0		=
+case	bracket	394	0	1	0	-	y2iB	|	n	-	0	1	0	1		=
+text	[()]{'"'{a <	"a b"'('>(, ))}}
+case	bracket	395	0	9	0	-	y2i>	|	n	-	0	9	0	9		=
+case	bracket	395	0	3	0	-	yi<lt>	|	n	-	1	0	1	0		=	"v:"a b"'('	0v:"a b"'('
+case	bracket	395	0	6	0	-	c2a{Z<Esc>	|	n	-	0	6	0	6		=
+text	[()]{'"'{a <	Z>(, ))}}
+case	bracket	395	1	7	0	-	ci>Z<Esc>	|	n	-	1	0	1	0		396	"v:"a b"'('	-v:"a b"'('	.v:Z
+text	[()]{'"'{a (, ))}}
+case	bracket	395	0	4	0	-	da>	|	n	-	0	11	0	11		397	"v:<\n"a b"'('>	1v:<\n"a b"'('>
+case	bracket	395	1	9	0	-	yib	|	n	-	1	10	1	10		=	"v:, 	0v:, 
+case	bracket	234	0	0	0	-	yi)	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	yib	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	di>	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	ya>	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	c2i)Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	234	0	0	0	-	c2i<lt>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	265	0	0	0	-	d2a(	|	n	-	0	0	0	0		=
+case	bracket	265	0	0	0	-	y2aB	|	n	-	0	0	0	0		=
+case	bracket	265	0	1	0	-	di>	|	n	-	0	1	0	1		=
+case	bracket	265	0	0	0	-	dab	|	n	-	0	0	0	0		=
+case	bracket	265	0	0	0	-	ca>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	265	0	1	0	-	y2a>	|	n	-	0	1	0	1		=
+text	[a]
+case	bracket	398	0	2	0	-	da(	|	n	-	0	2	0	2		=
+case	bracket	398	0	2	0	-	ya}	|	n	-	0	2	0	2		=
+case	bracket	398	0	0	0	-	da{	|	n	-	0	0	0	0		=
+case	bracket	398	0	2	0	-	ya>	|	n	-	0	2	0	2		=
+case	bracket	398	0	2	0	-	c2i<lt>Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	398	0	1	0	-	ya]	|	n	-	0	0	0	0		=	"v:[a]	0v:[a]
+text	<>{{([é"]	  a(("("'(')) ((, 	)\\() ){'('<b c\\("a b"'('><a>}}
+text	<>{{([é"]	  a(("("'(')) ((, 	)\\() ){'('<Z><a>}}
+case	bracket	399	2	22	0	-	ci>Z<Esc>	|	n	-	2	11	2	11		400	"v:b c\\("a b"'('	-v:b c\\("a b"'('	.v:Z
+case	bracket	399	1	11	0	-	y2a>	|	n	-	1	11	1	11		=
+case	bracket	399	2	25	0	-	d2i<lt>	|	n	-	2	25	2	25		=
+case	bracket	399	2	27	0	-	yab	|	n	-	2	27	2	27		=
+text	<>{{(){'('<b c\\("a b"'('><a>}}
+case	bracket	399	0	9	0	-	dib	|	n	-	0	5	0	5		401	"v:[é"]\n  a(("("'(')) ((, \n)\\() 	1v:[é"]\n  a(("("'(')) ((, \n)\\() 
+text	<>{{Z}
+case	bracket	399	1	12	0	-	ciBZ<Esc>	|	n	-	0	4	0	4		402	"v:([é"]\n  a(("("'(')) ((, \n)\\() ){'('<b c\\("a b"'('><a>}	.v:Z	1v:([é"]\n  a(("("'(')) ((, \n)\\() ){'('<b c\\("a b"'('><a>}
+text	{"(""}"}"
+case	bracket	403	0	0	0	-	d2a[	|	n	-	0	0	0	0		=
+case	bracket	403	0	3	0	-	ya(	|	n	-	0	3	0	3		=
+case	bracket	403	0	4	0	-	c2i>Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	403	0	1	0	-	yi>	|	n	-	0	1	0	1		=
+case	bracket	403	0	6	0	-	di]	|	n	-	0	6	0	6		=
+case	bracket	403	0	7	0	-	di{	|	n	-	0	7	0	7		=
+text	{(<>)
+case	bracket	404	0	1	0	-	da]	|	n	-	0	1	0	1		=
+case	bracket	404	0	0	0	-	yi<lt>	|	n	-	0	3	0	3		=
+case	bracket	404	0	2	0	-	d2i>	|	n	-	0	2	0	2		=
+case	bracket	404	0	2	0	-	y2i(	|	n	-	0	2	0	2		=
+case	bracket	404	0	2	0	-	yi>	|	n	-	0	3	0	3		=
+case	bracket	404	0	1	0	-	ci}Z<Esc>	|	n	-	0	1	0	1		=
+text	<()[()"}"]{"\\""()}"\\"">{}"}"
+case	bracket	405	0	16	0	-	da]	|	n	-	0	16	0	16		=
+case	bracket	405	0	25	0	-	diB	|	n	-	0	25	0	25		=
+text	<()[()"}"]Z"\\"">{}"}"
+case	bracket	405	0	7	0	-	ca{Z<Esc>	|	n	-	0	10	0	10		406	"v:{"\\""()}	-v:{"\\""()}	.v:Z
+case	bracket	405	0	11	0	-	y2i]	|	n	-	0	11	0	11		=
+case	bracket	405	0	26	0	-	ca<lt>Z<Esc>	|	n	-	0	26	0	26		=
+case	bracket	405	0	21	0	-	d2a(	|	n	-	0	21	0	21		=
+text	b c}
+case	bracket	407	0	3	0	-	c2a<lt>Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	407	0	1	0	-	ci<lt>Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	407	0	1	0	-	di[	|	n	-	0	1	0	1		=
+case	bracket	407	0	3	0	-	da}	|	n	-	0	3	0	3		=
+case	bracket	407	0	0	0	-	daB	|	n	-	0	0	0	0		=
+case	bracket	407	0	0	0	-	c2abZ<Esc>	|	n	-	0	0	0	0		=
+text	)[{}]{'"'
+case	bracket	408	0	5	0	-	y2a}	|	n	-	0	5	0	5		=
+case	bracket	408	0	1	0	-	yiB	|	n	-	0	3	0	3		=
+text	){'"'
+case	bracket	408	0	2	0	-	da]	|	n	-	0	1	0	1		409	"v:[{}]	-v:[{}]
+case	bracket	408	0	1	0	-	d2a>	|	n	-	0	1	0	1		=
+case	bracket	408	0	8	0	-	dab	|	n	-	0	8	0	8		=
+case	bracket	408	0	8	0	-	caBZ<Esc>	|	n	-	0	8	0	8		=
+text	(()"a b"(['"'"\\""a]){\\(\\(})()
+case	bracket	410	0	24	0	-	di>	|	n	-	0	24	0	24		=
+text	(()"a b"(['"'"\\""a]){})()
+case	bracket	410	0	4	0	-	di}	|	n	-	0	21	0	21		411	"v:\\(\\(	-v:\\(\\(
+text	(()"a b"([]){\\(\\(})()
+case	bracket	410	0	11	0	-	di[	|	n	-	0	10	0	10		412	"v:'"'"\\""a	-v:'"'"\\""a
+text	(()"a b"(){\\(\\(})()
+case	bracket	410	0	7	0	-	da[	|	n	-	0	9	0	9		413	"v:['"'"\\""a]	-v:['"'"\\""a]
+case	bracket	410	0	18	0	-	ca<lt>Z<Esc>	|	n	-	0	18	0	18		=
+text	(()"a b"(['"'"\\""a]){Z})()
+case	bracket	410	0	20	0	-	ci{Z<Esc>	|	n	-	0	21	0	21		414	"v:\\(\\(	-v:\\(\\(	.v:Z
+text	'"'{('"')<<é}>"<('"'a>()>}{
+case	bracket	415	0	16	0	-	ca{Z<Esc>	|	n	-	0	16	0	16		=
+case	bracket	415	0	26	0	-	yi]	|	n	-	0	26	0	26		=
+text	'"'{('"')<<>"<('"'a>()>}{
+case	bracket	415	0	11	0	-	di>	|	n	-	0	11	0	11		416	"v:é}	-v:é}
+case	bracket	415	0	5	0	-	di]	|	n	-	0	5	0	5		=
+case	bracket	415	0	26	0	-	ya<lt>	|	n	-	0	26	0	26		=
+case	bracket	415	0	0	0	-	ya>	|	n	-	0	9	0	9		=	"v:<<é}>"<('"'a>()>	0v:<<é}>"<('"'a>()>
+text	<'(' >{
+case	bracket	417	0	5	0	-	yiB	|	n	-	0	5	0	5		=
+case	bracket	417	0	6	0	-	dib	|	n	-	0	6	0	6		=
+case	bracket	417	0	6	0	-	d2ab	|	n	-	0	6	0	6		=
+case	bracket	417	0	5	0	-	c2i}Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	417	0	2	0	-	dab	|	n	-	0	2	0	2		=
+case	bracket	417	0	5	0	-	y2i<lt>	|	n	-	0	5	0	5		=
+text	([[	  "}"]<})'"'>]<<\\(><>é(\\()>)<(<"}") '('>"}"	<	"a b"">)()"(")>((( <"\\""\\()>){ {}}}"("})(< <a>	  (()>()	  )
+case	bracket	418	0	1	0	-	ci}Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	418	5	2	0	-	c2i]Z<Esc>	|	n	-	5	2	5	2		=
+text	([[	  "}"]Z]<<\\(><>é(\\()>)<(<"}") '('>"}"	<	"a b"">)()"(")>((( <"\\""\\()>){ {}}}"("})(< <a>	  (()>()	  )
+case	bracket	418	0	2	0	-	ca<lt>Z<Esc>	|	n	-	1	6	1	6		419	"v:<})'"'>	-v:<})'"'>	.v:Z
+text	([<})'"'>]<<\\(><>é(\\()>)<(<"}") '('>"}"	<	"a b"">)()"(")>((( <"\\""\\()>){ {}}}"("})(< <a>	  (()>()	  )
+case	bracket	418	1	4	0	-	da]	|	n	-	0	2	0	2		420	"v:[\n  "}"]	1v:[\n  "}"]
+case	bracket	418	4	1	0	-	d2a{	|	n	-	4	1	4	1		=
+case	bracket	418	5	2	0	-	yib	|	n	-	4	3	4	3		=	"v:()>()	0v:()>()
+text	[<{'"'{})>('"'<>]""
+case	bracket	421	0	5	0	-	c2a}Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	421	0	10	0	-	yiB	|	n	-	0	10	0	10		=
+case	bracket	421	0	9	0	-	d2a>	|	n	-	0	9	0	9		=
+text	Z""
+case	bracket	421	0	2	0	-	ca[Z<Esc>	|	n	-	0	0	0	0		422	"v:[<{'"'{})>('"'<>]	-v:[<{'"'{})>('"'<>]	.v:Z
+case	bracket	421	0	14	0	-	ya]	|	n	-	0	0	0	0		=	"v:[<{'"'{})>('"'<>]	0v:[<{'"'{})>('"'<>]
+case	bracket	421	0	3	0	-	y2i[	|	n	-	0	3	0	3		=
+text	{[('(')[]["("	  )'"']][é'('["("'('][]](<"a b"	  >	  <b c>é)"("}["(<"("é>)]<b c(("(""}"'('){, '"'}<{, "(">)< >é>b c
+text	{Z}["(<"("é>)]<b c(("(""}"'('){, '"'}<{, "(">)< >é>b c
+case	bracket	423	1	19	0	-	ci}Z<Esc>	|	n	-	0	1	0	1		424	"v:[('(')[]["("\n  )'"']][é'('["("'('][]](<"a b"\n  >\n  <b c>é)"("	.v:Z	1v:[('(')[]["("\n  )'"']][é'('["("'('][]](<"a b"\n  >\n  <b c>é)"("
+case	bracket	423	0	7	0	-	c2ibZ<Esc>	|	n	-	0	7	0	7		=
+text	{[('(')[][]][é'('["("'('][]](<"a b"	  >	  <b c>é)"("}["(<"("é>)]<b c(("(""}"'('){, '"'}<{, "(">)< >é>b c
+case	bracket	423	1	2	0	-	di[	|	n	-	0	10	0	10		425	"v:"("\n  )'"'	1v:"("\n  )'"'
+text	{[('(')[]["("	  )'"']][é'('["("'('][]](Z	  <b c>é)"("}["(<"("é>)]<b c(("(""}"'('){, '"'}<{, "(">)< >é>b c
+case	bracket	423	2	1	0	-	ca>Z<Esc>	|	n	-	1	26	1	26		426	"v:<"a b"\n  >	.v:Z	1v:<"a b"\n  >
+case	bracket	423	2	0	0	-	yi{	|	n	-	0	1	0	1		=	"v:[('(')[]["("\n  )'"']][é'('["("'('][]](<"a b"\n  >\n  <b c>é)"("	0v:[('(')[]["("\n  )'"']][é'('["("'('][]](<"a b"\n  >\n  <b c>é)"("
+text	{[('(')[]["("	  )'"']][é'('["("'('][]](<"a b"	  >	  <b c>é)"("}["(<"("é>)]<b c(("{, '"'}<{, "(">)< >é>b c
+case	bracket	423	3	66	0	-	dab	|	n	-	3	33	3	33		427	"v:(""}"'(')	-v:(""}"'(')
+case	bracket	89	0	1	0	-	da{	|	n	-	0	1	0	1		=
+case	bracket	89	0	1	0	-	ci]Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	89	0	3	0	-	yiB	|	n	-	0	3	0	3		=
+case	bracket	89	0	2	0	-	yi)	|	n	-	0	2	0	2		=
+case	bracket	89	0	3	0	-	ci{Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	89	0	0	0	-	yi}	|	n	-	0	0	0	0		=
+text	"}"[a	  [{}[]]], {, }
+case	bracket	428	1	3	0	-	di}	|	n	-	1	4	1	4		=
+case	bracket	428	0	2	0	-	di>	|	n	-	0	2	0	2		=
+text	"}"[Z], {, }
+case	bracket	428	0	2	0	-	ci[Z<Esc>	|	n	-	0	4	0	4		429	"v:a\n  [{}[]]	.v:Z	1v:a\n  [{}[]]
+text	"}", {, }
+case	bracket	428	0	0	0	-	da]	|	n	-	0	3	0	3		430	"v:[a\n  [{}[]]]	1v:[a\n  [{}[]]]
+case	bracket	428	0	1	0	-	di)	|	n	-	0	1	0	1		=
+case	bracket	428	0	0	0	-	caBZ<Esc>	|	n	-	0	0	0	0		=
+text	"("{}[<{>]	
+case	bracket	431	0	3	0	-	d2a{	|	n	-	0	3	0	3		=
+case	bracket	431	0	2	0	-	dab	|	n	-	0	2	0	2		=
+case	bracket	431	1	0	0	-	ya[	|	n	-	1	0	1	0		=
+case	bracket	431	0	0	0	-	ca)Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	431	0	9	0	-	yab	|	n	-	0	9	0	9		=
+case	bracket	431	1	0	0	-	c2i[Z<Esc>	|	n	-	1	0	1	0		=
+text	("(")
+case	bracket	432	0	1	0	-	yib	|	n	-	0	1	0	1		=	"v:"("	0v:"("
+case	bracket	432	0	4	0	-	d2i}	|	n	-	0	4	0	4		=
+case	bracket	432	0	4	0	-	y2a)	|	n	-	0	0	0	0		=	"v:("(")	0v:("(")
+case	bracket	432	0	3	0	-	ya>	|	n	-	0	3	0	3		=
+case	bracket	432	0	4	0	-	c2i[Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	432	0	1	0	-	ci>Z<Esc>	|	n	-	0	1	0	1		=
+text	({{'"'}[][)a]}é"a b")
+text	(é"a b")
+case	bracket	433	0	12	0	-	da}	|	n	-	0	1	0	1		434	"v:{{'"'}[][)a]}	-v:{{'"'}[][)a]}
+case	bracket	433	0	1	0	-	d2i<lt>	|	n	-	0	1	0	1		=
+case	bracket	433	0	17	0	-	ci>Z<Esc>	|	n	-	0	17	0	17		=
+text	({}é"a b")
+case	bracket	433	0	1	0	-	diB	|	n	-	0	2	0	2		435	"v:{'"'}[][)a]	-v:{'"'}[][)a]
+case	bracket	433	0	3	0	-	di<lt>	|	n	-	0	3	0	3		=
+case	bracket	433	0	9	0	-	c2i[Z<Esc>	|	n	-	0	9	0	9		=
+case	bracket	153	0	0	0	-	da>	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	ci{Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	c2i{Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	ya)	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	c2aBZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	153	0	0	0	-	da{	|	n	-	0	0	0	0		=
+text	[()]{}<[]éb c\\(><>
+case	bracket	436	0	11	0	-	di{	|	n	-	0	11	0	11		=
+case	bracket	436	0	7	0	-	y2i{	|	n	-	0	7	0	7		=
+case	bracket	436	0	17	0	-	da(	|	n	-	0	17	0	17		=
+case	bracket	436	0	0	0	-	d2ab	|	n	-	0	0	0	0		=
+case	bracket	436	0	4	0	-	di{	|	n	-	0	5	0	5		=
+case	bracket	436	0	7	0	-	daB	|	n	-	0	7	0	7		=
+case	bracket	173	0	0	0	-	c2i}Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	ci]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	y2i<lt>	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	yi)	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	ci>Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	173	0	0	0	-	ci{Z<Esc>	|	n	-	0	0	0	0		=
+text	)	
+case	bracket	437	1	0	0	-	yi>	|	n	-	1	0	1	0		=
+case	bracket	437	1	0	0	-	ciBZ<Esc>	|	n	-	1	0	1	0		=
+case	bracket	437	0	0	0	-	ci]Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	437	1	0	0	-	y2i)	|	n	-	1	0	1	0		=
+case	bracket	437	1	0	0	-	ci}Z<Esc>	|	n	-	1	0	1	0		=
+case	bracket	437	1	0	0	-	ci)Z<Esc>	|	n	-	1	0	1	0		=
+text	 
+case	bracket	438	0	0	0	-	yi>	|	n	-	0	0	0	0		=
+case	bracket	438	0	0	0	-	daB	|	n	-	0	0	0	0		=
+case	bracket	438	0	0	0	-	ciBZ<Esc>	|	n	-	0	0	0	0		=
+case	bracket	438	0	0	0	-	di(	|	n	-	0	0	0	0		=
+case	bracket	438	0	0	0	-	da]	|	n	-	0	0	0	0		=
+case	bracket	438	0	0	0	-	da]	|	n	-	0	0	0	0		=
+text	'"'{"\\""})
+case	bracket	439	0	6	0	-	yaB	|	n	-	0	3	0	3		=	"v:{"\\""}	0v:{"\\""}
+case	bracket	439	0	1	0	-	di>	|	n	-	0	1	0	1		=
+case	bracket	439	0	6	0	-	ci<lt>Z<Esc>	|	n	-	0	6	0	6		=
+case	bracket	439	0	2	0	-	dib	|	n	-	0	2	0	2		=
+case	bracket	439	0	7	0	-	cibZ<Esc>	|	n	-	0	7	0	7		=
+case	bracket	439	0	6	0	-	ya{	|	n	-	0	3	0	3		=	"v:{"\\""}	0v:{"\\""}
+text	[<<, >[(b c'(' ]<"("}>><'('>[	<, >]], [("(""a b")({'"'}()b c)]["()'"']
+case	bracket	440	0	20	0	-	y2i>	|	n	-	0	2	0	2		=	"v:<, >[(b c'(' ]<"("}>	0v:<, >[(b c'(' ]<"("}>
+case	bracket	440	0	22	0	-	c2i<lt>Z<Esc>	|	n	-	0	22	0	22		=
+case	bracket	440	1	26	0	-	c2a{Z<Esc>	|	n	-	1	26	1	26		=
+case	bracket	440	0	18	0	-	ya{	|	n	-	0	18	0	18		=
+case	bracket	440	0	6	0	-	ya}	|	n	-	0	6	0	6		=
+text	[<<, >[(b c'(' ]><'('>[	<, >]], [("(""a b")({'"'}()b c)]["()'"']
+case	bracket	440	0	18	0	-	da>	|	n	-	0	16	0	16		441	"v:<"("}>	-v:<"("}>
+text	aé
+case	bracket	442	0	1	0	-	d2a]	|	n	-	0	1	0	1		=
+case	bracket	442	0	0	0	-	di>	|	n	-	0	0	0	0		=
+case	bracket	442	0	0	0	-	ya}	|	n	-	0	0	0	0		=
+case	bracket	442	0	1	0	-	yi>	|	n	-	0	1	0	1		=
+case	bracket	442	0	0	0	-	da{	|	n	-	0	0	0	0		=
+case	bracket	442	0	1	0	-	caBZ<Esc>	|	n	-	0	1	0	1		=
+text	<>(<"}"}>)<>
+case	bracket	443	0	11	0	-	c2a(Z<Esc>	|	n	-	0	11	0	11		=
+case	bracket	443	0	2	0	-	c2a[Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	443	0	1	0	-	di]	|	n	-	0	1	0	1		=
+case	bracket	443	0	1	0	-	d2a]	|	n	-	0	1	0	1		=
+text	<>(<>)<>
+case	bracket	443	0	5	0	-	di<lt>	|	n	-	0	4	0	4		444	"v:"}"}	-v:"}"}
+case	bracket	443	0	10	0	-	da)	|	n	-	0	10	0	10		=
+text	('"'})"\\""[{}]
+text	('"'})"\\""Z
+case	bracket	445	0	11	0	-	ca[Z<Esc>	|	n	-	0	10	0	10		446	"v:[{}]	-v:[{}]	.v:Z
+case	bracket	445	0	4	0	-	ya]	|	n	-	0	10	0	10		=	"v:[{}]	0v:[{}]
+case	bracket	445	0	4	0	-	c2i(Z<Esc>	|	n	-	0	4	0	4		=
+case	bracket	445	0	3	0	-	ca<lt>Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	445	0	2	0	-	ca<lt>Z<Esc>	|	n	-	0	2	0	2		=
+case	bracket	445	0	8	0	-	yi]	|	n	-	0	11	0	11		=	"v:{}	0v:{}
+case	bracket	394	0	1	0	-	c2i[Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	394	0	2	0	-	ciBZ<Esc>	|	n	-	0	2	0	2		=
+case	bracket	394	0	0	0	-	ya(	|	n	-	0	0	0	0		=
+case	bracket	394	0	0	0	-	yi]	|	n	-	0	0	0	0		=
+case	bracket	394	0	0	0	-	ci{Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	394	0	0	0	-	yi<lt>	|	n	-	0	0	0	0		=
+text	({"}"b c\\(}<"\\""<>)<>>), ()
+text	(Z)<>>), ()
+case	bracket	447	0	9	0	-	cibZ<Esc>	|	n	-	0	1	0	1		448	"v:{"}"b c\\(}<"\\""<>	-v:{"}"b c\\(}<"\\""<>	.v:Z
+text	<>>), ()
+case	bracket	447	0	18	0	-	da)	|	n	-	0	0	0	0		449	"v:({"}"b c\\(}<"\\""<>)	-v:({"}"b c\\(}<"\\""<>)
+case	bracket	447	0	10	0	-	ci)Z<Esc>	|	n	-	0	1	0	1		448	"v:{"}"b c\\(}<"\\""<>	-v:{"}"b c\\(}<"\\""<>	.v:Z
+case	bracket	447	0	5	0	-	c2a]Z<Esc>	|	n	-	0	5	0	5		=
+case	bracket	447	0	26	0	-	c2i(Z<Esc>	|	n	-	0	26	0	26		=
+case	bracket	447	0	13	0	-	yi(	|	n	-	0	1	0	1		=	"v:{"}"b c\\(}<"\\""<>	0v:{"}"b c\\(}<"\\""<>
+text	"}"{{["b c]}{}}\\(()
+case	bracket	450	0	12	0	-	yi)	|	n	-	0	18	0	18		=
+case	bracket	450	0	16	0	-	ci}Z<Esc>	|	n	-	0	16	0	16		=
+case	bracket	450	0	9	0	-	d2ab	|	n	-	0	9	0	9		=
+text	"}"Z\\(()
+case	bracket	450	0	3	0	-	caBZ<Esc>	|	n	-	0	3	0	3		451	"v:{{["b c]}{}}	-v:{{["b c]}{}}	.v:Z
+text	"}"{{["b c]}{}}\\(
+case	bracket	450	0	13	0	-	da(	|	n	-	0	16	0	16		452	"v:()	-v:()
+case	bracket	450	0	0	0	-	y2i{	|	n	-	0	0	0	0		=
+text	<"("[<"(", {)>([)'('}]](>
+case	bracket	453	0	12	0	-	d2i[	|	n	-	0	12	0	12		=
+case	bracket	453	0	18	0	-	dab	|	n	-	0	18	0	18		=
+case	bracket	453	0	4	0	-	yi]	|	n	-	0	5	0	5		=	"v:<"(", {)>([)'('}]	0v:<"(", {)>([)'('}]
+case	bracket	453	0	5	0	-	cibZ<Esc>	|	n	-	0	5	0	5		=
+case	bracket	453	0	16	0	-	c2a>Z<Esc>	|	n	-	0	16	0	16		=
+case	bracket	453	0	19	0	-	y2a(	|	n	-	0	19	0	19		=
+text	(}"}")
+case	bracket	454	0	1	0	-	c2a]Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	454	0	1	0	-	yi}	|	n	-	0	1	0	1		=
+case	bracket	454	0	2	0	-	yi]	|	n	-	0	2	0	2		=
+case	bracket	454	0	3	0	-	ci{Z<Esc>	|	n	-	0	3	0	3		=
+case	bracket	454	0	5	0	-	y2aB	|	n	-	0	5	0	5		=
+case	bracket	454	0	4	0	-	y2i]	|	n	-	0	4	0	4		=
+case	bracket	104	0	0	0	-	c2i)Z<Esc>	|	n	-	0	0	0	0		=
+case	bracket	104	0	0	0	-	y2a>	|	n	-	0	0	0	0		=
+case	bracket	104	0	3	0	-	ya]	|	n	-	0	3	0	3		=
+case	bracket	104	0	1	0	-	ca<lt>Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	104	0	1	0	-	c2i[Z<Esc>	|	n	-	0	1	0	1		=
+case	bracket	104	0	3	0	-	ya>	|	n	-	0	3	0	3		=
+text	, \\((\\()['('{	}]
+case	bracket	455	0	1	0	-	yi[	|	n	-	0	9	0	9		=	"v:'('{\n}	0v:'('{\n}
+text	, \\(Z['('{	}]
+case	bracket	455	0	4	0	-	ca)Z<Esc>	|	n	-	0	4	0	4		456	"v:(\\()	-v:(\\()	.v:Z
+case	bracket	455	0	4	0	-	y2i[	|	n	-	0	4	0	4		=
+text	, \\((\\()Z
+case	bracket	455	1	0	0	-	ca]Z<Esc>	|	n	-	0	8	0	8		457	"v:['('{\n}]	.v:Z	1v:['('{\n}]
+case	bracket	455	0	6	0	-	y2i]	|	n	-	0	6	0	6		=
+case	bracket	455	0	1	0	-	di}	|	n	-	1	0	1	0		=
+case	bracket	134	0	0	0	-	daB	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	di{	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	di]	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	yab	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	di)	|	n	-	0	0	0	0		=
+case	bracket	134	0	0	0	-	ci{Z<Esc>	|	n	-	0	0	0	0		=

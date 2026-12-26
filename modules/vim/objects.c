@@ -235,13 +235,17 @@ bool bk_vim_object_word(bk_vim_object *object, bool is_big) {
 }
 
 /// The bracket that opens around the cursor, `count` times. If there is none around, the next one.
+/// The cursor may be in a string that is inside of the brackets, so the quotes do not count. They
+/// do for the one that closes, as in Vim.
 static bool objects_bracket_open(bk_vim_object *object, uint32_t opens, uint32_t closes) {
     bk_vim_place at = object->cursor;
     BK_ASSERT(object->count > 0);
-    const bool is_inside = bk_vim_find_bracket(object->window, &at, closes, opens, false);
+    const bool is_inside = bk_vim_find_bracket_plain(object->window, &at, closes, opens, false);
     at = object->cursor;
     for (uint32_t left = object->count; left > 0; left -= 1) {
-        if (!bk_vim_find_bracket(object->window, &at, closes, opens, !is_inside)) return false;
+        if (!bk_vim_find_bracket_plain(object->window, &at, closes, opens, !is_inside)) {
+            return false;
+        }
     }
     object->cursor = at;
     BK_ASSERT(at.row <= bk_vim_row_last(object->window));

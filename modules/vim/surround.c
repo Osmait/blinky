@@ -217,10 +217,10 @@ static bool surround_find(
     }
     bk_vim_place at = bk_vim_place_of(window, window->cursor);
     const uint32_t here = bk_vim_letter_at(window, at);
-    if (here != pair.opens) {
-        if (!bk_vim_find_bracket(window, &at, pair.closes, pair.opens, false)) return false;
+    if (here != pair.opens) { // As `di(`, also from a string that is inside of the brackets.
+        if (!bk_vim_find_bracket_plain(window, &at, pair.closes, pair.opens, false)) return false;
         if (here == pair.closes &&
-            !bk_vim_find_bracket(window, &at, pair.closes, pair.opens, false)) {
+            !bk_vim_find_bracket_plain(window, &at, pair.closes, pair.opens, false)) {
             return false;
         }
     }

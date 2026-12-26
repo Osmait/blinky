@@ -61,7 +61,8 @@ JavaScript: it reads what is written in that language.
 | `completion-near.mjs` | Writes `parity/recorded/completion-near.jsonl`: how far from the cursor the closest use of a word is, as `wordDistance.ts` answers it |
 | `fuzzy.mjs` | Writes `parity/recorded/fuzzy.jsonl`: how well some letters match a word, as the fuzzy filter of Monaco answers its tests, and others made by chance |
 | `lib.mjs` | What all of them need |
-| `vim.mjs` | Writes `parity/recorded/vim.tsv`: what Neovim 0.12.5 did with the keys of 22,376 cases, from the corpus of libeditor, and `vim-codemirror.tsv` with 572 of the tests of CodeMirror 5, which Neovim 0.13.0 answered. It is the only one that does not ask Monaco |
+| `vim.mjs` | Writes `parity/recorded/vim.tsv`: what Neovim 0.12.5 did with the keys of 22,376 cases, from the corpus of libeditor, and `vim-codemirror.tsv` with 572 of the tests of CodeMirror 5, which Neovim 0.13.0 answered. It and the next one are the only ones that do not ask Monaco |
+| `vim-objects.mjs` | Writes `parity/recorded/vim-objects.tsv`: what Neovim 0.13.0 does with text objects in texts made by chance. It asks the Neovim of this computer, and needs nothing else |
 
 `tests/parity/` plays the steps. A call that this core does not have yet is a `skip` with its name. A test that cannot be
 the same is `different`, with its reason.

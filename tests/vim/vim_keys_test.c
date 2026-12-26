@@ -1735,6 +1735,30 @@ static void a_macro_runs_and_ends_with_something_selected(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The quotes do not hide the brackets that are around the string.
+static void brackets_are_found_from_inside_of_a_string(void) {
+    static const typed_case cases[] = {
+        {"foo(\"a b\");\nbar(1);", "fbci(NEW<Esc>", "foo(NEW);\nbar(1);", 6},
+        {"{ \"a\": 1, \"b\": \"c d\" }\n{ x }", "fcdi{", "{}\n{ x }", 1},
+        {"foo(\"a b\");\nbar(1);", "fbda(", "foo;\nbar(1);", 3},
+        {"a[\"b\"]", "3lva[d", "a", 0},
+        {"f(\"a)b\")", "3ldi(", "f()", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+    static const char *const styles[] = {"atomis", "vim"};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        vim_world world;
+        char style[64];
+        (void)snprintf(style, sizeof(style), "set surroundstyle=%s", styles[index]);
+        vim_world_open(&world, vim_piece("a(\nfoo(\"b c\"))"), 9, (vim_world_size){0});
+        TEST_CHECK(vim_world_command(&world, "nmap ds <Plug>(surround-delete)") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, style) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, "ds)") == BLK_OK);
+        vim_world_check(&world, "a(\nfoo\"b c\")", 6);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1783,6 +1807,7 @@ int main(void) {
         TEST_CASE(a_put_over_letters_changes_nothing_around_them),
         TEST_CASE(a_put_over_an_area_goes_where_the_area_was),
         TEST_CASE(a_macro_does_what_its_keys_do_in_each_mode),
-        TEST_CASE(a_macro_runs_and_ends_with_something_selected)};
+        TEST_CASE(a_macro_runs_and_ends_with_something_selected),
+        TEST_CASE(brackets_are_found_from_inside_of_a_string)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

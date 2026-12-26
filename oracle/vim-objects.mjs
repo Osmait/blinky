@@ -1,0 +1,125 @@
+// Writes `parity/recorded/vim-objects.tsv`: what Neovim does with text objects in texts made by chance, as calls with
+// strings, brackets that nobody closes and tags with attributes. `vim.mjs` says how the file is.
+// Usage: node oracle/vim-objects.mjs [NVIM]
+//
+// The one of the repository is of Neovim 0.13.0. The cases of a group do not change when another group is added.
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const nvim = process.argv[2] ?? 'nvim';
+const TEXTS = 250; // Of each group.
+const KEYS = 6; // For each text.
+
+/** A xorshift, so the cases are always the same. */
+function chance(seed) {
+	let state = seed;
+	return count => {
+		state ^= state << 13;
+		state ^= state >>> 17;
+		state ^= state << 5;
+		return (state >>> 0) % count;
+	};
+}
+
+const BRACKETS = ['()', '{}', '[]', '<>'];
+const OBJECTS = ['(', ')', 'b', '{', '}', 'B', '[', ']', '<lt>', '>'];
+
+/** Code that is nearly right: some strings have brackets, and some brackets nobody closes. */
+function code(pick) {
+	const words = ['a', 'b c', ' ', ', ', '\n', '\n  ', '"', '"a b"', '"("', '"}"', '\'(\'', '\'"\'', '"\\""', '\\(', 'é', '(', ')', '{', '}'];
+	const text = depth => {
+		let made = '';
+		for (let left = 1 + pick(4); left > 0; left -= 1) {
+			const pair = BRACKETS[pick(BRACKETS.length)];
+			made += depth > 0 && pick(2) === 0 ? pair[0] + (pick(4) === 0 ? '' : text(depth - 1)) + pair[1] : words[pick(words.length)];
+		}
+		return made;
+	};
+	return text(3);
+}
+
+const operator = (pick, object) => ['d', 'y', 'c'].map(name => `${name}${['', '', '', '2'][pick(4)]}${object}${name === 'c' ? 'Z<Esc>' : ''}`)[pick(3)];
+const around = (pick, names) => 'ia'[pick(2)] + names[pick(names.length)];
+
+const groups = {
+	bracket: { seed: 523, text: code, keys: pick => operator(pick, around(pick, OBJECTS)) },
+};
+
+const cases = [];
+for (const [group, { seed, text, keys }] of Object.entries(groups)) {
+	const pick = chance(seed);
+	for (let left = TEXTS; left > 0; left -= 1) {
+		const lines = text(pick).split('\n');
+		for (let index = 0; index < KEYS; index += 1) {
+			const row = pick(lines.length);
+			const letters = [...lines[row]];
+			const col = Buffer.byteLength(letters.slice(0, pick(Math.max(1, letters.length))).join(''));
+			cases.push({ group, lines, row, col, keys: keys(pick) });
+		}
+	}
+}
+
+const ASKS = `
+local cases = vim.json.decode(table.concat(vim.fn.readfile(vim.env.CASES), '\\n'))
+local answers = {}
+local function type_keys(keys) vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, true, true), 'xt', false) end
+vim.cmd('set nosmarttab nohlsearch noincsearch commentstring=//\\\\ %s nrformats=bin,octal,hex')
+for index, case in ipairs(cases) do
+  vim.cmd('enew!')
+  type_keys('i<Esc>')
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, case.lines)
+  vim.api.nvim_win_set_cursor(0, { case.row + 1, case.col })
+  for name in ('0123456789-abq/'):gmatch('.') do vim.fn.setreg(name, '') end
+  vim.fn.setreg('"', '')
+  type_keys(case.keys)
+  local cursor, area, regs = vim.api.nvim_win_get_cursor(0), vim.fn.getpos('v'), {}
+  for name in ('"0123-abq./'):gmatch('.') do regs[name] = { vim.fn.getreg(name), vim.fn.getregtype(name) } end
+  answers[index] = { lines = vim.api.nvim_buf_get_lines(0, 0, -1, false), mode = vim.api.nvim_get_mode().mode,
+    row = cursor[1] - 1, col = cursor[2], vrow = area[2] - 1, vcol = area[3] - 1, regs = regs }
+  type_keys('<Esc>')
+  vim.cmd('mode') -- An error that is still seen makes the next insert wait for a second.
+end
+vim.fn.writefile({ vim.json.encode(answers) }, vim.env.ANSWERS)
+vim.cmd('qa!')
+`;
+
+function ask() {
+	const folder = fs.mkdtempSync(path.join(process.env.ORACLE_FOLDER ?? os.tmpdir(), 'vim-objects-'));
+	const file = name => path.join(folder, name);
+	try {
+		fs.writeFileSync(file('asks.lua'), ASKS);
+		fs.writeFileSync(file('cases.json'), JSON.stringify(cases));
+		spawnSync(nvim, ['--clean', '--noplugin', '--headless', '-n', '-i', 'NONE', '-S', file('asks.lua')], {
+			env: { ...process.env, CASES: file('cases.json'), ANSWERS: file('answers.json') }, stdio: 'ignore', timeout: 60000
+		});
+		return JSON.parse(fs.readFileSync(file('answers.json'), 'utf8'));
+	} finally {
+		fs.rmSync(folder, { recursive: true });
+	}
+}
+
+const escaped = text => text.replace(/[\\\t\n\r\x00-\x1f]/g, letter => ({ '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' })[letter] ??
+	`\\x${letter.charCodeAt(0).toString(16).padStart(2, '0')}`);
+
+const lines = ['setup\t'];
+const texts = new Map();
+const number = text => {
+	const key = text.map(escaped).join('\t');
+	if (!texts.has(key)) {
+		texts.set(key, texts.size);
+		lines.push(`text\t${key}`);
+	}
+	return texts.get(key);
+};
+for (const [index, want] of ask().entries()) {
+	const one = cases[index];
+	const text = number(one.lines);
+	const after = number(want.lines);
+	const registers = Object.entries(want.regs).filter(([, [has, kind]]) => has !== '' || kind.startsWith('V') || kind.startsWith('\x16'));
+	lines.push(['case', one.group, text, one.row, one.col, 0, '-', one.keys, '|', escaped(want.mode), '-', want.row, want.col, want.vrow, want.vcol, '',
+		after === text ? '=' : after, ...registers.map(([name, [has, kind]]) => `${name}${escaped(kind)}:${escaped(has)}`).sort()].join('\t'));
+}
+fs.writeFileSync('parity/recorded/vim-objects.tsv', lines.join('\n') + '\n');
+console.log(`vim-objects.tsv: ${cases.length} cases`);

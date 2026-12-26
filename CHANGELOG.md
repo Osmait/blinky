@@ -135,6 +135,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `blk_next_edit_key` says whether Tab goes there or accepts, `blk_next_edit_reject` is Escape, and `blk_next_edit_end_get`
   tells how each one ended. All of it is under `BLK_UNSTABLE`. `blk_next_edit_set` refuses the `id` UINT32_MAX, as the header
   said.
+- Vim: `ci(`, `di{`, `va[` and the other objects of brackets work from inside of a string, as in `foo("a b")`, and so do `ds)`
+  and `cs)`. They changed the next brackets of the text, or nothing.
 - Vim: a command of `blk_vim_command_define` takes only what its flags say. Lines, a `!` or a text that they do not have are
   E481, E477 and E488, and no request comes. An app whose command takes a name or lines adds `BLK_VIM_COMMAND_ARGUMENTS` or
   `BLK_VIM_COMMAND_RANGE`.

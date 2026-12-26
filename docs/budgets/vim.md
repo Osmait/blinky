@@ -154,9 +154,10 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 ## How it is checked
 
 `tests/vim/corpus_replay.c` types the 22,376 cases of `parity/recorded/vim.tsv` and compares the text, the cursor, the
-mode, the registers and the first line of the screen, and then the 572 of `parity/recorded/vim-codemirror.tsv`. A case that
-differs on purpose is in `tests/vim/known.txt`, which has 7, or in `tests/vim/known_codemirror.txt`, and its reason in
-`docs/DIVERGENCES.md`. `tests/vim/module_test.c` has what is not Vim: limits, requests, and what the app does.
+mode, the registers and the first line of the screen, and then the 572 of `parity/recorded/vim-codemirror.tsv`, and the ones
+of `parity/recorded/vim-objects.tsv`, which are text objects in texts made by chance. A case that differs on purpose is in
+`tests/vim/known.txt`, which has 7, or in `tests/vim/known_codemirror.txt`, and its reason in `docs/DIVERGENCES.md`.
+`tests/vim/module_test.c` has what is not Vim: limits, requests, and what the app does.
 `tests/vim/vim_keys_test.c` has keys of Vim that are not recorded, compared with Vim and Neovim by hand, and
 `tests/vim/vim_screen_test.c` has the keys of rows where lines are not measured or are hidden.
 

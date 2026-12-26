@@ -42,6 +42,11 @@ bool bk_vim_find_sentence(
 bool bk_vim_find_bracket(const bk_vim_window *window, bk_vim_place *place, uint32_t opens,
     uint32_t closes, bool is_forward);
 
+/// The same, but a quote is a letter as any other: for a place that may be in a string whose
+/// brackets are not the ones that are looked for.
+bool bk_vim_find_bracket_plain(const bk_vim_window *window, bk_vim_place *place, uint32_t opens,
+    uint32_t closes, bool is_forward);
+
 /// The one that opened a pair, before a place, if it is not thousands of lines away.
 bool bk_vim_find_bracket_near(
     const bk_vim_window *window, bk_vim_place *place, uint32_t opens, uint32_t closes);

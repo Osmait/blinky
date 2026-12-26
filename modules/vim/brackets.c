@@ -99,6 +99,7 @@ typedef struct brackets_way {
     bool is_forward;
     bool is_escaped; // The first one has a backslash before, and the other one has it too.
     bool is_near;    // It gives up after some lines, so that a key does not wait for it.
+    bool is_plain;   // A quote is a letter as any other.
     uint32_t depth;
     uint32_t rows;  // That it went through, if it is near.
     uint32_t bytes; // The same, of the lines that it got to.
@@ -120,7 +121,7 @@ static bool brackets_way_goes_on(brackets_way *scan, bk_vim_text line) {
 static bool brackets_way_letter(brackets_way *scan, bk_vim_text line, uint32_t at) {
     const uint32_t letter = bk_vim_letter_in(line, at);
     BK_ASSERT(at < line.size);
-    if (letter == '"') {
+    if (letter == '"' && !scan->is_plain) {
         if (scan->quotes.skips && !brackets_is_escaped(line, at)) {
             scan->quotes.is_inside = !scan->quotes.is_inside;
             scan->quotes.starts_inside = false;
@@ -155,7 +156,7 @@ static bool brackets_find(const bk_vim_window *window, bk_vim_place *place, brac
             at.column = scan->is_forward ? bk_vim_step_after(line, at.column)
                                          : bk_vim_step_before(line, at.column);
         }
-        if (is_edge || !scan->quotes.has_started) {
+        if (!scan->is_plain && (is_edge || !scan->quotes.has_started)) {
             brackets_quotes_line(window, &scan->quotes, at, scan->is_forward);
         }
         if (at.column == line.size) { // A string ends with its line, but for a backslash.
@@ -165,7 +166,7 @@ static bool brackets_find(const bk_vim_window *window, bk_vim_place *place, brac
             }
             continue;
         }
-        if (line.bytes[at.column] == '\'') {
+        if (line.bytes[at.column] == '\'' && !scan->is_plain) {
             at.column = brackets_skip_letter(line, at.column, scan->is_forward);
         } else if (brackets_way_letter(scan, line, at.column)) {
             *place = at;
@@ -180,6 +181,15 @@ bool bk_vim_find_bracket(const bk_vim_window *window, bk_vim_place *place, uint3
     BK_ASSERT(opens != closes);
     BK_ASSERT(place->row <= bk_vim_row_last(window));
     brackets_way scan = {.opens = opens, .closes = closes, .is_forward = is_forward};
+    return brackets_find(window, place, &scan);
+}
+
+bool bk_vim_find_bracket_plain(const bk_vim_window *window, bk_vim_place *place, uint32_t opens,
+    uint32_t closes, bool is_forward) {
+    BK_ASSERT(opens != closes);
+    BK_ASSERT(place->row <= bk_vim_row_last(window));
+    brackets_way scan = {
+        .opens = opens, .closes = closes, .is_forward = is_forward, .is_plain = true};
     return brackets_find(window, place, &scan);
 }
 
