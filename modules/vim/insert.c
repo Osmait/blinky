@@ -379,9 +379,13 @@ static bool insert_one_command(bk_vim_window *window) {
 void bk_vim_insert_after_macro(bk_vim_window *window, bool replaces) {
     BK_ASSERT(window->buffer != NULL);
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) return;
-    BK_ASSERT(window->insert.one_command == 0);
-    insert_wait_command(window, 2);
-    window->insert.one_command_replaces = replaces;
+    if (window->insert.one_command == 0) {
+        insert_wait_command(window, 2);
+        window->insert.one_command_replaces = replaces;
+    }
+    // Or else the macro ended in a CTRL-O of its own insert. As in Vim, that one goes on, and
+    // nobody waits for its command.
+    BK_ASSERT(window->insert.one_command == 2);
     // The end of the line that `$` wanted was for the macro.
     if (window->mode == BK_VIM_NORMAL) window->wants_again = true;
 }

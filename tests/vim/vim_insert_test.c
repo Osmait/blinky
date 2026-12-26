@@ -445,6 +445,12 @@ static void after_ctrl_o_all_of_a_macro_is_commands(void) {
         {"wix\x0Fxy", "i<C-o>@aZ<Esc>", "foo xyZar baz qux", 6},
         {"wix\x0Fxy\x1Bx", "i<C-o>@aZ<Esc>", "foo xZar baz qux", 5},
         {"xw.", "wi<C-o>@aZ<Esc>", "foo ar Zaz qux", 7},
+        // One that ends in a CTRL-O, whose insert goes on at once.
+        {"i\x0F", "wi<C-o>@aZY<Esc>", "foo ZYbar baz qux", 5},
+        {"i\x0F", "wR<C-o>@aZY<Esc>", "foo ZYbar baz qux", 5},
+        {"R\x0F", "wi<C-o>@aZY<Esc>", "foo ZYr baz qux", 5},
+        {"i\x0F", "A<C-o>@aZY<Esc>", "foo bar baz quZYx", 15},
+        {"xi\x0F", "wi<C-o>@aZY<Esc>", "foo ZYar baz qux", 5},
         // One that leaves an area, which its operator ends.
         {"viw", "wi<C-o>@adZ<Esc>", "foo Z baz qux", 4},
         // One that fails ends there, and the rest are commands.
