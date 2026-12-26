@@ -126,13 +126,39 @@ static uint32_t follow_pieces_of(const blk_large *large, uint32_t text_bytes) {
     return text_bytes <= page_bytes ? 1U : 1U + ((text_bytes - 1U) / page_bytes);
 }
 
+// The slots from the first one that is edited to the last one, which cannot leave the window.
+typedef struct follow_span {
+    uint32_t first;
+    uint32_t last;
+    uint64_t text_bytes; // Of all of them, after the edit.
+} follow_span;
+
+static follow_span follow_span_of(const blk_large *large) {
+    follow_span span = {.first = 0};
+    uint64_t text_bytes = 0;
+    bool is_inside = false;
+    BK_ASSERT(large->shown_count > 0);
+    for (uint32_t slot = 0; slot < large->shown_count; slot += 1) {
+        const bk_large_plan *plan = &large->plan[slot];
+        if (plan->is_edited && !is_inside) span.first = slot;
+        is_inside = is_inside || plan->is_edited;
+        text_bytes += is_inside ? plan->text_bytes : 0U;
+        if (!plan->is_edited) continue;
+        span.last = slot;
+        span.text_bytes = text_bytes;
+    }
+    BK_ASSERT(is_inside);
+    return span;
+}
+
 // Whether what is edited has where to go when the window leaves it, and the pages that grow have
-// where to be.
+// where to be. The other pages of the window may leave it, so they take no room.
 static bool follow_has_room(const blk_large *large) {
     uint64_t blocks = 0;
     uint64_t more = 0;
     uint64_t now = 0;
     uint64_t before = 0;
+    const follow_span span = follow_span_of(large);
     BK_ASSERT(large->shown_count > 0);
     for (uint32_t slot = 0; slot < large->shown_count; slot += 1) {
         const uint32_t index = large->shown[slot].index;
@@ -146,10 +172,12 @@ static bool follow_has_room(const blk_large *large) {
         blocks += bk_large_store_blocks(plan->text_bytes) + (pieces - 1U);
         more += pieces - 1U;
     }
-    if (now > before && now > 2U * (uint64_t)large->limits.window_bytes) return false;
+    const bool is_long = span.text_bytes > bk_large_window_most(&large->limits);
+    if (now > before && is_long) return false;
     if (blocks > large->store.free_count) return false;
     if (more > large->pages.count_max - large->pages.count) return false;
-    return more <= large->shown_max - large->shown_count;
+    if (more > large->shown_room - large->shown_count) return false;
+    return more == 0 || more + (span.last - span.first) + 1U <= large->shown_max;
 }
 
 static blk_result follow_check(blk_large *large, uint32_t first, uint32_t flags) {
@@ -322,7 +350,7 @@ static void follow_split(blk_large *large, uint32_t slot) {
     if (page.bytes <= 2U * large->limits.page_bytes) return;
     const uint32_t pieces = follow_pieces_of(large, whole.text_bytes);
     BK_ASSERT(pieces > 1);
-    BK_ASSERT(large->shown_count + pieces - 1U <= large->shown_max);
+    BK_ASSERT(large->shown_count + pieces - 1U <= large->shown_room);
     bk_large_pages_split(&large->pages, whole.index, pieces - 1U);
     bk_memory_move(&large->shown[slot + pieces], &large->shown[slot + 1U],
         (uint64_t)(large->shown_count - slot - 1U) * sizeof(large->shown[0]));
@@ -409,7 +437,15 @@ static blk_result follow_apply(blk_large *large, uint32_t first, uint32_t flags)
     const blk_result result = follow_check(large, first, flags);
     if (result != BLK_OK) return follow_refuse(large, result);
     if ((flags & BK_LARGE_FOLLOW_IS_UNDO) == 0) follow_write(large, first, flags);
+    const follow_span span = follow_span_of(large);
+    const uint32_t start = large->shown[span.first].index;
+    const uint32_t end = large->shown[span.last].index;
+    const uint32_t count = large->pages.count;
     follow_commit(large);
+    // What the module does by itself goes on with places of the document, so there nothing that is
+    // before the edit leaves.
+    const bool is_own = (flags & (BK_LARGE_FOLLOW_KEEPS_UNDO | BK_LARGE_FOLLOW_IS_UNDO)) != 0;
+    bk_large_window_trim(large, start, end + (large->pages.count - count), !is_own);
     return BLK_OK;
 }
 

@@ -48,6 +48,8 @@ All is reserved when it is created. A page that was deleted whole takes nothing 
 3. **Jumping** changes all of the text of the window.
 4. **An edit** is one of the ordinary document. Its page is marked, and `blk_large` writes down in its own undo what
    changed. When the window leaves, only the pages that are marked are copied.
+   If the window has more than twice its size after it, pages that are far from the edit leave, the ones after it first. So
+   an edit is refused only if what it touches is more than that, or if there are no blocks or pages left.
 5. **Undo** moves the window to where the edit was, if it is somewhere else, and does the opposite edit. The undo of the
    document cannot do it, because its places are the ones of the window of that moment.
 6. **Saving** goes over the pages in order, always to another file: the old one is still where the pages are read from.

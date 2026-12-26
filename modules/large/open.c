@@ -23,11 +23,12 @@
 static blk_large *open_layout(bk_arena *arena, const bk_large_limits *limits) {
     blk_large *self = bk_arena_take(arena, sizeof(blk_large), alignof(blk_large));
     const uint32_t shown_max = bk_large_shown_max(limits);
+    const uint32_t shown_room = bk_large_shown_room(limits);
     const bk_large_pages pages = bk_large_pages_create(arena, limits->pages_max);
     bk_large_shown *shown = bk_arena_take(
-        arena, (uint64_t)shown_max * sizeof(bk_large_shown), alignof(bk_large_shown));
+        arena, (uint64_t)shown_room * sizeof(bk_large_shown), alignof(bk_large_shown));
     bk_large_plan *plan = bk_arena_take(
-        arena, (uint64_t)shown_max * sizeof(bk_large_plan), alignof(bk_large_plan));
+        arena, (uint64_t)shown_room * sizeof(bk_large_plan), alignof(bk_large_plan));
     bk_piece *pieces = bk_arena_take(
         arena, (uint64_t)BK_LARGE_PIECES_MAX * sizeof(bk_piece), alignof(bk_piece));
     const bk_large_store store = bk_large_store_create(arena, limits->blocks_max);
@@ -43,6 +44,7 @@ static blk_large *open_layout(bk_arena *arena, const bk_large_limits *limits) {
         .shown = shown,
         .plan = plan,
         .shown_max = shown_max,
+        .shown_room = shown_room,
         .store = store,
         .history = history,
         .pieces = {.list = pieces, .list_max = BK_LARGE_PIECES_MAX},

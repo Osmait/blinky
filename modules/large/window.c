@@ -21,6 +21,17 @@ uint32_t bk_large_shown_max(const bk_large_limits *limits) {
     return SHOWN_USUAL + (4U * (limits->window_bytes / limits->page_bytes));
 }
 
+uint32_t bk_large_shown_room(const bk_large_limits *limits) {
+    // A text is cut in pieces of a page, and an edit leaves twice the window at most.
+    return bk_large_shown_max(limits) +
+           (uint32_t)(bk_large_window_most(limits) / limits->page_bytes) + 1U;
+}
+
+uint64_t bk_large_window_most(const bk_large_limits *limits) {
+    BK_ASSERT(limits->window_bytes > 0);
+    return 2U * (uint64_t)limits->window_bytes;
+}
+
 uint64_t bk_large_document_bytes(const bk_large_limits *limits) {
     BK_ASSERT(limits->window_bytes >= limits->page_bytes);
     // An edit may leave twice the window, and all of it may be changed while the old text is still
@@ -50,7 +61,7 @@ uint32_t bk_large_window_slot(const blk_large *large, uint64_t place, uint32_t *
 }
 
 uint32_t bk_large_window_find(const blk_large *large, uint32_t index) {
-    BK_ASSERT(large->shown_count <= large->shown_max);
+    BK_ASSERT(large->shown_count <= large->shown_room);
     uint32_t slot = 0;
     while (slot < large->shown_count && large->shown[slot].index != index) slot += 1;
     return slot;
@@ -224,12 +235,27 @@ blk_result bk_large_window_only(blk_large *large, uint32_t first, uint32_t last)
     return result;
 }
 
+static bool window_is_long(const blk_large *large) {
+    BK_ASSERT(large->shown_count <= large->shown_room);
+    if (large->shown_count > large->shown_max) return true;
+    return bk_large_window_start(large, large->shown_count) > bk_large_window_most(&large->limits);
+}
+
+void bk_large_window_trim(blk_large *large, uint32_t first, uint32_t last, bool may_move) {
+    BK_ASSERT(first <= last);
+    while (large->shown_count > 1 && window_is_long(large)) {
+        const bool is_after = large->shown[large->shown_count - 1U].index > last;
+        if (!is_after && (!may_move || large->shown[0].index >= first)) return;
+        if (window_leave(large, is_after) != BLK_OK) return;
+    }
+}
+
 // A page without text enters between the others, if it goes there, and the document does not
 // change. False if it goes somewhere else.
 static bool window_enter_empty(blk_large *large, uint32_t index) {
     const uint32_t count = large->shown_count;
     if (bk_large_window_find(large, index) < count) return true;
-    if (count == 0 || count == large->shown_max) return false;
+    if (count == 0 || count >= large->shown_max) return false;
     if (index < large->shown[0].index) return false;
     uint32_t slot = 0;
     while (slot < count && large->shown[slot].index < index) slot += 1;
@@ -262,7 +288,7 @@ void bk_large_window_purge(blk_large *large) {
 // The page after the ones that are shown.
 static blk_result window_reach_one(blk_large *large, uint32_t index) {
     if (bk_large_window_find(large, index) < large->shown_count) return BLK_OK;
-    if (large->shown_count == large->shown_max) return BLK_LIMIT_REACHED;
+    if (large->shown_count >= large->shown_max) return BLK_LIMIT_REACHED;
     if (bk_large_pages_at(&large->pages, index)->bytes == 0) {
         const bool is_there = window_enter_empty(large, index);
         BK_ASSERT(is_there);
@@ -283,7 +309,7 @@ blk_result bk_large_window_reach(
     if (!is_empty || !window_enter_empty(large, first)) result = bk_large_window_show(large, first);
     if (result != BLK_OK) return result;
     const uint64_t text_bytes = bk_large_window_start(large, large->shown_count);
-    const bool has_room = text_bytes + more_bytes <= 2U * (uint64_t)large->limits.window_bytes;
+    const bool has_room = text_bytes + more_bytes <= bk_large_window_most(&large->limits);
     const bool is_there = bk_large_window_find(large, last) < large->shown_count;
     // With the others there might be no room for all of these. The ones that are read stay, so an
     // app that has to call again for each page that it reads gets there.
@@ -304,7 +330,7 @@ static bool window_may_leave(
     if (text_bytes > side->text_bytes) return false; // The screen has some of it.
     if (text_bytes == 0) return true;
     // With as many pages as there may be, all of them short, the shorter side gets longer.
-    if (large->shown_count == large->shown_max) {
+    if (large->shown_count >= large->shown_max) {
         return side->text_bytes - text_bytes >= other_bytes;
     }
     return side->text_bytes - text_bytes >= large->limits.window_bytes / 8U;
@@ -332,7 +358,7 @@ static window_step window_step_once(blk_large *large, uint64_t start, uint64_t e
     step.is_needed = side->text_bytes < window_bytes / 8U;
     const uint32_t text_bytes = bk_large_window_start(large, large->shown_count);
     const uint32_t more = bk_large_pages_at(&large->pages, side->next)->bytes;
-    const bool is_full = text_bytes + more > window_bytes || large->shown_count == large->shown_max;
+    const bool is_full = text_bytes + more > window_bytes || large->shown_count >= large->shown_max;
     if (!is_full) {
         const uint32_t start_before = side->is_end ? 0 : text_bytes;
         step.result = window_enter(large, side);
@@ -349,8 +375,8 @@ static window_step window_step_once(blk_large *large, uint64_t start, uint64_t e
     }
     // The screen has nearly all of the window: it is one very long line, or many rows. It may have
     // twice as much, as after an edit.
-    if (text_bytes + more > 2U * window_bytes) return step;
-    if (large->shown_count == large->shown_max) return step;
+    if (text_bytes + more > bk_large_window_most(&large->limits)) return step;
+    if (large->shown_count >= large->shown_max) return step;
     step.result = window_enter(large, side);
     const uint32_t now = bk_large_window_start(large, large->shown_count);
     if (step.result == BLK_OK && !side->is_end) step.moved = (int64_t)now - text_bytes;

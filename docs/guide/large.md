@@ -96,7 +96,8 @@ static void app_before_frame(app *self, uint64_t start, uint64_t end) {
 
 The app edits with its editor, and calls `blk_large_edited` after each command. That writes down what changed. **Undo is the
 one of `blk_large`**: the ones of the editor and of the document do nothing here, because their places are of a window that
-may have moved.
+may have moved. After a long paste, some text that is far from it may leave the window, so an app reads the places again from
+its editor and does not keep the ones of before.
 
 Two answers say that the edit cannot be, and the document is again as it was: `BLK_LIMIT_REACHED`, if there is no room for
 more edited text until the file is saved, and `BLK_LARGE_NOT_UTF8`. A page with something that is not UTF-8 is seen with

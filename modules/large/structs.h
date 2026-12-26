@@ -78,6 +78,7 @@ struct blk_large {
     bk_large_plan *plan; // One for each of `shown`.
     uint32_t shown_count;
     uint32_t shown_max;
+    uint32_t shown_room; // Of the list. A paste may leave more pages than `shown_max` for a moment.
 
     bk_large_store store;
     bk_large_history history;

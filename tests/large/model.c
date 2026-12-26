@@ -5,6 +5,9 @@
 #include "base/utf8.h"
 #include "blinky.h"
 #include "blinky_large.h"
+#include "large/source.h"
+#include "large/store.h"
+#include "large/structs.h"
 #include "large/world.h"
 #include "test.h"
 
@@ -327,6 +330,7 @@ typedef struct edit_before {
     uint32_t shown_bytes;
     uint32_t start; // Of the document in the text.
     uint64_t edits;
+    uint32_t touched; // The text from its first change to its last one, after it. Zero: not known.
 } edit_before;
 
 static edit_before before_edit;
@@ -339,8 +343,25 @@ static bool edit_starts(model *self) {
         self->saved, (uint32_t)world_info(&self->world).window_start, before);
     before_edit.shown_bytes = world_document(&self->world, before_edit.shown);
     before_edit.edits = world_info(&self->world).edits;
+    before_edit.touched = 0;
     step_push(self);
     return true;
+}
+
+// An edit is refused only if something is full, and not because of what the window has around it.
+static void edit_limit_check(const model *self) {
+    const blk_large *large = self->world.large;
+    const uint32_t page_bytes = large->limits.page_bytes;
+    if (before_edit.touched == 0) return;
+    // What it touches, and the rest of the pages at both sides of it.
+    const uint32_t most = before_edit.touched + (2U * bk_large_raw_max(page_bytes));
+    const uint32_t shown = before_edit.shown_bytes + before_edit.touched;
+    const uint32_t pieces = large->shown_count + (most / page_bytes) + 1U;
+    const bool is_long = most > 2U * large->limits.window_bytes;
+    const bool has_blocks = large->store.free_count >=
+                            (shown / BK_LARGE_BLOCK_BYTES) + (2U * pieces);
+    const bool has_pages = large->pages.count_max - large->pages.count >= pieces;
+    TEST_CHECK(is_long || !has_blocks || !has_pages);
 }
 
 static void edit_ends(model *self) {
@@ -352,6 +373,7 @@ static void edit_ends(model *self) {
     } else {
         // It is as it was before the command.
         const bool is_same = result == BLK_NOTHING_TO_DO;
+        if (result == BLK_LIMIT_REACHED) edit_limit_check(self);
         TEST_CHECK(is_same || result == BLK_LARGE_NOT_UTF8 || result == BLK_LIMIT_REACHED);
         TEST_CHECK(world_document(&self->world, shown) == before_edit.shown_bytes);
         TEST_CHECK(memcmp(before_edit.shown, shown, before_edit.shown_bytes) == 0);
@@ -370,6 +392,12 @@ static void act_edit(model *self) {
     for (uint32_t index = 0; index < commands; index += 1) {
         blk_edit edits[3];
         const uint32_t count = edits_write(self, edits, texts, before_edit.start);
+        if (commands == 1) {
+            before_edit.touched = (uint32_t)(edits[count - 1U].end - edits[0].start) + 1U;
+            for (uint32_t own = 0; own < count; own += 1) {
+                before_edit.touched += (uint32_t)edits[own].text_bytes;
+            }
+        }
         const blk_command command = {.size = sizeof(command),
             .flags = next_byte(self) % 2U == 0 ? BLK_COMMAND_FORGETS : 0U,
             .edits = edits,
@@ -769,6 +797,19 @@ static void erase_range(model *self, uint32_t start, uint32_t end) {
     TEST_CHECK(text_at_byte(self, erased.start) == from);
 }
 
+// The screen has all of the document, as with one very long line, so the window gets full.
+static void act_slide_all(model *self) {
+    blk_result result = BLK_OK;
+    for (uint32_t round = 0; result == BLK_OK; round += 1) {
+        uint64_t start = 0;
+        uint64_t end = document_end(self);
+        result = blk_large_slide(self->world.large, &start, &end);
+        TEST_CHECK(round < 1000);
+    }
+    TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_LARGE_WAITS || !self->is_shown);
+    if (next_byte(self) % 2U == 0) act_edit(self);
+}
+
 static void act_erase(model *self) {
     if (next_byte(self) % 2U != 0) return;
     uint32_t start = next_number(self, self->saved_bytes + 1U);
@@ -796,6 +837,7 @@ static void log_paste(model *self) {
     const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
     TEST_CHECK(blk_document_edit(blk_large_document(self->world.large), &command, NULL) == BLK_OK);
     bytes_add(self->text, &self->text_bytes, text, bytes);
+    before_edit.touched = bytes + 1U;
     edit_ends(self);
 }
 
@@ -836,7 +878,7 @@ static void act_log(model *self) {
 }
 
 static void model_act(model *self) {
-    switch (next_byte(self) % 30U) {
+    switch (next_byte(self) % 32U) {
     case 0:
     case 1:
         act_show(self);
@@ -889,6 +931,10 @@ static void model_act(model *self) {
     case 23:
     case 24:
         act_log(self);
+        break;
+    case 25:
+    case 26:
+        act_slide_all(self);
         break;
     default: {
         const uint64_t end = document_end(self);

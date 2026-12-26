@@ -10,6 +10,10 @@
 /// How much text a document with this window needs, with what is deleted and kept until later.
 uint64_t bk_large_document_bytes(const bk_large_limits *limits);
 uint32_t bk_large_shown_max(const bk_large_limits *limits);
+/// How many pages there may be just after an edit, before `bk_large_window_trim`.
+uint32_t bk_large_shown_room(const bk_large_limits *limits);
+/// How much text an edit may leave in the window.
+uint64_t bk_large_window_most(const bk_large_limits *limits);
 
 /// Where in the document the text of a page starts. `slot` may be the count, for its end.
 uint32_t bk_large_window_start(const blk_large *large, uint32_t slot);
@@ -41,6 +45,11 @@ void bk_large_window_purge(blk_large *large);
 
 /// Only the pages from one to another stay, and `first` has to be there.
 blk_result bk_large_window_only(blk_large *large, uint32_t first, uint32_t last);
+
+/// If the window is too long after an edit, pages out of the ones from `first` to `last` leave it
+/// until it is not: the ones after them, which moves no place, and then the ones before them if
+/// `may_move`. If the document cannot take that now, the window stays long until the next edit.
+void bk_large_window_trim(blk_large *large, uint32_t first, uint32_t last, bool may_move);
 
 /// **Reads.** The pages from one to another are in the document, and alone if there would be no
 /// room for so many bytes more.
