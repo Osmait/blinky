@@ -459,6 +459,7 @@ const vim = [_][]const u8{
     "modules/vim/kept.c",
     "modules/vim/letters.c",
     "modules/vim/line.c",
+    "modules/vim/line_marks.c",
     "modules/vim/lines.c",
     "modules/vim/mappings.c",
     "modules/vim/matches.c",
