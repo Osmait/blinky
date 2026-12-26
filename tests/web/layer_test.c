@@ -18,6 +18,7 @@
 
 static alignas(WEB_HEAP_UNIT) uint8_t memory[MEMORY_BYTES];
 static uint64_t memory_used;
+static uint64_t memory_max = MEMORY_BYTES; // What the page has.
 static uint32_t letters_measured;
 
 void web_fail(const char *condition, const char *file, uint32_t line) {
@@ -30,7 +31,7 @@ void *web_memory_base(void) {
 
 bool web_memory_grow(void *context, uint64_t bytes) {
     (void)context;
-    if (bytes > MEMORY_BYTES - memory_used) return false;
+    if (bytes > memory_max - memory_used) return false;
     memory_used += bytes;
     return true;
 }
@@ -188,6 +189,41 @@ static void a_text_longer_than_its_room_fits(void) {
     TEST_CHECK(info.is_full == 0 && info.lines_known == 60002U);
     web_editor_close(self);
     TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
+// Rests until all is done, and then a hundred times more: how much the document grew in these.
+static uint64_t room_after_the_end(web_editor *self) {
+    all_is_done(self);
+    const web_document *owner = self->owner;
+    const uint64_t room = owner->room_bytes;
+    const uint64_t used = memory_used;
+    for (uint32_t turn = 0; turn < 100U; turn += 1) {
+        TEST_CHECK(web_editor_rest(self, 1000) == 1U);
+    }
+    return (owner->room_bytes - room) + (memory_used - used);
+}
+
+// Each rest asks for more room while the brackets have none, and it has to end: with all of them
+// there, or without memory for more.
+static void a_text_of_brackets_stops_growing(void) {
+    static char text[(1U << 19U) + 1U];
+    for (uint32_t at = 0; at + 1U < sizeof(text); at += 1) text[at] = "()()()()\n"[at % 9U];
+    // Before any other test, as what one releases is used again.
+    for (uint32_t is_whole = 0; is_whole < 2U; is_whole += 1) {
+        web_document *document = document_of(text, "c", 1000);
+        web_editor *self = editor_of(document);
+        if (is_whole == 0) memory_max = memory_used;
+        TEST_CHECK(room_after_the_end(self) == 0);
+        blk_document_brackets_info info = {.size = sizeof(info)};
+        TEST_CHECK(blk_document_brackets_info_get(document->brackets, &info) == BLK_OK);
+        TEST_CHECK((info.is_full == 0) == (is_whole != 0));
+        // And it can be written in.
+        TEST_CHECK(run(self, BLK_DO_TYPE, 0, "x") == BLK_OK);
+        TEST_CHECK(room_after_the_end(self) == 0);
+        web_editor_close(self);
+        TEST_CHECK(web_document_close(document) == BLK_OK);
+        memory_max = MEMORY_BYTES;
+    }
 }
 
 // A command that writes all of the text again, which is longer than what an editor writes by itself
@@ -613,6 +649,7 @@ static void languages_have_names(void) {
 int main(void) {
     TEST_CHECK(web_start() == BLK_OK);
     static const test_case cases[] = {
+        TEST_CASE(a_text_of_brackets_stops_growing),
         TEST_CASE(languages_have_names),
         TEST_CASE(commands_edit_and_undo),
         TEST_CASE(the_cursors_that_are_asked_for_are_there),
