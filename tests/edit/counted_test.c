@@ -222,6 +222,8 @@ static void cursors_in_a_long_line_read_it_once(void) {
         for (uint32_t kind = 0; kind < 4; kind += 1) {
             ask(&moves, 0, place, kind);
             ask(&moves, 1, place, kind);
+            // Down in the last line goes to its end, and back for the next cursor (#517).
+            if (kind == 0) ask(&moves, 1, lines[1].places - 1U, kind);
             asked += 2;
         }
     }

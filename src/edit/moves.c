@@ -124,12 +124,15 @@ uint32_t bk_moves_visible(const bk_moves *moves, bk_spot spot) {
     BK_ASSERT(moves->tab_size > 0);
     const moves_bounds bounds = moves_bounds_of(moves, spot.line);
     const uint32_t column = spot.column < bounds.bytes ? spot.column : bounds.bytes;
-    bk_columns_walk walk = bk_counted_get(moves->counted, BK_COUNTED_VISIBLE, spot.line, column,
-        UINT32_MAX, bk_columns_walk_start(bounds.blanks));
+    // Below the last line there is only its end, which is asked for between two cursors of it.
+    const bk_counted_kind kind = column == bounds.bytes ? BK_COUNTED_VISIBLE_END
+                                                        : BK_COUNTED_VISIBLE;
+    bk_columns_walk walk = bk_counted_get(
+        moves->counted, kind, spot.line, column, UINT32_MAX, bk_columns_walk_start(bounds.blanks));
     const bk_letters letters = moves_letters_in(moves, spot.line, &bounds, walk.bytes);
     const uint32_t visible = bk_columns_walk_to(&walk, &letters, column, moves->tab_size);
     BK_ASSERT(visible >= bounds.blanks);
-    bk_counted_put(moves->counted, BK_COUNTED_VISIBLE, spot.line, walk);
+    bk_counted_put(moves->counted, kind, spot.line, walk);
     return visible;
 }
 

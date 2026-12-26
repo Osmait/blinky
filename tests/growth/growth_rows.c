@@ -466,6 +466,8 @@ static void run_suggestions_with_an_end(growth_world *world, const growth_row *r
     blk_suggestions_destroy(suggestions);
 }
 
+// Many cursors ------------------------------------------------------------------------------------
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -601,6 +603,7 @@ const growth_row growth_rows[] = {
         .flags = BLK_HOW_WITHOUT_TOKENS),
     DO("many inside of one comment", LETTERS, WORDS, AS_MUCH, AS_MUCH, BLOCK_COMMENT,
         .prepare = prepare_commented),
+    DO("many in the only line down", LONG, WORDS, AS_MUCH, HARDLY, DOWN, .prepare = prepare_wide),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),

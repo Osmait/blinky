@@ -13,11 +13,12 @@
 
 /// What is counted. Each one goes on only with its own.
 typedef enum bk_counted_kind {
-    BK_COUNTED_VISIBLE,    // The visible column of a byte.
-    BK_COUNTED_FIND,       // The byte of a visible column.
-    BK_COUNTED_UNITS,      // The units of UTF-16, which are in the place of the visible columns.
-    BK_COUNTED_UNITS_FIND, // The byte of a unit of UTF-16.
-    BK_COUNTED_UNITS_END,  // The units of a whole line.
+    BK_COUNTED_VISIBLE,     // The visible column of a byte.
+    BK_COUNTED_VISIBLE_END, // The one of the end of a line.
+    BK_COUNTED_FIND,        // The byte of a visible column.
+    BK_COUNTED_UNITS,       // The units of UTF-16, which are in the place of the visible columns.
+    BK_COUNTED_UNITS_FIND,  // The byte of a unit of UTF-16.
+    BK_COUNTED_UNITS_END,   // The units of a whole line.
     BK_COUNTED_KINDS,
 } bk_counted_kind;
 

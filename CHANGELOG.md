@@ -42,6 +42,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   in all of it. With 8,192 cursors in a line of 64 KiB it took 2.3 s, and now it takes some 40 ms.
 - **Faster**: Backspace with thousands of cursors in one long indentation, and Left, Right and Delete there with sticky tab
   stops. In a view without wrapping, also Home, End and the moves of half a line. Each cursor read the line from its start.
+- **Faster**: Down with thousands of cursors in the last line, as in a file of one line. Each cursor counted the whole line. With
+  4,000 cursors in 1 MB it took 1.9 s, and now it takes 7 ms.
 - **Breaks the API**: `paint`, `flags` and `lane` of `blk_decoration` have 32
   bits, as the eight of `flags` were all used. Build again; code that writes them stays as it is.
 - **Breaks the API**: `settings` of `blk_editor_options`, `blk_view_options` and `blk_completion_options` is a pointer to them,
