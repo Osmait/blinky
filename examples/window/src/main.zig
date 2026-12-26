@@ -29,7 +29,9 @@ pub const ui_options: gpuzi.Ui.Options = .{
         .glyphs = 1_048_576,
         .hit_areas = 32_768,
     },
-    .fonts = .{ .families = &.{.{ .name = "JetBrains Mono" }} },
+    // The one that the person chose for code. The name of a font that is not there gives another one,
+    // and its letters may have different widths.
+    .fonts = .{ .families = &.{.{ .name = "monospace" }} },
     .shortcuts = @import("action.zig").shortcuts,
 };
 

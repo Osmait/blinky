@@ -253,10 +253,11 @@ pub const Stage = struct {
 
 test "a file in colours" {
     var stage: Stage = undefined;
-    try stage.open("a.c", "int main(void) {\n\treturn 42; // 中文\n}\n");
+    // Without two signs together, which some fonts draw as one.
+    try stage.open("a.c", "int main(void) {\n\tputs(\"中文\"); return 42;\n}\n");
     defer stage.close();
     // Four numbers of lines, the arrow of the fold, and the letters without the blanks.
-    try std.testing.expectEqual(4 + 1 + 13 + 13 + 1, stage.count(.letter));
+    try std.testing.expectEqual(4 + 1 + 14 + 20 + 1, stage.count(.letter));
     try std.testing.expect(stage.colors() >= 5);
 }
 
@@ -267,6 +268,44 @@ test "what is typed is seen" {
     try std.testing.expectEqual(2, stage.count(.letter));
     try stage.write("xyz");
     try std.testing.expectEqual(5, stage.count(.letter));
+}
+
+extern fn setenv(name: [*:0]const u8, value: [*:0]const u8, is_over: c_int) c_int;
+extern fn unsetenv(name: [*:0]const u8) c_int;
+
+test "without the font of who wrote this, each letter still has one width" {
+    const io = std.testing.io;
+    if (@import("builtin").os.tag != .linux) return error.SkipZigTest;
+    if (std.c.getenv("FONTCONFIG_FILE") != null) return error.SkipZigTest; // Somebody chose them.
+    var folder = std.testing.tmpDir(.{});
+    defer folder.cleanup();
+    // As a computer where nobody installed the font of the one who wrote this, with the rules that
+    // Fontconfig brings and none of the person.
+    try folder.dir.writeFile(io, .{ .sub_path = "fonts.conf", .data =
+        \\<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+        \\<fontconfig><dir>/usr/share/fonts</dir>
+        \\<cachedir>/var/cache/fontconfig</cachedir><cachedir prefix="xdg">fontconfig</cachedir>
+        \\<include ignore_missing="yes">/etc/fonts/conf.d/45-latin.conf</include>
+        \\<include ignore_missing="yes">/etc/fonts/conf.d/49-sansserif.conf</include>
+        \\<include ignore_missing="yes">/etc/fonts/conf.d/60-latin.conf</include>
+        \\<selectfont><rejectfont><glob>*JetBrains*</glob></rejectfont></selectfont></fontconfig>
+    });
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const at = room[0..try folder.dir.realPath(io, &room)];
+    var path_room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try std.fmt.bufPrintSentinel(&path_room, "{s}/fonts.conf", .{at}, 0);
+    try std.testing.expectEqual(0, setenv("FONTCONFIG_FILE", path, 1));
+    defer _ = unsetenv("FONTCONFIG_FILE");
+    for ([_][]const u8{ "iiiiiiiiiiiiiiiiiiii", "WWWWWWWWWWWWWWWWWWWW" }) |line| {
+        var stage: Stage = undefined;
+        try stage.open("a.txt", line);
+        defer stage.close();
+        try stage.press("end");
+        // The first one is the number of the line.
+        const wide = stage.letter_x(20) - stage.letter_x(1);
+        try std.testing.expectApproxEqAbs(19 * stage.model.letter, wide, 1.01);
+        try std.testing.expectApproxEqAbs(20 * stage.model.letter, stage.caret_x().?, 0.51);
+    }
 }
 
 test "each letter is where the font puts it" {

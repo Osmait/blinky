@@ -228,6 +228,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   The people in the list could not open it any more, and its group could write it.
 - In the window, going to another file while a paste waits for a slow clipboard does not end the program with the keys of Vim,
   and with the usual ones the text does not go to the other file.
+- The window has the font that the computer gives for `monospace`. It asked for JetBrains Mono, and without it the text had
+  letters of different widths, with the cursor and the clicks in other places.
 - In Zig, the module `blinky_all` has all the headers together. With more than one of the other modules, the document of
   `blinky` was not the one that `blinky_vim` and `blinky_lsp` take.
 - The terminal example asks before it saves over what another program wrote in the file. It said only "Saved".

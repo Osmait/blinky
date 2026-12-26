@@ -15,7 +15,12 @@ zig build -Doptimize=safe --prefix ../../build/window
 ../../build/window/bin/blinky_window [--vim] [--guess] FILE...
 ```
 
-The tests use it without a screen: they write, click and select, and look at what the graphics card would draw.
+The text has the font that the computer gives for `monospace` (`fc-match monospace` says which one). All its letters need the
+same width.
+
+The tests use it without a screen: they write, click and select, and look at what the graphics card would draw. They pass with
+JetBrains Mono and with Noto Sans Mono. With DejaVu Sans Mono two of them fail by the rounding of a pixel: "each letter is where
+the font puts it", and the one of the letters from right to left with marks.
 
 ## What it does
 
