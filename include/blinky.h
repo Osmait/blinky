@@ -3429,10 +3429,11 @@ blk_result blk_next_edit_offer(blk_next_edit *next_edit, const blk_offer *offer)
 #define BLK_WAY_INSERTION 1U // Its letters go in the row, as ghost text.
 #define BLK_WAY_ROWS 2U      // The same, with more rows.
 #define BLK_WAY_DELETION 3U  // What goes out has a mark.
-#define BLK_WAY_WORDS 4U     // Each new word is under the old one.
-#define BLK_WAY_LINES 5U     // The new lines are under the old ones.
-#define BLK_WAY_BESIDE 6U    // They are at the right of the old ones.
-#define BLK_WAY_MARK 7U      // Only that there is one. The first Tab shows it.
+// Each new word is under the old one, or over it if it would not be on the screen.
+#define BLK_WAY_WORDS 4U
+#define BLK_WAY_LINES 5U  // The new lines are under the old ones.
+#define BLK_WAY_BESIDE 6U // They are at the right of the old ones.
+#define BLK_WAY_MARK 7U   // Only that there is one. The first Tab shows it.
 #define BLK_WAY_PLACE 8U
 #define BLK_WAY_LABEL 9U
 

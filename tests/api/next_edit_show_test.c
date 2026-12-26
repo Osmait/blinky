@@ -432,6 +432,20 @@ static void a_few_boxes(void) {
     show_close(&self);
 }
 
+// Whether a box is on the screen, even if a part of it is cut.
+static bool box_is_seen(show_world *self, const blk_next_edit_box *box) {
+    const uint64_t top = view_world_info(&self->world).scroll_top;
+    return box->top + box->height > top && box->top < top + self->world.settings.height;
+}
+
+static bool any_is_seen(show_world *self, const blk_next_edit_shown *shown, uint32_t kind) {
+    for (uint32_t index = 0; index < shown->boxes_count; index += 1) {
+        const blk_next_edit_box *box = &shown->boxes[index];
+        if (box->kind == kind && box_is_seen(self, box)) return true;
+    }
+    return false;
+}
+
 static void ask_for(
     const show_world *self, uint64_t start, uint64_t end, const char *text, uint32_t flags) {
     const blk_offer one = {.size = sizeof(one),
@@ -472,6 +486,40 @@ static void beside_a_high_zone(void) {
     show_close(&self);
 }
 
+// The new word goes under its row, and over it if there it would not be seen whole (#598).
+static void a_word_in_the_last_row(void) {
+    static show_world self;
+    for (uint32_t height = 5; height <= 60; height += 1) {
+        show_open(&self, "one two\nthree four\nfive count\nseven\neight\n", 40);
+        blk_view_settings settings = self.world.settings;
+        settings.height = height;
+        TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+        self.world.settings = settings;
+        ask_for(&self, 24, 29, "counter", BLK_OFFER_ASKED | BLK_OFFER_RENAME);
+        const blk_next_edit_shown shown = show(&self, 0);
+        TEST_CHECK(shown.way == BLK_WAY_WORDS);
+        TEST_CHECK((shown.side == BLK_SIDE_SEEN) == (height >= 30));
+        if (shown.side == BLK_SIDE_SEEN) {
+            // The row is from 20 to 30, and there are 4 pixels between it and the word.
+            const uint64_t top = height >= 44 ? 34 : 6;
+            TEST_CHECK(box_there(&shown, BLK_BOX_TEXT).top == top);
+            TEST_CHECK(box_there(&shown, BLK_BOX_ARROW).top == top);
+            TEST_CHECK(box_there(&shown, BLK_BOX_NEW).top == top);
+            TEST_CHECK(any_is_seen(&self, &shown, BLK_BOX_TEXT));
+        }
+        show_close(&self);
+    }
+    // With room for the row and nothing else, it goes over the old one.
+    show_open(&self, "one two\nthree four", 40);
+    blk_view_settings settings = self.world.settings;
+    settings.height = 12;
+    TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+    ask_for(&self, 4, 7, "ten", BLK_OFFER_ASKED | BLK_OFFER_RENAME);
+    const blk_next_edit_shown shown = show(&self, 0);
+    TEST_CHECK(shown.side == BLK_SIDE_SEEN && box_there(&shown, BLK_BOX_TEXT).top == 2);
+    show_close(&self);
+}
+
 // The first and the last of its rows are out of the screen, or only one of them.
 static void more_rows_than_the_screen(void) {
     static show_world self;
@@ -503,6 +551,7 @@ int main(void) {
         TEST_CASE(what_is_refused),
         TEST_CASE(a_few_boxes),
         TEST_CASE(beside_a_high_zone),
+        TEST_CASE(a_word_in_the_last_row),
         TEST_CASE(more_rows_than_the_screen),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

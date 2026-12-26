@@ -768,6 +768,34 @@ static void make_deletion(
     old_letters(self, measure, question);
 }
 
+// Whether any of the rows of the old word is seen. They go one after another, all as high.
+static bool word_is_seen(const bk_edit_screen *screen, const bk_edit_spot *first, uint32_t rows) {
+    BK_ASSERT(first->height > 0);
+    BK_ASSERT(rows > 0);
+    const uint64_t before = screen->top > first->top ? screen->top - first->top : 0;
+    const uint64_t near = before / first->height;
+    for (uint64_t row = near; row < rows && row <= near + 1U; row += 1) {
+        const uint64_t top = first->top + (row * first->height);
+        if (bk_edit_screen_has_row(screen, top, first->height)) return true;
+    }
+    return false;
+}
+
+// Where the new word goes: under the first row of the old one. Monaco lets it go out of the screen
+// there. If the old one is seen, the new one goes over it or as close as the screen lets it.
+static uint64_t word_top(const bk_edit_screen *screen, const bk_edit_spot *first, uint32_t rows) {
+    const uint32_t height = first->height;
+    const uint64_t under = first->top + height + WORD_PIXELS;
+    const uint64_t away = (uint64_t)height + WORD_PIXELS;
+    BK_ASSERT(height > 0);
+    BK_ASSERT(under > first->top);
+    if (bk_edit_screen_has_all(screen, under, under + height)) return under;
+    if (!word_is_seen(screen, first, rows)) return under;
+    if (first->top >= screen->top + away) return first->top - away;
+    if (under < screen->top || height >= screen->height) return screen->top;
+    return screen->top + screen->height - height;
+}
+
 static void word_add(bk_edit_boxes *self, bk_edit_measure *measure,
     const bk_edit_boxes_question *question, const bk_edit_word *word) {
     const bk_edit_screen *screen = question->screen;
@@ -777,7 +805,10 @@ static void word_add(bk_edit_boxes *self, bk_edit_measure *measure,
     boxes_range_add(self, measure, question, *word, BK_EDIT_BOX_OLD);
     const bk_edit_spot spot = bk_edit_measure_spot(measure, word->start, BK_AFFINITY_RIGHT_OF_HINT);
     const uint32_t arrow = WORD_LETTERS * question->narrow;
-    const uint64_t top = spot.top + spot.height + WORD_PIXELS;
+    const uint32_t row_last =
+        bk_projection_place_of(measure->projection, word->end, BK_AFFINITY_LEFT).row;
+    const uint32_t rows = row_last > spot.row ? row_last - spot.row + 1U : 1U;
+    const uint64_t top = word_top(screen, &spot, rows);
     const bk_name text = {
         .text = &lines->text[word->text.start], .size = word->text.end - word->text.start};
     BK_ASSERT(word->text.start <= word->text.end);
