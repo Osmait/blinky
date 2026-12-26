@@ -206,6 +206,38 @@ static void the_separators_are_the_ones_of_now(void) {
     marked_close(&self);
 }
 
+// The next ones may be in the memory of the ones before, also in the middle (#465).
+static void the_separators_change_in_the_same_place(void) {
+    for (uint32_t is_running = 0; is_running < 2; is_running += 1) {
+        static marked self;
+        char text[700] = "foo foo-bar foo";
+        memset(&text[15], ' ', 600);
+        marked_open(&self, text, 0);
+        uint8_t separator = '-';
+        const blk_editor_settings none = {.size = sizeof(none)};
+        const blk_editor_settings settings = {
+            .size = sizeof(settings), .word_separators = &separator, .word_separators_bytes = 1};
+        TEST_CHECK(blk_editor_settings_set(self.world.editor, &settings) == BLK_OK);
+        const blk_find find = {
+            .size = sizeof(find), .fields = BLK_FIND_WHOLE_WORD, .is_whole_word = 1};
+        TEST_CHECK(blk_editor_find_set(self.world.editor, &find) == BLK_OK);
+        blk_editor_focus_set(self.world.editor, 0);
+        marked_select(&self, 0, 3);
+        TEST_CHECK(blk_echoes_of_selection(self.echoes, 0, 200) == BLK_OK);
+        if (is_running == 1) TEST_CHECK(blk_echoes_step(self.echoes, 1) == 0);
+        if (is_running == 0) marked_wait(&self);
+        TEST_CHECK(blk_editor_settings_set(self.world.editor, &none) == BLK_OK);
+        separator = '.';
+        TEST_CHECK(blk_editor_settings_set(self.world.editor, &settings) == BLK_OK);
+        if (is_running == 0) {
+            TEST_CHECK(blk_echoes_of_selection(self.echoes, 0, 200) == BLK_OK);
+        }
+        marked_wait(&self);
+        TEST_CHECK(row_looks(&self, 0, LOOK_TEXT) == 1);
+        marked_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_view_paints_what_is_equal_to_the_selection),
@@ -213,6 +245,7 @@ int main(void) {
         TEST_CASE(the_ones_of_a_server_have_kinds),
         TEST_CASE(what_is_asked_is_checked),
         TEST_CASE(the_separators_are_the_ones_of_now),
+        TEST_CASE(the_separators_change_in_the_same_place),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

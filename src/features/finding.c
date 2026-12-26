@@ -284,16 +284,14 @@ static void finding_widen(bk_finding *self) {
 // text of the ones before may not exist any more, so it is not looked at.
 static bool finding_separators(bk_finding *self) {
     BK_ASSERT(self->editor != NULL);
-    const bk_word_ends before = self->query.ends;
+    const uint64_t before = self->separators_version;
+    self->separators_version = self->editor->separators_version;
     self->query.ends = (bk_word_ends){.separators = NULL};
-    if (self->asked.is_whole_word) {
-        const bk_name now = bk_words_separators(self->editor->settings.word_separators);
-        BK_ASSERT(now.text != NULL);
-        self->query.ends = bk_word_ends_of(now.text, now.size);
-    }
-    const bk_word_ends *ends = &self->query.ends;
-    return ends->separators != before.separators ||
-           ends->separators_bytes != before.separators_bytes;
+    if (!self->asked.is_whole_word) return false;
+    const bk_name now = bk_words_separators(self->editor->settings.word_separators);
+    BK_ASSERT(now.text != NULL);
+    self->query.ends = bk_word_ends_of(now.text, now.size);
+    return self->separators_version != before;
 }
 
 static void finding_begin(bk_finding *self, bk_finding_job job) {

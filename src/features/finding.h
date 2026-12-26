@@ -106,9 +106,10 @@ typedef struct bk_finding {
     bool has_primary; // Selecting all.
     bk_finding_job job;
     bk_finding_command command;
-    bk_result result; // Of the last job.
-    bk_answer answer; // Of the document, in that job.
-    uint64_t version; // Of the document, when it started.
+    bk_result result;            // Of the last job.
+    bk_answer answer;            // Of the document, in that job.
+    uint64_t version;            // Of the document, when it started.
+    uint64_t separators_version; // Of the editor, when `query` took what ends a word.
     bk_reader reader;
     bk_match *areas; // `scopes_max` of them, in order and apart.
     uint32_t areas_count;

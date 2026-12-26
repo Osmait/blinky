@@ -39,6 +39,7 @@
 #include "edit/words.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
+#include "rules/names.h"
 #include "rules/pattern_match.h"
 #include "text/anchors.h"
 #include "text/author.h"
@@ -1495,6 +1496,11 @@ void bk_editor_settings_set(bk_editor *editor, const bk_editor_settings *setting
     BK_ASSERT(settings->cursors_limit > 0);
     // `onDidChangeConfiguration` of `selectedTextMatchMode` ends the session of occurrences.
     if (editor->settings.match_mode != settings->match_mode) bk_occurrences_end(editor);
+    // The text of the ones before is still there, but the next ones may take its place, so who goes
+    // on later with some of them looks at the number, and not at where they are.
+    const bk_name *before = &editor->settings.word_separators;
+    const bk_name *now = &settings->word_separators;
+    if (before->text != now->text || before->size != now->size) editor->separators_version += 1;
     editor->settings = *settings;
 }
 

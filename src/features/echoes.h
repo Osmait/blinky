@@ -44,8 +44,9 @@ typedef struct bk_echoes {
     bk_matches matches;
     bk_reader reader;
     bk_query_run run;
-    uint64_t version; // Of the document, when the search started.
-    bool is_asked;    // `query` is what the marks are of.
+    uint64_t version;            // Of the document, when the search started.
+    uint64_t separators_version; // Of the editor, when `query` took what ends a word.
+    bool is_asked;               // `query` is what the marks are of.
     bool is_running;
     bool is_given;
     bool is_apart; // The ones that are selected are not shown.

@@ -82,6 +82,7 @@ static void echoes_run(bk_echoes *self) {
     BK_ASSERT(self->is_asked);
     BK_ASSERT(self->query.text_bytes > 0);
     self->version = self->editor->document->version;
+    self->separators_version = self->editor->separators_version;
     self->reader = bk_document_reader(self->editor->document);
     const bk_match all = {.end = {bk_reader_end(&self->reader).of[BK_SUM_BYTES]}};
     bk_matches_start(&self->matches);
@@ -96,7 +97,9 @@ static bool echoes_are_of(const bk_echoes *self, const bk_query *query) {
     if (!self->is_asked || self->is_given) return false;
     if (asked->text_bytes != query->text_bytes) return false;
     if (asked->ignores_case != query->ignores_case) return false;
-    // The ones before may not exist any more, so only where they are is looked at.
+    // The text of the ones before may not exist any more, or be another one in the same place.
+    const bool is_word = query->ends.separators != NULL;
+    if (is_word && self->separators_version != self->editor->separators_version) return false;
     if (asked->ends.separators != query->ends.separators) return false;
     if (asked->ends.separators_bytes != query->ends.separators_bytes) return false;
     return bk_memory_is_equal(asked->text, query->text, query->text_bytes);
@@ -221,8 +224,8 @@ static bool echoes_separators(bk_echoes *self) {
     BK_ASSERT(self->is_asked);
     if (!self->is_apart || self->query.ends.separators == NULL) return false;
     const bk_name now = bk_words_separators(self->editor->settings.word_separators);
-    const bk_word_ends *ends = &self->query.ends;
-    const bool is_other = ends->separators != now.text || ends->separators_bytes != now.size;
+    const bool is_other = self->separators_version != self->editor->separators_version;
+    self->separators_version = self->editor->separators_version;
     self->query.ends = bk_word_ends_of(now.text, now.size);
     return is_other;
 }

@@ -255,6 +255,7 @@ typedef struct bk_editor {
     bk_occurrences occurrences;
     bk_snippets snippets;
     bk_editor_settings settings;
+    uint64_t separators_version; // How many times `settings.word_separators` were others.
     bk_cursors cursors;
     bk_column_select column_select;
     uint64_t column_version; // Of the rows, when it was made. With other rows it is of no use.

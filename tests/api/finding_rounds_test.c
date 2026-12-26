@@ -275,6 +275,49 @@ static void it_becomes_read_only(void) {
     TEST_CHECK(has_stopped_written);
 }
 
+static void separators_set(box *self, const uint8_t *separators) {
+    const blk_editor_settings settings = {.size = sizeof(settings),
+        .word_separators = separators,
+        .word_separators_bytes = separators == NULL ? 0 : 1U};
+    TEST_CHECK(blk_editor_settings_set(self->world.editor, &settings) == BLK_OK);
+}
+
+// Once others are set, the app may use the same memory for the next ones (#465). So where they are
+// does not say whether they are the same.
+static void the_separators_change_in_the_same_place(void) {
+    static const char text[] = "a-a a-a a-a";
+    static const blk_range scopes[] = {
+        {.start = 0, .end = 3}, {.start = 4, .end = 7}, {.start = 8, .end = 11}};
+    for (uint32_t is_same = 0; is_same < 2; is_same += 1) {
+        static box self;
+        uint8_t first = '-';
+        uint8_t second = '.';
+        box_open(&self, text, 1);
+        separators_set(&self, &first);
+        const blk_finding_asked asked = {.size = sizeof(asked),
+            .flags = BLK_FINDING_LOOPING | BLK_FINDING_WHOLE_WORD,
+            .text = piece("a"),
+            .replacement = piece("X")};
+        TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_OK);
+        TEST_CHECK(blk_finding_scopes_set(self.finding, scopes, 3, 0) == BLK_OK);
+        box_wait(&self);
+        TEST_CHECK(box_state(&self).count == 6);
+        TEST_CHECK(blk_finding_do(self.finding, BLK_FINDING_REPLACE_ALL, 0) == BLK_OK);
+        static text_copy now;
+        for (read_all(&self, &now); now.text[0] == 'a'; read_all(&self, &now)) {
+            TEST_CHECK(blk_finding_step(self.finding, 1) == 0);
+        }
+        separators_set(&self, NULL);
+        first = '.';
+        separators_set(&self, is_same == 1 ? &first : &second);
+        box_wait(&self);
+        TEST_CHECK(box_state(&self).result == BLK_BUSY);
+        TEST_CHECK(box_state(&self).count == 0);
+        nothing_was_done(&self, text);
+        box_close(&self);
+    }
+}
+
 static uint64_t draw_place(box *self) {
     const uint64_t end = blk_text_end(blk_document_text(self->world.document)).byte;
     return draw(self, (uint32_t)end + 1U);
@@ -340,6 +383,7 @@ int main(void) {
         TEST_CASE(with_a_snippet_open),
         TEST_CASE(with_linked_ranges),
         TEST_CASE(it_becomes_read_only),
+        TEST_CASE(the_separators_change_in_the_same_place),
         TEST_CASE(after_anything),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
