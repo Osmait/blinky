@@ -35,6 +35,11 @@ if(NOT EXISTS "${root}/.git")
   message(STATUS "SKIPPED: these files did not come from git")
   return()
 endif()
+git(is_cut rev-parse --is-shallow-repository)
+if(is_cut STREQUAL "true")
+  message(FATAL_ERROR "This clone has only its last commits, so the others would not be looked at. "
+    "`git fetch --unshallow` brings them")
+endif()
 # The ones from before this file was here did not know it, also if they were joined later.
 git(first log --diff-filter=A --format=%ct -1 -- cmake/check_fixes.cmake)
 if(first STREQUAL "")

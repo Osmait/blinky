@@ -67,7 +67,7 @@ The times are of a computer of 12 threads.
 | Command | What it does | Takes |
 | --- | --- | --- |
 | `cmake -P cmake/quick.cmake` | What changed since `origin/main`: every test with gcc, and the tests and the lint of what changed with sanitizers. **While working** | Some 3 minutes |
-| `cmake -P cmake/ci.cmake` | Every preset, one after another. **At the end:** nothing is finished while it fails. GitHub runs the same without `fuzz` | Some half an hour |
+| `cmake -P cmake/ci.cmake` | Every preset, one after another. **At the end:** nothing is finished while it fails. GitHub runs each one in its own job, without `fuzz` | Some half an hour |
 | `cmake --build build/check --target format` | Formats every file | Less than a second |
 | `cmake --workflow --preset check` | Clang with every rule, and the tests with ASan and UBSan | Some 10 minutes |
 | `cmake -P cmake/night.cmake` | Eight minutes of each fuzzer, for a night. Only here, and never on GitHub | Some two hours |

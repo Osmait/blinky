@@ -1,5 +1,6 @@
-# The same command that a person runs, without the fuzzers: they only run in the computer of a person,
-# with `cmake -P cmake/night.cmake`. Nothing is checked only here.
+# The same command that a person runs, with a job for each preset, as they share nothing. The fuzzers
+# only run in the computer of a person, with `cmake -P cmake/night.cmake`. Nothing is checked only
+# here.
 name: ci
 on:
   push:
@@ -10,11 +11,30 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: check
+            minutes: 90
+          - preset: gcc
+            minutes: 45
+          - preset: gcc32
+            minutes: 45
+          - preset: msan
+            minutes: 45
+          - preset: tsan
+            minutes: 45
+          - preset: wasm
+            minutes: 45
+          - preset: wasm-fast
+            minutes: 45
+    timeout-minutes: ${{ matrix.minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # The test `fixes` reads the message of each commit.
       - name: Install clang 23 and the rest
         run: |
           curl --fail --silent --show-error --location --output llvm.asc \
@@ -38,6 +58,6 @@ jobs:
           tar --extract --file zig.tar.xz --strip-components 1 --directory "$RUNNER_TEMP/zig"
           rm zig.tar.xz
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
-      - run: cmake -D WITHOUT=fuzz -P cmake/ci.cmake
+      - run: cmake -D ONLY=${{ matrix.preset }} -P cmake/ci.cmake
         env:
           CHROMIUM: /usr/bin/google-chrome
