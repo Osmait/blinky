@@ -662,15 +662,15 @@ static seen_line line_see(const suggestions_world *world, const random_lines *se
 
 // All of what was painted, or the start of the first letters.
 static bool line_is_accepted(
-    const char *before, const char *after, uint64_t size, const seen_line *seen, uint32_t part) {
-    const uint64_t before_bytes = strlen(before);
+    const char *before, const char *after, size_t size, const seen_line *seen, uint32_t part) {
+    const size_t before_bytes = strlen(before);
+    const size_t place = (size_t)seen->place;
     if (size == strlen(seen->all) && memcmp(after, seen->all, size) == 0) return true;
     if (part == BLK_SUGGESTIONS_ALL || size <= before_bytes) return false;
-    const uint64_t more = size - before_bytes;
-    if (more > strlen(seen->first) || memcmp(after, before, seen->place) != 0) return false;
-    if (memcmp(&after[seen->place], seen->first, more) != 0) return false;
-    return memcmp(&after[seen->place + more], &before[seen->place], before_bytes - seen->place) ==
-           0;
+    const size_t more = size - before_bytes;
+    if (more > strlen(seen->first) || memcmp(after, before, place) != 0) return false;
+    if (memcmp(&after[place], seen->first, more) != 0) return false;
+    return memcmp(&after[place + more], &before[place], before_bytes - place) == 0;
 }
 
 static void lines_open(suggestions_world *world, const random_lines *self) {
@@ -721,8 +721,9 @@ static uint32_t painted_is_accepted(random_lines *self) {
         TEST_CHECK(
             blk_text_read(text, start, (uint8_t *)after, (size_t)(end - start), &size) == BLK_OK);
         const char *before = self->lines[line];
-        const bool is_as_before = size == strlen(before) && memcmp(after, before, size) == 0;
-        TEST_CHECK(seen[line].is_painted ? line_is_accepted(before, after, size, &seen[line], part)
+        const size_t bytes = (size_t)size;
+        const bool is_as_before = bytes == strlen(before) && memcmp(after, before, bytes) == 0;
+        TEST_CHECK(seen[line].is_painted ? line_is_accepted(before, after, bytes, &seen[line], part)
                                          : is_as_before);
     }
     suggestions_close(&world);
