@@ -363,6 +363,44 @@ static void it_maps_keys_and_waits_for_the_rest(void) {
     vim_world_close(&world);
 }
 
+/// Every mode gives back a key that the app took, the lines of `:` and `/` too.
+static void a_key_that_is_forgotten_is_unused_in_every_mode(void) {
+    static const struct {
+        const char *before;
+        const char *name;
+        uint32_t mode;
+        uint32_t key;
+    } rows[] = {
+        {"", "<C-v>", BLK_VIM_MAP_NORMAL, BLK_VIM_CONTROL | 'v'},
+        {"v", "<C-v>", BLK_VIM_MAP_VISUAL, BLK_VIM_CONTROL | 'v'},
+        {"i", "<C-v>", BLK_VIM_MAP_INSERT, BLK_VIM_CONTROL | 'v'},
+        {":", "<C-v>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | 'v'},
+        {"/", "<C-v>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | 'v'},
+        {":", "<C-c>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | 'c'},
+        {":", "<C-r>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | 'r'},
+        {":", "<Up>", BLK_VIM_MAP_LINE, BLK_VIM_KEY_UP},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        for (uint32_t is_taken = 0; is_taken < 2; is_taken += 1) {
+            vim_world world;
+            open_text(&world, "one two");
+            uint32_t is_unused = 9;
+            const uint32_t flags = rows[row].mode | BLK_VIM_MAP_OWN;
+            if (is_taken == 1) {
+                TEST_CHECK(blk_vim_unmap(world.vim, flags, vim_piece(rows[row].name)) == BLK_OK);
+            }
+            if (rows[row].before[0] != '\0') {
+                const uint32_t first = (uint32_t)rows[row].before[0];
+                TEST_CHECK(blk_vim_key(world.vim, world.window, first, 1, &is_unused) == BLK_OK);
+            }
+            const uint32_t key = rows[row].key;
+            TEST_CHECK(blk_vim_key(world.vim, world.window, key, 2, &is_unused) == BLK_OK);
+            TEST_CHECK(is_unused == is_taken);
+            vim_world_close(&world);
+        }
+    }
+}
+
 static void an_action_of_the_app_gets_its_range(void) {
     vim_world world;
     open_text(&world, "one two three");
@@ -1383,6 +1421,7 @@ int main(void) {
         TEST_CASE(the_dot_ends_the_insert_that_the_app_ended),
         TEST_CASE(what_a_mapping_does_is_one_step_of_undo),
         TEST_CASE(a_step_of_undo_is_what_one_key_did),
-        TEST_CASE(a_long_macro_does_all_of_its_changes)};
+        TEST_CASE(a_long_macro_does_all_of_its_changes),
+        TEST_CASE(a_key_that_is_forgotten_is_unused_in_every_mode)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

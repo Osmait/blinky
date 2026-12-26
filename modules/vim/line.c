@@ -396,7 +396,6 @@ static bool line_move(bk_vim_window *window, uint32_t key) {
 
 /// The keys that write nothing.
 static bool line_command(bk_vim_window *window, uint32_t key, bool is_typed) {
-    const bk_vim_mappings *mappings = &window->vim->mappings;
     BK_ASSERT(!bk_vim_key_is_letter(key));
     BK_ASSERT(window->mode == BK_VIM_COMMAND_LINE);
     if (line_move(window, key)) return true;
@@ -404,9 +403,6 @@ static bool line_command(bk_vim_window *window, uint32_t key, bool is_typed) {
     case BK_VIM_KEY_ESCAPE:
     case BK_VIM_CTRL('['):
     case BK_VIM_CTRL('c'):
-        if (key == BK_VIM_CTRL('c') && bk_vim_map_is_forgotten(mappings, BK_VIM_MAP_LINE, key)) {
-            break;
-        }
         bk_vim_line_cancel(window);
         return true;
     case BK_VIM_KEY_ENTER:
@@ -451,6 +447,10 @@ bool bk_vim_line_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     if (window->line.is_confirm) return bk_vim_confirm_key(window, key);
     if (window->line.is_literal) return line_literal(window, key);
     if (window->line.paste != BK_VIM_PASTE_NONE) return line_register(window, key);
+    if (bk_vim_map_is_forgotten(&window->vim->mappings, BK_VIM_MAP_LINE, key)) {
+        window->is_unhandled = is_typed;
+        return true;
+    }
     if (bk_vim_key_is_letter(key)) return line_letter(window, key);
     return line_command(window, key, is_typed);
 }
