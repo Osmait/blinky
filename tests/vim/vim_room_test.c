@@ -461,6 +461,36 @@ static void an_escape_forgets_the_request(void) {
     vim_world_close(&world);
 }
 
+/// The count of an insert waits for room in the middle, and somebody clicks or selects something
+/// meanwhile. What was typed is not written again there.
+static void a_click_ends_the_count_that_waits(void) {
+    static const blk_selection clicks[] = {{.anchor = 2, .cursor = 2}, {.anchor = 0, .cursor = 2}};
+    const blk_vim_reply no = {.size = sizeof(no), .is_failed = 1};
+    const blk_vim_reply yes = {.size = sizeof(yes)};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        vim_world world;
+        const blk_piece lines = lines_make(); // Before its size is asked.
+        vim_world_open(&world, lines, 0, lines_room(64));
+        TEST_CHECK(vim_world_keys(&world, "4ix<Esc>") == BLK_OK);
+        const uint32_t typed = room_asked(&world).request_number;
+        TEST_CHECK(blk_vim_answer(world.vim, typed, &no, 5000) == BLK_OK);
+        static char now[NOW_BYTES];
+        TEST_CHECK(vim_world_text(&world, now, sizeof(now)) == lines_bytes + 1U);
+        const blk_vim_event event = room_asked(&world); // To write it again.
+        TEST_CHECK(blk_editor_select(world.editor, &clicks[index], 1, NULL) == BLK_OK);
+        TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+        TEST_CHECK(blk_document_reserve(world.document, event.missing_bytes) == BLK_OK);
+        TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &yes, 6000) == BLK_OK);
+        const blk_vim_state state = vim_world_state(&world);
+        TEST_CHECK((state.flags & BLK_VIM_STATE_WAITING) == 0);
+        TEST_CHECK(state.mode == (index == 0 ? BLK_VIM_NORMAL : BLK_VIM_VISUAL));
+        TEST_CHECK(vim_world_text(&world, now, sizeof(now)) == lines_bytes + 1U);
+        TEST_CHECK(vim_world_keys(&world, "<Esc>u") == BLK_OK);
+        TEST_CHECK(vim_world_text(&world, now, sizeof(now)) == lines_bytes);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
         TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(a_guess_refuses_nothing),
@@ -471,6 +501,7 @@ int main(void) {
         TEST_CASE(a_long_step_stops_and_is_undone_whole),
         TEST_CASE(a_long_step_has_room_for_both_edits_or_for_none),
         TEST_CASE(a_long_step_asks_for_the_room_of_all_its_edits), TEST_CASE(a_text_waits_too),
-        TEST_CASE(a_text_of_the_clipboard_waits_twice), TEST_CASE(an_escape_forgets_the_request)};
+        TEST_CASE(a_text_of_the_clipboard_waits_twice), TEST_CASE(an_escape_forgets_the_request),
+        TEST_CASE(a_click_ends_the_count_that_waits)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

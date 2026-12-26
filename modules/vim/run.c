@@ -278,6 +278,23 @@ void bk_vim_run_forget_all(struct blk_vim *vim) {
     BK_ASSERT(vim->typeahead.count == 0);
 }
 
+void bk_vim_run_forget_repeat(bk_vim_window *window, bool ends) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    if (!window->insert.is_repeating) return;
+    // Nothing is done inside of a repetition that has a frame, so it is the last one.
+    BK_ASSERT(vim->frames_count > 0);
+    bk_vim_frame *frame = &vim->frames[vim->frames_count - 1U];
+    BK_ASSERT(frame->kind == BK_VIM_FRAME_REPEAT);
+    BK_ASSERT(frame->window == window->id);
+    if (ends) {
+        frame->lines_count = 0;
+        return;
+    }
+    vim->frames_count -= 1;
+    window->insert.is_repeating = false;
+}
+
 void bk_vim_run_forget_question(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);

@@ -32,6 +32,11 @@ static const struct {
         "history:6 paste:c5 format:0 signatures:0 undo:0 command:0 complete:0 edit:1b10307ea55df "
         "vim_line:6237960b type:0 format:a format:0 vim_question:0 format:0 vim_line:f6 "
         "paste:6ec312b94f8b5 type:0"},
+    {"a click while the count of an insert waits for room",
+        "x2387fdde57d8d6c type:8f9c0716 find_go:0 vim_keys:0 link:0 type:65 vim_keys:0 edit:0 "
+        "command:0 window:52 vim_keys:0 vim_keys:0 next_edit:0 paste:0 vim_keys:d88391eb5ac15b73 "
+        "find:0 room:0 fold:0 sequence:0 vim_keys:0 open:0 sequence:0 command:0 vim_keys:0 "
+        "vim_keys:0 vim_click:d05"},
 };
 
 static void simulator_found(void) {

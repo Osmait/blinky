@@ -386,6 +386,7 @@ static void follow_selection(
         // After an edit it is the app that wrote something, as the other bracket.
         const bool is_click = inserts && !told.has_edits && window->cursor != cursor;
         if (is_click) bk_vim_insert_click(window, cursor);
+        if (is_click) bk_vim_run_forget_repeat(window, true);
         window->cursor = cursor;
         if (inserts) bk_vim_insert_alone(window);
         window->wants_again = true;
@@ -394,6 +395,7 @@ static void follow_selection(
     if (inserts) {
         // The mouse goes on after a click, and the text where it started stays.
         window->insert.left_row = BK_VIM_NOWHERE;
+        bk_vim_run_forget_repeat(window, false);
         // It may take away the blanks that it wrote, and the editor moves its selection then.
         bk_vim_insert_leave(window);
         blk_selection moved = {0};
