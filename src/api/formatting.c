@@ -68,13 +68,17 @@ static void formatting_follow(void *context, const bk_reader *reader, const bk_c
     BK_ASSERT(change->start.of[BK_SUM_BYTES] <= change->end_new.of[BK_SUM_BYTES]);
 }
 
-// The spot may be of before an edit that left its line shorter. Then it is the end of the line.
+// The spot may be of before an edit that left its line shorter, or that put another line there: a
+// whole one that was pasted. Then it is the end of the line, or the start of the letter.
 static bk_byte formatting_byte(const bk_reader *reader, bk_spot spot) {
     BK_ASSERT(spot.line.at <= bk_reader_end(reader).of[BK_SUM_BREAKS]);
     const bk_line_bytes line = bk_reader_line(reader, spot.line);
     BK_ASSERT(line.start <= line.end);
     const uint64_t byte = bk_spot_byte(reader, spot);
-    return (bk_byte){byte < line.end ? (uint32_t)byte : line.end};
+    if (byte >= line.end) return (bk_byte){line.end};
+    uint32_t place = (uint32_t)byte;
+    while (place > line.start && !bk_reader_is_place(reader, place)) place -= 1;
+    return (bk_byte){place};
 }
 
 static bk_selection formatting_look(const api_formatting *self) {

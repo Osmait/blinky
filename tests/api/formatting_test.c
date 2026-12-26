@@ -135,6 +135,18 @@ static void after_a_paste(void) {
     formatting_close(&self);
 }
 
+// A whole line goes over the one of the cursor, and has a letter of two bytes in its column.
+static void after_a_paste_of_a_line(void) {
+    static formatting_world self;
+    formatting_open(&self, "abc", 1);
+    run(&self, BLK_DO_PASTE, BLK_HOW_WHOLE_LINE_TEXT, "é\n");
+    text_is(&self, "é\nabc");
+    const blk_formatting_state state = state_of(&self);
+    TEST_CHECK(state.cause == BLK_FORMATTING_PASTED);
+    TEST_CHECK(state.start == 0 && state.end == 4);
+    formatting_close(&self);
+}
+
 // What another cursor takes out above may leave the text without the line where the main one was.
 static void after_a_paste_of_several(void) {
     static formatting_world self;
@@ -242,6 +254,7 @@ int main(void) {
         TEST_CASE(after_a_letter),
         TEST_CASE(what_comes_late),
         TEST_CASE(after_a_paste),
+        TEST_CASE(after_a_paste_of_a_line),
         TEST_CASE(after_a_paste_of_several),
         TEST_CASE(what_is_refused),
         TEST_CASE(what_does_not_fit_is_given_again),

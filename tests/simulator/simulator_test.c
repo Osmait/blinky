@@ -26,6 +26,12 @@ static const struct {
         "xe36e910dc3a70af3 edit:127f03628cb416a0 snapshot:0 type:0 accept:0 vim_click:0 command:0 "
         "paste:392b12bdf1 screen:e30ef"},
     {"a letter over two linked ranges was lost", "x0 vim_click:406 link:857632 type:ef68dc2d695"},
+    {"what to format after a paste started inside of a letter",
+        "x7ec1b8aad7dc6d69 paste:ad history:0 vim_question:0 vim_line:0 vim_line:f window:0 "
+        "vim_line:0 format:0 edit:0 paste:0 history:6 edit:0 vim_insert:0 link:0 edit:0 edit:1db9 "
+        "history:6 paste:c5 format:0 signatures:0 undo:0 command:0 complete:0 edit:1b10307ea55df "
+        "vim_line:6237960b type:0 format:a format:0 vim_question:0 format:0 vim_line:f6 "
+        "paste:6ec312b94f8b5 type:0"},
 };
 
 static void simulator_found(void) {
