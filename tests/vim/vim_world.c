@@ -13,6 +13,7 @@
 
 #define COLUMN_WIDTH 8U
 #define ROW_HEIGHT 16U
+#define ASKED_MAX 1000U
 
 blk_piece vim_piece(const char *text) {
     return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
@@ -176,10 +177,18 @@ void vim_world_click(vim_world *self, uint64_t place) {
 blk_result vim_world_give_room(vim_world *self, blk_result result) {
     blk_result last = result;
     blk_vim_event event = {.size = sizeof(event)};
+    blk_document_info info = {.size = sizeof(info)};
+    uint64_t version = 0;
+    uint32_t asked = 0; // Since the text changed.
     while (self->gives_room && blk_vim_event_next(self->vim, &event) == BLK_OK) {
         if (event.kind != BLK_VIM_EVENT_REQUEST || event.request != BLK_VIM_REQUEST_ROOM) continue;
         TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) != 0);
         TEST_CHECK(event.missing_bytes > 0);
+        // What has its room is done, and does not ask for it for ever.
+        TEST_CHECK(blk_document_info_get(self->document, &info) == BLK_OK);
+        asked = info.version == version ? asked + 1U : 0U;
+        version = info.version;
+        TEST_CHECK(asked < ASKED_MAX);
         TEST_CHECK(vim_world_state(self).missing_bytes == event.missing_bytes);
         TEST_CHECK((vim_world_state(self).flags & BLK_VIM_STATE_WAITING) != 0);
         if (event.missing_bytes != WORLD_BYTES_NOT_MISSING) {

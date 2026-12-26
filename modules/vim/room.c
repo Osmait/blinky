@@ -169,13 +169,20 @@ static blk_result room_look(const bk_vim_window *window, const blk_command *comm
         window->buffer->document, command, more_edits, more_bytes, answer);
 }
 
+/// Whether the next edit is the first one of a unit, and nobody asked for it.
+static bool room_has_question(const bk_vim_room *room) {
+    BK_ASSERT(!room->is_lacking || room->is_open);
+    BK_ASSERT(!room->is_asked || !room->is_lacking);
+    return room->is_open && !room->is_asked && !room->has_edits && !room->is_last;
+}
+
 static bool room_question(
     bk_vim_window *window, const blk_command *command, uint64_t edits, uint64_t bytes) {
     struct blk_vim *vim = window->vim;
     bk_vim_room *room = &vim->room;
     if (vim->scratch.is_full) return false;
     BK_ASSERT(!room->is_lacking);
-    if (!room->is_open || room->is_asked || room->has_edits || room->is_last) return true;
+    if (!room_has_question(room)) return true;
     // The operator of `gU:` comes after the line, when what the line wrote cannot be taken back.
     const bool has_operator = window->held.is_held && room_writes(window->held.pending.op);
     const uint64_t rows = has_operator ? 2U * (bk_vim_rows(window) + edits) : 0U;
@@ -186,6 +193,13 @@ static bool room_question(
     // It is only a guess of the most that it may need, so it refuses nothing.
     if (has_operator && result == BLK_LIMIT_REACHED && answer.missing_bytes == 0) {
         result = room_look(window, command, edits, bytes, &answer);
+    }
+    const bool lacks_steps = result == BLK_LIMIT_REACHED && answer.missing_bytes == 0;
+    if (lacks_steps && window->change_depth > 0 && window->change_is_joined) {
+        bk_vim_change_again(window);
+        blk_command own = *command;
+        own.flags &= ~BLK_COMMAND_CONTINUES;
+        result = room_look(window, &own, edits, bytes, &answer);
     }
     BK_ASSERT(result != BLK_INVALID);
     room->is_asked = result == BLK_OK;
@@ -202,6 +216,8 @@ void bk_vim_room_step(bk_vim_window *window, uint64_t edits) {
     const blk_edit nothing = {.text = NULL};
     BK_ASSERT(edits > 0);
     if (window->change_depth == 0 || !window->change_is_joined) return;
+    // The document is asked once before the first edit, and that question does this too.
+    if (room_has_question(&window->vim->room)) return;
     BK_ASSERT(window->change_has_edits);
     const blk_command command = {
         .size = sizeof(command), .flags = BLK_COMMAND_CONTINUES, .edits = &nothing, .count = 1};
