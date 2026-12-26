@@ -2,6 +2,7 @@
 // at 5.
 #include "features/edit_boxes.h"
 
+#include "base/result.h"
 #include "base/units.h"
 #include "features/edit_boxes_model.h"
 #include "features/edit_look.h"
@@ -9,8 +10,11 @@
 #include "features/edit_scene.h"
 #include "rules/grammar.h"
 #include "test.h"
+#include "view/projection.h"
 
+#include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #define ROUNDS 4000U
@@ -143,6 +147,31 @@ static void beside(void) {
     scene_close();
 }
 
+// More hidden lines than the ones that are measured, and then one with less indentation (#511).
+static void after_a_long_fold(void) {
+    static const char *const lines[] = {"}", "", "abcdefghijklmno", "  }"};
+    static char text[4096];
+    for (uint32_t index = 0; index < 8; index += 1) {
+        const char *seen = lines[index % 4U];
+        const uint32_t size = (uint32_t)strlen(seen);
+        const uint32_t bytes = 3000;
+        for (size_t line = 0; line < 300; line += 1) {
+            TEST_CHECK(snprintf(&text[line * 10U], 11, "        a\n") == 10);
+        }
+        TEST_CHECK(snprintf(&text[bytes], 64, "%s\n        bc", seen) > 10);
+        const char *written = index < 4 ? "" : "y";
+        const bk_edit_piece pieces[] = {scene_piece(8, 9, written),
+            scene_piece(bytes + size + 9U, bytes + size + 10U, written)};
+        scene_open(text, 0, pieces, 2);
+        TEST_CHECK(bk_projection_hide(&stage.projection, (bk_line){0}, 300, 1) == BK_OK);
+        scene_make(index < 4 ? BK_EDIT_LOOK_DELETION : BK_EDIT_LOOK_LINES);
+        const uint32_t left = index % 4U == 3U ? 16 : 0;
+        const uint32_t right = size > 10U ? size * 8U : 80;
+        scene_box_is(0, BK_EDIT_BOX_OLD, left, 5, right - left, 20);
+        scene_close();
+    }
+}
+
 static void only_a_mark(void) {
     const bk_edit_piece piece = scene_piece(2, 3, "x");
     scene_open("abc\nd", 0, &piece, 1);
@@ -183,6 +212,7 @@ int main(void) {
         TEST_CASE(the_lines),
         TEST_CASE(in_a_row_that_wraps),
         TEST_CASE(beside),
+        TEST_CASE(after_a_long_fold),
         TEST_CASE(only_a_mark),
         TEST_CASE(what_does_not_fit),
         TEST_CASE(by_chance),

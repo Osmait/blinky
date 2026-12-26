@@ -15,7 +15,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/// How many lines, and rows of each one, are measured to know which is the widest.
+/// How many lines that are seen, and rows of each one, are measured to know which is the widest.
 #define BK_EDIT_MEASURE_LINES_MAX 256U
 #define BK_EDIT_MEASURE_ROWS_MAX 64U
 

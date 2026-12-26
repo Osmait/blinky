@@ -37,7 +37,7 @@ void scene_open(const char *text, uint32_t columns, const bk_edit_piece *pieces,
     bk_arena arena = bk_arena_open(memory, sizeof(memory));
     const bk_projection_limits limits = {
         .spans_max = 512, .zones_max = 4, .tall_max = 4, .hints_max = 4, .hint_text_max = 64};
-    const bk_edit_lines_limits lines = {.pieces = 2, .lines = 16, .text_bytes = 512};
+    const bk_edit_lines_limits lines = {.pieces = 2, .lines = 320, .text_bytes = 4096};
     const bk_line_rules rules = {
         .widths = {.narrow = NARROW, .wide = 2U * NARROW, .control = NARROW, .tab_size = 4},
         .row_width = (uint64_t)columns * NARROW};

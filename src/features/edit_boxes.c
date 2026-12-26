@@ -393,21 +393,27 @@ static uint32_t blanks_of(bk_name text) {
     return bytes;
 }
 
-// How many letters of the start of each line are the same blanks: `getPrefixTrim`.
-static uint32_t prefix_of(const bk_edit_look_question *edit, bool is_only_old) {
+// The blanks at the start of a line of the document. Only one piece of the reader is looked at:
+// more blanks than that are not usual.
+static uint32_t blanks_of_line(const bk_reader *reader, uint32_t index) {
+    const bk_line_bytes line = bk_reader_line(reader, (bk_line){index});
+    BK_ASSERT(line.start <= line.end);
+    const bk_chunk chunk = bk_reader_chunk_after(reader, (bk_byte){line.start});
+    const uint32_t size = boxes_least(chunk.size_bytes, line.end - line.start);
+    BK_ASSERT(size == 0 || chunk.text != NULL);
+    return size > 0 ? blanks_of((bk_name){.text = chunk.text, .size = size}) : 0;
+}
+
+// How many letters of the start of each line are the same blanks: `getPrefixTrim`. The first line
+// that is seen always counts, as the boxes start there.
+static uint32_t prefix_of(const bk_edit_look_question *edit, uint32_t line_seen, bool is_only_old) {
     const bk_edit_lines *lines = edit->lines;
     const uint32_t count = boxes_least(lines->old_count, BK_EDIT_MEASURE_LINES_MAX);
-    uint32_t prefix = UINT32_MAX;
     BK_ASSERT(edit->count > 0);
+    BK_ASSERT(line_seen >= lines->first);
+    uint32_t prefix = blanks_of_line(edit->reader, line_seen);
     for (uint32_t index = 0; index < count; index += 1) {
-        const bk_line_bytes line = bk_reader_line(edit->reader, (bk_line){lines->first + index});
-        uint32_t blanks = 0;
-        bk_byte at = {line.start};
-        // Only one piece of the reader is looked at: more blanks than that are not usual.
-        const bk_chunk chunk = bk_reader_chunk_after(edit->reader, at);
-        const uint32_t size = boxes_least(chunk.size_bytes, line.end - line.start);
-        if (size > 0) blanks = blanks_of((bk_name){.text = chunk.text, .size = size});
-        prefix = boxes_least(prefix, blanks);
+        prefix = boxes_least(prefix, blanks_of_line(edit->reader, lines->first + index));
     }
     for (uint32_t index = 0; index < lines->new_count && !is_only_old; index += 1) {
         const bk_name line = bk_edit_lines_get(lines, index);
@@ -420,7 +426,6 @@ static uint32_t prefix_of(const bk_edit_look_question *edit, bool is_only_old) {
         const bool is_one = bk_reader_place(edit->reader, piece->end).of[BK_SUM_BREAKS] == line;
         prefix = boxes_least(prefix, is_one ? piece->start.at - start : 0);
     }
-    BK_ASSERT(prefix < UINT32_MAX);
     return prefix;
 }
 
@@ -628,7 +633,7 @@ static void make_lines(
     old_rows rows = {.top = 0};
     if (!old_rows_find(measure, lines, &rows)) return;
     BK_ASSERT(lines->old_count > 0);
-    const uint32_t prefix = prefix_of(question->edit, false);
+    const uint32_t prefix = prefix_of(question->edit, rows.line_first, false);
     new_place place = {.top = rows.bottom, .skip = prefix, .heights = rows.height};
     const uint32_t old = bk_edit_measure_widest(
         measure, lines->first, lines->first + lines->old_count);
@@ -733,7 +738,7 @@ static void make_deletion(
     const bk_edit_lines *lines = question->edit->lines;
     old_rows rows = {.top = 0};
     if (!old_rows_find(measure, lines, &rows)) return;
-    const uint32_t prefix = prefix_of(question->edit, true);
+    const uint32_t prefix = prefix_of(question->edit, rows.line_first, true);
     const uint32_t left = bk_edit_measure_indent(measure, rows.line_first, prefix);
     const uint32_t old = bk_edit_measure_widest(
         measure, lines->first, lines->first + lines->old_count);

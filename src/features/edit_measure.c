@@ -251,15 +251,17 @@ static uint32_t measure_line_width(bk_edit_measure *self, uint32_t line) {
 
 uint32_t bk_edit_measure_widest(bk_edit_measure *self, uint32_t first, uint32_t end) {
     uint32_t widest = 0;
+    uint32_t line = first;
     BK_ASSERT(first <= end);
-    const uint32_t left = end - first;
-    const uint32_t count = left < BK_EDIT_MEASURE_LINES_MAX ? left : BK_EDIT_MEASURE_LINES_MAX;
-    BK_ASSERT(count <= left);
-    for (uint32_t line = first; line < first + count; line += 1) {
-        if (!bk_projection_is_seen(self->projection, (bk_line){line})) continue;
+    // The hidden ones do not count, however many there are.
+    for (uint32_t count = 0; count < BK_EDIT_MEASURE_LINES_MAX; count += 1) {
+        if (line < end) line = bk_projection_line_seen(self->projection, line, false);
+        if (line >= end) break;
         const uint32_t width = measure_line_width(self, line);
         if (width > widest) widest = width;
+        line += 1U;
     }
+    BK_ASSERT(widest < UINT32_MAX);
     return widest;
 }
 
