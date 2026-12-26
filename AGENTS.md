@@ -1,31 +1,79 @@
 # Working on Blinky
 
-For people and for coding agents alike. `PLAN.md` says what is built and why. Section 8 has the phases.
+For people and for coding agents alike. What was planned is written, so a change now corrects an error, makes something
+faster, or adds something small. The checks are here to see the errors that a person would find later: of the first 460
+that were reported, nearly all were in code whose checks passed.
 
-## A change, step by step
+`PLAN.md` is the history: what was decided, and why. Read the part that a change touches, such as `D15`, and not all of it.
 
-1. Find its code in `PLAN.md`, such as `G1.6` or `D15`, and read that section.
-2. For a new structure, write its sketch first in `docs/budgets/`: how much memory it takes, and who owns it.
-3. Write the test and watch it fail. A structure is compared with a slow and simple model, as
-   `tests/base/tree_model.c` does, and the same model feeds a fuzzer.
-4. Write the code until it passes.
-5. Run `cmake --workflow --preset check` while working, and `cmake -P cmake/ci.cmake` at the end. Nothing is
-   finished while it fails.
+## An error
+
+1. **Repeat it** with a test that is as small as it can be, and watch it fail for the reason that was reported.
+2. **Ask why nobody saw it.** Which check should have? Look for the same mistake in the rest of the code: it is seldom alone.
+3. Correct the cause, and not only the case of the report.
+4. **Leave something that sees all of its kind**, from the table below, and see it fail without the correction.
+5. Say both things in the commit, before its last line. The test `fixes` asks for them:
+
+```
+Missed because: the fuzzer never typed while a question was open.
+Now caught by: the simulator, which answers and edits in any order.
+Fixes #418
+```
+
+| What happened | What sees its kind |
+| --- | --- |
+| It stops the program, or gives a wrong answer, after some actions in some order | The model of that part, and the fuzzer that it feeds |
+| Something changed in the middle: another window, the app, a late answer, no room | The simulator, `tests/simulator/`: teach it the action that was missing |
+| It is slow, or it stops for seconds | A row in `tests/growth/`: the same work with twice as much text, lines or cursors |
+| It loses a text or damages a file | The simulator for the core, and `cmake/check_terminal.cmake` for an example |
+| It is not what Monaco or Vim does | A case that was recorded from them, in `parity/` or `tests/vim/` |
+| The header or the guide says something that is not so | A guide page: its code is run by a test |
+| Code that is wrong wherever it is written | A rule in `tools/tidy/`, with a sample that breaks it |
+
+## Something slow
+
+1. Measure before changing anything, with an optimized build, three times. `docs/benchmarks/` says how.
+2. Count the work as well as the time: what grows faster than the text is an error, whatever it takes today.
+3. Write the row in `tests/growth/` and watch it fail. Then correct it, and say both numbers as they are.
+
+## Something new
+
+1. A new structure starts with a sketch in `docs/budgets/`: how much memory it takes, who owns it, its limits, what is
+   refused. What is chosen among several ways gets a record in `docs/adr/`.
+2. A slow and simple model, a test against it, as `tests/base/tree_model.c` does, and a fuzzer that the same model feeds.
+3. The code, until they pass.
+4. The simulator learns the new action, and `tests/growth/` its cost.
+5. A page of `docs/guide/` if an app has to do something, and a line in `CHANGELOG.md`.
 
 ## Rules that are easy to break
 
 - Never weaken a check, a limit or a criterion to make something pass.
 - A new rule comes with a sample that breaks it. A check that never fails checks nothing.
+- A check that is skipped says so, and in CI it is an error.
 - Silencing a warning needs a comment with the reason, on the line and not for the whole file.
 - The core never calls `malloc`, libc, the clock, files or threads. What it needs comes from the app.
 - Nothing is allocated after an object is created. `docs/MEMORY.md` says how.
 - A layer includes only the ones below. `docs/ARCHITECTURE.md` has the list.
-- `experiments/` is the `phase-0` branch. Its code is thrown away: read it, do not copy it.
 - A new dependency needs the approval of the owner first.
 - No scripts: tools are in C and the build is in CMake. JavaScript is only in `oracle/`, `web/`, `examples/web/` and
   `tests/web/`. `docs/adr/0015-javascript-for-the-web.md` says why.
 - Everything in the repository is written in English.
 - Commit or publish only when asked.
+
+## Commands
+
+The times are of a computer of 12 threads.
+
+| Command | What it does | Takes |
+| --- | --- | --- |
+| `cmake -P cmake/quick.cmake` | What changed since `origin/main`: every test with gcc, and the tests and the lint of what changed with sanitizers. **While working** | Some 3 minutes |
+| `cmake -P cmake/ci.cmake` | Every preset, one after another. **At the end:** nothing is finished while it fails. GitHub runs the same without `fuzz` | Some half an hour |
+| `cmake --build build/check --target format` | Formats every file | Less than a second |
+| `cmake --workflow --preset check` | Clang with every rule, and the tests with ASan and UBSan | Some 10 minutes |
+| `cmake -P cmake/night.cmake` | Eight minutes of each fuzzer, for a night. Only here, and never on GitHub | Some two hours |
+
+The other presets are `gcc`, `gcc32`, `msan`, `tsan`, `fuzz`, `wasm` and `wasm-fast`. `docs/STYLE.md` says what each one
+catches.
 
 ## Where things are
 
@@ -33,6 +81,8 @@ For people and for coding agents alike. `PLAN.md` says what is built and why. Se
 | --- | --- |
 | `src/<layer>/` | The core |
 | `tests/<layer>/` | One program for each file of `src`, plus models and fuzzers |
+| `tests/simulator/` | A whole editor with its windows, its server and an app that interrupts, driven by one seed |
+| `tests/growth/` | What each operation costs when its input doubles |
 | `tests/samples/` | Code that breaks a rule on purpose. Each one must be rejected |
 | `tools/tidy/` | The rules of this repository that no compiler checks |
 | `tools/promise/` | Compares the stable part of `blinky.h` with the one of each release that `data/api/` keeps |
@@ -40,15 +90,3 @@ For people and for coding agents alike. `PLAN.md` says what is built and why. Se
 | `web/` | The package for the web: a layer in C over `blinky.h`, and its JavaScript |
 | `docs/guide/` | For who uses Blinky. The code of each page is compiled and run by a test |
 | `cmake/` | Warnings, checks, and the list of everything that CI runs |
-
-## Commands
-
-| Command | What it does | Takes |
-| --- | --- | --- |
-| `cmake --workflow --preset check` | Clang with every rule, and the tests with ASan and UBSan | Seconds |
-| `cmake --build build/check --target format` | Formats every file | Less than a second |
-| `cmake -P cmake/ci.cmake` | Every preset. GitHub runs the same without `fuzz` | Less than a minute |
-| `cmake --workflow --preset fuzz` | Ten seconds of each fuzzer | |
-| `cmake -P cmake/night.cmake` | Eight minutes of each fuzzer, for a night. Only here, and never on GitHub | Some two hours |
-
-The other presets are `gcc`, `gcc32`, `msan`, `tsan`, `wasm` and `wasm-fast`. `docs/STYLE.md` says what each one catches.

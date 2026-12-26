@@ -11,6 +11,9 @@ set(sanitizer_environment
 set(unicode_folder "${PROJECT_SOURCE_DIR}/data/unicode")
 set(parity_folder "${PROJECT_SOURCE_DIR}/parity")
 
+add_custom_target(libraries DEPENDS blinky blinky_grammars blinky_large blinky_lsp blinky_together
+  blinky_vim)
+
 # ---------------------------------------------------------------------------------------- Programs
 
 function(blinky_program name)
@@ -25,7 +28,26 @@ function(blinky_program name)
     target_compile_definitions(${name} PRIVATE TEST_SANITIZED)
   endif()
   target_link_libraries(${name} PRIVATE blinky blinky_warnings)
+  if(ARGN MATCHES "^tests/([a-z]+)/")
+    set_property(GLOBAL APPEND PROPERTY BLINKY_AREAS ${CMAKE_MATCH_1})
+    set_property(GLOBAL APPEND PROPERTY BLINKY_AREA_${CMAKE_MATCH_1} ${name})
+  endif()
 endfunction()
+
+# The programs of each folder of `tests/`, for `cmake/quick.cmake`: it only builds with sanitizers
+# the ones of what changed.
+function(blinky_areas_write)
+  get_property(areas GLOBAL PROPERTY BLINKY_AREAS)
+  list(REMOVE_DUPLICATES areas)
+  set(text "")
+  foreach(area IN LISTS areas)
+    get_property(programs GLOBAL PROPERTY BLINKY_AREA_${area})
+    list(FILTER programs INCLUDE REGEX "_test$")
+    string(APPEND text "set(area_${area} ${programs})\n")
+  endforeach()
+  file(WRITE "${PROJECT_BINARY_DIR}/areas.cmake" "${text}")
+endfunction()
+cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL blinky_areas_write)
 
 function(blinky_test name)
   blinky_program(${name} ${ARGN} tests/test.c)
@@ -988,6 +1010,18 @@ foreach(uncalled bk_lines_last bk_vim_block_last)
     -P "${PROJECT_SOURCE_DIR}/cmake/check_uncalled.cmake")
 endforeach()
 
+# What a commit says when it solves an issue.
+add_test(NAME fixes COMMAND ${CMAKE_COMMAND} -P "${PROJECT_SOURCE_DIR}/cmake/check_fixes.cmake")
+set_tests_properties(fixes PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+foreach(sample IN ITEMS "silent:Missed because" "empty:Now caught by")
+  string(REGEX REPLACE ":.*" "" name "${sample}")
+  string(REGEX REPLACE ".*:" "" expected "${sample}")
+  add_test(NAME sample_fixes_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=`${expected}: ...`"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
+    -D "MESSAGE=${PROJECT_SOURCE_DIR}/tests/samples/fixes_${name}.txt"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_fixes.cmake")
+endforeach()
+
 # Sanitizers add names of their own, so this looks only at plain builds.
 if(NOT BLK_SANITIZERS)
   set(constants_apart TRUE)
@@ -1058,35 +1092,55 @@ set(module_flags -DBLK_TS_NAMES "-I${PROJECT_SOURCE_DIR}/modules" -include
   "-DTEST_QUERIES_FOLDER=\"${PROJECT_SOURCE_DIR}/modules/treesitter/queries\""
   -isystem "${tree_sitter_folder}/exact/lib/include"
   -isystem "${tree_sitter_folder}/exact/lib/src")
+# A file is read again only if it changed, or something that it includes, so all of them are looked at
+# each time and only the first one is slow.
+function(blinky_lint path)
+  string(MAKE_C_IDENTIFIER "${path}" name)
+  set(stamp "${PROJECT_BINARY_DIR}/lint/${name}")
+  set(file "${PROJECT_SOURCE_DIR}/${path}")
+  add_custom_command(OUTPUT "${stamp}"
+    COMMAND ${CMAKE_C_COMPILER} ${ARGN} -MM -MT "${stamp}" -MF "${stamp}.d" "${file}"
+    COMMAND ${CLANG_TIDY} --quiet "${file}" -- ${ARGN}
+    COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
+    DEPENDS "${file}" "${PROJECT_SOURCE_DIR}/.clang-tidy" DEPFILE "${stamp}.d"
+    COMMENT "Lint ${path}" VERBATIM)
+  set_property(GLOBAL APPEND PROPERTY BLINKY_LINTED "${stamp}")
+endfunction()
+file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/lint")
 foreach(file IN LISTS formatted)
   file(RELATIVE_PATH path "${PROJECT_SOURCE_DIR}" "${file}")
   if(path MATCHES "^((modules|tests)/treesitter/.*|bench/treesitter)\\.c$")
     if(BLK_TREE_SITTER)
-      add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" --
-        ${lint_flags} ${module_flags})
+      blinky_lint("${path}" ${lint_flags} ${module_flags})
     endif()
     continue()
   endif()
   if(path MATCHES "^(modules|tests)/(large|lsp|together|vim)/.*\\.c$")
-    add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" --
-      ${lint_flags} "-I${PROJECT_SOURCE_DIR}/modules")
+    blinky_lint("${path}" ${lint_flags} "-I${PROJECT_SOURCE_DIR}/modules")
     continue()
   endif()
   if(path MATCHES "^web/(bytes|memory)\\.c$")
     # What only a module has.
-    add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" -- ${lint_flags}
+    blinky_lint("${path}" ${lint_flags}
       "-I${PROJECT_SOURCE_DIR}" --target=wasm32-unknown-unknown -ffreestanding -mbulk-memory)
     continue()
   endif()
   if(path MATCHES "^(web|tests/web)/.*\\.c$")
-    add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" -- ${lint_flags}
+    blinky_lint("${path}" ${lint_flags}
       "-I${PROJECT_SOURCE_DIR}")
     continue()
   endif()
   if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/(samples|outside)/")
-    add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" -- ${lint_flags})
+    blinky_lint("${path}" ${lint_flags})
   endif()
 endforeach()
+get_property(linted GLOBAL PROPERTY BLINKY_LINTED)
+add_custom_target(lint DEPENDS ${linted})
+# It has the computer for itself, as `ninja` does not know of the other tests.
+cmake_host_system_information(RESULT lint_jobs QUERY NUMBER_OF_LOGICAL_CORES)
+add_test(NAME lint COMMAND ${CMAKE_COMMAND} --build "${PROJECT_BINARY_DIR}" --target lint
+  -j ${lint_jobs} -- -k 0)
+set_tests_properties(lint PROPERTIES PROCESSORS ${lint_jobs} TIMEOUT 3600 RESOURCE_LOCK build)
 
 # Recursion between two files is only seen when they are one.
 set(joined "${PROJECT_BINARY_DIR}/joined.c")

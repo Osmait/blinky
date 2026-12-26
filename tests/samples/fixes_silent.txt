@@ -1,0 +1,5 @@
+The cursor stays in the text
+
+It went after the end.
+
+Fixes #1
