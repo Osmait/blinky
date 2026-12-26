@@ -1,9 +1,9 @@
 // The text of a window, line by line, and the columns of the screen.
 //
 // Who needs only what is around a place asks for it with the place, and it costs no room
-// (`near.h`). `bk_vim_line` is for who needs all of a line. It is valid until the next edit. One
-// that does not fit in the room of the key has no letters and `is_cut`, and the room says that it
-// is full: the command ends there.
+// (`near.h`). `bk_vim_line` is for who needs all of a line. It is valid until the next edit, or
+// until the document is asked for room. One that does not fit in the room of the key has no letters
+// and `is_cut`, and the room says that it is full: the command ends there.
 #pragma once
 
 #include "vim/structs.h"
@@ -13,6 +13,10 @@
 
 uint32_t bk_vim_rows(const bk_vim_window *window);
 uint32_t bk_vim_row_last(const bk_vim_window *window);
+
+/// A document may have moved its letters. It does so with each edit, and also when it is only asked
+/// for room or refuses an edit, and then its version is the same. The app may ask it between calls.
+void bk_vim_letters_moved(struct blk_vim *vim);
 
 /// The last row that Vim would count: the empty one after the last line break is not a line there.
 uint32_t bk_vim_row_last_written(const bk_vim_window *window);

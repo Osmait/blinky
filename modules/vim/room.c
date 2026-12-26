@@ -165,8 +165,10 @@ static blk_result room_look(const bk_vim_window *window, const blk_command *comm
     const uint32_t more_edits = edits < EDITS_MAX ? (uint32_t)edits : EDITS_MAX;
     const uint64_t more_bytes = bytes < BYTES_MAX ? bytes : BYTES_MAX;
     *answer = (blk_answer){.size = sizeof(*answer)};
-    return blk_document_edit_room(
+    const blk_result result = blk_document_edit_room(
         window->buffer->document, command, more_edits, more_bytes, answer);
+    bk_vim_letters_moved(window->vim);
+    return result;
 }
 
 /// Whether the next edit is the first one of a unit, and nobody asked for it.
@@ -279,6 +281,7 @@ bk_vim_room_undo bk_vim_room_ask_undo(bk_vim_window *window, bool is_redo) {
     blk_answer answer = {.size = sizeof(answer)};
     const blk_result result = blk_document_undo_room(
         window->buffer->document, is_redo ? 1U : 0U, &answer);
+    bk_vim_letters_moved(window->vim);
     if (result == BLK_OK || answer.missing_bytes == 0) return BK_VIM_UNDO_FITS;
     if (room->has_edits) return BK_VIM_UNDO_LATER;
     room_refused(window, &answer);

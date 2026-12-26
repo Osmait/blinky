@@ -13,6 +13,7 @@
 #include "vim/insert.h"
 #include "vim/key.h"
 #include "vim/line.h"
+#include "vim/lines.h"
 #include "vim/mappings.h"
 #include "vim/normal.h"
 #include "vim/pending.h"
@@ -39,6 +40,7 @@ void bk_vim_run_start(bk_vim_window *window, uint64_t time_ms) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(window->buffer != NULL);
     vim->time_ms = time_ms;
+    bk_vim_letters_moved(vim); // The app may have asked for room since the last call.
     bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
     vim->scratch.is_full = false;
     vim->keys_done = 0;

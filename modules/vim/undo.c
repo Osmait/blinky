@@ -131,6 +131,7 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
         bk_vim_marks_undo_open(window, &marks);
         const blk_result done = is_redo ? blk_document_redo(document, &answer)
                                         : blk_document_undo(document, &answer);
+        bk_vim_letters_moved(window->vim); // Also if it is refused.
         if (done != BLK_OK && done != BLK_NOTHING_TO_DO) {
             bk_vim_room_said(window, done, &answer);
             return false;

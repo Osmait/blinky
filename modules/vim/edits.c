@@ -355,6 +355,7 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
     if (edits->are_lines) edits_marks(window, edits, false);
     blk_answer answer = {.size = sizeof(answer)};
     const blk_result done = blk_document_edit(window->buffer->document, &command, &answer);
+    bk_vim_letters_moved(window->vim); // Also if it is refused.
     bk_vim_room_said(window, done, &answer);
     if (done == BLK_OK) {
         window->version = bk_vim_version(window);

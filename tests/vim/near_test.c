@@ -1,5 +1,6 @@
 // The reader of a line by pieces against the functions that have the whole line.
 #define BLK_UNSTABLE
+#include "vim/calls.h"
 #include "vim/near.h"
 
 #include "blinky.h"
@@ -20,6 +21,7 @@
 #define TAB_SIZE 8U
 
 /// Letters of each size, marks over others, flags, families, tabs and letters of control.
+static struct blk_vim near_vim; // Of the windows that have nothing else.
 static const char *const parts[] = {"a", "one two ", "   ", "\t", "\t\t", "\x01", "\x7F",
     "\xC3\xA9", "e\xCC\x81", "\xCC\x81", "\xCC\x81\xCC\x81\xCC\x81\xCC\x81\xCC\x81\xCC\x81",
     "\xE4\xB8\x80", "\xF0\x9F\x98\x80", "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7",
@@ -146,7 +148,7 @@ static void it_reads_as_the_whole_line(void) {
         vim_world world;
         vim_world_open(&world, vim_piece("one\n\n"), 0, (vim_world_size){0});
         bk_vim_buffer buffer = {.document = world.document};
-        const bk_vim_window window = {.buffer = &buffer};
+        const bk_vim_window window = {.vim = &near_vim, .buffer = &buffer};
         for (uint32_t edit = 0; edit < EDITS; edit += 1) {
             bk_vim_near near = bk_vim_near_open(&window, 1);
             const uint32_t at = near.start + bk_vim_near_start(&near,
@@ -210,7 +212,7 @@ static void the_lines_beside_are_right(void) {
     vim_world world;
     vim_world_open(&world, vim_piece(""), 0, (vim_world_size){0});
     bk_vim_buffer buffer = {.document = world.document};
-    const bk_vim_window window = {.buffer = &buffer};
+    const bk_vim_window window = {.vim = &near_vim, .buffer = &buffer};
     for (uint32_t run = 0; run < 500; run += 1) {
         lines_write(&world, &random, run % 40U == 39U);
         const uint32_t rows = bk_vim_rows(&window);
@@ -225,8 +227,34 @@ static void the_lines_beside_are_right(void) {
     vim_world_close(&world);
 }
 
+/// The document may move its letters when it is asked for room, and its version is the same. Then
+/// something else is where they were. The app may ask between two calls, and Vim inside of one.
+static void the_letters_may_move_without_an_edit(void) {
+    static uint8_t others[64];
+    (void)memset(others, 'x', sizeof(others));
+    vim_world world;
+    vim_world_open(&world, vim_piece("one\ntwo\nthree\nfour\nfive\nsix\n"), 0, (vim_world_size){0});
+    bk_vim_line_found *last = &world.vim->buffers[0].line_found;
+    for (uint32_t row = 1; row < 5; row += 1) {
+        for (uint32_t way = 0; way < 4; way += 1) {
+            const bk_vim_window *window = bk_vim_call_window(world.vim, world.window);
+            lines_check(window, &world, row - 1U);
+            lines_check(window, &world, row);
+            TEST_CHECK(last->row == row && last->letters_end > last->end);
+            last->letters = others;
+            if (way == 0) (void)bk_vim_call_window(world.vim, world.window);
+            if (way == 1) TEST_CHECK(vim_world_keys(&world, "gg") == BLK_OK);
+            if (way == 2) TEST_CHECK(vim_world_keys(&world, "G") == BLK_OK);
+            if (way == 3) TEST_CHECK(vim_world_keys(&world, "ggjj") == BLK_OK);
+            lines_check(window, &world, row + 1U);
+            TEST_CHECK(last->letters != others);
+        }
+    }
+    vim_world_close(&world);
+}
+
 int main(void) {
-    static const test_case cases[] = {
-        TEST_CASE(it_reads_as_the_whole_line), TEST_CASE(the_lines_beside_are_right)};
+    static const test_case cases[] = {TEST_CASE(it_reads_as_the_whole_line),
+        TEST_CASE(the_lines_beside_are_right), TEST_CASE(the_letters_may_move_without_an_edit)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -55,6 +55,12 @@ typedef struct lines_part {
     uint32_t end;
 } lines_part;
 
+void bk_vim_letters_moved(struct blk_vim *vim) {
+    BK_ASSERT(vim != NULL);
+    BK_ASSERT(vim->letters_turn < UINT64_MAX);
+    vim->letters_turn += 1;
+}
+
 /// Keeps the piece that has a byte, from it on. False at the end of the text, or inside of a
 /// letter.
 static bool lines_from(const bk_vim_window *window, bk_vim_line_found *last, uint32_t at) {
@@ -118,6 +124,11 @@ static bool lines_go_back(const bk_vim_window *window, bk_vim_line_found *last) 
 static lines_part lines_find(const bk_vim_window *window, uint32_t row) {
     bk_vim_line_found *last = &window->buffer->line_found;
     const uint64_t version = bk_vim_version(window);
+    if (last->letters_turn != window->vim->letters_turn) {
+        last->letters_turn = window->vim->letters_turn;
+        last->letters_start = 0; // They are read again.
+        last->letters_end = 0;
+    }
     if (last->is_known && last->version == version) {
         if (last->row == row) return (lines_part){.start = last->start, .end = last->end};
         if (row == last->row + 1U) {
@@ -139,6 +150,7 @@ static lines_part lines_find(const bk_vim_window *window, uint32_t row) {
         .start = (uint32_t)start,
         .end = (uint32_t)end,
         .text_size = bk_vim_size(window),
+        .letters_turn = window->vim->letters_turn,
         .is_known = true};
     return (lines_part){.start = last->start, .end = last->end};
 }

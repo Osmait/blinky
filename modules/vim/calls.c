@@ -40,6 +40,7 @@ bk_vim_window *bk_vim_call_window(struct blk_vim *vim, uint32_t number) {
     BK_ASSERT(vim != NULL);
     BK_ASSERT(vim->windows != NULL);
     if (number == 0 || number > vim->windows_max) return NULL;
+    bk_vim_letters_moved(vim); // The app may have asked for room since the last call.
     bk_vim_window *window = &vim->windows[number - 1U];
     return window->buffer == NULL ? NULL : window;
 }

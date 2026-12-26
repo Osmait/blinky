@@ -214,7 +214,8 @@ typedef struct bk_vim_line_found {
     uint32_t start;
     uint32_t end;
     uint32_t text_size;
-    const uint8_t *letters; // Of the document, and valid while it has that version.
+    const uint8_t *letters; // Of the document, and valid while `letters_turn` is the one of Vim.
+    uint64_t letters_turn;
     uint32_t letters_start; // Where they are in the text.
     uint32_t letters_end;
     bool is_known;
@@ -760,6 +761,7 @@ struct blk_vim {
     bk_vim_scratch scratch;
     bk_vim_window *windows;
     bk_vim_buffer *buffers;
+    uint64_t letters_turn; // It goes up when a document may have moved its letters.
     uint32_t windows_max;
     bk_vim_options options;
     bk_vim_buffer_options buffer_options; // Of the next buffer.
