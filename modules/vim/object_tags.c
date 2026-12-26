@@ -21,6 +21,9 @@
 
 #define TAGS_LISTS 256U
 #define TAGS_OPEN_FIRST 256U
+/// A tag with a `<` in a value ends before so many bytes after it. If not, each of the tags after a
+/// quote that nobody closes would read all of the text.
+#define TAGS_SIGN_BYTES 1024U
 
 /// The last piece of the document that was read.
 typedef struct tags_reader {
@@ -104,6 +107,48 @@ static uint32_t tags_name_start(const tags_tag *tag) {
     return tag->start + (tag->closes ? 2U : 1U);
 }
 
+/// The capitals of a name do not count.
+static uint8_t tags_small(uint8_t byte) {
+    return byte >= 'A' && byte <= 'Z' ? (uint8_t)(byte | 0x20U) : byte;
+}
+
+static bool tags_is_blank(uint8_t byte) {
+    return byte == ' ' || byte == '\t' || byte == '\n';
+}
+
+/// The `>` that ends a tag, from after its name on, or BK_VIM_NOWHERE. With `has_values` the ones
+/// that a quote has after a `=` are letters, and so is a `<`. Out of there it says that this was no
+/// tag. After the quote that closes comes the next attribute or the end of the tag. If not, it is
+/// the first one of another tag, and nobody closed the one before.
+static uint32_t tags_end_with(tags_reader *reader, uint32_t from, bool has_values) {
+    uint32_t most = reader->size;
+    uint8_t quote = 0;  // The one that the value ends with, or zero.
+    uint8_t before = 0; // The last one that is not blank.
+    BK_ASSERT(from <= most);
+    for (uint32_t at = from; at < most; at += 1) {
+        const uint8_t byte = tags_byte(reader, at);
+        if (quote == 0) {
+            if (byte == '>') return at;
+            if (byte == '<') break;
+            if (has_values && before == '=' && (byte == '"' || byte == '\'')) quote = byte;
+            if (!tags_is_blank(byte)) before = byte;
+        } else if (byte == quote) {
+            const uint8_t after = at + 1U < most ? tags_byte(reader, at + 1U) : 0;
+            if (!tags_is_blank(after) && after != '>' && after != '/') break;
+            quote = 0;
+        } else if (byte == '<' && most - at > TAGS_SIGN_BYTES) {
+            most = at + TAGS_SIGN_BYTES; // Only the first one is so far from the end.
+        }
+    }
+    return BK_VIM_NOWHERE;
+}
+
+static uint32_t tags_end(tags_reader *reader, uint32_t from) {
+    const uint32_t end = tags_end_with(reader, from, true);
+    BK_ASSERT(end == BK_VIM_NOWHERE || end >= from);
+    return end == BK_VIM_NOWHERE ? tags_end_with(reader, from, false) : end;
+}
+
 /// The tag that starts at a `<`, or false. One that closes itself has nothing inside.
 static bool tags_read(tags_reader *reader, uint32_t at, tags_tag *tag) {
     const uint32_t size = reader->size;
@@ -117,18 +162,13 @@ static bool tags_read(tags_reader *reader, uint32_t at, tags_tag *tag) {
     for (; end < size; end += 1) {
         byte = tags_byte(reader, end);
         if (!tags_is_name(byte)) break;
-        hash = (hash ^ byte) * 16777619U;
+        hash = (hash ^ tags_small(byte)) * 16777619U;
     }
     const uint32_t name_bytes = end - name;
     if (name_bytes == 0) return false;
-    uint8_t last = 0;
-    for (; end < size; end += 1) {
-        byte = tags_byte(reader, end);
-        if (byte == '>' || byte == '<') break;
-        last = byte;
-    }
-    if (end >= size || byte != '>') return false;
-    if (!closes && last == '/') return false;
+    end = tags_end(reader, end);
+    if (end == BK_VIM_NOWHERE) return false;
+    if (!closes && tags_byte(reader, end - 1U) == '/') return false;
     *tag = (tags_tag){
         .start = at, .end = end + 1U, .name_bytes = name_bytes, .hash = hash, .closes = closes};
     return true;
@@ -143,7 +183,8 @@ static bool tags_match(
     const uint32_t own = open->start + 1U;
     const uint32_t other = tags_name_start(closes);
     for (uint32_t index = 0; index < closes->name_bytes; index += 1) {
-        if (tags_byte(&stack->names, own + index) != tags_byte(reader, other + index)) return false;
+        const uint8_t open_byte = tags_small(tags_byte(&stack->names, own + index));
+        if (open_byte != tags_small(tags_byte(reader, other + index))) return false;
     }
     return !tags_is_name(tags_byte(&stack->names, own + closes->name_bytes));
 }

@@ -173,6 +173,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and `cs)`. They changed the next brackets of the text, or nothing.
 - Vim: `vi(` and the others select nothing if the pair is empty, as in Vim. They selected both brackets, so `vi(d` in `main()`
   deleted them.
+- Vim: `it` and `at` see that a `<` or a `>` in the value of an attribute is a letter of it, as in `<b @click="() => go()">`,
+  and that `<P>` and `</p>` are a pair. They ended the tag in the middle of the value.
 - Vim: a command of `blk_vim_command_define` takes only what its flags say. Lines, a `!` or a text that they do not have are
   E481, E477 and E488, and no request comes. An app whose command takes a name or lines adds `BLK_VIM_COMMAND_ARGUMENTS` or
   `BLK_VIM_COMMAND_RANGE`.

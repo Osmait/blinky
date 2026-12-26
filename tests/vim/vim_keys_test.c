@@ -1759,6 +1759,23 @@ static void brackets_are_found_from_inside_of_a_string(void) {
     }
 }
 
+/// Neovim takes a quote that nobody closes, as the last one, up to the end of the text.
+static void an_attribute_may_have_the_letters_of_a_tag(void) {
+    static const typed_case cases[] = {
+        {"<b @click=\"() => go()\">Save</b>", "fScitOk<Esc>", "<b @click=\"() => go()\">Ok</b>",
+            24},
+        {"<p><b title=\"a<c\">text</b></p>", "20ldit", "<p><b title=\"a<c\"></b></p>", 18},
+        {"<a href='x>y'>text</a>", "16ldit", "<a href='x>y'></a>", 14},
+        {"<a v-if = \"a > 1\" b>text</a>", "22ldit", "<a v-if = \"a > 1\" b></a>", 20},
+        {"<a x=\"b>c\">text</a>", "7lvitd", "<a x=\"b>c\"></a>", 11},
+        {"<i><b x=\">\">t</b></i>", "13lvititd", "<i></i>", 3},
+        {"<P>text</p>", "4ldit", "<P></p>", 3},
+        {"<Foo><foo>text</FOO></foo>", "12ld2it", "<Foo></foo>", 5},
+        {"<a x=\"y>text</a>\n<b x=\"z\">w</b>", "10ldit", "<a x=\"y></a>\n<b x=\"z\">w</b>", 8},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// Vim says that it is an error, and the area stays as it was.
 static void an_empty_pair_is_not_selected(void) {
     static const typed_case cases[] = {
@@ -1919,6 +1936,8 @@ int main(void) {
         TEST_CASE(brackets_are_found_from_inside_of_a_string),
         TEST_CASE(an_empty_pair_is_not_selected),
         TEST_CASE(a_motion_after_the_end_gives_a_block_its_column_back),
-        TEST_CASE(a_block_knows_whether_it_goes_to_the_end)};
+        TEST_CASE(a_block_knows_whether_it_goes_to_the_end),
+        TEST_CASE(an_empty_pair_is_not_selected),
+        TEST_CASE(an_attribute_may_have_the_letters_of_a_tag)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

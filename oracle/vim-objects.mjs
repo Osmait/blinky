@@ -40,6 +40,27 @@ function code(pick) {
 	return text(3);
 }
 
+/**
+ * Elements that are closed, with values that have `<`, `>` and `=>`, and names with capitals. No value has a whole tag, for Vim
+ * finds it there.
+ */
+function page(pick) {
+	const names = ['p', 'b', 'my-tag', 'Foo'];
+	const attributes = ['', '', ' x', ' x="1"', ' a="b > c"', ' a = \'x<y\'', ' @click="() => go()"', '\n  v-if="a<b"',' d="/"'];
+	const words = ['a', 'one two', ' ', '\n', '\n  ', 'é', '<x/>'];
+	const element = depth => {
+		const name = names[pick(names.length)];
+		const inside = pick(6) === 0 ? '' : text(depth - 1);
+		return `<${name}${attributes[pick(attributes.length)]}>${inside}</${pick(4) === 0 ? name.toUpperCase() : name}>`;
+	};
+	const text = depth => {
+		let made = '';
+		for (let left = 1 + pick(3); left > 0; left -= 1) { made += depth > 0 && pick(3) > 0 ? element(depth) : words[pick(words.length)]; }
+		return made;
+	};
+	return text(3);
+}
+
 const operator = (pick, object) => ['d', 'y', 'c'].map(name => `${name}${['', '', '', '2'][pick(4)]}${object}${name === 'c' ? 'Z<Esc>' : ''}`)[pick(3)];
 const around = (pick, names) => 'ia'[pick(2)] + names[pick(names.length)];
 const area = (pick, names) => ['v', 'v', 'v', 'vl', 'vh', 'vj', 'V', '<C-v>'][pick(8)] + ['', '', '', '2'][pick(4)] + around(pick, names) +
@@ -48,18 +69,24 @@ const area = (pick, names) => ['v', 'v', 'v', 'vl', 'vh', 'vj', 'V', '<C-v>'][pi
 const groups = {
 	bracket: { seed: 523, text: code, keys: pick => operator(pick, around(pick, OBJECTS)) },
 	area: { seed: 525, text: code, keys: pick => area(pick, OBJECTS) },
+	tag: { seed: 524, text: page, keys: (pick, made) => {
+		const keys = pick(2) === 0 ? operator(pick, around(pick, ['t'])) : area(pick, ['t']);
+		// With a count Vim takes the `<y'>` of `'x<y'>` for one that is open. `docs/DIVERGENCES.md` says it.
+		return /[xa]<[yb]/.test(made) ? keys.replace('2', '') : keys;
+	} },
 };
 
 const cases = [];
 for (const [group, { seed, text, keys }] of Object.entries(groups)) {
 	const pick = chance(seed);
 	for (let left = TEXTS; left > 0; left -= 1) {
-		const lines = text(pick).split('\n');
+		const made = text(pick);
+		const lines = made.split('\n');
 		for (let index = 0; index < KEYS; index += 1) {
 			const row = pick(lines.length);
 			const letters = [...lines[row]];
 			const col = Buffer.byteLength(letters.slice(0, pick(Math.max(1, letters.length))).join(''));
-			cases.push({ group, lines, row, col, keys: keys(pick) });
+			cases.push({ group, lines, row, col, keys: keys(pick, made) });
 		}
 	}
 }

@@ -25,8 +25,41 @@ typedef struct model_tag {
     uint32_t pair; // The one that closes it, or zero.
 } model_tag;
 
+static char model_small(char letter) {
+    return letter >= 'A' && letter <= 'Z' ? (char)(letter - 'A' + 'a') : letter;
+}
+
 static bool model_is_name(char letter) {
-    return letter != 0 && strchr("abcdefghijklmnopqrstuvwxyz0123456789-:_.", letter) != NULL;
+    const char small = model_small(letter);
+    return small != 0 && strchr("abcdefghijklmnopqrstuvwxyz0123456789-:_.", small) != NULL;
+}
+
+/// Whether a quote comes after a `=`, with blanks between them or not.
+static bool model_is_value(const char *text, uint32_t at) {
+    while (at > 0 && strchr(" \n", text[at - 1U]) != NULL) at -= 1;
+    return at > 0 && text[at - 1U] == '=';
+}
+
+/// The quote that closes a value, or zero. A blank, a `/` or a `>` comes after it.
+static uint32_t model_value_end(const char *text, uint32_t at) {
+    const char *closes = strchr(text + at + 1U, text[at]);
+    if (closes == NULL || closes[1] == 0 || strchr(" \n/>", closes[1]) == NULL) return 0;
+    return (uint32_t)(closes - text);
+}
+
+/// The `>` of a tag, or zero. If its quotes make no sense, it is the first one.
+static uint32_t model_end(const char *text, uint32_t from) {
+    uint32_t sign = 0; // The first `<` of a value.
+    uint32_t at = from;
+    for (; text[at] != 0 && text[at] != '<' && text[at] != '>'; at += 1) {
+        if ((text[at] != '"' && text[at] != '\'') || !model_is_value(text, at)) continue;
+        const uint32_t end = model_value_end(text, at);
+        if (end == 0) break;
+        for (; at < end; at += 1) sign = sign == 0 && text[at] == '<' ? at : sign;
+    }
+    if (text[at] == '>' && (sign == 0 || at - sign < 1024U)) return at;
+    at = from + (uint32_t)strcspn(text + from, "<>");
+    return text[at] == '>' ? at : 0;
 }
 
 static uint32_t model_tags(const char *text, model_tag *tags) {
@@ -36,13 +69,14 @@ static uint32_t model_tags(const char *text, model_tag *tags) {
         model_tag tag = {.start = at, .closes = text[at + 1U] == '/'};
         uint32_t end = at + (tag.closes ? 2U : 1U);
         uint32_t size = 0;
-        while (model_is_name(text[end])) tag.name[size++] = text[end++];
-        end += (uint32_t)strcspn(text + end, "<>");
-        if (size == 0 || text[end] != '>') continue;
-        if (!tag.closes && text[end - 1U] == '/') continue;
+        while (model_is_name(text[end])) tag.name[size++] = model_small(text[end++]);
+        if (size == 0) continue;
+        end = model_end(text, end);
+        if (end == 0 || (!tag.closes && text[end - 1U] == '/')) continue;
         tag.end = end + 1U;
         TEST_CHECK(count < TAGS_MAX);
         tags[count++] = tag;
+        at = end;
     }
     return count;
 }
@@ -120,7 +154,9 @@ static bool model_find(
 
 static void random_text(test_random *random, char *text) {
     static const char *const parts[] = {"<a>", "</a>", "<b>", "</b>", "<a x=1>", "<br/>", "<br>",
-        "</ab>", "<ab>", "<", ">", "</", "x", " y ", "\n", "</a >", "<a-b:c>", "</a-b:c>", "<>"};
+        "</ab>", "<ab>", "<", ">", "</", "x", " y ", "\n", "</a >", "<a-b:c>", "</a-b:c>", "<>",
+        "<A>", "</B>", "</AB>", "<b y=\">\">", "<a x='<b>'>", "<a x=\"</a>\"/>", "<a x = \"", "\"",
+        "\" ", "='", "'"};
     const uint32_t count = test_random_next(random) % 40U;
     text[0] = 0;
     for (uint32_t part = 0; part < count; part += 1) {
@@ -242,8 +278,35 @@ static void a_long_text_needs_little_room(void) {
     free(text);
 }
 
+/// A tag ends before 1,024 bytes after the first `<` of a value, and without one a value has no
+/// end.
+static void a_value_may_be_long(void) {
+    static const struct {
+        const char *before;
+        uint32_t letters;
+        bool is_value;
+    } cases[] = {{"<p x=\"< ", 1020, true}, {"<p x=\"< ", 1021, false}, {"<p x=\"", 5000, true}};
+    char text[6000];
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        char fill[5001];
+        (void)memset(fill, 'v', sizeof(fill));
+        fill[cases[index].letters] = 0;
+        // The first `>` is of the value, if it has one.
+        (void)snprintf(text, sizeof(text), "%s%s\">a</p>", cases[index].before, fill);
+        model_tag tags[TAGS_MAX];
+        TEST_CHECK(model_tags(text, tags) == (cases[index].is_value ? 2U : 1U));
+        const size_t inside = strlen(text) - strlen("a</p>");
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), inside, (vim_world_size){.work_bytes = 65536});
+        TEST_CHECK(vim_world_keys(&world, "dit") == BLK_OK);
+        const uint64_t bytes = blk_text_end(blk_document_text(world.document)).byte;
+        TEST_CHECK(bytes == strlen(text) - (cases[index].is_value ? 1U : 0U));
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
-    static const test_case cases[] = {
+    static const test_case cases[] = {TEST_CASE(a_value_may_be_long),
         TEST_CASE(any_tags_are_as_in_the_model), TEST_CASE(a_long_text_needs_little_room)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
