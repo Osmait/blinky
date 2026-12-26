@@ -135,6 +135,8 @@ static bool prefixed_put(bk_vim_window *window, uint32_t key, bk_vim_put_how how
     bk_vim_put_how own = how;
     BK_ASSERT(key == 'p' || key == 'P');
     BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
+    // Only the plain `P` leaves the registers.
+    if (bk_vim_is_visual(window->mode)) return bk_vim_visual_put(window, &how, false);
     own.reg = window->pending.reg;
     own.count = bk_vim_count(window);
     return bk_vim_changed(window, bk_vim_put(window, &own));
@@ -154,7 +156,6 @@ static bool prefixed_g_change(bk_vim_window *window, uint32_t key) {
     }
     case 'p':
     case 'P':
-        if (is_visual) return bk_vim_visual_put(window, key == 'P', true);
         return prefixed_put(
             window, key, (bk_vim_put_how){.is_before = key == 'P', .goes_after = true});
     case 'v':

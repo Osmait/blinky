@@ -220,6 +220,49 @@ static void an_area_that_ends_with_the_text_is_replaced_in_its_place(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The puts that indent take the place of an area as `p` does, and end Visual mode. What was there
+/// goes to the register, as with all of them but `P`: the last `p` of some cases puts it.
+static void a_put_with_indentation_takes_the_place_of_an_area(void) {
+    static const typed_case cases[] = {
+        {"one two\nthree four", "ywwviw]p", "one one \nthree four", 7},
+        {"one two\nthree four", "ywwviw[p", "one one \nthree four", 7},
+        {"one two\nthree four", "ywwviw]P$p", "one one two\nthree four", 10},
+        {"one two\nthree four", "ywwviw[P$p", "one one two\nthree four", 10},
+        {"one two\nthree four", "ywwviwgP$p", "one one two\nthree four", 10},
+        {"one two\nthree four", "ywwviwP$p", "one one one \nthree four", 11},
+        {"one two\nthree four", "yyjV]p", "one two\none two", 8},
+        {"one two\nthree four", "yyjV]pd", "one two\none two", 8},
+        {"one two three", "yl$viwo[pd", "one two o", 8},
+        {"é one 中 two", "ylwwviw[px", "é one  two", 7},
+        {"é one 中 two", "ylwwviwo]pgvrz", "é one z two", 7},
+        {"  one\nx\n    three\nz", "yyjjV]p", "  one\nx\none\nz", 8},
+        {"  one\nx\n    three\nz", "yyjjV[p", "  one\nx\none\nz", 8},
+        {"  one\nx\n    three\nz\n  end", "yyjjV2]pp", "  one\nx\none\n    three\none\nz\n  end",
+            16},
+        {"  one\nx\n    three\nz", "yyGV]p", "  one\nx\n    three\n    one", 22},
+        {"  one\nx", "yyVG]p", "one", 0},
+        {"  one\nx\n    three four\nz", "yyjjwviw]p", "  one\nx\n    \n    one\n four\nz", 17},
+        {"  one\nx\n    three four\nz", "yyjjwvj]Pp", "  one\nx\n    \n    othree four\nzne\n", 18},
+        {"  one\n    x\n    three\n  y\nz", "yjjjV]p", "  one\n    x\n  one\n    x\n  y\nz", 14},
+        {"  one\n  x\n    three four\n    zab\nk", "yjjjw<C-v>jl]p",
+            "  one\n  x\n    ree four\n    b\n    one\n    x\nk", 33},
+        {"  one\n  x\n    three four\n    zab\nk", "yjjjw<C-v>jl[p",
+            "  one\n  x\n    one\n    x\n    ree four\n    b\nk", 14},
+        {"  one\n  x\n    three four\n    zab\nk", "yjjjw<C-v>jl]Pp",
+            "  one\n  x\n    othne\n    xza\n    ree four\n    b\nk", 15},
+        {"  one\n  x\n    three four\n    zab\nk", "yjjjw<C-v>jlgP",
+            "  one\n  x\n  one\n  x\n    ree four\n    b\nk", 20},
+        {"  one\n  x\n    three four\n    zab\nk", "yjjjw<C-v>jlgp",
+            "  one\n  x\n    ree four\n    b\n  one\n  x\nk", 39},
+        {"abc\ndef\nghi", "<C-v>jyG<C-v>l]p", "abc\ndef\nai\nd", 8},
+        {"  one\nx\n    three\nz\n      q", "yyjjV]pjj.", "  one\nx\none\nz\nthree", 14},
+        {"one two", "ywwviw]pu", "one two", 4},
+        {"  one\nx\n    three", "\"ayyjjV\"a]pu", "  one\nx\n    three", 8},
+        {"one two three", "yiwwviw]p0gv~", "one ONE three", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// Whole lines go in before the line of the mark, and not between its first letter and the mark.
 static void a_mark_goes_down_with_its_line(void) {
     static const typed_case cases[] = {
@@ -1426,6 +1469,7 @@ int main(void) {
         TEST_CASE(a_letter_may_be_made_with_control_v),
         TEST_CASE(a_carriage_return_over_a_letter_is_a_line_break),
         TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),
+        TEST_CASE(a_put_with_indentation_takes_the_place_of_an_area),
         TEST_CASE(an_area_that_ends_with_the_text_is_replaced_in_its_place),
         TEST_CASE(a_mark_goes_down_with_its_line),
         TEST_CASE(an_area_that_was_replaced_is_selected_again),

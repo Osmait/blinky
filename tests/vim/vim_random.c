@@ -58,7 +58,7 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     ":%s/a/one two three/g<CR>", ":set so=3<CR>", "[[", "]]", ":set cb=unnamedplus<CR>", "<C-g>u",
     "<C-k>", "\"*", "gw", "g@", "zf", "r<C-v>065", "gR", ":g/\\n\\{2,}/s//-/<CR>",
     ":g/a\\_so/s//~/<CR>", "<C-r><C-o>\"", "<C-r><C-p>0", "<C-r><C-r>a", ":s/<C-r><C-w>/x/<CR>",
-    "/o/e<CR>", "/a\\n/e<CR>", "?o?s-1<CR>", "/a/+1<CR>", "d//e<CR>"};
+    "/o/e<CR>", "/a\\n/e<CR>", "?o?s-1<CR>", "/a/+1<CR>", "d//e<CR>", "[p", "]P", "[P", "gP"};
 
 static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
     "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",
@@ -108,11 +108,14 @@ static uint64_t random_size(const vim_world *world) {
     return blk_text_end(blk_document_text(world->document)).byte;
 }
 
-/// The cursor is on a letter of the text, or in Insert mode between two of them.
+/// The cursor is on a letter of the text, or in Insert mode between two of them. The other end of
+/// an area starts at a letter too.
 static void random_cursor(const blk_vim_state *state, const char *text, uint32_t size) {
     TEST_CHECK(state->cursor <= size);
     // Not in the middle of a letter.
     TEST_CHECK(state->cursor == size || ((uint8_t)text[state->cursor] & 0xC0U) != 0x80U);
+    TEST_CHECK(state->anchor <= size);
+    TEST_CHECK(state->anchor == size || ((uint8_t)text[state->anchor] & 0xC0U) != 0x80U);
     if (state->mode != BLK_VIM_NORMAL || state->keys.text_bytes > 0 || state->cursor == 0) return;
     // In Normal mode it is on a letter, and only in an empty line on its end.
     const bool is_end = state->cursor == size || text[state->cursor] == '\n';
@@ -594,6 +597,7 @@ static const random_session random_sessions[] = {
     {{VIM_RANDOM_ROWS, 41, 90}, {"qa", "dd", "<C-u>", "q", "G", "20@a", ".", "gk"}},
     {{VIM_RANDOM_ROWS, 255, 84}, {"gU", ":1,2t$<CR>", "u"}}, // Room for both, or for none.
     {{VIM_RANDOM_STARVED, 20, 32}, {"j", "yy", "p", "u", "f ", "x", "<C-r>"}},
+    {{5, 10, 0}, {"yy", "j", "l", "v", "[p", "d", "u"}}, // #436
 };
 
 static uint32_t random_key_of(const char *name) {

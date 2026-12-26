@@ -409,11 +409,12 @@ bool bk_vim_visual_add(bk_vim_window *window, int64_t amount, bool grows) {
     return visual_changed(window, &size, bk_vim_add_region(window, &region, amount, grows));
 }
 
-bool bk_vim_visual_put(bk_vim_window *window, bool keeps, bool goes_after) {
+bool bk_vim_visual_put(bk_vim_window *window, const bk_vim_put_how *put, bool keeps) {
     const bk_vim_region region = bk_vim_visual_region(window);
     const bk_vim_mode mode = window->mode;
-    const bk_vim_put_how how = {
-        .reg = window->pending.reg, .count = bk_vim_count(window), .goes_after = goes_after};
+    bk_vim_put_how how = *put;
+    how.reg = window->pending.reg;
+    how.count = bk_vim_count(window);
     bk_vim_repeat size = visual_size(window);
     size.times = bk_vim_count_typed(window);
     bk_vim_visual_save(window);
@@ -630,7 +631,7 @@ static bool visual_change_key(bk_vim_window *window, uint32_t key) {
         return bk_vim_visual_join(window, true);
     case 'p':
     case 'P':
-        return bk_vim_visual_put(window, key == 'P', false);
+        return bk_vim_visual_put(window, &(bk_vim_put_how){.is_before = key == 'P'}, key == 'P');
     case 'I':
     case 'A':
         return visual_insert(window, key == 'A');

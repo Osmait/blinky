@@ -174,11 +174,22 @@ static void put_add_line(
     bk_vim_build_add(build, bk_vim_text_part(line, bk_vim_blanks(line), line.size));
 }
 
+/// The indentation of the line that lines go next to. The one of a line that is split is what its
+/// first part has.
+static uint32_t put_wanted(const put_work *work) {
+    const uint32_t row = work->at.row;
+    BK_ASSERT(work->kind == BK_VIM_LINES);
+    BK_ASSERT(row <= bk_vim_row_last(work->window));
+    if (!work->splits) return bk_vim_indent_in(work->window, row);
+    const bk_vim_text first = bk_vim_text_part(bk_vim_line(work->window, row), 0, work->at.column);
+    return bk_vim_indent_columns(first, bk_vim_tab_size(work->window));
+}
+
 /// Whole lines, before or after the one of the cursor, or between its two parts.
 static void put_lines(put_work *work) {
     bk_vim_window *window = work->window;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-    put_indent indent = {.wanted = bk_vim_indent_in(window, work->at.row)};
+    put_indent indent = {.wanted = put_wanted(work)};
     const bool breaks_before = work->is_forward;
     uint32_t place = bk_vim_line_start(window, work->at.row);
     if (work->splits) {
@@ -604,7 +615,7 @@ static bool put_area(bk_vim_window *window, const bk_vim_region *region, bk_vim_
         work.splits = true;
         work.is_forward = true;
     }
-    if (text->kind == BK_VIM_LINES && mode == BK_VIM_VISUAL_BLOCK && !keeps) {
+    if (text->kind == BK_VIM_LINES && mode == BK_VIM_VISUAL_BLOCK && !how->is_before) {
         const uint32_t last = bk_vim_row_last(window);
         work.at = (bk_vim_place){.row = end.row > last ? last : end.row};
         work.is_forward = true;

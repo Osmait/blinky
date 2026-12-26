@@ -1,6 +1,7 @@
 // Visual mode: the area, and its commands.
 #pragma once
 
+#include "vim/put.h"
 #include "vim/structs.h"
 
 #include <stdbool.h>
@@ -57,6 +58,8 @@ bool bk_vim_visual_key(bk_vim_window *window, uint32_t key, bool is_typed);
 
 bool bk_vim_visual_operate(bk_vim_window *window, bk_vim_operator op);
 bool bk_vim_visual_join(bk_vim_window *window, bool adds_spaces);
-bool bk_vim_visual_put(bk_vim_window *window, bool keeps, bool goes_after);
+/// `p` and the others. The register and the count are the ones that were typed. `keeps` is for `P`,
+/// which does not write the registers.
+bool bk_vim_visual_put(bk_vim_window *window, const bk_vim_put_how *put, bool keeps);
 bool bk_vim_visual_add(bk_vim_window *window, int64_t amount, bool grows);
 bool bk_vim_visual_replace(bk_vim_window *window, uint32_t letter);
