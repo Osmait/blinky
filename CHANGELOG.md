@@ -37,7 +37,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   program.
 - **Next edits**: the small window of what is off the screen could hang or stop the program, in a line longer than `row_bytes_max`
   with letters that are not ASCII. An edit that starts in a fold of more than 256 lines could stop it too, and its boxes were as
-  narrow as if nothing after the fold was seen.
+  narrow as if nothing after the fold was seen. An edit under a zone that takes all of the screen is out of it, and Tab goes there
+  before it writes. It was told as seen.
 - **Different from Monaco**: with several selections, Remove Duplicate Lines and Delete All Left or Right leave each cursor in
   its own text, and not in lines that nobody chose. Join Lines, Remove Duplicate Lines and Reverse Lines work when two selections
   share a line: it was `BLK_INVALID`. A selection inside of another one no longer makes Delete Lines and Join Lines take less.

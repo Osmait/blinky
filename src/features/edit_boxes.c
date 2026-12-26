@@ -287,6 +287,21 @@ static bool screen_has(const bk_edit_screen *screen, uint64_t top, uint64_t bott
     return bottom > screen->top && top < screen->top + screen->height;
 }
 
+bool bk_edit_screen_has_all(const bk_edit_screen *screen, uint64_t top, uint64_t bottom) {
+    const uint64_t end = screen->top + screen->height;
+    BK_ASSERT(top <= bottom);
+    BK_ASSERT(screen->top <= end);
+    return screen->height > 0 && top >= screen->top && bottom <= end;
+}
+
+bool bk_edit_screen_has_row(const bk_edit_screen *screen, uint64_t top, uint32_t height) {
+    const uint64_t bottom = top + height;
+    BK_ASSERT(height > 0);
+    if (bk_edit_screen_has_all(screen, top, bottom)) return true;
+    BK_ASSERT(bottom > top);
+    return screen->height > 0 && top <= screen->top && bottom >= screen->top + screen->height;
+}
+
 static void frame_add(bk_edit_boxes *self, const bk_edit_screen *screen, bk_edit_box_kind kind,
     const bk_edit_stretch *frame) {
     BK_ASSERT(frame->left <= frame->right);

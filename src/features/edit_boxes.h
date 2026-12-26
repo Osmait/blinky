@@ -40,11 +40,17 @@ typedef blk_next_edit_box bk_edit_box;
 /// What is on the screen of the view.
 typedef struct bk_edit_screen {
     uint64_t top;
-    uint32_t height;
+    uint32_t height; // Zero before the app knows it, and then nothing is seen.
     uint32_t left;
     uint32_t width;     // Of the text, without its bar.
     uint32_t width_all; // With it.
 } bk_edit_screen;
+
+/// Whether nothing of some rows is out of the screen.
+bool bk_edit_screen_has_all(const bk_edit_screen *screen, uint64_t top, uint64_t bottom);
+
+/// The same of one row. If it is higher than the screen, it has to take all of it.
+bool bk_edit_screen_has_row(const bk_edit_screen *screen, uint64_t top, uint32_t height);
 
 /// The room that the rows have to leave, which is of the app: a zone after a line, or a hint.
 typedef struct bk_edit_room {

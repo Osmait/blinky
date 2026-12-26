@@ -94,6 +94,9 @@ bool bk_api_next_has_break(const bk_edit_piece *piece);
 /// What decides what Tab does. Only while there is an edit, and with the editor after its text.
 bk_edit_key_question bk_api_next_key(const api_next_edit *self);
 
+/// The screen of a view that is settled.
+bk_edit_screen bk_api_next_screen(blk_view *view);
+
 /// Whether all of a target is on the screen of a view that is settled, out of any fold.
 bool bk_api_next_is_seen(blk_view *view, const api_next_target *target);
 

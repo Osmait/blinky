@@ -8,6 +8,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -431,6 +432,63 @@ static void a_few_boxes(void) {
     show_close(&self);
 }
 
+static void ask_for(
+    const show_world *self, uint64_t start, uint64_t end, const char *text, uint32_t flags) {
+    const blk_offer one = {.size = sizeof(one),
+        .flags = flags,
+        .edit = {.start = start,
+            .end = end,
+            .text = {.text = (const uint8_t *)text, .text_bytes = strlen(text)},
+            .id = 1}};
+    TEST_CHECK(blk_next_edit_offer(self->next_edit, &one) == BLK_OK);
+}
+
+// The first row of the screen is after a zone, and it may be under all that is seen (#534).
+static void beside_a_high_zone(void) {
+    static show_world self;
+    for (uint32_t height = 180; height <= 210; height += 1) {
+        show_open(&self, view_world_lines(60), 100);
+        const blk_zone zone = {.size = sizeof(zone), .place = 2U * LINE_BYTES, .height = height};
+        blk_mark added = {0};
+        TEST_CHECK(blk_view_zone_add(self.world.view, &zone, &added) == BLK_OK);
+        view_world_cursor(&self.world, 50U * LINE_BYTES);
+        // From 150 to 200. The zone starts at 30, and line 3 comes after it.
+        TEST_CHECK(blk_view_scroll_set(self.world.view, 150, 0) == BLK_OK);
+        ask_for(&self, 3U * LINE_BYTES, (3U * LINE_BYTES) + 1U, "abc", BLK_OFFER_ASKED);
+        const bool is_seen = 30U + height + WORLD_ROW <= 200U;
+        TEST_CHECK(show(&self, 0).side == (is_seen ? BLK_SIDE_SEEN : BLK_SIDE_BELOW));
+        TEST_CHECK(blk_next_edit_key(self.next_edit) == (is_seen ? BLK_KEY_ACCEPT : BLK_KEY_JUMP));
+        show_close(&self);
+    }
+    // Nothing comes after the zone, so the row is the one before it.
+    show_open(&self, view_world_lines(30), 100);
+    const blk_zone last = {.size = sizeof(last), .place = 29U * LINE_BYTES, .height = 200};
+    blk_mark added = {0};
+    TEST_CHECK(blk_view_zone_add(self.world.view, &last, &added) == BLK_OK);
+    TEST_CHECK(blk_view_scroll_set(self.world.view, 350, 0) == BLK_OK);
+    ask_for(&self, 29U * LINE_BYTES, (29U * LINE_BYTES) + 1U, "abc", BLK_OFFER_ASKED);
+    TEST_CHECK(show(&self, 0).side == BLK_SIDE_ABOVE);
+    TEST_CHECK(blk_next_edit_key(self.next_edit) == BLK_KEY_JUMP);
+    show_close(&self);
+}
+
+// The first and the last of its rows are out of the screen, or only one of them.
+static void more_rows_than_the_screen(void) {
+    static show_world self;
+    show_open(&self, view_world_lines(60), 100);
+    for (uint64_t top = 0; top <= 200; top += 5) {
+        TEST_CHECK(blk_view_scroll_set(self.world.view, top, 0) == BLK_OK);
+        // From 100 to 170, and from 100 to 130.
+        offer(&self, 1, 10U * LINE_BYTES, (16U * LINE_BYTES) + 1U, "abc");
+        const uint32_t side = show(&self, 0).side;
+        TEST_CHECK(side == (top > 100 ? BLK_SIDE_ABOVE : BLK_SIDE_BELOW));
+        offer(&self, 2, 10U * LINE_BYTES, (12U * LINE_BYTES) + 1U, "abc");
+        const bool is_seen = top >= 80 && top <= 100;
+        TEST_CHECK((show(&self, 0).side == BLK_SIDE_SEEN) == is_seen);
+    }
+    show_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_room),
@@ -444,6 +502,8 @@ int main(void) {
         TEST_CASE(a_cursor_under_the_new_lines),
         TEST_CASE(what_is_refused),
         TEST_CASE(a_few_boxes),
+        TEST_CASE(beside_a_high_zone),
+        TEST_CASE(more_rows_than_the_screen),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

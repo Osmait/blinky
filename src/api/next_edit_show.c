@@ -29,6 +29,7 @@
 #include "view/projection.h"
 #include "view/scroll.h"
 #include "view/showing.h"
+#include "view/vertical.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -204,7 +205,8 @@ static uint32_t show_side(const next_showing *self) {
     if (bk_projection_is_seen(projection, (bk_line){line})) {
         const uint32_t row =
             bk_projection_place_of(projection, self->target.start, BK_AFFINITY_NONE).row;
-        return row < window.first_whole ? BLK_SIDE_ABOVE : BLK_SIDE_BELOW;
+        const uint64_t top = bk_vertical_row(projection, row).top + self->measure.space_top;
+        return top < self->screen.top ? BLK_SIDE_ABOVE : BLK_SIDE_BELOW;
     }
     return line <= first ? BLK_SIDE_ABOVE : BLK_SIDE_BELOW;
 }
@@ -233,18 +235,6 @@ static void show_far(next_showing *self) {
         .place = self->target.start,
         .is_place = is_place};
     (void)bk_far_boxes_make(&show->boxes, &self->measure, &far);
-}
-
-static bk_edit_screen show_screen(api_view *view) {
-    const blk_view_settings *settings = &view->settings;
-    const uint32_t bar = settings->bar_width;
-    BK_ASSERT(settings->height > 0);
-    BK_ASSERT(settings->narrow > 0);
-    return (bk_edit_screen){.top = bk_scroll_top(&view->scroll),
-        .height = settings->height,
-        .left = bk_scroll_left(&view->scroll),
-        .width = settings->width > bar ? settings->width - bar : 0,
-        .width_all = settings->width};
 }
 
 static bk_edit_shift shift_of(uint32_t flags) {
@@ -292,7 +282,7 @@ static bool show_run(next_showing *self, bool is_mark, bk_edit_look *look) {
     bk_settling settling = {.turns = 0};
     while (bk_projection_is_moving(projection, &settling)) {
         bk_edit_boxes_clear(&self->show->boxes);
-        self->screen = show_screen(self->inside);
+        self->screen = bk_api_next_screen(self->view);
         self->measure.order = bk_api_view_order(self->inside);
         *look = show_edit(self, is_mark);
         self->side = show_side(self);

@@ -18,6 +18,7 @@
 #include "edit/reveals.h"
 #include "edit/rows.h"
 #include "edit/spots.h"
+#include "features/edit_boxes.h"
 #include "features/edit_life.h"
 #include "features/edit_piece.h"
 #include "features/next_edit.h"
@@ -27,6 +28,7 @@
 #include "text/reader.h"
 #include "view/projection.h"
 #include "view/scroll.h"
+#include "view/vertical.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -47,6 +49,19 @@ api_next_target bk_api_next_target(const api_next_edit *self, const bk_reader *r
     return target;
 }
 
+bk_edit_screen bk_api_next_screen(blk_view *view) {
+    api_view *inside = bk_api_view(view);
+    const blk_view_settings *settings = &inside->settings;
+    const uint32_t bar = settings->bar_width;
+    BK_ASSERT(settings->narrow > 0);
+    BK_ASSERT(settings->row_height > 0);
+    return (bk_edit_screen){.top = bk_scroll_top(&inside->scroll),
+        .height = settings->height,
+        .left = bk_scroll_left(&inside->scroll),
+        .width = settings->width > bar ? settings->width - bar : 0,
+        .width_all = settings->width};
+}
+
 bool bk_api_next_is_seen(blk_view *view, const api_next_target *target) {
     api_view *inside = bk_api_view(view);
     bk_projection *projection = &inside->projection;
@@ -54,10 +69,16 @@ bool bk_api_next_is_seen(blk_view *view, const api_next_target *target) {
     BK_ASSERT(target->line_first <= target->line_last);
     if (!bk_projection_is_seen(projection, (bk_line){target->line_first})) return false;
     if (!bk_projection_is_seen(projection, (bk_line){target->line_last})) return false;
-    const bk_scroll_window window = bk_scroll_window_get(&inside->scroll);
-    const bk_view_place first = bk_projection_place_of(projection, target->start, BK_AFFINITY_NONE);
-    const bk_view_place last = bk_projection_place_of(projection, target->end, BK_AFFINITY_NONE);
-    return first.row >= window.first_whole && last.row <= window.last_whole;
+    const uint32_t space = inside->settings.space_top;
+    const uint32_t first = bk_projection_place_of(projection, target->start, BK_AFFINITY_NONE).row;
+    const uint32_t last = bk_projection_place_of(projection, target->end, BK_AFFINITY_NONE).row;
+    // By pixels: the rows of the window are not on the screen if a zone takes all of it. After
+    // measuring both lines, which may move what is on it.
+    const bk_edit_screen screen = bk_api_next_screen(view);
+    const bk_box top = bk_vertical_row(projection, first);
+    if (first == last) return bk_edit_screen_has_row(&screen, top.top + space, top.height);
+    const bk_box bottom = bk_vertical_row(projection, last);
+    return bk_edit_screen_has_all(&screen, top.top + space, bottom.top + bottom.height + space);
 }
 
 bool bk_api_next_is_seen_now(const api_next_edit *self) {
