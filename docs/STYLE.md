@@ -45,7 +45,7 @@ lint`, or `lint/src_view_frame_c` for one of them. The test `lint` runs all of t
 | `msan` | Reading what nobody wrote |
 | `tsan` | Two threads over the same data |
 | `gcc`, `gcc32` | What only appears in optimized code, or in 32 bits |
-| `fuzz` | Orders of actions that nobody thought of. Each run starts from the inputs of the last one, in `build/fuzz/corpus/`. GitHub does not run it: `cmake -P cmake/night.cmake` does it for longer in this computer |
+| `fuzz` | Orders of actions that nobody thought of. Each run starts from the inputs of the last one, in `build/fuzz/corpus/`. First it gives each fuzzer some seconds of long inputs at random. GitHub does not run it: `cmake -P cmake/night.cmake` does it for longer in this computer |
 | `wasm`, `wasm-fast` | Anything that needs an operating system. And the package for the web, if there is node and `CHROMIUM` |
 
 ## Checked by a person

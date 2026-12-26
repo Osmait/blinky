@@ -671,9 +671,18 @@ static void model_newline(model *self, source *from) {
     const version *now = &versions[self->version_now];
     scratch = *now;
     scratch.is_pair = !now->is_pair;
-    const planned plan = {.count = 0, .continues = source_take(from, 3) == 0};
-    TEST_CHECK(
-        bk_document_newline_set(self->document, scratch.is_pair, plan.continues, &answer) == BK_OK);
+    planned plan = {.count = 0, .continues = source_take(from, 3) == 0};
+    plan_group(&plan, self->document);
+    const uint64_t version_before = self->document->version;
+    const bool is_full = plan.continues && plan_lacks_steps(&plan, self->document, 1);
+    const bk_result result = bk_document_newline_set(
+        self->document, scratch.is_pair, plan.continues, &answer);
+    if (result != BK_OK) {
+        TEST_CHECK(is_full && result == BK_LIMIT_REACHED);
+        TEST_CHECK(answer.limit == BK_LIMIT_UNDO_STEPS && answer.forgotten_records == 0);
+        TEST_CHECK(self->document->version == version_before);
+        return;
+    }
     TEST_CHECK(self->document->changes_count == 0);
     model_accept(self, &plan, answer.forgotten_records);
 }

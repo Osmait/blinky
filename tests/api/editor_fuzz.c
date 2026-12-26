@@ -246,17 +246,19 @@ static uint32_t take_kind(world *self) {
     return any_command(&any_commands_of_editor, first, take(self));
 }
 
-// What a cut has to take out. Selections that are one over another copy some text twice.
+// What a cut has to take out. If a selection is over a part of another one, only one of the two is
+// cut, and nothing is asked here. They may be so also after the setting that lets them is off: they
+// stay until the next command.
 static uint64_t copied_bytes(world *self) {
-    blk_editor_settings settings = {.size = sizeof(settings)};
-    TEST_CHECK(blk_editor_settings_get(self->editor, &settings) == BLK_OK);
-    if ((settings.flags & BLK_SETTING_KEEPS_OVERLAPS) != 0) return 0;
     blk_copied copied[CURSORS_MAX];
     const uint32_t parts = blk_editor_copied(self->editor, copied, CURSORS_MAX);
     TEST_CHECK(parts <= CURSORS_MAX);
     uint64_t bytes = 0;
+    uint64_t end = 0;
     for (uint32_t index = 0; index < parts; index += 1) {
+        if (copied[index].start < end) return 0;
         bytes += copied[index].end - copied[index].start;
+        end = copied[index].end;
     }
     return bytes;
 }

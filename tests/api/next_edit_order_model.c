@@ -177,6 +177,7 @@ static bool box_has_text(const blk_next_edit_box *box) {
 
 static uint32_t kind_in_mirror(uint32_t kind) {
     if (kind == BLK_BOX_TEXT) return BLK_BOX_TEXT_FROM_RIGHT;
+    if (kind == BLK_BOX_TEXT_OLD) return BLK_BOX_TEXT_OLD_FROM_RIGHT;
     return kind == BLK_BOX_ARROW ? BLK_BOX_ARROW_FROM_RIGHT : kind;
 }
 

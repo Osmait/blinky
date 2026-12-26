@@ -5,6 +5,7 @@
 #include "blinky_grammars.h"
 #include "blinky_vim.h"
 
+#include "base/utf8.h"
 #include "test.h"
 #include "vim_world.h"
 
@@ -284,6 +285,7 @@ static void random_go(vim_world *world) {
     (void)random_type(world, "<Ignore>");
     if (!had_marks || world->has_moved_lines || world->window != window) return;
     const uint64_t cursor = vim_world_state(world).cursor;
+    const uint32_t mode = vim_world_state(world).mode;
     const uint32_t size = vim_world_text(world, text, sizeof(text));
     // Of two texts that went in where it was, one may be before it and the other one after it.
     bool is_there = cursor >= places[0] && cursor <= places[1];
@@ -292,7 +294,11 @@ static void random_go(vim_world *world) {
         const bool is_end = place == size || text[place] == '\n';
         const bool is_last = is_end && cursor < place &&
                              memchr(text + cursor, '\n', (size_t)(place - cursor)) == NULL;
-        is_there = is_there || cursor == place || is_last;
+        // The one command of CTRL-O in Insert ended, and the cursor is after its letter again.
+        const bool is_after = mode == BLK_VIM_INSERT && !is_end && cursor > place &&
+                              cursor - place ==
+                                  bk_utf8_letter_bytes((const uint8_t *)&text[place], size - place);
+        is_there = is_there || cursor == place || is_last || is_after;
     }
     TEST_CHECK(is_there);
 }

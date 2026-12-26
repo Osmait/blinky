@@ -209,37 +209,74 @@ static void a_row_that_wraps(void) {
     view_world_close(&self);
 }
 
-// Two texts in a list keep their order from when the colours of their line are known, which is
-// after the first question here.
-static void the_colours_come_later(void) {
-    view_world self;
-    order_open(&self, "\n[\"" ALEF "\", \"" BET "\"]", BLK_DIRECTION_FROM_LEFT);
-    const blk_allocator allocator = app_allocator(&self.memory);
+// Two texts in a list, which keep their order from when the colours of their line are known.
+typedef struct list_world {
+    view_world view;
+    blk_languages *languages;
+    blk_document_colours *colours;
+} list_world;
+
+#define LIST_BET 8U // After `["`, the first letter and `", "`.
+
+static void list_open(list_world *self) {
+    order_open(&self->view, "\n[\"" ALEF "\", \"" BET "\"]", BLK_DIRECTION_FROM_LEFT);
+    const blk_allocator allocator = app_allocator(&self->view.memory);
     const blk_grammar *const grammars[] = {blk_grammar_typescript()};
-    blk_languages *languages = NULL;
-    TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &languages) == BLK_OK);
+    TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &self->languages) == BLK_OK);
     const blk_document_colours_options options = {.size = sizeof(options),
         .command_lines = 4,
         .allocator = allocator,
-        .languages = languages,
-        .document = self.document};
-    blk_document_colours *colours = NULL;
-    TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_OK);
-    TEST_CHECK(blk_editor_colours_set(self.editor, colours) == BLK_OK);
+        .languages = self->languages,
+        .document = self->view.document};
+    TEST_CHECK(blk_document_colours_create(&options, &self->colours) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self->view.editor, self->colours) == BLK_OK);
     // All is measured, so nothing else changes.
-    for (uint32_t turn = 0; turn < 8U; turn += 1) (void)blk_view_step(self.view);
-    const uint32_t bet = 8; // After `["`, the first letter and `", "`.
-    const parts before = boxes_of(&self, 1, bet, bet + 2U);
+    for (uint32_t turn = 0; turn < 8U; turn += 1) (void)blk_view_step(self->view.view);
+    // The first question comes before the colours.
+    const parts before = boxes_of(&self->view, 1, LIST_BET, LIST_BET + 2U);
     TEST_CHECK(before.count == 1 && box_is(&before.boxes[0], 2, 3));
-    TEST_CHECK(boxes_of(&self, 1, bet, bet + 2U).count == 1);
-    (void)blk_document_colours_run(colours, 8);
-    const parts after = boxes_of(&self, 1, bet, bet + 2U);
+}
+
+static void list_close(list_world *self) {
+    TEST_CHECK(blk_editor_colours_set(self->view.editor, NULL) == BLK_OK);
+    const parts without = boxes_of(&self->view, 1, LIST_BET, LIST_BET + 2U);
+    TEST_CHECK(box_is(&without.boxes[0], 2, 3));
+    blk_document_colours_destroy(self->colours);
+    blk_languages_destroy(self->languages);
+    view_world_close(&self->view);
+}
+
+static void the_colours_come_later(void) {
+    list_world self;
+    list_open(&self);
+    TEST_CHECK(boxes_of(&self.view, 1, LIST_BET, LIST_BET + 2U).count == 1);
+    (void)blk_document_colours_run(self.colours, 8);
+    const parts after = boxes_of(&self.view, 1, LIST_BET, LIST_BET + 2U);
     TEST_CHECK(after.count == 1 && box_is(&after.boxes[0], 7, 8));
-    TEST_CHECK(blk_editor_colours_set(self.editor, NULL) == BLK_OK);
-    TEST_CHECK(box_is(&boxes_of(&self, 1, bet, bet + 2U).boxes[0], 2, 3));
-    blk_document_colours_destroy(colours);
-    blk_languages_destroy(languages);
-    view_world_close(&self);
+    list_close(&self);
+}
+
+// A frame colours the lines that it paints, and it orders them with that. The next one, which looks
+// at the row again for its blanks, finds it as it was.
+static void a_frame_orders_with_its_colours(void) {
+    list_world self;
+    list_open(&self);
+    self.view.settings.whitespace = BLK_WHITESPACE_SELECTED;
+    TEST_CHECK(blk_view_settings_set(self.view.view, &self.view.settings) == BLK_OK);
+    const blk_selection selection = {.anchor = 1, .cursor = 3};
+    TEST_CHECK(blk_editor_select(self.view.editor, &selection, 1, NULL) == BLK_OK);
+    TEST_CHECK(boxes_of(&self.view, 1, LIST_BET, LIST_BET + 2U).count == 1);
+    uint64_t stamps[2] = {0};
+    for (uint32_t turn = 0; turn < 2U; turn += 1) {
+        blk_frame frame = {.size = sizeof(frame)};
+        TEST_CHECK(blk_view_frame(self.view.view, &frame) == BLK_OK);
+        TEST_CHECK(frame.is_late == 0 && frame.rows_count == 2);
+        stamps[turn] = frame.rows[1].stamp;
+        const parts seen = boxes_of(&self.view, 1, LIST_BET, LIST_BET + 2U);
+        TEST_CHECK(seen.count == 1 && box_is(&seen.boxes[0], 7, 8));
+    }
+    TEST_CHECK(stamps[0] == stamps[1]);
+    list_close(&self);
 }
 
 static void what_is_refused(void) {
@@ -288,6 +325,7 @@ int main(void) {
         TEST_CASE(a_decoration_turns_one_line),
         TEST_CASE(a_row_that_wraps),
         TEST_CASE(the_colours_come_later),
+        TEST_CASE(a_frame_orders_with_its_colours),
         TEST_CASE(what_is_refused),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

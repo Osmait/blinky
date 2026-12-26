@@ -72,17 +72,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
 elseif(BLK_SANITIZERS MATCHES "fuzzer")
   # Ten seconds in each change, so that a broken fuzzer is noticed. The night runs them for longer.
   set(BLK_FUZZ_SECONDS 10 CACHE STRING "How long each fuzzer runs")
-  math(EXPR fuzz_timeout "${BLK_FUZZ_SECONDS} + 120")
+  math(EXPR fuzz_timeout "2 * ${BLK_FUZZ_SECONDS} + 120")
+  # Some of bytes at random too, which go where libFuzzer does not: `tests/fuzz_random.c`.
+  math(EXPR random_seconds "(${BLK_FUZZ_SECONDS} + 3) / 4")
   # An input that does not end is written to `timeout-...` before `ctest` stops the program.
   set(fuzz_input_seconds 60)
   # One byte chooses one of many actions, so short inputs always give something new, and libFuzzer
   # stays with them: in ten seconds it did not get to a second key of Vim. With `-len_control=0` it
-  # tries long ones from the start, up to BYTES. With IS_TEXT the input is a text and not a list of
+  # tries long ones from the start, up to BYTES, which is some thousands at most. With IS_TEXT the input is a text and not a list of
   # actions, and the usual options reach more. A run starts from the inputs of the last one, which
   # stay in the folder of the build.
   function(blinky_fuzzer name)
     cmake_parse_arguments(PARSE_ARGV 1 fuzzer "IS_TEXT" "BYTES" "")
-    blinky_program(${name} ${fuzzer_UNPARSED_ARGUMENTS} tests/test.c)
+    blinky_program(${name} ${fuzzer_UNPARSED_ARGUMENTS} tests/test.c tests/fuzz_random.c)
     if(NOT fuzzer_BYTES)
       set(fuzzer_BYTES 512)
     endif()
@@ -95,6 +97,10 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     add_test(NAME ${name} COMMAND ${name} -max_total_time=${BLK_FUZZ_SECONDS}
       -timeout=${fuzz_input_seconds} -rss_limit_mb=1024 -print_final_stats=1 ${length} "${corpus}")
     set_tests_properties(${name} PROPERTIES TIMEOUT ${fuzz_timeout})
+    if(NOT fuzzer_IS_TEXT)
+      set_tests_properties(${name} PROPERTIES
+        ENVIRONMENT "BLINKY_FUZZ_RANDOM=${random_seconds}/${fuzzer_BYTES}")
+    endif()
   endfunction()
   blinky_fuzzer(api_fuzz tests/api/api_fuzz.c tests/text/app.c)
   blinky_fuzzer(editor_fuzz tests/api/editor_fuzz.c tests/api/any_command.c tests/api/lexer_app.c

@@ -107,6 +107,14 @@ void sim_do_promise(sim *self) {
     }
 }
 
+static bool has_snapshot(const sim *self, const sim_document *of) {
+    for (uint32_t index = 0; index < SIM_SNAPSHOTS_MAX; index += 1) {
+        const sim_snapshot *kept = &self->snapshots[index];
+        if (kept->snapshot != NULL && kept->of == of) return true;
+    }
+    return false;
+}
+
 /// Several edits of one step, and undo takes all of them out.
 void sim_do_step(sim *self) {
     sim_document *of = sim_any_document(self);
@@ -135,7 +143,10 @@ void sim_do_step(sim *self) {
     blk_answer answer = {.size = sizeof(answer)};
     const blk_result done = blk_document_undo(of->document, &answer);
     app_answer(of, &answer);
-    sim_did(self, "blk_document_undo of a step", done, 0);
+    const bool may_wait = has_snapshot(self, of);
+    sim_did(self, "blk_document_undo of a step", done,
+        may_wait ? SIM_BIT(BLK_SNAPSHOT_HOLDS_MEMORY) : 0U);
+    if (done != BLK_OK) return;
     TEST_CHECK(of->model.content == before);
     TEST_CHECK(sim_hash(of->model.text, of->model.text_bytes) == hash);
 }
