@@ -666,7 +666,7 @@ static void finding_select_end(bk_finding *self) {
     const bk_selection *first = self->has_primary ? &self->selections[0] : &self->selections[1];
     const uint32_t count = self->selections_count + (self->has_primary ? 1U : 0U);
     if (count == 0) return;
-    BK_ASSERT(count <= self->options.selections_max + 1U);
+    BK_ASSERT(count <= self->options.selections_max);
     const bk_done done = bk_editor_select(self->editor, first, count);
     self->result = done.result;
     self->left_out += done.cursors_left_out;
@@ -685,12 +685,16 @@ static void finding_select_step(bk_finding *self, uint32_t *work) {
     bk_query_spend(work, SELECTED_STEPS);
     const bk_match now = finding_selection(self, &self->reader);
     if (!self->has_primary && now.start.at == match.start.at && now.end.at == match.end.at) {
-        // It stays the first one, and in its direction.
+        // It stays the first one, and in its direction. Without room, the last one goes out.
+        if (self->selections_count == self->options.selections_max) {
+            self->selections_count -= 1;
+            self->left_out += 1;
+        }
         self->has_primary = true;
         self->selections[0] = bk_cursor_selection(&self->editor->cursors.cursors[0]);
         return;
     }
-    if (self->selections_count == self->options.selections_max) {
+    if (self->selections_count + (self->has_primary ? 1U : 0U) == self->options.selections_max) {
         self->left_out += 1;
         return;
     }

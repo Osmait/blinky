@@ -319,6 +319,53 @@ static void selections_are(box *self, const blk_range *expected, uint32_t count)
     }
 }
 
+// Six matches with one of them selected, or none: it stays the first one and in its direction, and
+// with the first ones of the others they are never above the limit (#467).
+static void selected_with(
+    uint32_t selections_max, uint32_t cursors_limit, uint32_t primary, bool is_reversed) {
+    box self = {.finding = NULL};
+    view_world_open(&self.world, "a a a a a a", NULL);
+    blk_finding_options options = box_options(&self);
+    options.selections_max = selections_max;
+    TEST_CHECK(blk_finding_create(&options, &self.finding) == BLK_OK);
+    TEST_CHECK(blk_finding_open(self.finding, self.world.editor) == BLK_OK);
+    blk_view_finding_set(self.world.view, self.finding);
+    const blk_editor_settings settings = {.size = sizeof(settings), .cursors_limit = cursors_limit};
+    TEST_CHECK(blk_editor_settings_set(self.world.editor, &settings) == BLK_OK);
+    box_ask(&self, "a", "", 0);
+    blk_range expected[6];
+    uint32_t count = 0;
+    if (primary < 6) {
+        const uint64_t start = UINT64_C(2) * primary;
+        expected[0] = (blk_range){.start = start, .end = start + 1U};
+        if (is_reversed) expected[0] = (blk_range){.start = start + 1U, .end = start};
+        select_range(&self, expected[0].start, expected[0].end);
+        count = 1;
+    }
+    const uint32_t most = selections_max < cursors_limit ? selections_max : cursors_limit;
+    for (uint32_t index = 0; index < 6 && count < most; index += 1) {
+        if (index == primary) continue;
+        expected[count] = (blk_range){.start = UINT64_C(2) * index};
+        expected[count].end = expected[count].start + 1U;
+        count += 1;
+    }
+    box_run(&self, BLK_FINDING_SELECT_ALL, 0);
+    selections_are(&self, expected, count);
+    TEST_CHECK(box_state(&self).left_out == 6U - count);
+    TEST_CHECK(box_state(&self).result == BLK_OK);
+    box_close(&self);
+}
+
+static void what_is_selected_counts_too(void) {
+    for (uint32_t selections_max = 1; selections_max < 8; selections_max += 1) {
+        for (uint32_t primary = 0; primary < 7; primary += 1) {
+            selected_with(selections_max, 100, primary, false);
+            selected_with(selections_max, 100, primary, true);
+            selected_with(selections_max, 3, primary, true);
+        }
+    }
+}
+
 // The ones of `multicursor.test.ts` about a pattern, where the occurrences ask for the box.
 static void all_the_matches_of_a_pattern(void) {
     box self; // issue #5400
@@ -784,6 +831,7 @@ int main(void) {
         TEST_CASE(what_is_taken_is_escaped),
         TEST_CASE(replacing),
         TEST_CASE(all_are_selected),
+        TEST_CASE(what_is_selected_counts_too),
         TEST_CASE(what_was_left_out_is_of_the_last_time),
         TEST_CASE(all_the_matches_of_a_pattern),
         TEST_CASE(the_box_ends_the_occurrences),

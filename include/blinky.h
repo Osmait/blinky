@@ -2321,7 +2321,7 @@ typedef struct blk_finding_options {
     uint32_t scopes_max;        // Parts where it searches: 64.
     uint32_t edits_max;         // Of one step that replaces all, not above the editor's: 16,384.
     uint32_t written_bytes_max; // That one step writes, or one match: 1 MiB.
-    uint32_t selections_max;    // Of selecting all: 10,000.
+    uint32_t selections_max;    // Of selecting all, with the one of before: 10,000.
     blk_finding_looks looks;
 } blk_finding_options;
 
