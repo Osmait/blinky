@@ -120,6 +120,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   with a larger number.
 - LSP: the problems and the edits of a server that does not want the changes of a text are not `is_old` for good after the first
   key. They are until the file is saved, or its text is the saved one again.
+- A row with more pieces than fit no longer has all the letters that are left in a piece with `BLK_PIECE_BEFORE`,
+  `BLK_PIECE_AFTER` or `BLK_PIECE_WIDTH`, which an app does not paint.
 - LSP: `experimental_json` of `blk_lsp_start` says to a server which of its own messages the app knows. rust-analyzer only tells
   whether it is still loading the project to an app that says so.
 - LSP: with `BLK_LSP_GIVES_NAMED` what a server tells with a name that starts with `$/`, as `$/typescriptVersion`, comes too.

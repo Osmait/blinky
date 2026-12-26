@@ -262,7 +262,8 @@ number of the app: the core knows where it is, what it paints, and which one goe
 | A mark over the row that somebody is adding | 20 bytes, and 4 more while its row is cut |
 
 They belong to the view, which cuts again only the rows that change. When there is no room for more pieces, the last one
-goes to the end of its row, so no letter is lost. What did not fit is counted.
+goes to the end of its row, so no letter is lost. If that one has no letters, as what goes before a place, the first ones
+that are left take its room. What did not fit is counted.
 
 ## The frame
 

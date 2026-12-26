@@ -359,16 +359,20 @@ static void piece_add(marks_walk *walk, const bk_row_piece *piece) {
                              : NULL;
     const bool is_joined = piece_is_joined(walk, piece);
     const bool goes_on = is_joined && last != NULL && piece_is_joined(walk, last);
+    const bk_row_piece plain = {.range = piece->range, .token = BK_PIECE_NO_TOKEN};
+    const bk_row_piece *added = is_joined ? &plain : piece;
     if (!goes_on && pieces->items_count < pieces->items_max) {
-        const bk_row_piece plain = {.range = piece->range, .token = BK_PIECE_NO_TOKEN};
-        pieces->items[pieces->items_count] = is_joined ? plain : *piece;
+        pieces->items[pieces->items_count] = *added;
         pieces->items_count += 1;
         return;
     }
-    // Its letters are not lost: they look as the ones before them.
     pieces->left_out += 1;
     pieces->items_left_out += 1;
-    if (last != NULL) last->range.end = piece->range.end;
+    if (last == NULL || piece->range.start == piece->range.end) return;
+    // Its letters are not lost: they look as the ones before them. What has no letters cannot have
+    // them, so it is the one that is left out.
+    if (last->range.start == last->range.end) *last = *added;
+    last->range.end = piece->range.end;
 }
 
 // Cuts a piece by the marks over it. `part` is the next one with marks, which may go on after it.

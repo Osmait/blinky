@@ -244,6 +244,47 @@ static void what_does_not_fit_loses_no_letters(void) {
     TEST_CHECK(pieces.left_out == 1);
 }
 
+// Whatever the room is, what has no letters does not get the ones that are left.
+static void what_has_no_letters_gets_none(void) {
+    static const uint32_t tokens[] = {2, 4, 6, 8};
+    static const bk_row_mark_kind kinds[] = {
+        BK_ROW_MARK_BEFORE, BK_ROW_MARK_AFTER, BK_ROW_MARK_WIDTH};
+    const uint32_t without = BK_PIECE_BEFORE | BK_PIECE_AFTER | BK_PIECE_WIDTH;
+    test_random random = {.state = 451};
+    uint32_t cut = 0;
+    for (uint32_t turn = 0; turn < 2000; turn += 1) {
+        bk_row_pieces pieces = pieces_open(1U + (turn % 24U), 32, 16);
+        const bk_row_text row = {.text = (const uint8_t *)"ab\x01 efgh",
+            .bytes = 8,
+            .tokens = tokens,
+            .tokens_count = 4,
+            .is_control_shown = true,
+            .join_before = test_random_next(&random) % 9U};
+        for (uint32_t index = 0; index < 10; index += 1) {
+            const uint32_t at = test_random_next(&random) % 9U;
+            const uint32_t kind = test_random_next(&random) % 4U;
+            const uint32_t end = at + 1U + (test_random_next(&random) % 3U);
+            const bk_row_mark mark = kind == 3 ? mark_text(at, end < 8U ? end : 8U, index, 0)
+                                               : (bk_row_mark){.range = {.start = at, .end = at},
+                                                     .look = index,
+                                                     .kind = kinds[kind]};
+            if (mark.range.start < mark.range.end || kind < 3) bk_row_pieces_mark(&pieces, &mark);
+        }
+        const uint32_t count = bk_row_pieces_add(&pieces, &row);
+        uint32_t at = 0;
+        for (uint32_t index = 0; index < count; index += 1) {
+            const bk_row_piece *piece = &pieces.items[index];
+            const bool has_letters = piece->range.start < piece->range.end;
+            TEST_CHECK(piece->range.start == at);
+            TEST_CHECK(has_letters == ((piece->flags & without) == 0));
+            at = piece->range.end;
+        }
+        TEST_CHECK(at == row.bytes);
+        cut += pieces.items_left_out > 0 ? 1U : 0U;
+    }
+    TEST_CHECK(cut > 500 && cut < 1900);
+}
+
 static uint32_t letter_write(uint32_t point, uint8_t letter[4]) {
     TEST_CHECK(point < 0x10000U);
     if (point < 0x80U) {
@@ -387,6 +428,7 @@ int main(void) {
         TEST_CASE(the_rows_of_monaco),
         TEST_CASE(looks_go_by_their_order),
         TEST_CASE(what_does_not_fit_loses_no_letters),
+        TEST_CASE(what_has_no_letters_gets_none),
         TEST_CASE(letters_that_hide_code_are_shown),
         TEST_CASE(letters_that_look_as_the_others),
         TEST_CASE(what_is_copied_takes_as_much),

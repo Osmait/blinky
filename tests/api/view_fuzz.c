@@ -99,11 +99,13 @@ static void row_check(const blk_frame *frame, uint32_t index) {
         TEST_CHECK(row->top >= row[-1].top + row[-1].height);
     }
     TEST_CHECK(row->pieces + row->pieces_count <= frame->pieces_count);
+    const uint32_t without = BLK_PIECE_BEFORE | BLK_PIECE_AFTER | BLK_PIECE_WIDTH;
     uint32_t at = 0;
     for (uint32_t each = 0; each < row->pieces_count; each += 1) {
         const blk_row_piece *piece = &frame->pieces[row->pieces + each];
         TEST_CHECK(piece->range.start == at);
         TEST_CHECK(piece->range.end >= at);
+        TEST_CHECK((piece->range.end == at) == ((piece->flags & without) != 0));
         TEST_CHECK(piece->looks + piece->looks_count <= frame->looks_count);
         at = piece->range.end;
     }
