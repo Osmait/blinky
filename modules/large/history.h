@@ -14,6 +14,8 @@
 #define BK_LARGE_RECORD_STARTS 1U // The first one of a step.
 /// The pages from `number` to `at` went away whole.
 #define BK_LARGE_RECORD_GONE 2U
+/// The lines of that page end with `\r\n`. It says so by itself while it has some line.
+#define BK_LARGE_RECORD_PAIRS 4U
 
 typedef struct bk_large_record {
     uint32_t number;

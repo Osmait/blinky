@@ -394,7 +394,8 @@ static void file_keep_one(blk_large *large) {
         .where = BK_LARGE_BLOCK_NONE,
         .number_and_flags = bk_large_pages_at(pages, 0)->number_and_flags,
     };
-    bk_large_page_flags_set(&page, BK_LARGE_KNOWN | BK_LARGE_SETTLED | BK_LARGE_EDITED);
+    bk_large_page_flags_set(&page, BK_LARGE_KNOWN | BK_LARGE_SETTLED | BK_LARGE_EDITED |
+                                       (large->has_pairs ? BK_LARGE_PAIRS : 0U));
     bk_large_pages_set(&large->pages, 0, &page);
 }
 
@@ -412,8 +413,9 @@ blk_result bk_large_replace(blk_large *large, uint64_t file_bytes) {
     }
     file_share(large);
     file_keep_one(large);
-    large->has_mark = large->has_mark &&
-                      bk_large_page_is(bk_large_pages_at(&large->pages, 0), NOT_OF_FILE);
+    const bool is_start_edited = bk_large_page_is(bk_large_pages_at(&large->pages, 0), NOT_OF_FILE);
+    large->has_mark = large->has_mark && is_start_edited;
+    large->has_pairs = large->has_pairs && is_start_edited;
     file_sweep(large);
     bk_large_pages_number(&large->pages);
     if (file_bytes < large->file_bytes) large->file_bytes = file_bytes;

@@ -160,6 +160,59 @@ static void what_ends_a_letter_goes_with_it(void) {
     }
 }
 
+// How the lines end -------------------------------------------------------------------------------
+
+// The first page has no line break for a while, and the file is still one with `\r\n`.
+static void a_file_without_breaks_for_a_while_keeps_them(void) {
+    open_with("one\r\ntwo\r\n"); // All in one page.
+    (void)show(0);
+    erase(0, self.file_bytes);
+    save();
+    TEST_CHECK(self.file_bytes == 0);
+    grow("more");
+    (void)show(0);
+    TEST_CHECK(world_info(&self).newline == BLK_NEWLINE_CRLF);
+    put(4, 4, "\nand\n");
+    copy_is("more\r\nand\r\n");
+    undo(0);
+    undo(0);
+    copy_is("one\r\ntwo\r\nmore");
+    world_close(&self);
+}
+
+// Undo gives each page the lines that it had, also if they are not the ones of the file.
+static void an_empty_page_gets_its_own_lines_back(void) {
+#define PAIRS_ONCE "0123456789abcd\r\n"
+#define BREAKS_ONCE "0123456789abcde\n"
+    static const char file[] = PAIRS_ONCE PAIRS_ONCE BREAKS_ONCE PAIRS_ONCE;
+    for (uint32_t is_saved = 0; is_saved < 2; is_saved += 1) {
+        open_with(file);
+        (void)show(0);
+        erase(32, 48);
+        copy_is(PAIRS_ONCE PAIRS_ONCE PAIRS_ONCE);
+        if (is_saved != 0) save();
+        undo(0);
+        copy_is(file);
+        undo(1);
+        copy_is(PAIRS_ONCE PAIRS_ONCE PAIRS_ONCE);
+        undo(0);
+        copy_is(file);
+        world_close(&self);
+    }
+}
+
+// All of it was deleted by whole pages, and the page that is left in their place has nothing.
+static void a_text_in_an_empty_file_has_its_lines(void) {
+    open_with(MANY);
+    (void)show(0);
+    erase(0, self.file_bytes);
+    TEST_CHECK(world_info(&self).bytes == 0);
+    (void)show(0);
+    put(0, 0, "one\ntwo\n");
+    copy_is("one\r\ntwo\r\n");
+    world_close(&self);
+}
+
 // A document whose memory is full of what a snapshot still has ------------------------------------
 
 #define LINES_COUNT 512U
@@ -301,6 +354,9 @@ int main(void) {
         TEST_CASE(a_place_after_lines_that_end_with_a_return),
         TEST_CASE(what_a_file_got_stays_after_a_redo),
         TEST_CASE(what_ends_a_letter_goes_with_it),
+        TEST_CASE(a_file_without_breaks_for_a_while_keeps_them),
+        TEST_CASE(an_empty_page_gets_its_own_lines_back),
+        TEST_CASE(a_text_in_an_empty_file_has_its_lines),
         TEST_CASE(replacing_again_counts_all),
         TEST_CASE(deleting_again_deletes_no_more),
     };

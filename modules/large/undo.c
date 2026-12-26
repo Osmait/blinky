@@ -187,7 +187,9 @@ static blk_result undo_one(
     };
     undone->start = place;
     undone->end = (uint64_t)place + given;
-    return bk_large_follow_piece(large, slot, &piece, BK_LARGE_FOLLOW_IS_UNDO);
+    const bool had_pairs = (record->flags & BK_LARGE_RECORD_PAIRS) != 0;
+    return bk_large_follow_piece(large, slot, &piece,
+        BK_LARGE_FOLLOW_IS_UNDO | (had_pairs ? BK_LARGE_FOLLOW_HAD_PAIRS : 0U));
 }
 
 // Whether a step ends after so many records.

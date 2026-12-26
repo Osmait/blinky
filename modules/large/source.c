@@ -128,7 +128,8 @@ blk_result bk_large_learn(blk_large *large, uint32_t index, const bk_large_count
     if (bk_large_page_number(&page) == 0) {
         // If its start was settled, it is not the one of the file, and the mark is known.
         if (!now.is_settled) large->has_mark = page.where > 0;
-        large->has_pairs = (counted->flags & BK_LARGE_MOST_PAIRS) != 0;
+        // Without any line it says nothing, and the file had some before.
+        if (counted->breaks > 0) large->has_pairs = (counted->flags & BK_LARGE_MOST_PAIRS) != 0;
     }
     return BLK_OK;
 }

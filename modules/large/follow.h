@@ -14,6 +14,8 @@
 #define BK_LARGE_FOLLOW_KEEPS_UNDO 2U
 /// It is undo or redo, so it is not written down for them.
 #define BK_LARGE_FOLLOW_IS_UNDO 4U
+/// With the one before: the lines of the page ended with `\r\n`, if it has none now.
+#define BK_LARGE_FOLLOW_HAD_PAIRS 8U
 
 /// Looks at what changed since the last time. BLK_NOTHING_TO_DO if nothing did. If it answers any
 /// other thing than BLK_OK, the document is as it was. If it could not be put back, the answer is

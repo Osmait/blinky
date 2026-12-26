@@ -255,6 +255,19 @@ static uint32_t follow_group_at(const blk_large *large, uint32_t index) {
     return bytes;
 }
 
+// How the lines of a page end when it has a text of its own: as they did, or as the ones of the
+// file if they were of several kinds, or if it had none. One with a text of its own knows it, also
+// when nothing is left in it. After it is saved like that, only undo does.
+static bool follow_has_pairs(const blk_large *large, const bk_large_page *page, uint32_t flags) {
+    const bool is_edited = bk_large_page_is(page, BK_LARGE_EDITED);
+    if (page->breaks == 0 && (flags & BK_LARGE_FOLLOW_IS_UNDO) != 0) {
+        return (flags & BK_LARGE_FOLLOW_HAD_PAIRS) != 0;
+    }
+    if (bk_large_page_is(page, BK_LARGE_PAIRS)) return true;
+    if (is_edited) return false;
+    return large->has_pairs && (bk_large_page_is(page, BK_LARGE_MIXED) || page->breaks == 0);
+}
+
 // One record more. False if it does not fit, and then nothing can be undone.
 static bool follow_record(blk_large *large, const bk_large_record *record, uint8_t **text) {
     const bool is_start = (record->flags & BK_LARGE_RECORD_STARTS) != 0;
@@ -278,7 +291,8 @@ static void follow_write(blk_large *large, uint32_t first, uint32_t flags) {
     uint32_t taken = 0;
     while (follow_next(large, first, &walk, &part)) {
         const uint32_t index = large->shown[part.slot].index;
-        const uint32_t own = bk_large_page_number(bk_large_pages_at(&large->pages, index));
+        const bk_large_page *page = bk_large_pages_at(&large->pages, index);
+        const uint32_t own = bk_large_page_number(page);
         if (own != number) {
             added = 0;
             taken = 0;
@@ -289,6 +303,7 @@ static void follow_write(blk_large *large, uint32_t first, uint32_t flags) {
             .at = follow_group_at(large, index) + part.at + added - taken,
             .old_bytes = part.old_bytes,
             .new_bytes = part.new_bytes,
+            .flags = follow_has_pairs(large, page, 0) ? BK_LARGE_RECORD_PAIRS : 0U,
         };
         uint8_t letters[JOINED_BYTES_MAX];
         if (!goes_on && part.old_bytes + part.new_bytes <= JOINED_BYTES_MAX) {
@@ -297,7 +312,7 @@ static void follow_write(blk_large *large, uint32_t first, uint32_t flags) {
             goes_on = large->pieces.count == 1 && walk.left == 0 &&
                       follow_joins(large, &record, letters);
         }
-        if (!goes_on) record.flags = BK_LARGE_RECORD_STARTS;
+        if (!goes_on) record.flags |= BK_LARGE_RECORD_STARTS;
         uint8_t *text = NULL;
         if (!follow_record(large, &record, &text)) return;
         follow_copy(before, part.start_old, part.old_bytes, text);
@@ -325,14 +340,12 @@ static void follow_sides(blk_large *large, uint32_t index) {
     bk_large_pages_set(pages, index + 1U, &after);
 }
 
-// A page that has a text of its own now. How its lines end is what they had, or what the file has.
-static void follow_edited(blk_large *large, uint32_t slot) {
+// A page that has a text of its own now.
+static void follow_edited(blk_large *large, uint32_t slot, uint32_t flags) {
     const bk_large_shown *shown = &large->shown[slot];
     bk_large_page page = *bk_large_pages_at(&large->pages, shown->index);
     follow_sides(large, shown->index);
-    const bool is_mixed = bk_large_page_is(&page, BK_LARGE_MIXED) || page.breaks == 0;
-    const bool has_pairs = bk_large_page_is(&page, BK_LARGE_PAIRS) ||
-                           (is_mixed && large->has_pairs);
+    const bool has_pairs = follow_has_pairs(large, &page, flags);
     const uint32_t start = bk_large_window_start(large, slot);
     page.where = BK_LARGE_NOWHERE;
     page.sum = 0;
@@ -376,7 +389,7 @@ static void follow_split(blk_large *large, uint32_t slot) {
     BK_ASSERT(done == whole.text_bytes);
 }
 
-static void follow_commit(blk_large *large) {
+static void follow_commit(blk_large *large, uint32_t flags) {
     const uint32_t count = large->shown_count;
     BK_ASSERT(count > 0);
     for (uint32_t slot = 0; slot < count; slot += 1) {
@@ -384,7 +397,7 @@ static void follow_commit(blk_large *large) {
     }
     for (uint32_t slot = count; slot > 0; slot -= 1) {
         if (!large->plan[slot - 1U].is_edited) continue;
-        follow_edited(large, slot - 1U);
+        follow_edited(large, slot - 1U, flags);
         follow_split(large, slot - 1U);
     }
     bk_large_window_purge(large);
@@ -441,7 +454,7 @@ static blk_result follow_apply(blk_large *large, uint32_t first, uint32_t flags)
     const uint32_t start = large->shown[span.first].index;
     const uint32_t end = large->shown[span.last].index;
     const uint32_t count = large->pages.count;
-    follow_commit(large);
+    follow_commit(large, flags);
     // What the module does by itself goes on with places of the document, so there nothing that is
     // before the edit leaves.
     const bool is_own = (flags & (BK_LARGE_FOLLOW_KEEPS_UNDO | BK_LARGE_FOLLOW_IS_UNDO)) != 0;

@@ -27,7 +27,8 @@ static blk_result gone_keep(blk_large *large, uint32_t first, uint32_t last, uin
     }
     const bk_large_page empty = {
         .where = BK_LARGE_BLOCK_NONE,
-        .number_and_flags = BK_LARGE_KNOWN | BK_LARGE_SETTLED | BK_LARGE_EDITED,
+        .number_and_flags = BK_LARGE_KNOWN | BK_LARGE_SETTLED | BK_LARGE_EDITED |
+                            (large->has_pairs ? BK_LARGE_PAIRS : 0U),
     };
     if (!bk_large_pages_add(pages, &empty)) return BLK_LIMIT_REACHED;
     *keep = pages->count - 1U;

@@ -19,6 +19,13 @@
 #define STEPS 48U
 #define TEXT_GROWS_MAX 24000U // An edit does not make the text longer than this.
 
+// How all the lines of the file end, and then they do whatever is done to it.
+typedef enum model_lines {
+    LINES_ANY,
+    LINES_BREAK,
+    LINES_PAIR,
+} model_lines;
+
 typedef struct model {
     world world;
     blk_large_find *find;
@@ -36,7 +43,8 @@ typedef struct model {
     uint32_t steps_count;
     uint64_t edits_saved; // When the file was the one of `world` for the last time.
     bool is_half_undone;  // A step had no room to go on, so its redo goes further than its undo.
-    bool is_shown;        // Something was, so an empty document is an empty file.
+    model_lines lines;
+    bool is_shown; // Something was, so an empty document is an empty file.
 } model;
 
 static uint32_t next_byte(model *self) {
@@ -73,6 +81,26 @@ static void file_write(model *self, uint32_t pieces_max) {
         bytes += size;
     }
     self->world.file_bytes = bytes;
+}
+
+static bool lines_are(const uint8_t *bytes, uint32_t count, model_lines lines) {
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bool is_after = index > 0 && bytes[index - 1U] == '\r';
+        const bool is_before = index + 1U < count && bytes[index + 1U] == '\n';
+        if (lines == LINES_BREAK && bytes[index] == '\r') return false;
+        if (lines == LINES_PAIR && bytes[index] == '\n' && !is_after) return false;
+        if (lines == LINES_PAIR && bytes[index] == '\r' && !is_before) return false;
+    }
+    return true;
+}
+
+// What the first page has says how the lines of the file end, so with `\r\n` it has one there.
+static model_lines lines_of(const world *world, uint32_t page_bytes) {
+    if (lines_are(world->file, world->file_bytes, LINES_BREAK)) return LINES_BREAK;
+    const uint32_t count = world->file_bytes < page_bytes ? world->file_bytes : page_bytes;
+    const bool has_one = memchr(world->file, '\n', count) != NULL;
+    const bool are_pairs = lines_are(world->file, world->file_bytes, LINES_PAIR);
+    return has_one && are_pairs ? LINES_PAIR : LINES_ANY;
 }
 
 static uint32_t breaks_of(const uint8_t *text, uint32_t bytes) {
@@ -142,6 +170,7 @@ static void model_save(model *self) {
     TEST_CHECK(bytes == world_info(&self->world).bytes);
     self->saved_bytes = bytes;
     memcpy(self->saved, saved, bytes);
+    if (self->lines != LINES_ANY) TEST_CHECK(lines_are(saved, bytes, self->lines));
 }
 
 // The text is the one that it has to be, whatever its bytes are.
@@ -476,6 +505,8 @@ static void grow(model *self) {
     static const char *const pieces[] = {"x and more\n", "x\xC3\xB1\r\n", "\nx", "xy\x80z\r"};
     uint32_t kind = next_byte(self) % 4U;
     // One that joins what there was before is another text for the undo of the model.
+    if (self->lines == LINES_PAIR) kind = 1;
+    if (self->lines == LINES_BREAK) kind = kind == 1 ? 2U : 0U;
     if (kind == 2 && self->steps_count > 0) kind = 0;
     if (!self->is_shown || self->text_bytes > TEXT_GROWS_MAX) return;
     uint8_t more[1024];
@@ -577,6 +608,7 @@ static void act_replace(model *self) {
     } else {
         file_write(self, 1400);
     }
+    self->lines = LINES_ANY;
     const bool goes_on = was_saved || file_is_plain(self);
     const blk_result result = blk_large_file_set(
         self->world.large, self->world.file_bytes, BLK_LARGE_IS_REPLACED);
@@ -955,6 +987,7 @@ void large_model_run(const uint8_t *actions, uint32_t action_count) {
     self.text_bytes = world_text(self.saved, self.saved_bytes, self.text);
     if (next_byte(&self) % 4U == 0) self.world.blocks = 48;
     const uint32_t page_bytes = 16U << (next_byte(&self) % 4U);
+    if (next_byte(&self) % 4U != 0) self.lines = lines_of(&self.world, page_bytes);
     world_open(&self.world, page_bytes, page_bytes * (4U + (next_byte(&self) % 8U)));
     TEST_CHECK(blk_large_find_create(self.world.large, &self.find) == BLK_OK);
     self.world.waits_every = next_byte(&self) % 16U;
