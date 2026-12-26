@@ -73,6 +73,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Vim: a command of `blk_vim_command_define` takes only what its flags say. Lines, a `!` or a text that they do not have are
   E481, E477 and E488, and no request comes. An app whose command takes a name or lines adds `BLK_VIM_COMMAND_ARGUMENTS` or
   `BLK_VIM_COMMAND_RANGE`.
+- Vim: without wrapping, no key reads the letters that are out of the screen. With 100 rows of 4,000 letters, `l` takes a
+  seventh of what it did.
 - `blk_view_widths_set` changes nothing if one letter is wrong or if there is no room for all of them. The ones before it had
   their width.
 - A suggested edit (`blk_next_edit_set`) takes some 22 ms at most, and not 90. In exchange, one where 100 lines change is

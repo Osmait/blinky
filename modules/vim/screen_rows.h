@@ -16,6 +16,7 @@ typedef struct bk_vim_screen {
     uint32_t lines; // Of the text.
     uint32_t left;  // Pixels.
     bool is_moved;  // It does not start where a line does: the app moved it.
+    bool wraps;     // If not, each line has one row.
 } bk_vim_screen;
 
 /// False if there is no view, or nobody knows yet how it is.

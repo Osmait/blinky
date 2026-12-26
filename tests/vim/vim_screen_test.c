@@ -337,6 +337,45 @@ static void letters_of_a_width_that_nobody_knows(void) {
     }
 }
 
+/// Without wrapping a line has one row, so no key counts the letters of the other lines: it would
+/// cost as much as all that is out of the screen. The lines after the first three end with the only
+/// letter of a width that nobody knows, and the view says if something needed it. The first ones
+/// are where the cursor and the top of the screen go, which are looked at whole.
+static void without_wrapping_no_key_reads_the_other_lines(void) {
+    static const char *const keys[] = {"l", "h", "x", "w", "$", "0", "ia<Esc>", "rb", "dw", "~",
+        "yy", "p", "u", "gm", "g$", "zt", "zz", "zb", "<C-e>", "<C-y>", "H", "gUw", "D", "."};
+    static char text[8192];
+    uint32_t size = 0;
+    for (uint32_t line = 0; line < 40; line += 1) {
+        (void)memset(&text[size], 'a', 100);
+        size += 100;
+        const char *end = line < 3 ? "\n" : "\u00E9\n";
+        (void)memcpy(&text[size], end, strlen(end));
+        size += (uint32_t)strlen(end);
+        TEST_CHECK(size + 200U < sizeof(text));
+    }
+    text[size] = 0;
+    blk_letter_width letters['~' - '!' + 1];
+    for (uint32_t index = 0; index < sizeof(letters) / sizeof(letters[0]); index += 1) {
+        letters[index] = (blk_letter_width){.text_bytes = 1, .width = 8};
+        letters[index].text[0] = (uint8_t)('!' + index);
+    }
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.columns = 20, .rows = 6});
+        blk_view_settings settings = vim_world_settings(20, 6);
+        settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+        settings.wrap = BLK_WRAP_OFF;
+        TEST_CHECK(blk_view_settings_set(world.view, &settings) == BLK_OK);
+        TEST_CHECK(blk_view_widths_set(world.view, letters, '~' - '!' + 1) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, keys[index]) != BLK_NEEDS_WIDTHS);
+        const uint32_t missing = blk_view_widths_missing(world.view, NULL, 0);
+        if (missing > 0) (void)fprintf(stderr, "%s asks for %u\n", keys[index], missing);
+        TEST_CHECK(missing == 0);
+        vim_world_close(&world);
+    }
+}
+
 /// `3g$` with less than three rows fails, and leaves the cursor at the end of the last one.
 static void too_many_rows_go_to_the_last_one(void) {
     static const struct {
@@ -364,6 +403,7 @@ int main(void) {
         TEST_CASE(a_very_long_line_has_rows_too),
         TEST_CASE(a_row_of_a_very_long_line_is_found_from_its_end),
         TEST_CASE(too_many_rows_go_to_the_last_one),
-        TEST_CASE(letters_of_a_width_that_nobody_knows)};
+        TEST_CASE(letters_of_a_width_that_nobody_knows),
+        TEST_CASE(without_wrapping_no_key_reads_the_other_lines)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

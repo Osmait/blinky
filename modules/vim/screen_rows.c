@@ -61,7 +61,8 @@ bool bk_vim_screen_get(const bk_vim_window *window, bk_vim_screen *screen) {
         .first = screen_rows_line_first(window, hit.line),
         .lines = bk_vim_rows(window),
         .left = info.scroll_left,
-        .is_moved = box.top != info.scroll_top};
+        .is_moved = box.top != info.scroll_top,
+        .wraps = info.wrap_column > 0};
     BK_ASSERT(screen->top < screen->lines);
     BK_ASSERT(screen->first <= screen->top);
     return true;
@@ -96,10 +97,13 @@ static bool screen_rows_starts(const bk_vim_screen *screen, uint32_t line, uint3
     return is_known;
 }
 
+/// The row where a line ends. To find the box of its end the view counts all of its letters, so
+/// where nothing wraps it is the row where it starts.
 static bool screen_rows_ends(const bk_vim_screen *screen, uint32_t line, uint32_t *row) {
     blk_view_box box;
     BK_ASSERT(line < screen->lines);
     BK_ASSERT(screen->rows > 0);
+    if (!screen->wraps) return screen_rows_starts(screen, line, row);
     const uint32_t place = bk_vim_line_end(screen->window, line);
     const bool is_known = screen_rows_box(screen->window, line, place, &box);
     *row = is_known ? box.row : 0U;
@@ -136,6 +140,7 @@ uint32_t bk_vim_screen_rows_all(const bk_vim_screen *screen, uint32_t line) {
     BK_ASSERT(line < screen->lines);
     BK_ASSERT(screen->rows > 0);
     if (screen_rows_is_folded(screen, line)) return 0;
+    if (!screen->wraps) return 1U;
     uint32_t last = 0;
     uint32_t first = 0;
     if (!screen_rows_ends(screen, line, &last)) return 1U;
@@ -277,7 +282,9 @@ bk_vim_screen_end bk_vim_screen_bottom(const bk_vim_screen *screen) {
     uint32_t line = screen->top;
     BK_ASSERT(screen->top < screen->lines);
     while (line < screen->lines) {
-        const uint32_t rows = bk_vim_screen_rows_all(screen, line);
+        // The lines after the first one are not hidden, as `bk_vim_screen_next` found them.
+        const bool is_one = !screen->wraps && line > screen->top;
+        const uint32_t rows = is_one ? 1U : bk_vim_screen_rows_all(screen, line);
         if (used + rows > screen->rows) break;
         used += rows;
         line = bk_vim_screen_next(screen, line);
