@@ -6,6 +6,7 @@
 #include "test.h"
 #include "vim_world.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -1622,6 +1623,51 @@ static void the_dot_is_as_the_command_over_an_area_as_large(void) {
     }
 }
 
+/// The letters of a register, or its lines, take the place of an area of letters. What is before it
+/// and after it stays, wherever it ends. Only a block goes in more rows.
+static void a_put_over_letters_changes_nothing_around_them(void) {
+    static const char text[] = "ab cd\nefgh ij\n\nklm nopq\nr\nstuv wx";
+    static const char *const registers[] = {"X", "Xy z", "X\nyz", "X\nyz\n"};
+    static const char *const puts[] = {"p", "P", "gp", "2p"};
+    const uint32_t size = sizeof(text) - 1U;
+    for (uint32_t area = 0; area < size * size; area += 1) {
+        const uint32_t start = area / size;
+        const uint32_t end = area % size;
+        if (end < start || text[start] == '\n' || text[end] == '\n') continue;
+        const char *put = puts[area % 4U];
+        const char *letters = registers[area / 4U % 4U];
+        const bool are_lines = letters[strlen(letters) - 1U] == '\n';
+        char after[256];
+        char keys[64];
+        (void)snprintf(after, sizeof(after), "%.*s%s%s%s%s", (int)start, text,
+            are_lines ? "\n" : "", letters, put[0] == '2' ? letters : "", text + end + 1U);
+        (void)snprintf(
+            keys, sizeof(keys), "%ugov%ugo\"a%s", (uint32_t)start + 1U, (uint32_t)end + 1U, put);
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+        TEST_CHECK(blk_vim_register_set(world.vim, 'a', vim_piece(letters),
+                       are_lines ? BLK_VIM_LINES : BLK_VIM_CHARS) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+        vim_world_check(&world, after, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// Letters of one line go in each row of a block, and only once over letters and lines.
+static void a_put_over_an_area_goes_where_the_area_was(void) {
+    static const typed_case cases[] = {
+        {"aaa bbb\nccc ddd\neee fff", "yiwwvjp", "aaa aaadd\neee fff", 6},
+        {"aaa bbb\nccc ddd\neee fff", "y$wvjP", "aaa aaa bbbdd\neee fff", 10},
+        {"One two\nSix seven.\nEight.", "ylvjp", "Oix seven.\nEight.", 0},
+        {"aaa bbb\nccc ddd\neee fff\nggg hhh", "yiwwvjjp", "aaa aaaff\nggg hhh", 6},
+        {"aaa bbb\nccc ddd\neee fff\nggg hhh", "yiwjwvkp", "aaa aaadd\neee fff\nggg hhh", 6},
+        {"aaa bbb\nccc ddd\neee fff\nggg hhh", "yiww<C-v>jp",
+            "aaa aaabb\nccc aaadd\neee fff\nggg hhh", 6},
+        {"aaa bbb\nccc ddd\neee fff\nggg hhh", "yiwwVjp", "aaa\neee fff\nggg hhh", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1666,6 +1712,8 @@ int main(void) {
         TEST_CASE(a_motion_that_fails_measures_the_column_again),
         TEST_CASE(a_number_with_a_zero_before_is_decimal), TEST_CASE(a_condition_goes_by_lines),
         TEST_CASE(a_line_of_commands_keeps_the_place_where_it_was_typed),
-        TEST_CASE(the_dot_is_as_the_command_over_an_area_as_large)};
+        TEST_CASE(the_dot_is_as_the_command_over_an_area_as_large),
+        TEST_CASE(a_put_over_letters_changes_nothing_around_them),
+        TEST_CASE(a_put_over_an_area_goes_where_the_area_was)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

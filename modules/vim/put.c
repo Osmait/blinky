@@ -37,9 +37,8 @@ typedef struct put_work {
     bool goes_after;
     bool indents;
     bool splits;    // Lines go between the two parts of the line of the cursor.
-    bool is_area;   // It takes the place of a Visual area.
     bool is_inside; // Some letters inside of a line, and the cursor stays at the last one.
-    uint32_t last;  // The last row that the area had.
+    uint32_t last;  // The last row of the block that it takes the place of, or zero.
     bk_vim_place at;
     bk_vim_place start;
     bk_vim_place end;
@@ -258,11 +257,11 @@ static void put_letters(put_work *work) {
     if (work->goes_after) work->cursor = (bk_vim_place){.row = (uint32_t)last, .column = size};
 }
 
-/// Letters of one line. In the place of an area they go in each one of the rows that it had.
+/// Letters of one line. In the place of a block they go in each one of the rows that it had.
 static void put_in_line(put_work *work) {
     bk_vim_window *window = work->window;
     const uint32_t row = work->at.row;
-    const uint32_t rows_last = work->is_area && work->last > row ? work->last : row;
+    const uint32_t rows_last = work->last > row ? work->last : row;
     const uint32_t column = bk_vim_columns_at(window, work->at);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     BK_ASSERT(work->lines == 1);
@@ -611,8 +610,8 @@ static bool put_area(bk_vim_window *window, const bk_vim_region *region, bk_vim_
     own.is_before = !put_is_after(window, region, mode);
     own.as_lines = mode == BK_VIM_VISUAL_LINE;
     put_work work = put_open(window, text, &own);
-    work.is_area = true;
-    work.last = end.row > anchor_row ? end.row : anchor_row;
+    // Only a block still has its rows. The letters that were selected are one line now.
+    if (mode == BK_VIM_VISUAL_BLOCK) work.last = end.row > anchor_row ? end.row : anchor_row;
     if (text->kind == BK_VIM_LINES && mode == BK_VIM_VISUAL) {
         if (work.is_forward) work.at.column = bk_vim_letter_after(window, work.at);
         work.splits = true;
@@ -638,7 +637,8 @@ bool bk_vim_put_region(bk_vim_window *window, const bk_vim_region *region, bk_vi
     if (source == BK_VIM_SOURCE_WAITS) return true;
     // The delete goes first, and it can only wait before it.
     const bool is_line = text.kind == BK_VIM_CHARS && bk_vim_text_count(text.text, '\n') == 0;
-    const bool goes_down = is_line || text.kind == BK_VIM_BLOCK; // Something in each row.
+    // Something in each row.
+    const bool goes_down = text.kind == BK_VIM_BLOCK || (is_line && mode == BK_VIM_VISUAL_BLOCK);
     const uint64_t rows = goes_down ? region->end.row - region->start.row + 1U : 1U;
     const uint64_t bytes = (uint64_t)text.text.size + 1U;
     if (!bk_vim_room_ask(window, rows + 1U, bytes * rows * how->count)) return false;
