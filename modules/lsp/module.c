@@ -178,6 +178,7 @@ blk_result blk_lsp_start_server(blk_lsp *lsp, const blk_lsp_start *start) {
     if (!bk_lsp_is_text(own.name) || !bk_lsp_is_text(own.version)) return BLK_INVALID;
     if (!bk_lsp_is_text(own.folder) || !bk_lsp_is_text(own.folder_name)) return BLK_INVALID;
     if (!bk_lsp_is_text(own.options_json) || !bk_lsp_is_text(own.locale)) return BLK_INVALID;
+    if (!bk_lsp_is_text(own.experimental_json)) return BLK_INVALID;
     return bk_lsp_result(bk_lsp_client_start(&lsp->client, &own));
 }
 

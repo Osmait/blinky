@@ -100,6 +100,8 @@ static blk_lsp_event wait_event(double until) {
     }
 }
 
+static uint32_t statuses; // That rust-analyzer told, which only does it if the app says so.
+
 // Answers what a server may ask an app. Whether it is still working on something.
 static bool attend(const blk_lsp_event *event, uint32_t *working) {
     TEST_CHECK(event->kind != BLK_LSP_LOST && event->kind != BLK_LSP_SKIPPED);
@@ -112,6 +114,10 @@ static bool attend(const blk_lsp_event *event, uint32_t *working) {
         if (kind.text.text_bytes == 3 && *working > 0) *working -= 1;
         return true;
     }
+    static const char status[] = "experimental/serverStatus";
+    const bool is_status = event->message.text_bytes == strlen(status) &&
+                           memcmp(event->message.text, status, strlen(status)) == 0;
+    if (event->kind == BLK_LSP_TOLD && is_status) statuses += 1;
     if (event->kind != BLK_LSP_ASKED) return event->kind == BLK_LSP_TOLD;
     char answer[512] = "null";
     if (event->method == BLK_LSP_WORKSPACE_CONFIGURATION) {
@@ -340,7 +346,8 @@ static blk_document *begin(char *const *arguments, const char *text, uint32_t *n
         .process = getpid(),
         .name = piece("blinky"),
         .folder = piece(address),
-        .folder_name = piece("project")};
+        .folder_name = piece("project"),
+        .experimental_json = piece("{\"serverStatusNotification\":true}")};
     TEST_CHECK(blk_lsp_start_server(lsp, &start) == BLK_OK);
     const blk_document_options document_options = {.size = sizeof(document_options),
         .allocator = allocator,
@@ -428,6 +435,7 @@ int main(int count, char **arguments) {
     TEST_CHECK(ask_all(number, blk_document_text(document), name, after, false) == good);
     compare(before, after);
     if (strcmp(arguments[3], "c") == 0) header_ask(arguments);
+    TEST_CHECK(strcmp(arguments[3], "rust") != 0 || statuses > 0);
     const int32_t status = server_end();
     (void)printf("%u methods answered, and it ended with %d\n", good, status);
     blk_lsp_document_close(lsp, number);

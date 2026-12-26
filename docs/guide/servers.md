@@ -249,7 +249,8 @@ the server ended
   takes.
 - What a server has of its own goes by its name: `blk_lsp_ask_named` with `textDocument/switchSourceHeader` asks clangd for
   the header of a file. With `BLK_LSP_GIVES_NAMED` in the options, what the server asks with a name of its own comes too, and
-  the app answers all of it.
+  the app answers all of it. Many servers only tell their own things to an app that says that it knows them: that goes in
+  `experimental_json` of `blk_lsp_start`.
 - Errors come alone, as `BLK_LSP_TOLD` with `BLK_LSP_TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS`, and go to decorations
   ([Marks and decorations](marks.md)).
 - `examples/terminal.c` does all of this with a real server, and `examples/terminal_server.c` is its process and its pipes.

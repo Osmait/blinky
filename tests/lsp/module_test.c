@@ -53,7 +53,8 @@ static void a_whole_life(void) {
         .folder = piece("file:///home/a/b"),
         .folder_name = piece("b"),
         .options_json = piece("{\"x\":[1,2]}"),
-        .locale = piece("es")};
+        .locale = piece("es"),
+        .experimental_json = piece("{\"serverStatusNotification\":true}")};
     TEST_CHECK(blk_lsp_start_server(lsp, &start) == BLK_OK);
     TEST_CHECK(blk_lsp_start_server(lsp, &start) == BLK_INVALID);
     server_expect(&world, "initialize");
@@ -64,6 +65,8 @@ static void a_whole_life(void) {
         bk_json_is_text(&world.json, server_at(&world, "params.rootUri"), "file:///home/a/b"));
     TEST_CHECK(server_at(&world, "params.initializationOptions.x") != BK_JSON_NONE);
     TEST_CHECK(server_at(&world, "params.capabilities.textDocument.hover") != BK_JSON_NONE);
+    TEST_CHECK(server_at(&world, "params.capabilities.experimental.serverStatusNotification") !=
+               BK_JSON_NONE);
 
     say_answer((uint32_t)server_number(&world, "id"),
         "'result':{'capabilities':{'hoverProvider':true,'positionEncoding':'utf-8'},"
@@ -329,6 +332,38 @@ static void the_server_asks_with_a_name(void) {
     TEST_CHECK(server_event(&world).request == event.request);
     TEST_CHECK(blk_lsp_reply(world.lsp, event.request, 0, piece("1")) == BLK_NOTHING_TO_DO);
     server_close(&world);
+}
+
+// What a server tells with a name of its own always comes, and one that anybody may ignore only
+// comes to the app that asks for it.
+static void the_server_tells_with_a_name(void) {
+    static const struct {
+        const char *name;
+        bool is_optional;
+    } rows[] = {{"experimental/serverStatus", false}, {"$", false}, {"$x/y", false},
+        {"a$/b", false}, {"$/typescriptVersion", true}, {"$/", true}};
+    for (uint32_t flags = 0; flags <= BLK_LSP_GIVES_NAMED; flags += 1) {
+        world.flags = flags;
+        server_open(&world, 0, 0);
+        server_start(&world, "{}");
+        for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+            char body[128];
+            (void)snprintf(
+                body, sizeof(body), "{'method':'%s','params':{'health':'ok'}}", rows[index].name);
+            server_say(&world, body);
+            const blk_lsp_event event = server_event(&world);
+            if (rows[index].is_optional && flags == 0) {
+                TEST_CHECK(event.kind == BLK_LSP_MORE);
+                continue;
+            }
+            TEST_CHECK(event.kind == BLK_LSP_TOLD && event.method == BLK_LSP_NONE);
+            TEST_CHECK(piece_is(event.message, rows[index].name));
+            TEST_CHECK(blk_lsp_value_of(world.lsp, event.value, "health") != BLK_LSP_NONE);
+            TEST_CHECK(event.request == 0);
+        }
+        server_close(&world);
+    }
+    world.flags = 0;
 }
 
 // Some servers write the number of a request as a text.
@@ -779,6 +814,7 @@ int main(void) {
         TEST_CASE(the_server_tells),
         TEST_CASE(methods_with_a_name),
         TEST_CASE(the_server_asks_with_a_name),
+        TEST_CASE(the_server_tells_with_a_name),
         TEST_CASE(an_answer_may_have_its_number_as_a_text),
         TEST_CASE(registrations),
         TEST_CASE(too_long),

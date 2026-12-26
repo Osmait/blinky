@@ -1,6 +1,7 @@
 #include "lsp/capabilities.h"
 
 #include "base/assert.h"
+#include "blinky.h"
 #include "lsp/write.h"
 
 #include <stdbool.h>
@@ -284,7 +285,7 @@ static void say_decorations(bk_lsp_write *write) {
     BK_ASSERT(write->needs_comma);
 }
 
-void bk_lsp_capabilities_write(bk_lsp_write *write) {
+void bk_lsp_capabilities_write(bk_lsp_write *write, blk_piece experimental) {
     static const char *const linked[] = {
         "declaration", "definition", "implementation", "typeDefinition"};
     static const char *const alone[] = {"callHierarchy", "colorProvider", "documentHighlight",
@@ -311,6 +312,10 @@ void bk_lsp_capabilities_write(bk_lsp_write *write) {
     say_open(write, "notebookDocument");
     say_feature_alone(write, "synchronization");
     say_close(write);
+    if (experimental.text_bytes > 0) {
+        bk_lsp_write_key(write, "experimental");
+        bk_lsp_write_raw(write, experimental.text, experimental.text_bytes);
+    }
     bk_lsp_write_mark(write, '}');
     BK_ASSERT(write->needs_comma);
 }

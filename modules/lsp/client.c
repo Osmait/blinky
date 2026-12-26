@@ -319,7 +319,7 @@ bk_result bk_lsp_client_start(bk_lsp_client *self, const blk_lsp_start *start) {
     start_text(write, "locale", start->locale);
     start_folder(write, start);
     bk_lsp_write_key(write, "capabilities");
-    bk_lsp_capabilities_write(write);
+    bk_lsp_capabilities_write(write, start->experimental_json);
     if (start->options_json.text_bytes > 0) {
         bk_lsp_write_key(write, "initializationOptions");
         bk_lsp_write_raw(write, start->options_json.text, start->options_json.text_bytes);
@@ -607,9 +607,10 @@ static bool client_message(bk_lsp_client *self, blk_lsp_event *event) {
     event->kind = BLK_LSP_TOLD;
     BK_ASSERT(event->request == 0);
     if (method == BLK_LSP_CANCEL_REQUEST) return client_uncalled(self, event);
-    // Servers may send others that start so, and nobody has to understand them.
+    // Servers may send others that start so, and nobody has to understand them. The app that wants
+    // what is not of the protocol does.
     const bool is_optional = text.text_bytes > 1 && text.text[0] == '$' && text.text[1] == '/';
-    return method != BK_LSP_METHODS_COUNT || !is_optional;
+    return method != BK_LSP_METHODS_COUNT || !is_optional || self->gives_named;
 }
 
 // One that does not fit, or that nobody can read. What waits for it fails, on the side that it is.

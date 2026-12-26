@@ -49,7 +49,7 @@ typedef struct bk_lsp_limits {
     uint32_t out_bytes;
     uint32_t requests; // The same for both sides.
     uint32_t registrations;
-    bool gives_named; // What a server asks that is not of the protocol is for the app.
+    bool gives_named; // All that a server asks or tells and is not of the protocol is for the app.
 } bk_lsp_limits;
 
 typedef struct bk_lsp_client {

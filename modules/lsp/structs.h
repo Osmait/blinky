@@ -14,7 +14,7 @@
 
 BK_APP_STRUCT_GROWN(lsp_options, allocator, 56, reserved)
 BK_APP_STRUCT(lsp_event, message, 64)
-BK_APP_STRUCT(lsp_start, locale, 112)
+BK_APP_STRUCT_GROWN(lsp_start, locale, 112, experimental_json)
 BK_APP_STRUCT(lsp_notebook, type, 48)
 BK_APP_STRUCT(lsp_cells_change, reserved, 32)
 BK_APP_STRUCT(lsp_question, tag, 88)

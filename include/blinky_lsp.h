@@ -41,6 +41,10 @@ typedef struct blk_lsp_options {
 // `workspace/executeClientCommand` of the one of Java, comes as BLK_LSP_ASKED, with BLK_LSP_NONE in
 // `method` and its name in `message`. The app answers all of them, and the ones that it does not
 // know with BLK_LSP_CODE_NO_METHOD. Without this the client says so by itself, and nothing comes.
+//
+// What it tells with a name of its own always comes, as BLK_LSP_TOLD, but for the names that start
+// with `$/`, as `$/typescriptVersion`: the protocol lets a client ignore those, and they only come
+// with this.
 #define BLK_LSP_GIVES_NAMED 1U
 
 // **Allocates**, once.
@@ -100,8 +104,8 @@ typedef struct blk_lsp_event {
     uint32_t is_own_code; // 1 if `code` is of this client. A server may use the same numbers.
     // With BLK_LSP_FAILED, what the server says. With BLK_LSP_TOLD and BLK_LSP_ASKED, the name of
     // the method: a server may tell something of its own, which has BLK_LSP_NONE in `method`, and
-    // ask for it with BLK_LSP_GIVES_NAMED. The answer to `blk_lsp_ask_named` has BLK_LSP_NONE too,
-    // and the app knows it by its `tag`.
+    // ask for it with BLK_LSP_GIVES_NAMED, which says which ones are left out without it. The
+    // answer to `blk_lsp_ask_named` has BLK_LSP_NONE too, and the app knows it by its `tag`.
     blk_piece message;
 } blk_lsp_event;
 
@@ -131,6 +135,10 @@ typedef struct blk_lsp_start {
     blk_piece folder_name;  // That a person reads.
     blk_piece options_json; // `initializationOptions`, which each server says. It may be empty.
     blk_piece locale;       // As `en`. It may be empty.
+    // `capabilities.experimental`: which messages of its own the app knows, as
+    // `{"serverStatusNotification":true}` for rust-analyzer. Many servers only send them so. It may
+    // be empty.
+    blk_piece experimental_json;
 } blk_lsp_start;
 
 // Nothing else is asked until BLK_LSP_READY. A client starts once: another one is for the same

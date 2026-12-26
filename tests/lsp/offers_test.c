@@ -335,7 +335,7 @@ static void what_the_client_can_do(void) {
     static bk_json_node list_nodes[NODES_MAX];
     bk_lsp_write write = bk_lsp_write_create(out, sizeof(out));
     bk_lsp_write_begin(&write);
-    bk_lsp_capabilities_write(&write);
+    bk_lsp_capabilities_write(&write, (blk_piece){.text = NULL});
     TEST_CHECK(bk_lsp_write_end(&write));
     uint32_t bytes = 0;
     const char *message = (const char *)bk_lsp_write_pending(&write, &bytes);
