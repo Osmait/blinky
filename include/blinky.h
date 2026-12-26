@@ -1732,7 +1732,7 @@ typedef struct blk_view_settings {
     uint32_t size;       // sizeof(blk_view_settings)
     uint32_t flags;      // BLK_VIEW_...
     uint32_t width;      // Pixels of the text: `contentWidth`. All of the pixels, up to 65,535.
-    uint32_t height;     // Of the screen.
+    uint32_t height;     // Of the screen. Zero until the app knows it.
     uint32_t row_height; // `lineHeight`. Not zero.
     uint32_t units;      // In a pixel, up to 1,024.
     uint32_t narrow;     // Units of a letter of ASCII, the width of a column. Not zero.

@@ -283,7 +283,8 @@ void bk_edit_boxes_text(bk_edit_boxes *self, bk_edit_measure *measure, const bk_
 
 static bool screen_has(const bk_edit_screen *screen, uint64_t top, uint64_t bottom) {
     BK_ASSERT(top <= bottom);
-    BK_ASSERT(screen->height > 0);
+    BK_ASSERT(screen->width <= screen->width_all);
+    if (screen->height == 0) return false;
     return bottom > screen->top && top < screen->top + screen->height;
 }
 
@@ -305,7 +306,7 @@ bool bk_edit_screen_has_row(const bk_edit_screen *screen, uint64_t top, uint32_t
 static void frame_add(bk_edit_boxes *self, const bk_edit_screen *screen, bk_edit_box_kind kind,
     const bk_edit_stretch *frame) {
     BK_ASSERT(frame->left <= frame->right);
-    BK_ASSERT(screen->height > 0);
+    BK_ASSERT(kind <= BK_EDIT_BOX_ARROW);
     if (frame->height == 0 || frame->left == frame->right) return;
     if (!screen_has(screen, frame->top, frame->top + frame->height)) return;
     const bk_edit_box box = {.top = frame->top,
@@ -602,7 +603,7 @@ static bk_edit_screen axis_open(bk_edit_measure *measure, const bk_edit_boxes_qu
     const bk_edit_lines *lines = question->edit->lines;
     bk_edit_screen screen = *question->screen;
     BK_ASSERT(measure->axis == 0);
-    BK_ASSERT(screen.height > 0);
+    BK_ASSERT(screen.width <= screen.width_all);
     if (measure->order == NULL || !edit_is_from_right(measure, question)) return screen;
     const uint32_t old = bk_edit_measure_widest(
         measure, lines->first, lines->first + lines->old_count);

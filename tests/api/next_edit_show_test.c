@@ -537,6 +537,122 @@ static void more_rows_than_the_screen(void) {
     show_close(&self);
 }
 
+// The least that a view accepts (#566).
+static void a_view_without_height(void) {
+    static show_world self;
+    show_open(&self, "one two\nthree\nfour", 40);
+    blk_view_settings settings = self.world.settings;
+    settings.height = 0;
+    TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+    ask_for(&self, 4, 7, "ten", BLK_OFFER_ASKED);
+    const blk_next_edit_shown shown = show(&self, 0);
+    TEST_CHECK(shown.way == BLK_WAY_WORDS && shown.side != BLK_SIDE_SEEN);
+    TEST_CHECK(shown.boxes_count == 0);
+    settings.height = 50;
+    settings.units = 1024;
+    settings.narrow = 1;
+    TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+    offer(&self, 2, 4, 7, "");
+    TEST_CHECK(show(&self, 0).way == BLK_WAY_DELETION);
+    show_close(&self);
+}
+
+static const uint32_t few[] = {0, 1, 2, 7, 10, 12, 25, 50, 100, 300};
+
+static uint32_t one_of_few(test_random *random) {
+    return few[test_random_next(random) % (sizeof(few) / sizeof(few[0]))];
+}
+
+// Any settings that a view accepts, a zone, and any edit anywhere.
+static void any_view(show_world *self, test_random *random) {
+    show_open(self, "one two\n  three four\n\tfive count\n\nseven\n    eight\nnine\n}\nten", 60);
+    blk_view_settings settings = self->world.settings;
+    settings.width = one_of_few(random);
+    settings.height = one_of_few(random);
+    settings.row_height = 1U + (test_random_next(random) % 20U);
+    settings.units = 1U + one_of_few(random);
+    settings.narrow = 1U + one_of_few(random);
+    settings.wide = settings.narrow * 2U;
+    settings.control = 1U + one_of_few(random);
+    settings.space_top = one_of_few(random);
+    settings.space_bottom = one_of_few(random);
+    settings.bar_width = one_of_few(random);
+    settings.wrap = test_random_next(random) % 2U;
+    TEST_CHECK(blk_view_settings_set(self->world.view, &settings) == BLK_OK);
+    self->world.settings = settings;
+    const uint32_t bytes = 59;
+    if (test_random_next(random) % 2U == 0) {
+        const blk_zone zone = {.size = sizeof(zone),
+            .place = test_random_next(random) % bytes,
+            .height = 1U + one_of_few(random)};
+        blk_mark added = {0};
+        TEST_CHECK(blk_view_zone_add(self->world.view, &zone, &added) == BLK_OK);
+    }
+    view_world_cursor(&self->world, test_random_next(random) % bytes);
+}
+
+// False if it would change nothing.
+static bool any_edit(show_world *self, test_random *random) {
+    static const char *const texts[] = {"", "x", "counter", "one\n  two", "\n", "a b c", "\tq"};
+    static const uint32_t flags[] = {0, BLK_OFFER_ASKED, BLK_OFFER_ASKED | BLK_OFFER_RENAME,
+        BLK_OFFER_RENAME, BLK_OFFER_ASKED | BLK_OFFER_PLACE};
+    const uint64_t start = test_random_next(random) % 59U;
+    const uint64_t size = test_random_next(random) % 8U;
+    const uint64_t end = start + size < 59U ? start + size : 59U;
+    // Around the edit, or anywhere.
+    TEST_CHECK(blk_view_reveal(self->world.view, start, end, BLK_REVEAL_CENTER, 0) == BLK_OK);
+    const blk_view_info info = view_world_info(&self->world);
+    const uint32_t moved = test_random_next(random);
+    const uint64_t top = moved % 2U == 0 ? info.scroll_top + (moved % 40U)
+                                         : moved % (info.height + 1U);
+    TEST_CHECK(blk_view_scroll_set(self->world.view, top, 0) == BLK_OK);
+    const blk_offer one = {.size = sizeof(one),
+        .flags = flags[test_random_next(random) % 5U],
+        .edit = {.start = start, .end = end, .id = 1U + (test_random_next(random) % 1000U)}};
+    blk_offer own = one;
+    const char *text = texts[test_random_next(random) % 7U];
+    own.edit.text = (blk_piece){(const uint8_t *)text, strlen(text)};
+    if ((own.flags & BLK_OFFER_PLACE) != 0) own.edit.text.text_bytes = 0;
+    if ((own.flags & BLK_OFFER_PLACE) != 0) own.edit.end = start;
+    return blk_next_edit_offer(self->next_edit, &own) == BLK_OK;
+}
+
+// What is told as seen is on the screen, and so is each new word. Tab does not write from far what
+// is not.
+static void any_view_by_chance(void) {
+    test_random random = {.state = 534};
+    static show_world self;
+    uint32_t seen = 0;
+    for (uint32_t round = 0; round < 500; round += 1) {
+        any_view(&self, &random);
+        for (uint32_t turn = 0; turn < 12; turn += 1) {
+            if (!any_edit(&self, &random)) continue;
+            blk_next_edit_shown shown = {.size = sizeof(shown)};
+            const uint32_t flags = test_random_next(&random) % 32U;
+            TEST_CHECK(blk_next_edit_show(self.next_edit, flags, &shown) == BLK_OK);
+            const uint32_t key = blk_next_edit_key(self.next_edit);
+            if (self.world.settings.height == 0) TEST_CHECK(shown.side != BLK_SIDE_SEEN);
+            blk_selection cursor = {.anchor = 0};
+            TEST_CHECK(blk_editor_selections(self.world.editor, &cursor, 1) == 1);
+            const blk_text *text = blk_document_text(self.world.document);
+            blk_position place = {.line = 0};
+            TEST_CHECK(
+                blk_text_position_of(text, cursor.cursor, BLK_ENCODING_UTF8, &place) == BLK_OK);
+            const uint32_t line = (uint32_t)place.line;
+            const bool is_far = line + 1U < shown.line || line > shown.line + 3U;
+            if (is_far && key == BLK_KEY_ACCEPT) TEST_CHECK(shown.side == BLK_SIDE_SEEN);
+            if (shown.side != BLK_SIDE_SEEN || shown.way != BLK_WAY_WORDS) continue;
+            // The letters that change may be in the second row of their word, and the first one
+            // out.
+            if (self.world.settings.height < 2U * self.world.settings.row_height) continue;
+            TEST_CHECK(any_is_seen(&self, &shown, BLK_BOX_ARROW));
+            seen += 1U;
+        }
+        show_close(&self);
+    }
+    TEST_CHECK(seen > 100);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_room),
@@ -553,6 +669,8 @@ int main(void) {
         TEST_CASE(beside_a_high_zone),
         TEST_CASE(a_word_in_the_last_row),
         TEST_CASE(more_rows_than_the_screen),
+        TEST_CASE(a_view_without_height),
+        TEST_CASE(any_view_by_chance),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

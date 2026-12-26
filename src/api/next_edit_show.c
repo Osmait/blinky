@@ -332,9 +332,10 @@ static void showing_open(next_showing *self) {
         .cursor = {(uint32_t)cursor},
         .shift = shift_of(self->flags),
         .is_rename = offer_is_rename(owner, &self->reader)};
+    const uint32_t narrow = bk_pixels_of(view->settings.narrow, view->settings.units);
     self->question = (bk_edit_boxes_question){.edit = &self->edit,
         .screen = &self->screen,
-        .narrow = bk_pixels_of(view->settings.narrow, view->settings.units),
+        .narrow = narrow > 0 ? narrow : 1U,
         .tab = editor->settings.tab_size,
         .colours = &self->show->colours};
 }
