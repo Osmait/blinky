@@ -275,7 +275,8 @@ pub const Vim = struct {
         vim.copied_kind = kind;
     }
 
-    /// The clipboard, for the request that waits. Null if there was no text.
+    /// The clipboard, for the request that waits, if one does. Null if there was no text, or nobody
+    /// wants it any more.
     pub fn give_pasted(vim: *Vim, text: ?[]const u8, now_ms: u64) void {
         const request = vim.paste;
         vim.paste = 0;

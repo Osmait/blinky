@@ -44,6 +44,8 @@ pub const Stage = struct {
     page: gpuzi.Entity(page_zig.Page),
     app: gpuzi.testing.HeadlessApp,
     time_ns: u64,
+    /// The program that has the clipboard does not answer.
+    is_clipboard_slow: bool = false,
 
     fn open(stage: *Stage, path: []const u8, text: []const u8) !void {
         return stage.open_in(path, text, .{ .width = 900, .height = 600 });
@@ -52,6 +54,7 @@ pub const Stage = struct {
     fn open_in(stage: *Stage, path: []const u8, text: []const u8, size: anytype) !void {
         const gpa = std.testing.allocator;
         stage.time_ns = 1;
+        stage.is_clipboard_slow = false;
         stage.files = try .init(gpa, std.testing.io, path);
         stage.files.has_servers = false;
         try stage.files.add(path, text);
@@ -89,7 +92,17 @@ pub const Stage = struct {
                 count_of += 1;
             }
         }
-        try stage.app.run(stage.ui.view(), moments[0..count_of]);
+        var view = stage.ui.view();
+        if (stage.is_clipboard_slow) view.clipboard = null;
+        try stage.app.run(view, moments[0..count_of]);
+    }
+
+    /// It answers now.
+    fn give_clipboard(stage: *Stage, text: []const u8) !void {
+        stage.is_clipboard_slow = false;
+        const view = stage.ui.view();
+        _ = view.clipboard.?(view.context, .{ .from = .clipboard, .result = .{ .text = text } });
+        try stage.run(&.{});
     }
 
     fn count(stage: *const Stage, kind: gpuzi.testing.PrimitiveKind) u32 {
@@ -1399,6 +1412,46 @@ test "a new line of Vim has the indentation of the language and of the file" {
     try own.stage.press("escape");
     try type_keys(&own.stage, ">>");
     try expect_text(model, "def one():\n  a\n  b\n  if a:\n      b\n");
+}
+
+test "a clipboard that is slow writes in no other file" {
+    for ([_]bool{ true, false }) |has_vim| {
+        var own: Project = undefined;
+        try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.txt", "two\n" } });
+        defer own.close();
+        const stage = &own.stage;
+        var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+        try stage.files.open(try std.fmt.bufPrint(&room, "{s}/two.txt", .{own.at}));
+        stage.files.step(false);
+        const first = &stage.files.list.items[0].model;
+        const second = &stage.files.list.items[1].model;
+        if (has_vim) try own.start_vim();
+        // To a file that Vim did not see yet, and back.
+        for ([_]*model_zig.Model{ second, first }) |after| {
+            stage.is_clipboard_slow = true;
+            if (has_vim) try type_keys(stage, "\"+p") else try stage.press("ctrl+v");
+            try stage.press("ctrl+tab");
+            try std.testing.expectEqual(after, &stage.files.current().model);
+            try stage.give_clipboard("late");
+            try expect_text(first, "one\n");
+            try expect_text(second, "two\n");
+        }
+        // In the file that asked, it is as always. With more files or with the usual keys again
+        // nobody waits either.
+        stage.is_clipboard_slow = true;
+        if (has_vim) try type_keys(stage, "\"+P") else try stage.press("ctrl+v");
+        try stage.give_clipboard("late ");
+        try expect_text(first, "late one\n");
+        if (!has_vim) continue;
+        stage.is_clipboard_slow = true;
+        try type_keys(stage, "\"+p");
+        try stage.press("ctrl+shift+p");
+        try stage.write("vim");
+        try stage.press("enter");
+        try std.testing.expect(stage.files.vim == null);
+        try stage.give_clipboard("late");
+        try expect_text(first, "late one\n");
+    }
 }
 
 test "Vim goes with the clipboard, the folds, the files and the find of the window" {

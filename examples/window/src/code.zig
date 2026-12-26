@@ -83,6 +83,8 @@ pub const Code = struct {
         hover_row: ?u32 = null,
         hover_x: u32 = 0,
         hover_turn: u32 = 0,
+        /// The `number` of the file that asked for the clipboard.
+        paste_number: u32 = 0,
         /// The box with a list is over the text, and what comes from the mouse would be over it.
         is_covered: bool = false,
     };
@@ -412,7 +414,10 @@ pub const Code = struct {
                 context.copy(text);
                 if (action == .cut) code.do(context, c.BLK_DO_CUT, .{});
             },
-            .paste => context.ask_paste(context.on(.pasted)),
+            .paste => {
+                code.state.paste_number = code.data.model.number;
+                context.ask_paste(context.on(.pasted));
+            },
             .escape => code.escape(context),
             .propose => {
                 code.data.model.help.invoke(code.data.model);
@@ -450,7 +455,8 @@ pub const Code = struct {
     }
 
     pub fn pasted(code: *Code, context: *Context, answer: gpuzi.PasteAnswer) void {
-        if (answer != .pasted) return;
+        // The other program may take some seconds, and the person may be in another file.
+        if (answer != .pasted or code.state.paste_number != code.data.model.number) return;
         _ = code.data.model.paste(context.told());
         code.data.model.find.follow(true);
         code.changed(context);

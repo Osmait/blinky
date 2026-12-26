@@ -412,6 +412,8 @@ pub const Page = struct {
             if (page.data.quick.is_waiting) page.data.files.work.cancel();
             page.data.quick.close();
         }
+        // Nothing else of Vim goes on while a text is on its way, and it was for the file of before.
+        if (page.data.files.vim) |*vim| vim.give_pasted(null, now_ms(context));
         const model = page.model_of();
         {
             var code = context.lease(page.state.code) orelse return;
