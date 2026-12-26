@@ -26,6 +26,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   version, a command, a flag or a value that is not here, a `reserved` that is not zero, and a grammar for another version. An
   app that tries something and goes on without it if it is not there compares with `BLK_UNSUPPORTED`. `BLK_INVALID` is only a
   mistake of the app now.
+- `BLK_DO_ADD_PREVIOUS_MATCH` and `BLK_DO_MOVE_PREVIOUS_MATCH` with only whole words do not take the start of a word that the
+  selection cuts.
 - The commands of the occurrences search what find has now, when it has the focus. After a first one they went on with the text
   that it had before, and what was typed went over other words.
 - Adding and moving to a match answer `BLK_UNSUPPORTED` when find has the focus and a regular expression as `x.y`, as selecting

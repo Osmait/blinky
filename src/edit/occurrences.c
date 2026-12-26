@@ -318,11 +318,10 @@ static occurrences_search occurrences_search_of(const occurrences_text *text) {
     return search;
 }
 
-// Where a search looks. `is_apart`: a word also ends at both ends.
+// Where a search looks. A word does not end at its ends, if it goes on in the text.
 typedef struct occurrences_span {
     bk_byte start;
     bk_byte end;
-    bool is_apart;
 } occurrences_span;
 
 // The first match in `span`, or the last one with `is_last`.
@@ -333,7 +332,7 @@ static bool occurrences_find(
     BK_ASSERT(start.at <= end.at);
     BK_ASSERT(found != NULL);
     bk_search opened = search->prepared;
-    bk_search_range_set(&opened, start, end, span.is_apart);
+    bk_search_range_set(&opened, start, end, false);
     bool has = false;
     // Each call that finds or goes on looks at one place at least.
     const uint64_t calls = (uint64_t)(end.at - start.at) + 2U;
@@ -380,9 +379,9 @@ static bool occurrences_next(
     const bk_byte start = {occurrences_byte(text, from)};
     const bk_byte end = occurrences_text_end(text);
     BK_ASSERT(start.at <= end.at);
-    if (occurrences_find(search, (occurrences_span){start, end, false}, false, found)) return true;
+    if (occurrences_find(search, (occurrences_span){start, end}, false, found)) return true;
     const bk_byte last = search->is_lines ? end : occurrences_line_end(text, from.line);
-    return occurrences_find(search, (occurrences_span){(bk_byte){0}, last, false}, false, found);
+    return occurrences_find(search, (occurrences_span){(bk_byte){0}, last}, false, found);
 }
 
 // The last match of some lines, up to `end`. No match has a line break here, so the ones of several
@@ -413,13 +412,14 @@ static bool occurrences_previous(const occurrences_text *text, const occurrences
     const bk_byte end = {occurrences_byte(text, before)};
     BK_ASSERT(end.at <= occurrences_text_end(text).at);
     if (search->is_lines) {
-        if (occurrences_find(search, (occurrences_span){(bk_byte){0}, end, true}, true, found))
+        if (occurrences_find(search, (occurrences_span){(bk_byte){0}, end}, true, found))
             return true;
         const bk_byte all = occurrences_text_end(text);
-        return occurrences_find(search, (occurrences_span){(bk_byte){0}, all, false}, true, found);
+        return occurrences_find(search, (occurrences_span){(bk_byte){0}, all}, true, found);
     }
+    // Monaco cuts the line there, and a part of a word is a word then.
     const bk_byte start = occurrences_line_start(text, before.line);
-    if (occurrences_find(search, (occurrences_span){start, end, true}, true, found)) return true;
+    if (occurrences_find(search, (occurrences_span){start, end}, true, found)) return true;
     if (occurrences_find_up(text, search, 0, before.line.at, found)) return true;
     return occurrences_find_up(text, search, before.line.at, bk_line_count(&text->reader), found);
 }

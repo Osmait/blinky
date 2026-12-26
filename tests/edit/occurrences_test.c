@@ -149,6 +149,31 @@ static void primary_is(const world *self, uint32_t start, uint32_t end) {
     TEST_CHECK(primary.anchor.column == start && primary.place.column == end);
 }
 
+// A selection does not end the word that it cuts, for the match before it nor for the next one. The
+// box of find had the same mistake (#464).
+static void a_word_does_not_end_at_the_selection(void) {
+    for (uint32_t kind = 0; kind < 2; kind += 1) {
+        world self;
+        world_open(&self, kind == 0 ? "barbar bar" : "bar\nbar\nbarbar\nbar", FIND_MAX);
+        self.editor.settings.match_mode = BK_MATCH_FIND;
+        const bk_find_change change = {.fields = BK_FIND_WHOLE_WORD, .is_whole_word = true};
+        TEST_CHECK(bk_editor_find(&self.editor, &change) == BK_OK);
+        const uint32_t line = kind == 0 ? 0U : 2U;
+        const bk_do_kind kinds[] = {BK_DO_MOVE_PREVIOUS_MATCH, BK_DO_MOVE_NEXT_MATCH};
+        for (uint32_t index = 0; index < 2; index += 1) {
+            const uint32_t start = index == 0 ? 3U : 0U;
+            const bk_selection part = {.anchor = {{line}, start}, .place = {{line}, start + 3U}};
+            world_select(&self, part);
+            TEST_CHECK(world_do(&self, kinds[index]).result == BK_OK);
+            const bk_selection found = bk_cursor_selection(&self.editor.cursors.cursors[0]);
+            const uint32_t expected = kind == 0 ? 0U : (index == 0 ? 1U : 3U);
+            TEST_CHECK(found.anchor.line.at == expected);
+            TEST_CHECK(found.anchor.column == (kind == 0 ? 7U : 0U));
+        }
+        world_close(&self);
+    }
+}
+
 // What is written in find while it has the focus is what the next command searches (#470).
 static void another_text_of_find_is_another_session(void) {
     world self;
@@ -370,6 +395,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(long_texts_are_a_limit),
         TEST_CASE(the_regex_of_find_is_unsupported),
+        TEST_CASE(a_word_does_not_end_at_the_selection),
         TEST_CASE(another_text_of_find_is_another_session),
         TEST_CASE(an_edit_ends_the_session),
         TEST_CASE(a_word_is_a_usual_selection_after),
