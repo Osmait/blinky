@@ -120,6 +120,72 @@ static void the_word_and_going_to_another(void) {
     marked_close(&self);
 }
 
+// Goes four times from a place, and answers where the cursor was each time.
+static void goes_by(uint64_t from, uint32_t is_back, const blk_echo *given, uint32_t count,
+    const uint64_t *expected) {
+    static marked self;
+    marked_open(&self, "abcdef", 1);
+    TEST_CHECK(blk_echoes_give(self.echoes, given, count) == BLK_OK);
+    view_world_cursor(&self.world, from);
+    for (uint32_t step = 0; step < 4; step += 1) {
+        TEST_CHECK(blk_echoes_go(self.echoes, is_back) == BLK_OK);
+        blk_selection one;
+        TEST_CHECK(blk_editor_selections(self.world.editor, &one, 1) == 1);
+        TEST_CHECK(one.cursor == expected[step]);
+    }
+    marked_close(&self);
+}
+
+static void going_through_the_ones_that_touch(void) {
+    const blk_echo next_to[] = {{.range = {0, 1}}, {.range = {1, 2}}, {.range = {2, 3}}};
+    goes_by(0, 0, next_to, 3, (const uint64_t[]){1, 2, 0, 1});
+    goes_by(1, 1, next_to, 3, (const uint64_t[]){0, 2, 1, 0});
+    // One over the start of the next ones.
+    const blk_echo over[] = {{.range = {0, 2}}, {.range = {1, 3}}, {.range = {2, 6}}};
+    goes_by(0, 0, over, 3, (const uint64_t[]){1, 2, 0, 1});
+    goes_by(2, 1, over, 3, (const uint64_t[]){1, 0, 2, 1});
+    // From the inside or the end of one, that one is where the cursor is.
+    goes_by(3, 0, next_to, 3, (const uint64_t[]){0, 1, 2, 0});
+    goes_by(3, 1, next_to, 3, (const uint64_t[]){1, 0, 2, 1});
+}
+
+// Any marks, one over another or with the same start: each step goes to the next place where one
+// starts, or the one before, and nobody stays out.
+static void going_through_any_marks(void) {
+    static marked self;
+    marked_open(&self, "abcdefghij", 1);
+    test_random random = {.state = 489};
+    for (uint32_t round = 0; round < 300; round += 1) {
+        blk_echo given[6];
+        const uint32_t count = 1U + test_random_next(&random) % 6U;
+        blk_range last = {.start = 0, .end = 0};
+        uint32_t starts = 0; // A bit for each place where one starts.
+        for (uint32_t index = 0; index < count; index += 1) {
+            last.start += test_random_next(&random) % 3U;
+            if (last.start > 10) last.start = 10;
+            if (last.end < last.start) last.end = last.start;
+            last.end += test_random_next(&random) % 3U;
+            if (last.end > 10) last.end = 10;
+            given[index] = (blk_echo){.range = last};
+            starts |= 1U << (uint32_t)last.start;
+        }
+        TEST_CHECK(blk_echoes_give(self.echoes, given, count) == BLK_OK);
+        const uint32_t is_back = round % 2U;
+        view_world_cursor(&self.world, last.start);
+        uint32_t place = (uint32_t)last.start;
+        for (uint32_t step = 0; step < 8; step += 1) {
+            do {
+                place = (place + (is_back != 0 ? 10U : 1U)) % 11U;
+            } while (((starts >> place) & 1U) == 0);
+            TEST_CHECK(blk_echoes_go(self.echoes, is_back) == BLK_OK);
+            blk_selection one;
+            TEST_CHECK(blk_editor_selections(self.world.editor, &one, 1) == 1);
+            TEST_CHECK(one.cursor == place);
+        }
+    }
+    marked_close(&self);
+}
+
 static void the_ones_of_a_server_have_kinds(void) {
     static marked self;
     marked_open(&self, "a = \xC3\xB1 + a", 1);
@@ -242,6 +308,8 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_view_paints_what_is_equal_to_the_selection),
         TEST_CASE(the_word_and_going_to_another),
+        TEST_CASE(going_through_the_ones_that_touch),
+        TEST_CASE(going_through_any_marks),
         TEST_CASE(the_ones_of_a_server_have_kinds),
         TEST_CASE(what_is_asked_is_checked),
         TEST_CASE(the_separators_are_the_ones_of_now),

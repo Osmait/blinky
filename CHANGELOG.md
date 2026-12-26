@@ -1009,6 +1009,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   in part, only the part counts. A paste that waited for its colours and was cancelled asks for no formatter either.
 - **Fixed**: with ranges that change together (`blk_editor_link`), the request to format what was pasted in one of them had
   the place of before the others changed: an empty one, or one too long.
+- **Fixed**: `blk_echoes_go` stayed in the same mark when it touched the one before, and the ones after it were never reached.
 
 ## 0.8: language servers
 

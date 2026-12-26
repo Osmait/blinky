@@ -337,6 +337,22 @@ bool bk_echoes_walk_next(bk_echoes_walk *walk, bk_echo *echo) {
     return false;
 }
 
+// The one where the cursor is, or `BK_MATCHES_NONE`: one that starts there before another that ends
+// there or is over it. Monaco takes the first one that touches it, and then the next one of that is
+// the same again and again. With the same start, the last one in the direction of the way.
+static uint32_t echoes_current(const bk_echoes *self, uint32_t byte, bool is_back) {
+    const bk_match place = {.start = {byte}, .end = {byte}};
+    const uint32_t count = bk_matches_count(&self->matches);
+    const uint32_t first = bk_matches_rank(&self->matches, &place);
+    BK_ASSERT(count > 0);
+    BK_ASSERT(first <= count);
+    const bool is_start = first < count && bk_matches_at(&self->matches, first).start.at == byte;
+    if (!is_start) return bk_matches_touching(&self->matches, &place);
+    if (is_back) return first;
+    const bk_match_place past = {.byte = byte, .is_past = true};
+    return (bk_matches_after(&self->matches, past) + count - 1U) % count;
+}
+
 bk_result bk_echoes_go(bk_echoes *self, bool is_back, bk_reveal *reveal) {
     bk_editor *editor = self->editor;
     BK_ASSERT(editor != NULL);
@@ -346,8 +362,7 @@ bk_result bk_echoes_go(bk_echoes *self, bool is_back, bk_reveal *reveal) {
     bk_editor_follow(editor);
     const bk_reader reader = bk_document_reader(editor->document);
     const uint32_t byte = (uint32_t)bk_spot_byte(&reader, editor->cursors.cursors[0].place);
-    const bk_match place = {.start = {byte}, .end = {byte}};
-    const uint32_t at = bk_matches_touching(&self->matches, &place);
+    const uint32_t at = echoes_current(self, byte, is_back);
     uint32_t next = 0;
     if (is_back) {
         // As in Monaco, from outside of all of them it goes to the one before the last.
