@@ -206,7 +206,8 @@ static void registers_to_end(bk_vim_registers *registers, uint32_t place) {
     BK_ASSERT(registers->all[place].first >= first || size == 0);
 }
 
-/// Lines and letters together are lines. The register is after all the others.
+/// Lines and letters together are lines. What is added to a block goes in rows after its own, and
+/// letters stay letters when a block is added to them. The register is after all the others.
 static void registers_append(
     bk_vim_registers *registers, uint32_t place, const bk_vim_register_text *text) {
     bk_vim_register *own = &registers->all[place];
@@ -217,7 +218,8 @@ static void registers_append(
     uint8_t *to = registers->bytes + own->first;
     uint32_t size = own->size;
     BK_ASSERT(registers->room - registers->used >= text->text.size + BREAKS_ADDED);
-    if (is_lines && size > 0 && to[size - 1U] != '\n') {
+    const bool is_row = own->kind == BK_VIM_BLOCK && !is_lines && size > 0;
+    if (is_row || (is_lines && size > 0 && to[size - 1U] != '\n')) {
         to[size] = '\n';
         size += 1;
     }
@@ -229,10 +231,10 @@ static void registers_append(
     }
     if (is_lines) {
         own->kind = BK_VIM_LINES;
-    } else if (text->kind == BK_VIM_BLOCK) {
-        own->kind = BK_VIM_BLOCK;
+    } else if (own->size == 0) {
+        own->kind = text->kind;
     }
-    if (text->width > own->width) own->width = text->width;
+    if (own->kind == BK_VIM_BLOCK && text->width > own->width) own->width = text->width;
     if (is_unknown) own->width = 0;
     own->size = size;
     registers->used = own->first + size;

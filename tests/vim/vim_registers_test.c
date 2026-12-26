@@ -57,12 +57,14 @@ static void model_put(model *self, uint32_t name, const bk_vim_register_text *te
     uint8_t bytes[ROOM + TEXT_MAX + 4U];
     uint32_t size = own->size;
     memcpy(bytes, own->bytes, size);
+    const bool is_row = adds && !is_lines && own->kind == BK_VIM_BLOCK && size > 0;
+    if (is_row) bytes[size++] = '\n';
     if (adds && is_lines && size > 0 && bytes[size - 1U] != '\n') bytes[size++] = '\n';
     if (text->text.size > 0) memcpy(bytes + size, text->text.bytes, text->text.size);
     size += text->text.size;
     if (adds && is_lines && (size == 0 || bytes[size - 1U] != '\n')) bytes[size++] = '\n';
     if (adds && is_lines) own->kind = BK_VIM_LINES;
-    if (adds && !is_lines && text->kind == BK_VIM_BLOCK) own->kind = BK_VIM_BLOCK;
+    if (adds && !is_lines && own->size == 0) own->kind = text->kind;
     own->size = size;
     memcpy(own->bytes, bytes, size < sizeof(own->bytes) ? size : sizeof(own->bytes));
 }
@@ -281,6 +283,76 @@ static void a_delete_goes_to_the_clipboard(void) {
     }
 }
 
+/// What a row of a block, a line whose indentation nobody typed, and nothing at all leave in a
+/// register. As Neovim 0.13 and 0.9.5.
+static void blocks_and_nothing_are_kept_as_in_vim(void) {
+    static const struct {
+        const char *text;
+        const char *keys;
+        const char *after;
+        uint64_t cursor;
+    } cases[] = {
+        {"abcd\nefgh", "<C-v>j\"ayl<C-v>j\"Ay$\"ap", "abcda\nefghe\n    b\n    f", 4},
+        {"abcd\nefgh", "<C-v>j\"ayl\"Ayl$\"ap", "abcda\nefghe\n    b", 4},
+        {"abcd\nefgh", "\"ayl<C-v>j\"Ay$\"ap", "abcdaa\ne\nefgh", 4},
+        {"abcd\nefgh", "<C-v>j\"ayl\"Ayy\"ap", "abcd\na\ne\nabcd\nefgh", 5},
+        {"  one\nx", ":set ai<CR>yyo<C-r><C-o>\"<Esc>", "  one\n  one\n\nx", 12},
+        {"  one\nx", ":set ai<CR>yyo<C-r><C-p>\"<Esc>", "  one\n  one\n\nx", 12},
+        {"  one\nx", ":set ai<CR>yyo<C-r><C-o>\"z<Esc>", "  one\n  one\nz  \nx", 12},
+        {"  one\nx", ":set ai<CR>yyo<C-r><C-o>\"<CR><Esc>", "  one\n  one\n\n\nx", 13},
+        {"  one\nx", ":set ai<CR>yyo<C-r><C-o>\"<C-r><C-o>\"<Esc>", "  one\n  one\n  one\n\nx", 18},
+        {"  one\nx", ":set ai<CR>yyo<C-r><C-o>\"<Up><Esc>", "  one\n  one\n\nx", 6},
+        {"  one\nx", ":set ai<CR>yyo <BS><C-r><C-o>\"<Esc>", "  one\n  one\n  \nx", 12},
+        {"  one\nx", ":set ai<CR>yyO<C-r><C-o>\"<Esc>", "  one\n\n  one\nx", 6},
+        {"  one\nx", ":set ai<CR>yycc<C-r><C-o>\"<Esc>", "  one\n\nx", 6},
+        {"  one\nx", ":set ai<CR>yyo<C-r><C-o>\"<Esc>.", "  one\n  one\n\n  one\n\nx", 19},
+        {"one two\n\nab", "ywj<C-v>dp", "one two\none \nab", 11},
+        {"one two\n\nab", "ywj<C-v>Dp", "one two\none \nab", 11},
+        {"one two\n\nab", "ywj<C-v>\"adp", "one two\none \nab", 11},
+        {"one two\n\nab", "ywj<C-v>cx<Esc>ggP", " one two\nx\nab", 0},
+        {"one two\n\n\nab", "ywj<C-v>jdggP", " one two\n\n\nab", 0},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(cases[index].text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        vim_world_check(&world, cases[index].after, cases[index].cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// A block is put in the same way when it goes to the clipboard of the app and comes back.
+static void a_block_is_as_wide_after_the_clipboard(void) {
+    static const char *const texts[] = {"x\ty\nab\tcd\n\n\t\tz",
+        "\xE4\xB8\x80\t\xE4\xB8\x80\nabc\n\ta b", "one two\n\nthree  four"};
+    static const char *const blocks[] = {"<C-v>j", "<C-v>jl", "<C-v>jll", "l<C-v>jj", "l<C-v>jjl",
+        "<C-v>jj$", "ll<C-v>jh", "w<C-v>j", "<C-v>"};
+    static const char *const puts[] = {"yP", "yp", "y2P", "yjgp", "yo<C-r><C-o>\"<Esc>"};
+    for (uint32_t index = 0; index < 3U * 9U * 5U; index += 1) {
+        char keys[64] = "";
+        char after[2][256];
+        test_text_add(keys, sizeof(keys), blocks[index / 5U % 9U]);
+        test_text_add(keys, sizeof(keys), puts[index % 5U]);
+        for (uint32_t way = 0; way < 2; way += 1) {
+            vim_world world;
+            vim_world_open(&world, vim_piece(texts[index / 45U]), 0, (vim_world_size){0});
+            const char *option = way == 0 ? "set clipboard=" : "set clipboard=unnamedplus";
+            TEST_CHECK(vim_world_command(&world, option) == BLK_OK);
+            clipboards_start();
+            const blk_result typed = vim_world_keys(&world, keys);
+            // Only a put that reads the clipboard waits for the app.
+            TEST_CHECK(typed == BLK_OK || (way == 1 && typed == BLK_BUSY));
+            clipboards_serve(&world);
+            (void)vim_world_text(&world, after[way], sizeof(after[way]));
+            vim_world_close(&world);
+        }
+        if (strcmp(after[0], after[1]) != 0) {
+            (void)printf("%s: [%s] is not [%s]\n", keys, after[1], after[0]);
+        }
+        TEST_CHECK(strcmp(after[0], after[1]) == 0);
+    }
+}
+
 /// The app does not say how wide a block is, so the widest line does. As with `setreg` of Neovim
 /// 0.13.
 static void a_block_of_the_app_is_as_wide_as_its_widest_line(void) {
@@ -294,7 +366,8 @@ static void a_block_of_the_app_is_as_wide_as_its_widest_line(void) {
         {"\xE4\xB8\x80\nabc", NULL, "1\xE4\xB8\x80 234\n1abc234\n1234"},
         {"a\r\nlong\r\nb", NULL, "1a   234\n1long234\n1b   234"},
         {"", NULL, "1234\n1234\n1234"},
-        {"a", "\nlong", "1a   234\n1long234\n1234"},
+        {"a", "long", "1a   234\n1long234\n1234"},
+        {"a", "\nlong", "1a   234\n1    234\n1long234"},
     };
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
         for (uint32_t way = 0; way < 2; way += 1) {
@@ -408,6 +481,8 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(the_registers_are_the_ones_of_a_model),
         TEST_CASE(a_delete_goes_to_the_clipboard),
         TEST_CASE(a_block_of_the_app_is_as_wide_as_its_widest_line),
+        TEST_CASE(blocks_and_nothing_are_kept_as_in_vim),
+        TEST_CASE(a_block_is_as_wide_after_the_clipboard),
         TEST_CASE(a_copy_is_as_large_as_a_register), TEST_CASE(one_write_waits_for_each_clipboard),
         TEST_CASE(the_app_writes_the_register_without_a_name)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

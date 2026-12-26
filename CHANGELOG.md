@@ -80,6 +80,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Vim: with `'expandtab'`, `r<Tab>` writes spaces, and so does CTRL-R with the tabs of any register. It did only with `"`.
 - Vim: CTRL-A over `07` gives `08` and not `010`, as in Neovim: `octal` is not in `'nrformats'` from the start. An app that
   wants it types `:set nrformats+=octal`.
+- Vim: what a capital letter adds to a register with a block goes in new rows, and a block that is added to letters leaves
+  them as letters, also with `blk_vim_register_set`. A block that comes back from the clipboard is as wide as it was. `d`
+  over nothing leaves the registers, and an indentation that nobody typed goes away also after CTRL-R CTRL-O.
 - `blk_view_widths_set` changes nothing if one letter is wrong or if there is no room for all of them. The ones before it had
   their width.
 - A suggested edit (`blk_next_edit_set`) takes some 22 ms at most, and not 90. In exchange, one where 100 lines change is

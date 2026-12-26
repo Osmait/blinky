@@ -182,7 +182,7 @@ static bool operators_delete_chars(
     uint32_t start = 0;
     uint32_t end = 0;
     bk_vim_region_bytes(window, region, &start, &end);
-    if (start == end && !region->is_visual) {
+    if (start == end) { // Nothing is deleted, so the registers stay.
         window->cursor = bk_vim_byte_on_letter(window, region->start);
         return true;
     }
@@ -365,8 +365,10 @@ static bool operators_change_chars(
     bk_vim_region_bytes(window, region, &start, &end);
     BK_ASSERT(start <= end);
     if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
-    // `C` in an empty line leaves nothing in the register, and `s` leaves it as it was.
-    const bool is_kept = start != end || (region->is_inclusive && !operators_has_none(window));
+    // `C` in an empty line leaves nothing in the register. `s`, and a selection, leave it as it
+    // was.
+    const bool is_empty_kept = region->is_inclusive && !region->is_visual;
+    const bool is_kept = start != end || (is_empty_kept && !operators_has_none(window));
     if (is_kept && !bk_vim_delete_keep(window, region, reg)) return false;
     if (start != end && !bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     window->cursor = start;
@@ -612,13 +614,25 @@ static bool operators_without_edits(
     return !window->vim->scratch.is_full;
 }
 
+/// A block in an empty line has nothing to delete, so the registers stay. `c` empties them there.
+static bool operators_is_nothing(const bk_vim_window *window, const bk_vim_region *region) {
+    BK_ASSERT(region->start.row <= region->end.row);
+    BK_ASSERT(region->end.row <= bk_vim_row_last(window));
+    if (region->kind != BK_VIM_BLOCK || region->start.row != region->end.row) return false;
+    return bk_vim_line_size(window, region->start.row) == 0;
+}
+
 bool bk_vim_operate(bk_vim_window *window, bk_vim_operator op, const bk_vim_region *region,
     uint32_t reg, uint32_t count) {
     BK_ASSERT(region->start.row <= region->end.row);
     const uint32_t first = region->start.row;
     const uint32_t last = region->end.row;
     if (op == BK_VIM_OP_YANK) return bk_vim_yank(window, region, reg);
-    if (op == BK_VIM_OP_DELETE) return bk_vim_delete(window, region, reg);
+    if (op == BK_VIM_OP_DELETE) {
+        if (!operators_is_nothing(window, region)) return bk_vim_delete(window, region, reg);
+        window->cursor = bk_vim_line_start(window, first);
+        return true;
+    }
     if (op == BK_VIM_OP_FORMAT) {
         if (!bk_vim_ask(window, BK_VIM_TEXT("format"), region, 0)) return false;
         window->cursor = bk_vim_line_start(window, first) + bk_vim_first_column(window, first);

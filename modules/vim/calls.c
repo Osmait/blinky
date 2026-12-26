@@ -299,8 +299,14 @@ blk_result blk_vim_answer(
         vim->typeahead.count -= blocked.keys_again;
         bk_vim_run_abort(window);
     } else if (blocked.request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
-        const bk_vim_register_text kept = {.text = bk_vim_text_breaks(&vim->scratch, text, false),
+        bk_vim_register_text kept = {.text = bk_vim_text_breaks(&vim->scratch, text, false),
             .kind = (bk_vim_kind)own.text_kind};
+        bk_vim_register_text now = {0};
+        // A clipboard does not say how wide a block is, but the one that was written here is known.
+        if (bk_vim_register_read(&vim->registers, blocked.reg, &now) && now.kind == kept.kind &&
+            bk_vim_text_is(now.text, kept.text)) {
+            kept.width = now.width;
+        }
         if (!bk_vim_register_write(&vim->registers, blocked.reg, &kept)) {
             vim->scratch.is_full = true;
         }

@@ -275,7 +275,7 @@ static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
         if (letter == '\n' || letter == '\t') {
             const uint32_t key = letter == '\t' ? BK_VIM_KEY_TAB : BK_VIM_CTRL('j');
             bool is_known = false;
-            if (!bk_vim_insert_act(window, BK_VIM_CTRL('j'), &is_known)) return false;
+            if (!bk_vim_insert_act(window, key, &is_known)) return false;
             BK_ASSERT(is_known);
             continue;
         }
@@ -302,12 +302,17 @@ static bool insert_type_whole(
     bk_vim_insert_record(window, name);
     if (is_letters && window->mode == BK_VIM_INSERT) return bk_vim_insert_put(window, source->text);
     bk_vim_insert_alone(window);
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    const bool stays = source->kind == BK_VIM_LINES && insert->indent_row == row;
     insert->indent_row = BK_VIM_NOWHERE;
     insert->replaced_count = 0; // It takes the place of nothing, also in Replace mode.
     insert->replaced_text.size = 0;
     const bk_vim_put_how how = {
         .reg = name, .count = 1, .is_before = true, .goes_after = true, .indents = indents};
-    return bk_vim_put_text(window, source, &how);
+    if (!bk_vim_put_text(window, source, &how)) return false;
+    // The lines go over the one of the cursor, and nobody typed its indentation yet.
+    if (stays) insert->indent_row = bk_vim_place_of(window, window->cursor).row;
+    return true;
 }
 
 bool bk_vim_insert_register(bk_vim_window *window, uint32_t key) {
