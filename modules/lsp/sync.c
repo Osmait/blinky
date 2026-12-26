@@ -404,20 +404,16 @@ static bool sync_takes_pieces(const bk_lsp_client *client, const bk_lsp_document
            bk_lsp_offers_sync(&client->offers) == BK_LSP_SYNC_CHANGES;
 }
 
-bool bk_lsp_sync_is_behind(const bk_lsp_document *one) {
-    BK_ASSERT(one->number > 0);
-    BK_ASSERT(one->version > 0);
-    return one->is_late && one->version > 1U;
-}
-
 // The next command needs the text of now if only its changes go.
 void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one) {
     BK_ASSERT(one->document != NULL);
     sync_release(one);
     sync_seen(one);
     // What was asked while it waited is about the text of before.
-    if (bk_lsp_sync_is_behind(one)) one->request_last = client->number_last;
+    if (bk_lsp_sync_is_behind(client, one)) one->request_last = client->number_last;
     one->is_late = false;
+    one->their_version = one->version;
+    one->their_content = one->content;
     if (!sync_takes_pieces(client, one)) return;
     // Without one, all of the text goes the next time.
     if (blk_snapshot_take(one->document, &one->before) != BLK_OK) one->before = NULL;
@@ -435,6 +431,29 @@ static uint32_t sync_method(const bk_lsp_client *client, const bk_lsp_document *
     BK_ASSERT(client->life <= BK_LSP_LOST);
     return sync_is_inside(client, one) ? BLK_LSP_NOTEBOOK_DOCUMENT_DID_CHANGE
                                        : BLK_LSP_TEXT_DOCUMENT_DID_CHANGE;
+}
+
+bool bk_lsp_sync_is_behind(const bk_lsp_client *client, const bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    BK_ASSERT(one->version > 0);
+    if (!one->is_late || one->version == 1U) return false;
+    // One that does not want the changes reads the file, so it is behind until that is saved.
+    const bool reads_file = one->is_told && !sync_has(client, sync_method(client, one));
+    return !reads_file || one->their_content != one->content;
+}
+
+uint32_t bk_lsp_sync_version(const bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    BK_ASSERT(one->their_version <= one->version);
+    return one->is_told ? one->their_version : one->version;
+}
+
+// The file has the text of now. What was asked before is about the one that it had.
+static void sync_file_written(const bk_lsp_client *client, bk_lsp_document *one) {
+    BK_ASSERT(one->document != NULL);
+    if (bk_lsp_sync_is_behind(client, one)) one->request_last = client->number_last;
+    one->their_content = one->content;
+    BK_ASSERT(!one->is_told || one->their_version > 0);
 }
 
 uint64_t bk_lsp_sync_room(const bk_lsp_document *one) {
@@ -670,6 +689,7 @@ void bk_lsp_sync_return(bk_lsp_sync *self, bk_lsp_document *one, blk_piece langu
     one->version += 1;
     one->is_late = true;
     sync_named(self, one, language);
+    one->their_content = UINT32_MAX; // Another document may give the same number to another text.
 }
 
 bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_document *document,
@@ -700,7 +720,9 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
     const bool is_seen = sync_is_seen(one);
     const uint64_t room = is_seen ? one->room : sync_room_after(self, one);
     if (is_seen) {
+        const bool have_it = one->their_content == one->content;
         sync_seen(one);
+        if (have_it) one->their_content = one->content;
         one->room = room;
         return sync_late(self, client, one);
     }
@@ -730,9 +752,9 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
     return sync_late(self, client, one);
 }
 
-bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number) {
-    const bk_lsp_document *one = bk_lsp_sync_get(self, number);
-    if (one == NULL) return BK_INVALID;
+static bk_result sync_saved_say(
+    const bk_lsp_sync *self, bk_lsp_client *client, const bk_lsp_document *one) {
+    BK_ASSERT(one->document != NULL);
     if (!sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_SAVE)) return BK_OK;
     // A notebook is saved whole.
     if (sync_is_inside(client, one)) return BK_OK;
@@ -752,6 +774,15 @@ bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t n
     if (bk_lsp_client_told(client) == BK_OK) return BK_OK;
     const bool never = bk_lsp_write_is_quiet(&client->write) || bk_lsp_sync_is_long(client, one);
     return never ? BK_UNSUPPORTED : BK_LIMIT_REACHED;
+}
+
+bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number) {
+    bk_lsp_document *one = bk_lsp_sync_get(self, number);
+    BK_ASSERT(!client->write.is_open);
+    if (one == NULL) return BK_INVALID;
+    const bk_result said = sync_saved_say(self, client, one);
+    if (said == BK_OK) sync_file_written(client, one);
+    return said;
 }
 
 void bk_lsp_sync_forget(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number) {

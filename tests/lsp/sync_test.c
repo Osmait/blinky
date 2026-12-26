@@ -746,6 +746,153 @@ static void asked_without_telling(void) {
     }
 }
 
+// What a server says of a file, with its version if it is not zero, and in a rename too, which was
+// asked now.
+static bool said_is_old(uint32_t number, uint32_t version) {
+    char said[32] = "";
+    if (version > 0) (void)snprintf(said, sizeof(said), ",'version':%u", version);
+    char body[256];
+    (void)snprintf(body, sizeof(body),
+        "{'method':'textDocument/publishDiagnostics','params':{'uri':'file:///a'%s,"
+        "'diagnostics':[]}}",
+        said);
+    server_say(&world, body);
+    const blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_TOLD && event.document == number);
+    const blk_lsp_question question = {
+        .size = sizeof(question), .method = BLK_LSP_TEXT_DOCUMENT_HOVER, .document = number};
+    uint32_t request = 0;
+    const blk_result asked = blk_lsp_question_ask(world.lsp, &question, &request);
+    if (asked != BLK_OK) return event.is_old == 1;
+    server_expect(&world, "textDocument/hover");
+    (void)snprintf(body, sizeof(body),
+        version > 0 ? "{'id':%u,'result':{'documentChanges':[{'textDocument':{'uri':'file:///a'%s},"
+                      "'edits':[]}]}}"
+                    : "{'id':%u,'result':{'changes':{'file:///a':[]%s}}}",
+        request, said);
+    server_say(&world, body);
+    const blk_lsp_answer answer = {.lsp = world.lsp, .value = server_event(&world).value};
+    blk_lsp_file_edit file = {.is_old = 9};
+    uint32_t count = 0;
+    TEST_CHECK(blk_lsp_files_get(&answer, &file, 1, &count) == BLK_OK && count == 1);
+    TEST_CHECK(file.document == number && file.is_old == event.is_old);
+    return event.is_old == 1;
+}
+
+// A server that is told when a file opens and when it is saved, and not what changes, has the text
+// of the last time that it was told, and says the version that it got when the file was opened.
+static void the_text_of_the_file(void) {
+    static const struct {
+        const char *sync;
+        bool is_told; // Of each change.
+        bool opens;
+    } servers[] = {
+        {"{'openClose':true,'change':0,'save':true}", false, true},
+        {"{'openClose':true,'save':true}", false, true},
+        {"{'openClose':true}", false, true},
+        {"{'save':true}", false, false},
+        {"{'openClose':true,'change':1,'save':true}", true, true},
+        {"1", true, true},
+        {"2", true, true},
+    };
+    for (uint32_t index = 0; index < sizeof(servers) / sizeof(servers[0]); index += 1) {
+        const bool is_told = servers[index].is_told;
+        const bool has_file = servers[index].opens && !is_told;
+        for (uint32_t with_version = 0; with_version < 2; with_version += 1) {
+            // One that was never told of the file knows no version of it.
+            if (with_version == 1 && !servers[index].opens) continue;
+            char capabilities[128];
+            (void)snprintf(capabilities, sizeof(capabilities),
+                "{'hoverProvider':true,'textDocumentSync':%s}", servers[index].sync);
+            begin(capabilities);
+            blk_document *document = document_new("abc");
+            uint32_t number = 0;
+            TEST_CHECK(blk_lsp_document_open(
+                           world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+            (void)their_read(BLK_ENCODING_UTF16);
+            uint32_t version = with_version;
+            TEST_CHECK(!said_is_old(number, version));
+            for (uint32_t key = 0; key < 3; key += 1) {
+                edit_one(document, 0, 1, "x");
+                TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+                (void)their_read(BLK_ENCODING_UTF16);
+                if (is_told && with_version == 1) version += 1;
+                TEST_CHECK(said_is_old(number, version) == has_file);
+                if (is_told && with_version == 1) TEST_CHECK(said_is_old(number, version - 1U));
+                // The text of the file again, without saving it.
+                TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+                TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+                (void)their_read(BLK_ENCODING_UTF16);
+                if (is_told && with_version == 1) version += 1;
+                TEST_CHECK(!said_is_old(number, version));
+                TEST_CHECK(blk_document_redo(document, NULL) == BLK_OK);
+                TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+                TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
+                (void)their_read(BLK_ENCODING_UTF16);
+                if (is_told && with_version == 1) version += 1;
+                TEST_CHECK(!said_is_old(number, version));
+                TEST_CHECK(
+                    blk_document_newline_set(document,
+                        key % 2U == 0 ? BLK_NEWLINE_CRLF : BLK_NEWLINE_LF, 0, NULL) == BLK_OK);
+                TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+                TEST_CHECK(!said_is_old(number, version));
+            }
+            end(document, number);
+        }
+    }
+}
+
+static uint32_t content_of(const blk_document *document) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(document, &info) == BLK_OK);
+    return info.content;
+}
+
+// Whatever is written, undone and saved: what is not old is of the text of now, and what a server
+// says of the text that it has is not old.
+static void old_is_another_text(void) {
+    static const char *const servers[] = {
+        "{'openClose':true,'save':true}", "{'openClose':true}", "2", "1"};
+    test_random random = {.state = 454};
+    for (uint32_t round = 0; round < 16; round += 1) {
+        const bool reads_file = round % 4U < 2;
+        char capabilities[128];
+        (void)snprintf(capabilities, sizeof(capabilities),
+            "{'hoverProvider':true,'textDocumentSync':%s}", servers[round % 4U]);
+        begin(capabilities);
+        blk_document *document = document_new("one\ntwo\n");
+        uint32_t number = 0;
+        uint32_t olds = 0;
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+        (void)their_read(BLK_ENCODING_UTF16);
+        uint32_t file = content_of(document);
+        for (uint32_t turn = 0; turn < 200; turn += 1) {
+            if (test_random_next(&random) % 4U == 0) {
+                TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
+                (void)their_read(BLK_ENCODING_UTF16);
+                file = content_of(document);
+                // The server reads it.
+                uint64_t bytes = 0;
+                TEST_CHECK(blk_text_read(
+                               blk_document_text(document), 0, theirs, TEXT_MAX, &bytes) == BLK_OK);
+                theirs_bytes = (uint32_t)bytes;
+            } else {
+                (void)any_command(document, &random, 300);
+                TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+                (void)their_read(BLK_ENCODING_UTF16);
+            }
+            const bool is_old = said_is_old(number, (uint32_t)theirs_version);
+            TEST_CHECK(said_is_old(number, 0) == is_old);
+            TEST_CHECK(is_old || is_same(document));
+            TEST_CHECK(!is_old || (reads_file && file != content_of(document)));
+            olds += is_old ? 1U : 0U;
+        }
+        TEST_CHECK(reads_file ? olds > 50 : olds == 0);
+        end(document, number);
+    }
+}
+
 static void saved(void) {
     begin("{'textDocumentSync':{'openClose':true,'change':2,'save':{'includeText':true}}}");
     blk_document *document = document_new("a\"\n");
@@ -779,6 +926,8 @@ int main(void) {
         TEST_CASE(several_letters_at_once),
         TEST_CASE(registered_how),
         TEST_CASE(asked_without_telling),
+        TEST_CASE(the_text_of_the_file),
+        TEST_CASE(old_is_another_text),
         TEST_CASE(saved),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

@@ -118,6 +118,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Vim: a block that the app gives with `\r\n` as ends of line had two blanks more in each line when it was put.
 - Undo of a very large step while the app saves needs one `blk_document_reserve` of `missing_bytes`. It could be refused again
   with a larger number.
+- LSP: the problems and the edits of a server that does not want the changes of a text are not `is_old` for good after the first
+  key. They are until the file is saved, or its text is the saved one again.
 - LSP: the answer to a request that was cancelled says nothing also if the server writes its number as a text. It came as
   `BLK_LSP_SKIPPED`.
 - LSP: if a cell of `blk_lsp_notebook_changed` or `blk_lsp_notebook_open` is refused, the ones before it that were coming

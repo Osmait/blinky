@@ -127,8 +127,8 @@ static void lsp_event_document(const blk_lsp *lsp, blk_lsp_event *event) {
         event->document = one->number;
         event->version = one->version;
         // The server does not have a text that waits for room, whatever it says.
-        const bool is_other = is_said && version != one->version;
-        event->is_old = is_other || bk_lsp_sync_is_behind(one) ? 1 : 0;
+        const bool is_other = is_said && version != bk_lsp_sync_version(one);
+        event->is_old = is_other || bk_lsp_sync_is_behind(&lsp->client, one) ? 1 : 0;
         return;
     }
     if (event->document == 0) return;

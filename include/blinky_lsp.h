@@ -92,9 +92,11 @@ typedef struct blk_lsp_event {
     uint64_t tag;     // Of the request of the app.
     uint32_t value;   // The result, the parameters or the error. BLK_LSP_NONE if there is none.
     int32_t code;
-    uint32_t document;    // What it is about, or zero.
-    uint32_t version;     // Of the document, when it was asked.
-    uint32_t is_old;      // 1 if its text is another one now, or if it is closed.
+    uint32_t document; // What it is about, or zero.
+    uint32_t version;  // Of the document, when it was asked.
+    // 1 if its text is another one now, or if it is closed. A server that does not want the changes
+    // has the text of when the file was opened, or of the last `blk_lsp_document_saved`.
+    uint32_t is_old;
     uint32_t is_own_code; // 1 if `code` is of this client. A server may use the same numbers.
     // With BLK_LSP_FAILED, what the server says. With BLK_LSP_TOLD and BLK_LSP_ASKED, the name of
     // the method: a server may tell something of its own, which has BLK_LSP_NONE in `method`, and

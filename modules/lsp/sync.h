@@ -25,6 +25,9 @@ typedef struct bk_lsp_document {
     uint32_t number;        // Zero if the place is free. They are never used again.
     uint32_t version;       // Of the last text that was sent, or that waits to be sent.
     uint32_t content;       // The number that the document gives to that text.
+    uint32_t their_version; // Of the last text that went. The server says this one.
+    uint32_t their_content; // Of the text that the server has: the last one that went, or, if it
+                            // does not want the changes, the last one that was saved.
     uint64_t commands;      // The version of the document then, which counts its commands.
     uint32_t
         request_last; // Of the client when the text changed, or when it went if it had to wait.
@@ -73,9 +76,13 @@ typedef struct bk_lsp_sync {
 
 bk_lsp_sync bk_lsp_sync_create(bk_arena *arena, uint32_t documents_max, uint32_t notebooks_max);
 
-/// Whether a change of its text waits for room, so the server has the one of before. One that
-/// nobody changed since it was opened is the one of its file.
-bool bk_lsp_sync_is_behind(const bk_lsp_document *one);
+/// Whether the server has another text: a change waits for room, or the server does not want the
+/// changes and nobody saved the file since. One that nobody changed since it was opened is the one
+/// of its file.
+bool bk_lsp_sync_is_behind(const bk_lsp_client *client, const bk_lsp_document *one);
+
+/// The version that the server says when it has the text of now.
+uint32_t bk_lsp_sync_version(const bk_lsp_document *one);
 
 /// Releases every snapshot.
 void bk_lsp_sync_close(bk_lsp_sync *self);
