@@ -395,17 +395,6 @@ static uint64_t width_near(
     return bk_row_width_near(&letters, at, near, is_rough);
 }
 
-static uint64_t width_before(const bk_row_order *own, uint32_t at, bool *is_rough) {
-    BK_ASSERT(own->has_row);
-    BK_ASSERT(at <= own->bytes);
-    if (own->is_text) {
-        bk_row_near near = {.is_there = false};
-        return text_width_near(own, at, &near, is_rough);
-    }
-    const bk_row_letters letters = letters_of_row(own);
-    return bk_row_width_before(&letters, at, is_rough);
-}
-
 static uint32_t run_level(const bk_row_order *own, uint32_t run) {
     BK_ASSERT(run < own->runs_count);
     BK_ASSERT(own->runs[run].start <= own->bytes);
@@ -657,11 +646,20 @@ static uint64_t run_x(const bk_row_order *own, uint32_t run, uint64_t width) {
 }
 
 uint64_t bk_row_order_x(const bk_row_order *own, uint32_t at, bool *is_rough) {
+    bk_row_near near = {.is_there = false};
+    BK_ASSERT(own->is_ordered);
+    const uint64_t x = bk_row_order_x_near(own, at, &near, is_rough);
+    BK_ASSERT(near.is_there);
+    return x;
+}
+
+uint64_t bk_row_order_x_near(
+    const bk_row_order *own, uint32_t at, bk_row_near *near, bool *is_rough) {
     BK_ASSERT(own->is_ordered);
     BK_ASSERT(is_rough != NULL);
     if (at > own->bytes) at = own->bytes;
     const uint32_t run = run_at(own, at);
-    const uint64_t after = run_x(own, run, width_before(own, at, is_rough));
+    const uint64_t after = run_x(own, run, width_near(own, at, near, is_rough));
     const bool is_start = at == own->runs[run].start && run > 0;
     if (!is_start || bk_bidi_is_cut(&own->bidi, row_start(own) + at)) return after;
     const uint64_t before = run_x(own, run - 1U, run_after(own, run - 1U));
@@ -680,7 +678,8 @@ bk_row_order_gap bk_row_order_gap_at(const bk_row_order *own, uint32_t at, bool 
         width += bk_hints_entry(&own->projection->hints, hint->index)->width;
     }
     const uint32_t run = run_at(own, at);
-    const uint64_t x = run_x(own, run, width_before(own, at, is_rough));
+    bk_row_near near = {.is_there = false};
+    const uint64_t x = run_x(own, run, width_near(own, at, &near, is_rough));
     if (run_level(own, run) % 2U == 0) return (bk_row_order_gap){.left = x, .right = x + width};
     BK_ASSERT(x >= width);
     return (bk_row_order_gap){.left = x - width, .right = x, .is_from_right = true};

@@ -58,6 +58,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Faster**: a view with `bidi_bytes_max` and text from right to left in a wrapped line that is longer than it. Each row read
   the colours, the given tokens and the hints of all the line. A key took 160 ms in a line of 20 KB with colours that are not
   ready, and 69 ms in one of 1 MB with given tokens. Now it takes 2.5 ms and 0.4 ms.
+- **Faster**: `blk_view_guides` with `BLK_GUIDES_ACROSS` in a long row with a letter from right to left. Each guide was measured
+  from the start of the row: 189 ms in one of 20 KB, and 902 ms if it has a hint. Now it takes some 6 ms.
 - **Faster**: moving by words, or deleting them, with thousands of cursors in one long word or in one row of blanks. Each
   cursor read all of it. With 8,192 cursors in a word of 64 KiB it took seconds, and now it takes milliseconds.
 - **Faster**: Toggle Block Comment with thousands of cursors in one line. Each cursor copied the line and looked for the marks

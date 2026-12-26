@@ -592,6 +592,27 @@ static void run_given(growth_world *world, const growth_row *row) {
     blk_given_destroy(given);
 }
 
+/// The line is one row, and the pairs of brackets have lines across.
+static void prepare_wide_mixed(growth_world *world, const growth_row *row) {
+    prepare_mixed(world, row);
+    prepare_wide(world, row);
+}
+
+static void run_guides(growth_world *world, const growth_row *row) {
+    (void)row;
+    const uint32_t most = 2U * world->size;
+    blk_guide *guides = malloc(most * sizeof(blk_guide));
+    TEST_CHECK(guides != NULL);
+    blk_guides asked_guides = {.size = sizeof(asked_guides),
+        .flags = BLK_GUIDES_PAIRS | BLK_GUIDES_ACROSS,
+        .rows_count = 2,
+        .guides = guides,
+        .guides_max = most};
+    TEST_CHECK(blk_view_guides(world->view, &asked_guides) == BLK_OK);
+    TEST_CHECK(asked_guides.guides_count >= world->size / 2U && asked_guides.has_more == 0);
+    free(guides);
+}
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -797,6 +818,8 @@ const growth_row growth_rows[] = {
         .bidi = 1000),
     RUN("order rows with given tokens", SIGNS, START, AS_MUCH, AS_MUCH, given,
         .prepare = prepare_given, .bidi = 1000),
+    RUN("guides of a row in two directions", PAIRS, START, AS_MUCH, AS_MUCH, guides,
+        .prepare = prepare_wide_mixed, .bidi = 100000),
     // Vim.
     RUN("Vim: x", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "x"),
     RUN("Vim: dd", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "dd"),

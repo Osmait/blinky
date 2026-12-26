@@ -79,9 +79,11 @@ static uint64_t row_guides_x(
     BK_ASSERT(at.row == row->view.row);
     const uint32_t bytes = at.at < row->letters.bytes ? at.at : row->letters.bytes;
     BK_ASSERT(bytes <= row->view.bytes);
-    if (row->order != NULL) return bk_row_order_x(row->order, bytes, &work->guides->is_rough);
+    bool *is_rough = &work->guides->is_rough;
     bk_row_near near = work->near;
-    const uint64_t x = bk_row_width_near(&row->letters, bytes, &near, &work->guides->is_rough);
+    const uint64_t x = row->order != NULL
+                           ? bk_row_order_x_near(row->order, bytes, &near, is_rough)
+                           : bk_row_width_near(&row->letters, bytes, &near, is_rough);
     if (is_start) work->near = near;
     return x;
 }

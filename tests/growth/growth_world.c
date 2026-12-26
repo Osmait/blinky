@@ -70,6 +70,9 @@ static void write_one(written *self, growth_text kind, uint32_t line, uint32_t s
     if (kind == GROWTH_PAIRS) write_line(self, "()");
 }
 
+    if (kind == GROWTH_PAIRS) write_line(self, line % 2U == 0 ? "()" : "+ ");
+}
+
 static written text_write(growth_text kind, uint32_t size) {
     written self = {.text = malloc((size_t)size * LINE_BYTES_MAX),
         .lines = malloc(((size_t)size + 1U) * sizeof(uint64_t))};

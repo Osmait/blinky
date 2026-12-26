@@ -142,6 +142,10 @@ bool bk_row_order_is_from_right(const bk_row_order *own);
 /// it is the one most at the left, as in Monaco. A place where a token starts only looks at it.
 uint64_t bk_row_order_x(const bk_row_order *own, uint32_t at, bool *is_rough);
 
+/// The same, and it only measures from the last question of the same row, as `bk_row_width_near`.
+uint64_t bk_row_order_x_near(
+    const bk_row_order *own, uint32_t at, bk_row_near *near, bool *is_rough);
+
 /// The room that the hints without letters have at a place, which goes with the letter after it, or
 /// with the last one. Without them it has no width, and it is where one would open.
 typedef struct bk_row_order_gap {

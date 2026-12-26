@@ -436,6 +436,7 @@ static bool letter_is_from_right(const model_row *row, uint32_t letter) {
 
 static void cursors_check(const model *self, const model_row *row) {
     bool is_rough = false;
+    bk_row_near near = {.is_there = false};
     for (uint32_t index = 0; index <= row->count; index += 1) {
         const uint32_t at = index < row->count ? row->letters[index].range.start : row->bytes;
         // The first thing that starts there, and the last letter that ends there.
@@ -461,6 +462,7 @@ static void cursors_check(const model *self, const model_row *row) {
             }
         }
         TEST_CHECK(bk_row_order_x(&self->order, at, &is_rough) == x);
+        TEST_CHECK(bk_row_order_x_near(&self->order, at, &near, &is_rough) == x);
         uint32_t letter = at < row->bytes ? after : row->count - 1U;
         while (letter < row->count &&
                row->letters[letter].range.start == row->letters[letter].range.end &&
