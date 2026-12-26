@@ -409,13 +409,13 @@ static bool suggestion_is_good(
 }
 
 // What an edit really writes. Two that write the same have the same.
-typedef struct written_edit {
+typedef struct suggestion_written {
     bk_suggestion_edit edit; // Trimmed.
     uint32_t prefix;
     uint32_t suffix;
     uint32_t hash;
     bool is_of_lines; // A `\n` goes before its text, in the place of the one at its end.
-} written_edit;
+} suggestion_written;
 
 // `reshapeMultiLineInsertion`: whole lines written at the start of a line go after the one before.
 static bool edit_is_of_lines(const bk_reader *reader, const bk_suggestion_edit *edit) {
@@ -436,9 +436,9 @@ static uint32_t hash_more(uint32_t hash, uint32_t more) {
 }
 
 // Of a text that is given, or of one of the list, which has its line breaks in their place already.
-static written_edit written_by(
+static suggestion_written written_by(
     const bk_reader *reader, const bk_suggestion_edit *edit, bool is_of_lines) {
-    written_edit self = {.edit = *edit, .is_of_lines = is_of_lines};
+    suggestion_written self = {.edit = *edit, .is_of_lines = is_of_lines};
     BK_ASSERT(edit->start.at <= edit->end.at);
     if (is_of_lines) {
         // Nothing of it is in the text, so all of it stays when it is trimmed.
@@ -460,7 +460,7 @@ static written_edit written_by(
 }
 
 static bool suggestion_writes(
-    const bk_suggestions *self, uint32_t at, const written_edit *written) {
+    const bk_suggestions *self, uint32_t at, const suggestion_written *written) {
     const bk_suggestion *item = &self->items[at];
     const bk_suggestion_edit *edit = &written->edit;
     BK_ASSERT(at < self->count);
@@ -478,7 +478,7 @@ static bool suggestion_writes(
 }
 
 // The one that writes the same, or BK_INDEX_NONE. There are never two.
-static uint32_t suggestions_find(const bk_suggestions *self, const written_edit *written) {
+static uint32_t suggestions_find(const bk_suggestions *self, const suggestion_written *written) {
     uint32_t at = self->heads[written->hash & (self->heads_count - 1U)];
     for (uint32_t steps = 0; at != BK_INDEX_NONE; steps += 1) {
         BK_ASSERT(at < self->count);
@@ -490,7 +490,8 @@ static uint32_t suggestions_find(const bk_suggestions *self, const written_edit 
 }
 
 // Puts one in its group. It is the last one of the list.
-static void suggestions_group(bk_suggestions *self, uint32_t at, const written_edit *written) {
+static void suggestions_group(
+    bk_suggestions *self, uint32_t at, const suggestion_written *written) {
     bk_suggestion *item = &self->items[at];
     uint32_t *head = &self->heads[written->hash & (self->heads_count - 1U)];
     BK_ASSERT(at + 1U == self->count);
@@ -524,7 +525,7 @@ void bk_suggestions_start(
     self->count = 1;
     self->has_kept = true;
     const bk_suggestion_edit edit = bk_suggestions_edit(self, 0);
-    const written_edit written = written_by(reader, &edit, false);
+    const suggestion_written written = written_by(reader, &edit, false);
     suggestions_group(self, 0, &written);
     BK_ASSERT(self->count <= self->limits.count);
     BK_ASSERT(self->text_bytes <= self->limits.text_bytes);
@@ -575,7 +576,7 @@ bool bk_suggestions_add(
     bk_suggestions *self, const bk_reader *reader, const bk_suggestion_edit *edit, uint32_t id) {
     BK_ASSERT(id != BK_INDEX_NONE);
     BK_ASSERT(edit->end.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);
-    const written_edit written = written_by(reader, edit, edit_is_of_lines(reader, edit));
+    const suggestion_written written = written_by(reader, edit, edit_is_of_lines(reader, edit));
     const uint32_t at = suggestions_find(self, &written);
     const bool takes_place = at == 0 && self->has_kept;
     if (at != BK_INDEX_NONE && !takes_place) return true;
