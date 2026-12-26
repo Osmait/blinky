@@ -69,9 +69,11 @@ static inline uint32_t bk_large_page_file_bytes(const bk_large_page *page) {
 }
 
 /// How long the text of an edited one is, also once it is saved. If the file grew at its end, it is
-/// as long at least.
+/// as long at least. Undo finds its places with this, so a page that another one with its number
+/// follows never forgets its lines, unless it has nothing.
 static inline uint32_t bk_large_page_edited_bytes(const bk_large_page *page) {
-    return page->bytes - (bk_large_page_is(page, BK_LARGE_PAIRS) ? page->breaks : 0U);
+    return bk_large_page_file_bytes(page) -
+           (bk_large_page_is(page, BK_LARGE_PAIRS) ? page->breaks : 0U);
 }
 
 const bk_large_page *bk_large_pages_at(const bk_large_pages *pages, uint32_t index);

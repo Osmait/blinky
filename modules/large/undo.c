@@ -96,12 +96,18 @@ typedef struct undo_where {
     uint32_t at;
 } undo_where;
 
+// Whether it is known how long the text of a page is, and not only that it is no longer.
+static bool undo_is_sure(const bk_large_page *page) {
+    return page->bytes == 0 || bk_large_page_is(page, BK_LARGE_KNOWN);
+}
+
 static undo_where undo_find(const blk_large *large, uint32_t number, uint32_t at, uint32_t bytes) {
     const bk_large_pages *pages = &large->pages;
     uint32_t index = bk_large_pages_numbered(pages, number);
     uint32_t left = at;
     uint32_t text_bytes = bk_large_page_edited_bytes(bk_large_pages_at(pages, index));
     while (left > text_bytes) {
+        BK_ASSERT(undo_is_sure(bk_large_pages_at(pages, index)));
         left -= text_bytes;
         index += 1;
         text_bytes = bk_large_page_edited_bytes(bk_large_pages_at(pages, index));

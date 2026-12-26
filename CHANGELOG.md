@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A
   language server that asks for more than 50 settings at once gets an answer for each one.
 - A row with letters from right to left that a command measured before its colours were known is painted once, and not twice.
+- **Large files**: undo and redo after a file with `\r\n` grew wrote the text back in another place, or found nothing, and
+  answered `BLK_OK`. It happened when what was deleted was at the end of a long text that had been pasted and saved.
 - Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.
 - **Next edits**: once the person went to its label, an edit is as any other one: what is far from the screen has its small window,
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does

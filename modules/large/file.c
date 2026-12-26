@@ -217,10 +217,12 @@ static uint32_t file_end_of(const bk_large_pages *pages) {
 }
 
 // What comes after a page is not what the file has there. If its last line ends with a `\r` it has
-// to keep it, and that is known when the page is read again.
+// to keep it, and that is known when the page is read again. A page whose lines all end in the same
+// way has no `\r` alone, and undo needs its lines to find the places of the ones after it.
 static void file_end_forget(blk_large *large, uint32_t index) {
     bk_large_page page = *bk_large_pages_at(&large->pages, index);
     if (bk_large_page_is(&page, BK_LARGE_EDITED | BK_LARGE_PLUS)) return;
+    if (page.bytes > 0 && !bk_large_page_is(&page, BK_LARGE_MIXED)) return;
     page.breaks = 0;
     page.sum = 0;
     bk_large_page_flags_set(&page, bk_large_page_flags(&page) & (BK_LARGE_SETTLED | BK_LARGE_GONE));

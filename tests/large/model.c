@@ -321,44 +321,63 @@ static uint32_t edits_write(model *self, blk_edit *edits, uint8_t (*texts)[1024]
     return written;
 }
 
-static void act_edit(model *self) {
-    static uint8_t texts[3][1024];
+// The document before an edit.
+typedef struct edit_before {
+    uint8_t shown[WORLD_TEXT_MAX];
+    uint32_t shown_bytes;
+    uint32_t start; // Of the document in the text.
+    uint64_t edits;
+} edit_before;
+
+static edit_before before_edit;
+
+static bool edit_starts(model *self) {
     static uint8_t before[WORLD_TEXT_MAX];
-    static uint8_t shown[2][WORLD_TEXT_MAX];
-    if (!self->is_shown) return;
-    if (self->text_bytes > TEXT_GROWS_MAX) return;
-    blk_document *document = blk_large_document(self->world.large);
-    const uint32_t start = world_text(
+    if (!self->is_shown) return false;
+    if (self->text_bytes > TEXT_GROWS_MAX) return false;
+    before_edit.start = world_text(
         self->saved, (uint32_t)world_info(&self->world).window_start, before);
-    const uint32_t shown_bytes = world_document(&self->world, shown[0]);
-    const uint64_t edits_before = world_info(&self->world).edits;
+    before_edit.shown_bytes = world_document(&self->world, before_edit.shown);
+    before_edit.edits = world_info(&self->world).edits;
     step_push(self);
-    const uint32_t commands = next_byte(self) % 8U == 0 ? 2U : 1U;
-    for (uint32_t index = 0; index < commands; index += 1) {
-        blk_edit edits[3];
-        const uint32_t count = edits_write(self, edits, texts, start);
-        const blk_command command = {.size = sizeof(command),
-            .flags = next_byte(self) % 2U == 0 ? BLK_COMMAND_FORGETS : 0U,
-            .edits = edits,
-            .count = count};
-        TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
-    }
+    return true;
+}
+
+static void edit_ends(model *self) {
+    static uint8_t shown[WORLD_TEXT_MAX];
     const uint32_t flags = next_byte(self) % 4U == 0 ? BLK_LARGE_CONTINUES : 0U;
     const blk_result result = blk_large_edited(self->world.large, flags);
     if (result == BLK_OK) {
-        TEST_CHECK(world_info(&self->world).edits > edits_before);
+        TEST_CHECK(world_info(&self->world).edits > before_edit.edits);
     } else {
         // It is as it was before the command.
         const bool is_same = result == BLK_NOTHING_TO_DO;
         TEST_CHECK(is_same || result == BLK_LARGE_NOT_UTF8 || result == BLK_LIMIT_REACHED);
-        TEST_CHECK(world_document(&self->world, shown[1]) == shown_bytes);
-        TEST_CHECK(memcmp(shown[0], shown[1], shown_bytes) == 0);
+        TEST_CHECK(world_document(&self->world, shown) == before_edit.shown_bytes);
+        TEST_CHECK(memcmp(before_edit.shown, shown, before_edit.shown_bytes) == 0);
         self->steps_count -= 1;
         self->text_bytes = self->steps_bytes[self->steps_count];
         memcpy(self->text, self->steps[self->steps_count], self->text_bytes);
-        TEST_CHECK(world_info(&self->world).edits == edits_before);
+        TEST_CHECK(world_info(&self->world).edits == before_edit.edits);
     }
     model_saved_check(self);
+}
+
+static void act_edit(model *self) {
+    static uint8_t texts[3][1024];
+    if (!edit_starts(self)) return;
+    const uint32_t commands = next_byte(self) % 8U == 0 ? 2U : 1U;
+    for (uint32_t index = 0; index < commands; index += 1) {
+        blk_edit edits[3];
+        const uint32_t count = edits_write(self, edits, texts, before_edit.start);
+        const blk_command command = {.size = sizeof(command),
+            .flags = next_byte(self) % 2U == 0 ? BLK_COMMAND_FORGETS : 0U,
+            .edits = edits,
+            .count = count};
+        TEST_CHECK(
+            blk_document_edit(blk_large_document(self->world.large), &command, NULL) == BLK_OK);
+    }
+    edit_ends(self);
 }
 
 // All of a step, also if it waits in the middle.
@@ -442,6 +461,29 @@ static void act_save(model *self) {
     model_saved_check(self);
 }
 
+// What was there, and what comes now after it.
+static void grown(model *self, const uint8_t *more, uint32_t more_bytes, bool was_saved) {
+    // If the end of the file was edited or deleted, a `\r` that is the last byte now was not just
+    // before the new ones, and it keeps its line. In a file as it is they are one line break.
+    const bool may_keep = !was_saved && self->saved_bytes > 0 &&
+                          self->saved[self->saved_bytes - 1U] == '\r' && more[0] == '\n';
+    if (!may_keep && next_byte(self) % 2U == 0) {
+        // Nobody reads it, and what comes next finds the pages as growing left them.
+        bytes_add(self->saved, &self->saved_bytes, more, more_bytes);
+        return;
+    }
+    static uint8_t joined[WORLD_TEXT_MAX];
+    uint32_t joined_bytes = self->saved_bytes;
+    memcpy(joined, self->saved, joined_bytes);
+    model_save(self);
+    if (may_keep && self->saved_bytes == joined_bytes + more_bytes + 1U) {
+        bytes_add(joined, &joined_bytes, (const uint8_t *)"\n", 1);
+    }
+    bytes_add(joined, &joined_bytes, more, more_bytes);
+    TEST_CHECK(self->saved_bytes == joined_bytes);
+    TEST_CHECK(memcmp(self->saved, joined, joined_bytes) == 0);
+}
+
 static void act_grow(model *self) {
     static const char *const pieces[] = {"x and more\n", "x\xC3\xB1\r\n", "\nx", "xy\x80z\r"};
     uint32_t kind = next_byte(self) % 4U;
@@ -455,7 +497,6 @@ static void act_grow(model *self) {
         const uint8_t *piece = (const uint8_t *)pieces[kind];
         bytes_add(more, &more_bytes, piece, (uint32_t)strlen(pieces[kind]));
     }
-    model_save(self);
     const bool was_saved = world_info(&self->world).edits == self->edits_saved;
     bytes_add(self->world.file, &self->world.file_bytes, more, more_bytes);
     blk_result result = BLK_LARGE_WAITS;
@@ -464,20 +505,7 @@ static void act_grow(model *self) {
         if (result == BLK_LARGE_WAITS) model_check(self);
     }
     TEST_CHECK(result == BLK_OK);
-    static uint8_t joined[WORLD_TEXT_MAX];
-    uint32_t joined_bytes = self->saved_bytes;
-    memcpy(joined, self->saved, joined_bytes);
-    // If the end of the file was edited or deleted, a `\r` that is the last byte now was not just
-    // before the new ones, and it keeps its line. In a file as it is they are one line break.
-    const bool may_keep = !was_saved && joined_bytes > 0 && joined[joined_bytes - 1U] == '\r' &&
-                          more[0] == '\n';
-    model_save(self);
-    if (may_keep && self->saved_bytes == joined_bytes + more_bytes + 1U) {
-        bytes_add(joined, &joined_bytes, (const uint8_t *)"\n", 1);
-    }
-    bytes_add(joined, &joined_bytes, more, more_bytes);
-    TEST_CHECK(self->saved_bytes == joined_bytes);
-    TEST_CHECK(memcmp(self->saved, joined, joined_bytes) == 0);
+    grown(self, more, more_bytes, was_saved);
     self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
     if (was_saved) self->edits_saved = world_info(&self->world).edits;
     uint8_t text[WORLD_FILE_MAX];
@@ -485,6 +513,7 @@ static void act_grow(model *self) {
     for (uint32_t step = 0; step < self->steps_count; step += 1) {
         bytes_add(self->steps[step], &self->steps_bytes[step], text, text_bytes);
     }
+    if (next_byte(self) % 4U == 0) act_undo(self);
 }
 
 // Somebody else wrote it. Without edits it is that one, and with them only the pages that had none.
@@ -693,12 +722,7 @@ static void act_replace_all(model *self) {
 }
 
 // Deletes from a byte to another one, which may be in the middle of a letter.
-static void act_erase(model *self) {
-    if (next_byte(self) % 2U != 0) return;
-    uint32_t start = next_number(self, self->saved_bytes + 1U);
-    uint32_t end = next_byte(self) % 4U == 0 ? self->saved_bytes : start + next_number(self, 1200);
-    if (next_byte(self) % 16U == 0) start = 0;
-    if (end > self->saved_bytes) end = self->saved_bytes;
+static void erase_range(model *self, uint32_t start, uint32_t end) {
     while (start > 0 && ((self->saved[start] & 0xC0U) == 0x80U || self->saved[start] == '\n')) {
         start -= 1;
     }
@@ -735,8 +759,74 @@ static void act_erase(model *self) {
     TEST_CHECK(text_at_byte(self, erased.start) == from);
 }
 
+static void act_erase(model *self) {
+    if (next_byte(self) % 2U != 0) return;
+    uint32_t start = next_number(self, self->saved_bytes + 1U);
+    uint32_t end = next_byte(self) % 4U == 0 ? self->saved_bytes : start + next_number(self, 1200);
+    if (next_byte(self) % 16U == 0) start = 0;
+    if (end > self->saved_bytes) end = self->saved_bytes;
+    erase_range(self, start, end);
+}
+
+// A text of several pages at the end of the file.
+static void log_paste(model *self) {
+    static uint8_t text[1024];
+    uint64_t place = 0;
+    if (blk_large_show(self->world.large, self->saved_bytes, &place) != BLK_OK) return;
+    self->is_shown = true;
+    if (!edit_starts(self)) return;
+    uint32_t bytes = 0;
+    const uint32_t count = 1U + (next_byte(self) % 60U);
+    const bool has_words = next_byte(self) % 2U == 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const char *piece = has_words && index % 4U != 0 ? "word " : "ab\n";
+        bytes_add(text, &bytes, (const uint8_t *)piece, (uint32_t)strlen(piece));
+    }
+    const blk_edit edit = {.start = place, .end = place, .text = text, .text_bytes = bytes};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(blk_large_document(self->world.large), &command, NULL) == BLK_OK);
+    bytes_add(self->text, &self->text_bytes, text, bytes);
+    edit_ends(self);
+}
+
+// What people do with a log: they write at its end or delete it, save, look at another place, and
+// it grows. A random order of all the actions seldom does it.
+static void act_log(model *self) {
+    const uint32_t steps = 2U + (next_byte(self) % 8U);
+    for (uint32_t step = 0; step < steps; step += 1) {
+        switch (next_byte(self) % 6U) {
+        case 0:
+            log_paste(self);
+            break;
+        case 1:
+            act_save(self);
+            break;
+        case 2: {
+            uint64_t place = 0;
+            const blk_result result = blk_large_show(self->world.large, 0, &place);
+            TEST_CHECK(result == BLK_OK || result == BLK_LARGE_WAITS);
+            self->is_shown = self->is_shown || result == BLK_OK;
+            break;
+        }
+        case 3: {
+            const uint32_t bytes = next_number(self, 200);
+            const uint32_t start = bytes < self->saved_bytes ? self->saved_bytes - bytes : 0U;
+            erase_range(self, start, self->saved_bytes);
+            break;
+        }
+        case 4:
+            act_grow(self);
+            break;
+        default:
+            act_undo(self);
+            break;
+        }
+        model_check(self);
+    }
+}
+
 static void model_act(model *self) {
-    switch (next_byte(self) % 27U) {
+    switch (next_byte(self) % 30U) {
     case 0:
     case 1:
         act_show(self);
@@ -784,6 +874,11 @@ static void model_act(model *self) {
     case 20:
     case 21:
         act_erase(self);
+        break;
+    case 22:
+    case 23:
+    case 24:
+        act_log(self);
         break;
     default: {
         const uint64_t end = document_end(self);

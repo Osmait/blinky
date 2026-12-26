@@ -221,6 +221,7 @@ static uint32_t follow_group_at(const blk_large *large, uint32_t index) {
     for (uint32_t at = index; at > 0; at -= 1) {
         const bk_large_page *page = bk_large_pages_at(&large->pages, at - 1U);
         if (bk_large_page_number(page) != number) break;
+        BK_ASSERT(page->bytes == 0 || bk_large_page_is(page, BK_LARGE_KNOWN));
         bytes += bk_large_page_edited_bytes(page);
     }
     return bytes;
