@@ -22,7 +22,8 @@ typedef struct bk_formatting_request {
     uint32_t letter; // The one that was typed: a code point.
     bk_byte start;   // What to format. After a letter, where the cursor is.
     bk_byte end;
-    bk_line line; // Of `end`.
+    bk_line line;    // Of `end`.
+    bk_byte changed; // The first place that changed since, after `line`: UINT32_MAX without one.
 } bk_formatting_request;
 
 typedef struct bk_formatting {
@@ -49,8 +50,8 @@ typedef struct bk_formatting_change {
 /// False, and nothing changes, if there are too many.
 bool bk_formatting_letters_set(bk_formatting *self, bk_name letters);
 
-/// The text changed, before `bk_formatting_did`: `line` is the last one of what was there.
-void bk_formatting_edited(bk_formatting *self, bk_line line);
+/// The text changed, before `bk_formatting_did`: at `start`, in `line`, or after it.
+void bk_formatting_edited(bk_formatting *self, bk_line line, bk_byte start);
 
 void bk_formatting_did(bk_formatting *self, const bk_formatting_change *change);
 
@@ -59,5 +60,6 @@ void bk_formatting_ask(bk_formatting *self, bk_byte start, bk_byte end, bk_line 
 
 void bk_formatting_cancel(bk_formatting *self);
 
-/// Whether the answer to a request can still be used. It is not asked again.
-bool bk_formatting_answer(bk_formatting *self, uint32_t request);
+/// Whether the answer to a request can still be used, if its edits go up to `end`. It is not asked
+/// again.
+bool bk_formatting_answer(bk_formatting *self, uint32_t request, uint64_t end);

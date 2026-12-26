@@ -58,7 +58,8 @@ static void formatting_leave(
     api_formatting *self = context;
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(change->start.of[BK_SUM_BYTES] <= change->end_old.of[BK_SUM_BYTES]);
-    bk_formatting_edited(&self->inside, (bk_line){change->start.of[BK_SUM_BREAKS]});
+    bk_formatting_edited(&self->inside, (bk_line){change->start.of[BK_SUM_BREAKS]},
+        (bk_byte){change->start.of[BK_SUM_BYTES]});
 }
 
 static void formatting_follow(void *context, const bk_reader *reader, const bk_change *change) {
@@ -248,6 +249,18 @@ static blk_result formatting_edits_check(const blk_edit *edits, uint32_t count) 
     return BLK_OK;
 }
 
+// The last place that the edits touch. They may come in any order.
+static uint64_t formatting_edits_end(const blk_edit *edits, uint32_t count) {
+    BK_ASSERT(edits != NULL || count == 0);
+    uint64_t end = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        if (edits[index].start > end) end = edits[index].start;
+        if (edits[index].end > end) end = edits[index].end;
+    }
+    BK_ASSERT(count > 0 || end == 0);
+    return end;
+}
+
 blk_result blk_formatting_answer(blk_formatting *formatting, uint32_t request,
     const blk_edit *edits, uint32_t count, blk_editor_answer *answer) {
     api_formatting *self = formatting_of(formatting);
@@ -258,7 +271,8 @@ blk_result blk_formatting_answer(blk_formatting *formatting, uint32_t request,
     if (known != BLK_OK) return known;
     if (bk_api_editor(self->editor)->is_in_sequence) return BLK_BUSY;
     const bk_formatting_request asked = self->inside.request;
-    if (!bk_formatting_answer(&self->inside, request)) return BLK_NOTHING_TO_DO;
+    const uint64_t end = formatting_edits_end(edits, count);
+    if (!bk_formatting_answer(&self->inside, request, end)) return BLK_NOTHING_TO_DO;
     BK_ASSERT(self->inside.request.cause == BK_FORMATTING_CAUSE_NONE);
     if (count == 0) return BLK_OK;
     BK_ASSERT(edits != NULL);

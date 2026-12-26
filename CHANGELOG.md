@@ -1002,6 +1002,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and not once for each suggestion.
 - **Faster**: a key that opens no proposals no longer reads all the blanks at the start of its line: with 8 MiB of them it
   took some milliseconds, also with every automatic way to open them turned off.
+- **Fixed**: the late answer of a formatter to a letter could take out what was written since below the line of that letter.
+  Now an answer that reaches what changed is `BLK_NOTHING_TO_DO`, and none of its edits goes in.
 
 ## 0.8: language servers
 

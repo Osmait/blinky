@@ -50,17 +50,36 @@ static void after_a_letter(void) {
     // The cursor may go on, and so may what is after the line.
     change = (bk_formatting_change){.has_moved = true, .is_one_cursor = true};
     bk_formatting_did(&self, &change);
-    bk_formatting_edited(&self, (bk_line){5});
+    bk_formatting_edited(&self, (bk_line){5}, (bk_byte){25});
     TEST_CHECK(is_asked(&self));
-    bk_formatting_edited(&self, (bk_line){4});
+    bk_formatting_edited(&self, (bk_line){4}, (bk_byte){20});
     TEST_CHECK(!is_asked(&self));
-    TEST_CHECK(!bk_formatting_answer(&self, first));
+    TEST_CHECK(!bk_formatting_answer(&self, first, 20));
     change = typed(';');
     bk_formatting_did(&self, &change);
     TEST_CHECK(self.request.number != first);
-    TEST_CHECK(!bk_formatting_answer(&self, first));
-    TEST_CHECK(bk_formatting_answer(&self, self.request.number));
-    TEST_CHECK(!bk_formatting_answer(&self, self.request.number));
+    TEST_CHECK(!bk_formatting_answer(&self, first, 20));
+    TEST_CHECK(bk_formatting_answer(&self, self.request.number, 20));
+    TEST_CHECK(!bk_formatting_answer(&self, self.request.number, 20));
+}
+
+// Only the edits before all that changed below the line are of the text that there is.
+static void what_changes_below(void) {
+    static const uint32_t places[] = {40, 25, 30};
+    for (uint32_t end = 23; end < 28; end += 1) {
+        bk_formatting self = formatting_open();
+        const bk_formatting_change change = typed(';');
+        bk_formatting_did(&self, &change);
+        for (uint32_t index = 0; index < 3; index += 1) {
+            bk_formatting_edited(&self, (bk_line){5}, (bk_byte){places[index]});
+        }
+        const uint32_t request = self.request.number;
+        TEST_CHECK(bk_formatting_answer(&self, request, end) == (end < 25));
+        TEST_CHECK(!is_asked(&self));
+        // The next one is of the text as it is now.
+        bk_formatting_did(&self, &change);
+        TEST_CHECK(bk_formatting_answer(&self, self.request.number, UINT32_MAX));
+    }
 }
 
 static void when_nobody_is_asked(void) {
@@ -97,7 +116,7 @@ static void after_a_paste_or_by_hand(void) {
     TEST_CHECK(!is_asked(&self));
     bk_formatting_ask(&self, (bk_byte){0}, (bk_byte){40}, (bk_line){6});
     TEST_CHECK(self.request.cause == BK_FORMATTING_CAUSE_ASKED);
-    bk_formatting_edited(&self, (bk_line){9});
+    bk_formatting_edited(&self, (bk_line){9}, (bk_byte){39});
     TEST_CHECK(!is_asked(&self));
     bk_formatting_ask(&self, (bk_byte){0}, (bk_byte){40}, (bk_line){6});
     bk_formatting_did(&self, &paste);
@@ -112,6 +131,7 @@ static void after_a_paste_or_by_hand(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(after_a_letter),
+        TEST_CASE(what_changes_below),
         TEST_CASE(when_nobody_is_asked),
         TEST_CASE(after_a_paste_or_by_hand),
     };

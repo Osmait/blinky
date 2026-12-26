@@ -26,13 +26,14 @@ bool bk_formatting_letters_set(bk_formatting *self, bk_name letters) {
     return true;
 }
 
-void bk_formatting_edited(bk_formatting *self, bk_line line) {
+void bk_formatting_edited(bk_formatting *self, bk_line line, bk_byte start) {
     BK_ASSERT(self->request.cause <= BK_FORMATTING_CAUSE_ASKED);
-    // After a letter only what is after its line may change: the answer does not go there. The line
-    // is the first one that changed.
+    // After a letter only what is after its line may change, and the answer may not go there. The
+    // line is the first one that changed. What is before `changed` never moved.
     const bool is_after = self->request.cause == BK_FORMATTING_CAUSE_TYPED &&
                           line.at > self->request.line.at;
     if (!is_after) bk_formatting_cancel(self);
+    if (start.at < self->request.changed.at) self->request.changed = start;
     BK_ASSERT(is_after || self->request.cause == BK_FORMATTING_CAUSE_NONE);
 }
 
@@ -41,6 +42,7 @@ static void formatting_begin(bk_formatting *self, bk_formatting_request request)
     BK_ASSERT(request.start.at <= request.end.at);
     request.number = self->request.number + 1U;
     if (request.number == 0) request.number = 1U; // After 4,294,967,295 of them.
+    request.changed = (bk_byte){UINT32_MAX};
     self->request = request;
 }
 
@@ -74,11 +76,14 @@ void bk_formatting_ask(bk_formatting *self, bk_byte start, bk_byte end, bk_line 
     BK_ASSERT(self->request.number > 0);
 }
 
-bool bk_formatting_answer(bk_formatting *self, uint32_t request) {
+bool bk_formatting_answer(bk_formatting *self, uint32_t request, uint64_t end) {
     BK_ASSERT(request > 0);
     BK_ASSERT(self->request.cause <= BK_FORMATTING_CAUSE_ASKED);
     const bool is_good = self->request.cause != BK_FORMATTING_CAUSE_NONE &&
                          self->request.number == request;
-    if (is_good) bk_formatting_cancel(self);
-    return is_good;
+    if (!is_good) return false;
+    // One that ends where the text changed was made for what was there before.
+    const bool is_same = self->request.changed.at == UINT32_MAX || end < self->request.changed.at;
+    bk_formatting_cancel(self);
+    return is_same;
 }

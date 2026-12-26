@@ -222,6 +222,105 @@ static void a_change_that_starts_at_the_letter(void) {
     formatting_close(&self);
 }
 
+static void below_edit(formatting_world *self, uint64_t start, uint64_t end, const char *text) {
+    const blk_edit edit = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self->world.document, &command, NULL) == BLK_OK);
+}
+
+// What was written below the line of the letter is not of the answer. All of it goes in, or
+// nothing.
+static void an_answer_over_what_changed(void) {
+    static formatting_world self;
+    const blk_edit edits[] = {{.start = 3, .end = 6},
+        {.start = 1, .end = 1, .text = (const uint8_t *)" ", .text_bytes = 1}};
+    for (uint32_t count = 1; count <= 2; count += 1) {
+        formatting_open(&self, "a\n   b\nc", 1);
+        TEST_CHECK(blk_formatting_letters_set(self.formatting, piece(";")) == BLK_OK);
+        run(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, ";");
+        const uint32_t request = state_of(&self).request;
+        below_edit(&self, 3, 6, "xyz");
+        TEST_CHECK(state_of(&self).request == request);
+        TEST_CHECK(blk_formatting_answer(self.formatting, request, edits, count, NULL) ==
+                   BLK_NOTHING_TO_DO);
+        text_is(&self, "a;\nxyzb\nc");
+        TEST_CHECK(state_of(&self).request == 0);
+        formatting_close(&self);
+    }
+    // What changed after all of them does not matter.
+    formatting_open(&self, "a\n   b\nc", 1);
+    TEST_CHECK(blk_formatting_letters_set(self.formatting, piece(";")) == BLK_OK);
+    run(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, ";");
+    below_edit(&self, 8, 9, "xyz");
+    const uint32_t request = state_of(&self).request;
+    TEST_CHECK(blk_formatting_answer(self.formatting, request, edits, 2, NULL) == BLK_OK);
+    text_is(&self, "a ;\nb\nxyz");
+    formatting_close(&self);
+}
+
+static uint32_t text_read(const formatting_world *self, char *text, uint32_t bytes_max) {
+    uint64_t size = 0;
+    const blk_text *shown = blk_document_text(self->world.document);
+    TEST_CHECK(blk_text_read(shown, 0, (uint8_t *)text, bytes_max, &size) == BLK_OK);
+    TEST_CHECK(size < bytes_max);
+    text[size] = 0;
+    return (uint32_t)size;
+}
+
+static uint32_t below(test_random *random, uint32_t limit) {
+    TEST_CHECK(limit > 0);
+    return test_random_next(random) % limit;
+}
+
+static uint32_t capitals_of(const char *text) {
+    uint32_t count = 0;
+    for (uint32_t at = 0; text[at] != 0; at += 1) count += text[at] >= 'A' && text[at] <= 'Z';
+    return count;
+}
+
+// Whoever writes while the formatter thinks does it with capitals, and a formatter never takes out
+// a letter that it did not see, nor one of a place that is another one.
+static void what_is_written_stays(void) {
+    static formatting_world self;
+    uint32_t done = 0;
+    for (uint64_t seed = 1; seed <= 400; seed += 1) {
+        test_random random = {seed};
+        formatting_open(&self, "ab\ncdef\nghij\nklmn", 2);
+        run(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "}");
+        const uint32_t request = state_of(&self).request;
+        char asked[64];
+        char now[64];
+        const uint32_t asked_bytes = text_read(&self, asked, sizeof(asked));
+        for (uint32_t left = below(&random, 4); left > 0; left -= 1) {
+            const uint32_t size = text_read(&self, now, sizeof(now));
+            const uint32_t start = 4U + below(&random, size - 3U);
+            const uint32_t end = start + below(&random, size - start + 1U) / 3U;
+            below_edit(&self, start, end, below(&random, 2) == 0 ? "X" : "YZ\n");
+        }
+        (void)text_read(&self, now, sizeof(now));
+        const uint32_t start = below(&random, asked_bytes);
+        const uint32_t end = start + below(&random, asked_bytes - start + 1U) / 2U;
+        const blk_edit edit = {
+            .start = start, .end = end, .text = (const uint8_t *)" ", .text_bytes = 1};
+        const blk_result result = blk_formatting_answer(self.formatting, request, &edit, 1, NULL);
+        char after[64];
+        (void)text_read(&self, after, sizeof(after));
+        const bool is_same = memcmp(asked, now, end) == 0;
+        if (result == BLK_OK) {
+            TEST_CHECK(is_same);
+            TEST_CHECK(capitals_of(after) == capitals_of(now));
+            done += 1;
+        } else {
+            TEST_CHECK(result == BLK_NOTHING_TO_DO);
+            TEST_CHECK(strcmp(after, now) == 0);
+            TEST_CHECK(end > 3); // Up to the line of the letter, an answer is always good.
+        }
+        formatting_close(&self);
+    }
+    TEST_CHECK(done > 100 && done < 390);
+}
+
 // The app reserves what the answer says that is missing, and gives the same edits again.
 static void what_does_not_fit_is_given_again(void) {
     static formatting_world self;
@@ -259,6 +358,8 @@ int main(void) {
         TEST_CASE(what_is_refused),
         TEST_CASE(what_does_not_fit_is_given_again),
         TEST_CASE(a_change_that_starts_at_the_letter),
+        TEST_CASE(an_answer_over_what_changed),
+        TEST_CASE(what_is_written_stays),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

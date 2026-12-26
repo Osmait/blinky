@@ -3111,7 +3111,8 @@ blk_result blk_hint_labels_keep(
 // If there is a request, it asks its server, makes the edits smaller with `blk_smaller_run`, and
 // gives them to `blk_formatting_answer`. The request is dropped when the answer would be of
 // another text: after a letter, when something changes up to its line, and otherwise with any
-// change and when the cursor moves.
+// change and when the cursor moves. After a letter the text below its line may change, but an
+// answer that goes as far as what changed there comes late too, and none of its edits goes in.
 typedef struct blk_formatting blk_formatting;
 
 #define BLK_FORMATTING_ON_TYPE 1U  // `formatOnType`
