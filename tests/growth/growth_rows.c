@@ -1,0 +1,372 @@
+// What is measured. A row costs one line here, so whoever makes something faster adds the one that
+// was slow, and whoever adds an operation adds its own.
+#include "growth.h"
+
+#include "blinky.h"
+#include "blinky_vim.h"
+
+#include "test.h"
+#include "text/app.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define KEYS_MAX 128U
+#define MARKS_EVERY 2U
+
+static blk_piece piece_of(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+// Vim ---------------------------------------------------------------------------------------------
+
+/// Types keys, with the size in place of each `#`.
+static void vim_keys(growth_world *world, const char *form) {
+    char keys[KEYS_MAX] = "";
+    char size[16];
+    TEST_CHECK(snprintf(size, sizeof(size), "%u", world->size) > 0);
+    for (const char *from = form; *from != 0; from += 1) {
+        const char letter[2] = {*from, 0};
+        test_text_add(keys, sizeof(keys), *from == '#' ? size : letter);
+    }
+    TEST_CHECK(
+        blk_vim_keys(world->vim, world->window, piece_of(keys), BLK_VIM_KEYS_MAP, 0) == BLK_OK);
+    blk_vim_event event = {.size = sizeof(event)};
+    while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
+        // Nothing asks for room here, and what a command says is not looked at.
+        TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) == 0);
+    }
+}
+
+static void run_vim(growth_world *world, const growth_row *row) {
+    vim_keys(world, row->letters);
+}
+
+/// A macro in `q` that writes a letter in this line and goes down.
+static void prepare_macro(growth_world *world, const growth_row *row) {
+    (void)row;
+    vim_keys(world, "ggqqA;<Esc>jq");
+}
+
+// Find --------------------------------------------------------------------------------------------
+
+static void prepare_find(growth_world *world, const growth_row *row) {
+    const blk_finding_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&world->memory)};
+    TEST_CHECK(blk_finding_create(&options, &world->finding) == BLK_OK);
+    TEST_CHECK(blk_finding_open(world->finding, world->editor) == BLK_OK);
+    blk_view_finding_set(world->view, world->finding);
+    const blk_finding_asked asked = {.size = sizeof(asked),
+        .flags = BLK_FINDING_LOOPING | row->flags,
+        .text = piece_of(row->letters),
+        .replacement = piece_of("longer")};
+    TEST_CHECK(blk_finding_change(world->finding, &asked) == BLK_OK);
+}
+
+static void run_find(growth_world *world, const growth_row *row) {
+    TEST_CHECK(blk_finding_do(world->finding, row->command, 0) == BLK_OK);
+    while (blk_finding_step(world->finding, 100000) != 1) {
+    }
+}
+
+static void run_search(growth_world *world, const growth_row *row) {
+    prepare_find(world, row);
+    run_find(world, row);
+}
+
+// The rest ----------------------------------------------------------------------------------------
+
+static void run_folds(growth_world *world, const growth_row *row) {
+    const uint32_t line = world->size / 20U * 10U; // Where a function starts.
+    const blk_folds_command command = {.size = sizeof(command),
+        .kind = row->command,
+        .lines = &line,
+        .lines_count = 1,
+        .levels = 1};
+    const blk_result result = blk_folds_do(world->folds, &command);
+    if (result != BLK_OK) (void)fprintf(stderr, "%s: %s\n", row->name, blk_result_name(result));
+    TEST_CHECK(result == BLK_OK);
+}
+
+static void prepare_folded(growth_world *world, const growth_row *row) {
+    (void)row;
+    const blk_folds_command command = {.size = sizeof(command), .kind = BLK_FOLDS_DO_FOLD_ALL};
+    TEST_CHECK(blk_folds_do(world->folds, &command) == BLK_OK);
+}
+
+static void run_scroll(growth_world *world, const growth_row *row) {
+    (void)row;
+    blk_view_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_view_info_get(world->view, &info) == BLK_OK);
+    TEST_CHECK(blk_view_scroll_set(world->view, info.height / 3U, 0) == BLK_OK);
+}
+
+static void run_narrow(growth_world *world, const growth_row *row) {
+    (void)row;
+    blk_view_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_view_settings_get(world->view, &settings) == BLK_OK);
+    settings.width /= 4U;
+    TEST_CHECK(blk_view_settings_set(world->view, &settings) == BLK_OK);
+}
+
+/// Half as many marks as the size, all over the text.
+static void run_marks(growth_world *world, const growth_row *row) {
+    (void)row;
+    const uint64_t bytes = blk_text_end(blk_document_text(world->document)).byte;
+    const uint32_t count = world->size / MARKS_EVERY;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint64_t start = bytes * index / count;
+        const blk_decoration_options options = {.size = sizeof(options),
+            .start = start,
+            .end = start < bytes ? start + 1U : start,
+            .decoration = {.look = 9, .paint = BLK_PAINT_BACK}};
+        blk_mark mark;
+        TEST_CHECK(blk_decorations_add(world->decorations, &options, &mark) == BLK_OK);
+    }
+}
+
+/// The text of the app has as many lines as there are cursors: one for each.
+static void run_paste(growth_world *world, const growth_row *row) {
+    blk_piece *pieces = malloc(world->size * sizeof(blk_piece));
+    TEST_CHECK(pieces != NULL);
+    for (uint32_t index = 0; index < world->size; index += 1) pieces[index] = piece_of("copied");
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_PASTE,
+        .flags = row->flags,
+        .texts = pieces,
+        .texts_count = world->size};
+    TEST_CHECK(blk_editor_do(world->editor, &command, NULL) == BLK_OK);
+    free(pieces);
+}
+
+/// Five lines of the text changed. The other side is how it was.
+static void run_diff(growth_world *world, const growth_row *row) {
+    blk_snapshot *before = NULL;
+    TEST_CHECK(blk_snapshot_take(world->document, &before) == BLK_OK);
+    const uint64_t bytes = blk_text_end(blk_document_text(world->document)).byte;
+    blk_edit edits[5];
+    for (uint32_t index = 0; index < 5U; index += 1) {
+        const uint64_t place = bytes / 5U * index;
+        edits[index] = (blk_edit){
+            .start = place, .end = place, .text = (const uint8_t *)"new", .text_bytes = 3};
+    }
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = 5};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+    const blk_diff_options options = {.size = sizeof(options),
+        .lines_max = 1U << 16U,
+        .text_bytes_max = 1U << 22U,
+        .allocator = app_allocator(&world->memory)};
+    blk_diff *diff = NULL;
+    TEST_CHECK(blk_diff_create(&options, &diff) == BLK_OK);
+    const blk_diff_question question = {.size = sizeof(question),
+        .flags = row->flags,
+        .original = blk_snapshot_text(before),
+        .modified = blk_document_text(world->document)};
+    TEST_CHECK(blk_diff_open(diff, &question) == BLK_OK);
+    while (blk_diff_run(diff, 100000) != 1) {
+    }
+    blk_diff_destroy(diff);
+    blk_snapshot_release(before);
+}
+
+// The table ---------------------------------------------------------------------------------------
+
+// The last argument starts with the name of the command, or of the function after `run_`.
+#define ROW(name_, text_, cursors_, limit_, rest_)                                                 \
+    .name = (name_), .text = GROWTH_##text_, .cursors = GROWTH_##cursors_,                         \
+    .limit = GROWTH_##limit_, .limit_rest = GROWTH_##rest_
+#define DO(name_, text_, cursors_, limit_, rest_, ...)                                             \
+    {ROW(name_, text_, cursors_, limit_, rest_), .command = BLK_DO_##__VA_ARGS__}
+#define RUN(name_, text_, cursors_, limit_, rest_, ...)                                            \
+    {ROW(name_, text_, cursors_, limit_, rest_), .run = run_##__VA_ARGS__}
+#define TYPED .flags = BLK_HOW_KEYBOARD, .letters
+
+const growth_row growth_rows[] = {
+    // One cursor in a text of any size. Later the folds are joined again, some steps for each one.
+    DO("type a letter", CODE, MIDDLE, HARDLY, AS_MUCH, TYPE, TYPED = "a"),
+    DO("type a letter at the start", CODE, START, HARDLY, AS_MUCH, TYPE, TYPED = "a"),
+    DO("type a letter at the end", CODE, END, HARDLY, AS_MUCH, TYPE, TYPED = "a"),
+    DO("type a line break", CODE, MIDDLE, HARDLY, AS_MUCH, TYPE, TYPED = "\n"),
+    DO("type a bracket", CODE, MIDDLE, HARDLY, AS_MUCH, TYPE, TYPED = "{"),
+    DO("type a quote", CODE, MIDDLE, HARDLY, AS_MUCH, TYPE, TYPED = "\""),
+    DO("open a comment", CODE, START, HARDLY, AS_MUCH, TYPE, TYPED = "/* "),
+    DO("type in a comment", COMMENT, MIDDLE, HARDLY, AS_MUCH, TYPE, TYPED = "a"),
+    DO("type between blank lines", BLANK, MIDDLE, HARDLY, AS_MUCH, TYPE, TYPED = "a"),
+    DO("break a blank line", BLANK, MIDDLE, HARDLY, AS_MUCH, TYPE, TYPED = "\n"),
+    DO("type inside of many brackets", NEST, MIDDLE, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
+    DO("close inside of many brackets", NEST, MIDDLE, AS_MUCH, AS_MUCH, TYPE, TYPED = "}"),
+    DO("delete to the left", CODE, MIDDLE, HARDLY, AS_MUCH, DELETE_LEFT),
+    DO("delete a line", CODE, MIDDLE, HARDLY, AS_MUCH, DELETE_LINES),
+    DO("move a line down", CODE, MIDDLE, HARDLY, AS_MUCH, MOVE_LINES, .flags = BLK_HOW_DOWN),
+    DO("down", CODE, MIDDLE, HARDLY, HARDLY, DOWN),
+    DO("a page down", CODE, MIDDLE, HARDLY, HARDLY, DOWN, .flags = BLK_HOW_PAGED),
+    DO("to the bottom", CODE, MIDDLE, HARDLY, HARDLY, BOTTOM),
+    DO("to the bracket", CODE, START, HARDLY, HARDLY, BRACKET_JUMP),
+    DO("to the bracket of all", NEST, START, HARDLY, HARDLY, BRACKET_JUMP),
+    DO("to the next blank line", CODE, MIDDLE, AS_MUCH, HARDLY, BLANK_AFTER),
+    DO("grow the selection", CODE, MIDDLE, HARDLY, HARDLY, GROW),
+    // One long line.
+    DO("type in a long line", LONG, MIDDLE, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
+    DO("break a long line", LONG, MIDDLE, AS_MUCH, AS_MUCH, TYPE, TYPED = "\n"),
+    DO("a word left in a long line", LONG, MIDDLE, AS_MUCH, HARDLY, WORD_LEFT),
+    DO("delete a word of a long line", LONG, MIDDLE, AS_MUCH, AS_MUCH, WORD_DELETE_LEFT),
+    DO("type in a long word", LETTERS, MIDDLE, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
+    DO("delete a long word", LETTERS, END, AS_MUCH, AS_MUCH, WORD_DELETE_LEFT),
+    DO("grow in a long line", LONG, MIDDLE, AS_MUCH, HARDLY, GROW),
+    // The whole text. The language has no `indentationRules`, so nothing indents it by them.
+    DO("type over all", CODE, ALL, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
+    DO("put brackets around all", CODE, ALL, AS_MUCH, AS_MUCH, TYPE, TYPED = "("),
+    DO("indent all", CODE, ALL, AS_MUCH, AS_MUCH, INDENT),
+    DO("outdent all", CODE, ALL, AS_MUCH, AS_MUCH, OUTDENT),
+    DO("comment all", CODE, ALL, AS_MUCH, AS_MUCH, LINE_COMMENT),
+    DO("a comment around all", CODE, ALL, AS_MUCH, AS_MUCH, BLOCK_COMMENT),
+    DO("trim all", CODE, ALL, AS_MUCH, AS_MUCH, TRIM_WHITESPACE),
+    DO("sort all", CODE, ALL, AS_MUCH, AS_MUCH, SORT_LINES),
+    DO("delete the lines that are repeated", SAME, ALL, AS_MUCH, AS_MUCH, DELETE_DUPLICATES),
+    DO("turn the lines around", CODE, ALL, AS_MUCH, AS_MUCH, REVERSE_LINES),
+    DO("join all", CODE, ALL, AS_MUCH, AS_MUCH, JOIN_LINES),
+    DO("copy all the lines", CODE, ALL, AS_MUCH, AS_MUCH, COPY_LINES, .flags = BLK_HOW_DOWN),
+    DO("all in capitals", CODE, ALL, AS_MUCH, AS_MUCH, CASE, .way = BLK_CASE_UPPER),
+    DO("all in snake case", CODE, ALL, AS_MUCH, AS_MUCH, CASE, .way = BLK_CASE_SNAKE),
+    DO("tabs for the spaces of all", CODE, ALL, AS_MUCH, AS_MUCH, INDENTATION_TO_TABS),
+    DO("a cursor at the end of each line", CODE, ALL, AS_MUCH, AS_MUCH, ADD_LINE_ENDS),
+    // A cursor in each line.
+    DO("type with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
+    DO("break with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, TYPE, TYPED = "\n"),
+    DO("a quote with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, TYPE, TYPED = "\""),
+    DO("a bracket with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, TYPE, TYPED = "("),
+    DO("close with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, TYPE, TYPED = "}"),
+    DO("tab with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, TAB),
+    DO("delete with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, DELETE_LEFT),
+    DO("delete words with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, WORD_DELETE_RIGHT),
+    DO("delete the lines of many cursors", CODE, LINES, AS_MUCH, AS_MUCH, DELETE_LINES),
+    DO("move the lines of many cursors", CODE, LINES, AS_MUCH, AS_MUCH, MOVE_LINES),
+    DO("comment with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, LINE_COMMENT),
+    DO("a line after many cursors", CODE, LINES, AS_MUCH, AS_MUCH, LINE_AFTER),
+    DO("many cursors to the right", CODE, LINES, AS_MUCH, HARDLY, RIGHT),
+    DO("many cursors down", CODE, LINES, AS_MUCH, HARDLY, DOWN),
+    DO("many cursors to the word", CODE, LINES, AS_MUCH, HARDLY, WORD_RIGHT),
+    DO("many cursors to their brackets", CODE, LINES, AS_MUCH, HARDLY, BRACKET_JUMP),
+    DO("many cursors grow", CODE, LINES, AS_MUCH, HARDLY, GROW),
+    DO("many cursors in blank lines", BLANK, LINES, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
+    DO("tab in many blank lines", BLANK, LINES, AS_MUCH, AS_MUCH, TAB),
+    DO("many cursors inside of brackets", NEST, LINES, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
+    DO("many cursors break inside of brackets", NEST, LINES, AS_MUCH, AS_MUCH, TYPE, TYPED = "\n"),
+    RUN("paste with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, paste),
+    // Many cursors in one line.
+    DO("many cursors in one line", LONG, WORDS, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
+    DO("a quote with many in one line", LONG, WORDS, AS_MUCH, AS_MUCH, TYPE, TYPED = "\""),
+    DO("break with many in one line", LONG, WORDS, AS_MUCH, AS_MUCH, TYPE, TYPED = "\n"),
+    DO("delete words with many in one line", LONG, WORDS, AS_MUCH, AS_MUCH, WORD_DELETE_LEFT),
+    DO("many in one line to the word", LONG, WORDS, AS_MUCH, HARDLY, WORD_RIGHT),
+    DO("many in one line down", LONG, WORDS, AS_MUCH, HARDLY, DOWN),
+    DO("many in one line grow", LONG, WORDS, AS_MUCH, HARDLY, GROW),
+    DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
+    // Find.
+    RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),
+    RUN("search a pattern", CODE, MIDDLE, AS_MUCH, HARDLY, search, .flags = BLK_FINDING_REGEX,
+        .letters = "\\w+\\d(?=\\()"),
+    RUN("search a pattern over lines", BLANK, MIDDLE, AS_MUCH, HARDLY, search,
+        .flags = BLK_FINDING_REGEX, .letters = "\\n+x"),
+    RUN("search in a long word", LETTERS, MIDDLE, AS_MUCH, HARDLY, search,
+        .flags = BLK_FINDING_REGEX, .letters = "a+b"),
+    RUN("the next match", CODE, MIDDLE, HARDLY, HARDLY, find, .prepare = prepare_find,
+        .command = BLK_FINDING_NEXT, .letters = "value"),
+    RUN("replace one", CODE, MIDDLE, AS_MUCH, AS_MUCH, find, .prepare = prepare_find,
+        .command = BLK_FINDING_REPLACE, .letters = "value"),
+    RUN("replace all", CODE, MIDDLE, AS_MUCH, AS_MUCH, find, .prepare = prepare_find,
+        .command = BLK_FINDING_REPLACE_ALL, .letters = "value"),
+    RUN("replace all of a line", LONG, MIDDLE, AS_MUCH, AS_MUCH, find, .prepare = prepare_find,
+        .command = BLK_FINDING_REPLACE_ALL, .letters = "word"),
+    RUN("select all the matches", CODE, MIDDLE, AS_MUCH, AS_MUCH, find, .prepare = prepare_find,
+        .command = BLK_FINDING_SELECT_ALL, .letters = "value"),
+    // Folds, the view and marks.
+    RUN("fold all", CODE, MIDDLE, AS_MUCH, AS_MUCH, folds, .command = BLK_FOLDS_DO_FOLD_ALL),
+    RUN("unfold all", CODE, MIDDLE, AS_MUCH, AS_MUCH, folds, .prepare = prepare_folded,
+        .command = BLK_FOLDS_DO_UNFOLD_ALL),
+    RUN("fold one", CODE, MIDDLE, HARDLY, AS_MUCH, folds, .command = BLK_FOLDS_DO_FOLD),
+    DO("type with all folded", CODE, START, HARDLY, AS_MUCH, TYPE, .prepare = prepare_folded,
+        TYPED = "a"),
+    RUN("scroll", CODE, START, HARDLY, HARDLY, scroll),
+    RUN("scroll in a long line", LONG, START, AS_MUCH, HARDLY, scroll),
+    RUN("another width", CODE, START, AS_MUCH, AS_MUCH, narrow),
+    RUN("many marks", CODE, START, AS_MUCH, HARDLY, marks),
+    DO("type before many marks", CODE, START, HARDLY, AS_MUCH, TYPE, .prepare = run_marks,
+        TYPED = "a"),
+    DO("type over many marks", CODE, ALL, AS_MUCH, AS_MUCH, TYPE, .prepare = run_marks,
+        TYPED = "a"),
+    RUN("diff", CODE, START, AS_MUCH, AS_MUCH, diff),
+    RUN("diff of equal lines", SAME, START, AS_MUCH, AS_MUCH, diff, .flags = BLK_DIFF_MOVES),
+    // Vim.
+    RUN("Vim: x", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "x"),
+    RUN("Vim: dd", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "dd"),
+    RUN("Vim: insert", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "iab<Esc>"),
+    RUN("Vim: G", CODE, START, HARDLY, HARDLY, vim, .letters = "G"),
+    RUN("Vim: w with a count", CODE, START, AS_MUCH, HARDLY, vim, .letters = "#w"),
+    RUN("Vim: } with a count", BLANK, START, AS_MUCH, HARDLY, vim, .letters = "#}"),
+    RUN("Vim: ( with a count", CODE, END, AS_MUCH, HARDLY, vim, .letters = "#("),
+    RUN("Vim: % of all", NEST, START, AS_MUCH, HARDLY, vim, .letters = "$%"),
+    RUN("Vim: ggdG", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "ggdG"),
+    RUN("Vim: yank and put all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "ggyGP"),
+    RUN("Vim: a letter many times", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "#ia<Esc>"),
+    RUN("Vim: many lines", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "#oa<Esc>"),
+    RUN("Vim: put many times", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "yl#p"),
+    RUN("Vim: indent all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "gg=G"),
+    RUN("Vim: indent many brackets", NEST, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "gg=G"),
+    RUN("Vim: shift all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "gg<gt>G"),
+    RUN("Vim: join all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "ggVGJ"),
+    RUN("Vim: capitals", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "ggVGU"),
+    RUN("Vim: a block", CODE, START, AS_MUCH, AS_MUCH, vim, .letters = "<C-v>GIab<Esc>"),
+    RUN("Vim: format all", SAME, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "gggqG"),
+    RUN("Vim: numbers of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "ggVGg<C-a>"),
+    RUN("Vim: :s of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":%s/value/x/g<CR>"),
+    RUN("Vim: :s of a long line", LONG, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .letters = ":s/word/x/g<CR>"),
+    RUN("Vim: :s of all, asking", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .letters = ":%s/value/x/gc<CR>a"),
+    RUN("Vim: :g deletes", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":g/value/d<CR>"),
+    RUN("Vim: :g runs keys", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .letters = ":g/value/normal Ab<CR>"),
+    RUN("Vim: :normal of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":%normal Ab<CR>"),
+    RUN("Vim: :sort", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":sort<CR>"),
+    RUN("Vim: :m of all lines", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":g/^/m0<CR>"),
+    RUN("Vim: a macro many times", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .prepare = prepare_macro,
+        .letters = "#@q"),
+    RUN("Vim: search what is not there", CODE, MIDDLE, AS_MUCH, HARDLY, vim,
+        .letters = "/nowhere<CR>"),
+};
+const uint32_t growth_rows_count = sizeof(growth_rows) / sizeof(growth_rows[0]);
+
+// Each of these costs too much on purpose, in one of the three things that are counted. A guard
+// that lets them go guards nothing.
+
+static void read_all(const growth_world *world, uint32_t times) {
+    const blk_text *text = blk_document_text(world->document);
+    static uint8_t part[1U << 16U];
+    for (uint32_t time = 0; time < times; time += 1) {
+        for (uint64_t at = 0; at < blk_text_end(text).byte; at += sizeof(part)) {
+            uint64_t size = 0;
+            TEST_CHECK(blk_text_read(text, at, part, sizeof(part), &size) == BLK_OK);
+        }
+    }
+}
+
+static void run_read_for_each(growth_world *world, const growth_row *row) {
+    (void)row;
+    read_all(world, world->size);
+}
+
+static void run_read_once(growth_world *world, const growth_row *row) {
+    (void)row;
+    read_all(world, 1);
+}
+
+const growth_row growth_wrong[] = {
+    RUN("read all the text for each line", CODE, START, AS_MUCH, AS_MUCH, read_for_each),
+    RUN("read all the text in what is always the same", CODE, START, HARDLY, HARDLY, read_once),
+    DO("delete all as if it were one letter", CODE, ALL, HARDLY, AS_MUCH, DELETE_LEFT),
+    DO("leave for later what grows", CODE, START, HARDLY, HARDLY, TYPE, TYPED = "/* "),
+};
+const uint32_t growth_wrong_count = sizeof(growth_wrong) / sizeof(growth_wrong[0]);

@@ -1,0 +1,94 @@
+// What an operation costs, counted and not timed: how many pieces of code run without a jump, and
+// how many bytes are moved. It is the same number in any computer, however busy it is.
+//
+// Each row of `growth_rows.c` does one thing in a text of some size and in one four times as large.
+#pragma once
+
+#define BLK_UNSTABLE
+#include "blinky.h"
+#include "blinky_vim.h"
+
+#include "text/app.h"
+
+#include <stdint.h>
+
+/// Counted since the last `growth_work_start`.
+uint64_t growth_work(void);
+void growth_work_start(void);
+
+/// What `size` is of.
+typedef enum growth_text {
+    GROWTH_CODE,    // Lines of TypeScript, in functions of ten lines.
+    GROWTH_SAME,    // Lines that are all the same.
+    GROWTH_BLANK,   // Lines without anything.
+    GROWTH_COMMENT, // Lines of one comment, which ends in the last one.
+    GROWTH_NEST,    // Lines, each one with a bracket that is inside of the one before.
+    GROWTH_LONG,    // Words of one line.
+    GROWTH_LETTERS, // Letters of one word.
+} growth_text;
+
+typedef enum growth_cursors {
+    GROWTH_MIDDLE, // One, in the middle of the text.
+    GROWTH_START,
+    GROWTH_END,
+    GROWTH_ALL,   // The whole text is selected.
+    GROWTH_LINES, // One in each line, after its fourth letter if it has so many.
+    GROWTH_WORDS, // One in each word of the only line.
+} growth_cursors;
+
+/// How much more work may be done when there is four times as much of everything.
+typedef enum growth_limit {
+    GROWTH_HARDLY,  // The same, or some more steps down a tree.
+    GROWTH_AS_MUCH, // Four times. Sorting is inside of this too.
+} growth_limit;
+
+typedef struct growth_world {
+    app_memory memory;
+    uint32_t size;
+    blk_languages *languages;
+    blk_document *document;
+    blk_document_colours *colours;
+    blk_document_brackets *brackets;
+    blk_document_indents *indents;
+    blk_editor *editor;
+    blk_folds *folds;
+    blk_view *view;
+    blk_decorations *decorations;
+    blk_finding *finding;
+    blk_growing *growing;
+    blk_vim *vim;
+    uint32_t window;
+} growth_world;
+
+typedef struct growth_row growth_row;
+struct growth_row {
+    const char *name;
+    growth_text text;
+    growth_cursors cursors;
+    growth_limit limit;      // Of the action, with the frame after it, and of undoing it.
+    growth_limit limit_rest; // Of what the app does later in the background.
+    // NULL is `command` of the editor.
+    void (*prepare)(growth_world *world, const growth_row *row);
+    void (*run)(growth_world *world, const growth_row *row);
+    uint32_t command; // BLK_DO_..., or what `run` says.
+    uint32_t flags;
+    uint32_t way;
+    const char *letters; // That are typed, or the keys of Vim. `#` is the size.
+};
+
+extern const growth_row growth_rows[];
+extern const uint32_t growth_rows_count;
+
+/// The ones that have to be refused.
+extern const growth_row growth_wrong[];
+extern const uint32_t growth_wrong_count;
+
+/// Opens everything that an app has, with nothing left to do in the background.
+void growth_world_open(growth_world *self, const growth_row *row, uint32_t size);
+void growth_world_close(growth_world *self);
+
+/// Paints a frame until it is right.
+void growth_frame(growth_world *self);
+
+/// What an app does when nobody types, until there is nothing left.
+void growth_rest(growth_world *self);

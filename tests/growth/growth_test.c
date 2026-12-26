@@ -1,0 +1,134 @@
+// Everything that the table does costs what it says when the text gets four times as large.
+//
+// Usage: growth_test [PART PARTS] | growth_test --say [NAME] | growth_test --wrong
+#include "growth.h"
+
+#include "blinky.h"
+
+#include "test.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// More than what the core does at once: 1,024 lines to indent, or 1,000 to colour in a frame. With
+// less, the small text would leave nothing for later and the large one would.
+#define SIZE 2000U
+#define TIMES 4U
+// Below it a difference is of some step here or there, and not of what grows.
+#define WORK_SMALL 3000U
+// What is left for later may start at some size, so it may cost this more for each line, about as
+// much as reading and folding it again.
+#define WORK_LATER 1000U
+
+typedef struct cost {
+    uint64_t action;
+    uint64_t undo;
+    uint64_t rest;
+} cost;
+
+static void row_run(growth_world *world, const growth_row *row) {
+    if (row->run != NULL) {
+        row->run(world, row);
+        return;
+    }
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = row->command,
+        .flags = row->flags,
+        .way = row->way,
+        .text = (const uint8_t *)row->letters,
+        .text_bytes = row->letters == NULL ? 0 : strlen(row->letters)};
+    const blk_result result = blk_editor_do(world->editor, &command, NULL);
+    if (result != BLK_OK) (void)fprintf(stderr, "%s: %s\n", row->name, blk_result_name(result));
+    TEST_CHECK(result == BLK_OK);
+}
+
+static cost cost_of(const growth_row *row, uint32_t size) {
+    growth_world world;
+    growth_world_open(&world, row, size);
+    if (row->prepare != NULL) {
+        row->prepare(&world, row);
+        growth_rest(&world);
+        growth_frame(&world);
+        growth_rest(&world);
+    }
+    cost found;
+    growth_work_start();
+    row_run(&world, row);
+    growth_frame(&world);
+    found.action = growth_work();
+    growth_work_start();
+    growth_rest(&world);
+    found.rest = growth_work();
+    growth_work_start();
+    // Nothing to do is right for what does not edit.
+    const blk_result undone = blk_document_undo(world.document, NULL);
+    TEST_CHECK(undone == BLK_OK || undone == BLK_NOTHING_TO_DO);
+    growth_frame(&world);
+    found.undo = growth_work();
+    growth_rest(&world);
+    growth_world_close(&world);
+    return found;
+}
+
+static bool is_within(growth_limit limit, uint64_t small, uint64_t large) {
+    if (large <= WORK_SMALL) return true;
+    // A quarter more in both: what is sorted, and the levels of a tree.
+    if (limit == GROWTH_AS_MUCH) return large <= (small * TIMES * 5U / 4U) + WORK_SMALL;
+    return large <= (small * 5U / 4U) + WORK_SMALL;
+}
+
+static bool is_within_later(growth_limit limit, uint64_t small, uint64_t large) {
+    const uint64_t more = limit == GROWTH_AS_MUCH ? (uint64_t)SIZE * TIMES * WORK_LATER : 0;
+    return is_within(limit, small, large > more ? large - more : 0);
+}
+
+static double ratio_of(uint64_t small, uint64_t large) {
+    return (double)large / (double)(small > 0 ? small : 1U);
+}
+
+static bool row_check(const growth_row *row, bool is_said) {
+    const cost small = cost_of(row, SIZE);
+    const cost large = cost_of(row, SIZE * TIMES);
+    const bool is_right = is_within(row->limit, small.action, large.action) &&
+                          is_within(row->limit, small.undo, large.undo) &&
+                          is_within_later(row->limit_rest, small.rest, large.rest);
+    if (is_right && !is_said) return true;
+    (void)printf("%-38s %s %10llu x%-6.1f undo %10llu x%-6.1f rest %10llu x%-6.1f\n", row->name,
+        is_right ? "  " : "NO", (unsigned long long)large.action,
+        ratio_of(small.action, large.action), (unsigned long long)large.undo,
+        ratio_of(small.undo, large.undo), (unsigned long long)large.rest,
+        ratio_of(small.rest, large.rest));
+    return is_right;
+}
+
+static int wrong_check(void) {
+    uint32_t passed = 0;
+    for (uint32_t index = 0; index < growth_wrong_count; index += 1) {
+        passed += row_check(&growth_wrong[index], false) ? 1U : 0U;
+    }
+    (void)printf("%u of %u that cost too much were not seen\n", passed, growth_wrong_count);
+    return passed == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+int main(int count, char **arguments) {
+    if (count > 1 && strcmp(arguments[1], "--wrong") == 0) return wrong_check();
+    const bool is_said = count > 1 && strcmp(arguments[1], "--say") == 0;
+    const char *name = is_said && count > 2 ? arguments[2] : NULL;
+    const bool has_parts = !is_said && count == 3;
+    const uint32_t part = has_parts ? (uint32_t)strtoul(arguments[1], NULL, 10) : 0;
+    const uint32_t parts = has_parts ? (uint32_t)strtoul(arguments[2], NULL, 10) : 1;
+    TEST_CHECK(part < parts);
+    uint32_t wrong = 0;
+    for (uint32_t index = part; index < growth_rows_count; index += parts) {
+        const growth_row *row = &growth_rows[index];
+        if (name != NULL && strstr(row->name, name) == NULL) continue;
+        if (!row_check(row, is_said)) wrong += 1;
+    }
+    if (wrong > 0) {
+        (void)printf("%u cost too much more with a text %u times as large\n", wrong, TIMES);
+    }
+    return wrong == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}

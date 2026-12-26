@@ -363,6 +363,10 @@ if(BLK_DEVELOPER)
   if(BLK_SANITIZERS MATCHES "address" AND NOT BLK_SANITIZERS MATCHES "fuzzer")
     include(cmake/grown.cmake)
   endif()
+  # The linker of macOS cannot send a function to another one.
+  if(NOT BLK_SANITIZERS AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(cmake/growth.cmake)
+  endif()
 endif()
 
 if(BLK_DEVELOPER OR CMAKE_SYSTEM_PROCESSOR STREQUAL "wasm32")
