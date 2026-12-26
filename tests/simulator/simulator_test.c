@@ -13,17 +13,25 @@
 #define SEEDS_EACH 12U
 #define SHRINK_SECONDS 10U
 
-/// What a failure printed, and what was wrong.
-static const char *const found[] = {
-    // All of the first choices.
-    "x0 edit:0 undo:0 type:0 vim_keys:0 find:0 find_go:0 complete:0 accept:0 server:0",
+/// What was wrong, and what the failure printed.
+static const struct {
+    const char *what;
+    const char *run;
+} found[] = {
+    {"all of the first choices",
+        "x0 edit:0 undo:0 type:0 vim_keys:0 find:0 find_go:0 complete:0 accept:0 server:0"},
+    {"the ruler had the cursors of before an edit of somebody else",
+        "x3859a2d0c48f54df edit:9a676f7deb06e3d6 screen:0 history:d3f1b45 screen:0"},
+    {"the same, in the last line",
+        "xe36e910dc3a70af3 edit:127f03628cb416a0 snapshot:0 type:0 accept:0 vim_click:0 command:0 "
+        "paste:392b12bdf1 screen:e30ef"},
 };
 
 static void simulator_found(void) {
     for (size_t index = 0; index < sizeof(found) / sizeof(found[0]); index += 1) {
         static sim_run run;
-        TEST_CHECK(sim_run_read(&run, found[index]));
-        TEST_CHECK(sim_run_judge(&run, found[index], 0));
+        TEST_CHECK(sim_run_read(&run, found[index].run));
+        TEST_CHECK(sim_run_judge(&run, found[index].what, 0));
     }
 }
 

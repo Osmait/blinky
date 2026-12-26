@@ -137,6 +137,26 @@ static void the_pair_that_is_shown(void) {
 
 // Lines without colours are read as if they were plain. The rows of a frame may give them theirs,
 // and find that the pair is in a comment.
+/// The ruler may be asked before the frame, and somebody else may have made the text shorter.
+static void a_ruler_before_the_frame(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "(a)\n(b)\n(c)");
+    blk_bracket_looks looks = looks_usual();
+    looks.looks_count = 0;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_OK);
+    view_world_cursor(&self.world, 11);
+    (void)view_world_frame(&self.world);
+    const blk_edit edits[] = {{.start = 3, .end = 11}, {.start = 0, .end = 3}};
+    blk_ruler_mark marks[4];
+    for (uint32_t index = 0; index < 2; index += 1) { // Fewer lines, and then fewer letters.
+        const blk_command command = {.size = sizeof(command), .edits = &edits[index], .count = 1};
+        TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+        TEST_CHECK((blk_view_ruler(self.world.view, 100, 2, marks, 4) > 0) == (index == 0));
+    }
+    brackets_world_close(&self);
+}
+
 static void a_pair_that_a_frame_takes_out(void) {
     static brackets_world self;
     self = (brackets_world){.brackets = NULL};
@@ -267,6 +287,7 @@ int main(void) {
         TEST_CASE(how_they_are_painted),
         TEST_CASE(looks_that_are_wrong),
         TEST_CASE(the_pair_that_is_shown),
+        TEST_CASE(a_ruler_before_the_frame),
         TEST_CASE(a_pair_that_a_frame_takes_out),
         TEST_CASE(another_order),
         TEST_CASE(a_frame_does_not_wait_for_all_the_brackets),

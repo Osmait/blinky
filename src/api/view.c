@@ -627,6 +627,7 @@ blk_result blk_view_echoes_set(blk_view *view, uint32_t place, blk_echoes *echoe
 bk_layers bk_api_view_layers(api_view *self) {
     bk_layers layers = {.decorations = self->decorations, .filter = self->frames.options.filter};
     BK_ASSERT(self->editor != NULL);
+    bk_editor_follow(self->editor); // The marks beside the cursor. The ruler comes with no frame.
     for (uint32_t place = 0; place < API_ECHO_PLACES; place += 1) {
         blk_echoes *echoes = self->echoes[place];
         if (echoes == NULL) continue;
