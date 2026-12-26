@@ -230,6 +230,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and with the usual ones the text does not go to the other file.
 - The window has the font that the computer gives for `monospace`. It asked for JetBrains Mono, and without it the text had
   letters of different widths, with the cursor and the clicks in other places.
+- In the window, a text that was not saved and that a window reads again is of no other window until it ends. Two of them could
+  take the same one, and the older one could write over what the newer one kept.
 - In Zig, the module `blinky_all` has all the headers together. With more than one of the other modules, the document of
   `blinky` was not the one that `blinky_vim` and `blinky_lsp` take.
 - The terminal example asks before it saves over what another program wrote in the file. It said only "Saved".

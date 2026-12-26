@@ -41,7 +41,7 @@ pub const File = struct {
     replaced_asked: ?u32 = null,
     /// The kept text that this window wrote or read. Another one is of another window.
     kept: ?Kept = null,
-    /// The one that is kept while the window is open, so that no other window takes it.
+    /// That one, open and with its lock while the window is, so that no other window takes it.
     guard: ?Io.File = null,
     /// The content of the last time that somebody looked, and the one that is kept.
     looked_content: ?u32 = null,
@@ -362,7 +362,8 @@ pub const Files = struct {
         }
     }
 
-    fn release(files: *const Files, one: *File) void {
+    /// Its kept text is of the next window that wants it, as when the program ends.
+    pub fn release(files: *const Files, one: *File) void {
         if (one.guard) |guard| guard.close(files.io);
         one.guard = null;
     }
@@ -399,8 +400,14 @@ pub const Files = struct {
         for (0..kept_max) |index| {
             const number: u8 = @intCast(index);
             const path = files.kept_path(one, number, &room) orelse return;
-            const found = Dir.cwd().statFile(files.io, path, .{}) catch continue;
-            if (files.is_guarded(path)) continue;
+            const held = Dir.cwd().openFile(files.io, path, .{ .mode = .read_write }) catch continue;
+            var is_taken = false;
+            defer if (!is_taken) held.close(files.io);
+            // A window that is open keeps its changes there. A disk without locks cannot say it.
+            if (!(held.tryLock(files.io, .exclusive) catch true)) continue;
+            const found = held.stat(files.io) catch continue;
+            // Its window wrote another one, or deleted it, before this one had it.
+            if (files.inode_of(path) != found.inode) continue;
             const text = file.read(files.io, files.gpa, path) catch {
                 one.restored = .refused;
                 return;
@@ -413,19 +420,15 @@ pub const Files = struct {
             one.restored = .yes;
             one.restored_content = one.model.document_info().content;
             one.kept = .{ .number = number, .inode = found.inode };
+            // While it is open no other window takes it, and the disk gives its number to no other file.
+            one.guard = held;
+            is_taken = true;
             // Its changes are of another version of the file, and saving has to say so.
             if (one.stamp) |of_file| if (of_file.time != found.mtime.nanoseconds) {
                 one.stamp = null;
             };
             return;
         }
-    }
-
-    /// Whether a window that is open keeps its changes there.
-    fn is_guarded(files: *const Files, path: []const u8) bool {
-        const tried = Dir.cwd().openFile(files.io, path, .{}) catch return false;
-        defer tried.close(files.io);
-        return !(tried.tryLock(files.io, .shared) catch return false);
     }
 
     /// Its changes were saved, or thrown away.

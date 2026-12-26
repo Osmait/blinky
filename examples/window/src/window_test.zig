@@ -1183,6 +1183,123 @@ fn has_proposals(own: *Project) bool {
     return own.stage.files.current().model.help.is_open();
 }
 
+test "a kept text that a window read is of no other window" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "one\n" }});
+    defer own.close();
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const files = &own.stage.files;
+    files.kept = try std.fmt.bufPrint(&room, "{s}/kept", .{own.at});
+    const path = files.current().path;
+    try own.stage.write("a");
+    try std.testing.expectEqual(1, files.keep_unsaved());
+    var second = try open_later(&own, files.kept, path);
+    defer second.deinit();
+    try std.testing.expect(second.current().restored == .yes);
+    // It is still open, and wrote nothing yet.
+    var third = try open_later(&own, files.kept, path);
+    defer third.deinit();
+    try std.testing.expect(third.current().restored == .no);
+    // It gives it back when it ends, however it does.
+    second.release(second.current());
+    var fourth = try open_later(&own, files.kept, path);
+    defer fourth.deinit();
+    try expect_text(&fourth.current().model, "aone\n");
+}
+
+/// Three windows on one file that are opened, closed and killed, and what has to be in the folder of
+/// the kept texts. No two texts are the same.
+const Session = struct {
+    const Seat = struct { files: Files, kept: ?u32 = null, text: ?u32 = null };
+
+    own: *Project,
+    kept: []const u8,
+    path: []const u8,
+    seats: [3]?Seat = @splat(null),
+    /// The numbers of the texts that wait for a window.
+    waiting: std.ArrayList(u32) = .empty,
+    last: u32 = 0,
+
+    fn end(session: *Session) void {
+        for (&session.seats) |*seat| if (seat.*) |*some| some.files.deinit();
+        session.waiting.deinit(std.testing.allocator);
+    }
+
+    fn number_of(files: *Files) !?u32 {
+        var read: u64 = 0;
+        var room: [32]u8 = undefined;
+        const text = c.blk_document_text(files.current().model.document);
+        const size = c.blk_text_end(text).byte;
+        try std.testing.expect(size <= room.len);
+        try std.testing.expectEqual(c.BLK_OK, c.blk_text_read(text, 0, &room, room.len, &read));
+        if (!std.mem.startsWith(u8, room[0..size], "text ")) return null;
+        return try std.fmt.parseInt(u32, room[5..size], 10);
+    }
+
+    fn open(session: *Session, seat: *?Seat) !void {
+        const files = try open_later(session.own, session.kept, session.path);
+        seat.* = .{ .files = files };
+        const own = &seat.*.?;
+        const file = own.files.current();
+        if (file.restored != .yes) return std.testing.expectEqual(0, session.waiting.items.len);
+        own.text = try number_of(&own.files);
+        own.kept = own.text;
+        // One that waited, and that nobody else has.
+        const at = std.mem.findScalar(u32, session.waiting.items, own.text.?) orelse return error.TakenTwice;
+        _ = session.waiting.swapRemove(at);
+    }
+
+    fn close(session: *Session, seat: *?Seat, is_killed: bool) !void {
+        const own = &seat.*.?;
+        const is_changed = own.files.current().is_changed();
+        if (!is_killed) try std.testing.expectEqual(@as(u32, @intFromBool(is_changed)), own.files.keep_unsaved());
+        const left = if (is_killed) own.kept else if (is_changed) own.text else null;
+        if (left) |text| try session.waiting.append(std.testing.allocator, text);
+        own.files.deinit();
+        seat.* = null;
+    }
+
+    fn step(session: *Session, random: std.Random) !void {
+        const seat = &session.seats[random.uintLessThan(usize, session.seats.len)];
+        if (seat.* == null) return session.open(seat);
+        const own = &seat.*.?;
+        const file = own.files.current();
+        var room: [32]u8 = undefined;
+        switch (random.uintLessThan(u32, 16)) {
+            0...4 => {
+                session.last += 1;
+                try std.testing.expect(file.model.replace_text(try std.fmt.bufPrint(&room, "text {d}", .{session.last})));
+            },
+            5, 6 => _ = file.model.run(c.BLK_DO_UNDO, .{}),
+            7...9 => own.files.keep_quiet(),
+            // The first time it may only say that somebody else wrote it.
+            10 => own.files.save() catch |failure| try std.testing.expectEqual(error.Changed, failure),
+            11 => try session.own.write("one.txt", try std.fmt.bufPrint(&room, "outside {d}", .{random.int(u16)})),
+            12, 13 => return session.close(seat, false),
+            else => return session.close(seat, true),
+        }
+        own.text = try number_of(&own.files);
+        if (file.kept == null) own.kept = null;
+        if (file.kept != null and file.kept_content == file.model.document_info().content) own.kept = own.text;
+    }
+};
+
+test "three windows on one file lose nothing that is not saved" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "one\n" }});
+    defer own.close();
+    for (0..40) |seed| {
+        errdefer std.debug.print("in the session {d}\n", .{seed});
+        var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+        const kept = try std.fmt.bufPrint(&room, "{s}/kept-{d}", .{ own.at, seed });
+        try own.write("one.txt", "one\n");
+        var session: Session = .{ .own = &own, .kept = kept, .path = own.stage.files.current().path };
+        defer session.end();
+        var prng: std.Random.DefaultPrng = .init(seed);
+        for (0..100) |_| try session.step(prng.random());
+    }
+}
+
 fn has_words(own: *Project) bool {
     return own.stage.files.current().model.help.words.items.len > 0;
 }
