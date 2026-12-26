@@ -26,6 +26,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   version, a command, a flag or a value that is not here, a `reserved` that is not zero, and a grammar for another version. An
   app that tries something and goes on without it if it is not there compares with `BLK_UNSUPPORTED`. `BLK_INVALID` is only a
   mistake of the app now.
+- `missing_bytes` and `undo_forgotten` of `blk_finding_state` are zero when a box opens over another editor, and `left_out` is
+  zero after selecting all of no matches, or when an edit stops it. They were the ones of the time before.
 - New word separators in the memory of the ones before are seen by the box of find and by the marks of the selection. In the
   middle of `BLK_FINDING_REPLACE_ALL`, some matches were replaced with the old ones and others with the new ones.
 - An editor that becomes read only in the middle of `BLK_FINDING_REPLACE_ALL` gets its text back, and the result is `BLK_BUSY`.

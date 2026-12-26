@@ -724,6 +724,7 @@ bool bk_finding_step(bk_finding *self, uint32_t work) {
     if (is_other) {
         // Somebody edited, or changed the settings: what it found is of something else.
         const bool is_searching = self->job == BK_FINDING_SEARCHING;
+        if (self->job == BK_FINDING_SELECTING) self->left_out = 0;
         self->job = BK_FINDING_IDLE;
         bk_editor_follow(self->editor);
         if (!is_searching) {
@@ -816,12 +817,12 @@ bk_result bk_finding_do(bk_finding *self, bk_finding_command command, uint32_t i
         return self->count == 0 ? BK_OK : finding_replace_all(self);
     }
     if (command == BK_FINDING_SELECT_ALL) {
+        self->left_out = 0;
         if (self->count == 0) return BK_OK;
         finding_begin(self, BK_FINDING_SELECTING);
         finding_areas(self);
         self->selections_count = 0;
         self->has_primary = false;
-        self->left_out = 0;
         return BK_OK;
     }
     finding_move(self, index);
@@ -933,6 +934,7 @@ bk_result bk_finding_open(bk_finding *self, bk_editor *editor) {
     self->asked = (bk_finding_asked){.text = self->text, .is_looping = true};
     self->job = BK_FINDING_IDLE;
     self->result = BK_OK;
+    self->answer = (bk_answer){.missing_bytes = 0};
     self->is_cut = false;
     self->lines_left = 0;
     self->left_out = 0;

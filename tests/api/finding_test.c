@@ -284,6 +284,31 @@ static void all_are_selected(void) {
     box_close(&self);
 }
 
+// What did not fit the last time says nothing of a command that selects none (#466).
+static void what_was_left_out_is_of_the_last_time(void) {
+    box self;
+    box_open(&self, "a a a a a a");
+    box_ask(&self, "a", "", 0);
+    box_run(&self, BLK_FINDING_SELECT_ALL, 0);
+    TEST_CHECK(box_state(&self).left_out == 2);
+    box_ask(&self, "z", "", 0);
+    box_run(&self, BLK_FINDING_SELECT_ALL, 0);
+    TEST_CHECK(box_state(&self).left_out == 0);
+    // Nor of one that somebody stopped, however far it went.
+    for (uint32_t steps = 1; steps < 8; steps += 1) {
+        box_ask(&self, "a", "", 0);
+        TEST_CHECK(blk_editor_select(self.world.editor, &(blk_selection){0}, 1, NULL) == BLK_OK);
+        TEST_CHECK(blk_finding_do(self.finding, BLK_FINDING_SELECT_ALL, 0) == BLK_OK);
+        for (uint32_t step = 0; step < steps; step += 1) (void)blk_finding_step(self.finding, 1);
+        TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, " ") == BLK_OK);
+        TEST_CHECK(blk_finding_step(self.finding, 1) == 1);
+        const blk_finding_state state = box_state(&self);
+        if (state.result == BLK_BUSY) TEST_CHECK(state.left_out == 0);
+        if (steps == 1) TEST_CHECK(state.result == BLK_BUSY);
+    }
+    box_close(&self);
+}
+
 static void selections_are(box *self, const blk_range *expected, uint32_t count) {
     blk_selection found[8];
     TEST_CHECK(count <= 8);
@@ -574,6 +599,27 @@ static void all_is_replaced_or_nothing(void) {
     }
 }
 
+// Over another editor it knows nothing of the one before (#466).
+static void an_open_box_starts_again(void) {
+    box self;
+    box other;
+    small_open(&self, words_text(), (limits){3000, 0});
+    box_ask(&self, "old", "newer", 0);
+    box_run(&self, BLK_FINDING_REPLACE_ALL, 0);
+    TEST_CHECK(box_state(&self).result == BLK_LIMIT_REACHED);
+    TEST_CHECK(box_state(&self).missing_bytes > 0);
+    blk_finding_close(self.finding);
+    box_open(&other, "other");
+    blk_finding_close(other.finding);
+    TEST_CHECK(blk_finding_open(self.finding, other.world.editor) == BLK_OK);
+    const blk_finding_state state = box_state(&self);
+    TEST_CHECK(state.result == BLK_OK && state.count == 0);
+    TEST_CHECK(state.missing_bytes == 0 && state.undo_forgotten == 0);
+    blk_finding_close(self.finding);
+    box_close(&other);
+    small_close(&self);
+}
+
 // The one of the box is not of the app, that cannot release it (#123).
 static void only_a_snapshot_of_the_app_is_to_blame(void) {
     const char *text = words_text();
@@ -738,6 +784,7 @@ int main(void) {
         TEST_CASE(what_is_taken_is_escaped),
         TEST_CASE(replacing),
         TEST_CASE(all_are_selected),
+        TEST_CASE(what_was_left_out_is_of_the_last_time),
         TEST_CASE(all_the_matches_of_a_pattern),
         TEST_CASE(the_box_ends_the_occurrences),
         TEST_CASE(only_in_the_selection),
@@ -746,6 +793,7 @@ int main(void) {
         TEST_CASE(what_cannot_be_made),
         TEST_CASE(who_types_in_the_text_is_not_moved),
         TEST_CASE(all_is_replaced_or_nothing),
+        TEST_CASE(an_open_box_starts_again),
         TEST_CASE(only_a_snapshot_of_the_app_is_to_blame),
         TEST_CASE(the_separators_are_the_ones_of_now),
         TEST_CASE(the_separators_change_in_the_middle),
