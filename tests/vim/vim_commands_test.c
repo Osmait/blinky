@@ -1705,8 +1705,28 @@ static void a_letter_has_the_simple_case(void) {
     CHECK_ROWS(rows);
 }
 
+/// Vim goes to the first line that changed. Neovim 0.13 answered this (#433).
+static void undo_of_a_range_leaves_the_cursor(void) {
+#define UNDO_TEXT "aaa\naab\nabb\nbbb\nzz"
+    static const commands_row rows[] = {
+        {UNDO_TEXT, "G:%s/./X/<CR>u", UNDO_TEXT, 16, ""},
+        {UNDO_TEXT, "G:%s/./X/<CR>u<C-r>", "Xaa\nXab\nXbb\nXbb\nXz", 16, ""},
+        {UNDO_TEXT, "G:g/a/s/a/b/<CR>u", UNDO_TEXT, 16, ""},
+        {UNDO_TEXT, "G:%norm x<CR>u", UNDO_TEXT, 16, ""},
+        {UNDO_TEXT, "G:1,2><CR>u", UNDO_TEXT, 16, ""},
+        {UNDO_TEXT, "G:1,2j<CR>u", UNDO_TEXT, 16, ""},
+        {UNDO_TEXT, "G:1m2<CR>u", UNDO_TEXT, 16, ""},
+        {UNDO_TEXT, "G:1t2<CR>u", UNDO_TEXT, 16, ""},
+        {UNDO_TEXT, "Gl:.-1,.s/b/X/<CR>u", UNDO_TEXT, 17, ""},
+        {UNDO_TEXT, "G:sort!<CR>u", UNDO_TEXT, 16, ""},
+    };
+#undef UNDO_TEXT
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
-    static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
+    static const test_case cases[] = {TEST_CASE(undo_of_a_range_leaves_the_cursor),
+        TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
         TEST_CASE(only_one_line_break_is_the_end_of_the_text), TEST_CASE(an_option_has_limits),
         TEST_CASE(a_large_option_ends_nothing), TEST_CASE(ctrl_r_has_a_second_key),

@@ -224,6 +224,8 @@ What nobody has recorded, and is not as Vim either:
   CTRL-P puts a register as CTRL-R does.
 - `[[:lower:]]` also finds the few letters whose capital is two letters, as `ŉ`. With `\c` or `'ignorecase'`, it and
   `[[:upper:]]` find the letters of both cases, as `[a-z]` does. In Vim these two still look at the case.
+- `u` and CTRL-R after a command of `:` with a range, as `:%s`, `:g`, `:%norm`, `:1,2>` or `:1m2`, leave the cursor where the
+  command was typed, as Neovim 0.13 does. Vim 9.2 and Neovim 0.9 go to the first line that changed.
 - `gq` and `gw` ask the app for `format`, as `=`, and the app says how. `gr` and `gR` are `r` and `R`.
 - `g@`, `zf`, `zy`, the letters of CTRL-K, and CTRL-G in an insert without its `u` are not here. They take their keys, and
   nothing of them is written. `!` opens the line of its command, and no command of the system is run.
