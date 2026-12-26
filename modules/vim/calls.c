@@ -158,7 +158,7 @@ blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, ui
     own = bk_vim_text_breaks(&vim->scratch, own, false);
     if (vim->scratch.is_full) return bk_vim_run_end(window);
     if (vim->keys_window == 0 && (inserts || is_line)) {
-        if (vim->recording != 0) bk_vim_record_text(&vim->recorded, own);
+        if (vim->recording != 0) bk_vim_record_literal(&vim->recorded, own);
         bk_vim_change_typed(window);
         if (inserts) return calls_write(window, own);
         if (!bk_vim_line_text(window, own)) bk_vim_ring(window);

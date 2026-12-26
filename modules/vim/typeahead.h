@@ -30,6 +30,10 @@ void bk_vim_type_clear(struct blk_vim *vim);
 /// Puts a key in a record. One that does not fit makes it of no use, and it says so.
 void bk_vim_record_key(bk_vim_repeat *record, uint32_t key);
 void bk_vim_record_text(bk_vim_repeat *record, bk_vim_text text);
+
+/// The same for a macro, whose register is read as keys: CTRL-V goes before each letter that would
+/// be another key.
+void bk_vim_record_literal(bk_vim_repeat *record, bk_vim_text text);
 void bk_vim_record_empty(bk_vim_repeat *record);
 
 /// A key of the change that `.` may do again, if one is being recorded.

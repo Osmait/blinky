@@ -320,14 +320,26 @@ static void random_hide(vim_world *world) {
     }
 }
 
+/// A paste, or what an input method wrote. The letters that are keys too are only letters here.
+static void random_paste(vim_world *world) {
+    static const char *const texts[] = {"app\r\n(\xC3\xA9",
+        "\x16"
+        "3",
+        "a\x15"
+        "b\t",
+        "\x1b[31m \x7f\x16"};
+    const char *text = texts[world->time / 10U % (sizeof(texts) / sizeof(texts[0]))];
+    TEST_CHECK(
+        blk_vim_text(world->vim, world->window, vim_piece(text), world->time) != BLK_INVALID);
+}
+
 /// What the app does by itself between two keys.
 static void random_app(vim_world *world, uint32_t what) {
     world->time += 10;
     if (what == 0) {
         TEST_CHECK(blk_vim_escape(world->vim, world->window, world->time) != BLK_INVALID);
     } else if (what == 1) {
-        TEST_CHECK(blk_vim_text(world->vim, world->window, vim_piece("app\r\n(\xC3\xA9"),
-                       world->time) != BLK_INVALID);
+        random_paste(world);
     } else if (what < 4) {
         random_edit(world, 0, what == 2 ? 0 : random_size(world), what == 2 ? "one\n" : "");
         TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
@@ -578,6 +590,7 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
 
 // What a session has of `random_app`, by its number there.
 #define SESSION_EMPTIES "app 3"
+#define SESSION_PASTES "app 1"
 #define SESSION_EDITS "app 6"
 #define SESSION_GOES "app 14"
 
@@ -608,6 +621,11 @@ static const random_session random_sessions[] = {
     {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_GOES, "gg", "d", "G", SESSION_GOES, "y"}},
     {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_EMPTIES, "y", "u"}},
     {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_EDITS, "y", "u"}},
+    // Letters of a paste that are keys too, typed again by a count. #437
+    {{6, 20, 0}, {"2", "i", SESSION_PASTES, SESSION_PASTES, "<Esc>", "u", "."}},
+    {{6, 20, 0}, {"2", "i", SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, "<Esc>", "u", "."}},
+    {{6, 20, 0},
+        {"2", "i", SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, "<Esc>", "u"}},
 };
 
 static uint32_t random_key_of(const char *name) {

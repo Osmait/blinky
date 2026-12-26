@@ -453,11 +453,30 @@ static uint32_t notation_of_special(bk_vim_text text, uint32_t at) {
     return BK_VIM_NOWHERE;
 }
 
+bk_vim_text bk_vim_raw_letters(bk_vim_scratch *scratch, bk_vim_text text) {
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    if (bk_vim_text_count(text, 0x16U) == 0) return bk_vim_text_keep(scratch, text);
+    uint8_t *bytes = bk_vim_scratch_take(scratch, text.size);
+    if (bytes == NULL) return (bk_vim_text){0};
+    uint32_t size = 0;
+    for (uint32_t at = 0; at < text.size; at += 1) {
+        const bool is_literal = text.bytes[at] == 0x16U && at + 1U < text.size;
+        if (is_literal) at += 1;
+        bytes[size] = is_literal && text.bytes[at] == '\r' ? (uint8_t)'\n' : text.bytes[at];
+        size += 1;
+    }
+    BK_ASSERT(size > 0);
+    return (bk_vim_text){.bytes = bytes, .size = size};
+}
+
 void bk_vim_raw_read(bk_vim_text text, bk_vim_keys *keys) {
     uint32_t at = 0;
+    bool is_literal = false; // After a CTRL-V.
     BK_ASSERT(text.bytes != NULL || text.size == 0);
     while (at < text.size) {
         const uint8_t byte = text.bytes[at];
+        const bool was_literal = is_literal;
+        is_literal = byte == 0x16U && !was_literal;
         const uint32_t special = notation_of_special(text, at);
         if (special != BK_VIM_NOWHERE) {
             bk_vim_keys_add(keys, special);
@@ -465,7 +484,9 @@ void bk_vim_raw_read(bk_vim_text text, bk_vim_keys *keys) {
             continue;
         }
         if (byte < ' ' || byte == 0x7FU) {
-            bk_vim_keys_add(keys, notation_of_control(byte));
+            // Backspace after CTRL-V would write another letter.
+            const bool is_letter = byte == 0x7FU && was_literal;
+            bk_vim_keys_add(keys, is_letter ? byte : notation_of_control(byte));
             at += 1;
             continue;
         }

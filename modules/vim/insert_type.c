@@ -42,6 +42,11 @@ void bk_vim_insert_record(bk_vim_window *window, uint32_t key) {
         insert_type_raw(window, BK_VIM_TEXT("\n"));
         return;
     }
+    if (key < 0x20U || key == 0x7FU) { // A letter of a paste that `.` writes again, and not a key.
+        const uint8_t byte = (uint8_t)key;
+        bk_vim_insert_raw_text(window, (bk_vim_text){.bytes = &byte, .size = 1});
+        return;
+    }
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_raw_write(&build, key);
     insert_type_raw(window, bk_vim_build_text(&build));
@@ -56,6 +61,22 @@ void bk_vim_insert_record_letter(bk_vim_window *window, uint32_t letter) {
     uint8_t bytes[LETTER_BYTES];
     const uint32_t size = bk_utf8_write(letter, bytes);
     insert_type_raw(window, (bk_vim_text){.bytes = bytes, .size = size});
+}
+
+void bk_vim_insert_raw_text(bk_vim_window *window, bk_vim_text text) {
+    uint32_t first = 0;
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    for (uint32_t at = 0; at < text.size; at += 1) {
+        const uint8_t byte = text.bytes[at];
+        if (byte >= 0x20U && byte != 0x7FU) continue;
+        // A line break without the indentation of an Enter.
+        const uint8_t keys[2] = {0x16U, byte == '\n' ? (uint8_t)'\r' : byte};
+        insert_type_raw(window, bk_vim_text_part(text, first, at));
+        insert_type_raw(window, (bk_vim_text){.bytes = keys, .size = sizeof(keys)});
+        first = at + 1U;
+    }
+    insert_type_raw(window, bk_vim_text_part(text, first, text.size));
+    BK_ASSERT(first <= text.size);
 }
 
 /// One letter over another one, which Backspace gives back.
@@ -348,7 +369,7 @@ bool bk_vim_insert_register(bk_vim_window *window, uint32_t key) {
         return insert_type_text(window, source.text);
     }
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
-    bk_vim_raw_read(source.text, &keys);
-    BK_ASSERT(keys.count <= source.text.size || vim->scratch.is_full);
+    const bk_vim_text last = bk_vim_kept_text(&vim->insert_last);
+    bk_vim_raw_read(key == '.' ? last : source.text, &keys);
     return bk_vim_stuff(vim, keys.all, keys.count, false);
 }

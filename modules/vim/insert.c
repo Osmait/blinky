@@ -738,7 +738,7 @@ bool bk_vim_insert_text(bk_vim_window *window, bk_vim_text text) {
     const uint32_t place = window->cursor;
     insert_start_again(window);
     if (window->vim->is_repeat_recording) bk_vim_record_text(&window->vim->repeat_next, text);
-    if (!bk_vim_kept_add(&window->insert.raw, text)) window->insert.is_raw_full = true;
+    bk_vim_insert_raw_text(window, text);
     window->insert.has_changed = true;
     if (bk_vim_text_count(text, ' ') > 0) window->insert.has_space = true;
     if (!bk_vim_insert_put(window, text)) return false;

@@ -13,6 +13,10 @@ void bk_vim_insert_record(bk_vim_window *window, uint32_t key);
 /// A letter as it is, after the CTRL-V that was recorded.
 void bk_vim_insert_record_letter(bk_vim_window *window, uint32_t letter);
 
+/// A text that nobody typed key by key goes to the register `".`. It is read as keys, so CTRL-V
+/// goes before each letter that would be another key.
+void bk_vim_insert_raw_text(bk_vim_window *window, bk_vim_text text);
+
 /// Writes a text where the cursor is, or over what is there in Replace mode.
 bool bk_vim_insert_put(bk_vim_window *window, bk_vim_text text);
 

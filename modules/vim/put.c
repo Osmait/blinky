@@ -11,6 +11,7 @@
 #include "vim/kept.h"
 #include "vim/key.h"
 #include "vim/lines.h"
+#include "vim/notation.h"
 #include "vim/operators.h"
 #include "vim/pending.h"
 #include "vim/registers.h"
@@ -87,7 +88,8 @@ bk_vim_source bk_vim_register_source(
     if (own == '.') text->text = bk_vim_kept_text(&vim->insert_last);
     if (own == '/') text->text = bk_vim_kept_text(&vim->search.pattern);
     if (own == ':' || own == '.' || own == '/') {
-        text->text = bk_vim_text_keep(&vim->scratch, text->text);
+        text->text = own == '.' ? bk_vim_raw_letters(&vim->scratch, text->text)
+                                : bk_vim_text_keep(&vim->scratch, text->text);
         return BK_VIM_SOURCE_TEXT;
     }
     if (own == '+' || own == '*') {

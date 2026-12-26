@@ -785,6 +785,45 @@ static void a_soft_tab_is_written_as_in_vim(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+#define PASTES 1300U
+
+/// A text that the app gives is typed again by a count, by `".`, by CTRL-A, by a macro and by `.`.
+/// All of them write the same letters, whatever they would be as keys.
+static void a_paste_is_the_same_each_time(void) {
+    static const char *const letters[] = {"a", "3", " ", "  ", "\t", "\n", "\n  ", "\x1b", "\x15",
+        "\x16", "\x17", "\x08", "\x7f", "\x01", "\x12", "\x0f", "\x04", "\x1f", "{", ")",
+        "\xC3\xA9", "u3042"};
+    static const char *const ways[][3] = {{"2i", "<Esc>", ""}, {"i", "<Esc>", "gg0\".P"},
+        {"i", "<Esc>", "gg0i<C-a><Esc>"}, {"i", "<Esc>", "gg0i<C-r>.<Esc>"},
+        {"qai", "<Esc>q", "gg0@a"}, {"i", "<Esc>", "gg0."}, {"3i", "<Esc>u", "gg02i<C-a><Esc>"},
+        {"2i", "<Esc>u", "."}, {"i", "<Esc>u", "2."}, {"i", "<Esc>u", ".gg0i<C-a><Esc>"},
+        {"2R", "<Esc>", ""}, {"2R", "<Esc>u", "."}, {"qa2i", "<Esc>q", "u@a"}};
+    test_random random = {.state = 437};
+    for (uint32_t run = 0; run < PASTES; run += 1) {
+        const char *const *way = ways[run % (sizeof(ways) / sizeof(ways[0]))];
+        char paste[64] = "";
+        char twice[128] = "";
+        for (uint32_t part = 0; part < 5U; part += 1) {
+            const uint32_t which = test_random_next(&random) >> 8U;
+            test_text_add(
+                paste, sizeof(paste), letters[which % (sizeof(letters) / sizeof(letters[0]))]);
+        }
+        test_text_add(
+            paste, sizeof(paste), "."); // The indentation of a line that ends is not lost.
+        test_text_add(twice, sizeof(twice), paste);
+        test_text_add(twice, sizeof(twice), paste);
+        vim_world world;
+        vim_world_open(&world, vim_piece(""), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_command(&world, "set et ts=4 sw=4 sta") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, way[0]) == BLK_OK);
+        TEST_CHECK(blk_vim_text(world.vim, world.window, vim_piece(paste), world.time) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, way[1]) == BLK_OK);
+        (void)vim_world_keys(&world, way[2]);
+        vim_world_check(&world, twice, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
@@ -802,6 +841,7 @@ int main(void) {
         TEST_CASE(after_a_click_the_indentation_waits_for_who_types),
         TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth), TEST_CASE(an_insert_ends_as_in_vim),
         TEST_CASE(an_insert_stops_where_it_started), TEST_CASE(a_soft_tab_is_written_as_in_vim),
-        TEST_CASE(a_tab_that_nobody_types_goes_by_the_options)};
+        TEST_CASE(a_tab_that_nobody_types_goes_by_the_options),
+        TEST_CASE(a_paste_is_the_same_each_time)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -159,6 +159,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Vim: `:set tabstop=8` sends `BLK_VIM_EVENT_OPTION`, as the other options that an app draws, and the header has the list of
   them. Without it the keys counted columns that nobody saw. An app gives the size to `blk_editor_settings_set`.
 - The examples do what `:set ts=8` says, and the one of the terminal `:set nowrap` too. They say which options they have not.
+- Vim: a text of `blk_vim_text` with tabs, line breaks or control letters is the same again after a count, in a macro and
+  with CTRL-A. `2i` and two lines indented the second copy twice, and a CTRL-V and digits stopped the program. A put of
+  the register `".` does not write the CTRL-V that is before those letters.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each

@@ -28,6 +28,9 @@ void bk_vim_notation_write(const struct blk_vim *vim, bk_vim_build *build, uint3
 void bk_vim_raw_write(bk_vim_build *build, uint32_t key);
 void bk_vim_raw_read(bk_vim_text text, bk_vim_keys *keys);
 
+/// What the keys of a register wrote after each CTRL-V, without it.
+bk_vim_text bk_vim_raw_letters(bk_vim_scratch *scratch, bk_vim_text text);
+
 /// The place of a name in the actions of the engine, which is written there if it is new. It is
 /// BK_VIM_NOWHERE if there is no room.
 uint32_t bk_vim_action_place(struct blk_vim *vim, bk_vim_text name);

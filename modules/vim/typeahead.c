@@ -129,6 +129,19 @@ void bk_vim_record_text(bk_vim_repeat *record, bk_vim_text text) {
     BK_ASSERT(at == text.size);
 }
 
+void bk_vim_record_literal(bk_vim_repeat *record, bk_vim_text text) {
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    uint32_t at = 0;
+    while (at < text.size) {
+        const uint32_t point = bk_utf8_point(text.bytes + at);
+        if (point < 0x20U || point == 0x7FU) bk_vim_record_key(record, BK_VIM_CTRL('v'));
+        // A line break without the indentation of an Enter.
+        bk_vim_record_key(record, point == '\n' ? (uint32_t)'\r' : point);
+        at += bk_utf8_point_bytes(point);
+    }
+    BK_ASSERT(at == text.size);
+}
+
 void bk_vim_record_empty(bk_vim_repeat *record) {
     BK_ASSERT(record->keys != NULL);
     BK_ASSERT(record->max > 0);
