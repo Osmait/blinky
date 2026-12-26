@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -19,8 +20,9 @@
 #include <unistd.h>
 
 #define ARGUMENTS_MAX 32U
-#define END_TRIES 50U // Of 20 ms: what a server has to end by itself.
-#define END_MS 1000   // And what it has to answer before, however much it says.
+#define ERROR_INTERNAL (-32603) // Of JSON-RPC.
+#define END_TRIES 50U           // Of 20 ms: what a server has to end by itself.
+#define END_MS 1000             // And what it has to answer before, however much it says.
 
 static blk_piece piece_of(const char *text) {
     return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
@@ -167,12 +169,18 @@ void server_reply(server *self, uint32_t request, const char *json) {
     for (uint32_t index = 0; index < SERVER_KEPT; index += 1) {
         server_kept *one = &self->kept[index];
         if (one->request != 0) continue;
+        one->json = strdup(json);
+        if (one->json == NULL) break;
         one->request = request;
-        (void)snprintf(one->json, sizeof(one->json), "%s", json);
         return;
     }
-    // It asks and asks, and it does not read. It is of no use.
+    // It asks and asks, and it does not read, or there is no memory. It is of no use.
     blk_lsp_lose(self->lsp);
+}
+
+static void kept_forget(server_kept *one) {
+    free(one->json);
+    *one = (server_kept){.request = 0};
 }
 
 // The answers that had no room, now that something was sent.
@@ -180,32 +188,53 @@ static void kept_reply(server *self) {
     for (uint32_t index = 0; index < SERVER_KEPT; index += 1) {
         server_kept *one = &self->kept[index];
         if (one->request == 0) continue;
-        const blk_result result = blk_lsp_reply(self->lsp, one->request, 0, piece_of(one->json));
+        blk_result result = blk_lsp_reply(self->lsp, one->request, 0, piece_of(one->json));
+        uint32_t pending = 0;
+        (void)blk_lsp_pending(self->lsp, &pending);
+        if (result == BLK_LIMIT_REACHED && pending == 0) {
+            // It has all the room there is, and it will never fit. The server hears that, and does
+            // not wait for ever.
+            result = blk_lsp_reply(
+                self->lsp, one->request, ERROR_INTERNAL, piece_of("The answer is too long"));
+        }
         if (result == BLK_LIMIT_REACHED) return;
-        one->request = 0; // It went, or nobody waits for it any more.
+        kept_forget(one); // It went, or nobody waits for it any more.
     }
 }
 
-// What a server may ask any app: its settings, which this one does not have, and little more.
-static void server_answer(server *self, const blk_lsp_event *event) {
-    char answer[SERVER_KEPT_BYTES] = "null";
-    if (event->method == BLK_LSP_WORKSPACE_CONFIGURATION) {
-        blk_lsp_value items = {.size = sizeof(items)};
-        const uint32_t list = blk_lsp_value_of(self->lsp, event->value, "items");
-        (void)blk_lsp_value_get(self->lsp, list, &items);
-        uint32_t count = 1;
-        answer[0] = '[';
-        for (uint32_t index = 0; index < items.count && count + 8U < sizeof(answer); index += 1) {
-            const char *more = index == 0 ? "null" : ",null";
-            memcpy(&answer[count], more, strlen(more));
-            count += (uint32_t)strlen(more);
-        }
-        answer[count] = ']';
-        answer[count + 1U] = '\0';
-    } else if (event->method == BLK_LSP_WORKSPACE_APPLY_EDIT) {
-        (void)snprintf(answer, sizeof(answer), "{\"applied\":false}");
+// This app has no settings. The server gets one answer for each thing that it asked, in the same
+// order, so a list that is shorter would be wrong.
+static void settings_answer(server *self, const blk_lsp_event *event) {
+    blk_lsp_value items = {.size = sizeof(items)};
+    const uint32_t list = blk_lsp_value_of(self->lsp, event->value, "items");
+    (void)blk_lsp_value_get(self->lsp, list, &items);
+    static const char one[] = "null,";
+    const size_t bytes = sizeof(one) - 1U;
+    char *answer = malloc((items.count * bytes) + sizeof("[]"));
+    if (answer == NULL) {
+        blk_lsp_lose(self->lsp);
+        return;
     }
+    answer[0] = '[';
+    for (size_t index = 0; index < items.count; index += 1) {
+        memcpy(&answer[1U + (index * bytes)], one, bytes);
+    }
+    // Over the last comma.
+    const size_t end = items.count == 0 ? 1U : items.count * bytes;
+    memcpy(&answer[end], "]", sizeof("]"));
     server_reply(self, event->request, answer);
+    free(answer);
+}
+
+// What a server may ask any app: its settings, and little more.
+static void server_answer(server *self, const blk_lsp_event *event) {
+    if (event->method == BLK_LSP_WORKSPACE_CONFIGURATION) {
+        settings_answer(self, event);
+    } else if (event->method == BLK_LSP_WORKSPACE_APPLY_EDIT) {
+        server_reply(self, event->request, "{\"applied\":false}");
+    } else {
+        server_reply(self, event->request, "null");
+    }
 }
 
 // Moves the bytes that can go now. Whether there is something new to read.
@@ -337,6 +366,7 @@ void server_end(server *self) {
             } while (ended < 0 && errno == EINTR); // A new size of the screen, for one.
         }
     }
+    for (uint32_t index = 0; index < SERVER_KEPT; index += 1) kept_forget(&self->kept[index]);
     blk_lsp_destroy(self->lsp);
     self->lsp = NULL;
 }

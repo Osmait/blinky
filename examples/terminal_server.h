@@ -15,13 +15,12 @@
 #define SERVER_BYTES 65536U
 #define SERVER_PATH 4096U
 #define SERVER_KEPT 8U
-#define SERVER_KEPT_BYTES 1024U
 #define SERVER_TURN 256U // Things that an app hears before it looks at something else.
 
 /// An answer that the client had no room for.
 typedef struct server_kept {
     uint32_t request; // Zero if there is none.
-    char json[SERVER_KEPT_BYTES];
+    char *json;       // Of this one, until it goes.
 } server_kept;
 
 typedef struct server {
@@ -53,8 +52,8 @@ bool server_start_for(server *self, const blk_allocator *allocator, const char *
 /// asked and that has its answer already.
 bool server_next(server *self, blk_lsp_event *event);
 
-/// Answers something that the server asked, with JSON of less than `SERVER_KEPT_BYTES`. A server
-/// that does not read what was sent before leaves no room for it: then it goes later.
+/// Answers something that the server asked, with JSON of any length. A server that does not
+/// read what was sent before leaves no room for it: then a copy of it goes later.
 void server_reply(server *self, uint32_t request, const char *json);
 
 /// Whether something waits to be sent.

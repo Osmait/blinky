@@ -5,6 +5,7 @@
 // brings one of nearly a megabyte, and with `where` it says the address of the file. With `deaf` it
 // stops reading once a file is open, and does not end. With `files` it ends if whoever started it
 // left one of its pipes open twice. With `chatty` it says something for ever once a file is open.
+// With `settings` it asks for many of them before it says what a name is, and how many came.
 // With `far` a name is defined in another file, whose address is long. With `many` and a number it
 // formats with an edit in each one of so many lines, and renames so many letters of the first one.
 #include <stdbool.h>
@@ -22,6 +23,7 @@
 #define LOG_BYTES 1048576U
 #define LONG_BYTES 20480
 #define LARGE_BYTES 900000
+#define SETTINGS 300U
 #define OTHERS 250U // Proposals, of so many edits each.
 #define OTHER_EDITS 17U
 
@@ -254,6 +256,29 @@ static void hover_say(bool is_long, bool says_where, bool gives_orders) {
     answer(words);
 }
 
+// Asks for its settings, and says how many the client answered.
+static void settings_say(void) {
+    static char question[SETTINGS * sizeof("{'section':'one'},") + 64U];
+    char asked[sizeof(id)];
+    memcpy(asked, id, sizeof(id));
+    (void)snprintf(question, sizeof(question), "'params':{'items':[");
+    for (uint32_t index = 0; index < SETTINGS; index += 1) {
+        const char *item = index == 0 ? "{'section':'one'}" : ",{'section':'one'}";
+        (void)strncat(question, item, sizeof(question) - strlen(question) - 1U);
+    }
+    (void)strncat(question, "]}", sizeof(question) - strlen(question) - 1U);
+    say("'id':7001,'method':'workspace/configuration',", question);
+    do {
+        if (!message_read()) exit(6);
+    } while (strcmp(id, "7001") != 0);
+    uint32_t count = 0;
+    for (const char *at = strstr(body, "null"); at != NULL; at = strstr(at + 1, "null")) count += 1;
+    memcpy(id, asked, sizeof(id));
+    char words[64];
+    (void)snprintf(words, sizeof(words), "{'contents':'It got %u settings'}", count);
+    answer(words);
+}
+
 // `last` has as many edits as the ones before it, and two of the ones of `wrong` are over the same
 // letter.
 static void many_proposals_say(void) {
@@ -346,6 +371,7 @@ int main(int argc, char **argv) {
     const bool gives_orders = argc > 1 && strcmp(argv[1], "orders") == 0;
     const bool is_deaf = argc > 1 && strcmp(argv[1], "deaf") == 0;
     const bool is_far = argc > 1 && strcmp(argv[1], "far") == 0;
+    const bool has_settings = argc > 1 && strcmp(argv[1], "settings") == 0;
     const bool is_chatty = argc > 1 && strcmp(argv[1], "chatty") == 0;
     const uint32_t many = argc > 2 && strcmp(argv[1], "many") == 0
                               ? (uint32_t)strtoul(argv[2], NULL, 10)
@@ -370,7 +396,8 @@ int main(int argc, char **argv) {
         } else if (is_method("textDocument/definition")) {
             definition_say(is_far);
         } else if (is_method("textDocument/hover")) {
-            hover_say(is_long, says_where, gives_orders);
+            if (has_settings) settings_say();
+            if (!has_settings) hover_say(is_long, says_where, gives_orders);
         } else if (is_method("shutdown")) {
             answer("null");
         } else if (is_method("exit")) {

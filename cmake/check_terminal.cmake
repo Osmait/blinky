@@ -386,6 +386,9 @@ elseif(PART STREQUAL "helping")
   set(row "\"key\": \"value\",\n")
   show(help_words_large.txt "abc\n${many}" "${escape}h"
     "     1 abc\n     2 ${row}     3 ${row}     4 ${row}     5 ${row}     6 ${row}     7 ${row}  It is a fruit\n  or a word")
+  # A server that asks for many settings at once gets an answer for each one.
+  set(server --server "${SERVER} settings")
+  show(help_settings.txt "abc" "${escape}h" "     1 abc\n  It got 300 settings")
   # A tab is a blank, and what the terminal would obey is not written.
   set(server --server "${SERVER} orders")
   show(help_orders.txt "abc" "${escape}h" "     1 abc\n  struct {\n   X int\n  ?]0;owned?}")
