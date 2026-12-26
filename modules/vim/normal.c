@@ -506,9 +506,9 @@ static normal_done normal_command(bk_vim_window *window, uint32_t key) {
     return normal_says(bk_vim_ended(window, is_done));
 }
 
-/// The keys of Normal mode that need one more.
+/// The keys of Normal and Visual mode that need one more, and the `q` that ends a macro.
 static normal_done normal_own_prefix(bk_vim_window *window, uint32_t key) {
-    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    BK_ASSERT(window->mode == BK_VIM_NORMAL || bk_vim_is_visual(window->mode));
     BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
     if (key == 'q' && window->vim->recording != 0) {
         return normal_says(bk_vim_ended(window, bk_vim_macro_end(window)));
@@ -534,13 +534,13 @@ static bool normal_plain_key(bk_vim_window *window, uint32_t key, bool is_typed)
         return bk_vim_pending_add(window, key, true) && normal_motion(window, motion);
     }
     normal_done done = normal_prefix(window, key);
+    if (done == NORMAL_OTHER) done = normal_own_prefix(window, key);
     if (is_visual) {
         if (done != NORMAL_OTHER) return done == NORMAL_GOOD;
         if (key == 'i' || key == 'a') return normal_await(window, key, BK_VIM_AWAIT_OBJECT, true);
         return bk_vim_visual_key(window, key, is_typed);
     }
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
-    if (done == NORMAL_OTHER) done = normal_own_prefix(window, key);
     if (done == NORMAL_OTHER) done = normal_change(window, key);
     if (done == NORMAL_OTHER) done = normal_command(window, key);
     if (done != NORMAL_OTHER) return done == NORMAL_GOOD;

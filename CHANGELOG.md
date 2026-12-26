@@ -232,6 +232,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   is in a line that undo takes away goes with it. `''` after its line was deleted says E20 too.
 - Vim: `p` over letters of several lines also wrote its text in lines below that nobody had selected, as many as the area had
   after its first one. Only a block has a text for each row.
+- Vim: `@a`, `@@`, `@:`, `q` and CTRL-W are keys of Visual mode too. A macro did nothing there, a `q` did not end the one
+  that was recorded, and `V<C-w>x` deleted the lines.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each

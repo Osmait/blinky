@@ -1668,6 +1668,73 @@ static void a_put_over_an_area_goes_where_the_area_was(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The keys of a macro do the same in each mode by hand, with `@`, and while `q` records them.
+static void a_macro_does_what_its_keys_do_in_each_mode(void) {
+    static const char *const modes[] = {"", "v", "V", "<C-v>", "jlvk"};
+    static const char *const macros[] = {"l", "j", "w", "3l", "fx", "jl", "$", "/a<CR>", "ma", "0"};
+    static const char *const ends[] = {"d", "y", "~", "<Esc>x", "rx"};
+    for (uint32_t index = 0; index < 5U * 10U * 5U; index += 1) {
+        const char *mode = modes[index % 5U];
+        const char *macro = macros[index / 5U % 10U];
+        const char *end = ends[index / 50U];
+        char keys[3][64];
+        (void)snprintf(keys[0], sizeof(keys[0]), "%s%s%s", mode, macro, end);
+        (void)snprintf(keys[1], sizeof(keys[1]), "qz%sqgg0%s@z%s", macro, mode, end);
+        (void)snprintf(keys[2], sizeof(keys[2]), "%sqz%sq%s", mode, macro, end);
+        char texts[3][256];
+        uint64_t cursors[3];
+        for (uint32_t way = 0; way < 3U; way += 1) {
+            vim_world world;
+            vim_world_open(&world, vim_piece("one two\nxab x cd\nfour a"), 0, (vim_world_size){0});
+            TEST_CHECK(vim_world_keys(&world, keys[way]) == BLK_OK);
+            (void)vim_world_text(&world, texts[way], sizeof(texts[way]));
+            cursors[way] = vim_world_state(&world).cursor;
+            vim_world_close(&world);
+        }
+        if (strcmp(texts[0], texts[1]) != 0) (void)fprintf(stderr, "%s\n", keys[1]);
+        if (strcmp(texts[0], texts[2]) != 0) (void)fprintf(stderr, "%s\n", keys[2]);
+        TEST_CHECK(strcmp(texts[0], texts[1]) == 0 && cursors[0] == cursors[1]);
+        TEST_CHECK(strcmp(texts[0], texts[2]) == 0 && cursors[0] == cursors[2]);
+    }
+}
+
+/// `@`, `q`, `@:` and CTRL-W are keys of Visual mode too, and the area stays for what comes next.
+static void a_macro_runs_and_ends_with_something_selected(void) {
+    static const typed_case cases[] = {
+        {"foo bar baz qux", ":let @z='ll'<CR>v@zd", " bar baz qux", 0},
+        {"foo bar\nab cd\nx yz", ":let @z='j'<CR>V@zd", "x yz", 0},
+        {"foo bar baz qux", "qzvllq<Esc>0@zd", " bar baz qux", 0},
+        {"foo bar baz qux", ":let @z='l'<CR>v3@zd", "bar baz qux", 0},
+        {"foo bar baz qux", ":let @z='l'<CR>v@z@@d", " bar baz qux", 0},
+        {"foo bar baz qux", ":let @z='l'<CR>v@z2@@d", "bar baz qux", 0},
+        {"foo bar baz qux", ":let @z='ld'<CR>v@z@z", "o bar baz qux", 1},
+        {"foo bar baz qux", ":let @z='ld'<CR>v2@z", "o bar baz qux", 1},
+        {"foo bar baz qux", ":let @z='fxl'<CR>v@zd", "", 0},
+        {"foo bar\nab cd\nx yz", ":let @z='j'<CR><C-v>l@zd", "o bar\n cd\nx yz", 0},
+        {"foo bar\nab cd\nx yz", "qavjqd", "b cd\nx yz", 0},
+        {"foo bar\nab cd\nx yz", "qavj\"ayqx", "oo bar\nab cd\nx yz", 0},
+        {"foo bar\nab cd\nx yz", "qavlqlqAlqd:let @b=@a<CR>", "bar\nab cd\nx yz", 0},
+        {"foo bar\nab cd\nx yz\nq", ":s/b/X/<CR>jVj@:", "foo Xar\naX cd\nx yz\nq", 8},
+        {"foo bar\nab cd\nx yb\nq", "Vj:s/a/X/<CR>jV@:", "foo bXr\nXb cd\nx yb\nq", 14},
+        {"foo bar\nab cd\nx yb\nq\nw\nr\nt", "V:d<CR>Vj@:", "q\nw\nr\nt", 0},
+        {"foo bar\nab cd\nx yb\nq\nw\nr\nt", "V:d<CR>Vj2@:", "w\nr\nt", 0},
+        {"foo bar baz", ":let @z='l'<CR>i<C-o>v@zdZ<Esc>", "Zo bar baz", 0},
+        {"foo bar baz", ":let @z='ld'<CR>i<C-o>v@zZ<Esc>", "Zo bar baz", 0},
+        {"foo bar baz", ":let @z='ldx'<CR>wi<C-o>v@zZ<Esc>", "foo Z baz", 4},
+        {"foo bar baz", ":let @z='lo'<CR>wi<C-o>v@zdZ<Esc>", "foo Zr baz", 4},
+        {"foo bar baz", "v@!d", "oo bar baz", 0},
+        {"foo bar baz", "vq!d", "oo bar baz", 0},
+        {"foo bar baz", "v@<Esc>d", "oo bar baz", 0},
+        {"foo bar baz", "vl\"a@zd", "o bar baz", 0},
+        {"foo bar baz", ":let @z='l'<CR>v\"a@zd:let @b=@a<CR>", "o bar baz", 0},
+        {"foo bar\nab cd\nx yz", "V<C-w>xd", "ab cd\nx yz", 0},
+        {"foo bar\nab cd\nx yz", "vl<C-w>kd", "o bar\nab cd\nx yz", 0},
+        {"foo bar baz", "v<C-v>@@ld", "o bar baz", 0},
+        {"foo bar baz", "v@yd", "oo bar baz", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1714,6 +1781,8 @@ int main(void) {
         TEST_CASE(a_line_of_commands_keeps_the_place_where_it_was_typed),
         TEST_CASE(the_dot_is_as_the_command_over_an_area_as_large),
         TEST_CASE(a_put_over_letters_changes_nothing_around_them),
-        TEST_CASE(a_put_over_an_area_goes_where_the_area_was)};
+        TEST_CASE(a_put_over_an_area_goes_where_the_area_was),
+        TEST_CASE(a_macro_does_what_its_keys_do_in_each_mode),
+        TEST_CASE(a_macro_runs_and_ends_with_something_selected)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

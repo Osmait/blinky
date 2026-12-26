@@ -2,6 +2,7 @@
 #include "vim/ex.h"
 
 #include "base/assert.h"
+#include "base/memory.h"
 
 #include "blinky_vim.h"
 #include "vim/edits.h"
@@ -494,7 +495,12 @@ bool bk_vim_ex_type(bk_vim_window *window, bk_vim_text line) {
 
 bool bk_vim_ex_repeat(bk_vim_window *window, uint32_t count) {
     struct blk_vim *vim = window->vim;
-    const bk_vim_text line = bk_vim_text_keep(&vim->scratch, bk_vim_kept_text(&vim->command_last));
+    const bk_vim_text last = bk_vim_text_keep(&vim->scratch, bk_vim_kept_text(&vim->command_last));
+    const bk_vim_text rows = BK_VIM_TEXT("'<,'>");
+    // From Visual mode, `:` writes them by itself.
+    const bool has_rows = bk_vim_is_visual(window->mode) && last.size >= rows.size &&
+                          bk_memory_is_equal(last.bytes, rows.bytes, rows.size);
+    const bk_vim_text line = bk_vim_text_part(last, has_rows ? rows.size : 0U, last.size);
     const uint32_t enter = BK_VIM_KEY_ENTER;
     const uint32_t colon = ':';
     BK_ASSERT(count > 0);
