@@ -1079,6 +1079,15 @@ typedef struct command_asked {
     uint32_t kind;        // Without it: BLK_DO_...
 } command_asked;
 
+// For a command of something that the editor does not have. While a sequence is open it is refused
+// as all of them, or the app would believe that the sequence ended.
+static bk_done command_nothing(const api_editor *self) {
+    const bool is_open = self->editor.is_in_sequence;
+    BK_ASSERT(self->editor.document != NULL);
+    BK_ASSERT(!is_open || self->editor.document->is_locked);
+    return (bk_done){.result = is_open ? BK_BUSY : BK_NOTHING_TO_DO, .is_open = is_open};
+}
+
 static bk_done command_do(api_editor *self, const command_asked *asked) {
     BK_ASSERT(asked->kind <= BK_API_DO_LAST);
     if (asked->command != NULL) {
@@ -1087,11 +1096,11 @@ static bk_done command_do(api_editor *self, const command_asked *asked) {
     }
     BK_ASSERT(kind_is_apart(asked->kind));
     if (asked->kind >= BLK_DO_GROW) {
-        if (self->growing == NULL) return (bk_done){.result = BK_NOTHING_TO_DO};
+        if (self->growing == NULL) return command_nothing(self);
         return bk_grow_do(self->growing, self->brackets, &self->editor, self->grow_options,
             asked->kind == BLK_DO_GROW);
     }
-    if (self->brackets == NULL) return (bk_done){.result = BK_NOTHING_TO_DO};
+    if (self->brackets == NULL) return command_nothing(self);
     bk_bracket_match match = {.selections = self->selections, .count_max = self->cursors_max};
     const bk_bracket_do which = (bk_bracket_do)(asked->kind - BLK_DO_BRACKET_JUMP);
     return bk_bracket_match_do(&match, self->brackets, &self->editor, which);
@@ -1174,7 +1183,7 @@ blk_result blk_editor_do(
     if (known != BLK_OK) return known;
     const bool is_undo = own.kind == BLK_DO_UNDO || own.kind == BLK_DO_REDO;
     if (is_undo && self->editor.document->refuses_undo) {
-        const bk_done nothing = {.result = BK_NOTHING_TO_DO};
+        const bk_done nothing = command_nothing(self);
         return editor_answer_give(self, content_of(self), &nothing, answer);
     }
     bk_spot spot = {.line = {0}, .column = 0};

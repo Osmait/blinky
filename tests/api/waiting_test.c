@@ -25,6 +25,7 @@ typedef struct world {
     blk_editor *editor;
     blk_languages *languages;
     blk_document_colours *colours;
+    uint32_t document_flags; // Said before it is opened.
 } world;
 
 typedef struct counts {
@@ -49,6 +50,7 @@ static void world_open(world *self, const char *text, const blk_editor_settings 
     self->memory = (app_memory){.allocations = 0};
     const blk_allocator allocator = app_allocator(&self->memory);
     const blk_document_options document = {.size = sizeof(document),
+        .flags = self->document_flags,
         .allocator = allocator,
         .text = (const uint8_t *)text,
         .text_bytes = strlen(text),
@@ -379,6 +381,37 @@ static void it_ends_in_a_read_only_editor(void) {
     }
 }
 
+// Every other command is refused, also one of something that the editor does not have, as brackets.
+// Or else the app would believe that the paste ended, and nobody would end it.
+static void every_command_is_refused_while_it_waits(void) {
+    static world self;
+    const blk_editor_settings settings = {
+        .size = sizeof(settings), .flags = BLK_SETTING_PASTE_INDENTS, .indent_size = 2};
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        self.document_flags = turn == 0 ? 0U : BLK_DOCUMENT_REFUSES_UNDO;
+        world_open(&self, "x = 1\ny = 2\nif a\nb\nend\n", &settings, blk_grammar_ruby(), 1);
+        const blk_selection place = {.anchor = 17, .cursor = 17};
+        TEST_CHECK(blk_editor_select(self.editor, &place, 1, NULL) == BLK_OK);
+        const blk_editor_command paste = command_of(BLK_DO_PASTE, BLK_HOW_KEYBOARD, "c\nd\n");
+        TEST_CHECK(blk_editor_do(self.editor, &paste, NULL) == BLK_NEEDS_TOKENS);
+        uint32_t refused = 0;
+        for (uint32_t kind = 0; kind <= BLK_DO_LINE_BREAK; kind += 1) {
+            if (kind == BLK_DO_SEQUENCE_CONTINUE || kind == BLK_DO_SEQUENCE_CANCEL) continue;
+            const blk_editor_command command = command_of(kind, 0, NULL);
+            blk_editor_answer answer = {.size = sizeof(answer)};
+            const blk_result result = blk_editor_do(self.editor, &command, &answer);
+            if (result == BLK_INVALID) continue; // It needs something more.
+            TEST_CHECK(result == BLK_BUSY && answer.is_open == 1);
+            refused += 1;
+        }
+        TEST_CHECK(refused > 90);
+        const blk_editor_command cancel = command_of(BLK_DO_SEQUENCE_CANCEL, 0, NULL);
+        TEST_CHECK(blk_editor_do(self.editor, &cancel, NULL) == BLK_OK);
+        world_close(&self);
+    }
+    self.document_flags = 0;
+}
+
 static blk_result find_do(blk_finding *finding, uint32_t command) {
     TEST_CHECK(blk_finding_do(finding, command, 0) == BLK_OK);
     while (blk_finding_step(finding, 1000) == 0) {
@@ -434,6 +467,7 @@ int main(void) {
         TEST_CASE(a_command_that_waits_writes_the_same),
         TEST_CASE(nothing_changes_while_it_waits),
         TEST_CASE(it_ends_in_a_read_only_editor),
+        TEST_CASE(every_command_is_refused_while_it_waits),
         TEST_CASE(find_waits_for_it),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
