@@ -39,6 +39,9 @@ static void test_numbers_come_back(void) {
     TEST_CHECK(bk_wire_read(&reader) == 0 && reader.is_wrong);
     reader = (bk_wire_reader){.bytes = endless, .size = sizeof(endless)};
     TEST_CHECK(bk_wire_read(&reader) == 0 && reader.is_wrong);
+    static const uint8_t endless_zero[] = {0x80, 0x80, 0x80, 0x80, 0x80};
+    reader = (bk_wire_reader){.bytes = endless_zero, .size = sizeof(endless_zero)};
+    TEST_CHECK(bk_wire_read(&reader) == 0 && reader.is_wrong);
 }
 
 static void test_edits_come_back(void) {

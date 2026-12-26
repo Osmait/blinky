@@ -40,7 +40,8 @@ uint32_t bk_wire_read(bk_wire_reader *reader) {
         if (number > UINT32_MAX) break;
         return (uint32_t)number;
     }
-    BK_ASSERT(number > 0);
+    // It is too large, or it has no end. The bytes may all be zeros that say that it goes on.
+    BK_ASSERT(reader->at <= reader->size);
     reader->is_wrong = true;
     return 0;
 }
