@@ -320,11 +320,14 @@ bool bk_vim_object_bracket(bk_vim_object *object, uint32_t opens, uint32_t close
         start = object->cursor;
         is_found = bk_vim_find_bracket(object->window, &object->cursor, opens, closes, true);
         if (!is_found || object->is_around) break;
+        const bk_vim_place end = object->cursor;
         objects_bracket_inside(object, &start, &starts_line);
+        // An operator may take nothing, but an area always has a letter.
+        is_found = !object->is_visual || !bk_vim_place_is(start, end);
         const bool is_same = !bk_vim_place_is_before(start, old_start) &&
                              !bk_vim_place_is_before(old_end, object->cursor) &&
                              !bk_vim_place_is(start, object->cursor);
-        if (!is_same || !object->is_visual) break;
+        if (!is_found || !is_same || !object->is_visual) break;
         // The area was already all of it, so the one around.
         bk_vim_walk walk = bk_vim_walk_open(object->window, old_start, false);
         (void)bk_vim_walk_back_letter(&walk);

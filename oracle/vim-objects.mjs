@@ -42,9 +42,12 @@ function code(pick) {
 
 const operator = (pick, object) => ['d', 'y', 'c'].map(name => `${name}${['', '', '', '2'][pick(4)]}${object}${name === 'c' ? 'Z<Esc>' : ''}`)[pick(3)];
 const around = (pick, names) => 'ia'[pick(2)] + names[pick(names.length)];
+const area = (pick, names) => ['v', 'v', 'v', 'vl', 'vh', 'vj', 'V', '<C-v>'][pick(8)] + ['', '', '', '2'][pick(4)] + around(pick, names) +
+	(pick(3) === 0 ? around(pick, names) : '') + ['', '', 'd', 'cZ<Esc>'][pick(4)];
 
 const groups = {
 	bracket: { seed: 523, text: code, keys: pick => operator(pick, around(pick, OBJECTS)) },
+	area: { seed: 525, text: code, keys: pick => area(pick, OBJECTS) },
 };
 
 const cases = [];

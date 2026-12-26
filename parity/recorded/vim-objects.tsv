@@ -1957,3 +1957,2281 @@ case	bracket	134	0	0	0	-	di]	|	n	-	0	0	0	0		=
 case	bracket	134	0	0	0	-	yab	|	n	-	0	0	0	0		=
 case	bracket	134	0	0	0	-	di)	|	n	-	0	0	0	0		=
 case	bracket	134	0	0	0	-	ci{Z<Esc>	|	n	-	0	0	0	0		=
+text	<[{'('}	'('}"]<>)>"}"
+text	<[{'()>"}"
+case	area	458	1	10	0	-	<C-v>a]ibd	|	n	-	0	5	0	5		459	"v:'}\n'('}"]<>	1v:'}\n'('}"]<>
+case	area	458	1	11	0	-	Vi]	|	V	-	1	11	1	11		=
+case	area	458	1	10	0	-	<C-v>ibd	|	n	-	0	5	0	5		459	"v:'}\n'('}"]<>	1v:'}\n'('}"]<>
+case	area	458	1	11	0	-	<C-v>i>i<lt>	|	\x16	-	1	11	1	11		=
+text	<[Z]<>)>"}"
+case	area	458	1	4	0	-	vli[cZ<Esc>	|	n	-	0	2	0	2		460	"v:{'('}\n'('}"	.v:Z	1v:{'('}\n'('}"
+text	<>"}"
+case	area	458	0	2	0	-	vi>a]d	|	n	-	0	1	0	1		461	"v:[{'('}\n'('}"]<>)	1v:[{'('}\n'('}"]<>)
+text	b c<("a b")\\(	  [()()"(""]>)	  
+case	area	462	1	1	0	-	V2a(a<lt>	|	v	-	1	12	0	3		=
+text	b c<Z\\(	  [()()"(""]>)	  
+case	area	462	0	2	0	-	va)cZ<Esc>	|	n	-	0	4	0	4		463	"v:("a b")	-v:("a b")	.v:Z
+text	b c<("a b")\\(	  [Z]>)	  
+case	area	462	0	8	0	-	vi(i]cZ<Esc>	|	n	-	1	3	1	3		464	"v:()()"(""	-v:()()"(""	.v:Z
+text	b c<("a b")\\(	  [()"(""]>)	  
+case	area	462	1	0	0	-	va(iBd	|	n	-	1	3	1	3		465	"v:()	-v:()
+case	area	462	0	6	0	-	v2a{	|	v	-	0	6	0	6		=
+case	area	462	1	10	0	-	Va)	|	v	-	1	13	1	8		=
+text	{, [{"a"}"}{'('"("}}]}"a b"('"'("(""{"}"})(\\()[<>() )<'"'< 	  a><>(} )>]
+text	{, [{"a"}"}{'('"("}Z]}"a b"('"'("(""{"}"})(\\()[<>() )<'"'< 	  a><>(} )>]
+case	area	466	0	19	0	-	va]cZ<Esc>	|	n	-	0	19	0	19		467	"v:}	-v:}	.v:Z
+case	area	466	0	34	0	-	vl2a)	|	v	-	0	35	0	34		=
+case	area	466	0	18	0	-	V2a{	|	V	-	0	18	0	18		=
+case	area	466	0	35	0	-	<C-v>ab	|	v	-	0	41	0	33		=
+case	area	466	0	3	0	-	vja)i{	|	v	-	1	6	0	1		=
+case	area	466	0	43	0	-	Vi[	|	v	-	1	10	0	47		=
+text	[[]]"a b""}"
+case	area	468	0	0	0	-	vib	|	v	-	0	0	0	0		=
+case	area	468	0	9	0	-	vjiB	|	v	-	0	9	0	9		=
+text	[]]"a b""}"
+case	area	468	0	1	0	-	v2i(d	|	n	-	0	1	0	1		469	"v:[	-v:[
+text	[[]]"aZ""}"
+case	area	468	0	7	0	-	vha>aBcZ<Esc>	|	n	-	0	6	0	6		470	"v: b	-v: b	.v:Z
+text	[[Z]"a b""}"
+case	area	468	0	2	0	-	vi[cZ<Esc>	|	n	-	0	2	0	2		471	"v:]	-v:]	.v:Z
+case	area	468	0	4	0	-	VaB	|	V	-	0	4	0	4		=
+text	}<>
+case	area	472	0	1	0	-	Vibi)d	|	n	-	0	0	0	0		79	"V:}<>\n	1V:}<>\n
+case	area	472	0	1	0	-	vliBi<lt>	|	v	-	0	2	0	1		=
+text	}<
+case	area	472	0	2	0	-	vi(d	|	n	-	0	1	0	1		473	"v:>	-v:>
+case	area	472	0	2	0	-	<C-v>2i(a(d	|	n	-	0	1	0	1		473	"\x161:>	-\x161:>
+case	area	472	0	2	0	-	vib	|	v	-	0	2	0	2		=
+case	area	472	0	2	0	-	vib	|	v	-	0	2	0	2		=
+text	("a b"\\({é("}""a b"}{)}())
+text	("a b"\\({é("}"" b"}{)}())
+case	area	474	0	16	0	-	viBd	|	n	-	0	16	0	16		475	"v:a	-v:a
+case	area	474	0	0	0	-	Vi[d	|	n	-	0	0	0	0		79	"V:("a b"\\({é("}""a b"}{)}())\n	1V:("a b"\\({é("}""a b"}{)}())\n
+text	("a b"\\({é(Z)}())
+case	area	474	0	19	0	-	Vi)cZ<Esc>	|	n	-	0	12	0	12		476	"v:"}""a b"}{	-v:"}""a b"}{	.v:Z
+case	area	474	0	9	0	-	<C-v>abd	|	n	-	0	0	0	0		79	"v:("a b"\\({é("}""a b"}{)}())	-v:("a b"\\({é("}""a b"}{)}())
+case	area	474	0	1	0	-	va)i<lt>	|	v	-	0	26	0	0		=
+case	area	474	0	21	0	-	va)a>	|	v	-	0	22	0	11		=
+text	"\\""b c'"'
+text	"\\""b c'
+case	area	477	0	8	0	-	vla]i[d	|	n	-	0	7	0	7		478	"v:"'	-v:"'
+case	area	477	0	3	0	-	v2i{a]	|	v	-	0	3	0	3		=
+case	area	477	0	8	0	-	Va{cZ<Esc>	|	n	-	0	0	0	0		32	"V:"\\""b c'"'\n	.v:Z	1V:"\\""b c'"'\n
+text	"\\""b c'"Z
+case	area	477	0	9	0	-	v2a(i{cZ<Esc>	|	n	-	0	9	0	9		479	"v:'	-v:'	.v:Z
+case	area	477	0	1	0	-	<C-v>2i[i(	|	\x16	-	0	1	0	1		=
+case	area	477	0	9	0	-	vla<lt>cZ<Esc>	|	n	-	0	9	0	9		479	"v:'	-v:'	.v:Z
+case	area	248	0	0	0	-	vhi[a(	|	v	-	0	0	0	0		=
+case	area	248	0	0	0	-	v2abcZ<Esc>	|	n	-	0	0	0	0		32	"v:{	-v:{	.v:Z
+case	area	248	0	0	0	-	V2a[	|	V	-	0	0	0	0		=
+case	area	248	0	0	0	-	vliba)d	|	n	-	0	0	0	0		79	"v:{	-v:{
+case	area	248	0	0	0	-	v2a(d	|	n	-	0	0	0	0		79	"v:{	-v:{
+case	area	248	0	0	0	-	va}	|	v	-	0	0	0	0		=
+text	[{}]<a>
+text	[{}]Z>
+case	area	480	0	4	0	-	vl2i]aBcZ<Esc>	|	n	-	0	4	0	4		481	"v:<a	-v:<a	.v:Z
+case	area	480	0	1	0	-	vla{	|	v	-	0	2	0	1		=
+text	[]<a>
+case	area	480	0	2	0	-	vi}i[d	|	n	-	0	1	0	1		482	"v:{}	-v:{}
+case	area	480	0	3	0	-	vjaB	|	v	-	0	3	0	3		=
+text	[{}]<a
+case	area	480	0	6	0	-	va[d	|	n	-	0	5	0	5		483	"v:>	-v:>
+text	<a>
+case	area	480	0	3	0	-	vja[a]d	|	n	-	0	0	0	0		484	"v:[{}]	-v:[{}]
+text	('"'\\(}é)()
+text	(''\\(}é)()
+case	area	485	0	2	0	-	v2abd	|	n	-	0	2	0	2		486	"v:"	-v:"
+text	('"Z(}é)()
+case	area	485	0	3	0	-	vla<lt>cZ<Esc>	|	n	-	0	3	0	3		487	"v:'\\	-v:'\\	.v:Z
+text	Z()
+case	area	485	0	3	0	-	vlabcZ<Esc>	|	n	-	0	0	0	0		488	"v:('"'\\(}é)	-v:('"'\\(}é)	.v:Z
+text	('"Z\\(}é)()
+case	area	485	0	3	0	-	vi[cZ<Esc>	|	n	-	0	3	0	3		489	"v:'	-v:'	.v:Z
+case	area	485	0	0	0	-	Va)d	|	n	-	0	0	0	0		99	"v:('"'\\(}é)	-v:('"'\\(}é)
+text	('"'\\(}é)Z)
+case	area	485	0	10	0	-	vj2aBcZ<Esc>	|	n	-	0	10	0	10		490	"v:(	-v:(	.v:Z
+text	"("[\\(é]<b c""(">[[]"	  '"']
+text	"("[Z]<b c""(">[[]"	  '"']
+case	area	491	0	8	0	-	vli]cZ<Esc>	|	n	-	0	4	0	4		492	"v:\\(é	-v:\\(é	.v:Z
+case	area	491	0	0	0	-	vha[	|	v	-	0	8	0	3		=
+case	area	491	1	3	0	-	vj2a>	|	v	-	1	3	1	3		=
+case	area	491	1	3	0	-	viB	|	v	-	1	3	1	3		=
+text	"("Z<b c""(">[[]"	  '"']
+case	area	491	0	8	0	-	vha[cZ<Esc>	|	n	-	0	3	0	3		493	"v:[\\(é]	-v:[\\(é]	.v:Z
+text	"("[\\(é]<b c""(">[[]"	Z '"']
+case	area	491	1	0	0	-	vhaBcZ<Esc>	|	n	-	1	0	1	0		494	"v: 	-v: 	.v:Z
+text	<'(''"'([("a b""]('"'	))	>
+case	area	495	2	0	0	-	vli(	|	v	-	2	1	2	0		=
+case	area	495	0	14	0	-	<C-v>a}ib	|	v	-	1	0	0	10		=
+case	area	495	1	0	0	-	vlabi(	|	v	-	1	0	0	10		=
+case	area	495	2	0	0	-	vli)i)	|	v	-	2	1	2	0		=
+case	area	495	2	0	0	-	v2a(ab	|	v	-	2	0	2	0		=
+text	<'(''"'([Z	>
+case	area	495	0	14	0	-	VabcZ<Esc>	|	n	-	0	9	0	9		496	"v:("a b""]('"'\n))	.v:Z	1v:("a b""]('"'\n))
+text	<<><>[{{'"'aa}\\(]">[, ]
+text	<Z>[, ]
+case	area	497	0	2	0	-	v2i<lt>cZ<Esc>	|	n	-	0	1	0	1		498	"v:<><>[{{'"'aa}\\(]"	-v:<><>[{{'"'aa}\\(]"	.v:Z
+text	<><>[{{'"'aa}\\(]">[, ]
+case	area	497	0	1	0	-	vji{d	|	n	-	0	1	0	1		499	"v:<	-v:<
+case	area	497	0	1	0	-	V2i{	|	v	-	0	12	0	8		=
+case	area	497	0	13	0	-	vj2i{	|	v	-	0	13	0	13		=
+text	<<><>[{{'"'aa}\\(]">Z, ]
+case	area	497	0	19	0	-	va)cZ<Esc>	|	n	-	0	19	0	19		500	"v:[	-v:[	.v:Z
+case	area	497	0	6	0	-	vh2a{	|	v	-	0	13	0	7		=
+text	, <('"'())<[é'('b ca]>é>
+case	area	501	0	14	0	-	vla<lt>ab	|	v	-	0	22	0	10		=
+case	area	501	0	22	0	-	vj2iB	|	v	-	0	22	0	22		=
+case	area	501	0	22	0	-	<C-v>i>	|	v	-	0	21	0	11		=
+case	area	501	0	11	0	-	Vaba)d	|	n	-	0	0	0	0		79	"V:, <('"'())<[é'('b ca]>é>\n	1V:, <('"'())<[é'('b ca]>é>\n
+text	, <(Z)<[é'('b ca]>é>
+case	area	501	0	0	0	-	viBi)cZ<Esc>	|	n	-	0	4	0	4		502	"v:'"'()	-v:'"'()	.v:Z
+text	, <('"'())<[é'('b ca]>é
+case	area	501	0	25	0	-	vaBd	|	n	-	0	23	0	23		503	"v:>	-v:>
+text	[]\\([]{
+case	area	504	0	2	0	-	V2a>	|	V	-	0	2	0	2		=
+case	area	504	0	5	0	-	V2a(	|	V	-	0	5	0	5		=
+case	area	504	0	3	0	-	vh2a<lt>	|	v	-	0	2	0	3		=
+case	area	504	0	6	0	-	vh2i{	|	v	-	0	5	0	6		=
+case	area	504	0	5	0	-	vja)	|	v	-	0	5	0	5		=
+case	area	504	0	1	0	-	vja(	|	v	-	0	1	0	1		=
+text	[{"}"<["\\"")]{	   }}\\(( \\( , )>]"a b"<<"("<"\\"""(""}">>>[)"]
+case	area	505	1	43	0	-	va}	|	v	-	1	43	1	43		=
+text	[{"}"<["\\"")]{	   }}\\(( \\( , )>]"a b"<<Z>>[)"]
+case	area	505	1	23	0	-	<C-v>i>cZ<Esc>	|	n	-	1	24	1	24		506	"v:"("<"\\"""(""}">	-v:"("<"\\"""(""}">	.v:Z
+text	[{"}"<["\\"")]{	   }}\\(( \\( , )>]"a b"<<"("<"\\"""Z"}">>>[)"]
+case	area	505	1	34	0	-	vha(cZ<Esc>	|	n	-	1	33	1	33		507	"v:("	-v:("	.v:Z
+case	area	505	0	7	0	-	vhaBab	|	v	-	1	14	1	7		=
+case	area	505	1	2	0	-	vlaB	|	v	-	1	3	0	13		=
+text	[{"}"<["\\"")]{	   }}\\(( \\( , )>]"a b"<Z>[)"]
+case	area	505	1	33	0	-	v2a<lt>iBcZ<Esc>	|	n	-	1	23	1	23		508	"v:<"("<"\\"""(""}">>	-v:<"("<"\\"""(""}">>	.v:Z
+text	[() ] 
+text	[()  
+case	area	509	0	4	0	-	vja)d	|	n	-	0	4	0	4		510	"v:]	-v:]
+text	[() ]Z
+case	area	509	0	5	0	-	vi}cZ<Esc>	|	n	-	0	5	0	5		511	"v: 	-v: 	.v:Z
+text	Z 
+case	area	509	0	0	0	-	va]cZ<Esc>	|	n	-	0	0	0	0		512	"v:[() ]	-v:[() ]	.v:Z
+case	area	509	0	5	0	-	vl2i(cZ<Esc>	|	n	-	0	5	0	5		511	"v: 	-v: 	.v:Z
+case	area	509	0	2	0	-	vji(	|	v	-	0	2	0	2		=
+text	[(Z] 
+case	area	509	0	3	0	-	vha<lt>i)cZ<Esc>	|	n	-	0	2	0	2		513	"v:) 	-v:) 	.v:Z
+case	area	438	0	0	0	-	vaBd	|	n	-	0	0	0	0		79	"v: 	-v: 
+case	area	438	0	0	0	-	vj2a[	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	vi)cZ<Esc>	|	n	-	0	0	0	0		32	"v: 	-v: 	.v:Z
+case	area	438	0	0	0	-	vaB	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	Vi(d	|	n	-	0	0	0	0		79	"V: \n	1V: \n
+case	area	438	0	0	0	-	vjabi}cZ<Esc>	|	n	-	0	0	0	0		32	"v: 	-v: 	.v:Z
+text			  
+case	area	514	2	1	0	-	v2a<lt>	|	v	-	2	1	2	1		=
+case	area	514	0	0	0	-	va]	|	v	-	0	0	0	0		=
+case	area	514	0	0	0	-	vji>i<lt>	|	v	-	1	0	0	0		=
+text			Z 
+case	area	514	2	0	0	-	vi}cZ<Esc>	|	n	-	2	0	2	0		515	"v: 	-v: 	.v:Z
+text	Z	  
+case	area	514	0	0	0	-	va{cZ<Esc>	|	n	-	0	0	0	0		516	"v:\n	.v:Z	1v:\n
+case	area	514	0	0	0	-	vla]	|	v	-	0	0	0	0		=
+text	<'"'<\\(	  >[<{é{>]>"\\"""}"
+case	area	517	1	8	0	-	vha}	|	v	-	1	6	1	8		=
+text	<'<\\(	  >[<{é{>]>"\\"""}"
+case	area	517	0	2	0	-	vhiBd	|	n	-	0	1	0	1		518	"v:'"	-v:'"
+text	<'"'<\\Z  >[<{é{>]>"\\"""}"
+case	area	517	0	6	0	-	vlibcZ<Esc>	|	n	-	0	6	0	6		519	"v:(\n	.v:Z	1v:(\n
+case	area	517	0	0	0	-	Va{a}	|	V	-	0	0	0	0		=
+case	area	517	0	5	0	-	vli{	|	v	-	0	6	0	5		=
+case	area	517	0	0	0	-	vli>	|	v	-	0	7	0	5		=
+text	'"'<<< >[]>"\\"""}">)()
+case	area	520	0	7	0	-	vh2aB	|	v	-	0	6	0	7		=
+case	area	520	0	20	0	-	Vi}	|	V	-	0	20	0	20		=
+case	area	520	0	18	0	-	<C-v>2a}	|	\x16	-	0	18	0	18		=
+case	area	520	0	18	0	-	vi}a<lt>	|	v	-	0	18	0	3		=
+text	'"'<Z< >[]>"\\"""}">)()
+case	area	520	0	4	0	-	v2abibcZ<Esc>	|	n	-	0	4	0	4		521	"v:<	-v:<	.v:Z
+text	'"'<<< >[]>""""}">)()
+case	area	520	0	12	0	-	vi)d	|	n	-	0	12	0	12		522	"v:\\	-v:\\
+text	()[\\(]["'(']
+case	area	523	0	8	0	-	v2a(	|	v	-	0	8	0	8		=
+case	area	523	0	2	0	-	<C-v>2i}	|	\x16	-	0	2	0	2		=
+case	area	523	0	4	0	-	<C-v>i>	|	\x16	-	0	4	0	4		=
+case	area	523	0	1	0	-	Va<lt>i{cZ<Esc>	|	n	-	0	0	0	0		32	"V:()[\\(]["'(']\n	.v:Z	1V:()[\\(]["'(']\n
+case	area	523	0	7	0	-	vli)	|	v	-	0	8	0	7		=
+case	area	523	0	7	0	-	vaBib	|	v	-	0	7	0	7		=
+text	[{(}]'('	  
+text	[Z}]'('	  
+case	area	524	0	1	0	-	vl2ibcZ<Esc>	|	n	-	0	1	0	1		525	"v:{(	-v:{(	.v:Z
+case	area	524	0	3	0	-	Va>	|	V	-	0	3	0	3		=
+text	[{(}]'('	 Z
+case	area	524	1	1	0	-	vji(i<lt>cZ<Esc>	|	n	-	1	1	1	1		526	"v: 	-v: 	.v:Z
+case	area	524	0	5	0	-	vha[	|	v	-	0	4	0	0		=
+case	area	524	0	5	0	-	vaB	|	v	-	0	5	0	5		=
+case	area	524	1	1	0	-	vl2a(cZ<Esc>	|	n	-	1	1	1	1		526	"v: 	-v: 	.v:Z
+text	b c{}
+text	b c{Z
+case	area	527	0	4	0	-	<C-v>i{cZ<Esc>	|	n	-	0	4	0	4		528	"\x161:}	-\x161:}	.v:Z
+text	b }
+case	area	527	0	3	0	-	vhi<lt>i)d	|	n	-	0	2	0	2		529	"v:c{	-v:c{
+case	area	527	0	1	0	-	Va)	|	V	-	0	1	0	1		=
+text	b cZ
+case	area	527	0	3	0	-	vhaBcZ<Esc>	|	n	-	0	3	0	3		530	"v:{}	-v:{}	.v:Z
+case	area	527	0	1	0	-	Vi]i)cZ<Esc>	|	n	-	0	0	0	0		32	"V:b c{}\n	.v:Z	1V:b c{}\n
+case	area	527	0	4	0	-	v2a)	|	v	-	0	4	0	4		=
+case	area	153	0	0	0	-	vli]	|	v	-	0	1	0	0		=
+case	area	153	0	0	0	-	Vi<lt>	|	V	-	0	0	0	0		=
+case	area	153	0	0	0	-	vha{	|	v	-	0	0	0	0		=
+case	area	153	0	0	0	-	vhi]i)	|	v	-	0	0	0	0		=
+case	area	153	0	0	0	-	vi]i<lt>	|	v	-	0	0	0	0		=
+case	area	153	0	0	0	-	vja{d	|	n	-	0	0	0	0		79	"v:"	-v:"
+text	<">{a(<, >"\\""	)}", 
+case	area	531	0	13	0	-	Va[	|	V	-	0	13	0	13		=
+text	<">{a(<, >"Z""	)}", 
+case	area	531	0	11	0	-	v2aBcZ<Esc>	|	n	-	0	11	0	11		532	"v:\\	-v:\\	.v:Z
+text	<">{a(<, "\\""	)}", 
+case	area	531	0	9	0	-	va[d	|	n	-	0	9	0	9		533	"v:>	-v:>
+case	area	531	1	1	0	-	v2a)	|	v	-	1	1	1	1		=
+text	<>{a(<, >"\\""	)}", 
+case	area	531	0	0	0	-	vhi<lt>d	|	n	-	0	1	0	1		534	"v:"	-v:"
+text	<">{a(Z >"\\""	)}", 
+case	area	531	0	6	0	-	vla[cZ<Esc>	|	n	-	0	6	0	6		535	"v:<,	-v:<,	.v:Z
+text	{[<, 	>[)"a b"]<"(">"}"]}"\\""<{, (a "(""a b"){)"}", }\\(})[a"("(""("é)]{>b c
+case	area	536	0	3	0	-	vh2a{	|	v	-	0	2	0	3		=
+text	{[<, 	>[)"a b"]<"()[a"("(""("é)]{>b c
+case	area	536	1	19	0	-	vhibd	|	n	-	1	12	1	12		537	"v:">"}"]}"\\""<{, (a "(""a b"){)"}", }\\(}	-v:">"}"]}"\\""<{, (a "(""a b"){)"}", }\\(}
+text	{[<, 	>[)"a b"]<"[a"("(""("é)]{>b c
+case	area	536	1	8	0	-	vji]a(d	|	n	-	1	11	1	11		538	"v:(">"}"]}"\\""<{, (a "(""a b"){)"}", }\\(})	-v:(">"}"]}"\\""<{, (a "(""a b"){)"}", }\\(})
+case	area	536	0	1	0	-	vli(ab	|	v	-	1	40	1	27		=
+text	{[Z 	>[)"a b"]<"(">"}"]}"\\""<{, (a "(""a b"){)"}", }\\(})[a"("(""("é)]{>b c
+case	area	536	0	2	0	-	vla>cZ<Esc>	|	n	-	0	2	0	2		539	"v:<,	-v:<,	.v:Z
+case	area	536	0	0	0	-	vji<lt>a{	|	v	-	1	0	0	0		=
+text	<"("{"\\""('(')(b c"a b")}<['"']><'('é>>
+case	area	540	0	12	0	-	V2a>	|	V	-	0	12	0	12		=
+case	area	540	0	12	0	-	<C-v>i(	|	v	-	0	12	0	12		=
+text	<"("{"\\""('(')(b c"a b")}<Z><'('é>>
+case	area	540	0	31	0	-	vli>cZ<Esc>	|	n	-	0	26	0	26		541	"v:['"']	-v:['"']	.v:Z
+text	<"("{Z}<['"']><'('é>>
+case	area	540	0	0	0	-	vi}cZ<Esc>	|	n	-	0	5	0	5		542	"v:"\\""('(')(b c"a b")	-v:"\\""('(')(b c"a b")	.v:Z
+case	area	540	0	4	0	-	V2i<lt>cZ<Esc>	|	n	-	0	0	0	0		32	"V:<"("{"\\""('(')(b c"a b")}<['"']><'('é>>\n	.v:Z	1V:<"("{"\\""('(')(b c"a b")}<['"']><'('é>>\n
+case	area	540	0	3	0	-	<C-v>ib	|	\x16	-	0	3	0	3		=
+text	é<>
+case	area	543	0	0	0	-	vha}d	|	n	-	0	0	0	0		31	"v:é	-v:é
+case	area	543	0	0	0	-	vh2aBd	|	n	-	0	0	0	0		31	"v:é	-v:é
+case	area	543	0	0	0	-	v2i<lt>a)	|	v	-	0	0	0	0		=
+text	éZ
+case	area	543	0	0	0	-	<C-v>a>ibcZ<Esc>	|	n	-	0	2	0	2		544	"v:<>	-v:<>	.v:Z
+case	area	543	0	0	0	-	V2aBd	|	n	-	0	0	0	0		79	"V:é<>\n	1V:é<>\n
+text	Z<>
+case	area	543	0	0	0	-	va[cZ<Esc>	|	n	-	0	0	0	0		545	"v:é	-v:é	.v:Z
+text	){}	}a
+case	area	546	0	1	0	-	vla}i(	|	v	-	0	2	0	1		=
+case	area	546	0	0	0	-	vl2i[	|	v	-	0	1	0	0		=
+text	){}	}Z
+case	area	546	1	1	0	-	va}a}cZ<Esc>	|	n	-	1	1	1	1		547	"v:a	-v:a	.v:Z
+case	area	546	1	0	0	-	vli]	|	v	-	1	1	1	0		=
+text	){}	Za
+case	area	546	1	0	0	-	vj2iba{cZ<Esc>	|	n	-	1	0	1	0		548	"v:}	-v:}	.v:Z
+text	){}	}
+case	area	546	1	1	0	-	<C-v>i{a[d	|	n	-	1	0	1	0		549	"\x161:a	-\x161:a
+text	{	  }<>
+case	area	550	0	0	0	-	va}cZ<Esc>	|	n	-	0	0	0	0		545	"v:{\n  }	.v:Z	1v:{\n  }
+text	Z	  }<>
+case	area	550	0	0	0	-	<C-v>i<lt>cZ<Esc>	|	n	-	0	0	0	0		551	"\x161:{	-\x161:{	.v:Z
+case	area	550	0	0	0	-	va}d	|	n	-	0	0	0	0		31	"v:{\n  }	1v:{\n  }
+case	area	550	0	0	0	-	vhi[	|	v	-	0	0	0	0		=
+text	{	  }<
+case	area	550	1	4	0	-	vjabd	|	n	-	1	3	1	3		552	"v:>	-v:>
+text		  }<>
+case	area	550	0	0	0	-	va]d	|	n	-	0	0	0	0		553	"v:{	-v:{
+text	{,  é}([][(})a()'"']
+case	area	554	0	14	0	-	va]a}	|	v	-	0	20	0	10		=
+text	{,  é}([][(})a()']
+case	area	554	0	18	0	-	vhabi}d	|	n	-	0	17	0	17		555	"v:'"	-v:'"
+case	area	554	0	16	0	-	<C-v>a(i(	|	v	-	0	16	0	15		=
+case	area	554	0	12	0	-	vj2a(	|	v	-	0	12	0	12		=
+case	area	554	0	14	0	-	vhab	|	v	-	0	13	0	11		=
+text	{,  é}([]
+case	area	554	0	17	0	-	vha[aBd	|	n	-	0	9	0	9		556	"v:[(})a()'"']	-v:[(})a()'"']
+case	area	438	0	0	0	-	vi<lt>cZ<Esc>	|	n	-	0	0	0	0		32	"v: 	-v: 	.v:Z
+case	area	438	0	0	0	-	va]aB	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	vj2a<lt>d	|	n	-	0	0	0	0		79	"v: 	-v: 
+text	 Z
+case	area	438	0	0	0	-	V2i]a{cZ<Esc>	|	n	-	0	1	0	1		557	"V: \n	.v:Z	1V: \n
+case	area	438	0	0	0	-	<C-v>a{	|	\x16	-	0	0	0	0		=
+case	area	438	0	0	0	-	<C-v>abcZ<Esc>	|	n	-	0	0	0	0		32	"\x161: 	-\x161: 	.v:Z
+text	[)"}"](){([ "(", ](})<{"}"}{a	  )}>)<>
+text	[)"}"](){([Z(", ](})<{"}"}{a	  )}>)<>
+case	area	558	0	12	0	-	vh2a>cZ<Esc>	|	n	-	0	11	0	11		559	"v: "	-v: "	.v:Z
+case	area	558	0	18	0	-	v2abi<lt>	|	v	-	1	3	0	22		=
+case	area	558	1	3	0	-	v2a[a{	|	v	-	1	3	0	27		=
+text	[)"}"](){([ "(", ](})<{"}"}{a	  )}>)Z>
+case	area	558	1	6	0	-	vj2i[i)cZ<Esc>	|	n	-	1	6	1	6		560	"v:<	-v:<	.v:Z
+text	[)"}"](){([ "(", ](})<Z>)<>
+case	area	558	0	8	0	-	vi>i{cZ<Esc>	|	n	-	0	22	0	22		561	"v:{"}"}{a\n  )}	.v:Z	1v:{"}"}{a\n  )}
+case	area	558	1	3	0	-	viBa<lt>	|	v	-	1	4	0	21		=
+text	(	  <(><{{	  "(")}, >"}")"a b"<>'"'
+text	Z	  <(><{{	  "(")}, >"}")"a b"<>'"'
+case	area	562	0	0	0	-	vi]cZ<Esc>	|	n	-	0	0	0	0		563	"v:(	-v:(	.v:Z
+case	area	562	0	0	0	-	Va[	|	V	-	0	0	0	0		=
+text	(	  <Z}, >"}")"a b"<>'"'
+case	area	562	1	6	0	-	Va)i[cZ<Esc>	|	n	-	1	3	1	3		564	"v:(><{{\n  "(")	.v:Z	1v:(><{{\n  "(")
+case	area	562	0	0	0	-	v2a>	|	v	-	0	0	0	0		=
+case	area	562	2	1	0	-	vha[i<lt>	|	v	-	2	8	1	6		=
+text	(	  <Z><{{	  "(")}, >"}")"a b"<>'"'
+case	area	562	0	0	0	-	vli<lt>i[cZ<Esc>	|	n	-	1	3	1	3		565	"v:(	-v:(	.v:Z
+text	'"'(
+text	'"
+case	area	566	0	2	0	-	vli]d	|	n	-	0	1	0	1		567	"v:'(	-v:'(
+case	area	566	0	3	0	-	<C-v>2a(a>d	|	n	-	0	2	0	2		84	"\x161:(	-\x161:(
+case	area	566	0	3	0	-	vhiBa]	|	v	-	0	2	0	3		=
+case	area	566	0	2	0	-	<C-v>a]	|	\x16	-	0	2	0	2		=
+text	''(
+case	area	566	0	1	0	-	vi[d	|	n	-	0	1	0	1		568	"v:"	-v:"
+case	area	566	0	1	0	-	vh2i(i]	|	v	-	0	0	0	1		=
+text	{)}"("
+case	area	569	0	1	0	-	vji>i]	|	v	-	0	1	0	1		=
+text	{)}"Z
+case	area	569	0	4	0	-	vl2i]cZ<Esc>	|	n	-	0	4	0	4		570	"v:("	-v:("	.v:Z
+text	{)}"(Z
+case	area	569	0	5	0	-	vibi)cZ<Esc>	|	n	-	0	5	0	5		571	"v:"	-v:"	.v:Z
+case	area	569	0	4	0	-	vla<lt>a[	|	v	-	0	5	0	4		=
+case	area	569	0	0	0	-	Vi}	|	v	-	0	1	0	1		=
+text	{)Z("
+case	area	569	0	3	0	-	vha>cZ<Esc>	|	n	-	0	2	0	2		572	"v:}"	-v:}"	.v:Z
+text	a
+case	area	573	0	0	0	-	vh2a]d	|	n	-	0	0	0	0		79	"v:a	-v:a
+case	area	573	0	0	0	-	vl2a}	|	v	-	0	1	0	0		=
+case	area	573	0	0	0	-	V2i{a(	|	V	-	0	0	0	0		=
+case	area	573	0	0	0	-	<C-v>2a(	|	\x16	-	0	0	0	0		=
+case	area	573	0	0	0	-	vjib	|	v	-	0	0	0	0		=
+case	area	573	0	0	0	-	<C-v>aBd	|	n	-	0	0	0	0		79	"\x161:a	-\x161:a
+text	)({}'(' )
+case	area	574	0	0	0	-	vi>	|	v	-	0	0	0	0		=
+text	)(Z}'(' )
+case	area	574	0	2	0	-	<C-v>i[cZ<Esc>	|	n	-	0	2	0	2		575	"\x161:{	-\x161:{	.v:Z
+text	({}'(' )
+case	area	574	0	0	0	-	v2a>d	|	n	-	0	0	0	0		576	"v:)	-v:)
+case	area	574	0	3	0	-	<C-v>2i{	|	\x16	-	0	3	0	3		=
+case	area	574	0	6	0	-	v2i]	|	v	-	0	6	0	6		=
+text	)({}'Z' )
+case	area	574	0	5	0	-	vi{cZ<Esc>	|	n	-	0	5	0	5		577	"v:(	-v:(	.v:Z
+text	{}
+case	area	578	0	1	0	-	vha<lt>cZ<Esc>	|	n	-	0	0	0	0		32	"v:{}	-v:{}	.v:Z
+text	{Z
+case	area	578	0	1	0	-	vi<lt>iBcZ<Esc>	|	n	-	0	1	0	1		579	"v:}	-v:}	.v:Z
+case	area	578	0	1	0	-	va[i}	|	v	-	0	1	0	1		=
+case	area	578	0	0	0	-	vla}a]d	|	n	-	0	0	0	0		79	"v:{}	-v:{}
+case	area	578	0	1	0	-	vi)	|	v	-	0	1	0	1		=
+case	area	578	0	1	0	-	vjab	|	v	-	0	1	0	1		=
+case	area	253	1	1	0	-	Va[	|	V	-	1	1	1	1		=
+text	Z  
+case	area	253	0	0	0	-	vi{cZ<Esc>	|	n	-	0	0	0	0		580	"v:\n	.v:Z	1v:\n
+case	area	253	0	0	0	-	va]i>	|	v	-	0	0	0	0		=
+text		 
+case	area	253	1	1	0	-	<C-v>2i(d	|	n	-	1	0	1	0		581	"\x161: 	-\x161: 
+case	area	253	0	0	0	-	vj2a<lt>d	|	n	-	0	0	0	0		438	"v:\n 	1v:\n 
+case	area	253	0	0	0	-	vh2i(cZ<Esc>	|	n	-	0	0	0	0		580	"v:\n	.v:Z	1v:\n
+text	a{a, {[][\\(]}}[((")é)<<a, >'"'{"b c"a} >[	  , ]]
+case	area	582	0	36	0	-	<C-v>i)a{	|	v	-	0	38	0	31		=
+case	area	582	0	14	0	-	vja}	|	v	-	0	38	0	31		=
+text	a{a, {[][\\(]}}[((")é)<<a, >'"'{Z} >[	  , ]]
+case	area	582	0	38	0	-	viBcZ<Esc>	|	n	-	0	32	0	32		583	"v:"b c"a	-v:"b c"a	.v:Z
+case	area	582	1	0	0	-	<C-v>aBa[	|	v	-	1	4	0	41		=
+case	area	582	1	3	0	-	va(	|	v	-	1	3	1	3		=
+case	area	582	0	33	0	-	vh2a[	|	v	-	0	32	0	33		=
+text	{{a({}"a b")}{{a{}{"\\""	  "}<()"a b">}
+case	area	584	0	21	0	-	<C-v>a<lt>a(	|	v	-	1	6	1	5		=
+case	area	584	0	7	0	-	v2a[	|	v	-	0	7	0	7		=
+case	area	584	1	9	0	-	vji{	|	v	-	1	12	0	15		=
+case	area	584	1	0	0	-	v2aB	|	v	-	1	13	0	14		=
+case	area	584	0	13	0	-	<C-v>i}	|	\x16	-	0	13	0	13		=
+case	area	584	0	20	0	-	vha>	|	v	-	1	12	1	4		=
+text	"\\""}
+case	area	585	0	1	0	-	v2a(a]	|	v	-	0	1	0	1		=
+text	"\\Z"}
+case	area	585	0	2	0	-	<C-v>iBcZ<Esc>	|	n	-	0	2	0	2		586	"\x161:"	-\x161:"	.v:Z
+case	area	585	0	0	0	-	Vi[i[cZ<Esc>	|	n	-	0	0	0	0		32	"V:"\\""}\n	.v:Z	1V:"\\""}\n
+text	"\\"}
+case	area	585	0	3	0	-	vi)d	|	n	-	0	3	0	3		587	"v:"	-v:"
+case	area	585	0	1	0	-	vj2a)	|	v	-	0	1	0	1		=
+case	area	585	0	2	0	-	<C-v>a{aBd	|	n	-	0	2	0	2		587	"\x161:"	-\x161:"
+text	é\\((\\(")
+text	é\\((Z)
+case	area	588	0	8	0	-	vi]i(cZ<Esc>	|	n	-	0	5	0	5		589	"v:\\("	-v:\\("	.v:Z
+text	Z((\\(")
+case	area	588	0	2	0	-	vhi]a]cZ<Esc>	|	n	-	0	0	0	0		590	"v:é\\	-v:é\\	.v:Z
+case	area	588	0	8	0	-	vji(	|	v	-	0	7	0	5		=
+case	area	588	0	4	0	-	<C-v>2ib	|	\x16	-	0	4	0	4		=
+text	é\\(Z\\(")
+case	area	588	0	4	0	-	<C-v>2i[cZ<Esc>	|	n	-	0	4	0	4		591	"\x161:(	-\x161:(	.v:Z
+case	area	588	0	3	0	-	vh2i]	|	v	-	0	2	0	3		=
+text	"}"{, <>}[]\\(
+case	area	592	0	2	0	-	vhi{	|	v	-	0	7	0	4		=
+text	"}"{, >}[]\\(
+case	area	592	0	6	0	-	vi)d	|	n	-	0	6	0	6		593	"v:<	-v:<
+text	"}"{Z}[]\\(
+case	area	592	0	1	0	-	v2a[i}cZ<Esc>	|	n	-	0	4	0	4		594	"v:, <>	-v:, <>	.v:Z
+text	"Z"{, <>}[]\\(
+case	area	592	0	1	0	-	v2aBcZ<Esc>	|	n	-	0	1	0	1		595	"v:}	-v:}	.v:Z
+case	area	592	0	0	0	-	V2i<lt>d	|	n	-	0	0	0	0		79	"V:"}"{, <>}[]\\(\n	1V:"}"{, <>}[]\\(\n
+text	"}"Z[]\\(
+case	area	592	0	2	0	-	vi{a}cZ<Esc>	|	n	-	0	3	0	3		596	"v:{, <>}	-v:{, <>}	.v:Z
+text	<é, ["{'('}"("}{]{"\\""}>({(}[)""("]<>})[["{}b c]{{""a b"}}(\\(b c)(]
+case	area	597	0	40	0	-	va{	|	v	-	0	44	0	43		=
+text	<é, <>})[["{}b c]{{""a b"}}(\\(b c)(]
+case	area	597	0	1	0	-	va]d	|	n	-	0	5	0	5		598	"v:["{'('}"("}{]{"\\""}>({(}[)""("]	-v:["{'('}"("}{]{"\\""}>({(}[)""("]
+text	<é, ["{'('}"[["{}b c]{{""a b"}}(\\(b c)(]
+case	area	597	0	19	0	-	va)d	|	n	-	0	13	0	13		599	"v:("}{]{"\\""}>({(}[)""("]<>})	-v:("}{]{"\\""}>({(}[)""("]<>})
+text	<é, ["{'('}"("}{]{"\\""}>({""("]<>})[["{}b c]{{""a b"}}(\\(b c)(]
+case	area	597	0	32	0	-	vji]abd	|	n	-	0	27	0	27		600	"v:(}[)	-v:(}[)
+case	area	597	0	38	0	-	vlab	|	v	-	0	39	0	38		=
+text	<é, ["{'('}"("}{]>({(}[)""("]<>})[["{}b c]{{""a b"}}(\\(b c)(]
+case	area	597	0	13	0	-	Va}d	|	n	-	0	18	0	18		601	"v:{"\\""}	-v:{"\\""}
+text	[{}'"']['"'"(""\\""]{é["a b"] (}'"'
+case	area	602	0	27	0	-	Va(i>d	|	n	-	0	0	0	0		79	"V:[{}'"']['"'"(""\\""]{é["a b"] (}'"'\n	1V:[{}'"']['"'"(""\\""]{é["a b"] (}'"'\n
+case	area	602	0	4	0	-	va}a>	|	v	-	0	31	0	19		=
+text	[{}'"']['"'"(""\\""]'"'
+case	area	602	0	25	0	-	vaBa(d	|	n	-	0	19	0	19		603	"v:{é["a b"] (}	-v:{é["a b"] (}
+text	[{}'"'][]{é["a b"] (}'"'
+case	area	602	0	18	0	-	vhi[d	|	n	-	0	8	0	8		604	"v:'"'"(""\\""	-v:'"'"(""\\""
+text	[{}'"']['"'"(""\\"]{é["a b"] (}'"'
+case	area	602	0	16	0	-	vibd	|	n	-	0	16	0	16		605	"v:"	-v:"
+text	[{}'"']['"'"(""\\""]{}'"'
+case	area	602	0	9	0	-	vi{d	|	n	-	0	20	0	20		606	"v:é["a b"] (	-v:é["a b"] (
+text	""
+case	area	49	0	1	0	-	va[d	|	n	-	0	1	0	1		607	"v:}	-v:}
+case	area	49	0	1	0	-	Va[cZ<Esc>	|	n	-	0	0	0	0		32	"V:"}"\n	.v:Z	1V:"}"\n
+case	area	49	0	1	0	-	<C-v>2a{	|	\x16	-	0	1	0	1		=
+text	"Z
+case	area	49	0	1	0	-	vlabcZ<Esc>	|	n	-	0	1	0	1		608	"v:}"	-v:}"	.v:Z
+case	area	49	0	0	0	-	vi{	|	v	-	0	0	0	0		=
+case	area	49	0	0	0	-	vli{i)	|	v	-	0	1	0	0		=
+text	<<("}""("a)<>['"', ]>>}[<>][é]
+case	area	609	0	23	0	-	va{ab	|	v	-	0	10	0	2		=
+case	area	609	0	7	0	-	<C-v>i<lt>	|	v	-	0	19	0	2		=
+case	area	609	0	15	0	-	<C-v>a{	|	\x16	-	0	15	0	15		=
+case	area	609	0	11	0	-	vi{i{	|	v	-	0	11	0	11		=
+text	<<("}""("a)<>Z>>}[<>][é]
+case	area	609	0	16	0	-	v2i}a[cZ<Esc>	|	n	-	0	13	0	13		610	"v:['"', ]	-v:['"', ]	.v:Z
+text	<Z("}""("a)<>['"', ]>>}[<>][é]
+case	area	609	0	1	0	-	v2abcZ<Esc>	|	n	-	0	1	0	1		611	"v:<	-v:<	.v:Z
+case	area	248	0	0	0	-	vabd	|	n	-	0	0	0	0		79	"v:{	-v:{
+case	area	248	0	0	0	-	vha{d	|	n	-	0	0	0	0		79	"v:{	-v:{
+case	area	248	0	0	0	-	vhi[a[cZ<Esc>	|	n	-	0	0	0	0		32	"v:{	-v:{	.v:Z
+case	area	248	0	0	0	-	vh2a{ib	|	v	-	0	0	0	0		=
+case	area	248	0	0	0	-	vi[d	|	n	-	0	0	0	0		79	"v:{	-v:{
+case	area	248	0	0	0	-	v2i}cZ<Esc>	|	n	-	0	0	0	0		32	"v:{	-v:{	.v:Z
+case	area	265	0	0	0	-	vh2a]d	|	n	-	0	0	0	0		134	"v:\\	-v:\\
+text	\\Z
+case	area	265	0	1	0	-	vja)cZ<Esc>	|	n	-	0	1	0	1		612	"v:(	-v:(	.v:Z
+case	area	265	0	0	0	-	vi(	|	v	-	0	0	0	0		=
+case	area	265	0	1	0	-	vj2i}	|	v	-	0	1	0	1		=
+case	area	265	0	0	0	-	vli}	|	v	-	0	1	0	0		=
+text	Z(
+case	area	265	0	0	0	-	vjabcZ<Esc>	|	n	-	0	0	0	0		613	"v:\\	-v:\\	.v:Z
+case	area	165	0	2	0	-	vi[	|	v	-	0	2	0	2		=
+case	area	165	0	0	0	-	vj2i}	|	v	-	0	0	0	0		=
+case	area	165	0	0	0	-	vhib	|	v	-	0	0	0	0		=
+case	area	165	0	1	0	-	v2i}	|	v	-	0	1	0	1		=
+text	Z("
+case	area	165	0	0	0	-	va[a{cZ<Esc>	|	n	-	0	0	0	0		614	"v:"	-v:"	.v:Z
+text	"(
+case	area	165	0	2	0	-	vli}d	|	n	-	0	1	0	1		615	"v:"	-v:"
+text	"Zb"
+case	area	89	0	1	0	-	vli}iBcZ<Esc>	|	n	-	0	1	0	1		616	"v:a 	-v:a 	.v:Z
+text	"a Z"
+case	area	89	0	3	0	-	va<lt>i(cZ<Esc>	|	n	-	0	3	0	3		617	"v:b	-v:b	.v:Z
+text	"a "
+case	area	89	0	3	0	-	va)d	|	n	-	0	3	0	3		618	"v:b	-v:b
+case	area	89	0	3	0	-	vja<lt>	|	v	-	0	3	0	3		=
+text	" b"
+case	area	89	0	1	0	-	vj2abd	|	n	-	0	1	0	1		619	"v:a	-v:a
+text	Za b"
+case	area	89	0	0	0	-	vja]a]cZ<Esc>	|	n	-	0	0	0	0		620	"v:"	-v:"	.v:Z
+text	<, ['"']<>'('><>[][]
+case	area	621	0	19	0	-	v2a]	|	v	-	0	19	0	19		=
+text	, ['"']<>'('><>[][]
+case	area	621	0	0	0	-	va)d	|	n	-	0	0	0	0		622	"v:<	-v:<
+case	area	621	0	2	0	-	ViBaBd	|	n	-	0	0	0	0		79	"V:<, ['"']<>'('><>[][]\n	1V:<, ['"']<>'('><>[][]\n
+case	area	621	0	7	0	-	V2aBcZ<Esc>	|	n	-	0	0	0	0		32	"V:<, ['"']<>'('><>[][]\n	.v:Z	1V:<, ['"']<>'('><>[][]\n
+text	Z, ['"']<>'('><>[][]
+case	area	621	0	0	0	-	v2a)cZ<Esc>	|	n	-	0	0	0	0		623	"v:<	-v:<	.v:Z
+case	area	621	0	5	0	-	va]	|	v	-	0	7	0	3		=
+text	<
+case	area	31	0	1	0	-	vl2i(a(d	|	n	-	0	0	0	0		624	"v:>	-v:>
+case	area	31	0	0	0	-	vlaBiBcZ<Esc>	|	n	-	0	0	0	0		32	"v:<>	-v:<>	.v:Z
+case	area	31	0	0	0	-	vj2ab	|	v	-	0	0	0	0		=
+text	>
+case	area	31	0	0	0	-	<C-v>2i)d	|	n	-	0	0	0	0		625	"\x161:<	-\x161:<
+case	area	31	0	0	0	-	V2a{	|	V	-	0	0	0	0		=
+case	area	31	0	0	0	-	Vi]d	|	n	-	0	0	0	0		79	"V:<>\n	1V:<>\n
+text	<'('([é	(\\(]{é}({('(')))>
+case	area	626	1	15	0	-	va(a[	|	v	-	1	14	1	10		=
+case	area	626	0	1	0	-	vi<lt>cZ<Esc>	|	n	-	0	1	0	1		116	"v:'('([é\n(\\(]{é}({('(')))	.v:Z	1v:'('([é\n(\\(]{é}({('(')))
+case	area	626	1	7	0	-	va(a<lt>	|	v	-	1	17	0	0		=
+case	area	626	0	0	0	-	Va>a<lt>cZ<Esc>	|	n	-	0	0	0	0		32	"v:<'('([é\n(\\(]{é}({('(')))>	.v:Z	1v:<'('([é\n(\\(]{é}({('(')))>
+case	area	626	1	0	0	-	vja>d	|	n	-	0	0	0	0		79	"v:<'('([é\n(\\(]{é}({('(')))>	1v:<'('([é\n(\\(]{é}({('(')))>
+text	<'(([é	(\\(]{é}({('(')))>
+case	area	626	0	3	0	-	<C-v>abd	|	n	-	0	3	0	3		627	"\x161:'	-\x161:'
+text	{}{{b c}(	"}")"a b"
+text	{}{{b c}(	"}""a b"
+case	area	628	1	3	0	-	va>d	|	n	-	1	3	1	3		629	"v:)	-v:)
+case	area	628	1	2	0	-	vji<lt>a>	|	v	-	1	2	1	2		=
+case	area	628	0	0	0	-	vja[	|	v	-	1	0	0	0		=
+text	{}{{b c}(	"}")a b"
+case	area	628	1	4	0	-	vi{d	|	n	-	1	4	1	4		630	"v:"	-v:"
+text	{}{{b c}(	"}")"a bZ
+case	area	628	1	8	0	-	<C-v>a(cZ<Esc>	|	n	-	1	8	1	8		631	"\x161:"	-\x161:"	.v:Z
+text	{}{{b c}Z"a b"
+case	area	628	1	1	0	-	<C-v>2a]a(cZ<Esc>	|	n	-	0	8	0	8		632	"v:(\n"}")	.v:Z	1v:(\n"}")
+case	area	31	0	1	0	-	Va[cZ<Esc>	|	n	-	0	0	0	0		32	"V:<>\n	.v:Z	1V:<>\n
+text	<Z
+case	area	31	0	1	0	-	vi)cZ<Esc>	|	n	-	0	1	0	1		633	"v:>	-v:>	.v:Z
+case	area	31	0	0	0	-	<C-v>a(i}	|	\x16	-	0	0	0	0		=
+case	area	31	0	0	0	-	va}	|	v	-	0	0	0	0		=
+case	area	31	0	1	0	-	v2a>i]cZ<Esc>	|	n	-	0	1	0	1		633	"v:>	-v:>	.v:Z
+case	area	31	0	0	0	-	ViB	|	V	-	0	0	0	0		=
+text	"\\"" ({) [()"("})	  ]<{a"\\""a	} >}
+text	"\\"" ({) [()"("})	  ]<{a"\\""a	} >
+case	area	634	2	3	0	-	vji>d	|	n	-	2	2	2	2		635	"v:}	-v:}
+text	"Z"" ({) [()"("})	  ]<{a"\\""a	} >}
+case	area	634	0	1	0	-	v2abcZ<Esc>	|	n	-	0	1	0	1		636	"v:\\	-v:\\	.v:Z
+case	area	634	2	3	0	-	vli>	|	v	-	2	4	2	3		=
+text	  ]<{a"\\""a	} >}
+case	area	634	0	9	0	-	V2a<lt>d	|	n	-	0	9	0	9		637	"V:"\\"" ({) [()"("})\n	1V:"\\"" ({) [()"("})\n
+case	area	634	0	6	0	-	va}	|	v	-	0	15	0	6		=
+case	area	634	2	1	0	-	Vi<lt>a(	|	v	-	2	1	1	4		=
+text		<()'"'>
+case	area	638	0	0	0	-	v2a>	|	v	-	0	0	0	0		=
+text		<Z)'"'>
+case	area	638	1	1	0	-	va]cZ<Esc>	|	n	-	1	1	1	1		639	"v:(	-v:(	.v:Z
+text		)'"'>
+case	area	638	1	1	0	-	vhi[d	|	n	-	1	0	1	0		640	"v:<(	-v:<(
+text		<()'">
+case	area	638	1	5	0	-	<C-v>a[d	|	n	-	1	5	1	5		641	"\x161:'	-\x161:'
+case	area	638	0	0	0	-	vla[i[	|	v	-	0	0	0	0		=
+case	area	638	1	1	0	-	<C-v>a<lt>	|	v	-	1	6	1	0		=
+text	{}}
+case	area	642	0	0	0	-	vj2a>	|	v	-	0	0	0	0		=
+text	{}Z
+case	area	642	0	2	0	-	va]cZ<Esc>	|	n	-	0	2	0	2		643	"v:}	-v:}	.v:Z
+case	area	642	0	1	0	-	vl2i]	|	v	-	0	2	0	1		=
+text	}}
+case	area	642	0	0	0	-	v2i}a(d	|	n	-	0	0	0	0		644	"v:{	-v:{
+case	area	642	0	2	0	-	v2a>a{	|	v	-	0	2	0	2		=
+case	area	642	0	0	0	-	V2i[	|	V	-	0	0	0	0		=
+case	area	173	0	0	0	-	v2a[cZ<Esc>	|	n	-	0	0	0	0		32	"v:}	-v:}	.v:Z
+case	area	173	0	0	0	-	vabibcZ<Esc>	|	n	-	0	0	0	0		32	"v:}	-v:}	.v:Z
+case	area	173	0	0	0	-	vli[	|	v	-	0	1	0	0		=
+case	area	173	0	0	0	-	va}cZ<Esc>	|	n	-	0	0	0	0		32	"v:}	-v:}	.v:Z
+case	area	173	0	0	0	-	vha}	|	v	-	0	0	0	0		=
+case	area	173	0	0	0	-	vl2a{iB	|	v	-	0	1	0	0		=
+text	(<)<aa>>{\\([a'('\\(][é\\(]'"'}({}<, a	  b c>[""\\"""}"'"']))"a b"
+text	(<)<aa>>{\\([a'('\\(][é\\(]'"'}({}<, a	  b c>[Z]))"a b"
+case	area	645	0	33	0	-	vli[cZ<Esc>	|	n	-	1	7	1	7		646	"v:""\\"""}"'"'	-v:""\\"""}"'"'	.v:Z
+text	(<)<aa>>{\\([a'('\\(][é\\(]'"'}(Z
+case	area	645	0	30	0	-	vji(i)cZ<Esc>	|	n	-	0	30	0	30		647	"v:{}<, a\n  b c>[""\\"""}"'"']))"a b"	.v:Z	1v:{}<, a\n  b c>[""\\"""}"'"']))"a b"
+case	area	645	1	23	0	-	vi[	|	v	-	1	23	1	23		=
+text	(<)<aa>>{}({}<, a	  b c>[""\\"""}"'"']))"a b"
+case	area	645	0	28	0	-	vi{d	|	n	-	0	9	0	9		648	"v:\\([a'('\\(][é\\(]'"'	-v:\\([a'('\\(][é\\(]'"'
+case	area	645	0	23	0	-	<C-v>a}	|	v	-	0	28	0	8		=
+text	(<)<aa>>{\\([a'()"a b"
+case	area	645	0	25	0	-	v2a{ibd	|	n	-	0	15	0	15		649	"v:'\\(][é\\(]'"'}({}<, a\n  b c>[""\\"""}"'"'])	1v:'\\(][é\\(]'"'}({}<, a\n  b c>[""\\"""}"'"'])
+text	a)<>
+case	area	650	0	3	0	-	vha}	|	v	-	0	2	0	3		=
+text	a)<Z
+case	area	650	0	3	0	-	vli(iBcZ<Esc>	|	n	-	0	3	0	3		651	"v:>	-v:>	.v:Z
+case	area	650	0	2	0	-	vla>	|	v	-	0	3	0	2		=
+case	area	650	0	0	0	-	viBa]	|	v	-	0	0	0	0		=
+case	area	650	0	0	0	-	va<lt>i)	|	v	-	0	3	0	2		=
+case	area	650	0	2	0	-	Va)	|	V	-	0	2	0	2		=
+case	area	165	0	2	0	-	vha]	|	v	-	0	1	0	2		=
+case	area	165	0	2	0	-	vla]	|	v	-	0	3	0	2		=
+case	area	165	0	0	0	-	vi)	|	v	-	0	0	0	0		=
+case	area	165	0	0	0	-	V2i}	|	V	-	0	0	0	0		=
+case	area	165	0	1	0	-	Vi]	|	V	-	0	1	0	1		=
+case	area	165	0	0	0	-	V2a[	|	V	-	0	0	0	0		=
+text	()	"a b"(<>{, }()['(']{"\\""}"}"	  })})
+case	area	652	0	0	0	-	va(	|	v	-	0	1	0	0		=
+text	()	"a b"(<>{, }()['(']Z"}"	  })})
+case	area	652	1	23	0	-	vja{cZ<Esc>	|	n	-	1	19	1	19		653	"v:{"\\""}	-v:{"\\""}	.v:Z
+text	()	"a b"(<>()['(']{"\\""}"}"	  })})
+case	area	652	0	0	0	-	Va{d	|	n	-	1	8	1	8		654	"v:{, }	-v:{, }
+text	()	"a b"(<>{, }()['()})
+case	area	652	1	22	0	-	vibd	|	n	-	1	17	1	17		655	"v:']{"\\""}"}"\n  }	1v:']{"\\""}"}"\n  }
+text	()	"a b"(<>{Z}()['(']{"\\""}"}"	  })})
+case	area	652	1	6	0	-	Vi{cZ<Esc>	|	n	-	1	9	1	9		656	"v:, 	-v:, 	.v:Z
+case	area	652	2	0	0	-	vji)a}	|	v	-	1	24	1	19		=
+text	<<	  >{()}>\\(
+case	area	657	0	0	0	-	vi]	|	v	-	0	0	0	0		=
+text	Z\\(
+case	area	657	1	6	0	-	vha>cZ<Esc>	|	n	-	0	0	0	0		658	"v:<<\n  >{()}>	.v:Z	1v:<<\n  >{()}>
+case	area	657	1	6	0	-	va(i]	|	v	-	1	6	1	6		=
+text	<  >{()}>\\(
+case	area	657	0	1	0	-	vli)d	|	n	-	0	1	0	1		659	"v:<\n	1v:<\n
+case	area	657	1	3	0	-	v2ib	|	v	-	1	3	1	3		=
+case	area	657	0	1	0	-	vh2a)	|	v	-	0	0	0	1		=
+text	""a b"'"'
+case	area	660	0	1	0	-	vi>	|	v	-	0	1	0	1		=
+text	Z"a b"'"'
+case	area	660	0	0	0	-	vhi]cZ<Esc>	|	n	-	0	0	0	0		661	"v:"	-v:"	.v:Z
+text	"a b"'"'
+case	area	660	0	1	0	-	<C-v>i{d	|	n	-	0	1	0	1		662	"\x161:"	-\x161:"
+case	area	660	0	0	0	-	vji]a{	|	v	-	0	0	0	0		=
+case	area	660	0	5	0	-	v2a)a<lt>	|	v	-	0	5	0	5		=
+case	area	660	0	1	0	-	vi[	|	v	-	0	1	0	1		=
+text	'('() 
+text	'(Z() 
+case	area	663	0	2	0	-	vaba(cZ<Esc>	|	n	-	0	2	0	2		664	"v:'	-v:'	.v:Z
+text	Z'() 
+case	area	663	0	1	0	-	vh2i[cZ<Esc>	|	n	-	0	0	0	0		665	"v:'(	-v:'(	.v:Z
+case	area	663	0	4	0	-	va]a(	|	v	-	0	4	0	3		=
+text	'(' 
+case	area	663	0	1	0	-	vli>a)d	|	n	-	0	3	0	3		666	"v:()	-v:()
+case	area	663	0	0	0	-	vla[i)	|	v	-	0	1	0	0		=
+case	area	663	0	5	0	-	va}	|	v	-	0	5	0	5		=
+text	'"'(	  a[]){{[}]	}b c({é})<>}	  
+case	area	667	3	1	0	-	vi{a<lt>	|	v	-	3	1	3	1		=
+case	area	667	3	1	0	-	vji>	|	v	-	3	1	3	1		=
+case	area	667	0	3	0	-	vi}	|	v	-	1	11	1	7		=
+case	area	667	2	11	0	-	vh2a[	|	v	-	2	10	2	11		=
+case	area	667	1	7	0	-	v2ab	|	v	-	1	7	1	7		=
+text	'"'Z{{[}]	}b c({é})<>}	  
+case	area	667	0	0	0	-	Va(cZ<Esc>	|	n	-	0	3	0	3		668	"v:(\n  a[])	.v:Z	1v:(\n  a[])
+text	({<"("{>}'('b c)
+text	({<"("{>}''b c)
+case	area	669	0	10	0	-	vi]d	|	n	-	0	10	0	10		670	"v:(	-v:(
+case	area	669	0	10	0	-	vh2ab	|	v	-	0	15	0	0		=
+text	({<"("{>}'('c)
+case	area	669	0	12	0	-	vl2a)d	|	n	-	0	12	0	12		671	"v:b 	-v:b 
+case	area	669	0	9	0	-	<C-v>i(	|	\x16	-	0	9	0	9		=
+text	({<Z("{>}'('b c)
+case	area	669	0	3	0	-	vaBcZ<Esc>	|	n	-	0	3	0	3		672	"v:"	-v:"	.v:Z
+case	area	669	0	6	0	-	ViB	|	v	-	0	7	0	7		=
+text	""}"()[(é	  "a b""}"){[]<"\\"">('(''"'))}]
+case	area	673	1	3	0	-	vh2aB	|	v	-	1	2	1	3		=
+case	area	673	0	0	0	-	<C-v>2aB	|	\x16	-	0	0	0	0		=
+case	area	673	0	5	0	-	Vi{	|	V	-	0	5	0	5		=
+text	""}"()[(é	  "a b""}"){[]<"\\"">Z)}]
+case	area	673	1	14	0	-	ViBabcZ<Esc>	|	n	-	1	20	1	20		674	"v:('(''"')	-v:('(''"')	.v:Z
+case	area	673	1	5	0	-	vi)a{	|	v	-	1	9	0	8		=
+case	area	673	0	7	0	-	VaB	|	V	-	0	7	0	7		=
+text	"}"'('
+case	area	675	0	2	0	-	vla{	|	v	-	0	3	0	2		=
+text	"Z"'('
+case	area	675	0	1	0	-	vi>cZ<Esc>	|	n	-	0	1	0	1		676	"v:}	-v:}	.v:Z
+text	}"'('
+case	area	675	0	0	0	-	<C-v>2aBd	|	n	-	0	0	0	0		677	"\x161:"	-\x161:"
+text	"}'('
+case	area	675	0	2	0	-	v2i]d	|	n	-	0	2	0	2		678	"v:"	-v:"
+text	Z}"'('
+case	area	675	0	0	0	-	vhi)a)cZ<Esc>	|	n	-	0	0	0	0		679	"v:"	-v:"	.v:Z
+case	area	675	0	2	0	-	vla<lt>	|	v	-	0	3	0	2		=
+text	{\\(<")['('(\\(]>}(
+text	{\\(<")['('(\\(>}(
+case	area	680	0	13	0	-	v2aBd	|	n	-	0	13	0	13		681	"v:]	-v:]
+case	area	680	0	5	0	-	vi<lt>i]	|	v	-	0	13	0	4		=
+case	area	680	0	13	0	-	va]	|	v	-	0	13	0	6		=
+text	{\\(<Z>}(
+case	area	680	0	11	0	-	vl2i]i<lt>cZ<Esc>	|	n	-	0	4	0	4		682	"v:")['('(\\(]	-v:")['('(\\(]	.v:Z
+text	{\\(<")[]>}(
+case	area	680	0	10	0	-	vi[d	|	n	-	0	7	0	7		683	"v:'('(\\(	-v:'('(\\(
+case	area	680	0	15	0	-	<C-v>i(	|	\x16	-	0	15	0	15		=
+case	area	85	0	0	0	-	vi<lt>cZ<Esc>	|	n	-	0	0	0	0		512	"v:,	-v:,	.v:Z
+case	area	85	0	0	0	-	<C-v>a{	|	\x16	-	0	0	0	0		=
+text	,
+case	area	85	0	1	0	-	vi[d	|	n	-	0	0	0	0		684	"v: 	-v: 
+text	,Z
+case	area	85	0	1	0	-	vli>cZ<Esc>	|	n	-	0	1	0	1		685	"v: 	-v: 	.v:Z
+case	area	85	0	1	0	-	VaBcZ<Esc>	|	n	-	0	0	0	0		32	"V:, \n	.v:Z	1V:, \n
+case	area	85	0	1	0	-	<C-v>i(	|	\x16	-	0	1	0	1		=
+text	()[]b c<>
+case	area	686	0	0	0	-	vjiba(	|	v	-	0	1	0	0		=
+case	area	686	0	1	0	-	V2i<lt>ib	|	V	-	0	1	0	1		=
+text	()[]c<>
+case	area	686	0	4	0	-	vli]i(d	|	n	-	0	4	0	4		687	"v:b 	-v:b 
+case	area	686	0	3	0	-	vji>	|	v	-	0	3	0	3		=
+text	()[]Z c<>
+case	area	686	0	4	0	-	<C-v>a}cZ<Esc>	|	n	-	0	4	0	4		688	"\x161:b	-\x161:b	.v:Z
+text	()[]b cZ>
+case	area	686	0	7	0	-	vjiBcZ<Esc>	|	n	-	0	7	0	7		689	"v:<	-v:<	.v:Z
+text	()é"
+text	(Zé"
+case	area	690	0	1	0	-	va>cZ<Esc>	|	n	-	0	1	0	1		691	"v:)	-v:)	.v:Z
+case	area	690	0	1	0	-	vib	|	v	-	0	1	0	1		=
+text	Z)é"
+case	area	690	0	0	0	-	vha}cZ<Esc>	|	n	-	0	0	0	0		692	"v:(	-v:(	.v:Z
+text	(é"
+case	area	690	0	1	0	-	vi>d	|	n	-	0	1	0	1		693	"v:)	-v:)
+case	area	690	0	1	0	-	vibcZ<Esc>	|	n	-	0	1	0	1		691	"v:)	-v:)	.v:Z
+text	()é
+case	area	690	0	4	0	-	va{d	|	n	-	0	2	0	2		694	"v:"	-v:"
+text	{}([<><'(')">{{b c	}a] {}")
+case	area	695	1	7	0	-	vi)i(	|	v	-	0	9	0	3		=
+case	area	695	0	1	0	-	Vi<lt>	|	V	-	0	1	0	1		=
+case	area	695	0	10	0	-	va]ab	|	v	-	0	10	0	2		=
+case	area	695	0	15	0	-	<C-v>a<lt>	|	\x16	-	0	15	0	15		=
+text	{}">{{b c	}a] {}")
+case	area	695	1	3	0	-	vja(a{d	|	n	-	0	2	0	2		696	"v:([<><'(')	-v:([<><'(')
+case	area	695	1	7	0	-	v2i<lt>	|	v	-	1	7	1	7		=
+text	("
+case	area	165	0	0	0	-	<C-v>abd	|	n	-	0	0	0	0		697	"\x161:"	-\x161:"
+case	area	165	0	1	0	-	vja[d	|	n	-	0	1	0	1		607	"v:(	-v:(
+text	"(Z
+case	area	165	0	2	0	-	vi]cZ<Esc>	|	n	-	0	2	0	2		698	"v:"	-v:"	.v:Z
+case	area	165	0	0	0	-	viB	|	v	-	0	0	0	0		=
+case	area	165	0	1	0	-	vja(a[	|	v	-	0	1	0	1		=
+case	area	165	0	1	0	-	Va>a{d	|	n	-	0	0	0	0		79	"V:"("\n	1V:"("\n
+text	 "("
+case	area	699	0	0	0	-	va<lt>cZ<Esc>	|	n	-	0	0	0	0		71	"v: 	-v: 	.v:Z
+case	area	699	0	1	0	-	Vi]	|	V	-	0	1	0	1		=
+case	area	699	0	0	0	-	vjiBi[d	|	n	-	0	0	0	0		165	"v: 	-v: 
+case	area	699	0	0	0	-	<C-v>2i}d	|	n	-	0	0	0	0		165	"\x161: 	-\x161: 
+case	area	699	0	1	0	-	vi[a<lt>	|	v	-	0	1	0	1		=
+text	 "
+case	area	699	0	1	0	-	vl2i)a{d	|	n	-	0	1	0	1		700	"v:"(	-v:"(
+text	"}"[a()'(']
+text	"}"Z
+case	area	701	0	2	0	-	vhiba]cZ<Esc>	|	n	-	0	3	0	3		702	"v:[a()'(']	-v:[a()'(']	.v:Z
+case	area	701	0	9	0	-	vji{	|	v	-	0	9	0	9		=
+case	area	701	0	10	0	-	vja[	|	v	-	0	10	0	3		=
+text	"}"[a)'(']
+case	area	701	0	5	0	-	va}aBd	|	n	-	0	5	0	5		703	"v:(	-v:(
+text	"}Za()'(']
+case	area	701	0	2	0	-	vli)a<lt>cZ<Esc>	|	n	-	0	2	0	2		704	"v:"[	-v:"[	.v:Z
+case	area	701	0	6	0	-	vl2i(aB	|	v	-	0	7	0	6		=
+text	'('"\\""([\\({], {)
+case	area	705	0	12	0	-	vli>a(	|	v	-	0	16	0	7		=
+case	area	705	0	4	0	-	V2i]	|	V	-	0	4	0	4		=
+case	area	705	0	2	0	-	vja>	|	v	-	0	2	0	2		=
+case	area	705	0	2	0	-	v2a<lt>a]	|	v	-	0	12	0	8		=
+case	area	705	0	16	0	-	vi]	|	v	-	0	16	0	16		=
+case	area	705	0	13	0	-	<C-v>a(	|	v	-	0	16	0	7		=
+text	{[(, }"a b"{)b c]"("}'('<[<>'(']>
+text	{[(, }"a b"{)b c]"("}'('<>
+case	area	706	0	9	0	-	vi>d	|	n	-	0	25	0	25		707	"v:[<>'(']	-v:[<>'(']
+case	area	706	0	20	0	-	vji)iB	|	v	-	0	19	0	12		=
+text	{"("}'('<[<>'(']>
+case	area	706	0	6	0	-	vli{a[d	|	n	-	0	1	0	1		708	"v:[(, }"a b"{)b c]	-v:[(, }"a b"{)b c]
+text	{[(, }"a b"Z'('<[<>'(']>
+case	area	706	0	6	0	-	<C-v>a}cZ<Esc>	|	n	-	0	11	0	11		709	"v:{)b c]"("}	-v:{)b c]"("}	.v:Z
+case	area	706	0	24	0	-	vl2a[ab	|	v	-	0	25	0	24		=
+text	{[(, }"a b"{)b cZ"("}'('<[<>'(']>
+case	area	706	0	16	0	-	v2i[cZ<Esc>	|	n	-	0	16	0	16		710	"v:]	-v:]	.v:Z
+text	{\\(("a b"{"("}"}")}
+case	area	711	0	8	0	-	V2a)cZ<Esc>	|	n	-	0	0	0	0		32	"V:{\\(("a b"{"("}"}")}\n	.v:Z	1V:{\\(("a b"{"("}"}")}\n
+case	area	711	0	3	0	-	vi(i}	|	v	-	0	17	0	1		=
+text	{Z}
+case	area	711	0	5	0	-	Vi}cZ<Esc>	|	n	-	0	1	0	1		712	"v:\\(("a b"{"("}"}")	-v:\\(("a b"{"("}"}")	.v:Z
+case	area	711	0	18	0	-	vi)i(	|	v	-	0	16	0	4		=
+text	{\\(("a b"{Z}"}")}
+case	area	711	0	12	0	-	va<lt>iBcZ<Esc>	|	n	-	0	10	0	10		713	"v:"("	-v:"("	.v:Z
+text	{\\(("a b"{"("}"}"Z}
+case	area	711	0	17	0	-	va<lt>cZ<Esc>	|	n	-	0	17	0	17		714	"v:)	-v:)	.v:Z
+text	()["\\"""a b"<>]
+case	area	715	0	6	0	-	vhi}	|	v	-	0	5	0	6		=
+case	area	715	0	9	0	-	v2i[	|	v	-	0	9	0	9		=
+case	area	715	0	9	0	-	vi>	|	v	-	0	9	0	9		=
+text	()[Z]
+case	area	715	0	12	0	-	vi]cZ<Esc>	|	n	-	0	3	0	3		716	"v:"\\"""a b"<>	-v:"\\"""a b"<>	.v:Z
+text	()[]
+case	area	715	0	13	0	-	vji[d	|	n	-	0	3	0	3		717	"v:"\\"""a b"<>	-v:"\\"""a b"<>
+case	area	715	0	14	0	-	va]	|	v	-	0	14	0	2		=
+text	[b c<>], "a b"{b c, é<<, )>"}"'"'{ "}"}>}
+case	area	718	0	1	0	-	vl2a]	|	v	-	0	2	0	1		=
+case	area	718	0	11	0	-	v2a]a(	|	v	-	0	11	0	11		=
+text	[b c<>], "a "{b c, é<<, )>"}"'"'{ "}"}>}
+case	area	718	0	12	0	-	<C-v>a)d	|	n	-	0	12	0	12		719	"\x161:b	-\x161:b
+case	area	718	0	11	0	-	<C-v>2a]i>	|	v	-	0	39	0	23		=
+case	area	718	0	19	0	-	vji<lt>ib	|	v	-	0	39	0	23		=
+case	area	718	0	8	0	-	vhi}aB	|	v	-	0	41	0	14		=
+text	{<{{}}}[(	  , ]<	"a b"é"}">>}, {{{}{}(){}{}[<["a b"{	"}"]}"}">]
+case	area	720	3	1	0	-	vji[	|	v	-	3	2	2	30		=
+text	{<{{}}}[(	  , ]<	"a b"}">>}, {{{}{}(){}{}[<["a b"{	"}"]}"}">]
+case	area	720	2	4	0	-	vl2iBd	|	n	-	2	4	2	4		721	"v:"é	-v:"é
+text	{<{{}}}[(	  , ]<	"a b"é"}">>}, {{{}{}
+case	area	720	2	21	0	-	vj2a)d	|	n	-	2	20	2	20		722	"v:(){}{}[<["a b"{\n"}"]}"}">]	1v:(){}{}[<["a b"{\n"}"]}"}">]
+case	area	720	2	10	0	-	vhi{	|	v	-	2	9	2	10		=
+case	area	720	2	17	0	-	va>	|	v	-	3	8	2	28		=
+text	{<{{}}}[(	  , ]<	"a b"é"}">>}, {{{}{}(){}{}[<>]
+case	area	720	2	23	0	-	<C-v>i>a}d	|	n	-	2	29	2	29		723	"v:["a b"{\n"}"]}"}"	1v:["a b"{\n"}"]}"}"
+case	area	89	0	3	0	-	va)	|	v	-	0	3	0	3		=
+case	area	89	0	3	0	-	v2i}i{	|	v	-	0	3	0	3		=
+text	"a b
+case	area	89	0	4	0	-	vi]d	|	n	-	0	3	0	3		724	"v:"	-v:"
+case	area	89	0	4	0	-	vha(	|	v	-	0	3	0	4		=
+case	area	89	0	3	0	-	vi>	|	v	-	0	3	0	3		=
+text	"aZb"
+case	area	89	0	2	0	-	vja)cZ<Esc>	|	n	-	0	2	0	2		725	"v: 	-v: 	.v:Z
+text	[('('\\(é'"')}"}"]
+text	[('(Z)}"}"]
+case	area	726	0	4	0	-	v2aBi)cZ<Esc>	|	n	-	0	4	0	4		727	"v:'\\(é'"'	-v:'\\(é'"'	.v:Z
+text	[('('\\(é'"')}"Z]
+case	area	726	0	15	0	-	vl2i)cZ<Esc>	|	n	-	0	15	0	15		728	"v:}"	-v:}"	.v:Z
+case	area	726	0	13	0	-	vi<lt>a}	|	v	-	0	13	0	13		=
+text	[(Z('\\(é'"')}"}"]
+case	area	726	0	2	0	-	viBcZ<Esc>	|	n	-	0	2	0	2		729	"v:'	-v:'	.v:Z
+text	[('('\\(é'"Z)}"}"]
+case	area	726	0	11	0	-	vj2iBa{cZ<Esc>	|	n	-	0	11	0	11		730	"v:'	-v:'	.v:Z
+case	area	726	0	15	0	-	vhi>	|	v	-	0	14	0	15		=
+text	[])}	
+case	area	731	0	0	0	-	viB	|	v	-	0	0	0	0		=
+text	[])}	Z
+case	area	731	1	0	0	-	va[a<lt>cZ<Esc>	|	n	-	1	0	1	0		732	.v:Z
+case	area	731	0	0	0	-	vi(aB	|	v	-	0	0	0	0		=
+case	area	731	1	0	0	-	vji[d	|	n	-	1	0	1	0		=
+case	area	731	0	1	0	-	<C-v>iBiB	|	\x16	-	0	1	0	1		=
+case	area	731	0	3	0	-	Va}	|	V	-	0	3	0	3		=
+case	area	99	0	0	0	-	vj2iBa<lt>	|	v	-	0	0	0	0		=
+text	(Z
+case	area	99	0	1	0	-	vja>cZ<Esc>	|	n	-	0	1	0	1		733	"v:)	-v:)	.v:Z
+case	area	99	0	0	0	-	vl2ibi]cZ<Esc>	|	n	-	0	0	0	0		32	"v:()	-v:()	.v:Z
+case	area	99	0	0	0	-	vl2i}a<lt>	|	v	-	0	1	0	0		=
+case	area	99	0	1	0	-	Va[a}d	|	n	-	0	0	0	0		79	"V:()\n	1V:()\n
+case	area	99	0	0	0	-	vl2i{a>d	|	n	-	0	0	0	0		79	"v:()	-v:()
+case	area	717	0	0	0	-	vja)	|	v	-	0	1	0	0		=
+text	()]
+case	area	717	0	2	0	-	<C-v>i[d	|	n	-	0	2	0	2		734	"\x161:[	-\x161:[
+case	area	717	0	0	0	-	viBib	|	v	-	0	0	0	0		=
+text	Z[]
+case	area	717	0	0	0	-	va>abcZ<Esc>	|	n	-	0	0	0	0		735	"v:()	-v:()	.v:Z
+case	area	717	0	1	0	-	<C-v>aB	|	\x16	-	0	1	0	1		=
+case	area	717	0	3	0	-	Vi{d	|	n	-	0	0	0	0		79	"V:()[]\n	1V:()[]\n
+text	<\\(<><	{} {	'('"\\""}>	  >{)}}<"\\"">
+text	<\\(<><	Z {	'('"\\""}>	  >{)}}<"\\"">
+case	area	736	0	1	0	-	vha}i{cZ<Esc>	|	n	-	1	0	1	0		737	"v:{}	-v:{}	.v:Z
+text	<\\(<><	>	  >{)}}<"\\"">
+case	area	736	1	2	0	-	vhi<lt>d	|	n	-	1	0	1	0		738	"v:{} {\n'('"\\""}	1v:{} {\n'('"\\""}
+text	<\\(<><	{} >	  >{)}}<"\\"">
+case	area	736	2	3	0	-	va{d	|	n	-	1	3	1	3		739	"v:{\n'('"\\""}	1v:{\n'('"\\""}
+case	area	736	2	1	0	-	vi}	|	v	-	2	6	2	0		=
+text	<\\(<><	{} {	Z}>	  >{)}}<"\\"">
+case	area	736	1	2	0	-	viBcZ<Esc>	|	n	-	2	0	2	0		740	"v:'('"\\""	-v:'('"\\""	.v:Z
+text	<\\(<><	 {	'('"\\""}>	  >{)}}<"\\"">
+case	area	736	0	4	0	-	<C-v>a{d	|	n	-	1	0	1	0		741	"v:{}	-v:{}
+text	{b c}{"\\""()
+text	{b c}"\\""()
+case	area	742	0	5	0	-	<C-v>a[d	|	n	-	0	5	0	5		743	"\x161:{	-\x161:{
+case	area	742	0	0	0	-	v2i>	|	v	-	0	0	0	0		=
+text	{b c}{"Z""()
+case	area	742	0	7	0	-	vji<lt>cZ<Esc>	|	n	-	0	7	0	7		744	"v:\\	-v:\\	.v:Z
+case	area	742	0	5	0	-	vi(	|	v	-	0	5	0	5		=
+case	area	742	0	2	0	-	vhi[	|	v	-	0	1	0	2		=
+case	area	742	0	6	0	-	vhi[	|	v	-	0	5	0	6		=
+text	( '('((	)}))[[{"(""\\"""}<, 	  '('é>{}]]	  
+case	area	745	2	2	0	-	vi[	|	v	-	2	9	1	6		=
+case	area	745	3	1	0	-	vi>	|	v	-	3	1	3	1		=
+text	( '('((	)}))[[{"(""\\"""}Z{}]]	  
+case	area	745	2	0	0	-	va(a<lt>cZ<Esc>	|	n	-	1	16	1	16		746	"v:<, \n  '('é>	.v:Z	1v:<, \n  '('é>
+text	( '('((	)}))[[{"(""\\"""}{}]]	  
+case	area	745	0	0	0	-	va>i>d	|	n	-	1	16	1	16		747	"v:<, \n  '('é>	1v:<, \n  '('é>
+text	[[{"(""\\"""}<, 	  '('é>{}]]	  
+case	area	745	0	2	0	-	vla]a(d	|	n	-	0	0	0	0		748	"v:( '('((\n)}))	1v:( '('((\n)}))
+text	( '('((	)}))[[{"(""\\"""}<, 	  '('é>Z]]	  
+case	area	745	1	18	0	-	vaBcZ<Esc>	|	n	-	2	8	2	8		749	"v:{}	-v:{}	.v:Z
+case	area	31	0	1	0	-	vla(i>	|	v	-	0	2	0	1		=
+case	area	31	0	1	0	-	<C-v>aba]	|	\x16	-	0	1	0	1		=
+case	area	31	0	1	0	-	vha)cZ<Esc>	|	n	-	0	0	0	0		32	"v:<>	-v:<>	.v:Z
+case	area	31	0	1	0	-	<C-v>a}	|	\x16	-	0	1	0	1		=
+text	Z>
+case	area	31	0	0	0	-	vhi[cZ<Esc>	|	n	-	0	0	0	0		750	"v:<	-v:<	.v:Z
+case	area	31	0	1	0	-	vha<lt>a{	|	v	-	0	0	0	1		=
+text	"("("( )
+case	area	751	0	2	0	-	vj2i<lt>a}	|	v	-	0	2	0	2		=
+case	area	751	0	7	0	-	vl2a<lt>	|	v	-	0	8	0	7		=
+text	"("(" )
+case	area	751	0	5	0	-	va<lt>d	|	n	-	0	5	0	5		752	"v:(	-v:(
+case	area	751	0	5	0	-	vi{d	|	n	-	0	5	0	5		752	"v:(	-v:(
+case	area	751	0	3	0	-	vji{	|	v	-	0	3	0	3		=
+case	area	751	0	4	0	-	vha}	|	v	-	0	3	0	4		=
+case	area	81	1	0	0	-	Va{ibd	|	n	-	0	0	0	0		79	"V:\n	1V:\n
+text		Z
+case	area	81	1	0	0	-	vi]cZ<Esc>	|	n	-	1	0	1	0		753	.v:Z
+case	area	81	0	0	0	-	V2a)	|	V	-	0	0	0	0		=
+case	area	81	0	0	0	-	<C-v>i)i)	|	\x16	-	0	0	0	0		=
+case	area	81	0	0	0	-	v2a)i(	|	v	-	0	0	0	0		=
+case	area	81	1	0	0	-	vli)	|	v	-	1	0	1	0		=
+text	({, })"a b"
+text	(Z)"a b"
+case	area	754	0	2	0	-	Vi(cZ<Esc>	|	n	-	0	1	0	1		755	"v:{, }	-v:{, }	.v:Z
+text	(Z })"a b"
+case	area	754	0	1	0	-	vli<lt>cZ<Esc>	|	n	-	0	1	0	1		756	"v:{,	-v:{,	.v:Z
+case	area	754	0	10	0	-	vha>i[	|	v	-	0	9	0	10		=
+case	area	754	0	3	0	-	Vi(cZ<Esc>	|	n	-	0	1	0	1		755	"v:{, }	-v:{, }	.v:Z
+case	area	754	0	1	0	-	viB	|	v	-	0	3	0	2		=
+case	area	754	0	7	0	-	vi{	|	v	-	0	7	0	7		=
+text		   
+case	area	757	1	2	0	-	<C-v>a]d	|	n	-	1	1	1	1		253	"\x161: 	-\x161: 
+case	area	757	1	0	0	-	va{a}d	|	n	-	1	0	1	0		253	"v: 	-v: 
+case	area	757	1	0	0	-	va{	|	v	-	1	0	1	0		=
+case	area	757	0	0	0	-	Va[a)	|	V	-	0	0	0	0		=
+text	   
+case	area	757	0	0	0	-	va{d	|	n	-	0	0	0	0		758	"v:\n	1v:\n
+case	area	757	0	0	0	-	<C-v>i>d	|	n	-	0	0	0	0		=
+text	[]b c<([][	]())"("'"'>{}
+text	[]b c<([][	]())""'"'>{}
+case	area	759	1	5	0	-	v2i}iBd	|	n	-	1	5	1	5		760	"v:(	-v:(
+case	area	759	1	7	0	-	vaBib	|	v	-	1	12	1	11		=
+text	[]b c<([]())"("'"'>{}
+case	area	759	0	9	0	-	Va[d	|	n	-	0	9	0	9		761	"v:[\n]	1v:[\n]
+text	[]b c<(Z"'>{}
+case	area	759	0	7	0	-	vji]cZ<Esc>	|	n	-	0	7	0	7		762	"v:[][\n]())"("'	.v:Z	1v:[][\n]())"("'
+text	[]b c<([][	]())"("'"'>Z}
+case	area	759	1	11	0	-	vabibcZ<Esc>	|	n	-	1	11	1	11		763	"v:{	-v:{	.v:Z
+text	[]b c<([][	Z))"("'"'>{}
+case	area	759	1	1	0	-	vhi{cZ<Esc>	|	n	-	1	0	1	0		764	"v:](	-v:](	.v:Z
+text	()<>
+case	area	765	0	0	0	-	<C-v>a]i)	|	\x16	-	0	0	0	0		=
+case	area	765	0	2	0	-	vh2i(a]	|	v	-	0	1	0	2		=
+text	(<>
+case	area	765	0	1	0	-	vaBd	|	n	-	0	1	0	1		766	"v:)	-v:)
+case	area	765	0	0	0	-	va)a)d	|	n	-	0	0	0	0		31	"v:()	-v:()
+text	Z)<>
+case	area	765	0	0	0	-	v2a(cZ<Esc>	|	n	-	0	0	0	0		767	"v:(	-v:(	.v:Z
+text	()Z
+case	area	765	0	0	0	-	vja<lt>cZ<Esc>	|	n	-	0	2	0	2		768	"v:<>	-v:<>	.v:Z
+text	{}{b c
+text	{b c
+case	area	769	0	0	0	-	vi[a}d	|	n	-	0	0	0	0		770	"v:{}	-v:{}
+case	area	769	0	4	0	-	vliB	|	v	-	0	5	0	4		=
+text	{}{Z c
+case	area	769	0	3	0	-	va<lt>aBcZ<Esc>	|	n	-	0	3	0	3		771	"v:b	-v:b	.v:Z
+case	area	769	0	2	0	-	<C-v>a[iB	|	\x16	-	0	2	0	2		=
+case	area	769	0	3	0	-	vj2a}	|	v	-	0	3	0	3		=
+case	area	769	0	5	0	-	vi[i<lt>	|	v	-	0	5	0	5		=
+text	"("(
+case	area	772	0	2	0	-	vliBa{	|	v	-	0	3	0	2		=
+text	""(
+case	area	772	0	1	0	-	vji{d	|	n	-	0	1	0	1		773	"v:(	-v:(
+text	"Z(
+case	area	772	0	1	0	-	vla)i}cZ<Esc>	|	n	-	0	1	0	1		774	"v:("	-v:("	.v:Z
+text	"((
+case	area	772	0	2	0	-	vi>a[d	|	n	-	0	2	0	2		775	"v:"	-v:"
+case	area	772	0	0	0	-	vi}	|	v	-	0	0	0	0		=
+case	area	772	0	2	0	-	v2a>i)d	|	n	-	0	2	0	2		775	"v:"	-v:"
+case	area	84	0	1	0	-	vha>	|	v	-	0	0	0	1		=
+case	area	84	0	2	0	-	Vabd	|	n	-	0	0	0	0		79	"V:'"'\n	1V:'"'\n
+case	area	84	0	2	0	-	vha{	|	v	-	0	1	0	2		=
+text	Z"'
+case	area	84	0	0	0	-	v2i)cZ<Esc>	|	n	-	0	0	0	0		776	"v:'	-v:'	.v:Z
+case	area	84	0	2	0	-	vi}	|	v	-	0	2	0	2		=
+case	area	84	0	2	0	-	vi(a)d	|	n	-	0	1	0	1		567	"v:'	-v:'
+case	area	99	0	1	0	-	vaB	|	v	-	0	1	0	1		=
+case	area	99	0	0	0	-	vji)i[	|	v	-	0	0	0	0		=
+case	area	99	0	0	0	-	<C-v>2a<lt>a)d	|	n	-	0	0	0	0		79	"v:()	-v:()
+case	area	99	0	0	0	-	vibi)	|	v	-	0	0	0	0		=
+case	area	99	0	1	0	-	vja)	|	v	-	0	1	0	0		=
+case	area	99	0	1	0	-	va}d	|	n	-	0	0	0	0		134	"v:)	-v:)
+text	éb c
+text	Z c
+case	area	777	0	0	0	-	vl2a}cZ<Esc>	|	n	-	0	0	0	0		778	"v:éb	-v:éb	.v:Z
+case	area	777	0	0	0	-	vj2a]a)	|	v	-	0	0	0	0		=
+case	area	777	0	4	0	-	V2a{cZ<Esc>	|	n	-	0	0	0	0		32	"V:éb c\n	.v:Z	1V:éb c\n
+text	éb 
+case	area	777	0	4	0	-	vjabd	|	n	-	0	3	0	3		779	"v:c	-v:c
+case	area	777	0	3	0	-	vj2ibi)	|	v	-	0	3	0	3		=
+text	éZ c
+case	area	777	0	2	0	-	<C-v>2a<lt>cZ<Esc>	|	n	-	0	2	0	2		780	"\x161:b	-\x161:b	.v:Z
+text	("}")['('{ {{b c)'(''"'}}(, <"a b"{"(">	))'('](<>b c	'"')((}(\\('('"(")<	)"a b">{"\\"""'('}))
+case	area	781	3	8	0	-	va[	|	v	-	3	8	3	8		=
+text	("}")['('{ {{b c)'(''"'}}(, <"a b"{"(">	))'('](<>b c	)"a b">{"\\"""'('}))
+case	area	781	2	17	0	-	V2i[d	|	n	-	2	17	2	17		782	"V:'"')((}(\\('('"(")<\n	1V:'"')((}(\\('('"(")<\n
+text	("}")['('{ {{b c)'(''"'}}(, <"a b"{"(">	))'('](<>b c	'"')((}(\\('('"(")<	)"a b">{"\\"""'('})
+case	area	781	3	17	0	-	<C-v>i<lt>d	|	n	-	3	17	3	17		783	"\x161:)	-\x161:)
+case	area	781	0	29	0	-	V2ibi{	|	v	-	0	22	0	13		=
+case	area	781	3	3	0	-	vl2i<lt>	|	v	-	3	4	3	3		=
+case	area	781	0	25	0	-	vi<lt>ib	|	v	-	0	39	0	26		=
+text			  	
+text		Z 	
+case	area	784	1	0	0	-	vj2i]cZ<Esc>	|	n	-	1	0	1	0		785	"v:\n 	.v:Z	1v:\n 
+text			  	Z
+case	area	784	3	0	0	-	vl2i}i[cZ<Esc>	|	n	-	3	0	3	0		786	.v:Z
+text	Z	  	
+case	area	784	0	0	0	-	vla(cZ<Esc>	|	n	-	0	0	0	0		787	"v:\n	.v:Z	1v:\n
+case	area	784	3	0	0	-	vlabcZ<Esc>	|	n	-	3	0	3	0		786	.v:Z
+case	area	784	1	0	0	-	vl2a>	|	v	-	1	0	1	0		=
+text		  	
+case	area	784	1	0	0	-	vi}d	|	n	-	1	0	1	0		788	"v:\n	1v:\n
+text	(( b c){, })
+text	(( Z c){, })
+case	area	789	0	3	0	-	va<lt>a[cZ<Esc>	|	n	-	0	3	0	3		790	"v:b	-v:b	.v:Z
+text	(( b c){,})
+case	area	789	0	9	0	-	vji[d	|	n	-	0	9	0	9		791	"v: 	-v: 
+text	(( b c){})
+case	area	789	0	8	0	-	vi{d	|	n	-	0	8	0	8		792	"v:, 	-v:, 
+text	 b c){, })
+case	area	789	0	1	0	-	vh2i(d	|	n	-	0	0	0	0		793	"v:((	-v:((
+case	area	789	0	1	0	-	v2a]	|	v	-	0	1	0	1		=
+text	({, })
+case	area	789	0	4	0	-	<C-v>a)d	|	n	-	0	1	0	1		794	"v:( b c)	-v:( b c)
+case	area	117	0	0	0	-	v2ab	|	v	-	0	0	0	0		=
+text	[
+case	area	117	0	1	0	-	vja<lt>d	|	n	-	0	0	0	0		795	"v:]	-v:]
+case	area	117	0	0	0	-	vi)	|	v	-	0	0	0	0		=
+text	]
+case	area	117	0	0	0	-	va(abd	|	n	-	0	0	0	0		796	"v:[	-v:[
+case	area	117	0	0	0	-	vja>d	|	n	-	0	0	0	0		796	"v:[	-v:[
+case	area	117	0	1	0	-	va}	|	v	-	0	1	0	1		=
+text	[[{ é}}]{}[]]"(""
+text	[Z{ é}}]{}[]]"(""
+case	area	797	0	1	0	-	va>cZ<Esc>	|	n	-	0	1	0	1		798	"v:[	-v:[	.v:Z
+case	area	797	0	4	0	-	vha(	|	v	-	0	3	0	4		=
+text	[[{ é}}]{}[Z"(""
+case	area	797	0	13	0	-	vhi)cZ<Esc>	|	n	-	0	12	0	12		799	"v:]]	-v:]]	.v:Z
+text	[[}]{}[]]"(""
+case	area	797	0	0	0	-	va{d	|	n	-	0	2	0	2		800	"v:{ é}	-v:{ é}
+case	area	797	0	17	0	-	<C-v>2i(i<lt>	|	\x16	-	0	17	0	17		=
+text	[[{ é}}][]]"(""
+case	area	797	0	9	0	-	vla}a)d	|	n	-	0	9	0	9		801	"v:{}	-v:{}
+text	["("{<>"\\"""a b"}](, {<), \\( > {'"'{(}}<>)
+case	area	802	0	39	0	-	va]	|	v	-	0	39	0	39		=
+text	["("{<>"\\"""a b"}](, { {'"'{(}}<>)
+case	area	802	0	21	0	-	Va<lt>d	|	n	-	0	22	0	22		803	"v:<), \\( >	-v:<), \\( >
+case	area	802	0	7	0	-	Viba(cZ<Esc>	|	n	-	0	0	0	0		32	"V:["("{<>"\\"""a b"}](, {<), \\( > {'"'{(}}<>)\n	.v:Z	1V:["("{<>"\\"""a b"}](, {<), \\( > {'"'{(}}<>)\n
+case	area	802	0	17	0	-	vla]	|	v	-	0	17	0	0		=
+text	["("{<>"\\"""a b"}](, {<),Z\\( > {'"'{(}}<>)
+case	area	802	0	25	0	-	vabcZ<Esc>	|	n	-	0	25	0	25		804	"v: 	-v: 	.v:Z
+text	["("{<>"\\"""a b"}](, {<),( > {'"'{(}}<>)
+case	area	802	0	25	0	-	vl2a}a{d	|	n	-	0	25	0	25		805	"v: \\	-v: \\
+text	["}"[]}"("]
+case	area	806	0	2	0	-	vliB	|	v	-	0	3	0	2		=
+text	[Z}"[]}"("]
+case	area	806	0	1	0	-	v2a{cZ<Esc>	|	n	-	0	1	0	1		807	"v:"	-v:"	.v:Z
+text	["}"[]}"(]
+case	area	806	0	9	0	-	vja<lt>d	|	n	-	0	9	0	9		808	"v:"	-v:"
+case	area	806	0	4	0	-	vl2i}	|	v	-	0	5	0	4		=
+case	area	806	0	1	0	-	vi(	|	v	-	0	1	0	1		=
+case	area	806	0	0	0	-	<C-v>a<lt>a[	|	v	-	0	10	0	0		=
+text	\\""
+case	area	104	0	0	0	-	vi<lt>d	|	n	-	0	0	0	0		809	"v:"	-v:"
+text	"\\"
+case	area	104	0	2	0	-	v2i{d	|	n	-	0	2	0	2		810	"v:"	-v:"
+case	area	104	0	3	0	-	vja]	|	v	-	0	3	0	3		=
+case	area	104	0	0	0	-	vha>	|	v	-	0	0	0	0		=
+case	area	104	0	1	0	-	Vi)d	|	n	-	0	0	0	0		79	"V:"\\""\n	1V:"\\""\n
+case	area	104	0	3	0	-	vaB	|	v	-	0	3	0	3		=
+text	<[[]]>}'"'
+case	area	811	0	9	0	-	vhi)	|	v	-	0	8	0	9		=
+case	area	811	0	9	0	-	<C-v>i)	|	\x16	-	0	9	0	9		=
+text	<[[]]Z'"'
+case	area	811	0	5	0	-	vlibaBcZ<Esc>	|	n	-	0	5	0	5		812	"v:>}	-v:>}	.v:Z
+text	[[]]>}'"'
+case	area	811	0	0	0	-	<C-v>2i(d	|	n	-	0	0	0	0		813	"\x161:<	-\x161:<
+text	<[Z]>}'"'
+case	area	811	0	4	0	-	vli[cZ<Esc>	|	n	-	0	2	0	2		814	"v:[]	-v:[]	.v:Z
+case	area	811	0	7	0	-	vaB	|	v	-	0	7	0	7		=
+text	"a b"}}
+case	area	815	0	5	0	-	vli>a[	|	v	-	0	6	0	5		=
+case	area	815	0	1	0	-	v2a{	|	v	-	0	1	0	1		=
+case	area	815	0	3	0	-	vha}	|	v	-	0	2	0	3		=
+case	area	815	0	6	0	-	V2a(	|	V	-	0	6	0	6		=
+text	"a b"Z}
+case	area	815	0	5	0	-	v2aBcZ<Esc>	|	n	-	0	5	0	5		816	"v:}	-v:}	.v:Z
+text	Za b"}}
+case	area	815	0	0	0	-	<C-v>2a}cZ<Esc>	|	n	-	0	0	0	0		817	"\x161:"	-\x161:"	.v:Z
+text	)([]
+text	)([
+case	area	818	0	3	0	-	vabd	|	n	-	0	2	0	2		819	"v:]	-v:]
+case	area	818	0	0	0	-	vji[a{	|	v	-	0	0	0	0		=
+case	area	818	0	3	0	-	<C-v>aBa{	|	\x16	-	0	3	0	3		=
+text	)([Z
+case	area	818	0	3	0	-	vli[cZ<Esc>	|	n	-	0	3	0	3		820	"v:]	-v:]	.v:Z
+case	area	818	0	1	0	-	V2aB	|	V	-	0	1	0	1		=
+case	area	818	0	2	0	-	va]	|	v	-	0	3	0	2		=
+text	'"''"'", 
+case	area	821	0	6	0	-	va>	|	v	-	0	6	0	6		=
+text	'"''"'",Z
+case	area	821	0	8	0	-	v2a(i<lt>cZ<Esc>	|	n	-	0	8	0	8		822	"v: 	-v: 	.v:Z
+case	area	821	0	7	0	-	vi)i)	|	v	-	0	7	0	7		=
+case	area	821	0	8	0	-	Vi{	|	V	-	0	8	0	8		=
+text	'""'", 
+case	area	821	0	2	0	-	vl2i(a}d	|	n	-	0	2	0	2		823	"v:''	-v:''
+text	'"''"'",
+case	area	821	0	8	0	-	vlibd	|	n	-	0	7	0	7		824	"v: 	-v: 
+text	b c(<{, a}">)(["{}{b c{"'('"}"(}}]
+text	b c(<{, a}">)(Z
+case	area	825	0	3	0	-	vla]cZ<Esc>	|	n	-	0	14	0	14		826	"v:["{}{b c{"'('"}"(}}]	-v:["{}{b c{"'('"}"(}}]	.v:Z
+case	area	825	0	25	0	-	v2i]a)	|	v	-	0	25	0	25		=
+case	area	825	0	25	0	-	<C-v>a)ab	|	\x16	-	0	25	0	25		=
+case	area	825	0	5	0	-	v2i[	|	v	-	0	5	0	5		=
+case	area	825	0	16	0	-	Va)ibcZ<Esc>	|	n	-	0	0	0	0		32	"V:b c(<{, a}">)(["{}{b c{"'('"}"(}}]\n	.v:Z	1V:b c(<{, a}">)(["{}{b c{"'('"}"(}}]\n
+case	area	825	0	11	0	-	va[	|	v	-	0	33	0	14		=
+text	"(" 
+case	area	827	0	0	0	-	Vi[	|	V	-	0	0	0	0		=
+case	area	827	0	2	0	-	vjab	|	v	-	0	2	0	2		=
+text	Z(" 
+case	area	827	0	0	0	-	<C-v>iba]cZ<Esc>	|	n	-	0	0	0	0		828	"\x161:"	-\x161:"	.v:Z
+case	area	827	0	3	0	-	vh2iBaBd	|	n	-	0	1	0	1		615	"v:" 	-v:" 
+text	"" 
+case	area	827	0	1	0	-	vabd	|	n	-	0	1	0	1		829	"v:(	-v:(
+case	area	827	0	1	0	-	vh2a[	|	v	-	0	0	0	1		=
+text	{"}({b c}"(")
+text	{"}({b c"(")
+case	area	830	0	8	0	-	va>d	|	n	-	0	8	0	8		831	"v:}	-v:}
+text	{"}({b c}"(Z)
+case	area	830	0	10	0	-	Vi(cZ<Esc>	|	n	-	0	11	0	11		832	"v:"	-v:"	.v:Z
+case	area	830	0	3	0	-	vl2i>	|	v	-	0	4	0	3		=
+case	area	830	0	12	0	-	<C-v>a]i]	|	\x16	-	0	12	0	12		=
+text	{"}(Zb c}"(")
+case	area	830	0	4	0	-	vi<lt>cZ<Esc>	|	n	-	0	4	0	4		833	"v:{	-v:{	.v:Z
+case	area	830	0	9	0	-	Vi[	|	V	-	0	9	0	9		=
+text	 {{[]}"\\""
+text	 {{[]}"\\Z"
+case	area	834	0	8	0	-	<C-v>i)aBcZ<Esc>	|	n	-	0	8	0	8		835	"\x161:"	-\x161:"	.v:Z
+case	area	834	0	3	0	-	<C-v>i)i<lt>	|	\x16	-	0	3	0	3		=
+text	 {{[]Z\\""
+case	area	834	0	5	0	-	vla)cZ<Esc>	|	n	-	0	5	0	5		836	"v:}"	-v:}"	.v:Z
+case	area	834	0	1	0	-	va<lt>	|	v	-	0	1	0	1		=
+text	 {[]}"\\""
+case	area	834	0	2	0	-	v2abd	|	n	-	0	2	0	2		837	"v:{	-v:{
+case	area	834	0	9	0	-	vja>	|	v	-	0	9	0	9		=
+text	{"a b"()
+case	area	838	0	0	0	-	<C-v>2a}	|	\x16	-	0	0	0	0		=
+case	area	838	0	0	0	-	vha>i{	|	v	-	0	0	0	0		=
+case	area	838	0	6	0	-	Vibd	|	n	-	0	0	0	0		79	"V:{"a b"()\n	1V:{"a b"()\n
+text	{"a b"
+case	area	838	0	6	0	-	vja(d	|	n	-	0	5	0	5		839	"v:()	-v:()
+case	area	838	0	1	0	-	vji>	|	v	-	0	1	0	1		=
+case	area	838	0	1	0	-	vha<lt>	|	v	-	0	0	0	1		=
+text	[(][]<()"\\""'('{"a b"}>
+case	area	840	0	1	0	-	vi<lt>	|	v	-	0	21	0	6		=
+text	[(][]<()Z\\""'('{"a b"}>
+case	area	840	0	8	0	-	va]cZ<Esc>	|	n	-	0	8	0	8		841	"v:"	-v:"	.v:Z
+text	[Z][]<()"\\""'('{"a b"}>
+case	area	840	0	1	0	-	vj2i)cZ<Esc>	|	n	-	0	1	0	1		842	"v:(	-v:(	.v:Z
+text	[(]Z<()"\\""'('{"a b"}>
+case	area	840	0	3	0	-	vla)cZ<Esc>	|	n	-	0	3	0	3		843	"v:[]	-v:[]	.v:Z
+text	[(][]<()"Z"'('{"a b"}>
+case	area	840	0	9	0	-	vl2a<lt>cZ<Esc>	|	n	-	0	9	0	9		844	"v:\\"	-v:\\"	.v:Z
+case	area	840	0	13	0	-	v2ab	|	v	-	0	13	0	13		=
+text	{"}"()), }
+text	{"}"() }
+case	area	845	0	7	0	-	vhi<lt>d	|	n	-	0	6	0	6		846	"v:),	-v:),
+text	{"}"(), }
+case	area	845	0	5	0	-	vi)d	|	n	-	0	5	0	5		847	"v:)	-v:)
+case	area	845	0	0	0	-	va)	|	v	-	0	5	0	4		=
+text	{"}"(, }
+case	area	845	0	5	0	-	vla{d	|	n	-	0	5	0	5		848	"v:))	-v:))
+text	{"}()), }
+case	area	845	0	3	0	-	<C-v>ibi]d	|	n	-	0	3	0	3		849	"\x161:"	-\x161:"
+case	area	845	0	7	0	-	vl2i<lt>	|	v	-	0	8	0	7		=
+text	"("(<<{,  {>>}{a"a b"'"'	}){(}{}('"'))}
+text	"("(<<{,  {>>}{a"a b"'"'
+case	area	850	1	9	0	-	V2i<lt>d	|	n	-	0	9	0	9		851	"V:}){(}{}('"'))}\n	1V:}){(}{}('"'))}\n
+text	"("(<<{,  {>>}{a"a b"'"'	})Z}{}('"'))}
+case	area	850	1	2	0	-	vl2i[cZ<Esc>	|	n	-	1	2	1	2		852	"v:{(	-v:{(	.v:Z
+text	"("(){(}{}('"'))}
+case	area	850	0	21	0	-	vi(d	|	n	-	0	4	0	4		853	"v:<<{,  {>>}{a"a b"'"'\n}	1v:<<{,  {>>}{a"a b"'"'\n}
+text	"("(<<{,  {>>}{a"a b"'"'	}){(}{}())}
+case	area	850	1	8	0	-	vi)d	|	n	-	1	8	1	8		854	"v:'"'	-v:'"'
+case	area	850	1	10	0	-	v2a}	|	v	-	1	10	1	10		=
+text	"("(<<{}
+case	area	850	1	7	0	-	<C-v>iBi}d	|	n	-	0	7	0	7		855	"v:,  {>>}{a"a b"'"'\n}){(}{}('"'))	1v:,  {>>}{a"a b"'"'\n}){(}{}('"'))
+text	b c"}"
+case	area	856	0	0	0	-	vi)	|	v	-	0	0	0	0		=
+case	area	856	0	5	0	-	v2i}a]	|	v	-	0	5	0	5		=
+case	area	856	0	0	0	-	vi}	|	v	-	0	0	0	0		=
+text	b c"}Z
+case	area	856	0	5	0	-	vli]cZ<Esc>	|	n	-	0	5	0	5		857	"v:"	-v:"	.v:Z
+case	area	856	0	5	0	-	Vi(ibd	|	n	-	0	0	0	0		79	"V:b c"}"\n	1V:b c"}"\n
+case	area	856	0	4	0	-	vj2i)	|	v	-	0	4	0	4		=
+text	"\\"", [[(b c)]{< "}""a b">\\({}} '(']<\\(<(){"\\""é}[\\(]'('>>
+case	area	858	0	26	0	-	va(i{	|	v	-	0	26	0	26		=
+case	area	858	0	28	0	-	vha}	|	v	-	0	29	0	28		=
+case	area	858	0	42	0	-	va(i[	|	v	-	0	52	0	51		=
+case	area	858	0	33	0	-	Va<lt>a(	|	v	-	0	58	0	36		=
+text	"\\"", [[(b c)]{< "}""a b">\\({}} '(']<\\(>
+case	area	858	0	39	0	-	va>d	|	n	-	0	39	0	39		859	"v:<(){"\\""é}[\\(]'('>	-v:<(){"\\""é}[\\(]'('>
+case	area	858	0	41	0	-	<C-v>i)	|	\x16	-	0	41	0	41		=
+text	(}\\()
+case	area	860	0	3	0	-	vj2a>a>	|	v	-	0	3	0	3		=
+case	area	860	0	1	0	-	Va(a>	|	v	-	0	4	0	0		=
+case	area	860	0	0	0	-	<C-v>i{	|	\x16	-	0	0	0	0		=
+case	area	860	0	0	0	-	vja)cZ<Esc>	|	n	-	0	0	0	0		32	"v:(}\\()	-v:(}\\()	.v:Z
+text	}\\()
+case	area	860	0	0	0	-	v2a{d	|	n	-	0	0	0	0		861	"v:(	-v:(
+case	area	860	0	2	0	-	va}	|	v	-	0	2	0	2		=
+text	(")"a b"é[<{ }'('>"}"]
+case	area	862	0	11	0	-	v2i}	|	v	-	0	11	0	11		=
+case	area	862	0	5	0	-	va{	|	v	-	0	14	0	12		=
+text	(")"a b"é[<>"}"]
+case	area	862	0	15	0	-	vhi<lt>i<lt>d	|	n	-	0	12	0	12		863	"v:{ }'('	-v:{ }'('
+case	area	862	0	21	0	-	V2a{cZ<Esc>	|	n	-	0	0	0	0		32	"V:(")"a b"é[<{ }'('>"}"]\n	.v:Z	1V:(")"a b"é[<{ }'('>"}"]\n
+case	area	862	0	13	0	-	vhaBi<lt>d	|	n	-	0	12	0	12		863	"v:{ }'('	-v:{ }'('
+case	area	862	0	5	0	-	v2i}	|	v	-	0	5	0	5		=
+text	<\\()[{{} (]{[]}}>()
+case	area	864	0	16	0	-	v2a)i[	|	v	-	0	16	0	16		=
+text	<\\()Z{[]}}>()
+case	area	864	0	3	0	-	<C-v>i[a]cZ<Esc>	|	n	-	0	4	0	4		865	"v:[{{} (]	-v:[{{} (]	.v:Z
+text	<\\()[{{} (]}>()
+case	area	864	0	13	0	-	vjabaBd	|	n	-	0	11	0	11		866	"v:{[]}	-v:{[]}
+text	<\\({{} (]{[]}}>()
+case	area	864	0	3	0	-	vlabd	|	n	-	0	3	0	3		867	"v:)[	-v:)[
+text	<\\(){[]}}>()
+case	area	864	0	2	0	-	vi{a[d	|	n	-	0	4	0	4		868	"v:[{{} (]	-v:[{{} (]
+case	area	864	0	7	0	-	vla<lt>i>cZ<Esc>	|	n	-	0	0	0	0		488	"v:<\\()[{{} (]{[]}}>	-v:<\\()[{{} (]{[]}}>	.v:Z
+case	area	578	0	0	0	-	Vi{	|	V	-	0	0	0	0		=
+case	area	578	0	1	0	-	vji(i[	|	v	-	0	1	0	1		=
+case	area	578	0	0	0	-	Va{i>	|	v	-	0	1	0	0		=
+case	area	578	0	1	0	-	<C-v>2i[cZ<Esc>	|	n	-	0	1	0	1		579	"\x161:}	-\x161:}	.v:Z
+case	area	578	0	0	0	-	vl2a(	|	v	-	0	1	0	0		=
+case	area	578	0	0	0	-	vha{cZ<Esc>	|	n	-	0	0	0	0		32	"v:{}	-v:{}	.v:Z
+text	\\(<[]"}"{	  <"a b" "\\"">[](\\(, "a b"")}>}"a b"
+case	area	869	1	17	0	-	vja}a<lt>	|	v	-	1	29	0	2		=
+case	area	869	1	9	0	-	vhaB	|	v	-	1	28	0	8		=
+text	\\(<[]"}"{	  <"a b" "\\"">[](Z)}>}"a b"
+case	area	869	0	8	0	-	vi)cZ<Esc>	|	n	-	1	17	1	17		870	"v:\\(, "a b""	-v:\\(, "a b""	.v:Z
+case	area	869	0	3	0	-	vj2a]	|	v	-	1	3	0	3		=
+text	\\(<[]"}">}"a b"
+case	area	869	1	14	0	-	vja}d	|	n	-	0	8	0	8		871	"v:{\n  <"a b" "\\"">[](\\(, "a b"")}	1v:{\n  <"a b" "\\"">[](\\(, "a b"")}
+text	\\(}"a b"
+case	area	869	1	7	0	-	V2a>d	|	n	-	0	2	0	2		872	"v:<[]"}"{\n  <"a b" "\\"">[](\\(, "a b"")}>	1v:<[]"}"{\n  <"a b" "\\"">[](\\(, "a b"")}>
+text	{{é}}
+case	area	873	0	2	0	-	Vi(d	|	n	-	0	0	0	0		79	"V:{{é}}\n	1V:{{é}}\n
+case	area	873	0	0	0	-	vaBi)d	|	n	-	0	0	0	0		79	"v:{{é}}	-v:{{é}}
+case	area	873	0	1	0	-	v2iB	|	v	-	0	4	0	1		=
+text	{{é}
+case	area	873	0	4	0	-	vja<lt>d	|	n	-	0	4	0	4		874	"v:}	-v:}
+text	{Z}}
+case	area	873	0	2	0	-	vhabcZ<Esc>	|	n	-	0	1	0	1		875	"v:{é	-v:{é	.v:Z
+case	area	873	0	2	0	-	vla(	|	v	-	0	4	0	2		=
+text	)(){<"\\""( "}"'"'{)><"}"<}"}">(\\("a b")>"}(é)
+text	)(){<"\\""( "}"'"'{)><"}"<}"}">(\\("Z b")>"}(é)
+case	area	876	0	34	0	-	vja]a{cZ<Esc>	|	n	-	0	34	0	34		877	"v:a	-v:a	.v:Z
+case	area	876	0	8	0	-	<C-v>a>a{	|	v	-	0	12	0	3		=
+text	)(){<"\\""( "}"'"'{)>Z"}(é)
+case	area	876	0	39	0	-	vhi<lt>a<lt>cZ<Esc>	|	n	-	0	20	0	20		878	"v:<"}"<}"}">(\\("a b")>	-v:<"}"<}"}">(\\("a b")>	.v:Z
+text	)(){<"\\""( "}"'"'{)><>"}(é)
+case	area	876	0	23	0	-	vi<lt>d	|	n	-	0	21	0	21		879	"v:"}"<}"}">(\\("a b")	-v:"}"<}"}">(\\("a b")
+text	)(){<"}"<}"}">(\\("a b")>"}(é)
+case	area	876	0	18	0	-	Va<lt>d	|	n	-	0	4	0	4		880	"v:<"\\""( "}"'"'{)>	-v:<"\\""( "}"'"'{)>
+case	area	876	0	31	0	-	vji}	|	v	-	0	31	0	31		=
+text	"a b"'"' "("
+case	area	881	0	9	0	-	vli(	|	v	-	0	10	0	9		=
+case	area	881	0	7	0	-	<C-v>i}	|	\x16	-	0	7	0	7		=
+text	"a b"'""("
+case	area	881	0	8	0	-	vhi]ibd	|	n	-	0	7	0	7		882	"v:' 	-v:' 
+case	area	881	0	9	0	-	<C-v>2a)i(	|	\x16	-	0	9	0	9		=
+text	"a b"' "("
+case	area	881	0	6	0	-	vli>d	|	n	-	0	6	0	6		883	"v:"'	-v:"'
+case	area	881	0	7	0	-	<C-v>2ab	|	\x16	-	0	7	0	7		=
+case	area	438	0	0	0	-	va{	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	Vi[	|	V	-	0	0	0	0		=
+case	area	438	0	0	0	-	<C-v>iBiB	|	\x16	-	0	0	0	0		=
+case	area	438	0	0	0	-	vi>	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	viBi(	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	va>d	|	n	-	0	0	0	0		79	"v: 	-v: 
+text	<>[[("("){éb c}[	  	  ]{"("}]'(']é}
+text	<>[[]'(']é}
+case	area	884	0	5	0	-	Va<lt>i[d	|	n	-	0	4	0	4		885	"v:("("){éb c}[\n  \n  ]{"("}	1v:("("){éb c}[\n  \n  ]{"("}
+text	<>[[("Z"){éb c}[	  	  ]{"("}]'(']é}
+case	area	884	0	6	0	-	<C-v>i)cZ<Esc>	|	n	-	0	6	0	6		886	"\x161:(	-\x161:(	.v:Z
+case	area	884	1	0	0	-	vi<lt>	|	v	-	1	0	1	0		=
+text	<>[[("(")[	  	  ]{"("}]'(']é}
+case	area	884	0	5	0	-	vha}a<lt>d	|	n	-	0	9	0	9		887	"v:{éb c}	-v:{éb c}
+text	<>[[("("){éb c}Z{"("}]'(']é}
+case	area	884	1	0	0	-	va]cZ<Esc>	|	n	-	0	16	0	16		888	"v:[\n  \n  ]	.v:Z	1v:[\n  \n  ]
+text	<>[[(){éb c}[	  	  ]{"("}]'(']é}
+case	area	884	2	1	0	-	vi(d	|	n	-	0	5	0	5		889	"v:"("	-v:"("
+text	}{}"
+case	area	890	0	3	0	-	vi}	|	v	-	0	3	0	3		=
+case	area	890	0	2	0	-	va<lt>a]	|	v	-	0	2	0	2		=
+text	}{"
+case	area	890	0	2	0	-	viba(d	|	n	-	0	2	0	2		891	"v:}	-v:}
+text	}{}
+case	area	890	0	3	0	-	vja(i<lt>d	|	n	-	0	2	0	2		892	"v:"	-v:"
+case	area	890	0	1	0	-	vi(	|	v	-	0	1	0	1		=
+text	}"
+case	area	890	0	1	0	-	vh2i<lt>i(d	|	n	-	0	0	0	0		893	"v:}{	-v:}{
+text	"("<([<"\\"">"\\"""a b""("]{<)>["\\"""}"]}<[)]"\\""b c['('"a b"{]>>"\\""
+text	"("<([<"\\"">"\\"""aZb""("]{<)>["\\"""}"]}<[)]"\\""b c['('"a b"{]>>"\\""
+case	area	894	0	18	0	-	<C-v>2i>cZ<Esc>	|	n	-	0	18	0	18		895	"\x161: 	-\x161: 	.v:Z
+case	area	894	0	8	0	-	<C-v>i}i[	|	v	-	0	37	0	26		=
+text	"("<()>["\\"""}"]}<[)]"\\""b c['('"a b"{]>>"\\""
+case	area	894	0	17	0	-	vj2abi(d	|	n	-	0	5	0	5		896	"v:[<"\\"">"\\"""a b""("]{<	-v:[<"\\"">"\\"""a b""("]{<
+text	"("<([<"\\"">"\\"""a b""("]{<)>}<[)]"\\""b c['('"a b"{]>>"\\""
+case	area	894	0	16	0	-	<C-v>i}a[d	|	n	-	0	29	0	29		897	"v:["\\"""}"]	-v:["\\"""}"]
+case	area	894	0	66	0	-	vla(	|	v	-	0	67	0	66		=
+case	area	894	0	29	0	-	vh2a(	|	v	-	0	28	0	29		=
+text	{[{(	  ){}()]a())}<["}", ]>{}'"'
+text	{a())}<["}", ]>{}'"'
+case	area	898	1	2	0	-	vhi{a[d	|	n	-	0	1	0	1		899	"v:[{(\n  ){}()]	1v:[{(\n  ){}()]
+text	{[{(	  ){}()]a())}<Z"}", ]>{}'"'
+case	area	898	1	14	0	-	v2a{ibcZ<Esc>	|	n	-	1	14	1	14		900	"v:[	-v:[	.v:Z
+case	area	898	1	13	0	-	vi{i(	|	v	-	1	13	1	13		=
+text	{[{(	  ){}()]a())}<["}", ]>'"'
+case	area	898	1	22	0	-	vla)d	|	n	-	1	22	1	22		901	"v:{}	-v:{}
+text	{[{(	  Z
+case	area	898	1	13	0	-	Va(cZ<Esc>	|	n	-	1	2	1	2		902	"V:  ){}()]a())}<["}", ]>{}'"'\n	.v:Z	1V:  ){}()]a())}<["}", ]>{}'"'\n
+case	area	898	1	16	0	-	va}	|	v	-	1	16	1	16		=
+text	{)<{a, <, )é>>((, '"')'"'"(")}(()	())
+text	{)<{a, <, )é>>((, '"')'"'"(")}(()	()
+case	area	903	1	1	0	-	vi<lt>d	|	n	-	1	1	1	1		904	"v:)	-v:)
+case	area	903	1	0	0	-	vi}	|	v	-	1	0	1	0		=
+text	{)<{a, <, )é>>((, '"')'"'"(")}(()	Z))
+case	area	903	1	0	0	-	<C-v>2iBcZ<Esc>	|	n	-	1	0	1	0		905	"\x161:(	-\x161:(	.v:Z
+case	area	903	1	2	0	-	va<lt>d	|	n	-	1	1	1	1		904	"v:)	-v:)
+text	{)<{a, <, )é>>((, '"')'"'"(")}
+case	area	903	0	33	0	-	V2a(d	|	n	-	0	30	0	30		906	"v:(()\n())	1v:(()\n())
+text	{)<{a, <, )é>>((, '"')'"'"(")}(()	Z)
+case	area	903	1	0	0	-	vli[a>cZ<Esc>	|	n	-	1	0	1	0		907	"v:()	-v:()	.v:Z
+text		 Z
+case	area	253	1	1	0	-	va[cZ<Esc>	|	n	-	1	1	1	1		908	"v: 	-v: 	.v:Z
+case	area	253	1	1	0	-	v2i}	|	v	-	1	1	1	1		=
+text	  
+case	area	253	0	0	0	-	vhi}a{d	|	n	-	0	0	0	0		909	"v:\n	1v:\n
+case	area	253	0	0	0	-	vi[	|	v	-	0	0	0	0		=
+case	area	253	0	0	0	-	vji<lt>	|	v	-	1	0	0	0		=
+case	area	253	1	0	0	-	V2i)d	|	n	-	0	0	0	0		79	"V:  \n	1V:  \n
+text	"(\\([(éé)é( )](("}")))"a b"
+text	"(\\([Z](("}")))"a b"
+case	area	910	0	4	0	-	vhi]cZ<Esc>	|	n	-	0	5	0	5		911	"v:(éé)é( )	-v:(éé)é( )	.v:Z
+text	"(\\([(éé)Z( )](("}")))"a b"
+case	area	910	0	11	0	-	v2i{cZ<Esc>	|	n	-	0	11	0	11		912	"v:é	-v:é	.v:Z
+case	area	910	0	22	0	-	va>a{	|	v	-	0	22	0	22		=
+text	"(\\([(éé)é( )Z("}")))"a b"
+case	area	910	0	16	0	-	vl2abi}cZ<Esc>	|	n	-	0	16	0	16		913	"v:](	-v:](	.v:Z
+case	area	910	0	3	0	-	<C-v>a}a}	|	\x16	-	0	3	0	3		=
+case	area	910	0	28	0	-	<C-v>i)aB	|	\x16	-	0	28	0	28		=
+text	{, 
+case	area	914	0	1	0	-	<C-v>a}	|	\x16	-	0	1	0	1		=
+case	area	914	0	2	0	-	Vi}	|	V	-	0	2	0	2		=
+case	area	914	0	0	0	-	vl2a>	|	v	-	0	1	0	0		=
+case	area	914	0	2	0	-	vha]	|	v	-	0	1	0	2		=
+case	area	914	0	1	0	-	v2a{	|	v	-	0	1	0	1		=
+text	{Z 
+case	area	914	0	1	0	-	vji>abcZ<Esc>	|	n	-	0	1	0	1		915	"v:,	-v:,	.v:Z
+text	()[\\(< [ "(]>]	\\(
+case	area	916	1	0	0	-	vi]i}	|	v	-	1	0	1	0		=
+case	area	916	1	0	0	-	va}a>	|	v	-	1	0	1	0		=
+text	()[\\(< [ "(]>]	Z(
+case	area	916	1	0	0	-	vi}cZ<Esc>	|	n	-	1	0	1	0		917	"v:\\	-v:\\	.v:Z
+text	()	\\(
+case	area	916	0	3	0	-	va]d	|	n	-	0	1	0	1		918	"v:[\\(< [ "(]>]	-v:[\\(< [ "(]>]
+text	()[\\(< [ "(]>]	\\
+case	area	916	1	1	0	-	vabd	|	n	-	1	0	1	0		919	"v:(	-v:(
+case	area	916	1	0	0	-	vla}a[	|	v	-	1	1	1	0		=
+text	<>{{é)}é["a b", ]}
+case	area	920	0	15	0	-	vha]	|	v	-	0	18	0	10		=
+case	area	920	0	8	0	-	vha<lt>ab	|	v	-	0	7	0	8		=
+text	<>{{é)}é["a , ]}
+case	area	920	0	14	0	-	vli>a)d	|	n	-	0	14	0	14		921	"v:b"	-v:b"
+text	<>{{é)}é["a b", ]
+case	area	920	0	19	0	-	va]d	|	n	-	0	18	0	18		922	"v:}	-v:}
+text	<>{{é)}é[" b", ]}
+case	area	920	0	12	0	-	va>d	|	n	-	0	12	0	12		923	"v:a	-v:a
+text	<>{Z}
+case	area	920	0	11	0	-	vji{i)cZ<Esc>	|	n	-	0	3	0	3		924	"v:{é)}é["a b", ]	-v:{é)}é["a b", ]	.v:Z
+text	<\\(a"a b"( {'"''"'}}	  "a b")>
+text	<\\(a"a b"Z>
+case	area	925	1	6	0	-	vibabcZ<Esc>	|	n	-	0	9	0	9		926	"v:( {'"''"'}}\n  "a b")	.v:Z	1v:( {'"''"'}}\n  "a b")
+text	<\\(a"a b"( Z}	  "a b")>
+case	area	925	0	8	0	-	va{cZ<Esc>	|	n	-	0	11	0	11		927	"v:{'"''"'}	-v:{'"''"'}	.v:Z
+case	area	925	0	9	0	-	<C-v>a<lt>	|	v	-	1	8	0	0		=
+case	area	925	1	2	0	-	va(a{	|	v	-	0	18	0	11		=
+text	<\\(a"a b"( {'"''"'}}	  Z
+case	area	925	1	0	0	-	V2a>a{cZ<Esc>	|	n	-	1	2	1	2		928	"V:  "a b")>\n	.v:Z	1V:  "a b")>\n
+case	area	925	0	9	0	-	va(cZ<Esc>	|	n	-	0	9	0	9		926	"v:( {'"''"'}}\n  "a b")	.v:Z	1v:( {'"''"'}}\n  "a b")
+text	{(a)<<>)>[	]}b c(<{"\\"""("	'('}}>
+case	area	929	1	11	0	-	va>	|	v	-	2	5	1	6		=
+text	{(a)<<>)>[	]}b c(<{"\\"""("	Z
+case	area	929	2	0	0	-	Va(cZ<Esc>	|	n	-	2	0	2	0		930	"V:'('}}>\n	.v:Z	1V:'('}}>\n
+case	area	929	0	4	0	-	vji]	|	v	-	1	4	0	4		=
+case	area	929	2	2	0	-	vj2a]	|	v	-	2	2	2	2		=
+text	{(a)<<>)>[	]}b c(<{}}>
+case	area	929	2	2	0	-	vhiBd	|	n	-	1	8	1	8		931	"v:"\\"""("\n'('	1v:"\\"""("\n'('
+case	area	929	2	3	0	-	vi}	|	v	-	2	2	1	8		=
+text	\\({, \\("\\""} ()
+case	area	932	0	3	0	-	v2i}	|	v	-	0	3	0	3		=
+case	area	932	0	9	0	-	vh2a)a<lt>	|	v	-	0	8	0	9		=
+case	area	932	0	12	0	-	vi>	|	v	-	0	12	0	12		=
+case	area	932	0	8	0	-	v2i)ab	|	v	-	0	14	0	13		=
+text	\\Z{, \\("\\""} ()
+case	area	932	0	1	0	-	<C-v>i[i[cZ<Esc>	|	n	-	0	1	0	1		933	"\x161:(	-\x161:(	.v:Z
+text	\\( ()
+case	area	932	0	10	0	-	<C-v>i(a{d	|	n	-	0	2	0	2		934	"v:{, \\("\\""}	-v:{, \\("\\""}
+text	'"'()[(<éb c>{}'"')] 
+text	'()[(<éb c>{}'"')] 
+case	area	935	0	1	0	-	vhi}d	|	n	-	0	0	0	0		936	"v:'"	-v:'"
+case	area	935	0	17	0	-	vla[	|	v	-	0	20	0	5		=
+case	area	935	0	5	0	-	vhi]i(	|	v	-	0	19	0	6		=
+case	area	935	0	21	0	-	<C-v>a)	|	\x16	-	0	21	0	21		=
+case	area	935	0	16	0	-	vi<lt>	|	v	-	0	16	0	16		=
+case	area	935	0	11	0	-	vja}i>	|	v	-	0	15	0	14		=
+text	["}"], 
+case	area	937	0	4	0	-	vlabi(	|	v	-	0	5	0	4		=
+text	"}"], 
+case	area	937	0	0	0	-	vh2i[d	|	n	-	0	0	0	0		938	"v:[	-v:[
+case	area	937	0	0	0	-	v2a]d	|	n	-	0	0	0	0		938	"v:[	-v:[
+case	area	937	0	4	0	-	vi)	|	v	-	0	4	0	4		=
+text	["Z"], 
+case	area	937	0	2	0	-	vi)cZ<Esc>	|	n	-	0	2	0	2		939	"v:}	-v:}	.v:Z
+case	area	937	0	4	0	-	Vi)	|	V	-	0	4	0	4		=
+text	"\\""b c()
+text	"\\"Z c()
+case	area	940	0	4	0	-	vhi<lt>cZ<Esc>	|	n	-	0	3	0	3		941	"v:"b	-v:"b	.v:Z
+case	area	940	0	6	0	-	vli>a>	|	v	-	0	7	0	6		=
+text	"\\"b c()
+case	area	940	0	2	0	-	v2i{ibd	|	n	-	0	2	0	2		942	"v:"	-v:"
+text	"\\""b c(Z
+case	area	940	0	8	0	-	v2a{cZ<Esc>	|	n	-	0	8	0	8		943	"v:)	-v:)	.v:Z
+case	area	940	0	8	0	-	v2a(cZ<Esc>	|	n	-	0	8	0	8		943	"v:)	-v:)	.v:Z
+text	"\\"" c()
+case	area	940	0	4	0	-	v2i(d	|	n	-	0	4	0	4		944	"v:b	-v:b
+text		é	  
+case	area	945	1	0	0	-	vhiBi>	|	v	-	1	0	1	0		=
+case	area	945	0	0	0	-	v2i>i[	|	v	-	0	0	0	0		=
+case	area	945	1	0	0	-	Va<lt>	|	V	-	1	0	1	0		=
+case	area	945	2	0	0	-	Va}	|	V	-	2	0	2	0		=
+text	é	  
+case	area	945	0	0	0	-	Vi}d	|	n	-	0	0	0	0		946	"V:\n	1V:\n
+text		é	 
+case	area	945	2	1	0	-	vj2i<lt>d	|	n	-	2	0	2	0		947	"v: 	-v: 
+case	area	99	0	0	0	-	vji)a(	|	v	-	0	1	0	0		=
+case	area	99	0	1	0	-	vli>	|	v	-	0	2	0	1		=
+case	area	99	0	1	0	-	Vi(	|	V	-	0	1	0	1		=
+case	area	99	0	1	0	-	v2i}cZ<Esc>	|	n	-	0	1	0	1		733	"v:)	-v:)	.v:Z
+case	area	99	0	1	0	-	vji{	|	v	-	0	1	0	1		=
+case	area	99	0	0	0	-	vaB	|	v	-	0	0	0	0		=
+text	[{}]({[é"}")][é'"'b cb c]\\(}<, '"'>)'"'
+text	[{}]({[é"}")][é'"'b cb c]\\(}Z)'"'
+case	area	948	0	3	0	-	<C-v>a<lt>cZ<Esc>	|	n	-	0	30	0	30		949	"v:<, '"'>	-v:<, '"'>	.v:Z
+text	[{}]({[é"}")][é'"'b cbZc]\\(}<, '"'>)'"'
+case	area	948	0	24	0	-	v2i{a}cZ<Esc>	|	n	-	0	24	0	24		950	"v: 	-v: 	.v:Z
+text	[{}]({[éZ}")][é'"'b cb c]\\(}<, '"'>)'"'
+case	area	948	0	9	0	-	v2a(cZ<Esc>	|	n	-	0	9	0	9		951	"v:"	-v:"	.v:Z
+text	[{}]({[é"}")][é'"'b cb c]\\(}<, '"Z>)'"'
+case	area	948	0	35	0	-	vji)iBcZ<Esc>	|	n	-	0	35	0	35		952	"v:'	-v:'	.v:Z
+case	area	948	0	5	0	-	vj2ibi)	|	v	-	0	11	0	5		=
+case	area	948	0	19	0	-	va(	|	v	-	0	19	0	19		=
+text	<>b c{}
+case	area	953	0	3	0	-	vji[ab	|	v	-	0	3	0	3		=
+text	Zb c{}
+case	area	953	0	0	0	-	vla<lt>cZ<Esc>	|	n	-	0	0	0	0		954	"v:<>	-v:<>	.v:Z
+case	area	953	0	1	0	-	vh2a{i>	|	v	-	0	0	0	1		=
+case	area	953	0	1	0	-	vhi>a(cZ<Esc>	|	n	-	0	0	0	0		954	"v:<>	-v:<>	.v:Z
+text	<>b c}
+case	area	953	0	5	0	-	vji(i}d	|	n	-	0	5	0	5		955	"v:{	-v:{
+case	area	953	0	3	0	-	Va[a>	|	V	-	0	3	0	3		=
+text	[){(é( é){}	{)b c	  "("}]
+text	[){(é( é){}	Z]
+case	area	956	1	1	0	-	vlaBi>cZ<Esc>	|	n	-	1	0	1	0		957	"v:{)b c\n  "("}	.v:Z	1v:{)b c\n  "("}
+case	area	956	0	3	0	-	vaB	|	v	-	0	3	0	3		=
+case	area	956	2	1	0	-	vli]	|	v	-	2	5	0	1		=
+case	area	956	1	0	0	-	vab	|	v	-	1	1	0	3		=
+text	{)b c	  "("}]
+case	area	956	0	2	0	-	V2i>d	|	n	-	0	2	0	2		958	"V:[){(é( é){}\n	1V:[){(é( é){}\n
+text	[){(é é){}	{)b c	  "("}]
+case	area	956	0	6	0	-	vi<lt>d	|	n	-	0	6	0	6		959	"v:(	-v:(
+case	area	89	0	4	0	-	vla]	|	v	-	0	5	0	4		=
+text	"a 
+case	area	89	0	4	0	-	vhi<lt>i[d	|	n	-	0	2	0	2		960	"v:b"	-v:b"
+case	area	89	0	1	0	-	<C-v>i]i]	|	\x16	-	0	1	0	1		=
+text	"ab"
+case	area	89	0	2	0	-	<C-v>a[d	|	n	-	0	2	0	2		961	"\x161: 	-\x161: 
+case	area	89	0	3	0	-	vhi}	|	v	-	0	2	0	3		=
+case	area	89	0	1	0	-	Vi[d	|	n	-	0	0	0	0		79	"V:"a b"\n	1V:"a b"\n
+case	area	85	0	0	0	-	vh2a}i]	|	v	-	0	0	0	0		=
+case	area	85	0	1	0	-	vja<lt>d	|	n	-	0	0	0	0		684	"v: 	-v: 
+case	area	85	0	0	0	-	va>cZ<Esc>	|	n	-	0	0	0	0		512	"v:,	-v:,	.v:Z
+case	area	85	0	1	0	-	v2a(	|	v	-	0	1	0	1		=
+case	area	85	0	0	0	-	vji)i{cZ<Esc>	|	n	-	0	0	0	0		512	"v:,	-v:,	.v:Z
+case	area	85	0	0	0	-	va{d	|	n	-	0	0	0	0		438	"v:,	-v:,
+text	{{}
+case	area	962	0	0	0	-	Va}	|	V	-	0	0	0	0		=
+case	area	962	0	2	0	-	va>a[	|	v	-	0	2	0	2		=
+case	area	962	0	0	0	-	vja>	|	v	-	0	0	0	0		=
+case	area	962	0	0	0	-	v2i{ib	|	v	-	0	0	0	0		=
+case	area	962	0	2	0	-	Va)	|	V	-	0	2	0	2		=
+case	area	962	0	2	0	-	vla{d	|	n	-	0	0	0	0		248	"v:{}	-v:{}
+text	}{<<, (><}'"'"\\"" >["("\\('"'](>a())}, , 
+text	}{<<, (><}'"'""" >["("\\('"'](>a())}, , 
+case	area	963	0	14	0	-	vibd	|	n	-	0	14	0	14		964	"v:\\	-v:\\
+text	}Z'"'"\\"" >["("\\('"'](>a())}, , 
+case	area	963	0	7	0	-	va}cZ<Esc>	|	n	-	0	1	0	1		965	"v:{<<, (><}	-v:{<<, (><}	.v:Z
+text	}{a())}, , 
+case	area	963	0	28	0	-	vla>d	|	n	-	0	2	0	2		966	"v:<<, (><}'"'"\\"" >["("\\('"'](>	-v:<<, (><}'"'"\\"" >["("\\('"'](>
+text	}{<<, (><}'"'"\\"" >["("\\('"'](>a())}, Z
+case	area	963	0	38	0	-	vla)cZ<Esc>	|	n	-	0	38	0	38		967	"v:, 	-v:, 	.v:Z
+case	area	963	0	12	0	-	vja]	|	v	-	0	28	0	19		=
+text	}{<<, (><}'"'"\\"" >["("\\('"'](>a(), , 
+case	area	963	0	34	0	-	vl2a)d	|	n	-	0	34	0	34		968	"v:)}	-v:)}
+text	[][["a b"]["("]<(a>"\\""]"("{ )"}
+text	[][["a b"]["("]<(a>"\\""]"("
+case	area	969	0	12	0	-	vla{i[d	|	n	-	0	26	0	26		970	"v:{ )"}	-v:{ )"}
+case	area	969	0	16	0	-	Vi]	|	v	-	0	22	0	3		=
+case	area	969	0	10	0	-	va<lt>i<lt>	|	v	-	0	18	0	15		=
+case	area	969	0	21	0	-	V2a(cZ<Esc>	|	n	-	0	0	0	0		32	"V:[][["a b"]["("]<(a>"\\""]"("{ )"}\n	.v:Z	1V:[][["a b"]["("]<(a>"\\""]"("{ )"}\n
+case	area	969	0	24	0	-	vli>	|	v	-	0	25	0	24		=
+text	[][[Z]["("]<(a>"\\""]"("{ )"}
+case	area	969	0	8	0	-	vi]cZ<Esc>	|	n	-	0	4	0	4		971	"v:"a b"	-v:"a b"	.v:Z
+text	{{{<"\\""}"\\"""\\"">}	({{{)}"}"}, "}"{(}}'"' {\\("a b"é<>}) 
+case	area	972	0	3	0	-	vli{aB	|	v	-	0	8	0	2		=
+text	{{{)}"}"}, "}"{(}}'"' {\\("a b"é<>}) 
+case	area	972	0	1	0	-	vji>d	|	n	-	0	1	0	1		973	"v:{{<"\\""}"\\"""\\"">}\n({	1v:{{<"\\""}"\\"""\\"">}\n({
+text	{{{<Z>}	({{{)}"}"}, "}"{(}}'"' {\\("a b"é<>}) 
+case	area	972	0	16	0	-	vi<lt>cZ<Esc>	|	n	-	0	4	0	4		974	"v:"\\""}"\\"""\\""	-v:"\\""}"\\"""\\""	.v:Z
+text	{Z	({{{)}"}"}, "}"{(}}'"' {\\("a b"é<>}) 
+case	area	972	0	3	0	-	vla{a{cZ<Esc>	|	n	-	0	1	0	1		975	"v:{{<"\\""}"\\"""\\"">}	-v:{{<"\\""}"\\"""\\"">}	.v:Z
+text	{{{<"\\""}"\\"""\\"">}	({{{)}"}"}, "}"{() 
+case	area	972	1	15	0	-	Vi)d	|	n	-	1	17	1	17		976	"v:}}'"' {\\("a b"é<>}	-v:}}'"' {\\("a b"é<>}
+text	{{{<"\\""}"\\"""\\"">}	({{{)}"}"}, "}"(}}'"' {\\("a b"é<>}) 
+case	area	972	1	15	0	-	vi<lt>d	|	n	-	1	15	1	15		977	"v:{	-v:{
+text	"(", <'"' <<'"'é)"a b">"a b">{"}>{"("(<'('>)}
+text	"(", <'"' <<'Z'é)"a b">"a b">{"}>{"("(<'('>)}
+case	area	978	0	13	0	-	va]cZ<Esc>	|	n	-	0	13	0	13		979	"v:"	-v:"	.v:Z
+case	area	978	0	40	0	-	<C-v>i[	|	\x16	-	0	40	0	40		=
+text	"(", <'"' <<'"'é)"a b">"a b">{"}>{"("(Z)}
+case	area	978	0	39	0	-	<C-v>i]ibcZ<Esc>	|	n	-	0	39	0	39		980	"v:<'('>	-v:<'('>	.v:Z
+case	area	978	0	45	0	-	vl2i<lt>	|	v	-	0	46	0	45		=
+text	"(", <'"' <<'"'é)"a b">"a b">{"}>
+case	area	978	0	40	0	-	va{d	|	n	-	0	33	0	33		981	"v:{"("(<'('>)}	-v:{"("(<'('>)}
+text	"(", <'"' <<'"'é)"a b">"a b">{}>{"("(<'('>)}
+case	area	978	0	13	0	-	vi{d	|	n	-	0	31	0	31		982	"v:"	-v:"
+text	"a b""("
+text	"a b""(
+case	area	983	0	7	0	-	vli}a{d	|	n	-	0	6	0	6		984	"v:"	-v:"
+case	area	983	0	6	0	-	<C-v>a]a(	|	\x16	-	0	6	0	6		=
+case	area	983	0	0	0	-	vl2a>	|	v	-	0	1	0	0		=
+case	area	983	0	0	0	-	vla(	|	v	-	0	1	0	0		=
+text	"a b""Z"
+case	area	983	0	6	0	-	v2i(i>cZ<Esc>	|	n	-	0	6	0	6		985	"v:(	-v:(	.v:Z
+case	area	983	0	2	0	-	V2i)	|	V	-	0	2	0	2		=
+text	()<a>"\\""
+case	area	986	0	0	0	-	V2i<lt>a[	|	V	-	0	0	0	0		=
+case	area	986	0	4	0	-	va(iB	|	v	-	0	4	0	4		=
+case	area	986	0	5	0	-	Vi]cZ<Esc>	|	n	-	0	0	0	0		32	"V:()<a>"\\""\n	.v:Z	1V:()<a>"\\""\n
+text	()<a>"""
+case	area	986	0	6	0	-	vjaBa<lt>d	|	n	-	0	6	0	6		987	"v:\\	-v:\\
+case	area	986	0	8	0	-	<C-v>iB	|	\x16	-	0	8	0	8		=
+text	()<a>"\\Z"
+case	area	986	0	7	0	-	<C-v>a[cZ<Esc>	|	n	-	0	7	0	7		988	"\x161:"	-\x161:"	.v:Z
+case	area	204	0	0	0	-	vla)	|	v	-	0	1	0	0		=
+case	area	204	0	1	0	-	vabaB	|	v	-	0	1	0	1		=
+case	area	204	0	0	0	-	<C-v>a>cZ<Esc>	|	n	-	0	0	0	0		778	"\x161:b	-\x161:b	.v:Z
+text	b 
+case	area	204	0	2	0	-	<C-v>i>a<lt>d	|	n	-	0	1	0	1		989	"\x161:c	-\x161:c
+case	area	204	0	1	0	-	Va(d	|	n	-	0	0	0	0		79	"V:b c\n	1V:b c\n
+case	area	204	0	2	0	-	va>	|	v	-	0	2	0	2		=
+text	[]{{}
+case	area	990	0	3	0	-	vhiBcZ<Esc>	|	n	-	0	2	0	2		252	"v:{{	-v:{{	.v:Z
+case	area	990	0	1	0	-	vhiBd	|	n	-	0	0	0	0		962	"v:[]	-v:[]
+text	]{{}
+case	area	990	0	0	0	-	<C-v>i(i>d	|	n	-	0	0	0	0		991	"\x161:[	-\x161:[
+case	area	990	0	3	0	-	<C-v>a)	|	\x16	-	0	3	0	3		=
+case	area	990	0	4	0	-	va)	|	v	-	0	4	0	4		=
+text	[]{}
+case	area	990	0	3	0	-	vja]i>d	|	n	-	0	3	0	3		992	"v:{	-v:{
+text	 [{<'('){	>"é}{["['"'b c]]a]
+case	area	993	1	5	0	-	<C-v>a[	|	v	-	1	16	0	1		=
+case	area	993	1	10	0	-	vjab	|	v	-	1	10	1	10		=
+case	area	993	0	2	0	-	vj2i]	|	v	-	1	2	0	2		=
+case	area	993	1	13	0	-	vji}	|	v	-	1	13	1	13		=
+text	 Z{<'('){	>"é}{["['"'b c]]a]
+case	area	993	0	1	0	-	vi}cZ<Esc>	|	n	-	0	1	0	1		994	"v:[	-v:[	.v:Z
+text	 [{<'('){	>"é}Z"['"'b c]]a]
+case	area	993	1	5	0	-	vl2aBcZ<Esc>	|	n	-	1	5	1	5		995	"v:{[	-v:{[	.v:Z
+text	b c(( "}"'('))'"'"\\""
+case	area	996	0	9	0	-	vhiBa(	|	v	-	0	12	0	4		=
+case	area	996	0	6	0	-	v2a}ib	|	v	-	0	11	0	5		=
+case	area	996	0	2	0	-	Va<lt>	|	V	-	0	2	0	2		=
+text	b c()'"'"\\""
+case	area	996	0	7	0	-	v2i)d	|	n	-	0	4	0	4		997	"v:( "}"'(')	-v:( "}"'(')
+case	area	996	0	8	0	-	va[	|	v	-	0	8	0	8		=
+case	area	996	0	2	0	-	vha)	|	v	-	0	13	0	3		=
+text	\\((b c"\\""'"'é)'"'[<>]
+text	\\((b c"\\"Z'"'é)'"'[<>]
+case	area	998	0	9	0	-	vi{cZ<Esc>	|	n	-	0	9	0	9		999	"v:"	-v:"	.v:Z
+case	area	998	0	16	0	-	VaBa[	|	v	-	0	22	0	19		=
+case	area	998	0	11	0	-	<C-v>i]	|	v	-	0	21	0	20		=
+case	area	998	0	19	0	-	V2a(cZ<Esc>	|	n	-	0	0	0	0		32	"V:\\((b c"\\""'"'é)'"'[<>]\n	.v:Z	1V:\\((b c"\\""'"'é)'"'[<>]\n
+text	\\((b c"""'"'é)'"'[<>]
+case	area	998	0	7	0	-	<C-v>2abi>d	|	n	-	0	7	0	7		1000	"\x161:\\	-\x161:\\
+case	area	998	0	15	0	-	vi]	|	v	-	0	21	0	20		=
+text	((	)()a
+text	((	)Z)a
+case	area	1001	1	1	0	-	v2a<lt>cZ<Esc>	|	n	-	1	1	1	1		1002	"v:(	-v:(	.v:Z
+case	area	1001	1	3	0	-	vlab	|	v	-	1	4	1	3		=
+case	area	1001	1	2	0	-	vji]	|	v	-	1	2	1	2		=
+case	area	1001	0	1	0	-	vh2iBi[	|	v	-	0	0	0	1		=
+case	area	1001	1	2	0	-	Va]a(	|	v	-	1	2	1	1		=
+case	area	1001	1	2	0	-	Va)	|	v	-	1	2	1	1		=
+text	<(< a'"'"a b">)((é\\(	  ))é)>
+case	area	1003	0	13	0	-	vji{	|	v	-	1	8	0	13		=
+case	area	1003	1	7	0	-	vja>cZ<Esc>	|	n	-	0	0	0	0		32	"v:<(< a'"'"a b">)((é\\(\n  ))é)>	.v:Z	1v:<(< a'"'"a b">)((é\\(\n  ))é)>
+case	area	1003	1	7	0	-	Va)	|	V	-	1	7	1	7		=
+case	area	1003	1	2	0	-	vh2iBi)	|	v	-	0	21	0	17		=
+case	area	1003	1	0	0	-	vaB	|	v	-	1	0	1	0		=
+text	<(< a'"'"a b">)((é\\(	  ))éZ>
+case	area	1003	1	6	0	-	vji)cZ<Esc>	|	n	-	1	6	1	6		1004	"v:)	-v:)	.v:Z
+text	)<>
+case	area	1005	0	0	0	-	Vi)	|	V	-	0	0	0	0		=
+case	area	1005	0	2	0	-	vli]	|	v	-	0	3	0	2		=
+case	area	1005	0	1	0	-	vhiBd	|	n	-	0	0	0	0		625	"v:)<	-v:)<
+case	area	1005	0	0	0	-	vha<lt>i[	|	v	-	0	2	0	1		=
+case	area	1005	0	0	0	-	vab	|	v	-	0	0	0	0		=
+case	area	1005	0	0	0	-	v2iba[	|	v	-	0	0	0	0		=
+text	{"}""("{<>}	}
+case	area	1006	0	5	0	-	Vi(a)	|	V	-	0	5	0	5		=
+text	{"}""("{<>}	Z
+case	area	1006	1	0	0	-	vl2i)cZ<Esc>	|	n	-	1	0	1	0		1007	"v:}	-v:}	.v:Z
+case	area	1006	0	6	0	-	vja>a>	|	v	-	0	9	0	8		=
+case	area	1006	0	10	0	-	<C-v>iB	|	v	-	0	9	0	8		=
+case	area	1006	0	8	0	-	vi<lt>	|	v	-	0	8	0	8		=
+case	area	1006	0	3	0	-	vib	|	v	-	0	3	0	3		=
+text	[('"'('"'){()}'"'))]b c'"'
+text	[(Z))]b c'"'
+case	area	1008	0	1	0	-	vi)cZ<Esc>	|	n	-	0	2	0	2		1009	"v:'"'('"'){()}'"'	-v:'"'('"'){()}'"'	.v:Z
+case	area	1008	0	6	0	-	<C-v>ib	|	v	-	0	8	0	6		=
+case	area	1008	0	24	0	-	V2a<lt>cZ<Esc>	|	n	-	0	0	0	0		32	"V:[('"'('"'){()}'"'))]b c'"'\n	.v:Z	1V:[('"'('"'){()}'"'))]b c'"'\n
+case	area	1008	0	8	0	-	V2a)	|	v	-	0	17	0	1		=
+text	[Z]b c'"'
+case	area	1008	0	18	0	-	vha)i]cZ<Esc>	|	n	-	0	1	0	1		1010	"v:('"'('"'){()}'"'))	-v:('"'('"'){()}'"'))	.v:Z
+case	area	1008	0	3	0	-	v2ib	|	v	-	0	3	0	3		=
+text	a"}"
+case	area	1011	0	0	0	-	va]iB	|	v	-	0	0	0	0		=
+case	area	1011	0	2	0	-	<C-v>aB	|	\x16	-	0	2	0	2		=
+case	area	1011	0	1	0	-	Va]a(	|	V	-	0	1	0	1		=
+case	area	1011	0	0	0	-	vl2a]a)d	|	n	-	0	0	0	0		893	"v:a"	-v:a"
+case	area	1011	0	1	0	-	v2i]	|	v	-	0	1	0	1		=
+case	area	1011	0	3	0	-	<C-v>2a}	|	\x16	-	0	3	0	3		=
+case	area	85	0	0	0	-	vi<lt>	|	v	-	0	0	0	0		=
+case	area	85	0	1	0	-	<C-v>i]	|	\x16	-	0	1	0	1		=
+case	area	85	0	0	0	-	Vi<lt>aBd	|	n	-	0	0	0	0		79	"V:, \n	1V:, \n
+case	area	85	0	1	0	-	vhi}i{d	|	n	-	0	0	0	0		79	"v:, 	-v:, 
+case	area	85	0	0	0	-	va<lt>i<lt>	|	v	-	0	0	0	0		=
+case	area	85	0	0	0	-	v2i}	|	v	-	0	0	0	0		=
+text	{'('(<>b c) {}}()<>
+case	area	1012	0	15	0	-	<C-v>2iB	|	\x16	-	0	15	0	15		=
+text	Z()<>
+case	area	1012	0	7	0	-	vjaBa)cZ<Esc>	|	n	-	0	0	0	0		1013	"v:{'('(<>b c) {}}	-v:{'('(<>b c) {}}	.v:Z
+case	area	1012	0	12	0	-	Vi{	|	V	-	0	12	0	12		=
+text	{'('(<>b c) {}}()
+case	area	1012	0	18	0	-	vhi>d	|	n	-	0	16	0	16		1014	"v:<>	-v:<>
+text	{'('(<>b c) Z}}()<>
+case	area	1012	0	12	0	-	vjibcZ<Esc>	|	n	-	0	12	0	12		1015	"v:{	-v:{	.v:Z
+case	area	1012	0	0	0	-	va]	|	v	-	0	0	0	0		=
+text	(b c"a b""'(')
+text	(b c"a b""'Z
+case	area	1016	0	10	0	-	<C-v>a(abcZ<Esc>	|	n	-	0	11	0	11		1017	"v:(')	-v:(')	.v:Z
+text	(b cZ b""'(')
+case	area	1016	0	5	0	-	vh2ibcZ<Esc>	|	n	-	0	4	0	4		1018	"v:"a	-v:"a	.v:Z
+case	area	1016	0	8	0	-	v2i<lt>	|	v	-	0	8	0	8		=
+case	area	1016	0	11	0	-	ViBi<lt>cZ<Esc>	|	n	-	0	0	0	0		32	"V:(b c"a b""'(')\n	.v:Z	1V:(b c"a b""'(')\n
+text	(Z)
+case	area	1016	0	1	0	-	<C-v>i(cZ<Esc>	|	n	-	0	1	0	1		1019	"v:b c"a b""'('	-v:b c"a b""'('	.v:Z
+case	area	1016	0	9	0	-	Vi(	|	v	-	0	12	0	1		=
+text	'"''"')
+case	area	1020	0	2	0	-	<C-v>2a[	|	\x16	-	0	2	0	2		=
+text	'"'Z"')
+case	area	1020	0	3	0	-	vi]a}cZ<Esc>	|	n	-	0	3	0	3		1021	"v:'	-v:'	.v:Z
+case	area	1020	0	5	0	-	va(	|	v	-	0	5	0	5		=
+case	area	1020	0	2	0	-	vabi}	|	v	-	0	2	0	2		=
+text	'Z''"')
+case	area	1020	0	1	0	-	vi[cZ<Esc>	|	n	-	0	1	0	1		1022	"v:"	-v:"	.v:Z
+case	area	1020	0	1	0	-	vhi]	|	v	-	0	0	0	1		=
+text	{{"é}\\(é[<>(b c)(()"(" ) ]}'"'}{<">	  )}
+case	area	1023	0	6	0	-	vi[	|	v	-	0	26	0	11		=
+case	area	1023	1	3	0	-	vi>	|	v	-	1	3	1	3		=
+case	area	1023	0	13	0	-	vi>i[	|	v	-	0	26	0	11		=
+case	area	1023	1	0	0	-	vib	|	v	-	0	24	0	19		=
+case	area	1023	0	16	0	-	va<lt>i)	|	v	-	0	16	0	14		=
+text	{{"é}\\(é[<>(b c)(()"(" ) ]}'"'}
+case	area	1023	1	0	0	-	vhaBd	|	n	-	0	32	0	32		1024	"v:{<">\n  )}	1v:{<">\n  )}
+text	((["<	  "	>])}{}
+case	area	1025	2	2	0	-	v2i(	|	v	-	2	2	2	2		=
+text	((["<	  "	>])}Z}
+case	area	1025	2	4	0	-	v2a}cZ<Esc>	|	n	-	2	4	2	4		1026	"v:{	-v:{	.v:Z
+text	((["Z])}{}
+case	area	1025	1	2	0	-	Va<lt>aBcZ<Esc>	|	n	-	0	4	0	4		1027	"v:<\n  "\n>	.v:Z	1v:<\n  "\n>
+text	((["])}{}
+case	area	1025	1	2	0	-	vja<lt>d	|	n	-	0	4	0	4		1028	"v:<\n  "\n>	1v:<\n  "\n>
+text	(}{}
+case	area	1025	0	4	0	-	vjabd	|	n	-	0	1	0	1		1029	"v:(["<\n  "\n>])	1v:(["<\n  "\n>])
+case	area	1025	1	2	0	-	vh2i<lt>i{	|	v	-	1	1	1	2		=
+text	)<{}>
+case	area	1030	0	4	0	-	vi<lt>	|	v	-	0	3	0	2		=
+case	area	1030	0	2	0	-	V2i{	|	V	-	0	2	0	2		=
+case	area	1030	0	0	0	-	viB	|	v	-	0	0	0	0		=
+text	)<{
+case	area	1030	0	4	0	-	vh2i}d	|	n	-	0	2	0	2		1031	"v:}>	-v:}>
+case	area	1030	0	4	0	-	<C-v>a(	|	\x16	-	0	4	0	4		=
+text	)<Z}>
+case	area	1030	0	2	0	-	<C-v>i}cZ<Esc>	|	n	-	0	2	0	2		1032	"\x161:{	-\x161:{	.v:Z
+text	[{("}"){}'('}}]<()[é"(" ]})[{}](a\\()>
+text	[]<()[é"(" ]})[{}](a\\()>
+case	area	1033	0	11	0	-	va<lt>i[d	|	n	-	0	1	0	1		1034	"v:{("}"){}'('}}	-v:{("}"){}'('}}
+case	area	1033	0	34	0	-	va<lt>	|	v	-	0	37	0	15		=
+case	area	1033	0	32	0	-	vja(	|	v	-	0	36	0	32		=
+text	[{("}"){}'('}}]<()[é"(" ]})[{}](a\\)>
+case	area	1033	0	35	0	-	vi}d	|	n	-	0	35	0	35		1035	"v:(	-v:(
+case	area	1033	0	24	0	-	va]	|	v	-	0	25	0	18		=
+text	[{("}"){}'('}}]<>
+case	area	1033	0	22	0	-	vhi>d	|	n	-	0	16	0	16		1036	"v:()[é"(" ]})[{}](a\\()	-v:()[é"(" ]})[{}](a\\()
+case	area	438	0	0	0	-	v2a(	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	v2i<lt>	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	va(	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	va]ab	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	va>i(cZ<Esc>	|	n	-	0	0	0	0		32	"v: 	-v: 	.v:Z
+case	area	438	0	0	0	-	<C-v>i>cZ<Esc>	|	n	-	0	0	0	0		32	"\x161: 	-\x161: 	.v:Z
+text	('('"("{'"'}) é{}
+case	area	1037	0	7	0	-	vji(i(	|	v	-	0	7	0	7		=
+text	('(Z) é{}
+case	area	1037	0	14	0	-	vji}i(cZ<Esc>	|	n	-	0	3	0	3		1038	"v:'"("{'"'}	-v:'"("{'"'}	.v:Z
+case	area	1037	0	13	0	-	vjibi)	|	v	-	0	11	0	1		=
+case	area	1037	0	13	0	-	vj2i[i)cZ<Esc>	|	n	-	0	3	0	3		1038	"v:'"("{'"'}	-v:'"("{'"'}	.v:Z
+text	('('"({'"'}) é{}
+case	area	1037	0	6	0	-	va<lt>d	|	n	-	0	6	0	6		1039	"v:"	-v:"
+text	('('"("{Z"'}) é{}
+case	area	1037	0	8	0	-	<C-v>i(cZ<Esc>	|	n	-	0	8	0	8		1040	"\x161:'	-\x161:'	.v:Z
+text	é"(""a b"
+case	area	1041	0	8	0	-	ViBi(cZ<Esc>	|	n	-	0	0	0	0		32	"V:é"(""a b"\n	.v:Z	1V:é"(""a b"\n
+text	é"Z""a b"
+case	area	1041	0	3	0	-	vj2i}cZ<Esc>	|	n	-	0	3	0	3		1042	"v:(	-v:(	.v:Z
+case	area	1041	0	2	0	-	<C-v>2a>	|	\x16	-	0	2	0	2		=
+case	area	1041	0	6	0	-	vh2i[	|	v	-	0	5	0	6		=
+case	area	1041	0	5	0	-	v2i(a]	|	v	-	0	5	0	5		=
+text	é"(""Z b"
+case	area	1041	0	6	0	-	v2i<lt>cZ<Esc>	|	n	-	0	6	0	6		1043	"v:a	-v:a	.v:Z
+text	, (<(a"a b""a b"'(')	  [aa], >"("(, "("<a\\(>){, {}<	"a b"{"\\"">})[, ]
+text	, (<(a"a b""a b"'(')	  [aa], >"("(, "("<a\\(>){, {}<	Z
+case	area	1044	2	16	0	-	V2a}abcZ<Esc>	|	n	-	2	0	2	0		1045	"V:"a b"{"\\"">})[, ]\n	.v:Z	1V:"a b"{"\\"">})[, ]\n
+text	, (<(a"a b""a b"'(')	  [aa], >"("Z{, {}<	"a b"{"\\"">})[, ]
+case	area	1044	2	10	0	-	Va}abcZ<Esc>	|	n	-	1	12	1	12		1046	"v:(, "("<a\\(>)	-v:(, "("<a\\(>)	.v:Z
+case	area	1044	0	13	0	-	<C-v>i]	|	v	-	1	4	1	3		=
+text	, ()[, ]
+case	area	1044	1	26	0	-	vi)i)d	|	n	-	0	3	0	3		1047	"v:<(a"a b""a b"'(')\n  [aa], >"("(, "("<a\\(>){, {}<\n"a b"{"\\"">}	1v:<(a"a b""a b"'(')\n  [aa], >"("(, "("<a\\(>){, {}<\n"a b"{"\\"">}
+text	  [aa], >"("(, "("<a\\(>){, {}<	"a b"{"\\"">})[, ]
+case	area	1044	0	17	0	-	V2i<lt>d	|	n	-	0	17	0	17		1048	"V:, (<(a"a b""a b"'(')\n	1V:, (<(a"a b""a b"'(')\n
+case	area	1044	0	0	0	-	vli(a}	|	v	-	2	11	0	3		=
+text	{'"'b c(}["("]"}"\\(
+case	area	1049	0	18	0	-	<C-v>iB	|	\x16	-	0	18	0	18		=
+case	area	1049	0	4	0	-	<C-v>i)ab	|	\x16	-	0	4	0	4		=
+text	{'"'b c(}"}"\\(
+case	area	1049	0	9	0	-	<C-v>a[d	|	n	-	0	9	0	9		1050	"v:["("]	-v:["("]
+text	{'"'b c(}Z"}"\\(
+case	area	1049	0	4	0	-	va[cZ<Esc>	|	n	-	0	9	0	9		1051	"v:["("]	-v:["("]	.v:Z
+case	area	1049	0	0	0	-	v2aBi>	|	v	-	0	0	0	0		=
+case	area	1049	0	12	0	-	vibi)	|	v	-	0	12	0	12		=
+text		Z 
+case	area	253	1	0	0	-	va]cZ<Esc>	|	n	-	1	0	1	0		1052	"v: 	-v: 	.v:Z
+case	area	253	1	0	0	-	vha>	|	v	-	1	0	1	0		=
+case	area	253	1	0	0	-	<C-v>a{ab	|	\x16	-	1	0	1	0		=
+case	area	253	1	1	0	-	vl2i(	|	v	-	1	2	1	1		=
+case	area	253	1	0	0	-	vja>cZ<Esc>	|	n	-	1	0	1	0		1052	"v: 	-v: 	.v:Z
+case	area	253	0	0	0	-	vi>	|	v	-	0	0	0	0		=
+text	[[]]"}"
+case	area	1053	0	3	0	-	vhaba[	|	v	-	0	2	0	1		=
+text	[[]Z}"
+case	area	1053	0	4	0	-	vhi<lt>i{cZ<Esc>	|	n	-	0	3	0	3		1054	"v:]"	-v:]"	.v:Z
+text	[[]"}"
+case	area	1053	0	2	0	-	<C-v>a}d	|	n	-	0	2	0	2		1055	"\x161:]	-\x161:]
+case	area	1053	0	2	0	-	Vi>cZ<Esc>	|	n	-	0	0	0	0		32	"V:[[]]"}"\n	.v:Z	1V:[[]]"}"\n
+case	area	1053	0	3	0	-	v2i<lt>d	|	n	-	0	3	0	3		1055	"v:]	-v:]
+case	area	1053	0	0	0	-	va}	|	v	-	0	0	0	0		=
+text	"a b"<"}">a
+text	"a"<"}">a
+case	area	1056	0	3	0	-	vha[d	|	n	-	0	2	0	2		1057	"v: b	-v: b
+text	Z b"<"}">a
+case	area	1056	0	0	0	-	vla)i}cZ<Esc>	|	n	-	0	0	0	0		1058	"v:"a	-v:"a	.v:Z
+case	area	1056	0	3	0	-	vh2i}	|	v	-	0	2	0	3		=
+text	"a Z"<"}">a
+case	area	1056	0	3	0	-	vi(aBcZ<Esc>	|	n	-	0	3	0	3		1059	"v:b	-v:b	.v:Z
+case	area	1056	0	7	0	-	v2i]	|	v	-	0	7	0	7		=
+text	"a b"<"}a
+case	area	1056	0	8	0	-	vla}d	|	n	-	0	8	0	8		1060	"v:">	-v:">
+text	"a b"<(){\\([{]"("}é<"a b"< \\(, , >()>>
+text	"a b"<(){\\([{]"("}é<"a b"< \\( , >()>>
+case	area	1061	0	30	0	-	viBi}d	|	n	-	0	30	0	30		1062	"v:,	-v:,
+case	area	1061	0	15	0	-	vja<lt>	|	v	-	0	38	0	5		=
+text	"a "<(){\\([{]"("}é<"a b"< \\(, , >()>>
+case	area	1061	0	3	0	-	va{d	|	n	-	0	3	0	3		1063	"v:b	-v:b
+case	area	1061	0	38	0	-	<C-v>a)a>	|	v	-	0	38	0	5		=
+case	area	1061	0	1	0	-	<C-v>2a[	|	\x16	-	0	1	0	1		=
+case	area	1061	0	0	0	-	Va>aB	|	v	-	0	38	0	5		=
+text	[] 
+case	area	1064	0	2	0	-	Va{ib	|	V	-	0	2	0	2		=
+case	area	1064	0	2	0	-	vli}d	|	n	-	0	1	0	1		117	"v: 	-v: 
+case	area	1064	0	2	0	-	vi<lt>d	|	n	-	0	1	0	1		117	"v: 	-v: 
+text	[Z 
+case	area	1064	0	1	0	-	<C-v>aba{cZ<Esc>	|	n	-	0	1	0	1		1065	"\x161:]	-\x161:]	.v:Z
+case	area	1064	0	1	0	-	vib	|	v	-	0	1	0	1		=
+case	area	1064	0	2	0	-	Va]	|	V	-	0	2	0	2		=
+text	('('"\\"")<<b c){>'"'">((<>{aé}}})[{ b c}"a b""\\""]<>\\()
+case	area	1066	0	54	0	-	Va}aBd	|	n	-	0	0	0	0		79	"V:('('"\\"")<<b c){>'"'">((<>{aé}}})[{ b c}"a b""\\""]<>\\()\n	1V:('('"\\"")<<b c){>'"'">((<>{aé}}})[{ b c}"a b""\\""]<>\\()\n
+text	('('"\\"")<<b c){>'"'">((<>{aé}}})Z<>\\()
+case	area	1066	0	19	0	-	V2a]a]cZ<Esc>	|	n	-	0	34	0	34		1067	"v:[{ b c}"a b""\\""]	-v:[{ b c}"a b""\\""]	.v:Z
+text	('('"\\"")<<b c){>'"'">Z
+case	area	1066	0	50	0	-	<C-v>iBa)cZ<Esc>	|	n	-	0	22	0	22		1068	"v:((<>{aé}}})[{ b c}"a b""\\""]<>\\()	-v:((<>{aé}}})[{ b c}"a b""\\""]<>\\()	.v:Z
+text	()<<b c){>'"'">((<>{aé}}})[{ b c}"a b""\\""]<>\\()
+case	area	1066	0	17	0	-	vi>ibd	|	n	-	0	1	0	1		1069	"v:'('"\\""	-v:'('"\\""
+text	('('"\\"")<<b c){>'"'">((<>{aé}}})[{ b c}"a b""\\""]\\()
+case	area	1066	0	37	0	-	vhi[a>d	|	n	-	0	51	0	51		1070	"v:<>	-v:<>
+case	area	1066	0	36	0	-	vi)	|	v	-	0	54	0	23		=
+case	area	248	0	0	0	-	<C-v>aBcZ<Esc>	|	n	-	0	0	0	0		32	"\x161:{	-\x161:{	.v:Z
+case	area	248	0	0	0	-	vi{a[	|	v	-	0	0	0	0		=
+case	area	248	0	0	0	-	vj2i{cZ<Esc>	|	n	-	0	0	0	0		32	"v:{	-v:{	.v:Z
+case	area	248	0	0	0	-	vl2a<lt>d	|	n	-	0	0	0	0		79	"v:{	-v:{
+case	area	248	0	0	0	-	va}	|	v	-	0	0	0	0		=
+case	area	248	0	0	0	-	V2a>	|	V	-	0	0	0	0		=
+text	("a b" <b c<>, >)
+text	("a b" <b cZ>, >)
+case	area	1071	0	11	0	-	va[cZ<Esc>	|	n	-	0	11	0	11		1072	"v:<	-v:<	.v:Z
+case	area	1071	0	0	0	-	va)	|	v	-	0	16	0	0		=
+case	area	1071	0	2	0	-	vi<lt>	|	v	-	0	14	0	8		=
+case	area	1071	0	4	0	-	<C-v>abcZ<Esc>	|	n	-	0	0	0	0		32	"v:("a b" <b c<>, >)	-v:("a b" <b c<>, >)	.v:Z
+case	area	1071	0	2	0	-	vh2a(	|	v	-	0	1	0	2		=
+case	area	1071	0	13	0	-	<C-v>aB	|	\x16	-	0	13	0	13		=
+case	area	134	0	0	0	-	va}	|	v	-	0	0	0	0		=
+case	area	134	0	0	0	-	vaB	|	v	-	0	0	0	0		=
+case	area	134	0	0	0	-	vi)i}	|	v	-	0	0	0	0		=
+case	area	134	0	0	0	-	vl2a{	|	v	-	0	1	0	0		=
+case	area	134	0	0	0	-	va{a}	|	v	-	0	0	0	0		=
+case	area	134	0	0	0	-	vi>	|	v	-	0	0	0	0		=
+text	é<))<><>><, >	  
+case	area	1073	1	1	0	-	vi[	|	v	-	1	1	1	1		=
+case	area	1073	0	5	0	-	<C-v>2i{	|	\x16	-	0	5	0	5		=
+case	area	1073	0	7	0	-	Va{i[d	|	n	-	0	1	0	1		909	"V:é<))<><>><, >\n	1V:é<))<><>><, >\n
+case	area	1073	1	0	0	-	<C-v>a]	|	\x16	-	1	0	1	0		=
+case	area	1073	0	0	0	-	vj2i]cZ<Esc>	|	n	-	0	0	0	0		512	"v:é<))<><>><, >\n 	.v:Z	1v:é<))<><>><, >\n 
+case	area	1073	0	5	0	-	vli(ib	|	v	-	0	6	0	5		=
+text	<[]>([<"\\"">{	}]<é><>)
+text	<[]>([<"\\"">{	Z
+case	area	1074	1	2	0	-	Va{cZ<Esc>	|	n	-	1	0	1	0		1075	"V:}]<é><>)\n	.v:Z	1V:}]<é><>)\n
+case	area	1074	0	9	0	-	Vi{a[	|	v	-	1	1	0	5		=
+text	<[]>Z
+case	area	1074	0	7	0	-	vha(i(cZ<Esc>	|	n	-	0	4	0	4		1076	"v:([<"\\"">{\n}]<é><>)	.v:Z	1v:([<"\\"">{\n}]<é><>)
+text	<[]>([<"\\"">{	}]<><>)
+case	area	1074	1	5	0	-	<C-v>i<lt>d	|	n	-	1	3	1	3		1077	"v:é	-v:é
+case	area	1074	1	5	0	-	<C-v>i>a}	|	v	-	1	3	1	3		=
+text	<[]>()
+case	area	1074	1	3	0	-	vi>i(d	|	n	-	0	5	0	5		1078	"v:[<"\\"">{\n}]<é><>	1v:[<"\\"">{\n}]<é><>
+text	b c}"{""a b"{\\(é['"'a)]<}	"}">}'"'}
+text	b c}"{""a b"{\\(é['"'a)]<}	"}">}'"'Z
+case	area	1079	1	8	0	-	<C-v>a{cZ<Esc>	|	n	-	1	8	1	8		1080	"\x161:}	-\x161:}	.v:Z
+case	area	1079	1	8	0	-	vja{	|	v	-	1	8	1	8		=
+case	area	1079	0	11	0	-	vli}	|	v	-	1	3	0	6		=
+case	area	1079	0	20	0	-	vhib	|	v	-	0	19	0	20		=
+text	b c}"{""a b"{\\(é['"'a)]<}	Z}">}'"'}
+case	area	1079	1	0	0	-	vabi)cZ<Esc>	|	n	-	1	0	1	0		1081	"v:"	-v:"	.v:Z
+text	b c}"{""a b"{\\(é['"'a)]<}
+case	area	1079	1	5	0	-	Vi[i{d	|	n	-	0	5	0	5		1082	"V:"}">}'"'}\n	1V:"}">}'"'}\n
+text	{{()<{ ">é}}\\(<>{
+text	{{)<{ ">é}}\\(<>{
+case	area	1083	0	2	0	-	<C-v>i)i)d	|	n	-	0	2	0	2		1084	"\x161:(	-\x161:(
+text	{{()<{ ">é}}\\(<{
+case	area	1083	0	16	0	-	vi}d	|	n	-	0	16	0	16		1085	"v:>	-v:>
+case	area	1083	0	5	0	-	vi<lt>	|	v	-	0	7	0	5		=
+case	area	1083	0	14	0	-	vhi)	|	v	-	0	13	0	14		=
+case	area	1083	0	2	0	-	<C-v>a<lt>	|	v	-	0	8	0	4		=
+text	{{()<{ ">é}\\(<>{
+case	area	1083	0	12	0	-	v2a}a)d	|	n	-	0	12	0	12		1086	"v:}	-v:}
+text	<>"a b"	"("
+text	<>"a b"	Z
+case	area	1087	1	0	0	-	Vi]cZ<Esc>	|	n	-	1	0	1	0		1088	"V:"("\n	.v:Z	1V:"("\n
+text	Z	"("
+case	area	1087	0	5	0	-	Va)cZ<Esc>	|	n	-	0	0	0	0		1089	"V:<>"a b"\n	.v:Z	1V:<>"a b"\n
+case	area	1087	0	2	0	-	vaBi>	|	v	-	0	2	0	2		=
+text	<Z"a b"	"("
+case	area	1087	0	1	0	-	va)cZ<Esc>	|	n	-	0	1	0	1		1090	"v:>	-v:>	.v:Z
+text	<>"a b"	"Z"
+case	area	1087	1	1	0	-	<C-v>2a[cZ<Esc>	|	n	-	1	1	1	1		1091	"\x161:(	-\x161:(	.v:Z
+text	<>"a b"	"(Z
+case	area	1087	1	2	0	-	vibcZ<Esc>	|	n	-	1	2	1	2		1092	"v:"	-v:"	.v:Z
+case	area	438	0	0	0	-	vjaB	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	vaBcZ<Esc>	|	n	-	0	0	0	0		32	"v: 	-v: 	.v:Z
+case	area	438	0	0	0	-	vl2a}	|	v	-	0	1	0	0		=
+case	area	438	0	0	0	-	vjibcZ<Esc>	|	n	-	0	0	0	0		32	"v: 	-v: 	.v:Z
+case	area	438	0	0	0	-	va{cZ<Esc>	|	n	-	0	0	0	0		32	"v: 	-v: 	.v:Z
+case	area	438	0	0	0	-	<C-v>i[d	|	n	-	0	0	0	0		79	"\x161: 	-\x161: 
+text	{\\(), }[(]()
+text	{Z}[(]()
+case	area	1093	0	6	0	-	vi{cZ<Esc>	|	n	-	0	1	0	1		1094	"v:\\(), 	-v:\\(), 	.v:Z
+case	area	1093	0	3	0	-	vja[iB	|	v	-	0	9	0	7		=
+case	area	1093	0	10	0	-	vj2aB	|	v	-	0	10	0	10		=
+case	area	1093	0	5	0	-	vla)i)	|	v	-	0	6	0	5		=
+text	{\\, }[(]()
+case	area	1093	0	2	0	-	vli)d	|	n	-	0	2	0	2		1095	"v:()	-v:()
+text	Z[(]()
+case	area	1093	0	5	0	-	<C-v>aBcZ<Esc>	|	n	-	0	0	0	0		1096	"v:{\\(), }	-v:{\\(), }	.v:Z
+text	"}""("
+case	area	1097	0	0	0	-	V2a<lt>	|	V	-	0	0	0	0		=
+case	area	1097	0	1	0	-	vi(i[	|	v	-	0	1	0	1		=
+text	"}"("
+case	area	1097	0	3	0	-	v2i>d	|	n	-	0	3	0	3		1098	"v:"	-v:"
+case	area	1097	0	2	0	-	vj2aBi}d	|	n	-	0	2	0	2		1098	"v:"	-v:"
+text	"}("
+case	area	1097	0	2	0	-	vla}d	|	n	-	0	2	0	2		1099	"v:""	-v:""
+case	area	1097	0	3	0	-	<C-v>2i[	|	\x16	-	0	3	0	3		=
+text		)({<>})()
+case	area	1100	0	0	0	-	Vi]	|	V	-	0	0	0	0		=
+text		)()()
+case	area	1100	1	4	0	-	Va(aBd	|	n	-	1	2	1	2		1101	"v:{<>}	-v:{<>}
+text	Z)({<>})()
+case	area	1100	0	0	0	-	vi(cZ<Esc>	|	n	-	0	0	0	0		1102	"v:\n	.v:Z	1v:\n
+text	)({<>})()
+case	area	1100	0	0	0	-	va)d	|	n	-	0	0	0	0		1103	"v:\n	1v:\n
+case	area	1100	0	0	0	-	Va<lt>	|	v	-	1	4	1	3		=
+case	area	1100	1	2	0	-	va]a)	|	v	-	1	6	1	1		=
+case	area	438	0	0	0	-	vja{i]	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	Vi)d	|	n	-	0	0	0	0		79	"V: \n	1V: \n
+case	area	438	0	0	0	-	vab	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	Va)	|	V	-	0	0	0	0		=
+case	area	438	0	0	0	-	vhab	|	v	-	0	0	0	0		=
+case	area	438	0	0	0	-	vi[	|	v	-	0	0	0	0		=
+text	()}{<"\\""{"("	  , }\\(("\\"", )>}()
+text	()}{<"\\""{"( )>}()
+case	area	1104	0	12	0	-	vjibd	|	n	-	0	12	0	12		1105	"v:"\n  , }\\(("\\"",	1v:"\n  , }\\(("\\"",
+text	 , }\\(("\\"", )>}()
+case	area	1104	0	0	0	-	vj2a>d	|	n	-	0	0	0	0		1106	"v:()}{<"\\""{"("\n 	1v:()}{<"\\""{"("\n 
+case	area	1104	1	18	0	-	vi(	|	v	-	1	18	1	18		=
+case	area	1104	0	10	0	-	vi(a{	|	v	-	1	4	0	9		=
+text	()}{<"Z"{"("	  , }\\(("\\"", )>}()
+case	area	1104	0	6	0	-	vli[cZ<Esc>	|	n	-	0	6	0	6		1107	"v:\\"	-v:\\"	.v:Z
+case	area	1104	0	10	0	-	v2i<lt>a<lt>	|	v	-	1	15	0	4		=
+text	(()é)({
+case	area	1108	0	2	0	-	vh2a(i)	|	v	-	0	3	0	1		=
+case	area	1108	0	6	0	-	vh2a(a[	|	v	-	0	5	0	6		=
+text	((Zé)({
+case	area	1108	0	2	0	-	vi]cZ<Esc>	|	n	-	0	2	0	2		1109	"v:)	-v:)	.v:Z
+case	area	1108	0	5	0	-	vaba>	|	v	-	0	5	0	0		=
+case	area	1108	0	2	0	-	vl2a]	|	v	-	0	3	0	2		=
+text	(()é)Z
+case	area	1108	0	7	0	-	vhi>cZ<Esc>	|	n	-	0	6	0	6		1110	"v:({	-v:({	.v:Z
+text	[{['('"("], }]
+case	area	1111	0	5	0	-	vha[a>	|	v	-	0	9	0	2		=
+case	area	1111	0	7	0	-	vjiBi<lt>	|	v	-	0	11	0	2		=
+text	[{}]
+case	area	1111	0	9	0	-	vi<lt>iBd	|	n	-	0	2	0	2		1112	"v:['('"("], 	-v:['('"("], 
+case	area	1111	0	10	0	-	vh2i[d	|	n	-	0	1	0	1		117	"v:{['('"("], }	-v:{['('"("], }
+text	[{[Z], }]
+case	area	1111	0	8	0	-	vhi[cZ<Esc>	|	n	-	0	3	0	3		1113	"v:'('"("	-v:'('"("	.v:Z
+case	area	1111	0	6	0	-	v2a[i(	|	v	-	0	13	0	0		=
+text	[(a"\\"")]}{()['"'{"a b"	}	  ( "}"b c	  )]<'('	  '('{ }}>}
+case	area	1114	3	6	0	-	vha>	|	v	-	4	9	3	4		=
+text	[(a"\\"")]}{()['"'{"a b"	}	  Z]<'('	  '('{ }}>}
+case	area	1114	1	0	0	-	vabcZ<Esc>	|	n	-	2	2	2	2		1115	"v:( "}"b c\n  )	.v:Z	1v:( "}"b c\n  )
+case	area	1114	3	7	0	-	v2i[	|	v	-	3	7	3	7		=
+text	[(a"\\"")]}{()['"'{"a b"	}	  ( "}"b c	  )]Z}
+case	area	1114	3	6	0	-	vla>cZ<Esc>	|	n	-	3	4	3	4		1116	"v:<'('\n  '('{ }}>	.v:Z	1v:<'('\n  '('{ }}>
+case	area	1114	0	8	0	-	<C-v>i[	|	v	-	0	7	0	1		=
+text	[(a"\\"")]}{()['"'{"a b"	}	  ( "}"b c	  )]<Z>}
+case	area	1114	0	12	0	-	v2abi<lt>cZ<Esc>	|	n	-	3	5	3	5		1117	"v:'('\n  '('{ }}	.v:Z	1v:'('\n  '('{ }}
+text	"\\""{<<	>['('([	"a b"éb c]a]>
+text	"\\""{<<	>Z>
+case	area	1118	0	0	0	-	<C-v>a}a[cZ<Esc>	|	n	-	1	1	1	1		1119	"v:['('([\n"a b"éb c]a]	.v:Z	1v:['('([\n"a b"éb c]a]
+case	area	1118	1	2	0	-	va)	|	v	-	1	2	1	2		=
+text	Z\\""{<<	>['('([	"a b"éb c]a]>
+case	area	1118	0	0	0	-	va(cZ<Esc>	|	n	-	0	0	0	0		1120	"v:"	-v:"	.v:Z
+case	area	1118	1	5	0	-	vla(	|	v	-	1	6	1	5		=
+case	area	1118	1	4	0	-	<C-v>2a)i<lt>	|	v	-	2	12	0	6		=
+case	area	1118	1	6	0	-	v2i<lt>ab	|	v	-	1	6	1	6		=
+text	()'"''"'({(}(["}"])<(é"'(')>b c)
+case	area	1121	0	23	0	-	v2i)	|	v	-	0	31	0	11		=
+text	()'"''"'({(}(["}"])<(é"'(Z)>b c)
+case	area	1121	0	26	0	-	vi[cZ<Esc>	|	n	-	0	26	0	26		1122	"v:'	-v:'	.v:Z
+text	()'"''"'((["}"])<(é"'(')>b c)
+case	area	1121	0	6	0	-	vliBa}d	|	n	-	0	9	0	9		1123	"v:{(}	-v:{(}
+case	area	1121	0	3	0	-	v2i{a]	|	v	-	0	17	0	13		=
+case	area	1121	0	30	0	-	vjaB	|	v	-	0	30	0	30		=
+text	()'"''"'({(}(["}"])<>b c)
+case	area	1121	0	27	0	-	vji{i<lt>d	|	n	-	0	20	0	20		1124	"v:(é"'(')	-v:(é"'(')
+text	{[["a b")	]	  <>a]<"("(\\('"')'(')>"\\"""}"}{\\(b c} 
+case	area	1125	0	2	0	-	vh2a<lt>	|	v	-	0	1	0	2		=
+case	area	1125	0	6	0	-	va{i>	|	v	-	2	29	0	0		=
+text	{[["a b")	]	  <>a]<"("(\\('"')'(')>"\\"""}"}{\\(b c}Z
+case	area	1125	2	37	0	-	va<lt>cZ<Esc>	|	n	-	2	37	2	37		1126	"v: 	-v: 	.v:Z
+text	{[["a b")	]	  <>a]<"("(Z)'(')>"\\"""}"}{\\(b c} 
+case	area	1125	2	7	0	-	v2ibcZ<Esc>	|	n	-	2	11	2	11		1127	"v:\\('"'	-v:\\('"'	.v:Z
+case	area	1125	0	8	0	-	Vib	|	V	-	0	8	0	8		=
+text	{[["Zb")	]	  <>a]<"("(\\('"')'(')>"\\"""}"}{\\(b c} 
+case	area	1125	0	5	0	-	vhi<lt>cZ<Esc>	|	n	-	0	4	0	4		1128	"v:a 	-v:a 	.v:Z
+text		  "}"<({a""}"}{é'('é"a b"}{( "a b"})>
+text	  "}"<({a""}"}{é'('é"a b"}{( "a b"})>
+case	area	1129	0	0	0	-	vhi{d	|	n	-	0	0	0	0		1130	"v:\n	1v:\n
+case	area	1129	1	1	0	-	vhaB	|	v	-	1	0	1	1		=
+text		  "}"<>
+case	area	1129	1	35	0	-	<C-v>i{i>d	|	n	-	1	6	1	6		1131	"v:({a""}"}{é'('é"a b"}{( "a b"})	-v:({a""}"}{é'('é"a b"}{( "a b"})
+text		  "}"<("}{é'('é"a b"}{( "a b"})>
+case	area	1129	1	11	0	-	VaBi[d	|	n	-	1	7	1	7		1132	"v:{a""}	-v:{a""}
+case	area	1129	0	0	0	-	va]	|	v	-	0	0	0	0		=
+text	Z  "}"<({a""}"}{é'('é"a b"}{( "a b"})>
+case	area	1129	0	0	0	-	va{cZ<Esc>	|	n	-	0	0	0	0		1133	"v:\n	.v:Z	1v:\n
+text	"a b""a b"
+text	"a b"a b"
+case	area	1134	0	5	0	-	va{i>d	|	n	-	0	5	0	5		1135	"v:"	-v:"
+case	area	1134	0	0	0	-	vi{iB	|	v	-	0	0	0	0		=
+text	"a b""a bZ
+case	area	1134	0	9	0	-	<C-v>iBcZ<Esc>	|	n	-	0	9	0	9		1136	"\x161:"	-\x161:"	.v:Z
+text	"a b""aZb"
+case	area	1134	0	7	0	-	<C-v>i)cZ<Esc>	|	n	-	0	7	0	7		1137	"\x161: 	-\x161: 	.v:Z
+text	a b""a b"
+case	area	1134	0	0	0	-	vibd	|	n	-	0	0	0	0		1138	"v:"	-v:"
+case	area	1134	0	6	0	-	vhi>	|	v	-	0	5	0	6		=
+text	b c[[[""\\""]("}""("){}][, "}"{])]
+text	b c[[][, "}"{])]
+case	area	1139	0	4	0	-	vhi<lt>i]d	|	n	-	0	5	0	5		1140	"v:[""\\""]("}""("){}	-v:[""\\""]("}""("){}
+text	b c[[[""\\""]("Z"("){}][, "}"{])]
+case	area	1139	0	14	0	-	vla<lt>iBcZ<Esc>	|	n	-	0	14	0	14		1141	"v:}"	-v:}"	.v:Z
+text	b c[[[""\\""](Z)]
+case	area	1139	0	22	0	-	vibcZ<Esc>	|	n	-	0	13	0	13		1142	"v:"}""("){}][, "}"{]	-v:"}""("){}][, "}"{]	.v:Z
+case	area	1139	0	21	0	-	v2aB	|	v	-	0	21	0	21		=
+text	b c[[[""\\""]("}""("){}][, "}"{])
+case	area	1139	0	32	0	-	va>d	|	n	-	0	31	0	31		1143	"v:]	-v:]
+text	b c[]
+case	area	1139	0	1	0	-	vhi}i]d	|	n	-	0	4	0	4		1144	"v:[[""\\""]("}""("){}][, "}"{])	-v:[[""\\""]("}""("){}][, "}"{])
+text	'('( 
+case	area	1145	0	4	0	-	vhib	|	v	-	0	3	0	4		=
+case	area	1145	0	2	0	-	<C-v>i[a{	|	\x16	-	0	2	0	2		=
+case	area	1145	0	4	0	-	vha>	|	v	-	0	3	0	4		=
+text	''( 
+case	area	1145	0	1	0	-	<C-v>i>d	|	n	-	0	1	0	1		1146	"\x161:(	-\x161:(
+case	area	1145	0	1	0	-	vh2a)	|	v	-	0	0	0	1		=
+case	area	1145	0	4	0	-	vab	|	v	-	0	4	0	4		=
+text	"'('é
+text	"'('Z
+case	area	1147	0	4	0	-	vi)cZ<Esc>	|	n	-	0	4	0	4		1148	"v:é	-v:é	.v:Z
+case	area	1147	0	2	0	-	va}	|	v	-	0	2	0	2		=
+case	area	1147	0	3	0	-	vh2a)	|	v	-	0	2	0	3		=
+case	area	1147	0	4	0	-	vli]	|	v	-	0	6	0	4		=
+case	area	1147	0	4	0	-	V2ib	|	V	-	0	4	0	4		=
+text	"'é
+case	area	1147	0	3	0	-	vhi<lt>d	|	n	-	0	2	0	2		1149	"v:('	-v:('
+text	{}(<>(é), )((({, }'"')	a()))
+text	{}(<>(é), )((({, }'"')
+case	area	1150	1	2	0	-	Va}i>d	|	n	-	0	2	0	2		1151	"V:a()))\n	1V:a()))\n
+case	area	1150	0	22	0	-	vh2a>	|	v	-	0	21	0	22		=
+text	{}(<>(é), )((({, }'"')	Z()))
+case	area	1150	1	0	0	-	vi<lt>i[cZ<Esc>	|	n	-	1	0	1	0		1152	"v:a	-v:a	.v:Z
+text	{}(<>(é), )((({, }'"')	Z)))
+case	area	1150	1	0	0	-	vl2i{a>cZ<Esc>	|	n	-	1	0	1	0		1153	"v:a(	-v:a(	.v:Z
+text	{}(<>(é), )((({, }'"'
+case	area	1150	0	22	0	-	vja]d	|	n	-	0	21	0	21		1154	"v:)\na()))	1v:)\na()))
+text	{}(<>(é), )((({, }'"')	a()
+case	area	1150	1	3	0	-	vh2i}i(d	|	n	-	1	2	1	2		1155	"v:))	-v:))
+text	"a b""("'"'
+text	"ab""("'"'
+case	area	1156	0	2	0	-	viBa{d	|	n	-	0	2	0	2		1157	"v: 	-v: 
+text	"a Z"("'"'
+case	area	1156	0	4	0	-	vhaBcZ<Esc>	|	n	-	0	3	0	3		1158	"v:b"	-v:b"	.v:Z
+case	area	1156	0	10	0	-	<C-v>i(i)	|	\x16	-	0	10	0	10		=
+case	area	1156	0	5	0	-	V2a<lt>i(	|	V	-	0	5	0	5		=
+text	"a b""("Z'
+case	area	1156	0	8	0	-	vlabcZ<Esc>	|	n	-	0	8	0	8		1159	"v:'"	-v:'"	.v:Z
+text	"a b""("'"
+case	area	1156	0	10	0	-	vjiBd	|	n	-	0	9	0	9		1160	"v:'	-v:'
+text	{")[()]{}{"("{("("("a b")}}\\(({})
+text	{")[()]{}{"("{("("("a b")}}Z(({})
+case	area	1161	0	27	0	-	<C-v>i>cZ<Esc>	|	n	-	0	27	0	27		1162	"\x161:\\	-\x161:\\	.v:Z
+case	area	1161	0	14	0	-	vla(iB	|	v	-	0	24	0	14		=
+case	area	1161	0	15	0	-	vhi<lt>i(	|	v	-	0	14	0	15		=
+case	area	1161	0	0	0	-	vja<lt>	|	v	-	0	0	0	0		=
+text	{")[()]{}{"("{("(Z("a b")}}\\(({})
+case	area	1161	0	17	0	-	va(cZ<Esc>	|	n	-	0	17	0	17		1163	"v:"	-v:"	.v:Z
+case	area	1161	0	26	0	-	viBab	|	v	-	0	25	0	10		=
+text	{	  <"(">a}b c<<(>(>
+case	area	1164	0	0	0	-	vi>	|	v	-	1	5	1	3		=
+text	{	  Z"(">a}b c<<(>(>
+case	area	1164	1	2	0	-	vi]cZ<Esc>	|	n	-	1	2	1	2		1165	"v:<	-v:<	.v:Z
+case	area	1164	0	0	0	-	va(aB	|	v	-	1	8	0	0		=
+case	area	1164	0	0	0	-	<C-v>2i[	|	\x16	-	0	0	0	0		=
+text	{	  <">a}b c<<(>(>
+case	area	1164	1	5	0	-	vhabd	|	n	-	1	4	1	4		1166	"v:("	-v:("
+case	area	1164	1	16	0	-	va)	|	v	-	1	16	1	16		=
+text	{, "(", {<a>a}}
+text	{, ", {<a>a}}
+case	area	1167	0	4	0	-	vh2i(d	|	n	-	0	3	0	3		1168	"v:"(	-v:"(
+case	area	1167	0	3	0	-	vaBcZ<Esc>	|	n	-	0	0	0	0		32	"v:{, "(", {<a>a}}	-v:{, "(", {<a>a}}	.v:Z
+text	{, "(", {<a>aZ}
+case	area	1167	0	13	0	-	vji>a[cZ<Esc>	|	n	-	0	13	0	13		1169	"v:}	-v:}	.v:Z
+case	area	1167	0	5	0	-	vh2aba{	|	v	-	0	14	0	0		=
+case	area	1167	0	3	0	-	va{i)	|	v	-	0	14	0	0		=
+case	area	1167	0	0	0	-	vj2ib	|	v	-	0	0	0	0		=
+text	({<"("{\\(>({	\\()})
+text	({<"("{\\(>})
+case	area	1170	1	2	0	-	vha)d	|	n	-	0	10	0	10		1171	"v:({\n\\()	1v:({\n\\()
+text	({<"("{\\(>({	})
+case	area	1170	1	2	0	-	vli}a>d	|	n	-	1	0	1	0		1172	"v:\\()	-v:\\()
+text	({<"("{\\(>Z{	\\()})
+case	area	1170	0	10	0	-	va>cZ<Esc>	|	n	-	0	10	0	10		1173	"v:(	-v:(	.v:Z
+case	area	1170	1	2	0	-	<C-v>i{d	|	n	-	1	0	1	0		1172	"v:\\()	-v:\\()
+case	area	1170	0	9	0	-	v2abi)	|	v	-	1	4	0	0		=
+case	area	1170	1	2	0	-	<C-v>2ibaB	|	v	-	1	1	0	5		=
+text	)b c
+text	)b 
+case	area	1174	0	3	0	-	v2a]d	|	n	-	0	2	0	2		1175	"v:c	-v:c
+case	area	1174	0	0	0	-	V2i>	|	V	-	0	0	0	0		=
+case	area	1174	0	2	0	-	Va{	|	V	-	0	2	0	2		=
+case	area	1174	0	2	0	-	vj2i)	|	v	-	0	2	0	2		=
+text	)b Z
+case	area	1174	0	3	0	-	va(cZ<Esc>	|	n	-	0	3	0	3		1176	"v:c	-v:c	.v:Z
+case	area	1174	0	0	0	-	va>	|	v	-	0	0	0	0		=
+text	<("("a b"[a)]b c[{{"a b"a])(, {"a b"	  '('}b c)>}
+case	area	1177	1	7	0	-	vliB	|	v	-	1	10	0	19		=
+case	area	1177	0	4	0	-	v2ab	|	v	-	0	26	0	1		=
+text	<("("a b"[a)]b c[{{"a b"a])(, {"a b"	  'Z>}
+case	area	1177	1	6	0	-	Va)cZ<Esc>	|	n	-	1	3	1	3		1178	"v:('}b c)	-v:('}b c)	.v:Z
+case	area	1177	1	2	0	-	va[a<lt>	|	v	-	1	10	0	0		=
+text	<(, {"a b"	  '('}b c)>}
+case	area	1177	0	25	0	-	vja(d	|	n	-	0	1	0	1		1179	"v:("("a b"[a)]b c[{{"a b"a])	-v:("("a b"[a)]b c[{{"a b"a])
+text	Z}
+case	area	1177	0	34	0	-	vh2aba>cZ<Esc>	|	n	-	0	0	0	0		1180	"v:<("("a b"[a)]b c[{{"a b"a])(, {"a b"\n  '('}b c)>	.v:Z	1v:<("("a b"[a)]b c[{{"a b"a])(, {"a b"\n  '('}b c)>
+text	<((a	"){}[a	\\( ]{)( '"'})>
+case	area	1181	0	0	0	-	vja{	|	v	-	1	3	1	2		=
+case	area	1181	1	1	0	-	<C-v>i>	|	v	-	2	12	0	1		=
+case	area	1181	0	0	0	-	vla{i>	|	v	-	2	12	0	1		=
+text	<((a	"){}[a	\\( ])>
+case	area	1181	1	4	0	-	vaBd	|	n	-	2	4	2	4		1182	"v:{)( '"'}	-v:{)( '"'}
+text	<((a	"){}[a	\\( ]{) '"'})>
+case	area	1181	2	6	0	-	va]d	|	n	-	2	6	2	6		1183	"v:(	-v:(
+text	<((a	"){}[Z]{)( '"'})>
+case	area	1181	0	0	0	-	<C-v>i]cZ<Esc>	|	n	-	1	5	1	5		1184	"v:a\n\\( 	.v:Z	1v:a\n\\( 
+text	, "\\"""}"
+text	, """}"
+case	area	1185	0	2	0	-	vla{d	|	n	-	0	2	0	2		1186	"v:"\\	-v:"\\
+text	, "\\""}"
+case	area	1185	0	4	0	-	vaBd	|	n	-	0	4	0	4		1187	"v:"	-v:"
+case	area	1185	0	3	0	-	Vi)	|	V	-	0	3	0	3		=
+text	,Z\\"""}"
+case	area	1185	0	1	0	-	vli<lt>cZ<Esc>	|	n	-	0	1	0	1		1188	"v: "	-v: "	.v:Z
+case	area	1185	0	7	0	-	vi{	|	v	-	0	7	0	7		=
+text	"\\"""}"
+case	area	1185	0	0	0	-	vla(d	|	n	-	0	0	0	0		1189	"v:, 	-v:, 
+text	[[){ a}]]{<[{"a b"	(]	'('>"a b"}
+case	area	1190	2	7	0	-	vj2a[	|	v	-	2	7	2	7		=
+text	[[Z]]{<[{"a b"	(]	'('>"a b"}
+case	area	1190	0	7	0	-	vi[iBcZ<Esc>	|	n	-	0	2	0	2		1191	"v:){ a}	-v:){ a}	.v:Z
+text	[[]]{<[{"a b"	(]	'('>"a b"}
+case	area	1190	0	2	0	-	vi]d	|	n	-	0	2	0	2		1192	"v:){ a}	-v:){ a}
+text	[[){ a}]]{<Z	'('>"a b"}
+case	area	1190	1	0	0	-	vla[cZ<Esc>	|	n	-	0	11	0	11		1193	"v:[{"a b"\n(]	.v:Z	1v:[{"a b"\n(]
+text	[[){ a}]]{<[
+case	area	1190	1	0	0	-	vlaBd	|	n	-	0	11	0	11		1194	"v:{"a b"\n(]\n'('>"a b"}	1v:{"a b"\n(]\n'('>"a b"}
+case	area	1190	2	5	0	-	vi{	|	v	-	2	8	0	13		=
+text	, {b c, <>[{é]}
+text	, {b c, <[{é]}
+case	area	1195	0	9	0	-	vabd	|	n	-	0	9	0	9		1196	"v:>	-v:>
+text	, {b c,<>[{é]}
+case	area	1195	0	7	0	-	vi}aBd	|	n	-	0	7	0	7		1197	"v: 	-v: 
+text	, {b c, <>[]}
+case	area	1195	0	6	0	-	vhaBi[d	|	n	-	0	11	0	11		1198	"v:{é	-v:{é
+text	, {b c, <>[Z
+case	area	1195	0	12	0	-	va}ibcZ<Esc>	|	n	-	0	11	0	11		1199	"v:{é]}	-v:{é]}	.v:Z
+case	area	1195	0	0	0	-	V2a}	|	v	-	0	15	0	11		=
+case	area	1195	0	15	0	-	vji<lt>	|	v	-	0	15	0	15		=
+text	[é<[b c"a b"]<"}""}"><> >]"(""("[a<('"', , )<><{">{, b c}>"\\""]
+case	area	1200	0	49	0	-	vhi[	|	v	-	0	62	0	34		=
+text	[é<[b c"a b"]<"}""}"><> >]"(""("[a<('"', , )<><{">{, b c}>"""]
+case	area	1200	0	60	0	-	<C-v>2a}d	|	n	-	0	60	0	60		1201	"\x161:\\	-\x161:\\
+case	area	1200	0	40	0	-	vla(	|	v	-	0	44	0	36		=
+text	[é[b c"a b"]<"}""}"><> >]"(""("[a<('"', , )<><{">{, b c}>"\\""]
+case	area	1200	0	3	0	-	va(d	|	n	-	0	3	0	3		1202	"v:<	-v:<
+text	[é<[b c"a b"]<"}""}"><> >]"("Z("[a<('"', , )<><{">{, b c}>"\\""]
+case	area	1200	0	30	0	-	vi(cZ<Esc>	|	n	-	0	30	0	30		1203	"v:"	-v:"	.v:Z
+text	[é<>]"(""("[a<('"', , )<><{">{, b c}>"\\""]
+case	area	1200	0	6	0	-	vli]i<lt>d	|	n	-	0	4	0	4		1204	"v:[b c"a b"]<"}""}"><> 	-v:[b c"a b"]<"}""}"><> 
+case	area	85	0	0	0	-	vla<lt>ab	|	v	-	0	1	0	0		=
+case	area	85	0	0	0	-	<C-v>i<lt>	|	\x16	-	0	0	0	0		=
+case	area	85	0	0	0	-	<C-v>a<lt>a<lt>d	|	n	-	0	0	0	0		438	"\x161:,	-\x161:,
+case	area	85	0	1	0	-	vla>i)d	|	n	-	0	0	0	0		684	"v: 	-v: 
+case	area	85	0	0	0	-	<C-v>a>	|	\x16	-	0	0	0	0		=
+case	area	85	0	0	0	-	vja<lt>d	|	n	-	0	0	0	0		438	"v:,	-v:,
+text	\\(<{["\\""{"\\""'(']}{b c'"'}() "}""\\"")>"(""}"
+text	\\(<{["\\""{"\\""'(']}{b c'"'}() "}""\\"")Z"(""}"
+case	area	1205	0	38	0	-	vi[a[cZ<Esc>	|	n	-	0	38	0	38		1206	"v:>	-v:>	.v:Z
+text	\\(<{["\\""{"\\""'Z>"(""}"
+case	area	1205	0	24	0	-	vlabcZ<Esc>	|	n	-	0	15	0	15		1207	"v:(']}{b c'"'}() "}""\\"")	-v:(']}{b c'"'}() "}""\\"")	.v:Z
+text	\\(Z"(""}"
+case	area	1205	0	8	0	-	vha>a}cZ<Esc>	|	n	-	0	2	0	2		1208	"v:<{["\\""{"\\""'(']}{b c'"'}() "}""\\"")>	-v:<{["\\""{"\\""'(']}{b c'"'}() "}""\\"")>	.v:Z
+case	area	1205	0	29	0	-	<C-v>i[	|	\x16	-	0	29	0	29		=
+case	area	1205	0	5	0	-	vi[	|	v	-	0	16	0	5		=
+text	\\(<{["\\""{"\\""'>"(""}"
+case	area	1205	0	10	0	-	Va(d	|	n	-	0	15	0	15		1209	"v:(']}{b c'"'}() "}""\\"")	-v:(']}{b c'"'}() "}""\\"")
+case	area	31	0	0	0	-	vha{	|	v	-	0	0	0	0		=
+case	area	31	0	0	0	-	v2ibcZ<Esc>	|	n	-	0	0	0	0		750	"v:<	-v:<	.v:Z
+case	area	31	0	0	0	-	vhi)i(	|	v	-	0	0	0	0		=
+case	area	31	0	1	0	-	Vi[aBd	|	n	-	0	0	0	0		79	"V:<>\n	1V:<>\n
+case	area	31	0	1	0	-	vhi{	|	v	-	0	0	0	1		=
+case	area	31	0	0	0	-	vl2abi}	|	v	-	0	1	0	0		=
+text	"[]
+case	area	1210	0	0	0	-	vli]a(	|	v	-	0	1	0	0		=
+case	area	1210	0	0	0	-	v2i}i(	|	v	-	0	0	0	0		=
+case	area	1210	0	0	0	-	vhiba(d	|	n	-	0	0	0	0		117	"v:"	-v:"
+case	area	1210	0	1	0	-	va<lt>	|	v	-	0	1	0	1		=
+case	area	1210	0	0	0	-	v2iba{cZ<Esc>	|	n	-	0	0	0	0		735	"v:"	-v:"	.v:Z
+case	area	1210	0	1	0	-	va]cZ<Esc>	|	n	-	0	1	0	1		608	"v:[]	-v:[]	.v:Z
+text	<("é	  <)é, }>)>{"("
+text	<é, }>)>{"("
+case	area	1211	0	0	0	-	va(d	|	n	-	0	1	0	1		1212	"v:("é\n  <)	1v:("é\n  <)
+case	area	1211	1	12	0	-	vi[i{	|	v	-	1	12	1	12		=
+case	area	1211	0	3	0	-	viB	|	v	-	0	3	0	3		=
+case	area	1211	0	1	0	-	va}	|	v	-	0	1	0	1		=
+case	area	1211	1	11	0	-	vhiB	|	v	-	1	10	1	11		=
+case	area	1211	1	11	0	-	vl2a)	|	v	-	1	12	1	11		=
+text	[<'('<{ >{}[){{a]>()]<"\\""b c"a b"	  >, 
+case	area	1213	1	1	0	-	vja(i<lt>	|	v	-	0	34	0	22		=
+text	[<'('<{ >{}[){{a]>()]<Z  >, 
+case	area	1213	1	1	0	-	vh2i[i>cZ<Esc>	|	n	-	0	22	0	22		1214	"v:"\\""b c"a b"\n	.v:Z	1v:"\\""b c"a b"\n
+case	area	1213	0	6	0	-	<C-v>a[	|	v	-	0	20	0	0		=
+text	[<'('<{ >{}[){{a]>()]<"\\""b c"a b"	  >,Z
+case	area	1213	1	4	0	-	vi{cZ<Esc>	|	n	-	1	4	1	4		1215	"v: 	-v: 	.v:Z
+case	area	1213	0	10	0	-	vi(	|	v	-	0	11	0	4		=
+case	area	1213	0	17	0	-	vji}	|	v	-	1	5	0	17		=
+text	{"}"}{é<"}" ("(")()>}<>
+text	{"}"}<>
+case	area	1216	0	4	0	-	<C-v>a}d	|	n	-	0	5	0	5		1217	"v:{é<"}" ("(")()>}	-v:{é<"}" ("(")()>}
+text	{"}"}{é<"}" (Z)()>}<>
+case	area	1216	0	5	0	-	vhi)cZ<Esc>	|	n	-	0	14	0	14		1218	"v:"("	-v:"("	.v:Z
+text	{"}"}{é}<>
+case	area	1216	0	6	0	-	vhi{a<lt>d	|	n	-	0	8	0	8		1219	"v:<"}" ("(")()>	-v:<"}" ("(")()>
+text	{"}"}{é<"}" ()()>}<>
+case	area	1216	0	2	0	-	vibd	|	n	-	0	14	0	14		1220	"v:"("	-v:"("
+text	{"}"}{é<"}" ()>}<>
+case	area	1216	0	5	0	-	vhabd	|	n	-	0	13	0	13		1221	"v:("(")	-v:("(")
+case	area	1216	0	11	0	-	vh2i]i<lt>	|	v	-	0	19	0	9		=
+text	[]}
+case	area	1222	0	0	0	-	va}a[d	|	n	-	0	0	0	0		173	"v:[]	-v:[]
+text	]}
+case	area	1222	0	0	0	-	vh2ibd	|	n	-	0	0	0	0		1223	"v:[	-v:[
+case	area	1222	0	1	0	-	vjiba]	|	v	-	0	1	0	0		=
+case	area	1222	0	1	0	-	vli]	|	v	-	0	2	0	1		=
+case	area	1222	0	1	0	-	V2iBcZ<Esc>	|	n	-	0	0	0	0		32	"V:[]}\n	.v:Z	1V:[]}\n
+text	[Z}
+case	area	1222	0	1	0	-	vibaBcZ<Esc>	|	n	-	0	1	0	1		1224	"v:]	-v:]	.v:Z
+case	area	248	0	0	0	-	vlaBa[cZ<Esc>	|	n	-	0	0	0	0		32	"v:{	-v:{	.v:Z
+case	area	248	0	0	0	-	ViBd	|	n	-	0	0	0	0		79	"V:{\n	1V:{\n
+case	area	248	0	0	0	-	V2a[cZ<Esc>	|	n	-	0	0	0	0		32	"V:{\n	.v:Z	1V:{\n
+case	area	248	0	0	0	-	V2aB	|	V	-	0	0	0	0		=
+case	area	248	0	0	0	-	vja[	|	v	-	0	0	0	0		=
+case	area	248	0	0	0	-	<C-v>i(cZ<Esc>	|	n	-	0	0	0	0		32	"\x161:{	-\x161:{	.v:Z
+text	[<<>>"a b"]
+case	area	1225	0	5	0	-	vj2i>	|	v	-	0	5	0	5		=
+text	[<<>>"a b]
+case	area	1225	0	9	0	-	vi<lt>d	|	n	-	0	9	0	9		1226	"v:"	-v:"
+case	area	1225	0	6	0	-	vi>iB	|	v	-	0	6	0	6		=
+text	[<Z>"a b"]
+case	area	1225	0	2	0	-	vi(a<lt>cZ<Esc>	|	n	-	0	2	0	2		1227	"v:<>	-v:<>	.v:Z
+case	area	1225	0	6	0	-	vi>	|	v	-	0	6	0	6		=
+case	area	1225	0	1	0	-	vjaB	|	v	-	0	1	0	1		=
+text	{()< )>b c'"'}
+case	area	1228	0	11	0	-	vaB	|	v	-	0	13	0	0		=
+case	area	1228	0	13	0	-	vha]	|	v	-	0	12	0	13		=
+case	area	1228	0	3	0	-	Vi>i[	|	v	-	0	5	0	4		=
+case	area	1228	0	11	0	-	vi)	|	v	-	0	11	0	11		=
+text	{()b c'"'}
+case	area	1228	0	5	0	-	<C-v>a>d	|	n	-	0	3	0	3		1229	"v:< )>	-v:< )>
+text	{()Zb c'"'}
+case	area	1228	0	4	0	-	Va>cZ<Esc>	|	n	-	0	3	0	3		1230	"v:< )>	-v:< )>	.v:Z
+text	{(})"({[{"]}\\({})
+text	{(})"({[{"]}\\(Z)
+case	area	1231	0	14	0	-	vl2abcZ<Esc>	|	n	-	0	14	0	14		1232	"v:{}	-v:{}	.v:Z
+case	area	1231	0	10	0	-	vi>	|	v	-	0	10	0	10		=
+case	area	1231	0	15	0	-	vaB	|	v	-	0	15	0	14		=
+case	area	1231	0	16	0	-	vji}i[	|	v	-	0	16	0	16		=
+case	area	1231	0	1	0	-	vja>	|	v	-	0	1	0	1		=
+text	{(})"[{"]}\\({})
+case	area	1231	0	5	0	-	vl2a>d	|	n	-	0	5	0	5		1233	"v:({	-v:({
+text	<>\\(, 
+text	<>Z, 
+case	area	1234	0	2	0	-	vli{cZ<Esc>	|	n	-	0	2	0	2		1235	"v:\\(	-v:\\(	.v:Z
+case	area	1234	0	1	0	-	vliB	|	v	-	0	2	0	1		=
+case	area	1234	0	4	0	-	vj2i{	|	v	-	0	4	0	4		=
+case	area	1234	0	0	0	-	ViBd	|	n	-	0	0	0	0		79	"V:<>\\(, \n	1V:<>\\(, \n
+case	area	1234	0	3	0	-	Vi)	|	V	-	0	3	0	3		=
+case	area	1234	0	3	0	-	<C-v>a[	|	\x16	-	0	3	0	3		=

@@ -1759,6 +1759,22 @@ static void brackets_are_found_from_inside_of_a_string(void) {
     }
 }
 
+/// Vim says that it is an error, and the area stays as it was.
+static void an_empty_pair_is_not_selected(void) {
+    static const typed_case cases[] = {
+        {"main() {", "vibcint a<Esc>", "int aain() {", 4},
+        {"main() {", "vi(d", "ain() {", 0},
+        {"if (x) {}", "viBd", "f (x) {}", 0},
+        {"int a[] = f(b[0]);", "vi[d", "nt a[] = f(b[0]);", 0},
+        {"f() {", "2lvi(d", "f( {", 2},
+        {"a <>", "vi>d", " <>", 0},
+        {"f(()) {", "3lvi(d", "f(() {", 3},
+        {"f(()) {", "3lva(d", "f() {", 2},
+        {"main() {", "ci(a<Esc>", "main(a) {", 5},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1808,6 +1824,8 @@ int main(void) {
         TEST_CASE(a_put_over_an_area_goes_where_the_area_was),
         TEST_CASE(a_macro_does_what_its_keys_do_in_each_mode),
         TEST_CASE(a_macro_runs_and_ends_with_something_selected),
-        TEST_CASE(brackets_are_found_from_inside_of_a_string)};
+        TEST_CASE(brackets_are_found_from_inside_of_a_string),
+        TEST_CASE(brackets_are_found_from_inside_of_a_string),
+        TEST_CASE(an_empty_pair_is_not_selected)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

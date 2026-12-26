@@ -137,6 +137,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   said.
 - Vim: `ci(`, `di{`, `va[` and the other objects of brackets work from inside of a string, as in `foo("a b")`, and so do `ds)`
   and `cs)`. They changed the next brackets of the text, or nothing.
+- Vim: `vi(` and the others select nothing if the pair is empty, as in Vim. They selected both brackets, so `vi(d` in `main()`
+  deleted them.
 - Vim: a command of `blk_vim_command_define` takes only what its flags say. Lines, a `!` or a text that they do not have are
   E481, E477 and E488, and no request comes. An app whose command takes a name or lines adds `BLK_VIM_COMMAND_ARGUMENTS` or
   `BLK_VIM_COMMAND_RANGE`.
