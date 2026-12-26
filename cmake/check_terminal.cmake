@@ -397,6 +397,13 @@ elseif(PART STREQUAL "helping")
   if(NOT result EQUAL 0 OR NOT screen MATCHES "It is in file:///blinky_check_terminal.c\n")
     message(FATAL_ERROR "At the root: the example answered ${result}, and the screen is\n${screen}")
   endif()
+  # In another file: its line and its name are there however long the path is.
+  set(server --server "${SERVER} far")
+  state(help_far.txt "abc" "${escape}[24~"
+    "help_far.txt    1:1  Line 1234 of …/a_folder/a_folder/a_folder/header.h")
+  set(size 40x5)
+  state(help_far.txt "abc" "${escape}[24~" "…ar.txt    1:1  Line 1234 of …/header.h")
+  set(size 80x5)
 elseif(PART STREQUAL "serving")
   # A server that does not read any more is lost, also if it does not end. The one that starts has only its own files.
   set(server --server "${SERVER} deaf")
@@ -465,6 +472,15 @@ elseif(PART STREQUAL "vim")
   drive(vim_select.txt "one two" "wvecsix${escape}:x${enter}" "one six")
   drive(vim_block.txt "one\ntwo" "${paste}jIx${escape}:wq${enter}" "xone\nxtwo")
   drive(vim_save.txt "one" "x${save}x:q!${enter}" "ne")
+  # Escape and a command that starts as a key of the terminal, all together, as over a slow network.
+  drive(vim_escape_o.txt "one" "iab${escape}Onew${escape}:wq${enter}" "new\nabone")
+  drive(vim_escape_go.txt "(one" "Ab${escape}[(x:wq${enter}" "oneb")
+  drive(vim_escape_end.txt "one" "iab${escape}O" "one")
+  # What waits for a key does not take the one after a paste, and a paste over what is selected is the end of Visual mode.
+  drive(vim_paste_waits.txt "one two" "d${escape}[200~X Y${escape}[201~w:wq${enter}" "X Yone two")
+  drive(vim_paste_count.txt "one two" "2\"a${escape}[200~X${escape}[201~x:wq${enter}" "one two")
+  state(vim_paste_block.txt "one\ntwo" "${paste}j${escape}[200~X${escape}[201~" "vim_paste_block.txt +  2:2")
+  state(vim_paste_visual.txt "one two" "vw${escape}[200~X${escape}[201~" "vim_paste_visual.txt +  1:2")
   # Nothing of what is pasted after the first line is a key.
   drive(vim_paste_line.txt "one" ":s/o/${escape}[200~x\nq${escape}[201~${enter}:wq${enter}" "xne")
   # Tab, `>` and a new line have the indentation of the file.
@@ -477,6 +493,8 @@ elseif(PART STREQUAL "vim")
   set(server --vim --server "${SERVER}")
   drive(vim_accept.txt "x" "oapr${enter};${escape}:wq${enter}" "use apricot;\nx\napricot;")
   drive(vim_snippet.txt "x " "Aaro${tab}1${tab}2${tab};${escape}:wq${enter}" "x around(1, 2);")
+  state(vim_accepted.txt "x\ny" "Goapr${enter}" "vim_accepted.txt +  4:8    -- INSERT --")
+  drive(vim_snippet_back.txt "x " "Aaro${tab}Q${tab}R${escape}[ZS${escape}:wq${enter}" "x around(S, R)")
   state(vim_define.txt "abc def\nghi" "jgd" "vim_define.txt    1:5")
   state(vim_problem.txt "a bad b\nc" "j]d" "vim_problem.txt    1:3  This is bad")
   show(vim_words.txt "abc" "K" "     1 abc\n  It is a fruit\n  or a word")

@@ -393,11 +393,44 @@ static void vim_asks_if_somebody_else_wrote(void) {
     keys_give(":wq\r");
     TEST_CHECK(shows("Somebody else wrote the file: :w! to save"));
     TEST_CHECK(file_has("else"));
+    // Each time, also after moving around, and Ctrl+S twice is no `!` either.
+    keys_give("j:w\r");
+    TEST_CHECK(shows("Somebody else wrote the file: :w! to save"));
+    keys_give("\x13");
+    TEST_CHECK(shows("Somebody else wrote the file: :w! to save"));
+    keys_give("\x13");
+    TEST_CHECK(shows("Somebody else wrote the file: :w! to save"));
+    TEST_CHECK(file_has("else"));
+    // One that somebody wrote later was not known by who said yes.
+    keys_give(":w!\r");
+    TEST_CHECK(shows("Saved"));
+    file_append("more\n");
+    keys_give("x:w\r");
+    TEST_CHECK(shows("Somebody else wrote the file: :w! to save"));
+    TEST_CHECK(file_has("more"));
     keys_give(":wq!\r");
     int status = 0;
     terminal_close(&status);
     TEST_CHECK(WIFEXITED(status));
-    TEST_CHECK(file_has("ne\none") && !file_has("else"));
+    TEST_CHECK(file_has("ne\nne\none") && !file_has("else") && !file_has("more"));
+}
+
+// Escape and `O` come together over a slow network, and the letters after them come later.
+static void vim_takes_an_escape_that_comes_with_a_command(void) {
+    has_vim = true;
+    terminal_open();
+    has_vim = false;
+    keys_give("iab");
+    TEST_CHECK(shows("-- INSERT --"));
+    keys_give("\x1bO");
+    keys_give("new");
+    TEST_CHECK(shows("new"));
+    keys_give("\x1b[");
+    keys_give("(:wq\r");
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+    TEST_CHECK(file_has("new\nabone\none"));
 }
 
 static void vim_shows_its_mode(void) {
@@ -507,6 +540,7 @@ int main(int count, char **arguments) {
         TEST_CASE(a_letter_of_several_bytes_does_not_wait),
         TEST_CASE(saving_asks_if_somebody_else_wrote),
         TEST_CASE(vim_asks_if_somebody_else_wrote),
+        TEST_CASE(vim_takes_an_escape_that_comes_with_a_command),
         TEST_CASE(vim_shows_its_mode),
         TEST_CASE(a_box_fits_in_any_width),
         TEST_CASE(a_server_that_never_pauses_stops_no_key),

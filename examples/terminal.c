@@ -185,7 +185,8 @@ typedef struct find_box {
 #define PROPOSALS_MAX 10000U // The usual limit of the core.
 #define POPUP_LINES 10U
 #define POPUP_CELLS 60U
-#define ANSWER_MS 10000 // That a run without a terminal waits for a server.
+#define DOTS "\xE2\x80\xA6" // Three of them in one letter.
+#define ANSWER_MS 10000     // That a run without a terminal waits for a server.
 
 // What the server says that is wrong, and where it is now.
 typedef struct problem {
@@ -275,7 +276,7 @@ typedef struct app {
     bytes shown[SHOWN_ROWS_MAX];  // What each row of the terminal has. Empty if nobody knows.
     blk_guide guides[GUIDES_MAX]; // The ones of the last frame.
     uint32_t guides_count;
-    char message[128];
+    char message[1024];
     // The clipboard of the app: one piece for each cursor that copied.
     bytes clipboard;
     uint64_t pieces_end[CURSORS_MAX];
@@ -301,6 +302,8 @@ typedef struct app {
 } app;
 
 static void widths_give(app *self);
+static void state_put(const app *self, bytes *to);
+static uint32_t path_start(const uint8_t *path, uint32_t path_bytes, uint32_t room);
 static void vim_follow(app *self, bool is_jump);
 static void find_follow(app *self, bool is_edited);
 static void text_changed(app *self);
@@ -1185,6 +1188,22 @@ static void problem_go(app *self, bool is_next) {
     }
 }
 
+// The line first and then the file, which loses its start if it does not fit: its name stays.
+static void place_say(app *self, blk_piece file, uint32_t line) {
+    bytes *before = &self->line;
+    uint32_t taken = 0;
+    before->count = 0;
+    (void)snprintf(self->message, sizeof(self->message), "Line %u of ", line);
+    state_put(self, before);
+    (void)letters_fit(before->data, (uint32_t)before->count, UINT32_MAX, &taken);
+    uint32_t room = taken < self->columns ? self->columns - taken : 0U;
+    if (room > self->columns / 2U) room = self->columns / 2U; // The open file has a name too.
+    const uint32_t start = path_start(file.text, (uint32_t)file.text_bytes, room);
+    const size_t count = strlen(self->message);
+    (void)snprintf(&self->message[count], sizeof(self->message) - count, "%s%.*s",
+        start > 0 ? DOTS : "", (int)(file.text_bytes - start), (const char *)&file.text[start]);
+}
+
 // Goes to where a name is defined, or says in which file it is.
 static void definition_read(app *self, uint32_t value) {
     const blk_lsp *lsp = self->help.link.lsp;
@@ -1200,8 +1219,7 @@ static void definition_read(app *self, uint32_t value) {
         (void)blk_text_position_find(app_text(self), position, blk_lsp_encoding(lsp), &place);
         place_go(self, place);
     } else {
-        (void)snprintf(self->message, sizeof(self->message), "It is in %.*s:%u",
-            (int)found.file.text_bytes, (const char *)found.file.text, found.line + 1U);
+        place_say(self, found.file, found.line + 1U);
     }
 }
 
@@ -1684,6 +1702,11 @@ static bool vim_is_inserting(const app *self) {
     return state.mode == BLK_VIM_INSERT || state.mode == BLK_VIM_REPLACE;
 }
 
+static bool vim_is_selecting(const app *self) {
+    const uint32_t mode = vim_state(self).mode;
+    return mode >= BLK_VIM_VISUAL && mode <= BLK_VIM_VISUAL_BLOCK;
+}
+
 static void letters_piece(bytes *to, blk_piece piece) {
     letters_put(to, piece.text, piece.text_bytes);
 }
@@ -1776,7 +1799,9 @@ static void state_put(const app *self, bytes *to) {
     blk_place start = {.byte = 0};
     uint64_t line_start = 0;
     uint64_t line_end = 0;
-    const uint64_t cursor = self->vim != NULL ? vim_state(self).cursor : self->selections[0].cursor;
+    // While somebody writes, Vim may not know yet what the editor did.
+    const bool is_of_vim = self->vim != NULL && !vim_is_inserting(self);
+    const uint64_t cursor = is_of_vim ? vim_state(self).cursor : self->selections[0].cursor;
     (void)blk_text_place(app_text(self), cursor, &place);
     line_range(self, place.line, &line_start, &line_end);
     (void)blk_text_place(app_text(self), line_start, &start);
@@ -1808,15 +1833,12 @@ static void state_put(const app *self, bytes *to) {
     letters_put(to, (const uint8_t *)self->message, strlen(self->message));
 }
 
-// A path of so many cells or less. A long one loses its start, whole folders if that is enough:
-// what matters is the name of the file.
-static void draw_path(app *self, const uint8_t *path, uint32_t path_bytes, uint32_t room) {
+// Where a path starts to fit in so many cells, with DOTS before it if it is not all. A long one
+// loses its start, whole folders if that is enough: what matters is the name of the file.
+static uint32_t path_start(const uint8_t *path, uint32_t path_bytes, uint32_t room) {
     uint32_t left = 0; // The cells from a letter to the end.
     (void)letters_fit(path, path_bytes, UINT32_MAX, &left);
-    if (left <= room) {
-        bytes_put(&self->screen, path, path_bytes);
-        return;
-    }
+    if (left <= room) return 0;
     uint32_t start = path_bytes;
     cells walk = {.is_joined = false};
     for (uint32_t at = 0; at < path_bytes;) {
@@ -1824,15 +1846,17 @@ static void draw_path(app *self, const uint8_t *path, uint32_t path_bytes, uint3
         const uint32_t count = cells_next(&walk, &path[at], path_bytes - at, &size);
         const bool is_fitting = left < room && count > 0;
         if (is_fitting && start == path_bytes) start = at;
-        if (is_fitting && path[at] == '/') {
-            start = at;
-            break;
-        }
+        if (is_fitting && path[at] == '/') return at;
         left -= count;
         at += size;
     }
+    return start;
+}
+
+static void draw_path(app *self, const uint8_t *path, uint32_t path_bytes, uint32_t room) {
+    const uint32_t start = path_start(path, path_bytes, room);
     if (start == path_bytes) return;
-    bytes_text(&self->screen, "\xE2\x80\xA6"); // Three dots in one letter.
+    if (start > 0) bytes_text(&self->screen, DOTS);
     bytes_put(&self->screen, &path[start], path_bytes - start);
 }
 
@@ -2203,7 +2227,7 @@ static bool file_save(app *self) {
     // Who said yes did not know of what came later.
     const bool is_news = file_look(self);
     if (is_news || ((self->is_foreign || self->is_replaced) && !self->save_asked)) {
-        self->save_asked = true;
+        self->save_asked = self->vim == NULL; // There only a `!` says yes.
         const char *why = "Not UTF-8, and some bytes would be lost";
         if (self->is_foreign) why = "Somebody else wrote the file";
         if (self->is_foreign && self->is_replaced)
@@ -2392,10 +2416,8 @@ static bool vim_command(app *self, const blk_vim_event *event) {
         return false;
     }
     if (line->is_saving && (is_changed || !line->is_lazy)) {
-        if (is_forced) {
-            (void)file_look(self);
-            self->save_asked = true;
-        }
+        if (is_forced) (void)file_look(self);
+        self->save_asked = is_forced;
         if (!file_save(self)) return false;
     }
     if (line->is_quitting) self->is_quitting = true;
@@ -2551,8 +2573,8 @@ static uint32_t vim_key_of(uint8_t final, uint32_t code, uint32_t mods) {
     return key;
 }
 
-// An arrow or a key with a number. False if it is of the app: a paste, F8, F12, and the arrows
-// while the proposals are open.
+// An arrow or a key with a number. False if it is of the app: a paste, F8, F12, the arrows while
+// the proposals are open, and Shift+Tab in a snippet with a place before.
 static bool vim_sequence(app *self, uint8_t final, uint32_t code, uint32_t mods) {
     blk_completion_state state;
     const uint32_t key = vim_key_of(final, code, mods);
@@ -2560,6 +2582,9 @@ static bool vim_sequence(app *self, uint8_t final, uint32_t code, uint32_t mods)
     if ((key == BLK_VIM_KEY_UP || key == BLK_VIM_KEY_DOWN) && proposals_are_open(self, &state)) {
         return false;
     }
+    blk_snippet_state snippet = {.size = sizeof(snippet)};
+    (void)blk_editor_snippet_state(self->editor, &snippet);
+    if (final == 'Z' && snippet.has_previous == 1U && vim_is_inserting(self)) return false;
     return vim_press(self, key) || final != '~' || (code != 19U && code != 24U);
 }
 
@@ -2607,8 +2632,17 @@ static void paste_terminal(app *self) {
     } else if (self->vim != NULL && vim_state(self).mode == BLK_VIM_COMMAND_LINE) {
         vim_paste_line(self, (blk_piece){.text = self->paste.data, .text_bytes = kept});
     } else {
+        // What waits for more keys would take the next one: `d` and a paste is no command.
+        if (self->vim != NULL && vim_state(self).mode == BLK_VIM_NORMAL &&
+            vim_state(self).keys.text_bytes > 0) {
+            (void)vim_press(self, BLK_VIM_KEY_ESCAPE);
+        }
         run_text(self, BLK_DO_PASTE, 0, self->paste.data, kept);
         vim_follow(self, false);
+        // It took the place of what was selected.
+        if (self->vim != NULL && vim_is_selecting(self)) {
+            (void)vim_press(self, BLK_VIM_KEY_ESCAPE);
+        }
     }
     self->paste.count = 0;
 }
@@ -2884,12 +2918,25 @@ static void key_escape(app *self) {
     run_kind(self, self->selections_count > 1U ? BLK_DO_ONE_CURSOR : BLK_DO_CANCEL, 0);
 }
 
+// With Vim, whether `ESC [` or `ESC O` is Escape and then a command of Vim, as both come together
+// over a slow network: nothing else came, or no key of a terminal goes on so.
+static bool is_vim_escape(const uint8_t *in, uint64_t count, bool is_last) {
+    const bool is_letter = in[1] == 'O';
+    if (count == 2U || (count == 3U && in[2] == '[')) return is_last;
+    if (in[2] < '0' || in[2] >= 0x7FU) return true;
+    return in[2] >= '@' && strchr(is_letter ? "ABCDEFHMPQRS" : "ABCDEFHPQRSZ[", in[2]) == NULL;
+}
+
 // Arrows, the keys with a number and the mouse.
 static uint64_t key_sequence(app *self, const uint8_t *in, uint64_t count, bool is_last) {
     uint32_t numbers[4] = {0, 0, 0, 0};
     uint32_t numbers_count = 0;
     uint8_t final = 0;
     bool is_mouse = false;
+    if (self->vim != NULL && is_vim_escape(in, count, is_last)) {
+        key_escape(self);
+        return 1;
+    }
     const uint64_t size = sequence_read(in, count, numbers, &numbers_count, &final, &is_mouse);
     if (size == 0) return is_last ? count : 0;
     const uint32_t mods = numbers_count >= 2U && numbers[1] > 0 ? numbers[1] - 1U : 0U;

@@ -5,6 +5,7 @@
 // brings one of nearly a megabyte, and with `where` it says the address of the file. With `deaf` it
 // stops reading once a file is open, and does not end. With `files` it ends if whoever started it
 // left one of its pipes open twice. With `chatty` it says something for ever once a file is open.
+// With `far` a name is defined in another file, whose address is long.
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -95,8 +96,20 @@ static void problems_say(void) {
     say(start, end);
 }
 
-static void definition_say(void) {
+static void definition_say(bool is_far) {
     char where[TEXT_MAX / 2U];
+    if (is_far) {
+        static const char folder[] = "a_folder/";
+        static const char end[] = "'range':{'start':{'line':1233,'character':4},"
+                                  "'end':{'line':1233,'character':5}}}";
+        int32_t at = snprintf(where, sizeof(where), "{'uri':'file:///");
+        for (uint32_t depth = 0; depth < 20U; depth += 1) {
+            at += snprintf(&where[at], sizeof(where) - (size_t)at, "%s", folder);
+        }
+        (void)snprintf(&where[at], sizeof(where) - (size_t)at, "header.h',%s", end);
+        answer(where);
+        return;
+    }
     (void)snprintf(where, sizeof(where),
         "{'uri':'%s','range':{'start':{'line':0,'character':4},'end':{'line':0,'character':5}}}",
         address);
@@ -307,6 +320,7 @@ int main(int argc, char **argv) {
     const bool says_where = argc > 1 && strcmp(argv[1], "where") == 0;
     const bool gives_orders = argc > 1 && strcmp(argv[1], "orders") == 0;
     const bool is_deaf = argc > 1 && strcmp(argv[1], "deaf") == 0;
+    const bool is_far = argc > 1 && strcmp(argv[1], "far") == 0;
     const bool is_chatty = argc > 1 && strcmp(argv[1], "chatty") == 0;
     if (argc > 1 && strcmp(argv[1], "files") == 0 && has_leaks()) return 7;
     while (message_read()) {
@@ -326,7 +340,7 @@ int main(int argc, char **argv) {
             if (is_large) large_proposal_say();
             if (!is_long && !is_large) proposals_say();
         } else if (is_method("textDocument/definition")) {
-            definition_say();
+            definition_say(is_far);
         } else if (is_method("textDocument/hover")) {
             hover_say(is_long, says_where, gives_orders);
         } else if (is_method("shutdown")) {
