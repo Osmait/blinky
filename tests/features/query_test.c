@@ -29,14 +29,17 @@ static bk_query query_of(const char *source, bool is_regex) {
     return (bk_query){.pattern = &pattern, .room = &self->room};
 }
 
-// Where the match starts, and its size.
-static uint32_t hunt(const char *text, const bk_query *query, uint32_t from, bool is_back,
-    uint32_t work, uint32_t *size) {
+// Where the match starts, and its size. Without areas, in all the text.
+static uint32_t hunt(const char *text, const bk_query *query, bk_query_places places, uint32_t work,
+    uint32_t *size) {
     static bk_query_hunt self;
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, text, 64);
     const bk_reader reader = bk_document_reader(document);
-    bk_query_hunt_open(&self, query, &reader, from, is_back);
+    const bk_match all = {.start = {0}, .end = {(uint32_t)strlen(text)}};
+    if (places.areas_count == 0) places.areas = &all;
+    if (places.areas_count == 0) places.areas_count = 1;
+    bk_query_hunt_open(&self, query, &reader, &places);
     bk_match match = {.start = {0}, .end = {0}};
     bk_search_state state = BK_SEARCH_MORE;
     for (uint32_t call = 0; call < 10000 && state == BK_SEARCH_MORE; call += 1) {
@@ -58,9 +61,10 @@ typedef struct wanted {
 
 static void check(const char *text, bk_query query, uint32_t from, bool is_back, wanted match) {
     uint32_t size = 0;
-    TEST_CHECK(hunt(text, &query, from, is_back, 1, &size) == match.start);
+    const bk_query_places places = {.from = from, .is_back = is_back};
+    TEST_CHECK(hunt(text, &query, places, 1, &size) == match.start);
     TEST_CHECK(match.start == NONE || size == match.end - match.start);
-    TEST_CHECK(hunt(text, &query, from, is_back, 1000, &size) == match.start);
+    TEST_CHECK(hunt(text, &query, places, 1000, &size) == match.start);
 }
 
 static void it_goes_around_the_text(void) {
@@ -134,6 +138,37 @@ static void a_part_is_a_text_apart(void) {
     TEST_CHECK(bk_query_next(&run, &work, &match) == BK_SEARCH_END);
 }
 
+// From any place it goes over the parts, in order, and around them once (#461).
+static void only_in_some_parts(void) {
+    static const char text[] = "ba a\na aa a a";
+    static const bk_match areas[] = {
+        {.start = {0}, .end = {1}}, {.start = {3}, .end = {6}}, {.start = {8}, .end = {9}}};
+    for (uint32_t kind = 0; kind < 2; kind += 1) {
+        const bk_query query = query_of(kind == 0 ? "a" : "[a]", kind == 1);
+        for (uint32_t from = 0; from < sizeof(text); from += 1) {
+            bk_query_places places = {.areas = areas, .areas_count = 3, .from = from};
+            const uint32_t next = from <= 3 || from > 8 ? 3 : (from <= 5 ? 5 : 8);
+            uint32_t size = 0;
+            TEST_CHECK(hunt(text, &query, places, 1, &size) == next);
+            places.is_back = true;
+            const uint32_t before = from <= 3 || from >= 9 ? 8 : (from <= 5 ? 3 : 5);
+            TEST_CHECK(hunt(text, &query, places, 1, &size) == before);
+            // What is after a place is not in the part that ends there.
+            places = (bk_query_places){
+                .areas = areas, .areas_count = 1, .from = from, .is_past = true};
+            TEST_CHECK(hunt(text, &query, places, 9, &size) == NONE);
+        }
+    }
+    // Each part is a text by itself.
+    const bk_match part = {.start = {1}, .end = {3}};
+    const bk_query_places places = {.areas = &part, .areas_count = 1, .from = 3};
+    uint32_t size = 0;
+    const bk_query start = query_of("^a", true);
+    TEST_CHECK(hunt("aaaa", &start, places, 9, &size) == 1);
+    const bk_query end = query_of("a$", true);
+    TEST_CHECK(hunt("aaaa", &end, places, 9, &size) == 2);
+}
+
 // The next `a`, or the one before, going letter by letter.
 static uint32_t plain_hunt(const char *text, uint32_t size, uint32_t from, bool is_back) {
     for (uint32_t step = 0; step < size; step += 1) {
@@ -157,7 +192,8 @@ static void it_finds_what_is_found_letter_by_letter(void) {
         const uint32_t work = 1U + (test_random_next(&random) % 40U);
         const bool is_back = run % 4U < 2U;
         uint32_t bytes = 0;
-        const uint32_t start = hunt(text, &query, from, is_back, work, &bytes);
+        const bk_query_places places = {.from = from, .is_back = is_back};
+        const uint32_t start = hunt(text, &query, places, work, &bytes);
         TEST_CHECK(start == plain_hunt(text, size, from % size, is_back));
     }
 }
@@ -177,7 +213,10 @@ static void going_back_uses_all_the_work(void) {
         uint32_t last = UINT32_MAX;
         for (uint32_t work = 100; work <= 10000; work *= 10) {
             static bk_query_hunt self;
-            bk_query_hunt_open(&self, &query, &reader, LINES * 2U, true);
+            const bk_match all = {.start = {0}, .end = {LINES * 2U}};
+            const bk_query_places places = {
+                .areas = &all, .areas_count = 1, .from = LINES * 2U, .is_back = true};
+            bk_query_hunt_open(&self, &query, &reader, &places);
             uint32_t calls = 0;
             bk_match match;
             bk_search_state state = BK_SEARCH_MORE;
@@ -202,6 +241,7 @@ int main(void) {
         TEST_CASE(a_pattern_sees_what_is_before_the_place),
         TEST_CASE(a_word_does_not_start_nor_end_at_the_place),
         TEST_CASE(a_part_is_a_text_apart),
+        TEST_CASE(only_in_some_parts),
         TEST_CASE(it_finds_what_is_found_letter_by_letter),
         TEST_CASE(going_back_uses_all_the_work),
     };

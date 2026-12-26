@@ -50,23 +50,38 @@ void bk_query_spend(uint32_t *work, uint64_t steps);
 uint32_t bk_query_groups(const bk_query_run *run, const bk_query *query, const bk_match *match,
     bk_match *groups, uint32_t groups_max);
 
-/// The first match from a place, or the last one before it, going around the text once.
+/// Where a hunt starts, and the parts of the text where it goes: in order and without any letter in
+/// two of them. Each one is a text by itself, as in `bk_query_open`. There is one at least, and
+/// they last as long as the hunt.
+typedef struct bk_query_places {
+    const bk_match *areas;
+    uint32_t areas_count;
+    uint32_t from;
+    bool is_past; // It is after the start of the letter at `from`.
+    bool is_back;
+} bk_query_places;
+
+/// The first match from a place, or the last one before it, going around the parts once.
 typedef struct bk_query_hunt {
     bk_query query;
     bk_reader reader;
     bk_query_run run;
-    bool is_back;
-    bool has_found; // Going back, one that may not be the last.
+    bk_query_places places; // `from` is in one of the areas.
+    uint32_t area;          // The one of now.
+    bool has_found;         // Going back, one that may not be the last.
     bk_match found;
-    uint32_t line; // Going back over each line apart, the one of now.
+    bool is_by_lines;    // Going back, each line is looked at apart.
+    uint32_t line;       // Then, the one of now.
+    uint32_t line_first; // And the first one of the area.
     uint32_t turns;
     uint32_t turns_max;
 } bk_query_hunt;
 
-/// It cannot be moved either.
+/// It cannot be moved either. From a place out of the areas it starts at the next one, or at the
+/// end of the one before going back.
 void bk_query_hunt_open(bk_query_hunt *hunt, const bk_query *query, const bk_reader *reader,
-    uint32_t from, bool is_back);
+    const bk_query_places *places);
 
-/// `BK_SEARCH_FOUND` once, or `BK_SEARCH_END` if there is none in all the text. `work` is as in
+/// `BK_SEARCH_FOUND` once, or `BK_SEARCH_END` if there is none in all the areas. `work` is as in
 /// `bk_query_next`.
 bk_search_state bk_query_hunt_next(bk_query_hunt *hunt, uint32_t *work, bk_match *match);

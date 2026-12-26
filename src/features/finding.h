@@ -102,8 +102,7 @@ typedef struct bk_finding {
     // What is being done.
     bool is_open; // The search of `area` has started.
     bool is_moving_after;
-    bool is_stuck; // Hunting.
-    bool is_again;
+    bool is_stuck;    // Hunting.
     bool has_primary; // Selecting all.
     bk_finding_job job;
     bk_finding_command command;

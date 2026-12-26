@@ -127,6 +127,33 @@ static void a_word_does_not_start_at_the_cursor(void) {
     }
 }
 
+// The first part has no match, and between the two there are others (#461).
+static void nothing_goes_out_of_the_parts(void) {
+    static const uint32_t limits[] = {1, 8};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        box self;
+        box_open(&self, "Z a a a", limits[index]);
+        box_ask(&self, "a", 0);
+        const blk_range scopes[] = {{.start = 0, .end = 1}, {.start = 6, .end = 7}};
+        TEST_CHECK(blk_finding_scopes_set(self.finding, scopes, 2, 0) == BLK_OK);
+        box_wait(&self);
+        box_run(&self, BLK_FINDING_NEXT);
+        selection_is(&self, 6, 7);
+        box_select(&self, 4, 4);
+        box_run(&self, BLK_FINDING_PREVIOUS);
+        selection_is(&self, 6, 7);
+        box_select(&self, 0, 0);
+        box_run(&self, BLK_FINDING_REPLACE);
+        text_is(&self, "Z a a a");
+        selection_is(&self, 6, 7);
+        box_run(&self, BLK_FINDING_REPLACE);
+        text_is(&self, "Z a a X");
+        box_run(&self, BLK_FINDING_REPLACE);
+        text_is(&self, "Z a a X");
+        box_close(&self);
+    }
+}
+
 // The model ---------------------------------------------------------------------------------------
 
 static bool ends_word(char letter) {
@@ -151,6 +178,53 @@ static void model_add(model *self, blk_range part) {
         } else {
             at += 1;
         }
+    }
+}
+
+// A part of several lines has them whole, without the last one if it only has its start.
+static blk_range model_widen(const model *self, blk_range part) {
+    const char *const text = self->text;
+    if (memchr(&text[part.start], '\n', (size_t)(part.end - part.start)) == NULL) return part;
+    while (part.start > 0 && text[part.start - 1U] != '\n') part.start -= 1;
+    if (text[part.end - 1U] == '\n') {
+        part.end -= 1;
+        return part;
+    }
+    while (text[part.end] != 0 && text[part.end] != '\n') part.end += 1;
+    return part;
+}
+
+// Up to three parts, that may be next to each other, and the matches that they have.
+static void model_parts(box *box, model *self) {
+    const uint32_t size = (uint32_t)strlen(self->text);
+    blk_range parts[3];
+    uint32_t count = 0;
+    uint32_t at = 0;
+    while (count < 3 && at < size && draw(box, 4) != 0) {
+        parts[count].start = at + draw(box, size - at);
+        const uint32_t rest = size - (uint32_t)parts[count].start;
+        parts[count].end = parts[count].start + draw(box, (rest < 12U ? rest : 12U) + 1U);
+        at = (uint32_t)parts[count].end + draw(box, 3);
+        count += 1;
+    }
+    TEST_CHECK(blk_finding_scopes_set(box->finding, parts, count, 0) == BLK_OK);
+    box_wait(box);
+    // With whole lines, one may start before the ones that were before it.
+    for (uint32_t index = 0; index < count; index += 1) {
+        const blk_range part = model_widen(self, parts[index]);
+        uint32_t to = index;
+        for (; to > 0 && parts[to - 1U].start > part.start; to -= 1) parts[to] = parts[to - 1U];
+        parts[to] = part;
+    }
+    if (count == 0) model_add(self, (blk_range){.start = 0, .end = size});
+    for (uint32_t index = 0; index < count; index += 1) {
+        blk_range part = parts[index];
+        while (index + 1U < count && parts[index + 1U].start < part.end &&
+               parts[index + 1U].end > part.start) {
+            index += 1;
+            if (parts[index].end > part.end) part.end = parts[index].end;
+        }
+        model_add(self, part);
     }
 }
 
@@ -228,8 +302,8 @@ static void it_goes_where_the_model_goes(void) {
         const char *const pattern = wanted.word[1] == 0 ? "[a]" : "[a]b";
         const uint32_t flags = (wanted.is_whole_word ? BLK_FINDING_WHOLE_WORD : 0U) |
                                (is_regex ? BLK_FINDING_REGEX : 0U);
-        model_add(&wanted, (blk_range){.start = 0, .end = strlen(wanted.text)});
         box_ask(&self, is_regex ? pattern : wanted.word, flags);
+        model_parts(&self, &wanted);
         for (uint32_t step = 0; step < STEPS; step += 1) model_step(&self, &wanted);
         box_close(&self);
     }
@@ -238,6 +312,7 @@ static void it_goes_where_the_model_goes(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_word_does_not_start_at_the_cursor),
+        TEST_CASE(nothing_goes_out_of_the_parts),
         TEST_CASE(it_goes_where_the_model_goes),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

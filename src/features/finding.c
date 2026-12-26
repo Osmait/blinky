@@ -170,32 +170,54 @@ static bk_match_place finding_place_before(const bk_finding *self, uint32_t byte
     return (bk_match_place){.byte = letters.place.at, .is_past = point > UINT16_MAX};
 }
 
-// The first of the parts where it searches, or all the text, as `getFindScope`.
-static bk_match finding_range(const bk_finding *self) {
-    BK_ASSERT(self->scopes.count <= self->options.scopes_max);
-    BK_ASSERT(self->editor != NULL);
+// The parts of the text where it searches, in order and joined if they share some letters.
+static void finding_areas(bk_finding *self) {
+    self->areas_count = 0;
+    self->area = 0;
+    self->is_open = false;
+    if (self->query.text_bytes == 0 && self->query.pattern == NULL) return;
     if (self->scopes.count == 0) {
-        return (bk_match){.start = {0}, .end = {bk_reader_end(&self->reader).of[BK_SUM_BYTES]}};
+        const uint32_t end = bk_reader_end(&self->reader).of[BK_SUM_BYTES];
+        self->areas[0] = (bk_match){.start = {0}, .end = {end}};
+        self->areas_count = 1;
+        return;
     }
-    const bk_mark_range range = bk_marks_range(&self->scopes, bk_marks_at(&self->scopes, 0));
-    return (bk_match){.start = {range.start}, .end = {range.end}};
+    const bk_mark_range all = {.start = 0, .end = UINT32_MAX};
+    bk_marks_walk walk = bk_marks_search(&self->scopes, all);
+    bk_mark_found found;
+    for (uint32_t index = 0; index < self->scopes.count; index += 1) {
+        const bool has_next = bk_marks_next(&self->scopes, &walk, &found);
+        BK_ASSERT(has_next);
+        bk_match *last = &self->areas[self->areas_count == 0 ? 0 : self->areas_count - 1U];
+        // An empty one inside of another one is part of it, but not at its ends.
+        if (self->areas_count > 0 && found.range.start < last->end.at &&
+            found.range.end > last->start.at) {
+            if (found.range.end > last->end.at) last->end.at = found.range.end;
+            continue;
+        }
+        self->areas[self->areas_count] = (bk_match){
+            .start = {found.range.start}, .end = {found.range.end}};
+        self->areas_count += 1;
+    }
+    BK_ASSERT(self->areas_count > 0);
 }
 
-// Starts to look for the next match, or the one before, over all the text.
-static void finding_hunt(bk_finding *self, bk_match_place place) {
-    const bool is_back = self->command == BK_FINDING_PREVIOUS;
-    const bk_match range = finding_range(self);
+// Starts to look for the next match, or the one before, over the same parts as a search. Monaco
+// looks for it in the first one, and may go out of all of them.
+static void finding_hunt(bk_finding *self, bk_match_place place, bool is_stuck) {
     BK_ASSERT(self->count > 0);
-    BK_ASSERT(range.start.at <= range.end.at);
-    const bool is_after = place.byte > range.end.at ||
-                          (place.is_past && place.byte == range.end.at);
-    if (is_after || place.byte < range.start.at) {
-        place = (bk_match_place){.byte = is_back ? range.end.at : range.start.at};
-    }
+    finding_areas(self);
+    BK_ASSERT(self->areas_count > 0);
+    const bk_query_places places = {.areas = self->areas,
+        .areas_count = self->areas_count,
+        .from = place.byte,
+        .is_past = place.is_past,
+        .is_back = self->command == BK_FINDING_PREVIOUS};
+    bk_query_hunt_open(&self->hunt, &self->query, &self->reader, &places);
+    const uint32_t from = self->hunt.places.from;
+    self->place = from == place.byte ? place : (bk_match_place){.byte = from};
     self->job = BK_FINDING_HUNTING;
-    self->place = place;
-    self->is_stuck = false;
-    bk_query_hunt_open(&self->hunt, &self->query, &self->reader, place.byte, is_back);
+    self->is_stuck = is_stuck;
 }
 
 // `_moveToNextMatch` and `_moveToPrevMatch`. With all the matches in the list, they are there.
@@ -219,8 +241,7 @@ static void finding_go(bk_finding *self, bk_match_place place) {
         return;
     }
     if (is_over) {
-        self->is_again = false;
-        finding_hunt(self, place);
+        finding_hunt(self, place, false);
         return;
     }
     if (self->count == 0) return;
@@ -235,37 +256,6 @@ static void finding_go(bk_finding *self, bk_match_place place) {
                         : bk_matches_after(&self->matches, place);
     }
     finding_take_at(self, index);
-}
-
-// The parts of the text where it searches, in order and joined if they share some letters.
-static void finding_areas(bk_finding *self) {
-    self->areas_count = 0;
-    self->area = 0;
-    self->is_open = false;
-    if (self->query.text_bytes == 0 && self->query.pattern == NULL) return;
-    if (self->scopes.count == 0) {
-        self->areas[0] = finding_range(self);
-        self->areas_count = 1;
-        return;
-    }
-    const bk_mark_range all = {.start = 0, .end = UINT32_MAX};
-    bk_marks_walk walk = bk_marks_search(&self->scopes, all);
-    bk_mark_found found;
-    for (uint32_t index = 0; index < self->scopes.count; index += 1) {
-        const bool has_next = bk_marks_next(&self->scopes, &walk, &found);
-        BK_ASSERT(has_next);
-        bk_match *last = &self->areas[self->areas_count == 0 ? 0 : self->areas_count - 1U];
-        // An empty one inside of another one is part of it, but not at its ends.
-        if (self->areas_count > 0 && found.range.start < last->end.at &&
-            found.range.end > last->start.at) {
-            if (found.range.end > last->end.at) last->end.at = found.range.end;
-            continue;
-        }
-        self->areas[self->areas_count] = (bk_match){
-            .start = {found.range.start}, .end = {found.range.end}};
-        self->areas_count += 1;
-    }
-    BK_ASSERT(self->areas_count > 0);
 }
 
 // A part of several lines takes them whole, and not the last one if it only has its start.
@@ -458,20 +448,14 @@ static void finding_hunt_step(bk_finding *self, uint32_t *work) {
     const bool is_empty = match.start.at == match.end.at;
     const bool is_here = !self->place.is_past && match.start.at == self->place.byte;
     if (!is_replacing && !self->is_stuck && is_empty && is_here) {
-        self->job = BK_FINDING_HUNTING;
-        self->is_stuck = true;
-        self->place = is_back ? finding_place_before(self, self->place.byte)
-                              : finding_place_next(self, self->place.byte);
-        bk_query_hunt_open(&self->hunt, &self->query, &self->reader, self->place.byte, is_back);
+        const bk_match_place place = is_back ? finding_place_before(self, self->place.byte)
+                                             : finding_place_next(self, self->place.byte);
+        finding_hunt(self, place, true);
         return;
     }
-    const bk_match range = finding_range(self);
-    const bool is_inside = match.start.at >= range.start.at && match.end.at <= range.end.at;
-    if (!self->is_again && !is_inside) {
-        self->is_again = true;
-        finding_hunt(self, (bk_match_place){.byte = is_back ? match.start.at : match.end.at});
-        return;
-    }
+    // What is out of the parts is never selected nor replaced.
+    BK_ASSERT(match.start.at >= self->areas[self->hunt.area].start.at);
+    BK_ASSERT(match.end.at <= self->areas[self->hunt.area].end.at);
     if (is_replacing) {
         finding_replace(self, &match);
     } else {
@@ -785,8 +769,7 @@ static void finding_move(bk_finding *self, uint32_t index) {
     } else if (self->command == BK_FINDING_PREVIOUS) {
         finding_go(self, (bk_match_place){.byte = selection.start.at});
     } else if (self->count > 0) {
-        self->is_again = false;
-        finding_hunt(self, (bk_match_place){.byte = selection.start.at});
+        finding_hunt(self, (bk_match_place){.byte = selection.start.at}, false);
     }
 }
 

@@ -18,6 +18,9 @@
 //
 // Over the limit, and to replace one match, Monaco looks for it in a text that it cuts at the cursor, and there a word starts
 // or ends. So it replaces a part of a word that it does not show. Here the letters at the other side of the cursor count too.
+//
+// It also looks for it from the first of the parts where it searches, in all the text, and may go out of all of them. Here each
+// part is a model of Monaco with only that text, and it goes from one to the next.
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import './page.mjs';
@@ -79,13 +82,72 @@ registerHooks({
 const [vscode, output, count, firstSeed = '1'] = process.argv.slice(2);
 const { withTestCodeEditor } = await monaco(vscode, 'test/browser/testCodeEditor.js');
 const { FindModelBoundToEditorModel, limitSet, beforeSet } = await monaco(vscode, 'contrib/find/browser/findModel.js');
+const { createTextModel } = await monaco(vscode, 'test/common/testTextModel.js');
 const { FindReplaceState } = await monaco(vscode, 'contrib/find/browser/findState.js');
 const { CoreNavigationCommands } = await monaco(vscode, 'browser/coreCommands.js');
+const { EditorOption } = await monaco(vscode, 'common/config/editorOptions.js');
 const { Position } = await monaco(vscode, 'common/core/position.js');
 const { Range } = await monaco(vscode, 'common/core/range.js');
 const { Selection } = await monaco(vscode, 'common/core/selection.js');
 
 FindModelBoundToEditorModel.prototype._largeReplaceAll = function () { this._regularReplaceAll(null); };
+
+// The first match from a place in one part, or the last one before it, without going around.
+function partMatch(model, { start, text }, place, isBack, state, separators) {
+	const part = createTextModel(text), asked = [state.isRegex, state.matchCase, state.wholeWord ? separators : null, true];
+	try {
+		const from = part.validatePosition(part.getPositionAt(place - start));
+		const match = isBack ? part.findPreviousMatch(state.searchString, from, ...asked) : part.findNextMatch(state.searchString, from, ...asked);
+		if (!match) { return null; }
+		const { range } = match;
+		if (isBack ? from.isBefore(range.getEndPosition()) : range.getStartPosition().isBefore(from)) { return null; }
+		const place1 = model.getPositionAt(start + part.getOffsetAt(range.getStartPosition()));
+		const place2 = model.getPositionAt(start + part.getOffsetAt(range.getEndPosition()));
+		return { range: Range.fromPositions(place1, place2), matches: match.matches };
+	} finally { part.dispose(); }
+}
+
+function partsMatch(find, position, isBack, isForced) {
+	const { _state: state, _editor: editor } = find, model = editor.getModel(), parts = [];
+	for (const scope of find._decorations.getFindScopes().sort(Range.compareRangesUsingStarts)) {
+		const last = parts.at(-1);
+		if (last && Range.areIntersecting(last, scope)) { parts[parts.length - 1] = last.plusRange(scope); } else { parts.push(scope); }
+	}
+	const texts = parts.map(range => ({
+		start: model.getOffsetAt(range.getStartPosition()), end: model.getOffsetAt(range.getEndPosition()), text: model.getValueInRange(range) }));
+	const separators = editor.getOption(EditorOption.wordSeparators);
+	let place = model.getOffsetAt(position);
+	let first = isBack ? texts.findLastIndex(({ start }) => start <= place) : texts.findIndex(({ end }) => end >= place);
+	if (first < 0) {
+		first = isBack ? texts.length - 1 : 0;
+		place = isBack ? texts[first].end : texts[first].start;
+	}
+	place = isBack ? Math.min(place, texts[first].end) : Math.max(place, texts[first].start);
+	for (let turn = 0; turn <= texts.length; turn++) {
+		const part = texts[(first + (isBack ? 2 * texts.length - turn : turn)) % texts.length];
+		const match = partMatch(model, part, turn === 0 ? place : isBack ? part.end : part.start, isBack, state, separators);
+		if (!match) { continue; }
+		const isStuck = isForced && match.range.isEmpty() && model.getOffsetAt(match.range.getStartPosition()) === place;
+		if (!isStuck) { return match; }
+		const other = isBack ? find._prevSearchPosition(model.getPositionAt(place)) : find._nextSearchPosition(model.getPositionAt(place));
+		return partsMatch(find, other, isBack, false);
+	}
+	return null;
+}
+
+let limit = 19999;
+const wholeNext = FindModelBoundToEditorModel.prototype._getNextMatch;
+FindModelBoundToEditorModel.prototype._getNextMatch = function (after, captures, isForced) {
+	if (this._decorations.getFindScopes() === null) { return wholeNext.call(this, after, captures, isForced); }
+	return this._cannotFind() ? null : partsMatch(this, after, false, isForced);
+};
+const wholePrevious = FindModelBoundToEditorModel.prototype._moveToPrevMatch;
+FindModelBoundToEditorModel.prototype._moveToPrevMatch = function (before) {
+	const isWhole = this._decorations.getFindScopes() === null || !this._state.canNavigateBack() || this._decorations.getCount() < limit;
+	if (isWhole) { return wholePrevious.call(this, before); }
+	const match = this._cannotFind() ? null : partsMatch(this, before, true, true);
+	if (match) { this._setCurrentFindMatch(match.range); }
+};
 
 const WORDS = ['foo', 'Foo', 'FOO', 'bar', 'fooBar', 'a', 'aa', 'aaa', '1', 'ñ', '😀', '日本', 'foo-bar', ' ', '  ', '.', ''];
 const PATTERNS = ['foo', 'fo+', 'a', 'a+', '\\w+', '^', '$', '^$', '\\b', 'a*', '(a)(a)?', '(f)oo|(b)ar', '\\n', 'a\\n', '\\s+', '^\\s*', '.', '.*',
@@ -329,7 +391,7 @@ const wanted = lines.length + Number(count);
 for (let seed = Number(firstSeed); lines.length < wanted; seed++) {
 	const random = seeded(seed);
 	const record = { seed, text: linesOf(random, random(5) === 0 ? 40 : 9), limit: random(4) === 0 ? 1 + random(6) : 19999, moves: random(6) > 0, steps: [] };
-	limitSet(record.limit);
+	limitSet(limit = record.limit);
 	withTestCodeEditor(record.text, {}, editor => {
 		const session = new Session(seed, editor, record);
 		try {
