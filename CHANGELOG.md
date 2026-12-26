@@ -213,6 +213,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In the terminal example with `--vim`, a command that it does not have says so and does nothing: `:qa!`, `:e!`, `:help` and
   `:bn` saved the file and quit. `:wa`, `:up`, `:qa`, `:wqa` and `:xa` do what they say. A name after `:w`, or only some of
   the lines, writes nothing: it went over the file that is open. In the window, `:2,3w` is refused too.
+- In the terminal example, a click on the arrow of a fold that moves before it lets go selects nothing. It selected all the
+  text up to the cursor, and the next letter took it away. The same from the last line.
 - In Zig, the module `blinky_all` has all the headers together. With more than one of the other modules, the document of
   `blinky` was not the one that `blinky_vim` and `blinky_lsp` take.
 - The terminal example asks before it saves over what another program wrote in the file. It said only "Saved".

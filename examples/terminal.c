@@ -2694,18 +2694,22 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
         return;
     }
     // From 128 on they are more buttons, which do nothing.
-    if (button >= 128U || (button & 3U) != 0 || y < 1U || y >= self->rows) return;
+    if (button >= 128U || (button & 3U) != 0) return;
     if (!is_press) {
-        self->is_dragging = false;
+        self->is_dragging = false; // Wherever it goes up.
         return;
     }
+    const bool is_drag = (button & 32U) != 0;
+    // One that did not start in the text, as on the arrow of a fold, selects nothing.
+    if (is_drag && !self->is_dragging) return;
+    if (!is_drag) self->is_dragging = false;
+    if (y < 1U || y >= self->rows) return;
     const bool is_gutter = x <= GUTTER;
     const int32_t left = x > GUTTER ? (int32_t)(x - GUTTER - 1U) : 0;
     blk_view_hit hit = {.size = sizeof(hit)};
     while (blk_view_hit_get(self->view, left, (int32_t)(y - 1U), &hit) == BLK_NEEDS_WIDTHS) {
         widths_give(self);
     }
-    const bool is_drag = (button & 32U) != 0;
     const bool is_alt = (button & 8U) != 0;
     const bool is_shift = (button & 4U) != 0;
     blk_fold fold;
@@ -2723,7 +2727,7 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
     blk_editor_command command = {
         .size = sizeof(command), .kind = BLK_DO_MOVE_TO, .place = hit.place, .aside = hit.aside};
     if (is_alt && !is_drag && self->vim == NULL) command.kind = BLK_DO_CREATE_CURSOR;
-    if (is_drag && self->is_dragging) command.kind = BLK_DO_LAST_MOVE_TO;
+    if (is_drag) command.kind = BLK_DO_LAST_MOVE_TO;
     if (is_shift || is_drag) command.flags = BLK_HOW_SELECTING;
     (void)run(self, &command);
     vim_follow(self, false);

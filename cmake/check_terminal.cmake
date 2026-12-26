@@ -135,6 +135,18 @@ show(open.c "int f(void) {\n    a();\n\n    b();\n}\nint c;" "${escape}[B${escap
 # A click on the arrow, and another one.
 show(click.c "int f(void) {\n    a();\n}\nint c;" "${escape}[<0;7;1M${escape}[<0;7;1m"
   "     1▸int f(void) { ⋯\n     3 }\n     4 int c;")
+# A hand that moves before it lets go of the arrow selects nothing, and neither does one that comes from the last line.
+set(end "${escape}[1;5F")
+drive(click_moved.c "int f() {\n  a;\n}\nlast"
+  "${end}${escape}[<0;7;1M${escape}[<32;8;1M${escape}[<0;8;1mZ${save}${quit}" "int f() {\n  a;\n}\nlastZ")
+drive(click_state.c "int f() {\n  a;\n}\nlast"
+  "${end}${escape}[<0;9;24M${escape}[<32;9;2M${escape}[<0;9;2mZ${save}${quit}" "int f() {\n  a;\n}\nlastZ")
+# One that let go over the last line does not go on.
+drive(click_let_go.c "int f() {\n  a;\n}\nlast"
+  "${escape}[<0;8;1M${escape}[<32;9;1M${escape}[<0;9;24m${end}${escape}[<32;9;2MZ${save}${quit}" "int f() {\n  a;\n}\nlastZ")
+# One that starts in the text selects, also through the last line.
+drive(click_drag.c "int f() {\n  a;\n}\nlast"
+  "${escape}[<0;8;1M${escape}[<32;9;24M${escape}[<32;11;1M${escape}[<0;11;1mZ${save}${quit}" "Z f() {\n  a;\n}\nlast")
 # With Alt, with Ctrl and with Shift the wheel is still the wheel. 66 is to a side, and 128 another button.
 foreach(button 64 65 66 68 72 80 81 128)
   drive(wheel_${button}.c "int a;\nint b;\nint c;" "${escape}[<${button};12;3MX${save}${quit}"
