@@ -75,6 +75,18 @@ static const piece_of_code pieces[] = {
     {"shell", {"a=$(b", "  (c)", ")"}},
     {"shell", {"a=\"${x:-it's}\" b=${x%'}'} c=\"${x//\\\"/}\" d=\"${x:-\"it's\"}\" e=${x:-${y}}"}},
     {"shell", {"a=$((1 << 2)); ((b <<= c, d = (4 << 1))); e=$((16#ff + 10#$x))"}},
+    {"shell", {"ruby <<END", "def a", "end", "puts %q(it's)", "END"}},
+    {"shell", {"cat <<EOF.1", "a", "EOF", "EOF.1"}},
+    {"shell", {"cat <<E.O", "it's", "E.O"}},
+    {"shell", {"cat <<-\\E.O;", "it's", "\tE.O"}},
+    {"shell", {"cat <<'a.b $c' | d", "it's", "a.b $c"}},
+    {"shell", {"a[1<<2]=x"}},
+    {"shell", {"echo $[1<<2]"}},
+    {"shell", {"cat <<E\"O\"F"}},
+    {"shell", {"cat <<A <<B <<C", "it's", "A", "B", "it's", "C", "a"}},
+    {"shell", {"cat <<A <<-B >c", "it's", "A", "", "it's", "\tB", "a"}},
+    {"shell", {"x=\"$(case $1 in a) echo b;; *) echo \"it's\";; esac)\""}},
+    {"shell", {"x=$(case $1 in (a) (case b in b) c;; esac);; esac)"}},
     {"python", {"q = f\"\"\"", "select {a} from {{b}} where c = 'd''", "\"\"\""}},
     {"python", {"q = f'''", "it is \\''' {a[1:2]:>{b}}", "'''"}},
     {"python", {"'''it's \\''' '''"}},
@@ -142,6 +154,19 @@ static void what_is_inside_has_its_colour(void) {
     type_is(&line, 1, "string.heredoc.shell");
     paint(&line, line.colours.state, "EOF");
     type_is(&line, 0, "string.heredoc.delimiter.shell");
+    // The shell looks at capitals, in its words too.
+    paint(&line, line.colours.state, "IF");
+    type_is(&line, 0, "");
+    paint(&line, start, "a <<E.O.F");
+    paint(&line, line.colours.state, "E.O");
+    type_is(&line, 0, "string.heredoc.shell");
+    paint(&line, line.colours.state, "E.O.F");
+    type_is(&line, 0, "string.heredoc.delimiter.shell");
+    paint(&line, start, "$(case a in b) if;; esac)");
+    type_is(&line, 9, "keyword.shell");
+    type_is(&line, 15, "keyword.shell");
+    type_is(&line, 20, "keyword.shell");
+    type_is(&line, 24, "variable.shell");
     paint(&line, start, "a=\"b $(if) c\"");
     type_is(&line, 3, "string.shell");
     type_is(&line, 7, "keyword.shell");
@@ -156,6 +181,67 @@ static void what_is_inside_has_its_colour(void) {
     paint(&line, start, "f\"\"\"{{a}} {b}");
     type_is(&line, 5, "string.python");
     type_is(&line, 11, "identifier.python");
+}
+
+// The word that ends a here document has any letters, and nothing but the whole word ends it.
+static void document_word(test_random *random, char *word, size_t word_max) {
+    static const char *const letters_of_words[] = {
+        "E", "e", "O", "F", "1", ".", ":", "-", "_", "+", "/", "@", "%", "\xC3\xB1"};
+    const uint32_t count = sizeof(letters_of_words) / sizeof(letters_of_words[0]);
+    word[0] = '\0';
+    // The first one is a letter, so that `<<-` has only one meaning.
+    test_text_add(word, word_max, (test_random_next(random) & 1U) != 0 ? "E" : "e");
+    for (uint32_t more = test_random_next(random) % 6U; more > 0; more -= 1) {
+        test_text_add(word, word_max, letters_of_words[test_random_next(random) % count]);
+    }
+}
+
+static void document_line(test_random *random, const char *word, char *line, size_t line_max) {
+    static const char *const others[] = {
+        "it's", "\"", "`", "$(", "", "a <<b", "\\", "case x in a)"};
+    const uint32_t kind = test_random_next(random) % 12U;
+    line[0] = '\0';
+    if (kind < 8U) {
+        test_text_add(line, line_max, others[kind]);
+        return;
+    }
+    if (kind == 8U) test_text_add(line, line_max, " ");
+    test_text_add(line, line_max, word);
+    if (kind == 9U) test_text_add(line, line_max, "x");
+    // Without its last letter, if that is one byte.
+    const size_t last = strlen(line) - 1U;
+    if (kind == 10U) line[(uint8_t)line[last] < 0x80U ? last : 0U] = '\0';
+    // The same word with the first letter as the other `e`.
+    if (kind == 11U) line[0] = line[0] == 'E' ? 'e' : 'E';
+}
+
+static void documents_of_shell_made_by_chance(void) {
+    static const char *const opens[][2] = {
+        {"cat <<", ""}, {"cat <<\\", " | b"}, {"cat << '", "' >c"}, {"a \"b\"; c 3<<\"", "\";"}};
+    test_random random = {.state = 442};
+    for (uint32_t turn = 0; turn < 2000; turn += 1) {
+        // Each word is one more state.
+        blk_lexer_clear(lexer);
+        uint32_t start = 0;
+        TEST_CHECK(blk_lexer_start(lexer, language_find("shell"), &start) == BLK_OK);
+        char word[32];
+        char line[64] = "";
+        document_word(&random, word, sizeof(word));
+        const char *const *open = opens[test_random_next(&random) % 4U];
+        test_text_add(line, sizeof(line), open[0]);
+        test_text_add(line, sizeof(line), word);
+        test_text_add(line, sizeof(line), open[1]);
+        painted one;
+        paint(&one, start, line);
+        for (uint32_t inside = test_random_next(&random) % 6U; inside > 0; inside -= 1) {
+            document_line(&random, word, line, sizeof(line));
+            paint(&one, one.colours.state, line);
+            TEST_CHECK(one.colours.state != start);
+        }
+        paint(&one, one.colours.state, word);
+        if (one.colours.state != start) (void)printf("%s%s%s\n", open[0], word, open[1]);
+        TEST_CHECK(one.colours.state == start);
+    }
 }
 
 static void a_tag_of_markdown_has_a_name(void) {
@@ -327,6 +413,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_line_after_it_is_code_again),
         TEST_CASE(what_is_inside_has_its_colour),
+        TEST_CASE(documents_of_shell_made_by_chance),
         TEST_CASE(a_tag_of_markdown_has_a_name),
         TEST_CASE(names_that_people_write),
         TEST_CASE(files_of_people),

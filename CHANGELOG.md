@@ -140,6 +140,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   after `f"""` of several lines. There, as in Monaco, everything below was a string, its brackets had no pairs and
   Enter did not indent. The same with MySQL, PostgreSQL, Redis, Swift, C, C++, JavaScript and TypeScript in fewer
   places. `docs/DIVERGENCES.md` has each one.
+- In shell, a line `end` does not close `<<END`, a word such as `EOF.1` closes its document, `[1<<2]` opens none, and `$(case
+  $1 in a) … esac)` ends at its last `)`. After any of them the rest of a script was a string. `IF` has no colour, as it is no
+  word of the shell.
 - In Markdown, `node <18` or `we <3 you` opens no tag any more. All the lines below lost their colours, and the command
   that comments a line wrote `<!-- -->` in a block of shell. A tag that stays open ends with its paragraph.
 - The blocks `bash`, `tsx`, `jsx`, `golang`, `docker` and others of Markdown have the colours and the comments of
