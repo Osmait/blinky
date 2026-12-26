@@ -2,6 +2,7 @@
 
 #include "base/assert.h"
 #include "base/letter_case.h"
+#include "base/result.h"
 #include "base/units.h"
 #include "edit/case_text.h"
 #include "edit/cursor.h"
@@ -427,7 +428,10 @@ bk_done bk_cases_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->case_way <= BK_CASE_KEBAB);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
-    const bk_word_classes words = bk_words_of(&moves, editor->settings.word_separators);
+    bk_word_classes words = bk_words_of(&moves, editor->settings.word_separators);
+    bk_word_seen seen = {.next = {0}};
+    words.seen = &seen;
+    bk_selection last = {.anchor = {.column = 0}}; // Empty, as none of the ranges is.
     bk_lines_edits_start(editor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
@@ -436,6 +440,12 @@ bk_done bk_cases_do(bk_editor *editor, const bk_do *command) {
         if (bk_selection_is_empty(&selection) && !bk_words_at(&words, selection.place, &range)) {
             continue;
         }
+        // Two cursors in one word. `bk_lines_edits_end` would say the same, because one edit is
+        // over the other, after writing the word for each one of them.
+        const bool is_same = bk_spot_is_same(range.anchor, last.anchor) &&
+                             bk_spot_is_same(range.place, last.place);
+        if (is_same) return (bk_done){.result = BK_INVALID};
+        last = range;
         case_one(editor, &reader, range, command->case_way);
     }
     return bk_lines_edits_end(editor, false);

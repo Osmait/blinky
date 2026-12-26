@@ -238,11 +238,28 @@ static void without_room_nothing_changes(void) {
     world_close(&wide);
 }
 
+// Two cursors in one word are refused, and the text stays. The word below in the same columns is
+// another one (#521).
+static void two_in_one_word_are_refused(void) {
+    world self;
+    world_open(&self, "one two\none two", 64);
+    const bk_selection two[] = {on(0, 1, 1), on(0, 4, 4), on(0, 5, 5)};
+    TEST_CHECK(world_case(&self, two, 3, BK_CASE_UPPER) == BK_INVALID);
+    const bk_reader before = bk_document_reader(self.document);
+    app_text_check(&before, "one two\none two");
+    const bk_selection apart[] = {on(0, 1, 1), on(0, 5, 5), on(1, 5, 5)};
+    TEST_CHECK(world_case(&self, apart, 3, BK_CASE_UPPER) == BK_OK);
+    const bk_reader after = bk_document_reader(self.document);
+    app_text_check(&after, "ONE TWO\none TWO");
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(ways_write_what_javascript_writes),
         TEST_CASE(the_action_takes_selections_and_words),
         TEST_CASE(without_room_nothing_changes),
+        TEST_CASE(two_in_one_word_are_refused),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

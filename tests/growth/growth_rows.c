@@ -643,6 +643,14 @@ static void prepare_grown(growth_world *world, const growth_row *row) {
     prepare_command(world, BLK_DO_GROW);
 }
 
+/// A command that has nothing to do there, or that cannot be done, and has to say it soon.
+static void run_refused(growth_world *world, const growth_row *row) {
+    const blk_editor_command command = {
+        .size = sizeof(command), .kind = row->command, .flags = row->flags, .way = row->way};
+    const blk_result result = blk_editor_do(world->editor, &command, NULL);
+    TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_INVALID);
+}
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -791,6 +799,14 @@ const growth_row growth_rows[] = {
     DO("many grow after a letter", SPACES, WORDS, AS_MUCH, HARDLY, GROW, .prepare = prepare_letter),
     DO("many shrink after a letter", SPACES, WORDS, AS_MUCH, HARDLY, SHRINK,
         .prepare = prepare_grown),
+    DO("the next match of many in one word", LETTERS, WORDS, AS_MUCH, HARDLY, ADD_NEXT_MATCH),
+    DO("the next match of many between blanks", SPACES, WORDS, AS_MUCH, HARDLY, ADD_NEXT_MATCH),
+    RUN("capitals for many in one word", LETTERS, WORDS, AS_MUCH, HARDLY, refused,
+        .command = BLK_DO_CASE, .way = BLK_CASE_UPPER),
+    RUN("snake case for many in one word", LETTERS, WORDS, AS_MUCH, HARDLY, refused,
+        .command = BLK_DO_CASE, .way = BLK_CASE_SNAKE),
+    RUN("capitals for many between blanks", SPACES, WORDS, AS_MUCH, HARDLY, refused,
+        .command = BLK_DO_CASE, .way = BLK_CASE_UPPER),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),

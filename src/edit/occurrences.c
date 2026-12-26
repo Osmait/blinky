@@ -206,6 +206,7 @@ typedef struct occurrences_text {
     bk_reader reader;
     bk_moves moves;
     bk_word_classes words;
+    bk_word_seen seen; // The cursors are often in the same word, or between the same blanks.
 } occurrences_text;
 
 // In place, as the moves point to the reader and the words to the moves.
@@ -218,6 +219,8 @@ static void occurrences_text_open(occurrences_text *text, bk_editor *editor) {
         .tab_size = editor->settings.tab_size,
         .is_sticky_tab_stops = editor->settings.is_sticky_tab_stops};
     text->words = bk_words_of(&text->moves, editor->settings.word_separators);
+    text->seen = (bk_word_seen){.next = {0}};
+    text->words.seen = &text->seen;
 }
 
 static uint32_t occurrences_byte(const occurrences_text *text, bk_spot spot) {
