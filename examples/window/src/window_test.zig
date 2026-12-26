@@ -728,6 +728,81 @@ test "a file with two names, or in a folder that is not for us, is written over"
     try expect_file(folder.dir, "one.txt", "e\ntwo\n");
 }
 
+/// A disk of 64 KB over a folder, which only this process sees. False where a person may not do it.
+fn mount_small_disk(folder: [*:0]const u8) bool {
+    const linux = std.os.linux;
+    var room: [2][64]u8 = undefined;
+    const user = std.fmt.bufPrint(&room[0], "0 {d} 1", .{linux.getuid()}) catch return false;
+    const group = std.fmt.bufPrint(&room[1], "0 {d} 1", .{linux.getgid()}) catch return false;
+    if (linux.errno(linux.unshare(linux.CLONE.NEWUSER | linux.CLONE.NEWNS)) != .SUCCESS) return false;
+    const names = [_][]const u8{ "setgroups", "uid_map", "gid_map" };
+    for (names, [_][]const u8{ "deny", user, group }) |name, text| {
+        var path: [32]u8 = undefined;
+        const at = std.fmt.bufPrint(&path, "/proc/self/{s}", .{name}) catch return false;
+        const file = std.Io.Dir.cwd().openFile(std.testing.io, at, .{ .mode = .write_only }) catch return false;
+        defer file.close(std.testing.io);
+        file.writeStreamingAll(std.testing.io, text) catch return false;
+    }
+    return linux.errno(linux.mount("none", folder, "tmpfs", 0, @intFromPtr("size=64k"))) == .SUCCESS;
+}
+
+/// Two names for one file, which cannot get another one in its place.
+fn save_on_a_full_disk(folder: []const u8) !void {
+    const io = std.testing.io;
+    const gpa = std.testing.allocator;
+    var disk = try std.Io.Dir.cwd().openDir(io, folder, .{});
+    defer disk.close(io);
+    const old = try repeated("one\n", 5_000, "");
+    defer gpa.free(old);
+    const new = try repeated("two\n", 25_000, "");
+    defer gpa.free(new);
+    try disk.writeFile(io, .{ .sub_path = "one.txt", .data = old });
+    try disk.hardLink("one.txt", disk, "other.txt", io, .{});
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try std.fmt.bufPrint(&room, "{s}/one.txt", .{folder});
+    var files: Files = try .init(gpa, io, path);
+    defer files.deinit();
+    files.has_servers = false;
+    try files.open(path);
+    try std.testing.expect(files.current().model.replace_text(new));
+    for (0..2) |_| {
+        try std.testing.expectError(error.NoSpaceLeft, files.save());
+        try expect_file(disk, "one.txt", old);
+        try expect_file(disk, "other.txt", old);
+    }
+    // And there is room for less.
+    try std.testing.expect(files.current().model.replace_text("two\n"));
+    try files.save();
+    try expect_file(disk, "other.txt", "two\n");
+}
+
+test "a full disk takes nothing away, and nobody else is blamed" {
+    const linux = std.os.linux;
+    if (@import("builtin").os.tag != .linux) return error.SkipZigTest;
+    var folder = std.testing.tmpDir(.{});
+    defer folder.cleanup();
+    var room: [std.Io.Dir.max_path_bytes + 1]u8 = undefined;
+    const size = try folder.dir.realPath(std.testing.io, room[0 .. room.len - 1]);
+    room[size] = 0;
+    // The disk goes away with a process of its own.
+    const child = std.c.fork();
+    try std.testing.expect(child >= 0);
+    if (child == 0) {
+        if (!mount_small_disk(room[0..size :0])) std.c._exit(77);
+        save_on_a_full_disk(room[0..size]) catch |failure| {
+            std.debug.print("On a full disk: {t}\n", .{failure});
+            std.c._exit(1);
+        };
+        std.c._exit(0);
+    }
+    var status: c_int = 0;
+    try std.testing.expectEqual(child, std.c.waitpid(child, &status, 0));
+    const ended: u32 = @bitCast(status);
+    try std.testing.expect(linux.W.IFEXITED(ended));
+    if (linux.W.EXITSTATUS(ended) == 77) return error.SkipZigTest;
+    try std.testing.expectEqual(0, linux.W.EXITSTATUS(ended));
+}
+
 test "a file that is saved is still of its group" {
     const io = std.testing.io;
     const linux = std.os.linux;

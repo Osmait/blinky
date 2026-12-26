@@ -221,6 +221,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   line. With `--vim`, only a `!` saves over what another program wrote; Escape that comes together with `O` or `[` is
   Escape; a paste ends Visual mode and what waited for a key; Shift+Tab goes back in a snippet; and the last line says where
   the cursor is after a proposal.
+- On a full disk, saving takes nothing away from a file that no other one can replace, as one with two names, in the example of
+  the terminal and in the window. It was cut first, and the end of the old text was in no place. The window does not say then
+  that somebody else wrote the file.
 - In Zig, the module `blinky_all` has all the headers together. With more than one of the other modules, the document of
   `blinky` was not the one that `blinky_vim` and `blinky_lsp` take.
 - The terminal example asks before it saves over what another program wrote in the file. It said only "Saved".

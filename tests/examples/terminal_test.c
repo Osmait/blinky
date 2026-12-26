@@ -6,8 +6,10 @@
 // A terminal of our own is only there with this name, which POSIX gives.
 // NOLINTNEXTLINE(bugprone-reserved-*,cert-dcl*,readability-identifier-naming)
 #define _XOPEN_SOURCE 700
+#include "small_disk.h"
 #include "test.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -19,6 +21,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <time.h>
@@ -415,6 +418,85 @@ static void vim_asks_if_somebody_else_wrote(void) {
     TEST_CHECK(file_has("ne\nne\none") && !file_has("else") && !file_has("more"));
 }
 
+#define DISK_KILOBYTES 64U
+#define PASTE_PIECES 25U // Of 4 KB: more than all of that disk.
+
+static void text_paste(void) {
+    static char piece[4001];
+    memset(piece, 'x', sizeof(piece) - 1U);
+    keys_give("\x1b[200~");
+    for (uint32_t index = 0; index < PASTE_PIECES; index += 1) {
+        TEST_CHECK(write(self.master, piece, sizeof(piece) - 1U) == (ssize_t)sizeof(piece) - 1);
+        (void)shown_read(20); // The program does not read if nobody reads it.
+    }
+    TEST_CHECK(write(self.master, "\x1b[201~", 6) == 6);
+}
+
+static bool file_is_whole(void) {
+    static char all[LINES * 4U + 2U];
+    FILE *file = fopen(path, "r");
+    TEST_CHECK(file != NULL);
+    const size_t count = fread(all, 1, sizeof(all), file);
+    TEST_CHECK(fclose(file) == 0);
+    for (size_t at = 0; at < count; at += 1) {
+        if (all[at] != "one\n"[at % 4U]) return false;
+    }
+    return count == (size_t)LINES * 4U;
+}
+
+// A new file cannot take the place of one with two names, so it is the only text that there is.
+static void full_disk_try(const char *folder) {
+    static char file[4096 + 16];
+    static char other[4096 + 16];
+    (void)snprintf(file, sizeof(file), "%s/one.txt", folder);
+    (void)snprintf(other, sizeof(other), "%s/two.txt", folder);
+    path = file;
+    for (uint32_t names = 1; names <= 2U; names += 1) {
+        terminal_open();
+        if (names == 2U) TEST_CHECK(link(file, other) == 0);
+        text_paste();
+        keys_give("\x13");
+        TEST_CHECK(shows("Cannot save: No space left on device"));
+        TEST_CHECK(file_is_whole());
+        // What the program tried is of nobody else.
+        keys_give("\x13");
+        TEST_CHECK(shows("Cannot save: No space left on device"));
+        TEST_CHECK(file_is_whole());
+        // And there is room again.
+        keys_give("\x1a\x13");
+        TEST_CHECK(shows("Saved"));
+        TEST_CHECK(file_is_whole());
+        int status = 0;
+        TEST_CHECK(write(self.master, "\x11", 1) == 1);
+        terminal_close(&status);
+        TEST_CHECK(WIFEXITED(status));
+    }
+}
+
+#define EXIT_NO_DISK 77
+
+static void a_full_disk_takes_nothing_away(void) {
+    static char folder[4096];
+    (void)snprintf(folder, sizeof(folder), "%s.disk", path);
+    TEST_CHECK(mkdir(folder, 0755) == 0 || errno == EEXIST);
+    (void)fflush(NULL);
+    const pid_t tried = fork();
+    TEST_CHECK(tried >= 0);
+    if (tried == 0) {
+        if (!small_disk_enter(folder, DISK_KILOBYTES)) _exit(EXIT_NO_DISK);
+        full_disk_try(folder);
+        _exit(0);
+    }
+    int status = 0;
+    TEST_CHECK(waitpid(tried, &status, 0) == tried);
+    TEST_CHECK(WIFEXITED(status));
+    if (WEXITSTATUS(status) == EXIT_NO_DISK) {
+        (void)printf("    not tried: nobody may mount a small disk here\n");
+        return;
+    }
+    TEST_CHECK(WEXITSTATUS(status) == 0);
+}
+
 // Escape and `O` come together over a slow network, and the letters after them come later.
 static void vim_takes_an_escape_that_comes_with_a_command(void) {
     has_vim = true;
@@ -540,6 +622,7 @@ int main(int count, char **arguments) {
         TEST_CASE(a_letter_of_several_bytes_does_not_wait),
         TEST_CASE(saving_asks_if_somebody_else_wrote),
         TEST_CASE(vim_asks_if_somebody_else_wrote),
+        TEST_CASE(a_full_disk_takes_nothing_away),
         TEST_CASE(vim_takes_an_escape_that_comes_with_a_command),
         TEST_CASE(vim_shows_its_mode),
         TEST_CASE(a_box_fits_in_any_width),

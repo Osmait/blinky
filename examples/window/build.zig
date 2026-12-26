@@ -7,7 +7,7 @@ pub fn build(b: *std.Build) void {
     const gpuzi = b.dependency("gpuzi", .{ .target = target, .optimize = optimize });
     const blinky = b.dependency("blinky", .{ .target = target, .optimize = optimize });
     // The module `blinky` has what is stable. The editor and the view are not yet. The process of a
-    // language server is the one of the example of the terminal, and its header has them all.
+    // language server and what saving asks of the disk are the ones of the example of the terminal.
     const header = b.addTranslateC(.{
         .root_source_file = b.path("src/blinky.h"),
         .target = target,
@@ -17,9 +17,9 @@ pub fn build(b: *std.Build) void {
     header.addIncludePath(blinky.path("examples"));
     const module = header.createModule();
     module.addIncludePath(blinky.path("include"));
-    module.addCSourceFile(.{
-        .file = blinky.path("examples/terminal_server.c"),
-        .flags = &.{ "-std=c11", "-D_GNU_SOURCE" },
+    for ([_][]const u8{ "examples/terminal_file.c", "examples/terminal_server.c" }) |path| module.addCSourceFile(.{
+        .file = blinky.path(path),
+        .flags = &.{ "-std=c11", "-D_GNU_SOURCE=1" },
     });
     module.linkLibrary(blinky.artifact("blinky"));
     module.linkLibrary(blinky.artifact("blinky_lsp"));

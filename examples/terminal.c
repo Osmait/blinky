@@ -40,6 +40,7 @@
 #include "blinky_grammars.h"
 #include "blinky_lsp.h"
 #include "blinky_vim.h"
+#include "terminal_file.h"
 #include "terminal_server.h"
 
 #include <errno.h>
@@ -2132,11 +2133,15 @@ static bool file_read(const char *path, bytes *into, file_stamp *stamp) {
     return count == 0;
 }
 
-static bool text_write(const app *self, int file, const blk_document_info *info) {
+// Writes the text as the file has it, and says how many bytes that is. Without a file it only
+// counts.
+static bool text_write(
+    const app *self, int file, const blk_document_info *info, uint64_t *size_bytes) {
     blk_save save = {.size = sizeof(save),
         .newline = info->newline,
         .flags = info->has_mark != 0 ? BLK_SAVE_MARK : 0U};
     static uint8_t buffer[65536];
+    *size_bytes = 0;
     for (;;) {
         uint64_t count = 0;
         if (blk_text_save(app_text(self), &save, buffer, sizeof(buffer), &count) != BLK_OK) {
@@ -2144,13 +2149,17 @@ static bool text_write(const app *self, int file, const blk_document_info *info)
             return false;
         }
         if (count == 0) return true;
-        if (!file_write(file, buffer, count)) return false;
+        if (file >= 0 && !file_write(file, buffer, count)) return false;
+        *size_bytes += count;
     }
 }
 
-// Writes all the text and closes the file. False with the `errno` of what went wrong first.
+// Writes all the text and closes the file. False with the `errno` of what went wrong first. Nothing
+// is written if there is no room for all of it: the file may be the only one that there is.
 static bool file_fill(const app *self, int file, const blk_document_info *info) {
-    bool is_good = text_write(self, file, info);
+    uint64_t size_bytes = 0;
+    bool is_good = text_write(self, -1, info, &size_bytes) && file_room_take(file, size_bytes) &&
+                   text_write(self, file, info, &size_bytes) && file_end_set(file, size_bytes);
     while (is_good && fsync(file) != 0) is_good = errno == EINTR;
     const int error = errno;
     if (close(file) != 0 && is_good) return false;
@@ -2161,7 +2170,7 @@ static bool file_fill(const app *self, int file, const blk_document_info *info) 
 // Writes over the file itself, which stays the one that it is. If the power goes in the middle, a
 // part of it is lost, so it is only for the ones that no other file can replace.
 static bool file_write_over(const app *self, const char *path, const blk_document_info *info) {
-    const int file = open(path, O_WRONLY | O_TRUNC);
+    const int file = open(path, O_WRONLY);
     return file >= 0 && file_fill(self, file, info);
 }
 

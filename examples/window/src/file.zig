@@ -35,26 +35,46 @@ fn owner_of(file: Io.File) ?Owner {
     return .{ .user = known.uid, .group = known.gid };
 }
 
-fn pour(io: Io, file: Io.File, text: ?*const c.blk_text, info: *const c.blk_document_info) !void {
+/// Writes the text as the file has it, and says how many bytes that is. Without a file it only counts.
+fn pour(io: Io, file: ?Io.File, text: ?*const c.blk_text, info: *const c.blk_document_info) !u64 {
     var save = std.mem.zeroes(c.blk_save);
     save.size = @sizeOf(c.blk_save);
     save.newline = info.newline;
     if (info.has_mark != 0) save.flags = c.BLK_SAVE_MARK;
     var part: [65_536]u8 = undefined;
+    var whole: u64 = 0;
     while (true) {
         var size: u64 = 0;
         if (c.blk_text_save(text, &save, &part, part.len, &size) != c.BLK_OK) return error.Refused;
-        if (size == 0) break;
-        try file.writeStreamingAll(io, part[0..size]);
+        if (size == 0) return whole;
+        if (file) |some| try some.writeStreamingAll(io, part[0..size]);
+        whole += size;
     }
+}
+
+/// All of the text goes to the file, over what it had. Nothing is written if there is no room for all
+/// of it: the file may be the only one that there is.
+fn fill(io: Io, file: Io.File, text: ?*const c.blk_text, info: *const c.blk_document_info) !void {
+    if (!c.file_room_take(file.handle, try pour(io, null, text, info))) return failure_of_disk();
+    const size = try pour(io, file, text, info);
+    if (!c.file_end_set(file.handle, size)) return failure_of_disk();
     try file.sync(io);
+}
+
+fn failure_of_disk() error{ NoSpaceLeft, DiskQuota, FileTooBig, InputOutput } {
+    return switch (std.c.errno(@as(c_int, -1))) {
+        .NOSPC => error.NoSpaceLeft,
+        .DQUOT => error.DiskQuota,
+        .FBIG => error.FileTooBig,
+        else => error.InputOutput,
+    };
 }
 
 /// Writes over the same file. If the power goes meanwhile, a part of it is lost.
 fn write_over(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c.blk_document_info) !void {
-    const file = try Dir.cwd().createFile(io, path, .{});
+    const file = try Dir.cwd().createFile(io, path, .{ .truncate = false });
     defer file.close(io);
-    try pour(io, file, text, info);
+    try fill(io, file, text, info);
 }
 
 /// Writes a text beside its file, and then puts it in its place: if something fails, the old file
@@ -70,17 +90,16 @@ pub fn write(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c.
     };
     var permissions: Io.File.Permissions = .default_file;
     var owner: ?Owner = null;
-    var is_old = false;
+    var old_file: ?Io.File = null;
+    defer if (old_file) |file| file.close(io);
     if (Dir.cwd().statFile(io, real, .{})) |old| {
         // To take the place of a file that nobody may write would be to write it.
         try Dir.cwd().access(io, real, .{ .write = true });
         if (old.nlink > 1) return write_over(io, real, text, info);
         permissions = old.permissions;
-        is_old = true;
         // Who may write a file and not read it writes over it.
-        const file = Dir.cwd().openFile(io, real, .{}) catch return write_over(io, real, text, info);
-        defer file.close(io);
-        owner = owner_of(file);
+        old_file = Dir.cwd().openFile(io, real, .{}) catch return write_over(io, real, text, info);
+        owner = owner_of(old_file.?);
     } else |failure| switch (failure) {
         error.FileNotFound => {},
         else => return failure,
@@ -88,7 +107,7 @@ pub fn write(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c.
     const options: Dir.CreateFileAtomicOptions = .{ .permissions = permissions, .replace = true };
     var made = Dir.cwd().createFileAtomic(io, real, options) catch |failure| switch (failure) {
         error.AccessDenied, error.PermissionDenied => {
-            return if (is_old) write_over(io, real, text, info) else failure;
+            return if (old_file != null) write_over(io, real, text, info) else failure;
         },
         else => return failure,
     };
@@ -100,11 +119,11 @@ pub fn write(io: Io, path: []const u8, text: ?*const c.blk_text, info: *const c.
     if (permissions != Io.File.Permissions.default_file) try made.file.setPermissions(io, permissions);
     // All of it is in the disk before the name: if the power goes, the name is of the old text or
     // of all the new one.
-    try pour(io, made.file, text, info);
+    try fill(io, made.file, text, info);
     made.replace(io) catch |failure| switch (failure) {
         // Another file is mounted over it, or the folder does not let its files go.
         error.FileBusy, error.AccessDenied, error.PermissionDenied => {
-            return if (is_old) write_over(io, real, text, info) else failure;
+            return if (old_file != null) write_over(io, real, text, info) else failure;
         },
         else => return failure,
     };

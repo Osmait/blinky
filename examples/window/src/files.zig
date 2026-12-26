@@ -261,7 +261,12 @@ pub const Files = struct {
             return error.NotUtf8;
         }
         info.has_mark = @intFromBool(one.has_mark);
-        try file.write(files.io, one.path, c.blk_document_text(one.model.document), &info);
+        file.write(files.io, one.path, c.blk_document_text(one.model.document), &info) catch |failure| {
+            // What this window did to the file, if it did something, is of nobody else.
+            const tried: Version = .{ .stamp = files.stamp_of(one.path) };
+            if (!std.meta.eql(tried, now)) one.stamp = tried.stamp;
+            return failure;
+        };
         one.saved_content = info.content;
         one.stamp = files.stamp_of(one.path);
         one.told = null;

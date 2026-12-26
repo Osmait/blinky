@@ -279,7 +279,8 @@ else()
   blinky_test(api_waiting_test tests/api/waiting_test.c tests/text/app.c)
   target_link_libraries(api_waiting_test PRIVATE blinky_grammars)
   # The terminal example, as an app that uses only the headers of `include/`.
-  add_executable(blinky_terminal examples/terminal.c examples/terminal_server.c)
+  add_executable(blinky_terminal examples/terminal.c examples/terminal_file.c
+    examples/terminal_server.c)
   target_link_libraries(blinky_terminal PRIVATE blinky_grammars blinky_lsp blinky_vim
     blinky_warnings)
   # `madvise` is not of POSIX, and `SIGWINCH` was not until 2024. macOS hides what is not.
@@ -305,7 +306,8 @@ else()
   target_link_libraries(api_many_cursors_test PRIVATE blinky_grammars)
   blinky_test_split(api_many_cursors_test 5)
   # And in a terminal of its own, for the size of the screen and for how it ends.
-  blinky_program(terminal_test tests/examples/terminal_test.c tests/test.c)
+  blinky_program(terminal_test tests/examples/terminal_test.c tests/examples/small_disk.c
+    tests/test.c)
   add_test(NAME example_terminal_screen COMMAND terminal_test $<TARGET_FILE:blinky_terminal>
     "${PROJECT_BINARY_DIR}/example_terminal_screen.txt" $<TARGET_FILE:pretend_server>)
   set_tests_properties(example_terminal_screen PROPERTIES TIMEOUT 120
