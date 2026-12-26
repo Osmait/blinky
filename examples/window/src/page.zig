@@ -266,7 +266,7 @@ pub const Page = struct {
                 } else if (std.mem.eql(u8, name, "format")) {
                     page.indent_in_vim(context, event.start, event.end);
                 },
-                c.BLK_VIM_REQUEST_COMMAND => is_failed = !page.command_of_vim(context, name, vim_zig.slice_of(event.text), event.flags & c.BLK_VIM_EVENT_BANG != 0),
+                c.BLK_VIM_REQUEST_COMMAND => is_failed = !page.command_of_vim(context, name, &event),
                 else => {},
             }
             if (!waits) continue;
@@ -295,17 +295,24 @@ pub const Page = struct {
     }
 
     /// False if it was not done, and then the line below says why.
-    fn command_of_vim(page: *Page, context: *Context, name: []const u8, text: []const u8, is_forced: bool) bool {
+    fn command_of_vim(page: *Page, context: *Context, name: []const u8, event: *const c.blk_vim_event) bool {
         const Known = enum { write, wall, update, quit, wq, xit, exit, qall, quitall, wqall, xall, edit, buffer, bnext, bprevious, bNext, bdelete };
         const files = page.data.files;
         const known = std.meta.stringToEnum(Known, name) orelse {
             page.say("There is no :{s} here", .{name});
             return false;
         };
-        const rest = std.mem.trim(u8, text, " ");
+        const is_forced = event.flags & c.BLK_VIM_EVENT_BANG != 0;
+        const rest = std.mem.trim(u8, vim_zig.slice_of(event.text), " ");
         const takes_name = known == .edit or known == .buffer;
         if (rest.len > 0 and !takes_name) {
             page.say(":{s} takes no name here", .{name});
+            return false;
+        }
+        const end = c.blk_text_end(c.blk_document_text(page.model_of().document)).byte;
+        const is_whole = event.start == 0 and event.end == end;
+        if (event.flags & c.BLK_VIM_EVENT_HAS_RANGE != 0 and !is_whole) {
+            page.say(":{s} is only for the whole file here", .{name});
             return false;
         }
         const is_changed = files.current().is_changed();

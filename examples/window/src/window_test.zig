@@ -1333,6 +1333,24 @@ test "Vim goes with the clipboard, the folds, the files and the find of the wind
     try std.testing.expectEqual(count, stage.files.list.items.len);
 }
 
+test "some lines are not written over the whole file" {
+    var own: Project = undefined;
+    try open_with_vim(&own, &.{.{ "one.txt", "one\ntwo\nthree\n" }});
+    defer own.close();
+    const stage = &own.stage;
+    try type_keys(stage, "x");
+    for ([_][]const u8{ ":2,3w", ":2w!", ":1,2wq", ":2,3x", ":3up" }) |line| {
+        try type_keys(stage, line);
+        try stage.press("enter");
+        try std.testing.expect(stage.files.current().is_changed());
+    }
+    try expect_file(own.folder.dir, "one.txt", "one\ntwo\nthree\n");
+    // All of them are the file.
+    try type_keys(stage, ":%w");
+    try stage.press("enter");
+    try expect_file(own.folder.dir, "one.txt", "ne\ntwo\nthree\n");
+}
+
 test "a macro that closes the last file again and again closes the window once" {
     var own: Project = undefined;
     try open_with_vim(&own, &.{.{ "one.txt", "one\n" }});

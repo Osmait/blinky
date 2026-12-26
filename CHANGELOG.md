@@ -210,6 +210,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In the terminal example the wheel with Shift, Alt or Ctrl moves the screen. It was a click, which could select the text up to
   the mouse, and the next letter took it away.
 - F1 to F5 write no letter in the terminal example in the text console of Linux, and F3 goes to the next match there.
+- In the terminal example with `--vim`, a command that it does not have says so and does nothing: `:qa!`, `:e!`, `:help` and
+  `:bn` saved the file and quit. `:wa`, `:up`, `:qa`, `:wqa` and `:xa` do what they say. A name after `:w`, or only some of
+  the lines, writes nothing: it went over the file that is open. In the window, `:2,3w` is refused too.
 - In Zig, the module `blinky_all` has all the headers together. With more than one of the other modules, the document of
   `blinky` was not the one that `blinky_vim` and `blinky_lsp` take.
 - The terminal example asks before it saves over what another program wrote in the file. It said only "Saved".

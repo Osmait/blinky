@@ -2330,22 +2330,73 @@ static bool piece_is(blk_piece piece, const char *text) {
     return piece.text_bytes == strlen(text) && memcmp(piece.text, text, strlen(text)) == 0;
 }
 
-// `:w`, `:q`, `:wq` and `:x`. False if it was not done, and the message says why.
-static bool vim_command(app *self, blk_piece name, bool is_forced) {
+// A command of `:` that the example has. Vim knows more names and gives them all to the app, also
+// the ones that nobody defined, as `:edit` or `:help`.
+typedef struct vim_line {
+    const char *name;
+    bool is_saving;
+    bool is_lazy; // It saves only if something changed.
+    bool is_quitting;
+} vim_line;
+
+static const vim_line vim_lines[] = {
+    {"write", .is_saving = true},
+    {"update", .is_saving = true, .is_lazy = true},
+    {"wall", .is_saving = true, .is_lazy = true},
+    {"quit", .is_quitting = true},
+    {"qall", .is_quitting = true},
+    {"quitall", .is_quitting = true},
+    {"wq", .is_saving = true, .is_quitting = true},
+    {"wqall", .is_saving = true, .is_lazy = true, .is_quitting = true},
+    {"xall", .is_saving = true, .is_lazy = true, .is_quitting = true},
+    {"xit", .is_saving = true, .is_lazy = true, .is_quitting = true},
+    {"exit", .is_saving = true, .is_lazy = true, .is_quitting = true},
+};
+
+// The command of an event, or NULL if it is not one that can be done, and the message says why.
+// What is not understood saves nothing: it would go over the file that is open.
+static const vim_line *vim_line_of(app *self, const blk_vim_event *event) {
+    const vim_line *found = NULL;
+    for (uint32_t index = 0; index < sizeof(vim_lines) / sizeof(vim_lines[0]); index += 1) {
+        if (piece_is(event->name, vim_lines[index].name)) found = &vim_lines[index];
+    }
+    const int name_bytes = (int)event->name.text_bytes;
+    const char *name = (const char *)event->name.text;
+    const bool is_whole = event->start == 0 && event->end == blk_text_end(app_text(self)).byte;
+    if (found == NULL) {
+        (void)snprintf(
+            self->message, sizeof(self->message), "There is no :%.*s here", name_bytes, name);
+    } else if (event->text.text_bytes > 0) {
+        (void)snprintf(
+            self->message, sizeof(self->message), ":%.*s takes no name here", name_bytes, name);
+    } else if ((event->flags & BLK_VIM_EVENT_HAS_RANGE) != 0 && !is_whole) {
+        (void)snprintf(self->message, sizeof(self->message),
+            ":%.*s is only for the whole file here", name_bytes, name);
+    } else {
+        return found;
+    }
+    return NULL;
+}
+
+// False if it was not done, and the message says why.
+static bool vim_command(app *self, const blk_vim_event *event) {
+    const bool is_forced = (event->flags & BLK_VIM_EVENT_BANG) != 0;
     const bool is_changed = content_now(self) != self->saved_content;
-    const bool is_quit = piece_is(name, "quit");
-    if (is_quit && is_changed && !is_forced) {
+    const vim_line *line = vim_line_of(self, event);
+    if (line == NULL) return false;
+    if (!line->is_saving && is_changed && !is_forced) {
         (void)snprintf(
             self->message, sizeof(self->message), "No write since last change (add ! to override)");
         return false;
     }
-    if (is_forced) {
-        (void)file_look(self);
-        self->save_asked = true;
+    if (line->is_saving && (is_changed || !line->is_lazy)) {
+        if (is_forced) {
+            (void)file_look(self);
+            self->save_asked = true;
+        }
+        if (!file_save(self)) return false;
     }
-    const bool is_saving = !is_quit && (is_changed || !piece_is(name, "xit"));
-    if (is_saving && !file_save(self)) return false;
-    if (!piece_is(name, "write")) self->is_quitting = true;
+    if (line->is_quitting) self->is_quitting = true;
     return true;
 }
 
@@ -2364,8 +2415,7 @@ static void vim_answer(app *self, const blk_vim_event *event) {
         bytes_put(&self->clipboard, event->text.text, event->text.text_bytes);
         self->vim_copied = event->text_kind;
     } else if (event->request == BLK_VIM_REQUEST_COMMAND) {
-        const bool is_forced = (event->flags & BLK_VIM_EVENT_BANG) != 0;
-        reply.is_failed = vim_command(self, event->name, is_forced) ? 0U : 1U;
+        reply.is_failed = vim_command(self, event) ? 0U : 1U;
     } else if (event->request == BLK_VIM_REQUEST_ACTION) {
         const vim_action *found = NULL;
         for (uint32_t index = 0; index < VIM_ACTIONS; index += 1) {

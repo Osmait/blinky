@@ -206,8 +206,14 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 #define BLK_VIM_REQUEST_CLIPBOARD_READ 1U // It waits for the text.
 // With what the register has when the request is taken. One waits for each clipboard: the last one.
 #define BLK_VIM_REQUEST_CLIPBOARD_WRITE 2U
-#define BLK_VIM_REQUEST_ACTION 3U  // `name` is of an action.
-#define BLK_VIM_REQUEST_COMMAND 4U // `name` is of a line of `:`, and `text` what comes after.
+#define BLK_VIM_REQUEST_ACTION 3U // `name` is of an action.
+// `name` is of a line of `:`, and `text` what comes after. The names of Vim that only an app can do
+// come too, whole and also if nobody defined them: `write`, `update`, `wall`, `quit`, `qall`,
+// `quitall`, `wq`, `wqall`, `xit`, `exit`, `xall`, `edit`, `enew`, `buffer`, `bnext`, `bprevious`,
+// `bNext`, `bdelete`, `only`, `split`, `vsplit`, `new`, `vnew`, `tabedit`, `tabnew`, `colorscheme`
+// and `help`. An app says which ones it does not have, and looks at `text` and at the range before
+// it writes a file: `:w copy.c` and `:2,3w` are not `:w`.
+#define BLK_VIM_REQUEST_COMMAND 4U
 // The document has no room for a command, an undo or a redo. It waits, and nothing of it is done
 // yet. The app calls `blk_document_reserve` with `missing_bytes`, or more, and answers: the same
 // command goes on, with its count and its register, also inside of a macro or of `:g`. There may be
