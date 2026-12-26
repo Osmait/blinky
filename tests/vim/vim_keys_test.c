@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef struct typed_case {
     const char *text;
@@ -55,6 +56,13 @@ static void a_change_of_an_area_is_done_again_over_one_as_large(void) {
         {"abc abc abc abc", "vld3.", "abc abc abc", 0},
         {"aa\nbb\ncc\ndd\nee", "<C-v>jIx<Esc>jj3.", "xaa\nxbb\nxcc\nxdd\nee", 8},
         {"aa\nbb\ncc\ndd\nee", "<C-v>jAx<Esc>jj3.", "axa\nbxb\ncxc\ndxd\nee", 8},
+        {"one two three", "viwA)<Esc>w.", "one) two) three", 8},
+        {"one two three", "viwIab<Esc>w.", "ababone two three", 1},
+        {"one two three", "viwI(<Esc>3.", "((one two three", 0},
+        {"one two\nabc def", "VAx<Esc>.", "xxone two\nabc def", 0},
+        {"one two\nabc def", "VIx<Esc>jw.", "xone two\nxabc def", 9},
+        {"one two\nabc def", "wviwA)<Esc>G$.", "one two)\nabc def)", 16},
+        {"one two\nabc def", "wv$A)<Esc>j0w.", "one tw)o\nabc de)f", 15},
         {"aa\nbb\ncc\ndd\nee", "<C-v>jcx<Esc>jj3.", "xa\nxb\nxc\nxd\nee", 6},
         {"abc abc abc abc", "vlcx<Esc>w3.", "xc xc abc abc", 3},
         {"aaa bbb ccc ddd", "yiwwviwgpw.", "aaa aaa bbb ddd", 11},
@@ -1581,6 +1589,39 @@ static void a_line_of_commands_keeps_the_place_where_it_was_typed(void) {
     TEST_CHECK(wrong == 0);
 }
 
+#define AREA_TEXT                                                                                  \
+    "\tone 1 two\n\t2 four five\n\tsix 3 seven\n\tab cd 4 ef\n\tgh 5 ij\n\tkl 6 mn op\n\tqr 7 st " \
+    "uv\n"
+
+/// `.` over an area as large does what the same command does there. So it is for each one that
+/// changes an area, whatever its kind.
+static void the_dot_is_as_the_command_over_an_area_as_large(void) {
+    static const char *const areas[] = {"v", "vll", "vj", "vjl", "v$", "V", "Vj", "<C-v>",
+        "<C-v>jl", "<C-v>j", "<C-v>ll", "<C-v>j$"};
+    static const char *const commands[] = {"d", "x", "X", "D", "cZ<Esc>", "sZ<Esc>", "CZ<Esc>",
+        "SZ<Esc>", "RZ<Esc>", "rz", "~", "U", "u", "g~", "g?", ">", "2>", "<lt>", "J", "gJ", "P",
+        "2P", "IZ<Esc>", "AZ<Esc>", "3IZ<Esc>", "3AZ<Esc>", "Iab<Esc>", "Aab<Esc>", "<C-a>",
+        "g<C-a>"};
+    for (uint32_t area = 0; area < sizeof(areas) / sizeof(areas[0]); area += 1) {
+        for (uint32_t one = 0; one < sizeof(commands) / sizeof(commands[0]); one += 1) {
+            char again[64] = "4G02l";
+            char typed[256];
+            test_text_add(again, sizeof(again), areas[area]);
+            test_text_add(again, sizeof(again), commands[one]);
+            vim_world world;
+            vim_world_open(&world, vim_piece(AREA_TEXT), 0, (vim_world_size){0});
+            TEST_CHECK(vim_world_keys(&world, "wylgg02l") == BLK_OK);
+            TEST_CHECK(vim_world_keys(&world, again + strlen("4G02l")) == BLK_OK);
+            TEST_CHECK(vim_world_keys(&world, "4G02l.") == BLK_OK);
+            (void)vim_world_text(&world, typed, sizeof(typed));
+            TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+            TEST_CHECK(vim_world_keys(&world, again) == BLK_OK);
+            vim_world_check(&world, typed, vim_world_state(&world).cursor);
+            vim_world_close(&world);
+        }
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1624,6 +1665,7 @@ int main(void) {
         TEST_CASE(a_substitution_again_leaves_the_last_search),
         TEST_CASE(a_motion_that_fails_measures_the_column_again),
         TEST_CASE(a_number_with_a_zero_before_is_decimal), TEST_CASE(a_condition_goes_by_lines),
-        TEST_CASE(a_line_of_commands_keeps_the_place_where_it_was_typed)};
+        TEST_CASE(a_line_of_commands_keeps_the_place_where_it_was_typed),
+        TEST_CASE(the_dot_is_as_the_command_over_an_area_as_large)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

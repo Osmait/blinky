@@ -185,6 +185,9 @@ starts to pass.
 What nobody has recorded, and is not as Vim either:
 
 - `:g` and `:normal` go 32 deep, one inside of another, and then it is E192. There is no recursion.
+- `.` after `I` and `A` over letters or lines takes an area as large, as after any other command of an area: `viwA)<Esc>w.`
+  puts the `)` after three letters. Vim 9.2 does an `i` or an `a` where the cursor is. Neovim 0.13 types the keys of the
+  selection again, so after `viw` it takes a word of any size.
 - Some options are only kept, and `:set` warns that they do nothing here: `'textwidth'`, `'undolevels'`, `'selection'` with
   `exclusive`, and `unsigned` and `blank` in `'nrformats'`. No line is broken while it is typed, `u` goes as far as the
   document has, and the last letter of an area is always inside.

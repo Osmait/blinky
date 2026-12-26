@@ -441,7 +441,8 @@ static bool visual_insert_plain(bk_vim_window *window, bool is_append) {
     bk_vim_place end = bk_vim_place_of(window, window->cursor);
     const bool to_end = window->want == BK_VIM_COLUMN_MAX && !window->wants_again;
     const uint32_t count = bk_vim_count(window);
-    (void)visual_size(window);
+    bk_vim_repeat size = visual_size(window);
+    size.times = bk_vim_count_typed(window);
     start.column = 0;
     if (!bk_vim_place_is_before(start, end)) {
         const bk_vim_place other = start;
@@ -469,8 +470,9 @@ static bool visual_insert_plain(bk_vim_window *window, bool is_append) {
     window->cursor = cursor;
     bk_vim_change_begin(window);
     bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, count, false);
+    bk_vim_command_changed(window, &size); // With `.` it is an area as large as this one.
     BK_ASSERT(window->mode == BK_VIM_INSERT);
-    return bk_vim_changed(window, true);
+    return true;
 }
 
 static bool visual_insert(bk_vim_window *window, bool is_append) {
