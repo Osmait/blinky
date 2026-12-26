@@ -63,6 +63,20 @@ static void text_is(const formatting_world *self, const char *expected) {
     TEST_CHECK(memcmp(text, expected, strlen(expected)) == 0);
 }
 
+static uint32_t text_read(const formatting_world *self, char *text, uint32_t bytes_max) {
+    uint64_t size = 0;
+    const blk_text *shown = blk_document_text(self->world.document);
+    TEST_CHECK(blk_text_read(shown, 0, (uint8_t *)text, bytes_max, &size) == BLK_OK);
+    TEST_CHECK(size < bytes_max);
+    text[size] = 0;
+    return (uint32_t)size;
+}
+
+static uint32_t below(test_random *random, uint32_t limit) {
+    TEST_CHECK(limit > 0);
+    return test_random_next(random) % limit;
+}
+
 static uint64_t cursor_of(const formatting_world *self) {
     blk_selection one;
     TEST_CHECK(blk_editor_selections(self->world.editor, &one, 1) == 1);
@@ -166,6 +180,82 @@ static void after_a_paste_of_several(void) {
     formatting_close(&self);
 }
 
+// The range that changes together with the one of the paste moves it, if it goes before.
+static void after_a_paste_that_others_copy(void) {
+    static const struct {
+        const char *text;
+        const char *pasted;
+        const char *after;
+        blk_range ranges[2];
+        blk_selection at;
+    } cases[] = {
+        {"foo foo", "x", "x x", {{0, 3}, {4, 7}}, {4, 7}},
+        {"foo foo", "x", "x x", {{0, 3}, {4, 7}}, {7, 4}},
+        {"foo foo", "bar", "foobar foobar", {{0, 3}, {4, 7}}, {7, 7}},
+        {"foo foo", "\xC3\xA9t\xC3\xA9", "f\xC3\xA9t\xC3\xA9 f\xC3\xA9t\xC3\xA9", {{0, 3}, {4, 7}},
+            {5, 7}},
+        {"foo foo", "bar", "foobar foobar", {{0, 3}, {4, 7}}, {3, 3}},
+        {"foo\nfoo", "bar", "foobar\nfoobar", {{0, 3}, {4, 7}}, {7, 7}},
+        {"a\nb foo", "x", "x x", {{0, 3}, {4, 7}}, {4, 7}},
+        {"a a a", "\xC3\xA9", "a\xC3\xA9 a a\xC3\xA9", {{0, 1}, {4, 5}}, {5, 5}},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        static formatting_world self;
+        formatting_open(&self, cases[index].text, 0);
+        TEST_CHECK(blk_editor_select(self.world.editor, &cases[index].at, 1, NULL) == BLK_OK);
+        TEST_CHECK(
+            blk_editor_link(self.world.editor, cases[index].ranges, 2, NULL, NULL) == BLK_OK);
+        run(&self, BLK_DO_PASTE, BLK_HOW_KEYBOARD, cases[index].pasted);
+        text_is(&self, cases[index].after);
+        const blk_formatting_state state = state_of(&self);
+        TEST_CHECK(state.cause == BLK_FORMATTING_PASTED);
+        TEST_CHECK(state.end == cursor_of(&self));
+        TEST_CHECK(state.end - state.start == strlen(cases[index].pasted));
+        char now[64];
+        (void)text_read(&self, now, sizeof(now));
+        TEST_CHECK(
+            memcmp(&now[state.start], cases[index].pasted, strlen(cases[index].pasted)) == 0);
+        formatting_close(&self);
+    }
+}
+
+// Any texts in the ranges, and a paste in any of them: what is formatted is what was pasted.
+static void what_was_pasted_is_formatted(void) {
+    static formatting_world self;
+    static const char *const words[] = {"", "ab", "\xC3\xA9", "a\nb", "one", "\n"};
+    static const char *const between[] = {" ", "\n", " \xC3\xA9 ", "\n\n "};
+    static const char *const texts[] = {"x", "zeta", "\xC3\xA9\xC3\xA9"};
+    uint32_t linked = 0;
+    for (uint64_t seed = 1; seed <= 400; seed += 1) {
+        test_random random = {.state = seed};
+        char text[64] = {0};
+        blk_range ranges[3];
+        for (uint32_t index = 0; index < 3; index += 1) {
+            test_text_add(text, sizeof(text), between[below(&random, 4)]);
+            ranges[index].start = strlen(text);
+            test_text_add(text, sizeof(text), words[below(&random, 6)]);
+            ranges[index].end = strlen(text);
+        }
+        const blk_range own = ranges[below(&random, 3)];
+        const blk_selection all = {.anchor = own.start, .cursor = own.end};
+        const char *pasted = texts[below(&random, 3)];
+        formatting_open(&self, text, 0);
+        TEST_CHECK(blk_editor_select(self.world.editor, &all, 1, NULL) == BLK_OK);
+        TEST_CHECK(blk_editor_link(self.world.editor, ranges, 3, NULL, NULL) == BLK_OK);
+        run(&self, BLK_DO_PASTE, BLK_HOW_KEYBOARD, pasted);
+        linked += blk_editor_linked(self.world.editor, NULL, 0) == 3;
+        const blk_formatting_state state = state_of(&self);
+        char now[64];
+        (void)text_read(&self, now, sizeof(now));
+        TEST_CHECK(state.cause == BLK_FORMATTING_PASTED);
+        TEST_CHECK(state.end - state.start == strlen(pasted));
+        TEST_CHECK(memcmp(&now[state.start], pasted, strlen(pasted)) == 0);
+        TEST_CHECK(state.end == cursor_of(&self));
+        formatting_close(&self);
+    }
+    TEST_CHECK(linked > 300);
+}
+
 static void what_is_refused(void) {
     static formatting_world self;
     formatting_open(&self, "a", 0);
@@ -259,20 +349,6 @@ static void an_answer_over_what_changed(void) {
     formatting_close(&self);
 }
 
-static uint32_t text_read(const formatting_world *self, char *text, uint32_t bytes_max) {
-    uint64_t size = 0;
-    const blk_text *shown = blk_document_text(self->world.document);
-    TEST_CHECK(blk_text_read(shown, 0, (uint8_t *)text, bytes_max, &size) == BLK_OK);
-    TEST_CHECK(size < bytes_max);
-    text[size] = 0;
-    return (uint32_t)size;
-}
-
-static uint32_t below(test_random *random, uint32_t limit) {
-    TEST_CHECK(limit > 0);
-    return test_random_next(random) % limit;
-}
-
 static uint32_t capitals_of(const char *text) {
     uint32_t count = 0;
     for (uint32_t at = 0; text[at] != 0; at += 1) count += text[at] >= 'A' && text[at] <= 'Z';
@@ -355,6 +431,8 @@ int main(void) {
         TEST_CASE(after_a_paste),
         TEST_CASE(after_a_paste_of_a_line),
         TEST_CASE(after_a_paste_of_several),
+        TEST_CASE(after_a_paste_that_others_copy),
+        TEST_CASE(what_was_pasted_is_formatted),
         TEST_CASE(what_is_refused),
         TEST_CASE(what_does_not_fit_is_given_again),
         TEST_CASE(a_change_that_starts_at_the_letter),

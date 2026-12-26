@@ -1007,6 +1007,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Fixed**: a letter that the keyboard typed and that did not go in, because the editor is read-only or there was no room, no
   longer asks for proposals, arguments or a formatter, nor takes the place of what was asked by hand. Of a text that went in
   in part, only the part counts. A paste that waited for its colours and was cancelled asks for no formatter either.
+- **Fixed**: with ranges that change together (`blk_editor_link`), the request to format what was pasted in one of them had
+  the place of before the others changed: an empty one, or one too long.
 
 ## 0.8: language servers
 

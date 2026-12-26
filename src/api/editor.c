@@ -941,6 +941,18 @@ static event_told event_after(
     return told;
 }
 
+// Where a paste started, once the ranges that change together got their text: they only copy what
+// is in one line, the one of the cursor.
+static bk_spot paste_start_after(bk_spot start, const bk_done *done) {
+    BK_ASSERT(done->result == BK_OK);
+    const int64_t line = (int64_t)start.line.at + done->lines_linked;
+    const int64_t column = (int64_t)start.column + done->columns_linked;
+    BK_ASSERT(line <= UINT32_MAX);
+    BK_ASSERT(column <= UINT32_MAX);
+    return (bk_spot){
+        .line = {line < 0 ? 0U : (uint32_t)line}, .column = column < 0 ? 0U : (uint32_t)column};
+}
+
 // Tells the objects that look at the editor what a command did. One that stays open tells it at
 // its end.
 static void editor_tell(api_editor *self, event_told told, const bk_done *done) {
@@ -954,7 +966,7 @@ static void editor_tell(api_editor *self, event_told told, const bk_done *done) 
         self->is_event_kept = true;
         return;
     }
-    const event_told kept = self->is_event_kept ? self->event : told;
+    event_told kept = self->is_event_kept ? self->event : told;
     self->is_event_kept = false;
     // It has to be asked again, and nothing happened yet.
     const bool is_waiting = done->result == BK_NEEDS_TOKENS || done->result == BK_NEEDS_WIDTHS;
@@ -968,6 +980,7 @@ static void editor_tell(api_editor *self, event_told told, const bk_done *done) 
     }
     if (self->formatting == NULL) return;
     const bool is_paste = kept.is_paste && done->result == BK_OK;
+    if (is_paste) kept.paste_start = paste_start_after(kept.paste_start, done);
     bk_api_formatting_did(self->formatting, kept.typed_last, is_paste, kept.paste_start);
 }
 

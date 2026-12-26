@@ -529,6 +529,10 @@ typedef struct bk_done {
     // BK_DO_SEQUENCE_CONTINUE and BK_DO_SEQUENCE_CANCEL go on. With BK_BUSY, the sequence was
     // already open.
     bool is_open;
+    // How far the other ranges that change together took the cursor, and with it what the command
+    // wrote in its line: they got their text after it.
+    int64_t lines_linked;
+    int64_t columns_linked;
     bool is_showing_find_options; // `highlightFindOptions`: the find widget shows its options.
     bk_reveal reveal;             // What the view leaves on the screen.
 } bk_done;

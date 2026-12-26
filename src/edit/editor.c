@@ -1435,6 +1435,9 @@ static void editor_links(bk_editor *editor, bk_done *done) {
     bk_editor_settle(editor);
     bk_occurrences_check(editor);
     bk_snippets_check(editor);
+    const bk_spot after = editor->cursors.cursors[0].place;
+    done->lines_linked = (int64_t)after.line.at - before.line.at;
+    done->columns_linked = (int64_t)after.column - before.column;
     // Some letters went in, and the next one waits. It asks about the text as it is now.
     if (done->result != BK_NEEDS_TOKENS) return;
     done->need = editor_need_moved(editor, done->need, before);
