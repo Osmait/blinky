@@ -185,7 +185,8 @@ room above:
 - **The session** (`MultiCursorSession`): the text it searches, its two options, and the match it found first. It ends
   when the selections change by anything but itself, when the editor loses the focus, when it gains it and the
   setting `selectedTextMatchMode` is not `findOptions`, when that setting changes, and when find changes its case or
-  whole words and the session uses those options. To know whether the selections changed, the editor keeps the ones
+  whole words and the session uses those options. Here it ends too when find has the focus and another text, or loses the
+  one that the session took from it: Monaco goes on with the text of before. To know whether the selections changed, the editor keeps the ones
   that the session set last and compares them after each call.
 
 The text of a session or of find has at most `find_bytes_max` bytes; a longer one answers `BLK_LIMIT_REACHED`, and

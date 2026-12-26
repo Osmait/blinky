@@ -137,6 +137,47 @@ static void the_regex_of_find_is_unsupported(void) {
     world_close(&self);
 }
 
+static void find_text(world *self, const char *text) {
+    const bk_find_change change = {.fields = BK_FIND_TEXT | BK_FIND_REVEALED,
+        .text = {.text = (const uint8_t *)text, .size = (uint32_t)strlen(text)},
+        .is_revealed = true};
+    TEST_CHECK(bk_editor_find(&self->editor, &change) == BK_OK);
+}
+
+static void primary_is(const world *self, uint32_t start, uint32_t end) {
+    const bk_selection primary = bk_cursor_selection(&self->editor.cursors.cursors[0]);
+    TEST_CHECK(primary.anchor.column == start && primary.place.column == end);
+}
+
+// What is written in find while it has the focus is what the next command searches (#470).
+static void another_text_of_find_is_another_session(void) {
+    world self;
+    world_open(&self, "cat dog cat dog", FIND_MAX);
+    bk_editor_text_focus(&self.editor, false);
+    find_text(&self, "cat");
+    TEST_CHECK(world_do(&self, BK_DO_MOVE_NEXT_MATCH).result == BK_OK);
+    primary_is(&self, 0, 3);
+    find_text(&self, "cat");
+    TEST_CHECK(self.editor.occurrences.is_open);
+    find_text(&self, "dog");
+    TEST_CHECK(world_do(&self, BK_DO_MOVE_NEXT_MATCH).result == BK_OK);
+    primary_is(&self, 4, 7);
+    find_text(&self, "cat");
+    TEST_CHECK(world_do(&self, BK_DO_SELECT_MATCHES).result == BK_OK);
+    TEST_CHECK(self.editor.cursors.count == 2);
+    primary_is(&self, 0, 3);
+    // Without a text, it is the selection again.
+    find_text(&self, "");
+    TEST_CHECK(!self.editor.occurrences.is_open);
+    // One that started from the selection goes on while find has not the focus.
+    world_select(&self, (bk_selection){.anchor = {{0}, 4}, .place = {{0}, 7}});
+    bk_editor_text_focus(&self.editor, true);
+    TEST_CHECK(world_do(&self, BK_DO_ADD_NEXT_MATCH).result == BK_OK);
+    find_text(&self, "cat");
+    TEST_CHECK(self.editor.occurrences.is_open);
+    world_close(&self);
+}
+
 // A session from a caret overrides find while it lasts; an edit that moves the cursors ends it.
 static void an_edit_ends_the_session(void) {
     world self;
@@ -173,6 +214,72 @@ static void a_word_is_a_usual_selection_after(void) {
 }
 
 // The model -----------------------------------------------------------------------------------
+
+static const char *const find_words[] = {"cat", "dog", "owl", "", "c.t", "d.*"};
+
+static bool selects_word(const world *self, const char *text, uint32_t index, const char *word) {
+    const bk_selection selection = bk_cursor_selection(&self->editor.cursors.cursors[index]);
+    const uint32_t size = selection.place.column - selection.anchor.column;
+    return size == strlen(word) && memcmp(&text[selection.anchor.column], word, size) == 0;
+}
+
+// What a command has to leave selected when find has the focus and a text, whatever was before.
+static void model_command(world *self, const char *text, test_random *random) {
+    static const bk_do_kind kinds[] = {BK_DO_MOVE_NEXT_MATCH, BK_DO_MOVE_PREVIOUS_MATCH,
+        BK_DO_SELECT_MATCHES, BK_DO_ADD_NEXT_MATCH, BK_DO_ADD_PREVIOUS_MATCH};
+    const uint32_t count = self->editor.cursors.count;
+    // With several ones that are not the same, the next one is each word at them.
+    const bk_do_kind kind = kinds[test_random_next(random) % (count == 1 ? 5U : 3U)];
+    const bk_find *find = &self->editor.find;
+    char word[FIND_MAX + 1U] = {0};
+    memcpy(word, find->text, find->text_bytes);
+    const bool is_find = find->is_revealed && find->text_bytes > 0;
+    const bool is_regex = find->is_regex;
+    const bk_selection before = bk_cursor_selection(&self->editor.cursors.cursors[0]);
+    const bk_done done = world_do(self, kind);
+    if (!is_find) return;
+    const bool is_pattern = is_regex && strpbrk(word, ".*") != NULL;
+    if (is_pattern || (is_regex && kind == BK_DO_SELECT_MATCHES)) {
+        const bk_selection now = bk_cursor_selection(&self->editor.cursors.cursors[0]);
+        TEST_CHECK(done.result == BK_UNSUPPORTED);
+        TEST_CHECK(self->editor.cursors.count == count);
+        TEST_CHECK(bk_spot_is_same(now.anchor, before.anchor));
+        TEST_CHECK(bk_spot_is_same(now.place, before.place));
+        return;
+    }
+    TEST_CHECK(done.result == BK_OK);
+    uint32_t matches = 0;
+    for (const char *at = strstr(text, word); at != NULL; at = strstr(at + 1, word)) matches += 1;
+    if (matches == 0) return;
+    const uint32_t last = self->editor.cursors.count - 1U;
+    TEST_CHECK(selects_word(self, text, last, word));
+    if (kind == BK_DO_SELECT_MATCHES) TEST_CHECK(last + 1U == matches);
+}
+
+// Find changes in any way between the commands, and none of them searches what it had (#470).
+static void what_find_has_is_what_is_searched(void) {
+    test_random random = {.state = 470};
+    for (uint32_t round = 0; round < ROUNDS; round += 1) {
+        char text[64] = {0};
+        for (uint32_t index = 0; index < 8; index += 1) {
+            if (index > 0) test_text_add(text, sizeof(text), " ");
+            test_text_add(text, sizeof(text), find_words[test_random_next(&random) % 3U]);
+        }
+        world self;
+        world_open(&self, text, FIND_MAX);
+        bk_editor_text_focus(&self.editor, false);
+        for (uint32_t step = 0; step < 12; step += 1) {
+            const char *word = find_words[test_random_next(&random) % 6U];
+            const bk_find_change change = {.fields = test_random_next(&random) % 8U,
+                .text = {.text = (const uint8_t *)word, .size = (uint32_t)strlen(word)},
+                .is_revealed = test_random_next(&random) % 4U != 0,
+                .is_regex = test_random_next(&random) % 4U == 0};
+            TEST_CHECK(bk_editor_find(&self.editor, &change) == BK_OK);
+            model_command(&self, text, &random);
+        }
+        world_close(&self);
+    }
+}
 
 static uint32_t model_line_end(const char *text, uint32_t at) {
     while (text[at] != '\0' && text[at] != '\n') at += 1;
@@ -263,8 +370,10 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(long_texts_are_a_limit),
         TEST_CASE(the_regex_of_find_is_unsupported),
+        TEST_CASE(another_text_of_find_is_another_session),
         TEST_CASE(an_edit_ends_the_session),
         TEST_CASE(a_word_is_a_usual_selection_after),
+        TEST_CASE(what_find_has_is_what_is_searched),
         TEST_CASE(add_next_is_the_model),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

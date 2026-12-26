@@ -65,8 +65,9 @@ typedef struct bk_occurrences {
     uint32_t bytes_max;
     bk_selection first; // `currentMatch`: the word at the caret, which the next command takes.
     bool is_open;
-    bool is_apart;  // `isDisconnectedFromFindController`: it started at a caret.
-    bool uses_find; // `usesFindOptions`.
+    bool is_apart;   // `isDisconnectedFromFindController`: it started at a caret.
+    bool uses_find;  // `usesFindOptions`.
+    bool is_of_find; // Its text is the one of find, which had the focus.
     bool is_whole_word;
     bool is_matching_case;
     bool has_first;

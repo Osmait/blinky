@@ -79,6 +79,44 @@ static void find_text_set(bk_find *find, const uint8_t *text, uint32_t bytes) {
     find->text_bytes = bytes;
 }
 
+// `isFindWidgetSearch`: find has what is searched for.
+static bool occurrences_is_find(const bk_editor *editor) {
+    BK_ASSERT(editor->find.text_bytes <= editor->occurrences.bytes_max);
+    BK_ASSERT(editor->find.text != NULL || editor->find.text_bytes == 0);
+    return !editor->has_text_focus && editor->find.is_revealed && editor->find.text_bytes > 0;
+}
+
+// Whether find has a regular expression that is not the same as its text. Its box searches them,
+// and here the text would be found and not what the person asked for.
+static bool occurrences_is_find_pattern(const bk_editor *editor) {
+    static const char special[] = {
+        '\\', '^', '$', '.', '*', '+', '?', '(', ')', '[', ']', '{', '}', '|'};
+    const bk_find *find = &editor->find;
+    if (!occurrences_is_find(editor) || !bk_find_is_regex(find)) return false;
+    BK_ASSERT(find->text != NULL);
+    BK_ASSERT(find->text_bytes > 0);
+    for (uint32_t at = 0; at < find->text_bytes; at += 1) {
+        for (uint32_t index = 0; index < sizeof(special); index += 1) {
+            if (find->text[at] == (uint8_t)special[index]) return true;
+        }
+    }
+    return false;
+}
+
+// Whether find, as it is now, searches something else than the session. Monaco goes on with what
+// find had before. A session of a selection goes on while find has not the focus.
+static bool occurrences_are_old(const bk_editor *editor) {
+    const bk_occurrences *self = &editor->occurrences;
+    const bk_find *find = &editor->find;
+    BK_ASSERT(self->is_open);
+    BK_ASSERT(find->text != NULL || find->text_bytes == 0);
+    const bool is_find = occurrences_is_find(editor);
+    if (!is_find) return self->is_of_find;
+    if (self->is_of_find && occurrences_is_find_pattern(editor)) return true;
+    return self->text_bytes != find->text_bytes ||
+           !bk_memory_is_equal(self->text, find->text, self->text_bytes);
+}
+
 bk_result bk_editor_find(bk_editor *editor, const bk_find_change *change) {
     BK_ASSERT(change->fields <= BK_FIND_ALL);
     BK_ASSERT(change->text.text != NULL || change->text.size == 0);
@@ -103,6 +141,7 @@ bk_result bk_editor_find(bk_editor *editor, const bk_find_change *change) {
     if (editor->occurrences.is_open && editor->occurrences.uses_find && has_changed) {
         bk_occurrences_end(editor);
     }
+    if (editor->occurrences.is_open && occurrences_are_old(editor)) bk_occurrences_end(editor);
     return BK_OK;
 }
 
@@ -388,13 +427,6 @@ static bool occurrences_previous(const occurrences_text *text, const occurrences
 // Starting
 // -----------------------------------------------------------------------------------------
 
-// `isFindWidgetSearch`: find has what is searched for.
-static bool occurrences_is_find(const bk_editor *editor) {
-    BK_ASSERT(editor->find.text_bytes <= editor->occurrences.bytes_max);
-    BK_ASSERT(editor->find.text != NULL || editor->find.text_bytes == 0);
-    return !editor->has_text_focus && editor->find.is_revealed && editor->find.text_bytes > 0;
-}
-
 // `getSelectionSearchOptions`, its case.
 static bool occurrences_is_matching_case(const bk_editor *editor) {
     BK_ASSERT(editor->settings.match_mode <= BK_MATCH_ANY_CASE);
@@ -426,6 +458,7 @@ static bk_result occurrences_start_selection(const occurrences_text *text) {
     const bk_selection primary = bk_cursor_selection(&editor->cursors.cursors[0]);
     const bool is_empty = bk_spot_is_same(primary.anchor, primary.place);
     self->is_apart = editor->cursors.count == 1 && is_empty;
+    self->is_of_find = false;
     self->uses_find = self->is_apart || editor->settings.match_mode == BK_MATCH_FIND;
     self->is_whole_word = self->is_apart || (editor->settings.match_mode == BK_MATCH_FIND &&
                                                 bk_find_is_whole_word(&editor->find));
@@ -453,6 +486,7 @@ static bk_result occurrences_make(const occurrences_text *text) {
         bk_memory_copy(self->text, editor->find.text, editor->find.text_bytes);
         self->text_bytes = editor->find.text_bytes;
         self->is_apart = false;
+        self->is_of_find = true;
         self->uses_find = true;
         self->is_whole_word = bk_find_is_whole_word(&editor->find);
         self->is_matching_case = bk_find_is_matching_case(&editor->find);
@@ -640,23 +674,6 @@ static bool occurrences_is_find_regex(const bk_editor *editor) {
                               !editor->has_text_focus;
     return may_use_find && editor->find.is_revealed && editor->find.text_bytes > 0 &&
            bk_find_is_regex(&editor->find);
-}
-
-// Whether find has a regular expression that is not the same as its text. Its box searches them,
-// and here the text would be found and not what the person asked for.
-static bool occurrences_is_find_pattern(const bk_editor *editor) {
-    static const char special[] = {
-        '\\', '^', '$', '.', '*', '+', '?', '(', ')', '[', ']', '{', '}', '|'};
-    const bk_find *find = &editor->find;
-    if (!occurrences_is_find(editor) || !bk_find_is_regex(find)) return false;
-    BK_ASSERT(find->text != NULL);
-    BK_ASSERT(find->text_bytes > 0);
-    for (uint32_t at = 0; at < find->text_bytes; at += 1) {
-        for (uint32_t index = 0; index < sizeof(special); index += 1) {
-            if (find->text[at] == (uint8_t)special[index]) return true;
-        }
-    }
-    return false;
 }
 
 static bk_done occurrences_run(const occurrences_text *text, bk_do_kind kind) {
