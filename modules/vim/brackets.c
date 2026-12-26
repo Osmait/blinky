@@ -320,9 +320,10 @@ static bool brackets_match_condition(const bk_vim_window *window, bk_vim_place *
     return true;
 }
 
-bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place) {
+bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place, bool *is_condition) {
     const bk_vim_text line = bk_vim_line(window, place->row);
     const uint32_t at = place->column;
+    *is_condition = false;
     if (line.is_cut) return false;
     BK_ASSERT(at <= line.size);
     if (at < line.size) {
@@ -339,7 +340,9 @@ bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place) {
         }
     }
     const uint32_t blanks = bk_vim_blanks(line);
-    if (blanks < line.size && line.bytes[blanks] == '#' && at <= blanks) {
+    const bool is_hash = blanks < line.size && line.bytes[blanks] == '#';
+    if (is_hash && at <= blanks) {
+        *is_condition = true;
         return brackets_match_condition(window, place);
     }
     for (uint32_t next = at; next < line.size; next = bk_vim_step_after(line, next)) {
@@ -354,7 +357,8 @@ bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place) {
         return brackets_find(window, place, &scan);
     }
     BK_ASSERT(place->column == at);
-    return false;
+    *is_condition = is_hash; // After the sign, only if no bracket is in what is left of the line.
+    return is_hash && brackets_match_condition(window, place);
 }
 
 /// The `{` that is open around a place, or the `}` that closes it.

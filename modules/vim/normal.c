@@ -414,10 +414,12 @@ bool bk_vim_scroll_key(bk_vim_window *window, uint32_t key, bool *is_done) {
         break;
     case BK_VIM_CTRL('f'):
     case BK_VIM_KEY_PAGE_DOWN:
+    case (uint32_t)BK_VIM_KEY_DOWN | BK_VIM_SHIFT:
         *is_done = bk_vim_screen_page(window, count, true, false);
         break;
     case BK_VIM_CTRL('b'):
     case BK_VIM_KEY_PAGE_UP:
+    case (uint32_t)BK_VIM_KEY_UP | BK_VIM_SHIFT:
         *is_done = bk_vim_screen_page(window, count, false, false);
         break;
     default:

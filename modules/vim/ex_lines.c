@@ -116,6 +116,9 @@ static bool ex_lines_take(bk_vim_window *window, const bk_vim_ex_command *comman
         window->cursor = cursor;
         return is_done;
     }
+    // A line that goes away is no place to go back to.
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    if (row < range.first || row > range.last) bk_vim_jump_add(window, window->cursor);
     if (!bk_vim_operate(window, BK_VIM_OP_DELETE, &region, reg, 1)) return false;
     const uint32_t most = ex_lines_last(window);
     bk_vim_ex_go(window, range.first < most ? range.first : most);
@@ -342,6 +345,7 @@ static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *comma
     uint32_t row = range.last;
     while (row > range.first && !ex_lines_moves(window, row, is_left)) row -= 1;
     const bool moves = ex_lines_moves(window, row, is_left);
+    bk_vim_jump_add(window, window->cursor);
     if (!bk_vim_shift(window, range.first, range.last, is_left, more + 1U)) return false;
     const bk_vim_place end = {.row = range.last, .column = bk_vim_line_size(window, range.last)};
     bk_vim_change_marks(
@@ -378,8 +382,12 @@ static bool ex_lines_show(bk_vim_window *window, const bk_vim_ex_command *comman
         bk_vim_build_add(&build, bk_vim_line_head(window, row));
     }
     bk_vim_ex_say(window, bk_vim_build_text(&build));
+    const uint32_t before = window->cursor;
+    const uint32_t mark = bk_vim_mark_place(window, &window->jump_mark);
+    bk_vim_jump_add(window, before);
     window->cursor = bk_vim_line_start(window, range->last) +
                      bk_vim_line_column(window, range->last, want);
+    bk_vim_jump_check(window, before, mark);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }

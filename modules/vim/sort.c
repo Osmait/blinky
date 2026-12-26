@@ -50,6 +50,7 @@ typedef struct sort_work {
 static bool sort_read(bk_vim_window *window, const bk_vim_ex_command *command, sort_how *how) {
     const bk_vim_text text = command->argument;
     uint32_t at = 0;
+    uint32_t numbers = 0;
     BK_ASSERT(command->id == BK_VIM_EX_SORT);
     *how = (sort_how){.is_reverse = command->has_bang};
     while (at < text.size) {
@@ -65,9 +66,11 @@ static bool sort_read(bk_vim_window *window, const bk_vim_ex_command *command, s
         if (flag == 'r') how->by_match = true;
         if (flag == 'n' || flag == 'x' || flag == 'o' || flag == 'b' || flag == 'f') {
             how->number = flag;
+            numbers += 1;
         }
         const bk_vim_text known = BK_VIM_TEXT(" \tiurnxobf");
-        if (bk_vim_text_find(known, 0, flag) == known.size) {
+        // A line has only one number, so two ways to read it are a mistake.
+        if (bk_vim_text_find(known, 0, flag) == known.size || numbers > 1U) {
             bk_vim_fail(window, BK_VIM_TEXT("E474: Invalid argument"), (bk_vim_text){0});
             return false;
         }

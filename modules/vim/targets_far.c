@@ -102,8 +102,10 @@ bool bk_vim_target_text(
         return targets_far_bracket(window, move, target);
     }
     if (move->motion == BK_VIM_MOTION_MATCH) {
-        target->reach = BK_VIM_INCLUSIVE;
-        return bk_vim_find_match(window, &target->place);
+        bool is_condition = false;
+        if (!bk_vim_find_match(window, &target->place, &is_condition)) return false;
+        target->reach = is_condition ? BK_VIM_BY_LINES : BK_VIM_INCLUSIVE;
+        return true;
     }
     if (move->motion == BK_VIM_MOTION_SENTENCE || move->motion == BK_VIM_MOTION_SENTENCE_BEFORE) {
         const bool is_forward = move->motion == BK_VIM_MOTION_SENTENCE;

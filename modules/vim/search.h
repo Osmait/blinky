@@ -42,6 +42,10 @@ uint32_t bk_vim_seek_left(uint32_t count, uint32_t left, uint32_t place, uint32_
 /// last one stays, as after `:s` and `:g` of Vim.
 bool bk_vim_search_keep(bk_vim_window *window, bk_vim_text pattern, bool is_forward);
 
+/// Says why a search has nothing. Always false.
+bool bk_vim_search_missed(
+    bk_vim_window *window, bk_vim_found found, bk_vim_text pattern, bool is_forward);
+
 /// `n`, `N`, `*` and `#`.
 bool bk_vim_search_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target);
 

@@ -394,6 +394,73 @@ static void too_many_rows_go_to_the_last_one(void) {
     }
 }
 
+/// After `g$` with a count, `j` and `gj` go to the end of each row. As Neovim 0.13 with ten
+/// columns.
+static void the_end_of_some_rows_stays_the_end(void) {
+    static const char text[] =
+        "abcdefghijklmnopqrstuvwxyz0123456789ABCD\nshort\n"
+        "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH\nx\nabcdefghijklmnopqrstuvwxyz";
+    static const struct {
+        const char *keys;
+        uint64_t cursor;
+    } rows[] = {
+        {"g$gj", 19},
+        {"2g$gj", 29},
+        {"2g$gjgj", 39},
+        {"2g$j", 45},
+        {"2g$jj", 90},
+        {"g$j", 45},
+        {"g$jj", 56},
+        {"3g$gj", 39},
+        {"3g$gk", 19},
+        {"3g$gkgk", 9},
+        {"2g$gk", 9},
+        {"gj2g$gj", 39},
+        {"2g$gjgjgjgj", 56},
+        {"9g$gj", 90},
+        {"5g$gkgk", 29},
+        {"2g$k", 19},
+        {"j2g$gj", 66},
+        {"99g$gk", 113},
+        {"4g$gj", 45},
+    };
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 2, (vim_world_size){.columns = 10, .rows = 22});
+        TEST_CHECK(vim_world_keys(&world, rows[index].keys) == BLK_OK);
+        vim_world_check(&world, text, rows[index].cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// `<S-Up>` and `<S-Down>` are the keys of a page, in all the modes that have them.
+static void shift_and_an_arrow_go_a_page(void) {
+    static const char *const pairs[][2] = {{"<S-Down>", "<PageDown>"}, {"20G<S-Up>", "20G<PageUp>"},
+        {"2<S-Down>", "2<PageDown>"}, {"v<S-Down>d", "v<PageDown>d"},
+        {"20GV<S-Up>d", "20GV<PageUp>d"}, {"30Gi<S-Up>x<Esc>", "30Gi<PageUp>x<Esc>"},
+        {"3Gi<S-Down>x<Esc>.", "3Gi<PageDown>x<Esc>."}};
+    char lines[256] = "10";
+    for (uint32_t line = 11; line < 60U; line += 1) {
+        const size_t size = strlen(lines);
+        (void)snprintf(lines + size, sizeof(lines) - size, "\n%u", line);
+    }
+    for (uint32_t index = 0; index < sizeof(pairs) / sizeof(pairs[0]); index += 1) {
+        char after[2][256];
+        uint64_t cursor[2] = {0};
+        for (uint32_t way = 0; way < 2U; way += 1) {
+            vim_world world;
+            vim_world_open(&world, vim_piece(lines), 0, (vim_world_size){.columns = 40, .rows = 8});
+            TEST_CHECK(vim_world_keys(&world, pairs[index][way]) == BLK_OK);
+            (void)vim_world_text(&world, after[way], sizeof(after[way]));
+            cursor[way] = vim_world_state(&world).cursor;
+            vim_world_close(&world);
+        }
+        TEST_CHECK(strcmp(after[0], after[1]) == 0);
+        TEST_CHECK(cursor[0] == cursor[1]);
+        TEST_CHECK(cursor[0] != 0 || strcmp(after[0], lines) != 0);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(rows_that_nobody_measured_are_right_too),
         TEST_CASE(another_width_leaves_the_rows_right),
@@ -404,6 +471,7 @@ int main(void) {
         TEST_CASE(a_row_of_a_very_long_line_is_found_from_its_end),
         TEST_CASE(too_many_rows_go_to_the_last_one),
         TEST_CASE(letters_of_a_width_that_nobody_knows),
-        TEST_CASE(without_wrapping_no_key_reads_the_other_lines)};
+        TEST_CASE(without_wrapping_no_key_reads_the_other_lines),
+        TEST_CASE(the_end_of_some_rows_stays_the_end), TEST_CASE(shift_and_an_arrow_go_a_page)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

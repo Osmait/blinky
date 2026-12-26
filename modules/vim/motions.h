@@ -46,8 +46,8 @@ bool bk_vim_find_bracket(const bk_vim_window *window, bk_vim_place *place, uint3
 bool bk_vim_find_bracket_near(
     const bk_vim_window *window, bk_vim_place *place, uint32_t opens, uint32_t closes);
 
-/// `%`.
-bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place);
+/// `%`. `is_condition` is that it went from an `#if`, an `#else` or an `#endif` to another one.
+bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place, bool *is_condition);
 
 /// What goes to a place `count` times. If it only gets to some of them, it stays in the last one.
 typedef enum bk_vim_jump {

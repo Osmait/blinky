@@ -83,6 +83,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Vim: what a capital letter adds to a register with a block goes in new rows, and a block that is added to letters leaves
   them as letters, also with `blk_vim_register_set`. A block that comes back from the clipboard is as wide as it was. `d`
   over nothing leaves the registers, and an indentation that nobody typed goes away also after CTRL-R CTRL-O.
+- Vim, as in Neovim: an operator with `%` from an `#if` to its `#endif` takes the lines whole; `[[:lower:]]` and
+  `[[:upper:]]` find letters with accents; `:/x/+9` stops at the end of the text; `:sort nx` is E474; `j` after `2g$` stays
+  at the end; `:d`, `:>`, `:<`, `:p` and `:nu` leave the place where they were typed for two backquotes, and a number alone
+  as `:2` does not; `<S-Up>` and `<S-Down>` go a page; and a search back that finds nothing with `'nowrapscan'` is E384.
 - `blk_view_widths_set` changes nothing if one letter is wrong or if there is no room for all of them. The ones before it had
   their width.
 - A suggested edit (`blk_next_edit_set`) takes some 22 ms at most, and not 90. In exchange, one where 100 lines change is

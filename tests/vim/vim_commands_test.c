@@ -422,7 +422,7 @@ static void an_offset_stays_for_the_next_searches(void) {
         {"abc abc abc abc", "/abc/e3x<CR>n", "abc abc abc abc", 9, ""},
         {"abc abc abc abc", ":set nowrapscan<CR>/abc/e<CR>nnnn", "abc abc abc abc", 14, "E385"},
         {"abc abc abc abc", ":set nowrapscan<CR>$/abc/e<CR>", "abc abc abc abc", 14, "E385"},
-        {"abc abc abc abc", ":set nowrapscan<CR>?abc?e<CR>", "abc abc abc abc", 0, "E385"},
+        {"abc abc abc abc", ":set nowrapscan<CR>?abc?e<CR>", "abc abc abc abc", 0, "E384"},
         {"abc abc abc abc", "/abc/e<CR>:let @/='b'<CR>n", "abc abc abc abc", 5, ""},
         {"abc abc abc abc", "qa/abc/e<CR>rXq@a@a", "abX abX abX abc", 10, ""},
         {"abc abc abc abc", "/abc/e<CR>:s/abc/x/<CR>n", "x abc abc abc", 4, ""},
@@ -1323,6 +1323,100 @@ static bool option_look(const option_row *row, bool is_set, char *seen, size_t s
     return has_told;
 }
 
+/// What is added to an address that is a pattern stops at the ends of the text. As Neovim 0.13 and
+/// Vim 9.
+static void what_is_added_to_a_pattern_stays_in_the_text(void) {
+    static const commands_row rows[] = {
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/+9d<CR>", "a1\nb2\nc3\nb4\ne5", 12, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":?a?-2,2d<CR>", "c3\nb4\ne5\nf6", 0, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":$+3d<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 0, "E16"},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":1-3d<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 0, "E16"},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/-9d<CR>", "b2\nc3\nb4\ne5\nf6", 0, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/;+9d<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 3, "E16"},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/;/c/+9d<CR>", "a1", 0, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/+9-2d<CR>", "a1\nb2\nc3\ne5\nf6", 9, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/-9+2d<CR>", "a1\nb2\nb4\ne5\nf6", 6, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":.+9d<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 0, "E16"},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/+1;+9d<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 6, "E16"},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/,$+1d<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 0, "E16"},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b//b/+9d<CR>", "a1\nb2\nc3\nb4\ne5", 12, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/+9t0<CR>", "f6\na1\nb2\nc3\nb4\ne5\nf6", 0, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":1t/b/+9<CR>", "a1\nb2\nc3\nb4\ne5\nf6\na1", 18, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":1m/b/+99<CR>", "b2\nc3\nb4\ne5\nf6\na1", 15, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/+99<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 15, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/zz/+9d<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 0, "E486"},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":3/b/+9d<CR>", "a1\nb2\nc3\nb4\ne5", 12, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":3/b/9d<CR>", "a1\nb2\nc3\nb4\ne5", 12, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":1;/b/+9;+1d<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 15, "E16"},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/+9,/b/+8d<CR>", "a1\nb2\nc3\nb4\ne5", 12, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":/b/-9,/b/d<CR>", "c3\nb4\ne5\nf6", 0, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":1,/b/+99999999999d<CR>", "", 0, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":$/a/-1d<CR>", "b2\nc3\nb4\ne5\nf6", 0, ""},
+        {"a1\nb2\nc3\nb4\ne5\nf6", "/b<CR>gg:\\/+9d<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 0, "E16"},
+        {"a1\nb2\nc3\nb4\ne5\nf6", ":s/b/b/e<CR>gg:\\&+9d<CR>", "a1\nb2\nc3\nb4\ne5\nf6", 0, "E16"},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// `[:lower:]` and `[:upper:]` are of all the letters, and the others are of ASCII.
+static void the_letters_of_one_case_are_not_only_of_ascii(void) {
+    static const commands_row rows[] = {
+        {"aé Éb", ":s/[[:upper:]]/X/g<CR>", "aé Xb", 0, ""},
+        {"aé Éb", ":s/[[:lower:]]/X/g<CR>", "XX ÉX", 0, ""},
+        {"aé Éb", ":s/[[:alpha:]]/X/g<CR>", "Xé ÉX", 0, ""},
+        {"aé Éb", ":s/[[:alnum:]]/X/g<CR>", "Xé ÉX", 0, ""},
+        {"ß ǅ Σσς Жж ª", ":s/[[:upper:]]/X/g<CR>", "ß X Xσς Xж ª", 0, ""},
+        {"ß ǅ Σσς Жж ª", ":s/[[:lower:]]/X/g<CR>", "X X ΣXX ЖX ª", 0, ""},
+        {"ẞ ℵ ℂ Ⓐⓐ Ⅷⅷ", ":s/[[:upper:]]/X/g<CR>", "X ℵ ℂ Xⓐ Xⅷ", 0, ""},
+        {"ẞ ℵ ℂ Ⓐⓐ Ⅷⅷ", ":s/[[:lower:]]/X/g<CR>", "ẞ ℵ ℂ ⒶX ⅧX", 0, ""},
+        {"aB éÉ", ":s/\\l/X/g<CR>", "XB éÉ", 0, ""},
+        {"aB éÉ", ":s/\\u/X/g<CR>", "aX éÉ", 0, ""},
+        {"aB éÉ", ":s/[^[:upper:]]/X/g<CR>", "XBXXÉ", 0, ""},
+        {"aB éÉ", ":s/[^[:lower:]]/X/g<CR>", "aXXéX", 0, ""},
+        {"aB éÉ", ":s/[[:upper:]é]/X/g<CR>", "aX XX", 0, ""},
+        {"aB éÉ", ":s/[[:upper:][:lower:]]/X/g<CR>", "XX XX", 0, ""},
+        {"aB éÉ", ":s/[[:graph:]]/X/g<CR>", "XX éÉ", 0, ""},
+        {"aB éÉ", ":s/[[:print:]]/X/g<CR>", "XXXXX", 0, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// Without `'wrapscan'`, the message says which end of the text it was.
+static void a_search_says_which_end_it_hit(void) {
+    static const commands_row rows[] = {
+        {"a1\nb2\nc3", ":set nows<CR>j?zz<CR>", "a1\nb2\nc3", 3, "E384"},
+        {"a1\nb2\nc3", ":set nows<CR>j/zz<CR>", "a1\nb2\nc3", 3, "E385"},
+        {"a1\nb2\nc3", ":set nows<CR>j#", "a1\nb2\nc3", 3, "E384"},
+        {"a1\nb2\nc3", ":set nows<CR>j*", "a1\nb2\nc3", 3, "E385"},
+        {"a1\nb2\nc3", ":set nows<CR>:?zz?d<CR>", "a1\nb2\nc3", 0, "E384"},
+        {"a1\nb2\nc3", ":set nows<CR>:/zz/d<CR>", "a1\nb2\nc3", 0, "E385"},
+        {"a1\nb2\nc3", ":set nows<CR>j?c<CR>", "a1\nb2\nc3", 3, "E384"},
+        {"a1\nb2\nc3", ":set nows<CR>j?a<CR>jn", "a1\nb2\nc3", 0, ""},
+        {"a1\nb2\nc3", ":set nows<CR>j?a<CR>n", "a1\nb2\nc3", 0, "E384"},
+        {"a1\nb2\nc3", ":set nows<CR>d?zz<CR>", "a1\nb2\nc3", 0, "E384"},
+        {"a1\nb2\nc3", ":set nows<CR>:/a/d<CR>", "a1\nb2\nc3", 0, "E385"},
+        {"a1\nb2\nc3", ":set nows<CR>jgN", "a1\nb2\nc3", 3, "E35"},
+        {"a1\nb2\nc3", ":set nows<CR>:3;?zz?d<CR>", "a1\nb2\nc3", 6, "E384"},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// Any two of the ways to read a number are one too many, also twice the same.
+static void a_sort_reads_only_one_number(void) {
+    static const char formats[] = "nfxob";
+    static const char text[] = "b3\na1\nc2\nb3";
+    for (uint32_t index = 0; index < 25U; index += 1) {
+        for (uint32_t between = 0; between < 3U; between += 1) {
+            static const char *const others[] = {"", " /./ ", "u r"};
+            char keys[32];
+            (void)snprintf(keys, sizeof(keys), ":sort %c%s%c<CR>", formats[index / 5U],
+                others[between], formats[index % 5U]);
+            const commands_row row = {text, keys, text, 0, "E474"};
+            check_rows(&row, 1);
+        }
+    }
+}
+
 /// Nobody sets an option that is only kept without knowing it.
 static void every_option_shows_something(void) {
     enum { ROWS = sizeof(option_rows) / sizeof(option_rows[0]) };
@@ -1574,6 +1668,9 @@ int main(void) {
         TEST_CASE(a_global_goes_with_edits_among_its_lines), TEST_CASE(a_class_is_not_a_capital),
         TEST_CASE(sort_sees_the_sign_of_a_number), TEST_CASE(a_command_says_what_it_does_not_take),
         TEST_CASE(nobody_goes_to_the_number_of_a_change), TEST_CASE(every_option_shows_something),
+        TEST_CASE(what_is_added_to_a_pattern_stays_in_the_text),
+        TEST_CASE(the_letters_of_one_case_are_not_only_of_ascii),
+        TEST_CASE(a_search_says_which_end_it_hit), TEST_CASE(a_sort_reads_only_one_number),
         TEST_CASE(whichwrap_has_the_arrows_and_the_tilde), TEST_CASE(silent_goes_before_a_command),
         TEST_CASE(a_word_ends_before_every_emoji), TEST_CASE(a_count_of_lines_is_said_as_vim),
         TEST_CASE(a_letter_has_the_simple_case)};

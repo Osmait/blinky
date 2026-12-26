@@ -187,7 +187,9 @@ typedef struct patterns_class_named {
 } patterns_class_named;
 
 static const patterns_class_named patterns_class_names[] = {{"alpha", "A-Za-z"}, {"digit", "0-9"},
-    {"alnum", "0-9A-Za-z"}, {"lower", "a-z"}, {"upper", "A-Z"}, {"punct", "!-\\/:-@\\[-`{-~"},
+    {"alnum", "0-9A-Za-z"},
+    // The letters that have a capital one, or a small one. The others of the list are of ASCII.
+    {"lower", "\\p{CWU}"}, {"upper", "\\p{CWL}"}, {"punct", "!-\\/:-@\\[-`{-~"},
     {"space", " \\t\\v\\f\\r"}, {"blank", " \\t"}, {"xdigit", "0-9A-Fa-f"},
     {"cntrl", "\\0-\\x1F\\x7F"}, {"print", " -~\\xA0-\\u{10FFFF}"}, {"graph", "!-~"},
     {"return", "\\r"}, {"tab", "\\t"}, {"escape", "\\x1B"}, {"backspace", "\\x08"}};

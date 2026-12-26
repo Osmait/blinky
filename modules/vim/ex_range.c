@@ -56,11 +56,7 @@ static bool ex_range_find(
     bk_vim_match match = {0};
     bool has_wrapped = false;
     const bk_vim_found found = bk_vim_seek_find(window, &seek, &match, &has_wrapped);
-    if (found == BK_VIM_FOUND_SLOW) return bk_vim_match_slow(window);
-    if (found == BK_VIM_FOUND_NONE) {
-        bk_vim_fail(window, BK_VIM_TEXT("E486: Pattern not found: "), kept);
-        return false;
-    }
+    if (found != BK_VIM_FOUND_ONE) return bk_vim_search_missed(window, found, kept, is_forward);
     *row = bk_vim_place_of(window, match.start).row;
     BK_ASSERT(*row <= bk_vim_row_last(window));
     return true;
@@ -141,6 +137,8 @@ bool bk_vim_ex_address(bk_vim_ex_reader *reader, int64_t from, int64_t *row, boo
     *is_there = false;
     *row = from;
     bk_vim_ex_blanks(reader);
+    // What is added after `/x/` or `?x?` stops at the ends of the text, but not after `\/`.
+    bool stops = bk_vim_ex_letter(reader) == '/' || bk_vim_ex_letter(reader) == '?';
     if (!ex_range_base(reader, from, row, is_there)) return false;
     while (true) {
         bk_vim_ex_blanks(reader);
@@ -148,6 +146,7 @@ bool bk_vim_ex_address(bk_vim_ex_reader *reader, int64_t from, int64_t *row, boo
         if (*is_there && (sign == '/' || sign == '?')) { // It is looked for from there.
             const int64_t there = *row < -1 ? -1 : *row > last ? last : *row;
             if (!ex_range_pattern(reader, there, row, is_there)) return false;
+            stops = true;
             continue;
         }
         const bool is_sign = sign == '+' || sign == '-';
@@ -162,6 +161,7 @@ bool bk_vim_ex_address(bk_vim_ex_reader *reader, int64_t from, int64_t *row, boo
         // Numbers without end do not make it go round.
         if (*row > (int64_t)UINT32_MAX) *row = UINT32_MAX;
         if (*row < -(int64_t)UINT32_MAX) *row = -(int64_t)UINT32_MAX;
+        if (stops) *row = *row < 0 ? 0 : *row > last ? last : *row;
         *is_there = true;
     }
     return true;

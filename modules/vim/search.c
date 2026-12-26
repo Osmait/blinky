@@ -61,16 +61,17 @@ static bool search_match_last(bk_vim_window *window) {
     return bk_vim_match_set(window, bk_vim_kept_text(pattern), BK_VIM_CASE_USUAL);
 }
 
-/// Says why a search has nothing. Always false.
-static bool search_not_found(bk_vim_window *window, bk_vim_found found, bk_vim_text pattern) {
+bool bk_vim_search_missed(
+    bk_vim_window *window, bk_vim_found found, bk_vim_text pattern, bool is_forward) {
     BK_ASSERT(found != BK_VIM_FOUND_ONE);
     if (found == BK_VIM_FOUND_SLOW) return bk_vim_match_slow(window);
     const bool wraps = window->vim->options.wraps_scan;
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(pattern.bytes != NULL || pattern.size == 0);
     bk_vim_fail(window,
-        wraps ? BK_VIM_TEXT("E486: Pattern not found: ")
-              : BK_VIM_TEXT("E385: Search hit BOTTOM without match for: "),
+        wraps        ? BK_VIM_TEXT("E486: Pattern not found: ")
+        : is_forward ? BK_VIM_TEXT("E385: Search hit BOTTOM without match for: ")
+                     : BK_VIM_TEXT("E384: Search hit TOP without match for: "),
         pattern);
     return false;
 }
@@ -217,7 +218,7 @@ static bool search_next(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
         found = search_with_offset(window, is_forward, count + 1U, target, &has_wrapped);
     }
     if (found != BK_VIM_FOUND_ONE) {
-        return search_not_found(window, found, bk_vim_kept_text(&search->pattern));
+        return bk_vim_search_missed(window, found, bk_vim_kept_text(&search->pattern), is_forward);
     }
     search_show(window);
     BK_ASSERT(target->is_jump);
@@ -328,7 +329,7 @@ static bool search_star(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     bool has_wrapped = false;
     const bk_vim_seek seek = {.from = from, .is_forward = is_forward};
     const bk_vim_found found = search_from(window, &seek, count, &match, &has_wrapped);
-    if (found != BK_VIM_FOUND_ONE) return search_not_found(window, found, pattern);
+    if (found != BK_VIM_FOUND_ONE) return bk_vim_search_missed(window, found, pattern, is_forward);
     search_show(window);
     *target = search_target(window, &match);
     search_on_letter(window, target);
@@ -390,7 +391,7 @@ static bool search_part(bk_vim_window *window, bk_vim_text line, bool is_forward
     if (!bk_vim_match_set(window, pattern, BK_VIM_CASE_USUAL)) return false;
     bool has_wrapped = false;
     const bk_vim_found found = search_with_offset(window, is_forward, count, target, &has_wrapped);
-    if (found != BK_VIM_FOUND_ONE) return search_not_found(window, found, pattern);
+    if (found != BK_VIM_FOUND_ONE) return bk_vim_search_missed(window, found, pattern, is_forward);
     search_show(window);
     BK_ASSERT(target->is_jump);
     return true;

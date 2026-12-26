@@ -547,10 +547,10 @@ static bool insert_move_place(bk_vim_window *window, uint32_t key, bk_vim_place 
     case BK_VIM_KEY_END:
         at->column = bk_vim_line_size(window, at->row);
         return true;
-    case BK_VIM_KEY_UP:
-        return insert_move_rows(window, at, 1, true);
+    case BK_VIM_KEY_UP: // With Shift they are the keys of a page.
+        return insert_move_rows(window, at, key == code ? 1U : PAGE_ROWS, true);
     case BK_VIM_KEY_DOWN:
-        return insert_move_rows(window, at, 1, false);
+        return insert_move_rows(window, at, key == code ? 1U : PAGE_ROWS, false);
     case BK_VIM_KEY_PAGE_UP:
         return insert_move_rows(window, at, PAGE_ROWS, true);
     case BK_VIM_KEY_PAGE_DOWN:
@@ -569,7 +569,9 @@ static bool insert_is_move(uint32_t key) {
     BK_ASSERT(modifiers <= BK_VIM_MODIFIERS);
     BK_ASSERT(code <= BK_VIM_CODE_MASK);
     const bool is_side = code == BK_VIM_KEY_LEFT || code == BK_VIM_KEY_RIGHT;
+    const bool is_up_or_down = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN;
     if (modifiers == 0) return code >= BK_VIM_KEY_HOME && code <= BK_VIM_KEY_DOWN;
+    if (is_up_or_down) return modifiers == BK_VIM_SHIFT;
     return is_side && (modifiers == BK_VIM_SHIFT || modifiers == BK_VIM_CONTROL);
 }
 

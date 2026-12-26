@@ -1483,6 +1483,104 @@ static void a_number_with_a_zero_before_is_decimal(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// For an operator, `%` from an `#if` to its `#endif` goes by lines. As Neovim 0.13 and Vim 9.
+static void a_condition_goes_by_lines(void) {
+    static const typed_case cases[] = {
+        {"#if x\n#endif\nend", "d%", "end", 0},
+        {"#if x\na\n#else\nb\n#endif\nend", "d%", "b\n#endif\nend", 0},
+        {"#if x\na\n#else\nb\n#endif\nend", "y%P",
+            "#if x\na\n#else\n#if x\na\n#else\nb\n#endif\nend", 0},
+        {"#if x\na\n#else\nb\n#endif\nend", "c%z<Esc>", "z\nb\n#endif\nend", 0},
+        {"#if x\na\n#else\nb\n#endif\nend", "jjd%", "#if x\na\nend", 8},
+        {"#if x\na\n#endif\nend", "jjd%", "end", 0},
+        {"#if x\na\n#endif\nend", "v%d", "endif\nend", 0},
+        {"  #if x\na\n  #endif\nend", "d%", "end", 0},
+        {"#if x\na\n#endif\nend", "lld%", "end", 2},
+        {"#if x\na\n#endif\nend", ":set sw=4<CR>>%", "    #if x\n    a\n    #endif\nend", 0},
+        {"#if x\na\n#endif\nend", "dv%", "#endif\nend", 0},
+        {"#if x\na\n#endif\nend", "d<C-v>%", "if x\n\nendif\nend", 0},
+        {"#if x\na\n#endif\nend", "g~%", "#IF X\nA\n#ENDIF\nend", 0},
+        {"/* a\nb */\nend", "d%", "end", 0},
+        {"#if x\na\n#endif", "d%", "", 0},
+        {"end\n#if x\na\n#endif", "jd%", "end", 0},
+        {"#if x\na\n#endif\nend", "d%p", "end\n#if x\na\n#endif", 4},
+        {"#if x\na\n#endif\nend", "jjy%x", "if x\na\n#endif\nend", 0},
+        {"#if x\na\n#endif\nend", "jj$y%x", "if x\na\n#endif\nend", 0},
+        {"#if x\na\n#endif\nend", "d%.u", "#if x\na\n#endif\nend", 0},
+        {"#if x\na\n#endif\nend", ":set nosol<CR>lld%x", "en", 1},
+        {"#if x\na\n#endif\nend", "ll%x", "#if x\na\nendif\nend", 8},
+        {"#if (x)\na\n#endif\nend", "ll%x", "#if (x\na\n#endif\nend", 5},
+        {"#if (x)\na\n#endif\nend", "$%x", "#if x)\na\n#endif\nend", 4},
+        {"#if (x) y\na\n#endif\nend", "$%x", "#if (x) y\na\nendif\nend", 12},
+        {"#define x\na\n#endif\nend", "ll%x", "#dfine x\na\n#endif\nend", 2},
+        {"#if x\na\n#endif\nend", "llv%d", "#iendif\nend", 2},
+        {"#if x\na\n#else\n#endif\nend", "3%x", "if x\na\n#else\n#endif\nend", 0},
+        {"  #if x\na\n  #endif\nend", "$y%P", "  #if x\na\n  #endif\n  #if x\na\n  #endif\nend", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// Where two backquotes go after a line of `:` that was typed in the fifth line, with a jump from
+/// the first one before. As Neovim 0.13.
+static void a_line_of_commands_keeps_the_place_where_it_was_typed(void) {
+    static const struct {
+        const char *line;
+        uint64_t cursor;
+    } cases[] = {
+        {":2", 0},
+        {":+1", 0},
+        {":5", 0},
+        {":/2/", 0},
+        {":$", 0},
+        {":-2", 0},
+        {":6;+1", 0},
+        {":2|3", 8},
+        {":2|", 8},
+        {":1,2d", 4},
+        {":7d", 8},
+        {":d", 0},
+        {":4,6d", 0},
+        {":1,2d|1d", 2},
+        {":>", 8},
+        {":1>", 9},
+        {":7<lt>", 8},
+        {":6>>", 8},
+        {":2p", 8},
+        {":p", 0},
+        {":2nu", 8},
+        {":2=", 0},
+        {":1,2j", 0},
+        {":1,2y", 0},
+        {":1,2m4", 4},
+        {":1t3", 0},
+        {":1,2s/$/z/", 10},
+        {":%s/2//n", 0},
+        {":s/zz//e", 0},
+        {":g/2/d", 6},
+        {":g/2/s/2/x/n", 8},
+        {":g/[12]/>", 10},
+        {":2normal x", 0},
+        {":2k a", 0},
+        {":sort", 0},
+        {":g/3/2", 8},
+    };
+    uint32_t wrong = 0;
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        char keys[64];
+        vim_world_open(&world, vim_piece("1\n2\n3\n4\n5\n6\n7"), 0, (vim_world_size){0});
+        (void)snprintf(keys, sizeof(keys), "3Gjj%s<CR>``", cases[index].line);
+        TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+        const uint64_t cursor = vim_world_state(&world).cursor;
+        if (cursor != cases[index].cursor) {
+            (void)fprintf(stderr, "%s goes to %u\n", keys, (uint32_t)cursor);
+            wrong += 1;
+        }
+        vim_world_close(&world);
+    }
+    TEST_CHECK(wrong == 0);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1525,6 +1623,7 @@ int main(void) {
         TEST_CASE(a_shift_by_name_keeps_the_column),
         TEST_CASE(a_substitution_again_leaves_the_last_search),
         TEST_CASE(a_motion_that_fails_measures_the_column_again),
-        TEST_CASE(a_number_with_a_zero_before_is_decimal)};
+        TEST_CASE(a_number_with_a_zero_before_is_decimal), TEST_CASE(a_condition_goes_by_lines),
+        TEST_CASE(a_line_of_commands_keeps_the_place_where_it_was_typed)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

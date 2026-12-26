@@ -197,6 +197,8 @@ What nobody has recorded, and is not as Vim either:
 - CTRL-R CTRL-W in the line of `:` ends the mapping that has it if there is no word under the cursor, so its command does
   not run without a piece. CTRL-R CTRL-F puts the name of a file as it is, without looking for `~` or `$` in it, and CTRL-R
   CTRL-P puts a register as CTRL-R does.
+- `[[:lower:]]` also finds the few letters whose capital is two letters, as `ŉ`. With `\c` or `'ignorecase'`, it and
+  `[[:upper:]]` find the letters of both cases, as `[a-z]` does. In Vim these two still look at the case.
 - `gq` and `gw` ask the app for `format`, as `=`, and the app says how. `gr` and `gR` are `r` and `R`.
 - `g@`, `zf`, `zy`, the letters of CTRL-K, and CTRL-G in an insert without its `u` are not here. They take their keys, and
   nothing of them is written. `!` opens the line of its command, and no command of the system is run.
@@ -232,7 +234,7 @@ them starts to work, so the list stays true.
 | Patterns | E383 | `\%Vab`, `a\%[b]`, `\%1lab`, `\%1cab`, `\%#ab`, `\(a\)\@>b`, `\Zab` |
 | Patterns | E486 | `[[=a=]]b`, `[[.a.]]b` |
 | Operators | This operator | `g@j`, `zfj`, `zyj` |
-| Keys of Normal mode | The bell | `gf`, `gx`, `g-`, `g+`, `g;`, `g,`, `gh`, `zg`, `[m`, `]s`, `[*`, `[#` |
+| Keys of Normal mode | The bell | `gf`, `gx`, `g-`, `g+`, `g;`, `g,`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
 | Registers | The bell | `"%`, `"#`, `"=` |
 
 - In an insert, CTRL-K puts no digraph: its two letters are taken, and nothing goes in. CTRL-X completes nothing.

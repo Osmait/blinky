@@ -65,7 +65,7 @@ static bool screen_find_in_line(
     return true;
 }
 
-/// `g$`. The column that it leaves is the one of its letter.
+/// `g$`. Without a count, the column that it leaves is the one of its letter.
 static bool screen_find_end(
     bk_vim_window *window, const bk_vim_screen *screen, uint32_t count, bk_vim_target *target) {
     const uint32_t before = window->cursor;
@@ -79,7 +79,8 @@ static bool screen_find_end(
     target->reach = BK_VIM_INCLUSIVE;
     target->wants = BK_VIM_WANTS_OLD;
     BK_ASSERT(target->place.column <= bk_vim_line_size(window, at.row));
-    window->want = bk_vim_columns_at(window, target->place);
+    // With a count, `j` and `gj` stay at the end from then on, as after `$`.
+    window->want = count > 1 ? BK_VIM_COLUMN_MAX : bk_vim_columns_at(window, target->place);
     window->wants_again = false;
     if (!is_done) window->cursor = bk_vim_byte_of(window, target->place);
     return is_done;
