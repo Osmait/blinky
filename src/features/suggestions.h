@@ -51,12 +51,20 @@ typedef struct bk_suggestion {
     uint32_t text_start; // In the text of the list.
     uint32_t text_bytes;
     uint32_t id; // Of the app.
+    // Only while a list is made, when the text does not change: how much of the ends of its text
+    // the document has already, and where the ones with the same `hash` of the rest are.
+    uint32_t prefix;
+    uint32_t suffix;
+    uint32_t hash;
+    uint32_t next; // Or BK_INDEX_NONE.
 } bk_suggestion;
 
 typedef struct bk_suggestions {
     bk_suggestions_limits limits;
     bk_suggestion *items;
     uint32_t count;
+    uint32_t *heads; // The last one of each group of hashes, or BK_INDEX_NONE.
+    uint32_t heads_count;
     uint8_t *text;
     uint32_t text_bytes;
     uint32_t selected; // An `id` of the list, or BK_INDEX_NONE for the first one that is seen.
@@ -79,7 +87,8 @@ void bk_suggestions_start(
 
 /// The next one of the new list. One that writes the same as another one is left out. If it writes
 /// the same as the one that was kept, it takes its place. An `id` is never of two lists. False if
-/// it does not fit, and nothing changes.
+/// it does not fit, and nothing changes. The text is the one of `bk_suggestions_start`, or of the
+/// first one after there was none.
 bool bk_suggestions_add(
     bk_suggestions *self, const bk_reader *reader, const bk_suggestion_edit *edit, uint32_t id);
 

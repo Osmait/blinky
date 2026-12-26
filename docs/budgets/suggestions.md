@@ -18,7 +18,7 @@ All of it comes once, with the list.
 
 | Part | Bytes |
 | --- | --- |
-| The list | 40 for each suggestion, and the bytes of their texts |
+| The list | 52 for each suggestion, up to 8 more to find the one that writes the same, and the bytes of their texts |
 | The comparison | 8 for each letter of 5,000 on each side, and 8 for each one of the square of the rounds (`smaller-edits.md`) |
 | The parts that are painted | 16 for each one |
 | The proposal of a list | The text that it may have, 16 KiB |
@@ -28,6 +28,17 @@ All of it comes once, with the list.
 **What does not fit.** A suggestion that has no room in the list is refused, and the app may give fewer. More than 5,000
 letters on one side are not painted, as in Monaco. A comparison that needs more rounds, or a ghost text with more parts, is
 not painted either.
+
+## Two that write the same
+
+Only the first one is in the list. What each one writes, without what the text has already at its ends, is found once, when
+it comes, and the ones with the same hash of it are in one group. Nobody is compared with all the others. In one computer of
+2026, three times each:
+
+| Suggestions | Each one with all before it | With groups |
+| --- | --- | --- |
+| 64 that share the last 4,000 letters | 179, 179, 180 ms | 2.9, 2.6, 2.6 ms |
+| 4,096 of five letters | 333, 324, 298 ms | 0.6, 0.6, 0.5 ms |
 
 ## How it follows the text
 

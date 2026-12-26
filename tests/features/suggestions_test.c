@@ -5,6 +5,7 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "edit/cursor.h"
+#include "edit/spots.h"
 #include "features/ghost_text.h"
 #include "features/letter_diff.h"
 #include "features/suggestion_accept.h"
@@ -484,6 +485,107 @@ static void lines_are_the_same_in_both_ways(void) {
     scene_close();
 }
 
+// The slow way: each one with all the ones before.
+#define SAME_COUNT 24U
+#define SAME_BYTES 8U
+
+typedef struct same_model {
+    uint32_t start[SAME_COUNT];
+    uint32_t end[SAME_COUNT];
+    char text[SAME_COUNT][SAME_BYTES];
+    uint32_t ids[SAME_COUNT];
+    uint32_t count;
+    bool has_kept;
+} same_model;
+
+static void same_add(
+    same_model *self, const bk_reader *reader, bk_suggestion_edit edit, uint32_t id) {
+    char text[SAME_BYTES] = "";
+    (void)snprintf(text, sizeof(text), "%.*s", (int)edit.text.size, (const char *)edit.text.text);
+    const bool is_line_start = bk_spot_at(reader, edit.start.at).column == 0;
+    if (edit.start.at == edit.end.at && edit.start.at > 0 && is_line_start && edit.text.size > 1U &&
+        text[0] != '\n' && text[edit.text.size - 1U] == '\n') {
+        (void)snprintf(
+            text, sizeof(text), "\n%.*s", (int)edit.text.size - 1, (const char *)edit.text.text);
+        edit.start.at -= 1U;
+        edit.end.at -= 1U;
+    }
+    edit.text.text = (const uint8_t *)text;
+    const bk_suggestion_edit small = bk_suggestion_trim(reader, &edit);
+    char left[SAME_BYTES];
+    (void)snprintf(left, sizeof(left), "%.*s", (int)small.text.size, (const char *)small.text.text);
+    uint32_t at = 0;
+    while (
+        at < self->count && (self->start[at] != small.start.at || self->end[at] != small.end.at ||
+                                strcmp(self->text[at], left) != 0)) {
+        at += 1;
+    }
+    const bool takes_place = at == 0 && self->has_kept;
+    if (at < self->count && !takes_place) return;
+    if (takes_place) self->has_kept = false;
+    self->start[at] = small.start.at;
+    self->end[at] = small.end.at;
+    memcpy(self->text[at], left, sizeof(left));
+    self->ids[at] = id;
+    if (at == self->count) self->count += 1;
+}
+
+static bk_suggestion_edit same_choose(test_random *random, char *text) {
+    static const uint32_t places[] = {0, 1, 2, 3, 4, 5, 7, 8};
+    static const char *const letters[] = {"a", "a", "b", "\n", "\xC3\xA9"};
+    const uint32_t first = places[(test_random_next(random) >> 8U) % 8U];
+    const uint32_t second = places[(test_random_next(random) >> 8U) % 8U];
+    text[0] = 0;
+    for (uint32_t left = (test_random_next(random) >> 8U) % 4U; left > 0; left -= 1) {
+        test_text_add(text, SAME_BYTES, letters[(test_random_next(random) >> 8U) % 5U]);
+    }
+    return (bk_suggestion_edit){.start = {first < second ? first : second},
+        .end = {first < second ? second : first},
+        .text = {.text = (const uint8_t *)text, .size = (uint32_t)strlen(text)}};
+}
+
+// The list has each edit once, in the order in which they came, whatever was in it before.
+static void each_one_once(void) {
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory[MEMORY_BYTES];
+    bk_arena arena = bk_arena_open(memory, sizeof(memory));
+    const bk_suggestions_limits limits = {.count = SAME_COUNT, .text_bytes = 256};
+    bk_suggestions list = bk_suggestions_create(&arena, &limits);
+    app_memory app = {.allocations = 0};
+    bk_document *document = app_document(&app, "aab\na\xC3\xA9\na", 65536);
+    const bk_reader reader = bk_document_reader(document);
+    test_random random = {.state = 490};
+    uint32_t id = 0;
+    uint32_t kept = 0;
+    uint32_t repeated = 0;
+    for (uint32_t turn = 0; turn < 3000; turn += 1) {
+        same_model model = {.count = 0};
+        bk_suggestions_start(&list, &reader, (bk_byte){turn % 4U}, turn % 3U != 0);
+        if (list.count == 1) {
+            const uint32_t kept_id = list.items[0].id;
+            same_add(&model, &reader, bk_suggestions_edit(&list, 0), kept_id);
+            model.has_kept = true;
+            kept += 1;
+        }
+        const uint32_t count = (test_random_next(&random) >> 8U) % SAME_COUNT;
+        for (uint32_t index = 0; index < count; index += 1) {
+            char text[SAME_BYTES];
+            const bk_suggestion_edit edit = same_choose(&random, text);
+            const uint32_t before = model.count;
+            id += 1;
+            same_add(&model, &reader, edit, id);
+            repeated += model.count == before ? 1U : 0U;
+            TEST_CHECK(bk_suggestions_add(&list, &reader, &edit, id));
+        }
+        TEST_CHECK(list.count == model.count);
+        for (uint32_t at = 0; at < list.count; at += 1) {
+            TEST_CHECK(list.items[at].id == model.ids[at]);
+        }
+        if (turn % 5U == 0) bk_suggestions_clear(&list);
+    }
+    TEST_CHECK(kept > 100 && repeated > 1000);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(typing_agrees),
@@ -501,6 +603,7 @@ int main(void) {
         TEST_CASE(by_lines),
         TEST_CASE(whole_lines),
         TEST_CASE(too_many),
+        TEST_CASE(each_one_once),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -216,16 +216,27 @@ bool bk_suggestion_agrees(const bk_reader *reader, const bk_suggestion_edit *edi
 
 // The list ---------------------------------------------------------------------------------------
 
+#define HEADS_MAX (1U << 31U)
+#define HASH_START 2166136261U
+
 bk_suggestions bk_suggestions_create(bk_arena *arena, const bk_suggestions_limits *limits) {
     BK_ASSERT(limits->count > 0);
     BK_ASSERT(limits->text_bytes > 0);
+    BK_ASSERT(limits->count <= HEADS_MAX);
+    uint32_t heads_count = 1;
+    while (heads_count < limits->count) heads_count *= 2U;
+    const uint64_t heads_bytes = (uint64_t)heads_count * sizeof(uint32_t);
     const bk_suggestions self = {
         .limits = *limits,
+        .heads = bk_arena_take(arena, heads_bytes, _Alignof(uint32_t)),
+        .heads_count = heads_count,
         .items = bk_arena_take(
             arena, (uint64_t)limits->count * sizeof(bk_suggestion), _Alignof(bk_suggestion)),
         .text = bk_arena_take(arena, limits->text_bytes, 1),
         .selected = BK_INDEX_NONE,
     };
+    if (bk_arena_is_measuring(arena)) return self;
+    for (uint32_t head = 0; head < heads_count; head += 1) self.heads[head] = BK_INDEX_NONE;
     return self;
 }
 
@@ -263,11 +274,21 @@ void bk_suggestions_follow(bk_suggestions *self, const bk_reader *reader, const 
     }
 }
 
+// Nobody is in a group any more. It takes as long as the list, and not as its limit.
+static void suggestions_leave_groups(bk_suggestions *self) {
+    BK_ASSERT(self->count <= self->limits.count);
+    BK_ASSERT(self->heads_count > 0);
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        self->heads[self->items[index].hash & (self->heads_count - 1U)] = BK_INDEX_NONE;
+    }
+    self->count = 0;
+}
+
 void bk_suggestions_clear(bk_suggestions *self) {
     BK_ASSERT(self->count <= self->limits.count);
     BK_ASSERT(self->text_bytes <= self->limits.text_bytes);
     if (self->count > 0) self->turn += 1;
-    self->count = 0;
+    suggestions_leave_groups(self);
     self->text_bytes = 0;
     self->selected = BK_INDEX_NONE;
     self->has_kept = false;
@@ -344,12 +365,106 @@ static bool suggestion_is_good(
     return bk_spot_compare(length, (bk_spot){.line = {item->lines}, .column = item->column}) >= 0;
 }
 
+// What an edit really writes. Two that write the same have the same.
+typedef struct written_edit {
+    bk_suggestion_edit edit; // Trimmed.
+    uint32_t prefix;
+    uint32_t suffix;
+    uint32_t hash;
+    bool is_of_lines; // A `\n` goes before its text, in the place of the one at its end.
+} written_edit;
+
+// `reshapeMultiLineInsertion`: whole lines written at the start of a line go after the one before.
+static bool edit_is_of_lines(const bk_reader *reader, const bk_suggestion_edit *edit) {
+    const bk_name text = edit->text;
+    BK_ASSERT(edit->start.at <= edit->end.at);
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    if (edit->start.at != edit->end.at || edit->start.at == 0 || text.size == 0) return false;
+    if (text.text[text.size - 1U] != '\n' || text.text[0] == '\n') return false;
+    return bk_spot_at(reader, edit->start.at).column == 0;
+}
+
+// FNV-1a, with a whole number at once.
+static uint32_t hash_more(uint32_t hash, uint32_t more) {
+    const uint32_t mixed = (hash ^ more) * 16777619U;
+    BK_ASSERT(mixed != 0 || hash == more); // The number is odd, so nothing else is lost.
+    BK_ASSERT(mixed == 0 || hash != more);
+    return mixed ^ (mixed >> 15U);
+}
+
+// Of a text that is given, or of one of the list, which has its line breaks in their place already.
+static written_edit written_by(
+    const bk_reader *reader, const bk_suggestion_edit *edit, bool is_of_lines) {
+    written_edit self = {.edit = *edit, .is_of_lines = is_of_lines};
+    BK_ASSERT(edit->start.at <= edit->end.at);
+    if (is_of_lines) {
+        // Nothing of it is in the text, so all of it stays when it is trimmed.
+        BK_ASSERT(edit->start.at > 0);
+        self.edit.start.at -= 1U;
+        self.edit.end.at -= 1U;
+        self.edit.text.size -= 1U;
+    } else {
+        self.edit = bk_suggestion_trim(reader, edit);
+        self.prefix = self.edit.start.at - edit->start.at;
+        self.suffix = edit->end.at - self.edit.end.at;
+    }
+    const bk_name text = self.edit.text;
+    self.hash = hash_more(HASH_START, self.edit.start.at);
+    self.hash = hash_more(self.hash, self.edit.end.at);
+    if (is_of_lines) self.hash = hash_more(self.hash, 0x0AU);
+    for (uint32_t at = 0; at < text.size; at += 1) self.hash = hash_more(self.hash, text.text[at]);
+    return self;
+}
+
+static bool suggestion_writes(
+    const bk_suggestions *self, uint32_t at, const written_edit *written) {
+    const bk_suggestion *item = &self->items[at];
+    const bk_suggestion_edit *edit = &written->edit;
+    BK_ASSERT(at < self->count);
+    BK_ASSERT(item->prefix + item->suffix <= item->text_bytes);
+    if (item->hash != written->hash) return false;
+    if (item->start.at + item->prefix != edit->start.at) return false;
+    if (item->end.at - item->suffix != edit->end.at) return false;
+    const uint32_t more = written->is_of_lines ? 1U : 0U;
+    const uint32_t size = item->text_bytes - item->prefix - item->suffix;
+    if (size != edit->text.size + more) return false;
+    const uint8_t *text = &self->text[item->text_start + item->prefix];
+    if (written->is_of_lines && text[0] != '\n') return false;
+    if (edit->text.size == 0) return true;
+    return bk_memory_is_equal(&text[more], edit->text.text, edit->text.size);
+}
+
+// The one that writes the same, or BK_INDEX_NONE. There are never two.
+static uint32_t suggestions_find(const bk_suggestions *self, const written_edit *written) {
+    uint32_t at = self->heads[written->hash & (self->heads_count - 1U)];
+    for (uint32_t steps = 0; at != BK_INDEX_NONE; steps += 1) {
+        BK_ASSERT(at < self->count);
+        BK_ASSERT(steps < self->count);
+        if (suggestion_writes(self, at, written)) return at;
+        at = self->items[at].next;
+    }
+    return at;
+}
+
+// Puts one in its group. It is the last one of the list.
+static void suggestions_group(bk_suggestions *self, uint32_t at, const written_edit *written) {
+    bk_suggestion *item = &self->items[at];
+    uint32_t *head = &self->heads[written->hash & (self->heads_count - 1U)];
+    BK_ASSERT(at + 1U == self->count);
+    BK_ASSERT(*head == BK_INDEX_NONE || *head < at);
+    item->prefix = written->prefix;
+    item->suffix = written->suffix;
+    item->hash = written->hash;
+    item->next = *head;
+    *head = at;
+}
+
 void bk_suggestions_start(
     bk_suggestions *self, const bk_reader *reader, bk_byte cursor, bool is_kept) {
     const bk_suggestions_seen seen = bk_suggestions_look(self, reader, cursor);
     const bool stays = is_kept && seen.at != BK_INDEX_NONE &&
                        suggestion_is_good(self, reader, seen.at, cursor);
-    self->count = 0;
+    suggestions_leave_groups(self);
     self->turn += 1;
     self->has_kept = false;
     self->selected = BK_INDEX_NONE;
@@ -365,44 +480,11 @@ void bk_suggestions_start(
     self->items[0] = item;
     self->count = 1;
     self->has_kept = true;
+    const bk_suggestion_edit edit = bk_suggestions_edit(self, 0);
+    const written_edit written = written_by(reader, &edit, false);
+    suggestions_group(self, 0, &written);
     BK_ASSERT(self->count <= self->limits.count);
     BK_ASSERT(self->text_bytes <= self->limits.text_bytes);
-}
-
-static bool edits_are_same(
-    const bk_reader *reader, const bk_suggestion_edit *first, const bk_suggestion_edit *second) {
-    const bk_suggestion_edit one = bk_suggestion_trim(reader, first);
-    const bk_suggestion_edit two = bk_suggestion_trim(reader, second);
-    BK_ASSERT(one.text.size <= first->text.size);
-    BK_ASSERT(two.text.size <= second->text.size);
-    if (one.start.at != two.start.at || one.end.at != two.end.at) return false;
-    if (one.text.size != two.text.size) return false;
-    return one.text.size == 0 || bk_memory_is_equal(one.text.text, two.text.text, one.text.size);
-}
-
-// `reshapeMultiLineInsertion`: whole lines written at the start of a line go after the one before.
-static bool edit_is_of_lines(const bk_reader *reader, const bk_suggestion_edit *edit) {
-    const bk_name text = edit->text;
-    BK_ASSERT(edit->start.at <= edit->end.at);
-    BK_ASSERT(text.text != NULL || text.size == 0);
-    if (edit->start.at != edit->end.at || edit->start.at == 0 || text.size == 0) return false;
-    if (text.text[text.size - 1U] != '\n' || text.text[0] == '\n') return false;
-    return bk_spot_at(reader, edit->start.at).column == 0;
-}
-
-// The same, of one that is given and that has no text here yet. `is_of_lines` if it will go after
-// the line before: nothing of that is in the text, so all of it stays when it is trimmed.
-static bool edit_is_given(const bk_reader *reader, const bk_suggestion_edit *other,
-    const bk_suggestion_edit *given, bool is_of_lines) {
-    if (!is_of_lines) return edits_are_same(reader, other, given);
-    const bk_suggestion_edit one = bk_suggestion_trim(reader, other);
-    const uint32_t size = given->text.size;
-    BK_ASSERT(given->start.at == given->end.at);
-    BK_ASSERT(given->start.at > 0);
-    BK_ASSERT(size > 0);
-    if (one.start.at != given->start.at - 1U || one.end.at != one.start.at) return false;
-    if (one.text.size != size || one.text.text[0] != '\n') return false;
-    return bk_memory_is_equal(&one.text.text[1], given->text.text, size - 1U);
 }
 
 // The room of the first one is for the others. It has another text after this.
@@ -418,24 +500,13 @@ static void suggestions_first_leave(bk_suggestions *self) {
     self->has_kept = false;
 }
 
-bool bk_suggestions_add(
-    bk_suggestions *self, const bk_reader *reader, const bk_suggestion_edit *edit, uint32_t id) {
-    BK_ASSERT(id != BK_INDEX_NONE);
-    BK_ASSERT(edit->end.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);
-    const bool is_of_lines = edit_is_of_lines(reader, edit);
-    uint32_t at = self->count;
-    for (uint32_t index = 0; index < self->count && at == self->count; index += 1) {
-        const bk_suggestion_edit other = bk_suggestions_edit(self, index);
-        if (edit_is_given(reader, &other, edit, is_of_lines)) at = index;
-    }
-    const bool takes_place = at == 0 && self->count > 0 && self->has_kept;
-    if (at < self->count && !takes_place) return true;
-    if (at == self->limits.count) return false;
-    const uint32_t left = takes_place ? self->items[0].text_bytes : 0;
-    if (edit->text.size > self->limits.text_bytes - (self->text_bytes - left)) return false;
-    if (takes_place) suggestions_first_leave(self);
+// Copies the text of one to the end of the list, and says where it goes.
+static bk_suggestion suggestions_copy(bk_suggestions *self, const bk_reader *reader,
+    const bk_suggestion_edit *edit, bool is_of_lines) {
     bk_suggestion_edit placed = *edit;
     uint8_t *text = &self->text[self->text_bytes];
+    BK_ASSERT(edit->text.size <= self->limits.text_bytes - self->text_bytes);
+    BK_ASSERT(!is_of_lines || edit->start.at > 0);
     if (is_of_lines) {
         text[0] = '\n';
         bk_memory_copy(&text[1], edit->text.text, edit->text.size - 1U);
@@ -445,16 +516,44 @@ bool bk_suggestions_add(
         bk_memory_copy(text, edit->text.text, edit->text.size);
     }
     const bk_spot length = length_of(reader, placed.start, placed.end);
-    self->items[at] = (bk_suggestion){.start = placed.start,
+    const bk_suggestion copied = {.start = placed.start,
         .end = placed.end,
         .first = bk_spot_at(reader, placed.start.at),
         .lines = length.line.at,
         .column = length.column,
         .text_start = self->text_bytes,
         .text_bytes = edit->text.size,
-        .id = id};
-    if (at == self->count) self->count += 1;
+        .next = BK_INDEX_NONE};
     self->text_bytes += edit->text.size;
+    return copied;
+}
+
+bool bk_suggestions_add(
+    bk_suggestions *self, const bk_reader *reader, const bk_suggestion_edit *edit, uint32_t id) {
+    BK_ASSERT(id != BK_INDEX_NONE);
+    BK_ASSERT(edit->end.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);
+    const written_edit written = written_by(reader, edit, edit_is_of_lines(reader, edit));
+    const uint32_t at = suggestions_find(self, &written);
+    const bool takes_place = at == 0 && self->has_kept;
+    if (at != BK_INDEX_NONE && !takes_place) return true;
+    if (!takes_place && self->count == self->limits.count) return false;
+    const uint32_t left = takes_place ? self->items[0].text_bytes : 0;
+    if (edit->text.size > self->limits.text_bytes - (self->text_bytes - left)) return false;
+    if (takes_place) suggestions_first_leave(self);
+    bk_suggestion item = suggestions_copy(self, reader, edit, written.is_of_lines);
+    item.id = id;
+    if (takes_place) {
+        // It writes the same, so it is in the same group.
+        item.prefix = written.prefix;
+        item.suffix = written.suffix;
+        item.hash = written.hash;
+        item.next = self->items[0].next;
+        self->items[0] = item;
+        return true;
+    }
+    self->items[self->count] = item;
+    self->count += 1;
+    suggestions_group(self, self->count - 1U, &written);
     return true;
 }
 

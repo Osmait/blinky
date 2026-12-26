@@ -996,6 +996,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   letters away, or in the middle of one, when the text after the cursor was the end of the suggestion too.
 - `blk_suggestions_accept` is `BLK_NOTHING_TO_DO` when a suggestion behind a proposal has more parts than `parts_max`, so
   nothing of it is painted. It wrote all of it.
+- **Faster**: `blk_suggestions_set` with many suggestions, or with long ones that end the same: 64 that share 4,000 letters
+  took 179 ms, and take 3.
 
 ## 0.8: language servers
 

@@ -200,6 +200,74 @@ static void run_diff(growth_world *world, const growth_row *row) {
     blk_snapshot_release(before);
 }
 
+// Suggestions -------------------------------------------------------------------------------------
+
+#define SUGGESTION_BYTES 8U
+#define SUGGESTIONS_EVERY 125U // For 16 of them, and four times as many.
+#define SUGGESTION_END 1000U
+
+/// `count` suggestions that write another word, before the first `end` letters of the text or in
+/// the place of the main cursor. All of them can be seen.
+static void suggestions_give(
+    blk_suggestions *suggestions, uint32_t count, uint64_t at, uint32_t end) {
+    const uint32_t bytes = SUGGESTION_BYTES + end;
+    char *text = malloc((size_t)count * bytes);
+    blk_suggestion *list = malloc(count * sizeof(blk_suggestion));
+    TEST_CHECK(text != NULL && list != NULL);
+    for (uint32_t index = 0; index < count; index += 1) {
+        char *own = &text[(size_t)index * bytes];
+        char word[SUGGESTION_BYTES + 1U];
+        TEST_CHECK(snprintf(word, sizeof(word), "v%07u", index) == (int)SUGGESTION_BYTES);
+        memcpy(own, word, SUGGESTION_BYTES);
+        memset(&own[SUGGESTION_BYTES], 'a', end);
+        list[index] = (blk_suggestion){.start = at,
+            .end = at + end,
+            .text = {.text = (const uint8_t *)own, .text_bytes = bytes},
+            .id = index};
+    }
+    TEST_CHECK(blk_suggestions_set(suggestions, list, count, 0) == BLK_OK);
+    free(list);
+    free(text);
+}
+
+static blk_suggestions *suggestions_open(growth_world *world, uint32_t count, uint32_t end) {
+    const blk_suggestions_options options = {.size = sizeof(options),
+        .mode = BLK_SUGGESTIONS_SUBWORD_SMART,
+        .allocator = app_allocator(&world->memory),
+        .editor = world->editor,
+        .count_max = count,
+        .text_bytes_max = count * (SUGGESTION_BYTES + end)};
+    blk_suggestions *suggestions = NULL;
+    TEST_CHECK(blk_suggestions_create(&options, &suggestions) == BLK_OK);
+    return suggestions;
+}
+
+static void suggestions_are(blk_suggestions *suggestions, uint32_t count) {
+    blk_suggestions_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_suggestions_state_get(suggestions, 0, &state) == BLK_OK);
+    TEST_CHECK(state.count == count && state.id == 0 && state.parts_count == 1);
+    TEST_CHECK(state.parts[0].text.text_bytes == SUGGESTION_BYTES);
+}
+
+/// As many as the size, all different.
+static void run_suggestions(growth_world *world, const growth_row *row) {
+    (void)row;
+    blk_suggestions *suggestions = suggestions_open(world, world->size, 0);
+    suggestions_give(suggestions, world->size, 0, 0);
+    suggestions_are(suggestions, world->size);
+    blk_suggestions_destroy(suggestions);
+}
+
+/// They write a word before the same letters, and say those too.
+static void run_suggestions_with_an_end(growth_world *world, const growth_row *row) {
+    (void)row;
+    const uint32_t count = world->size / SUGGESTIONS_EVERY;
+    blk_suggestions *suggestions = suggestions_open(world, count, SUGGESTION_END);
+    suggestions_give(suggestions, count, 0, SUGGESTION_END);
+    suggestions_are(suggestions, count);
+    blk_suggestions_destroy(suggestions);
+}
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -371,6 +439,9 @@ const growth_row growth_rows[] = {
         TYPED = "a"),
     RUN("diff", CODE, START, AS_MUCH, AS_MUCH, diff),
     RUN("diff of equal lines", SAME, START, AS_MUCH, AS_MUCH, diff, .flags = BLK_DIFF_MOVES),
+    // Suggestions.
+    RUN("many suggestions", CODE, START, AS_MUCH, HARDLY, suggestions),
+    RUN("suggestions with the same end", LETTERS, START, AS_MUCH, HARDLY, suggestions_with_an_end),
     // Vim.
     RUN("Vim: x", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "x"),
     RUN("Vim: dd", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "dd"),
