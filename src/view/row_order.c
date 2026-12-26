@@ -33,7 +33,8 @@
 bk_row_order bk_row_order_create(bk_arena *arena, uint32_t bytes_max) {
     BK_ASSERT(arena != NULL);
     BK_ASSERT(bytes_max < UINT32_MAX / 4U);
-    bk_row_order own = {.bidi = bk_bidi_create(arena, bytes_max), .line = NO_LINE};
+    bk_row_order own = {
+        .side = {.line = NO_LINE}, .bidi = bk_bidi_create(arena, bytes_max), .line = NO_LINE};
     if (bytes_max == 0) return own;
     own.bytes_max = bytes_max;
     own.text = bk_arena_take(arena, bytes_max, 1);
@@ -98,6 +99,15 @@ static bool line_state_is_same(const bk_row_order *own) {
     return own->has_state && own->state == state;
 }
 
+// Whether the decorations of a line would say the same. Their version is looked at later.
+static bool decorations_are_same_ones(
+    const bk_row_order_rules *one, const bk_row_order_rules *other) {
+    BK_ASSERT(one != other);
+    BK_ASSERT((other->filter.paint & ~BK_PAINT_ALL) == 0);
+    return one->decorations == other->decorations && one->filter.owner == other->filter.owner &&
+           one->filter.paint == other->filter.paint && one->filter.without == other->filter.without;
+}
+
 void bk_row_order_start(
     bk_row_order *own, const bk_projection *projection, const bk_row_order_rules *rules) {
     BK_ASSERT(projection != NULL);
@@ -107,6 +117,9 @@ void bk_row_order_start(
     const bool is_same = own->line != NO_LINE && own->projection == projection &&
                          versions_are_same(&own->versions, &now) &&
                          order_rules_are_same(&own->rules, rules) && line_state_is_same(own);
+    const bool has_side = own->projection == projection && own->versions.document == now.document &&
+                          decorations_are_same_ones(&own->rules, rules);
+    if (!has_side) own->side.line = NO_LINE;
     own->projection = projection;
     own->rules = *rules;
     own->versions = now;
@@ -115,7 +128,8 @@ void bk_row_order_start(
     own->is_ordered = false;
 }
 
-void bk_row_order_forget(bk_row_order *own) {
+// What is in the room of the text, and not the direction of the line.
+static void text_forget(bk_row_order *own) {
     BK_ASSERT(own->bytes_max > 0 || own->runs == NULL);
     BK_ASSERT(own->runs_count <= own->bytes_max + 1U);
     own->line = NO_LINE;
@@ -124,15 +138,31 @@ void bk_row_order_forget(bk_row_order *own) {
     own->is_text = false;
 }
 
+void bk_row_order_forget(bk_row_order *own) {
+    text_forget(own);
+    own->side.line = NO_LINE;
+    BK_ASSERT(own->line == NO_LINE);
+    BK_ASSERT(!own->has_row);
+}
+
 // The line ----------------------------------------------------------------------------------------
 
-int32_t bk_row_order_asked(const bk_row_order *own) {
+int32_t bk_row_order_asked(bk_row_order *own) {
     const bk_projection_line *line = &own->projection->line;
+    const bk_decorations *decorations = own->rules.decorations;
+    const uint64_t text = own->projection->document->version;
+    const uint64_t version = decorations == NULL ? 0 : decorations->version;
+    bk_row_order_side *side = &own->side;
     BK_ASSERT(line->is_valid);
     BK_ASSERT(line->start <= line->end);
-    if (own->rules.decorations == NULL) return 0;
+    if (side->line == line->line && side->text == text && side->decorations == version) {
+        return side->asked;
+    }
+    *side = (bk_row_order_side){.line = line->line, .text = text, .decorations = version};
+    if (decorations == NULL) return 0;
     const bk_mark_range range = {.start = line->start, .end = line->end};
-    return bk_decorations_direction(own->rules.decorations, range, &own->rules.filter);
+    side->asked = bk_decorations_direction(decorations, range, &own->rules.filter);
+    return side->asked;
 }
 
 // Whether the first strong letter of the line goes from right to left (P2 and P3). It uses the room
@@ -164,19 +194,21 @@ static bool line_text_is_from_right(bk_row_order *own) {
 }
 
 static uint32_t line_base(bk_row_order *own) {
-    const int32_t asked = bk_row_order_asked(own);
+    const int32_t asked = bk_row_order_asked(own); // From here on, `side` is of this line.
     BK_ASSERT(own->rules.direction <= BK_ROW_BY_TEXT);
     BK_ASSERT(own->bytes_max > 0);
     if (asked != 0) return asked > 0 ? 1U : 0U;
     if (own->rules.direction != BK_ROW_BY_TEXT) return (uint32_t)own->rules.direction;
-    return line_text_is_from_right(own) ? 1U : 0U;
+    if (!own->side.has_text) own->side.is_from_right = line_text_is_from_right(own);
+    own->side.has_text = true;
+    return own->side.is_from_right ? 1U : 0U;
 }
 
 bool bk_row_order_line_is_from_right(bk_row_order *own) {
     BK_ASSERT(own->projection != NULL);
     BK_ASSERT(own->projection->line.is_valid);
     if (own->bytes_max == 0) return false;
-    bk_row_order_forget(own); // It reads the text over the one that was there.
+    text_forget(own); // It reads the text over the one that was there.
     return line_base(own) == 1U;
 }
 
@@ -584,7 +616,7 @@ bool bk_row_order_text_is_from_right(const bk_row_order *own, const uint8_t *tex
 void bk_row_order_open_text(bk_row_order *own, const bk_row_order_text *text, bool *is_rough) {
     BK_ASSERT(text->bytes <= own->bytes_max);
     BK_ASSERT(text->skip <= text->bytes);
-    bk_row_order_forget(own);
+    text_forget(own);
     for (uint32_t at = 0; at < text->bytes; at += 1) own->text[at] = text->text[at];
     own->text_start = 0;
     own->text_bytes = text->bytes;

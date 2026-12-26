@@ -195,6 +195,43 @@ static void the_text_says_its_direction(void) {
     world_close();
 }
 
+static bool line_is_from_right(uint32_t line) {
+    bk_row_order_start(&here.order, &here.projection, &here.how);
+    (void)bk_projection_row(&here.projection, line);
+    return bk_row_order_line_is_from_right(&here.order);
+}
+
+// The direction of a line is kept for its other cursors, until something that it depends on
+// changes.
+static void a_direction_stays_while_nothing_changes(void) {
+    world_open("a \xd7\x90\n\xd7\x90 a", BK_ROW_BY_TEXT);
+    TEST_CHECK(!line_is_from_right(0) && !line_is_from_right(0));
+    TEST_CHECK(line_is_from_right(1) && line_is_from_right(1));
+    TEST_CHECK(!line_is_from_right(0));
+    app_edit(here.document, 0, 1, "");
+    TEST_CHECK(line_is_from_right(0));
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_marks[1U << 12U];
+    bk_arena arena = bk_arena_open(memory_of_marks, sizeof(memory_of_marks));
+    bk_decorations decorations = bk_decorations_create(&arena, 4);
+    TEST_CHECK(bk_decorations_attach(&decorations, here.document) == BK_OK);
+    here.how.decorations = &decorations;
+    TEST_CHECK(line_is_from_right(0));
+    const bk_decoration_options left = {
+        .decoration = {.owner = 1, .flags = BK_DECORATION_FROM_LEFT}};
+    bk_mark mark;
+    TEST_CHECK(bk_decorations_add(&decorations, &left, &mark) == BK_OK);
+    TEST_CHECK(!line_is_from_right(0));
+    // A view that only paints the ones of somebody else.
+    here.how.filter.owner = 2;
+    TEST_CHECK(line_is_from_right(0));
+    here.how.filter.owner = 1;
+    TEST_CHECK(!line_is_from_right(0));
+    here.how.decorations = NULL;
+    TEST_CHECK(line_is_from_right(0));
+    bk_decorations_detach(&decorations, here.document);
+    world_close();
+}
+
 // The same line is not ordered again, and another text in its place is.
 static void a_line_stays_while_nothing_changes(void) {
     world_open("ab \xd7\x90\xd7\x91", BK_ROW_FROM_LEFT);
@@ -244,6 +281,7 @@ int main(void) {
         TEST_CASE(each_token_is_apart),
         TEST_CASE(a_line_from_right_to_left),
         TEST_CASE(the_text_says_its_direction),
+        TEST_CASE(a_direction_stays_while_nothing_changes),
         TEST_CASE(a_line_stays_while_nothing_changes),
         TEST_CASE(without_memory_there_is_no_order),
         TEST_CASE(misuse_stops_the_program),

@@ -60,6 +60,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   ready, and 69 ms in one of 1 MB with given tokens. Now it takes 2.5 ms and 0.4 ms.
 - **Faster**: `blk_view_guides` with `BLK_GUIDES_ACROSS` in a long row with a letter from right to left. Each guide was measured
   from the start of the row: 189 ms in one of 20 KB, and 902 ms if it has a hint. Now it takes some 6 ms.
+- **Faster**: moving thousands of cursors of one line in a view with `bidi_bytes_max`, when any decoration of the document has a
+  direction, or with `BLK_DIRECTION_BY_TEXT` in a line without letters. The direction of the line was looked for again for
+  each cursor and each row. With 10,000 it took 1.4 s, and now it takes 22 ms.
 - **Faster**: moving by words, or deleting them, with thousands of cursors in one long word or in one row of blanks. Each
   cursor read all of it. With 8,192 cursors in a word of 64 KiB it took seconds, and now it takes milliseconds.
 - **Faster**: Toggle Block Comment with thousands of cursors in one line. Each cursor copied the line and looked for the marks

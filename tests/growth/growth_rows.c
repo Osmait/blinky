@@ -613,6 +613,31 @@ static void run_guides(growth_world *world, const growth_row *row) {
     free(guides);
 }
 
+/// Another line has a direction of its own, and the one of the text has marks.
+static void prepare_directed(growth_world *world, const growth_row *row) {
+    run_marks(world, row);
+    const uint64_t bytes = blk_text_end(blk_document_text(world->document)).byte;
+    const blk_edit edit = {
+        .start = bytes, .end = bytes, .text = (const uint8_t *)"\nend", .text_bytes = 4};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+    const blk_decoration_options options = {.size = sizeof(options),
+        .start = bytes + 2U,
+        .end = bytes + 3U,
+        .decoration = {.flags = BLK_DECORATION_FROM_RIGHT}};
+    blk_mark mark;
+    TEST_CHECK(blk_decorations_add(world->decorations, &options, &mark) == BLK_OK);
+}
+
+/// Each line goes to the side of its first letter.
+static void prepare_by_text(growth_world *world, const growth_row *row) {
+    (void)row;
+    blk_view_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_view_settings_get(world->view, &settings) == BLK_OK);
+    settings.direction = BLK_DIRECTION_BY_TEXT;
+    TEST_CHECK(blk_view_settings_set(world->view, &settings) == BLK_OK);
+}
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -820,6 +845,10 @@ const growth_row growth_rows[] = {
         .prepare = prepare_given, .bidi = 1000),
     RUN("guides of a row in two directions", PAIRS, START, AS_MUCH, AS_MUCH, guides,
         .prepare = prepare_wide_mixed, .bidi = 100000),
+    DO("many left, and a line has a direction", LONG, WORDS, AS_MUCH, HARDLY, LEFT,
+        .prepare = prepare_directed, .bidi = 10000),
+    DO("many left in a line without letters", SIGNS, WORDS, AS_MUCH, HARDLY, LEFT,
+        .prepare = prepare_by_text, .bidi = 20000),
     // Vim.
     RUN("Vim: x", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "x"),
     RUN("Vim: dd", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "dd"),

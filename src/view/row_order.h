@@ -57,10 +57,22 @@ typedef struct bk_row_order_versions {
     uint64_t colours;
 } bk_row_order_versions;
 
+/// What the decorations and the text of the last line that was asked say of its direction. It is
+/// the same for all its rows and for all its cursors.
+typedef struct bk_row_order_side {
+    uint32_t line; // `UINT32_MAX` for none.
+    uint64_t text; // The versions that it was asked with.
+    uint64_t decorations;
+    int32_t asked;
+    bool has_text; // `is_from_right` is known too.
+    bool is_from_right;
+} bk_row_order_side;
+
 typedef struct bk_row_order {
     bk_row_order_rules rules;
     bk_row_order_versions versions;
     const bk_projection *projection;
+    bk_row_order_side side;
     bk_bidi bidi;
     uint8_t *text; // Of the line with its hints, or of a row if the line is too long.
     bk_row_order_run *runs;
@@ -101,7 +113,7 @@ void bk_row_order_start(
 void bk_row_order_forget(bk_row_order *own);
 
 /// What the decorations of the line at hand say of its direction: less than zero, zero, or more.
-int32_t bk_row_order_asked(const bk_row_order *own);
+int32_t bk_row_order_asked(bk_row_order *own);
 
 /// Whether the line at hand goes from right to left. It forgets the row that it knew.
 bool bk_row_order_line_is_from_right(bk_row_order *own);
