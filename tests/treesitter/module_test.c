@@ -306,6 +306,45 @@ static void a_text_that_does_not_fit(void) {
     world_close(&self);
 }
 
+// The original of tree-sitter goes on for ever with some short texts that are wrong: it asks for
+// more with each step. That is not their size, so the next text is tried (#456).
+static void a_short_text_that_never_ends(void) {
+    static const char wrong[] = "return(<a /b} c={d}>e ";
+    static const char good[] = "return(<a b c={d}>e ";
+    static char query[QUERY_BYTES_MAX];
+    const uint32_t query_bytes = query_read("tsx", query);
+    // The steps end, or the block, of a new text or of one with a tree.
+    for (uint32_t turn = 0; turn < 4; turn += 1) {
+        static world self;
+        const uint32_t block_bytes = turn % 2U == 0 ? 64U << 20U : 512U << 10U;
+        const bool has_tree = turn >= 2;
+        world_open_query(
+            &self, blk_ts_grammar_tsx(), query, query_bytes, has_tree ? good : wrong, block_bytes);
+        TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+        if (has_tree) {
+            TEST_CHECK(parse_finish(self.parse, self.given, 100) == BLK_TS_END);
+            text_write(&self, 9, 11, " /b}");
+            TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+        }
+        uint32_t calls = 1;
+        uint32_t state = blk_ts_parse_run(self.parse, 1);
+        for (; state == BLK_TS_MORE; calls += 1) state = blk_ts_parse_run(self.parse, 1);
+        TEST_CHECK(state == BLK_TS_FULL);
+        // 100 milliseconds in the slowest of our computers.
+        TEST_CHECK(calls < 1200);
+        blk_ts_parse_info info = {.size = sizeof(info)};
+        TEST_CHECK(blk_ts_parse_info_get(self.parse, &info) == BLK_OK);
+        TEST_CHECK(info.has_tree == 0 && info.block_bytes_used == 0);
+        TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_NOTHING_TO_DO);
+        // It is corrected by hand.
+        text_write(&self, 9, 13, " b");
+        TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+        TEST_CHECK(parse_finish(self.parse, self.given, 100) == BLK_TS_END);
+        word_is(&self, good, "return", "keyword");
+        world_close(&self);
+    }
+}
+
 static uint32_t text_put(char *text, uint32_t at, const char *what) {
     for (; *what != '\0'; what += 1) {
         text[at] = *what;
@@ -1278,6 +1317,7 @@ int main(void) {
         TEST_CASE(commands_of_every_kind),
         TEST_CASE(another_thread_runs_meanwhile),
         TEST_CASE(a_text_that_does_not_fit),
+        TEST_CASE(a_short_text_that_never_ends),
         TEST_CASE(an_answer_that_comes_too_late),
         TEST_CASE(every_query),
         TEST_CASE(conditions_of_many_nodes),

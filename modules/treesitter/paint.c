@@ -157,7 +157,7 @@ static bk_ts_paint_result paint_run(paint_work *work, void (*go)(void *context),
     parse->is_paused = false;
     if (bk_ts_block_run(&parse->block, go, work) != TS_BLOCK_DONE) return TS_PAINT_GAVE_UP;
     if (!parse->is_paused) return TS_PAINT_DONE;
-    if (parse->steps_total < parse->steps_max) return TS_PAINT_MORE;
+    if (parse->steps_total < parse->steps_most) return TS_PAINT_MORE;
     bk_ts_block_drop(&parse->block);
     return TS_PAINT_GAVE_UP;
 }

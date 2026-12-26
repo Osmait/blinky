@@ -124,6 +124,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `BLK_PIECE_AFTER` or `BLK_PIECE_WIDTH`, which an app does not paint.
 - A line below or above with thousands of cursors in one long line asks once what Enter does there: 20 ms and not 1.6 seconds for
   4,000 cursors.
+- tree-sitter: a short text that is wrong in a way that never ends, as `return(<a /b} c={d}>e ` in TSX, takes less than 0.1
+  seconds of its thread and not some, and once it is corrected it has colours again. It had none until the app asked.
 - LSP: `experimental_json` of `blk_lsp_start` says to a server which of its own messages the app knows. rust-analyzer only tells
   whether it is still loading the project to an app that says so.
 - LSP: with `BLK_LSP_GIVES_NAMED` what a server tells with a name that starts with `$/`, as `$/typescriptVersion`, comes too.

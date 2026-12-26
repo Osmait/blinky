@@ -39,8 +39,9 @@ typedef struct bk_ts_parse {
     TSQueryCursorOptions painting;
     bk_ts_edits edits;      // Since that text.
     bool is_running;        // It did not end yet.
-    uint32_t gave_up_bytes; // The size of the text that did not fit, or zero.
+    uint32_t gave_up_bytes; // The size of the text that was too large, or zero.
     uint64_t steps_max;     // For one text, with its painting. Each one is some 100 operations.
+    uint64_t steps_most;    // The ones that a text as long as the one of now may need, up to those.
     uint64_t steps_total;   // Of the text of now.
     uint32_t steps_left;    // Of this call.
     bool is_paused;         // This call used all of its steps.
@@ -69,5 +70,6 @@ bk_ts_parse_result bk_ts_parse_run(bk_ts_parse *parse, const blk_text *text, uin
 /// Counts one step, and answers whether tree-sitter has to pause before it.
 bool bk_ts_parse_pauses(bk_ts_parse *parse);
 
-/// Forgets the tree, after something else left the block empty.
+/// Forgets the tree, after something left the block empty and before it runs again. The text only
+/// waits if its size is the reason: some short ones are wrong in a way that never ends.
 void bk_ts_parse_forget(bk_ts_parse *parse, uint32_t text_bytes);

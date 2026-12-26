@@ -13,6 +13,14 @@
 #define TS_NEAR_BYTES 1024U // That are painted again at each side of a change, at the most.
 #define TS_QUOTE_BYTES 8U   // Of what opens or closes a string: `R"abc(` is one of the longest.
 #define TS_ABOVE_MAX 8U     // Nodes that are looked at around a word.
+// What a text may use before it is taken as one that never ends. A few that do end need as many:
+// 400 tags of TSX without a parent take 1,077 steps in 1,600 bytes.
+#define TS_STEPS_LEAST 500U // Of any text, and as many more for each KiB.
+// Above this its size cannot be the reason. A file takes up to 26 steps for each KiB and 30 bytes
+// of the block for each one, and tokens of one letter some 50 steps and 280 bytes.
+#define TS_LONG_STEPS 100U
+#define TS_LONG_BLOCK 512U
+#define TS_LONG_BLOCK_LEAST (64U << 10U)
 
 void bk_ts_parse_open(bk_ts_parse *parse, const TSLanguage *grammar, uint64_t steps_max) {
     BK_ASSERT(grammar != NULL);
@@ -26,6 +34,7 @@ void bk_ts_parse_open(bk_ts_parse *parse, const TSLanguage *grammar, uint64_t st
     parse->is_paused = false;
     parse->gave_up_bytes = 0;
     parse->steps_max = steps_max;
+    parse->steps_most = steps_max;
     parse->steps_total = 0;
     parse->steps_left = 0;
     parse->parts_count = 0;
@@ -62,6 +71,19 @@ void bk_ts_parse_begin(bk_ts_parse *parse, const bk_ts_edits *edits) {
     parse->parts_count = 0;
 }
 
+// Whether a text did not fit because of its size, and not of what is wrong in it. Then the next one
+// may be good although it is as long.
+static bool parse_is_too_long(const bk_ts_parse *parse, uint32_t text_bytes) {
+    BK_ASSERT(parse->steps_total <= parse->steps_most);
+    BK_ASSERT(parse->steps_most <= parse->steps_max);
+    if (parse->block.end == TS_BLOCK_FULL) {
+        const uint64_t most = TS_LONG_BLOCK_LEAST + ((uint64_t)text_bytes * TS_LONG_BLOCK);
+        return parse->block.size_bytes <= most;
+    }
+    if (parse->block.end != TS_BLOCK_DONE || parse->steps_total < parse->steps_max) return false;
+    return parse->steps_max <= TS_LONG_STEPS + ((uint64_t)text_bytes * TS_LONG_STEPS / 1024U);
+}
+
 void bk_ts_parse_forget(bk_ts_parse *parse, uint32_t text_bytes) {
     BK_ASSERT(parse->block.used_bytes == 0);
     BK_ASSERT(parse->block.out == NULL);
@@ -70,13 +92,15 @@ void bk_ts_parse_forget(bk_ts_parse *parse, uint32_t text_bytes) {
     parse->cursor = NULL;
     parse->is_running = false;
     parse->parts_count = 0;
+    parse->gave_up_bytes = 0;
+    if (!parse_is_too_long(parse, text_bytes)) return;
     parse->gave_up_bytes = text_bytes == 0 ? 1U : text_bytes;
 }
 
 bool bk_ts_parse_pauses(bk_ts_parse *parse) {
-    BK_ASSERT(parse->steps_total <= parse->steps_max);
+    BK_ASSERT(parse->steps_total <= parse->steps_most);
     BK_ASSERT(parse->block.out != NULL); // Only tree-sitter asks.
-    parse->is_paused = parse->steps_left == 0 || parse->steps_total == parse->steps_max;
+    parse->is_paused = parse->steps_left == 0 || parse->steps_total == parse->steps_most;
     if (parse->is_paused) return true;
     parse->steps_left -= 1;
     parse->steps_total += 1;
@@ -334,6 +358,9 @@ bk_ts_parse_result bk_ts_parse_run(bk_ts_parse *parse, const blk_text *text, uin
     BK_ASSERT(steps > 0);
     parse_work work = {
         .parse = parse, .text = text, .text_bytes = text_size(text), .result = TS_PARSE_GAVE_UP};
+    const uint64_t steps_most = TS_STEPS_LEAST +
+                                ((uint64_t)work.text_bytes * TS_STEPS_LEAST / 1024U);
+    parse->steps_most = steps_most < parse->steps_max ? steps_most : parse->steps_max;
     parse->steps_left = steps;
     parse->is_paused = false;
     const bool had_tree = parse->tree != NULL;
@@ -348,7 +375,7 @@ bk_ts_parse_result bk_ts_parse_run(bk_ts_parse *parse, const blk_text *text, uin
         bk_ts_parse_begin(parse, &(bk_ts_edits){.count = 0});
         return TS_PARSE_MORE;
     }
-    if (work.result == TS_PARSE_MORE && parse->steps_total == parse->steps_max) {
+    if (work.result == TS_PARSE_MORE && parse->steps_total == parse->steps_most) {
         bk_ts_block_drop(&parse->block);
         bk_ts_parse_forget(parse, work.text_bytes);
         return TS_PARSE_GAVE_UP;

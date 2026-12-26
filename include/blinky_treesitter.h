@@ -72,7 +72,9 @@ typedef struct blk_ts_parse_options {
     uint32_t block_bytes;
     uint32_t stack_bytes; // That it may use of the thread: 256 KiB is good. It needs 32 KiB more.
     uint32_t tokens_max;  // In one answer.
-    uint64_t steps_max;   // For one text: 4 to 10 for each KiB of real code, 20 if it is dense.
+    // For the largest text: 4 to 10 for each KiB of real code, 20 if it is dense. A text never has
+    // more than 500 and 500 for each KiB, as some that are wrong never end.
+    uint64_t steps_max;
 } blk_ts_parse_options;
 
 // What tree-sitter knows of one document.
@@ -96,7 +98,7 @@ void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_
 
 // Starts with the text of now. The thread of the writer, also while another one runs. BLK_BUSY if
 // the last one did not end, BLK_NOTHING_TO_DO if nothing changed since then, and BLK_LIMIT_REACHED
-// if the text did not fit and it is not much smaller.
+// if the text did not fit because of its size and it is not much smaller.
 blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint32_t flags);
 
 #define BLK_TS_MORE 0U   // Call it again.

@@ -80,10 +80,21 @@ has 100,000 steps for each node, and one that needs more holds neither with `#ma
 | What ends | What happens |
 | --- | --- |
 | The block | It is dropped whole. If there was an old tree, it is tried once more from zero. If not, it gives up: the colours of before stay and move with the text, until the app asks or the text has half the size |
-| The steps of one text | The same, without trying again |
+| The steps of one text | The same, without trying again. A text has 500, and 500 more for each KiB, up to the `steps_max` of the app |
+| Any of them, and not for the size of the text | The next change is tried. See below |
 | The stack of the thread | As a full block. The app says how much `run` may use. If that is more than all that there is under it, the last 32 KiB of the addresses are the end |
 | The room of the tokens | The part is cut in two, where a token starts |
 | The size of the text | Over the limit of its language, `begin` says so and does nothing. The app may choose another limit |
+
+Some wrong texts never end, as `return(<a /b} c={d}>e ` in TSX: tree-sitter asks for more memory with each step and does not
+advance. The original does the same. With the steps of the largest text of the app, those 22 bytes took seconds. Now they
+take 510 steps, some 40 to 80 ms of the other thread for each key until they are corrected. Files take up to 26 steps for
+each KiB, tokens of one letter some 50, and 48,000 open brackets take 821. In 3,600 files of nine languages none took a
+twentieth of what it has.
+
+The size is only the reason if the app gives less than 100 steps for each KiB, or less than 512 bytes of the block for each
+byte. Only then the text waits until it has half the size. With any other reason, as brackets that are too deep for the
+stack, the next change is tried, because it may correct the text.
 
 ## What our copy changes
 
