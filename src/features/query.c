@@ -86,6 +86,17 @@ void bk_query_open(
     query_open(run, query, reader, (query_part){.range = range, .text = range});
 }
 
+void bk_query_reader_set(bk_query_run *run, const bk_reader *reader) {
+    BK_ASSERT(reader->nodes != NULL);
+    BK_ASSERT(run->is_literal || !run->is_nothing);
+    if (run->is_nothing) return;
+    if (run->is_literal) {
+        bk_search_reader_set(&run->literal, reader);
+    } else {
+        bk_finder_reader_set(&run->find, reader);
+    }
+}
+
 void bk_query_spend(uint32_t *work, uint64_t steps) {
     BK_ASSERT(work != NULL);
     BK_ASSERT(steps > 0);
@@ -237,6 +248,13 @@ void bk_query_hunt_open(bk_query_hunt *hunt, const bk_query *query, const bk_rea
     }
     const bool has_turn = hunt_turn(hunt);
     BK_ASSERT(has_turn);
+}
+
+void bk_query_hunt_reader_set(bk_query_hunt *hunt, const bk_reader *reader) {
+    BK_ASSERT(hunt->turns > 0);
+    BK_ASSERT(hunt->turns <= hunt->turns_max);
+    hunt->reader = *reader;
+    bk_query_reader_set(&hunt->run, reader);
 }
 
 bk_search_state bk_query_hunt_next(bk_query_hunt *hunt, uint32_t *work, bk_match *match) {

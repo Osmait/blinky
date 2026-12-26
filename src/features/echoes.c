@@ -237,6 +237,9 @@ bool bk_echoes_step(bk_echoes *self, uint32_t work) {
     // Somebody edited, or changed the settings: what it found is of something else.
     const bool is_other = echoes_separators(self);
     if (is_other || self->version != self->editor->document->version) echoes_run(self);
+    // With the same version, the letters may still be in another place (#509).
+    self->reader = bk_document_reader(self->editor->document);
+    bk_query_reader_set(&self->run, &self->reader);
     while (work > 0) {
         bk_match match;
         const bk_search_state state = bk_query_next(&self->run, &work, &match);

@@ -37,7 +37,7 @@ bk_word_ends bk_word_ends_of(const uint8_t *separators, uint32_t separators_byte
 bool bk_word_ends_has(const bk_word_ends *ends, uint32_t point);
 
 typedef struct bk_search {
-    bk_reader reader; // Valid as long as the text does not change. With a snapshot, until it goes.
+    bk_reader reader; // Of a snapshot, or of a document until its next change or question of room.
     bk_reader_near near;
     bk_search_options options;
     bk_word_ends ends;
@@ -67,6 +67,9 @@ bk_result bk_search_open(
 /// The same search in another range of the same text, whose ends are places of it. What was
 /// prepared for the pattern stays. With `is_apart`, words start and end where the range does.
 void bk_search_range_set(bk_search *search, bk_byte start, bk_byte end, bool is_apart);
+
+/// The same text is in another place: a document that is asked for room may move its letters.
+void bk_search_reader_set(bk_search *search, const bk_reader *reader);
 
 /// Looks at `work_bytes` more or less, and at one place at least.
 bk_search_state bk_search_next(bk_search *search, uint32_t work_bytes, bk_match *match);

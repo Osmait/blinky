@@ -14,6 +14,7 @@
 #define PART_BYTES 64U
 #define MORE_MAX 8U
 #define ROUNDS_FILLING 60U
+#define FITS_BYTES_MAX 2048U
 
 static void app_answer(sim_document *of, const blk_answer *answer) {
     if (answer->undo_forgotten > 0) of->may_forget = true;
@@ -113,6 +114,23 @@ static bool has_snapshot(const sim *self, const sim_document *of) {
         if (kept->snapshot != NULL && kept->of == of) return true;
     }
     return false;
+}
+
+/// The app only asks whether something fits, as before a paste that the person may not do. No text
+/// changes, but its letters may go to another place while something reads them in steps (#509).
+void sim_do_fits(sim *self) {
+    sim_document *of = sim_any_document(self);
+    const uint64_t version = of->model.version;
+    const uint32_t flags = sim_choose(self, 2) * BLK_COMMAND_FORGETS;
+    const blk_edit edit = app_little_edit(self, of);
+    const blk_command command = {
+        .size = sizeof(command), .flags = flags, .edits = &edit, .count = 1};
+    const uint32_t bytes = sim_choose(self, FITS_BYTES_MAX);
+    blk_answer answer = {.size = sizeof(answer)};
+    const blk_result fits = blk_document_edit_room(of->document, &command, 1, bytes, &answer);
+    app_answer(of, &answer);
+    sim_did(self, "blk_document_edit_room alone", fits, SIM_LIMITS | SIM_BIT(BLK_BUSY));
+    TEST_CHECK(of->model.version == version);
 }
 
 /// Several edits of one step, and undo takes all of them out.

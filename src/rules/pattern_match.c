@@ -1089,6 +1089,14 @@ void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_patt
     room->reach = text->is_anchored ? text->from : text->size_bytes;
 }
 
+void bk_pattern_run_moved(bk_pattern_run *run) {
+    BK_ASSERT(run->pattern != NULL);
+    BK_ASSERT(run->pieces != NULL);
+    run->window = NULL;
+    run->window_first = 0;
+    run->window_bytes = 0;
+}
+
 void bk_pattern_run_again(bk_pattern_run *run, uint32_t from) {
     BK_ASSERT(from >= run->start);
     BK_ASSERT(from <= run->size);

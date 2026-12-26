@@ -13,6 +13,13 @@
 #define PREVIEW_BYTES 512U
 #define USUAL (SIM_LIMITS | SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_BUSY))
 
+/// Half of the times so little that nothing ends, not even in a short text, so that something else
+/// comes in the middle.
+static uint32_t features_work(sim *self, uint32_t work_max) {
+    const uint32_t work = sim_choose(self, work_max);
+    return 1U + (work < work_max / 2U ? work % 8U : work);
+}
+
 // Find --------------------------------------------------------------------------------------------
 
 static bool find_is_open(const sim *self) {
@@ -69,7 +76,7 @@ void sim_do_find(sim *self) {
 /// Some steps of what goes on now, and the others later.
 static void find_event(sim *self, const sim_event *event) {
     if (!find_is_open(self)) return;
-    const uint32_t is_done = blk_finding_step(self->finding, 1U + sim_choose(self, 2000));
+    const uint32_t is_done = blk_finding_step(self->finding, features_work(self, 2000));
     sim_done(self, "blk_finding_step");
     if (self->has_ended) return;
     find_state_look(self);
@@ -129,7 +136,7 @@ void sim_do_echoes(sim *self) {
     } else if (kind == 1) {
         sim_did(self, "blk_echoes_of_word", blk_echoes_of_word(echoes), USUAL);
     } else if (kind == 2) {
-        (void)blk_echoes_step(echoes, 1U + sim_choose(self, 1000));
+        (void)blk_echoes_step(echoes, features_work(self, 1000));
         sim_done(self, "blk_echoes_step");
     } else if (kind == 3) {
         const blk_range range = sim_range(self, of);

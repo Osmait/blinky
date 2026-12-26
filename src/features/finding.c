@@ -712,6 +712,20 @@ static bool finding_is_refused(const bk_finding *self) {
     return self->editor->settings.is_read_only && (is_one || self->job == BK_FINDING_REPLACING);
 }
 
+// The document may have moved its letters since the last step, and its version is the same: it does
+// so when somebody asks it for room (#509). Replacing all reads a snapshot, which stays.
+static void finding_reader(bk_finding *self) {
+    BK_ASSERT(self->editor != NULL);
+    BK_ASSERT(self->job == BK_FINDING_REPLACING || self->snapshot == NULL);
+    if (self->job == BK_FINDING_REPLACING || self->job == BK_FINDING_IDLE) return;
+    self->reader = bk_document_reader(self->editor->document);
+    if (self->job == BK_FINDING_HUNTING) {
+        bk_query_hunt_reader_set(&self->hunt, &self->reader);
+    } else if (self->is_open) {
+        bk_query_reader_set(&self->run, &self->reader);
+    }
+}
+
 bool bk_finding_step(bk_finding *self, uint32_t work) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(work > 0);
@@ -737,6 +751,7 @@ bool bk_finding_step(bk_finding *self, uint32_t work) {
         }
         finding_search(self, false); // `research(false)`.
     }
+    finding_reader(self);
     while (work > 0 && self->job != BK_FINDING_IDLE) {
         if (self->job == BK_FINDING_SEARCHING) {
             finding_search_step(self, &work);

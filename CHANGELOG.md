@@ -28,6 +28,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   that is good, so an app could watch files for a registration that was not there.
 - A language server that takes back some of the notebooks or cells that it asked for, and still wants others, is told that
   they are closed. It went on getting what changed in them.
+- Asking a document for room with `blk_document_edit_room` or `blk_document_undo_room` while the box of find or the echoes
+  search no longer stops the program, nor makes them find what is not there.
 - Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.
 - **Next edits**: once the person went to its label, an edit is as any other one: what is far from the screen has its small window,
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does

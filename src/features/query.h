@@ -37,6 +37,11 @@ typedef struct bk_query_run {
 void bk_query_open(
     bk_query_run *run, const bk_query *query, const bk_reader *reader, bk_match range);
 
+/// The same text is in another place: a document that is asked for room may move its letters, and
+/// its version is the same. So who goes on over a document, and not over a snapshot, says where the
+/// text is before each part of the work.
+void bk_query_reader_set(bk_query_run *run, const bk_reader *reader);
+
 /// Does so many steps, more or less, and takes the ones that it did from `work`, which is not zero:
 /// one at least, and all of them if it answers `BK_SEARCH_MORE`. A step is some 10 to 50
 /// nanoseconds: one of a pattern, or 256 bytes of a literal.
@@ -81,6 +86,9 @@ typedef struct bk_query_hunt {
 /// end of the one before going back.
 void bk_query_hunt_open(bk_query_hunt *hunt, const bk_query *query, const bk_reader *reader,
     const bk_query_places *places);
+
+/// As `bk_query_reader_set`.
+void bk_query_hunt_reader_set(bk_query_hunt *hunt, const bk_reader *reader);
 
 /// `BK_SEARCH_FOUND` once, or `BK_SEARCH_END` if there is none in all the areas. `work` is as in
 /// `bk_query_next`.

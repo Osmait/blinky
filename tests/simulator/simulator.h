@@ -325,6 +325,7 @@ void sim_vim_look(sim *self);
 /// Each file with actions has them here, and the table is in `actions.c`.
 void sim_do_edit(sim *self);
 void sim_do_promise(sim *self);
+void sim_do_fits(sim *self);
 void sim_do_step(sim *self);
 void sim_do_undo(sim *self);
 void sim_do_newline(sim *self);

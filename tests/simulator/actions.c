@@ -8,6 +8,7 @@ const sim_action sim_actions[] = {
     // The app and its documents.
     {"edit", 8, sim_do_edit},
     {"promise", 2, sim_do_promise},
+    {"fits", 3, sim_do_fits},
     {"step", 2, sim_do_step},
     {"undo", 6, sim_do_undo},
     {"newline", 1, sim_do_newline},

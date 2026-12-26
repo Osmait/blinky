@@ -240,6 +240,7 @@ else()
     tests/text/app.c)
   blinky_test(api_finding_rounds_test tests/api/finding_rounds_test.c tests/api/view_world.c
     tests/text/app.c)
+  blinky_test(api_letters_moved_test tests/api/letters_moved_test.c tests/text/app.c)
   blinky_test(api_diff_test tests/api/diff_test.c tests/text/app.c)
   blinky_test(api_suggestions_test tests/api/suggestions_test.c tests/api/view_world.c tests/text/app.c)
   target_link_libraries(api_suggestions_test PRIVATE blinky_grammars)

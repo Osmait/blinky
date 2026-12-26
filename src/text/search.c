@@ -126,6 +126,13 @@ void bk_search_range_set(bk_search *search, bk_byte start, bk_byte end, bool is_
     search->at = start.at;
 }
 
+void bk_search_reader_set(bk_search *search, const bk_reader *reader) {
+    BK_ASSERT(search->bytes_min > 0);
+    BK_ASSERT(bk_reader_is_place(reader, search->at));
+    search->reader = *reader;
+    search->near = (bk_reader_near){.start = 0};
+}
+
 bk_word_ends bk_word_ends_of(const uint8_t *separators, uint32_t separators_bytes) {
     BK_ASSERT(separators != NULL || separators_bytes == 0);
     BK_ASSERT(' ' < 64);

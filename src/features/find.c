@@ -173,6 +173,13 @@ void bk_finder_open(bk_finder *find, const bk_reader *reader, const bk_finder_op
     find_line_start(find);
 }
 
+void bk_finder_reader_set(bk_finder *find, const bk_reader *reader) {
+    BK_ASSERT(find->run.pieces == &find->reader);
+    BK_ASSERT(bk_reader_is_place(reader, finder_end(find).at));
+    find->reader = *reader;
+    bk_pattern_run_moved(&find->run);
+}
+
 // A line break is the end of a word only outside of a match, as in Monaco.
 static bool point_is_separator(const bk_finder *find, uint32_t point, bool is_inside) {
     BK_ASSERT(find->ends != NULL);

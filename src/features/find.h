@@ -35,7 +35,7 @@ typedef struct bk_finder_options {
 } bk_finder_options;
 
 typedef struct bk_finder {
-    bk_reader reader; // Valid as long as the text does not change. With a snapshot, until it goes.
+    bk_reader reader; // Of a snapshot, or of a document until its next change or question of room.
     const bk_word_ends *ends; // The one of the options.
     bk_pattern_run run;
     uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
@@ -54,6 +54,9 @@ _Static_assert(sizeof(bk_finder) < 512, "docs/budgets/find.md");
 
 /// It points to itself, so it cannot be moved.
 void bk_finder_open(bk_finder *find, const bk_reader *reader, const bk_finder_options *options);
+
+/// The same text is in another place: a document that is asked for room may move its letters.
+void bk_finder_reader_set(bk_finder *find, const bk_reader *reader);
 
 /// Does so many steps more or less. A step is some 10 to 50 nanoseconds.
 bk_search_state bk_finder_next(bk_finder *find, uint32_t work_steps, bk_match *match);

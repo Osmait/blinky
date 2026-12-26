@@ -137,6 +137,10 @@ void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_patt
 /// Looks for the next match in the same text, from a place that is not before the last one.
 void bk_pattern_run_again(bk_pattern_run *run, uint32_t from);
 
+/// The same text is in another place, and `pieces` already says where: nothing that was read of it
+/// may be read again.
+void bk_pattern_run_moved(bk_pattern_run *run);
+
 /// Goes on for so many steps more or less, at least one. After any answer but `BK_MATCH_MORE` it
 /// has ended. How many steps a match takes, and where it stops with a limit, do not depend on how
 /// many each call had.
