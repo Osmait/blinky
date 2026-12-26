@@ -10,6 +10,7 @@
 #include "rules/pattern_parse.h"
 #include "treesitter/block.h"
 #include "treesitter/colours.h"
+#include "treesitter/conditions.h"
 #include "treesitter/edits.h"
 #include "treesitter/names.h"
 #include "treesitter/paint.h"
@@ -191,10 +192,14 @@ static blk_ts_parse *parse_lay(bk_arena *arena, const blk_ts_parse_options *opti
         arena, (uint64_t)options->tokens_max * sizeof(blk_given_token), alignof(blk_given_token));
     const bk_pattern_room patterns = bk_pattern_room_create(
         arena, PATTERN_WAYS_MAX, PATTERN_MARKS_WORDS);
+    bk_ts_check *checks = bk_arena_take(
+        arena, sizeof(bk_ts_check) * TS_MATCHES_MAX, alignof(bk_ts_check));
     if (bk_arena_is_measuring(arena)) return NULL;
     *self = (blk_ts_parse){.is_new = true, .state = PARSE_IDLE, .patterns = patterns};
-    self->room = (bk_ts_paint_room){
-        .tokens = tokens, .tokens_max = options->tokens_max, .patterns = &self->patterns};
+    self->room = (bk_ts_paint_room){.tokens = tokens,
+        .tokens_max = options->tokens_max,
+        .patterns = &self->patterns,
+        .checks = checks};
     return self;
 }
 

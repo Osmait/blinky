@@ -7,7 +7,7 @@ answers. So another parser can do the same from outside. Of the core it takes th
 
 - `base`: arenas, assertions, and which letters are letters for the scanners of the grammars.
 - The engine of patterns, `rules/pattern*.h`, for `#match?`.
-- `api/convert.h`, only in `colours.c`: that engine reads the text of a document as the core does.
+- `api/convert.h`, only in `conditions.c`: that engine reads the text of a document as the core does.
 
 They are not in `blinky.h`, so for now it goes with the static library.
 
@@ -74,6 +74,12 @@ number. A name such as `function.method` that the app does not know is asked aga
 file of locals, which no query of ours brings, so it is always true. Any other one makes `blk_ts_language_create` fail,
 and does not pass in silence. One over a capture that repeats holds only if it does for each one of its nodes. A pattern
 has 100,000 steps for each node, and one that needs more holds neither with `#match?` nor with `#not-match?`.
+
+tree-sitter gives a match once for each one of its nodes, and each node is looked at once: 24 KiB say how far each one of
+the 1,024 matches that may be open was looked at. That work counts for the steps of a call, 100 of a pattern for each one,
+and a call may end between two nodes of the same match. It does not count for the steps of the text: every node has a limit,
+so it always ends. Before, 2,000 comments in a row with one `#match?` did 1,063 million units of work in one call, and now
+all of the calls do 0.9 million.
 
 ## When it does not fit
 

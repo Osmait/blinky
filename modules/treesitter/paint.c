@@ -4,6 +4,7 @@
 #include "blinky.h"
 #include "treesitter/block.h"
 #include "treesitter/colours.h"
+#include "treesitter/conditions.h"
 #include "treesitter/names.h"
 #include "treesitter/parse.h"
 
@@ -12,8 +13,6 @@
 #include <stdint.h>
 #include <tree_sitter/api.h>
 
-// Patterns that are open at once in one place. More of them leave the oldest one.
-#define MATCHES_MAX 1024U
 #define BESIDE_BYTES_MAX 1024U // Blanks between an edit and what is beside it.
 #define LONG_PART_BYTES 4096U
 
@@ -114,7 +113,7 @@ static void paint_begin(const paint_work *work) {
     BK_ASSERT(parse->tree != NULL);
     BK_ASSERT(work->part.end > 0); // Zero would be the whole text for tree-sitter.
     TSQueryCursor *cursor = ts_query_cursor_new();
-    ts_query_cursor_set_match_limit(cursor, MATCHES_MAX);
+    ts_query_cursor_set_match_limit(cursor, TS_MATCHES_MAX);
     (void)ts_query_cursor_set_byte_range(cursor, work->part.start, work->part.end);
     parse->painting = (TSQueryCursorOptions){.payload = parse, .progress_callback = paint_stops};
     ts_query_cursor_exec_with_options(
@@ -122,27 +121,58 @@ static void paint_begin(const paint_work *work) {
     parse->cursor = cursor;
 }
 
+static void paint_add(const paint_work *work, const TSQueryMatch *match, uint32_t index) {
+    BK_ASSERT(index < match->capture_count);
+    const TSQueryCapture capture = match->captures[index];
+    const uint32_t value = work->colours->values[capture.index];
+    if (value == TS_NO_VALUE) return;
+    bk_ts_paint_room *room = work->room;
+    BK_ASSERT(!room->is_waiting);
+    const bk_ts_conditions conditions = {.colours = work->colours,
+        .text = work->text,
+        .patterns = room->patterns,
+        .checks = room->checks,
+        .parse = work->parse};
+    const bk_ts_holds holds = bk_ts_conditions_hold(&conditions, match, index);
+    if (holds == TS_HOLDS_LATER) {
+        // The cursor does not move until then, so what it gave is still there.
+        room->is_waiting = true;
+        room->match = *match;
+        room->match_index = index;
+        work->parse->is_paused = true;
+    }
+    if (holds != TS_HOLDS) return;
+    const bk_ts_part node = {
+        .start = ts_node_start_byte(capture.node), .end = ts_node_end_byte(capture.node)};
+    bk_ts_flat_add(&room->flat, node, value);
+}
+
 static void paint_go(void *context) {
     const paint_work *work = context;
     bk_ts_parse *parse = work->parse;
-    bk_ts_flat *flat = &work->room->flat;
-    if (parse->cursor == NULL) paint_begin(work);
+    bk_ts_paint_room *room = work->room;
+    if (parse->cursor == NULL) {
+        paint_begin(work);
+        bk_ts_conditions_clear(room->checks);
+        room->is_waiting = false;
+    }
     BK_ASSERT(parse->cursor != NULL);
     BK_ASSERT(!parse->is_paused);
+    if (room->is_waiting) {
+        room->is_waiting = false;
+        paint_add(work, &room->match, room->match_index);
+    }
     TSQueryMatch match;
     uint32_t index = 0;
     // After a pause it says that there is nothing more, and goes on when it is asked again.
-    while (!flat->is_full && ts_query_cursor_next_capture(parse->cursor, &match, &index)) {
-        BK_ASSERT(index < match.capture_count);
-        const TSQueryCapture capture = match.captures[index];
-        const uint32_t value = work->colours->values[capture.index];
-        if (value == TS_NO_VALUE) continue;
-        if (!bk_ts_colours_hold(work->colours, &match, work->text, work->room->patterns)) continue;
-        const bk_ts_part node = {
-            .start = ts_node_start_byte(capture.node), .end = ts_node_end_byte(capture.node)};
-        bk_ts_flat_add(flat, node, value);
+    while (!room->flat.is_full && !parse->is_paused &&
+           ts_query_cursor_next_capture(parse->cursor, &match, &index)) {
+        paint_add(work, &match, index);
+        // A match has all of its nodes at once, so tree-sitter does not ask between them.
+        bk_ts_parse_spend(parse, 1);
+        if (parse->steps_left == 0) parse->is_paused = true;
     }
-    if (parse->is_paused && !flat->is_full) return;
+    if (parse->is_paused && !room->flat.is_full) return;
     parse->is_paused = false;
     ts_query_cursor_delete(parse->cursor);
     parse->cursor = NULL;

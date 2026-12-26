@@ -6,10 +6,12 @@
 #include "blinky.h"
 #include "rules/pattern_match.h"
 #include "treesitter/colours.h"
+#include "treesitter/conditions.h"
 #include "treesitter/parse.h"
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <tree_sitter/api.h>
 
 /// Nodes with a colour, one inside of another. A deeper one has the colour of the last of them.
 #define TS_NESTED_MAX 64U
@@ -51,7 +53,11 @@ typedef struct bk_ts_paint_room {
     blk_given_token *tokens;
     uint32_t tokens_max;
     bk_pattern_room *patterns;
-    bk_ts_flat flat; // Of the part that is being painted.
+    bk_ts_check *checks; // `TS_MATCHES_MAX`.
+    bk_ts_flat flat;     // Of the part that is being painted.
+    TSQueryMatch match;  // If `is_waiting`: the steps ended while its conditions were looked at.
+    uint32_t match_index;
+    bool is_waiting;
 } bk_ts_paint_room;
 
 /// Makes the last part as long as the matches that touch it, or what is beside it, and whose

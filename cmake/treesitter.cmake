@@ -17,14 +17,16 @@ endfunction()
 blinky_foreign_library(blinky_tree_sitter "${runtime}/src/lib.c")
 target_include_directories(blinky_tree_sitter SYSTEM PRIVATE "${runtime}/src" PUBLIC "${runtime}/include")
 
-add_library(blinky_treesitter STATIC
+set(treesitter_sources
   modules/treesitter/block.c
   modules/treesitter/colours.c
+  modules/treesitter/conditions.c
   modules/treesitter/edits.c
   modules/treesitter/letters.c
   modules/treesitter/module.c
   modules/treesitter/paint.c
   modules/treesitter/parse.c)
+add_library(blinky_treesitter STATIC ${treesitter_sources})
 add_library(blinky::blinky_treesitter ALIAS blinky_treesitter)
 target_include_directories(blinky_treesitter PRIVATE src modules)
 # What it calls of tree-sitter has the prefix too.
@@ -89,6 +91,29 @@ if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITI
     blinky_ts_cpp blinky_ts_go blinky_ts_javascript blinky_ts_json blinky_ts_python blinky_ts_rust
     blinky_ts_tsx blinky_ts_typescript blinky_ts_zig)
   add_test(NAME treesitter_bench COMMAND treesitter_bench c 0 "${PROJECT_SOURCE_DIR}/bench/colour.c" 0)
+
+  # What it costs, with the module and the core built so that their work is counted: `growth.cmake`.
+  # The runtime is the usual one, so what it does alone is not, nor the memory that it moves: it copies
+  # all the nodes of a match for each one that repeats.
+  if(TARGET blinky_counted)
+    add_library(blinky_treesitter_counted STATIC EXCLUDE_FROM_ALL ${treesitter_sources})
+    target_include_directories(blinky_treesitter_counted PRIVATE include src modules
+      "${runtime}/include")
+    target_compile_options(blinky_treesitter_counted PRIVATE -O1 -fsanitize-coverage=trace-pc
+      -include "${module}/names.h")
+    add_executable(ts_growth_test tests/growth/treesitter_test.c tests/growth/growth_work.c
+      tests/text/app.c tests/test.c)
+    target_include_directories(ts_growth_test PRIVATE include src tests)
+    target_link_libraries(ts_growth_test PRIVATE blinky_treesitter_counted blinky_counted
+      $<TARGET_FILE:blinky_ts_c> $<TARGET_FILE:blinky_tree_sitter> blinky_treesitter_counted
+      blinky_counted blinky_warnings)
+    target_link_options(ts_growth_test PRIVATE
+      "LINKER:--defsym=__real_memcpy=memcpy,--defsym=__real_memmove=memmove"
+      "LINKER:--defsym=__real_memset=memset,--defsym=__real_memcmp=memcmp")
+    add_dependencies(ts_growth_test blinky_ts_c blinky_tree_sitter)
+    add_test(NAME ts_growth_test COMMAND ts_growth_test)
+    set_tests_properties(ts_growth_test PROPERTIES TIMEOUT 120)
+  endif()
 
   # With the sanitizers the libraries have names of theirs.
   if(NOT BLK_SANITIZERS)

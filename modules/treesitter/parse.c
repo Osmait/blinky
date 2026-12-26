@@ -22,6 +22,9 @@
 #define TS_LONG_BLOCK 512U
 #define TS_LONG_BLOCK_LEAST (64U << 10U)
 
+// That tree-sitter does between two times that it asks whether to pause.
+#define TS_STEP_OPERATIONS 100U
+
 void bk_ts_parse_open(bk_ts_parse *parse, const TSLanguage *grammar, uint64_t steps_max) {
     BK_ASSERT(grammar != NULL);
     BK_ASSERT(steps_max > 0);
@@ -37,6 +40,7 @@ void bk_ts_parse_open(bk_ts_parse *parse, const TSLanguage *grammar, uint64_t st
     parse->steps_most = steps_max;
     parse->steps_total = 0;
     parse->steps_left = 0;
+    parse->operations = 0;
     parse->parts_count = 0;
     parse->is_reach_at_end = false;
     parse->is_reach_done = false;
@@ -105,6 +109,15 @@ bool bk_ts_parse_pauses(bk_ts_parse *parse) {
     parse->steps_left -= 1;
     parse->steps_total += 1;
     return false;
+}
+
+void bk_ts_parse_spend(bk_ts_parse *parse, uint32_t operations) {
+    BK_ASSERT(parse->operations < TS_STEP_OPERATIONS);
+    BK_ASSERT(operations <= UINT32_MAX - TS_STEP_OPERATIONS);
+    const uint32_t all = parse->operations + operations;
+    const uint32_t steps = all / TS_STEP_OPERATIONS;
+    parse->operations = all % TS_STEP_OPERATIONS;
+    parse->steps_left -= steps < parse->steps_left ? steps : parse->steps_left;
 }
 
 // ------------------------------------------------------------------- What changed of colour

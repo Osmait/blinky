@@ -44,6 +44,7 @@ typedef struct bk_ts_parse {
     uint64_t steps_most;    // The ones that a text as long as the one of now may need, up to those.
     uint64_t steps_total;   // Of the text of now.
     uint32_t steps_left;    // Of this call.
+    uint32_t operations;    // Of the conditions, that do not make a step yet.
     bool is_paused;         // This call used all of its steps.
     bk_ts_part parts[TS_PARTS_MAX]; // In order. None touches another until one is made longer.
     uint32_t parts_count;
@@ -69,6 +70,10 @@ bk_ts_parse_result bk_ts_parse_run(bk_ts_parse *parse, const blk_text *text, uin
 
 /// Counts one step, and answers whether tree-sitter has to pause before it.
 bool bk_ts_parse_pauses(bk_ts_parse *parse);
+
+/// Takes what the conditions of a query did from the steps of this call, and not from the ones of
+/// the text: each node has its own limit there, so they always end.
+void bk_ts_parse_spend(bk_ts_parse *parse, uint32_t operations);
 
 /// Forgets the tree, after something left the block empty and before it runs again. The text only
 /// waits if its size is the reason: some short ones are wrong in a way that never ends.
