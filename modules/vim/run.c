@@ -202,6 +202,11 @@ static run_mapped run_map(bk_vim_window *window, bool is_late) {
     BK_ASSERT(found.count == mapping->from_count);
     vim->map_depth += 1;
     run_record_mapped(vim, &waiting, found.count);
+    bool is_typed = false;
+    for (uint32_t index = 1; index <= found.count; index += 1) {
+        is_typed = is_typed || waiting.keys[waiting.count - index].is_typed;
+    }
+    if (is_typed) bk_vim_change_typed(window);
     vim->typeahead.count -= found.count;
     if (vim->map_depth > vim->options.map_depth_max ||
         !bk_vim_type_first(vim, to, mapping->to_count, as)) {
@@ -309,6 +314,7 @@ static void run_waits(struct blk_vim *vim) {
 static void run_key(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     const bk_vim_typed typed = bk_vim_type_take(vim);
+    if (typed.is_typed && !typed.is_again) bk_vim_change_typed(window);
     bk_vim_room_open(window, &typed);
     // An answer to a `:g` is one of the keys that come after it.
     for (uint32_t index = 0; index < vim->frames_count; index += 1) {

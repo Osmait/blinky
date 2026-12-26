@@ -75,6 +75,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **A command is one step of undo.** The first edit of a command opens a step, and each other one has
   `BLK_COMMAND_CONTINUES`. The tag of the step says which place of the ring of undo cursors has where the cursor was, so
   it is right also after another window or the app changed the text.
+- **So is all that one key did.** A mapping or a macro may be thousands of commands, and `u` takes them back together, as
+  `u_sync` of Vim. When a change ends, its window keeps the version of the text. The next change goes on with the same step
+  if the text still has that version. A key that a person types, an undo, and a cursor key in an insert forget it. With more changes than `undo_steps_max`, another step starts between two commands.
 - **`:g` with many lines.** `:g/x/d`, `:g/x/t.` and `:g/x/s` do up to 1,024 of their lines with one edit of the document, if
   what they do in a line does not depend on the lines before it: `bk_vim_ex_goes_at_once` says when. The rest goes line by
   line. A test compares both ways, and only who listens to the document can tell one from the other.

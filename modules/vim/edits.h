@@ -39,12 +39,18 @@ bool bk_vim_change_fits(bk_vim_window *window, uint32_t start, uint32_t end, bk_
 /// Where a place is after the edits. `goes_after` is for what is inserted just there.
 uint32_t bk_vim_edits_move(const bk_vim_edits *edits, uint32_t place, bool goes_after);
 
-/// What happens between both is one step of undo. They go one inside of another.
+/// What happens between both is one step of undo. They go one inside of another. A change after
+/// another one is of the same step, as the ones of a mapping or a macro, until somebody types a key
+/// or the text is another one.
 void bk_vim_change_begin(bk_vim_window *window);
 void bk_vim_change_end(bk_vim_window *window);
 
 /// What comes now is another step of undo, also inside of the same change.
 void bk_vim_change_again(bk_vim_window *window);
+
+/// The same before a key that a person types. In an insert it goes on with its step, but not after
+/// a cursor key: `may_sync_undo` of Vim.
+void bk_vim_change_typed(bk_vim_window *window);
 
 /// Where the cursor was before a step of undo, or BK_VIM_NOWHERE if it is too old.
 uint32_t bk_vim_undo_cursor_of(const bk_vim_window *window, uint32_t tag);

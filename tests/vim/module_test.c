@@ -1222,6 +1222,131 @@ static void the_dot_ends_the_insert_that_the_app_ended(void) {
     vim_world_close(&world);
 }
 
+/// What nobody types between two changes makes them one step of undo: `u_sync` of Vim. The marks
+/// and the cursors are the ones of Vim 9.2.
+static void what_a_mapping_does_is_one_step_of_undo(void) {
+    static const typed_case cases[] = {
+        {"one two", ":nnoremap K xp<CR>Ku", "one two", 0},
+        {"one two", ":nnoremap K xp<CR>Ku<C-r>", "noe two", 0},
+        {"one two", ":nnoremap K I(<lt>Esc>A)<lt>Esc><CR>Ku", "one two", 0},
+        {"one two", ":nnoremap K :s/o/0/<lt>CR>:s/e/3/<lt>CR><CR>Ku", "one two", 0},
+        {"one two", ":inoremap jk <lt>Esc>dd<CR>ixjku", "one two", 0},
+        {"one two", ":inoremap jk <lt>Esc>xA<CR>Aabjkc<Esc>u", "one two", 6},
+        {"one two", ":nnoremap K xi<CR>Kab<Esc>u", "one two", 0},
+        {"one two", ":nnoremap K ia<lt>Left>b<lt>Esc><CR>Ku", "one two", 0},
+        {"one two", ":nnoremap K ia<lt>C-g>ub<lt>Esc><CR>Ku", "aone two", 1},
+        {"one two", ":nnoremap K wiab<lt>C-o>xZ<lt>Esc><CR>Ku", "one two", 4},
+        {"one two", ":nnoremap K xuxx<CR>Ku", "one two", 0},
+        {"one two", ":nnoremap K ix<lt>Esc><CR>xKu", "ne two", 0},
+        {"one two\nthree", ":nnoremap K ddp<CR>jKu", "one two\nthree", 8},
+        {"a b c d e f g h", "qaxwq5@au", " b c d e f g h", 1},
+        {"a b c d e f g h", "qaxwq5@auu", "a b c d e f g h", 0},
+        {"a b c d e f g h", "qaxwq5@auu<C-r><C-r>", "      g h", 1},
+        // Somebody typed a key in between.
+        {"abc", "xxu", "bc", 0},
+        {"a b c d e f g h", "qaxwq@a@au", "  c d e f g h", 2},
+        {"abc", "x..u", "c", 0},
+        {"one two", "ifoo<Left>bar<Esc>u", "fooone two", 2},
+        {"one two", "wiab<C-o>xZ<Esc>u", "one abwo", 6},
+        {"one two", ":s/o/0/<CR>:s/e/3/<CR>u", "0ne two", 0},
+        // What changes nothing opens no step, so the one before stays.
+        {"one\n\ntwo", "xj:norm gUUoy<CR>u", "ne\n\ntwo", 3},
+        {"one\n\ntwo", ":nnoremap K gUUoy<lt>Esc><CR>xjKu", "ne\n\ntwo", 3},
+        // A command that changes nothing leaves the mark.
+        {"one two\nthree", ":nnoremap K xj:s/q/r/e<lt>CR>0<CR>K`.", "ne two\nthree", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static uint64_t text_version(const vim_world *world) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(world->document, &info) == BLK_OK);
+    return info.version;
+}
+
+#define UNDO_RUNS 400U
+#define UNDO_PARTS 5U
+
+typedef struct undo_part {
+    const char *keys;
+    bool has_two_steps; // If a person types it.
+} undo_part;
+
+/// Commands that change the text, one after another. In a macro or a mapping, `u` takes all of
+/// them back and CTRL-R does them again. If a person types them, that is only the last one.
+static void a_step_of_undo_is_what_one_key_did(void) {
+    static const undo_part parts[] = {{"x", false}, {"3x", false}, {"dd", false}, {"p", false},
+        {"yyP", false}, {"J", false}, {"iab<Esc>", false}, {"A,<Esc>", false},
+        {"ox<CR>y<Esc>", false}, {"~", false}, {"rz", false}, {">>", false}, {"wdw", false},
+        {"gUU", false}, {"ggdj", false}, {"Gyyp", false}, {":1m$<CR>", false},
+        {":%s/e/3/e<CR>", false}, {":g/o/s/$/;/<CR>", false}, {":2t0<CR>", false},
+        {":%norm Ab<CR>", false}, {"vlc--<Esc>", false}, {"ia<Left>b<Esc>", true},
+        {"ia<C-o>xb<Esc>", true}, {".", true}};
+    test_random random = {.state = 419};
+    uint32_t compared = 0;
+    for (uint32_t run = 0; run < UNDO_RUNS; run += 1) {
+        const uint32_t way = run % 3U; // Of a mapping, a macro or a person.
+        char keys[256] = "nnoremap K ";
+        char before[2048];
+        char after[2048];
+        const undo_part *one = NULL;
+        vim_world world;
+        open_text(&world, "one two\nthree four\nfive\nsix seven\n");
+        TEST_CHECK(vim_world_keys(&world, "ix<Esc>qa") == BLK_OK);
+        for (uint32_t part = 0; part < UNDO_PARTS; part += 1) {
+            one = &parts[(test_random_next(&random) >> 8U) % (sizeof(parts) / sizeof(parts[0]))];
+            test_text_add(keys, sizeof(keys), one->keys);
+            if (way != 0 && (way == 1 || part + 1U < UNDO_PARTS)) {
+                (void)vim_world_keys(&world, one->keys);
+            }
+        }
+        TEST_CHECK(vim_world_keys(&world, "q") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, keys) == BLK_OK);
+        (void)vim_world_text(&world, before, sizeof(before));
+        const uint64_t version = text_version(&world);
+        (void)vim_world_keys(&world, way == 0 ? "K" : way == 1 ? "@a" : one->keys);
+        (void)vim_world_text(&world, after, sizeof(after));
+        const bool is_one = way != 2 || !one->has_two_steps;
+        if (is_one && text_version(&world) != version) {
+            compared += 1;
+            // One that failed may have stayed in another mode.
+            TEST_CHECK(vim_world_keys(&world, "<Esc>u") == BLK_OK);
+            vim_world_check(&world, before, vim_world_state(&world).cursor);
+            TEST_CHECK(vim_world_keys(&world, "<C-r>") == BLK_OK);
+            vim_world_check(&world, after, vim_world_state(&world).cursor);
+        }
+        vim_world_close(&world);
+    }
+    TEST_CHECK(compared > UNDO_RUNS / 2U);
+}
+
+/// Of more changes than a step may have, all are done, and undo never leaves a half of one.
+static void a_long_macro_does_all_of_its_changes(void) {
+    enum { LINES = 300 };
+    char text[(4 * LINES) + 1] = "";
+    char after[(3 * LINES) + 1] = "";
+    for (uint32_t line = 0; line < LINES; line += 1) {
+        memcpy(text + ((size_t)4 * line), "abc\n", 5);
+        memcpy(after + ((size_t)3 * line), "bc\n", 4);
+    }
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.undo_steps = 100});
+    TEST_CHECK(vim_world_keys(&world, "qaxjq299@a") == BLK_OK);
+    vim_world_check(&world, after, vim_world_state(&world).cursor);
+    TEST_CHECK(vim_world_keys(&world, "9u") == BLK_OK);
+    char now[(4 * LINES) + 1];
+    const uint32_t size = vim_world_text(&world, now, sizeof(now));
+    // Some of the last ones came back, of whole steps, and the ones before did not.
+    const uint32_t back = size - (3U * LINES);
+    TEST_CHECK(back > 0 && back <= 100U);
+    TEST_CHECK(memcmp(now, after, (size_t)3 * (LINES - back)) == 0);
+    TEST_CHECK(
+        strcmp(now + ((size_t)3 * (LINES - back)), text + ((size_t)4 * (LINES - back))) == 0);
+    TEST_CHECK(vim_world_keys(&world, "9<C-r>") == BLK_OK);
+    vim_world_check(&world, after, vim_world_state(&world).cursor);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
@@ -1255,6 +1380,9 @@ int main(void) {
         TEST_CASE(a_key_that_does_not_exist_is_refused), TEST_CASE(a_register_goes_to_another_one),
         TEST_CASE(the_registers_are_as_a_list_of_texts),
         TEST_CASE(a_register_that_is_copied_stays_when_there_is_no_room),
-        TEST_CASE(the_dot_ends_the_insert_that_the_app_ended)};
+        TEST_CASE(the_dot_ends_the_insert_that_the_app_ended),
+        TEST_CASE(what_a_mapping_does_is_one_step_of_undo),
+        TEST_CASE(a_step_of_undo_is_what_one_key_did),
+        TEST_CASE(a_long_macro_does_all_of_its_changes)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

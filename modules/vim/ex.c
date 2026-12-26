@@ -278,7 +278,7 @@ static void ex_to_normal(bk_vim_window *window) {
     if (window->mode == BK_VIM_COMMAND_LINE) bk_vim_line_cancel(window);
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
         bk_vim_insert_leave(window);
-        if (window->change_depth > 0) bk_vim_change_again(window); // The insert was another step.
+        bk_vim_change_again(window); // The insert was another step.
     }
     if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
     bk_vim_pending_clear(window);

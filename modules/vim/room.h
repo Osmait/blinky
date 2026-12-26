@@ -25,6 +25,10 @@ bool bk_vim_room_close(bk_vim_window *window);
 /// too.
 void bk_vim_room_go_back(bk_vim_window *window);
 
+/// Before the edits of a change that goes on with the step of undo of the one before: if they have
+/// no place there, they start another one.
+void bk_vim_room_step(bk_vim_window *window, uint64_t edits);
+
 /// For a command that makes several edits, or writes a register before: asks for all of them. False
 /// if there is no room, and then the command ends there.
 bool bk_vim_room_ask(bk_vim_window *window, uint64_t edits, uint64_t bytes);

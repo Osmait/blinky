@@ -151,6 +151,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   count of `:s///gn` was wrong too, and `c` did not ask about those places.
 - Vim: a macro that was recorded with a put from the clipboard put it twice when it ran. With `clipboard=unnamedplus` that
   was each `p` of it.
+- Vim: `u` after a mapping or a macro takes back all that it did, as in Vim, and not only its last change. `5@a` is one step
+  too. An app counts fewer steps of undo than before for them. After `:normal gUU` in an empty line and something else, `u`
+  does not take back the command before it any more.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each

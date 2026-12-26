@@ -8,6 +8,7 @@
 #include "blinky.h"
 #include "blinky_vim.h"
 #include "vim/app_structs.h"
+#include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex.h"
 #include "vim/follow.h"
@@ -158,6 +159,7 @@ blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, ui
     if (vim->scratch.is_full) return bk_vim_run_end(window);
     if (vim->keys_window == 0 && (inserts || is_line)) {
         if (vim->recording != 0) bk_vim_record_text(&vim->recorded, own);
+        bk_vim_change_typed(window);
         if (inserts) return calls_write(window, own);
         if (!bk_vim_line_text(window, own)) bk_vim_ring(window);
         return bk_vim_run_end(window);
@@ -328,6 +330,7 @@ blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line,
     BK_ASSERT(window->buffer != NULL);
     vim->keys_window = window->id;
     window->is_failed = false;
+    bk_vim_change_typed(window); // As a line that a person typed.
     if (!bk_vim_ex_open(window, text)) {
         bk_vim_ring(window);
         window->is_failed = true;

@@ -145,8 +145,7 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
         bk_vim_follow_others(window, before);
         if (has_followers) bk_vim_followers_go(window, &followers);
         bk_vim_scratch_return(&window->vim->scratch, used);
-        // What a line of commands does after it is another step.
-        if (window->change_depth > 0) bk_vim_change_again(window);
+        bk_vim_change_again(window); // What a line of commands, or a macro, does after it.
     }
     return true;
 }

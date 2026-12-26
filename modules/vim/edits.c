@@ -328,6 +328,7 @@ bool bk_vim_edits_fit(bk_vim_window *window, const bk_vim_edits *edits) {
     BK_ASSERT(window->buffer != NULL);
     if (window->vim->scratch.is_full) return false;
     if (edits->count == 0) return true;
+    bk_vim_room_step(window, edits->count);
     const blk_command command = edits_command(window, edits);
     return bk_vim_room_fits(window, &command);
 }
@@ -354,13 +355,17 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
     bk_vim_room_said(window, done, &answer);
     if (done == BLK_OK) {
         window->version = bk_vim_version(window);
-        if (!window->change_has_edits) {
+        // One that changes nothing, as `gUU` in an empty line, opens no step in the document: with
+        // one that went on after it, the step of before would be taken back too.
+        const bool is_edit = window->version != before;
+        if (is_edit && !window->change_has_edits) {
             window->buffer->undo_cursors[window->change_tag % BK_VIM_UNDO_CURSORS] =
                 (bk_vim_undo_cursor){.tag = window->change_tag, .cursor = window->change_cursor};
         }
         // A step that does more than to move some lines is not known.
         window->buffer->undo_moved[window->change_tag % BK_VIM_UNDO_MOVED].tag = 0;
-        window->change_has_edits = true;
+        window->change_has_edits = window->change_has_edits || is_edit;
+        window->change_has_own = true;
         edits_move_others(window, edits, before);
     }
     if (edits->are_lines) edits_marks(window, NULL, done == BLK_OK);
@@ -407,22 +412,40 @@ static uint32_t edits_tag_next(struct blk_vim *vim) {
 }
 
 void bk_vim_change_again(bk_vim_window *window) {
-    BK_ASSERT(window->change_depth > 0);
-    if (!window->change_has_edits) return;
+    BK_ASSERT(window->buffer != NULL);
+    window->change_version = 0;
+    if (window->change_depth == 0 || !window->change_has_edits) return;
     window->change_has_edits = false;
+    window->change_has_own = false;
+    window->change_is_joined = false;
     window->change_cursor = window->cursor;
     window->change_tag = edits_tag_next(window->vim);
     BK_ASSERT(window->change_tag >= BLK_VIM_TAG_FIRST);
+}
+
+void bk_vim_change_typed(bk_vim_window *window) {
+    BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
+    BK_ASSERT(window->buffer != NULL);
+    if (window->mode == BK_VIM_COMMAND_LINE) return;
+    const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    if (!inserts) window->change_version = 0;
+    if (inserts && window->insert.has_moved) bk_vim_change_again(window);
 }
 
 void bk_vim_change_begin(bk_vim_window *window) {
     BK_ASSERT(window->change_depth < UINT32_MAX);
     if (window->change_depth == 0) {
         const uint32_t next = window->change_next_cursor;
-        window->change_cursor = next != BK_VIM_NOWHERE ? next : window->cursor;
+        const bool is_joined = window->change_version != 0 &&
+                               window->change_version == bk_vim_version(window);
         window->change_next_cursor = BK_VIM_NOWHERE;
-        window->change_has_edits = false;
-        window->change_tag = edits_tag_next(window->vim);
+        window->change_is_joined = is_joined;
+        window->change_has_edits = is_joined;
+        window->change_has_own = false;
+        if (!is_joined) {
+            window->change_cursor = next != BK_VIM_NOWHERE ? next : window->cursor;
+            window->change_tag = edits_tag_next(window->vim);
+        }
     }
     window->change_depth += 1;
     BK_ASSERT(window->change_tag >= BLK_VIM_TAG_FIRST);
@@ -435,8 +458,10 @@ void bk_vim_change_end(bk_vim_window *window) {
     const uint32_t mark = window->change_mark != BK_VIM_NOWHERE ? window->change_mark
                                                                 : window->cursor;
     window->change_mark = BK_VIM_NOWHERE;
-    if (!window->change_has_edits) return;
+    window->change_version = window->change_has_edits ? bk_vim_version(window) : 0U;
     window->change_has_edits = false;
+    if (!window->change_has_own) return;
+    window->change_has_own = false;
     bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_CHANGE], mark);
     BK_ASSERT(window->change_mark == BK_VIM_NOWHERE);
 }

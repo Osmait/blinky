@@ -460,8 +460,11 @@ typedef struct bk_vim_window {
     uint32_t change_next_cursor; // For the next step of undo, or BK_VIM_NOWHERE.
     uint32_t change_mark;        // Where `. goes, or BK_VIM_NOWHERE.
     uint32_t change_tag;
-    bool change_has_edits;
-    bk_vim_kept shown; // The keys of a command that is not complete, as text.
+    uint64_t change_version; // The text after the last change, if what comes is of its step. Or 0.
+    bool change_has_edits;   // Its step has some, also the ones of a change before.
+    bool change_is_joined;   // The step is the one of a change before.
+    bool change_has_own;     // It did some itself.
+    bk_vim_kept shown;       // The keys of a command that is not complete, as text.
     bk_vim_kept message;
     uint32_t message_level;
     bool message_stays;

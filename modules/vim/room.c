@@ -198,8 +198,23 @@ static bool room_question(
     return result == BLK_OK;
 }
 
+void bk_vim_room_step(bk_vim_window *window, uint64_t edits) {
+    const blk_edit nothing = {.text = NULL};
+    BK_ASSERT(edits > 0);
+    if (window->change_depth == 0 || !window->change_is_joined) return;
+    BK_ASSERT(window->change_has_edits);
+    const blk_command command = {
+        .size = sizeof(command), .flags = BLK_COMMAND_CONTINUES, .edits = &nothing, .count = 1};
+    // It is better to cut before a command than in the middle of it.
+    const uint64_t more = window->change_has_own ? edits : edits + MORE_EDITS;
+    blk_answer answer;
+    const blk_result result = room_look(window, &command, more, 0, &answer);
+    if (result == BLK_LIMIT_REACHED && answer.missing_bytes == 0) bk_vim_change_again(window);
+}
+
 bool bk_vim_room_ask(bk_vim_window *window, uint64_t edits, uint64_t bytes) {
     const blk_edit nothing = {.text = NULL};
+    bk_vim_room_step(window, edits);
     // The edits that come go in the step of undo of the change that is open, if it has some.
     const blk_command command = {.size = sizeof(command),
         .flags = window->change_has_edits ? BLK_COMMAND_CONTINUES : 0U,
