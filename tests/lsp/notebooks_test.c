@@ -198,6 +198,50 @@ static void registered_later(void) {
     end(book);
 }
 
+static void server_takes_back(const char *id) {
+    char body[256];
+    (void)snprintf(body, sizeof(body),
+        "{'id':9,'method':'client/unregisterCapability','params':{'unregisterations':["
+        "{'id':'%s','method':'notebookDocument/sync'}]}}",
+        id);
+    server_say(&world, body);
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+}
+
+// It takes back one of the things that it asked for, and another one is still there.
+static void unregistered_in_part(void) {
+    begin("{'textDocumentSync':2,'hoverProvider':true}");
+    ours[0] = cell_new("python", "a");
+    ours[1] = cell_new("markdown", "b");
+    ours_count = 2;
+    server_say(&world, "{'id':1,'method':'client/registerCapability','params':{'registrations':["
+                       "{'id':'n','method':'notebookDocument/sync','registerOptions':"
+                       "{'notebookSelector':[{'cells':[{'language':'python'}]}]}},"
+                       "{'id':'m','method':'notebookDocument/sync','registerOptions':"
+                       "{'notebookSelector':[{'cells':[{'language':'markdown'}]}]}},"
+                       "{'id':'o','method':'notebookDocument/sync','registerOptions':"
+                       "{'notebookSelector':[{'notebook':'another'}]}}]}}");
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+    const uint32_t book = book_open();
+    (void)their_read();
+    check_same(NULL);
+    server_takes_back("m");
+    TEST_CHECK(strcmp(their_read(), "didOpen") == 0);
+    check_same("python");
+    TEST_CHECK(hover(ours[0].number) == BLK_OK && hover(ours[1].number) == BLK_UNSUPPORTED);
+    (void)their_read();
+    // What it still wants stays open, and nothing is said.
+    const uint32_t messages = theirs.messages;
+    server_takes_back("m2");
+    (void)their_read();
+    TEST_CHECK(theirs.messages == messages + 1U);
+    // Only one for other notebooks is left.
+    server_takes_back("n");
+    TEST_CHECK(strcmp(their_read(), "didClose") == 0);
+    TEST_CHECK(!theirs.is_open && hover(ours[0].number) == BLK_UNSUPPORTED);
+    end(book);
+}
+
 // What a server does while its cells move.
 typedef enum moving {
     WORKS,
@@ -524,6 +568,7 @@ int main(void) {
         TEST_CASE(without_room),
         TEST_CASE(longer_than_the_room),
         TEST_CASE(registered_later),
+        TEST_CASE(unregistered_in_part),
         TEST_CASE(moved),
         TEST_CASE(moved_and_refused),
         TEST_CASE(back_with_other_letters),

@@ -73,10 +73,11 @@ static void notebook_choose(
                          bk_lsp_offers_wants(offers, &address, type, language) ==
                              BK_LSP_WANTED_CELL;
         if (one->is_wanted) notebook->is_wanted = true;
-        // The server learns of it when the notebook is opened again.
-        const bool is_missing = one->is_wanted && !notebook_has_told(notebook, one);
-        if (is_missing && notebook->is_told) notebook->is_late = true;
+        // The server learns of it when the notebook is opened again, with it or without it.
+        const bool is_other = one->is_wanted != notebook_has_told(notebook, one);
+        if (is_other && notebook->is_told) notebook->is_late = true;
     }
+    if (notebook->is_told && !notebook->is_wanted) notebook->is_late = true;
 }
 
 // Writing ----------------------------------------------------------------------------------------

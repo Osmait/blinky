@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 // libFuzzer calls it from another file, so it cannot be static.
 // NOLINTNEXTLINE(misc-use-internal-linkage)
@@ -22,18 +23,49 @@ static void read_for_room(void) {
     if (pending > SERVER_BYTES_MAX / 2U) (void)their_read();
 }
 
-// The server starts to want notebooks, or ends. Whether it does now.
-static bool change_mind(bool wants) {
+// What the server asks for once it started: the notebooks with all of their cells, the ones with
+// a language, or others. Each one comes and goes by itself.
+#define WISHES_COUNT 3U
+
+// The server starts to want something, or ends. Whether it does now.
+static bool change_mind(uint32_t wish, bool wants) {
+    static const char *const selectors[WISHES_COUNT] = {
+        "{'notebook':'jupyter'}", "{'cells':[{'language':'python'}]}", "{'notebook':'another'}"};
+    char body[400];
+    TEST_CHECK(wish < WISHES_COUNT);
     // One that asks without reading is given up once its answer has no room.
     read_for_room();
-    server_say(&world,
-        wants ? "{'id':7,'method':'client/unregisterCapability','params':{'unregisterations':["
-                "{'id':'n','method':'notebookDocument/sync'}]}}"
-              : "{'id':7,'method':'client/registerCapability','params':{'registrations':["
-                "{'id':'n','method':'notebookDocument/sync','registerOptions':"
-                "{'notebookSelector':[{'notebook':'jupyter'}],'save':true}}]}}");
+    if (wants) {
+        (void)snprintf(body, sizeof(body),
+            "{'id':7,'method':'client/unregisterCapability','params':{'unregisterations':["
+            "{'id':'n%u','method':'notebookDocument/sync'}]}}",
+            wish);
+    } else {
+        (void)snprintf(body, sizeof(body),
+            "{'id':7,'method':'client/registerCapability','params':{'registrations':["
+            "{'id':'n%u','method':'notebookDocument/sync','registerOptions':"
+            "{'notebookSelector':[%s],'save':true}}]}}",
+            wish, selectors[wish]);
+    }
+    server_say(&world, body);
     TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
     return !wants;
+}
+
+// Everything was read, and there is a server of `kind` that wants these.
+static void check_wanted(uint32_t kind, const bool wants[WISHES_COUNT], bool has_wanted) {
+    if (kind == 2 || wants[0]) {
+        check_same(NULL);
+    } else if (kind == 1 || wants[1]) {
+        // Without any of them the notebook may be open or not.
+        check_same("python");
+    } else if (wants[2]) {
+        // It has the notebook no more, and its cells are of no use as documents.
+        TEST_CHECK(!theirs.is_open && theirs.count == 0);
+    } else if (!has_wanted) {
+        check_alone();
+    }
+    // What it does not want any more stays as it was if it ends to want all of them.
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -44,7 +76,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         "{'notebook':{'scheme':'file'}}]}}"};
     notebook_source source = {.data = data, .left = size};
     const uint32_t kind = notebook_below(&source, 3);
-    bool wants = false; // All of them, as it said later.
+    bool wants[WISHES_COUNT] = {false};
     bool has_wanted = false;
     begin(servers[kind]);
     uint32_t book = book_open();
@@ -55,26 +87,22 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             continue;
         }
         if (pick == 0) {
-            wants = change_mind(wants);
+            const uint32_t wish = notebook_below(&source, WISHES_COUNT);
+            wants[wish] = change_mind(wish, wants[wish]);
             has_wanted = true;
         }
-        if (pick == 1 && (wants || !has_wanted)) {
+        const bool wants_any = wants[0] || wants[1] || wants[2];
+        if (pick == 1 && (wants_any || !has_wanted)) {
             // Its address may be opened again only once the server knows that it was closed.
             read_for_room();
             blk_lsp_notebook_close(world.lsp, book);
             book = book_open();
         }
         (void)their_read();
-        // What it does not want any more stays as it was, and it gets nothing else.
-        if (kind == 2 || wants) {
-            check_same(NULL);
-        } else if (!has_wanted) {
-            if (kind == 1) check_same("python");
-            if (kind == 0) check_alone();
-        }
+        check_wanted(kind, wants, has_wanted);
     }
     // One that wants nothing is not told that it closes.
-    if (!wants) (void)change_mind(false);
+    if (!wants[0]) (void)change_mind(0, false);
     end(book);
     return 0;
 }
