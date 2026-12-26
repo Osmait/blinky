@@ -58,7 +58,8 @@ static bool put_ask(bk_vim_window *window, uint32_t name) {
     BK_ASSERT(name == '+' || name == '*');
     BK_ASSERT(count <= BK_VIM_PENDING_KEYS);
     // They are as if a person typed them, so an error of another command leaves them.
-    if (!bk_vim_type_first(vim, keys, again, (bk_vim_typed){.is_typed = true})) {
+    const bk_vim_typed as = {.is_typed = true, .is_again = true};
+    if (!bk_vim_type_first(vim, keys, again, as)) {
         vim->scratch.is_full = true;
         return false;
     }

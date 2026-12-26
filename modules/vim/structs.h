@@ -500,6 +500,7 @@ typedef struct bk_vim_typed {
     uint32_t key;
     bool can_map;
     bool is_typed; // By a person, and not by a mapping or a macro.
+    bool is_again; // It was already taken once, and the clipboard came for its command.
 } bk_vim_typed;
 
 /// The keys that wait. The next one is the last of the array, so the ones of a mapping go in and

@@ -477,9 +477,75 @@ static void the_app_writes_the_register_without_a_name(void) {
     vim_world_close(&world);
 }
 
+/// Some commands, each one whole, and what the register of a macro has of them. Many of them wait
+/// for the clipboard, and then their keys are done again.
+typedef struct macro_part {
+    const char *keys;
+    const char *recorded;
+} macro_part;
+
+static const macro_part macro_parts[] = {{"p", "p"}, {"2P", "2P"}, {"\"+P", "\"+P"},
+    {"\"*p", "\"*p"}, {"gp", "gp"}, {"]p", "]p"}, {"viw\"+p", "viw\"+p"}, {"Vp", "Vp"},
+    {"A<C-r>+<Esc>", "A\x12+\x1b"}, {"I<C-r><C-o>*<Esc>", "I\x12\x0f*\x1b"},
+    {"R<C-r>+<Esc>", "R\x12+\x1b"}, {":s/o/<C-r>+/<CR>", ":s/o/\x12+/\r"},
+    {":put +<CR>", ":put +\r"}, {"Q", "Q"}, {"A~<Esc>", "A~\x1b"}, {"j", "j"}, {"x", "x"},
+    {"yiw", "yiw"}, {"dd", "dd"}, {".", "."}, {"@b", "@b"}, {"u", "u"}};
+
+#define MACRO_RUNS 400U
+#define MACRO_PARTS 6U
+
+static void macro_check(const vim_world *world, const char *recorded) {
+    blk_piece text = {0};
+    uint32_t kind = 0;
+    TEST_CHECK(blk_vim_register_get(world->vim, 'a', &text, &kind) == BLK_OK);
+    const bool is_same = text.text_bytes == strlen(recorded) &&
+                         memcmp(text.text, recorded, (size_t)text.text_bytes) == 0;
+    if (!is_same) {
+        (void)fprintf(stderr, "[%.*s] is not [%s]\n", (int)text.text_bytes, (const char *)text.text,
+            recorded);
+    }
+    TEST_CHECK(is_same);
+}
+
+/// A macro is what was typed, once, whoever has to wait. The app answers after each command, or
+/// when all of them were typed.
+static void a_macro_is_what_was_typed(void) {
+    test_random random = {.state = 421};
+    for (uint32_t run = 0; run < MACRO_RUNS; run += 1) {
+        const bool is_late = run % 2U == 0;
+        char keys[256] = "qa";
+        char recorded[256] = "";
+        vim_world world;
+        vim_world_open(&world, vim_piece("one two\nthree\nfour"), 0, (vim_world_size){0});
+        clipboards_start();
+        if (run % 4U < 2U) TEST_CHECK(vim_world_command(&world, "set cb=unnamedplus") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, "nnoremap Q \"+Pj") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, "inoremap ~ <C-r>+") == BLK_OK);
+        TEST_CHECK(
+            blk_vim_register_set(world.vim, 'b', vim_piece("\"+P"), BLK_VIM_CHARS) == BLK_OK);
+        for (uint32_t part = 0; part < MACRO_PARTS; part += 1) {
+            const uint64_t choice = test_random_next(&random) >> 8U;
+            const macro_part *one =
+                &macro_parts[choice % (sizeof(macro_parts) / sizeof(macro_parts[0]))];
+            test_text_add(keys, sizeof(keys), one->keys);
+            test_text_add(recorded, sizeof(recorded), one->recorded);
+            if (is_late) continue;
+            (void)vim_world_keys(&world, keys);
+            clipboards_serve(&world);
+            keys[0] = 0;
+        }
+        test_text_add(keys, sizeof(keys), "q");
+        (void)vim_world_keys(&world, keys);
+        clipboards_serve(&world);
+        TEST_CHECK(vim_world_state(&world).recording == 0);
+        macro_check(&world, recorded);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_registers_are_the_ones_of_a_model),
-        TEST_CASE(a_delete_goes_to_the_clipboard),
+        TEST_CASE(a_delete_goes_to_the_clipboard), TEST_CASE(a_macro_is_what_was_typed),
         TEST_CASE(a_block_of_the_app_is_as_wide_as_its_widest_line),
         TEST_CASE(blocks_and_nothing_are_kept_as_in_vim),
         TEST_CASE(a_block_is_as_wide_after_the_clipboard),

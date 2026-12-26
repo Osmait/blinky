@@ -316,7 +316,7 @@ static void run_key(bk_vim_window *window) {
         if (*below > vim->typeahead.count) *below = vim->typeahead.count;
     }
     vim->map_depth = 0;
-    const bool is_recorded = typed.is_typed && vim->recording != 0;
+    const bool is_recorded = typed.is_typed && !typed.is_again && vim->recording != 0;
     if (is_recorded) bk_vim_record_key(&vim->recorded, typed.key);
     if (is_recorded) vim->recorded_last += 1;
     window->is_unhandled = false;
