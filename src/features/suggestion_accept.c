@@ -151,9 +151,14 @@ bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *que
     for (uint32_t index = 1; index < question->cursors_count; index += 1) {
         bk_suggestion_edit *next = &accepted->edits[accepted->count];
         const bk_byte own = question->cursors[index];
-        if (!bk_suggestion_repeat(reader, &edit, question->cursors[0], own, next)) continue;
-        // `state.edits` has only the ones that are painted too.
-        if (is_whole && !is_painted(reader, question, next, index, diff, parts)) continue;
+        // All of it says where it goes, as `state.edits`: a part has less text around it to
+        // compare, or none, and it would be written where nothing is painted.
+        if (!bk_suggestion_repeat(reader, question->edit, question->cursors[0], own, next))
+            continue;
+        if (!is_painted(reader, question, next, index, diff, parts)) continue;
+        if (!is_whole && !bk_suggestion_repeat(reader, &edit, question->cursors[0], own, next)) {
+            continue;
+        }
         accepted->count += 1;
         is_shared = is_shared || (own.at >= edit.start.at && own.at <= edit.end.at);
     }

@@ -7,8 +7,10 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 typedef struct suggestions_world {
@@ -135,6 +137,33 @@ static void several_cursors(void) {
     TEST_CHECK(after[1].cursor == 15);
     TEST_CHECK(after[2].cursor == 23);
     suggestions_close(&self);
+}
+
+// A part of it is only written where all of it is painted.
+static void a_line_without_its_text(void) {
+    static const char *const after[] = {"hello ab world\nzz", "helloab\nzz", "hello ab\nzz"};
+    static const char *const shared[] = {
+        "hello ab world\nhello ab world", "helloab\nhelloab", "hello ab\nhello ab"};
+    for (uint32_t row = 0; row < 6; row += 1) {
+        static suggestions_world self;
+        const uint32_t part = row % 3U;
+        const bool is_shared = row >= 3U;
+        const char *text = is_shared ? "ab\nab" : "ab\nzz";
+        suggestions_open(&self, text);
+        const blk_selection cursors[] = {{0, 0}, {3, 3}};
+        TEST_CHECK(blk_editor_select(self.world.editor, cursors, 2, NULL) == BLK_OK);
+        const blk_suggestion one = {.start = 0, .end = 2, .text = piece("hello ab world"), .id = 1};
+        TEST_CHECK(blk_suggestions_set(self.suggestions, &one, 1, 0) == BLK_OK);
+        TEST_CHECK(state_of(&self, 0).parts_count == 2);
+        TEST_CHECK(state_of(&self, 1).parts_count == (is_shared ? 2U : 0));
+        TEST_CHECK(blk_suggestions_accept(self.suggestions, part, NULL, 0, NULL) == BLK_OK);
+        text_is(&self, is_shared ? shared[part] : after[part]);
+        blk_selection left[2];
+        TEST_CHECK(blk_editor_selections(self.world.editor, left, 2) == (is_shared ? 2U : 1U));
+        command(&self, BLK_DO_UNDO);
+        text_is(&self, text);
+        suggestions_close(&self);
+    }
 }
 
 static void what_is_refused(void) {
@@ -440,10 +469,202 @@ static void other_edits_of_windows(void) {
     }
 }
 
+// What is painted is what is accepted ------------------------------------------------------------
+
+#define LINES 3U
+#define LINE_BYTES 96U
+
+// Lines without blanks at their start, with a cursor in each one, and one suggestion.
+typedef struct random_lines {
+    test_random random;
+    char lines[LINES][LINE_BYTES];
+    uint64_t starts[LINES];
+    blk_selection cursors[LINES]; // The first one is in the line `main`, and the others after it.
+    uint32_t main;
+    char text[LINE_BYTES];
+    uint32_t parts_max;
+} random_lines;
+
+// What is seen at the cursor of a line, before anything is written.
+typedef struct seen_line {
+    bool is_painted;
+    char all[LINE_BYTES * 2U];
+    uint64_t place; // Of the first letters, in the line.
+    char first[LINE_BYTES];
+} seen_line;
+
+static uint32_t choose(random_lines *self, uint32_t count) {
+    return (test_random_next(&self->random) >> 8U) % count;
+}
+
+static void letters_add(random_lines *self, char *text, uint32_t most) {
+    static const char *const letters[] = {"a", "b", "(", ")", "\xC3\xA9", "\xF0\x9F\x98\x80", " "};
+    for (uint32_t left = choose(self, most + 1U); left > 0; left -= 1) {
+        // No line starts with a blank: a suggestion that only moves its line hides them.
+        const uint32_t kinds = text[0] == 0 ? 6U : 7U;
+        test_text_add(text, LINE_BYTES, letters[choose(self, kinds)]);
+    }
+}
+
+static bool is_tail(char byte) {
+    return ((uint8_t)byte & 0xC0U) == 0x80U;
+}
+
+static uint64_t place_in(random_lines *self, const char *line) {
+    uint32_t at = choose(self, (uint32_t)strlen(line) + 1U);
+    while (is_tail(line[at])) at -= 1;
+    return at;
+}
+
+static void lines_choose(random_lines *self) {
+    uint64_t start = 0;
+    self->main = choose(self, LINES);
+    self->parts_max = 64;
+    memset(self->lines, 0, sizeof(self->lines));
+    letters_add(self, self->lines[self->main], 5);
+    const char *main = self->lines[self->main];
+    const uint64_t column = place_in(self, main);
+    for (uint32_t line = 0; line < LINES; line += 1) {
+        const bool is_same = line == self->main || choose(self, 2) == 0;
+        if (is_same) memmove(self->lines[line], main, LINE_BYTES);
+        if (!is_same) letters_add(self, self->lines[line], 5);
+        const uint64_t place = start + (is_same ? column : place_in(self, self->lines[line]));
+        self->starts[line] = start;
+        self->cursors[(line + LINES - self->main) % LINES] = (blk_selection){place, place};
+        start += strlen(self->lines[line]) + 1U;
+    }
+}
+
+// The letters that it replaces, with others between them.
+static blk_suggestion suggestion_choose(random_lines *self) {
+    const char *line = self->lines[self->main];
+    uint64_t start = choose(self, 2) * place_in(self, line);
+    uint64_t end = choose(self, 2) == 0 ? strlen(line) : place_in(self, line);
+    if (start > end) start = end;
+    self->text[0] = 0;
+    for (uint64_t at = start; at < end; at += 1) {
+        if (!is_tail(line[at])) letters_add(self, self->text, 3);
+        const char letter[2] = {line[at], 0};
+        test_text_add(self->text, LINE_BYTES, letter);
+    }
+    letters_add(self, self->text, 4);
+    const uint64_t from = self->starts[self->main];
+    return (blk_suggestion){
+        .start = from + start, .end = from + end, .text = piece(self->text), .id = 1};
+}
+
+static void whole_letters(blk_piece text) {
+    TEST_CHECK(text.text_bytes > 0);
+    uint64_t at = 0;
+    while (at < text.text_bytes) {
+        const uint8_t letter = text.text[at];
+        TEST_CHECK(!is_tail((char)letter));
+        at += letter < 0x80U ? 1U : (letter < 0xE0U ? 2U : (letter < 0xF0U ? 3U : 4U));
+    }
+    TEST_CHECK(at == text.text_bytes);
+}
+
+static seen_line line_see(const suggestions_world *world, const random_lines *self, uint32_t line) {
+    seen_line seen = {.is_painted = false};
+    const blk_suggestions_state state = state_of(world, (line + LINES - self->main) % LINES);
+    const char *text = self->lines[line];
+    uint64_t done = 0;
+    for (uint32_t index = 0; index < state.parts_count; index += 1) {
+        const blk_ghost_part *part = &state.parts[index];
+        char piece_text[LINE_BYTES * 2U];
+        whole_letters(part->text);
+        TEST_CHECK(part->place >= self->starts[line] + done);
+        const uint64_t place = part->place - self->starts[line];
+        TEST_CHECK(place <= strlen(text));
+        if (index == 0) seen.place = place;
+        (void)snprintf(piece_text, sizeof(piece_text), "%.*s%.*s", (int)(place - done), &text[done],
+            (int)part->text.text_bytes, (const char *)part->text.text);
+        test_text_add(seen.all, sizeof(seen.all), piece_text);
+        if (place == seen.place) {
+            test_text_add(seen.first, sizeof(seen.first), &piece_text[place - done]);
+        }
+        done = place;
+    }
+    test_text_add(seen.all, sizeof(seen.all), &text[done]);
+    seen.is_painted = state.parts_count > 0 && state.count > 0;
+    return seen;
+}
+
+// All of what was painted, or the start of the first letters.
+static bool line_is_accepted(
+    const char *before, const char *after, uint64_t size, const seen_line *seen, uint32_t part) {
+    const uint64_t before_bytes = strlen(before);
+    if (size == strlen(seen->all) && memcmp(after, seen->all, size) == 0) return true;
+    if (part == BLK_SUGGESTIONS_ALL || size <= before_bytes) return false;
+    const uint64_t more = size - before_bytes;
+    if (more > strlen(seen->first) || memcmp(after, before, seen->place) != 0) return false;
+    if (memcmp(&after[seen->place], seen->first, more) != 0) return false;
+    return memcmp(&after[seen->place + more], &before[seen->place], before_bytes - seen->place) ==
+           0;
+}
+
+static void lines_open(suggestions_world *world, const random_lines *self) {
+    char text[LINES * LINE_BYTES];
+    (void)snprintf(
+        text, sizeof(text), "%s\n%s\n%s", self->lines[0], self->lines[1], self->lines[2]);
+    view_world_open(&world->world, text, NULL);
+    blk_suggestions_options options = suggestions_options(world);
+    options.parts_max = self->parts_max;
+    options.count_max = 1;
+    options.text_bytes_max = LINE_BYTES;
+    TEST_CHECK(blk_suggestions_create(&options, &world->suggestions) == BLK_OK);
+    TEST_CHECK(blk_editor_select(world->world.editor, self->cursors, LINES, NULL) == BLK_OK);
+}
+
+static uint32_t painted_is_accepted(random_lines *self) {
+    static suggestions_world world;
+    lines_choose(self);
+    lines_open(&world, self);
+    const blk_suggestion one = suggestion_choose(self);
+    TEST_CHECK(blk_suggestions_set(world.suggestions, &one, 1, 0) == BLK_OK);
+    seen_line seen[LINES];
+    uint32_t painted = 0;
+    for (uint32_t line = 0; line < LINES; line += 1) {
+        seen[line] = line_see(&world, self, line);
+        painted += seen[line].is_painted ? 1U : 0U;
+    }
+    const uint32_t part = choose(self, 3);
+    const blk_result done = blk_suggestions_accept(world.suggestions, part, NULL, 0, NULL);
+    TEST_CHECK(done == (seen[self->main].is_painted ? BLK_OK : BLK_NOTHING_TO_DO));
+    TEST_CHECK(
+        blk_editor_selections(world.world.editor, NULL, 0) == (done == BLK_OK ? painted : LINES));
+    const blk_text *text = blk_document_text(world.world.document);
+    for (uint32_t line = 0; line < LINES; line += 1) {
+        char after[LINE_BYTES * 2U];
+        uint64_t start = 0;
+        uint64_t end = 0;
+        uint64_t size = 0;
+        TEST_CHECK(blk_text_line(text, line, &start, &end) == BLK_OK);
+        TEST_CHECK(end - start < sizeof(after));
+        TEST_CHECK(
+            blk_text_read(text, start, (uint8_t *)after, (size_t)(end - start), &size) == BLK_OK);
+        const char *before = self->lines[line];
+        const bool is_as_before = size == strlen(before) && memcmp(after, before, size) == 0;
+        TEST_CHECK(seen[line].is_painted ? line_is_accepted(before, after, size, &seen[line], part)
+                                         : is_as_before);
+    }
+    suggestions_close(&world);
+    return painted;
+}
+
+static void what_is_painted_is_accepted(void) {
+    static random_lines self;
+    self.random.state = 486;
+    uint32_t painted[LINES + 1U] = {0};
+    for (uint32_t turn = 0; turn < 3000; turn += 1) painted[painted_is_accepted(&self)] += 1;
+    for (uint32_t count = 0; count <= LINES; count += 1) TEST_CHECK(painted[count] > 100);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does),
         TEST_CASE(several_cursors),
+        TEST_CASE(a_line_without_its_text),
         TEST_CASE(what_is_refused),
         TEST_CASE(a_proposal_alone),
         TEST_CASE(one_that_does_not_agree),
@@ -456,6 +677,7 @@ int main(void) {
         TEST_CASE(two_cursors_in_one_range),
         TEST_CASE(other_edits_of_windows),
         TEST_CASE(an_import_at_the_cursor),
+        TEST_CASE(what_is_painted_is_accepted),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

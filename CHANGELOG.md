@@ -990,6 +990,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `d3it` and `9d)` with fewer tags or sentences than the count do nothing, and they deleted what there was. `v9iw`
   selects the words that there are. `it` and `at` count as Vim: from the blanks before a tag it is that one, a `<br>` that
   is open is one, and `it` over what is selected already takes its tags too.
+- Accepting a word or a line of a suggestion with several cursors writes it only at the ones where the suggestion is painted,
+  and the others go away, as with all of it. It was written also in lines without its text.
 
 ## 0.8: language servers
 

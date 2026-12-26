@@ -3334,8 +3334,8 @@ blk_result blk_suggestions_behind(
 #define BLK_SUGGESTIONS_WORD 1U // The next word of it.
 #define BLK_SUGGESTIONS_LINE 2U
 
-// Writes it at every cursor with the same text around it, and the other cursors go away. All of it
-// clears the list. In one group of undo. BLK_NOTHING_TO_DO if none is painted.
+// Writes it, or a part of it, at every cursor where it is painted, and the other cursors go away.
+// All of it clears the list. In one group of undo. BLK_NOTHING_TO_DO if none is painted.
 //
 // `others` are its `additionalTextEdits`, such as an import, in the text as it is now. They are
 // written only if nothing of it is left, with any line breaks. BLK_INVALID, and nothing changes, if

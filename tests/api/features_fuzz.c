@@ -432,6 +432,27 @@ static blk_suggestion take_suggestion(world *self) {
         .start = range.start, .end = range.end, .text = take_word(self), .id = self->id};
 }
 
+// What is painted at a cursor is written there, whole or a part of it, and the other cursors go
+// away.
+static void suggestions_accept(world *self) {
+    const blk_range range = take_range(self);
+    const blk_edit other = {.start = range.start, .end = range.end};
+    const uint32_t part = take(self) % 3U;
+    const uint32_t others = take(self) % 2U;
+    uint32_t painted = 0;
+    bool is_painted = false;
+    for (uint32_t cursor = 0; cursor < CURSORS_MAX; cursor += 1) {
+        blk_suggestions_state state = {.size = sizeof(state)};
+        if (blk_suggestions_state_get(self->suggestions, cursor, &state) != BLK_OK) break;
+        if (cursor == 0) is_painted = state.count > 0 && state.parts_count > 0;
+        painted += state.parts_count > 0 ? 1U : 0U;
+    }
+    const blk_result done = blk_suggestions_accept(self->suggestions, part, &other, others, NULL);
+    TEST_CHECK(is_painted || done != BLK_OK);
+    if (done != BLK_OK) return;
+    TEST_CHECK(blk_editor_selections(self->editor, NULL, 0) == painted);
+}
+
 static void act_suggestions(world *self) {
     const uint32_t kind = take(self) % 5U;
     if (kind <= 1) {
@@ -453,12 +474,7 @@ static void act_suggestions(world *self) {
         (void)blk_suggestions_behind(
             self->suggestions, is_open ? &proposal : NULL, take(self) % 3U, take(self) % 2U);
     }
-    if (kind == 4) {
-        const blk_range range = take_range(self);
-        const blk_edit other = {.start = range.start, .end = range.end};
-        const uint32_t part = take(self) % 3U;
-        (void)blk_suggestions_accept(self->suggestions, part, &other, take(self) % 2U, NULL);
-    }
+    if (kind == 4) suggestions_accept(self);
 }
 
 static void act_next_edit(world *self) {
