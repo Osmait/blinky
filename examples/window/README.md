@@ -41,7 +41,9 @@ start with:
 | `f8`, `ctrl+shift+m` | The next problem, and the list of them |
 
 Closing the window does not ask. What was not saved is kept in `~/.local/state/blinky`, or in `$XDG_STATE_HOME/blinky`, and is
-there again when the file is opened, as a change that can be undone. If the program is killed, it is not.
+there again when the file is opened, as a change that can be undone. While the window is open it is kept too, some seconds
+after the last key, for when the program or the computer does not end well. A text of more than 4 MB is only kept when the
+window closes, so there what was not saved is lost if the program is killed.
 
 The last rows need a language server, which has to be in the `PATH`: `clangd`, `zls`, `rust-analyzer` or `gopls`. One of each
 kind works for all the files of the project. What a server edits in other files is opened and not saved, so it can be seen

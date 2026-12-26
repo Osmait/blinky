@@ -27,8 +27,8 @@ const Asked = enum(u64) { proposals = 1, definition, words };
 /// `json` is all of it, as the server said it. It is empty if it was too long.
 pub const Problem = struct { mark: c.blk_mark, severity: u32, message: []const u8, json: []const u8 };
 
-/// Another edit of a proposal, such as the line that imports a name.
-/// Another edit of a proposal. Without a range, the server gave edits that cannot be made.
+/// Another edit of a proposal, such as the line that imports a name. Without a range, the server gave
+/// edits that cannot be made.
 const Extra = struct { proposal: u32, range: ?c.blk_unit_range, start: usize, size: usize };
 
 /// Where a name is defined, in another file.
@@ -123,11 +123,12 @@ pub const Help = struct {
         help.arguments.letters_set(server);
     }
 
-    /// After each command, with none left out: the server gets what changed.
+    /// For the line below, until the next key.
     pub fn say(help: *Help, comptime format: []const u8, values: anytype) void {
         help.message = std.fmt.bufPrint(&help.message_room, format, values) catch &help.message_room;
     }
 
+    /// After each command, with none left out: the server gets what changed.
     pub fn follow(help: *Help, model: *Model) void {
         const now: Moment = .{ .version = model.document_info().version, .cursor = model.selected()[0].cursor };
         if (help.followed) |before| if (!std.meta.eql(before, now)) {
