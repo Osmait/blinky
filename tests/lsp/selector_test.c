@@ -89,6 +89,17 @@ static void as_monaco(void) {
     // Document selector match - platform paths #99938. The protocol calls `baseUri` what is `base`.
     score_is("{'pattern':{'baseUri':'file:///home/user/Desktop','pattern':'*.json'}}",
         "file:///home/user/Desktop/test.json", "json", 10);
+    // Monaco compares `Uri.fsPath` with the folder, and that has no scheme. The filter says it.
+    score_is("{'pattern':{'baseUri':'file:///a','pattern':'*.c'}}", "git:///a/b.c", "c", 10);
+    score_is("{'scheme':'file','pattern':{'baseUri':'file:///a','pattern':'*.c'}}", "git:///a/b.c",
+        "c", 0);
+    // Only a pattern that is a text may also be the path itself. After a folder it is always a
+    // glob.
+    score_is("{'pattern':'/a/[id].tsx'}", "file:///a/[id].tsx", "tsx", 10);
+    score_is(
+        "{'pattern':{'baseUri':'file:///a','pattern':'[id].tsx'}}", "file:///a/[id].tsx", "tsx", 0);
+    score_is(
+        "{'pattern':{'baseUri':'file:///a','pattern':'[id].tsx'}}", "file:///a/i.tsx", "tsx", 10);
     // NotebookType without notebook
     score_is("{'language':'bat','notebookType':'xxx'}", "file:///my/file.bat", "bat", 0);
     score_is("{'language':'bat','notebookType':'*'}", "file:///my/file.bat", "bat", 0);

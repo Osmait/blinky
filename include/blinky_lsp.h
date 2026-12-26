@@ -473,7 +473,9 @@ blk_result blk_lsp_words_get(const blk_lsp_answer *from, uint8_t *words, uint32_
 // Files -------------------------------------------------------------------------------------------
 
 // `address` is as in `blk_lsp_document_open`. A pattern is a text as `**/*.{c,h}`, or a
-// `RelativePattern`.
+// `RelativePattern`. As in Monaco, what is compared is the path: the scheme of `baseUri` does not
+// count, and the `scheme` of a filter does. What is after a folder is always a glob, so `[id].tsx`
+// there is `i.tsx` or `d.tsx`, and never a file that is called so.
 
 // 1 if a file is what a `GlobPattern` says, as the ones that a server gives with
 // `workspace/didChangeWatchedFiles` and with the operations of files. 0 if it is not, or if the
