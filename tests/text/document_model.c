@@ -561,6 +561,23 @@ static void model_forget_far(model *self, uint32_t forgotten) {
     model_forget(self, history_groups(self->document));
 }
 
+static bk_result undo_or_redo(bk_document *document, bool is_undo, bk_answer *answer) {
+    return is_undo ? bk_document_undo(document, answer) : bk_document_redo(document, answer);
+}
+
+// As `model_again`: the document grows once by what the answer says, with the snapshot still there.
+static bk_result model_undo_again(model *self, bool is_undo, bk_result refused, bk_answer *answer) {
+    if (refused != BK_SNAPSHOT_HOLDS_MEMORY || self->document->version % 4U != 0) return refused;
+    const uint32_t forgotten = answer->forgotten_records;
+    TEST_CHECK(answer->missing_bytes > 0);
+    TEST_CHECK(bk_document_reserve(self->document, answer->missing_bytes) == BK_OK);
+    self->limit_bytes += answer->missing_bytes;
+    const bk_result result = undo_or_redo(self->document, is_undo, answer);
+    TEST_CHECK(result == BK_OK);
+    answer->forgotten_records += forgotten;
+    return result;
+}
+
 static void model_undo(model *self, bool is_undo) {
     const uint32_t from_version = self->version_now;
     const bool has_one = is_undo ? from_version > 0 : from_version + 1U < self->version_count;
@@ -572,9 +589,9 @@ static void model_undo(model *self, bool is_undo) {
     const bk_result room = asks ? bk_document_undo_room(self->document, !is_undo, &asked)
                                 : BK_LIMIT_REACHED;
     bk_answer answer;
-    const bk_result result = is_undo ? bk_document_undo(self->document, &answer)
-                                     : bk_document_redo(self->document, &answer);
+    bk_result result = undo_or_redo(self->document, is_undo, &answer);
     TEST_CHECK(room != BK_OK || result == BK_OK);
+    result = model_undo_again(self, is_undo, result, &answer);
     TEST_CHECK(room != BK_OK || !is_undo || bk_history_has_redo(history));
     answer.forgotten_records += asked.forgotten_records;
     if (!has_one) {

@@ -1062,12 +1062,17 @@ bk_result bk_document_undo(bk_document *document, bk_answer *answer) {
     // worth more than all of them.
     static const records_may turns[] = {{.keep = true}, {.keep = false}, {.forget = true}};
     bk_result result = BK_LIMIT_REACHED;
+    uint64_t missing_bytes = 0;
     bool keeps = false;
     for (uint32_t turn = 0; turn < 3 && result == BK_LIMIT_REACHED; turn += 1) {
         keeps = turns[turn].keep;
         // It goes on being the last group, also if older ones go away.
         result = records_room(document, history->undo_count - count, count, turns[turn], answer);
+        if (answer->missing_bytes > missing_bytes) missing_bytes = answer->missing_bytes;
     }
+    // Once the document grows, the first turn may be the one that only a snapshot stops, and the
+    // others are not tried. So what goes out is enough for each one that was tried.
+    answer->missing_bytes = missing_bytes;
     if (result != BK_OK) return result;
     answer->missing_bytes = 0;
     change_begin(document);

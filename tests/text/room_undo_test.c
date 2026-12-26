@@ -20,6 +20,7 @@
 #define TEXT_BYTES_MAX 100000U
 #define EDITS_MAX 40U
 #define MORE_MAX 256U
+#define STEP_EDITS_MAX 1800U
 
 static uint32_t any(test_random *random, uint32_t end) {
     TEST_CHECK(end > 0);
@@ -183,11 +184,72 @@ static void a_promise_next_to_a_snapshot_holds(void) {
     for (uint32_t seed = 1; seed < 20; seed += 1) promise_next_to_a_snapshot(seed);
 }
 
+// Four commands in one step, with many edits that take out more than they write.
+static void long_step_make(bk_document *document, test_random *random) {
+    for (uint32_t command = 0; command < 4U; command += 1) {
+        static blk_edit edits[STEP_EDITS_MAX];
+        const uint32_t end = size_of(document);
+        const uint32_t apart = end / (300U + any(random, STEP_EDITS_MAX - 300U));
+        uint32_t count = 0;
+        for (uint32_t at = 0; at < end && count < STEP_EDITS_MAX; count += 1) {
+            const uint32_t removed = any(random, end - at < 8U ? end - at : 8U);
+            edits[count] = (blk_edit){.start = at,
+                .end = at + removed,
+                .text = (const uint8_t *)"www",
+                .text_bytes = removed == 0 ? 1U : any(random, 4)};
+            at += removed + 1U + any(random, (2U * (apart > 4U ? apart - 4U : 0)) + 1U);
+        }
+        const bk_edit_batch batch = {.edits = edits, .count = count, .continues = command > 0};
+        bk_answer answer;
+        TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+    }
+}
+
+// The step is undone while somebody reads the text of before it, as an app that saves. If it does
+// not fit, one reserve of what the answer says is enough, whatever the undo gives up (#453).
+static bool step_next_to_a_snapshot_is_undone(uint32_t seed) {
+    test_random random = {.state = seed};
+    app_memory memory = {.allocations = 0};
+    const uint32_t size = 2000U + any(&random, 40000);
+    const uint32_t size_max = size + 100000U + any(&random, 400000);
+    bk_document *document = document_of(&memory, size, size_max, STEP_EDITS_MAX);
+    bk_snapshot *snapshot = bk_snapshot_take(document);
+    long_step_make(document, &random);
+    bk_answer answer;
+    bk_result result = bk_document_undo(document, &answer);
+    const bool is_refused = result == BK_SNAPSHOT_HOLDS_MEMORY;
+    if (is_refused) {
+        TEST_CHECK(answer.missing_bytes > 0);
+        TEST_CHECK(bk_document_reserve(document, answer.missing_bytes) == BK_OK);
+        result = bk_document_undo(document, &answer);
+    }
+    TEST_CHECK(result == BK_OK);
+    TEST_CHECK(size_of(document) == size);
+    document_check(document);
+    bk_snapshot_release(snapshot);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    return is_refused;
+}
+
+static void one_reserve_is_enough_for_an_undo(void) {
+    // In these the first thing that the undo tries would not fit without the snapshot either.
+    static const uint32_t seeds[] = {179, 219, 325, 339};
+    uint32_t refused = 0;
+    for (uint32_t index = 0; index < 4; index += 1) {
+        TEST_CHECK(step_next_to_a_snapshot_is_undone(seeds[index]));
+    }
+    for (uint32_t seed = 1; seed <= 20; seed += 1) {
+        refused += step_next_to_a_snapshot_is_undone(seed) ? 1U : 0U;
+    }
+    TEST_CHECK(refused > 0);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_step_that_was_written_is_undone),
         TEST_CASE(a_key_that_is_refused_forgets_nothing),
         TEST_CASE(a_promise_next_to_a_snapshot_holds),
+        TEST_CASE(one_reserve_is_enough_for_an_undo),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

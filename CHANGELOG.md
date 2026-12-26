@@ -116,6 +116,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   the app.
 - Vim: `insert_bytes_max` is 16 at least. With less than 4, `r` with a letter of several bytes stopped the app.
 - Vim: a block that the app gives with `\r\n` as ends of line had two blanks more in each line when it was put.
+- Undo of a very large step while the app saves needs one `blk_document_reserve` of `missing_bytes`. It could be refused again
+  with a larger number.
 - LSP: the answer to a request that was cancelled says nothing also if the server writes its number as a text. It came as
   `BLK_LSP_SKIPPED`.
 - LSP: if a cell of `blk_lsp_notebook_changed` or `blk_lsp_notebook_open` is refused, the ones before it that were coming
