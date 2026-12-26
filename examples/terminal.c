@@ -41,13 +41,13 @@
 #include "blinky_lsp.h"
 #include "blinky_vim.h"
 #include "terminal_file.h"
+#include "terminal_mode.h"
 #include "terminal_server.h"
 
 #include <errno.h>
 #include <fcntl.h>
 #include <locale.h>
 #include <poll.h>
-#include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -58,7 +58,6 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 #include <wchar.h>
@@ -3106,79 +3105,13 @@ static void keys(app *self, bool is_last) {
 
 // The terminal -----------------------------------------------------------------------------------
 
-static struct termios terminal_before;
-static bool has_shape;            // The cursor has the one of a mode of Vim.
-static int resized[2] = {-1, -1}; // A pipe: the signal writes in it, and whoever waits wakes up.
-
-// Only with what a signal may call.
-static void terminal_restore(void) {
-    // The shape of the cursor is the one of before too.
-    static const char shape[] = "\x1b[0 q";
-    if (has_shape) (void)!write(STDOUT_FILENO, shape, sizeof(shape) - 1U);
-    static const char leave[] =
-        "\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
-    (void)!write(STDOUT_FILENO, leave, sizeof(leave) - 1U);
-    (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &terminal_before);
-}
-
-// `atexit` is not for a program that a signal ends, as an assertion does. The signal goes on after
-// this, so whoever started the program knows how it ended.
-static void signal_ends(int number) {
-    terminal_restore();
-    (void)signal(number, SIG_DFL);
-    (void)raise(number);
-}
-
-static void signal_resizes(int number) {
-    // Whoever was stopped still finds its own `errno`, which POSIX lets a signal read and write.
-    // NOLINTNEXTLINE(bugprone-signal-handler,cert-msc54*,cert-sig30*)
-    const int error = errno;
-    // Some systems forget it each time. One that comes before this line is lost, and it changes
-    // nothing: nobody asks for the size until the byte below is there.
-    (void)signal(number, signal_resizes);
-    (void)!write(resized[1], "", 1); // If it is full, there is something to read already.
-    errno = error;
-}
-
-static void signals_take(void) {
-    static const int ends[] = {
-        SIGILL, SIGTRAP, SIGABRT, SIGSEGV, SIGBUS, SIGFPE, SIGTERM, SIGHUP, SIGINT, SIGQUIT};
-    for (uint32_t index = 0; index < sizeof(ends) / sizeof(ends[0]); index += 1) {
-        (void)signal(ends[index], signal_ends);
-    }
-    if (pipe(resized) != 0) return;
-    for (uint32_t index = 0; index < 2U; index += 1) {
-        (void)fcntl(resized[index], F_SETFL, O_NONBLOCK);
-        (void)fcntl(resized[index], F_SETFD, FD_CLOEXEC); // Not for the language server.
-    }
-    (void)signal(SIGWINCH, signal_resizes);
-}
-
-// Whether the size changed since the last time.
-static bool resized_read(void) {
-    uint8_t told[64];
-    bool is_new = false;
-    while (resized[0] >= 0 && read(resized[0], told, sizeof(told)) > 0) is_new = true;
-    return is_new;
-}
-
 static void terminal_raw(bool has_vim) {
-    if (tcgetattr(STDIN_FILENO, &terminal_before) != 0)
-        return; // There would be nothing to restore.
-    struct termios raw = terminal_before;
-    raw.c_iflag &= ~(tcflag_t)(BRKINT | ICRNL | INPCK | ISTRIP | IXON);
-    raw.c_oflag &= ~(tcflag_t)OPOST;
-    raw.c_cflag |= (tcflag_t)CS8;
-    raw.c_lflag &= ~(tcflag_t)(ECHO | ICANON | IEXTEN | ISIG);
-    raw.c_cc[VMIN] = 1;
-    raw.c_cc[VTIME] = 0;
-    (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
-    (void)atexit(terminal_restore);
-    signals_take();
     // A line that is wider than the screen is cut, and does not push the others up.
-    has_shape = has_vim;
     static const char enter[] = "\x1b[?1049h\x1b[?7l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?2004h";
-    (void)!write(STDOUT_FILENO, enter, sizeof(enter) - 1U);
+    // The shape of the cursor is the one of before too, as each mode of Vim has its own.
+    static const char leave[] =
+        "\x1b[0 q\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
+    terminal_mode_enter(enter, has_vim ? leave : strchr(&leave[1], '\x1b'));
 }
 
 // Whether more keys come before some time.
@@ -3503,7 +3436,7 @@ static void app_close(app *self) {
 // edit, and the lines that nobody saw. Whether there is something new to draw.
 static bool rest(app *self) {
     while (!keys_wait(0)) {
-        if (resized_read()) {
+        if (terminal_mode_is_new()) {
             shown_forget(self); // Also with the size of before: it may have been another one.
             return true;
         }
@@ -3532,7 +3465,7 @@ static bool events_wait(const app *self) {
     struct pollfd files[4] = {{.fd = STDIN_FILENO, .events = POLLIN},
         {.fd = link->out, .events = POLLIN},
         {.fd = server_is_sending(link) ? link->in : -1, .events = POLLOUT},
-        {.fd = resized[0], .events = POLLIN}};
+        {.fd = terminal_mode_file(), .events = POLLIN}};
     return poll(files, 4, vim_wait(self)) > 0 && files[0].revents != 0;
 }
 
