@@ -12,6 +12,7 @@
 #include "vim/insert.h"
 #include "vim/letters.h"
 #include "vim/line.h"
+#include "vim/line_marks.h"
 #include "vim/lines.h"
 #include "vim/registers.h"
 #include "vim/scratch.h"
@@ -190,6 +191,9 @@ static bool operators_delete_chars(
     // What has no room for its edit does not write the register either.
     if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
     if (!bk_vim_delete_keep(window, region, reg)) return false;
+    if (region->end.row > region->start.row + 1U) { // The first line and the last one are joined.
+        bk_vim_marks_leave(window, region->start.row + 1U, region->end.row - 1U);
+    }
     if (!bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, start));
     bk_vim_change_marks(window, start, start);
@@ -216,7 +220,10 @@ static bool operators_delete_lines(
     if (region->end.row == last && region->start.row > 0) start -= 1U;
     if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
     if (!bk_vim_delete_keep(window, region, reg)) return false;
-    if (end > start && !bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
+    if (end > start) {
+        bk_vim_marks_leave(window, region->start.row, region->end.row);
+        if (!bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
+    }
     if (region->start.row == 0 && region->end.row == last) {
         window->buffer->version_emptied = bk_vim_version(window);
     }
@@ -370,6 +377,9 @@ static bool operators_change_chars(
     const bool is_empty_kept = region->is_inclusive && !region->is_visual;
     const bool is_kept = start != end || (is_empty_kept && !operators_has_none(window));
     if (is_kept && !bk_vim_delete_keep(window, region, reg)) return false;
+    if (region->end.row > region->start.row + 1U) {
+        bk_vim_marks_leave(window, region->start.row + 1U, region->end.row - 1U);
+    }
     if (start != end && !bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     window->cursor = start;
     bk_vim_change_marks(window, start, start);
@@ -388,6 +398,7 @@ static bool operators_change_lines(
     BK_ASSERT(start + indent <= end);
     if (!bk_vim_change_fits(window, start + indent, end, (bk_vim_text){0})) return false;
     if (!operators_has_none(window) && !bk_vim_delete_keep(window, region, reg)) return false;
+    if (region->end.row > row) bk_vim_marks_leave(window, row + 1U, region->end.row);
     if (start + indent < end && !bk_vim_change(window, start + indent, end, (bk_vim_text){0})) {
         return false;
     }

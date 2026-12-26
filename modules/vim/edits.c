@@ -8,6 +8,7 @@
 #include "vim/follow.h"
 #include "vim/insert.h"
 #include "vim/insert_parts.h"
+#include "vim/line_marks.h"
 #include "vim/lines.h"
 #include "vim/room.h"
 #include "vim/run.h"
@@ -333,7 +334,7 @@ bool bk_vim_edits_fit(bk_vim_window *window, const bk_vim_edits *edits) {
     return bk_vim_room_fits(window, &command);
 }
 
-bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
+static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
     const struct blk_vim *vim = window->vim;
     if (vim->scratch.is_full) return false;
     if (edits->count == 0) return true;
@@ -348,6 +349,8 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
     }
     blk_command command = edits_command(window, edits);
     command.flags |= bk_vim_room_flags(window);
+    const bool is_first = !window->change_has_edits;
+    const bk_vim_undo_marks marks = is_first ? bk_vim_marks_now(window) : (bk_vim_undo_marks){0};
     edits_drop_others(window, edits);
     if (edits->are_lines) edits_marks(window, edits, false);
     blk_answer answer = {.size = sizeof(answer)};
@@ -358,7 +361,8 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
         // One that changes nothing, as `gUU` in an empty line, opens no step in the document: with
         // one that went on after it, the step of before would be taken back too.
         const bool is_edit = window->version != before;
-        if (is_edit && !window->change_has_edits) {
+        if (is_edit && is_first) {
+            bk_vim_marks_keep(window, &marks);
             window->buffer->undo_cursors[window->change_tag % BK_VIM_UNDO_CURSORS] =
                 (bk_vim_undo_cursor){.tag = window->change_tag, .cursor = window->change_cursor};
         }
@@ -372,6 +376,14 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
     BK_ASSERT(done == BLK_OK || vim->scratch.is_full);
     bk_vim_change_end(window);
     return done == BLK_OK;
+}
+
+bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->vim != NULL);
+    const bool is_done = edits_do(window, edits);
+    bk_vim_marks_left(window, is_done);
+    return is_done;
 }
 
 bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text) {

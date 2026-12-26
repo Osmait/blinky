@@ -15,6 +15,7 @@
 #define BK_VIM_JUMPS_MAX 100U
 #define BK_VIM_UNDO_CURSORS 1024U // A power of two.
 #define BK_VIM_UNDO_MOVED 64U     // The same.
+#define BK_VIM_UNDO_MARKS 32U     // The same.
 #define BK_VIM_ASKED 64U          // The requests that may wait for a message. A power of two.
 #define BK_VIM_NAME_BYTES 64U
 #define BK_VIM_LINE_BYTES 1024U // Of a command line, a pattern or a message.
@@ -71,6 +72,7 @@ typedef struct bk_vim_mark {
     blk_anchor anchor;
     uint32_t next; // Where it goes with the edits of whole lines that are being done. Zero is none.
     bool is_set;
+    bool is_leaving; // Its line goes away with the next edits.
 } bk_vim_mark;
 
 /// `'iskeyword'`, for the first 256 letters. The others have their class.
@@ -195,6 +197,15 @@ typedef struct bk_vim_undo_moved {
 
 #define BK_VIM_MARKS 26U // One for each letter.
 
+/// Where the marks of letters were on the other side of a step of undo: before it while it is done,
+/// and after it while it is undone.
+typedef struct bk_vim_undo_marks {
+    uint32_t tag;     // Zero is no one.
+    uint32_t content; // The number of that text. If others wrote, it does not come back.
+    uint32_t places[BK_VIM_MARKS];
+    uint32_t stamps[BK_VIM_MARKS];
+} bk_vim_undo_marks;
+
 /// Where the last line that was looked for is. A command asks for the same one several times, and
 /// then for the next one, so it remembers the piece of the document where they are too.
 typedef struct bk_vim_line_found {
@@ -214,10 +225,13 @@ typedef struct bk_vim_buffer {
     uint32_t windows;
     bk_vim_buffer_options options;
     bk_vim_mark marks[BK_VIM_MARKS];
+    uint32_t mark_stamps[BK_VIM_MARKS]; // Another one when somebody sets it, not when it moves.
     bk_vim_mark specials[BK_VIM_MARK_SPECIALS];
     bk_vim_visual visual;
     bk_vim_undo_cursor undo_cursors[BK_VIM_UNDO_CURSORS];
     bk_vim_undo_moved undo_moved[BK_VIM_UNDO_MOVED];
+    bk_vim_undo_marks undo_marks[BK_VIM_UNDO_MARKS];
+    bool has_leaving;         // Some mark `is_leaving`.
     bool is_almost_full;      // As the last edit left the document.
     uint64_t version_emptied; // Every line was deleted, and nothing has changed since then.
     bk_vim_line_found line_found;
@@ -790,6 +804,7 @@ struct blk_vim {
     bk_vim_kept command_last;
     bool clipboard_is_fresh;
     uint32_t tag_next;
+    uint32_t stamp_last;    // Of the marks of letters.
     uint32_t *block_places; // Where the text of a block goes, one for each row.
     uint32_t block_places_max;
     uint32_t block_window; // The window that has them, or zero.

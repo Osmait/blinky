@@ -187,6 +187,8 @@ bool bk_vim_letter_mark_set(bk_vim_window *window, uint32_t letter, uint32_t pla
         const uint32_t index = bk_vim_lower(letter) - 'a';
         BK_ASSERT(index < BK_VIM_MARKS);
         bk_vim_mark_set(window, &buffer->marks[index], place);
+        window->vim->stamp_last += 1U;
+        buffer->mark_stamps[index] = window->vim->stamp_last;
         return true;
     }
     if (letter == '\'' || letter == '`') {

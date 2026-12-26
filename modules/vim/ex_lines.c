@@ -7,6 +7,7 @@
 #include "vim/ex_parts.h"
 #include "vim/jumps.h"
 #include "vim/letters.h"
+#include "vim/line_marks.h"
 #include "vim/lines.h"
 #include "vim/operators.h"
 #include "vim/registers.h"
@@ -90,6 +91,7 @@ static bool ex_lines_delete_each(bk_vim_window *window, bk_vim_frame *frame) {
     const bool is_all = count ==
                         bk_vim_row_last(window) + 1U; // Not by bytes: a line may have none.
     const uint32_t place = bk_vim_edits_move(&edits, (uint32_t)last->start, false);
+    bk_vim_marks_leave_each(window, frame, count);
     frame->line_at += count; // The edits move the lines that are left.
     if (!bk_vim_edits_apply(window, &edits)) return false;
     if (is_all) window->buffer->version_emptied = bk_vim_version(window);

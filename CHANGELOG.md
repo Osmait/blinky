@@ -162,6 +162,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Vim: a text of `blk_vim_text` with tabs, line breaks or control letters is the same again after a count, in a macro and
   with CTRL-A. `2i` and two lines indented the second copy twice, and a CTRL-V and digits stopped the program. A put of
   the register `".` does not write the CTRL-V that is before those letters.
+- Vim: a mark goes away with its line, and then it says E20, as in Neovim. It went to the next line, so `:'a,'bd` after `dd`
+  took away lines that nobody had marked. Undo gives the marks of the last 32 steps back where they were, and one that
+  is in a line that undo takes away goes with it. `''` after its line was deleted says E20 too.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each

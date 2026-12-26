@@ -10,6 +10,7 @@
 #include "vim/follow.h"
 #include "vim/jumps.h"
 #include "vim/key.h"
+#include "vim/line_marks.h"
 #include "vim/lines.h"
 #include "vim/room.h"
 #include "vim/scratch.h"
@@ -126,6 +127,8 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
         bk_vim_followers followers = {0};
         const uint32_t used = window->vim->scratch.used;
         const bool has_followers = undo_followers(window, is_redo, &followers);
+        bk_vim_marks_undo marks;
+        bk_vim_marks_undo_open(window, &marks);
         const blk_result done = is_redo ? blk_document_redo(document, &answer)
                                         : blk_document_undo(document, &answer);
         if (done != BLK_OK && done != BLK_NOTHING_TO_DO) {
@@ -143,6 +146,7 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
         bk_vim_room_said(window, done, &answer);
         window->version = bk_vim_version(window);
         bk_vim_follow_others(window, before);
+        bk_vim_marks_undo_done(window, &marks, answer.tag);
         if (has_followers) bk_vim_followers_go(window, &followers);
         bk_vim_scratch_return(&window->vim->scratch, used);
         bk_vim_change_again(window); // What a line of commands, or a macro, does after it.

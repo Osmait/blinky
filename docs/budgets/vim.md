@@ -36,9 +36,10 @@ usual ones are in parentheses.
 | The state of a window | `windows_max` (16) × 3.1 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
 | Its jumps | 100 × 12 bytes, as in Vim | The oldest goes |
 | The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |
-| A buffer | `windows_max` × 9.8 KiB | It has always one, for there is a place for each window |
+| A buffer | `windows_max` × 16.8 KiB | It has always one, for there is a place for each window |
 | Its undo cursors | 1,024 × 8 bytes, of those | Undo that is older leaves the cursor in the first line that changed |
 | Its steps that only moved lines | 64 × 16 bytes, of those | Undo of one that is older leaves the marks where the lines were |
+| Where its 26 marks of letters were on the other side of a step | 32 steps × 216 bytes, of those | Undo of a step that is older gives back no mark whose line had gone away. The others go with their lines |
 | Rows of a block that is inserted | `block_rows_max` (1,000,000) × 4 bytes | The insert is refused |
 | The pattern that runs | One `blk_pattern`, of the core | A pattern that does not fit in it is refused as one that is wrong |
 
@@ -78,6 +79,10 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **So is all that one key did.** A mapping or a macro may be thousands of commands, and `u` takes them back together, as
   `u_sync` of Vim. When a change ends, its window keeps the version of the text. The next change goes on with the same step
   if the text still has that version. A key that a person types, an undo, and a cursor key in an insert forget it. With more changes than `undo_steps_max`, another step starts between two commands.
+- **A mark goes away with its line.** `line_marks.c`. An anchor of the document never goes away, so who takes whole lines out
+  says it before, and the edit forgets the marks of letters, `` `^ `` and `''` that are there. Each step keeps where the 26
+  letters were before it, with the number of that text. Undo gives them back if the text is that one again and nobody set
+  them since then, and keeps the ones of the other side for the redo. A letter that was set again goes with its line.
 - **`:g` with many lines.** `:g/x/d`, `:g/x/t.` and `:g/x/s` do up to 1,024 of their lines with one edit of the document, if
   what they do in a line does not depend on the lines before it: `bk_vim_ex_goes_at_once` says when. The rest goes line by
   line. A test compares both ways, and only who listens to the document can tell one from the other.
@@ -138,7 +143,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | `module.c`, `calls.c`, `answers.c`, `events.c` | What the app calls, the memory, the events and the requests |
 | `run.c`, `typeahead.c`, `mappings.c`, `pending.c`, `notation.c` | The loop that takes keys, and the command that is half written |
 | `lines.c`, `near.c`, `letters.c`, `edits.c`, `room.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
-| `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
+| `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `line_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
 | `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `numbers.c`, `put.c`, `undo.c`, `repeat.c` | Normal mode |
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |
 | `patterns*.c`, `matches.c`, `search*.c`, `seek.c`, `histories.c` | Search |
