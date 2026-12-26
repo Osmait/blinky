@@ -304,6 +304,40 @@ static void what_goes_on_at_each_cursor(void) {
     suggestions_close(&self);
 }
 
+// The proposal and what goes on from it are two parts, and without room for both nothing is painted
+// nor written. A word and a line are the same with two looks.
+static void without_room_for_two_looks(void) {
+    static const char *const after[] = {"hello world", "hello", "hello world"};
+    for (uint32_t row = 0; row < 6; row += 1) {
+        static suggestions_world self;
+        const uint32_t part = row % 3U;
+        const bool has_room = row >= 3U;
+        view_world_open(&self.world, "h", NULL);
+        blk_suggestions_options options = suggestions_options(&self);
+        options.parts_max = has_room ? 2 : 1;
+        TEST_CHECK(blk_suggestions_create(&options, &self.suggestions) == BLK_OK);
+        view_world_cursor(&self.world, 1);
+        const blk_suggestion one = {.start = 0, .end = 1, .text = piece("hello world"), .id = 1};
+        TEST_CHECK(blk_suggestions_set(self.suggestions, &one, 1, 0) == BLK_OK);
+        const blk_edit hello = replace(0, 1, "hello");
+        TEST_CHECK(behind(&self, &hello, 1) == BLK_OK);
+        TEST_CHECK(state_of(&self, 0).parts_count == (has_room ? 2U : 0));
+        const blk_edit import = replace(0, 0, "use ");
+        const blk_result done = blk_suggestions_accept(
+            self.suggestions, part, has_room ? NULL : &import, has_room ? 0 : 1, NULL);
+        TEST_CHECK(done == (has_room ? BLK_OK : BLK_NOTHING_TO_DO));
+        text_is(&self, has_room ? after[part] : "h");
+        const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO, .count = 1};
+        TEST_CHECK(blk_editor_do(self.world.editor, &undo, NULL) ==
+                   (has_room ? BLK_OK : BLK_NOTHING_TO_DO));
+        text_is(&self, "h");
+        blk_selection cursor;
+        TEST_CHECK(blk_editor_selections(self.world.editor, &cursor, 1) == 1);
+        TEST_CHECK(cursor.cursor == 1);
+        suggestions_close(&self);
+    }
+}
+
 // `inlineCompletions.test.ts`, "Additional Text Edits", and where the cursors go.
 static void other_edits(void) {
     static suggestions_world self;
@@ -555,7 +589,7 @@ static uint64_t place_in(random_lines *self, const char *line) {
 static void lines_choose(random_lines *self) {
     uint64_t start = 0;
     self->main = choose(self, LINES);
-    self->parts_max = 64;
+    self->parts_max = 1U + choose(self, 4);
     memset(self->lines, 0, sizeof(self->lines));
     letters_add(self, self->lines[self->main], 5);
     const char *main = self->lines[self->main];
@@ -713,6 +747,7 @@ int main(void) {
         TEST_CASE(one_that_does_not_agree),
         TEST_CASE(one_that_goes_on),
         TEST_CASE(what_goes_on_at_each_cursor),
+        TEST_CASE(without_room_for_two_looks),
         TEST_CASE(other_edits),
         TEST_CASE(other_edits_at_the_end),
         TEST_CASE(undo_of_a_word),

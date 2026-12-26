@@ -145,6 +145,19 @@ void bk_suggestion_ends(const bk_reader *reader, bk_accept_edits *accepted, bool
     }
 }
 
+// The letters that are painted first, also if a preview gives them two looks. `count` is how many
+// parts they are.
+static bk_name first_letters(
+    const bk_suggestion_edit *edit, const bk_ghost_parts *parts, uint32_t *count) {
+    const bk_ghost_part *first = &parts->parts[0];
+    BK_ASSERT(parts->count > 0);
+    BK_ASSERT(first->end <= edit->text.size);
+    const bool has_two = parts->count > 1U && parts->parts[1].start == first->end;
+    *count = has_two ? 2U : 1U;
+    const uint32_t end = has_two ? parts->parts[1].end : first->end;
+    return (bk_name){.text = &edit->text.text[first->start], .size = end - first->start};
+}
+
 bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *question,
     bk_letter_diff *diff, bk_ghost_parts *parts, bk_accept_edits *accepted) {
     BK_ASSERT(question->cursors_count > 0);
@@ -153,11 +166,12 @@ bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *que
     bk_suggestion_edit edit;
     if (!bk_suggestion_paint(reader, question, 0, diff, parts, &edit)) return false;
     const bk_ghost_part first = parts->parts[0];
-    const bk_name shown = {.text = &edit.text.text[first.start], .size = first.end - first.start};
+    uint32_t looks = 0;
+    const bk_name shown = first_letters(&edit, parts, &looks);
     bool is_whole = question->part == BK_ACCEPT_ALL;
     if (!is_whole) {
         const uint32_t bytes = part_bytes(question, shown);
-        is_whole = bytes == shown.size && parts->count == 1;
+        is_whole = bytes == shown.size && parts->count == looks;
         if (!is_whole) {
             edit = (bk_suggestion_edit){.start = first.place,
                 .end = first.place,

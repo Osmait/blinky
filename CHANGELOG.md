@@ -994,6 +994,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and the others go away, as with all of it. It was written also in lines without its text.
 - `is_further` of `blk_ghost_part` starts at the same letter at every cursor. At the ones after the first it could be some
   letters away, or in the middle of one, when the text after the cursor was the end of the suggestion too.
+- `blk_suggestions_accept` is `BLK_NOTHING_TO_DO` when a suggestion behind a proposal has more parts than `parts_max`, so
+  nothing of it is painted. It wrote all of it.
 
 ## 0.8: language servers
 
