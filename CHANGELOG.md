@@ -1010,6 +1010,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Fixed**: with ranges that change together (`blk_editor_link`), the request to format what was pasted in one of them had
   the place of before the others changed: an empty one, or one too long.
 - **Fixed**: `blk_echoes_go` stayed in the same mark when it touched the one before, and the ones after it were never reached.
+- **Faster**: `blk_references_next` and `blk_problems_next` from the one that is shown read only that one and the next, and
+  not all the list at each step: going through 16,384 took 0.1 to 0.3 s. So a wrong entry of a list that was changed after
+  sorting it is only `BLK_INVALID` when it is one of those two.
 
 ## 0.8: language servers
 

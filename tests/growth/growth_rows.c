@@ -200,6 +200,48 @@ static void run_diff(growth_world *world, const growth_row *row) {
     blk_snapshot_release(before);
 }
 
+// Lists -------------------------------------------------------------------------------------------
+
+#define LIST_EVERY 16U // Letters for each one.
+
+/// From one to the next one, all around and back.
+static void run_references(growth_world *world, const growth_row *row) {
+    const uint32_t count = world->size / LIST_EVERY;
+    (void)row;
+    blk_reference *list = calloc(count, sizeof(*list));
+    TEST_CHECK(list != NULL);
+    for (uint32_t at = 0; at < count; at += 1) {
+        list[at] = (blk_reference){
+            .file = piece_of("file:///main.c"), .line = at, .line_end = at, .unit_end = 1};
+    }
+    for (uint32_t is_next = 0; is_next < 2; is_next += 1) {
+        uint32_t current = 0;
+        for (uint32_t step = 0; step < count; step += 1) {
+            TEST_CHECK(blk_references_next(list, count, current, is_next, &current) == BLK_OK);
+        }
+        TEST_CHECK(current == 0);
+    }
+    free(list);
+}
+
+static void run_problems(growth_world *world, const growth_row *row) {
+    const uint32_t count = world->size / LIST_EVERY;
+    (void)row;
+    blk_problem *list = calloc(count, sizeof(*list));
+    TEST_CHECK(list != NULL);
+    for (uint32_t at = 0; at < count; at += 1) {
+        list[at] = (blk_problem){.start = at, .end = at, .severity = 1};
+    }
+    for (uint32_t is_next = 0; is_next < 2; is_next += 1) {
+        blk_problems_question question = {.current = 0, .is_next = is_next};
+        for (uint32_t step = 0; step < count; step += 1) {
+            TEST_CHECK(blk_problems_next(list, count, &question, &question.current) == BLK_OK);
+        }
+        TEST_CHECK(question.current == 0);
+    }
+    free(list);
+}
+
 // Proposals ---------------------------------------------------------------------------------------
 
 #define KEYS_EVERY 125U // For 16 of them, and four times as many.
@@ -526,6 +568,9 @@ const growth_row growth_rows[] = {
         TYPED = "a"),
     RUN("diff", CODE, START, AS_MUCH, AS_MUCH, diff),
     RUN("diff of equal lines", SAME, START, AS_MUCH, AS_MUCH, diff, .flags = BLK_DIFF_MOVES),
+    // Lists of the app.
+    RUN("go through all the references", CODE, START, AS_MUCH, HARDLY, references),
+    RUN("go through all the problems", CODE, START, AS_MUCH, HARDLY, problems),
     // Proposals and suggestions.
     RUN("letters that open no proposals", CODE, START, AS_MUCH, HARDLY, proposals,
         .flags = BLK_QUICK_OFF, .letters = "x"),

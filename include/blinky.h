@@ -3835,7 +3835,8 @@ typedef struct blk_problems_question {
 } blk_problems_question;
 
 // The next problem or the one before, going around, or the nearest to the cursor if none is shown.
-// BLK_NOTHING_TO_DO if there are none.
+// BLK_NOTHING_TO_DO if there are none. From the one that is shown it reads only that one and the
+// one that it answers, so a step takes the same in a list of any size.
 blk_result blk_problems_next(const blk_problem *problems, uint32_t count,
     const blk_problems_question *question, uint32_t *next);
 
@@ -3862,7 +3863,8 @@ blk_result blk_references_sort(blk_reference *references, uint32_t count, uint32
 blk_result blk_references_nearest(
     const blk_reference *references, uint32_t count, const blk_reference *place, uint32_t *nearest);
 
-// The next one or the one before, going around.
+// The next one or the one before, going around. It reads only these two, so a step takes the same
+// in a list of any size.
 blk_result blk_references_next(const blk_reference *references, uint32_t count, uint32_t current,
     uint32_t is_next, uint32_t *next);
 

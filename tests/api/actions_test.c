@@ -31,6 +31,16 @@ static void from_reference_to_reference(void) {
     TEST_CHECK(blk_references_next(list, 2, 2, 1, &found) == BLK_INVALID);
     TEST_CHECK(blk_references_next(list, 2, 0, 2, &found) == BLK_OK);
     TEST_CHECK(blk_references_sort(NULL, 1, &left) == BLK_INVALID);
+    // Only the one that it leaves and the one where it goes are read.
+    blk_reference four[] = {{.file = piece("a")}, {.file = piece("b")}, {.file = piece("c")},
+        {.file = piece("d"), .line = 1}};
+    TEST_CHECK(blk_references_next(four, 4, 0, 1, &found) == BLK_OK && found == 1);
+    TEST_CHECK(blk_references_next(four, 4, 2, 0, &found) == BLK_OK && found == 1);
+    TEST_CHECK(blk_references_next(four, 4, 2, 1, &found) == BLK_INVALID && found == 1);
+    TEST_CHECK(blk_references_next(four, 4, 0, 0, &found) == BLK_INVALID);
+    TEST_CHECK(blk_references_next(four, 4, 3, 0, &found) == BLK_INVALID);
+    TEST_CHECK(blk_references_next(NULL, 4, 0, 1, &found) == BLK_INVALID);
+    TEST_CHECK(blk_references_next(NULL, 0, 0, 1, &found) == BLK_INVALID);
     list[0].line_end = 0;
     TEST_CHECK(blk_references_sort(list, 2, &left) == BLK_INVALID);
     list[0] = (blk_reference){.file = {.text = NULL, .text_bytes = 1}};

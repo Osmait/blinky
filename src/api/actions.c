@@ -66,12 +66,17 @@ blk_result blk_references_nearest(const blk_reference *references, uint32_t coun
 blk_result blk_references_next(const blk_reference *references, uint32_t count, uint32_t current,
     uint32_t is_next, uint32_t *next) {
     BK_ASSERT(next != NULL);
+    if (references == NULL || count == BK_INDEX_NONE) return BLK_INVALID;
     if (current >= count) return BLK_INVALID;
-    const blk_result known = references_check(references, count);
+    // Not all of them, which `blk_references_sort` read: going through a list takes a step for
+    // each.
+    blk_result known = references_check(&references[current], 1);
     if (known != BLK_OK) return known;
-    *next = bk_references_next(references, count, current, is_next != 0);
-    BK_ASSERT(*next < count);
-    return BLK_OK;
+    const uint32_t found = bk_references_next(references, count, current, is_next != 0);
+    BK_ASSERT(found < count);
+    known = references_check(&references[found], 1);
+    if (known == BLK_OK) *next = found;
+    return known;
 }
 
 static blk_result filter_check(const blk_actions_filter *filter) {

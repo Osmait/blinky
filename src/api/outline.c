@@ -63,8 +63,17 @@ blk_result blk_problems_next(const blk_problem *problems, uint32_t count,
     BK_ASSERT(question != NULL);
     BK_ASSERT(next != NULL);
     if (question->reserved != 0) return BLK_UNSUPPORTED;
-    const blk_result known = problems_check(problems, count);
+    if ((problems == NULL && count > 0) || count == BK_INDEX_NONE) return BLK_INVALID;
+    // From the one that is shown, only that one and the next: `blk_problems_sort` read all of them,
+    // and going through a list takes a step for each. The nearest to the cursor may be any.
+    const bool is_shown = question->current < count;
+    blk_result known = is_shown ? problems_check(&problems[question->current], 1)
+                                : problems_check(problems, count);
     if (known != BLK_OK) return known;
-    *next = bk_problems_next(problems, count, question);
-    return *next == BK_INDEX_NONE ? BLK_NOTHING_TO_DO : BLK_OK;
+    const uint32_t found = bk_problems_next(problems, count, question);
+    BK_ASSERT(found < count || found == BK_INDEX_NONE);
+    if (is_shown) known = problems_check(&problems[found], 1);
+    if (known != BLK_OK) return known;
+    *next = found;
+    return found == BK_INDEX_NONE ? BLK_NOTHING_TO_DO : BLK_OK;
 }
