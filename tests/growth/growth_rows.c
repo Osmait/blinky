@@ -200,6 +200,77 @@ static void run_diff(growth_world *world, const growth_row *row) {
     blk_snapshot_release(before);
 }
 
+// Proposals ---------------------------------------------------------------------------------------
+
+#define KEYS_EVERY 125U // For 16 of them, and four times as many.
+
+/// A line of blanks with the cursor at its end, and nothing else: colours and a view read the line
+/// for each letter.
+static blk_editor *blanks_open(growth_world *world, blk_document **document) {
+    char *blanks = malloc(world->size);
+    TEST_CHECK(blanks != NULL);
+    memset(blanks, ' ', world->size);
+    const blk_document_options text = {.size = sizeof(text),
+        .allocator = app_allocator(&world->memory),
+        .text = (const uint8_t *)blanks,
+        .text_bytes = world->size,
+        .text_bytes_max = UINT64_C(2) * world->size};
+    TEST_CHECK(blk_document_create(&text, document) == BLK_OK);
+    free(blanks);
+    const blk_editor_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&world->memory), .document = *document};
+    blk_editor *editor = NULL;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OK);
+    const blk_selection end = {world->size, world->size};
+    TEST_CHECK(blk_editor_select(editor, &end, 1, NULL) == BLK_OK);
+    blk_editor_focus_set(editor, 1);
+    return editor;
+}
+
+static void letters_type(blk_editor *editor, blk_completion *completion, const char *letters) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)letters,
+        .text_bytes = strlen(letters)};
+    TEST_CHECK(blk_editor_do(editor, &command, NULL) == BLK_OK);
+    uint32_t line = 0;
+    TEST_CHECK(blk_completion_tick(completion, &line) == BLK_NOTHING_TO_DO);
+}
+
+/// Many letters with proposals that a point opens. `flags` is how quick suggestions are.
+static void run_proposals(growth_world *world, const growth_row *row) {
+    const blk_allocator allocator = app_allocator(&world->memory);
+    blk_document *document = NULL;
+    blk_editor *editor = blanks_open(world, &document);
+    const blk_picks_options picks = {
+        .size = sizeof(picks), .selection = BLK_PICKS_RECENT, .allocator = allocator};
+    blk_picks *picked = NULL;
+    TEST_CHECK(blk_picks_create(&picks, &picked) == BLK_OK);
+    blk_completion_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_completion_settings_usual(&settings) == BLK_OK);
+    settings.quick_plain = row->flags;
+    settings.quick_strings = row->flags;
+    settings.quick_comments = row->flags;
+    const blk_completion_options options = {.size = sizeof(options),
+        .items_max = 100,
+        .allocator = allocator,
+        .editor = editor,
+        .picks = picked,
+        .settings = &settings};
+    blk_completion *completion = NULL;
+    TEST_CHECK(blk_completion_create(&options, &completion) == BLK_OK);
+    const blk_piece opens = piece_of(".");
+    TEST_CHECK(blk_completion_sources_set(completion, &opens, 1) == BLK_OK);
+    for (uint32_t key = 0; key < world->size / KEYS_EVERY; key += 1) {
+        letters_type(editor, completion, row->letters);
+    }
+    blk_completion_destroy(completion);
+    blk_picks_destroy(picked);
+    blk_editor_destroy(editor);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 // Suggestions -------------------------------------------------------------------------------------
 
 #define SUGGESTION_BYTES 8U
@@ -455,7 +526,11 @@ const growth_row growth_rows[] = {
         TYPED = "a"),
     RUN("diff", CODE, START, AS_MUCH, AS_MUCH, diff),
     RUN("diff of equal lines", SAME, START, AS_MUCH, AS_MUCH, diff, .flags = BLK_DIFF_MOVES),
-    // Suggestions.
+    // Proposals and suggestions.
+    RUN("letters that open no proposals", CODE, START, AS_MUCH, HARDLY, proposals,
+        .flags = BLK_QUICK_OFF, .letters = "x"),
+    RUN("numbers that open no proposals", CODE, START, AS_MUCH, HARDLY, proposals,
+        .flags = BLK_QUICK_ON, .letters = "1"),
     RUN("many suggestions", CODE, START, AS_MUCH, HARDLY, suggestions),
     RUN("suggestions with the same end", LETTERS, START, AS_MUCH, HARDLY, suggestions_with_an_end),
     RUN("suggestions after many blanks", SPACES, END, AS_MUCH, HARDLY, seen,

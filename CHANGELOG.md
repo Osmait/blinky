@@ -1000,6 +1000,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   took 179 ms, and take 3.
 - **Faster**: `blk_suggestions_state_get` and `blk_suggestions_select` with the cursor after a long indentation read it once,
   and not once for each suggestion.
+- **Faster**: a key that opens no proposals no longer reads all the blanks at the start of its line: with 8 MiB of them it
+  took some milliseconds, also with every automatic way to open them turned off.
 
 ## 0.8: language servers
 

@@ -183,7 +183,8 @@ void bk_completion_cancel(bk_completion *self) {
 static void session_ask_for(bk_completion *self, const session_ask *ask) {
     BK_ASSERT(ask->sources != 0);
     BK_ASSERT(ask->is_again || ask->kept == 0);
-    const bk_completion_place place = session_cursor_place(self);
+    bk_completion_place place = session_cursor_place(self);
+    bk_completion_place_blanks(self->editor, &place);
     bk_completion_end(self, ask->is_again);
     if (!ask->is_again) {
         self->requested = ask->sources;
@@ -211,17 +212,31 @@ static void session_ask_for(bk_completion *self, const session_ask *ask) {
     if (ask->is_shy) self->best = (bk_completion_best){.is_on = true, .spot = session_spot(self)};
 }
 
-// `_triggerOnLastCharacter`. False if no source opens with that letter.
-static bool session_ask_letter(bk_completion *self, uint32_t point) {
+// Whether a letter may open the proposals now.
+static bool session_has_openers(const bk_completion *self) {
+    BK_ASSERT(self->letters_count <= self->letters_max);
+    BK_ASSERT(self->editor != NULL);
+    if (!self->settings.has_letters || self->editor->settings.is_read_only) return false;
+    return self->letters_count > 0 && !session_has_choices(self);
+}
+
+// The sources that a letter opens.
+static uint64_t session_openers(const bk_completion *self, uint32_t point) {
     uint64_t sources = 0;
     BK_ASSERT(self->letters_count <= self->letters_max);
-    if (!self->settings.has_letters || self->editor->settings.is_read_only) return false;
-    if (session_has_choices(self)) return false;
+    if (!session_has_openers(self)) return 0;
     for (uint32_t index = 0; index < self->letters_count; index += 1U) {
         if (self->letters[index].point == point) sources = self->letters[index].sources;
     }
-    if (sources == 0) return false;
     BK_ASSERT((sources & ~self->sources) == 0);
+    return sources;
+}
+
+// `_triggerOnLastCharacter`. False if no source opens with that letter.
+static bool session_ask_letter(bk_completion *self, uint32_t point) {
+    const uint64_t sources = session_openers(self, point);
+    BK_ASSERT(self->line != NULL);
+    if (sources == 0) return false;
     session_ask ask = {.is_auto = true,
         .is_again = self->has_model,
         .cause = BK_COMPLETION_CAUSE_LETTER,
@@ -440,7 +455,8 @@ static void session_filter_more(
 // `_onNewContext`. `is_filter` when nothing was answered, and `has_changed` if the text did.
 static void session_look(bk_completion *self, bool is_filter, bool has_changed) {
     if (!self->has_context) return;
-    const bk_completion_place place = session_cursor_place(self);
+    bk_completion_place place = session_cursor_place(self);
+    bk_completion_place_blanks(self->editor, &place);
     const bk_completion_place *context = &self->context;
     const bool is_auto = self->mode == BK_COMPLETION_AUTO;
     const bool has_letters = session_has_letters(&place);
@@ -908,10 +924,14 @@ static uint64_t session_state(const bk_editor *editor) {
 
 // `checkTriggerCharacter`, after a text was typed or a composition ended.
 static void session_letter_check(bk_completion *self, bool is_composed) {
-    const bk_completion_place place = session_cursor_place(self);
     BK_ASSERT(!self->is_composing);
+    // Most letters open nothing, and then nobody reads the line. The last one of a composition is
+    // only in the text.
+    if (self->has_ghost || !session_has_openers(self)) return;
+    if (!is_composed && session_openers(self, self->typed_point) == 0) return;
+    const bk_completion_place place = session_cursor_place(self);
     BK_ASSERT(place.text.size <= BK_COMPLETION_LINE_BYTES_MAX);
-    if (self->has_ghost || place.is_automatic) return;
+    if (place.is_automatic) return;
     uint32_t point = self->typed_point;
     if (is_composed) point = place.text.size == 0 ? 0 : bk_completion_last_letter(place.text);
     if (point != 0) (void)session_ask_letter(self, point);

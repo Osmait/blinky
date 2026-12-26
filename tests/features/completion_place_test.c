@@ -17,7 +17,10 @@ static uint8_t room[BK_COMPLETION_LINE_BYTES_MAX];
 
 static bk_completion_place place_at(uint32_t line, uint32_t column) {
     completion_world_select(&world, line, column);
-    return bk_completion_place_read(&world.editor, room);
+    bk_completion_place place = bk_completion_place_read(&world.editor, room);
+    TEST_CHECK(place.blanks_bytes == 0);
+    bk_completion_place_blanks(&world.editor, &place);
+    return place;
 }
 
 static bool is_name(bk_name name, const char *wanted) {

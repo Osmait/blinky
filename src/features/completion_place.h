@@ -15,7 +15,7 @@ typedef struct bk_completion_place {
     bk_line line;
     uint32_t column;
     uint32_t line_units;   // Of the whole line.
-    uint32_t blanks_bytes; // Spaces and tabs at the start of the line, before the cursor.
+    uint32_t blanks_bytes; // Zero until `bk_completion_place_blanks`.
     uint32_t blanks_hash;
     uint32_t word_start; // Without a word, all three are the column.
     uint32_t word_end;   // Of the whole word, which may go on after the cursor.
@@ -27,8 +27,13 @@ typedef struct bk_completion_place {
 } bk_completion_place;
 
 /// Reads it at the primary cursor. `room` has BK_COMPLETION_LINE_BYTES_MAX, and the texts are in
-/// it. In a line longer than what the editor reads of one, there are no words.
+/// it. In a line longer than what the editor reads of one, there are no words. It takes the same in
+/// a line of any size.
 bk_completion_place bk_completion_place_read(bk_editor *editor, uint8_t *room);
+
+/// The spaces and tabs at the start of the line, before the cursor, of a place that was just read.
+/// It reads all of them, so only what compares them with others asks for it.
+void bk_completion_place_blanks(const bk_editor *editor, bk_completion_place *place);
 
 /// The unit of UTF-16 at a column of a line, or 0 if the line ends before it.
 uint32_t bk_completion_place_unit(const bk_editor *editor, bk_line line, uint32_t column);

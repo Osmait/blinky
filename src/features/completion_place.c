@@ -96,7 +96,7 @@ bk_completion_place bk_completion_place_read(bk_editor *editor, uint8_t *room) {
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[0]);
     const bk_spot at = selection.place;
-    place_walk walk = place_walk_before(editor, &reader);
+    const place_walk walk = place_walk_before(editor, &reader);
     BK_ASSERT(room != NULL);
     BK_ASSERT(editor->cursors.count > 0);
     const bk_tree_sums start = bk_reader_place(&reader, (bk_byte){walk.at});
@@ -106,16 +106,9 @@ bk_completion_place bk_completion_place_read(bk_editor *editor, uint8_t *room) {
         .line = at.line,
         .column = cursor.of[BK_SUM_UNITS] - start.of[BK_SUM_UNITS],
         .line_units = end.of[BK_SUM_UNITS] - start.of[BK_SUM_UNITS],
-        .blanks_hash = PLACE_HASH,
     };
     place.word_start = place.column;
     place.word_end = place.column;
-    uint32_t point = 0;
-    uint32_t bytes = 0;
-    while (place_next(&walk, &point, &bytes) && place_is_blank(point)) {
-        place.blanks_hash = place_hash(place.blanks_hash, point);
-        place.blanks_bytes += bytes;
-    }
     uint32_t from = 0;
     if (at.column > BK_COMPLETION_LINE_BYTES_MAX) from = at.column - BK_COMPLETION_LINE_BYTES_MAX;
     const uint32_t line_byte = walk.end - at.column;
@@ -128,6 +121,21 @@ bk_completion_place bk_completion_place_read(bk_editor *editor, uint8_t *room) {
     place.word = (bk_name){.text = &room[size], .size = 0};
     place_word(&place, editor, at.column, from);
     return place;
+}
+
+void bk_completion_place_blanks(const bk_editor *editor, bk_completion_place *place) {
+    const bk_reader reader = bk_document_reader(editor->document);
+    place_walk walk = place_walk_before(editor, &reader);
+    uint32_t point = 0;
+    uint32_t bytes = 0;
+    BK_ASSERT(bk_cursor_selection(&editor->cursors.cursors[0]).place.line.at == place->line.at);
+    place->blanks_bytes = 0;
+    place->blanks_hash = PLACE_HASH;
+    while (place_next(&walk, &point, &bytes) && place_is_blank(point)) {
+        place->blanks_hash = place_hash(place->blanks_hash, point);
+        place->blanks_bytes += bytes;
+    }
+    BK_ASSERT(place->blanks_bytes <= walk.end);
 }
 
 uint32_t bk_completion_place_unit(const bk_editor *editor, bk_line line, uint32_t column) {
