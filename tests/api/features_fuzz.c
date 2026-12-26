@@ -150,6 +150,7 @@ static void suggestions_read(world *self) {
         range_check(self, (blk_range){.start = piece->start, .end = piece->end});
         end = piece->end;
     }
+    TEST_CHECK(blk_next_edit_key(self->next_edit) <= BLK_KEY_ACCEPT);
 }
 
 // What is painted for the edit has only letters that there are, and asks for a room that there is.
@@ -160,6 +161,11 @@ static void shown_read(world *self) {
     TEST_CHECK(shown.way <= BLK_WAY_LABEL && shown.side <= BLK_SIDE_BELOW);
     TEST_CHECK(shown.boxes_count <= SHOWN_MAX);
     TEST_CHECK(shown.way != BLK_WAY_HIDDEN || shown.boxes_count == 0);
+    // What Tab would write is on the screen, or the label tells it. A new line without letters is
+    // only a room.
+    const bool is_seen = shown.boxes_count + shown.left_out > 0 || shown.room_height > 0 ||
+                         shown.side != BLK_SIDE_SEEN;
+    TEST_CHECK(is_seen || blk_next_edit_key(self->next_edit) != BLK_KEY_ACCEPT);
     for (uint32_t at = 0; at < shown.boxes_count; at += 1) {
         const blk_next_edit_box *box = &shown.boxes[at];
         TEST_CHECK(box->kind <= BLK_BOX_FAR && box->height > 0);

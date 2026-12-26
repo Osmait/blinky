@@ -69,8 +69,9 @@ typedef struct api_next_edit {
     api_next_show *show; // NULL without `boxes_max`.
     uint32_t times;      // It goes up with each edit that the app gives.
     uint32_t flags;      // BLK_OFFER_...
-    bk_byte place;       // With BLK_OFFER_PLACE or BLK_OFFER_LABEL.
+    bk_byte place;       // With BLK_OFFER_PLACE or BLK_OFFER_LABEL. Zero without them.
     bool wants_mark;     // As it was shown last.
+    bool is_past_label;  // The person went to its label, and it is not told there any more.
     bool is_accepting;   // What changes the text now is the edit.
 } api_next_edit;
 
@@ -95,3 +96,6 @@ bk_edit_key_question bk_api_next_key(const api_next_edit *self);
 
 /// Whether all of a target is on the screen of a view that is settled, out of any fold.
 bool bk_api_next_is_seen(blk_view *view, const api_next_target *target);
+
+/// The same for where it is now. False without a view, or if some width is missing.
+bool bk_api_next_is_seen_now(const api_next_edit *self);

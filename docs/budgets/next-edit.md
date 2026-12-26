@@ -42,7 +42,7 @@ The first line that is true. *One piece* is that the edit changes one place.
 | --- | --- |
 | It is hidden behind a mark: the app wants so, or the text changed after it came and not by typing it, and nobody went to it | Mark |
 | It is only a place | Place |
-| It has a label somewhere else, and nobody went to it | Label |
+| It has a label somewhere else, and nobody went to it. After that it has no label, also if its source offers it again | Label |
 | It is a rename | Words |
 | One piece that goes in inside of a line, at the main cursor, after it, or in a line before it | Insertion |
 | The same before the cursor in its line | Lines |

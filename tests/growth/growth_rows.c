@@ -413,6 +413,49 @@ static void run_seen(growth_world *world, const growth_row *row) {
     blk_suggestions_destroy(asked);
 }
 
+/// What Tab does with an edit, with many selections in the blanks around the only letter of a line.
+static blk_next_edit *offered;
+
+static void prepare_tab(growth_world *world, const growth_row *row) {
+    (void)row;
+    const uint32_t middle = world->size / 2U;
+    const uint32_t count = middle / 2U;
+    const blk_edit letter = {
+        .start = middle, .end = middle, .text = (const uint8_t *)"x", .text_bytes = 1};
+    const blk_command command = {.size = sizeof(command), .edits = &letter, .count = 1};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+    blk_selection *places = malloc(count * sizeof(blk_selection));
+    TEST_CHECK(places != NULL);
+    // From the last one to the first one.
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint64_t place = (uint64_t)(count - 1U - index) * 2U;
+        places[index] = (blk_selection){.anchor = place, .cursor = place + 1U};
+    }
+    TEST_CHECK(blk_editor_select(world->editor, places, count, NULL) == BLK_OK);
+    free(places);
+    TEST_CHECK(blk_editor_selections(world->editor, NULL, 0) == count);
+    const blk_next_edit_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&world->memory),
+        .editor = world->editor,
+        .boxes_max = 64};
+    TEST_CHECK(blk_next_edit_create(&options, &offered) == BLK_OK);
+    const blk_suggestion edit = {.start = middle,
+        .end = middle + 1U,
+        .text = {.text = (const uint8_t *)"y", .text_bytes = 1},
+        .id = 1};
+    TEST_CHECK(blk_next_edit_set(offered, &edit) == BLK_OK);
+}
+
+static void run_tab(growth_world *world, const growth_row *row) {
+    (void)world;
+    (void)row;
+    TEST_CHECK(blk_next_edit_key(offered) == BLK_KEY_ACCEPT);
+    blk_next_edit_shown shown = {.size = sizeof(shown)};
+    TEST_CHECK(blk_next_edit_show(offered, 0, &shown) == BLK_OK);
+    TEST_CHECK(shown.boxes_count > 0);
+    blk_next_edit_destroy(offered);
+}
+
 /// They write a word before the same letters, and say those too.
 static void run_suggestions_with_an_end(growth_world *world, const growth_row *row) {
     (void)row;
@@ -609,6 +652,8 @@ const growth_row growth_rows[] = {
         .prepare = prepare_seen),
     RUN("suggestions over many blanks", SPACES, END, AS_MUCH, HARDLY, seen, .prepare = prepare_seen,
         .command = 1),
+    RUN("Tab with an edit and many in the blanks", SPACES, MIDDLE, AS_MUCH, AS_MUCH, tab,
+        .prepare = prepare_tab),
     // Vim.
     RUN("Vim: x", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "x"),
     RUN("Vim: dd", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "dd"),

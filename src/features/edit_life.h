@@ -69,13 +69,19 @@ typedef struct bk_edit_key_question {
     bool has_label;      // It is told somewhere else.
     bool wants_mark;     // `showCollapsed`.
     bool is_touched;     // The text changed after it, and not by typing it.
+    bool is_hidden;      // All of it is in a fold.
     bool is_near;        // The cursor is in its lines, or in the line before or after them.
     bool is_in_its_line; // The cursor is in the first one of them.
 } bk_edit_key_question;
 
-/// `showCollapsed`: only a mark is seen. Away from it, that the person went there is forgotten.
-bool bk_edit_life_is_mark(bk_edit_life *self, const bk_edit_key_question *question);
-bk_edit_key bk_edit_life_key(bk_edit_life *self, const bk_edit_key_question *question);
+/// It is going to be painted. If the cursor is away, that the person went there is forgotten.
+void bk_edit_life_look(bk_edit_life *self, const bk_edit_key_question *question);
+
+/// `showCollapsed`: only a mark is seen.
+bool bk_edit_life_is_mark(const bk_edit_life *self, const bk_edit_key_question *question);
+
+/// Asking changes nothing.
+bk_edit_key bk_edit_life_key(const bk_edit_life *self, const bk_edit_key_question *question);
 
 /// Takes the oldest end. False if there is none.
 bool bk_edit_life_told(bk_edit_life *self, bk_edit_end *end);

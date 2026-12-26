@@ -368,6 +368,7 @@ blk_result blk_next_edit_show(
     if (!bk_api_view_settle(inside)) return BLK_NEEDS_WIDTHS;
     self->wants_mark = (flags & BLK_SHOW_MARKS) != 0;
     const bk_edit_key_question key = bk_api_next_key(self);
+    bk_edit_life_look(&self->life, &key);
     const bool is_mark = bk_edit_life_is_mark(&self->life, &key);
     next_showing showing = {.owner = self, .view = view, .inside = inside, .flags = flags};
     showing_open(&showing);

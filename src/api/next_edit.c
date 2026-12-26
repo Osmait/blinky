@@ -6,7 +6,6 @@
 #include "api/convert.h"
 #include "api/next_edit.h"
 #include "api/objects.h"
-#include "api/view.h"
 #include "base/app_memory.h"
 #include "base/app_structs.h"
 #include "base/arena.h"
@@ -99,6 +98,7 @@ static void next_edit_follow(void *context, const bk_reader *reader, const bk_ch
         // An edit without its label is as any other.
         is_lost = is_lost || (self->flags & BLK_OFFER_PLACE) != 0;
         self->flags &= ~BLK_OFFER_LABEL;
+        self->place = (bk_byte){0};
     }
     const bool is_place = (self->flags & BLK_OFFER_PLACE) != 0;
     if (!is_lost && (is_place || self->inside.count > 0)) return;
@@ -299,24 +299,21 @@ static blk_result offer_take(api_next_edit *self, const blk_offer *offer, blk_re
         bk_edit_life_end(&self->life, BK_EDIT_IGNORED, false);
         return result;
     }
+    const bool is_same = self->life.is_there && self->life.id == offer->edit.id;
+    if (!is_same) self->is_past_label = false;
+    self->flags = self->is_past_label ? offer->flags & ~BLK_OFFER_LABEL : offer->flags;
     // Without its flag, the label is any number.
-    const uint64_t label = (offer->flags & BLK_OFFER_LABEL) != 0 ? offer->label : 0;
+    const uint64_t label = (self->flags & BLK_OFFER_LABEL) != 0 ? offer->label : 0;
     const uint64_t place = is_place ? offer->edit.start : label;
-    self->flags = offer->flags;
     self->place = (bk_byte){(uint32_t)place};
     self->times += 1U;
-    const bool is_same = self->life.is_there && self->life.id == offer->edit.id;
     if (!is_same) self->wants_mark = false;
     const uint64_t version = bk_api_editor(self->editor)->document->version;
     if ((offer->flags & BLK_OFFER_ASKED) != 0) bk_edit_life_flow(&self->life, version);
     // What is on the screen only counts for one that comes after another one.
     bk_edit_life_begin(&self->life, offer->edit.id, false);
-    blk_view *view = bk_api_editor_view(self->editor);
-    if (view != NULL && bk_edit_life_flows(&self->life, version)) {
-        const bk_reader reader = bk_document_reader(bk_api_editor(self->editor)->document);
-        const api_next_target target = bk_api_next_target(self, &reader);
-        const bool is_settled = bk_api_view_settle(bk_api_view(view));
-        self->life.was_seen = is_settled && bk_api_next_is_seen(view, &target);
+    if (bk_edit_life_flows(&self->life, version)) {
+        self->life.was_seen = bk_api_next_is_seen_now(self);
     }
     BK_ASSERT(self->life.is_there);
     return BLK_OK;

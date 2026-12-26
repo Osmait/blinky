@@ -77,24 +77,31 @@ bool bk_edit_life_flows(const bk_edit_life *self, uint64_t version) {
     return self->is_in_flow && self->flow_version == version;
 }
 
-bool bk_edit_life_is_mark(bk_edit_life *self, const bk_edit_key_question *question) {
+void bk_edit_life_look(bk_edit_life *self, const bk_edit_key_question *question) {
     BK_ASSERT(question != NULL);
-    BK_ASSERT(!question->is_in_its_line || question->is_near);
+    BK_ASSERT(self->is_there);
     if (!question->is_near) self->is_jumped = false;
-    if (question->is_place || question->has_label) return false;
-    if (!question->wants_mark && !question->is_touched) return false;
-    return !self->is_jumped && !bk_edit_life_flows(self, question->version);
 }
 
-bk_edit_key bk_edit_life_key(bk_edit_life *self, const bk_edit_key_question *question) {
+bool bk_edit_life_is_mark(const bk_edit_life *self, const bk_edit_key_question *question) {
+    BK_ASSERT(question != NULL);
+    BK_ASSERT(!question->is_in_its_line || question->is_near);
+    BK_ASSERT(!question->is_hidden || !question->is_near);
+    const bool is_jumped = self->is_jumped && question->is_near;
+    if (question->is_place || question->has_label) return false;
+    if (!question->wants_mark && !question->is_touched) return false;
+    return !is_jumped && !bk_edit_life_flows(self, question->version);
+}
+
+bk_edit_key bk_edit_life_key(const bk_edit_life *self, const bk_edit_key_question *question) {
     const bool is_mark = bk_edit_life_is_mark(self, question);
     const bool is_in_flow = bk_edit_life_flows(self, question->version);
-    BK_ASSERT(!self->is_jumped || question->is_near);
+    BK_ASSERT(!is_mark || !is_in_flow);
     BK_ASSERT(!self->is_jumped || self->is_there);
     if (!self->is_there) return BK_EDIT_KEY_NONE;
     if (question->is_indenting && !is_in_flow) return BK_EDIT_KEY_NONE;
     if (question->is_place || is_mark) return BK_EDIT_KEY_JUMP;
-    if (is_in_flow && self->was_seen) return BK_EDIT_KEY_ACCEPT;
+    if (is_in_flow && self->was_seen && !question->is_hidden) return BK_EDIT_KEY_ACCEPT;
     return question->is_near ? BK_EDIT_KEY_ACCEPT : BK_EDIT_KEY_JUMP;
 }
 

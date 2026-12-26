@@ -3400,7 +3400,9 @@ blk_result blk_next_edit_accept(blk_next_edit *next_edit, blk_editor_answer *ans
 
 // It changes nothing: `edit.start` is a place to go to, and its text and its end do not count.
 #define BLK_OFFER_PLACE 1U
-// What it does is told at `label`, with a text of the app, until the person goes there.
+// What it does is told at `label`, with a text of the app, until the person goes there. Then it is
+// as any other edit: Tab goes to it before it is accepted, if some of it is not on the screen. With
+// the cursor beside the label, Tab accepts it from there, as the person has read what it does.
 #define BLK_OFFER_LABEL 2U
 #define BLK_OFFER_RENAME 4U // It is another name for something: it is shown word by word.
 #define BLK_OFFER_ASKED 8U  // The person asked for it, so what is on the screen needs one Tab.
@@ -3504,10 +3506,12 @@ blk_result blk_next_edit_show(blk_next_edit *next_edit, uint32_t flags, blk_next
 #define BLK_KEY_JUMP 1U   // `blk_next_edit_jump`.
 #define BLK_KEY_ACCEPT 2U // `blk_next_edit_accept`.
 
-// What Tab does now, as it was shown last. Nothing changes.
+// What Tab does now, as it was shown last. Nothing changes, however many times an app asks. An edit
+// that is all in a fold needs BLK_KEY_JUMP first, also beside the line of the cursor.
 uint32_t blk_next_edit_key(blk_next_edit *next_edit);
 
-// The cursor goes there and the screen shows it. Then Tab accepts it, until the cursor goes away.
+// The cursor goes there and the screen shows it. Then Tab accepts it, until `blk_next_edit_show`
+// finds the cursor somewhere else.
 // A place to go to ends here, accepted. If it is in a fold, `blk_folds_reveal` opens it, as after
 // any other move. BLK_NOTHING_TO_DO if there is none.
 blk_result blk_next_edit_jump(blk_next_edit *next_edit);

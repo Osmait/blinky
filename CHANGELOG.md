@@ -4,6 +4,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Next edits**: once the person went to its label, an edit is as any other one: what is far from the screen has its small window,
+  and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does
+  changes nothing, and takes milliseconds with thousands of selections in one line. Deleting the text of a label could stop the
+  program.
 - **Different from Monaco**: with several selections, Remove Duplicate Lines and Delete All Left or Right leave each cursor in
   its own text, and not in lines that nobody chose. Join Lines, Remove Duplicate Lines and Reverse Lines work when two selections
   share a line: it was `BLK_INVALID`. A selection inside of another one no longer makes Delete Lines and Join Lines take less.

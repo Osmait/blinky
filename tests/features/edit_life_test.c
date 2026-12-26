@@ -64,8 +64,12 @@ static void what_tab_does(void) {
     life.is_jumped = true;
     TEST_CHECK(!bk_edit_life_is_mark(&life, &near));
     TEST_CHECK(bk_edit_life_key(&life, &near) == BK_EDIT_KEY_ACCEPT);
-    // Going away forgets it.
+    // Asking from another place changes nothing (#496). Painting it from there forgets the jump.
     TEST_CHECK(bk_edit_life_key(&life, &away) == BK_EDIT_KEY_JUMP);
+    TEST_CHECK(!bk_edit_life_is_mark(&life, &near));
+    bk_edit_life_look(&life, &near);
+    TEST_CHECK(!bk_edit_life_is_mark(&life, &near));
+    bk_edit_life_look(&life, &away);
     TEST_CHECK(bk_edit_life_is_mark(&life, &near));
     // A place is only for going there, and has no mark.
     near.is_place = true;
@@ -81,6 +85,10 @@ static void one_after_another(void) {
     bk_edit_life_flow(&life, 5);
     bk_edit_life_begin(&life, 1, true);
     TEST_CHECK(bk_edit_life_key(&life, &away) == BK_EDIT_KEY_ACCEPT);
+    // It was folded since then.
+    bk_edit_key_question hidden = away;
+    hidden.is_hidden = true;
+    TEST_CHECK(bk_edit_life_key(&life, &hidden) == BK_EDIT_KEY_JUMP);
     bk_edit_life_begin(&life, 2, false);
     TEST_CHECK(bk_edit_life_key(&life, &away) == BK_EDIT_KEY_JUMP);
     bk_edit_life_begin(&life, 3, true);

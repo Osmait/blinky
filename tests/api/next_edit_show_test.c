@@ -233,7 +233,8 @@ static void out_of_the_screen(void) {
     show_close(&self);
 }
 
-static void in_a_fold(void) {
+// An edit of one letter in the first hidden line, or in the next one.
+static void one_in_a_fold(uint64_t place) {
     static show_world self;
     show_open(&self, "a {\n  b\n  c\n}\nd", 100);
     const blk_document_indents_options indents = {.size = sizeof(indents),
@@ -252,7 +253,7 @@ static void in_a_fold(void) {
     while (state == BLK_FOLDS_MORE) TEST_CHECK(blk_folds_step(folds, &state) == BLK_OK);
     const blk_folds_command fold = {.size = sizeof(fold), .kind = BLK_FOLDS_DO_FOLD_ALL};
     TEST_CHECK(blk_folds_do(folds, &fold) == BLK_OK);
-    offer(&self, 1, 10, 11, "x");
+    offer(&self, 1, place, place + 1U, "x");
     blk_next_edit_shown shown = show(&self, 0);
     TEST_CHECK(shown.side == BLK_SIDE_BELOW && box_of(&shown, BLK_BOX_FAR) != NULL);
     TEST_CHECK(box_of(&shown, BLK_BOX_OLD) == NULL);
@@ -263,10 +264,32 @@ static void in_a_fold(void) {
     shown = show(&self, 0);
     TEST_CHECK(shown.side == BLK_SIDE_SEEN && shown.boxes_count > 0);
     TEST_CHECK(blk_next_edit_key(self.next_edit) == BLK_KEY_ACCEPT);
+    // Folded again, also one that was on the screen when it came after another one.
+    blk_offer asked = {.size = sizeof(asked),
+        .flags = BLK_OFFER_ASKED,
+        .edit = {.start = place,
+            .end = place + 1U,
+            .text = {.text = (const uint8_t *)"y", .text_bytes = 1},
+            .id = 2}};
+    TEST_CHECK(blk_next_edit_offer(self.next_edit, &asked) == BLK_OK);
+    TEST_CHECK(blk_next_edit_key(self.next_edit) == BLK_KEY_ACCEPT);
+    TEST_CHECK(blk_folds_do(folds, &fold) == BLK_OK);
+    view_world_cursor(&self.world, 0);
+    TEST_CHECK(blk_next_edit_key(self.next_edit) == BLK_KEY_JUMP);
+    // The line under the fold is near it, and is seen.
+    view_world_cursor(&self.world, 14);
+    offer(&self, 3, 12, 13, "z");
+    TEST_CHECK(blk_next_edit_key(self.next_edit) == BLK_KEY_ACCEPT);
     blk_folds_destroy(folds);
     TEST_CHECK(blk_editor_indents_set(self.world.editor, NULL) == BLK_OK);
     blk_document_indents_destroy(made);
     show_close(&self);
+}
+
+// Also when it is beside the line of the cursor (#494).
+static void in_a_fold(void) {
+    one_in_a_fold(6);
+    one_in_a_fold(10);
 }
 
 // Every letter that is missing. How many there were.
