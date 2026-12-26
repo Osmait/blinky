@@ -127,6 +127,24 @@ static void run_marks(growth_world *world, const growth_row *row) {
     }
 }
 
+/// Every line is one row, however long it is.
+static void prepare_wide(growth_world *world, const growth_row *row) {
+    (void)row;
+    blk_view_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_view_settings_get(world->view, &settings) == BLK_OK);
+    settings.wrap = BLK_WRAP_OFF;
+    TEST_CHECK(blk_view_settings_set(world->view, &settings) == BLK_OK);
+}
+
+/// The same, and the spaces of the indentation move as if they were tabs.
+static void prepare_sticky(growth_world *world, const growth_row *row) {
+    prepare_wide(world, row);
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(world->editor, &settings) == BLK_OK);
+    settings.flags |= BLK_SETTING_STICKY_TAB_STOPS;
+    TEST_CHECK(blk_editor_settings_set(world->editor, &settings) == BLK_OK);
+}
+
 /// All the text is inside of one comment.
 static void prepare_commented(growth_world *world, const growth_row *row) {
     (void)row;
@@ -293,6 +311,25 @@ const growth_row growth_rows[] = {
     DO("many between signs to the word", SIGNS, WORDS, AS_MUCH, HARDLY, WORD_RIGHT,
         .way = BLK_WORD_ACCESSIBLE),
     DO("many in one line grow", LONG, WORDS, AS_MUCH, HARDLY, GROW),
+    // Every cursor is in the indentation of the same line, which is one row.
+    DO("many in the blanks left by stops", SPACES, WORDS, AS_MUCH, AS_MUCH, LEFT,
+        .prepare = prepare_sticky),
+    DO("many in the blanks right by stops", SPACES, WORDS, AS_MUCH, AS_MUCH, RIGHT,
+        .prepare = prepare_sticky),
+    DO("many in the blanks home", SPACES, WORDS, AS_MUCH, AS_MUCH, HOME, .prepare = prepare_wide),
+    DO("many in the blanks end", SPACES, WORDS, AS_MUCH, AS_MUCH, END, .prepare = prepare_wide),
+    DO("many in the blanks half a line left", SPACES, WORDS, AS_MUCH, AS_MUCH, LEFT_HALF,
+        .prepare = prepare_wide),
+    DO("many in the blanks half a line right", SPACES, WORDS, AS_MUCH, AS_MUCH, RIGHT_HALF,
+        .prepare = prepare_wide),
+    DO("many in the blanks the first text", SPACES, WORDS, AS_MUCH, AS_MUCH, ROW_FIRST_TEXT,
+        .prepare = prepare_wide),
+    DO("many in the blanks the last text", SPACES, WORDS, AS_MUCH, AS_MUCH, ROW_LAST_TEXT,
+        .prepare = prepare_wide),
+    DO("many in the blanks delete left", SPACES, WORDS, AS_MUCH, AS_MUCH, DELETE_LEFT,
+        .prepare = prepare_wide),
+    DO("many in the blanks delete right by stops", SPACES, WORDS, AS_MUCH, AS_MUCH, DELETE_RIGHT,
+        .prepare = prepare_sticky),
     DO("a comment for each one in one line", LONG, WORDS, AS_MUCH, AS_MUCH, BLOCK_COMMENT),
     DO("the same without colours", LONG, WORDS, AS_MUCH, AS_MUCH, BLOCK_COMMENT,
         .flags = BLK_HOW_WITHOUT_TOKENS),

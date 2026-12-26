@@ -2,6 +2,7 @@
 
 #include "base/result.h"
 #include "base/units.h"
+#include "edit/counted.h"
 #include "edit/cursor.h"
 #include "test.h"
 #include "text/app.h"
@@ -269,6 +270,92 @@ static void blanks_in_many_pieces(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// The model: `AtomicTabMoveOperations`, which counts the visible columns from the start of the line
+// for each question.
+
+#define BLANKS_MAX 1200U
+
+static uint32_t model_visible(const char *text, uint32_t column, uint32_t tab_size) {
+    uint32_t visible = 0;
+    for (uint32_t at = 0; at < column; at += 1) {
+        visible += text[at] == '\t' ? tab_size - (visible % tab_size) : 1U;
+    }
+    return visible;
+}
+
+static uint32_t model_left(const char *text, uint32_t indentation, uint32_t column, uint32_t tab) {
+    if (column == 0) return 0;
+    if (column > indentation) return column - 1U;
+    uint32_t stop = column - 1U;
+    while (model_visible(text, stop, tab) % tab != 0) stop -= 1U;
+    const uint32_t goal = model_visible(text, stop, tab) + tab;
+    for (uint32_t at = stop; at <= indentation; at += 1) {
+        if (model_visible(text, at, tab) == goal) return stop;
+    }
+    return column - 1U;
+}
+
+static uint32_t model_right(const char *text, uint32_t indentation, uint32_t column, uint32_t tab) {
+    const uint32_t bytes = (uint32_t)strlen(text);
+    if (column >= indentation) return column < bytes ? column + 1U : column;
+    const uint32_t visible = model_visible(text, column, tab);
+    const uint32_t goal = visible + tab - (visible % tab);
+    for (uint32_t at = column + 1U; at <= indentation; at += 1) {
+        if (model_visible(text, at, tab) == goal) return at;
+    }
+    return column + 1U;
+}
+
+static uint32_t blanks_random(uint32_t *state, uint32_t count) {
+    *state = (*state * 1103515245U) + 12345U;
+    return (*state >> 8U) % count;
+}
+
+// Rows of spaces and tabs, some of them long, and then a letter, or none.
+static void blanks_write(char *text, uint32_t *state) {
+    uint32_t bytes = 0;
+    for (uint32_t runs = blanks_random(state, 6); runs > 0; runs -= 1) {
+        const bool is_tab = blanks_random(state, 3) == 0;
+        const bool is_long = !is_tab && blanks_random(state, 2) == 0;
+        uint32_t count = blanks_random(state, is_long ? 200U : 6U);
+        for (; count > 0; count -= 1) text[bytes++] = is_tab ? '\t' : ' ';
+    }
+    if (blanks_random(state, 2) == 0) text[bytes++] = 'x';
+    TEST_CHECK(bytes < BLANKS_MAX);
+    text[bytes] = '\0';
+}
+
+// Cursors in one indentation, in any order: what one counts serves the others, and changes nothing.
+static void cursors_share_an_indentation(void) {
+    uint32_t state = 5;
+    for (uint32_t round = 0; round < 300U; round += 1) {
+        char text[BLANKS_MAX];
+        blanks_write(text, &state);
+        const uint32_t bytes = (uint32_t)strlen(text);
+        const uint32_t indentation = (uint32_t)strspn(text, " \t");
+        const uint32_t tab = 1U + blanks_random(&state, 9);
+        app_memory memory = {.allocations = 0};
+        bk_document *document = app_document(&memory, text, 4096);
+        const bk_reader reader = bk_document_reader(document);
+        bk_counted_lines counted = {.last = {0}};
+        const bk_moves moves = {
+            .reader = &reader, .tab_size = tab, .is_sticky_tab_stops = true, .counted = &counted};
+        for (uint32_t turn = 0; turn < 40U; turn += 1) {
+            const uint32_t column = blanks_random(&state, bytes + 1U);
+            const bk_cursor start = cursor_at(0, column);
+            const bk_cursor left = bk_moves_left(&moves, &start, false, 1);
+            TEST_CHECK(is_at(&left, 0, model_left(text, indentation, column, tab)));
+            const bk_cursor right = bk_moves_right(&moves, &start, false, 1);
+            TEST_CHECK(is_at(&right, 0, model_right(text, indentation, column, tab)));
+            const uint32_t first = indentation == bytes ? UINT32_MAX : indentation;
+            const uint32_t last = indentation == bytes ? UINT32_MAX : bytes;
+            TEST_CHECK(bk_moves_first_text(&moves, (bk_line){0}) == first);
+            TEST_CHECK(bk_moves_last_text(&moves, (bk_line){0}) == last);
+        }
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(left_and_right_by_graphemes),
@@ -277,6 +364,7 @@ int main(void) {
         TEST_CASE(blank_lines),
         TEST_CASE(blank_lines_of_many_cursors),
         TEST_CASE(the_atomic_places_of_monaco),
+        TEST_CASE(cursors_share_an_indentation),
         TEST_CASE(where_the_text_of_a_line_is),
         TEST_CASE(a_line_that_is_remembered),
         TEST_CASE(blanks_in_many_pieces),

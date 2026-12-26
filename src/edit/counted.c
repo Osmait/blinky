@@ -4,6 +4,7 @@
 #include "base/units.h"
 #include "edit/columns.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -31,4 +32,29 @@ void bk_counted_put(
     if (last->line == line.at && last->at.bytes > 0) index = lines->last[kind];
     lines->of[kind][index] = (bk_counted_line){.line = line.at, .at = at};
     lines->last[kind] = index;
+}
+
+bool bk_counted_text_get(
+    const bk_counted_lines *lines, bk_counted_text_kind kind, bk_line line, uint32_t *column) {
+    BK_ASSERT(kind < BK_COUNTED_TEXT_KINDS);
+    BK_ASSERT(column != NULL);
+    if (lines == NULL) return false;
+    for (uint32_t index = 0; index < 2; index += 1) {
+        const bk_counted_text *text = &lines->texts[kind][index];
+        if (!text->is_set || text->line != line.at) continue;
+        *column = text->column;
+        return true;
+    }
+    return false;
+}
+
+void bk_counted_text_put(bk_counted_lines *lines, bk_counted_text_kind kind, bk_line line,
+    uint32_t column, uint32_t bytes_read) {
+    BK_ASSERT(kind < BK_COUNTED_TEXT_KINDS);
+    if (lines == NULL || bytes_read < BK_COUNTED_BYTES_MIN) return;
+    BK_ASSERT(lines->texts_last[kind] < 2);
+    const uint8_t index = (uint8_t)(1U - lines->texts_last[kind]);
+    lines->texts[kind][index] = (bk_counted_text){
+        .line = line.at, .column = column, .is_set = true};
+    lines->texts_last[kind] = index;
 }

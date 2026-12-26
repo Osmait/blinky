@@ -7,6 +7,7 @@
 #include "base/utf8.h"
 #include "edit/closing.h"
 #include "edit/columns.h"
+#include "edit/counted.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
@@ -710,10 +711,9 @@ static bk_selection typing_left_range(
                                          ? bk_moves_line_bytes(moves, spot.line)
                                          : first_text;
         if (spot.column <= indentation) {
-            const uint32_t tab = editor->settings.tab_size;
-            const uint32_t visible = bk_columns_visible(moves->reader, spot.line, spot.column, tab);
+            const uint32_t visible = bk_moves_visible(moves, spot);
             const uint32_t to = bk_columns_tab_before(visible, editor->settings.indent_size);
-            const bk_spot start = {spot.line, bk_columns_find(moves->reader, spot.line, to, tab)};
+            const bk_spot start = {spot.line, bk_moves_find(moves, spot.line, to)};
             return (bk_selection){.anchor = start, .place = spot};
         }
     }
@@ -747,9 +747,13 @@ static bk_done typing_delete(bk_editor *editor, bool is_left) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->settings.tab_size > 0);
     const bk_reader reader = bk_document_reader(editor->document);
+    bk_reader_seen seen = {.has_line = false};
+    bk_counted_lines counted = {.last = {0}};
     const bk_moves moves = {.reader = &reader,
         .tab_size = editor->settings.tab_size,
-        .is_sticky_tab_stops = editor->settings.is_sticky_tab_stops};
+        .is_sticky_tab_stops = editor->settings.is_sticky_tab_stops,
+        .seen = &seen,
+        .counted = &counted};
     const bk_edit_kind kind = is_left ? BK_EDIT_DELETING_LEFT : BK_EDIT_DELETING_RIGHT;
     // Between the two letters of a pair that the editor closed, both go, in a group of their own.
     const bool is_pair = is_left && bk_closing_deletes(editor, &moves);

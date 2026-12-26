@@ -189,9 +189,8 @@ static uint32_t moves_first_byte(const bk_moves *moves, bk_line line) {
     return UINT32_MAX;
 }
 
-uint32_t bk_moves_first_text(const bk_moves *moves, bk_line line) {
-    BK_ASSERT(moves->reader != NULL);
-    if (moves->rows == NULL) return moves_first_byte(moves, line);
+static uint32_t moves_first_letter(const bk_moves *moves, bk_line line) {
+    BK_ASSERT(moves->rows != NULL);
     const uint32_t bytes = bk_moves_line_bytes(moves, line);
     bk_letters letters = bk_moves_letters(moves, (bk_spot){.line = line, .column = 0});
     // Spaces and tabs are one byte each, so the first other letter is where they stop.
@@ -204,17 +203,35 @@ uint32_t bk_moves_first_text(const bk_moves *moves, bk_line line) {
     return UINT32_MAX;
 }
 
+uint32_t bk_moves_first_text(const bk_moves *moves, bk_line line) {
+    BK_ASSERT(moves->reader != NULL);
+    uint32_t first = 0;
+    if (bk_counted_text_get(moves->counted, BK_COUNTED_FIRST_TEXT, line, &first)) return first;
+    first = moves->rows == NULL ? moves_first_byte(moves, line) : moves_first_letter(moves, line);
+    const uint32_t bytes = first == UINT32_MAX ? bk_moves_line_bytes(moves, line) : first;
+    BK_ASSERT(bytes <= bk_moves_line_bytes(moves, line) || moves->rows != NULL);
+    bk_counted_text_put(moves->counted, BK_COUNTED_FIRST_TEXT, line, first, bytes);
+    return first;
+}
+
 uint32_t bk_moves_last_text(const bk_moves *moves, bk_line line) {
     BK_ASSERT(moves->reader != NULL);
+    uint32_t last = 0;
+    if (bk_counted_text_get(moves->counted, BK_COUNTED_LAST_TEXT, line, &last)) return last;
     const uint32_t bytes = bk_moves_line_bytes(moves, line);
     bk_letters letters = bk_moves_letters(moves, (bk_spot){.line = line, .column = bytes});
-    for (uint32_t column = bytes; column > 0; column -= 1) {
+    last = bytes;
+    while (last > 0) {
         uint32_t point = 0;
         const bool has_point = bk_letters_back(&letters, &point);
         BK_ASSERT(has_point);
-        if (!moves_is_blank(point)) return column;
+        if (!moves_is_blank(point)) break;
+        last -= 1U;
     }
-    return UINT32_MAX;
+    const uint32_t blanks = bytes - last;
+    if (last == 0) last = UINT32_MAX;
+    bk_counted_text_put(moves->counted, BK_COUNTED_LAST_TEXT, line, last, blanks);
+    return last;
 }
 
 // The units of UTF-16 of a letter.
@@ -227,11 +244,11 @@ static uint32_t moves_point_units(uint32_t point) {
 
 // How far a row goes from its start until a byte or so many units, whatever comes first. The sums
 // of the document do not know its hints.
-static bk_spot moves_row_walk(
-    const bk_moves *moves, bk_line line, uint32_t column, uint32_t units, uint32_t *walked) {
+static bk_spot moves_row_walk(const bk_moves *moves, bk_counted_kind kind, bk_line line,
+    uint32_t column, uint32_t units, uint32_t *walked) {
     BK_ASSERT(moves->rows != NULL);
     bk_columns_walk walk = bk_counted_get(
-        moves->counted, BK_COUNTED_UNITS, line, column, units, bk_columns_walk_start(0));
+        moves->counted, kind, line, column, units, bk_columns_walk_start(0));
     bk_letters letters = bk_moves_letters(moves, (bk_spot){.line = line, .column = walk.bytes});
     BK_ASSERT(letters.place.at == walk.bytes);
     while (letters.place.at < column) {
@@ -241,7 +258,7 @@ static bk_spot moves_row_walk(
         walk.visible += moves_point_units(point);
         walk.bytes = letters.place.at;
     }
-    bk_counted_put(moves->counted, BK_COUNTED_UNITS, line, walk);
+    bk_counted_put(moves->counted, kind, line, walk);
     *walked = walk.visible;
     return (bk_spot){.line = line, .column = walk.bytes};
 }
@@ -250,7 +267,10 @@ uint32_t bk_moves_units(const bk_moves *moves, bk_spot spot) {
     BK_ASSERT(moves_is_spot(moves, spot));
     if (moves->rows != NULL) {
         uint32_t walked = 0;
-        (void)moves_row_walk(moves, spot.line, spot.column, UINT32_MAX, &walked);
+        // The end is asked for between two cursors, and the second one is before it.
+        const bool is_end = spot.column >= bk_moves_line_bytes(moves, spot.line);
+        const bk_counted_kind kind = is_end ? BK_COUNTED_UNITS_END : BK_COUNTED_UNITS;
+        (void)moves_row_walk(moves, kind, spot.line, spot.column, UINT32_MAX, &walked);
         return walked;
     }
     const bk_tree_sums start = bk_line_start(moves->reader, spot.line);
@@ -265,7 +285,7 @@ uint32_t bk_moves_column_of_units(const bk_moves *moves, bk_line line, uint32_t 
     const uint32_t bytes = bk_moves_line_bytes(moves, line);
     if (moves->rows != NULL) {
         uint32_t walked = 0;
-        return moves_row_walk(moves, line, bytes, units, &walked).column;
+        return moves_row_walk(moves, BK_COUNTED_UNITS_FIND, line, bytes, units, &walked).column;
     }
     const bk_tree_sums start = bk_line_start(moves->reader, line);
     if (units >= bk_moves_units(moves, (bk_spot){.line = line, .column = bytes})) return bytes;
@@ -308,41 +328,34 @@ bk_spot bk_moves_left_spot(const bk_moves *moves, bk_spot spot) {
     return (bk_spot){.line = spot.line, .column = before > base ? before - base : 0};
 }
 
-// Monaco: `AtomicTabMoveOperations.whitespaceVisibleColumn`. Where the last stop of a tab is before
-// a byte of the indentation, and the visible column of that byte.
-typedef struct moves_tab {
-    uint32_t stop;         // The byte of the last stop, or `UINT32_MAX`.
-    uint32_t stop_visible; // Its visible column.
-    uint32_t visible; // Of the byte asked for, or `UINT32_MAX` if it is not in the indentation.
-} moves_tab;
-
-static moves_tab moves_tab_before(const bk_moves *moves, bk_line line, uint32_t column) {
-    const uint32_t bytes = bk_moves_line_bytes(moves, line);
-    BK_ASSERT(moves->tab_size > 0);
-    moves_tab found = {.stop = UINT32_MAX, .stop_visible = UINT32_MAX, .visible = 0};
-    bk_letters letters = bk_moves_letters(moves, (bk_spot){.line = line, .column = 0});
-    bool is_found = column == bytes;
-    for (uint32_t at = 0; at < bytes; at += 1) {
-        if (at == column) {
-            is_found = true;
+// Where the spaces that end at a byte of the indentation start: after a tab, or at the start of the
+// line. A stop of a tab is there, so the ones after it are told by the spaces alone.
+static uint32_t moves_spaces_before(const bk_moves *moves, bk_line line, uint32_t end) {
+    BK_ASSERT(bk_moves_is_line(moves, line));
+    bk_counted_spaces known = {.from = 0, .to = 0};
+    if (moves->counted != NULL && moves->counted->spaces.line == line.at) {
+        known = moves->counted->spaces;
+    }
+    const bool has_known = known.from < known.to;
+    if (has_known && known.from <= end && end <= known.to) return known.from;
+    bk_letters letters = bk_moves_letters(moves, (bk_spot){.line = line, .column = end});
+    uint32_t from = end;
+    while (from > 0) {
+        if (has_known && from == known.to) {
+            from = known.from;
             break;
-        }
-        if (found.visible % moves->tab_size == 0) {
-            found.stop = at;
-            found.stop_visible = found.visible;
         }
         uint32_t point = 0;
-        const bool has_point = bk_letters_next(&letters, &point);
+        const bool has_point = bk_letters_back(&letters, &point);
         BK_ASSERT(has_point);
-        if (!moves_is_blank(point)) {
-            is_found = false;
-            break;
-        }
-        found.visible = point == '\t' ? bk_columns_tab_after(found.visible, moves->tab_size)
-                                      : found.visible + 1U;
+        if (point != ' ') break;
+        from -= 1U;
     }
-    if (!is_found) found = (moves_tab){UINT32_MAX, UINT32_MAX, UINT32_MAX};
-    return found;
+    BK_ASSERT(from <= end);
+    if (moves->counted != NULL && end - from >= BK_COUNTED_BYTES_MIN) {
+        moves->counted->spaces = (bk_counted_spaces){.line = line.at, .from = from, .to = end};
+    }
+    return from;
 }
 
 // Goes over the spaces and tabs from a byte until the visible column `goal`. The byte where it
@@ -363,38 +376,57 @@ static uint32_t moves_blanks_until(
     return visible == goal ? bytes : UINT32_MAX;
 }
 
-// Monaco: `AtomicTabMoveOperations.atomicPosition`, to the left or to the right.
+// Monaco: `AtomicTabMoveOperations.atomicPosition`, to the left or to the right. The visible
+// columns count from a stop of a tab.
 static uint32_t moves_atomic(const bk_moves *moves, bk_spot spot, bool is_left) {
     BK_ASSERT(moves_is_spot(moves, spot));
-    const moves_tab found = moves_tab_before(moves, spot.line, spot.column);
-    BK_ASSERT(moves->tab_size > 0);
-    if (found.visible == UINT32_MAX) return UINT32_MAX;
+    const uint32_t tab = moves->tab_size;
+    BK_ASSERT(tab > 0);
+    // Of a row with its hints, which the indentation of the line does not have.
+    const uint32_t first = bk_moves_first_text(moves, spot.line);
+    const uint32_t blanks = first == UINT32_MAX ? bk_moves_line_bytes(moves, spot.line) : first;
+    if (spot.column > blanks) return UINT32_MAX;
     if (is_left) {
-        if (found.stop == UINT32_MAX) return UINT32_MAX;
-        const uint32_t goal = found.stop_visible + moves->tab_size;
-        const uint32_t end = moves_blanks_until(
-            moves, spot.line, found.stop, found.stop_visible, goal);
-        return end == UINT32_MAX ? UINT32_MAX : found.stop;
+        if (spot.column == 0) return UINT32_MAX;
+        const uint32_t before = spot.column - 1U;
+        const uint32_t start = moves_spaces_before(moves, spot.line, before);
+        const uint32_t stop = before - ((before - start) % tab);
+        const uint32_t end = moves_blanks_until(moves, spot.line, stop, 0, tab);
+        return end == UINT32_MAX ? UINT32_MAX : stop;
     }
-    const uint32_t goal = bk_columns_tab_after(found.visible, moves->tab_size);
-    return moves_blanks_until(moves, spot.line, spot.column, found.visible, goal);
+    const uint32_t start = moves_spaces_before(moves, spot.line, spot.column);
+    return moves_blanks_until(moves, spot.line, spot.column, (spot.column - start) % tab, tab);
+}
+
+// The bytes of the blanks that a line of the text starts with, from one of its rows.
+static uint32_t moves_indentation(const bk_moves *moves, bk_line line) {
+    BK_ASSERT(moves->rows != NULL);
+    uint32_t bytes = 0;
+    if (bk_counted_text_get(moves->counted, BK_COUNTED_INDENTATION, line, &bytes)) return bytes;
+    bk_moves text = *moves;
+    text.rows = NULL;
+    text.counted = NULL; // That one has the numbers of the rows.
+    const uint32_t first = bk_moves_first_text(&text, line);
+    bytes = first == UINT32_MAX ? bk_moves_line_bytes(&text, line) : first;
+    BK_ASSERT(bytes <= bk_moves_line_bytes(&text, line));
+    bk_counted_text_put(moves->counted, BK_COUNTED_INDENTATION, line, bytes, bytes);
+    return bytes;
 }
 
 // Whether a spot is in the indentation of its line, or at its end if `with_end`. Only the first row
 // of a line has indentation, which is the one of the line, as Monaco counts it.
 static bool moves_is_indent(const bk_moves *moves, bk_spot spot, bool with_end) {
     BK_ASSERT(moves_is_spot(moves, spot));
-    bk_moves text = *moves;
-    bk_line line = spot.line;
+    uint32_t indent = 0;
     if (moves->rows != NULL) {
         const bk_row row = moves_row(moves, spot.line);
         if (!row.is_first) return false;
-        line.at = row.line;
-        text.rows = NULL;
+        indent = moves_indentation(moves, (bk_line){row.line});
+    } else {
+        const uint32_t first = bk_moves_first_text(moves, spot.line);
+        indent = first == UINT32_MAX ? bk_moves_line_bytes(moves, spot.line) : first;
     }
-    const uint32_t first = bk_moves_first_text(&text, line);
-    const uint32_t indent = first == UINT32_MAX ? bk_moves_line_bytes(&text, line) : first;
-    BK_ASSERT(indent <= bk_moves_line_bytes(&text, line));
+    BK_ASSERT(moves->rows != NULL || indent <= bk_moves_line_bytes(moves, spot.line));
     return spot.column < indent || (with_end && spot.column == indent);
 }
 

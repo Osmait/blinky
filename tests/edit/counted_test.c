@@ -4,6 +4,7 @@
 
 #include "base/grapheme.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "base/utf8.h"
 #include "edit/columns.h"
 #include "edit/cursor.h"
@@ -229,10 +230,35 @@ static void cursors_in_a_long_line_read_it_once(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// Two lines are remembered, the last ones that took long to read, and each question apart.
+static void where_the_text_is(void) {
+    bk_counted_lines counted = {.last = {0}};
+    uint32_t column = 7;
+    TEST_CHECK(!bk_counted_text_get(NULL, BK_COUNTED_FIRST_TEXT, (bk_line){0}, &column));
+    TEST_CHECK(!bk_counted_text_get(&counted, BK_COUNTED_FIRST_TEXT, (bk_line){0}, &column));
+    bk_counted_text_put(NULL, BK_COUNTED_FIRST_TEXT, (bk_line){0}, 300, 300);
+    bk_counted_text_put(
+        &counted, BK_COUNTED_FIRST_TEXT, (bk_line){0}, 9, BK_COUNTED_BYTES_MIN - 1U);
+    TEST_CHECK(!bk_counted_text_get(&counted, BK_COUNTED_FIRST_TEXT, (bk_line){0}, &column));
+    for (uint32_t line = 0; line < 3; line += 1) {
+        const uint32_t first = line == 1 ? UINT32_MAX : 300U + line;
+        bk_counted_text_put(&counted, BK_COUNTED_FIRST_TEXT, (bk_line){line}, first, 300);
+    }
+    TEST_CHECK(!bk_counted_text_get(&counted, BK_COUNTED_FIRST_TEXT, (bk_line){0}, &column));
+    TEST_CHECK(column == 7);
+    TEST_CHECK(bk_counted_text_get(&counted, BK_COUNTED_FIRST_TEXT, (bk_line){1}, &column));
+    TEST_CHECK(column == UINT32_MAX);
+    TEST_CHECK(bk_counted_text_get(&counted, BK_COUNTED_FIRST_TEXT, (bk_line){2}, &column));
+    TEST_CHECK(column == 302);
+    TEST_CHECK(!bk_counted_text_get(&counted, BK_COUNTED_LAST_TEXT, (bk_line){2}, &column));
+    TEST_CHECK(!bk_counted_text_get(&counted, BK_COUNTED_INDENTATION, (bk_line){2}, &column));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_count_that_goes_on_is_the_same),
         TEST_CASE(cursors_in_a_long_line_read_it_once),
+        TEST_CASE(where_the_text_is),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
