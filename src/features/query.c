@@ -27,10 +27,19 @@ bool bk_query_has_lines(const bk_query *query) {
     return false;
 }
 
-static void query_open(bk_query_run *run, const bk_query *query, const bk_reader *reader,
-    bk_match range, uint32_t text_start) {
+// Where a search looks inside of a text: a match starts and ends in `range`. A word starts or ends
+// at an end of the text, and not where the search starts or stops in the middle of it.
+typedef struct query_part {
+    bk_match range;
+    bk_match text;
+} query_part;
+
+static void query_open(
+    bk_query_run *run, const bk_query *query, const bk_reader *reader, query_part part) {
+    const bk_match range = part.range;
     BK_ASSERT(range.start.at <= range.end.at);
-    BK_ASSERT(text_start <= range.start.at);
+    BK_ASSERT(part.text.start.at <= range.start.at);
+    BK_ASSERT(range.end.at <= part.text.end.at);
     run->is_literal = query->pattern == NULL;
     run->is_nothing = false;
     if (run->is_literal) {
@@ -41,7 +50,8 @@ static void query_open(bk_query_run *run, const bk_query *query, const bk_reader
             .separators_bytes = query->ends.separators_bytes,
             .start = range.start,
             .end = range.end,
-            .is_apart = text_start == range.start.at};
+            .is_start_apart = range.start.at == part.text.start.at,
+            .is_end_apart = range.end.at == part.text.end.at};
         // A text that is empty, or too long to be in any document, is nowhere.
         run->is_nothing = bk_search_open(reader, &options, &run->literal) != BK_OK;
         return;
@@ -49,22 +59,24 @@ static void query_open(bk_query_run *run, const bk_query *query, const bk_reader
     const bk_finder_options options = {.pattern = query->pattern,
         .room = query->room,
         .ends = query->ends.separators == NULL ? NULL : &query->ends,
-        .text_start = {text_start},
+        .text_start = part.text.start,
         .start = range.start,
-        .text_end = range.end};
+        .text_end = range.end,
+        .is_cut = range.end.at != part.text.end.at};
     bk_finder_open(&run->find, reader, &options);
 }
 
 // Goes to another part of the same text. Going back over many lines, reading the literal again for
 // each one would take longer than looking for it. False if it has to be opened.
-static bool query_again(bk_query_run *run, bk_match range, uint32_t text_start) {
-    BK_ASSERT(range.start.at <= range.end.at);
-    BK_ASSERT(text_start <= range.start.at);
+static bool query_again(bk_query_run *run, query_part part) {
+    BK_ASSERT(part.range.start.at <= part.range.end.at);
+    BK_ASSERT(part.text.start.at <= part.range.start.at);
     if (!run->is_literal || run->is_nothing) return false;
-    run->literal.options.start = range.start;
-    run->literal.options.end = range.end;
-    run->literal.options.is_apart = text_start == range.start.at;
-    run->literal.at = range.start.at;
+    run->literal.options.start = part.range.start;
+    run->literal.options.end = part.range.end;
+    run->literal.options.is_start_apart = part.range.start.at == part.text.start.at;
+    run->literal.options.is_end_apart = part.range.end.at == part.text.end.at;
+    run->literal.at = part.range.start.at;
     return true;
 }
 
@@ -72,7 +84,7 @@ void bk_query_open(
     bk_query_run *run, const bk_query *query, const bk_reader *reader, bk_match range) {
     BK_ASSERT(bk_reader_is_place(reader, range.start.at));
     BK_ASSERT(bk_reader_is_place(reader, range.end.at));
-    query_open(run, query, reader, range, range.start.at);
+    query_open(run, query, reader, (query_part){.range = range, .text = range});
 }
 
 void bk_query_spend(uint32_t *work, uint64_t steps) {
@@ -121,27 +133,25 @@ static bool hunt_turn(bk_query_hunt *hunt, uint32_t from) {
     if (hunt->turns == hunt->turns_max) return false;
     const uint32_t end = bk_reader_end(&hunt->reader).of[BK_SUM_BYTES];
     BK_ASSERT(from <= end);
-    bk_match range = {.start = {0}, .end = {end}};
+    query_part part = {.range = {.start = {0}, .end = {end}}, .text = {.start = {0}, .end = {end}}};
     const bool is_first = hunt->turns == 0;
-    uint32_t text_start = 0;
     if (!hunt->is_back) {
-        if (is_first) range.start.at = from;
-        // Monaco cuts the text there for a literal of one line, so a word starts there too.
-        if (is_first && !bk_query_has_lines(&hunt->query) && hunt->query.pattern == NULL) {
-            text_start = from;
-        }
+        // Monaco cuts the text there for a literal of one line, and then a word starts there. Here
+        // it does not: the box would go to what it does not show, and replace it.
+        if (is_first) part.range.start.at = from;
     } else if (hunt->turns_max == 2) {
-        if (is_first) range.end.at = from;
+        if (is_first) part.range.end.at = from;
     } else {
         const uint32_t lines = bk_line_count(&hunt->reader);
         if (!is_first) hunt->line = hunt->line == 0 ? lines - 1U : hunt->line - 1U;
         const bk_line_bytes line = bk_reader_line(&hunt->reader, (bk_line){hunt->line});
-        range = (bk_match){.start = {line.start}, .end = {is_first ? from : line.end}};
-        text_start = line.start;
+        part.text = (bk_match){.start = {line.start}, .end = {line.end}};
+        part.range = part.text;
+        if (is_first) part.range.end.at = from;
     }
     // Going on, a pattern sees what there is before the place, as `lastIndex` of JavaScript.
-    if (is_first || !query_again(&hunt->run, range, text_start)) {
-        query_open(&hunt->run, &hunt->query, &hunt->reader, range, text_start);
+    if (is_first || !query_again(&hunt->run, part)) {
+        query_open(&hunt->run, &hunt->query, &hunt->reader, part);
     }
     hunt->turns += 1;
     return true;

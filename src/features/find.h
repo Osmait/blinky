@@ -31,6 +31,7 @@ typedef struct bk_finder_options {
     bk_byte text_start;
     bk_byte text_end;
     bk_byte start;
+    bool is_cut; // The text goes on after `text_end`: a word ends there only if its letters say so.
 } bk_finder_options;
 
 typedef struct bk_finder {
@@ -46,6 +47,7 @@ typedef struct bk_finder {
     uint64_t line_steps; // The steps that it had.
     bool is_line_left;   // The line is already in `lines_left`.
     bool has_ended;
+    bool is_cut; // The one of the options.
 } bk_finder;
 
 _Static_assert(sizeof(bk_finder) < 512, "docs/budgets/find.md");

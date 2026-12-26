@@ -121,7 +121,8 @@ void bk_search_range_set(bk_search *search, bk_byte start, bk_byte end, bool is_
     BK_ASSERT(search->bytes_min > 0);
     search->options.start = start;
     search->options.end = end;
-    search->options.is_apart = is_apart;
+    search->options.is_start_apart = is_apart;
+    search->options.is_end_apart = is_apart;
     search->at = start.at;
 }
 
@@ -166,7 +167,8 @@ static bool search_is_edge(bk_search *search, uint32_t byte, bool is_end) {
     const bk_search_options *options = &search->options;
     BK_ASSERT(byte >= options->start.at);
     BK_ASSERT(byte <= options->end.at);
-    if (options->is_apart && (byte == options->start.at || byte == options->end.at)) return true;
+    if (options->is_start_apart && byte == options->start.at) return true;
+    if (options->is_end_apart && byte == options->end.at) return true;
     bk_letters back = bk_letters_open_near(&search->reader, (bk_byte){byte}, &search->near);
     bk_letters next = back;
     uint32_t point = 0;

@@ -93,15 +93,20 @@ static void a_pattern_sees_what_is_before_the_place(void) {
     check("aa\naa", query_of("a$", true), 4, true, (wanted){3, 4});
 }
 
-static void a_word_starts_at_the_place_only_for_a_literal(void) {
-    bk_query query = query_of("oo", false);
-    query.ends = bk_word_ends_of((const uint8_t *)"-", 1);
-    uint32_t size = 0;
-    TEST_CHECK(hunt("foo oo", &query, 1, false, 9, &size) == 1);
-    TEST_CHECK(hunt("foo oo", &query, 0, false, 9, &size) == 4);
-    query = query_of("oo", true);
-    query.ends = bk_word_ends_of((const uint8_t *)"-", 1);
-    TEST_CHECK(hunt("foo oo", &query, 1, false, 9, &size) == 4);
+// Neither for a literal, where Monaco cuts the text (#464), nor going back.
+static void a_word_does_not_start_nor_end_at_the_place(void) {
+    for (uint32_t kind = 0; kind < 2; kind += 1) {
+        bk_query query = query_of("oo", kind == 1);
+        query.ends = bk_word_ends_of((const uint8_t *)"-", 1);
+        check("foo oo", query, 1, false, (wanted){4, 6});
+        check("foo oo", query, 0, false, (wanted){4, 6});
+        check("oo oof", query, 5, true, (wanted){0, 2});
+        check("oo\nfoo", query, 4, false, (wanted){0, 2});
+        // It does at the end of a line, and where the text ends.
+        check("a oo\nfoo", query, 4, true, (wanted){2, 4});
+        check("foo\noo", query, 4, false, (wanted){4, 6});
+        check("foo\noo", query, 6, true, (wanted){4, 6});
+    }
 }
 
 static void a_part_is_a_text_apart(void) {
@@ -195,7 +200,7 @@ int main(void) {
         TEST_CASE(it_goes_around_the_text),
         TEST_CASE(one_of_several_lines),
         TEST_CASE(a_pattern_sees_what_is_before_the_place),
-        TEST_CASE(a_word_starts_at_the_place_only_for_a_literal),
+        TEST_CASE(a_word_does_not_start_nor_end_at_the_place),
         TEST_CASE(a_part_is_a_text_apart),
         TEST_CASE(it_finds_what_is_found_letter_by_letter),
         TEST_CASE(going_back_uses_all_the_work),

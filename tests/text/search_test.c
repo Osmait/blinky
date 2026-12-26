@@ -47,7 +47,8 @@ static bool plain_is_separator(const plain *text, uint32_t start, bool is_inside
 static bool plain_is_edge(
     const plain *text, uint32_t byte, const bk_search_options *options, bool is_end) {
     if (byte == 0 || byte == text->size) return true;
-    if (options->is_apart && (byte == options->start.at || byte == options->end.at)) return true;
+    if (options->is_start_apart && byte == options->start.at) return true;
+    if (options->is_end_apart && byte == options->end.at) return true;
     uint32_t before = byte - 1U;
     while (((uint8_t)text->text[before] & 0xC0U) == 0x80U) before -= 1;
     return plain_is_separator(text, before, is_end) || plain_is_separator(text, byte, !is_end);
@@ -178,7 +179,8 @@ static void every_match_equals_a_simple_version(void) {
             .separators_bytes = is_word ? sizeof(separators) - 1U : 0,
             .start = start,
             .end = end,
-            .is_apart = test_random_next(&random) % 2U == 0,
+            .is_start_apart = test_random_next(&random) % 2U == 0,
+            .is_end_apart = test_random_next(&random) % 2U == 0,
         };
         const bk_reader reader = bk_document_reader(document);
         search_check(&reader, &text, &options, test_random_next(&random) % 60U);

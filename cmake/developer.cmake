@@ -227,6 +227,8 @@ else()
   blinky_test(api_given_test tests/api/given_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_finding_test tests/api/finding_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_finding_room_test tests/api/finding_room_test.c tests/text/app.c)
+  blinky_test(api_finding_parts_test tests/api/finding_parts_test.c tests/api/view_world.c
+    tests/text/app.c)
   blinky_test(api_finding_rounds_test tests/api/finding_rounds_test.c tests/api/view_world.c
     tests/text/app.c)
   blinky_test(api_diff_test tests/api/diff_test.c tests/text/app.c)

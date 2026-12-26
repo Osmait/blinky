@@ -19,7 +19,10 @@ typedef struct bk_search_options {
     uint32_t separators_bytes;
     bk_byte start; // Both ends are places of the text.
     bk_byte end;
-    bool is_apart; // A word also ends where the range does.
+    // A word also starts where the range does, or ends there. If not, what is out of the range
+    // says.
+    bool is_start_apart;
+    bool is_end_apart;
 } bk_search_options;
 
 /// The letters that end a word. The ones of ASCII are also bits, because each match asks for them.
@@ -62,7 +65,7 @@ bk_result bk_search_open(
     const bk_reader *reader, const bk_search_options *options, bk_search *opened);
 
 /// The same search in another range of the same text, whose ends are places of it. What was
-/// prepared for the pattern stays.
+/// prepared for the pattern stays. With `is_apart`, words start and end where the range does.
 void bk_search_range_set(bk_search *search, bk_byte start, bk_byte end, bool is_apart);
 
 /// Looks at `work_bytes` more or less, and at one place at least.

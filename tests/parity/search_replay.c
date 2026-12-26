@@ -45,7 +45,7 @@ static void query_open(const query *self, query_search *search) {
     }
     // Without an end the pattern sees the line from its start, or the whole text if it has lines.
     uint32_t start = options->start.at;
-    if (!options->is_apart && (self->regex->flags & BK_PATTERN_LINE_BY_LINE) != 0) start = 0;
+    if (!options->is_start_apart && (self->regex->flags & BK_PATTERN_LINE_BY_LINE) != 0) start = 0;
     search->ends = bk_word_ends_of(options->separators, options->separators_bytes);
     const bk_finder_options asked = {.pattern = self->regex,
         .room = self->room,
@@ -88,7 +88,8 @@ static bool query_next(query *self, const bk_tree_sums *from, bk_match *match) {
 
 // The last one of each line, going up. A pattern with lines looks at all the text at once.
 static bool query_previous(query *self, const bk_tree_sums *from, bk_match *match) {
-    self->options.is_apart = true;
+    self->options.is_start_apart = true;
+    self->options.is_end_apart = true;
     const uint32_t end = bk_reader_end(&self->reader).of[BK_SUM_BYTES];
     const bool has_lines = self->regex != NULL ? (self->regex->flags & BK_PATTERN_LINE_BY_LINE) == 0
                                                : memchr(self->options.pattern, '\n',
@@ -132,7 +133,8 @@ static void find_all(replay *self, query *asked) {
     const bk_places places = replay_places(text, &range);
     const int64_t count_max = replay_number(self, 7);
     const uint32_t expected = replay_value(self, 8);
-    asked->options.is_apart = true;
+    asked->options.is_start_apart = true;
+    asked->options.is_end_apart = true;
     asked->options.start = (bk_byte){places.start.of[BK_SUM_BYTES]};
     asked->options.end = (bk_byte){places.end.of[BK_SUM_BYTES]};
     static query_search search;

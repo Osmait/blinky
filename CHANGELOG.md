@@ -26,6 +26,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   version, a command, a flag or a value that is not here, a `reserved` that is not zero, and a grammar for another version. An
   app that tries something and goes on without it if it is not there compares with `BLK_UNSUPPORTED`. `BLK_INVALID` is only a
   mistake of the app now.
+- `BLK_FINDING_REPLACE` with only whole words does not take the end of a longer word when the cursor is inside of it.
 - `blk_document_reserve` lets the colours, the brackets and the indentation of the document grow with it, also if the app gave
   their limit. The lines after the old room were plain, and `blk_document_colours_run` said that all was done. An app that
   made them again after reserving, with the folds, takes that out. It asks for memory up to four times now, and not once.

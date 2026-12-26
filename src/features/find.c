@@ -162,6 +162,7 @@ void bk_finder_open(bk_finder *find, const bk_reader *reader, const bk_finder_op
     find->reader = *reader;
     find->ends = options->ends;
     find->has_ended = false;
+    find->is_cut = options->is_cut;
     find->lines_left = 0;
     const bk_pattern_text text = {.pieces = &find->reader,
         .pieces_start = options->text_start.at,
@@ -210,7 +211,7 @@ static bool match_is_word(const bk_finder *find, const bk_match *match) {
         }
         if (!is_edge) return false;
     }
-    if (match->end.at == finder_end(find).at) return true;
+    if (match->end.at == finder_end(find).at && !find->is_cut) return true;
     bk_letters letters = find_letters(find, match->end);
     bk_letters inside = letters;
     if (bk_letters_next(&letters, &point) && point_is_separator(find, point, false)) return true;

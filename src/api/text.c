@@ -246,7 +246,8 @@ blk_result blk_search_open(
         .separators_bytes = own.separators == NULL ? 0 : (uint32_t)own.separators_bytes,
         .start = {(uint32_t)own.start},
         .end = {(uint32_t)own.end},
-        .is_apart = (own.flags & BLK_SEARCH_APART) != 0,
+        .is_start_apart = (own.flags & BLK_SEARCH_APART) != 0,
+        .is_end_apart = (own.flags & BLK_SEARCH_APART) != 0,
     };
     bk_search opened;
     const blk_result result = bk_api_result(bk_search_open(reader, &inside, &opened));

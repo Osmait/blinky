@@ -15,14 +15,49 @@
 // The limit of Monaco is 19,999, and here each session has its own. Over it, Monaco replaces all with other rules: the pattern
 // goes over the whole text and not line by line, and whole words do not count. `docs/DIVERGENCES.md` has it, and here it
 // always replaces as with less matches. Monaco searches again 100 ms after an edit, and here `settle` says when.
+//
+// Over the limit, and to replace one match, Monaco looks for it in a text that it cuts at the cursor, and there a word starts
+// or ends. So it replaces a part of a word that it does not show. Here the letters at the other side of the cursor count too.
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import './page.mjs';
 import { monaco, random as seeded } from './lib.mjs';
 
+// Changes some code of Monaco, which has to be there once.
+function corrected(loaded, name, changes) {
+	let source = Buffer.from(loaded.source).toString();
+	for (const [from, to] of changes) {
+		const parts = source.split(from);
+		if (parts.length !== 2) { throw new Error(`${name} is not as it was`); }
+		source = parts.join(to);
+	}
+	return { ...loaded, source };
+}
+
 registerHooks({
 	load(url, context, next) {
 		const loaded = next(url, context);
+		if (url.endsWith('common/model/textModel.js')) {
+			// The other way that it has, for a pattern, sees the whole line.
+			return corrected(loaded, 'textModel.js', [[
+				'findNextMatch(searchString, rawSearchStart, isRegex, matchCase, wordSeparators, captureMatches) {',
+				'findNextMatch(searchString, rawSearchStart, isRegex, matchCase, wordSeparators, captureMatches) {\n'
+				+ 'if (wordSeparators) { return TextModelSearch.findNextMatch(this, new SearchParams(searchString, isRegex, matchCase, '
+				+ 'wordSeparators), this.validatePosition(rawSearchStart), captureMatches); }']]);
+		}
+		if (url.endsWith('common/model/textModelSearch.js')) {
+			return corrected(loaded, 'textModelSearch.js', [
+				['isValidMatch(this._wordSeparators, text, textLength, matchStartIndex, matchLength)',
+					'isValidMatch(this._wordSeparators, this.whole ?? text, (this.whole ?? text).length, matchStartIndex, matchLength)'],
+				['const r = this._findLastMatchInLine(searcher, text, startLineNumber, captureMatches);',
+					'searcher.whole = model.getLineContent(startLineNumber);\n'
+					+ 'const r = this._findLastMatchInLine(searcher, text, startLineNumber, captureMatches);\nsearcher.whole = undefined;'],
+				['const matches = this._doFindMatchesMultiline(model, new Range(1, 1, searchStart.lineNumber, searchStart.column), searcher, '
+					+ 'captureMatches, 10 * LIMIT_FIND_COUNT);',
+					'searcher.whole = model.getValue(1);\nconst matches = this._doFindMatchesMultiline(model, new Range(1, 1, '
+					+ 'searchStart.lineNumber, searchStart.column), searcher, captureMatches, 10 * LIMIT_FIND_COUNT);\nsearcher.whole = undefined;'],
+			]);
+		}
 		if (!url.endsWith('contrib/find/browser/findModel.js')) { return loaded; }
 		const source = Buffer.from(loaded.source).toString(), limit = 'const MATCHES_LIMIT = 19999;';
 		const name = 'class FindModelBoundToEditorModel {', parts = source.split(name);

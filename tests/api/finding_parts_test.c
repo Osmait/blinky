@@ -1,0 +1,244 @@
+// Where the buttons of the box go, against a slow model: only to the matches that the box shows,
+// also when there are more than it keeps, and only in the parts where it searches.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/view_world.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define TEXT_MAX 64U
+#define SESSIONS 500U
+#define STEPS 6U
+
+typedef struct box {
+    view_world world;
+    blk_finding *finding;
+    test_random random;
+} box;
+
+typedef struct model {
+    char text[TEXT_MAX];
+    const char *word;
+    bool is_whole_word;
+    blk_range matches[TEXT_MAX];
+    uint32_t count;
+} model;
+
+static uint32_t draw(box *self, uint32_t below) {
+    TEST_CHECK(below > 0);
+    return test_random_next(&self->random) % below;
+}
+
+static void box_open(box *self, const char *text, uint32_t matches_max) {
+    view_world_open(&self->world, text, NULL);
+    const blk_finding_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&self->world.memory),
+        .text_bytes_max = 64,
+        .matches_max = matches_max,
+        .scopes_max = 4,
+        .edits_max = 8,
+        .written_bytes_max = 64,
+        .selections_max = 4};
+    TEST_CHECK(blk_finding_create(&options, &self->finding) == BLK_OK);
+    TEST_CHECK(blk_finding_open(self->finding, self->world.editor) == BLK_OK);
+}
+
+static void box_close(box *self) {
+    blk_finding_destroy(self->finding);
+    view_world_close(&self->world);
+}
+
+static void box_wait(box *self) {
+    uint32_t calls = 0;
+    while (blk_finding_step(self->finding, 16) == 0) {
+        calls += 1;
+        TEST_CHECK(calls < 100000);
+    }
+}
+
+static blk_piece piece(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+static void box_ask(box *self, const char *text, uint32_t flags) {
+    const blk_finding_asked asked = {.size = sizeof(asked),
+        .flags = flags | BLK_FINDING_LOOPING,
+        .text = piece(text),
+        .replacement = piece("X")};
+    TEST_CHECK(blk_finding_change(self->finding, &asked) == BLK_OK);
+    box_wait(self);
+}
+
+static void box_run(box *self, uint32_t command) {
+    TEST_CHECK(blk_finding_do(self->finding, command, 0) == BLK_OK);
+    box_wait(self);
+    blk_finding_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_finding_get(self->finding, &state) == BLK_OK);
+    TEST_CHECK(state.result == BLK_OK);
+}
+
+static void box_select(box *self, uint64_t start, uint64_t end) {
+    const blk_selection selection = {.anchor = start, .cursor = end};
+    TEST_CHECK(blk_editor_select(self->world.editor, &selection, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_finding_moved(self->finding) == BLK_OK);
+}
+
+static blk_range box_selected(box *self) {
+    blk_selection found;
+    TEST_CHECK(blk_editor_selections(self->world.editor, &found, 1) == 1);
+    TEST_CHECK(found.anchor <= found.cursor);
+    return (blk_range){.start = found.anchor, .end = found.cursor};
+}
+
+static void selection_is(box *self, uint64_t start, uint64_t end) {
+    const blk_range found = box_selected(self);
+    TEST_CHECK(found.start == start);
+    TEST_CHECK(found.end == end);
+}
+
+static void text_is(box *self, const char *expected) {
+    uint8_t text[2U * TEXT_MAX] = {0};
+    uint64_t size = 0;
+    const blk_text *now = blk_document_text(self->world.document);
+    TEST_CHECK(blk_text_read(now, 0, text, sizeof(text), &size) == BLK_OK);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(text, expected, (size_t)size) == 0);
+}
+
+// The end of a longer word is no match, wherever the cursor is (#464).
+static void a_word_does_not_start_at_the_cursor(void) {
+    for (uint32_t is_selected = 0; is_selected < 2; is_selected += 1) {
+        box self;
+        box_open(&self, "aaa a", 8);
+        box_ask(&self, "a", BLK_FINDING_WHOLE_WORD);
+        box_select(&self, 2, 2U + is_selected);
+        box_run(&self, BLK_FINDING_REPLACE);
+        text_is(&self, "aaa a");
+        selection_is(&self, 4, 5);
+        box_run(&self, BLK_FINDING_REPLACE);
+        text_is(&self, "aaa X");
+        box_close(&self);
+    }
+}
+
+// The model ---------------------------------------------------------------------------------------
+
+static bool ends_word(char letter) {
+    return letter == ' ' || letter == '\n' || letter == '-';
+}
+
+static bool is_match(const model *self, blk_range part, uint64_t at) {
+    const uint64_t end = at + strlen(self->word);
+    if (end > part.end || memcmp(&self->text[at], self->word, (size_t)(end - at)) != 0)
+        return false;
+    if (!self->is_whole_word) return true;
+    if (at > part.start && !ends_word(self->text[at - 1U])) return false;
+    return end == part.end || ends_word(self->text[end]);
+}
+
+static void model_add(model *self, blk_range part) {
+    for (uint64_t at = part.start; at < part.end;) {
+        if (is_match(self, part, at)) {
+            self->matches[self->count] = (blk_range){.start = at, .end = at + strlen(self->word)};
+            self->count += 1;
+            at += strlen(self->word);
+        } else {
+            at += 1;
+        }
+    }
+}
+
+// The match where a button goes from a selection.
+static blk_range model_go(const model *self, uint32_t command, blk_range from) {
+    TEST_CHECK(self->count > 0);
+    if (command == BLK_FINDING_PREVIOUS) {
+        for (uint32_t index = self->count; index > 0; index -= 1) {
+            if (self->matches[index - 1U].end <= from.start) return self->matches[index - 1U];
+        }
+        return self->matches[self->count - 1U];
+    }
+    const uint64_t place = command == BLK_FINDING_NEXT ? from.end : from.start;
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        if (self->matches[index].start >= place) return self->matches[index];
+    }
+    return self->matches[0];
+}
+
+static void model_text(box *self, model *to) {
+    const uint32_t size = 1U + draw(self, TEXT_MAX - 2U);
+    for (uint32_t at = 0; at < size; at += 1) to->text[at] = "aaab -\n"[draw(self, 7)];
+    to->text[size] = 0;
+    to->word = draw(self, 2) == 0 ? "a" : "ab";
+    to->is_whole_word = draw(self, 2) == 0;
+    to->count = 0;
+}
+
+static void model_step(box *self, const model *wanted) {
+    static const uint32_t commands[] = {
+        BLK_FINDING_NEXT, BLK_FINDING_PREVIOUS, BLK_FINDING_REPLACE};
+    const uint32_t command = commands[draw(self, 3)];
+    if (draw(self, 2) == 0) {
+        const uint64_t start = draw(self, (uint32_t)strlen(wanted->text) + 1U);
+        const uint64_t rest = strlen(wanted->text) - start;
+        const uint64_t size = strlen(wanted->word) * draw(self, 2);
+        box_select(self, start, start + (size < rest ? size : rest));
+    }
+    const blk_range before = box_selected(self);
+    box_run(self, command);
+    if (wanted->count == 0) {
+        selection_is(self, before.start, before.end);
+        text_is(self, wanted->text);
+        return;
+    }
+    const blk_range match = model_go(wanted, command, before);
+    const bool is_there = match.start == before.start && match.end == before.end;
+    if (command != BLK_FINDING_REPLACE || !is_there) {
+        selection_is(self, match.start, match.end);
+        text_is(self, wanted->text);
+        return;
+    }
+    char text[TEXT_MAX + 1U] = {0};
+    (void)memcpy(text, wanted->text, (size_t)match.start);
+    test_text_add(text, sizeof(text), "X");
+    test_text_add(text, sizeof(text), &wanted->text[match.end]);
+    text_is(self, text);
+    TEST_CHECK(view_world_run(&self->world, BLK_DO_UNDO, NULL) == BLK_OK);
+    TEST_CHECK(blk_finding_moved(self->finding) == BLK_OK);
+    box_run(self, BLK_FINDING_SEARCH);
+}
+
+// With room for all the matches the box has them in its list, and with less it looks for them.
+static void it_goes_where_the_model_goes(void) {
+    static box self = {.random = {.state = 464}};
+    for (uint32_t session = 0; session < SESSIONS; session += 1) {
+        model wanted = {.count = 0};
+        model_text(&self, &wanted);
+        box_open(&self, wanted.text, draw(&self, 2) == 0 ? TEXT_MAX : 1U + draw(&self, 3));
+        const blk_editor_settings settings = {.size = sizeof(settings),
+            .word_separators = (const uint8_t *)"-",
+            .word_separators_bytes = 1};
+        TEST_CHECK(blk_editor_settings_set(self.world.editor, &settings) == BLK_OK);
+        const bool is_regex = draw(&self, 2) == 0;
+        const char *const pattern = wanted.word[1] == 0 ? "[a]" : "[a]b";
+        const uint32_t flags = (wanted.is_whole_word ? BLK_FINDING_WHOLE_WORD : 0U) |
+                               (is_regex ? BLK_FINDING_REGEX : 0U);
+        model_add(&wanted, (blk_range){.start = 0, .end = strlen(wanted.text)});
+        box_ask(&self, is_regex ? pattern : wanted.word, flags);
+        for (uint32_t step = 0; step < STEPS; step += 1) model_step(&self, &wanted);
+        box_close(&self);
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(a_word_does_not_start_at_the_cursor),
+        TEST_CASE(it_goes_where_the_model_goes),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}
