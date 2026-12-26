@@ -371,13 +371,13 @@ static void a_key_that_is_forgotten_is_unused_in_every_mode(void) {
         uint32_t mode;
         uint32_t key;
     } rows[] = {
-        {"", "<C-v>", BLK_VIM_MAP_NORMAL, BLK_VIM_CONTROL | 'v'},
-        {"v", "<C-v>", BLK_VIM_MAP_VISUAL, BLK_VIM_CONTROL | 'v'},
-        {"i", "<C-v>", BLK_VIM_MAP_INSERT, BLK_VIM_CONTROL | 'v'},
-        {":", "<C-v>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | 'v'},
-        {"/", "<C-v>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | 'v'},
-        {":", "<C-c>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | 'c'},
-        {":", "<C-r>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | 'r'},
+        {"", "<C-v>", BLK_VIM_MAP_NORMAL, BLK_VIM_CONTROL | (uint32_t)'v'},
+        {"v", "<C-v>", BLK_VIM_MAP_VISUAL, BLK_VIM_CONTROL | (uint32_t)'v'},
+        {"i", "<C-v>", BLK_VIM_MAP_INSERT, BLK_VIM_CONTROL | (uint32_t)'v'},
+        {":", "<C-v>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | (uint32_t)'v'},
+        {"/", "<C-v>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | (uint32_t)'v'},
+        {":", "<C-c>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | (uint32_t)'c'},
+        {":", "<C-r>", BLK_VIM_MAP_LINE, BLK_VIM_CONTROL | (uint32_t)'r'},
         {":", "<Up>", BLK_VIM_MAP_LINE, BLK_VIM_KEY_UP},
     };
     for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
