@@ -195,20 +195,20 @@ static blk_range model_widen(const model *self, blk_range part) {
 }
 
 // Up to three parts, that may be next to each other, and the matches that they have.
-static void model_parts(box *box, model *self) {
+static void model_parts(box *of, model *self) {
     const uint32_t size = (uint32_t)strlen(self->text);
     blk_range parts[3];
     uint32_t count = 0;
     uint32_t at = 0;
-    while (count < 3 && at < size && draw(box, 4) != 0) {
-        parts[count].start = at + draw(box, size - at);
+    while (count < 3 && at < size && draw(of, 4) != 0) {
+        parts[count].start = at + draw(of, size - at);
         const uint32_t rest = size - (uint32_t)parts[count].start;
-        parts[count].end = parts[count].start + draw(box, (rest < 12U ? rest : 12U) + 1U);
-        at = (uint32_t)parts[count].end + draw(box, 3);
+        parts[count].end = parts[count].start + draw(of, (rest < 12U ? rest : 12U) + 1U);
+        at = (uint32_t)parts[count].end + draw(of, 3);
         count += 1;
     }
-    TEST_CHECK(blk_finding_scopes_set(box->finding, parts, count, 0) == BLK_OK);
-    box_wait(box);
+    TEST_CHECK(blk_finding_scopes_set(of->finding, parts, count, 0) == BLK_OK);
+    box_wait(of);
     // With whole lines, one may start before the ones that were before it.
     for (uint32_t index = 0; index < count; index += 1) {
         const blk_range part = model_widen(self, parts[index]);
