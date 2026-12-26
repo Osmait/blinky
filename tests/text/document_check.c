@@ -161,24 +161,38 @@ static void check_anchors(const bk_document *document) {
     for (uint32_t index = 0; index < anchors->count_top; index += 1) {
         const bk_anchor_slot *slot = &anchors->slots[index];
         if (slot->age % 2U == 0) continue;
-        const bk_anchor_block *block = &anchors->blocks[index / BK_ANCHORS_BLOCK];
-        const uint32_t place = slot->byte + block->shift;
+        const uint32_t block_at = index / BK_ANCHORS_BLOCK;
+        const bk_anchor_block *block = &anchors->blocks[block_at];
+        const bk_anchor_group *group = &anchors->groups[block_at / BK_ANCHORS_GROUP];
+        const uint32_t place = slot->byte + block->shift + group->shift;
         TEST_CHECK(!slot->is_inside);
         TEST_CHECK(!block->has_inside);
         TEST_CHECK(bk_reader_is_place(&reader, place));
-        TEST_CHECK(place >= block->low && place <= block->high);
+        TEST_CHECK(place >= block->low + group->shift && place <= block->high + group->shift);
+        TEST_CHECK(place >= group->low && place <= group->high);
         count += 1;
     }
     TEST_CHECK(count == anchors->count_used);
+    const uint32_t end = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    uint32_t in_group = 0;
     for (uint32_t at = 0; at < anchors->count_top; at += BK_ANCHORS_BLOCK) {
-        const bk_anchor_block *block = &anchors->blocks[at / BK_ANCHORS_BLOCK];
-        TEST_CHECK(block->count <= count);
+        const uint32_t block_at = at / BK_ANCHORS_BLOCK;
+        const bk_anchor_block *block = &anchors->blocks[block_at];
+        const bk_anchor_group *group = &anchors->groups[block_at / BK_ANCHORS_GROUP];
+        if (block_at % BK_ANCHORS_GROUP == 0) {
+            TEST_CHECK(in_group == 0);
+            in_group = group->count;
+            // A range out of the text could go around with the next long insertion.
+            TEST_CHECK(in_group == 0 || (group->low <= group->high && group->high <= end));
+        }
+        TEST_CHECK(block->count <= in_group);
+        in_group -= block->count;
         count -= block->count;
-        // A range out of the text could go around with the next long insertion.
-        const bool is_inside = block->low <= block->high &&
-                               block->high <= bk_reader_end(&reader).of[BK_SUM_BYTES];
-        TEST_CHECK(block->count == 0 || is_inside);
+        const uint32_t low = block->low + group->shift;
+        const uint32_t high = block->high + group->shift;
+        TEST_CHECK(block->count == 0 || (low <= high && high <= end));
     }
+    TEST_CHECK(in_group == 0);
     TEST_CHECK(count == 0);
 }
 

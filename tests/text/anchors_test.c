@@ -131,6 +131,104 @@ static void every_anchor_moves_as_in_monaco(void) {
     }
 }
 
+#define MANY 9000U // More than two groups of blocks.
+#define MANY_LETTERS 3000U
+
+typedef struct many {
+    bk_document *document;
+    bk_anchor anchors[MANY];
+    bk_side sides[MANY];
+    uint32_t bytes[MANY]; // All its letters are of one byte.
+} many;
+
+static uint32_t many_size(const many *self) {
+    const bk_reader reader = bk_document_reader(self->document);
+    return bk_reader_end(&reader).of[BK_SUM_BYTES];
+}
+
+static void many_add(many *self, test_random *random, uint32_t at, uint32_t byte) {
+    self->sides[at] = test_random_next(random) % 2U == 0 ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
+    TEST_CHECK(bk_anchor_add(self->document, byte, self->sides[at], &self->anchors[at]) == BK_OK);
+    self->bytes[at] = byte;
+}
+
+static void many_follow(many *self) {
+    const bk_document *document = self->document;
+    for (uint32_t index = 0; index < document->changes_count; index += 1) {
+        for (uint32_t at = 0; at < MANY; at += 1) {
+            self->bytes[at] = marker_move(
+                self->bytes[at], self->sides[at], &document->changes[index], false);
+        }
+    }
+    for (uint32_t at = 0; at < MANY; at += 1) {
+        TEST_CHECK(bk_anchor_place(document, self->anchors[at]).at == self->bytes[at]);
+    }
+}
+
+// A letter for each cursor of a line and their undo, removed ranges, and anchors that come and go.
+static void many_step(many *self, test_random *random) {
+    const uint32_t action = test_random_next(random) % 8U;
+    bk_answer answer;
+    if (action == 0) {
+        // The ones of a whole block, and some more, go to one place.
+        const uint32_t first = test_random_next(random) % (MANY - 200U);
+        const uint32_t byte = test_random_next(random) % (many_size(self) + 1U);
+        for (uint32_t at = first; at < first + 200U; at += 1) {
+            bk_anchor_remove(self->document, self->anchors[at]);
+        }
+        for (uint32_t at = first + 200U; at > first; at -= 1) many_add(self, random, at - 1U, byte);
+        return;
+    }
+    if (action < 4U) {
+        if (bk_document_undo(self->document, &answer) == BK_OK) many_follow(self);
+        return;
+    }
+    const uint32_t size = many_size(self);
+    const uint32_t start = test_random_next(random) % (size + 1U);
+    const uint32_t removed = action <= 5U ? test_random_next(random) % 400U : 0U;
+    const uint32_t end = removed > size - start ? size : start + removed;
+    const uint64_t version = self->document->version;
+    app_edit(self->document, start, end, action == 5U ? "" : "abc");
+    if (self->document->version != version) many_follow(self);
+}
+
+static void many_anchors_move_as_in_monaco(void) {
+    static many self;
+    static char text[MANY_LETTERS + 1U];
+    for (uint32_t at = 0; at < MANY_LETTERS; at += 1) text[at] = 'a';
+    for (uint32_t seed = 0; seed < 4U; seed += 1) {
+        test_random random = {.state = seed + 522U};
+        app_memory memory = {.allocations = 0};
+        const bk_document_options options = {
+            .allocator = app_allocator(&memory),
+            .limits = {.text_bytes_max = 1U << 16U,
+                .undo_records_max = 100,
+                .edits_max = 8,
+                .anchors_max = MANY},
+            .text = (const uint8_t *)text,
+            .text_bytes = MANY_LETTERS,
+        };
+        TEST_CHECK(bk_document_create(&options, &self.document) == BK_OK);
+        for (uint32_t at = 0; at < MANY; at += 1) {
+            many_add(&self, &random, at, (uint32_t)((uint64_t)at * MANY_LETTERS / MANY));
+        }
+        for (uint32_t step = 0; step < 120U; step += 1) {
+            many_step(&self, &random);
+            document_check(self.document);
+        }
+        // Without anybody, a group has no place, and the next one that comes is the first again.
+        for (uint32_t at = 0; at < MANY; at += 1) {
+            bk_anchor_remove(self.document, self.anchors[at]);
+        }
+        app_edit(self.document, 0, 1, "abc");
+        for (uint32_t at = 0; at < MANY; at += 1) many_add(&self, &random, at, at % 3U);
+        app_edit(self.document, 0, 1, "");
+        many_follow(&self);
+        document_check(self.document);
+        TEST_CHECK(bk_document_destroy(self.document) == BK_OK);
+    }
+}
+
 // Monaco would leave it between the two halves of the second one.
 static void it_is_never_inside_a_letter(void) {
     app_memory memory = {.allocations = 0};
@@ -241,6 +339,7 @@ static void misuse_stops_the_program(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(every_anchor_moves_as_in_monaco),
+        TEST_CASE(many_anchors_move_as_in_monaco),
         TEST_CASE(it_is_never_inside_a_letter),
         TEST_CASE(how_the_file_is_saved_does_not_matter),
         TEST_CASE(there_is_a_limit),

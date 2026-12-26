@@ -633,6 +633,7 @@ const growth_row growth_rows[] = {
         .prepare = prepare_indent),
     DO("outdent many in one line below another", PAIRS, WORDS, AS_MUCH, AS_MUCH, OUTDENT,
         .prepare = prepare_below),
+    DO("a line before each one in one line", LONG, WORDS, AS_MUCH, AS_MUCH, LINE_BEFORE),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),

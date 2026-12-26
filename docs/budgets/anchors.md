@@ -8,7 +8,8 @@ is one byte of the text that moves with every edit, undo and redo.
 | What | How much | Why |
 | --- | --- | --- |
 | Each anchor | 12 bytes | Its byte, its age, its side, and whether it is in use |
-| Each 64 together | 20 bytes | Where the first and the last one are, and how much all of them moved |
+| Each 64 together, a block | 20 bytes | Where the first and the last one are, and how much all of them moved |
+| Each 64 blocks, a group | 16 bytes | The same, for its blocks |
 | All of them | `anchors_max` × 12.3 bytes | The app chooses the limit. The document reserves them |
 
 They belong to the document. The app has an index and an age, so using one that was removed stops the program and never
@@ -16,12 +17,14 @@ reads another one.
 
 ## Time
 
-An edit looks at each block of 64 anchors, and at the anchors of the blocks that it is in the middle of. The other blocks
-move whole, or stay. An app adds the ones of its cursors in order, so a block has a short piece of the text, and a
-command with 10,000 cursors, which makes 10,000 edits among 20,000 anchors, looks at 313 blocks for each edit instead of
-at every anchor. If the anchors of a block are far from each other, an edit costs what it did without blocks: about 1 ns
-for each one. They are not sorted on purpose. The thousands of places that come with diagnostics, search results and
-colours are marks, which have their own tree (`marks.md`).
+An edit looks at each group of 64 blocks, at the blocks of the groups that it is in the middle of, and at the anchors of
+those blocks that it is in the middle of. The others move whole, or stay. An app adds the ones of its cursors in order, so
+a block has a short piece of the text, and a command with 10,000 cursors, which makes 10,000 edits among 20,000 anchors,
+looks at 5 groups and some 64 blocks for each edit instead of at every anchor. Undoing many edits of one line leaves all
+the anchors of a block in one place: when what is there goes away, the block moves whole too. If the anchors of a block
+are far from each other, an edit costs what it did without blocks: about 1 ns for each one. They are not sorted on
+purpose. The thousands of places that come with diagnostics, search results and colours are marks, which have their own
+tree (`marks.md`).
 
 ## How one moves
 
