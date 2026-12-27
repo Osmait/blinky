@@ -5,6 +5,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -195,8 +196,80 @@ static void test_an_author_without_room_is_the_limit(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+static blk_result command_of(blk_editor *editor, uint32_t kind) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = kind,
+        .text = kind == BLK_DO_TYPE ? (const uint8_t *)"b" : NULL,
+        .text_bytes = kind == BLK_DO_TYPE ? 1U : 0U};
+    return blk_editor_do(editor, &command, NULL);
+}
+
+// Whatever an author answers, the app gets a refusal, and the text and the undo stay.
+static void test_any_answer_of_an_author_is_a_refusal(void) {
+    app_memory memory = {.alive = 0};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&(blk_document_options){.size = sizeof(blk_document_options),
+                                       .allocator = app_allocator(&memory),
+                                       .text_bytes_max = 4096},
+                   &document) == BLK_OK);
+    blk_editor *editor = NULL;
+    TEST_CHECK(blk_editor_create(&(blk_editor_options){.size = sizeof(blk_editor_options),
+                                     .allocator = app_allocator(&memory),
+                                     .document = document},
+                   &editor) == BLK_OK);
+    tight self = {.answer = BLK_OK};
+    const blk_author author = {.size = sizeof(author),
+        .context = &self,
+        .fits = tight_fits,
+        .change = tight_change,
+        .undo = tight_undo};
+    TEST_CHECK(blk_document_author_set(document, &author) == BLK_OK);
+    TEST_CHECK(write(document, 0, 0, "ab", 0) == BLK_OK);
+    TEST_CHECK(write(document, 2, 2, "c", 0) == BLK_OK);
+    TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK); // This author changes nothing.
+    // All of them, and numbers that no version has.
+    for (blk_result answer = -12; answer <= 2; answer += 1) {
+        if (answer == BLK_OK) continue;
+        self.answer = answer;
+        const bool is_known = answer == BLK_BUSY || answer == BLK_INVALID ||
+                              answer == BLK_SNAPSHOT_HOLDS_MEMORY;
+        const blk_result edited = is_known ? answer : BLK_LIMIT_REACHED;
+        const blk_result undone = answer == BLK_NOTHING_TO_DO ? answer : edited;
+        blk_answer given = {.size = sizeof(given)};
+        const blk_edit edit = {.start = 0, .end = 1};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        TEST_CHECK(blk_document_edit(document, &command, &given) == edited);
+        TEST_CHECK(blk_document_edit_room(document, &command, 2, 5, &given) == edited);
+        self.missing_bytes = 9;
+        const uint64_t missing_bytes = answer == BLK_NOTHING_TO_DO ? 0 : 9;
+        for (uint32_t is_redo = 0; is_redo < 2; is_redo += 1) {
+            TEST_CHECK(blk_document_undo_room(document, is_redo, &given) == undone);
+            TEST_CHECK(given.missing_bytes == missing_bytes);
+        }
+        TEST_CHECK(blk_document_undo(document, &given) == undone);
+        TEST_CHECK(given.missing_bytes == missing_bytes);
+        TEST_CHECK(blk_document_redo(document, &given) == undone);
+        TEST_CHECK(command_of(editor, BLK_DO_TYPE) == edited);
+        TEST_CHECK(command_of(editor, BLK_DO_LINE_BREAK) == edited);
+        TEST_CHECK(command_of(editor, BLK_DO_DELETE_LINES) == edited);
+        TEST_CHECK(command_of(editor, BLK_DO_UNDO) == undone);
+        TEST_CHECK(command_of(editor, BLK_DO_REDO) == undone);
+        text_is(document, "abc");
+    }
+    self.answer = BLK_OK;
+    TEST_CHECK(blk_document_redo(document, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_undo(document, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_document_author_set(document, NULL) == BLK_OK);
+    blk_editor_destroy(editor);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(test_only_what_the_person_wrote_is_undone),
-        TEST_CASE(test_an_author_without_room_is_the_limit)};
+        TEST_CASE(test_an_author_without_room_is_the_limit),
+        TEST_CASE(test_any_answer_of_an_author_is_a_refusal)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

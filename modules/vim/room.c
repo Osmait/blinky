@@ -131,7 +131,8 @@ void bk_vim_room_go_back(bk_vim_window *window) {
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 
-/// The document says that a unit does not fit. It can only wait if it changed nothing yet.
+/// The document says that a unit does not fit, or its author refuses it, with any answer: also with
+/// BLK_INVALID. It can only wait if it changed nothing yet.
 static void room_refused(bk_vim_window *window, const blk_answer *answer) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(vim != NULL);
@@ -203,7 +204,6 @@ static bool room_question(
         own.flags &= ~BLK_COMMAND_CONTINUES;
         result = room_look(window, &own, edits, bytes, &answer);
     }
-    BK_ASSERT(result != BLK_INVALID);
     room->is_asked = result == BLK_OK;
     if (result == BLK_LIMIT_REACHED && answer.missing_bytes == 0 && room_is_typing(window)) {
         // Its step of undo has no place for more. Who types goes on, and forgets it.
@@ -261,7 +261,7 @@ uint32_t bk_vim_room_flags(const bk_vim_window *window) {
 
 void bk_vim_room_said(bk_vim_window *window, blk_result result, const blk_answer *answer) {
     struct blk_vim *vim = window->vim;
-    BK_ASSERT(result != BLK_INVALID);
+    BK_ASSERT(answer != NULL);
     BK_ASSERT(window->buffer != NULL);
     if (result == BLK_OK) {
         vim->room.has_edits = true;

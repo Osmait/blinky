@@ -586,7 +586,9 @@ typedef struct blk_author {
     void *context;
     // Before a command, with nothing changed yet: whether the author has room for it, and for
     // `more_edits` after it, that write and delete so many bytes in all. The texts are as the app
-    // gave them, so a document may write a little less. Any answer but BLK_OK refuses the command.
+    // gave them, so a document may write a little less. Any answer but BLK_OK refuses the command:
+    // BLK_BUSY, BLK_INVALID and BLK_SNAPSHOT_HOLDS_MEMORY are what the app gets, and any other one
+    // is BLK_LIMIT_REACHED for it.
     // After `blk_document_edit_room` nobody knows what the next edits delete, and it is zero.
     blk_result (*fits)(void *context, const blk_edit *edits, uint32_t count, uint32_t more_edits,
         uint64_t more_written, uint64_t more_deleted);
@@ -597,7 +599,8 @@ typedef struct blk_author {
         void *context, uint64_t start, uint64_t end, uint64_t written_bytes, uint32_t starts);
     // Undoes what goes from one count to another, or does it again, with commands that have
     // BLK_COMMAND_OF_OTHERS. A step may need several calls. Everything is done in the last one, or
-    // nothing, if it does not answer BLK_OK. `missing_bytes` goes to the answer of the document.
+    // nothing, if it does not answer BLK_OK. The app gets the same answers as from `fits`, and also
+    // BLK_NOTHING_TO_DO as it is. `missing_bytes` goes to the answer of the document.
     blk_result (*undo)(
         void *context, uint32_t first, uint32_t end, uint32_t flags, uint64_t *missing_bytes);
 } blk_author;

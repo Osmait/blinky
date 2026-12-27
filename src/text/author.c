@@ -20,14 +20,14 @@ bool bk_author_is_on(const bk_document *document) {
     return author->change != NULL;
 }
 
-// Any answer that is not known is a refusal.
+// Any answer that is not known is a refusal. BLK_NOTHING_TO_DO too: a command that is refused would
+// look as one that had nothing to change. Only an undo has another word for it.
 static bk_result author_result(blk_result result) {
     BK_ASSERT((int32_t)BLK_OK == (int32_t)BK_OK);
     if (result == BLK_OK) return BK_OK;
     if (result == BLK_BUSY) return BK_BUSY;
     if (result == BLK_INVALID) return BK_INVALID;
     if (result == BLK_SNAPSHOT_HOLDS_MEMORY) return BK_SNAPSHOT_HOLDS_MEMORY;
-    BK_ASSERT(result != BLK_NOTHING_TO_DO);
     return BK_LIMIT_REACHED;
 }
 
@@ -152,10 +152,12 @@ bk_result bk_author_undo(
         if ((record->flags & BK_RECORD_AUTHOR) == 0) continue;
         left -= 1;
         const uint32_t end = record->at + record->inserted_bytes;
-        result = author_result(self->author.undo(self->author.context, record->at, end,
-            left == 0 ? flags | BK_AUTHOR_IS_LAST : flags, missing_bytes));
+        const blk_result answer = self->author.undo(self->author.context, record->at, end,
+            left == 0 ? flags | BK_AUTHOR_IS_LAST : flags, missing_bytes);
+        result = answer == BLK_NOTHING_TO_DO ? BK_NOTHING_TO_DO : author_result(answer);
     }
     self->is_undoing = false;
+    if (result == BK_NOTHING_TO_DO) *missing_bytes = 0;
     BK_ASSERT(result != BK_OK || left == 0);
     return result;
 }

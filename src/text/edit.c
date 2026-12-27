@@ -980,7 +980,9 @@ static bk_result records_room(
 }
 
 // The author has no room to undo, or the text of the document has not.
-static bk_limit author_limit(const bk_answer *answer) {
+static bk_limit author_limit(bk_result result, const bk_answer *answer) {
+    BK_ASSERT(result != BK_OK);
+    if (result == BK_NOTHING_TO_DO) return BK_LIMIT_NONE;
     return answer->missing_bytes > 0 ? BK_LIMIT_TEXT : BK_LIMIT_AUTHOR;
 }
 
@@ -1000,7 +1002,7 @@ static bk_result author_go(
     if (gathers) bk_document_gather(document, false);
     if (result != BK_OK) {
         BK_ASSERT(document->version == version);
-        answer->limit = author_limit(answer);
+        answer->limit = author_limit(result, answer);
         return result;
     }
     answer->missing_bytes = 0;
@@ -1036,7 +1038,7 @@ bk_result bk_document_undo_room(bk_document *document, bool is_redo, bk_answer *
         const uint32_t flags = BK_AUTHOR_ONLY_ROOM | (is_redo ? BK_AUTHOR_REDO : 0U);
         const bk_result asked = bk_author_undo(document, count, flags, &answer->missing_bytes);
         if (asked == BK_OK) answer->missing_bytes = 0;
-        if (asked != BK_OK) answer->limit = author_limit(answer);
+        if (asked != BK_OK) answer->limit = author_limit(asked, answer);
         return asked;
     }
     const uint32_t first = is_redo ? history->undo_count : history->undo_count - count;

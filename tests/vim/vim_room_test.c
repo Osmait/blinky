@@ -491,6 +491,66 @@ static void a_click_ends_the_count_that_waits(void) {
     }
 }
 
+// What `blk_document_author_set` takes, from an app that refuses.
+typedef struct refuser {
+    blk_result answer;
+    uint32_t count;
+} refuser;
+
+static blk_result refuser_fits(void *context, const blk_edit *edits, uint32_t count,
+    uint32_t more_edits, uint64_t more_written, uint64_t more_deleted) {
+    const refuser *self = context;
+    TEST_CHECK(edits != NULL || count == 0);
+    TEST_CHECK(more_written + more_deleted < UINT64_MAX && more_edits < UINT32_MAX);
+    return self->answer;
+}
+
+static uint32_t refuser_change(
+    void *context, uint64_t start, uint64_t end, uint64_t written_bytes, uint32_t starts) {
+    refuser *self = context;
+    TEST_CHECK(starts <= 1);
+    const uint32_t before = self->count;
+    self->count += (uint32_t)(end - start + written_bytes);
+    return before;
+}
+
+static blk_result refuser_undo(
+    void *context, uint32_t first, uint32_t end, uint32_t flags, uint64_t *missing_bytes) {
+    const refuser *self = context;
+    TEST_CHECK(first < end && flags <= 7U);
+    *missing_bytes = 0;
+    return self->answer;
+}
+
+static void any_answer_of_an_author_is_a_refusal(void) {
+    static const char *const keys[] = {"x", "ix<Esc>", "ox<Esc>", "cwabc<Esc>", "dd", "J", "gUU",
+        ">>", "p", "u", "<C-r>", ":s/o/0/<CR>", "qqxq@q", "ggVGd"};
+    static const blk_result answers[] = {BLK_LIMIT_REACHED, BLK_INVALID, BLK_SNAPSHOT_HOLDS_MEMORY,
+        BLK_NOTHING_TO_DO, BLK_BUSY, -100, 1};
+    for (uint32_t index = 0; index < sizeof(answers) / sizeof(answers[0]); index += 1) {
+        for (uint32_t key = 0; key < sizeof(keys) / sizeof(keys[0]); key += 1) {
+            vim_world world;
+            vim_world_open(
+                &world, vim_piece("one two\nthree\n"), 0, (vim_world_size){.columns = 0});
+            refuser self = {.answer = BLK_OK};
+            const blk_author author = {.size = sizeof(author),
+                .context = &self,
+                .fits = refuser_fits,
+                .change = refuser_change,
+                .undo = refuser_undo};
+            TEST_CHECK(blk_document_author_set(world.document, &author) == BLK_OK);
+            TEST_CHECK(vim_world_keys(&world, "Aab<Esc>") == BLK_OK);
+            self.answer = answers[index];
+            (void)vim_world_keys(&world, keys[key]);
+            static char now[NOW_BYTES];
+            (void)vim_world_text(&world, now, sizeof(now));
+            TEST_CHECK(strcmp(now, "one twoab\nthree\n") == 0);
+            TEST_CHECK(blk_document_author_set(world.document, NULL) == BLK_OK);
+            vim_world_close(&world);
+        }
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
         TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(a_guess_refuses_nothing),
@@ -502,6 +562,7 @@ int main(void) {
         TEST_CASE(a_long_step_has_room_for_both_edits_or_for_none),
         TEST_CASE(a_long_step_asks_for_the_room_of_all_its_edits), TEST_CASE(a_text_waits_too),
         TEST_CASE(a_text_of_the_clipboard_waits_twice), TEST_CASE(an_escape_forgets_the_request),
-        TEST_CASE(a_click_ends_the_count_that_waits)};
+        TEST_CASE(a_click_ends_the_count_that_waits),
+        TEST_CASE(any_answer_of_an_author_is_a_refusal)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
