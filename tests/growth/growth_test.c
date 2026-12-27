@@ -23,10 +23,19 @@
 // much as reading and folding it again.
 #define WORK_LATER 1000U
 
+// What an app sees of all that a row may change. The numbers of a row that changes nothing are the
+// ones of a command that had nothing to do, and guard nothing.
+typedef struct seen {
+    uint64_t version;    // Of the text.
+    uint64_t selections; // Where each one is.
+    blk_view_info view;  // The scroll, and the rows and the width of the text.
+} seen;
+
 typedef struct cost {
     uint64_t action;
     uint64_t undo;
     uint64_t rest;
+    bool is_changed;
 } cost;
 
 static void row_run(growth_world *world, const growth_row *row) {
@@ -45,6 +54,33 @@ static void row_run(growth_world *world, const growth_row *row) {
     TEST_CHECK(result == BLK_OK);
 }
 
+static seen seen_of(const growth_world *world) {
+    seen now = {.view = {.size = sizeof(now.view)}};
+    blk_document_info document = {.size = sizeof(document)};
+    TEST_CHECK(blk_document_info_get(world->document, &document) == BLK_OK);
+    now.version = document.version;
+    const uint32_t count = blk_editor_selections(world->editor, NULL, 0);
+    blk_selection *selections = malloc(count * sizeof(blk_selection));
+    TEST_CHECK(selections != NULL);
+    TEST_CHECK(blk_editor_selections(world->editor, selections, count) == count);
+    now.selections = count;
+    for (uint32_t index = 0; index < count; index += 1) {
+        now.selections = (now.selections * 31U) + selections[index].anchor;
+        now.selections = (now.selections * 31U) + selections[index].cursor;
+    }
+    free(selections);
+    TEST_CHECK(blk_view_info_get(world->view, &now.view) == BLK_OK);
+    return now;
+}
+
+static bool has_changed(const seen *before, const seen *after) {
+    const blk_view_info *old = &before->view;
+    const blk_view_info *new = &after->view;
+    return before->version != after->version || before->selections != after->selections ||
+           old->scroll_top != new->scroll_top || old->scroll_left != new->scroll_left ||
+           old->rows_count != new->rows_count;
+}
+
 static cost cost_of(const growth_row *row, uint32_t size) {
     growth_world world;
     growth_world_open(&world, row, size);
@@ -55,10 +91,13 @@ static cost cost_of(const growth_row *row, uint32_t size) {
         growth_rest(&world);
     }
     cost found;
+    const seen before = seen_of(&world);
     growth_work_start();
     row_run(&world, row);
     growth_frame(&world);
     found.action = growth_work();
+    const seen after = seen_of(&world);
+    found.is_changed = has_changed(&before, &after);
     growth_work_start();
     growth_rest(&world);
     found.rest = growth_work();
@@ -92,7 +131,13 @@ static double ratio_of(uint64_t small, uint64_t large) {
 static bool row_check(const growth_row *row, bool is_said) {
     const cost small = cost_of(row, SIZE);
     const cost large = cost_of(row, SIZE * TIMES);
-    const bool is_right = is_within(row->limit, small.action, large.action) &&
+    const bool is_said_so = small.is_changed != row->is_still && large.is_changed != row->is_still;
+    if (!is_said_so) {
+        (void)printf("%s: %s\n", row->name,
+            row->is_still ? "it says that it changes nothing, and it does"
+                          : "it changes nothing, so it guards nothing: see `is_still`");
+    }
+    const bool is_right = is_said_so && is_within(row->limit, small.action, large.action) &&
                           is_within(row->limit, small.undo, large.undo) &&
                           is_within_later(row->limit_rest, small.rest, large.rest);
     if (is_right && !is_said) return true;

@@ -704,6 +704,12 @@ static void run_refused(growth_world *world, const growth_row *row) {
     TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_INVALID);
 }
 
+/// The cursor goes from the start of its line to the first word.
+static void prepare_word(growth_world *world, const growth_row *row) {
+    (void)row;
+    prepare_command(world, BLK_DO_HOME);
+}
+
 /// A letter in each line and the cursors before it, so that Backspace leaves one line of them.
 static void prepare_starts(growth_world *world, const growth_row *row) {
     prepare_letter(world, row);
@@ -938,13 +944,14 @@ const growth_row growth_rows[] = {
     DO("many shrink after a letter", SPACES, WORDS, AS_MUCH, HARDLY, SHRINK,
         .prepare = prepare_grown),
     DO("the next match of many in one word", LETTERS, WORDS, AS_MUCH, HARDLY, ADD_NEXT_MATCH),
-    DO("the next match of many between blanks", SPACES, WORDS, AS_MUCH, HARDLY, ADD_NEXT_MATCH),
+    DO("the next match of many between blanks", SPACES, WORDS, AS_MUCH, HARDLY, ADD_NEXT_MATCH,
+        .is_still = true),
     RUN("capitals for many in one word", LETTERS, WORDS, AS_MUCH, HARDLY, refused,
-        .command = BLK_DO_CASE, .way = BLK_CASE_UPPER),
+        .command = BLK_DO_CASE, .way = BLK_CASE_UPPER, .is_still = true),
     RUN("snake case for many in one word", LETTERS, WORDS, AS_MUCH, HARDLY, refused,
-        .command = BLK_DO_CASE, .way = BLK_CASE_SNAKE),
+        .command = BLK_DO_CASE, .way = BLK_CASE_SNAKE, .is_still = true),
     RUN("capitals for many between blanks", SPACES, WORDS, AS_MUCH, HARDLY, refused,
-        .command = BLK_DO_CASE, .way = BLK_CASE_UPPER),
+        .command = BLK_DO_CASE, .way = BLK_CASE_UPPER, .is_still = true),
     DO("break with many after a letter", LONG, WORDS, AS_MUCH, AS_MUCH, TYPE,
         .prepare = prepare_letter, TYPED = "\n"),
     DO("paste two lines with many after a letter", LONG, WORDS, AS_MUCH, AS_MUCH, PASTE,
@@ -956,18 +963,19 @@ const growth_row growth_rows[] = {
         .flags = BLK_HOW_DOWN, .is_ruby = true),
     DO("many blank lines up in Ruby", BLANKS, LINES, AS_MUCH, AS_MUCH, MOVE_LINES, .is_ruby = true),
     DO("a quote for many between blanks", SPACES, WORDS, AS_MUCH, AS_MUCH, TYPE, TYPED = "\""),
-    DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
+    DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES, .prepare = prepare_word),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),
     RUN("search a long text", CODE, MIDDLE, AS_MUCH, HARDLY, search_long,
         .flags = BLK_FINDING_MATCHING_CASE),
     RUN("search a long text in any case", CODE, MIDDLE, AS_MUCH, HARDLY, search_long),
+    RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value", .is_still = true),
     RUN("search a pattern", CODE, MIDDLE, AS_MUCH, HARDLY, search, .flags = BLK_FINDING_REGEX,
-        .letters = "\\w+\\d(?=\\()"),
+        .letters = "\\w+\\d(?=\\()", .is_still = true),
     RUN("search a pattern over lines", BLANK, MIDDLE, AS_MUCH, HARDLY, search,
-        .flags = BLK_FINDING_REGEX, .letters = "\\n+x"),
+        .flags = BLK_FINDING_REGEX, .letters = "\\n+x", .is_still = true),
     RUN("search in a long word", LETTERS, MIDDLE, AS_MUCH, HARDLY, search,
-        .flags = BLK_FINDING_REGEX, .letters = "a+b"),
+        .flags = BLK_FINDING_REGEX, .letters = "a+b", .is_still = true),
     RUN("the next match", CODE, MIDDLE, HARDLY, HARDLY, find, .prepare = prepare_find,
         .command = BLK_FINDING_NEXT, .letters = "value"),
     RUN("replace one", CODE, MIDDLE, AS_MUCH, AS_MUCH, find, .prepare = prepare_find,
@@ -988,7 +996,7 @@ const growth_row growth_rows[] = {
     RUN("scroll", CODE, START, HARDLY, HARDLY, scroll),
     RUN("scroll in a long line", LONG, START, AS_MUCH, HARDLY, scroll),
     RUN("another width", CODE, START, AS_MUCH, AS_MUCH, narrow),
-    RUN("many marks", CODE, START, AS_MUCH, HARDLY, marks),
+    RUN("many marks", CODE, START, AS_MUCH, HARDLY, marks, .is_still = true),
     DO("type before many marks", CODE, START, HARDLY, AS_MUCH, TYPE, .prepare = run_marks,
         TYPED = "a"),
     DO("type over many marks", CODE, ALL, AS_MUCH, AS_MUCH, TYPE, .prepare = run_marks,
@@ -996,24 +1004,27 @@ const growth_row growth_rows[] = {
     RUN("diff", CODE, START, AS_MUCH, AS_MUCH, diff),
     RUN("diff of equal lines", SAME, START, AS_MUCH, AS_MUCH, diff, .flags = BLK_DIFF_MOVES),
     // Lists of the app.
-    RUN("go through all the references", CODE, START, AS_MUCH, HARDLY, references),
-    RUN("go through all the problems", CODE, START, AS_MUCH, HARDLY, problems),
+    RUN("go through all the references", CODE, START, AS_MUCH, HARDLY, references,
+        .is_still = true),
+    RUN("go through all the problems", CODE, START, AS_MUCH, HARDLY, problems, .is_still = true),
     RUN("list the options of a snippet", CODE, START, AS_MUCH, AS_MUCH, options),
     // Proposals and suggestions.
     RUN("letters that open no proposals", CODE, START, AS_MUCH, HARDLY, proposals,
-        .flags = BLK_QUICK_OFF, .letters = "x"),
+        .flags = BLK_QUICK_OFF, .letters = "x", .is_still = true),
     RUN("numbers that open no proposals", CODE, START, AS_MUCH, HARDLY, proposals,
-        .flags = BLK_QUICK_ON, .letters = "1"),
-    RUN("many suggestions", CODE, START, AS_MUCH, HARDLY, suggestions),
-    RUN("suggestions with the same end", LETTERS, START, AS_MUCH, HARDLY, suggestions_with_an_end),
+        .flags = BLK_QUICK_ON, .letters = "1", .is_still = true),
+    RUN("many suggestions", CODE, START, AS_MUCH, HARDLY, suggestions, .is_still = true),
+    RUN("suggestions with the same end", LETTERS, START, AS_MUCH, HARDLY, suggestions_with_an_end,
+        .is_still = true),
     RUN("suggestions after many blanks", SPACES, END, AS_MUCH, HARDLY, seen,
         .prepare = prepare_seen),
     RUN("a suggestion at many between blanks", SPACES, END, AS_MUCH, HARDLY, ghosts,
         .prepare = prepare_ghosts),
     RUN("accept it at many between blanks", SPACES, END, AS_MUCH, AS_MUCH, ghosts,
         .prepare = prepare_ghosts, .command = 1),
+        .prepare = prepare_seen, .is_still = true),
     RUN("suggestions over many blanks", SPACES, END, AS_MUCH, HARDLY, seen, .prepare = prepare_seen,
-        .command = 1),
+        .command = 1, .is_still = true),
     RUN("Tab with an edit and many in the blanks", SPACES, MIDDLE, AS_MUCH, AS_MUCH, tab,
         .prepare = prepare_tab),
     // Text from right to left. The first ones have lines that are ordered row by row.
@@ -1029,14 +1040,16 @@ const growth_row growth_rows[] = {
         .prepare = prepare_directed, .bidi = 10000),
     DO("many left in a line without letters", SIGNS, WORDS, AS_MUCH, HARDLY, LEFT,
         .prepare = prepare_by_text, .bidi = 20000),
+        .prepare = prepare_tab, .is_still = true),
     // Vim.
     RUN("Vim: x", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "x"),
     RUN("Vim: dd", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "dd"),
     RUN("Vim: insert", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "iab<Esc>"),
     RUN("Vim: G", CODE, START, HARDLY, HARDLY, vim, .letters = "G"),
     RUN("Vim: w with a count", CODE, START, AS_MUCH, HARDLY, vim, .letters = "#w"),
-    RUN("Vim: } with a count", BLANK, START, AS_MUCH, HARDLY, vim, .letters = "#}"),
-    RUN("Vim: ( with a count", CODE, END, AS_MUCH, HARDLY, vim, .letters = "#("),
+    RUN("Vim: } with a count", BLANK, START, AS_MUCH, HARDLY, vim, .letters = "#}",
+        .is_still = true),
+    RUN("Vim: ( with a count", CODE, END, AS_MUCH, HARDLY, vim, .letters = "#(", .is_still = true),
     RUN("Vim: % of all", NEST, START, AS_MUCH, HARDLY, vim, .letters = "$%"),
     RUN("Vim: ggdG", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "ggdG"),
     RUN("Vim: yank and put all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "ggyGP"),
@@ -1094,6 +1107,7 @@ const growth_row growth_rows[] = {
     LARGE("large file: it grows after a deletion", grown),
     LARGE("large file: replace one in each page", replaced),
     LARGE("large file: delete with a full undo", erased),
+        .letters = "/nowhere<CR>", .is_still = true),
 };
 const uint32_t growth_rows_count = sizeof(growth_rows) / sizeof(growth_rows[0]);
 
@@ -1122,9 +1136,15 @@ static void run_read_once(growth_world *world, const growth_row *row) {
 }
 
 const growth_row growth_wrong[] = {
-    RUN("read all the text for each line", CODE, START, AS_MUCH, AS_MUCH, read_for_each),
-    RUN("read all the text in what is always the same", CODE, START, HARDLY, HARDLY, read_once),
+    RUN("read all the text for each line", CODE, START, AS_MUCH, AS_MUCH, read_for_each,
+        .is_still = true),
+    RUN("read all the text in what is always the same", CODE, START, HARDLY, HARDLY, read_once,
+        .is_still = true),
     DO("delete all as if it were one letter", CODE, ALL, HARDLY, AS_MUCH, DELETE_LEFT),
     DO("leave for later what grows", CODE, START, HARDLY, HARDLY, TYPE, TYPED = "/* "),
+    // These cost what they say, but nobody would see that they do nothing, or that they do.
+    DO("look for all the matches of blanks", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
+    DO("type and say that nothing changes", CODE, START, HARDLY, AS_MUCH, TYPE, TYPED = "a",
+        .is_still = true),
 };
 const uint32_t growth_wrong_count = sizeof(growth_wrong) / sizeof(growth_wrong[0]);
