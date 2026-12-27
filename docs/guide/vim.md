@@ -145,6 +145,7 @@ threefrom another app
 | When | What |
 | --- | --- |
 | The mouse, a server or another part of the app moves the cursor or changes the text | `blk_vim_window_follow`. The next key does it too, but the app may want to draw before |
+| The app pastes with `BLK_DO_PASTE` in Normal mode | `blk_vim_window_follow`, and then `BLK_DO_LEFT` if the text does not end in a line break and the cursor is still after it, and it again. In Vim the cursor is on the last letter that was pasted, and the module does not know that it was a paste |
 | `blk_vim_wait_until` gives a time | Calls `blk_vim_wait_end` then, if no key came: the start of a mapping may be a key by itself |
 | The state has `BLK_VIM_STATE_ALMOST_FULL` | Reserves, so that no key has to wait |
 | It has an action of its own, as going to a definition | `blk_vim_action_define` with a name, and `blk_vim_map` with some keys to `<Plug>(name)`. It comes back as a request |
