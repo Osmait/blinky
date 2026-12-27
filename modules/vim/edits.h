@@ -18,6 +18,7 @@ typedef struct bk_vim_edits {
     uint32_t room;
     bool
         are_lines; // What goes in at the start of a line is whole lines: its marks go down with it.
+    bool are_joins; // Each line break that goes away takes its line, though the one before is empty.
 } bk_vim_edits;
 
 bk_vim_edits bk_vim_edits_open(const bk_vim_window *window);

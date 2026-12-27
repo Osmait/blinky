@@ -347,7 +347,11 @@ static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *comma
     const uint32_t want = bk_vim_want(window);
     // The column is the indentation of the last line that moves.
     uint32_t row = range.last;
-    while (row > range.first && !ex_lines_moves(window, row, is_left)) row -= 1;
+    bool has_empty = false; // The cursor of Vim goes over all of the lines, and an empty one has no column.
+    while (row > range.first && !ex_lines_moves(window, row, is_left)) {
+        has_empty = has_empty || bk_vim_line_size(window, row) == 0;
+        row -= 1;
+    }
     const bool moves = ex_lines_moves(window, row, is_left);
     bk_vim_jump_add(window, window->cursor);
     if (!bk_vim_shift(window, range.first, range.last, is_left, more + 1U)) return false;
@@ -355,8 +359,11 @@ static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *comma
     bk_vim_change_marks(
         window, bk_vim_line_start(window, range.first), bk_vim_byte_on_letter(window, end));
     BK_ASSERT(range.last <= bk_vim_row_last(window));
-    const uint32_t column = moves ? bk_vim_first_letter(window, row)
-                                  : bk_vim_line_column(window, range.first, want);
+    uint32_t column = 0;
+    if (!has_empty) {
+        column = moves ? bk_vim_first_letter(window, row)
+                       : bk_vim_line_column(window, range.first, want);
+    }
     window->cursor = bk_vim_byte_on_letter(
         window, (bk_vim_place){.row = range.last, .column = column});
     window->wants_again = wants_again; // `j` goes to the column of before.

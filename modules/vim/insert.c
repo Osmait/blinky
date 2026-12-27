@@ -54,6 +54,7 @@ void bk_vim_insert_open(
     insert->paste = BK_VIM_PASTE_NONE;
     insert->is_repeating = false;
     insert->has_moved = false;
+    insert->has_parts = false;
     insert->is_raw_full = false;
     window->mode = replaces ? BK_VIM_REPLACE : BK_VIM_INSERT;
     window->is_one_command = false;
@@ -283,7 +284,9 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
                           : is_live ? window->cursor > insert->start_first
                                     : true;
     // Not after a cursor key with nothing typed since then.
-    if (!insert->has_moved) insert_keep_last(window);
+    // A key that wrote nothing after a cursor key leaves what was typed before it, as in Vim.
+    const bool has_none = insert->has_parts && insert->raw.size == 0;
+    if (!insert->has_moved && !has_none) insert_keep_last(window);
     if (!insert->has_moved || insert->block_count > 0) insert_marks(window);
     bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_INSERT], window->cursor);
     bk_vim_insert_alone(window);
@@ -627,6 +630,7 @@ static void insert_go(bk_vim_window *window, uint32_t place) {
     insert->count = 1;
     insert->count_want = BK_VIM_NOWHERE;
     insert->has_moved = true;
+    insert->has_parts = true;
     insert->is_literal = false;
     insert->paste = BK_VIM_PASTE_NONE;
     insert->indent_row = BK_VIM_NOWHERE;

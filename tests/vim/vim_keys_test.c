@@ -1362,6 +1362,10 @@ static void an_empty_line_fills_its_register(void) {
         {"", "Vcq<Esc>P", "\nq", 0},
         {"ab\n", "yljC<Esc>P", "ab\n", 3},
         {"ab\n", "yljcEX<Esc>P", "ab\nX", 3},
+        // `""` is the register of yanks for a delete too.
+        {"abc", "\"\"x\"0p", "bac", 1},
+        {"abc\nd", "yl\"\"dd\"0p", "d\nabc", 2},
+        {"abc\nd", "yldd\"0p", "da", 1},
     };
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
@@ -1395,6 +1399,9 @@ static void a_shift_by_name_keeps_the_column(void) {
         {"o\nab c", ":><CR>j", "\to\nab c", 3},
         {"o\nab c", "l:><CR>j", "\to\nab c", 3},
         {"ooo\nab c", "ll:><CR>j", "\tooo\nab c", 7},
+        // The cursor of Neovim goes over all the lines, and an empty one has no column.
+        {"abc\n\nend", "ll:.,$<lt><CR>ix<Esc>", "abc\n\nxend", 5},
+        {"abc\nabc\nend", "ll:.,$<lt><CR>ix<Esc>", "abc\nabc\nenxd", 10},
     };
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -392,21 +392,23 @@ bool bk_vim_register_delete(bk_vim_registers *registers, uint32_t name, uint32_t
     const bk_vim_register_text *text, bool has_lines, bool is_big) {
     BK_ASSERT(registers->bytes != NULL);
     if (name == '_') return true;
-    const bool is_named = name != 0 && name != '"' && registers_place(name) != BK_VIM_NOWHERE;
+    // As in Vim, `""` is the register of yanks when it is asked for.
+    const uint32_t own = name == '"' ? '0' : name;
+    const bool is_named = own != 0 && registers_place(own) != BK_VIM_NOWHERE;
     const bool is_long = text->kind == BK_VIM_LINES || has_lines;
     registers_targets targets = {.shifts = is_long || is_big, .adds = name >= 'A' && name <= 'Z'};
     if (is_named) {
-        uint32_t place = registers_place(name);
+        uint32_t place = registers_place(own);
         // A digit is written first, and then it goes to the next one with the others.
         if (targets.shifts && place >= 1 && place < LETTERS_FIRST) place += 1;
-        if (place != LETTERS_FIRST || bk_vim_is_alpha(name)) registers_target(&targets, place);
+        if (place != LETTERS_FIRST || bk_vim_is_alpha(own)) registers_target(&targets, place);
     }
     if (targets.shifts) registers_target(&targets, 1);
     if (!is_named && !is_long) registers_target(&targets, registers_place('-'));
     if (name == 0) registers_target_clipboards(&targets, clipboards);
     BK_ASSERT(targets.count > 0);
     if (!registers_write(registers, &targets, text)) return false;
-    if (is_named) registers->unnamed = registers_small(name);
+    if (is_named) registers->unnamed = registers_small(own);
     if (targets.shifts && !targets.adds) registers->unnamed = '1';
     if (!is_named && !is_long) registers->unnamed = '-';
     return true;

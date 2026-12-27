@@ -466,6 +466,7 @@ bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_
     if (count - 1U > last - row && count <= 2) return false;
     const uint32_t joined = count - 1U > last - row ? last - row : count - 1U;
     bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.are_joins = true;
     const uint32_t first_size = bk_vim_line_size(window, row);
     uint32_t size = first_size;
     uint32_t column = 0;

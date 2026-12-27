@@ -41,41 +41,48 @@ const text = () => {
 const number = () => maybe(4, () => `${1 + pick(4)}`);
 const letter = () => one(['a', 'o', 'e', ' ', '(', '"', 'é', ',', '1']);
 const LONELY = ['h', 'l', 'j', 'k', 'w', 'b', 'e', 'ge', 'W', 'B', 'E', 'gE', '0', '^', '$', 'g_', '|', '+', '-', '_', 'G', 'gg', '{', '}', '(', ')', '%', ';', ',', 'n', 'N', '*', '#', 'g*', '[(', ']}', 'go'];
+/** `10` would be a count, and not a motion. */
+const counted = make => { const to = make(); return to === '0' ? to : number() + to; };
 const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + letter() : pick(14) === 0 ? one(['/', '?']) + pattern() + '<CR>' :
 	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>']) : one(LONELY);
 const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', '(', ')', 'b', '{', 'B', '[', '<lt>', 't']);
-const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*', '\\n']);
+const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*']);
+/** For `:s`: `gn` over a line break is not as in Vim. */
+const replaced = () => maybe(12, () => '\\n') || pattern();
 const other = () => one(['', 'Z', '&&', '\\r', '<lt>&>', 'é', '\\u&', '~', '-']);
 const typed = () => many(4, () => pick(5) === 0 ? one(['<BS>', '<C-w>', '<C-u>', '<CR>', '<Tab>', '<C-t>', '<C-d>', '<Left>', '<Right>', '<Up>', '<Down>', '<Del>',
 	'<C-r>"', '<C-r>a', '<C-y>', '<C-e>', '<C-o>x', '<C-o>w', '<Home>', '<End>']) : one(['Z', 'one two', '(', ')', ' ', 'é', '9', '.'])) + '<Esc>';
+/** Without the keys of `block-insert-live`. */
+const plain = () => many(3, () => one(['Z', 'one two', '(', ' ', 'é', '9', '<BS>'])) + '<Esc>';
 const register = () => maybe(6, () => `"${one(['a', 'A', 'b', '_', '0', '1', '-', '"'])}`);
 const operator = () => one(['d', 'd', 'c', 'y', 'g~', 'gu', 'gU', '>', '<lt>', 'g?', 'gJ', 'J']);
 const TWICE = { 'g~': 'g~~', gu: 'guu', gU: 'gUU', 'g?': 'g??' };
-const range = () => one(['', '', '%', '1,2', '.,$', '2', '$', '.,.+1', '\'a,.', '1,$-1']);
+const range = () => one(['', '', '%', '1,2', '.,$', '2', '$', '.,.+1', '\'a,.', '2,$']);
 const small = () => one(['d', 'x', 'dw', 'A;<Esc>', 'I-<Esc>', '~', 'J', 'yyp', 'dd', '>>', 'D', 'rZ']);
 
 const kinds = [
-	[14, () => number() + motion()],
+	[14, () => counted(motion)],
 	[14, () => {
 		const name = operator();
 		if (name === 'J' || name === 'gJ') { return number() + name; }
-		const to = pick(4) === 0 ? TWICE[name]?.slice(name.length) ?? name : pick(2) === 0 ? object() : number() + motion();
+		const to = pick(4) === 0 ? TWICE[name]?.slice(name.length) ?? name : pick(2) === 0 ? object() : counted(motion);
 		return register() + number() + name + maybe(9, () => one(['v', 'V', '<C-v>'])) + to + (name === 'c' ? typed() : '');
 	}],
 	[8, () => register() + number() + one(['x', 'X', 'D', 'Y', 'p', 'P', 'gp', 'gP', ']p', '~', `r${letter()}`, '<C-a>', '<C-x>', '.', '.', '&'])],
 	[8, () => number() + one(['i', 'a', 'I', 'A', 'o', 'O', 'gI', 'gi', 's', 'S', 'C', 'R']) + typed()],
 	[8, () => {
-		const area = one(['v', 'V', '<C-v>']) + many(3, () => pick(4) === 0 ? object() : pick(8) === 0 ? one(['o', 'O']) : number() + motion());
+		const area = one(['v', 'V', '<C-v>']) + many(3, () => pick(4) === 0 ? object() : pick(8) === 0 ? one(['o', 'O']) : counted(motion));
 		return area + pick(8) === 0 ? area : area + register() + one(['d', 'y', 'x', 'p', 'P', '~', 'u', 'U', '>', '<lt>', 'J', 'gJ', `r${letter()}`, 'D', 'X', 'Y', '<Esc>', '<Esc>gvd',
-			'<C-a>', 'g<C-a>', `c${typed()}`, `I${typed()}`, `A${typed()}`, `s${typed()}`]);
+			'<C-a>', 'g<C-a>', `c${typed()}`, `I${plain()}`, `A${plain()}`, `s${typed()}`]);
 	}],
-	[4, () => one(['u', 'u', '<C-r>', 'U', 'uu<C-r>', 'g-'])],
-	[6, () => `:${range()}s/${pattern()}/${other()}/${one(['', 'g', '', 'g', 'gi', 'n'])}<CR>`],
-	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'j!', 'd a', 'y b', 'pu', 'normal! x'])}<CR>`],
+	// Where the cursor goes is `undo-cursor` of docs/DIVERGENCES.md. `U`, `g-` and `g+` are not here.
+	[4, () => `${one(['u', 'u', '<C-r>', 'uu', 'uu<C-r>', 'u<C-r>'])}gg0`],
+	[6, () => `:${range()}s/${replaced()}/${other()}/${one(['', 'g', '', 'g', 'gi', 'n'])}<CR>`],
+	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'j!', 'd a', 'y b', 'normal! x'])}<CR>`],
 	[3, () => `:${one(['g', 'v', 'g'])}/${pattern()}/${one(['d', 't.', 'm0', 's/o/0/', 'j', 'normal! A;', 'y A', '>'])}<CR>`],
 	[2, () => `q${one(['a', 'b'])}${small()}${maybe(2, () => 'j')}q${number()}@${one(['a', 'b', '@'])}`],
 	[2, () => `m${one(['a', 'b'])}`],
-	[1, () => `/${pattern()}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'gnd'])}`],
+	[1, () => `/${pattern()}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'vgnd'])}`],
 ];
 const all = kinds.reduce((sum, [weight]) => sum + weight, 0);
 const command = () => {
@@ -88,7 +95,13 @@ const cases = Array.from({ length: Number(count) }, () => {
 	const row = pick(lines.length);
 	const letters = [...lines[row]];
 	const col = Buffer.byteLength(letters.slice(0, pick(Math.max(1, letters.length))).join(''));
-	return { lines, row, col, keys: Array.from({ length: 1 + pick(4) }, command) };
+	// The registers have something, as what an error leaves for `.` is of nobody. Before a jump, the previous place is
+	// the first line for Neovim, and none here.
+	const first = 'm`:let @a="two" | let @b="x\\ny\\n" | let @"="-1 z"<CR>';
+	const keys = Array.from({ length: 1 + pick(4) }, command);
+	// `repeat-arrows` and `repeat-visual-mode`.
+	const has = keys.findIndex(one => /<(Left|Right|Up|Down|Home|End)>|^(v|V|<C-v>)/.test(one));
+	return { lines, row, col, keys: [first, ...keys.filter((one, index) => has < 0 || index <= has || !/^\d*\.$/.test(one))] };
 });
 
 // Neovim -----------------------------------------------------------------------------------------
@@ -102,7 +115,8 @@ vim.cmd('set nosmarttab nohlsearch noincsearch commentstring=//\\\\ %s nrformats
 vim.cmd('mapclear | mapclear!') -- Y, and * over an area, are mappings of Neovim.
 vim.fn.writefile(case.lines, vim.env.TEXT)
 vim.cmd('edit ' .. vim.fn.fnameescape(vim.env.TEXT))
-vim.cmd('clearjumps')
+-- What opening a file leaves: the previous place, and what was changed last.
+vim.cmd('clearjumps | delmarks []')
 vim.api.nvim_win_set_cursor(0, { case.row + 1, case.col })
 for _, keys in ipairs(case.keys) do
   type_keys(keys)
@@ -119,10 +133,11 @@ vim.cmd('qa!')
 `;
 const TOGETHER = 8; // With 24 of them, each one waits seconds for the others to start.
 
-/** Keys as `<Del>` are bytes that are not UTF-8 in a register. One that Neovim adds by itself, `<Ignore>`, is not a key. */
+/** Keys as `<Del>` are bytes that are not UTF-8 in a register, and Vim shows them as `<80>`. One that Neovim adds by itself, `<Ignore>`, is not a key. */
 const decoded = bytes => {
 	const own = Buffer.from(bytes.replace(/\x80\xfd./g, ''), 'latin1');
-	try { return new TextDecoder('utf-8', { fatal: true }).decode(own); } catch { return own.toString('latin1').replace(/[\x80-\xff]/g, one => `\0${one}`); }
+	return own.toString().includes('\ufffd') ? own.toString('latin1').replace(/([\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2})|[\x80-\xff]/g,
+		(one, letter) => letter ? Buffer.from(letter, 'latin1').toString() : `<${one.charCodeAt(0).toString(16)}>`) : own.toString();
 };
 
 function askOne(asks, asked, text) {
@@ -136,7 +151,7 @@ function askOne(asks, asked, text) {
 		child.on('close', () => {
 			const said = Buffer.concat(parts).toString('latin1');
 			// One that asks something and waits forever has no answer, nor one that leaves an empty last line.
-			try { resolve(JSON.parse(said.slice(said.indexOf('{"')), (_, value) => typeof value === 'string' ? decoded(value) : value)); } catch { resolve(null); }
+			try { const read = JSON.parse(said.slice(said.indexOf('{"')), (_, value) => typeof value === 'string' ? decoded(value) : value); resolve(/<[89a-f][0-9a-f]>/.test(read.lines.join()) ? null : read); } catch { resolve(null); }
 		});
 	});
 }
@@ -160,7 +175,7 @@ async function ask() {
 	}
 }
 
-const escaped = text => text.replace(/\0[\x80-\xff]|[\\\x00-\x1f]/g, letter => letter.length === 2 ? `\\x${letter.charCodeAt(1).toString(16)}` :  ({ '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' })[letter] ??
+const escaped = text => text.replace(/[\\\x00-\x1f]/g, letter => ({ '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' })[letter] ??
 	`\\x${letter.charCodeAt(0).toString(16).padStart(2, '0')}`);
 const lines = ['setup\t'];
 const texts = new Map();

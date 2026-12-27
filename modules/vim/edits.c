@@ -75,7 +75,8 @@ uint32_t bk_vim_edits_move(const bk_vim_edits *edits, uint32_t place, bool goes_
 }
 
 /// Whether an edit takes a line out, or joins it with the one before. The text is as it was.
-static bool edits_drops(const bk_vim_window *window, const blk_edit *edit, uint32_t line) {
+static bool edits_drops(
+    const bk_vim_window *window, const blk_edit *edit, uint32_t line, bool is_join) {
     BK_ASSERT(edit->start <= edit->end);
     BK_ASSERT(line <= bk_vim_size(window));
     if (edit->start > line || edit->end < line || edit->start == edit->end) return false;
@@ -90,7 +91,7 @@ static bool edits_drops(const bk_vim_window *window, const blk_edit *edit, uint3
         return row_end - row > bk_vim_text_count(text, '\n');
     }
     const bool has_break = text.size > 0 && text.bytes[text.size - 1U] == '\n';
-    return !has_break && bk_vim_place_of(window, (uint32_t)edit->start).column > 0;
+    return !has_break && (is_join || bk_vim_place_of(window, (uint32_t)edit->start).column > 0);
 }
 
 /// Where a line of a `:g` starts now.
@@ -154,7 +155,7 @@ static void edits_drop_lines(
         index = edits_line_from(frame, index, one->start);
         while (index < frame->lines_count && edits_line_of(frame, index) <= one->end) {
             const uint32_t line = (uint32_t)edits_line_of(frame, index);
-            const bool is_dropped = edits_drops(window, one, line);
+            const bool is_dropped = edits_drops(window, one, line, edits->are_joins);
             // The next edit may start where this one ends, and take that line out.
             if (!is_dropped && line == one->end) break;
             if (is_dropped) {

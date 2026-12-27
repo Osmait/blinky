@@ -87,10 +87,11 @@ static void model_yank(
 
 static void model_delete(model *self, uint32_t name, uint32_t clipboards,
     const bk_vim_register_text *text, bool is_long, bool is_big) {
-    const bool is_named = name != 0 && name != '"';
+    const bool is_named = name != 0;
+    const uint32_t own = name == '"' ? '0' : name;
     if (name == '_') return;
-    if (is_named) model_put(self, name, text);
-    if (is_named) self->unnamed = name >= 'A' && name <= 'Z' ? name | 0x20U : name;
+    if (is_named) model_put(self, own, text);
+    if (is_named) self->unnamed = own >= 'A' && own <= 'Z' ? own | 0x20U : own;
     if (is_long || is_big) {
         for (uint32_t place = '9'; place > '1'; place -= 1) {
             self->all[place] = self->all[place - 1U];

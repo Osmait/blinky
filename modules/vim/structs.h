@@ -316,6 +316,7 @@ typedef struct bk_vim_insert {
     bk_vim_paste paste; // What CTRL-R waits for.
     bool is_repeating;
     bool has_moved;   // A cursor key, and nothing typed since.
+    bool has_parts;   // A cursor key, and maybe something typed since.
     bool is_raw_full; // Something typed did not fit in `raw`, so it is not done again.
 } bk_vim_insert;
 
