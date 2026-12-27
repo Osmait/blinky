@@ -32,7 +32,8 @@ static uint32_t draw(box *self, uint32_t below) {
     return test_random_next(&self->random) % below;
 }
 
-static void box_open(box *self, const char *text, uint32_t edits_max) {
+static void box_open_with(
+    box *self, const char *text, uint32_t edits_max, uint32_t written_bytes_max) {
     view_world_open(&self->world, text, NULL);
     self->edits_max = edits_max;
     const blk_finding_options options = {.size = sizeof(options),
@@ -40,9 +41,13 @@ static void box_open(box *self, const char *text, uint32_t edits_max) {
         .text_bytes_max = 64,
         .matches_max = 64,
         .edits_max = edits_max,
-        .written_bytes_max = 256};
+        .written_bytes_max = written_bytes_max};
     TEST_CHECK(blk_finding_create(&options, &self->finding) == BLK_OK);
     TEST_CHECK(blk_finding_open(self->finding, self->world.editor) == BLK_OK);
+}
+
+static void box_open(box *self, const char *text, uint32_t edits_max) {
+    box_open_with(self, text, edits_max, 256);
 }
 
 static void box_close(box *self) {
@@ -193,6 +198,55 @@ static void with_two_letters_in_a_line_break(void) {
     box_open(&self, "foo foo foo foo foo", 2);
     replace_and_check(&self, "a\r\nb", "a\nb");
     box_close(&self);
+}
+
+static const char *const with_breaks[][2] = {{"\n\r", "\n\n"}, {"\r", "\n"}, {"\r\n", "\n"},
+    {"x\r\n\ry", "x\n\ny"}, {"\n", "\n"}, {"\nx\r", "\nx\n"}};
+#define WITH_BREAKS (sizeof(with_breaks) / sizeof(with_breaks[0]))
+
+// Each match writes the line breaks that the box has, wherever a round ends: the `\r` of one and
+// the
+// `\n` of the next one were one line break if they were of the same round (#625).
+static void matches_that_touch_keep_their_line_breaks(void) {
+    static const char *const texts[] = {"foofoo", "foofoofoo\nfoo", "foofoo\r\nfoofoo\r\n"};
+    for (uint32_t index = 0; index < WITH_BREAKS; index += 1) {
+        const char *const written = with_breaks[index][0];
+        const uint32_t size = (uint32_t)strlen(written);
+        for (uint32_t bytes_max = size; bytes_max < 6U * size; bytes_max += 1) {
+            for (uint32_t text = 0; text < sizeof(texts) / sizeof(texts[0]); text += 1) {
+                static box self;
+                box_open_with(&self, texts[text], 1U + (bytes_max % 3U), bytes_max);
+                replace_and_check(&self, written, with_breaks[index][1]);
+                box_close(&self);
+            }
+        }
+    }
+}
+
+// In a document with `\r\n` the edits of an app lose a `\r` at the end of a line, and not these.
+static void one_match_keeps_its_line_breaks(void) {
+    static const char *const texts[] = {"foo", "foo\r\nend"};
+    for (uint32_t index = 0; index < 2U * WITH_BREAKS; index += 1) {
+        const char *const *const what = with_breaks[index / 2U];
+        static box self;
+        static text_copy before;
+        static text_copy wanted;
+        static text_copy found;
+        box_open(&self, texts[index % 2U], 4);
+        read_all(&self, &before);
+        (void)model(&before, what[1], &wanted);
+        const blk_finding_asked asked = {
+            .size = sizeof(asked), .text = piece("foo"), .replacement = piece(what[0])};
+        TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_OK);
+        box_wait(&self);
+        const blk_selection first = {.anchor = 0, .cursor = 3};
+        TEST_CHECK(blk_editor_select(self.world.editor, &first, 1, NULL) == BLK_OK);
+        TEST_CHECK(blk_finding_do(self.finding, BLK_FINDING_REPLACE, 0) == BLK_OK);
+        box_wait(&self);
+        read_all(&self, &found);
+        TEST_CHECK(is_same(&found, &wanted));
+        box_close(&self);
+    }
 }
 
 // It ended after the first round, and the group of undo with it (#160).
@@ -457,6 +511,8 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(after_an_enter),
         TEST_CASE(with_two_letters_in_a_line_break),
+        TEST_CASE(matches_that_touch_keep_their_line_breaks),
+        TEST_CASE(one_match_keeps_its_line_breaks),
         TEST_CASE(with_a_snippet_open),
         TEST_CASE(with_linked_ranges),
         TEST_CASE(it_becomes_read_only),

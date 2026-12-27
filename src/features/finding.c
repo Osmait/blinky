@@ -399,6 +399,23 @@ static bk_result finding_edit(bk_finding *self, const bk_do *command) {
     return done.result;
 }
 
+// Each line break of what a match writes is a `\n` before it goes next to anything else. A `\r` and
+// the `\n` of the next match would be one, and the document takes some as half of its `\r\n`
+// (#625).
+static uint32_t finding_breaks(uint8_t *text, uint32_t size) {
+    BK_ASSERT(text != NULL || size == 0);
+    if (size == 0) return 0;
+    uint32_t to = (uint32_t)bk_utf8_find_byte(text, size, '\r');
+    for (uint32_t at = to; at < size; at += 1) {
+        const bool is_return = text[at] == '\r';
+        if (is_return && at + 1U < size && text[at + 1U] == '\n') continue;
+        text[to] = is_return ? (uint8_t)'\n' : text[at];
+        to += 1;
+    }
+    BK_ASSERT(to <= size);
+    return to;
+}
+
 // `replace`, now that the match of the selection is known, or the next one.
 static void finding_replace(bk_finding *self, const bk_match *match) {
     BK_ASSERT(self->job == BK_FINDING_IDLE);
@@ -418,16 +435,18 @@ static void finding_replace(bk_finding *self, const bk_match *match) {
         return;
     }
     bk_position start = finding_position(&self->reader, match->start.at);
-    const blk_edit edit = {
-        .start = match->start.at, .end = match->end.at, .text = self->written, .text_bytes = size};
+    // Even if what it wrote has line breaks, as Monaco counts it.
+    start.column += finding_units(self->written, size);
+    const blk_edit edit = {.start = match->start.at,
+        .end = match->end.at,
+        .text = self->written,
+        .text_bytes = finding_breaks(self->written, size)};
     const bk_do command = {.kind = BK_DO_REPLACE_MATCH, .edits = &edit, .edits_count = 1};
     const bk_result result = finding_edit(self, &command);
     if (result != BK_OK && result != BK_NOTHING_TO_DO) {
         self->result = result;
         return;
     }
-    // Even if what it wrote has line breaks, as Monaco counts it.
-    start.column += finding_units(self->written, size);
     self->start = start;
     self->current = BK_MATCHES_NONE;
     finding_search(self, true);
@@ -533,7 +552,7 @@ static bk_result finding_round(bk_finding *self, bool is_last) {
     if (is_kept) bk_document_keep(document, false);
     bk_document_lock(document);
     if (result != BK_OK && result != BK_NOTHING_TO_DO) return result;
-    // And not what was given: the document has one byte for each `\r\n`.
+    // And not what was given: the document may also take out the blanks that Enter left.
     self->shift += (int64_t)finding_bytes(document) - (int64_t)bytes;
     self->rounds += 1;
     self->edits_count = 0;
@@ -612,8 +631,7 @@ static bk_result finding_replace_add(bk_finding *self, const bk_match *match) {
         BK_ASSERT(self->edits != NULL);
         BK_ASSERT(self->written_bytes <= self->options.written_bytes_max);
         uint8_t *to = &self->written[self->written_bytes];
-        const uint32_t size = !has_room
-                                  ? BK_REPLACE_FULL
+        uint32_t size = !has_room ? BK_REPLACE_FULL
                                   : bk_replacement_write(&self->replacement, reader, groups, count,
                                         to, self->options.written_bytes_max - self->written_bytes);
         if (size == BK_REPLACE_FULL) {
@@ -622,6 +640,7 @@ static bk_result finding_replace_add(bk_finding *self, const bk_match *match) {
             if (result != BK_OK) return result;
             continue;
         }
+        size = finding_breaks(to, size);
         self->written_bytes += size;
         if (is_joined) {
             last->end = match->end.at;
