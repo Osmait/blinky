@@ -5,6 +5,7 @@
 # - Cases that nobody has seen, compared with Monaco and Neovim: `compare.cmake`.
 # - Every pair of actions of the simulator, with other seeds.
 # - What each command costs with four times as much of everything: `growth_sweep`.
+# - The tests of the example of the window, which no preset builds: `window.cmake`.
 #
 # Usage: cmake [-D SECONDS=480] [-D SEED=20261227] -P cmake/night.cmake
 #
@@ -47,6 +48,7 @@ run_long("what Monaco and Neovim do" "${CMAKE_COMMAND}" -D SEED=${SEED} -P cmake
 run_long("the pairs of actions" build/gcc/simulator --pairs 40 --failures 12 ${SEED})
 run_long("what each command costs" build/gcc/growth_sweep
   tests/growth/sweep_known.txt 0 1)
+run_long("the example of the window" "${CMAKE_COMMAND}" -P cmake/window.cmake)
 
 execute_process(COMMAND "${folder}/ctest" --preset fuzz WORKING_DIRECTORY "${root}"
   RESULT_VARIABLE result)

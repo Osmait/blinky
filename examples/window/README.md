@@ -4,7 +4,8 @@ Blinky with [gpuzi](https://github.com/Osmait/gpuzi), a UI framework in Zig: Bli
 draws it with a real font. It is an editor to work with, and it shows how the public API is used from another project, with
 nothing but `blinky.h`, `blinky_lsp.h` and `blinky_vim.h`.
 
-It is a project of its own, and nothing else in this repository needs gpuzi or builds this. It was made with gpuzi 0.4.0,
+It is a project of its own, and nothing else in this repository needs gpuzi. `cmake -P cmake/window.cmake` runs its tests, and
+the check of each night does too. It was made with gpuzi 0.4.0,
 `0da6b6e`, which has to be in `build/gpuzi`:
 
 ```sh

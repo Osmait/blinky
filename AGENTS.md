@@ -77,7 +77,8 @@ The times are of a computer of 12 threads.
 | `cmake --workflow --preset check` | Clang with every rule, and the tests with ASan and UBSan | Some 10 minutes |
 | `cmake -P cmake/compare.cmake` | New cases of Monaco and Neovim, other ones each day, played here. It needs the compiled Monaco of `oracle/README.md` | Some 15 minutes |
 | `cmake -P cmake/without.cmake` | Takes away the correction of each commit that solves an issue since `origin/main`, and says which ones no test sees. **Before publishing** | A minute or two each |
-| `cmake -P cmake/night.cmake` | `compare`, every pair of actions, the cost of every command, and eight minutes of each fuzzer. Only here, and never on GitHub | A night |
+| `cmake -P cmake/window.cmake` | The tests of `examples/window`, which no preset builds. It needs `zig` and `build/gpuzi`. For a change of the public API | Some 4 minutes the first time, and then less |
+| `cmake -P cmake/night.cmake` | `compare`, every pair of actions, the cost of every command, `window`, and eight minutes of each fuzzer. Only here, and never on GitHub | A night |
 
 The other presets are `gcc`, `gcc32`, `msan`, `tsan`, `fuzz`, `wasm` and `wasm-fast`. `docs/STYLE.md` says what each one
 catches.
