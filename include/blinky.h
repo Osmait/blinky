@@ -3790,7 +3790,9 @@ typedef struct blk_smaller_answer {
     uint32_t reserved;
 } blk_smaller_answer;
 
-// BLK_INVALID if a document would not take the edits, or if a text is not UTF-8.
+// BLK_INVALID if a document would not take the edits, or if a text is not UTF-8. A `\r\n` that is
+// cut between two edits that touch is one break. BLK_LIMIT_REACHED if they are more than
+// `edits_max`, also when half of a break that is cut has to be one more.
 blk_result blk_smaller_run(blk_smaller *smaller, const blk_document *document,
     const blk_smaller_question *question, blk_smaller_answer *answer);
 

@@ -239,6 +239,57 @@ static bool given_join(bk_smaller *self, uint32_t first, uint32_t run, blk_edit 
     return true;
 }
 
+// Whether a document takes a `\r` at the end of a text as one more break. At the end of a line of a
+// document with `\r\n` it is half of the one that is there.
+static bool return_is_break(const bk_document *document, uint64_t start, uint64_t end) {
+    static const uint8_t half[] = {'\r'};
+    blk_edit edit = {.start = start, .end = end, .text = half, .text_bytes = sizeof(half)};
+    BK_ASSERT(start <= end);
+    bk_edits_clean(document, &edit, 1);
+    BK_ASSERT(edit.text_bytes <= sizeof(half));
+    return edit.text_bytes > 0;
+}
+
+// Whether the `\r` at the end of an edit is a break in the text of the whole run, up to `next`. It
+// is not if the next text starts with the other half. Each text is looked at once.
+static bool given_has_break(
+    const bk_smaller *self, const bk_document *document, uint32_t index, uint32_t next) {
+    BK_ASSERT(index < next);
+    BK_ASSERT(next <= self->limits.edits_max);
+    for (uint32_t after = index + 1U; after < next; after += 1) {
+        const blk_edit *edit = &self->given[after];
+        if (edit->text_bytes > 0) return edit->text[0] != '\n';
+    }
+    return return_is_break(document, self->given[index].start, self->given[next - 1U].end);
+}
+
+// The edits of a run as they came, with as many breaks as when they are one: the document reads
+// each text apart, and would take the halves of a `\r\n` that is cut as two, or none. `room` is
+// how many there may be. False if a break needs one more.
+static bool given_stay(
+    bk_smaller *self, const bk_document *document, uint32_t first, uint32_t next, uint32_t room) {
+    static const uint8_t line_break[] = {'\n'};
+    uint32_t left = room - (next - first);
+    BK_ASSERT(first < next);
+    BK_ASSERT(room >= next - first);
+    for (uint32_t index = first; index < next; index += 1) {
+        blk_edit edit = self->given[index];
+        const bool is_half = edit.text_bytes > 0 && edit.text[edit.text_bytes - 1U] == '\r';
+        const bool has_break = is_half && given_has_break(self, document, index, next);
+        const bool is_read = is_half && return_is_break(document, edit.start, edit.end);
+        if (is_half && !(has_break && is_read)) edit.text_bytes -= 1U;
+        answer_add(self, &edit);
+        if (!has_break || is_read) continue;
+        if (left == 0) return false;
+        left -= 1U;
+        edit.start = edit.end;
+        edit.text = line_break;
+        edit.text_bytes = sizeof(line_break);
+        answer_add(self, &edit);
+    }
+    return true;
+}
+
 // Leaves the smaller edits of one, or false if it stays as it is.
 static bool edit_shrink(bk_smaller *self, const bk_document *document, blk_edit *edit,
     uint32_t edits_max, bool is_pretty, uint64_t steps_max) {
@@ -273,9 +324,7 @@ bk_result bk_smaller_run(bk_smaller *self, const bk_document *document, const bl
                               edit_shrink(self, document, &edit, room, is_pretty, steps_max);
         if (!is_small) {
             self->is_coarse = true;
-            for (uint32_t index = first; index < next; index += 1) {
-                answer_add(self, &self->given[index]);
-            }
+            if (!given_stay(self, document, first, next, room)) return BK_LIMIT_REACHED;
         }
         first = next;
     }

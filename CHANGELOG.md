@@ -1043,6 +1043,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   The header says how long a million of them take, and that zero is no limit.
 - Destroying the proposals (`blk_completion_destroy`) after something else changed the text, while
   `blk_completion_ask` waits for the best one, does not end the app.
+- `blk_smaller_run` leaves one break where a formatter cuts a `\r\n` between two edits that touch, also when they are too large
+  to be made smaller. There were two, or none in a document with `\r\n`.
 - An answer of a formatter that does not fit in the document can be given again after `blk_document_reserve`. The
   first try dropped the request, so the second one was "too late" and the text stayed without its format. The same
   after any other result that is not BLK_OK.
