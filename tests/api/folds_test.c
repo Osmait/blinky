@@ -20,6 +20,8 @@ typedef struct folds_world {
 } folds_world;
 
 // Lines:                    0  1   2    3    4   5  6  7   8
+#define PARTS 13U
+
 static const char text[] = "a\n b\n  c\n  d\n e\nf\ng\n h\ni";
 
 static blk_folds_options options_usual(folds_world *self) {
@@ -527,6 +529,36 @@ static void fold_is(const blk_folds *folds, uint32_t at, uint32_t start, uint32_
 }
 
 // Two editors of a document, each one with its own size of a tab and its own object (#303).
+// The ranges that a cursor is in stay open, whatever the order in which the app gave the cursors.
+static void the_order_of_the_cursors_says_nothing(void) {
+    static folds_world self;
+    static char blocks[(PARTS * 5U) + 1U];
+    for (uint32_t at = 0; at < PARTS * 5U; at += 1) blocks[at] = "a\n b\n"[at % 5U];
+    for (uint32_t step = 1; step < PARTS; step += 1) { // `PARTS` is a prime.
+        world_open(&self, blocks, 0);
+        TEST_CHECK(steps_run(self.folds) == BLK_FOLDS_DONE);
+        TEST_CHECK(info_of(&self).count == PARTS);
+        blk_selection cursors[PARTS];
+        bool has_cursor[PARTS] = {false};
+        const uint32_t count = 1U + (step % 8U);
+        for (uint32_t index = 0; index < count; index += 1) {
+            const uint32_t block = (index * step) % PARTS;
+            const uint64_t place = (uint64_t)block * 5U;
+            cursors[index] = (blk_selection){.anchor = place, .cursor = place};
+            has_cursor[block] = true;
+        }
+        TEST_CHECK(blk_editor_select(self.world.editor, cursors, count, NULL) == BLK_OK);
+        TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_LEVEL, 1) == BLK_OK);
+        for (uint32_t block = 0; block < PARTS; block += 1) {
+            blk_fold fold;
+            TEST_CHECK(blk_folds_get(self.folds, block, &fold) == BLK_OK);
+            TEST_CHECK(fold.start_line == 2U * block);
+            TEST_CHECK((fold.is_collapsed == 0) == has_cursor[block]);
+        }
+        world_close(&self);
+    }
+}
+
 static void two_sizes_of_a_tab(void) {
     static folds_world self;
     world_open(&self, "a\n\tb\n\t\tc\n    d\n\t\te\nf", 0);
@@ -583,6 +615,7 @@ int main(void) {
         TEST_CASE(what_is_wrong),
         TEST_CASE(ranges_that_come_after_it_is_off),
         TEST_CASE(the_app_and_the_folds_hide_apart),
+        TEST_CASE(the_order_of_the_cursors_says_nothing),
         TEST_CASE(two_sizes_of_a_tab),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

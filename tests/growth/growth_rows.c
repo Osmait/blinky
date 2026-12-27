@@ -839,6 +839,7 @@ const growth_row growth_rows[] = {
         .prepare = prepare_letter, TYPED = "p\nq"),
     DO("join many lines into one", BLANK, LINES, AS_MUCH, AS_MUCH, DELETE_LEFT,
         .prepare = prepare_starts),
+    DO("type with many cursors given backwards", CODE, BACK, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),

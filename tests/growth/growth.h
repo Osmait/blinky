@@ -37,6 +37,7 @@ typedef enum growth_cursors {
     GROWTH_END,
     GROWTH_ALL,   // The whole text is selected.
     GROWTH_LINES, // One in each line, after its fourth letter if it has so many.
+    GROWTH_BACK,  // The same, given from the last line to the first one.
     GROWTH_WORDS, // One in each word of the only line.
 } growth_cursors;
 

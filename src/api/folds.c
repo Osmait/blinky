@@ -10,6 +10,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/sort.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "edit/cursors.h"
@@ -108,22 +109,37 @@ static bk_fold_selection folds_selection(const bk_reader *reader, blk_selection 
         .is_empty = first == last};
 }
 
-// Reads the selections of the editor, in the order of the text. Gives how many.
+static bool folds_is_after(const void *context, uint32_t a, uint32_t b) {
+    const api_folds *self = context;
+    BK_ASSERT(a < self->cursors_max);
+    BK_ASSERT(b < self->cursors_max);
+    return self->selected[a].first_line > self->selected[b].first_line;
+}
+
+static void folds_swap(void *context, uint32_t a, uint32_t b) {
+    const api_folds *self = context;
+    BK_ASSERT(a < self->cursors_max);
+    BK_ASSERT(b < self->cursors_max);
+    const bk_fold_selection one = self->selected[a];
+    self->selected[a] = self->selected[b];
+    self->selected[b] = one;
+}
+
+// Reads the selections of the editor, by the line where they start. Gives how many. Of those that
+// start in one line, only one may reach another line, so their order says nothing.
 static uint32_t folds_selections(api_folds *self) {
     const uint32_t count = blk_editor_selections(self->owner, self->selections, self->cursors_max);
     const bk_reader reader = bk_document_reader(self->folds.document);
     BK_ASSERT(count > 0);
     BK_ASSERT(count <= self->cursors_max);
+    bool is_sorted = true;
     for (uint32_t index = 0; index < count; index += 1) {
-        const bk_fold_selection one = folds_selection(&reader, self->selections[index]);
-        // The main one goes first and the others are nearly always in order.
-        uint32_t at = index;
-        while (at > 0 && self->selected[at - 1U].first_line > one.first_line) {
-            self->selected[at] = self->selected[at - 1U];
-            at -= 1;
-        }
-        self->selected[at] = one;
+        self->selected[index] = folds_selection(&reader, self->selections[index]);
+        is_sorted = is_sorted && (index == 0 || !folds_is_after(self, index - 1U, index));
     }
+    // The app gives them in any order, and the main one goes first.
+    const bk_sort_by by = {.is_after = folds_is_after, .swap = folds_swap, .context = self};
+    if (!is_sorted) bk_sort(&by, count);
     for (uint32_t index = 0; index < count; index += 1) {
         self->lines[index] = self->selected[index].first_line;
     }

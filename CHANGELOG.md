@@ -111,6 +111,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Faster**: Enter, a paste of several lines and Backspace at the start of many lines, with thousands of cursors, and their
   undo. The line that was cut or joined was read for each cursor. In one line of 72 KB with 8,000, Enter took 0.31 s, and now
   it takes 76 ms.
+- **Faster**: the folds after each edit when the app gave thousands of cursors from the last one to the first. They were put
+  in order one by one. With 10,000, a step took up to 31 ms, and now it takes what it takes for cursors in order.
 - **Breaks the API**: `paint`, `flags` and `lane` of `blk_decoration` have 32
   bits, as the eight of `flags` were all used. Build again; code that writes them stays as it is.
 - **Breaks the API**: `settings` of `blk_editor_options`, `blk_view_options` and `blk_completion_options` is a pointer to them,
