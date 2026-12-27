@@ -680,9 +680,9 @@ static void after_ctrl_o_the_line_goes_with_the_text(void) {
         {"jA<C-o>", 0, 4, "", "zzx", "twox"},
         {"jA<C-o>", 0, 0, "new\n", "zzx", "new\none\ntwox"},
         {"A<C-o>", 0, 0, "> ", "zzx", "> onex\ntwo"},
-        // It goes to another line, so it is as any other command.
-        {"jA<C-o>", 0, 0, "new\n", "kx", "new\nonxe\ntwo"},
-        {"A<C-o>", 0, 0, "new\n", "kx", "nexw\none\ntwo"},
+        // In another line it goes to the column that the insert had, as in Neovim.
+        {"jA<C-o>", 0, 0, "new\n", "kx", "new\nonex\ntwo"},
+        {"A<C-o>", 0, 0, "new\n", "kx", "newx\none\ntwo"},
         {"A<C-o>", 0, 0, "> ", "0x", "x> one\ntwo"},
     };
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {

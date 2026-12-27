@@ -5,6 +5,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex_parts.h"
+#include "vim/insert.h"
 #include "vim/jumps.h"
 #include "vim/letters.h"
 #include "vim/line_marks.h"
@@ -124,7 +125,7 @@ static bool ex_lines_take(bk_vim_window *window, const bk_vim_ex_command *comman
     if (!bk_vim_operate(window, BK_VIM_OP_DELETE, &region, reg, 1)) return false;
     const uint32_t most = ex_lines_last(window);
     bk_vim_ex_go(window, range.first < most ? range.first : most);
-    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    bk_vim_insert_goes_on(window, window->cursor); // Not in the column that `dd` goes to.
     return true;
 }
 

@@ -110,6 +110,10 @@ void bk_vim_old_column(bk_vim_window *window, const bk_vim_region *region) {
     window->cursor = bk_vim_line_start(window, row) + bk_vim_line_column(window, row, old);
     window->want = old;
     window->wants_again = false;
+    // After CTRL-O that column may be after the last letter.
+    const bool is_past = old >
+                         bk_vim_cursor_column(window, bk_vim_place_of(window, window->cursor));
+    if (is_past) bk_vim_insert_goes_on(window, bk_vim_line_end(window, row));
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 

@@ -1887,6 +1887,152 @@ static void a_block_knows_whether_it_goes_to_the_end(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// CTRL-O at the end of a line puts the cursor on the last letter for one command, and the insert
+/// goes on in the column of after it. The rows are what Neovim does with each command.
+static void a_command_of_an_insert_keeps_the_column_of_the_end(void) {
+    static const struct {
+        const char *command;
+        const char *after;
+    } cases[] = {
+        {"j", "aa (x)\nbb bbb bb\n\tkZ"},
+        {"k", "aa (x)Z\nbb bbb bb\n\tk"},
+        {"jj", "aa (x)\nbb bbb bb\n\tkjZ"},
+        {"G", "aa (x)\nbb bbb bb\n\tkZ"},
+        {"gg", "aa (x)Z\nbb bbb bb\n\tk"},
+        {"dd", "aa (x)\n\tkZ"},
+        {">>", "aa (x)\n\tbZb bbb bb\n\tk"},
+        {"<lt><lt>", "aa (x)\nbb bbb bbZ\n\tk"},
+        {"dj", "aa (x)Z"},
+        {"yk", "aa (x)Z\nbb bbb bb\n\tk"},
+        {"yj", "aa (x)\nbb bbb bbZ\n\tk"},
+        {"gUk", "AA (X)Z\nBB BBB BB\n\tk"},
+        {"gUj", "aa (x)\nBB BBB BBZ\n\tK"},
+        {"gUU", "aa (x)\nZBB BBB BB\n\tk"},
+        {"yy", "aa (x)\nbb bbb bbZ\n\tk"},
+        {"cc", "aa (x)\nZ\n\tk"},
+        {"O", "aa (x)\nZ\nbb bbb bb\n\tk"},
+        {"o", "aa (x)\nbb bbb bb\nZ\n\tk"},
+        {"x", "aa (x)\nbb bbb bZ\n\tk"},
+        {"D", "aa (x)\nbb bbb bZ\n\tk"},
+        {"dw", "aa (x)\nbb bbb bZ\n\tk"},
+        {"db", "aa (x)\nbb bbb bZ\n\tk"},
+        {"diw", "aa (x)\nbb bbb Z\n\tk"},
+        {"~", "aa (x)\nbb bbb bBZ\n\tk"},
+        {"r#", "aa (x)\nbb bbb b#Z\n\tk"},
+        {"w", "aa (x)\nbb bbb bb\n\tZk"},
+        {"b", "aa (x)\nbb bbb Zbb\n\tk"},
+        {"0", "aa (x)\nZbb bbb bb\n\tk"},
+        {"$", "aa (x)\nbb bbb bbZ\n\tk"},
+        {"^", "aa (x)\nZbb bbb bb\n\tk"},
+        {"h", "aa (x)\nbb bbb Zbb\n\tk"},
+        {"l", "aa (x)\nbb bbb bbZ\n\tk"},
+        {":m0<CR>", "bb bbb bbZ\naa (x)\n\tk"},
+        {":t.<CR>", "aa (x)\nbb bbb bb\nbb bbb bbZ\n\tk"},
+        {":d<CR>", "aa (x)\n\tkZ"},
+        {":1d<CR>", "Zbb bbb bb\n\tk"},
+        {":2<CR>", "aa (x)\nbb bbb bbZ\n\tk"},
+        {":s/b/B/<CR>", "aa (x)\nZBb bbb bb\n\tk"},
+        {"Vd", "aa (x)\n\tkZ"},
+        {"Vy", "aa (x)\nZbb bbb bb\n\tk"},
+        {"vy", "aa (x)\nbb bbb bbZ\n\tk"},
+        {"v0d", "aa (x)\nZ\n\tk"},
+        {"yyp", "aa (x)\nbb bbb bbpZ\n\tk"},
+        {"p", "aa (x)\nbb bbb bbaZ\n\tk"},
+        {"zz", "aa (x)\nbb bbb bbZ\n\tk"},
+        {"<Esc>", "aa (x)\nbb bbb bbZ\n\tk"},
+        {"j<C-o>k", "aa (x)\nbb bbb bbZ\n\tk"},
+        {"yk<C-o>j", "aa (x)\nbb bbbZ bb\n\tk"},
+        {"gUU<C-o>j", "aa (x)\nBB BBB BB\nZ\tk"},
+        {"$<C-o>j", "aa (x)\nbb bbb bb\n\tkZ"},
+        {"diw<C-o>j", "aa (x)\nbb bbb \nZ\tk"},
+        {">><C-o>j", "aa (x)\n\tbb bbb bb\n\tkZ"},
+        {"dd<Up>", "aa (x)Z\n\tk"},
+        {"dk<Up>", "\tkZ"},
+        {"x<Down>", "aa (x)\nbb bbb b\n\tZk"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        char keys[64];
+        vim_world world;
+        (void)snprintf(keys, sizeof(keys), "yljA<C-o>%sZ<Esc>", cases[index].command);
+        vim_world_open(&world, vim_piece("aa (x)\nbb bbb bb\n\tk"), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+        vim_world_check(&world, cases[index].after, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// The same from other places of the line and with an arrow or a second CTRL-O after it.
+static void the_column_goes_on_after_a_command_of_an_insert(void) {
+    static const typed_case cases[] = {
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "jA<C-o>ykZ<Esc>",
+            "aa bb cc (x)Z\nzz zz ddddddddd\n\tk foo", 12},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "A<C-o>djZ<Esc>", "\tk fooZ", 6},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "jA<C-o>gUkZ<Esc>",
+            "AA BB CC (X)Z\nZZ ZZ DDDDDDDDD\n\tk foo", 12},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "jjA<C-o>ykZ<Esc>",
+            "aa bb cc (x)\nzz zz dddddddZdd\n\tk foo", 26},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "jjA<C-o>gUkZ<Esc>",
+            "aa bb cc (x)\nZZ ZZ DDDDDDDZDD\n\tK FOO", 26},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "A<C-o>>jZ<Esc>",
+            "\taa bZb cc (x)\n\tzz zz ddddddddd\n\tk foo", 5},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "$i<C-o>ddZ<Esc>", "zz zz dddddZdddd\n\tk foo",
+            11},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "$i<C-o>ddjxZ<Esc>",
+            "zz zz dddddjxZdddd\n\tk foo", 13},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "jAq<C-o>cc<Up>Z<Esc>",
+            "Zaa bb cc (x)\n\n\tk foo", 0},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "jAq<C-o>cc<Esc>kx", "a bb cc (x)\n\n\tk foo",
+            0},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "jS<C-o>:$<CR>Z<Esc>",
+            "aa bb cc (x)\n\nZ\tk foo", 14},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "jA<C-o>:$<CR>Z<Esc>",
+            "aa bb cc (x)\nzz zz ddddddddd\n\tk fooZ", 35},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "3lo<C-o>vjdZ<Esc>",
+            "aa bb cc (x)\nZz zz ddddddddd\n\tk foo", 13},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "eR<C-o>ddZZ<Esc>", "zZZzz ddddddddd\n\tk foo",
+            2},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "ei<C-o>ddZZ<Esc>", "zZZz zz ddddddddd\n\tk foo",
+            2},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "A<C-o>VdZ<Esc>", "zz zz ddddddZddd\n\tk foo",
+            12},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "A<C-o>VjdZ<Esc>", "\tk fooZ", 6},
+        {"aa bb cc (x)\nzz zz ddddddddd\n\tk foo", "A<C-o>vjyZ<Esc>",
+            "aa bb cc (x)Z\nzz zz ddddddddd\n\tk foo", 12},
+        {"xyzzy \tk --\nzz;\nzz; a a -- q\n-- (x) a -- zz;\nhéllo", "$Aq<C-o>dj<Down>Z<Esc>",
+            "zz; a a -- q\n-- (x) a -- Zzz;\nhéllo", 25},
+        {"xyzzy \tk --\nzz;\nzz; a a -- q\n-- (x) a -- zz;\nhéllo", "$Aq<C-o>djZ<Esc>",
+            "zz; a a -- qZ\n-- (x) a -- zz;\nhéllo", 12},
+        {"xyzzy \tk --\nzz;\nzz; a a -- q\n-- (x) a -- zz;\nhéllo", "$Aq<C-o>dd<Down>Z<Esc>",
+            "zz;\nzz;Z a a -- q\n-- (x) a -- zz;\nhéllo", 7},
+        {"xyzzy \tk --\nzz;\nzz; a a -- q\n-- (x) a -- zz;\nhéllo", "$Aq<C-o>dj<C-o>jZ<Esc>",
+            "zz; a a -- q\n-- (x) a -- Zzz;\nhéllo", 25},
+        {"xyzzy \tk --\nzz;\nzz; a a -- q\n-- (x) a -- zz;\nhéllo", "jA<C-o>dd<Down>Z<Esc>",
+            "xyzzy \tk --\nzz; a a -- q\n-- Z(x) a -- zz;\nhéllo", 28},
+        {"xyzzy \tk --\nzz;\nzz; a a -- q\n-- (x) a -- zz;\nhéllo", "jA<C-o>dd<C-o>jZ<Esc>",
+            "xyzzy \tk --\nzz; a a -- q\n-- Z(x) a -- zz;\nhéllo", 28},
+        {"xyzzy \tk --\nzz;\nzz; a a -- q\n-- (x) a -- zz;\nhéllo", "$i<C-o>dd<Down>Z<Esc>",
+            "zz;\nzz;Z a a -- q\n-- (x) a -- zz;\nhéllo", 7},
+        {"xyzzy \tk --\nzz;\nzz; a a -- q\n-- (x) a -- zz;\nhéllo", "$i<C-o>djZ<Esc>",
+            "zz; a a -- Zq\n-- (x) a -- zz;\nhéllo", 11},
+        {"xyzzy \tk --\nzz;\nzz; a a -- q\n-- (x) a -- zz;\nhéllo", "$i<C-o>dj<Down>Z<Esc>",
+            "zz; a a -- q\n-- (x) a --Z zz;\nhéllo", 24},
+        {"\tk héllo a foo zz;\na\n--", "$i<C-o><lt><lt><Up>Z<Esc>", "k héllo a foo zz;Z\na\n--",
+            18},
+        {"\tk héllo a foo zz;\na\n--", "$i<C-o><lt><lt>Z<Esc>", "k héllo a foo zz;Z\na\n--", 18},
+        {"\tk héllo a foo zz;\na\n--", "$i<C-o><lt>jZ<Esc>", "k héllo a foo zz;Z\na\n--", 18},
+        {"\tk héllo a foo zz;\na\n--", "$i<C-o>>>Z<Esc>", "\t\tk héllo Za foo zz;\na\n--", 11},
+        {"\tk héllo a foo zz;\na\n--", "$i<C-o>V<lt>Z<Esc>", "k héllo a foo zz;Z\na\n--", 18},
+        {"\tk héllo a foo zz;\na\n--", "$i<C-o><lt><lt><C-o>jZ<Esc>", "k héllo a foo zz;\naZ\n--",
+            20},
+        {"\tk héllo a foo zz;\na\n--", "$i<C-o>:<lt><CR>Z<Esc>", "Zk héllo a foo zz;\na\n--", 0},
+        {"aa bb cc (x)\nzz", "A<C-o>:t.<CR>Z<Esc>", "aa bb cc (x)\naa bb cc (x)Z\nzz", 25},
+        {"\tk a\nbb bb bb bb", "A<C-o>vy<C-o>jZ<Esc>", "\tk a\nbb bb bb bZb", 15},
+        {"\naa aa", "i<C-o>$<C-o>jZ<Esc>", "\naa aaZ", 6},
+        {"aa bb\n\taa aa", "$R<C-o>`[<Down>Z<Esc>", "aa bb\nZaa aa", 6},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -1942,6 +2088,8 @@ int main(void) {
         TEST_CASE(a_motion_after_the_end_gives_a_block_its_column_back),
         TEST_CASE(a_block_knows_whether_it_goes_to_the_end),
         TEST_CASE(an_empty_pair_is_not_selected),
-        TEST_CASE(an_attribute_may_have_the_letters_of_a_tag)};
+        TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
+        TEST_CASE(a_command_of_an_insert_keeps_the_column_of_the_end),
+        TEST_CASE(the_column_goes_on_after_a_command_of_an_insert)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

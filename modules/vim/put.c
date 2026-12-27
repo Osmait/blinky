@@ -455,10 +455,12 @@ static bool put_end(put_work *work) {
     window->cursor = is_typing ? bk_vim_byte_of(window, bk_vim_in_line(window, work->cursor))
                                : bk_vim_byte_on_letter(window, work->cursor);
     window->wants_again = true;
+    uint32_t after = window->cursor;
     if (work->is_inside) {
         const uint32_t row = bk_vim_line_start(window, work->cursor.row);
-        bk_vim_insert_goes_on(window, row + bk_vim_letter_after(window, work->cursor));
+        after = row + bk_vim_letter_after(window, work->cursor);
     }
+    bk_vim_insert_goes_on(window, after); // Also if the put deleted some lines before.
     const bk_vim_place start = bk_vim_in_line(window, work->start);
     const bk_vim_place end = bk_vim_in_line(window, work->end);
     // Not `bk_vim_change_marks`: a block with nothing in it may end before it starts, as in Vim.

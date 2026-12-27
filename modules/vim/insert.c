@@ -370,7 +370,13 @@ static bool insert_one_command(bk_vim_window *window) {
     insert->one_command_row = at.row;
     insert->one_command_replaces = window->mode == BK_VIM_REPLACE;
     insert->count = 1;
+    // The command wants the column of the insert, and not the one of the last letter, where the
+    // cursor is only for it. If nothing was typed, it is the one that there was.
+    const bool is_old = insert->has_moved && !window->wants_again;
+    const uint32_t column = is_old ? window->want : bk_vim_columns_at(window, at);
     const bool is_good = insert_end(window, true);
+    if (window->wants_again) window->want = column;
+    window->wants_again = false;
     insert_wait_command(window, 1);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     return is_good;
@@ -428,17 +434,24 @@ static bool insert_lost_end(const bk_vim_window *window, uint32_t row) {
 /// away all that there was after it.
 static void insert_go_after(bk_vim_window *window) {
     const bk_vim_insert *insert = &window->insert;
-    if (insert->one_command_place != BK_VIM_NOWHERE) window->cursor = insert->one_command_place;
+    if (insert->one_command_place != BK_VIM_NOWHERE) {
+        window->cursor = insert->one_command_place;
+        window->wants_again = true;
+    }
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     const uint32_t size = bk_vim_line_size(window, at.row);
     BK_ASSERT(at.column <= size);
-    const uint32_t column = bk_vim_cursor_column(window, at);
-    const uint32_t want = bk_vim_want(window);
+    // It is in the insert again, where a tab counts from its first column.
+    if (window->wants_again) window->want = bk_vim_columns_at(window, at);
+    window->wants_again = false;
     const bool was_there = insert->one_command_at_end && at.row == insert->one_command_row;
     if (at.column >= size) return;
-    if (!was_there && want <= column && !insert_lost_end(window, at.row)) return;
+    const bool has_lost_end = insert_lost_end(window, at.row);
+    const bool is_past = window->want > bk_vim_cursor_column(window, at);
+    if (!was_there && !is_past && !has_lost_end) return;
     if (bk_vim_letter_after(window, at) != size) return;
     window->cursor += size - at.column;
+    if (has_lost_end) window->wants_again = true; // For Vim it was there all the time.
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 
