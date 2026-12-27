@@ -24,7 +24,8 @@ typedef struct bk_moves_block {
 } bk_moves_block;
 
 typedef struct bk_moves_blocks {
-    bk_moves_block of[2]; // With text, and blank.
+    bk_moves_block of[2];    // With text, and blank.
+    bk_moves_block stops[2]; // The only line of each where the last one that looked there stopped.
 } bk_moves_blocks;
 
 /// Lines that the rules of indentation pass over when they go up looking for the one that decides:

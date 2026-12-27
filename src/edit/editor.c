@@ -536,6 +536,27 @@ static void editor_last_added(bk_editor *editor, const editor_moving *moving) {
               command->kind == BK_DO_LAST_WORD_SELECT);
 }
 
+// The commands that go to another row. The view has only the last line that it read, so each step
+// is for all the cursors: one after another they would go from a line to another and back.
+static void editor_each_far(bk_cursors *cursors, const editor_moving *moving) {
+    const uint32_t count = cursors->count;
+    BK_ASSERT(cursors->next_count == count);
+    BK_ASSERT(moving->rows.rows != NULL);
+    bk_cursor *next = cursors->next;
+    for (uint32_t at = 0; at < count; at += 1) {
+        const uint32_t index = cursors->order[at];
+        next[index] = bk_moves_to_rows(&moving->rows, &cursors->cursors[index]);
+    }
+    for (uint32_t at = 0; at < count; at += 1) {
+        bk_cursor *cursor = &next[cursors->order[at]];
+        *cursor = editor_each(&moving->rows, cursor, &moving->command);
+    }
+    for (uint32_t at = 0; at < count; at += 1) {
+        bk_cursor *cursor = &next[cursors->order[at]];
+        *cursor = bk_moves_to_text(&moving->rows, cursor);
+    }
+}
+
 static void editor_each_all(bk_editor *editor, const editor_moving *moving) {
     bk_cursors *cursors = &editor->cursors;
     BK_ASSERT(cursors->count > 0);
@@ -543,10 +564,17 @@ static void editor_each_all(bk_editor *editor, const editor_moving *moving) {
     // What is remembered of a line serves the next cursor there, so they go as the text does.
     bk_cursors_order(cursors);
     bk_cursors_next_each(cursors, 1);
+    const bk_do_kind kind = moving->command.kind;
+    const bool is_far = kind == BK_DO_UP || kind == BK_DO_DOWN || kind == BK_DO_BLANK_BEFORE ||
+                        kind == BK_DO_BLANK_AFTER;
+    if (is_far && moving->command.by == BK_BY_ROW && moving->rows.rows != NULL) {
+        editor_each_far(cursors, moving);
+        return;
+    }
     for (uint32_t at = 0; at < cursors->count; at += 1) {
         const uint32_t index = cursors->order[at];
         const bk_cursor *cursor = &cursors->cursors[index];
-        const bool is_expand = moving->command.kind == BK_DO_EXPAND_LINE;
+        const bool is_expand = kind == BK_DO_EXPAND_LINE;
         bk_cursors_next_put(cursors, index,
             is_expand ? editor_expand_line(&moving->text, cursor)
                       : editor_each_one(moving, cursor));

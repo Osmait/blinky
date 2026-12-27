@@ -77,6 +77,7 @@ static void write_one(written *self, growth_text kind, uint32_t line, uint32_t s
     const uint32_t fifth = size / FIFTHS;
     TEST_CHECK(fifth > 0);
     if (kind == GROWTH_BLOCKS) write_line(self, (line + 1U) % fifth == 0 ? "\n" : "a\n");
+    if (kind == GROWTH_ENDS) write_line(self, line % fifth == 0 ? "x" : " ");
 }
 
 static written text_write(const growth_row *row, uint32_t size) {

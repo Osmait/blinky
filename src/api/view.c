@@ -723,6 +723,13 @@ static bool wanted_show(api_view *self) {
         .is_vertical = wanted->is_vertical};
     bk_selection one;
     if (wanted->what == BK_REVEAL_CURSORS && count > 1) {
+        // As they go in the text, so that each line is read once.
+        bk_cursors *cursors = &self->editor->cursors;
+        BK_ASSERT(count == cursors->count);
+        bk_cursors_order(cursors);
+        for (uint32_t at = 0; at < count; at += 1) {
+            self->selections[at] = bk_cursor_selection(&cursors->cursors[cursors->order[at]]);
+        }
         showing.selections = self->selections;
         showing.count = count;
         showing.is_cursors = true;

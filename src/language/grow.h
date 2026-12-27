@@ -16,6 +16,7 @@
 typedef struct bk_grow {
     bk_selection *origins; // One for each cursor: the selections when it started.
     uint32_t *steps;       // Of each one. Zero is where it started.
+    uint32_t *order;       // Of `origins`: as they go in the text.
     bk_selection *wanted;  // What each one selects now. Two may be the same one in the editor.
     bk_selection *shown;   // The ones of the editor then.
     bk_grow_range *room;   // `BK_GROW_ROOM` of them.

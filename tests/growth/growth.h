@@ -34,6 +34,7 @@ typedef enum growth_text {
     GROWTH_TAGS,    // Lines of an element each, with a tag inside that nobody closes.
     GROWTH_QUOTES,  // Lines of a value that has a tag, and each tag goes on with the values below.
     GROWTH_BLOCKS,  // Lines of a letter in five blocks, with a blank line after each one.
+    GROWTH_ENDS,    // Spaces of one line after a letter, and in five lines each one has its own.
 } growth_text;
 
 typedef enum growth_cursors {

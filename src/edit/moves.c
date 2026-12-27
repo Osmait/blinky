@@ -636,33 +636,48 @@ bk_cursor bk_moves_translate_down(const bk_moves *moves, const bk_cursor *cursor
     return moves_translate(moves, cursor, 1);
 }
 
+static bool moves_block_has(const bk_moves_block *block, uint32_t line) {
+    BK_ASSERT(block->first <= block->end);
+    BK_ASSERT(line < UINT32_MAX);
+    return block->first <= line && line < block->end;
+}
+
 // The first line from `line` on, up or down, that is not blank, or that is: `is_blank` is of the
 // ones to go over. The last line on that side if there is none, and nobody looks at that one.
 static uint32_t moves_past(const bk_moves *moves, uint32_t line, bool is_down, bool is_blank) {
     const uint32_t last = is_down ? moves_last_line(moves).at : 0;
     const uint32_t from = line;
-    bk_moves_block known = {.first = 0, .end = 0};
-    if (moves->blocks != NULL) known = moves->blocks->of[is_blank ? 1 : 0];
-    BK_ASSERT(known.first <= known.end);
+    const uint32_t kind = is_blank ? 1U : 0U;
+    bk_moves_blocks blocks = {.of = {{.first = 0}}};
+    if (moves->blocks != NULL) blocks = *moves->blocks;
+    const bk_moves_block known = blocks.of[kind];
     while (line != last) {
-        if (known.first <= line && line < known.end) {
+        if (moves_block_has(&known, line)) {
             line = known.first == 0 ? 0 : known.first - 1U;
             if (is_down) line = known.end < last ? known.end : last;
             continue;
         }
+        // It stops there too, and does not read it again.
+        if (moves_block_has(&blocks.of[1U - kind], line)) break;
+        if (moves_block_has(&blocks.stops[1U - kind], line)) break;
         const bool is_other = bk_moves_first_text(moves, (bk_line){line}) == UINT32_MAX;
-        if (is_other != is_blank) break;
+        if (is_other != is_blank) {
+            blocks.stops[1U - kind] = (bk_moves_block){.first = line, .end = line + 1U};
+            break;
+        }
         line = is_down ? line + 1U : line - 1U;
     }
     BK_ASSERT(is_down ? line >= from : line <= from);
-    if (moves->blocks == NULL || line == from) return line;
+    if (moves->blocks == NULL) return line;
+    moves->blocks->stops[1U - kind] = blocks.stops[1U - kind];
+    if (line == from) return line;
     bk_moves_block seen = {.first = from, .end = line};
     if (!is_down) seen = (bk_moves_block){.first = line + 1U, .end = from + 1U};
     if (known.first < known.end && seen.first <= known.end && known.first <= seen.end) {
         if (known.first < seen.first) seen.first = known.first;
         if (known.end > seen.end) seen.end = known.end;
     }
-    moves->blocks->of[is_blank ? 1 : 0] = seen;
+    moves->blocks->of[kind] = seen;
     return line;
 }
 

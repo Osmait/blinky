@@ -5,6 +5,7 @@
 #include "base/result.h"
 #include "edit/counted.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "edit/editor.h"
 #include "edit/moves.h"
 #include "edit/spots.h"
@@ -29,6 +30,7 @@ bk_grow bk_grow_create(bk_arena *arena, uint32_t cursors_max) {
         .wanted = bk_arena_take(arena, selections, alignof(bk_selection)),
         .shown = bk_arena_take(arena, selections, alignof(bk_selection)),
         .steps = bk_arena_take(arena, sizeof(uint32_t) * (uint64_t)cursors_max, alignof(uint32_t)),
+        .order = bk_arena_take(arena, sizeof(uint32_t) * (uint64_t)cursors_max, alignof(uint32_t)),
         .room = bk_arena_take(
             arena, sizeof(bk_grow_range) * (uint64_t)BK_GROW_ROOM, alignof(bk_grow_range)),
         .count_max = cursors_max,
@@ -104,9 +106,11 @@ bk_done bk_grow_do(bk_grow *grow, bk_bracket_pairs *pairs, bk_editor *editor,
     const uint32_t count = bk_editor_selections(editor, grow->wanted, grow->count_max);
     if (count > grow->count_max) return (bk_done){.result = BK_LIMIT_REACHED};
     if (!grow_goes_on(grow, count, editor->document)) {
+        bk_cursors_order(&editor->cursors);
         for (uint32_t index = 0; index < count; index += 1) {
             grow->origins[index] = grow->wanted[index];
             grow->steps[index] = 0;
+            grow->order[index] = editor->cursors.order[index];
         }
         grow->count = count;
         grow->document = editor->document;
@@ -119,7 +123,8 @@ bk_done bk_grow_do(bk_grow *grow, bk_bracket_pairs *pairs, bk_editor *editor,
     const bk_moves moves = {
         .reader = &reader, .tab_size = editor->settings.tab_size, .counted = &counted};
     bk_word_line read = {.has_text = false}; // The cursors are often in one line.
-    for (uint32_t index = 0; index < grow->count; index += 1) {
+    for (uint32_t at = 0; at < grow->count; at += 1) {
+        const uint32_t index = grow->order[at];
         const bk_spot spot = grow->origins[index].place;
         bk_word word;
         const bool has_word = bk_word_line_read(editor, spot.line, &read) &&
