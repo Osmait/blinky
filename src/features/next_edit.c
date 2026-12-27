@@ -63,6 +63,22 @@ static bk_suggestion_edit lines_shape(
         .start = place, .end = place, .text = {.text = before, .size = edit->text.size}};
 }
 
+// Takes out the line breaks that both sides start with: they are of lines that do not change.
+// Monaco has none, as there what goes out and what comes in are two pieces. Here two that touch are
+// one.
+static uint32_t breaks_skip(const bk_reader *reader, bk_suggestion_edit *edit) {
+    const uint32_t start = edit->start.at;
+    BK_ASSERT(edit->start.at <= edit->end.at);
+    while (edit->start.at < edit->end.at && edit->text.size > 0 && edit->text.text[0] == '\n') {
+        if (bk_reader_chunk_after(reader, edit->start).text[0] != '\n') break;
+        edit->start.at += 1U;
+        edit->text.text += 1U;
+        edit->text.size -= 1U;
+    }
+    BK_ASSERT(edit->start.at <= edit->end.at);
+    return edit->start.at - start;
+}
+
 // `reshapeInlineEdit`. Of the only piece, `before` is the free byte before its text, and of one of
 // several it is NULL.
 static bk_suggestion_edit edit_shape(
@@ -78,9 +94,11 @@ static bk_suggestion_edit edit_shape(
             shaped.text.size -= 1U;
         }
     }
+    const uint32_t skipped = breaks_skip(reader, &shaped);
     const bk_suggestion_edit *whole = &shaped;
     if (before == NULL) return *whole;
-    if (shaped.start.at == shaped.end.at) return lines_shape(reader, &shaped, before);
+    // Still the free byte before its text.
+    if (shaped.start.at == shaped.end.at) return lines_shape(reader, &shaped, &before[skipped]);
     // The changes are whole words, but letters that only go in or only go out are said so.
     const bk_suggestion_edit small = bk_suggestion_trim(reader, &shaped);
     const bool is_small = small.start.at == small.end.at || small.text.size == 0;

@@ -373,6 +373,18 @@ static void check_old(const world *self) {
     TEST_CHECK(memcmp(&painted, &expected, sizeof(painted)) == 0);
 }
 
+// Whatever the way is, a box has the letters of one row, and tabs are only a space.
+static void check_letters(const world *self) {
+    for (uint32_t index = 0; index < self->boxes.count; index += 1) {
+        const bk_edit_box *box = &self->boxes.boxes[index];
+        if (box->kind != BK_EDIT_BOX_TEXT || box->text_bytes == 0) continue;
+        TEST_CHECK(box->text + box->text_bytes <= self->lines.text_bytes);
+        const uint8_t *letters = &self->lines.text[box->text];
+        TEST_CHECK(memchr(letters, '\n', box->text_bytes) == NULL);
+        TEST_CHECK(memchr(letters, '\t', box->text_bytes) == NULL);
+    }
+}
+
 static void check_far(world *self, const bk_edit_boxes_question *question, uint32_t line) {
     if (self->is_folded[line]) return;
     bk_edit_boxes_clear(&self->boxes);
@@ -541,6 +553,7 @@ static void world_check(world *self, bytes_left *bytes) {
     } while (self->is_measured && model_fonts_give(&self->projection, FONTS));
     TEST_CHECK(!self->measure.is_rough);
     TEST_CHECK(self->boxes.left_out == 0);
+    check_letters(self);
     if (self->is_measured) return; // The rest is of letters that are as wide as a cell.
     if (question.look == BK_EDIT_LOOK_LINES || question.look == BK_EDIT_LOOK_BESIDE) {
         check_under(self, question.look);

@@ -144,6 +144,13 @@ static void one_piece(void) {
     TEST_CHECK(edit_set(&self, 0, "a\nb\n", "a\nbcd\n"));
     piece_is(&self, 3, 3, "cd");
     edit_close(&self);
+    // The breaks that both start with are of lines that do not change (#665).
+    edit_open(&self, "let a = 1;\n    \nb");
+    TEST_CHECK(edit_set(&self, 11, "    ", "return x"));
+    piece_is(&self, 11, 15, "return x");
+    TEST_CHECK(edit_set(&self, 10, "\n    ", "\nreturn x"));
+    piece_is(&self, 11, 15, "return x");
+    edit_close(&self);
     edit_open(&self, "getSizeOf();\n");
     TEST_CHECK(edit_set(&self, 0, "getSizeOf();\n", "getSize();\n"));
     piece_is(&self, 7, 9, "");

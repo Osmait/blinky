@@ -133,6 +133,57 @@ static void the_room(void) {
     show_close(&self);
 }
 
+// An edit of a line of blanks is painted in the same place if its range starts at the break before
+// that line, and no box has a break inside (#665).
+static void from_the_break_before(void) {
+    static const struct {
+        const char *text;
+        uint64_t start; // Of the blanks.
+        uint64_t end;
+        const char *with; // With a break, that is left out without it.
+    } rows[] = {{"let a = 1;\n    \nb", 11, 15, "\nreturn x"}, {"foo(a);\n  \nb", 8, 10, "\nbar"},
+        {"a\n  \nb", 2, 4, "\nx\ny"}};
+    static show_world self;
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        show_open(&self, rows[index].text, 100);
+        offer(&self, 1, rows[index].start, rows[index].end, &rows[index].with[1]);
+        const blk_next_edit_shown shown = show(&self, 0);
+        const uint32_t way = shown.way;
+        const uint32_t count = shown.boxes_count;
+        blk_next_edit_box boxes[16];
+        TEST_CHECK(count > 0 && count <= 16);
+        memcpy(boxes, shown.boxes, count * sizeof(boxes[0]));
+        offer(&self, 2, rows[index].start - 1U, rows[index].end, rows[index].with);
+        const blk_next_edit_shown other = show(&self, 0);
+        TEST_CHECK(other.way == way && other.boxes_count == count);
+        for (uint32_t at = 0; at < count; at += 1) {
+            const blk_next_edit_box *box = &other.boxes[at];
+            TEST_CHECK(box->kind == boxes[at].kind && box->text_bytes == boxes[at].text_bytes);
+            TEST_CHECK(box->left == boxes[at].left && box->top == boxes[at].top);
+            TEST_CHECK(box->width == boxes[at].width && box->height == boxes[at].height);
+            const bool is_new = box->kind == BLK_BOX_TEXT && box->text_bytes > 0;
+            TEST_CHECK(!is_new || memchr(&other.text[box->text], '\n', box->text_bytes) == NULL);
+        }
+        show_close(&self);
+    }
+}
+
+// Deleting what goes out before a break leaves an edit where both sides start with it.
+static void up_to_the_break(void) {
+    static show_world self;
+    show_open(&self, "let a;x\n    \nb", 100);
+    offer(&self, 1, 6, 12, "\nreturn x");
+    view_world_cursor(&self.world, 7);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_DELETE_LEFT, NULL) == BLK_OK);
+    const blk_next_edit_shown shown = show(&self, 0);
+    TEST_CHECK(shown.way == BLK_WAY_WORDS);
+    letters_are(&shown, "return x");
+    // After the arrow, which has three letters.
+    box_is(&shown, BLK_BOX_ARROW, 0, 24, 6, 10);
+    box_is(&shown, BLK_BOX_TEXT, 6, 24, 16, 10);
+    show_close(&self);
+}
+
 // `inlineEditsDeletionView.test.ts`: a zone above it moves what goes out, and it stays as tall.
 static void a_zone_above(void) {
     static show_world self;
@@ -819,6 +870,8 @@ static void any_view_by_chance(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_room),
+        TEST_CASE(from_the_break_before),
+        TEST_CASE(up_to_the_break),
         TEST_CASE(a_zone_above),
         TEST_CASE(the_way_stays),
         TEST_CASE(a_rename),
