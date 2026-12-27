@@ -128,12 +128,13 @@ static void lsp_event_document(const blk_lsp *lsp, blk_lsp_event *event) {
         event->version = one->version;
         // The server does not have a text that waits for room, whatever it says.
         const bool is_other = is_said && version != bk_lsp_sync_version(one);
-        event->is_old = is_other || bk_lsp_sync_is_behind(&lsp->client, one) ? 1 : 0;
+        event->is_old = is_other || bk_lsp_sync_is_old(&lsp->client, one, 0) ? 1 : 0;
         return;
     }
     if (event->document == 0) return;
     const bk_lsp_document *one = bk_lsp_sync_get(&lsp->sync, event->document);
-    event->is_old = one == NULL || one->version != event->version ? 1 : 0;
+    const bool is_same = one != NULL && one->version == event->version;
+    event->is_old = !is_same || bk_lsp_sync_is_old(&lsp->client, one, event->request) ? 1 : 0;
     BK_ASSERT(event->is_old <= 1);
 }
 

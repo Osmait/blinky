@@ -304,14 +304,27 @@ static void answer_rename(sim *self, const blk_lsp_event *event) {
     (void)answer_file(self, &files[0]);
 }
 
+/// An answer is old if the server had another text when it was asked, and one that is not is about
+/// the text of now.
+static void answer_old_check(const sim *self, const blk_lsp_event *event, const sim_document *of,
+    const sim_server_asked *asked) {
+    const uint64_t hash = sim_hash(of->model.text, of->model.text_bytes);
+    if (hash != asked->hash) TEST_CHECK(event->is_old == 1);
+    const bool is_same = of->model.version == asked->version;
+    if (is_same && !self->server->reads_file) TEST_CHECK(event->is_old == 0);
+    const sim_server_request *had = &self->server->requests[event->request % SIM_SERVER_REQUESTS];
+    if (event->is_old == 1 || had->id != event->request) return;
+    for (uint32_t at = 0; at < SIM_SERVER_TEXTS; at += 1) {
+        if (had->numbers[at] == of->number) TEST_CHECK(had->hashes[at] == hash);
+    }
+}
+
 /// The answer to something that the app asked, as `asked` says.
 static void answer_answered(sim *self, const blk_lsp_event *event, const sim_server_asked *asked) {
     sim_editor *editor = sim_editor_of(self, asked->editor);
     sim_document *of = sim_document_of(self, asked->document);
     if (of != NULL && of->server != 0 && !of->is_untold && of->server == event->document) {
-        if (of->model.version == asked->version) TEST_CHECK(event->is_old == 0);
-        const uint64_t hash = sim_hash(of->model.text, of->model.text_bytes);
-        if (hash != asked->hash) TEST_CHECK(event->is_old == 1);
+        answer_old_check(self, event, of, asked);
     }
     if (event->kind == BLK_LSP_FAILED) {
         answer_failed(self, asked, editor);

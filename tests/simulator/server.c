@@ -75,6 +75,20 @@ static void server_text_change(sim_server *self, uint32_t encoding) {
     }
 }
 
+/// It was told that a file was saved, and reads it.
+static void server_text_read(const sim *self, sim_server *own) {
+    const uint32_t number = server_address(own);
+    sim_server_text *text = server_text_of(own, number);
+    TEST_CHECK(text != NULL && own->reads_file);
+    for (uint32_t index = 0; index < SIM_DOCUMENTS_MAX; index += 1) {
+        const sim_document *of = &self->documents[index];
+        if (of->document == NULL || of->number != number) continue;
+        TEST_CHECK(of->model.text_bytes <= sizeof(text->text));
+        (void)memcpy(text->text, of->model.text, of->model.text_bytes);
+        text->text_bytes = (uint32_t)of->model.text_bytes;
+    }
+}
+
 // What the server says ----------------------------------------------------------------------------
 
 static void server_read(sim *self);
@@ -174,8 +188,12 @@ static void server_answer_event(sim *self, const sim_event *event) {
     }
     (void)snprintf(body, sizeof(body), "{'jsonrpc':'2.0','id':%u,", asked->id);
     if (asked->method == BLK_LSP_INITIALIZE) {
+        self->server->reads_file = sim_choose(self, 4) == 3;
+        test_text_add(body, sizeof(body), "'result':{'capabilities':{'textDocumentSync':");
         test_text_add(body, sizeof(body),
-            "'result':{'capabilities':{'textDocumentSync':{'openClose':true,'change':2},"
+            self->server->reads_file ? "{'openClose':true,'change':0,'save':true},"
+                                     : "{'openClose':true,'change':2},");
+        test_text_add(body, sizeof(body),
             "'completionProvider':{},'signatureHelpProvider':{},'foldingRangeProvider':true,"
             "'documentFormattingProvider':true,'documentRangeFormattingProvider':true,"
             "'documentOnTypeFormattingProvider':{'firstTriggerCharacter':';'},"
@@ -230,6 +248,7 @@ static void server_message(sim *self) {
     if (bk_json_is_text(json, name, "textDocument/didChange")) {
         server_text_change(own, blk_lsp_encoding(own->wire.lsp));
     }
+    if (bk_json_is_text(json, name, "textDocument/didSave")) server_text_read(self, own);
     if (bk_json_is_text(json, name, "textDocument/didClose")) {
         sim_server_text *text = server_text_of(own, server_address(own));
         TEST_CHECK(text != NULL);
@@ -281,6 +300,7 @@ static void server_start_it(sim *self) {
     own->wire.part_max = own->part_max;
     own->age = sim_number(self);
     own->is_stopping = false;
+    own->reads_file = false;
     for (uint32_t index = 0; index < SIM_SERVER_TEXTS; index += 1) {
         own->texts[index].is_open = false;
     }
@@ -336,11 +356,11 @@ void sim_server_document_close(sim *self, sim_document *of) {
     server_take(self);
 }
 
-/// The text that the server has is the one of the document.
+/// The text that the server has is the one of the document, if it wants to know what changes.
 static void server_told_check(sim *self, const sim_document *of) {
     const sim_server_text *text = server_text_of(self->server, of->number);
     // It is not ready yet, or nobody tells it anything more.
-    if (text == NULL || self->server->is_stopping) return;
+    if (text == NULL || self->server->is_stopping || self->server->reads_file) return;
     TEST_CHECK(text->text_bytes == of->model.text_bytes);
     TEST_CHECK(memcmp(text->text, of->model.text, text->text_bytes) == 0);
 }

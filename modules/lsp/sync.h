@@ -84,6 +84,11 @@ bk_lsp_sync bk_lsp_sync_create(bk_arena *arena, uint32_t documents_max, uint32_t
 /// of its file.
 bool bk_lsp_sync_is_behind(const bk_lsp_client *client, const bk_lsp_document *one);
 
+/// Whether what the server says is about another text than the one of now. In the answer to a
+/// request it is about the text that it had when it was asked. Zero for what comes without being
+/// asked.
+bool bk_lsp_sync_is_old(const bk_lsp_client *client, const bk_lsp_document *one, uint32_t request);
+
 /// The version that the server says when it has the text of now.
 uint32_t bk_lsp_sync_version(const bk_lsp_document *one);
 

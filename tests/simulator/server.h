@@ -46,6 +46,7 @@ typedef struct sim_server {
     uint32_t age; // Another number for each server that starts.
     uint32_t part_max;
     bool is_stopping;   // The app asked it to end.
+    bool reads_file;    // It does not ask for what changes: it has the text of the last save.
     bool has_cancelled; // An answer of what nobody waits for is skipped if it is broken.
     sim_server_text texts[SIM_SERVER_TEXTS];
     sim_server_request requests[SIM_SERVER_REQUESTS];

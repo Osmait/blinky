@@ -257,15 +257,15 @@ static blk_lsp_file_edit file_edited(
         file.is_old = 1; // It was closed and opened since then, and its versions start again.
         return file;
     }
-    const bool is_behind = bk_lsp_sync_is_behind(&lsp->client, document);
     if (bk_json_integer(json, version, &said)) {
-        file.is_old = said != bk_lsp_sync_version(document) || is_behind ? 1 : 0;
+        const bool is_other = said != bk_lsp_sync_version(document);
+        file.is_old = is_other || bk_lsp_sync_is_old(&lsp->client, document, 0) ? 1 : 0;
         return file;
     }
     // The server does not say it, so it is of the text that it had when it was asked. If it was not
     // asked, nobody knows.
-    const bool is_other = is_behind || request <= document->request_last;
-    file.is_old = request > 0 && is_other ? 1 : 0;
+    if (request == 0) return file;
+    file.is_old = bk_lsp_sync_is_old(&lsp->client, document, request) ? 1 : 0;
     return file;
 }
 

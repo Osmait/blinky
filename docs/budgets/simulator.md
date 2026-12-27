@@ -15,7 +15,7 @@ comes late. Here anything may happen between two other things. It is what `VOPR`
 - A client of LSP, and a server that is made up. The server keeps the text that it was told, which has to be the one of
   the document. It answers late, out of order, with an error, with places out of the text, with something that nobody can
   read, or never. A rename changes another file than the one where it was asked. The app stops it, or its process ends by
-  itself.
+  itself. One of each four does not ask for what changes, and has the text of the last save.
 - A clipboard that answers later, an app that gives room, refuses it, or changes its mind, and a system without memory.
 - Two windows of Vim that share the registers, the macro and the last change: one waits for the last key of a command
   while something is typed in the other one.

@@ -442,6 +442,13 @@ bool bk_lsp_sync_is_behind(const bk_lsp_client *client, const bk_lsp_document *o
     return !reads_file || one->their_content != one->content;
 }
 
+bool bk_lsp_sync_is_old(const bk_lsp_client *client, const bk_lsp_document *one, uint32_t request) {
+    BK_ASSERT(request <= client->number_last);
+    BK_ASSERT(one->request_last <= client->number_last);
+    if (request > 0 && request <= one->request_last) return true;
+    return bk_lsp_sync_is_behind(client, one);
+}
+
 uint32_t bk_lsp_sync_version(const bk_lsp_document *one) {
     BK_ASSERT(one->number > 0);
     BK_ASSERT(one->their_version <= one->version);

@@ -130,6 +130,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does
   changes nothing, and takes milliseconds with thousands of selections in one line. Deleting the text of a label could stop the
   program.
+- An answer of a language server that reads the saved file, as it does not ask for what changes, says `is_old` while the document
+  has text that was not saved, and when the file was saved after the question. It was 0, so the answer to
+  `BLK_LSP_TEXT_DOCUMENT_FORMATTING` could take out what was not saved.
 - **Next edits**: an edit of a line of blanks whose range starts at the line break before it is painted where it will be written.
   Its letters were far to the right, with a line break inside of their box, and `line` was the one before.
 - **Next edits**: an edit off the screen that changes only a part of an emoji, as the colour of its skin, stopped the program in

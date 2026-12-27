@@ -82,6 +82,12 @@ static const struct {
         "compose:0 type:0 compose:0 compose:0 compose:0 setting:0 wait:0"},
     {"an occurrence of a find with a pattern, which is refused",
         "x0 setting:59c456c0 occurrences:2ba2007a069c503 command:8a5f17937e14467"},
+    {"an answer about the saved file while the text had more",
+        "x20bc14bdfb7e990e format:418084be81a1252f type:7fab9638b4678943 type:46ece9fb394a1e85 "
+        "command:f6b92405db277282 next_edit:b8627100c8830236 background:74d785aa00820e7e "
+        "hide:7c82d1daef1aa5a9 type_apart:7ca44c4f345aa0ac snippet:f4a4f217ebce5e17 "
+        "command:29b1ac17b221fc29 step:1b6384940c75ab01 snippet:2afd9ca25a4bbd5a "
+        "mark:6668fbbc6fd97dd1"},
 };
 
 static void simulator_found(void) {

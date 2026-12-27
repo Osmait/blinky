@@ -773,11 +773,15 @@ static bool said_is_old(uint32_t number, uint32_t version) {
                     : "{'id':%u,'result':{'changes':{'file:///a':[]%s}}}",
         request, said);
     server_say(&world, body);
-    const blk_lsp_answer answer = {.lsp = world.lsp, .value = server_event(&world).value};
+    const blk_lsp_event answered = server_event(&world);
+    TEST_CHECK(answered.kind == BLK_LSP_ANSWERED && answered.document == number);
+    const blk_lsp_answer answer = {.lsp = world.lsp, .value = answered.value};
     blk_lsp_file_edit file = {.is_old = 9};
     uint32_t count = 0;
     TEST_CHECK(blk_lsp_files_get(&answer, &file, 1, &count) == BLK_OK && count == 1);
     TEST_CHECK(file.document == number && file.is_old == event.is_old);
+    // An answer says no version: it is of the text that the server had when it was asked.
+    if (version == 0) TEST_CHECK(answered.is_old == event.is_old);
     return event.is_old == 1;
 }
 
@@ -844,6 +848,65 @@ static void the_text_of_the_file(void) {
     }
 }
 
+// A question that waits for its answer.
+static uint32_t ask_hover(uint32_t number) {
+    const blk_lsp_question question = {
+        .size = sizeof(question), .method = BLK_LSP_TEXT_DOCUMENT_HOVER, .document = number};
+    uint32_t request = 0;
+    TEST_CHECK(blk_lsp_question_ask(world.lsp, &question, &request) == BLK_OK && request > 0);
+    server_expect(&world, "textDocument/hover");
+    return request;
+}
+
+// Whether its answer is old, which the files that it has say too.
+static bool answer_is_old(uint32_t number, uint32_t request) {
+    char body[128];
+    (void)snprintf(body, sizeof(body), "{'id':%u,'result':{'changes':{'file:///a':[]}}}", request);
+    server_say(&world, body);
+    const blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_ANSWERED && event.document == number);
+    TEST_CHECK(event.request == request);
+    const blk_lsp_answer answer = {.lsp = world.lsp, .value = event.value};
+    blk_lsp_file_edit file = {.is_old = 9};
+    uint32_t count = 0;
+    TEST_CHECK(blk_lsp_files_get(&answer, &file, 1, &count) == BLK_OK && count == 1);
+    TEST_CHECK(file.is_old == event.is_old);
+    return event.is_old == 1;
+}
+
+// The file is saved between the question and its answer, which is of the text that it had (#664).
+static void saved_before_the_answer(void) {
+    static const char *const servers[] = {"{'openClose':true,'change':0,'save':true}",
+        "{'openClose':true}", "{'openClose':true,'change':2,'save':true}"};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        const bool reads_file = index < 2;
+        char capabilities[128];
+        (void)snprintf(capabilities, sizeof(capabilities),
+            "{'hoverProvider':true,'textDocumentSync':%s}", servers[index]);
+        begin(capabilities);
+        blk_document *document = document_new("abc");
+        uint32_t number = 0;
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+        (void)their_read(BLK_ENCODING_UTF16);
+        // Saving what the server has already changes nothing.
+        uint32_t request = ask_hover(number);
+        TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(!answer_is_old(number, request));
+        edit_one(document, 0, 1, "x");
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(answer_is_old(number, ask_hover(number)) == reads_file);
+        request = ask_hover(number);
+        TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(answer_is_old(number, request) == reads_file);
+        TEST_CHECK(!answer_is_old(number, ask_hover(number)));
+        end(document, number);
+    }
+}
+
 static uint32_t content_of(const blk_document *document) {
     blk_document_info info = {.size = sizeof(info)};
     TEST_CHECK(blk_document_info_get(document, &info) == BLK_OK);
@@ -865,11 +928,20 @@ static void old_is_another_text(void) {
         blk_document *document = document_new("one\ntwo\n");
         uint32_t number = 0;
         uint32_t olds = 0;
+        uint32_t lates = 0;
         TEST_CHECK(blk_lsp_document_open(
                        world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
         (void)their_read(BLK_ENCODING_UTF16);
         uint32_t file = content_of(document);
+        uint32_t waits = 0; // A question, or zero.
+        uint32_t asked = 0; // The text that the server had then.
+        uint32_t turn_asked = 0;
         for (uint32_t turn = 0; turn < 200; turn += 1) {
+            if (waits == 0) {
+                waits = ask_hover(number);
+                asked = reads_file ? file : content_of(document);
+                turn_asked = turn;
+            }
             if (test_random_next(&random) % 4U == 0) {
                 TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
                 (void)their_read(BLK_ENCODING_UTF16);
@@ -889,7 +961,17 @@ static void old_is_another_text(void) {
             TEST_CHECK(is_old || is_same(document));
             TEST_CHECK(!is_old || (reads_file && file != content_of(document)));
             olds += is_old ? 1U : 0U;
+            if (test_random_next(&random) % 3U > 0) continue;
+            // It may be old too if the text is the same one again.
+            TEST_CHECK(answer_is_old(number, waits) || asked == content_of(document));
+            lates += turn > turn_asked ? 1U : 0U;
+            waits = ask_hover(number);
+            asked = reads_file ? file : content_of(document);
+            turn_asked = turn;
+            TEST_CHECK(answer_is_old(number, waits) == is_old);
+            waits = 0;
         }
+        TEST_CHECK(lates > 10);
         TEST_CHECK(reads_file ? olds > 50 : olds == 0);
         end(document, number);
     }
@@ -929,6 +1011,7 @@ int main(void) {
         TEST_CASE(registered_how),
         TEST_CASE(asked_without_telling),
         TEST_CASE(the_text_of_the_file),
+        TEST_CASE(saved_before_the_answer),
         TEST_CASE(old_is_another_text),
         TEST_CASE(saved),
     };
