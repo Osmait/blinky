@@ -7,7 +7,6 @@
 #include "blinky_grammars.h"
 #include "edit/brackets.h"
 #include "rules/grammar.h"
-#include "rules/language.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"

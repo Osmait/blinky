@@ -1,10 +1,7 @@
 #include "edit/brackets.h"
 
-#include "base/arena.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "blinky.h"
-#include "blinky_grammars.h"
 #include "edit/brackets_kept.h"
 #include "edit/brackets_model.h"
 #include "edit/tokens.h"

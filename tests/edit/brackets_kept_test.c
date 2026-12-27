@@ -2,15 +2,18 @@
 
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "base/units.h"
 #include "edit/brackets.h"
 #include "edit/brackets_model.h"
 #include "edit/tokens.h"
 #include "rules/bracket_kinds.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
 #include "text/reader.h"
+#include "text/room.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -39,12 +42,10 @@ static void kept_edit(kept_world *self) {
     const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
     const uint32_t choice = test_random_next(&self->random) % 16U;
     bk_answer answer;
-    if (choice == 0) {
-        (void)bk_document_undo(self->document, &answer);
-        return;
-    }
-    if (choice == 1U) {
-        (void)bk_document_redo(self->document, &answer);
+    if (choice < 2U) {
+        const bk_result result = choice == 0 ? bk_document_undo(self->document, &answer)
+                                             : bk_document_redo(self->document, &answer);
+        TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
         return;
     }
     const uint32_t start = test_random_next(&self->random) % (size + 1U);
@@ -110,7 +111,7 @@ static void kept_answers_are_right_after_edits(void) {
             for (uint32_t at = 0; at < depth && is_deep == 1U; at += 1) {
                 chars[at] = '(';
                 chars[depth + at] = ')';
-                chars[2U * depth] = 0;
+                chars[(size_t)2U * depth] = 0;
             }
             kept_run(&self, chars, 40);
         }

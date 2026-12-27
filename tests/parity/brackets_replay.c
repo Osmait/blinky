@@ -8,6 +8,7 @@
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "edit/brackets.h"
+#include "edit/brackets_kept.h"
 #include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"

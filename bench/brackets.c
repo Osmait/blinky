@@ -15,6 +15,7 @@
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "blinky.h"
+#include "edit/brackets_kept.h"
 #include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"

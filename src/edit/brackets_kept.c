@@ -2,10 +2,10 @@
 
 #include "base/assert.h"
 #include "base/tree_nodes.h"
+#include "base/units.h"
 #include "edit/brackets.h"
 #include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
-#include "rules/language.h"
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"

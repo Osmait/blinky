@@ -9,6 +9,7 @@
 #include "blinky.h"
 #include "blinky_grammars.h"
 #include "edit/brackets.h"
+#include "edit/brackets_kept.h"
 #include "edit/colours.h"
 #include "edit/tokens.h"
 #include "language/bracket_find.h"
