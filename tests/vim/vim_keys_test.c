@@ -1788,6 +1788,10 @@ static void an_empty_pair_is_not_selected(void) {
         {"f(()) {", "3lvi(d", "f(() {", 3},
         {"f(()) {", "3lva(d", "f() {", 2},
         {"main() {", "ci(a<Esc>", "main(a) {", 5},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// After `$`, a block takes each line up to its end, until a motion goes to a column of its own,
 /// whatever its keys are. The rows are what Neovim does with `r#` after each motion.
 static void a_motion_after_the_end_gives_a_block_its_column_back(void) {
