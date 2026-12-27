@@ -7,6 +7,7 @@
 #include "vim/ex.h"
 #include "vim/ex_parts.h"
 #include "vim/key.h"
+#include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/mappings.h"
 #include "vim/notation.h"
@@ -114,21 +115,17 @@ static bool ex_maps_list(bk_vim_window *window, uint32_t modes) {
     return true;
 }
 
-/// Whether the right side is a line of `:` without its Enter, as other editors take it.
-static bool ex_maps_lacks_enter(bk_vim_text to) {
-    static const char names[][9] = {"<cr>", "<enter>", "<return>"};
-    BK_ASSERT(to.bytes != NULL || to.size == 0);
-    if (to.size < 2 || to.bytes[0] != ':') return false;
-    for (uint32_t at = 0; at < to.size; at += 1) {
-        for (uint32_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
-            uint32_t size = 0;
-            while (size < sizeof(names[0]) && names[index][size] != 0) size += 1;
-            const bk_vim_text name = {.bytes = (const uint8_t *)names[index], .size = size};
-            BK_ASSERT(size > 0);
-            if (bk_vim_text_is_like(bk_vim_text_part(to, at, at + size), name)) return false;
-        }
-    }
-    return true;
+/// Whether the right side is only the name of a command, as `:w` or `:q!`, which other editors take
+/// without its Enter. With more after it, it may be a line that somebody goes on with.
+static bool ex_maps_is_name(bk_vim_text to) {
+    uint32_t at = 1;
+    BK_ASSERT(to.bytes != NULL);
+    BK_ASSERT(to.size > 0);
+    if (to.bytes[0] != ':') return false;
+    while (at < to.size && bk_vim_is_alpha(to.bytes[at])) at += 1;
+    if (at == 1) return false;
+    if (at < to.size && to.bytes[at] == '!') at += 1;
+    return at == to.size;
 }
 
 /// Turns the answer of a mapping into the one of a command.
@@ -157,7 +154,7 @@ static bool ex_maps_add(bk_vim_window *window, const bk_vim_ex_command *command)
     const bk_vim_text from = bk_vim_text_part(argument, 0, end);
     bk_vim_text to = bk_vim_text_trim_start(bk_vim_text_part(argument, end, argument.size));
     if (to.size == 0) return ex_maps_list(window, modes);
-    if (ex_maps_lacks_enter(to)) {
+    if (ex_maps_is_name(to)) {
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
         bk_vim_build_add(&build, to);
         bk_vim_build_add(&build, BK_VIM_TEXT("<CR>"));

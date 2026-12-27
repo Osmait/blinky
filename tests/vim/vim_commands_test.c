@@ -1711,6 +1711,30 @@ static void a_letter_has_the_simple_case(void) {
     CHECK_ROWS(rows);
 }
 
+/// Only a name alone gets an Enter that is not there: `map-colon-rhs` of docs/DIVERGENCES.md.
+static void a_mapping_may_leave_the_line_open(void) {
+#define WORDS "foo a\nb foo\nfoo foo"
+#define RENAME ":nnoremap Q :%s/\\<lt><lt>C-r><lt>C-w>\\>//g<lt>Left><lt>Left><CR>"
+    static const commands_row rows[] = {
+        {WORDS, RENAME "Q<Esc>", WORDS, 0, ""},
+        {WORDS, RENAME "Qbar<CR>", "bar a\nb bar\nbar bar", 12, ""},
+        {WORDS, ":nnoremap Q :%s/<CR>Qfoo/x/<CR>", "x a\nb x\nx foo", 8, ""},
+        {WORDS, ":nnoremap Q :%s/foo/<CR>Qx/<CR>", "x a\nb x\nx foo", 8, ""},
+        {WORDS, ":nnoremap Q :g/foo/d<CR>Q<Esc>", WORDS, 0, ""},
+        {WORDS, ":nnoremap Q :g/foo/d<CR>Q<CR>", "", 0, ""},
+        {WORDS, ":xnoremap Q :s/<CR>vjQfoo/x/<CR>", "x a\nb x\nfoo foo", 4, ""},
+        {WORDS, ":nnoremap Q :%<CR>Qd<CR>", "", 0, ""},
+        {WORDS, ":nnoremap Q :2d<CR>Q<Esc>", WORDS, 0, ""},
+        // With its Enter, or a name alone, it runs.
+        {WORDS, ":nnoremap Q :2d<lt>CR><CR>Q", "foo a\nfoo foo", 6, ""},
+        {WORDS, ":nnoremap Q :d<CR>Q", "b foo\nfoo foo", 0, ""},
+        {WORDS, ":nnoremap Q :sort!<CR>Q", "foo foo\nfoo a\nb foo", 0, ""},
+    };
+#undef RENAME
+#undef WORDS
+    CHECK_ROWS(rows);
+}
+
 /// Vim goes to the first line that changed. Neovim 0.13 answered this (#433).
 static void undo_of_a_range_leaves_the_cursor(void) {
 #define UNDO_TEXT "aaa\naab\nabb\nbbb\nzz"
@@ -1761,6 +1785,6 @@ int main(void) {
         TEST_CASE(an_option_that_moves_the_columns_is_told),
         TEST_CASE(whichwrap_has_the_arrows_and_the_tilde), TEST_CASE(silent_goes_before_a_command),
         TEST_CASE(a_word_ends_before_every_emoji), TEST_CASE(a_count_of_lines_is_said_as_vim),
-        TEST_CASE(a_letter_has_the_simple_case)};
+        TEST_CASE(a_letter_has_the_simple_case), TEST_CASE(a_mapping_may_leave_the_line_open)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
