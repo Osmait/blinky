@@ -8,6 +8,7 @@
 #include "vim/edits.h"
 #include "vim/ex_parts.h"
 #include "vim/lines.h"
+#include "vim/scratch.h"
 #include "vim/structs.h"
 
 #include <stdbool.h>
@@ -135,21 +136,70 @@ void bk_vim_marks_keep(const bk_vim_window *window, const bk_vim_undo_marks *mar
     BK_ASSERT(kept->tag != 0);
 }
 
-void bk_vim_marks_undo_open(const bk_vim_window *window, bk_vim_marks_undo *undo) {
+static bk_vim_mark_line line_marks_line_of(const bk_vim_window *window, const bk_vim_mark *mark) {
+    const uint32_t place = bk_vim_mark_place(window, mark);
+    const bk_vim_place at = bk_vim_place_of(window, place);
+    BK_ASSERT(mark->is_set);
+    BK_ASSERT(place >= at.column);
+    return (bk_vim_mark_line){.row = at.row,
+        .start = place - at.column,
+        .end = bk_vim_line_end(window, at.row),
+        .column = (int64_t)at.column + mark->over,
+        .is_known = true};
+}
+
+/// One in the first column goes with its line as it is.
+static void line_marks_add(
+    const bk_vim_window *window, bk_vim_marks_undo *undo, bk_vim_mark *mark) {
+    BK_ASSERT(undo->others != NULL);
+    if (!mark->is_set) return;
+    const bk_vim_mark_line line = line_marks_line_of(window, mark);
+    if (line.column == 0) return;
+    undo->others[undo->others_count] = (bk_vim_mark_other){.mark = mark, .line = line};
+    undo->others_count += 1;
+    undo->has_any = true;
+    BK_ASSERT(undo->others_count > 0);
+}
+
+static void line_marks_others(bk_vim_window *window, bk_vim_marks_undo *undo) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_buffer *buffer = window->buffer;
+    uint64_t most = BK_VIM_MARK_SPECIALS;
+    BK_ASSERT(buffer->windows > 0);
+    BK_ASSERT(undo->others_count == 0);
+    if (vim->scratch.is_full) return;
+    most += (uint64_t)buffer->windows * (BK_VIM_JUMPS_MAX + 1U);
+    undo->others = bk_vim_scratch_take(&vim->scratch, most * sizeof(bk_vim_mark_other));
+    if (undo->others == NULL) {
+        vim->scratch.is_full = false; // The step goes without them.
+        return;
+    }
+    for (uint32_t index = 0; index < BK_VIM_MARK_SPECIALS; index += 1) {
+        if (!bk_vim_special_keeps_column(index)) continue;
+        line_marks_add(window, undo, &buffer->specials[index]);
+    }
+    for (uint32_t at = 0; at < vim->windows_max; at += 1) {
+        bk_vim_window *other = &vim->windows[at];
+        if (other->buffer != buffer) continue;
+        for (uint32_t index = 0; index < other->jumps_count; index += 1) {
+            line_marks_add(window, undo, &other->jumps[index]);
+        }
+        line_marks_add(window, undo, &other->jump_mark);
+    }
+    BK_ASSERT(undo->others_count <= most);
+}
+
+void bk_vim_marks_undo_open(bk_vim_window *window, bk_vim_marks_undo *undo) {
     *undo = (bk_vim_marks_undo){.before = bk_vim_marks_now(window)};
     BK_ASSERT(!undo->has_any);
     for (uint32_t index = 0; index < BK_VIM_MARKS; index += 1) {
-        const uint32_t place = undo->before.places[index];
-        if (place == BK_VIM_NOWHERE) continue;
-        const uint32_t row = bk_vim_place_of(window, place).row;
-        undo->lines[index] = (bk_vim_mark_line){.row = row,
-            .start = bk_vim_line_start(window, row),
-            .end = bk_vim_line_end(window, row),
-            .is_known = true};
-        undo->lines[index].column = place - undo->lines[index].start;
+        const bk_vim_mark *mark = &window->buffer->marks[index];
+        if (!mark->is_set) continue;
+        undo->lines[index] = line_marks_line_of(window, mark);
         BK_ASSERT(undo->lines[index].start <= undo->lines[index].end);
         undo->has_any = true;
     }
+    line_marks_others(window, undo);
 }
 
 /// Whether a change takes a line out and puts nothing there. A line that it joins with another one
@@ -187,37 +237,87 @@ static void line_marks_line_goes(bk_vim_mark_line *line, const blk_change *chang
     line->end += is_inside ? bytes : 0;
 }
 
+/// Some changes, one after another, and what all of them do to a line that is after them.
+typedef struct line_marks_changes {
+    blk_change all[CHANGES_AT_ONCE];
+    uint32_t count;
+    int64_t first; // The first byte that any of them changes, wherever it is when it does.
+    int64_t last;  // No line that starts after it has a change, whichever came before.
+    int64_t bytes;
+    int64_t rows;
+} line_marks_changes;
+
+static void line_marks_sum(line_marks_changes *changes) {
+    int64_t moved = 0;
+    changes->first = INT64_MAX;
+    changes->last = 0;
+    changes->bytes = 0;
+    changes->rows = 0;
+    BK_ASSERT(changes->count > 0);
+    BK_ASSERT(changes->count <= CHANGES_AT_ONCE);
+    for (uint32_t index = 0; index < changes->count; index += 1) {
+        const blk_change *change = &changes->all[index];
+        const int64_t start = (int64_t)change->start.byte;
+        const int64_t end = (int64_t)change->end_old.byte;
+        const int64_t bytes = (int64_t)change->end_new.byte - end;
+        if (start < changes->first) changes->first = start;
+        if (end > changes->last) changes->last = end;
+        changes->bytes += bytes;
+        changes->rows += (int64_t)change->end_new.line - (int64_t)change->end_old.line;
+        moved += bytes < 0 ? -bytes : bytes;
+    }
+    changes->last += moved;
+}
+
+/// Most lines are before all of the changes, or after them.
+static void line_marks_go(bk_vim_mark_line *line, const line_marks_changes *changes) {
+    BK_ASSERT(changes->count > 0);
+    BK_ASSERT(line->start <= line->end);
+    if (!line->is_known || line->is_gone || line->end < changes->first) return;
+    if (line->start > changes->last) {
+        line->start += changes->bytes;
+        line->end += changes->bytes;
+        line->row += changes->rows;
+        return;
+    }
+    for (uint32_t index = 0; index < changes->count && line->is_known; index += 1) {
+        line_marks_line_goes(line, &changes->all[index]);
+    }
+}
+
 /// The lines go through what the last undo or redo changed.
 static void line_marks_lines_go(const bk_vim_window *window, bk_vim_marks_undo *undo) {
-    blk_change changes[CHANGES_AT_ONCE];
+    line_marks_changes changes = {.count = 0};
     uint32_t first = 0;
     uint32_t count = 1;
     BK_ASSERT(undo->has_any);
     while (first < count) {
         count = blk_document_changes_from(
-            window->buffer->document, first, changes, CHANGES_AT_ONCE);
-        const uint32_t here = count - first < CHANGES_AT_ONCE ? count - first : CHANGES_AT_ONCE;
-        if (here == 0) break;
+            window->buffer->document, first, changes.all, CHANGES_AT_ONCE);
+        changes.count = count - first < CHANGES_AT_ONCE ? count - first : CHANGES_AT_ONCE;
+        if (changes.count == 0) break;
+        line_marks_sum(&changes);
         for (uint32_t mark = 0; mark < BK_VIM_MARKS; mark += 1) {
-            for (uint32_t index = 0; index < here && undo->lines[mark].is_known; index += 1) {
-                line_marks_line_goes(&undo->lines[mark], &changes[index]);
-            }
+            line_marks_go(&undo->lines[mark], &changes);
         }
-        first += here;
+        for (uint32_t other = 0; other < undo->others_count; other += 1) {
+            line_marks_go(&undo->others[other].line, &changes);
+        }
+        first += changes.count;
     }
     BK_ASSERT(first <= count);
 }
 
-/// An anchor stays before the lines that come back where it is, and a mark goes with its line.
+/// An anchor stays before the lines that come back where it is, and goes with the letters that
+/// change before it. A mark stays in its column of its line.
 static void line_marks_go_with(
     const bk_vim_window *window, bk_vim_mark *mark, const bk_vim_mark_line *line) {
     if (!mark->is_set || line->is_gone || !line->is_known) return;
     BK_ASSERT(line->start >= 0);
     BK_ASSERT(line->start <= (int64_t)bk_vim_size(window));
-    const uint32_t start = (uint32_t)line->start;
-    if (bk_vim_place_of(window, start).column > 0) return; // It is not a line any more.
-    if (bk_vim_mark_place(window, mark) >= start) return;
-    bk_vim_mark_set(window, mark, start + (uint32_t)line->column);
+    const bk_vim_place start = bk_vim_place_of(window, (uint32_t)line->start);
+    if (start.column > 0) return; // It is not a line any more.
+    bk_vim_mark_to_column(window, mark, start.row, (uint32_t)line->column);
 }
 
 /// The marks as they were on the other side of the step. One that somebody set since then is
@@ -243,6 +343,9 @@ void bk_vim_marks_undo_done(bk_vim_window *window, bk_vim_marks_undo *undo, uint
     if (undo->has_any) line_marks_lines_go(window, undo);
     for (uint32_t index = 0; index < BK_VIM_MARKS; index += 1) {
         line_marks_go_with(window, &window->buffer->marks[index], &undo->lines[index]);
+    }
+    for (uint32_t index = 0; index < undo->others_count; index += 1) {
+        line_marks_go_with(window, undo->others[index].mark, &undo->others[index].line);
     }
     if (tag < BLK_VIM_TAG_FIRST) return; // It is a step of the app.
     if (kept->tag == tag && kept->content == line_marks_content(window)) {

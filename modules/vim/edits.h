@@ -61,6 +61,23 @@ uint64_t bk_vim_version(const bk_vim_window *window);
 void bk_vim_mark_set(const bk_vim_window *window, bk_vim_mark *mark, uint32_t place);
 void bk_vim_mark_clear(const bk_vim_window *window, bk_vim_mark *mark);
 
+/// A mark that is set goes to a column of a row, or to the end of that line if it is shorter.
+void bk_vim_mark_to_column(
+    const bk_vim_window *window, bk_vim_mark *mark, uint32_t row, uint32_t column);
+
+/// Whether it is `[, `] or `., which each change sets at its end.
+static inline bool bk_vim_special_is_of_change(uint32_t special) {
+    return special == BK_VIM_MARK_START || special == BK_VIM_MARK_END ||
+           special == BK_VIM_MARK_CHANGE;
+}
+
+/// Whether it keeps its column when its line changes. The ones of the last area go with the text:
+/// `area-in-line` in `docs/DIVERGENCES.md`.
+static inline bool bk_vim_special_keeps_column(uint32_t special) {
+    return !bk_vim_special_is_of_change(special) && special != BK_VIM_MARK_VISUAL_START &&
+           special != BK_VIM_MARK_VISUAL_END;
+}
+
 /// BK_VIM_NOWHERE if it is not set.
 uint32_t bk_vim_mark_place(const bk_vim_window *window, const bk_vim_mark *mark);
 

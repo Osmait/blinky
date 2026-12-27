@@ -310,36 +310,131 @@ static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits, 
     }
 }
 
-/// The marks where whole lines go in. Before the edits it takes note of the place where each one
-/// goes, and after them it puts them there.
-static void edits_mark_next(
-    const bk_vim_window *window, const bk_vim_edits *edits, bk_vim_mark *mark) {
-    if (!mark->is_set) return;
-    const uint32_t place = bk_vim_mark_place(window, mark);
+/// The first edit that ends at a place or after it, or that starts there or after with `by_start`.
+static uint32_t edits_first(const bk_vim_edits *edits, uint32_t place, bool by_start) {
     uint32_t low = 0;
-    uint32_t high = edits->count; // The first one that starts there or after is not before this.
+    uint32_t high = edits->count;
     while (low < high) {
         const uint32_t middle = low + ((high - low) / 2U);
-        if (edits->all[middle].start < place) {
+        const blk_edit *edit = &edits->all[middle];
+        if ((by_start ? edit->start : edit->end) < place) {
             low = middle + 1U;
         } else {
             high = middle;
         }
     }
     BK_ASSERT(low <= edits->count);
-    if (low == edits->count) return;
-    const blk_edit *edit = &edits->all[low];
+    return low;
+}
+
+/// A mark where whole lines go in. It takes note of the place where it goes.
+static void edits_mark_lines(
+    const bk_vim_window *window, const bk_vim_edits *edits, bk_vim_mark *mark) {
+    const uint32_t place = bk_vim_mark_place(window, mark);
+    const uint32_t first = edits_first(edits, place, true);
+    BK_ASSERT(mark->is_set);
+    if (first == edits->count) return;
+    const blk_edit *edit = &edits->all[first];
     const bool is_there = edit->start == place && edit->end == place && edit->text_bytes > 0;
     if (!is_there || edit->text[edit->text_bytes - 1U] != '\n') return;
     mark->next = bk_vim_edits_move(edits, place, true);
     BK_ASSERT(mark->next > 0);
 }
 
+typedef enum edits_reach {
+    EDITS_OUT,     // The lines around change, and this one is the same.
+    EDITS_IN_LINE, // The line is still there, and other letters are in it.
+    EDITS_SPLIT,   // The same, but its last letters are in another line.
+    EDITS_BREAK,   // It is taken out, or joined with the one before.
+} edits_reach;
+
+/// What an edit does to a line. The text is as it was.
+static edits_reach edits_reach_of(const bk_vim_window *window, const bk_vim_edits *edits,
+    const blk_edit *edit, uint32_t start, uint32_t end) {
+    const bk_vim_text text = {.bytes = edit->text, .size = (uint32_t)edit->text_bytes};
+    const bool ends_line = text.size > 0 && text.bytes[text.size - 1U] == '\n';
+    BK_ASSERT(start <= end);
+    BK_ASSERT(edit->end >= start);
+    if (edit->start < start) {
+        const bool is_before = edit->end == start && (ends_line || text.size == 0) &&
+                               bk_vim_place_of(window, (uint32_t)edit->start).column == 0;
+        return is_before ? EDITS_OUT : EDITS_BREAK;
+    }
+    if (edit->end > end && edit->start == start) return EDITS_BREAK;
+    if (edit->end == start && ends_line && edits->are_lines) return EDITS_OUT;
+    if (edit->start == end && text.size > 0 && text.bytes[0] == '\n') return EDITS_OUT;
+    return bk_vim_text_count(text, '\n') == 0 ? EDITS_IN_LINE : EDITS_SPLIT;
+}
+
+/// A mark is a line and a column, as in Vim: what comes or goes in its line does not move it, also
+/// if the line is cut before it. If its line is joined it goes with its letter, as its anchor does.
+/// `last` is where the last line with an edit ends.
+static void edits_mark_column(
+    const bk_vim_window *window, const bk_vim_edits *edits, bk_vim_mark *mark, uint32_t last) {
+    const uint32_t place = bk_vim_mark_place(window, mark);
+    BK_ASSERT(edits->count > 0);
+    // The usual ones, without looking for their line: nothing before it changes, or not in it.
+    if (edits->all[0].start > place || place > last) return;
+    const bk_vim_place at = bk_vim_place_of(window, place);
+    const uint32_t start = place - at.column;
+    const uint32_t column = at.column + mark->over;
+    if (column == 0 || edits->all[edits->count - 1U].end < start) return;
+    const uint32_t end = bk_vim_line_end(window, at.row);
+    bool has_lines = false;
+    bool is_in_line = false;
+    bool is_split = false;
+    for (uint32_t index = edits_first(edits, start, false); index < edits->count; index += 1) {
+        const blk_edit *edit = &edits->all[index];
+        if (edit->start > end) break;
+        const edits_reach reach = edits_reach_of(window, edits, edit, start, end);
+        if (reach == EDITS_BREAK) return;
+        has_lines = has_lines || (reach == EDITS_OUT && edit->start == start);
+        is_in_line = is_in_line || reach != EDITS_OUT;
+        is_split = is_split || reach == EDITS_SPLIT;
+    }
+    if (!is_in_line || (is_split && has_lines)) return;
+    if (is_split) bk_vim_mark_set(window, mark, start); // So its anchor stays in the line.
+    mark->is_in_line = mark->is_set;
+    mark->next = mark->is_set ? column + 1U : 0U;
+    BK_ASSERT(mark->next != 1U);
+}
+
+/// Before the edits it takes note of where the mark goes. Some only go with the text, and for them
+/// `last` is BK_VIM_NOWHERE.
+static void edits_mark_next(
+    const bk_vim_window *window, const bk_vim_edits *edits, bk_vim_mark *mark, uint32_t last) {
+    BK_ASSERT(mark->next == 0);
+    BK_ASSERT(!mark->is_in_line);
+    if (!mark->is_set) return;
+    if (edits->are_lines) edits_mark_lines(window, edits, mark);
+    if (mark->next == 0 && last != BK_VIM_NOWHERE) edits_mark_column(window, edits, mark, last);
+}
+
+void bk_vim_mark_to_column(
+    const bk_vim_window *window, bk_vim_mark *mark, uint32_t row, uint32_t column) {
+    const bk_vim_place at = bk_vim_in_line(window, (bk_vim_place){.row = row, .column = column});
+    const uint32_t place = bk_vim_byte_of(window, at);
+    BK_ASSERT(mark->is_set);
+    BK_ASSERT(at.row == row);
+    if (bk_vim_mark_place(window, mark) != place) bk_vim_mark_set(window, mark, place);
+    const uint32_t size = bk_vim_line_size(window, row);
+    mark->over = column > size ? column - size : 0U;
+}
+
+/// After the edits, or without them, it goes there.
 static void edits_mark_done(const bk_vim_window *window, bk_vim_mark *mark, bool is_done) {
     const uint32_t next = mark->next;
+    const bool is_in_line = mark->is_in_line;
     mark->next = 0;
+    mark->is_in_line = false;
     BK_ASSERT(next == 0 || mark->is_set);
-    if (next > 0 && is_done) bk_vim_mark_set(window, mark, next);
+    if (next == 0 || (!is_done && !is_in_line)) return;
+    if (is_in_line) { // Its anchor is still in the line, also if nothing was done.
+        const uint32_t row = bk_vim_place_of(window, bk_vim_mark_place(window, mark)).row;
+        bk_vim_mark_to_column(window, mark, row, next - 1U);
+    } else {
+        bk_vim_mark_set(window, mark, next);
+    }
     BK_ASSERT(mark->next == 0);
 }
 
@@ -347,12 +442,20 @@ static void edits_mark_done(const bk_vim_window *window, bk_vim_mark *mark, bool
 static void edits_marks(bk_vim_window *window, const bk_vim_edits *edits, bool is_done) {
     struct blk_vim *vim = window->vim;
     bk_vim_buffer *buffer = window->buffer;
-    BK_ASSERT(edits == NULL || edits->are_lines);
+    BK_ASSERT(buffer != NULL);
+    BK_ASSERT(edits == NULL || edits->count > 0);
+    uint32_t last = 0;
+    if (edits != NULL) {
+        const uint32_t end = (uint32_t)edits->all[edits->count - 1U].end;
+        last = bk_vim_line_end(window, bk_vim_place_of(window, end).row);
+    }
     for (uint32_t index = 0; index < BK_VIM_MARKS + BK_VIM_MARK_SPECIALS; index += 1) {
-        bk_vim_mark *mark = index < BK_VIM_MARKS ? &buffer->marks[index]
-                                                 : &buffer->specials[index - BK_VIM_MARKS];
+        const bool is_letter = index < BK_VIM_MARKS;
+        bk_vim_mark *mark = is_letter ? &buffer->marks[index]
+                                      : &buffer->specials[index - BK_VIM_MARKS];
+        const bool keeps_column = is_letter || bk_vim_special_keeps_column(index - BK_VIM_MARKS);
         edits == NULL ? edits_mark_done(window, mark, is_done)
-                      : edits_mark_next(window, edits, mark);
+                      : edits_mark_next(window, edits, mark, keeps_column ? last : BK_VIM_NOWHERE);
     }
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {
         bk_vim_window *other = &vim->windows[index];
@@ -362,7 +465,7 @@ static void edits_marks(bk_vim_window *window, const bk_vim_edits *edits, bool i
             bk_vim_mark *mark = jump == other->jumps_count ? &other->jump_mark
                                                            : &other->jumps[jump];
             edits == NULL ? edits_mark_done(window, mark, is_done)
-                          : edits_mark_next(window, edits, mark);
+                          : edits_mark_next(window, edits, mark, last);
         }
     }
 }
@@ -405,7 +508,7 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
     const bool is_first = !window->change_has_edits;
     const bk_vim_undo_marks marks = is_first ? bk_vim_marks_now(window) : (bk_vim_undo_marks){0};
     edits_drop_others(window, edits);
-    if (edits->are_lines) edits_marks(window, edits, false);
+    edits_marks(window, edits, false);
     blk_answer answer = {.size = sizeof(answer)};
     const blk_result done = blk_document_edit(window->buffer->document, &command, &answer);
     bk_vim_letters_moved(window->vim); // Also if it is refused.
@@ -426,7 +529,7 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
         window->change_has_own = true;
         edits_move_others(window, edits, before);
     }
-    if (edits->are_lines) edits_marks(window, NULL, done == BLK_OK);
+    edits_marks(window, NULL, done == BLK_OK);
     BK_ASSERT(done == BLK_OK || vim->scratch.is_full);
     bk_vim_change_end(window);
     return done == BLK_OK;
@@ -547,6 +650,7 @@ void bk_vim_mark_set(const bk_vim_window *window, bk_vim_mark *mark, uint32_t pl
     // A document without room for one more anchor has one mark less, and nothing else.
     mark->is_set = blk_anchor_add(window->buffer->document, bk_vim_byte_of(window, inside),
                        BLK_SIDE_BEFORE, &mark->anchor) == BLK_OK;
+    mark->over = 0;
 }
 
 void bk_vim_mark_clear(const bk_vim_window *window, bk_vim_mark *mark) {

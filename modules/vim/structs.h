@@ -70,9 +70,11 @@ typedef struct bk_vim_kept {
 /// A mark. Without a place, nobody set it.
 typedef struct bk_vim_mark {
     blk_anchor anchor;
-    uint32_t next; // Where it goes with the edits of whole lines that are being done. Zero is none.
+    uint32_t next; // Where it goes with the edits that are being done. Zero is none.
+    uint32_t over; // The columns after the end of its line, which got shorter. It may grow again.
     bool is_set;
     bool is_leaving; // Its line goes away with the next edits.
+    bool is_in_line; // They change only letters of its line, and `next` is its column and one more.
 } bk_vim_mark;
 
 /// `'iskeyword'`, for the first 256 letters. The others have their class.

@@ -84,21 +84,64 @@ static const marks_row marks_rows[] = {
     {"jmaddjmau'ax", "a1\nb2\nc3\n4\ne5\nf6", false},
 };
 
+/// A mark is a column of its line, whatever comes or goes before it. As Neovim 0.13.0 does them.
+static const marks_row column_rows[] = {
+    {"wma0iab<Esc>`aix<Esc>", "abonxe two\none two", false},
+    {"wma0x`aix<Esc>", "ne txwo\none two", false},
+    {"wma0dw`aix<Esc>", "twxo\none two", false},
+    {"wmayiw0P`aix<Esc>", "twooxne two\none two", false},
+    {"wma>>`aix<Esc>", "\tonex two\none two", false},
+    {"wma0<C-v>jd`aix<Esc>", "ne txwo\nne two", false},
+    {"wma:s/one/abcde/<CR>`aix<Esc>", "abcdxe two\none two", false},
+    {"wmaccabcdef<Esc>`aix<Esc>", "abcdxef\none two", false},
+    {"wma0Diabcdef<Esc>`aix<Esc>", "abcdxef\none two", false},
+    // Where its line is cut it stays above.
+    {"wma0a<CR><Esc>`aix<Esc>", "xo\nne two\none two", false},
+    {"wma:s/ /\\r/<CR>`aix<Esc>", "onxe\ntwo\none two", false},
+    // The lines around it take it with them.
+    {"wmaOab<Esc>`aix<Esc>", "ab\none xtwo\none two", false},
+    {"jwmakdd`aix<Esc>", "one xtwo", false},
+    {"jwmakJ`aix<Esc>", "one two one xtwo", false},
+    // The other ones: the last insert and the last jump.
+    {"wixy<Esc>yiw0Pgiz<Esc>", "xytwoozne xytwo\none two", false},
+    {"wixy<Esc>0xgiz<Esc>", "ne xytzwo\none two", false},
+    {"wm'0iab<Esc>``ix<Esc>", "abonxe two\none two", false},
+    {"wjgg0iab<Esc><C-o>ix<Esc>", "abone two\none xtwo", false},
+    // Undo and redo leave the column too.
+    {"wma0iab<Esc>u`aix<Esc>", "one xtwo\none two", false},
+    {"wma0iab<Esc>u<C-r>`aix<Esc>", "abonxe two\none two", false},
+    {"wixy<Esc>0iab<Esc>u`^iz<Esc>", "onze xytwo\none two", false},
+    {"wma0Du`aix<Esc>", "one xtwo\none two", false},
+};
+
+static uint32_t marks_check(const char *text, const marks_row *row) {
+    static char after[TEXT_MAX];
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+    (void)vim_world_keys(&world, row->keys);
+    (void)vim_world_text(&world, after, sizeof(after));
+    const bool is_wrong = strcmp(after, row->after) != 0 ||
+                          marks_says_e20(&world) != row->is_forgotten;
+    if (is_wrong) {
+        (void)fprintf(stderr, "%s gives [%s], and not [%s]\n", row->keys, after, row->after);
+    }
+    vim_world_close(&world);
+    return is_wrong ? 1U : 0U;
+}
+
 static void a_mark_goes_away_with_its_line(void) {
-    static char text[TEXT_MAX];
     uint32_t wrong = 0;
+    // What comes after a mark that is not set is done where the cursor is.
     for (size_t index = 0; index < sizeof(marks_rows) / sizeof(marks_rows[0]); index += 1) {
-        const marks_row *row = &marks_rows[index];
-        vim_world world;
-        vim_world_open(&world, vim_piece("a1\nb2\nc3\nd4\ne5\nf6"), 0, (vim_world_size){0});
-        (void)vim_world_keys(&world, row->keys);
-        // What comes after a mark that is not set is done where the cursor is.
-        (void)vim_world_text(&world, text, sizeof(text));
-        if (strcmp(text, row->after) != 0 || marks_says_e20(&world) != row->is_forgotten) {
-            wrong += 1;
-            (void)fprintf(stderr, "%s gives [%s], and not [%s]\n", row->keys, text, row->after);
-        }
-        vim_world_close(&world);
+        wrong += marks_check("a1\nb2\nc3\nd4\ne5\nf6", &marks_rows[index]);
+    }
+    TEST_CHECK(wrong == 0);
+}
+
+static void a_mark_keeps_its_column(void) {
+    uint32_t wrong = 0;
+    for (size_t index = 0; index < sizeof(column_rows) / sizeof(column_rows[0]); index += 1) {
+        wrong += marks_check("one two\none two", &column_rows[index]);
     }
     TEST_CHECK(wrong == 0);
 }
@@ -109,6 +152,9 @@ static void a_mark_goes_away_with_its_line(void) {
 #define LETTERS 3U
 #define STEPS_MAX 30U // The ones that the engine keeps are a few more.
 #define RUNS 600U
+
+#define BLANKS_SHIFT 24U // The number of a text is below, and its first blanks are above.
+#define BLANKS_MAX 5U
 
 /// A line has a number that no other one had, and its text is another number.
 typedef struct model_line {
@@ -148,6 +194,16 @@ static model_state *model_step(model *self) {
     self->now += 1;
     self->last = self->now;
     return model_now(self);
+}
+
+static uint32_t model_blanks(uint32_t text) {
+    return text >> BLANKS_SHIFT;
+}
+
+static uint32_t model_size(uint32_t text) {
+    const uint32_t number = text & ((1U << BLANKS_SHIFT) - 1U);
+    char digits[16];
+    return model_blanks(text) + 1U + (uint32_t)snprintf(digits, sizeof(digits), "%u", number);
 }
 
 static bool model_has(const model_state *state, uint32_t id) {
@@ -208,12 +264,16 @@ static void both_check(vim_world *world, model *self, const char *keys) {
     for (uint32_t index = 0; index < LETTERS; index += 1) places[index] = BK_VIM_NOWHERE;
     want[0] = 0;
     for (uint32_t row = 0; row < state->count; row += 1) {
-        char line[16];
-        (void)snprintf(line, sizeof(line), "%sL%u", row == 0 ? "" : "\n", state->lines[row].text);
+        char line[32];
+        const uint32_t number = state->lines[row].text;
+        (void)snprintf(line, sizeof(line), "%s%*sL%u", row == 0 ? "" : "\n",
+            (int)model_blanks(number), "", number & ((1U << BLANKS_SHIFT) - 1U));
         for (uint32_t index = 0; index < LETTERS; index += 1) {
             if (state->marks[index].id != state->lines[row].id) continue;
+            const uint32_t column = state->marks[index].column;
+            const uint32_t size = model_size(number); // It may have been longer.
             places[index] = (uint32_t)strlen(want) + (row == 0 ? 0U : 1U) +
-                            state->marks[index].column;
+                            (column < size ? column : size);
         }
         test_text_add(want, sizeof(want), line);
     }
@@ -301,14 +361,31 @@ static void both_move(model *self, char *keys, uint32_t row, uint32_t number) {
 static void both_mark(model *self, char *keys, uint32_t row, uint32_t number, uint32_t stamp) {
     model_state *state = model_now(self);
     const uint32_t mark = number % LETTERS;
-    const uint32_t column = number / LETTERS % 2U;
-    (void)snprintf(
-        keys, KEYS_MAX, "%uG%s%c", row + 1U, column == 0 ? "0m" : "0lm", (char)('a' + mark));
+    const uint32_t column = number / LETTERS % model_size(state->lines[row].text);
+    (void)snprintf(keys, KEYS_MAX, "%uG%u|m%c", row + 1U, column + 1U, (char)('a' + mark));
     state->marks[mark] = (model_mark){.id = state->lines[row].id, .column = column, .stamp = stamp};
 }
 
+/// Blanks come or go at the start of a line, and its marks stay in their columns.
+static void both_blanks(model *self, char *keys, uint32_t row, uint32_t number) {
+    model_state *state = model_step(self);
+    const uint32_t blanks = model_blanks(state->lines[row].text);
+    if (blanks > 0 && number % 2U == 0) {
+        const uint32_t gone = 1U + (number / 2U % blanks);
+        (void)snprintf(keys, KEYS_MAX, ":%us/^ \\{%u}//<CR>", row + 1U, gone);
+        state->lines[row].text -= gone << BLANKS_SHIFT;
+    } else if (blanks < BLANKS_MAX) {
+        (void)snprintf(keys, KEYS_MAX, "%uG0i <Esc>", row + 1U);
+        state->lines[row].text += 1U << BLANKS_SHIFT;
+    } else {
+        (void)snprintf(keys, KEYS_MAX, "%uG0x", row + 1U);
+        state->lines[row].text -= 1U << BLANKS_SHIFT;
+        self->taken_count = 0; // The register has a blank, and not a line.
+    }
+}
+
 static void both_key(model *self, char *keys, test_random *random) {
-    const uint32_t what = test_random_next(random) % 16U;
+    const uint32_t what = test_random_next(random) % 20U;
     const uint32_t number = test_random_next(random) >> 4U;
     const uint32_t row = (test_random_next(random) >> 4U) % model_now(self)->count;
     if (what < 4U) {
@@ -325,8 +402,10 @@ static void both_key(model *self, char *keys, test_random *random) {
         both_delete(self, keys, row, number);
     } else if (what < 14U) {
         both_put(self, keys, row, number);
-    } else {
+    } else if (what < 16U) {
         both_move(self, keys, row, number);
+    } else {
+        both_blanks(self, keys, row, number);
     }
 }
 
@@ -341,6 +420,7 @@ static void each_mark_is_as_in_a_list_of_lines(void) {
         }
         vim_world world;
         vim_world_open(&world, vim_piece("L1\nL2\nL3\nL4\nL5\nL6"), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, ":set noautoindent<CR>") == BLK_OK);
         static char all[TEXT_MAX]; // The keys of this run.
         all[0] = 0;
         for (uint32_t step = 0; step < 60U; step += 1) {
@@ -373,6 +453,7 @@ static void an_old_step_leaves_the_marks(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_mark_goes_away_with_its_line),
-        TEST_CASE(each_mark_is_as_in_a_list_of_lines), TEST_CASE(an_old_step_leaves_the_marks)};
+        TEST_CASE(a_mark_keeps_its_column), TEST_CASE(each_mark_is_as_in_a_list_of_lines),
+        TEST_CASE(an_old_step_leaves_the_marks)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -254,9 +254,8 @@ bool bk_vim_followers_find(
         jumps_follow(window, moved, followers, &buffer->marks[index]);
     }
     for (uint32_t index = 0; index < BK_VIM_MARK_SPECIALS; index += 1) {
-        const bool is_of_change = index == BK_VIM_MARK_START || index == BK_VIM_MARK_END ||
-                                  index == BK_VIM_MARK_CHANGE;
-        if (!is_of_change) jumps_follow(window, moved, followers, &buffer->specials[index]);
+        if (bk_vim_special_is_of_change(index)) continue;
+        jumps_follow(window, moved, followers, &buffer->specials[index]);
     }
     for (uint32_t at = 0; at < vim->windows_max; at += 1) {
         bk_vim_window *other = &vim->windows[at];

@@ -21,7 +21,7 @@ void bk_vim_marks_left(bk_vim_window *window, bool is_done);
 bk_vim_undo_marks bk_vim_marks_now(const bk_vim_window *window);
 void bk_vim_marks_keep(const bk_vim_window *window, const bk_vim_undo_marks *marks);
 
-/// The line of a letter, moved with the changes of an undo.
+/// The line of a mark, moved with the changes of an undo.
 typedef struct bk_vim_mark_line {
     int64_t row;
     int64_t start;
@@ -31,14 +31,23 @@ typedef struct bk_vim_mark_line {
     bool is_gone;
 } bk_vim_mark_line;
 
+/// A mark that is of no letter: `` `^ `` and the ones of the jumps.
+typedef struct bk_vim_mark_other {
+    bk_vim_mark *mark;
+    bk_vim_mark_line line;
+} bk_vim_mark_other;
+
 typedef struct bk_vim_marks_undo {
     bk_vim_undo_marks before;
     bk_vim_mark_line lines[BK_VIM_MARKS];
+    bk_vim_mark_other *others; // In the room of the key. Without room there are none.
+    uint32_t others_count;
     bool has_any;
 } bk_vim_marks_undo;
 
 /// Around an undo or a redo. The letters go where they were on the other side of the step. The ones
 /// that somebody set since then go with their lines, and away with them. After a step that is too
-/// old, or if others wrote in the text, all of them go with their lines and none comes back.
-void bk_vim_marks_undo_open(const bk_vim_window *window, bk_vim_marks_undo *undo);
+/// old, or if others wrote in the text, all of them go with their lines and none comes back. They
+/// keep their column if only letters of their line changed, as `` `^ `` and the jumps do.
+void bk_vim_marks_undo_open(bk_vim_window *window, bk_vim_marks_undo *undo);
 void bk_vim_marks_undo_done(bk_vim_window *window, bk_vim_marks_undo *undo, uint32_t tag);

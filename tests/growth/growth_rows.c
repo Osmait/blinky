@@ -51,6 +51,16 @@ static void prepare_macro(growth_world *world, const growth_row *row) {
     growth_keys(world, "ggqqA;<Esc>jq");
 }
 
+/// Marks in all the columns of a line that changes, and jumps in many others.
+static void prepare_marks(growth_world *world, const growth_row *row) {
+    (void)row;
+    for (uint32_t letter = 0; letter < 26U; letter += 1) {
+        const char keys[] = {'l', 'm', (char)('a' + letter), 0};
+        growth_keys(world, keys);
+    }
+    for (uint32_t jump = 0; jump < 100; jump += 1) growth_keys(world, "jlm'");
+}
+
 // Find --------------------------------------------------------------------------------------------
 
 static void prepare_find(growth_world *world, const growth_row *row) {
@@ -1163,6 +1173,10 @@ const growth_row growth_rows[] = {
     RUN("Vim: :g runs keys", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":g/value/normal Ab<CR>"),
     RUN("Vim: :normal of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":%normal Ab<CR>"),
+    RUN("Vim: :normal of all with many marks", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .prepare = prepare_marks, .letters = ":%normal Ib<CR>"),
+    RUN("Vim: :s of a long line with many marks", LONG, START, AS_MUCH, AS_MUCH, vim,
+        .prepare = prepare_marks, .letters = ":s/word/x/g<CR>"),
     RUN("Vim: a pair in each line", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":%normal A(x)<CR>", .prepare = prepare_pairs),
     RUN("Vim: a pair in each line, without colours", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,

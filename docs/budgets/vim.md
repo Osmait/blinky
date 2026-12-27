@@ -33,10 +33,10 @@ usual ones are in parentheses.
 | What `.` repeats, and a macro that is recorded | 3 × `repeat_keys_max` (16,384) × 4 bytes | A change that is longer is done, and `.` repeats nothing after it. A macro ends there. Both ring |
 | Events | `events_max` (256) × 80 bytes, and `event_bytes_max` (64 KiB) for their texts, but the one of a clipboard, which is read from its register | The oldest that is not a request goes, and a new write of a clipboard takes the place of the one that waits. A request without room is refused with its command |
 | Which window made a request | 64 × 8 bytes | The message of the answer to an older one shows nowhere |
-| The state of a window | `windows_max` (16) × 3.1 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
-| Its jumps | 100 × 12 bytes, as in Vim | The oldest goes |
+| The state of a window | `windows_max` (16) × 3.5 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
+| Its jumps | 100 × 20 bytes, as in Vim | The oldest goes |
 | The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |
-| A buffer | `windows_max` × 16.8 KiB | It has always one, for there is a place for each window |
+| A buffer | `windows_max` × 16.9 KiB | It has always one, for there is a place for each window |
 | Its undo cursors | 1,024 × 8 bytes, of those | Undo that is older leaves the cursor in the first line that changed |
 | Its steps that only moved lines | 64 × 16 bytes, of those | Undo of one that is older leaves the marks where the lines were |
 | Where its 26 marks of letters were on the other side of a step | 32 steps × 216 bytes, of those | Undo of a step that is older gives back no mark whose line had gone away. The others go with their lines |
@@ -83,6 +83,10 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
   says it before, and the edit forgets the marks of letters, `` `^ `` and `''` that are there. Each step keeps where the 26
   letters were before it, with the number of that text. Undo gives them back if the text is that one again and nobody set
   them since then, and keeps the ones of the other side for the redo. A letter that was set again goes with its line.
+- **A mark keeps its column.** In Vim it is a line and a column, so what comes or goes before it in its line does not move it.
+  Before an edit, the marks of the lines that it changes note their column, and after it they go back there: `edits.c`. A line
+  that got shorter keeps how far after its end the column was. If the line is joined with the one before, the mark goes with
+  its letter. An edit of the app moves all of them with the text, and so do the ones of the last area: `area-in-line`.
 - **`:g` with many lines.** `:g/x/d`, `:g/x/t.` and `:g/x/s` do up to 1,024 of their lines with one edit of the document, if
   what they do in a line does not depend on the lines before it: `bk_vim_ex_goes_at_once` says when. The rest goes line by
   line. A test compares both ways, and only who listens to the document can tell one from the other.
