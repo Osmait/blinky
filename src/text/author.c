@@ -131,6 +131,14 @@ void bk_author_others(bk_document *document) {
     self->versions += 1;
 }
 
+void bk_author_others_unseen(bk_document *document) {
+    bk_authorship *self = &document->authorship;
+    BK_ASSERT(bk_author_is_on(document));
+    BK_ASSERT(self->content <= document->content_count + 1U);
+    // The number of now is good while nothing changes, and then it is an old one too.
+    if (!self->is_undoing) self->content = document->content_count + 1U;
+}
+
 bk_result bk_author_undo(
     bk_document *document, uint32_t count, uint32_t flags, uint64_t *missing_bytes) {
     const bk_history *history = &document->history;

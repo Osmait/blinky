@@ -83,12 +83,16 @@ static uint64_t step_version(const blk_together *together) {
 // Writes what joined, and says whether something changed: a part may be written before the document
 // refuses the next one, or nothing at all.
 static blk_result step_show(blk_together *together, blk_together_answer *answer) {
-    if (bk_show_is_done(together)) return bk_show(together, false, false);
+    if (bk_show_is_done(together)) {
+        const blk_result told = bk_show_untold(together);
+        return told == BLK_OK ? bk_show(together, false, false) : told;
+    }
     const uint64_t before = step_version(together);
     BK_ASSERT(together->letters.runs.count > 0);
     const blk_result result = bk_show(together, false, false);
     if (step_version(together) != before) answer->changed = 1;
     BK_ASSERT(result == BLK_OK || !bk_show_is_done(together));
+    if (result == BLK_OK) together->has_untold = false; // The last command was after all of it.
     // An editor that is in the middle of something is not a lack of room.
     if (result != BLK_OK && result != BLK_BUSY) {
         answer->full = together->full;
@@ -103,7 +107,11 @@ static blk_result step_message(
     bk_message *message = &together->inbox.messages[together->next];
     const uint64_t added = together->edits.added;
     const bk_joined joined = bk_join(together, message, work);
-    if (together->edits.added != added) together->idle = 0;
+    const bool is_added = together->edits.added != added;
+    if (is_added) together->idle = 0;
+    // One that stops may have done a part of an edit.
+    const bool stops = joined != BK_JOINED_ALL && joined != BK_JOINED_EARLY;
+    if (is_added || stops) together->has_untold = true;
     if (joined == BK_JOINED_ALL) {
         step_remove(together);
     } else if (joined == BK_JOINED_WRONG) {

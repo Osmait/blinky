@@ -294,7 +294,8 @@ blk_result blk_together_info_get(const blk_together *together, blk_together_info
     BK_ASSERT(info != NULL);
     const blk_result known = bk_app_together_info_fits(info);
     if (known != BLK_OK) return known;
-    const bool is_shown = bk_show_is_done(together) && !together->turn.is_on;
+    const bool is_shown = bk_show_is_done(together) && !together->has_untold &&
+                          !together->turn.is_on;
     const blk_together_info answer = {.full = together->full,
         .runs = together->letters.runs.count,
         .runs_max = together->limits.runs_max,

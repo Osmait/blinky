@@ -43,7 +43,7 @@ typedef struct bk_author {
 typedef struct bk_authorship {
     bk_author author;  // Without functions, there is none.
     uint64_t versions; // How many of the document were of others.
-    uint32_t content;  // The last one that others gave. The ones before never come back.
+    uint32_t content;  // A number of the text before this one never comes back.
     bool is_undoing;   // What the author writes now is of this person.
     bool goes_on;      // The last record ends in the count of now.
 } bk_authorship;
@@ -66,6 +66,9 @@ bool bk_author_change(
 
 /// After a command of others.
 void bk_author_others(bk_document *document);
+/// After one that changes nothing here, as the deletion of what this person deleted too. The text
+/// is the same, but undo and redo will not give back any of the ones before.
+void bk_author_others_unseen(bk_document *document);
 
 /// Asks the author for a whole step: some records of the end of undo, or of the start of redo.
 bk_result bk_author_undo(

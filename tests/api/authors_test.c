@@ -267,9 +267,53 @@ static void test_any_answer_of_an_author_is_a_refusal(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+static uint32_t content_of(const blk_document *document) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(document, &info) == BLK_OK);
+    return info.content;
+}
+
+// What others did may not be seen here. A command without edits says it, and then no number of the
+// text comes back, as its text may be another one.
+static void test_others_who_change_nothing_are_told(void) {
+    app_memory memory = {.alive = 0};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&(blk_document_options){.size = sizeof(blk_document_options),
+                                       .allocator = app_allocator(&memory),
+                                       .text_bytes_max = 4096},
+                   &document) == BLK_OK);
+    const blk_command nothing = {.size = sizeof(nothing), .flags = BLK_COMMAND_OF_OTHERS};
+    TEST_CHECK(blk_document_edit(document, &nothing, NULL) == BLK_INVALID);
+    tight self = {.answer = BLK_OK};
+    const blk_author author = {.size = sizeof(author),
+        .context = &self,
+        .fits = tight_fits,
+        .change = tight_change,
+        .undo = tight_undo};
+    TEST_CHECK(blk_document_author_set(document, &author) == BLK_OK);
+    const uint32_t first = content_of(document);
+    TEST_CHECK(write(document, 0, 0, "a", 0) == BLK_OK);
+    const uint32_t second = content_of(document);
+    TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+    TEST_CHECK(content_of(document) == first);
+    TEST_CHECK(blk_document_edit(document, &nothing, NULL) == BLK_OK);
+    TEST_CHECK(content_of(document) == first);
+    TEST_CHECK(blk_document_redo(document, NULL) == BLK_OK);
+    TEST_CHECK(content_of(document) != second);
+    const uint32_t third = content_of(document);
+    TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+    TEST_CHECK(content_of(document) != first);
+    TEST_CHECK(blk_document_redo(document, NULL) == BLK_OK);
+    TEST_CHECK(content_of(document) == third); // Nobody else did anything since then.
+    TEST_CHECK(blk_document_author_set(document, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(test_only_what_the_person_wrote_is_undone),
         TEST_CASE(test_an_author_without_room_is_the_limit),
-        TEST_CASE(test_any_answer_of_an_author_is_a_refusal)};
+        TEST_CASE(test_any_answer_of_an_author_is_a_refusal),
+        TEST_CASE(test_others_who_change_nothing_are_told)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

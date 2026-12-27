@@ -721,6 +721,7 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
     uint32_t count = 0;
     const bk_result result = batch_room(document, batch, &room, &count, answer);
     BK_ASSERT(count <= batch->count);
+    if (result == BK_OK && count == 0 && batch->of_others) bk_author_others_unseen(document);
     if (result != BK_OK || count == 0) return result;
     BK_ASSERT(room.changes == count);
 

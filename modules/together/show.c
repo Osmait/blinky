@@ -93,6 +93,16 @@ static void show_settle(blk_together *together, const show_command *command) {
     }
 }
 
+blk_result bk_show_untold(blk_together *together) {
+    BK_ASSERT(bk_show_is_done(together));
+    if (!together->has_untold) return BLK_OK;
+    const blk_command nothing = {.size = sizeof(nothing), .flags = BLK_COMMAND_OF_OTHERS};
+    const blk_result result = blk_document_edit(together->document, &nothing, NULL);
+    BK_ASSERT(result == BLK_OK || result == BLK_BUSY);
+    together->has_untold = result != BLK_OK;
+    return result;
+}
+
 blk_result bk_show(blk_together *together, bool is_whole, bool only_room) {
     BK_ASSERT(is_whole || !only_room);
     together->missing_bytes = 0;

@@ -264,7 +264,9 @@ blk_result bk_own_undo(
     BK_ASSERT(end <= own_seen(together));
     if (!own->is_undoing) {
         // What the others wrote goes first, or undo would write it as if it was of this person.
-        if (!bk_show_is_done(together)) {
+        // And the document has to know of all of it, or undo would say that a text of before is
+        // back.
+        if (!bk_show_is_done(together) || together->has_untold) {
             *missing_bytes = together->missing_bytes;
             return own_refuse(together, BK_FULL_DOCUMENT);
         }

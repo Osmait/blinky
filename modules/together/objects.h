@@ -62,6 +62,7 @@ struct blk_together {
     uint32_t idle; // How many before it, going round, wait for others since the last that joined.
     bk_turn turn;  // Of others. It is of the message that is next.
     bk_own own;
+    bool has_untold; // Something of others joined, and the document does not know it.
     blk_edit *writes;
     bk_present *present;
     uint32_t present_count;
@@ -89,6 +90,8 @@ void bk_turn_back(blk_together *together, const bk_turn *turn, uint32_t end);
 /// nothing. `only_room` does not write. BLK_LIMIT_REACHED leaves `full` and `missing_bytes`.
 blk_result bk_show(blk_together *together, bool is_whole, bool only_room);
 bool bk_show_is_done(const blk_together *together);
+/// Tells the document that others did something, if nothing of it is seen in the text.
+blk_result bk_show_untold(blk_together *together);
 
 // own.c ------------------------------------------------------------------------------------------
 

@@ -10,6 +10,9 @@ if(BLK_SANITIZERS MATCHES "fuzzer")
     tests/together/any_message.c tests/text/app.c)
   target_include_directories(together_any_message_fuzz PRIVATE modules)
   target_link_libraries(together_any_message_fuzz PRIVATE blinky_together)
+  blinky_fuzzer(together_editors_fuzz BYTES 1024 tests/together/editors_fuzz.c
+    tests/together/editors.c tests/together/desk.c tests/text/app.c)
+  target_link_libraries(together_editors_fuzz PRIVATE blinky_together)
 elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   function(blinky_together_test name)
     blinky_test(${name} ${ARGN})
@@ -22,7 +25,10 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/together/any_message.c tests/text/app.c)
   blinky_together_test(together_network_test tests/together/network_test.c
     tests/together/network.c tests/together/letters_model.c tests/text/app.c)
-  blinky_together_test(together_editing_test tests/together/editing_test.c tests/text/app.c)
+  blinky_together_test(together_editing_test tests/together/editing_test.c tests/together/desk.c
+    tests/text/app.c)
+  blinky_together_test(together_editors_test tests/together/editors_test.c
+    tests/together/editors.c tests/together/desk.c tests/text/app.c)
   blinky_together_test(together_module_test tests/together/module_test.c tests/text/app.c)
   blinky_together_test(together_vim_test tests/together/vim_test.c tests/vim/vim_world.c
     tests/text/app.c)

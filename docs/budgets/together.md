@@ -69,7 +69,7 @@ says which limit it was. `blk_together_reserve` makes room, and everything goes 
 | Runs, edits or letters kept, with an edit of this person | The command is refused with `BLK_LIMIT_REACHED`, as when the document is full. The text does not change |
 | The same, with undo | The same. All of the step is there, or nothing |
 | A command that writes more than the room that is left for letters kept | It is refused too, as its undo has to fit |
-| Undo, while what others wrote is not in the document yet | `BLK_LIMIT_REACHED`, and `full` says the document: first a step |
+| Undo, while what others did is not in the document yet | `BLK_LIMIT_REACHED`, and `full` says the document: first a step |
 | The same, with what another person did | It waits in its message. `blk_together_step` answers `BLK_LIMIT_REACHED`, and goes on after a reserve |
 | The document | The same. What joined already waits to be written, and the app reserves in the document. If only a snapshot holds the memory it is `BLK_SNAPSHOT_HOLDS_MEMORY`, with the same `full` and `missing_bytes` |
 | The room for messages | `blk_together_receive` refuses the message. The app gives it again later, or asks for what is missing |
@@ -127,6 +127,7 @@ small door, for whoever joins edits, this module or another one:
 | `change` | Before each change of the text, while the old one can be read. It answers a count of all that this person did |
 | `undo` | Undo or redo of what goes from one count to another |
 | `BLK_COMMAND_OF_OTHERS` | A command that is not of this person: undo does not know it, and what can be done again stays |
+| The same without edits | Others did something that changes nothing here, as deleting what this person deleted too. The text and its number stay, and undo gives back no number of before |
 
 The document still decides what a step is, as it did: `BLK_COMMAND_CONTINUES`, its tag, how many steps are kept,
 `can_undo`. Its list has only two numbers for each step, so the editor, Vim and the app undo as always, and with the
@@ -136,6 +137,8 @@ same groups.
 - What was there to undo before the author came is forgotten.
 - An edit of others does not end the word that this person is typing: the editor asks the document whether all that
   changed was of others.
+- A number of the text, `content`, never comes back once something of others joined, also if nothing of it is seen here.
+  If two people delete one line and one undoes it, the line stays out, so the text is not the one of before.
 - After an edit of others, the selections that undo would give back are of another text. The cursor goes to what
   changed.
 
@@ -169,6 +172,9 @@ p50), undoing one is 3.2 µs more (3.9 µs), and a key of another person takes 2
   has seen. At the end, all of them are equal. `together_network_fuzz` does the same with what libFuzzer says.
 - **Anything as a message**: `together_message_fuzz`, with bytes at random and with good messages that are changed a
   little.
+- **The editors** (`tests/together/editors.c`): two people with an editor each edit, undo and get what the other one did,
+  at any moment. A number of the text is always of the same text, both end equal, and so does somebody who comes at the
+  end. `together_editors_fuzz` does the same with what libFuzzer says.
 - **The same undo**: two editors get the same commands, one with the module and one without. Text, cursors, `can_undo`
   and every step of undo are equal.
 - **Small limits**: the same sessions with room for almost nothing, that reserves when it is asked to.
