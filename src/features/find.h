@@ -31,7 +31,6 @@ typedef struct bk_finder_options {
     bk_byte text_start;
     bk_byte text_end;
     bk_byte start;
-    bool is_cut; // The text goes on after `text_end`: a word ends there only if its letters say so.
 } bk_finder_options;
 
 typedef struct bk_finder {
@@ -47,7 +46,6 @@ typedef struct bk_finder {
     uint64_t line_steps; // The steps that it had.
     bool is_line_left;   // The line is already in `lines_left`.
     bool has_ended;
-    bool is_cut; // The one of the options.
 } bk_finder;
 
 _Static_assert(sizeof(bk_finder) < 512, "docs/budgets/find.md");
@@ -60,6 +58,9 @@ void bk_finder_reader_set(bk_finder *find, const bk_reader *reader);
 
 /// Does so many steps more or less. A step is some 10 to 50 nanoseconds.
 bk_search_state bk_finder_next(bk_finder *find, uint32_t work_steps, bk_match *match);
+
+/// Every match from now on starts here or after it.
+bk_byte bk_finder_place(const bk_finder *find);
 
 /// A group of the last match, where zero is the whole of it. False if it did not take part.
 bool bk_finder_group(const bk_finder *find, uint32_t group, bk_match *match);

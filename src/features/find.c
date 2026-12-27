@@ -162,7 +162,6 @@ void bk_finder_open(bk_finder *find, const bk_reader *reader, const bk_finder_op
     find->reader = *reader;
     find->ends = options->ends;
     find->has_ended = false;
-    find->is_cut = options->is_cut;
     find->lines_left = 0;
     const bk_pattern_text text = {.pieces = &find->reader,
         .pieces_start = options->text_start.at,
@@ -218,7 +217,7 @@ static bool match_is_word(const bk_finder *find, const bk_match *match) {
         }
         if (!is_edge) return false;
     }
-    if (match->end.at == finder_end(find).at && !find->is_cut) return true;
+    if (match->end.at == finder_end(find).at) return true;
     bk_letters letters = find_letters(find, match->end);
     bk_letters inside = letters;
     if (bk_letters_next(&letters, &point) && point_is_separator(find, point, false)) return true;
@@ -243,6 +242,13 @@ static void find_pass(bk_finder *find, const bk_match *match) {
         from += bk_utf8_letter_bytes(after.text, after.size_bytes);
     }
     bk_pattern_run_again(&find->run, from - finder_start(find).at);
+}
+
+bk_byte bk_finder_place(const bk_finder *find) {
+    const uint32_t start = finder_start(find).at;
+    BK_ASSERT(find->run.start <= find->run.size);
+    BK_ASSERT(find->run.start <= UINT32_MAX - start);
+    return (bk_byte){start + find->run.start};
 }
 
 bool bk_finder_group(const bk_finder *find, uint32_t group, bk_match *match) {

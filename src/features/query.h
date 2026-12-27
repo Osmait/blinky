@@ -73,6 +73,7 @@ typedef struct bk_query_hunt {
     bk_query_run run;
     bk_query_places places; // `from` is in one of the areas.
     uint32_t area;          // The one of now.
+    bk_byte end;            // Where a match of this turn ends at most.
     bool has_found;         // Going back, one that may not be the last.
     bk_match found;
     bool is_by_lines;    // Going back, each line is looked at apart.

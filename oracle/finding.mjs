@@ -21,6 +21,10 @@
 //
 // It also looks for it from the first of the parts where it searches, in all the text, and may go out of all of them. Here each
 // part is a model of Monaco with only that text, and it goes from one to the next.
+//
+// From a match with no letters Monaco goes on in the next line if the pattern has a `^` or a `$` anywhere, and skips the
+// others of that line, or comes back to the same one. Here it goes one letter further. And to go back over the limit it
+// cuts the text at the cursor, where `$` and `\b` are then found. Here it takes the last one of the ones that the box shows.
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import './page.mjs';
@@ -43,6 +47,11 @@ registerHooks({
 		if (url.endsWith('common/model/textModel.js')) {
 			// The other way that it has, for a pattern, sees the whole line.
 			return corrected(loaded, 'textModel.js', [[
+				'findPreviousMatch(searchString, rawSearchStart, isRegex, matchCase, wordSeparators, captureMatches) {',
+				'findPreviousMatch(searchString, rawSearchStart, isRegex, matchCase, wordSeparators, captureMatches) {\n'
+				+ 'if (isRegex) { const all = this.findMatches(searchString, false, true, matchCase, wordSeparators, captureMatches, 1e9), '
+				+ 'from = this.validatePosition(rawSearchStart); return all.findLast(({ range }) => !from.isBefore(range.getEndPosition())) '
+				+ '?? all.at(-1) ?? null; }'], [
 				'findNextMatch(searchString, rawSearchStart, isRegex, matchCase, wordSeparators, captureMatches) {',
 				'findNextMatch(searchString, rawSearchStart, isRegex, matchCase, wordSeparators, captureMatches) {\n'
 				+ 'if (wordSeparators) { return TextModelSearch.findNextMatch(this, new SearchParams(searchString, isRegex, matchCase, '
@@ -91,6 +100,19 @@ const { Range } = await monaco(vscode, 'common/core/range.js');
 const { Selection } = await monaco(vscode, 'common/core/selection.js');
 
 FindModelBoundToEditorModel.prototype._largeReplaceAll = function () { this._regularReplaceAll(null); };
+
+// One letter further, or one before, and never half of it.
+FindModelBoundToEditorModel.prototype._nextSearchPosition = function ({ lineNumber, column }) {
+	const model = this._editor.getModel(), left = model.getLineContent(lineNumber).slice(column - 1);
+	if (left !== '') { return new Position(lineNumber, column + String.fromCodePoint(left.codePointAt(0)).length); }
+	return new Position(lineNumber === model.getLineCount() ? 1 : lineNumber + 1, 1);
+};
+FindModelBoundToEditorModel.prototype._prevSearchPosition = function ({ lineNumber, column }) {
+	const model = this._editor.getModel(), before = [...model.getLineContent(lineNumber).slice(0, column - 1)];
+	if (before.length > 0) { return new Position(lineNumber, column - before.at(-1).length); }
+	const line = lineNumber === 1 ? model.getLineCount() : lineNumber - 1;
+	return new Position(line, model.getLineMaxColumn(line));
+};
 
 // The first match from a place in one part, or the last one before it, without going around.
 function partMatch(model, { start, text }, place, isBack, state, separators) {

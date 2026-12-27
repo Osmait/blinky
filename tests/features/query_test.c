@@ -89,12 +89,20 @@ static void one_of_several_lines(void) {
     check("ab\nab\nab", query_of("b\\na", true), 5, false, (wanted){1, 4});
 }
 
-static void a_pattern_sees_what_is_before_the_place(void) {
+static void a_pattern_sees_what_is_at_both_sides_of_the_place(void) {
     // The start of a line, and not of what is searched.
     check("aa\naa", query_of("^a", true), 1, false, (wanted){3, 4});
     check("aa\naa", query_of("(?<=a)a", true), 1, false, (wanted){1, 2});
-    // Going back, the line ends at the place.
-    check("aa\naa", query_of("a$", true), 4, true, (wanted){3, 4});
+    // Going back too: nothing ends at the place but at the end of a line (#627).
+    check("aa\naa", query_of("a$", true), 4, true, (wanted){1, 2});
+    check("aa\naa", query_of("a$", true), 5, true, (wanted){4, 5});
+    check("aaa", query_of("^|$", true), 2, true, (wanted){0, 0});
+    check("aaa", query_of("\\b", true), 2, true, (wanted){0, 0});
+    check("aaa", query_of("a(?!a)", true), 2, true, (wanted){2, 3});
+    // With line breaks the pattern goes over all of the text at once.
+    check("aa\naa", query_of("a$|\\n\\n", true), 4, true, (wanted){1, 2});
+    // What goes over the place is not before it.
+    check("b aab", query_of("a+|b", true), 3, true, (wanted){0, 1});
 }
 
 // Neither for a literal, where Monaco cuts the text (#464), nor going back.
@@ -238,7 +246,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(it_goes_around_the_text),
         TEST_CASE(one_of_several_lines),
-        TEST_CASE(a_pattern_sees_what_is_before_the_place),
+        TEST_CASE(a_pattern_sees_what_is_at_both_sides_of_the_place),
         TEST_CASE(a_word_does_not_start_nor_end_at_the_place),
         TEST_CASE(a_part_is_a_text_apart),
         TEST_CASE(only_in_some_parts),

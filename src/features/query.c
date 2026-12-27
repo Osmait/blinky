@@ -27,7 +27,8 @@ bool bk_query_has_lines(const bk_query *query) {
 }
 
 // Where a search looks inside of a text: a match starts and ends in `range`. A word starts or ends
-// at an end of the text, and not where the search starts or stops in the middle of it.
+// at an end of the text, and not where the search starts or stops in the middle of it. A pattern
+// sees all of the text and may find what ends after `range`, which who asks leaves out.
 typedef struct query_part {
     bk_match range;
     bk_match text;
@@ -60,8 +61,7 @@ static void query_open(
         .ends = query->ends.separators == NULL ? NULL : &query->ends,
         .text_start = part.text.start,
         .start = range.start,
-        .text_end = range.end,
-        .is_cut = range.end.at != part.text.end.at};
+        .text_end = part.text.end};
     bk_finder_open(&run->find, reader, &options);
 }
 
@@ -203,12 +203,14 @@ static bool hunt_turn(bk_query_hunt *hunt) {
     query_part part = {.range = text, .text = text};
     // Monaco cuts the text there for a literal of one line, and then a word starts there. Here it
     // does not: the box would go to what it does not show, and replace it. A pattern sees what
-    // there is before the place, as `lastIndex` of JavaScript, and going back nothing after it.
+    // there is before the place, as `lastIndex` of JavaScript. Going back it sees what there is
+    // after it too, and in Monaco it does not: `$` and `\b` would be at any place (#627).
     if (is_first && hunt->places.is_back) part.range.end.at = hunt->places.from;
     if (is_first && !hunt->places.is_back) part.range.start.at = hunt->places.from;
     if (is_first || !query_again(&hunt->run, part)) {
         query_open(&hunt->run, &hunt->query, &hunt->reader, part);
     }
+    hunt->end = part.range.end;
     hunt->turns += 1;
     return true;
 }
@@ -257,14 +259,24 @@ void bk_query_hunt_reader_set(bk_query_hunt *hunt, const bk_reader *reader) {
     bk_query_reader_set(&hunt->run, reader);
 }
 
+// Whether a pattern is already after the place where it stops, and so is all that is left of it.
+static bool hunt_is_past(const bk_query_hunt *hunt, bk_search_state state, const bk_match *match) {
+    BK_ASSERT(hunt->turns > 0);
+    if (state == BK_SEARCH_FOUND) return match->end.at > hunt->end.at;
+    if (hunt->run.is_literal || state == BK_SEARCH_END) return false;
+    BK_ASSERT(!hunt->run.is_nothing);
+    return bk_finder_place(&hunt->run.find).at > hunt->end.at;
+}
+
 bk_search_state bk_query_hunt_next(bk_query_hunt *hunt, uint32_t *work, bk_match *match) {
     BK_ASSERT(hunt->turns > 0);
     BK_ASSERT(*work > 0);
     while (*work > 0) {
         bk_match next;
         const bk_search_state state = bk_query_next(&hunt->run, work, &next);
-        if (state == BK_SEARCH_MORE) continue;
-        if (state == BK_SEARCH_FOUND) {
+        const bool is_past = hunt_is_past(hunt, state, &next);
+        if (state == BK_SEARCH_MORE && !is_past) continue;
+        if (state == BK_SEARCH_FOUND && !is_past) {
             hunt->found = next;
             hunt->has_found = true;
             if (hunt->places.is_back) continue; // There may be another one after it.

@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #define TEXT_MAX 64U
@@ -152,6 +153,63 @@ static void nothing_goes_out_of_the_parts(void) {
         text_is(&self, "Z a a X");
         box_close(&self);
     }
+}
+
+// From a match with no letters, Next and Previous go to the one beside it, and to the first or the
+// last one after the ends: `^`, `$` and what looks like one of them are nothing else (#627).
+static blk_range beside(const blk_range *all, uint32_t count, uint32_t index, bool is_back) {
+    const blk_range from = all[index];
+    TEST_CHECK(index < count);
+    TEST_CHECK(from.start == from.end);
+    if (is_back) return all[index == 0 ? count - 1U : index - 1U];
+    return all[index + 1U == count ? 0 : index + 1U];
+}
+
+static uint32_t box_matches(const box *self, blk_range *to) {
+    uint32_t count = 0;
+    while (blk_finding_match(self->finding, count, &to[count]) == BLK_OK) {
+        count += 1;
+        TEST_CHECK(count < TEXT_MAX);
+    }
+    return count;
+}
+
+static void nothing_with_an_anchor_is_skipped(void) {
+    static const char *const patterns[] = {"(?=[^z])", "(?=\\$)", "(?=a)", "^|$", "^", "$",
+        "^(?=a)", "$(?<=a)", "\\b", "\\B", "(?=[$^])", "(?<=[^a])", "(?=a$)", "(?<=^a)", "^$"};
+    static const char *const texts[] = {
+        "aaa", "$$$", "a$b\n\n^a", "\n\naa\n", "a \xF0\x9F\x98\x80 a\n\xC3\xB1", "ba ab"};
+    static const uint32_t limits[] = {TEXT_MAX, 2, 1};
+    uint32_t steps = 0;
+    for (uint32_t which = 0; which < 15U * 6U * 3U; which += 1) {
+        static box self;
+        static blk_range all[TEXT_MAX];
+        const char *const pattern = patterns[which / 18U];
+        const char *const text = texts[which / 3U % 6U];
+        box_open(&self, text, TEXT_MAX);
+        box_ask(&self, pattern, BLK_FINDING_REGEX);
+        const uint32_t count = box_matches(&self, all);
+        box_close(&self);
+        box_open(&self, text, limits[which % 3U]);
+        box_ask(&self, pattern, BLK_FINDING_REGEX);
+        for (uint32_t step = 0; step < 2U * count; step += 1) {
+            const bool is_back = step % 2U == 1;
+            const blk_range from = all[step / 2U];
+            const blk_range to = beside(all, count, step / 2U, is_back);
+            box_select(&self, from.start, from.end);
+            box_run(&self, is_back ? BLK_FINDING_PREVIOUS : BLK_FINDING_NEXT);
+            const blk_range found = box_selected(&self);
+            if (found.start != to.start || found.end != to.end) {
+                (void)printf("%s in \"%s\" with %u: %s from %u to %u, not %u\n", pattern, text,
+                    limits[which % 3U], is_back ? "back" : "next", (uint32_t)from.start,
+                    (uint32_t)found.start, (uint32_t)to.start);
+                TEST_CHECK(false);
+            }
+            steps += 1;
+        }
+        box_close(&self);
+    }
+    TEST_CHECK(steps > 500);
 }
 
 // The model ---------------------------------------------------------------------------------------
@@ -313,6 +371,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_word_does_not_start_at_the_cursor),
         TEST_CASE(nothing_goes_out_of_the_parts),
+        TEST_CASE(nothing_with_an_anchor_is_skipped),
         TEST_CASE(it_goes_where_the_model_goes),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

@@ -125,24 +125,14 @@ static void finding_take_at(bk_finding *self, uint32_t index) {
     finding_take(self, &match);
 }
 
-// A pattern with one of these finds nothing new in the same line.
-static bool finding_goes_by_lines(const bk_finding *self) {
-    BK_ASSERT(self->asked.text != NULL || self->asked.text_bytes == 0);
-    BK_ASSERT(self->asked.text_bytes <= self->options.text_bytes_max);
-    if (!self->asked.is_regex) return false;
-    for (uint32_t at = 0; at < self->asked.text_bytes; at += 1) {
-        if (self->asked.text[at] == '^' || self->asked.text[at] == '$') return true;
-    }
-    return false;
-}
-
-// `_nextSearchPosition`: one unit further, or the next line. In a letter of two units it is not
-// yet a place.
+// `_nextSearchPosition`: one letter further, or the next line. Monaco goes to the next line for any
+// pattern with a `^` or a `$`, which skips what the line has after them, and only one unit further
+// in a letter of two, from where it finds that letter again (#627).
 static bk_match_place finding_place_next(const bk_finding *self, uint32_t byte) {
     const bk_reader *reader = &self->reader;
     BK_ASSERT(bk_reader_is_place(reader, byte));
     const uint32_t line = bk_reader_place(reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
-    if (finding_goes_by_lines(self) || byte == bk_reader_line(reader, (bk_line){line}).end) {
+    if (byte == bk_reader_line(reader, (bk_line){line}).end) {
         const uint32_t next = line + 1U == bk_line_count(reader) ? 0 : line + 1U;
         return (bk_match_place){.byte = bk_reader_line(reader, (bk_line){next}).start};
     }
@@ -150,7 +140,6 @@ static bk_match_place finding_place_next(const bk_finding *self, uint32_t byte) 
     uint32_t point = 0;
     const bool has_letter = bk_letters_next(&letters, &point);
     BK_ASSERT(has_letter);
-    if (point > UINT16_MAX) return (bk_match_place){.byte = byte, .is_past = true};
     return (bk_match_place){.byte = letters.place.at};
 }
 
@@ -159,7 +148,7 @@ static bk_match_place finding_place_before(const bk_finding *self, uint32_t byte
     const bk_reader *reader = &self->reader;
     BK_ASSERT(bk_reader_is_place(reader, byte));
     const uint32_t line = bk_reader_place(reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
-    if (finding_goes_by_lines(self) || byte == bk_reader_line(reader, (bk_line){line}).start) {
+    if (byte == bk_reader_line(reader, (bk_line){line}).start) {
         const uint32_t before = line == 0 ? bk_line_count(reader) - 1U : line - 1U;
         return (bk_match_place){.byte = bk_reader_line(reader, (bk_line){before}).end};
     }
@@ -167,7 +156,7 @@ static bk_match_place finding_place_before(const bk_finding *self, uint32_t byte
     uint32_t point = 0;
     const bool has_letter = bk_letters_back(&letters, &point);
     BK_ASSERT(has_letter);
-    return (bk_match_place){.byte = letters.place.at, .is_past = point > UINT16_MAX};
+    return (bk_match_place){.byte = letters.place.at};
 }
 
 // The parts of the text where it searches, in order and joined if they share some letters.
