@@ -222,6 +222,12 @@ static const difference differences[] = {
     // Monaco takes away the second cursor of a line that has blanks.
     {"Blinky: lines editor.action.indentLines 2", 16},
     {"Blinky: mix mix 47", 137},
+    // Monaco takes away a selection that shares a line with others.
+    {"Blinky: comments comments 19", 12},
+    {"Blinky: comments comments 21", 12},
+    {"Blinky: comments comments 41", 28},
+    {"Blinky: comments comments 61", 12},
+    {"Blinky: lines editor.action.copyLinesUpAction 11", 11},
 };
 
 // Only for the recorded file: another one has other tests with the same titles.

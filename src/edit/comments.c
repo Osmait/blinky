@@ -11,7 +11,6 @@
 #include "edit/executor.h"
 #include "edit/lines.h"
 #include "edit/moves.h"
-#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "edit/typing.h"
 #include "rules/grammar.h"
@@ -705,28 +704,6 @@ static uint32_t comment_line_block(bk_editor *editor, const bk_moves *moves,
     return edits == 1 ? open_units + 1U : 0U;
 }
 
-// The edit of a line whose first line is ignored: from its end to the start of the next one, with
-// the same break.
-static void comment_break(bk_editor *editor, const bk_moves *moves, uint32_t line) {
-    const uint32_t bytes = bk_moves_line_bytes(moves, (bk_line){line});
-    const comment_place end = comment_at(line, bytes);
-    if (line + 1U == bk_line_count(moves->reader)) {
-        comment_edit(editor, moves, end, comment_at(line, (int64_t)bytes + 1), NULL, 0);
-        return;
-    }
-    const uint64_t from = bk_spot_byte(moves->reader, comment_spot(line, bytes));
-    const uint64_t to = bk_spot_byte(moves->reader, comment_spot(line + 1U, 0));
-    BK_ASSERT(to > from);
-    BK_ASSERT(to - from <= 2U);
-    BK_ASSERT(to <= UINT32_MAX);
-    uint8_t *text = bk_executor_text(&editor->executor, (uint32_t)(to - from));
-    if (text == NULL) return;
-    const uint64_t copied = bk_reader_copy(
-        moves->reader, (bk_byte){(uint32_t)from}, text, (uint32_t)(to - from));
-    BK_ASSERT(copied == to - from);
-    comment_edit(editor, moves, end, comment_at(line + 1U, 0), text, (uint32_t)(to - from));
-}
-
 // `_executeLineComments`: the units that the cursor goes right.
 static uint32_t comment_line_marks(
     bk_editor *editor, const bk_moves *moves, comment_plan *plan, bk_spot place) {
@@ -764,12 +741,12 @@ static void comment_line_one(bk_editor *editor, const bk_moves *moves, bk_select
     bk_spot last = bk_selection_last(&selection);
     bk_executor_command(&editor->executor, before, BK_AFTER_TRACKED);
     BK_ASSERT(editor->executor.commands_count <= editor->cursors.count);
-    // Only lines that other selections comment: the break of the first one, or past the end of the
-    // last line, takes the place of itself.
+    // Only lines that other selections comment. Monaco writes the break of the first one again, and
+    // with two of them only one cursor is left.
     const uint32_t last_taken = bk_lines_last_taken(selection);
     if (last_taken - first.line.at < skipped) {
         bk_executor_track(&editor->executor, selection);
-        comment_break(editor, moves, first.line.at);
+        bk_executor_follow(&editor->executor);
         return;
     }
     const bool is_end_down = last_taken < last.line.at;

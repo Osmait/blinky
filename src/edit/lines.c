@@ -456,21 +456,14 @@ static uint32_t lines_copy_track(
 }
 
 // `CopyLinesCommand`: the lines of a group go above it or below it. With `is_noop` another
-// selection of the group copies them.
+// selection of the group copies them. Monaco writes the break of the last line again for it, and
+// with two of them only one cursor is left.
 static void lines_copy_one(bk_editor *editor, const bk_moves *moves, bk_selection selection,
     lines_group group, bool is_noop) {
     const uint32_t last = lines_copy_track(editor, moves, selection, group);
     BK_ASSERT(last < lines_count(moves));
     if (is_noop) {
-        static const uint8_t line_break[] = {'\n'};
-        const bk_spot end = lines_end(moves, last);
-        if (last + 1U == lines_count(moves)) {
-            // Its range ends on the line after the last one, and it writes nothing.
-            bk_executor_add_kept(&editor->executor, moves->reader, lines_range(end, end), NULL, 0);
-            bk_executor_raw(&editor->executor, 0, 1);
-            return;
-        }
-        lines_add(editor, moves, lines_range(end, lines_spot(last + 1U, 0)), line_break, 1);
+        bk_executor_follow(&editor->executor);
         return;
     }
     const uint64_t from = lines_start(moves, group.first);

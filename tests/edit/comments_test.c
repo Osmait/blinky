@@ -610,6 +610,51 @@ static void a_line_has_one_mark(void) {
     }
 }
 
+// Three cursors in a line lost one: each one but the first wrote the same line break again.
+static void every_cursor_of_a_line_stays(void) {
+    static const char text[] = "one two\n  three four\nfive six";
+    test_random random = {.state = 1227};
+    for (uint32_t round = 0; round < 3000U; round += 1) {
+        uint32_t places[4];
+        uint32_t count = 0;
+        for (uint32_t at = test_random_next(&random) % 6U; count < 4U && at < sizeof(text) - 1U;) {
+            if (text[at] != ' ' && text[at] != '\n') places[count++] = at;
+            at += 1U + (test_random_next(&random) % (round % 2U == 0 ? 3U : 9U));
+        }
+        if (count == 0) continue;
+        world wide;
+        world_open(&wide, text, "c", 64);
+        const bk_reader reader = bk_document_reader(wide.document);
+        bk_selection selections[4];
+        for (uint32_t at = 0; at < count; at += 1) {
+            const uint32_t to = test_random_next(&random) % (at + 1U);
+            const bk_spot spot = bk_spot_at(&reader, places[at]);
+            selections[at] = selections[to];
+            selections[to] = (bk_selection){.anchor = spot, .place = spot};
+        }
+        (void)bk_editor_select(&wide.editor, selections, count);
+        const bk_do command = {.kind = round % 3U == 0 ? BK_DO_LINE_COMMENT : BK_DO_COPY_LINES,
+            .is_down = round % 3U == 1U};
+        TEST_CHECK(bk_editor_do(&wide.editor, &command).result == BK_OK);
+        TEST_CHECK(wide.editor.cursors.count == count);
+        // Each one is before its letter, or before the same one of the copy. The cursors may be in
+        // any order, so the letters are summed.
+        const bk_reader now = bk_document_reader(wide.document);
+        uint32_t before = 0;
+        uint32_t after = 0;
+        for (uint32_t at = 0; at < count; at += 1) {
+            uint8_t letter = 0;
+            const bk_selection one = bk_cursor_selection(&wide.editor.cursors.cursors[at]);
+            const bk_byte place = {(uint32_t)bk_spot_byte(&now, one.place)};
+            TEST_CHECK(bk_reader_copy(&now, place, &letter, 1) == 1);
+            before += (uint8_t)text[places[at]];
+            after += letter;
+        }
+        TEST_CHECK(before == after);
+        world_close(&wide);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(line_comments_come_and_go),
@@ -623,6 +668,7 @@ int main(void) {
         TEST_CASE(selections_that_share_a_line),
         TEST_CASE(two_cursors_below_another_one),
         TEST_CASE(a_line_has_one_mark),
+        TEST_CASE(every_cursor_of_a_line_stays),
     };
     const int code = test_run(cases, sizeof(cases) / sizeof(cases[0]));
     if (languages != NULL) bk_languages_destroy(languages);

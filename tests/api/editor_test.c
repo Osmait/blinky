@@ -1057,7 +1057,7 @@ static void letters_that_do_not_fit(void) {
     world_close(&self);
 }
 
-// Cursors that copy nothing need an edit too, and when it does not fit nothing is done.
+// Cursors that copy nothing need no edit, and when one that is needed does not fit nothing is done.
 static void edits_that_do_not_fit(void) {
     world self = {.memory = {.allocations = 0}};
     const blk_document_options document = {.size = sizeof(document),
@@ -1071,8 +1071,14 @@ static void edits_that_do_not_fit(void) {
     TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_OK);
     const blk_selection three[] = {{0, 0}, {1, 1}, {3, 3}};
     TEST_CHECK(blk_editor_select(self.editor, three, 3, NULL) == BLK_OK);
+    TEST_CHECK(run_with(&self, BLK_DO_COPY_LINES, BLK_HOW_DOWN, NULL) == BLK_OK);
+    text_is(&self, "abc\nabc");
+    TEST_CHECK(blk_editor_selections(self.editor, NULL, 0) == 3);
+    // With one of them in the other line there are two copies.
+    const blk_selection two[] = {{0, 0}, {5, 5}};
+    TEST_CHECK(blk_editor_select(self.editor, two, 2, NULL) == BLK_OK);
     TEST_CHECK(run_with(&self, BLK_DO_COPY_LINES, BLK_HOW_DOWN, NULL) == BLK_LIMIT_REACHED);
-    text_is(&self, "abc");
+    text_is(&self, "abc\nabc");
     world_close(&self);
 }
 
