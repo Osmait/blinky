@@ -2146,7 +2146,8 @@ int main(void) {
         TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
         TEST_CASE(a_command_of_an_insert_keeps_the_column_of_the_end),
         TEST_CASE(the_column_goes_on_after_a_command_of_an_insert),
-        TEST_CASE(an_attribute_may_have_the_letters_of_a_tag), TEST_CASE(a_global_follows_its_lines),
+        TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
+        TEST_CASE(a_global_follows_its_lines),
         TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
         TEST_CASE(a_global_may_have_another_inside), TEST_CASE(a_global_follows_its_lines),
         TEST_CASE(enter_in_place_of_a_letter_is_a_change)};

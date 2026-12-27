@@ -769,10 +769,10 @@ static void run_newcomer(growth_world *world, const growth_row *row) {
     const blk_piece nothing = {.text = NULL};
     uint64_t from = 0;
     uint64_t size = 0;
-    uint64_t given = 0;
+    uint64_t told = 0;
     while (blk_together_missing(joined[0], nothing, &from, message, sizeof(message), &size) ==
            BLK_OK) {
-        given += size;
+        told += size;
         if (row->command == 0) continue;
         TEST_CHECK(blk_together_receive(joined[1], message, size, 0) == BLK_OK);
         blk_together_answer answer = {.is_more = 1};
@@ -782,7 +782,7 @@ static void run_newcomer(growth_world *world, const growth_row *row) {
         }
     }
     const uint64_t bytes = blk_text_end(blk_document_text(world->document)).byte;
-    TEST_CHECK(given > bytes);
+    TEST_CHECK(told > bytes);
     TEST_CHECK(row->command == 0 || blk_text_end(blk_document_text(joined_document)).byte == bytes);
     together_end();
 }
