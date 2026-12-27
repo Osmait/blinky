@@ -67,6 +67,10 @@ static const struct {
         "command:0 occurrences:0 edits:0 vim_keys:0 command:0 command:0 command:0"},
     {"the arguments went away while the app typed a letter for the format", "x0 type_apart:10d"},
     {"a proposal was accepted in an editor that had become read-only", "xe accept:b6"},
+    {"a composition that wrote nothing deleted text when it ended",
+        "xbeab1149da7f67ad format:0 vim_insert:0 compose:b8be05886c1f4f64 fits:0 find_go:0 "
+        "select:0 vim_half:0"},
+    {"the same, over a selection", "x0 close:1 occurrences:fd compose:fb25efe93e5d9080 wait:0"},
 };
 
 static void simulator_found(void) {

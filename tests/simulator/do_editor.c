@@ -17,6 +17,20 @@
 
 // Running a command -------------------------------------------------------------------------------
 
+/// An input method that wrote nothing changes nothing when it ends, whatever happened meanwhile.
+/// Vim types in its editor by itself.
+static void editor_composed(
+    sim_editor *editor, uint32_t kind, blk_result done, const blk_editor_answer *answer) {
+    if (kind == BLK_DO_COMPOSE_START && done != BLK_BUSY) {
+        editor->is_composing = true;
+        editor->has_composed = editor->window != 0;
+    }
+    if (kind == BLK_DO_TYPE || kind == BLK_DO_COMPOSE) editor->has_composed = true;
+    if (kind != BLK_DO_COMPOSE_END) return;
+    TEST_CHECK(!editor->is_composing || editor->has_composed || answer->is_edited == 0);
+    if (done == BLK_OK || done == BLK_NOTHING_TO_DO) editor->is_composing = false;
+}
+
 /// Runs it once, and looks at what it says.
 static blk_result editor_once(
     sim *self, sim_editor *editor, const blk_editor_command *command, blk_editor_answer *answer) {
@@ -37,6 +51,7 @@ static blk_result editor_once(
     TEST_CHECK(done != BLK_NEEDS_TOKENS || of->colours != NULL);
     if (is_refused) TEST_CHECK(answer->text_done == 0 && answer->is_edited == 0);
     TEST_CHECK(answer->text_done == 0 || command->kind == BLK_DO_TYPE);
+    editor_composed(editor, command->kind, done, answer);
     const uint32_t changes = was_open || answer->is_open == 1 || answer->text_done > 0 ? SIM_CHANGES
                                                                                        : 0U;
     sim_did(self, "blk_editor_do", done,
@@ -409,7 +424,10 @@ void sim_do_compose(sim *self) {
     const blk_editor_command command = {
         .size = sizeof(command), .kind = BLK_DO_COMPOSE_START, .flags = BLK_HOW_KEYBOARD};
     (void)sim_command(self, editor, &command);
-    sim_later(self, editor_compose_event, editor->number, 1U + sim_choose(self, 3));
+    // Sometimes it ends without a letter, as when somebody opens it and closes it.
+    const uint32_t letters = 1U + sim_choose(self, 3);
+    const uint32_t kind = sim_choose(self, 4);
+    sim_later(self, editor_compose_event, editor->number, kind == 3 ? 0U : letters);
 }
 
 void sim_read_only_change(sim *self, sim_editor *editor) {

@@ -1,6 +1,7 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "test.h"
@@ -250,11 +251,295 @@ static void typing_in_a_composition_is_plain(void) {
     world_close(&self);
 }
 
+static void world_type(world *self, const char *text) {
+    const bk_do command = {.kind = BK_DO_TYPE,
+        .text = (const uint8_t *)text,
+        .text_bytes = (uint32_t)strlen(text),
+        .is_keyboard = true};
+    (void)bk_editor_do(&self->editor, &command);
+}
+
+static void world_carets(world *self, const uint32_t *columns, uint32_t count) {
+    bk_selection carets[4];
+    TEST_CHECK(count <= 4U);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_spot spot = {.line = {0}, .column = columns[index]};
+        carets[index] = (bk_selection){.anchor = spot, .place = spot};
+    }
+    (void)bk_editor_select(&self->editor, carets, count);
+}
+
+static void world_carets_check(
+    world *self, const char *expected, const uint32_t *columns, uint32_t count) {
+    const bk_reader reader = bk_document_reader(self->document);
+    app_text_check(&reader, expected);
+    TEST_CHECK(self->editor.cursors.count == count);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_selection got = bk_cursor_selection(&self->editor.cursors.cursors[index]);
+        TEST_CHECK(bk_selection_is_empty(&got));
+        TEST_CHECK(got.place.column == columns[index]);
+    }
+}
+
+// What the composition did not write is not deleted when it ends: nothing was composed, and the
+// cursor or the text moved.
+static void an_empty_composition_deletes_nothing(void) {
+    world self;
+    world_open(&self, "abcdefghij", true);
+    world_at(&self, 0, 0);
+    world_mark(&self, BK_DO_COMPOSE_START, true);
+    world_at(&self, 0, 3);
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_check(&self, "abcdefghij", 0, 3);
+    world_at(&self, 0, 0);
+    world_mark(&self, BK_DO_COMPOSE_START, true);
+    app_edit(self.document, 0, 0, "NEW");
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_check(&self, "NEWabcdefghij", 0, 3);
+    // What is selected did not come from it, also when something else was asked of it.
+    for (uint32_t steps = 0; steps < 2U; steps += 1) {
+        const bk_selection selected = {.anchor = {{0}, 0}, .place = {{0}, 3}};
+        (void)bk_editor_select(&self.editor, &selected, 1);
+        world_mark(&self, BK_DO_COMPOSE_START, true);
+        if (steps > 0) world_compose(&self, "x", 0, 0, 0);
+        world_mark(&self, BK_DO_COMPOSE_END, true);
+        const bk_reader reader = bk_document_reader(self.document);
+        app_text_check(&reader, "NEWabcdefghij");
+    }
+    world_close(&self);
+}
+
+// The same after something was composed. What came after a move that came first counts alone.
+static void a_composition_that_was_interrupted_deletes_nothing_else(void) {
+    world self;
+    world_open(&self, "abcdefghij", true);
+    world_at(&self, 0, 0);
+    world_mark(&self, BK_DO_COMPOSE_START, true);
+    world_compose(&self, "x", 0, 0, 0);
+    world_at(&self, 0, 4);
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_check(&self, "xabcdefghij", 0, 4);
+    world_at(&self, 0, 0);
+    world_mark(&self, BK_DO_COMPOSE_START, true);
+    world_compose(&self, "y", 0, 0, 0);
+    app_edit(self.document, 0, 0, "NEW");
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_check(&self, "NEWyxabcdefghij", 0, 4);
+    world_at(&self, 0, 0);
+    world_mark(&self, BK_DO_COMPOSE_START, true);
+    world_at(&self, 0, 5);
+    world_compose(&self, "z", 0, 0, 0);
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_check(&self, "NEWyxzbcdefghij", 0, 6);
+    world_close(&self);
+}
+
+// Each cursor of a line takes the place of as much as it wrote, as when the letters are typed.
+static void cursors_of_one_line_overtype_what_each_one_wrote(void) {
+    static const uint32_t orders[][3] = {{0, 3, 6}, {6, 3, 0}, {3, 0, 6}};
+    for (uint32_t order = 0; order < 3U; order += 1) {
+        for (uint32_t count = 1; count <= 3U; count += 1) {
+            world typed;
+            world_open(&typed, "abcdefghij", true);
+            world_carets(&typed, orders[order], count);
+            world_type(&typed, "x");
+            world self;
+            world_open(&self, "abcdefghij", true);
+            world_carets(&self, orders[order], count);
+            world_mark(&self, BK_DO_COMPOSE_START, true);
+            world_compose(&self, "k", 0, 0, 0);
+            world_compose(&self, "x", 1, 0, 0);
+            world_mark(&self, BK_DO_COMPOSE_END, true);
+            char expected[TEXT_MAX];
+            const bk_reader reader = bk_document_reader(typed.document);
+            const uint64_t bytes = bk_reader_copy(
+                &reader, (bk_byte){0}, (uint8_t *)expected, TEXT_MAX - 1U);
+            expected[bytes] = '\0';
+            uint32_t columns[3] = {0};
+            for (uint32_t index = 0; index < count; index += 1) {
+                columns[index] = typed.editor.cursors.cursors[index].place.column;
+            }
+            world_carets_check(&self, expected, columns, count);
+            world_close(&self);
+            world_close(&typed);
+        }
+    }
+}
+
+// What another cursor wrote is not in the place that one takes, and the end of the line stops it.
+static void overtype_stops_at_what_another_cursor_wrote(void) {
+    world self;
+    world_open(&self, "abc", true);
+    world_carets(&self, (const uint32_t[]){0, 1}, 2);
+    world_mark(&self, BK_DO_COMPOSE_START, true);
+    world_compose(&self, "xy", 0, 0, 0);
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_carets_check(&self, "xyxy", (const uint32_t[]){2, 4}, 2);
+    world_carets(&self, (const uint32_t[]){4, 0}, 2);
+    world_mark(&self, BK_DO_COMPOSE_START, true);
+    world_compose(&self, "zw", 0, 0, 0);
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_carets_check(&self, "zwxyzw", (const uint32_t[]){6, 2}, 2);
+    world_close(&self);
+}
+
+// The model of several cursors in one line -------------------------------------------------------
+
+#define CARETS_MAX 4U
+
+// A line cut where the cursors are, and what each one wrote there.
+typedef struct carets_model {
+    model line;
+    uint32_t at[CARETS_MAX]; // Letters of the line before each cursor, in the order of the text.
+    uint32_t count;
+    model wrote; // The same for all of them.
+} carets_model;
+
+static void carets_random(carets_model *self, test_random *random) {
+    self->count = 0;
+    const uint32_t wanted = 1U + test_random_next(random) % CARETS_MAX;
+    for (uint32_t at = 0; at <= self->line.count && self->count < wanted; at += 1) {
+        const uint32_t rest = self->line.count + 1U - at;
+        if (test_random_next(random) % rest >= wanted - self->count) continue;
+        self->at[self->count] = at;
+        self->count += 1;
+    }
+    TEST_CHECK(self->count > 0);
+}
+
+// The text now, and where each cursor is. With `is_over`, what each one wrote took the place of
+// the letters after it that are as many units, up to the next cursor.
+static void carets_text(const carets_model *self, bool is_over, char *text, uint32_t *columns) {
+    model all = {.count = 0};
+    uint32_t next = 0;
+    uint32_t over = 0;
+    for (uint32_t at = 0; at <= self->line.count; at += 1) {
+        if (next < self->count && self->at[next] == at) {
+            (void)memcpy(
+                &all.letters[all.count], self->wrote.letters, sizeof(uint32_t) * self->wrote.count);
+            all.count += self->wrote.count;
+            columns[next] = 2U + model_bytes_before(&all, all.count);
+            over = is_over ? model_units_before(&self->wrote, self->wrote.count) : 0U;
+            next += 1;
+        }
+        if (at == self->line.count) break;
+        const uint32_t units = model_units(self->line.letters[at]);
+        if (over == 0) {
+            all.letters[all.count] = self->line.letters[at];
+            all.count += 1;
+        }
+        over = over > units ? over - units : 0U;
+    }
+    TEST_CHECK(all.count <= LETTERS_MAX);
+    model_text(&all, "zz", "\nyy", text);
+}
+
+static void carets_check(world *wide, const carets_model *self, bool is_over, bool is_back) {
+    static char text[TEXT_MAX];
+    uint32_t columns[CARETS_MAX] = {0};
+    carets_text(self, is_over, text, columns);
+    uint32_t expected[CARETS_MAX];
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        expected[index] = columns[is_back ? self->count - 1U - index : index];
+    }
+    world_carets_check(wide, text, expected, self->count);
+}
+
+static void carets_set(world *wide, const carets_model *self, bool is_back) {
+    static char text[TEXT_MAX];
+    uint32_t columns[CARETS_MAX] = {0};
+    carets_text(self, false, text, columns);
+    uint32_t wanted[CARETS_MAX];
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        wanted[index] = columns[is_back ? self->count - 1U - index : index];
+    }
+    world_carets(wide, wanted, self->count);
+}
+
+// Compositions at several cursors of a line, in overtype, where the cursors or the text may move
+// before the first letter. Each step writes all of it again, as an input method does.
+static void cursors_overtype_as_the_model_says(void) {
+    test_random random = {.state = 11};
+    for (uint32_t round = 0; round < 3000U; round += 1) {
+        carets_model self = {.count = 0};
+        model_random(&self.line, &random, 9);
+        carets_random(&self, &random);
+        const bool is_back = test_random_next(&random) % 2U == 0;
+        static char text[TEXT_MAX];
+        model_text(&self.line, "zz", "\nyy", text);
+        world wide;
+        world_open(&wide, text, true);
+        carets_set(&wide, &self, is_back);
+        world_mark(&wide, BK_DO_COMPOSE_START, true);
+        const uint32_t before = test_random_next(&random) % 4U;
+        if (before == 1U) {
+            carets_random(&self, &random);
+            carets_set(&wide, &self, is_back);
+        }
+        if (before == 2U) app_edit(wide.document, 0, 0, "q\n");
+        if (before == 2U) app_edit(wide.document, 0, 2, "");
+        const uint32_t steps = test_random_next(&random) % 4U;
+        for (uint32_t step = 0; step < steps; step += 1) {
+            const uint32_t units = model_units_before(&self.wrote, self.wrote.count);
+            model_random(&self.wrote, &random, 3);
+            static char typed[TEXT_MAX];
+            model_text(&self.wrote, "", "", typed);
+            world_compose(&wide, typed, units, 0, 0);
+            carets_check(&wide, &self, false, is_back);
+        }
+        world_mark(&wide, BK_DO_COMPOSE_END, true);
+        carets_check(&wide, &self, true, is_back);
+        // It ended, so another end does nothing.
+        world_mark(&wide, BK_DO_COMPOSE_END, true);
+        carets_check(&wide, &self, true, is_back);
+        world_close(&wide);
+    }
+}
+
+// Something else wrote in the line or moved the cursors after the first letter: the end leaves the
+// text as it is, whatever that was.
+static void an_interruption_deletes_nothing(void) {
+    test_random random = {.state = 17};
+    for (uint32_t round = 0; round < 2000U; round += 1) {
+        carets_model self = {.count = 0};
+        model_random(&self.line, &random, 9);
+        carets_random(&self, &random);
+        static char text[TEXT_MAX];
+        model_text(&self.line, "zz", "\nyy", text);
+        world wide;
+        world_open(&wide, text, true);
+        carets_set(&wide, &self, false);
+        world_mark(&wide, BK_DO_COMPOSE_START, true);
+        world_compose(&wide, "k", 0, 0, 0);
+        const uint32_t kind = test_random_next(&random) % 4U;
+        if (kind == 0) world_at(&wide, 0, test_random_next(&random) % 2U);
+        if (kind == 1) app_edit(wide.document, 0, 0, "NEW");
+        if (kind == 2) app_edit(wide.document, 0, 1, "");
+        if (kind == 3) app_edit(wide.document, 1, 1, "\n");
+        if (test_random_next(&random) % 2U == 0) world_compose(&wide, "m", 1, 0, 0);
+        uint8_t was[TEXT_MAX];
+        bk_reader reader = bk_document_reader(wide.document);
+        const uint64_t bytes = bk_reader_copy(&reader, (bk_byte){0}, was, TEXT_MAX);
+        world_mark(&wide, BK_DO_COMPOSE_END, true);
+        uint8_t now[TEXT_MAX];
+        reader = bk_document_reader(wide.document);
+        TEST_CHECK(bk_reader_copy(&reader, (bk_byte){0}, now, TEXT_MAX) == bytes);
+        TEST_CHECK(memcmp(was, now, (size_t)bytes) == 0);
+        world_close(&wide);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(compositions_go_as_the_model_says),
         TEST_CASE(overtype_takes_the_place_at_the_end),
         TEST_CASE(typing_in_a_composition_is_plain),
+        TEST_CASE(an_empty_composition_deletes_nothing),
+        TEST_CASE(a_composition_that_was_interrupted_deletes_nothing_else),
+        TEST_CASE(cursors_of_one_line_overtype_what_each_one_wrote),
+        TEST_CASE(overtype_stops_at_what_another_cursor_wrote),
+        TEST_CASE(cursors_overtype_as_the_model_says),
+        TEST_CASE(an_interruption_deletes_nothing),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

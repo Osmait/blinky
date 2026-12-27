@@ -97,6 +97,8 @@ typedef struct sim_editor {
     uint32_t window;               // Of Vim, or zero.
     bool is_open;                  // A sequence waits.
     bool has_hints;
+    bool is_composing;         // An input method started, and did not end.
+    bool has_composed;         // It may have written something since then.
     uint32_t completion_asked; // The requests that somebody is thinking about.
     uint32_t signatures_asked;
     uint32_t formatting_asked;

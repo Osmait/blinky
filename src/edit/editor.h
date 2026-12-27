@@ -211,18 +211,26 @@ typedef struct bk_column_select {
     uint32_t to_visible;
 } bk_column_select;
 
-/// A line of a cursor when a composition started, as `CompositionLineState`, and at its end what
-/// changed in it, as `CompositionOutcome`. In bytes.
+/// A line of a cursor before a composition wrote, as `CompositionLineState`, what each step wrote,
+/// and at its end what changed in it, as `CompositionOutcome`. In bytes.
 typedef struct bk_compose_line {
     uint32_t start; // Of the selection.
     uint32_t end;
     uint32_t from; // Where its copy is.
     uint32_t size;
+    uint32_t origin;     // The number of the line, when it was copied.
+    uint32_t taken_from; // What the steps took the place of, in the copy.
+    uint32_t taken_to;
+    uint32_t written;      // How much there is now in that place.
+    uint32_t column;       // Of the cursor after the last step.
+    int32_t before;        // How far after the start of what was written the cursor is.
+    uint32_t after;        // At the end: the text after it, up to what the next cursor wrote.
     uint32_t deleted_from; // At the end: the text that went, in the copy.
     uint32_t deleted_to;
     bk_line line; // The line of the text that came, at the end.
     uint32_t inserted_from;
     uint32_t inserted_to;
+    bool has_written; // Without it, what was selected is no text of the composition.
 } bk_compose_line;
 
 /// `CompositionState`: the line of each cursor while a composition goes on.
@@ -234,7 +242,11 @@ typedef struct bk_compose {
     uint64_t refused_version; // Of the text, when its end was refused.
     bool is_on;               // A composition goes on.
     bool is_refused;          // Its end did not fit. It may end again while the text is the same.
+    bool is_read;             // It wrote or moved, so the lines were copied.
     bool has_lines;           // Each selection was on one line, and the copies had room.
+    bool is_lost;  // Something else moved the cursors, so nobody knows what each one wrote.
+    bool has_gap;  // It wrote in two places, with text between them that it did not write.
+    bool is_plain; // At its end: each cursor has a line, and changed what Monaco finds in it.
 } bk_compose;
 
 /// The lines that the rules of indentation read while `MoveLinesCommand` moves lines, as its

@@ -491,14 +491,21 @@ and the units of UTF-16 before and after the cursor that it takes, then `endComp
 plain: no indentation, no pair closes, no selection is surrounded, and overtype takes no place; only a closing character
 that the editor wrote is typed over.
 
-At the start the editor copies the line of each cursor, as `CompositionState` of Monaco does. At the end, if the
-keyboard ended it, it compares each copy with the line as it is now: what went and what came. A letter that came at
-every cursor may then close its pair, go over a closing character, or surround what it took the place of; in overtype,
-what came takes the place of as many units after it.
+Before the first letter the editor copies the line of each cursor, as `CompositionState` of Monaco does at the start.
+After each step it adds up, for each cursor, what it took the place of and how much it wrote there. At the end, if the
+keyboard ended it, it compares both: what went and what came. A letter that came at every cursor may then close its pair,
+go over a closing character, or surround what it took the place of; in overtype, what came takes the place of as many
+units after it, up to what another cursor wrote.
+
+Monaco compares the whole lines instead, and guesses. So in overtype it deletes text that nobody wrote over when the
+cursor or the text moved meanwhile, when two cursors are in one line, and when a selection was there and nothing was
+written. Here the end does nothing if the rest of each line is not as it was, or if a cursor is not where the last step
+left it. Where Monaco would find something else than what was written, no pair closes and nothing is surrounded, as in
+Monaco.
 
 | What | Size | Who has it |
 | --- | --- | --- |
-| A line of each cursor | `cursors_max` × 36 bytes | The editor, from the arena |
+| A line of each cursor | `cursors_max` × 68 bytes | The editor, from the arena |
 | The copies of the lines | `compose_bytes_max` bytes | The same |
 
 A selection over two lines, or lines that do not fit in `compose_bytes_max`, leave the end without a comparison, as

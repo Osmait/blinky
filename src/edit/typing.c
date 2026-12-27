@@ -7,6 +7,7 @@
 #include "base/utf8.h"
 #include "edit/closing.h"
 #include "edit/columns.h"
+#include "edit/compose.h"
 #include "edit/counted.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
@@ -603,7 +604,9 @@ static bk_done typing_letter(bk_editor *editor, bk_name typed) {
     BK_ASSERT(editor->cursors.count > 0);
     bk_done done = {.result = BK_NOTHING_TO_DO};
     if (editor->compose.is_on) {
+        bk_compose_before(editor);
         done = typing_composing(editor, typed);
+        if (done.result == BK_OK) bk_compose_after(editor);
     } else if (editor->language == BK_INDEX_NONE) {
         done = typing_text(editor, typed.text, typed.size, true);
     } else if (!typing_auto_indent(editor, typed, &done)) {
@@ -783,8 +786,13 @@ static bk_done typing_delete(bk_editor *editor, bool is_left) {
 bk_done bk_typing_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind >= BK_DO_TYPE);
     BK_ASSERT(command->kind <= BK_DO_DELETE_RIGHT);
-    if (command->kind == BK_DO_DELETE_LEFT) return typing_delete(editor, true);
-    if (command->kind == BK_DO_DELETE_RIGHT) return typing_delete(editor, false);
-    if (command->is_keyboard) return typing_keyboard(editor, command->text, command->text_bytes);
-    return typing_text(editor, command->text, command->text_bytes, false);
+    if (command->kind == BK_DO_TYPE && command->is_keyboard) {
+        return typing_keyboard(editor, command->text, command->text_bytes);
+    }
+    bk_compose_before(editor);
+    const bk_done done = command->kind == BK_DO_TYPE
+                             ? typing_text(editor, command->text, command->text_bytes, false)
+                             : typing_delete(editor, command->kind == BK_DO_DELETE_LEFT);
+    if (done.result == BK_OK) bk_compose_after(editor);
+    return done;
 }

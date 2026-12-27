@@ -26,6 +26,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Of a line, that is compared at once.
+#define COMPOSE_CHUNK 64U
+
 bk_compose bk_compose_create(bk_arena *arena, uint32_t count_max, uint32_t bytes_max) {
     BK_ASSERT(count_max > 0);
     BK_ASSERT(bytes_max > 0);
@@ -36,7 +39,6 @@ bk_compose bk_compose_create(bk_arena *arena, uint32_t count_max, uint32_t bytes
         .bytes_max = bytes_max,
         .count = 0,
         .is_on = false,
-        .has_lines = false,
     };
 }
 
@@ -106,36 +108,122 @@ static uint32_t compose_back_in(bk_name text, uint32_t units, uint32_t *left) {
 // Start ------------------------------------------------------------------------------------------
 
 // `CompositionState._capture`: the line of each cursor, if every selection is on one line and the
-// lines fit.
-static void compose_start(bk_editor *editor) {
+// lines fit. Monaco does it at the start. Here it waits for the first letter, so what happens
+// before it is not of the composition.
+static void compose_capture(bk_editor *editor) {
     bk_compose *compose = &editor->compose;
     BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(!compose->is_read);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
-    *compose = (bk_compose){.lines = compose->lines,
-        .bytes = compose->bytes,
-        .bytes_max = compose->bytes_max,
-        .count = editor->cursors.count,
-        .is_on = true,
-        .has_lines = true};
+    compose->count = editor->cursors.count;
+    compose->is_read = true;
+    compose->has_lines = false;
     uint32_t used = 0;
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         const bk_spot first = bk_selection_first(&selection);
         const bk_spot last = bk_selection_last(&selection);
         const uint32_t size = bk_moves_line_bytes(&moves, first.line);
-        if (first.line.at != last.line.at || size > compose->bytes_max - used) {
-            compose->has_lines = false;
-            return;
-        }
+        if (first.line.at != last.line.at || size > compose->bytes_max - used) return;
         const bk_byte start = {compose_line_start(&reader, first.line)};
         const uint64_t copied = bk_reader_copy(&reader, start, &compose->bytes[used], size);
         BK_ASSERT(copied == size);
-        compose->lines[index] = (bk_compose_line){
-            .start = first.column, .end = last.column, .from = used, .size = size};
+        compose->lines[index] = (bk_compose_line){.start = first.column,
+            .end = last.column,
+            .from = used,
+            .size = size,
+            .origin = first.line.at,
+            .taken_from = first.column,
+            .taken_to = last.column,
+            .written = last.column - first.column,
+            .column = selection.place.column,
+            .before = (int32_t)(selection.place.column - first.column)};
         used += size;
     }
     BK_ASSERT(used <= compose->bytes_max);
+    compose->has_lines = true;
+}
+
+static void compose_start(bk_editor *editor) {
+    bk_compose *compose = &editor->compose;
+    BK_ASSERT(compose->lines != NULL);
+    BK_ASSERT(compose->bytes != NULL);
+    *compose = (bk_compose){.lines = compose->lines,
+        .bytes = compose->bytes,
+        .bytes_max = compose->bytes_max,
+        .is_on = true};
+}
+
+// What each cursor writes ------------------------------------------------------------------------
+
+void bk_compose_before(bk_editor *editor) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->compose.lines != NULL);
+    if (editor->compose.is_on && !editor->compose.is_read) compose_capture(editor);
+}
+
+// The place of a cursor joins what it had written before, all of it counted from where the cursor
+// was. False if it cannot be told.
+static bool compose_join(
+    bk_compose *compose, uint32_t index, const bk_operation *operation, bk_spot now) {
+    bk_compose_line *line = &compose->lines[index];
+    if (operation->first.line.at != operation->last.line.at) return false;
+    if (operation->new_start.line.at != operation->new_end.line.at) return false;
+    if (now.line.at != operation->new_end.line.at) return false;
+    BK_ASSERT(operation->new_start.column <= operation->new_end.column);
+    int64_t from = -(int64_t)line->before;
+    int64_t to = from + line->written;
+    const int64_t first = (int64_t)operation->first.column - line->column;
+    const int64_t last = (int64_t)operation->last.column - line->column;
+    int64_t taken_from = line->taken_from;
+    int64_t taken_to = line->taken_to;
+    if (line->written == 0 && taken_from == taken_to) {
+        // Nothing was written yet, so it starts here.
+        taken_from += first - from;
+        taken_to = taken_from;
+        from = first;
+        to = first;
+    }
+    compose->has_gap = compose->has_gap || first > to || last < from;
+    const int64_t low = first < from ? first : from;
+    const int64_t high = last > to ? last : to;
+    taken_from -= from - low;
+    taken_to += high - to;
+    if (taken_from < 0 || taken_to > line->size) return false;
+    const int64_t text = (int64_t)operation->new_end.column - operation->new_start.column;
+    const int64_t before = (first - low) + text + now.column - operation->new_end.column;
+    BK_ASSERT(before <= INT32_MAX);
+    BK_ASSERT(before >= INT32_MIN);
+    line->taken_from = (uint32_t)taken_from;
+    line->taken_to = (uint32_t)taken_to;
+    line->written = (uint32_t)((first - low) + text + (high - last));
+    line->before = (int32_t)before;
+    line->has_written = true;
+    return true;
+}
+
+void bk_compose_after(bk_editor *editor) {
+    bk_compose *compose = &editor->compose;
+    if (!compose->is_on || !compose->has_lines || compose->is_lost) return;
+    BK_ASSERT(compose->is_read);
+    const bk_executor *executor = &editor->executor;
+    BK_ASSERT(executor->commands_count > 0);
+    compose->is_lost = executor->commands_count != compose->count ||
+                       editor->cursors.count != compose->count;
+    for (uint32_t index = 0; !compose->is_lost && index < compose->count; index += 1) {
+        const bk_command *command = &executor->commands[index];
+        const bk_spot now = bk_cursor_selection(&editor->cursors.cursors[index]).place;
+        bk_compose_line *line = &compose->lines[index];
+        // The cursor is where the last step left it, or somebody else moved it.
+        bool is_known = !command->is_loser && command->count <= 1U &&
+                        command->before.place.column == line->column;
+        if (is_known && command->count == 1U) {
+            is_known = compose_join(compose, index, &executor->operations[command->first], now);
+        }
+        line->column = now.column;
+        compose->is_lost = !is_known;
+    }
 }
 
 // Type -------------------------------------------------------------------------------------------
@@ -167,7 +255,11 @@ static int32_t compose_moved(
 // The cursors go so many units, without an edit.
 static bk_done compose_move(bk_editor *editor, int32_t units) {
     BK_ASSERT(units != 0);
+    bk_compose_before(editor);
     bk_cursors *cursors = &editor->cursors;
+    bk_compose *compose = &editor->compose;
+    const bool has_lines = compose->is_on && compose->has_lines;
+    if (compose->count != cursors->count) compose->is_lost = true;
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     bk_cursors_next_start(cursors);
@@ -175,6 +267,12 @@ static bk_done compose_move(bk_editor *editor, int32_t units) {
         const bk_spot place = bk_cursor_selection(&cursors->cursors[index]).place;
         const uint32_t column = compose_walk(&moves, place.line, place.column, units, false);
         const bk_spot moved = {place.line, column};
+        if (has_lines && !compose->is_lost) {
+            bk_compose_line *line = &compose->lines[index];
+            compose->is_lost = line->column != place.column;
+            line->before += (int32_t)((int64_t)column - place.column);
+            line->column = column;
+        }
         bk_cursors_next_add(cursors, bk_cursor_of((bk_selection){.anchor = moved, .place = moved}));
     }
     return bk_editor_take(editor);
@@ -197,6 +295,7 @@ static bk_done compose_type(bk_editor *editor, const bk_do *command) {
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     const bk_name text = {.text = command->text, .size = command->text_bytes};
+    bk_compose_before(editor);
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
@@ -214,16 +313,19 @@ static bk_done compose_type(bk_editor *editor, const bk_do *command) {
             &editor->executor, 0, compose_moved(&moves, range, text, command->units_moved));
         bk_executor_add(&editor->executor, &reader, range, text.text, text.size, false);
     }
-    return bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
+    const bk_done done = bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
+    if (done.result == BK_OK) bk_compose_after(editor);
+    return done;
 }
 
 // End --------------------------------------------------------------------------------------------
 
-// How many bytes two texts have the same at their start, a letter at a time: the copy of a line
-// and a line of the document.
-static uint32_t compose_prefix(bk_name copy, const bk_reader *reader, bk_line line, uint32_t size) {
+// How many bytes two texts have the same at their start, a letter at a time: a piece of the copy of
+// a line, and `size` bytes of the document.
+static uint32_t compose_prefix(
+    bk_name copy, const bk_reader *reader, bk_byte start, uint32_t size) {
     BK_ASSERT(copy.text != NULL || copy.size == 0);
-    bk_letters letters = bk_letters_open(reader, (bk_byte){compose_line_start(reader, line)});
+    bk_letters letters = bk_letters_open(reader, start);
     const uint32_t end = letters.place.at + size;
     uint32_t at = 0;
     while (at < copy.size && letters.place.at < end) {
@@ -240,12 +342,12 @@ static uint32_t compose_prefix(bk_name copy, const bk_reader *reader, bk_line li
 }
 
 // The same, at their end.
-static uint32_t compose_suffix(bk_name copy, const bk_reader *reader, bk_line line, uint32_t size) {
+static uint32_t compose_suffix(
+    bk_name copy, const bk_reader *reader, bk_byte start, uint32_t size) {
     BK_ASSERT(copy.text != NULL || copy.size == 0);
-    const uint32_t start = compose_line_start(reader, line);
-    bk_letters letters = bk_letters_open(reader, (bk_byte){start + size});
+    bk_letters letters = bk_letters_open(reader, (bk_byte){start.at + size});
     uint32_t at = copy.size;
-    while (at > 0 && letters.place.at > start) {
+    while (at > 0 && letters.place.at > start.at) {
         uint32_t first = at - 1U;
         while (first > 0 && at - first < 4U && bk_utf8_is_tail(copy.text[first])) first -= 1U;
         const uint32_t bytes = bk_utf8_letter_bytes(&copy.text[first], at - first);
@@ -259,33 +361,143 @@ static uint32_t compose_suffix(bk_name copy, const bk_reader *reader, bk_line li
     return copy.size - at;
 }
 
-// `CompositionState.deduceOutcome`: what went and what came on each line. False if it cannot be
-// told.
+// Whether a piece of a copy is what the document has at a place.
+static bool compose_is_there(bk_name copy, const bk_reader *reader, bk_byte place) {
+    BK_ASSERT(copy.text != NULL || copy.size == 0);
+    uint8_t bytes[COMPOSE_CHUNK];
+    bool is_same = true;
+    for (uint32_t at = 0; is_same && at < copy.size; at += COMPOSE_CHUNK) {
+        const uint32_t left = copy.size - at;
+        const uint32_t size = left < COMPOSE_CHUNK ? left : COMPOSE_CHUNK;
+        const uint64_t copied = bk_reader_copy(reader, (bk_byte){place.at + at}, bytes, size);
+        BK_ASSERT(copied <= size);
+        is_same = copied == size;
+        for (uint32_t of = 0; is_same && of < size; of += 1) {
+            is_same = bytes[of] == copy.text[at + of];
+        }
+    }
+    return is_same;
+}
+
+static uint32_t compose_least(uint32_t a, uint32_t b) {
+    const uint32_t least = a < b ? a : b;
+    BK_ASSERT(least <= a);
+    BK_ASSERT(least <= b);
+    return least;
+}
+
+// After the last cursor of a line: the rest of it is as it was, `moved` bytes from there.
+static bool compose_ends_well(
+    const bk_compose *compose, const bk_compose_line *line, const bk_moves *moves, int64_t moved) {
+    BK_ASSERT(line->taken_to <= line->size);
+    BK_ASSERT(moves->reader != NULL);
+    if ((int64_t)line->size + moved != bk_moves_line_bytes(moves, line->line)) return false;
+    const bk_name rest = {
+        .text = &compose->bytes[line->from + line->taken_to], .size = line->size - line->taken_to};
+    const uint32_t start = compose_line_start(moves->reader, line->line);
+    return compose_is_there(
+        rest, moves->reader, (bk_byte){(uint32_t)(start + line->taken_to + moved)});
+}
+
+// Finds where what each cursor wrote is now. False if the rest of its line is not as it was, or if
+// the cursor is not where it left it: then something else changed the text or moved the cursors.
+static bool compose_layout(bk_editor *editor, const bk_moves *moves) {
+    bk_compose *compose = &editor->compose;
+    bk_cursors *cursors = &editor->cursors;
+    if (!compose->has_lines || compose->is_lost || compose->count != cursors->count) return false;
+    BK_ASSERT(compose->is_read);
+    bk_cursors_order(cursors);
+    compose->is_plain = true;
+    bk_compose_line *last = NULL;
+    int64_t moved = 0;
+    for (uint32_t position = 0; position < compose->count; position += 1) {
+        const uint32_t index = cursors->order[position];
+        const bk_spot place = bk_cursor_selection(&cursors->cursors[index]).place;
+        bk_compose_line *line = &compose->lines[index];
+        const bool goes_on = last != NULL && last->origin == line->origin;
+        if (last != NULL && goes_on != (last->line.at == place.line.at)) return false;
+        if (last != NULL && !goes_on && !compose_ends_well(compose, last, moves, moved))
+            return false;
+        if (!goes_on) moved = 0;
+        const uint32_t from = goes_on ? last->taken_to : 0U;
+        if (line->taken_from < from) return false;
+        if (line->taken_from + moved != (int64_t)place.column - line->before) return false;
+        const bk_name gap = {
+            .text = &compose->bytes[line->from + from], .size = line->taken_from - from};
+        const uint32_t start = compose_line_start(moves->reader, place.line);
+        if (bk_moves_line_bytes(moves, place.line) < line->taken_from + moved) return false;
+        const bk_byte now = {(uint32_t)(start + from + moved)};
+        if (!compose_is_there(gap, moves->reader, now)) return false;
+        if (goes_on) last->after = gap.size;
+        line->after = line->size - line->taken_to;
+        line->line = place.line;
+        line->inserted_from = (uint32_t)(line->taken_from + moved);
+        moved += (int64_t)line->written - (line->taken_to - line->taken_from);
+        compose->is_plain = compose->is_plain && !goes_on;
+        last = line;
+    }
+    BK_ASSERT(last != NULL);
+    return compose_ends_well(compose, last, moves, moved);
+}
+
+// Whether `CompositionState._deduceOutcome`, which compares the whole line, finds the same as what
+// the cursor wrote. It does not when the cursor went away from it, or with two cursors in a line.
+static bool compose_is_plain(const bk_compose *compose, const bk_compose_line *line,
+    const bk_moves *moves, const bk_selection *selection) {
+    BK_ASSERT(line->deleted_from <= line->deleted_to);
+    BK_ASSERT(line->inserted_from <= line->inserted_to);
+    const bk_name copy = {.text = &compose->bytes[line->from], .size = line->size};
+    const bk_byte start = {compose_line_start(moves->reader, line->line)};
+    const uint32_t size = bk_moves_line_bytes(moves, line->line);
+    uint32_t prefix = compose_prefix(copy, moves->reader, start, size);
+    prefix = compose_least(prefix, line->start);
+    prefix = compose_least(prefix, bk_selection_first(selection).column);
+    uint32_t suffix = compose_suffix(copy, moves->reader, start, size);
+    suffix = compose_least(suffix, line->size - line->end);
+    suffix = compose_least(suffix, size - bk_selection_last(selection).column);
+    return line->deleted_from == prefix && line->deleted_to == line->size - suffix &&
+           line->inserted_from == prefix && line->inserted_to == size - suffix;
+}
+
+// `CompositionState.deduceOutcome`: what went and what came at each cursor. Monaco compares the
+// whole lines. Here only what the cursor wrote is compared with what was there, as something else
+// may have changed the line, or another cursor. False if it cannot be told.
 static bool compose_outcome(bk_editor *editor, const bk_moves *moves) {
-    const bk_compose *compose = &editor->compose;
+    bk_compose *compose = &editor->compose;
     BK_ASSERT(!compose->is_on);
-    if (!compose->has_lines || compose->count != editor->cursors.count) return false;
+    if (!compose_layout(editor, moves)) return false;
     for (uint32_t index = 0; index < compose->count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
-        const bk_spot first = bk_selection_first(&selection);
-        const bk_spot last = bk_selection_last(&selection);
-        if (first.line.at != last.line.at) return false;
+        const uint32_t first = bk_selection_first(&selection).column;
+        const uint32_t last = bk_selection_last(&selection).column;
+        if (bk_selection_first(&selection).line.at != bk_selection_last(&selection).line.at) {
+            return false;
+        }
         bk_compose_line *line = &compose->lines[index];
-        const bk_name copy = {.text = &compose->bytes[line->from], .size = line->size};
-        const uint32_t size = bk_moves_line_bytes(moves, first.line);
-        uint32_t prefix = compose_prefix(copy, moves->reader, first.line, size);
-        if (line->start < prefix) prefix = line->start;
-        if (first.column < prefix) prefix = first.column;
-        uint32_t suffix = compose_suffix(copy, moves->reader, first.line, size);
-        if (line->size - line->end < suffix) suffix = line->size - line->end;
-        if (size - last.column < suffix) suffix = size - last.column;
-        line->deleted_from = prefix;
-        line->deleted_to = line->size - suffix;
-        line->line = first.line;
-        line->inserted_from = prefix;
-        line->inserted_to = size - suffix;
+        const uint32_t from = line->inserted_from;
+        const uint32_t to = from + line->written;
+        const bk_name copy = {.text = &compose->bytes[line->from + line->taken_from],
+            .size = line->taken_to - line->taken_from};
+        const bk_byte start = {compose_line_start(moves->reader, line->line) + from};
+        uint32_t prefix = compose_prefix(copy, moves->reader, start, line->written);
+        prefix = compose_least(
+            prefix, line->start > line->taken_from ? line->start - line->taken_from : 0U);
+        prefix = compose_least(prefix, first > from ? first - from : 0U);
+        uint32_t suffix = line->has_written
+                              ? compose_suffix(copy, moves->reader, start, line->written)
+                              : 0U;
+        suffix = compose_least(
+            suffix, line->taken_to > line->end ? line->taken_to - line->end : 0U);
+        suffix = compose_least(suffix, to > last ? to - last : 0U);
+        if (!line->has_written) prefix = copy.size;
+        line->deleted_from = line->taken_from + prefix;
+        line->deleted_to = line->taken_to - suffix;
+        line->inserted_from = from + prefix;
+        line->inserted_to = to - suffix;
         BK_ASSERT(line->deleted_from <= line->deleted_to);
         BK_ASSERT(line->inserted_from <= line->inserted_to);
+        line->after += suffix;
+        compose->is_plain = compose->is_plain && compose_is_plain(compose, line, moves, &selection);
     }
     return true;
 }
@@ -380,43 +592,70 @@ static bk_done compose_surround(bk_editor *editor, bk_name close) {
     return bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
 }
 
-// Each cursor deletes a range from its place, or from the end of what came.
-static bk_done compose_delete(
-    bk_editor *editor, const bk_moves *moves, bool is_after_text, uint32_t bytes) {
-    const bk_compose *compose = &editor->compose;
-    BK_ASSERT(compose->count == editor->cursors.count);
+static bk_done compose_nothing(void) {
+    return (bk_done){.result = BK_NOTHING_TO_DO};
+}
+
+// The closing character after each cursor goes, as the letter that came is the same.
+static bk_done compose_go_over(bk_editor *editor, const bk_moves *moves, uint32_t bytes) {
+    BK_ASSERT(editor->compose.count == editor->cursors.count);
     BK_ASSERT(moves->reader != NULL);
     bk_document_group_close(editor->document);
     bk_executor_start(&editor->executor);
-    for (uint32_t index = 0; index < compose->count; index += 1) {
-        const bk_compose_line *line = &compose->lines[index];
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
-        bk_spot start = selection.place;
-        uint32_t end = start.column + bytes;
-        if (is_after_text) {
-            // `ReplaceOvertypeCommandOnCompositionEnd`: as many units as came, in that line.
-            start = (bk_spot){line->line, line->inserted_to};
-            uint32_t units = 0;
-            bk_letters letters = bk_letters_open(moves->reader,
-                (bk_byte){compose_line_start(moves->reader, line->line) + line->inserted_from});
-            const uint32_t stop = letters.place.at + (line->inserted_to - line->inserted_from);
-            while (letters.place.at < stop) {
-                uint32_t point = 0;
-                const bool has_point = bk_letters_next(&letters, &point);
-                BK_ASSERT(has_point);
-                units += compose_units_of(point);
-            }
-            end = compose_walk(moves, start.line, start.column, units, true);
-        }
+        const bk_spot start = selection.place;
         bk_executor_command(&editor->executor, selection, BK_AFTER_END);
-        const bk_selection range = {.anchor = start, .place = {start.line, end}};
+        const bk_selection range = {.anchor = start, .place = {start.line, start.column + bytes}};
         bk_executor_add(&editor->executor, moves->reader, range, NULL, 0, false);
     }
     return bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
 }
 
-static bk_done compose_nothing(void) {
-    return (bk_done){.result = BK_NOTHING_TO_DO};
+// `ReplaceOvertypeCommandOnCompositionEnd`: where what goes ends, which is as many units as came,
+// in that line, and not what another cursor wrote.
+static bk_spot compose_overtype_end(const bk_moves *moves, const bk_compose_line *line) {
+    BK_ASSERT(line->inserted_from <= line->inserted_to);
+    const uint32_t start = compose_line_start(moves->reader, line->line);
+    bk_letters letters = bk_letters_open(moves->reader, (bk_byte){start + line->inserted_from});
+    uint32_t units = 0;
+    while (letters.place.at < start + line->inserted_to) {
+        uint32_t point = 0;
+        const bool has_point = bk_letters_next(&letters, &point);
+        BK_ASSERT(has_point);
+        units += compose_units_of(point);
+    }
+    const uint32_t end = compose_walk(moves, line->line, line->inserted_to, units, true);
+    return (bk_spot){line->line, compose_least(end, line->inserted_to + line->after)};
+}
+
+// `CompositionEndOvertypeOperation`: what came takes the place of what follows.
+static bk_done compose_overtype(bk_editor *editor, const bk_moves *moves) {
+    const bk_compose *compose = &editor->compose;
+    BK_ASSERT(compose->count == editor->cursors.count);
+    if (!editor->settings.is_overtyping) return compose_nothing();
+    // Monaco takes the place of the text between two places too, which nobody wrote.
+    if (compose->has_gap) return compose_nothing();
+    bool has_text = false;
+    for (uint32_t index = 0; index < compose->count; index += 1) {
+        const bk_compose_line *line = &compose->lines[index];
+        has_text = has_text || compose_overtype_end(moves, line).column > line->inserted_to;
+    }
+    bk_document_group_close(editor->document);
+    bk_executor_start(&editor->executor);
+    for (uint32_t index = 0; index < compose->count; index += 1) {
+        const bk_compose_line *line = &compose->lines[index];
+        const bk_selection range = {
+            .anchor = {line->line, line->inserted_to}, .place = compose_overtype_end(moves, line)};
+        bk_executor_command(
+            &editor->executor, bk_cursor_selection(&editor->cursors.cursors[index]), BK_AFTER_END);
+        if (compose->is_plain) {
+            bk_executor_add(&editor->executor, moves->reader, range, NULL, 0, false);
+        } else if (has_text) { // One that deletes nothing goes with the text of its line.
+            bk_executor_add_kept(&editor->executor, moves->reader, range, NULL, 0);
+        }
+    }
+    return bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
 }
 
 // `compositionEndWithInterceptors`: a letter that came at every cursor may close a pair, go over
@@ -432,23 +671,23 @@ static bk_done compose_intercept(bk_editor *editor, const bk_moves *moves) {
     if (!is_same) return compose_nothing();
     const bk_name letter = {.text = bytes, .size = size};
     const bool is_one_unit = is_letter && bk_utf8_point(bytes) < 0x10000U;
-    if (!is_one_unit) {
-        if (!editor->settings.is_overtyping) return compose_nothing();
-        return compose_delete(editor, moves, true, 0);
-    }
+    if (!is_one_unit) return compose_overtype(editor, moves);
     bool has_deleted = false;
     for (uint32_t index = 0; index < editor->compose.count; index += 1) {
         const bk_compose_line *line = &editor->compose.lines[index];
         has_deleted = has_deleted || line->deleted_to > line->deleted_from;
     }
     if (has_deleted) {
+        if (!editor->compose.is_plain) return compose_nothing();
         const uint32_t close = bk_closing_surround_close(editor, letter);
         if (close == BK_NAME_NONE || !compose_surrounds(editor, letter)) return compose_nothing();
         return compose_surround(editor, bk_names_at(&editor->languages->names, close));
     }
+    // Monaco sees one letter only where it is all that changed in the line.
+    if (!editor->compose.is_plain) return compose_overtype(editor, moves);
     const bool overtypes = editor->language != BK_INDEX_NONE &&
                            bk_closing_overtypes(editor, moves, letter);
-    if (overtypes) return compose_delete(editor, moves, false, size);
+    if (overtypes) return compose_go_over(editor, moves, size);
     bk_closing closing;
     if (bk_closing_pair(editor, moves, letter, true, &closing)) {
         const bk_name whole = bk_names_at(&editor->languages->names, closing.pair->close);
@@ -458,8 +697,7 @@ static bk_done compose_intercept(bk_editor *editor, const bk_moves *moves) {
             editor, letter, (bk_name){.text = whole.text, .size = closing.close_bytes}, false);
     }
     if (editor->ask.has_need) return (bk_done){.result = BK_NEEDS_TOKENS};
-    if (!editor->settings.is_overtyping) return compose_nothing();
-    return compose_delete(editor, moves, true, 0);
+    return compose_overtype(editor, moves);
 }
 
 static bk_done compose_end(bk_editor *editor, bool is_keyboard) {
@@ -471,6 +709,8 @@ static bk_done compose_end(bk_editor *editor, bool is_keyboard) {
                         (compose->is_refused && compose->refused_version == version);
     compose->is_on = false;
     compose->is_refused = false;
+    // Nothing was written, so nothing changes. Monaco takes what is selected for what came.
+    if (was_on && !compose->is_read) return compose_nothing();
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     const bool has_outcome = was_on && compose_outcome(editor, &moves);
