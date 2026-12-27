@@ -1803,6 +1803,17 @@ static void a_global_follows_its_lines(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+static void enter_in_place_of_a_letter_is_a_change(void) {
+    static const typed_case cases[] = {
+        {"aa bb cc", "4lr<CR>gg`[", "aa b\ncc", 3},
+        {"aa bb cc", "4lr<CR>gg`]", "aa b\ncc", 5},
+        {"aa bb cc", "3l3r<CR>gg`]", "aa \ncc", 4},
+        {"  aa bb cc", "7l:set ai<CR>r<CR>gg`]", "  aa bb\n  cc", 10},
+        {"  aa bb cc", "7l:set noai<CR>r<CR>gg`]", "  aa bb\ncc", 8},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// Neovim takes a quote that nobody closes, as the last one, up to the end of the text.
 static void an_attribute_may_have_the_letters_of_a_tag(void) {
     static const typed_case cases[] = {
@@ -2137,6 +2148,7 @@ int main(void) {
         TEST_CASE(the_column_goes_on_after_a_command_of_an_insert),
         TEST_CASE(an_attribute_may_have_the_letters_of_a_tag), TEST_CASE(a_global_follows_its_lines),
         TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
-        TEST_CASE(a_global_may_have_another_inside), TEST_CASE(a_global_follows_its_lines)};
+        TEST_CASE(a_global_may_have_another_inside), TEST_CASE(a_global_follows_its_lines),
+        TEST_CASE(enter_in_place_of_a_letter_is_a_change)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

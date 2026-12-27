@@ -212,6 +212,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   enough. `:g/^/norm dat` in 20,000 lines took 16 s, and now 0.6 s.
 - Vim: a `:g` or a `:v` inside of another one works on the line of that one, as in `:g/foo/v/bar/d`. It was always E147, which
   is now only for one with a range. Undo after a `:g` with commands between `|` goes back to where the cursor was.
+- Vim: `r<CR>` sets the marks `[` and `]`.
 - Vim: a command of `blk_vim_command_define` takes only what its flags say. Lines, a `!` or a text that they do not have are
   E481, E477 and E488, and no request comes. An app whose command takes a name or lines adds `BLK_VIM_COMMAND_ARGUMENTS` or
   `BLK_VIM_COMMAND_RANGE`.

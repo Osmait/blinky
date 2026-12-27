@@ -228,6 +228,8 @@ static bool shift_replace_with_line(bk_vim_window *window, bk_vim_place at, uint
     window->cursor = bk_vim_byte_on_letter(
         window, (bk_vim_place){.row = at.row + 1U, .column = column});
     window->wants_again = true;
+    // As an insert: from the letter to where the next one would go.
+    bk_vim_change_marks(window, start + at.column, start + at.column + build.size);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }
