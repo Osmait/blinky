@@ -252,8 +252,12 @@ void sim_run_do(const sim_run *run, bool is_said, void (*before)(void)) {
     if (before != NULL) before();
     if (!self.has_ended) run_quiet(&self);
     for (uint32_t index = 0; index < SIM_DOCUMENTS_MAX && !self.has_ended; index += 1) {
-        if (self.documents[index].document != NULL) run_undo_all(&self, &self.documents[index]);
+        if (self.documents[index].document == NULL) continue;
+        // Each one is as an action: all of them together have no more time than one of them.
+        if (before != NULL) before();
+        run_undo_all(&self, &self.documents[index]);
     }
+    if (before != NULL) before();
     if (!self.has_ended) sim_look(&self);
     sim_close(&self);
 }

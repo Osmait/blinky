@@ -16,6 +16,7 @@
 #define STEPS_MAX 200U
 #define PROPOSALS_MAX 6U
 #define ITEMS_MAX 8U
+#define SOURCES 3U
 
 typedef struct world {
     const uint8_t *data;
@@ -112,6 +113,31 @@ static void act_answer(world *self) {
     const blk_result result = blk_completion_answer_give(self->completion, &answer);
     // Any other answer may come from an edit that nobody told, which ends the request.
     if (result == BLK_INVALID) TEST_CHECK(state_of(self).request == before.request);
+}
+
+// What a good server says: only the sources that were asked, with proposals that are right. So the
+// lists are seen and accepted, also after a letter that only one source has.
+static void act_good_answer(world *self) {
+    static const char *const good[] = {"foo", "fooBar", "bar", "f"};
+    const blk_completion_state before = state_of(self);
+    blk_proposal proposals[SOURCES] = {{.id = 0}};
+    blk_completion_list lists[SOURCES] = {{.source = 0}};
+    uint32_t count = 0;
+    for (uint32_t source = 0; source < SOURCES; source += 1) {
+        if (((before.sources >> source) & 1U) == 0) continue;
+        const char *word = good[take(self) % (sizeof(good) / sizeof(good[0]))];
+        proposals[count].label = (blk_piece){
+            .text = (const uint8_t *)word, .text_bytes = strlen(word)};
+        proposals[count].insert = proposals[count].label;
+        lists[count] = (blk_completion_list){
+            .source = source, .proposals = &proposals[count], .count = 1};
+        count += 1;
+    }
+    if (before.request == 0) return;
+    const blk_completion_answer answer = {
+        .size = sizeof(answer), .request = before.request, .lists = lists, .lists_count = count};
+    TEST_CHECK(blk_completion_answer_give(self->completion, &answer) != BLK_INVALID);
+    TEST_CHECK(state_of(self).request != before.request);
 }
 
 static void act_accept(world *self) {
@@ -286,12 +312,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     app_memory memory = {.allocations = 0};
     world_open(&self, &memory);
     for (uint32_t step = 0; step < STEPS_MAX && self.left > 0; step += 1) {
-        const uint32_t what = take(&self) % 9U;
+        const uint32_t what = take(&self) % 11U;
         if (what < 3) act_command(&self);
         if (what == 3 || what == 4) act_answer(&self);
         if (what == 5) act_accept(&self);
         if (what == 6 || what == 7) act_proposals(&self);
         if (what == 8) act_others(&self);
+        if (what > 8) act_good_answer(&self);
         look(&self);
     }
     blk_completion_destroy(self.completion);
