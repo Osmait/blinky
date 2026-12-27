@@ -9,6 +9,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// Which line `U` puts back after a command.
+typedef enum bk_vim_edits_line {
+    BK_VIM_EDITS_OF_ONE,   // The one that changes, if it is one alone.
+    BK_VIM_EDITS_OF_FIRST, // The first one of them.
+    BK_VIM_EDITS_OF_LAST,
+    BK_VIM_EDITS_OF_NONE, // It stays the one of before.
+} bk_vim_edits_line;
+
 /// The edits of a command, from the first place to the last one. Their texts live until they are
 /// done, and none is of the document.
 typedef struct bk_vim_edits {
@@ -19,9 +27,14 @@ typedef struct bk_vim_edits {
     bool
         are_lines; // What goes in at the start of a line is whole lines: its marks go down with it.
     bool are_joins; // Each line break that goes away takes its line, also after an empty one.
+    bk_vim_edits_line line;
+    bool is_region; // The cursor goes to its start first, and `U` goes there.
 } bk_vim_edits;
 
 bk_vim_edits bk_vim_edits_open(const bk_vim_window *window);
+/// The same for a command over some rows. With more than one, `U` does not know it, also if only
+/// one changes.
+bk_vim_edits bk_vim_edits_open_rows(const bk_vim_window *window, uint32_t first, uint32_t last);
 void bk_vim_edits_add(bk_vim_edits *edits, uint32_t start, uint32_t end, bk_vim_text text);
 
 /// Does them all, or none. False if they do not fit, or something before did not: then the call of
@@ -33,6 +46,8 @@ bool bk_vim_edits_fit(bk_vim_window *window, const bk_vim_edits *edits);
 
 /// One edit.
 bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text);
+/// A region that goes away.
+bool bk_vim_change_gone(bk_vim_window *window, uint32_t start, uint32_t end);
 /// Whole lines, before the one that starts there.
 bool bk_vim_change_lines(bk_vim_window *window, uint32_t place, bk_vim_text text);
 bool bk_vim_change_fits(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text);

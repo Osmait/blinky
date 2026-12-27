@@ -13,10 +13,11 @@
 #define BK_VIM_COLUMN_MAX UINT32_MAX
 #define BK_VIM_NOWHERE UINT32_MAX
 #define BK_VIM_JUMPS_MAX 100U
-#define BK_VIM_UNDO_CURSORS 1024U // A power of two.
-#define BK_VIM_UNDO_MOVED 64U     // The same.
-#define BK_VIM_UNDO_MARKS 32U     // The same.
-#define BK_VIM_ASKED 64U          // The requests that may wait for a message. A power of two.
+#define BK_VIM_UNDO_CURSORS 1024U    // A power of two.
+#define BK_VIM_LAST_LINE_BYTES 4096U // Of the line that `U` puts back.
+#define BK_VIM_UNDO_MOVED 64U        // The same.
+#define BK_VIM_UNDO_MARKS 32U        // The same.
+#define BK_VIM_ASKED 64U             // The requests that may wait for a message. A power of two.
 #define BK_VIM_NAME_BYTES 64U
 #define BK_VIM_LINE_BYTES 1024U // Of a command line, a pattern or a message.
 #define BK_VIM_REGISTERS 42U
@@ -224,6 +225,16 @@ typedef struct bk_vim_line_found {
     bool is_known;
 } bk_vim_line_found;
 
+/// The last line that was changed, as it was before its changes: what `U` puts back.
+typedef struct bk_vim_last_line {
+    uint8_t bytes[BK_VIM_LAST_LINE_BYTES];
+    uint32_t size;
+    uint32_t row; // It stays when lines come or go before it, as in Vim.
+    uint32_t column;
+    bool is_known;
+    bool is_too_long; // For `bytes`.
+} bk_vim_last_line;
+
 typedef struct bk_vim_buffer {
     blk_document *document; // NULL if the place is free.
     uint32_t windows;
@@ -234,6 +245,7 @@ typedef struct bk_vim_buffer {
     bk_vim_visual visual;
     bk_vim_undo_cursor undo_cursors[BK_VIM_UNDO_CURSORS];
     uint32_t undo_second; // From when `:earlier` and `:later` count.
+    bk_vim_last_line last_line;
     bk_vim_undo_moved undo_moved[BK_VIM_UNDO_MOVED];
     bk_vim_undo_marks undo_marks[BK_VIM_UNDO_MARKS];
     bool has_leaving;         // Some mark `is_leaving`.
@@ -311,6 +323,7 @@ typedef struct bk_vim_insert {
     uint32_t prefix;        // CTRL-G or CTRL-K, that wait for more keys. Zero is none.
     uint32_t prefix_left;   // How many.
     bool has_changed;
+    bool has_kept_line; // For `U`: only the first change after a cursor key keeps it.
     bool is_first_kept; // The cursor went after `start_first`, which only goes back from then on.
     bool has_space;     // One was typed, and Backspace takes spaces one by one. Not after a Tab.
     bool one_command_replaces;

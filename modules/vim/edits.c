@@ -8,6 +8,7 @@
 #include "vim/follow.h"
 #include "vim/insert.h"
 #include "vim/insert_parts.h"
+#include "vim/last_line.h"
 #include "vim/line_marks.h"
 #include "vim/lines.h"
 #include "vim/room.h"
@@ -25,6 +26,14 @@ bk_vim_edits bk_vim_edits_open(const bk_vim_window *window) {
     BK_ASSERT(window->vim != NULL);
     BK_ASSERT(window->buffer != NULL);
     return (bk_vim_edits){.scratch = &window->vim->scratch};
+}
+
+bk_vim_edits bk_vim_edits_open_rows(const bk_vim_window *window, uint32_t first, uint32_t last) {
+    bk_vim_edits edits = bk_vim_edits_open(window);
+    BK_ASSERT(first <= last);
+    if (first < last) edits.line = BK_VIM_EDITS_OF_NONE;
+    BK_ASSERT(edits.count == 0);
+    return edits;
 }
 
 void bk_vim_edits_add(bk_vim_edits *edits, uint32_t start, uint32_t end, bk_vim_text text) {
@@ -529,6 +538,7 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
     command.flags |= bk_vim_room_flags(window);
     const bool is_first = !window->change_has_edits;
     const bk_vim_undo_marks marks = is_first ? bk_vim_marks_now(window) : (bk_vim_undo_marks){0};
+    bk_vim_last_line_keep(window, edits);
     edits_drop_others(window, edits);
     edits_marks(window, edits, false);
     blk_answer answer = {.size = sizeof(answer)};
@@ -578,6 +588,15 @@ bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_t
     return bk_vim_edits_apply(window, &edits);
 }
 
+bool bk_vim_change_gone(bk_vim_window *window, uint32_t start, uint32_t end) {
+    BK_ASSERT(start < end);
+    blk_edit edit = {.start = start, .end = end};
+    const bk_vim_edits edits = {
+        .scratch = &window->vim->scratch, .all = &edit, .count = 1, .room = 1, .is_region = true};
+    BK_ASSERT(end <= bk_vim_size(window));
+    return bk_vim_edits_apply(window, &edits);
+}
+
 bool bk_vim_change_lines(bk_vim_window *window, uint32_t place, bk_vim_text text) {
     BK_ASSERT(place <= bk_vim_size(window));
     BK_ASSERT(
@@ -609,6 +628,7 @@ static uint32_t edits_tag_next(struct blk_vim *vim) {
 void bk_vim_change_again(bk_vim_window *window) {
     BK_ASSERT(window->buffer != NULL);
     window->change_version = 0;
+    window->insert.has_kept_line = false;
     if (window->change_depth == 0 || !window->change_has_edits) return;
     window->change_has_edits = false;
     window->change_has_own = false;

@@ -1291,6 +1291,8 @@ const growth_row growth_rows[] = {
     RUN("Vim: :s of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":%s/value/x/g<CR>"),
     RUN("Vim: undo of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":%s/value/x/g<CR>u<C-r>u"),
+    RUN("Vim: the last line back", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .letters = ":g/value/s//x/g<CR>UU"),
     RUN("Vim: to a moment and back", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":%s/value/x/g<CR>:%s/x/y/g<CR>:earlier 1h<CR>:later 1h<CR>g-g+"),
     RUN("Vim: :s of a long line", LONG, MIDDLE, AS_MUCH, AS_MUCH, vim,

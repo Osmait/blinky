@@ -12,6 +12,7 @@
 #include "vim/insert_parts.h"
 #include "vim/jumps.h"
 #include "vim/key.h"
+#include "vim/last_line.h"
 #include "vim/letters.h"
 #include "vim/line.h"
 #include "vim/lines.h"
@@ -485,7 +486,7 @@ static normal_done normal_command(bk_vim_window *window, uint32_t key) {
         is_done = bk_vim_undo(window, count, false, true);
         break;
     case 'U':
-        is_done = bk_vim_undo(window, 1, false, true);
+        is_done = bk_vim_last_line_back(window);
         break;
     case BK_VIM_CTRL('r'):
         is_done = bk_vim_undo(window, count, true, true);

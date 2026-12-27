@@ -1,6 +1,7 @@
 // The pieces of Insert mode that its files share.
 #pragma once
 
+#include "vim/edits.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -27,6 +28,9 @@ bool bk_vim_insert_rows_wait(bk_vim_window *window, uint32_t bytes);
 /// get nothing if an insert ends in another line, or if the lines are not the same. False without
 /// room.
 bool bk_vim_insert_rows_end(bk_vim_window *window);
+/// Which line `U` puts back after typing in a block: Vim types in the first one, and then in the
+/// others.
+bk_vim_edits_line bk_vim_insert_line(const bk_vim_window *window);
 
 /// Where a text that comes whole starts and ends, for what types it again. Only an engine that
 /// closes pairs records them.

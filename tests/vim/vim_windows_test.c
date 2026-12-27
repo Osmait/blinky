@@ -1065,6 +1065,61 @@ static void a_moment_goes_over_the_steps_of_the_app(void) {
     vim_world_close(&world);
 }
 
+/// The app may change the line that `U` knows, but not how many there are before it.
+static void big_u_after_the_app(void) {
+    vim_world world;
+    open_text(&world, "one\ntwo\nthree");
+    TEST_CHECK(vim_world_keys(&world, "jx") == BLK_OK);
+    vim_world_edit(&world, 0, 0, "-");
+    TEST_CHECK(vim_world_keys(&world, "<Ignore>") == BLK_OK);
+    vim_world_edit(&world, 5, 5, "+");
+    TEST_CHECK(vim_world_keys(&world, "U") == BLK_OK);
+    vim_world_check(&world, "-one\ntwo\nthree", 5);
+    TEST_CHECK(vim_world_keys(&world, "U") == BLK_OK);
+    vim_world_check(&world, "-one\n+wo\nthree", 6);
+    vim_world_edit(&world, 0, 0, "\n");
+    TEST_CHECK(vim_world_keys(&world, "Ux") == BLK_OK);
+    vim_world_check(&world, "\n-one\n+o\nthree", 7);
+    // Of two edits between two keys only the last one is known.
+    vim_world_edit(&world, 0, 0, "-");
+    vim_world_edit(&world, 0, 0, "-");
+    TEST_CHECK(vim_world_keys(&world, "U") == BLK_OK);
+    vim_world_check(&world, "--\n-one\n+o\nthree", 9);
+    vim_world_close(&world);
+}
+
+/// The line is of the text, so another window puts it back too.
+static void big_u_in_another_window(void) {
+    vim_world world;
+    open_text(&world, "one\ntwo");
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "jx") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "U") == BLK_OK);
+    vim_world_check(&world, "one\ntwo", 4);
+    vim_world_close(&world);
+}
+
+/// A line that is larger than its place is only known by its number.
+static void big_u_of_a_long_line(void) {
+    static const char said[] = "The line is too long for U";
+    static char line[BK_VIM_LAST_LINE_BYTES + 2U];
+    for (uint32_t more = 0; more < 2; more += 1) {
+        const uint32_t size = BK_VIM_LAST_LINE_BYTES + more;
+        memset(line, 'a', size);
+        line[size] = 0;
+        vim_world world;
+        open_text(&world, line);
+        TEST_CHECK(vim_world_keys(&world, "xxU") == BLK_OK);
+        const blk_vim_state state = vim_world_state(&world);
+        const bool is_said = state.message.text_bytes == sizeof(said) - 1U &&
+                             memcmp(state.message.text, said, sizeof(said) - 1U) == 0;
+        TEST_CHECK(is_said == (more > 0));
+        TEST_CHECK(letters_left(&world) == size - (more > 0 ? 2U : 0U));
+        vim_world_close(&world);
+    }
+}
+
 /// A step that is older than the ones that a buffer keeps has no time, so it goes up to it.
 static void a_moment_ends_where_the_steps_are_too_old(void) {
     static const char said[] = "The time of older changes is not known";
@@ -1140,6 +1195,8 @@ int main(void) {
         TEST_CASE(an_undo_goes_where_the_text_of_its_command_is),
         TEST_CASE(an_undo_of_an_old_step_goes_to_its_line), TEST_CASE(a_moment_is_in_seconds),
         TEST_CASE(a_moment_goes_over_the_steps_of_the_app),
-        TEST_CASE(a_moment_ends_where_the_steps_are_too_old), TEST_CASE(a_moment_of_any_clock)};
+        TEST_CASE(a_moment_ends_where_the_steps_are_too_old), TEST_CASE(a_moment_of_any_clock),
+        TEST_CASE(big_u_after_the_app), TEST_CASE(big_u_in_another_window),
+        TEST_CASE(big_u_of_a_long_line)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

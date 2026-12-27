@@ -36,8 +36,9 @@ usual ones are in parentheses.
 | The state of a window | `windows_max` (16) × 3.5 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
 | Its jumps | 100 × 20 bytes, as in Vim | The oldest goes |
 | The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |
-| A buffer | `windows_max` × 20.9 KiB | It has always one, for there is a place for each window |
+| A buffer | `windows_max` × 24.9 KiB | It has always one, for there is a place for each window |
 | Its undo cursors, with the second of each step | 1,024 × 12 bytes, of those | Undo that is older leaves the cursor in the first line that changed, and `:earlier 10s` stops before it |
+| Its last line that changed, for `U` | 4,096 bytes, of those | `U` says that the line is too long, and does nothing |
 | Its steps that only moved lines | 64 × 16 bytes, of those | Undo of one that is older leaves the marks where the lines were |
 | Where its 26 marks of letters were on the other side of a step | 32 steps × 216 bytes, of those | Undo of a step that is older gives back no mark whose line had gone away. The others go with their lines |
 | Rows of a block that is inserted | `block_rows_max` (1,000,000) × 4 bytes | The insert is refused |
@@ -79,6 +80,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **How far `:earlier 10s` goes.** `undo_far.c`. It walks over the tags of the steps with `blk_document_undo_step`, from the
   last one, and looks for the second of each one in the ring, until one is too far. Then it is one undo with a count, which
   waits and goes on as `9u`. A step costs the records that it has, so a walk is never more than the undo itself.
+- **What `U` puts back.** `last_line.c`. The only door to the document, in `edits.c`, copies the line before a command that
+  changes one alone, if it is not the one that is kept already: 4 KiB at most, once for each line and not for each key. What
+  opens a line or takes one away forgets it. A substitution says that its first line counts, and one of a `:g` its last one.
 - **Where undo goes.** `undo.c`. A window keeps where the cursor was when a key started a command, 4 bytes that move with
   the text, and the first edit takes it as the place of its step: so `d3w`, `vjd`, `:%s` and a mapping go back to where they
   were typed. An undo always goes there. A redo does if a change of the step is in that line or beside it, and if not it
@@ -162,7 +166,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | `run.c`, `typeahead.c`, `mappings.c`, `pending.c`, `notation.c` | The loop that takes keys, and the command that is half written |
 | `lines.c`, `near.c`, `letters.c`, `edits.c`, `room.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
 | `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `line_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
-| `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `repeat.c` | Normal mode |
+| `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `last_line.c`, `repeat.c` | Normal mode |
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |
 | `patterns*.c`, `matches.c`, `search*.c`, `seek.c`, `histories.c` | Search |
 | `line.c`, `ex*.c`, `substitute.c`, `global.c`, `sort.c`, `options*.c` | The command line |

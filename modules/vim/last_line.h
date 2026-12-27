@@ -1,0 +1,23 @@
+// `U`: the last line that was changed, as it was before all of its changes.
+//
+// Vim saves a line before the first command that changes it alone, and forgets it when a line is
+// taken out or opened. A command of several lines saves none, so the one of before stays.
+#pragma once
+
+#include "vim/edits.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+
+/// Before the edits of a command: keeps the line that they change, if it is another one.
+void bk_vim_last_line_keep(bk_vim_window *window, const bk_vim_edits *edits);
+
+/// `U` does nothing until the next change: after `dd`, `o`, Enter, `:m` or `:t`.
+void bk_vim_last_line_forget(bk_vim_window *window);
+
+/// After the last changes of the app. One that adds or takes lines away forgets it, for the row may
+/// be another line now.
+void bk_vim_last_line_follow(bk_vim_window *window, bool knows_all);
+
+/// `U`. The line of now is the one that the next `U` puts back. False if there is none.
+bool bk_vim_last_line_back(bk_vim_window *window);

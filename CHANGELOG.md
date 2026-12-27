@@ -25,6 +25,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Indent, Outdent and Duplicate with several cursors in one line change the line once, and every cursor stays. As in Monaco,
   a line without blanks got an indentation for each cursor, one with blanks lost cursors, and Duplicate copied the line for
   each one. With thousands of cursors in one line they do not grow faster than the text any more.
+- **Vim**: `U` puts back the last line that was changed, as it was before all of its changes, and the next `U` brings them
+  again. It was one `u`. A line of more than 4,096 bytes is too long for it.
 - **Vim**: `:earlier` and `:later`, with a number of steps or with `s`, `m`, `h` and `d`, and `g-` and `g+`. The undo of a
   document is one line, so these two go where `u` and CTRL-R go. `f` is refused: only the app knows when it writes the file.
 - **Vim**: `:undo` and `:redo` leave the column that `j` and `k` go to, as in Vim. They took the one where the cursor ended.

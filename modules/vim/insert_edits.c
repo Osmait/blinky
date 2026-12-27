@@ -12,6 +12,7 @@
 #include "vim/insert_pairs.h"
 #include "vim/kept.h"
 #include "vim/key.h"
+#include "vim/last_line.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/near.h"
@@ -54,6 +55,7 @@ static bool insert_edits_rows_back(bk_vim_window *window, uint32_t bytes, bk_vim
     const uint32_t count = window->insert.block_count;
     BK_ASSERT(count <= window->vim->block_places_max);
     bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.line = bk_vim_insert_line(window);
     uint32_t gone = 0;
     for (uint32_t row = 0; row < count; row += 1) {
         const bk_vim_place at = bk_vim_place_of(window, places[row]);
@@ -619,7 +621,9 @@ static bool insert_edits_do(bk_vim_window *window, uint32_t key) {
     case BK_VIM_KEY_DELETE:
         return insert_edits_delete(window);
     case BK_VIM_KEY_ENTER:
-        return insert_edits_enter(window);
+        if (!insert_edits_enter(window)) return false;
+        bk_vim_last_line_forget(window);
+        return true;
     case BK_VIM_KEY_TAB:
         return insert_edits_tab(window);
     case BK_VIM_CTRL('w'):

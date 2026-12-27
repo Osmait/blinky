@@ -320,6 +320,257 @@ static void only_u_measures_the_column_again(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `U` puts the last line that was changed back, and the next one brings the changes again.
+static void big_u_puts_the_last_line_back(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        {text, "xxU", text, 0},
+        {text, "xxUU", "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xxUUU", text, 0},
+        {text, "xwxjU", text, 0},
+        {text, "xjxU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjxkkU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjwx0U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 18},
+        {text, "xjwxwUx", "ne two three\nfour ive six\nseven eight nine\nten eleven twelve", 18},
+        {text, "jwxxgg3Ux", "one two three\nfour ive six\nseven eight nine\nten eleven twelve", 19},
+        {text, "xUu", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xUuu", text, 0},
+        {text, "xxUuuu", text, 0},
+        {text, "xxUu<C-r>", text, 0},
+        {text, "U", text, 0},
+        {text, "jU", text, 14},
+        {text, "xxUj.", "one two three\nour five six\nseven eight nine\nten eleven twelve", 14},
+        {text, "xUp", "oone two three\nfour five six\nseven eight nine\nten eleven twelve", 1},
+        {text, "yiwxxUP", "none two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xxvU", "E two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xxVU", "E TWO THREE\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, ":nnoremap Q Ujx<CR>Q", text, 0},
+        {text, "x:nnoremap Q Ujx<CR>Q",
+            "one two three\nour five six\nseven eight nine\nten eleven twelve", 14},
+        {text, "x:normal Ux<CR>",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xxqaUq@ax", " two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// Where the marks, `u` and CTRL-R go after `U`.
+static void big_u_is_a_change_as_the_others(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        {text, "xjxU`.x", "ne two three\nour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjwxxG0U`.x", "ne two three\nour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xjwxxG0U`[x", "ne two three\nfour ive six\nseven eight nine\nten eleven twelve",
+            18},
+        {text, "xjwxxG0U`]x", "ne two three\nfour ive six\nseven eight nine\nten eleven twelve",
+            18},
+        {text, "xjwxxG0UU`.x", "ne two three\nour ve six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjwmaxxU`ax", "ne two three\nfour ive six\nseven eight nine\nten eleven twelve",
+            18},
+        {text, "xjwmaD0U`ax", "ne two three\nfour ive six\nseven eight nine\nten eleven twelve",
+            18},
+        {text, "xjwxxUu`.x", "ne two three\nour ve six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjwxxUG0ux<C-r>", "ne two three\nfour e six\nseven eight nine\nten eleven twelve",
+            18},
+        {text, "xjwxx0UGku<C-r>",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjwxxUg-", "ne two three\nfour ve six\nseven eight nine\nten eleven twelve", 18},
+        {text, "xjwxxU:earlier 2<CR>",
+            "ne two three\nfour ive six\nseven eight nine\nten eleven twelve", 18},
+        {text, "xjwcbZ<Esc>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xjwlciwZ<Esc>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            18},
+        {text, "xjwlviwpU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 18},
+        {text, "xjwlXU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 18},
+        {text, "xjwlS<Esc>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "x:2><CR>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "x:2d|1normal xU<CR>", "ne two three\nseven eight nine\nten eleven twelve", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// A command of one line keeps it, and one of more leaves the one of before.
+static void big_u_is_of_a_line_that_changed_alone(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        {text, "xjDU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjccab<Esc>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xjcc<Esc>xU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xjrZU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xj~U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xj>>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjV>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjVj>U", "one two three\n\tfour five six\n\tseven eight nine\nten eleven twelve",
+            0},
+        {text, "xjgUUU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjgUjU", "one two three\nFOUR FIVE SIX\nSEVEN EIGHT NINE\nten eleven twelve", 0},
+        {text, "xjVjrZU", "one two three\nZZZZZZZZZZZZZ\nZZZZZZZZZZZZZZZZ\nten eleven twelve", 0},
+        {text, "xjvdU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjv$dU", "one two three\nseven eight nine\nten eleven twelve", 0},
+        {text, "xjvjdU", "one two three\neven eight nine\nten eleven twelve", 0},
+        {text, "xjJU", "one two three\nfour five six seven eight nine\nten eleven twelve", 0},
+        {text, "xj:.,.+1j<CR>U", "one two three\nfour five six seven eight nine\nten eleven twelve",
+            0},
+        {text, "xj$xgJU", "ne two three\nfour five six\nten eleven twelve", 25},
+        {text, "xjyypU",
+            "one two three\nfour five six\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xjyyPU",
+            "one two three\nfour five six\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xj$ylpU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 25},
+        {text, "xjwyiwPU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 18},
+        {text, "xj<C-v>jdU", "one two three\nour five six\neven eight nine\nten eleven twelve", 0},
+        {text, "xj<C-v>ldU", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xj<C-v>jrZU", "one two three\nZour five six\nZeven eight nine\nten eleven twelve",
+            0},
+        {text, "xj:sort<CR>U", "one two three\nne two three\nseven eight nine\nten eleven twelve",
+            0},
+        {text, "xj:normal Ab<CR>U",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 25},
+        {text, "x:%normal Ab<CR>U",
+            "ne two threeb\nfour five sixb\nseven eight nineb\nten eleven twelve", 63},
+        {text, "x:g/e/normal Ab<CR>U",
+            "ne two threeb\nfour five sixb\nseven eight nineb\nten eleven twelve", 63},
+        {text, "xj.jj.U", "ne two three\nour five six\nseven eight nine\nten eleven twelve", 43},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// It is forgotten when a line goes away or a new one opens.
+static void big_u_forgets_the_line(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        {text, "xddU", "four five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xjddU", "ne two three\nseven eight nine\nten eleven twelve", 13},
+        {text, "xj:d<CR>U", "ne two three\nseven eight nine\nten eleven twelve", 13},
+        {text, "xj:g/o/d<CR>U", "seven eight nine\nten eleven twelve", 0},
+        {text, "xjVjdU", "ne two three\nten eleven twelve", 13},
+        {text, "xj2ccZ<Esc>U", "ne two three\n\nten eleven twelve", 13},
+        {text, "xj2S<Esc>U", "ne two three\n\nten eleven twelve", 13},
+        {text, "xjcjZ<Esc>U", "ne two three\n\nten eleven twelve", 13},
+        {text, "xjoZ<Esc>U", "ne two three\nfour five six\n\nseven eight nine\nten eleven twelve",
+            27},
+        {text, "xjOZ<Esc>U", "ne two three\n\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xj2oZ<Esc>U",
+            "ne two three\nfour five six\nZ\nZ\nseven eight nine\nten eleven twelve", 29},
+        {text, "xj2ob<Esc>xU",
+            "ne two three\nfour five six\nb\nb\nseven eight nine\nten eleven twelve", 29},
+        {text, "xj:t.<CR>U",
+            "ne two three\nfour five six\nfour five six\nseven eight nine\nten eleven twelve", 27},
+        {text, "xj:g/o/t.<CR>U",
+            "ne two three\nne two three\nfour five six\nfour five six\nseven eight nine\nten "
+            "eleven twelve",
+            40},
+        {text, "xj:m0<CR>U", "four five six\nne two three\nseven eight nine\nten eleven twelve", 0},
+        {text, "xj:g/o/m0<CR>U", "four five six\nne two three\nseven eight nine\nten eleven twelve",
+            0},
+        {text, "xji<CR><Esc>U",
+            "ne two three\n\nfour five six\nseven eight nine\nten eleven twelve", 14},
+        {text, "xji<CR>cd<Esc>U",
+            "ne two three\n\ncdfour five six\nseven eight nine\nten eleven twelve", 15},
+        {text, "xj2ia<CR><Esc>U",
+            "ne two three\na\na\nfour five six\nseven eight nine\nten eleven twelve", 17},
+        {text, "xjddpU", "ne two three\nseven eight nine\nfour five six\nten eleven twelve", 30},
+        {text, "xjyG:%d<CR>U", "", 0},
+        {text, "xjxGddU", "ne two three\nour five six\nseven eight nine", 26},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// What is typed keeps a line once, and again after a cursor key.
+static void big_u_of_an_insert(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        {text, "xjiab<Esc>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xjiab<C-u>c<Esc>U",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xji<Del><Esc>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xjA<Del>x<Esc>U", "ne two three\nfour five six\nten eleven twelve", 25},
+        {text, "xji<BS><BS>a<Esc>U", "ne two threafour five six\nfour five six\nten eleven twelve",
+            26},
+        {text, "xj0i<BS>a<Esc>U", "ne two threeafour five six\nfour five six\nten eleven twelve",
+            27},
+        {text, "xjRab<Esc>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xji<CR>cd<Down>e<Esc>U",
+            "ne two three\n\ncdfour five six\nseven eight nine\nten eleven twelve", 32},
+        {text, "xjia<Down>e<Esc>U",
+            "ne two three\nafour five six\nseven eight nine\nten eleven twelve", 29},
+        {text, "xjia<C-o>xb<Esc>U",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xjia<C-o>jb<Esc>U",
+            "ne two three\nafour five six\nseven eight nine\nten eleven twelve", 29},
+        {text, "xjia<CR>b<C-o>xc<Esc>U",
+            "ne two three\na\nbfour five six\nseven eight nine\nten eleven twelve", 16},
+        {text, "xjcwab<Esc>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xj<C-v>jIab<Esc>U",
+            "ne two three\nabfour five six\nseven eight nine\nten eleven twelve", 29},
+        {text, "xj<C-v>jAab<Esc>U",
+            "ne two three\nfabour five six\nseven eight nine\nten eleven twelve", 29},
+        {text, "xj<C-v>jcab<Esc>U",
+            "ne two three\nour five six\nabeven eight nine\nten eleven twelve", 13},
+        {text, "xj<C-v>jIa<BS>b<Esc>U",
+            "ne two three\nbfour five six\nseven eight nine\nten eleven twelve", 28},
+        {text, "xj<C-v>jIa<Left>b<Esc>U",
+            "ne two three\nbafour five six\nseven eight nine\nten eleven twelve", 29},
+        {text, "xj<C-v>lIab<Esc>U",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// A substitution keeps its first line, and each line of a `:g` is a command.
+static void big_u_after_a_substitution(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        {text, ":s/e/a\\rb/g<CR>U",
+            "ona\none two three\nba\nb\nfour five six\nseven eight nine\nten eleven twelve", 4},
+        {text, "jx:1s/e/a\\rb/g<CR>U",
+            "ona\nfour five six\nba\nb\nour five six\nseven eight nine\nten eleven twelve", 4},
+        {text, ":1,2s/e/a\\rb/g<CR>U",
+            "ona\none two three\nba\nb\nfour fiva\nb six\nseven eight nine\nten eleven twelve", 4},
+        {text, "xj:s/f/Z/<CR>U", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            13},
+        {text, "xjxw:s/f/Z/|s/v/Y/<CR>U",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xj:s/zz/Z/e|s/v/Y/<CR>U",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xG:%s/^/a/<CR>U",
+            "one two three\nafour five six\naseven eight nine\naten eleven twelve", 0},
+        {text, "x:%s/seven/a\\rb/<CR>U",
+            "ne two three\nfour five six\na\nseven eight nine\nten eleven twelve", 29},
+        {text, "xj:s/\\n//<CR>U", "one two three\nfour five sixseven eight nine\nten eleven twelve",
+            0},
+        {text, "xj:.,$s/e/Z/c<CR>yyyU",
+            "ne two three\nfour five six\nsZven eight nine\ntZn eleven twelve", 13},
+        {text, "xj:.,$s/e/Z/c<CR>nyyU",
+            "ne two three\nfour five six\nseven eight nine\ntZn eleven twelve", 27},
+        {text, "xj:.,$s/e/Z/c<CR>aU",
+            "ne two three\nfour five six\nsZven eight nine\ntZn eleven twelve", 13},
+        {text, "x3Gx1G:g/e/s//Z/<CR>U",
+            "nZ two three\nfour fivZ six\nZven eight nine\nten eleven twelve", 43},
+        {text, "x:g/e/s//a\\rb/<CR>U",
+            "na\nb two three\nfour fiva\nb six\nsa\nbven eight nine\nta\nten eleven twelve", 53},
+        {text, "x:g/ve/s//Z/<CR>U",
+            "ne two three\nfour fiZ six\nseZn eight nine\nten eleven twelve", 42},
+        {text, "x:g/five/s//a\\rb/<CR>U",
+            "ne two three\nfour a\nfour five six\nseven eight nine\nten eleven twelve", 20},
+        {text, "x:g/[os]/s/\\n/-/<CR>U", "ne two three-four five six\nseven eight nine", 27},
+        {text, "x:g/[os]/s/e/\\r/|s/$/;/<CR>U",
+            "n\n two three;\nfour fiv\n six;\ns\nseven eight nine\nten eleven twelve", 31},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// CTRL-G `u` in an insert, CTRL-V after `r`, `gr`, `gR` and `!`. Neovim has other keys of its own
 /// for `gr`.
 static void a_letter_may_be_made_with_control_v(void) {
@@ -2892,7 +3143,10 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(an_undo_goes_where_the_command_was_typed),
     TEST_CASE(an_undo_of_nothing_ends_what_types_it), TEST_CASE(a_moment_is_a_number_of_steps),
     TEST_CASE(a_moment_that_is_not_one_is_refused), TEST_CASE(a_redo_knows_the_line_that_was_cut),
-    TEST_CASE(only_u_measures_the_column_again), TEST_CASE(a_letter_may_be_made_with_control_v),
+    TEST_CASE(only_u_measures_the_column_again), TEST_CASE(big_u_puts_the_last_line_back),
+    TEST_CASE(big_u_is_a_change_as_the_others), TEST_CASE(big_u_is_of_a_line_that_changed_alone),
+    TEST_CASE(big_u_forgets_the_line), TEST_CASE(big_u_of_an_insert),
+    TEST_CASE(big_u_after_a_substitution), TEST_CASE(a_letter_may_be_made_with_control_v),
     TEST_CASE(a_carriage_return_over_a_letter_is_a_line_break),
     TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),
     TEST_CASE(a_put_with_indentation_takes_the_place_of_an_area),

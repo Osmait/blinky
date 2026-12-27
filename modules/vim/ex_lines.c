@@ -7,6 +7,7 @@
 #include "vim/ex_parts.h"
 #include "vim/insert.h"
 #include "vim/jumps.h"
+#include "vim/last_line.h"
 #include "vim/letters.h"
 #include "vim/line_marks.h"
 #include "vim/lines.h"
@@ -96,6 +97,7 @@ static bool ex_lines_delete_each(bk_vim_window *window, bk_vim_frame *frame) {
     bk_vim_marks_leave_each(window, frame, count);
     frame->line_at += count; // The edits move the lines that are left.
     if (!bk_vim_edits_apply(window, &edits)) return false;
+    bk_vim_last_line_forget(window);
     if (is_all) window->buffer->version_emptied = bk_vim_version(window);
     const uint32_t most = ex_lines_last(window);
     const uint32_t there = is_last ? most : bk_vim_place_of(window, place).row;
@@ -237,6 +239,7 @@ static bool ex_lines_copy_each(bk_vim_window *window, bk_vim_frame *frame) {
     }
     frame->line_at = next; // The edits move the lines that are left.
     if (!bk_vim_edits_apply(window, &edits)) return false;
+    bk_vim_last_line_forget(window);
     ex_lines_end(window, bk_vim_place_of(window, copy).row, want);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
@@ -252,6 +255,7 @@ static bool ex_lines_copy(bk_vim_window *window, const bk_vim_ex_command *comman
     const bk_vim_text text = ex_lines_text(window, range, row == (int64_t)bk_vim_row_last(window));
     BK_ASSERT(range->first <= range->last);
     if (!bk_vim_change_lines(window, place, text)) return false;
+    bk_vim_last_line_forget(window);
     const uint32_t first = (uint32_t)(row + 1);
     const uint32_t last = first + (range->last - range->first);
     bk_vim_change_marks(window, bk_vim_line_start(window, first), bk_vim_line_start(window, last));
@@ -277,7 +281,9 @@ static bool ex_lines_move_text(bk_vim_window *window, const bk_vim_ex_range *ran
     bk_vim_edits_add(&edits, start, end, (bk_vim_text){0});
     if (!goes_up) bk_vim_edits_add(&edits, place, place, text);
     BK_ASSERT(edits.count == 2 || window->vim->scratch.is_full);
-    return bk_vim_edits_apply(window, &edits);
+    if (!bk_vim_edits_apply(window, &edits)) return false;
+    bk_vim_last_line_forget(window);
+    return true;
 }
 
 static bool ex_lines_move(bk_vim_window *window, const bk_vim_ex_command *command) {

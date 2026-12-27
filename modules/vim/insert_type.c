@@ -117,6 +117,7 @@ static bool insert_type_rows(bk_vim_window *window, bk_vim_text text) {
     const uint32_t count = window->insert.block_count;
     BK_ASSERT(count <= window->vim->block_places_max);
     bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.line = bk_vim_insert_line(window);
     for (uint32_t row = 0; row < count; row += 1) {
         bk_vim_edits_add(&edits, places[row], places[row], text);
     }

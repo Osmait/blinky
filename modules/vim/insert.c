@@ -11,6 +11,7 @@
 #include "vim/insert_parts.h"
 #include "vim/kept.h"
 #include "vim/key.h"
+#include "vim/last_line.h"
 #include "vim/lines.h"
 #include "vim/mappings.h"
 #include "vim/notation.h"
@@ -47,6 +48,7 @@ void bk_vim_insert_open(
     // One that `.` does after CTRL-O is still its command.
     if (window->vim->typeahead.count <= insert->one_command_keys) insert->one_command = 0;
     insert->has_changed = false;
+    insert->has_kept_line = false;
     insert->has_space = false;
     insert->is_first_kept = false;
     insert->is_literal = false;
@@ -96,6 +98,7 @@ static bool insert_new_line(bk_vim_window *window, uint32_t row) {
     const bk_vim_text text = bk_vim_build_text(&build);
     if (!bk_vim_change(window, at, at, text)) return false;
     window->cursor = at + text.size;
+    bk_vim_last_line_forget(window);
     return true;
 }
 
@@ -115,6 +118,7 @@ bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t coun
         bk_vim_build_letter(&build, '\n');
         if (!bk_vim_change_lines(window, start, bk_vim_build_text(&build))) return false;
         window->cursor = start + size;
+        bk_vim_last_line_forget(window);
     }
     bk_vim_insert_open(window, is_below ? BK_VIM_INSERT_BELOW : BK_VIM_INSERT_ABOVE, count, false);
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);

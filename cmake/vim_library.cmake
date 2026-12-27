@@ -27,6 +27,7 @@ set(vim_sources
   modules/vim/insert_type.c
   modules/vim/jumps.c
   modules/vim/kept.c
+  modules/vim/last_line.c
   modules/vim/letters.c
   modules/vim/line.c
   modules/vim/line_marks.c

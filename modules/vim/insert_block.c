@@ -159,6 +159,13 @@ static bk_vim_text block_grown(const bk_vim_window *window, uint32_t *grown) {
         line.start + bk_vim_near_start(&line, to));
 }
 
+bk_vim_edits_line bk_vim_insert_line(const bk_vim_window *window) {
+    const bool is_change = window->insert.kind == BK_VIM_INSERT_BLOCK_CHANGE;
+    BK_ASSERT(window->insert.block_count + window->insert.rows_waiting > 0);
+    BK_ASSERT(window->vim->block_window == window->id);
+    return is_change ? BK_VIM_EDITS_OF_FIRST : BK_VIM_EDITS_OF_LAST;
+}
+
 bool bk_vim_insert_rows_end(bk_vim_window *window) {
     bk_vim_insert *insert = &window->insert;
     uint32_t *places = window->vim->block_places;
@@ -170,6 +177,9 @@ bool bk_vim_insert_rows_end(bk_vim_window *window) {
     const bk_vim_text text = block_grown(window, &grown);
     if (text.size == 0) return !window->vim->scratch.is_full;
     bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.line = bk_vim_insert_line(window);
+    // The rows are as before the insert, so the last one is read again.
+    if (edits.line == BK_VIM_EDITS_OF_LAST) insert->has_kept_line = false;
     for (uint32_t row = 1; row < count; row += 1) {
         bk_vim_edits_add(&edits, places[row] + grown, places[row] + grown, text);
     }

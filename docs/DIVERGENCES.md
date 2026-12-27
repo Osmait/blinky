@@ -264,7 +264,7 @@ What nobody has recorded, and is not as Vim either:
   no time, so it goes with the step before it, or alone if it is the last one. `:earlier 1f` is E475: the app may write the
   file by itself, and nobody tells it to the module.
 - A command that changes nothing, as CTRL-A in a line without a number, `x` in an empty line or `:s/$//`, is no step of undo.
-  In Neovim one `u` is spent on it.
+  In Neovim one `u` is spent on it, and `U` is of that line.
 - `gq` and `gw` ask the app for `format`, as `=`, and the app says how. `gr` and `gR` are `r` and `R`.
 - `g@`, `zf`, `zy`, the letters of CTRL-K, and CTRL-G in an insert without its `u` are not here. They take their keys, and
   nothing of them is written. `!` opens the line of its command, and no command of the system is run.
@@ -283,7 +283,9 @@ What nobody has recorded, and is not as Vim either:
   A tag in the value of an attribute, as in `title="<b>"`, is never one here, and in Vim it may be. A quote that nobody
   closes, or a tag of more than 1 KiB with a `<` in a value, is read as if it had no quotes. Vim takes the quote of
   another tag. The capitals of a name count in letters that are not of ASCII.
-- `U` is one `u`: nobody keeps how the last line was before all of its changes.
+- `U` puts back a line of 4,096 bytes at most. Of a longer one it says that it is too long. As in Vim, the line is known by
+  its number: after `yyP` over it, `U` writes in the line that has that number now. A step of the app that adds lines or
+  takes them away forgets it, and so do two steps between two keys, for only the last one is known.
 - There is no `'formatoptions'`: `J` always leaves out the second mark of a comment, as with its `j`, which Neovim has from the
   start and Vim does not. The mark is the one of `'commentstring'`, if nothing goes after the comment, and with `//` also
   `///`, `/*` and `*`. There is no `'comments'`, so the others that a language has, as `//!` or `---`, lose only that part.

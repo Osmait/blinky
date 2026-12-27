@@ -115,7 +115,8 @@ handy for a test.
 `u` and CTRL-R leave the cursor where the command was typed, as Neovim 0.13 does, and not where the text changed.
 `:earlier 10s` and `:later 5m` go by the `time_ms` that you give with each key, so give a clock that goes on. The undo of a
 document is one line, and not the tree of Vim: `g-` and `g+` go where `u` and CTRL-R go, and a change after an undo forgets
-what was undone. `:earlier 1f` is refused, for the module does not know when you write the file.
+what was undone. `U` puts back the last line that was changed, of 4,096 bytes at most. `:earlier 1f` is refused, for the
+module does not know when you write the file.
 
 ```c
 static void app_keys(app *self, const char *keys) {

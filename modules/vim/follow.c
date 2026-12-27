@@ -12,6 +12,7 @@
 #include "vim/jumps.h"
 #include "vim/kept.h"
 #include "vim/key.h"
+#include "vim/last_line.h"
 #include "vim/lines.h"
 #include "vim/notation.h"
 #include "vim/pending.h"
@@ -454,6 +455,7 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
         }
         follow_frames(window, knows_all);
         window->version = version;
+        bk_vim_last_line_follow(window, knows_all);
         bk_vim_undo_second_after(window); // Of the app: since the last key, so it is of now.
     }
     follow_clamp(window);

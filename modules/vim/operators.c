@@ -10,6 +10,7 @@
 #include "vim/events.h"
 #include "vim/folds.h"
 #include "vim/insert.h"
+#include "vim/last_line.h"
 #include "vim/letters.h"
 #include "vim/line.h"
 #include "vim/line_marks.h"
@@ -198,7 +199,7 @@ static bool operators_delete_chars(
     if (region->end.row > region->start.row + 1U) { // The first line and the last one are joined.
         bk_vim_marks_leave(window, region->start.row + 1U, region->end.row - 1U);
     }
-    if (!bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
+    if (!bk_vim_change_gone(window, start, end)) return false;
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, start));
     bk_vim_change_marks(window, start, start);
     BK_ASSERT(window->cursor <= start);
@@ -228,6 +229,7 @@ static bool operators_delete_lines(
         bk_vim_marks_leave(window, region->start.row, region->end.row);
         if (!bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     }
+    bk_vim_last_line_forget(window);
     if (region->start.row == 0 && region->end.row == last) {
         window->buffer->version_emptied = bk_vim_version(window);
     }
@@ -258,7 +260,7 @@ static bool operators_delete_block(
     uint32_t left = 0;
     uint32_t right = 0;
     bk_vim_region_columns(window, region, &left, &right);
-    bk_vim_edits edits = bk_vim_edits_open(window);
+    bk_vim_edits edits = bk_vim_edits_open_rows(window, region->start.row, region->end.row);
     uint32_t cursor = BK_VIM_COLUMN_MAX;
     for (uint32_t row = top; row <= region->end.row; row += 1) {
         const bk_vim_text line = bk_vim_line(window, row);
@@ -384,7 +386,7 @@ static bool operators_change_chars(
     if (region->end.row > region->start.row + 1U) {
         bk_vim_marks_leave(window, region->start.row + 1U, region->end.row - 1U);
     }
-    if (start != end && !bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
+    if (start != end && !bk_vim_change_gone(window, start, end)) return false;
     window->cursor = start;
     bk_vim_change_marks(window, start, start);
     bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false);
@@ -403,9 +405,8 @@ static bool operators_change_lines(
     if (!bk_vim_change_fits(window, start + indent, end, (bk_vim_text){0})) return false;
     if (!operators_has_none(window) && !bk_vim_delete_keep(window, region, reg)) return false;
     if (region->end.row > row) bk_vim_marks_leave(window, row + 1U, region->end.row);
-    if (start + indent < end && !bk_vim_change(window, start + indent, end, (bk_vim_text){0})) {
-        return false;
-    }
+    if (start + indent < end && !bk_vim_change_gone(window, start + indent, end)) return false;
+    if (region->end.row > row) bk_vim_last_line_forget(window);
     window->cursor = start + indent;
     bk_vim_change_marks(window, start, start);
     bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false);
@@ -517,7 +518,7 @@ static bk_vim_region operators_case_region(
 static bool operators_case_change(
     bk_vim_window *window, bk_vim_operator op, const bk_vim_region *region) {
     const bk_vim_region own = operators_case_region(window, region);
-    bk_vim_edits edits = bk_vim_edits_open(window);
+    bk_vim_edits edits = bk_vim_edits_open_rows(window, own.start.row, own.end.row);
     uint32_t start = bk_vim_line_start(window, own.start.row);
     bk_vim_place cursor = own.start;
     if (own.kind == BK_VIM_CHARS) {

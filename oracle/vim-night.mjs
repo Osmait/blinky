@@ -78,7 +78,7 @@ const kinds = [
 			'<C-a>', 'g<C-a>', `c${typed()}`, `I${plain()}`, `A${plain()}`, `s${typed()}`]);
 	}],
 	[4, () => one(['u', 'u', '<C-r>', 'uu', 'uu<C-r>', 'u<C-r>', '2u', 'ugg<C-r>', 'uG<C-r>'])],
-	[2, () => one(['g-', 'g+', '2g-', 'g-g+', 'g-g-g+', ':earlier<CR>', ':later<CR>', ':earlier 2<CR>', ':later 2|earlier<CR>', ':earlier 1d<CR>', ':later 1h<CR>'])],
+	[2, () => one(['U', 'U', 'UU', '3U', 'GU', 'Uu', 'U.', 'g-', 'g+', '2g-', 'g-g+', 'g-g-g+', ':earlier<CR>', ':later<CR>', ':earlier 2<CR>', ':later 2|earlier<CR>', ':earlier 1d<CR>', ':later 1h<CR>'])],
 	[6, () => {
 		const what = replaced();
 		const by = what === '\\n' ? other().replaceAll('&', 'Z') : other(); // `last-break`.
@@ -116,7 +116,7 @@ const cases = Array.from({ length: Number(count) }, () => {
 	// A `cgn` that finds nothing leaves them for its dot too.
 	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d*\.$|(?<=cgnZ<Esc>)\.$/, '');
 	const moments = keys.some(one => /^\d*g[-+]|^:(earlier|later)/.test(one));
-	const undoes = moments || keys.some(one => /^\d*(u|<C-r>)/.test(one));
+	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)/.test(one));
 	return { lines, row, col, undoes, moments, keys: [first, ...keys.map(dotted).filter(one => one !== '')] };
 });
 

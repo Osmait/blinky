@@ -366,6 +366,7 @@ static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const s
     const uint32_t first = walk->from;
     const uint32_t after = bk_vim_size(window) - walk->limit;
     bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.line = BK_VIM_EDITS_OF_FIRST;
     bk_vim_match match = {0};
     uint32_t count = 0;
     uint32_t lines = 0;
@@ -467,6 +468,7 @@ static bool substitute_put(bk_vim_window *window, bool is_all) {
     const bk_vim_text replacement = bk_vim_kept_text(&confirm->replacement);
     substitute_walk walk = substitute_rest(window, true);
     bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.line = confirm->done == 0 ? BK_VIM_EDITS_OF_FIRST : BK_VIM_EDITS_OF_NONE;
     bk_vim_match match = confirm->match;
     bool goes_on = true;
     BK_ASSERT(confirm->match.end <= bk_vim_size(window));
@@ -729,6 +731,7 @@ static bool substitute_each(bk_vim_window *window, bk_vim_frame *frame, const su
     const uint32_t most = frame->line_at + bk_vim_ex_lines_at_once(window, frame);
     const uint32_t used = window->vim->scratch.used;
     bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.line = BK_VIM_EDITS_OF_LAST;
     uint32_t said = 0;
     uint32_t count = 0;
     uint32_t ahead = 0;

@@ -102,7 +102,7 @@ bool bk_vim_shift(
     BK_ASSERT(first <= last);
     BK_ASSERT(last <= bk_vim_row_last(window));
     window->change_mark = bk_vim_line_start(window, first);
-    bk_vim_edits edits = bk_vim_edits_open(window);
+    bk_vim_edits edits = bk_vim_edits_open_rows(window, first, last);
     for (uint32_t row = first; row <= last; row += 1) {
         bk_vim_near line = bk_vim_near_open(window, row);
         if (line.size == 0) continue;
@@ -130,7 +130,7 @@ bool bk_vim_shift_block(
     uint32_t right = 0;
     bk_vim_region_columns(window, region, &left, &right);
     BK_ASSERT(amount > 0);
-    bk_vim_edits edits = bk_vim_edits_open(window);
+    bk_vim_edits edits = bk_vim_edits_open_rows(window, region->start.row, region->end.row);
     const uint64_t columns = (uint64_t)amount * bk_vim_shift_width(window);
     const bk_vim_block_shift shift = {
         .columns = columns > UINT16_MAX ? UINT16_MAX : (uint32_t)columns,
@@ -389,7 +389,7 @@ bool bk_vim_replace_region(bk_vim_window *window, const bk_vim_region *region, u
     const uint32_t own = shift_letter(letter);
     const bool is_block = region->kind == BK_VIM_BLOCK;
     BK_ASSERT(region->start.row <= region->end.row);
-    bk_vim_edits edits = bk_vim_edits_open(window);
+    bk_vim_edits edits = bk_vim_edits_open_rows(window, region->start.row, region->end.row);
     bk_vim_place cursor = region->start;
     bk_vim_place end = region->end;
     if (is_block) {

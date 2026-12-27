@@ -270,7 +270,7 @@ static void numbers_part(const bk_vim_window *window, const bk_vim_region *regio
 
 bool bk_vim_add_region(
     bk_vim_window *window, const bk_vim_region *region, int64_t amount, bool grows) {
-    bk_vim_edits edits = bk_vim_edits_open(window);
+    bk_vim_edits edits = bk_vim_edits_open_rows(window, region->start.row, region->end.row);
     uint32_t first = BK_VIM_NOWHERE; // `[` is the first digit, after the minus.
     int64_t step = 1;
     BK_ASSERT(region->start.row <= region->end.row);
