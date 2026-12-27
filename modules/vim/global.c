@@ -38,6 +38,15 @@ bool bk_vim_ex_in_global(const bk_vim_window *window) {
     return false;
 }
 
+void bk_vim_ex_global_replaced(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->id > 0);
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        if (vim->frames[index].kind == BK_VIM_FRAME_GLOBAL) vim->frames[index].has_replaced = true;
+    }
+}
+
 bool bk_vim_ex_keeps_end(const bk_vim_window *window) {
     const struct blk_vim *vim = window->vim;
     BK_ASSERT(window->id > 0);
@@ -359,6 +368,9 @@ bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
         return is_typed ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
     }
     if (is_last) {
+        if (frame->has_replaced) {
+            bk_vim_ex_go(window, bk_vim_place_of(window, window->cursor).row);
+        }
         const bk_vim_text output = bk_vim_kept_text(&frame->output);
         if (output.size > 0) bk_vim_say(window, BK_VIM_SAYS, output);
         return BK_VIM_STEP_ENDS;

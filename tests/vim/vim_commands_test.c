@@ -59,6 +59,51 @@ static void check_rows(const commands_row *rows, uint32_t count) {
     TEST_CHECK(wrong == 0);
 }
 
+/// Whoever goes on by hand is at the match that was asked last, if it was not changed.
+static void a_question_ends_where_it_asked(void) {
+#define FOUR_LINES "one a\ntwo a\nthree a\nfour"
+#define ASK ":%s/a/X/gc<CR>"
+    static const commands_row rows[] = {
+        {FOUR_LINES, ASK "q", FOUR_LINES, 4, ""},
+        {FOUR_LINES, ASK "nnq", FOUR_LINES, 18, ""},
+        {FOUR_LINES, ASK "nn<Esc>", FOUR_LINES, 18, ""},
+        {FOUR_LINES, ASK "n<C-c>", FOUR_LINES, 10, ""},
+        {FOUR_LINES, ASK "nnn", FOUR_LINES, 18, ""},
+        {FOUR_LINES, ASK "nyn", "one a\ntwo X\nthree a\nfour", 18, ""},
+        {FOUR_LINES, ASK "ynq", "one X\ntwo a\nthree a\nfour", 18, ""},
+        {FOUR_LINES, "G" ASK "nnn", FOUR_LINES, 18, ""},
+        {FOUR_LINES, ASK "nnnjix<Esc>", "one a\ntwo a\nthree a\nxfour", 20, ""},
+        {FOUR_LINES, ASK "nnn``ix<Esc>", "xone a\ntwo a\nthree a\nfour", 0, ""},
+        {FOUR_LINES, ":%s/$/X/gc<CR>nnnn", FOUR_LINES, 23, ""},
+        {"a a a", ":s/a/X/gc<CR>nyn", "a X a", 4, ""},
+        {FOUR_LINES, ":g/a/s/a/X/gc<CR>nnn", FOUR_LINES, 18, ""},
+        {FOUR_LINES, ":%s/a/X/gc|s/o/Z/<CR>nyn", "one a\ntwo X\nthree a\nfour", 18, NULL},
+        // `j` goes to the column of before the command.
+        {FOUR_LINES, "3l" ASK "nnnjix<Esc>", "one a\ntwo a\nthree a\nfouxr", 23, ""},
+        {FOUR_LINES, "3l" ASK "yyyjix<Esc>", "one X\ntwo X\nthree X\nfouxr", 23, NULL},
+        {FOUR_LINES, "$" ASK "nyqkix<Esc>", "one a\ntwo xX\nthree a\nfour", 10, ""},
+        // A `:g` that changed something ends at a first letter, and not where it asked.
+        {"  a b\n  a b\nend", ":g/b/s/b/X/gc<CR>nn", "  a b\n  a b\nend", 10, ""},
+        {"  a b\n  a b\nend", ":g/b/s/b/X/gc<CR>yn", "  a X\n  a b\nend", 8, ""},
+        {"  a b\n  a b\nend", ":g/b/s/a/X/|s/b/Y/c<CR>nn", "  X b\n  X b\nend", 8, ""},
+        {"a\n\tone", ":g/./s/a/X/<CR>", "X\n\tone", 3, ""},
+        // A line break that is written takes the cursor down with it.
+        {"one a b\ntwo a b\nend", ":%s/a/\\r/c<CR>yy", "one \n b\ntwo \n b\nend", 13, NULL},
+        {"one a b\ntwo a b\nend", ":%s/a/\\r/c<CR>l", "one \n b\ntwo a b\nend", 5, ""},
+        // An `a` does the others as if nobody had asked: at the first letter.
+        {"  a b\n  a b\nend", "4l:%s/b/X/gc<CR>ajix<Esc>", "  a X\n  a X\nenxd", 14, ""},
+        {"  a b\n  a b\nend", "4l:%s/b/X/gc<CR>ljix<Esc>", "  a X\n  a xb\nend", 10, ""},
+        // After one that changed, at the start of its line.
+        {FOUR_LINES, ASK "yyy", "one X\ntwo X\nthree X\nfour", 12, NULL},
+        {FOUR_LINES, ASK "nny", "one a\ntwo a\nthree X\nfour", 12, ""},
+        {FOUR_LINES, ASK "nl", "one a\ntwo X\nthree a\nfour", 6, ""},
+        {FOUR_LINES, ASK "nna", "one a\ntwo a\nthree X\nfour", 12, ""},
+    };
+#undef ASK
+#undef FOUR_LINES
+    CHECK_ROWS(rows);
+}
+
 /// Without `g`, what is left of the line where a match ended is looked at too.
 static void a_match_over_lines_is_not_found_again_inside(void) {
     static const commands_row rows[] = {
@@ -1838,6 +1883,6 @@ int main(void) {
         TEST_CASE(a_word_ends_before_every_emoji), TEST_CASE(a_count_of_lines_is_said_as_vim),
         TEST_CASE(a_letter_has_the_simple_case), TEST_CASE(a_mapping_may_leave_the_line_open),
         TEST_CASE(a_global_keeps_the_blanks_of_its_command),
-        TEST_CASE(a_mapping_may_end_in_a_blank)};
+        TEST_CASE(a_mapping_may_end_in_a_blank), TEST_CASE(a_question_ends_where_it_asked)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

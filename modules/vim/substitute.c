@@ -395,6 +395,7 @@ static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const s
     bk_vim_jump_add(window, window->cursor);
     if (!bk_vim_edits_apply(window, &edits)) return false;
     substitute_marks(window, first, after);
+    bk_vim_ex_global_replaced(window);
     // The places may have filled it, and the message needs some.
     bk_vim_scratch_return(&window->vim->scratch, used);
     bk_vim_ex_go(window, bk_vim_place_of(window, last).row);
@@ -475,8 +476,7 @@ static bool substitute_put(bk_vim_window *window, bool is_all) {
     }
     if (walk.is_slow) return bk_vim_match_slow(window); // The question stays.
     BK_ASSERT(edits.count > 0);
-    const uint32_t last = bk_vim_edits_move(
-        &edits, (uint32_t)edits.all[edits.count - 1U].start, false);
+    const uint32_t last = substitute_last(&edits);
     if (!bk_vim_edits_apply(window, &edits)) return false;
     confirm->last = last;
     confirm->done += edits.count;
@@ -529,34 +529,50 @@ void bk_vim_confirm_end(bk_vim_window *window) {
     window->mode = BK_VIM_NORMAL;
     window->cursor = confirm->origin < size ? confirm->origin : size;
     if (confirm->done > 0) {
+        bk_vim_ex_global_replaced(window);
         const uint32_t last = confirm->last < size ? confirm->last : size;
         window->cursor = bk_vim_line_start(window, bk_vim_place_of(window, last).row);
         substitute_marks(window, confirm->first, confirm->after);
     }
-    window->wants_again = true;
     bk_vim_change_end(window);
+    window->wants_again = false; // `j` goes to the column of before the command, as in Vim.
     if (confirm->done > window->vim->options.report) {
         substitute_say(window, confirm->done, 0, false);
     }
+}
+
+/// The question ended at a match that stays as it was, and the cursor is there, so that a person
+/// can change it by hand. It may be the end of a line.
+static void confirm_stay(bk_vim_window *window, uint32_t asked) {
+    BK_ASSERT(!window->line.is_confirm);
+    BK_ASSERT(asked <= bk_vim_size(window));
+    window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, asked));
 }
 
 bool bk_vim_confirm_key(bk_vim_window *window, uint32_t key) {
     const uint32_t asked = window->confirm.match.start;
     BK_ASSERT(window->line.is_confirm);
     BK_ASSERT(asked <= bk_vim_size(window));
-    if (key == 'y' || key == 'n') return substitute_go_on(window, key == 'y');
+    if (key == 'y') return substitute_go_on(window, true);
+    if (key == 'n') {
+        const bool is_done = substitute_go_on(window, false);
+        if (!window->line.is_confirm) confirm_stay(window, asked); // It was the last one.
+        return is_done;
+    }
     if (key == 'a' || key == 'l') {
         if (!substitute_put(window, key == 'a')) return false;
         bk_vim_confirm_end(window);
+        // From an `a` on it does not ask, so it ends as one that never did.
+        if (key == 'a' && !bk_vim_ex_in_global(window)) {
+            bk_vim_ex_go(window, bk_vim_place_of(window, window->cursor).row);
+        }
         return true;
     }
     const bool is_end = key == 'q' || key == BK_VIM_KEY_ESCAPE || key == BK_VIM_CTRL('c') ||
                         key == BK_VIM_CTRL('[');
     if (!is_end) return true; // The question stays.
     bk_vim_confirm_end(window);
-    if (window->confirm.done > 0) { // The match may be the end of a line.
-        window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, asked));
-    }
+    confirm_stay(window, asked);
     return true;
 }
 
@@ -583,6 +599,7 @@ static bool substitute_open(bk_vim_window *window, substitute_walk *walk, const 
     confirm->done = 0;
     confirm->last = match.start;
     confirm->origin = window->cursor;
+    (void)bk_vim_want(window); // Before the cursor goes to the match.
     confirm->first = first;
     bk_vim_jump_add(window, window->cursor);
     confirm->match_case = how->letters;
@@ -725,7 +742,7 @@ static bool substitute_each(bk_vim_window *window, bk_vim_frame *frame, const su
                                     : bk_vim_edits_move(&edits, line, false);
     frame->line_at = next; // The edits move the lines that are left.
     if (!bk_vim_edits_apply(window, &edits)) return false;
-    if (edits.count > 0) window->wants_again = true;
+    if (edits.count > 0) frame->has_replaced = true;
     if (count > 0) {
         const uint32_t row = bk_vim_place_of(window, last).row;
         const uint32_t breaks = substitute_breaks(&edits, edits.count - count);

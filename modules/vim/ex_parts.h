@@ -141,6 +141,9 @@ bk_vim_progress bk_vim_ex_next(bk_vim_window *window, bk_vim_frame *frame);
 /// Whether a `:g` is going on.
 bool bk_vim_ex_in_global(const bk_vim_window *window);
 
+/// A `:s` changed something. The `:g` that it is in, if any, ends at the first letter of a line.
+void bk_vim_ex_global_replaced(bk_vim_window *window);
+
 /// Whether the keys of now are of a `:g` or of a `:normal` that leaves the last line break.
 bool bk_vim_ex_keeps_end(const bk_vim_window *window);
 
