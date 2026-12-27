@@ -1,50 +1,28 @@
 # What costs more than the text grows, and waits for its correction: `growth_sweep` says what each column is.
 #
-# With four times as much text, and as many times more cursors, it takes more than five times as much. The last column says
+# With four times as much text, and as many times more cursors, it takes more than five times as much, in two sizes. The last column says
 # where: in the action, in the frame after it, or in undoing it. A line that is right now has to go away from here.
-ADD_DOWN | three lines of blanks | many by turns | action
-ADD_DOWN | three lines of blanks | many from the end | action
-ADD_DOWN | three lines of blanks | many selections | action
-ADD_DOWN | three lines of blanks | many | action
-ADD_TO_TOP | blank lines | one cursor | action
 ADD_UP | three lines of blanks | many by turns | action
 ADD_UP | three lines of blanks | many from the end | action
 ADD_UP | three lines of blanks | many selections | action
+ADD_UP | three lines of blanks | many words | action
 ADD_UP | three lines of blanks | many | action
 BRACKET_JUMP | brackets inside of others | many by turns | action
 BRACKET_JUMP | brackets inside of others | many from the end | action
 BRACKET_JUMP | brackets inside of others | many selections | action
+BRACKET_JUMP | brackets inside of others | many words | action
 BRACKET_JUMP | brackets inside of others | many | action
 BRACKET_REMOVE | a line of words | many selections | action
 BRACKET_SELECT | brackets inside of others | many by turns | action
 BRACKET_SELECT | brackets inside of others | many from the end | action
 BRACKET_SELECT | brackets inside of others | many selections | action
+BRACKET_SELECT | brackets inside of others | many words | action
 BRACKET_SELECT | brackets inside of others | many | action
 BRACKET_SELECT_INSIDE | brackets inside of others | many by turns | action
 BRACKET_SELECT_INSIDE | brackets inside of others | many from the end | action
 BRACKET_SELECT_INSIDE | brackets inside of others | many selections | action
+BRACKET_SELECT_INSIDE | brackets inside of others | many words | action
 BRACKET_SELECT_INSIDE | brackets inside of others | many | action
-COPY_LINES down | brackets inside of others | many selections | frame
-COPY_LINES down | code | many selections | frame undo
-COPY_LINES down | lines of blanks | many selections | frame
-COPY_LINES down | three lines of blanks | many by turns | action
-COPY_LINES down | three lines of blanks | many from the end | action
-COPY_LINES down | three lines of blanks | many selections | action
-COPY_LINES down | three lines of blanks | many | action
-COPY_LINES down | three lines of words | many by turns | action frame undo
-COPY_LINES down | three lines of words | many from the end | action frame undo
-COPY_LINES down | three lines of words | many selections | action frame undo
-COPY_LINES down | three lines of words | many | action frame undo
-COPY_LINES | brackets inside of others | many selections | frame
-COPY_LINES | code | many selections | frame
-COPY_LINES | three lines of blanks | many by turns | action
-COPY_LINES | three lines of blanks | many from the end | action
-COPY_LINES | three lines of blanks | many selections | action
-COPY_LINES | three lines of blanks | many | action
-COPY_LINES | three lines of words | many by turns | action frame undo
-COPY_LINES | three lines of words | many from the end | action frame undo
-COPY_LINES | three lines of words | many selections | action frame undo
-COPY_LINES | three lines of words | many | action frame undo
 CUT | code | many by turns | action
 CUT | code | many from the end | action
 CUT | code | many selections | action
@@ -52,144 +30,123 @@ CUT | code | many | action
 DELETE_LEFT | code | many selections | action
 DELETE_RIGHT | code | many selections | action
 DELETE_WORD | code | many selections | action
-DOWN selecting | three lines of blanks | many by turns | action
-DOWN selecting | three lines of blanks | many from the end | action
-DOWN selecting | three lines of blanks | many selections | action
-DOWN selecting | three lines of blanks | many | action
-DOWN | three lines of blanks | many by turns | action
-DOWN | three lines of blanks | many from the end | action
-DOWN | three lines of blanks | many selections | action
-DOWN | three lines of blanks | many | action
-DUPLICATE | a line of a word | many by turns | action frame
-DUPLICATE | a line of a word | many from the end | action frame
-DUPLICATE | a line of a word | many | action frame
-DUPLICATE | a line of blanks | many by turns | action frame
-DUPLICATE | a line of blanks | many from the end | action frame
-DUPLICATE | a line of blanks | many | action frame
-DUPLICATE | a line of pairs | many by turns | action frame undo
-DUPLICATE | a line of pairs | many from the end | action frame undo
-DUPLICATE | a line of pairs | many | action frame undo
+DUPLICATE | a line of a word | many by turns | action
+DUPLICATE | a line of a word | many from the end | action
+DUPLICATE | a line of a word | many | action
+DUPLICATE | a line of blanks | many by turns | action
+DUPLICATE | a line of blanks | many from the end | action
+DUPLICATE | a line of blanks | many | action
+DUPLICATE | a line of pairs | many by turns | action
+DUPLICATE | a line of pairs | many from the end | action
+DUPLICATE | a line of pairs | many | action
 DUPLICATE | three lines of blanks | many by turns | action
 DUPLICATE | three lines of blanks | many from the end | action
 DUPLICATE | three lines of blanks | many | action
-DUPLICATE | three lines of words | many by turns | action frame undo
-DUPLICATE | three lines of words | many from the end | action frame undo
-DUPLICATE | three lines of words | many | action frame undo
 GROW | a line of a word | many by turns | action
 GROW | a line of a word | many from the end | action
 GROW | a line of a word | many selections | action
+GROW | a line of a word | many words | action
 GROW | a line of a word | many | action
 GROW | a line of blanks | many by turns | action
 GROW | a line of blanks | many from the end | action
 GROW | a line of blanks | many selections | action
+GROW | a line of blanks | many words | action
 GROW | a line of blanks | many | action
-GROW | a line of pairs | many by turns | action
-GROW | a line of pairs | many from the end | action
-GROW | a line of pairs | many selections | action
-GROW | a line of pairs | many | action
 GROW | brackets inside of others | many by turns | action
 GROW | brackets inside of others | many from the end | action
 GROW | brackets inside of others | many selections | action
+GROW | brackets inside of others | many words | action
 GROW | brackets inside of others | many | action
 GROW | three lines of blanks | many by turns | action
 GROW | three lines of blanks | many from the end | action
 GROW | three lines of blanks | many selections | action
+GROW | three lines of blanks | many words | action
 GROW | three lines of blanks | many | action
-GROW | three lines of words | many by turns | action
-GROW | three lines of words | many from the end | action
-GROW | three lines of words | many selections | action
-GROW | three lines of words | many | action
 HOME | three lines of blanks | many by turns | action
 HOME | three lines of blanks | many from the end | action
 HOME | three lines of blanks | many selections | action
+HOME | three lines of blanks | many words | action
 HOME | three lines of blanks | many | action
-LEFT_HALF | three lines of blanks | many by turns | action
-LEFT_HALF | three lines of blanks | many from the end | action
-LEFT_HALF | three lines of blanks | many | action
-LINE_AFTER | a line of blanks | many by turns | action
-LINE_AFTER | a line of blanks | many from the end | action
-LINE_AFTER | a line of blanks | many selections | action
-LINE_AFTER | a line of blanks | many | action
 LINE_AFTER | three lines of blanks | many by turns | action
 LINE_AFTER | three lines of blanks | many from the end | action
 LINE_AFTER | three lines of blanks | many selections | action
+LINE_AFTER | three lines of blanks | many words | action
 LINE_AFTER | three lines of blanks | many | action
 LINE_BEFORE | a line of words | many by turns | frame
 LINE_BEFORE | a line of words | many from the end | frame
 LINE_BEFORE | a line of words | many selections | frame
+LINE_BEFORE | a line of words | many words | frame
 LINE_BEFORE | a line of words | many | frame
 LINE_BEFORE | three lines of blanks | many by turns | action
 LINE_BEFORE | three lines of blanks | many from the end | action
 LINE_BEFORE | three lines of blanks | many selections | action
+LINE_BEFORE | three lines of blanks | many words | action
 LINE_BEFORE | three lines of blanks | many | action
 LINE_BEFORE | three lines of words | many by turns | frame
 LINE_BEFORE | three lines of words | many from the end | frame
 LINE_BEFORE | three lines of words | many selections | frame
+LINE_BEFORE | three lines of words | many words | frame
 LINE_BEFORE | three lines of words | many | frame
 LINE_BREAK | a line of a word | many by turns | action
 LINE_BREAK | a line of a word | many from the end | action
 LINE_BREAK | a line of a word | many selections | action
+LINE_BREAK | a line of a word | many words | action
 LINE_BREAK | a line of a word | many | action
 LINE_BREAK | a line of blanks | many by turns | action
 LINE_BREAK | a line of blanks | many from the end | action
 LINE_BREAK | a line of blanks | many selections | action
+LINE_BREAK | a line of blanks | many words | action
 LINE_BREAK | a line of blanks | many | action
-LINE_BREAK | a line of pairs | many by turns | action
-LINE_BREAK | a line of pairs | many from the end | action
-LINE_BREAK | a line of pairs | many selections | action
-LINE_BREAK | a line of pairs | many | action
 LINE_BREAK | three lines of blanks | many by turns | action
 LINE_BREAK | three lines of blanks | many from the end | action
 LINE_BREAK | three lines of blanks | many selections | action
+LINE_BREAK | three lines of blanks | many words | action
 LINE_BREAK | three lines of blanks | many | action
-LINE_BREAK | three lines of words | many by turns | action
-LINE_BREAK | three lines of words | many from the end | action
-LINE_BREAK | three lines of words | many selections | action
-LINE_BREAK | three lines of words | many | action
 MOVE_LINES down | three lines of blanks | many by turns | action
 MOVE_LINES down | three lines of blanks | many from the end | action
 MOVE_LINES down | three lines of blanks | many selections | action
+MOVE_LINES down | three lines of blanks | many words | action
 MOVE_LINES down | three lines of blanks | many | action
 MOVE_LINES down | three lines of words | many by turns | action
 MOVE_LINES down | three lines of words | many from the end | action
 MOVE_LINES down | three lines of words | many selections | action
+MOVE_LINES down | three lines of words | many words | action
 MOVE_LINES down | three lines of words | many | action
 MOVE_LINES | three lines of blanks | many by turns | action
 MOVE_LINES | three lines of blanks | many from the end | action
 MOVE_LINES | three lines of blanks | many selections | action
+MOVE_LINES | three lines of blanks | many words | action
 MOVE_LINES | three lines of blanks | many | action
 MOVE_LINES | three lines of words | many by turns | action
 MOVE_LINES | three lines of words | many from the end | action
 MOVE_LINES | three lines of words | many selections | action
+MOVE_LINES | three lines of words | many words | action
 MOVE_LINES | three lines of words | many | action
 ROW_FIRST_TEXT | three lines of blanks | many by turns | action
 ROW_FIRST_TEXT | three lines of blanks | many from the end | action
 ROW_FIRST_TEXT | three lines of blanks | many selections | action
+ROW_FIRST_TEXT | three lines of blanks | many words | action
 ROW_FIRST_TEXT | three lines of blanks | many | action
 SHRINK | a line of a word | many by turns | action
 SHRINK | a line of a word | many from the end | action
 SHRINK | a line of a word | many selections | action
+SHRINK | a line of a word | many words | action
 SHRINK | a line of a word | many | action
 SHRINK | a line of blanks | many by turns | action
 SHRINK | a line of blanks | many from the end | action
 SHRINK | a line of blanks | many selections | action
+SHRINK | a line of blanks | many words | action
 SHRINK | a line of blanks | many | action
-SHRINK | a line of pairs | many by turns | action
-SHRINK | a line of pairs | many from the end | action
-SHRINK | a line of pairs | many selections | action
-SHRINK | a line of pairs | many | action
 SHRINK | brackets inside of others | many by turns | action
 SHRINK | brackets inside of others | many from the end | action
 SHRINK | brackets inside of others | many selections | action
+SHRINK | brackets inside of others | many words | action
 SHRINK | brackets inside of others | many | action
 SHRINK | three lines of blanks | many by turns | action
 SHRINK | three lines of blanks | many from the end | action
 SHRINK | three lines of blanks | many selections | action
+SHRINK | three lines of blanks | many words | action
 SHRINK | three lines of blanks | many | action
-SHRINK | three lines of words | many by turns | action
-SHRINK | three lines of words | many from the end | action
-SHRINK | three lines of words | many selections | action
-SHRINK | three lines of words | many | action
 TAB | a line of blanks | many by turns | action
 TAB | a line of blanks | many from the end | action
 TAB | a line of blanks | many | action
@@ -204,16 +161,15 @@ TRANSPOSE | three lines of words | many by turns | action
 UP selecting | three lines of blanks | many by turns | action
 UP selecting | three lines of blanks | many from the end | action
 UP selecting | three lines of blanks | many selections | action
+UP selecting | three lines of blanks | many words | action
 UP selecting | three lines of blanks | many | action
 UP | three lines of blanks | many by turns | action
 UP | three lines of blanks | many from the end | action
 UP | three lines of blanks | many selections | action
+UP | three lines of blanks | many words | action
 UP | three lines of blanks | many | action
 Vim #ia<Esc> | a line of blanks | one cursor | action
 Vim #oa<Esc> | a line of blanks | one cursor | action
-Vim :%j<CR> | code | one cursor | action
-Vim :%s/\n//<CR> | code | one cursor | action
-Vim :g/^/m0<CR> | code | one cursor | action undo
 WORD_DELETE_LEFT by parts | code | many selections | action
 WORD_DELETE_LEFT with its spaces | code | many selections | action
 WORD_DELETE_LEFT | code | many selections | action
@@ -223,34 +179,21 @@ WORD_DELETE_RIGHT | code | many selections | action
 paste a line that was whole | three lines of words | many by turns | frame
 paste a line that was whole | three lines of words | many from the end | frame
 paste a line that was whole | three lines of words | many | frame
-paste a word | code | many selections | action
-paste two lines | code | many by turns | frame
-paste two lines | code | many from the end | frame
-paste two lines | code | many | frame
 type Enter | a line of a word | many by turns | action
 type Enter | a line of a word | many from the end | action
 type Enter | a line of a word | many selections | action
+type Enter | a line of a word | many words | action
 type Enter | a line of a word | many | action
 type Enter | a line of blanks | many by turns | action
 type Enter | a line of blanks | many from the end | action
 type Enter | a line of blanks | many selections | action
+type Enter | a line of blanks | many words | action
 type Enter | a line of blanks | many | action
-type Enter | a line of pairs | many by turns | action
-type Enter | a line of pairs | many from the end | action
-type Enter | a line of pairs | many selections | action
-type Enter | a line of pairs | many | action
 type Enter | three lines of blanks | many by turns | action
 type Enter | three lines of blanks | many from the end | action
 type Enter | three lines of blanks | many selections | action
+type Enter | three lines of blanks | many words | action
 type Enter | three lines of blanks | many | action
-type Enter | three lines of words | many by turns | action
-type Enter | three lines of words | many from the end | action
-type Enter | three lines of words | many selections | action
-type Enter | three lines of words | many | action
-type a close brace | code | many selections | action
-type a close bracket | code | many selections | action
-type a letter | code | many selections | action
 type a quote | a line of blanks | many by turns | action
 type a quote | a line of blanks | many from the end | action
 type a quote | a line of blanks | many | action
-type a space | code | many selections | action

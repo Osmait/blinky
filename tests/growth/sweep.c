@@ -2,6 +2,9 @@
 // the text grows. `growth_rows.c` has what somebody thought of, and this is the rest.
 //
 // Usage: growth_sweep KNOWN PART PARTS | growth_sweep --say PART PARTS | growth_sweep --wrong
+//        growth_sweep --one 'COMMAND | TEXT | CURSORS'
+//
+// `--one` says what one of them costs in five sizes, for who corrects it.
 //
 // KNOWN has the ones that cost too much and wait for their correction, a line each. It is an error
 // if one of them is right now, so that the file only gets shorter.
@@ -22,6 +25,9 @@
 // one has some 1,000 cursors, where what goes over all of them for each one is seen well.
 #define SIZE 256U
 #define TIMES 4U
+// What costs too much is tried again with twice as much of everything. One that only has a step, as
+// a list that starts to be read in another way, does not cost too much there.
+#define SIZE_MAX_TRIED (SIZE * TIMES * 2U)
 // Some 2 ms. Less is no wait, whatever it grows: a small text has less than a screen to paint. With
 // 1,024 cursors, going over all of them for each one is more than this.
 #define WORK_SMALL 1500000U
@@ -53,12 +59,13 @@ typedef enum sweep_shape {
     SWEEP_EACH,
     SWEEP_BACK,
     SWEEP_TURNS, // One in each third of the text, and then the next one of each: no two are close.
-    SWEEP_SELECTED,
+    SWEEP_SELECTED, // Each one up to the next one, so that nothing is left between them.
+    SWEEP_WORDS,    // A half of that: a word in each line, as after `Ctrl+Shift+L`.
     SWEEP_SHAPES,
 } sweep_shape;
 
 static const char *const shapes[SWEEP_SHAPES] = {
-    "one cursor", "many", "many from the end", "many by turns", "many selections"};
+    "one cursor", "many", "many from the end", "many by turns", "many selections", "many words"};
 
 // The keys of Vim have one cursor, and what is many is the count or the lines of `:g`.
 #define SHAPES_OF(command) ((command)->keys == NULL ? (uint32_t)SWEEP_SHAPES : 1U)
@@ -97,15 +104,18 @@ static uint32_t unit_of(sweep_shape shape, uint32_t index, uint32_t size) {
 }
 
 static void cursors_put(growth_world *world, const sweep_text *text, sweep_shape shape) {
-    static blk_selection places[SIZE * TIMES];
+    static blk_selection places[SIZE_MAX_TRIED];
     const uint32_t count = shape == SWEEP_ONE ? 1U : world->size;
-    TEST_CHECK(count <= SIZE * TIMES);
+    TEST_CHECK(count <= SIZE_MAX_TRIED);
     for (uint32_t index = 0; index < count; index += 1) {
         const uint32_t unit = unit_of(shape, index, world->size);
         const uint64_t start = place_of(world, text, unit);
-        const bool has_more = shape == SWEEP_SELECTED && unit + 1U < world->size;
+        const bool selects = shape == SWEEP_SELECTED || shape == SWEEP_WORDS;
+        const bool has_more = selects && unit + 1U < world->size;
         const uint64_t next = has_more ? place_of(world, text, unit + 1U) : start;
-        places[index] = (blk_selection){.anchor = start, .cursor = next};
+        const uint64_t half = start + ((next - start) / 2U);
+        places[index] = (blk_selection){
+            .anchor = start, .cursor = shape == SWEEP_WORDS ? half : next};
     }
     TEST_CHECK(blk_editor_select(world->editor, places, count, NULL) == BLK_OK);
 }
@@ -205,9 +215,16 @@ static bool is_too_much(uint64_t small, uint64_t large) {
 static bool cell_check(const sweep_cell *cell, bool is_said, char *line) {
     const cost small = cost_of(cell, SIZE);
     const cost large = cost_of(cell, SIZE * TIMES);
-    const bool action = is_too_much(small.action, large.action);
-    const bool frame = is_too_much(small.frame, large.frame);
-    const bool undo = is_too_much(small.undo, large.undo);
+    bool action = is_too_much(small.action, large.action);
+    bool frame = is_too_much(small.frame, large.frame);
+    bool undo = is_too_much(small.undo, large.undo);
+    if (action || frame || undo) {
+        const cost middle = cost_of(cell, SIZE * 2U);
+        const cost huge = cost_of(cell, SIZE_MAX_TRIED);
+        action = action && is_too_much(middle.action, huge.action);
+        frame = frame && is_too_much(middle.frame, huge.frame);
+        undo = undo && is_too_much(middle.undo, huge.undo);
+    }
     const int bytes = snprintf(line, NAME_MAX, "%s | %s | %s |%s%s%s", cell->command->name,
         cell->text->name, shapes[cell->shape], action ? " action" : "", frame ? " frame" : "",
         undo ? " undo" : "");
@@ -268,8 +285,33 @@ static int sample_run(void) {
     return EXIT_FAILURE;
 }
 
+/// The first cell whose name starts so.
+static int one_say(const char *asked) {
+    for (uint32_t index = 0; index < sweep_commands_count; index += 1) {
+        const sweep_command *command = &sweep_commands[index];
+        for (uint32_t at = 0; at < TEXTS_COUNT * SHAPES_OF(command); at += 1) {
+            const sweep_cell cell = {
+                command, &texts[at / SHAPES_OF(command)], (sweep_shape)(at % SHAPES_OF(command))};
+            char name[NAME_MAX];
+            (void)snprintf(name, sizeof(name), "%s | %s | %s |", command->name, cell.text->name,
+                shapes[cell.shape]);
+            if (strncmp(name, asked, strlen(asked)) != 0) continue;
+            (void)printf("%s\n%8s %14s %14s %14s\n", name, "size", "action", "frame", "undo");
+            for (uint32_t size = SIZE / 4U; size <= SIZE * TIMES; size *= 2U) {
+                const cost found = cost_of(&cell, size);
+                (void)printf("%8u %14llu %14llu %14llu\n", size, (unsigned long long)found.action,
+                    (unsigned long long)found.frame, (unsigned long long)found.undo);
+            }
+            return EXIT_SUCCESS;
+        }
+    }
+    (void)printf("there is nothing with the name %s\n", asked);
+    return EXIT_FAILURE;
+}
+
 int main(int count, char **arguments) {
     if (count == 2 && strcmp(arguments[1], "--wrong") == 0) return sample_run();
+    if (count == 3 && strcmp(arguments[1], "--one") == 0) return one_say(arguments[2]);
     TEST_CHECK(count == 4);
     const bool is_said = strcmp(arguments[1], "--say") == 0;
     if (!is_said) known_read(arguments[1]);
