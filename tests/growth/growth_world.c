@@ -70,6 +70,8 @@ static void write_one(written *self, growth_text kind, uint32_t line, uint32_t s
     if (kind == GROWTH_SIGNS) write_line(self, "+ ");
     if (kind == GROWTH_PAIRS) write_line(self, "()");
     if (kind == GROWTH_APART) write_line(self, line % 2U == 0 ? "()" : "+ ");
+    if (kind == GROWTH_TAGS) write_line(self, "<p>one<br>two</p>\n");
+    if (kind == GROWTH_QUOTES) write_line(self, "=\"<a \"\n");
 }
 
 static written text_write(growth_text kind, uint32_t size) {

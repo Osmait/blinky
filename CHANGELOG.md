@@ -208,6 +208,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   more than 40 s, and now 1 to 3 s.
 - **Faster**: in Vim, `:g/x/m$` and `:g/x/co$`, which looked at all the lines that were left for each one. 100,000 lines took
   more than 40 s with `m$`, and now 1.2 s.
+- **Faster**: in Vim, `it` and `at`, which read the text from its start. They read some lines around the cursor if that is
+  enough. `:g/^/norm dat` in 20,000 lines took 16 s, and now 0.6 s.
 - Vim: a command of `blk_vim_command_define` takes only what its flags say. Lines, a `!` or a text that they do not have are
   E481, E477 and E488, and no request comes. An app whose command takes a name or lines adds `BLK_VIM_COMMAND_ARGUMENTS` or
   `BLK_VIM_COMMAND_RANGE`.

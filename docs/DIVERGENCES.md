@@ -244,7 +244,7 @@ What nobody has recorded, and is not as Vim either:
 - `it` and `at` with a count leave out what is inside of an element that is closed. Vim looks at no names there, so after
   `<p>a<br>b</p>` it counts that `<p>` as open. Tags that cross, as `<a><b></a></b>`, are not pairs in the same way either.
   A tag in the value of an attribute, as in `title="<b>"`, is never one here, and in Vim it may be. A quote that nobody
-  closes, or a tag of more than 1 KiB after a `<` in its value, is read as if it had no quotes. Vim takes the quote of
+  closes, or a tag of more than 1 KiB with a `<` in a value, is read as if it had no quotes. Vim takes the quote of
   another tag. The capitals of a name count in letters that are not of ASCII.
 - `U` is one `u`: nobody keeps how the last line was before all of its changes.
 - `:g/x/.,+1j` still goes to the second line if the first one was empty. The edit is the same as the one of `dd`.

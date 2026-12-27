@@ -14,7 +14,9 @@
 #include <string.h>
 
 #define TEXT_MAX 512U
-#define TAGS_MAX 256U
+/// So long that the tags near the cursor are looked for before the ones of all the text.
+#define TEXT_LONG 6000U
+#define TAGS_MAX 4096U
 
 typedef struct model_tag {
     uint32_t start;
@@ -48,16 +50,16 @@ static uint32_t model_value_end(const char *text, uint32_t at) {
 }
 
 /// The `>` of a tag, or zero. If its quotes make no sense, it is the first one.
-static uint32_t model_end(const char *text, uint32_t from) {
-    uint32_t sign = 0; // The first `<` of a value.
+static uint32_t model_end(const char *text, uint32_t start, uint32_t from) {
+    bool has_sign = false; // A `<` in a value.
     uint32_t at = from;
     for (; text[at] != 0 && text[at] != '<' && text[at] != '>'; at += 1) {
         if ((text[at] != '"' && text[at] != '\'') || !model_is_value(text, at)) continue;
         const uint32_t end = model_value_end(text, at);
         if (end == 0) break;
-        for (; at < end; at += 1) sign = sign == 0 && text[at] == '<' ? at : sign;
+        for (; at < end; at += 1) has_sign = has_sign || text[at] == '<';
     }
-    if (text[at] == '>' && (sign == 0 || at - sign < 1024U)) return at;
+    if (text[at] == '>' && (!has_sign || at - start < 1024U)) return at;
     at = from + (uint32_t)strcspn(text + from, "<>");
     return text[at] == '>' ? at : 0;
 }
@@ -71,7 +73,7 @@ static uint32_t model_tags(const char *text, model_tag *tags) {
         uint32_t size = 0;
         while (model_is_name(text[end])) tag.name[size++] = model_small(text[end++]);
         if (size == 0) continue;
-        end = model_end(text, end);
+        end = model_end(text, at, end);
         if (end == 0 || (!tag.closes && text[end - 1U] == '/')) continue;
         tag.end = end + 1U;
         TEST_CHECK(count < TAGS_MAX);
@@ -152,18 +154,17 @@ static bool model_find(
     return false;
 }
 
-static void random_text(test_random *random, char *text) {
+static void random_text(test_random *random, char *text, uint32_t count) {
     static const char *const parts[] = {"<a>", "</a>", "<b>", "</b>", "<a x=1>", "<br/>", "<br>",
         "</ab>", "<ab>", "<", ">", "</", "x", " y ", "\n", "</a >", "<a-b:c>", "</a-b:c>", "<>",
         "<A>", "</B>", "</AB>", "<b y=\">\">", "<a x='<b>'>", "<a x=\"</a>\"/>", "<a x = \"", "\"",
         "\" ", "='", "'"};
-    const uint32_t count = test_random_next(random) % 40U;
     text[0] = 0;
     for (uint32_t part = 0; part < count; part += 1) {
         test_text_add(
-            text, TEXT_MAX, parts[test_random_next(random) % (sizeof(parts) / sizeof(parts[0]))]);
+            text, TEXT_LONG, parts[test_random_next(random) % (sizeof(parts) / sizeof(parts[0]))]);
     }
-    test_text_add(text, TEXT_MAX, ".");
+    test_text_add(text, TEXT_LONG, ".");
 }
 
 /// Writes a text in many edits, so that its pieces are of a few letters.
@@ -209,37 +210,108 @@ static bool check_key(vim_world *world, const char *text, const char *key, bool 
     return is_found;
 }
 
-static void any_tags_are_as_in_the_model(void) {
+/// Some objects from a place, each one from the area of the one before. How many there were.
+static uint32_t check_place(
+    vim_world *world, test_random *random, const char *text, uint32_t place) {
     static const char *const keys[] = {"it", "at", "2it", "2at", "3it", "9at"};
     static const uint32_t counts[] = {1, 1, 2, 2, 3, 9};
+    uint32_t found = 0;
+    char go[32];
+    // In a line break there is no letter, so it goes to the one before.
+    (void)snprintf(go, sizeof(go), "<Esc>%ugov", place + 1U);
+    TEST_CHECK(vim_world_keys(world, go) == BLK_OK);
+    const uint32_t cursor = (uint32_t)vim_world_state(world).cursor;
+    uint32_t places[2] = {cursor, cursor};
+    for (uint32_t step = 0; step < 3; step += 1) {
+        const uint32_t key = test_random_next(random) % 6U;
+        const bool is_around = key % 2U == 1U;
+        if (check_key(world, text, keys[key], is_around, counts[key], places)) found += 1;
+    }
+    return found;
+}
+
+static void any_tags_are_as_in_the_model(void) {
     test_random random = {.state = 245};
     uint32_t found = 0;
     for (uint32_t run = 0; run < 1000; run += 1) {
-        char text[TEXT_MAX];
-        random_text(&random, text);
+        char text[TEXT_LONG];
+        random_text(&random, text, test_random_next(&random) % 40U);
         const uint32_t size = (uint32_t)strlen(text);
         TEST_CHECK(size > 0);
         vim_world world;
         vim_world_open(&world, vim_piece(""), 0, (vim_world_size){0});
         write_in_pieces(&world, &random, text);
         for (uint32_t again = 0; again < 8; again += 1) {
-            uint32_t places[2] = {0};
-            char go[32];
-            const uint32_t place = test_random_next(&random) % size;
-            // In a line break there is no letter, so it goes to the one before.
-            (void)snprintf(go, sizeof(go), "<Esc>%ugov", place + 1U);
-            TEST_CHECK(vim_world_keys(&world, go) == BLK_OK);
-            places[0] = (uint32_t)vim_world_state(&world).cursor;
-            places[1] = places[0];
-            for (uint32_t step = 0; step < 3; step += 1) {
-                const uint32_t key = test_random_next(&random) % 6U;
-                const bool is_around = key % 2U == 1U;
-                if (check_key(&world, text, keys[key], is_around, counts[key], places)) found += 1;
-            }
+            found += check_place(&world, &random, text, test_random_next(&random) % size);
         }
         vim_world_close(&world);
     }
     TEST_CHECK(found > 2000);
+}
+
+/// The answer is the one of the whole text, also where the pair or what closes it is far away.
+static void any_tags_of_a_long_text_are_as_in_the_model(void) {
+    test_random random = {.state = 528};
+    uint32_t found = 0;
+    for (uint32_t run = 0; run < 100; run += 1) {
+        static char text[TEXT_LONG];
+        random_text(&random, text, 900);
+        const uint32_t size = (uint32_t)strlen(text);
+        TEST_CHECK(size > 3000 && size < TEXT_LONG);
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.work_bytes = 262144});
+        for (uint32_t again = 0; again < 8; again += 1) {
+            const uint32_t place = size - 1U - (test_random_next(&random) % 1500U);
+            found += check_place(&world, &random, text, place);
+        }
+        vim_world_close(&world);
+    }
+    TEST_CHECK(found > 400);
+}
+
+/// The first `<` near the cursor may be the one of a value, which opens nothing.
+static void it_may_start_to_read_in_a_value(void) {
+    enum { BEFORE = 2000, NEAR = 128 };
+    static char text[TEXT_LONG];
+    (void)memset(text, '.', BEFORE);
+    test_text_add(text, sizeof(text), "<p x=\"<b><b><b>\">");
+    while (strlen(text) < BEFORE + NEAR + 64U) test_text_add(text, sizeof(text), "<i>.</i>");
+    const uint32_t dots = (uint32_t)strlen(text);
+    (void)memset(text + dots, '.', 64);
+    test_text_add(text, sizeof(text), "</b></p>");
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.work_bytes = 262144});
+    test_random random = {.state = 1};
+    uint32_t found = 0;
+    // The text before is of so many bytes that it starts at each one of the value.
+    for (uint32_t at = dots; at < dots + 64U; at += 1) {
+        uint32_t places[2] = {at, at};
+        char go[32];
+        (void)snprintf(go, sizeof(go), "<Esc>%ugov", at + 1U);
+        TEST_CHECK(vim_world_keys(&world, go) == BLK_OK);
+        if (check_key(&world, text, "it", false, 1, places)) found += 1;
+        found += check_place(&world, &random, text, BEFORE + NEAR + (at - dots));
+    }
+    TEST_CHECK(found > 100);
+    vim_world_close(&world);
+}
+
+/// The pair at the cursor closes before the end of the area, and the one around it opens far away.
+static void an_area_may_need_a_pair_that_is_far(void) {
+    static char text[TEXT_LONG];
+    enum { FAR = 3000 };
+    test_text_add(text, sizeof(text), "<p>");
+    (void)memset(text + 3, '.', FAR - 3U);
+    test_text_add(text, sizeof(text), "<b>ab</b>cd</p>");
+    uint32_t places[2] = {FAR + 3U, FAR + 10U};
+    char go[32];
+    (void)snprintf(go, sizeof(go), "%ugov7l", places[0] + 1U);
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.work_bytes = 65536});
+    TEST_CHECK(vim_world_keys(&world, go) == BLK_OK);
+    TEST_CHECK(check_key(&world, text, "it", false, 1, places));
+    TEST_CHECK(places[0] == 3 && places[1] == FAR + 10U);
+    vim_world_close(&world);
 }
 
 /// The room is for the tags that are open, and not for the text.
@@ -285,7 +357,7 @@ static void a_value_may_be_long(void) {
         const char *before;
         uint32_t letters;
         bool is_value;
-    } cases[] = {{"<p x=\"< ", 1020, true}, {"<p x=\"< ", 1021, false}, {"<p x=\"", 5000, true}};
+    } cases[] = {{"<p x=\"< ", 1014, true}, {"<p x=\"< ", 1015, false}, {"<p x=\"", 5000, true}};
     char text[6000];
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
         char fill[5001];
@@ -307,6 +379,9 @@ static void a_value_may_be_long(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_value_may_be_long),
-        TEST_CASE(any_tags_are_as_in_the_model), TEST_CASE(a_long_text_needs_little_room)};
+        TEST_CASE(any_tags_are_as_in_the_model),
+        TEST_CASE(any_tags_of_a_long_text_are_as_in_the_model),
+        TEST_CASE(it_may_start_to_read_in_a_value), TEST_CASE(an_area_may_need_a_pair_that_is_far),
+        TEST_CASE(a_long_text_needs_little_room)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

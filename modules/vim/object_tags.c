@@ -1,7 +1,9 @@
 // `it` and `at`: what is between `<name>` and `</name>`, over many lines and one inside of another.
 //
-// It goes through the text once, by the pieces of the document, and stops at the pair that it was
-// asked for. The room of the key has only the tags that are open there, 12 bytes each.
+// It goes through the text by the pieces of the document, from near the cursor, and stops at the
+// pair that it was asked for. If the pair opens before, it starts again from further back, and the
+// last time from the start of the text. The room of the key has only the tags that are open there,
+// 12 bytes each.
 #define BLK_UNSTABLE
 #include "vim/objects.h"
 
@@ -21,9 +23,16 @@
 
 #define TAGS_LISTS 256U
 #define TAGS_OPEN_FIRST 256U
-/// A tag with a `<` in a value ends before so many bytes after it. If not, each of the tags after a
-/// quote that nobody closes would read all of the text.
+/// The longest tag that may have a `<` in a value. So each one after a quote that nobody closes
+/// does not read all of the text, and only the ones so near may have a place inside.
 #define TAGS_SIGN_BYTES 1024U
+/// How far before the cursor it starts, and how many times further each time that it starts again.
+#define TAGS_NEAR_BYTES 128U
+#define TAGS_NEAR_TIMES 32U
+
+/// Where so many edits were that a piece has only some letters, it is cheaper to copy many at once.
+#define TAGS_PIECE_SMALL 64U
+#define TAGS_PART_BYTES 256U
 
 /// The last piece of the document that was read.
 typedef struct tags_reader {
@@ -32,6 +41,7 @@ typedef struct tags_reader {
     uint32_t start; // Of the piece.
     uint32_t end;
     uint32_t size; // Of the text.
+    uint8_t part[TAGS_PART_BYTES];
 } tags_reader;
 
 typedef struct tags_tag {
@@ -72,6 +82,12 @@ static void tags_reader_go(tags_reader *reader, uint32_t at) {
     uint64_t bytes = 0;
     const blk_result read = blk_text_chunk(reader->text, at, &reader->bytes, &bytes);
     BK_ASSERT(read == BLK_OK);
+    if (bytes < TAGS_PIECE_SMALL) {
+        const blk_result copied = blk_text_read(
+            reader->text, at, reader->part, sizeof(reader->part), &bytes);
+        BK_ASSERT(copied == BLK_OK);
+        reader->bytes = reader->part;
+    }
     BK_ASSERT(bytes > 0);
     reader->start = at;
     reader->end = at + (uint32_t)bytes;
@@ -116,14 +132,15 @@ static bool tags_is_blank(uint8_t byte) {
     return byte == ' ' || byte == '\t' || byte == '\n';
 }
 
-/// The `>` that ends a tag, from after its name on, or BK_VIM_NOWHERE. With `has_values` the ones
+/// The `>` that ends a tag, after its name, or BK_VIM_NOWHERE. With `has_values` the ones
 /// that a quote has after a `=` are letters, and so is a `<`. Out of there it says that this was no
 /// tag. After the quote that closes comes the next attribute or the end of the tag. If not, it is
 /// the first one of another tag, and nobody closed the one before.
-static uint32_t tags_end_with(tags_reader *reader, uint32_t from, bool has_values) {
+static uint32_t tags_end_with(tags_reader *reader, uint32_t start, uint32_t from, bool has_values) {
     uint32_t most = reader->size;
     uint8_t quote = 0;  // The one that the value ends with, or zero.
     uint8_t before = 0; // The last one that is not blank.
+    BK_ASSERT(start < from);
     BK_ASSERT(from <= most);
     for (uint32_t at = from; at < most; at += 1) {
         const uint8_t byte = tags_byte(reader, at);
@@ -136,17 +153,17 @@ static uint32_t tags_end_with(tags_reader *reader, uint32_t from, bool has_value
             const uint8_t after = at + 1U < most ? tags_byte(reader, at + 1U) : 0;
             if (!tags_is_blank(after) && after != '>' && after != '/') break;
             quote = 0;
-        } else if (byte == '<' && most - at > TAGS_SIGN_BYTES) {
-            most = at + TAGS_SIGN_BYTES; // Only the first one is so far from the end.
+        } else if (byte == '<' && most - start > TAGS_SIGN_BYTES) {
+            most = start + TAGS_SIGN_BYTES;
         }
     }
     return BK_VIM_NOWHERE;
 }
 
-static uint32_t tags_end(tags_reader *reader, uint32_t from) {
-    const uint32_t end = tags_end_with(reader, from, true);
+static uint32_t tags_end(tags_reader *reader, uint32_t start, uint32_t from) {
+    const uint32_t end = tags_end_with(reader, start, from, true);
     BK_ASSERT(end == BK_VIM_NOWHERE || end >= from);
-    return end == BK_VIM_NOWHERE ? tags_end_with(reader, from, false) : end;
+    return end == BK_VIM_NOWHERE ? tags_end_with(reader, start, from, false) : end;
 }
 
 /// The tag that starts at a `<`, or false. One that closes itself has nothing inside.
@@ -166,7 +183,7 @@ static bool tags_read(tags_reader *reader, uint32_t at, tags_tag *tag) {
     }
     const uint32_t name_bytes = end - name;
     if (name_bytes == 0) return false;
-    end = tags_end(reader, end);
+    end = tags_end(reader, at, end);
     if (end == BK_VIM_NOWHERE) return false;
     if (!closes && tags_byte(reader, end - 1U) == '/') return false;
     *tag = (tags_tag){
@@ -208,6 +225,17 @@ static bool tags_push(tags_stack *stack, const tags_tag *tag) {
     return true;
 }
 
+/// Leaves the first ones.
+static void tags_keep(tags_stack *stack, uint32_t count) {
+    BK_ASSERT(count <= stack->count);
+    BK_ASSERT(stack->count <= stack->room);
+    while (stack->count > count) {
+        const tags_open *last = &stack->all[stack->count - 1U];
+        stack->lists[last->hash % TAGS_LISTS] = last->before;
+        stack->count -= 1;
+    }
+}
+
 /// Closes the last tag of a name, with the ones that were open inside of it. False if there is
 /// none.
 static bool tags_pop(
@@ -220,11 +248,7 @@ static bool tags_pop(
     }
     if (found == 0) return false;
     *start = stack->all[found - 1U].start;
-    while (stack->count >= found) {
-        const tags_open *last = &stack->all[stack->count - 1U];
-        stack->lists[last->hash % TAGS_LISTS] = last->before;
-        stack->count -= 1;
-    }
+    tags_keep(stack, found - 1U);
     return true;
 }
 
@@ -243,43 +267,85 @@ static bool tags_is_after(const tags_wanted *wanted, const tags_tag *tag) {
     return tag->closes ? tag->end > wanted->place : tag->start > wanted->place;
 }
 
-/// The pair around a place, as Vim finds it. It counts the tags that are open there, also a `<br>`
-/// that nobody closes, from the last one. If that one does not close after the area, it is the
-/// first one around it that does. False if there are not so many.
-static bool tags_find(
-    const bk_vim_window *window, const tags_wanted *wanted, tags_tag *opens, tags_tag *closes) {
-    tags_reader reader = tags_reader_open(window);
-    tags_stack stack = {.scratch = &window->vim->scratch, .names = reader};
-    BK_ASSERT(wanted->count > 0);
+/// The first `<` from a place on that is not in the value of a tag, or BK_VIM_NOWHERE if there is
+/// none up to `last`. What is read from it on is the same as from the start of the text.
+static uint32_t tags_sure(tags_reader *reader, uint32_t from, uint32_t last) {
+    BK_ASSERT(from <= last);
+    BK_ASSERT(last <= reader->size);
+    if (from == 0) return 0;
+    uint32_t ends = from; // The last end of the tags before.
+    // One that starts before these is too long to have a `<`.
+    uint32_t at = tags_next(reader, from > TAGS_SIGN_BYTES ? from - TAGS_SIGN_BYTES : 0);
+    for (; at < reader->size && at <= last; at = tags_next(reader, at + 1U)) {
+        if (at >= ends) return at;
+        tags_tag tag;
+        if (tags_read(reader, at, &tag) && tag.end > ends) ends = tag.end;
+    }
+    return BK_VIM_NOWHERE;
+}
+
+typedef enum tags_answer { TAGS_FOUND, TAGS_NONE, TAGS_UNSURE } tags_answer;
+
+/// The pair around a place, as Vim finds it, from a `<` on. It counts the tags that are open there,
+/// also a `<br>` that nobody closes, from the last one. If that one does not close after the area,
+/// it is the first one around it that does. It is not sure if a tag that opens before `from` may
+/// change the answer.
+static tags_answer tags_find_from(tags_stack *stack, tags_reader *reader, uint32_t from,
+    const tags_wanted *wanted, tags_tag *pair) {
+    const tags_answer none = from == 0 ? TAGS_NONE : TAGS_UNSURE;
+    tags_tag *opens = &pair[0];
+    tags_tag *closes = &pair[1];
     bool is_counted = false;
     uint32_t good = 0; // How many of the first ones that are open may be the one.
-    uint32_t at = tags_next(&reader, 0);
-    for (; at < reader.size; at = tags_next(&reader, at)) {
-        if (!tags_read(&reader, at, closes)) {
+    BK_ASSERT(wanted->count > 0);
+    for (uint32_t at = tags_next(reader, from); at < reader->size; at = tags_next(reader, at)) {
+        if (!tags_read(reader, at, closes)) {
             at += 1;
             continue;
         }
         if (!is_counted && tags_is_after(wanted, closes)) {
-            if (stack.count < wanted->count) return false;
-            good = stack.count - wanted->count + 1U;
+            if (stack->count < wanted->count) return none;
+            good = stack->count - wanted->count + 1U;
             is_counted = true;
         }
         at = closes->end;
         if (!closes->closes) {
-            if (!tags_push(&stack, closes)) return false;
+            if (!tags_push(stack, closes)) return TAGS_NONE;
             continue;
         }
-        if (!tags_pop(&stack, &reader, closes, &opens->start)) continue;
-        if (!is_counted || stack.count >= good) continue;
-        if (!wanted->has_area || closes->start >= wanted->last) {
-            const bool is_read = tags_read(&stack.names, opens->start, opens);
-            BK_ASSERT(is_read);
-            return true;
+        if (!tags_pop(stack, reader, closes, &opens->start)) {
+            if (from == 0) continue;
+            if (is_counted) return TAGS_UNSURE;
+            // It may close one from before, and with it the ones that are open here.
+            tags_keep(stack, 0);
+            continue;
         }
-        good = stack.count;
-        if (good == 0) return false;
+        if (!is_counted || stack->count >= good) continue;
+        if (!wanted->has_area || closes->start >= wanted->last) return TAGS_FOUND;
+        good = stack->count;
+        if (good == 0) return none;
     }
-    return false;
+    return TAGS_NONE;
+}
+
+/// False if there are not so many.
+static bool tags_find(const bk_vim_window *window, const tags_wanted *wanted, tags_tag *pair) {
+    tags_reader reader = tags_reader_open(window);
+    tags_stack stack = {.scratch = &window->vim->scratch, .names = reader};
+    tags_answer answer = TAGS_UNSURE;
+    BK_ASSERT(wanted->place <= reader.size);
+    for (uint64_t near = TAGS_NEAR_BYTES; answer == TAGS_UNSURE; near *= TAGS_NEAR_TIMES) {
+        const uint32_t back = near < wanted->place / 2U ? wanted->place - (uint32_t)near : 0;
+        const uint32_t from = tags_sure(&reader, back, wanted->place);
+        if (from == BK_VIM_NOWHERE) continue;
+        tags_keep(&stack, 0);
+        answer = tags_find_from(&stack, &reader, from, wanted, pair);
+        BK_ASSERT(from > 0 || answer != TAGS_UNSURE);
+    }
+    if (answer != TAGS_FOUND) return false;
+    const bool is_read = tags_read(&stack.names, pair[0].start, &pair[0]);
+    BK_ASSERT(is_read);
+    return true;
 }
 
 /// After the letter of a place, or after the line break if it is at the end of its line.
@@ -303,17 +369,16 @@ bool bk_vim_object_tag(bk_vim_object *object) {
     wanted.has_area = wanted.last != low;
     const uint32_t blanks = bk_vim_first_letter(window, last.row);
     if (!wanted.has_area && blanks > last.column) wanted.place += blanks - last.column;
-    tags_tag opens = {0};
-    tags_tag closes = {0};
-    if (!tags_find(window, &wanted, &opens, &closes)) return false;
-    uint32_t start = opens.end;
-    uint32_t end = closes.start;
+    tags_tag pair[2] = {0}; // The one that opens, and the one that closes.
+    if (!tags_find(window, &wanted, pair)) return false;
+    uint32_t start = pair[0].end;
+    uint32_t end = pair[1].start;
     BK_ASSERT(start <= end);
     // What is selected already goes with its tags.
     const bool is_same = start == low && (end == start || end == tags_after(window, last));
     if (object->is_around || (object->is_visual && is_same)) {
-        start = opens.start;
-        end = closes.end;
+        start = pair[0].start;
+        end = pair[1].end;
     }
     object->start = bk_vim_place_of(window, start);
     object->cursor = bk_vim_place_of(window, end);

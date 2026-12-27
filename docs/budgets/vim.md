@@ -111,11 +111,14 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **Patterns.** `patterns.c` translates the magic of Vim to JavaScript, and `blk_pattern` of the core runs it. There is no
   other engine of patterns (ADR 0012).
 
-- **The object of a tag.** `it` and `at` go through the text once, by the pieces of the document, up to the pair that they
-  look for. The tags that are open at the cursor say which one it is, and with fewer than the count it ends there. The room
-  of the key has 12 bytes for each tag that is open at once, in a list that starts with 3 KiB and doubles. A page of 20 MB
-  with 900,000 `<br>` before the cursor takes 12 MiB, and one where each tag closes takes 3 KiB. It was 17 times the size of
-  the text. In 10 MB of tags `cit` in the middle takes 37 ms, the same as before.
+- **The object of a tag.** `it` and `at` read from 128 bytes before the cursor, by the pieces of the document, up to the pair
+  that they look for. The tags that are open at the cursor say which one it is. If one from before may change the answer, they
+  start again from 32 times further back, and the last time from the start of the text, so the answer is always the one of
+  all the text. A tag with a `<` in the value of an attribute has 1 KiB at most, so what is read before those 128 bytes to
+  know that none of them is inside of a value is 1 KiB too. The room of the key has 12 bytes for each tag that is open at
+  once, in a list that starts with 3 KiB and doubles. A page of 20 MB with 900,000 `<br>` before the cursor, all inside of the
+  pair, takes 12 MiB, and one where each tag closes takes 3 KiB. In 20,000 lines of `<p>1<br>t</p>`, `:g/^/norm dit` takes
+  0.5 s. It took more than 40 s when each key read from the start.
 - **What is folded.** The module does not know the folds: it asks the view which lines have no row, for `blk_folds` and for
   `blk_view_lines_hide`. `folds.c` keeps nothing. It believes that lines are folded only if the view knows the row of both
   ends, because `dd` deletes them. A count goes from line to line: `30000j` in a view of 65,000 lines takes 68 to 125 ms,
