@@ -294,7 +294,7 @@ static void line_given_cut(bk_row_order *own, const bk_given *given, bk_row_rang
 }
 
 // The first hint with letters in the text at hand, or after it.
-static uint32_t order_hint_first(const bk_row_order *own) {
+static uint32_t row_hint_first(const bk_row_order *own) {
     const bk_line_rows *rows = &own->projection->line.rows;
     BK_ASSERT(rows->hints != NULL || rows->hints_count == 0);
     BK_ASSERT(own->text_bytes <= own->bytes_max);
@@ -317,7 +317,7 @@ static void line_hints_cut(bk_row_order *own) {
     BK_ASSERT(own->bidi.bytes == own->text_bytes);
     BK_ASSERT(rows->hints != NULL || rows->hints_count == 0);
     const uint32_t text_end = own->text_start + own->text_bytes;
-    for (uint32_t index = order_hint_first(own); index < rows->hints_count; index += 1) {
+    for (uint32_t index = row_hint_first(own); index < rows->hints_count; index += 1) {
         const bk_row_hint *hint = &rows->hints[index];
         if (hint->at + hint->before >= text_end) break;
         if (hint->bytes == 0) continue;
@@ -332,7 +332,7 @@ static void line_hints_box(bk_row_order *own) {
     const bk_line_rows *rows = &projection->line.rows;
     const uint64_t text_end = (uint64_t)own->text_start + own->text_bytes;
     BK_ASSERT(text_end <= UINT32_MAX);
-    for (uint32_t index = order_hint_first(own); index < rows->hints_count; index += 1) {
+    for (uint32_t index = row_hint_first(own); index < rows->hints_count; index += 1) {
         const bk_row_hint *hint = &rows->hints[index];
         const uint32_t first = hint->at + hint->before;
         if (first >= text_end) break;
@@ -573,13 +573,10 @@ bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough
     BK_ASSERT(is_rough != NULL);
     if (own->bytes_max == 0) return false;
     BK_ASSERT(own->projection->line.line == row->line);
-    // Whoever ordered the line before a frame may have done it without its colours, and the frame,
-    // which paints them, knows them since.
-    const bool is_same = own->line == row->line && line_state_is_same(own);
-    own->was_there = is_same && !own->is_text && row_is_there(own, row);
+    own->was_there = !own->is_text && row_is_there(own, row);
     if (own->was_there) return own->is_ordered;
     own->is_text = false;
-    if (!is_same) line_open(own);
+    if (own->line != row->line) line_open(own);
     own->has_row = false;
     own->is_ordered = false;
     if (own->is_whole && own->is_plain) return false;
