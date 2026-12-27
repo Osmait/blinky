@@ -106,7 +106,6 @@ struct growth_row {
     // The answer depends on the order of the cursors, so the command has to go as the app gave them
     // and another order is other work. Only the one of the text is tried.
     bool is_in_turns;
-    const char *letters; // That are typed, or the keys of Vim. `#` is the size.
 };
 
 extern const growth_row growth_rows[];
