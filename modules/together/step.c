@@ -72,13 +72,22 @@ static void step_remove(blk_together *together) {
     if (together->idle > together->inbox.count) together->idle = together->inbox.count;
 }
 
-// Writes what joined, and says whether something changed.
+static uint64_t step_version(const blk_together *together) {
+    BK_ASSERT(together->document != NULL);
+    blk_document_info info = {.size = sizeof(info)};
+    const blk_result result = blk_document_info_get(together->document, &info);
+    BK_ASSERT(result == BLK_OK);
+    return info.version;
+}
+
+// Writes what joined, and says whether something changed: a part may be written before the document
+// refuses the next one, or nothing at all.
 static blk_result step_show(blk_together *together, blk_together_answer *answer) {
     if (bk_show_is_done(together)) return bk_show(together, false, false);
-    const uint64_t before = together->letters.runs.count;
-    BK_ASSERT(before > 0);
-    answer->changed = 1;
+    const uint64_t before = step_version(together);
+    BK_ASSERT(together->letters.runs.count > 0);
     const blk_result result = bk_show(together, false, false);
+    if (step_version(together) != before) answer->changed = 1;
     BK_ASSERT(result == BLK_OK || !bk_show_is_done(together));
     // An editor that is in the middle of something is not a lack of room.
     if (result != BLK_OK && result != BLK_BUSY) {

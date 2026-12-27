@@ -554,12 +554,14 @@ static void test_a_snapshot_without_room_is_told(void) {
         TEST_CHECK(step_with_snapshot(&self, &other, &answer) == BLK_SNAPSHOT_HOLDS_MEMORY);
         TEST_CHECK(answer.full == BLK_TOGETHER_FULL_DOCUMENT && answer.missing_bytes > 0);
         TEST_CHECK(info_of(&other).has_unseen == 1);
+        TEST_CHECK(answer.changed == 0); // Only this text came, and nothing of it is there.
         if (turn == 0) blk_snapshot_release(snapshot);
         if (turn == 1) {
             TEST_CHECK(blk_document_reserve(other.document, answer.missing_bytes) == BLK_OK);
         }
         TEST_CHECK(blk_together_step(other.together, 0, &answer) == BLK_OK);
         TEST_CHECK(answer.full == BLK_TOGETHER_FULL_NONE && answer.missing_bytes == 0);
+        TEST_CHECK(answer.changed == 1);
         TEST_CHECK(info_of(&other).has_unseen == 0);
         TEST_CHECK(blk_text_end(blk_document_text(other.document)).byte ==
                    blk_text_end(blk_document_text(self.document)).byte);

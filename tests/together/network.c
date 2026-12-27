@@ -89,7 +89,7 @@ static void copy_open(network *self, copy *one, const char *text, uint32_t flags
                                        .allocator = allocator,
                                        .text = (const uint8_t *)text,
                                        .text_bytes = strlen(text),
-                                       .text_bytes_max = self->is_small ? 256 : 65536},
+                                       .text_bytes_max = self->is_small ? 32 : 65536},
                    &one->document) == BLK_OK);
     const blk_together_options options = {.size = sizeof(options),
         .flags = flags,
@@ -209,10 +209,25 @@ static void copy_receive(network *self, copy *one, const uint8_t *bytes, uint32_
     copy_check(self, one);
 }
 
-static void copy_step(network *self, copy *one, uint32_t work) {
-    blk_together_answer answer = {.size = sizeof(answer)};
-    const blk_result result = blk_together_step(one->together, work, &answer);
+static uint64_t copy_version(const copy *one) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(one->document, &info) == BLK_OK);
+    return info.version;
+}
+
+// It says that the text changed if it did, also when it stopped.
+static blk_result copy_step_once(const copy *one, uint32_t work, blk_together_answer *answer) {
+    const uint64_t version = copy_version(one);
+    *answer = (blk_together_answer){.size = sizeof(*answer)};
+    const blk_result result = blk_together_step(one->together, work, answer);
     TEST_CHECK(result == BLK_OK || result == BLK_LIMIT_REACHED);
+    TEST_CHECK((copy_version(one) != version) == (answer->changed != 0));
+    return result;
+}
+
+static void copy_step(network *self, copy *one, uint32_t work) {
+    blk_together_answer answer;
+    const blk_result result = copy_step_once(one, work, &answer);
     if (result == BLK_LIMIT_REACHED) copy_reserve(one, answer.full, answer.missing_bytes);
     copy_check(self, one);
 }
@@ -243,9 +258,7 @@ static void copy_step_all(network *self, copy *one) {
     blk_together_answer answer = {.is_more = 1};
     for (uint32_t turn = 0; answer.is_more != 0 || answer.full != 0; turn += 1) {
         TEST_CHECK(turn < 10000);
-        answer = (blk_together_answer){.size = sizeof(answer)};
-        const blk_result result = blk_together_step(one->together, 0, &answer);
-        TEST_CHECK(result == BLK_OK || result == BLK_LIMIT_REACHED);
+        const blk_result result = copy_step_once(one, 0, &answer);
         if (result == BLK_LIMIT_REACHED) copy_reserve(one, answer.full, answer.missing_bytes);
     }
     copy_check(self, one);
