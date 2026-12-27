@@ -1239,4 +1239,12 @@ if(BLK_SANITIZERS MATCHES "address")
     blinky_sample(memory_free_${structure} use-after-poison
       $<TARGET_FILE:sample_memory_free_place> ${structure})
   endforeach()
+  blinky_program(sample_memory_large_released tests/samples/memory_large_released.c
+    tests/text/app.c tests/test.c)
+  target_include_directories(sample_memory_large_released PRIVATE modules)
+  target_link_libraries(sample_memory_large_released PRIVATE blinky_large)
+  foreach(mistake IN ITEMS released past_text)
+    blinky_sample(memory_large_${mistake} use-after-poison
+      $<TARGET_FILE:sample_memory_large_released> ${mistake})
+  endforeach()
 endif()

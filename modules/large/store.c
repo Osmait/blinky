@@ -13,7 +13,8 @@ bk_large_store bk_large_store_create(bk_arena *arena, uint32_t count) {
     BK_ASSERT(count > 0);
     BK_ASSERT(count < BK_LARGE_BLOCK_NONE);
     return (bk_large_store){
-        .bytes = bk_arena_take(arena, (uint64_t)count * BK_LARGE_BLOCK_BYTES, 1),
+        // AddressSanitizer knows the memory by 8 bytes.
+        .bytes = bk_arena_take(arena, (uint64_t)count * BK_LARGE_BLOCK_BYTES, 8),
         .next = bk_arena_take(arena, (uint64_t)count * sizeof(uint32_t), alignof(uint32_t)),
         .count = count,
     };
@@ -25,6 +26,7 @@ void bk_large_store_clear(bk_large_store *store) {
     store->next[store->count - 1U] = BK_LARGE_BLOCK_NONE;
     store->free = 0;
     store->free_count = store->count;
+    bk_memory_forbid(store->bytes, (uint64_t)store->count * BK_LARGE_BLOCK_BYTES);
     BK_ASSERT(store->free < store->count);
 }
 
@@ -43,9 +45,12 @@ uint32_t bk_large_store_write(
         const uint32_t block = store->free;
         const uint32_t left = bytes - written;
         const uint32_t part = left < BK_LARGE_BLOCK_BYTES ? left : BK_LARGE_BLOCK_BYTES;
+        uint8_t *bytes_of = store_at(store, block);
+        // What is left of the last one has nothing, and nobody may touch it.
+        bk_memory_allow(bytes_of, part);
+        bk_memory_undefined(bytes_of, part);
         uint64_t copied = 0;
-        const blk_result read = blk_text_read(
-            text, start + written, store_at(store, block), part, &copied);
+        const blk_result read = blk_text_read(text, start + written, bytes_of, part, &copied);
         BK_ASSERT(read == BLK_OK);
         BK_ASSERT(copied == part);
         store->free = store->next[block];
@@ -85,6 +90,7 @@ void bk_large_store_free(bk_large_store *store, uint32_t first) {
         store->next[block] = store->free;
         store->free = block;
         store->free_count += 1U;
+        bk_memory_forbid(store_at(store, block), BK_LARGE_BLOCK_BYTES);
         block = next;
     }
 }
