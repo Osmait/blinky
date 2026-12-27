@@ -28,6 +28,10 @@ bool bk_vim_insert_rows_wait(bk_vim_window *window, uint32_t bytes);
 /// room.
 bool bk_vim_insert_rows_end(bk_vim_window *window);
 
+/// Where a text that comes whole starts and ends, for what types it again. Only an engine that
+/// closes pairs records them.
+void bk_vim_insert_paste(bk_vim_window *window, bool starts);
+
 /// Writes a text where the cursor is, or over what is there in Replace mode.
 bool bk_vim_insert_put(bk_vim_window *window, bk_vim_text text);
 

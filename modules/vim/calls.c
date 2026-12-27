@@ -128,6 +128,15 @@ blk_result blk_vim_key(
     return done;
 }
 
+/// A macro types the letters of a text, and they close no pair then either.
+static void calls_record(struct blk_vim *vim, bk_vim_text text) {
+    BK_ASSERT(vim->recording != 0);
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    if (vim->closes_pairs) bk_vim_record_key(&vim->recorded, BK_VIM_KEY_PASTE_START);
+    bk_vim_record_literal(&vim->recorded, text);
+    if (vim->closes_pairs) bk_vim_record_key(&vim->recorded, BK_VIM_KEY_PASTE_END);
+}
+
 /// A text for an insert. It may have to wait for room, so the loop writes it.
 static blk_result calls_write(bk_vim_window *window, bk_vim_text text) {
     struct blk_vim *vim = window->vim;
@@ -159,7 +168,7 @@ blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, ui
     own = bk_vim_text_breaks(&vim->scratch, own, false);
     if (vim->scratch.is_full) return bk_vim_run_end(window);
     if (vim->keys_window == 0 && (inserts || is_line)) {
-        if (vim->recording != 0) bk_vim_record_literal(&vim->recorded, own);
+        if (vim->recording != 0) calls_record(vim, own);
         bk_vim_change_typed(window);
         if (inserts) return calls_write(window, own);
         if (!bk_vim_line_text(window, own)) bk_vim_ring(window);

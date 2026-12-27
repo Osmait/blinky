@@ -343,6 +343,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Vim: `3&` takes three lines, as `:.,.+2s`. The count was of nothing.
 - Vim: the register `.` keeps what was typed before an arrow if nothing is written after it.
 - Vim: `r<CR>` sets the marks `[` and `]`.
+- Vim, with `BLK_VIM_CLOSES_PAIRS`: a text that comes from a register, or from `blk_vim_text`, closes no pair, also when `.`,
+  a count, CTRL-A or a macro writes it again. CTRL-R `"` of a block left one `}` more after it. In the register `.` that a call
+  reads, such a text is between U+0080 `PS` and U+0080 `PE`.
 - Vim: `J`, `gJ` and `:j` leave out the `//` or the `*` of a line when the one before ends in a comment too, as Neovim does
   from the start. The mark is the one of `'commentstring'`, and without one nothing changes.
 - Vim: a command of `blk_vim_command_define` takes only what its flags say. Lines, a `!` or a text that they do not have are

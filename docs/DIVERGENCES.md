@@ -231,7 +231,8 @@ What nobody has recorded, and is not as Vim either:
   document has, and the last letter of an area is always inside.
 - What does not fit in the room that the app gave does nothing, and the call answers `BLK_LIMIT_REACHED`.
 - With `BLK_VIM_CLOSES_PAIRS`, which an app turns on, brackets and quotes close by themselves in Insert mode, as a plugin does
-  in Vim. The register `".` has only what was typed.
+  in Vim. The register `".` has only what was typed. For who reads it with a call, what came from a register or from the app is
+  between U+0080 `PS` and U+0080 `PE`, so that nothing in it closes when it is typed again.
 - `\zs` and `\ze` inside of what is only looked at, as `\(a\zs\)\@<=b` or before a `\&`, cut nothing. Vim does the same,
   but for a `\ze` in a `\@=` that ends the pattern: `a\(b\ze\)\@=` matches `ab` there and `a` here. Its two engines do not
   agree on these, and with the old one `\(\zsa\ze\)\@<=b` never ends in `:s///g`.

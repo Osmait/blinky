@@ -10,6 +10,7 @@
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/matches.h"
+#include "vim/notation.h"
 #include "vim/options.h"
 #include "vim/registers.h"
 #include "vim/scratch.h"
@@ -47,8 +48,9 @@ static bool ex_notes_registers(bk_vim_window *window, bk_vim_text argument) {
     bk_vim_build_add(&build, BK_VIM_TEXT("Type Name Content"));
     for (uint32_t index = 0; index < names.size && build.size < BK_VIM_LINE_BYTES; index += 1) {
         const uint8_t name = names.bytes[index];
-        const bk_vim_register_text text = ex_notes_register(vim, name);
+        bk_vim_register_text text = ex_notes_register(vim, name);
         BK_ASSERT(text.kind <= BK_VIM_BLOCK);
+        if (name == '.') text.text = bk_vim_raw_unmarked(&window->vim->scratch, text.text);
         if (text.text.size == 0 || !ex_notes_lists(argument, name)) continue;
         bk_vim_build_add(&build, BK_VIM_TEXT("\n  "));
         const uint8_t kind = text.kind == BK_VIM_CHARS   ? 'c'

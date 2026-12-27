@@ -50,6 +50,7 @@ void bk_vim_insert_open(
     insert->has_space = false;
     insert->is_first_kept = false;
     insert->is_literal = false;
+    insert->is_pasting = false;
     insert->prefix = 0;
     insert->paste = BK_VIM_PASTE_NONE;
     insert->is_repeating = false;
@@ -146,6 +147,10 @@ static bool insert_repeat_step(bk_vim_window *window, bk_vim_frame *frame) {
     const uint32_t key = frame->keys[frame->line_at];
     frame->line_at += 1;
     if (!bk_vim_run_spend(window)) return false;
+    if (bk_vim_key_is_paste(key)) {
+        bk_vim_insert_paste(window, key == BK_VIM_KEY_PASTE_START);
+        return true;
+    }
     if (insert->is_literal) return bk_vim_insert_literal(window, key);
     if (insert->paste != BK_VIM_PASTE_NONE) return bk_vim_insert_register(window, key);
     return bk_vim_insert_act(window, key, &is_known);
@@ -745,6 +750,11 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
     BK_ASSERT(window->change_depth > 0);
+    if (bk_vim_key_is_paste(key)) { // Also after a CTRL-V that the text ends with.
+        bk_vim_insert_paste(window, key == BK_VIM_KEY_PASTE_START);
+        return true;
+    }
+    if (is_typed) insert->is_pasting = false; // A paste that failed has no end.
     bk_vim_message_pass(window);
     if (!insert_drop_left(window, 0)) return false;
     if (insert->is_literal) return bk_vim_insert_literal(window, key);
@@ -793,8 +803,10 @@ bool bk_vim_insert_text(bk_vim_window *window, bk_vim_text text) {
     const bool had_changed = window->insert.has_changed;
     const uint32_t place = window->cursor;
     insert_start_again(window);
+    bk_vim_insert_paste(window, true);
     if (window->vim->is_repeat_recording) bk_vim_record_text(&window->vim->repeat_next, text);
     bk_vim_insert_raw_text(window, text);
+    bk_vim_insert_paste(window, false);
     window->insert.has_changed = true;
     if (bk_vim_text_count(text, ' ') > 0) window->insert.has_space = true;
     if (!bk_vim_insert_put(window, text)) return false;

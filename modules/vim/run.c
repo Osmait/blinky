@@ -243,6 +243,7 @@ static bool run_dispatch(bk_vim_window *window, bk_vim_typed typed) {
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
         return bk_vim_insert_key(window, typed.key, typed.is_typed);
     }
+    if (bk_vim_key_is_paste(typed.key)) return true; // Of a macro, where no insert is open now.
     if (window->mode == BK_VIM_COMMAND_LINE) {
         return bk_vim_line_key(window, typed.key, typed.is_typed);
     }

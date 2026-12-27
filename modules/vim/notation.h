@@ -28,8 +28,11 @@ void bk_vim_notation_write(const struct blk_vim *vim, bk_vim_build *build, uint3
 void bk_vim_raw_write(bk_vim_build *build, uint32_t key);
 void bk_vim_raw_read(bk_vim_text text, bk_vim_keys *keys);
 
-/// What the keys of a register wrote after each CTRL-V, without it.
-bk_vim_text bk_vim_raw_letters(bk_vim_scratch *scratch, bk_vim_text text);
+/// The keys of `".` without the two that are around a paste, which are of nobody but the engine.
+bk_vim_text bk_vim_raw_unmarked(bk_vim_scratch *scratch, bk_vim_text text);
+
+/// The same, and without the CTRL-V before what it wrote.
+bk_vim_text bk_vim_raw_letters(bk_vim_scratch *scratch, bk_vim_text raw);
 
 /// The place of a name in the actions of the engine, which is written there if it is new. It is
 /// BK_VIM_NOWHERE if there is no room.

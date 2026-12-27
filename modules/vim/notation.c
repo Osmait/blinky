@@ -103,6 +103,8 @@ static const notation_code notation_codes[] = {
     {BK_VIM_KEY_F1 + 9, {'F', 'A'}},
     {BK_VIM_KEY_F1 + 10, {'F', 'B'}},
     {BK_VIM_KEY_F1 + 11, {'F', 'C'}},
+    {BK_VIM_KEY_PASTE_START, {'P', 'S'}},
+    {BK_VIM_KEY_PASTE_END, {'P', 'E'}},
     {SPECIAL, {'X', 'X'}}, // The letter U+0080 itself.
 };
 #define CODES (sizeof(notation_codes) / sizeof(notation_codes[0]))
@@ -453,7 +455,28 @@ static uint32_t notation_of_special(bk_vim_text text, uint32_t at) {
     return BK_VIM_NOWHERE;
 }
 
-bk_vim_text bk_vim_raw_letters(bk_vim_scratch *scratch, bk_vim_text text) {
+bk_vim_text bk_vim_raw_unmarked(bk_vim_scratch *scratch, bk_vim_text text) {
+    uint32_t at = bk_vim_text_find(text, 0, SPECIAL);
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    if (at == text.size) return text;
+    bk_vim_build build = bk_vim_build_open(scratch);
+    uint32_t first = 0;
+    // `at` is the second byte of U+0080, and the last one of some other letters.
+    while (at < text.size) {
+        const uint32_t start = at > 0 ? at - 1U : 0U;
+        if (bk_vim_key_is_paste(notation_of_special(text, start))) {
+            bk_vim_build_add(&build, bk_vim_text_part(text, first, start));
+            first = start + SPECIAL_BYTES + 2U;
+        }
+        at = bk_vim_text_find(text, at + 1U, SPECIAL);
+    }
+    BK_ASSERT(first <= text.size);
+    bk_vim_build_add(&build, bk_vim_text_part(text, first, text.size));
+    return bk_vim_build_text(&build);
+}
+
+bk_vim_text bk_vim_raw_letters(bk_vim_scratch *scratch, bk_vim_text raw) {
+    const bk_vim_text text = bk_vim_raw_unmarked(scratch, raw);
     BK_ASSERT(text.bytes != NULL || text.size == 0);
     if (bk_vim_text_count(text, 0x16U) == 0) return bk_vim_text_keep(scratch, text);
     uint8_t *bytes = bk_vim_scratch_take(scratch, text.size);

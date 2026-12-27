@@ -17,13 +17,18 @@
 
 #define TEXT_MAX 4096U
 
-static void pairs_open(vim_world *self, const blk_grammar *grammar, const char *text) {
-    const vim_world_size size = {.grammar = grammar, .flags = BLK_VIM_CLOSES_PAIRS};
+static void pairs_open_as(
+    vim_world *self, const blk_grammar *grammar, const char *text, uint32_t flags) {
+    const vim_world_size size = {.grammar = grammar, .flags = flags};
     vim_world_open(self, vim_piece(text), 0, size);
     const blk_editor_settings settings = {
         .size = sizeof(settings), .tab_size = 4, .indent_size = 4};
     TEST_CHECK(blk_editor_settings_set(self->editor, &settings) == BLK_OK);
     TEST_CHECK(vim_world_command(self, "set ts=4 sw=4 et") == BLK_OK);
+}
+
+static void pairs_open(vim_world *self, const blk_grammar *grammar, const char *text) {
+    pairs_open_as(self, grammar, text, BLK_VIM_CLOSES_PAIRS);
 }
 
 /// The text after some keys, with a `|` where the cursor is.
@@ -101,6 +106,87 @@ static void other_commands_do_the_same(void) {
     // What does not come key by key is written as it is.
     gives("", ":let @a=\"(\"<CR>", "|");
     gives("(", "yli<C-r>\"", "(|(");
+}
+
+static void a_text_that_comes_whole_closes_nothing(void) {
+    static const char block[] = "if (a) {\n    b;\n}";
+    static const char three[] = "if (a) {\n    b;\n}\nif (a) {\n        b;\n}\n|";
+    gives(block, "V2jyGo<C-r>\"<Esc>", three);
+    gives("a\nb", ":let @a='f(x'<CR>A<C-r>a<Esc>j.", "af(x\nbf(|x");
+    gives("", ":let @a='f(x'<CR>2i<C-r>a, <Esc>", "f(x, f(x,| ");
+    gives("", ":let @\"='f(x'<CR>i<C-r>\"<Esc>", "f(|x");
+    // What is typed around it still closes, also when it is typed again.
+    gives("\n", ":let @a='f(x'<CR>i<C-r>a(<Esc>j.", "f(x()\nf(x|()");
+    gives("\n", ":let @\"='(}'<CR>i{<C-r>\"<Esc>j.", "{(}}\n{(|}}");
+}
+
+/// Nor does who reads `".` see where a paste starts and ends.
+static void a_paste_is_only_its_letters(void) {
+    gives("", ":let @a='f(x'<CR>i<C-r>a<Esc>:s/$/<C-r>./<CR>", "|f(xf(x");
+    vim_world world;
+    pairs_open(&world, blk_grammar_cpp(), "");
+    TEST_CHECK(vim_world_keys(&world, ":let @a='f(x'<CR>i\xC3\x80<C-r>a<Esc>:reg .<CR>") == BLK_OK);
+    const blk_piece said = vim_world_state(&world).message;
+    static const char expected[] = "Type Name Content\n  c  \".   \xC3\x80"
+                                   "f(x";
+    TEST_CHECK(said.text_bytes == strlen(expected));
+    TEST_CHECK(memcmp(said.text, expected, strlen(expected)) == 0);
+    vim_world_close(&world);
+}
+
+/// The model of a paste: the same keys in an engine that closes nothing.
+static void model_paste(uint32_t seed) {
+    static const char *const pieces[] = {
+        "(", ")", "[", "]", "{", "}", "\"", "'", "\n", "\t", "  ", "a", ";", "f(x", "{\n", "\n}"};
+    static const char *const texts[] = {"", "()", "{}\n[]", "a {}", "  (\n  )\n", "\"\" ''"};
+    static const char *const keys[] = {"i<C-r>\"<Esc>", "i<C-r>a<Esc>", "a<C-r><C-r>\"<Esc>.",
+        "a<C-r>\"<Esc>j.", "a<C-r>a<Esc>j.", "2a<C-r>\"<Esc>", "3a<C-r>a, <Esc>",
+        "o<C-r>\"<Esc>u<C-r>.", "2o<C-r>a<Esc>", "a<C-r>\"<Esc>a<C-a><Esc>",
+        "a<C-r>a<Esc>a<C-r>.<Esc>", "qqa<C-r>\"<Esc>q@q", "qqa<C-r>a<Esc>jq2@q",
+        "a<C-r><C-o>\"<Esc>.", "a<C-r><C-p>a<Esc>.", "S<C-r>\"<C-r>a<Esc>.", "R<C-r>\"<Esc>.",
+        "aZ<Esc>", "aZ<Esc>j.", "2aZ<Esc>", "qqaZ<Esc>q@q", "aZ<Esc>a<C-a><Esc>"};
+    char pasted[64] = "";
+    uint32_t state = seed;
+    for (uint32_t index = 0; index < 1U + (seed % 6U); index += 1) {
+        state = (state * 1103515245U) + 12345U;
+        const char *piece = pieces[(state >> 16U) % (sizeof(pieces) / sizeof(pieces[0]))];
+        (void)strncat(pasted, piece, sizeof(pasted) - strlen(pasted) - 1U);
+    }
+    const char *typed = keys[seed % (sizeof(keys) / sizeof(keys[0]))];
+    state = (state * 1103515245U) + 12345U;
+    const char *text = texts[(state >> 16U) % (sizeof(texts) / sizeof(texts[0]))];
+    char now[2][TEXT_MAX];
+    uint64_t cursors[2];
+    for (uint32_t closes = 0; closes < 2; closes += 1) {
+        vim_world world;
+        pairs_open_as(&world, blk_grammar_cpp(), text, closes * BLK_VIM_CLOSES_PAIRS);
+        TEST_CHECK(blk_vim_register_set(world.vim, '"', vim_piece(pasted), 0) == BLK_OK);
+        TEST_CHECK(blk_vim_register_set(world.vim, 'a', vim_piece(pasted), 0) == BLK_OK);
+        // `Z` is where the app pastes.
+        const char *mark = strchr(typed, 'Z');
+        char before[64] = "";
+        if (mark != NULL) (void)memcpy(before, typed, (size_t)(mark - typed));
+        if (mark != NULL) {
+            TEST_CHECK(vim_world_keys(&world, before) == BLK_OK);
+            world.time += 1;
+            TEST_CHECK(
+                blk_vim_text(world.vim, world.window, vim_piece(pasted), world.time) == BLK_OK);
+        }
+        TEST_CHECK(vim_world_keys(&world, mark != NULL ? mark + 1 : typed) == BLK_OK);
+        (void)vim_world_text(&world, now[closes], TEXT_MAX);
+        cursors[closes] = vim_world_state(&world).cursor;
+        vim_world_close(&world);
+    }
+    const bool is_same = strcmp(now[0], now[1]) == 0 && cursors[0] == cursors[1];
+    if (!is_same) {
+        (void)printf("seed %u, `%s` with [%s] in [%s]:\n[%s]\n[%s]\n", seed, typed, pasted, text,
+            now[0], now[1]);
+    }
+    TEST_CHECK(is_same);
+}
+
+static void any_paste_is_as_without_pairs(void) {
+    for (uint32_t seed = 1; seed <= 500; seed += 1) model_paste(seed);
 }
 
 static void some_modes_close_nothing(void) {
@@ -190,6 +276,9 @@ int main(void) {
         TEST_CASE(backspace_deletes_both),
         TEST_CASE(enter_opens_a_block),
         TEST_CASE(other_commands_do_the_same),
+        TEST_CASE(a_text_that_comes_whole_closes_nothing),
+        TEST_CASE(a_paste_is_only_its_letters),
+        TEST_CASE(any_paste_is_as_without_pairs),
         TEST_CASE(some_modes_close_nothing),
         TEST_CASE(the_settings_of_the_editor_say_which),
         TEST_CASE(any_letters_are_as_without_vim),

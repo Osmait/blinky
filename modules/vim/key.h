@@ -40,6 +40,10 @@ enum {
     // After the keys of a macro that CTRL-O did, to go on with the insert. Nobody types them.
     BK_VIM_KEY_INSERT_AGAIN,
     BK_VIM_KEY_REPLACE_AGAIN,
+    // Around what an insert got from a register or from the app, where pairs close by themselves:
+    // between them nothing does, also when `.`, a count or a macro types it again.
+    BK_VIM_KEY_PASTE_START,
+    BK_VIM_KEY_PASTE_END,
     BK_VIM_KEY_PLUG = 0x120000, // `<Plug>(name)`: this one and the place of its name.
     BK_VIM_KEY_LAST = 0x1FFFFF,
 };
@@ -51,6 +55,10 @@ static inline uint32_t bk_vim_key_code(uint32_t key) {
 /// Whether it writes a letter as it is.
 static inline bool bk_vim_key_is_letter(uint32_t key) {
     return key < BK_VIM_KEY_FIRST;
+}
+
+static inline bool bk_vim_key_is_paste(uint32_t key) {
+    return key == BK_VIM_KEY_PASTE_START || key == BK_VIM_KEY_PASTE_END;
 }
 
 static inline bool bk_vim_key_is_plug(uint32_t key) {

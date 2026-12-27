@@ -313,6 +313,7 @@ typedef struct bk_vim_insert {
     bool one_command_at_end;
     bool one_command_repeats; // What was typed before it is for `.`, if the command is no change.
     bool is_literal;
+    bool is_pasting;    // What comes is of a register or of the app, and closes no pair.
     bk_vim_paste paste; // What CTRL-R waits for.
     bool is_repeating;
     bool has_moved;   // A cursor key, and nothing typed since.

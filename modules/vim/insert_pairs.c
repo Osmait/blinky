@@ -19,7 +19,7 @@ static bool pairs_are_on(const bk_vim_window *window) {
     BK_ASSERT(window->vim != NULL);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return window->vim->closes_pairs && window->mode == BK_VIM_INSERT &&
-           window->insert.block_count == 0;
+           window->insert.block_count == 0 && !window->insert.is_pasting;
 }
 
 bool bk_vim_pair_type(bk_vim_window *window, bk_vim_text letter, bool *is_done) {

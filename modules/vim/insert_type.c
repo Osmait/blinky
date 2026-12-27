@@ -79,6 +79,19 @@ void bk_vim_insert_raw_text(bk_vim_window *window, bk_vim_text text) {
     BK_ASSERT(first <= text.size);
 }
 
+void bk_vim_insert_paste(bk_vim_window *window, bool starts) {
+    const uint32_t key = starts ? BK_VIM_KEY_PASTE_START : BK_VIM_KEY_PASTE_END;
+    BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
+    BK_ASSERT(bk_vim_key_is_paste(key));
+    if (!window->vim->closes_pairs) return;
+    window->insert.is_pasting = starts;
+    if (window->insert.is_repeating) return;
+    bk_vim_repeat_key(window->vim, key);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_raw_write(&build, key);
+    insert_type_raw(window, bk_vim_build_text(&build));
+}
+
 /// One letter over another one, which Backspace gives back.
 static bool insert_type_over(bk_vim_window *window, bk_vim_text letter) {
     const bk_vim_insert *insert = &window->insert;
@@ -302,6 +315,7 @@ bool bk_vim_insert_literal(bk_vim_window *window, uint32_t typed) {
 static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
     BK_ASSERT(text.bytes != NULL || text.size == 0);
     uint32_t at = 0;
+    bk_vim_insert_paste(window, true);
     // Vim takes the letters after the first one all at once, and sees no space in them.
     if (text.size > 0 && text.bytes[0] == ' ') window->insert.has_space = true;
     while (at < text.size) {
@@ -320,7 +334,22 @@ static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
         bk_vim_insert_record_letter(window, letter);
         if (!insert_type_letter(window, letter)) return false;
     }
+    bk_vim_insert_paste(window, false);
     return true;
+}
+
+/// The text of a register as keys, which close no pair.
+static bool insert_type_keys(bk_vim_window *window, bk_vim_text text) {
+    struct blk_vim *vim = window->vim;
+    const uint32_t around[] = {BK_VIM_KEY_PASTE_START, BK_VIM_KEY_PASTE_END};
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    BK_ASSERT(window->insert.paste == BK_VIM_PASTE_NONE);
+    bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
+    bk_vim_raw_read(text, &keys);
+    // The last ones go first, as each one goes before the ones that wait.
+    if (vim->closes_pairs && !bk_vim_stuff(vim, &around[1], 1, false)) return false;
+    if (!bk_vim_stuff(vim, keys.all, keys.count, false)) return false;
+    return !vim->closes_pairs || bk_vim_stuff(vim, &around[0], 1, false);
 }
 
 /// CTRL-R with CTRL-O or CTRL-P: what `gP` does, and in a block, the same letters in each row.
@@ -382,8 +411,9 @@ bool bk_vim_insert_register(bk_vim_window *window, uint32_t key) {
     if (is_named || (paste != BK_VIM_PASTE_NAME && key != '.')) {
         return insert_type_text(window, source.text);
     }
+    if (key != '.') return insert_type_keys(window, source.text);
+    // It has what was typed, which closes its pairs again, and says by itself what was pasted.
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
-    const bk_vim_text last = bk_vim_kept_text(&vim->insert_last);
-    bk_vim_raw_read(key == '.' ? last : source.text, &keys);
+    bk_vim_raw_read(bk_vim_kept_text(&vim->insert_last), &keys);
     return bk_vim_stuff(vim, keys.all, keys.count, false);
 }
