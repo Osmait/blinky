@@ -26,6 +26,7 @@ void bk_large_history_clear(bk_large_history *history) {
     history->count = 0;
     history->done = 0;
     history->text_end = 0;
+    history->is_saved = false;
 }
 
 static uint32_t history_slot(const bk_large_history *history, uint32_t index) {
@@ -73,6 +74,7 @@ bool bk_large_history_add(
     history->text_end = at + bytes;
     history->count += 1U;
     history->done = history->count;
+    history->is_saved = false;
     *text = &history->text[at];
     return true;
 }
@@ -115,4 +117,14 @@ bool bk_large_history_fits(
     }
     // A text is all in a row, so the end of the ring may stay empty: half of it is always enough.
     return all_records <= history->records_max && all_text < history->text_max / 2U;
+}
+
+bool bk_large_history_takes(
+    const bk_large_history *history, uint32_t records, uint64_t text_bytes, bool *goes_on) {
+    BK_ASSERT(goes_on != NULL);
+    BK_ASSERT(history->done <= history->count);
+    if (bk_large_history_fits(history, records, text_bytes, *goes_on)) return true;
+    if (!*goes_on || !history->is_saved) return false;
+    *goes_on = false;
+    return bk_large_history_fits(history, records, text_bytes, false);
 }

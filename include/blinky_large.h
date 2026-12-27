@@ -197,7 +197,8 @@ typedef struct blk_large_erased {
 // Pages that go away whole are not read, so 10 GB take some milliseconds, and nothing of them stays
 // in memory. Undo brings them back until the file is saved. BLK_LARGE_NOT_UTF8, before anything is
 // done, if one of the ends is in the middle of such a page. After BLK_LIMIT_REACHED, what was done
-// stays and may be undone.
+// stays and may be undone, and after saving the app may go on with the same struct. If undo was
+// what had no room, the rest is another step.
 blk_result blk_large_erase(blk_large *large, blk_large_erased *erased);
 
 // Saving ------------------------------------------------------------------------------------------
@@ -290,8 +291,10 @@ typedef struct blk_large_replaced {
 // goes to what is replaced, so an app keeps the byte of its screen and shows it at the end.
 //
 // It may stop before: BLK_LIMIT_REACHED if there is no room for more edited text, or for its undo.
-// What is done stays, `replaced` says how much, and after saving the app may go on. If the file is
-// edited in the middle, `next` is of no use.
+// What is done stays, `replaced` says how much, and after saving the app may go on with the same
+// struct. If undo was what had no room, what comes then is another step of it. When `next` is the
+// same after that, one match with its new text is more than half of `undo_bytes_max`, and no step
+// can have it. If the file is edited in the middle, `next` is of no use.
 blk_result blk_large_replace(blk_large_find *find, const blk_large_find_options *options,
     const uint8_t *text, uint64_t text_bytes, blk_large_replaced *replaced);
 

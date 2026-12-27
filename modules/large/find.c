@@ -6,6 +6,7 @@
 #include "blinky_large.h"
 #include "large/count.h"
 #include "large/follow.h"
+#include "large/history.h"
 #include "large/pages.h"
 #include "large/parts.h"
 #include "large/places.h"
@@ -243,6 +244,9 @@ blk_result bk_large_find_before(
 // What one command replaces.
 typedef struct find_batch {
     uint32_t count;
+    uint32_t reached; // The page where the last one ends.
+    uint32_t parts;   // The most that they are for undo: one in each page that a match has.
+    uint64_t bytes;   // And their text, the old one and the new one.
     uint32_t changed; // Of `count`, up to the last one that is not the new text already.
     uint32_t last;    // The page where that one ends.
     uint32_t skipped;
@@ -286,6 +290,21 @@ static bool find_is_same(const blk_large_find *find, const blk_match *found, blk
     return true;
 }
 
+// Whether one match more fits in a step of undo that has nothing else. A batch that does not could
+// not go on after saving either.
+static bool find_fits(const blk_large_find *find, const blk_match *found, uint32_t last,
+    uint64_t new_bytes, find_batch *batch) {
+    const bk_large_history *history = &find->large->history;
+    BK_ASSERT(last >= batch->reached);
+    const uint32_t parts = batch->parts + (last - batch->reached) + 1U;
+    const uint64_t bytes = batch->bytes + (found->end - found->start) + new_bytes;
+    if (batch->count > 0 && !bk_large_history_fits(history, parts, bytes, false)) return false;
+    batch->reached = last;
+    batch->parts = parts;
+    batch->bytes = bytes;
+    return true;
+}
+
 static blk_result find_collect(blk_large_find *find, const bk_large_wanted *wanted,
     const find_page *page, blk_piece text, find_batch *batch) {
     const uint32_t bytes_max = find->large->limits.page_bytes;
@@ -293,7 +312,8 @@ static blk_result find_collect(blk_large_find *find, const bk_large_wanted *want
     const blk_match range = {.start = page->at, .end = page->reach};
     const blk_result result = find_open(find, wanted, &range, &search);
     if (result != BLK_OK) return result;
-    *batch = (find_batch){.end = page->at, .last = page->placed.index};
+    *batch = (find_batch){
+        .end = page->at, .last = page->placed.index, .reached = page->placed.index};
     while (batch->count < BK_LARGE_MATCHES_MAX) {
         if (batch->count > 0 && (batch->count + 1U) * text.text_bytes > bytes_max) return BLK_OK;
         blk_match found = {.start = 0};
@@ -306,6 +326,7 @@ static blk_result find_collect(blk_large_find *find, const bk_large_wanted *want
             find, (uint32_t)found.start, (uint32_t)found.end, &last);
         // The ones that are skipped go together, and not with the others.
         if (can_edit ? batch->skipped > 0 : batch->count > 0) return BLK_OK;
+        if (can_edit && !find_fits(find, &found, last, text.text_bytes, batch)) return BLK_OK;
         batch->end = (uint32_t)found.end;
         if (!can_edit) {
             batch->skipped += 1U;

@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A
   language server that asks for more than 50 settings at once gets an answer for each one.
 - A row with letters from right to left that a command measured before its colours were known is painted once, and not twice.
+- **Large files**: `blk_large_replace` and `blk_large_erase` go on after saving also when undo had no more room, in another
+  step of it. They stopped at the same place for ever, and with a small `undo_bytes_max` nothing could be replaced.
 - **Large files**: a long deletion after replacing everything up to the limit of undo stopped the program.
 - **Large files**: undo gives back lines that end as they did. In a file with `\r\n` they came back with `\n` if its first
   page had been left without lines, and in a page with `\n` that had been emptied they came back with `\r\n`.

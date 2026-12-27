@@ -62,6 +62,20 @@ static void erase_done(bk_large_erased *erased, uint64_t start, uint64_t end) {
 
 // Text --------------------------------------------------------------------------------------------
 
+// Where a part starts, so that it fits in a step of undo that has nothing else. A longer one could
+// not go on after saving either.
+static uint32_t erase_cut(const blk_large *large, uint32_t start, uint32_t end) {
+    const uint32_t most = (large->limits.undo_text_max / 2U) - 1U;
+    BK_ASSERT(start < end);
+    if (end - start <= most) return start;
+    const blk_text *text = blk_document_text(large->document);
+    uint32_t cut = end - most;
+    blk_place letter = {.byte = 0};
+    while (blk_text_place(text, cut, &letter) != BLK_OK) cut += 1U;
+    BK_ASSERT(cut < end);
+    return cut;
+}
+
 static blk_result erase_text(blk_large *large, const erase_page *page, bk_large_erased *erased) {
     if (page->is_invalid) return BLK_LARGE_NOT_UTF8;
     blk_result result = bk_large_window_show(large, page->index);
@@ -86,6 +100,8 @@ static blk_result erase_text(blk_large *large, const erase_page *page, bk_large_
         erase_done(erased, page->start, start);
         return BLK_OK;
     }
+    const uint32_t first = placed.start + from;
+    from = erase_cut(large, first, placed.start + to) - placed.start;
     const blk_piece nothing = {.text = NULL};
     result = bk_large_window_edit(large, placed.start + from, placed.start + to, nothing);
     if (result != BLK_OK) return result;
@@ -93,7 +109,14 @@ static blk_result erase_text(blk_large *large, const erase_page *page, bk_large_
         large, BK_LARGE_FOLLOW_KEEPS_UNDO | (erased->has_changed ? BK_LARGE_FOLLOW_CONTINUES : 0U));
     if (result != BLK_OK) return result;
     erased->has_changed = true;
-    erase_done(erased, page->start, bk_large_place_end_byte(large, placed.start + from));
+    const uint64_t end = bk_large_place_end_byte(large, placed.start + from);
+    if (placed.start + from == first) {
+        erase_done(erased, page->start, end);
+        return BLK_OK;
+    }
+    // There is more in this page, and its lines may be as long as others now, that it is edited.
+    if (erased->start > page->start) erased->start = bk_large_place_end_byte(large, first);
+    erase_done(erased, end, end);
     return BLK_OK;
 }
 
@@ -141,7 +164,8 @@ static void erase_run_widen(const blk_large *large, uint64_t start, erase_run *r
 
 static blk_result erase_pages(blk_large *large, const erase_run *run, bk_large_erased *erased) {
     bk_large_history *history = &large->history;
-    if (!bk_large_history_fits(history, 1, 0, erased->has_changed)) return BLK_LIMIT_REACHED;
+    bool goes_on = erased->has_changed;
+    if (!bk_large_history_takes(history, 1, 0, &goes_on)) return BLK_LIMIT_REACHED;
     // How it starts says whether the page before it has to keep its last line break.
     blk_result result = erase_know(large, run->first);
     if (result != BLK_OK) return result;
@@ -151,7 +175,7 @@ static blk_result erase_pages(blk_large *large, const erase_run *run, bk_large_e
     const bk_large_record record = {
         .number = bk_large_page_number(bk_large_pages_at(&large->pages, run->first)),
         .at = bk_large_page_number(bk_large_pages_at(&large->pages, run->last)),
-        .flags = BK_LARGE_RECORD_GONE | (erased->has_changed ? 0U : BK_LARGE_RECORD_STARTS),
+        .flags = BK_LARGE_RECORD_GONE | (goes_on ? 0U : BK_LARGE_RECORD_STARTS),
     };
     uint8_t *text = NULL;
     bk_large_history_cut(history);
@@ -159,7 +183,7 @@ static blk_result erase_pages(blk_large *large, const erase_run *run, bk_large_e
         // One step may have all the records, and then this is another one: a step that goes on was
         // looked at before.
         if (bk_large_undo_drop(large)) continue;
-        BK_ASSERT(!erased->has_changed);
+        BK_ASSERT(!goes_on);
         bk_large_undo_clear(large);
     }
     erased->has_changed = true;

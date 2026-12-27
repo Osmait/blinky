@@ -203,6 +203,72 @@ static void a_full_step_is_not_joined(void) {
     world_close(&self);
 }
 
+// A step that is full takes no more, but after saving the same struct goes on in another one. With
+// few records, and with little text: neither one takes all that a page has.
+static void after_saving_a_full_step_another_one_starts(void) {
+    const world kinds[] = {{.records = 3}, {.undo_text = 20}};
+    for (uint32_t kind = 0; kind < 2; kind += 1) {
+        self = kinds[kind];
+        for (uint32_t line = 0; line < 20; line += 1) add("x1x2x3x4x5x6x7\n");
+        const uint32_t bytes = self.file_bytes;
+        world_open(&self, 64, 256);
+        blk_large_find *find = NULL;
+        TEST_CHECK(blk_large_find_create(self.large, &find) == BLK_OK);
+        const blk_large_find_options options = {
+            .size = sizeof(options), .pattern = (const uint8_t *)"x", .pattern_bytes = 1};
+        blk_large_replaced replaced = {.size = sizeof(replaced)};
+        blk_result result = BLK_LIMIT_REACHED;
+        while (result != BLK_NOTHING_TO_DO) {
+            const uint64_t count = replaced.count;
+            result = BLK_OK;
+            while (result == BLK_OK) {
+                result = blk_large_replace(find, &options, (const uint8_t *)"yz", 2, &replaced);
+            }
+            TEST_CHECK(replaced.count > count);
+            save();
+        }
+        TEST_CHECK(replaced.count == 140 && copy() == bytes + 140U);
+        TEST_CHECK(memchr(copied, 'x', bytes) == NULL);
+        TEST_CHECK(blk_large_find_destroy(find) == BLK_OK);
+        world_close(&self);
+    }
+}
+
+static void after_saving_deleting_goes_on(void) {
+    const world kinds[] = {{.records = 1}, {.undo_text = 20}};
+    for (uint32_t kind = 0; kind < 2; kind += 1) {
+        self = kinds[kind];
+        add(FIRST MANY);
+        const uint32_t bytes = self.file_bytes;
+        world_open(&self, 64, 256);
+        blk_large_erased erased = {.size = sizeof(erased), .start = 5, .end = bytes - 3U};
+        blk_result result = BLK_LIMIT_REACHED;
+        while (result != BLK_NOTHING_TO_DO) {
+            const uint64_t end = erased.end;
+            result = BLK_OK;
+            while (result == BLK_OK) result = blk_large_erase(self.large, &erased);
+            TEST_CHECK(erased.end < end);
+            save();
+        }
+        copy_is("012345\r\n"); // The last three bytes have a digit.
+        world_close(&self);
+    }
+    // The page has lines of two kinds, and once it is edited all of them are of one, so what is
+    // before the start of the deletion takes more bytes than before.
+    self = (world){.undo_text = 20};
+    add("a\nb\nc\r\nd\r\ne\r\n0123456789012345678901234567890123456789end");
+    world_open(&self, 64, 256);
+    blk_large_erased erased = {.size = sizeof(erased), .start = 13, .end = self.file_bytes - 3U};
+    blk_result result = BLK_LIMIT_REACHED;
+    while (result == BLK_LIMIT_REACHED) {
+        result = blk_large_erase(self.large, &erased);
+        if (result == BLK_OK) result = BLK_LIMIT_REACHED;
+        save();
+    }
+    copy_is("a\r\nb\r\nc\r\nd\r\ne\r\nend");
+    world_close(&self);
+}
+
 // How the lines end -------------------------------------------------------------------------------
 
 // The first page has no line break for a while, and the file is still one with `\r\n`.
@@ -399,6 +465,8 @@ int main(void) {
         TEST_CASE(what_ends_a_letter_goes_with_it),
         TEST_CASE(a_step_takes_the_place_of_a_full_one),
         TEST_CASE(a_full_step_is_not_joined),
+        TEST_CASE(after_saving_a_full_step_another_one_starts),
+        TEST_CASE(after_saving_deleting_goes_on),
         TEST_CASE(a_file_without_breaks_for_a_while_keeps_them),
         TEST_CASE(an_empty_page_gets_its_own_lines_back),
         TEST_CASE(a_text_in_an_empty_file_has_its_lines),

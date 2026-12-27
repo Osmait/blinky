@@ -35,6 +35,7 @@ typedef struct bk_large_history {
     uint32_t count;
     uint32_t done; // Of `count`, the ones that undo may take out. The others are for redo.
     uint32_t text_end;
+    bool is_saved; // The file was saved after the last record.
 } bk_large_history;
 
 bk_large_history bk_large_history_create(bk_arena *arena, uint32_t records_max, uint32_t text_max);
@@ -58,3 +59,9 @@ bool bk_large_history_drop(bk_large_history *history);
 /// one has.
 bool bk_large_history_fits(
     const bk_large_history *history, uint32_t records, uint64_t text_bytes, bool goes_on);
+
+/// The same for what goes on, or not, with the last step. If the file was saved and there is no
+/// more room in that step, another one starts, and `*goes_on` says it: whoever deletes or replaces
+/// in all of the file saves to go on.
+bool bk_large_history_takes(
+    const bk_large_history *history, uint32_t records, uint64_t text_bytes, bool *goes_on);

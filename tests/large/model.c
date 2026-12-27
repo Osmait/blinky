@@ -95,11 +95,11 @@ static bool lines_are(const uint8_t *bytes, uint32_t count, model_lines lines) {
 }
 
 // What the first page has says how the lines of the file end, so with `\r\n` it has one there.
-static model_lines lines_of(const world *world, uint32_t page_bytes) {
-    if (lines_are(world->file, world->file_bytes, LINES_BREAK)) return LINES_BREAK;
-    const uint32_t count = world->file_bytes < page_bytes ? world->file_bytes : page_bytes;
-    const bool has_one = memchr(world->file, '\n', count) != NULL;
-    const bool are_pairs = lines_are(world->file, world->file_bytes, LINES_PAIR);
+static model_lines lines_of(const world *own, uint32_t page_bytes) {
+    if (lines_are(own->file, own->file_bytes, LINES_BREAK)) return LINES_BREAK;
+    const uint32_t count = own->file_bytes < page_bytes ? own->file_bytes : page_bytes;
+    const bool has_one = memchr(own->file, '\n', count) != NULL;
+    const bool are_pairs = lines_are(own->file, own->file_bytes, LINES_PAIR);
     return has_one && are_pairs ? LINES_PAIR : LINES_ANY;
 }
 
@@ -690,6 +690,20 @@ static void rounds_check(model *self, uint32_t *rounds) {
     TEST_CHECK(*rounds < 20000);
 }
 
+// What deletes or replaces in all of the file stopped, as something is full. Saving makes room for
+// it to go on with the same struct, and that may be another step of undo.
+static bool goes_on_after_saving(model *self, uint64_t edits_before) {
+    if (next_byte(self) % 4U == 0) return false;
+    // Without a change there is no text of before.
+    if (world_info(&self->world).edits == edits_before) self->steps_count -= 1;
+    model_save(self);
+    self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
+    if (self->saved_bytes + 3U > WORLD_FILE_MAX) return false;
+    act_save(self);
+    step_push(self);
+    return true;
+}
+
 static uint32_t text_at_byte(const model *self, uint64_t byte) {
     static uint8_t before[WORLD_TEXT_MAX];
     return world_text(self->saved, (uint32_t)byte, before);
@@ -739,56 +753,108 @@ static void act_find(model *self) {
 
 // Which places of the text are in a page that cannot be edited is not known here, so with something
 // that is not UTF-8 only what was not skipped is compared.
-static void act_replace_all(model *self) {
-    static uint8_t text[WORLD_TEXT_MAX];
-    static const char *const others[] = {"", "x", "Word", "\n", "two\nlines", "\xC3\xB1"};
-    const wanted now = wanted_next(self);
-    const char *other = others[next_byte(self) % 6U];
+typedef struct replacing {
+    uint8_t text[WORLD_TEXT_MAX];
+    uint32_t bytes;
+    uint64_t count;
+} replacing;
+
+// The text with all of them replaced, by the slow way.
+static void replace_slowly(
+    const model *self, const wanted *now, const char *other, replacing *slow) {
     const uint32_t other_bytes = (uint32_t)strlen(other);
-    if (self->text_bytes > TEXT_GROWS_MAX / 4U) return;
-    blk_large_replaced replaced = {.size = sizeof(replaced)};
-    step_push(self);
-    const uint32_t waits_every = self->world.waits_every;
-    blk_result result = BLK_OK;
-    uint32_t rounds = 0;
-    while (result == BLK_OK || result == BLK_LARGE_WAITS) {
-        result = blk_large_replace(
-            self->find, &now.options, (const uint8_t *)other, other_bytes, &replaced);
-        rounds_check(self, &rounds);
-    }
-    self->world.waits_every = waits_every;
-    TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_LIMIT_REACHED);
-    self->is_shown = self->is_shown || replaced.has_changed != 0;
-    uint32_t bytes = 0;
+    slow->bytes = 0;
+    slow->count = 0;
     uint32_t at = 0;
-    uint64_t count = 0;
     while (at < self->text_bytes) {
-        const uint32_t size = is_letter(self, at)
-                                  ? match_at(self, at, now.pattern, now.ignores_case, now.is_word)
-                                  : 0U;
+        const uint32_t size = is_letter(self, at) ? match_at(self, at, now->pattern,
+                                                        now->ignores_case, now->is_word)
+                                                  : 0U;
         if (size == 0) {
-            text[bytes] = self->text[at];
-            bytes += 1;
+            slow->text[slow->bytes] = self->text[at];
+            slow->bytes += 1;
             at += 1;
             continue;
         }
-        bytes_add(text, &bytes, (const uint8_t *)other, other_bytes);
+        bytes_add(slow->text, &slow->bytes, (const uint8_t *)other, other_bytes);
         at += size;
-        count += 1;
+        slow->count += 1;
     }
+}
+
+// Until nothing is left, or until something is full and nobody saves.
+static blk_result replace_all(
+    model *self, const wanted *now, const char *other, blk_large_replaced *replaced) {
+    const uint32_t other_bytes = (uint32_t)strlen(other);
+    uint32_t rounds = 0;
+    while (true) {
+        const uint64_t edits = world_info(&self->world).edits;
+        const uint64_t next = replaced->next;
+        blk_result result = BLK_OK;
+        while (result == BLK_OK || result == BLK_LARGE_WAITS) {
+            result = blk_large_replace(
+                self->find, &now->options, (const uint8_t *)other, other_bytes, replaced);
+            rounds_check(self, &rounds);
+        }
+        // Everything was saved just before, so there is room for one more at least, if one fits in
+        // a step: it is a record for each page that it has, and its text takes half of the room.
+        const bk_large_limits *limits = &self->world.large->limits;
+        const uint32_t one = (uint32_t)now->options.pattern_bytes + other_bytes + 8U;
+        const bool fits = limits->records_max > 2 && one < limits->undo_text_max / 2U;
+        const bool is_saved = edits == self->edits_saved;
+        TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_LIMIT_REACHED);
+        TEST_CHECK(!is_saved || !fits || replaced->next > next || result == BLK_NOTHING_TO_DO);
+        if (result == BLK_NOTHING_TO_DO || !goes_on_after_saving(self, edits)) {
+            if (world_info(&self->world).edits == edits) self->steps_count -= 1;
+            return result;
+        }
+    }
+}
+
+static void act_replace_all(model *self) {
+    static replacing slow;
+    static const char *const others[] = {"", "x", "Word", "\n", "two\nlines", "\xC3\xB1"};
+    const wanted now = wanted_next(self);
+    const char *other = others[next_byte(self) % 6U];
+    if (self->text_bytes > TEXT_GROWS_MAX / 4U) return;
+    blk_large_replaced replaced = {.size = sizeof(replaced)};
+    step_push(self);
+    replace_slowly(self, &now, other, &slow);
+    const uint32_t waits_every = self->world.waits_every;
+    const blk_result result = replace_all(self, &now, other, &replaced);
+    self->world.waits_every = waits_every;
+    self->is_shown = self->is_shown || replaced.has_changed != 0;
     model_save(self);
     if (result == BLK_NOTHING_TO_DO) {
         TEST_CHECK(replaced.next == self->saved_bytes);
         // A word that is next to one that was replaced may be another word now.
-        if (!now.is_word) TEST_CHECK(replaced.count + replaced.skipped == count);
+        if (!now.is_word) TEST_CHECK(replaced.count + replaced.skipped == slow.count);
         if (!now.is_word && replaced.skipped == 0) {
-            memcpy(self->text, text, bytes);
-            self->text_bytes = bytes;
+            memcpy(self->text, slow.text, slow.bytes);
+            self->text_bytes = slow.bytes;
             model_saved_check(self);
         }
     }
     self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
-    if (replaced.has_changed == 0) self->steps_count -= 1;
+}
+
+static blk_result erase_all(model *self, blk_large_erased *erased) {
+    uint32_t rounds = 0;
+    while (true) {
+        const uint64_t edits = world_info(&self->world).edits;
+        const uint64_t end = erased->end;
+        blk_result result = BLK_OK;
+        while (result == BLK_OK || result == BLK_LARGE_WAITS) {
+            result = blk_large_erase(self->world.large, erased);
+            rounds_check(self, &rounds);
+        }
+        const bool is_saved = edits == self->edits_saved;
+        TEST_CHECK(!is_saved || result != BLK_LIMIT_REACHED || erased->end < end);
+        if (result != BLK_LIMIT_REACHED || !goes_on_after_saving(self, edits)) {
+            if (world_info(&self->world).edits == edits) self->steps_count -= 1;
+            return result;
+        }
+    }
 }
 
 // Deletes from a byte to another one, which may be in the middle of a letter.
@@ -804,15 +870,13 @@ static void erase_range(model *self, uint32_t start, uint32_t end) {
     const uint32_t to = text_at_byte(self, end);
     const uint32_t waits_every = self->world.waits_every;
     blk_large_erased erased = {.size = sizeof(erased), .start = start, .end = end};
+    static uint8_t after[WORLD_TEXT_MAX];
+    uint32_t after_bytes = 0;
+    bytes_add(after, &after_bytes, self->text, from);
+    bytes_add(after, &after_bytes, &self->text[to], self->text_bytes - to);
     step_push(self);
-    blk_result result = BLK_OK;
-    uint32_t rounds = 0;
-    while (result == BLK_OK || result == BLK_LARGE_WAITS) {
-        result = blk_large_erase(self->world.large, &erased);
-        rounds_check(self, &rounds);
-    }
+    const blk_result result = erase_all(self, &erased);
     self->world.waits_every = waits_every;
-    if (erased.has_changed == 0) self->steps_count -= 1;
     self->is_shown = self->is_shown || erased.has_changed != 0;
     if (result != BLK_NOTHING_TO_DO) {
         TEST_CHECK(result == BLK_LIMIT_REACHED || result == BLK_LARGE_NOT_UTF8);
@@ -822,8 +886,8 @@ static void erase_range(model *self, uint32_t start, uint32_t end) {
         self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
         return;
     }
-    memmove(&self->text[from], &self->text[to], self->text_bytes - to);
-    self->text_bytes -= to - from;
+    memcpy(self->text, after, after_bytes);
+    self->text_bytes = after_bytes;
     model_saved_check(self);
     TEST_CHECK(erased.start == erased.end);
     TEST_CHECK(text_at_byte(self, erased.start) == from);

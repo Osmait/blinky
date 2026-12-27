@@ -236,7 +236,7 @@ the best ones.
 
 - After undoing 958 steps, and after doing them again, all the bytes were the same as before.
 - 131,072 edits is all that undo takes in one step with the usual limits. Replacing more stops with
-  `BLK_LIMIT_REACHED`, and goes on after saving.
+  `BLK_LIMIT_REACHED`, and goes on after saving, in another step.
 - An edit that is undone still takes room: its page is of the file again only after saving.
 
 ## How it is checked

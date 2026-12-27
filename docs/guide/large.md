@@ -145,7 +145,8 @@ It always goes to **another** file, because the old one is still read:
 ## Finding
 
 What an editor finds is only in the window. `blk_large_find` goes over the file, some pages in each call, and
-`blk_large_replace` replaces all of the matches as one step of undo. They look for a text and not for a pattern.
+`blk_large_replace` replaces all of the matches as one step of undo, or as several if it had to be saved to go on. They look
+for a text and not for a pattern.
 
 ```c
 static void app_find(app *self, const char *text, uint64_t from) {

@@ -115,6 +115,7 @@ void bk_large_saved(blk_large *large) {
     }
     large->file_bytes = where;
     large->file_age += 1U;
+    large->history.is_saved = true;
     BK_ASSERT(large->store.free_count == large->store.count);
 }
 

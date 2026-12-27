@@ -180,7 +180,8 @@ static bool follow_has_room(const blk_large *large) {
     return more == 0 || more + (span.last - span.first) + 1U <= large->shown_max;
 }
 
-static blk_result follow_check(blk_large *large, uint32_t first, uint32_t flags) {
+// Says too if what goes on has to start another step.
+static blk_result follow_check(blk_large *large, uint32_t first, uint32_t *flags) {
     if (large->shown_count == 0) return BLK_INVALID;
     for (uint32_t slot = 0; slot < large->shown_count; slot += 1) {
         large->plan[slot] = (bk_large_plan){.text_bytes = large->shown[slot].text_bytes};
@@ -199,10 +200,13 @@ static blk_result follow_check(blk_large *large, uint32_t first, uint32_t flags)
         parts += 1;
     }
     if (!follow_has_room(large)) return BLK_LIMIT_REACHED;
-    if ((flags & BK_LARGE_FOLLOW_KEEPS_UNDO) == 0) return BLK_OK;
-    const bool goes_on = (flags & BK_LARGE_FOLLOW_CONTINUES) != 0;
-    const bool fits = bk_large_history_fits(&large->history, parts, text_bytes, goes_on);
-    return fits ? BLK_OK : BLK_LIMIT_REACHED;
+    if ((*flags & BK_LARGE_FOLLOW_KEEPS_UNDO) == 0) return BLK_OK;
+    bool goes_on = (*flags & BK_LARGE_FOLLOW_CONTINUES) != 0;
+    if (!bk_large_history_takes(&large->history, parts, text_bytes, &goes_on)) {
+        return BLK_LIMIT_REACHED;
+    }
+    if (!goes_on) *flags &= ~BK_LARGE_FOLLOW_CONTINUES;
+    return BLK_OK;
 }
 
 // The undo ----------------------------------------------------------------------------------------
@@ -451,7 +455,7 @@ static blk_result follow_refuse(blk_large *large, blk_result refused) {
 
 static blk_result follow_apply(blk_large *large, uint32_t first, uint32_t flags) {
     BK_ASSERT(large->refused == BLK_OK);
-    const blk_result result = follow_check(large, first, flags);
+    const blk_result result = follow_check(large, first, &flags);
     if (result != BLK_OK) return follow_refuse(large, result);
     if ((flags & BK_LARGE_FOLLOW_IS_UNDO) == 0) follow_write(large, first, flags);
     const follow_span span = follow_span_of(large);
