@@ -40,6 +40,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   document, which an app gets as `BLK_VIM_EVENT_OPTION`.
 - **Vim**: `:set` of `'tabstop'`, `'number'`, `'wrap'` and the others that move the letters of the screen makes `j` and `k`
   measure their column again.
+- **Vim**: an undo that joins a line with the one before it, and then takes out letters of both, ended the program if a mark
+  was in one of them.
 - **Vim**: `:put` and `:iput`, with a line, `!` and a register, as in Neovim 0.13. With `"+` or `"*` the app gets a request for
   the clipboard, and what comes after waits: the rest of the line, the other lines of a `:g` and the keys.
 - **Vim**: a mark keeps its column when letters come or go before it in its line, as in Vim, also after an undo: the ones

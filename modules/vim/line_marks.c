@@ -235,8 +235,12 @@ static void line_marks_line_goes(bk_vim_mark_line *line, const blk_change *chang
         return;
     }
     if (!is_inside && (int64_t)change->start.byte == line->end) return; // The lines after it.
-    line->is_known = is_inside;
-    line->end += is_inside ? bytes : 0;
+    // One that was joined with the line before is not a line, and its start may go with a change.
+    line->is_known = is_inside && (int64_t)change->start.byte >= line->start;
+    if (!line->is_known) return;
+    if (line->end < end) line->end = end; // The next one was joined with it, and is in it now.
+    line->end += bytes;
+    BK_ASSERT(line->start <= line->end);
 }
 
 /// Some changes, one after another, and what all of them do to a line that is after them.

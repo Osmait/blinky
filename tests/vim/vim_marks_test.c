@@ -80,6 +80,10 @@ static const marks_row marks_rows[] = {
     {"onew<Esc>mau'ax", "1\nb2\nc3\nd4\ne5\nf6", true},
     {"Onew<Esc>mau'ax", "1\nb2\nc3\nd4\ne5\nf6", true},
     {"onew<Esc>mau<C-r>'ax", "a1\new\nb2\nc3\nd4\ne5\nf6", false},
+    // The step joins the line with another one before it takes out the letters of both.
+    {":normal! Oab cd<C-v><Esc>0f r<C-v><CR><CR>jmau'ax", "1\nb2\nc3\nd4\ne5\nf6", false},
+    {":normal! Oab cd<C-v><Esc>0f r<C-v><CR><CR>mau", "a1\nb2\nc3\nd4\ne5\nf6", false},
+    {"j:normal! Oab cd<C-v><Esc>0f r<C-v><CR><CR>jjmau'ax", "a1\nb2\n3\nd4\ne5\nf6", false},
     // Who sets it again keeps it there.
     {"jmaddjmau'ax", "a1\nb2\nc3\n4\ne5\nf6", false},
 };
