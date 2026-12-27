@@ -60,6 +60,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   typed next took its place. An app that copied those lines of the guide has to change them.
 - **The examples of the terminal, the window and the web** say when they open a file whose lines end in more than one way.
   Saving leaves only one, so lines that nobody touched changed without a word. The guide says how an app knows it.
+- **The example of the window**: a line that was copied or cut without a selection goes above the line of the cursor in any
+  file, and each cursor gets its part. In another file it was pasted in the middle of a line, and cut it in two.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A
   language server that asks for more than 50 settings at once gets an answer for each one.
 - A row with letters from right to left that a command measured before its colours were known is painted once, and not twice.

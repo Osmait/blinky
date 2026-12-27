@@ -110,6 +110,8 @@ pub const Files = struct {
     kept: ?[]const u8 = null,
     /// The keys of Vim, for all the files. Null for the usual ones.
     vim: ?Vim = null,
+    /// What was copied last with the usual keys, in any of the files.
+    copied: model_zig.Copied = .{},
     /// What a person sets for Vim, a line for each `:`.
     vim_settings: []const u8 = "",
     /// The last word that changed is suggested in its other places.
@@ -131,6 +133,7 @@ pub const Files = struct {
         if (files.vim) |*vim| vim.stop();
         files.work.deinit();
         files.listing.deinit();
+        files.copied.deinit();
         for (files.servers) |server| if (server) |some| some.stop();
         for (files.ends) |end| if (end) |some| some.close();
         files.languages.deinit();
@@ -198,6 +201,7 @@ pub const Files = struct {
         errdefer one.model.close();
         one.model.languages = try files.languages.of_file(path, text);
         one.model.number = files.opened;
+        one.model.copied = &files.copied;
         files.opened += 1;
         try one.model.open(path, text);
         if (files.has_guesses) try one.model.guess.create(&one.model);

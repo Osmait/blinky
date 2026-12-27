@@ -175,6 +175,20 @@ fn needs_tabs(path: []const u8) bool {
     return std.mem.eql(u8, extension, ".mk") or std.mem.eql(u8, extension, ".go");
 }
 
+/// What was copied last, and the part of each cursor, which are pieces of the text. The clipboard of
+/// the system has only the text, so a paste of the same one takes the parts from here.
+pub const Copied = struct {
+    text: std.ArrayList(u8) = .empty,
+    pieces: [cursors_max]c.blk_piece = undefined,
+    pieces_count: u32 = 0,
+    is_line: bool = false,
+
+    pub fn deinit(copied: *Copied) void {
+        copied.text.deinit(std.heap.c_allocator);
+        copied.* = undefined;
+    }
+};
+
 pub const Model = struct {
     /// Other than the one of any other file that was open.
     number: u32 = 0,
@@ -215,12 +229,9 @@ pub const Model = struct {
     /// How wide a letter of the font is, in pixels. Zero until it is measured.
     letter: f32 = 0,
     selections: [cursors_max]c.blk_selection = undefined,
-    /// What was copied last, and the part of each cursor. The clipboard of the system has only the
-    /// text, so a paste of the same one takes the parts from here.
-    copied: std.ArrayList(u8) = .empty,
-    pieces: [cursors_max]c.blk_piece = undefined,
-    pieces_count: u32 = 0,
-    copied_is_line: bool = false,
+    /// Of all the files, so what is copied in one is pasted in another as in its own. Only who opens
+    /// a file without `Files` has none, and then nothing is copied.
+    copied: ?*Copied = null,
     /// The letters of the rows that were painted last, by their stamps.
     letters: [letters_kept + sticky_kept]Letters = @splat(.{}),
     /// The room of `guides_of`.
@@ -471,7 +482,6 @@ pub const Model = struct {
         if (model.editor) |editor| c.blk_editor_destroy(editor);
         if (model.document) |document| std.debug.assert(c.blk_document_destroy(document) == c.BLK_OK);
         if (model.owns_languages) c.blk_languages_destroy(model.languages);
-        model.copied.deinit(std.heap.c_allocator);
         for (&model.letters) |*one| {
             one.room.deinit(std.heap.c_allocator);
             one.runs.deinit(std.heap.c_allocator);
@@ -573,23 +583,24 @@ pub const Model = struct {
             size += part.end - part.start + part.is_line + @intFromBool(index > 0);
         }
         if (size > copied_bytes_max) return null;
-        model.copied.ensureTotalCapacity(std.heap.c_allocator, size) catch return null;
-        model.copied.clearRetainingCapacity();
+        const copied = model.copied orelse return null;
+        copied.text.ensureTotalCapacity(std.heap.c_allocator, size) catch return null;
+        copied.text.clearRetainingCapacity();
         for (parts[0..count], 0..) |part, index| {
-            if (index > 0) model.copied.appendAssumeCapacity('\n');
-            const start = model.copied.items.len;
-            model.copy_range(part.start, part.end);
-            if (part.is_line == 1) model.copied.appendAssumeCapacity('\n');
-            const piece = model.copied.items[start..];
-            model.pieces[index] = .{ .text = piece.ptr, .text_bytes = piece.len };
+            if (index > 0) copied.text.appendAssumeCapacity('\n');
+            const start = copied.text.items.len;
+            model.copy_range(copied, part.start, part.end);
+            if (part.is_line == 1) copied.text.appendAssumeCapacity('\n');
+            const piece = copied.text.items[start..];
+            copied.pieces[index] = .{ .text = piece.ptr, .text_bytes = piece.len };
         }
-        std.debug.assert(model.copied.items.len == size);
-        model.pieces_count = @intCast(count);
-        model.copied_is_line = count == 1 and parts[0].is_line == 1;
-        return model.copied.items;
+        std.debug.assert(copied.text.items.len == size);
+        copied.pieces_count = @intCast(count);
+        copied.is_line = count == 1 and parts[0].is_line == 1;
+        return copied.text.items;
     }
 
-    fn copy_range(model: *Model, start: u64, end: u64) void {
+    fn copy_range(model: *const Model, copied: *Copied, start: u64, end: u64) void {
         const text = c.blk_document_text(model.document);
         var at = start;
         while (at < end) {
@@ -597,19 +608,19 @@ pub const Model = struct {
             var size: u64 = 0;
             std.debug.assert(c.blk_text_chunk(text, at, &bytes, &size) == c.BLK_OK);
             const taken = @min(size, end - at);
-            model.copied.appendSliceAssumeCapacity(bytes[0..taken]);
+            copied.text.appendSliceAssumeCapacity(bytes[0..taken]);
             at += taken;
         }
     }
 
-    /// Pastes a text of the clipboard. If it is the one that was copied here, each cursor gets its
-    /// part, and a line that was copied without a selection goes above.
+    /// Pastes a text of the clipboard. If it is the one that was copied in some file, each cursor
+    /// gets its part, and a line that was copied without a selection goes above.
     pub fn paste(model: *Model, text: []const u8) bool {
         var how: How = .{ .text = text };
-        if (std.mem.eql(u8, text, model.copied.items)) {
-            if (model.copied_is_line) how.flags = c.BLK_HOW_WHOLE_LINE_TEXT;
-            if (model.pieces_count > 1) how.texts = model.pieces[0..model.pieces_count];
-        }
+        if (model.copied) |copied| if (std.mem.eql(u8, text, copied.text.items)) {
+            if (copied.is_line) how.flags = c.BLK_HOW_WHOLE_LINE_TEXT;
+            if (copied.pieces_count > 1) how.texts = copied.pieces[0..copied.pieces_count];
+        };
         return model.run(c.BLK_DO_PASTE, how);
     }
 

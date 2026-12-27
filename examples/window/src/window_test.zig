@@ -1123,6 +1123,59 @@ test "a file whose lines end in two ways says what saving leaves" {
     try std.testing.expectEqual(null, stage.files.current().mixed_content);
 }
 
+test "a line that is copied in a file goes above the line of another one" {
+    for ([_]bool{ false, true }) |is_cut| {
+        var own: Project = undefined;
+        try own.open(&.{ .{ "one.txt", "whole line\nsecond\n" }, .{ "two.txt", "one two\nthree\nfour\n" } });
+        defer own.close();
+        const stage = &own.stage;
+        try own.show("two.txt");
+        for (0..3) |_| try stage.press("right");
+        try stage.press("ctrl+tab");
+        if (is_cut) try stage.press("ctrl+x") else try stage.press("ctrl+c");
+        try expect_text(&stage.files.current().model, if (is_cut) "second\n" else "whole line\nsecond\n");
+        if (is_cut) {
+            try stage.press("ctrl+tab");
+        } else {
+            // What was copied is there without its file.
+            try stage.press("ctrl+w");
+            try std.testing.expectEqual(1, stage.files.list.items.len);
+        }
+        try stage.press("ctrl+v");
+        try expect_text(stage.model, "whole line\none two\nthree\nfour\n");
+        try std.testing.expectEqual("whole line\none".len, stage.model.selected()[0].cursor);
+    }
+}
+
+test "each cursor of another file gets its part, also if it has several lines" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "a\nb\n-\na\nb" }, .{ "two.txt", "x\nx" } });
+    defer own.close();
+    const stage = &own.stage;
+    try stage.press("shift+down");
+    try stage.press("shift+end");
+    try stage.press("ctrl+d");
+    try std.testing.expectEqual(2, stage.model.selected().len);
+    try stage.press("ctrl+c");
+    try own.show("two.txt");
+    try stage.press("shift+right");
+    try stage.press("ctrl+d");
+    try std.testing.expectEqual(2, stage.model.selected().len);
+    try stage.press("ctrl+v");
+    try expect_text(stage.model, "a\nb\na\nb");
+    // The text of another program is not a line, whatever was copied before.
+    try own.show("one.txt");
+    try stage.press("escape");
+    try stage.press("ctrl+c");
+    try own.show("two.txt");
+    try stage.press("escape");
+    try stage.press("ctrl+end");
+    stage.is_clipboard_slow = true;
+    try stage.press("ctrl+v");
+    try stage.give_clipboard("z\n");
+    try expect_text(stage.model, "a\nb\na\nbz\n");
+}
+
 test "another file is shown where its cursor is" {
     const text = try repeated("some words that go on for a while\n", 900, "");
     defer std.testing.allocator.free(text);
