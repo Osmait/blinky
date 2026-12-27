@@ -15,7 +15,8 @@ function(blinky_foreign_library name)
 endfunction()
 
 blinky_foreign_library(blinky_tree_sitter "${runtime}/src/lib.c")
-target_include_directories(blinky_tree_sitter SYSTEM PRIVATE "${runtime}/src" PUBLIC "${runtime}/include")
+# Its header is only for the module, because an app may have its own tree-sitter, of another version.
+target_include_directories(blinky_tree_sitter SYSTEM PRIVATE "${runtime}/src" "${runtime}/include")
 
 set(treesitter_sources
   modules/treesitter/block.c
@@ -29,11 +30,12 @@ set(treesitter_sources
 add_library(blinky_treesitter STATIC ${treesitter_sources})
 add_library(blinky::blinky_treesitter ALIAS blinky_treesitter)
 target_include_directories(blinky_treesitter PRIVATE src modules)
+target_include_directories(blinky_treesitter SYSTEM PRIVATE "${runtime}/include")
 # What it calls of tree-sitter has the prefix too.
 target_compile_options(blinky_treesitter PRIVATE -include "${module}/names.h"
   "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
-target_link_libraries(blinky_treesitter PUBLIC blinky blinky_tree_sitter
-  PRIVATE $<BUILD_INTERFACE:blinky_warnings>)
+target_link_libraries(blinky_treesitter PUBLIC blinky
+  PRIVATE $<LINK_ONLY:blinky_tree_sitter> $<BUILD_INTERFACE:blinky_warnings>)
 # tree-sitter calls the module back for its memory and its letters.
 target_link_libraries(blinky_tree_sitter INTERFACE $<LINK_ONLY:blinky_treesitter>)
 
@@ -69,6 +71,7 @@ if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITI
   function(blinky_treesitter_test name)
     blinky_test(${name} ${ARGN})
     target_include_directories(${name} PRIVATE modules)
+    target_include_directories(${name} SYSTEM PRIVATE "${runtime}/include")
     target_compile_options(${name} PRIVATE -include "${module}/names.h")
     target_compile_definitions(${name} PRIVATE "TEST_QUERIES_FOLDER=\"${module}/queries\"")
     target_link_libraries(${name} PRIVATE blinky_treesitter blinky_ts_c blinky_ts_json)
@@ -82,6 +85,14 @@ if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITI
   target_link_libraries(ts_module_test PRIVATE blinky_ts_cpp blinky_ts_go blinky_ts_javascript
     blinky_ts_python blinky_ts_rust blinky_ts_tsx blinky_ts_typescript blinky_ts_zig)
   blinky_test_split(ts_module_test 4)
+
+  # An app whose own tree-sitter is a folder of the system, named after the one of Blinky.
+  add_library(own_tree_sitter INTERFACE IMPORTED)
+  target_include_directories(own_tree_sitter INTERFACE
+    "${PROJECT_SOURCE_DIR}/tests/outside/treesitter/own")
+  add_executable(ts_outside_test tests/outside/treesitter/main.c)
+  target_link_libraries(ts_outside_test PRIVATE blinky_ts_json own_tree_sitter)
+  add_test(NAME ts_outside_test COMMAND ts_outside_test)
 
   blinky_program(treesitter_bench bench/treesitter.c bench/report.c tests/text/app.c tests/test.c)
   target_include_directories(treesitter_bench PRIVATE modules)
