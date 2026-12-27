@@ -77,8 +77,8 @@ typedef struct bk_indents {
     uint32_t line_bytes_max;
     bk_pattern_room room;
     uint16_t *fresh; // What goes in some pages.
-    // Known lines that a command changed inside, and that are read when it ends: a command over
-    // every line reads them in one walk.
+    // Known lines that a command changed, and that are read when it ends: a command over every
+    // line, or with many edits in one, reads them in one walk.
     uint32_t touched;
     uint32_t touched_lines;
 } bk_indents;

@@ -671,6 +671,12 @@ static void run_refused(growth_world *world, const growth_row *row) {
     TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_INVALID);
 }
 
+/// A letter in each line and the cursors before it, so that Backspace leaves one line of them.
+static void prepare_starts(growth_world *world, const growth_row *row) {
+    prepare_letter(world, row);
+    prepare_command(world, BLK_DO_LINE_START);
+}
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -827,6 +833,12 @@ const growth_row growth_rows[] = {
         .command = BLK_DO_CASE, .way = BLK_CASE_SNAKE),
     RUN("capitals for many between blanks", SPACES, WORDS, AS_MUCH, HARDLY, refused,
         .command = BLK_DO_CASE, .way = BLK_CASE_UPPER),
+    DO("break with many after a letter", LONG, WORDS, AS_MUCH, AS_MUCH, TYPE,
+        .prepare = prepare_letter, TYPED = "\n"),
+    DO("paste two lines with many after a letter", LONG, WORDS, AS_MUCH, AS_MUCH, PASTE,
+        .prepare = prepare_letter, TYPED = "p\nq"),
+    DO("join many lines into one", BLANK, LINES, AS_MUCH, AS_MUCH, DELETE_LEFT,
+        .prepare = prepare_starts),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),

@@ -108,6 +108,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   of the line and its tokens. With 8,000 it took 2.3 s, and now it takes 78 ms.
 - **Faster**: Add Next Match and the changes of case with thousands of cursors in one word, or between the same blanks. With
   8,000 they took up to 11 s, and now 16 ms. Two cursors in one word are `BLK_INVALID` however many there are.
+- **Faster**: Enter, a paste of several lines and Backspace at the start of many lines, with thousands of cursors, and their
+  undo. The line that was cut or joined was read for each cursor. In one line of 72 KB with 8,000, Enter took 0.31 s, and now
+  it takes 76 ms.
 - **Breaks the API**: `paint`, `flags` and `lane` of `blk_decoration` have 32
   bits, as the eight of `flags` were all used. Build again; code that writes them stays as it is.
 - **Breaks the API**: `settings` of `blk_editor_options`, `blk_view_options` and `blk_completion_options` is a pointer to them,

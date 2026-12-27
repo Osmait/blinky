@@ -192,6 +192,35 @@ static void model_lines(indents_model *self, indents_source *from) {
     TEST_CHECK(result == BK_OK || result == BK_LIMIT_REACHED);
 }
 
+// A command with many edits next to each other, as the cursors of one line that write lines, or the
+// ones of many lines that join them. What waits for the end moves with each one.
+static void model_near(indents_model *self, indents_source *from) {
+    static const char *const texts[] = {"", "\n", "\n", "x", "\n  ", " ", "\n\n\t", "\n#region\n"};
+    const bk_reader reader = bk_document_reader(self->document);
+    const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    test_random random = {.state = 1U + take_wide(from, 65536U)};
+    blk_edit edits[MODEL_LINE_EDITS_MAX];
+    const uint32_t wanted = 1U + take(from, MODEL_LINE_EDITS_MAX);
+    const uint32_t apart = 1U + take(from, 40);
+    uint32_t start = take_wide(from, size + 1U);
+    uint32_t count = 0;
+    while (count < wanted && start <= size) {
+        while (!bk_reader_is_place(&reader, start)) start += 1;
+        uint32_t end = start + test_random_next(&random) % 3U;
+        while (end < size && !bk_reader_is_place(&reader, end)) end += 1;
+        if (end > size) end = size;
+        const char *text = texts[test_random_next(&random) % 8U];
+        edits[count] = (blk_edit){
+            .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+        count += 1U;
+        start = end + test_random_next(&random) % apart;
+    }
+    const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+    bk_answer answer;
+    const bk_result result = bk_document_edit(self->document, &batch, &answer);
+    TEST_CHECK(result == BK_OK || result == BK_LIMIT_REACHED || result == BK_NOTHING_TO_DO);
+}
+
 static bk_indents_rules rules_take(indents_model *self, indents_source *from) {
     const uint32_t language = take(from, 3);
     self->rules = heads_rules(language, 1U + take(from, 8));
@@ -219,8 +248,10 @@ static void model_step(indents_model *self, indents_source *from) {
         // What is kept does not change without a new version.
         const uint64_t version = self->indents.version;
         const uint32_t known = self->indents.known;
-        if (action < 22) {
+        if (action < 20) {
             model_lines(self, from);
+        } else if (action < 24) {
+            model_near(self, from);
         } else {
             model_edit(self, from);
         }
