@@ -496,13 +496,14 @@ void bk_row_text_tokens(const bk_projection *projection, const bk_view_row *row,
 
 // Hints ------------------------------------------------------------------------------------------
 
-void bk_row_text_hints(
+uint64_t bk_row_text_hints(
     const bk_projection *projection, const bk_view_row *row, uint32_t bytes, bk_row_pieces *to) {
     const bk_line_rows *rows = &projection->line.rows;
     BK_ASSERT(projection->line.line == row->line);
     BK_ASSERT(bytes <= row->bytes);
     const uint32_t row_end = row->joined + bytes;
     const bool has_end = row->is_last && bytes == row->bytes;
+    uint64_t widths = 0;
     for (uint32_t at = hint_first(rows, row->joined); at < rows->hints_count; at += 1) {
         const bk_row_hint *hint = &rows->hints[at];
         const uint32_t start = hint->at + hint->before;
@@ -516,5 +517,11 @@ void bk_row_text_hints(
         mark.range.start = start > row->joined ? start - row->joined : 0;
         mark.range.end = (end < row_end ? end : row_end) - row->joined;
         bk_row_pieces_mark(to, &mark);
+        const uint32_t width = bk_hints_entry(&projection->hints, hint->index)->width;
+        if (width == 0) continue;
+        // FNV-1a, by numbers.
+        if (widths == 0) widths = 14695981039346656037ULL;
+        widths = (widths ^ (((uint64_t)start << 32U) | width)) * 1099511628211ULL;
     }
+    return widths;
 }

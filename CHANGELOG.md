@@ -88,6 +88,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   thousands of such edits without a step, only what is folded or made by hand is in the list until the next one.
 - **Faster**: Enter with thousands of cursors in one line of kilobytes. When the rules of the language would read the same
   line more than 128 times `line_bytes_max`, every new line keeps the indentation of its line.
+- The `stamp` of a row of a frame is another one when its letters move and the row is as wide as before: with other widths of
+  the app, of the settings or of its hints. An app that keeps where they are by that number painted them at the old places.
 - A wrapped line of 8 KB or more with text from right to left is ordered as Unicode says if it fits in `bidi_bytes_max`, as the
   header says. It was always ordered row by row, so numbers at the start of a row could be at the wrong side.
 - **Faster**: a view with `bidi_bytes_max` and text from right to left in a wrapped line that is longer than it. Each row read

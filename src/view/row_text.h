@@ -102,6 +102,7 @@ void bk_row_text_tokens(const bk_projection *projection, const bk_view_row *row,
     const bk_line_tokens *line, uint32_t bytes, bk_row_tokens *to);
 
 /// Adds how the hints of the row look, which is the `value` of each one: their letters, or their
-/// room if they have none.
-void bk_row_text_hints(
+/// room if they have none. It gives a number that is another one if the widths that the app gave to
+/// them are others, or zero if none has one.
+uint64_t bk_row_text_hints(
     const bk_projection *projection, const bk_view_row *row, uint32_t bytes, bk_row_pieces *to);

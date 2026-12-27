@@ -829,6 +829,7 @@ bk_result bk_projection_attach(
     if (result != BK_OK) return result;
     projection->document = document;
     projection->rules = *rules;
+    projection->widths_seen = rules->letter_widths != NULL ? rules->letter_widths->changes : 0;
     const bk_reader reader = bk_document_reader(document);
     bk_spans_open(&projection->spans, bk_line_count(&reader));
     bk_long_lines_clear(&projection->long_lines);
@@ -871,9 +872,25 @@ void bk_projection_over_remove(bk_projection *projection, const void *context) {
     projection->over_count = kept;
 }
 
+// Counts whether the letters have other widths with some rules, which may be the ones of now.
+static void widths_look(bk_projection *projection, const bk_line_rules *rules) {
+    const bk_wrapping_widths *last = &projection->rules.widths;
+    const bk_wrapping_widths *next = &rules->widths;
+    const uint64_t changes = rules->letter_widths != NULL ? rules->letter_widths->changes : 0;
+    BK_ASSERT(next->narrow > 0);
+    bool is_same = last->narrow == next->narrow && last->wide == next->wide;
+    is_same = is_same && last->control == next->control && last->tab_size == next->tab_size;
+    is_same = is_same && projection->rules.letter_widths == rules->letter_widths;
+    if (is_same && projection->widths_seen == changes) return;
+    projection->widths += 1;
+    projection->widths_seen = changes;
+    BK_ASSERT(projection->widths > 0);
+}
+
 void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rules) {
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(rules->widths.narrow > 0);
+    widths_look(projection, rules);
     projection->rules = *rules;
     projection->version += 1;
     projection->measured = 0;
@@ -924,6 +941,7 @@ bk_result bk_projection_widths_set(
             letter->bytes, letter->width, &is_other);
         has_other = has_other || is_other;
     }
+    widths_look(projection, &projection->rules);
     rough_forget(projection);
     projection->version += 1;
     counted_clear(projection);

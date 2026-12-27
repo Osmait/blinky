@@ -109,10 +109,12 @@ typedef struct bk_projection {
     uint32_t rough_lines;
     uint32_t touched; // The lines that changed inside, whose rows are a guess when a command ends.
     uint32_t touched_lines;
-    uint64_t version;  // It goes up when the hints or the rules change, and not with the text.
-    uint64_t hides;    // It goes up when lines are hidden or seen again.
-    uint64_t measures; // It goes up when some lines are measured: the rows after them may move.
-    uint64_t moves;    // It goes up when some rows of a long line that were a guess are counted.
+    uint64_t version;     // It goes up when the hints or the rules change, and not with the text.
+    uint64_t widths;      // It goes up when the letters may be as wide as they were not.
+    uint64_t widths_seen; // The changes of the widths of the app, then.
+    uint64_t hides;       // It goes up when lines are hidden or seen again.
+    uint64_t measures;    // It goes up when some lines are measured: the rows after them may move.
+    uint64_t moves;       // It goes up when some rows of a long line that were a guess are counted.
     bk_projection_line line;
     bk_projection_found found;
     bk_projection_read read;

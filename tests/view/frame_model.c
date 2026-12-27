@@ -39,6 +39,7 @@
 #include "view/row_marks.h"
 #include "view/row_order.h"
 #include "view/row_pieces.h"
+#include "view/row_text.h"
 #include "view/scroll.h"
 #include "view/spans.h"
 #include "view/vertical.h"
@@ -124,6 +125,7 @@ typedef struct model {
     bk_row_order order;
     bk_row_order slow_order; // `row_order_test` has its own model of it.
     bk_row_direction direction;
+    uint64_t places[2][MODEL_ROWS_MAX]; // Of the letters of each row of the two frames.
     model_counts *counts;
 } model;
 
@@ -752,6 +754,9 @@ static void stamps_check(const model *self, const bk_frame *frame) {
             if (before->rows[old].stamp != row->stamp) continue;
             TEST_CHECK(rows_are_same(frame, row, before, &before->rows[old]));
             TEST_CHECK(now[index].order == last[old].order);
+            const uint64_t place = self->places[self->frames.current][index];
+            const uint64_t place_before = self->places[1U - self->frames.current][old];
+            TEST_CHECK(place == 0 || place_before == 0 || place == place_before);
             kept += 1;
         }
     }
@@ -816,6 +821,33 @@ static bool again_check(model *self, const bk_frame *frame, const bk_frame_sourc
     return true;
 }
 
+// Where the letters of each row are, as the app would ask it now. It paints them again only for
+// another stamp.
+static void places_keep(model *self, const bk_frame *frame) {
+    static bk_row_letter letters[MODEL_JOINED_MAX];
+    uint64_t *places = self->places[self->frames.current];
+    const bk_frame_memory *memory = self->frames.memory[self->frames.current];
+    TEST_CHECK(frame->rows_count <= MODEL_ROWS_MAX);
+    for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+        const bk_frame_row *row = &frame->rows[index];
+        places[index] = 0;
+        const bk_view_row view = bk_projection_row(&self->projection, row->row);
+        // It was a guess, and other rows are there now.
+        if (view.line != row->line || view.row_in_line != row->row_in_line) continue;
+        if (view.joined != memory[index].joined || view.bytes < row->bytes) continue;
+        if (view.width_before != row->width_before) continue;
+        const bk_row_letters own = {.projection = &self->projection,
+            .row = &view,
+            .text = &frame->text[row->text],
+            .bytes = row->bytes};
+        bool is_rough = false;
+        const uint32_t count = bk_row_letters_copy(&own, 0, letters, MODEL_JOINED_MAX, &is_rough);
+        TEST_CHECK(!is_rough && count <= MODEL_JOINED_MAX);
+        places[index] = bytes_mix(14695981039346656037ULL, letters, count * sizeof(letters[0])) |
+                        1U;
+    }
+}
+
 // The next frame. The app gives the widths that are missing, and until then it has the last one.
 static const bk_frame *frame_next(model *self, const bk_frame_source *from) {
     const bk_frame *last = &self->frames.frames[self->frames.current];
@@ -829,6 +861,7 @@ static const bk_frame *frame_next(model *self, const bk_frame_source *from) {
         model_counts_add(self->counts, "compared: frames that waited for widths", 1);
     }
     TEST_CHECK(frame->left_out == 0);
+    places_keep(self, frame);
     return frame;
 }
 
@@ -1034,7 +1067,8 @@ static void hint_change(model *self, source *from) {
         .is_after = source_take(from, 2) == 0,
         .text = (const uint8_t *)word,
         .text_bytes = (uint32_t)strlen(word),
-        .width = word[0] == 0 ? 3U * NARROW : 0,
+        .width = word[0] == 0 || source_take(from, 3) == 0 ? (1U + source_take(from, 3)) * NARROW
+                                                           : 0,
     };
     bk_mark *added = &self->hints[self->hints_count];
     TEST_CHECK(bk_projection_hint_add(&self->projection, &options, added) == BK_OK);
@@ -1179,9 +1213,27 @@ static void selections_change(model *self, source *from) {
     self->affinity = (bk_affinity)affinity;
 }
 
+// Some letters are as wide as others were.
+static void widths_change(model *self, source *from) {
+    const bk_widths *widths = self->rules.letter_widths;
+    if (widths == NULL || widths->letters_count == 0) {
+        bk_wrapping_widths *own = &self->rules.widths;
+        own->wide = (1U + source_take(from, 2)) * NARROW;
+        own->control = (1U + source_take(from, 2)) * NARROW;
+        own->tab_size = 2U + source_take(from, 3);
+        bk_projection_rules_set(&self->projection, &self->rules);
+        return;
+    }
+    bk_letter_width letter = widths->letters[source_take(from, widths->letters_count)];
+    letter.width = source_take(from, 3U * NARROW);
+    TEST_CHECK(bk_projection_widths_set(&self->projection, &letter, 1) == BK_OK);
+}
+
 static void options_change(model *self, source *from) {
-    const uint32_t what = source_take(from, 6);
-    if (self->has_order && source_take(from, 3) == 0) {
+    const uint32_t what = source_take(from, 7);
+    if (what == 6) {
+        widths_change(self, from);
+    } else if (self->has_order && source_take(from, 3) == 0) {
         const uint32_t direction = source_take(from, 3);
         self->direction = (bk_row_direction)direction;
         self->screen.width = 300U + source_take(from, 200);

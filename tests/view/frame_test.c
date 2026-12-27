@@ -22,6 +22,7 @@
 #include "view/decorations.h"
 #include "view/frame_found.h"
 #include "view/frame_model.h"
+#include "view/hints.h"
 #include "view/line_walk.h"
 #include "view/model_counts.h"
 #include "view/projection.h"
@@ -491,6 +492,64 @@ static void a_frame_waits_for_the_widths(void) {
     view_close(&self);
 }
 
+// The letters of a row may move while it is as wide as before: with other fonts, other sizes or
+// other hints. The app only asks where they are for another stamp.
+static void letters_that_move_have_another_stamp(void) {
+    static view self;
+    view_open(&self, "im\xE6\xBC\xA2x\x01", &limits_usual);
+    bk_line_rules rules = self.projection.rules;
+    for (uint32_t turn = 0; turn < 4; turn += 1) {
+        // The first one changes nothing.
+        const bool is_other = turn > 1;
+        rules.widths.narrow = is_other ? 13 : 10;
+        rules.widths.wide = is_other ? 11 : 20;
+        if (turn == 3) rules.widths.tab_size = 2;
+        bk_projection_rules_set(&self.projection, &rules);
+        const bk_frame *frame = view_frame(&self);
+        if (turn > 0) TEST_CHECK(is_same(&self, frame, 0, 0) == (turn == 1));
+        stamps_keep(&self, frame);
+    }
+    bk_arena arena = bk_arena_open(memory_of_widths, sizeof(memory_of_widths));
+    bk_widths letter_widths = bk_widths_create(&arena, 64);
+    rules.letter_widths = &letter_widths;
+    bk_projection_rules_set(&self.projection, &rules);
+    for (uint32_t turn = 0; turn < 4; turn += 1) {
+        // The same ones again, others with the same sum, and the first ones after forgetting all.
+        const bool is_other = turn == 2;
+        if (turn == 3) {
+            bk_widths_clear(&letter_widths);
+            bk_projection_rules_set(&self.projection, &rules);
+        }
+        const bk_letter_width letters[] = {{.text = "i", .bytes = 1, .width = is_other ? 9 : 5},
+            {.text = "m", .bytes = 1, .width = is_other ? 5 : 9},
+            {.text = "x", .bytes = 1, .width = 7},
+            {.text = "\xE6\xBC\xA2", .bytes = 3, .width = 20}};
+        TEST_CHECK(bk_projection_widths_set(&self.projection, letters, 4) == BK_OK);
+        const bk_frame *frame = view_frame(&self);
+        TEST_CHECK(frame != NULL);
+        TEST_CHECK(is_same(&self, frame, 0, 0) == (turn == 1));
+        stamps_keep(&self, frame);
+    }
+    for (uint32_t turn = 0; turn < 4; turn += 1) {
+        // The same ones again, and then each one as wide as the other was. One has no letters.
+        bk_mark marks[2];
+        for (uint32_t index = 0; index < 2; index += 1) {
+            const bk_hint_options hint = {.mark = {.range = {.start = 1 + index, .end = 1 + index}},
+                .text = (const uint8_t *)"x",
+                .text_bytes = index,
+                .width = (index == 1) == (turn < 2) ? 10 : 30};
+            TEST_CHECK(bk_projection_hint_add(&self.projection, &hint, &marks[index]) == BK_OK);
+        }
+        const bk_frame *frame = view_frame(&self);
+        TEST_CHECK(is_same(&self, frame, 0, 0) == (turn == 1 || turn == 3));
+        stamps_keep(&self, frame);
+        for (uint32_t index = 0; index < 2; index += 1) {
+            bk_projection_hint_remove(&self.projection, marks[index]);
+        }
+    }
+    view_close(&self);
+}
+
 // The rows of a long line that nobody walked are a guess, and the right ones come without an edit.
 static void a_guess_gives_its_place_to_the_right_rows(void) {
     static view self;
@@ -950,6 +1009,7 @@ int main(void) {
         TEST_CASE(each_row_has_its_part),
         TEST_CASE(a_screen_at_the_right_has_its_colours),
         TEST_CASE(a_frame_waits_for_the_widths),
+        TEST_CASE(letters_that_move_have_another_stamp),
         TEST_CASE(a_guess_gives_its_place_to_the_right_rows),
         TEST_CASE(a_guess_gives_its_place_to_the_right_width),
         TEST_CASE(a_guess_moves_no_row_of_the_same_frame),

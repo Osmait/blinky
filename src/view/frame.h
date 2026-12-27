@@ -167,6 +167,7 @@ typedef struct bk_frame_memory {
     bool is_main;                    // It has the main cursor, so it takes all of its letters.
     int8_t asked;   // What the decorations of its line say of its direction, as -1, 0 or 1.
     uint64_t order; // `bk_row_order_number`, or zero if it is as the text says.
+    uint64_t hints; // What `bk_row_text_hints` says of the widths of its hints.
 } bk_frame_memory;
 
 typedef struct bk_frames {
@@ -186,6 +187,7 @@ typedef struct bk_frames {
     uint32_t current;               // The frame that the app has.
     uint64_t stamps;                // The last one given.
     uint64_t version;               // Of the projection, when the current frame was made.
+    uint64_t widths;                // Of the projection then: the ones of the letters.
     uint64_t names_version;         // Of the lexer of the colours: the numbers of the types.
     uint64_t states_version;        // The same for the states.
     const bk_colours *colours;

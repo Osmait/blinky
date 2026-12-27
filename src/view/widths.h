@@ -50,6 +50,7 @@ typedef struct bk_widths {
     uint32_t han_width;       // How wide the ones with a bit are.
     bool has_han;
     uint64_t left_out; // How many times there was no room.
+    uint64_t changes;  // It goes up when a letter that was known may have another width.
     uint32_t table_mask;
     uint32_t letters_count;
     uint32_t letters_max;

@@ -215,7 +215,7 @@ typedef struct frame_work {
     bk_frame *to;
     bk_frame_memory *to_memory;
     uint32_t old;        // The next row of `from` that may be the same.
-    bool has_stamps;     // Whether the types there are still the same ones.
+    bool has_stamps;     // Whether the types and the widths there are still the same ones.
     bool keeps;          // Whether rows may be taken from there.
     uint32_t lines_left; // To colour.
     uint32_t seen_count; // Selections in some of the rows.
@@ -822,7 +822,7 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
         .count = has_tokens ? work->tokens_count : 1U};
     const bk_line_tokens over = row_tokens(work, view, row->bytes, &line);
     bk_row_text_tokens(work->projection, view, &over, row->bytes, tokens);
-    bk_row_text_hints(work->projection, view, row->bytes, &to->pieces);
+    memory->hints = bk_row_text_hints(work->projection, view, row->bytes, &to->pieces);
     for (uint32_t index = 0; index < row->decorations_count; index += 1) {
         bk_row_decoration *found = &to->decorations[row->decorations + index];
         if (has_tokens) decorations_hide(work, view, found);
@@ -956,6 +956,7 @@ static void row_stay(const frame_work *work, bk_frame_row *row, bk_frame_memory 
     memory->wanted[BK_FRAME_PIECES] = old_memory->wanted[BK_FRAME_PIECES];
     memory->left_out = old_memory->left_out;
     memory->order = old_memory->order;
+    memory->hints = old_memory->hints;
     to->left_out += old_memory->left_out;
     bk_memory_copy(&to->text[row->text], &work->from->text[old->text], old->bytes);
     bk_row_pieces_copy(&to->pieces, &work->from->pieces, old->pieces, old->pieces_count);
@@ -1176,7 +1177,8 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
     if (row_extent(&row) > to->widest) to->widest = row_extent(&row);
     to->text_bytes += row.bytes;
     const bool has_old = old != NO_ROW && work->has_stamps &&
-                         memory.order == work->from_memory[old].order;
+                         memory.order == work->from_memory[old].order &&
+                         memory.hints == work->from_memory[old].hints;
     if (has_old && row_is_same(work, &row, &work->from->rows[old])) {
         row.stamp = work->from->rows[old].stamp;
     } else {
@@ -1404,7 +1406,7 @@ static bool frame_make(
         .from_memory = frames->memory[frames->current],
         .to = to,
         .to_memory = frames->memory[next],
-        .has_stamps = is_as_before,
+        .has_stamps = is_as_before && projection->widths == frames->widths,
         .keeps = keeps && is_as_before && numbers.states == frames->states_version &&
                  given_is_same(frames, source) && order_is_same(frames, source) &&
                  projection->version == frames->version,
@@ -1606,6 +1608,7 @@ static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *sour
         }
     }
     frames->version = source->scroll->projection->version;
+    frames->widths = source->scroll->projection->widths;
     frames->colours = used.colours;
     const frame_numbers numbers = numbers_of(used.colours);
     frames->names_version = numbers.names;

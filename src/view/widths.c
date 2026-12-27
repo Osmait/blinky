@@ -56,6 +56,7 @@ void bk_widths_clear(bk_widths *widths) {
     widths->letters_count = 0;
     widths->missing_count = 0;
     widths->left_out = 0;
+    widths->changes += 1;
     for (uint32_t font = 0; font < BK_FONTS; font += 1) {
         widths->plain_count[font] = 0;
         widths->plain_widest[font] = 0;
@@ -218,6 +219,7 @@ bk_result bk_widths_set(bk_widths *widths, bk_font font, const uint8_t *text, ui
     if (*slot == 0 && letter_add(widths, slot, font, text, bytes) == NULL) return BK_LIMIT_REACHED;
     bk_letter_width *letter = &widths->letters[*slot - 1U];
     *is_other = letter->is_known && letter->width != width;
+    if (*is_other) widths->changes += 1;
     if (!letter->is_known) {
         BK_ASSERT(widths->missing_count > 0);
         widths->missing_count -= 1;
