@@ -71,7 +71,7 @@ says which limit it was. `blk_together_reserve` makes room, and everything goes 
 | A command that writes more than the room that is left for letters kept | It is refused too, as its undo has to fit |
 | Undo, while what others wrote is not in the document yet | `BLK_LIMIT_REACHED`, and `full` says the document: first a step |
 | The same, with what another person did | It waits in its message. `blk_together_step` answers `BLK_LIMIT_REACHED`, and goes on after a reserve |
-| The document | The same. What joined already waits to be written, and the app reserves in the document |
+| The document | The same. What joined already waits to be written, and the app reserves in the document. If only a snapshot holds the memory it is `BLK_SNAPSHOT_HOLDS_MEMORY`, with the same `full` and `missing_bytes` |
 | The room for messages | `blk_together_receive` refuses the message. The app gives it again later, or asks for what is missing |
 | Messages that wait for one that never comes | They hold their room. `blk_together_forget_waiting` drops them, and the app asks for what is missing |
 | People who ever wrote | Their messages wait, as with the runs |
@@ -102,6 +102,7 @@ Numbers take from 1 to 5 bytes, by their size.
 - All the form of a message is checked before it is kept: sizes, UTF-8, no `\r`, kinds, nothing after its end.
 - An edit about letters that are not here is early. One that is wrong, as a cut inside of a letter, drops its message,
   and the step says so with the `tag` that the app gave to it.
+- Who did nothing that makes sense takes no place among the people, and a text that is refused cuts no run.
 - **Time has a limit too.** `blk_together_step` does so much work and no more, 100 pieces if nobody says another number.
   An edit is two, and a long text one more for each 4 KiB. A deletion of 10 bytes may hide a million
   runs, so it can stop in the middle of one: a deletion is as many small ones as letters, and what is done of it is a
