@@ -65,6 +65,8 @@ static void read_places(const blk_lsp_answer *from) {
     (void)blk_lsp_suggestions_get(from, suggestions, ITEMS, &count);
     for (uint32_t at = 0; at < least(count, ITEMS); at += 1) {
         range_check(from->text, suggestions[at].start, suggestions[at].end);
+        const blk_piece text = suggestions[at].text;
+        TEST_CHECK(text.text_bytes == 0 || memchr(text.text, '\r', text.text_bytes) == NULL);
     }
 }
 

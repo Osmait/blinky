@@ -343,6 +343,21 @@ bool bk_json_is_text(const bk_json *self, uint32_t node, const char *text) {
     return text[string->count] == '\0';
 }
 
+void bk_json_lines(const bk_json *self, uint32_t node) {
+    BK_ASSERT(bk_json_is(self, node, BK_JSON_STRING));
+    bk_json_node *string = &self->nodes[node];
+    BK_ASSERT(string->count <= self->text_bytes - string->start);
+    uint8_t *text = &self->text[string->start];
+    uint32_t to = 0;
+    for (uint32_t at = 0; at < string->count; at += 1) {
+        const bool is_pair = text[at] == '\r' && at + 1U < string->count && text[at + 1U] == '\n';
+        if (is_pair) continue;
+        text[to] = text[at] == '\r' ? '\n' : text[at];
+        to += 1;
+    }
+    string->count = to;
+}
+
 uint32_t bk_json_member(const bk_json *self, uint32_t object, const char *key) {
     BK_ASSERT(key != NULL);
     if (!bk_json_is(self, object, BK_JSON_OBJECT)) return BK_JSON_NONE;

@@ -226,6 +226,8 @@ blk_result blk_lsp_suggestions_get(const blk_lsp_answer *from, blk_suggestion *s
         const uint32_t node = bk_json_member(json, item, "range");
         if (node != BK_JSON_NONE && !bk_lsp_range_of(lsp, node, text, &range)) continue;
         if (!bk_lsp_count(count, suggestions_max)) continue;
+        // The core takes no other line break in a suggestion.
+        bk_json_lines(json, insert);
         suggestions[*count - 1U] = (blk_suggestion){.start = range.start,
             .end = range.end,
             .text = bk_lsp_text_of(json, insert),

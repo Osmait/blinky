@@ -61,5 +61,8 @@ bool bk_json_is(const bk_json *self, uint32_t node, bk_json_kind kind);
 /// Whether a node is a string with this text.
 bool bk_json_is_text(const bk_json *self, uint32_t node, const char *text);
 
+/// Every line break of a string is one byte then, as in a document. The second time does nothing.
+void bk_json_lines(const bk_json *self, uint32_t node);
+
 /// A whole number that fits, also with a point and only zeros after it. False for anything else.
 bool bk_json_integer(const bk_json *self, uint32_t node, int64_t *value);

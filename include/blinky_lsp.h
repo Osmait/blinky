@@ -443,7 +443,8 @@ blk_result blk_lsp_token_edits_get(const blk_lsp_answer *from, blk_server_edit *
 blk_result blk_lsp_proposals_get(const blk_lsp_answer *from, blk_proposal *proposals,
     uint32_t proposals_max, uint32_t *count, uint32_t *is_incomplete);
 
-// The suggestions of `inlineCompletion`, for `blk_suggestions_set`. `id` is the value.
+// The suggestions of `inlineCompletion`, for `blk_suggestions_set`. `id` is the value. In the text
+// of each one a `\r\n` or a `\r` is a `\n`, and from then on in that value too.
 blk_result blk_lsp_suggestions_get(const blk_lsp_answer *from, blk_suggestion *suggestions,
     uint32_t suggestions_max, uint32_t *count);
 

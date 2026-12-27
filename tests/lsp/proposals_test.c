@@ -126,6 +126,37 @@ static void suggestions(void) {
     end();
 }
 
+// The core takes only `\n` in them, and refuses all of a list if one has another line break.
+static void suggestions_of_windows(void) {
+    begin("{}");
+    blk_editor *editor = NULL;
+    const blk_editor_options wanted = {.size = sizeof(wanted),
+        .allocator = app_allocator(&world.memory),
+        .document = document,
+        .cursors_max = 4};
+    TEST_CHECK(blk_editor_create(&wanted, &editor) == BLK_OK);
+    blk_suggestions *seen = NULL;
+    const blk_suggestions_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&world.memory), .editor = editor};
+    TEST_CHECK(blk_suggestions_create(&options, &seen) == BLK_OK);
+    const uint32_t value = say("[{'insertText':'a\\r\\n\\r\\rb\\n\\r\\n'},{'insertText':'\\r'},"
+                               "{'insertText':'no \\\\r'},{'insertText':''}]");
+    static const char *const texts[] = {"a\n\n\nb\n\n", "\n", "no \\r", ""};
+    // The second time it is as it was left.
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        blk_suggestion found[4];
+        uint32_t count = 0;
+        TEST_CHECK(blk_lsp_suggestions_get(from(value), found, 4, &count) == BLK_OK && count == 4);
+        for (uint32_t index = 0; index < 4; index += 1) {
+            TEST_CHECK(is_text(found[index].text, texts[index]));
+        }
+        TEST_CHECK(blk_suggestions_set(seen, found, count, 0) == BLK_OK);
+    }
+    blk_suggestions_destroy(seen);
+    blk_editor_destroy(editor);
+    end();
+}
+
 static void problems_and_actions(void) {
     begin("{}");
     blk_problem problems[3];
@@ -254,6 +285,7 @@ int main(void) {
         TEST_CASE(proposals),
         TEST_CASE(proposals_of_bytes),
         TEST_CASE(suggestions),
+        TEST_CASE(suggestions_of_windows),
         TEST_CASE(problems_and_actions),
         TEST_CASE(signatures),
         TEST_CASE(words),

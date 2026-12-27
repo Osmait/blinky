@@ -33,6 +33,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   each node once, and that counts for the steps of `blk_ts_parse_run`. A long run of comments could take seconds in one call.
 - `blk_lsp_document_changed` with a cell whose notebook waits to be opened says `BLK_LIMIT_REACHED`, or `BLK_UNSUPPORTED` once
   the notebook is too long, as with any other document. It said `BLK_OK`, and the server did not have the change.
+- `blk_lsp_suggestions_get` gives only `\n` as a line break, which is what `blk_suggestions_set` and `blk_next_edit_set` take.
+  One suggestion of a server with `\r\n` made them refuse all of them.
 - The types of the package for the web have the fields that were missing in `Hit`, `Box`, `Answer` and `ViewInfo`, such as
   `isInZone`, `zone` and `missingBytes`.
 - In the package for the web, a place or a line that is no number, such as `Infinity` or `NaN`, is "invalid", as one after the
