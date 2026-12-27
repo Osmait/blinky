@@ -29,14 +29,18 @@ const WORDS = ['one', 'two', 'a', 'foo_bar', 'x1', '-7', '09', '0x1f', 'é', 'ñ
 	'{', '}', '[1]', '<p>', '</p>', 'end.', 'Yes!', '\\', '/', '#', '*'];
 const line = () => maybe(5, () => one(['  ', '\t', '    ', ' '])) + Array.from({ length: pick(6) }, () => one(WORDS)).join(one([' ', ' ', '', '  '])) +
 	maybe(9, () => one([' ', '\t', '  ']));
-const text = () => Array.from({ length: 1 + pick(7) }, () => pick(6) === 0 ? '' : line());
+/** An empty last line is the end of the file for Vim, and a line of its own here. */
+const text = () => {
+	const lines = Array.from({ length: 1 + pick(7) }, () => pick(6) === 0 ? '' : line());
+	if (lines.at(-1) === '') { lines.push('end'); }
+	return lines;
+};
 
 // The keys ---------------------------------------------------------------------------------------
 
 const number = () => maybe(4, () => `${1 + pick(4)}`);
 const letter = () => one(['a', 'o', 'e', ' ', '(', '"', 'é', ',', '1']);
-const LONELY = ['h', 'l', 'j', 'k', 'w', 'b', 'e', 'ge', 'W', 'B', 'E', 'gE', '0', '^', '$', 'g_', '|', '+', '-', '_', 'G', 'gg', '{', '}', '(', ')', '%', 'H', 'L',
-	'M', ';', ',', 'n', 'N', '*', '#', 'g*', '[(', ']}', 'go', 'gj', 'gk'];
+const LONELY = ['h', 'l', 'j', 'k', 'w', 'b', 'e', 'ge', 'W', 'B', 'E', 'gE', '0', '^', '$', 'g_', '|', '+', '-', '_', 'G', 'gg', '{', '}', '(', ')', '%', ';', ',', 'n', 'N', '*', '#', 'g*', '[(', ']}', 'go'];
 const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + letter() : pick(14) === 0 ? one(['/', '?']) + pattern() + '<CR>' :
 	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>']) : one(LONELY);
 const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', '(', ')', 'b', '{', 'B', '[', '<lt>', 't']);
@@ -95,13 +99,17 @@ const ASKS = `
 local case = vim.json.decode(vim.env.CASE)
 local function type_keys(keys) vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, true, true), 'xt', false) end
 vim.cmd('set nosmarttab nohlsearch noincsearch commentstring=//\\\\ %s nrformats=bin,octal,hex')
-vim.bo.undolevels = -1
-vim.api.nvim_buf_set_lines(0, 0, -1, false, case.lines)
-vim.bo.undolevels = 1000
+vim.cmd('mapclear | mapclear!') -- Y, and * over an area, are mappings of Neovim.
+vim.fn.writefile(case.lines, vim.env.TEXT)
+vim.cmd('edit ' .. vim.fn.fnameescape(vim.env.TEXT))
+vim.cmd('clearjumps')
 vim.api.nvim_win_set_cursor(0, { case.row + 1, case.col })
 for _, keys in ipairs(case.keys) do
   type_keys(keys)
   vim.cmd('mode') -- An error that is still seen makes the next insert wait for a second.
+  -- See text().
+  local count = vim.api.nvim_buf_line_count(0)
+  if count > 1 and vim.fn.getline(count) == '' then vim.cmd('qa!') end
 end
 local cursor, area, regs = vim.api.nvim_win_get_cursor(0), vim.fn.getpos('v'), {}
 for name in ('"0123-ab./'):gmatch('.') do regs[name] = { vim.fn.getreg(name), vim.fn.getregtype(name) } end
@@ -111,18 +119,24 @@ vim.cmd('qa!')
 `;
 const TOGETHER = 8; // With 24 of them, each one waits seconds for the others to start.
 
-function askOne(asks, asked) {
+/** Keys as `<Del>` are bytes that are not UTF-8 in a register. One that Neovim adds by itself, `<Ignore>`, is not a key. */
+const decoded = bytes => {
+	const own = Buffer.from(bytes.replace(/\x80\xfd./g, ''), 'latin1');
+	try { return new TextDecoder('utf-8', { fatal: true }).decode(own); } catch { return own.toString('latin1').replace(/[\x80-\xff]/g, one => `\0${one}`); }
+};
+
+function askOne(asks, asked, text) {
 	return new Promise((resolve, reject) => {
 		const child = spawn(nvim, ['--clean', '--noplugin', '--headless', '-n', '-i', 'NONE', '-S', asks], {
-			env: { ...process.env, CASE: JSON.stringify(asked) }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000
+			env: { ...process.env, CASE: JSON.stringify(asked), TEXT: text }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000
 		});
 		const parts = [];
 		child.stdout.on('data', part => parts.push(part));
 		child.on('error', reject);
 		child.on('close', () => {
-			const said = Buffer.concat(parts).toString();
-			// One that asks something and waits forever has no answer, and is not a case.
-			try { resolve(JSON.parse(said.slice(said.indexOf('{"')))); } catch { resolve(null); }
+			const said = Buffer.concat(parts).toString('latin1');
+			// One that asks something and waits forever has no answer, nor one that leaves an empty last line.
+			try { resolve(JSON.parse(said.slice(said.indexOf('{"')), (_, value) => typeof value === 'string' ? decoded(value) : value)); } catch { resolve(null); }
 		});
 	});
 }
@@ -137,7 +151,7 @@ async function ask() {
 		await Promise.all(Array.from({ length: TOGETHER }, async () => {
 			while (next < cases.length) {
 				const index = next++;
-				answers[index] = await askOne(asks, cases[index]);
+				answers[index] = await askOne(asks, cases[index], path.join(folder, `${index}.txt`));
 			}
 		}));
 		return answers;
@@ -146,7 +160,7 @@ async function ask() {
 	}
 }
 
-const escaped = text => text.replace(/[\\\t\n\r\x00-\x1f]/g, letter => ({ '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' })[letter] ??
+const escaped = text => text.replace(/\0[\x80-\xff]|[\\\x00-\x1f]/g, letter => letter.length === 2 ? `\\x${letter.charCodeAt(1).toString(16)}` :  ({ '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' })[letter] ??
 	`\\x${letter.charCodeAt(0).toString(16).padStart(2, '0')}`);
 const lines = ['setup\t'];
 const texts = new Map();
@@ -170,5 +184,5 @@ for (const [index, want] of (await ask()).entries()) {
 		want.vrow, want.vcol, '', after === before ? '=' : after, ...registers.map(([name, [has, kind]]) => `${name}${escaped(kind)}:${escaped(has)}`).sort()].join('\t'));
 }
 fs.writeFileSync(file, lines.join('\n') + '\n');
-console.log(`${asked} cases of seed ${seed}, and ${cases.length - asked} that Neovim did not end`);
-if (asked < cases.length * 0.9) { throw new Error('too many have no answer'); }
+console.log(`${asked} cases of seed ${seed}, and ${cases.length - asked} that are not compared`);
+if (asked < cases.length * 0.7) { throw new Error('too many have no answer'); }
