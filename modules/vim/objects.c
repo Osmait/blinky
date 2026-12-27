@@ -88,9 +88,9 @@ bool bk_vim_object_extend(bk_vim_window *window, uint32_t letter, bool is_around
     // With fewer words than the count, the area has the ones that there are.
     window->cursor = bk_vim_byte_of(window, object.cursor);
     window->anchor = bk_vim_byte_of(window, object.other);
+    window->wants_again = true;
     if (!is_found) return false;
     window->mode = object.mode;
-    window->wants_again = true;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }

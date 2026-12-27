@@ -272,6 +272,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   after its first one. Only a block has a text for each row.
 - Vim: `@a`, `@@`, `@:`, `q` and CTRL-W are keys of Visual mode too. A macro did nothing there, a `q` did not end the one
   that was recorded, and `V<C-w>x` deleted the lines.
+- Vim: after `<C-v>$`, each motion that has a column of its own gives the block its columns back, as `h` did: a search, `g0`,
+  a mark or a text object. The block went on to the end of each line, and `d` deleted too much.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each

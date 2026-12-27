@@ -125,20 +125,11 @@ static bool normal_move(bk_vim_window *window, const bk_vim_move *move) {
 static bool normal_motion(bk_vim_window *window, bk_vim_motion motion) {
     const bk_vim_move move = {
         .motion = motion, .op = window->pending.op, .count = bk_vim_count_typed(window)};
-    const bool is_visual = bk_vim_is_visual(window->mode);
     BK_ASSERT(motion != BK_VIM_MOTION_NONE);
     if (!normal_move(window, &move)) return false;
     // After CTRL-O at the end of a line the insert goes on here, also if it has only one letter.
     if (motion == BK_VIM_MOTION_LINE_START || motion == BK_VIM_MOTION_FIRST_LETTER) {
         window->insert.one_command_at_end = false;
-    }
-    // `$` takes each line of a block to its end, until another motion that is not `j` or `k`.
-    if (is_visual && window->mode == BK_VIM_VISUAL_BLOCK) {
-        if (motion == BK_VIM_MOTION_LINE_END) {
-            window->block_to_end = true;
-        } else if (motion != BK_VIM_MOTION_UP && motion != BK_VIM_MOTION_DOWN) {
-            window->block_to_end = false;
-        }
     }
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;

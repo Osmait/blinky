@@ -1771,6 +1771,97 @@ static void an_empty_pair_is_not_selected(void) {
         {"f(()) {", "3lvi(d", "f(() {", 3},
         {"f(()) {", "3lva(d", "f() {", 2},
         {"main() {", "ci(a<Esc>", "main(a) {", 5},
+/// After `$`, a block takes each line up to its end, until a motion goes to a column of its own,
+/// whatever its keys are. The rows are what Neovim does with `r#` after each motion.
+static void a_motion_after_the_end_gives_a_block_its_column_back(void) {
+    static const struct {
+        const char *motion;
+        const char *after;
+    } cases[] = {
+        {"h", "foo ba ##### a\nx ba (y#####\nfo. Ab"},
+        {"2h", "foo ba ####a a\nx ba (y####a\nfo. Ab"},
+        {"0", "########b) a a\n######## z a\nfo. Ab"},
+        {"^", "########b) a a\n######## z a\nfo. Ab"},
+        {"b", "foo ba ##### a\nx ba (y#####\nfo. Ab"},
+        {"B", "foo ba ##### a\nx ba (y#####\nfo. Ab"},
+        {"ge", "foo ba ##### a\nx ba (y#####\nfo. Ab"},
+        {"gE", "foo ba ##### a\nx ba (y#####\nfo. Ab"},
+        {"(", "########b) a a\nx ba (y) z a\nfo. Ab"},
+        {"{", "########b) a a\nx ba (y) z a\nfo. Ab"},
+        {"g0", "########b) a a\n######## z a\nfo. Ab"},
+        {"g^", "########b) a a\n######## z a\nfo. Ab"},
+        {"gM", "foo ba##b) a a\nx ba (## z a\nfo. Ab"},
+        {"F(", "foo b###b) a a\nx ba ### z a\nfo. Ab"},
+        {"Tb", "foo#####b) a a\nx b##### z a\nfo. Ab"},
+        {"`m", "foo ####b) a a\nx ba (y) z a\nfo. Ab"},
+        {"'m", "########b) a a\nx ba (y) z a\nfo. Ab"},
+        {"?a<CR>", "foo ba ##### a\nx ba (y#####\nfo. Ab"},
+        {"/a<CR>", "foo b###b) a a\nx ba (y) z a\nfo. Ab"},
+        {"N", "foo ba ##### a\nx ba (y#####\nfo. Ab"},
+        {"#", "foo ba #######\nx ba (y#####\nfo. Ab"},
+        {"*", "foo ba #######\nx ba (y#####\nfo. Ab"},
+        {"go", "########b) a a\nx ba (y) z a\nfo. Ab"},
+        {"4go", "foo#####b) a a\nx ba (y) z a\nfo. Ab"},
+        {"4|", "foo#####b) a a\nx b##### z a\nfo. Ab"},
+        {"-", "########b) a a\nx ba (y) z a\nfo. Ab"},
+        {"+", "########b) a a\n######## z a\n######"},
+        {"<BS>", "foo ba ##### a\nx ba (y#####\nfo. Ab"},
+        {"<CR>", "########b) a a\n######## z a\n######"},
+        {"<Home>", "########b) a a\n######## z a\nfo. Ab"},
+        {"<Left>", "foo ba ##### a\nx ba (y#####\nfo. Ab"},
+        {"is", "fo######b) a a\nx ###### z a\nfo####"},
+        {"as", "foo#####b) a a\nx b##### z a\nfo.###"},
+        {"ib", "foo ba ######a\nx ba (y#####\nfo. Ab"},
+        {"ip", "########b) a a\n######## z a\n######"},
+        {"Fb;", "fo######b) a a\nx ###### z a\nfo. Ab"},
+        {"Fb,", "fo######b) a a\nx ###### z a\nfo. Ab"},
+        {"g_", "foo ba ##### a\nx ba (y#####\nfo. Ab"},
+        {"o", "foo ba ######a\nx ba (y#####\nfo. Ab"},
+        {"O", "foo ba ######a\nx ba (y#####\nfo. Ab"},
+        {"gg", "foo ba #######\nx ba (y) z a\nfo. Ab"},
+        {"$", "foo ba #######\nx ba (y#####\nfo. Ab"},
+        {"j", "foo ba########\nx ba (######\nfo. Ab"},
+        {"k", "foo ba #######\nx ba (y) z a\nfo. Ab"},
+        {"<Down>", "foo ba########\nx ba (######\nfo. Ab"},
+        {"<Up>", "foo ba #######\nx ba (y) z a\nfo. Ab"},
+        {"<End>", "foo ba #######\nx ba (y#####\nfo. Ab"},
+        {"ma", "foo ba #######\nx ba (y#####\nfo. Ab"},
+        {"jk", "foo ba #######\nx ba (y#####\nfo. Ab"},
+        {"G", "foo ba########\nx ba (######\nfo. Ab"},
+        {"gk", "foo ba #######\nx ba (y) z a\nfo. Ab"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        char keys[64];
+        vim_world world;
+        (void)snprintf(keys, sizeof(keys), "/a<CR>gg04lmmw<C-v>j$%sr#", cases[index].motion);
+        vim_world_open(&world, vim_piece("foo ba (b) a a\nx ba (y) z a\nfo. Ab"), 0,
+            (vim_world_size){.columns = 16, .rows = 22});
+        TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+        vim_world_check(&world, cases[index].after, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// The same, with what else is done with a block and with `gv`.
+static void a_block_knows_whether_it_goes_to_the_end(void) {
+    static const typed_case cases[] = {
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$Fbd", "fooar baz ab\nxx r yyyyyy zzz", 3},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$?a<CR>d", "foo ar baz ab\nxx br yyyyyy zzz",
+            4},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$g0d", "ar baz ab\nr yyyyyy zzz", 0},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$h<Esc>0gvd", "foo \nxx b", 3},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$<Esc>0gvd", "foo \nxx b", 3},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$g_<Esc>0gvd", "foo \nxx b", 3},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>$asd", "foo \nxx b", 3},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w$<C-v>jd", "foo bar baz a\nxx bar yyyyyy", 12},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$gvd", "foo \nxx b", 3},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$FbA#<Esc>",
+            "foo b#ar baz ab\nxx ba#r yyyyyy zzz", 3},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$Tay$p",
+            "foo bar baz abba\nxx bar yyyyyy arzzz", 14},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$ma0`ad", "foo \nxx b", 3},
+        {"foo bar baz ab\nxx bar yyyyyy zzz", "w<C-v>j$bjd", "foo \nxx bzz", 3},
+        {"(foo) (x)\n(a b)\nc", "v3god", "o) (x)\n(a b)\nc", 0},
     };
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
@@ -1826,6 +1917,8 @@ int main(void) {
         TEST_CASE(a_macro_runs_and_ends_with_something_selected),
         TEST_CASE(brackets_are_found_from_inside_of_a_string),
         TEST_CASE(brackets_are_found_from_inside_of_a_string),
-        TEST_CASE(an_empty_pair_is_not_selected)};
+        TEST_CASE(an_empty_pair_is_not_selected),
+        TEST_CASE(a_motion_after_the_end_gives_a_block_its_column_back),
+        TEST_CASE(a_block_knows_whether_it_goes_to_the_end)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

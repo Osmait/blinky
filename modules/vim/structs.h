@@ -172,7 +172,7 @@ typedef struct bk_vim_visual {
     bk_vim_mode mode;
     uint32_t start;
     uint32_t end;
-    uint32_t want;
+    bool to_end; // After `$`: a block takes each line up to its end.
     bool is_set;
 } bk_vim_visual;
 
@@ -449,7 +449,6 @@ typedef struct bk_vim_window {
     uint32_t want; // `curswant`: the column that `j` and `k` want.
     uint32_t command_want;
     bool wants_again; // `want` has to be measured again.
-    bool block_to_end;
     /// The columns and the cursor of a block that `.` made: it may end inside of a letter. Without
     /// columns there is none.
     uint32_t block_columns;
