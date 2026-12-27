@@ -14,6 +14,7 @@
 #define COLOUR_LINES 50U
 #define PLACES_MAX 4U
 #define KEYS_BYTES_MAX 1024U
+#define WRONG_EACH 32U
 
 // Running a command -------------------------------------------------------------------------------
 
@@ -209,12 +210,51 @@ void sim_do_helpers(sim *self) {
 
 // Commands ----------------------------------------------------------------------------------------
 
+// The ones that write or that do more than move, which are what breaks something.
+const uint8_t sim_often[] = {BLK_DO_DELETE_LEFT, BLK_DO_DELETE_RIGHT, BLK_DO_TAB, BLK_DO_OUTDENT,
+    BLK_DO_INDENT, BLK_DO_ADD_DOWN, BLK_DO_ADD_UP, BLK_DO_COPY_LINES, BLK_DO_MOVE_LINES,
+    BLK_DO_DELETE_LINES, BLK_DO_JOIN_LINES, BLK_DO_LINE_AFTER, BLK_DO_LINE_COMMENT,
+    BLK_DO_BLOCK_COMMENT, BLK_DO_DOWN, BLK_DO_WORD_RIGHT, BLK_DO_CUT, BLK_DO_REINDENT,
+    BLK_DO_BOTTOM, BLK_DO_TOP, BLK_DO_END, BLK_DO_SELECT_ALL, BLK_DO_DROP, BLK_DO_MARK_SET,
+    BLK_DO_MARK_SELECT, BLK_DO_LINE_BREAK, BLK_DO_REINDENT_SELECTED, BLK_DO_ADD_LINE_ENDS,
+    BLK_DO_GROW, BLK_DO_SHRINK, BLK_DO_TRIM_WHITESPACE};
+const uint32_t sim_often_count = sizeof(sim_often) / sizeof(sim_often[0]);
+
+uint32_t sim_way(uint32_t kind, uint32_t number) {
+    TEST_CHECK(kind <= DO_LAST);
+    const bool is_words = kind == BLK_DO_WORD_LEFT || kind == BLK_DO_WORD_RIGHT ||
+                          kind == BLK_DO_WORD_DELETE_LEFT || kind == BLK_DO_WORD_DELETE_RIGHT;
+    if (is_words) return number % (BLK_WORD_PART + 1U);
+    if (kind == BLK_DO_CASE) return number % (BLK_CASE_KEBAB + 1U);
+    return kind == BLK_DO_LINE_COMMENT ? number % (BLK_COMMENT_REMOVE + 1U) : 0;
+}
+
+// Now and then an app is wrong: one thing that no command has. True if it is.
+static bool editor_wrong(sim *self, blk_editor_command *command) {
+    if (sim_choose(self, WRONG_EACH) != WRONG_EACH - 1U) return false;
+    switch (sim_choose(self, 4)) {
+    case 0:
+        command->kind = DO_LAST + 1U;
+        break;
+    case 1:
+        command->flags = 2U * BLK_HOW_KEEPING_STRINGS;
+        break;
+    case 2:
+        command->reserved = 1;
+        break;
+    default:
+        command->way = BLK_CASE_KEBAB + 1U; // The command with the most of them is of cases.
+        break;
+    }
+    return true;
+}
+
 static void editor_arguments(sim *self, const sim_editor *editor, blk_editor_command *command) {
     static const uint32_t hows[] = {0, BLK_HOW_SELECTING, BLK_HOW_KEYBOARD, BLK_HOW_DOWN,
         BLK_HOW_STICKY, BLK_HOW_PAGED, BLK_HOW_CONTINUING, BLK_HOW_COPYING, BLK_HOW_WHOLE_LINE,
         BLK_HOW_BLOCK, BLK_HOW_SPACING, BLK_HOW_KEEPING_STRINGS, BLK_HOW_WITHOUT_TOKENS};
     command->flags = hows[sim_choose(self, 13)];
-    command->way = sim_choose(self, 7);
+    command->way = sim_way(command->kind, sim_choose(self, BLK_CASE_KEBAB + 1U));
     command->count = sim_choose(self, 4);
     command->place = sim_place(self, editor->of);
     if (command->kind == BLK_DO_DROP) command->from = sim_place(self, editor->of);
@@ -222,19 +262,11 @@ static void editor_arguments(sim *self, const sim_editor *editor, blk_editor_com
 }
 
 void sim_do_command(sim *self) {
-    // The ones that write or that do more than move, which are what breaks something.
-    static const uint8_t often[] = {BLK_DO_DELETE_LEFT, BLK_DO_DELETE_RIGHT, BLK_DO_TAB,
-        BLK_DO_OUTDENT, BLK_DO_INDENT, BLK_DO_ADD_DOWN, BLK_DO_ADD_UP, BLK_DO_COPY_LINES,
-        BLK_DO_MOVE_LINES, BLK_DO_DELETE_LINES, BLK_DO_JOIN_LINES, BLK_DO_LINE_AFTER,
-        BLK_DO_LINE_COMMENT, BLK_DO_BLOCK_COMMENT, BLK_DO_DOWN, BLK_DO_WORD_RIGHT, BLK_DO_CUT,
-        BLK_DO_REINDENT, BLK_DO_BOTTOM, BLK_DO_TOP, BLK_DO_END, BLK_DO_SELECT_ALL, BLK_DO_DROP,
-        BLK_DO_MARK_SET, BLK_DO_MARK_SELECT, BLK_DO_LINE_BREAK, BLK_DO_REINDENT_SELECTED,
-        BLK_DO_ADD_LINE_ENDS, BLK_DO_GROW, BLK_DO_SHRINK, BLK_DO_TRIM_WHITESPACE};
     sim_editor *editor = sim_any_editor(self);
     if (editor == NULL) return;
     const uint32_t which = sim_choose(self, 2);
     blk_editor_command command = {.size = sizeof(command),
-        .kind = which == 0 ? often[sim_choose(self, sizeof(often))]
+        .kind = which == 0 ? sim_often[sim_choose(self, sim_often_count)]
                            : sim_choose(self, DO_LAST + 1U)};
     const bool is_waiting = command.kind == BLK_DO_SEQUENCE_CONTINUE ||
                             command.kind == BLK_DO_SEQUENCE_CANCEL;
@@ -246,9 +278,11 @@ void sim_do_command(sim *self) {
         command.text = text.text;
         command.text_bytes = text.text_bytes;
     }
-    sim_say(self, "  editor %u: command %u, flags %u, place %u", editor->number, command.kind,
-        command.flags, (uint32_t)command.place);
-    (void)sim_command(self, editor, &command);
+    const bool is_wrong = editor_wrong(self, &command);
+    sim_say(self, "  editor %u: command %u, flags %u, way %u, place %u", editor->number,
+        command.kind, command.flags, command.way, (uint32_t)command.place);
+    const blk_result done = sim_command(self, editor, &command);
+    TEST_CHECK((done == BLK_UNSUPPORTED) == is_wrong);
 }
 
 void sim_do_history(sim *self) {

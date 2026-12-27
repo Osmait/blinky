@@ -354,6 +354,11 @@ void sim_do_type(sim *self);
 void sim_do_type_apart(sim *self);
 void sim_do_helpers(sim *self);
 void sim_do_command(sim *self);
+/// The commands that a person does more often.
+extern const uint8_t sim_often[];
+extern const uint32_t sim_often_count;
+/// One of the ways that a command has, from any number.
+uint32_t sim_way(uint32_t kind, uint32_t number);
 void sim_do_history(sim *self);
 void sim_do_select(sim *self);
 void sim_do_edits(sim *self);

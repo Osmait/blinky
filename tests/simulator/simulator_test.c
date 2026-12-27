@@ -4,6 +4,9 @@
 #include "simulator/shrink.h"
 #include "simulator/simulator.h"
 #include "test.h"
+#include "text/app.h"
+
+#include "blinky.h"
 
 #include <inttypes.h>
 #include <stddef.h>
@@ -110,6 +113,51 @@ static void simulator_texts_stay(void) {
     }
 }
 
+#define NUMBERS 8U
+
+/// What an editor answers to one command. Nothing but the way may be wrong.
+static blk_result simulator_ask(uint32_t kind, uint32_t way) {
+    static const char text[] = "abc\ndef\n";
+    app_memory memory = {.allocations = 0};
+    const blk_document_options document_options = {.size = sizeof(document_options),
+        .allocator = app_allocator(&memory),
+        .text = (const uint8_t *)text,
+        .text_bytes = sizeof(text) - 1U,
+        .text_bytes_max = 65536};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&document_options, &document) == BLK_OK);
+    const blk_editor_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&memory), .document = document};
+    blk_editor *editor = NULL;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OK);
+    const blk_editor_command command = {
+        .size = sizeof(command), .kind = kind, .way = way, .place = 5};
+    const blk_result result = blk_editor_do(editor, &command, NULL);
+    blk_editor_destroy(editor);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    return result;
+}
+
+/// Each command runs with whatever way it is given, and has all of its ways.
+static void simulator_ways(void) {
+    for (uint32_t kind = 0; kind <= BLK_DO_LINE_BREAK; kind += 1) {
+        uint32_t given = 0;
+        uint32_t taken = 0;
+        for (uint32_t number = 0; number < NUMBERS; number += 1) {
+            given |= 1U << sim_way(kind, number);
+            const blk_result result = simulator_ask(kind, number);
+            TEST_CHECK(result != BLK_INVALID);
+            if (result != BLK_UNSUPPORTED) taken |= 1U << number;
+        }
+        TEST_CHECK(given == taken);
+    }
+    // There are no more.
+    TEST_CHECK(simulator_ask(BLK_DO_LINE_BREAK + 1U, 0) == BLK_UNSUPPORTED);
+    for (uint32_t index = 0; index < sim_often_count; index += 1) {
+        TEST_CHECK(sim_often[index] <= BLK_DO_LINE_BREAK);
+    }
+}
+
 /// What is written is what was read.
 static void simulator_run_written(void) {
     static sim_run other;
@@ -157,6 +205,7 @@ int main(void) {
         TEST_CASE(simulator_seeds_4),
         TEST_CASE(simulator_found),
         TEST_CASE(simulator_texts_stay),
+        TEST_CASE(simulator_ways),
         TEST_CASE(simulator_run_written),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
