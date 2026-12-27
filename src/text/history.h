@@ -20,6 +20,8 @@
 // Somebody else has it: `text/author.h`. `at` is the first of its counts, and `inserted_bytes` how
 // many there are.
 #define BK_RECORD_AUTHOR 8U
+// The first one of a proposal that was accepted, and whose other edits may come later.
+#define BK_RECORD_ACCEPTED 16U
 
 typedef struct bk_record {
     uint32_t at; // A byte.

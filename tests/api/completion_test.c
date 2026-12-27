@@ -272,6 +272,32 @@ static void the_best_and_the_others(void) {
     proposals_close(&self);
 }
 
+// What is refused may be asked for again (#678).
+static void the_best_does_not_fit(void) {
+    static proposals_world self;
+    proposals_open(&self, "f");
+    blk_completion_destroy(self.completion);
+    blk_completion_options options = completion_options(&self);
+    options.insert_bytes_max = 2;
+    TEST_CHECK(blk_completion_create(&options, &self.completion) == BLK_OK);
+    const blk_piece letters[] = {piece(".")};
+    TEST_CHECK(blk_completion_sources_set(self.completion, letters, 1) == BLK_OK);
+    const blk_proposal words[] = {word("foo", 1)};
+    TEST_CHECK(blk_completion_ask(self.completion, 1) == BLK_OK);
+    TEST_CHECK(answer(&self, words, 1) == BLK_OK);
+    const blk_completion_state before = state_of(&self);
+    TEST_CHECK(before.task == BLK_COMPLETION_ACCEPT);
+    const blk_completion_accept accept = {
+        .size = sizeof(accept), .at = before.best, .flags = BLK_ACCEPT_BEST};
+    for (uint32_t round = 0; round < 2; round += 1) {
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_LIMIT_REACHED);
+        const blk_completion_state after = state_of(&self);
+        TEST_CHECK(after.task == before.task && after.best == before.best);
+        text_is(&self, "f");
+    }
+    proposals_close(&self);
+}
+
 static void document_edit(const proposals_world *self, uint64_t at, const char *text) {
     const blk_edit edit = {
         .start = at, .end = at, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
@@ -372,6 +398,56 @@ static void others_after_late_edits(void) {
             instead_is(&self, "end\nfoo\nend");
         } else {
             others_are_gone(&self, 0, "my end\nfar\nending");
+        }
+        proposals_close(&self);
+    }
+}
+
+static blk_result does(const proposals_world *self, uint32_t kind) {
+    const blk_editor_command command = {.size = sizeof(command), .kind = kind};
+    const blk_result result = blk_editor_do(self->world.editor, &command, NULL);
+    blk_completion_follow(self->completion);
+    return result;
+}
+
+// The other edits of a proposal that a person took back go nowhere, and it may be done again
+// (#676). `u` is undo, `r` is redo, and any other letter is typed.
+static void late_edits_after_undo(void) {
+    static proposals_world self;
+    static const struct {
+        const char *keys;
+        const char *text;
+        blk_result result;
+    } rows[] = {
+        {"", "my end\nfar", BLK_OK},
+        {"u", "end\nf", BLK_NOTHING_TO_DO},
+        {"uu", "end\nf", BLK_NOTHING_TO_DO},
+        {"ur", "my end\nfar", BLK_OK},
+        {"a", "my end\nfara", BLK_OK},
+        {"ab", "my end\nfarab", BLK_OK},
+        {"au", "my end\nfar", BLK_OK},
+        {"auu", "end\nf", BLK_NOTHING_TO_DO},
+        {"ua", "end\nfa", BLK_NOTHING_TO_DO},
+        {"uab", "end\nfab", BLK_NOTHING_TO_DO},
+        {"uau", "end\nf", BLK_NOTHING_TO_DO},
+    };
+    const blk_unit_edit late = {.range = {.line = 0}, .text = piece("my ")};
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        proposals_open(&self, "end\nf");
+        with_others(&self, BLK_ACCEPT_LATE);
+        for (const char *key = rows[index].keys; *key != 0; key += 1) {
+            if (*key == 'u' || *key == 'r') {
+                (void)does(&self, *key == 'u' ? BLK_DO_UNDO : BLK_DO_REDO);
+            } else {
+                type(&self, (const char[]){*key, 0});
+            }
+        }
+        TEST_CHECK(
+            blk_completion_late_edits(self.completion, &late, 1, NULL) == rows[index].result);
+        text_is(&self, rows[index].text);
+        if (strcmp(rows[index].keys, "u") == 0) {
+            TEST_CHECK(does(&self, BLK_DO_REDO) == BLK_OK);
+            text_is(&self, "end\nfar");
         }
         proposals_close(&self);
     }
@@ -1138,8 +1214,10 @@ int main(void) {
         TEST_CASE(what_the_editor_does_closes_them),
         TEST_CASE(on_their_own),
         TEST_CASE(the_best_and_the_others),
+        TEST_CASE(the_best_does_not_fit),
         TEST_CASE(others_after_an_edit_of_somebody_else),
         TEST_CASE(others_after_late_edits),
+        TEST_CASE(late_edits_after_undo),
         TEST_CASE(late_edits_over_what_changed),
         TEST_CASE(a_letter_that_accepts),
         TEST_CASE(what_a_read_only_editor_accepts),

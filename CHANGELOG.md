@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- The late edits of a proposal, as its import, do not go in when undo has taken the proposal out: `blk_completion_late_edits`
+  answers `BLK_NOTHING_TO_DO`. After a redo they go in. Monaco writes them.
+- Accepting the best proposal when it does not fit keeps the request that was waiting.
 - An edit that ends in two `\r`, where a line of a document with `\r\n` ends, keeps the first one also when it goes with a
   suggestion, or through `blk_smaller` when it stays as it came.
 - A suggestion that writes a long line again, at many cursors, is trimmed once and not for each cursor, when it is painted

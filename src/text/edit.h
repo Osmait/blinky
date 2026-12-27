@@ -82,6 +82,15 @@ void bk_document_group_open(bk_document *document);
 /// goes over the edits of the group.
 bool bk_document_group_content(const bk_document *document, uint32_t *content);
 
+/// The edits since the content of a number are a proposal that was accepted. That number is of the
+/// undo, and now it is found again with the next one.
+void bk_document_accepted(bk_document *document, uint32_t content);
+
+/// Whether a proposal that was accepted over the content of that number is in the text. It is not
+/// if a person took it back, also if something else was written there later. It goes over the edits
+/// since then.
+bool bk_document_has_accepted(const bk_document *document, uint32_t content);
+
 /// Undo and redo one group. BK_NOTHING_TO_DO if there is none.
 bk_result bk_document_undo(bk_document *document, bk_answer *answer);
 bk_result bk_document_redo(bk_document *document, bk_answer *answer);

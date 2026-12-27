@@ -3070,8 +3070,9 @@ blk_result blk_completion_preview(blk_completion *completion, uint32_t at, uint3
 blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, uint32_t *at);
 
 // The other edits of the last one, that came late. BLK_NOTHING_TO_DO if something changed before
-// them or in what one of them replaces: then none goes in, and they are of no use. If they are
-// refused, they can be given again. `accepted` may be NULL.
+// them or in what one of them replaces, or if undo took out the one that they are of: then none
+// goes in, and they are of no use. If they are refused, they can be given again. `accepted` may be
+// NULL.
 blk_result blk_completion_late_edits(blk_completion *completion, const blk_unit_edit *edits,
     uint32_t edits_count, blk_completion_accepted *accepted);
 

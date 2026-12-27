@@ -801,6 +801,39 @@ bool bk_document_group_content(const bk_document *document, uint32_t *content) {
     return true;
 }
 
+// The last record of undo over the content of a number, or NULL. The numbers go down from the last
+// one, so it ends where they are less.
+static bk_record *record_over(const bk_document *document, uint32_t content) {
+    const bk_history *history = &document->history;
+    BK_ASSERT(content <= document->content_count);
+    BK_ASSERT(history->undo_count <= history->count);
+    for (uint32_t index = history->undo_count; index > 0; index -= 1) {
+        bk_record *record = bk_history_at(history, index - 1U);
+        if (record->content == content) return record;
+        if (record->content < content) return NULL;
+    }
+    return NULL;
+}
+
+void bk_document_accepted(bk_document *document, uint32_t content) {
+    BK_ASSERT(content < document->content);
+    bk_record *record = record_over(document, content);
+    if (record == NULL) return; // It was forgotten to have room.
+    BK_ASSERT(bk_history_has_undo(&document->history));
+    record->flags |= (uint16_t)BK_RECORD_ACCEPTED;
+}
+
+bool bk_document_has_accepted(const bk_document *document, uint32_t content) {
+    const bk_history *history = &document->history;
+    BK_ASSERT(content <= document->content_count);
+    BK_ASSERT(history->undo_count <= history->redo_end);
+    const bk_record *record = record_over(document, content);
+    if (record != NULL) return (record->flags & BK_RECORD_ACCEPTED) != 0;
+    // The oldest ones may have been forgotten, and then it is there if nothing was taken back.
+    const bool has_older = history->undo_count > 0 && bk_history_at(history, 0)->content < content;
+    return !has_older && document->content > content && !bk_history_has_redo(history);
+}
+
 bk_result bk_document_newline_set(
     bk_document *document, bool is_pair, bool continues, bk_answer *answer) {
     BK_ASSERT(document != NULL);

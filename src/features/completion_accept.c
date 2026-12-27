@@ -191,6 +191,10 @@ bk_done bk_completion_late_edits(
     if (then.item != BK_INDEX_NONE) {
         self->list.items[then.item].flags |= (uint8_t)BK_COMPLETION_HAS_EDITS;
     }
+    // Monaco writes them also if the person took the proposal back, and then there is no redo.
+    const bool is_gone = then.has_undo &&
+                         !bk_document_has_accepted(self->editor->document, then.content);
+    if (is_gone) return (bk_done){.result = BK_NOTHING_TO_DO};
     if (edits_count > self->edits_max) return (bk_done){.result = BK_LIMIT_REACHED};
     const bool has_others = bk_completion_has_others(self);
     for (uint32_t index = 0; index < edits_count; index += 1U) {
@@ -430,6 +434,17 @@ static void accept_refused(
     if (added != BK_OK) self->suffix = (bk_completion_suffix){.is_on = false};
 }
 
+// Its late edits are of the text that it leaves now. If somebody undoes it, they are of nothing.
+static void accept_waits(bk_completion *self, uint32_t content_before) {
+    bk_document *document = self->editor->document;
+    BK_ASSERT(self->late.is_on);
+    BK_ASSERT(!self->late.has_undo);
+    if (document->content == content_before) return;
+    bk_document_accepted(document, content_before);
+    self->late.content = content_before;
+    self->late.has_undo = true;
+}
+
 bk_completion_accepted bk_completion_accept_one(
     bk_completion *self, const bk_completion_accept *accept) {
     bk_document *document = self->editor->document;
@@ -446,11 +461,11 @@ bk_completion_accepted bk_completion_accept_one(
         accepted.done.result = BK_NOTHING_TO_DO;
         return accepted;
     }
-    self->task = BK_COMPLETION_TASK_NONE;
     if (one.insert_bytes > self->insert_bytes_max || accept->edits_count > self->edits_max) {
         accepted.done.result = BK_LIMIT_REACHED;
         return accepted;
     }
+    self->task = BK_COMPLETION_TASK_NONE;
     const bool is_other_mode = accept->is_instead ? self->others.is_other_mode
                                                   : accept->is_other_mode;
     bk_completion_accept mine = *accept;
@@ -483,12 +498,14 @@ bk_completion_accepted bk_completion_accept_one(
     }
     bk_completion_end(self, false);
     if (accept->is_instead) bk_completion_follow(self);
+    const uint32_t content_before = document->content;
     accepted.done = accept_run(self, &mine, item);
     if (!accept_is_in(&accepted.done)) {
         accept_refused(self, &before, content, suffix);
         bk_editor_group_back(self->editor, &group);
         return accepted;
     }
+    if (is_late) accept_waits(self, content_before);
     bk_completion_picks_add(self->picks, &place, &self->list, item);
     if (accept->is_commit && had_stop) {
         bk_document_group_close(document);
