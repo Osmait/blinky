@@ -53,7 +53,7 @@ bool bk_tokens_check(bk_tokens *tokens, const bk_tokens_bounds *bounds) {
     }
     for (uint32_t index = 0; index < tokens->inserted_count; index += 1) {
         const bk_tokens_inserted *one = &tokens->inserted[index];
-        if (one->need.letter == 0 || one->kind > BK_CODE_REGEX) return false;
+        if (one->letter == 0 || one->kind > BK_CODE_REGEX) return false;
     }
     tokens->lines_ready = ready;
     tokens->is_complete = ready == bounds->lines;
@@ -188,8 +188,8 @@ bool bk_tokens_inserting(
     BK_ASSERT(tokens->inserted != NULL || tokens->inserted_count == 0);
     for (uint32_t index = 0; index < tokens->inserted_count; index += 1) {
         const bk_tokens_inserted *one = &tokens->inserted[index];
-        const bool is_same = one->need.line == need->line && one->need.column == need->column &&
-                             one->need.letter == need->letter;
+        const bool is_same = one->line == need->line && one->column == need->column &&
+                             one->letter == need->letter;
         if (!is_same) continue;
         BK_ASSERT(one->kind <= BK_CODE_REGEX);
         *kind = one->kind;

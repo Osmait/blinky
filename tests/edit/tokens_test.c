@@ -56,7 +56,7 @@ static void given_tokens_are_of_one_version(void) {
     const bk_token all[2] = {{.start = 0}, {.start = 2, .kind = BK_CODE_COMMENT}};
     const uint32_t first[3] = {0, 2, 2};
     const bk_tokens_inserted inserted = {
-        .need = {.line = 1, .column = 0, .letter = '0'}, .kind = BK_CODE_STRING};
+        .line = 1, .column = 0, .letter = '0', .kind = BK_CODE_STRING};
     const bk_tokens tokens = {.source = BK_TOKENS_GIVEN,
         .version = 7,
         .tokens = all,
@@ -166,8 +166,7 @@ static void world_tokens(world *self, const bk_token *tokens, uint32_t count) {
 }
 
 static void world_inserted(world *self, uint32_t column, uint32_t kind) {
-    self->inserted = (bk_tokens_inserted){
-        .need = {.line = 0, .column = column, .letter = '0'}, .kind = kind};
+    self->inserted = (bk_tokens_inserted){.line = 0, .column = column, .letter = '0', .kind = kind};
     self->editor.tokens.inserted = &self->inserted;
     self->editor.tokens.inserted_count = 1;
 }

@@ -21,10 +21,6 @@
 // The app gives the ones of the core.
 _Static_assert(BLK_GIVEN_LAYERS == BK_GIVEN_LAYERS, "the same number");
 _Static_assert(BLK_PIECE_NO_TYPE == BK_GIVEN_NONE, "the same number");
-_Static_assert(sizeof(blk_given_token) == sizeof(bk_given_token), "the same struct");
-_Static_assert(offsetof(blk_given_token, start) == offsetof(bk_given_token, start), "the same");
-_Static_assert(offsetof(blk_given_token, end) == offsetof(bk_given_token, end), "the same");
-_Static_assert(offsetof(blk_given_token, value) == offsetof(bk_given_token, value), "the same");
 
 // One block of the allocator of the app: this, then the tokens.
 typedef struct api_given {
@@ -126,7 +122,7 @@ blk_result blk_given_set(blk_given *given, const blk_given_answer *answer, uint3
     if (!given_is_good(&own)) return BLK_INVALID;
     const bk_given_answer inside = {.version = own.version,
         .range = {.start = (uint32_t)own.start, .end = (uint32_t)own.end},
-        .tokens = (const bk_given_token *)own.tokens,
+        .tokens = own.tokens,
         .count = own.count};
     return bk_api_result(bk_given_set(&self->inside, &inside, left_out));
 }

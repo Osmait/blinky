@@ -24,21 +24,6 @@ _Static_assert(BLK_CODE_COMMENT == (uint32_t)BK_CODE_COMMENT, "the same number")
 _Static_assert(BLK_CODE_STRING == (uint32_t)BK_CODE_STRING, "the same number");
 _Static_assert(BLK_CODE_REGEX == (uint32_t)BK_CODE_REGEX, "the same number");
 _Static_assert(BLK_LANGUAGE_OF_TEXT == BK_INDEX_NONE, "the same number");
-_Static_assert(sizeof(blk_code_token) == sizeof(bk_token), "the same struct");
-_Static_assert(offsetof(blk_code_token, start) == offsetof(bk_token, start), "the same");
-_Static_assert(offsetof(blk_code_token, language) == offsetof(bk_token, language), "the same");
-_Static_assert(offsetof(blk_code_token, kind) == offsetof(bk_token, kind), "the same");
-_Static_assert(offsetof(blk_code_token, reserved) == offsetof(bk_token, type), "the same");
-_Static_assert(
-    offsetof(blk_code_token, has_brackets) == offsetof(bk_token, has_brackets), "the same");
-_Static_assert(sizeof(blk_code_inserted) == sizeof(bk_tokens_inserted), "the same struct");
-_Static_assert(
-    offsetof(blk_code_inserted, line) == offsetof(bk_tokens_inserted, need.line), "the same");
-_Static_assert(
-    offsetof(blk_code_inserted, column) == offsetof(bk_tokens_inserted, need.column), "the same");
-_Static_assert(
-    offsetof(blk_code_inserted, letter) == offsetof(bk_tokens_inserted, need.letter), "the same");
-_Static_assert(offsetof(blk_code_inserted, kind) == offsetof(bk_tokens_inserted, kind), "the same");
 
 blk_result bk_api_code_tokens(const blk_code_tokens *said, const bk_document *document,
     const bk_languages *languages, bk_tokens *tokens) {
@@ -50,10 +35,10 @@ blk_result bk_api_code_tokens(const blk_code_tokens *said, const bk_document *do
     if (own.version != document->version) return BLK_INVALID;
     bk_tokens made = {.source = BK_TOKENS_GIVEN,
         .version = own.version,
-        .tokens = (const bk_token *)own.tokens,
+        .tokens = own.tokens,
         .line_first = own.line_first,
         .lines_count = own.lines_count,
-        .inserted = (const bk_tokens_inserted *)own.inserted,
+        .inserted = own.inserted,
         .inserted_count = own.inserted_count};
     const bk_reader reader = bk_document_reader(document);
     const bk_tokens_bounds bounds = {.tokens_count = own.tokens_count,

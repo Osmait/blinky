@@ -3,6 +3,9 @@
 // `SparseTokensStore` of Monaco. `docs/budgets/given-tokens.md` says what they cost.
 #pragma once
 
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "base/arena.h"
 #include "base/result.h"
 #include "edit/tokens.h"
@@ -19,12 +22,9 @@ typedef struct bk_document bk_document;
 #define BK_GIVEN_NONE UINT32_MAX // No value: nobody gave a token here.
 #define BK_GIVEN_LAYERS 2U       // One over another, in one view.
 
-/// A token that somebody gives, in bytes of the text.
-typedef struct bk_given_token {
-    uint32_t start;
-    uint32_t end;
-    uint32_t value; // Of the app, but not `BK_GIVEN_NONE`.
-} bk_given_token;
+/// A token that somebody gives, in bytes of the text: the one of the app, whose arrays are read and
+/// written where they are. `value` is of the app, but not `BK_GIVEN_NONE`.
+typedef blk_given_token bk_given_token;
 
 /// `start` is from the one of its block.
 typedef struct bk_given_item {

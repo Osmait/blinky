@@ -3,6 +3,9 @@
 // is now. When they are not there it changes nothing, and says what it needs.
 #pragma once
 
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "rules/language.h"
 #include "text/document.h"
 #include "text/reader.h"
@@ -12,14 +15,13 @@
 
 typedef struct bk_colours bk_colours;
 
-/// From here to the next one, or to the end of the line.
-typedef struct bk_token {
-    uint32_t start;    // A byte of the line.
-    uint32_t language; // As the languages number them, or `BK_INDEX_NONE` for the one of the text.
-    uint32_t kind;     // A `bk_code_kind`.
-    uint32_t type;     // Its name for the lexer, which says its colour. Commands do not read it.
-    uint32_t has_brackets; // `containsBalancedBrackets`: its brackets are brackets, if it is plain.
-} bk_token;
+/// From here to the next one, or to the end of the line. The one of the app, whose arrays are read
+/// where they are: another struct with the same fields would be another type for C. `language` is
+/// as the languages number them, or `BK_INDEX_NONE` for the one of the text, and `kind` is a
+/// `bk_code_kind`. `type` is its name for the lexer, which says its colour, and commands do not
+/// read it. `has_brackets` is `containsBalancedBrackets`: its brackets are brackets, if it is
+/// plain.
+typedef blk_code_token bk_token;
 
 typedef enum bk_tokens_source {
     BK_TOKENS_NONE,    // A plain text: every token is plain.
@@ -36,10 +38,7 @@ typedef struct bk_tokens_need {
 } bk_tokens_need;
 
 /// The kind of code of a letter inserted somewhere.
-typedef struct bk_tokens_inserted {
-    bk_tokens_need need;
-    uint32_t kind;
-} bk_tokens_inserted;
+typedef blk_code_inserted bk_tokens_inserted;
 
 /// Given tokens are of one version of the document, and are not ready for any other. The arrays
 /// are of the app, and live until it gives others or the document changes.

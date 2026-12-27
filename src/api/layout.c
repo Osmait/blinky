@@ -319,7 +319,7 @@ static const layout_row layout_rows[] = {
     FIELD(blk_code_token, start, u32),
     FIELD(blk_code_token, language, u32),
     FIELD(blk_code_token, kind, u32),
-    FIELD(blk_code_token, reserved, u32),
+    FIELD(blk_code_token, type, u32),
     FIELD(blk_code_token, has_brackets, u32),
     STRUCT(blk_code_inserted),
     FIELD(blk_code_inserted, line, u32),

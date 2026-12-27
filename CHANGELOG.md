@@ -4,6 +4,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- `blk_code_token` has `type` in the place of `reserved`: still zero.
 - The late edits of a proposal, as its import, do not go in when undo has taken the proposal out: `blk_completion_late_edits`
   answers `BLK_NOTHING_TO_DO`. After a redo they go in. Monaco writes them.
 - Accepting the best proposal when it does not fit keeps the request that was waiting.

@@ -305,7 +305,8 @@ static bool waiting_show(const bk_tokens *all, const bk_tokens_need *need) {
         uint32_t kind = 0;
         if (!bk_tokens_inserting(all, all->version, need, &kind)) return false;
         TEST_CHECK(waits.inserted_count < INSERTED_MAX);
-        waits.inserted[waits.inserted_count] = (bk_tokens_inserted){.need = *need, .kind = kind};
+        waits.inserted[waits.inserted_count] = (bk_tokens_inserted){
+            .line = need->line, .column = need->column, .letter = need->letter, .kind = kind};
         waits.inserted_count += 1;
         return true;
     }
@@ -2096,9 +2097,9 @@ static void inserted_step(const json *record, uint32_t step) {
     const int64_t kind = number(record, at(record, step, 5));
     TEST_CHECK(kind >= 0 && kind <= (int64_t)BK_CODE_REGEX);
     of->inserted[of->inserted_count] = (bk_tokens_inserted){
-        .need = {.line = spot.line.at,
-            .column = spot.column,
-            .letter = bk_utf8_point((const uint8_t *)letter)},
+        .line = spot.line.at,
+        .column = spot.column,
+        .letter = bk_utf8_point((const uint8_t *)letter),
         .kind = (uint32_t)kind,
     };
     of->inserted_count += 1;

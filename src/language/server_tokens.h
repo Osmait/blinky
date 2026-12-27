@@ -7,6 +7,9 @@
 // in any way, and then only the tokens that make no sense are left out.
 #pragma once
 
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "base/result.h"
 #include "language/given_tokens.h"
 #include "text/positions.h"
@@ -35,13 +38,7 @@ uint32_t bk_server_tokens_read(
     const bk_reader *reader, const bk_server_tokens *said, bk_given_token *tokens, uint32_t *wrong);
 
 /// Some numbers instead of others, from one of the answer before: `SemanticTokensEdit`.
-typedef struct bk_server_edit {
-    uint32_t start;
-    uint32_t removed;
-    const uint32_t *numbers;
-    uint32_t count;
-    uint32_t reserved;
-} bk_server_edit;
+typedef blk_server_edit bk_server_edit;
 
 typedef struct bk_server_change {
     const uint32_t *numbers; // Of the answer before.

@@ -445,7 +445,7 @@ static void what_is_out_of_its_place_is_refused(void) {
     said.tokens[2].language = 2; // There are two.
     refused(&self, &said.all);
     small_make(&said, version);
-    said.tokens[2].reserved = 1;
+    said.tokens[2].type = 1;
     refused(&self, &said.all);
     small_make(&said, version);
     said.line_first[1] = 2; // Two in the first line, and the second one starts before.

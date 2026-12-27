@@ -5,7 +5,6 @@
 #include "api/convert.h"
 #include "base/app_structs.h"
 #include "base/assert.h"
-#include "language/given_tokens.h"
 #include "language/server_tokens.h"
 #include "text/positions.h"
 
@@ -13,11 +12,6 @@
 #include <stdint.h>
 
 // The app gives the edits of the core, and gets its tokens.
-_Static_assert(sizeof(blk_server_edit) == sizeof(bk_server_edit), "the same struct");
-_Static_assert(offsetof(blk_server_edit, start) == offsetof(bk_server_edit, start), "the same");
-_Static_assert(offsetof(blk_server_edit, removed) == offsetof(bk_server_edit, removed), "the same");
-_Static_assert(offsetof(blk_server_edit, numbers) == offsetof(bk_server_edit, numbers), "the same");
-_Static_assert(offsetof(blk_server_edit, count) == offsetof(bk_server_edit, count), "the same");
 _Static_assert(BLK_ENCODING_UTF8 == (uint32_t)BK_ENCODING_UTF8, "the same number");
 _Static_assert(BLK_ENCODING_UTF16 == (uint32_t)BK_ENCODING_UTF16, "the same number");
 _Static_assert(BLK_ENCODING_UTF32 == (uint32_t)BK_ENCODING_UTF32, "the same number");
@@ -39,8 +33,7 @@ blk_result blk_server_tokens_read(const blk_text *text, const blk_server_tokens 
         .encoding = (bk_encoding)own.encoding,
         .value_of = own.value_of,
         .context = own.context};
-    *tokens_count = bk_server_tokens_read(
-        bk_api_reader(text), &inside, (bk_given_token *)tokens, wrong);
+    *tokens_count = bk_server_tokens_read(bk_api_reader(text), &inside, tokens, wrong);
     return BLK_OK;
 }
 
@@ -62,7 +55,7 @@ blk_result blk_server_tokens_change(
     }
     const bk_server_change inside = {.numbers = own.numbers,
         .count = own.count,
-        .edits = (const bk_server_edit *)own.edits,
+        .edits = own.edits,
         .edits_count = own.edits_count};
     return bk_api_result(bk_server_tokens_change(&inside, numbers, max, count));
 }
