@@ -97,6 +97,7 @@ typedef struct registers_targets {
     uint32_t count;
     bool shifts;    // `"1` to `"8` go first to the next one, and `"9` goes away.
     bool adds;      // To what the first one has.
+    bool joins;     // To its last line, and not in one more.
     uint32_t owner; // The register that the text is inside of, which stays, or BK_VIM_NOWHERE.
 } registers_targets;
 
@@ -236,9 +237,10 @@ static void registers_grow(bk_vim_registers *registers, uint32_t place, uint32_t
 }
 
 /// Lines and letters together are lines. What is added to a block goes in rows after its own, and
-/// letters stay letters when a block is added to them.
+/// letters stay letters when a block is added to them. With `joins`, the text goes on with the last
+/// line or the last row.
 static void registers_append(
-    bk_vim_registers *registers, uint32_t place, const bk_vim_register_text *text) {
+    bk_vim_registers *registers, uint32_t place, const bk_vim_register_text *text, bool joins) {
     bk_vim_register *own = &registers->all[place];
     const bool is_lines = own->kind == BK_VIM_LINES || text->kind == BK_VIM_LINES;
     // The width of a block of the app is not known, nor the one of two blocks if one is of the app.
@@ -249,14 +251,15 @@ static void registers_append(
     uint32_t size = 0;
     BK_ASSERT(registers->room - registers->used >= text->text.size + BREAKS_ADDED);
     const bool is_row = own->kind == BK_VIM_BLOCK && !is_lines && own->size > 0;
-    if (is_row || (is_lines && own->size > 0 && last != '\n')) {
+    const bool goes_before = joins && is_lines && last == '\n';
+    if (!joins && (is_row || (is_lines && own->size > 0 && last != '\n'))) {
         to[size] = '\n';
         size += 1;
     }
     bk_memory_copy(to + size, text->text.bytes, text->text.size);
     size += text->text.size;
     if (size > 0) last = to[size - 1U];
-    if (is_lines && last != '\n') {
+    if (is_lines && !goes_before && (joins || last != '\n')) {
         to[size] = '\n';
         size += 1;
     }
@@ -267,7 +270,10 @@ static void registers_append(
     }
     if (own->kind == BK_VIM_BLOCK && text->width > own->width) own->width = text->width;
     if (is_unknown) own->width = 0;
+    const uint32_t end = own->size;
     registers_grow(registers, place, size);
+    // The line break that it had stays the last one.
+    if (goes_before && size > 0) registers_rotate(registers, own->first + end - 1U, 1, size);
     BK_ASSERT(registers->used <= registers->room);
 }
 
@@ -299,7 +305,7 @@ static void registers_fill(bk_vim_registers *registers, const registers_targets 
             text.text.bytes = registers->bytes + registers->all[targets->owner].first + at;
         }
         if (is_added) {
-            registers_append(registers, place, &text);
+            registers_append(registers, place, &text, targets->joins);
         } else {
             registers_put(registers, place, &text);
         }
@@ -354,6 +360,17 @@ bool bk_vim_register_write(
     if (name == '"') registers->unnamed = '0';
     BK_ASSERT(targets.count == 1);
     return true;
+}
+
+bool bk_vim_register_write_keys(bk_vim_registers *registers, uint32_t name, bk_vim_text keys) {
+    const uint32_t place = registers_place(name == '"' ? '0' : name);
+    const bk_vim_register_text text = {.text = keys, .kind = BK_VIM_CHARS};
+    BK_ASSERT(place != BK_VIM_NOWHERE);
+    if (name < 'A' || name > 'Z') return bk_vim_register_write(registers, name, &text);
+    registers_targets targets = {.adds = true, .joins = true};
+    registers_target(&targets, place);
+    BK_ASSERT(targets.count == 1);
+    return registers_write(registers, &targets, &text);
 }
 
 bool bk_vim_register_yank(bk_vim_registers *registers, uint32_t name, uint32_t clipboards,

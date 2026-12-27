@@ -369,6 +369,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   if that one had none.
 - Vim: a count before `.` works after `<Del>`.
 - Vim: `x`, `o` or `u` after the digits of a code of CTRL-V, as in `<C-v>u3b1x`, no longer writes `ÿ`.
+- Vim: `qA` over a register of lines adds the keys to its last line, and not in one more.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each

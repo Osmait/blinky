@@ -2296,6 +2296,27 @@ static void a_count_before_the_dot_is_not_for_delete(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `qA` goes on with the last line that the register has, and `"Ay` of letters is one line more.
+static void keys_are_added_to_the_last_line_of_a_macro(void) {
+    static const typed_case cases[] = {
+        {"b1 c\nb2 d", "\"ayyqAxqu\"ap", "b1 c\nb1 cx\nb2 d", 5},
+        {"b1 c\nb2 d", "\"a2yyqAxqu\"ap", "b1 c\nb1 c\nb2 dx\nb2 d", 5},
+        {"b1 c\nb2 d", "\"ayyqAqu\"ap", "b1 c\nb1 c\nb2 d", 5},
+        {"b1 c\nb2 d", "\"ayyqAxqqAlxquu\"ap", "b1 c\nb1 cxlx\nb2 d", 5},
+        {"b1 c\nb2 d", "qaxqqAxquu\"ap", "bxx1 c\nb2 d", 2},
+        {"b1 c\nb2 d", "\"ayyqAxqj@a", "1 c\nb2 d", 4},
+        {"b1 c\nb2 d", "\"ayw\"AyyqAxqu\"ap", "b1 c\nb1 \nb1 cx\nb2 d", 5},
+        {"b1 c\nb2 d", "\"ayy\"Ayw\"ap", "b1 c\nb1 c\nb1 \nb2 d", 5},
+        {"b1 c\nb2 d", "j\"ayyqAxqu\"ap", "b1 c\nb2 d\nb2 dx", 10},
+        {"b1 c\nb2 d", "<C-v>j\"ayqAxqu\"ap", "bb1 c\nbbx2 d", 1},
+        {"b1 c\nb2 d", "v\"ayqAxqu\"ap", "bbx1 c\nb2 d", 2},
+        {"b1 c\nb2 d", "qAxqu\"ap", "bx1 c\nb2 d", 1},
+        {"b1 c\nb2 d", ":let @a=\"\"<CR>qAxqu\"ap", "bx1 c\nb2 d", 1},
+        {"b1 c\nb2 d", "\"zyyqZxq\"zp", "1 c\nb1 cx\nb2 d", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -2365,6 +2386,7 @@ int main(void) {
         TEST_CASE(a_register_that_is_only_read_takes_nothing),
         TEST_CASE(a_count_of_one_is_the_line_of_the_cursor),
         TEST_CASE(a_register_before_the_dot_is_for_the_change),
-        TEST_CASE(a_count_before_the_dot_is_not_for_delete)};
+        TEST_CASE(a_count_before_the_dot_is_not_for_delete),
+        TEST_CASE(keys_are_added_to_the_last_line_of_a_macro)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -28,6 +28,10 @@ bool bk_vim_register_read(
 bool bk_vim_register_write(
     bk_vim_registers *registers, uint32_t name, const bk_vim_register_text *text);
 
+/// Writes the keys of a macro, in the same way. A capital letter adds them to the last line that
+/// the register has, and not in one more.
+bool bk_vim_register_write_keys(bk_vim_registers *registers, uint32_t name, bk_vim_text keys);
+
 /// What a yank and a delete do with a text. A name of zero is none. A delete with more than one
 /// line, or `is_big`, goes to `"1`, and a small one to `"-`. Without a name the text also goes to
 /// the ones of `clipboards`, which are BK_VIM_CLIPBOARD_...
