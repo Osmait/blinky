@@ -507,4 +507,5 @@ void bk_vim_motion_want(bk_vim_window *window, const bk_vim_target *target) {
     const bool to_end = target->wants == BK_VIM_WANTS_END || target->wants == BK_VIM_WANTS_END_ONCE;
     if (to_end) window->want = BK_VIM_COLUMN_MAX;
     window->wants_again = target->wants != BK_VIM_WANTS_END;
+    window->area_is_new = false;
 }

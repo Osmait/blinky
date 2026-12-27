@@ -35,6 +35,7 @@ void bk_vim_visual_open(bk_vim_window *window, bk_vim_mode mode) {
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     (void)bk_vim_want(window); // On a tab it is still the column of Normal mode.
     window->anchor = window->cursor;
+    window->area_is_new = true;
     window->mode = mode;
     window->block_columns = 0;
 }

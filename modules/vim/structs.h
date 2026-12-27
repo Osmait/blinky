@@ -459,6 +459,7 @@ typedef struct bk_vim_window {
     uint32_t want; // `curswant`: the column that `j` and `k` want.
     uint32_t command_want;
     bool wants_again; // `want` has to be measured again.
+    bool area_is_new; // No motion was done since Visual mode started.
     /// The columns and the cursor of a block that `.` made: it may end inside of a letter. Without
     /// columns there is none.
     uint32_t block_columns;

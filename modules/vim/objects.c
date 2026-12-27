@@ -67,6 +67,7 @@ bool bk_vim_object_find(
     BK_ASSERT(!object.is_visual);
     if (!objects_run(&object, letter)) {
         window->cursor = bk_vim_byte_on_letter(window, object.cursor);
+        window->wants_again = true; // Also if it did not move, as after a `:>`.
         return false;
     }
     const bool is_back = bk_vim_place_is_before(object.cursor, object.start);
@@ -84,12 +85,21 @@ bool bk_vim_object_extend(bk_vim_window *window, uint32_t letter, bool is_around
     object.other = bk_vim_place_of(window, window->anchor);
     BK_ASSERT(window->mode >= BK_VIM_VISUAL);
     BK_ASSERT(window->mode <= BK_VIM_VISUAL_BLOCK);
+    const bool is_new = window->area_is_new && window->cursor == window->anchor;
     const bool is_found = objects_run(&object, letter);
     // With fewer words than the count, the area has the ones that there are.
     window->cursor = bk_vim_byte_of(window, object.cursor);
     window->anchor = bk_vim_byte_of(window, object.other);
     window->wants_again = true;
-    if (!is_found) return false;
+    window->area_is_new = false;
+    if (!is_found) {
+        if (!is_new || window->cursor != window->anchor) return false;
+        // Nothing moved since Normal mode, where a tab counts with its last column.
+        window->want = bk_vim_cursor_column(window, object.cursor);
+        window->wants_again = false;
+        window->area_is_new = true;
+        return false;
+    }
     window->mode = object.mode;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
