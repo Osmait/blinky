@@ -181,6 +181,11 @@ static bool insert_edits_join(bk_vim_window *window, uint32_t row) {
     const uint32_t start = bk_vim_line_end(window, row - 1U);
     if (bk_vim_place_of(window, insert->start).row == row) insert->start = start;
     if (bk_vim_place_of(window, insert->start_first).row == row) insert->start_first = start;
+    const bool is_block = insert->kind == BK_VIM_INSERT_BLOCK ||
+                          insert->kind == BK_VIM_INSERT_BLOCK_END;
+    if (is_block && bk_vim_place_of(window, insert->block_origin).row == row) {
+        insert->has_left_block = true;
+    }
     if (window->mode == BK_VIM_REPLACE) return bk_vim_replaced_back(window, start);
     return insert_edits_back(window, start);
 }

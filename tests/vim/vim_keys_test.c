@@ -2490,7 +2490,24 @@ static void a_word_that_is_not_there_leaves_the_cursor_at_the_end(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
-static const test_case cases[] = {TEST_CASE(a_substitute_leaves_the_way_of_the_search),
+/// Backspace at the start of a block goes to the line before, and the insert ends there as a plain
+/// one: a letter back, and not at the corner of the block.
+static void a_block_that_is_joined_ends_as_a_plain_insert(void) {
+    static const typed_case cases[] = {
+        {"two\nxab\nabc", "j<C-v>I<BS><Esc>", "twoxab\nabc", 2},
+        {"two\nxab\nabc", "j<C-v>jI<BS><Esc>", "twoxab\nabc", 2},
+        {"two\nxab\nabc", "j<C-v>IZ<BS><BS><Esc>", "twoxab\nabc", 2},
+        {"two\nxab\nabc", "j<C-v>I<BS>ZZZZ<Esc>", "twoZZZZxab\nabc", 6},
+        {"two\nxab\nabc", "j<C-v>I<C-w><Esc>", "twoxab\nabc", 2},
+        {"two\nxab\nabc", "j<C-v>I<C-u><Esc>", "twoxab\nabc", 2},
+        {"two\nxab\nabc", "j<C-v>I<CR><BS><Esc>", "two\nxab\nabc", 4},
+        {"two\nxab\nabc", "jl<C-v>jI<BS><Esc>", "two\nab\nabc", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static const test_case cases[] = {TEST_CASE(a_block_that_is_joined_ends_as_a_plain_insert),
+    TEST_CASE(a_substitute_leaves_the_way_of_the_search),
     TEST_CASE(a_word_that_is_not_there_leaves_the_cursor_at_the_end),
     TEST_CASE(a_block_is_found_after_many_blanks),
     TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),

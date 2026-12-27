@@ -57,6 +57,7 @@ void bk_vim_insert_open(
     insert->has_moved = false;
     insert->has_parts = false;
     insert->is_raw_full = false;
+    insert->has_left_block = false;
     window->mode = replaces ? BK_VIM_REPLACE : BK_VIM_INSERT;
     window->is_one_command = false;
 }
@@ -304,7 +305,8 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
         window, is_before ? insert->start : insert->block_origin);
     bk_vim_place at = bk_vim_place_of(window, window->cursor);
     // It goes back to the corner of the block, but not from another line nor with nothing typed.
-    const bool goes_back = is_block && insert->kind != BK_VIM_INSERT_BLOCK_CHANGE && has_text;
+    const bool goes_back = is_block && insert->kind != BK_VIM_INSERT_BLOCK_CHANGE && has_text &&
+                           !insert->has_left_block;
     if (goes_back && at.row == origin.row) {
         window->cursor = bk_vim_byte_on_letter(window, origin);
     } else {

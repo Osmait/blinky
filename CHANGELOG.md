@@ -9,6 +9,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `n` after `:s` or `:g` goes on in the direction of the last search. After a `?` it went down.
 - **Vim**: `daw` and the other objects of words leave the cursor at the end of the text when there are fewer than the
   count.
+- **Vim**: Backspace at the start of a block with `I`, which goes to the line before, leaves the cursor one letter back
+  when the insert ends, and not at the letter where the block started.
 - **Vim**: `]p` and `[p` stopped the program when the line of the cursor was longer than the bytes that a key may work with.
 - Remove Brackets with several cursors takes out the pair of each one or none. When a pair did not fit after others had gone,
   as in an editor with an `edits_max` of 1, or when who keeps the undo refused it, it said `BLK_LIMIT_REACHED` with the text

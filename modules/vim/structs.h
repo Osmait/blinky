@@ -318,9 +318,10 @@ typedef struct bk_vim_insert {
     bool is_pasting;    // What comes is of a register or of the app, and closes no pair.
     bk_vim_paste paste; // What CTRL-R waits for.
     bool is_repeating;
-    bool has_moved;   // A cursor key, and nothing typed since.
-    bool has_parts;   // A cursor key, and maybe something typed since.
-    bool is_raw_full; // Something typed did not fit in `raw`, so it is not done again.
+    bool has_moved;      // A cursor key, and nothing typed since.
+    bool has_parts;      // A cursor key, and maybe something typed since.
+    bool is_raw_full;    // Something typed did not fit in `raw`, so it is not done again.
+    bool has_left_block; // The line where the block starts was joined with the one before.
 } bk_vim_insert;
 
 typedef enum bk_vim_operator {
