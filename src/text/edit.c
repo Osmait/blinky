@@ -3,6 +3,7 @@
 #include "blinky.h"
 
 #include "base/assert.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "base/tree.h"
 #include "base/tree_nodes.h"
@@ -325,16 +326,12 @@ void bk_edits_clean(const bk_document *document, blk_edit *edits, uint32_t count
     }
 }
 
-// Whether some letters are in the memory of the document, which moves them while it makes room.
-static bool text_is_own(const bk_document *document, const blk_edit *edit) {
+bool bk_document_has_text(const bk_document *document, const uint8_t *text, uint64_t text_bytes) {
     BK_ASSERT(document->regions_count > 0);
     BK_ASSERT(document->regions_count <= BK_DOCUMENT_REGIONS_MAX);
-    if (edit->text_bytes == 0) return false;
-    const uintptr_t start = (uintptr_t)edit->text;
     for (uint32_t index = 0; index < document->regions_count; index += 1) {
         const bk_region *region = &document->regions[index];
-        const uintptr_t memory = (uintptr_t)region->memory;
-        if (start >= memory && start - memory < region->size_bytes) return true;
+        if (bk_memory_has(region->memory, region->size_bytes, text, text_bytes)) return true;
     }
     return false;
 }
@@ -352,7 +349,7 @@ static bk_result batch_check(
     for (uint32_t index = 0; index < batch->count; index += 1) {
         const blk_edit *edit = &batch->edits[index];
         if (edit->text == NULL && edit->text_bytes > 0) return BK_INVALID;
-        if (text_is_own(document, edit)) return BK_INVALID;
+        if (bk_document_has_text(document, edit->text, edit->text_bytes)) return BK_INVALID;
         if (edit->start < end_before || edit->end < edit->start) return BK_INVALID;
         if (!bk_reader_is_place_near(&reader, edit->start, &near)) return BK_INVALID;
         if (!bk_reader_is_place_near(&reader, edit->end, &near)) return BK_INVALID;

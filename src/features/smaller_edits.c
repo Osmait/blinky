@@ -82,6 +82,7 @@ static bk_result given_read(
         const blk_edit *edit = &self->given[index];
         if (edit->text == NULL && edit->text_bytes > 0) return BK_INVALID;
         if (edit->text_bytes > UINT32_MAX) return BK_INVALID; // No document takes it.
+        if (bk_document_has_text(document, edit->text, edit->text_bytes)) return BK_INVALID;
         if (edit->start < end || edit->end < edit->start) return BK_INVALID;
         if (!bk_reader_is_place(&reader, edit->start)) return BK_INVALID;
         if (!bk_reader_is_place(&reader, edit->end)) return BK_INVALID;

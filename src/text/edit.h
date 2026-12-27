@@ -29,6 +29,10 @@ typedef struct bk_edit_batch {
 /// each edit writes.
 void bk_edits_clean(const bk_document *document, blk_edit *edits, uint32_t count);
 
+/// Whether some letters are in the memory of the document, which moves them while it makes room. No
+/// edit may write them.
+bool bk_document_has_text(const bk_document *document, const uint8_t *text, uint64_t text_bytes);
+
 /// All the places are the ones of the text before the command. The last edit is done first, so in
 /// `changes` every place is right at its moment.
 bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk_answer *answer);
