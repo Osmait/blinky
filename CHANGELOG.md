@@ -1088,6 +1088,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   The header says how long a million of them take, and that zero is no limit.
 - Destroying the proposals (`blk_completion_destroy`) after something else changed the text, while
   `blk_completion_ask` waits for the best one, does not end the app.
+- `blk_completion_create` for an editor whose text was changed by another window just before. It read a line that was not there
+  any more.
 - `blk_picks_restore` with the texts that `blk_picks_get` gave of the same object is `BLK_INVALID`, and so is
   `blk_completion_answer_give` with a label of `blk_completion_get`. One pick was written over another. An app copies them
   before. `blk_suggestions_set` and `blk_suggestions_behind` refuse in the same way the texts that they paint.

@@ -946,7 +946,8 @@ static uint64_t session_hash(const bk_editor *editor) {
 }
 
 void bk_completion_start(bk_completion *self) {
-    const bk_editor *editor = self->editor;
+    bk_editor *editor = self->editor;
+    bk_editor_follow(editor); // Another one may have changed the text before this.
     const bk_reader reader = bk_document_reader(editor->document);
     BK_ASSERT(self->mode == BK_COMPLETION_IDLE);
     BK_ASSERT(editor->cursors.count > 0);

@@ -593,6 +593,24 @@ static void answers_that_are_wrong(void) {
     proposals_close(&self);
 }
 
+// Another window took out the line of the cursor, and the editor did not hear of it until now.
+static void a_list_for_an_editor_that_is_late(void) {
+    static proposals_world self;
+    proposals_open(&self, "a\nb\nfoo");
+    blk_completion_destroy(self.completion);
+    const blk_edit edit = {.start = 0, .end = 7};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+    const blk_completion_options options = completion_options(&self);
+    TEST_CHECK(blk_completion_create(&options, &self.completion) == BLK_OK);
+    const blk_piece letters = piece(".");
+    TEST_CHECK(blk_completion_sources_set(self.completion, &letters, 1) == BLK_OK);
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    const blk_completion_state state = state_of(&self);
+    TEST_CHECK(state.request != 0 && state.line == 0);
+    proposals_close(&self);
+}
+
 // The label that is seen while the rest of the list is asked is of a memory that the answer
 // empties.
 static void answers_with_what_is_seen(void) {
@@ -1128,6 +1146,7 @@ int main(void) {
         TEST_CASE(a_snippet_with_other_edits),
         TEST_CASE(answers_that_are_wrong),
         TEST_CASE(answers_with_what_is_seen),
+        TEST_CASE(a_list_for_an_editor_that_is_late),
         TEST_CASE(more_than_there_is_room_for),
         TEST_CASE(the_picks_of_the_app),
         TEST_CASE(wrong_options),

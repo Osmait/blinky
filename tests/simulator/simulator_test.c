@@ -31,6 +31,9 @@ static const struct {
     {"the same, in the last line",
         "xe36e910dc3a70af3 edit:127f03628cb416a0 snapshot:0 type:0 accept:0 vim_click:0 command:0 "
         "paste:392b12bdf1 screen:e30ef"},
+    {"proposals for an editor that did not follow another window yet",
+        "xbb723447516892c7 window:d vim_insert:0 window:b command:0 window:fba7c94416 edits:0 "
+        "click:0 edit:6 command:0 vim_click:0 vim_insert:d4d vim_half:c18f17b404 type_apart:3aaff"},
     {"a letter over two linked ranges was lost", "x0 vim_click:406 link:857632 type:ef68dc2d695"},
     {"what to format after a paste started inside of a letter",
         "x7ec1b8aad7dc6d69 paste:ad history:0 vim_question:0 vim_line:0 vim_line:f window:0 "
