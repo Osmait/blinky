@@ -891,6 +891,32 @@ static void a_normal_goes_over_the_numbers_of_the_lines(void) {
     CHECK_ROWS(rows);
 }
 
+/// The blanks at the end are keys of `:normal`, and text of a `:s` without its last sign.
+static void a_global_keeps_the_blanks_of_its_command(void) {
+#define WORDS "foo a\nb foo\nfoo foo"
+    static const commands_row rows[] = {
+        {WORDS, ":g/foo/norm I# <CR>", "# foo a\n# b foo\n# foo foo", 17, ""},
+        {WORDS, ":g/a/norm I# <CR>", "# foo a\nb foo\nfoo foo", 1, ""},
+        {WORDS, ":v/a/norm A <CR>", "foo a\nb foo \nfoo foo ", 20, ""},
+        {WORDS, ":v/a/norm A ; <CR>", "foo a\nb foo ; \nfoo foo ; ", 24, ""},
+        {WORDS, ":g/foo/normal! I  <CR>", "  foo a\n  b foo\n  foo foo", 17, ""},
+        {WORDS, ":g/foo/norm I<C-v><Tab><CR>", "\tfoo a\n\tb foo\n\tfoo foo", 14, ""},
+        {WORDS, ":silent g/foo/norm I# <CR>", "# foo a\n# b foo\n# foo foo", 17, ""},
+        {WORDS, ":g/a/g/foo/norm A <CR>", "foo a \nb foo\nfoo foo", 5, ""},
+        {WORDS, ":g/foo/s/$/ <CR>", "foo a \nb foo \nfoo foo ", 14, ""},
+        {WORDS, ":g/foo/s/o/x <CR>", "fx o a\nb fx o\nfx o foo", 14, ""},
+        {WORDS, ":g/foo/s/o/x/|s/$/ <CR>", "fxo a \nb fxo \nfxo foo ", 14, ""},
+        // The other commands do not see them.
+        {WORDS, ":g/foo/d <CR>", "", 0, ""},
+        {WORDS, ":g/foo/  t.  <CR>", "foo a\nfoo a\nb foo\nb foo\nfoo foo\nfoo foo", 32, ""},
+        {WORDS, ":g/foo/m0 <CR>", "foo foo\nb foo\nfoo a", 0, ""},
+        {WORDS, ":g/foo/s/o/x/g <CR>", "fxx a\nb fxx\nfxx fxx", 12, ""},
+        {WORDS, ":g/foo/ <CR>", WORDS, 12, ""},
+    };
+#undef WORDS
+    CHECK_ROWS(rows);
+}
+
 /// The empty line after the last line break is not one of "all the lines", and a range without it
 /// does not take that line break away. As Vim 9.1 and Neovim write the file.
 static void the_end_of_the_text_stays(void) {
@@ -1785,6 +1811,7 @@ int main(void) {
         TEST_CASE(an_option_that_moves_the_columns_is_told),
         TEST_CASE(whichwrap_has_the_arrows_and_the_tilde), TEST_CASE(silent_goes_before_a_command),
         TEST_CASE(a_word_ends_before_every_emoji), TEST_CASE(a_count_of_lines_is_said_as_vim),
-        TEST_CASE(a_letter_has_the_simple_case), TEST_CASE(a_mapping_may_leave_the_line_open)};
+        TEST_CASE(a_letter_has_the_simple_case), TEST_CASE(a_mapping_may_leave_the_line_open),
+        TEST_CASE(a_global_keeps_the_blanks_of_its_command)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

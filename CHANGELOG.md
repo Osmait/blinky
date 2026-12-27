@@ -305,6 +305,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Vim: `gn` finds a match without letters in an empty first line, as with `/^`, and `vgn` ends on the line break that it takes.
 - **Vim**: a mapping that leaves the line of `:` open, as `nnoremap <F2> :%s/`, waits for the rest of it. An Enter was added to
   any line without one, so a mapping to rename a word deleted it in all of the file. Now it is only for a name alone, as `:w`.
+- **Vim**: `:g/x/norm I# ` types the blank at the end too, and `:g/x/s/$/ ` writes it. `:g` and `:v` cut the blanks of their command.
 - Vim: `3&` takes three lines, as `:.,.+2s`. The count was of nothing.
 - Vim: the register `.` keeps what was typed before an arrow if nothing is written after it.
 - Vim: `r<CR>` sets the marks `[` and `]`.

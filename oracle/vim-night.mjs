@@ -83,7 +83,7 @@ const kinds = [
 		return `:${range()}s/${what}/${by}/${one(['', 'g', '', 'g', 'gi', 'n'])}<CR>`;
 	}],
 	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'j!', 'd a', 'y b', 'normal! x'])}<CR>`],
-	[3, () => `:${one(['g', 'v', 'g'])}/${pattern()}/${one(['d', 't.', 'm0', 's/o/0/', 'j', 'normal! A;', 'y A', '>'])}<CR>`],
+	[3, () => `:${one(['g', 'v', 'g'])}/${pattern()}/${one(['d', 't.', 'm0', 's/o/0/', 'j', 'normal! A;', 'normal! A ', 'normal! I# ', 's/$/ ', 'd ', 'y A', '>'])}<CR>`],
 	[2, () => `q${one(['a', 'b'])}${small()}${maybe(2, () => 'j')}q${number()}@${one(['a', 'b', '@'])}`],
 	// A mapping that leaves the line open, and what is typed after it.
 	[1, () => `:nnoremap Q :${range()}s/${pattern()}/<CR>Q${other()}/${one(['', 'g'])}<CR>`],

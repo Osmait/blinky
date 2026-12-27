@@ -444,7 +444,8 @@ static bool ex_read_simple(bk_vim_window *window, bk_vim_text line, bk_vim_ex_co
     if (own.size == 0 || bk_vim_text_find(own, 0, '|') < own.size) return false;
     if (!bk_vim_is_alpha(own.bytes[0])) return false; // It has a range.
     if (!ex_find(window->vim, ex_read_name(&reader), command)) return false;
-    command->argument = bk_vim_text_part(own, reader.at, own.size);
+    const bk_vim_text written = bk_vim_text_part(own, reader.at, own.size);
+    command->argument = ex_argument(window, command, written);
     BK_ASSERT(command->id != BK_VIM_EX_NONE);
     return true;
 }
@@ -454,9 +455,8 @@ bool bk_vim_ex_goes_at_once(bk_vim_window *window, bk_vim_text line) {
     BK_ASSERT(line.bytes != NULL || line.size == 0);
     if (!ex_read_simple(window, line, &command)) return false;
     BK_ASSERT(command.name.size > 0);
-    const bk_vim_text argument = bk_vim_text_trim(command.argument);
-    if (command.id == BK_VIM_EX_DELETE) return argument.size == 0;
-    if (command.id == BK_VIM_EX_COPY) return bk_vim_text_is(argument, BK_VIM_TEXT("."));
+    if (command.id == BK_VIM_EX_DELETE) return command.argument.size == 0;
+    if (command.id == BK_VIM_EX_COPY) return bk_vim_text_is(command.argument, BK_VIM_TEXT("."));
     return command.id == BK_VIM_EX_SUBSTITUTE &&
            bk_vim_ex_substitute_is_apart(window, command.argument);
 }

@@ -180,7 +180,8 @@ static bool global_pattern(
     const bk_vim_text kept = bk_vim_kept_text(&vim->search.pattern);
     if (!bk_vim_kept_set(&vim->search.sub_pattern, kept)) return false; // `:&` looks for it too.
     if (!bk_vim_match_set_range(window, kept, BK_VIM_CASE_USUAL, keeps_end)) return false;
-    *rest = bk_vim_text_trim(bk_vim_text_part(argument, at, argument.size));
+    // The blanks at its end may be keys, as in `:g/x/normal I# `.
+    *rest = bk_vim_text_trim_start(bk_vim_text_part(argument, at, argument.size));
     if (rest->size == 0) *rest = BK_VIM_TEXT("p");
     BK_ASSERT(kept.size > 0);
     return true;
