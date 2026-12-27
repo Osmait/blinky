@@ -152,7 +152,7 @@ static bool ex_retab_lines(ex_retab_work *work, const bk_vim_ex_range *range) {
         const bk_vim_text same = bk_vim_copy(window, work->same_start, work->same_end);
         bk_vim_edits_add(&work->edits, work->same_start, work->same_end, same);
     }
-    window->change_mark = work->first;
+    bk_vim_change_at(window, work->first);
     return bk_vim_edits_apply(window, &work->edits);
 }
 

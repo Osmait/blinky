@@ -9,6 +9,7 @@
 #include "vim/comments.h"
 #include "vim/edits.h"
 #include "vim/indents.h"
+#include "vim/last_line.h"
 #include "vim/lines.h"
 #include "vim/near.h"
 #include "vim/options.h"
@@ -173,6 +174,7 @@ static bool break_apply(bk_vim_window *window, const bk_vim_edits *edits) {
         }
     }
     if (!bk_vim_edits_apply(window, edits)) return false;
+    bk_vim_last_line_forget(window);
     window->cursor = (uint32_t)((end > cursor ? end : cursor) - gone + added);
     // For Vim the insert started in that line, which ends before that column now.
     if (insert->start > first && insert->start <= cursor) insert->start = first;

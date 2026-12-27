@@ -525,9 +525,11 @@ static void what_is_another_way_on_purpose(void) {
         {"aaa bbb", ":set tw=7<CR>wRxxxcc<BS><BS><BS><BS><BS><BS><BS><Esc>", "aaa bbb", 1, NULL},
         {"aaa bbb", ":set tw=7<CR>RAAA BBBC<BS><BS><BS><BS><BS><Esc>", "AAA bbb", 2, NULL},
         // Undo leaves the cursor at the change, and not where the command was typed.
-        {"zz\naaa bbb", ":set tw=7<CR>jA ccc ddd<Esc>u", "zz\naaa bbb", 9, NULL},
-        {"zz\naaa bbb ccc ddd\nyy", ":set tw=7<CR>jAc<Esc>u<C-r>", "zz\naaa bbb\nccc\ndddc\nyy", 18,
+        {"zz\naaa bbb", ":set tw=7<CR>jA ccc ddd<Esc>u", "zz\naaa bbb", 3, NULL},
+        {"zz\naaa bbb ccc ddd\nyy", ":set tw=7<CR>jAc<Esc>u<C-r>", "zz\naaa bbb\nccc\ndddc\nyy", 3,
             NULL},
+        // The lines are others, so `U` has none.
+        {"aa bb\ncc", ":set tw=5<CR>Ax dd<Esc>U", "aa\nbbx\ndd\ncc", 8, NULL},
         // The end of a comment after CTRL-V is two letters.
         {" * a", ":set fo+=r<CR>A<CR><C-v>/<Esc>", " * a\n * /", 8, NULL},
     };

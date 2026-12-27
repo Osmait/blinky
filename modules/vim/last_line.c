@@ -130,7 +130,7 @@ static bool last_line_swap(bk_vim_window *window) {
     if (!bk_vim_change_fits(window, start, end, text)) return false;
     const bk_vim_place cursor = bk_vim_place_of(window, window->cursor);
     last_line_read(window, row, cursor.row == row ? cursor.column : column);
-    window->change_mark = start;
+    bk_vim_change_at(window, start);
     if (!bk_vim_change(window, start, end, text)) return false;
     window->cursor = bk_vim_byte_on_letter(window, (bk_vim_place){.row = row, .column = column});
     window->wants_again = true;

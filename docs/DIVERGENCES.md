@@ -321,9 +321,7 @@ them starts to work, so the list stays true.
 | Patterns | E383 | `\%Vab`, `a\%[b]`, `\%1lab`, `\%1cab`, `\%#ab`, `\(a\)\@>b`, `\Zab` |
 | Patterns | E486 | `[[=a=]]b`, `[[.a.]]b` |
 | Operators | This operator | `g@j`, `zfj`, `zyj` |
-| Keys of Normal mode | The bell | `gf`, `gx`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
-| Keys of Normal mode | The bell | `gx`, `g-`, `g+`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
-| Keys of Normal mode | The bell | `g-`, `g+`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
+| Keys of Normal mode | The bell | `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
 | Registers | The bell | `"%`, `"#`, `"=` |
 
 - `<S-CR>`, `<C-Del>`, `<C-Insert>`, `<C-Space>` and the keys with Alt do nothing in Normal and Visual mode, and the app may
