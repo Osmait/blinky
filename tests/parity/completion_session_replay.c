@@ -173,6 +173,10 @@ static void accept(replay *self, bk_completion_accept how) {
     bk_completion *completion = &self->world.completion;
     bk_completion_edit edits[EDITS_MAX] = {0};
     bk_snippet_values values = {.random = {1, 2}};
+    if (how.at >= completion->model.shown_count) {
+        self->wrong = "nothing to accept";
+        return;
+    }
     const uint32_t item = bk_completion_model_item(&completion->model, how.at);
     how.values = &values;
     if (completion->list.items[item].source != BK_COMPLETION_SOURCE_CHOICES) {

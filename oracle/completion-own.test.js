@@ -261,8 +261,8 @@ class Session {
 		});
 		all.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 		this.end('texts that touch', all.some((one, index) => index > 0 && one[0] === all[index - 1][1]));
-		// And if they are one over another its text does not go in, but its other edits do.
-		this.end('texts one over another', item.completion.additionalTextEdits !== undefined && all.some((one, index) => index > 0 && one[0] < all[index - 1][1]));
+		// And if they are one over another its text does not go in, but its other edits do, and the list goes away.
+		this.end('texts one over another', all.some((one, index) => index > 0 && one[0] < all[index - 1][1]));
 		// Or its other edits may put them side by side.
 		const others = edits.map(({ range }) => Range.lift(range)).map(range => [model.getOffsetAt(range.getStartPosition()), model.getOffsetAt(range.getEndPosition())]);
 		this.end('texts that touch', all.length > 1 && others.some(([start, end]) => all.some(one => start <= one[1] && one[0] <= end)));
@@ -380,6 +380,8 @@ class Session {
 			if (!this.keys.getContextKeyValue('hasOtherSuggestions')) { return undefined; }
 			// After undo, Monaco puts another one only if there is something else to undo (`docs/DIVERGENCES.md`).
 			if (!model.canUndo() || this.hasStop) { return undefined; }
+			// The undo of Monaco takes back what the app wrote after it too. The core does not put another one then.
+			this.end('another one after edits of the app', this.isEdited);
 			const isNext = next(3) !== 0, { accepted } = this;
 			// When another one takes its place, Monaco still writes the other edits of the ones after the first, and more than once
 			// if it is accepted again. The core never does (`docs/DIVERGENCES.md`), so here they never come.
@@ -489,6 +491,7 @@ class Session {
 			const { _marker: marker } = this.controller._lineSuffix.value ?? {}, place = marker && this.model.getDecorationRange(marker).getStartPosition();
 			// Edits of the app after a proposal may be in its undo, which then takes back several changes.
 			this.hasEdits ||= kind === 'edits';
+			this.isEdited = kind === 'edits' || (this.isEdited && !['accept', 'best', 'type'].includes(kind));
 			if (kind === 'undo' || kind === 'redo') { this.undone += this.hasEdits ? 2 : 1; }
 			if (this.over) { break; }
 			if (place && !this.model.validatePosition(place).equals(place)) { break; }

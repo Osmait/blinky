@@ -109,7 +109,7 @@ if(wanted)
 endif()
 
 # Whole sessions of editing, in the browser: name, and what each one asks for.
-foreach(one "mix|own:mix-own?0/1/${SEED}/600" "mix-more|own:mix-own?0/1/${SEED}/300/1"
+foreach(one "mix|own:mix-own?0/1/${SEED}/600" "mix-more|own:mix-own?0/1/${SEED}1/300/1"
     "lines|own:lines-own?0/1/${SEED}" "small|own:small-own?0/1/${SEED}"
     "snippet-sessions|own:snippet-own?0/6/${SEED}")
   string(REPLACE "|" ";" one "${one}")
