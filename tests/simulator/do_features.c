@@ -37,8 +37,43 @@ static void find_state_look(sim *self) {
         state.result <= 0 && (state.result == BLK_OK || (results & SIM_BIT(state.result)) != 0));
 }
 
+static void find_undone(sim *self, bool is_redo) {
+    sim_document *of = self->finding_at->of;
+    blk_answer answer = {.size = sizeof(answer)};
+    const blk_result done = is_redo ? blk_document_redo(of->document, &answer)
+                                    : blk_document_undo(of->document, &answer);
+    if (answer.undo_forgotten > 0) of->may_forget = true;
+    sim_did(self, is_redo ? "redo of what find replaced" : "undo of what find replaced", done,
+        SIM_LIMITS);
+    if (done != BLK_OK || self->has_ended) return;
+    if (!is_redo) TEST_CHECK(of->model.content == self->replaced_from);
+}
+
+/// Replacing all does not let anything else in. Without matches there is nothing to wait for.
+static bool find_is_locking(const sim *self) {
+    const blk_command nothing = {.size = sizeof(nothing)};
+    blk_document *document = self->finding_at->of->document;
+    return blk_document_edit_room(document, &nothing, 0, 0, NULL) == BLK_BUSY;
+}
+
+/// Replacing all is one step of undo, whatever came between its rounds. Only right after the last
+/// one: later there may be others.
+static void find_replaced_look(sim *self) {
+    if (!self->is_replacing || !find_is_open(self)) return;
+    const sim_document *of = self->finding_at->of;
+    if (find_is_locking(self)) return;
+    self->is_replacing = false;
+    blk_finding_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_finding_get(self->finding, &state) == BLK_OK);
+    if (state.result != BLK_OK) TEST_CHECK(of->model.content == self->replaced_from);
+    if (of->model.content == self->replaced_from) return;
+    find_undone(self, false);
+    if (!self->has_ended && of->model.content == self->replaced_from) find_undone(self, true);
+}
+
 /// Opens, closes, or searches something else.
 void sim_do_find(sim *self) {
+    self->is_replacing = false;
     static const char *const texts[] = {"o", "foo", "a", "\\w+", "^", "$", "(o)|a", "\n", "x*", "(",
         "one", "\\s+$", "", "\xC3\xA9"};
     static const char *const others[] = {"", "x", "foo foo", "$1$1", "a\nb", "\\n", "$&$&"};
@@ -80,6 +115,8 @@ static void find_event(sim *self, const sim_event *event) {
     sim_done(self, "blk_finding_step");
     if (self->has_ended) return;
     find_state_look(self);
+    find_replaced_look(self);
+    if (self->has_ended) return;
     if (is_done == 0) sim_later(self, find_event, event->who, 0);
 }
 
@@ -88,6 +125,7 @@ void sim_do_find_go(sim *self) {
         sim_do_find(self);
         return;
     }
+    self->is_replacing = false;
     static const uint32_t kinds[] = {BLK_FINDING_NEXT, BLK_FINDING_REPLACE, BLK_FINDING_REPLACE_ALL,
         BLK_FINDING_PREVIOUS, BLK_FINDING_GO, BLK_FINDING_SELECT_ALL, BLK_FINDING_SEARCH};
     if (sim_choose(self, 3) == 0) { // As an app that searches again after it is told of an edit.
@@ -104,8 +142,35 @@ void sim_do_find_go(sim *self) {
     }
     const uint32_t kind = kinds[sim_choose(self, 7)];
     const blk_result done = blk_finding_do(self->finding, kind, sim_choose(self, 8));
+    self->is_replacing = done == BLK_OK && kind == BLK_FINDING_REPLACE_ALL && find_is_locking(self);
+    self->replaced_from = self->finding_at->of->model.content;
     sim_say(self, "  find command %u", kind);
     sim_did(self, "blk_finding_do", done, USUAL | SIM_BIT(BLK_INVALID) | SIM_BIT(BLK_UNSUPPORTED));
+    sim_later(self, find_event, 0, 0);
+}
+
+/// Replaces a letter that the text has, in short parts, so that there is time for something else
+/// between two rounds.
+void sim_do_replace_all(sim *self) {
+    static const char *const others[] = {"", "x", "foo foo", "a\nb"};
+    const uint32_t other = sim_choose(self, 4);
+    const uint32_t place = sim_choose(self, UINT32_MAX);
+    if (!find_is_open(self)) sim_do_find(self);
+    if (self->has_ended || !find_is_open(self)) return;
+    const sim_model *model = &self->finding_at->of->model;
+    if (model->text_bytes == 0 || model->text[place % model->text_bytes] >= 0x80U) return;
+    const uint8_t letter = model->text[place % model->text_bytes];
+    const blk_finding_asked asked = {.size = sizeof(asked),
+        .text = {.text = &letter, .text_bytes = 1},
+        .replacement = sim_piece(others[other])};
+    self->is_replacing = false;
+    if (blk_finding_change(self->finding, &asked) != BLK_OK) return;
+    for (uint32_t turn = 0; turn < 1000 && blk_finding_step(self->finding, WORK) == 0;) turn += 1;
+    const blk_result done = blk_finding_do(self->finding, BLK_FINDING_REPLACE_ALL, 0);
+    self->is_replacing = done == BLK_OK && find_is_locking(self);
+    self->replaced_from = model->content;
+    sim_say(self, "  letter %u", letter);
+    sim_did(self, "replace all", done, USUAL | SIM_BIT(BLK_INVALID));
     sim_later(self, find_event, 0, 0);
 }
 

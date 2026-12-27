@@ -44,6 +44,7 @@ After each call, in a model that knows what the header says and shares no code w
   folds, what was found, what is asked to a server.
 - A letter that is typed is before the cursor.
 - What `blk_document_edit_room` promised fits, and undo of several edits of one step gives back the text of before them.
+- Replacing all with the box is one step of undo, whatever came between its parts.
 - A text that was given to a call is the one that `--say` printed: each step has its own place for the ones that it makes.
 - What is done in the background ends in a number of parts that depends on the size of the text.
 

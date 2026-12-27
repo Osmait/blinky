@@ -152,6 +152,8 @@ struct sim {
     blk_echoes *echoes[2];
     sim_editor *finding_at; // Where each one is open, or NULL.
     sim_editor *echoes_at[2];
+    bool is_replacing; // All of them, since the text had `replaced_from`.
+    uint32_t replaced_from;
     blk_picks *picks;
     blk_growing *growing;
     blk_vim *vim;
@@ -372,6 +374,7 @@ void sim_do_fold(sim *self);
 void sim_do_fold_app(sim *self);
 void sim_do_find(sim *self);
 void sim_do_find_go(sim *self);
+void sim_do_replace_all(sim *self);
 void sim_do_echoes(sim *self);
 void sim_do_complete(sim *self);
 void sim_do_accept(sim *self);

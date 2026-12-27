@@ -1,4 +1,5 @@
-// Replacing all in several rounds, after what a person may do before, against a slow model.
+// Replacing all in several rounds, after what a person may do before and in the middle, against a
+// slow model.
 #define BLK_UNSTABLE
 #include "blinky.h"
 
@@ -106,7 +107,21 @@ static bool is_same(const text_copy *one, const text_copy *other) {
     return one->size == other->size && memcmp(one->text, other->text, one->size) == 0;
 }
 
-static blk_result replace_all(box *self, const char *written) {
+static blk_finding_state box_state(const box *self) {
+    blk_finding_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_finding_get(self->finding, &state) == BLK_OK);
+    return state;
+}
+
+/// Something that comes between two parts of replacing all. The document takes nothing meanwhile.
+typedef void box_interrupt(box *self);
+
+static bool is_replacing(const box *self) {
+    const blk_command nothing = {.size = sizeof(nothing)}; // The search of later does not lock it.
+    return blk_document_edit_room(self->world.document, &nothing, 0, 0, NULL) == BLK_BUSY;
+}
+
+static blk_result replace_all(box *self, const char *written, box_interrupt *interrupt) {
     const blk_finding_asked asked = {.size = sizeof(asked),
         .flags = BLK_FINDING_LOOPING | BLK_FINDING_MATCHING_CASE,
         .text = piece("foo"),
@@ -114,20 +129,23 @@ static blk_result replace_all(box *self, const char *written) {
     TEST_CHECK(blk_finding_change(self->finding, &asked) == BLK_OK);
     box_wait(self);
     TEST_CHECK(blk_finding_do(self->finding, BLK_FINDING_REPLACE_ALL, 0) == BLK_OK);
+    while (interrupt != NULL && is_replacing(self)) {
+        interrupt(self);
+        (void)blk_finding_step(self->finding, 1U + draw(self, 16));
+    }
     box_wait(self);
-    blk_finding_state state = {.size = sizeof(state)};
-    TEST_CHECK(blk_finding_get(self->finding, &state) == BLK_OK);
-    return state.result;
+    return box_state(self).result;
 }
 
-// `written` goes in the box, and the document has `instead`.
-static void replace_and_check(box *self, const char *written, const char *instead) {
+// `written` goes in the box, and the document has `instead`. Then one undo takes all of it back.
+static void replace_between(
+    box *self, const char *written, const char *instead, box_interrupt *interrupt) {
     static text_copy before;
     static text_copy wanted;
     static text_copy found;
     read_all(self, &before);
     const uint32_t count = model(&before, instead, &wanted);
-    TEST_CHECK(replace_all(self, written) == BLK_OK);
+    TEST_CHECK(replace_all(self, written, interrupt) == BLK_OK);
     read_all(self, &found);
     if (count <= self->edits_max) {
         without_blanks(&wanted);
@@ -140,18 +158,22 @@ static void replace_and_check(box *self, const char *written, const char *instea
     TEST_CHECK(is_same(&found, &before));
 }
 
+static void replace_and_check(box *self, const char *written, const char *instead) {
+    replace_between(self, written, instead, NULL);
+}
+
 static blk_result put_snippet(box *self, const char *text) {
     const blk_snippet snippet = {.size = sizeof(snippet), .text = piece(text)};
     return blk_editor_snippet(self->world.editor, &snippet, NULL);
 }
 
-static void enter(box *self) {
+static blk_result enter(box *self) {
     const blk_editor_command command = {.size = sizeof(command),
         .kind = BLK_DO_TYPE,
         .flags = BLK_HOW_KEYBOARD,
         .text = (const uint8_t *)"\n",
         .text_bytes = 1};
-    TEST_CHECK(blk_editor_do(self->world.editor, &command, NULL) == BLK_OK);
+    return blk_editor_do(self->world.editor, &command, NULL);
 }
 
 // The next edit takes out the indentation that Enter left (#155).
@@ -159,7 +181,7 @@ static void after_an_enter(void) {
     static box self;
     box_open(&self, "    a\n    foo foo foo\n    foo foo\n    foo", 2);
     view_world_cursor(&self.world, 5);
-    enter(&self);
+    TEST_CHECK(enter(&self) == BLK_OK);
     view_world_cursor(&self.world, 15); // The box does it when it goes to a match.
     replace_and_check(&self, "bar!", "bar!");
     box_close(&self);
@@ -194,12 +216,6 @@ static void with_linked_ranges(void) {
     box_close(&self);
 }
 
-static blk_finding_state box_state(const box *self) {
-    blk_finding_state state = {.size = sizeof(state)};
-    TEST_CHECK(blk_finding_get(self->finding, &state) == BLK_OK);
-    return state;
-}
-
 static void read_only_set(box *self, bool is_read_only) {
     blk_editor_settings settings = {.size = sizeof(settings)};
     TEST_CHECK(blk_editor_settings_get(self->world.editor, &settings) == BLK_OK);
@@ -215,12 +231,16 @@ static void text_is(const box *self, const char *expected) {
     TEST_CHECK(memcmp(now.text, expected, now.size) == 0);
 }
 
+static blk_document_info info_of(const box *self) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(self->world.document, &info) == BLK_OK);
+    return info;
+}
+
 // Nothing is left in the undo history, and the document can be edited again.
 static void nothing_was_done(box *self, const char *text) {
     text_is(self, text);
-    blk_document_info info = {.size = sizeof(info)};
-    TEST_CHECK(blk_document_info_get(self->world.document, &info) == BLK_OK);
-    TEST_CHECK(info.can_undo == 0 && info.can_redo == 0);
+    TEST_CHECK(info_of(self).can_undo == 0 && info_of(self).can_redo == 0);
     TEST_CHECK(blk_finding_moved(self->finding) == BLK_OK);
     TEST_CHECK(view_world_run(&self->world, BLK_DO_TYPE, "z") == BLK_OK);
 }
@@ -331,7 +351,7 @@ static void act(box *self) {
         BLK_DO_DELETE_LEFT, BLK_DO_DOWN, BLK_DO_END, BLK_DO_UNDO, BLK_DO_REDO, BLK_DO_DUPLICATE};
     const uint32_t what = draw(self, 10);
     if (what < 3) (void)view_world_run(&self->world, BLK_DO_TYPE, words[draw(self, 7)]);
-    if (what == 3 || what == 4) enter(self);
+    if (what == 3 || what == 4) (void)enter(self);
     if (what == 5) (void)view_world_run(&self->world, kinds[draw(self, 6)], NULL);
     if (what == 6) (void)put_snippet(self, templates[draw(self, 3)]);
     if (what == 7) (void)view_world_run(&self->world, BLK_DO_SNIPPET_NEXT, NULL);
@@ -361,6 +381,62 @@ static void act(box *self) {
     }
 }
 
+static void press_right(box *self) {
+    TEST_CHECK(view_world_run(&self->world, BLK_DO_RIGHT, NULL) == BLK_OK);
+}
+
+static void press_letter(box *self) {
+    TEST_CHECK(view_world_run(&self->world, BLK_DO_TYPE, "x") == BLK_BUSY);
+}
+
+static void press_undo(box *self) {
+    TEST_CHECK(view_world_run(&self->world, BLK_DO_UNDO, NULL) == BLK_BUSY);
+}
+
+// Each one of them ended the step of undo, also when it was refused (#565).
+static void a_key_between_two_rounds(void) {
+    static box_interrupt *const keys[] = {press_right, press_letter, press_undo};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        static box self;
+        box_open(&self, "foo foo foo foo foo foo foo foo", 2);
+        replace_between(&self, "bar!", "bar!", keys[index]);
+        TEST_CHECK(info_of(&self).can_undo == 0);
+        box_close(&self);
+    }
+}
+
+// The rounds before go back when one of them fails, whatever came in between: it ended the app.
+static void a_key_and_then_it_fails(void) {
+    static const char text[] = "foo foo foo foo foo foo foo foo";
+    for (uint32_t rounds = 1; rounds < 8; rounds += 1) {
+        static box self;
+        box_open(&self, text, 1);
+        const blk_finding_asked asked = {
+            .size = sizeof(asked), .text = piece("foo"), .replacement = piece("x")};
+        TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_OK);
+        box_wait(&self);
+        TEST_CHECK(blk_finding_do(self.finding, BLK_FINDING_REPLACE_ALL, 0) == BLK_OK);
+        static text_copy now;
+        for (uint32_t round = 1; round <= rounds; round += 1) {
+            for (read_all(&self, &now); now.size > sizeof(text) - 1U - ((size_t)round * 2U);) {
+                TEST_CHECK(blk_finding_step(self.finding, 1) == 0);
+                read_all(&self, &now);
+            }
+            press_letter(&self);
+        }
+        read_only_set(&self, true);
+        box_wait(&self);
+        TEST_CHECK(box_state(&self).result == BLK_BUSY);
+        read_only_set(&self, false);
+        nothing_was_done(&self, text);
+        box_close(&self);
+    }
+}
+
+static void act_sometimes(box *self) {
+    if (draw(self, 3) == 0) act(self);
+}
+
 static void after_anything(void) {
     static box self;
     self.random = (test_random){.state = 155};
@@ -371,7 +447,8 @@ static void after_anything(void) {
         static const char *const written[][2] = {
             {"", ""}, {"ab", "ab"}, {"long word", "long word"}, {"a\r\n b", "a\n b"}};
         const uint32_t which = draw(&self, 4);
-        replace_and_check(&self, written[which][0], written[which][1]);
+        box_interrupt *interrupt = draw(&self, 2) == 0 ? act_sometimes : NULL;
+        replace_between(&self, written[which][0], written[which][1], interrupt);
         box_close(&self);
     }
 }
@@ -384,6 +461,8 @@ int main(void) {
         TEST_CASE(with_linked_ranges),
         TEST_CASE(it_becomes_read_only),
         TEST_CASE(the_separators_change_in_the_same_place),
+        TEST_CASE(a_key_between_two_rounds),
+        TEST_CASE(a_key_and_then_it_fails),
         TEST_CASE(after_anything),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

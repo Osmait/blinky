@@ -41,6 +41,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   they are closed. It went on getting what changed in them.
 - Asking a document for room with `blk_document_edit_room` or `blk_document_undo_room` while the box of find or the echoes
   search no longer stops the program, nor makes them find what is not there.
+- A key while the box of find replaces all, with more than `edits_max` matches, no longer leaves a part of them out of its step
+  of undo, nor ends the program if the editor is read-only before it ends.
 - Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.
 - **Next edits**: once the person went to its label, an edit is as any other one: what is far from the screen has its small window,
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does

@@ -487,7 +487,10 @@ void sim_do_given(sim *self) {
 
 /// Goes on with one thing. True if it has nothing left.
 static bool app_background_step(sim *self, uint32_t which, uint32_t work) {
-    if (which == 0 && self->finding_at != NULL) return blk_finding_step(self->finding, work) != 0;
+    if (which == 0 && self->finding_at != NULL) {
+        self->is_replacing = false; // Nobody looks when it ends.
+        return blk_finding_step(self->finding, work) != 0;
+    }
     if ((which == 1 || which == 2) && self->echoes_at[which - 1U] != NULL) {
         return blk_echoes_step(self->echoes[which - 1U], work) != 0;
     }

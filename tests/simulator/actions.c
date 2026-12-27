@@ -59,6 +59,7 @@ const sim_action sim_actions[] = {
     // What helps to write.
     {"find", 3, sim_do_find},
     {"find_go", 5, sim_do_find_go},
+    {"replace_all", 2, sim_do_replace_all},
     {"echoes", 3, sim_do_echoes},
     {"complete", 4, sim_do_complete},
     {"accept", 4, sim_do_accept},

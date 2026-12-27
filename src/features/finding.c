@@ -525,6 +525,9 @@ static bk_result finding_round(bk_finding *self, bool is_last) {
     bk_document_unlock(document);
     // A round may not make room by forgetting the ones before it: all of them are undone together.
     const bool is_kept = document->content != self->content;
+    // Any command in between closes their group, also one that was refused. Nobody wrote meanwhile,
+    // so the last one is theirs.
+    if (is_kept) bk_document_group_open(document);
     if (is_kept) bk_document_keep(document, true);
     const bk_result result = finding_edit(self, &command);
     if (is_kept) bk_document_keep(document, false);

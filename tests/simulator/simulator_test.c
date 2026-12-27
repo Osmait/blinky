@@ -62,6 +62,9 @@ static const struct {
         "suggest:6cd22251e20a899c window:61c9abd6eca6d14d edit:5 promise:0 format:0 window:9 "
         "vim_keys:ef04 vim_keys:0 vim_keys:0 edit:0 vim_keys:0 vim_keys:0 vim_question:0 "
         "edit:c94f3ae3acdc9e9 vim_keys:9e91 find:0 select:0 vim_click:0 vim_keys:4a vim_keys:0"},
+    {"a key between two rounds of replacing all ended their step of undo",
+        "xf5d716b22e749ea4 sequence:0 paste:67479edd7c3 snippet:863e6998d6f1fbb1 replace_all:fc "
+        "command:0 occurrences:0 edits:0 vim_keys:0 command:0 command:0 command:0"},
 };
 
 static void simulator_found(void) {
