@@ -49,7 +49,9 @@ What it gives is valid until somebody asks for another row.
 - The levels of a line take time in proportion to its bytes, times the depth of its brackets, which is 63 at most. The
   rows of one line that are made together share them, and so do the questions of an app until something of the line changes:
   its text, its hints, its colours, or what the decorations say.
-- A row with runs is one walk over its letters, and one sort by levels.
+- A row with runs is one walk over its letters, and one sort by levels. It stays between the questions of an app as its line
+  does, and also while the screen is as wide. The boxes and the cursors that are asked for from the start of a row to its end
+  are one walk more, all of them: each one is measured from the one before.
 
 ## Goals
 

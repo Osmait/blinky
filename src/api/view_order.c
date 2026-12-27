@@ -95,8 +95,7 @@ static void row_plain(
     if (!is_boxes || seen.left < seen.right) row_answer(asked, &seen);
 }
 
-static void row_ordered(
-    const bk_row_order *order, bool is_boxes, row_question *asked, bool *is_rough) {
+static void row_ordered(bk_row_order *order, bool is_boxes, row_question *asked, bool *is_rough) {
     BK_ASSERT(order->is_ordered);
     BK_ASSERT(asked->count == 0);
     if (!is_boxes) {
@@ -106,8 +105,8 @@ static void row_ordered(
         }
         return;
     }
-    bk_row_order_boxes walk = bk_row_order_boxes_of(
-        order, asked->range.start, asked->range.end, is_rough);
+    const bk_row_range range = {.start = asked->range.start, .end = asked->range.end};
+    bk_row_order_boxes walk = bk_row_order_boxes_near(order, range, &order->near, is_rough);
     bk_row_order_box box;
     while (bk_row_order_boxes_next(order, &walk, &box)) {
         const bk_row_order_seen seen = {.left = box.left, .right = box.right};

@@ -646,6 +646,32 @@ static void run_guides(growth_world *world, const growth_row *row) {
     free(guides);
 }
 
+/// What an app asks to paint the marks of a row, and the cursors in it: where the letters of each
+/// one are, and where each place is.
+static void run_boxes(growth_world *world, const growth_row *row) {
+    (void)row;
+    const uint64_t line = 2; // After the short one.
+    const uint32_t count = world->size / 2U;
+    uint64_t boxes_count = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t at = 4U * index;
+        blk_row_box boxes[4];
+        uint32_t found = 0;
+        TEST_CHECK(blk_view_boxes(world->view, 1, (blk_row_range){.start = at, .end = at + 3U},
+                       boxes, 4, &found) == BLK_OK);
+        boxes_count += found;
+    }
+    TEST_CHECK(boxes_count >= count);
+    for (uint32_t index = 0; index < count; index += 1) {
+        blk_view_box box = {.size = sizeof(box)};
+        // The letters from right to left take two bytes, and no place is inside of one.
+        const uint64_t place = line + (4ULL * index) + (index % (MIXED_EVERY / 4U) == 0 ? 0U : 3U);
+        const blk_result result = blk_view_box_get(world->view, place, 0, &box);
+        TEST_CHECK(result == BLK_OK || result == BLK_INVALID);
+        TEST_CHECK(box.row == 1U || result == BLK_INVALID);
+    }
+}
+
 /// Another line has a direction of its own, and the one of the text has marks.
 static void prepare_directed(growth_world *world, const growth_row *row) {
     run_marks(world, row);
@@ -1074,6 +1100,8 @@ const growth_row growth_rows[] = {
     RUN("order rows with given tokens", SIGNS, START, AS_MUCH, AS_MUCH, given,
         .prepare = prepare_given, .bidi = 1000),
     RUN("guides of a row in two directions", APART, START, AS_MUCH, AS_MUCH, guides,
+        .prepare = prepare_wide_mixed, .bidi = 100000, .is_still = true),
+    RUN("boxes and cursors of a row in two directions", SIGNS, START, AS_MUCH, AS_MUCH, boxes,
         .prepare = prepare_wide_mixed, .bidi = 100000, .is_still = true),
     DO("many left, and a line has a direction", LONG, WORDS, AS_MUCH, HARDLY, LEFT,
         .prepare = prepare_directed, .bidi = 10000),

@@ -248,6 +248,25 @@ static void a_line_stays_while_nothing_changes(void) {
     world_close();
 }
 
+// An app asks for each box of a row, one by one, and the row is not measured again for each one. A
+// row from right to left is against the right side of the screen, so it is with another width.
+static void a_row_stays_while_nothing_changes(void) {
+    world_open("\xd7\x90\xd7\x91 ab", BK_ROW_FROM_RIGHT);
+    TEST_CHECK(row_open(0));
+    TEST_CHECK(x_of(0) == 200);
+    bk_row_order_start(&here.order, &here.projection, &here.how); // Its line was measured.
+    TEST_CHECK(row_open(0));
+    bk_row_order_start(&here.order, &here.projection, &here.how);
+    TEST_CHECK(row_open(0));
+    TEST_CHECK(here.order.was_there);
+    here.how.width = 100;
+    bk_row_order_start(&here.order, &here.projection, &here.how);
+    TEST_CHECK(row_open(0));
+    TEST_CHECK(!here.order.was_there);
+    TEST_CHECK(x_of(0) == 100);
+    world_close();
+}
+
 static void without_memory_there_is_no_order(void) {
     world_open("\xd7\x90", BK_ROW_FROM_LEFT);
     bk_arena arena = bk_arena_measure();
@@ -283,6 +302,7 @@ int main(void) {
         TEST_CASE(the_text_says_its_direction),
         TEST_CASE(a_direction_stays_while_nothing_changes),
         TEST_CASE(a_line_stays_while_nothing_changes),
+        TEST_CASE(a_row_stays_while_nothing_changes),
         TEST_CASE(without_memory_there_is_no_order),
         TEST_CASE(misuse_stops_the_program),
     };

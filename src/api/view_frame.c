@@ -314,7 +314,7 @@ blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_
         bk_row_order *order = bk_api_view_order(self);
         if (order != NULL && bk_row_order_open(order, &row, &is_rough)) {
             const uint32_t at = seen.at < order->bytes ? seen.at : order->bytes;
-            width = bk_row_order_x(order, at, &is_rough);
+            width = bk_row_order_x_near(order, at, &order->near, &is_rough);
             is_from_right = bk_row_order_letter_is_from_right(order, at);
             continue;
         }

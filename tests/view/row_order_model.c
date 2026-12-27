@@ -593,14 +593,35 @@ static void boxes_check(const model *self, const model_row *row, uint32_t start,
     TEST_CHECK(around.left == all.left && around.right == all.right);
 }
 
+// What is measured from the last question is the same, whether it is before or after it.
+static void near_check(const model *self, bk_row_range range, bk_row_near *near) {
+    bool is_rough = false;
+    bk_row_order_boxes walk = bk_row_order_boxes_of(
+        &self->order, range.start, range.end, &is_rough);
+    bk_row_order_boxes other = bk_row_order_boxes_near(&self->order, range, near, &is_rough);
+    bk_row_order_box box;
+    bk_row_order_box found;
+    while (bk_row_order_boxes_next(&self->order, &walk, &box)) {
+        TEST_CHECK(bk_row_order_boxes_next(&self->order, &other, &found));
+        TEST_CHECK(found.left == box.left && found.right == box.right);
+    }
+    TEST_CHECK(!bk_row_order_boxes_next(&self->order, &other, &found));
+    TEST_CHECK(!is_rough);
+}
+
 static void selections_check(const model *self, const model_row *row) {
     if (row->count == 0) return;
     const uint32_t step = 1U + (row->count / 12U);
+    bk_row_near near = {.is_there = false};
     for (uint32_t first = 0; first < row->count; first += step) {
         for (uint32_t last = first; last < row->count; last += step) {
-            boxes_check(self, row, row->letters[first].range.start, row->letters[last].range.end);
+            const bk_row_range range = {
+                .start = row->letters[first].range.start, .end = row->letters[last].range.end};
+            boxes_check(self, row, range.start, range.end);
+            near_check(self, range, &near);
         }
     }
+    near_check(self, (bk_row_range){.end = row->bytes}, &near);
     boxes_check(self, row, 0, row->bytes);
 }
 

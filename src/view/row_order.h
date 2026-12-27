@@ -93,6 +93,7 @@ typedef struct bk_row_order {
     uint64_t end;  // How far the row ends in the text.
     uint64_t left; // Where its letters are on the screen.
     uint64_t right;
+    bk_row_near near; // For who asks about it in several calls. It starts at zero with each row.
     bool has_row;
     bool is_rough; // Some width of it was missing, so it is looked at again.
     bool is_ordered;
@@ -104,8 +105,9 @@ typedef struct bk_row_order {
 bk_row_order bk_row_order_create(bk_arena *arena, uint32_t bytes_max);
 
 /// Whoever asks about rows calls it before, and until then nothing that they depend on may change.
-/// The line at hand stays if nothing of it did since the last time. `row_bytes_max` is not more
-/// than the bytes it was created with.
+/// The line at hand stays if nothing of it did since the last time, and so does the row if the
+/// screen is as wide: an app asks for the box of each decoration of a row, one by one.
+/// `row_bytes_max` is not more than the bytes it was created with.
 void bk_row_order_start(
     bk_row_order *own, const bk_projection *projection, const bk_row_order_rules *rules);
 
@@ -191,11 +193,16 @@ typedef struct bk_row_order_boxes {
     uint64_t end;
     uint32_t first; // Of the runs that have them.
     uint32_t last;
-    uint32_t seen;
+    uint32_t seen; // The next place of the screen, of the ones where those runs are.
+    uint32_t seen_end;
 } bk_row_order_boxes;
 
 bk_row_order_boxes bk_row_order_boxes_of(
     const bk_row_order *own, uint32_t start, uint32_t end, bool *is_rough);
+
+/// The same, and it only measures from where the last question of the same row started.
+bk_row_order_boxes bk_row_order_boxes_near(
+    const bk_row_order *own, bk_row_range range, bk_row_near *near, bool *is_rough);
 bool bk_row_order_boxes_next(
     const bk_row_order *own, bk_row_order_boxes *walk, bk_row_order_box *box);
 

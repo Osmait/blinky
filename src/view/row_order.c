@@ -113,17 +113,22 @@ void bk_row_order_start(
     BK_ASSERT(projection != NULL);
     BK_ASSERT(own->bytes_max == 0 || rules->row_bytes_max <= own->bytes_max);
     const bk_row_order_versions now = versions_of(projection, rules);
-    // An app asks for the rows of a line one by one, and to order it takes time if it is long.
+    // An app asks for the rows of a line one by one, and for each box of a row, and to order it
+    // takes time if it is long.
     const bool is_same = own->line != NO_LINE && own->projection == projection &&
                          versions_are_same(&own->versions, &now) &&
                          order_rules_are_same(&own->rules, rules) && line_state_is_same(own);
     const bool has_side = own->projection == projection && own->versions.document == now.document &&
                           decorations_are_same_ones(&own->rules, rules);
     if (!has_side) own->side.line = NO_LINE;
+    // A row from right to left is against the right side of the screen.
+    const bool has_row = is_same && own->has_row && own->rules.width == rules->width;
+    BK_ASSERT(!has_row || !own->is_text);
     own->projection = projection;
     own->rules = *rules;
     own->versions = now;
     if (!is_same) own->line = NO_LINE;
+    if (has_row) return;
     own->has_row = false;
     own->is_ordered = false;
 }
@@ -592,6 +597,7 @@ bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough
     }
     own->row = *row;
     own->has_row = true;
+    own->near = (bk_row_near){.is_there = false};
     const uint32_t start = row_start(own);
     bk_bidi_row_end(&own->bidi, start, start + own->bytes);
     own->is_rough = false;
@@ -637,6 +643,7 @@ void bk_row_order_open_text(bk_row_order *own, const bk_row_order_text *text, bo
         .is_last = true};
     own->is_text = true;
     own->has_row = true;
+    own->near = (bk_row_near){.is_there = false};
     row_runs_find(own, is_rough);
     (void)row_runs_turn(own);
     row_runs_place(own);
@@ -776,17 +783,63 @@ bk_row_order_hit bk_row_order_at(const bk_row_order *own, uint64_t x, bool *is_r
     return (bk_row_order_hit){.at = at, .width = width};
 }
 
+// The first place of the screen with a run that starts at `left`, or after it.
+static uint32_t seen_from(const bk_row_order *own, uint64_t left) {
+    uint32_t low = 0;
+    uint32_t high = own->runs_count;
+    BK_ASSERT(high > 0);
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        if (own->runs[own->runs[middle].seen].left < left) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
+    }
+    BK_ASSERT(low <= own->runs_count);
+    return low;
+}
+
+// The places of the screen that have the runs from `first` to `last`: a row may have thousands, and
+// a mark is in one or two.
+static void boxes_places(const bk_row_order *own, bk_row_order_boxes *walk) {
+    BK_ASSERT(walk->first <= walk->last);
+    BK_ASSERT(walk->last < own->runs_count);
+    uint64_t left = own->right;
+    uint64_t right = own->left;
+    for (uint32_t run = walk->first; run <= walk->last; run += 1) {
+        const uint64_t run_left = own->runs[run].left;
+        if (run_left < left) left = run_left;
+        if (run_right(own, run) > right) right = run_right(own, run);
+    }
+    walk->seen = seen_from(own, left);
+    walk->seen_end = right > left ? seen_from(own, right) : walk->seen;
+}
+
+bk_row_order_boxes bk_row_order_boxes_near(
+    const bk_row_order *own, bk_row_range range, bk_row_near *near, bool *is_rough) {
+    BK_ASSERT(own->is_ordered);
+    BK_ASSERT(range.start <= range.end);
+    const uint32_t end = range.end < own->bytes ? range.end : own->bytes;
+    if (range.start >= end) return (bk_row_order_boxes){.seen = 0};
+    bk_row_order_boxes walk = {.first = run_at(own, range.start), .last = run_at(own, end - 1U)};
+    walk.start = width_near(own, range.start, near, is_rough);
+    // The next question may start before this one ends, so what is near stays at the start. And a
+    // run knows where it ends.
+    bk_row_near ahead = *near;
+    walk.end = end == run_end(own, walk.last) ? run_after(own, walk.last)
+                                              : width_near(own, end, &ahead, is_rough);
+    boxes_places(own, &walk);
+    return walk;
+}
+
 bk_row_order_boxes bk_row_order_boxes_of(
     const bk_row_order *own, uint32_t start, uint32_t end, bool *is_rough) {
-    BK_ASSERT(own->is_ordered);
-    BK_ASSERT(start <= end);
-    if (end > own->bytes) end = own->bytes;
-    if (start >= end) return (bk_row_order_boxes){.seen = own->runs_count};
     bk_row_near near = {.is_there = false};
-    const uint64_t first = width_near(own, start, &near, is_rough);
-    const uint64_t last = end == own->bytes ? own->end : width_near(own, end, &near, is_rough);
-    return (bk_row_order_boxes){
-        .start = first, .end = last, .first = run_at(own, start), .last = run_at(own, end - 1U)};
+    BK_ASSERT(start <= end);
+    BK_ASSERT(is_rough != NULL);
+    return bk_row_order_boxes_near(
+        own, (bk_row_range){.start = start, .end = end}, &near, is_rough);
 }
 
 // The part of a run that some letters have. False if it is none, or has no width.
@@ -810,9 +863,9 @@ static bool run_box(
 bool bk_row_order_boxes_next(
     const bk_row_order *own, bk_row_order_boxes *walk, bk_row_order_box *box) {
     BK_ASSERT(own->is_ordered);
-    BK_ASSERT(walk->seen <= own->runs_count);
+    BK_ASSERT(walk->seen_end <= own->runs_count);
     bool has_box = false;
-    for (; walk->seen < own->runs_count; walk->seen += 1) {
+    for (; walk->seen < walk->seen_end; walk->seen += 1) {
         bk_row_order_box part;
         if (!run_box(own, walk, own->runs[walk->seen].seen, &part)) continue;
         if (has_box && part.left > box->right) break;
