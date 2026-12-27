@@ -67,6 +67,7 @@ void bk_executor_start(bk_executor *executor) {
     BK_ASSERT(executor->commands_count <= executor->commands_max);
     executor->operations_count = 0;
     executor->commands_count = 0;
+    executor->turns = NULL;
     executor->text_used = 0;
     executor->is_over = false;
     executor->is_in_rounds = false;
@@ -83,7 +84,10 @@ void bk_executor_fail(bk_executor *executor, bk_limit limit) {
 void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after) {
     BK_ASSERT(after <= BK_AFTER_GIVEN);
     BK_ASSERT(executor->commands_count < executor->commands_max);
-    executor->commands[executor->commands_count] = (bk_command){
+    const uint32_t turn = executor->commands_count;
+    executor->last = executor->turns == NULL ? turn : executor->turns[turn];
+    BK_ASSERT(executor->last < executor->commands_max);
+    executor->commands[executor->last] = (bk_command){
         .before = before,
         .tracked = before,
         .first = executor->operations_count,
@@ -95,10 +99,18 @@ void bk_executor_command(bk_executor *executor, bk_selection before, bk_after af
     executor->commands_count += 1;
 }
 
+const uint32_t *bk_executor_turns(bk_executor *executor, bk_cursors *cursors) {
+    BK_ASSERT(executor->commands_count == 0);
+    BK_ASSERT(cursors->count <= executor->commands_max);
+    bk_cursors_order(cursors);
+    executor->turns = cursors->order;
+    return cursors->order;
+}
+
 void bk_executor_fix(
     bk_executor *executor, uint32_t first_lines, uint32_t last_lines, uint32_t last_column) {
     BK_ASSERT(executor->commands_count > 0);
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     BK_ASSERT(command->after == BK_AFTER_TRACKED);
     command->first_lines = first_lines;
     command->last_lines = last_lines;
@@ -108,21 +120,21 @@ void bk_executor_fix(
 void bk_executor_units(bk_executor *executor, uint32_t units) {
     BK_ASSERT(executor->commands_count > 0);
     BK_ASSERT(units <= BK_MOVES_FAR);
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     BK_ASSERT(command->after == BK_AFTER_TRACKED);
     command->units = units;
 }
 
 void bk_executor_track(bk_executor *executor, bk_selection selection) {
     BK_ASSERT(executor->commands_count > 0);
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     BK_ASSERT(executor_is_kept(command->after));
     command->tracked = selection;
 }
 
 void bk_executor_track_side(bk_executor *executor, bk_side side) {
     BK_ASSERT(executor->commands_count > 0);
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     BK_ASSERT(executor_is_kept(command->after));
     command->has_empty_side = true;
     command->empty_side = side;
@@ -130,7 +142,7 @@ void bk_executor_track_side(bk_executor *executor, bk_side side) {
 
 void bk_executor_give(bk_executor *executor, bk_selection selection) {
     BK_ASSERT(executor->commands_count > 0);
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     BK_ASSERT(command->after == BK_AFTER_END);
     command->after = BK_AFTER_GIVEN;
     command->kept_after = selection;
@@ -144,21 +156,21 @@ void bk_executor_text_less(bk_executor *executor, uint32_t bytes) {
 
 void bk_executor_keep_start(bk_executor *executor) {
     BK_ASSERT(executor->commands_count > 0);
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     BK_ASSERT(executor_is_kept(command->after));
     command->is_start_kept = true;
 }
 
 void bk_executor_keep_place(bk_executor *executor) {
     BK_ASSERT(executor->commands_count > 0);
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     BK_ASSERT(command->after == BK_AFTER_END || command->after == BK_AFTER_MOVED);
     command->after = BK_AFTER_START;
 }
 
 void bk_executor_keep_direction(bk_executor *executor) {
     BK_ASSERT(executor->commands_count > 0);
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     BK_ASSERT(command->after == BK_AFTER_TRACKED);
     command->is_direction_kept = true;
 }
@@ -166,7 +178,7 @@ void bk_executor_keep_direction(bk_executor *executor) {
 void bk_executor_select_less(bk_executor *executor, uint32_t bytes) {
     BK_ASSERT(executor->commands_count > 0);
     BK_ASSERT(bytes <= INT32_MAX);
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     BK_ASSERT(command->after == BK_AFTER_SELECTS);
     command->bytes = -(int32_t)bytes;
 }
@@ -174,7 +186,7 @@ void bk_executor_select_less(bk_executor *executor, uint32_t bytes) {
 void bk_executor_offset(bk_executor *executor, int32_t lines, int32_t bytes) {
     BK_ASSERT(executor->commands_count > 0);
     BK_ASSERT(lines <= 0);
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     command->after = BK_AFTER_MOVED;
     command->lines = lines;
     command->bytes = bytes;
@@ -190,7 +202,7 @@ static void executor_add(bk_executor *executor, const bk_reader *reader, bk_sele
         bk_executor_fail(executor, BK_LIMIT_EDITS);
         return;
     }
-    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    bk_command *command = &executor->commands[executor->last];
     BK_ASSERT(command->first + command->count == executor->operations_count);
     // Most of them are in one line, and in the next one of the last that was added.
     const uint64_t start =
@@ -206,7 +218,7 @@ static void executor_add(bk_executor *executor, const bk_reader *reader, bk_sele
         .raw_end = (2U * end) + 1U,
         .text = text,
         .text_bytes = text_bytes,
-        .command = executor->commands_count - 1U,
+        .command = executor->last,
         .is_auto_whitespace = is_auto_whitespace,
     };
     executor->operations_count += 1;
@@ -278,6 +290,8 @@ static bool executor_is_later(const bk_executor *executor, uint32_t a, uint32_t 
     const uint64_t second_start = is_down ? second->raw_start : second->start;
     if (first_end != second_end) return (first_end > second_end) != is_down;
     if (first_start != second_start) return (first_start > second_start) != is_down;
+    // The edits of a cursor come one after another, and the ones without a command after all.
+    if (first->command != second->command) return first->command > second->command;
     return a > b;
 }
 
@@ -636,14 +650,22 @@ static bool executor_has_room(const bk_executor *executor, const bk_document *do
     return kept <= (anchors->count_max - anchors->count_used) / 2U;
 }
 
+// The command that came at some turn.
+static bk_command *executor_command_at(const bk_executor *executor, uint32_t turn) {
+    BK_ASSERT(turn < executor->commands_count);
+    const uint32_t index = executor->turns == NULL ? turn : executor->turns[turn];
+    BK_ASSERT(index < executor->commands_max);
+    return &executor->commands[index];
+}
+
 // `trackSelection`: a selection never grows at its ends, and an empty one stays with the text
 // after it, or with the text before it at the end of its line.
 static void executor_keep(bk_executor *executor, bk_document *document) {
     BK_ASSERT(executor->commands_count > 0);
     const bk_reader reader = bk_document_reader(document);
     const bk_moves moves = {.reader = &reader, .tab_size = 1};
-    for (uint32_t index = 0; index < executor->commands_count; index += 1) {
-        bk_command *command = &executor->commands[index];
+    for (uint32_t turn = 0; turn < executor->commands_count; turn += 1) {
+        bk_command *command = executor_command_at(executor, turn);
         if (!executor_is_kept(command->after) || command->is_loser) continue;
         const bk_spot first = bk_selection_first(&command->tracked);
         const bk_spot last = bk_selection_last(&command->tracked);
@@ -690,17 +712,18 @@ static bk_spot executor_units(const bk_reader *reader, bk_spot spot, uint32_t un
 }
 
 // Where the anchors of `executor_keep` are, as the selection of each command, and they go. The
-// end of a range does not stay before its start.
+// end of a range does not stay before its start. The last ones go first, so that the document gives
+// the next ones in the same order.
 static void executor_kept(bk_executor *executor, bk_document *document, bool is_done) {
     BK_ASSERT(executor->commands_count > 0);
     const bk_reader reader = bk_document_reader(document);
-    for (uint32_t index = 0; index < executor->commands_count; index += 1) {
-        bk_command *command = &executor->commands[index];
+    for (uint32_t left = executor->commands_count; left > 0; left -= 1) {
+        bk_command *command = executor_command_at(executor, left - 1U);
         if (!executor_is_kept(command->after) || command->is_loser) continue;
         uint32_t places[2] = {0, 0};
-        for (uint32_t end = 0; end < 2U; end += 1) {
-            places[end] = bk_anchor_place(document, command->kept[end]).at;
-            bk_anchor_remove(document, command->kept[end]);
+        for (uint32_t end = 2; end > 0; end -= 1) {
+            places[end - 1U] = bk_anchor_place(document, command->kept[end - 1U]).at;
+            bk_anchor_remove(document, command->kept[end - 1U]);
         }
         if (!is_done) continue;
         if (places[1] < places[0]) places[1] = places[0];

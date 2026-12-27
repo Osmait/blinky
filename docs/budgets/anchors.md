@@ -18,9 +18,11 @@ reads another one.
 ## Time
 
 An edit looks at each group of 64 blocks, at the blocks of the groups that it is in the middle of, and at the anchors of
-those blocks that it is in the middle of. The others move whole, or stay. An app adds the ones of its cursors in order, so
-a block has a short piece of the text, and a command with 10,000 cursors, which makes 10,000 edits among 20,000 anchors,
-looks at 5 groups and some 64 blocks for each edit instead of at every anchor. Undoing many edits of one line leaves all
+those blocks that it is in the middle of. The others move whole, or stay. The editor adds the ones of its cursors in the
+order of the text, and takes them out from the last one to the first, as the last place that was left is the first one that
+is given again. So a block has a short piece of the text, whatever the order of the cursors, and a command with 10,000 of
+them, which makes 10,000 edits among 20,000 anchors, looks at 5 groups and some 64 blocks for each edit instead of at every
+anchor. The pairs that a command closes do the same. Undoing many edits of one line leaves all
 the anchors of a block in one place: when what is there goes away, the block moves whole too. If the anchors of a block
 are far from each other, an edit costs what it did without blocks: about 1 ns for each one. They are not sorted on
 purpose. The thousands of places that come with diagnostics, search results and colours are marks, which have their own

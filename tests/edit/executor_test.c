@@ -179,7 +179,24 @@ static bk_executor executor_make(void **memory) {
     return executor;
 }
 
-static void trial_check(const trial *self, bk_executor *executor) {
+/// Cursors in the first line, such that number `index` is the one at `places[index]`.
+typedef struct placed {
+    bk_cursor cursors[COMMANDS_MAX];
+    uint32_t order[COMMANDS_MAX];
+} placed;
+
+static bk_cursors cursors_placed(placed *self, const uint32_t *places, uint32_t count) {
+    TEST_CHECK(count <= COMMANDS_MAX);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_spot spot = {.line = {0}, .column = places[index]};
+        self->cursors[index] = bk_cursor_of((bk_selection){.anchor = spot, .place = spot});
+    }
+    return (bk_cursors){
+        .cursors = self->cursors, .order = self->order, .count = count, .count_max = count};
+}
+
+// With `places`, the commands come in the order of those cursors, and nothing else changes.
+static void trial_check(const trial *self, bk_executor *executor, const uint32_t *places) {
     expected wanted;
     model_run(self, &wanted);
     app_memory memory = {.allocations = 0};
@@ -191,7 +208,14 @@ static void trial_check(const trial *self, bk_executor *executor) {
     const bk_spot zero = {.line = {0}, .column = 0};
     const bk_selection nothing = {.anchor = zero, .place = zero};
     bk_executor_start(executor);
-    for (uint32_t command = 0; command < self->commands; command += 1) {
+    static placed room;
+    static uint32_t own[COMMANDS_MAX];
+    for (uint32_t index = 0; index < COMMANDS_MAX; index += 1) own[index] = index;
+    bk_cursors cursors = cursors_placed(&room, places == NULL ? own : places, self->commands);
+    const uint32_t *turns = places == NULL ? own : bk_executor_turns(executor, &cursors);
+    for (uint32_t turn = 0; turn < self->commands; turn += 1) {
+        const uint32_t command = turns[turn];
+        TEST_CHECK(places == NULL || places[command] == turn);
         bk_executor_command(executor, nothing, BK_AFTER_END);
         for (uint32_t index = 0; index < self->count; index += 1) {
             const operation *added = &self->operations[index];
@@ -203,8 +227,6 @@ static void trial_check(const trial *self, bk_executor *executor) {
         }
     }
     bk_answer answer;
-    bk_cursor start = bk_cursor_of(nothing);
-    const bk_cursors cursors = {.cursors = &start, .count = 1, .count_max = 1};
     TEST_CHECK(bk_executor_run(executor, document, &cursors, false, &answer) == wanted.result);
     static char now[TEXT_BYTES_MAX * 2U + 1U];
     wanted.text[wanted.text_bytes] = '\0';
@@ -230,9 +252,25 @@ static void random_commands_equal_monaco(void) {
     bk_executor executor = executor_make(&memory);
     test_random random = {.state = 11};
     static trial self;
+    static uint32_t ranks[COMMANDS_MAX];
     for (uint32_t step = 0; step < ROUNDS; step += 1) {
         trial_make(&self, &random);
-        trial_check(&self, &executor);
+        trial_check(&self, &executor, NULL);
+        uint32_t places[COMMANDS_MAX] = {0};
+        for (uint32_t index = 0; index < COMMANDS_MAX; index += 1) {
+            const uint32_t other = random_below(&random, index + 1U);
+            places[index] = places[other];
+            places[other] = index;
+        }
+        // From 0 to the number of commands, without the ones past it.
+        for (uint32_t index = 0; index < self.commands; index += 1) {
+            uint32_t before = 0;
+            for (uint32_t at = 0; at < self.commands; at += 1) {
+                if (places[at] < places[index]) before += 1;
+            }
+            ranks[index] = before;
+        }
+        trial_check(&self, &executor, ranks);
     }
     bk_memory_allow(memory, executor_bytes);
     free(memory);
@@ -253,7 +291,7 @@ static void the_later_cursor_loses(void) {
     TEST_CHECK(!wanted.is_loser[0]);
     void *memory = NULL;
     bk_executor executor = executor_make(&memory);
-    trial_check(&self, &executor);
+    trial_check(&self, &executor, NULL);
     bk_memory_allow(memory, executor_bytes);
     free(memory);
 }

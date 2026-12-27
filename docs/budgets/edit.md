@@ -24,7 +24,7 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | What | How much | Why |
 | --- | --- | --- |
 | Cursors | `cursors_max` (10,000) × 48 bytes | Each one: where its selection started and its kind (letter, word or line), the place of the cursor, the columns it wants to keep when it goes up or down (both ends), and on which side of a cut or a hint it is. 10,000 is the limit of Monaco (`multiCursorLimit`) |
-| Anchors | 2 × `cursors_max` in the document | Both ends of each selection follow edits that the editor did not make, as the tracked ranges of Monaco |
+| Anchors | 2 × `cursors_max` in the document, and `cursors_max` × 20 bytes | Both ends of each selection follow edits that the editor did not make, as the tracked ranges of Monaco. They are taken in the order of the text, after the ones of the main cursor, so each cursor has the number of its own |
 | Edits of one command | `edits_max` (16,384) × 168 bytes | A command over many cursors, or over many lines, as indenting a selection, makes one edit for each. "Commands that edit" says what each one holds |
 | Text of one command | `text_bytes_max` (1 MiB) | What a command writes that nobody gave it: indentation, a closing bracket, the lines that move or are copied |
 | Cursors that undo gives back | `undo_selections_max` (16,384) × 16 bytes | Before and after each group of undo, as the edit stack of Monaco keeps them |

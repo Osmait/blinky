@@ -273,7 +273,10 @@ typedef struct bk_editor {
     bk_column_select column_select;
     uint64_t column_version; // Of the rows, when it was made. With other rows it is of no use.
     bk_executor executor;
-    bk_anchor *anchors;     // Both ends of each selection, as the tracked ranges of Monaco.
+    // Both ends of each selection, as the tracked ranges of Monaco. After the main one they are in
+    // the order of the text, so that the ones that the document has together are near each other.
+    bk_anchor *anchors;
+    uint32_t *anchors_of;   // One for each cursor: which selection of `anchors` is its own.
     uint32_t anchors_count; // Two for each cursor while the app has the editor, else zero.
     uint64_t version;       // Of the document, when the anchors were placed.
     uint32_t content;       // Of the document, then.

@@ -71,6 +71,8 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
         .executor = bk_executor_create(
             arena, options->cursors_max, options->edits_max, options->text_bytes_max),
         .anchors = bk_arena_take(arena, sizeof(bk_anchor) * anchors, alignof(bk_anchor)),
+        .anchors_of = bk_arena_take(
+            arena, sizeof(uint32_t) * (uint64_t)options->cursors_max, alignof(uint32_t)),
         .anchors_count = 0,
         .version = options->document->version,
         .content = options->document->content,
@@ -957,9 +959,10 @@ static bk_done editor_move(bk_editor *editor, const bk_do *command) {
 static void editor_untrack(bk_editor *editor) {
     BK_ASSERT(editor->anchors_count <= 2U * editor->cursors.count_max);
     BK_ASSERT(editor->anchors_count % 2U == 0);
-    for (uint32_t index = 0; index < editor->anchors_count; index += 1) {
-        if (editor->anchors[index].index == EDITOR_NO_ANCHOR) continue;
-        bk_anchor_remove(editor->document, editor->anchors[index]);
+    // The last one that goes is the first one that comes again, so the next ones are in order too.
+    for (uint32_t left = editor->anchors_count; left > 0; left -= 1) {
+        const bk_anchor anchor = editor->anchors[left - 1U];
+        if (anchor.index != EDITOR_NO_ANCHOR) bk_anchor_remove(editor->document, anchor);
     }
     editor->anchors_count = 0;
 }
@@ -991,19 +994,29 @@ static bk_anchor editor_anchor(
     return anchor;
 }
 
-// Each selection grows when something is typed at its ends, as `AlwaysGrowsWhenTypingAtEdges`.
+// Each selection grows when something is typed at its ends, as `AlwaysGrowsWhenTypingAtEdges`. The
+// main one is the first one, as there may not be room for all, and then come the others as they go
+// in the text.
 static void editor_track(bk_editor *editor) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->cursors.count <= editor->cursors.count_max);
     editor_untrack(editor);
     const bk_reader reader = bk_document_reader(editor->document);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+    bk_cursors_order(&editor->cursors);
+    uint32_t index = 0;
+    uint32_t next = 0; // Of the order.
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
-        const uint32_t first = 2U * index;
+        const uint32_t first = 2U * at;
+        editor->anchors_of[index] = at;
         editor->anchors[first] = editor_anchor(
             editor, &reader, bk_selection_first(&selection), BK_SIDE_BEFORE);
         editor->anchors[first + 1U] = editor_anchor(
             editor, &reader, bk_selection_last(&selection), BK_SIDE_AFTER);
+        if (at + 1U == editor->cursors.count) break;
+        if (editor->cursors.order[next] == 0) next += 1;
+        index = editor->cursors.order[next];
+        next += 1;
     }
     editor->anchors_count = 2U * editor->cursors.count;
     editor->version = editor->document->version;
@@ -1031,9 +1044,9 @@ static bk_selection editor_follow_one(
         const bk_spot place = bk_editor_spot_valid(editor, old.place);
         return (bk_selection){.anchor = bk_editor_spot_valid(editor, old.anchor), .place = place};
     }
-    bk_spot first = editor_anchor_spot(editor, reader, 2U * index, bk_selection_first(&old));
-    const bk_spot last = editor_anchor_spot(
-        editor, reader, (2U * index) + 1U, bk_selection_last(&old));
+    const uint32_t at = 2U * editor->anchors_of[index];
+    bk_spot first = editor_anchor_spot(editor, reader, at, bk_selection_first(&old));
+    const bk_spot last = editor_anchor_spot(editor, reader, at + 1U, bk_selection_last(&old));
     if (bk_selection_is_empty(&old)) first = last;
     const bool is_forward = bk_spot_compare(old.anchor, old.place) <= 0;
     return is_forward ? (bk_selection){.anchor = first, .place = last}

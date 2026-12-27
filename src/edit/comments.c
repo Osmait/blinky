@@ -4,7 +4,9 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "base/utf8.h"
+#include "edit/counted.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/lines.h"
@@ -908,11 +910,17 @@ bk_done bk_comments_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
     bk_reader_seen seen = {.has_line = false};
-    const bk_moves moves = {
-        .reader = &reader, .tab_size = editor->settings.tab_size, .seen = &seen};
+    bk_counted_lines counted = {.last = {0}};
+    const bk_moves moves = {.reader = &reader,
+        .tab_size = editor->settings.tab_size,
+        .seen = &seen,
+        .counted = &counted};
     const bool is_line = command->kind == BK_DO_LINE_COMMENT;
-    // The tokens that each selection reads, before anything changes.
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+    // The tokens that each selection reads, before anything changes. A line with many of them is
+    // coloured once if they come one after another.
+    bk_cursors_order(&editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const uint32_t index = editor->cursors.order[at];
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         bk_spot start = bk_selection_first(&selection);
         if (is_line) start.column = 0;
@@ -926,8 +934,9 @@ bk_done bk_comments_do(bk_editor *editor, const bk_do *command) {
         comment_lines(editor, &moves, command->comment_way);
     } else {
         comment_shared shared[2] = {{.has_line = false}, {.has_line = false}};
-        for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-            const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+        for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+            const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[turns[at]]);
             const bk_spot start = bk_selection_first(&selection);
             const bk_comment_marks marks = bk_comments_marks(editor, start);
             comment_block_one(editor, &moves, &marks, selection, shared);

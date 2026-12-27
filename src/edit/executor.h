@@ -105,6 +105,8 @@ typedef struct bk_executor {
     uint32_t operations_count;
     uint32_t operations_max;
     uint32_t commands_count;
+    uint32_t last;         // The command that came last.
+    const uint32_t *turns; // The cursor of each command as they come, or NULL if it is the same.
     uint32_t commands_max;
     uint32_t text_used;
     bk_reader_seen seen; // The line of the last operation. Only until the document changes.
@@ -126,6 +128,12 @@ void bk_executor_start(bk_executor *executor);
 
 /// The command does not fit in a limit, so nothing of it is done.
 void bk_executor_fail(bk_executor *executor, bk_limit limit);
+
+/// After `bk_executor_start`: the commands come in the order of the text, one for each cursor, and
+/// it answers the cursor of each one. An app gives its cursors in any order, and what a command
+/// remembers of a line serves only the next one there. What they do does not change: which cursor
+/// loses, and which text comes first in one place, goes by the numbers of the cursors.
+const uint32_t *bk_executor_turns(bk_executor *executor, bk_cursors *cursors);
 
 /// The next cursor, in the order of the cursors, with its selection. Its operations come after it.
 void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after);
