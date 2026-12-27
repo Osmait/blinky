@@ -1471,6 +1471,39 @@ static void a_match_without_letters_is_selected(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `gn` takes the line break where a match ends, for any command and from any side.
+static void a_match_that_ends_in_a_line_break_is_selected_whole(void) {
+    static const typed_case cases[] = {
+        {"one a,\ntwo,\nthree", "/,\\n<CR>cgn; <Esc>.", "one a; two; three", 11},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>dgn", "one two a\nthree a", 4},
+        {"one a\ntwo a\nthree a", "/^two.*\\n<CR>dgn", "one a\nthree a", 6},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>dgN", "one two a\nthree a", 4},
+        {"one a\ntwo a\nthree a", "G/a\\n<CR>ggdgN", "one two a\nthree a", 4},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>vgnd", "one three a", 4},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>vgNd", "one ", 3},
+        {"one\n\n\ntwo", "/\\n\\n\\+<CR>dgn", "onetwo", 3},
+        {"one\ntwo\nthree", "/\\n<CR>dgn", "onetwo\nthree", 3},
+        {"one\ntwo\nthree", "/\\n<CR>dgN", "onetwo\nthree", 3},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>dgn.", "one two three a", 8},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>gnyGp", "one a\ntwo a\nthreea\n a", 17},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>gnd", "one two a\nthree a", 4},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>gNd", "one two a\nthree a", 4},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>gg$vgnd", "one three a", 4},
+        {"one a\ntwo a\nthree a", "Gv/a\\n<CR>gNd", "one a\ntwo hree a", 10},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>Gdgn", "one a\ntwo a\nthree ", 17},
+        {"one a\ntwo a\nthree a", "/a\\n<CR>ggcgNx<Esc>j.", "one xtwo xthree a", 9},
+        {"one a\ntwo a\nthree a\nfour", "/a\\n<CR>c2gnX<Esc>", "one a\ntwo Xthree a\nfour", 10},
+        {"one a\ntwo a\nthree a\nfour", "/a\\ntwo<CR>dgn", "one  a\nthree a\nfour", 4},
+        {"one a\n\ntwo a\n\nx", "/^\\n<CR>dgn.", "one a\ntwo a\nx", 12},
+        {"one a\n\ntwo a\n\nx", "/^\\n<CR>dgN.", "one a\ntwo a\nx", 12},
+        {"one a\n\ntwo a\n\nx", "/a\\n\\n<CR>dgn.", "one two x", 8},
+        {"one\ntwo\nthree", "/\\n<CR>gUgn", "one\ntwo\nthree", 2},
+        {"one\ntwo\nthree", "/e\\n<CR>gUgn", "onE\ntwo\nthree", 2},
+        {"one\ntwo\nthree", "/e\\n<CR>>gn", "\tone\ntwo\nthree", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 static void a_substitution_again_takes_as_many_lines_as_its_count(void) {
     static const typed_case cases[] = {
         {"a1\na2\na3\na4\na5", ":s/a/b/<CR>j&", "b1\nb2\na3\na4\na5", 3},
@@ -2523,6 +2556,7 @@ int main(void) {
         TEST_CASE(the_dot_after_a_normal_ends_its_insert),
         TEST_CASE(an_empty_line_fills_its_register), TEST_CASE(a_hash_finds_a_question_mark),
         TEST_CASE(a_shift_by_name_keeps_the_column), TEST_CASE(a_match_without_letters_is_selected),
+        TEST_CASE(a_match_that_ends_in_a_line_break_is_selected_whole),
         TEST_CASE(a_macro_goes_on_until_it_fails), TEST_CASE(the_turns_of_a_macro_are_together),
         TEST_CASE(a_substitution_again_takes_as_many_lines_as_its_count),
         TEST_CASE(a_substitution_again_leaves_the_last_search),

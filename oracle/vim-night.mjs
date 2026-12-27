@@ -47,7 +47,7 @@ const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + letter() : pick
 	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>']) : one(LONELY);
 const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', '(', ')', 'b', '{', 'B', '[', '<lt>', 't']);
 const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*']);
-/** For `:s`: `gn` over a line break is not as in Vim. */
+/** For `:s`. What `gn` takes may end in a line break too, and that is below. */
 const replaced = () => maybe(12, () => '\\n') || pattern();
 const other = () => one(['', 'Z', '&&', '\\r', '<lt>&>', 'é', '\\u&', '~', '-']);
 const typed = () => many(4, () => pick(5) === 0 ? one(['<BS>', '<C-w>', '<C-u>', '<CR>', '<Tab>', '<C-t>', '<C-d>', '<Left>', '<Right>', '<Up>', '<Down>', '<Del>',
@@ -92,7 +92,7 @@ const kinds = [
 	// A mapping that leaves the line open, and what is typed after it.
 	[1, () => `:nnoremap Q :${range()}s/${pattern()}/<CR>Q${other()}/${one(['', 'g'])}<CR>`],
 	[2, () => `m${one(['a', 'b'])}`],
-	[1, () => `/${pattern()}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'vgnd'])}`],
+	[1, () => `/${pattern()}${maybe(5, () => '\\n')}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'vgnd', 'dgN', 'gnyP'])}`],
 ];
 const all = kinds.reduce((sum, [weight]) => sum + weight, 0);
 const command = () => {
