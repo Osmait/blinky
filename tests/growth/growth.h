@@ -84,7 +84,6 @@ struct growth_row {
     uint32_t way;
     uint32_t bidi; // `bidi_bytes_max` and `row_bytes_max` of the view. Zero is the usual one.
     bool is_ruby;  // The code is of Ruby, which has `indentationRules`, and not of TypeScript.
-    bool is_ruby; // The code is of Ruby, which has `indentationRules`, and not of TypeScript.
     // On purpose it changes neither the text nor the selections, the scroll or the rows: it reads,
     // or it is refused. Without it, a row that does so fails, as its cost says nothing.
     bool is_still;

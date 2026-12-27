@@ -404,7 +404,7 @@ void sim_do_paste(sim *self) {
 }
 
 /// Somebody else has the file now, or not any more.
-static void editor_read_only(sim *self, sim_editor *editor) {
+void sim_read_only_change(sim *self, sim_editor *editor) {
     blk_editor_settings now = {.size = sizeof(now)};
     TEST_CHECK(blk_editor_settings_get(editor->editor, &now) == BLK_OK);
     now.flags ^= BLK_SETTING_READ_ONLY;
@@ -413,7 +413,7 @@ static void editor_read_only(sim *self, sim_editor *editor) {
 
 static void editor_read_only_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
-    if (editor != NULL) editor_read_only(self, editor);
+    if (editor != NULL) sim_read_only_change(self, editor);
 }
 
 /// An input method writes letter by letter, and something may happen between two of them.
@@ -445,18 +445,6 @@ void sim_do_compose(sim *self) {
     const uint32_t letters = 1U + sim_choose(self, 3);
     const uint32_t kind = sim_choose(self, 4);
     sim_later(self, editor_compose_event, editor->number, kind == 3 ? 0U : letters);
-}
-
-void sim_read_only_change(sim *self, sim_editor *editor) {
-    blk_editor_settings now = {.size = sizeof(now)};
-    TEST_CHECK(blk_editor_settings_get(editor->editor, &now) == BLK_OK);
-    now.flags ^= BLK_SETTING_READ_ONLY;
-    sim_did(self, "read only, or not any more", blk_editor_settings_set(editor->editor, &now), 0);
-}
-
-static void editor_read_only_event(sim *self, const sim_event *event) {
-    sim_editor *editor = sim_editor_of(self, event->who);
-    if (editor != NULL) sim_read_only_change(self, editor);
     if (kind != 2) return;
     sim_later(self, editor_read_only_event, editor->number, 0);
     sim_later(self, editor_read_only_event, editor->number, 0);

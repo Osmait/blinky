@@ -804,7 +804,9 @@ static void run_newcomer(growth_world *world, const growth_row *row) {
     {ROW(name_, text_, cursors_, limit_, rest_), .command = BLK_DO_##__VA_ARGS__}
 #define RUN(name_, text_, cursors_, limit_, rest_, ...)                                            \
     {ROW(name_, text_, cursors_, limit_, rest_), .run = run_##__VA_ARGS__}
-#define LARGE(name_, run_) {ROW(name_, SAME, START, AS_MUCH, AS_MUCH), .run = growth_large_##run_}
+/// It has a file of its own, so the text of the table stays as it was.
+#define LARGE(name_, run_)                                                                         \
+    {ROW(name_, SAME, START, AS_MUCH, AS_MUCH), .run = growth_large_##run_, .is_still = true}
 #define TYPED .flags = BLK_HOW_KEYBOARD, .letters
 
 const growth_row growth_rows[] = {
@@ -965,10 +967,11 @@ const growth_row growth_rows[] = {
     DO("a quote for many between blanks", SPACES, WORDS, AS_MUCH, AS_MUCH, TYPE, TYPED = "\""),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES, .prepare = prepare_word),
     // Find.
-    RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),
+    RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value", .is_still = true),
     RUN("search a long text", CODE, MIDDLE, AS_MUCH, HARDLY, search_long,
-        .flags = BLK_FINDING_MATCHING_CASE),
-    RUN("search a long text in any case", CODE, MIDDLE, AS_MUCH, HARDLY, search_long),
+        .flags = BLK_FINDING_MATCHING_CASE, .is_still = true),
+    RUN("search a long text in any case", CODE, MIDDLE, AS_MUCH, HARDLY, search_long,
+        .is_still = true),
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value", .is_still = true),
     RUN("search a pattern", CODE, MIDDLE, AS_MUCH, HARDLY, search, .flags = BLK_FINDING_REGEX,
         .letters = "\\w+\\d(?=\\()", .is_still = true),
@@ -1017,16 +1020,15 @@ const growth_row growth_rows[] = {
     RUN("suggestions with the same end", LETTERS, START, AS_MUCH, HARDLY, suggestions_with_an_end,
         .is_still = true),
     RUN("suggestions after many blanks", SPACES, END, AS_MUCH, HARDLY, seen,
-        .prepare = prepare_seen),
+        .prepare = prepare_seen, .is_still = true),
     RUN("a suggestion at many between blanks", SPACES, END, AS_MUCH, HARDLY, ghosts,
-        .prepare = prepare_ghosts),
+        .prepare = prepare_ghosts, .is_still = true),
     RUN("accept it at many between blanks", SPACES, END, AS_MUCH, AS_MUCH, ghosts,
         .prepare = prepare_ghosts, .command = 1),
-        .prepare = prepare_seen, .is_still = true),
     RUN("suggestions over many blanks", SPACES, END, AS_MUCH, HARDLY, seen, .prepare = prepare_seen,
         .command = 1, .is_still = true),
     RUN("Tab with an edit and many in the blanks", SPACES, MIDDLE, AS_MUCH, AS_MUCH, tab,
-        .prepare = prepare_tab),
+        .prepare = prepare_tab, .is_still = true),
     // Text from right to left. The first ones have lines that are ordered row by row.
     RUN("order rows with old colours", SIGNS, START, AS_MUCH, AS_MUCH, runs,
         .prepare = prepare_mixed, .bidi = 1000),
@@ -1035,12 +1037,11 @@ const growth_row growth_rows[] = {
     RUN("order rows with given tokens", SIGNS, START, AS_MUCH, AS_MUCH, given,
         .prepare = prepare_given, .bidi = 1000),
     RUN("guides of a row in two directions", APART, START, AS_MUCH, AS_MUCH, guides,
-        .prepare = prepare_wide_mixed, .bidi = 100000),
+        .prepare = prepare_wide_mixed, .bidi = 100000, .is_still = true),
     DO("many left, and a line has a direction", LONG, WORDS, AS_MUCH, HARDLY, LEFT,
         .prepare = prepare_directed, .bidi = 10000),
     DO("many left in a line without letters", SIGNS, WORDS, AS_MUCH, HARDLY, LEFT,
         .prepare = prepare_by_text, .bidi = 20000),
-        .prepare = prepare_tab, .is_still = true),
     // Vim.
     RUN("Vim: x", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "x"),
     RUN("Vim: dd", CODE, MIDDLE, HARDLY, AS_MUCH, vim, .letters = "dd"),
@@ -1093,21 +1094,21 @@ const growth_row growth_rows[] = {
         .letters = ":g/^/normal dit<CR>"),
     RUN("Vim: a tag in each line", TAGS, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":g/^/normal dat<CR>"),
-    RUN("Vim: tags in values without an end", QUOTES, END, AS_MUCH, HARDLY, vim, .letters = "dit"),
+    RUN("Vim: tags in values without an end", QUOTES, END, AS_MUCH, HARDLY, vim, .letters = "dit",
+        .is_still = true),
     RUN("Vim: a macro many times", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .prepare = prepare_macro,
         .letters = "#@q"),
     RUN("together: all for somebody new", CODE, START, AS_MUCH, HARDLY, newcomer,
-        .prepare = prepare_together),
+        .prepare = prepare_together, .is_still = true),
     RUN("together: somebody new joins it", CODE, START, AS_MUCH, HARDLY, newcomer,
-        .prepare = prepare_together, .command = 1),
+        .prepare = prepare_together, .command = 1, .is_still = true),
     RUN("Vim: search what is not there", CODE, MIDDLE, AS_MUCH, HARDLY, vim,
-        .letters = "/nowhere<CR>"),
+        .letters = "/nowhere<CR>", .is_still = true),
     // A file of many pages, with as many steps of undo.
     LARGE("large file: save after a deletion", saved),
     LARGE("large file: it grows after a deletion", grown),
     LARGE("large file: replace one in each page", replaced),
     LARGE("large file: delete with a full undo", erased),
-        .letters = "/nowhere<CR>", .is_still = true),
 };
 const uint32_t growth_rows_count = sizeof(growth_rows) / sizeof(growth_rows[0]);
 
