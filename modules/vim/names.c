@@ -211,3 +211,25 @@ bool bk_vim_name_open(bk_vim_window *window, bk_vim_text command, bool has_line)
     if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
     return bk_vim_ended(window, bk_vim_ex_ask_for(window, command, name, line));
 }
+
+bool bk_vim_name_open_outside(bk_vim_window *window) {
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    bk_vim_text name = {0};
+    uint32_t after = 0;
+    BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
+    BK_ASSERT(window->buffer != NULL);
+    if (bk_vim_is_visual(window->mode)) {
+        // An address may be cut in some lines, with their indentation.
+        const bk_vim_region region = bk_vim_visual_region(window);
+        bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+        for (uint32_t row = region.start.row; row <= region.end.row; row += 1) {
+            bk_vim_build_add(&build, bk_vim_text_trim(names_area_row(window, &region, row)));
+            if (window->vim->scratch.is_full) return false;
+        }
+        name = bk_vim_build_text(&build);
+        if (name.size == 0) return names_none(window);
+    } else if (!bk_vim_name_under(window, at, true, &name, &after)) {
+        return false;
+    }
+    return bk_vim_ended(window, bk_vim_ex_ask_for(window, BK_VIM_TEXT("Open"), name, 0));
+}

@@ -75,6 +75,21 @@ static int app_edit(app *self, const blk_vim_event *event) {
 }
 ```
 
+`gx` is for another program: a browser, or the one that the computer has for an image. It is a request with the command
+`Open` and an address or a name in `event.text`, as `:Open` with one. **The text may be of anybody**, so an app opens only
+the kinds of address that it knows, such as `https://`, and gives the address to the other program as an argument, never
+as a line of a shell. An app that opens nothing outside answers with `is_failed` and a message, and the person sees it.
+
+```c
+static int app_open_outside(const blk_vim_event *event) {
+    const char *known = "https://";
+    if (event->text.text_bytes < 8 || memcmp(event->text.text, known, 8) != 0) return 0;
+    (void)printf(
+        "a browser opens %.*s\n", (int)event->text.text_bytes, (const char *)event->text.text);
+    return 1;
+}
+```
+
 ## What it asks for
 
 The clipboard, the room of the document and the commands of the app are requests. **The one of the room is not to be
@@ -92,6 +107,9 @@ static void app_answer(app *self, const blk_vim_event *event) {
     } else if (event->request == BLK_VIM_REQUEST_COMMAND) {
         if (event->name.text_bytes == 4 && memcmp(event->name.text, "edit", 4) == 0) {
             reply.is_failed = !app_edit(self, event);
+        } else if (event->name.text_bytes == 4 && memcmp(event->name.text, "Open", 4) == 0) {
+            reply.is_failed = !app_open_outside(event);
+            if (reply.is_failed) reply.message = piece("Only https:// opens here");
         } else {
             (void)printf("the app runs :%.*s\n", (int)event->name.text_bytes,
                 (const char *)event->name.text);
@@ -186,6 +204,10 @@ int main(void) {
 
     app_keys(&self, "osee a.c:2<Esc>b");
     app_keys(&self, "bbgF");
+    app_keys(&self, "Go(https://a.org/b?c=1).<Esc>0gx");
+    app_keys(&self, "ofile:///a<Esc>0gx");
+    check(blk_vim_state_get(self.vim, self.window, &state), "look");
+    (void)printf("%.*s\n", (int)state.message.text_bytes, (const char *)state.message.text);
 
     check(blk_vim_window_close(self.vim, self.window), "close the window");
     blk_vim_destroy(self.vim);
@@ -201,6 +223,8 @@ the app runs :write
 one four
 threefrom another app
 the app opens a.c in the line 2
+a browser opens https://a.org/b?c=1
+Only https:// opens here
 ```
 
 ## What an app does besides

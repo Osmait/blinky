@@ -321,6 +321,7 @@ them starts to work, so the list stays true.
 | Operators | This operator | `g@j`, `zfj`, `zyj` |
 | Keys of Normal mode | The bell | `gf`, `gx`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
 | Keys of Normal mode | The bell | `gx`, `g-`, `g+`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
+| Keys of Normal mode | The bell | `g-`, `g+`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
 | Registers | The bell | `"%`, `"#`, `"=` |
 
 - `<S-CR>`, `<C-Del>`, `<C-Insert>`, `<C-Space>` and the keys with Alt do nothing in Normal and Visual mode, and the app may
@@ -329,6 +330,8 @@ them starts to work, so the list stays true.
 - The marks `A` to `Z` are the ones of the small letters: `mB` moves the mark `b`.
 - `gf` does not look for the file: the app does, and says if it is not there. So `2gf`, for the second one with that name,
   is always E347. The letters of a name are the ones of `'isfname'` without a change, and nothing is added to it.
+- `gx` opens what is under the cursor, and does not know the links of Markdown nor the ones of a server. Without a name it
+  is E446: Neovim opens an empty one.
 - `:changes` shows the places around the one of the window, and 60 bytes of each line: a message here has 1 KiB.
 - `:silent`, `:keepjumps`, `:keepmarks`, `:keeppatterns`, `:lockmarks` and `:noautocmd` may go before a command, and only that:
   the messages, the marks, the jumps and the last search are as without them. `:silent!` does not hide an error.

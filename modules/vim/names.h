@@ -17,3 +17,6 @@ bool bk_vim_name_under(
 /// Asks the app for `command`, as `edit` or `split`, with the name under the cursor or the one of
 /// the area. With `has_line`, the number after the name goes with it.
 bool bk_vim_name_open(bk_vim_window *window, bk_vim_text command, bool has_line);
+
+/// `gx`: the app opens it with another program.
+bool bk_vim_name_open_outside(bk_vim_window *window);

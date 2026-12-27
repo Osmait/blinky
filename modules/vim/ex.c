@@ -102,7 +102,7 @@ static const ex_known ex_table[] = {
     {"vsplit", 2, BK_VIM_EX_APP, 0, 0}, {"new", 3, BK_VIM_EX_APP, 0, 0},
     {"vnew", 3, BK_VIM_EX_APP, 0, 0}, {"tabedit", 4, BK_VIM_EX_APP, 0, 0},
     {"tabnew", 6, BK_VIM_EX_APP, 0, 0}, {"colorscheme", 4, BK_VIM_EX_APP, 0, 0},
-    {"help", 1, BK_VIM_EX_APP, 0, 0}};
+    {"help", 1, BK_VIM_EX_APP, 0, 0}, {"Open", 1, BK_VIM_EX_APP, 0, 0}};
 
 #define TABLE_COUNT ((uint32_t)(sizeof(ex_table) / sizeof(ex_table[0])))
 

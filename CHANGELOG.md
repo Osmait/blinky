@@ -49,6 +49,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `gf` asks the app for `edit` with the name under the cursor or the one of the area, CTRL-W f for `split` and
   CTRL-W gf for `tabedit`. `gF` and the others with an `F` give the line after the name too, in `count`. An app that knows
   `:edit` has `gf` already.
+- **Vim**: `gx` asks the app for `Open` with the address or the name under the cursor or the one of the area, and
+  `:Open` does it with the one that is typed. An app that does not know it says so with its answer.
 - **Vim**: CTRL-R CTRL-F in a line of `:` takes a whole address, as `http://a.org/b?c=1`, and a name with a blank after a
   backslash.
 - **Vim**: `g;` and `g,` go to the places that changed, with counts, and `:changes` shows them.

@@ -211,10 +211,11 @@ static const char *const vim_keys[] = {"x", "dd", "p", "u", "<C-r>", ".", "j", "
     "&", "<C-a>", "<C-x>", "<C-d>", "<C-u>", "<C-f>", "<C-b>", "<C-e>", "<C-y>", "zz", "zt", "H",
     "M", "L", "iw", "aw", "i(", "a{", "ip", "it", "is", "f ", "t)", ";", ",", "<CR>", "<BS>",
     "<C-w>", "<C-o>", "<C-i>", "<Tab>", "<C-r>a", "<C-r>+", "<Del>", "<Left>", "<Right>", "<Up>",
-    "<Down>", "<Home>", "<End>", "gv", "gi", "g;", "2g;", "g,", "gf", "gF", "<C-w>F", "gJ", "g&",
-    "gqip", "==", "=G", "g??", "gUU", "jk", "Q", "QQ", "ga", "gcc", "gcj", "zc", "zo", "za", "zR",
-    "zM", "zj", "4ix<Esc>", "<C-v>jjIab<Esc>", "<C-v>jA;<Esc>", "xp", "ddp", "yyp", "3dd", "d2j",
-    "dG", "dgg", "ggVGd", "gj", "gk", "g$", "<C-t>", "<C-k>", "gp", "]p", "[[", "]]", "(", ")"};
+    "<Down>", "<Home>", "<End>", "gv", "gi", "g;", "2g;", "g,", "gf", "gF", "<C-w>F", "gx", "gJ",
+    "g&", "gqip", "==", "=G", "g??", "gUU", "jk", "Q", "QQ", "ga", "gcc", "gcj", "zc", "zo", "za",
+    "zR", "zM", "zj", "4ix<Esc>", "<C-v>jjIab<Esc>", "<C-v>jA;<Esc>", "xp", "ddp", "yyp", "3dd",
+    "d2j", "dG", "dgg", "ggVGd", "gj", "gk", "g$", "<C-t>", "<C-k>", "gp", "]p", "[[", "]]", "(",
+    ")"};
 
 static const char *vim_some_keys(sim *self) {
     return vim_keys[sim_choose(self, sizeof(vim_keys) / sizeof(vim_keys[0]))];

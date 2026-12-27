@@ -355,71 +355,82 @@ static bool asks(vim_world *world, const name_row *row) {
 }
 
 /// The names of Neovim 0.13.0, whose `<cfile>` and sentences are these.
+static const name_row name_rows[] = {
+    {"a.txt", "gf", "edit", "a.txt", 0},
+    {"see a.txt.", "wgf", "edit", "a.txt", 0},
+    {"(src/c.h)", "gf", "edit", "src/c.h", 0},
+    {"(src/c.h)", "$gf", NULL, "E446", 0},
+    {"", "gf", NULL, "E446", 0},
+    {"()", "gf", NULL, "E446", 0},
+    {"  a.txt", "gf", "edit", "a.txt", 0},
+    {"k=a.txt", "gf", "edit", "k=a.txt", 0},
+    {"a\\ b.c", "gf", "edit", "a b.c", 0},
+    {"pre:a.txt", "gf", "edit", "pre", 0},
+    {"a..", "gf", "edit", "a..", 0},
+    {"a.", "gf", "edit", "a.", 0},
+    {"ab!", "gf", "edit", "ab", 0},
+    {"~/x.c;", "gf", "edit", "~/x.c", 0},
+    {"\u00e9.c", "gf", "edit", "\u00e9.c", 0},
+    {"http://x.org/a?b=1&c=2, z", "gf", "edit", "http://x.org/a?b=1&c=2", 0},
+    {"http://x.org/a?b=1&c=2.", "9lgf", "edit", "http://x.org/a?b=1&c=2", 0},
+    {"1http://x/a?b", "gf", "edit", "1http://x/a", 0},
+    {"a.txt:3", "gf", "edit", "a.txt", 0},
+    // A number after it is the line.
+    {"a.txt:3", "gF", "edit", "a.txt", 3},
+    {"a.txt:3:2", "gF", "edit", "a.txt", 3},
+    {"a.txt 3", "gF", "edit", "a.txt", 3},
+    {"a.txt line 3", "gF", "edit", "a.txt", 3},
+    {"a.txt(3)", "gF", "edit", "a.txt", 3},
+    {"a.txt @ 3", "gF", "edit", "a.txt", 3},
+    {"a.txt - 3", "gF", "edit", "a.txt", 3},
+    {"a.txt, line 3", "gF", "edit", "a.txt", 0},
+    {"a.txt line3", "gF", "edit", "a.txt", 0},
+    {"a.txt::3", "gF", "edit", "a.txt", 0},
+    {"a.txt", "gF", "edit", "a.txt", 0},
+    {"a.txt:0", "gF", "edit", "a.txt", 0},
+    {"a.txt:99999999999", "gF", "edit", "a.txt", 2147483647},
+    // An area is the name, whatever it has.
+    {"a b.c d", "v4lgf", "edit", "a b.c", 0},
+    {"xa.txtx", "lv4lgf", "edit", "a.txt", 0},
+    {"a.txt:3", "v4lgF", "edit", "a.txt", 3},
+    {"a.txt 3", "v4lgF", "edit", "a.txt", 0},
+    {"a.txt", "Vgf", "edit", "a.txt", 0},
+    {"a.txt\nb", "vjgf", NULL, NULL, 0},
+    {"xa.txtx\nb", "l<C-v>4lgf", "edit", "a.txt", 0},
+    // In another window, or in a tab.
+    {"a.txt:3", "<C-w>f", "split", "a.txt", 0},
+    {"a.txt:3", "<C-w><C-f>", "split", "a.txt", 0},
+    {"a.txt:3", "<C-w>F", "split", "a.txt", 3},
+    {"a.txt:3", "<C-w>gf", "tabedit", "a.txt", 0},
+    {"a.txt:3", "<C-w>gF", "tabedit", "a.txt", 3},
+    {"a.txt", "v4l<C-w>f", "split", "a.txt", 0},
+    {"", "<C-w>f", NULL, "E446", 0},
+    // Another program opens an address. An area may have it cut in some lines.
+    {"see http://x.org/a?b=1.", "wgx", "Open", "http://x.org/a?b=1", 0},
+    {"a@b.org", "gx", "Open", "a@b.org", 0},
+    {"a@b.org", "gf", "edit", "a", 0},
+    {"a b.c d", "v4lgx", "Open", "a b.c", 0},
+    {"  http://x/\n  a/b  \nc", "Vjgx", "Open", "http://x/a/b", 0},
+    {"a:b", ":Open http://x/y<CR>", "Open", "http://x/y", 0},
+    {"()", "gx", NULL, "E446", 0},
+    {"  ", "Vgx", NULL, "E446", 0},
+    {"a.txt", "dgx", NULL, NULL, 0},
+    // There is one file with a name.
+    {"a.txt", "2gf", NULL, "E347: No more file \"a.txt\" found in path", 0},
+    {"a.txt", "dgf", NULL, NULL, 0},
+};
+
 static void a_name_is_asked_to_the_app(void) {
-    static const name_row rows[] = {
-        {"a.txt", "gf", "edit", "a.txt", 0},
-        {"see a.txt.", "wgf", "edit", "a.txt", 0},
-        {"(src/c.h)", "gf", "edit", "src/c.h", 0},
-        {"(src/c.h)", "$gf", NULL, "E446", 0},
-        {"", "gf", NULL, "E446", 0},
-        {"()", "gf", NULL, "E446", 0},
-        {"  a.txt", "gf", "edit", "a.txt", 0},
-        {"k=a.txt", "gf", "edit", "k=a.txt", 0},
-        {"a\\ b.c", "gf", "edit", "a b.c", 0},
-        {"pre:a.txt", "gf", "edit", "pre", 0},
-        {"a..", "gf", "edit", "a..", 0},
-        {"a.", "gf", "edit", "a.", 0},
-        {"ab!", "gf", "edit", "ab", 0},
-        {"~/x.c;", "gf", "edit", "~/x.c", 0},
-        {"\u00e9.c", "gf", "edit", "\u00e9.c", 0},
-        {"http://x.org/a?b=1&c=2, z", "gf", "edit", "http://x.org/a?b=1&c=2", 0},
-        {"http://x.org/a?b=1&c=2.", "9lgf", "edit", "http://x.org/a?b=1&c=2", 0},
-        {"1http://x/a?b", "gf", "edit", "1http://x/a", 0},
-        {"a.txt:3", "gf", "edit", "a.txt", 0},
-        // A number after it is the line.
-        {"a.txt:3", "gF", "edit", "a.txt", 3},
-        {"a.txt:3:2", "gF", "edit", "a.txt", 3},
-        {"a.txt 3", "gF", "edit", "a.txt", 3},
-        {"a.txt line 3", "gF", "edit", "a.txt", 3},
-        {"a.txt(3)", "gF", "edit", "a.txt", 3},
-        {"a.txt @ 3", "gF", "edit", "a.txt", 3},
-        {"a.txt - 3", "gF", "edit", "a.txt", 3},
-        {"a.txt, line 3", "gF", "edit", "a.txt", 0},
-        {"a.txt line3", "gF", "edit", "a.txt", 0},
-        {"a.txt::3", "gF", "edit", "a.txt", 0},
-        {"a.txt", "gF", "edit", "a.txt", 0},
-        {"a.txt:0", "gF", "edit", "a.txt", 0},
-        {"a.txt:99999999999", "gF", "edit", "a.txt", 2147483647},
-        // An area is the name, whatever it has.
-        {"a b.c d", "v4lgf", "edit", "a b.c", 0},
-        {"xa.txtx", "lv4lgf", "edit", "a.txt", 0},
-        {"a.txt:3", "v4lgF", "edit", "a.txt", 3},
-        {"a.txt 3", "v4lgF", "edit", "a.txt", 0},
-        {"a.txt", "Vgf", "edit", "a.txt", 0},
-        {"a.txt\nb", "vjgf", NULL, NULL, 0},
-        {"xa.txtx\nb", "l<C-v>4lgf", "edit", "a.txt", 0},
-        // In another window, or in a tab.
-        {"a.txt:3", "<C-w>f", "split", "a.txt", 0},
-        {"a.txt:3", "<C-w><C-f>", "split", "a.txt", 0},
-        {"a.txt:3", "<C-w>F", "split", "a.txt", 3},
-        {"a.txt:3", "<C-w>gf", "tabedit", "a.txt", 0},
-        {"a.txt:3", "<C-w>gF", "tabedit", "a.txt", 3},
-        {"a.txt", "v4l<C-w>f", "split", "a.txt", 0},
-        {"", "<C-w>f", NULL, "E446", 0},
-        // There is one file with a name.
-        {"a.txt", "2gf", NULL, "E347: No more file \"a.txt\" found in path", 0},
-        {"a.txt", "dgf", NULL, NULL, 0},
-    };
     uint32_t wrong = 0;
-    for (size_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+    for (size_t index = 0; index < sizeof(name_rows) / sizeof(name_rows[0]); index += 1) {
         vim_world world;
-        vim_world_open(&world, vim_piece(rows[index].text), 0, (vim_world_size){0});
-        (void)vim_world_keys(&world, rows[index].keys);
-        if (!asks(&world, &rows[index])) wrong += 1;
+        vim_world_open(&world, vim_piece(name_rows[index].text), 0, (vim_world_size){0});
+        (void)vim_world_keys(&world, name_rows[index].keys);
+        if (!asks(&world, &name_rows[index])) wrong += 1;
         // Nothing waits for more keys, and the text is as it was.
         static char after[TEXT_MAX];
         (void)vim_world_text(&world, after, sizeof(after));
-        if (strcmp(after, rows[index].text) != 0) wrong += 1;
+        if (strcmp(after, name_rows[index].text) != 0) wrong += 1;
         if (vim_world_state(&world).keys.text_bytes != 0) wrong += 1;
         vim_world_close(&world);
     }

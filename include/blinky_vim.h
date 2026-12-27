@@ -231,13 +231,13 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 // `name` is of a line of `:`, and `text` what comes after. The names of Vim that only an app can do
 // come too, whole and also if nobody defined them: `write`, `update`, `wall`, `quit`, `qall`,
 // `quitall`, `wq`, `wqall`, `xit`, `exit`, `xall`, `edit`, `enew`, `buffer`, `bnext`, `bprevious`,
-// `bNext`, `bdelete`, `only`, `split`, `vsplit`, `new`, `vnew`, `tabedit`, `tabnew`, `colorscheme`
-// and `help`. An app says which ones it does not have, and looks at `text` and at the range before
-// it writes a file: `:w copy.c` and `:2,3w` are not `:w`.
+// `bNext`, `bdelete`, `only`, `split`, `vsplit`, `new`, `vnew`, `tabedit`, `tabnew`, `colorscheme`,
+// `help` and `Open`. An app says which ones it does not have, and looks at `text` and at the range
+// before it writes a file: `:w copy.c` and `:2,3w` are not `:w`.
 //
 // `gf` asks for `edit` with the name under the cursor, CTRL-W f for `split`, and CTRL-W gf for
 // `tabedit`. With BLK_VIM_EVENT_HAS_COUNT the file opens in the line `count`, from 1 on, as `gF`
-// wants it.
+// wants it. `gx` asks for `Open` with an address or a name, which another program shows.
 #define BLK_VIM_REQUEST_COMMAND 4U
 // The document has no room for a command, an undo or a redo. It waits, and nothing of it is done
 // yet. The app calls `blk_document_reserve` with `missing_bytes`, or more, and answers: the same
