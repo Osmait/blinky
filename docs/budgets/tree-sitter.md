@@ -106,7 +106,10 @@ stack, the next change is tried, because it may correct the text.
 
 - The files of `modules/treesitter/private.patch`: to go on exactly after a pause, and to look at the stack. A query keeps
   the depth of a match in 32 bits: with 16, one that started deeper than 65,535 levels never ended when it failed, and
-  each node looked at all of them. 80,000 operators in one expression took 77 s, and now 0.6 s.
+  each node looked at all of them. 80,000 operators in one expression took 77 s, and now 0.6 s. And what changed between
+  two trees is looked for inside of every node that is not the same one in both: the original goes past the ones with the
+  same kind, size and state, and in C++ a word inside may have gone from a type to a value. It costs 5% more instructions
+  in 1 MiB of C and 3% in C++, and some 1.3 ms more after a letter, which took 10.
 - All its names have a prefix, and so do `malloc`, `calloc`, `realloc` and `free` in every grammar. A check of the objects
   refuses one that asks libc for memory.
 - `iswalpha` and the like are ours, with the tables of `base`, so the locale of the app changes nothing.

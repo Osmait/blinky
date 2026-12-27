@@ -9,6 +9,7 @@
 #include "text/app.h"
 #include "treesitter/block.h"
 #include "treesitter/names.h"
+#include "treesitter/parts_model.h"
 
 #include <stdalign.h>
 #include <stddef.h>
@@ -20,6 +21,7 @@
 #define STACK_BYTES (256U << 10U)
 #define STEPS_MAX 100000U
 #define TURNS_MAX 100U
+#define SESSIONS 40U
 
 typedef struct world {
     app_memory memory;
@@ -95,9 +97,43 @@ static void a_parser_that_gives_no_tree(void) {
     world_close(&self);
 }
 
+// The same letters are read in another way for what comes before them, in a node of the same kind
+// and size, so what is far from the edit has to be painted again too (#589).
+static void a_word_that_is_read_in_another_way(void) {
+    static parts_model self;
+    // Up to `<`, `C` is a type, and then it is a value.
+    TEST_CHECK(parts_open(&self, blk_ts_grammar_cpp(), "d o(I,c){\n\n\nt<P,C>);}"));
+    TEST_CHECK(parts_edit(&self, 3, 0, 1));
+    TEST_CHECK(parts_edit(&self, 3, 1, 0));
+    parts_close(&self);
+    // Here the node of the same size has as many nodes inside too.
+    TEST_CHECK(parts_open(&self, blk_ts_grammar_cpp(), "{e n go<>(f,)\n\n;}p=l<C,s<C I>,t>0d)"));
+    TEST_CHECK(parts_edit(&self, 12, 0, 3));
+    TEST_CHECK(parts_edit(&self, 12, 1, 0));
+    parts_close(&self);
+}
+
+static void sessions_of_templates(void) {
+    static parts_model self;
+    test_random random = {.state = 589};
+    for (uint32_t session = 0; session < SESSIONS; session += 1) {
+        TEST_CHECK(parts_open(&self, blk_ts_grammar_cpp(), parts_templates));
+        bool is_open = true;
+        for (uint32_t edit = 0; edit < 24U && is_open; edit += 1) {
+            const uint32_t place = test_random_next(&random);
+            const uint32_t taken = test_random_next(&random) % 12U;
+            const uint32_t bytes = taken < 8U ? 0 : taken - 7U;
+            is_open = parts_edit(&self, place, bytes, test_random_next(&random) % PARTS_WORDS);
+        }
+        if (is_open) parts_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_parser_that_gives_no_tree),
+        TEST_CASE(a_word_that_is_read_in_another_way),
+        TEST_CASE(sessions_of_templates),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

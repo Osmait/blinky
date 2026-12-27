@@ -65,6 +65,15 @@ if(BLK_SANITIZERS MATCHES "fuzzer")
   target_link_libraries(ts_module_fuzz PRIVATE blinky_treesitter blinky_ts_c blinky_ts_cpp
     blinky_ts_go blinky_ts_javascript blinky_ts_json blinky_ts_python blinky_ts_rust blinky_ts_tsx
     blinky_ts_typescript blinky_ts_zig)
+  # It looks at the trees, so it has the header of tree-sitter as the tests of the module.
+  blinky_fuzzer(ts_parse_fuzz BYTES 64 tests/treesitter/parse_fuzz.c tests/treesitter/parts_model.c
+    tests/text/app.c)
+  target_include_directories(ts_parse_fuzz PRIVATE modules)
+  target_include_directories(ts_parse_fuzz SYSTEM PRIVATE "${runtime}/include")
+  target_compile_options(ts_parse_fuzz PRIVATE -include "${module}/names.h")
+  target_link_libraries(ts_parse_fuzz PRIVATE blinky_treesitter blinky_ts_c blinky_ts_cpp
+    blinky_ts_go blinky_ts_javascript blinky_ts_json blinky_ts_python blinky_ts_rust blinky_ts_tsx
+    blinky_ts_typescript blinky_ts_zig)
 endif()
 
 if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITIZERS MATCHES "fuzzer")
@@ -80,7 +89,8 @@ if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITI
   blinky_treesitter_test(ts_edits_test tests/treesitter/edits_test.c tests/text/app.c)
   blinky_treesitter_test(ts_paint_test tests/treesitter/paint_test.c)
   blinky_treesitter_test(ts_parse_test tests/treesitter/parse_test.c tests/treesitter/block_check.c
-    tests/text/app.c)
+    tests/treesitter/parts_model.c tests/text/app.c)
+  target_link_libraries(ts_parse_test PRIVATE blinky_ts_cpp)
   blinky_treesitter_test(ts_module_test tests/treesitter/module_test.c tests/text/app.c)
   target_link_libraries(ts_module_test PRIVATE blinky_ts_cpp blinky_ts_go blinky_ts_javascript
     blinky_ts_python blinky_ts_rust blinky_ts_tsx blinky_ts_typescript blinky_ts_zig)

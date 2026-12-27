@@ -1,5 +1,16 @@
 Changes of our private copy of tree-sitter 0.27.0 (MIT, Copyright (c) 2018 Max Brunsfeld).
 
+--- runtime/lib/src/get_changed_ranges.c
++++ exact/lib/src/get_changed_ranges.c
+@@ -374,6 +374,8 @@
+   uint32_t new_error_cost = ts_subtree_error_cost(new_tree);
+ 
+   if (
++    // The same text may be read in another way inside of a node that is the same in all the rest.
++    old_tree.ptr != new_tree.ptr ||
+     old_start != new_start ||
+     old_symbol == ts_builtin_sym_error ||
+     old_size != new_size ||
 --- runtime/lib/src/parser.c
 +++ exact/lib/src/parser.c
 @@ -111,6 +111,21 @@

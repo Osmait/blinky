@@ -1026,6 +1026,25 @@ static void a_pattern_with_a_parent(void) {
     }
 }
 
+// What is far from the edit is read in another way inside of a node that is the same outside: `P`
+// is a value once there is a `<` before it (#589).
+static void a_word_that_was_a_type(void) {
+    static const char text[] = "d o(I,c){\n\n\nt<P,C>);}";
+    static char query[QUERY_BYTES_MAX];
+    static world self;
+    const uint32_t query_bytes = query_read("cpp", query);
+    world_open_query(&self, blk_ts_grammar_cpp(), query, query_bytes, text, 4U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    word_is(&self, text, "P,", "type");
+    text_write(&self, 3, 3, "<");
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    colours_check(&self);
+    word_is(&self, "d o<(I,c){\n\n\nt<P,C>);}", "P,", "constant"); // By its capital.
+    world_close(&self);
+}
+
 static const char far_match[] = "((comment)+ @comment (#match? @comment \"NOTE\"))";
 
 // A condition looks at nodes of other lines, so a key changes the colour of those lines too.
@@ -1345,6 +1364,7 @@ int main(void) {
         TEST_CASE(every_query),
         TEST_CASE(conditions_of_many_nodes),
         TEST_CASE(a_pattern_with_a_parent),
+        TEST_CASE(a_word_that_was_a_type),
         TEST_CASE(a_condition_over_several_lines),
         TEST_CASE(a_condition_over_a_long_call),
         TEST_CASE(a_long_paste_between_two_groups),

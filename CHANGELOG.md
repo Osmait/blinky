@@ -54,6 +54,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   the notebook is too long, as with any other document. It said `BLK_OK`, and the server did not have the change.
 - With tree-sitter, an expression with more than 65,535 operators has its colours in less than a second. It took a minute, and
   meanwhile what was typed had no new ones.
+- With tree-sitter, a word far from an edit that is now read in another way, as a type of C++ that becomes a value, has its
+  new colour.
 - An app that links `blinky_treesitter` does not see the header of the tree-sitter inside any more, so its own one is
   always the one that it includes.
 - `blk_lsp_suggestions_get` gives only `\n` as a line break, which is what `blk_suggestions_set` and `blk_next_edit_set` take.
