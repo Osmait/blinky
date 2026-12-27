@@ -76,6 +76,7 @@ static void desk_send(const desk *from, const desk *to) {
 
 `BLK_LIMIT_REACHED` never loses anything. From an edit, `blk_together_info_get` says in `full` what has no room, and
 `blk_together_reserve` gives more: the same as with the document. From `blk_together_step`, `full` is in the answer.
+It may be `BLK_SNAPSHOT_HOLDS_MEMORY` too, as any edit of a document with snapshots.
 From `blk_together_receive`, the message was not taken, and the app gives it again later.
 
 `BLK_INVALID` is a message that nobody of this session could write. The `tag` that the app gave to it says who it came

@@ -7,6 +7,7 @@
 #include "text/app.h"
 #include "together/wire.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -520,6 +521,54 @@ static void test_a_step_that_stops_loses_nothing(void) {
     }
 }
 
+// Texts come and go until the document has no room, as a snapshot holds what was deleted.
+static blk_result step_with_snapshot(
+    const person *self, const person *other, blk_together_answer *answer) {
+    static char large[2501];
+    static uint8_t message[4096];
+    memset(large, 'a', sizeof(large) - 1U);
+    blk_result result = BLK_OK;
+    for (uint32_t turn = 0; result == BLK_OK; turn += 1) {
+        TEST_CHECK(turn < 100);
+        const bool is_there = blk_text_end(blk_document_text(self->document)).byte > 0;
+        TEST_CHECK(edit(self, 0, is_there ? 2500 : 0, is_there ? "" : large) == BLK_OK);
+        uint64_t size = 0;
+        while (blk_together_send(self->together, message, sizeof(message), &size) == BLK_OK) {
+            TEST_CHECK(blk_together_receive(other->together, message, size, 0) == BLK_OK);
+        }
+        result = blk_together_step(other->together, 0, answer);
+    }
+    return result;
+}
+
+static void test_a_snapshot_without_room_is_told(void) {
+    // The first time it is released, and the second one the document gets more.
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        person self;
+        person other;
+        open_with(&self, "", 1, NULL);
+        open_with(&other, "", 2, NULL);
+        blk_snapshot *snapshot = NULL;
+        TEST_CHECK(blk_snapshot_take(other.document, &snapshot) == BLK_OK);
+        blk_together_answer answer = {.size = sizeof(answer)};
+        TEST_CHECK(step_with_snapshot(&self, &other, &answer) == BLK_SNAPSHOT_HOLDS_MEMORY);
+        TEST_CHECK(answer.full == BLK_TOGETHER_FULL_DOCUMENT && answer.missing_bytes > 0);
+        TEST_CHECK(info_of(&other).has_unseen == 1);
+        if (turn == 0) blk_snapshot_release(snapshot);
+        if (turn == 1) {
+            TEST_CHECK(blk_document_reserve(other.document, answer.missing_bytes) == BLK_OK);
+        }
+        TEST_CHECK(blk_together_step(other.together, 0, &answer) == BLK_OK);
+        TEST_CHECK(answer.full == BLK_TOGETHER_FULL_NONE && answer.missing_bytes == 0);
+        TEST_CHECK(info_of(&other).has_unseen == 0);
+        TEST_CHECK(blk_text_end(blk_document_text(other.document)).byte ==
+                   blk_text_end(blk_document_text(self.document)).byte);
+        if (turn == 1) blk_snapshot_release(snapshot);
+        close(&self);
+        close(&other);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_what_makes_no_sense_is_refused),
@@ -532,6 +581,7 @@ int main(void) {
         TEST_CASE(test_cursors_go_with_the_text),
         TEST_CASE(test_seen_says_how_much_room_it_needs),
         TEST_CASE(test_a_step_that_stops_loses_nothing),
+        TEST_CASE(test_a_snapshot_without_room_is_told),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

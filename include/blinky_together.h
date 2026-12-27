@@ -137,19 +137,23 @@ blk_result blk_together_receive(
     blk_together *together, const uint8_t *message, uint64_t message_bytes, uint32_t tag);
 
 typedef struct blk_together_answer {
-    uint32_t size;          // sizeof(blk_together_answer)
-    uint32_t is_more;       // There is more to do now.
-    uint32_t waiting;       // How many messages need others that did not come.
-    uint32_t full;          // With BLK_LIMIT_REACHED: BLK_TOGETHER_FULL_...
+    uint32_t size;    // sizeof(blk_together_answer)
+    uint32_t is_more; // There is more to do now.
+    uint32_t waiting; // How many messages need others that did not come.
+    // BLK_TOGETHER_FULL_...: with BLK_LIMIT_REACHED, and with BLK_SNAPSHOT_HOLDS_MEMORY and
+    // BLK_OUT_OF_MEMORY, that are always of the document.
+    uint32_t full;
     uint32_t tag;           // With BLK_INVALID: the one of the message that was wrong.
     uint32_t changed;       // The text changed.
-    uint64_t missing_bytes; // For the document to grow.
+    uint64_t missing_bytes; // For the document to grow. With a snapshot, so as not to wait for it.
 } blk_together_answer;
 
 // Joins what came, and writes it in the document. `work` is how much it does at most: an edit is
 // two, and 100 of them take less than a millisecond. Zero is 100. BLK_LIMIT_REACHED if there is no
-// room: nothing is lost, and after a reserve it goes on. BLK_INVALID if a message made no sense: it
-// is dropped, and the others go on. BLK_BUSY while an editor is in the middle of a sequence.
+// room: nothing is lost, and after a reserve it goes on. BLK_SNAPSHOT_HOLDS_MEMORY if the document
+// would have room without its snapshots: it goes on after they are released, or after a reserve of
+// `missing_bytes` in the document. BLK_INVALID if a message made no sense: it is dropped, and the
+// others go on. BLK_BUSY while an editor is in the middle of a sequence.
 blk_result blk_together_step(blk_together *together, uint32_t work, blk_together_answer *answer);
 
 // Drops the messages that wait for others. The app asks for what is missing with

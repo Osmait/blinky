@@ -80,7 +80,8 @@ static blk_result step_show(blk_together *together, blk_together_answer *answer)
     answer->changed = 1;
     const blk_result result = bk_show(together, false, false);
     BK_ASSERT(result == BLK_OK || !bk_show_is_done(together));
-    if (result == BLK_LIMIT_REACHED || result == BLK_OUT_OF_MEMORY) {
+    // An editor that is in the middle of something is not a lack of room.
+    if (result != BLK_OK && result != BLK_BUSY) {
         answer->full = together->full;
         answer->missing_bytes = together->missing_bytes;
     }
