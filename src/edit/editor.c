@@ -500,12 +500,15 @@ static void editor_add_cursors(bk_editor *editor, const editor_moving *moving) {
     BK_ASSERT(cursors->next_count == 0);
     const bool is_up = moving->command.kind == BK_DO_ADD_UP;
     const bk_moves *moves = moving->command.by == BK_BY_ROW ? &moving->rows : &moving->text;
-    for (uint32_t index = 0; index < cursors->count; index += 1) {
-        bk_cursors_next_add(cursors, cursors->cursors[index]);
+    bk_cursors_order(cursors);
+    bk_cursors_next_each(cursors, 2);
+    for (uint32_t at = 0; at < cursors->count; at += 1) {
+        const uint32_t index = cursors->order[at];
+        bk_cursors_next_put(cursors, 2U * index, cursors->cursors[index]);
         const bk_cursor seen = bk_moves_to_rows(moves, &cursors->cursors[index]);
         const bk_cursor added = is_up ? bk_moves_translate_up(moves, &seen)
                                       : bk_moves_translate_down(moves, &seen);
-        bk_cursors_next_add(cursors, bk_moves_to_text(moves, &added));
+        bk_cursors_next_put(cursors, (2U * index) + 1U, bk_moves_to_text(moves, &added));
     }
 }
 
@@ -537,11 +540,16 @@ static void editor_each_all(bk_editor *editor, const editor_moving *moving) {
     bk_cursors *cursors = &editor->cursors;
     BK_ASSERT(cursors->count > 0);
     BK_ASSERT(cursors->next_count == 0);
-    for (uint32_t index = 0; index < cursors->count; index += 1) {
+    // What is remembered of a line serves the next cursor there, so they go as the text does.
+    bk_cursors_order(cursors);
+    bk_cursors_next_each(cursors, 1);
+    for (uint32_t at = 0; at < cursors->count; at += 1) {
+        const uint32_t index = cursors->order[at];
         const bk_cursor *cursor = &cursors->cursors[index];
         const bool is_expand = moving->command.kind == BK_DO_EXPAND_LINE;
-        bk_cursors_next_add(cursors, is_expand ? editor_expand_line(&moving->text, cursor)
-                                               : editor_each_one(moving, cursor));
+        bk_cursors_next_put(cursors, index,
+            is_expand ? editor_expand_line(&moving->text, cursor)
+                      : editor_each_one(moving, cursor));
     }
 }
 
