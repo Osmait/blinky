@@ -5,8 +5,10 @@
 #
 # SEED is the date if it is not given, so that each night has its own cases, and the same one gives
 # the same cases again. TIMES is for more of them. ONLY is a pattern with the names of some. VSCODE
-# is the compiled copy that oracle/README.md asks for, and build/vscode if it is not given. What is
-# not there is left out, and says so. The cases stay in build/compare/. The preset gcc has to be built.
+# is the compiled copy that oracle/README.md asks for, and build/vscode if it is not given; it says
+# what DEFINITIONS is too. The sessions with a whole editor need the browser of CHROMIUM, as the tests
+# of the web do. What is not there is left out, and says so. The cases stay in build/compare/. The
+# preset gcc has to be built.
 #
 # A case that is not the same is an error of Blinky, or a line of docs/DIVERGENCES.md that the oracle
 # has to leave out. Then it becomes a test, as small as it can be.
@@ -53,7 +55,9 @@ endfunction()
 # Runs an oracle, and then the program that plays what it wrote.
 function(compare name program cases)
   string(TIMESTAMP start "%s")
-  execute_process(COMMAND "${NODE}" ${ARGN} WORKING_DIRECTORY "${root}" RESULT_VARIABLE result
+  # What V8 compiles after some uses of a pattern loses a match now and then, and what it
+  # interprets does not: seed 20261227 of `find` has one.
+  execute_process(COMMAND "${NODE}" --regexp-interpret-all ${ARGN} WORKING_DIRECTORY "${root}" RESULT_VARIABLE result
     OUTPUT_FILE "${folder}/${name}.asked.txt" ERROR_FILE "${folder}/${name}.asked.txt"
     TIMEOUT 3600)
   if(result EQUAL 0)
@@ -79,7 +83,7 @@ foreach(one
     "brackets|brackets_replay|300" "completion|completion_replay|2000"
     "completion-near|completion_near_replay|500" "diff|diff_replay|3000"
     "find|find_replay|3000" "finding|finding_replay|200" "fuzzy|fuzzy_replay|5000"
-    "ghosts|ghosts_replay|2000" "given|given_replay|300" "globs|glob_replay|2000"
+    "ghosts|ghosts_replay|2000" "given|given_replay|300" "globs|lsp_glob_replay|2000"
     "guides|guides_replay|300" "headings|headings_replay|1000" "letters|letters_replay|3000"
     "looks|looks_replay|2000" "monarch|monarch_replay|500" "places|places_replay|3000"
     "replace|replace_replay|3000" "sessions|text_replay|500" "smaller|smaller_replay|1000"
@@ -96,6 +100,43 @@ foreach(one
       "oracle/${name}.mjs" "${VSCODE}" "${output}" ${count} ${SEED})
   endif()
 endforeach()
+
+is_wanted(folds wanted "${VSCODE}/out" "${DEFINITIONS}/")
+if(wanted)
+  math(EXPR count "150 * ${TIMES}")
+  compare(folds folds_replay "${folder}/folds.jsonl"
+    oracle/folds.mjs "${VSCODE}" "${DEFINITIONS}" "${folder}/folds.jsonl" ${count} ${SEED})
+endif()
+
+# Whole sessions of editing, in the browser: name, and what each one asks for.
+foreach(one "mix|own:mix-own?0/1/${SEED}/600" "mix-more|own:mix-own?0/1/${SEED}/300/1"
+    "lines|own:lines-own?0/1/${SEED}" "small|own:small-own?0/1/${SEED}"
+    "snippet-sessions|own:snippet-own?0/6/${SEED}")
+  string(REPLACE "|" ";" one "${one}")
+  list(GET one 0 name)
+  list(GET one 1 asked)
+  is_wanted("${name}" wanted "${VSCODE}/out" "$ENV{CHROMIUM}")
+  if(wanted)
+    execute_process(COMMAND "${NODE}" oracle/cursor.mjs "${VSCODE}" "${folder}/${name}.jsonl" "${asked}"
+      WORKING_DIRECTORY "${root}" RESULT_VARIABLE result OUTPUT_FILE "${folder}/${name}.asked.txt"
+      ERROR_FILE "${folder}/${name}.asked.txt" TIMEOUT 3600)
+    if(result EQUAL 0)
+      set(ENV{BLINKY_REPLAY_LANGUAGES} "${folder}/${name}-languages.jsonl")
+      compare("${name}" cursor_replay "${folder}/${name}-steps.jsonl" oracle/cursor-steps.mjs
+        "${folder}/${name}-steps.jsonl" "${folder}/${name}-languages.jsonl" "${folder}/${name}.jsonl")
+    else()
+      message(STATUS "${name}: NOT ASKED. ${folder}/${name}.asked.txt says why")
+      set(wrong "${wrong};${name}")
+    endif()
+  endif()
+endforeach()
+is_wanted(completion-sessions wanted "${VSCODE}/out" "$ENV{CHROMIUM}")
+if(wanted)
+  math(EXPR count "300 * ${TIMES}")
+  compare(completion-sessions completion_session_replay "${folder}/completion-sessions.jsonl"
+    oracle/cursor.mjs "${VSCODE}" "${folder}/completion-sessions.jsonl"
+    "own:completion-own?0/1/${SEED}/${count}")
+endif()
 
 # Neovim answers many small runs, so that a case that stops it is only one of them.
 find_program(NVIM nvim)

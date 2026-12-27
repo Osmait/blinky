@@ -347,7 +347,8 @@ static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *comma
     const uint32_t want = bk_vim_want(window);
     // The column is the indentation of the last line that moves.
     uint32_t row = range.last;
-    bool has_empty = false; // The cursor of Vim goes over all of the lines, and an empty one has no column.
+    // The cursor of Vim goes over all of the lines, and an empty one has no column.
+    bool has_empty = false;
     while (row > range.first && !ex_lines_moves(window, row, is_left)) {
         has_empty = has_empty || bk_vim_line_size(window, row) == 0;
         row -= 1;
