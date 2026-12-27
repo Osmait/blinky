@@ -39,9 +39,9 @@ typedef struct comment_plan {
     uint32_t indent_size;
     bool is_spaced;
     bool is_skipping_blank;
-    bool is_first_ignored; // `ignoreFirstLine`.
-    bool is_removing;      // `shouldRemoveComments`.
-    bool is_only_blank;    // `onlyWhitespaceLines`.
+    uint32_t skipped;   // The first lines, which another selection comments: `ignoreFirstLine`.
+    bool is_removing;   // `shouldRemoveComments`.
+    bool is_only_blank; // `onlyWhitespaceLines`.
 } comment_plan;
 
 // `ILinePreflightData` of a line.
@@ -253,8 +253,7 @@ static void comment_analyze(const bk_moves *moves, comment_plan *plan) {
     BK_ASSERT(plan->marks.line.size > 0);
     plan->is_removing = plan->way != BK_COMMENT_ADD;
     plan->is_only_blank = true;
-    for (uint32_t line = plan->first; line <= plan->last; line += 1) {
-        if (line == plan->first && plan->is_first_ignored) continue;
+    for (uint32_t line = plan->first + plan->skipped; line <= plan->last; line += 1) {
         const uint32_t text = bk_moves_first_text(moves, (bk_line){line});
         if (text == UINT32_MAX) continue;
         plan->is_only_blank = false;
@@ -276,8 +275,9 @@ static comment_line comment_line_of(
     // Only blank lines take comments, all of them.
     const bool is_all_taken = plan->way == BK_COMMENT_TOGGLE && plan->is_only_blank;
     comment_line result = {.is_ignored = false, .offset = 0, .length = mark.size};
-    if (line == plan->first && plan->is_first_ignored) {
-        result.is_ignored = !is_all_taken;
+    // Monaco takes the first one too when all of them are blank, and it gets two marks.
+    if (line - plan->first < plan->skipped) {
+        result.is_ignored = true;
         return result;
     }
     const uint32_t bytes = bk_moves_line_bytes(moves, (bk_line){line});
@@ -752,9 +752,10 @@ static bk_selection comment_with_ends(bk_selection selection, bk_spot first, bk_
                       : (bk_selection){.anchor = last, .place = first};
 }
 
-// `LineCommentCommand` for `selection`, as the command of the cursor of `before`.
+// `LineCommentCommand` for `selection`, as the command of the cursor of `before`. Other selections
+// comment the first lines, `skipped` of them.
 static void comment_line_one(bk_editor *editor, const bk_moves *moves, bk_selection before,
-    bk_selection selection, bk_comment_way way, bool is_first_ignored) {
+    bk_selection selection, bk_comment_way way, uint32_t skipped) {
     BK_ASSERT(way <= BK_COMMENT_REMOVE);
     const bk_spot first = bk_selection_first(&selection);
     const bk_spot start = {.line = first.line, .column = 0};
@@ -763,16 +764,17 @@ static void comment_line_one(bk_editor *editor, const bk_moves *moves, bk_select
     bk_spot last = bk_selection_last(&selection);
     bk_executor_command(&editor->executor, before, BK_AFTER_TRACKED);
     BK_ASSERT(editor->executor.commands_count <= editor->cursors.count);
-    // A line that another selection comments: its break, or past the end of the last line, takes
-    // the place of itself.
-    if (first.line.at == last.line.at && is_first_ignored) {
+    // Only lines that other selections comment: the break of the first one, or past the end of the
+    // last line, takes the place of itself.
+    const uint32_t last_taken = bk_lines_last_taken(selection);
+    if (last_taken - first.line.at < skipped) {
         bk_executor_track(&editor->executor, selection);
         comment_break(editor, moves, first.line.at);
         return;
     }
-    const bool is_end_down = first.line.at < last.line.at && last.column == 0;
+    const bool is_end_down = last_taken < last.line.at;
     if (is_end_down) {
-        const bk_line above = {last.line.at - 1U};
+        const bk_line above = {last_taken};
         last = comment_spot(above.at, bk_moves_line_bytes(moves, above));
     }
     BK_ASSERT(first.line.at <= last.line.at);
@@ -786,40 +788,58 @@ static void comment_line_one(bk_editor *editor, const bk_moves *moves, bk_select
         .indent_size = editor->settings.indent_size,
         .is_spaced = editor->settings.is_comment_spaced,
         .is_skipping_blank = editor->settings.is_comment_skipping_blank,
-        .is_first_ignored = is_first_ignored,
+        .skipped = skipped,
     };
+    const bk_spot own = skipped == 0 ? first : comment_spot(first.line.at + skipped, 0);
     const uint32_t units = marks->line.size > 0
                                ? comment_line_marks(editor, moves, &plan, tracked.place)
-                               : comment_line_block(editor, moves, marks, tracked);
+                               : comment_line_block(
+                                     editor, moves, marks, comment_with_ends(selection, own, last));
     bk_executor_fix(&editor->executor, 0, is_end_down ? 1U : 0U, BK_EXECUTOR_NO_COLUMN);
     if (units > 0) bk_executor_units(&editor->executor, units);
 }
 
-// `CommentLineAction`: the selections in order, and one that ends on the line where the next one
-// starts leaves that line to the one added first.
+// How many of the first lines of each selection, in `order`, are of another one. Each line is of
+// the first selection that has it, or of the one added first if it is the only line of the other
+// one. Monaco compares each selection only with the last one that shared a line, so with another
+// one above them two in one line comment it twice.
+static void comment_skips(const bk_editor *editor, const uint32_t *order, uint32_t *skipped) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(order != skipped);
+    uint32_t owner = 0; // Of the last line that is taken.
+    uint32_t owner_first = 0;
+    uint32_t taken = 0;
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const bk_selection now = bk_cursor_selection(&editor->cursors.cursors[order[at]]);
+        const uint32_t first = bk_selection_first(&now).line.at;
+        const uint32_t last = bk_lines_last_taken(now);
+        skipped[at] = 0;
+        if (at > 0 && first <= taken) {
+            if (owner_first == taken && order[at] < order[owner]) {
+                skipped[owner] = 1;
+            } else {
+                skipped[at] = (last < taken ? last : taken) - first + 1U;
+                if (last <= taken) continue;
+            }
+        }
+        owner = at;
+        owner_first = first;
+        taken = last;
+    }
+}
+
+// `CommentLineAction`: the selections in order, and each line once.
 static void comment_lines(bk_editor *editor, const bk_moves *moves, bk_comment_way way) {
     const uint32_t count = editor->cursors.count;
     BK_ASSERT(count > 0);
     BK_ASSERT(count <= editor->cursors.count_max);
     const uint32_t *order = bk_lines_cursors_in_order(editor);
-    uint32_t *ignored = &editor->cursor_order[editor->cursors.count_max];
-    for (uint32_t at = 0; at < count; at += 1) ignored[at] = 0;
-    uint32_t previous = 0;
-    for (uint32_t at = 1; at < count; at += 1) {
-        const bk_selection before = bk_cursor_selection(&editor->cursors.cursors[order[previous]]);
-        const bk_selection now = bk_cursor_selection(&editor->cursors.cursors[order[at]]);
-        if (bk_selection_last(&before).line.at != bk_selection_first(&now).line.at) continue;
-        if (order[previous] < order[at]) {
-            ignored[at] = 1;
-        } else {
-            ignored[previous] = 1;
-            previous = at;
-        }
-    }
+    uint32_t *skipped = &editor->cursor_order[editor->cursors.count_max];
+    comment_skips(editor, order, skipped);
     for (uint32_t at = 0; at < count; at += 1) {
         const bk_selection before = bk_cursor_selection(&editor->cursors.cursors[at]);
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[order[at]]);
-        comment_line_one(editor, moves, before, selection, way, ignored[at] != 0);
+        comment_line_one(editor, moves, before, selection, way, skipped[at]);
     }
 }
 

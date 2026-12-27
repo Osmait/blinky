@@ -204,6 +204,16 @@ static const difference differences[] = {
     {"Blinky: small options 18", 17},
     {"Blinky: small options 30", 11},
     {"Blinky: small options 33", 28},
+    // Each line of several selections has one mark, and is copied once.
+    {"Blinky: comments comments 7", 28},
+    {"Blinky: comments comments 22", 12},
+    {"Blinky: comments comments 46", 12},
+    {"Blinky: comments comments 56", 12},
+    {"Blinky: comments comments 63", 12},
+    {"Blinky: comments comments 72", 12},
+    {"Blinky: lines editor.action.copyLinesDownAction 5", 17},
+    {"Blinky: lines editor.action.copyLinesDownAction 7", 17},
+    {"Blinky: lines editor.action.copyLinesUpAction 3", 17},
 };
 
 // Only for the recorded file: another one has other tests with the same titles.
@@ -229,6 +239,7 @@ static bool is_declared(const char *what) {
     }
     if (!self.had_many) return false;
     return self.did == BK_DO_CUT || self.did == BK_DO_MOVE_LINES || self.did == BK_DO_JOIN_LINES ||
+           self.did == BK_DO_COPY_LINES || self.did == BK_DO_LINE_COMMENT ||
            self.did == BK_DO_REVERSE_LINES || self.did == BK_DO_DELETE_DUPLICATES ||
            self.did == BK_DO_DELETE_LINES || self.did == BK_DO_DELETE_ALL_LEFT ||
            self.did == BK_DO_DELETE_ALL_RIGHT;

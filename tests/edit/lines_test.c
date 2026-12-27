@@ -128,8 +128,8 @@ static void model_copy(model *self, bk_selection selection) {
     uint32_t last = 0;
     model_lines(selection, &first, &last);
     const uint32_t size = last - first + 1U;
-    // The text has at most `LINES_MAX` lines, so the copy fits.
-    if (self->count > LINES_MAX || last >= self->count) abort();
+    // The text has at most `LINES_MAX` lines, and each one is copied once, so the copy fits.
+    if (self->count + size > 2U * LINES_MAX || last >= self->count) abort();
     for (uint32_t line = self->count; line > last + 1U; line -= 1U) {
         (void)memcpy(self->lines[line - 1U + size], self->lines[line - 1U], LINE_MAX + 1U);
     }
@@ -434,6 +434,9 @@ static const many_case many_cases[] = {
     {FOUR, "ab cd\nef\ngh", BK_DO_JOIN_LINES, 2, 1, {{0, 1}, {3, 4}}, {{0, 4}}, false},
     {FOUR, "ab cd\nef\ngh", BK_DO_JOIN_LINES, 2, 1, {{4, 4}, {1, 0}}, {{0, 4}}, false},
     {FOUR, "ab cd\nef gh", BK_DO_JOIN_LINES, 2, 2, {{0, 1}, {7, 7}}, {{0, 1}, {8, 8}}, false},
+    // Two in one line copy it once, also with another one above them (#642).
+    {"one\ntwo three", "one\none\ntwo three\ntwo three", BK_DO_COPY_LINES, 3, 3,
+        {{0, 0}, {4, 4}, {8, 8}}, {{0, 0}, {8, 8}, {12, 12}}, false},
 };
 
 static bk_selection many_selection(const bk_reader *reader, const uint32_t bytes[2]) {
@@ -614,6 +617,82 @@ static void any_order_of_the_selections_does_the_same(void) {
     }
 }
 
+// Selections that share a line are one group of lines, and each group is copied once: from the last
+// one up, so that the lines of the others stay where they were. `after` has where each one ends.
+static void copies_model(
+    model *self, const bk_selection *before, uint32_t count, bool is_down, bk_selection *after) {
+    bool is_taken[LINES_MAX + 1U] = {false};
+    bool is_joined[LINES_MAX + 1U] = {false}; // With the line before it.
+    if (self->count > LINES_MAX) abort();
+    uint32_t first = 0;
+    uint32_t last = 0;
+    for (uint32_t at = 0; at < count; at += 1U) {
+        model_lines(before[at], &first, &last);
+        for (uint32_t line = first; line <= last; line += 1U) {
+            is_taken[line] = true;
+            is_joined[line] = is_joined[line] || line > first;
+        }
+        after[at] = before[at];
+    }
+    for (uint32_t end = self->count; end > 0; end = first) {
+        first = end - 1U;
+        while (first > 0 && is_joined[first]) first -= 1U;
+        if (!is_taken[first]) continue;
+        model_copy(self, on(first, 0, end - 1U, 1));
+        for (uint32_t at = 0; at < count; at += 1U) {
+            const uint32_t line = bk_selection_first(&before[at]).line.at;
+            if (line < first || (line < end && !is_down)) continue;
+            after[at].anchor.line.at += end - first;
+            after[at].place.line.at += end - first;
+        }
+    }
+}
+
+// Random selections, in any order, one over another in half of the rounds (#642).
+static void a_line_is_copied_once(void) {
+    test_random random = {.state = 642};
+    for (uint32_t round = 0; round < 6000U; round += 1U) {
+        model self;
+        model_random(&self, &random);
+        char text[TEXT_MAX];
+        model_text(&self, text);
+        world wide;
+        world_open(&wide, text, SORT_LINES_MAX, NULL);
+        wide.editor.settings.is_merging_overlaps = round % 2U == 0;
+        bk_selection before[4];
+        uint32_t count = 1U + (test_random_next(&random) % 4U);
+        for (uint32_t at = 0; at < count; at += 1U) {
+            before[at].anchor = model_spot(&self, &random);
+            before[at].place = test_random_next(&random) % 2U == 0 ? before[at].anchor
+                                                                   : model_spot(&self, &random);
+        }
+        (void)bk_editor_select(&wide.editor, before, count);
+        const bk_cursors *cursors = &wide.editor.cursors;
+        count = cursors->count; // The ones that touch are one.
+        for (uint32_t at = 0; at < count; at += 1U) {
+            before[at] = bk_cursor_selection(&cursors->cursors[at]);
+        }
+        const bk_do command = {.kind = BK_DO_COPY_LINES, .is_down = round % 4U < 2U};
+        TEST_CHECK(bk_editor_do(&wide.editor, &command).result == BK_OK);
+        bk_selection after[4];
+        copies_model(&self, before, count, command.is_down, after);
+        model_text(&self, text);
+        world_check(&wide, text);
+        // Of several in one line that copy nothing only one stays, as in Monaco.
+        TEST_CHECK(cursors->count <= count);
+        for (uint32_t at = 0; at < cursors->count; at += 1U) {
+            const bk_selection one = bk_cursor_selection(&cursors->cursors[at]);
+            bool is_there = false;
+            for (uint32_t index = 0; index < count; index += 1U) {
+                is_there = is_there || (bk_spot_is_same(one.anchor, after[index].anchor) &&
+                                           bk_spot_is_same(one.place, after[index].place));
+            }
+            TEST_CHECK(is_there);
+        }
+        world_close(&wide);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(actions_do_what_the_model_says),
@@ -622,6 +701,7 @@ int main(void) {
         TEST_CASE(letters_and_edges),
         TEST_CASE(several_selections_change_their_own_lines),
         TEST_CASE(any_order_of_the_selections_does_the_same),
+        TEST_CASE(a_line_is_copied_once),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

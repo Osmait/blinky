@@ -1,14 +1,17 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "blinky.h"
 #include "blinky_grammars.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/spots.h"
 #include "rules/grammar.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/reader.h"
 
@@ -485,6 +488,128 @@ static void selections_that_share_a_line(void) {
     TEST_CHECK(checked > 500U);
 }
 
+// Line comments of several selections -------------------------------------------------------------
+
+// Lines of letters and blanks, and up to four selections from the first one to the last. With
+// `is_over` one may start inside of the one before.
+static uint32_t shared_random(
+    test_random *random, bool is_over, char *text, uint32_t places[4][2]) {
+    const uint32_t size = test_random_next(random) % 20U;
+    for (uint32_t at = 0; at < size; at += 1) text[at] = "ab \n\n"[test_random_next(random) % 5U];
+    text[size] = '\0';
+    uint32_t count = 0;
+    uint32_t at = test_random_next(random) % 3U;
+    while (count == 0 || (at <= size && count < SELECTIONS_MAX)) {
+        if (at > size) at = size;
+        uint32_t end = at;
+        if (test_random_next(random) % 2U == 0) end += 1U + (test_random_next(random) % 7U);
+        if (end > size) end = size;
+        places[count][0] = at;
+        places[count][1] = end;
+        count += 1U;
+        at = (is_over ? at : end) + 1U + (test_random_next(random) % 4U);
+    }
+    return count;
+}
+
+// Whether some selection takes the line. The one where a selection only ends,
+// before its first letter, is not of it.
+static bool shared_is_taken(
+    const char *text, uint32_t start, const uint32_t places[4][2], uint32_t count) {
+    const uint32_t end = start + (uint32_t)strcspn(&text[start], "\n");
+    for (uint32_t at = 0; at < count; at += 1) {
+        const bool is_empty = places[at][0] == places[at][1];
+        const bool is_on_it = places[at][0] <= end && places[at][1] >= start;
+        const bool is_only_end = !is_empty && places[at][1] == start;
+        if (is_on_it && !is_only_end) return true;
+    }
+    return false;
+}
+
+static uint32_t shared_marks(const char *line) {
+    uint32_t marks = 0;
+    for (; *line != '\0' && *line != '\n'; line += 1) marks += *line == '/' ? 1U : 0U;
+    TEST_CHECK(marks % 2U == 0);
+    return marks / 2U;
+}
+
+// Each line that is taken has one mark, and the others have none. A blank line may have none.
+static void shared_check(
+    const char *before, const char *after, const uint32_t places[4][2], uint32_t count) {
+    uint32_t start = 0;
+    const char *line = after;
+    while (true) {
+        const uint32_t bytes = (uint32_t)strcspn(&before[start], "\n");
+        const bool is_blank = strspn(&before[start], " ") >= bytes;
+        const uint32_t marks = shared_marks(line);
+        const bool is_taken = shared_is_taken(before, start, places, count);
+        TEST_CHECK(marks <= (is_taken ? 1U : 0U));
+        TEST_CHECK(marks == 1U || !is_taken || is_blank);
+        line += strcspn(line, "\n");
+        if (before[start + bytes] == '\0') break;
+        TEST_CHECK(*line == '\n');
+        line += 1;
+        start += bytes + 1U;
+    }
+    TEST_CHECK(*line == '\0');
+}
+
+static void shared_text(const world *wide, char *text) {
+    const bk_reader reader = bk_document_reader(wide->document);
+    const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    TEST_CHECK(size < 2U * TEXT_MAX);
+    (void)bk_reader_copy(&reader, (bk_byte){0}, (uint8_t *)text, size);
+    text[size] = '\0';
+}
+
+// The one that was reported: two cursors in a line, and another one above them (#642).
+static void two_cursors_below_another_one(void) {
+    world wide;
+    world_open(&wide, "one\ntwo three\nfour", "c", 64);
+    const bk_selection selections[3] = {
+        between(0, 0, 0, 0), between(1, 0, 1, 0), between(1, 4, 1, 4)};
+    (void)bk_editor_select(&wide.editor, selections, 3);
+    const bk_do command = {.kind = BK_DO_LINE_COMMENT, .comment_way = BK_COMMENT_TOGGLE};
+    TEST_CHECK(bk_editor_do(&wide.editor, &command).result == BK_OK);
+    const bk_reader commented = bk_document_reader(wide.document);
+    app_text_check(&commented, "// one\n// two three\nfour");
+    TEST_CHECK(bk_editor_do(&wide.editor, &command).result == BK_OK);
+    const bk_reader reader = bk_document_reader(wide.document);
+    app_text_check(&reader, "one\ntwo three\nfour");
+    world_close(&wide);
+}
+
+// Whatever the selections are, and in any order, a line has one mark.
+static void a_line_has_one_mark(void) {
+    test_random random = {.state = 642};
+    for (uint32_t round = 0; round < 6000U; round += 1) {
+        const bool is_over = round % 4U == 0;
+        char text[TEXT_MAX];
+        uint32_t places[4][2];
+        const uint32_t count = shared_random(&random, is_over, text, places);
+        world wide;
+        world_open(&wide, text, "c", 64);
+        wide.editor.settings.is_merging_overlaps = !is_over;
+        const bk_reader reader = bk_document_reader(wide.document);
+        bk_selection selections[SELECTIONS_MAX];
+        for (uint32_t at = 0; at < count; at += 1) {
+            const uint32_t to = test_random_next(&random) % (at + 1U);
+            selections[at] = selections[to];
+            selections[to] = (bk_selection){.anchor = bk_spot_at(&reader, places[at][0]),
+                .place = bk_spot_at(&reader, places[at][1])};
+        }
+        (void)bk_editor_select(&wide.editor, selections, count);
+        const bk_do command = {.kind = BK_DO_LINE_COMMENT,
+            .comment_way = round % 2U == 0 ? BK_COMMENT_TOGGLE : BK_COMMENT_ADD};
+        const bk_result result = bk_editor_do(&wide.editor, &command).result;
+        TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
+        char after[2U * TEXT_MAX];
+        shared_text(&wide, after);
+        shared_check(text, after, (const uint32_t (*)[2])places, count);
+        world_close(&wide);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(line_comments_come_and_go),
@@ -496,6 +621,8 @@ int main(void) {
         TEST_CASE(lines_with_marks_and_without),
         TEST_CASE(a_space_of_both_marks),
         TEST_CASE(selections_that_share_a_line),
+        TEST_CASE(two_cursors_below_another_one),
+        TEST_CASE(a_line_has_one_mark),
     };
     const int code = test_run(cases, sizeof(cases) / sizeof(cases[0]));
     if (languages != NULL) bk_languages_destroy(languages);

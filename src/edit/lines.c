@@ -286,6 +286,15 @@ const uint32_t *bk_lines_cursors_in_order(bk_editor *editor) {
     return order;
 }
 
+uint32_t bk_lines_last_taken(bk_selection selection) {
+    const uint32_t first = bk_selection_first(&selection).line.at;
+    const bk_spot last = bk_selection_last(&selection);
+    BK_ASSERT(first <= last.line.at);
+    if (first == last.line.at || last.column > 0) return last.line.at;
+    BK_ASSERT(last.line.at > 0);
+    return last.line.at - 1U;
+}
+
 // Running ----------------------------------------------------------------------------------------
 
 void bk_lines_edits_start(bk_editor *editor) {
@@ -400,10 +409,17 @@ static uint8_t *lines_text_of(
 
 // Copying lines ----------------------------------------------------------------------------------
 
-// `CopyLinesCommand`: the lines of a selection go above it or below it, and the selection stays
-// with the copy below.
-static void lines_copy_one(
-    bk_editor *editor, const bk_moves *moves, bk_selection selection, bool is_down, bool is_noop) {
+// The lines that are copied for one selection, or for all the ones that share some of them.
+typedef struct lines_group {
+    uint32_t first;
+    uint32_t last;
+    bool is_down;
+} lines_group;
+
+// `CopyLinesCommand`: the lines of a group go above it or below it, and the selection stays with
+// the copy below. With `is_noop` another selection of the group copies them.
+static void lines_copy_one(bk_editor *editor, const bk_moves *moves, bk_selection selection,
+    lines_group group, bool is_noop) {
     bk_spot first = bk_selection_first(&selection);
     bk_spot last = bk_selection_last(&selection);
     bk_selection tracked = selection;
@@ -416,16 +432,13 @@ static void lines_copy_one(
     }
     bk_executor_command(&editor->executor, selection, BK_AFTER_TRACKED);
     bk_executor_track(&editor->executor, tracked);
-    uint32_t bytes = 0;
-    const uint64_t from = lines_start(moves, first.line.at);
-    const uint64_t to = lines_start(moves, last.line.at) + last.column;
-    const uint64_t source = lines_start(moves, last.line.at) + lines_bytes(moves, last.line.at);
-    BK_ASSERT(from <= to);
-    BK_ASSERT(to <= source);
-    bytes = (uint32_t)(source - from);
-    if (bytes == 0 && is_down) {
-        first_lines += 1U;
-        last_lines += 1U;
+    BK_ASSERT(group.first <= first.line.at);
+    BK_ASSERT(last.line.at <= group.last);
+    // An empty selection stays before what goes where it is, if its line has nothing.
+    const bool is_at_start = bk_spot_is_same(first, last) && first.line.at == group.first;
+    if (is_at_start && group.is_down && lines_bytes(moves, group.first) == 0) {
+        first_lines = group.last - group.first + 1U;
+        last_lines += first_lines;
     }
     bk_executor_fix(&editor->executor, first_lines, last_lines, BK_EXECUTOR_NO_COLUMN);
     if (last_lines > 0) bk_executor_keep_direction(&editor->executor);
@@ -441,43 +454,47 @@ static void lines_copy_one(
         lines_add(editor, moves, lines_range(end, lines_spot(last.line.at + 1U, 0)), line_break, 1);
         return;
     }
+    const uint64_t from = lines_start(moves, group.first);
+    const uint64_t to = lines_start(moves, group.last) + lines_bytes(moves, group.last);
+    BK_ASSERT(from <= to);
+    BK_ASSERT(to - from < UINT32_MAX);
+    const uint32_t bytes = (uint32_t)(to - from);
     uint8_t *text = bk_executor_text(&editor->executor, bytes + 1U);
     if (text == NULL) return;
-    const uint32_t at = is_down ? 0 : 1U;
-    lines_copy(moves, from, source, &text[at]);
-    text[is_down ? bytes : 0] = '\n';
-    const bk_spot spot = is_down ? lines_spot(first.line.at, 0) : lines_end(moves, last.line.at);
+    lines_copy(moves, from, to, &text[group.is_down ? 0 : 1U]);
+    text[group.is_down ? bytes : 0] = '\n';
+    const bk_spot spot = group.is_down ? lines_spot(group.first, 0) : lines_end(moves, group.last);
     lines_add(editor, moves, lines_range(spot, spot), text, bytes + 1U);
 }
 
-// `AbstractCopyLinesAction`: a selection that ends on the line where the next one starts copies
-// nothing, unless it was added after it.
+// `AbstractCopyLinesAction`: the selections that share a line copy their lines once, all together,
+// and the one that was added first does it. Monaco forgets the lines of the others, and looks at
+// the line of only one of them, so with another one above it copies a line for each selection.
 static bk_done lines_copy_lines(bk_editor *editor, const bk_moves *moves, bool is_down) {
     const uint32_t count = editor->cursors.count;
     BK_ASSERT(count > 0);
     BK_ASSERT(count <= editor->cursors.count_max);
     const uint32_t *order = bk_lines_cursors_in_order(editor);
-    // The second half of the order says which cursors copy nothing.
-    uint32_t *ignored = &editor->cursor_order[editor->cursors.count_max];
-    for (uint32_t at = 0; at < count; at += 1) ignored[at] = 0;
-    uint32_t previous = order[0];
-    for (uint32_t at = 1; at < count; at += 1) {
-        const uint32_t current = order[at];
-        const bk_selection before = lines_cursor(editor, previous);
-        const bk_selection now = lines_cursor(editor, current);
-        if (bk_selection_last(&before).line.at != bk_selection_first(&now).line.at) continue;
-        if (previous < current) {
-            ignored[current] = 1;
-        } else {
-            ignored[previous] = 1;
-            previous = current;
-        }
-    }
     lines_commands_start(editor);
     // The commands are in the order of the text, and the cursors after them too.
-    for (uint32_t at = 0; at < count; at += 1) {
-        const bool is_noop = ignored[order[at]] != 0;
-        lines_copy_one(editor, moves, lines_cursor(editor, order[at]), is_down, is_noop);
+    for (uint32_t at = 0; at < count;) {
+        const bk_selection selection = lines_cursor(editor, order[at]);
+        lines_group group = {.first = bk_selection_first(&selection).line.at,
+            .last = bk_lines_last_taken(selection),
+            .is_down = is_down};
+        uint32_t oldest = order[at];
+        uint32_t end = at + 1U;
+        for (; end < count; end += 1) {
+            const bk_selection next = lines_cursor(editor, order[end]);
+            if (bk_selection_first(&next).line.at > group.last) break;
+            const uint32_t last = bk_lines_last_taken(next);
+            if (last > group.last) group.last = last;
+            if (order[end] < oldest) oldest = order[end];
+        }
+        for (; at < end; at += 1) {
+            const bool is_noop = order[at] != oldest;
+            lines_copy_one(editor, moves, lines_cursor(editor, order[at]), group, is_noop);
+        }
     }
     return lines_commands_end(editor, true);
 }
@@ -491,7 +508,9 @@ static bk_done lines_duplicate(bk_editor *editor, const bk_moves *moves) {
     for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
         const bk_selection selection = lines_cursor(editor, turns[at]);
         if (bk_selection_is_empty(&selection)) {
-            lines_copy_one(editor, moves, selection, true, false);
+            const uint32_t line = selection.place.line.at;
+            const lines_group group = {.first = line, .last = line, .is_down = true};
+            lines_copy_one(editor, moves, selection, group, false);
             continue;
         }
         const bk_spot last = bk_selection_last(&selection);

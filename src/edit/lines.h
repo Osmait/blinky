@@ -18,6 +18,10 @@ void bk_lines_edits_start(bk_editor *editor);
 /// half of `editor->cursor_order`. The second half is free after it.
 const uint32_t *bk_lines_cursors_in_order(bk_editor *editor);
 
+/// The last line that an action on whole lines takes: not the one where the selection only ends,
+/// before its first letter.
+uint32_t bk_lines_last_taken(bk_selection selection);
+
 /// The cursors in the order of their places, line and then column, the same way.
 const uint32_t *bk_lines_places_in_order(bk_editor *editor);
 
