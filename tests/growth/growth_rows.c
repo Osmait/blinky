@@ -4,7 +4,6 @@
 
 #include "blinky.h"
 #include "blinky_together.h"
-#include "blinky_vim.h"
 
 #include "test.h"
 #include "text/app.h"

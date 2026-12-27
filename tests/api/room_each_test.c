@@ -56,10 +56,13 @@ typedef struct room_seen {
     uint32_t selections_count;
 } room_seen;
 
+/// Making them takes longer than all the rest, so every world has the same ones.
+static app_memory languages_memory;
+static blk_languages *languages;
+
 typedef struct room_world {
     app_memory memory;
     bool has_forgotten; // Some of undo went away to make room, and the answer said it.
-    blk_languages *languages;
     blk_document *document;
     blk_editor *editor;
 } room_world;
@@ -70,7 +73,7 @@ static uint32_t limit_or(room_limit limit, room_limit which, uint32_t value, uin
 
 /// False if so little is refused already when the objects are made.
 static bool world_open(room_world *self, const char *text, room_limit limit, uint32_t value) {
-    *self = (room_world){.languages = NULL};
+    *self = (room_world){.document = NULL};
     const blk_allocator allocator = app_allocator(&self->memory);
     const uint64_t bytes = strlen(text);
     const uint32_t room = limit_or(limit, ROOM_TEXT, value, 65536);
@@ -106,16 +109,13 @@ static bool world_open(room_world *self, const char *text, room_limit limit, uin
         TEST_CHECK(self->memory.alive == 0);
         return false;
     }
-    const blk_grammar *grammar = blk_grammar_typescript();
-    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &self->languages) == BLK_OK);
-    TEST_CHECK(blk_editor_language_set(self->editor, self->languages, 0) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self->editor, languages, 0) == BLK_OK);
     return true;
 }
 
 static void world_close(room_world *self) {
     blk_editor_destroy(self->editor);
     TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
-    blk_languages_destroy(self->languages);
     TEST_CHECK(self->memory.alive == 0);
 }
 
@@ -169,6 +169,7 @@ static void world_select(room_world *self, uint32_t shape) {
 static blk_result world_do(
     room_world *self, const sweep_command *command, blk_editor_answer *answer, uint64_t skipped) {
     const char *text = command->text == NULL ? "" : command->text;
+    TEST_CHECK(skipped <= strlen(text));
     *answer = (blk_editor_answer){.size = sizeof(*answer)};
     const blk_editor_command asked = {.size = sizeof(asked),
         .kind = command->kind,
@@ -190,26 +191,34 @@ static bool is_right = true;
         }                                                                                          \
     } while (false)
 
+/// What was refused changed nothing, but for the letters that it says that were typed.
+static void refused_check(
+    const room_world *self, const room_seen *before, const blk_editor_answer *answer) {
+    ROOM_CHECK(answer->limit_full != 0);
+    if (answer->missing_bytes > 0) {
+        ROOM_CHECK(
+            answer->limit_full == BLK_FULL_TEXT || answer->limit_full == BLK_FULL_UNDO_STEPS);
+    }
+    if (answer->text_done > 0) return;
+    room_seen after;
+    world_see(self, &after);
+    ROOM_CHECK(is_same(before, &after));
+    ROOM_CHECK(answer->is_edited == 0);
+}
+
 /// Runs it until it is done, with as much more room as it asks for. False if a limit refused it.
 static bool world_try(room_world *self, const sweep_command *command, blk_result *done) {
     uint64_t skipped = 0;
     for (uint32_t turn = 0; turn < ROOM_TURNS; turn += 1) {
         room_seen before;
-        room_seen after;
         blk_editor_answer answer;
         world_see(self, &before);
         *done = world_do(self, command, &answer, skipped);
         self->has_forgotten = self->has_forgotten || answer.undo_forgotten > 0;
         if (*done != BLK_LIMIT_REACHED) return true;
-        world_see(self, &after);
-        ROOM_CHECK(answer.limit_full != 0);
-        if (answer.text_done == 0) {
-            ROOM_CHECK(is_same(&before, &after));
-            ROOM_CHECK(answer.is_edited == 0);
-        }
+        refused_check(self, &before, &answer);
         skipped += answer.text_done;
         if (answer.missing_bytes == 0) return false;
-        ROOM_CHECK(answer.limit_full == BLK_FULL_TEXT || answer.limit_full == BLK_FULL_UNDO_STEPS);
         TEST_CHECK(blk_document_reserve(self->document, answer.missing_bytes) == BLK_OK);
     }
     const bool has_ended = false; // It asks for room and does not take it.
@@ -262,40 +271,53 @@ static bool is_another_way(room_limit limit, uint32_t kind) {
     return limit == ROOM_CURSOR_UNDO && (kind == BLK_DO_CURSOR_UNDO || kind == BLK_DO_CURSOR_REDO);
 }
 
+typedef struct room_case {
+    const sweep_command *command;
+    const char *text;
+    uint32_t shape;
+    const room_seen *all; // What it leaves with room for all, and what it answers.
+    blk_result all_done;
+} room_case;
+
+/// One value of a limit. True if it is enough for the command.
+static bool value_check(const room_case *what, room_limit limit, uint32_t value, bool was_enough) {
+    room_world self;
+    if (!world_open(&self, what->text, limit, value)) return false;
+    room_seen first;
+    room_seen now;
+    world_see(&self, &first);
+    world_select(&self, what->shape);
+    blk_result done = BLK_OK;
+    bool is_enough = false;
+    bool is_known = false;
+    if (world_prepare(&self, what->command->kind) && world_try(&self, what->command, &done)) {
+        world_see(&self, &now);
+        is_enough = done == what->all_done && is_same(&now, what->all);
+        is_known = is_another_way(limit, what->command->kind);
+        ROOM_CHECK(is_enough || is_known);
+    }
+    ROOM_CHECK(is_enough || !was_enough); // More room is never worse.
+    if (limit != ROOM_UNDO_STEPS) world_undo(&self, &first);
+    world_close(&self);
+    return is_enough;
+}
+
 /// Every value of a limit, up to some that are enough.
-static void limit_check(const sweep_command *command, const char *text, uint32_t shape,
-    room_limit limit, const room_seen *all, blk_result all_done) {
+static void limit_check(const room_case *what, room_limit limit) {
     uint32_t enough = 0;
     for (uint32_t value = 1; value < VALUES_MAX && enough < ENOUGH_TIMES; value += 1) {
-        room_world self;
-        room_seen first;
-        room_seen now;
-        if (!world_open(&self, text, limit, value)) continue;
-        world_see(&self, &first);
-        world_select(&self, shape);
-        blk_result done = BLK_OK;
-        if (!world_prepare(&self, command->kind)) {
-            ROOM_CHECK(enough == 0);
-        } else if (world_try(&self, command, &done)) {
-            world_see(&self, &now);
-            const bool is_as_all = done == all_done && is_same(&now, all);
-            const bool is_known = !is_as_all && is_another_way(limit, command->kind);
-            ROOM_CHECK(is_as_all || (is_known && enough == 0));
-            enough += is_as_all ? 1U : 0U;
-        } else {
-            ROOM_CHECK(enough == 0); // More room is never worse.
-        }
-        if (limit != ROOM_UNDO_STEPS) world_undo(&self, &first);
-        world_close(&self);
-        if (!is_right) {
-            (void)fprintf(stderr, "  with %s = %u\n", limit_names[limit], value);
-            return;
-        }
+        enough += value_check(what, limit, value, enough > 0) ? 1U : 0U;
+        if (is_right) continue;
+        (void)fprintf(stderr, "  with %s = %u\n", limit_names[limit], value);
+        return;
     }
     ROOM_CHECK(enough == ENOUGH_TIMES);
 }
 
 static void every_command(uint32_t text, uint32_t shape) {
+    const blk_allocator allocator = app_allocator(&languages_memory);
+    const blk_grammar *grammar = blk_grammar_typescript();
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &languages) == BLK_OK);
     uint32_t wrong = 0;
     for (uint32_t at = 0; at < sweep_commands_count; at += 1) {
         const sweep_command *command = &sweep_commands[at];
@@ -312,10 +334,13 @@ static void every_command(uint32_t text, uint32_t shape) {
         world_close(&self);
         for (uint32_t limit = 0; limit < ROOM_LIMITS; limit += 1) {
             is_right = true;
-            limit_check(command, texts[text], shape, (room_limit)limit, &all, done);
+            const room_case what = {command, texts[text], shape, &all, done};
+            limit_check(&what, (room_limit)limit);
             wrong += is_right ? 0U : 1U;
         }
     }
+    blk_languages_destroy(languages);
+    TEST_CHECK(languages_memory.alive == 0);
     TEST_CHECK(wrong == 0);
 }
 

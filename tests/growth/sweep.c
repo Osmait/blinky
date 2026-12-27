@@ -232,7 +232,8 @@ static void known_read(const char *path) {
     TEST_CHECK(file != NULL);
     char line[NAME_MAX];
     while (fgets(line, sizeof(line), file) != NULL) {
-        line[strcspn(line, "\n")] = 0;
+        char *end = strchr(line, '\n');
+        if (end != NULL) *end = 0;
         if (line[0] == '#' || line[0] == 0) continue;
         TEST_CHECK(known_count < KNOWN_MAX);
         memcpy(known[known_count], line, sizeof(line));
@@ -243,7 +244,9 @@ static void known_read(const char *path) {
 
 /// Whether a line is there, up to the last `|`: what is wrong of it has to be the same too.
 static bool known_check(const char *line, bool is_wrong) {
-    const size_t name = (size_t)(strrchr(line, '|') - line);
+    const char *last = strrchr(line, '|');
+    TEST_CHECK(last != NULL);
+    const size_t name = (size_t)(last - line);
     for (uint32_t index = 0; index < known_count; index += 1) {
         if (strncmp(known[index], line, name + 1U) != 0) continue;
         known_is_seen[index] = true;
