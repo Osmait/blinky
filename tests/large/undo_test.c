@@ -586,10 +586,45 @@ static void replacing_again_counts_all(void) {
     TEST_CHECK(held > 0);
 }
 
+// With no room for more pages redo goes away, but only when the file is taken as it is now: the app
+// may be asked to wait before that, and then nothing has changed.
+static void redo_stays_while_growing_waits(void) {
+    uint32_t taken = 0;
+    uint32_t forgotten = 0;
+    for (uint32_t cut = 1; cut < 100; cut += 7) {
+        for (uint32_t more = 1; more < 12; more += 1) {
+            self = (world){.pages = ((sizeof(SEVERAL) - 1U) / 16U) + more};
+            add(SEVERAL);
+            world_open(&self, 16, 64);
+            (void)show(0);
+            const uint32_t bytes = self.file_bytes;
+            erase(cut, bytes);
+            undo(0);
+            (void)show(bytes);
+            add(FIRST FIRST "x\n");
+            self.waits = 1;
+            const blk_result result = blk_large_file_set(self.large, self.file_bytes, 0);
+            TEST_CHECK(result == BLK_OK || world_info(&self).can_redo != 0);
+            if (result == BLK_LARGE_WAITS) {
+                TEST_CHECK(world_info(&self).bytes == bytes);
+                copy_is(SEVERAL);
+                TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+                copy_is(SEVERAL FIRST FIRST "x\n");
+                taken += 1;
+                forgotten += world_info(&self).can_redo == 0 ? 1U : 0U;
+            }
+            world_close(&self);
+        }
+    }
+    TEST_CHECK(taken > forgotten);
+    TEST_CHECK(forgotten > 0);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_place_after_lines_that_end_with_a_return),
         TEST_CASE(what_a_file_got_stays_after_a_redo),
+        TEST_CASE(redo_stays_while_growing_waits),
         TEST_CASE(what_ends_a_letter_goes_with_it),
         TEST_CASE(a_step_takes_the_place_of_a_full_one),
         TEST_CASE(a_full_step_is_not_joined),

@@ -227,23 +227,18 @@ static void file_end_forget(blk_large *large, uint32_t index) {
     bk_large_pages_set(&large->pages, index, &page);
 }
 
-// The pages of the last bytes of the file. The first one may start just where they do, as the page
-// before it has nothing of them.
-static bool file_add(blk_large *large, uint64_t bytes, bool is_apart) {
+// A page of the last `left` bytes of the file. Answers how many it has.
+static uint32_t file_add(blk_large *large, uint64_t left, uint32_t flags) {
     const uint32_t page_bytes = large->limits.page_bytes;
-    uint32_t flags = is_apart ? BK_LARGE_SETTLED : 0U;
-    uint64_t left = bytes;
-    while (left > 0) {
-        const bk_large_page page = {
-            .where = large->file_bytes - left,
-            .bytes = left < page_bytes ? (uint32_t)left : page_bytes,
-            .number_and_flags = flags,
-        };
-        if (!bk_large_pages_add(&large->pages, &page)) return false;
-        left -= page.bytes;
-        flags = 0;
-    }
-    return true;
+    const bk_large_page page = {
+        .where = large->file_bytes - left,
+        .bytes = left < page_bytes ? (uint32_t)left : page_bytes,
+        .number_and_flags = flags,
+    };
+    const bool is_added = bk_large_pages_add(&large->pages, &page);
+    BK_ASSERT(is_added);
+    BK_ASSERT(page.bytes > 0 || left == 0);
+    return page.bytes;
 }
 
 // The window has a page whose end is another one, or that has something else after it.
@@ -258,12 +253,13 @@ static blk_result file_end_show(blk_large *large, uint32_t index, bool is_apart)
 
 // Where the last bytes of the file go.
 typedef struct file_growth {
-    uint32_t end;    // The last page that is of the file.
-    uint32_t idle;   // From here on the pages have nothing, and only redo needs them.
-    uint32_t more;   // The pages that are new.
-    uint32_t least;  // The same, if there were no redo.
-    bool is_apart;   // They do not go on with what `end` has.
-    bool is_its_own; // Or they do, but redo takes that page away whole.
+    uint32_t end;     // The last page that is of the file.
+    uint32_t idle;    // From here on the pages have nothing, and only redo needs them.
+    uint32_t more;    // The pages that are new.
+    uint32_t least;   // The same, if there were no redo.
+    bool is_apart;    // They do not go on with what `end` has.
+    bool is_its_own;  // Or they do, but redo takes that page away whole.
+    bool has_no_redo; // Nothing can be redone after them.
 } file_growth;
 
 static uint32_t file_pages_of(uint64_t bytes, uint32_t page_bytes) {
@@ -305,15 +301,19 @@ static void file_idle_go(blk_large *large) {
     bk_large_pages_cut(&large->pages, first);
 }
 
-// Nothing is known to be possible until the end, as a page may have to be read.
+// The last page may have to be read, and then nothing has changed if it is not there yet. Reading
+// it says where the first of the new pages starts, so that one is in the table before: in the place
+// of one that only redo needs, or that is free.
 static blk_result file_grow(blk_large *large, uint64_t file_bytes, const file_growth *growth) {
     bk_large_pages *pages = &large->pages;
     const uint64_t file_before = large->file_bytes;
     const uint32_t shown_before = large->shown_count;
-    const uint32_t idle = pages->count - growth->idle;
+    const uint32_t count_before = pages->count;
     const bk_large_page end_before = *bk_large_pages_at(pages, growth->end);
-    BK_ASSERT(growth->more <= pages->count_max - pages->count);
-    bk_large_pages_put_by(pages, growth->idle, growth->more);
+    bk_large_page idle_before = {.where = 0};
+    if (growth->idle < count_before) idle_before = *bk_large_pages_at(pages, growth->idle);
+    BK_ASSERT(growth->more <= pages->count_max - growth->idle);
+    bk_large_pages_cut(pages, growth->idle);
     file_hide_from(large, growth->idle);
     uint64_t left = file_bytes - file_before;
     if (growth->is_apart) {
@@ -322,17 +322,19 @@ static blk_result file_grow(blk_large *large, uint64_t file_bytes, const file_gr
         left -= file_extend(large, growth->end, growth->is_its_own ? 0U : left);
     }
     large->file_bytes = file_bytes;
-    blk_result result = file_add(large, left, growth->is_apart) ? BLK_OK : BLK_LIMIT_REACHED;
-    if (result == BLK_OK) result = file_end_show(large, growth->end, growth->is_apart);
+    // The first one may start just where the bytes do, as the page before it has nothing of them.
+    if (left > 0) left -= file_add(large, left, growth->is_apart ? BK_LARGE_SETTLED : 0U);
+    const blk_result result = file_end_show(large, growth->end, growth->is_apart);
     if (result != BLK_OK) {
         bk_large_pages_cut(pages, growth->idle);
         bk_large_pages_set(pages, growth->end, &end_before);
-        bk_large_pages_put_back(pages, growth->idle, idle);
+        bk_large_pages_put_back(pages, count_before, &idle_before);
         large->shown_count = shown_before;
         large->file_bytes = file_before;
         return result;
     }
-    if (idle > 0) bk_large_history_cut(&large->history);
+    while (left > 0) left -= file_add(large, left, 0);
+    if (growth->has_no_redo) bk_large_history_cut(&large->history);
     large->file_age += 1U;
     large->edits += 1U;
     return BLK_OK;
@@ -341,17 +343,19 @@ static blk_result file_grow(blk_large *large, uint64_t file_bytes, const file_gr
 blk_result bk_large_grow(blk_large *large, uint64_t file_bytes) {
     BK_ASSERT(file_bytes > large->file_bytes);
     const bk_large_pages *pages = &large->pages;
-    const uint64_t bytes = file_bytes - large->file_bytes;
     file_idle_go(large);
-    file_growth growth = file_growth_of(large, bytes);
-    if (growth.least > pages->count_max - growth.idle) return BLK_LIMIT_REACHED;
-    if (growth.more > pages->count_max - pages->count) {
+    file_growth growth = file_growth_of(large, file_bytes - large->file_bytes);
+    const uint32_t room = pages->count_max - growth.idle;
+    if (growth.least > room) return BLK_LIMIT_REACHED;
+    growth.has_no_redo = growth.idle < pages->count;
+    if (growth.more > room) {
         // There is room for them if redo goes away.
-        bk_large_history_cut(&large->history);
-        file_idle_go(large);
-        growth = file_growth_of(large, bytes);
+        growth.more = growth.least;
+        growth.is_its_own = false;
+        growth.has_no_redo = true;
     }
-    BK_ASSERT(growth.more <= pages->count_max - pages->count);
+    const uint32_t last = bk_large_page_number(bk_large_pages_at(pages, growth.idle - 1U));
+    if (growth.more >= BK_LARGE_NUMBERS_MAX - last) return BLK_LIMIT_REACHED;
     return file_grow(large, file_bytes, &growth);
 }
 

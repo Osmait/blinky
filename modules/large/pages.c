@@ -161,25 +161,14 @@ void bk_large_pages_cut(bk_large_pages *pages, uint32_t count) {
     pages_sum_from(pages, count - 1U);
 }
 
-// At the end of the table, where there is nothing.
-void bk_large_pages_put_by(bk_large_pages *pages, uint32_t count, uint32_t room) {
-    BK_ASSERT(count > 0);
-    BK_ASSERT(count <= pages->count);
-    const uint32_t more = pages->count - count;
-    BK_ASSERT(room <= pages->count_max - pages->count);
-    bk_memory_move(&pages->pages[pages->count_max - more], &pages->pages[count],
-        (uint64_t)more * sizeof(pages->pages[0]));
-    bk_large_pages_cut(pages, count);
-}
-
-void bk_large_pages_put_back(bk_large_pages *pages, uint32_t count, uint32_t more) {
-    BK_ASSERT(count > 0);
-    BK_ASSERT(count <= pages->count);
-    BK_ASSERT(more <= pages->count_max - count);
-    bk_memory_move(&pages->pages[count], &pages->pages[pages->count_max - more],
-        (uint64_t)more * sizeof(pages->pages[0]));
-    pages->count = count + more;
-    pages_sum_from(pages, count - 1U);
+void bk_large_pages_put_back(bk_large_pages *pages, uint32_t count, const bk_large_page *first) {
+    const uint32_t kept = pages->count;
+    BK_ASSERT(kept > 0);
+    BK_ASSERT(kept <= count);
+    BK_ASSERT(count <= pages->count_max);
+    if (kept < count) pages->pages[kept] = *first;
+    pages->count = count;
+    pages_sum_from(pages, kept - 1U);
 }
 
 void bk_large_pages_sweep(bk_large_pages *pages) {
