@@ -519,6 +519,7 @@ const vim = [_][]const u8{
     "modules/vim/undo_far.c",
     "modules/vim/visual.c",
     "modules/vim/walk.c",
+    "modules/vim/wrap.c",
 };
 
 pub fn build(b: *std.Build) void {

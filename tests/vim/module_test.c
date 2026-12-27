@@ -621,7 +621,7 @@ static void what_random_keys_broke_stays_right(void) {
     vim_world_close(&world);
 }
 
-/// `gq` and `gw` ask the app for the same as `=`, with the lines of their motion.
+/// `gq`, and `gw` without a width, ask the app for the same as `=`, with the lines of their motion.
 static void it_asks_to_format_the_lines_of_a_motion(void) {
     static const char *const keys[] = {"=ip", "gqip", "gwj", "gqj", "Vjgq", "2gqq", "gqG"};
     for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {

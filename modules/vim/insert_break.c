@@ -74,20 +74,6 @@ static bool break_find(break_work *work, break_blanks *found) {
     return is_found && (place < work->at.column || (uint64_t)column + work->letter > width);
 }
 
-/// The columns of what a line starts with.
-static uint32_t break_columns(bk_vim_text start, uint32_t tab_size) {
-    uint32_t columns = 0;
-    uint32_t at = 0;
-    BK_ASSERT(tab_size > 0);
-    while (at < start.size) {
-        const uint32_t after = bk_vim_step_after(start, at);
-        columns += bk_vim_letter_columns(start, at, after, columns, tab_size);
-        at = after;
-    }
-    BK_ASSERT(at == start.size);
-    return columns;
-}
-
 /// What the line after a break starts with. All of them have the same, until a comment ends.
 static void break_start(break_work *work, uint32_t cut) {
     const bk_vim_window *window = work->window;
@@ -107,7 +93,7 @@ static void break_start(break_work *work, uint32_t cut) {
     work->is_comment = comment == BK_VIM_COMMENT_GOES_ON;
     work->start = bk_vim_build_text(&build);
     if (work->start.size == 0) return; // There was no room.
-    work->before = break_columns(
+    work->before = bk_vim_text_columns(
         bk_vim_text_part(work->start, 1, work->start.size), work->tab_size);
 }
 

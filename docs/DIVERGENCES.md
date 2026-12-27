@@ -277,7 +277,15 @@ What nobody has recorded, and is not as Vim either:
   file by itself, and nobody tells it to the module.
 - A command that changes nothing, as CTRL-A in a line without a number, `x` in an empty line or `:s/$//`, is no step of undo.
   In Neovim one `u` is spent on it, and `U` is of that line.
-- `gq` and `gw` ask the app for `format`, as `=`, and the app says how. `gr` and `gR` are `r` and `R`.
+- `gq` asks the app for `format`, as `=`, and the app says how. So does `gw` while `'textwidth'` is 0. `gr` and `gR` are `r`
+  and `R`.
+- `gw` never puts code after a `//` that was in the line before: `// one` and `int x = 1;` stay two lines (`wrap-comment`).
+  Neovim and Vim make `// one int x = 1;` of them with `'commentstring'` or `'comments'` of C, and with `#` they do not.
+- After a `gw` that changes nothing, `u` undoes what was before it, and `U` too. In Neovim one `u` is spent on it
+  (`wrap-nothing`).
+- With the cursor in the blanks before the text of a line that `gw` does not join, it stays there. Neovim takes it to the end of
+  the line before, and to the first column if those blanks of a line that is joined are more than what is before them
+  (`wrap-indentation`).
 - `g@`, `zf`, `zy`, the letters of CTRL-K, and CTRL-G in an insert without its `u` are not here. They take their keys, and
   nothing of them is written. `!` opens the line of its command, and no command of the system is run.
 - No text has a carriage return, so where Vim writes one there is a line break: CTRL-V and Enter in an insert and after

@@ -96,6 +96,9 @@ uint32_t bk_vim_letter_in(bk_vim_text line, uint32_t at);
 uint32_t bk_vim_blanks(bk_vim_text line);
 bool bk_vim_is_blank_at(bk_vim_text line, uint32_t at);
 
+/// How many columns a text takes from the start of a line.
+uint32_t bk_vim_text_columns(bk_vim_text text, uint32_t tab_size);
+
 /// How many columns the letter from `at` to `after` takes, if it starts at `column`.
 uint32_t bk_vim_letter_columns(
     bk_vim_text line, uint32_t at, uint32_t after, uint32_t column, uint32_t tab_size);

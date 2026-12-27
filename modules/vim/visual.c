@@ -325,7 +325,8 @@ static bk_vim_region visual_lines(bk_vim_region region) {
 }
 
 bk_vim_region bk_vim_visual_take(bk_vim_window *window, bk_vim_operator op) {
-    const bool has_lines = op == BK_VIM_OP_LEFT || op == BK_VIM_OP_RIGHT || op == BK_VIM_OP_FORMAT;
+    const bool has_lines = op == BK_VIM_OP_LEFT || op == BK_VIM_OP_RIGHT ||
+                           op == BK_VIM_OP_FORMAT || op == BK_VIM_OP_WRAP;
     bk_vim_region region = bk_vim_visual_region(window);
     BK_ASSERT(op != BK_VIM_OP_NONE);
     if (has_lines) region = visual_lines(region);
@@ -339,9 +340,11 @@ bool bk_vim_visual_operate(bk_vim_window *window, bk_vim_operator op) {
     const bool is_shift = op == BK_VIM_OP_LEFT || op == BK_VIM_OP_RIGHT;
     bk_vim_repeat size = visual_size(window);
     size.times = is_shift ? bk_vim_count_typed(window) : 0U;
+    const uint32_t cursor = window->cursor;
     const bk_vim_region region = bk_vim_visual_take(window, op);
     BK_ASSERT(count > 0);
     BK_ASSERT(op < BK_VIM_OP_COMMENT);
+    if (op == BK_VIM_OP_WRAP) window->cursor = cursor; // It stays on its letter.
     if (!bk_vim_operate(window, op, &region, window->pending.reg, is_shift ? count : 1U)) {
         // It starts where a line ends if all of the area is the end of a line.
         window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));

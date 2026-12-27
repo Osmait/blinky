@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: with a `'textwidth'`, `gw` breaks and joins lines by itself, with their indentation and the mark of their comment, as
+  in Neovim 0.13, and the cursor stays on its letter. It asked the app for `format`, as `gq` does and as `gw` goes on doing
+  without a width. `gww` is `gw` up to the next word, as there: a line is `gwgw`.
 - Searching a long text that is nearly in every place, as a line of `=` in a file full of them, takes a time that grows as
   the text, and not as one length by the other.
 - **Find**: Next and Replace only go to the matches that the box shows. With `aa` in `aaa` and the cursor after the first

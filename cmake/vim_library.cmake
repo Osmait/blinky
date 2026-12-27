@@ -81,7 +81,8 @@ set(vim_sources
   modules/vim/undo.c
   modules/vim/undo_far.c
   modules/vim/visual.c
-  modules/vim/walk.c)
+  modules/vim/walk.c
+  modules/vim/wrap.c)
 add_library(blinky_vim STATIC ${vim_sources})
 add_library(blinky::blinky_vim ALIAS blinky_vim)
 target_include_directories(blinky_vim PRIVATE src modules)

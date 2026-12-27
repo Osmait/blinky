@@ -529,3 +529,16 @@ uint32_t bk_vim_letter_columns(
     const uint32_t columns = blk_letter_columns(bk_vim_letter_in(line, at));
     return columns == 0 ? 1U : columns;
 }
+
+uint32_t bk_vim_text_columns(bk_vim_text text, uint32_t tab_size) {
+    uint32_t columns = 0;
+    uint32_t at = 0;
+    BK_ASSERT(tab_size > 0);
+    while (at < text.size) {
+        const uint32_t after = bk_vim_step_after(text, at);
+        columns += bk_vim_letter_columns(text, at, after, columns, tab_size);
+        at = after;
+    }
+    BK_ASSERT(at == text.size);
+    return columns;
+}

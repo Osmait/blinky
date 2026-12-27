@@ -182,15 +182,6 @@ bool bk_vim_comment_region(bk_vim_window *window, const bk_vim_region *region) {
     return comments_do(window, region->start.row, region->end.row, cursor);
 }
 
-/// The parts of a comment that a line may start with, or end inside of.
-typedef enum comments_sign {
-    COMMENTS_NONE,
-    COMMENTS_LINE,   // Up to the end of its line.
-    COMMENTS_START,  // `/*`, of many lines.
-    COMMENTS_MIDDLE, // `*`
-    COMMENTS_END,
-} comments_sign;
-
 static bool comments_is_at(bk_vim_near *line, uint32_t at, bk_vim_text text) {
     BK_ASSERT(at <= line->size);
     if (text.size == 0 || text.size > line->size - at) return false;
@@ -202,22 +193,22 @@ static bool comments_is_at(bk_vim_near *line, uint32_t at, bk_vim_text text) {
 
 /// The sign at a place, as `'comments'` has them for the language, and how long it is. A `*` is one
 /// only if nothing is before it, and it needs a blank after it, as `#` does.
-static comments_sign comments_sign_at(
+static bk_vim_comment_sign comments_sign_at(
     bk_vim_near *line, uint32_t at, bk_vim_text left, uint32_t *size) {
     const bool is_c = bk_vim_text_is(left, BK_VIM_TEXT("//"));
     BK_ASSERT(left.size > 0);
     BK_ASSERT(at < line->size);
     *size = 2;
-    if (is_c && comments_is_at(line, at, BK_VIM_TEXT("/*"))) return COMMENTS_START;
-    if (is_c && comments_is_at(line, at, BK_VIM_TEXT("*/"))) return COMMENTS_END;
+    if (is_c && comments_is_at(line, at, BK_VIM_TEXT("/*"))) return BK_VIM_SIGN_START;
+    if (is_c && comments_is_at(line, at, BK_VIM_TEXT("*/"))) return BK_VIM_SIGN_END;
     *size = is_c && comments_is_at(line, at, BK_VIM_TEXT("///")) ? 3U : left.size;
     const bool is_star = is_c && bk_vim_near_byte(line, at) == '*';
     if (is_star) *size = 1;
-    if (!is_star && !comments_is_at(line, at, left)) return COMMENTS_NONE;
+    if (!is_star && !comments_is_at(line, at, left)) return BK_VIM_SIGN_NONE;
     const bool needs_blank = is_star || bk_vim_text_is(left, BK_VIM_TEXT("#"));
     const bool has_blank = at + 1U >= line->size || bk_vim_near_is_blank(line, at + 1U);
-    if (needs_blank && !has_blank) return COMMENTS_NONE;
-    return is_star ? COMMENTS_MIDDLE : COMMENTS_LINE;
+    if (needs_blank && !has_blank) return BK_VIM_SIGN_NONE;
+    return is_star ? BK_VIM_SIGN_MIDDLE : BK_VIM_SIGN_LINE;
 }
 
 /// Whether a line ends inside of a comment: what its last sign says. As in Vim, one that is in a
@@ -227,7 +218,7 @@ static bool comments_goes_on(const bk_vim_window *window, uint32_t row, bk_vim_t
     bk_vim_near line = bk_vim_near_open(window, row);
     const uint32_t first = bk_vim_first_letter(window, row);
     const bool is_c = bk_vim_text_is(left, BK_VIM_TEXT("//"));
-    comments_sign last = COMMENTS_NONE;
+    bk_vim_comment_sign last = BK_VIM_SIGN_NONE;
     uint32_t bound = first; // Where the last one that may be it starts.
     BK_ASSERT(left.size > 0);
     BK_ASSERT(first <= line.size);
@@ -238,14 +229,15 @@ static bool comments_goes_on(const bk_vim_window *window, uint32_t row, bk_vim_t
         place = bk_vim_near_pass(&line, place - 1U, starts, false);
         if (place < bound) break;
         uint32_t size = 0;
-        const comments_sign sign = comments_sign_at(&line, place, left, &size);
-        if (sign == COMMENTS_NONE || (sign == COMMENTS_MIDDLE && place > first)) continue;
+        const bk_vim_comment_sign sign = comments_sign_at(&line, place, left, &size);
+        if (sign == BK_VIM_SIGN_NONE || (sign == BK_VIM_SIGN_MIDDLE && place > first)) continue;
         last = sign;
         uint32_t before = 0; // The most that another one has before what they share.
-        if (is_c && sign != COMMENTS_MIDDLE) before = sign == COMMENTS_END || size == 3 ? 1U : 2U;
+        if (is_c && sign != BK_VIM_SIGN_MIDDLE)
+            before = sign == BK_VIM_SIGN_END || size == 3 ? 1U : 2U;
         bound = place - first > before ? place - before : first;
     }
-    return last != COMMENTS_NONE && last != COMMENTS_END;
+    return last != BK_VIM_SIGN_NONE && last != BK_VIM_SIGN_END;
 }
 
 /// The sign of the comments that go up to the end of their line, or nothing if the language has
@@ -269,14 +261,14 @@ uint32_t bk_vim_comment_joined(const bk_vim_window *window, uint32_t row) {
     const uint32_t first = bk_vim_first_letter(window, row);
     if (first >= line.size) return 0;
     uint32_t size = 0;
-    const comments_sign sign = comments_sign_at(&line, first, left, &size);
-    if (sign == COMMENTS_NONE || sign == COMMENTS_END) return 0;
+    const bk_vim_comment_sign sign = comments_sign_at(&line, first, left, &size);
+    if (sign == BK_VIM_SIGN_NONE || sign == BK_VIM_SIGN_END) return 0;
     return comments_goes_on(window, row - 1U, left) ? first + size : 0U;
 }
 
 /// The sign that a line starts with. The places are bytes of the line.
 typedef struct comments_head {
-    comments_sign sign;
+    bk_vim_comment_sign sign;
     uint32_t start; // Of the sign.
     uint32_t end;
     uint32_t text; // After the blanks that go after it.
@@ -286,16 +278,15 @@ typedef struct comments_head {
 static comments_head comments_head_of(
     const bk_vim_window *window, bk_vim_place place, bk_vim_near *line) {
     const bk_vim_text left = comments_left(window);
-    comments_head head = {.sign = COMMENTS_NONE};
+    comments_head head = {.sign = BK_VIM_SIGN_NONE};
     *line = bk_vim_near_open(window, place.row);
     BK_ASSERT(place.column <= line->size);
     line->size = place.column;
-    if (left.size == 0) return head;
     while (head.start < line->size && bk_vim_near_is_blank(line, head.start)) head.start += 1;
-    if (head.start == line->size) return head;
+    if (left.size == 0 || head.start == line->size) return head;
     uint32_t size = 0;
     head.sign = comments_sign_at(line, head.start, left, &size);
-    if (head.sign == COMMENTS_NONE) return head;
+    if (head.sign == BK_VIM_SIGN_NONE) return head;
     head.end = head.start + size;
     head.text = head.end;
     while (head.text < line->size && bk_vim_near_is_blank(line, head.text)) head.text += 1;
@@ -321,8 +312,50 @@ uint32_t bk_vim_comment_size(const bk_vim_window *window, bk_vim_place place) {
     bk_vim_near line = {0};
     const comments_head head = comments_head_of(window, place, &line);
     BK_ASSERT(head.text <= place.column);
-    BK_ASSERT(head.sign == COMMENTS_NONE || head.text > 0);
-    return head.sign == COMMENTS_NONE ? 0U : head.text;
+    BK_ASSERT(head.sign == BK_VIM_SIGN_NONE || head.text > 0);
+    return head.sign == BK_VIM_SIGN_NONE ? 0U : head.text;
+}
+
+bk_vim_comment_row bk_vim_comment_of(const bk_vim_window *window, uint32_t row) {
+    bk_vim_near line = {0};
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    const bk_vim_place end = {.row = row, .column = bk_vim_line_size(window, row)};
+    const comments_head head = comments_head_of(window, end, &line);
+    BK_ASSERT(head.text <= end.column);
+    return (bk_vim_comment_row){
+        .sign = head.sign, .text = head.sign == BK_VIM_SIGN_NONE ? head.start : head.text};
+}
+
+/// Whether a row has a `//` that is not in a string.
+static bool comments_has_line(const bk_vim_window *window, uint32_t row) {
+    static const uint8_t signs[3] = {'/', '"', '\\'};
+    bk_vim_near line = bk_vim_near_open(window, row);
+    bool is_in_string = false;
+    uint32_t at = 0;
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    while (at < line.size) {
+        at = bk_vim_near_pass(&line, at, signs, true);
+        const uint8_t sign = bk_vim_near_byte(&line, at);
+        if (!is_in_string && comments_is_at(&line, at, BK_VIM_TEXT("//"))) return true;
+        if (sign == '"') is_in_string = !is_in_string;
+        const uint32_t after = bk_vim_near_after(&line, at);
+        // What goes after a backslash of a string does not end it.
+        const bool is_escaped = sign == '\\' && is_in_string && after < line.size;
+        at = is_escaped ? bk_vim_near_after(&line, after) : after;
+    }
+    BK_ASSERT(at == line.size);
+    return false;
+}
+
+bool bk_vim_comment_follows(const bk_vim_window *window, uint32_t row, bk_vim_comment_sign before,
+    bk_vim_comment_sign sign) {
+    BK_ASSERT(row > 0);
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    if (before == BK_VIM_SIGN_START || before == BK_VIM_SIGN_MIDDLE)
+        return sign == BK_VIM_SIGN_MIDDLE;
+    if (before != BK_VIM_SIGN_NONE || sign != BK_VIM_SIGN_LINE) return before == sign;
+    const bool is_c = bk_vim_text_is(comments_left(window), BK_VIM_TEXT("//"));
+    return is_c && comments_has_line(window, row - 1U);
 }
 
 bool bk_vim_comment_closes(const bk_vim_window *window, bk_vim_place place, uint32_t from) {
@@ -330,7 +363,7 @@ bool bk_vim_comment_closes(const bk_vim_window *window, bk_vim_place place, uint
     const comments_head head = comments_head_of(window, place, &line);
     BK_ASSERT(from <= place.column);
     BK_ASSERT(line.size == place.column);
-    const bool has_end = head.sign == COMMENTS_START || head.sign == COMMENTS_MIDDLE;
+    const bool has_end = head.sign == BK_VIM_SIGN_START || head.sign == BK_VIM_SIGN_MIDDLE;
     return has_end && comments_closes(&line, from > head.end ? from : head.end);
 }
 
@@ -351,12 +384,12 @@ static void comments_indentation(
 static void comments_again(
     const bk_vim_window *window, uint32_t row, const comments_head *head, bk_vim_build *build) {
     const uint32_t start = bk_vim_line_start(window, row);
-    const bool opens = head->sign == COMMENTS_START;
-    BK_ASSERT(head->sign != COMMENTS_NONE);
+    const bool opens = head->sign == BK_VIM_SIGN_START;
+    BK_ASSERT(head->sign != BK_VIM_SIGN_NONE);
     BK_ASSERT(head->end <= head->text);
     comments_indentation(window, build, row, opens ? 0U : head->start);
     if (opens) bk_vim_build_letter(build, ' '); // Its `*` is under the one of the `/*`.
-    if (opens || head->sign == COMMENTS_END) {
+    if (opens || head->sign == BK_VIM_SIGN_END) {
         bk_vim_build_letter(build, '*');
     } else {
         bk_vim_build_add(build, bk_vim_copy(window, start + head->start, start + head->end));
@@ -367,7 +400,7 @@ static void comments_again(
     // As in Vim: ` *` is one column more than `/*`, and the blanks before a tab too.
     if (tab > 0 && tab < blanks.size) bk_vim_build_letter(build, ' ');
     bk_vim_build_add(build, bk_vim_text_part(blanks, tab, blanks.size));
-    if (head->sign != COMMENTS_LINE && head->text == head->end) bk_vim_build_letter(build, ' ');
+    if (head->sign != BK_VIM_SIGN_LINE && head->text == head->end) bk_vim_build_letter(build, ' ');
 }
 
 #define COMMENT_ROWS_MAX 1000U // The lines where the start of a comment is looked for.
@@ -381,8 +414,8 @@ static uint32_t comments_first_row(const bk_vim_window *window, uint32_t row) {
         const bk_vim_place end = {.row = before, .column = bk_vim_line_size(window, before)};
         bk_vim_near line = {0};
         const comments_head head = comments_head_of(window, end, &line);
-        if (head.sign == COMMENTS_START) return before;
-        if (head.sign != COMMENTS_MIDDLE) return BK_VIM_NOWHERE;
+        if (head.sign == BK_VIM_SIGN_START) return before;
+        if (head.sign != BK_VIM_SIGN_MIDDLE) return BK_VIM_NOWHERE;
     }
     return BK_VIM_NOWHERE;
 }
@@ -393,15 +426,15 @@ bk_vim_comment bk_vim_comment_next(
     const comments_head head = comments_head_of(window, place, &line);
     BK_ASSERT(place.row <= bk_vim_row_last(window));
     BK_ASSERT(build->scratch == &window->vim->scratch);
-    if (head.sign == COMMENTS_NONE) return BK_VIM_COMMENT_NONE;
-    const bool has_end = head.sign == COMMENTS_START || head.sign == COMMENTS_MIDDLE;
-    if (head.sign != COMMENTS_END && !(has_end && comments_closes(&line, head.end))) {
+    if (head.sign == BK_VIM_SIGN_NONE) return BK_VIM_COMMENT_NONE;
+    const bool has_end = head.sign == BK_VIM_SIGN_START || head.sign == BK_VIM_SIGN_MIDDLE;
+    if (head.sign != BK_VIM_SIGN_END && !(has_end && comments_closes(&line, head.end))) {
         comments_again(window, place.row, &head, build);
         return BK_VIM_COMMENT_GOES_ON;
     }
     // What goes after a comment is where the comment started.
-    const uint32_t first = head.sign == COMMENTS_START ? place.row
-                                                       : comments_first_row(window, place.row);
+    const uint32_t first = head.sign == BK_VIM_SIGN_START ? place.row
+                                                          : comments_first_row(window, place.row);
     if (first == BK_VIM_NOWHERE || !window->buffer->options.indents) return BK_VIM_COMMENT_NONE;
     comments_indentation(window, build, first, 0);
     return BK_VIM_COMMENT_ENDS;
@@ -412,8 +445,8 @@ bool bk_vim_comment_above(const bk_vim_window *window, uint32_t row, bk_vim_buil
     bk_vim_near line = {0};
     BK_ASSERT(row <= bk_vim_row_last(window));
     comments_head head = comments_head_of(window, end, &line);
-    if (head.sign == COMMENTS_NONE || head.sign == COMMENTS_START) return false;
-    if (head.sign == COMMENTS_END) head.text = head.end;
+    if (head.sign == BK_VIM_SIGN_NONE || head.sign == BK_VIM_SIGN_START) return false;
+    if (head.sign == BK_VIM_SIGN_END) head.text = head.end;
     comments_again(window, row, &head, build);
     BK_ASSERT(build->size > 0 || build->scratch->is_full);
     return true;
@@ -424,5 +457,5 @@ uint32_t bk_vim_comment_star(const bk_vim_window *window, bk_vim_place place) {
     const comments_head head = comments_head_of(window, place, &line);
     BK_ASSERT(head.text <= place.column);
     BK_ASSERT(head.start <= place.column);
-    return head.sign == COMMENTS_MIDDLE && head.text == place.column ? head.end : 0U;
+    return head.sign == BK_VIM_SIGN_MIDDLE && head.text == place.column ? head.end : 0U;
 }

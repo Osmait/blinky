@@ -30,6 +30,28 @@ typedef enum bk_vim_comment {
 /// How many bytes are before the text of a comment, with the blanks, or zero.
 uint32_t bk_vim_comment_size(const bk_vim_window *window, bk_vim_place place);
 
+/// The parts of a comment that a line may start with, or end inside of.
+typedef enum bk_vim_comment_sign {
+    BK_VIM_SIGN_NONE,
+    BK_VIM_SIGN_LINE,   // Up to the end of its line.
+    BK_VIM_SIGN_START,  // `/*`, of many lines.
+    BK_VIM_SIGN_MIDDLE, // `*`
+    BK_VIM_SIGN_END,
+} bk_vim_comment_sign;
+
+typedef struct bk_vim_comment_row {
+    bk_vim_comment_sign sign;
+    uint32_t text; // Where it starts, after the sign and its blanks.
+} bk_vim_comment_row;
+
+/// What a row starts with.
+bk_vim_comment_row bk_vim_comment_of(const bk_vim_window *window, uint32_t row);
+
+/// Whether a row is of the same text as the one before, for `gw`: both have the same sign or none,
+/// or its `//` goes on the comment that the row before has after its code.
+bool bk_vim_comment_follows(const bk_vim_window *window, uint32_t row, bk_vim_comment_sign before,
+    bk_vim_comment_sign sign);
+
 /// Whether a comment of many lines, which the line starts with, ends after a column.
 bool bk_vim_comment_closes(const bk_vim_window *window, bk_vim_place place, uint32_t from);
 

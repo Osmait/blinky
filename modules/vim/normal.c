@@ -255,7 +255,8 @@ static bool normal_operator_key(bk_vim_window *window, uint32_t key) {
     const bk_vim_operator op = pending->op;
     BK_ASSERT(op != BK_VIM_OP_NONE);
     if (bk_vim_map_is_forgotten(&window->vim->mappings, BK_VIM_MAP_OPERATOR, key)) return false;
-    if (key == pending->op_key) {
+    // `gww` has no form of its own in Vim: it is `gw` up to the next word, and `3gww` three words.
+    if (key == pending->op_key && key != 'w') {
         return bk_vim_pending_add(window, key, true) && normal_doubled(window, op);
     }
     if (key == 'v' || key == 'V' || key == BK_VIM_CTRL('v')) {

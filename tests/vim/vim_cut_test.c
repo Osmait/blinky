@@ -26,8 +26,8 @@ static const char *const commands[] = {"\"ap", "\"aP", "\"agp", "\"a]p", "\"a[p"
     "Aone<CR>two<Esc>", "Oone<Esc>", "oone<Esc>", "i<C-w><C-u><Esc>", "i<C-r>a<Esc>",
     "i<C-r><C-p>b<Esc>", "Rone two<BS><BS><Esc>", "<C-v>jjd", "<C-v>jjAx<Esc>", "<C-v>jj\"ap",
     "vjd", "Vjp", "viw\"b]p", "ve~", "gcc", "gcj", "ysiw)", "yss\"", "ds(", "cs({", "veS]", "gqq",
-    "gww", "f(x", "t)x", "*x", "nx", ":s/one/a b/g<CR>", ":s/o/\\r/<CR>", ":2,3j<CR>", ":2t.<CR>",
-    ":2m$<CR>", ":2><CR>", ":2normal! Ax<CR>", ":sort<CR>", "."};
+    "gww", ":set tw=9<CR>gwG", "f(x", "t)x", "*x", "nx", ":s/one/a b/g<CR>", ":s/o/\\r/<CR>",
+    ":2,3j<CR>", ":2t.<CR>", ":2m$<CR>", ":2><CR>", ":2normal! Ax<CR>", ":sort<CR>", "."};
 
 #define COMMANDS (uint32_t)(sizeof(commands) / sizeof(commands[0]))
 

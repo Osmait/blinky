@@ -96,6 +96,11 @@ const kinds = [
 	// Lines that are broken while they are typed. The width stays for the next keys, and `///` is not in the texts.
 	[3, () => `:set tw=${one(['5', '9', '12', '20'])}${one(['', '', ' fo+=r', ' fo+=ro', ' fo+=l', ' fo-=t', ' fo=c', ' noai', ' et sw=2'])}<CR>${maybe(3, small)}` +
 		`${number()}${one(['A', 'i', 'a', 'o', 'O', 'I', 'cw', 'cc', 'S'])}${maybe(3, () => one(['// ', '/* ', '  * ', '(']))}${many(3, worded)}<Esc>${maybe(3, () => one(['.', 'j.', 'ugg0.', '`[', '`]', 'gi<Esc>']))}`],
+	// Paragraphs that are joined and broken again. All of the lines are comments or none is: `wrap-comment`.
+	[4, () => `:set tw=${one(['5', '9', '12', '20', '40'])}${one(['', '', '', ' fo-=q', ' js', ' noai', ' et sw=2', ' noet ts=4'])}<CR>` +
+		`${maybe(4, () => one([':%s/^/\\/\\/ /<CR>', ':%s/^/ * /<CR>', ':%s/^\\s*/  /<CR>', ':%s/^\\s*//<CR>']))}${number()}` +
+		`${one(['gww', 'gwgw', 'gwip', 'gwap', 'gwG', 'gwj', 'gwk', 'gw}', 'gw{', 'gwgg', 'Vgw', 'vjgw', 'Vipgw', '<C-v>jgw'])}` +
+		`${maybe(3, () => one(['`.', '`[', '`]', 'j', 'g;', 'x']))}`],
 	// A register in lines of its own, and the last insert.
 	[3, () => `:${one(['', '', '0', '$', '1', '.,$', '-', '2'])}${one(['put', 'put', 'iput', 'pu'])}${one(['', '', '!'])}${one(['', ' a', ' b', ' "', ' 0', ' 1', ' -', ' _', ' .'])}<CR>`],
 	[2, () => `q${one(['a', 'b'])}${small()}${maybe(2, () => 'j')}q${maybe(4, () => '99') || number()}@${one(['a', 'b', '@'])}<Esc>`],

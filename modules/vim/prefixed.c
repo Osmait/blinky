@@ -38,7 +38,7 @@ static bool prefixed_move(bk_vim_window *window, bk_vim_move move) {
     return bk_vim_motion_done(window, &target);
 }
 
-static bk_vim_operator prefixed_operator(uint32_t key) {
+static bk_vim_operator prefixed_operator(const bk_vim_window *window, uint32_t key) {
     BK_ASSERT(key != BK_VIM_NOWHERE);
     BK_ASSERT(BK_VIM_OP_NONE == 0);
     switch (key) {
@@ -51,8 +51,9 @@ static bk_vim_operator prefixed_operator(uint32_t key) {
     case '?':
         return BK_VIM_OP_ROT13;
     case 'q': // The app says how: a language server, or the length of the lines.
-    case 'w':
         return BK_VIM_OP_FORMAT;
+    case 'w':
+        return window->buffer->options.text_width > 0 ? BK_VIM_OP_WRAP : BK_VIM_OP_FORMAT;
     case '@':
         return BK_VIM_OP_MISSING;
     default:
@@ -118,7 +119,7 @@ static bool prefixed_operator_key(bk_vim_window *window, uint32_t key) {
     if (key == 'n' || key == 'N') {
         return bk_vim_pending_add(window, key, true) && bk_vim_search_select(window, key == 'N');
     }
-    if (prefixed_operator(key) != op || key != window->pending.op_key) return false;
+    if (prefixed_operator(window, key) != op || key != window->pending.op_key) return false;
     if (!bk_vim_pending_add(window, key, true)) return false;
     return bk_vim_changed(window, bk_vim_operate_lines(window, op, bk_vim_count(window)));
 }
@@ -210,7 +211,7 @@ static bool prefixed_g(bk_vim_window *window, uint32_t key) {
         return bk_vim_await_letter(window, key);
     }
     if (window->pending.op != BK_VIM_OP_NONE) return prefixed_operator_key(window, key);
-    const bk_vim_operator op = prefixed_operator(key);
+    const bk_vim_operator op = prefixed_operator(window, key);
     if (op != BK_VIM_OP_NONE) return prefixed_start(window, key, op);
     if (key == 'r') { // Without tabs, over which it would write the columns, it is the plain one.
         return bk_vim_await_letter(window, key);

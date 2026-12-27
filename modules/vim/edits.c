@@ -360,8 +360,9 @@ static void edits_mark_blanks(
     if (first == edits->count) return;
     const blk_edit *edit = &edits->all[first];
     if (edit->start >= place || edit->end == place) return;
+    // Zero is nothing to do: its anchor goes to the start of the text by itself.
     mark->next = bk_vim_edits_move(edits, place, false);
-    BK_ASSERT(mark->next > 0);
+    BK_ASSERT(edit->start < edit->end);
 }
 
 typedef enum edits_reach {

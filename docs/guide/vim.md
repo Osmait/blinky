@@ -203,6 +203,9 @@ the comment that `'commentstring'` says, so an app sets that option for the lang
 `'formatoptions'` says what is broken, and it is `tcqj` from the start, as in Neovim. For code, `:set fo-=t fo+=ro` breaks only
 the comments, and Enter, `o` and `O` go on with them. Text that `blk_vim_text` gives in one piece, as a paste, is not broken.
 
+With a width, `gw` breaks and joins the lines that are written already, as `gwip` for a paragraph: no request comes to the app.
+`gq` always asks it for `format`, which is for code. Without a width `gw` asks for it too.
+
 ## Pairs
 
 Vim closes no bracket by itself, and a person who comes from another editor expects it. With `BLK_VIM_CLOSES_PAIRS` in `flags`

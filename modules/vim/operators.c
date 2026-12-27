@@ -19,6 +19,7 @@
 #include "vim/registers.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
+#include "vim/wrap.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -730,6 +731,8 @@ bool bk_vim_operate(bk_vim_window *window, bk_vim_operator op, const bk_vim_regi
     } else if (op == BK_VIM_OP_JOIN) {
         const uint32_t rows = last - first + 1U;
         is_done = bk_vim_join(window, first, rows < 2 ? 2 : rows, true);
+    } else if (op == BK_VIM_OP_WRAP) {
+        is_done = bk_vim_wrap(window, region);
     } else {
         BK_ASSERT(op >= BK_VIM_OP_TILDE);
         BK_ASSERT(op <= BK_VIM_OP_ROT13);

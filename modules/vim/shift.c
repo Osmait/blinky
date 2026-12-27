@@ -453,6 +453,13 @@ static uint32_t shift_spaces(const bk_vim_window *window, shift_ending ending, u
     return (has_space ? 0U : 1U) + (window->vim->options.joins_spaces && is_sentence ? 1U : 0U);
 }
 
+uint32_t bk_vim_join_spaces(
+    const bk_vim_window *window, uint32_t row, uint32_t from, uint32_t next) {
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    BK_ASSERT(from <= bk_vim_line_size(window, row));
+    return shift_spaces(window, shift_ending_of(window, row, from), next);
+}
+
 /// What a line has before this goes away when it is joined with the one before.
 static uint32_t shift_join_start(const bk_vim_window *window, uint32_t row, bool adds_spaces) {
     const uint32_t comment = bk_vim_comment_joined(window, row);

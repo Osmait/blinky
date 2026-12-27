@@ -76,6 +76,11 @@ bool bk_vim_replace_with_tabs(bk_vim_window *window, uint32_t count);
 bool bk_vim_replace_region(bk_vim_window *window, const bk_vim_region *region, uint32_t letter);
 bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_spaces);
 
+/// How many spaces `J` puts after a row, which has its own text from a column on. `next` is the
+/// first letter that goes there, or BK_VIM_NOWHERE.
+uint32_t bk_vim_join_spaces(
+    const bk_vim_window *window, uint32_t row, uint32_t from, uint32_t next);
+
 /// CTRL-A and CTRL-X, and the same over a region.
 bool bk_vim_add(bk_vim_window *window, int64_t amount);
 bool bk_vim_add_region(

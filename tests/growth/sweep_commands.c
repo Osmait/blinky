@@ -234,6 +234,7 @@ const sweep_command sweep_commands[] = {
     KEYS("ggyG"),
     KEYS("ggdG"),
     KEYS("gg>G"),
+    KEYS(":set tw=40<CR>gggwG"),
     KEYS("gggUG"),
     KEYS("ggVGJ"),
     KEYS("ggVGp"),

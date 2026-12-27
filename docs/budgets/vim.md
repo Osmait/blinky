@@ -84,6 +84,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 66, an
 - **How far `:earlier 10s` goes.** `undo_far.c`. It walks over the tags of the steps with `blk_document_undo_step`, from the
   last one, and looks for the second of each one in the ring, until one is too far. Then it is one undo with a count, which
   waits and goes on as `9u`. A step costs the records that it has, so a walk is never more than the undo itself.
+- **`gw` with a width.** `wrap.c`. It reads the lines once, word by word, and has an edit only between two words where something
+  changes, so a text that is well has none. An edit takes the room of any other, and nothing is kept after the key. When the
+  document asks the app for more room, the command is done again from its start, as any other.
 - **What `U` puts back.** `last_line.c`. The only door to the document, in `edits.c`, copies the line before a command that
   changes one alone, if it is not the one that is kept already: 4 KiB at most, once for each line and not for each key. What
   opens a line or takes one away forgets it. A substitution says that its first line counts, and one of a `:g` its last one.
@@ -170,7 +173,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | `run.c`, `typeahead.c`, `mappings.c`, `pending.c`, `notation.c` | The loop that takes keys, and the command that is half written |
 | `lines.c`, `near.c`, `letters.c`, `edits.c`, `room.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
 | `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `changes.c`, `names.c`, `line_marks.c`, `far_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
-| `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `last_line.c`, `repeat.c` | Normal mode |
+| `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `wrap.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `last_line.c`, `repeat.c` | Normal mode |
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |
 | `patterns*.c`, `matches.c`, `search*.c`, `seek.c`, `histories.c` | Search |
 | `line.c`, `ex*.c`, `substitute.c`, `global.c`, `sort.c`, `options*.c` | The command line |

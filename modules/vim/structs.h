@@ -382,7 +382,8 @@ typedef enum bk_vim_operator {
     BK_VIM_OP_LOWER,
     BK_VIM_OP_UPPER,
     BK_VIM_OP_ROT13,
-    BK_VIM_OP_FORMAT,
+    BK_VIM_OP_FORMAT, // The app does it.
+    BK_VIM_OP_WRAP,   // `gw` with a `'textwidth'`.
     BK_VIM_OP_JOIN,
     BK_VIM_OP_FILTER,  // `!`: the line of a command opens with the rows.
     BK_VIM_OP_MISSING, // One that is not here. It takes its motion, and does nothing.
