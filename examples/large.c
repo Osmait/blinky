@@ -681,6 +681,8 @@ static void state_draw(app *self) {
             (unsigned long long)info.bytes, (unsigned long long)info.lines,
             part == 100U ? "" : " and counting");
     }
+    // One that is in the text to find would leave there what was drawn before.
+    for (char *tab = strchr(line, '\t'); tab != NULL; tab = strchr(tab, '\t')) *tab = ' ';
     (void)printf("%.*s", (int)self->columns, line);
 }
 
@@ -751,6 +753,11 @@ static uint32_t letter_bytes(uint8_t first) {
     return first < 0xF0U ? 3 : 4;
 }
 
+// A tab is a letter of the text, and not a command.
+static bool is_control(uint8_t key) {
+    return (key < 0x20U && key != '\t') || key == 0x7FU;
+}
+
 static void key_quit(app *self) {
     self->is_over = self->is_leaving || info_of(self).edits == self->edits_saved;
     self->is_leaving = true;
@@ -796,7 +803,7 @@ static void answer_key(app *self, const uint8_t *keys, uint32_t bytes) {
             self->answer_bytes -= 1;
             if (((uint8_t)self->answer[self->answer_bytes] & 0xC0U) != 0x80U) break;
         }
-    } else if (keys[0] >= 0x20U && self->answer_bytes + bytes < sizeof(self->answer)) {
+    } else if (!is_control(keys[0]) && self->answer_bytes + bytes < sizeof(self->answer)) {
         memcpy(&self->answer[self->answer_bytes], keys, bytes);
         self->answer_bytes += bytes;
     }
@@ -889,12 +896,23 @@ typedef struct sequence {
     uint32_t flags;
 } sequence;
 
+// Whether more bytes come soon. The ones of a key may not come together over a slow network.
+static bool more_comes(void) {
+    struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
+    int ready = 0;
+    do {
+        ready = poll(&input, 1, 30);
+    } while (ready < 0 && errno == EINTR);
+    return ready > 0;
+}
+
 // One key that starts with Escape, and how many bytes it has. Zero if it is not all there yet.
 static uint32_t key_sequence(app *self, const uint8_t *keys, uint32_t count) {
     static const sequence known[] = {{"[A", BLK_DO_UP, 0}, {"[B", BLK_DO_DOWN, 0},
         {"[C", BLK_DO_RIGHT, 0}, {"[D", BLK_DO_LEFT, 0}, {"[H", BLK_DO_HOME, 0},
         {"[F", BLK_DO_END, 0}, {"[3~", BLK_DO_DELETE_RIGHT, 0}, {"[5~", BLK_DO_UP, BLK_HOW_PAGED},
         {"[6~", BLK_DO_DOWN, BLK_HOW_PAGED}};
+    if (count == 1U && more_comes()) return 0;
     if (count < 2U || (keys[1] != '[' && keys[1] != 'O')) {
         self->asking = 0;
         return 1;
@@ -934,14 +952,13 @@ static uint32_t key_take(app *self, const uint8_t *keys, uint32_t count) {
         answer_key(self, keys, bytes);
         return bytes;
     }
-    if (keys[0] < 0x20U || keys[0] == 0x7FU) {
+    if (is_control(keys[0])) {
         key_control(self, keys[0]);
         return 1;
     }
     // What was pasted is one command, and not one for each letter.
     uint32_t end = bytes;
-    while (end < count && keys[end] >= 0x20U && keys[end] != 0x7FU &&
-           end + letter_bytes(keys[end]) <= count) {
+    while (end < count && !is_control(keys[end]) && end + letter_bytes(keys[end]) <= count) {
         end += letter_bytes(keys[end]);
     }
     command_run(self, BLK_DO_TYPE, 0, (const char *)keys, end);

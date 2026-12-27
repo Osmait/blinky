@@ -110,6 +110,9 @@ drive(undo "${start}${middle}${end}"
 # What came back is not selected, so what is typed next does not take its place.
 drive(typing_after_redo "one\n" "hello${undo}${redo} world${save}${quit}" "hello worldone\n")
 drive(typing_after_undo "one\n" "hello${back}${undo} world${save}${quit}" "hello worldone\n")
+# A tab is a letter as the others, also one that is typed.
+drive(tabs "one\n" "a${tab}b${tab}${tab}c${save}${quit}" "a\tb\t\tcone\n")
+drive(finding_a_tab "ab a\tb\n" "${find}a${tab}b${enter}c${save}${quit}" "ab c\n")
 # From the line of the needle to the end, which is half of the file.
 drive(deleting "${start}${middle}${end}"
   "${go}75001${enter}${mark}${escape}[1;5F${delete}${save}${quit}" "${start}")

@@ -319,6 +319,34 @@ static void a_file_that_nobody_may_write_stays(void) {
     TEST_CHECK(remove(path) == 0);
 }
 
+// Over a slow network the bytes of a key may come one by one.
+static void a_key_that_comes_in_parts_is_one(void) {
+    static const char *const parts[] = {
+        "\x1b", "[", "B", "\x1b", "[B", "\x1b[", "6~", "\x1b", "OC"};
+    file_write(path, "one\ntwo\nthree\n");
+    example_open();
+    terminal_settle();
+    for (uint32_t index = 0; index < sizeof(parts) / sizeof(parts[0]); index += 1) {
+        TEST_CHECK(write(self.master, parts[index], strlen(parts[index])) > 0);
+        (void)poll(NULL, 0, 5);
+    }
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "one\ntwo\nthree\n"));
+    struct stat now;
+    TEST_CHECK(stat(path, &now) == 0);
+    TEST_CHECK(now.st_size == 14);
+    // Escape alone has no more bytes, and it closes the question.
+    terminal_keys("\x06tw");
+    TEST_CHECK(terminal_shows("Find: tw"));
+    terminal_keys("\x1b");
+    TEST_CHECK(terminal_shows(" of 14 bytes"));
+    terminal_keys("\x1b[1;5HA\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "Aone"));
+    example_quit();
+}
+
 static void huge_open(off_t bytes) {
     file_write(path, "one\n");
     TEST_CHECK(truncate(path, bytes) == 0);
@@ -392,6 +420,7 @@ int main(int count, char **arguments) {
         TEST_CASE(saving_keeps_who_may_use_the_file),
 #endif
         TEST_CASE(a_file_that_nobody_may_write_stays),
+        TEST_CASE(a_key_that_comes_in_parts_is_one),
         TEST_CASE(a_key_stops_a_search),
         TEST_CASE(what_is_not_stopped_ends),
         TEST_CASE(a_signal_while_it_saves_leaves_no_copy),
