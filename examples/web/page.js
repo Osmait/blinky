@@ -35,6 +35,20 @@ function notice(message) {
 
 const isChanged = () => text !== null && (waiting.length > 0 || text.info().content !== saved);
 
+// What saving will change without anybody editing it.
+function changesOfSaving(path) {
+    const { isMixed, newline } = text.info();
+    const said = [];
+    if (text.wasReplaced) {
+        said.push(`${path} is not UTF-8. What could not be read is a \uFFFD, and saving writes that.`);
+    }
+    if (isMixed) {
+        said.push(`The lines of ${path} end in two ways, and saving leaves only ` +
+            `${newline.toUpperCase()}.`);
+    }
+    return said.join(" ");
+}
+
 function open(bytes, path) {
     // The one that was there is closed when the new one is open: there may be no memory for it.
     const start = typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes.slice(0, 200));
@@ -59,8 +73,7 @@ function open(bytes, path) {
     editor.focus();
     $("find").hidden = true;
     $("language").textContent = text.language ?? "plain text";
-    notice(text.wasReplaced ? `${path} is not UTF-8. What could not be read is a \uFFFD, and saving ` +
-        "writes that." : "");
+    notice(changesOfSaving(path));
     changed();
 }
 

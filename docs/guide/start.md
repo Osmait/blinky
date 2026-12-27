@@ -222,6 +222,10 @@ static void file_save(blk_document *document) {
 }
 ```
 
+Inside there is only `\n`, so all the lines are saved with one ending, the one that most of them had. If the file had more
+than one, or a `\r` alone, `info.newline_mixed` says so. Then saving changes lines that nobody edited, and an app tells it to
+the person when it opens the file, as with one that is not UTF-8.
+
 `info.content` is a number that says which text it is. An app keeps the one that it saved: while they are the same,
 nothing is left to save, also after undo.
 

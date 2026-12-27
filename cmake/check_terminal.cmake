@@ -254,6 +254,14 @@ drive(latin_kept.txt "caf${latin}" "x${save}${quit}${quit}" "caf${latin}")
 drive(latin_edited.txt "caf${latin}" "x${save}y${save}${quit}${quit}" "caf${latin}")
 drive(latin_saved.txt "caf${latin}" "x${save}${save}${quit}" "xcaf�")
 drive(latin_once.txt "caf${latin}" "x${save}${save}y${save}${quit}" "xycaf�")
+# A file whose lines end in several ways has only one after saving, and that is said before.
+state(mixed_pairs.txt "a\r\nb\nc\r\n" "" "mixed_pairs.txt    1:1  Its lines end in two ways: saving leaves only CRLF")
+state(mixed_breaks.txt "a\nb\nc\r\n" "" "mixed_breaks.txt    1:1  Its lines end in two ways: saving leaves only LF")
+state(mixed_returns.txt "50%\r100%\r\nend\r\n" ""
+  "mixed_returns.txt    1:1  Its lines end in two ways: saving leaves only CRLF")
+state(mixed_none.txt "a\r\nb\r\n" "" "mixed_none.txt    1:1")
+drive(mixed_saved.txt "a\r\nb\nc\r\n" "x${save}${quit}" "xa\r\nb\r\nc\r\n")
+state(mixed_latin.txt "a\r\ncaf${latin}\n" "" "mixed_latin.txt    1:1  Not UTF-8, and two line endings: saving changes both")
 # A folder is not an empty file.
 execute_process(COMMAND "${PROGRAM}" --show 80x5 "${FOLDER}/real" INPUT_FILE "${FOLDER}/link.txt.keys"
   OUTPUT_QUIET ERROR_VARIABLE screen RESULT_VARIABLE result TIMEOUT 20)

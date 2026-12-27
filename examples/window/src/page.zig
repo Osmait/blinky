@@ -683,7 +683,7 @@ pub const Page = struct {
         page.data.files.keep_quiet();
         switch (news) {
             .nothing => return,
-            .read => page.say("Read again: somebody else wrote it", .{}),
+            .read => page.say("{s}", .{if (page.data.files.current().mixed_content == null) "Read again: somebody else wrote it" else "Read again: somebody else wrote it, and its lines end in two ways"}),
             .conflict => page.say("Somebody else wrote the file, and it has changes here", .{}),
         }
         page.found(context);
@@ -947,6 +947,10 @@ pub const Page = struct {
         const one = page.data.files.current();
         // That is more important than a server that does not start, until something changes.
         const is_restored = one.restored != .no and one.restored_content == model.document_info().content;
+        if (!is_restored and one.mixed_content == model.document_info().content) {
+            const is_windows = model.document_info().newline == c.BLK_NEWLINE_CRLF;
+            return if (is_windows) "Its lines end in two ways: saving leaves only CRLF" else "Its lines end in two ways: saving leaves only LF";
+        }
         if (!is_restored and model.help.message.len > 0) return model.help.message;
         return switch (one.restored) {
             .no => "",

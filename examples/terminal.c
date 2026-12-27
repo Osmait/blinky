@@ -3364,6 +3364,23 @@ static void indentation_read(app *self, blk_editor_settings *settings) {
     if (self->has_tabs) settings->flags |= BLK_SETTING_TABS;
 }
 
+// What saving will change without anybody editing it.
+static void changes_say(app *self) {
+    blk_document_info info = {.size = sizeof(info)};
+    (void)blk_document_info_get(self->document, &info);
+    if (info.newline_mixed == 0) {
+        if (!self->is_replaced) return;
+        (void)snprintf(self->message, sizeof(self->message), "Not UTF-8: saving changes it");
+    } else if (self->is_replaced) {
+        (void)snprintf(self->message, sizeof(self->message),
+            "Not UTF-8, and two line endings: saving changes both");
+    } else {
+        (void)snprintf(self->message, sizeof(self->message),
+            "Its lines end in two ways: saving leaves only %s",
+            info.newline == BLK_NEWLINE_CRLF ? "CRLF" : "LF");
+    }
+}
+
 static void app_open(app *self) {
     bytes text = {.data = NULL};
     if (!file_read(self->path, &text, &self->stamp)) {
@@ -3386,9 +3403,9 @@ static void app_open(app *self) {
         self->is_replaced = true;
         document.flags = BLK_DOCUMENT_REPLACES_INVALID;
         result = blk_document_create(&document, &self->document);
-        (void)snprintf(self->message, sizeof(self->message), "Not UTF-8: saving changes it");
     }
     if (result != BLK_OK) fail("cannot make the document", result);
+    changes_say(self);
     self->saved_content = content_now(self);
     blk_editor_settings settings = {.size = sizeof(settings)};
     indentation_read(self, &settings);

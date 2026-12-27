@@ -1098,6 +1098,31 @@ test "several files, each one with its text and its cursor" {
     try std.testing.expectEqual(1, stage.files.list.items.len);
 }
 
+test "a file whose lines end in two ways says what saving leaves" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "a\r\nb\nc\r\nd\re\r\n" }});
+    defer own.close();
+    const stage = &own.stage;
+    const leaves = "Its lines end in two ways: saving leaves only ";
+    try expect_below(&own, leaves ++ "CRLF");
+    try own.write("two.txt", "a\nb\nc\r\n");
+    try own.show("two.txt");
+    try expect_below(&own, leaves ++ "LF");
+    try own.write("three.txt", "a\r\nb\r\n");
+    try own.show("three.txt");
+    try expect_below(&own, "");
+    // Another program leaves it with both.
+    try own.write("three.txt", "a\r\nb\r\nc\n");
+    try std.testing.expectEqual(.read, stage.files.look());
+    try expect_below(&own, leaves ++ "CRLF");
+    // Until something changes, and once it is saved it is not so any more.
+    try stage.write("x");
+    try expect_below(&own, "");
+    try stage.press("ctrl+s");
+    try expect_file(own.folder.dir, "three.txt", "xa\r\nb\r\nc\r\n");
+    try std.testing.expectEqual(null, stage.files.current().mixed_content);
+}
+
 test "another file is shown where its cursor is" {
     const text = try repeated("some words that go on for a while\n", 900, "");
     defer std.testing.allocator.free(text);

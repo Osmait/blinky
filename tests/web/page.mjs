@@ -323,6 +323,14 @@ async function asks() {
     await until(ROWS, ["caf\uFFFD"]);
     assert.equal(asked.length, 3);
     assert.match(await evaluate(NOTICE), /UTF-8/);
+    // And one that has two kinds of line endings, or that and something that is not UTF-8.
+    await choose(`["a\\r\\nb\\nc\\r\\n"]`, "mixed.txt");
+    await until(`${ROWS}[0]`, "a");
+    assert.equal(await evaluate(NOTICE),
+        "The lines of mixed.txt end in two ways, and saving leaves only CRLF.");
+    await choose(`[new Uint8Array([0xE9, 0x0D, 0x0A, 0x0A])]`, "both.txt");
+    await until(`${ROWS}[0]`, "\uFFFD");
+    assert.match(await evaluate(NOTICE), /UTF-8.* The lines of both.txt end .* only LF\.$/);
 }
 
 // What is typed while all is replaced waits for it.

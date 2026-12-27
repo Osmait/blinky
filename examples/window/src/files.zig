@@ -39,6 +39,9 @@ pub const File = struct {
     /// content.
     is_replaced: bool = false,
     replaced_asked: ?u32 = null,
+    /// The lines of the file end in more than one way, and saving leaves only one. The content that it
+    /// had then: once it is another one, the line below has something else to say.
+    mixed_content: ?u32 = null,
     /// The kept text that this window wrote or read. Another one is of another window.
     kept: ?Kept = null,
     /// That one, open and with its lock while the window is, so that no other window takes it.
@@ -56,6 +59,13 @@ pub const File = struct {
         return self.model.document_info().content != self.saved_content;
     }
 };
+
+/// Whether a text has more than one of `\n`, `\r\n` and `\r`, or only the last one, which is not kept.
+fn has_mixed_ends(text: []const u8) bool {
+    const pairs = std.mem.count(u8, text, "\r\n");
+    const has_return = std.mem.countScalar(u8, text, '\r') > pairs;
+    return has_return or (pairs > 0 and std.mem.countScalar(u8, text, '\n') > pairs);
+}
 
 const Stamp = struct { time: i96, size: u64 };
 
@@ -163,6 +173,8 @@ pub const Files = struct {
         files.current().stamp = stamp;
         files.current().has_mark = files.current().model.document_info().has_mark != 0;
         files.current().is_replaced = !std.unicode.utf8ValidateSlice(text);
+        const info = files.current().model.document_info();
+        files.current().mixed_content = if (info.newline_mixed != 0) info.content else null;
         files.restore(files.current());
         files.help(files.current());
     }
@@ -274,6 +286,7 @@ pub const Files = struct {
         one.told = null;
         one.asked = null;
         one.is_replaced = false;
+        one.mixed_content = null;
         files.forget(one);
         one.model.help.saved();
     }
@@ -469,6 +482,8 @@ pub const Files = struct {
         one.replaced_asked = null;
         one.stamp = stamp;
         one.saved_content = one.model.document_info().content;
+        // The document only knows how the lines of its first text ended.
+        one.mixed_content = if (has_mixed_ends(text)) one.saved_content else null;
         return .read;
     }
 

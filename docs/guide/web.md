@@ -179,7 +179,8 @@ name stays in the module for good, some tens of bytes, so give a name to each ki
 and not a new one each time that the same marks are made again. A
 snapshot is the text as it was. `file` gives the bytes to save, with the line breaks and the mark that the text had. A
 snapshot gives them too, as they were then, so save one if saving takes some time. If `wasReplaced` is true the text was not
-UTF-8, and what could not be read is a `U+FFFD` now: tell it before somebody saves it.
+UTF-8, and what could not be read is a `U+FFFD` now: tell it before somebody saves it. The same if `isMixed` of `info()` is
+true: its lines ended in more than one way, and all of them are saved with `newline`.
 
 ```js
 const mark = file.mark({ look: "error", start: 0, end: 8 });
