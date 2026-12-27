@@ -596,12 +596,24 @@ static void grow(model *self) {
     }
     const bool was_saved = world_info(&self->world).edits == self->edits_saved;
     bytes_add(self->world.file, &self->world.file_bytes, more, more_bytes);
+    const uint32_t can_redo = world_info(&self->world).can_redo;
     blk_result result = BLK_LARGE_WAITS;
     while (result == BLK_LARGE_WAITS) {
         result = let_go(self, blk_large_file_set(self->world.large, self->world.file_bytes, 0));
-        if (result == BLK_LARGE_WAITS) model_check(self);
+        if (result == BLK_OK) break;
+        // Nothing has changed.
+        TEST_CHECK(world_info(&self->world).can_redo == can_redo);
+        model_check(self);
     }
-    TEST_CHECK(result == BLK_OK);
+    if (result != BLK_OK) {
+        const bk_large_pages *pages = &self->world.large->pages;
+        const uint32_t page_bytes = self->world.large->limits.page_bytes;
+        TEST_CHECK(result == BLK_LIMIT_REACHED);
+        TEST_CHECK(more_bytes > (pages->count_max - pages->count) * page_bytes);
+        self->world.file_bytes -= more_bytes;
+        model_saved_check(self);
+        return;
+    }
     grown(self, more, more_bytes, was_saved);
     self->text_bytes = world_text(self->saved, self->saved_bytes, self->text);
     if (was_saved) self->edits_saved = world_info(&self->world).edits;
@@ -681,7 +693,7 @@ static bool file_is_plain(model *self) {
 static void act_replace(model *self) {
     if (next_byte(self) % 4U != 0) return;
     const bool was_saved = world_info(&self->world).edits == self->edits_saved;
-    if (next_byte(self) % 2U == 0) {
+    if (self->world.pages > 0 || next_byte(self) % 2U == 0) {
         self->world.file_bytes = next_number(self, self->world.file_bytes + 1U);
     } else {
         file_write(self, 1400);
@@ -758,6 +770,13 @@ static wanted wanted_next(model *self) {
         .separators = now.is_word ? (const uint8_t *)"" : NULL,
         .pages = 1U + (next_byte(self) % 4U)};
     return now;
+}
+
+// Whether a page may be cut in some more when it is edited. It may get as much as its own size, and
+// also one that gets shorter is cut if it was too long.
+static bool has_pages(const model *self) {
+    const bk_large_pages *pages = &self->world.large->pages;
+    return pages->count_max - pages->count >= 8U;
 }
 
 // What deletes or replaces in all of the file stopped, as something is full. Saving makes room for
@@ -871,7 +890,7 @@ static blk_result replace_all(
         // text takes half of the room.
         const bk_large_limits *limits = &self->world.large->limits;
         const uint32_t one = (uint32_t)now->options.pattern_bytes + other_bytes + 8U;
-        const bool fits = limits->records_max > now->options.pattern_bytes &&
+        const bool fits = has_pages(self) && limits->records_max > now->options.pattern_bytes &&
                           one < limits->undo_text_max / 2U;
         const bool is_saved = edits == self->edits_saved;
         TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_LIMIT_REACHED);
@@ -923,7 +942,8 @@ static blk_result erase_all(model *self, blk_large_erased *erased) {
             rounds_check(self, &rounds);
         }
         const bool is_saved = edits == self->edits_saved;
-        TEST_CHECK(!is_saved || result != BLK_LIMIT_REACHED || erased->end < end);
+        const bool is_full = is_saved && result == BLK_LIMIT_REACHED && has_pages(self);
+        TEST_CHECK(!is_full || erased->end < end);
         if (result != BLK_LIMIT_REACHED || !goes_on_after_saving(self, edits)) {
             if (world_info(&self->world).edits == edits) self->steps_count -= 1;
             return result;
@@ -1132,6 +1152,9 @@ void large_model_run(const uint8_t *actions, uint32_t action_count) {
     if (next_byte(&self) % 4U == 0) self.world.more = 2048U << (next_byte(&self) % 3U);
     const uint32_t page_bytes = 16U << (next_byte(&self) % 4U);
     if (next_byte(&self) % 4U != 0) self.lines = lines_of(&self.world, page_bytes);
+    if (next_byte(&self) % 4U == 0) {
+        self.world.pages = (self.world.file_bytes / page_bytes) + 2U + (next_byte(&self) % 64U);
+    }
     world_open(&self.world, page_bytes, page_bytes * (4U + (next_byte(&self) % 8U)));
     TEST_CHECK(blk_large_find_create(self.world.large, &self.find) == BLK_OK);
     self.world.waits_every = next_byte(&self) % 16U;

@@ -39,7 +39,7 @@ void world_open(world *self, uint32_t page_bytes, uint32_t window_bytes) {
     const bk_large_limits limits = {
         .page_bytes = page_bytes,
         .window_bytes = window_bytes,
-        .pages_max = 4096,
+        .pages_max = self->pages == 0 ? 4096U : self->pages,
         .anchors_max = 64,
         .blocks_max = self->blocks == 0 ? 512U : self->blocks,
         .records_max = self->records == 0 ? 256U : self->records,

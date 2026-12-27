@@ -23,8 +23,9 @@ bool bk_large_undo_drop(blk_large *large);
 /// Forgets the steps that would bring back pages that went away whole, and the ones before them.
 void bk_large_undo_forget_gone(blk_large *large);
 
-/// The numbers of the pages that undo would change, or bring back, are all less than this one.
-uint32_t bk_large_undo_pages(const blk_large *large);
+/// The numbers of the pages that undo would change, or bring back, are all less than this one. With
+/// `has_redo`, the ones of redo too.
+uint32_t bk_large_undo_pages(const blk_large *large, bool has_redo);
 
 /// Whether redo would take away all of a page with that number.
 bool bk_large_undo_takes(const blk_large *large, uint32_t number);

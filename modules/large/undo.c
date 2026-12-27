@@ -80,11 +80,12 @@ bool bk_large_undo_takes(const blk_large *large, uint32_t number) {
     return false;
 }
 
-uint32_t bk_large_undo_pages(const blk_large *large) {
+uint32_t bk_large_undo_pages(const blk_large *large, bool has_redo) {
     const bk_large_history *history = &large->history;
     BK_ASSERT(history->done <= history->count);
+    const uint32_t count = has_redo ? history->count : history->done;
     uint32_t end = 0;
-    for (uint32_t index = 0; index < history->done; index += 1) {
+    for (uint32_t index = 0; index < count; index += 1) {
         const bk_large_record *record = bk_large_history_at(history, index);
         const bool is_gone = (record->flags & BK_LARGE_RECORD_GONE) != 0;
         const uint32_t last = is_gone ? record->at : record->number;

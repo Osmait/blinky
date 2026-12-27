@@ -269,6 +269,65 @@ static void after_saving_deleting_goes_on(void) {
     world_close(&self);
 }
 
+// A file that cannot grow now
+
+// Something was written at the end and undone, so its pages have nothing and only redo needs them.
+// The page before them has lines of two kinds, so it is read again when the file grows. There is
+// room for `pages` in all.
+static void open_undone(uint32_t pages, const char *written) {
+    self = (world){.pages = pages};
+    add("0123456789abcde\n01234\n6789abcd\r\n0123456789abc");
+    TEST_CHECK(self.file_bytes == 45);
+    world_open(&self, 16, 64);
+    const uint64_t end = show(44) + 1U;
+    put(end, end, written);
+    undo(0);
+    (void)show(20);
+    TEST_CHECK(copy() == self.file_bytes && world_info(&self).can_redo == 1);
+}
+
+static void a_file_that_waits_to_grow_keeps_redo(void) {
+    open_undone(0, "\nwhat was written, of several pages, and undone\n");
+    add("23 and more\n");
+    self.waits = 1;
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_LARGE_WAITS);
+    TEST_CHECK(self.waits == 0);
+    TEST_CHECK(world_info(&self).can_redo == 1 && world_info(&self).bytes == 45);
+    undo(1);
+    TEST_CHECK(copy() == 45U + 48U);
+    TEST_CHECK(memcmp(&copied[45], "\nwhat was written", 17) == 0);
+    undo(0);
+    (void)show(20);
+    self.waits = 1;
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_LARGE_WAITS);
+    TEST_CHECK(blk_large_file_set(self.large, self.file_bytes, 0) == BLK_OK);
+    TEST_CHECK(copy() == self.file_bytes);
+    TEST_CHECK(memcmp(copied, self.file, self.file_bytes) == 0);
+    world_close(&self);
+}
+
+static void a_file_that_is_too_long_keeps_redo(void) {
+    open_undone(8, "\nwhat was written, of several pages, and undone\n");
+    TEST_CHECK(blk_large_file_set(self.large, 400, 0) == BLK_LIMIT_REACHED);
+    TEST_CHECK(world_info(&self).can_redo == 1 && world_info(&self).bytes == 45);
+    undo(1);
+    TEST_CHECK(copy() == 45U + 48U);
+    world_close(&self);
+}
+
+// Three pages is all that it may have, and the last one has room for three bytes.
+static void the_last_page_gets_what_fits_in_it(void) {
+    self = (world){.pages = 3};
+    add("0123456789\n0123456789\n0123456789\n012345678901");
+    world_open(&self, 16, 64);
+    (void)show(0);
+    grow("ab\n");
+    copy_is("0123456789\n0123456789\n0123456789\n012345678901ab\n");
+    TEST_CHECK(blk_large_file_set(self.large, 49, 0) == BLK_LIMIT_REACHED);
+    copy_is("0123456789\n0123456789\n0123456789\n012345678901ab\n");
+    world_close(&self);
+}
+
 // Destroying it when it is in use
 // --------------------------------------------------------------------
 
@@ -536,6 +595,9 @@ int main(void) {
         TEST_CASE(a_full_step_is_not_joined),
         TEST_CASE(after_saving_a_full_step_another_one_starts),
         TEST_CASE(after_saving_deleting_goes_on),
+        TEST_CASE(a_file_that_waits_to_grow_keeps_redo),
+        TEST_CASE(a_file_that_is_too_long_keeps_redo),
+        TEST_CASE(the_last_page_gets_what_fits_in_it),
         TEST_CASE(what_was_edited_stays_if_it_is_not_destroyed),
         TEST_CASE(a_file_without_breaks_for_a_while_keeps_them),
         TEST_CASE(an_empty_page_gets_its_own_lines_back),

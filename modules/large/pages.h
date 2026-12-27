@@ -97,6 +97,12 @@ void bk_large_pages_number(bk_large_pages *pages);
 /// Takes out the ones from `count` on.
 void bk_large_pages_cut(bk_large_pages *pages, uint32_t count);
 
+/// The same, but they can come back as long as `room` pages at most are added in the middle. There
+/// has to be a place for all of them.
+void bk_large_pages_put_by(bk_large_pages *pages, uint32_t count, uint32_t room);
+/// So many pages come back, after the first `count`.
+void bk_large_pages_put_back(bk_large_pages *pages, uint32_t count, uint32_t more);
+
 /// Takes out for good the ones that are BK_LARGE_GONE, but leaves one page at least.
 void bk_large_pages_sweep(bk_large_pages *pages);
 

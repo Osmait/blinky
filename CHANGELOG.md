@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A
   language server that asks for more than 50 settings at once gets an answer for each one.
 - A row with letters from right to left that a command measured before its colours were known is painted once, and not twice.
+- **Large files**: `blk_large_file_set` that waits, or that finds the file too long, leaves redo as it was, and a file grows
+  until its last page is full also when it has all of its pages.
 - **Large files**: `blk_large_destroy` that answers `BLK_BUSY` does not lose what was edited before `blk_large_edited`. Undo
   gave back other bytes after it, or stopped the program.
 - **Large files**: with many steps of undo, saving after whole pages were deleted, growing, and replacing what is in many

@@ -172,46 +172,42 @@ static uint64_t file_extend(blk_large *large, uint32_t index, uint64_t more) {
     return taken;
 }
 
-// Whether the last page has nothing and nobody needs it. Undo looks for a page by its number, and
-// another piece with the same number is as good for it.
-static bool file_end_is_idle(const blk_large *large, uint32_t undo_end) {
+// From which page on there is nothing, and undo needs none of them. It looks for a page by its
+// number, and another piece with the same number is as good for it.
+static uint32_t file_idle_from(const blk_large *large, uint32_t undo_end) {
     const bk_large_pages *pages = &large->pages;
-    const uint32_t last = pages->count - 1U;
-    const bk_large_page *page = bk_large_pages_at(pages, last);
-    if (page->bytes > 0 || bk_large_page_is(page, BK_LARGE_GONE)) return false;
-    if (bk_large_pages_live_before(pages, last) == pages->count) return false;
-    const uint32_t slot = bk_large_window_find(large, last);
-    if (slot < large->shown_count && large->shown_count == 1) return false;
-    BK_ASSERT(last > 0);
-    const uint32_t number = bk_large_page_number(page);
-    if (number == bk_large_page_number(bk_large_pages_at(pages, last - 1U))) return true;
-    return number >= undo_end;
-}
-
-// The pages with no text at the end are what is left there of something that was deleted, or that
-// was undone. What comes now has to go just after the last bytes of the file, as it may end a line
-// break or a letter that they started.
-static void file_end_go(blk_large *large) {
-    const uint32_t undo_end = bk_large_undo_pages(large);
-    while (file_end_is_idle(large, undo_end)) {
-        const uint32_t last = large->pages.count - 1U;
-        const bk_large_page page = *bk_large_pages_at(&large->pages, last);
-        const uint32_t slot = bk_large_window_find(large, last);
-        if (slot < large->shown_count) {
-            BK_ASSERT(slot + 1U == large->shown_count);
-            BK_ASSERT(large->shown[slot].text_bytes == 0);
-            large->shown_count -= 1U;
-        }
-        bk_large_history_cut(&large->history);
-        if (bk_large_page_is(&page, BK_LARGE_EDITED) && page.where != BK_LARGE_NOWHERE)
-            bk_large_store_free(&large->store, (uint32_t)page.where);
-        bk_large_pages_cut(&large->pages, last);
+    BK_ASSERT(pages->count > 0);
+    const uint32_t live = bk_large_pages_live_before(pages, pages->count);
+    uint32_t first = pages->count;
+    if (live == pages->count) return first;
+    uint32_t number = bk_large_page_number(bk_large_pages_at(pages, first - 1U));
+    while (first > live + 1U) {
+        // The only page of the window stays.
+        if (large->shown_count > 0 && large->shown[0].index == first - 1U) break;
+        if (bk_large_page_is(bk_large_pages_at(pages, first - 1U), BK_LARGE_GONE)) break;
+        const uint32_t before = bk_large_page_number(bk_large_pages_at(pages, first - 2U));
+        if (number != before && number < undo_end) break;
+        number = before;
+        first -= 1U;
     }
+    BK_ASSERT(first > 0);
+    return first;
 }
 
-// The last page that is of the file, before the ones that somebody edited.
-static uint32_t file_end_of(const bk_large_pages *pages) {
-    uint32_t index = pages->count - 1U;
+// The window does not have the pages from one on, which are empty.
+static void file_hide_from(blk_large *large, uint32_t first) {
+    while (large->shown_count > 1 && large->shown[large->shown_count - 1U].index >= first) {
+        BK_ASSERT(large->shown[large->shown_count - 1U].text_bytes == 0);
+        large->shown_count -= 1U;
+    }
+    BK_ASSERT(large->shown_count == 0 || large->shown[large->shown_count - 1U].index < first);
+}
+
+// The last page of the first `count` that is of the file, before the ones that somebody edited.
+static uint32_t file_end_of(const bk_large_pages *pages, uint32_t count) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= pages->count);
+    uint32_t index = count - 1U;
     while (index > 0 && bk_large_page_is(bk_large_pages_at(pages, index), BK_LARGE_EDITED)) {
         index -= 1;
     }
@@ -260,42 +256,103 @@ static blk_result file_end_show(blk_large *large, uint32_t index, bool is_apart)
     return bk_large_page_read(large, index, &raw);
 }
 
-blk_result bk_large_grow(blk_large *large, uint64_t file_bytes) {
-    BK_ASSERT(file_bytes > large->file_bytes);
-    file_end_go(large);
+// Where the last bytes of the file go.
+typedef struct file_growth {
+    uint32_t end;    // The last page that is of the file.
+    uint32_t idle;   // From here on the pages have nothing, and only redo needs them.
+    uint32_t more;   // The pages that are new.
+    uint32_t least;  // The same, if there were no redo.
+    bool is_apart;   // They do not go on with what `end` has.
+    bool is_its_own; // Or they do, but redo takes that page away whole.
+} file_growth;
+
+static uint32_t file_pages_of(uint64_t bytes, uint32_t page_bytes) {
+    BK_ASSERT(page_bytes > 0);
+    const uint64_t whole = bytes / page_bytes;
+    const uint64_t pages = whole + (bytes % page_bytes == 0 ? 0U : 1U);
+    return pages < UINT32_MAX ? (uint32_t)pages : UINT32_MAX;
+}
+
+static file_growth file_growth_of(const blk_large *large, uint64_t bytes) {
+    const bk_large_pages *pages = &large->pages;
+    const uint32_t page_bytes = large->limits.page_bytes;
+    file_growth growth = {.idle = file_idle_from(large, bk_large_undo_pages(large, false))};
+    growth.end = file_end_of(pages, growth.idle);
+    const bk_large_page *end = bk_large_pages_at(pages, growth.end);
+    // The last bytes of the file may be the ones that an edited page had.
+    growth.is_apart = growth.end + 1U < growth.idle ||
+                      bk_large_page_is(end, NOT_OF_FILE | BK_LARGE_PLUS) ||
+                      end->where + end->bytes != large->file_bytes;
+    // What redo takes away whole has nothing of what comes now, except the end of a letter or of a
+    // line break that it started.
+    growth.is_its_own = !growth.is_apart && growth.idle == pages->count &&
+                        bk_large_undo_takes(large, bk_large_page_number(end));
+    const uint32_t room = end->bytes < page_bytes ? page_bytes - end->bytes : 0U;
+    const uint64_t left = bytes > room ? bytes - room : 0U;
+    growth.more = file_pages_of(bytes, page_bytes);
+    growth.least = growth.is_apart ? growth.more : file_pages_of(left, page_bytes);
+    if (!growth.is_its_own) growth.more = growth.least;
+    return growth;
+}
+
+// The pages with no text at the end are what is left there of something that was deleted, or that
+// was undone. What comes now has to go just after the last bytes of the file, as it may end a line
+// break or a letter that they started. The ones that nobody needs go away here.
+static void file_idle_go(blk_large *large) {
+    const uint32_t first = file_idle_from(large, bk_large_undo_pages(large, true));
+    if (first == large->pages.count) return;
+    file_hide_from(large, first);
+    bk_large_pages_cut(&large->pages, first);
+}
+
+// Nothing is known to be possible until the end, as a page may have to be read.
+static blk_result file_grow(blk_large *large, uint64_t file_bytes, const file_growth *growth) {
     bk_large_pages *pages = &large->pages;
     const uint64_t file_before = large->file_bytes;
-    const uint32_t count_before = pages->count;
-    const uint32_t end = file_end_of(pages);
-    const bk_large_page page_before = *bk_large_pages_at(pages, end);
-    // The last bytes of the file may be the ones that an edited page had.
-    const bool is_apart = end + 1U < count_before ||
-                          bk_large_page_is(&page_before, NOT_OF_FILE | BK_LARGE_PLUS) ||
-                          page_before.where + page_before.bytes != file_before;
+    const uint32_t shown_before = large->shown_count;
+    const uint32_t idle = pages->count - growth->idle;
+    const bk_large_page end_before = *bk_large_pages_at(pages, growth->end);
+    BK_ASSERT(growth->more <= pages->count_max - pages->count);
+    bk_large_pages_put_by(pages, growth->idle, growth->more);
+    file_hide_from(large, growth->idle);
     uint64_t left = file_bytes - file_before;
-    if ((left / large->limits.page_bytes) + 1U > pages->count_max - pages->count) {
-        return BLK_LIMIT_REACHED;
-    }
-    if (is_apart) {
-        file_end_forget(large, end);
+    if (growth->is_apart) {
+        file_end_forget(large, growth->end);
     } else {
-        // What redo takes away whole has nothing of what comes now, except the end of a letter or
-        // of a line break that it started.
-        const bool is_taken = bk_large_undo_takes(large, bk_large_page_number(&page_before));
-        left -= file_extend(large, end, is_taken ? 0U : left);
+        left -= file_extend(large, growth->end, growth->is_its_own ? 0U : left);
     }
     large->file_bytes = file_bytes;
-    blk_result result = file_add(large, left, is_apart) ? BLK_OK : BLK_LIMIT_REACHED;
-    if (result == BLK_OK) result = file_end_show(large, end, is_apart);
+    blk_result result = file_add(large, left, growth->is_apart) ? BLK_OK : BLK_LIMIT_REACHED;
+    if (result == BLK_OK) result = file_end_show(large, growth->end, growth->is_apart);
     if (result != BLK_OK) {
-        bk_large_pages_cut(pages, count_before);
-        bk_large_pages_set(pages, end, &page_before);
+        bk_large_pages_cut(pages, growth->idle);
+        bk_large_pages_set(pages, growth->end, &end_before);
+        bk_large_pages_put_back(pages, growth->idle, idle);
+        large->shown_count = shown_before;
         large->file_bytes = file_before;
         return result;
     }
+    if (idle > 0) bk_large_history_cut(&large->history);
     large->file_age += 1U;
     large->edits += 1U;
     return BLK_OK;
+}
+
+blk_result bk_large_grow(blk_large *large, uint64_t file_bytes) {
+    BK_ASSERT(file_bytes > large->file_bytes);
+    const bk_large_pages *pages = &large->pages;
+    const uint64_t bytes = file_bytes - large->file_bytes;
+    file_idle_go(large);
+    file_growth growth = file_growth_of(large, bytes);
+    if (growth.least > pages->count_max - growth.idle) return BLK_LIMIT_REACHED;
+    if (growth.more > pages->count_max - pages->count) {
+        // There is room for them if redo goes away.
+        bk_large_history_cut(&large->history);
+        file_idle_go(large);
+        growth = file_growth_of(large, bytes);
+    }
+    BK_ASSERT(growth.more <= pages->count_max - pages->count);
+    return file_grow(large, file_bytes, &growth);
 }
 
 // Another file
@@ -405,7 +462,7 @@ blk_result bk_large_replace(blk_large *large, uint64_t file_bytes) {
     const uint32_t page_bytes = large->limits.page_bytes;
     const uint64_t more = file_bytes > large->file_bytes ? file_bytes - large->file_bytes : 0U;
     const uint32_t room = large->pages.count_max - large->pages.count;
-    if (more > 0 && (more / page_bytes) + 1U > room) return BLK_LIMIT_REACHED;
+    if (file_pages_of(more, page_bytes) > room) return BLK_LIMIT_REACHED;
     const blk_result result = bk_large_window_empty(large);
     if (result != BLK_OK) return result;
     bk_large_undo_clear(large);
