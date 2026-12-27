@@ -1713,6 +1713,59 @@ test "some lines are not written over the whole file" {
     try expect_file(own.folder.dir, "one.txt", "ne\ntwo\nthree\n");
 }
 
+test "with ! the file is read again, or what another program wrote is written over" {
+    var own: Project = undefined;
+    try open_with_vim(&own, &.{ .{ "one.txt", "one\n" }, .{ "two.txt", "two\n" } });
+    defer own.close();
+    const stage = &own.stage;
+    try own.show("two.txt");
+    try own.show("one.txt");
+    // Without it nothing is lost.
+    try type_keys(stage, "x:e");
+    try stage.press("enter");
+    try expect_text(stage.model, "ne\n");
+    try type_keys(stage, ":e!");
+    try stage.press("enter");
+    try expect_text(stage.model, "one\n");
+    try std.testing.expect(!stage.files.current().is_changed());
+    try type_keys(stage, "u");
+    try expect_text(stage.model, "ne\n");
+    try stage.press("ctrl+r");
+    try expect_text(stage.model, "one\n");
+    // One that is not UTF-8 is written once it is asked, and with a `!` at once.
+    try own.write("one.txt", "\xff");
+    try type_keys(stage, ":e");
+    try stage.press("enter");
+    try expect_text(stage.model, "\u{FFFD}");
+    try type_keys(stage, "Ab");
+    try stage.press("escape");
+    try type_keys(stage, ":w!");
+    try stage.press("enter");
+    try expect_file(own.folder.dir, "one.txt", "\u{FFFD}b");
+    try own.write("one.txt", "one\n");
+    try type_keys(stage, ":e");
+    try stage.press("enter");
+    try expect_text(stage.model, "one\n");
+    // The last one closes the file, once it is saved.
+    for ([_][]const u8{ ":w", ":up", ":wa", ":wq" }, [_][]const u8{ "a", "ab", "abc", "abcd" }) |line, other| {
+        try type_keys(stage, "Aa");
+        try stage.press("escape");
+        // Each one of another size, as the clock of the disk may not have moved.
+        try own.write("one.txt", other);
+        try type_keys(stage, line);
+        try stage.press("enter");
+        try expect_file(own.folder.dir, "one.txt", other);
+        try std.testing.expect(stage.files.current().is_changed());
+        // As if nobody had asked yet: the `!` is enough.
+        stage.files.current().asked = null;
+        try type_keys(stage, line);
+        try type_keys(stage, "!");
+        try stage.press("enter");
+    }
+    try expect_file(own.folder.dir, "one.txt", "oneaaaa\n");
+    try std.testing.expectEqualStrings("two.txt", std.fs.path.basename(stage.files.current().name));
+}
+
 test "a macro that closes the last file again and again closes the window once" {
     var own: Project = undefined;
     try open_with_vim(&own, &.{.{ "one.txt", "one\n" }});

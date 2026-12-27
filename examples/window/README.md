@@ -57,7 +57,8 @@ line below says the mode, the keys that wait and the macro that is being recorde
 - What the window does has the keys of Neovim: `gd`, `K`, `grr`, `grn`, `gra`, `gO`, `]d` and `[d`. `gt` and `gT` are the
   other files, and `za`, `zo`, `zc`, `zR`, `zM`, `zj` and `zk` are the folds. `gc` comments, and `ys`, `cs` and `ds` are the
   ones of vim-surround.
-- `:w`, `:wa`, `:q`, `:qa`, `:wq`, `:x`, `:e FILE`, `:bn`, `:bp` and `:bd`. With `!`, `:q!` closes without the changes.
+- `:w`, `:wa`, `:q`, `:qa`, `:wq`, `:x`, `:e FILE`, `:bn`, `:bp` and `:bd`. `:q!` closes without the
+  changes, `:e!` takes them away and reads the file again, and `:w!`, `:wq!` and `:x!` write over what another program wrote.
 - `ctrl` and a letter is of Vim while the text has the focus, but for `ctrl+s`, `ctrl+p` and `ctrl+k`, which are
   still of the window. `ctrl+w` never closes a file, and there are no splits.
 - In Insert mode the proposals have their keys first: `tab`, `enter`, the arrows and `ctrl+n`.

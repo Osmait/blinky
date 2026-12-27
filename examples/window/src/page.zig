@@ -338,6 +338,11 @@ pub const Page = struct {
             return false;
         }
         const is_changed = files.current().is_changed();
+        if (is_forced) switch (known) {
+            .write, .update, .wq, .xit, .exit => files.allow_over(files.current()),
+            .wall, .wqall, .xall => for (files.list.items) |one| files.allow_over(one),
+            else => {},
+        };
         switch (known) {
             .write => return page.save(),
             .update => return !is_changed or page.save(),
@@ -352,7 +357,7 @@ pub const Page = struct {
                 page.show_file(context);
             },
             .edit, .buffer => {
-                if (rest.len == 0) return true;
+                if (rest.len == 0) return known == .buffer or page.read_again(context, is_forced);
                 files.leave_mark();
                 files.open(rest) catch |failure| {
                     page.say("Cannot open it: {t}", .{failure});
@@ -361,6 +366,25 @@ pub const Page = struct {
                 page.show_file(context);
             },
         }
+        return true;
+    }
+
+    /// `:e`: the file as the disk has it. Its changes go away only with a `!`, and undo gives them back.
+    fn read_again(page: *Page, context: *Context, is_forced: bool) bool {
+        const files = page.data.files;
+        const one = files.current();
+        if (one.is_changed() and !is_forced) {
+            page.say("{s} has changes. With ! it goes back to the file", .{one.name});
+            return false;
+        }
+        files.read_again() catch |failure| {
+            // One that is new has nothing to go back to.
+            if (failure == error.FileNotFound and !one.is_changed()) return true;
+            page.say("Cannot read it again: {t}", .{failure});
+            return false;
+        };
+        page.found(context);
+        context.notify();
         return true;
     }
 

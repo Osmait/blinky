@@ -291,6 +291,12 @@ pub const Files = struct {
         one.model.help.saved();
     }
 
+    /// Somebody already said that what the file has now is written over, so `save` asks nothing.
+    pub fn allow_over(files: *const Files, one: *File) void {
+        one.asked = .{ .stamp = files.stamp_of(one.path) };
+        one.replaced_asked = one.model.document_info().content;
+    }
+
     /// How many were written. The first one that cannot be is left as the current one.
     pub fn save_all(files: *Files) !u32 {
         const seen = files.at;
@@ -468,15 +474,24 @@ pub const Files = struct {
         const stamp = files.stamp_of(one.path) orelse return .nothing;
         if (std.meta.eql(@as(?Stamp, stamp), one.stamp)) return .nothing;
         if (one.is_changed()) return files.tell(one, stamp);
-        const bytes = file.read(files.io, files.gpa, one.path) catch return .nothing;
+        files.read_again() catch |failure| return if (failure == error.Refused) files.tell(one, stamp) else .nothing;
+        return .read;
+    }
+
+    /// The current file as the disk has it, and not the changes, as one step of undo. `error.Refused` if
+    /// the document does not take it. After an error nothing is another.
+    pub fn read_again(files: *Files) !void {
+        const one = files.current();
+        const stamp = files.stamp_of(one.path);
+        const bytes = try file.read(files.io, files.gpa, one.path);
         defer files.gpa.free(bytes);
         const has_mark = std.mem.startsWith(u8, bytes, "\u{FEFF}");
         const text = if (has_mark) bytes["\u{FEFF}".len..] else bytes;
         const is_good = std.unicode.utf8ValidateSlice(text);
         // As when a file is opened: what is not UTF-8 has a sign in its place.
-        const signs = if (is_good) "" else std.fmt.allocPrint(files.gpa, "{f}", .{std.unicode.fmtUtf8(text)}) catch return .nothing;
+        const signs = if (is_good) "" else try std.fmt.allocPrint(files.gpa, "{f}", .{std.unicode.fmtUtf8(text)});
         defer files.gpa.free(signs);
-        if (!one.model.replace_file(if (is_good) text else signs)) return files.tell(one, stamp);
+        if (!one.model.replace_file(if (is_good) text else signs)) return error.Refused;
         one.has_mark = has_mark;
         one.is_replaced = !is_good;
         one.replaced_asked = null;
@@ -484,7 +499,6 @@ pub const Files = struct {
         one.saved_content = one.model.document_info().content;
         // The document only knows how the lines of its first text ended.
         one.mixed_content = if (has_mixed_ends(text)) one.saved_content else null;
-        return .read;
     }
 
     /// Each version of somebody else is told once.
