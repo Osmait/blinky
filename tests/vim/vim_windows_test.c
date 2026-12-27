@@ -23,6 +23,41 @@ static void write_text(vim_world *world, const char *text) {
     TEST_CHECK(blk_vim_text(world->vim, world->window, vim_piece(text), world->time) == BLK_OK);
 }
 
+/// A text of the app that comes while a key waits for another one goes before both, also in what a
+/// count and `.` write again.
+static void a_text_comes_in_the_middle_of_two_keys(void) {
+    static const struct {
+        const char *before;
+        const char *text;
+        const char *after;
+        const char *wanted;
+    } rows[] = {{"i<C-v>", "3", "<Esc><Esc>", "3\x1b"},
+        {"2i<C-v>", "3", "<Esc><Esc>",
+            "3\x1b"
+            "3\x1b"},
+        {"2i<C-v>", "3", "a<Esc>", "3a3a"}, {"i<C-v>", "3", "<Esc><Esc>.", "33\x1b\x1b"},
+        {"2i<C-v>", "x", "a<Esc>", "xaxa"}, {"i<C-v>", "x", "a<Esc>.", "xxaa"},
+        {"2i<C-v>1", "x", "2<Esc><Esc>", "x\x0cx\x0c"}, {"2i<C-v>u", "e", "41 <Esc>", "eA eA "},
+        {"2i<C-r>", "x", "a<Esc>", "xx"}, {"2i<C-v>", "", "65 <Esc>", "A A "}};
+    uint32_t wrong = 0;
+    for (size_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        vim_world world;
+        open_text(&world, "");
+        TEST_CHECK(vim_world_keys(&world, rows[index].before) == BLK_OK);
+        write_text(&world, rows[index].text);
+        (void)vim_world_keys(&world, rows[index].after);
+        char text[32];
+        const uint32_t size = vim_world_text(&world, text, sizeof(text));
+        if (size != strlen(rows[index].wanted) || memcmp(text, rows[index].wanted, size) != 0) {
+            (void)fprintf(
+                stderr, "%s, %s: %.*s\n", rows[index].before, rows[index].after, (int)size, text);
+            wrong += 1;
+        }
+        vim_world_close(&world);
+    }
+    TEST_CHECK(wrong == 0);
+}
+
 /// The next request. Ends the test if there is none.
 static blk_vim_event next_request(vim_world *world) {
     blk_vim_event event = {.size = sizeof(event)};
@@ -1164,7 +1199,8 @@ static void a_moment_of_any_clock(void) {
 }
 
 int main(void) {
-    static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
+    static const test_case cases[] = {TEST_CASE(a_text_comes_in_the_middle_of_two_keys),
+        TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
         TEST_CASE(a_clipboard_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_question_ends_with_the_text_it_asks_about),

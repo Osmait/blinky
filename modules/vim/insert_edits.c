@@ -727,7 +727,9 @@ bool bk_vim_insert_act(bk_vim_window *window, uint32_t typed, bool *is_known) {
     if (bk_vim_insert_is_idle(window, typed)) return true; // It is not recorded either.
     if (insert_edits_is_do(key)) {
         const bool had_changed = window->insert.has_changed;
-        bk_vim_insert_record(window, key == BK_VIM_CTRL('v') ? key : typed);
+        // CTRL-V is recorded with its letter: a text of the app may come before that one.
+        if (key != BK_VIM_CTRL('v')) bk_vim_insert_record(window, typed);
+        window->insert.has_changed = true;
         if (key == BK_VIM_KEY_INSERT) window->insert.has_changed = had_changed;
         return insert_edits_do(window, key);
     }

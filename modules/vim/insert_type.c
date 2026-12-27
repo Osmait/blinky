@@ -297,6 +297,7 @@ bool bk_vim_insert_literal(bk_vim_window *window, uint32_t typed) {
     bk_vim_literal made = {0};
     BK_ASSERT(window->insert.is_literal);
     if (!bk_vim_literal_key(&window->insert, typed, &made)) return true;
+    bk_vim_insert_record(window, BK_VIM_CTRL('v'));
     if (made.code != BK_VIM_NOWHERE) {
         if (!insert_type_code(window, made.code)) return false;
         return made.rest == BK_VIM_NOWHERE || bk_vim_stuff(window->vim, &made.rest, 1, false);

@@ -51,6 +51,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   it opens. An app says the name of the file of each window with `blk_vim_window_name`, which is new. `mB` was the mark `b`
   before.
 - **Vim**: `:marks` and `:changes` show the text of a line without its indentation, as Vim.
+- **Vim**: a text that the app writes between CTRL-V and its letter stopped the program with a count, if it had
+  assertions, and `.` wrote other letters. It goes before both now.
 - **Vim**: `gf` asks the app for `edit` with the name under the cursor or the one of the area, CTRL-W f for `split` and
   CTRL-W gf for `tabedit`. `gF` and the others with an `F` give the line after the name too, in `count`. An app that knows
   `:edit` has `gf` already.
