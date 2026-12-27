@@ -112,9 +112,9 @@ bool bk_vim_name_under(
     return !window->vim->scratch.is_full;
 }
 
-/// What an area has of a row, without its line break.
+/// What an area has of a row, without its line break. `after` gets the column where it ends.
 static bk_vim_text names_area_row(
-    const bk_vim_window *window, const bk_vim_region *region, uint32_t row) {
+    const bk_vim_window *window, const bk_vim_region *region, uint32_t row, uint32_t *after) {
     const bk_vim_text line = bk_vim_line(window, row);
     const uint32_t start = bk_vim_line_start(window, row);
     uint32_t from = 0;
@@ -135,6 +135,7 @@ static bk_vim_text names_area_row(
         to = block.start + block.bytes;
     }
     if (to > line.size) to = line.size;
+    *after = to;
     return bk_vim_text_part(line, from < to ? from : to, to);
 }
 
@@ -171,7 +172,7 @@ static bool names_read(bk_vim_window *window, bool has_line, bk_vim_text *name, 
     if (is_area) {
         const bk_vim_region region = bk_vim_visual_region(window);
         if (region.start.row != region.end.row) return false;
-        *name = names_area_row(window, &region, region.start.row);
+        *name = names_area_row(window, &region, region.start.row, &after);
         if (window->vim->scratch.is_full) return false;
         if (name->size == 0) return names_none(window);
         at.row = region.start.row;
@@ -181,14 +182,6 @@ static bool names_read(bk_vim_window *window, bool has_line, bk_vim_text *name, 
     if (!has_line) return true;
     const bk_vim_text whole = bk_vim_line(window, at.row);
     if (window->vim->scratch.is_full) return false;
-    if (is_area) {
-        const bk_vim_region region = bk_vim_visual_region(window);
-        uint32_t start = 0;
-        uint32_t end = 0;
-        bk_vim_region_bytes(window, &region, &start, &end);
-        after = end - bk_vim_line_start(window, at.row);
-        if (after > whole.size) after = whole.size;
-    }
     *line = names_line(whole, after, is_area);
     return true;
 }
@@ -224,7 +217,8 @@ bool bk_vim_name_open_outside(bk_vim_window *window) {
         const bk_vim_region region = bk_vim_visual_region(window);
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
         for (uint32_t row = region.start.row; row <= region.end.row; row += 1) {
-            bk_vim_build_add(&build, bk_vim_text_trim(names_area_row(window, &region, row)));
+            bk_vim_build_add(
+                &build, bk_vim_text_trim(names_area_row(window, &region, row, &after)));
             if (window->vim->scratch.is_full) return false;
         }
         name = bk_vim_build_text(&build);

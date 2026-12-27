@@ -4,6 +4,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: `gF` over a block or over lines stopped the program.
 - **Vim**: with a `'textwidth'`, `gw` breaks and joins lines by itself, with their indentation and the mark of their comment, as
   in Neovim 0.13, and the cursor stays on its letter. It asked the app for `format`, as `gq` does and as `gw` goes on doing
   without a width. `gww` is `gw` up to the next word, as there: a line is `gwgw`.
