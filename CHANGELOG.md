@@ -11,6 +11,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   before.
 - **Vim**: CTRL-G `j` and `k` while inserting, which go to the next line in the column where the insert started, and
   `<C-Home>` and `<C-End>`, which go to the ends of the text.
+- **Vim**: `` `< `` and `` `> `` keep their column when something changes before them in their line, as the other marks do. They
+  went with the text.
+- **Vim**: `.` after a `p` of an empty register is that `p`. It did the command before it again, so `dd"qp.` deleted two lines.
+- **Vim**: `go` takes an area up to a line break, and not to the letter before it.
 - **Vim**: `gF` over a block or over lines stopped the program.
 - **Vim**: `.` after a command over an area types the keys of the selection again, as Neovim 0.13 does: after `viwd` it deletes
   the word under the cursor, and not as many letters as before. If the selection fails there, nothing changes. A count is

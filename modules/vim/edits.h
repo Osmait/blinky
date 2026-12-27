@@ -98,11 +98,9 @@ static inline bool bk_vim_special_is_of_change(uint32_t special) {
            special == BK_VIM_MARK_CHANGE;
 }
 
-/// Whether it keeps its column when its line changes. The ones of the last area go with the text:
-/// `area-in-line` in `docs/DIVERGENCES.md`.
+/// Whether it keeps its column when its line changes.
 static inline bool bk_vim_special_keeps_column(uint32_t special) {
-    return !bk_vim_special_is_of_change(special) && special != BK_VIM_MARK_VISUAL_START &&
-           special != BK_VIM_MARK_VISUAL_END;
+    return !bk_vim_special_is_of_change(special);
 }
 
 /// BK_VIM_NOWHERE if it is not set.

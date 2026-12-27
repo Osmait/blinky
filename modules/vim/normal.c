@@ -402,6 +402,8 @@ static normal_done normal_change(bk_vim_window *window, uint32_t key) {
     case 'p':
     case 'P':
         is_done = bk_vim_put(window, &how);
+        // `.` is this one also if the register is empty.
+        if (!is_done && !window->vim->scratch.is_full) bk_vim_command_changed(window, NULL);
         break;
     case 'J':
         is_done = bk_vim_join(window, row, count < 2 ? 2 : count, true);

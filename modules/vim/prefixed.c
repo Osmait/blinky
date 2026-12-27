@@ -142,7 +142,9 @@ static bool prefixed_put(bk_vim_window *window, uint32_t key, bk_vim_put_how how
     if (bk_vim_is_visual(window->mode)) return bk_vim_visual_put(window, &how, false);
     own.reg = window->pending.reg;
     own.count = bk_vim_count(window);
-    return bk_vim_changed(window, bk_vim_put(window, &own));
+    const bool is_done = bk_vim_put(window, &own);
+    if (!is_done && !window->vim->scratch.is_full) bk_vim_command_changed(window, NULL);
+    return bk_vim_changed(window, is_done);
 }
 
 /// `g;` and `g,`. They are no motions, and no jumps either.

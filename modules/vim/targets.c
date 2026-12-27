@@ -382,7 +382,8 @@ static bool targets_whole(bk_vim_window *window, const bk_vim_move *move, bk_vim
         const uint32_t size = bk_vim_size(window);
         const uint32_t byte = move->count == 0 ? 0U : move->count - 1U;
         const bk_vim_place place = bk_vim_place_of(window, byte < size ? byte : size);
-        target->place = bk_vim_on_letter(window, place);
+        // An area may end in the line break.
+        target->place = bk_vim_is_visual(window->mode) ? place : bk_vim_on_letter(window, place);
         return true;
     }
     uint32_t row = move->motion == BK_VIM_MOTION_TOP ? 0U : last;

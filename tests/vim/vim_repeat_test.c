@@ -66,6 +66,19 @@ static void an_area_is_typed_again(void) {
     CHECK_ROWS(rows);
 }
 
+/// `.` is that put, and not the command before it: `dd"qp.` took another line away.
+static void a_put_of_nothing_is_the_last_command(void) {
+    static const repeat_row rows[] = {
+        {"one\ntwo\nsix", "dd\"qp.", "two\nsix", 0},
+        {"one\ntwo\nsix", "dd3\"qPj.", "two\nsix", 4},
+        {"one\ntwo\nsix", "dd\"qgpj.", "two\nsix", 4},
+        {"one\ntwo\nsix", "dd\"q]pj.", "two\nsix", 4},
+        {"one\ntwo\nsix", "x\"1p.", "ne\ntwo\nsix", 0},
+        {"one\ntwo\nsix", "ddu\"qp:s/o/O/<CR>.", "One\ntwo\nsix", 0},
+    };
+    CHECK_ROWS(rows);
+}
+
 /// `D`, `S`, `R`, `C` and `X`.
 static void the_command_of_lines_is_the_plain_one(void) {
     static const repeat_row rows[] = {
@@ -267,6 +280,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(an_area_is_typed_again),
         TEST_CASE(the_command_of_lines_is_the_plain_one),
+        TEST_CASE(a_put_of_nothing_is_the_last_command),
         TEST_CASE(a_motion_that_fails_ends_it),
         TEST_CASE(a_count_is_of_the_first_command),
         TEST_CASE(what_no_key_makes_again_has_the_same_size),

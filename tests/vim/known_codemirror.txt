@@ -4,7 +4,6 @@ unmap-builtin: :unmap a<CR>a
 map-ex-lhs: :map :del :w<CR>:del<CR>
 map-colon-rhs: :map a :w<CR>a
 map-colon-rhs-visual: bvb
-area-in-line: 3l<C-v>2j2<Left>AA<Esc>gvxgv
 format-asks: <C-v>jj=
 block-insert-live: <C-v>2jllIhello
 end-of-text: :v/e/s/o/e<CR>:v/[vw]<CR>

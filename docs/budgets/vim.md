@@ -104,7 +104,7 @@ In a document, a buffer takes one anchor for each mark that is set, up to 66, an
 - **A mark keeps its column.** In Vim it is a line and a column, so what comes or goes before it in its line does not move it.
   Before an edit, the marks of the lines that it changes note their column, and after it they go back there: `edits.c`. A line
   that got shorter keeps how far after its end the column was. If the line is joined with the one before, the mark goes with
-  its letter. An edit of the app moves all of them with the text, and so do the ones of the last area: `area-in-line`.
+  its letter. An edit of the app moves all of them with the text.
 - **`:g` with many lines.** `:g/x/d`, `:g/x/t.` and `:g/x/s` do up to 1,024 of their lines with one edit of the document, if
   what they do in a line does not depend on the lines before it: `bk_vim_ex_goes_at_once` says when. The rest goes line by
   line. A test compares both ways, and only who listens to the document can tell one from the other.
