@@ -54,16 +54,21 @@ static wrote write(const char *match, const bk_match *groups, uint32_t groups_co
     return made;
 }
 
-static void check(const char *match, const char *source, const char *text) {
+// It writes `text` with any room from just what it needs, and with any less it says so (#629).
+static void check_as(const char *match, const char *source, uint32_t flags, const char *text) {
     const bk_match all = {.start = {0}, .end = {(uint32_t)strlen(match)}};
-    const wrote made = write(match, &all, 1, source, IS_PATTERN, 200);
-    if (strcmp(made.text, text) != 0) (void)printf("%s\n", made.text);
-    TEST_CHECK(made.size == strlen(text));
-    TEST_CHECK(strcmp(made.text, text) == 0);
-    // It is the same with just the room that it needs, and it says so with less. Three times the
-    // letters are reserved to change the case of all of them.
-    const wrote less = write(match, &all, 1, source, IS_PATTERN, made.size / 2U);
-    TEST_CHECK(made.size == 0 || less.size == BK_REPLACE_FULL);
+    const uint32_t size = (uint32_t)strlen(text);
+    for (uint32_t room = 0; room < 4U * size + 8U; room += 1) {
+        const wrote made = write(match, &all, 1, source, flags, room);
+        const bool is_good = room < size ? made.size == BK_REPLACE_FULL
+                                         : made.size == size && strcmp(made.text, text) == 0;
+        if (!is_good) (void)printf("%s of %s with %u: %s\n", source, match, room, made.text);
+        TEST_CHECK(is_good);
+    }
+}
+
+static void check(const char *match, const char *source, const char *text) {
+    check_as(match, source, IS_PATTERN, text);
 }
 
 static void what_a_backslash_means(void) {
@@ -112,6 +117,10 @@ static void the_case_of_a_group_changes(void) {
     // One letter becomes two, and one that is two units counts twice.
     check("ßa", "\\U$0", "SSA");
     check("😀ab", "\\u\\u\\u$0", "😀Ab");
+    // One letter becomes three, or one that takes more or less bytes.
+    check("ΐ", "\\U$0", "\xCE\x99\xCC\x88\xCC\x81");
+    check("ɐ", "\\U$0", "Ɐ");
+    check("ẞ", "\\L$0", "ß");
 }
 
 static void the_case_of_the_match_is_kept(void) {
@@ -135,12 +144,13 @@ static void the_case_of_the_match_is_kept(void) {
         // With a group the case is not kept.
         {"ABC", "x$0", "xABC"}};
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
-        const bk_match all = {.start = {0}, .end = {(uint32_t)strlen(cases[index][0])}};
-        const wrote made = write(
-            cases[index][0], &all, 1, cases[index][1], IS_PATTERN | IS_KEEPING_CASE, 200);
-        if (strcmp(made.text, cases[index][2]) != 0) (void)printf("%u %s\n", index, made.text);
-        TEST_CHECK(strcmp(made.text, cases[index][2]) == 0);
+        check_as(cases[index][0], cases[index][1], IS_PATTERN | IS_KEEPING_CASE, cases[index][2]);
     }
+    // One letter in, one letter out.
+    check_as("A", "b", IS_PATTERN | IS_KEEPING_CASE, "B");
+    check_as("ABC", "aßb", IS_PATTERN | IS_KEEPING_CASE, "ASSB");
+    check_as("Abc", "ßb", IS_PATTERN | IS_KEEPING_CASE, "SSb");
+    check_as("ABC-abc", "ΐ-ΑΣ", IS_PATTERN | IS_KEEPING_CASE, "\xCE\x99\xCC\x88\xCC\x81-ας");
 }
 
 static void write_more_than_it_was_made_for(void) {

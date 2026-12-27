@@ -97,6 +97,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   that is too large.
 - Replacing with a text that starts with `\n` and ends with `\r` writes every line break of it. Between two matches that touch,
   two of them became one, or not, as `written_bytes_max` said, and in a document with `\r\n` the last one could be lost.
+- A replacement that changes the case of what it writes fits in `written_bytes_max` when its text does. It asked for up to four
+  bytes for each letter, so with little room it answered `BLK_LIMIT_REACHED`.
 - Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.
 - **Next edits**: once the person went to its label, an edit is as any other one: what is far from the screen has its small window,
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does

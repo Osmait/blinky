@@ -146,6 +146,30 @@ static void out_add(replace_out *self, const uint8_t *text, uint32_t size) {
     self->out.size += size;
 }
 
+// So many letters, if there is room for the bytes that they have.
+static void out_add_letters(replace_out *self, const uint32_t *letters, uint32_t count) {
+    bk_case_out counted = {.to = NULL};
+    BK_ASSERT(count <= BK_LETTER_CASE_MAX);
+    bk_case_put_all(&counted, letters, count);
+    BK_ASSERT(counted.size <= count * BK_UTF8_LETTER_BYTES_MAX);
+    if (out_has_room(self, counted.size)) bk_case_put_all(&self->out, letters, count);
+}
+
+// All the letters of a text in another case.
+static void out_add_cased(replace_out *self, bk_name text, bool is_up) {
+    bk_case_out counted = {.to = NULL, .size = text.size * BK_LETTER_CASE_MAX};
+    BK_ASSERT(text.size <= UINT32_MAX / BK_LETTER_CASE_MAX);
+    // No letter becomes larger than that. They are only counted if there may be no room (#629).
+    if (counted.size > self->bytes_max - self->out.size) {
+        counted.size = 0;
+        if (is_up) bk_case_upper(&counted, text, 0, text.size);
+        if (!is_up) bk_case_lower(&counted, text, 0, text.size, NULL, 0);
+    }
+    if (!out_has_room(self, counted.size)) return;
+    if (is_up) bk_case_upper(&self->out, text, 0, text.size);
+    if (!is_up) bk_case_lower(&self->out, text, 0, text.size, NULL, 0);
+}
+
 // A letter in another case, on its own. The ones that are two units of UTF-16 stay, because Monaco
 // changes each unit.
 static void out_add_changed(replace_out *self, uint32_t point, bool is_up) {
@@ -156,8 +180,7 @@ static void out_add_changed(replace_out *self, uint32_t point, bool is_up) {
         count = is_up ? bk_letter_upper(point, letters) : bk_letter_lower(point, letters);
     }
     BK_ASSERT(count <= BK_LETTER_CASE_MAX);
-    if (!out_has_room(self, (uint64_t)count * BK_UTF8_LETTER_BYTES_MAX)) return;
-    bk_case_put_all(&self->out, letters, count);
+    out_add_letters(self, letters, count);
 }
 
 // The letters of a part of the text, one after the other.
@@ -218,10 +241,7 @@ static void write_as_match(replace_out *to, const bk_reader *reader, bk_match ma
         is_lower = is_lower && !letter_changes(point, false);
     }
     if (has_first && (is_upper || is_lower)) {
-        // No letter becomes larger than this.
-        if (!out_has_room(to, (uint64_t)text.size * BK_LETTER_CASE_MAX)) return;
-        if (is_upper) bk_case_upper(&to->out, text, 0, text.size);
-        if (!is_upper) bk_case_lower(&to->out, text, 0, text.size, NULL, 0);
+        out_add_cased(to, text, is_upper);
         return;
     }
     const bool is_plain = !has_first || first > REPLACE_BMP_LAST;
@@ -347,7 +367,7 @@ static void write_changed(replace_out *to, replace_changes *changes, uint32_t po
         if (letter == 'u' || letter == 'l') changes->at += 1;
     }
     if (change == 0) {
-        if (out_has_room(to, BK_UTF8_LETTER_BYTES_MAX)) bk_case_put(&to->out, point);
+        out_add_letters(to, &point, 1);
         return;
     }
     out_add_changed(to, point, change == 'u' || change == 'U');
