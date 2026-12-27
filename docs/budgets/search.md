@@ -4,7 +4,7 @@ What somebody writes in the search box, without regular expressions. Those come 
 
 ## Memory
 
-A search is a struct of the app, under 200 bytes. The pattern and the separators stay in the memory of the app while it
+A search is a struct of the app, under 256 bytes. The pattern and the separators stay in the memory of the app while it
 lasts. Nothing is copied or reserved.
 
 ## Time
@@ -13,7 +13,14 @@ Only places with the first and the last byte of the pattern at the right distanc
 them at once, so the goal is to go over 100 MiB in less than 50 ms, with no match, on one core.
 
 A whole file is too much for one frame, so each call has a limit of work in bytes. If it ends before finding anything, it
-says so, and the next call goes on. A pattern that almost matches everywhere only needs more calls.
+says so, and the next call goes on.
+
+**A text that is nearly in every place**, as `aaaza` in a file full of `a`, would take one length by the other: 64 KiB in half
+a MiB needed 1,474 calls (#672). So the search counts what it compares at places that are no match, over the first 32
+bytes of each one. When that is more than eight times what it goes over, and 8 KiB more, it goes letter by letter for the next
+64 KiB, or for four times the pattern, with the Two-Way algorithm of Crochemore and Perrin (`search_repeat.h`). It reads
+each letter a few times however long the pattern is, and only needs some numbers, so it reserves nothing. After that it
+goes back to the vectors, as the rest of the text may be another one.
 
 **For whole words**, the letters next to a match are often in the piece that was just read, so the tree is only asked at the
 ends of a piece. Looking at them counts as 1,024 bytes of work, which is what it takes.
@@ -42,4 +49,5 @@ fewer than the length of the pattern. They are compared one by one across the pi
 
 ## How it is checked
 
-A simple version goes over one array, place by place, with random texts, pieces, patterns, ranges and limits of work.
+A simple version goes over one array, place by place, with random texts, pieces, patterns, ranges and limits of work, and
+each case goes also letter by letter from the start.

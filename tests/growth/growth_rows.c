@@ -119,6 +119,26 @@ static void run_search_long(growth_world *world, const growth_row *row) {
     while (blk_finding_step(world->finding, 200) != 1) growth_frame(world);
 }
 
+/// A text of one letter, and an eighth of it with another letter just before the end: each place
+/// has nearly all of it (#672).
+static void run_search_nearly(growth_world *world, const growth_row *row) {
+    static uint8_t text[COPIED_MAX];
+    uint64_t size = 0;
+    TEST_CHECK(world->size <= COPIED_MAX);
+    const blk_text *now = blk_document_text(world->document);
+    TEST_CHECK(blk_text_read(now, 0, text, world->size / 8U, &size) == BLK_OK);
+    TEST_CHECK(size > 2);
+    text[size - 2U] = 'z';
+    const blk_finding_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&world->memory)};
+    TEST_CHECK(blk_finding_create(&options, &world->finding) == BLK_OK);
+    TEST_CHECK(blk_finding_open(world->finding, world->editor) == BLK_OK);
+    const blk_finding_asked asked = {
+        .size = sizeof(asked), .flags = row->flags, .text = {.text = text, .text_bytes = size}};
+    TEST_CHECK(blk_finding_change(world->finding, &asked) == BLK_OK);
+    while (blk_finding_step(world->finding, 200) != 1) growth_frame(world);
+}
+
 // The rest ----------------------------------------------------------------------------------------
 
 static void run_folds(growth_world *world, const growth_row *row) {
@@ -1162,7 +1182,10 @@ const growth_row growth_rows[] = {
         .flags = BLK_FINDING_MATCHING_CASE, .is_still = true),
     RUN("search a long text in any case", CODE, MIDDLE, AS_MUCH, HARDLY, search_long,
         .is_still = true),
-    RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value", .is_still = true),
+    RUN("search what is nearly in every place", LETTERS, MIDDLE, AS_MUCH, HARDLY, search_nearly,
+        .flags = BLK_FINDING_MATCHING_CASE, .is_still = true),
+    RUN("search what is nearly in every place in any case", LETTERS, MIDDLE, AS_MUCH, HARDLY,
+        search_nearly, .is_still = true),
     RUN("search a pattern", CODE, MIDDLE, AS_MUCH, HARDLY, search, .flags = BLK_FINDING_REGEX,
         .letters = "\\w+\\d(?=\\()", .is_still = true),
     RUN("search a pattern over lines", BLANK, MIDDLE, AS_MUCH, HARDLY, search,

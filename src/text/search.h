@@ -5,6 +5,7 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "text/reader.h"
+#include "text/search_repeat.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -45,7 +46,13 @@ typedef struct bk_search {
     uint32_t bytes_min; // Of a match. Ignoring the case, a letter may have another size.
     uint32_t bytes_max;
     uint32_t at;
-    uint64_t done_bytes; // Of all the calls: what they looked at, and as many as the rest took.
+    // What it may still compare at places that are not a match before it goes letter by letter, and
+    // for how many bytes it goes so.
+    uint64_t spare_bytes;
+    uint32_t careful_bytes;
+    bk_search_walk walk;
+    bk_search_repeat repeat; // Without letters until it is needed.
+    uint64_t done_bytes;     // Of all the calls: what they looked at, and as many as the rest took.
 } bk_search;
 
 typedef struct bk_match {
@@ -67,6 +74,10 @@ bk_result bk_search_open(
 /// The same search in another range of the same text, whose ends are places of it. What was
 /// prepared for the pattern stays. With `is_apart`, words start and end where the range does.
 void bk_search_range_set(bk_search *search, bk_byte start, bk_byte end, bool is_apart);
+
+/// It goes letter by letter from now on, as it does by itself when many places are nearly a match.
+/// What it finds is the same.
+void bk_search_careful(bk_search *search);
 
 /// The same text is in another place: a document that is asked for room may move its letters.
 void bk_search_reader_set(bk_search *search, const bk_reader *reader);

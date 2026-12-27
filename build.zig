@@ -266,6 +266,7 @@ const sources = [_][]const u8{
     "src/text/room.c",
     "src/text/saving.c",
     "src/text/search.c",
+    "src/text/search_repeat.c",
     "src/text/snapshot.c",
     "src/text/source.c",
 };

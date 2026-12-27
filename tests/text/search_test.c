@@ -125,9 +125,10 @@ static bk_byte plain_place(const plain *self, uint32_t byte) {
 }
 
 static void search_check(const bk_reader *reader, const plain *text,
-    const bk_search_options *options, uint32_t work_bytes) {
+    const bk_search_options *options, uint32_t work_bytes, bool is_careful) {
     bk_search search;
     TEST_CHECK(bk_search_open(reader, options, &search) == BK_OK);
+    if (is_careful) bk_search_careful(&search);
     uint32_t at = options->start.at;
     uint32_t start = 0;
     for (uint32_t step = 0; step < 4U * TEXT_BYTES_MAX; step += 1) {
@@ -183,8 +184,10 @@ static void every_match_equals_a_simple_version(void) {
             .is_end_apart = test_random_next(&random) % 2U == 0,
         };
         const bk_reader reader = bk_document_reader(document);
-        search_check(&reader, &text, &options, test_random_next(&random) % 60U);
-        search_check(&reader, &text, &options, UINT32_MAX);
+        search_check(&reader, &text, &options, test_random_next(&random) % 60U, false);
+        search_check(&reader, &text, &options, UINT32_MAX, false);
+        search_check(&reader, &text, &options, test_random_next(&random) % 60U, true);
+        search_check(&reader, &text, &options, UINT32_MAX, true);
         TEST_CHECK(bk_document_destroy(document) == BK_OK);
     }
 }
@@ -211,7 +214,12 @@ static void what_comes_from_outside_is_checked(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
-// Every place almost has the pattern. Each call has to stop soon, or the app would stop too.
+// Every place almost has the pattern. Each call has to stop soon, or the app would stop too: after
+// the work that it was told, it ends the place where it is. And all of them together read the text
+// a few times, and not once for each letter of the pattern (#672).
+#define TOLD_BYTES 20000U
+#define PLACE_LETTERS 2000U // What one place may read of the pattern, or twice as much.
+
 static void a_call_does_not_work_more_than_it_was_told(void) {
     static char text[20001];
     static char pattern[2001];
@@ -231,13 +239,13 @@ static void a_call_does_not_work_more_than_it_was_told(void) {
     bk_match match;
     bk_search_state state = BK_SEARCH_MORE;
     while (state == BK_SEARCH_MORE) {
-        const uint32_t at = search.at;
-        state = bk_search_next(&search, 20000, &match);
-        TEST_CHECK(search.at - at <= 20);
+        const uint64_t before = search.done_bytes;
+        state = bk_search_next(&search, TOLD_BYTES, &match);
+        TEST_CHECK(search.done_bytes - before <= TOLD_BYTES + (2U * 32U * PLACE_LETTERS));
         calls += 1;
     }
     TEST_CHECK(state == BK_SEARCH_END);
-    TEST_CHECK(calls >= 900);
+    TEST_CHECK(calls >= 10 && calls <= 300);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 

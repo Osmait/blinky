@@ -290,6 +290,7 @@ set(blinky_sources
   src/text/room.c
   src/text/saving.c
   src/text/search.c
+  src/text/search_repeat.c
   src/text/snapshot.c
   src/text/source.c)
 
