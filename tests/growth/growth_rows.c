@@ -3,6 +3,7 @@
 #include "growth.h"
 
 #include "blinky.h"
+#include "blinky_together.h"
 #include "blinky_vim.h"
 
 #include "test.h"
@@ -677,6 +678,84 @@ static void prepare_starts(growth_world *world, const growth_row *row) {
     prepare_command(world, BLK_DO_LINE_START);
 }
 
+// Together ----------------------------------------------------------------------------------------
+
+#define TOGETHER_MESSAGE 1024U
+
+static blk_together *joined[2];
+static blk_document *joined_document;
+
+static blk_together *together_open(
+    growth_world *world, blk_document *document, uint64_t person, uint32_t flags) {
+    const blk_together_limits limits = {.size = sizeof(limits),
+        .runs_max = 1U << 16U,
+        .edits_max = 1U << 16U,
+        .kept_bytes_max = 1U << 20U,
+        .inbox_bytes_max = 1U << 20U};
+    const blk_together_options options = {.size = sizeof(options),
+        .flags = flags,
+        .allocator = app_allocator(&world->memory),
+        .document = document,
+        .limits = &limits,
+        .session = 1,
+        .person = person};
+    blk_together *made = NULL;
+    TEST_CHECK(blk_together_create(&options, &made) == BLK_OK);
+    return made;
+}
+
+/// The text is one that somebody wrote, and each line of it is cut by a letter that came later.
+static void prepare_together(growth_world *world, const growth_row *row) {
+    (void)row;
+    const blk_text *text = blk_document_text(world->document);
+    joined[0] = together_open(world, world->document, 1, BLK_TOGETHER_STARTS);
+    for (uint32_t line = world->size; line > 0; line -= 1) {
+        uint64_t at = 0;
+        uint64_t end = 0;
+        TEST_CHECK(blk_text_line(text, line - 1U, &at, &end) == BLK_OK);
+        const blk_edit letter = {
+            .start = end, .end = end, .text = (const uint8_t *)"x", .text_bytes = 1};
+        const blk_command command = {.size = sizeof(command), .edits = &letter, .count = 1};
+        TEST_CHECK(at <= end && blk_document_edit(world->document, &command, NULL) == BLK_OK);
+    }
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&world->memory),
+        .text_bytes_max = 1U << 22U};
+    TEST_CHECK(blk_document_create(&options, &joined_document) == BLK_OK);
+    joined[1] = together_open(world, joined_document, 2, 0);
+}
+
+static void together_end(void) {
+    for (uint32_t index = 0; index < 2; index += 1) {
+        TEST_CHECK(blk_together_destroy(joined[index]) == BLK_OK);
+    }
+    TEST_CHECK(blk_document_destroy(joined_document) == BLK_OK);
+}
+
+/// All of it for somebody new, in many messages. With `command`, they join it too.
+static void run_newcomer(growth_world *world, const growth_row *row) {
+    uint8_t message[TOGETHER_MESSAGE];
+    const blk_piece nothing = {.text = NULL};
+    uint64_t from = 0;
+    uint64_t size = 0;
+    uint64_t given = 0;
+    while (blk_together_missing(joined[0], nothing, &from, message, sizeof(message), &size) ==
+           BLK_OK) {
+        given += size;
+        if (row->command == 0) continue;
+        TEST_CHECK(blk_together_receive(joined[1], message, size, 0) == BLK_OK);
+        blk_together_answer answer = {.is_more = 1};
+        while (answer.is_more != 0) {
+            answer = (blk_together_answer){.size = sizeof(answer)};
+            TEST_CHECK(blk_together_step(joined[1], 0, &answer) == BLK_OK);
+        }
+    }
+    const uint64_t bytes = blk_text_end(blk_document_text(world->document)).byte;
+    TEST_CHECK(given > bytes);
+    TEST_CHECK(row->command == 0 || blk_text_end(blk_document_text(joined_document)).byte == bytes);
+    together_end();
+}
+
 // The table ---------------------------------------------------------------------------------------
 
 // The last argument starts with the name of the command, or of the function after `run_`.
@@ -947,6 +1026,10 @@ const growth_row growth_rows[] = {
     RUN("Vim: :m of all lines", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":g/^/m0<CR>"),
     RUN("Vim: a macro many times", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .prepare = prepare_macro,
         .letters = "#@q"),
+    RUN("together: all for somebody new", CODE, START, AS_MUCH, HARDLY, newcomer,
+        .prepare = prepare_together),
+    RUN("together: somebody new joins it", CODE, START, AS_MUCH, HARDLY, newcomer,
+        .prepare = prepare_together, .command = 1),
     RUN("Vim: search what is not there", CODE, MIDDLE, AS_MUCH, HARDLY, vim,
         .letters = "/nowhere<CR>"),
 };

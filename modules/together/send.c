@@ -119,10 +119,12 @@ static uint32_t send_text_cut(
 // The first letters of a text that go in a message: as many as fit with their keys in a row.
 static void send_text_measure(
     const blk_together *together, const bk_entry *entry, uint32_t room, bk_wire_edit *edit) {
-    const uint32_t size = send_text_size(
-        together, entry->person, edit->count, edit->size, &edit->key);
-    BK_ASSERT(size > 0);
     BK_ASSERT(room >= TEXT_BYTES_MIN);
+    // One more than what fits is enough to know that it is cut. The rest may be all of a session,
+    // and it would be looked at again for each message.
+    const uint32_t most = edit->size > room ? room + 1U : edit->size;
+    const uint32_t size = send_text_size(together, entry->person, edit->count, most, &edit->key);
+    BK_ASSERT(size > 0);
     edit->size = size;
     if (size > room) edit->size = send_text_cut(together, entry->person, edit->count, room);
     const bool goes_on = edit->count > entry->count;

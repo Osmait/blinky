@@ -1,6 +1,7 @@
 # What each operation costs when its input grows, counted and not timed. The library is built once
 # more, so that the compiler calls a function in each piece of code without a jump.
-add_library(blinky_counted STATIC EXCLUDE_FROM_ALL ${blinky_sources} ${vim_sources})
+add_library(blinky_counted STATIC EXCLUDE_FROM_ALL ${blinky_sources} ${vim_sources}
+  ${together_sources})
 target_include_directories(blinky_counted PRIVATE include src modules)
 target_compile_options(blinky_counted PRIVATE -O1 -fsanitize-coverage=trace-pc)
 
