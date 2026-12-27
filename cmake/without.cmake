@@ -2,7 +2,8 @@
 # correction checks nothing, and the next error of its kind is found by a person.
 #
 # For each commit that solves an issue, in a copy of the repository: its own tests, with the code of
-# the commit before it. It needs some half a minute for each one.
+# the commit before it. It needs some half a minute for each one. The ones of the package for the web
+# need `node`. The example of the window is not tried here: the end says what was not.
 #
 # Usage: cmake [-D SINCE=origin/main] [-D UNTIL=HEAD] [-D JOBS=8] -P cmake/without.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -111,15 +112,55 @@ if(NOT EXISTS "${copy}/.git")
   git_in("${root}" ignored worktree add --detach "${copy}" HEAD)
 endif()
 
+# Whether the tests of the package for the web see that the last commit of the copy has the package
+# of the one before it.
+function(web_sees commit result)
+  git_in("${copy}" ignored checkout -q --force --detach ${commit})
+  git_in("${copy}" ignored checkout -q ${commit}~1 -- web)
+  execute_process(COMMAND "${CMAKE_COMMAND}" --preset wasm WORKING_DIRECTORY "${copy}"
+    RESULT_VARIABLE failed OUTPUT_QUIET ERROR_QUIET)
+  if(NOT failed)
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build build/wasm -j ${JOBS}
+      WORKING_DIRECTORY "${copy}" RESULT_VARIABLE failed OUTPUT_QUIET ERROR_QUIET)
+  endif()
+  set(${result} "" PARENT_SCOPE)
+  if(failed)
+    set(${result} "it is not built" PARENT_SCOPE)
+    return()
+  endif()
+  execute_process(COMMAND "${programs}/ctest" --test-dir build/wasm -R "^web_" WORKING_DIRECTORY
+    "${copy}" OUTPUT_VARIABLE output ERROR_VARIABLE output)
+  if(output MATCHES "web_module \\(Skipped\\)")
+    set(${result} "it is not built" PARENT_SCOPE)
+  elseif(output MATCHES "web_[a-z]+ \\((Failed|Timeout)\\)")
+    set(${result} "${CMAKE_MATCH_0}" PARENT_SCOPE)
+  endif()
+endfunction()
+
 set(blind "")
 set(skipped "")
 foreach(commit IN LISTS commits)
   git_in("${root}" name log -1 "--format=%h %s" ${commit})
   git_in("${root}" files diff --name-only --no-renames --diff-filter=AMT ${commit}~1 ${commit})
   git_in("${root}" code diff --name-only --no-renames --diff-filter=MD ${commit}~1 ${commit} --
-    src modules include examples)
+    src modules include examples grammars)
+  set(web ${files})
+  list(FILTER web INCLUDE REGEX "^(web/.*\\.js|tests/web/.*\\.mjs)$")
+  if(web MATCHES "(^|;)web/" AND web MATCHES "tests/web/")
+    web_sees(${commit} seen)
+    if(seen STREQUAL "it is not built")
+      list(APPEND skipped "${name}: without it, the package for the web is not built or tested")
+    elseif(seen)
+      message(STATUS "${name}\n     seen by ${seen}")
+    else()
+      list(APPEND blind "${name}")
+      message(STATUS "${name}\n     NOBODY SEES IT")
+    endif()
+    continue()
+  endif()
   set(tests ${files})
   list(FILTER tests INCLUDE REGEX "^(tests|parity|cmake/check_)")
+  list(FILTER tests EXCLUDE REGEX "^tests/web/")
   if(NOT code OR NOT tests)
     list(APPEND skipped "${name}: it does not change both code in C and a test in C")
     continue()

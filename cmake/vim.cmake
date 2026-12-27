@@ -113,10 +113,13 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     ENVIRONMENT "${sanitizer_environment}")
 
   # Text objects in texts made by chance, with the answers of Neovim: `oracle/vim-objects.mjs`.
-  add_test(NAME vim_corpus_objects COMMAND vim_corpus_replay
-    "${parity_folder}/recorded/vim-objects.tsv" "${PROJECT_SOURCE_DIR}/tests/vim/known.txt" 0 1)
-  set_tests_properties(vim_corpus_objects PROPERTIES TIMEOUT 60
-    ENVIRONMENT "${sanitizer_environment}")
+  foreach(part RANGE 3)
+    add_test(NAME vim_corpus_objects_${part} COMMAND vim_corpus_replay
+      "${parity_folder}/recorded/vim-objects.tsv" "${PROJECT_SOURCE_DIR}/tests/vim/known.txt"
+      ${part} 4)
+    set_tests_properties(vim_corpus_objects_${part} PROPERTIES TIMEOUT 60
+      ENVIRONMENT "${sanitizer_environment}")
+  endforeach()
 
   # The same with a build of the module that waits for room before every command.
   add_library(blinky_vim_waiting STATIC EXCLUDE_FROM_ALL ${vim_sources})

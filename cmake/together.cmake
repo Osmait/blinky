@@ -23,8 +23,10 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_together_test(together_wire_test tests/together/wire_test.c)
   blinky_together_test(together_any_message_test tests/together/any_message_test.c
     tests/together/any_message.c tests/text/app.c)
+  blinky_test_split(together_any_message_test 2)
   blinky_together_test(together_network_test tests/together/network_test.c
     tests/together/network.c tests/together/letters_model.c tests/text/app.c)
+  blinky_test_split(together_network_test 3)
   blinky_together_test(together_editing_test tests/together/editing_test.c tests/together/desk.c
     tests/text/app.c)
   blinky_together_test(together_editors_test tests/together/editors_test.c
