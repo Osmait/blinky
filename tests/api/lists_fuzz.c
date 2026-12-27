@@ -35,6 +35,21 @@ static blk_piece take_word(source *self) {
     return (blk_piece){.text = (const uint8_t *)word, .text_bytes = strlen(word)};
 }
 
+static bool problem_has(const blk_problem *problem, const blk_problems_question *question) {
+    return problem->file == question->file && problem->start <= question->place &&
+           question->place <= problem->end;
+}
+
+// Without one that is shown, and by place, one under the cursor goes before any other.
+static void problem_check(const blk_problem *problems, uint32_t count,
+    const blk_problems_question *question, uint32_t found) {
+    bool is_there = false;
+    for (uint32_t at = 0; at < count; at += 1) {
+        is_there = is_there || problem_has(&problems[at], question);
+    }
+    TEST_CHECK(!is_there || problem_has(&problems[found], question));
+}
+
 static void try_problems(source *self) {
     blk_problem problems[COUNT_MAX];
     const uint32_t count = take(self) % (COUNT_MAX + 1U);
@@ -71,6 +86,10 @@ static void try_problems(source *self) {
         const blk_result result = blk_problems_next(problems, count, &question, &current);
         if (result != BLK_OK) return;
         TEST_CHECK(current < count);
+        const bool is_first = question.current >= count;
+        if (is_first && order == BLK_PROBLEMS_BY_PLACE) {
+            problem_check(problems, count, &question, current);
+        }
     }
 }
 

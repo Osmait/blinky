@@ -3870,7 +3870,10 @@ typedef struct blk_problems_question {
     uint32_t reserved; // Zero.
 } blk_problems_question;
 
-// The next problem or the one before, going around, or the nearest to the cursor if none is shown.
+// The next problem or the one before, going around. If none is shown, it is the first one of the
+// file, in the order of the list, that has the cursor or starts after it; to go back, the one
+// before that one if it does not have the cursor. So by place the one under the cursor goes first,
+// and by severity, as in Monaco, a worse one after the cursor goes before it.
 // BLK_NOTHING_TO_DO if there are none. From the one that is shown it reads only that one and the
 // one that it answers, so a step takes the same in a list of any size.
 blk_result blk_problems_next(const blk_problem *problems, uint32_t count,

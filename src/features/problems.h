@@ -11,7 +11,8 @@
 /// By file, and then by place or from the worst one. Two that are the same go by their `id`.
 void bk_problems_sort(blk_problem *problems, uint32_t count, bool is_by_severity);
 
-/// The one after or before the current one, going around. Without a current one, the nearest to a
-/// place of a file. `BK_INDEX_NONE` if there are none.
+/// The one after or before the current one, going around. Without a current one, the first of
+/// the list that has the place or starts after it, as `_initIdx` of Monaco. `BK_INDEX_NONE` if
+/// there are none.
 uint32_t bk_problems_next(
     const blk_problem *problems, uint32_t count, const blk_problems_question *question);
