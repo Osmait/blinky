@@ -114,7 +114,7 @@ const cases = Array.from({ length: Number(count) }, () => {
 	// `repeat-arrows`, `repeat-visual-mode` and `repeat-count`.
 	const has = keys.findIndex(one => /<(Left|Right|Up|Down|Home|End)>|^(v|V|<C-v>)/.test(one));
 	// A `cgn` that finds nothing leaves them for its dot too.
-	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d*\.$|(?<=cgnZ<Esc>)\.$/, '');
+	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d*\.$|(?<=cgnZ<Esc>|^U)\.$/, '');
 	const moments = keys.some(one => /^\d*g[-+]|^:(earlier|later)/.test(one));
 	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)/.test(one));
 	return { lines, row, col, undoes, moments, keys: [first, ...keys.map(dotted).filter(one => one !== '')] };
