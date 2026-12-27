@@ -9,6 +9,7 @@
 #include "blinky.h"
 #include "edit/closing.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "edit/editor.h"
 #include "edit/moves.h"
 #include "edit/occurrences.h"
@@ -128,6 +129,7 @@ typedef struct play {
     bool is_recorded;                    // Of the file whose differences have a name each.
     bk_do_kind did;                      // The last command, and whether it had many cursors.
     bool had_many;
+    bool had_shared;     // Two of them had a part of the same line.
     bool is_on_purpose;  // The first one that failed is one that `is_declared` knows.
     bool is_unsupported; // A command needs what a later phase brings.
     bool is_by_rows;     // Its rows are not just its lines, or it says what the screen has.
@@ -244,6 +246,10 @@ static bool is_declared(const char *what) {
         }
     }
     if (!self.had_many) return false;
+    // These are done once for each line, and with no line that is of two cursors they are the same.
+    const bool is_of_lines = self.did == BK_DO_INDENT || self.did == BK_DO_OUTDENT ||
+                             self.did == BK_DO_DUPLICATE;
+    if (is_of_lines) return self.had_shared;
     return self.did == BK_DO_CUT || self.did == BK_DO_MOVE_LINES || self.did == BK_DO_JOIN_LINES ||
            self.did == BK_DO_COPY_LINES || self.did == BK_DO_LINE_COMMENT ||
            self.did == BK_DO_REINDENT_SELECTED || self.did == BK_DO_REVERSE_LINES ||
@@ -340,6 +346,19 @@ static bk_done waiting_do(bk_editor *editor, const bk_do *command) {
     }
 }
 
+static bool lines_are_shared(const bk_cursors *cursors) {
+    for (uint32_t one = 0; one < cursors->count; one += 1) {
+        const bk_selection first = bk_cursor_selection(&cursors->cursors[one]);
+        for (uint32_t two = one + 1; two < cursors->count; two += 1) {
+            const bk_selection second = bk_cursor_selection(&cursors->cursors[two]);
+            if (bk_selection_last(&first).line.at < bk_selection_first(&second).line.at) continue;
+            if (bk_selection_last(&second).line.at < bk_selection_first(&first).line.at) continue;
+            return true;
+        }
+    }
+    return false;
+}
+
 // A command of a step: Monaco had every token that it needed, so it never needs more here. A line
 // that Monaco would not colour is one that the app does not colour either: the command goes
 // without it.
@@ -348,6 +367,7 @@ static void play_do(bk_editor *editor, const bk_do *command) {
     with.is_without_tokens = with.is_without_tokens || self.is_far;
     self.did = command->kind;
     self.had_many = editor->cursors.count > 1;
+    self.had_shared = lines_are_shared(&editor->cursors);
     const bk_done done = waiting_do(editor, &with);
     if (done.result == BK_NEEDS_TOKENS) {
         const bool is_first = !self.has_failed;
@@ -2597,6 +2617,7 @@ static void test_play(const json *record, totals *counts, bool is_recorded) {
     self.is_on_purpose = false;
     self.did = BK_DO_TYPE;
     self.had_many = false;
+    self.had_shared = false;
     self.is_unsupported = false;
     self.is_by_rows = false;
     is_overtyping = false;
