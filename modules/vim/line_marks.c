@@ -169,6 +169,7 @@ static void line_marks_others(bk_vim_window *window, bk_vim_marks_undo *undo) {
     BK_ASSERT(undo->others_count == 0);
     if (vim->scratch.is_full) return;
     most += (uint64_t)buffer->windows * (BK_VIM_JUMPS_MAX + 1U);
+    most += buffer->changes_count;
     undo->others = bk_vim_scratch_take(&vim->scratch, most * sizeof(bk_vim_mark_other));
     if (undo->others == NULL) {
         vim->scratch.is_full = false; // The step goes without them.
@@ -177,6 +178,9 @@ static void line_marks_others(bk_vim_window *window, bk_vim_marks_undo *undo) {
     for (uint32_t index = 0; index < BK_VIM_MARK_SPECIALS; index += 1) {
         if (!bk_vim_special_keeps_column(index)) continue;
         line_marks_add(window, undo, &buffer->specials[index]);
+    }
+    for (uint32_t index = 0; index < buffer->changes_count; index += 1) {
+        line_marks_add(window, undo, &buffer->changes[index]);
     }
     for (uint32_t at = 0; at < vim->windows_max; at += 1) {
         bk_vim_window *other = &vim->windows[at];

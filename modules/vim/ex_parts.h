@@ -43,6 +43,7 @@ typedef enum bk_vim_ex_id {
     BK_VIM_EX_MARKS,
     BK_VIM_EX_FORGET_MARKS,
     BK_VIM_EX_MARK,
+    BK_VIM_EX_CHANGES,
     BK_VIM_EX_LET,
     BK_VIM_EX_LINES, // `:=`.
     BK_VIM_EX_MAP,
@@ -167,6 +168,9 @@ void bk_vim_ex_global_replaced(bk_vim_window *window);
 
 /// Whether the keys of now are of a `:g` or of a `:normal` that leaves the last line break.
 bool bk_vim_ex_keeps_end(const bk_vim_window *window);
+
+/// A number that ends in a column.
+void bk_vim_ex_number(bk_vim_build *build, uint32_t number, uint32_t columns);
 
 /// Says something. What the commands of a `:g` say is one message, at its end.
 void bk_vim_ex_say(bk_vim_window *window, bk_vim_text text);

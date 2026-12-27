@@ -341,6 +341,16 @@ static uint32_t substitute_last(const bk_vim_edits *edits) {
     return place;
 }
 
+/// `. goes to the start of the line of an edit, as it is after all of them.
+static uint32_t substitute_changed(
+    const bk_vim_window *window, const bk_vim_edits *edits, uint32_t index) {
+    BK_ASSERT(index < edits->count);
+    const uint32_t start = (uint32_t)edits->all[index].start;
+    const uint32_t line = bk_vim_line_start(window, bk_vim_place_of(window, start).row);
+    BK_ASSERT(line <= start);
+    return bk_vim_edits_move(edits, line, false);
+}
+
 /// `'[` and `']`: the first line and the last one of where it looked, as they are now.
 static void substitute_marks(const bk_vim_window *window, uint32_t first, uint32_t after) {
     const uint32_t size = bk_vim_size(window);
@@ -399,6 +409,7 @@ static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const s
     }
     const uint32_t last = substitute_last(&edits);
     bk_vim_jump_add(window, window->cursor);
+    bk_vim_change_at(window, substitute_changed(window, &edits, 0));
     if (!bk_vim_edits_apply(window, &edits)) return false;
     substitute_marks(window, first, after);
     bk_vim_ex_global_replaced(window);
@@ -484,7 +495,11 @@ static bool substitute_put(bk_vim_window *window, bool is_all) {
     if (walk.is_slow) return bk_vim_match_slow(window); // The question stays.
     BK_ASSERT(edits.count > 0);
     const uint32_t last = substitute_last(&edits);
+    bk_vim_change_at(window, substitute_changed(window, &edits, 0));
     if (!bk_vim_edits_apply(window, &edits)) return false;
+    if (!is_all) { // What goes in may have line breaks, and it is in the last one of its lines.
+        window->change_mark = bk_vim_line_start(window, bk_vim_place_of(window, last).row);
+    }
     confirm->last = last;
     confirm->done += edits.count;
     return true;
@@ -752,6 +767,9 @@ static bool substitute_each(bk_vim_window *window, bk_vim_frame *frame, const su
     const uint32_t last = count > 0 ? substitute_last(&edits)
                                     : bk_vim_edits_move(&edits, line, false);
     frame->line_at = next; // The edits move the lines that are left.
+    if (edits.count > 0) {
+        bk_vim_change_at(window, substitute_changed(window, &edits, edits.count - 1U));
+    }
     if (!bk_vim_edits_apply(window, &edits)) return false;
     if (edits.count > 0) frame->has_replaced = true;
     if (count > 0) {

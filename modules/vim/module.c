@@ -301,6 +301,7 @@ static void module_window_clear(bk_vim_window *window) {
     window->options = vim->window_options;
     window->change_next_cursor = BK_VIM_NOWHERE;
     window->change_mark = BK_VIM_NOWHERE;
+    window->change_next_mark = BK_VIM_NOWHERE;
     window->wants_again = true;
     BK_ASSERT(window->insert.raw.room > 0);
     BK_ASSERT(window->buffer == NULL);
@@ -319,6 +320,7 @@ blk_result blk_vim_window_open(blk_vim *vim, blk_document *document, blk_editor 
     module_window_clear(window);
     window->buffer = module_buffer(vim, document);
     window->buffer->windows += 1;
+    window->change_at = window->buffer->changes_count;
     window->editor = editor;
     window->view = view;
     window->version = bk_vim_version(window);

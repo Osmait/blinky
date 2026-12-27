@@ -5,6 +5,7 @@
 
 #include "blinky.h"
 #include "blinky_vim.h"
+#include "vim/changes.h"
 #include "vim/follow.h"
 #include "vim/insert.h"
 #include "vim/insert_parts.h"
@@ -481,6 +482,11 @@ static void edits_marks(bk_vim_window *window, const bk_vim_edits *edits, bool i
         edits == NULL ? edits_mark_done(window, mark, is_done)
                       : edits_mark_next(window, edits, mark, keeps_column ? last : BK_VIM_NOWHERE);
     }
+    for (uint32_t index = 0; index < buffer->changes_count; index += 1) {
+        bk_vim_mark *mark = &buffer->changes[index];
+        edits == NULL ? edits_mark_done(window, mark, is_done)
+                      : edits_mark_next(window, edits, mark, last);
+    }
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {
         bk_vim_window *other = &vim->windows[index];
         if (other->buffer != buffer) continue;
@@ -577,7 +583,8 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
         window->buffer->undo_moved[window->change_tag % BK_VIM_UNDO_MOVED].tag = 0;
         window->change_has_edits = window->change_has_edits || is_edit;
         if (is_edit) window->has_typed_cursor = false; // It is of the step that has it now.
-        window->change_has_own = true;
+        window->change_has_own = window->change_has_own || !edits->are_same;
+        window->change_mark = window->change_next_mark; // The one of an edit before is old.
         edits_move_others(window, edits, before);
     }
     edits_marks(window, NULL, done == BLK_OK);
@@ -590,8 +597,15 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(window->vim != NULL);
     const bool is_done = edits_do(window, edits);
+    window->change_next_mark = BK_VIM_NOWHERE;
     bk_vim_marks_left(window, is_done);
     return is_done;
+}
+
+void bk_vim_change_at(bk_vim_window *window, uint32_t place) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(place != BK_VIM_NOWHERE);
+    window->change_next_mark = place;
 }
 
 bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text) {
@@ -645,6 +659,8 @@ void bk_vim_change_again(bk_vim_window *window) {
     window->change_version = 0;
     window->insert.has_kept_line = false;
     if (window->change_depth == 0 || !window->change_has_edits) return;
+    // What was done until now is a place of its own.
+    if (window->change_has_own) bk_vim_changes_add(window, window->cursor, window->change_tag);
     window->change_has_edits = false;
     window->change_has_own = false;
     window->change_is_joined = false;
@@ -693,7 +709,12 @@ void bk_vim_change_begin(bk_vim_window *window) {
 void bk_vim_change_end(bk_vim_window *window) {
     BK_ASSERT(window->change_depth > 0);
     window->change_depth -= 1;
-    if (window->change_depth > 0) return;
+    if (window->change_depth > 0) { // One of `:normal` in a line, and another one comes.
+        if (window->change_has_own && window->change_mark != BK_VIM_NOWHERE) {
+            bk_vim_changes_add(window, window->change_mark, window->change_tag);
+        }
+        return;
+    }
     const uint32_t mark = window->change_mark != BK_VIM_NOWHERE ? window->change_mark
                                                                 : window->cursor;
     window->change_mark = BK_VIM_NOWHERE;
@@ -702,6 +723,7 @@ void bk_vim_change_end(bk_vim_window *window) {
     if (!window->change_has_own) return;
     window->change_has_own = false;
     bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_CHANGE], mark);
+    bk_vim_changes_add(window, mark, window->change_tag);
     BK_ASSERT(window->change_mark == BK_VIM_NOWHERE);
 }
 

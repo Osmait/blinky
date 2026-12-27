@@ -46,6 +46,11 @@ Versions 0.x may break the API. Each one says how to move to it.
   was in one of them.
 - **Vim**: `:put` and `:iput`, with a line, `!` and a register, as in Neovim 0.13. With `"+` or `"*` the app gets a request for
   the clipboard, and what comes after waits: the rest of the line, the other lines of a `:g` and the keys.
+- **Vim**: `g;` and `g,` go to the places that changed, with counts, and `:changes` shows them.
+- **Vim**: `` `. `` after an insert is the last letter that was typed when a cursor key came after it, and the place of the
+  last Enter if nothing was typed later. It was one letter on, or in the next line.
+- **Vim**: `` `. `` is in the line that changed after `:s`, `:t`, `:sort`, `gc`, `J`, a delete of several lines and an insert in
+  a block, as in Neovim. It was where the cursor was before. `gu` over small letters leaves it where it was.
 - **Vim**: a mark keeps its column when letters come or go before it in its line, as in Vim, also after an undo: the ones
   of letters, the one of `gi` and the ones of the jumps. `gi` after a paste in the same line went on some letters later.
 - **Vim**: `n` after `:s` or `:g` goes on in the direction of the last search. After a `?` it went down.

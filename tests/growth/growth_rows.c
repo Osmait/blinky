@@ -73,6 +73,12 @@ static void prepare_marks(growth_world *world, const growth_row *row) {
     for (uint32_t jump = 0; jump < 100; jump += 1) growth_keys(world, "jlm'");
 }
 
+/// As many changes as `g;` knows, each one in its line.
+static void prepare_changes(growth_world *world, const growth_row *row) {
+    (void)row;
+    for (uint32_t change = 0; change < 100; change += 1) growth_keys(world, "jlrZ");
+}
+
 // Find --------------------------------------------------------------------------------------------
 
 static void prepare_find(growth_world *world, const growth_row *row) {
@@ -1307,6 +1313,10 @@ const growth_row growth_rows[] = {
         .prepare = prepare_marks, .letters = ":%normal Ib<CR>"),
     RUN("Vim: :s of a long line with many marks", LONG, START, AS_MUCH, AS_MUCH, vim,
         .prepare = prepare_marks, .letters = ":s/word/x/g<CR>"),
+    RUN("Vim: :normal of all after many changes", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .prepare = prepare_changes, .letters = ":%normal Ib<CR>"),
+    RUN("Vim: g; to the first of many changes", CODE, MIDDLE, HARDLY, HARDLY, vim,
+        .prepare = prepare_changes, .letters = "G99g;"),
     RUN("Vim: a pair in each line", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":%normal A(x)<CR>", .prepare = prepare_pairs),
     RUN("Vim: a pair in each line, without colours", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,

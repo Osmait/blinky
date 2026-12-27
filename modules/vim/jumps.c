@@ -4,6 +4,7 @@
 #include "base/assert.h"
 #include "base/memory.h"
 
+#include "vim/changes.h"
 #include "vim/edits.h"
 #include "vim/ex_parts.h"
 #include "vim/letters.h"
@@ -227,7 +228,7 @@ static uint32_t jumps_moved(const bk_vim_lines_moved *moved, uint32_t place) {
 }
 
 /// What one window, and the document of all of them, have that goes with its line.
-#define FOLLOWERS_OF_BUFFER (BK_VIM_MARKS + (uint32_t)BK_VIM_MARK_SPECIALS)
+#define FOLLOWERS_OF_BUFFER (BK_VIM_MARKS + (uint32_t)BK_VIM_MARK_SPECIALS + BK_VIM_CHANGES_MAX)
 #define FOLLOWERS_OF_WINDOW (BK_VIM_JUMPS_MAX + 3U)
 
 static void jumps_follow(const bk_vim_window *window, const bk_vim_lines_moved *moved,
@@ -256,6 +257,9 @@ bool bk_vim_followers_find(
     for (uint32_t index = 0; index < BK_VIM_MARK_SPECIALS; index += 1) {
         if (bk_vim_special_is_of_change(index)) continue;
         jumps_follow(window, moved, followers, &buffer->specials[index]);
+    }
+    for (uint32_t index = 0; index < buffer->changes_count; index += 1) {
+        jumps_follow(window, moved, followers, &buffer->changes[index]);
     }
     for (uint32_t at = 0; at < vim->windows_max; at += 1) {
         bk_vim_window *other = &vim->windows[at];
@@ -324,5 +328,6 @@ void bk_vim_marks_clear(bk_vim_window *window) {
     for (uint32_t index = 0; index < BK_VIM_MARK_SPECIALS; index += 1) {
         bk_vim_mark_clear(window, &buffer->specials[index]);
     }
+    bk_vim_changes_clear(window);
     buffer->visual.is_set = false;
 }

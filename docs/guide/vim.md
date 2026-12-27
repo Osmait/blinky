@@ -82,6 +82,11 @@ An answer may come later, as the one of a clipboard that has to be asked for. Un
 `blk_vim_escape` forgets the request. While `:put +` waits, its line is still open, and a `:g` that has it asks for each
 line.
 
+## The places that changed
+
+`g;` and `g,` need nothing of the app. The list is of the document, so all its windows share it, and each one has its place
+there. The places go with the text, also when the app changes it, but only what a person did with the keys is a change.
+
 ## Indentation
 
 A new line of Insert mode, `o` and `O` have the indentation that the language of the editor says, the one of

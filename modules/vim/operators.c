@@ -6,6 +6,7 @@
 
 #include "blinky_vim.h"
 #include "vim/blocks.h"
+#include "vim/changes.h"
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/folds.h"
@@ -199,7 +200,18 @@ static bool operators_delete_chars(
     if (region->end.row > region->start.row + 1U) { // The first line and the last one are joined.
         bk_vim_marks_leave(window, region->start.row + 1U, region->end.row - 1U);
     }
-    if (!bk_vim_change_gone(window, start, end)) return false;
+    // Where a line went away, `. is in the one after it.
+    const uint32_t row = bk_vim_place_of(window, end).row;
+    const uint32_t rest = row > region->start.row ? bk_vim_line_next(window, row) - end : 0U;
+    bk_vim_change_begin(window);
+    bk_vim_change_at(window, start + rest);
+    const bool is_done = bk_vim_change_gone(window, start, end);
+    // And the letters that went away before that are another change.
+    if (is_done && row > region->start.row) {
+        bk_vim_changes_add(window, start, window->change_tag);
+    }
+    bk_vim_change_end(window);
+    if (!is_done) return false;
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, start));
     bk_vim_change_marks(window, start, start);
     BK_ASSERT(window->cursor <= start);
@@ -227,6 +239,12 @@ static bool operators_delete_lines(
     if (!bk_vim_delete_keep(window, region, reg)) return false;
     if (end > start) {
         bk_vim_marks_leave(window, region->start.row, region->end.row);
+        // With the last lines, the line before them.
+        const bool has_line = end > bk_vim_line_start(window, region->start.row);
+        const uint32_t row = region->start.row;
+        bk_vim_change_at(window, has_line && region->end.row == last && row > 0
+                                     ? bk_vim_line_start(window, row - 1U)
+                                     : start);
         if (!bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     }
     bk_vim_last_line_forget(window);
@@ -498,6 +516,16 @@ static bk_vim_text operators_case_text(
     return bk_vim_build_text(&build);
 }
 
+/// What has the same letters is a step of undo, and no change.
+static void operators_case_add(bk_vim_window *window, bk_vim_edits *edits, bk_vim_operator op,
+    uint32_t start, bk_vim_text text) {
+    const bk_vim_text wanted = operators_case_text(window, op, text);
+    BK_ASSERT(start + text.size <= bk_vim_size(window));
+    BK_ASSERT(edits->count == 0 || edits->all != NULL);
+    edits->are_same = edits->are_same && bk_vim_text_is(wanted, text);
+    bk_vim_edits_add(edits, start, start + text.size, wanted);
+}
+
 /// An exclusive end is moved back, as `op_tilde` does. In the first column that is the line
 /// before, and then all of the line changes.
 static bk_vim_region operators_case_region(
@@ -519,18 +547,19 @@ static bool operators_case_change(
     bk_vim_window *window, bk_vim_operator op, const bk_vim_region *region) {
     const bk_vim_region own = operators_case_region(window, region);
     bk_vim_edits edits = bk_vim_edits_open_rows(window, own.start.row, own.end.row);
+    edits.are_same = true;
     uint32_t start = bk_vim_line_start(window, own.start.row);
     bk_vim_place cursor = own.start;
     if (own.kind == BK_VIM_CHARS) {
         uint32_t end = 0;
         bk_vim_region_bytes(window, &own, &start, &end);
         const bk_vim_text text = bk_vim_copy(window, start, end);
-        bk_vim_edits_add(&edits, start, end, operators_case_text(window, op, text));
+        operators_case_add(window, &edits, op, start, text);
     } else if (own.kind == BK_VIM_LINES) {
         for (uint32_t row = own.start.row; row <= own.end.row; row += 1) {
             const uint32_t line = bk_vim_line_start(window, row);
             const bk_vim_text text = bk_vim_line(window, row);
-            bk_vim_edits_add(&edits, line, line + text.size, operators_case_text(window, op, text));
+            operators_case_add(window, &edits, op, line, text);
         }
     } else {
         uint32_t left = 0;
@@ -543,10 +572,12 @@ static bool operators_case_change(
             bk_vim_block_find(&block, line, BK_VIM_BLOCK_YANK);
             const uint32_t at = bk_vim_line_start(window, row) + block.start;
             const bk_vim_text text = bk_vim_text_part(line, block.start, block.start + block.bytes);
-            bk_vim_edits_add(&edits, at, at + text.size, operators_case_text(window, op, text));
+            operators_case_add(window, &edits, op, at, text);
         }
     }
     window->cursor = bk_vim_byte_on_letter(window, cursor);
+    const uint32_t line = bk_vim_line_start(window, own.start.row);
+    bk_vim_change_at(window, own.kind == BK_VIM_CHARS ? start : line);
     if (!bk_vim_edits_apply(window, &edits)) return false;
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
     if (own.kind == BK_VIM_BLOCK) {

@@ -294,6 +294,33 @@ static void insert_marks(const bk_vim_window *window) {
     bk_vim_change_marks(window, start, end > start ? end : start);
 }
 
+/// `. is the last letter that was typed, or where the last line break went in. The other rows of a
+/// block come after it, and then it is in the first one of those.
+static void insert_mark_change(bk_vim_window *window) {
+    const uint32_t key = window->insert.key_last;
+    const bool deletes = key == BK_VIM_KEY_BACKSPACE || key == BK_VIM_CTRL('h') ||
+                         key == BK_VIM_CTRL('w') || key == BK_VIM_CTRL('u') ||
+                         key == BK_VIM_KEY_DELETE;
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    const bool is_break = key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m') ||
+                          key == BK_VIM_CTRL('j');
+    BK_ASSERT(window->change_depth > 0);
+    if (window->insert.block_count > 1 && window->cursor > window->insert.start_first) {
+        window->change_mark = bk_vim_line_next(window, at.row);
+        return;
+    }
+    if (key == BK_VIM_CTRL('t') || key == BK_VIM_CTRL('d')) {
+        window->change_mark = window->cursor - at.column;
+    } else if (is_break && at.row > 0) {
+        window->change_mark = bk_vim_line_end(window, at.row - 1U);
+    } else if (at.column > 0 && !deletes) {
+        window->change_mark = window->cursor - at.column + bk_vim_letter_before(window, at);
+    } else {
+        window->change_mark = window->cursor;
+    }
+    BK_ASSERT(window->change_mark <= window->cursor);
+}
+
 /// Ends the insert. After CTRL-O the cursor only goes back from the end of the line. False if the
 /// count could not be done, and it ended anyway.
 static bool insert_end(bk_vim_window *window, bool is_one_command) {
@@ -324,6 +351,7 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
     const bool has_none = insert->has_parts && insert->raw.size == 0;
     if (!insert->has_moved && !has_none) insert_keep_last(window);
     if (!insert->has_moved || insert->block_count > 0) insert_marks(window);
+    if (!insert->has_moved) insert_mark_change(window);
     bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_INSERT], window->cursor);
     bk_vim_insert_alone(window);
     window->mode = BK_VIM_NORMAL;
@@ -652,6 +680,7 @@ static void insert_go(bk_vim_window *window, uint32_t place) {
     if (!insert->has_moved) {
         insert_keep_last(window);
         insert_marks(window);
+        insert_mark_change(window);
     }
     bk_vim_change_end(window);
     bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
@@ -802,8 +831,9 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
         return insert_escape(window);
     }
     if (insert_is_move(key)) {
-        insert->key_last = 0;
-        return insert_move(window, key);
+        const bool is_good = insert_move(window, key);
+        insert->key_last = 0; // Until here it says where `. is.
+        return is_good;
     }
     if (key == BK_VIM_CTRL('o')) return insert_one_command(window); // It types nothing.
     if (bk_vim_insert_is_idle(window, key)) return true;
@@ -836,6 +866,7 @@ bool bk_vim_insert_text(bk_vim_window *window, bk_vim_text text) {
     const bool had_changed = window->insert.has_changed;
     const uint32_t place = window->cursor;
     insert_start_again(window);
+    window->insert.key_last = 0;
     bk_vim_insert_paste(window, true);
     if (window->vim->is_repeat_recording) bk_vim_record_text(&window->vim->repeat_next, text);
     bk_vim_insert_raw_text(window, text);

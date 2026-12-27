@@ -2,6 +2,7 @@
 #define BLK_UNSTABLE
 #include "base/assert.h"
 
+#include "vim/changes.h"
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex_parts.h"
@@ -71,8 +72,7 @@ static bool ex_notes_registers(bk_vim_window *window, bk_vim_text argument) {
     return true;
 }
 
-/// A number that ends in a column.
-static void ex_notes_number(bk_vim_build *build, uint32_t number, uint32_t columns) {
+void bk_vim_ex_number(bk_vim_build *build, uint32_t number, uint32_t columns) {
     uint32_t digits = 1;
     for (uint32_t left = number; left >= 10U; left /= 10U) digits += 1;
     BK_ASSERT(columns > 0);
@@ -94,9 +94,9 @@ static bool ex_notes_marks(bk_vim_window *window, bk_vim_text argument) {
         bk_vim_build_add(&build, BK_VIM_TEXT("\n "));
         bk_vim_build_fill(&build, name, 1);
         bk_vim_build_fill(&build, ' ', 1);
-        ex_notes_number(&build, at.row + 1U, 6);
+        bk_vim_ex_number(&build, at.row + 1U, 6);
         bk_vim_build_fill(&build, ' ', 1);
-        ex_notes_number(&build, at.column, 4);
+        bk_vim_ex_number(&build, at.column, 4);
         bk_vim_build_fill(&build, ' ', 1);
         bk_vim_build_add(&build, bk_vim_line_head(window, at.row));
     }
@@ -246,6 +246,11 @@ bool bk_vim_ex_state(bk_vim_window *window, const bk_vim_ex_command *command) {
     if (id == BK_VIM_EX_MARKS) return ex_notes_marks(window, argument);
     if (id == BK_VIM_EX_FORGET_MARKS) return ex_notes_forget_all(window, command);
     if (id == BK_VIM_EX_MARK) return ex_notes_mark(window, command);
+    if (id == BK_VIM_EX_CHANGES) {
+        if (!bk_vim_ex_nothing(window, argument)) return false;
+        bk_vim_changes_say(window);
+        return true;
+    }
     if (id == BK_VIM_EX_LET) return ex_notes_let(window, argument);
     return ex_notes_lines(window, &command->range);
 }

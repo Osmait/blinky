@@ -148,6 +148,7 @@ static bool comments_do(bk_vim_window *window, uint32_t first, uint32_t last, bk
     BK_ASSERT(first <= last);
     bk_vim_change_begin(window);
     const bool is_done = comments_toggle(window, first, last);
+    window->change_mark = bk_vim_line_start(window, first); // `. is there, and not at the cursor.
     bk_vim_change_end(window);
     window->cursor = bk_vim_byte_on_letter(window, cursor);
     window->wants_again = true;

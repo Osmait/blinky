@@ -13,6 +13,7 @@
 #define BK_VIM_COLUMN_MAX UINT32_MAX
 #define BK_VIM_NOWHERE UINT32_MAX
 #define BK_VIM_JUMPS_MAX 100U
+#define BK_VIM_CHANGES_MAX 100U
 #define BK_VIM_UNDO_CURSORS 1024U    // A power of two.
 #define BK_VIM_LAST_LINE_BYTES 4096U // Of the line that `U` puts back.
 #define BK_VIM_UNDO_MOVED 64U        // The same.
@@ -243,6 +244,10 @@ typedef struct bk_vim_buffer {
     bk_vim_mark marks[BK_VIM_MARKS];
     uint32_t mark_stamps[BK_VIM_MARKS]; // Another one when somebody sets it, not when it moves.
     bk_vim_mark specials[BK_VIM_MARK_SPECIALS];
+    bk_vim_mark changes[BK_VIM_CHANGES_MAX]; // For `g;`: where each change was, the last one last.
+    uint32_t changes_count;
+    uint32_t changes_tag; // The step of undo of the last one.
+    bool change_is_new;   // No change of that step was far enough to be one more.
     bk_vim_visual visual;
     bk_vim_undo_cursor undo_cursors[BK_VIM_UNDO_CURSORS];
     uint32_t undo_second; // From when `:earlier` and `:later` count.
@@ -499,7 +504,8 @@ typedef struct bk_vim_window {
     uint32_t jumps_count;
     uint32_t jump_at;
     bk_vim_mark jump_mark; // `''`.
-    uint64_t version;      // The one of the document that it saw.
+    uint32_t change_at; // Of the changes of its document, for `g;`. After the last one it is all.
+    uint64_t version;   // The one of the document that it saw.
     uint32_t selected_cursor;
     uint32_t selected_anchor;
     uint32_t selected_count;
@@ -509,6 +515,7 @@ typedef struct bk_vim_window {
     uint32_t typed_cursor;       // Where the last command was typed: undo goes back there.
     bool has_typed_cursor;       // Nothing changed the text since then.
     uint32_t change_mark;        // Where `. goes, or BK_VIM_NOWHERE.
+    uint32_t change_next_mark;   // The one of the next edit, or BK_VIM_NOWHERE.
     uint32_t change_tag;
     uint64_t change_version; // The text after the last change, if what comes is of its step. Or 0.
     bool change_has_edits;   // Its step has some, also the ones of a change before.

@@ -743,6 +743,26 @@ static void an_insert_ends_as_in_vim(void) {
 }
 
 /// CTRL-W and CTRL-U stop again where the insert started after they went over it.
+/// `` `. `` is the last letter that was typed, also if a cursor key came after it, or where Enter
+/// split the line. As Neovim 0.13.0, with the keys one by one.
+static void a_cursor_key_leaves_the_change_at_the_last_letter(void) {
+    static const struct {
+        const char *keys;
+        const char *after;
+        uint64_t cursor;
+    } rows[] = {{"ia<CR><Esc>`.", "a\none\ntwo", 0}, {"ox<CR><CR><Esc>`.", "one\nx\n\n\ntwo", 6},
+        {"3ia<CR><Esc>`.", "a\na\na\none\ntwo", 4}, {"ia<CR>b<Esc>`.", "a\nbone\ntwo", 2},
+        {"iab<Down><Esc>`.", "abone\ntwo", 1}, {"Aab<Home><Esc>0`.", "oneab\ntwo", 4},
+        {"i\xC3\xA9<Down><Esc>`.", "\xC3\xA9one\ntwo", 0}, {"ia<CR><Up><Esc>`.", "a\none\ntwo", 0}};
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece("one\ntwo"), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, rows[index].keys) == BLK_OK);
+        vim_world_check(&world, rows[index].after, rows[index].cursor);
+        vim_world_close(&world);
+    }
+}
+
 static void an_insert_stops_where_it_started(void) {
     static const typed_case cases[] = {
         {"one two", "A<C-w>three four<C-w><C-w>y<Esc>", "one thry", 7},
@@ -1035,6 +1055,7 @@ int main(void) {
         TEST_CASE(an_indentation_goes_away_with_the_key_after_a_click),
         TEST_CASE(after_a_click_the_indentation_waits_for_who_types),
         TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth), TEST_CASE(an_insert_ends_as_in_vim),
+        TEST_CASE(a_cursor_key_leaves_the_change_at_the_last_letter),
         TEST_CASE(an_insert_stops_where_it_started), TEST_CASE(a_soft_tab_is_written_as_in_vim),
         TEST_CASE(a_tab_that_nobody_types_goes_by_the_options),
         TEST_CASE(a_paste_is_the_same_each_time), TEST_CASE(the_rows_of_an_insert_wait_for_its_end),

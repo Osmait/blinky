@@ -239,6 +239,7 @@ bool bk_vim_add(bk_vim_window *window, int64_t amount) {
         window->cursor = start + text.size - 1U;
         window->wants_again = true;
         bk_vim_change_marks(window, start, window->cursor);
+        window->change_mark = bk_vim_line_start(window, at.row);
     }
     bk_vim_change_end(window);
     return is_done;
@@ -301,6 +302,7 @@ bool bk_vim_add_region(
         last = bk_vim_edits_move(&edits, (uint32_t)edit->start, false);
         last += (uint32_t)edit->text_bytes - 1U;
     }
+    bk_vim_change_at(window, bk_vim_line_start(window, region->start.row));
     if (!bk_vim_edits_apply(window, &edits)) return false;
     if (first != BK_VIM_NOWHERE) bk_vim_change_marks(window, first < last ? first : last, last);
     window->cursor = bk_vim_byte_on_letter(window, cursor);

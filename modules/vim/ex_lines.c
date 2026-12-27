@@ -96,6 +96,7 @@ static bool ex_lines_delete_each(bk_vim_window *window, bk_vim_frame *frame) {
     const uint32_t place = bk_vim_edits_move(&edits, (uint32_t)last->start, false);
     bk_vim_marks_leave_each(window, frame, count);
     frame->line_at += count; // The edits move the lines that are left.
+    bk_vim_change_at(window, place);
     if (!bk_vim_edits_apply(window, &edits)) return false;
     bk_vim_last_line_forget(window);
     if (is_all) window->buffer->version_emptied = bk_vim_version(window);
@@ -238,6 +239,7 @@ static bool ex_lines_copy_each(bk_vim_window *window, bk_vim_frame *frame) {
         copy += (uint32_t)edits.all[index].text_bytes;
     }
     frame->line_at = next; // The edits move the lines that are left.
+    bk_vim_change_at(window, copy);
     if (!bk_vim_edits_apply(window, &edits)) return false;
     bk_vim_last_line_forget(window);
     ex_lines_end(window, bk_vim_place_of(window, copy).row, want);
@@ -254,6 +256,9 @@ static bool ex_lines_copy(bk_vim_window *window, const bk_vim_ex_command *comman
     const uint32_t place = ex_lines_place(window, row);
     const bk_vim_text text = ex_lines_text(window, range, row == (int64_t)bk_vim_row_last(window));
     BK_ASSERT(range->first <= range->last);
+    // After the last line there is a line break first.
+    const bool is_last = row == (int64_t)bk_vim_row_last(window);
+    bk_vim_change_at(window, place + (is_last ? 1U : 0U));
     if (!bk_vim_change_lines(window, place, text)) return false;
     bk_vim_last_line_forget(window);
     const uint32_t first = (uint32_t)(row + 1);

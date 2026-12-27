@@ -5,6 +5,7 @@
 #include "base/assert.h"
 
 #include "blinky.h"
+#include "vim/changes.h"
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/follow.h"
@@ -227,6 +228,9 @@ static blk_result undo_one(bk_vim_window *window, bool is_redo) {
     bk_vim_follow_others(window, before);
     bk_vim_marks_undo_done(window, &marks, answer.tag);
     if (step.has_followers) bk_vim_followers_go(window, &step.followers);
+    // After the others went with the text: it takes the place of the last one.
+    bk_vim_changes_add(
+        window, bk_vim_mark_place(window, &window->buffer->specials[BK_VIM_MARK_CHANGE]), 0);
     bk_vim_scratch_return(&window->vim->scratch, used);
     bk_vim_change_again(window); // What a line of commands, or a macro, does after it.
     window->has_typed_cursor = false;

@@ -28,6 +28,7 @@ typedef struct bk_vim_edits {
         are_lines; // What goes in at the start of a line is whole lines: its marks go down with it.
     bool are_joins;  // Each line break that goes away takes its line, also after an empty one.
     bool are_breaks; // The marks after a line break go with their letters to the new line.
+    bool are_same;   // They are a step of undo that changes nothing: `. stays.
     bk_vim_edits_line line;
     bool is_region; // The cursor goes to its start first, and `U` goes there.
 } bk_vim_edits;
@@ -44,6 +45,10 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits);
 
 /// Whether they fit, before a command that writes a register. False as `bk_vim_edits_apply`.
 bool bk_vim_edits_fit(bk_vim_window *window, const bk_vim_edits *edits);
+
+/// Where `. goes with the next edit, as the text is after it. If nobody says it before the edit,
+/// nor `change_mark` after it, it is the cursor when the change ends.
+void bk_vim_change_at(bk_vim_window *window, uint32_t place);
 
 /// One edit.
 bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text);

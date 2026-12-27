@@ -327,6 +327,7 @@ static bool sort_change(bk_vim_window *window, const bk_vim_ex_range *range, bk_
         places[index].row = BK_VIM_NOWHERE;
         if (place >= start && place <= end) places[index] = bk_vim_place_of(window, place);
     }
+    bk_vim_change_at(window, start);
     if (!bk_vim_change(window, start, end, sorted)) return false;
     for (uint32_t index = 0; index < BK_VIM_MARKS; index += 1) {
         bk_vim_mark *mark = &buffer->marks[index];

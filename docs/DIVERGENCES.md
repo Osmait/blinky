@@ -224,6 +224,8 @@ another way since 0.13 have the answer of 0.13.0. A test fails if one of them st
 | `repeat-count` | `vld3.`, or `Vjjd.` with two lines left | 0.13 takes three times the area and a part of it more, and nothing at all if that does not fit | The count is of nothing, and what there is goes | It is what Vim 9.2 and Neovim 0.12.5 do |
 | `repeat-register` | `vld` and then `"b.` | 0.13 does not use the register if the change was over an area: `"b` stays as it was. After `x` it does | The register is for the change, always | It is what Vim 9.2 does |
 | `last-break` | `:$s/\n/<&>/` | `&` has a line break, though the last line has none in a file that ends there | `&` has the text that was there | A replacement does not write what the text did not have |
+| `changes-end` | `Gddggg;` | `E19`: the place of the change is after the last line. `` `. `` says it too | It goes to the last line | A place is always in the text here, for the text may change under it |
+| `changes-undo` | `:2,3m$<CR>ug;` | The last place is in the last block of lines that the undo put back | It is where the undo leaves the cursor | An undo here is one step, and not a list of blocks |
 | `place-before` | ``` `` ``` before any jump | It goes to the first line | Nothing happens | There is no place before, and the cases of `vim.tsv` say so |
 
 What nobody has recorded, and is not as Vim either:
@@ -313,18 +315,17 @@ them starts to work, so the list stays true.
 
 | What | What happens | Which ones |
 | --- | --- | --- |
-| Commands of `:` | E492 | `:put`, `:retab`, `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:undolist`, `:undojoin`, `:wundo`, `:rundo`, `:startinsert`, `:abbreviate`, `:smagic`, `:changes`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd` |
-| Commands of `:` | E492 | `:retab`, `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:earlier`, `:later`, `:startinsert`, `:abbreviate`, `:smagic`, `:changes`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd` |
-| Commands of `:` | E492 | `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:earlier`, `:later`, `:startinsert`, `:abbreviate`, `:smagic`, `:changes`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd` |
+| Commands of `:` | E492 | `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:undolist`, `:undojoin`, `:wundo`, `:rundo`, `:startinsert`, `:abbreviate`, `:smagic`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd`, `:make`, `:grep`, `:cnext`, `:args`, `:redir`, `:terminal`, `:spellgood`, `:digraphs`, `:iabbrev` |
 | Patterns | E383 | `\%Vab`, `a\%[b]`, `\%1lab`, `\%1cab`, `\%#ab`, `\(a\)\@>b`, `\Zab` |
 | Patterns | E486 | `[[=a=]]b`, `[[.a.]]b` |
 | Operators | This operator | `g@j`, `zfj`, `zyj` |
-| Keys of Normal mode | The bell | `gf`, `gx`, `g;`, `g,`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
+| Keys of Normal mode | The bell | `gf`, `gx`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
 | Registers | The bell | `"%`, `"#`, `"=` |
 
 - `<S-CR>`, `<C-Del>`, `<C-Insert>`, `<C-Space>` and the keys with Alt do nothing in Normal and Visual mode, and the app may
   take them. In Neovim they are CTRL-F, `x`, `i`, `W`, and `<Esc>` before the key.
 - In an insert, CTRL-K puts no digraph: its two letters are taken, and nothing goes in. CTRL-X completes nothing.
 - The marks `A` to `Z` are the ones of the small letters: `mB` moves the mark `b`.
+- `:changes` shows the places around the one of the window, and 60 bytes of each line: a message here has 1 KiB.
 - `:silent`, `:keepjumps`, `:keepmarks`, `:keeppatterns`, `:lockmarks` and `:noautocmd` may go before a command, and only that:
   the messages, the marks, the jumps and the last search are as without them. `:silent!` does not hide an error.

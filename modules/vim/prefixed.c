@@ -3,6 +3,7 @@
 #include "base/assert.h"
 #include "base/utf8.h"
 
+#include "vim/changes.h"
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex.h"
@@ -142,6 +143,17 @@ static bool prefixed_put(bk_vim_window *window, uint32_t key, bk_vim_put_how how
     return bk_vim_changed(window, bk_vim_put(window, &own));
 }
 
+/// `g;` and `g,`. They are no motions, and no jumps either.
+static bool prefixed_change_go(bk_vim_window *window, uint32_t key) {
+    uint32_t place = 0;
+    BK_ASSERT(key == ';' || key == ',');
+    if (bk_vim_is_visual(window->mode)) return false;
+    if (!bk_vim_changes_go(window, bk_vim_count(window), key == ';', &place)) return false;
+    BK_ASSERT(place <= bk_vim_size(window));
+    const bk_vim_target target = {.place = bk_vim_place_of(window, place)};
+    return bk_vim_motion_done(window, &target);
+}
+
 /// The ones that change the text or the area.
 static bool prefixed_g_change(bk_vim_window *window, uint32_t key) {
     const uint32_t count = bk_vim_count(window);
@@ -202,6 +214,7 @@ static bool prefixed_g(bk_vim_window *window, uint32_t key) {
     if (key == 'r') { // Without tabs, over which it would write the columns, it is the plain one.
         return bk_vim_await_letter(window, key);
     }
+    if (key == ';' || key == ',') return prefixed_change_go(window, key);
     if (key == 'a' || key == '8') {
         return bk_vim_ended(window, prefixed_say_letter(window, key == '8'));
     }

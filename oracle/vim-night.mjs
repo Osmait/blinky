@@ -106,6 +106,7 @@ const kinds = [
 	// A mapping that leaves the line open, and what is typed after it.
 	[1, () => `:nnoremap Q :${range()}s/${pattern()}/<CR>Q${other()}/${one(['', 'g'])}<CR>`],
 	[2, () => `m${one(['a', 'b'])}`],
+	[4, () => number() + one(['g;', 'g;', 'g,'])],
 	[1, () => `/${pattern()}${maybe(5, () => '\\n')}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'vgnd', 'dgN', 'gnyP'])}`],
 ];
 const all = kinds.reduce((sum, [weight]) => sum + weight, 0);
@@ -126,10 +127,15 @@ const cases = Array.from({ length: Number(count) }, () => {
 	// `repeat-arrows`, `repeat-visual-mode` and `repeat-count`.
 	const has = keys.findIndex(one => /<(Left|Right|Up|Down|Home|End)>|^(v|V|<C-v>)/.test(one));
 	// A `cgn` that finds nothing leaves them for its dot too.
+	// What is typed at once is one change for Neovim, and a letter at a time it is where the last one went. After an undo the
+	// place is `undo-cursor`.
+	const firstUndo = keys.findIndex(one => /^\d*U?(u|<C-r>)|^\d*g[-+]|^:(earlier|later)/.test(one));
+	const types = keys.findIndex(one => /<Esc>|normal/.test(one));
+	const placed = (one, index) => !/^\d*g[;,]$/.test(one) ? one : firstUndo >= 0 && firstUndo < index ? '' : types >= 0 && types < index ? `${one}0` : one;
 	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d*\.$|(?<=cgnZ<Esc>|^U)\.$/, '');
 	const moments = keys.some(one => /^\d*g[-+]|^:(earlier|later)/.test(one));
 	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)/.test(one));
-	return { lines, row, col, undoes, moments, keys: [first, ...keys.map(dotted).filter(one => one !== '')] };
+	return { lines, row, col, undoes, moments, keys: [first, ...keys.map(placed).map(dotted).filter(one => one !== '')] };
 });
 
 // Neovim -----------------------------------------------------------------------------------------
@@ -151,6 +157,7 @@ vim.api.nvim_win_set_cursor(0, { case.row + 1, case.col })
 for _, keys in ipairs(case.keys) do
   type_keys(keys)
   vim.cmd('mode') -- An error that is still seen makes the next insert wait for a second.
+  if vim.v.errmsg:find('E19:', 1, true) then vim.cmd('qa!') end -- \`changes-end\` of docs/DIVERGENCES.md.
   -- See text().
   local count = vim.api.nvim_buf_line_count(0)
   if count > 1 and vim.fn.getline(count) == '' then vim.cmd('qa!') end

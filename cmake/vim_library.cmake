@@ -4,6 +4,7 @@ set(vim_sources
   modules/vim/blocks.c
   modules/vim/brackets.c
   modules/vim/calls.c
+  modules/vim/changes.c
   modules/vim/comments.c
   modules/vim/edits.c
   modules/vim/events.c

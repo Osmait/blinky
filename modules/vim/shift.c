@@ -7,6 +7,7 @@
 
 #include "blinky.h"
 #include "vim/blocks.h"
+#include "vim/changes.h"
 #include "vim/comments.h"
 #include "vim/edits.h"
 #include "vim/events.h"
@@ -101,7 +102,7 @@ bool bk_vim_shift(
     bk_vim_window *window, uint32_t first, uint32_t last, bool is_left, uint32_t amount) {
     BK_ASSERT(first <= last);
     BK_ASSERT(last <= bk_vim_row_last(window));
-    window->change_mark = bk_vim_line_start(window, first);
+    bk_vim_change_at(window, bk_vim_line_start(window, first));
     bk_vim_edits edits = bk_vim_edits_open_rows(window, first, last);
     for (uint32_t row = first; row <= last; row += 1) {
         bk_vim_near line = bk_vim_near_open(window, row);
@@ -146,6 +147,7 @@ bool bk_vim_shift_block(
         bk_vim_edits_add(&edits, start, start + line.size, bk_vim_build_text(&build));
     }
     BK_ASSERT(edits.count <= region->end.row - region->start.row + 1U);
+    bk_vim_change_at(window, bk_vim_line_start(window, region->start.row));
     return bk_vim_edits_apply(window, &edits);
 }
 
@@ -186,9 +188,13 @@ bool bk_vim_tilde(bk_vim_window *window, uint32_t count) {
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     const bk_vim_place end = shift_tilde_letters(window, at, count, &build);
     const bk_vim_text text = bk_vim_build_text(&build);
+    const uint32_t after = bk_vim_byte_of(window, end);
+    bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.are_same = bk_vim_text_is(text, bk_vim_copy(window, start, after));
+    bk_vim_edits_add(&edits, start, after, text);
     bk_vim_change_begin(window);
-    window->change_mark = start;
-    const bool is_done = bk_vim_change(window, start, bk_vim_byte_of(window, end), text);
+    bk_vim_change_at(window, start);
+    const bool is_done = bk_vim_edits_apply(window, &edits);
     if (is_done) {
         window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, start + text.size));
         window->wants_again = true;
@@ -222,6 +228,7 @@ static bool shift_replace_with_line(bk_vim_window *window, bk_vim_place at, uint
     bk_vim_build_fill(&build, '\n', 1);
     bk_vim_build_add(&build, indent);
     const uint32_t start = bk_vim_line_start(window, at.row);
+    bk_vim_change_at(window, start + at.column);
     if (!bk_vim_change(window, start + at.column, start + after, bk_vim_build_text(&build))) {
         return false;
     }
@@ -495,6 +502,9 @@ bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_
         window->wants_again = true;
         // From where the first line ended to the end of all.
         bk_vim_change_marks(window, start + first_size, start + size);
+        // It is two changes: where the first line ended, and in the line that went away.
+        bk_vim_changes_add(window, start + first_size, window->change_tag);
+        window->change_mark = bk_vim_line_next(window, row);
     }
     bk_vim_change_end(window);
     return is_done;

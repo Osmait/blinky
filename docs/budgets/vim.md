@@ -35,8 +35,9 @@ usual ones are in parentheses.
 | Which window made a request | 64 × 8 bytes | The message of the answer to an older one shows nowhere |
 | The state of a window | `windows_max` (16) × 3.5 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
 | Its jumps | 100 × 20 bytes, as in Vim | The oldest goes |
+| The changes of a document, for `g;` | 100 × 20 bytes, as in Vim, of the ones of its buffer | The oldest goes, and each window stays at its own |
 | The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |
-| A buffer | `windows_max` × 24.9 KiB | It has always one, for there is a place for each window |
+| A buffer | `windows_max` × 26.9 KiB | It has always one, for there is a place for each window |
 | Its undo cursors, with the second of each step | 1,024 × 12 bytes, of those | Undo that is older leaves the cursor in the first line that changed, and `:earlier 10s` stops before it |
 | Its last line that changed, for `U` | 4,096 bytes, of those | `U` says that the line is too long, and does nothing |
 | Its steps that only moved lines | 64 × 16 bytes, of those | Undo of one that is older leaves the marks where the lines were |
@@ -50,7 +51,8 @@ all of it at once has to say its own limits.** They were 16 MiB, 4 MiB and 10,00
 the 37 commands of `docs/benchmarks/neovim.md` were refused over 3 MB of text. Now none is. Over 12 MB only one of
 the 20 that change all of the text was, `:%s/o/xy/g`, for its 1,200,000 edits were more than the steps of undo of the app.
 
-In a document, a buffer takes one anchor for each mark that is set, up to 40, and a window one for each jump, up to 101.
+In a document, a buffer takes one anchor for each mark that is set, up to 40, and one for each change, up to
+100. A window takes one for each jump, up to 101.
 
 ## How each part works
 
@@ -165,7 +167,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | `module.c`, `calls.c`, `answers.c`, `events.c` | What the app calls, the memory, the events and the requests |
 | `run.c`, `typeahead.c`, `mappings.c`, `pending.c`, `notation.c` | The loop that takes keys, and the command that is half written |
 | `lines.c`, `near.c`, `letters.c`, `edits.c`, `room.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
-| `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `line_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
+| `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `changes.c`, `line_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
 | `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `last_line.c`, `repeat.c` | Normal mode |
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |
 | `patterns*.c`, `matches.c`, `search*.c`, `seek.c`, `histories.c` | Search |

@@ -215,6 +215,7 @@ const sweep_command sweep_commands[] = {
     KEYS("M"),
     KEYS("L"),
     KEYS(";"),
+    KEYS("rag;"),
     KEYS("*"),
     KEYS("#"),
     KEYS("n"),
