@@ -2,6 +2,7 @@
 
 #include "blinky.h"
 
+#include "base/utf8.h"
 #include "json.h"
 #include "rules/colours.h"
 #include "rules/grammar.h"
@@ -232,6 +233,62 @@ static void a_long_line_has_its_colours(void) {
 }
 
 // An empty line may come without a text.
+// A line with long repetitions of something, and a letter that is typed at any column of it. What
+// the other columns leave changes no answer, and the answer is the one of the whole line.
+static void what_other_columns_leave_changes_no_type(void) {
+    static const char *const pieces[] = {
+        " ", "a", "7", "\t", "=", "\"", "/", "é", "* ", "(", "'", " a", "\\", "#"};
+    static const char typed[] = "\"'(x /`";
+    static bk_lexer_places left;
+    static bk_lexer_places none;
+    static uint8_t line[1200];
+    static uint8_t changed[sizeof(line) + 1U];
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    test_random random = {.state = 540};
+    for (uint32_t round = 0; round < 4U * languages->count; round += 1) {
+        const uint32_t language = round % languages->count;
+        uint32_t size = 0;
+        for (uint32_t run = 0; run < 3U; run += 1) {
+            const char *piece = pieces[test_random_next(&random) % 14U];
+            const uint32_t bytes = (uint32_t)strlen(piece);
+            const uint32_t times = 1U + (test_random_next(&random) % (run == 1U ? 390U : 90U));
+            for (uint32_t at = 0; at < times; at += 1) {
+                for (uint32_t byte = 0; byte < bytes; byte += 1)
+                    line[size + byte] = (uint8_t)piece[byte];
+                size += bytes;
+            }
+        }
+        const uint32_t state = bk_lexer_start(&lexer, language);
+        bk_lexer_places_open(&left, size);
+        for (uint32_t step = 0; step < 40U; step += 1) {
+            uint32_t column = round % 2U == 0 ? step * size / 40U
+                                              : test_random_next(&random) % size;
+            while (bk_utf8_is_tail(line[column])) column -= 1U;
+            (void)memcpy(changed, line, column);
+            changed[column] = (uint8_t)typed[test_random_next(&random) % (sizeof(typed) - 1U)];
+            (void)memcpy(&changed[column + 1U], &line[column], size - column);
+            const bk_line_text text = {
+                .text = changed, .size_bytes = size + 1U, .has_newline = true};
+            uint32_t types[2] = {0, 0};
+            const bk_line_outcome outcome = bk_lexer_type_at(
+                &lexer, state, &text, column, &left, &types[0]);
+            bk_lexer_places_open(&none, size);
+            TEST_CHECK(bk_lexer_type_at(&lexer, state, &text, column, &none, &types[1]) == outcome);
+            TEST_CHECK(types[0] == types[1]);
+            bk_line_colours whole = {.tokens = tokens, .tokens_max = TOKENS_MAX};
+            bk_lexer_colour(&lexer, language, state, &text, &whole);
+            if (whole.outcome != BK_LINE_GOOD) continue;
+            TEST_CHECK(outcome == BK_LINE_GOOD);
+            uint32_t token = 0;
+            while (token + 1U < whole.tokens_count && tokens[token + 1U].start <= column)
+                token += 1;
+            TEST_CHECK(types[0] == tokens[token].type);
+        }
+        bk_lexer_clear(&lexer);
+    }
+}
+
 static void a_line_without_a_text(void) {
     const bk_lexer_limits limits = bk_lexer_limits_usual();
     lexer_open(&limits);
@@ -358,6 +415,7 @@ int main(int argc, char **argv) {
         TEST_CASE(a_long_value_has_its_colours),
         TEST_CASE(a_long_string_has_its_colours),
         TEST_CASE(a_long_line_has_its_colours),
+        TEST_CASE(what_other_columns_leave_changes_no_type),
         TEST_CASE(a_line_without_a_text),
         TEST_CASE(a_rule_that_failed_comes_back_after_the_repetition),
         TEST_CASE(a_long_repetition_counts_what_it_costs),

@@ -144,6 +144,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   in order one by one. With 10,000, a step took up to 31 ms, and now it takes what it takes for cursors in order.
 - **Faster**: Move Line Up and Down with thousands of cursors on blank lines, in a language with rules of indentation, as
   Ruby. Each cursor read all the blank lines above it. With 1,000 lines, moving them down took 0.87 s, and now it takes 5 ms.
+- **Faster**: a quote typed with thousands of cursors between the blanks of one line. Each cursor went over all the blanks
+  to know what its letter would be. With 8,000 cursors it took 0.33 s, and now it takes 55 ms.
 - **Breaks the API**: `paint`, `flags` and `lane` of `blk_decoration` have 32
   bits, as the eight of `flags` were all used. Build again; code that writes them stays as it is.
 - **Breaks the API**: `settings` of `blk_editor_options`, `blk_view_options` and `blk_completion_options` is a pointer to them,

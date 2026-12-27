@@ -106,7 +106,8 @@ A command needs one of two things:
 
 The second one is asked by each cursor, and all of them may be in one line. So `bk_colours` keeps 64 places of the last line
 that was asked for, in 1.5 KiB: each one is between two tokens, and says how far somebody looked to get there. What comes
-after that does not change it, so another letter further on goes on from there. `docs/budgets/monarch.md` says it.
+after that does not change it, so another letter further on goes on from there. No place is inside of a token, so they also
+keep one long repetition, as the blanks of a line: 12 bytes more. `docs/budgets/monarch.md` says it.
 
 The columns and the units of a line are counted from its start, and each cursor that goes down asks for the ones of two
 lines. So a command keeps how far it counted in the last two lines of 256 bytes or more (`bk_counted_lines`, 124 bytes in the

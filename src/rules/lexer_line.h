@@ -46,10 +46,19 @@ typedef struct bk_lexer_place {
     uint64_t steps_left;
 } bk_lexer_place;
 
+/// A rule that is only a repetition of one set, as the one of the blanks, and that matched from a
+/// place of the line: every letter from `at` to `end` is of its set.
+typedef struct bk_lexer_run {
+    uint32_t rule;
+    uint32_t at;
+    uint32_t end; // Zero for none.
+} bk_lexer_run;
+
 /// Places of one line, each one the last known in its part of it. They are of no use after the
 /// lexer forgets states.
 typedef struct bk_lexer_places {
     bk_lexer_place items[BK_LEXER_PLACES];
+    bk_lexer_run run; // The last long one: no place is inside of a token.
     uint32_t part_bytes;
 } bk_lexer_places;
 

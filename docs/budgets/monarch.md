@@ -48,7 +48,8 @@ A grammar that never ends in Monaco ends here at the limit of steps. Of 3,600 gr
 **Going on from the middle of a line.** `bk_lexer_type_at` gives the type of the token at one column, without reading more
 than it needs. Each match says the last letter that it looked at, also when it failed or looked ahead, so between two tokens
 it is known how much of the line decides what was found. Those places hold for any line that is the same up to there, and
-the next question starts from the last one that does. After another language inside of the line there are none, because
+the next question starts from the last one that does. No place is inside of a token, so a rule that is only a repetition, as
+the one of the blanks, also keeps up to where it was. After another language inside of the line there are none, because
 looking for its end reads all of the line. The 24th of December of 2026, a quote with 4,000 cursors in a list of one line went
 from 9.4 s to 30 ms in TypeScript, and from 5.4 s to 18 ms in JSON. Colouring a whole file takes 3 to 5% more instructions
 for it.

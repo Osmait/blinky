@@ -37,6 +37,8 @@ typedef struct frame {
 #define RUNS_MAX 4U
 #define REST_BYTES_MIN 256U // Of a line, before what one rule found out is kept for the next place.
 #define RUN_STEPS_MIN 16U   // Of a rule that failed, before it is worth remembering it.
+#define RUN_BYTES_MIN 64U   // Of a rule that is only a repetition, before the same.
+#define RUN_OPS_MAX 5U      // Of such a rule: its start, the repetition and its end.
 
 // A rule that starts with a long repetition and did not match, and where that repetition ended.
 // The rule cannot match from any of the other letters of it.
@@ -385,6 +387,56 @@ static bool scan_has_failed(const scan *now, uint32_t rule) {
     return false;
 }
 
+// The set of a pattern that is one repetition of it and nothing else, or NULL.
+static const bk_pattern_set *run_only_set(const bk_pattern *pattern) {
+    const bk_pattern_set *set = NULL;
+    BK_ASSERT(pattern->ops_count > 0);
+    if (pattern->groups != 1U || pattern->ops_count > RUN_OPS_MAX) return NULL;
+    for (uint32_t index = 0; index < pattern->ops_count; index += 1) {
+        const uint32_t kind = pattern->ops[index].kind;
+        if (kind == BK_OP_SAVE || kind == BK_OP_END) continue;
+        if (kind == BK_OP_TEXT_START && set == NULL) continue;
+        if (set != NULL) return NULL;
+        set = run_set(pattern);
+        if (set == NULL) return NULL;
+    }
+    BK_ASSERT(set == NULL || pattern->ops_count > 1U);
+    return set;
+}
+
+// The match of a rule that is only a repetition, without going again over the letters before the
+// column where it is known. A line of blanks with thousands of cursors is one token for each one.
+// False if the rule is another thing, or if it does not match.
+static bool scan_find_run(
+    const painter *self, scan *now, uint32_t rule, const bk_pattern *pattern) {
+    if (self->places == NULL || self->is_apart || now->size_plain < REST_BYTES_MIN) return false;
+    const bk_pattern_set *set = run_only_set(pattern);
+    if (set == NULL) return false;
+    bk_lexer_run *known = &self->places->run;
+    const uint32_t index = (uint32_t)(set - pattern->sets);
+    const bool is_known = known->rule == rule && known->at == now->at && known->end > now->at &&
+                          self->column > now->at;
+    uint32_t end = now->at;
+    if (is_known) end = known->end < self->column ? known->end : self->column;
+    const uint32_t start = end;
+    uint32_t end_before = end; // Up to the column, where any line with these places is the same.
+    while (end < now->size && bk_pattern_set_has(pattern, index, bk_utf8_point(&now->text[end]))) {
+        end += bk_utf8_letter_bytes(&now->text[end], now->size - end);
+        if (end <= self->column) end_before = end;
+    }
+    bk_pattern_room *room = &self->lexer->room;
+    const uint64_t steps = pattern->ops_count + ((uint64_t)(end - start) >> room->run_shift);
+    if (end == now->at || steps >= room->steps_left) return false;
+    room->steps_left -= steps;
+    const bool is_more = !is_known || end_before > known->end;
+    if (is_more && end_before - now->at >= RUN_BYTES_MIN) {
+        *known = (bk_lexer_run){.rule = rule, .at = now->at, .end = end_before};
+    }
+    now->match.places[0] = 0;
+    now->match.places[1] = end - now->at;
+    return true;
+}
+
 // The first rule that matches. `*action` is NULL if none does.
 static bool scan_find_rule(painter *self, scan *now, const bk_action **action) {
     bk_lexer *lexer = self->lexer;
@@ -410,6 +462,11 @@ static bool scan_find_rule(painter *self, scan *now, const bk_action **action) {
         if (is_late) {
             pattern = bk_lexer_late_rule(lexer, now->match.language, index, false, stack->name);
             if (pattern == NULL) return paint_fail(self, BK_LINE_WRONG);
+        }
+        if (!is_late && scan_find_run(self, now, index, pattern)) {
+            now->match.groups = pattern->groups;
+            *action = &language->actions[rule->action];
+            return true;
         }
         // The same memory may have another pattern later.
         text.is_rest = !is_late && now->size_plain >= REST_BYTES_MIN;
@@ -744,7 +801,11 @@ static bool frame_scan(painter *self, frame *piece) {
         if (!scan_turn(self, &now, piece, &is_entering)) return false;
         if (self->is_known) return true;
         if (!is_entering) {
-            if (has_places) scan_leave_place(self, &now);
+            if (!has_places) continue;
+            scan_leave_place(self, &now);
+            // Nothing that comes later is before the column, so the token there has its type.
+            self->is_known = now.at > self->column;
+            if (self->is_known) return true;
             continue;
         }
         if (now.at < now.size) return true;
