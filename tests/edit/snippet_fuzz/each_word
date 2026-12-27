@@ -1,0 +1,1 @@
+@@${1:a_long name} ${1/([a-z]+)_?/${1:/capitalize}${1:/camelcase}/g}

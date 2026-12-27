@@ -81,10 +81,13 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   # stays with them: in ten seconds it did not get to a second key of Vim. With `-len_control=0` it
   # tries long ones from the start, up to BYTES, which is some thousands at most. With IS_TEXT the input is a text and not a list of
   # actions, and the usual options reach more. A run starts from the inputs of the last one, which
-  # stay in the folder of the build.
+  # stay in the folder of the build. What is too much to find letter by letter, as a pattern inside
+  # of a template, starts from the inputs of the folder FIRST, which it only reads.
   function(blinky_fuzzer name)
     cmake_parse_arguments(PARSE_ARGV 1 fuzzer "IS_TEXT" "BYTES" "")
     blinky_program(${name} ${fuzzer_UNPARSED_ARGUMENTS} tests/test.c tests/fuzz_random.c)
+    cmake_parse_arguments(PARSE_ARGV 1 fuzzer "IS_TEXT" "BYTES;FIRST" "")
+    blinky_program(${name} ${fuzzer_UNPARSED_ARGUMENTS} tests/test.c)
     if(NOT fuzzer_BYTES)
       set(fuzzer_BYTES 512)
     endif()
@@ -94,8 +97,17 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     endif()
     set(corpus "${PROJECT_BINARY_DIR}/corpus/${name}")
     file(MAKE_DIRECTORY "${corpus}")
+    set(first)
+    if(fuzzer_FIRST)
+      set(first "${PROJECT_SOURCE_DIR}/${fuzzer_FIRST}")
+      file(GLOB inputs "${first}/*")
+      if(NOT inputs)
+        message(FATAL_ERROR "There are no first inputs for ${name} in ${first}")
+      endif()
+    endif()
     add_test(NAME ${name} COMMAND ${name} -max_total_time=${BLK_FUZZ_SECONDS}
-      -timeout=${fuzz_input_seconds} -rss_limit_mb=1024 -print_final_stats=1 ${length} "${corpus}")
+      -timeout=${fuzz_input_seconds} -rss_limit_mb=1024 -print_final_stats=1 ${length} "${corpus}"
+      ${first})
     set_tests_properties(${name} PROPERTIES TIMEOUT ${fuzz_timeout})
     if(NOT fuzzer_IS_TEXT)
       set_tests_properties(${name} PROPERTIES
@@ -136,8 +148,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/rules/pieces.c tests/text/app.c)
   blinky_fuzzer(bidi_fuzz tests/base/bidi_fuzz.c tests/base/bidi_model.c)
   blinky_fuzzer(stretches_fuzz tests/base/stretches_fuzz.c tests/base/stretches_model.c)
-  blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c
-    tests/edit/snippet_template.c)
+  blinky_fuzzer(snippet_fuzz IS_TEXT FIRST tests/edit/snippet_fuzz tests/edit/snippet_fuzz.c
+    tests/edit/snippet_room.c tests/edit/snippet_template.c)
   blinky_fuzzer(projection_fuzz tests/view/projection_fuzz.c tests/view/projection_model.c
     tests/text/line_edits.c
     tests/view/row_places.c tests/view/line_opening.c tests/view/zone_place.c
