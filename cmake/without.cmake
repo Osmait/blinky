@@ -1,9 +1,10 @@
 # Takes each correction away, and its tests have to fail. One that passes also without the
 # correction checks nothing, and the next error of its kind is found by a person.
 #
-# For each commit that solves an issue, in a copy of the repository: its own tests, with the code of
-# the commit before it. It needs some half a minute for each one. The ones of the package for the web
-# need `node`. The example of the window is not tried here: the end says what was not.
+# For each commit that solves an issue, or that says what it is caught by now, in a copy of the
+# repository: its own tests, with the code of the commit before it. It needs some half a minute for
+# each one. The ones of the package for the web need `node`. The example of the window is not tried
+# here: the end says what was not.
 #
 # Usage: cmake [-D SINCE=origin/main] [-D UNTIL=HEAD] [-D JOBS=8] -P cmake/without.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -102,10 +103,10 @@ function(tests_of files names targets)
   set(${targets} "${kept}" PARENT_SCOPE)
 endfunction()
 
-git_in("${root}" commits log --no-merges --reverse --format=%h "--grep=^Fixes #"
+git_in("${root}" commits log --no-merges --reverse --format=%h "--grep=^Fixes #" "--grep=^Now caught by:"
   "${SINCE}..${UNTIL}")
 if(NOT commits)
-  message(STATUS "No commit solves an issue since ${SINCE}")
+  message(STATUS "No commit corrects an error since ${SINCE}")
   return()
 endif()
 if(NOT EXISTS "${copy}/.git")
