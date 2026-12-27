@@ -21,10 +21,11 @@ foreach(line IN LISTS lines)
   endif()
   list(APPEND shown "${name}")
 endforeach()
-foreach(header IN ITEMS include/blinky.h include/blinky_large.h include/blinky_lsp.h
-    include/blinky_together.h include/blinky_vim.h
-    grammars/blinky_grammars.h)
-  file(READ "${CMAKE_CURRENT_LIST_DIR}/../${header}" text)
+# Every header that there is, but the one of Tree-sitter, whose module is not in the library.
+file(GLOB headers "${CMAKE_CURRENT_LIST_DIR}/../include/*.h")
+list(FILTER headers EXCLUDE REGEX "/blinky_treesitter\\.h$")
+foreach(header IN LISTS headers ITEMS "${CMAKE_CURRENT_LIST_DIR}/../grammars/blinky_grammars.h")
+  file(READ "${header}" text)
   string(REGEX MATCHALL "\n[a-z][a-z0-9_ ]*[ *]blk_[a-z0-9_]+\\(" functions "${text}")
   if(NOT functions)
     message(FATAL_ERROR "No function was found in ${header}")

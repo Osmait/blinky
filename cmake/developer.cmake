@@ -1027,15 +1027,16 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
       -Werror -fsyntax-only "-I${PROJECT_SOURCE_DIR}/include")
     add_test(NAME header_${language} COMMAND ${header_check}
       "${PROJECT_SOURCE_DIR}/include/blinky.h")
-    # And the part that may still change, which the others need.
-    foreach(header IN ITEMS "unstable:include/blinky" "lsp:include/blinky_lsp"
-        "together:include/blinky_together" "vim:include/blinky_vim"
-        "treesitter:include/blinky_treesitter"
-        "grammars:grammars/blinky_grammars")
-      string(REGEX REPLACE ":.*" "" name "${header}")
-      string(REGEX REPLACE ".*:" "" path "${header}")
+    # And the part that may still change, which the others need: every header that there is.
+    file(GLOB headers CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/include/*.h")
+    foreach(header IN LISTS headers ITEMS "${PROJECT_SOURCE_DIR}/grammars/blinky_grammars.h")
+      get_filename_component(name "${header}" NAME_WE)
+      string(REGEX REPLACE "^blinky_?" "" name "${name}")
+      if(name STREQUAL "")
+        set(name unstable)
+      endif()
       add_test(NAME header_${name}_${language} COMMAND ${header_check} -DBLK_UNSTABLE
-        "${PROJECT_SOURCE_DIR}/${path}.h")
+        "${header}")
     endforeach()
   endforeach()
 endif()

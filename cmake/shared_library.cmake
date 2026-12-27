@@ -1,5 +1,7 @@
 # One shared library with the core, the grammars and the modules, for a language that loads it while
-# it runs, as Python with ctypes. It asks `blk_layout_json` for the structs.
+# it runs, as Python with ctypes. It asks `blk_layout_json` for the structs of `blinky.h`. That
+# function does not know the ones of the modules: whoever calls the functions of `blinky_large.h`,
+# `blinky_lsp.h`, `blinky_together.h` or `blinky_vim.h` has to read their structs in the header.
 # An app in C links the static ones, which show nothing to whoever uses the app.
 get_property(has_shared GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS)
 if(NOT has_shared)
