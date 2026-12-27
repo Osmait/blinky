@@ -414,10 +414,16 @@ bool bk_vim_visual_put(bk_vim_window *window, const bk_vim_put_how *put, bool ke
     bk_vim_put_how how = *put;
     how.reg = window->pending.reg;
     how.count = bk_vim_count(window);
+    const bool is_typed = how.reg == '.';
+    if (is_typed && mode != BK_VIM_VISUAL_LINE) {
+        bk_vim_pending_clear(window);
+        return bk_vim_put_typed(window, &region, mode, &how, keeps);
+    }
     bk_vim_repeat size = visual_size(window);
     size.times = bk_vim_count_typed(window);
     bk_vim_visual_save(window);
-    const bool is_done = bk_vim_put_region(window, &region, mode, &how, keeps);
+    const bool is_done = is_typed ? bk_vim_put_typed(window, &region, mode, &how, keeps)
+                                  : bk_vim_put_region(window, &region, mode, &how, keeps);
     BK_ASSERT(region.is_visual);
     if (window->vim->blocked.keys_again > 0) return true; // It waits for the clipboard.
     if (bk_vim_is_visual(window->mode)) window->mode = BK_VIM_NORMAL;

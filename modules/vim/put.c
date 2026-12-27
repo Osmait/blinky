@@ -602,7 +602,67 @@ bool bk_vim_put_nothing(bk_vim_window *window, uint32_t name) {
     return false;
 }
 
+/// `".` is what was typed in the last insert, so it is typed again: a Backspace in it deletes, and
+/// each line gets its indentation. `first` is what starts the insert. With `are_lines` it is in a
+/// line of its own. No keys if nothing was typed.
+static bk_vim_keys put_typed_keys(
+    const bk_vim_window *window, const bk_vim_put_how *how, uint32_t first, bool are_lines) {
+    struct blk_vim *vim = window->vim;
+    const bk_vim_text last = bk_vim_kept_text(&vim->insert_last);
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    const uint32_t size = bk_vim_line_size(window, at.row);
+    const bool has_after = at.column < size && bk_vim_letter_after(window, at) < size;
+    BK_ASSERT(how->reg == '.');
+    BK_ASSERT(how->count > 0);
+    bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
+    if (last.size == 0) return keys;
+    bk_vim_keys_add(&keys, first);
+    for (uint32_t time = 0; time < how->count && !vim->scratch.is_full; time += 1) {
+        bk_vim_raw_read(last, &keys);
+        if (!are_lines || time + 1U == how->count) continue;
+        bk_vim_keys_add(&keys, BK_VIM_KEY_ENTER); // The next one starts without indentation.
+        bk_vim_keys_add(&keys, ' ');
+        bk_vim_keys_add(&keys, BK_VIM_CTRL('u'));
+    }
+    bk_vim_keys_add(&keys, BK_VIM_KEY_ESCAPE);
+    if (are_lines) {
+        bk_vim_keys_add(&keys, how->goes_after ? 'j' : 'g');
+        bk_vim_keys_add(&keys, how->goes_after ? '0' : '\'');
+        if (!how->goes_after) bk_vim_keys_add(&keys, '[');
+    } else if (how->goes_after && has_after) {
+        bk_vim_keys_add(&keys, 'l');
+    }
+    return keys;
+}
+
+static bool put_type(bk_vim_window *window, const bk_vim_keys *keys) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->change_depth == 0);
+    if (vim->scratch.is_full) return false;
+    if (keys->count == 0) return true;
+    // After CTRL-O these are all of one command.
+    if (window->insert.one_command != 0) window->insert.one_command_keys = vim->typeahead.count;
+    BK_ASSERT(keys->all != NULL);
+    return bk_vim_stuff(vim, keys->all, keys->count, false);
+}
+
+bool bk_vim_put_typed(bk_vim_window *window, const bk_vim_region *region, bk_vim_mode mode,
+    const bk_vim_put_how *how, bool keeps) {
+    const bool are_lines = mode == BK_VIM_VISUAL_LINE;
+    BK_ASSERT(how->reg == '.');
+    BK_ASSERT(bk_vim_is_visual(mode));
+    const bk_vim_keys keys = put_typed_keys(window, how, are_lines ? 'i' : 'c', are_lines);
+    if (window->vim->scratch.is_full) return false; // Before anything is deleted.
+    const bk_vim_put_how hole = {.reg = '_', .count = 1, .is_before = how->is_before};
+    if (are_lines && !bk_vim_put_region(window, region, mode, &hole, keeps)) return false;
+    return put_type(window, &keys);
+}
+
 bool bk_vim_put(bk_vim_window *window, const bk_vim_put_how *how) {
+    if (how->reg == '.') {
+        const bk_vim_keys keys = put_typed_keys(window, how, how->is_before ? 'i' : 'a', false);
+        return put_type(window, &keys);
+    }
     bk_vim_register_text text = {0};
     const bk_vim_source source = bk_vim_register_source(window, how->reg, &text);
     BK_ASSERT(how->count > 0);

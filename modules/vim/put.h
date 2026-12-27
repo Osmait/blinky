@@ -45,3 +45,8 @@ bool bk_vim_put_nothing(bk_vim_window *window, uint32_t name);
 /// under it. `keeps` is for `P`, which does not write the registers.
 bool bk_vim_put_region(bk_vim_window *window, const bk_vim_region *region, bk_vim_mode mode,
     const bk_vim_put_how *how, bool keeps);
+
+/// The same with `".`, whose keys are typed after this one. Letters and blocks are still selected,
+/// for the first of those keys to change them.
+bool bk_vim_put_typed(bk_vim_window *window, const bk_vim_region *region, bk_vim_mode mode,
+    const bk_vim_put_how *how, bool keeps);

@@ -75,6 +75,25 @@ function put(pick) {
 	const plain = `"a${one(pick, ['', '', '2'])}${one(pick, [']p', '[p', ']P', 'p', 'P', 'gp', 'gP'])}${after}`;
 	return `:let @a="${register}${one(pick, ['', '\\n'])}"<CR>${pick(2) === 0 ? typed : plain}`;
 }
+/**
+ * The last insert, with its corrections, put as if it was typed again. Where undo leaves the cursor is not of the put: Neovim
+ * 0.13 has another place for it than the one that wrote `vim.tsv`.
+ */
+function again(pick, made) {
+	const keys = Array.from({ length: 1 + pick(4) }, () => one(pick, ['ab', 'one two', ' ', 'é', '<BS>', '<BS>', '<C-w>', '<C-u>', '<CR>', '<Tab>', '<C-t>',
+		'<C-d>', '<C-v>065', '('])).join('');
+	const areas = ['', '', '', '', 'v', 'viw', 'vj', 'v$', 'V', 'Vj'];
+	const area = one(pick, made.includes('\t') ? areas : [...areas, '<C-v>j', '<C-v>l']);
+	const puts = area === '' ? ['p', 'P', 'gp', 'gP', ']p', '[p'] : ['p', 'P'];
+	const ends = one(pick, ['', '', '', 'iX<Esc>', '.', 'ugg0', 'u<C-r>gg0']);
+	// These differ in the insert, also when they are typed by hand: CTRL-U and CTRL-W after another key that deletes, as
+	// the ones of the second time with a count, and in a block, tabs, `.` and the keys of lines and of indentation.
+	const isBlock = area.startsWith('<C-v>');
+	const typed = (isBlock ? keys.replace(/<(CR|Tab|C-t|C-d|C-u)>/g, 'x') : keys).replace(/(?<=<(?:BS|C-w|C-u)>.*)<C-[uw]>/g, '');
+	const times = /<C-[uw]>/.test(typed) ? '' : one(pick, ['', '', '2']);
+	return `${one(pick, ['i', 'A', 'o'])}${typed}Z<Esc>${one(pick, ['', '', '0', 'gg0', 'G'])}${area}".${times}${one(pick, puts)}` +
+		(isBlock && ends === '.' ? '' : ends);
+}
 
 const operator = (pick, object) => ['d', 'y', 'c'].map(name => `${name}${['', '', '', '2'][pick(4)]}${object}${name === 'c' ? 'Z<Esc>' : ''}`)[pick(3)];
 const around = (pick, names) => 'ia'[pick(2)] + names[pick(names.length)];
@@ -90,6 +109,7 @@ const groups = {
 		return /[xa]<[yb]/.test(made) ? keys.replace('2', '') : keys;
 	} },
 	put: { seed: 654, text: indented, keys: put },
+	again: { seed: 655, text: indented, keys: again },
 };
 
 const cases = [];
@@ -141,7 +161,9 @@ function ask() {
 		spawnSync(nvim, ['--clean', '--noplugin', '--headless', '-n', '-i', 'NONE', '-S', file('asks.lua')], {
 			env: { ...process.env, CASES: file('cases.json'), ANSWERS: file('answers.json') }, stdio: 'ignore', timeout: 180000
 		});
-		return JSON.parse(fs.readFileSync(file('answers.json'), 'utf8'));
+		// A special key is a byte that starts no letter. It is written as in `vim.mjs`.
+		const answers = fs.readFileSync(file('answers.json'), 'latin1').replace(/[\xc2-\xdf].|[\xe0-\xef]..|[\xf0-\xf4]...|\x80/g, letter => (letter === '\x80' ? '<80>' : letter));
+		return JSON.parse(Buffer.from(answers, 'latin1').toString('utf8'));
 	} finally {
 		fs.rmSync(folder, { recursive: true });
 	}

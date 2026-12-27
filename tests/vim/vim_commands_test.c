@@ -875,6 +875,13 @@ static void a_motion_starts_the_marks_of_a_shift(void) {
         {"abc\ndef", ":g/./normal Axx<CR>gg`]rZ", "abcxx\ndefxZ", 10, ""},
         {"abc\ndef", "yyp`[ixy<Esc>`]rZ", "abc\nxyZbc\ndef", 6, ""},
         {"abc\ndef", "yyP:s/a/b/<CR>`]p", "bbc\nabc\nabc\ndef", 4, ""},
+        // The last insert is typed again, with its corrections.
+        {"x y", "A helo<BS><BS>lo<Esc>\".p", "x y helo helo", 12, ""},
+        {"x y", "A one two<C-w>three<Esc>\".p", "x y one three one three", 22, ""},
+        {"x y", "A helo<BS><BS>lo<Esc>0viw\".P", " helo y helo", 4, ""},
+        {"x y", "\".p", "x y", 0, ""},
+        // Without room for so many, the lines are not deleted.
+        {"abc\ndef", "ixy<Esc>V99999999\".p", "xyabc\ndef", ANYWHERE, "Too large"},
         // A last line with nothing in it is one with what comes after, and so is its indentation.
         {"one\n    a b", "v$yj$]P`]iX<Esc>", "one\n    a one\n   X b", 17, ""},
         {"one\n    a b", "v$yjl2]P`]iX<Esc>", "one\n one\n one\nX    a b", 14, ""},
