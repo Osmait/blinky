@@ -6,6 +6,7 @@
 #include "base/units.h"
 #include "edit/case_text.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/indent.h"
@@ -433,7 +434,9 @@ bk_done bk_cases_do(bk_editor *editor, const bk_do *command) {
     words.seen = &seen;
     bk_selection last = {.anchor = {.column = 0}}; // Empty, as none of the ranges is.
     bk_lines_edits_start(editor);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+    bk_cursors_order(&editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const uint32_t index = editor->cursors.order[at];
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         bk_selection range = {
             .anchor = bk_selection_first(&selection), .place = bk_selection_last(&selection)};

@@ -192,7 +192,7 @@ static bool row_check(const growth_row *row, bool is_said) {
     return is_right;
     bool is_right = cost_check(row, &small, &large);
     if (!is_right || is_said) cost_say(row->name, is_right, &small, &large);
-    if (!row->has_orders) return is_right;
+    if (row->cursors != GROWTH_LINES && row->cursors != GROWTH_WORDS) return is_right;
     is_right = order_check(row, GROWTH_BACKWARDS, is_said) && is_right;
     return order_check(row, GROWTH_DEALT, is_said) && is_right;
 }

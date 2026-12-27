@@ -818,8 +818,9 @@ static void words_delete(bk_editor *editor, const bk_moves *moves, const bk_do *
     words.seen = &seen;
     BK_ASSERT(editor->executor.commands_count == 0);
     BK_ASSERT(editor->cursors.count > 0);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[turns[at]]);
         bk_executor_command(&editor->executor, selection, BK_AFTER_END);
         bk_selection range = selection;
         bool has_range = true;

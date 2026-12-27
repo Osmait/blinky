@@ -120,7 +120,17 @@ closes in another one: there is one line kept.
 
 The columns and the units of a line are counted from its start, and each cursor that goes down asks for the ones of two
 lines. So a command keeps how far it counted in the last two lines of 256 bytes or more (`bk_counted_lines`, 124 bytes in the
-stack), and goes on from there. Cursors from left to right read each line once. Ones that are in another order start again.
+stack), and goes on from there. Cursors from left to right read each line once.
+
+An app gives its cursors in any order, and the first one is the main one. So a command goes over them as they are in the
+text (`bk_cursors_order`), whatever the order of the app, and leaves what each one does at its own number: the next one of
+`bk_cursors_next_put`, or its command (`bk_executor_turns`). Then the main cursor, which one was added last, and which one
+wins where two of them edit the same, are the ones that Monaco has. What is remembered of the last line, of the last word or
+of the last blank lines is enough then, as nobody comes back to a line. A command that goes to another row of the view does
+it in three steps, each one for all the cursors, because the view only has the last line that it read: where each one is in
+the rows, where it goes, and where that is in the text. Sorting takes no room of its own, and nearly no time when the
+cursors are in order already, or all of them the other way around. `tests/growth/` runs each command with many cursors as
+they go in the text, from its end, and by turns in five parts of it.
 
 A pair with no `notIn` closes in every kind of code, so it asks for nothing. A line that a source does not colour is one
 plain token whose brackets are brackets, as the default tokens of Monaco.

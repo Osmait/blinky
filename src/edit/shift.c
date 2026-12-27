@@ -374,8 +374,9 @@ bk_done bk_shift_do(bk_editor *editor, const bk_do *command) {
         .climbs = &climbs};
     shift_last shared = {.text = NULL};
     bk_executor_start(&editor->executor);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[turns[at]]);
         if (command->kind == BK_DO_TAB) {
             shift_tab(editor, &moves, &shared, selection);
         } else {

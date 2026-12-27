@@ -99,9 +99,10 @@ bk_selection bk_closing_delete_range(const bk_editor *editor, const bk_moves *mo
 bool bk_closing_open_of(const bk_editor *editor, bk_name typed, bk_name *open);
 
 /// `_pushAutoClosedAction`: one group of closed characters, each one with `close_bytes` before
-/// `ends[index]` and its pair with `opens[index]` more. Without room for it, nothing is kept.
-void bk_closed_add(bk_editor *editor, const bk_reader *reader, const bk_spot *ends, uint32_t count,
-    const uint32_t *opens, uint32_t close_bytes);
+/// `ends[index]` and its pair with `opens[index]` more. It sorts both lists. Without room for it,
+/// nothing is kept.
+void bk_closed_add(bk_editor *editor, const bk_reader *reader, bk_spot *ends, uint32_t count,
+    uint32_t *opens, uint32_t close_bytes);
 
 /// `_validateAutoClosedActions`: the groups whose ranges no longer hold the selections go.
 void bk_closed_check(bk_editor *editor);

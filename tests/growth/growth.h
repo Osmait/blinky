@@ -99,10 +99,10 @@ struct growth_row {
     // or it is refused. Without it, a row that does so fails, as its cost says nothing.
     bool is_still;
     const char *letters; // That are typed, or the keys of Vim. `#` is the size.
-    // The test sets both when it tries the orders: it cuts a text of one line in five for some.
+    // The test tries every order, and cuts a text of one line in five for some, whatever a row
+    // says.
     growth_order order;
     bool has_fifths;
-    bool has_orders; // Every order is tried, and not only the one of the text.
 };
 
 extern const growth_row growth_rows[];

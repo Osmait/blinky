@@ -11,6 +11,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   when it could write again was as in a composition for ever: no pair closed, and overtype took the place of nothing.
 - The header says that a `BLK_DO_COMPOSE` that only moves takes every selection away, as Monaco does. It said that a cursor with
   a selection was left as it is.
+- A command with thousands of cursors takes the same time in any order that an app gives them. Undo, and commands in long lines
+  as deleting, going to the next word or blank line, commenting and growing a selection, could take seconds with cursors that
+  went from a line to another and back. They answer the same as before.
 - An edit or a command that is refused, as with `BLK_LIMIT_REACHED`, does not end the group of undo of the word that somebody
   is typing. One undo took back only the letters after it. The same for a proposal and for replacing all.
 - **The example of large files** never saves over what another program wrote without asking, follows a file that takes the

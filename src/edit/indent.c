@@ -9,6 +9,7 @@
 #include "edit/colours.h"
 #include "edit/columns.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
@@ -883,14 +884,16 @@ bk_indent_plan bk_indent_enter(
     return plan;
 }
 
-bool bk_indent_is_costly(const bk_editor *editor, const bk_moves *moves) {
+bool bk_indent_is_costly(bk_editor *editor, const bk_moves *moves) {
     const uint64_t max = LINES_AGAIN_MAX * (uint64_t)editor->line_bytes_max;
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(moves->reader != NULL);
     uint32_t seen = BK_INDEX_NONE;
     uint32_t seen_bytes = 0;
     uint64_t again = 0;
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+    bk_cursors_order(&editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const uint32_t index = editor->cursors.order[at];
         const bk_selection range = bk_cursor_selection(&editor->cursors.cursors[index]);
         const bk_line line = bk_selection_first(&range).line;
         if (line.at == seen) {

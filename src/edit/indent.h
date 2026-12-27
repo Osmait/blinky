@@ -33,7 +33,7 @@ bk_indent_plan bk_indent_enter(
 /// Whether Enter would read the same lines too many times, as with thousands of cursors in a line
 /// of kilobytes: each one matches the rules with all that there is before it. Then no cursor asks
 /// them, so that all of them get the same.
-bool bk_indent_is_costly(const bk_editor *editor, const bk_moves *moves);
+bool bk_indent_is_costly(bk_editor *editor, const bk_moves *moves);
 
 /// How the one that asks for an indentation writes it, which the settings do not have to know.
 typedef struct bk_indent_asked {

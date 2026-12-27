@@ -487,8 +487,9 @@ static bk_done lines_copy_lines(bk_editor *editor, const bk_moves *moves, bool i
 static bk_done lines_duplicate(bk_editor *editor, const bk_moves *moves) {
     BK_ASSERT(editor->cursors.count > 0);
     lines_commands_start(editor);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        const bk_selection selection = lines_cursor(editor, index);
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const bk_selection selection = lines_cursor(editor, turns[at]);
         if (bk_selection_is_empty(&selection)) {
             lines_copy_one(editor, moves, selection, true, false);
             continue;
@@ -795,8 +796,9 @@ static bk_done lines_move_lines(bk_editor *editor, const bk_moves *of_text, bool
     with.climbs = &climbs;
     const bk_moves *moves = &with;
     lines_commands_start(editor);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        lines_move_one(editor, moves, lines_cursor(editor, index), is_down);
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        lines_move_one(editor, moves, lines_cursor(editor, turns[at]), is_down);
     }
     return lines_commands_end(editor, true);
 }
@@ -1183,8 +1185,9 @@ static bk_done lines_insert(bk_editor *editor, const bk_moves *of_text, bool is_
     // All the cursors of a line ask the same, and the answer reads all of the line.
     bk_indent_plan plan = {.width = 0};
     uint32_t planned = BK_INDEX_NONE;
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        const uint32_t line = lines_cursor(editor, index).place.line.at;
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const uint32_t line = lines_cursor(editor, turns[at]).place.line.at;
         if (!is_after && line == 0) {
             static const uint8_t line_break[] = {'\n'};
             const bk_spot start = lines_spot(0, 0);
@@ -1210,8 +1213,9 @@ static bk_done lines_break(bk_editor *editor, const bk_moves *of_text) {
     moves.climbs = &climbs;
     const bool is_plain = bk_indent_is_costly(editor, &moves);
     lines_commands_start(editor);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        bk_typing_enter_one(editor, &moves, lines_cursor(editor, index), is_plain);
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        bk_typing_enter_one(editor, &moves, lines_cursor(editor, turns[at]), is_plain);
         bk_executor_keep_place(&editor->executor);
     }
     return lines_commands_end(editor, false);
@@ -1662,8 +1666,9 @@ static void lines_caret_one(
 static bk_done lines_caret(bk_editor *editor, const bk_moves *moves, bool is_left) {
     BK_ASSERT(editor->cursors.count > 0);
     lines_commands_start(editor);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        lines_caret_one(editor, moves, lines_cursor(editor, index), is_left);
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        lines_caret_one(editor, moves, lines_cursor(editor, turns[at]), is_left);
     }
     BK_ASSERT(editor->executor.commands_count == editor->cursors.count);
     return lines_commands_end(editor, true);

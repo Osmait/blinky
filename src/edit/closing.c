@@ -511,7 +511,10 @@ bool bk_closing_pair(
     const bk_pair *contained = closing_contained(editor, pair);
     ask.contained = contained == NULL ? (bk_name){.text = typed.text, .size = 0}
                                       : closing_text(editor, contained->close);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+    // Each one asks for the tokens of its line, which are there for the next one in it.
+    bk_cursors_order(&editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const uint32_t index = editor->cursors.order[at];
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         if (!closing_closes_at(editor, moves, &ask, selection.place)) return false;
     }
@@ -766,9 +769,9 @@ static closing_range closing_range_of(const bk_editor *editor, bk_anchor start, 
 static void closing_remove(bk_editor *editor, const bk_closed_one *one) {
     BK_ASSERT(one != NULL);
     BK_ASSERT(editor->document != NULL);
-    bk_anchor_remove(editor->document, one->enclosing);
-    bk_anchor_remove(editor->document, one->character);
     bk_anchor_remove(editor->document, one->end);
+    bk_anchor_remove(editor->document, one->character);
+    bk_anchor_remove(editor->document, one->enclosing);
 }
 
 // Removes the ones from `from` to `to`, and the ones after them move back.
@@ -776,8 +779,9 @@ static void closing_drop(bk_editor *editor, uint32_t from, uint32_t to) {
     bk_closed *closed = &editor->closed;
     BK_ASSERT(from <= to);
     BK_ASSERT(to <= closed->count);
-    for (uint32_t index = from; index < to; index += 1)
-        closing_remove(editor, &closed->ones[index]);
+    // The last one that goes is the first one that comes again, so the next group is in order too.
+    for (uint32_t left = to; left > from; left -= 1)
+        closing_remove(editor, &closed->ones[left - 1U]);
     const uint32_t gone = to - from;
     for (uint32_t index = to; index < closed->count; index += 1) {
         closed->ones[index - gone] = closed->ones[index];
@@ -811,38 +815,37 @@ void bk_closed_clear(bk_editor *editor) {
     closing_drop(editor, 0, editor->closed.count);
 }
 
-// The pairs of a group, from its first one.
-typedef struct closing_group {
-    const bk_editor *editor;
-    bk_closed_one *ones;
-} closing_group;
+// Where the pairs of a new group end, and how many bytes each one opens with.
+typedef struct closing_new {
+    bk_spot *ends;
+    uint32_t *opens;
+    uint32_t count;
+} closing_new;
 
 static bool closing_is_after(const void *context, uint32_t one, uint32_t other) {
-    const closing_group *group = context;
-    const bk_closed_one *ones = group->ones;
-    BK_ASSERT(one < group->editor->closed.count);
-    BK_ASSERT(other < group->editor->closed.count);
-    const closing_range a = closing_range_of(group->editor, ones[one].enclosing, ones[one].end);
-    const closing_range b = closing_range_of(group->editor, ones[other].enclosing, ones[other].end);
-    return a.start != b.start ? a.start > b.start : a.end > b.end;
+    const closing_new *pairs = context;
+    BK_ASSERT(one < pairs->count);
+    BK_ASSERT(other < pairs->count);
+    bk_spot a = pairs->ends[one];
+    bk_spot b = pairs->ends[other];
+    if (a.line.at == b.line.at) {
+        a.column -= pairs->opens[one];
+        b.column -= pairs->opens[other];
+    }
+    const int32_t order = bk_spot_compare(a, b);
+    return order != 0 ? order > 0 : bk_spot_compare(pairs->ends[one], pairs->ends[other]) > 0;
 }
 
 static void closing_swap(void *context, uint32_t one, uint32_t other) {
-    bk_closed_one *ones = ((const closing_group *)context)->ones;
-    BK_ASSERT(ones != NULL);
-    const bk_closed_one kept = ones[one];
-    ones[one] = ones[other];
-    ones[other] = kept;
-}
-
-// The new group goes from the first range to the last, as `isValid` sorts them. The cursors may be
-// in any order, as after a selection of columns that goes up.
-static void closing_sort(bk_editor *editor, uint32_t from) {
-    BK_ASSERT(from <= editor->closed.count);
-    BK_ASSERT(editor->closed.count <= editor->closed.count_max);
-    closing_group group = {.editor = editor, .ones = &editor->closed.ones[from]};
-    const bk_sort_by by = {.is_after = closing_is_after, .swap = closing_swap, .context = &group};
-    bk_sort(&by, editor->closed.count - from);
+    const closing_new *pairs = context;
+    BK_ASSERT(one < pairs->count);
+    BK_ASSERT(other < pairs->count);
+    const bk_spot end = pairs->ends[one];
+    pairs->ends[one] = pairs->ends[other];
+    pairs->ends[other] = end;
+    const uint32_t open = pairs->opens[one];
+    pairs->opens[one] = pairs->opens[other];
+    pairs->opens[other] = open;
 }
 
 // Three anchors, or none if the document has no room.
@@ -868,8 +871,8 @@ static bool closing_add_one(bk_editor *editor, const bk_reader *reader, bk_spot 
     return true;
 }
 
-void bk_closed_add(bk_editor *editor, const bk_reader *reader, const bk_spot *ends, uint32_t count,
-    const uint32_t *opens, uint32_t close_bytes) {
+void bk_closed_add(bk_editor *editor, const bk_reader *reader, bk_spot *ends, uint32_t count,
+    uint32_t *opens, uint32_t close_bytes) {
     bk_closed *closed = &editor->closed;
     BK_ASSERT(count > 0);
     BK_ASSERT(closed->count <= closed->count_max);
@@ -877,6 +880,12 @@ void bk_closed_add(bk_editor *editor, const bk_reader *reader, const bk_spot *en
     while (closed->count + count > closed->count_max) {
         closing_drop(editor, 0, closing_group_end(closed, 0));
     }
+    // The new group goes from the first range to the last, as `isValid` sorts them, and its anchors
+    // are taken in that order. The cursors may be in any other one, as after a selection of columns
+    // that goes up.
+    closing_new pairs = {.ends = ends, .opens = opens, .count = count};
+    const bk_sort_by by = {.is_after = closing_is_after, .swap = closing_swap, .context = &pairs};
+    bk_sort(&by, count);
     const uint32_t from = closed->count;
     const uint32_t group = closed->group_next;
     closed->group_next += 1;
@@ -889,7 +898,6 @@ void bk_closed_add(bk_editor *editor, const bk_reader *reader, const bk_spot *en
         one->group = group;
         closed->count += 1;
     }
-    closing_sort(editor, from);
 }
 
 // `AutoClosedAction.isValid`: each selection, from the first to the last, is inside the range of

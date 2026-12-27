@@ -572,16 +572,18 @@ static bk_done occurrences_words(const occurrences_text *text) {
     bk_editor *editor = text->editor;
     BK_ASSERT(editor->cursors.count > 1);
     BK_ASSERT(!editor->occurrences.is_open);
-    bk_cursors_next_start(&editor->cursors);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+    bk_cursors_order(&editor->cursors);
+    bk_cursors_next_each(&editor->cursors, 1);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const uint32_t index = editor->cursors.order[at];
         const bk_cursor *cursor = &editor->cursors.cursors[index];
         const bk_selection selection = bk_cursor_selection(cursor);
         bk_selection word;
         const bool is_empty = bk_spot_is_same(selection.anchor, selection.place);
         if (is_empty && occurrences_word(text, selection.anchor, &word)) {
-            bk_cursors_next_add(&editor->cursors, bk_cursor_of(word));
+            bk_cursors_next_put(&editor->cursors, index, bk_cursor_of(word));
         } else {
-            bk_cursors_next_add(&editor->cursors, occurrences_usual(cursor));
+            bk_cursors_next_put(&editor->cursors, index, occurrences_usual(cursor));
         }
     }
     return bk_editor_take(editor);

@@ -175,8 +175,9 @@ static bk_done typing_text(
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     const bool is_overtyping = is_keyboard && editor->settings.is_overtyping && text_bytes > 0;
     bk_executor_start(&editor->executor);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        bk_selection range = bk_cursor_selection(&editor->cursors.cursors[index]);
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        bk_selection range = bk_cursor_selection(&editor->cursors.cursors[turns[at]]);
         bk_executor_command(&editor->executor, range, BK_AFTER_END);
         if (is_overtyping) range = bk_typing_overtype(&moves, range, text, text_bytes);
         bk_executor_add(&editor->executor, &reader, range, text, text_bytes, false);
@@ -228,8 +229,9 @@ static bk_done typing_enter(bk_editor *editor) {
         .reader = &reader, .tab_size = editor->settings.tab_size, .climbs = &climbs};
     const bool is_plain = bk_indent_is_costly(editor, &moves);
     bk_executor_start(&editor->executor);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        const bk_selection each = bk_cursor_selection(&editor->cursors.cursors[index]);
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const bk_selection each = bk_cursor_selection(&editor->cursors.cursors[turns[at]]);
         bk_typing_enter_one(editor, &moves, each, is_plain);
     }
     // Tokens that are not ready stop it before anything changes, the group of undo too.
@@ -458,7 +460,9 @@ static bool typing_is_indenting(
     bk_editor *editor, const bk_moves *moves, bk_name typed, bool has_pair) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(typed.size > 0);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+    bk_cursors_order(&editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const uint32_t index = editor->cursors.order[at];
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         bk_indent_typing plan;
         if (!bk_indent_typed(editor, moves, selection, typed, has_pair, &plan)) return false;
@@ -466,7 +470,8 @@ static bool typing_is_indenting(
     }
     // `_isAutoIndentType`: a line that Monaco would not colour is not indented again. Its tokens
     // are asked for only when it would be.
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const uint32_t index = editor->cursors.order[at];
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         if (!bk_tokens_ask_ready(&editor->ask, bk_selection_last(&selection).line.at)) return false;
     }
@@ -507,7 +512,9 @@ static bool typing_auto_indent(bk_editor *editor, bk_name typed, bk_done *done) 
     const uint32_t cursors = editor->cursors.count;
     bk_document_group_close(editor->document);
     bk_executor_start(&editor->executor);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const uint32_t index = turns[at];
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         const bk_indent_typing plan = bk_indent_typed_with(
             editor, &moves, selection, editor->cursor_order[index]);
@@ -765,8 +772,9 @@ static bk_done typing_delete(bk_editor *editor, bool is_left) {
     const bool is_pair = is_left && bk_closing_deletes(editor, &moves);
     bool ends_group = is_pair || editor->last_edit != kind;
     bk_executor_start(&editor->executor);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[turns[at]]);
         bk_selection range = selection;
         if (is_pair) {
             range = bk_closing_delete_range(editor, &moves, selection.place);
