@@ -6,6 +6,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 - **Vim**: a mark keeps its column when letters come or go before it in its line, as in Vim, also after an undo: the ones
   of letters, the one of `gi` and the ones of the jumps. `gi` after a paste in the same line went on some letters later.
+- **Vim**: `n` after `:s` or `:g` goes on in the direction of the last search. After a `?` it went down.
 - **Vim**: `]p` and `[p` stopped the program when the line of the cursor was longer than the bytes that a key may work with.
 - Remove Brackets with several cursors takes out the pair of each one or none. When a pair did not fit after others had gone,
   as in an editor with an `edits_max` of 1, or when who keeps the undo refused it, it said `BLK_LIMIT_REACHED` with the text

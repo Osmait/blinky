@@ -2460,7 +2460,23 @@ static void keys_are_added_to_the_last_line_of_a_macro(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
-static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
+/// `:s` and `:g` give their pattern to `n`, and the way is still the one of the last `/` or `?`.
+static void a_substitute_leaves_the_way_of_the_search(void) {
+    static const typed_case cases[] = {
+        {"a a a\na a\na", "j$?a<CR>:s/a/a/<CR>n", "a a a\na a\na", 4},
+        {"a a a\na a\na", "j$?a<CR>:s/a/b/c<CR>yn", "a a a\nb a\na", 4},
+        {"a a a\na a\na", "j$?a<CR>:g/a/p<CR>n", "a a a\na a\na", 8},
+        {"a a a\na a\na", "j$?a<CR>:g/a/s/a/b/<CR>n", "b a a\nb a\nb", 8},
+        {"a a a\na a\na", "j$#:s/a/a/<CR>n", "a a a\na a\na", 4},
+        {"a a a\na a\na", "?a<CR>gg:s/a/ab/<CR>N", "ab a a\na a\na", 3},
+        {"a a a\na a\na", "/a<CR>:s/a/a/<CR>n", "a a a\na a\na", 2},
+        {"a a a\na a\na", ":s/a/a/<CR>n", "a a a\na a\na", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static const test_case cases[] = {TEST_CASE(a_substitute_leaves_the_way_of_the_search),
+    TEST_CASE(a_block_is_found_after_many_blanks),
     TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
     TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),
     TEST_CASE(a_letter_may_be_made_with_control_v),

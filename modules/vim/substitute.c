@@ -611,7 +611,8 @@ static bool substitute_open(bk_vim_window *window, substitute_walk *walk, const 
     return true;
 }
 
-/// Remembers it for the next ones. False if there is no room.
+/// Remembers it for the next ones. `n` looks for it, and goes on as the last search did. False if
+/// there is no room.
 static bool substitute_keep(bk_vim_window *window, const substitute_parts *parts) {
     bk_vim_search *search = &window->vim->search;
     BK_ASSERT(parts->pattern.size > 0);
@@ -619,7 +620,8 @@ static bool substitute_keep(bk_vim_window *window, const substitute_parts *parts
     const bool is_kept = bk_vim_kept_set(&search->sub_pattern, parts->pattern) &&
                          bk_vim_kept_set(&search->sub_replacement, parts->replacement) &&
                          bk_vim_kept_set(&search->sub_flags, parts->flags) &&
-                         (parts->is_again || bk_vim_search_keep(window, parts->pattern, true));
+                         (parts->is_again ||
+                             bk_vim_search_keep(window, parts->pattern, search->is_forward));
     if (!is_kept) window->vim->scratch.is_full = true;
     if (is_kept) search->has_sub = true;
     return is_kept;

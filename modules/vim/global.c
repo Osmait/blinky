@@ -185,7 +185,7 @@ static bool global_pattern(
         bk_vim_fail(window, BK_VIM_TEXT("E35: No previous regular expression"), (bk_vim_text){0});
         return false;
     }
-    if (!bk_vim_search_keep(window, pattern, true)) return false;
+    if (!bk_vim_search_keep(window, pattern, vim->search.is_forward)) return false;
     const bk_vim_text kept = bk_vim_kept_text(&vim->search.pattern);
     if (!bk_vim_kept_set(&vim->search.sub_pattern, kept)) return false; // `:&` looks for it too.
     if (!bk_vim_match_set_range(window, kept, BK_VIM_CASE_USUAL, keeps_end)) return false;
