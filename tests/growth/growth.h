@@ -87,6 +87,7 @@ struct growth_row {
     growth_cursors cursors;
     growth_limit limit;      // Of the action, with the frame after it, and of undoing it.
     growth_limit limit_rest; // Of what the app does later in the background.
+    const char *letters;     // That are typed, or the keys of Vim. `#` is the size.
     // NULL is `command` of the editor.
     void (*prepare)(growth_world *world, const growth_row *row);
     void (*run)(growth_world *world, const growth_row *row);
@@ -94,18 +95,17 @@ struct growth_row {
     uint32_t flags;
     uint32_t way;
     uint32_t bidi; // `bidi_bytes_max` and `row_bytes_max` of the view. Zero is the usual one.
-    bool is_ruby;  // The code is of Ruby, which has `indentationRules`, and not of TypeScript.
+    // The test tries every order, and cuts a text of one line in five for some, whatever a row
+    // says.
+    growth_order order;
+    bool has_fifths;
+    bool is_ruby; // The code is of Ruby, which has `indentationRules`, and not of TypeScript.
     // On purpose it changes neither the text nor the selections, the scroll or the rows: it reads,
     // or it is refused. Without it, a row that does so fails, as its cost says nothing.
     bool is_still;
     // The answer depends on the order of the cursors, so the command has to go as the app gave them
     // and another order is other work. Only the one of the text is tried.
     bool is_in_turns;
-    const char *letters; // That are typed, or the keys of Vim. `#` is the size.
-    // The test tries every order, and cuts a text of one line in five for some, whatever a row
-    // says.
-    growth_order order;
-    bool has_fifths;
 };
 
 extern const growth_row growth_rows[];
