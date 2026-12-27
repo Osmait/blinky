@@ -111,22 +111,36 @@ static bool join_goes_on(
     return (run->flags & BK_RUN_NEW) == 0 || run->text + run->size == letters->fresh_bytes;
 }
 
+// Whether a letter of the same person has the place of a text already. It is seen before a run is
+// cut, as nothing would join it again: the rest of that run is the first thing after the place.
+static bool join_is_twice(const bk_runs *runs, const join_place *place, bk_rank rank) {
+    BK_ASSERT(rank.key == place->key);
+    if (place->before != BK_RUN_NONE) {
+        const bk_run *run = &runs->all[place->before];
+        const bk_rank rest = {.key = run->key + place->inside + 1U, .person = run->person};
+        BK_ASSERT(rest.key <= rank.key);
+        if (place->inside + 1U < run->size && !bk_rank_is_less(runs, rank, rest)) {
+            return rest.key == rank.key && rest.person == rank.person;
+        }
+    }
+    const uint32_t next = bk_runs_not_before(runs, place->before, rank);
+    if (next == BK_RUN_NONE) return false;
+    return runs->all[next].key == rank.key && runs->all[next].person == rank.person;
+}
+
 // Puts some bytes of a person in their place. There is room for them.
 static bool join_text(bk_written *letters, const join_place *place, uint16_t person, uint32_t count,
     const uint8_t *text, uint32_t size) {
     bk_runs *runs = &letters->runs;
     BK_ASSERT(size <= letters->fresh_max - letters->fresh_bytes);
     BK_ASSERT(bk_runs_free(runs) >= 2);
-    // The rest of a run that would be cut has the next key, and it is seen as one more.
+    const bk_rank rank = {.key = place->key, .person = person};
+    if (join_is_twice(runs, place, rank)) return false;
+    // The rest of a run that is cut has the next key, and it is seen as one more.
     const bool is_inside = place->before != BK_RUN_NONE &&
                            place->inside + 1U < runs->all[place->before].size;
     if (is_inside) (void)bk_written_cut(letters, place->before, place->inside + 1U);
-    const bk_rank rank = {.key = place->key, .person = person};
     const uint32_t next = bk_runs_not_before(runs, place->before, rank);
-    if (next != BK_RUN_NONE) {
-        const bk_run *after = &runs->all[next];
-        if (after->key == rank.key && after->person == person) return false;
-    }
     const uint32_t before = bk_runs_before(runs, BK_RUNS_TEXT, next);
     bk_memory_copy(&letters->fresh[letters->fresh_bytes], text, size);
     if (before == place->before && join_goes_on(letters, place, person, count)) {
@@ -334,7 +348,14 @@ bk_joined bk_join(blk_together *together, bk_message *message, uint32_t *work) {
         join_edit edit = {.wire = bk_wire_read_edit(&reader)};
         BK_ASSERT(!reader.is_wrong);
         bk_joined joined = join_person(together, bytes, &head, &edit);
-        if (joined == BK_JOINED_ALL) joined = join_edit_do(together, &edit, work);
+        if (joined == BK_JOINED_ALL) {
+            joined = join_edit_do(together, &edit, work);
+            // Who did nothing that makes sense is nobody yet, and takes no place of the others.
+            const bk_people *people = &together->people;
+            const bool is_new = edit.person != together->me && people->all[edit.person].seen == 0;
+            BK_ASSERT(!is_new || joined != BK_JOINED_ALL);
+            if (is_new) bk_people_take_back(&together->people);
+        }
         if (joined != BK_JOINED_ALL) return joined;
     }
     return BK_JOINED_ALL;

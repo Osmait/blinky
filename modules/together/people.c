@@ -68,6 +68,18 @@ uint16_t bk_people_add(bk_people *people, uint64_t number) {
     return index;
 }
 
+void bk_people_take_back(bk_people *people) {
+    BK_ASSERT(people->count > 0);
+    const uint32_t index = people->count - 1U;
+    BK_ASSERT(people->all[index].seen == 0);
+    BK_ASSERT(people->all[index].last == BK_ENTRY_NONE);
+    // Nobody was put after it, so no search goes over its place.
+    const uint32_t at = people_place(people, people->numbers[index]);
+    BK_ASSERT(people->table[at] == index);
+    people->table[at] = BK_PERSON_NONE;
+    people->count = index;
+}
+
 void bk_people_copy(bk_people *to, const bk_people *from) {
     BK_ASSERT(to->count == 0);
     BK_ASSERT(from->count <= to->count_max);

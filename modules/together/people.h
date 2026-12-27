@@ -34,3 +34,5 @@ void bk_people_copy(bk_people *to, const bk_people *from);
 uint16_t bk_people_find(const bk_people *people, uint64_t number);
 /// There is a place for them, and they are not here.
 uint16_t bk_people_add(bk_people *people, uint64_t number);
+/// Forgets the last one that was added, who did nothing yet and whom nothing names.
+void bk_people_take_back(bk_people *people);

@@ -133,6 +133,7 @@ static void any_seen(const any_copy *self, uint32_t *seen) {
     for (uint32_t index = 0; index < head.people_count; index += 1) {
         const uint64_t person = bk_wire_person(bytes, &head, index);
         const uint32_t count = bk_wire_read(&reader);
+        TEST_CHECK(count > 0 || person == ME); // Who did nothing has no place.
         if (person >= ME && person < ME + PEOPLE) seen[person - ME] = count;
     }
 }

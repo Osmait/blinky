@@ -324,6 +324,88 @@ static void test_wrong_messages_are_told(void) {
     close(&other);
 }
 
+// One edit of somebody, in a message of its own.
+static void person_gets_edit(const person *to, uint64_t number, const bk_wire_edit *one) {
+    uint8_t bytes[128];
+    bk_wire_writer writer = {.bytes = bytes, .size = sizeof(bytes)};
+    bk_wire_write_head(&writer, BK_WIRE_EDITS, SESSION);
+    bk_wire_write(&writer, 2);
+    bk_wire_write_long(&writer, number);
+    bk_wire_write_long(&writer, 1);
+    bk_wire_write_edit(&writer, one);
+    if (one->kind == BK_WIRE_WRITE) bk_wire_write_bytes(&writer, one->text, one->size);
+    TEST_CHECK(blk_together_receive(to->together, bytes, writer.at, (uint32_t)number) == BLK_OK);
+}
+
+static void test_who_did_nothing_takes_no_place(void) {
+    static const blk_together_limits limits = {
+        .size = sizeof(limits), .people_max = 3, .messages_max = 4, .runs_max = 64};
+    person self;
+    open_with(&self, "\xC3\xA9 text", 1, &limits);
+    const blk_together_info before = info_of(&self);
+    TEST_CHECK(before.people == 1);
+    const bk_wire_edit wrong[] = {
+        {.kind = BK_WIRE_DELETE, .size = 1, .other = 1}, // Half a letter.
+        {.kind = BK_WIRE_WRITE, .size = 1, .other = 1, .key = 9, .text = (const uint8_t *)"a"},
+        {.kind = BK_WIRE_WRITE,
+            .size = 1,
+            .other = 1,
+            .other_count = 3,
+            .key = 2,
+            .text = (const uint8_t *)"a"}, // Before the one that it is after.
+        {.kind = BK_WIRE_DELETE, .size = 5, .other = 1, .other_count = 90}, // It did not come yet.
+    };
+    for (uint64_t number = 2; number < 260; number += 1) {
+        person_gets_edit(&self, number, &wrong[number % 4U]);
+        blk_together_answer answer = {.size = sizeof(answer)};
+        const blk_result result = blk_together_step(self.together, 0, &answer);
+        TEST_CHECK(result == BLK_INVALID || (result == BLK_OK && answer.waiting == 1));
+        TEST_CHECK(info_of(&self).people == before.people);
+        blk_together_forget_waiting(self.together);
+    }
+    TEST_CHECK(info_of(&self).runs == before.runs);
+    // There is place for who does something, also after a refusal of the same number.
+    const bk_wire_edit good = {.kind = BK_WIRE_WRITE,
+        .size = 1,
+        .other = BK_WIRE_NOBODY,
+        .key = 1,
+        .text = (const uint8_t *)"a"};
+    person_gets_edit(&self, 2, &good);
+    person_gets_edit(&self, 259, &good);
+    TEST_CHECK(blk_together_step(self.together, 0, NULL) == BLK_OK);
+    TEST_CHECK(info_of(&self).people == 3);
+    text_is(&self, "aa\xC3\xA9 text");
+    close(&self);
+}
+
+// A person writes at a place where a letter of theirs is already: no run is cut for it.
+static void test_a_text_that_is_there_cuts_nothing(void) {
+    person self;
+    open_with(&self, "text", 1, NULL);
+    const bk_wire_edit first = {.kind = BK_WIRE_WRITE,
+        .size = 6,
+        .other = BK_WIRE_NOBODY,
+        .key = 1,
+        .text = (const uint8_t *)"abcdef"};
+    person_gets_edit(&self, 2, &first);
+    TEST_CHECK(blk_together_step(self.together, 0, NULL) == BLK_OK);
+    const uint32_t runs = info_of(&self).runs;
+    for (uint32_t after = 0; after < 5; after += 1) {
+        const bk_wire_edit again = {.kind = BK_WIRE_WRITE,
+            .count = 6,
+            .size = 1,
+            .other = 0,
+            .other_count = after,
+            .key = after + 2U,
+            .text = (const uint8_t *)"x"};
+        person_gets_edit(&self, 2, &again);
+        TEST_CHECK(blk_together_step(self.together, 0, NULL) == BLK_INVALID);
+        TEST_CHECK(info_of(&self).runs == runs);
+    }
+    text_is(&self, "abcdeftext");
+    close(&self);
+}
+
 static void test_cursors_go_with_the_text(void) {
     person self;
     person other;
@@ -445,6 +527,8 @@ int main(void) {
         TEST_CASE(test_an_undo_without_room_changes_nothing),
         TEST_CASE(test_an_undo_that_stops_in_the_middle),
         TEST_CASE(test_wrong_messages_are_told),
+        TEST_CASE(test_who_did_nothing_takes_no_place),
+        TEST_CASE(test_a_text_that_is_there_cuts_nothing),
         TEST_CASE(test_cursors_go_with_the_text),
         TEST_CASE(test_seen_says_how_much_room_it_needs),
         TEST_CASE(test_a_step_that_stops_loses_nothing),
