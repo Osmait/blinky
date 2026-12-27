@@ -107,6 +107,9 @@ more edited text until the file is saved, and `BLK_LARGE_NOT_UTF8`. A page with 
 U+FFFD, and saving would write that in the place of the bytes that were there. An app that gives a long paste in parts, with
 `BLK_LARGE_CONTINUES` after the first one, stops at the one that is refused and says it: a shorter one after it might fit.
 
+A part of the file whose lines end in more than one way is saved with one of them after an edit in it, so some lines change that
+nobody touched. `newline_mixed` of `blk_large_info_get` says that the document has such a part, for an app that tells the person.
+
 ```c
 static void app_type(app *self, const char *text) {
     const blk_editor_command command = {.size = sizeof(command),

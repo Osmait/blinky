@@ -676,10 +676,11 @@ static void state_draw(app *self) {
     } else {
         const uint64_t byte = cursor_byte(self);
         const uint64_t part = info.bytes == 0 ? 100U : info.counted_bytes * 100U / info.bytes;
-        (void)snprintf(line, sizeof(line), "%s%llu of %llu bytes, %llu lines%s",
+        (void)snprintf(line, sizeof(line), "%s%llu of %llu bytes, %llu lines%s%s",
             info.edits == self->edits_saved ? "" : "* ", (unsigned long long)byte,
             (unsigned long long)info.bytes, (unsigned long long)info.lines,
-            part == 100U ? "" : " and counting");
+            part == 100U ? "" : " and counting",
+            info.newline_mixed == 0 ? "" : ". They end in two ways here: an edit leaves one");
     }
     // One that is in the text to find would leave there what was drawn before.
     for (char *tab = strchr(line, '\t'); tab != NULL; tab = strchr(tab, '\t')) *tab = ' ';

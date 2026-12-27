@@ -68,6 +68,24 @@ static void only_the_pages_with_edits_change_their_lines(void) {
     world_close(&self);
 }
 
+// The app says it before an edit, while the document has such a page.
+static void a_page_says_that_its_lines_end_in_two_ways(void) {
+    OPEN("ab\r\ncd\nefghi\r\n0123456789abcdefghijklmnopqrstuvwxyz\nABCDEFGHIJKLMNOPQRSTUVWXYZ\n");
+    const uint64_t place = show(0);
+    TEST_CHECK(world_info(&self).newline_mixed == 1);
+    TEST_CHECK(write_text(place, place, "X", 0) == BLK_OK);
+    TEST_CHECK(world_info(&self).newline_mixed == 0);
+    (void)undo(0);
+    TEST_CHECK(world_info(&self).newline_mixed == 0);
+    world_close(&self);
+    OPEN("0123456789abcdefghijklmnopqrstuvwxyz\nABCDEFGHIJKLMNOPQRSTUVWXYZ\nab\r\ncd\nefghi\r\n");
+    (void)show(0);
+    TEST_CHECK(world_info(&self).newline_mixed == 0);
+    (void)show(70);
+    TEST_CHECK(world_info(&self).newline_mixed == 1);
+    world_close(&self);
+}
+
 static void what_is_not_utf8_is_not_edited(void) {
     OPEN("0123456789abcdef\xFF"
          "23456789abcdefABCDEFGH");
@@ -201,6 +219,7 @@ static void a_step_with_an_edit_in_each_page(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(only_the_pages_with_edits_change_their_lines),
+        TEST_CASE(a_page_says_that_its_lines_end_in_two_ways),
         TEST_CASE(what_is_not_utf8_is_not_edited),
         TEST_CASE(a_return_alone_at_the_end_of_a_page),
         TEST_CASE(a_word_is_a_step_of_undo),

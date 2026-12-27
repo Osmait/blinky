@@ -191,6 +191,7 @@ blk_result blk_large_info_get(const blk_large *large, blk_large_info *info) {
         if (slot == 0) own.window_start = bk_large_pages_before(&large->pages, index).bytes;
         own.window_end = bk_large_pages_before(&large->pages, index + 1U).bytes;
         if (bk_large_page_is(page, BK_LARGE_INVALID)) own.has_invalid = 1U;
+        if (bk_large_page_is(page, BK_LARGE_MIXED)) own.newline_mixed = 1U;
     }
     bk_app_large_info_write(info, &own);
     return BLK_OK;

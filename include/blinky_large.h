@@ -108,7 +108,10 @@ typedef struct blk_large_info {
     uint8_t has_invalid; // The document has something that is not UTF-8, which is U+FFFD there.
     uint8_t can_undo;
     uint8_t can_redo;
-    uint8_t reserved[4];
+    // A part that the document has ends its lines in more than one way. An edit in that part leaves
+    // all of its lines with one, and so the file changes in lines that nobody touched.
+    uint8_t newline_mixed;
+    uint8_t reserved[3];
 } blk_large_info;
 
 blk_result blk_large_info_get(const blk_large *large, blk_large_info *info);

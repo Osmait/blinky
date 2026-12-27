@@ -6,6 +6,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 - **All the cursors of a line stay** after a line comment and after Copy Line Up or Down. Some of them went away, as in
   Monaco, above all with three or more.
+- **Large files**: `newline_mixed` of `blk_large_info` says that a part of the document ends its lines in more than one way: an
+  edit there leaves all of its lines with one.
 - **Vim**: a `:s` of a `:g` that joins a line with the next one takes that one out of the `:g`, as in Vim. It went to the joined
   line again: `:g/^/s/^.*\n//` deleted all the text, and not every other line. If it breaks a line, the `:g` goes to the rest of
   it.
