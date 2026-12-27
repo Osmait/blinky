@@ -265,6 +265,32 @@ static void one_over_all_of_them(void) {
     TEST_CHECK(looks_of_many(1, DEPTH_MAX) <= (DEPTH_MAX + 4U) * without);
 }
 
+// All the symbols and all the problems are in the same place, and each symbol has `depth` others
+// inside, one in another. The first ones take all the problems.
+static uint64_t looks_of_the_same(uint32_t count, uint32_t depth) {
+    static blk_symbol symbols[MANY];
+    static blk_outline_mark marks[MANY];
+    TEST_CHECK(count <= MANY);
+    for (uint32_t index = 0; index < count; index += 1) {
+        symbols[index] = symbol(index % (depth + 1U), 0, 10);
+        marks[index] = mark(0, 10);
+    }
+    const uint64_t looks = bk_outline_mark(symbols, count, marks, count);
+    for (uint32_t index = 0; index < count; index += 1) {
+        TEST_CHECK(symbols[index].marks == (index == depth ? count : 0));
+        TEST_CHECK(marks[index].symbol == depth);
+    }
+    return looks;
+}
+
+static void all_in_the_same_place(void) {
+    for (uint32_t depth = 0; depth < 3; depth += 1) {
+        const uint64_t some = looks_of_the_same(MANY / 4U, depth);
+        TEST_CHECK(some <= (uint64_t)(depth + 4U) * (MANY / 4U));
+        TEST_CHECK(looks_of_the_same(MANY, depth) <= 5U * some);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(where_a_place_is),
@@ -275,6 +301,7 @@ int main(void) {
         TEST_CASE(what_is_not_a_tree),
         TEST_CASE(random_ones),
         TEST_CASE(one_over_all_of_them),
+        TEST_CASE(all_in_the_same_place),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

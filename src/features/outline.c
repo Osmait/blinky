@@ -126,12 +126,17 @@ static uint32_t outline_run_start(const blk_outline_mark *marks, uint32_t count,
     BK_ASSERT(first <= count);
     BK_ASSERT(taken->parent == symbol->parent);
     *free = first;
-    for (uint32_t at = first; at < count && marks[at].start == symbol->start; at += 1) {
-        if (marks[at].end != symbol->end) break;
-        *looks += 1;
-        if (marks[at].symbol == symbol->parent) return first; // The same range: none before it.
-    }
     uint32_t at = first;
+    while (at < count && marks[at].start == symbol->start && marks[at].end == symbol->end) {
+        *looks += 1;
+        if (at >= taken->start && at < taken->end) {
+            at = taken->end;
+            continue;
+        }
+        if (marks[at].symbol == symbol->parent) return first; // The same range: none before it.
+        at += 1;
+    }
+    at = first;
     while (at > 0 && marks[at - 1U].reach > symbol->start) {
         *looks += 1;
         if (at > taken->start && at <= taken->end) {
@@ -155,6 +160,7 @@ static uint32_t outline_run_start(const blk_outline_mark *marks, uint32_t count,
 static uint64_t outline_take(blk_symbol *symbols, uint32_t index, blk_outline_mark *marks,
     uint32_t marks_count, outline_taken *taken) {
     blk_symbol *symbol = &symbols[index];
+    if (symbol->parent != BK_INDEX_NONE && symbols[symbol->parent].marks == 0) return 0;
     uint64_t looks = 0;
     uint32_t free = 0;
     uint32_t at = outline_run_start(marks, marks_count, symbol, taken, &free, &looks);

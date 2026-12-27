@@ -821,6 +821,22 @@ static void run_headings(growth_world *world, const growth_row *row) {
     free(text);
 }
 
+/// Symbols and problems that are all in the same place. `command` is how many symbols there are one
+/// inside of another before the next one starts again outside.
+static void run_outline(growth_world *world, const growth_row *row) {
+    blk_symbol *symbols = malloc(world->size * sizeof(*symbols));
+    blk_outline_mark *marks = malloc(world->size * sizeof(*marks));
+    TEST_CHECK(symbols != NULL && marks != NULL);
+    for (uint32_t index = 0; index < world->size; index += 1) {
+        symbols[index] = (blk_symbol){.start = 0, .end = 10, .depth = index % row->command};
+        marks[index] = (blk_outline_mark){.start = 0, .end = 10, .severity = 8};
+    }
+    TEST_CHECK(blk_symbols_mark(symbols, world->size, marks, world->size) == BLK_OK);
+    TEST_CHECK(symbols[row->command - 1U].marks == world->size);
+    free(marks);
+    free(symbols);
+}
+
 const growth_row growth_rows[] = {
     // One cursor in a text of any size. Later the folds are joined again, some steps for each one.
     DO("type a letter", CODE, MIDDLE, HARDLY, AS_MUCH, TYPE, TYPED = "a"),
@@ -1127,6 +1143,8 @@ const growth_row growth_rows[] = {
     // What an app asks of a text or of its own lists.
     RUN("marks without a name in one line", CODE, START, AS_MUCH, HARDLY, headings, .letters = "x"),
     RUN("marks that only end a comment", CODE, START, AS_MUCH, HARDLY, headings, .letters = "/**/"),
+    RUN("problems of symbols in one place", CODE, START, AS_MUCH, HARDLY, outline, .command = 1),
+    RUN("problems of symbols with one inside", CODE, START, AS_MUCH, HARDLY, outline, .command = 2),
 };
 const uint32_t growth_rows_count = sizeof(growth_rows) / sizeof(growth_rows[0]);
 

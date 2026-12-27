@@ -155,6 +155,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   cursor read all of it. With 8,192 cursors in a word of 64 KiB it took seconds, and now it takes milliseconds.
 - **Faster**: `blk_headings_next` in a long line with many matches that are no headings, with a pattern of the app. Each one
   looked for the comments from the start of the line.
+- **Faster**: `blk_symbols_mark` with many symbols and problems in the same place. Each symbol looked at all the problems.
 - **Faster**: Toggle Block Comment with thousands of cursors in one line. Each cursor copied the line and looked for the marks
   in all of it. With 8,192 cursors in a line of 64 KiB it took 2.3 s, and now it takes some 40 ms.
 - **Faster**: Backspace with thousands of cursors in one long indentation, and Left, Right and Delete there with sticky tab
