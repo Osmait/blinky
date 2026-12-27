@@ -16,6 +16,7 @@ set(vim_sources
   modules/vim/ex_retab.c
   modules/vim/ex_range.c
   modules/vim/extensions.c
+  modules/vim/far_marks.c
   modules/vim/folds.c
   modules/vim/follow.c
   modules/vim/global.c

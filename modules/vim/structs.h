@@ -201,7 +201,10 @@ typedef struct bk_vim_undo_moved {
     bk_vim_lines_moved moved;
 } bk_vim_undo_moved;
 
-#define BK_VIM_MARKS 26U // One for each letter.
+#define BK_VIM_MARKS_SMALL 26U // `a` to `z`.
+#define BK_VIM_MARKS_FAR 26U   // `A` to `Z`: each one is in one document, whichever it is.
+#define BK_VIM_MARKS 52U       // Of a document: the small ones, and then the others.
+#define BK_VIM_FILE_BYTES 1024U
 
 /// Where the marks of letters were on the other side of a step of undo: before it while it is done,
 /// and after it while it is undone.
@@ -237,6 +240,21 @@ typedef struct bk_vim_last_line {
     bool is_too_long; // For `bytes`.
 } bk_vim_last_line;
 
+/// The name of a file, as the app says it. Without bytes there is none.
+typedef struct bk_vim_file {
+    uint32_t size;
+    uint8_t bytes[BK_VIM_FILE_BYTES];
+} bk_vim_file;
+
+/// One of `A` to `Z` whose document has no window.
+typedef struct bk_vim_far_mark {
+    uint32_t row;
+    uint32_t column;
+    uint32_t column_first; // The first letter of its line that was not blank.
+    bool is_set;
+    bk_vim_file file;
+} bk_vim_far_mark;
+
 typedef struct bk_vim_buffer {
     blk_document *document; // NULL if the place is free.
     uint32_t windows;
@@ -258,6 +276,7 @@ typedef struct bk_vim_buffer {
     bool is_almost_full;      // As the last edit left the document.
     uint64_t version_emptied; // Every line was deleted, and nothing has changed since then.
     bk_vim_line_found line_found;
+    bk_vim_file file;
 } bk_vim_buffer;
 
 typedef enum bk_vim_insert_kind {
@@ -680,6 +699,7 @@ typedef struct bk_vim_event {
     uint32_t end;
     uint32_t line_first;
     uint32_t line_last;
+    uint32_t column;
     uint64_t missing_bytes;
 } bk_vim_event;
 
@@ -858,7 +878,8 @@ struct blk_vim {
     bk_vim_kept command_last;
     bool clipboard_is_fresh;
     uint32_t tag_next;
-    uint32_t stamp_last;    // Of the marks of letters.
+    uint32_t stamp_last; // Of the marks of letters.
+    bk_vim_far_mark far_marks[BK_VIM_MARKS_FAR];
     uint32_t *block_places; // Where the text of a block goes, one for each row.
     uint32_t block_places_max;
     uint32_t block_window; // The window that has them, or zero.

@@ -21,10 +21,16 @@ bool bk_vim_frame_push(bk_vim_window *window, bk_vim_frame *frame);
 /// Does a line as if a person typed it: it is the one of `@:` too.
 bool bk_vim_ex_type(bk_vim_window *window, bk_vim_text line);
 
-/// Asks the app for one of its commands, for a key and not for a line. `line` is where the file
-/// opens, from 1 on, or zero.
-bool bk_vim_ex_ask_for(
-    bk_vim_window *window, bk_vim_text name, bk_vim_text argument, uint32_t line);
+/// A file, and where it opens.
+typedef struct bk_vim_ex_where {
+    bk_vim_text file;
+    uint32_t line; // From 1 on, or zero.
+    uint32_t column;
+    bool has_column;
+} bk_vim_ex_where;
+
+/// Asks the app for one of its commands, for a key and not for a line.
+bool bk_vim_ex_ask_for(bk_vim_window *window, bk_vim_text name, const bk_vim_ex_where *open);
 
 /// `@:`.
 bool bk_vim_ex_repeat(bk_vim_window *window, uint32_t count);

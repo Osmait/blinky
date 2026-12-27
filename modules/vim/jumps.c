@@ -7,6 +7,7 @@
 #include "vim/changes.h"
 #include "vim/edits.h"
 #include "vim/ex_parts.h"
+#include "vim/far_marks.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/scratch.h"
@@ -165,13 +166,20 @@ static uint32_t jumps_area(const bk_vim_window *window, bool is_end) {
     return bk_vim_line_end(window, bk_vim_place_of(window, last).row);
 }
 
+/// The place of a letter in the marks of a document.
+static uint32_t jumps_index(uint32_t letter) {
+    BK_ASSERT(bk_vim_is_alpha(letter));
+    const uint32_t index = bk_vim_far_is(letter) ? BK_VIM_MARKS_SMALL + (letter - 'A')
+                                                 : letter - 'a';
+    BK_ASSERT(index < BK_VIM_MARKS);
+    return index;
+}
+
 uint32_t bk_vim_letter_mark(const bk_vim_window *window, uint32_t letter) {
     const bk_vim_buffer *buffer = window->buffer;
     BK_ASSERT(buffer != NULL);
     if (bk_vim_is_alpha(letter)) {
-        const uint32_t index = bk_vim_lower(letter) - 'a';
-        BK_ASSERT(index < BK_VIM_MARKS);
-        return bk_vim_mark_place(window, &buffer->marks[index]);
+        return bk_vim_mark_place(window, &buffer->marks[jumps_index(letter)]);
     }
     if (letter == '\'' || letter == '`') return bk_vim_mark_place(window, &window->jump_mark);
     if (letter == '<' || letter == '>') return jumps_area(window, letter == '>');
@@ -185,8 +193,8 @@ bool bk_vim_letter_mark_set(bk_vim_window *window, uint32_t letter, uint32_t pla
     bk_vim_buffer *buffer = window->buffer;
     BK_ASSERT(place <= bk_vim_size(window));
     if (bk_vim_is_alpha(letter)) {
-        const uint32_t index = bk_vim_lower(letter) - 'a';
-        BK_ASSERT(index < BK_VIM_MARKS);
+        const uint32_t index = jumps_index(letter);
+        if (bk_vim_far_is(letter)) bk_vim_far_forget(window->vim, letter);
         bk_vim_mark_set(window, &buffer->marks[index], place);
         window->vim->stamp_last += 1U;
         buffer->mark_stamps[index] = window->vim->stamp_last;

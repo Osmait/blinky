@@ -6,6 +6,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex_parts.h"
+#include "vim/far_marks.h"
 #include "vim/jumps.h"
 #include "vim/kept.h"
 #include "vim/letters.h"
@@ -21,6 +22,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#define NOTES_FILE_BYTES 60U // Of a name in `:marks`, which has one line for each mark.
 
 /// The text of a register as it is now, without asking for the clipboard.
 static bk_vim_register_text ex_notes_register(const struct blk_vim *vim, uint32_t name) {
@@ -81,16 +84,38 @@ void bk_vim_ex_number(bk_vim_build *build, uint32_t number, uint32_t columns) {
     bk_vim_build_number(build, number, 10);
 }
 
+/// The end of the name of a file, which says more than its start.
+static void ex_notes_file(bk_vim_build *build, bk_vim_text name) {
+    uint32_t from = name.size > NOTES_FILE_BYTES ? name.size - NOTES_FILE_BYTES : 0U;
+    BK_ASSERT(name.size <= BK_VIM_FILE_BYTES);
+    if (name.size == 0) bk_vim_build_add(build, BK_VIM_TEXT("[No Name]"));
+    if (from > 0) bk_vim_build_fill(build, '<', 1);
+    while (from < name.size && (name.bytes[from] & 0xC0U) == 0x80U) from += 1;
+    bk_vim_build_add(build, bk_vim_text_part(name, from, name.size));
+    BK_ASSERT(build->size > 0 || build->scratch->is_full);
+}
+
+/// Where a mark is: in this document, or in the file of `far`.
+static bool ex_notes_find(const bk_vim_window *window, uint8_t name, bk_vim_far_place *far) {
+    const uint32_t place = bk_vim_letter_mark(window, name);
+    BK_ASSERT(name != 0);
+    BK_ASSERT(far->file.bytes == NULL);
+    if (place == BK_VIM_NOWHERE) return bk_vim_far_is(name) && bk_vim_far_find(window, name, far);
+    const bk_vim_place at = bk_vim_place_of(window, place);
+    far->row = at.row;
+    far->column = at.column;
+    return true;
+}
+
 static bool ex_notes_marks(bk_vim_window *window, bk_vim_text argument) {
-    const bk_vim_text names = BK_VIM_TEXT("'abcdefghijklmnopqrstuvwxyz\"[]^.<>");
+    const bk_vim_text names = BK_VIM_TEXT(
+        "'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\"[]^.<>");
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_build_add(&build, BK_VIM_TEXT("mark line  col file/text"));
     for (uint32_t index = 0; index < names.size && build.size < BK_VIM_LINE_BYTES; index += 1) {
         const uint8_t name = names.bytes[index];
-        const uint32_t place = bk_vim_letter_mark(window, name);
-        if (place == BK_VIM_NOWHERE || !ex_notes_lists(argument, name)) continue;
-        const bk_vim_place at = bk_vim_place_of(window, place);
-        BK_ASSERT(at.row <= bk_vim_row_last(window));
+        bk_vim_far_place at = {0};
+        if (!ex_notes_lists(argument, name) || !ex_notes_find(window, name, &at)) continue;
         bk_vim_build_add(&build, BK_VIM_TEXT("\n "));
         bk_vim_build_fill(&build, name, 1);
         bk_vim_build_fill(&build, ' ', 1);
@@ -98,7 +123,11 @@ static bool ex_notes_marks(bk_vim_window *window, bk_vim_text argument) {
         bk_vim_build_fill(&build, ' ', 1);
         bk_vim_ex_number(&build, at.column, 4);
         bk_vim_build_fill(&build, ' ', 1);
-        bk_vim_build_add(&build, bk_vim_line_head(window, at.row));
+        const bool is_here = bk_vim_letter_mark(window, name) != BK_VIM_NOWHERE;
+        if (is_here) {
+            bk_vim_build_add(&build, bk_vim_text_trim_start(bk_vim_line_head(window, at.row)));
+        }
+        if (!is_here) ex_notes_file(&build, at.file);
     }
     bk_vim_say(window, BK_VIM_SAYS, bk_vim_build_text(&build));
     BK_ASSERT(window->message_level == BK_VIM_SAYS);
@@ -109,8 +138,12 @@ static void ex_notes_forget(bk_vim_window *window, uint8_t name) {
     bk_vim_buffer *buffer = window->buffer;
     const bk_vim_text specials = BK_VIM_TEXT("[].^\"");
     BK_ASSERT(buffer != NULL);
+    if (bk_vim_far_is(name)) {
+        bk_vim_far_forget(window->vim, name);
+        return;
+    }
     if (bk_vim_is_alpha(name)) {
-        bk_vim_mark_clear(window, &buffer->marks[bk_vim_lower(name) - 'a']);
+        bk_vim_mark_clear(window, &buffer->marks[name - 'a']);
         return;
     }
     if (name == '<' || name == '>') buffer->visual.is_set = false;

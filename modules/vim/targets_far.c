@@ -169,7 +169,7 @@ bk_vim_target bk_vim_mark_next(
         // By lines, all the places of this one are the same.
         const uint32_t first = is_exact ? at : bk_vim_line_start(window, row);
         const uint32_t last = is_exact ? at : bk_vim_line_end(window, row);
-        for (uint32_t index = 0; index < BK_VIM_MARKS; index += 1) {
+        for (uint32_t index = 0; index < BK_VIM_MARKS_SMALL; index += 1) {
             const uint32_t mark = bk_vim_mark_place(window, &window->buffer->marks[index]);
             if (mark == BK_VIM_NOWHERE) continue;
             if (is_forward ? mark <= last : mark >= first) continue;

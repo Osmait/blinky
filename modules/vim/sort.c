@@ -332,6 +332,8 @@ static bool sort_change(bk_vim_window *window, const bk_vim_ex_range *range, bk_
     for (uint32_t index = 0; index < BK_VIM_MARKS; index += 1) {
         bk_vim_mark *mark = &buffer->marks[index];
         if (places[index].row == BK_VIM_NOWHERE) continue;
+        // One of `A` to `Z` stays, in the last line.
+        if (places[index].row > last && index >= BK_VIM_MARKS_SMALL) places[index].row = last;
         if (places[index].row > last) {
             bk_vim_mark_clear(window, mark);
         } else {

@@ -211,11 +211,11 @@ static const char *const vim_keys[] = {"x", "dd", "p", "u", "<C-r>", ".", "j", "
     "&", "<C-a>", "<C-x>", "<C-d>", "<C-u>", "<C-f>", "<C-b>", "<C-e>", "<C-y>", "zz", "zt", "H",
     "M", "L", "iw", "aw", "i(", "a{", "ip", "it", "is", "f ", "t)", ";", ",", "<CR>", "<BS>",
     "<C-w>", "<C-o>", "<C-i>", "<Tab>", "<C-r>a", "<C-r>+", "<Del>", "<Left>", "<Right>", "<Up>",
-    "<Down>", "<Home>", "<End>", "gv", "gi", "g;", "2g;", "g,", "gf", "gF", "<C-w>F", "gx", "gJ",
-    "g&", "gqip", "==", "=G", "g??", "gUU", "jk", "Q", "QQ", "ga", "gcc", "gcj", "zc", "zo", "za",
-    "zR", "zM", "zj", "4ix<Esc>", "<C-v>jjIab<Esc>", "<C-v>jA;<Esc>", "xp", "ddp", "yyp", "3dd",
-    "d2j", "dG", "dgg", "ggVGd", "gj", "gk", "g$", "<C-t>", "<C-k>", "gp", "]p", "[[", "]]", "(",
-    ")"};
+    "<Down>", "<Home>", "<End>", "gv", "gi", "g;", "2g;", "g,", "gf", "gF", "<C-w>F", "gx", "mA",
+    "mB", "`A", "'B", "d`A", "gJ", "g&", "gqip", "==", "=G", "g??", "gUU", "jk", "Q", "QQ", "ga",
+    "gcc", "gcj", "zc", "zo", "za", "zR", "zM", "zj", "4ix<Esc>", "<C-v>jjIab<Esc>",
+    "<C-v>jA;<Esc>", "xp", "ddp", "yyp", "3dd", "d2j", "dG", "dgg", "ggVGd", "gj", "gk", "g$",
+    "<C-t>", "<C-k>", "gp", "]p", "[[", "]]", "(", ")"};
 
 static const char *vim_some_keys(sim *self) {
     return vim_keys[sim_choose(self, sizeof(vim_keys) / sizeof(vim_keys[0]))];
@@ -385,7 +385,7 @@ static void vim_mapped(sim *self, const sim_editor *editor) {
 void sim_do_vim_app(sim *self) {
     sim_editor *editor = vim_any(self);
     if (editor == NULL) return;
-    const uint32_t kind = sim_choose(self, 7);
+    const uint32_t kind = sim_choose(self, 8);
     if (kind == 0) {
         sim_vim_escape(self, editor);
     } else if (kind == 6) {
@@ -404,6 +404,12 @@ void sim_do_vim_app(sim *self) {
         TEST_CHECK(blk_vim_window_open(self->vim, of->document, editor->editor, editor->view,
                        &editor->window) == BLK_OK);
         sim_vim_did(self, editor, "window closed and opened", BLK_OK, 0);
+    } else if (kind == 7) { // Two documents may have the same name, or none.
+        static const char *const names[] = {"a.c", "b.c", ""};
+        const char *name = names[sim_choose(self, 3)];
+        const blk_piece piece = {.text = (const uint8_t *)name, .text_bytes = strlen(name)};
+        sim_vim_did(self, editor, "blk_vim_window_name",
+            blk_vim_window_name(self->vim, editor->window, piece), 0);
     } else if (kind == 4) { // There is no key after F12.
         const uint32_t held = sim_choose(self, 2) * BLK_VIM_CONTROL;
         const uint32_t key = (BLK_VIM_KEY_F1 + 12U + sim_choose(self, 4)) | held;

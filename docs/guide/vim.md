@@ -21,11 +21,18 @@ cursor over a document, and it is closed before its document.
 
 #include <blinky_vim.h>
 
-typedef struct app {
+typedef struct file {
+    const char *name;
     blk_document *document;
     blk_editor *editor;
-    blk_vim *vim;
     uint32_t window;
+} file;
+
+typedef struct app {
+    blk_vim *vim;
+    file files[2];
+    uint32_t files_count;
+    file *file; // The one that is shown, which gets the keys.
     uint64_t time_ms; // Of any clock that does not go back.
 } app;
 
@@ -33,17 +40,26 @@ static blk_piece piece(const char *text) {
     return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
 }
 
-static void app_open(app *self, const char *text) {
-    self->document = document_open(text);
-    const blk_editor_options editor = {.size = sizeof(editor),
-        .allocator = app_allocator,
-        .document = self->document};
-    check(blk_editor_create(&editor, &self->editor), "make an editor");
+static void app_start(app *self) {
     const blk_vim_options vim = {.size = sizeof(vim), .allocator = app_allocator};
     check(blk_vim_create(&vim, &self->vim), "make the engine");
-    // Without a view nothing knows about the screen. An app that draws gives its own.
-    check(blk_vim_window_open(self->vim, self->document, self->editor, NULL, &self->window), "open");
     check(blk_vim_command_define(self->vim, piece("write"), 1, BLK_VIM_COMMAND_BANG), "add :w");
+}
+
+static void app_open(app *self, const char *name, const char *text) {
+    file *one = &self->files[self->files_count];
+    self->files_count += 1;
+    self->file = one;
+    one->name = name;
+    one->document = document_open(text);
+    const blk_editor_options editor = {.size = sizeof(editor),
+        .allocator = app_allocator,
+        .document = one->document};
+    check(blk_editor_create(&editor, &one->editor), "make an editor");
+    // Without a view nothing knows about the screen. An app that draws gives its own.
+    check(blk_vim_window_open(self->vim, one->document, one->editor, NULL, &one->window), "open");
+    // For the marks from `A` to `Z`, which go from one file to another.
+    check(blk_vim_window_name(self->vim, one->window, piece(name)), "say its name");
 }
 ```
 
@@ -63,17 +79,46 @@ the project. If it is not there, the message of the answer says so. With an `F` 
 written after the name comes too: `a.c:12` opens in the line 12. Then `event.flags` has `BLK_VIM_EVENT_HAS_COUNT` and
 `event.count` the line, from 1 on.
 
+### Marks between files
+
+`mA` puts a mark in a file, and `` `A `` or `'A` goes to it from any other one. An app does two things for it:
+
+1. It says the name of the file after each `blk_vim_window_open`, with `blk_vim_window_name`. It is the name that comes back,
+   so the whole path is the best one. It says it again when the file is saved with another name.
+2. It opens a file where it is told, as for `gF`. A mark gives a column too: `event.flags` has `BLK_VIM_EVENT_HAS_COLUMN` and
+   `event.column` the bytes before it in its line.
+
+The file of a mark may be the one of another window, or one that was closed. The app does the same for both: it shows the
+file if it is open, and opens it if not. The marks of a file that closes stay in the engine, and are in its text again when
+the app says the same name. An app that does not say names has these marks too, but only inside of each document.
+
 ```c
 static int app_edit(app *self, const blk_vim_event *event) {
-    // Here a real app closes the window, opens the file, and opens a window for its document.
-    (void)printf("the app opens %.*s", (int)event->text.text_bytes, (const char *)event->text.text);
+    file *found = NULL;
+    for (uint32_t index = 0; index < self->files_count; index += 1) {
+        file *one = &self->files[index];
+        const size_t size = strlen(one->name);
+        if (size != event->text.text_bytes) continue;
+        if (memcmp(event->text.text, one->name, size) == 0) found = one;
+    }
+    // Here a real app looks for the file in the disk, and opens it.
+    if (found == NULL) return 0;
+    self->file = found;
+    (void)printf("the app shows %s", found->name);
     if ((event->flags & BLK_VIM_EVENT_HAS_COUNT) == 0) return printf("\n") > 0;
-    (void)printf(" in the line %u\n", event->count);
-    char line[16];
-    (void)snprintf(line, sizeof(line), "%u", event->count);
-    return blk_vim_command(self->vim, self->window, piece(line), self->time_ms) == BLK_OK;
+    (void)printf(", line %u, column %u\n", event->count, (uint32_t)event->column);
+    // Without a column `event->column` is zero.
+    const blk_position at = {.line = event->count - 1U, .column = event->column};
+    const blk_text *text = blk_document_text(found->document);
+    blk_selection place = {.anchor = 0};
+    check(blk_text_position_find(text, at, BLK_ENCODING_UTF8, &place.cursor), "find the place");
+    place.anchor = place.cursor;
+    check(blk_editor_select(found->editor, &place, 1, NULL), "put the cursor there");
+    return blk_vim_window_follow(self->vim, found->window, 1) == BLK_OK; // It is a jump.
 }
 ```
+
+### Another program
 
 `gx` is for another program: a browser, or the one that the computer has for an image. It is a request with the command
 `Open` and an address or a name in `event.text`, as `:Open` with one. **The text may be of anybody**, so an app opens only
@@ -101,12 +146,13 @@ static void app_answer(app *self, const blk_vim_event *event) {
     blk_vim_reply reply = {.size = sizeof(reply)};
     if (event->request == BLK_VIM_REQUEST_ROOM) {
         // An app reserves more than what is missing, to do it only a few times.
-        reply.is_failed = blk_document_reserve(self->document, event->missing_bytes) != BLK_OK;
+        reply.is_failed = blk_document_reserve(self->file->document, event->missing_bytes) != BLK_OK;
     } else if (event->request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
         reply.text = piece("from another app");
     } else if (event->request == BLK_VIM_REQUEST_COMMAND) {
         if (event->name.text_bytes == 4 && memcmp(event->name.text, "edit", 4) == 0) {
             reply.is_failed = !app_edit(self, event);
+            if (reply.is_failed) reply.message = piece("There is no such file");
         } else if (event->name.text_bytes == 4 && memcmp(event->name.text, "Open", 4) == 0) {
             reply.is_failed = !app_open_outside(event);
             if (reply.is_failed) reply.message = piece("Only https:// opens here");
@@ -185,34 +231,47 @@ module does not know when you write the file.
 ```c
 static void app_keys(app *self, const char *keys) {
     self->time_ms += 10;
-    check(blk_vim_keys(self->vim, self->window, piece(keys), BLK_VIM_KEYS_MAP, self->time_ms), keys);
+    check(blk_vim_keys(self->vim, self->file->window, piece(keys), BLK_VIM_KEYS_MAP, self->time_ms), keys);
     app_after(self);
+}
+
+static void app_message(app *self) {
+    blk_vim_state state = {.size = sizeof(state)};
+    check(blk_vim_state_get(self->vim, self->file->window, &state), "look");
+    (void)printf("%.*s\n", (int)state.message.text_bytes, (const char *)state.message.text);
 }
 
 int main(void) {
     app self = {.time_ms = 0};
-    app_open(&self, "one two\nthree\n");
+    app_start(&self);
+    app_open(&self, "a.c", "int a;\nint b;\n");
+    app_open(&self, "notes.txt", "one two\nthree\n");
     // A line of the settings of a person.
-    check(blk_vim_command(self.vim, self.window, piece("nnoremap Y y$"), 0), "map a key");
+    check(blk_vim_command(self.vim, self.file->window, piece("nnoremap Y y$"), 0), "map a key");
 
     app_keys(&self, "wciwfour");
     blk_vim_state state = {.size = sizeof(state)};
-    check(blk_vim_state_get(self.vim, self.window, &state), "look");
+    check(blk_vim_state_get(self.vim, self.file->window, &state), "look");
     (void)printf("inserting: %d\n", state.mode == BLK_VIM_INSERT);
     app_keys(&self, "<Esc>j\"+p:w<CR>");
-    text_print(blk_document_text(self.document));
+    text_print(blk_document_text(self.file->document));
 
-    app_keys(&self, "osee a.c:2<Esc>b");
-    app_keys(&self, "bbgF");
-    app_keys(&self, "Go(https://a.org/b?c=1).<Esc>0gx");
+    app_keys(&self, "osee a.c:2<Esc>0wgF");
+    app_keys(&self, "wmA:edit notes.txt<CR>");
+    app_keys(&self, "`A");
+    app_keys(&self, ":edit b.c<CR>");
+    app_message(&self);
+
+    app_keys(&self, "o(https://a.org/b?c=1).<Esc>0gx");
     app_keys(&self, "ofile:///a<Esc>0gx");
-    check(blk_vim_state_get(self.vim, self.window, &state), "look");
-    (void)printf("%.*s\n", (int)state.message.text_bytes, (const char *)state.message.text);
+    app_message(&self);
 
-    check(blk_vim_window_close(self.vim, self.window), "close the window");
+    for (uint32_t index = 0; index < self.files_count; index += 1) {
+        check(blk_vim_window_close(self.vim, self.files[index].window), "close the window");
+        blk_editor_destroy(self.files[index].editor);
+        check(blk_document_destroy(self.files[index].document), "close");
+    }
     blk_vim_destroy(self.vim);
-    blk_editor_destroy(self.editor);
-    check(blk_document_destroy(self.document), "close");
     return 0;
 }
 ```
@@ -222,7 +281,10 @@ inserting: 1
 the app runs :write
 one four
 threefrom another app
-the app opens a.c in the line 2
+the app shows a.c, line 2, column 0
+the app shows notes.txt
+the app shows a.c, line 2, column 4
+There is no such file
 a browser opens https://a.org/b?c=1
 Only https:// opens here
 ```

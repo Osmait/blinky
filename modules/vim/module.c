@@ -12,6 +12,7 @@
 #include "vim/app_structs.h"
 #include "vim/calls.h"
 #include "vim/edits.h"
+#include "vim/far_marks.h"
 #include "vim/follow.h"
 #include "vim/jumps.h"
 #include "vim/options.h"
@@ -354,8 +355,9 @@ blk_result blk_vim_window_close(blk_vim *vim, uint32_t window_number) {
         if (vim->asked[index].window == window->id) vim->asked[index] = (bk_vim_asked){0};
     }
     bk_vim_jumps_clear(window);
-    bk_vim_scratch_forget(&vim->scratch);
     bk_vim_buffer *buffer = window->buffer;
+    if (buffer->windows == 1) bk_vim_far_leave(window);
+    bk_vim_scratch_forget(&vim->scratch);
     BK_ASSERT(buffer->windows > 0);
     buffer->windows -= 1;
     if (buffer->windows == 0) {

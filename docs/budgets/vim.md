@@ -31,27 +31,29 @@ usual ones are in parentheses.
 | Mappings | `mappings_max` (512) × 24 bytes, and `mapping_keys_max` (16,384) × 4 | `:map` ends with an error |
 | Histories | `history_bytes_max` (64 KiB) for each of two | The oldest lines go |
 | What `.` repeats, and a macro that is recorded | 3 × `repeat_keys_max` (16,384) × 4 bytes | A change that is longer is done, and `.` repeats nothing after it. A macro ends there. Both ring |
-| Events | `events_max` (256) × 80 bytes, and `event_bytes_max` (64 KiB) for their texts, but the one of a clipboard, which is read from its register | The oldest that is not a request goes, and a new write of a clipboard takes the place of the one that waits. A request without room is refused with its command |
+| Events | `events_max` (256) × 88 bytes, and `event_bytes_max` (64 KiB) for their texts, but the one of a clipboard, which is read from its register | The oldest that is not a request goes, and a new write of a clipboard takes the place of the one that waits. A request without room is refused with its command |
 | Which window made a request | 64 × 8 bytes | The message of the answer to an older one shows nowhere |
 | The state of a window | `windows_max` (16) × 3.5 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
 | Its jumps | 100 × 20 bytes, as in Vim | The oldest goes |
 | The changes of a document, for `g;` | 100 × 20 bytes, as in Vim, of the ones of its buffer | The oldest goes, and each window stays at its own |
 | The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |
-| A buffer | `windows_max` × 26.9 KiB | It has always one, for there is a place for each window |
+| A buffer | `windows_max` × 35 KiB | It has always one, for there is a place for each window |
+| The name of its file | 1 KiB, of those | A longer one is refused with `BLK_LIMIT_REACHED`, and its marks go away with it |
+| The marks `A` to `Z` of files without a window | 26 × 1,044 bytes, with the name of the file in each one | There is always a place, as there is one mark for each letter |
 | Its undo cursors, with the second of each step | 1,024 × 12 bytes, of those | Undo that is older leaves the cursor in the first line that changed, and `:earlier 10s` stops before it |
 | Its last line that changed, for `U` | 4,096 bytes, of those | `U` says that the line is too long, and does nothing |
 | Its steps that only moved lines | 64 × 16 bytes, of those | Undo of one that is older leaves the marks where the lines were |
-| Where its 26 marks of letters were on the other side of a step | 32 steps × 216 bytes, of those | Undo of a step that is older gives back no mark whose line had gone away. The others go with their lines |
+| Where its 52 marks of letters were on the other side of a step | 32 steps × 424 bytes, of those | Undo of a step that is older gives back no mark whose line had gone away. The others go with their lines |
 | Rows of a block that is inserted | `block_rows_max` (1,000,000) × 4 bytes | The insert is refused |
 | The pattern that runs | One `blk_pattern`, of the core | A pattern that does not fit in it is refused as one that is wrong |
 
 With the usual limits it asks for 332 MiB, and most of it is the room of one key: a system that gives memory when it is
-touched gives only what the longest command used. A module that did nothing yet uses 2.7 MB. **An app on a system that gives
+touched gives only what the longest command used. A module that did nothing yet uses 2.9 MB. **An app on a system that gives
 all of it at once has to say its own limits.** They were 16 MiB, 4 MiB and 10,000 rows until December 24, 2026, and then 8 of
 the 37 commands of `docs/benchmarks/neovim.md` were refused over 3 MB of text. Now none is. Over 12 MB only one of
 the 20 that change all of the text was, `:%s/o/xy/g`, for its 1,200,000 edits were more than the steps of undo of the app.
 
-In a document, a buffer takes one anchor for each mark that is set, up to 40, and one for each change, up to
+In a document, a buffer takes one anchor for each mark that is set, up to 66, and one for each change, up to
 100. A window takes one for each jump, up to 101.
 
 ## How each part works
@@ -167,9 +169,8 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | `module.c`, `calls.c`, `answers.c`, `events.c` | What the app calls, the memory, the events and the requests |
 | `run.c`, `typeahead.c`, `mappings.c`, `pending.c`, `notation.c` | The loop that takes keys, and the command that is half written |
 | `lines.c`, `near.c`, `letters.c`, `edits.c`, `room.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
-| `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `changes.c`, `line_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
+| `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `changes.c`, `names.c`, `line_marks.c`, `far_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
 | `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `last_line.c`, `repeat.c` | Normal mode |
-| `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `changes.c`, `names.c`, `line_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
 | `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `numbers.c`, `put.c`, `undo.c`, `repeat.c` | Normal mode |
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |
 | `patterns*.c`, `matches.c`, `search*.c`, `seek.c`, `histories.c` | Search |

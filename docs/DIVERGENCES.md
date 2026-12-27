@@ -224,6 +224,8 @@ another way since 0.13 have the answer of 0.13.0. A test fails if one of them st
 | `repeat-count` | `vld3.`, or `Vjjd.` with two lines left | 0.13 takes three times the area and a part of it more, and nothing at all if that does not fit | The count is of nothing, and what there is goes | It is what Vim 9.2 and Neovim 0.12.5 do |
 | `repeat-register` | `vld` and then `"b.` | 0.13 does not use the register if the change was over an area: `"b` stays as it was. After `x` it does | The register is for the change, always | It is what Vim 9.2 does |
 | `last-break` | `:$s/\n/<&>/` | `&` has a line break, though the last line has none in a file that ends there | `&` has the text that was there | A replacement does not write what the text did not have |
+| `mark-operator` | `` d`A `` from another file | 0.13 goes to that file and deletes there, from where the cursor was in this one | `E20`, and nothing changes | It is what Vim 9.2 does |
+| `mark-undo` | `jmAddu` | The mark `A` is a line later | It is in the line that comes back | It is where the person put it |
 | `changes-end` | `Gddggg;` | `E19`: the place of the change is after the last line. `` `. `` says it too | It goes to the last line | A place is always in the text here, for the text may change under it |
 | `changes-undo` | `:2,3m$<CR>ug;` | The last place is in the last block of lines that the undo put back | It is where the undo leaves the cursor | An undo here is one step, and not a list of blocks |
 | `place-before` | ``` `` ``` before any jump | It goes to the first line | Nothing happens | There is no place before, and the cases of `vim.tsv` say so |
@@ -327,7 +329,9 @@ them starts to work, so the list stays true.
 - `<S-CR>`, `<C-Del>`, `<C-Insert>`, `<C-Space>` and the keys with Alt do nothing in Normal and Visual mode, and the app may
   take them. In Neovim they are CTRL-F, `x`, `i`, `W`, and `<Esc>` before the key.
 - In an insert, CTRL-K puts no digraph: its two letters are taken, and nothing goes in. CTRL-X completes nothing.
-- The marks `A` to `Z` are the ones of the small letters: `mB` moves the mark `b`.
+- The marks `0` to `9` are not there, for nothing is kept of the last time that the app was open: `'0` is E20.
+- `` `A `` and `'A` in another file ask the app for it, and what a macro does after them is still in the window where it was.
+  Only the keys go there: `:'A` from another file is E20, and in Neovim it goes.
 - `gf` does not look for the file: the app does, and says if it is not there. So `2gf`, for the second one with that name,
   is always E347. The letters of a name are the ones of `'isfname'` without a change, and nothing is added to it.
 - `gx` opens what is under the cursor, and does not know the links of Markdown nor the ones of a server. Without a name it

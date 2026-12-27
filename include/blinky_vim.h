@@ -80,6 +80,17 @@ blk_result blk_vim_window_open(blk_vim *vim, blk_document *document, blk_editor 
     blk_view *view, uint32_t *window_number);
 blk_result blk_vim_window_close(blk_vim *vim, uint32_t window_number);
 
+// The name of the file of the document of a window, for all of its windows: in UTF-8, and as the
+// app wants to get it back. It is for the marks `A` to `Z`, which are of all the files: `mA` in one
+// and `` `A `` in another one asks for `edit` with this name, with the line in `count` and with
+// `column`. The mark goes with the text while the document has a window, and stays in its line and
+// column after the last one closes. It goes back to the document that gets the same name later, so
+// an app says it after each `blk_vim_window_open`, and again if the file has another name.
+//
+// Without a name nobody can go there from another file, and the marks go away with the document. An
+// empty one takes it away. BLK_LIMIT_REACHED if it has more than 1,024 bytes.
+blk_result blk_vim_window_name(blk_vim *vim, uint32_t window_number, blk_piece name);
+
 // The app changed the text or the selection by itself: a click, another cursor, an answer of a
 // server. The marks and the cursor go with the text. A selection starts Visual mode, and an empty
 // one ends it. In Insert mode another cursor in the same text is as a cursor key: what is typed
@@ -237,7 +248,8 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 //
 // `gf` asks for `edit` with the name under the cursor, CTRL-W f for `split`, and CTRL-W gf for
 // `tabedit`. With BLK_VIM_EVENT_HAS_COUNT the file opens in the line `count`, from 1 on, as `gF`
-// wants it. `gx` asks for `Open` with an address or a name, which another program shows.
+// wants it, and with BLK_VIM_EVENT_HAS_COLUMN in a column of it, as a mark does. `gx` asks for
+// `Open` with an address or a name, which another program shows.
 #define BLK_VIM_REQUEST_COMMAND 4U
 // The document has no room for a command, an undo or a redo. It waits, and nothing of it is done
 // yet. The app calls `blk_document_reserve` with `missing_bytes`, or more, and answers: the same
@@ -251,6 +263,7 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 #define BLK_VIM_EVENT_BANG 2U
 #define BLK_VIM_EVENT_HAS_RANGE 4U // `start`, `end` and the lines have something.
 #define BLK_VIM_EVENT_HAS_COUNT 8U // Somebody typed it, or it is the line of a file.
+#define BLK_VIM_EVENT_HAS_COLUMN 16U
 
 #define BLK_VIM_CHARS 0U
 #define BLK_VIM_LINES 1U
@@ -276,6 +289,7 @@ typedef struct blk_vim_event {
     blk_piece name;
     blk_piece text;
     uint64_t missing_bytes; // Of BLK_VIM_REQUEST_ROOM.
+    uint64_t column; // In bytes, from zero, with BLK_VIM_EVENT_HAS_COLUMN: of the line `count`.
 } blk_vim_event;
 
 // Takes the next one. BLK_NOTHING_TO_DO if there is none. Its texts are good until the next call

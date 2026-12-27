@@ -55,13 +55,37 @@ static void line_marks_look(
     if (mark->is_leaving) window->buffer->has_leaving = true;
 }
 
+/// One of `A` to `Z` does not go away with its line. It stays in its column, in the line that comes
+/// to be there.
+static void line_marks_look_far(
+    bk_vim_window *window, const line_marks_lines *lines, bk_vim_mark *mark) {
+    line_marks_look(window, lines, mark);
+    if (!mark->is_leaving) return;
+    BK_ASSERT(mark->is_set);
+    mark->over += bk_vim_place_of(window, bk_vim_mark_place(window, mark)).column;
+}
+
+static void line_marks_stay(const bk_vim_window *window, bk_vim_mark *mark, bool is_done) {
+    if (!mark->is_leaving) return;
+    BK_ASSERT(mark->is_set);
+    const bk_vim_place at = bk_vim_place_of(window, bk_vim_mark_place(window, mark));
+    mark->is_leaving = false;
+    if (is_done) {
+        bk_vim_mark_to_column(window, mark, at.row, mark->over);
+    } else {
+        BK_ASSERT(mark->over >= at.column);
+        mark->over -= at.column;
+    }
+}
+
 static void line_marks_leave(bk_vim_window *window, const line_marks_lines *lines) {
     struct blk_vim *vim = window->vim;
     bk_vim_buffer *buffer = window->buffer;
     BK_ASSERT(!buffer->has_leaving);
     BK_ASSERT(window->change_depth > 0);
     for (uint32_t index = 0; index < BK_VIM_MARKS; index += 1) {
-        line_marks_look(window, lines, &buffer->marks[index]);
+        if (index < BK_VIM_MARKS_SMALL) line_marks_look(window, lines, &buffer->marks[index]);
+        if (index >= BK_VIM_MARKS_SMALL) line_marks_look_far(window, lines, &buffer->marks[index]);
     }
     line_marks_look(window, lines, &buffer->specials[BK_VIM_MARK_INSERT]);
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {
@@ -98,6 +122,7 @@ void bk_vim_marks_left(bk_vim_window *window, bool is_done) {
     if (!buffer->has_leaving) return;
     buffer->has_leaving = false;
     for (uint32_t index = 0; index < BK_VIM_MARKS; index += 1) {
+        if (index >= BK_VIM_MARKS_SMALL) line_marks_stay(window, &buffer->marks[index], is_done);
         line_marks_forget(window, &buffer->marks[index], is_done);
     }
     line_marks_forget(window, &buffer->specials[BK_VIM_MARK_INSERT], is_done);
@@ -340,6 +365,7 @@ static void line_marks_give_back(
         bk_vim_mark *mark = &window->buffer->marks[index];
         const uint32_t place = kept->places[index];
         const bool is_same = window->buffer->mark_stamps[index] == kept->stamps[index];
+        if (index >= BK_VIM_MARKS_SMALL && !is_same) continue; // It may be in another document now.
         const bool goes = is_same ? place == BK_VIM_NOWHERE : undo->lines[index].is_gone;
         if (goes) bk_vim_mark_clear(window, mark);
         if (place == BK_VIM_NOWHERE || (mark->is_set && !is_same)) continue;

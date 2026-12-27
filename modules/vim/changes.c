@@ -115,7 +115,7 @@ bool bk_vim_changes_go(bk_vim_window *window, uint32_t count, bool is_back, uint
 
 /// The start of a line, cut at a letter.
 static bk_vim_text changes_head(const bk_vim_window *window, uint32_t row) {
-    const bk_vim_text line = bk_vim_line_head(window, row);
+    const bk_vim_text line = bk_vim_text_trim_start(bk_vim_line_head(window, row));
     uint32_t size = line.size;
     BK_ASSERT(row <= bk_vim_row_last(window));
     if (size > SHOWN_BYTES) {

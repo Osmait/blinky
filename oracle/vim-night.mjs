@@ -105,9 +105,11 @@ const kinds = [
 	[1, () => `:nnoremap Q ${one(['iZ ', 'f ', 'A é  ', 'r ', 'dt '])}<CR>${one(['', '<Esc>'])}Q${one(['<Esc>', ' <Esc>', 'x<Esc>'])}`],
 	// A mapping that leaves the line open, and what is typed after it.
 	[1, () => `:nnoremap Q :${range()}s/${pattern()}/<CR>Q${other()}/${one(['', 'g'])}<CR>`],
-	[2, () => `m${one(['a', 'b'])}`],
+	[2, () => `m${one(['a', 'b', 'A'])}`],
+	// There is one file, so this one is always in it.
+	[2, () => one(['`A', '\'A', 'd`A', 'd\'A', 'y`A', 'v`Ad', 'g`A'])],
 	[4, () => number() + one(['g;', 'g;', 'g,'])],
-	// No file has the name of a word here, and so it does nothing.
+	// No file has the name of a word here, and so it does nothing. A folder may.
 	[1, () => one(['gf', 'gF', '<C-w>f', '<C-w>gF'])],
 	[1, () => `/${pattern()}${maybe(5, () => '\\n')}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'vgnd', 'dgN', 'gnyP'])}`],
 ];
@@ -130,10 +132,10 @@ const cases = Array.from({ length: Number(count) }, () => {
 	const has = keys.findIndex(one => /<(Left|Right|Up|Down|Home|End)>|^(v|V|<C-v>)/.test(one));
 	// A `cgn` that finds nothing leaves them for its dot too.
 	// What is typed at once is one change for Neovim, and a letter at a time it is where the last one went. After an undo the
-	// place is `undo-cursor`.
+	// place is `changes-undo`, and the mark `A` is `mark-undo`.
 	const firstUndo = keys.findIndex(one => /^\d*U?(u|<C-r>)|^\d*g[-+]|^:(earlier|later)/.test(one));
 	const types = keys.findIndex(one => /<Esc>|normal/.test(one));
-	const placed = (one, index) => !/^\d*g[;,]$/.test(one) ? one : firstUndo >= 0 && firstUndo < index ? '' : types >= 0 && types < index ? `${one}0` : one;
+	const placed = (one, index) => !/^\d*g[;,]$|[`']A/.test(one) ? one : firstUndo >= 0 && firstUndo < index ? '' : /A/.test(one) ? one : types >= 0 && types < index ? `${one}0` : one;
 	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d*\.$|(?<=cgnZ<Esc>|^U)\.$/, '');
 	const moments = keys.some(one => /^\d*g[-+]|^:(earlier|later)/.test(one));
 	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)/.test(one));
@@ -156,10 +158,13 @@ vim.cmd('setlocal comments=s1:/*,mb:*,ex:*/,:///,:// commentstring=//\\\\ %s')
 -- What opening a file leaves: the previous place, and what was changed last.
 vim.cmd('clearjumps | delmarks []')
 vim.api.nvim_win_set_cursor(0, { case.row + 1, case.col })
+local opened = vim.api.nvim_buf_get_name(0)
 for _, keys in ipairs(case.keys) do
   type_keys(keys)
   vim.cmd('mode') -- An error that is still seen makes the next insert wait for a second.
   if vim.v.errmsg:find('E19:', 1, true) then vim.cmd('qa!') end -- \`changes-end\` of docs/DIVERGENCES.md.
+  -- \`gf\` over a \`/\`, which is a folder, is in another file now.
+  if vim.api.nvim_buf_get_name(0) ~= opened then vim.cmd('qa!') end
   -- See text().
   local count = vim.api.nvim_buf_line_count(0)
   if count > 1 and vim.fn.getline(count) == '' then vim.cmd('qa!') end

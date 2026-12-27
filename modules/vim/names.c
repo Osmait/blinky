@@ -209,7 +209,8 @@ bool bk_vim_name_open(bk_vim_window *window, bk_vim_text command, bool has_line)
         return false;
     }
     if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
-    return bk_vim_ended(window, bk_vim_ex_ask_for(window, command, name, line));
+    const bk_vim_ex_where open = {.file = name, .line = line};
+    return bk_vim_ended(window, bk_vim_ex_ask_for(window, command, &open));
 }
 
 bool bk_vim_name_open_outside(bk_vim_window *window) {
@@ -231,5 +232,6 @@ bool bk_vim_name_open_outside(bk_vim_window *window) {
     } else if (!bk_vim_name_under(window, at, true, &name, &after)) {
         return false;
     }
-    return bk_vim_ended(window, bk_vim_ex_ask_for(window, BK_VIM_TEXT("Open"), name, 0));
+    const bk_vim_ex_where open = {.file = name};
+    return bk_vim_ended(window, bk_vim_ex_ask_for(window, BK_VIM_TEXT("Open"), &open));
 }

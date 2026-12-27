@@ -56,6 +56,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/text/app.c)
   blinky_vim_test(vim_places_test tests/vim/vim_places_test.c tests/vim/vim_world.c
     tests/text/app.c)
+  blinky_vim_test(vim_files_test tests/vim/vim_files_test.c tests/vim/vim_world.c
+    tests/text/app.c)
   blinky_vim_test(vim_fold_test tests/vim/vim_fold_test.c tests/vim/vim_world.c
     tests/text/app.c)
   blinky_vim_test(vim_tags_test tests/vim/vim_tags_test.c tests/vim/vim_world.c

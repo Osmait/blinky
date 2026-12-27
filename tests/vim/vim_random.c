@@ -68,7 +68,8 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     ":set fo-=c noai<CR>", "A one // two<CR>", "o/* a b c<CR>/<Esc>", "R\xE6\x97\xA5 b ", " c d ",
     "g;", "g,", "9g;", ":changes<CR>"};
     "/o/e<CR>", "/a\\n/e<CR>", "?o?s-1<CR>", "/a/+1<CR>", "d//e<CR>", "[p", "]P", "[P", "gP", "g;",
-    "g,", "9g;", ":changes<CR>", "gf", "gF", "<C-w>f", "<C-w>gF", "2gf", "gx"};
+    "g,", "9g;", ":changes<CR>", "gf", "gF", "<C-w>f", "<C-w>gF", "2gf", "gx", "mA", "mB", "`A",
+    "'B", "d'A", "v`Bd", ":marks<CR>", ":delmarks A<CR>"};
 
 static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
     "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",

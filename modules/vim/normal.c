@@ -7,6 +7,7 @@
 #include "vim/events.h"
 #include "vim/ex.h"
 #include "vim/extensions.h"
+#include "vim/far_marks.h"
 #include "vim/folds.h"
 #include "vim/insert.h"
 #include "vim/insert_parts.h"
@@ -695,6 +696,9 @@ static bool normal_letter_key(bk_vim_window *window, uint32_t key) {
             .letter = key};
         bk_vim_target target = {0};
         if (!bk_vim_pending_add(window, key, true)) return false;
+        if (bk_vim_far_is(key) && bk_vim_letter_mark(window, key) == BK_VIM_NOWHERE) {
+            return bk_vim_far_go(window, key, command == '\'');
+        }
         if (!bk_vim_motion_find(window, &move, &target)) return false;
         if (window->pending.prefix == 'g') target.is_jump = false;
         return bk_vim_motion_done(window, &target);

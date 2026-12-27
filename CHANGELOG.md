@@ -46,6 +46,11 @@ Versions 0.x may break the API. Each one says how to move to it.
   was in one of them.
 - **Vim**: `:put` and `:iput`, with a line, `!` and a register, as in Neovim 0.13. With `"+` or `"*` the app gets a request for
   the clipboard, and what comes after waits: the rest of the line, the other lines of a `:g` and the keys.
+- **Vim**: the marks `A` to `Z` are of all the files: `` `A `` and `'A` from another one ask the app for `edit` with its
+  name, the line in `count` and the new `column` of the event. They stay when a file closes, and are in its text again when
+  it opens. An app says the name of the file of each window with `blk_vim_window_name`, which is new. `mB` was the mark `b`
+  before.
+- **Vim**: `:marks` and `:changes` show the text of a line without its indentation, as Vim.
 - **Vim**: `gf` asks the app for `edit` with the name under the cursor or the one of the area, CTRL-W f for `split` and
   CTRL-W gf for `tabedit`. `gF` and the others with an `F` give the line after the name too, in `count`. An app that knows
   `:edit` has `gf` already.

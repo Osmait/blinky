@@ -114,8 +114,8 @@ static void the_keys_of_the_list_do_something_else(void) {
         const char *keys;
         const char *after;
         uint64_t cursor;
-    } rows[] = {{"i<C-k>a:", TEXT, 0}, {"i<C-x><C-n>", TEXT, 0}, {"mBj`b", TEXT, 0},
-        {"g@j", TEXT, 0}, {"zfj", TEXT, 0}};
+    } rows[] = {
+        {"i<C-k>a:", TEXT, 0}, {"i<C-x><C-n>", TEXT, 0}, {"g@j", TEXT, 0}, {"zfj", TEXT, 0}};
     for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
         vim_world world;
         vim_world_open(&world, vim_piece(TEXT), 0, (vim_world_size){0});

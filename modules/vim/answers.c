@@ -106,7 +106,8 @@ blk_result blk_vim_event_next(blk_vim *vim, blk_vim_event *event) {
         .line_last = next->line_last,
         .name = {.text = events->bytes + next->name_first, .text_bytes = next->name_bytes},
         .text = {.text = events->bytes + next->text_first, .text_bytes = next->text_bytes},
-        .missing_bytes = next->missing_bytes};
+        .missing_bytes = next->missing_bytes,
+        .column = next->column};
     if (next->kind == BLK_VIM_EVENT_REQUEST && next->request == BLK_VIM_REQUEST_CLIPBOARD_WRITE) {
         bk_vim_register_text kept = {0};
         const bool is_there = bk_vim_register_read(&vim->registers, next->reg, &kept);

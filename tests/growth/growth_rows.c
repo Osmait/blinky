@@ -66,8 +66,9 @@ static void prepare_macro(growth_world *world, const growth_row *row) {
 /// Marks in all the columns of a line that changes, and jumps in many others.
 static void prepare_marks(growth_world *world, const growth_row *row) {
     (void)row;
-    for (uint32_t letter = 0; letter < 26U; letter += 1) {
-        const char keys[] = {'l', 'm', (char)('a' + letter), 0};
+    for (uint32_t letter = 0; letter < 52U; letter += 1) {
+        const uint32_t first = letter < 26U ? (uint32_t)'a' : (uint32_t)'A';
+        const char keys[] = {'l', 'm', (char)(first + (letter % 26U)), 0};
         growth_keys(world, keys);
     }
     for (uint32_t jump = 0; jump < 100; jump += 1) growth_keys(world, "jlm'");
