@@ -12,6 +12,7 @@
 #include "text/room.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct listener {
@@ -142,6 +143,40 @@ static void there_is_a_limit(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// The ones of the core itself come after the others, take none of their places, and do not keep a
+// document from going.
+static void own_ones_are_not_counted(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "abcd", 4096);
+    uint32_t turn = 0;
+    listener owns[3] = {{.turn = &turn}, {.turn = &turn}, {.turn = &turn}};
+    bk_follower_own own[3];
+    for (uint32_t index = 0; index < 3U; index += 1) {
+        own[index] = (bk_follower_own){.follower = follower_of(&owns[index])};
+        own[index].follower.finish = index == 0 ? listener_finish : NULL;
+        bk_followers_own_add(document, &own[index]);
+    }
+    app_edit(document, 1, 3, "xyz");
+    TEST_CHECK(owns[0].follows == 1 && owns[0].finishes == 1);
+    TEST_CHECK(owns[2].bytes_before == 4 && owns[2].bytes_after == 5);
+    listener others[BK_FOLLOWERS_MAX] = {{.turn = &turn}};
+    for (uint32_t index = 0; index < BK_FOLLOWERS_MAX; index += 1) {
+        others[index] = (listener){.turn = &turn};
+        const bk_follower follower = follower_of(&others[index]);
+        TEST_CHECK(bk_followers_add(document, &follower) == BK_OK);
+    }
+    bk_followers_own_remove(document, &own[1]);
+    turn = 0;
+    app_edit(document, 0, 0, "x");
+    TEST_CHECK(owns[0].follows == 2 && owns[1].follows == 1 && owns[2].follows == 2);
+    TEST_CHECK(others[BK_FOLLOWERS_MAX - 1U].turn_last == BK_FOLLOWERS_MAX);
+    TEST_CHECK(owns[0].turn_last > BK_FOLLOWERS_MAX && owns[2].turn_last > BK_FOLLOWERS_MAX);
+    for (uint32_t index = 0; index < BK_FOLLOWERS_MAX; index += 1) {
+        bk_followers_remove(document, &others[index]);
+    }
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 static void add_the_same_twice(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "abcd", 4096);
@@ -161,6 +196,7 @@ int main(void) {
         TEST_CASE(every_change_is_heard_before_and_after),
         TEST_CASE(the_end_of_a_command_is_heard_once),
         TEST_CASE(there_is_a_limit),
+        TEST_CASE(own_ones_are_not_counted),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

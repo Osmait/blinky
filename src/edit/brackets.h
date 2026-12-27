@@ -6,6 +6,7 @@
 #pragma once
 
 #include "base/arena.h"
+#include "edit/brackets_kept.h"
 #include "edit/tokens.h"
 #include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
@@ -66,6 +67,7 @@ typedef struct bk_brackets {
     bk_bracket_open *opens; // The stack while a question is read.
     uint8_t *line;          // A copy of each line.
     uint32_t line_bytes_max;
+    bk_brackets_kept kept; // Used if `bk_brackets_kept_follow` was called with it.
 } bk_brackets;
 
 bk_brackets bk_brackets_create(bk_arena *arena, uint32_t line_bytes_max);
@@ -82,17 +84,8 @@ void bk_brackets_index_set(bk_brackets *brackets, const bk_brackets_index *index
 bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
     uint32_t close, uint64_t place, uint64_t *open);
 
-/// Where the last closing bracket is that nothing opens and that could close one kind, so that a
-/// command with many cursors reads the text once. It is good while neither the text nor its tokens
-/// change. Zero before the first question.
-typedef struct bk_brackets_last {
-    uint64_t start;
-    uint32_t kind;
-    bool is_known;
-    bool is_there;
-} bk_brackets_last;
-
 /// `hasUnmatchedClosingBracketAfter`: whether a closing bracket that nothing opens, and that could
 /// close `open`, starts at `place` or after. False until every line has its tokens, as Monaco.
+/// `last` is of one command.
 bool bk_brackets_unmatched_after(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
     uint32_t open, uint64_t place, bk_brackets_last *last);

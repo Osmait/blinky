@@ -72,6 +72,7 @@ const sources = [_][]const u8{
     "src/base/tree_nodes.c",
     "src/base/utf8.c",
     "src/edit/brackets.c",
+    "src/edit/brackets_kept.c",
     "src/edit/closing.c",
     "src/edit/colours.c",
     "src/edit/columns.c",

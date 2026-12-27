@@ -5,6 +5,7 @@
 #include "base/bytes.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
+#include "edit/brackets_kept.h"
 #include "edit/tokens.h"
 #include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
@@ -58,6 +59,7 @@ bk_brackets bk_brackets_create(bk_arena *arena, uint32_t line_bytes_max) {
             arena, sizeof(bk_bracket_open) * BK_BRACKETS_DEPTH_MAX, alignof(bk_bracket_open)),
         .line = bk_arena_take(arena, line_bytes_max, 1),
         .line_bytes_max = line_bytes_max,
+        .kept = {.language = BK_INDEX_NONE, .line_bytes_max = line_bytes_max},
     };
 }
 
@@ -157,6 +159,7 @@ void bk_brackets_language(bk_brackets *brackets, const bk_languages *languages, 
     brackets->languages = languages;
     brackets->language = language;
     brackets->rich_count = 0;
+    bk_brackets_kept_language(&brackets->kept, languages, language);
     if (language == BK_INDEX_NONE) return;
     BK_ASSERT(language < languages->count);
     brackets_rich(brackets, &languages->languages[language]);
@@ -395,20 +398,22 @@ bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, bk_toke
     return brackets_read_open_of(brackets, ask, &question, sums.of[BK_SUM_BREAKS] + 1U, open);
 }
 
-// All of the text: the next cursor is at another place.
-static bk_brackets_last brackets_read_unmatched(
-    bk_brackets *brackets, bk_tokens_ask *ask, const bk_brackets_question *question) {
+// All of the text: the next cursor is at another place. `deepest` is how deep the stack was.
+static bk_brackets_last brackets_read_unmatched(bk_brackets *brackets, bk_tokens_ask *ask,
+    const bk_brackets_question *question, uint32_t *deepest) {
     BK_ASSERT(question->kind != BK_BRACKET_NONE);
     const bk_bracket_kind *open = brackets_kind(brackets, question->kind);
     BK_ASSERT(!open->is_close);
     brackets_scan scan = brackets_scan_open(brackets, question->reader, ask);
     bk_brackets_last last = {.kind = question->kind, .is_known = true};
     uint32_t depth = 0;
+    *deepest = 0;
     brackets_token token;
     while (brackets_next(&scan, &token)) {
         const bk_bracket_kind *kind = brackets_kind(brackets, token.kind);
         if (!kind->is_close) {
             brackets_push(brackets, &token, &depth);
+            if (depth > *deepest) *deepest = depth;
             continue;
         }
         const uint32_t closed = brackets_closed(brackets, depth, token.kind);
@@ -442,7 +447,15 @@ bool bk_brackets_unmatched_after(bk_brackets *brackets, const bk_reader *reader,
         if (answer != BK_BRACKETS_UNKNOWN) return answer == BK_BRACKETS_YES;
     }
     if (!last->is_known || last->kind != kind) {
-        *last = brackets_read_unmatched(brackets, ask, &question);
+        // With colours, any edit may turn what is far from it into a comment.
+        const bool is_kept = ask->tokens->source == BK_TOKENS_NONE;
+        *last = is_kept ? bk_brackets_kept_find(&brackets->kept, reader, kind)
+                        : (bk_brackets_last){.is_known = false};
+        if (!last->is_known) {
+            uint32_t deepest = 0;
+            *last = brackets_read_unmatched(brackets, ask, &question, &deepest);
+            if (is_kept) bk_brackets_kept_add(&brackets->kept, last, deepest);
+        }
     }
     return last->is_there && last->start >= place;
 }

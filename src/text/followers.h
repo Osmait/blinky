@@ -26,15 +26,28 @@ typedef struct bk_follower {
     void (*finish)(void *context, const bk_reader *reader);
 } bk_follower;
 
+/// One that an editor has for itself. Whoever has it keeps its room, so it is never refused and
+/// takes none of the places of the app. A document may be destroyed with some.
+typedef struct bk_follower_own bk_follower_own;
+struct bk_follower_own {
+    bk_follower follower;
+    bk_follower_own *next;
+};
+
 typedef struct bk_followers {
     bk_follower of[BK_FOLLOWERS_MAX];
     uint32_t count;
+    bk_follower_own *own; // The first one, or NULL. They come after the others.
 } bk_followers;
 
 /// Adds one, which lives until it is removed. They are called in the order that they came.
 /// `BK_LIMIT_REACHED` if there are `BK_FOLLOWERS_MAX`.
 bk_result bk_followers_add(bk_document *document, const bk_follower *follower);
 void bk_followers_remove(bk_document *document, const void *context);
+
+/// It stays where it is until it is removed.
+void bk_followers_own_add(bk_document *document, bk_follower_own *own);
+void bk_followers_own_remove(bk_document *document, const bk_follower_own *own);
 
 void bk_followers_leave(bk_document *document, const bk_change *change, bool moves_all);
 void bk_followers_follow(bk_document *document, const bk_change *change);

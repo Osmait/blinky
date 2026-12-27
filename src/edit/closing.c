@@ -7,6 +7,7 @@
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/brackets.h"
+#include "edit/brackets_kept.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
@@ -453,6 +454,7 @@ static bool closing_closes_at(
         const uint64_t byte = bk_spot_byte(moves->reader, place);
         bk_brackets *brackets = &editor->brackets;
         const uint32_t open = ask->pair->open;
+        bk_brackets_kept_follow(&brackets->kept, editor->document);
         if (bk_brackets_unmatched_after(
                 brackets, moves->reader, &editor->ask, open, byte, &ask->last)) {
             return false;

@@ -433,8 +433,10 @@ else()
   target_link_libraries(indents_test PRIVATE blinky_grammars)
   blinky_test(typing_test tests/edit/typing_test.c tests/text/app.c tests/text/document_check.c
     tests/base/tree_check.c)
-  blinky_test(brackets_test tests/edit/brackets_test.c tests/text/app.c tests/text/document_check.c
-    tests/base/tree_check.c)
+  blinky_test(brackets_test tests/edit/brackets_test.c tests/edit/brackets_model.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
+  blinky_test(brackets_kept_test tests/edit/brackets_kept_test.c tests/edit/brackets_model.c
+    tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   set(bracket_items tests/language/bracket_items.c tests/text/app.c)
   blinky_test(bracket_tree_test tests/language/bracket_tree_test.c ${bracket_items})
   target_link_libraries(bracket_tree_test PRIVATE blinky_grammars)
@@ -691,6 +693,7 @@ else()
   blinky_test(occurrences_test tests/edit/occurrences_test.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(brackets_test PRIVATE blinky_grammars)
+  target_link_libraries(brackets_kept_test PRIVATE blinky_grammars)
   target_link_libraries(closing_test PRIVATE blinky_grammars)
   target_link_libraries(tokens_test PRIVATE blinky_grammars)
   target_link_libraries(colours_test PRIVATE blinky_grammars)

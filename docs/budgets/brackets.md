@@ -160,9 +160,16 @@ line again after it. If the brackets that a frame painted changed before it ende
 The pairs of the cursors, `matchBrackets`, are up to 100, as two layers of ranges: the ones beside a cursor, which also
 go in the ruler, and the others.
 
+Without the tree, and without colours, an editor keeps the last answers about brackets that nothing opens for up to four
+kinds: `src/edit/brackets_kept.h`, 184 bytes. Reading the text for each pair that closes costs the square of the text
+when one closes in each line. An edit that takes out no bracket and writes only whole pairs moves the answers, and any
+other one forgets them. The editor hears the changes from its first question on, in a list that is not the one of
+`BLK_FOLLOWERS_MAX`.
+
 ## How it is checked
 
-- `edit/brackets.c`, which reads the text from its start, against random edits with and without colours.
+- `edit/brackets.c`, which reads the text from its start, against random edits with and without colours. What it keeps,
+  against a model that reads all the text after each edit.
 - A model that keeps the parser of Monaco as it is, with lists and recursion replaced by a stack, for everything else.
   It also feeds a fuzzer.
 - `bracket_tree_test.c` goes over the whole tree after each step: sizes, how full each node is, each rest against one made

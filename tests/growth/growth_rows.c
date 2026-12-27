@@ -26,6 +26,24 @@ static void run_vim(growth_world *world, const growth_row *row) {
     growth_keys(world, row->letters);
 }
 
+/// An engine that closes pairs. With `flags`, as in an app that has neither colours nor brackets of
+/// the document: then each question about a bracket is of the text. With `command`, there is a
+/// bracket at the end that nothing opens.
+static void prepare_pairs(growth_world *world, const growth_row *row) {
+    if (row->flags != 0) {
+        TEST_CHECK(blk_editor_brackets_set(world->editor, NULL) == BLK_OK);
+        TEST_CHECK(blk_editor_colours_set(world->editor, NULL) == BLK_OK);
+    }
+    blk_vim_destroy(world->vim);
+    const blk_vim_options options = {.size = sizeof(options),
+        .flags = BLK_VIM_CLOSES_PAIRS,
+        .allocator = app_allocator(&world->memory)};
+    TEST_CHECK(blk_vim_create(&options, &world->vim) == BLK_OK);
+    TEST_CHECK(blk_vim_window_open(world->vim, world->document, world->editor, world->view,
+                   &world->window) == BLK_OK);
+    if (row->command != 0) growth_keys(world, "Go)<Esc>gg");
+}
+
 /// A macro in `q` that writes a letter in this line and goes down.
 static void prepare_macro(growth_world *world, const growth_row *row) {
     (void)row;
@@ -1144,6 +1162,12 @@ const growth_row growth_rows[] = {
     RUN("Vim: :g runs keys", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":g/value/normal Ab<CR>"),
     RUN("Vim: :normal of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":%normal Ab<CR>"),
+    RUN("Vim: a pair in each line", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .letters = ":%normal A(x)<CR>", .prepare = prepare_pairs),
+    RUN("Vim: a pair in each line, without colours", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .letters = ":%normal A(x)<CR>", .prepare = prepare_pairs, .flags = 1),
+    RUN("Vim: a pair in each line before a bracket", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .letters = ":%normal A(x)<CR>", .prepare = prepare_pairs, .flags = 1, .command = 1),
     RUN("Vim: :sort", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":sort<CR>"),
     RUN("Vim: :m of all lines", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":g/^/m0<CR>"),
     RUN("Vim: :m of all lines to the end", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,

@@ -188,6 +188,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   one of the `BLK_FOLLOWERS_MAX` objects of the document.
 - **Faster**: joining thousands of lines at once in Vim (`ggVGJ`) or moving them one by one (`:g/^/m0`), with folds. After
   thousands of such edits without a step, only what is folded or made by hand is in the list until the next one.
+- **Faster**: a macro, `:normal` or `.` that types a pair of brackets in each line, with `BLK_VIM_CLOSES_PAIRS` and an editor
+  without colours or brackets of the document. Each pair read all the text: `:%normal A(x)` in 4,000 lines took 8 s and takes
+  0.08 s.
 - **Faster**: Enter with thousands of cursors in one line of kilobytes. When the rules of the language would read the same
   line more than 128 times `line_bytes_max`, every new line keeps the indentation of its line.
 - The `stamp` of a row of a frame is another one when its letters move and the row is as wide as before: with other widths of

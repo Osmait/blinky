@@ -5,6 +5,7 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "edit/brackets.h"
+#include "edit/brackets_kept.h"
 #include "edit/cases.h"
 #include "edit/closing.h"
 #include "edit/colours.h"
@@ -977,6 +978,7 @@ void bk_editor_leave(bk_editor *editor) {
     bk_snippets_end(editor);
     bk_mark_end(editor);
     bk_links_end(editor);
+    bk_brackets_kept_leave(&editor->brackets.kept);
     editor_untrack(editor);
     BK_ASSERT(editor->closed.count == 0);
     BK_ASSERT(editor->anchors_count == 0);
