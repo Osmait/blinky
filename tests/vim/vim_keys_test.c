@@ -2523,6 +2523,21 @@ static void only_a_typed_join_leaves_the_cursor_where_it_joins(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `ip` in the line of the cursor leaves the other end of the area in its column.
+static void a_paragraph_keeps_the_column_of_its_first_line(void) {
+    static const typed_case cases[] = {
+        {"ab cd", "2lvipOA;<Esc>", "ab ;cd", 3},
+        {"ab cd\nefg", "4lvipoI;<Esc>", "ab c;d\nefg", 4},
+        {"ab cd\nefg\n\nx yz", "3lvipo<Esc>", "ab cd\nefg\n\nx yz", 3},
+        {"ab cd\nefg\n\nx yz", "3lvipvd", "ab fg\n\nx yz", 3},
+        {"ab cd\nefg\n\nx yz", "3lvip<C-v>d", "d\n\n\nx yz", 0},
+        {"ab cd\nefg\n\nx yz", "G2lvapvd", "ab cd\nefg\n yz", 10},
+        {"ab cd\nefg\n\nx yz", "j2lvipo<Esc>", "ab cd\nefg\n\nx yz", 0},
+        {"ab cd\nefg\n\nx yz", "3lv2ipo<Esc>", "ab cd\nefg\n\nx yz", 3},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// Backspace at the start of a block goes to the line before, and the insert ends there as a plain
 /// one: a letter back, and not at the corner of the block.
 static void a_block_that_is_joined_ends_as_a_plain_insert(void) {
@@ -2544,6 +2559,7 @@ static const test_case cases[] = {TEST_CASE(a_block_that_is_joined_ends_as_a_pla
     TEST_CASE(a_word_that_is_not_there_leaves_the_cursor_at_the_end),
     TEST_CASE(an_object_that_is_not_there_forgets_the_column),
     TEST_CASE(only_a_typed_join_leaves_the_cursor_where_it_joins),
+    TEST_CASE(a_paragraph_keeps_the_column_of_its_first_line),
     TEST_CASE(a_block_is_found_after_many_blanks),
     TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
     TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),

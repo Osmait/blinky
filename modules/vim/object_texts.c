@@ -114,7 +114,8 @@ bool bk_vim_object_paragraph(bk_vim_object *object) {
         if (object->other.row == start && object->mode == BK_VIM_VISUAL_LINE) {
             return texts_extend(object, start);
         }
-        object->other = (bk_vim_place){.row = start};
+        // In its line it keeps the column, for `o` and for `v` after it.
+        if (object->other.row != start) object->other = (bk_vim_place){.row = start};
         object->mode = BK_VIM_VISUAL_LINE;
     }
     object->start = (bk_vim_place){.row = start};
