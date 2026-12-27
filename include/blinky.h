@@ -2744,7 +2744,9 @@ typedef struct blk_pick {
 uint32_t blk_picks_count(const blk_picks *picks);
 // From the oldest one. The texts are valid until the next change.
 blk_result blk_picks_get(const blk_picks *picks, uint32_t at, blk_pick *pick);
-// Puts back one that was saved, in the same order. One that says nothing is left out.
+// Puts back one that was saved, in the same order. One that says nothing is left out. BLK_INVALID,
+// and nothing changes, with the texts that `blk_picks_get` gave of the same ones: the app copies
+// them before. The ones of another `blk_picks` are fine.
 blk_result blk_picks_restore(blk_picks *picks, const blk_pick *pick);
 
 // The proposals of an editor: when they are asked, which ones match and in what order, which one is
@@ -2972,8 +2974,9 @@ typedef struct blk_completion_answer {
 } blk_completion_answer;
 
 // What the sources that were asked said, once each. BLK_NOTHING_TO_DO if nobody waits for it any
-// more. If something in it is wrong it is BLK_INVALID, and the request still waits. BLK_BUSY while
-// a sequence is open, and after it the app gives it again: it may still be waited for.
+// more. If something in it is wrong it is BLK_INVALID, and the request still waits. So it is with a
+// label that `blk_completion_get` gave of the same object. BLK_BUSY while a sequence is open, and
+// after it the app gives it again: it may still be waited for.
 blk_result blk_completion_answer_give(
     blk_completion *completion, const blk_completion_answer *answer);
 

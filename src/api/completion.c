@@ -10,6 +10,7 @@
 #include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -475,7 +476,21 @@ static bk_completion_proposal proposal_inside(const blk_proposal *proposal) {
     return inside;
 }
 
-static blk_result answer_lists_check(const blk_completion_answer *answer, uint64_t asked) {
+// Whether some text is one that this object gave: the list is empty before the texts are copied.
+static bool proposal_is_own(const bk_completion_list *list, const blk_proposal *proposal) {
+    const blk_piece *pieces[] = {
+        &proposal->label, &proposal->filter, &proposal->sort, &proposal->insert};
+    BK_ASSERT(list->texts != NULL);
+    BK_ASSERT(list->texts_used <= list->texts_max);
+    for (uint32_t index = 0; index < 4U; index += 1) {
+        const blk_piece *one = pieces[index];
+        if (bk_memory_has(list->texts, list->texts_max, one->text, one->text_bytes)) return true;
+    }
+    return false;
+}
+
+static blk_result answer_lists_check(
+    const bk_completion_list *own, const blk_completion_answer *answer, uint64_t asked) {
     BK_ASSERT(answer != NULL);
     BK_ASSERT(answer->lists != NULL || answer->lists_count == 0);
     uint64_t left = asked;
@@ -490,6 +505,7 @@ static blk_result answer_lists_check(const blk_completion_answer *answer, uint64
         for (uint32_t at = 0; at < list->count; at += 1) {
             const blk_result known = proposal_check(&list->proposals[at]);
             if (known != BLK_OK) return known;
+            if (proposal_is_own(own, &list->proposals[at])) return BLK_INVALID;
         }
     }
     return BLK_OK;
@@ -530,7 +546,7 @@ blk_result blk_completion_answer_give(
     // One that comes late is of no use, and its places may no longer be of the text.
     const bk_completion_request *request = &self->inside.request;
     if (!request->is_waiting || request->number != own.request) return BLK_NOTHING_TO_DO;
-    known = answer_lists_check(&own, request->sources);
+    known = answer_lists_check(&self->inside.list, &own, request->sources);
     if (known != BLK_OK) return known;
     if (!blocks_read(self, &own)) return BLK_INVALID;
     completion_language(self);

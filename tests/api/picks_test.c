@@ -52,6 +52,54 @@ static void saved_and_restored(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+// The two that there are, which go away with one and come back with the other.
+static void picks_are(const blk_picks *picks, const blk_pick *all, uint32_t count) {
+    TEST_CHECK(blk_picks_count(picks) == count);
+    for (uint32_t index = 0; index < count; index += 1) {
+        blk_pick pick;
+        TEST_CHECK(blk_picks_get(picks, index, &pick) == BLK_OK);
+        TEST_CHECK(pick.key.text_bytes == all[index].key.text_bytes);
+        TEST_CHECK(memcmp(pick.key.text, all[index].key.text, (size_t)pick.key.text_bytes) == 0);
+        TEST_CHECK(pick.insert.text_bytes == all[index].insert.text_bytes);
+        TEST_CHECK(
+            memcmp(pick.insert.text, all[index].insert.text, (size_t)pick.insert.text_bytes) == 0);
+    }
+}
+
+// The texts of `blk_picks_get` are of its memory, which moves when one changes its place. With them
+// nothing changes, and in another one they are as any text (#607).
+static void its_own_texts(void) {
+    app_memory memory = {.allocations = 0};
+    const blk_picks_options options = usual(&memory);
+    const blk_pick all[] = {
+        saved("c/a", "A"), saved("c/longer", "BB"), saved("c/b", "much longer")};
+    blk_picks *picks = NULL;
+    blk_picks *other = NULL;
+    TEST_CHECK(blk_picks_create(&options, &picks) == BLK_OK);
+    TEST_CHECK(blk_picks_create(&options, &other) == BLK_OK);
+    for (uint32_t index = 0; index < 3U; index += 1) {
+        TEST_CHECK(blk_picks_restore(picks, &all[index]) == BLK_OK);
+    }
+    for (uint32_t index = 0; index < 3U; index += 1) {
+        blk_pick lent;
+        TEST_CHECK(blk_picks_get(picks, index, &lent) == BLK_OK);
+        TEST_CHECK(blk_picks_restore(picks, &lent) == BLK_INVALID);
+        const blk_pick key = {.key = lent.key, .insert = piece("x"), .kind = lent.kind};
+        TEST_CHECK(blk_picks_restore(picks, &key) == BLK_INVALID);
+        const blk_pick insert = {.key = piece("c/a"), .insert = lent.insert, .kind = lent.kind};
+        TEST_CHECK(blk_picks_restore(picks, &insert) == BLK_INVALID);
+        picks_are(picks, all, 3);
+        TEST_CHECK(blk_picks_restore(other, &lent) == BLK_OK);
+        picks_are(other, all, index + 1U);
+    }
+    // A copy of the first one goes last.
+    TEST_CHECK(blk_picks_restore(picks, &all[0]) == BLK_OK);
+    const blk_pick after[] = {all[1], all[2], all[0]};
+    picks_are(picks, after, 3);
+    blk_picks_destroy(other);
+    blk_picks_destroy(picks);
+}
+
 static void a_file_that_is_wrong(void) {
     app_memory memory = {.allocations = 0};
     const blk_picks_options options = usual(&memory);
@@ -95,6 +143,7 @@ static void wrong_options(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(saved_and_restored),
+        TEST_CASE(its_own_texts),
         TEST_CASE(a_file_that_is_wrong),
         TEST_CASE(wrong_options),
     };

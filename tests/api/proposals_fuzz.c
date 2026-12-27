@@ -154,6 +154,14 @@ static void act_others(world *self) {
     blk_pick kept;
     for (uint32_t at = 0; at < blk_picks_count(self->picks); at += 1) {
         TEST_CHECK(blk_picks_get(self->picks, at, &kept) == BLK_OK && kept.key.text_bytes > 0);
+        // Its texts are lent, and are the same ones after that.
+        TEST_CHECK(blk_picks_restore(self->picks, &kept) == BLK_INVALID);
+        for (uint32_t other = 0; other < at; other += 1) {
+            blk_pick before;
+            TEST_CHECK(blk_picks_get(self->picks, other, &before) == BLK_OK);
+            TEST_CHECK(before.key.text_bytes != kept.key.text_bytes ||
+                       memcmp(before.key.text, kept.key.text, (size_t)kept.key.text_bytes) != 0);
+        }
     }
 }
 

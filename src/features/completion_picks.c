@@ -368,9 +368,16 @@ bk_completion_pick bk_completion_picks_at(const bk_completion_picks *picks, uint
         .kind = picks->picks[at].kind};
 }
 
+bool bk_completion_picks_has(const bk_completion_picks *picks, const bk_completion_pick *pick) {
+    BK_ASSERT(picks->texts != NULL);
+    BK_ASSERT(picks->texts_used <= picks->texts_max);
+    return bk_memory_has(picks->texts, picks->texts_max, pick->key.text, pick->key.size) ||
+           bk_memory_has(picks->texts, picks->texts_max, pick->insert.text, pick->insert.size);
+}
+
 void bk_completion_picks_restore(bk_completion_picks *picks, const bk_completion_pick *pick) {
     BK_ASSERT(pick->key.text != NULL || pick->key.size == 0);
-    BK_ASSERT(pick->insert.text != NULL || pick->insert.size == 0);
+    BK_ASSERT(!bk_completion_picks_has(picks, pick));
     // It comes from a file, so it may say anything. One without a key or a kind is not of anybody.
     uint32_t slash = 0;
     while (slash < pick->key.size && pick->key.text[slash] != '/') slash += 1U;

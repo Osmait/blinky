@@ -83,6 +83,17 @@ static inline void bk_memory_move(void *to, const void *from, uint64_t size_byte
     __builtin_memmove(to, from, (size_t)size_bytes);
 }
 
+/// Whether a text that comes from outside starts in some memory of the core, which moves what it
+/// has before it copies the text. No bytes are in none.
+static inline bool bk_memory_has(
+    const void *memory, uint64_t size_bytes, const void *text, uint64_t text_bytes) {
+    BK_ASSERT(memory != NULL || size_bytes == 0);
+    BK_ASSERT(text != NULL || text_bytes == 0);
+    const uintptr_t first = (uintptr_t)memory;
+    const uintptr_t start = (uintptr_t)text;
+    return text_bytes > 0 && start >= first && start - first < size_bytes;
+}
+
 static inline bool bk_memory_is_equal(const void *left, const void *right, uint64_t size_bytes) {
     BK_ASSERT(size_bytes <= SIZE_MAX);
     if (size_bytes == 0) return true;

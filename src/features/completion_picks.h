@@ -70,5 +70,9 @@ uint32_t bk_completion_picks_unit(uint32_t column, uint32_t line_units);
 /// One that is saved, from the oldest to the last one. The texts are valid until the next change.
 bk_completion_pick bk_completion_picks_at(const bk_completion_picks *picks, uint32_t at);
 
-/// Puts one that was saved, in the same order. They are older than whatever is accepted later.
+/// Whether one has some text of these, which move when one changes its place.
+bool bk_completion_picks_has(const bk_completion_picks *picks, const bk_completion_pick *pick);
+
+/// Puts one that was saved, in the same order. They are older than whatever is accepted later. Its
+/// texts are not of these.
 void bk_completion_picks_restore(bk_completion_picks *picks, const bk_completion_pick *pick);

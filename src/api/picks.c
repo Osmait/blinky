@@ -146,6 +146,7 @@ blk_result blk_picks_restore(blk_picks *picks, const blk_pick *pick) {
     const bk_completion_pick inside = {.key = bk_api_piece_name(&pick->key),
         .insert = bk_api_piece_name(&pick->insert),
         .kind = pick->kind};
+    if (bk_completion_picks_has(&self->inside, &inside)) return BLK_INVALID;
     bk_completion_picks_restore(&self->inside, &inside);
     BK_ASSERT(self->inside.count <= self->inside.count_max);
     return BLK_OK;

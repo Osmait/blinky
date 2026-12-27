@@ -593,6 +593,34 @@ static void answers_that_are_wrong(void) {
     proposals_close(&self);
 }
 
+// The label that is seen while the rest of the list is asked is of a memory that the answer
+// empties.
+static void answers_with_what_is_seen(void) {
+    static proposals_world self;
+    proposals_open(&self, "f");
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    const blk_proposal words[] = {word("bar", 1), word("foo", 2)};
+    const blk_completion_list first = {.is_incomplete = 1, .proposals = words, .count = 2};
+    const blk_completion_answer all = {
+        .size = sizeof(all), .request = state_of(&self).request, .lists = &first, .lists_count = 1};
+    TEST_CHECK(blk_completion_answer_give(self.completion, &all) == BLK_OK);
+    type(&self, "o");
+    TEST_CHECK(state_of(&self).request != 0 && state_of(&self).count == 1);
+    blk_completion_item item;
+    TEST_CHECK(blk_completion_get(self.completion, 0, &item) == BLK_OK);
+    const blk_proposal lent[] = {{.label = item.label, .insert = piece("foo")},
+        {.label = piece("foo"), .filter = item.label, .insert = piece("foo")},
+        {.label = piece("foo"), .sort = item.label, .insert = piece("foo")},
+        {.label = piece("foo"), .insert = item.label}};
+    for (uint32_t index = 0; index < 4U; index += 1) {
+        TEST_CHECK(answer(&self, &lent[index], 1) == BLK_INVALID);
+        TEST_CHECK(state_of(&self).request != 0 && state_of(&self).count == 1);
+    }
+    TEST_CHECK(answer(&self, words, 2) == BLK_OK);
+    TEST_CHECK(id_at(&self, 0) == 2);
+    proposals_close(&self);
+}
+
 static void more_than_there_is_room_for(void) {
     static proposals_world self;
     proposals_open(&self, "f");
@@ -1099,6 +1127,7 @@ int main(void) {
         TEST_CASE(what_a_read_only_editor_accepts),
         TEST_CASE(a_snippet_with_other_edits),
         TEST_CASE(answers_that_are_wrong),
+        TEST_CASE(answers_with_what_is_seen),
         TEST_CASE(more_than_there_is_room_for),
         TEST_CASE(the_picks_of_the_app),
         TEST_CASE(wrong_options),
