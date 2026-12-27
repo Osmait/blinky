@@ -149,6 +149,7 @@ static void bracket_kinds_end(
         own->same = (uint16_t)bracket_kinds_same(kinds, names, list, kind);
         const uint8_t start = bk_byte_lower(bk_names_at(names, own->name).text[0]);
         const uint8_t other = start >= 'a' && start <= 'z' ? (uint8_t)(start - 32U) : start;
+        if (own->size > 1U || own->is_bound_before) list->are_signs = false;
         list->starts[start / 64U] |= 1ULL << (start % 64U);
         list->starts[other / 64U] |= 1ULL << (other % 64U);
         for (uint32_t close = list->first; close < kinds->count; close += 1) {
@@ -164,7 +165,7 @@ void bk_bracket_kinds_add(bk_bracket_kinds *kinds, const bk_names *names,
     BK_ASSERT(kinds->count > 0);
     BK_ASSERT(language->pairs != NULL || language->pairs_count == 0);
     bk_bracket_list *list = &kinds->lists[language_index];
-    *list = (bk_bracket_list){.first = kinds->count};
+    *list = (bk_bracket_list){.first = kinds->count, .are_signs = true};
     kinds->kinds[0] = (bk_bracket_kind){.name = BK_NAME_NONE, .language = language_index};
     // `filterValidBrackets` leaves out the pairs with an empty text.
     for (uint32_t index = 0; index < language->pairs_count; index += 1) {

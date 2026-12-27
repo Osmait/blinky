@@ -87,6 +87,8 @@ there reads the text, as before phase 4, and writes the same.
 
 - **An edit** reads again the lines that it touched. What comes after is only moved. When there are more edits than room
   for their lines, some lines between them are read too: the ones whose colours nobody knows keep their brackets.
+- **Remove Brackets** knows what each pair leaves. If the colours of its lines are as they were
+  (`docs/budgets/edit.md`), they are not read again: the tree moved with the text, and lost only that pair.
 - **An edit that brings more than 1,024 lines**, as another text for the whole file or a long paste, leaves the lines
   from there on unread. They are read in steps, as when the file was opened, so no question waits for all of them.
   The first line of each edit does not count, so an Enter with many cursors never does it. And up to 4,096 lines are read

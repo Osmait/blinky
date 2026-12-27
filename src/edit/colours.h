@@ -9,6 +9,7 @@
 #include "edit/tokens.h"
 #include "rules/language.h"
 #include "rules/lexer.h"
+#include "rules/lexer_cut.h"
 #include "rules/lexer_line.h"
 #include "rules/names.h"
 #include "text/document.h"
@@ -71,6 +72,12 @@ struct bk_colours {
     uint32_t places_line;
     uint64_t places_version;
     uint64_t places_epoch;
+    // The line that `line` has without what the last cut took out, and the places of it.
+    bk_lexer_marks *marks;
+    uint32_t cut_line; // `BK_INDEX_NONE` for none.
+    uint32_t cut_size;
+    uint64_t cut_version;
+    uint64_t cut_epoch;
 };
 
 /// Over an arena that measures it only counts. The languages have to live longer.
@@ -116,6 +123,23 @@ bool bk_colours_line(
 /// False if it never had one.
 bool bk_colours_show(
     bk_colours *colours, uint32_t line, uint32_t *lines, const bk_token **first, uint32_t *count);
+
+/// Some bytes of a line that go.
+typedef struct bk_colours_cut {
+    uint32_t line;
+    uint32_t start;
+    uint32_t end;
+} bk_colours_cut;
+
+/// Before an edit that only takes out these bytes, in order: whether every line is right, and each
+/// letter that is left goes on being code, a comment, a text or a pattern, in the same language,
+/// with the same states. To know it for many cuts of one line, one after the other, the line is
+/// read once and then only near each cut. False too if it is not known.
+bool bk_colours_keeps(bk_colours *colours, const bk_colours_cut *cuts, uint32_t count);
+
+/// After that edit, if the answer was true: every line is right again, without colouring any. The
+/// listener is not told.
+void bk_colours_kept(bk_colours *colours, const bk_colours_cut *cuts, uint32_t count);
 
 typedef enum bk_colours_sure {
     BK_COLOURS_UNKNOWN = 0,

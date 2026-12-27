@@ -11,6 +11,7 @@
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/lexer.h"
+#include "rules/lexer_cut.h"
 #include "rules/lexer_line.h"
 #include "rules/names.h"
 #include "text/blocks.h"
@@ -44,6 +45,8 @@ bk_colours bk_colours_create(
         .tokens = bk_arena_take(arena, tokens_max * sizeof(bk_token), alignof(bk_token)),
         .seen_line = BK_INDEX_NONE,
         .places_line = BK_INDEX_NONE,
+        .marks = bk_arena_take(arena, sizeof(bk_lexer_marks), alignof(bk_lexer_marks)),
+        .cut_line = BK_INDEX_NONE,
     };
     return colours;
 }
@@ -149,6 +152,7 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
     colours->epoch += 1; // Also without a language: what was seen had other colours.
     colours->seen_line = BK_INDEX_NONE;
     colours->places_line = BK_INDEX_NONE;
+    colours->cut_line = BK_INDEX_NONE;
     if (language == BK_INDEX_NONE) return;
     const uint32_t start = bk_lexer_start(&colours->lexer, language);
     BK_ASSERT(start != BK_LEXER_NONE); // A lexer that was cleared has room for it.
@@ -306,6 +310,7 @@ static bk_line_colours colours_of(bk_colours *colours, uint32_t line, uint32_t *
     const uint32_t start = bk_line_start(&reader, (bk_line){line}).of[BK_SUM_BYTES];
     const uint32_t end = bk_line_end(&reader, (bk_line){line}).of[BK_SUM_BYTES];
     BK_ASSERT(start <= end);
+    colours->cut_line = BK_INDEX_NONE; // Its text goes.
     bk_line_text text = {.text = colours->line, .size_bytes = BK_LINE_BYTES_MAX + 1U};
     text.has_newline = true;
     if (end - start <= BK_LINE_BYTES_MAX) {
@@ -538,6 +543,7 @@ bool bk_colours_inserting(
     // A line that is too long has no colours.
     if (end - start + 4U > BK_LINE_BYTES_MAX) return true;
     uint8_t *line = colours->line;
+    colours->cut_line = BK_INDEX_NONE;
     const uint64_t before = bk_reader_copy(&reader, (bk_byte){start}, line, need->column);
     BK_ASSERT(before == need->column);
     const uint32_t letter = bk_utf8_write(need->letter, &line[need->column]);
@@ -574,4 +580,77 @@ uint32_t bk_colours_loose(
     *first = colours->tokens;
     BK_ASSERT(count > 0);
     return count;
+}
+
+// Cuts -------------------------------------------------------------------------------------------
+
+static bk_lexer_line_cut colours_cut(const bk_colours *colours, uint32_t line) {
+    BK_ASSERT(line < colours->known);
+    BK_ASSERT(colours->cut_size <= BK_LINE_BYTES_MAX);
+    return (bk_lexer_line_cut){.text = colours->line,
+        .size_bytes = colours->cut_size,
+        .state = *colours_state(colours, line),
+        .tokens = colours->raw,
+        .tokens_max = colours->limits.tokens_max};
+}
+
+// Reads the line of a cut, if it is not the one of the last cut. False if it has no colours.
+static bool colours_cut_open(bk_colours *colours, uint32_t line) {
+    const bool is_same = colours->cut_line == line && colours->cut_version == colours->version;
+    if (is_same && colours->cut_epoch == colours->epoch) return true;
+    colours->cut_line = BK_INDEX_NONE;
+    const bk_reader reader = bk_document_reader(colours->document);
+    const uint32_t start = bk_line_start(&reader, (bk_line){line}).of[BK_SUM_BYTES];
+    const uint32_t end = bk_line_end(&reader, (bk_line){line}).of[BK_SUM_BYTES];
+    BK_ASSERT(start <= end);
+    if (end - start > BK_LINE_BYTES_MAX) return false;
+    colours->cut_size = end - start;
+    const uint64_t copied = bk_reader_copy(&reader, (bk_byte){start}, colours->line, end - start);
+    BK_ASSERT(copied == end - start);
+    const bk_lexer_line_cut cut = colours_cut(colours, line);
+    if (!bk_lexer_marks_open(&colours->lexer, &cut, colours->marks)) return false;
+    colours->cut_line = line;
+    colours->cut_version = colours->version;
+    colours->cut_epoch = colours->epoch;
+    return true;
+}
+
+bool bk_colours_keeps(bk_colours *colours, const bk_colours_cut *cuts, uint32_t count) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(cuts != NULL);
+    bk_colours_follow(colours);
+    if (colours->language == BK_INDEX_NONE || !bk_colours_is_complete(colours)) return false;
+    // From the last one, so that the others are still in their places.
+    for (uint32_t index = count; index > 0; index -= 1) {
+        const bk_colours_cut *cut = &cuts[index - 1U];
+        if (cut->line + 1U >= colours->limits.lines_max) return false;
+        if (!colours_cut_open(colours, cut->line)) return false;
+        BK_ASSERT(cut->start < cut->end);
+        BK_ASSERT(cut->end <= colours->cut_size);
+        // The text of the line has no cut that the document may never have.
+        bk_lexer_line_cut line = colours_cut(colours, cut->line);
+        colours->cut_line = BK_INDEX_NONE;
+        if (!bk_lexer_line_keeps(&colours->lexer, &line, colours->marks, cut->start, cut->end))
+            return false;
+        colours->cut_size = line.size_bytes;
+        if (index > 1U && cuts[index - 2U].line == cut->line) colours->cut_line = cut->line;
+    }
+    return true;
+}
+
+void bk_colours_kept(bk_colours *colours, const bk_colours_cut *cuts, uint32_t count) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(colours->language != BK_INDEX_NONE);
+    bk_colours_follow(colours);
+    for (uint32_t index = 0; index < count; index += 1) {
+        // The state after the line is the one that waits there, so all of its stretch is right.
+        if (colours->known != cuts[index].line + 1U) continue;
+        if (bk_stretches_count(&colours->kept) == 0) break;
+        const bk_stretch kept = bk_stretches_at(&colours->kept, 0);
+        if (kept.start != colours->known) break;
+        colours->known = kept.end;
+        bk_stretches_first_from(&colours->kept, kept.end);
+    }
+    colours->cut_line = cuts[0].line;
+    colours->cut_version = colours->version;
 }

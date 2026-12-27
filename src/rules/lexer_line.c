@@ -93,8 +93,9 @@ typedef struct painter {
     bk_lexer_places *places; // NULL for the colours of the whole line.
     uint32_t column;
     uint32_t type;
-    bool is_known; // The token after the column started.
-    bool is_apart; // Another language was in the line, so there are no more places.
+    bk_lexer_walk *walk; // NULL if nobody asked for its places.
+    bool is_known;       // The token after the column started, or the walk ended.
+    bool is_apart;       // Another language was in the line, so there are no more places.
 } painter;
 
 static bool paint_fail(painter *self, bk_line_outcome outcome) {
@@ -311,6 +312,38 @@ static void scan_take_place(painter *self, scan *now) {
     self->last_language = now->match.language;
     self->type = best->type;
     self->lexer->room.steps_left = best->steps_left;
+}
+
+static void scan_walk_start(painter *self, scan *now) {
+    const bk_lexer_place *from = &self->walk->from;
+    BK_ASSERT(now->at == 0);
+    BK_ASSERT(from->at <= now->size);
+    if (from->at == 0) return;
+    now->at = from->at;
+    now->stack = from->stack;
+    now->reach = from->reach;
+    now->is_forced = false;
+    self->last_type = from->type;
+    self->last_language = now->match.language;
+    self->lexer->room.steps_left = from->steps_left;
+}
+
+// Leaves a place if it is one of the ones of the walk. Whether the walk ends there.
+static bool scan_walk_leave(const painter *self, const scan *now) {
+    bk_lexer_walk *walk = self->walk;
+    BK_ASSERT(walk->count < walk->places_max);
+    BK_ASSERT(now->at <= now->size);
+    if (now->groups_left > 0 || now->embedded != BK_LEXER_NONE || now->at < walk->first)
+        return false;
+    const uint32_t last = walk->count > 0 ? walk->places[walk->count - 1U].at + walk->every : 0;
+    if (now->at < last) return false;
+    walk->places[walk->count] = (bk_lexer_place){.at = now->at,
+        .stack = now->stack,
+        .type = self->last_type,
+        .reach = now->reach,
+        .steps_left = self->lexer->room.steps_left};
+    walk->count += 1;
+    return now->at >= walk->until || walk->count == walk->places_max;
 }
 
 static scan scan_open(painter *self, const frame *piece) {
@@ -793,7 +826,9 @@ static bool scan_turn(painter *self, scan *now, frame *piece, bool *is_entering)
 static bool frame_scan(painter *self, frame *piece) {
     scan now = scan_open(self, piece);
     const bool has_places = self->places != NULL && !self->is_apart;
+    const bool is_walk = self->walk != NULL && !self->is_apart;
     if (has_places) scan_take_place(self, &now);
+    if (is_walk) scan_walk_start(self, &now);
     BK_ASSERT(piece->start <= piece->end);
     BK_ASSERT(self->lexer->stacks[now.stack].language == piece->language);
     while (now.is_forced || now.at < now.size) {
@@ -801,6 +836,8 @@ static bool frame_scan(painter *self, frame *piece) {
         if (!scan_turn(self, &now, piece, &is_entering)) return false;
         if (self->is_known) return true;
         if (!is_entering) {
+            if (is_walk) self->is_known = scan_walk_leave(self, &now);
+            if (self->is_known) return true;
             if (!has_places) continue;
             scan_leave_place(self, &now);
             // Nothing that comes later is before the column, so the token there has its type.
@@ -911,4 +948,14 @@ bk_line_outcome bk_lexer_type_at(bk_lexer *lexer, uint32_t state, const bk_line_
     painter_line(&self, lexer->stacks[stack].language, state);
     *type = colours.outcome == BK_LINE_GOOD ? self.type : BK_NAME_NONE;
     return colours.outcome;
+}
+
+void bk_lexer_walk_line(bk_lexer *lexer, uint32_t state, const bk_line_text *line,
+    bk_lexer_walk *walk, bk_line_colours *colours) {
+    painter self = {.lexer = lexer, .line = line, .colours = colours, .walk = walk};
+    BK_ASSERT(walk->places_max > 0);
+    BK_ASSERT(colours->tokens_max > 0);
+    walk->count = 0;
+    const uint32_t stack = lexer->lines[state].stack;
+    painter_line(&self, lexer->stacks[stack].language, state);
 }

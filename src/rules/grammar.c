@@ -241,6 +241,7 @@ static void language_rename(const loader *self, bk_language *language) {
         if (action->kind > BK_ACTION_FULL) continue;
         const uint32_t into = action->embedded_kind;
         if (into == BK_NEXT_NAME || into == BK_NEXT_LATE) language->has_others = true;
+        if (action->go_back > 0) language->goes_back = true;
         action->token = ids[action->token];
         action->next = ids[action->next];
         action->embedded = ids[action->embedded];

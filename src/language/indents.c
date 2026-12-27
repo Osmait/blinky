@@ -40,6 +40,7 @@
 #define STEP_BYTES 65536U
 // The end of a line is looked for in so many bytes. Then the tree finds it.
 #define NEAR_BYTES 512U
+#define START_BYTES 64U // Of a line, that are looked at first.
 #define MARK_STEPS_MAX 1000000U
 // Two lines that changed with so many others between them are read in one walk, with those. To look
 // for one more costs about as much.
@@ -305,25 +306,34 @@ static bool mark_is_at_start(const bk_pattern *pattern) {
     return at < pattern->ops_count && pattern->ops[at].kind == BK_OP_TEXT_START;
 }
 
+// The start of a line, or all of it.
+typedef struct mark_line {
+    bk_name text;
+    bool is_whole;
+    bool is_enough; // Nobody looked for what comes after this text.
+} mark_line;
+
 // Where a pattern of the language starts in a line, or `NONE`.
-static uint32_t mark_find(bk_indents *indents, uint32_t pattern, bk_name line) {
+static uint32_t mark_find(bk_indents *indents, uint32_t pattern, mark_line *line) {
     const bk_language *language = bk_indents_language(indents);
     BK_ASSERT(pattern <= language->own_patterns_count);
     BK_ASSERT(pattern > 0);
     uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
     const bk_pattern *mark = &language->patterns_own[pattern - 1U];
-    const bk_pattern_text where = {
-        .text = line.text, .size_bytes = line.size, .is_anchored = mark_is_at_start(mark)};
+    const bk_pattern_text where = {.text = line->text.text,
+        .size_bytes = line->text.size,
+        .is_anchored = mark_is_at_start(mark)};
     indents->room.steps_left = MARK_STEPS_MAX;
     const bk_match_result found = bk_pattern_match(mark, &indents->room, &where, places);
+    if (!line->is_whole && indents->room.reach >= line->text.size) line->is_enough = false;
     return found == BK_MATCH_FOUND ? places[0] : NONE;
 }
 
 // `computeRanges` looks for both marks at once, and the first one of the line says what it is. If
 // the patterns have different flags it cannot, and the one that opens comes before.
-static bk_head_kind line_kind(bk_indents *indents, bk_name line) {
+static bk_head_kind line_kind(bk_indents *indents, mark_line *line) {
     const bk_language *language = bk_indents_language(indents);
-    if (language == NULL || line.size > indents->line_bytes_max) return BK_HEAD_TEXT;
+    if (language == NULL) return BK_HEAD_TEXT;
     const bk_own_rules *own = &language->own;
     BK_ASSERT((own->fold_open == 0) == (own->fold_close == 0));
     if (own->fold_open == 0) return BK_HEAD_TEXT;
@@ -337,38 +347,74 @@ static bk_head_kind line_kind(bk_indents *indents, bk_name line) {
     return closes < opens ? BK_HEAD_CLOSES : BK_HEAD_OPENS;
 }
 
-static uint16_t line_head(bk_indents *indents, const lines_walk *walk) {
+// The text of the start of a line of the walk that is in several pieces: so many bytes, or some
+// less, because no letter is cut.
+static bk_name line_copy(bk_indents *indents, const lines_walk *walk, uint32_t size) {
     const bk_line_bytes bytes = walk->seen.bytes;
-    const bk_reader_near *near = &walk->seen.near;
-    const uint32_t size = bytes.end - bytes.start;
-    const uint32_t room = indents->line_bytes_max;
-    const uint8_t *text = indents->line;
-    BK_ASSERT(room >= BK_HEAD_BLANKS_MAX);
-    if (size == 0) return (uint16_t)((uint32_t)BK_HEAD_BLANK << KIND_SHIFT);
-    if (bytes.end <= near->start + near->chunk.size_bytes) {
-        text = &near->chunk.text[bytes.start - near->start];
-    } else {
-        // Of a longer one, only the blanks are looked at.
-        const uint32_t part = size <= room ? size : BK_HEAD_BLANKS_MAX;
-        bk_reader_near from = *near;
-        (void)bk_reader_copy_near(walk->reader, (bk_byte){bytes.start}, indents->line, part, &from);
+    BK_ASSERT(size <= bytes.end - bytes.start);
+    BK_ASSERT(size <= indents->line_bytes_max);
+    bk_reader_near from = walk->seen.near;
+    (void)bk_reader_copy_near(walk->reader, (bk_byte){bytes.start}, indents->line, size, &from);
+    if (size < bytes.end - bytes.start) {
+        while (size > 1U && bk_utf8_is_tail(indents->line[size - 1U])) size -= 1;
+        if (size > 1U && indents->line[size - 1U] >= 0x80U) size -= 1;
     }
-    const uint32_t tab = indents->rules.tab_size;
-    const uint32_t blanks_max = size < BK_HEAD_BLANKS_MAX ? size : BK_HEAD_BLANKS_MAX;
-    uint32_t depth = 0;
+    return (bk_name){.text = indents->line, .size = size};
+}
+
+// Its blanks, and how many columns they take.
+static uint32_t blanks_count(bk_name text, uint32_t tab, uint32_t *depth) {
+    const uint32_t most = text.size < BK_HEAD_BLANKS_MAX ? text.size : BK_HEAD_BLANKS_MAX;
+    BK_ASSERT(text.text != NULL);
+    BK_ASSERT(tab > 0);
     uint32_t at = 0;
-    for (; at < blanks_max; at += 1) {
-        if (text[at] == ' ') {
-            depth += 1;
-        } else if (text[at] == '\t') {
-            depth += tab - (depth % tab);
+    *depth = 0;
+    for (; at < most; at += 1) {
+        if (text.text[at] == ' ') {
+            *depth += 1;
+        } else if (text.text[at] == '\t') {
+            *depth += tab - (*depth % tab);
         } else {
             break;
         }
     }
-    if (at == size) return (uint16_t)((uint32_t)BK_HEAD_BLANK << KIND_SHIFT);
-    BK_ASSERT(at <= blanks_max);
-    const bk_head_kind kind = line_kind(indents, (bk_name){.text = text, .size = size});
+    return at;
+}
+
+static uint16_t line_head(bk_indents *indents, const lines_walk *walk) {
+    const bk_line_bytes bytes = walk->seen.bytes;
+    const bk_reader_near *near = &walk->seen.near;
+    const uint32_t size = bytes.end - bytes.start;
+    const uint32_t tab = indents->rules.tab_size;
+    BK_ASSERT(indents->line_bytes_max >= BK_HEAD_BLANKS_MAX);
+    if (size == 0) return (uint16_t)((uint32_t)BK_HEAD_BLANK << KIND_SHIFT);
+    // A line that was cut many times is in as many pieces, and its start says nearly always what it
+    // is.
+    const uint32_t part = size < START_BYTES ? size : START_BYTES;
+    const bool is_near = bytes.end <= near->start + near->chunk.size_bytes;
+    mark_line line = {.is_whole = is_near || part == size, .is_enough = true};
+    if (is_near) {
+        line.text = (bk_name){.text = &near->chunk.text[bytes.start - near->start], .size = size};
+    } else {
+        line.text = line_copy(indents, walk, part);
+    }
+    uint32_t depth = 0;
+    uint32_t blanks = blanks_count(line.text, tab, &depth);
+    if (blanks == line.text.size && !line.is_whole) {
+        const uint32_t most = size < BK_HEAD_BLANKS_MAX ? size : BK_HEAD_BLANKS_MAX;
+        line = (mark_line){
+            .text = line_copy(indents, walk, most), .is_whole = most == size, .is_enough = true};
+        blanks = blanks_count(line.text, tab, &depth);
+    }
+    if (blanks == size) return (uint16_t)((uint32_t)BK_HEAD_BLANK << KIND_SHIFT);
+    bk_head_kind kind = BK_HEAD_TEXT;
+    if (size <= indents->line_bytes_max) {
+        kind = line_kind(indents, &line);
+        if (!line.is_enough) {
+            line = (mark_line){.text = line_copy(indents, walk, size), .is_whole = true};
+            kind = line_kind(indents, &line);
+        }
+    }
     const uint32_t kept = depth < BK_HEAD_DEPTH_MAX ? depth : BK_HEAD_DEPTH_MAX;
     return (uint16_t)(((uint32_t)kind << KIND_SHIFT) | kept);
 }

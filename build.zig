@@ -236,6 +236,7 @@ const sources = [_][]const u8{
     "src/rules/grammar_data.c",
     "src/rules/language.c",
     "src/rules/lexer.c",
+    "src/rules/lexer_cut.c",
     "src/rules/lexer_line.c",
     "src/rules/lexer_text.c",
     "src/rules/names.c",

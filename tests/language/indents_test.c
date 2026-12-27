@@ -6,6 +6,7 @@
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "base/utf8.h"
 #include "language/heads.h"
 #include "language/indents_model.h"
 #include "rules/grammar.h"
@@ -191,6 +192,47 @@ static void test_a_mark_may_be_inside_of_the_line(void) {
     bk_languages_destroy(languages);
 }
 
+// Each letter was typed alone, and in another order, so the line is in as many pieces and only its
+// start is read first. The mark is before the end of that start, over it and after it.
+static void test_a_line_in_many_pieces_has_its_mark(void) {
+    static const char *const ends[] = {
+        "#region x", "\xc3\xa9 #region", "#regions", "", "#endregion"};
+    app_memory memory = {.allocations = 0};
+    bk_languages *languages = languages_with_a_mark_inside(&memory);
+    for (uint32_t round = 0; round < 5U * 100U; round += 1) {
+        const char *end = ends[round % 5U];
+        const uint32_t before = round / 5U;
+        const uint32_t size = before + (uint32_t)strlen(end);
+        memset(long_text, ' ', before);
+        for (uint32_t at = before; at <= size; at += 1) long_text[at] = end[at - before];
+        bk_document *whole = app_document(&memory, long_text, 4096);
+        bk_document *pieces = app_document(&memory, "", 4096);
+        for (uint32_t at = size; at > 0; at -= 1) {
+            if (bk_utf8_is_tail((uint8_t)long_text[at - 1U])) continue;
+            const uint32_t bytes = (uint8_t)long_text[at - 1U] >= 0x80U ? 2U : 1U;
+            char letter[3] = {long_text[at - 1U], bytes == 2U ? long_text[at] : (char)0, 0};
+            app_edit(pieces, 0, 0, letter);
+        }
+        const bk_indents_rules rules = {.languages = languages, .tab_size = 4};
+        bk_head heads[2];
+        for (uint32_t way = 0; way < 2U; way += 1) {
+            bk_document *document = way == 0 ? whole : pieces;
+            bk_indents indents = indents_open();
+            TEST_CHECK(bk_indents_attach(&indents, document, &rules) == BK_OK);
+            const bk_reader reader = bk_document_reader(document);
+            heads[way] = bk_indents_at(&indents, &reader, (bk_line){0});
+            bk_indents_detach(&indents);
+        }
+        TEST_CHECK(heads[0].kind == heads[1].kind);
+        TEST_CHECK(heads[0].depth == heads[1].depth);
+        if (round % 5U == 1U) TEST_CHECK(heads[1].kind == BK_HEAD_OPENS);
+        if (round % 5U == 4U) TEST_CHECK(heads[1].kind == BK_HEAD_CLOSES);
+        TEST_CHECK(bk_document_destroy(whole) == BK_OK);
+        TEST_CHECK(bk_document_destroy(pieces) == BK_OK);
+    }
+    bk_languages_destroy(languages);
+}
+
 static void test_any_edits_leave_what_the_text_says(void) {
     test_random random = {.state = 11};
     for (uint32_t seed = 0; seed < SEEDS; seed += 1) {
@@ -209,6 +251,7 @@ int main(void) {
         TEST_CASE(test_a_line_with_too_many_blanks_has_text),
         TEST_CASE(test_the_mark_of_a_very_long_line_is_not_seen),
         TEST_CASE(test_a_mark_may_be_inside_of_the_line),
+        TEST_CASE(test_a_line_in_many_pieces_has_its_mark),
         TEST_CASE(test_any_edits_leave_what_the_text_says),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

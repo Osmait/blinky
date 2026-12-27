@@ -8,12 +8,15 @@
 #include "base/utf8.h"
 #include "blinky_grammars.h"
 #include "rules/grammar.h"
+#include "rules/language.h"
 #include "rules/lexer.h"
+#include "rules/lexer_cut.h"
 #include "rules/lexer_line.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -95,4 +98,86 @@ void colours_columns_check(
             (void)bk_lexer_type_at(lexer, state, &changed, column, &places, &type);
         }
     }
+}
+
+#define CUT_BYTES_MAX 4096U
+
+// What each letter of a line is, and the state after it. False if it has no colours.
+typedef struct cut_line {
+    bk_code_kind kinds[CUT_BYTES_MAX];
+    uint32_t languages[CUT_BYTES_MAX];
+    uint32_t state;
+} cut_line;
+
+static bool cut_line_read(bk_lexer *lexer, uint32_t state, const bk_line_text *line, cut_line *to) {
+    static blk_token tokens[CUT_BYTES_MAX];
+    bk_line_colours colours = {.tokens = tokens, .tokens_max = CUT_BYTES_MAX};
+    const uint32_t stack = lexer->lines[state].stack;
+    bk_lexer_colour(lexer, lexer->stacks[stack].language, state, line, &colours);
+    if (colours.outcome != BK_LINE_GOOD) return false;
+    TEST_CHECK(!colours.is_cut);
+    to->state = colours.state;
+    for (uint32_t index = 0; index < colours.tokens_count; index += 1) {
+        const uint32_t end = index + 1U < colours.tokens_count ? tokens[index + 1U].start
+                                                               : line->size_bytes;
+        const bk_code_kind kind = bk_code_kind_of(bk_lexer_name(lexer, tokens[index].type));
+        for (uint32_t at = tokens[index].start; at < end; at += 1) {
+            to->kinds[at] = kind;
+            to->languages[at] = tokens[index].language;
+        }
+    }
+    return true;
+}
+
+uint32_t colours_cuts_check(
+    bk_lexer *lexer, uint32_t state, const bk_line_text *line, test_random *random) {
+    static uint8_t text[CUT_BYTES_MAX];
+    static blk_token room[CUT_BYTES_MAX];
+    static bk_lexer_marks marks;
+    static cut_line old;
+    static cut_line now;
+    uint32_t kept = 0;
+    if (line->size_bytes == 0 || line->size_bytes > CUT_BYTES_MAX) return 0;
+    memcpy(text, line->text, line->size_bytes);
+    bk_line_text whole = {.text = text, .size_bytes = line->size_bytes, .has_newline = true};
+    bk_lexer_line_cut cut = {.text = text,
+        .size_bytes = line->size_bytes,
+        .state = state,
+        .tokens = room,
+        .tokens_max = CUT_BYTES_MAX};
+    if (!cut_line_read(lexer, state, &whole, &old)) return 0;
+    bool is_open = false;
+    for (uint32_t turn = 0; turn < 40U && cut.size_bytes > 0; turn += 1) {
+        if (!is_open && !bk_lexer_marks_open(lexer, &cut, &marks)) return kept;
+        // Nearly all of them take one letter, as a bracket is.
+        uint32_t start = test_random_next(random) % cut.size_bytes;
+        while (start > 0 && bk_utf8_is_tail(text[start])) start -= 1U;
+        uint32_t end = start + 1U;
+        if (test_random_next(random) % 8U == 0) end += test_random_next(random) % 40U;
+        while (end < cut.size_bytes && bk_utf8_is_tail(text[end])) end += 1U;
+        if (end > cut.size_bytes) end = cut.size_bytes;
+        static uint8_t expected[CUT_BYTES_MAX];
+        memcpy(expected, text, start);
+        memcpy(&expected[start], &text[end], cut.size_bytes - end);
+        const uint32_t size = cut.size_bytes - (end - start);
+        is_open = bk_lexer_line_keeps(lexer, &cut, &marks, start, end);
+        // It may answer before it cuts anything.
+        cut.size_bytes = size;
+        memcpy(text, expected, size);
+        whole.size_bytes = size;
+        const bool is_good = cut_line_read(lexer, state, &whole, &now);
+        if (is_open) {
+            TEST_CHECK(is_good);
+            TEST_CHECK(now.state == old.state);
+            for (uint32_t at = 0; at < size; at += 1) {
+                const uint32_t before = at < start ? at : at + (end - start);
+                TEST_CHECK(now.kinds[at] == old.kinds[before]);
+                TEST_CHECK(now.languages[at] == old.languages[before]);
+            }
+            kept += 1;
+        }
+        if (!is_good) return kept;
+        old = now;
+    }
+    return kept;
 }

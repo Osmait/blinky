@@ -181,6 +181,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   Ruby. Each cursor read all the blank lines above it. With 1,000 lines, moving them down took 0.87 s, and now it takes 5 ms.
 - **Faster**: a quote typed with thousands of cursors between the blanks of one line. Each cursor went over all the blanks
   to know what its letter would be. With 8,000 cursors it took 0.33 s, and now it takes 55 ms.
+- **Faster**: Remove Brackets with thousands of cursors in one line. The whole line was coloured again after each pair. With
+  4,000 cursors it took 4.5 s, and now it takes 0.11 s. `blk_document_colours` takes 18.5 KiB more for it.
 - **Breaks the API**: `paint`, `flags` and `lane` of `blk_decoration` have 32
   bits, as the eight of `flags` were all used. Build again; code that writes them stays as it is.
 - **Breaks the API**: `settings` of `blk_editor_options`, `blk_view_options` and `blk_completion_options` is a pointer to them,

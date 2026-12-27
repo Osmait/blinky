@@ -4,6 +4,7 @@
 #include "rules/grammar.h"
 #include "rules/lexer.h"
 #include "rules/lexer_line.h"
+#include "test.h"
 #include "text/app.h"
 
 #include <stdint.h>
@@ -24,3 +25,8 @@ void colours_lexer(
 /// asked before: going forward, back, and jumping. `state` is the one before the line.
 void colours_columns_check(
     bk_lexer *lexer, uint32_t state, const bk_line_text *line, const bk_line_colours *whole);
+
+/// Cuts a line many times, in places that `random` says, and compares what `bk_lexer_line_keeps`
+/// answers with the colours of each whole line. How many cuts changed nothing.
+uint32_t colours_cuts_check(
+    bk_lexer *lexer, uint32_t state, const bk_line_text *line, test_random *random);

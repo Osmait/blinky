@@ -124,6 +124,25 @@ static bk_done match_take(bk_editor *editor, const bk_bracket_pair *pair, bool i
     return done;
 }
 
+// Takes out a pair, and the lines of its brackets are only read if the others may have changed.
+static bk_done match_take_known(
+    bk_bracket_pairs *pairs, bk_editor *editor, const bk_bracket_pair *pair, bool is_kept) {
+    const bk_spot open = match_spot(editor->document, pair->open.start);
+    const bk_spot close = match_spot(editor->document, pair->close.start);
+    BK_ASSERT(pair->open.start < pair->open.end);
+    BK_ASSERT(open.line.at <= close.line.at);
+    const bk_colours_cut cuts[2] = {{.line = open.line.at,
+                                        .start = open.column,
+                                        .end = open.column + (pair->open.end - pair->open.start)},
+        {.line = close.line.at,
+            .start = close.column,
+            .end = close.column + (pair->close.end - pair->close.start)}};
+    const bool keeps = bk_bracket_pairs_keep(pairs, cuts, 2);
+    const bk_done done = match_take(editor, pair, is_kept);
+    if (keeps && done.result == BK_OK) bk_bracket_pairs_kept(pairs, cuts, 2);
+    return done;
+}
+
 // Takes out the pair of each cursor, one after the other, each one in its own group of undo. As in
 // Monaco, a cursor looks where it was before the first of them.
 static bk_done match_remove(
@@ -145,7 +164,7 @@ static bk_done match_remove(
         const bk_spot spot = bk_editor_spot_of_units(editor, match->selections[index].place);
         bk_bracket_pair pair;
         if (!match_pair(pairs, match_byte(editor->document, spot), false, &pair)) continue;
-        done = match_take(editor, &pair, match_is_kept(editor, count - index));
+        done = match_take_known(pairs, editor, &pair, match_is_kept(editor, count - index));
         if (done.result != BK_OK) break;
     }
     bk_editor_follow(editor);

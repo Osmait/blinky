@@ -120,3 +120,11 @@ bool bk_bracket_pairs_show(bk_bracket_pairs *pairs, uint32_t *lines);
 void bk_bracket_pairs_shown(bk_bracket_pairs *pairs);
 
 bool bk_bracket_pairs_is_complete(const bk_bracket_pairs *pairs);
+
+/// Before an edit that only takes out some brackets, in order: whether the others go on being
+/// brackets and nothing else starts to be one, without reading their lines again. It is false too
+/// if it is not known.
+bool bk_bracket_pairs_keep(bk_bracket_pairs *pairs, const bk_colours_cut *cuts, uint32_t count);
+
+/// After that edit, if the answer was true: its lines do not wait to be read.
+void bk_bracket_pairs_kept(bk_bracket_pairs *pairs, const bk_colours_cut *cuts, uint32_t count);

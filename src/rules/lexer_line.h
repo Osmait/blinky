@@ -71,3 +71,19 @@ void bk_lexer_places_open(bk_lexer_places *places, uint32_t size_bytes);
 /// good, it has no colour.
 bk_line_outcome bk_lexer_type_at(bk_lexer *lexer, uint32_t state, const bk_line_text *line,
     uint32_t column, bk_lexer_places *places, uint32_t *type);
+
+/// How far to read a line, and the places between its tokens that are left on the way.
+typedef struct bk_lexer_walk {
+    bk_lexer_place from; // Where it goes on. Its `at` is zero for the start of the line.
+    bk_lexer_place *places;
+    uint32_t places_max;
+    uint32_t count;
+    uint32_t first; // Only the places from this byte on are left,
+    uint32_t every; // and with so many bytes, or more, from one to the next one.
+    uint32_t until; // It stops at the first place that is not before this byte, or without room.
+} bk_lexer_walk;
+
+/// The tokens of a line from a place on, as `bk_lexer_colour` gives them. There are no places
+/// inside of another language, nor after it.
+void bk_lexer_walk_line(bk_lexer *lexer, uint32_t state, const bk_line_text *line,
+    bk_lexer_walk *walk, bk_line_colours *colours);

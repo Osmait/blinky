@@ -734,3 +734,36 @@ bool bk_bracket_pairs_run(bk_bracket_pairs *pairs, uint32_t *lines) {
     }
     return bk_bracket_pairs_is_complete(pairs);
 }
+
+bool bk_bracket_pairs_keep(bk_bracket_pairs *pairs, const bk_colours_cut *cuts, uint32_t count) {
+    BK_ASSERT(pairs->document != NULL);
+    BK_ASSERT(count > 0);
+    if (pairs->language == BK_INDEX_NONE || pairs->tokens->source != BK_TOKENS_COLOURS)
+        return false;
+    // With a word, as `end if`, the letters around the cut may be a bracket now.
+    if (!pairs->languages->bracket_kinds.lists[pairs->language].are_signs) return false;
+    // What waits already is not of this edit.
+    if (bk_stretches_count(&pairs->pending) > 0 || !bk_bracket_pairs_is_complete(pairs))
+        return false;
+    return bk_colours_keeps(pairs->tokens->colours, cuts, count);
+}
+
+void bk_bracket_pairs_kept(bk_bracket_pairs *pairs, const bk_colours_cut *cuts, uint32_t count) {
+    BK_ASSERT(pairs->tokens->source == BK_TOKENS_COLOURS);
+    BK_ASSERT(count > 0);
+    bk_colours_kept(pairs->tokens->colours, cuts, count);
+    // The tree moved with the text, and it lost only what the edit took out. The indentation of the
+    // line may be another one, and it is in the first item after its start.
+    const bk_reader reader = pairs_reader(pairs);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t line = cuts[index].line;
+        // Without room, the last ones are not known any more.
+        if (line >= pairs->lines_known) continue;
+        const uint32_t key = pairs_key(&reader, line, pairs->lines);
+        if (key > pairs->tree.size) pairs->lead_tail = BK_BRACKET_LEAD_UNKNOWN;
+        bk_bracket_tree_forget_leads(&pairs->tree, key, key);
+    }
+    bk_stretches_clear(&pairs->pending, pairs->lines);
+    pairs->pending_is_rough = false;
+    pairs->brought = 0;
+}

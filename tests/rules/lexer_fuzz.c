@@ -1,5 +1,6 @@
 // Any text in any language: the colours are in order, they are the same twice, also after
-// forgetting what nobody uses, and the rules of the language say places that are in the line.
+// forgetting what nobody uses, a cut that changes no colour is one, and the rules of the language
+// say places that are in the line.
 #include "blinky.h"
 
 #include "rules/colours.h"
@@ -124,6 +125,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
         same_check(colours);
         colours_columns_check(&lexers[0], states[0], &line, &colours[0]);
         rules_check(language, &line);
+        test_random random = {.state = data[0] + at};
+        (void)colours_cuts_check(&lexers[0], states[0], &line, &random);
         states[0] = colours[0].state;
         states[1] = colours[1].state;
         forget(&lexers[1], states[1]);

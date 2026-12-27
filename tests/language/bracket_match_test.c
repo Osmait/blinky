@@ -1,19 +1,28 @@
 #include "language/bracket_match.h"
 
 #include "base/result.h"
+#include "base/units.h"
 #include "blinky.h"
+#include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/reveals.h"
+#include "edit/spots.h"
+#include "edit/tokens.h"
+#include "language/bracket_find.h"
+#include "language/bracket_guides.h"
 #include "language/bracket_world.h"
+#include "rules/grammar.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"
 #include "text/document.h"
+#include "text/positions.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 static bracket_world self;
 
@@ -210,6 +219,205 @@ static void removing_with_many_cursors(void) {
     }
 }
 
+#define TEXT_MAX 2000U
+#define FOUND_MAX 1000U
+
+// All that somebody sees of the brackets of a text.
+typedef struct seen {
+    char text[TEXT_MAX + 1U];
+    bk_bracket_mark marks[FOUND_MAX];
+    bk_bracket_guide guides[FOUND_MAX];
+    uint32_t marks_count;
+    uint32_t guides_count;
+    uint32_t known;
+} seen;
+
+static void see(bracket_world *world, seen *to) {
+    static bk_bracket_pair pairs[FOUND_MAX];
+    const bk_reader reader = bk_document_reader(world->document);
+    const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    TEST_CHECK(size <= TEXT_MAX);
+    TEST_CHECK(bk_reader_copy(&reader, (bk_byte){0}, (uint8_t *)to->text, size) == size);
+    to->text[size] = 0;
+    bk_bracket_found_marks marks = {.marks = to->marks, .max = FOUND_MAX};
+    bk_bracket_find_marks(&world->pairs, (bk_bracket_range){.end = size}, false, &marks);
+    const bk_bracket_guides_options options = {.line_last = bk_line_count(&reader) - 1U,
+        .active = BK_INDEX_NONE,
+        .has_inactive = true,
+        .across = BK_BRACKET_ACROSS_ALL};
+    bk_bracket_found_pairs room = {.pairs = pairs, .max = FOUND_MAX};
+    bk_bracket_found_guides guides = {.guides = to->guides, .max = FOUND_MAX};
+    bk_bracket_guides(&world->pairs, &options, &room, &guides);
+    TEST_CHECK(!marks.has_more && !guides.has_more);
+    to->marks_count = marks.count;
+    to->guides_count = guides.count;
+    to->known = world->colours.known;
+}
+
+static void see_the_same(const seen *one, const seen *other) {
+    TEST_CHECK(strcmp(one->text, other->text) == 0);
+    TEST_CHECK(one->known == other->known);
+    TEST_CHECK(one->marks_count == other->marks_count);
+    for (uint32_t index = 0; index < one->marks_count; index += 1) {
+        const bk_bracket_mark *mark = &one->marks[index];
+        const bk_bracket_mark *same = &other->marks[index];
+        TEST_CHECK(mark->at.start == same->at.start && mark->at.kind == same->at.kind);
+        TEST_CHECK(mark->level == same->level);
+    }
+    TEST_CHECK(one->guides_count == other->guides_count);
+    for (uint32_t index = 0; index < one->guides_count; index += 1) {
+        const bk_bracket_guide *guide = &one->guides[index];
+        const bk_bracket_guide *same = &other->guides[index];
+        TEST_CHECK(guide->line == same->line && guide->visible == same->visible);
+        TEST_CHECK(guide->from == same->from && guide->to == same->to);
+    }
+}
+
+// Lines of any kind, some of them long.
+static void any_text(test_random *random, char *text) {
+    static const char *const pieces[] = {"(", ")", "[", "]", "{", "}", "(a)", "[7]", "f(x)", "\n",
+        "\n    ", "\t", " ", "x", "é", "/", "*", "'", "`", "${", "//", "/*", "*/", "\"", "if",
+        "\\"};
+    // Most of them have only code, where nearly no cut changes a colour.
+    const uint32_t some = test_random_next(random) % 4U == 0 ? 26U : 15U;
+    const uint32_t most = 20U + (test_random_next(random) % 660U);
+    uint32_t size = 0;
+    while (size < most) {
+        const char *piece = pieces[test_random_next(random) % some];
+        for (uint32_t at = 0; piece[at] != 0; at += 1) text[size++] = piece[at];
+    }
+    text[size] = 0;
+}
+
+// As many cursors as `count` in any place, and what is around them goes.
+static bk_result remove_some(test_random *random, uint32_t count) {
+    static bk_selection cursors[WORLD_CURSORS_MAX];
+    const bk_reader reader = bk_document_reader(self.document);
+    const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    TEST_CHECK(count <= WORLD_CURSORS_MAX);
+    for (uint32_t index = 0; index < count; index += 1) {
+        uint32_t byte = test_random_next(random) % (size + 1U);
+        while (!bk_reader_is_place(&reader, byte)) byte -= 1U;
+        const bk_spot spot = bk_spot_at(&reader, byte);
+        cursors[index] = (bk_selection){.anchor = spot, .place = spot};
+    }
+    TEST_CHECK(bk_editor_select(&self.editor, cursors, count).result == BK_OK);
+    return run(BK_BRACKET_REMOVE).result;
+}
+
+// Between two commands: a letter, or somebody asks for the colours of a line.
+static void do_other_things(test_random *random) {
+    const bk_reader reader = bk_document_reader(self.document);
+    const uint32_t line = test_random_next(random) % bk_line_count(&reader);
+    if (test_random_next(random) % 2U == 0) {
+        const bk_spot spot = {.line = {line}};
+        const bk_selection start = {.anchor = spot, .place = spot};
+        TEST_CHECK(bk_editor_select(&self.editor, &start, 1).result == BK_OK);
+        type_letter("(");
+        return;
+    }
+    const bk_token *first = NULL;
+    uint32_t lines = UINT32_MAX;
+    uint32_t count = 0;
+    TEST_CHECK(bk_colours_line(&self.colours, line, &lines, &first, &count));
+}
+
+// The lines are read once and then only near each cut. With `are_signs` false, each one is read
+// again after each pair, and both have to find the same pairs. So does who opens the text then.
+static void what_is_not_read_again_is_the_same(void) {
+    static char text[TEXT_MAX + 1U];
+    static seen answers[3];
+    test_random random = {.state = 515};
+    uint32_t quick = 0;
+    for (uint32_t round = 0; round < 400U; round += 1) {
+        any_text(&random, text);
+        const uint32_t count = 1U + (test_random_next(&random) % WORLD_CURSORS_MAX);
+        bk_result results[2][3];
+        test_random after = random;
+        for (uint32_t way = 0; way < 2U; way += 1) {
+            open_text(text);
+            self.languages->bracket_kinds.lists[0].are_signs = way == 0;
+            after = random;
+            for (uint32_t turn = 0; turn < 3U; turn += 1) {
+                results[way][turn] = remove_some(&after, turn == 0 ? count : 1U + (count / 8U));
+                if (way == 0 && self.colours.cut_line != BK_INDEX_NONE) quick += 1;
+                // As an app does between two commands. Typing asks if the colours are right.
+                TEST_CHECK(bracket_world_run(&self));
+                if (turn < 2U) do_other_things(&after);
+            }
+            see(&self, &answers[way]);
+            bracket_world_close(&self);
+        }
+        random = after;
+        for (uint32_t turn = 0; turn < 3U; turn += 1) {
+            TEST_CHECK(results[0][turn] == results[1][turn]);
+        }
+        see_the_same(&answers[0], &answers[1]);
+        open_text(answers[0].text);
+        see(&self, &answers[2]);
+        see_the_same(&answers[0], &answers[2]);
+        bracket_world_close(&self);
+    }
+    TEST_CHECK(quick > 400U);
+}
+
+// What is left is as in a new world with the same text.
+static void see_as_new(void) {
+    static seen answers[2];
+    see(&self, &answers[0]);
+    bracket_world_close(&self);
+    open_text(answers[0].text);
+    see(&self, &answers[1]);
+    see_the_same(&answers[0], &answers[1]);
+}
+
+// The only line with less indentation has the same as the others without its first bracket, and the
+// guide of the pair around all of them moves.
+static void the_first_bracket_of_a_line_changes_its_indentation(void) {
+    static const char line[] = "      (a)(a)(a)(a)\n";
+    static char text[TEXT_MAX + 1U];
+    static seen before;
+    uint32_t size = 0;
+    for (uint32_t at = 0; at < 10U; at += 1) text[size++] = "        {\n"[at];
+    for (uint32_t each = 0; each < 81U; each += 1) {
+        for (uint32_t at = 0; line[at] != 0; at += 1) text[size++] = line[at];
+        if (each == 40U) text[size - (sizeof(line) - 1U)] = '(';
+        if (each == 40U) text[size - 4U] = 'a'; // Its last `)` closes that one.
+    }
+    for (uint32_t at = 0; at < 9U; at += 1) text[size++] = "        }"[at];
+    text[size] = 0;
+    open_text(text);
+    see(&self, &before);
+    TEST_CHECK(before.marks_count > 600U);
+    const bk_spot spot = {.line = {41}};
+    const bk_selection cursor = {.anchor = spot, .place = spot};
+    TEST_CHECK(bk_editor_select(&self.editor, &cursor, 1).result == BK_OK);
+    TEST_CHECK(run(BK_BRACKET_REMOVE).result == BK_OK);
+    TEST_CHECK(self.colours.cut_line == 41U);
+    see_as_new();
+    bracket_world_close(&self);
+}
+
+// Somebody reads another line between two commands, and it goes to the same memory. The second pair
+// makes a comment of what follows it.
+static void another_line_is_read_between_two_cuts(void) {
+    open_text("(a) /(*b) (c)\na y(zb) (c)");
+    put(1, 1);
+    TEST_CHECK(run(BK_BRACKET_REMOVE).result == BK_OK);
+    TEST_CHECK(self.colours.cut_line == 0);
+    const bk_token *first = NULL;
+    uint32_t lines = UINT32_MAX;
+    uint32_t count = 0;
+    TEST_CHECK(bk_colours_line(&self.colours, 1, &lines, &first, &count));
+    put(4, 4);
+    TEST_CHECK(run(BK_BRACKET_REMOVE).result == BK_OK);
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 0);
+    text_is("a /*b (c)\na y(zb) (c)");
+    see_as_new();
+    bracket_world_close(&self);
+}
+
 static void showing(void) {
     open_text("a(b(c)d)");
     static bk_bracket_shown shown[BK_BRACKET_SHOWN_MAX];
@@ -264,6 +472,9 @@ int main(void) {
     const test_case cases[] = {TEST_CASE(jumping), TEST_CASE(selecting), TEST_CASE(removing),
         TEST_CASE(removing_with_two_cursors), TEST_CASE(removing_what_changes_the_colours),
         TEST_CASE(removing_has_its_own_undo), TEST_CASE(removing_with_many_cursors),
-        TEST_CASE(showing), TEST_CASE(with_many_cursors)};
+        TEST_CASE(what_is_not_read_again_is_the_same),
+        TEST_CASE(the_first_bracket_of_a_line_changes_its_indentation),
+        TEST_CASE(another_line_is_read_between_two_cuts), TEST_CASE(showing),
+        TEST_CASE(with_many_cursors)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

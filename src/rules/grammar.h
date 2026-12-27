@@ -239,6 +239,7 @@ typedef struct bk_language {
     const bk_choices *choices; // One for each state.
     const uint16_t *choices_lists;
     bool has_others; // Some rule goes into another language.
+    bool goes_back;  // And some one leaves letters that it matched, or that are before it.
 } bk_language;
 
 typedef struct bk_languages {

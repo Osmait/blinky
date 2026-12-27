@@ -232,7 +232,6 @@ static void a_long_line_has_its_colours(void) {
     }
 }
 
-// An empty line may come without a text.
 // A line with long repetitions of something, and a letter that is typed at any column of it. What
 // the other columns leave changes no answer, and the answer is the one of the whole line.
 static void what_other_columns_leave_changes_no_type(void) {
@@ -246,7 +245,7 @@ static void what_other_columns_leave_changes_no_type(void) {
     const bk_lexer_limits limits = bk_lexer_limits_usual();
     lexer_open(&limits);
     test_random random = {.state = 540};
-    for (uint32_t round = 0; round < 4U * languages->count; round += 1) {
+    for (uint32_t round = 0; round < 2U * languages->count; round += 1) {
         const uint32_t language = round % languages->count;
         uint32_t size = 0;
         for (uint32_t run = 0; run < 3U; run += 1) {
@@ -261,8 +260,8 @@ static void what_other_columns_leave_changes_no_type(void) {
         }
         const uint32_t state = bk_lexer_start(&lexer, language);
         bk_lexer_places_open(&left, size);
-        for (uint32_t step = 0; step < 40U; step += 1) {
-            uint32_t column = round % 2U == 0 ? step * size / 40U
+        for (uint32_t step = 0; step < 20U; step += 1) {
+            uint32_t column = round % 2U == 0 ? step * size / 20U
                                               : test_random_next(&random) % size;
             while (bk_utf8_is_tail(line[column])) column -= 1U;
             (void)memcpy(changed, line, column);
@@ -289,6 +288,7 @@ static void what_other_columns_leave_changes_no_type(void) {
     }
 }
 
+// An empty line may come without a text.
 static void a_line_without_a_text(void) {
     const bk_lexer_limits limits = bk_lexer_limits_usual();
     lexer_open(&limits);

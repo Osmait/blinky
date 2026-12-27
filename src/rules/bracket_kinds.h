@@ -38,6 +38,8 @@ typedef struct bk_bracket_list {
     uint64_t starts[4]; // The bytes that start one, with capitals and without them.
     uint32_t first;
     uint32_t count;
+    // Each one is only a sign, as `(`: whether a byte is a bracket depends on nothing beside it.
+    bool are_signs;
 } bk_bracket_list;
 
 typedef struct bk_bracket_kinds {

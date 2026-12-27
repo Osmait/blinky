@@ -739,11 +739,13 @@ else()
     ${colours})
   target_include_directories(language_test PRIVATE tools/json)
   blinky_test(lexer_test tests/rules/lexer_test.c ${colours})
+  blinky_test(lexer_cut_test tests/rules/lexer_cut_test.c ${colours})
   blinky_test(lexer_line_test tests/rules/lexer_line_test.c tools/json/json.c ${colours})
   target_include_directories(lexer_line_test PRIVATE tools/json)
   blinky_test(lexer_text_test tests/rules/lexer_text_test.c ${colours})
   blinky_test(hostile_test tests/rules/hostile_test.c ${colours})
-  foreach(name IN ITEMS grammar_test grammar_data_test language_test lexer_test lexer_line_test lexer_text_test
+  foreach(name IN ITEMS grammar_test grammar_data_test language_test lexer_test lexer_cut_test
+          lexer_line_test lexer_text_test
           hostile_test)
     target_link_libraries(${name} PRIVATE blinky_grammars)
   endforeach()

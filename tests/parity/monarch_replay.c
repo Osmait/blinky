@@ -28,6 +28,7 @@
 
 static char record_text[RECORD_BYTES_MAX];
 static json_node nodes[NODES_MAX];
+static uint32_t back_count; // Grammars that go back in a line.
 
 static bool text_is(const json *record, uint32_t list, uint32_t index, bk_name name) {
     char text[512];
@@ -68,6 +69,7 @@ static uint32_t lines_play(const json *record, bk_lexer *lexer) {
     const uint32_t lines = json_member(record, 0, "lines");
     const uint32_t count = record->nodes[lines].count;
     uint32_t state = bk_lexer_start(lexer, 0);
+    test_random random = {.state = 515};
     if (state == BK_LEXER_NONE) return 0;
     uint32_t line = lines + 1U;
     uint32_t expected = json_member(record, 0, "tokens") + 1U;
@@ -79,11 +81,25 @@ static uint32_t lines_play(const json *record, bk_lexer *lexer) {
             &(bk_line_text){.text = (const uint8_t *)text, .size_bytes = size, .has_newline = true},
             &colours);
         if (!tokens_are(record, expected, lexer, &colours)) return index;
+        const bk_line_text whole = {
+            .text = (const uint8_t *)text, .size_bytes = size, .has_newline = true};
+        (void)colours_cuts_check(lexer, state, &whole, &random);
         state = colours.state;
         line = record->nodes[line].next;
         expected = record->nodes[expected].next;
     }
     return count;
+}
+
+// Whether the language knows if some of its rules leave letters that they matched.
+static bool goes_back_check(const bk_language *language) {
+    bool goes_back = false;
+    for (uint32_t index = 0; index < language->actions_count; index += 1) {
+        const bk_action *action = &language->actions[index];
+        goes_back = goes_back || (action->kind == BK_ACTION_FULL && action->go_back > 0);
+    }
+    TEST_CHECK(language->goes_back == goes_back);
+    return goes_back;
 }
 
 static bool record_play(const json *record) {
@@ -99,6 +115,9 @@ static bool record_play(const json *record) {
     const blk_allocator allocator = app_allocator(&memory);
     bk_languages *languages = NULL;
     TEST_CHECK(bk_languages_create(&allocator, pointers, count, &languages) == BK_OK);
+    for (uint32_t index = 0; index < count; index += 1) {
+        if (goes_back_check(&languages->languages[index])) back_count += 1;
+    }
     bk_lexer_limits limits = bk_lexer_limits_usual();
     int64_t units = 0;
     TEST_CHECK(json_integer(record, json_member(record, 0, "limit"), &units));
@@ -138,6 +157,7 @@ static uint32_t file_play(const char *path) {
 
 static void every_grammar_colours_as_in_monaco(void) {
     TEST_CHECK(file_play(TEST_PARITY_FOLDER "/recorded/monarch.jsonl") == 0);
+    TEST_CHECK(back_count > 0);
 }
 
 // With files, only those.

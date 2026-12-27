@@ -45,6 +45,7 @@ cursor undo, 0.3 of undo and 0.3 of `line_bytes_max`. An editor with 100 cursors
 | The old states after some edits | `kept_max` (1,024, or 2 more than `edits_max` of the document) × 8 bytes | The lines after an edit keep their old states until they are coloured again: when the line before them ends in the state that they start with, all of them are right again, as in Monaco. Each edit of a command leaves one stretch of them, up to the next edit, so a key with 1,000 cursors colours 1,000 lines. Without room the last stretch goes, and its lines wait for all the ones before them |
 | A copy of a line | 60,000 bytes | The lexer reads a line in one piece. A longer one has no colours, as in Monaco |
 | The tokens of one line | `tokens_max` (20,000) × 32 bytes | As the lexer gives them, and as a command reads them: one for each letter of the longest line that has colours, so none is cut. The system gives only what a long line touches |
+| Places of a line that is cut | 18.5 KiB | Remove Brackets with many cursors in one line: 512 places of it, and the ones around the last cut |
 | A lexer | 1.6 MiB | Phase 2a |
 
 The stretches are in `src/base/stretches.h`: the ones after the last edit are at the other end of the room and count from
@@ -108,6 +109,14 @@ The second one is asked by each cursor, and all of them may be in one line. So `
 that was asked for, in 1.5 KiB: each one is between two tokens, and says how far somebody looked to get there. What comes
 after that does not change it, so another letter further on goes on from there. No place is inside of a token, so they also
 keep one long repetition, as the blanks of a line: 12 bytes more. `docs/budgets/monarch.md` says it.
+
+Remove Brackets takes out one pair after the other, and each cursor looks at the text that the ones before it left, with its
+colours. So the line would be coloured again for each pair. In its place `bk_lexer_line_keeps` reads it from the last place
+before the cut that nobody after it touches, with the bracket and without it, up to where both go on in the same way: with
+the same text left and the lexer in the same state. If each letter there is as it was, code or not, nothing else changed.
+If it is not so within some 32 bytes, the line is coloured again, as after any edit. So is one of a language with a bracket
+of several letters, as `end`, or whose rules go back (`goBack`), and the lines of a pair that opens in one long line and
+closes in another one: there is one line kept.
 
 The columns and the units of a line are counted from its start, and each cursor that goes down asks for the ones of two
 lines. So a command keeps how far it counted in the last two lines of 256 bytes or more (`bk_counted_lines`, 124 bytes in the
