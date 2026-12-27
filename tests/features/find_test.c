@@ -316,6 +316,24 @@ static void a_repetition_gives_back_what_it_has_to(void) {
     look_check("\\w+$", "a b1\nc d", "2-4 7-8 ");
 }
 
+// A paragraph is one line, and what is written twice in it is found (#586). Each letter may start
+// the group, with any size, and nearly none is the same again.
+static void a_group_again_in_a_paragraph(void) {
+    static const char *const words[] = {"the ", "room ", "of ", "a ", "text ", "is ", "reserved ",
+        "once, ", "and ", "nobody ", "asks ", "for ", "more ", "later. "};
+    static char text[1001] = "";
+    test_random random = {.state = 586};
+    while (strlen(text) < 850) {
+        test_text_add(text, sizeof(text), words[test_random_next(&random) % 14U]);
+    }
+    const uint32_t start = (uint32_t)strlen(text);
+    test_text_add(text, sizeof(text), "it reads all it reads all");
+    const tally all = count_all("(.{8,})\\1", text, 65536);
+    TEST_CHECK(all.count == 1);
+    TEST_CHECK(all.last > start);
+    TEST_CHECK(all.lines_left == 0);
+}
+
 static void a_long_repetition_is_not_tried_from_each_letter(void) {
     static const uint32_t all[3] = {0};
     static char text[4001];
@@ -461,6 +479,7 @@ int main(void) {
         TEST_CASE(a_match_may_be_very_long),
         TEST_CASE(only_the_place_is_left_without_room),
         TEST_CASE(a_repetition_gives_back_what_it_has_to),
+        TEST_CASE(a_group_again_in_a_paragraph),
         TEST_CASE(a_long_repetition_is_not_tried_from_each_letter),
         TEST_CASE(how_a_pattern_is_read),
         TEST_CASE(what_is_not_a_pattern),

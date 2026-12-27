@@ -40,6 +40,8 @@
 // How much it does before it looks at whether it has steps left.
 #define TURN_LETTERS 4096U
 #define SCAN_BYTES 65536U
+#define EQUAL_BYTES_PER_STEP 64U
+#define PIECES_STEPS 2U // Looking for two places in the tree.
 #define SCAN_BYTES_PER_STEP 64U
 
 #define NEEDLE_BYTES 262144U
@@ -634,12 +636,32 @@ static bool step_assert(matcher *self, const bk_pattern_op *op) {
     return (before != after) == (op->kind == BK_OP_EDGE);
 }
 
+// Whether both have the same bytes. The steps are of what was the same: most of the parts that a
+// pattern compares are another text from the first letters on, however long they are.
+static bool bytes_are_equal(
+    matcher *self, const uint8_t *left, const uint8_t *right, uint32_t size) {
+    BK_ASSERT(left != NULL);
+    BK_ASSERT(right != NULL);
+    for (uint32_t done = 0; done < size; done += EQUAL_BYTES_PER_STEP) {
+        const uint32_t rest = size - done;
+        const uint32_t part = rest < EQUAL_BYTES_PER_STEP ? rest : EQUAL_BYTES_PER_STEP;
+        if (!bk_memory_is_equal(&left[done], &right[done], part)) return false;
+        self->steps += 1;
+    }
+    return true;
+}
+
 // Whether two parts of the text have the same bytes.
 static bool parts_are_equal(matcher *self, uint32_t left, uint32_t right, uint32_t size) {
     BK_ASSERT(left + size <= self->size);
     BK_ASSERT(right + size <= self->size);
-    if (self->pieces == NULL) {
-        return bk_memory_is_equal(&self->window[left], &self->window[right], size);
+    if (size == 0) return true;
+    const uint32_t low = left < right ? left : right;
+    const uint32_t high = left < right ? right : left;
+    // Without pieces, the window is all the text.
+    if (low >= self->window_first && high + size - self->window_first <= self->window_bytes) {
+        return bytes_are_equal(self, &self->window[left - self->window_first],
+            &self->window[right - self->window_first], size);
     }
     for (uint32_t done = 0; done < size;) {
         const uint32_t start = self->pieces_start + done;
@@ -647,10 +669,30 @@ static bool parts_are_equal(matcher *self, uint32_t left, uint32_t right, uint32
         const bk_chunk other = bk_reader_chunk_after(self->pieces, (bk_byte){start + right});
         uint32_t part = one.size_bytes < other.size_bytes ? one.size_bytes : other.size_bytes;
         if (part > size - done) part = size - done;
-        if (!bk_memory_is_equal(one.text, other.text, part)) return false;
+        self->steps += PIECES_STEPS;
+        if (!bytes_are_equal(self, one.text, other.text, part)) return false;
         done += part;
     }
     return true;
+}
+
+// Some letters of the text, as the window of the matcher.
+typedef struct text_window {
+    const uint8_t *text;
+    uint32_t first;
+    uint32_t bytes;
+} text_window;
+
+// For who goes over two parts of the text at the same time. They may be in two pieces, and one
+// window would go from one to the other for each letter.
+static void window_swap(matcher *self, text_window *other) {
+    BK_ASSERT(other->text != NULL || other->bytes == 0);
+    BK_ASSERT(self->window != NULL || self->window_bytes == 0);
+    const text_window mine = {self->window, self->window_first, self->window_bytes};
+    self->window = other->text;
+    self->window_first = other->first;
+    self->window_bytes = other->bytes;
+    *other = mine;
 }
 
 static uint32_t letter_at(matcher *self, uint32_t at, uint32_t *size) {
@@ -668,17 +710,19 @@ static bool step_group_folded(matcher *self, uint32_t start, uint32_t end, bool 
     uint32_t at = self->at;
     uint32_t group_at = is_back ? end : start;
     const bool is_unicode = (self->pattern->flags & BK_PATTERN_UNICODE) != 0;
+    text_window of_group = {self->window, self->window_first, self->window_bytes};
     while (group_at != (is_back ? start : end)) {
         if (at == (is_back ? 0 : self->size)) return false;
         uint32_t group_size = 0;
         uint32_t size = 0;
-        if (is_back) {
-            group_at = letter_before(self, group_at);
-            at = letter_before(self, at);
-        }
+        window_swap(self, &of_group);
+        if (is_back) group_at = letter_before(self, group_at);
         const uint32_t wanted = letter_at(self, group_at, &group_size);
+        window_swap(self, &of_group);
+        if (is_back) at = letter_before(self, at);
         const uint32_t letter = letter_at(self, at, &size);
         if (!bk_set_letters_are_same(wanted, letter, is_unicode)) return false;
+        self->steps += 1;
         if (!is_back) {
             group_at += group_size;
             at += size;
@@ -699,7 +743,6 @@ static bool step_group(matcher *self, const bk_pattern_op *op) {
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= self->size);
     const uint32_t size = end - start;
-    self->steps += size / 8U;
     reach_note(self, self->size);
     if (op->to != 0) {
         return step_group_folded(self, start, end, op->is_back);

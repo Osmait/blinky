@@ -357,6 +357,36 @@ static void every_letter_that_is_looked_at_is_a_step(void) {
     }
 }
 
+static uint64_t steps_of_again(const char *source, char again, uint32_t flags, bool is_found) {
+    static char text[2002];
+    (void)memset(text, 'k', 1000);
+    text[1000] = '=';
+    (void)memset(&text[1001], again, 1000);
+    workshop *self = workshop_open();
+    const bk_pattern pattern = workshop_compile(self, source, flags);
+    uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+    const bk_match_result result = match_try(&pattern, &self->room, text, 2001, places);
+    TEST_CHECK(result == (is_found ? BK_MATCH_FOUND : BK_MATCH_NONE));
+    return STEPS - self->room.steps_left;
+}
+
+// The text of a group again: what was the same are steps, and in any case each letter is one
+// (#586).
+static void a_group_again_is_what_was_the_same(void) {
+    static const char same[] = "^(k{1000})=\\1$";
+    static const char behind[] = "^k{1000}=k{1000}(?<=^\\1=(k{1000}))";
+    const uint32_t flags = BK_PATTERN_IGNORES_CASE;
+    TEST_CHECK(steps_of_again(same, 'k', 0, true) >= 1000U / 64U);
+    TEST_CHECK(steps_of_again(same, 'k', 0, true) < 200);
+    TEST_CHECK(steps_of_again(same, 'K', flags, true) >= 1000);
+    TEST_CHECK(steps_of_again(behind, 'K', flags, true) >= 1000);
+    // When nothing is the same, it is as one letter that is not there: it had been 125 steps more.
+    for (uint32_t which = 0; which < 2; which += 1) {
+        const uint64_t other = steps_of_again("^(k{1000})=x", 'j', which * flags, false);
+        TEST_CHECK(steps_of_again(same, 'j', which * flags, false) < other + 10U);
+    }
+}
+
 // Its sets have no ranges, and a letter that is not ASCII is looked for in them (#182).
 static void a_set_of_only_ascii(void) {
     static const char *const patterns[] = {"[0-9]+(?=[a-z])", "\\d+?[a-z]",
@@ -482,6 +512,7 @@ int main(void) {
         TEST_CASE(what_is_remembered_changes_no_answer),
         TEST_CASE(what_failed_is_not_done_again),
         TEST_CASE(every_letter_that_is_looked_at_is_a_step),
+        TEST_CASE(a_group_again_is_what_was_the_same),
         TEST_CASE(a_set_of_only_ascii),
         TEST_CASE(it_starts_where_it_is_told),
         TEST_CASE(as_in_javascript),
