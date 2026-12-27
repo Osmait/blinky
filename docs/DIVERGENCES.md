@@ -182,8 +182,8 @@ Monaco decides the behaviour. Each difference is here, with its reason and its t
 
 `blinky_vim` is compared with Neovim, and not with Monaco. These are the exceptions of the 572 cases of
 `parity/recorded/vim-codemirror.tsv`, each with its name in `tests/vim/known_codemirror.txt`. The 22,376 of
-`parity/recorded/vim.tsv` have only `end-of-text`, with 7 cases in `tests/vim/known.txt`. A test fails if one of them
-starts to pass.
+`parity/recorded/vim.tsv` have `end-of-text`, with 7 cases in `tests/vim/known.txt`, and one of `comment`: they were recorded
+with Neovim 0.12.5, whose `J` kept the second `//` there, and 0.13 leaves it out. A test fails if one of them starts to pass.
 
 | Name | Keys | Neovim | Here | Why |
 | --- | --- | --- | --- | --- |
@@ -247,6 +247,9 @@ What nobody has recorded, and is not as Vim either:
   closes, or a tag of more than 1 KiB with a `<` in a value, is read as if it had no quotes. Vim takes the quote of
   another tag. The capitals of a name count in letters that are not of ASCII.
 - `U` is one `u`: nobody keeps how the last line was before all of its changes.
+- There is no `'formatoptions'`: `J` always leaves out the second mark of a comment, as with its `j`, which Neovim has from the
+  start and Vim does not. The mark is the one of `'commentstring'`, if nothing goes after the comment, and with `//` also
+  `///`, `/*` and `*`. There is no `'comments'`, so the others that a language has, as `//!` or `---`, lose only that part.
 - `:g/x/.,+1j` still goes to the second line if the first one was empty. The edit is the same as the one of `dd`.
 - A text that ends with an end of line has an empty line after it, as in Monaco: `G`, `$` and `j` go there, `yG` takes it
   too, and `J` in the line before it takes the last end of line away. Vim does not count it. The commands of `:` do as Vim:

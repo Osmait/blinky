@@ -7,3 +7,4 @@ end-of-text: :%s/\(..\|$\)/<lt>\1>/g<CR>
 end-of-text: 4<<iab<C-w>ab<C-w><Esc>"bg~~:sort x<CR>
 end-of-text: :%y a<CR>ax<Esc>gJ
 end-of-text: oa b<Esc>mb:sort u<CR>'b4guipTe
+comment: VjgcgcipgJgcap

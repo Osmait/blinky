@@ -7,6 +7,7 @@
 
 #include "blinky.h"
 #include "vim/blocks.h"
+#include "vim/comments.h"
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex_parts.h"
@@ -444,6 +445,19 @@ static uint32_t shift_spaces(const bk_vim_window *window, shift_ending ending, u
     return (has_space ? 0U : 1U) + (window->vim->options.joins_spaces && is_sentence ? 1U : 0U);
 }
 
+/// What a line has before this goes away when it is joined with the one before.
+static uint32_t shift_join_start(const bk_vim_window *window, uint32_t row, bool adds_spaces) {
+    const uint32_t comment = bk_vim_comment_joined(window, row);
+    if (!adds_spaces) return comment;
+    if (comment == 0) return bk_vim_first_letter(window, row);
+    bk_vim_near line = bk_vim_near_open(window, row);
+    uint32_t start = comment;
+    BK_ASSERT(start <= line.size);
+    while (start < line.size && bk_vim_near_is_blank(&line, start)) start += 1;
+    BK_ASSERT(start >= comment);
+    return start;
+}
+
 bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_spaces) {
     const uint32_t last = bk_vim_ex_keeps_end(window) ? bk_vim_ex_row_last(window, row)
                                                       : bk_vim_row_last(window);
@@ -458,7 +472,7 @@ bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_
     shift_ending ending = adds_spaces ? shift_ending_of(window, row, 0) : (shift_ending){0};
     for (uint32_t index = 1; index <= joined; index += 1) {
         const uint32_t start = bk_vim_line_start(window, row + index);
-        const uint32_t skipped = adds_spaces ? bk_vim_first_letter(window, row + index) : 0;
+        const uint32_t skipped = shift_join_start(window, row + index, adds_spaces);
         const bk_vim_place first = {.row = row + index, .column = skipped};
         const uint32_t spaces = adds_spaces && size > 0
                                     ? shift_spaces(window, ending, bk_vim_letter_at(window, first))

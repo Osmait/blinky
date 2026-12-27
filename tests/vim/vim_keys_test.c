@@ -1814,6 +1814,33 @@ static void enter_in_place_of_a_letter_is_a_change(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// As with `j` in `'formatoptions'`, which Neovim has from the start.
+static void two_lines_of_a_comment_are_one(void) {
+#define SLASHES ":set commentstring=//\\ %s<CR>"
+#define HASH ":set commentstring=#\\ %s<CR>"
+    static const typed_case cases[] = {
+        {"// aa\n// bb", SLASHES "J", "// aa bb", 5},
+        {"// aa\n// bb", SLASHES "vjJ", "// aa bb", 5},
+        {"// aa\n  // bb", SLASHES "gJ", "// aa bb", 5},
+        {"// aa\n// bb", SLASHES ":1,2j<CR>", "// aa bb", 0},
+        {"// aa\n//\n// bb", SLASHES "3J", "// aa bb", 5},
+        {"x = 1; // aa\n/// bb", SLASHES "J", "x = 1; // aa bb", 12},
+        {"/*\n * aa\n * bb\n */", SLASHES "4J", "/* aa bb */", 8},
+        {"x = 1;\n// bb", SLASHES "J", "x = 1; // bb", 6},
+        {"/* aa */\n// bb", SLASHES "J", "/* aa */ // bb", 8},
+        {"/* aa */\n* bb", SLASHES "J", "/* aa */ * bb", 8},
+        {"x\n* bb", SLASHES "J", "x * bb", 1},
+        {"/* aa\n *b", SLASHES "J", "/* aa *b", 5},
+        {"// aa\n// bb", HASH "J", "// aa // bb", 5},
+        {"# aa\n# bb", HASH "J", "# aa bb", 4},
+        {"# aa\n#bb", HASH "J", "# aa #bb", 4},
+        {"<!-- a -->\n<!-- b -->", ":set commentstring=<lt>!--\\ %s\\ --><CR>J",
+            "<!-- a --> <!-- b -->", 10},
+        {"// aa\n// bb", ":set commentstring=<CR>J", "// aa // bb", 5},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// Neovim takes a quote that nobody closes, as the last one, up to the end of the text.
 static void an_attribute_may_have_the_letters_of_a_tag(void) {
     static const typed_case cases[] = {
@@ -2150,6 +2177,7 @@ int main(void) {
         TEST_CASE(a_global_follows_its_lines),
         TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
         TEST_CASE(a_global_may_have_another_inside), TEST_CASE(a_global_follows_its_lines),
-        TEST_CASE(enter_in_place_of_a_letter_is_a_change)};
+        TEST_CASE(enter_in_place_of_a_letter_is_a_change),
+        TEST_CASE(two_lines_of_a_comment_are_one)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
