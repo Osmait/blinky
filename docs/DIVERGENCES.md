@@ -222,6 +222,7 @@ another way since 0.13 have the answer of 0.13.0. A test fails if one of them st
 | `replace-break` | `wvjr<CR>` | A `^M` in the place of each letter | A line break in the place of each letter | A document has no `\r` inside |
 | `repeat-columns` | `vl~j0.` with a tab in the area | 0.13 counts the letters of the area | `.` counts its columns, as `1v` does | It is what Vim 9.2 does, and Neovim itself for `1v` |
 | `repeat-count` | `vld3.`, or `Vjjd.` with two lines left | 0.13 takes three times the area and a part of it more, and nothing at all if that does not fit | The count is of nothing, and what there is goes | It is what Vim 9.2 and Neovim 0.12.5 do |
+| `repeat-register` | `vld` and then `"b.` | 0.13 does not use the register if the change was over an area: `"b` stays as it was. After `x` it does | The register is for the change, always | It is what Vim 9.2 does |
 | `last-break` | `:$s/\n/<&>/` | `&` has a line break, though the last line has none in a file that ends there | `&` has the text that was there | A replacement does not write what the text did not have |
 | `place-before` | ``` `` ``` before any jump | It goes to the first line | Nothing happens | There is no place before, and the cases of `vim.tsv` say so |
 
