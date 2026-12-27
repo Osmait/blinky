@@ -14,6 +14,8 @@ The three of them have the same one:
 - Nothing is kept but where the reading is. After an edit, the app reads the lines that changed: no address and no tint
   goes from one line to another, and what is known of a word ends with it.
 
+A `blk_scan` also has a number of its text, in the last of its words, so one that goes on in another text is refused.
+
 The app keeps what was found, usually as decorations, which follow the text by themselves. An app may also read only the
 lines that are on the screen.
 

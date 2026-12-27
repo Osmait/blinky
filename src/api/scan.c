@@ -22,6 +22,7 @@
 
 #define LOOKALIKES_ALL (BLK_LOOKALIKE_FOREIGN | BLK_LOOKALIKE_INVISIBLE | BLK_LOOKALIKE_AMBIGUOUS)
 #define NAME_BYTES_MAX 64U
+#define WORDS (sizeof(((blk_scan *)NULL)->inside) / sizeof(uint32_t))
 
 _Static_assert(BLK_TINT_RGB == (uint32_t)BK_TINT_RGB, "the same number");
 _Static_assert(BLK_TINT_HSL == (uint32_t)BK_TINT_HSL, "the same number");
@@ -37,7 +38,8 @@ typedef union scan_place {
     bk_lookalikes lookalikes;
 } scan_place;
 
-_Static_assert(sizeof(scan_place) <= sizeof(((blk_scan *)NULL)->inside), "it has room for it");
+_Static_assert(
+    sizeof(scan_place) <= (WORDS - 1U) * sizeof(uint32_t), "the last one is of the text");
 _Static_assert(alignof(scan_place) == alignof(uint32_t), "it starts where the numbers do");
 _Static_assert(offsetof(bk_addresses, at) == 0, "the first one");
 _Static_assert(offsetof(bk_tints, at) == 0, "the first one");
@@ -76,9 +78,22 @@ static bk_lookalike_options scan_options(const blk_lookalike_options *options) {
         .has_ambiguous = (options->kinds & BLK_LOOKALIKE_AMBIGUOUS) != 0};
 }
 
+// A number of the text as it is now, which a scan keeps in its last word. Two versions of a
+// document with as many bytes and lines never have the same one. The bytes and the lines are for a
+// document that was made where there was another one.
+static uint32_t scan_text(const bk_reader *reader) {
+    const bk_tree_sums end = bk_reader_end(reader);
+    const uint64_t odd = UINT64_C(0x9E3779B97F4A7C15);
+    BK_ASSERT(end.of[BK_SUM_BREAKS] <= end.of[BK_SUM_BYTES]);
+    BK_ASSERT(WORDS > 1U);
+    uint64_t hash = end.of[BK_SUM_BYTES] * odd;
+    hash = (hash ^ (hash >> 32U) ^ end.of[BK_SUM_BREAKS]) * odd;
+    return (uint32_t)(hash >> 32U) + reader->number;
+}
+
 static void scan_keep(blk_scan *scan, const scan_place *place) {
     BK_ASSERT(scan->what <= BLK_SCAN_LOOKALIKES);
-    BK_ASSERT(sizeof(*place) <= sizeof(scan->inside));
+    BK_ASSERT(sizeof(*place) < sizeof(scan->inside));
     bk_memory_copy(scan->inside, place, sizeof(*place));
 }
 
@@ -96,6 +111,7 @@ blk_result blk_scan_open(const blk_text *text, uint32_t what, uint32_t line, blk
     if (what == BLK_SCAN_TINTS) place.tints = bk_tints_open(reader, start);
     if (what == BLK_SCAN_LOOKALIKES) place.lookalikes = bk_lookalikes_open(reader, start);
     blk_scan own = {.what = what};
+    own.inside[WORDS - 1U] = scan_text(reader);
     scan_keep(&own, &place);
     bk_app_scan_write(scan, &own);
     return BLK_OK;
@@ -176,6 +192,7 @@ blk_result blk_scan_next(const blk_text *text, blk_scan *scan, const blk_lookali
     const blk_result known = bk_app_scan_read(&own, scan);
     if (known != BLK_OK) return known;
     if (own.what > BLK_SCAN_LOOKALIKES) return BLK_UNSUPPORTED;
+    if (own.inside[WORDS - 1U] != scan_text(reader)) return BLK_INVALID;
     blk_lookalike_options asked = {.kinds = 0};
     const bool is_asked = own.what == BLK_SCAN_LOOKALIKES;
     if (is_asked) {

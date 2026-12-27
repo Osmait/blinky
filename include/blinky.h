@@ -4053,8 +4053,9 @@ blk_result blk_scan_open(const blk_text *text, uint32_t what, uint32_t line, blk
 
 // Finds the next one before a place, which is where a line starts or the end of the text.
 // BLK_NOTHING_TO_DO if there are no more. It reads up to `*bytes` bytes, which goes down with what
-// it read: BLK_BUSY if they were not enough, and the next call goes on. BLK_INVALID if the scan is
-// not of this text.
+// it read: BLK_BUSY if they were not enough, and the next call goes on. BLK_INVALID, and nothing is
+// read, if the scan is not of this text or if the text changed since then: the app opens another
+// one. A snapshot is the same text as its document when it was taken.
 blk_result blk_scan_next(const blk_text *text, blk_scan *scan, const blk_lookalike_options *options,
     uint64_t to, uint64_t *bytes, blk_scan_found *found);
 

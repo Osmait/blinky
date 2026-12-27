@@ -15,6 +15,9 @@ typedef struct bk_reader {
     const bk_tree_nodes *nodes;
     bk_block_places places;
     uint32_t root;
+    // Which text it is, for who goes on reading later: another one after each edit, and in another
+    // document. A snapshot has the one of its document when it was taken.
+    uint32_t number;
 } bk_reader;
 
 /// Some letters in a row.

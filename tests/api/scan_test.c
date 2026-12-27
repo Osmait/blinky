@@ -141,6 +141,63 @@ static void letters_that_look_like_others(void) {
     page_close(&self);
 }
 
+// Starts one that is not over in the address of the first line, and goes on with it in `other`.
+static blk_result scan_in_another(const page *self, const blk_text *other, uint32_t what) {
+    static const blk_lookalike_options options = {
+        .size = sizeof(options), .kinds = BLK_LOOKALIKE_AMBIGUOUS};
+    blk_scan scan = scan_open(self, what, 0);
+    const blk_scan before = scan;
+    blk_scan_found found;
+    uint64_t bytes = 9;
+    TEST_CHECK(blk_scan_next(self->text, &scan, &options, self->bytes, &bytes, &found) == BLK_BUSY);
+    TEST_CHECK(memcmp(&scan, &before, sizeof(scan)) != 0);
+    bytes = 100;
+    const blk_result result = blk_scan_next(other, &scan, &options, self->bytes, &bytes, &found);
+    TEST_CHECK((bytes == 100) == (result == BLK_INVALID));
+    if (result != BLK_OK) return result;
+    blk_place place;
+    TEST_CHECK(blk_text_place(other, found.range.start, &place) == BLK_OK);
+    TEST_CHECK(blk_text_place(other, found.range.end, &place) == BLK_OK);
+    return result;
+}
+
+// The place where a scan is may also be one of another text, with as many bytes (#606).
+static void a_scan_is_of_one_text(void) {
+    for (uint32_t what = BLK_SCAN_ADDRESSES; what <= BLK_SCAN_LOOKALIKES; what += 1) {
+        page self;
+        page other;
+        page_open(&self, " https://x");
+        page_open(&other, "\xC3\xA9"
+                          "12345678");
+        const blk_result found = what == BLK_SCAN_ADDRESSES ? BLK_OK : BLK_NOTHING_TO_DO;
+        TEST_CHECK(scan_in_another(&self, self.text, what) == found);
+        TEST_CHECK(scan_in_another(&self, other.text, what) == BLK_INVALID);
+        page_close(&other);
+        // The same text in another document, and then the same document with as many bytes.
+        page_open(&other, " https://x");
+        TEST_CHECK(scan_in_another(&self, other.text, what) == BLK_INVALID);
+        blk_snapshot *snapshot = NULL;
+        TEST_CHECK(blk_snapshot_take(self.document, &snapshot) == BLK_OK);
+        TEST_CHECK(scan_in_another(&self, blk_snapshot_text(snapshot), what) == found);
+        blk_scan scan = scan_open(&self, what, 0);
+        const blk_edit edit = {.end = 2, .text = (const uint8_t *)"\xC3\xA9", .text_bytes = 2};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        TEST_CHECK(blk_document_edit(self.document, &command, NULL) == BLK_OK);
+        const blk_text *now = blk_document_text(self.document);
+        const blk_lookalike_options options = {.size = sizeof(options)};
+        blk_scan_found any;
+        uint64_t bytes = 100;
+        TEST_CHECK(blk_scan_next(now, &scan, &options, 10, &bytes, &any) == BLK_INVALID);
+        TEST_CHECK(bytes == 100);
+        // The snapshot is still the text that it was of.
+        TEST_CHECK(
+            blk_scan_next(blk_snapshot_text(snapshot), &scan, &options, 10, &bytes, &any) == found);
+        blk_snapshot_release(snapshot);
+        page_close(&other);
+        page_close(&self);
+    }
+}
+
 static void what_is_asked_is_checked(void) {
     page self;
     page_open(&self, "\xC3\xB1 #123\nb");
@@ -175,6 +232,7 @@ int main(void) {
         TEST_CASE(the_links_of_a_text),
         TEST_CASE(the_colours_of_a_text),
         TEST_CASE(letters_that_look_like_others),
+        TEST_CASE(a_scan_is_of_one_text),
         TEST_CASE(what_is_asked_is_checked),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

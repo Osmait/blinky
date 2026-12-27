@@ -263,10 +263,13 @@ bk_result bk_document_reserve(bk_document *document, uint64_t text_bytes) {
 bk_reader bk_document_reader(const bk_document *document) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(document->regions_count > 0);
+    // Two documents that are close in memory have numbers that are far.
+    const uint64_t address = (uint64_t)(uintptr_t)document * UINT64_C(0x9E3779B97F4A7C15);
     return (bk_reader){
         .nodes = &document->nodes,
         .places = bk_blocks_places(&document->blocks),
         .root = document->root,
+        .number = (uint32_t)(address >> 32U) + (uint32_t)document->version,
     };
 }
 

@@ -1047,6 +1047,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   The header says how long a million of them take, and that zero is no limit.
 - Destroying the proposals (`blk_completion_destroy`) after something else changed the text, while
   `blk_completion_ask` waits for the best one, does not end the app.
+- `blk_scan_next` is `BLK_INVALID` with a scan of another text, or of the same document before an edit, as the header said. It
+  went on from there, and could answer with a link that was in neither of them. An app opens another scan after an edit.
 - `blk_smaller_run` leaves one break where a formatter cuts a `\r\n` between two edits that touch, also when they are too large
   to be made smaller. There were two, or none in a document with `\r\n`.
 - An answer of a formatter that does not fit in the document can be given again after `blk_document_reserve`. The
