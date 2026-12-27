@@ -324,12 +324,12 @@ static void do_other_things(test_random *random) {
 
 // The lines are read once and then only near each cut. With `are_signs` false, each one is read
 // again after each pair, and both have to find the same pairs. So does who opens the text then.
-static void what_is_not_read_again_is_the_same(void) {
+static void not_read_again(uint32_t seed) {
     static char text[TEXT_MAX + 1U];
     static seen answers[3];
-    test_random random = {.state = 515};
+    test_random random = {.state = seed};
     uint32_t quick = 0;
-    for (uint32_t round = 0; round < 400U; round += 1) {
+    for (uint32_t round = 0; round < 100U; round += 1) {
         any_text(&random, text);
         const uint32_t count = 1U + (test_random_next(&random) % WORLD_CURSORS_MAX);
         bk_result results[2][3];
@@ -358,7 +358,23 @@ static void what_is_not_read_again_is_the_same(void) {
         see_the_same(&answers[0], &answers[2]);
         bracket_world_close(&self);
     }
-    TEST_CHECK(quick > 400U);
+    TEST_CHECK(quick > 100U);
+}
+
+static void what_is_not_read_again_is_the_same_0(void) {
+    not_read_again(515);
+}
+
+static void what_is_not_read_again_is_the_same_1(void) {
+    not_read_again(516);
+}
+
+static void what_is_not_read_again_is_the_same_2(void) {
+    not_read_again(517);
+}
+
+static void what_is_not_read_again_is_the_same_3(void) {
+    not_read_again(518);
 }
 
 // What is left is as in a new world with the same text.
@@ -472,7 +488,10 @@ int main(void) {
     const test_case cases[] = {TEST_CASE(jumping), TEST_CASE(selecting), TEST_CASE(removing),
         TEST_CASE(removing_with_two_cursors), TEST_CASE(removing_what_changes_the_colours),
         TEST_CASE(removing_has_its_own_undo), TEST_CASE(removing_with_many_cursors),
-        TEST_CASE(what_is_not_read_again_is_the_same),
+        TEST_CASE(what_is_not_read_again_is_the_same_0),
+        TEST_CASE(what_is_not_read_again_is_the_same_1),
+        TEST_CASE(what_is_not_read_again_is_the_same_2),
+        TEST_CASE(what_is_not_read_again_is_the_same_3),
         TEST_CASE(the_first_bracket_of_a_line_changes_its_indentation),
         TEST_CASE(another_line_is_read_between_two_cuts), TEST_CASE(showing),
         TEST_CASE(with_many_cursors)};

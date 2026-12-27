@@ -58,8 +58,9 @@ bk_done bk_value_do(bk_editor *editor, const bk_do *command) {
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     const uint32_t line_bytes = bk_moves_line_bytes(&moves, first.line);
-    if (first.line.at != last.line.at || line_bytes > editor->line_bytes_max) {
-        return (bk_done){.result = BK_NOTHING_TO_DO};
+    if (first.line.at != last.line.at) return (bk_done){.result = BK_NOTHING_TO_DO};
+    if (line_bytes > editor->line_bytes_max) {
+        return (bk_done){.result = BK_LIMIT_REACHED, .answer = {.limit = BK_LIMIT_LINE}};
     }
     const bk_byte start = {bk_line_start(&reader, first.line).of[BK_SUM_BYTES]};
     const uint64_t copied = bk_reader_copy(&reader, start, editor->lines, line_bytes);

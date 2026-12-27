@@ -19,6 +19,7 @@
 #include "text/edit.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "text/room.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -143,8 +144,31 @@ static bk_done match_take_known(
     return done;
 }
 
+// Asks for the room of `count` pairs before the first one goes, as an app that gives more runs the
+// command again, and the cursors would take out the pairs around the ones that went.
+static bk_done match_room(bk_editor *editor, uint32_t count) {
+    bk_document *document = editor->document;
+    const uint32_t records_max = document->history.count_max - bk_room_kept(document);
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= UINT32_MAX / 2U);
+    if (editor->executor.operations_max < 2U) {
+        return (bk_done){.result = BK_LIMIT_REACHED, .answer = {.limit = BK_LIMIT_EDITS}};
+    }
+    if (count == 1U) return (bk_done){.result = BK_OK};
+    const uint32_t changes = 2U * count;
+    const bk_room all = {.changes = changes,
+        .more = count - 1U,
+        // The undo of the last pairs may take the place of the one of the first pairs.
+        .records = changes < records_max ? changes : records_max,
+        .forgets = true};
+    bk_answer answer = {.missing_bytes = 0};
+    const bk_result result = bk_document_edits_room(document, &all, &answer);
+    return (bk_done){.result = result, .answer = answer};
+}
+
 // Takes out the pair of each cursor, one after the other, each one in its own group of undo. As in
-// Monaco, a cursor looks where it was before the first of them.
+// Monaco, a cursor looks where it was before the first of them. What is refused changed nothing: if
+// a pair is refused after others went, as somebody else who keeps the undo can do, it ends there.
 static bk_done match_remove(
     const bk_bracket_match *match, bk_bracket_pairs *pairs, bk_editor *editor, uint32_t count) {
     BK_ASSERT(count > 0);
@@ -159,14 +183,24 @@ static bk_done match_remove(
             bk_position_of(&reader, &place, BK_ENCODING_UTF16).column;
     }
     uint32_t lines = BK_COLOURS_COMMAND_LINES_USUAL;
+    uint32_t forgotten = 0;
     for (uint32_t index = 0; index < count; index += 1) {
         match_colour(pairs, &lines);
         const bk_spot spot = bk_editor_spot_of_units(editor, match->selections[index].place);
         bk_bracket_pair pair;
         if (!match_pair(pairs, match_byte(editor->document, spot), false, &pair)) continue;
-        done = match_take_known(pairs, editor, &pair, match_is_kept(editor, count - index));
-        if (done.result != BK_OK) break;
+        const bool is_first = done.result != BK_OK;
+        bk_done one = {.result = BK_OK};
+        if (is_first) one = match_room(editor, count - index);
+        forgotten += one.answer.forgotten_records;
+        if (one.result == BK_OK) {
+            one = match_take_known(pairs, editor, &pair, match_is_kept(editor, count - index));
+            forgotten += one.answer.forgotten_records;
+        }
+        if (one.result == BK_OK || is_first) done = one;
+        if (one.result != BK_OK) break;
     }
+    done.answer.forgotten_records = forgotten;
     bk_editor_follow(editor);
     return done;
 }
