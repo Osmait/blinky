@@ -5,7 +5,7 @@
 //   `placeOf` change it for a line and a column of UTF-16, both from zero.
 // - Nothing is freed by itself: `close` for editors and documents, and `release` for snapshots.
 // - What a call gives is a copy, and it is good for ever.
-import { BlinkyError, Memory } from "./memory.js";
+import { BlinkyError, Memory, lineOf } from "./memory.js";
 
 export { BlinkyError };
 
@@ -223,7 +223,7 @@ class BlinkyText {
         const text = this.#text();
         const last = Math.min(end, this.end().byte);
         const parts = [];
-        for (let at = start; at < last;) {
+        for (let at = start; !(at >= last);) { // What is no number is refused below.
             const bytes = memory.exports.web_text_read(text, at, last);
             if (bytes === 0) throw new BlinkyError(`${at} is inside of a letter`, "invalid");
             parts.push(memory.text(memory.bufferAt, bytes));
@@ -235,7 +235,7 @@ class BlinkyText {
     // Where a line starts and where it ends, without its line break.
     line(line) {
         const { memory } = this.#shared;
-        memory.must(memory.exports.web_text_line(this.#text(), line), `line ${line}`);
+        memory.must(memory.exports.web_text_line(this.#text(), lineOf(line)), `line ${line}`);
         return { start: memory.number(0), end: memory.number(1) };
     }
 
@@ -246,7 +246,8 @@ class BlinkyText {
 
     // The closest place there is.
     placeOf({ line, column }) {
-        return this.#shared.memory.exports.web_text_place(this.#text(), line, column);
+        return this.#shared.memory.exports.web_text_place(
+            this.#text(), lineOf(line), lineOf(column));
     }
 
     positionOf(place) {
@@ -717,7 +718,8 @@ class BlinkyEditor {
     // A click on the arrow of a line.
     foldPress(line, isRecursive = false) {
         const { memory } = this.#shared;
-        const result = memory.exports.web_editor_fold_press(this.#here, line, isRecursive ? 1 : 0);
+        const result = memory.exports.web_editor_fold_press(
+            this.#here, lineOf(line), isRecursive ? 1 : 0);
         return memory.result(result);
     }
 

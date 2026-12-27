@@ -20,6 +20,12 @@ export class BlinkyError extends Error {
     }
 }
 
+// The number of a line or a column. What is none, such as Infinity, would be zero for the module, and
+// here it is after any other one.
+export function lineOf(number) {
+    return number >= 0 && number < TWO_32 ? number : TWO_32 - 1;
+}
+
 // The bytes in UTF-8 of what a page gives as a text. Half of a pair of UTF-16 becomes U+FFFD.
 function bytesOf(text) {
     if (typeof text === "string") return encoder.encode(text);
@@ -193,6 +199,11 @@ export class Memory {
                 this.data.setInt32(at, value, true);
                 break;
             case "u64":
+                // A place that is no number would be zero, and this is after the end of any text.
+                if (!(value >= 0 && value < 2 ** 53)) {
+                    this.data.setBigUint64(at, 2n ** 64n - 1n, true);
+                    break;
+                }
                 this.data.setUint32(at, value % TWO_32, true);
                 this.data.setUint32(at + 4, Math.floor(value / TWO_32), true);
                 break;

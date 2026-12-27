@@ -629,6 +629,52 @@ test("marks and edits of the page", () => {
     });
 });
 
+// Only `text` takes Infinity for the end of the text. In any other function it is as a number after it.
+test("a place that is not there is never the first one", () => {
+    const text = "hello\nworld\n";
+    for (const wrong of [Infinity, -Infinity, NaN, -1, 1e6, 2 ** 32, 2 ** 53, 2 ** 64]) {
+        withEditor(text, {}, (editor, document) => {
+            const said = (use) => {
+                try {
+                    return use();
+                } catch (error) {
+                    return error.code;
+                }
+            };
+            const mark = document.mark({ look: "error", start: 7, end: 9 });
+            editor.select([{ cursor: 7 }]);
+            const uses = {
+                edit: () => document.edit([{ start: wrong, text: "X" }]),
+                editUpTo: () => document.edit([{ start: 0, end: wrong, text: "X" }]),
+                select: () => editor.select([{ anchor: 0, cursor: wrong }]),
+                selectFrom: () => editor.select([{ anchor: wrong, cursor: 3 }]),
+                command: () => editor.run("moveTo", { place: wrong }),
+                mark: () => document.mark({ look: "error", start: wrong, end: wrong }),
+                markChange: () => {
+                    const options = { look: "error", start: 0, end: wrong };
+                    return document.markChange(mark, options) || "invalid";
+                },
+                line: () => document.line(wrong),
+                lineText: () => document.lineText(wrong),
+                positionOf: () => document.positionOf(wrong),
+                text: () => (wrong > 0 ? "invalid" : document.text(wrong)),
+            };
+            for (const [name, use] of Object.entries(uses)) {
+                assert.equal(said(use), "invalid", `${name} with ${wrong}`);
+            }
+            assert.notEqual(editor.foldPress(wrong), "ok");
+            // The closest one is the last one, also in its line.
+            if (wrong > 0) {
+                assert.equal(document.placeOf({ line: wrong, column: 0 }), text.length);
+                assert.equal(document.placeOf({ line: 0, column: wrong }), 5);
+            }
+            assert.equal(document.text(), text);
+            assert.deepEqual(editor.selections, [{ anchor: 7, cursor: 7 }]);
+            assert.deepEqual(document.markPlace(mark), { start: 7, end: 9 });
+        });
+    }
+});
+
 test("many marks with a name of their own", () => {
     const count = 20000;
     const document = blinky.open("a\n".repeat(count), { marks: count });

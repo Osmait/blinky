@@ -53,6 +53,7 @@ export interface Place { byte: number; line: number; point: number; unit: number
 export interface BlinkyText {
     end(): Place;
     readonly linesCount: number;
+    /** `Infinity` is the end of the text here, and in the other functions a place that is not there. */
     text(start?: number, end?: number): string;
     line(line: number): Range;
     lineText(line: number): string;
