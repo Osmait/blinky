@@ -17,6 +17,9 @@
 
 typedef struct made_file {
     uint64_t bytes;
+    uint64_t
+        pasted_at; // What was pasted and saved: lines of one letter, before a line of the file.
+    uint64_t pasted_bytes;
 } made_file;
 
 static void line_make(uint64_t line, uint8_t *to) {
@@ -24,6 +27,11 @@ static void line_make(uint64_t line, uint8_t *to) {
     (void)snprintf(number, sizeof(number), "%020llu ", (unsigned long long)line);
     memset(to, '.', LINE_BYTES);
     memcpy(to, number, 21);
+    to[LINE_BYTES - 1U] = '\n';
+}
+
+static void line_paste(uint8_t *to) {
+    memset(to, 'p', LINE_BYTES);
     to[LINE_BYTES - 1U] = '\n';
 }
 
@@ -35,8 +43,14 @@ static blk_result made_read(
     uint64_t at = 0;
     while (at < count) {
         uint8_t line[LINE_BYTES];
-        const uint64_t inside = (byte + at) % LINE_BYTES;
-        line_make((byte + at) / LINE_BYTES, line);
+        const uint64_t place = byte + at;
+        const uint64_t inside = place % LINE_BYTES;
+        if (place - file->pasted_at < file->pasted_bytes) {
+            line_paste(line);
+        } else {
+            const uint64_t before = place < file->pasted_at ? 0 : file->pasted_bytes;
+            line_make((place - before) / LINE_BYTES, line);
+        }
         const uint64_t rest = LINE_BYTES - inside < count - at ? LINE_BYTES - inside : count - at;
         memcpy(&buffer[at], &line[inside], (size_t)rest);
         at += rest;
@@ -341,6 +355,90 @@ static void pages_that_have_a_short_line(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+// Pasting -----------------------------------------------------------------------------------------
+
+#define PASTED_AT 5000000U
+
+static blk_result paste(blk_large *large, uint64_t start, uint64_t end, uint32_t bytes) {
+    static uint8_t text[900000];
+    TEST_CHECK(bytes <= sizeof(text) && bytes % LINE_BYTES == 0);
+    for (uint32_t at = 0; at < bytes; at += LINE_BYTES) line_paste(&text[at]);
+    const blk_edit edit = {.start = start, .end = end, .text = text, .text_bytes = bytes};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    const blk_result result = blk_document_edit(blk_large_document(large), &command, NULL);
+    return result == BLK_OK ? blk_large_edited(large, 0) : result;
+}
+
+// As before a frame of an app, with a screen that starts at a byte that is in the window. Where
+// that is in the document then: what was before it may have left with the last paste.
+static uint64_t frame_slide(blk_large *large, uint64_t byte) {
+    blk_large_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_large_info_get(large, &info) == BLK_OK);
+    uint64_t start = byte - info.window_start;
+    uint64_t end = start + 2000U;
+    blk_result result = BLK_OK;
+    for (uint32_t turn = 0; result == BLK_OK; turn += 1) {
+        TEST_CHECK(turn < 1000);
+        result = blk_large_slide(large, &start, &end);
+    }
+    TEST_CHECK(result == BLK_NOTHING_TO_DO);
+    return start;
+}
+
+// Every byte, as it would be saved.
+static void copy_is_made(blk_large *large, made_file *file) {
+    static uint8_t copy[1048576];
+    static uint8_t made[sizeof(copy)];
+    uint64_t copied = 1;
+    for (uint64_t byte = 0; copied > 0; byte += copied) {
+        uint64_t count = 0;
+        TEST_CHECK(blk_large_copy(large, byte, copy, sizeof(copy), &copied) == BLK_OK);
+        TEST_CHECK(made_read(file, byte, made, copied, &count) == BLK_OK);
+        TEST_CHECK(count == copied && memcmp(copy, made, (size_t)copied) == 0);
+        TEST_CHECK(copied > 0 || byte == file->bytes);
+    }
+}
+
+// The window has twice its text at most, and what is pasted in one place makes it longer. All the
+// room for edits can be used, and saving gives it back.
+static void many_pastes_in_one_place(void) {
+    static const uint32_t sizes[] = {100000, 300000, 700000};
+    for (uint32_t kind = 0; kind < sizeof(sizes) / sizeof(sizes[0]); kind += 1) {
+        app_memory memory = {.alive = 0};
+        made_file file;
+        blk_large *large = made_open(&memory, &file, 1U << 30U);
+        file.bytes = 20000000;
+        TEST_CHECK(blk_large_file_set(large, file.bytes, BLK_LARGE_IS_REPLACED) == BLK_OK);
+        blk_large_info info = {.size = sizeof(info)};
+        uint64_t place = 0;
+        file.pasted_at = PASTED_AT;
+        for (uint32_t turn = 0; turn < 2; turn += 1) {
+            TEST_CHECK(blk_large_show(large, PASTED_AT, &place) == BLK_OK);
+            place = frame_slide(large, PASTED_AT);
+            uint64_t pasted = 0;
+            blk_result result = paste(large, place, place, sizes[kind]);
+            while (result == BLK_OK) {
+                pasted += sizes[kind];
+                place = frame_slide(large, PASTED_AT + pasted);
+                result = paste(large, place, place, sizes[kind]);
+            }
+            TEST_CHECK(result == BLK_LIMIT_REACHED);
+            TEST_CHECK(blk_large_info_get(large, &info) == BLK_OK);
+            // What the window has needs room too, when it leaves.
+            TEST_CHECK(info.edited_bytes_left < (2U << 20U) + sizes[kind]);
+            TEST_CHECK(pasted > 12U << 20U);
+            // The file that is saved is another one, but nothing reads the old one from here on.
+            file.pasted_bytes += pasted;
+            file.bytes += pasted;
+            TEST_CHECK(info.bytes == file.bytes);
+            TEST_CHECK(blk_large_saved(large, info.edits) == BLK_OK);
+            copy_is_made(large, &file);
+        }
+        TEST_CHECK(blk_large_destroy(large) == BLK_OK);
+        TEST_CHECK(memory.alive == 0);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(places_over_32_bits),
@@ -351,6 +449,7 @@ int main(void) {
         TEST_CASE(the_least_of_each_limit),
         TEST_CASE(it_waits_for_who_uses_its_document),
         TEST_CASE(pages_that_have_a_short_line),
+        TEST_CASE(many_pastes_in_one_place),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

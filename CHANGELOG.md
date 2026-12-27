@@ -23,6 +23,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   something was typed after the question. The next Ctrl+Q ended it without a word, minutes later.
 - **The example of large files** sees that another program wrote its file again in the same place, also if it is longer now. It
   took it as a log that grew: the old text stayed on the screen, and nothing could be saved any more.
+- **The example of large files** takes a paste as one: it is one step of undo, no letter of it is a command, and 2 MB take a
+  second and not a minute. If there is no room for all of it, the last line says how many bytes are missing, and there is no
+  hole in the middle.
 - **Large files**: the guide and the example put the cursor after what undo and redo bring back. They selected it, so what was
   typed next took its place. An app that copied those lines of the guide has to change them.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A

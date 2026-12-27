@@ -153,6 +153,7 @@ static void terminal_make(void) {
 static void program_wait(void) {
     TEST_CHECK(terminal_shows("\x1b[?25h"));
     self.has_mouse = strstr(self.shown, "\x1b[?1000h") != NULL;
+    self.has_paste = strstr(self.shown, "\x1b[?2004h") != NULL;
 }
 
 void terminal_start(const char *program, const char *const *arguments) {
@@ -195,7 +196,7 @@ void terminal_close(int *status) {
     TEST_CHECK(after.c_oflag == self.before.c_oflag);
     // The mouse and the pastes, if it had them, the lines that wrap, and the other screen.
     TEST_CHECK(!self.has_mouse || strstr(self.shown, "\x1b[?1000l") != NULL);
-    TEST_CHECK(!self.has_mouse || strstr(self.shown, "\x1b[?2004l") != NULL);
+    TEST_CHECK(!self.has_paste || strstr(self.shown, "\x1b[?2004l") != NULL);
     TEST_CHECK(strstr(self.shown, "\x1b[?7h") != NULL);
     TEST_CHECK(strstr(self.shown, "\x1b[?25h") != NULL);
     TEST_CHECK(strstr(self.shown, "\x1b[?1049l") != NULL);

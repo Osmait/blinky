@@ -38,7 +38,12 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   add_test(NAME example_large COMMAND ${CMAKE_COMMAND}
     -D "PROGRAM=$<TARGET_FILE:blinky_large_example>" -D "FOLDER=${PROJECT_BINARY_DIR}/example_large"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_large.cmake")
-  set_tests_properties(example_large PROPERTIES TIMEOUT 300 ENVIRONMENT "${sanitizer_environment}")
+  add_test(NAME example_large_paste COMMAND ${CMAKE_COMMAND} -D PART=paste
+    -D "PROGRAM=$<TARGET_FILE:blinky_large_example>"
+    -D "FOLDER=${PROJECT_BINARY_DIR}/example_large_paste"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_large.cmake")
+  set_tests_properties(example_large example_large_paste PROPERTIES TIMEOUT 300
+    ENVIRONMENT "${sanitizer_environment}")
   blinky_program(example_large_test tests/examples/large_test.c tests/examples/terminal.c
     tests/test.c)
   # It writes a file of more than 4 GB.

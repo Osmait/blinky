@@ -8,7 +8,8 @@
 // the ones of the file. Ctrl+G goes to a line, as `5000`, or to a part of the file, as `50%`.
 // Ctrl+F finds, F3 finds the next one, and Escape closes the question. Ctrl+B marks where the
 // cursor is, and Ctrl+K deletes from there to the cursor, even if it is most of the file. Ctrl+Z
-// and Ctrl+Y undo and redo, Ctrl+S saves and Ctrl+Q quits.
+// and Ctrl+Y undo and redo, Ctrl+S saves and Ctrl+Q quits. What is pasted is one step of undo, and
+// if there is no room for all of it the last line says how much is missing.
 //
 // What has to read all of the file, as finding or going to a line, says how far it is, and any key
 // stops it. The lines are counted while nobody writes a key, and what another program adds at the
@@ -39,6 +40,7 @@
 #define ROWS_MAX 500U
 #define COPY_BYTES 1048576U
 #define ENDS_BYTES 4096U   // Of the start and of the end of the file.
+#define KEYS_BYTES 4096U   // What is read at once.
 #define LETTERS_MAX 10000U // Of a row: the most that a view gives, unless its options say another.
 #define STEP_PAGES 16U     // Of 64 KiB: what is done between two looks at the keys.
 #define STEPS_DRAWN 100U   // And between two frames.
@@ -84,7 +86,12 @@ typedef struct app {
     uint32_t answer_bytes;
     char pattern[256];
     uint32_t pattern_bytes;
-    char message[160];
+    bool is_pasting;      // Between the two marks that a terminal puts around a paste.
+    bool has_pasted;      // Some of it is there, and the rest is the same step of undo.
+    bool is_after_return; // Its last part ended with `\r`. A `\n` after it is the same line break.
+    uint64_t paste_lost;  // Its bytes that are not there, from the first one that was refused.
+    char paste_refusal[100];
+    char message[200];
 } app;
 
 // Memory, results and the file --------------------------------------------------------------------
@@ -181,6 +188,17 @@ static void go_to_byte(app *self, uint64_t byte) {
 
 // Edits -------------------------------------------------------------------------------------------
 
+// False if it was refused, and then the message says why.
+static bool command_do(app *self, const blk_editor_command *command, uint32_t edited_flags) {
+    blk_result result = blk_editor_do(self->editor, command, NULL);
+    if (!went_well(self, result)) return result == BLK_NOTHING_TO_DO;
+    result = blk_large_edited(self->large, edited_flags);
+    if (went_well(self, result)) self->has_mark = false;
+    const uint64_t place = cursor_place(self);
+    check(blk_view_reveal(self->view, place, place, BLK_REVEAL_NEAREST, 0), "move the screen");
+    return result == BLK_OK || result == BLK_NOTHING_TO_DO;
+}
+
 static void command_run(
     app *self, uint32_t kind, uint32_t flags, const char *text, uint64_t bytes) {
     const blk_editor_command command = {.size = sizeof(command),
@@ -188,11 +206,7 @@ static void command_run(
         .flags = flags,
         .text = (const uint8_t *)text,
         .text_bytes = bytes};
-    if (!went_well(self, blk_editor_do(self->editor, &command, NULL))) return;
-    const blk_result result = blk_large_edited(self->large, 0);
-    if (went_well(self, result)) self->has_mark = false;
-    const uint64_t place = cursor_place(self);
-    check(blk_view_reveal(self->view, place, place, BLK_REVEAL_NEAREST, 0), "move the screen");
+    (void)command_do(self, &command, 0);
 }
 
 static void undo_run(app *self, uint32_t is_redo) {
@@ -755,6 +769,101 @@ static void key_control(app *self, uint8_t key) {
     }
 }
 
+static void answer_key(app *self, const uint8_t *keys, uint32_t bytes) {
+    if (keys[0] == '\r' || keys[0] == '\n') {
+        answer_take(self);
+    } else if (keys[0] == 0x7FU || keys[0] == CONTROL('H')) {
+        while (self->answer_bytes > 0) {
+            self->answer_bytes -= 1;
+            if (((uint8_t)self->answer[self->answer_bytes] & 0xC0U) != 0x80U) break;
+        }
+    } else if (keys[0] >= 0x20U && self->answer_bytes + bytes < sizeof(self->answer)) {
+        memcpy(&self->answer[self->answer_bytes], keys, bytes);
+        self->answer_bytes += bytes;
+    }
+}
+
+// Pasting -----------------------------------------------------------------------------------------
+
+static void paste_start(app *self) {
+    self->is_pasting = true;
+    self->has_pasted = false;
+    self->is_after_return = false;
+    self->paste_lost = 0;
+}
+
+// The first line of it goes to the question that is open.
+static void paste_answer(app *self, const uint8_t *text, uint32_t bytes) {
+    for (uint32_t at = 0; at < bytes && !self->has_pasted;) {
+        const uint32_t letter = letter_bytes(text[at]);
+        self->has_pasted = text[at] == '\n' || letter > bytes - at;
+        if (!self->has_pasted) answer_key(self, &text[at], letter);
+        at += letter;
+    }
+}
+
+// Some whole letters of it. After a part that is refused no other one is taken: a shorter one might
+// fit, and there would be a hole before it that nobody sees.
+static void paste_part(app *self, const uint8_t *keys, uint32_t count) {
+    static uint8_t text[KEYS_BYTES];
+    uint32_t bytes = 0;
+    for (uint32_t at = 0; at < count; at += 1) {
+        const bool is_same_break = keys[at] == '\n' && self->is_after_return;
+        self->is_after_return = keys[at] == '\r';
+        if (is_same_break) continue;
+        text[bytes] = keys[at] == '\r' ? '\n' : keys[at];
+        bytes += 1;
+    }
+    if (bytes == 0) return;
+    if (self->asking != 0) {
+        paste_answer(self, text, bytes);
+        return;
+    }
+    const blk_editor_command command = {
+        .size = sizeof(command), .kind = BLK_DO_PASTE, .text = text, .text_bytes = bytes};
+    if (self->paste_lost == 0) {
+        if (command_do(self, &command, self->has_pasted ? BLK_LARGE_CONTINUES : 0U)) {
+            self->has_pasted = true;
+            return;
+        }
+        (void)snprintf(self->paste_refusal, sizeof(self->paste_refusal), "%s", self->message);
+    }
+    self->paste_lost += bytes;
+}
+
+// How many bytes the letter at the start has. Zero if the rest of it may still come.
+static uint32_t paste_letter(const uint8_t *keys, uint32_t count) {
+    const uint32_t bytes = letter_bytes(keys[0]);
+    uint32_t at = 1;
+    while (at < bytes && at < count && (keys[at] & 0xC0U) == 0x80U) at += 1;
+    return at < bytes && at == count ? 0U : at;
+}
+
+// What there is of it, up to its end. Nothing in it is a key. Zero if there is more to come.
+static uint32_t paste_take(app *self, const uint8_t *keys, uint32_t count) {
+    static const uint8_t end[] = {0x1BU, '[', '2', '0', '1', '~'};
+    uint32_t at = 0;
+    bool is_end = false;
+    while (at < count) {
+        const uint32_t left = count - at;
+        is_end = memcmp(&keys[at], end, left < sizeof(end) ? left : sizeof(end)) == 0;
+        const uint32_t bytes = is_end ? 0U : paste_letter(&keys[at], left);
+        if (bytes == 0) break;
+        at += bytes;
+    }
+    paste_part(self, keys, at);
+    if (!is_end || count - at < sizeof(end)) return at;
+    self->is_pasting = false;
+    if (self->paste_lost > 0) {
+        (void)snprintf(self->message, sizeof(self->message),
+            "The last %llu bytes of the paste are not there. %s",
+            (unsigned long long)self->paste_lost, self->paste_refusal);
+    }
+    return at + (uint32_t)sizeof(end);
+}
+
+// Taking the keys ---------------------------------------------------------------------------------
+
 typedef struct sequence {
     const char *keys; // After the Escape.
     uint32_t kind;
@@ -779,6 +888,7 @@ static uint32_t key_sequence(app *self, const uint8_t *keys, uint32_t count) {
     if (size == 6U && memcmp(rest, "[1;5H", 5) == 0) go_to_byte(self, 0);
     if (size == 6U && memcmp(rest, "[1;5F", 5) == 0) go_to_byte(self, info_of(self).bytes);
     if (size == 3U && memcmp(rest, "OR", 2) == 0) find_next(self);
+    if (size == 6U && memcmp(rest, "[200~", 5) == 0) paste_start(self);
     for (uint32_t index = 0; index < sizeof(known) / sizeof(known[0]); index += 1) {
         const size_t bytes = strlen(known[index].keys);
         if (size != bytes + 1U || memcmp(rest, known[index].keys, bytes) != 0) continue;
@@ -787,27 +897,14 @@ static uint32_t key_sequence(app *self, const uint8_t *keys, uint32_t count) {
     return size;
 }
 
-static void answer_key(app *self, const uint8_t *keys, uint32_t bytes) {
-    if (keys[0] == '\r' || keys[0] == '\n') {
-        answer_take(self);
-    } else if (keys[0] == 0x7FU || keys[0] == CONTROL('H')) {
-        while (self->answer_bytes > 0) {
-            self->answer_bytes -= 1;
-            if (((uint8_t)self->answer[self->answer_bytes] & 0xC0U) != 0x80U) break;
-        }
-    } else if (keys[0] >= 0x20U && self->answer_bytes + bytes < sizeof(self->answer)) {
-        memcpy(&self->answer[self->answer_bytes], keys, bytes);
-        self->answer_bytes += bytes;
-    }
-}
-
 // Takes the next key, and answers how many bytes it has. Zero if there are more to come.
 static uint32_t key_take(app *self, const uint8_t *keys, uint32_t count) {
     self->message[0] = 0;
     self->work = WORK_NONE;
     // Only the same key just after a question is an answer to it.
-    if (keys[0] != CONTROL('Q')) self->is_leaving = false;
-    if (keys[0] != CONTROL('S')) self->is_over_it = false;
+    if (keys[0] != CONTROL('Q') || self->is_pasting) self->is_leaving = false;
+    if (keys[0] != CONTROL('S') || self->is_pasting) self->is_over_it = false;
+    if (self->is_pasting) return paste_take(self, keys, count);
     if (keys[0] == 0x1BU) return key_sequence(self, keys, count);
     const uint32_t bytes = letter_bytes(keys[0]);
     if (bytes > count) return 0;
@@ -830,7 +927,7 @@ static uint32_t key_take(app *self, const uint8_t *keys, uint32_t count) {
 }
 
 static void keys_take(app *self) {
-    static uint8_t keys[4096];
+    static uint8_t keys[KEYS_BYTES];
     static uint32_t count;
     const ssize_t now = read(STDIN_FILENO, &keys[count], sizeof(keys) - count);
     if (now < 0 && errno == EINTR) return;
@@ -928,8 +1025,8 @@ static void app_close(app *self) {
 
 int main(int count, char **arguments) {
     static app self = {.columns = 80, .rows = 24};
-    static const char enter[] = "\x1b[?1049h\x1b[?7l";
-    static const char leave[] = "\x1b[m\x1b[?7h\x1b[?25h\x1b[?1049l";
+    static const char enter[] = "\x1b[?1049h\x1b[?7l\x1b[?2004h";
+    static const char leave[] = "\x1b[m\x1b[?2004l\x1b[?7h\x1b[?25h\x1b[?1049l";
     const bool is_shown = count == 4 && strcmp(arguments[1], "--show") == 0;
     if (is_shown) {
         char *end = NULL;

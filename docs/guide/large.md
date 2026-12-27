@@ -104,7 +104,8 @@ calls `blk_large_edited` and edits again.
 
 Two answers say that the edit cannot be, and the document is again as it was: `BLK_LIMIT_REACHED`, if there is no room for
 more edited text until the file is saved, and `BLK_LARGE_NOT_UTF8`. A page with something that is not UTF-8 is seen with
-U+FFFD, and saving would write that in the place of the bytes that were there.
+U+FFFD, and saving would write that in the place of the bytes that were there. An app that gives a long paste in parts, with
+`BLK_LARGE_CONTINUES` after the first one, stops at the one that is refused and says it: a shorter one after it might fit.
 
 ```c
 static void app_type(app *self, const char *text) {

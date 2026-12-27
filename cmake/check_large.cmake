@@ -1,12 +1,13 @@
 # Drives the example of large files without a terminal: keys go in from a file, and the saved file
 # or the last screen has to be the one expected. The file has 3 MB, three times its window.
 #
-# Usage: cmake -D PROGRAM=blinky_large_example -D FOLDER=dir -P cmake/check_large.cmake
+# Usage: cmake -D PROGRAM=blinky_large_example -D FOLDER=dir [-D PART=paste] -P cmake/check_large.cmake
 cmake_minimum_required(VERSION 3.25)
 string(ASCII 27 escape)
 string(ASCII 2 mark)
 string(ASCII 6 find)
 string(ASCII 7 go)
+string(ASCII 9 tab)
 string(ASCII 11 delete)
 string(ASCII 13 enter)
 string(ASCII 17 quit)
@@ -14,6 +15,8 @@ string(ASCII 19 save)
 string(ASCII 25 redo)
 string(ASCII 26 undo)
 string(ASCII 127 back)
+set(paste "${escape}[200~")
+set(paste_end "${escape}[201~")
 set(file "${FOLDER}/large.txt")
 string(REPEAT "a line of the start\n" 75000 start) # 20 bytes each one.
 string(REPEAT "a line of the end..\n" 75000 end)
@@ -54,6 +57,51 @@ endfunction()
 
 file(MAKE_DIRECTORY "${FOLDER}")
 set(middle "here is the needle\n")
+if(PART STREQUAL "paste")
+  # A paste is one step of undo however long it is, and nothing in it is a key.
+  string(REPEAT "a pasted line,${tab}of ${quit}some ${escape}[1m words up to its end\r" 40000 typed)
+  string(REPEAT "a pasted line,${tab}of ${quit}some ${escape}[1m words up to its end\n" 40000 pasted)
+  drive(pasting "${start}"
+    "${paste}${typed}${paste_end}hello${save}${quit}" "${pasted}hello${start}")
+  drive(pasting_and_undo "${start}"
+    "a${paste}${typed}${paste_end}${undo}${save}${quit}" "a${start}")
+  drive(pasting_pairs "one\n" "${paste}a\r\nb\n\rc${paste_end}${save}${quit}" "a\nb\n\ncone\n")
+  drive(pasting_an_answer "${start}${middle}${end}"
+    "${find}${paste}needle\rand more${paste_end}${enter}pin${save}${quit}"
+    "${start}here is the pin\n${end}")
+  # A paste that has no room is cut in one place, and the last line says how much of it is missing.
+  # Its end would fit, and it is not taken. A letter in each of 230 pages takes most of the room.
+  string(REPEAT "some line of a file, of fifty bytes with its end.\n" 1400 part)
+  string(REPEAT "${part}" 230 before)
+  string(REPEAT "x${part}" 230 after)
+  string(REPEAT "a pasted line of some words, up to the end of it\r\n" 60000 pasted)
+  set(keys "")
+  foreach(index RANGE 229)
+    math(EXPR line "${index} * 1400 + 1")
+    string(APPEND keys "${go}${line}${enter}x")
+  endforeach()
+  # The keys are read 4,096 bytes at a time, and here the last two of the paste come alone.
+  string(APPEND keys "${go}1${enter}${paste}")
+  string(LENGTH "${keys}" bytes)
+  math(EXPR bytes "4096 * 700 + 2 - ${bytes}")
+  string(SUBSTRING "${pasted}" 0 ${bytes} pasted)
+  string(APPEND keys "${pasted}${paste_end}")
+  string(REPLACE "\r" "" pasted "${pasted}")
+  file(WRITE "${file}" "${before}")
+  file(WRITE "${file}.keys" "${keys}")
+  execute_process(COMMAND "${PROGRAM}" --show 150x5 "${file}" INPUT_FILE "${file}.keys"
+    OUTPUT_VARIABLE screen RESULT_VARIABLE result TIMEOUT 40)
+  if(NOT result EQUAL 0 OR NOT screen MATCHES
+      "The last ([0-9]+) bytes of the paste are not there. There is no room for more edits until")
+    message(FATAL_ERROR "cutting: the example answered ${result}\n${screen}")
+  endif()
+  string(LENGTH "${pasted}" bytes)
+  math(EXPR bytes "${bytes} - ${CMAKE_MATCH_1}")
+  string(SUBSTRING "${pasted}" 0 ${bytes} kept)
+  drive(cutting "${before}" "${keys}${save}${quit}" "${kept}${after}")
+  file(REMOVE "${file}" "${file}.keys")
+  return()
+endif()
 drive(typing "${start}${middle}${end}"
   "one ${escape}[1;5Ftwo${find}needle${enter}pin${save}${quit}"
   "one ${start}here is the pin\n${end}two")
