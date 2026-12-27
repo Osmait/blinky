@@ -3318,7 +3318,8 @@ typedef struct blk_suggestion {
 #define BLK_SUGGESTIONS_KEEP 1U
 
 // A new list, in the place of the one that there was. None clears it. BLK_INVALID, and nothing
-// changes, if a place or a text is wrong. BLK_LIMIT_REACHED if some of the last ones did not fit.
+// changes, if a place or a text is wrong, or if a text is one that these suggestions paint.
+// BLK_LIMIT_REACHED if some of the last ones did not fit.
 blk_result blk_suggestions_set(
     blk_suggestions *suggestions, const blk_suggestion *list, uint32_t count, uint32_t flags);
 
@@ -3355,7 +3356,8 @@ void blk_suggestions_select(blk_suggestions *suggestions, uint32_t is_next);
 //
 // The app says it again after each change of the text or of the list, and NULL when it closes.
 // After a change nothing is seen until then. BLK_LIMIT_REACHED if its text does not fit, and then
-// nothing is seen either.
+// nothing is seen either. BLK_INVALID, and nothing changes, if it is the text of a proposal that
+// these suggestions paint.
 blk_result blk_suggestions_behind(
     blk_suggestions *suggestions, const blk_edit *proposal, uint32_t mode, uint32_t is_preview);
 

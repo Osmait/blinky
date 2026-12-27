@@ -1090,7 +1090,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   `blk_completion_ask` waits for the best one, does not end the app.
 - `blk_picks_restore` with the texts that `blk_picks_get` gave of the same object is `BLK_INVALID`, and so is
   `blk_completion_answer_give` with a label of `blk_completion_get`. One pick was written over another. An app copies them
-  before.
+  before. `blk_suggestions_set` and `blk_suggestions_behind` refuse in the same way the texts that they paint.
 - `blk_scan_next` is `BLK_INVALID` with a scan of another text, or of the same document before an edit, as the header said. It
   went on from there, and could answer with a link that was in neither of them. An app opens another scan after an edit.
 - `blk_smaller_run` is always `BLK_INVALID` with an edit that writes the text of `blk_text_chunk` of the same document. With

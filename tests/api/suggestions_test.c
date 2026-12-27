@@ -801,10 +801,35 @@ static void blanks_that_change(void) {
     suggestions_close(&kept);
 }
 
+// What is painted is of the memory where the next ones are copied.
+static void with_what_is_painted(void) {
+    static suggestions_world self;
+    suggestions_open(&self, "foo");
+    const blk_suggestion first = {.start = 0, .end = 3, .text = piece("foobar baz"), .id = 1};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, &first, 1, 0) == BLK_OK);
+    const blk_suggestion lent[] = {{.start = 0, .end = 3, .text = piece("foobiz"), .id = 2},
+        {.start = 3, .end = 3, .text = state_of(&self, 0).parts[0].text, .id = 3}};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, lent, 2, 0) == BLK_INVALID);
+    TEST_CHECK(blk_suggestions_set(self.suggestions, lent, 2, BLK_SUGGESTIONS_KEEP) == BLK_INVALID);
+    paints(&self, 0, 3, "bar baz");
+    // The one of a list is in another memory.
+    blk_edit proposal = {
+        .start = 3, .end = 3, .text = lent[1].text.text, .text_bytes = lent[1].text.text_bytes};
+    TEST_CHECK(blk_suggestions_behind(self.suggestions, &proposal, 0, 1) == BLK_OK);
+    TEST_CHECK(blk_suggestions_set(self.suggestions, NULL, 0, 0) == BLK_OK);
+    paints(&self, 0, 3, "bar baz");
+    proposal.text = state_of(&self, 0).parts[0].text.text + 1;
+    proposal.text_bytes = 3;
+    TEST_CHECK(blk_suggestions_behind(self.suggestions, &proposal, 0, 1) == BLK_INVALID);
+    paints(&self, 0, 3, "bar baz");
+    suggestions_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does),
         TEST_CASE(several_cursors),
+        TEST_CASE(with_what_is_painted),
         TEST_CASE(a_line_without_its_text),
         TEST_CASE(what_is_refused),
         TEST_CASE(a_proposal_alone),

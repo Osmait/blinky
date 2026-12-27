@@ -250,6 +250,11 @@ blk_result blk_suggestions_set(
     for (uint32_t index = 0; index < count; index += 1) {
         const blk_result known = suggestion_check(document, &list[index]);
         if (known != BLK_OK) return known;
+        const blk_piece *text = &list[index].text;
+        if (bk_memory_has(
+                self->inside.text, self->inside.limits.text_bytes, text->text, text->text_bytes)) {
+            return BLK_INVALID;
+        }
     }
     if (count == 0) {
         bk_suggestions_clear(&self->inside);
@@ -279,6 +284,9 @@ blk_result blk_suggestions_behind(
         const blk_result known = bk_api_edits_check(document, proposal, 1, 0);
         if (known != BLK_OK) return known;
         if (!bk_api_text_is_inside(proposal->text, proposal->text_bytes)) return BLK_INVALID;
+        if (bk_memory_has(own->text, own->text_bytes_max, proposal->text, proposal->text_bytes)) {
+            return BLK_INVALID;
+        }
     }
     own->is_there = false;
     if (proposal == NULL) return BLK_OK;
