@@ -54,7 +54,7 @@ static bool ex_put_typed(bk_vim_window *window, const bk_vim_put_how *how) {
     const bk_vim_register_text empty = {.kind = BK_VIM_CHARS};
     BK_ASSERT(how->as_lines);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
-    if (last.size == 0) {
+    if (!vim->has_insert_last) {
         bk_vim_ex_go(window, bk_vim_place_of(window, window->cursor).row);
         bk_vim_fail(window, BK_VIM_TEXT("E29: No inserted text yet"), (bk_vim_text){0});
         return false;

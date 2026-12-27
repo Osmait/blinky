@@ -839,6 +839,7 @@ struct blk_vim {
     bk_vim_search search;
     bk_vim_kept option_value; // The last one that the app asked for.
     bk_vim_kept insert_last;
+    bool has_insert_last; // Nothing may be what was typed in it.
     bk_vim_kept command_last;
     bool clipboard_is_fresh;
     uint32_t tag_next;

@@ -138,6 +138,9 @@ static void an_empty_register_is_an_empty_line(void) {
 /// The last insert is typed again: a Backspace of it deletes. No line gets an indentation.
 static void the_last_insert_is_typed_again(void) {
     static const put_row rows[] = {
+        {"one\ntwo", "a<Esc>:put .<CR>", "one\n\ntwo", 4, NULL}, // An insert of nothing.
+        {"one\ntwo", "ax<Esc>a<Esc>:put! .<CR>", "\noxne\ntwo", 0, NULL},
+        {"one\ntwo", "ax<BS><Esc>:put .<CR>", "one\n\ntwo", 4, NULL},
         {THREE, "ixy<Esc>:put .<CR>", "xyone\nxy\ntwo\nthree", 6, NULL},
         {"  one\ntwo", "Aab<Esc>:put .<CR>", "  oneab\nab\ntwo", 8, NULL},
         {"  one\ntwo", "Aab<BS>c<Esc>:put .<CR>", "  oneac\nac\ntwo", 8, NULL},

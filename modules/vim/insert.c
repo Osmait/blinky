@@ -249,6 +249,7 @@ static bool insert_drop_left(bk_vim_window *window, uint32_t bytes) {
 
 static void insert_keep_last(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
+    vim->has_insert_last = true;
     BK_ASSERT(vim->insert_last.room >= window->insert.raw.room);
     const bool is_kept = bk_vim_kept_set(&vim->insert_last, bk_vim_kept_text(&window->insert.raw));
     BK_ASSERT(is_kept);
