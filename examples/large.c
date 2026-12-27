@@ -57,6 +57,7 @@ typedef struct app {
     int file;
     struct stat seen; // How the file was when it was opened, saved or followed.
     bool is_foreign;  // Another program changed it, and there are edits that are not saved.
+    bool is_over_it;  // Ctrl+S was just pressed with that: once more saves over it.
     blk_large *large;
     blk_large_find *find;
     blk_document *document;
@@ -66,7 +67,7 @@ typedef struct app {
     uint32_t rows;
     bool is_terminal;
     bool is_counting;
-    bool is_leaving; // Ctrl+Q was pressed with something that is not saved.
+    bool is_leaving; // Ctrl+Q was just pressed with something that is not saved.
     bool is_over;
     bool has_mark;
     uint64_t mark;        // A byte of the file.
@@ -403,6 +404,7 @@ static enum file_change file_follow(app *self) {
     if (is_longer) return FILE_LONGER;
     self->work = WORK_NONE;
     self->is_foreign = !was_saved;
+    self->is_over_it = false;
     const uint64_t end = info_of(self).bytes;
     go_to_byte(self, byte < end ? byte : end);
     say(self, "Another program changed the file");
@@ -419,8 +421,8 @@ static void refusal_say(app *self, const char *what) {
 // may write.
 static bool file_may_be_saved(app *self) {
     if (file_follow(self) == FILE_CHANGED && !self->is_foreign) return false;
-    if (self->is_foreign) {
-        self->is_foreign = false;
+    if (self->is_foreign && !self->is_over_it) {
+        self->is_over_it = true;
         say(self, "Another program changed the file: Ctrl+S again to save over it");
         return false;
     }
@@ -472,7 +474,7 @@ static void file_save(app *self) {
     if (!is_written || is_other) {
         (void)close(file);
         if (is_other && file_follow(self) != FILE_SAME) {
-            self->is_foreign = false;
+            self->is_over_it = true;
             say(self, "Another program changed the file meanwhile: Ctrl+S again to save");
         }
         return;
@@ -481,6 +483,7 @@ static void file_save(app *self) {
     self->file = file;
     check(blk_large_saved(self->large, info.edits), "go on with the new file");
     self->edits_saved = info_of(self).edits;
+    self->is_foreign = false;
     file_stamp(self);
     say(self, is_same ? "Saved" : "Saved, but its owner, its access list or its names are others");
 }
@@ -693,10 +696,7 @@ static void ask(app *self, char question) {
 }
 
 static void key_control(app *self, uint8_t key) {
-    const bool is_leaving = self->is_leaving;
-    self->is_leaving = false;
     if (key == CONTROL('Q')) {
-        self->is_leaving = is_leaving;
         key_quit(self);
     } else if (key == '\r' || key == '\n') {
         command_run(self, BLK_DO_TYPE, 0, "\n", 1);
@@ -771,6 +771,9 @@ static void answer_key(app *self, const uint8_t *keys, uint32_t bytes) {
 static uint32_t key_take(app *self, const uint8_t *keys, uint32_t count) {
     self->message[0] = 0;
     self->work = WORK_NONE;
+    // Only the same key just after a question is an answer to it.
+    if (keys[0] != CONTROL('Q')) self->is_leaving = false;
+    if (keys[0] != CONTROL('S')) self->is_over_it = false;
     if (keys[0] == 0x1BU) return key_sequence(self, keys, count);
     const uint32_t bytes = letter_bytes(keys[0]);
     if (bytes > count) return 0;

@@ -65,6 +65,9 @@ drive(going_on "${start}${middle}${end}"
   "a${save}${find}needle${enter}pin${save}${undo}${save}${quit}" "a${start}${middle}${end}")
 # With something that is not saved it asks once more.
 drive(leaving "${start}" "a${quit}${quit}" "${start}")
+# And any key after that says that somebody goes on, so the next one asks again.
+drive(leaving_later "${start}" "a${quit}bc${quit}${save}${quit}" "abc${start}")
+drive(leaving_after_moving "${start}" "a${quit}${escape}[B${quit}${save}${quit}" "a${start}")
 
 show(line "${start}${middle}${end}" "${go}75001${enter}"
   "       74999 a line of the start\n       75000 a line of the start\n       75001 here is the needle

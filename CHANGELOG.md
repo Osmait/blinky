@@ -19,6 +19,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **The example of large files** never saves over what another program wrote without asking, follows a file that takes the
   name of the one that it opened, and leaves no copy behind when a signal ends it. A search that takes long stops with any
   key. Lines of up to 10,000 bytes are drawn whole.
+- **The example of large files** asks again before it ends without saving, or saves over what another program wrote, if
+  something was typed after the question. The next Ctrl+Q ended it without a word, minutes later.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A
   language server that asks for more than 50 settings at once gets an answer for each one.
 - A row with letters from right to left that a command measured before its colours were known is painted once, and not twice.

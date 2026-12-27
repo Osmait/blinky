@@ -111,6 +111,25 @@ static void saving_over_another_file_asks(void) {
     example_quit();
 }
 
+// Whoever goes on writing has not said that it may be saved over.
+static void saving_later_over_another_file_asks_again(void) {
+    file_write(path, "one\n");
+    example_open();
+    terminal_keys("A");
+    TEST_CHECK(terminal_shows("Aone"));
+    name_give_to_another("somebody else\n");
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Another program changed the file: Ctrl+S again to save over it"));
+    terminal_keys("B");
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Another program changed the file: Ctrl+S again to save over it"));
+    TEST_CHECK(file_has(path, "somebody else"));
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "ABone"));
+    example_quit();
+}
+
 static void saving_takes_no_other_file_away(void) {
     static char beside[PATH_BYTES + 16];
     (void)snprintf(beside, sizeof(beside), "%s.saving", path);
@@ -207,6 +226,7 @@ int main(int count, char **arguments) {
     static const test_case cases[] = {
         TEST_CASE(another_file_with_the_name_is_followed),
         TEST_CASE(saving_over_another_file_asks),
+        TEST_CASE(saving_later_over_another_file_asks_again),
         TEST_CASE(saving_takes_no_other_file_away),
         TEST_CASE(a_file_that_nobody_may_write_stays),
         TEST_CASE(a_key_stops_a_search),
