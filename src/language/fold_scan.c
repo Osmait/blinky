@@ -75,7 +75,7 @@ static bool scan_region(bk_fold_scan *scan, uint32_t line, uint32_t depth) {
     return true;
 }
 
-static void scan_text(bk_fold_scan *scan, uint32_t line, uint32_t depth) {
+static void scan_level(bk_fold_scan *scan, uint32_t line, uint32_t depth) {
     const int32_t level = (int32_t)depth;
     BK_ASSERT(level >= 0);
     BK_ASSERT(scan->open_count > 0);
@@ -115,7 +115,7 @@ static void scan_line(bk_fold_scan *scan, uint32_t line, bk_head head) {
     case BK_HEAD_TEXT:
         break;
     }
-    scan_text(scan, line, head.depth);
+    scan_level(scan, line, head.depth);
 }
 
 // The whole text ---------------------------------------------------------------------------------

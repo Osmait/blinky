@@ -15,7 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define FILE_BYTES_MAX (1U << 16U)
+#define FILE_BYTES_MAX (1U << 18U)
 #define TEXT "ab cd ab\nef ab"
 
 static const char *file_name;

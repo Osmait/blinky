@@ -21,4 +21,9 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_simulator(simulator_test)
   # Each part has some seeds, and they run at the same time.
   blinky_test_split(simulator_test 4)
+  # Each action after each other one. `cmake/night.cmake` does it with other seeds.
+  foreach(part RANGE 3)
+    add_test(NAME simulator_pairs_${part}
+      COMMAND simulator --pairs 1 --part ${part} --parts 4 1)
+  endforeach()
 endif()

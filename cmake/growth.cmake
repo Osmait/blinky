@@ -24,6 +24,18 @@ endforeach()
 add_test(NAME sample_growth COMMAND growth_test --wrong)
 set_tests_properties(sample_growth PROPERTIES TIMEOUT 120)
 
+# Every command in every text with every way to put many cursors. In a change it has small texts, and
+# in a night, larger ones.
+add_executable(growth_sweep tests/growth/sweep.c tests/growth/sweep_commands.c
+  tests/growth/growth_work.c tests/growth/growth_world.c tests/text/app.c tests/test.c)
+target_include_directories(growth_sweep PRIVATE include src modules tests grammars)
+target_compile_definitions(growth_sweep PRIVATE _POSIX_C_SOURCE=200809L)
+target_link_libraries(growth_sweep PRIVATE blinky_counted $<TARGET_FILE:blinky_grammars>
+  blinky_warnings)
+target_link_options(growth_sweep PRIVATE
+  "LINKER:--wrap=memcpy,--wrap=memmove,--wrap=memset,--wrap=memcmp")
+add_dependencies(growth_sweep blinky_grammars)
+
 # The same of the client of language servers.
 add_library(blinky_lsp_counted STATIC EXCLUDE_FROM_ALL ${lsp_sources})
 target_include_directories(blinky_lsp_counted PRIVATE include src modules)

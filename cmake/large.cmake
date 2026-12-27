@@ -41,6 +41,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   set_tests_properties(example_large PROPERTIES TIMEOUT 300 ENVIRONMENT "${sanitizer_environment}")
   blinky_program(example_large_test tests/examples/large_test.c tests/examples/terminal.c
     tests/test.c)
+  # It writes a file of more than 4 GB.
+  target_compile_definitions(example_large_test PRIVATE _FILE_OFFSET_BITS=64)
   # In parts that run at the same time, each one with its own folder.
   foreach(part RANGE 3)
     add_test(NAME example_large_screen_${part} COMMAND example_large_test

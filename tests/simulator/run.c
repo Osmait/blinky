@@ -56,6 +56,36 @@ sim_run sim_run_of_seed(uint64_t seed) {
     return run;
 }
 
+static uint32_t run_action_named(const char *name) {
+    uint32_t found = 0;
+    while (strcmp(sim_actions[found].name, name) != 0) {
+        found += 1;
+        TEST_CHECK(found < sim_actions_count);
+    }
+    return found;
+}
+
+uint32_t sim_run_pairs(void) {
+    return sim_actions_count * sim_actions_count;
+}
+
+sim_run sim_run_of_pair(uint32_t pair, uint64_t seed) {
+    TEST_CHECK(pair < sim_run_pairs());
+    test_random random = {.state = (seed * sim_run_pairs()) + pair};
+    const uint32_t first = pair / sim_actions_count;
+    const uint32_t second = pair % sim_actions_count;
+    const uint32_t edit = run_action_named("edit");
+    // The second one comes twice: what it finds open the first time, it may close, and then not
+    // see.
+    const uint32_t actions[] = {edit, first, second, second, first, run_action_named("wait")};
+    sim_run run = {.setup = run_number(&random)};
+    for (uint32_t step = 0; step < sizeof(actions) / sizeof(actions[0]); step += 1) {
+        run.steps[step] = (sim_step){.action = actions[step], .choices = run_number(&random)};
+        run.steps_count += 1;
+    }
+    return run;
+}
+
 static uint64_t run_bytes_take(const uint8_t *bytes, size_t bytes_count, size_t at, size_t count) {
     uint64_t number = 0;
     for (size_t index = 0; index < count && at + index < bytes_count; index += 1) {

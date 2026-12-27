@@ -14,7 +14,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define KEYS_MAX 128U
 #define MARKS_EVERY 2U
 #define COPIED_MAX 16384U // What the box of find takes, if nobody asks for more.
 
@@ -24,32 +23,14 @@ static blk_piece piece_of(const char *text) {
 
 // Vim ---------------------------------------------------------------------------------------------
 
-/// Types keys, with the size in place of each `#`.
-static void vim_keys(growth_world *world, const char *form) {
-    char keys[KEYS_MAX] = "";
-    char size[16];
-    TEST_CHECK(snprintf(size, sizeof(size), "%u", world->size) > 0);
-    for (const char *from = form; *from != 0; from += 1) {
-        const char letter[2] = {*from, 0};
-        test_text_add(keys, sizeof(keys), *from == '#' ? size : letter);
-    }
-    TEST_CHECK(
-        blk_vim_keys(world->vim, world->window, piece_of(keys), BLK_VIM_KEYS_MAP, 0) == BLK_OK);
-    blk_vim_event event = {.size = sizeof(event)};
-    while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
-        // Nothing asks for room here, and what a command says is not looked at.
-        TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) == 0);
-    }
-}
-
 static void run_vim(growth_world *world, const growth_row *row) {
-    vim_keys(world, row->letters);
+    growth_keys(world, row->letters);
 }
 
 /// A macro in `q` that writes a letter in this line and goes down.
 static void prepare_macro(growth_world *world, const growth_row *row) {
     (void)row;
-    vim_keys(world, "ggqqA;<Esc>jq");
+    growth_keys(world, "ggqqA;<Esc>jq");
 }
 
 // Find --------------------------------------------------------------------------------------------

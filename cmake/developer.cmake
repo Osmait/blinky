@@ -288,6 +288,10 @@ else()
   blinky_test(api_editor_edit_test tests/api/editor_edit_test.c tests/api/editor_edit_model.c
     tests/text/app.c)
   blinky_test(api_limits_test tests/api/limits_test.c tests/api/limits_model.c tests/text/app.c)
+  blinky_test(api_room_each_test tests/api/room_each_test.c tests/growth/sweep_commands.c
+    tests/text/app.c)
+  target_link_libraries(api_room_each_test PRIVATE blinky_grammars)
+  blinky_test_split(api_room_each_test 7)
   blinky_test(api_settings_test tests/api/settings_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_view_test tests/api/view_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_view_order_test tests/api/view_order_test.c tests/api/view_world.c

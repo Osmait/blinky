@@ -20,6 +20,7 @@
 #define COLUMNS 120U
 #define ROWS 50U
 #define LATER_LINES 1000U
+#define KEYS_MAX 128U
 
 // The text ----------------------------------------------------------------------------------------
 
@@ -251,5 +252,22 @@ static bool rest_step(growth_world *self) {
 void growth_rest(growth_world *self) {
     for (uint32_t turn = 0; !rest_step(self); turn += 1) {
         TEST_CHECK(turn < 100000U);
+    }
+}
+
+void growth_keys(growth_world *self, const char *form) {
+    char keys[KEYS_MAX] = "";
+    char size[16];
+    TEST_CHECK(snprintf(size, sizeof(size), "%u", self->size) > 0);
+    for (const char *from = form; *from != 0; from += 1) {
+        const char letter[2] = {*from, 0};
+        test_text_add(keys, sizeof(keys), *from == '#' ? size : letter);
+    }
+    const blk_piece piece = {.text = (const uint8_t *)keys, .text_bytes = strlen(keys)};
+    TEST_CHECK(blk_vim_keys(self->vim, self->window, piece, BLK_VIM_KEYS_MAP, 0) == BLK_OK);
+    blk_vim_event event = {.size = sizeof(event)};
+    while (blk_vim_event_next(self->vim, &event) == BLK_OK) {
+        // Nothing asks for room here, and what a command says is not looked at.
+        TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) == 0);
     }
 }

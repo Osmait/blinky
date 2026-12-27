@@ -1,6 +1,9 @@
 // `simulator SEED` runs one seed, or `--count` of them from that one on, or as many as fit in
 // `--seconds`. In place of a seed goes also what a failure prints, or `--bytes` and a file of the
 // fuzzer. With `--say` it prints each action, and does not go to another process.
+//
+// `simulator --pairs TURNS SEED` runs each action after each other one, so many times. With
+// `--part` and `--parts` it is one of the parts of it.
 #include "simulator/run.h"
 #include "simulator/shrink.h"
 
@@ -22,14 +25,35 @@ typedef struct main_options {
     uint64_t count;
     uint64_t seconds;
     uint64_t failures; // It ends after so many.
+    uint64_t pairs;    // How many turns.
+    uint64_t part;
+    uint64_t parts;
     uint32_t shrink_seconds;
     bool is_said;
 } main_options;
 
 static int32_t main_usage(void) {
     (void)fprintf(stderr, "simulator [--say] [--count N] [--seconds N] [--failures N] [--shrink N] "
+                          "[--pairs TURNS [--part N --parts N]] "
                           "SEED | \"xSETUP ACTION:NUMBER...\" | --bytes FILE\n");
     return EXIT_FAILURE;
+}
+
+static bool main_number(main_options *options, const char *name, uint64_t number) {
+    const struct {
+        const char *name;
+        uint64_t *place;
+    } names[] = {{"--count", &options->count}, {"--seconds", &options->seconds},
+        {"--failures", &options->failures}, {"--pairs", &options->pairs},
+        {"--part", &options->part}, {"--parts", &options->parts}};
+    for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
+        if (strcmp(name, names[index].name) != 0) continue;
+        *names[index].place = number;
+        return true;
+    }
+    if (strcmp(name, "--shrink") != 0) return false;
+    options->shrink_seconds = (uint32_t)number;
+    return true;
 }
 
 static bool main_read(int argc, char **argv, main_options *options) {
@@ -46,21 +70,13 @@ static bool main_read(int argc, char **argv, main_options *options) {
         }
         if (value == NULL) return false;
         index += 1;
-        const uint64_t number = strtoull(value, NULL, 10);
         if (strcmp(name, "--bytes") == 0) {
             options->file = value;
-        } else if (strcmp(name, "--count") == 0) {
-            options->count = number;
-        } else if (strcmp(name, "--seconds") == 0) {
-            options->seconds = number;
-        } else if (strcmp(name, "--failures") == 0) {
-            options->failures = number;
-        } else if (strcmp(name, "--shrink") == 0) {
-            options->shrink_seconds = (uint32_t)number;
-        } else {
+        } else if (!main_number(options, name, strtoull(value, NULL, 10))) {
             return false;
         }
     }
+    if (options->part >= options->parts) return false;
     return options->what != NULL || options->file != NULL;
 }
 
@@ -92,11 +108,34 @@ static int32_t main_seeds(const main_options *options) {
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
+static int32_t main_pairs(const main_options *options) {
+    const uint64_t first = strtoull(options->what, NULL, 10);
+    const uint64_t count = options->pairs * sim_run_pairs();
+    uint64_t failures = 0;
+    uint64_t done = 0;
+    for (uint64_t at = options->part; at < count; at += options->parts) {
+        if (failures >= options->failures) break;
+        static sim_run run;
+        char name[64];
+        const uint32_t pair = (uint32_t)(at % sim_run_pairs());
+        const uint64_t seed = first + (at / sim_run_pairs());
+        run = sim_run_of_pair(pair, seed);
+        (void)snprintf(name, sizeof(name), "pair %" PRIu32 " of seed %" PRIu64, pair, seed);
+        if (!main_one(options, &run, name)) failures += 1;
+        done += 1;
+    }
+    (void)printf("%" PRIu64 " pairs, %" PRIu64 " failed\n", done, failures);
+    return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
 int main(int argc, char **argv) {
     static sim_run run;
-    main_options options = {.count = 1, .failures = 1, .shrink_seconds = SHRINK_SECONDS};
+    main_options options = {
+        .count = 1, .failures = 1, .parts = 1, .shrink_seconds = SHRINK_SECONDS};
     if (!main_read(argc, argv, &options)) return main_usage();
-    if (options.file == NULL && options.what[0] != 'x') return main_seeds(&options);
+    if (options.file == NULL && options.what[0] != 'x') {
+        return options.pairs > 0 ? main_pairs(&options) : main_seeds(&options);
+    }
     if (options.file != NULL) {
         uint8_t bytes[FILE_BYTES];
         FILE *file = fopen(options.file, "rb");

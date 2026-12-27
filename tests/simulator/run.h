@@ -17,6 +17,11 @@ typedef struct sim_run {
 } sim_run;
 
 sim_run sim_run_of_seed(uint64_t seed);
+/// One action after another one, `pair` of all that there are: what one leaves open, the other
+/// finds. The seed says how. A few turns of all the pairs see what a random run hardly gets to, as
+/// two actions that come seldom are hardly ever together.
+sim_run sim_run_of_pair(uint32_t pair, uint64_t seed);
+uint32_t sim_run_pairs(void);
 sim_run sim_run_of_bytes(const uint8_t *bytes, size_t bytes_count);
 /// As `sim_run_write` writes it: `x7 edit:1f undo:0`. False if it makes no sense.
 bool sim_run_read(sim_run *run, const char *text);

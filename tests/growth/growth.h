@@ -113,3 +113,6 @@ void growth_frame(growth_world *self);
 
 /// What an app does when nobody types, until there is nothing left.
 void growth_rest(growth_world *self);
+
+/// Types keys of Vim, with the size in place of each `#`.
+void growth_keys(growth_world *self, const char *form);
