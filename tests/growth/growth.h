@@ -98,6 +98,9 @@ struct growth_row {
     // On purpose it changes neither the text nor the selections, the scroll or the rows: it reads,
     // or it is refused. Without it, a row that does so fails, as its cost says nothing.
     bool is_still;
+    // The answer depends on the order of the cursors, so the command has to go as the app gave them
+    // and another order is other work. Only the one of the text is tried.
+    bool is_in_turns;
     const char *letters; // That are typed, or the keys of Vim. `#` is the size.
     // The test tries every order, and cuts a text of one line in five for some, whatever a row
     // says.

@@ -116,7 +116,9 @@ before the cut that nobody after it touches, with the bracket and without it, up
 the same text left and the lexer in the same state. If each letter there is as it was, code or not, nothing else changed.
 If it is not so within some 32 bytes, the line is coloured again, as after any edit. So is one of a language with a bracket
 of several letters, as `end`, or whose rules go back (`goBack`), and the lines of a pair that opens in one long line and
-closes in another one: there is one line kept.
+closes in another one: there is one line kept. For the same reason it stays slow when an app gives the cursors by turns, one in
+each of several very long lines and then the next one of each: the order says which pairs go, so nobody can put them in another
+one. With 8,000 cursors in five lines it takes some seconds.
 
 The columns and the units of a line are counted from its start, and each cursor that goes down asks for the ones of two
 lines. So a command keeps how far it counted in the last two lines of 256 bytes or more (`bk_counted_lines`, 124 bytes in the

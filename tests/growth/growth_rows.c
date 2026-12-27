@@ -998,7 +998,8 @@ const growth_row growth_rows[] = {
         .flags = BLK_HOW_DOWN, .is_ruby = true),
     DO("many blank lines up in Ruby", BLANKS, LINES, AS_MUCH, AS_MUCH, MOVE_LINES, .is_ruby = true),
     DO("a quote for many between blanks", SPACES, WORDS, AS_MUCH, AS_MUCH, TYPE, TYPED = "\""),
-    DO("take out many pairs of one line", PAIRS, WORDS, AS_MUCH, AS_MUCH, BRACKET_REMOVE),
+    DO("take out many pairs of one line", PAIRS, WORDS, AS_MUCH, AS_MUCH, BRACKET_REMOVE,
+        .is_in_turns = true),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES, .prepare = prepare_word),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value", .is_still = true),
