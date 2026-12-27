@@ -26,6 +26,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **The example of large files** takes a paste as one: it is one step of undo, no letter of it is a command, and 2 MB take a
   second and not a minute. If there is no room for all of it, the last line says how many bytes are missing, and there is no
   hole in the middle.
+- **The example of large files** asks before it saves a file that has another name, or whose owner or access list cannot be the
+  same. It said it when it was done. And permissions that were changed while the file was open are not put back.
 - **Large files**: the guide and the example put the cursor after what undo and redo bring back. They selected it, so what was
   typed next took its place. An app that copied those lines of the guide has to change them.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A

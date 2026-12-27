@@ -21,6 +21,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#ifdef __linux__
+#include <sys/xattr.h>
+#endif
+
 #define PATH_BYTES 4096
 #define HUGE_BYTES 4294967296 // Nearly all of it is a hole, which takes no room in the disk.
 
@@ -207,6 +211,99 @@ static void saving_takes_no_other_file_away(void) {
     example_quit();
 }
 
+// The new file takes the name, so the other names go on with the old one.
+static void a_file_with_two_names_asks(void) {
+    static char name[PATH_BYTES + 16];
+    (void)snprintf(name, sizeof(name), "%s.name", path);
+    file_write(path, "one\n");
+    example_open();
+    // Also if it got the other name while it was open.
+    TEST_CHECK(link(path, name) == 0);
+    terminal_keys("A\x13");
+    TEST_CHECK(
+        terminal_shows("its other names would keep the old text. Ctrl+S again to save it so"));
+    TEST_CHECK(files_with(".saving-") == 0);
+    TEST_CHECK(file_has(path, "one") && !file_has(path, "Aone"));
+    // Who goes on writing has not said yes.
+    terminal_keys("B");
+    terminal_keys("\x13");
+    TEST_CHECK(
+        terminal_shows("its other names would keep the old text. Ctrl+S again to save it so"));
+    TEST_CHECK(!file_has(path, "ABone"));
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "ABone"));
+    TEST_CHECK(file_has(name, "one") && !file_has(name, "ABone"));
+    // It has only one name now.
+    terminal_keys("C\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "ABCone"));
+    TEST_CHECK(remove(name) == 0);
+    example_quit();
+}
+
+// Its group is another one of the same person, as nobody else may give a file away. And its
+// permissions are the ones that it has when it is saved, not the ones that it had when it was
+// opened.
+static void what_a_file_has_beside_its_text_stays(void) {
+    gid_t groups[64];
+    const int count = getgroups(64, groups);
+    file_write(path, "one\n");
+    struct stat before;
+    TEST_CHECK(stat(path, &before) == 0);
+    gid_t group = before.st_gid;
+    for (int index = 0; index < count; index += 1) {
+        if (groups[index] != before.st_gid && chown(path, (uid_t)-1, groups[index]) == 0) {
+            group = groups[index];
+            break;
+        }
+    }
+    if (group == before.st_gid) (void)puts("skipped: there is no other group to give it to");
+    example_open();
+    TEST_CHECK(chmod(path, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP) == 0);
+    terminal_keys("A\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "Aone"));
+    struct stat after;
+    TEST_CHECK(stat(path, &after) == 0);
+    TEST_CHECK(after.st_ino != before.st_ino);
+    TEST_CHECK(after.st_uid == before.st_uid && after.st_gid == group);
+    TEST_CHECK((after.st_mode & 07777U) == (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP));
+    example_quit();
+    TEST_CHECK(remove(path) == 0);
+}
+
+#ifdef __linux__
+
+// Of the owner, the user 1234, the group, the mask and the others, as `setfacl` writes it.
+static const uint8_t access_list[] = {2, 0, 0, 0, 1, 0, 6, 0, 0xFF, 0xFF, 0xFF, 0xFF, 2, 0, 6, 0,
+    0xD2, 0x04, 0, 0, 4, 0, 4, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0x10, 0, 6, 0, 0xFF, 0xFF, 0xFF, 0xFF,
+    0x20, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF};
+
+static void saving_keeps_who_may_use_the_file(void) {
+    static const char list[] = "system.posix_acl_access";
+    uint8_t found[sizeof(access_list) + 1U];
+    file_write(path, "one\n");
+    if (setxattr(path, list, access_list, sizeof(access_list), 0) != 0 ||
+        setxattr(path, "user.note", "mine", 4, 0) != 0) {
+        TEST_CHECK(errno == ENOTSUP);
+        (void)puts("skipped: this disk has no access lists");
+        return;
+    }
+    example_open();
+    terminal_keys("A\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "Aone"));
+    TEST_CHECK(getxattr(path, list, found, sizeof(found)) == (ssize_t)sizeof(access_list));
+    TEST_CHECK(memcmp(found, access_list, sizeof(access_list)) == 0);
+    TEST_CHECK(getxattr(path, "user.note", found, sizeof(found)) == 4);
+    TEST_CHECK(memcmp(found, "mine", 4) == 0);
+    example_quit();
+    TEST_CHECK(remove(path) == 0);
+}
+
+#endif
+
 static void a_file_that_nobody_may_write_stays(void) {
     if (geteuid() == 0) {
         (void)puts("skipped: the administrator may write every file");
@@ -289,6 +386,11 @@ int main(int count, char **arguments) {
         TEST_CASE(saving_over_another_file_asks),
         TEST_CASE(saving_later_over_another_file_asks_again),
         TEST_CASE(saving_takes_no_other_file_away),
+        TEST_CASE(a_file_with_two_names_asks),
+        TEST_CASE(what_a_file_has_beside_its_text_stays),
+#ifdef __linux__
+        TEST_CASE(saving_keeps_who_may_use_the_file),
+#endif
         TEST_CASE(a_file_that_nobody_may_write_stays),
         TEST_CASE(a_key_stops_a_search),
         TEST_CASE(what_is_not_stopped_ends),

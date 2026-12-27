@@ -61,8 +61,9 @@ typedef struct app {
     struct stat seen;              // How the file was when it was opened, saved or followed.
     uint8_t ends[2U * ENDS_BYTES]; // Its first bytes then, and its last ones.
     bool is_stale;                 // A page has other bytes than the ones that it had.
-    bool is_foreign; // Another program changed it, and there are edits that are not saved.
-    bool is_over_it; // Ctrl+S was just pressed with that: once more saves over it.
+    bool is_foreign;    // Another program changed it, and there are edits that are not saved.
+    bool is_over_it;    // Ctrl+S was just pressed with that: once more saves over it.
+    bool is_loss_taken; // And with something beside its text that the new file cannot have.
     blk_large *large;
     blk_large_find *find;
     blk_document *document;
@@ -481,14 +482,25 @@ static bool file_may_be_saved(app *self) {
     return true;
 }
 
-// Gives the new file what the old one has beside its text. False if something cannot be the same.
-static bool file_dress(const app *self, int file) {
-    const struct stat *old = &self->seen;
-    const bool is_owned = fchown(file, old->st_uid, old->st_gid) == 0;
+// Gives the new file what the old one has now beside its text. What cannot be the same, or NULL.
+static const char *file_dress(const app *self, int file) {
+    struct stat old;
+    if (fstat(self->file, &old) != 0) return "nobody knows whose it is";
+    const bool is_owned = fchown(file, old.st_uid, old.st_gid) == 0;
     // Without its owner, what only the owner could do is for nobody.
-    const mode_t mode = old->st_mode & (is_owned ? 07777U : 0777U);
+    const mode_t mode = old.st_mode & (is_owned ? 07777U : 0777U);
     const bool is_moded = fchmod(file, mode) == 0;
-    return file_attributes_copy(self->file, file) && is_owned && is_moded && old->st_nlink == 1;
+    const bool has_all = file_attributes_copy(self->file, file);
+    if (!is_owned) return "its owner or its group would be another one";
+    if (!is_moded || !has_all) return "its permissions or its access list would be others";
+    return old.st_nlink > 1 ? "its other names would keep the old text" : NULL;
+}
+
+// The new file does not take the name.
+static void file_forget(const app *self, int file) {
+    (void)close(file);
+    (void)unlink(self->beside);
+    terminal_mode_unfinished(NULL);
 }
 
 // Always to another file, as the old one is still where the pages are read from. Its name is one
@@ -506,7 +518,14 @@ static void file_save(app *self) {
     (void)fcntl(file, F_SETFD, FD_CLOEXEC);
     const blk_large_info info = info_of(self);
     self->message[0] = 0;
-    const bool is_same = file_dress(self, file);
+    const char *loss = file_dress(self, file);
+    if (loss != NULL && !self->is_loss_taken) {
+        file_forget(self, file);
+        self->is_loss_taken = true;
+        (void)snprintf(self->message, sizeof(self->message),
+            "Not saved: %s. Ctrl+S again to save it so", loss);
+        return;
+    }
     bool is_written = file_room_take(file, info.bytes) && copy_write(self, file, &info);
     if (!is_written && self->message[0] == 0) {
         refusal_say(self, "Not saved, and the file is as it was");
@@ -517,23 +536,23 @@ static void file_save(app *self) {
         refusal_say(self, "Not saved, and the file is as it was");
         is_written = false;
     }
-    if (!is_written || is_other) (void)unlink(self->beside);
-    terminal_mode_unfinished(NULL);
     if (!is_written || is_other) {
-        (void)close(file);
+        file_forget(self, file);
         if (is_other && file_follow(self) != FILE_SAME) {
             self->is_over_it = true;
             say(self, "Another program changed the file meanwhile: Ctrl+S again to save");
         }
         return;
     }
+    terminal_mode_unfinished(NULL);
     (void)close(self->file);
     self->file = file;
     check(blk_large_saved(self->large, info.edits), "go on with the new file");
     self->edits_saved = info_of(self).edits;
     self->is_foreign = false;
+    self->is_loss_taken = false;
     file_stamp(self);
-    say(self, is_same ? "Saved" : "Saved, but its owner, its access list or its names are others");
+    say(self, "Saved");
 }
 
 // The screen --------------------------------------------------------------------------------------
@@ -903,7 +922,10 @@ static uint32_t key_take(app *self, const uint8_t *keys, uint32_t count) {
     self->work = WORK_NONE;
     // Only the same key just after a question is an answer to it.
     if (keys[0] != CONTROL('Q') || self->is_pasting) self->is_leaving = false;
-    if (keys[0] != CONTROL('S') || self->is_pasting) self->is_over_it = false;
+    if (keys[0] != CONTROL('S') || self->is_pasting) {
+        self->is_over_it = false;
+        self->is_loss_taken = false;
+    }
     if (self->is_pasting) return paste_take(self, keys, count);
     if (keys[0] == 0x1BU) return key_sequence(self, keys, count);
     const uint32_t bytes = letter_bytes(keys[0]);
