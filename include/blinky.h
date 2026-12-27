@@ -42,7 +42,9 @@ typedef int32_t blk_result;
 // of `blk_editor_answer` says so.
 #define BLK_LIMIT_REACHED (-1)
 // A place outside of the text or inside of a letter, text that is not UTF-8, a limit that is too
-// large, or a `size` that no version of its struct had. It is a mistake of the app.
+// large, or a `size` that no version of its struct had. It is a mistake of the app. Three functions
+// say BLK_LIMIT_REACHED of a limit that is too large, and so does the comment of each one:
+// `blk_document_create`, `blk_suggestions_create` and `blk_smaller_create`.
 #define BLK_INVALID (-2)
 // There would be room without the oldest snapshot.
 #define BLK_SNAPSHOT_HOLDS_MEMORY (-3)
@@ -115,7 +117,8 @@ typedef struct blk_document_options {
 } blk_document_options;
 
 // **Allocates**, once. `*document` lives until it is destroyed. The text may start with a byte
-// order mark, and end its lines with `\n`, `\r\n` or `\r`.
+// order mark, and end its lines with `\n`, `\r\n` or `\r`. BLK_LIMIT_REACHED if the text is longer
+// than `text_bytes_max`, and also if a limit is too large, or if that one is zero.
 blk_result blk_document_create(const blk_document_options *options, blk_document **document);
 
 // Releases its memory. BLK_BUSY, and nothing happens, while it has snapshots, or while something
@@ -3283,7 +3286,7 @@ typedef struct blk_suggestions_options {
 } blk_suggestions_options;
 
 // **Allocates**, once. A zero in a limit is the number that its comment says. BLK_LIMIT_REACHED if
-// too many objects follow the document.
+// one is too large, or if too many objects follow the document.
 blk_result blk_suggestions_create(
     const blk_suggestions_options *options, blk_suggestions **suggestions);
 void blk_suggestions_destroy(blk_suggestions *suggestions);
@@ -3757,6 +3760,7 @@ typedef struct blk_smaller_options {
 } blk_smaller_options;
 
 // **Allocates**, once. A zero in a limit is the number that its comment says: 24 MiB with all.
+// BLK_LIMIT_REACHED if one is too large.
 blk_result blk_smaller_create(const blk_smaller_options *options, blk_smaller **smaller);
 void blk_smaller_destroy(blk_smaller *smaller);
 

@@ -222,6 +222,38 @@ static void what_an_app_does_wrong(void) {
     TEST_CHECK(blk_large_destroy(large) == BLK_OK);
 }
 
+static blk_result made_with(app_memory *memory, uint32_t window, uint64_t edited, uint64_t undo) {
+    made_file file = {.bytes = 1000};
+    const blk_large_options options = {.size = sizeof(options),
+        .window_bytes = window,
+        .allocator = app_allocator(memory),
+        .read = made_read,
+        .read_context = &file,
+        .file_bytes = 1000,
+        .edited_bytes_max = edited,
+        .undo_bytes_max = undo};
+    blk_large *large = NULL;
+    const blk_result result = blk_large_create(&options, &large);
+    if (result == BLK_OK) TEST_CHECK(blk_large_destroy(large) == BLK_OK);
+    return result;
+}
+
+// The numbers of the header (#602): each one is enough, and one byte less is not.
+static void the_least_of_each_limit(void) {
+    app_memory memory = {.allocations = 0};
+    const uint64_t mib = 1U << 20U;
+    TEST_CHECK(made_with(&memory, 0, mib - 1U, 0) == BLK_INVALID);
+    TEST_CHECK(made_with(&memory, 0, mib, 0) == BLK_OK);
+    // It is as much as the window, whatever that is.
+    TEST_CHECK(made_with(&memory, 1U << 18U, (1U << 18U) - 1U, 0) == BLK_INVALID);
+    TEST_CHECK(made_with(&memory, 1U << 18U, 1U << 18U, 0) == BLK_OK);
+    TEST_CHECK(made_with(&memory, 1U << 21U, mib, 0) == BLK_INVALID);
+    TEST_CHECK(made_with(&memory, 1U << 21U, 2U * mib, 0) == BLK_OK);
+    TEST_CHECK(made_with(&memory, 0, 0, (1U << 16U) - 1U) == BLK_INVALID);
+    TEST_CHECK(made_with(&memory, 0, 0, 1U << 16U) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+}
+
 static void it_waits_for_who_uses_its_document(void) {
     app_memory memory = {.allocations = 0};
     made_file file;
@@ -245,6 +277,7 @@ int main(void) {
         TEST_CASE(deleting_over_32_bits),
         TEST_CASE(finding_over_32_bits),
         TEST_CASE(what_an_app_does_wrong),
+        TEST_CASE(the_least_of_each_limit),
         TEST_CASE(it_waits_for_who_uses_its_document),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

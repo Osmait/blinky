@@ -34,22 +34,25 @@ typedef struct blk_vim blk_vim;
 #define BLK_VIM_CLOSES_PAIRS 1U
 
 typedef struct blk_vim_options {
-    uint32_t size;              // sizeof(blk_vim_options)
-    uint32_t work_bytes_max;    // Of one command, with the lines it reads. Zero is 256 MiB.
-    uint32_t text_bytes_max;    // Of all the registers. Zero is 64 MiB.
-    uint32_t keys_max;          // That wait, with the ones of macros. Zero is 65,536.
-    uint32_t repeat_keys_max;   // Of a macro, and of the change that `.` repeats. Zero is 16,384.
-    uint32_t mappings_max;      // Zero is 512.
-    uint32_t mapping_keys_max;  // Of all the mappings. Zero is 16,384.
-    uint32_t insert_bytes_max;  // Of one insert, for `.` and `3i`. 16 at least. Zero is 64 KiB.
-    uint32_t block_rows_max;    // Where `I`, `A` and `c` of a block write. Zero is 1,000,000.
-    uint32_t windows_max;       // Zero is 16.
-    uint32_t events_max;        // That wait. Zero is 256.
-    uint32_t event_bytes_max;   // Of their texts, but the one of a clipboard. Zero is 64 KiB.
-    uint32_t actions_max;       // Of the app, with the names after `<Plug>`. Zero is 128.
-    uint32_t commands_max;      // Of the app, as `:Name`. Zero is 64.
-    uint32_t history_bytes_max; // Of the lines of `:`, and the same of `/`. Zero is 64 KiB.
-    uint32_t flags;             // BLK_VIM_CLOSES_PAIRS, or zero.
+    uint32_t size; // sizeof(blk_vim_options)
+    // Of one command, with the lines it reads. 64 KiB at least. Zero is 256 MiB.
+    uint32_t work_bytes_max;
+    uint32_t text_bytes_max;   // Of all the registers. Zero is 64 MiB.
+    uint32_t keys_max;         // That wait, with the ones of macros. Zero is 65,536.
+    uint32_t repeat_keys_max;  // Of a macro, and of the change that `.` repeats. Zero is 16,384.
+    uint32_t mappings_max;     // Zero is 512.
+    uint32_t mapping_keys_max; // Of all the mappings. Zero is 16,384.
+    uint32_t insert_bytes_max; // Of one insert, for `.` and `3i`. 16 at least. Zero is 64 KiB.
+    uint32_t block_rows_max;   // Where `I`, `A` and `c` of a block write. Zero is 1,000,000.
+    uint32_t windows_max;      // Zero is 16.
+    uint32_t events_max;       // That wait. Zero is 256.
+    // Of their texts, but the one of a clipboard. 1 KiB at least. Zero is 64 KiB.
+    uint32_t event_bytes_max;
+    uint32_t actions_max;  // Of the app, with the names after `<Plug>`. Zero is 128.
+    uint32_t commands_max; // Of the app, as `:Name`. Zero is 64.
+    // Of the lines of `:`, and the same of `/`. 2 KiB at least. Zero is 64 KiB.
+    uint32_t history_bytes_max;
+    uint32_t flags; // BLK_VIM_CLOSES_PAIRS, or zero.
     blk_allocator allocator;
 } blk_vim_options;
 

@@ -130,6 +130,28 @@ static void the_events_that_stay_keep_their_text(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+// The numbers of the header (#602): each one is enough, and one byte less is not.
+static void the_least_of_each_limit(void) {
+    app_memory memory = {.allocations = 0};
+    const blk_vim_options small = {.size = sizeof(small),
+        .work_bytes_max = 1U << 16U,
+        .text_bytes_max = 1024,
+        .allocator = app_allocator(&memory)};
+    blk_vim_options least[] = {small, small, small, small};
+    uint32_t *limits[] = {&least[0].work_bytes_max, &least[1].event_bytes_max,
+        &least[2].history_bytes_max, &least[3].insert_bytes_max};
+    static const uint32_t numbers[] = {1U << 16U, 1024, 2048, 16};
+    for (uint32_t index = 0; index < 4; index += 1) {
+        blk_vim *vim = NULL;
+        *limits[index] = numbers[index] - 1U;
+        TEST_CHECK(blk_vim_create(&least[index], &vim) == BLK_INVALID);
+        *limits[index] = numbers[index];
+        TEST_CHECK(blk_vim_create(&least[index], &vim) == BLK_OK);
+        blk_vim_destroy(vim);
+    }
+    TEST_CHECK(memory.alive == 0);
+}
+
 static void its_memory_is_two_blocks(void) {
     app_memory memory = {.allocations = 0};
     blk_vim *vim = NULL;
@@ -1398,6 +1420,7 @@ int main(void) {
         TEST_CASE(an_action_of_the_app_gets_its_range), TEST_CASE(its_registers_are_of_the_app_too),
         TEST_CASE(a_window_that_closes_is_free_again),
         TEST_CASE(the_cursor_of_another_window_goes_with_its_line),
+        TEST_CASE(the_events_that_stay_keep_their_text), TEST_CASE(the_least_of_each_limit),
         TEST_CASE(the_events_that_stay_keep_their_text), TEST_CASE(its_memory_is_two_blocks),
         TEST_CASE(the_proposals_hear_what_is_typed),
         TEST_CASE(a_line_after_an_operator_is_its_motion), TEST_CASE(the_last_line_has_an_end_too),

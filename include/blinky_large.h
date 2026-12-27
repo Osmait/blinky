@@ -66,11 +66,12 @@ typedef struct blk_large_options {
     // and 24 MiB for 1 TiB.
     uint64_t file_bytes_max;
     // How much text of what was edited may be away from the window. An edit takes all of its page,
-    // until the file is saved. Zero is 16 MiB, which are 256 pages of 64 KiB, and 64 pages at least
-    // in a file whose pages are longer.
+    // until the file is saved. As much as the window at least: 1 MiB if `window_bytes` is zero, and
+    // more in a file whose window is larger. Zero is 16 MiB, which are 256 pages of 64 KiB, and 64
+    // pages at least in a file whose pages are longer.
     uint64_t edited_bytes_max;
-    // The text that undo may put back, and the one that redo may. Zero is 8 MiB. Each edit takes 24
-    // bytes too, and there is room for one of them for each 64 bytes of this.
+    // The text that undo may put back, and the one that redo may. 64 KiB at least. Zero is 8 MiB.
+    // Each edit takes 24 bytes too, and there is room for one of them for each 64 bytes of this.
     uint64_t undo_bytes_max;
     uint32_t anchors_max; // Of the document, as in `blk_document_options`.
     uint32_t reserved;    // Zero.
