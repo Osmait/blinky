@@ -2551,6 +2551,24 @@ static void nothing_over_lines_leaves_the_cursor_at_the_start(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// What closes something at the start of a line is where the search of a sentence would stop, so
+/// `)` looks again from the next letter.
+static void a_sentence_goes_over_a_sign_that_closes(void) {
+    static const typed_case cases[] = {
+        {"7 end.\n\"a\ne", "j)", "7 end.\n\"a\ne", 10},
+        {"7 end.\n\"a\ne", "2)", "7 end.\n\"a\ne", 10},
+        {"7 end.\n\"a\ne", "jd)", "7 end.", 0},
+        {"one. )two. three", "5l)", "one. )two. three", 11},
+        {"one.\n\n\n)a. b", "3)", "one.\n\n\n)a. b", 11},
+        {"a.\n\"\n\"", "j)", "a.\n\"\n\"", 3},
+        {"one", "$)", "one", 2},
+        {"one", "$d)", "on", 1},
+        {"one", "$d2)", "one", 2},
+        {"one", "(", "one", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// Backspace at the start of a block goes to the line before, and the insert ends there as a plain
 /// one: a letter back, and not at the corner of the block.
 static void a_block_that_is_joined_ends_as_a_plain_insert(void) {
@@ -2574,6 +2592,7 @@ static const test_case cases[] = {TEST_CASE(a_block_that_is_joined_ends_as_a_pla
     TEST_CASE(only_a_typed_join_leaves_the_cursor_where_it_joins),
     TEST_CASE(a_paragraph_keeps_the_column_of_its_first_line),
     TEST_CASE(nothing_over_lines_leaves_the_cursor_at_the_start),
+    TEST_CASE(a_sentence_goes_over_a_sign_that_closes),
     TEST_CASE(a_block_is_found_after_many_blanks),
     TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
     TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),

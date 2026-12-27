@@ -235,10 +235,18 @@ bool bk_vim_find_sentence(
         const bk_vim_place before = walk.at;
         const motions_sentence found = motions_sentence_step(&walk, is_forward, left == 1);
         if (found == SENTENCE_NONE) return false;
-        // At an end of the text. One time is right, and a count that is larger is a mistake.
-        if (left > 1 && bk_vim_place_is(before, walk.at)) return false;
         while (found == SENTENCE_FOUND && bk_vim_walk_is_blank(&walk)) {
             if (bk_vim_walk_on_letter(&walk) == BK_VIM_STEP_NONE) break;
+        }
+        if (!bk_vim_place_is(before, walk.at)) continue;
+        // The sign that closes something, at the start of a line, ends the sentence where it is. As
+        // Vim, it looks again from the next letter.
+        const bk_vim_step step = is_forward ? bk_vim_walk_on_letter(&walk)
+                                            : bk_vim_walk_back_letter(&walk);
+        if (step != BK_VIM_STEP_NONE) {
+            left += 1;
+        } else if (left > 1) { // At an end of the text one time is right, and more are a mistake.
+            return false;
         }
     }
     *place = walk.at;
