@@ -264,6 +264,7 @@ static put_tail put_tail_of(const put_work *work, bk_vim_text last, bk_vim_text 
 static void put_letters(put_work *work) {
     bk_vim_window *window = work->window;
     const bk_vim_text line = bk_vim_line(window, work->at.row);
+    if (line.is_cut) return; // The room says that it is full, and nothing is put.
     put_indent indent = {.wanted = bk_vim_indent_in(window, work->at.row)};
     uint32_t at = 0;
     const bk_vim_text first = put_line(work, &at);

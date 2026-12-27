@@ -79,6 +79,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   endforeach()
   blinky_vim_test_parts(vim_room_test 4 tests/vim/vim_room_test.c tests/vim/vim_world.c
     tests/text/app.c)
+  blinky_vim_test_parts(vim_cut_test 4 tests/vim/vim_cut_test.c tests/vim/vim_world.c
+    tests/text/app.c)
 
   if(BLK_SANITIZERS MATCHES "address")
     blinky_program(sample_memory_vim_released tests/samples/memory_vim_released.c)
