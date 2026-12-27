@@ -21,6 +21,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   key. Lines of up to 10,000 bytes are drawn whole.
 - **The example of large files** asks again before it ends without saving, or saves over what another program wrote, if
   something was typed after the question. The next Ctrl+Q ended it without a word, minutes later.
+- **The example of large files** sees that another program wrote its file again in the same place, also if it is longer now. It
+  took it as a log that grew: the old text stayed on the screen, and nothing could be saved any more.
 - **Large files**: the guide and the example put the cursor after what undo and redo bring back. They selected it, so what was
   typed next took its place. An app that copied those lines of the guide has to change them.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A

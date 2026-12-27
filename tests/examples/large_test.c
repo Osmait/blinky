@@ -8,6 +8,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -93,6 +94,64 @@ static void another_file_with_the_name_is_followed(void) {
     TEST_CHECK(fputs("three\n", file) >= 0);
     TEST_CHECK(fclose(file) == 0);
     TEST_CHECK(terminal_shows("three"));
+    example_quit();
+}
+
+// Over the same file, in one go, as an editor that keeps the name and the file does.
+static void lines_write_over(const char *first, const char *middle, uint32_t count) {
+    static char text[4194304];
+    size_t bytes = (size_t)snprintf(text, sizeof(text), "%s", first);
+    for (uint32_t line = 0; line < count; line += 1) {
+        const char *what = line == count / 2U ? middle : "the file";
+        const int more = snprintf(
+            &text[bytes], sizeof(text) - bytes, "line %08u of %s\n", (unsigned)line, what);
+        TEST_CHECK(more > 0);
+        bytes += (size_t)more;
+        TEST_CHECK(bytes < sizeof(text));
+    }
+    const int file = open(path, O_WRONLY | O_CREAT, S_IRUSR | S_IWUSR);
+    TEST_CHECK(file >= 0);
+    TEST_CHECK(pwrite(file, text, bytes, 0) == (ssize_t)bytes);
+    TEST_CHECK(ftruncate(file, (off_t)bytes) == 0);
+    TEST_CHECK(close(file) == 0);
+}
+
+// It is longer, but it is no log that grew.
+static void a_file_that_is_written_again_is_followed(void) {
+    lines_write_over("", "the file", 10000);
+    example_open();
+    TEST_CHECK(terminal_shows("line 00000000"));
+    terminal_settle();
+    terminal_forget();
+    lines_write_over("NEW FIRST LINE\n", "the file", 10000);
+    TEST_CHECK(terminal_shows("NEW FIRST LINE"));
+    TEST_CHECK(terminal_shows("Another program changed the file"));
+    terminal_keys("X\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "XNEW FIRST LINE\nline 00000000"));
+    example_quit();
+}
+
+// Its start and its end say that it grew. That it is another one is only known in the middle.
+static void a_page_that_is_another_one_is_followed(void) {
+    lines_write_over("", "the file", 100000);
+    example_open();
+    TEST_CHECK(terminal_shows("100001 lines"));
+    terminal_settle();
+    terminal_forget();
+    lines_write_over("", "THE PAGE", 100001);
+    TEST_CHECK(terminal_shows("100002 lines"));
+    terminal_keys("X");
+    terminal_keys("\a50%\r");
+    TEST_CHECK(terminal_shows("Another program changed the file"));
+    terminal_keys("\a50001\r");
+    TEST_CHECK(terminal_shows("line 00050000 of THE PAGE"));
+    // What was typed is not of the other program, so it asks. And then it can be saved.
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Ctrl+S again to save over it"));
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has(path, "Xline 00000000"));
     example_quit();
 }
 
@@ -225,6 +284,8 @@ static void a_signal_while_it_saves_leaves_no_copy(void) {
 int main(int count, char **arguments) {
     static const test_case cases[] = {
         TEST_CASE(another_file_with_the_name_is_followed),
+        TEST_CASE(a_file_that_is_written_again_is_followed),
+        TEST_CASE(a_page_that_is_another_one_is_followed),
         TEST_CASE(saving_over_another_file_asks),
         TEST_CASE(saving_later_over_another_file_asks_again),
         TEST_CASE(saving_takes_no_other_file_away),

@@ -218,7 +218,8 @@ all is counted: 0
 
 Before it draws, the app looks at the size and the time of the file, and tells `blk_large_file_set`:
 
-- **It is longer**, as a log: the new bytes are at the end, and what is on the screen stays.
+- **It is longer**, as a log: the new bytes are at the end, and what is on the screen stays. A file that was written again in
+  the same place may be longer too. An app that keeps its first and its last bytes sees that they are others.
 - **It is another one**, or it is shorter: with `BLK_LARGE_IS_REPLACED` everything is forgotten but the pages that were
   edited. The document is empty until the app calls `blk_large_show`. The answer `BLK_LARGE_CHANGED` of any function means
   this too.

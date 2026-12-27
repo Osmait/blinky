@@ -38,6 +38,7 @@
 #define COLUMNS_MAX 1024U
 #define ROWS_MAX 500U
 #define COPY_BYTES 1048576U
+#define ENDS_BYTES 4096U   // Of the start and of the end of the file.
 #define LETTERS_MAX 10000U // Of a row: the most that a view gives, unless its options say another.
 #define STEP_PAGES 16U     // Of 64 KiB: what is done between two looks at the keys.
 #define STEPS_DRAWN 100U   // And between two frames.
@@ -55,9 +56,11 @@ typedef struct app {
     char *beside; // Where it is saved before it takes the name of the other one.
     size_t beside_bytes;
     int file;
-    struct stat seen; // How the file was when it was opened, saved or followed.
-    bool is_foreign;  // Another program changed it, and there are edits that are not saved.
-    bool is_over_it;  // Ctrl+S was just pressed with that: once more saves over it.
+    struct stat seen;              // How the file was when it was opened, saved or followed.
+    uint8_t ends[2U * ENDS_BYTES]; // Its first bytes then, and its last ones.
+    bool is_stale;                 // A page has other bytes than the ones that it had.
+    bool is_foreign; // Another program changed it, and there are edits that are not saved.
+    bool is_over_it; // Ctrl+S was just pressed with that: once more saves over it.
     blk_large *large;
     blk_large_find *find;
     blk_document *document;
@@ -119,6 +122,7 @@ static bool went_well(app *self, blk_result result) {
     } else if (result == BLK_LIMIT_REACHED) {
         say(self, "There is no room for more edits until the file is saved");
     } else if (result == BLK_LARGE_CHANGED) {
+        self->is_stale = true; // `file_follow` does what has to be done.
         say(self, "Another program changed the file");
     } else if (result == CANNOT_READ) {
         say(self, "The file cannot be read");
@@ -355,8 +359,30 @@ static struct timespec written_at(const struct stat *file) {
 #endif
 }
 
+// The start and the end of what the file was, as they are now.
+static bool ends_read(app *self, uint8_t *ends) {
+    const uint64_t bytes = (uint64_t)self->seen.st_size;
+    const uint64_t count = bytes < ENDS_BYTES ? bytes : ENDS_BYTES;
+    uint64_t first = 0;
+    uint64_t last = 0;
+    memset(ends, 0, sizeof(self->ends));
+    return file_read(self, 0, ends, count, &first) == BLK_OK && first == count &&
+           file_read(self, bytes - count, &ends[ENDS_BYTES], count, &last) == BLK_OK &&
+           last == count;
+}
+
 static void file_stamp(app *self) {
-    if (fstat(self->file, &self->seen) != 0) say(self, "The file cannot be read");
+    if (fstat(self->file, &self->seen) != 0 || !ends_read(self, self->ends)) {
+        say(self, "The file cannot be read");
+    }
+}
+
+// Whether a file that is longer now is the one that it was with more at its end, as a log. One that
+// was written again in the same place is longer too. If only its middle is another one, the page
+// that is read there says it.
+static bool file_has_grown(app *self) {
+    static uint8_t now[sizeof(self->ends)];
+    return ends_read(self, now) && memcmp(now, self->ends, sizeof(now)) == 0;
 }
 
 // Whether the name is of another file now, or somebody wrote in the one that it was. One that is
@@ -389,16 +415,23 @@ static bool file_open_again(app *self) {
 
 // Looks if another program changed the file. What was edited stays.
 static enum file_change file_follow(app *self) {
-    if (!file_is_other(self)) return FILE_SAME;
+    // A page that is another one says it also if the file has the size and the time that it had.
+    if (!self->is_stale && !file_is_other(self)) return FILE_SAME;
     const bool was_saved = info_of(self).edits == self->edits_saved;
     const uint64_t byte = cursor_byte(self);
     const off_t bytes_before = self->seen.st_size;
     self->message[0] = 0;
-    const bool is_replaced = file_open_again(self);
+    bool is_longer = !file_open_again(self) && !self->is_stale && file_has_grown(self);
     file_stamp(self);
-    const bool is_longer = !is_replaced && self->seen.st_size > bytes_before;
-    const blk_result result = blk_large_file_set(
-        self->large, (uint64_t)self->seen.st_size, is_longer ? 0U : BLK_LARGE_IS_REPLACED);
+    const uint64_t bytes = (uint64_t)self->seen.st_size;
+    is_longer = is_longer && self->seen.st_size > bytes_before;
+    blk_result result = blk_large_file_set(
+        self->large, bytes, is_longer ? 0U : BLK_LARGE_IS_REPLACED);
+    if (result == BLK_LARGE_CHANGED && is_longer) { // The page of its end is another one.
+        is_longer = false;
+        result = blk_large_file_set(self->large, bytes, BLK_LARGE_IS_REPLACED);
+    }
+    self->is_stale = false;
     self->is_counting = true;
     if (!went_well(self, result)) return FILE_CHANGED;
     if (was_saved) self->edits_saved = info_of(self).edits;
@@ -824,7 +857,7 @@ static bool keys_wait(app *self) {
     for (uint32_t steps = 0;; steps += 1) {
         struct pollfd files[] = {
             {.fd = STDIN_FILENO, .events = POLLIN}, {.fd = terminal_mode_file(), .events = POLLIN}};
-        const bool is_busy = self->is_counting || self->work != WORK_NONE;
+        const bool is_busy = self->is_counting || self->is_stale || self->work != WORK_NONE;
         const int ready = poll(files, 2, is_busy ? 0 : 500);
         if (ready > 0 && files[0].revents != 0) return true;
         const bool is_new = terminal_mode_is_new();
