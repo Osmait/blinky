@@ -28,6 +28,7 @@ typedef struct substitute_parts {
     bk_vim_text flags;
     bk_vim_text count;
     bool is_again; // The pattern is one of before, so `n` still looks for its own.
+    bool is_join;  // `\n` and nothing for it, both as they were written.
 } substitute_parts;
 
 typedef struct substitute_how {
@@ -129,10 +130,14 @@ static bool substitute_read(
                 (bk_vim_text){0});
             return false;
         }
-        parts->pattern = substitute_pattern(window, bk_vim_ex_between(argument, &at), sign);
+        const bk_vim_text pattern = bk_vim_ex_between(argument, &at);
+        parts->pattern = substitute_pattern(window, pattern, sign);
+        parts->is_join = bk_vim_text_is(pattern, BK_VIM_TEXT("\\n"));
         if (at < argument.size) {
             at -= 1; // The sign in the middle is of both.
             const bk_vim_text written = bk_vim_ex_between(argument, &at);
+            const bool is_as_before = at < argument.size && argument.bytes[at] == '&';
+            parts->is_join = parts->is_join && written.size == 0 && !is_as_before;
             parts->replacement = substitute_text(window, written, sign);
         }
         substitute_flags(window, bk_vim_text_part(argument, at, argument.size), parts);
@@ -627,13 +632,14 @@ static bool substitute_keep(bk_vim_window *window, const substitute_parts *parts
     return is_kept;
 }
 
-/// `:s/\\n//` joins the lines, as Vim does it: the cursor stays where the last one goes.
+/// `:s/\\n//` joins the lines, as Vim does it: the cursor stays where the last one goes. Vim looks
+/// at what was typed: not `:s` nor `&` after it, nor a `~` that is empty.
 static bool substitute_joins(const substitute_parts *parts) {
     const bk_vim_text flags = parts->flags;
     BK_ASSERT(flags.bytes != NULL || flags.size == 0);
     BK_ASSERT(parts->pattern.size > 0);
-    if (!bk_vim_text_is(parts->pattern, BK_VIM_TEXT("\\n"))) return false;
-    if (parts->replacement.size > 0 || parts->count.size > 0 || flags.size > 1) return false;
+    if (!parts->is_join || parts->is_again) return false;
+    if (parts->count.size > 0 || flags.size > 1) return false;
     return flags.size == 0 || bk_vim_text_find(BK_VIM_TEXT("glp#"), 0, flags.bytes[0]) < 4U;
 }
 
