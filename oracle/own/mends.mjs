@@ -55,10 +55,25 @@ function shell(language) {
 	const opens = documents(language, [['\\s*', "'", "[^']*", "'", end], ['\\s*', '"', '[^"]*', '"', end],
 		['\\s*', '\\\\?', '[^\\s;&|<>()`\'"\\\\$[\\]{}=*?#]+', '', end]],
 	[['<<-', /^\t*(.*)$/, '@documentTabs'], ['<<(?!<)', /^(.*)$/, '@document']], ['constants', 'white']);
+	// The `)` of `case $1 in a)` does not end the command. `case` is only a word like the others where no command starts, as in
+	// `grep case file in dir`. A rule cannot look back, so it has what is before the word too. A line may also go on with the
+	// command of the one before, after a `\`, so there `case` needs its `in`, or to be alone with what it looks at.
+	const cases = (...before) => before.flatMap(([mark, token]) => {
+		const word = `(case)(?=${mark === '^()' ? '\\s+[^\\s)]+\\s*$|\\s.*\\sin(?:\\s|$)' : '\\s|$'})`;
+		const open = { token: '', next: '@commandCase' };
+		return [[new RegExp(`${mark}(\\s*)${word}`), [token, 'white', open]],
+			[new RegExp(`${mark}(\\s*)(then|do|else|elif|if|while|until)(\\s+)${word}`), [token, 'white', 'keyword', 'white', open]]];
+	});
+	const command = [/\$\(/, 'variable', '@command'], commandCase = cases(['(\\$\\()', { token: 'variable', next: '@command' }]);
+	const places = [['^()', ''], ['([;&|]+)', 'delimiter']];
+	const inside = [...cases(...places, ['(\\{)(?=\\s)', '@brackets'], ['(\\()', { token: '@brackets', next: '@commandInside' }]),
+		[/\(/, '@brackets', '@commandInside'],
+		// In `a=;;` the `;` is not of the `=`.
+		[/[=><!~?&|+\-*\/\^.,]+(?=;)/, 'delimiter'], { include: '@root' }];
 	rulesReplaceAll(language, [
 		// Inside of `$( )` there is code again, with its own strings, and after it the string goes on.
 		[/'/, [[/'/, 'string', '@stringBody']]],
-		[/\$\(/, [[/\$\((?=\()/, 'variable', '@sum'], [/\$\(/, 'variable', '@command']]],
+		[/\$\(/, [[/\$\((?=\()/, 'variable', '@sum'], ...commandCase, command]],
 		// `<<<` has a text of the same line.
 		[/(<<[-<]?)(\s*)(['"`]?)([\w\-]+)(['"`]?)/, [[/<<</, 'constants'], ...opens]],
 	]);
@@ -68,7 +83,7 @@ function shell(language) {
 		[/"/, 'string', '@pop'],
 		[/\\./, 'string.escape'],
 		[/\$\((?=\()/, 'variable', '@sum'],
-		[/\$\(/, 'variable', '@command'],
+		...commandCase, command,
 		[/\$\{/, 'variable', '@parameterBodyCurlyBrace'],
 		[/`/, 'variable', '@commandOld'],
 		[/./, 'string'],
@@ -81,7 +96,7 @@ function shell(language) {
 		[/\\./, 'variable'],
 		[/\}/, 'variable', '@pop'],
 		[/\$\((?=\()/, 'variable', '@sum'],
-		[/\$\(/, 'variable', '@command'],
+		...commandCase, command,
 		[/\$\{/, 'variable', '@push'],
 		[/"/, 'string', '@dblStringBody'],
 		// Between the quotes of `"${x:-it's}"` it is only a letter.
@@ -90,11 +105,13 @@ function shell(language) {
 		[/[^#:%*@\-!_}\\"'$]+/, 'variable'],
 		[/['$\\]/, 'variable'],
 	];
-	// The `)` of `case $1 in a)` does not end the command.
-	const inside = [[/case(?=\s.*\sin(?:\s|$))/, '', '@commandCase'], { include: '@root' }];
-	tokenizer.command = [[/\)/, 'variable', '@pop'], [/\(/, '@brackets', '@commandInside'], ...inside];
-	tokenizer.commandInside = [[/\)/, '@brackets', '@pop'], [/\(/, '@brackets', '@push'], ...inside];
-	tokenizer.commandCase = [[/esac(?![\w-])/, 'keyword', '@pop'], ...inside];
+	tokenizer.command = [[/\)/, 'variable', '@pop'], ...inside];
+	tokenizer.commandInside = [[/\)/, '@brackets', '@pop'], ...inside];
+	// `esac` ends it also where only another command could end.
+	tokenizer.commandCase = [
+		...[...places, ['(\\))', '@brackets'], ['(\\})', '@brackets'], ['(fi|done)(?=\\s)', 'keyword']].map(([before, token]) =>
+			[new RegExp(`${before}(\\s*)(esac)(?![\\w-])`), [token, 'white', { token: 'keyword', next: '@pop' }]]),
+		...cases(['(\\))', '@brackets']), ...inside];
 	tokenizer.commandOld = [[/`/, 'variable', '@pop'], { include: '@root' }];
 	// Here `<<` moves bits, and there are no comments: `16#ff` is a number, and so is `10#$text`.
 	tokenizer.sum = [[/\)/, 'variable', '@pop'], [/\(/, '@brackets', '@sumInside'], { include: '@sumBody' }];
