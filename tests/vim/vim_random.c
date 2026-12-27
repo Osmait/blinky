@@ -63,7 +63,9 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     ":g/a\\_so/s//~/<CR>", "<C-r><C-o>\"", "<C-r><C-p>0", "<C-r><C-r>a", ":s/<C-r><C-w>/x/<CR>",
     "/o/e<CR>", "/a\\n/e<CR>", "?o?s-1<CR>", "/a/+1<CR>", "d//e<CR>", "[p", "]P", "[P", "gP",
     ":put +<CR>", ":g/o/put! +|s/$/a<CR>", ":0iput a<CR>", ":put .|put<CR>", "gU:put +<CR>",
-    ":retab! 4<CR>", ":.,$retab -indentonly 3<CR>", ":g/a/retab! 9999<CR>"};
+    ":retab! 4<CR>", ":.,$retab -indentonly 3<CR>", ":g/a/retab! 9999<CR>", ":set tw=1<CR>",
+    ":set tw=9 fo+=ro cms=//\\ %s<CR>", ":set cms=/*\\ %s\\ */<CR>", ":set fo+=l<CR>",
+    ":set fo-=c noai<CR>", "A one // two<CR>", "o/* a b c<CR>/<Esc>", "R\xE6\x97\xA5 b ", " c d "};
 
 static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
     "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",
@@ -644,6 +646,10 @@ static const random_session random_sessions[] = {
     {{4, 20, 0}, {"i", "one ", "<Esc>", ":put .|put<CR>", "u", ".", ":0iput a<CR>", "u", "<C-r>"}},
     // The blanks of all lines, with room for them and without.
     {{3, 10, 33}, {"<C-r>", ":retab! 4<CR>", "u", ":g/a/retab! 9999<CR>", "u", "<C-r>"}},
+    {{2, 10, 33}, {":set tw=9 fo+=ro cms=//\\ %s<CR>", "A one // two<CR>", "<BS>", "ma", "<Esc>",
+                      "ma", ".", "u"}},
+    {{3, 10, 33},
+        {":set tw=1<CR>", "R\xE6\x97\xA5 b ", " c d ", "<BS>", "<C-w>", "<C-u>", "<Esc>", "u"}},
     // Letters of a paste that are keys too, typed again by a count. #437
     {{6, 20, 0}, {"2", "i", SESSION_PASTES, SESSION_PASTES, "<Esc>", "u", "."}},
     {{6, 20, 0}, {"2", "i", SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, "<Esc>", "u", "."}},

@@ -39,6 +39,16 @@ void bk_vim_insert_paste(bk_vim_window *window, bool starts);
 /// Writes a text where the cursor is, or over what is there in Replace mode.
 bool bk_vim_insert_put(bk_vim_window *window, bk_vim_text text);
 
+/// `'textwidth'`: breaks the line of the cursor if a letter that comes there goes past it. In a
+/// block, only the first row goes on then. False if there is no room.
+bool bk_vim_insert_break(bk_vim_window *window, uint32_t letter);
+
+/// Writes a letter, after the line breaks that it asks for. False if there is no room.
+bool bk_vim_insert_letter(bk_vim_window *window, uint32_t letter, bk_vim_text text);
+
+/// Whether the line of the cursor is longer than `'textwidth'`, if `l` of `'formatoptions'` asks.
+bool bk_vim_insert_is_long(const bk_vim_window *window);
+
 /// What the keys after a CTRL-V make: a letter, as `u00e9`, or the next key as it is.
 typedef struct bk_vim_literal {
     uint32_t code; // A line break is a NUL. BK_VIM_NOWHERE if the key writes no letter.
@@ -81,6 +91,13 @@ void bk_vim_replaced_add_over(bk_vim_window *window, uint32_t typed, bk_vim_text
 /// Some blanks were written after the cursor, in the place of nothing, and it goes after them.
 /// Backspace takes them out one by one.
 void bk_vim_replaced_add_blanks(bk_vim_window *window, uint32_t count);
+
+/// A line break and what its line starts with, of `size` bytes, takes the place of the blanks from
+/// `start` up to `end`. Backspace goes over it at once, and gives them back. The text is still as
+/// it was, and there is room for it. Before the first of them, `bk_vim_replaced_here` forgets the
+/// letters that are not just before the cursor.
+void bk_vim_replaced_here(bk_vim_window *window);
+void bk_vim_replaced_break(bk_vim_window *window, uint32_t start, uint32_t end, uint32_t size);
 
 /// The blanks before the cursor were written again, and it goes to `cursor`. The ones that are more
 /// took the place of nothing, and the last one of fewer gives back what all of them did.

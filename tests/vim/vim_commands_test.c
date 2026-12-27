@@ -1420,7 +1420,9 @@ static const option_row option_rows[] = {
     {"iskeyword", "isk=a-z", "a_b", "dw", NULL, OPTION_DOES},
     {"filetype", "ft=c", "", "", NULL, OPTION_TELLS},
     {"commentstring", "cms=#%s", "a", "gcc", "nmap gcc <Plug>(comment-line)", OPTION_DOES},
-    {"textwidth", "tw=80", "", "", NULL, OPTION_SAYS_NOTHING},
+    {"textwidth", "tw=3", "ab", "A cd", NULL, OPTION_DOES},
+    {"formatoptions", "fo-=t", "ab", "A cd", "set tw=3", OPTION_DOES},
+    {"formatoptions", "fo+=a", "", "", NULL, OPTION_SAYS_NOTHING},
 };
 
 /// Everything that is seen after the keys goes in `seen`. True if the line of `:set` told the app.
@@ -1575,7 +1577,7 @@ static void every_option_shows_something(void) {
         TEST_CHECK(index < ROWS);
         names += 1;
     }
-    TEST_CHECK(names == 46);
+    TEST_CHECK(names == 47);
     uint32_t wrong = 0;
     for (uint32_t index = 0; index < ROWS; index += 1) {
         const option_row *row = &option_rows[index];

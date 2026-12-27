@@ -8,6 +8,7 @@
 #include "vim/events.h"
 #include "vim/kept.h"
 #include "vim/letters.h"
+#include "vim/lines.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -17,6 +18,8 @@
 
 #define INDENT_MAX 65535U // The columns of one step, which Vim does not limit.
 #define KEYWORDS_USUAL BK_VIM_TEXT("@,48-57,_,192-255")
+#define FORMATS_KEPT BK_VIM_TEXT("awn2vbmMB1]p") // These do nothing here. `q` is of the app.
+#define FORMATS_ALL BK_VIM_TEXT("tcroqlj/,awn2vbmMB1]p")
 
 enum {
     OPTION_IGNORE_CASE,
@@ -65,6 +68,7 @@ enum {
     OPTION_FILE_TYPE,
     OPTION_COMMENT,
     OPTION_TEXT_WIDTH,
+    OPTION_FORMATS,
 };
 
 typedef struct options_known {
@@ -121,6 +125,7 @@ static const options_known options_table[] = {
     [OPTION_FILE_TYPE] = {"filetype", "ft", BK_VIM_OPTION_TEXT, true},
     [OPTION_COMMENT] = {"commentstring", "cms", BK_VIM_OPTION_TEXT, false},
     [OPTION_TEXT_WIDTH] = {"textwidth", "tw", BK_VIM_OPTION_NUMBER, false},
+    [OPTION_FORMATS] = {"formatoptions", "fo", BK_VIM_OPTION_TEXT, false},
 };
 _Static_assert(
     sizeof(options_table) / sizeof(options_table[0]) == BK_VIM_OPTIONS_COUNT, "all of them");
@@ -154,6 +159,7 @@ static bk_vim_buffer_options options_first_buffer(void) {
         .shift_width = 8,
         .indents = true,
         .indents_smartly = true,
+        .formats = {'t', 'c', 'q', 'j'},
         .keywords = bk_vim_keywords_usual()};
     BK_ASSERT(first.tab_size > 0);
     BK_ASSERT(first.keywords_text[0] == 0);
@@ -374,6 +380,7 @@ static uint8_t *options_bytes(const options_place *from, uint32_t place, uint32_
     if (place == OPTION_SIGN_COLUMN) return from->window->sign_column;
     if (place == OPTION_FILE_TYPE) return from->buffer->file_type;
     if (place == OPTION_COMMENT) return from->buffer->comment;
+    if (place == OPTION_FORMATS) return from->buffer->formats;
     *room = sizeof(from->buffer->keywords_text);
     BK_ASSERT(*room > BK_VIM_NAME_BYTES);
     return place == OPTION_KEYWORDS ? from->buffer->keywords_text : NULL;
@@ -468,13 +475,32 @@ bool bk_vim_option_is_measured(const bk_vim_option *option) {
            place == OPTION_LIST || place == OPTION_SIGN_COLUMN || place == OPTION_TAB_SIZE;
 }
 
+bool bk_vim_option_is_letters(const bk_vim_option *option) {
+    BK_ASSERT(option->place < BK_VIM_OPTIONS_COUNT);
+    BK_ASSERT(option->name.size > 0);
+    return option->place == OPTION_FORMATS;
+}
+
+bool bk_vim_option_formats(const bk_vim_window *window, char letter) {
+    const uint8_t *formats = window->buffer->options.formats;
+    BK_ASSERT(letter != 0);
+    BK_ASSERT(formats[BK_VIM_NAME_BYTES - 1U] == 0);
+    for (uint32_t at = 0; formats[at] != 0; at += 1) {
+        if (formats[at] == (uint8_t)letter) return true;
+    }
+    return false;
+}
+
 bool bk_vim_option_is_idle(const bk_vim_window *window, const bk_vim_option *option) {
     const bk_vim_options *all = &window->vim->options;
     BK_ASSERT(option->place < BK_VIM_OPTIONS_COUNT);
     BK_ASSERT(window->buffer != NULL);
     switch (option->place) {
-    case OPTION_TEXT_WIDTH:
-        return window->buffer->options.text_width > 0 || window->vim->buffer_options.text_width > 0;
+    case OPTION_FORMATS:
+        for (uint32_t at = 0; at < FORMATS_KEPT.size; at += 1) {
+            if (bk_vim_option_formats(window, (char)FORMATS_KEPT.bytes[at])) return true;
+        }
+        return false;
     case OPTION_UNDO_LEVELS:
         return all->undo_levels != options_first().undo_levels;
     case OPTION_SELECTION:
@@ -536,6 +562,29 @@ static bool options_write_number(
     return true;
 }
 
+/// The letters of `'formatoptions'`, each one where it is the last time. False if one is none.
+static bool options_letters(
+    bk_vim_window *window, uint32_t place, bk_vim_text value, bk_vim_text *letters) {
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    BK_ASSERT(place == OPTION_FORMATS);
+    for (uint32_t at = 0; at < value.size; at += 1) {
+        const uint8_t letter = value.bytes[at];
+        if (bk_vim_text_find(FORMATS_ALL, 0, letter) == FORMATS_ALL.size) {
+            bk_vim_build error = bk_vim_build_open(&window->vim->scratch);
+            bk_vim_build_add(&error, BK_VIM_TEXT("E539: Illegal character <"));
+            bk_vim_build_add(&error, bk_vim_text_part(value, at, bk_vim_step_after(value, at)));
+            bk_vim_build_add(&error, BK_VIM_TEXT(">: "));
+            return options_fail(window, bk_vim_build_text(&error), place, value);
+        }
+        if (bk_vim_text_find(value, at + 1U, letter) == value.size) {
+            bk_vim_build_letter(&build, letter);
+        }
+    }
+    *letters = bk_vim_build_text(&build);
+    BK_ASSERT(letters->size < BK_VIM_NAME_BYTES);
+    return true;
+}
+
 static bool options_write_text(
     bk_vim_window *window, const options_place *to, uint32_t place, bk_vim_text value) {
     uint32_t *bits = NULL;
@@ -561,6 +610,7 @@ static bool options_write_text(
     if (items != NULL) {
         return options_list_read(items, value, bits) || options_refuse(window, place, value);
     }
+    if (place == OPTION_FORMATS && !options_letters(window, place, value, &value)) return false;
     uint32_t room = 0;
     uint8_t *bytes = options_bytes(to, place, &room);
     BK_ASSERT(bytes != NULL);

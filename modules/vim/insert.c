@@ -4,6 +4,7 @@
 #include "base/assert.h"
 #include "base/memory.h"
 
+#include "vim/comments.h"
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex.h"
@@ -14,8 +15,10 @@
 #include "vim/last_line.h"
 #include "vim/lines.h"
 #include "vim/mappings.h"
+#include "vim/near.h"
 #include "vim/notation.h"
 #include "vim/operators.h"
+#include "vim/options.h"
 #include "vim/room.h"
 #include "vim/run.h"
 #include "vim/scratch.h"
@@ -60,6 +63,9 @@ void bk_vim_insert_open(
     insert->has_parts = false;
     insert->is_raw_full = false;
     insert->has_left_block = false;
+    insert->is_long = bk_vim_insert_is_long(window);
+    insert->is_whole = false;
+    insert->unbroken_version = 0;
     window->mode = replaces ? BK_VIM_REPLACE : BK_VIM_INSERT;
     window->is_one_command = false;
 }
@@ -91,8 +97,11 @@ static bool insert_new_line(bk_vim_window *window, uint32_t row) {
     BK_ASSERT(at <= bk_vim_size(window));
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_build_letter(&build, '\n');
-    if (window->buffer->options.indents) {
-        const bk_vim_place end = {.row = row, .column = bk_vim_line_size(window, row)};
+    const bk_vim_place end = {.row = row, .column = bk_vim_line_size(window, row)};
+    const bk_vim_comment comment = bk_vim_option_formats(window, 'o')
+                                       ? bk_vim_comment_next(window, end, &build)
+                                       : BK_VIM_COMMENT_NONE;
+    if (comment == BK_VIM_COMMENT_NONE && window->buffer->options.indents) {
         bk_vim_build_add(&build, bk_vim_indent_break(window, end));
     }
     const bk_vim_text text = bk_vim_build_text(&build);
@@ -111,7 +120,9 @@ bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t coun
         // Before the line, so that the first row that changes is its own: undo goes there.
         const uint32_t start = bk_vim_line_start(window, row);
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-        if (window->buffer->options.indents) {
+        const bool goes_on = bk_vim_option_formats(window, 'o') &&
+                             bk_vim_comment_above(window, row, &build);
+        if (!goes_on && window->buffer->options.indents) {
             bk_vim_build_add(&build, bk_vim_indent_above(window, row));
         }
         const uint32_t size = build.size;
@@ -125,7 +136,7 @@ bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t coun
     window->insert.start = window->cursor - at.column;
     window->insert.start_first = window->insert.start;
     // Also with no blanks in it, as CTRL-T may give it some.
-    if (window->buffer->options.indents) window->insert.indent_row = at.row;
+    if (window->buffer->options.indents || at.column > 0) window->insert.indent_row = at.row;
     BK_ASSERT(window->insert.start <= window->cursor);
     return true;
 }
@@ -198,25 +209,38 @@ static bool insert_repeat(bk_vim_window *window) {
     return is_good;
 }
 
-/// Takes the blanks of a line out, if it has nothing else. How many they were.
+/// Takes the blanks at the end of a line out, which are all of it, or go after the sign of a
+/// comment. Where they were.
 static uint32_t insert_drop_blanks(bk_vim_window *window, uint32_t row) {
-    const uint32_t size = bk_vim_line_size(window, row);
+    bk_vim_near line = bk_vim_near_open(window, row);
+    uint32_t from = line.size;
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(row <= bk_vim_row_last(window));
-    if (size == 0 || bk_vim_first_letter(window, row) != size) return 0;
-    const uint32_t start = bk_vim_line_start(window, row);
-    return bk_vim_change(window, start, start + size, (bk_vim_text){0}) ? size : 0;
+    while (from > 0 && bk_vim_near_is_blank(&line, from - 1U)) from -= 1;
+    const uint32_t start = line.start + from;
+    const uint32_t end = line.start + line.size;
+    if (from == line.size || !bk_vim_change(window, start, end, (bk_vim_text){0})) return end;
+    return start;
+}
+
+/// Whether nothing is after the blanks of a line that nobody typed, before the cursor.
+static bool insert_has_none(const bk_vim_window *window, bk_vim_place at) {
+    const uint32_t size = bk_vim_line_size(window, at.row);
+    BK_ASSERT(at.column <= size);
+    BK_ASSERT(at.row <= bk_vim_row_last(window));
+    return at.column == size || bk_vim_first_letter(window, at.row) == size;
 }
 
 /// The indentation that nobody typed after goes away.
 static void insert_drop_indent(bk_vim_window *window) {
     const uint32_t row = window->insert.indent_row;
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     BK_ASSERT(window->change_depth > 0);
     window->insert.indent_row = BK_VIM_NOWHERE;
-    if (row == BK_VIM_NOWHERE || row != bk_vim_place_of(window, window->cursor).row) return;
-    const uint32_t start = bk_vim_line_start(window, row);
-    if (insert_drop_blanks(window, row) > 0) window->cursor = start;
-    BK_ASSERT(window->cursor >= start);
+    if (row != at.row || !insert_has_none(window, at)) return;
+    const uint32_t start = insert_drop_blanks(window, row);
+    if (window->cursor > start) window->cursor = start;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 
 /// The one of the line that a click left, before a key that writes `bytes`. It goes in the step of
@@ -232,10 +256,11 @@ static bool insert_drop_left(bk_vim_window *window, uint32_t bytes) {
     if (!bk_vim_room_ask(window, 1, bytes)) return false;
     const uint32_t tag = window->change_tag;
     const bool has_edits = window->change_has_edits;
-    const uint32_t start = bk_vim_line_start(window, row);
+    const uint32_t end = bk_vim_line_end(window, row);
     window->change_tag = insert->left_tag;
     window->change_has_edits = true;
-    const uint32_t gone = insert_drop_blanks(window, row);
+    const uint32_t start = insert_drop_blanks(window, row);
+    const uint32_t gone = end - start;
     window->change_tag = tag;
     window->change_has_edits = has_edits;
     uint32_t *const places[] = {
@@ -650,11 +675,11 @@ static void insert_go(bk_vim_window *window, uint32_t place) {
 
 void bk_vim_insert_click(bk_vim_window *window, uint32_t place) {
     bk_vim_insert *insert = &window->insert;
-    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     BK_ASSERT(place <= bk_vim_size(window));
     BK_ASSERT(window->change_depth > 0);
-    if (insert->indent_row == row) {
-        insert->left_row = row;
+    if (insert->indent_row == at.row && insert_has_none(window, at)) {
+        insert->left_row = at.row;
         insert->left_tag = window->change_tag;
         insert->left_version = bk_vim_version(window);
     }
@@ -718,6 +743,7 @@ static void insert_start_again(bk_vim_window *window) {
     BK_ASSERT(!window->insert.is_repeating);
     if (!window->insert.has_moved) return;
     window->insert.has_moved = false;
+    window->insert.is_long = bk_vim_insert_is_long(window);
     // In another line, nothing more goes to the rows of a block.
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;
     if (window->insert.rows_waiting > 0 && row != window->insert.rows_first) {

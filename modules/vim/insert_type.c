@@ -157,7 +157,7 @@ static bool insert_type_letter(bk_vim_window *window, uint32_t letter) {
     BK_ASSERT(window->change_depth > 0);
     uint8_t bytes[LETTER_BYTES];
     const uint32_t size = bk_utf8_write(letter, bytes);
-    return bk_vim_insert_put(window, (bk_vim_text){.bytes = bytes, .size = size});
+    return bk_vim_insert_letter(window, letter, (bk_vim_text){.bytes = bytes, .size = size});
 }
 
 /// CTRL and a letter is the control letter, as a terminal sends it.
@@ -311,12 +311,10 @@ bool bk_vim_insert_literal(bk_vim_window *window, uint32_t typed) {
     return bk_vim_insert_put(window, name);
 }
 
-/// Each letter as after CTRL-V, but the line breaks and the tabs. Those are the keys, so a tab goes
-/// by `'expandtab'` and `'softtabstop'`, with any register.
-static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
+static bool insert_type_all(bk_vim_window *window, bk_vim_text text) {
     BK_ASSERT(text.bytes != NULL || text.size == 0);
+    BK_ASSERT(window->change_depth > 0);
     uint32_t at = 0;
-    bk_vim_insert_paste(window, true);
     // Vim takes the letters after the first one all at once, and sees no space in them.
     if (text.size > 0 && text.bytes[0] == ' ') window->insert.has_space = true;
     while (at < text.size) {
@@ -335,8 +333,22 @@ static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
         bk_vim_insert_record_letter(window, letter);
         if (!insert_type_letter(window, letter)) return false;
     }
-    bk_vim_insert_paste(window, false);
     return true;
+}
+
+/// Each letter as after CTRL-V, but the line breaks and the tabs. Those are the keys, so a tab goes
+/// by `'expandtab'` and `'softtabstop'`, with any register. One with two lines or more has them as
+/// they are, however long, and no comment goes on in them.
+static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
+    const uint32_t first = bk_vim_text_find(text, 0, '\n');
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    BK_ASSERT(!window->insert.is_whole);
+    bk_vim_insert_paste(window, true);
+    window->insert.is_whole = first < text.size && first + 1U < text.size;
+    const bool is_good = insert_type_all(window, text);
+    window->insert.is_whole = false;
+    if (is_good) bk_vim_insert_paste(window, false);
+    return is_good;
 }
 
 /// The text of a register as keys, which close no pair.

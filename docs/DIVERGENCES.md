@@ -232,9 +232,15 @@ What nobody has recorded, and is not as Vim either:
 - `.` after `I` and `A` over letters or lines takes an area as large, as after any other command of an area: `viwA)<Esc>w.`
   puts the `)` after three letters. Vim 9.2 does an `i` or an `a` where the cursor is. Neovim 0.13 types the keys of the
   selection again, so after `viw` it takes a word of any size.
-- Some options are only kept, and `:set` warns that they do nothing here: `'textwidth'`, `'undolevels'`, `'selection'` with
-  `exclusive`, and `unsigned` and `blank` in `'nrformats'`. No line is broken while it is typed, `u` goes as far as the
-  document has, and the last letter of an area is always inside.
+- Some options are only kept, and `:set` warns that they do nothing here: `'undolevels'`, `'selection'` with `exclusive`,
+  `unsigned` and `blank` in `'nrformats'`, and the letters `a`, `w`, `n`, `2`, `v`, `b`, `m`, `M`, `B`, `1`, `]` and `p` of
+  `'formatoptions'`. `u` goes as far as the document has, and the last letter of an area is always inside.
+- `'textwidth'` breaks what is typed, and what `blk_vim_text` gives in one piece is written as it is. The `q` of
+  `'formatoptions'` is of who formats, which is the app. As if `/` were there too, a comment that goes after code is not one
+  for the next line.
+- In Replace mode, Backspace gives each letter back in its place, and the blanks for a line break. Neovim and Vim give the
+  letters of the text to other places after a break: `aaa bbb` with `:set tw=7`, `wRxxxcc` and five Backspace is `aaa` and
+  ` bb`.
 - What does not fit in the room that the app gave does nothing, and the call answers `BLK_LIMIT_REACHED`.
 - With `BLK_VIM_CLOSES_PAIRS`, which an app turns on, brackets and quotes close by themselves in Insert mode, as a plugin does
   in Vim. The register `".` has only what was typed. For who reads it with a call, what came from a register or from the app is
@@ -288,9 +294,10 @@ What nobody has recorded, and is not as Vim either:
 - `U` puts back a line of 4,096 bytes at most. Of a longer one it says that it is too long. As in Vim, the line is known by
   its number: after `yyP` over it, `U` writes in the line that has that number now. A step of the app that adds lines or
   takes them away forgets it, and so do two steps between two keys, for only the last one is known.
-- There is no `'formatoptions'`: `J` always leaves out the second mark of a comment, as with its `j`, which Neovim has from the
-  start and Vim does not. The mark is the one of `'commentstring'`, if nothing goes after the comment, and with `//` also
-  `///`, `/*` and `*`. There is no `'comments'`, so the others that a language has, as `//!` or `---`, lose only that part.
+- There is no `'comments'`. The mark of a comment, for `J` and for a line that is broken or that `r` and `o` of
+  `'formatoptions'` start with it, is the one of `'commentstring'`, if nothing goes after the comment, and with `//` also
+  `///`, `/*` and `*`. So of the others that a language has, as `//!` or `---`, only that part is one, and a `/// ` goes on as
+  `/// `, where Neovim may write `//`. A `/` right after the `*` of a new line ends the comment, but not after CTRL-V.
 - A text that ends with an end of line has an empty line after it, as in Monaco: `G`, `$` and `j` go there, `yG` takes it
   too, and `J` in the line before it takes the last end of line away. Vim does not count it. The commands of `:` do as Vim:
   `%`, and `:sort` or `:g` without a range, are for the lines before it, and a range that does not have it leaves the last

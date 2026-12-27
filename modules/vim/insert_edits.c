@@ -6,6 +6,7 @@
 #include "base/assert.h"
 #include "base/utf8.h"
 
+#include "vim/comments.h"
 #include "vim/edits.h"
 #include "vim/indents.h"
 #include "vim/insert.h"
@@ -18,6 +19,7 @@
 #include "vim/near.h"
 #include "vim/notation.h"
 #include "vim/operators.h"
+#include "vim/options.h"
 #include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -257,7 +259,12 @@ static bool insert_edits_over(
     if (!bk_vim_change(window, start, end, text)) return false;
     window->cursor = start + 1U;
     bk_vim_replaced_add_over(window, typed, old);
-    bk_vim_replaced_add_blanks(window, text.size - 1U);
+    for (uint32_t at = 1; at < text.size;) { // Also the sign of a comment, letter by letter.
+        const uint32_t size = bk_utf8_letter_bytes(text.bytes + at, text.size - at);
+        window->cursor += size;
+        bk_vim_replaced_add(window, size, (bk_vim_text){0});
+        at += size;
+    }
     BK_ASSERT(window->cursor == start + text.size);
     BK_ASSERT(window->insert.replaced_end == window->cursor);
     return true;
@@ -274,10 +281,14 @@ static bool insert_edits_enter(bk_vim_window *window) {
     // What `^` CTRL-D took away comes back, but in a line that has another indentation.
     const bool comes_back = insert->indent_next != BK_VIM_NOWHERE &&
                             (at.column == 0 || bk_vim_near_blanks(&line) == 0);
-    const uint32_t after = comes_back ? 0U : bk_vim_pair_break(window, at, &build);
+    const bool may_go_on = !comes_back && !insert->is_whole && bk_vim_option_formats(window, 'r');
+    const bk_vim_comment comment = may_go_on ? bk_vim_comment_next(window, at, &build)
+                                             : BK_VIM_COMMENT_NONE;
+    const bool is_plain = comment == BK_VIM_COMMENT_NONE;
+    const uint32_t after = comes_back || !is_plain ? 0U : bk_vim_pair_break(window, at, &build);
     if (indents && comes_back) {
         bk_vim_indent_write(window, &build, insert->indent_next);
-    } else if (indents && after == 0) {
+    } else if (indents && is_plain && after == 0) {
         bk_vim_build_add(&build, bk_vim_indent_break(window, at));
     }
     insert->indent_next = BK_VIM_NOWHERE;
@@ -286,14 +297,16 @@ static bool insert_edits_enter(bk_vim_window *window) {
     uint32_t end = window->cursor;
     // The blanks that are after the cursor do not go to the new line.
     while (indents && bk_vim_near_is_blank(&line, at.column + (end - window->cursor))) end += 1;
-    // An indentation that nobody typed after does not stay, also with letters after the cursor.
-    const bool is_blank = bk_vim_near_blanks(&line) >= at.column;
-    if (insert->indent_row == at.row && is_blank) {
-        start -= at.column;
+    // The blanks that nobody typed after do not stay, also with letters after the cursor. After the
+    // sign of a comment they are the last ones.
+    if (insert->indent_row == at.row) {
+        uint32_t column = at.column;
+        while (column > 0 && bk_vim_near_is_blank(&line, column - 1U)) column -= 1;
+        start -= at.column - column;
         if (insert->start > start) insert->start = start;
         if (insert->start_first > start) insert->start_first = start;
     }
-    insert->indent_row = indents ? at.row + 1U : BK_VIM_NOWHERE;
+    insert->indent_row = indents || !is_plain ? at.row + 1U : BK_VIM_NOWHERE;
     BK_ASSERT(start <= window->cursor);
     BK_ASSERT(window->cursor <= end);
     if (window->mode == BK_VIM_REPLACE) return insert_edits_over(window, start, end, text);
@@ -669,11 +682,19 @@ static bool insert_edits_letter(bk_vim_window *window, uint32_t letter) {
     if (!bk_vim_pair_type(window, text, &is_pair)) return false;
     if (is_pair) return true;
     const bool is_plain = window->mode == BK_VIM_INSERT && window->insert.block_count == 0;
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    if (is_plain && letter == '/' && window->insert.indent_row == at.row) {
+        const uint32_t star = bk_vim_comment_star(window, at); // It was put by the line before.
+        if (star > 0) {
+            window->insert.indent_row = BK_VIM_NOWHERE;
+            return insert_edits_before(window, window->cursor - at.column + star, text);
+        }
+    }
     uint32_t columns = 0;
     if (!is_plain || !bk_vim_indent_closes(window, letter, &columns)) {
-        return bk_vim_insert_put(window, text);
+        return bk_vim_insert_letter(window, letter, text);
     }
-    const uint32_t start = window->cursor - bk_vim_place_of(window, window->cursor).column;
+    const uint32_t start = window->cursor - at.column;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_indent_write(window, &build, columns);
     bk_vim_build_add(&build, text);

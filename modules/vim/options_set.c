@@ -151,6 +151,28 @@ static bk_vim_text options_set_list(
     return bk_vim_build_text(&build);
 }
 
+/// `+=`, `-=` and `^=` of letters. Only what is there in one piece goes away, and what goes in
+/// twice stays once when it is written.
+static bk_vim_text options_set_letters(
+    bk_vim_window *window, options_set_what what, bk_vim_text value, bk_vim_text other) {
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    uint32_t at = 0;
+    BK_ASSERT(what >= OPTIONS_ADD);
+    if (what != OPTIONS_TAKE) {
+        bk_vim_build_add(&build, what == OPTIONS_ADD ? value : other);
+        bk_vim_build_add(&build, what == OPTIONS_ADD ? other : value);
+        return bk_vim_build_text(&build);
+    }
+    while (at < value.size && !bk_vim_text_starts(bk_vim_text_part(value, at, value.size), other)) {
+        at += 1;
+    }
+    if (at == value.size) return value;
+    BK_ASSERT(at + other.size <= value.size);
+    bk_vim_build_add(&build, bk_vim_text_part(value, 0, at));
+    bk_vim_build_add(&build, bk_vim_text_part(value, at + other.size, value.size));
+    return bk_vim_build_text(&build);
+}
+
 /// The value that an item writes. False if it makes no sense.
 static bool options_set_value(bk_vim_window *window, const options_set_item *item,
     bk_vim_option_scope scope, bk_vim_text *value) {
@@ -173,7 +195,9 @@ static bool options_set_value(bk_vim_window *window, const options_set_item *ite
     if (option->kind == BK_VIM_OPTION_NUMBER) {
         return options_set_count(window, item->what, now, item->value, value);
     }
-    *value = options_set_list(window, item->what, now, item->value);
+    *value = bk_vim_option_is_letters(option)
+                 ? options_set_letters(window, item->what, now, item->value)
+                 : options_set_list(window, item->what, now, item->value);
     return true;
 }
 

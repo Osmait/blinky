@@ -22,6 +22,7 @@ set(vim_sources
   modules/vim/indents.c
   modules/vim/insert.c
   modules/vim/insert_block.c
+  modules/vim/insert_break.c
   modules/vim/insert_edits.c
   modules/vim/insert_replace.c
   modules/vim/insert_pairs.c

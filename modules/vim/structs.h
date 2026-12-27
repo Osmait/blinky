@@ -95,6 +95,7 @@ typedef struct bk_vim_buffer_options {
     uint8_t keywords_text[BK_VIM_NAME_BYTES * 2U];
     uint8_t file_type[BK_VIM_NAME_BYTES];
     uint8_t comment[BK_VIM_NAME_BYTES];
+    uint8_t formats[BK_VIM_NAME_BYTES]; // `'formatoptions'`: each letter once.
 } bk_vim_buffer_options;
 
 typedef struct bk_vim_window_options {
@@ -337,6 +338,13 @@ typedef struct bk_vim_insert {
     bool has_parts;      // A cursor key, and maybe something typed since.
     bool is_raw_full;    // Something typed did not fit in `raw`, so it is not done again.
     bool has_left_block; // The line where the block starts was joined with the one before.
+    // No line can be broken before the cursor: the text and the place where that was so, and what a
+    // line starts with there. The version is zero if nobody knows.
+    uint64_t unbroken_version;
+    uint32_t unbroken_end;
+    uint32_t unbroken_least;
+    bool is_long;  // Its first line was longer than `'textwidth'`: with `l` it stays whole.
+    bool is_whole; // What comes is of some lines, which are not broken nor go on a comment.
 } bk_vim_insert;
 
 typedef enum bk_vim_operator {

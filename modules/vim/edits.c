@@ -350,6 +350,19 @@ static void edits_mark_lines(
     BK_ASSERT(mark->next > 0);
 }
 
+/// A mark in the blanks that a line break takes the place of stays in its line, at the end.
+static void edits_mark_blanks(
+    const bk_vim_window *window, const bk_vim_edits *edits, bk_vim_mark *mark) {
+    const uint32_t place = bk_vim_mark_place(window, mark);
+    const uint32_t first = edits_first(edits, place, false);
+    BK_ASSERT(edits->are_breaks);
+    if (first == edits->count) return;
+    const blk_edit *edit = &edits->all[first];
+    if (edit->start >= place || edit->end == place) return;
+    mark->next = bk_vim_edits_move(edits, place, false);
+    BK_ASSERT(mark->next > 0);
+}
+
 typedef enum edits_reach {
     EDITS_OUT,     // The lines around change, and this one is the same.
     EDITS_IN_LINE, // The line is still there, and other letters are in it.
@@ -416,6 +429,7 @@ static void edits_mark_next(
     BK_ASSERT(!mark->is_in_line);
     if (!mark->is_set) return;
     if (edits->are_lines) edits_mark_lines(window, edits, mark);
+    if (edits->are_breaks) edits_mark_blanks(window, edits, mark);
     if (mark->next == 0 && last != BK_VIM_NOWHERE) edits_mark_column(window, edits, mark, last);
 }
 
@@ -456,7 +470,8 @@ static void edits_marks(bk_vim_window *window, const bk_vim_edits *edits, bool i
     uint32_t last = 0;
     if (edits != NULL) {
         const uint32_t end = (uint32_t)edits->all[edits->count - 1U].end;
-        last = bk_vim_line_end(window, bk_vim_place_of(window, end).row);
+        last = edits->are_breaks ? BK_VIM_NOWHERE
+                                 : bk_vim_line_end(window, bk_vim_place_of(window, end).row);
     }
     for (uint32_t index = 0; index < BK_VIM_MARKS + BK_VIM_MARK_SPECIALS; index += 1) {
         const bool is_letter = index < BK_VIM_MARKS;

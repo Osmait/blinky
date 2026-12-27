@@ -94,6 +94,13 @@ and the others that an app draws. The
 keys follow `'tabstop'` at once, so it has to go to `blk_editor_settings_set` of the editors of that document: if not, `j` goes
 to another column than the one that is seen.
 
+## The width of a line
+
+`:set tw=80` breaks a line while it is typed, at the last blanks that fit. The next line has the indentation, and the mark of
+the comment that `'commentstring'` says, so an app sets that option for the language of each file, as `setlocal cms=//\ %s`.
+`'formatoptions'` says what is broken, and it is `tcqj` from the start, as in Neovim. For code, `:set fo-=t fo+=ro` breaks only
+the comments, and Enter, `o` and `O` go on with them. Text that `blk_vim_text` gives in one piece, as a paste, is not broken.
+
 ## Pairs
 
 Vim closes no bracket by itself, and a person who comes from another editor expects it. With `BLK_VIM_CLOSES_PAIRS` in `flags`

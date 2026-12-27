@@ -3,10 +3,12 @@
 #include "vim/insert_parts.h"
 
 #include "base/assert.h"
+#include "base/memory.h"
 
 #include "vim/edits.h"
 #include "vim/kept.h"
 #include "vim/lines.h"
+#include "vim/near.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -133,4 +135,66 @@ bool bk_vim_replaced_back(bk_vim_window *window, uint32_t start) {
     // Before the first one that was typed the cursor only goes back.
     window->cursor = place < start ? place : start;
     return true;
+}
+
+/// Where the letters that were typed after a place start in the list. `*place` goes there.
+static uint32_t replaced_index(
+    const bk_vim_insert *insert, uint32_t index, uint32_t *place, uint32_t wanted) {
+    uint32_t found = index;
+    BK_ASSERT(index <= insert->replaced_count);
+    while (found > 0 && *place > wanted) {
+        found -= 1;
+        BK_ASSERT(insert->replaced[found].inserted_bytes <= *place);
+        *place -= insert->replaced[found].inserted_bytes;
+    }
+    return found;
+}
+
+void bk_vim_replaced_here(bk_vim_window *window) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(window->mode == BK_VIM_REPLACE);
+    if (insert->replaced_end != window->cursor) bk_vim_replaced_forget(insert);
+    insert->replaced_end = window->cursor;
+    BK_ASSERT(insert->replaced_bytes <= insert->replaced_end);
+}
+
+void bk_vim_replaced_break(bk_vim_window *window, uint32_t start, uint32_t end, uint32_t size) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(start < end);
+    BK_ASSERT(size > 0);
+    if (end < insert->replaced_end - insert->replaced_bytes) { // Before all that was typed.
+        insert->replaced_end = insert->replaced_end - (end - start) + size;
+        return;
+    }
+    uint32_t place = insert->replaced_end;
+    const uint32_t after = replaced_index(insert, insert->replaced_count, &place, end);
+    BK_ASSERT(place == end);
+    const uint32_t first = replaced_index(insert, after, &place, start);
+    const uint32_t blanks = end - start;
+    const uint32_t typed = end - place;
+    bk_vim_kept *text = &insert->replaced_text;
+    const uint32_t old = first < insert->replaced_count ? insert->replaced[first].old_first
+                                                        : text->size;
+    const uint32_t rest = after < insert->replaced_count ? insert->replaced[after].old_first
+                                                         : text->size;
+    const uint32_t count = insert->replaced_count - after;
+    BK_ASSERT(old + blanks + (text->size - rest) <= text->room);
+    BK_ASSERT(first + 1U + count <= insert->replaced_max);
+    bk_memory_move(text->bytes + old + blanks, text->bytes + rest, text->size - rest);
+    const bk_vim_place at = bk_vim_place_of(window, start);
+    bk_vim_near line = bk_vim_near_open(window, at.row);
+    for (uint32_t index = 0; index < blanks; index += 1) {
+        text->bytes[old + index] = bk_vim_near_byte(&line, at.column + index);
+    }
+    text->size = old + blanks + (text->size - rest);
+    bk_memory_move(&insert->replaced[first + 1U], &insert->replaced[after],
+        (uint64_t)count * sizeof(insert->replaced[0]));
+    insert->replaced[first] = (bk_vim_replaced){
+        .inserted_bytes = size, .old_first = old, .old_bytes = blanks};
+    insert->replaced_count = first + 1U + count;
+    for (uint32_t index = first + 1U; index < insert->replaced_count; index += 1) {
+        insert->replaced[index].old_first = insert->replaced[index].old_first - rest + old + blanks;
+    }
+    insert->replaced_bytes = insert->replaced_bytes - typed + size;
+    insert->replaced_end = insert->replaced_end - blanks + size;
 }

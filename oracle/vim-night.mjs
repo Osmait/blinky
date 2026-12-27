@@ -52,6 +52,9 @@ const replaced = () => maybe(12, () => '\\n') || pattern();
 const other = () => one(['', 'Z', '&&', '\\r', '<lt>&>', 'é', '\\u&', '~', '-']);
 const typed = () => many(4, () => pick(5) === 0 ? one(['<BS>', '<C-w>', '<C-u>', '<CR>', '<Tab>', '<C-t>', '<C-d>', '<Left>', '<Right>', '<Up>', '<Down>', '<Del>',
 	'<C-r>"', '<C-r>a', '<C-y>', '<C-e>', '<C-o>x', '<C-o>w', '<Home>', '<End>']) : one(['Z', 'one two', '(', ')', ' ', 'é', '9', ','])) + '<Esc>';
+/** Words for a line that is broken. */
+const worded = () => pick(4) === 0 ? one(['<BS>', '<C-w>', '<C-u>', '<CR>', '<Tab>', '<Left>', '<C-r>"', '<C-t>', '/']) :
+	one([' one two', ' é ñandú x', 'three four ', ' 日本 a', 'a  b', ' foo(a, b) ', ' ', ' // x yy', ' */ z ']);
 /** Without the keys of `block-insert-live`, and without a dot in both: after `ca[` where there is none, these are commands. */
 const plain = () => many(3, () => one(['Z', 'one two', '(', ' ', 'é', '9', '<BS>'])) + '<Esc>';
 const register = () => maybe(6, () => `"${one(['a', 'A', 'b', '_', '0', '1', '-', '"'])}`);
@@ -90,6 +93,9 @@ const kinds = [
 	[2, () => `:${one(['', '', '1,2', '.', '.,$', '3'])}ret${one(['', 'ab', 'ab!', 'ab!'])}${one(['', ' 4', ' 2', ' 3', ' -indentonly', ' -indentonly 4', ' 0', ' 4x'])}<CR>`],
 	[1, () => `:${one(['s/ /\\t/g', 's/^/\\t /', '%s/ /\\t/', '%s/^/  \\t/'])}<CR>`],
 	[1, () => `:set ${one(['ts=4', 'ts=3', 'et', 'noet', 'nowrap', 'nu'])}<CR>`],
+	// Lines that are broken while they are typed. The width stays for the next keys, and `///` is not in the texts.
+	[3, () => `:set tw=${one(['5', '9', '12', '20'])}${one(['', '', ' fo+=r', ' fo+=ro', ' fo+=l', ' fo-=t', ' fo=c', ' noai', ' et sw=2'])}<CR>${maybe(3, small)}` +
+		`${number()}${one(['A', 'i', 'a', 'o', 'O', 'I', 'cw', 'cc', 'S'])}${maybe(3, () => one(['// ', '/* ', '  * ', '(']))}${many(3, worded)}<Esc>${maybe(3, () => one(['.', 'j.', 'ugg0.', '`[', '`]', 'gi<Esc>']))}`],
 	// A register in lines of its own, and the last insert.
 	[3, () => `:${one(['', '', '0', '$', '1', '.,$', '-', '2'])}${one(['put', 'put', 'iput', 'pu'])}${one(['', '', '!'])}${one(['', ' a', ' b', ' "', ' 0', ' 1', ' -', ' _', ' .'])}<CR>`],
 	[2, () => `q${one(['a', 'b'])}${small()}${maybe(2, () => 'j')}q${maybe(4, () => '99') || number()}@${one(['a', 'b', '@'])}<Esc>`],
@@ -137,6 +143,8 @@ vim.cmd('set nosmarttab nohlsearch noincsearch commentstring=//\\\\ %s nrformats
 vim.cmd('mapclear | mapclear!') -- Y, and * over an area, are mappings of Neovim.
 vim.fn.writefile(case.lines, vim.env.TEXT)
 vim.cmd('edit ' .. vim.fn.fnameescape(vim.env.TEXT))
+-- The file type of a \`.txt\` leaves no comments. These are the ones that the module knows.
+vim.cmd('setlocal comments=s1:/*,mb:*,ex:*/,:///,:// commentstring=//\\\\ %s')
 -- What opening a file leaves: the previous place, and what was changed last.
 vim.cmd('clearjumps | delmarks []')
 vim.api.nvim_win_set_cursor(0, { case.row + 1, case.col })

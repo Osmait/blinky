@@ -26,7 +26,8 @@ typedef struct bk_vim_edits {
     uint32_t room;
     bool
         are_lines; // What goes in at the start of a line is whole lines: its marks go down with it.
-    bool are_joins; // Each line break that goes away takes its line, also after an empty one.
+    bool are_joins;  // Each line break that goes away takes its line, also after an empty one.
+    bool are_breaks; // The marks after a line break go with their letters to the new line.
     bk_vim_edits_line line;
     bool is_region; // The cursor goes to its start first, and `U` goes there.
 } bk_vim_edits;

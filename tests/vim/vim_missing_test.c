@@ -189,6 +189,7 @@ static void a_default_that_is_not_the_one_of_neovim_is_in_the_document(void) {
         {"  filetype=", ""},
         {"  commentstring=", ""},
         {"  textwidth=", "0"},
+        {"  formatoptions=", "tcqj"},
     };
     static char bytes[FILE_BYTES_MAX + 1U];
     char all[4096];

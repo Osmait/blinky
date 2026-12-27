@@ -6,6 +6,7 @@
 #include "blinky.h"
 #include "vim/edits.h"
 #include "vim/follow.h"
+#include "vim/insert_parts.h"
 #include "vim/lines.h"
 #include "vim/operators.h"
 #include "vim/scratch.h"
@@ -47,8 +48,9 @@ bool bk_vim_pair_type(bk_vim_window *window, bk_vim_text letter, bool *is_done) 
     bk_vim_build_add(&build, letter);
     bk_vim_build_add(
         &build, (bk_vim_text){.bytes = close.text, .size = (uint32_t)close.text_bytes});
-    const uint32_t start = window->cursor;
     const bk_vim_text both = bk_vim_build_text(&build);
+    if (!bk_vim_insert_break(window, letter.bytes[0])) return false;
+    const uint32_t start = window->cursor;
     if (!bk_vim_change(window, start, start, both)) return false;
     window->insert.indent_row = BK_VIM_NOWHERE;
     window->cursor = start + letter.size;

@@ -36,6 +36,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   Vim. What came after them was done. `:undo` and `:redo` only say it, and the line goes on.
 - **Vim**: `u` and CTRL-R leave the cursor where the command was typed, as Neovim 0.13: after `vjd` where `v` was, and after a
   mapping where its key was. It went to the change. A redo of something far from there goes to the first line that changed.
+- **Vim**: `'textwidth'` breaks a line while it is typed, with the indentation and the mark of its comment, as in Neovim 0.13.
+  There is `'formatoptions'`, with `tcqj` from the start: `t`, `c`, `r`, `o`, `l` and `j` do what they do there.
 - **Vim**: `:retab`, with a range, `!`, `-indentonly` and a width, as in Neovim 0.13. With a width it sets `'tabstop'` of the
   document, which an app gets as `BLK_VIM_EVENT_OPTION`.
 - **Vim**: `:set` of `'tabstop'`, `'number'`, `'wrap'` and the others that move the letters of the screen makes `j` and `k`

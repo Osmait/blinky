@@ -27,7 +27,7 @@ typedef struct bk_vim_option {
     bk_vim_text name; // The long one.
 } bk_vim_option;
 
-#define BK_VIM_OPTIONS_COUNT 46U
+#define BK_VIM_OPTIONS_COUNT 47U
 #define BK_VIM_TAB_SIZE_MAX 9999U // As in Vim.
 
 bk_vim_option bk_vim_option_at(uint32_t place);
@@ -54,6 +54,12 @@ bool bk_vim_option_is_measured(const bk_vim_option *option);
 
 /// Whether the value that it has now is one of Vim that does nothing here.
 bool bk_vim_option_is_idle(const bk_vim_window *window, const bk_vim_option *option);
+
+/// Whether `'formatoptions'` has a letter.
+bool bk_vim_option_formats(const bk_vim_window *window, char letter);
+
+/// Whether the value is letters one after another, without commas, as the one of `'formatoptions'`.
+bool bk_vim_option_is_letters(const bk_vim_option *option);
 
 /// False if the value makes no sense, and the message says why.
 bool bk_vim_option_write(bk_vim_window *window, const bk_vim_option *option, bk_vim_text value,
