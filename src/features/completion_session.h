@@ -144,7 +144,7 @@ typedef struct bk_completion_suffix {
 /// The other edits of the last one that was accepted, which may come later.
 typedef struct bk_completion_late {
     uint32_t item;
-    uint32_t line; // The first end of a change since then, in lines and units.
+    uint32_t line; // The first start of a change since then, in lines and units.
     uint32_t column;
     bool is_on;
     bool has_stop; // Something that is typed is another undo.

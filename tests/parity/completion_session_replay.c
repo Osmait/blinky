@@ -56,6 +56,8 @@ typedef struct replay {
     bool has_fallen_back;
     bool is_pair;
     const char *wrong; // What is not as in Monaco.
+    bool is_over;      // From here on Monaco has another text (`docs/DIVERGENCES.md`).
+    uint32_t overs;
     uint32_t accepts;
     uint32_t seen;
 } replay;
@@ -371,6 +373,19 @@ static bool step_of_editor(replay *self, uint32_t step, uint32_t name) {
     return true;
 }
 
+// Monaco compares where each one starts with where a change ended, so one that starts or ends
+// inside of what changed goes in there. Here none of them does.
+static bool is_over_a_change(
+    const bk_completion_late *late, const bk_completion_edit *edits, uint32_t count) {
+    if (!late->is_on || !late->has_place) return false;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_completion_range *range = &edits[index].range;
+        if (range->line_end > late->line) return true;
+        if (range->line_end == late->line && range->end > late->column) return true;
+    }
+    return false;
+}
+
 static void step_of_list(replay *self, uint32_t step, uint32_t name) {
     static const bk_completion_go ways[] = {BK_COMPLETION_GO_NEXT, BK_COMPLETION_GO_NEXT,
         BK_COMPLETION_GO_PREVIOUS, BK_COMPLETION_GO_FIRST, BK_COMPLETION_GO_LAST};
@@ -403,7 +418,11 @@ static void step_of_list(replay *self, uint32_t step, uint32_t name) {
         const bool has_edits = record->nodes[list].kind == JSON_ARRAY;
         self->is_late[self->last] = false;
         self->edits[self->last] = has_edits ? list : JSON_NONE;
-        (void)bk_completion_late_edits(completion, has_edits ? edits : NULL, count);
+        const uint32_t content = self->world.document->content;
+        self->is_over = has_edits && is_over_a_change(&completion->late, edits, count);
+        const bk_done done = bk_completion_late_edits(completion, has_edits ? edits : NULL, count);
+        if (self->is_over) TEST_CHECK(done.result == BK_NOTHING_TO_DO);
+        if (self->is_over) TEST_CHECK(self->world.document->content == content);
         completion_world_tokens(&self->world);
     } else {
         TEST_CHECK(json_is_text(record, name, "cancel"));
@@ -571,6 +590,7 @@ static uint32_t session_play(replay *self) {
     const json *record = &self->record;
     self->texts_used = 0;
     self->wrong = NULL;
+    self->is_over = false;
     self->is_pair = is_true(self, 0, "isPair");
     const bk_name text = text_of(self, json_member(record, 0, "text"));
     completion_world_open(&self->world, (const char *)text.text, &completion_world_limits);
@@ -583,7 +603,7 @@ static uint32_t session_play(replay *self) {
     TEST_CHECK(bk_completion_sources_set(&self->world.completion, letters, 3) == BK_OK);
     const uint32_t steps = json_member(record, 0, "steps");
     uint32_t at = 0;
-    for (; at < record->nodes[steps].count && self->wrong == NULL; at += 1) {
+    for (; at < record->nodes[steps].count && self->wrong == NULL && !self->is_over; at += 1) {
         const uint32_t step = json_item(record, steps, at);
         const uint32_t name = json_item(record, step, 0);
         bk_completion *completion = &self->world.completion;
@@ -595,7 +615,12 @@ static uint32_t session_play(replay *self) {
         if (completion->task == BK_COMPLETION_TASK_ACCEPT) {
             accept(self, (bk_completion_accept){.at = completion->best_at, .is_best = true});
         }
-        compare(self, json_item(record, step, record->nodes[step].count - 1U));
+        const uint32_t now = json_item(record, step, record->nodes[step].count - 1U);
+        // Monaco refuses nearly all of those too.
+        self->is_over = self->is_over && !text_is_same(self, now);
+        self->overs += self->is_over;
+        if (self->is_over) continue;
+        compare(self, now);
         if (self->wrong != NULL) show(self);
     }
     completion_world_close(&self->world);
@@ -628,9 +653,11 @@ static void as_in_monaco(void) {
     }
     (void)printf("%u sessions with %u steps, %u wrong; %u times a list was seen, %u accepted\n",
         played, steps, wrong, self.seen, self.accepts);
+    (void)printf("%u ended at a late edit that writes over a change\n", self.overs);
     TEST_CHECK(fclose(file) == 0);
     TEST_CHECK(played > 0);
     TEST_CHECK(wrong == 0);
+    TEST_CHECK(self.overs * 50U < played);
 }
 
 int main(int count, char **arguments) {

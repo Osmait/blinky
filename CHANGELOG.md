@@ -1159,6 +1159,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   took 179 ms, and take 3.
 - **Faster**: `blk_suggestions_state_get` and `blk_suggestions_select` with the cursor after a long indentation read it once,
   and not once for each suggestion.
+- The edits of a proposal that come late (`blk_completion_late_edits`) are `BLK_NOTHING_TO_DO` also if the text changed inside of
+  what one of them replaces. They took out what somebody had just written there.
 - **Faster**: a key that opens no proposals no longer reads all the blanks at the start of its line: with 8 MiB of them it
   took some milliseconds, also with every automatic way to open them turned off.
 - **Fixed**: the late answer of a formatter to a letter could take out what was written since below the line of that letter.

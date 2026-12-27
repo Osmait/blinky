@@ -377,6 +377,67 @@ static void others_after_late_edits(void) {
     }
 }
 
+// What somebody else writes in the lines above, before the other edits come.
+typedef struct late_row {
+    blk_edit change;
+    blk_unit_range ranges[2];
+    uint32_t ranges_count;
+    blk_result result;
+    const char *text;
+} late_row;
+
+static blk_edit change_of(uint64_t start, uint64_t end, const char *text) {
+    return (blk_edit){
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+// They go in only if nothing changed before their end: a range that somebody else wrote in, or
+// that lost its end, would take out what is there now (#603).
+static void late_edits_over_what_changed(void) {
+    static proposals_world self;
+    const late_row rows[] = {
+        // Inside of it, over it, and over its end or its start.
+        {change_of(1, 1, "NEW"), {{0, 0, 0, 6}}, 1, BLK_NOTHING_TO_DO, "aNEWbcdef\nij\nfoo"},
+        {change_of(1, 5, "NEW"), {{0, 2, 0, 4}}, 1, BLK_NOTHING_TO_DO, "aNEWf\nij\nfoo"},
+        {change_of(3, 5, ""), {{0, 2, 0, 4}}, 1, BLK_NOTHING_TO_DO, "abcf\nij\nfoo"},
+        {change_of(1, 3, ""), {{0, 2, 0, 4}}, 1, BLK_NOTHING_TO_DO, "adef\nij\nfoo"},
+        // Its end was there, and the line is shorter now.
+        {change_of(3, 6, ""), {{0, 2, 0, 6}}, 1, BLK_NOTHING_TO_DO, "abc\nij\nfoo"},
+        // Several lines, in the change and in the edit.
+        {change_of(4, 8, "x"), {{1, 1, 1, 2}}, 1, BLK_NOTHING_TO_DO, "abcdxj\nfoo"},
+        {change_of(8, 8, "x"), {{0, 5, 1, 2}}, 1, BLK_NOTHING_TO_DO, "abcdef\nixj\nfoo"},
+        // One of them is enough to leave them all out, in any order.
+        {change_of(8, 8, "x"), {{0, 0, 0, 1}, {1, 0, 1, 2}}, 2, BLK_NOTHING_TO_DO,
+            "abcdef\nixj\nfoo"},
+        {change_of(8, 8, "x"), {{1, 0, 1, 2}, {0, 0, 0, 1}}, 2, BLK_NOTHING_TO_DO,
+            "abcdef\nixj\nfoo"},
+        // Before all that changed, and until where it starts.
+        {change_of(1, 1, "NEW"), {{0, 0, 0, 0}}, 1, BLK_OK, "ZaNEWbcdef\nij\nfoo"},
+        {change_of(4, 8, "x"), {{0, 1, 0, 4}}, 1, BLK_OK, "aZxj\nfoo"},
+        {change_of(8, 8, "x"), {{0, 0, 0, 1}, {0, 5, 1, 1}}, 2, BLK_OK, "ZbcdeZxj\nfoo"},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        const late_row *one = &rows[row];
+        proposals_open(&self, "abcdef\nij\nf");
+        const blk_proposal foo = word("foo", 1);
+        TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+        TEST_CHECK(answer(&self, &foo, 1) == BLK_OK);
+        const blk_completion_accept accept = {.size = sizeof(accept), .flags = BLK_ACCEPT_LATE};
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+        const blk_command command = {.size = sizeof(command), .edits = &one->change, .count = 1};
+        TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+        blk_completion_follow(self.completion);
+        blk_unit_edit late[2];
+        for (uint32_t at = 0; at < one->ranges_count; at += 1) {
+            late[at] = (blk_unit_edit){.range = one->ranges[at], .text = piece("Z")};
+        }
+        TEST_CHECK(blk_completion_late_edits(self.completion, late, one->ranges_count, NULL) ==
+                   one->result);
+        text_is(&self, one->text);
+        proposals_close(&self);
+    }
+}
+
 static void a_letter_that_accepts(void) {
     static proposals_world self;
     proposals_open(&self, "f");
@@ -982,6 +1043,7 @@ int main(void) {
         TEST_CASE(the_best_and_the_others),
         TEST_CASE(others_after_an_edit_of_somebody_else),
         TEST_CASE(others_after_late_edits),
+        TEST_CASE(late_edits_over_what_changed),
         TEST_CASE(a_letter_that_accepts),
         TEST_CASE(a_snippet_with_other_edits),
         TEST_CASE(answers_that_are_wrong),

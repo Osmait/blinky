@@ -65,7 +65,7 @@ bool bk_completion_has_others(const bk_completion *self);
 uint32_t bk_completion_other(bk_completion *self, bool is_next);
 
 /// The other edits of the last one, that came late. BK_NOTHING_TO_DO if they are of no use, as
-/// something changed before them.
+/// something changed before the end of one of them.
 bk_done bk_completion_late_edits(
     bk_completion *self, const bk_completion_edit *edits, uint32_t edits_count);
 

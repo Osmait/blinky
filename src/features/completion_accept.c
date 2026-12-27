@@ -159,9 +159,10 @@ void bk_completion_leave(
     BK_ASSERT(late->is_on || !late->has_typed);
     (void)all;
     if (!late->is_on) return;
-    const uint32_t line = change->end_old.of[BK_SUM_BREAKS];
+    // The text before the first start is the one that there was, and its places are the same ones.
+    const uint32_t line = change->start.of[BK_SUM_BREAKS];
     const bk_byte start = {bk_reader_line(reader, (bk_line){line}).start};
-    const uint32_t column = change->end_old.of[BK_SUM_UNITS] -
+    const uint32_t column = change->start.of[BK_SUM_UNITS] -
                             bk_reader_place(reader, start).of[BK_SUM_UNITS];
     const bool is_first = !late->has_place || line < late->line ||
                           (line == late->line && column < late->column);
@@ -169,6 +170,14 @@ void bk_completion_leave(
     late->has_place = true;
     late->line = line;
     late->column = column;
+}
+
+// Whether a place is after where the first change starts, so it may be another one now.
+static bool late_is_after(const bk_completion_late *late, uint32_t line, uint32_t column) {
+    BK_ASSERT(late->is_on);
+    BK_ASSERT(late->has_place || late->line == 0);
+    if (!late->has_place) return false;
+    return line > late->line || (line == late->line && column > late->column);
 }
 
 bk_done bk_completion_late_edits(
@@ -186,9 +195,11 @@ bk_done bk_completion_late_edits(
     const bool has_others = bk_completion_has_others(self);
     for (uint32_t index = 0; index < edits_count; index += 1U) {
         const bk_completion_range *range = &edits[index].range;
-        const bool is_after = range->line > then.line ||
-                              (range->line == then.line && range->start > then.column);
-        if (then.has_place && is_after) return (bk_done){.result = BK_NOTHING_TO_DO};
+        // Monaco looks only at the start, and writes over what somebody put inside.
+        if (late_is_after(&then, range->line, range->start) ||
+            late_is_after(&then, range->line_end, range->end)) {
+            return (bk_done){.result = BK_NOTHING_TO_DO};
+        }
     }
     if (then.has_typed) bk_document_group_close(self->editor->document);
     const bk_done done = accept_edits(self, edits, edits_count, NULL);

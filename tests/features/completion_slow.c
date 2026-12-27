@@ -64,8 +64,12 @@ typedef struct slow {
     uint32_t past_count;
     slow_item items[ITEMS_MAX]; // By their number, that goes around.
     uint32_t next_id;
-    uint32_t late_id; // The last one that was accepted without its other edits.
-    uint32_t last_id; // The last one that was accepted.
+    uint32_t late_id;    // The last one that was accepted without its other edits.
+    uint32_t last_id;    // The last one that was accepted.
+    slow_text late_from; // What the other edits that come late are of.
+    bool is_late_known;
+    uint32_t late_same; // As far as here, it was always the same text since then.
+    uint32_t late_sure; // As far as here, nothing was written, not even the same letters.
     bool is_other_mode;
     bool is_known;       // What the last accepted one writes.
     bool is_after_known; // What there is after where the proposals were asked.
@@ -134,6 +138,7 @@ static uint32_t byte_of(const char *line, uint32_t units) {
 static void put(slow_text *text, uint32_t start, uint32_t end, const char *with) {
     const uint32_t size = (uint32_t)strlen(with);
     TEST_CHECK(start <= end && end <= text->size);
+    TEST_CHECK(text->size < TEXT_MAX);
     TEST_CHECK(text->size + size < TEXT_MAX);
     memmove(&text->text[start + size], &text->text[end], text->size - end);
     memcpy(&text->text[start], with, size);
@@ -330,6 +335,49 @@ static void answer(slow *self) {
     bk_completion_show(completion, NULL, 0);
 }
 
+// The other edits that come late
+// --------------------------------------------------------------------
+
+static uint32_t common_of(const slow_text *one, const slow_text *other) {
+    uint32_t same = 0;
+    while (same < one->size && same < other->size && one->text[same] == other->text[same]) {
+        same += 1;
+    }
+    return same;
+}
+
+static uint32_t least(uint32_t one, uint32_t other) {
+    return one < other ? one : other;
+}
+
+// After each step. What a cursor writes starts in its line, or takes out the end of the one before.
+static void late_watch(slow *self, const slow_text *was, uint64_t version) {
+    const uint32_t line = least(line_start(was), line_start(&self->now));
+    self->late_same = least(self->late_same, common_of(&self->late_from, &self->now));
+    if (self->world.document->version == version) return;
+    self->late_sure = least(self->late_sure, line == 0 ? 0 : line - 1U);
+}
+
+// `text` is what there was before the one that is accepted now.
+static void late_start(slow *self, const slow_text *text, bool is_known) {
+    self->late_from = *text;
+    self->is_late_known = is_known;
+    self->late_same = text->size;
+    self->late_sure = text->size;
+}
+
+static uint32_t row_of(const slow_text *text, uint32_t at) {
+    uint32_t row = 0;
+    for (uint32_t before = 0; before < at; before += 1) row += text->text[before] == '\n';
+    return row;
+}
+
+static uint32_t units_at(slow_text text, uint32_t at) {
+    text.cursor = at;
+    const uint32_t line = line_start(&text);
+    return units_of(&text.text[line], at - line);
+}
+
 // What accepting does to the text that there was.
 static void put_item(slow *self, const slow_item *item, bool is_replacing) {
     const uint32_t line = line_start(&self->now);
@@ -344,6 +392,7 @@ static void put_item(slow *self, const slow_item *item, bool is_replacing) {
 static void accept(slow *self, uint32_t at, bool is_instead) {
     bk_completion *completion = &self->world.completion;
     const slow_item *item = item_seen(self, at);
+    const slow_text was = self->now;
     if (!is_instead) self->is_other_mode = byte_next(self, 2) == 1;
     bk_snippet_values values = {.random = {1, 2}};
     const bk_completion_accept how = {.at = at,
@@ -378,6 +427,8 @@ static void accept(slow *self, uint32_t at, bool is_instead) {
     // of Monaco have what is written then.
     if (!is_instead) self->is_known = item->request == self->request;
     if (is_instead && item->request != self->request) self->is_known = false;
+    if (how.is_late)
+        late_start(self, is_instead ? &self->before : &was, !is_instead || self->is_known);
     if (self->is_known) {
         put_item(self, item, is_replacing);
     } else {
@@ -418,6 +469,7 @@ static void other_step(slow *self) {
 
 // Undo goes to a text that there was. How many letters it takes is of another test.
 static void undo_step(slow *self, bk_do_kind kind) {
+    self->late_sure = 0; // It may write anywhere.
     completion_world_do(&self->world, (bk_do){.kind = kind}, BK_COMPLETION_EVENT_OTHER);
     self->now = text_read(self);
     bool is_known = false;
@@ -428,19 +480,38 @@ static void undo_step(slow *self, bk_do_kind kind) {
     items_forget(self);
 }
 
+// Any range of the text that they are of. They go in if nothing was written before its end, and
+// what they take out is what there was.
 static void late_step(slow *self) {
-    const bk_completion_edit edit = {.text = completion_world_name("i-")};
+    const slow_text *from = &self->late_from;
     const bool is_on = self->world.completion.late.is_on;
+    uint32_t start = 0;
+    uint32_t end = 0;
+    if (is_on && self->is_late_known) {
+        start = byte_next(self, 256) % (from->size + 1U);
+        while (!is_letter_start(from, start)) start -= 1;
+        end = start;
+        for (uint32_t left = byte_next(self, 5); left > 0; left -= 1) end = right_of(from, end);
+    }
+    const bk_completion_edit edit = {.range = {.line = row_of(from, start),
+                                         .start = units_at(*from, start),
+                                         .line_end = row_of(from, end),
+                                         .end = units_at(*from, end)},
+        .text = completion_world_name("i-")};
     const bk_done done = bk_completion_late_edits(&self->world.completion, &edit, 1);
     completion_world_tokens(&self->world);
-    TEST_CHECK(done.result == (is_on ? BK_OK : BK_NOTHING_TO_DO));
+    TEST_CHECK(done.result == BK_OK || done.result == BK_NOTHING_TO_DO);
+    if (!is_on) TEST_CHECK(done.result == BK_NOTHING_TO_DO);
+    if (is_on && end <= self->late_sure) TEST_CHECK(done.result == BK_OK);
+    if (is_on && end > self->late_same) TEST_CHECK(done.result == BK_NOTHING_TO_DO);
     if (!is_on) return;
     self->items[self->late_id % ITEMS_MAX].has_edits = true;
+    if (done.result != BK_OK) return;
     // Those of one from before are a group of undo of their own. Putting another instead of the
     // last one undoes one group, as in Monaco, so it is these and not what the last one wrote.
     if (self->late_id != self->last_id) self->is_known = false;
     // A cursor at the start may stay there or not: it is of the edits.
-    put(&self->now, 0, 0, "i-");
+    put(&self->now, start, end, "i-");
     self->now.cursor = text_read(self).cursor;
 }
 
@@ -508,6 +579,7 @@ void completion_slow_run(const uint8_t *bytes, uint32_t bytes_count) {
     self->past_count = 0;
     self->next_id = 0;
     self->late_id = 0;
+    self->is_late_known = false;
     self->request = 0;
     self->now = (slow_text){.size = sizeof(text) - 1U};
     memcpy(self->now.text, text, sizeof(text));
@@ -518,10 +590,17 @@ void completion_slow_run(const uint8_t *bytes, uint32_t bytes_count) {
     completion->settings.is_graceful = false;
     completion->settings.is_replacing = byte_next(self, 2) == 1;
     completion->settings.is_reopening = byte_next(self, 2) == 1;
+    if (byte_next(self, 2) == 1) {
+        completion_world_select(&self->world, 2, 0);
+        self->now.cursor = text_read(self).cursor;
+    }
     text_keep(self);
     for (uint32_t steps = 0; steps < STEPS_MAX && self->at < bytes_count; steps += 1) {
+        const slow_text was = self->now;
+        const uint64_t version = self->world.document->version;
         step(self);
         text_check(self);
+        late_watch(self, &was, version);
         list_check(self);
     }
     for (uint32_t steps = 0; steps < STEPS_MAX * 2U; steps += 1) undo_step(self, BK_DO_UNDO);
