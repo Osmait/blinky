@@ -93,7 +93,7 @@ static void app_proposals_event(sim *self, const sim_event *event) {
 
 static void app_signatures_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
-    if (editor == NULL) return;
+    if (editor == NULL || editor->signatures == NULL) return;
     const uint32_t count = sim_choose(self, 3);
     sim_did(self, "blk_signatures_answer",
         blk_signatures_answer(editor->signatures, event->request, count, sim_choose(self, 3)),
@@ -127,6 +127,7 @@ static void app_tick_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
     if (editor == NULL) return;
     if (event->request == 1) {
+        if (editor->signatures == NULL) return;
         blk_signatures_tick(editor->signatures);
         sim_done(self, "blk_signatures_tick");
         return;
@@ -180,7 +181,7 @@ static void answer_failed(sim *self, const sim_server_asked *asked, sim_editor *
     if (asked->method == BLK_LSP_TEXT_DOCUMENT_COMPLETION && editor->completion != NULL) {
         answer_proposals(self, editor, asked->core_request, asked->sources, &none);
     }
-    if (asked->method == BLK_LSP_TEXT_DOCUMENT_SIGNATURE_HELP) {
+    if (asked->method == BLK_LSP_TEXT_DOCUMENT_SIGNATURE_HELP && editor->signatures != NULL) {
         sim_did(self, "blk_signatures_answer",
             blk_signatures_answer(editor->signatures, asked->core_request, 0, 0),
             SIM_BIT(BLK_NOTHING_TO_DO));
@@ -238,6 +239,7 @@ static void answer_good(
     } else if (asked->method == BLK_LSP_TEXT_DOCUMENT_SIGNATURE_HELP) {
         blk_lsp_signatures said = {.size = sizeof(said)};
         TEST_CHECK(blk_lsp_signatures_get(from, &said) == BLK_OK);
+        if (editor->signatures == NULL) return;
         sim_did(self, "blk_signatures_answer",
             blk_signatures_answer(editor->signatures, asked->core_request, said.count, said.active),
             SIM_BIT(BLK_NOTHING_TO_DO));
@@ -365,6 +367,23 @@ void sim_answer_take(sim *self, const blk_lsp_event *event) {
 
 // What the core asks ------------------------------------------------------------------------------
 
+static void answer_follow_signatures(sim *self, sim_editor *editor) {
+    if (editor->signatures == NULL) return;
+    blk_signatures_state sign = {.size = sizeof(sign)};
+    TEST_CHECK(blk_signatures_state_get(editor->signatures, &sign) == BLK_OK);
+    if (sign.is_waiting != 0) sim_later(self, app_tick_event, editor->number, 1);
+    if (sign.request != 0 && sign.request != editor->signatures_asked) {
+        editor->signatures_asked = sign.request;
+        const sim_server_asked asked = {.method = BLK_LSP_TEXT_DOCUMENT_SIGNATURE_HELP,
+            .editor = editor->number,
+            .core_request = sign.request,
+            .place = editor->selections[0].cursor};
+        if (!self->is_looked_at || !answer_ask(self, editor->of, &asked)) {
+            sim_later(self, app_signatures_event, editor->number, sign.request);
+        }
+    }
+}
+
 static void answer_follow(sim *self, sim_editor *editor) {
     if (editor->completion != NULL) {
         blk_completion_state state = {.size = sizeof(state)};
@@ -382,19 +401,7 @@ static void answer_follow(sim *self, sim_editor *editor) {
             }
         }
     }
-    blk_signatures_state sign = {.size = sizeof(sign)};
-    TEST_CHECK(blk_signatures_state_get(editor->signatures, &sign) == BLK_OK);
-    if (sign.is_waiting != 0) sim_later(self, app_tick_event, editor->number, 1);
-    if (sign.request != 0 && sign.request != editor->signatures_asked) {
-        editor->signatures_asked = sign.request;
-        const sim_server_asked asked = {.method = BLK_LSP_TEXT_DOCUMENT_SIGNATURE_HELP,
-            .editor = editor->number,
-            .core_request = sign.request,
-            .place = editor->selections[0].cursor};
-        if (!self->is_looked_at || !answer_ask(self, editor->of, &asked)) {
-            sim_later(self, app_signatures_event, editor->number, sign.request);
-        }
-    }
+    answer_follow_signatures(self, editor);
 }
 
 static void answer_follow_format(sim *self, sim_editor *editor) {

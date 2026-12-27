@@ -26,6 +26,8 @@ const sim_action sim_actions[] = {
     {"background", 6, sim_do_background},
     // A person in an editor.
     {"type", 10, sim_do_type},
+    {"type_apart", 3, sim_do_type_apart},
+    {"helpers", 1, sim_do_helpers},
     {"command", 12, sim_do_command},
     {"history", 5, sim_do_history},
     {"select", 5, sim_do_select},

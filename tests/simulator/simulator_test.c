@@ -65,6 +65,7 @@ static const struct {
     {"a key between two rounds of replacing all ended their step of undo",
         "xf5d716b22e749ea4 sequence:0 paste:67479edd7c3 snippet:863e6998d6f1fbb1 replace_all:fc "
         "command:0 occurrences:0 edits:0 vim_keys:0 command:0 command:0 command:0"},
+    {"the arguments went away while the app typed a letter for the format", "x0 type_apart:10d"},
 };
 
 static void simulator_found(void) {

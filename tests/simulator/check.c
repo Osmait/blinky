@@ -164,6 +164,7 @@ static void check_offers(sim_editor *editor) {
         TEST_CHECK(blk_formatting_state_get(editor->formatting, &state) == BLK_OK);
         if (state.request != 0) sim_range_check(editor->of, state.start, state.end);
     }
+    if (editor->signatures == NULL) return;
     blk_signatures_state sign = {.size = sizeof(sign)};
     TEST_CHECK(blk_signatures_state_get(editor->signatures, &sign) == BLK_OK);
     TEST_CHECK(sign.seen == 0 ? sign.count == 0 : sign.active < sign.count);

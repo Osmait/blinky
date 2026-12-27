@@ -1032,6 +1032,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   In a line of 60 KB one call of `blk_finding_step` was about a second, and now it is a quarter of a millisecond. A
   line of YAML with 19,900 quotes has its colours in 3 ms, and not in 700. With a limit, as `.{0,1000}?`, all the
   letters are counted now, so a line of tens of thousands of letters may be left before its end, as with `.{0,1000}`.
+- The proposals, the arguments or the format may be destroyed and made again between `blk_editor_typing_start` and
+  `blk_editor_typing_end`, and while a paste waits for its colours: the ones that are there at the end hear what was typed or
+  pasted. Destroying one stopped the program, or left the paste without its format.
 - Another proposal in place of the one that was accepted (`BLK_ACCEPT_INSTEAD`) takes out only that one. If the app or
   another editor of the document wrote after it, what they wrote was taken out in its place, and now
   `others_are_ready` is 0, `blk_completion_other` answers BLK_NOTHING_TO_DO and the text stays.

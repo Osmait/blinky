@@ -138,6 +138,52 @@ void sim_do_type(sim *self) {
     }
 }
 
+/// What was typed asks for the format, whoever came or went in the middle.
+static void editor_format_check(const sim_editor *editor) {
+    blk_formatting_state state = {.size = sizeof(state)};
+    if (editor->formatting == NULL) return;
+    TEST_CHECK(blk_formatting_state_get(editor->formatting, &state) == BLK_OK);
+    TEST_CHECK(state.request != 0);
+    TEST_CHECK(state.cause == BLK_FORMATTING_TYPED && state.letter == ';');
+}
+
+/// An app that writes by itself what is typed, as in the Insert mode of Vim, and in the middle some
+/// of its helpers go away or come back.
+void sim_do_type_apart(sim *self) {
+    static const char *const letters[] = {";", "(", ".", "a", ""};
+    sim_editor *editor = sim_any_editor(self);
+    if (editor == NULL) return;
+    const char *letter = letters[sim_choose(self, 5)];
+    const uint32_t changes = sim_choose(self, 8);
+    const blk_piece text = sim_piece(letter);
+    const blk_result started = blk_editor_typing_start(editor->editor, text);
+    sim_did(self, "blk_editor_typing_start", started, editor->is_open ? SIM_BIT(BLK_BUSY) : 0U);
+    if (started != BLK_OK) return;
+    if (!self->has_ended && (changes & 1U) != 0) sim_helper_change(self, editor);
+    // One that accepts a proposal may have moved it.
+    blk_selection now;
+    (void)blk_editor_selections(editor->editor, &now, 1);
+    const blk_edit edit = {
+        .start = now.cursor, .end = now.cursor, .text = text.text, .text_bytes = text.text_bytes};
+    const blk_result done = self->has_ended ? BLK_BUSY : sim_edit(self, editor->of, &edit, 1, 0);
+    if (!self->has_ended && (changes & 2U) != 0) sim_helper_change(self, editor);
+    if (done == BLK_OK && !self->has_ended) {
+        const uint64_t end = now.cursor + text.text_bytes;
+        const blk_selection place = {.anchor = end, .cursor = end};
+        sim_did(self, "blk_editor_select", blk_editor_select(editor->editor, &place, 1, NULL), 0);
+    }
+    if (!self->has_ended && (changes & 4U) != 0) sim_helper_change(self, editor);
+    blk_editor_typing_end(editor->editor);
+    if (done == BLK_OK && !self->has_ended && letter[0] == ';') editor_format_check(editor);
+    sim_done(self, "blk_editor_typing_end");
+}
+
+/// Also while a sequence is open.
+void sim_do_helpers(sim *self) {
+    sim_editor *editor = sim_any_editor(self);
+    if (editor != NULL) sim_helper_change(self, editor);
+}
+
 // Commands ----------------------------------------------------------------------------------------
 
 static void editor_arguments(sim *self, const sim_editor *editor, blk_editor_command *command) {

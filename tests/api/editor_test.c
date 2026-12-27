@@ -583,6 +583,157 @@ static void a_paste_that_waits_is_formatted(void) {
     }
 }
 
+// What asks a server something when the editor tells it what was typed or pasted.
+#define HEARS_PROPOSALS 1U
+#define HEARS_ARGUMENTS 2U
+#define HEARS_FORMAT 4U
+#define HEARS_ALL 7U
+
+typedef struct hearing {
+    blk_picks *picks;
+    blk_completion *completion;
+    blk_signatures *signatures;
+    blk_formatting *formatting;
+} hearing;
+
+static void proposals_put(hearing *self, world *of, bool is_there) {
+    if (is_there == (self->completion != NULL)) return;
+    if (!is_there) {
+        blk_completion_destroy(self->completion);
+        blk_picks_destroy(self->picks);
+        self->completion = NULL;
+        return;
+    }
+    const blk_allocator allocator = app_allocator(&of->memory);
+    const blk_picks_options picks = {.size = sizeof(picks), .picks_max = 4, .allocator = allocator};
+    TEST_CHECK(blk_picks_create(&picks, &self->picks) == BLK_OK);
+    const blk_completion_options options = {.size = sizeof(options),
+        .items_max = 10,
+        .insert_bytes_max = 64,
+        .edits_max = 1,
+        .typed_bytes_max = 64,
+        .letters_max = 4,
+        .allocator = allocator,
+        .editor = of->editor,
+        .picks = self->picks};
+    TEST_CHECK(blk_completion_create(&options, &self->completion) == BLK_OK);
+}
+
+static void arguments_put(hearing *self, world *of, bool is_there) {
+    if (is_there == (self->signatures != NULL)) return;
+    if (!is_there) {
+        blk_signatures_destroy(self->signatures);
+        self->signatures = NULL;
+        return;
+    }
+    const blk_signatures_options options = {.size = sizeof(options),
+        .flags = BLK_SIGNATURES_AUTOMATIC,
+        .allocator = app_allocator(&of->memory),
+        .editor = of->editor};
+    const blk_piece semi = {.text = letters(";"), .text_bytes = 1};
+    TEST_CHECK(blk_signatures_create(&options, &self->signatures) == BLK_OK);
+    TEST_CHECK(blk_signatures_letters_set(self->signatures, semi, semi) == BLK_OK);
+}
+
+static void format_put(hearing *self, world *of, bool is_there) {
+    if (is_there == (self->formatting != NULL)) return;
+    if (!is_there) {
+        blk_formatting_destroy(self->formatting);
+        self->formatting = NULL;
+        return;
+    }
+    const blk_formatting_options options = {.size = sizeof(options),
+        .flags = BLK_FORMATTING_ON_TYPE | BLK_FORMATTING_ON_PASTE,
+        .allocator = app_allocator(&of->memory),
+        .editor = of->editor};
+    const blk_piece semi = {.text = letters(";"), .text_bytes = 1};
+    TEST_CHECK(blk_formatting_create(&options, &self->formatting) == BLK_OK);
+    TEST_CHECK(blk_formatting_letters_set(self->formatting, semi) == BLK_OK);
+}
+
+// From here on these are the ones that there are, and the others go away.
+static void hearing_put(hearing *self, world *of, uint32_t who) {
+    proposals_put(self, of, (who & HEARS_PROPOSALS) != 0);
+    arguments_put(self, of, (who & HEARS_ARGUMENTS) != 0);
+    format_put(self, of, (who & HEARS_FORMAT) != 0);
+}
+
+// The one of the format if it asks, or zero.
+static uint32_t format_asked(const hearing *self) {
+    blk_formatting_state state = {.size = sizeof(state)};
+    if (self->formatting == NULL) return 0;
+    TEST_CHECK(blk_formatting_state_get(self->formatting, &state) == BLK_OK);
+    return state.request;
+}
+
+// They change between each two calls of an app that types by itself. Who is there at the end hears
+// what was typed, and nobody hears it later (#618).
+static void who_hears_changes_while_typing(void) {
+    const blk_piece semi = {.text = letters(";"), .text_bytes = 1};
+    const blk_edit edit = {.start = 3, .end = 3, .text = semi.text, .text_bytes = 1};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    const blk_selection place = {.anchor = 4, .cursor = 4};
+    for (uint32_t way = 0; way < 3U * (HEARS_ALL + 1U) * (HEARS_ALL + 1U); way += 1) {
+        const uint32_t moment = way % 3U;
+        const uint32_t before = way / 3U % (HEARS_ALL + 1U);
+        const uint32_t after = way / 3U / (HEARS_ALL + 1U);
+        world self;
+        hearing all = {.completion = NULL};
+        world_open(&self, "foo");
+        TEST_CHECK(run(&self, BLK_DO_END) == BLK_OK);
+        hearing_put(&all, &self, before);
+        TEST_CHECK(blk_editor_typing_start(self.editor, semi) == BLK_OK);
+        if (moment == 0) hearing_put(&all, &self, after);
+        TEST_CHECK(blk_document_edit(self.document, &command, NULL) == BLK_OK);
+        if (moment == 1) hearing_put(&all, &self, after);
+        TEST_CHECK(blk_editor_select(self.editor, &place, 1, NULL) == BLK_OK);
+        if (moment == 2) hearing_put(&all, &self, after);
+        TEST_CHECK(format_asked(&all) == 0);
+        blk_editor_typing_end(self.editor);
+        TEST_CHECK((format_asked(&all) == 1) == ((after & HEARS_FORMAT) != 0));
+        blk_signatures_state state = {.size = sizeof(state)};
+        if (all.signatures != NULL) {
+            TEST_CHECK(blk_signatures_state_get(all.signatures, &state) == BLK_OK);
+            TEST_CHECK(state.is_waiting == 1);
+        }
+        hearing_put(&all, &self, 0);
+        hearing_put(&all, &self, HEARS_ALL);
+        TEST_CHECK(run(&self, BLK_DO_LEFT) == BLK_OK);
+        TEST_CHECK(format_asked(&all) == 0);
+        TEST_CHECK(blk_signatures_state_get(all.signatures, &state) == BLK_OK);
+        TEST_CHECK(state.is_waiting == 0 && state.request == 0);
+        hearing_put(&all, &self, 0);
+        world_close(&self);
+    }
+}
+
+// The same while a paste waits for its colours.
+static void who_hears_changes_while_a_paste_waits(void) {
+    for (uint32_t way = 0; way < (HEARS_ALL + 1U) * (HEARS_ALL + 1U); way += 1) {
+        const uint32_t before = way % (HEARS_ALL + 1U);
+        const uint32_t after = way / (HEARS_ALL + 1U);
+        if ((before & after) != after) continue; // Nobody else comes in while it waits.
+        coloured self;
+        hearing all = {.completion = NULL};
+        const uint64_t at = pasting_ready(&self);
+        hearing_put(&all, &self.world, before);
+        TEST_CHECK(
+            run_with(&self.world, BLK_DO_PASTE, BLK_HOW_KEYBOARD, "b\n  end") == BLK_NEEDS_TOKENS);
+        hearing_put(&all, &self.world, after);
+        TEST_CHECK(blk_document_colours_run(self.colours, 1000) == 1);
+        TEST_CHECK(run(&self.world, BLK_DO_SEQUENCE_CONTINUE) == BLK_OK);
+        tail_is(&self.world, at, "def a\n    b\nend");
+        TEST_CHECK((format_asked(&all) == 1) == ((after & HEARS_FORMAT) != 0));
+        // It was told once, if anybody was there to hear it or not.
+        hearing_put(&all, &self.world, 0);
+        hearing_put(&all, &self.world, HEARS_ALL);
+        TEST_CHECK(run(&self.world, BLK_DO_LEFT) == BLK_OK);
+        TEST_CHECK(format_asked(&all) == 0);
+        hearing_put(&all, &self.world, 0);
+        coloured_close(&self);
+    }
+}
+
 // An editor that goes in the middle of a sequence leaves the paste, and its document free.
 static void a_sequence_ends_with_its_editor(void) {
     coloured self;
@@ -1550,6 +1701,8 @@ int main(void) {
         TEST_CASE(colours_of_another_document_are_invalid),
         TEST_CASE(a_paste_waits_open),
         TEST_CASE(a_paste_that_waits_is_formatted),
+        TEST_CASE(who_hears_changes_while_typing),
+        TEST_CASE(who_hears_changes_while_a_paste_waits),
         TEST_CASE(a_sequence_ends_with_its_editor),
         TEST_CASE(occurrences_and_find),
         TEST_CASE(a_snippet_goes_in),

@@ -192,7 +192,7 @@ blk_editor_settings sim_editor_settings(sim *self) {
     return settings;
 }
 
-static void editor_proposals_open(sim *self, sim_editor *editor) {
+static void editor_completion_open(sim *self, sim_editor *editor) {
     const blk_completion_options completion = {.size = sizeof(completion),
         .items_max = 12,
         .text_bytes_max = 512,
@@ -204,12 +204,17 @@ static void editor_proposals_open(sim *self, sim_editor *editor) {
         .allocator = self->allocator,
         .editor = editor->editor,
         .picks = self->picks};
-    blk_result done = blk_completion_create(&completion, &editor->completion);
-    TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED);
-    if (done == BLK_OK) {
-        const blk_piece letters[] = {sim_piece("."), sim_piece("(")};
-        TEST_CHECK(blk_completion_sources_set(editor->completion, letters, 2) == BLK_OK);
-    }
+    const blk_result done = blk_completion_create(&completion, &editor->completion);
+    TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED || editor->is_open);
+    if (done != BLK_OK) return;
+    const blk_piece letters[] = {sim_piece("."), sim_piece("(")};
+    const blk_result set = blk_completion_sources_set(editor->completion, letters, 2);
+    TEST_CHECK(set == BLK_OK || editor->is_open);
+    editor->completion_asked = 0;
+}
+
+static void editor_proposals_open(sim *self, sim_editor *editor) {
+    editor_completion_open(self, editor);
     const blk_suggestions_options suggestions = {.size = sizeof(suggestions),
         .mode = sim_choose(self, 3),
         .allocator = self->allocator,
@@ -219,7 +224,7 @@ static void editor_proposals_open(sim *self, sim_editor *editor) {
         .parts_max = 16,
         .edits_max = 4,
         .proposal_bytes_max = 256};
-    done = blk_suggestions_create(&suggestions, &editor->suggestions);
+    blk_result done = blk_suggestions_create(&suggestions, &editor->suggestions);
     TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED);
     const blk_next_edit_options next_edit = {.size = sizeof(next_edit),
         .allocator = self->allocator,
@@ -233,24 +238,56 @@ static void editor_proposals_open(sim *self, sim_editor *editor) {
     TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED);
 }
 
-static void editor_helpers_open(sim *self, sim_editor *editor) {
-    if (sim_choose(self, 4) != 3) editor_proposals_open(self, editor);
+static void editor_signatures_open(sim *self, sim_editor *editor) {
     const blk_signatures_options signatures = {.size = sizeof(signatures),
         .flags = BLK_SIGNATURES_AUTOMATIC | BLK_SIGNATURES_CYCLE,
         .allocator = self->allocator,
         .editor = editor->editor};
-    TEST_CHECK(blk_signatures_create(&signatures, &editor->signatures) == BLK_OK);
+    const blk_result done = blk_signatures_create(&signatures, &editor->signatures);
+    TEST_CHECK(done == (editor->is_open ? BLK_BUSY : BLK_OK));
+    if (done != BLK_OK) return;
     TEST_CHECK(
         blk_signatures_letters_set(editor->signatures, sim_piece("(,"), sim_piece(")")) == BLK_OK);
+    editor->signatures_asked = 0;
+}
+
+static void editor_formatting_open(sim *self, sim_editor *editor) {
     const blk_formatting_options formatting = {.size = sizeof(formatting),
         .flags = BLK_FORMATTING_ON_TYPE | BLK_FORMATTING_ON_PASTE,
         .allocator = self->allocator,
         .editor = editor->editor};
     const blk_result done = blk_formatting_create(&formatting, &editor->formatting);
-    TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED);
-    if (done == BLK_OK) {
-        TEST_CHECK(blk_formatting_letters_set(editor->formatting, sim_piece(";}\n")) == BLK_OK);
+    TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED || editor->is_open);
+    if (done != BLK_OK) return;
+    TEST_CHECK(blk_formatting_letters_set(editor->formatting, sim_piece(";}\n")) == BLK_OK);
+    editor->formatting_asked = 0;
+}
+
+void sim_helper_change(sim *self, sim_editor *editor) {
+    const uint32_t which = sim_choose(self, 3);
+    if (which == 0 && editor->signatures != NULL) {
+        blk_signatures_destroy(editor->signatures);
+        editor->signatures = NULL;
+    } else if (which == 0) {
+        editor_signatures_open(self, editor);
+    } else if (which == 1 && editor->formatting != NULL) {
+        blk_formatting_destroy(editor->formatting);
+        editor->formatting = NULL;
+    } else if (which == 1) {
+        editor_formatting_open(self, editor);
+    } else if (editor->completion != NULL) {
+        blk_completion_destroy(editor->completion);
+        editor->completion = NULL;
+    } else {
+        editor_completion_open(self, editor);
     }
+    sim_done(self, "a helper goes away or comes back");
+}
+
+static void editor_helpers_open(sim *self, sim_editor *editor) {
+    if (sim_choose(self, 4) != 3) editor_proposals_open(self, editor);
+    editor_signatures_open(self, editor);
+    editor_formatting_open(self, editor);
 }
 
 static void editor_window_open(sim *self, sim_editor *editor) {

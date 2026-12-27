@@ -150,7 +150,7 @@ typedef struct api_editor {
     uint32_t snippet_edits_max;
     uint32_t cursors_max;
     uint32_t page_seen;
-    event_told event; // Of the sequence that is open.
+    event_told event; // Of the sequence that is open, or of what the app types.
     bool is_event_kept;
     bool is_typing; // Between `blk_editor_typing_start` and its end.
     bk_users users; // Suggestions, a next edit, and finds and echoes that are open.
@@ -584,7 +584,6 @@ void bk_api_editor_completion_set(blk_editor *editor, blk_completion *completion
     api_editor *self = api_of(editor);
     BK_ASSERT((self->completion == NULL) != (completion == NULL));
     self->completion = completion;
-    self->is_event_kept = false;
     BK_ASSERT(self->completion == completion);
 }
 
@@ -599,7 +598,6 @@ void bk_api_editor_signatures_set(blk_editor *editor, blk_signatures *signatures
     api_editor *self = api_of(editor);
     BK_ASSERT((self->signatures == NULL) != (signatures == NULL));
     self->signatures = signatures;
-    if (self->completion == NULL) self->is_event_kept = false;
     BK_ASSERT(self->signatures == signatures);
 }
 
@@ -614,7 +612,6 @@ void bk_api_editor_formatting_set(blk_editor *editor, blk_formatting *formatting
     api_editor *self = api_of(editor);
     BK_ASSERT((self->formatting == NULL) != (formatting == NULL));
     self->formatting = formatting;
-    if (self->completion == NULL && self->signatures == NULL) self->is_event_kept = false;
     BK_ASSERT(self->formatting == formatting);
 }
 
@@ -962,13 +959,10 @@ static bk_spot paste_start_after(bk_spot start, const bk_done *done) {
 }
 
 // Tells the objects that look at the editor what a command did. One that stays open tells it at
-// its end.
+// its end, to the ones that there are then: what is kept is of the command, whoever comes or goes.
 static void editor_tell(api_editor *self, event_told told, const bk_done *done) {
     BK_ASSERT(done != NULL);
     BK_ASSERT(told.event <= BK_COMPLETION_EVENT_EDITED);
-    const bool is_heard = self->completion != NULL || self->signatures != NULL ||
-                          self->formatting != NULL;
-    if (!is_heard) return;
     if (self->editor.is_in_sequence || self->is_typing) {
         if (!self->is_event_kept) self->event = told;
         self->is_event_kept = true;

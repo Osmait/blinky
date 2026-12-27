@@ -423,8 +423,12 @@ static void complete_accept(sim *self, sim_editor *editor, bool is_instead) {
 
 // Arguments and format ----------------------------------------------------------------------------
 
+static bool signatures_has(const sim_editor *editor) {
+    return editor->signatures != NULL;
+}
+
 void sim_do_signatures(sim *self) {
-    sim_editor *editor = sim_any_editor(self);
+    sim_editor *editor = feature_any(self, signatures_has);
     if (editor == NULL) return;
     const uint32_t kind = sim_choose(self, 5);
     if (kind == 0) blk_signatures_ask(editor->signatures);

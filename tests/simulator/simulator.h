@@ -244,6 +244,9 @@ void sim_document_open(sim *self, sim_document *of);
 void sim_document_close(sim *self, sim_document *of);
 void sim_editor_open(sim *self, sim_editor *editor, sim_document *of);
 void sim_editor_close(sim *self, sim_editor *editor);
+/// The proposals, the arguments or the format go away, or come back if they are not there. In the
+/// middle of anything, as when an app changes its settings.
+void sim_helper_change(sim *self, sim_editor *editor);
 void sim_view_open(sim *self, sim_editor *editor);
 void sim_view_close(sim *self, sim_editor *editor);
 blk_view_settings sim_view_settings(sim *self);
@@ -344,6 +347,8 @@ void sim_do_given(sim *self);
 void sim_do_wait(sim *self);
 void sim_do_background(sim *self);
 void sim_do_type(sim *self);
+void sim_do_type_apart(sim *self);
+void sim_do_helpers(sim *self);
 void sim_do_command(sim *self);
 void sim_do_history(sim *self);
 void sim_do_select(sim *self);
