@@ -366,12 +366,29 @@ static void vim_register_set(sim *self, uint32_t name, blk_piece text, uint32_t 
 }
 
 /// What the app does with Vim by itself.
+/// Maps a key for a moment, and reads an option. Neither one touches what somebody is typing.
+static void vim_mapped(sim *self, const sim_editor *editor) {
+    static const char *const from[] = {"gz", "x", "<Space>w", "Q"};
+    const blk_piece keys = sim_piece(from[sim_choose(self, 4)]);
+    const uint32_t flags = BLK_VIM_MAP_NORMAL | (sim_choose(self, 2) * BLK_VIM_MAP_AGAIN);
+    TEST_CHECK(blk_vim_map(self->vim, flags, keys, sim_piece("dw")) == BLK_OK);
+    TEST_CHECK(blk_vim_unmap(self->vim, BLK_VIM_MAP_NORMAL, keys) == BLK_OK);
+    blk_piece value = {.text = NULL};
+    const uint32_t window = sim_choose(self, 2) * editor->window; // Zero is the ones to come.
+    TEST_CHECK(blk_vim_option_get(self->vim, window, sim_piece("scrolloff"), &value) == BLK_OK);
+    TEST_CHECK(value.text_bytes > 0 && value.text[0] >= '0' && value.text[0] <= '9');
+    TEST_CHECK(blk_vim_option_get(self->vim, window, sim_piece("none"), &value) == BLK_INVALID);
+    sim_done(self, "a key was mapped, and it is not any more");
+}
+
 void sim_do_vim_app(sim *self) {
     sim_editor *editor = vim_any(self);
     if (editor == NULL) return;
-    const uint32_t kind = sim_choose(self, 6);
+    const uint32_t kind = sim_choose(self, 7);
     if (kind == 0) {
         sim_vim_escape(self, editor);
+    } else if (kind == 6) {
+        vim_mapped(self, editor);
     } else if (kind == 1) { // Any number but zero is a jump.
         const uint32_t is_jump = sim_choose(self, 3);
         sim_vim_did(self, editor, "blk_vim_window_follow",

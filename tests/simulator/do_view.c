@@ -313,9 +313,12 @@ void sim_do_fold_app(sim *self) {
         sim_did(self, "blk_folds_reveal", blk_folds_reveal(editor->folds), FOLD_ALLOWED);
     } else if (kind == 1) {
         const uint32_t flags = sim_choose(self, 16);
-        sim_did(self, "blk_folds_settings_set",
-            blk_folds_settings_set(editor->folds, flags, 1U + sim_choose(self, 64)),
-            FOLD_ALLOWED | SIM_BIT(BLK_INVALID));
+        const uint32_t limit = 1U + sim_choose(self, 64);
+        const blk_result done = blk_folds_settings_set(editor->folds, flags, limit);
+        uint32_t limit_now = 0;
+        const uint32_t flags_now = blk_folds_settings_get(editor->folds, &limit_now);
+        TEST_CHECK(done != BLK_OK || (flags_now == flags && limit_now == limit));
+        sim_did(self, "blk_folds_settings_set", done, FOLD_ALLOWED | SIM_BIT(BLK_INVALID));
     } else if (kind == 2) {
         blk_fold_saved saved[SAVED_MAX];
         const uint32_t count = blk_folds_save(editor->folds, saved, SAVED_MAX);

@@ -39,6 +39,7 @@ const sim_action sim_actions[] = {
     {"sequence", 4, sim_do_sequence},
     {"setting", 3, sim_do_setting},
     {"occurrences", 2, sim_do_occurrences},
+    {"options", 2, sim_do_options},
     // The keys of Vim.
     {"vim_keys", 20, sim_do_vim_keys},
     {"vim_half", 6, sim_do_vim_half},

@@ -86,6 +86,11 @@ static void model_changes_check(
     static uint8_t known[2 * (uint64_t)SIM_TEXT_MAX];
     const uint32_t count = blk_document_changes(document, changes, CHANGES_MAX);
     if (count == 0 || count > CHANGES_MAX) return;
+    // In two parts they are the same ones.
+    static blk_change rest[CHANGES_MAX];
+    const uint32_t first = now_bytes % (count + 1U);
+    TEST_CHECK(blk_document_changes_from(document, first, rest, CHANGES_MAX) == count);
+    TEST_CHECK(memcmp(rest, &changes[first], sizeof(rest[0]) * (count - first)) == 0);
     TEST_CHECK(model_place_is(changes[0].start, model_place(self->text, changes[0].start.byte)));
     TEST_CHECK(
         model_place_is(changes[0].end_old, model_place(self->text, changes[0].end_old.byte)));

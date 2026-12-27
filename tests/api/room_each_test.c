@@ -212,7 +212,8 @@ static bool world_try(room_world *self, const sweep_command *command, blk_result
         ROOM_CHECK(answer.limit_full == BLK_FULL_TEXT || answer.limit_full == BLK_FULL_UNDO_STEPS);
         TEST_CHECK(blk_document_reserve(self->document, answer.missing_bytes) == BLK_OK);
     }
-    ROOM_CHECK(!"it asks for room and does not take it");
+    const bool has_ended = false; // It asks for room and does not take it.
+    ROOM_CHECK(has_ended);
     return false;
 }
 

@@ -364,6 +364,7 @@ void sim_do_compose(sim *self);
 void sim_do_sequence(sim *self);
 void sim_do_setting(sim *self);
 void sim_do_occurrences(sim *self);
+void sim_do_options(sim *self);
 void sim_do_vim_keys(sim *self);
 void sim_do_vim_half(sim *self);
 void sim_do_vim_click_insert(sim *self);

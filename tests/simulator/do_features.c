@@ -49,10 +49,16 @@ static void find_undone(sim *self, bool is_redo) {
     if (!is_redo) TEST_CHECK(of->model.content == self->replaced_from);
 }
 
-/// Replacing all does not let anything else in. Without matches there is nothing to wait for.
+/// Replacing all does not let anything else in. Without matches there is nothing to wait for. A
+/// sequence that waits does not either, and then nothing is replaced.
 static bool find_is_locking(const sim *self) {
     const blk_command nothing = {.size = sizeof(nothing)};
-    blk_document *document = self->finding_at->of->document;
+    const sim_document *of = self->finding_at->of;
+    blk_document *document = of->document;
+    for (uint32_t index = 0; index < SIM_EDITORS_MAX; index += 1) {
+        const sim_editor *editor = &self->editors[index];
+        if (editor->editor != NULL && editor->of == of && editor->is_open) return false;
+    }
     return blk_document_edit_room(document, &nothing, 0, 0, NULL) == BLK_BUSY;
 }
 

@@ -102,7 +102,20 @@ static void check_selections(sim *self, sim_editor *editor, bool is_refused) {
     (void)memcpy(editor->selections, now, sizeof(now[0]) * count);
 }
 
+/// The line that a command waits for is one of the text, until it changes.
+static void check_need(sim_editor *editor) {
+    const sim_model *model = &editor->of->model;
+    blk_code_need need = {.size = sizeof(need)};
+    if (blk_editor_tokens_need(editor->editor, &need) != BLK_OK) return;
+    uint32_t line = 0;
+    for (uint32_t at = 0; at < model->text_bytes && line < need.line; at += 1) {
+        if (model->text[at] == '\n') line += 1;
+    }
+    TEST_CHECK(line == need.line);
+}
+
 static void check_editor(sim_editor *editor) {
+    check_need(editor);
     blk_range ranges[8];
     const uint32_t linked = blk_editor_linked(editor->editor, ranges, 8);
     for (uint32_t index = 0; index < linked && index < 8U; index += 1) {

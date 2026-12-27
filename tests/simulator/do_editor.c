@@ -51,6 +51,10 @@ static blk_result editor_once(
                done == BLK_SNAPSHOT_HOLDS_MEMORY);
     TEST_CHECK(done != BLK_NEEDS_WIDTHS || editor->view != NULL);
     TEST_CHECK(done != BLK_NEEDS_TOKENS || of->colours != NULL);
+    if (done == BLK_NEEDS_TOKENS) {
+        blk_code_need need = {.size = sizeof(need)};
+        TEST_CHECK(blk_editor_tokens_need(editor->editor, &need) == BLK_OK);
+    }
     if (is_refused) TEST_CHECK(answer->text_done == 0 && answer->is_edited == 0);
     TEST_CHECK(answer->text_done == 0 || command->kind == BLK_DO_TYPE);
     editor_composed(editor, command->kind, done, answer);
@@ -160,6 +164,8 @@ static void editor_format_check(const sim_editor *editor) {
     blk_formatting_state state = {.size = sizeof(state)};
     if (editor->formatting == NULL) return;
     TEST_CHECK(blk_formatting_state_get(editor->formatting, &state) == BLK_OK);
+    const uint32_t flags = blk_formatting_flags_get(editor->formatting);
+    if ((flags & BLK_FORMATTING_ON_TYPE) == 0) return;
     TEST_CHECK(state.request != 0);
     TEST_CHECK(state.cause == BLK_FORMATTING_TYPED && state.letter == ';');
 }
@@ -526,8 +532,15 @@ void sim_do_occurrences(sim *self) {
             .is_regex = sim_choose(self, 3) / 2U,
             .is_whole_word = sim_choose(self, 3),
             .is_matching_case = sim_choose(self, 3)};
-        sim_did(self, "blk_editor_find_set", blk_editor_find_set(editor->editor, &find),
-            SIM_BIT(BLK_LIMIT_REACHED));
+        const blk_result done = blk_editor_find_set(editor->editor, &find);
+        blk_find now = {.size = sizeof(now)};
+        TEST_CHECK(blk_editor_find_get(editor->editor, &now) == BLK_OK);
+        if (done == BLK_OK && (find.fields & BLK_FIND_TEXT) != 0) {
+            TEST_CHECK(now.text_bytes == text.text_bytes);
+            TEST_CHECK(
+                now.text_bytes == 0 || memcmp(now.text, text.text, (size_t)now.text_bytes) == 0);
+        }
+        sim_did(self, "blk_editor_find_set", done, SIM_BIT(BLK_LIMIT_REACHED));
         return;
     }
     const blk_editor_command command = {

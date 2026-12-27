@@ -262,7 +262,8 @@ static void server_read(sim *self) {
         if (event.kind == BLK_LSP_MORE) break;
         sim_say(
             self, "  lsp event %u of request %u, old %u", event.kind, event.request, event.is_old);
-        TEST_CHECK(event.kind != BLK_LSP_LOST && event.kind != BLK_LSP_SKIPPED);
+        TEST_CHECK(event.kind != BLK_LSP_LOST);
+        TEST_CHECK(event.kind != BLK_LSP_SKIPPED || own->has_cancelled);
         if (event.kind == BLK_LSP_STOPPED) {
             server_start_again(self);
             return;
@@ -389,8 +390,30 @@ static void server_apply(sim *self, const sim_document *of) {
     server_read(self);
 }
 
+/// The app wrote the file, and then it does not want an answer any more.
+static void server_saved(sim *self, const sim_document *of) {
+    blk_lsp *lsp = self->server->wire.lsp;
+    char address[ADDRESS_BYTES];
+    (void)snprintf(address, sizeof(address), "file:///a/b-%u", of->number);
+    TEST_CHECK(blk_lsp_document_find(lsp, sim_piece(address)) == of->server);
+    if (of->server != 0) {
+        const blk_result done = blk_lsp_document_saved(lsp, of->server);
+        sim_say(self, "  blk_lsp_document_saved -> %s", blk_result_name(done));
+        TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED || done == BLK_UNSUPPORTED);
+        server_take(self);
+    }
+    sim_server_asked *asked = &self->server->asked[sim_choose(self, SIM_SERVER_REQUESTS)];
+    if (asked->request == 0) return;
+    sim_say(self, "  request %u is not wanted", asked->request);
+    TEST_CHECK(blk_lsp_cancel(lsp, asked->request) == BLK_OK);
+    TEST_CHECK(blk_lsp_cancel(lsp, asked->request) == BLK_NOTHING_TO_DO);
+    asked->request = 0;
+    self->server->has_cancelled = true;
+    server_take(self);
+}
+
 void sim_do_server(sim *self) {
-    const uint32_t kind = sim_choose(self, 5);
+    const uint32_t kind = sim_choose(self, 6);
     sim_document *of = sim_any_document(self);
     if (kind == 0) {
         if (of->server == 0) sim_server_document_open(self, of);
@@ -406,8 +429,10 @@ void sim_do_server(sim *self) {
         TEST_CHECK(done == BLK_OK || done == BLK_NOTHING_TO_DO || done == BLK_LIMIT_REACHED);
         if (done == BLK_OK) self->server->is_stopping = true;
         server_take(self);
-    } else {
+    } else if (kind == 4) {
         server_apply(self, of);
+    } else {
+        server_saved(self, of);
     }
     sim_done(self, "the server");
 }
