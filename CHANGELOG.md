@@ -93,6 +93,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   the app, of the settings or of its hints. An app that keeps where they are by that number painted them at the old places.
 - A wrapped line of 8 KB or more with text from right to left is ordered as Unicode says if it fits in `bidi_bytes_max`, as the
   header says. It was always ordered row by row, so numbers at the start of a row could be at the wrong side.
+- **Faster**: a suggestion with thousands of cursors in the blanks of one line reads them once. With 4,096 cursors in 32 KB,
+  painting it at all of them takes 10 ms, and not one second, and accepting it 12 ms, and not 640.
 - **Faster**: a view with `bidi_bytes_max` and text from right to left in a wrapped line that is longer than it. Each row read
   the colours, the given tokens and the hints of all the line. A key took 160 ms in a line of 20 KB with colours that are not
   ready, and 69 ms in one of 1 MB with given tokens. Now it takes 2.5 ms and 0.4 ms.

@@ -434,6 +434,37 @@ static void run_seen(growth_world *world, const growth_row *row) {
     blk_suggestions_destroy(asked);
 }
 
+/// The same suggestion at many cursors in the blanks of one line. The main one is the last of them.
+static void prepare_ghosts(growth_world *world, const growth_row *row) {
+    prepare_wide(world, row);
+    const uint32_t count = world->size / 2U;
+    blk_selection *places = malloc(count * sizeof(blk_selection));
+    TEST_CHECK(places != NULL);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint64_t place = (uint64_t)(count - index) * 2U;
+        places[index] = (blk_selection){.anchor = place, .cursor = place};
+    }
+    TEST_CHECK(blk_editor_select(world->editor, places, count, NULL) == BLK_OK);
+    free(places);
+    asked = suggestions_open(world, 1, 0);
+    suggestions_give(asked, 1, (blk_range){world->size, world->size}, 0);
+}
+
+/// Paints it at each of them, or accepts it with `command`.
+static void run_ghosts(growth_world *world, const growth_row *row) {
+    const uint64_t count = blk_editor_selections(world->editor, NULL, 0);
+    TEST_CHECK(count == world->size / 2U);
+    for (uint32_t cursor = 0; cursor < count && row->command == 0; cursor += 1) {
+        blk_suggestions_state state = {.size = sizeof(state)};
+        TEST_CHECK(blk_suggestions_state_get(asked, cursor, &state) == BLK_OK);
+        TEST_CHECK(state.count == 1 && state.parts_count == 1);
+    }
+    if (row->command != 0) {
+        TEST_CHECK(blk_suggestions_accept(asked, BLK_SUGGESTIONS_ALL, NULL, 0, NULL) == BLK_OK);
+    }
+    blk_suggestions_destroy(asked);
+}
+
 /// What Tab does with an edit, with many selections in the blanks around the only letter of a line.
 static blk_next_edit *offered;
 
@@ -974,6 +1005,10 @@ const growth_row growth_rows[] = {
     RUN("suggestions with the same end", LETTERS, START, AS_MUCH, HARDLY, suggestions_with_an_end),
     RUN("suggestions after many blanks", SPACES, END, AS_MUCH, HARDLY, seen,
         .prepare = prepare_seen),
+    RUN("a suggestion at many between blanks", SPACES, END, AS_MUCH, HARDLY, ghosts,
+        .prepare = prepare_ghosts),
+    RUN("accept it at many between blanks", SPACES, END, AS_MUCH, AS_MUCH, ghosts,
+        .prepare = prepare_ghosts, .command = 1),
     RUN("suggestions over many blanks", SPACES, END, AS_MUCH, HARDLY, seen, .prepare = prepare_seen,
         .command = 1),
     RUN("Tab with an edit and many in the blanks", SPACES, MIDDLE, AS_MUCH, AS_MUCH, tab,

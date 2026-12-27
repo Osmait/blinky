@@ -66,6 +66,11 @@ typedef struct api_suggestions {
     blk_editor *editor;
     bk_users *used; // The one of `editor`.
     api_proposal proposal;
+    // What was read of the lines of the cursors, while the text has this version.
+    uint64_t lines_version;
+    bk_suggestion_line line; // Of the main one, where it was.
+    bk_ghost_line lines[2];  // As `bk_accept_question` has them.
+    bool has_lines;
     bk_ghost_mode mode;
     uint32_t cursors_max;
     uint32_t others_max;   // Edits that the app adds.
@@ -215,6 +220,13 @@ static bk_reader suggestions_look(api_suggestions *self) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->cursors.count <= self->cursors_max);
     self->cursors[0] = (bk_byte){(uint32_t)bk_spot_byte(&reader, editor->cursors.cursors[0].place)};
+    const bool is_same = self->has_lines && self->lines_version == editor->document->version;
+    if (!is_same) self->lines[0] = self->lines[1] = (bk_ghost_line){.is_known = false};
+    if (!is_same || self->line.cursor.at != self->cursors[0].at) {
+        self->line = bk_suggestion_line_open(&reader, self->cursors[0]);
+    }
+    self->lines_version = editor->document->version;
+    self->has_lines = true;
     return reader;
 }
 
@@ -307,8 +319,7 @@ static suggestion_seen suggestions_seen(api_suggestions *self, const bk_reader *
     suggestion_seen seen = {.at = BK_INDEX_NONE, .mode = self->mode};
     BK_ASSERT(self->inside.count <= self->inside.limits.count);
     if (!own->is_there) {
-        const bk_suggestions_seen looked = bk_suggestions_look(
-            &self->inside, reader, self->cursors[0]);
+        const bk_suggestions_seen looked = bk_suggestions_look(&self->inside, reader, &self->line);
         seen.at = looked.at;
         seen.index = looked.index;
         seen.count = looked.count;
@@ -338,7 +349,8 @@ static bool suggestions_paint(
         .cursors = self->cursors,
         .cursors_count = cursor + 1U,
         .preview_bytes = seen->preview_bytes,
-        .mode = seen->mode};
+        .mode = seen->mode,
+        .lines = self->lines};
     bk_suggestion_edit own;
     BK_ASSERT(cursor < self->cursors_max);
     if (!bk_suggestion_paint(reader, &question, cursor, &self->diff, &self->parts, &own)) {
@@ -460,6 +472,7 @@ blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
         .cursors_count = editor->cursors.count,
         .preview_bytes = seen.preview_bytes,
         .mode = seen.mode,
+        .lines = self->lines,
         .part = (bk_accept_part)part,
         .language = suggestions_language(editor),
         .patterns = &editor->room};

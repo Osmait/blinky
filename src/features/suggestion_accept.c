@@ -78,7 +78,8 @@ bool bk_suggestion_paint(const bk_reader *reader, const bk_accept_question *ques
         .text_bytes = painted->text.size,
         .preview_bytes = preview_left(question, painted),
         .cursor = place.at,
-        .mode = question->mode};
+        .mode = question->mode,
+        .line = question->lines != NULL ? &question->lines[cursor > 0 ? 1 : 0] : NULL};
     return bk_ghost_text(reader, &ghost, diff, parts) && parts->count > 0;
 }
 

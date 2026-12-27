@@ -738,6 +738,69 @@ static void what_is_painted_is_accepted(void) {
     for (uint32_t count = 0; count <= LINES; count += 1) TEST_CHECK(painted[count] > 100);
 }
 
+// Whether two objects with the same suggestion paint the same at a cursor.
+static bool paint_the_same(
+    const suggestions_world *one, const suggestions_world *other, uint32_t cursor) {
+    const blk_suggestions_state left = state_of(one, cursor);
+    const blk_suggestions_state right = state_of(other, cursor);
+    if (left.count != right.count || left.parts_count != right.parts_count) return false;
+    for (uint32_t index = 0; index < left.parts_count; index += 1) {
+        const blk_ghost_part *a = &left.parts[index];
+        const blk_ghost_part *b = &right.parts[index];
+        if (a->place != b->place || a->text.text_bytes != b->text.text_bytes) return false;
+        if (memcmp(a->text.text, b->text.text, (size_t)a->text.text_bytes) != 0) return false;
+    }
+    return true;
+}
+
+// What is known of the blanks of a line is of the text of now, and of that line. One object is
+// there all the time, and the other one knows nothing.
+static void blanks_that_change(void) {
+    enum { ROW = 8, ROWS = 4, SIZE = ROW * ROWS };
+    static suggestions_world kept;
+    char text[SIZE + 1] = "    one\n  two  \n       \na      ";
+    suggestions_open(&kept, text);
+    const uint64_t size = strlen(text);
+    test_random random = {.state = 536};
+    uint32_t painted = 0;
+    for (uint32_t turn = 0; turn < 4000; turn += 1) {
+        // The lines start where they did.
+        const uint32_t place = test_random_next(&random) % (uint32_t)size;
+        if (turn % 3U > 0 && text[place] != '\n') {
+            text[place] = "  \ta"[test_random_next(&random) % 4U];
+            const blk_edit edit = {.start = place,
+                .end = place + 1U,
+                .text = (const uint8_t *)&text[place],
+                .text_bytes = 1};
+            const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+            TEST_CHECK(blk_document_edit(kept.world.document, &command, NULL) == BLK_OK);
+        }
+        blk_selection cursors[ROWS];
+        for (uint32_t index = 0; index < ROWS; index += 1) {
+            const uint64_t at = (index * ROW) + (test_random_next(&random) % ROW);
+            cursors[(index + turn) % ROWS] = (blk_selection){.anchor = at, .cursor = at};
+        }
+        TEST_CHECK(blk_editor_select(kept.world.editor, cursors, ROWS, NULL) == BLK_OK);
+        const uint64_t main = cursors[0].cursor;
+        const uint64_t start = main - (test_random_next(&random) % ((main % ROW) + 1U));
+        char written[ROW + 4];
+        (void)snprintf(written, sizeof(written), "%.*sfoo", (int)(main - start), "  \t    ");
+        const blk_suggestion one = {.start = start, .end = main, .text = piece(written), .id = 1};
+        suggestions_world other = {.world = kept.world};
+        const blk_suggestions_options options = suggestions_options(&other);
+        TEST_CHECK(blk_suggestions_create(&options, &other.suggestions) == BLK_OK);
+        TEST_CHECK(blk_suggestions_set(kept.suggestions, &one, 1, 0) == BLK_OK);
+        TEST_CHECK(blk_suggestions_set(other.suggestions, &one, 1, 0) == BLK_OK);
+        for (uint32_t cursor = 0; cursor < ROWS; cursor += 1) {
+            TEST_CHECK(paint_the_same(&kept, &other, cursor));
+            painted += state_of(&kept, cursor).parts_count;
+        }
+        blk_suggestions_destroy(other.suggestions);
+    }
+    TEST_CHECK(painted > 4000);
+    suggestions_close(&kept);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does),
@@ -758,6 +821,7 @@ int main(void) {
         TEST_CASE(other_edits_of_windows),
         TEST_CASE(an_import_at_the_cursor),
         TEST_CASE(what_is_painted_is_accepted),
+        TEST_CASE(blanks_that_change),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

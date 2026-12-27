@@ -27,6 +27,9 @@ typedef struct bk_accept_question {
     uint32_t cursors_count;
     uint32_t preview_bytes; // At the end of `edit`: more than the proposal of a list would write.
     bk_ghost_mode mode;
+    // Two, which stay while the text is the same, or NULL: the line of the main cursor, and the
+    // last one of the others. So the blanks of a line are read once for all the cursors in it.
+    bk_ghost_line *lines;
     bk_accept_part part;
     const bk_language *language; // Of the words, or NULL.
     bk_pattern_room *patterns;

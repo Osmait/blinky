@@ -59,20 +59,32 @@ static bool ghost_has_break(const bk_reader *reader, const ghost_edit *edit) {
     return first != last;
 }
 
+// Where the blanks at the start of the line of a place end.
+static uint32_t ghost_indentation(const bk_reader *reader, uint32_t place, bk_ghost_line *last) {
+    const uint32_t line = bk_reader_place(reader, (bk_byte){place}).of[BK_SUM_BREAKS];
+    const bk_line_bytes bytes = bk_reader_line(reader, (bk_line){line});
+    BK_ASSERT(bytes.start <= place);
+    BK_ASSERT(place <= bytes.end);
+    if (last != NULL && last->is_known && last->start == bytes.start) return last->indentation;
+    uint32_t end = bytes.start;
+    bk_reader_near near = {.start = 0};
+    while (end < bytes.end) {
+        const bk_chunk chunk = bk_reader_chunk_near(reader, (bk_byte){end}, &near);
+        if (!ghost_is_blank(chunk.text[0])) break;
+        end += 1;
+    }
+    if (last != NULL) {
+        *last = (bk_ghost_line){.start = bytes.start, .indentation = end, .is_known = true};
+    }
+    return end;
+}
+
 // Takes out the indentation: a suggestion that only moves its line is seen without that.
 static void ghost_skip_indentation(
     const bk_reader *reader, const bk_ghost_question *question, ghost_edit *edit) {
-    const uint32_t line = bk_reader_place(reader, (bk_byte){edit->start}).of[BK_SUM_BREAKS];
-    const bk_line_bytes bytes = bk_reader_line(reader, (bk_line){line});
-    BK_ASSERT(bytes.start <= edit->start);
-    BK_ASSERT(edit->start <= bytes.end);
-    uint32_t indentation = bytes.start;
-    bk_reader_near near = {.start = 0};
-    while (indentation < bytes.end) {
-        const bk_chunk chunk = bk_reader_chunk_near(reader, (bk_byte){indentation}, &near);
-        if (!ghost_is_blank(chunk.text[0])) break;
-        indentation += 1;
-    }
+    uint32_t indentation = ghost_indentation(reader, edit->start, question->line);
+    BK_ASSERT(edit->start <= edit->end);
+    BK_ASSERT(edit->from <= question->text_bytes);
     if (edit->start > indentation) return;
     // The blanks after what is replaced are of what comes after it. Monaco takes them for the
     // indentation of the suggestion, and then paints it without as many (`docs/DIVERGENCES.md`).

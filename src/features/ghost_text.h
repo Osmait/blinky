@@ -21,6 +21,14 @@ typedef enum bk_ghost_mode {
     BK_GHOST_SUBWORD_SMART, // In any place after the cursor.
 } bk_ghost_mode;
 
+/// A line whose blanks somebody read, for who asks about many places of it while the text is the
+/// same. It starts with zeros.
+typedef struct bk_ghost_line {
+    uint32_t start;
+    uint32_t indentation; // Where the blanks at its start end.
+    bool is_known;
+} bk_ghost_line;
+
 typedef struct bk_ghost_question {
     bk_byte start; // What the suggestion replaces.
     bk_byte end;
@@ -29,6 +37,7 @@ typedef struct bk_ghost_question {
     uint32_t preview_bytes; // At its end, which only a preview of a proposal would add.
     uint32_t cursor;        // A byte, or `BK_INDEX_NONE`. Only the last mode looks at it.
     bk_ghost_mode mode;
+    bk_ghost_line *line; // The last one that was read, or NULL if nobody asks again.
 } bk_ghost_question;
 
 /// Letters that go between two of the text.

@@ -129,9 +129,9 @@ typedef struct bk_suggestions_seen {
     uint32_t count;
 } bk_suggestions_seen;
 
-/// The one that is seen with the cursor there.
+/// The one that is seen with the cursor of that line.
 bk_suggestions_seen bk_suggestions_look(
-    bk_suggestions *self, const bk_reader *reader, bk_byte cursor);
+    bk_suggestions *self, const bk_reader *reader, bk_suggestion_line *line);
 
 /// The next one or the one before, around the ends.
 void bk_suggestions_select(

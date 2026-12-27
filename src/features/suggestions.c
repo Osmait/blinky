@@ -349,7 +349,7 @@ bool bk_suggestions_is_visible(
 }
 
 bk_suggestions_seen bk_suggestions_look(
-    bk_suggestions *self, const bk_reader *reader, bk_byte cursor) {
+    bk_suggestions *self, const bk_reader *reader, bk_suggestion_line *line) {
     bk_suggestions_seen seen = {.at = BK_INDEX_NONE};
     uint32_t first = BK_INDEX_NONE;
     BK_ASSERT(self->count <= self->limits.count);
@@ -357,9 +357,8 @@ bk_suggestions_seen bk_suggestions_look(
         self->selected = BK_INDEX_NONE;
         return seen;
     }
-    bk_suggestion_line line = bk_suggestion_line_open(reader, cursor);
     for (uint32_t index = 0; index < self->count; index += 1) {
-        if (!bk_suggestions_is_visible(self, reader, index, &line)) continue;
+        if (!bk_suggestions_is_visible(self, reader, index, line)) continue;
         if (first == BK_INDEX_NONE) first = index;
         if (self->items[index].id == self->selected) {
             seen.at = index;
@@ -377,13 +376,13 @@ bk_suggestions_seen bk_suggestions_look(
 
 void bk_suggestions_select(
     bk_suggestions *self, const bk_reader *reader, bk_byte cursor, bool is_next) {
-    const bk_suggestions_seen seen = bk_suggestions_look(self, reader, cursor);
+    bk_suggestion_line line = bk_suggestion_line_open(reader, cursor);
+    const bk_suggestions_seen seen = bk_suggestions_look(self, reader, &line);
     if (seen.count == 0) return;
     BK_ASSERT(seen.index < seen.count);
     BK_ASSERT(seen.at < self->count);
     const uint32_t step = is_next ? 1U : seen.count - 1U;
     uint32_t left = (seen.index + step) % seen.count;
-    bk_suggestion_line line = bk_suggestion_line_open(reader, cursor);
     for (uint32_t index = 0; index < self->count; index += 1) {
         if (!bk_suggestions_is_visible(self, reader, index, &line)) continue;
         if (left == 0) {
@@ -505,7 +504,8 @@ static void suggestions_group(
 
 void bk_suggestions_start(
     bk_suggestions *self, const bk_reader *reader, bk_byte cursor, bool is_kept) {
-    const bk_suggestions_seen seen = bk_suggestions_look(self, reader, cursor);
+    bk_suggestion_line line = bk_suggestion_line_open(reader, cursor);
+    const bk_suggestions_seen seen = bk_suggestions_look(self, reader, &line);
     const bool stays = is_kept && seen.at != BK_INDEX_NONE &&
                        suggestion_is_good(self, reader, seen.at, cursor);
     suggestions_leave_groups(self);

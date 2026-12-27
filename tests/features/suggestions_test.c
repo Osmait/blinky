@@ -106,7 +106,8 @@ static void sees(const char *expected) {
     text[size] = 0;
     bk_ghost_part list[PARTS_MAX];
     bk_ghost_parts parts = {.parts = list, .max = PARTS_MAX};
-    const bk_suggestions_seen seen = bk_suggestions_look(&own.list, &reader, own.cursors[0]);
+    bk_suggestion_line line = bk_suggestion_line_open(&reader, own.cursors[0]);
+    const bk_suggestions_seen seen = bk_suggestions_look(&own.list, &reader, &line);
     uint32_t at = 0;
     if (seen.at != BK_INDEX_NONE) {
         const bk_suggestion_edit edit = bk_suggestions_edit(&own.list, seen.at);
@@ -140,7 +141,8 @@ static bool accept(bk_accept_part part) {
     bk_ghost_parts parts = {.parts = list, .max = PARTS_MAX};
     bk_accept_edits accepted = {.edits = edits, .ends = ends, .order = order};
     const bk_reader reader = bk_document_reader(own.document);
-    const bk_suggestions_seen seen = bk_suggestions_look(&own.list, &reader, own.cursors[0]);
+    bk_suggestion_line line = bk_suggestion_line_open(&reader, own.cursors[0]);
+    const bk_suggestions_seen seen = bk_suggestions_look(&own.list, &reader, &line);
     if (seen.at == BK_INDEX_NONE) return false;
     const bk_suggestion_edit edit = bk_suggestions_edit(&own.list, seen.at);
     const bk_accept_question question = {.edit = &edit,
