@@ -313,6 +313,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   in a blank too, and not in a backslash.
 - **Vim**: `q` or Escape in the question of `:%s/old/new/gc` leaves the cursor at the match that was asked, and so does a last
   answer of `n`. It went back to where the command was typed if nothing had been changed.
+- Vim: `9b` goes up to an empty first line, as in Vim. It did not move.
 - Vim: `3&` takes three lines, as `:.,.+2s`. The count was of nothing.
 - Vim: the register `.` keeps what was typed before an arrow if nothing is written after it.
 - Vim: `r<CR>` sets the marks `[` and `]`.

@@ -1094,6 +1094,13 @@ static void the_ends_of_the_text_are_as_in_vim(void) {
         {"one\n\ntwo\n\n", ":1,$s/\\n/-/g<CR>", "one--two---", 0},
         {"one\ntwo\n", ":1,$s/\\n\\+/-/gc<CR>yyyyy", "one-two-", 0},
         {"a\nb\nc", ":2ka<CR>x'ax", "\n\nc", 1},
+        // More words than there are before an empty first line: it goes there, and an operator too.
+        {"\nab cd", "j2bix<Esc>", "x\nab cd", 0},
+        {"\nab cd", "j$9Bix<Esc>", "x\nab cd", 0},
+        {"\nab cd", "jd2bix<Esc>", "x\nab cd", 0},
+        {"\nab cd", "jv2bd", "b cd", 0},
+        {"\n\nab cd", "2jgU3bix<Esc>", "x\n\nab cd", 0},
+        {"\nab cd", ":let @a=\"2bx\"<CR>j@a", "\nab cd", 0},
     };
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
