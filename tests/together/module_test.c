@@ -76,12 +76,16 @@ static blk_together_info info_of(const person *self) {
     return info;
 }
 
-static void person_gets(const person *to, const person *from) {
+static void person_sends(const person *from, const person *to) {
     uint8_t message[BLK_TOGETHER_MESSAGE_BYTES_MIN];
     uint64_t size = 0;
     while (blk_together_send(from->together, message, sizeof(message), &size) == BLK_OK) {
         TEST_CHECK(blk_together_receive(to->together, message, size, 0) == BLK_OK);
     }
+}
+
+static void person_gets(const person *to, const person *from) {
+    person_sends(from, to);
     TEST_CHECK(blk_together_step(to->together, 0, NULL) == BLK_OK);
 }
 
@@ -677,6 +681,67 @@ static void test_a_word_that_goes_on_can_be_given(void) {
     }
 }
 
+#define WRITERS_MAX 8U
+#define WRITERS_FREE 3U // Runs. Joining needs two.
+#define PASTED_BYTES UINT64_C(60000)
+
+// A document without room for what the others go on writing: the word of each one of them has its
+// first letter in the text, and the others wait in the module.
+static void writers_open(person *self, person *writers, uint32_t count) {
+    static char pasted[PASTED_BYTES + 1U];
+    memset(pasted, 'p', PASTED_BYTES);
+    const blk_together_limits limits = {.size = sizeof(limits), .runs_max = count + WRITERS_FREE};
+    open_with(self, "", 71, &limits);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const char letter[2] = {(char)('a' + index), 0};
+        writers[index] = (person){.document = NULL};
+        TEST_CHECK(blk_document_create(&(blk_document_options){.size = sizeof(blk_document_options),
+                                           .allocator = app_allocator(&writers[index].memory),
+                                           .text_bytes_max = 2U * PASTED_BYTES},
+                       &writers[index].document) == BLK_OK);
+        const blk_together_options options = options_of(&writers[index], 100U + index);
+        TEST_CHECK(blk_together_create(&options, &writers[index].together) == BLK_OK);
+        TEST_CHECK(edit(&writers[index], 0, 0, letter) == BLK_OK);
+        person_gets(self, &writers[index]);
+    }
+    // All of it joins in one step, and is written in one command, which does not fit.
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bool is_last = index + 1U == count;
+        TEST_CHECK(edit(&writers[index], 1, 1, is_last ? pasted : "yz") == BLK_OK);
+        person_sends(&writers[index], self);
+    }
+    blk_together_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_together_step(self->together, 4U * PASTED_BYTES, &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.full == BLK_TOGETHER_FULL_DOCUMENT);
+    TEST_CHECK(answer.is_more == 0);
+    TEST_CHECK(blk_text_end(blk_document_text(self->document)).byte == count);
+    TEST_CHECK(info_of(self).runs == count);
+}
+
+// Each word that is only half in the text is cut where that half ends, and needs one run more.
+static void test_deleting_words_that_are_half_there(void) {
+    for (uint32_t count = 1; count <= WRITERS_MAX; count += 1) {
+        const uint32_t more_last = WRITERS_MAX + 2U;
+        for (uint32_t more = 0; more <= more_last; more += 1) {
+            person self;
+            person writers[WRITERS_MAX];
+            writers_open(&self, writers, count);
+            const blk_together_limits limits = {
+                .size = sizeof(limits), .runs_max = count + WRITERS_FREE + more};
+            TEST_CHECK(blk_together_reserve(self.together, &limits) == BLK_OK);
+            const blk_result result = edit(&self, 0, count, "");
+            const uint64_t left = blk_text_end(blk_document_text(self.document)).byte;
+            TEST_CHECK(result == BLK_OK || result == BLK_LIMIT_REACHED);
+            TEST_CHECK(left == (result == BLK_OK ? 0 : count));
+            if (result != BLK_OK) TEST_CHECK(info_of(&self).full == BLK_TOGETHER_FULL_RUNS);
+            if (more == 0) TEST_CHECK(result == BLK_LIMIT_REACHED);
+            if (more == more_last) TEST_CHECK(result == BLK_OK);
+            for (uint32_t index = 0; index < count; index += 1) close(&writers[index]);
+            close(&self);
+        }
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_what_makes_no_sense_is_refused),
@@ -692,6 +757,7 @@ int main(void) {
         TEST_CASE(test_a_step_that_stops_loses_nothing),
         TEST_CASE(test_a_snapshot_without_room_is_told),
         TEST_CASE(test_a_word_that_goes_on_can_be_given),
+        TEST_CASE(test_deleting_words_that_are_half_there),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

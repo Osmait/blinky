@@ -38,8 +38,10 @@ static blk_result own_refuse(blk_together *together, uint32_t full) {
     return BLK_LIMIT_REACHED;
 }
 
-// How many runs an edit deletes, whole or in part. Each one may be an entry.
-static uint32_t own_deleted_runs(const blk_together *together, uint64_t start, uint64_t end) {
+// How many runs an edit deletes, whole or in part. Each one may be an entry. `halves` gets the ones
+// of others whose end is not in the document yet: each one is cut there.
+static uint32_t own_deleted_runs(
+    const blk_together *together, uint64_t start, uint64_t end, uint64_t *halves) {
     const bk_runs *runs = &together->letters.runs;
     BK_ASSERT(end <= bk_runs_shown(runs));
     if (start >= end) return 0;
@@ -49,8 +51,10 @@ static uint32_t own_deleted_runs(const blk_together *together, uint64_t start, u
     uint32_t count = 0;
     while (place < end) {
         BK_ASSERT(run != BK_RUN_NONE);
-        count += runs->all[run].shown > 0 ? 1U : 0U;
-        place += runs->all[run].shown;
+        const bk_run *self = &runs->all[run];
+        count += self->shown > 0 ? 1U : 0U;
+        *halves += self->shown > 0 && self->shown < self->size ? 1U : 0U;
+        place += self->shown;
         run = bk_runs_next(runs, BK_RUNS_TEXT, run);
     }
     return count;
@@ -65,15 +69,15 @@ blk_result bk_own_fits(void *context, const blk_edit *edits, uint32_t count, uin
     if (bk_runs_shown(&letters->runs) != own_document_bytes(together)) return BLK_INVALID;
     const uint64_t changes = (uint64_t)count + more_edits;
     uint64_t entries = (2U * changes) + UNDO_ENTRIES;
+    uint64_t runs = (changes * CHANGE_RUNS) + UNDO_RUNS;
     uint64_t written = more_written;
     uint64_t deleted = more_deleted;
     for (uint32_t index = 0; index < count; index += 1) {
         const blk_edit *edit = &edits[index];
-        entries += own_deleted_runs(together, edit->start, edit->end);
+        entries += own_deleted_runs(together, edit->start, edit->end, &runs);
         written += edit->text_bytes;
         deleted += edit->end - edit->start;
     }
-    const uint64_t runs = (changes * CHANGE_RUNS) + UNDO_RUNS;
     if (changes > together->limits.writes_max) return own_refuse(together, BK_FULL_WRITES);
     if (runs > bk_runs_free(&letters->runs)) return own_refuse(together, BK_FULL_RUNS);
     if (entries > together->edits.count_max - together->edits.count) {

@@ -24,6 +24,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Several people in one document**: what another person writes at an end of a selection is not selected, so the next key does
   not delete it, and two words that are typed at once in one place are not mixed. The same for the names that change together
   and the places of a snippet. What the app writes still goes in the selection, as in Monaco.
+- **Several people in one document**: deleting words of others that are only half in the text, as the document has no room for
+  the rest, is refused with `BLK_LIMIT_REACHED` if there are few runs left. With six of them it ended the app.
 - **Vim**: when the app, or another person, writes just where the cursor is in Normal mode, the cursor stays on its letter, as
   in Neovim. It went to the first new letter, and `x` deleted it.
 - **Different from Monaco**: in overtype, the end of a composition only takes the place of as much as each cursor wrote. It
