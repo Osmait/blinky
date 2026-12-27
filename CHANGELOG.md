@@ -88,6 +88,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   before it writes. It was told as seen. Showing an edit stopped the program in a view without height, or with letters of less
   than half a pixel. With the colours of another object it had the types of the one before. The box of what goes out was not
   there if the screen starts in the middle of its wrapped line.
+- **Different from Monaco**: the new lines of an edit that go beside the text after the last one of the screen are on it. They
+  were under it, where nobody saw them, and Tab wrote them.
 - **Different from Monaco**: decorations with one look and several orders are different marks in `blk_view_ruler`. One that had to
   go over another look could be joined to one that goes under it, or not be there.
 - **Different from Monaco**: the new word of a next edit goes over the old one when under it it would not be whole on the screen, as

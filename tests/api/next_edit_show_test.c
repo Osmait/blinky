@@ -590,6 +590,44 @@ static void a_blank_in_a_wrapped_word(void) {
     }
 }
 
+// New lines after the last one that is seen, when no row may move: they go beside, and there is
+// nothing at their left that tells them.
+static void new_lines_at_the_end_of_the_screen(void) {
+    static show_world self;
+    static const uint32_t heights[] = {5, 10, 13, 20, 25, 60, 100};
+    for (uint64_t round = 0; round < 700; round += 1) {
+        const uint32_t height = heights[round % 7U];
+        const uint64_t flags = (round / 7U) % 4U; // Also without room for them at the right.
+        const uint64_t top = ((round / 28U) * 5U);
+        const char *text = "one\ntwo\nthree\nfour\nfive\nlonger than others";
+        show_open(&self, text, (flags & 1U) != 0 ? 100 : 12);
+        blk_view_settings settings = self.world.settings;
+        settings.height = height;
+        TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+        TEST_CHECK(blk_view_scroll_set(self.world.view, top, 0) == BLK_OK);
+        const uint64_t seen_top = view_world_info(&self.world).scroll_top;
+        ask_for(&self, strlen(text), strlen(text), flags < 2 ? "\nab" : "\nab\ncd\nef", 0);
+        const blk_next_edit_shown shown = show(&self, BLK_SHOW_KEEPS_ROWS);
+        // Its line goes from 50 to 60.
+        const bool is_whole = seen_top <= 50 && seen_top + height >= 60;
+        const bool is_seen = height < 10 ? seen_top >= 50 && seen_top + height <= 60 : is_whole;
+        TEST_CHECK((shown.side == BLK_SIDE_SEEN) == is_seen);
+        if (!is_seen) {
+            show_close(&self);
+            continue;
+        }
+        TEST_CHECK(shown.way == BLK_WAY_BESIDE);
+        const blk_next_edit_box *frame = box_of(&shown, BLK_BOX_NEW);
+        const blk_next_edit_box *letters = box_of(&shown, BLK_BOX_TEXT);
+        TEST_CHECK(frame != NULL && letters != NULL);
+        TEST_CHECK(frame->top < seen_top + height && letters->top < seen_top + height);
+        // Nothing is over the letters of the line before if there is room.
+        const bool is_free = frame->top >= 60 || frame->left >= 18U * (uint32_t)WORLD_COLUMN;
+        TEST_CHECK((flags & 1U) == 0 || is_free);
+        show_close(&self);
+    }
+}
+
 // The first and the last of its rows are out of the screen, or only one of them.
 static void more_rows_than_the_screen(void) {
     static show_world self;
@@ -740,6 +778,7 @@ int main(void) {
         TEST_CASE(beside_a_high_zone),
         TEST_CASE(a_word_in_the_last_row),
         TEST_CASE(a_blank_in_a_wrapped_word),
+        TEST_CASE(new_lines_at_the_end_of_the_screen),
         TEST_CASE(more_rows_than_the_screen),
         TEST_CASE(a_view_without_height),
         TEST_CASE(any_view_by_chance),

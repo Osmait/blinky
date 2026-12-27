@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/bidi.h"
+#include "base/divide.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/rows.h"
@@ -678,23 +679,24 @@ static void make_lines(
     old_letters(self, measure, question);
 }
 
-// The widest row of the lines that both sides take: `displayRange`.
-static uint32_t beside_old_width(bk_edit_measure *measure, const bk_edit_boxes_question *question) {
+// The widest row of the lines that both sides take from one on: `displayRange`.
+static uint32_t beside_old_width(
+    bk_edit_measure *measure, const bk_edit_boxes_question *question, uint32_t first) {
     const bk_edit_lines *lines = question->edit->lines;
     const uint32_t count = lines->old_count > lines->new_count ? lines->old_count
                                                                : lines->new_count;
     const uint32_t all = bk_reader_end(question->edit->reader).of[BK_SUM_BREAKS] + 1U;
     BK_ASSERT(count > 0);
+    BK_ASSERT(first <= lines->first);
     BK_ASSERT(lines->first <= all);
-    return bk_edit_measure_widest(
-        measure, lines->first, lines->first + boxes_least(count, all - lines->first));
+    return bk_edit_measure_widest(measure, first, first + boxes_least(count, all - first));
 }
 
 bool bk_edit_boxes_fit(bk_edit_measure *measure, const bk_edit_boxes_question *question) {
     const new_place place = {.skip = 0};
     BK_ASSERT(question->edit->lines->new_count > 0 || question->edit->lines->old_count > 0);
     (void)axis_open(measure, question);
-    const uint32_t old = beside_old_width(measure, question);
+    const uint32_t old = beside_old_width(measure, question, question->edit->lines->first);
     measure->axis = 0;
     const uint32_t width = new_width(measure, &place, question);
     BK_ASSERT(question->screen->width <= question->screen->width_all);
@@ -703,10 +705,22 @@ bool bk_edit_boxes_fit(bk_edit_measure *measure, const bk_edit_boxes_question *q
     return wanted < question->screen->width;
 }
 
-// Where the new lines start: after the old ones, or before if they would go out of the screen, but
-// not over the cursor.
-static uint32_t beside_left(
-    bk_edit_measure *measure, const bk_edit_boxes_question *question, uint32_t width) {
+// Where new lines that go between two of the text are: under the one before. Nothing goes out, so
+// if the screen ends there nobody would see that there is something. Then they go up, as far as
+// they need if there is room. Monaco leaves them out of the screen.
+static uint64_t beside_top(const bk_edit_screen *screen, const old_rows *rows, uint32_t height) {
+    const uint64_t end = screen->top + screen->height;
+    BK_ASSERT(rows->top == rows->bottom);
+    BK_ASSERT(rows->height > 0);
+    if (rows->top + rows->height <= end || rows->top < rows->height) return rows->top;
+    if (!bk_edit_screen_has_row(screen, rows->top - rows->height, rows->height)) return rows->top;
+    return height < screen->height ? end - height : screen->top;
+}
+
+// Where the new lines start: after the old ones from `first` on, or before if they would go out of
+// the screen, but not over the cursor.
+static uint32_t beside_left(bk_edit_measure *measure, const bk_edit_boxes_question *question,
+    uint32_t first, uint32_t width) {
     const bk_edit_lines *lines = question->edit->lines;
     const bk_edit_screen *screen = question->screen;
     const bk_byte cursor = question->edit->cursor;
@@ -716,13 +730,13 @@ static uint32_t beside_left(
     seen = boxes_least(seen, area);
     uint32_t most = area - seen;
     BK_ASSERT(most <= area);
-    if (line >= lines->first && line < lines->first + lines->new_count) {
+    if (line >= first && line < first + lines->new_count) {
         const uint32_t left = bk_edit_measure_spot(measure, cursor, BK_AFFINITY_NONE).left;
         const uint32_t after = boxes_least(left + CURSOR_SPACE, area);
         if (after > most) most = after;
     }
     BK_ASSERT(most <= area);
-    return boxes_least(beside_old_width(measure, question) + SPACE_AFTER_OLD, most);
+    return boxes_least(beside_old_width(measure, question, first) + SPACE_AFTER_OLD, most);
 }
 
 static void make_beside(
@@ -730,17 +744,23 @@ static void make_beside(
     const bk_edit_lines *lines = question->edit->lines;
     old_rows rows = {.top = 0};
     if (!old_rows_find(measure, lines, &rows)) return;
-    new_place place = {.top = rows.top,
+    const uint32_t height = (uint32_t)new_heights(measure, lines, rows.height);
+    const uint32_t old = (uint32_t)(rows.bottom - rows.top);
+    const uint64_t top = lines->old_count > 0 ? rows.top
+                                              : beside_top(question->screen, &rows, height);
+    // The lines that it goes beside, if it goes up.
+    const uint64_t up = bk_divide(rows.top - top + rows.height - 1U, rows.height).whole;
+    const uint32_t first = lines->first > up ? lines->first - (uint32_t)up : 0;
+    new_place place = {.top = top,
         .skip = columns_of(lines, question->tab),
         .is_columns = true,
         .heights = rows.height};
     const uint32_t width = new_width(measure, &place, question);
-    place.left = axis_fit(measure, beside_left(measure, question, width), width + SPACE_AFTER_NEW);
-    const uint32_t old = (uint32_t)(rows.bottom - rows.top);
-    const uint32_t height = (uint32_t)new_heights(measure, lines, rows.height);
+    place.left = axis_fit(
+        measure, beside_left(measure, question, first, width), width + SPACE_AFTER_NEW);
     BK_ASSERT(old > 0 || height > 0);
     const bk_edit_stretch code = {.top = rows.top, .right = place.left, .height = old};
-    const bk_edit_stretch preview = {.top = rows.top,
+    const bk_edit_stretch preview = {.top = top,
         .left = place.left,
         .right = place.left + width + SPACE_AFTER_NEW,
         .height = old > height ? old : height};
@@ -776,7 +796,7 @@ static bool word_is_seen(const bk_edit_screen *screen, const bk_edit_spot *first
     BK_ASSERT(first->height > 0);
     BK_ASSERT(rows > 0);
     const uint64_t before = screen->top > first->top ? screen->top - first->top : 0;
-    const uint64_t near = before / first->height;
+    const uint64_t near = bk_divide(before, first->height).whole;
     for (uint64_t row = near; row < rows && row <= near + 1U; row += 1) {
         const uint64_t top = first->top + (row * first->height);
         if (bk_edit_screen_has_row(screen, top, first->height)) return true;
