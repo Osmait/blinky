@@ -798,6 +798,7 @@ static void run_newcomer(growth_world *world, const growth_row *row) {
     {ROW(name_, text_, cursors_, limit_, rest_), .command = BLK_DO_##__VA_ARGS__}
 #define RUN(name_, text_, cursors_, limit_, rest_, ...)                                            \
     {ROW(name_, text_, cursors_, limit_, rest_), .run = run_##__VA_ARGS__}
+#define LARGE(name_, run_) {ROW(name_, SAME, START, AS_MUCH, AS_MUCH), .run = growth_large_##run_}
 #define TYPED .flags = BLK_HOW_KEYBOARD, .letters
 
 const growth_row growth_rows[] = {
@@ -1087,6 +1088,11 @@ const growth_row growth_rows[] = {
         .prepare = prepare_together, .command = 1),
     RUN("Vim: search what is not there", CODE, MIDDLE, AS_MUCH, HARDLY, vim,
         .letters = "/nowhere<CR>"),
+    // A file of many pages, with as many steps of undo.
+    LARGE("large file: save after a deletion", saved),
+    LARGE("large file: it grows after a deletion", grown),
+    LARGE("large file: replace one in each page", replaced),
+    LARGE("large file: delete with a full undo", erased),
 };
 const uint32_t growth_rows_count = sizeof(growth_rows) / sizeof(growth_rows[0]);
 

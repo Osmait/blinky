@@ -849,10 +849,12 @@ static blk_result replace_all(
             rounds_check(self, &rounds);
         }
         // Everything was saved just before, so there is room for one more at least, if one fits in
-        // a step: it is a record for each page that it has, and its text takes half of the room.
+        // a step: it is a record for each page that it has, which may have one byte of it, and its
+        // text takes half of the room.
         const bk_large_limits *limits = &self->world.large->limits;
         const uint32_t one = (uint32_t)now->options.pattern_bytes + other_bytes + 8U;
-        const bool fits = limits->records_max > 2 && one < limits->undo_text_max / 2U;
+        const bool fits = limits->records_max > now->options.pattern_bytes &&
+                          one < limits->undo_text_max / 2U;
         const bool is_saved = edits == self->edits_saved;
         TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_LIMIT_REACHED);
         // With a shorter text in its place the next byte may be the same one.

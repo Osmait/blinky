@@ -27,6 +27,9 @@ void bk_large_history_clear(bk_large_history *history) {
     history->done = 0;
     history->text_end = 0;
     history->is_saved = false;
+    history->step_end = 0;
+    history->step_records = 0;
+    history->step_text = 0;
 }
 
 static uint32_t history_slot(const bk_large_history *history, uint32_t index) {
@@ -59,6 +62,30 @@ static uint32_t history_room(const bk_large_history *history, uint32_t bytes) {
     return bytes < start ? 0 : history->text_max;
 }
 
+typedef struct history_step {
+    uint32_t records;
+    uint64_t text;
+} history_step;
+
+// What the last step that is done has.
+static history_step history_last(const bk_large_history *history) {
+    if (history->step_end == history->done) {
+        return (history_step){.records = history->step_records, .text = history->step_text};
+    }
+    history_step step = {.records = 0};
+    uint32_t index = history->done;
+    bool is_start = false;
+    while (index > 0 && !is_start) {
+        index -= 1;
+        const bk_large_record *record = bk_large_history_at(history, index);
+        step.records += 1U;
+        step.text += (uint64_t)record->old_bytes + record->new_bytes;
+        is_start = (record->flags & BK_LARGE_RECORD_STARTS) != 0;
+    }
+    BK_ASSERT(step.records <= history->done);
+    return step;
+}
+
 bool bk_large_history_add(
     bk_large_history *history, const bk_large_record *record, uint8_t **text) {
     BK_ASSERT(history->done == history->count);
@@ -71,10 +98,15 @@ bool bk_large_history_add(
     *own = *record;
     own->text_at = at;
     if (history->count == 0) own->flags |= BK_LARGE_RECORD_STARTS;
+    const bool is_start = (own->flags & BK_LARGE_RECORD_STARTS) != 0;
+    const history_step before = is_start ? (history_step){.records = 0} : history_last(history);
     history->text_end = at + bytes;
     history->count += 1U;
     history->done = history->count;
     history->is_saved = false;
+    history->step_end = history->done;
+    history->step_records = before.records + 1U;
+    history->step_text = before.text + bytes;
     *text = &history->text[at];
     return true;
 }
@@ -98,25 +130,23 @@ bool bk_large_history_drop(bk_large_history *history) {
     history->first = history_slot(history, second);
     history->count -= second;
     history->done -= second;
+    if (history->step_end <= second) {
+        history->step_end = 0;
+        history->step_records = 0;
+        history->step_text = 0;
+    } else {
+        history->step_end -= second;
+    }
     return true;
 }
 
 bool bk_large_history_fits(
     const bk_large_history *history, uint32_t records, uint64_t text_bytes, bool goes_on) {
     BK_ASSERT(history->done <= history->count);
-    uint64_t all_records = records;
-    uint64_t all_text = text_bytes;
-    uint32_t index = goes_on ? history->done : 0;
-    bool is_start = false;
-    while (index > 0 && !is_start) {
-        index -= 1;
-        const bk_large_record *record = bk_large_history_at(history, index);
-        all_records += 1U;
-        all_text += (uint64_t)record->old_bytes + record->new_bytes;
-        is_start = (record->flags & BK_LARGE_RECORD_STARTS) != 0;
-    }
+    const history_step step = goes_on ? history_last(history) : (history_step){.records = 0};
     // A text is all in a row, so the end of the ring may stay empty: half of it is always enough.
-    return all_records <= history->records_max && all_text < history->text_max / 2U;
+    return (uint64_t)step.records + records <= history->records_max &&
+           step.text + text_bytes < history->text_max / 2U;
 }
 
 bool bk_large_history_takes(

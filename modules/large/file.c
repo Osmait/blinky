@@ -174,7 +174,7 @@ static uint64_t file_extend(blk_large *large, uint32_t index, uint64_t more) {
 
 // Whether the last page has nothing and nobody needs it. Undo looks for a page by its number, and
 // another piece with the same number is as good for it.
-static bool file_end_is_idle(const blk_large *large) {
+static bool file_end_is_idle(const blk_large *large, uint32_t undo_end) {
     const bk_large_pages *pages = &large->pages;
     const uint32_t last = pages->count - 1U;
     const bk_large_page *page = bk_large_pages_at(pages, last);
@@ -185,14 +185,15 @@ static bool file_end_is_idle(const blk_large *large) {
     BK_ASSERT(last > 0);
     const uint32_t number = bk_large_page_number(page);
     if (number == bk_large_page_number(bk_large_pages_at(pages, last - 1U))) return true;
-    return !bk_large_undo_has(large, number);
+    return number >= undo_end;
 }
 
 // The pages with no text at the end are what is left there of something that was deleted, or that
 // was undone. What comes now has to go just after the last bytes of the file, as it may end a line
 // break or a letter that they started.
 static void file_end_go(blk_large *large) {
-    while (file_end_is_idle(large)) {
+    const uint32_t undo_end = bk_large_undo_pages(large);
+    while (file_end_is_idle(large, undo_end)) {
         const uint32_t last = large->pages.count - 1U;
         const bk_large_page page = *bk_large_pages_at(&large->pages, last);
         const uint32_t slot = bk_large_window_find(large, last);

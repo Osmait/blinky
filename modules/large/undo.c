@@ -61,15 +61,6 @@ void bk_large_undo_clear(blk_large *large) {
     bk_large_history_clear(&large->history);
 }
 
-// Whether undo would bring back pages that are gone.
-static bool undo_has_gone(const bk_large_history *history) {
-    BK_ASSERT(history->done <= history->count);
-    for (uint32_t index = 0; index < history->done; index += 1) {
-        if ((bk_large_history_at(history, index)->flags & BK_LARGE_RECORD_GONE) != 0) return true;
-    }
-    return false;
-}
-
 // Whether a record changes a page with that number, or takes it away.
 static bool undo_is_of(const bk_large_record *record, uint32_t number) {
     const bool is_gone = (record->flags & BK_LARGE_RECORD_GONE) != 0;
@@ -89,19 +80,32 @@ bool bk_large_undo_takes(const blk_large *large, uint32_t number) {
     return false;
 }
 
-bool bk_large_undo_has(const blk_large *large, uint32_t number) {
+uint32_t bk_large_undo_pages(const blk_large *large) {
     const bk_large_history *history = &large->history;
     BK_ASSERT(history->done <= history->count);
+    uint32_t end = 0;
     for (uint32_t index = 0; index < history->done; index += 1) {
-        if (undo_is_of(bk_large_history_at(history, index), number)) return true;
+        const bk_large_record *record = bk_large_history_at(history, index);
+        const bool is_gone = (record->flags & BK_LARGE_RECORD_GONE) != 0;
+        const uint32_t last = is_gone ? record->at : record->number;
+        if (last >= end) end = last + 1U;
     }
-    return false;
+    return end;
 }
 
 void bk_large_undo_forget_gone(blk_large *large) {
-    BK_ASSERT(large->history.done <= large->history.count);
-    while (undo_has_gone(&large->history)) {
+    const bk_large_history *history = &large->history;
+    BK_ASSERT(history->done <= history->count);
+    uint32_t left = history->done;
+    while (left > 0 && (bk_large_history_at(history, left - 1U)->flags & BK_LARGE_RECORD_GONE) == 0)
+        left -= 1U;
+    // The steps up to the last one that would bring back pages that are gone.
+    while (left > 0) {
+        const uint32_t count = history->count;
         if (!bk_large_undo_drop(large)) bk_large_undo_clear(large);
+        const uint32_t dropped = count - history->count;
+        BK_ASSERT(dropped > 0);
+        left -= dropped < left ? dropped : left;
     }
 }
 

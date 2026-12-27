@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A
   language server that asks for more than 50 settings at once gets an answer for each one.
 - A row with letters from right to left that a command measured before its colours were known is painted once, and not twice.
+- **Large files**: with many steps of undo, saving after whole pages were deleted, growing, and replacing what is in many
+  pages do not go over all of undo for each step or page. With 120,000 steps a save takes 1.4 ms, and it took seconds.
 - **Large files**: pasting and undoing long texts does not end in `BLK_SNAPSHOT_HOLDS_MEMORY` when the app has no snapshot,
   and a paste over all of a long window that is refused is put back. After it nothing else could be done with the file.
 - **Large files**: `blk_large_replace` and `blk_large_erase` go on after saving also when undo had no more room, in another

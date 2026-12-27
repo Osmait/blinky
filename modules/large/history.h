@@ -36,6 +36,11 @@ typedef struct bk_large_history {
     uint32_t done; // Of `count`, the ones that undo may take out. The others are for redo.
     uint32_t text_end;
     bool is_saved; // The file was saved after the last record.
+    // What the last step has, when `done` was `step_end`: a step may have all of the records, and
+    // each part of it asks whether there is room.
+    uint32_t step_end;
+    uint32_t step_records;
+    uint64_t step_text;
 } bk_large_history;
 
 bk_large_history bk_large_history_create(bk_arena *arena, uint32_t records_max, uint32_t text_max);

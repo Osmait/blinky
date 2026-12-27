@@ -94,6 +94,13 @@ extern const uint32_t growth_rows_count;
 extern const growth_row growth_wrong[];
 extern const uint32_t growth_wrong_count;
 
+/// The rows of `blinky_large`. Their file has `size` pages of some bytes, and the text of the world
+/// is of no use to them. Only what they are about is counted.
+void growth_large_saved(growth_world *world, const growth_row *row);
+void growth_large_grown(growth_world *world, const growth_row *row);
+void growth_large_replaced(growth_world *world, const growth_row *row);
+void growth_large_erased(growth_world *world, const growth_row *row);
+
 /// Opens everything that an app has, with nothing left to do in the background.
 void growth_world_open(growth_world *self, const growth_row *row, uint32_t size);
 void growth_world_close(growth_world *self);
