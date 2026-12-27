@@ -47,6 +47,34 @@ static void app_open(app *self, const char *text) {
 }
 ```
 
+## Files
+
+The module knows no files. `:edit` with a name is a request, and so are the keys that open the name under the cursor or the
+one of the area. An app that knows `:edit` has `gf` with nothing else.
+
+| Keys | The command of the request |
+| --- | --- |
+| `gf` | `edit` |
+| CTRL-W f, CTRL-W CTRL-F | `split` |
+| CTRL-W gf | `tabedit` |
+
+`event.text` is the name as it is in the text, and the app looks for it: beside the file that is open, or in the folder of
+the project. If it is not there, the message of the answer says so. With an `F` in the place of the `f`, the line that is
+written after the name comes too: `a.c:12` opens in the line 12. Then `event.flags` has `BLK_VIM_EVENT_HAS_COUNT` and
+`event.count` the line, from 1 on.
+
+```c
+static int app_edit(app *self, const blk_vim_event *event) {
+    // Here a real app closes the window, opens the file, and opens a window for its document.
+    (void)printf("the app opens %.*s", (int)event->text.text_bytes, (const char *)event->text.text);
+    if ((event->flags & BLK_VIM_EVENT_HAS_COUNT) == 0) return printf("\n") > 0;
+    (void)printf(" in the line %u\n", event->count);
+    char line[16];
+    (void)snprintf(line, sizeof(line), "%u", event->count);
+    return blk_vim_command(self->vim, self->window, piece(line), self->time_ms) == BLK_OK;
+}
+```
+
 ## What it asks for
 
 The clipboard, the room of the document and the commands of the app are requests. **The one of the room is not to be
@@ -62,8 +90,12 @@ static void app_answer(app *self, const blk_vim_event *event) {
     } else if (event->request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
         reply.text = piece("from another app");
     } else if (event->request == BLK_VIM_REQUEST_COMMAND) {
-        (void)printf("the app runs :%.*s\n", (int)event->name.text_bytes,
-            (const char *)event->name.text);
+        if (event->name.text_bytes == 4 && memcmp(event->name.text, "edit", 4) == 0) {
+            reply.is_failed = !app_edit(self, event);
+        } else {
+            (void)printf("the app runs :%.*s\n", (int)event->name.text_bytes,
+                (const char *)event->name.text);
+        }
     } else {
         reply.is_failed = 1;
     }
@@ -152,6 +184,9 @@ int main(void) {
     app_keys(&self, "<Esc>j\"+p:w<CR>");
     text_print(blk_document_text(self.document));
 
+    app_keys(&self, "osee a.c:2<Esc>b");
+    app_keys(&self, "bbgF");
+
     check(blk_vim_window_close(self.vim, self.window), "close the window");
     blk_vim_destroy(self.vim);
     blk_editor_destroy(self.editor);
@@ -165,6 +200,7 @@ inserting: 1
 the app runs :write
 one four
 threefrom another app
+the app opens a.c in the line 2
 ```
 
 ## What an app does besides

@@ -1317,6 +1317,7 @@ const growth_row growth_rows[] = {
         .prepare = prepare_changes, .letters = ":%normal Ib<CR>"),
     RUN("Vim: g; to the first of many changes", CODE, MIDDLE, HARDLY, HARDLY, vim,
         .prepare = prepare_changes, .letters = "G99g;"),
+    RUN("Vim: gF in a long line", LONG, END, AS_MUCH, AS_MUCH, vim, .letters = "gF"),
     RUN("Vim: a pair in each line", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":%normal A(x)<CR>", .prepare = prepare_pairs),
     RUN("Vim: a pair in each line, without colours", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,

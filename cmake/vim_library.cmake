@@ -40,6 +40,7 @@ set(vim_sources
   modules/vim/matches.c
   modules/vim/module.c
   modules/vim/motions.c
+  modules/vim/names.c
   modules/vim/near.c
   modules/vim/normal.c
   modules/vim/notation.c

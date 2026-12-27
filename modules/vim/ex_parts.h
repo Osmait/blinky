@@ -71,6 +71,7 @@ typedef struct bk_vim_ex_command {
     bk_vim_ex_range range;
     bool has_bang;
     bk_vim_text argument;
+    uint32_t line;        // Where the file of its argument opens, from 1 on, or zero.
     bk_vim_frame *global; // Not NULL if it does many of its lines at once. It has no range then.
 } bk_vim_ex_command;
 

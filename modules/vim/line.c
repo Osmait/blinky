@@ -12,6 +12,7 @@
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/mappings.h"
+#include "vim/names.h"
 #include "vim/normal.h"
 #include "vim/pending.h"
 #include "vim/put.h"
@@ -195,35 +196,6 @@ static bool line_literal(bk_vim_window *window, uint32_t key) {
     return made.rest == BK_VIM_NOWHERE || bk_vim_stuff(window->vim, &made.rest, 1, false);
 }
 
-/// A letter of the name of a file, as `'isfname'` has them.
-static bool line_is_of_name(uint8_t byte) {
-    const bk_vim_text signs = BK_VIM_TEXT("/.-_+,#$%~=");
-    BK_ASSERT(signs.size > 0);
-    BK_ASSERT(signs.bytes != NULL);
-    return bk_vim_is_alpha(byte) || bk_vim_is_digit(byte) || byte >= 0x80U ||
-           bk_vim_text_find(signs, 0, byte) < signs.size;
-}
-
-/// The name of a file where the cursor is or after it, as it is in the text.
-static bool line_name_under(bk_vim_window *window, bk_vim_place at, bk_vim_text *name) {
-    const bk_vim_text line = bk_vim_line(window, at.row);
-    uint32_t start = at.column;
-    BK_ASSERT(at.column <= line.size || window->vim->scratch.is_full);
-    if (window->vim->scratch.is_full) return false;
-    while (start < line.size && !line_is_of_name(line.bytes[start])) start += 1;
-    uint32_t end = start;
-    while (start > 0 && line_is_of_name(line.bytes[start - 1U])) start -= 1;
-    while (end < line.size && line_is_of_name(line.bytes[end])) end += 1;
-    if (start == end) {
-        bk_vim_fail(window, BK_VIM_TEXT("E446: No file name under cursor"), (bk_vim_text){0});
-        return false;
-    }
-    const bool has_sign = line.bytes[end - 1U] == '.' || line.bytes[end - 1U] == ',';
-    if (end - start > 1U && has_sign) end -= 1; // The one of the sentence.
-    *name = bk_vim_text_part(line, start, end);
-    return true;
-}
-
 /// How much of a word is typed already before the cursor of the line. CTRL-R CTRL-W puts the rest,
 /// if `'incsearch'` is on.
 static uint32_t line_typed_part(const bk_vim_window *window, bk_vim_text word) {
@@ -262,7 +234,8 @@ static bool line_under(bk_vim_window *window, uint32_t key) {
     if (key == BK_VIM_CTRL('l')) {
         text = bk_vim_line(window, at.row);
     } else if (key == BK_VIM_CTRL('f')) {
-        if (!line_name_under(window, at, &text)) return false;
+        uint32_t after = 0;
+        if (!bk_vim_name_under(window, at, false, &text, &after)) return false;
     } else if (!bk_vim_search_under(window, at, key == BK_VIM_CTRL('a'), &text)) {
         return false;
     }

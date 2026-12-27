@@ -234,6 +234,10 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 // `bNext`, `bdelete`, `only`, `split`, `vsplit`, `new`, `vnew`, `tabedit`, `tabnew`, `colorscheme`
 // and `help`. An app says which ones it does not have, and looks at `text` and at the range before
 // it writes a file: `:w copy.c` and `:2,3w` are not `:w`.
+//
+// `gf` asks for `edit` with the name under the cursor, CTRL-W f for `split`, and CTRL-W gf for
+// `tabedit`. With BLK_VIM_EVENT_HAS_COUNT the file opens in the line `count`, from 1 on, as `gF`
+// wants it.
 #define BLK_VIM_REQUEST_COMMAND 4U
 // The document has no room for a command, an undo or a redo. It waits, and nothing of it is done
 // yet. The app calls `blk_document_reserve` with `missing_bytes`, or more, and answers: the same
@@ -246,7 +250,7 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 #define BLK_VIM_EVENT_WAITS 1U // Nothing goes on until `blk_vim_answer`.
 #define BLK_VIM_EVENT_BANG 2U
 #define BLK_VIM_EVENT_HAS_RANGE 4U // `start`, `end` and the lines have something.
-#define BLK_VIM_EVENT_HAS_COUNT 8U // Somebody typed it.
+#define BLK_VIM_EVENT_HAS_COUNT 8U // Somebody typed it, or it is the line of a file.
 
 #define BLK_VIM_CHARS 0U
 #define BLK_VIM_LINES 1U

@@ -283,13 +283,26 @@ static bool ex_ask(bk_vim_window *window, const bk_vim_ex_command *command) {
     }
     const bk_vim_event event = {.request = BLK_VIM_REQUEST_COMMAND,
         .flags = (command->has_bang ? BLK_VIM_EVENT_BANG : 0U) |
-                 (range->given > 0 ? BLK_VIM_EVENT_HAS_RANGE : 0U),
+                 (range->given > 0 ? BLK_VIM_EVENT_HAS_RANGE : 0U) |
+                 (command->line > 0 ? BLK_VIM_EVENT_HAS_COUNT : 0U),
+        .count = command->line,
         .text_kind = BK_VIM_LINES,
         .start = bk_vim_line_start(window, range->first),
         .end = bk_vim_line_next(window, range->last),
         .line_first = range->first,
         .line_last = range->last};
     return bk_vim_request(window, &event, command->name, command->argument, waits);
+}
+
+bool bk_vim_ex_ask_for(
+    bk_vim_window *window, bk_vim_text name, bk_vim_text argument, uint32_t line) {
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    bk_vim_ex_command command = {
+        .argument = argument, .range = {.first = row, .last = row}, .line = line};
+    const bool is_known = ex_find(window->vim, name, &command);
+    BK_ASSERT(is_known);
+    BK_ASSERT(command.id == BK_VIM_EX_APP);
+    return is_known && ex_ask(window, &command);
 }
 
 /// Before a command that changes the text or moves, the mode is Normal. An app may ask for one in

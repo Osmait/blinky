@@ -46,6 +46,11 @@ Versions 0.x may break the API. Each one says how to move to it.
   was in one of them.
 - **Vim**: `:put` and `:iput`, with a line, `!` and a register, as in Neovim 0.13. With `"+` or `"*` the app gets a request for
   the clipboard, and what comes after waits: the rest of the line, the other lines of a `:g` and the keys.
+- **Vim**: `gf` asks the app for `edit` with the name under the cursor or the one of the area, CTRL-W f for `split` and
+  CTRL-W gf for `tabedit`. `gF` and the others with an `F` give the line after the name too, in `count`. An app that knows
+  `:edit` has `gf` already.
+- **Vim**: CTRL-R CTRL-F in a line of `:` takes a whole address, as `http://a.org/b?c=1`, and a name with a blank after a
+  backslash.
 - **Vim**: `g;` and `g,` go to the places that changed, with counts, and `:changes` shows them.
 - **Vim**: `` `. `` after an insert is the last letter that was typed when a cursor key came after it, and the place of the
   last Enter if nothing was typed later. It was one letter on, or in the next line.

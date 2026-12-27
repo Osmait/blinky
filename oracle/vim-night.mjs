@@ -107,6 +107,8 @@ const kinds = [
 	[1, () => `:nnoremap Q :${range()}s/${pattern()}/<CR>Q${other()}/${one(['', 'g'])}<CR>`],
 	[2, () => `m${one(['a', 'b'])}`],
 	[4, () => number() + one(['g;', 'g;', 'g,'])],
+	// No file has the name of a word here, and so it does nothing.
+	[1, () => one(['gf', 'gF', '<C-w>f', '<C-w>gF'])],
 	[1, () => `/${pattern()}${maybe(5, () => '\\n')}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'vgnd', 'dgN', 'gnyP'])}`],
 ];
 const all = kinds.reduce((sum, [weight]) => sum + weight, 0);

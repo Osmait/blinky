@@ -1,4 +1,5 @@
-// The keys that go to a place that the text knows: the changes of `g;`. What Neovim 0.13.0 does.
+// The keys that go to a place that the text knows: the changes of `g;`, and the names of `gf`. What
+// Neovim 0.13.0 does.
 #define BLK_UNSTABLE
 #include "blinky_vim.h"
 
@@ -319,12 +320,118 @@ static void each_window_has_its_place_in_the_changes(void) {
     vim_world_close(&world);
 }
 
+typedef struct name_row {
+    const char *text;
+    const char *keys;
+    const char *command; // NULL if the app is asked nothing.
+    const char *name;
+    uint32_t line; // Zero without one.
+} name_row;
+
+/// What the app is asked, and what is said if it is nothing.
+static bool asks(vim_world *world, const name_row *row) {
+    blk_vim_event event = {.size = sizeof(event)};
+    while (blk_vim_event_next(world->vim, &event) == BLK_OK) {
+        if (event.kind != BLK_VIM_EVENT_REQUEST) continue;
+        if (event.request != BLK_VIM_REQUEST_COMMAND) continue;
+        const bool has_line = (event.flags & BLK_VIM_EVENT_HAS_COUNT) != 0;
+        const bool is_right = row->command != NULL &&
+                              event.name.text_bytes == strlen(row->command) &&
+                              memcmp(event.name.text, row->command, strlen(row->command)) == 0 &&
+                              event.text.text_bytes == strlen(row->name) &&
+                              memcmp(event.text.text, row->name, strlen(row->name)) == 0 &&
+                              has_line == (row->line > 0) &&
+                              (!has_line || event.count == row->line);
+        if (!is_right) {
+            (void)fprintf(stderr, "[%s] %s asks %.*s [%.*s] %u\n", row->text, row->keys,
+                (int)event.name.text_bytes, (const char *)event.name.text,
+                (int)event.text.text_bytes, (const char *)event.text.text, event.count);
+        }
+        return is_right;
+    }
+    if (row->command == NULL && (row->name == NULL || says(world, row->name))) return true;
+    (void)fprintf(stderr, "[%s] %s asks nothing\n", row->text, row->keys);
+    return false;
+}
+
+/// The names of Neovim 0.13.0, whose `<cfile>` and sentences are these.
+static void a_name_is_asked_to_the_app(void) {
+    static const name_row rows[] = {
+        {"a.txt", "gf", "edit", "a.txt", 0},
+        {"see a.txt.", "wgf", "edit", "a.txt", 0},
+        {"(src/c.h)", "gf", "edit", "src/c.h", 0},
+        {"(src/c.h)", "$gf", NULL, "E446", 0},
+        {"", "gf", NULL, "E446", 0},
+        {"()", "gf", NULL, "E446", 0},
+        {"  a.txt", "gf", "edit", "a.txt", 0},
+        {"k=a.txt", "gf", "edit", "k=a.txt", 0},
+        {"a\\ b.c", "gf", "edit", "a b.c", 0},
+        {"pre:a.txt", "gf", "edit", "pre", 0},
+        {"a..", "gf", "edit", "a..", 0},
+        {"a.", "gf", "edit", "a.", 0},
+        {"ab!", "gf", "edit", "ab", 0},
+        {"~/x.c;", "gf", "edit", "~/x.c", 0},
+        {"\u00e9.c", "gf", "edit", "\u00e9.c", 0},
+        {"http://x.org/a?b=1&c=2, z", "gf", "edit", "http://x.org/a?b=1&c=2", 0},
+        {"http://x.org/a?b=1&c=2.", "9lgf", "edit", "http://x.org/a?b=1&c=2", 0},
+        {"1http://x/a?b", "gf", "edit", "1http://x/a", 0},
+        {"a.txt:3", "gf", "edit", "a.txt", 0},
+        // A number after it is the line.
+        {"a.txt:3", "gF", "edit", "a.txt", 3},
+        {"a.txt:3:2", "gF", "edit", "a.txt", 3},
+        {"a.txt 3", "gF", "edit", "a.txt", 3},
+        {"a.txt line 3", "gF", "edit", "a.txt", 3},
+        {"a.txt(3)", "gF", "edit", "a.txt", 3},
+        {"a.txt @ 3", "gF", "edit", "a.txt", 3},
+        {"a.txt - 3", "gF", "edit", "a.txt", 3},
+        {"a.txt, line 3", "gF", "edit", "a.txt", 0},
+        {"a.txt line3", "gF", "edit", "a.txt", 0},
+        {"a.txt::3", "gF", "edit", "a.txt", 0},
+        {"a.txt", "gF", "edit", "a.txt", 0},
+        {"a.txt:0", "gF", "edit", "a.txt", 0},
+        {"a.txt:99999999999", "gF", "edit", "a.txt", 2147483647},
+        // An area is the name, whatever it has.
+        {"a b.c d", "v4lgf", "edit", "a b.c", 0},
+        {"xa.txtx", "lv4lgf", "edit", "a.txt", 0},
+        {"a.txt:3", "v4lgF", "edit", "a.txt", 3},
+        {"a.txt 3", "v4lgF", "edit", "a.txt", 0},
+        {"a.txt", "Vgf", "edit", "a.txt", 0},
+        {"a.txt\nb", "vjgf", NULL, NULL, 0},
+        {"xa.txtx\nb", "l<C-v>4lgf", "edit", "a.txt", 0},
+        // In another window, or in a tab.
+        {"a.txt:3", "<C-w>f", "split", "a.txt", 0},
+        {"a.txt:3", "<C-w><C-f>", "split", "a.txt", 0},
+        {"a.txt:3", "<C-w>F", "split", "a.txt", 3},
+        {"a.txt:3", "<C-w>gf", "tabedit", "a.txt", 0},
+        {"a.txt:3", "<C-w>gF", "tabedit", "a.txt", 3},
+        {"a.txt", "v4l<C-w>f", "split", "a.txt", 0},
+        {"", "<C-w>f", NULL, "E446", 0},
+        // There is one file with a name.
+        {"a.txt", "2gf", NULL, "E347: No more file \"a.txt\" found in path", 0},
+        {"a.txt", "dgf", NULL, NULL, 0},
+    };
+    uint32_t wrong = 0;
+    for (size_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(rows[index].text), 0, (vim_world_size){0});
+        (void)vim_world_keys(&world, rows[index].keys);
+        if (!asks(&world, &rows[index])) wrong += 1;
+        // Nothing waits for more keys, and the text is as it was.
+        static char after[TEXT_MAX];
+        (void)vim_world_text(&world, after, sizeof(after));
+        if (strcmp(after, rows[index].text) != 0) wrong += 1;
+        if (vim_world_state(&world).keys.text_bytes != 0) wrong += 1;
+        vim_world_close(&world);
+    }
+    TEST_CHECK(wrong == 0);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_change_is_found_again),
         TEST_CASE(a_change_is_where_vim_says), TEST_CASE(what_stays_the_same_is_no_change),
         TEST_CASE(the_ends_of_the_changes_say_so),
         TEST_CASE(a_change_near_the_last_one_takes_its_place), TEST_CASE(changes_are_shown),
-        TEST_CASE(there_are_a_hundred_changes),
-        TEST_CASE(each_window_has_its_place_in_the_changes)};
+        TEST_CASE(there_are_a_hundred_changes), TEST_CASE(each_window_has_its_place_in_the_changes),
+        TEST_CASE(a_name_is_asked_to_the_app)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

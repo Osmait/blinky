@@ -11,6 +11,7 @@
 #include "vim/jumps.h"
 #include "vim/key.h"
 #include "vim/lines.h"
+#include "vim/names.h"
 #include "vim/normal.h"
 #include "vim/operators.h"
 #include "vim/pending.h"
@@ -215,6 +216,7 @@ static bool prefixed_g(bk_vim_window *window, uint32_t key) {
         return bk_vim_await_letter(window, key);
     }
     if (key == ';' || key == ',') return prefixed_change_go(window, key);
+    if (key == 'f' || key == 'F') return bk_vim_name_open(window, BK_VIM_TEXT("edit"), key == 'F');
     if (key == 'a' || key == '8') {
         return bk_vim_ended(window, prefixed_say_letter(window, key == '8'));
     }

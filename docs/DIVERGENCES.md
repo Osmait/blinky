@@ -320,12 +320,15 @@ them starts to work, so the list stays true.
 | Patterns | E486 | `[[=a=]]b`, `[[.a.]]b` |
 | Operators | This operator | `g@j`, `zfj`, `zyj` |
 | Keys of Normal mode | The bell | `gf`, `gx`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
+| Keys of Normal mode | The bell | `gx`, `g-`, `g+`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
 | Registers | The bell | `"%`, `"#`, `"=` |
 
 - `<S-CR>`, `<C-Del>`, `<C-Insert>`, `<C-Space>` and the keys with Alt do nothing in Normal and Visual mode, and the app may
   take them. In Neovim they are CTRL-F, `x`, `i`, `W`, and `<Esc>` before the key.
 - In an insert, CTRL-K puts no digraph: its two letters are taken, and nothing goes in. CTRL-X completes nothing.
 - The marks `A` to `Z` are the ones of the small letters: `mB` moves the mark `b`.
+- `gf` does not look for the file: the app does, and says if it is not there. So `2gf`, for the second one with that name,
+  is always E347. The letters of a name are the ones of `'isfname'` without a change, and nothing is added to it.
 - `:changes` shows the places around the one of the window, and 60 bytes of each line: a message here has 1 KiB.
 - `:silent`, `:keepjumps`, `:keepmarks`, `:keeppatterns`, `:lockmarks` and `:noautocmd` may go before a command, and only that:
   the messages, the marks, the jumps and the last search are as without them. `:silent!` does not hide an error.

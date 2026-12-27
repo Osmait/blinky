@@ -291,6 +291,8 @@ static void ctrl_r_has_a_second_key(void) {
         {"aaa b.c-d", "wlll:s/<C-r><C-a>/X/<CR>", "aaa X", ANYWHERE, ""},
         {"aaa bbb", "w:s/<C-r><C-l>/X/<CR>", "X", ANYWHERE, ""},
         {"aaa (b/c.d) c", "w:s!<C-r><C-f>!X!<CR>", "aaa (X) c", ANYWHERE, ""},
+        {"see http://a.org/b?c=1&d. x", "w:s!<C-r><C-f>!X!<CR>", "see X. x", ANYWHERE, ""},
+        {"a\\ b.c d", ":s!^!<C-r><C-f>!<CR>", "a b.ca\\ b.c d", ANYWHERE, ""},
         {"see a:b.c. and", "wll:s!<C-r><C-f>!X!<CR>", "see a:X. and", ANYWHERE, ""},
         {"aaa bbb", ":s/<C-r><C-r><C-w>/X/<CR>", "X bbb", ANYWHERE, ""},
         {"aaa bcd", "w:set is<CR>:s/b<C-r><C-w>/X/<CR>", "aaa X", ANYWHERE, ""},

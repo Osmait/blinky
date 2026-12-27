@@ -17,6 +17,7 @@
 #include "vim/line.h"
 #include "vim/lines.h"
 #include "vim/mappings.h"
+#include "vim/names.h"
 #include "vim/objects.h"
 #include "vim/operators.h"
 #include "vim/pending.h"
@@ -755,6 +756,10 @@ static bool normal_awaited(bk_vim_window *window, uint32_t key) {
         pending->await = await; // It says which one the letter is.
         return bk_vim_extend_letter(window, key);
     case BK_VIM_AWAIT_WINDOW: // They are of the app. `<C-w>gf` has one more, and so has a count.
+        if (key == 'f' || key == 'F' || (key == BK_VIM_CTRL('f') && prefix != 'g')) {
+            return bk_vim_name_open(
+                window, prefix == 'g' ? BK_VIM_TEXT("tabedit") : BK_VIM_TEXT("split"), key == 'F');
+        }
         if (prefix == 'g' || (key != 'g' && !bk_vim_is_digit(key))) {
             return bk_vim_ended(window, true);
         }
