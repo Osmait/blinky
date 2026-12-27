@@ -208,6 +208,9 @@ function perl(language) {
 		[new RegExp(`(sub)(\\s+)(${name})`), ['keyword', 'white', '']],
 		[/\$["'`]/, 'variable.predefined'],
 		[/`/, 'string', '@commandString'],
+		// After any of these `<<` moves bits, whatever comes after it. After a name or a `}` it may be either.
+		...[[/0[xX][\da-fA-F_]+/, 'number.hex'], [/\d[\d_]*(?:\.\d+(?:[eE][-+]?\d+)?|[eE][-+]?\d+)/, 'number.float'], [/\d[\d_]*/, 'number'],
+			[/[)\]]/, '@brackets']].map(([before, token]) => [new RegExp(`(${before.source})(\\s*)(<<)`), [token, 'white', 'operators']]),
 		// After any of these a `/` does not divide.
 		[new RegExp(`(=~|!~|&&|\\|\\||[!,?])(\\s*)${pattern}`), ['operators', 'white', 'regexp']],
 		[new RegExp(`([({])(\\s*)${pattern}`), ['@brackets', 'white', 'regexp']],

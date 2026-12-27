@@ -440,6 +440,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   string, and neither does an `esac` that is only a word. A `case` whose `in` is in the next line is known there.
 - In Perl, `s/a/b/;` does not take the colours of the next line away, and neither do `1 << 2`, `'\\'` or `$h{y}`. In PHP the lines
   of a `<<<EOT` text are a string, and an apostrophe in them opens nothing.
+- In Perl, `1<<BITS`, `(1)<<BITS` and `$a[1]<<BITS` move bits, and what is below them is not a string.
 - The blocks `bash`, `tsx`, `jsx`, `golang`, `docker` and others of Markdown have the colours and the comments of
   their language. A script with `#!/bin/bash`, a `.bashrc`, a `Containerfile` and a `.pyi` have a language too.
 - The commands that comment a line work in a Dockerfile, in Julia, in Tcl and in Liquid. In FreeMarker they write
