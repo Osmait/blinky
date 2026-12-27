@@ -29,6 +29,7 @@ bk_vim_found bk_vim_seek_find(
 typedef struct bk_vim_search_ends {
     bk_vim_place place;
     bk_vim_place other;
+    bool takes_end; // It goes over the end of the last line, and no place is after that one.
 } bk_vim_search_ends;
 
 /// With `by_end`, the first one is the last letter of the match, if it has any.

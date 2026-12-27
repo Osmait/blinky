@@ -86,11 +86,13 @@ uint32_t bk_vim_edits_move(const bk_vim_edits *edits, uint32_t place, bool goes_
 
 /// Whether an edit takes a line out, or joins it with the one before. The text is as it was.
 static bool edits_drops(
-    const bk_vim_window *window, const blk_edit *edit, uint32_t line, bool is_join) {
+    const bk_vim_window *window, const bk_vim_edits *edits, const blk_edit *edit, uint32_t line) {
     BK_ASSERT(edit->start <= edit->end);
     BK_ASSERT(line <= bk_vim_size(window));
     if (edit->start > line || edit->end < line || edit->start == edit->end) return false;
     if (edit->start < line && edit->end > line) return true;
+    // What `:s` puts in may have line breaks, but the line where the match ends is gone.
+    if (edits->are_replaced) return edit->start < line;
     const bk_vim_text text = {.bytes = edit->text, .size = (uint32_t)edit->text_bytes};
     const uint32_t row = bk_vim_place_of(window, line).row;
     if (edit->start == line) {
@@ -101,7 +103,8 @@ static bool edits_drops(
         return row_end - row > bk_vim_text_count(text, '\n');
     }
     const bool has_break = text.size > 0 && text.bytes[text.size - 1U] == '\n';
-    return !has_break && (is_join || bk_vim_place_of(window, (uint32_t)edit->start).column > 0);
+    return !has_break &&
+           (edits->are_joins || bk_vim_place_of(window, (uint32_t)edit->start).column > 0);
 }
 
 /// Where a line of a `:g` starts now.
@@ -165,7 +168,7 @@ static void edits_drop_lines(
         index = edits_line_from(frame, index, one->start);
         while (index < frame->lines_count && edits_line_of(frame, index) <= one->end) {
             const uint32_t line = (uint32_t)edits_line_of(frame, index);
-            const bool is_dropped = edits_drops(window, one, line, edits->are_joins);
+            const bool is_dropped = edits_drops(window, edits, one, line);
             // The next edit may start where this one ends, and take that line out.
             if (!is_dropped && line == one->end) break;
             if (is_dropped) {
@@ -234,6 +237,27 @@ static void edits_move_frame(bk_vim_frame *frame, const bk_vim_edits *edits) {
         frame->lines[index] = (uint32_t)((int64_t)place + moved);
     }
     frame->moved = 0;
+}
+
+/// A line that `:s` breaks in some: the `:g` goes to the last one, which is the rest of it. The
+/// text is the one after the edits, and so are the lines.
+static void edits_break_lines(
+    const bk_vim_window *window, bk_vim_frame *frame, const bk_vim_edits *edits) {
+    int64_t moved = 0;
+    BK_ASSERT(edits->are_replaced);
+    BK_ASSERT(frame->line_at <= frame->lines_count);
+    for (uint32_t index = 0; index < edits->count; index += 1) {
+        const blk_edit *edit = &edits->all[index];
+        const uint32_t start = (uint32_t)((int64_t)edit->start + moved);
+        moved += (int64_t)edit->text_bytes - (int64_t)(edit->end - edit->start);
+        uint32_t after = (uint32_t)edit->text_bytes; // The last line break.
+        while (after > 0 && edit->text[after - 1U] != '\n') after -= 1;
+        if (after == 0) continue;
+        const uint32_t line = bk_vim_line_start(window, bk_vim_place_of(window, start).row);
+        const uint32_t at = edits_line_from(frame, frame->line_at, line);
+        if (at == frame->lines_count || edits_line_of(frame, at) != line) continue;
+        frame->lines[at] = (uint32_t)((int64_t)start + after - frame->moved);
+    }
 }
 
 /// Before some edits, while the text is as it was.
@@ -308,7 +332,9 @@ static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits, 
     for (uint32_t index = 0; index < vim->frames_count; index += 1) {
         bk_vim_frame *frame = &vim->frames[index];
         const bk_vim_window *other = &vim->windows[frame->window - 1U];
-        if (frame->lines != NULL && other->buffer == window->buffer) edits_move_frame(frame, edits);
+        if (frame->lines == NULL || other->buffer != window->buffer) continue;
+        edits_move_frame(frame, edits);
+        if (edits->are_replaced) edits_break_lines(window, frame, edits);
     }
     for (uint32_t index = 0; index < vim->windows_max; index += 1) {
         bk_vim_window *other = &vim->windows[index];

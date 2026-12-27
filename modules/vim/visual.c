@@ -554,7 +554,9 @@ static bool visual_mode(bk_vim_window *window, bk_vim_mode mode) {
     BK_ASSERT(bk_vim_is_visual(mode));
     BK_ASSERT(bk_vim_is_visual(window->mode));
     if (window->mode == mode) {
+        (void)bk_vim_want(window);
         bk_vim_visual_close(window);
+        window->wants_again = false; // `j` goes to the column that it had, and not as after Escape.
     } else {
         window->mode = mode;
     }

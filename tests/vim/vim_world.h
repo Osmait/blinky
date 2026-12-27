@@ -90,3 +90,14 @@ void vim_world_check(vim_world *self, const char *text, uint64_t cursor);
 blk_result waiting_edit_room(blk_document *document, const blk_command *command,
     uint32_t more_edits, uint64_t more_bytes, blk_answer *answer);
 blk_result waiting_undo_room(blk_document *document, uint32_t is_redo, blk_answer *answer);
+
+/// Some keys over a text in a window of 80 by 22, and what is left.
+typedef struct vim_row {
+    const char *text;
+    const char *keys;
+    const char *after;
+    uint64_t cursor;
+} vim_row;
+
+/// Checks each row in a window of its own, and says the ones that are not so.
+void vim_world_rows(const vim_row *rows, uint32_t count);

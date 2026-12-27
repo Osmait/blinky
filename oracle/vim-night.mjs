@@ -47,6 +47,7 @@ const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + letter() : pick
 	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>']) : one(LONELY);
 const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', '(', ')', 'b', '{', 'B', '[', '<lt>', 't']);
 const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*']);
+const broken = () => one(['\\n', '.\\n', '^.*\\n', '\\w\\+\\n', 'e\\_s*', '\\n\\n', '\\w\\_.', 'o\\n\\ze', '\\w\\+\\ze\\n', '\\_.\\+', '^\\n', '\\w\\n\\=', '\\w\\zs\\W*\\n']);
 /** For `:s`. What `gn` takes may end in a line break too, and that is below. */
 const replaced = () => maybe(12, () => '\\n') || pattern();
 const other = () => one(['', 'Z', '&&', '\\r', '<lt>&>', 'é', '\\u&', '~', '-']);
@@ -120,6 +121,9 @@ const kinds = [
 	[4, () => number() + one(['g;', 'g;', 'g,'])],
 	// No file has the name of a word here, and so it does nothing. A folder may.
 	[1, () => one(['gf', 'gF', '<C-w>f', '<C-w>gF'])],
+	// What takes the end of a line, also of the last one: the lines of a `:g` that are joined, and what `gn` selects.
+	[2, () => `:${one(['g', 'g', 'v'])}/${one(['.', '^', 'o', '\\w', 'e\\n', 'two'])}/${one(['', '', '', '.,+1', '+1', '-1'])}s/${broken()}/${one(['', 'Z', 'Z\\r', '-'])}/${one(['', 'g', 'e'])}<CR>`],
+	[3, () => `${one(['/', '/', '?'])}${broken()}<CR>${one(['', 'G$', 'gg'])}${one(['dgn', 'dgN', 'vgnd', 'vgNd', 'cgnZ<Esc>', 'vgnj<Esc>', 'vgny', 'vgnJ', 'gUgn', 'vgnd.', 'd2gn', 'gnrx'])}`],
 	[1, () => `/${pattern()}${maybe(5, () => '\\n')}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'vgnd', 'dgN', 'gnyP'])}`],
 ];
 const all = kinds.reduce((sum, [weight]) => sum + weight, 0);
@@ -167,15 +171,16 @@ vim.cmd('setlocal comments=s1:/*,mb:*,ex:*/,:///,:// commentstring=//\\\\ %s')
 vim.cmd('clearjumps | delmarks []')
 vim.api.nvim_win_set_cursor(0, { case.row + 1, case.col })
 local opened = vim.api.nvim_buf_get_name(0)
-for _, keys in ipairs(case.keys) do
+for at, keys in ipairs(case.keys) do
   type_keys(keys)
   vim.cmd('mode') -- An error that is still seen makes the next insert wait for a second.
   if vim.v.errmsg:find('E19:', 1, true) then vim.cmd('qa!') end -- \`changes-end\` of docs/DIVERGENCES.md.
   -- \`gf\` over a \`/\`, which is a folder, is in another file now.
   if vim.api.nvim_buf_get_name(0) ~= opened then vim.cmd('qa!') end
-  -- See text().
+  -- See text(). It is one more line for the ranges of the next commands, and for nothing else.
   local count = vim.api.nvim_buf_line_count(0)
-  if count > 1 and vim.fn.getline(count) == '' then vim.cmd('qa!') end
+  local has_range = table.concat(case.keys, ' ', at + 1):find(':', 1, true) ~= nil
+  if has_range and count > 1 and vim.fn.getline(count) == '' then vim.cmd('qa!') end
 end
 local cursor, area, regs = vim.api.nvim_win_get_cursor(0), vim.fn.getpos('v'), {}
 for name in ('"0123-ab./'):gmatch('.') do regs[name] = { vim.fn.getreg(name), vim.fn.getregtype(name) } end

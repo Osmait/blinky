@@ -10,6 +10,7 @@
 #include "vim/lines.h"
 #include "vim/matches.h"
 #include "vim/normal.h"
+#include "vim/operators.h"
 #include "vim/pending.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -25,17 +26,20 @@ bk_vim_search_ends bk_vim_search_ends_of(
     const bk_vim_place end = bk_vim_place_of(window, match->end);
     BK_ASSERT(match->start <= match->end);
     BK_ASSERT(end.row <= bk_vim_row_last(window));
-    if (!by_end || match->end == match->start) {
-        return (bk_vim_search_ends){.place = start, .other = end};
+    const bool takes_end = match->takes_end;
+    if (!by_end || (match->end == match->start && !takes_end)) {
+        return (bk_vim_search_ends){.place = start, .other = end, .takes_end = takes_end};
     }
     bk_vim_place last = end;
-    if (end.column == 0) {
+    if (takes_end) {
+        BK_ASSERT(end.column == bk_vim_line_size(window, end.row));
+    } else if (end.column == 0) {
         last.row = end.row == 0 ? 0U : end.row - 1U;
         last.column = bk_vim_line_size(window, last.row);
     } else {
         last.column = bk_vim_letter_before(window, end);
     }
-    return (bk_vim_search_ends){.place = last, .other = start};
+    return (bk_vim_search_ends){.place = last, .other = start, .takes_end = takes_end};
 }
 
 static bk_vim_place search_select_step(
@@ -104,7 +108,7 @@ static bk_vim_found search_select_find(
     BK_ASSERT(count > 0);
     const bk_vim_found any = bk_vim_seek_find(window, &first, &match, &has_wrapped);
     if (any != BK_VIM_FOUND_ONE) return any;
-    const bool is_empty = match.start == match.end;
+    const bool is_empty = match.start == match.end && !match.takes_end;
     if (!skips) {
         const search_select_turn there = {
             .is_forward = is_back, .by_end = !is_back && !is_empty, .count = 1};
@@ -153,7 +157,9 @@ bool bk_vim_search_select(bk_vim_window *window, bool is_back) {
     bk_vim_search_tell(window);
     const bk_vim_place start = is_visual ? anchor : ends.place;
     bk_vim_place end = ends.other;
-    if (!is_back && bk_vim_place_is_before(start, end)) {
+    if (!is_back && ends.takes_end && !skips) {
+        BK_ASSERT(end.row == bk_vim_row_last(window)); // The end of the line is its last place.
+    } else if (!is_back && bk_vim_place_is_before(start, end)) {
         end = skips ? ends.place : search_select_last(window, end);
     } else if (!is_back && is_visual && bk_vim_place_is_before(end, start)) {
         end = ends.place;
@@ -168,11 +174,11 @@ bool bk_vim_search_select(bk_vim_window *window, bool is_back) {
         window->cursor = bk_vim_byte_of(window, region.start);
         return bk_vim_operate_pending(window, &region);
     }
+    (void)bk_vim_want(window); // `j` goes to the column of before, as in Vim.
     window->mode = BK_VIM_VISUAL;
     window->block_columns = 0;
     window->anchor = bk_vim_byte_of(window, start);
     window->cursor = bk_vim_byte_of(window, end);
-    window->wants_again = true;
     BK_ASSERT(window->anchor <= bk_vim_size(window));
     return bk_vim_ended(window, true);
 }

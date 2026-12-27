@@ -1241,7 +1241,8 @@ static void a_cut_that_is_only_looked_at_cuts_nothing(void) {
 /// Each edit is between the lines that a `:g` still goes to.
 static void a_global_goes_with_edits_among_its_lines(void) {
     static const commands_row rows[] = {
-        {"xa\nxa\nxa\nxa", ":g/x/.,+1s/a/b\\rb/<CR>", "xb\nb\nxb\nb\nxb\nb\nxb\nb", ANYWHERE, ""},
+        {"xa\nxa\nxa\nxa", ":g/x/.,+1s/a/b\\rb/<CR>", "xb\nb\nxb\nb\nxb\nb\nxb\nb", ANYWHERE,
+            "E16"},
         {"xa\na\nxa\na\nxa", ":g/x/.,$s/a/aa/<CR>", "xaa\naa\nxaaa\naaa\nxaaaa", ANYWHERE, ""},
         {"xaaa\nxaaa\nxaaa", ":g/x/.,$s/a//<CR>", "xaa\nxa\nx", ANYWHERE, ""},
         {"x1\nx2\nx3\nx4", ":g/x/.,$s/$/!/<CR>", "x1!\nx2!!\nx3!!!\nx4!!!!", ANYWHERE, ""},

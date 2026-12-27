@@ -142,6 +142,26 @@ static uint32_t matches_cut(
     return last == UINT64_MAX ? place : (uint32_t)last;
 }
 
+/// Whether a match has the end of the last line, though the text has no line break there.
+static bool matches_has_end(const bk_vim_window *window, const bk_vim_match *match,
+    const blk_range *groups, uint32_t count) {
+    const bk_vim_pattern_groups *of = &window->vim->search.compiled_groups;
+    BK_ASSERT(match->start <= match->end);
+    BK_ASSERT(of->end_group < BLK_PATTERN_GROUPS_MAX);
+    if (!of->takes_end || match->end != bk_vim_size(window)) return false;
+    if (of->has_ends || of->has_breaks) return true; // They take as many as there are.
+    if (of->end_group > 0) {
+        return of->end_group < count && groups[of->end_group].start != UINT64_MAX;
+    }
+    uint32_t row = bk_vim_row_last(window);
+    for (uint32_t breaks = 0; breaks < of->end_breaks; breaks += 1) {
+        const uint32_t line = bk_vim_line_start(window, row);
+        if (line < match->end - breaks || line <= match->start) return true;
+        row -= 1;
+    }
+    return false;
+}
+
 bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match) {
     const bk_vim_search *search = &window->vim->search;
     blk_range groups[BLK_PATTERN_GROUPS_MAX];
@@ -165,6 +185,7 @@ bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_matc
     match->start = matches_cut(groups, count, of->starts, match->start);
     match->end = matches_cut(groups, count, of->ends, match->end);
     if (match->end < match->start) match->end = match->start;
+    match->takes_end = matches_has_end(window, match, groups, count);
     // So whoever goes on from its end, or a letter after an empty one, does go on.
     BK_ASSERT(match->start >= from);
     BK_ASSERT(match->end <= match->ends[0]);

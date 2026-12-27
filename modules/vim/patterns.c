@@ -172,7 +172,58 @@ static void patterns_end(bk_vim_reading *read) {
     if (is_repeated && read->atom_has_all) read->found.has_ends = true;
     if (read->atom != BK_VIM_ATOM_LETTERS && !(is_repeated && read->atom_least == 1)) return;
     patterns_insert(read, first, BK_VIM_TEXT("(?:"));
-    bk_vim_build_add(&read->out, BK_VIM_TEXT("|(?![^]))"));
+    if (read->groups + 1U >= BLK_PATTERN_GROUPS_MAX) { // Nobody will know which of both it was.
+        bk_vim_build_add(&read->out, BK_VIM_TEXT("|(?![^]))"));
+        return;
+    }
+    read->groups += 1;
+    read->found.end_group = (uint8_t)read->groups;
+    bk_vim_build_add(&read->out, BK_VIM_TEXT("|()(?![^]))"));
+}
+
+/// How many `\n` are at the end of what is written. A cut between them is of no letter.
+static uint32_t patterns_breaks_last(bk_vim_text written) {
+    const bk_vim_text all[] = {BREAK_OR_END, BREAK_ONLY, BK_VIM_TEXT("()")};
+    uint32_t count = 0;
+    uint32_t size = written.size;
+    bool goes_on = true;
+    while (goes_on) {
+        goes_on = false;
+        for (uint32_t index = 0; index < 3 && !goes_on; index += 1) {
+            const uint32_t bytes = all[index].size;
+            goes_on = size >= bytes &&
+                      bk_vim_text_is(bk_vim_text_part(written, size - bytes, size), all[index]);
+            if (goes_on) size -= bytes;
+            if (goes_on && index < 2) count += 1;
+        }
+    }
+    BK_ASSERT(size <= written.size);
+    BK_ASSERT(count <= written.size);
+    return count;
+}
+
+/// Whether a match that ends with the text may have the end of the last line. After the cut of an
+/// end, only if the line break was before it.
+static void patterns_text_end(bk_vim_reading *read) {
+    const bk_vim_text written = bk_vim_build_text(&read->out);
+    const bk_vim_text from = BREAK_OR_END;
+    const bool has_cut = read->found.ends != 0;
+    BK_ASSERT(read->depth == 0);
+    if (read->out.scratch->is_full) return;
+    if (read->how->ends_with_break) return; // It is a letter of the text then.
+    if (!has_cut && (read->found.has_ends || read->found.end_group > 0)) {
+        read->found.takes_end = true;
+        return;
+    }
+    read->found.end_group = 0;
+    for (uint32_t at = 0; at + from.size <= written.size; at += 1) {
+        if (!bk_vim_text_starts(bk_vim_text_part(written, at, written.size), from)) continue;
+        const bk_vim_text after = bk_vim_text_part(written, at + from.size, written.size);
+        if (!has_cut || bk_vim_text_starts(after, BK_VIM_TEXT("()"))) read->found.takes_end = true;
+    }
+    const uint32_t breaks = patterns_breaks_last(written);
+    read->found.end_breaks = breaks > 0 ? breaks : 1U;
+    BK_ASSERT(read->found.end_breaks > 0);
 }
 
 /// Something that is an atom by itself.
@@ -617,6 +668,7 @@ bk_vim_pattern bk_vim_pattern_read(
     bool goes_on = true;
     while (goes_on) goes_on = patterns_step(&read);
     if (read.error.size == 0) patterns_end(&read);
+    if (read.error.size == 0) patterns_text_end(&read);
     read.found.takes_some = read.levels[0].takes_some && !read.levels[0].may_take_none;
     return (bk_vim_pattern){.source = bk_vim_build_text(&read.out),
         .groups = read.found,

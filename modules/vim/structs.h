@@ -484,6 +484,7 @@ typedef struct bk_vim_match {
     uint32_t end;
     uint32_t starts[10]; // Of the whole match and of `\1` to `\9`, or BK_VIM_NOWHERE.
     uint32_t ends[10];
+    bool takes_end; // The end of the last line is of it, though the text has no line break there.
 } bk_vim_match;
 
 /// A substitution that asks for each match.
@@ -657,12 +658,15 @@ typedef struct bk_vim_area_keys {
 
 /// Which groups of the pattern of JavaScript are the ones of Vim. Zero is none.
 typedef struct bk_vim_pattern_groups {
-    uint8_t all[10]; // `\1` to `\9`.
-    uint32_t starts; // A bit for each `\zs`: an empty one, whose place is where the match starts.
-    uint32_t ends;   // The same for `\ze`.
-    bool has_breaks; // As many line breaks as there are, as `\n\+`.
-    bool has_ends;   // As many letters and line breaks, as `\_s\+`, and nothing after them.
-    bool takes_some; // It takes something always, so one without letters is the end of the text.
+    uint8_t all[10];   // `\1` to `\9`.
+    uint32_t starts;   // A bit for each `\zs`: an empty one, whose place is where the match starts.
+    uint32_t ends;     // The same for `\ze`.
+    bool has_breaks;   // As many line breaks as there are, as `\n\+`.
+    bool has_ends;     // As many letters and line breaks, as `\_s\+`, and nothing after them.
+    bool takes_some;   // It takes something always, so one without letters is the end of the text.
+    bool takes_end;    // One that ends with the text may have the end of the last line, as `two\n`.
+    uint8_t end_group; // The one that takes part if it has that end, or zero if none says it.
+    uint32_t end_breaks; // If none does, it has that end with fewer line breaks than these.
 } bk_vim_pattern_groups;
 
 /// Where the cursor goes from a match: `e+1` and the others.

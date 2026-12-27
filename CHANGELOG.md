@@ -4,6 +4,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: a `:s` of a `:g` that joins a line with the next one takes that one out of the `:g`, as in Vim. It went to the joined
+  line again: `:g/^/s/^.*\n//` deleted all the text, and not every other line. If it breaks a line, the `:g` goes to the rest of
+  it.
+- **Vim**: `gn` over the last line selects its end if the pattern takes it, as `/two\n`, and `j` after `gn` goes to the column of
+  before.
 - **Vim**: `gF` over a block or over lines stopped the program.
 - **Vim**: `.` after a command over an area types the keys of the selection again, as Neovim 0.13 does: after `viwd` it deletes
   the word under the cursor, and not as many letters as before. If the selection fails there, nothing changes. A count is

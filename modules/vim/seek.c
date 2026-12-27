@@ -59,7 +59,7 @@ static bool seek_is_after(const bk_vim_window *window, const bk_vim_seek *seek, 
     const uint32_t end = bk_vim_line_end(window, row);
     BK_ASSERT(match->start >= start);
     BK_ASSERT(match->start <= end);
-    if (seek->by_end) return match->end > end || match->end > start + limit;
+    if (seek->by_end) return match->takes_end || match->end > end || match->end > start + limit;
     // One at the end of the line counts as if it was in the letter before.
     const uint32_t at_end = match->start == end ? 1U : 0U;
     return match->start >= start + limit + at_end;
@@ -142,7 +142,7 @@ static bool seek_is_before(const bk_vim_window *window, const bk_vim_seek *seek,
     const uint32_t start = bk_vim_line_start(window, seek->from.row);
     BK_ASSERT(match->start <= match->end);
     BK_ASSERT(limit >= seek->from.column);
-    if (seek->by_end) return match->end <= start + limit;
+    if (seek->by_end) return match->end + (match->takes_end ? 1U : 0U) <= start + limit;
     return match->start < start + limit;
 }
 

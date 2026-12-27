@@ -240,3 +240,27 @@ void vim_world_check(vim_world *self, const char *text, uint64_t cursor) {
     TEST_CHECK(strcmp(now, text) == 0);
     TEST_CHECK(state.cursor == cursor);
 }
+
+#define ROW_BYTES 4096U
+
+void vim_world_rows(const vim_row *rows, uint32_t count) {
+    uint32_t wrong = 0;
+    TEST_CHECK(count > 0);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const vim_row *row = &rows[index];
+        char after[ROW_BYTES];
+        vim_world world;
+        vim_world_open(
+            &world, vim_piece(row->text), 0, (vim_world_size){.columns = 80, .rows = 22});
+        (void)vim_world_keys(&world, row->keys);
+        (void)vim_world_text(&world, after, sizeof(after));
+        const blk_vim_state state = vim_world_state(&world);
+        if (strcmp(after, row->after) != 0 || state.cursor != row->cursor) {
+            wrong += 1;
+            (void)fprintf(stderr, "[%s] %s\n  gives [%s] at %u, and not [%s] at %u\n", row->text,
+                row->keys, after, (uint32_t)state.cursor, row->after, (uint32_t)row->cursor);
+        }
+        vim_world_close(&world);
+    }
+    TEST_CHECK(wrong == 0);
+}
