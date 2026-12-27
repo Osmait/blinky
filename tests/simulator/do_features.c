@@ -166,6 +166,8 @@ void sim_do_replace_all(sim *self) {
     self->is_replacing = false;
     if (blk_finding_change(self->finding, &asked) != BLK_OK) return;
     for (uint32_t turn = 0; turn < 1000 && blk_finding_step(self->finding, WORK) == 0;) turn += 1;
+    sim_done(self, "searched"); // The cursor is at a match now, also in an editor that only reads.
+    if (self->has_ended) return;
     const blk_result done = blk_finding_do(self->finding, BLK_FINDING_REPLACE_ALL, 0);
     self->is_replacing = done == BLK_OK && find_is_locking(self);
     self->replaced_from = model->content;

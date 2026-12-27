@@ -462,6 +462,7 @@ static api_editor *api_layout(
     self->is_event_kept = false;
     self->is_typing = false;
     self->page_seen = 0;
+    self->colours_times = 0;
     bk_users_open(&self->users);
     for (uint32_t what = 0; what < USES_COUNT; what += 1) self->used[what] = NULL;
     return self;
