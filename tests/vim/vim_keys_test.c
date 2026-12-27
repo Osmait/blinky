@@ -2598,7 +2598,21 @@ static void a_letter_that_is_copied_is_typed_with_control_v(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
-static const test_case cases[] = {TEST_CASE(a_block_that_is_joined_ends_as_a_plain_insert),
+/// `$` that fails keeps the end of the line for `j` and `k`, and `g_` too.
+static void the_last_letter_that_is_not_there_wants_the_end(void) {
+    static const typed_case cases[] = {
+        {"ab cd\n\nend", "jj2g_kkx", "ab c\n\nend", 3},
+        {"ab cd\n\nend", "jjl2g_kkx", "ab c\n\nend", 3},
+        {"ab cd\n\nend", "jjd2g_kkx", "ab c\n\nend", 3},
+        {"ab cd\n\nend", "jjl9g_x", "ab cd\n\ned", 8},
+        {"ab cd\n\nend", "jjlv9g_kk<Esc>x", "ab c\n\nend", 3},
+        {"ab cd\n\nend", "jjlg_kkx", "abcd\n\nend", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static const test_case cases[] = {TEST_CASE(the_last_letter_that_is_not_there_wants_the_end),
+    TEST_CASE(a_block_that_is_joined_ends_as_a_plain_insert),
     TEST_CASE(a_letter_that_is_copied_is_typed_with_control_v),
     TEST_CASE(a_substitute_leaves_the_way_of_the_search),
     TEST_CASE(a_word_that_is_not_there_leaves_the_cursor_at_the_end),

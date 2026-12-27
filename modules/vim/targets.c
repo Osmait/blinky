@@ -336,6 +336,8 @@ static bool targets_line(bk_vim_window *window, const bk_vim_move *move, bk_vim_
         target->reach = BK_VIM_INCLUSIVE;
         target->wants = BK_VIM_WANTS_END;
     } else if (move->motion == BK_VIM_MOTION_LAST_LETTER) {
+        window->want = BK_VIM_COLUMN_MAX; // Also if it fails.
+        window->wants_again = false;
         if (is_last) return false;
         bk_vim_near line = bk_vim_near_open(window, down);
         uint32_t end = line.size;
