@@ -439,6 +439,42 @@ static void many_pastes_in_one_place(void) {
     }
 }
 
+static void whole_undo(blk_large *large, uint32_t is_redo) {
+    blk_large_undone undone = {.size = sizeof(undone), .is_more = 1};
+    while (undone.is_more != 0) TEST_CHECK(blk_large_undo(large, is_redo, &undone) == BLK_OK);
+}
+
+// Each turn leaves pages without text between the others.
+static void a_part_of_a_paste_goes_and_comes_back(void) {
+    static const uint32_t sizes[] = {500000, 900000};
+    for (uint32_t kind = 0; kind < sizeof(sizes) / sizeof(sizes[0]); kind += 1) {
+        app_memory memory = {.alive = 0};
+        made_file file;
+        const uint32_t bytes = sizes[kind];
+        blk_large *large = made_open(&memory, &file, 20000000);
+        uint64_t place = 0;
+        TEST_CHECK(blk_large_show(large, PASTED_AT, &place) == BLK_OK);
+        TEST_CHECK(paste(large, place, place, bytes) == BLK_OK);
+        TEST_CHECK(blk_large_show(large, PASTED_AT + (bytes / 20U), &place) == BLK_OK);
+        TEST_CHECK(paste(large, place, place + ((uint64_t)bytes / 10U * 9U), 0) == BLK_OK);
+        for (uint32_t turn = 0; turn < 60; turn += 1) {
+            whole_undo(large, 0);
+            whole_undo(large, 1);
+        }
+        whole_undo(large, 0);
+        whole_undo(large, 0);
+        copy_is_made(large, &file);
+        whole_undo(large, 1);
+        file = (made_file){
+            .bytes = file.bytes + bytes, .pasted_at = PASTED_AT, .pasted_bytes = bytes};
+        blk_large_info info = {.size = sizeof(info)};
+        TEST_CHECK(blk_large_info_get(large, &info) == BLK_OK);
+        TEST_CHECK(info.bytes == file.bytes);
+        TEST_CHECK(blk_large_destroy(large) == BLK_OK);
+        TEST_CHECK(memory.alive == 0);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(places_over_32_bits),
@@ -450,6 +486,7 @@ int main(void) {
         TEST_CASE(it_waits_for_who_uses_its_document),
         TEST_CASE(pages_that_have_a_short_line),
         TEST_CASE(many_pastes_in_one_place),
+        TEST_CASE(a_part_of_a_paste_goes_and_comes_back),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
