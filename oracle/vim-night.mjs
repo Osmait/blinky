@@ -1,0 +1,174 @@
+// Writes cases that nobody has seen: what Neovim does with commands made by chance. `cmake/night.cmake` plays them, and
+// what is not the same is an error or a line of `docs/DIVERGENCES.md`. `vim.mjs` says how the file is.
+// Usage: node oracle/vim-night.mjs FILE SEED CASES [NVIM]
+//
+// The same seed gives the same cases. A case that shows an error goes to `tests/vim/`, as a test of its own.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const [file, seed, count, nvim = 'nvim'] = process.argv.slice(2);
+
+/** A xorshift, so the cases of a seed are always the same. */
+let state = Number(seed) * 2654435761 | 1;
+const pick = limit => {
+	state ^= state << 13;
+	state ^= state >>> 17;
+	state ^= state << 5;
+	return (state >>> 0) % limit;
+};
+const one = list => list[pick(list.length)];
+/** Most of the times nothing. */
+const maybe = (times, make) => pick(times) === 0 ? make() : '';
+const many = (most, make) => Array.from({ length: 1 + pick(most) }, make).join('');
+
+// The text ---------------------------------------------------------------------------------------
+
+const WORDS = ['one', 'two', 'a', 'foo_bar', 'x1', '-7', '09', '0x1f', 'é', 'ñandú', '日本', '...', '==', ';', ',', '"a b"', '\'c\'', '(', ')', '(a, b)',
+	'{', '}', '[1]', '<p>', '</p>', 'end.', 'Yes!', '\\', '/', '#', '*'];
+const line = () => maybe(5, () => one(['  ', '\t', '    ', ' '])) + Array.from({ length: pick(6) }, () => one(WORDS)).join(one([' ', ' ', '', '  '])) +
+	maybe(9, () => one([' ', '\t', '  ']));
+const text = () => Array.from({ length: 1 + pick(7) }, () => pick(6) === 0 ? '' : line());
+
+// The keys ---------------------------------------------------------------------------------------
+
+const number = () => maybe(4, () => `${1 + pick(4)}`);
+const letter = () => one(['a', 'o', 'e', ' ', '(', '"', 'é', ',', '1']);
+const LONELY = ['h', 'l', 'j', 'k', 'w', 'b', 'e', 'ge', 'W', 'B', 'E', 'gE', '0', '^', '$', 'g_', '|', '+', '-', '_', 'G', 'gg', '{', '}', '(', ')', '%', 'H', 'L',
+	'M', ';', ',', 'n', 'N', '*', '#', 'g*', '[(', ']}', 'go', 'gj', 'gk'];
+const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + letter() : pick(14) === 0 ? one(['/', '?']) + pattern() + '<CR>' :
+	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>']) : one(LONELY);
+const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', '(', ')', 'b', '{', 'B', '[', '<lt>', 't']);
+const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*', '\\n']);
+const other = () => one(['', 'Z', '&&', '\\r', '<lt>&>', 'é', '\\u&', '~', '-']);
+const typed = () => many(4, () => pick(5) === 0 ? one(['<BS>', '<C-w>', '<C-u>', '<CR>', '<Tab>', '<C-t>', '<C-d>', '<Left>', '<Right>', '<Up>', '<Down>', '<Del>',
+	'<C-r>"', '<C-r>a', '<C-y>', '<C-e>', '<C-o>x', '<C-o>w', '<Home>', '<End>']) : one(['Z', 'one two', '(', ')', ' ', 'é', '9', '.'])) + '<Esc>';
+const register = () => maybe(6, () => `"${one(['a', 'A', 'b', '_', '0', '1', '-', '"'])}`);
+const operator = () => one(['d', 'd', 'c', 'y', 'g~', 'gu', 'gU', '>', '<lt>', 'g?', 'gJ', 'J']);
+const TWICE = { 'g~': 'g~~', gu: 'guu', gU: 'gUU', 'g?': 'g??' };
+const range = () => one(['', '', '%', '1,2', '.,$', '2', '$', '.,.+1', '\'a,.', '1,$-1']);
+const small = () => one(['d', 'x', 'dw', 'A;<Esc>', 'I-<Esc>', '~', 'J', 'yyp', 'dd', '>>', 'D', 'rZ']);
+
+const kinds = [
+	[14, () => number() + motion()],
+	[14, () => {
+		const name = operator();
+		if (name === 'J' || name === 'gJ') { return number() + name; }
+		const to = pick(4) === 0 ? TWICE[name]?.slice(name.length) ?? name : pick(2) === 0 ? object() : number() + motion();
+		return register() + number() + name + maybe(9, () => one(['v', 'V', '<C-v>'])) + to + (name === 'c' ? typed() : '');
+	}],
+	[8, () => register() + number() + one(['x', 'X', 'D', 'Y', 'p', 'P', 'gp', 'gP', ']p', '~', `r${letter()}`, '<C-a>', '<C-x>', '.', '.', '&'])],
+	[8, () => number() + one(['i', 'a', 'I', 'A', 'o', 'O', 'gI', 'gi', 's', 'S', 'C', 'R']) + typed()],
+	[8, () => {
+		const area = one(['v', 'V', '<C-v>']) + many(3, () => pick(4) === 0 ? object() : pick(8) === 0 ? one(['o', 'O']) : number() + motion());
+		return area + pick(8) === 0 ? area : area + register() + one(['d', 'y', 'x', 'p', 'P', '~', 'u', 'U', '>', '<lt>', 'J', 'gJ', `r${letter()}`, 'D', 'X', 'Y', '<Esc>', '<Esc>gvd',
+			'<C-a>', 'g<C-a>', `c${typed()}`, `I${typed()}`, `A${typed()}`, `s${typed()}`]);
+	}],
+	[4, () => one(['u', 'u', '<C-r>', 'U', 'uu<C-r>', 'g-'])],
+	[6, () => `:${range()}s/${pattern()}/${other()}/${one(['', 'g', '', 'g', 'gi', 'n'])}<CR>`],
+	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'j!', 'd a', 'y b', 'pu', 'normal! x'])}<CR>`],
+	[3, () => `:${one(['g', 'v', 'g'])}/${pattern()}/${one(['d', 't.', 'm0', 's/o/0/', 'j', 'normal! A;', 'y A', '>'])}<CR>`],
+	[2, () => `q${one(['a', 'b'])}${small()}${maybe(2, () => 'j')}q${number()}@${one(['a', 'b', '@'])}`],
+	[2, () => `m${one(['a', 'b'])}`],
+	[1, () => `/${pattern()}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'gnd'])}`],
+];
+const all = kinds.reduce((sum, [weight]) => sum + weight, 0);
+const command = () => {
+	let left = pick(all);
+	return kinds.find(([weight]) => (left -= weight) < 0)[1]();
+};
+
+const cases = Array.from({ length: Number(count) }, () => {
+	const lines = text();
+	const row = pick(lines.length);
+	const letters = [...lines[row]];
+	const col = Buffer.byteLength(letters.slice(0, pick(Math.max(1, letters.length))).join(''));
+	return { lines, row, col, keys: Array.from({ length: 1 + pick(4) }, command) };
+});
+
+// Neovim -----------------------------------------------------------------------------------------
+
+// Each command is typed by itself: after an error Neovim takes no more of what was typed together. And each case has a
+// Neovim of its own, as the last search, substitution, change and area would go on to the next one.
+const ASKS = `
+local case = vim.json.decode(vim.env.CASE)
+local function type_keys(keys) vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, true, true), 'xt', false) end
+vim.cmd('set nosmarttab nohlsearch noincsearch commentstring=//\\\\ %s nrformats=bin,octal,hex')
+vim.bo.undolevels = -1
+vim.api.nvim_buf_set_lines(0, 0, -1, false, case.lines)
+vim.bo.undolevels = 1000
+vim.api.nvim_win_set_cursor(0, { case.row + 1, case.col })
+for _, keys in ipairs(case.keys) do
+  type_keys(keys)
+  vim.cmd('mode') -- An error that is still seen makes the next insert wait for a second.
+end
+local cursor, area, regs = vim.api.nvim_win_get_cursor(0), vim.fn.getpos('v'), {}
+for name in ('"0123-ab./'):gmatch('.') do regs[name] = { vim.fn.getreg(name), vim.fn.getregtype(name) } end
+io.stdout:write(vim.json.encode({ lines = vim.api.nvim_buf_get_lines(0, 0, -1, false), mode = vim.api.nvim_get_mode().mode,
+  row = cursor[1] - 1, col = cursor[2], vrow = area[2] - 1, vcol = area[3] - 1, regs = regs }))
+vim.cmd('qa!')
+`;
+const TOGETHER = 8; // With 24 of them, each one waits seconds for the others to start.
+
+function askOne(asks, asked) {
+	return new Promise((resolve, reject) => {
+		const child = spawn(nvim, ['--clean', '--noplugin', '--headless', '-n', '-i', 'NONE', '-S', asks], {
+			env: { ...process.env, CASE: JSON.stringify(asked) }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000
+		});
+		const parts = [];
+		child.stdout.on('data', part => parts.push(part));
+		child.on('error', reject);
+		child.on('close', () => {
+			const said = Buffer.concat(parts).toString();
+			// One that asks something and waits forever has no answer, and is not a case.
+			try { resolve(JSON.parse(said.slice(said.indexOf('{"')))); } catch { resolve(null); }
+		});
+	});
+}
+
+async function ask() {
+	const folder = fs.mkdtempSync(path.join(process.env.ORACLE_FOLDER ?? os.tmpdir(), 'vim-night-'));
+	try {
+		const asks = path.join(folder, 'asks.lua');
+		fs.writeFileSync(asks, ASKS);
+		const answers = [];
+		let next = 0;
+		await Promise.all(Array.from({ length: TOGETHER }, async () => {
+			while (next < cases.length) {
+				const index = next++;
+				answers[index] = await askOne(asks, cases[index]);
+			}
+		}));
+		return answers;
+	} finally {
+		fs.rmSync(folder, { recursive: true });
+	}
+}
+
+const escaped = text => text.replace(/[\\\t\n\r\x00-\x1f]/g, letter => ({ '\\': '\\\\', '\t': '\\t', '\n': '\\n', '\r': '\\r' })[letter] ??
+	`\\x${letter.charCodeAt(0).toString(16).padStart(2, '0')}`);
+const lines = ['setup\t'];
+const texts = new Map();
+const numbered = text => {
+	const key = text.map(escaped).join('\t');
+	if (!texts.has(key)) {
+		texts.set(key, texts.size);
+		lines.push(`text\t${key}`);
+	}
+	return texts.get(key);
+};
+let asked = 0;
+for (const [index, want] of (await ask()).entries()) {
+	if (want === null) { continue; }
+	asked += 1;
+	const { lines: first, row, col, keys } = cases[index];
+	const before = numbered(first);
+	const after = numbered(want.lines);
+	const registers = Object.entries(want.regs).filter(([, [has, kind]]) => has !== '' || kind.startsWith('V') || kind.startsWith('\x16'));
+	lines.push(['case', 'night', before, row, col, 0, '-', ...keys.map(one => one === '|' ? '\\x7c' : escaped(one)), '|', escaped(want.mode), '-', want.row, want.col,
+		want.vrow, want.vcol, '', after === before ? '=' : after, ...registers.map(([name, [has, kind]]) => `${name}${escaped(kind)}:${escaped(has)}`).sort()].join('\t'));
+}
+fs.writeFileSync(file, lines.join('\n') + '\n');
+console.log(`${asked} cases of seed ${seed}, and ${cases.length - asked} that Neovim did not end`);
+if (asked < cases.length * 0.9) { throw new Error('too many have no answer'); }
