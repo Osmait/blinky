@@ -29,6 +29,7 @@ typedef struct bk_vim_mark_line {
     int64_t column;
     bool is_known; // It is not one that changed in part.
     bool is_gone;
+    bool is_taken; // Its line went in a change that left another number of them.
 } bk_vim_mark_line;
 
 /// A mark that is of no letter: `` `^ `` and the ones of the jumps.

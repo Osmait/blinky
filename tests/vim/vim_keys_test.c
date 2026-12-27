@@ -2628,7 +2628,31 @@ static void a_join_that_fails_measures_the_column_again(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
-static const test_case cases[] = {TEST_CASE(the_last_letter_that_is_not_there_wants_the_end),
+/// Vim forgets where the last insert was when its line goes, by an undo too. Then `gi` is an `i`.
+static void an_undo_takes_the_place_of_the_last_insert_away(void) {
+    static const typed_case cases[] = {
+        {"ab\ncd\nef\ngh", "loZ<Esc>ugiX<Esc>", "aXb\ncd\nef\ngh", 1},
+        {"ab\ncd\nef\ngh", "loZ<Esc>ujgiX<Esc>", "ab\ncXd\nef\ngh", 4},
+        {"ab\ncd\nef\ngh", "lo<Esc>ujgiX<Esc>", "ab\ncXd\nef\ngh", 4},
+        {"ab\ncd\nef\ngh", "lOZ<Esc>ujgiX<Esc>", "ab\ncXd\nef\ngh", 4},
+        {"ab\ncd\nef\ngh", "GoZ<Esc>ukgiX<Esc>", "ab\ncd\nXef\ngh", 6},
+        {"ab\ncd\nef\ngh", "loZ<Esc>u<C-r>giX<Esc>", "aXb\nZ\ncd\nef\ngh", 1},
+        {"ab\ncd\nef\ngh", "oZ<CR>Y<Esc>uj0giX<Esc>", "ab\nXcd\nef\ngh", 3},
+        {"ab\ncd\nef\ngh", "a<CR>Y<Esc>uj0giX<Esc>", "ab\nXcd\nef\ngh", 3},
+        {"ab\ncd\nef\ngh", "aZ<CR>Y<Esc>uj0giX<Esc>", "ab\nXcd\nef\ngh", 3},
+        {"ab\ncd\nef\ngh", "j3SZ<CR>Y<Esc>ugg0giX<Esc>", "Xab\ncd\nef\ngh", 0},
+        {"ab\ncd\nef\ngh", "yypaZ<Esc>uugiX<Esc>", "Xab\ncd\nef\ngh", 0},
+        {"ab\ncd\nef\ngh", "jaZ<Esc>ddu<C-r>gg0giX<Esc>", "Xab\nef\ngh", 0},
+        {"ab\ncd\nef\ngh", "jaZ<Esc>uggOY<Esc>u0giX<Esc>", "Xab\ncd\nef\ngh", 0},
+        {"ab\ncd\nef\ngh", "jaZ<Esc>ugggiX<Esc>", "ab\ncdX\nef\ngh", 5},
+        {"ab\ncd\nef\ngh", "j3SZ<Esc>ugggiX<Esc>", "ab\ncXd\nef\ngh", 4},
+        {"ab\ncd\nef\ngh", "jaZ<Esc>ggddugiX<Esc>", "ab\ncZXd\nef\ngh", 5},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_insert_away),
+    TEST_CASE(the_last_letter_that_is_not_there_wants_the_end),
     TEST_CASE(a_join_that_fails_measures_the_column_again),
     TEST_CASE(a_block_that_is_joined_ends_as_a_plain_insert),
     TEST_CASE(a_letter_that_is_copied_is_typed_with_control_v),

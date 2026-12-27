@@ -148,13 +148,13 @@ static bk_vim_mark_line line_marks_line_of(const bk_vim_window *window, const bk
         .is_known = true};
 }
 
-/// One in the first column goes with its line as it is.
+/// One in the first column goes with its line as it is, but the one of `gi` may go away.
 static void line_marks_add(
     const bk_vim_window *window, bk_vim_marks_undo *undo, bk_vim_mark *mark) {
     BK_ASSERT(undo->others != NULL);
     if (!mark->is_set) return;
     const bk_vim_mark_line line = line_marks_line_of(window, mark);
-    if (line.column == 0) return;
+    if (line.column == 0 && mark != &window->buffer->specials[BK_VIM_MARK_INSERT]) return;
     undo->others[undo->others_count] = (bk_vim_mark_other){.mark = mark, .line = line};
     undo->others_count += 1;
     undo->has_any = true;
@@ -221,6 +221,8 @@ static void line_marks_line_goes(bk_vim_mark_line *line, const blk_change *chang
     BK_ASSERT(change->start.byte <= change->end_old.byte);
     if (!line->is_known || line->is_gone) return;
     line->is_gone = line_marks_is_out(line, change);
+    const bool is_after = line->row > (int64_t)change->start.line;
+    if (is_after && rows != 0 && line->start < (int64_t)change->end_old.byte) line->is_taken = true;
     if (line->is_gone || (int64_t)change->start.byte > line->end) return;
     const bool is_inside = change->start.line == change->end_old.line &&
                            change->start.line == change->end_new.line;
@@ -345,7 +347,11 @@ void bk_vim_marks_undo_done(bk_vim_window *window, bk_vim_marks_undo *undo, uint
         line_marks_go_with(window, &window->buffer->marks[index], &undo->lines[index]);
     }
     for (uint32_t index = 0; index < undo->others_count; index += 1) {
-        line_marks_go_with(window, undo->others[index].mark, &undo->others[index].line);
+        const bk_vim_mark_line *line = &undo->others[index].line;
+        bk_vim_mark *mark = undo->others[index].mark;
+        const bool is_insert = mark == &window->buffer->specials[BK_VIM_MARK_INSERT];
+        line_marks_go_with(window, mark, line);
+        if (is_insert && (line->is_gone || line->is_taken)) bk_vim_mark_clear(window, mark);
     }
     if (tag < BLK_VIM_TAG_FIRST) return; // It is a step of the app.
     if (kept->tag == tag && kept->content == line_marks_content(window)) {
