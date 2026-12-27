@@ -83,6 +83,9 @@ static bool edits_drops(const bk_vim_window *window, const blk_edit *edit, uint3
     const bk_vim_text text = {.bytes = edit->text, .size = (uint32_t)edit->text_bytes};
     const uint32_t row = bk_vim_place_of(window, line).row;
     if (edit->start == line) {
+        // To take out the last lines, the break before them goes. So an empty one before stays.
+        const bool is_to_end = edit->end == bk_vim_size(window);
+        if (is_to_end && row > 0 && bk_vim_line_size(window, row) == 0) return false;
         const uint32_t row_end = bk_vim_place_of(window, (uint32_t)edit->end).row;
         return row_end - row > bk_vim_text_count(text, '\n');
     }
@@ -90,31 +93,79 @@ static bool edits_drops(const bk_vim_window *window, const blk_edit *edit, uint3
     return !has_break && bk_vim_place_of(window, (uint32_t)edit->start).column > 0;
 }
 
+/// Where a line of a `:g` starts now.
+static uint64_t edits_line_of(const bk_vim_frame *frame, uint32_t index) {
+    BK_ASSERT(index < frame->lines_count);
+    BK_ASSERT((int64_t)frame->lines[index] + frame->moved >= 0);
+    return (uint64_t)((int64_t)frame->lines[index] + frame->moved);
+}
+
+/// The first line of a `:g`, from one on, that does not start before a place.
+static uint32_t edits_line_from(const bk_vim_frame *frame, uint32_t index, uint64_t place) {
+    uint32_t end = frame->lines_count;
+    BK_ASSERT(index <= end);
+    while (index < end) {
+        const uint32_t middle = index + ((end - index) / 2U);
+        if (edits_line_of(frame, middle) < place) {
+            index = middle + 1U;
+        } else {
+            end = middle;
+        }
+    }
+    return index;
+}
+
+/// Leaves out the lines that are BK_VIM_NOWHERE, all of them between two. The ones before or the
+/// ones after move, whichever are less: there may be as many commands as lines.
+static void edits_close_gaps(bk_vim_frame *frame, uint32_t first, uint32_t end) {
+    BK_ASSERT(first < end);
+    BK_ASSERT(end <= frame->lines_count);
+    if (first - frame->line_at < frame->lines_count - end) {
+        uint32_t kept = end;
+        for (uint32_t index = end; index > frame->line_at; index -= 1) {
+            if (frame->lines[index - 1U] == BK_VIM_NOWHERE) continue;
+            kept -= 1;
+            frame->lines[kept] = frame->lines[index - 1U];
+        }
+        frame->line_at = kept;
+        return;
+    }
+    uint32_t kept = first;
+    for (uint32_t index = first; index < frame->lines_count; index += 1) {
+        if (frame->lines[index] == BK_VIM_NOWHERE) continue;
+        frame->lines[kept] = frame->lines[index];
+        kept += 1;
+    }
+    frame->lines_count = kept;
+}
+
 /// The lines that go away are no more of the `:g` that would go to them. It is called before the
 /// edits are done.
 static void edits_drop_lines(
     const bk_vim_window *window, bk_vim_frame *frame, const bk_vim_edits *edits) {
-    const uint64_t last = edits->all[edits->count - 1U].end;
-    uint32_t end = frame->line_at; // After the last line that an edit may reach.
+    uint32_t first = BK_VIM_NOWHERE;
+    uint32_t end = 0; // After the last one that goes away.
+    uint32_t index = frame->line_at;
     BK_ASSERT(frame->kind == BK_VIM_FRAME_GLOBAL);
-    while (end < frame->lines_count && (int64_t)frame->lines[end] + frame->moved <= (int64_t)last) {
-        end += 1;
+    BK_ASSERT(index <= frame->lines_count);
+    for (uint32_t edit = 0; edit < edits->count; edit += 1) {
+        const blk_edit *one = &edits->all[edit];
+        if (one->start == one->end) continue;
+        index = edits_line_from(frame, index, one->start);
+        while (index < frame->lines_count && edits_line_of(frame, index) <= one->end) {
+            const uint32_t line = (uint32_t)edits_line_of(frame, index);
+            const bool is_dropped = edits_drops(window, one, line);
+            // The next edit may start where this one ends, and take that line out.
+            if (!is_dropped && line == one->end) break;
+            if (is_dropped) {
+                frame->lines[index] = BK_VIM_NOWHERE;
+                if (first == BK_VIM_NOWHERE) first = index;
+                end = index + 1U;
+            }
+            index += 1;
+        }
     }
-    uint32_t kept = end; // The ones that stay go to the end of these.
-    uint32_t edit = edits->count;
-    for (uint32_t index = end; index > frame->line_at; index -= 1) {
-        const uint32_t place = frame->lines[index - 1U];
-        const uint32_t line = (uint32_t)((int64_t)place + frame->moved);
-        while (edit > 0 && edits->all[edit - 1U].start > line) edit -= 1;
-        // The one before may end where this one starts.
-        const bool is_dropped = (edit > 0 && edits_drops(window, &edits->all[edit - 1U], line)) ||
-                                (edit > 1 && edits_drops(window, &edits->all[edit - 2U], line));
-        if (is_dropped) continue;
-        kept -= 1;
-        frame->lines[kept] = place;
-    }
-    BK_ASSERT(kept >= frame->line_at);
-    frame->line_at = kept;
+    if (first != BK_VIM_NOWHERE) edits_close_gaps(frame, first, end);
 }
 
 /// Where a line that stays starts after the edits. What is inserted before it as whole lines moves

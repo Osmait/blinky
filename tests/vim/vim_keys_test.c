@@ -1759,6 +1759,26 @@ static void brackets_are_found_from_inside_of_a_string(void) {
     }
 }
 
+/// The ones that go away while it goes on are not done, and the ones that move are.
+static void a_global_follows_its_lines(void) {
+    static const typed_case cases[] = {
+        {"a\nb\nc\nd", ":g/^/m$<CR>", "a\nb\nc\nd", 6},
+        {"a\nb\nc\nd", ":g/^/co$<CR>", "a\nb\nc\nd\na\nb\nc\nd", 14},
+        {"a\nb\nc\nd", ":g/^/$d<CR>", "a\nb", 2},
+        {"a\nb\nc\nd\ne", ":g/^/+1d<CR>", "a\nc\ne", 4},
+        {"a\nb\nc\nd\ne", ":g/[a-c]/+1,+2d<CR>", "a\nd\ne", 2},
+        {"a\nb\nc", ":g/^/$m0<CR>", "b\nc\na", 0},
+        {"a\n\nb\nc", ":g/^$/$d<CR>", "a\n\nb", 3},
+        {"a\n\nz\nz", ":v/[az]/$m0<CR>", "z\na\n\nz", 0},
+        {"c\n\nz", ":v/z/$m0<CR>", "\nz\nc", 0},
+        {"c\n\nz", ":v/z/$d<CR>", "c", 0},
+        {"z\n\nz", ":v/z/$m0|$m0<CR>", "\nz\nz", 0},
+        {"a\nb\nc", ":g/^/d A<CR>\"ap", "\na\nb\nc", 1},
+        {"a\nb\nc", ":g/^/norm \"Add<CR>\"ap", "\na\nb\nc", 1},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// Neovim takes a quote that nobody closes, as the last one, up to the end of the text.
 static void an_attribute_may_have_the_letters_of_a_tag(void) {
     static const typed_case cases[] = {
@@ -2090,6 +2110,7 @@ int main(void) {
         TEST_CASE(an_empty_pair_is_not_selected),
         TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
         TEST_CASE(a_command_of_an_insert_keeps_the_column_of_the_end),
-        TEST_CASE(the_column_goes_on_after_a_command_of_an_insert)};
+        TEST_CASE(the_column_goes_on_after_a_command_of_an_insert),
+        TEST_CASE(an_attribute_may_have_the_letters_of_a_tag), TEST_CASE(a_global_follows_its_lines)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
