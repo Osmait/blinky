@@ -273,6 +273,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Vim: `""dd` and `""x` write the register `0` and not `-`, as in Vim, which takes `""` for the register of yanks.
 - Vim: a line that `:g/…/j` joined to an empty one is not looked at again. `:g/$/j` joined other lines.
 - Vim: after `:.,$<` the next insert starts in the first column if one of the lines that moved is empty.
+- Vim: `gn` finds a match without letters in an empty first line, as with `/^`, and `vgn` ends on the line break that it takes.
 - Vim: `3&` takes three lines, as `:.,.+2s`. The count was of nothing.
 - Vim: the register `.` keeps what was typed before an arrow if nothing is written after it.
 - Vim: `r<CR>` sets the marks `[` and `]`.

@@ -77,7 +77,11 @@ const kinds = [
 	}],
 	// Where the cursor goes is `undo-cursor` of docs/DIVERGENCES.md. `U`, `g-` and `g+` are not here.
 	[4, () => `${one(['u', 'u', '<C-r>', 'uu', 'uu<C-r>', 'u<C-r>'])}gg0`],
-	[6, () => `:${range()}s/${replaced()}/${other()}/${one(['', 'g', '', 'g', 'gi', 'n'])}<CR>`],
+	[6, () => {
+		const what = replaced();
+		const by = what === '\\n' ? other().replaceAll('&', 'Z') : other(); // `last-break`.
+		return `:${range()}s/${what}/${by}/${one(['', 'g', '', 'g', 'gi', 'n'])}<CR>`;
+	}],
 	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'j!', 'd a', 'y b', 'normal! x'])}<CR>`],
 	[3, () => `:${one(['g', 'v', 'g'])}/${pattern()}/${one(['d', 't.', 'm0', 's/o/0/', 'j', 'normal! A;', 'y A', '>'])}<CR>`],
 	[2, () => `q${one(['a', 'b'])}${small()}${maybe(2, () => 'j')}q${number()}@${one(['a', 'b', '@'])}`],

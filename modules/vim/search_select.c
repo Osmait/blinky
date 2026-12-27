@@ -51,11 +51,20 @@ static bk_vim_place search_select_step(
     return walk.at;
 }
 
+/// The last place of a match that ends here. Before the start of a line it is the end of the last
+/// one.
+static bk_vim_place search_select_last(const bk_vim_window *window, bk_vim_place end) {
+    BK_ASSERT(end.row <= bk_vim_row_last(window));
+    if (end.column > 0) return search_select_step(window, end, true);
+    BK_ASSERT(end.row > 0);
+    return (bk_vim_place){.row = end.row - 1U, .column = bk_vim_line_size(window, end.row - 1U)};
+}
+
 typedef struct search_select_turn {
     bool is_forward;
     bool by_end;
     bool wraps;
-    bool takes_start;
+    bool is_whole;
     uint32_t count;
 } search_select_turn;
 
@@ -65,7 +74,7 @@ static bk_vim_found search_select_go(
     bk_vim_seek seek = {.from = ends->place,
         .is_forward = turn->is_forward,
         .wraps = turn->wraps,
-        .takes_start = turn->takes_start,
+        .is_whole = turn->is_whole,
         .by_end = turn->by_end};
     uint32_t first = BK_VIM_NOWHERE;
     BK_ASSERT(turn->count > 0);
@@ -78,7 +87,7 @@ static bk_vim_found search_select_go(
         left = bk_vim_seek_left(turn->count, left, match.start, &first);
         seek.from = ends->place;
         seek.by_end = false;
-        seek.takes_start = false;
+        seek.is_whole = false;
     }
     BK_ASSERT(ends->place.row <= bk_vim_row_last(window));
     return BK_VIM_FOUND_ONE;
@@ -91,7 +100,7 @@ static bk_vim_found search_select_find(
     const bool wraps = window->vim->options.wraps_scan;
     bk_vim_match match = {0};
     bool has_wrapped = false;
-    const bk_vim_seek first = {.is_forward = true, .takes_start = true};
+    const bk_vim_seek first = {.is_forward = true, .is_whole = true};
     BK_ASSERT(count > 0);
     const bk_vim_found any = bk_vim_seek_find(window, &first, &match, &has_wrapped);
     if (any != BK_VIM_FOUND_ONE) return any;
@@ -109,7 +118,7 @@ static bk_vim_found search_select_find(
                 ends->place = (bk_vim_place){.row = last, .column = bk_vim_line_size(window, last)};
             } else {
                 const search_select_turn from_start = {
-                    .is_forward = true, .wraps = wraps, .takes_start = true, .count = count};
+                    .is_forward = true, .wraps = wraps, .is_whole = true, .count = count};
                 return search_select_go(window, &from_start, ends);
             }
         }
@@ -145,7 +154,7 @@ bool bk_vim_search_select(bk_vim_window *window, bool is_back) {
     const bk_vim_place start = is_visual ? anchor : ends.place;
     bk_vim_place end = ends.other;
     if (!is_back && bk_vim_place_is_before(start, end)) {
-        end = skips ? ends.place : search_select_step(window, end, true);
+        end = skips ? ends.place : search_select_last(window, end);
     } else if (!is_back && is_visual && bk_vim_place_is_before(end, start)) {
         end = ends.place;
     }

@@ -86,13 +86,14 @@ static seek_done seek_down(
     uint32_t row = is_round ? 0U : seek->from.row;
     BK_ASSERT(row <= bk_vim_row_last(window));
     const uint32_t place = bk_vim_byte_of(window, seek->from);
+    BK_ASSERT(!seek->is_whole || place == 0);
     uint32_t from = is_round ? 0U : bk_vim_looked_from(window, row, place);
     const seek_done first = seek_done_of(bk_vim_match_next(window, from, match));
     if (first != SEEK_FOUND) return first;
     const uint32_t found = bk_vim_place_of(window, match->start).row;
     BK_ASSERT(found >= row);
     if (is_round) return found <= seek->from.row ? SEEK_FOUND : SEEK_NONE;
-    if (found != row) return SEEK_FOUND;
+    if (found != row || seek->is_whole) return SEEK_FOUND;
     while (!seek_is_after(window, seek, limit, match)) {
         if (match->end > match->start && match->end <= place) from = match->end;
         const seek_done next = seek_done_of(seek_in_row_after(window, row, match));

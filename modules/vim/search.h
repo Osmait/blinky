@@ -17,6 +17,7 @@ typedef struct bk_vim_seek {
     bool is_forward;
     bool wraps;
     bool takes_start; // Also one that starts just there.
+    bool is_whole;    // From before the text, where also an empty match in an empty line counts.
     bool by_end;      // What has to be after or before the place is its last letter.
 } bk_vim_seek;
 

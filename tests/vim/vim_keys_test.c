@@ -1387,6 +1387,21 @@ static void a_hash_finds_a_question_mark(void) {
 }
 
 /// `:>` and `:<`.
+static void a_match_without_letters_is_selected(void) {
+    static const typed_case cases[] = {
+        {"\nend", "j/^<CR>dgn", "end", 0},
+        {"\nend\nabc", "/^<CR>kdgn", "end\nabc", 0},
+        {"\nend", "/^$<CR>dgn", "end", 0},
+        {"\n\nend", "/^<CR>ggdgn", "\nend", 0},
+        {"\nend", "/\\s*$<CR>ggdgn", "end", 0},
+        {"abc\ndef\nghi", "/^<CR>vgnd", "abc\nghi",
+            4}, // Up to the end of its line, with the break.
+        {"abc\n\ndef", "/^$<CR>kvgnd", "\ndef", 0},
+        {"xx\nabc\ndef", "/abc\\n<CR>dgn", "xx\ndef", 3},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 static void a_substitution_again_takes_as_many_lines_as_its_count(void) {
     static const typed_case cases[] = {
         {"a1\na2\na3\na4\na5", ":s/a/b/<CR>j&", "b1\nb2\na3\na4\na5", 3},
@@ -2375,7 +2390,7 @@ int main(void) {
         TEST_CASE(a_put_leaves_the_lines_and_the_marks_of_vim),
         TEST_CASE(the_dot_after_a_normal_ends_its_insert),
         TEST_CASE(an_empty_line_fills_its_register), TEST_CASE(a_hash_finds_a_question_mark),
-        TEST_CASE(a_shift_by_name_keeps_the_column),
+        TEST_CASE(a_shift_by_name_keeps_the_column), TEST_CASE(a_match_without_letters_is_selected),
         TEST_CASE(a_substitution_again_takes_as_many_lines_as_its_count),
         TEST_CASE(a_substitution_again_leaves_the_last_search),
         TEST_CASE(a_motion_that_fails_measures_the_column_again),
