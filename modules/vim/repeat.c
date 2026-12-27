@@ -27,17 +27,18 @@ static void repeat_number(bk_vim_keys *keys, uint32_t number) {
     for (uint32_t at = 0; at < text.size; at += 1) bk_vim_keys_add(keys, text.bytes[at]);
 }
 
-bool bk_vim_repeat_again(bk_vim_window *window, uint32_t count) {
+bool bk_vim_repeat_again(bk_vim_window *window, uint32_t count, uint32_t reg) {
     struct blk_vim *vim = window->vim;
     bk_vim_repeat *repeat = &vim->repeat;
     BK_ASSERT(repeat->count <= repeat->max);
     if (repeat->count == 0 || repeat->is_full) return false;
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
-    if (repeat->reg != 0) {
-        // After `"1p`, each `.` puts the next one.
-        if (repeat->reg >= '1' && repeat->reg < '9') repeat->reg += 1;
+    // After `"1p`, each `.` puts the next one.
+    if (repeat->reg >= '1' && repeat->reg < '9') repeat->reg += 1;
+    const uint32_t name = repeat->reg != 0 ? repeat->reg : reg;
+    if (name != 0) {
         bk_vim_keys_add(&keys, '"');
-        bk_vim_keys_add(&keys, repeat->reg);
+        bk_vim_keys_add(&keys, name);
     }
     // Over an area it is the change of before, whatever the count is.
     const bool is_area = repeat->visual != BK_VIM_NORMAL;

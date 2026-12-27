@@ -227,8 +227,9 @@ static void normal_open_line(bk_vim_window *window, uint32_t key) {
     BK_ASSERT(count > 0);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     if (key == ':' && typed > 0 && window->pending.op == BK_VIM_OP_NONE) {
-        bk_vim_build_add(&build, BK_VIM_TEXT(".,.+"));
-        bk_vim_build_number(&build, typed - 1U, 10);
+        // `:j` with one line is not as with a range that has only that one.
+        bk_vim_build_add(&build, typed > 1 ? BK_VIM_TEXT(".,.+") : BK_VIM_TEXT("."));
+        if (typed > 1) bk_vim_build_number(&build, typed - 1U, 10);
     }
     bk_vim_line_open(window, key, bk_vim_build_text(&build), count);
 }
@@ -461,6 +462,7 @@ static bool normal_say_where(bk_vim_window *window) {
 static normal_done normal_command(bk_vim_window *window, uint32_t key) {
     const uint32_t count = bk_vim_count(window);
     const uint32_t typed = bk_vim_count_typed(window);
+    const uint32_t reg = window->pending.reg;
     BK_ASSERT(count > 0);
     BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
     bool is_done = true;
@@ -499,7 +501,7 @@ static normal_done normal_command(bk_vim_window *window, uint32_t key) {
         break;
     case '.':
         bk_vim_pending_clear(window);
-        return normal_says(bk_vim_repeat_again(window, typed));
+        return normal_says(bk_vim_repeat_again(window, typed, reg));
     case '&':
         bk_vim_pending_clear(window);
         return normal_says(bk_vim_ex_type(window, BK_VIM_TEXT("s")));

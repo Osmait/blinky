@@ -2232,6 +2232,51 @@ static void a_register_that_is_only_read_takes_nothing(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `1:` writes `.`, and not a range of one line, which `:j` takes in another way.
+static void a_count_of_one_is_the_line_of_the_cursor(void) {
+    static const typed_case cases[] = {
+        {"a\nb\nc\nd\ne", "1:j<CR>", "a b\nc\nd\ne", 0},
+        {"a\nb\nc\nd\ne", "2:j<CR>", "a b\nc\nd\ne", 0},
+        {"a\nb\nc\nd\ne", "j1:j<CR>", "a\nb c\nd\ne", 2},
+        {"a\nb\nc\nd\ne", "j1:j!<CR>", "a\nbc\nd\ne", 2},
+        {"a\nb\nc\nd\ne", "1:j<CR>@:", "a b c\nd\ne", 0},
+        {"a\nb\nc\nd\ne", "j1:d<CR>", "a\nc\nd\ne", 2},
+        {"a\nb\nc\nd\ne", "1:j 3<CR>", "a b c\nd\ne", 0},
+        {"a\nb\nc\nd\ne", "j1:m0<CR>", "b\na\nc\nd\ne", 0},
+        {"a\nb\nc\nd\ne", "1:t.<CR>", "a\na\nb\nc\nd\ne", 2},
+        {"a\nb\nc\nd\ne", "j1:<C-u>j<CR>", "a\nb c\nd\ne", 2},
+        {"a\nb\nc\nd\ne", "01:j<CR>", "a b\nc\nd\ne", 0},
+        {"a\nb\nc\nd\ne", "v1:j<CR>", "a\nb\nc\nd\ne", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// A change without a register takes the one that is typed before `.`, and another one keeps its
+/// own.
+static void a_register_before_the_dot_is_for_the_change(void) {
+    static const typed_case cases[] = {
+        {"mid line\nab cd", "ywj\"ayiwuP\"a.", "mid line\naabbab cd", 11},
+        {"mid line\nab cd", "dw\"a.u\"ap", "llineine\nab cd", 4},
+        {"mid line\nab cd", "x\"a..\"ap", " dline\nab cd", 1},
+        {"mid line\nab cd", "x3\"a.0\"aP", "id line\nab cd", 2},
+        {"mid line\nab cd", "x\"a3.0\"aP", "id line\nab cd", 2},
+        {"mid line\nab cd", "xj\"_.p", "id line\nbm cd", 9},
+        {"mid line\nab cd", "\"_xj\"a.P", "id line\nb cd", 8},
+        {"mid line\nab cd", "\"adwj\"b.\"aP", "line\nab cd", 7},
+        {"mid line\nab cd", "dd\"1p\"2.", "ab cd\nmid line", 6},
+        {"mid line\nab cd", "ylp\"1.", "mmid line\nab cd", 1},
+        {"mid line\nab cd", "x\"/.", "id line\nab cd", 0},
+        {"mid line\nab cd", "x\"..", "id line\nab cd", 0},
+        {"mid line\nab cd", "dwj\"A.0\"aP", "line\nab cd", 7},
+        {"mid line\nab cd", "x\"a.j.P\"aP", "d line\naab cd", 7},
+        {"mid line\nab cd", "x:normal \"a.<CR>\"ap", "di line\nab cd", 1},
+        {"mid line\nab cd", "ciwfoo<Esc>j\"a.0\"aP", "foo line\n abfoocd", 9},
+        {"mid line\nab cd", "iq<Esc>\"a.", "qqmid line\nab cd", 0},
+        {"mid line\nab cd", ">>j\"a.", "\tmid line\n\tab cd", 10},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -2298,6 +2343,8 @@ int main(void) {
         TEST_CASE(two_lines_of_a_comment_are_one),
         TEST_CASE(a_key_with_modifiers_moves_as_in_vim),
         TEST_CASE(a_key_with_modifiers_moves_as_in_vim),
-        TEST_CASE(a_register_that_is_only_read_takes_nothing)};
+        TEST_CASE(a_register_that_is_only_read_takes_nothing),
+        TEST_CASE(a_count_of_one_is_the_line_of_the_cursor),
+        TEST_CASE(a_register_before_the_dot_is_for_the_change)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
