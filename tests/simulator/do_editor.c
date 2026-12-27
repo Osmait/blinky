@@ -261,6 +261,14 @@ static void editor_arguments(sim *self, const sim_editor *editor, blk_editor_com
     if (command->kind == BLK_DO_COLUMN_SELECT) command->visible = sim_choose(self, 30);
 }
 
+// The occurrences of a find with a pattern are not looked for as if it was a text.
+static bool editor_may_refuse(const sim_editor *editor, uint32_t kind) {
+    if (kind < BLK_DO_ADD_NEXT_MATCH || kind > BLK_DO_SELECT_MATCHES) return false;
+    blk_find find = {.size = sizeof(find)};
+    TEST_CHECK(blk_editor_find_get(editor->editor, &find) == BLK_OK);
+    return find.is_revealed != 0 && find.is_regex != 0;
+}
+
 void sim_do_command(sim *self) {
     sim_editor *editor = sim_any_editor(self);
     if (editor == NULL) return;
@@ -281,8 +289,9 @@ void sim_do_command(sim *self) {
     const bool is_wrong = editor_wrong(self, &command);
     sim_say(self, "  editor %u: command %u, flags %u, way %u, place %u", editor->number,
         command.kind, command.flags, command.way, (uint32_t)command.place);
+    const bool may_refuse = editor_may_refuse(editor, command.kind);
     const blk_result done = sim_command(self, editor, &command);
-    TEST_CHECK((done == BLK_UNSUPPORTED) == is_wrong);
+    if (is_wrong || !may_refuse) TEST_CHECK((done == BLK_UNSUPPORTED) == is_wrong);
 }
 
 void sim_do_history(sim *self) {

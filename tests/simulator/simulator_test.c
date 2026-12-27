@@ -80,6 +80,8 @@ static const struct {
     {"a composition that ended while read-only went on when it could write again",
         "xe6978 type:0 compose:b0282d62a compose:2959dd5fc compose:0 type:0 setting:0 setting:43c "
         "compose:0 type:0 compose:0 compose:0 compose:0 setting:0 wait:0"},
+    {"an occurrence of a find with a pattern, which is refused",
+        "x0 setting:59c456c0 occurrences:2ba2007a069c503 command:8a5f17937e14467"},
 };
 
 static void simulator_found(void) {
