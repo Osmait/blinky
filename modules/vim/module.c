@@ -191,7 +191,7 @@ blk_result blk_vim_create(const blk_vim_options *options, blk_vim **vim) {
     blk_vim_options given;
     const blk_result known = bk_app_vim_options_read(&given, options);
     if (known != BLK_OK) return known;
-    if ((given.flags & ~BLK_VIM_CLOSES_PAIRS) != 0) return BLK_UNSUPPORTED;
+    if ((given.flags & ~(BLK_VIM_CLOSES_PAIRS | BLK_VIM_FINDS_LINES)) != 0) return BLK_UNSUPPORTED;
     const blk_vim_options limits = module_limits(&given);
     if (!module_limits_are_good(&limits)) return BLK_INVALID;
     blk_pattern *compiled = NULL;
@@ -213,6 +213,7 @@ blk_result blk_vim_create(const blk_vim_options *options, blk_vim **vim) {
     self->search.is_forward = true;
     self->keys_budget = KEYS_BUDGET;
     self->closes_pairs = (limits.flags & BLK_VIM_CLOSES_PAIRS) != 0;
+    self->finds_lines = (limits.flags & BLK_VIM_FINDS_LINES) != 0;
     bk_vim_options_usual(self);
     for (uint32_t index = 0; index < self->windows_max; index += 1) {
         self->buffers[index].document = NULL;

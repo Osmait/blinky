@@ -800,6 +800,7 @@ struct blk_vim {
     uint64_t time_key_ms; // Of the last key.
     bool waits_mapping;
     bool closes_pairs; // BLK_VIM_CLOSES_PAIRS.
+    bool finds_lines;  // BLK_VIM_FINDS_LINES.
     uint32_t map_depth;
     uint64_t keys_done;
     uint64_t keys_budget;

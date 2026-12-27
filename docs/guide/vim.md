@@ -99,6 +99,13 @@ of `blk_vim_options`, Insert mode does it: `(` writes `()` with the cursor insid
 Backspace deletes both and Enter opens a line between them. The language of the editor says the pairs, and `close_brackets`,
 `close_quotes` and the others of `blk_editor_settings` say when. `.` and macros do it again.
 
+## Jumps to a letter
+
+With `BLK_VIM_FINDS_LINES` in `flags`, `f`, `t`, `F` and `T`, and `;` and `,` after them, go on in the other lines that the
+window shows, as the plugin flash.nvim does. An operator goes there too: `dfx` may take several lines. The letter is
+`find_letter` of `blk_vim_state` while the flags of the state have `BLK_VIM_STATE_FINDING`, so an app may mark where `;` and `,`
+would go: with this flag in all the lines that are seen, and without it in the one of the cursor.
+
 ## Keys
 
 `blk_vim_key` takes one key as the keyboard gives it: the letter that it writes, or a `BLK_VIM_KEY_...`, with its modifiers.

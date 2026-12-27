@@ -45,6 +45,18 @@ static void prepare_pairs(growth_world *world, const growth_row *row) {
     if (row->command != 0) growth_keys(world, "Go)<Esc>gg");
 }
 
+/// An engine whose jumps to a letter go on in the other lines that are seen.
+static void prepare_finds(growth_world *world, const growth_row *row) {
+    (void)row;
+    blk_vim_destroy(world->vim);
+    const blk_vim_options options = {.size = sizeof(options),
+        .flags = BLK_VIM_FINDS_LINES,
+        .allocator = app_allocator(&world->memory)};
+    TEST_CHECK(blk_vim_create(&options, &world->vim) == BLK_OK);
+    TEST_CHECK(blk_vim_window_open(world->vim, world->document, world->editor, world->view,
+                   &world->window) == BLK_OK);
+}
+
 /// A macro in `q` that writes a letter in this line and goes down.
 static void prepare_macro(growth_world *world, const growth_row *row) {
     (void)row;
@@ -1151,6 +1163,8 @@ const growth_row growth_rows[] = {
         .is_still = true),
     RUN("Vim: ( with a count", CODE, END, AS_MUCH, HARDLY, vim, .letters = "#(", .is_still = true),
     RUN("Vim: % of all", NEST, START, AS_MUCH, HARDLY, vim, .letters = "$%"),
+    RUN("Vim: f to no letter that is seen", CODE, MIDDLE, HARDLY, HARDLY, vim, .letters = "f~",
+        .prepare = prepare_finds, .is_still = true),
     RUN("Vim: ggdG", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "ggdG"),
     RUN("Vim: yank and put all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "ggyGP"),
     RUN("Vim: a letter many times", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "#ia<Esc>"),

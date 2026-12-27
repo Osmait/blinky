@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: with `BLK_VIM_FINDS_LINES` in the flags of `blk_vim_create`, `f`, `t`, `F` and `T` go on in the other lines that the
+  window shows, as flash.nvim does.
 - Indent, Outdent and Duplicate with several cursors in one line change the line once, and every cursor stays. As in Monaco,
   a line without blanks got an indentation for each cursor, one with blanks lost cursors, and Duplicate copied the line for
   each one. With thousands of cursors in one line they do not grow faster than the text any more.

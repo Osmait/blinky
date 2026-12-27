@@ -23,6 +23,7 @@ set(vim_sources
   modules/vim/insert_edits.c
   modules/vim/insert_replace.c
   modules/vim/insert_pairs.c
+  modules/vim/find_lines.c
   modules/vim/insert_type.c
   modules/vim/jumps.c
   modules/vim/kept.c

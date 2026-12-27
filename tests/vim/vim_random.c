@@ -464,9 +464,11 @@ static const blk_grammar *random_grammar(uint32_t choice) {
     return choice % 4U == 1U ? blk_grammar_ruby() : NULL;
 }
 
-/// Whether pairs close by themselves. Half of the times, with any language.
+/// Whether pairs close by themselves, and whether `f` goes on in other lines. Each one half of the
+/// times, with any language.
 static uint32_t random_flags(uint32_t choice) {
-    return choice / 4U % 2U == 0 ? BLK_VIM_CLOSES_PAIRS : 0U;
+    const uint32_t closes = choice / 4U % 2U == 0 ? BLK_VIM_CLOSES_PAIRS : 0U;
+    return closes | (choice / 8U % 2U == 0 ? BLK_VIM_FINDS_LINES : 0U);
 }
 
 #define RANDOM_COUNT (RANDOM_KEYS + (uint32_t)(sizeof(random_keys) / sizeof(random_keys[0])))

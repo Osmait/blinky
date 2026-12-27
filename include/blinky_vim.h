@@ -32,6 +32,10 @@ typedef struct blk_vim blk_vim;
 // for each key, also of a macro and of `.`, and not in Replace mode, in a block or with a text that
 // comes whole. Without a language nothing closes.
 #define BLK_VIM_CLOSES_PAIRS 1U
+// `f`, `t`, `F` and `T`, with `;` and `,`, go on in the other lines that the window shows, as the
+// plugin flash.nvim does. What is folded is not looked at. Without a view it is as in Vim, which
+// has only the line of the cursor.
+#define BLK_VIM_FINDS_LINES 2U
 
 typedef struct blk_vim_options {
     uint32_t size; // sizeof(blk_vim_options)
@@ -52,7 +56,7 @@ typedef struct blk_vim_options {
     uint32_t commands_max; // Of the app, as `:Name`. Zero is 64.
     // Of the lines of `:`, and the same of `/`. 2 KiB at least. Zero is 64 KiB.
     uint32_t history_bytes_max;
-    uint32_t flags; // BLK_VIM_CLOSES_PAIRS, or zero.
+    uint32_t flags; // BLK_VIM_CLOSES_PAIRS and BLK_VIM_FINDS_LINES, or zero.
     blk_allocator allocator;
 } blk_vim_options;
 

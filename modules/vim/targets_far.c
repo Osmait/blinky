@@ -6,6 +6,7 @@
 #include "blinky_vim.h"
 #include "vim/edits.h"
 #include "vim/events.h"
+#include "vim/find_lines.h"
 #include "vim/jumps.h"
 #include "vim/lines.h"
 #include "vim/motions.h"
@@ -44,7 +45,9 @@ bool bk_vim_target_letter(bk_vim_window *window, const bk_vim_move *move, bk_vim
         .is_till = command == 't' || command == 'T',
         .is_again = is_again};
     BK_ASSERT(find.count > 0);
-    if (!bk_vim_find_letter(window, &target->place, &find)) return false;
+    const bool is_found = vim->finds_lines ? bk_vim_find_letter_lines(window, &target->place, &find)
+                                           : bk_vim_find_letter(window, &target->place, &find);
+    if (!is_found) return false;
     window->find_letter = letter;
     window->is_finding = true;
     const bk_vim_event event = {.kind = BLK_VIM_EVENT_FIND,
