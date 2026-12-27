@@ -139,13 +139,16 @@ static void view_item_add(sim *self, sim_editor *editor, uint32_t kind, blk_mark
         sim_did(self, "blk_view_tall_add",
             blk_view_tall_add(editor->view, range.start, range.end, height, mark), VIEW_ALLOWED);
     } else {
+        // The long one takes some rows.
+        const bool is_long = range.start % 3U == 0;
         const blk_hint hint = {.size = sizeof(hint),
             .marks = sim_choose(self, 8),
             .start = range.start,
             .end = range.end,
             .is_after = sim_choose(self, 2),
             .stops = sim_choose(self, 4),
-            .text = sim_piece("hint")};
+            .text = sim_piece(
+                is_long ? "a hint as the signature of a function, with (one: number)" : "hint")};
         editor->has_hints = true;
         sim_did(
             self, "blk_view_hint_add", blk_view_hint_add(editor->view, &hint, mark), VIEW_ALLOWED);

@@ -8,6 +8,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 static void lines_that_are_hidden(void) {
     view_world self;
@@ -58,6 +59,46 @@ static void hints_in_a_line(void) {
     frame = view_world_frame(&self);
     view_world_row_is(&frame, 0, "f(1)");
     view_world_close(&self);
+}
+
+// The rows of a hint are between two places that are one of the text, and the cursor is painted at
+// one of them. The screen starts after its line, and it has to show that one, for who goes up into
+// the hint and for an app that asks for the place.
+static void a_cursor_beside_a_hint_of_rows(void) {
+    static char letters[100];
+    (void)memset(letters, 'h', sizeof(letters));
+    const uint64_t line = 20; // The sixth one.
+    for (uint32_t bytes = 3; bytes <= sizeof(letters); bytes += 7) {
+        for (uint32_t column = 0; column <= 3U; column += 1) {
+            view_world self;
+            view_world_open(&self, view_world_lines(40), NULL);
+            self.settings.wrap = BLK_WRAP_ON;
+            TEST_CHECK(blk_view_settings_set(self.view, &self.settings) == BLK_OK);
+            const blk_hint hint = hint_of(line + 1U, letters, bytes);
+            blk_mark added;
+            TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_OK);
+            blk_view_box box = {.size = sizeof(box)};
+            TEST_CHECK(blk_view_box_get(self.view, line + 4U, 0, &box) == BLK_OK);
+            view_world_cursor(&self, line + 4U + column);
+            TEST_CHECK(blk_view_scroll_set(self.view, box.top, 0) == BLK_OK);
+            TEST_CHECK(view_world_info(&self).scroll_top == box.top);
+            TEST_CHECK(view_world_run(&self, BLK_DO_UP, NULL) == BLK_OK);
+            blk_frame frame = view_world_frame(&self);
+            TEST_CHECK(frame.cursors_count == 1);
+            const uint64_t top = frame.rows[frame.cursors[0].row].top;
+            TEST_CHECK(top >= frame.scroll_top);
+            TEST_CHECK(top + WORLD_ROW <= frame.scroll_top + self.settings.height);
+            // An app asks for the place where the hint is, as when it goes to a definition.
+            TEST_CHECK(blk_view_scroll_set(self.view, box.top, 0) == BLK_OK);
+            const uint64_t place = line + 1U;
+            TEST_CHECK(blk_view_reveal(self.view, place, place, BLK_REVEAL_NEAREST, 0) == BLK_OK);
+            TEST_CHECK(blk_view_box_get(self.view, place, 0, &box) == BLK_OK);
+            frame = view_world_frame(&self);
+            TEST_CHECK(box.top >= frame.scroll_top);
+            TEST_CHECK(box.top + box.height <= frame.scroll_top + self.settings.height);
+            view_world_close(&self);
+        }
+    }
 }
 
 static void hints_that_are_refused(void) {
@@ -210,6 +251,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(lines_that_are_hidden),
         TEST_CASE(hints_in_a_line),
+        TEST_CASE(a_cursor_beside_a_hint_of_rows),
         TEST_CASE(hints_that_are_refused),
         TEST_CASE(zones_between_rows),
         TEST_CASE(rows_with_their_height),

@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blk_view_boxes`, `blk_view_runs`, `blk_view_letters`, `blk_view_box_get` and `blk_view_hit_get` do not order a row in two
   directions again for each question, and the boxes of a row measure each letter once if they are asked for in order. The
   search matches of a long row with some Hebrew took 0.1 s for each row.
+- Going up into a line whose hint takes several rows, and `blk_view_reveal` of the place of that hint, show the row where the
+  cursor is painted. The screen started below it.
 - **Different from Monaco**: a line comment and Copy Line Up or Down do each line once when several selections share it, also with
   another cursor above them. A line got `// // ` and was copied for each cursor. Selections of several lines that share one are
   copied together, and not only the lines of one of them.

@@ -96,6 +96,35 @@ static bool editor_give(sim *self, sim_editor *editor, uint32_t next, blk_editor
     return kind == 1; // Or else it waits until somebody goes on.
 }
 
+// After these ones the only cursor is on the screen.
+static bool editor_is_shown_by(uint32_t kind) {
+    static const uint8_t kinds[] = {BLK_DO_LEFT, BLK_DO_RIGHT, BLK_DO_UP, BLK_DO_DOWN,
+        BLK_DO_WORD_LEFT, BLK_DO_WORD_RIGHT, BLK_DO_TYPE, BLK_DO_DELETE_LEFT, BLK_DO_DELETE_RIGHT};
+    for (uint32_t index = 0; index < sizeof(kinds); index += 1) {
+        if (kinds[index] == kind) return true;
+    }
+    return false;
+}
+
+/// The frame was just made, so asking for it again changes nothing for what comes next.
+static void editor_cursor_check(const sim *self, sim_editor *editor, uint32_t kind) {
+    if (editor->view == NULL || !self->is_looked_at || !editor_is_shown_by(kind)) return;
+    blk_selection now[2];
+    if (blk_editor_selections(editor->editor, now, 2) != 1) return;
+    if (now[0].anchor != now[0].cursor) return;
+    blk_frame frame = {.size = sizeof(frame)};
+    if (blk_view_frame(editor->view, &frame) != BLK_OK || frame.left_out > 0) return;
+    if (frame.cursors_count == 1) return;
+    // In a line that is hidden it is not painted, and what is seen is the row where it would be.
+    blk_view_box box = {.size = sizeof(box)};
+    if (blk_view_box_get(editor->view, now[0].cursor, 0, &box) != BLK_OK) return;
+    bool is_seen = false;
+    for (uint32_t index = 0; index < frame.rows_count; index += 1) {
+        is_seen = is_seen || frame.rows[index].row == box.row;
+    }
+    TEST_CHECK(is_seen);
+}
+
 blk_result sim_command(sim *self, sim_editor *editor, const blk_editor_command *asked) {
     blk_editor_command command = *asked;
     blk_editor_answer answer;
@@ -104,7 +133,10 @@ blk_result sim_command(sim *self, sim_editor *editor, const blk_editor_command *
         done = editor_once(self, editor, &command, &answer);
         if (self->has_ended) return done;
         const uint32_t next = blk_editor_command_next(&command, done, &answer);
-        if (next == BLK_NEXT_END) return done;
+        if (next == BLK_NEXT_END) {
+            if (done == BLK_OK) editor_cursor_check(self, editor, command.kind);
+            return done;
+        }
         // What waits for a colour after they are all there does not wait for ever.
         if (next == BLK_NEXT_COLOURS && turn > 2) command.flags |= BLK_HOW_WITHOUT_TOKENS;
         if (!editor_give(self, editor, next, &command, &answer)) return done;

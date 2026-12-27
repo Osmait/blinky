@@ -405,16 +405,13 @@ static void space_add(const bk_scroll *scroll, const bk_scroll_target *target, s
 }
 
 // Where a part of the text starts, and where it ends. Where two rows meet it is not in the one
-// that it does not touch.
+// that it does not touch. A place alone is where its cursor is painted.
 static bk_box target_box(const bk_scroll *scroll, const bk_scroll_target *target, bool is_end) {
     const bk_mark_range range = target->range;
     BK_ASSERT(range.start <= range.end);
     BK_ASSERT(target->aside == 0 || range.start == range.end);
     bk_vertical_asked asked = {.place = {is_end ? range.end : range.start}, .aside = target->aside};
-    if (target->aside == 0) {
-        const bool is_left = is_end && range.start != range.end;
-        asked.affinity = is_left ? BK_AFFINITY_LEFT : BK_AFFINITY_RIGHT;
-    }
+    if (range.start != range.end) asked.affinity = is_end ? BK_AFFINITY_LEFT : BK_AFFINITY_RIGHT;
     bk_box box;
     (void)asked_box(scroll, &asked, &box);
     return box;

@@ -88,6 +88,8 @@ static const struct {
         "hide:7c82d1daef1aa5a9 type_apart:7ca44c4f345aa0ac snippet:f4a4f217ebce5e17 "
         "command:29b1ac17b221fc29 step:1b6384940c75ab01 snippet:2afd9ca25a4bbd5a "
         "mark:6668fbbc6fd97dd1"},
+    {"a cursor before a hint of several rows was above the screen",
+        "x7a1139dd42cb8478 type:73d edit:6 item:bf31d629afc25a35 type:e3"},
 };
 
 static void simulator_found(void) {
