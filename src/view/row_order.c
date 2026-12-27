@@ -573,10 +573,13 @@ bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough
     BK_ASSERT(is_rough != NULL);
     if (own->bytes_max == 0) return false;
     BK_ASSERT(own->projection->line.line == row->line);
-    own->was_there = !own->is_text && row_is_there(own, row);
+    // Whoever ordered the line before a frame may have done it without its colours, and the frame,
+    // which paints them, knows them since.
+    const bool is_same = own->line == row->line && line_state_is_same(own);
+    own->was_there = is_same && !own->is_text && row_is_there(own, row);
     if (own->was_there) return own->is_ordered;
     own->is_text = false;
-    if (own->line != row->line) line_open(own);
+    if (!is_same) line_open(own);
     own->has_row = false;
     own->is_ordered = false;
     if (own->is_whole && own->is_plain) return false;
