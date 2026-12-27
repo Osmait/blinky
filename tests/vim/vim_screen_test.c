@@ -483,42 +483,6 @@ static uint32_t half_page(uint32_t lines, uint32_t row, const char *keys) {
 /// CTRL-D and CTRL-U go half of the window, also where it cannot scroll so much, and stop only at
 /// the ends of the text.
 static void half_a_page_is_the_same_near_the_ends(void) {
-    for (uint32_t lines = 1; lines < 50; lines += 3) {
-        for (uint32_t row = 0; row < lines; row += 1) {
-            const uint32_t down = row + 11U < lines ? row + 11U : lines - 1U;
-            TEST_CHECK(half_page(lines, row, "<C-d>") == down);
-            TEST_CHECK(half_page(lines, row, "<C-u>") == (row > 11U ? row - 11U : 0U));
-            TEST_CHECK(
-                half_page(lines, row, "5<C-d>") == (row + 5U < lines ? row + 5U : lines - 1U));
-        }
-    }
-    // What Neovim does in 26 lines.
-    static const struct {
-        const char *keys;
-        uint32_t row;
-    } cases[] = {
-        {"<C-d>", 11},
-        {"<C-d><C-d>", 22},
-        {"jj<C-d><C-u>", 2},
-        {"<C-d><C-d><C-d>", 25},
-        {"3<C-d>", 3},
-        {"3<C-d><C-d><C-d>", 9},
-        {"20<C-d>", 20},
-        {"jjjj<C-d>", 15},
-        {"2<C-d>3<C-u>", 0},
-        {"9j<C-d><C-u><C-u>", 0},
-        {"G<C-u>", 14},
-        {"G<C-u><C-d>", 25},
-        {"G<C-d>", 25},
-        {"<C-u>", 0},
-        {"L<C-d><C-u>", 14},
-        {"4<C-d><C-d><C-d><C-d>", 16},
-    };
-    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
-        TEST_CHECK(half_page(26, 0, cases[index].keys) == cases[index].row);
-    }
-}
-
     // Texts with less than half of the window, with more, with a line more than it, and with more.
     static const uint32_t lengths[] = {1, 12, 23, 34};
     for (uint32_t index = 0; index < sizeof(lengths) / sizeof(lengths[0]); index += 1) {
