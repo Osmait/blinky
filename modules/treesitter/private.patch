@@ -175,6 +175,17 @@ Changes of our private copy of tree-sitter 0.27.0 (MIT, Copyright (c) 2018 Max B
            return NULL;
          }
  
+--- runtime/lib/src/query.c
++++ exact/lib/src/query.c
+@@ -207,7 +207,7 @@
+   uint32_t id;
+   uint32_t capture_list_id;
+   uint32_t heap_insert_order;
+-  uint16_t start_depth;
++  uint32_t start_depth; // As the depth of the cursor: with 16 bits, a pattern deeper than 65535 never failed.
+   uint16_t step_index;
+   uint16_t pattern_index;
+   uint16_t consumed_capture_count: 12;
 --- runtime/lib/src/stack.c
 +++ exact/lib/src/stack.c
 @@ -9,6 +9,9 @@

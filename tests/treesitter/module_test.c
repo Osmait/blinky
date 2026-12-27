@@ -1003,6 +1003,29 @@ static void conditions_of_many_nodes(void) {
     }
 }
 
+// The root has no parent, so what asks for one is not there, and a node inside of it has one.
+static void a_pattern_with_a_parent(void) {
+    static const struct {
+        const char *query;
+        bool is_painted;
+    } rows[] = {
+        {"(_ (translation_unit) @a)", false},
+        {"(_ (comment) @a)", true},
+        {"(translation_unit) @a", true},
+    };
+    static world self;
+    static uint8_t values[TEXT_BYTES_MAX];
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        world_open_query(&self, blk_ts_grammar_c(), rows[index].query,
+            (uint32_t)strlen(rows[index].query), "// a\n", 4U << 20U);
+        TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+        TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+        values_read(&self, self.given, values);
+        TEST_CHECK((values[0] != 0) == rows[index].is_painted);
+        world_close(&self);
+    }
+}
+
 static const char far_match[] = "((comment)+ @comment (#match? @comment \"NOTE\"))";
 
 // A condition looks at nodes of other lines, so a key changes the colour of those lines too.
@@ -1321,6 +1344,7 @@ int main(void) {
         TEST_CASE(an_answer_that_comes_too_late),
         TEST_CASE(every_query),
         TEST_CASE(conditions_of_many_nodes),
+        TEST_CASE(a_pattern_with_a_parent),
         TEST_CASE(a_condition_over_several_lines),
         TEST_CASE(a_condition_over_a_long_call),
         TEST_CASE(a_long_paste_between_two_groups),

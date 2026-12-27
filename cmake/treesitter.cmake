@@ -105,25 +105,37 @@ if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITI
 
   # What it costs, with the module and the core built so that their work is counted: `growth.cmake`.
   # The runtime is the usual one, so what it does alone is not, nor the memory that it moves: it copies
-  # all the nodes of a match for each one that repeats.
+  # all the nodes of a match for each one that repeats. `ts_growth_deep_test` counts what it does.
   if(TARGET blinky_counted)
     add_library(blinky_treesitter_counted STATIC EXCLUDE_FROM_ALL ${treesitter_sources})
     target_include_directories(blinky_treesitter_counted PRIVATE include src modules
       "${runtime}/include")
     target_compile_options(blinky_treesitter_counted PRIVATE -O1 -fsanitize-coverage=trace-pc
       -include "${module}/names.h")
-    add_executable(ts_growth_test tests/growth/treesitter_test.c tests/growth/growth_work.c
-      tests/text/app.c tests/test.c)
-    target_include_directories(ts_growth_test PRIVATE include src tests)
-    target_link_libraries(ts_growth_test PRIVATE blinky_treesitter_counted blinky_counted
-      $<TARGET_FILE:blinky_ts_c> $<TARGET_FILE:blinky_tree_sitter> blinky_treesitter_counted
-      blinky_counted blinky_warnings)
-    target_link_options(ts_growth_test PRIVATE
-      "LINKER:--defsym=__real_memcpy=memcpy,--defsym=__real_memmove=memmove"
-      "LINKER:--defsym=__real_memset=memset,--defsym=__real_memcmp=memcmp")
-    add_dependencies(ts_growth_test blinky_ts_c blinky_tree_sitter)
-    add_test(NAME ts_growth_test COMMAND ts_growth_test)
-    set_tests_properties(ts_growth_test PROPERTIES TIMEOUT 120)
+    blinky_foreign_library(blinky_tree_sitter_counted EXCLUDE_FROM_ALL "${runtime}/src/lib.c")
+    target_include_directories(blinky_tree_sitter_counted SYSTEM PRIVATE "${runtime}/src"
+      "${runtime}/include")
+    target_compile_options(blinky_tree_sitter_counted PRIVATE -O1 -fsanitize-coverage=trace-pc)
+    foreach(name IN ITEMS ts_growth_test ts_growth_deep_test)
+      set(runtime_library "$<TARGET_FILE:blinky_tree_sitter>")
+      set(which "")
+      if(name STREQUAL "ts_growth_deep_test")
+        set(runtime_library blinky_tree_sitter_counted)
+        set(which deep)
+      endif()
+      add_executable(${name} tests/growth/treesitter_test.c tests/growth/growth_work.c
+        tests/text/app.c tests/test.c)
+      target_include_directories(${name} PRIVATE include src tests)
+      target_link_libraries(${name} PRIVATE blinky_treesitter_counted blinky_counted
+        $<TARGET_FILE:blinky_ts_c> ${runtime_library} blinky_treesitter_counted
+        blinky_counted blinky_warnings)
+      target_link_options(${name} PRIVATE
+        "LINKER:--defsym=__real_memcpy=memcpy,--defsym=__real_memmove=memmove"
+        "LINKER:--defsym=__real_memset=memset,--defsym=__real_memcmp=memcmp")
+      add_dependencies(${name} blinky_ts_c blinky_tree_sitter)
+      add_test(NAME ${name} COMMAND ${name} ${which})
+      set_tests_properties(${name} PROPERTIES TIMEOUT 120)
+    endforeach()
   endif()
 
   # With the sanitizers the libraries have names of theirs.

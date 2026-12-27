@@ -1,5 +1,8 @@
-// What a condition of a query costs when its match has four times as many nodes, counted as in
-// `growth_test`: all the work of the colours, and the most that one call does.
+// What the colours cost when a match has four times as many nodes, or a tree four times as many
+// levels, counted as in `growth_test`: all the work, and the most that one call does.
+//
+// Usage: ts_growth_test, or ts_growth_deep_test deep. In the second one the work of tree-sitter
+// itself is in the numbers too.
 #define BLK_UNSTABLE
 #include "blinky_treesitter.h"
 
@@ -26,12 +29,24 @@
 #define WORK_SMALL 3000U // As in `growth_test`.
 #define WORK_PLACE 32U   // To look where a node is.
 #define WORK_SAME 200U   // To compare the texts of two.
-#define LINE "// NOTE a\n"
-#define LINE_BYTES (sizeof(LINE) - 1U)
+#define LEVELS 16800U    // Four times as many are more than 16 bits.
+#define TEXT_BYTES_MAX (1U << 20U)
+
+// A text of lines that are all the same.
+typedef struct growing_text {
+    const char *start;
+    const char *line;
+    const char *end;
+} growing_text;
+
+static const growing_text comments_text = {.start = "", .line = "// NOTE a\n", .end = ""};
+// One level for each operator.
+static const growing_text levels_text = {.start = "int a = 1\n", .line = "+ b\n", .end = ";\n"};
 
 typedef struct cost {
     uint64_t all;
     uint64_t most;   // Of one call.
+    uint64_t first;  // Until the first colours.
     uint32_t tokens; // With a colour.
 } cost;
 
@@ -51,6 +66,7 @@ static cost colours_cost(blk_ts_parse *parse, blk_given *given, uint32_t steps) 
         found.all += work;
         if (work > found.most) found.most = work;
         if (state != BLK_TS_ANSWER) continue;
+        if (found.first == 0) found.first = found.all;
         uint32_t left_out = 0;
         TEST_CHECK(blk_ts_parse_publish(parse, given, &left_out) == BLK_OK && left_out == 0);
     }
@@ -69,16 +85,24 @@ static uint32_t tokens_count(blk_document *document, blk_given *given) {
     return count;
 }
 
-static cost cost_of(const char *query, uint32_t comments, uint32_t steps) {
-    static char text[((size_t)COMMENTS * TIMES * LINE_BYTES) + 1U];
+static cost cost_of(const char *query, const growing_text *of, uint32_t lines, uint32_t steps) {
+    static char text[TEXT_BYTES_MAX];
     static app_memory memory;
-    for (uint32_t at = 0; at < comments; at += 1)
-        memcpy(&text[(size_t)at * LINE_BYTES], LINE, LINE_BYTES);
+    size_t bytes = strlen(of->start);
+    const size_t line_bytes = strlen(of->line);
+    TEST_CHECK(bytes + (lines * line_bytes) + strlen(of->end) < sizeof(text));
+    memcpy(text, of->start, bytes);
+    for (uint32_t at = 0; at < lines; at += 1) {
+        memcpy(&text[bytes], of->line, line_bytes);
+        bytes += line_bytes;
+    }
+    memcpy(&text[bytes], of->end, strlen(of->end));
+    bytes += strlen(of->end);
     const blk_allocator allocator = app_allocator(&memory);
     const blk_document_options options = {.size = sizeof(options),
         .allocator = allocator,
         .text = (const uint8_t *)text,
-        .text_bytes = (uint64_t)comments * LINE_BYTES,
+        .text_bytes = bytes,
         .text_bytes_max = sizeof(text)};
     blk_document *document = NULL;
     TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
@@ -92,7 +116,7 @@ static cost cost_of(const char *query, uint32_t comments, uint32_t steps) {
     TEST_CHECK(
         blk_ts_language_create(&allocator, &language_options, &language, &error_byte) == BLK_OK);
     const blk_ts_parse_options parse_options = {.size = sizeof(parse_options),
-        .block_bytes = 16U << 20U,
+        .block_bytes = 64U << 20U,
         .stack_bytes = 256U << 10U,
         .tokens_max = 8192,
         .steps_max = 100000};
@@ -129,10 +153,10 @@ static void conditions_of_a_long_match(void) {
         // tree-sitter gives the start of a match again after each pause of its own, so all the work
         // is counted without any.
         const char *query = rows[index].query;
-        const uint64_t small = cost_of(query, COMMENTS, STEPS_MANY).all;
-        const cost large = cost_of(query, COMMENTS * TIMES, STEPS_MANY);
-        const uint64_t small_most = cost_of(query, COMMENTS, STEPS_FEW).most;
-        const cost paused = cost_of(query, COMMENTS * TIMES, STEPS_FEW);
+        const uint64_t small = cost_of(query, &comments_text, COMMENTS, STEPS_MANY).all;
+        const cost large = cost_of(query, &comments_text, COMMENTS * TIMES, STEPS_MANY);
+        const uint64_t small_most = cost_of(query, &comments_text, COMMENTS, STEPS_FEW).most;
+        const cost paused = cost_of(query, &comments_text, COMMENTS * TIMES, STEPS_FEW);
         const uint64_t most_more = WORK_SMALL + ((uint64_t)rows[index].whole * COMMENTS * TIMES);
         const bool is_right = large.all <= small * TIMES * 5U / 4U &&
                               paused.most <= (small_most * 5U / 4U) + most_more;
@@ -146,9 +170,27 @@ static void conditions_of_a_long_match(void) {
     }
 }
 
-int main(void) {
+// Every level starts a match that fails, and it has to end there: deep ones were never closed. The
+// first answer goes through all the levels, and each one of the others does it again up to its part
+// of the text, so only the first one costs as much as there is.
+static void a_tree_of_many_levels(void) {
+    static const char query[] = "(binary_expression left: (number_literal) @a)";
+    const cost small = cost_of(query, &levels_text, LEVELS, STEPS_MANY);
+    const cost large = cost_of(query, &levels_text, LEVELS * TIMES, STEPS_MANY);
+    const bool is_right = large.first <= small.first * TIMES * 5U / 4U;
+    if (!is_right) {
+        (void)fprintf(stderr, "the first colours %llu of %llu\n", (unsigned long long)large.first,
+            (unsigned long long)small.first);
+    }
+    TEST_CHECK(is_right);
+    TEST_CHECK(small.tokens == 1 && large.tokens == 1);
+}
+
+int main(int argc, char **argv) {
     static const test_case cases[] = {
         TEST_CASE(conditions_of_a_long_match),
+        TEST_CASE(a_tree_of_many_levels),
     };
-    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+    const bool is_deep = argc > 1 && strcmp(argv[1], "deep") == 0;
+    return test_run(&cases[is_deep ? 1 : 0], 1);
 }

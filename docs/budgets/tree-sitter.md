@@ -104,7 +104,9 @@ stack, the next change is tried, because it may correct the text.
 
 ## What our copy changes
 
-- The two files of `modules/treesitter/private.patch`: to go on exactly after a pause, and to look at the stack.
+- The files of `modules/treesitter/private.patch`: to go on exactly after a pause, and to look at the stack. A query keeps
+  the depth of a match in 32 bits: with 16, one that started deeper than 65,535 levels never ended when it failed, and
+  each node looked at all of them. 80,000 operators in one expression took 77 s, and now 0.6 s.
 - All its names have a prefix, and so do `malloc`, `calloc`, `realloc` and `free` in every grammar. A check of the objects
   refuses one that asks libc for memory.
 - `iswalpha` and the like are ours, with the tables of `base`, so the locale of the app changes nothing.

@@ -17,7 +17,8 @@ foreach(name IN ITEMS runtime c cpp go javascript json python rust typescript zi
       set(folder "exact")
     endif()
     file(REMOVE_RECURSE "${tree_sitter_folder}/${folder}")
-    file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${tree_sitter_folder}")
+    # With the time of now: the one of the package is of 1970, and nothing would be compiled again.
+    file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${tree_sitter_folder}" TOUCH)
     if(NOT EXISTS "${tree_sitter_folder}/${folder}/LICENSE")
       message(FATAL_ERROR "${archive} does not have ${folder}/LICENSE")
     endif()
