@@ -103,6 +103,7 @@ void growth_large_saved(growth_world *world, const growth_row *row);
 void growth_large_grown(growth_world *world, const growth_row *row);
 void growth_large_replaced(growth_world *world, const growth_row *row);
 void growth_large_erased(growth_world *world, const growth_row *row);
+void growth_large_back(growth_world *world, const growth_row *row);
 
 /// Opens everything that an app has, with nothing left to do in the background.
 void growth_world_open(growth_world *self, const growth_row *row, uint32_t size);

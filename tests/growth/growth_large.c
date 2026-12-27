@@ -138,7 +138,7 @@ void growth_large_grown(growth_world *world, const growth_row *row) {
     const uint64_t count = file.count;
     file_replace(&file, 2, page, (blk_piece){.text = NULL}, world->size - 2U);
     file.count = file_info(&file).bytes;
-    TEST_CHECK(file.count == 2U * PAGE_BYTES);
+    TEST_CHECK(file.count == 2ULL * PAGE_BYTES);
     TEST_CHECK(blk_large_saved(file.large, file_info(&file).edits) == BLK_OK);
     file_type(&file, 4U * world->size);
     growth_work_start();
@@ -166,5 +166,38 @@ void growth_large_erased(growth_world *world, const growth_row *row) {
     file_type(&file, 4U * world->size);
     growth_work_start();
     file_erase(&file, PAGE_BYTES, file.count - PAGE_BYTES);
+    file_close(&file);
+}
+
+// The same letter in all of the file, and half of it is the text: it matches at each byte of the
+// first half, one over another. From there backwards, the last one is the one before.
+void growth_large_back(growth_world *world, const growth_row *row) {
+    (void)row;
+    large_file file = {.count = world->size};
+    file.bytes = malloc((size_t)file.count);
+    TEST_CHECK(file.bytes != NULL);
+    memset(file.bytes, 'a', (size_t)file.count);
+    const blk_large_options options = {
+        .size = sizeof(options),
+        .allocator = app_allocator(&file.memory),
+        .read = file_read,
+        .read_context = &file,
+        .file_bytes = file.count,
+    };
+    TEST_CHECK(blk_large_create(&options, &file.large) == BLK_OK);
+    blk_large_find *find = NULL;
+    TEST_CHECK(blk_large_find_create(file.large, &find) == BLK_OK);
+    const uint64_t half = file.count / 2U;
+    const blk_large_find_options wanted = {.size = sizeof(wanted),
+        .flags = BLK_LARGE_FIND_BACK,
+        .pattern = file.bytes,
+        .pattern_bytes = half,
+        .from = half,
+        .pages = 4};
+    blk_large_found found = {.size = sizeof(found)};
+    growth_work_start();
+    TEST_CHECK(blk_large_find_next(find, &wanted, &found) == BLK_OK);
+    TEST_CHECK(found.start == half - 1U && found.end == file.count - 1U);
+    TEST_CHECK(blk_large_find_destroy(find) == BLK_OK);
     file_close(&file);
 }

@@ -69,6 +69,21 @@ static void a_match_in_the_cut_of_two_pages(void) {
     close_all();
 }
 
+// Each one is found, also over another one, and with letters of several bytes.
+static void backwards_one_over_another(void) {
+    open_with("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    for (uint64_t from = self.file_bytes; from > 0; from -= 1) {
+        const uint64_t last = from < self.file_bytes - 4U ? from - 1U : self.file_bytes - 5U;
+        TEST_CHECK(found_at("aaaaa", BLK_LARGE_FIND_BACK, from) == last);
+    }
+    close_all();
+    open_with("\xC3\xB1\xC3\xB1\xC3\xB1\xC3\xB1\xC3\xB1\xC3\xB1\xC3\xB1\xC3\xB1\xC3\xB1\xC3\xB1.");
+    for (uint64_t from = 18; from > 0; from -= 2) {
+        TEST_CHECK(found_at("\xC3\xB1\xC3\xB1", BLK_LARGE_FIND_BACK, from) == from - 2U);
+    }
+    close_all();
+}
+
 static void only_some_pages_in_each_call(void) {
     open_with("................................................................needle");
     blk_large_find_options options = options_of("needle", 0, 0);
@@ -239,6 +254,7 @@ static void what_an_app_does_wrong(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_match_in_the_cut_of_two_pages),
+        TEST_CASE(backwards_one_over_another),
         TEST_CASE(only_some_pages_in_each_call),
         TEST_CASE(line_breaks_and_words),
         TEST_CASE(all_of_them_are_one_step),

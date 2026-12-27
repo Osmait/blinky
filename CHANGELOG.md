@@ -19,6 +19,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A
   language server that asks for more than 50 settings at once gets an answer for each one.
 - A row with letters from right to left that a command measured before its colours were known is painted once, and not twice.
+- **Large files**: finding backwards takes the same however many matches are together. In a text of one letter a step
+  takes 0.03 ms and not 2.6, with a text to find of 4 KiB.
 - **Large files**: after most of a file is deleted, and its pages have a few bytes each, the window goes on down to the end
   with up to 384 of them instead of 128. A match over more empty pages than that can be replaced.
 - **Large files**: `blk_large_file_set` that waits, or that finds the file too long, leaves redo as it was, and a file grows

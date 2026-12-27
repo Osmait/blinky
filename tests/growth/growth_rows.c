@@ -1090,6 +1090,7 @@ const growth_row growth_rows[] = {
     LARGE("large file: it grows after a deletion", grown),
     LARGE("large file: replace one in each page", replaced),
     LARGE("large file: delete with a full undo", erased),
+    LARGE("large file: find back in one letter", back),
 };
 const uint32_t growth_rows_count = sizeof(growth_rows) / sizeof(growth_rows[0]);
 

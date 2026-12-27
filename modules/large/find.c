@@ -183,24 +183,35 @@ static uint32_t find_letter_after(const blk_text *text, uint32_t place) {
     return place + LETTER_BYTES_MAX;
 }
 
-// The last match that starts from `start` on and before `end`, or none.
+// The last match that starts from `start` on and before where the page is asked, or none. Matches
+// may be one over another, as `aa` in `aaa`, and a search says only the first of those. So it looks
+// for one after the middle of what is left, and then in the half that may have the last one.
 static blk_result find_last(blk_large_find *find, const bk_large_wanted *wanted, uint32_t start,
     const find_page *page, blk_match *last) {
-    const uint32_t end = page->at;
-    const uint32_t reach = end + find_match_max(wanted) - 1U;
-    const uint32_t reach_max = reach < page->reach
-                                   ? (uint32_t)bk_large_place_letter(page->placed.text, reach).byte
-                                   : page->reach;
-    uint32_t at = start;
-    while (at < end) {
+    const blk_text *text = page->placed.text;
+    uint32_t low = start;
+    uint32_t high = page->at;
+    uint32_t middle = start; // First in all of it, as usually there is none.
+    while (low < high) {
+        BK_ASSERT(low <= middle);
+        const uint32_t reach = high + find_match_max(wanted) - 1U;
+        const uint32_t reach_max = reach < page->reach
+                                       ? (uint32_t)bk_large_place_letter(text, reach).byte
+                                       : page->reach;
         blk_search search;
-        const blk_match range = {.start = at, .end = reach_max};
+        const blk_match range = {.start = middle, .end = reach_max};
         const blk_result result = find_open(find, wanted, &range, &search);
         if (result != BLK_OK) return result;
         blk_match found = {.start = 0};
-        if (!find_go(&search, &found) || found.start >= end) return BLK_OK;
-        *last = found;
-        at = find_letter_after(page->placed.text, (uint32_t)found.start);
+        if (find_go(&search, &found) && found.start < high) {
+            *last = found;
+            low = find_letter_after(text, (uint32_t)found.start);
+        } else {
+            high = middle;
+        }
+        if (low < high) {
+            middle = (uint32_t)bk_large_place_letter(text, low + ((high - low) / 2U)).byte;
+        }
     }
     return BLK_OK;
 }
