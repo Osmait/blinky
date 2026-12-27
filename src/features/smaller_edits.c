@@ -278,7 +278,12 @@ static bool given_stay(
         const bool is_half = edit.text_bytes > 0 && edit.text[edit.text_bytes - 1U] == '\r';
         const bool has_break = is_half && given_has_break(self, document, index, next);
         const bool is_read = is_half && return_is_break(document, edit.start, edit.end);
-        if (is_half && !(has_break && is_read)) edit.text_bytes -= 1U;
+        // Who writes it takes the half out, and one that is still seen then is another break. So
+        // two of them stay, or the second one would go too.
+        const bool is_twice = is_half && edit.text_bytes > 1U &&
+                              edit.text[edit.text_bytes - 2U] == '\r';
+        const bool is_left = is_read ? has_break : is_twice;
+        if (is_half && !is_left) edit.text_bytes -= 1U;
         answer_add(self, &edit);
         if (!has_break || is_read) continue;
         if (left == 0) return false;

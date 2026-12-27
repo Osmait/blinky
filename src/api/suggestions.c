@@ -467,7 +467,7 @@ static const bk_language *suggestions_language(const bk_editor *editor) {
 
 // Adds the other edits of the app after the ones of the cursors, and writes all of them.
 static blk_result suggestions_write(api_suggestions *self, const bk_reader *reader,
-    bk_accept_edits *accepted, blk_editor_answer *answer) {
+    bk_accept_edits *accepted, const blk_edit *others, blk_editor_answer *answer) {
     const uint32_t cursors = accepted->count - self->others_count;
     BK_ASSERT(cursors > 0);
     BK_ASSERT(cursors <= self->cursors_max);
@@ -480,6 +480,11 @@ static blk_result suggestions_write(api_suggestions *self, const bk_reader *read
             .text_bytes = one->text.size};
         self->selections[index] = (bk_selection){
             .anchor = self->ends[index], .place = self->ends[index]};
+    }
+    // As the app gave them, and not clean: the command cleans them, and doing it twice takes out a
+    // second `\r`.
+    for (uint32_t index = 0; index < self->others_count; index += 1) {
+        self->written[cursors + index].text_bytes = others[index].text_bytes;
     }
     const bk_do command = {.kind = BK_DO_EDITS,
         .edits = self->written,
@@ -541,5 +546,5 @@ blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
         accepted.count += 1U;
     }
     BK_ASSERT(accepted.count <= self->cursors_max + self->others_max);
-    return suggestions_write(self, &reader, &accepted, answer);
+    return suggestions_write(self, &reader, &accepted, others, answer);
 }
