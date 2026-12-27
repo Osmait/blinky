@@ -835,34 +835,36 @@ static uint64_t word_top(const bk_edit_screen *screen, const bk_edit_spot *first
     return screen->top + screen->height - height;
 }
 
-// Without the line breaks that both sides start or end with, which change nothing: what is left is
-// in one row. Without this, a word that starts at the end of the line before would be painted
-// there.
-static bk_edit_word word_in_row(const bk_edit_look_question *edit, const bk_edit_word *word) {
-    const uint8_t *text = edit->lines->text;
-    bk_edit_word own = *word;
-    BK_ASSERT(own.start.at <= own.end.at);
-    BK_ASSERT(own.text.start <= own.text.end);
-    while (own.start.at < own.end.at && own.text.start < own.text.end) {
-        if (text[own.text.start] != '\n') break;
-        if (bk_reader_chunk_after(edit->reader, own.start).text[0] != '\n') break;
-        own.start.at += 1U;
-        own.text.start += 1U;
-    }
-    while (own.start.at < own.end.at && own.text.start < own.text.end) {
-        const bk_chunk before = bk_reader_chunk_before(edit->reader, own.end);
-        if (text[own.text.end - 1U] != '\n') break;
-        if (before.text[before.size_bytes - 1U] != '\n') break;
-        own.end.at -= 1U;
-        own.text.end -= 1U;
-    }
-    return own;
+static uint32_t boxes_clamp(uint32_t at, uint32_t start, uint32_t end) {
+    BK_ASSERT(start <= end);
+    const uint32_t least = at < end ? at : end;
+    BK_ASSERT(least <= end);
+    return least > start ? least : start;
+}
+
+// If one line changes, only what the word has in it. The piece may have the break before that line
+// or the one after it, and the word may grow over them. Both sides have the same there, so it
+// changes nothing, and no box has two rows of letters.
+static bk_edit_word word_in_line(const bk_edit_look_question *edit, const bk_edit_word *word) {
+    const bk_edit_lines *lines = edit->lines;
+    BK_ASSERT(word->start.at <= word->end.at);
+    BK_ASSERT(word->text.start <= word->text.end);
+    if (lines->old_count != 1 || lines->new_count != 1) return *word;
+    const bk_line_bytes line = bk_reader_line(edit->reader, (bk_line){lines->first});
+    const uint32_t start = lines->starts[0];
+    const uint32_t end = start + bk_edit_lines_get(lines, 0).size;
+    return (bk_edit_word){.start = {boxes_clamp(word->start.at, line.start, line.end)},
+        .end = {boxes_clamp(word->end.at, line.start, line.end)},
+        .text = {
+            boxes_clamp(word->text.start, start, end), boxes_clamp(word->text.end, start, end)}};
 }
 
 static void word_add(bk_edit_boxes *self, bk_edit_measure *measure,
     const bk_edit_boxes_question *question, const bk_edit_word *grown) {
-    const bk_edit_word own = word_in_row(question->edit, grown);
+    const bk_edit_word own = word_in_line(question->edit, grown);
     const bk_edit_word *word = &own;
+    const bool is_nothing = own.start.at == own.end.at && own.text.start == own.text.end;
+    if (is_nothing) return;
     const bk_edit_screen *screen = question->screen;
     const bk_edit_lines *lines = question->edit->lines;
     const uint32_t line = bk_reader_place(question->edit->reader, word->start).of[BK_SUM_BREAKS];

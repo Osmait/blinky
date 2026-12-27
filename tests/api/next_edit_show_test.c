@@ -184,6 +184,23 @@ static void up_to_the_break(void) {
     show_close(&self);
 }
 
+// The word grows over the break after it when it ends at the start of the next line, and is painted
+// up to the end of its own one.
+static void over_the_break(void) {
+    static show_world self;
+    show_open(&self, "one foo\nxyz\nb", 100);
+    offer(&self, 1, 4, 9, "bar1\n");
+    view_world_cursor(&self.world, 9);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_DELETE_LEFT, NULL) == BLK_OK);
+    const blk_next_edit_shown shown = show(&self, 0);
+    TEST_CHECK(shown.way == BLK_WAY_WORDS && shown.boxes_count == 4);
+    letters_are(&shown, "bar1");
+    box_is(&shown, BLK_BOX_OLD, 8, 0, 6, 10);
+    box_is(&shown, BLK_BOX_ARROW, 8, 14, 6, 10);
+    box_is(&shown, BLK_BOX_TEXT, 14, 14, 8, 10);
+    show_close(&self);
+}
+
 // `inlineEditsDeletionView.test.ts`: a zone above it moves what goes out, and it stays as tall.
 static void a_zone_above(void) {
     static show_world self;
@@ -872,6 +889,7 @@ int main(void) {
         TEST_CASE(the_room),
         TEST_CASE(from_the_break_before),
         TEST_CASE(up_to_the_break),
+        TEST_CASE(over_the_break),
         TEST_CASE(a_zone_above),
         TEST_CASE(the_way_stays),
         TEST_CASE(a_rename),

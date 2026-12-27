@@ -135,6 +135,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `BLK_LSP_TEXT_DOCUMENT_FORMATTING` could take out what was not saved.
 - **Next edits**: an edit of a line of blanks whose range starts at the line break before it is painted where it will be written.
   Its letters were far to the right, with a line break inside of their box, and `line` was the one before.
+- **Next edits**: a word that ends at the start of the next line, as after deleting letters of an edit, is painted up to the end of
+  its line. Its box had the letters of both lines, with the break between them.
 - **Next edits**: an edit off the screen that changes only a part of an emoji, as the colour of its skin, stopped the program in
   a view with `BLK_VIEW_MEASURES_LETTERS`. The window shows the whole letter, and the app is not asked how wide a part of it is.
 - **Next edits**: the small window of what is off the screen could hang or stop the program, in a line longer than `row_bytes_max`

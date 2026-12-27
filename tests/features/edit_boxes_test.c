@@ -89,6 +89,33 @@ static void a_word(void) {
     scene_close();
 }
 
+// Only one line changes, and the word grows to the line before or the next one: it is painted in
+// its own.
+static void a_word_over_a_break(void) {
+    const bk_edit_piece next = scene_piece(4, 8, "bar1\n");
+    scene_open("one foo\nyz\nb", 0, &next, 1);
+    TEST_CHECK(bk_edit_look_of(&stage.edit) == BK_EDIT_LOOK_WORDS);
+    scene_make(BK_EDIT_LOOK_WORDS);
+    TEST_CHECK(stage.boxes.count == 4);
+    scene_box_is(0, BK_EDIT_BOX_OLD, 32, 5, 24, 10);
+    scene_box_is(3, BK_EDIT_BOX_TEXT, 56, 19, 32, 10);
+    letters_are(3, "bar1");
+    scene_close();
+    // The way stays while the edit is typed, also with more pieces.
+    const bk_edit_piece pieces[] = {scene_piece(3, 5, "\nx"), scene_piece(6, 8, "z\n")};
+    scene_open("abc\nd e\nf", 0, pieces, 2);
+    TEST_CHECK(bk_edit_look_holds(BK_EDIT_LOOK_WORDS, &stage.edit));
+    stage.question.look = BK_EDIT_LOOK_WORDS;
+    bk_edit_boxes_clear(&stage.boxes);
+    bk_edit_boxes_make(&stage.boxes, &stage.measure, &stage.question);
+    TEST_CHECK(stage.boxes.count == 8);
+    scene_box_is(0, BK_EDIT_BOX_OLD, 0, 15, 8, 10);
+    letters_are(3, "x");
+    scene_box_is(4, BK_EDIT_BOX_OLD, 16, 15, 8, 10);
+    letters_are(7, "z");
+    scene_close();
+}
+
 static void the_lines(void) {
     // Two changes in one line, and a letter of East Asia that is as wide as two.
     const bk_edit_piece pieces[] = {scene_piece(4, 5, "\xE6\xBC\xA2"), scene_piece(8, 9, "yy")};
@@ -209,6 +236,7 @@ int main(void) {
         TEST_CASE(more_rows),
         TEST_CASE(a_deletion),
         TEST_CASE(a_word),
+        TEST_CASE(a_word_over_a_break),
         TEST_CASE(the_lines),
         TEST_CASE(in_a_row_that_wraps),
         TEST_CASE(beside),

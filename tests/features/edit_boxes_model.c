@@ -385,6 +385,18 @@ static void check_letters(const world *self) {
     }
 }
 
+// The way that it had stays while it holds, so any of those may be painted.
+static void check_every_way(world *self, bk_edit_boxes_question question) {
+    for (uint32_t look = 0; look <= BK_EDIT_LOOK_BESIDE; look += 1) {
+        question.look = (bk_edit_look)look;
+        if (!bk_edit_look_holds(question.look, question.edit)) continue;
+        bk_edit_boxes_clear(&self->boxes);
+        bk_edit_boxes_make(&self->boxes, &self->measure, &question);
+        TEST_CHECK(self->boxes.left_out == 0);
+        check_letters(self);
+    }
+}
+
 static void check_far(world *self, const bk_edit_boxes_question *question, uint32_t line) {
     if (self->is_folded[line]) return;
     bk_edit_boxes_clear(&self->boxes);
@@ -560,6 +572,7 @@ static void world_check(world *self, bytes_left *bytes) {
         check_old(self);
     }
     if (question.look == BK_EDIT_LOOK_DELETION) check_old(self);
+    check_every_way(self, question);
     check_far(self, &question, take(bytes, lines));
 }
 
