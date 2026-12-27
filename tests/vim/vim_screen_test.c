@@ -461,6 +461,64 @@ static void shift_and_an_arrow_go_a_page(void) {
     }
 }
 
+/// The line of the cursor after some keys, from the first line or from another one.
+static uint32_t half_page(uint32_t lines, uint32_t row, const char *keys) {
+    static char text[8192];
+    char all[64];
+    uint32_t used = 0;
+    vim_world world;
+    for (uint32_t line = 0; line < lines; line += 1) {
+        const char *end = line + 1U < lines ? "\n" : "";
+        used += (uint32_t)snprintf(text + used, sizeof(text) - used, "%04u%s", line, end);
+    }
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.columns = 80, .rows = 22});
+    (void)snprintf(all, sizeof(all), "%uG%s", row + 1U, keys);
+    TEST_CHECK(vim_world_keys(&world, all) == BLK_OK);
+    const uint32_t line = (uint32_t)vim_world_state(&world).cursor /
+                          5U; // Four digits and a line break.
+    vim_world_close(&world);
+    return line;
+}
+
+/// CTRL-D and CTRL-U go half of the window, also where it cannot scroll so much, and stop only at
+/// the ends of the text.
+static void half_a_page_is_the_same_near_the_ends(void) {
+    for (uint32_t lines = 1; lines < 50; lines += 3) {
+        for (uint32_t row = 0; row < lines; row += 1) {
+            const uint32_t down = row + 11U < lines ? row + 11U : lines - 1U;
+            TEST_CHECK(half_page(lines, row, "<C-d>") == down);
+            TEST_CHECK(half_page(lines, row, "<C-u>") == (row > 11U ? row - 11U : 0U));
+            TEST_CHECK(
+                half_page(lines, row, "5<C-d>") == (row + 5U < lines ? row + 5U : lines - 1U));
+        }
+    }
+    // What Neovim does in 26 lines.
+    static const struct {
+        const char *keys;
+        uint32_t row;
+    } cases[] = {
+        {"<C-d>", 11},
+        {"<C-d><C-d>", 22},
+        {"jj<C-d><C-u>", 2},
+        {"<C-d><C-d><C-d>", 25},
+        {"3<C-d>", 3},
+        {"3<C-d><C-d><C-d>", 9},
+        {"20<C-d>", 20},
+        {"jjjj<C-d>", 15},
+        {"2<C-d>3<C-u>", 0},
+        {"9j<C-d><C-u><C-u>", 0},
+        {"G<C-u>", 14},
+        {"G<C-u><C-d>", 25},
+        {"G<C-d>", 25},
+        {"<C-u>", 0},
+        {"L<C-d><C-u>", 14},
+        {"4<C-d><C-d><C-d><C-d>", 16},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        TEST_CHECK(half_page(26, 0, cases[index].keys) == cases[index].row);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(rows_that_nobody_measured_are_right_too),
         TEST_CASE(another_width_leaves_the_rows_right),
@@ -472,6 +530,7 @@ int main(void) {
         TEST_CASE(too_many_rows_go_to_the_last_one),
         TEST_CASE(letters_of_a_width_that_nobody_knows),
         TEST_CASE(without_wrapping_no_key_reads_the_other_lines),
-        TEST_CASE(the_end_of_some_rows_stays_the_end), TEST_CASE(shift_and_an_arrow_go_a_page)};
+        TEST_CASE(the_end_of_some_rows_stays_the_end), TEST_CASE(shift_and_an_arrow_go_a_page),
+        TEST_CASE(half_a_page_is_the_same_near_the_ends)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

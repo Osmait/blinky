@@ -291,10 +291,11 @@ static bool screen_half(
     if (rows > screen->rows) rows = screen->rows;
     const uint32_t top = screen->top;
     BK_ASSERT(rows > 0);
+    // The text does not go over the end of the window, but the cursor goes all the rows.
     uint32_t turns = rows;
-    // The text does not go over the end of the window.
     if (is_down) rows = screen_rows_under(screen, rows);
-    if (rows > 0) turns = screen_scroll_rows(screen, is_down, rows);
+    turns -= rows;
+    if (rows > 0) turns += screen_scroll_rows(screen, is_down, rows);
     bk_vim_screen_set(screen, screen->top);
     if (turns > 0) (void)bk_vim_screen_go(window, turns, is_down);
     BK_ASSERT(window->cursor <= bk_vim_size(window));

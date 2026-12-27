@@ -307,6 +307,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   a mark or a text object. The block went on to the end of each line, and `d` deleted too much.
 - Vim: after `A` and CTRL-O, a command that goes to another line keeps the column of after the last letter, as in Vim: `j`,
   `dd`, `yk`, `:t.` or a second CTRL-O. The typed text went in one letter too early.
+- Vim: CTRL-D near the end of the text moves the cursor half of the window, as in Vim, and not only the rows that the window
+  can still scroll. CTRL-D and CTRL-U go back to the same line there.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each
