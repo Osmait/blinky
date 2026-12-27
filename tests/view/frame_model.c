@@ -1448,6 +1448,21 @@ static void model_open(model *self, bool is_wrapping, bool has_guesses) {
     TEST_CHECK(bk_frames_attach(&self->again, self->document, &self->options) == BK_OK);
 }
 
+// What a click, a moved mouse or a second key ask before the frame: where a row of the last one is.
+// The order that it leaves is the one of the colours of now, and the frame may have better ones.
+static void order_ask(model *self, uint64_t choice) {
+    const bk_frame *frame = &self->frames.frames[self->frames.current];
+    if (!self->has_order || frame->rows_count == 0 || choice % 4U == 0) return;
+    const uint32_t row = frame->rows[(choice / 4U) % frame->rows_count].row;
+    if (row >= bk_projection_rows(&self->projection)) return;
+    const bk_view_row view = bk_projection_row(&self->projection, row);
+    const bk_row_order_rules rules = order_rules_of(self);
+    bk_row_order_start(&self->order, &self->projection, &rules);
+    bool is_rough = false;
+    (void)bk_row_order_open(&self->order, &view, &is_rough);
+    model_counts_add(self->counts, "action: a row asked for before its frame", 1);
+}
+
 static void model_close(model *self) {
     bk_bracket_pairs_close(&self->pairs);
     bk_frames_detach(&self->again);
@@ -1477,6 +1492,7 @@ static void frame_model_play(
         for (uint32_t turn = 0; turn < count; turn += 1) action_run(&self, &from);
         // Whatever happened, the frame that the app has is the same.
         TEST_CHECK(frame_mix(&self.frames.frames[self.frames.current]) == mix);
+        order_ask(&self, mix);
         mix = model_check(&self, source_take(&from, 2) == 0);
     }
     model_close(&self);

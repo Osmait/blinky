@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #define ALEF "\xD7\x90"
 #define BET "\xD7\x91"
@@ -218,8 +219,7 @@ typedef struct list_world {
 
 #define LIST_BET 8U // After `["`, the first letter and `", "`.
 
-static void list_open(list_world *self) {
-    order_open(&self->view, "\n[\"" ALEF "\", \"" BET "\"]", BLK_DIRECTION_FROM_LEFT);
+static void list_colours_open(list_world *self) {
     const blk_allocator allocator = app_allocator(&self->view.memory);
     const blk_grammar *const grammars[] = {blk_grammar_typescript()};
     TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &self->languages) == BLK_OK);
@@ -232,6 +232,11 @@ static void list_open(list_world *self) {
     TEST_CHECK(blk_editor_colours_set(self->view.editor, self->colours) == BLK_OK);
     // All is measured, so nothing else changes.
     for (uint32_t turn = 0; turn < 8U; turn += 1) (void)blk_view_step(self->view.view);
+}
+
+static void list_open(list_world *self) {
+    order_open(&self->view, "\n[\"" ALEF "\", \"" BET "\"]", BLK_DIRECTION_FROM_LEFT);
+    list_colours_open(self);
     // The first question comes before the colours.
     const parts before = boxes_of(&self->view, 1, LIST_BET, LIST_BET + 2U);
     TEST_CHECK(before.count == 1 && box_is(&before.boxes[0], 2, 3));
@@ -277,6 +282,51 @@ static void a_frame_orders_with_its_colours(void) {
     }
     TEST_CHECK(stamps[0] == stamps[1]);
     list_close(&self);
+}
+
+static void key_do(const view_world *self, uint32_t kind, const char *text) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = kind,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text)};
+    TEST_CHECK(blk_editor_do(self->editor, &command, NULL) == BLK_OK);
+}
+
+// A key above opens a comment, and the numbers of the last row are turned around. Other keys go
+// over that line before the frame, or the mouse does, and it is not painted as it was.
+static void a_row_asked_for_before_its_frame(void) {
+    static const char text[] = "a\nb\nxyz = \"" ALEF "\"; /* 12 + 34 - 56 ab";
+    for (uint32_t way = 0; way < 3U; way += 1) {
+        list_world self;
+        order_open(&self.view, text, BLK_DIRECTION_FROM_LEFT);
+        self.view.settings.wrap = BLK_WRAP_COLUMN;
+        self.view.settings.wrap_column = 16;
+        TEST_CHECK(blk_view_settings_set(self.view.view, &self.view.settings) == BLK_OK);
+        list_colours_open(&self);
+        (void)blk_document_colours_run(self.colours, 8);
+        blk_frame frame = view_world_frame(&self.view);
+        TEST_CHECK(frame.rows_count == 4 && frame.is_late == 0);
+        TEST_CHECK((frame.rows[3].flags & BLK_FRAME_ROW_IS_ORDERED) == 0);
+        TEST_CHECK(runs_of(&self.view, 3).count == 1);
+        const uint64_t stamp = frame.rows[3].stamp;
+        view_world_cursor(&self.view, 0);
+        key_do(&self.view, BLK_DO_TYPE, "/*");
+        if (way == 1) {
+            key_do(&self.view, BLK_DO_DOWN, "");
+            key_do(&self.view, BLK_DO_DOWN, "");
+        }
+        if (way == 2) (void)hit_at(&self.view, 4, 3);
+        frame = view_world_frame(&self.view);
+        TEST_CHECK(frame.rows_count == 4 && frame.is_late == 0);
+        TEST_CHECK(runs_of(&self.view, 3).count > 1);
+        TEST_CHECK((frame.rows[3].flags & BLK_FRAME_ROW_IS_ORDERED) != 0);
+        TEST_CHECK(frame.rows[3].stamp != stamp);
+        TEST_CHECK(blk_editor_colours_set(self.view.editor, NULL) == BLK_OK);
+        blk_document_colours_destroy(self.colours);
+        blk_languages_destroy(self.languages);
+        view_world_close(&self.view);
+    }
 }
 
 static void what_is_refused(void) {
@@ -326,6 +376,7 @@ int main(void) {
         TEST_CASE(a_row_that_wraps),
         TEST_CASE(the_colours_come_later),
         TEST_CASE(a_frame_orders_with_its_colours),
+        TEST_CASE(a_row_asked_for_before_its_frame),
         TEST_CASE(what_is_refused),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
