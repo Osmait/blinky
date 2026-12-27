@@ -461,6 +461,14 @@ bool bk_vim_option_read(struct blk_vim *vim, const bk_vim_window *window, bk_vim
     return bk_vim_kept_set(&vim->option_value, options_value(&vim->scratch, &from, option.place));
 }
 
+bool bk_vim_option_is_measured(const bk_vim_option *option) {
+    const uint32_t place = option->place;
+    BK_ASSERT(place < BK_VIM_OPTIONS_COUNT);
+    BK_ASSERT(option->name.size > 0);
+    return place == OPTION_NUMBERS || place == OPTION_RELATIVE_NUMBERS || place == OPTION_WRAP ||
+           place == OPTION_LIST || place == OPTION_SIGN_COLUMN || place == OPTION_TAB_SIZE;
+}
+
 bool bk_vim_option_is_idle(const bk_vim_window *window, const bk_vim_option *option) {
     const bk_vim_options *all = &window->vim->options;
     BK_ASSERT(option->place < BK_VIM_OPTIONS_COUNT);

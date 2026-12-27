@@ -221,6 +221,10 @@ static bool options_set_one(
     }
     BK_ASSERT(value.bytes != NULL || value.size == 0);
     if (!bk_vim_option_write(window, &item.option, value, scope)) return false;
+    // After `$` it stays at the end of the lines.
+    if (bk_vim_option_is_measured(&item.option) && window->want != BK_VIM_COLUMN_MAX) {
+        window->wants_again = true;
+    }
     if (bk_vim_option_is_idle(window, &item.option)) options_set_warn(window, &item.option);
     return true;
 }

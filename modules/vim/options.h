@@ -48,6 +48,9 @@ bk_vim_text bk_vim_option_value(
 /// The value that it starts with.
 bk_vim_text bk_vim_option_first(bk_vim_window *window, const bk_vim_option *option);
 
+/// Whether the letters may go to other columns of the screen with it: then `j` measures again.
+bool bk_vim_option_is_measured(const bk_vim_option *option);
+
 /// Whether the value that it has now is one of Vim that does nothing here.
 bool bk_vim_option_is_idle(const bk_vim_window *window, const bk_vim_option *option);
 

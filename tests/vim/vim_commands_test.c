@@ -203,6 +203,25 @@ static void only_one_line_break_is_the_end_of_the_text(void) {
     CHECK_ROWS(rows);
 }
 
+/// What moves the letters of the screen makes `j` and `k` measure their column again, but for `$`.
+static void an_option_that_moves_letters_measures_the_column(void) {
+    static const commands_row rows[] = {
+        {"abcdefgh\nab", "fgj:set nu<CR>k", "abcdefgh\nab", 1, NULL},
+        {"abcdefgh\nab", "fgj:set nornu<CR>k", "abcdefgh\nab", 1, NULL},
+        {"abcdefgh\nab", "fgj:set nowrap<CR>k", "abcdefgh\nab", 1, NULL},
+        {"abcdefgh\nab", "fgj:set list<CR>k", "abcdefgh\nab", 1, NULL},
+        {"abcdefgh\nab", "fgj:set scl=yes<CR>k", "abcdefgh\nab", 1, NULL},
+        {"abcdefgh\nab", "fgj:set ts=8<CR>k", "abcdefgh\nab", 1, NULL},
+        {"abcdefgh\nab", "fgj:setg ts=4 sw=2<CR>k", "abcdefgh\nab", 1, NULL},
+        {"abcdefgh\nab", "fgj:set ts=0<CR>k", "abcdefgh\nab", 6, "E487"},
+        {"abcdefgh\nab", "fgj:set ts? sw=2 cul cc=3 ic<CR>k", "abcdefgh\nab", 6, NULL},
+        {"abcdefgh\nab", "$j:set nu<CR>k", "abcdefgh\nab", 7, NULL},
+        {"\txyz\nabcdefghijkl", ":set ts=4<CR>j", "\txyz\nabcdefghijkl", 8, NULL},
+        {"\txyz\nabcdefghijkl", "$:set ts=4<CR>j", "\txyz\nabcdefghijkl", 16, NULL},
+    };
+    CHECK_ROWS(rows);
+}
+
 static void an_option_has_limits(void) {
     static const commands_row rows[] = {
         {"a", ":set shiftwidth=65536<CR>>>", "\ta", ANYWHERE, NULL},
@@ -1865,8 +1884,10 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(undo_of_a_range_leaves_the_cursor),
         TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
-        TEST_CASE(only_one_line_break_is_the_end_of_the_text), TEST_CASE(an_option_has_limits),
-        TEST_CASE(a_large_option_ends_nothing), TEST_CASE(ctrl_r_has_a_second_key),
+        TEST_CASE(only_one_line_break_is_the_end_of_the_text),
+        TEST_CASE(an_option_that_moves_letters_measures_the_column),
+        TEST_CASE(an_option_has_limits), TEST_CASE(a_large_option_ends_nothing),
+        TEST_CASE(ctrl_r_has_a_second_key),
         TEST_CASE(a_pattern_that_takes_too_long_changes_nothing),
         TEST_CASE(sort_takes_out_only_whole_lines), TEST_CASE(a_search_goes_on_with_its_offset),
         TEST_CASE(an_offset_may_be_in_lines), TEST_CASE(an_offset_stays_for_the_next_searches),
