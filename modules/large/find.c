@@ -367,7 +367,7 @@ static blk_result find_replace(blk_large_find *find, const find_page *page, cons
         .flags = BLK_COMMAND_FORGETS,
         .edits = find->matches,
         .count = count};
-    result = blk_document_edit(large->document, &command, NULL);
+    result = bk_large_window_command(large, &command);
     if (result != BLK_OK) return result;
     const uint32_t flags = BK_LARGE_FOLLOW_KEEPS_UNDO |
                            (replaced->has_changed ? BK_LARGE_FOLLOW_CONTINUES : 0U);

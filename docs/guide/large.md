@@ -99,6 +99,9 @@ one of `blk_large`**: the ones of the editor and of the document do nothing here
 may have moved. After a long paste, some text that is far from it may leave the window, so an app reads the places again from
 its editor and does not keep the ones of before.
 
+If the document refuses an edit with `BLK_SNAPSHOT_HOLDS_MEMORY`, it is because of a snapshot of the app. The app lets it go,
+calls `blk_large_edited` and edits again.
+
 Two answers say that the edit cannot be, and the document is again as it was: `BLK_LIMIT_REACHED`, if there is no room for
 more edited text until the file is saved, and `BLK_LARGE_NOT_UTF8`. A page with something that is not UTF-8 is seen with
 U+FFFD, and saving would write that in the place of the bytes that were there.

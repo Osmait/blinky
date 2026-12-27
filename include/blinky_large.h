@@ -155,8 +155,13 @@ blk_result blk_large_place(blk_large *large, uint64_t place, blk_large_place_inf
 // Two answers say that it cannot be, and then the document is again as it was before the command:
 // BLK_LARGE_NOT_UTF8, and BLK_LIMIT_REACHED if there is no room for more edited text, or if what
 // was edited, from its first page to its last one, would be more than twice the window. Any other
-// one is from putting it back, as BLK_SNAPSHOT_HOLDS_MEMORY. The next call of any function does
-// only that, and once the document is as it was it answers one of those two.
+// one is from putting it back, as BLK_SNAPSHOT_HOLDS_MEMORY. After a paste in all of a long window
+// there may be no memory for both texts: then the document is empty for a moment, and it **reads**
+// again the pages that it had. The next call of any function does only that, and once the document
+// is as it was it answers one of those two.
+//
+// BLK_SNAPSHOT_HOLDS_MEMORY, here or from the document itself, is about snapshots of the app. It
+// lets them go and calls this function, also if nothing was edited, and then it edits again.
 //
 // In a window that is nearly full, what is far from the edit may leave the document to make room.
 // If that is before the edit, the places after it are others, and the cursors follow them, as
@@ -292,9 +297,10 @@ typedef struct blk_large_replaced {
 //
 // It may stop before: BLK_LIMIT_REACHED if there is no room for more edited text, or for its undo.
 // What is done stays, `replaced` says how much, and after saving the app may go on with the same
-// struct. If undo was what had no room, what comes then is another step of it. When `next` is the
-// same after that, one match with its new text is more than half of `undo_bytes_max`, and no step
-// can have it. If the file is edited in the middle, `next` is of no use.
+// struct. If undo was what had no room, what comes then is another step of it. When `next` and
+// `count` are the same after that, one match with its new text is more than half of
+// `undo_bytes_max`, and no step can have it. If the file is edited in the middle, `next` is of no
+// use.
 blk_result blk_large_replace(blk_large_find *find, const blk_large_find_options *options,
     const uint8_t *text, uint64_t text_bytes, blk_large_replaced *replaced);
 

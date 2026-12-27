@@ -352,9 +352,17 @@ blk_result blk_large_file_set(blk_large *large, uint64_t file_bytes, uint32_t fl
     BK_ASSERT(large != NULL);
     if ((flags & ~BLK_LARGE_IS_REPLACED) != 0) return BLK_UNSUPPORTED;
     if (file_bytes > UINT64_MAX / 2U) return BLK_INVALID;
+    const bool is_replaced = flags != 0 || file_bytes < large->file_bytes;
+    if (is_replaced && large->is_emptied) {
+        // The pages of before cannot be read any more, and nothing else was left to do.
+        const blk_result emptied = bk_large_window_empty(large);
+        if (emptied != BLK_OK) return emptied;
+        large->refused = BLK_OK;
+        large->is_emptied = false;
+    }
     const blk_result ready = bk_large_follow_ready(large);
     if (ready != BLK_OK) return ready;
-    if (flags != 0 || file_bytes < large->file_bytes) return bk_large_replace(large, file_bytes);
+    if (is_replaced) return bk_large_replace(large, file_bytes);
     if (file_bytes == large->file_bytes) return BLK_NOTHING_TO_DO;
     return bk_large_grow(large, file_bytes);
 }

@@ -130,6 +130,115 @@ static void a_full_window_is_edited(void) {
     }
 }
 
+// The proportions of the usual options: one window more than what a document needs. No app has a
+// snapshot here, so nothing says that one holds the memory.
+static void open_usual(world *self) {
+    file_set(self, "abcdefghijklmno\n", 2500);
+    self->undo_text = 1U << 16U;
+    self->more = 4096;
+    world_open(self, 256, 4096);
+}
+
+static void pasting_and_undoing_does_not_end(void) {
+    static world self;
+    static uint8_t text[8192];
+    memset(text, 'P', sizeof(text));
+    for (uint32_t bytes = 1024; bytes <= 6144; bytes += 1024) {
+        open_usual(&self);
+        for (uint32_t round = 0; round < 60; round += 1) {
+            uint64_t place = 0;
+            TEST_CHECK(blk_large_show(self.large, 8000U + (400U * (round % 7U)), &place) == BLK_OK);
+            TEST_CHECK(paste(&self, place, text, bytes) == BLK_OK);
+            blk_large_undone undone = {.size = sizeof(undone), .is_more = 1};
+            while (undone.is_more != 0) {
+                TEST_CHECK(blk_large_undo(self.large, 0, &undone) == BLK_OK);
+            }
+        }
+        copy_is(&self, self.file, self.file_bytes);
+        world_close(&self);
+    }
+}
+
+// All the window is selected, and what is pasted is too long. The text of before and the new one
+// have all the memory of the document, so nothing else fits in it.
+static blk_result paste_over_all(world *self, uint32_t bytes) {
+    static uint8_t text[1U << 15U];
+    TEST_CHECK(bytes <= sizeof(text));
+    memset(text, 'P', sizeof(text));
+    blk_document *document = blk_large_document(self->large);
+    const blk_edit edit = {
+        .end = blk_text_end(blk_document_text(document)).byte, .text = text, .text_bytes = bytes};
+    const blk_command command = {
+        .size = sizeof(command), .flags = BLK_COMMAND_FORGETS, .edits = &edit, .count = 1};
+    return blk_document_edit(document, &command, NULL);
+}
+
+// What happens while the pages of before come back.
+typedef enum meanwhile { NOTHING, WAITS, WRITES, IS_REPLACED, MEANWHILE_COUNT } meanwhile;
+
+// Says whether the file is another one.
+static bool put_back(world *self, meanwhile what) {
+    static const uint8_t letter = 'q';
+    if (what != NOTHING) self->waits = 3;
+    blk_result result = blk_large_edited(self->large, 0);
+    if (what == NOTHING || self->waits == 3) {
+        TEST_CHECK(result == BLK_LIMIT_REACHED);
+        self->waits = 0;
+        return false;
+    }
+    TEST_CHECK(result == BLK_LARGE_WAITS);
+    if (what == IS_REPLACED) {
+        self->waits = 0;
+        self->file_bytes = 9000;
+        memset(self->file, 'z', self->file_bytes);
+        TEST_CHECK(blk_large_file_set(self->large, 9000, BLK_LARGE_IS_REPLACED) == BLK_OK);
+        return true;
+    }
+    if (what == WRITES) {
+        const blk_edit edit = {.text = &letter, .text_bytes = 1};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        TEST_CHECK(blk_document_edit(blk_large_document(self->large), &command, NULL) == BLK_OK);
+    }
+    while (result == BLK_LARGE_WAITS) result = blk_large_edited(self->large, 0);
+    TEST_CHECK(result == BLK_LIMIT_REACHED);
+    return false;
+}
+
+// Says whether the window had to be empty for a moment.
+static bool paste_and_put_back(uint32_t bytes, meanwhile what) {
+    static world self;
+    static uint8_t before[WORLD_TEXT_MAX];
+    static uint8_t after[WORLD_TEXT_MAX];
+    open_usual(&self);
+    uint64_t place = 0;
+    TEST_CHECK(blk_large_show(self.large, 8000, &place) == BLK_OK);
+    slide_to_the_end(&self);
+    const uint32_t count = world_document(&self, before);
+    const uint32_t reads = self.reads;
+    if (paste_over_all(&self, bytes) == BLK_OK) {
+        if (!put_back(&self, what)) {
+            TEST_CHECK(world_document(&self, after) == count);
+            TEST_CHECK(memcmp(before, after, count) == 0);
+        }
+        TEST_CHECK(blk_large_edited(self.large, 0) == BLK_NOTHING_TO_DO);
+    }
+    const bool is_emptied = self.reads > reads;
+    copy_is(&self, self.file, self.file_bytes);
+    TEST_CHECK(blk_large_show(self.large, 300, &place) == BLK_OK);
+    world_close(&self);
+    return is_emptied;
+}
+
+static void a_paste_over_a_full_window_is_put_back(void) {
+    for (uint32_t what = 0; what < MEANWHILE_COUNT; what += 1) {
+        uint32_t emptied = 0;
+        for (uint32_t bytes = 8200; bytes <= 20000; bytes += 400) {
+            emptied += paste_and_put_back(bytes, (meanwhile)what);
+        }
+        TEST_CHECK(emptied > 0);
+    }
+}
+
 static void a_file_that_is_shorter(void) {
     static world self;
     file_set(&self, "0123456789\n", 100);
@@ -164,6 +273,8 @@ int main(void) {
         TEST_CASE(the_last_actions_equal_the_model),
         TEST_CASE(a_screen_as_large_as_the_window),
         TEST_CASE(a_full_window_is_edited),
+        TEST_CASE(pasting_and_undoing_does_not_end),
+        TEST_CASE(a_paste_over_a_full_window_is_put_back),
         TEST_CASE(a_file_that_is_shorter),
         TEST_CASE(a_page_with_other_bytes),
     };

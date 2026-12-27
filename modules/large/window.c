@@ -87,15 +87,49 @@ blk_piece bk_large_window_text(blk_large *large, uint32_t index) {
     return (blk_piece){.text = large->text, .text_bytes = bytes};
 }
 
-void bk_large_window_seen(blk_large *large) {
-    blk_document_info info = {.size = sizeof(info)};
-    const blk_result known = blk_document_info_get(large->document, &info);
-    BK_ASSERT(known == BLK_OK);
-    large->version = info.version;
+// Takes the snapshot again. What only the old one held is free in between, and that is when the
+// document can make room for a command, and for some bytes more after it.
+static blk_result window_renew(blk_large *large, const blk_command *command, uint64_t more_bytes) {
     if (large->before != NULL) blk_snapshot_release(large->before);
+    const uint32_t more_edits = more_bytes > 0 ? 1U : 0U;
+    const blk_result room = blk_document_edit_room(
+        large->document, command, more_edits, more_bytes, NULL);
     // The place of the one that was released is free, and nobody else uses this document now.
     const blk_result taken = blk_snapshot_take(large->document, &large->before);
     BK_ASSERT(taken == BLK_OK);
+    BK_ASSERT(large->before != NULL);
+    return room;
+}
+
+static uint64_t window_version(const blk_large *large) {
+    blk_document_info info = {.size = sizeof(info)};
+    const blk_result known = blk_document_info_get(large->document, &info);
+    BK_ASSERT(known == BLK_OK);
+    return info.version;
+}
+
+void bk_large_window_seen(blk_large *large) {
+    // The next edit is of the user, and it may write as much as what fits in the window.
+    // No one undoes in this document, so what it has for that may go away.
+    const blk_command nothing = {.size = sizeof(nothing), .flags = BLK_COMMAND_FORGETS};
+    const uint64_t most = bk_large_window_most(&large->limits);
+    large->has_room = window_renew(large, &nothing, most) == BLK_OK;
+    large->version = window_version(large);
+}
+
+bool bk_large_window_is_seen(const blk_large *large) {
+    BK_ASSERT(large->before != NULL);
+    return window_version(large) == large->version;
+}
+
+blk_result bk_large_window_command(blk_large *large, const blk_command *command) {
+    BK_ASSERT(command->count > 0);
+    const blk_result result = blk_document_edit(large->document, command, NULL);
+    if (result != BLK_SNAPSHOT_HOLDS_MEMORY) return result;
+    // What changed after the snapshot is only known with it.
+    if (!bk_large_window_is_seen(large)) return result;
+    const blk_result room = window_renew(large, command, 0);
+    return room == BLK_OK ? blk_document_edit(large->document, command, NULL) : room;
 }
 
 blk_result bk_large_window_edit(blk_large *large, uint32_t start, uint32_t end, blk_piece text) {
@@ -104,7 +138,7 @@ blk_result bk_large_window_edit(blk_large *large, uint32_t start, uint32_t end, 
     const blk_command command = {
         .size = sizeof(command), .flags = BLK_COMMAND_FORGETS, .edits = &edit, .count = 1};
     BK_ASSERT(start <= end);
-    return blk_document_edit(large->document, &command, NULL);
+    return bk_large_window_command(large, &command);
 }
 
 // The page that enters is not in the room of edited text any more, and then the one that leaves
@@ -139,7 +173,7 @@ static void window_all_left(blk_large *large) {
 
 blk_result bk_large_window_empty(blk_large *large) {
     const blk_piece nothing = {.text = NULL};
-    const uint32_t end = bk_large_window_start(large, large->shown_count);
+    const uint32_t end = (uint32_t)blk_text_end(blk_document_text(large->document)).byte;
     const blk_result result = end == 0 ? BLK_OK : bk_large_window_edit(large, 0, end, nothing);
     if (result != BLK_OK) return result;
     window_all_left(large);
@@ -190,7 +224,7 @@ static window_side window_side_of(
 }
 
 static blk_result window_enter(blk_large *large, const window_side *side) {
-    BK_ASSERT(large->shown_count < large->shown_max);
+    BK_ASSERT(large->shown_count < large->shown_room);
     BK_ASSERT(side->next < large->pages.count);
     blk_piece text = {.text = NULL};
     blk_result result = bk_large_page_text(large, side->next, &text);
@@ -231,6 +265,20 @@ blk_result bk_large_window_only(blk_large *large, uint32_t first, uint32_t last)
     while (result == BLK_OK && large->shown[0].index < first) result = window_leave(large, false);
     while (result == BLK_OK && large->shown[large->shown_count - 1U].index > last) {
         result = window_leave(large, true);
+    }
+    return result;
+}
+
+blk_result bk_large_window_again(blk_large *large, uint32_t first, uint32_t last) {
+    BK_ASSERT(first <= last);
+    blk_result result = BLK_OK;
+    if (large->shown_count == 0) result = bk_large_window_show(large, first);
+    BK_ASSERT(result != BLK_OK || large->shown[0].index == first);
+    while (result == BLK_OK) {
+        const uint32_t end = bk_large_window_start(large, large->shown_count);
+        const window_side side = window_side_of(large, end, end, true);
+        if (side.next > last) return BLK_OK;
+        result = window_enter(large, &side);
     }
     return result;
 }

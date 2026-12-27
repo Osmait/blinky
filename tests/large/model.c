@@ -8,6 +8,7 @@
 #include "large/source.h"
 #include "large/store.h"
 #include "large/structs.h"
+#include "large/window.h"
 #include "large/world.h"
 #include "test.h"
 
@@ -44,7 +45,8 @@ typedef struct model {
     uint64_t edits_saved; // When the file was the one of `world` for the last time.
     bool is_half_undone;  // A step had no room to go on, so its redo goes further than its undo.
     model_lines lines;
-    bool is_shown; // Something was, so an empty document is an empty file.
+    bool is_shown;      // Something was, so an empty document is an empty file.
+    blk_snapshot *held; // Of the app, or NULL.
 } model;
 
 static uint32_t next_byte(model *self) {
@@ -127,11 +129,38 @@ static void model_check(const model *self) {
     }
 }
 
+// An app with a snapshot lets it go if that is what has no room, and calls again. Without one it is
+// never the answer: there is nothing that the app could do.
+static blk_result let_go(model *self, blk_result result) {
+    if (result != BLK_SNAPSHOT_HOLDS_MEMORY) return result;
+    TEST_CHECK(self->held != NULL);
+    blk_snapshot_release(self->held);
+    self->held = NULL;
+    return BLK_LARGE_WAITS;
+}
+
+static void act_hold(model *self) {
+    if (self->held != NULL) {
+        blk_snapshot_release(self->held);
+        self->held = NULL;
+        return;
+    }
+    TEST_CHECK(blk_snapshot_take(blk_large_document(self->world.large), &self->held) == BLK_OK);
+}
+
+// An app has what it read until the function ends. Here it forgets it for a while, and then no
+// more.
+static void rounds_check(model *self, uint32_t *rounds) {
+    *rounds += 1;
+    if (*rounds > 500) self->world.waits_every = 0;
+    TEST_CHECK(*rounds < 20000);
+}
+
 // Whether a byte of the file and a place of the document are the same place.
 static void model_place_check(model *self, uint64_t place) {
     static uint8_t before[WORLD_TEXT_MAX];
     blk_large_place_info info = {.size = sizeof(info)};
-    const blk_result result = blk_large_place(self->world.large, place, &info);
+    const blk_result result = let_go(self, blk_large_place(self->world.large, place, &info));
     if (result == BLK_LARGE_WAITS) return;
     if (result == BLK_INVALID) return; // Inside of a letter.
     TEST_CHECK(result == BLK_OK);
@@ -155,8 +184,8 @@ static void model_save(model *self) {
     uint32_t rounds = 0;
     while (true) {
         uint64_t copied = 0;
-        const blk_result result = blk_large_copy(
-            self->world.large, bytes, &saved[bytes], part, &copied);
+        const blk_result result = let_go(
+            self, blk_large_copy(self->world.large, bytes, &saved[bytes], part, &copied));
         rounds += 1;
         TEST_CHECK(rounds < 200000);
         if (result == BLK_LARGE_WAITS) continue;
@@ -189,7 +218,7 @@ static void act_show(model *self) {
     static uint8_t before[WORLD_TEXT_MAX];
     const uint32_t byte = next_number(self, self->saved_bytes + 2U);
     uint64_t place = 0;
-    const blk_result result = blk_large_show(self->world.large, byte, &place);
+    const blk_result result = let_go(self, blk_large_show(self->world.large, byte, &place));
     if (result == BLK_LARGE_WAITS) return;
     if (byte > self->saved_bytes) {
         TEST_CHECK(result == BLK_INVALID);
@@ -212,7 +241,7 @@ static void act_show_line(model *self) {
     const uint32_t lines = breaks_of(self->text, self->text_bytes) + 1U;
     const uint32_t line = next_number(self, lines + 2U);
     uint64_t place = 0;
-    const blk_result result = blk_large_show_line(self->world.large, line, &place);
+    const blk_result result = let_go(self, blk_large_show_line(self->world.large, line, &place));
     if (result == BLK_LARGE_WAITS || result == BLK_LARGE_NOT_COUNTED) return;
     if (line >= lines) {
         TEST_CHECK(result == BLK_INVALID);
@@ -241,7 +270,7 @@ static void act_slide(model *self) {
     blk_result result = BLK_OK;
     uint32_t rounds = 0;
     while (result == BLK_OK) {
-        result = blk_large_slide(self->world.large, &after, &after_end);
+        result = let_go(self, blk_large_slide(self->world.large, &after, &after_end));
         TEST_CHECK(after == after_end);
         rounds += 1;
         TEST_CHECK(rounds < 1000);
@@ -393,10 +422,43 @@ static void edit_limit_check(const model *self) {
     TEST_CHECK(is_long || !has_blocks || !has_pages);
 }
 
+static void edit_forget(model *self) {
+    self->steps_count -= 1;
+    self->text_bytes = self->steps_bytes[self->steps_count];
+    memcpy(self->text, self->steps[self->steps_count], self->text_bytes);
+}
+
+// What the app does with the document. False if it does not fit, and then it is longer than what a
+// window may have.
+static bool edit_document(model *self, const blk_command *command) {
+    blk_document *document = blk_large_document(self->world.large);
+    uint64_t bytes = before_edit.shown_bytes;
+    for (uint64_t index = 0; index < command->count; index += 1) {
+        bytes += command->edits[index].text_bytes;
+    }
+    blk_result result = blk_document_edit(document, command, NULL);
+    if (result == BLK_SNAPSHOT_HOLDS_MEMORY && self->held != NULL) {
+        (void)let_go(self, result);
+        TEST_CHECK(blk_large_edited(self->world.large, 0) == BLK_NOTHING_TO_DO);
+        result = blk_document_edit(document, command, NULL);
+    }
+    if (result == BLK_OK) return true;
+    TEST_CHECK(result == BLK_LIMIT_REACHED || result == BLK_SNAPSHOT_HOLDS_MEMORY);
+    TEST_CHECK(bytes > bk_large_window_most(&self->world.large->limits));
+    edit_forget(self);
+    return false;
+}
+
 static void edit_ends(model *self) {
     static uint8_t shown[WORLD_TEXT_MAX];
     const uint32_t flags = next_byte(self) % 4U == 0 ? BLK_LARGE_CONTINUES : 0U;
-    const blk_result result = blk_large_edited(self->world.large, flags);
+    blk_result result = BLK_LARGE_WAITS;
+    uint32_t rounds = 0;
+    // Putting it back may have to read, and without a room for both texts too.
+    while (result == BLK_LARGE_WAITS) {
+        result = let_go(self, blk_large_edited(self->world.large, flags));
+        rounds_check(self, &rounds);
+    }
     if (result == BLK_OK) {
         TEST_CHECK(world_info(&self->world).edits > before_edit.edits);
     } else {
@@ -406,9 +468,7 @@ static void edit_ends(model *self) {
         TEST_CHECK(is_same || result == BLK_LARGE_NOT_UTF8 || result == BLK_LIMIT_REACHED);
         TEST_CHECK(world_document(&self->world, shown) == before_edit.shown_bytes);
         TEST_CHECK(memcmp(before_edit.shown, shown, before_edit.shown_bytes) == 0);
-        self->steps_count -= 1;
-        self->text_bytes = self->steps_bytes[self->steps_count];
-        memcpy(self->text, self->steps[self->steps_count], self->text_bytes);
+        edit_forget(self);
         TEST_CHECK(world_info(&self->world).edits == before_edit.edits);
     }
     model_saved_check(self);
@@ -417,7 +477,8 @@ static void edit_ends(model *self) {
 static void act_edit(model *self) {
     static uint8_t texts[3][1024];
     if (!edit_starts(self)) return;
-    const uint32_t commands = next_byte(self) % 8U == 0 ? 2U : 1U;
+    const bool may_have_two = self->world.more == 0;
+    const uint32_t commands = may_have_two && next_byte(self) % 8U == 0 ? 2U : 1U;
     for (uint32_t index = 0; index < commands; index += 1) {
         blk_edit edits[3];
         const uint32_t count = edits_write(self, edits, texts, before_edit.start);
@@ -431,8 +492,7 @@ static void act_edit(model *self) {
             .flags = next_byte(self) % 2U == 0 ? BLK_COMMAND_FORGETS : 0U,
             .edits = edits,
             .count = count};
-        TEST_CHECK(
-            blk_document_edit(blk_large_document(self->world.large), &command, NULL) == BLK_OK);
+        if (!edit_document(self, &command)) return;
     }
     edit_ends(self);
 }
@@ -443,7 +503,7 @@ static bool undo_all(model *self, uint32_t is_redo) {
     uint32_t rounds = 0;
     self->world.waits = 0;
     while (true) {
-        const blk_result result = blk_large_undo(self->world.large, is_redo, &undone);
+        const blk_result result = let_go(self, blk_large_undo(self->world.large, is_redo, &undone));
         rounds += 1;
         TEST_CHECK(rounds < 1000);
         if (result == BLK_LARGE_WAITS) continue;
@@ -520,7 +580,7 @@ static void grow(model *self) {
     bytes_add(self->world.file, &self->world.file_bytes, more, more_bytes);
     blk_result result = BLK_LARGE_WAITS;
     while (result == BLK_LARGE_WAITS) {
-        result = blk_large_file_set(self->world.large, self->world.file_bytes, 0);
+        result = let_go(self, blk_large_file_set(self->world.large, self->world.file_bytes, 0));
         if (result == BLK_LARGE_WAITS) model_check(self);
     }
     TEST_CHECK(result == BLK_OK);
@@ -682,14 +742,6 @@ static wanted wanted_next(model *self) {
     return now;
 }
 
-// An app has what it read until the function ends. Here it forgets it for a while, and then no
-// more.
-static void rounds_check(model *self, uint32_t *rounds) {
-    *rounds += 1;
-    if (*rounds > 500) self->world.waits_every = 0;
-    TEST_CHECK(*rounds < 20000);
-}
-
 // What deletes or replaces in all of the file stopped, as something is full. Saving makes room for
 // it to go on with the same struct, and that may be another step of undo.
 static bool goes_on_after_saving(model *self, uint64_t edits_before) {
@@ -789,11 +841,11 @@ static blk_result replace_all(
     uint32_t rounds = 0;
     while (true) {
         const uint64_t edits = world_info(&self->world).edits;
-        const uint64_t next = replaced->next;
+        const blk_large_replaced before = *replaced;
         blk_result result = BLK_OK;
         while (result == BLK_OK || result == BLK_LARGE_WAITS) {
-            result = blk_large_replace(
-                self->find, &now->options, (const uint8_t *)other, other_bytes, replaced);
+            result = let_go(self, blk_large_replace(self->find, &now->options,
+                                      (const uint8_t *)other, other_bytes, replaced));
             rounds_check(self, &rounds);
         }
         // Everything was saved just before, so there is room for one more at least, if one fits in
@@ -803,7 +855,9 @@ static blk_result replace_all(
         const bool fits = limits->records_max > 2 && one < limits->undo_text_max / 2U;
         const bool is_saved = edits == self->edits_saved;
         TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_LIMIT_REACHED);
-        TEST_CHECK(!is_saved || !fits || replaced->next > next || result == BLK_NOTHING_TO_DO);
+        // With a shorter text in its place the next byte may be the same one.
+        const bool has_more = replaced->next > before.next || replaced->count > before.count;
+        TEST_CHECK(!is_saved || !fits || has_more || result == BLK_NOTHING_TO_DO);
         if (result == BLK_NOTHING_TO_DO || !goes_on_after_saving(self, edits)) {
             if (world_info(&self->world).edits == edits) self->steps_count -= 1;
             return result;
@@ -845,7 +899,7 @@ static blk_result erase_all(model *self, blk_large_erased *erased) {
         const uint64_t end = erased->end;
         blk_result result = BLK_OK;
         while (result == BLK_OK || result == BLK_LARGE_WAITS) {
-            result = blk_large_erase(self->world.large, erased);
+            result = let_go(self, blk_large_erase(self->world.large, erased));
             rounds_check(self, &rounds);
         }
         const bool is_saved = edits == self->edits_saved;
@@ -899,7 +953,7 @@ static void act_slide_all(model *self) {
     for (uint32_t round = 0; result == BLK_OK; round += 1) {
         uint64_t start = 0;
         uint64_t end = document_end(self);
-        result = blk_large_slide(self->world.large, &start, &end);
+        result = let_go(self, blk_large_slide(self->world.large, &start, &end));
         TEST_CHECK(round < 1000);
     }
     TEST_CHECK(result == BLK_NOTHING_TO_DO || result == BLK_LARGE_WAITS || !self->is_shown);
@@ -931,7 +985,7 @@ static void log_paste(model *self) {
     }
     const blk_edit edit = {.start = place, .end = place, .text = text, .text_bytes = bytes};
     const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
-    TEST_CHECK(blk_document_edit(blk_large_document(self->world.large), &command, NULL) == BLK_OK);
+    if (!edit_document(self, &command)) return;
     bytes_add(self->text, &self->text_bytes, text, bytes);
     before_edit.touched = bytes + 1U;
     edit_ends(self);
@@ -951,7 +1005,7 @@ static void act_log(model *self) {
             break;
         case 2: {
             uint64_t place = 0;
-            const blk_result result = blk_large_show(self->world.large, 0, &place);
+            const blk_result result = let_go(self, blk_large_show(self->world.large, 0, &place));
             TEST_CHECK(result == BLK_OK || result == BLK_LARGE_WAITS);
             self->is_shown = self->is_shown || result == BLK_OK;
             break;
@@ -1032,6 +1086,9 @@ static void model_act(model *self) {
     case 26:
         act_slide_all(self);
         break;
+    case 27:
+        act_hold(self);
+        break;
     default: {
         const uint64_t end = document_end(self);
         if (world_info(&self->world).window_end == 0) return;
@@ -1052,6 +1109,7 @@ void large_model_run(const uint8_t *actions, uint32_t action_count) {
     if (next_byte(&self) % 4U == 0) self.world.blocks = 48;
     if (next_byte(&self) % 4U == 0) self.world.records = 1U + (next_byte(&self) % 16U);
     if (next_byte(&self) % 4U == 0) self.world.undo_text = 64U + (next_byte(&self) * 4U);
+    if (next_byte(&self) % 4U == 0) self.world.more = 2048U << (next_byte(&self) % 3U);
     const uint32_t page_bytes = 16U << (next_byte(&self) % 4U);
     if (next_byte(&self) % 4U != 0) self.lines = lines_of(&self.world, page_bytes);
     world_open(&self.world, page_bytes, page_bytes * (4U + (next_byte(&self) % 8U)));
@@ -1064,6 +1122,7 @@ void large_model_run(const uint8_t *actions, uint32_t action_count) {
         model_check(&self);
     }
     TEST_CHECK(self.world.memory.allocations == allocations);
+    if (self.held != NULL) blk_snapshot_release(self.held);
     TEST_CHECK(blk_large_destroy(self.world.large) == BLK_BUSY);
     TEST_CHECK(blk_large_find_destroy(self.find) == BLK_OK);
     world_close(&self.world);

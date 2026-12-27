@@ -74,6 +74,11 @@ struct blk_large {
     // Why the last command could not be, if the document could not be put back as it was before it.
     // Nothing else is done until it is.
     blk_result refused;
+    // If the window had to be empty for that, it is until these pages are there again.
+    bool is_emptied;
+    uint32_t emptied_first;
+    uint32_t emptied_last;
+    bool has_room; // For any edit of the user. If not, somebody else has a snapshot.
     bk_large_shown *shown;
     bk_large_plan *plan; // One for each of `shown`.
     uint32_t shown_count;

@@ -420,7 +420,7 @@ static bk_piece follow_difference(const blk_large *large) {
 }
 
 // The text of before, instead of the one that cannot be.
-static blk_result follow_put_back(blk_large *large) {
+static blk_result follow_rewrite(blk_large *large) {
     const bk_piece piece = follow_difference(large);
     const blk_text *before = blk_snapshot_text(large->before);
     const uint32_t room = bk_large_text_max(large->limits.page_bytes);
@@ -442,6 +442,27 @@ static blk_result follow_put_back(blk_large *large) {
     }
     bk_large_window_seen(large);
     return BLK_OK;
+}
+
+// If both texts do not fit at the same time, the document has none for a moment, and then the pages
+// that it had. They may have to be read, and then the app waits as with any other page.
+static blk_result follow_put_back(blk_large *large) {
+    if (!large->is_emptied) {
+        const blk_result written = follow_rewrite(large);
+        if (written == BLK_OK || large->shown_count == 0) return written;
+        large->emptied_first = large->shown[0].index;
+        large->emptied_last = large->shown[large->shown_count - 1U].index;
+    }
+    // The first time, or if the app wrote something in the middle.
+    if (!large->is_emptied || !bk_large_window_is_seen(large)) {
+        const blk_result result = bk_large_window_empty(large);
+        if (result != BLK_OK) return result;
+        large->is_emptied = true;
+    }
+    const blk_result shown = bk_large_window_again(
+        large, large->emptied_first, large->emptied_last);
+    large->is_emptied = shown != BLK_OK;
+    return shown;
 }
 
 // The document is not looked at again: with other flags it could be good now, and who asked for it
@@ -493,10 +514,10 @@ static bool follow_changes(blk_large *large) {
 
 blk_result bk_large_follow(blk_large *large, uint32_t flags) {
     if (large->refused != BLK_OK) return follow_refuse(large, large->refused);
-    blk_document_info info = {.size = sizeof(info)};
-    const blk_result known = blk_document_info_get(large->document, &info);
-    BK_ASSERT(known == BLK_OK);
-    if (info.version == large->version) return BLK_NOTHING_TO_DO;
+    if (bk_large_window_is_seen(large)) {
+        if (!large->has_room) bk_large_window_seen(large);
+        return BLK_NOTHING_TO_DO;
+    }
     large->pieces.count = 0;
     if (!follow_changes(large)) {
         large->pieces.list[0] = follow_difference(large);

@@ -50,6 +50,10 @@ All is reserved when it is created. A page that was deleted whole takes nothing 
    changed. When the window leaves, only the pages that are marked are copied.
    If the window has more than twice its size after it, pages that are far from the edit leave, the ones after it first. So
    an edit is refused only if what it touches is more than that, or if there are no blocks or pages left.
+   To compare, `blk_large` has a snapshot of the text of before, and what a snapshot holds cannot be given back. So each
+   time that it takes another one, in between, the document makes room for twice the window: what the user may write next. With
+   that, a key costs 3.4 µs as before, and 12 instead of 3 while the app has a snapshot of its own in a document that is
+   nearly full. A paste that has to be put back, and that does not fit beside the text of before, empties the document first.
 5. **Undo** moves the window to where the edit was, if it is somewhere else, and does the opposite edit. The undo of the
    document cannot do it, because its places are the ones of the window of that moment.
 6. **Saving** goes over the pages in order, always to another file: the old one is still where the pages are read from.
