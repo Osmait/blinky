@@ -977,7 +977,9 @@ blk_result blk_editor_select(
 #define BLK_DO_INDENT 46U  // `editor.action.indentLines`.
 // What an input method writes letter by letter. The start and the end have BLK_HOW_KEYBOARD, or
 // what is done when a word is typed, as closing a pair, is not done at the end. A cursor with a
-// selection is left as it is by BLK_DO_COMPOSE: the first letters go over it with BLK_DO_TYPE.
+// selection is left as it is by a BLK_DO_COMPOSE that edits: the first letters go over it with
+// BLK_DO_TYPE. Without `text`, `units_before` and `units_after` it only moves the cursors by
+// `units_moved`, and then every one of them loses its selection.
 #define BLK_DO_COMPOSE_START 47U     // `startComposition`.
 #define BLK_DO_COMPOSE 48U           // `compositionType`: `text` in place of units around.
 #define BLK_DO_COMPOSE_END 49U       // `endComposition`.

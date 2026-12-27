@@ -470,6 +470,7 @@ own:cursor-own	Blinky: composition a closing character goes over any, with autoC
 own:cursor-own	Blinky: composition an open bracket that a composition writes closes its pair	played
 own:cursor-own	Blinky: composition a quote that a composition writes over a selection surrounds it, at two cursors	played
 own:cursor-own	Blinky: composition the cursor ends where positionDelta says, inside the text and past it	played
+own:cursor-own	Blinky: composition a composition that only moves goes from the cursor of each selection, and selects nothing	played
 own:cursor-own	Blinky: composition the units before and after that a composition takes stop at the ends of the line	played
 own:cursor-own	Blinky: composition in overtype, what a composition writes takes the place of what follows, and only there	played
 own:cursor-own	Blinky: composition a composition from a selection over two lines, or not from the keyboard, has no interceptors	played

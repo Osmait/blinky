@@ -108,6 +108,19 @@ suite('Blinky: composition', () => {
 		});
 	});
 
+	test('a composition that only moves goes from the cursor of each selection, and selects nothing', () => {
+		using('abcdefghij\n😀klm', {}, view => {
+			const several = () => view.setSelections('test', [new Selection(1, 1, 1, 4), new Selection(1, 6, 1, 6),
+				new Selection(1, 10, 1, 8), new Selection(2, 1, 2, 4)]);
+			for (const moved of [1, -1, 2, -9]) {
+				several();
+				compose(view, ['', 0, 0, moved]);
+			}
+			several();
+			compose(view, ['x', 0, 0, 0]);
+		});
+	});
+
 	test('the units before and after that a composition takes stop at the ends of the line', () => {
 		using('ab\ncd😀e', {}, view => {
 			view.setSelections('test', [new Selection(2, 3, 2, 3)]);
