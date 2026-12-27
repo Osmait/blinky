@@ -85,6 +85,8 @@ const kinds = [
 	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'j!', 'd a', 'y b', 'normal! x'])}<CR>`],
 	[3, () => `:${one(['g', 'v', 'g'])}/${pattern()}/${one(['d', 't.', 'm0', 's/o/0/', 'j', 'normal! A;', 'normal! A ', 'normal! I# ', 's/$/ ', 'd ', 'y A', '>'])}<CR>`],
 	[2, () => `q${one(['a', 'b'])}${small()}${maybe(2, () => 'j')}q${maybe(4, () => '99') || number()}@${one(['a', 'b', '@'])}`],
+	// One that ends in a blank: a key of an insert, or the letter that `f` waits for.
+	[1, () => `:nnoremap Q ${one(['iZ ', 'f ', 'A é  ', 'r ', 'dt '])}<CR>${one(['', '<Esc>'])}Q${one(['<Esc>', ' <Esc>', 'x<Esc>'])}`],
 	// A mapping that leaves the line open, and what is typed after it.
 	[1, () => `:nnoremap Q :${range()}s/${pattern()}/<CR>Q${other()}/${one(['', 'g'])}<CR>`],
 	[2, () => `m${one(['a', 'b'])}`],

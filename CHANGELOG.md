@@ -308,6 +308,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:g/x/norm I# ` types the blank at the end too, and `:g/x/s/$/ ` writes it. `:g` and `:v` cut the blanks of their command.
 - **Vim**: `99999@a` runs a macro until one of its commands fails, as to change all of the lines. A count whose keys did not
   fit at once in `keys_max` was refused. The same for `@:`. A macro that never fails ends after a million keys, with E169.
+- **Vim**: the blanks at the end of a mapping are keys, as in `:inoremap ,f function `, also before a `|`. They were left out,
+  and nothing said it. An app that gives lines of `:map` with blanks after them has to take them out. `:set cms=//%s\ ` ends
+  in a blank too, and not in a backslash.
 - Vim: `3&` takes three lines, as `:.,.+2s`. The count was of nothing.
 - Vim: the register `.` keeps what was typed before an arrow if nothing is written after it.
 - Vim: `r<CR>` sets the marks `[` and `]`.

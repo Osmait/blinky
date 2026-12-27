@@ -1737,6 +1737,31 @@ static void a_letter_has_the_simple_case(void) {
     CHECK_ROWS(rows);
 }
 
+/// The blanks at the end of a mapping are keys, up to a `|` too.
+static void a_mapping_may_end_in_a_blank(void) {
+    static const commands_row rows[] = {
+        {"abc", ":inoremap Q ab <CR>iQ!<Esc>", "ab !abc", 3, ""},
+        {"abc", ":imap Q ab  <CR>iQ!<Esc>", "ab  !abc", 4, ""},
+        {"abc", ":imap Q ab<C-v><Tab><CR>iQ!<Esc>", "ab\t!abc", 3, ""},
+        {"a b c", ":nnoremap Q f <CR>Qx", "ab c", 1, ""},
+        {"a b c", ":nmap a x |nmap b p<CR>ax", "  c", 1, ""},
+        {"a b c", ":nmap a x|nmap b p <CR>axb", "b  c", 2, ""},
+        {"a b c", ":nmap Q x\\| <CR>Q", " b c", 1, ""},
+        {"foo a", ":nnoremap Q :s/foo/x <CR>Q<CR>", "x  a", 0, ""},
+        // The ones before, and the ones of other commands, are nothing.
+        {"abc", ":nmap   Q   x<CR>Q", "bc", 0, ""},
+        {"abc", ":nmap Q x<CR>:nmap Q <CR>Q", "bc", 0, NULL},
+        {"abc", ":nmap x l<CR>:nunmap x <CR>x", "bc", 0, ""},
+        {"abc", ":set nomagic <CR>:s/a*/X/<CR>", "abc", 0, NULL},
+        // The value of an option may end in one, with a backslash.
+        {"abc", ":set cms=//%s\\ <CR>:set cms?<CR>", "abc", 0, "  commentstring=//%s "},
+        {"abc", ":set cms=//%s\\ |s/a/b/<CR>", "bbc", 0, ""},
+        {"abc", ":set cms=//%s <CR>:set cms?<CR>", "abc", 0, "  commentstring=//%s"},
+        {"abc", ":nmap gcc <lt>Plug>(comment-line)<CR>:set cms=//%s\\ <CR>gcc", "//abc ", 0, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 /// Only a name alone gets an Enter that is not there: `map-colon-rhs` of docs/DIVERGENCES.md.
 static void a_mapping_may_leave_the_line_open(void) {
 #define WORDS "foo a\nb foo\nfoo foo"
@@ -1812,6 +1837,7 @@ int main(void) {
         TEST_CASE(whichwrap_has_the_arrows_and_the_tilde), TEST_CASE(silent_goes_before_a_command),
         TEST_CASE(a_word_ends_before_every_emoji), TEST_CASE(a_count_of_lines_is_said_as_vim),
         TEST_CASE(a_letter_has_the_simple_case), TEST_CASE(a_mapping_may_leave_the_line_open),
-        TEST_CASE(a_global_keeps_the_blanks_of_its_command)};
+        TEST_CASE(a_global_keeps_the_blanks_of_its_command),
+        TEST_CASE(a_mapping_may_end_in_a_blank)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

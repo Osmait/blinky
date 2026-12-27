@@ -207,6 +207,23 @@ static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_
     return at;
 }
 
+/// Without the blanks around it, but for the ones at its end that are of it: they are keys of a
+/// mapping, and one with a backslash is of the value of an option.
+static bk_vim_text ex_argument_trim(const bk_vim_ex_command *command, bk_vim_text written) {
+    const bool is_mapping = command->id == BK_VIM_EX_MAP || command->id == BK_VIM_EX_MAP_ONCE;
+    const bool is_option = command->id == BK_VIM_EX_SET || command->id == BK_VIM_EX_SET_LOCAL ||
+                           command->id == BK_VIM_EX_SET_GLOBAL;
+    BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    if (is_mapping) return bk_vim_text_trim_start(written);
+    const bk_vim_text text = bk_vim_text_trim(written);
+    uint32_t slashes = 0;
+    while (is_option && slashes < text.size && text.bytes[text.size - 1U - slashes] == '\\') {
+        slashes += 1;
+    }
+    BK_ASSERT(text.size <= written.size);
+    return bk_vim_text_part(bk_vim_text_trim_start(written), 0, text.size + (slashes % 2U));
+}
+
 /// The argument without the backslashes, or the CTRL-V of a mapping, that a `|` needs.
 static bk_vim_text ex_argument(
     bk_vim_window *window, const bk_vim_ex_command *command, bk_vim_text written) {
@@ -215,9 +232,9 @@ static bk_vim_text ex_argument(
     if (command->id != BK_VIM_EX_APP && (command->flags & TAKES_RAW) != 0) return written;
     const bool has_bar = command->id == BK_VIM_EX_APP || (command->flags & TAKES_BAR) == 0;
     if (!has_bar || bk_vim_text_find(written, 0, '|') == written.size) {
-        return bk_vim_text_trim(written);
+        return ex_argument_trim(command, written);
     }
-    const bk_vim_text text = bk_vim_text_trim(written);
+    const bk_vim_text text = ex_argument_trim(command, written);
     const bool is_mapping = ex_is_mapping(command);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     for (uint32_t at = 0; at < text.size; at += 1) {
