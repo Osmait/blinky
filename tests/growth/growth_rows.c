@@ -908,6 +908,8 @@ const growth_row growth_rows[] = {
     DO("many cursors inside of brackets", NEST, LINES, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
     DO("many cursors break inside of brackets", NEST, LINES, AS_MUCH, AS_MUCH, TYPE, TYPED = "\n"),
     RUN("paste with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, paste),
+    DO("paste a whole line with many cursors", CODE, LINES, AS_MUCH, AS_MUCH, PASTE,
+        .flags = BLK_HOW_WHOLE_LINE_TEXT, .letters = "copied\n"),
     // Many cursors in one line.
     DO("many cursors in one line", LONG, WORDS, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
     DO("a quote with many in one line", LONG, WORDS, AS_MUCH, AS_MUCH, TYPE, TYPED = "\""),

@@ -121,16 +121,23 @@ static bool paste_is_one_line(const uint8_t *text, uint32_t text_bytes) {
 }
 
 // `_simplePaste`: each selection becomes the text. A line copied without a selection goes before
-// the line of each empty cursor, while all of them before are empty.
+// the line of each empty cursor, while all the ones that were given before it are empty.
 static void paste_simple(bk_editor *editor, const bk_moves *moves, const bk_do *command) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(command->text != NULL || command->text_bytes == 0);
     const bk_name text = {.text = command->text, .size = command->text_bytes};
-    bool is_line = command->is_whole_line_text && paste_is_one_line(text.text, text.size);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
-        if (!bk_selection_is_empty(&selection)) is_line = false;
-        if (is_line) {
+    const bk_cursors *cursors = &editor->cursors;
+    uint32_t lines = 0; // How many of the first cursors have the line before theirs.
+    if (command->is_whole_line_text && paste_is_one_line(text.text, text.size)) {
+        for (; lines < cursors->count; lines += 1) {
+            const bk_selection selection = bk_cursor_selection(&cursors->cursors[lines]);
+            if (!bk_selection_is_empty(&selection)) break;
+        }
+    }
+    const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    for (uint32_t at = 0; at < cursors->count; at += 1) {
+        const bk_selection selection = bk_cursor_selection(&cursors->cursors[turns[at]]);
+        if (turns[at] < lines) {
             const bk_spot start = {selection.place.line, 0};
             bk_executor_command(&editor->executor, selection, BK_AFTER_KEPT);
             const bk_selection range = {.anchor = start, .place = start};

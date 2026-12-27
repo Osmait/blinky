@@ -258,6 +258,31 @@ static void selections_check(const world *self, uint32_t line_bytes, uint32_t fr
     }
 }
 
+// `_simplePaste` stops at the first selection of the list of the app, wherever it is in the text.
+static void a_whole_line_goes_before_the_cursors_of_the_list_until_a_selection(void) {
+    static const char wanted[] = "    a\nXX\n    a\nXX\n   a\nXX\n    a\n    XX\na\n";
+    world self;
+    world_open(&self, 5, 0);
+    // In the fourth line and in the second one, a letter of the third one, and then in the last
+    // one.
+    const blk_selection given[] = {{.anchor = 20, .cursor = 20}, {.anchor = 8, .cursor = 8},
+        {.anchor = 12, .cursor = 13}, {.anchor = 28, .cursor = 28}};
+    TEST_CHECK(blk_editor_select(self.editor, given, 4, NULL) == BLK_OK);
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_PASTE,
+        .flags = BLK_HOW_WHOLE_LINE_TEXT,
+        .text = (const uint8_t *)"XX\n",
+        .text_bytes = 3};
+    TEST_CHECK(blk_editor_do(self.editor, &command, NULL) == BLK_OK);
+    uint8_t now[sizeof(wanted)];
+    uint64_t bytes = 0;
+    TEST_CHECK(
+        blk_text_read(blk_document_text(self.document), 0, now, sizeof(now), &bytes) == BLK_OK);
+    TEST_CHECK(bytes == sizeof(wanted) - 1U);
+    TEST_CHECK(memcmp(now, wanted, (size_t)bytes) == 0);
+    world_close(&self);
+}
+
 static void the_commands_of_lines_keep_the_selections(void) {
     static const uint32_t rooms[] = {0, 4000};
     for (uint32_t index = 0; index < 2; index += 1) {
@@ -536,6 +561,7 @@ int main(void) {
         TEST_CASE(a_snippet_goes_in_with_any_room_for_anchors),
         TEST_CASE(without_room_a_pair_does_not_close),
         TEST_CASE(a_snippet_goes_to_every_cursor),
+        TEST_CASE(a_whole_line_goes_before_the_cursors_of_the_list_until_a_selection),
         TEST_CASE(the_commands_of_lines_keep_the_selections),
         TEST_CASE(without_room_for_the_selections_nothing_changes),
         TEST_CASE(a_word_at_every_cursor_is_undone_whole),
