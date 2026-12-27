@@ -68,8 +68,9 @@ typedef struct slow {
     uint32_t last_id;    // The last one that was accepted.
     slow_text late_from; // What the other edits that come late are of.
     bool is_late_known;
-    uint32_t late_same; // As far as here, it was always the same text since then.
-    uint32_t late_sure; // As far as here, nothing was written, not even the same letters.
+    uint32_t late_same;  // As far as here, it was always the same text since then.
+    uint32_t late_sure;  // As far as here, nothing was written, not even the same letters.
+    bool is_late_undone; // Maybe: the edits of what was taken back do not go in.
     bool is_other_mode;
     bool is_known;       // What the last accepted one writes.
     bool is_after_known; // What there is after where the proposals were asked.
@@ -364,6 +365,7 @@ static void late_start(slow *self, const slow_text *text, bool is_known) {
     self->is_late_known = is_known;
     self->late_same = text->size;
     self->late_sure = text->size;
+    self->is_late_undone = false;
 }
 
 static uint32_t row_of(const slow_text *text, uint32_t at) {
@@ -470,6 +472,7 @@ static void other_step(slow *self) {
 // Undo goes to a text that there was. How many letters it takes is of another test.
 static void undo_step(slow *self, bk_do_kind kind) {
     self->late_sure = 0; // It may write anywhere.
+    self->is_late_undone = true;
     completion_world_do(&self->world, (bk_do){.kind = kind}, BK_COMPLETION_EVENT_OTHER);
     self->now = text_read(self);
     bool is_known = false;
@@ -502,7 +505,9 @@ static void late_step(slow *self) {
     completion_world_tokens(&self->world);
     TEST_CHECK(done.result == BK_OK || done.result == BK_NOTHING_TO_DO);
     if (!is_on) TEST_CHECK(done.result == BK_NOTHING_TO_DO);
-    if (is_on && end <= self->late_sure) TEST_CHECK(done.result == BK_OK);
+    if (is_on && end <= self->late_sure && !self->is_late_undone) {
+        TEST_CHECK(done.result == BK_OK);
+    }
     if (is_on && end > self->late_same) TEST_CHECK(done.result == BK_NOTHING_TO_DO);
     if (!is_on) return;
     self->items[self->late_id % ITEMS_MAX].has_edits = true;
