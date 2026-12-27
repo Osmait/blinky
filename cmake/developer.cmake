@@ -84,10 +84,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   # stay in the folder of the build. What is too much to find letter by letter, as a pattern inside
   # of a template, starts from the inputs of the folder FIRST, which it only reads.
   function(blinky_fuzzer name)
-    cmake_parse_arguments(PARSE_ARGV 1 fuzzer "IS_TEXT" "BYTES" "")
-    blinky_program(${name} ${fuzzer_UNPARSED_ARGUMENTS} tests/test.c tests/fuzz_random.c)
     cmake_parse_arguments(PARSE_ARGV 1 fuzzer "IS_TEXT" "BYTES;FIRST" "")
-    blinky_program(${name} ${fuzzer_UNPARSED_ARGUMENTS} tests/test.c)
+    blinky_program(${name} ${fuzzer_UNPARSED_ARGUMENTS} tests/test.c tests/fuzz_random.c)
     if(NOT fuzzer_BYTES)
       set(fuzzer_BYTES 512)
     endif()
