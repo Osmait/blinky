@@ -28,6 +28,7 @@ typedef struct bk_vim_option {
 } bk_vim_option;
 
 #define BK_VIM_OPTIONS_COUNT 46U
+#define BK_VIM_TAB_SIZE_MAX 9999U // As in Vim.
 
 bk_vim_option bk_vim_option_at(uint32_t place);
 

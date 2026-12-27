@@ -20,6 +20,7 @@ typedef enum bk_vim_ex_id {
     BK_VIM_EX_SORT,
     BK_VIM_EX_PUT,
     BK_VIM_EX_PUT_INDENTED, // `:iput`.
+    BK_VIM_EX_RETAB,
     BK_VIM_EX_DELETE,
     BK_VIM_EX_YANK,
     BK_VIM_EX_JOIN,
@@ -131,6 +132,8 @@ bool bk_vim_ex_normal(bk_vim_window *window, const bk_vim_ex_command *command);
 /// False if something else is written there, or if the clipboard has to come first.
 bool bk_vim_ex_put_opens(bk_vim_window *window, const bk_vim_ex_command *command, uint32_t *reg);
 bool bk_vim_ex_put(bk_vim_window *window, const bk_vim_ex_command *command, uint32_t reg);
+
+bool bk_vim_ex_retab(bk_vim_window *window, const bk_vim_ex_command *command);
 
 /// Some keys that are not mapped, as with `:normal!`. What is left of the command waits for them.
 bool bk_vim_ex_type_keys(bk_vim_window *window, const bk_vim_keys *keys);

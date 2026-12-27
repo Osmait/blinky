@@ -17,6 +17,7 @@
 #include "vim/line.h"
 #include "vim/lines.h"
 #include "vim/notation.h"
+#include "vim/operators.h"
 #include "vim/pending.h"
 #include "vim/registers.h"
 #include "vim/room.h"
@@ -343,6 +344,9 @@ blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line,
     vim->keys_window = window->id;
     window->is_failed = false;
     bk_vim_change_typed(window); // As a line that a person typed.
+    const bool wants_again = window->wants_again;
+    window->command_want = bk_vim_want(window);
+    window->wants_again = wants_again;
     if (!bk_vim_ex_open(window, text)) {
         bk_vim_ring(window);
         window->is_failed = true;

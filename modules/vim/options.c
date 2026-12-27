@@ -15,8 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define TAB_SIZE_MAX 9999U // As in Vim.
-#define INDENT_MAX 65535U  // The columns of one step, which Vim does not limit.
+#define INDENT_MAX 65535U // The columns of one step, which Vim does not limit.
 #define KEYWORDS_USUAL BK_VIM_TEXT("@,48-57,_,192-255")
 
 enum {
@@ -509,7 +508,7 @@ static bool options_refuse(bk_vim_window *window, uint32_t place, bk_vim_text va
 static uint32_t options_most(uint32_t place) {
     BK_ASSERT(place < BK_VIM_OPTIONS_COUNT);
     BK_ASSERT(options_table[place].kind == BK_VIM_OPTION_NUMBER);
-    if (place == OPTION_TAB_SIZE) return TAB_SIZE_MAX;
+    if (place == OPTION_TAB_SIZE) return BK_VIM_TAB_SIZE_MAX;
     return place == OPTION_SHIFT_WIDTH || place == OPTION_SOFT_TAB ? INDENT_MAX : UINT32_MAX;
 }
 

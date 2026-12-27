@@ -248,6 +248,7 @@ What nobody has recorded, and is not as Vim either:
 - `:sort` with a pattern looks at the text, so `\n` may be in it. Vim looks at each line alone.
 - `\=` in a replacement takes a number or a string. There is no language of expressions, so CTRL-R `=` takes the keys up to
   Enter and says E15, and so does `:put =`.
+- `:retab` takes one width. There is no `'vartabstop'`, so a list as `:retab 4,8` is E475.
 - CTRL-R types the tabs of any register, so with `'expandtab'` or `'softtabstop'` they are as the ones of the keyboard. Vim and
   Neovim 0.9 do so too. Neovim 0.13 puts a register with two lines or more as it is, if it is not `"`.
 - CTRL-R CTRL-W in the line of `:` ends the mapping that has it if there is no word under the cursor, so its command does
@@ -307,6 +308,7 @@ them starts to work, so the list stays true.
 | --- | --- | --- |
 | Commands of `:` | E492 | `:put`, `:retab`, `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:undolist`, `:undojoin`, `:wundo`, `:rundo`, `:startinsert`, `:abbreviate`, `:smagic`, `:changes`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd` |
 | Commands of `:` | E492 | `:retab`, `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:earlier`, `:later`, `:startinsert`, `:abbreviate`, `:smagic`, `:changes`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd` |
+| Commands of `:` | E492 | `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:earlier`, `:later`, `:startinsert`, `:abbreviate`, `:smagic`, `:changes`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd` |
 | Patterns | E383 | `\%Vab`, `a\%[b]`, `\%1lab`, `\%1cab`, `\%#ab`, `\(a\)\@>b`, `\Zab` |
 | Patterns | E486 | `[[=a=]]b`, `[[.a.]]b` |
 | Operators | This operator | `g@j`, `zfj`, `zyj` |

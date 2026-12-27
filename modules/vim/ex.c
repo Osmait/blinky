@@ -54,6 +54,7 @@ static const ex_known ex_table[] = {
     {"global", 1, BK_VIM_EX_GLOBAL, TAKES_BAR | TAKES_ALL | TAKES_RAW | TAKES_FOLD, 0},
     {"vglobal", 1, BK_VIM_EX_GLOBAL, TAKES_BAR | TAKES_ALL | TAKES_RAW | TAKES_FOLD, 0},
     {"sort", 3, BK_VIM_EX_SORT, TAKES_ALL | TAKES_FOLD, 0},
+    {"retab", 3, BK_VIM_EX_RETAB, TAKES_ALL | TAKES_FOLD, 0},
     {"put", 2, BK_VIM_EX_PUT, TAKES_FOLD, 0}, {"iput", 2, BK_VIM_EX_PUT_INDENTED, TAKES_FOLD, 0},
     {"delete", 1, BK_VIM_EX_DELETE, TAKES_FOLD, 0}, {"yank", 1, BK_VIM_EX_YANK, TAKES_FOLD, 0},
     {"join", 1, BK_VIM_EX_JOIN, TAKES_FOLD, 0}, {"move", 1, BK_VIM_EX_MOVE, TAKES_FOLD, 0},
@@ -317,6 +318,7 @@ static bool ex_do(bk_vim_window *window, const bk_vim_ex_command *command) {
     if (id <= BK_VIM_EX_SAME_TEXT) return bk_vim_ex_substitute(window, command);
     if (id == BK_VIM_EX_GLOBAL) return bk_vim_ex_global(window, command);
     if (id == BK_VIM_EX_SORT) return bk_vim_ex_sort(window, command);
+    if (id == BK_VIM_EX_RETAB) return bk_vim_ex_retab(window, command);
     if (id == BK_VIM_EX_NORMAL) return bk_vim_ex_normal(window, command);
     if (id < BK_VIM_EX_NO_HIGHLIGHT) return bk_vim_ex_edit_lines(window, command);
     if (id >= BK_VIM_EX_MAP) return bk_vim_ex_map(window, command);
