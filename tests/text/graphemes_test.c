@@ -64,6 +64,8 @@ static void places_check(const bk_document *document, const char *text) {
         TEST_CHECK(bk_grapheme_start_at(&here).at == last);
         TEST_CHECK(bk_grapheme_before_at(&here).at == expected);
         const uint32_t after = bk_grapheme_after(&reader, (bk_byte){byte}).at;
+        const bk_byte end = bk_grapheme_end(&reader, (bk_byte){byte});
+        TEST_CHECK(end.at == bk_grapheme_after(&reader, (bk_byte){last}).at);
         TEST_CHECK(bk_grapheme_after_at(&here).at == after);
     }
     TEST_CHECK(bk_grapheme_after(&reader, (bk_byte){size}).at == size);

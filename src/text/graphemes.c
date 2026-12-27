@@ -88,6 +88,19 @@ bk_byte bk_grapheme_after(const bk_reader *reader, bk_byte place) {
     return bk_grapheme_after_at(&letters);
 }
 
+bk_byte bk_grapheme_end(const bk_reader *reader, bk_byte place) {
+    const bk_byte start = bk_grapheme_start(reader, place);
+    bk_byte after = bk_grapheme_after(reader, start);
+    BK_ASSERT(start.at <= place.at);
+    // From so far, looking forward as much may end at the place, or a letter after it.
+    if (place.at - start.at >= BK_GRAPHEME_LOOK_BYTES_MAX / 2U) {
+        const uint32_t other = bk_grapheme_after(reader, place).at;
+        if (other > after.at) after.at = other;
+    }
+    BK_ASSERT(after.at > place.at || after.at == bk_reader_end(reader).of[BK_SUM_BYTES]);
+    return after;
+}
+
 bk_byte bk_grapheme_before(const bk_reader *reader, bk_byte place) {
     BK_ASSERT(reader != NULL);
     BK_ASSERT(place.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);

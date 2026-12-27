@@ -15,6 +15,11 @@ bk_byte bk_grapheme_start(const bk_reader *reader, bk_byte place);
 /// Where the cursor goes to the right from a place between two graphemes. At the end, it stays.
 bk_byte bk_grapheme_after(const bk_reader *reader, bk_byte place);
 
+/// The end of the grapheme that a place is in, or of the next one if it is between two. It is after
+/// the place, also in one that is longer than what is looked at, and only the end of the text
+/// stays.
+bk_byte bk_grapheme_end(const bk_reader *reader, bk_byte place);
+
 /// Where the cursor goes to the left. At the start, it stays.
 bk_byte bk_grapheme_before(const bk_reader *reader, bk_byte place);
 

@@ -82,6 +82,48 @@ static void the_cursor_goes_over_whole_letters(void) {
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
+// Each of them is one letter for a person, of more bytes than what is looked at (#587).
+static void the_cursor_always_gets_to_the_end(void) {
+    static const char *const parts[] = {
+        "\xCC\x81", "\xF0\x9F\x91\xA8\xE2\x80\x8D", "\xE0\xA4\x95\xE0\xA5\x8D"};
+    static char written[200001];
+    for (uint32_t index = 0; index < sizeof(parts) / sizeof(parts[0]); index += 1) {
+        const size_t part = strlen(parts[index]);
+        const size_t size = 200000U / part * part;
+        for (size_t at = 0; at < size; at += 1) written[at] = parts[index][at % part];
+        app_memory memory = {.allocations = 0};
+        const blk_document_options options = {.size = sizeof(options),
+            .allocator = app_allocator(&memory),
+            .text = (const uint8_t *)written,
+            .text_bytes = size,
+            .text_bytes_max = 1U << 20U};
+        blk_document *document = NULL;
+        TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+        const blk_text *text = blk_document_text(document);
+        uint64_t place = 0;
+        for (uint32_t step = 0; place < size; step += 1) {
+            uint64_t after = 0;
+            TEST_CHECK(step < 8);
+            TEST_CHECK(blk_text_grapheme_after(text, place, &after) == BLK_OK);
+            TEST_CHECK(after > place);
+            place = after;
+        }
+        TEST_CHECK(blk_text_grapheme_after(text, size, &place) == BLK_OK);
+        TEST_CHECK(place == size);
+        // From the middle of it, as a cursor that comes from outside.
+        TEST_CHECK(blk_text_grapheme_after(text, 100000U / part * part, &place) == BLK_OK);
+        TEST_CHECK(place > 100000U / part * part);
+        for (uint32_t step = 0; place > 0; step += 1) {
+            uint64_t before = 0;
+            TEST_CHECK(step < 8);
+            TEST_CHECK(blk_text_grapheme_before(text, place, &before) == BLK_OK);
+            TEST_CHECK(before < place);
+            place = before;
+        }
+        TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    }
+}
+
 static void a_file_is_written_in_parts(void) {
     app_memory memory = {.allocations = 0};
     blk_document *document = sample_open(&memory);
@@ -199,6 +241,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(every_way_to_say_a_place),
         TEST_CASE(the_cursor_goes_over_whole_letters),
+        TEST_CASE(the_cursor_always_gets_to_the_end),
         TEST_CASE(a_file_is_written_in_parts),
         TEST_CASE(a_search_finds),
         TEST_CASE(chunks_make_the_text),

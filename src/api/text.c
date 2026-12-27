@@ -161,8 +161,7 @@ blk_result blk_text_grapheme_after(const blk_text *text, uint64_t byte, uint64_t
     const bk_reader *reader = bk_api_reader(text);
     BK_ASSERT(after != NULL);
     if (!bk_reader_is_place(reader, byte)) return BLK_INVALID;
-    const bk_byte start = bk_grapheme_start(reader, (bk_byte){(uint32_t)byte});
-    *after = bk_grapheme_after(reader, start).at;
+    *after = bk_grapheme_end(reader, (bk_byte){(uint32_t)byte}).at;
     return BLK_OK;
 }
 

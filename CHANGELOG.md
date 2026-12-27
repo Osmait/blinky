@@ -67,6 +67,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   nearly everywhere took up to 25 ms in one step, and now it is less than one.
 - A regular expression with `\1`, as `(.{8,})\1`, finds its matches in lines of up to some 1,000 letters, and not of 430. In a
   hostile text and without matching case it gives up after hundredths of a second, and not after more than one second.
+- `blk_text_grapheme_after` always moves until the end of the text. It stayed where it was in a letter of more than 64 KiB, as
+  one with 40,000 accents, so an app that went over such a file never ended.
 - Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.
 - **Next edits**: once the person went to its label, an edit is as any other one: what is far from the screen has its small window,
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does

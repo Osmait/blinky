@@ -246,7 +246,7 @@ static uint32_t slice_place_whole(const bk_diff_slice *slice, uint32_t byte, boo
     BK_ASSERT(!slice->is_plain);
     const bk_byte start = bk_grapheme_start(&slice->text->reader, (bk_byte){byte});
     if (start.at == byte || !is_end) return start.at;
-    return bk_grapheme_after(&slice->text->reader, start).at;
+    return bk_grapheme_end(&slice->text->reader, (bk_byte){byte}).at;
 }
 
 bk_diff_place bk_diff_slice_place(bk_diff_slice *slice, uint32_t unit, bool is_end) {
