@@ -490,8 +490,12 @@ elseif(PART STREQUAL "vim")
   # What waits for a key does not take the one after a paste, and a paste over what is selected is the end of Visual mode.
   drive(vim_paste_waits.txt "one two" "d${escape}[200~X Y${escape}[201~w:wq${enter}" "X Yone two")
   drive(vim_paste_count.txt "one two" "2\"a${escape}[200~X${escape}[201~x:wq${enter}" "one two")
-  state(vim_paste_block.txt "one\ntwo" "${paste}j${escape}[200~X${escape}[201~" "vim_paste_block.txt +  2:2")
-  state(vim_paste_visual.txt "one two" "vw${escape}[200~X${escape}[201~" "vim_paste_visual.txt +  1:2")
+  state(vim_paste_block.txt "one\ntwo" "${paste}j${escape}[200~XY${escape}[201~" "vim_paste_block.txt +  2:2")
+  state(vim_paste_visual.txt "one two" "vw${escape}[200~XYZ${escape}[201~" "vim_paste_visual.txt +  1:3")
+  # The cursor is on the last letter that was pasted, and on the first one after whole lines.
+  drive(vim_paste_word.txt "one two" "ll${escape}[200~XYZ${escape}[201~r_:wq${enter}" "onXY_e two")
+  drive(vim_paste_empty.txt "\none" "${escape}[200~XYZ${escape}[201~r_:wq${enter}" "XY_\none")
+  drive(vim_paste_lines.txt "one two" "${escape}[200~a\nb\n${escape}[201~r_:wq${enter}" "a\nb\n_ne two")
   # Nothing of what is pasted after the first line is a key.
   drive(vim_paste_line.txt "one" ":s/o/${escape}[200~x\nq${escape}[201~${enter}:wq${enter}" "xne")
   # Tab, `>` and a new line have the indentation of the file.

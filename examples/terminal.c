@@ -431,10 +431,10 @@ static void run_way(app *self, uint32_t kind, uint32_t flags, uint32_t way) {
     (void)run(self, &command);
 }
 
-static void run_text(app *self, uint32_t kind, uint32_t flags, const uint8_t *text, uint64_t size) {
+static bool run_text(app *self, uint32_t kind, uint32_t flags, const uint8_t *text, uint64_t size) {
     const blk_editor_command command = {
         .size = sizeof(command), .kind = kind, .flags = flags, .text = text, .text_bytes = size};
-    (void)run(self, &command);
+    return run(self, &command) == BLK_OK;
 }
 
 // Colours ----------------------------------------------------------------------------------------
@@ -2688,11 +2688,21 @@ static void paste_terminal(app *self) {
             vim_state(self).keys.text_bytes > 0) {
             (void)vim_press(self, BLK_VIM_KEY_ESCAPE);
         }
-        run_text(self, BLK_DO_PASTE, 0, self->paste.data, kept);
+        const bool is_pasted = run_text(self, BLK_DO_PASTE, 0, self->paste.data, kept);
+        const uint64_t end = self->selections[0].cursor;
         vim_follow(self, false);
         // It took the place of what was selected.
         if (self->vim != NULL && vim_is_selecting(self)) {
             (void)vim_press(self, BLK_VIM_KEY_ESCAPE);
+        }
+        // As in Vim, the cursor is on the last letter that was pasted, and not after it. It moves
+        // once the keys know of the text: a place next to the old one is where they left it. At the
+        // end of a line they took it back already.
+        const bool has_last = kept > 0 && self->paste.data[kept - 1U] != '\n';
+        const bool is_after = is_pasted && has_last && self->selections[0].cursor == end;
+        if (is_after && self->vim != NULL && !vim_is_inserting(self)) {
+            run_kind(self, BLK_DO_LEFT, 0);
+            vim_follow(self, false);
         }
     }
     self->paste.count = 0;
@@ -2853,7 +2863,7 @@ static void key_control(app *self, uint8_t key) {
         run_kind(self, BLK_DO_EXPAND_LINE, 0);
         break;
     case 0x0D:
-        run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, (const uint8_t *)"\n", 1);
+        (void)run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, (const uint8_t *)"\n", 1);
         break;
     case 0x11:
         if (content_now(self) == self->saved_content || self->quit_asked) {
@@ -3044,7 +3054,7 @@ static uint64_t key_letters(app *self, const uint8_t *in, uint64_t count, bool i
         cells walk = {.is_joined = false};
         (void)cells_next(&walk, in, size, &letter);
         if (vim_is_filling(self)) {
-            run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, in, letter);
+            (void)run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, in, letter);
         } else {
             (void)vim_press(self, walk.point);
         }
@@ -3053,7 +3063,7 @@ static uint64_t key_letters(app *self, const uint8_t *in, uint64_t count, bool i
     if (self->find.is_open) {
         find_write(self, in, size);
     } else {
-        run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, in, size);
+        (void)run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, in, size);
     }
     return size;
 }
