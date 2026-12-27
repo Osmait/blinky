@@ -3897,8 +3897,10 @@ typedef struct blk_reference {
 // there twice. `left` is how many there are then. These functions **do not allocate**.
 blk_result blk_references_sort(blk_reference *references, uint32_t count, uint32_t *left);
 
-// The nearest to a place, which only needs its file, its line and its unit: the file with the most
-// similar address goes first. BLK_NOTHING_TO_DO if there are none.
+// The nearest to a place, which only needs its file, its line and its unit: the address that starts
+// with more of the letters of the one of the place goes first, and then the lines decide. As in
+// Monaco, one that only goes on after that address, as `main.cpp` for `main.c`, is as near as the
+// same file. BLK_NOTHING_TO_DO if there are none.
 blk_result blk_references_nearest(
     const blk_reference *references, uint32_t count, const blk_reference *place, uint32_t *nearest);
 

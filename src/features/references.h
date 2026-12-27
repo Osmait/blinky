@@ -12,7 +12,8 @@
 uint32_t bk_references_sort(blk_reference *references, uint32_t count);
 
 /// The one that is nearest to a place: in the file with the address that starts most like the one
-/// of the place, and then by lines. `BK_INDEX_NONE` if there are none.
+/// of the place, and then by lines. An address that goes on after the one of the place starts as
+/// much like it as itself: `nearestReference` of Monaco. `BK_INDEX_NONE` if there are none.
 uint32_t bk_references_nearest(
     const blk_reference *references, uint32_t count, const blk_reference *place);
 

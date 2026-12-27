@@ -51,6 +51,22 @@ static void the_nearest(void) {
     TEST_CHECK(near(NULL, 0, at("a", 0, 0)) == UINT32_MAX);
 }
 
+// The address of the place is also the start of another one, and the lines decide (#624).
+static void a_file_that_starts_as_another(void) {
+    const blk_reference same = at("file:///main.c", 7, 0);
+    const blk_reference longer = at("file:///main.cpp", 0, 0);
+    const blk_reference place = at("file:///main.c", 0, 0);
+    TEST_CHECK(near((const blk_reference[]){same, longer}, 2, place) == 1);
+    TEST_CHECK(near((const blk_reference[]){longer, same}, 2, place) == 0);
+    // As near as the other one, the first of the list, which is in order, is the one of the file.
+    const blk_reference close = at("file:///main.c", 0, 0);
+    TEST_CHECK(near((const blk_reference[]){close, longer}, 2, place) == 0);
+    // Neither of them is the file.
+    const blk_reference neither = at("file:///main.h", 0, 0);
+    TEST_CHECK(near((const blk_reference[]){same, longer}, 2, neither) == 1);
+    TEST_CHECK(near((const blk_reference[]){longer, same}, 2, neither) == 0);
+}
+
 static void around(void) {
     const blk_reference list[] = {at("a", 0, 0), at("a", 1, 0), at("b", 0, 0)};
     TEST_CHECK(bk_references_next(list, 3, 0, true) == 1);
@@ -66,6 +82,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(in_order_and_once),
         TEST_CASE(the_nearest),
+        TEST_CASE(a_file_that_starts_as_another),
         TEST_CASE(around),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
