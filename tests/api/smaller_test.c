@@ -270,7 +270,7 @@ static void a_return_is_taken_once(void) {
         {"use x\r\r\r", "use x\n\n\nfoobar"}, {"\r\r", "\n\nfoobar"},
         {"use x\r\n", "use x\n\nfoobar"}, {"\ruse x", "\nuse x\nfoobar"}};
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
-        const uint64_t bytes = strlen(cases[index].after);
+        const size_t bytes = strlen(cases[index].after);
         for (uint32_t way = 0; way < WAYS; way += 1) {
             const way_end end = way_run(way, cases[index].first);
             TEST_CHECK(end.bytes == bytes);
