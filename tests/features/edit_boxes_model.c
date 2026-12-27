@@ -17,8 +17,10 @@
 #include "text/document.h"
 #include "text/reader.h"
 #include "view/line_walk.h"
+#include "view/model_fonts.h"
 #include "view/projection.h"
 #include "view/vertical.h"
+#include "view/widths.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -37,6 +39,10 @@
 #define BOXES_MAX 512U
 #define ROW_BYTES 256U
 #define MEMORY_BYTES (1U << 21U)
+
+#define FONTS 7U // Any number: it says how wide each letter is.
+#define LETTERS_MAX 128U
+#define TURNS_MAX 16U
 
 typedef struct bytes_left {
     const uint8_t *data;
@@ -60,6 +66,28 @@ static void take_text(bytes_left *self, char *text, uint32_t size) {
     text[size] = '\0';
 }
 
+// Code points that join with the one before, or not. So an edit may start inside of a letter.
+static void take_points(bytes_left *self, char *text, uint32_t size) {
+    static const char *const points[] = {"a", "b", " ", "\n", "\t", "a", "\xF0\x9F\x91\x8D",
+        "\xF0\x9F\x8F\xBD", "\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD", "\xF0\x9F\x87\xAA",
+        "\xF0\x9F\x87\xB8", "e", "\xCC\x81", "\xE2\x80\x8D", "\xE4\xBD\xA0", "\xE4\xBD\xA0"};
+    uint32_t bytes = 0;
+    for (uint32_t count = 0; count < size; count += 1) {
+        const char *point = points[take(self, sizeof(points) / sizeof(points[0]))];
+        const uint32_t own = (uint32_t)strlen(point);
+        if (own > size - bytes) break;
+        memcpy(&text[bytes], point, own);
+        bytes += own;
+    }
+    text[bytes] = '\0';
+}
+
+static uint32_t point_start(const char *text, uint32_t at) {
+    uint32_t start = at;
+    while (start > 0 && ((uint8_t)text[start] & 0xC0U) == 0x80U) start -= 1U;
+    return start;
+}
+
 // Zero where there is nothing.
 typedef struct grid {
     char cells[ROWS][COLUMNS];
@@ -71,6 +99,8 @@ typedef struct world {
     bk_edit_piece pieces[PIECES_MAX];
     uint32_t count;
     bool is_folded[TEXT_MAX];
+    bool is_measured; // The app says how wide each letter is, and some have several code points.
+    bk_widths widths;
     bk_reader reader;
     bk_edit_lines lines;
     bk_edit_boxes boxes;
@@ -260,6 +290,17 @@ static bool model_seen(const world *self, uint32_t *first, uint32_t *last) {
     return is_there;
 }
 
+// The row of new lines beside the text that go under a line, which is the one before `row`. If they
+// start where the screen ends they go up, until all of them are seen or as far as there is screen.
+// Not if that line is not seen either.
+static uint32_t model_row_up(const world *self, uint32_t row) {
+    const uint32_t first = (uint32_t)(self->screen.top / HEIGHT);
+    const uint32_t end = first + (self->screen.height / HEIGHT);
+    TEST_CHECK(row > 0);
+    if (row < end || row - 1U < first || row > end) return row;
+    return self->lines.new_count < end - first ? end - self->lines.new_count : first;
+}
+
 static uint32_t model_column(const world *self, uint32_t line, uint32_t bytes) {
     const uint32_t start = bk_reader_line(&self->reader, (bk_line){line}).start;
     uint32_t column = 0;
@@ -303,7 +344,7 @@ static void check_under(const world *self, bk_edit_look look) {
         model_reindent(self, skips);
         place.row = row_of_line(self, first);
         const bool is_after = self->lines.old_count == 0 && self->lines.first > 0;
-        if (is_after) place.row += 1U;
+        if (is_after) place.row = model_row_up(self, place.row + 1U);
         const bk_edit_box *preview = box_find(self, BK_EDIT_BOX_NEW);
         // It is only left out when it is out of the screen.
         if (preview == NULL) {
@@ -352,17 +393,20 @@ static void check_far(world *self, const bk_edit_boxes_question *question, uint3
 
 static void world_text(world *self, bytes_left *bytes) {
     const uint32_t wanted = 1U + take(bytes, PIECES_MAX);
-    take_text(bytes, self->text, take(bytes, TEXT_MAX - 1U));
+    void (*const take_letters)(bytes_left *, char *, uint32_t) = self->is_measured ? take_points
+                                                                                   : take_text;
+    take_letters(bytes, self->text, take(bytes, TEXT_MAX - 1U));
     const uint32_t size = (uint32_t)strlen(self->text);
     uint32_t from = 0;
     self->count = 0;
     while (self->count < wanted && from <= size) {
-        const uint32_t start = from + take(bytes, size - from + 1U);
-        const uint32_t end = start + (take(bytes, size - start + 1U) / 2U);
+        const uint32_t start = point_start(self->text, from + take(bytes, size - from + 1U));
+        const uint32_t end = point_start(self->text, start + (take(bytes, size - start + 1U) / 2U));
         char *written = self->written[self->count];
-        take_text(bytes, written, take(bytes, PIECE_MAX));
+        take_letters(bytes, written, take(bytes, PIECE_MAX));
         const uint32_t written_size = (uint32_t)strlen(written);
         from = end + 1U;
+        while (from < size && point_start(self->text, from) != from) from += 1U;
         // A piece that changes nothing is not one.
         if (start == end && written_size == 0) continue;
         self->pieces[self->count] = (bk_edit_piece){
@@ -387,6 +431,84 @@ static void world_folds(world *self, bytes_left *bytes) {
     }
 }
 
+// Whether some bytes are a whole letter of a line, or as much of it as counts for its width.
+static bool line_has(bk_name line, const bk_letter_width *letter) {
+    for (uint32_t at = 0; at < line.size;) {
+        const uint32_t bytes = bk_line_letter_bytes(&line.text[at], line.size - at);
+        const bool is_long = bytes > BK_WIDTH_TEXT_BYTES && letter->bytes <= BK_WIDTH_TEXT_BYTES;
+        if ((bytes == letter->bytes || is_long) &&
+            memcmp(&line.text[at], letter->text, letter->bytes) == 0) {
+            return true;
+        }
+        at += bytes;
+    }
+    return false;
+}
+
+static bool text_has(const world *self, const bk_letter_width *letter) {
+    const uint32_t lines = bk_reader_end(&self->reader).of[BK_SUM_BREAKS] + 1U;
+    for (uint32_t line = 0; line < lines; line += 1) {
+        const bk_line_bytes bytes = bk_reader_line(&self->reader, (bk_line){line});
+        const bk_name own = {
+            .text = (const uint8_t *)&self->text[bytes.start], .size = bytes.end - bytes.start};
+        if (line_has(own, letter)) return true;
+    }
+    for (uint32_t line = 0; line < self->lines.new_count; line += 1) {
+        if (line_has(bk_edit_lines_get(&self->lines, line), letter)) return true;
+    }
+    return false;
+}
+
+// What is behind the letters that change is behind some letters.
+static void check_behind(const world *self, uint32_t from) {
+    for (uint32_t index = from; index < self->boxes.count; index += 1) {
+        const bk_edit_box *box = &self->boxes.boxes[index];
+        if (box->kind != BK_EDIT_BOX_NEW_LETTERS && box->kind != BK_EDIT_BOX_OLD_LETTERS) continue;
+        uint32_t right = 0;
+        for (uint32_t other = from; other < self->boxes.count; other += 1) {
+            const bk_edit_box *text = &self->boxes.boxes[other];
+            if (text->kind != BK_EDIT_BOX_TEXT && text->kind != BK_EDIT_BOX_TEXT_OLD) continue;
+            if (text->left + text->width > right) right = text->left + text->width;
+        }
+        // A tab at the end has no letters.
+        const bk_edit_box *last = &self->boxes.boxes[self->boxes.count - 1U];
+        const bool ends_in_tab = strchr(self->text, '\t') != NULL ||
+                                 memchr(self->lines.text, '\t', self->lines.text_bytes) != NULL;
+        TEST_CHECK(last->height > 0);
+        TEST_CHECK(ends_in_tab || box->left + box->width <= right);
+    }
+}
+
+// The app gives the widths that are missing until the answer needs no more. The first ones are of
+// what is seen, so a letter of several code points may be known before a part of it.
+static void check_measured(world *self, const bk_edit_boxes_question *question, uint32_t line) {
+    const bk_far_boxes_question far = {.edit = question, .line = line};
+    if (self->is_folded[line]) return;
+    const uint32_t lines = bk_reader_end(&self->reader).of[BK_SUM_BREAKS] + 1U;
+    for (uint32_t index = 0; index < lines; index += 1) {
+        if (self->is_folded[index]) continue;
+        (void)bk_edit_measure_line(&self->measure, index);
+        (void)bk_edit_measure_widest(&self->measure, index, index + 1U);
+    }
+    uint32_t turns = 0;
+    while (turns < TURNS_MAX && model_fonts_give(&self->projection, FONTS)) turns += 1U;
+    TEST_CHECK(turns < TURNS_MAX);
+    bool is_made = false;
+    turns = 0;
+    do {
+        self->measure.is_rough = false;
+        bk_edit_boxes_clear(&self->boxes);
+        is_made = bk_far_boxes_make(&self->boxes, &self->measure, &far);
+        for (uint32_t index = 0; index < self->widths.letters_count; index += 1) {
+            TEST_CHECK(text_has(self, &self->widths.letters[index]));
+        }
+        turns += 1U;
+        TEST_CHECK(turns < TURNS_MAX);
+    } while (model_fonts_give(&self->projection, FONTS));
+    TEST_CHECK(!self->measure.is_rough);
+    if (is_made) check_behind(self, 1);
+}
+
 static void world_check(world *self, bytes_left *bytes) {
     const uint32_t size = (uint32_t)strlen(self->text);
     const uint32_t lines = bk_reader_end(&self->reader).of[BK_SUM_BREAKS] + 1U;
@@ -401,17 +523,25 @@ static void world_check(world *self, bytes_left *bytes) {
         .pieces = self->pieces,
         .lines = &self->lines,
         .count = self->count,
-        .cursor = {take(bytes, size + 1U)}};
+        .cursor = {point_start(self->text, take(bytes, size + 1U))}};
     const uint32_t shift = take(bytes, 3);
     edit.shift = (bk_edit_shift)shift;
     bk_edit_boxes_question question = {
         .edit = &edit, .screen = &self->screen, .narrow = NARROW, .tab = TAB};
-    edit.goes_beside = bk_edit_boxes_fit(&self->measure, &question);
-    question.look = bk_edit_look_of(&edit);
-    bk_edit_boxes_clear(&self->boxes);
-    bk_edit_boxes_make(&self->boxes, &self->measure, &question);
+    if (self->is_measured) check_measured(self, &question, take(bytes, lines));
+    uint32_t turns = 0;
+    do {
+        self->measure.is_rough = false;
+        edit.goes_beside = bk_edit_boxes_fit(&self->measure, &question);
+        question.look = bk_edit_look_of(&edit);
+        bk_edit_boxes_clear(&self->boxes);
+        bk_edit_boxes_make(&self->boxes, &self->measure, &question);
+        turns += 1U;
+        TEST_CHECK(turns < TURNS_MAX);
+    } while (self->is_measured && model_fonts_give(&self->projection, FONTS));
     TEST_CHECK(!self->measure.is_rough);
     TEST_CHECK(self->boxes.left_out == 0);
+    if (self->is_measured) return; // The rest is of letters that are as wide as a cell.
     if (question.look == BK_EDIT_LOOK_LINES || question.look == BK_EDIT_LOOK_BESIDE) {
         check_under(self, question.look);
         check_old(self);
@@ -425,7 +555,7 @@ void edit_boxes_model_play(const uint8_t *data, uint32_t size_bytes) {
     static uint8_t row_text[ROW_BYTES];
     static world self;
     bytes_left bytes = {.data = data, .left = size_bytes};
-    self = (world){.count = 0};
+    self = (world){.is_measured = take(&bytes, 4) == 0};
     world_text(&self, &bytes);
     if (self.count == 0) return;
     app_memory app = {.allocations = 0};
@@ -435,7 +565,8 @@ void edit_boxes_model_play(const uint8_t *data, uint32_t size_bytes) {
     const bk_projection_limits limits = {
         .spans_max = 512, .zones_max = 4, .tall_max = 4, .hints_max = 4, .hint_text_max = 64};
     self.projection = bk_projection_create(&arena, &limits);
-    const bk_line_rules rules = {
+    self.widths = bk_widths_create(&arena, LETTERS_MAX);
+    const bk_line_rules rules = {.letter_widths = self.is_measured ? &self.widths : NULL,
         .widths = {.narrow = NARROW, .wide = 2U * NARROW, .control = NARROW, .tab_size = TAB}};
     TEST_CHECK(bk_projection_attach(&self.projection, document, &rules) == BK_OK);
     bk_vertical_row_height_set(&self.projection, HEIGHT);

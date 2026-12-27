@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #define LINE_BYTES UINT64_C(4) // Of `view_world_lines`: three digits and a break.
@@ -322,6 +323,60 @@ static void widths_that_are_missing(void) {
     // The one that was refused did not count.
     TEST_CHECK(show(&self, 0).is_first == 1);
     show_close(&self);
+}
+
+// Of a letter with more than one byte, a glyph that is narrower than `wide`.
+static void widths_give_narrow(const show_world *self) {
+    blk_letter_width missing[64];
+    const uint32_t count = blk_view_widths_missing(self->world.view, missing, 64);
+    TEST_CHECK(count > 0 && count <= 64);
+    for (uint32_t index = 0; index < count; index += 1) {
+        missing[index].width = missing[index].text_bytes == 1 ? 8 : 10;
+    }
+    TEST_CHECK(blk_view_widths_set(self->world.view, missing, count) == BLK_OK);
+}
+
+// The edit takes out what is after the first code point of a letter, or changes it. That letter is
+// on the screen in another line, so its width is known, and the one of its first part is not
+// (#666).
+static void a_part_of_a_letter_out_of_the_screen(void) {
+    static const char *const letters[] = {"\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD",
+        "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8",
+        "\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"};
+    static show_world self;
+    static char text[512];
+    for (uint32_t index = 0; index < 6; index += 1) {
+        const char *letter = letters[index / 2U];
+        const uint32_t bytes = (uint32_t)strlen(letter);
+        uint32_t size = 0;
+        uint64_t place = 0;
+        for (uint32_t line = 0; line < 60; line += 1) {
+            const bool has_letter = line == 1 || line == 50;
+            if (line == 50) place = size + 2U;
+            size += (uint32_t)snprintf(&text[size], sizeof(text) - size, "%s%s\n",
+                has_letter ? "x " : "abc", has_letter ? letter : "");
+            TEST_CHECK(size < sizeof(text));
+        }
+        blk_view_settings settings = view_world_settings();
+        settings.width = 200U * (uint32_t)WORLD_COLUMN;
+        settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+        view_world_open(&self.world, text, &settings);
+        next_open(&self);
+        blk_frame frame = {.size = sizeof(frame)};
+        while (blk_view_frame(self.world.view, &frame) == BLK_NEEDS_WIDTHS) {
+            widths_give_narrow(&self);
+        }
+        offer(&self, 1, place + 4U, place + bytes, index % 2U == 0 ? "" : "y");
+        blk_next_edit_shown shown = {.size = sizeof(shown)};
+        blk_result done = blk_next_edit_show(self.next_edit, 0, &shown);
+        for (uint32_t turn = 0; turn < 4 && done == BLK_NEEDS_WIDTHS; turn += 1) {
+            widths_give_narrow(&self);
+            done = blk_next_edit_show(self.next_edit, 0, &shown);
+        }
+        TEST_CHECK(done == BLK_OK && shown.side == BLK_SIDE_BELOW);
+        TEST_CHECK(box_of(&shown, BLK_BOX_FAR) != NULL);
+        show_close(&self);
+    }
 }
 
 static void with_colours(void) {
@@ -770,6 +825,7 @@ int main(void) {
         TEST_CASE(out_of_the_screen),
         TEST_CASE(in_a_fold),
         TEST_CASE(widths_that_are_missing),
+        TEST_CASE(a_part_of_a_letter_out_of_the_screen),
         TEST_CASE(with_colours),
         TEST_CASE(with_the_colours_of_another),
         TEST_CASE(a_cursor_under_the_new_lines),

@@ -98,6 +98,20 @@ static uint64_t boxes_walk_to(boxes_walk *walk, uint32_t at) {
     return walk->width;
 }
 
+// To the start of the letter that has a byte, or to its end. A part of one has no width of its own.
+static uint32_t boxes_walk_whole(boxes_walk *walk, uint32_t byte, bool is_after) {
+    uint32_t at = walk->at;
+    BK_ASSERT(byte <= walk->text.size);
+    while (at < byte) {
+        const uint32_t bytes = bk_line_letter_bytes(&walk->text.text[at], walk->text.size - at);
+        if (!is_after && bytes > byte - at) break;
+        at += bytes;
+    }
+    (void)boxes_walk_to(walk, at);
+    BK_ASSERT(walk->at == at);
+    return at;
+}
+
 // Whether the letters may have another order than the one of the text.
 static bool text_is_ordered(const bk_edit_measure *measure, const bk_edit_text *text) {
     BK_ASSERT(text->text.text != NULL || text->text.size == 0);
@@ -252,6 +266,7 @@ void bk_edit_boxes_text(bk_edit_boxes *self, bk_edit_measure *measure, const bk_
     const uint32_t end = text_end(measure, text->width_max, text);
     BK_ASSERT(text->skip <= end);
     boxes_walk behind = {.measure = measure, .text = text->text};
+    (void)boxes_walk_to(&behind, text->skip);
     for (uint32_t index = 0; index < text->own_count; index += 1) {
         const bk_edit_span own = text->own[index];
         if (own.end <= text->origin + text->skip) continue;
@@ -260,9 +275,10 @@ void bk_edit_boxes_text(bk_edit_boxes *self, bk_edit_measure *measure, const bk_
                                                                     : text->skip;
         const uint32_t to = own.end < text->origin + end ? own.end - text->origin : end;
         if (from >= to) continue;
-        (void)boxes_walk_to(&behind, from);
+        const uint32_t start = boxes_walk_whole(&behind, from, false);
         const uint32_t left = text_pixels(text, &behind);
-        (void)boxes_walk_to(&behind, to);
+        // The one before may have taken all of the letter.
+        if (boxes_walk_whole(&behind, to, true) == start) continue;
         const bk_edit_box box = {.top = text->top,
             .left = text->left + left,
             .width = text_pixels(text, &behind) - left,

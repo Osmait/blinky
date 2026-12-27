@@ -115,6 +115,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does
   changes nothing, and takes milliseconds with thousands of selections in one line. Deleting the text of a label could stop the
   program.
+- **Next edits**: an edit off the screen that changes only a part of an emoji, as the colour of its skin, stopped the program in
+  a view with `BLK_VIEW_MEASURES_LETTERS`. The window shows the whole letter, and the app is not asked how wide a part of it is.
 - **Next edits**: the small window of what is off the screen could hang or stop the program, in a line longer than `row_bytes_max`
   with letters that are not ASCII. An edit that starts in a fold of more than 256 lines could stop it too, and its boxes were as
   narrow as if nothing after the fold was seen. An edit under a zone that takes all of the screen is out of it, and Tab goes there

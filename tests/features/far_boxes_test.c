@@ -1,5 +1,6 @@
 #include "features/far_boxes.h"
 
+#include "base/arena.h"
 #include "base/result.h"
 #include "base/units.h"
 #include "features/edit_boxes.h"
@@ -7,10 +8,14 @@
 #include "features/edit_piece.h"
 #include "features/edit_scene.h"
 #include "test.h"
+#include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/widths.h"
 
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static void out_of_the_screen(void) {
@@ -100,6 +105,66 @@ static void a_long_line_of_wide_letters(void) {
     }
 }
 
+// The app says how wide each letter is, and the ones of this test have 14 pixels: less than `wide`,
+// which is what a part of one has while nobody measured it.
+static void widths_give(void) {
+    const bk_letter_width *letter = bk_widths_missing(stage.projection.rules.letter_widths, NULL);
+    while (letter != NULL) {
+        bk_letter_width given = *letter;
+        given.width = given.bytes == 1 ? 8 : 14;
+        TEST_CHECK(bk_projection_widths_set(&stage.projection, &given, 1) == BK_OK);
+        letter = bk_widths_missing(stage.projection.rules.letter_widths, NULL);
+    }
+    stage.measure.is_rough = false;
+}
+
+// An edit may start inside of a letter of several code points, whose first part alone is wider than
+// all of it. The window has the whole letter, and nobody asks how wide a part of it is (#666).
+static void a_part_of_a_letter(void) {
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory[16384];
+    static const char *const letters[] = {"\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD", // A skin tone.
+        "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8"};                                  // A flag.
+    for (uint32_t index = 0; index < 4; index += 1) {
+        char text[32];
+        (void)snprintf(text, sizeof(text), "ab %sc\nd\ne\nf\ng\nh", letters[index / 2U]);
+        // Only the end of the letter goes out, or it is another one.
+        const bool is_old = index % 2U == 0;
+        const bk_edit_piece piece = scene_piece(7, 11, is_old ? "" : "x");
+        scene_open(text, 0, &piece, 1);
+        bk_arena arena = bk_arena_open(memory, sizeof(memory));
+        bk_widths widths = bk_widths_create(&arena, 16);
+        bk_line_rules rules = stage.projection.rules;
+        rules.letter_widths = &widths;
+        bk_projection_rules_set(&stage.projection, &rules);
+        // It is on the screen in another line, so the app gave its width already.
+        TEST_CHECK(bk_widths_add(&widths, BK_FONT_NORMAL, (const uint8_t *)letters[index / 2U], 8));
+        widths_give();
+        const bk_far_boxes_question far = {.edit = &stage.question, .line = 5};
+        uint32_t turns = 0;
+        do {
+            widths_give();
+            bk_edit_boxes_clear(&stage.boxes);
+            TEST_CHECK(bk_far_boxes_make(&stage.boxes, &stage.measure, &far));
+            turns += 1U;
+        } while (stage.measure.is_rough && turns < 4);
+        TEST_CHECK(!stage.measure.is_rough);
+        // Nobody was asked for a part of the letter, if the text has all of it.
+        for (uint32_t at = 0; is_old && at < widths.letters_count; at += 1) {
+            TEST_CHECK(widths.letters[at].bytes == 1 || widths.letters[at].bytes == 8);
+        }
+        const uint32_t left = stage.boxes.boxes[0].left + 5U;
+        const uint32_t top = (uint32_t)stage.boxes.boxes[0].top + 5U;
+        if (is_old) {
+            // What goes out is painted over all of its letter.
+            scene_box_is(1, BK_EDIT_BOX_OLD_LETTERS, left + 24U, top, 14, 10);
+            scene_box_is(2, BK_EDIT_BOX_TEXT_OLD, left, top, 24 + 14 + 8, 10);
+        } else {
+            scene_box_is(2, BK_EDIT_BOX_TEXT, left, top, 24 + 14 + 8 + 8, 10);
+        }
+        scene_close();
+    }
+}
+
 static void a_fold_is_nothing(void) {
     const bk_edit_piece piece = scene_piece(0, 1, "x");
     scene_open("a\nb\nc\nd\ne\nf", 0, &piece, 1);
@@ -116,6 +181,7 @@ int main(void) {
         TEST_CASE(only_deletions),
         TEST_CASE(a_long_line),
         TEST_CASE(a_long_line_of_wide_letters),
+        TEST_CASE(a_part_of_a_letter),
         TEST_CASE(a_fold_is_nothing),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

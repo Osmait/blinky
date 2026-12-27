@@ -108,6 +108,24 @@ static bool is_blank_at(bk_name text, uint32_t at) {
     return at < text.size && (text.text[at] == ' ' || text.text[at] == '\t');
 }
 
+// The letters that a range touches. A part of one is no letter of the text: it has no width of its
+// own, and alone it may be wider than all of it.
+static bk_edit_span range_whole(bk_name text, bk_edit_span range) {
+    uint32_t start = 0;
+    BK_ASSERT(range.start <= range.end);
+    BK_ASSERT(range.end <= text.size);
+    while (start < range.start) {
+        const uint32_t bytes = bk_line_letter_bytes(&text.text[start], text.size - start);
+        if (bytes > range.start - start) break;
+        start += bytes;
+    }
+    uint32_t end = start;
+    while (end < range.end) end += bk_line_letter_bytes(&text.text[end], text.size - end);
+    BK_ASSERT(start <= range.start);
+    BK_ASSERT(end <= text.size);
+    return (bk_edit_span){start, end};
+}
+
 // `growUntilVariableBoundaries`, with its letter more at the end.
 static bk_edit_span range_grow(bk_name text, bk_edit_span range) {
     uint32_t start = range.start < text.size ? range.start : text.size;
@@ -122,13 +140,9 @@ static bk_edit_span range_grow(bk_name text, bk_edit_span range) {
            !is_blank_at(text, end) && end - end_min <= GROW_MAX) {
         end += 1U;
     }
-    while (start > 0 && (text.text[start < text.size ? start : start - 1U] & 0xC0U) == 0x80U) {
-        start -= 1U;
-    }
-    while (end < text.size && (text.text[end] & 0xC0U) == 0x80U) end += 1U;
-    BK_ASSERT(start <= end);
-    BK_ASSERT(end <= text.size);
-    return (bk_edit_span){start, end};
+    BK_ASSERT(start <= start_max);
+    BK_ASSERT(end >= end_min);
+    return range_whole(text, (bk_edit_span){start, end});
 }
 
 static uint32_t far_pixels(bk_edit_measure *measure, bk_name text, uint32_t bytes) {

@@ -130,7 +130,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/api/next_edit_order_model.c tests/api/view_world.c tests/text/app.c)
   blinky_fuzzer(folds_api_fuzz tests/api/folds_fuzz.c tests/text/app.c)
   blinky_fuzzer(edit_boxes_fuzz tests/features/edit_boxes_fuzz.c tests/features/edit_boxes_model.c
-    tests/text/app.c)
+    tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c tests/base/tree_check.c)
   blinky_fuzzer(edit_lines_fuzz tests/features/edit_lines_fuzz.c tests/features/edit_lines_model.c
     tests/text/app.c)
   blinky_fuzzer(features_fuzz tests/api/features_fuzz.c tests/text/app.c)
@@ -520,7 +520,8 @@ else()
   blinky_test(hint_labels_test tests/features/hint_labels_test.c)
   blinky_test(edit_piece_test tests/features/edit_piece_test.c tests/text/app.c)
   blinky_test(edit_boxes_test tests/features/edit_boxes_test.c tests/features/edit_boxes_model.c
-    tests/features/edit_scene.c tests/text/app.c)
+    tests/features/edit_scene.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
+    tests/base/tree_check.c)
   blinky_test(edit_colours_test tests/features/edit_colours_test.c tests/text/app.c)
   target_link_libraries(edit_colours_test PRIVATE blinky_grammars)
   blinky_test(edit_measure_test tests/features/edit_measure_test.c tests/features/edit_scene.c
