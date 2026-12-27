@@ -690,6 +690,7 @@ static void author_edit(bk_document *document, const bk_edit_batch *batch, bk_an
         bk_room_make_records(document, bk_author_records(document, batch->continues), answer);
     }
     change_begin(document);
+    document->authorship.is_of_others = batch->of_others && !document->authorship.is_undoing;
     bk_record opened = {.tag = batch->tag};
     if (!batch->continues) opened.flags = BK_RECORD_OPENS;
     edit_line_end done = {.byte = UINT64_MAX};
@@ -712,6 +713,7 @@ static void author_edit(bk_document *document, const bk_edit_batch *batch, bk_an
         removed_forget(document, &removed);
     }
     bk_followers_finish(document);
+    document->authorship.is_of_others = false;
     if (batch->of_others) bk_author_others(document);
     if (!batch->of_others) document->is_group_open = true;
 }

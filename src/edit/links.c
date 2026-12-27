@@ -58,8 +58,10 @@ bk_link bk_links_range(const bk_editor *editor, uint32_t index) {
     const bk_links *self = &editor->links;
     BK_ASSERT(index < self->count);
     const bk_anchor *ends = links_ends(self, index);
-    const bk_link range = {.start = bk_anchor_place(editor->document, ends[0]).at,
+    bk_link range = {.start = bk_anchor_place(editor->document, ends[0]).at,
         .end = bk_anchor_place(editor->document, ends[1]).at};
+    // Others took out all of it, and wrote there.
+    if (range.start > range.end) range.start = range.end;
     BK_ASSERT(range.start <= range.end);
     return range;
 }
@@ -74,16 +76,20 @@ static bool links_has_cursor(const bk_editor *editor, bk_link range) {
     return range.start <= place && place <= range.end;
 }
 
-// `AlwaysGrowsWhenTypingAtEdges`.
+// `AlwaysGrowsWhenTypingAtEdges`. What other people write at an end is not of the name, or it would
+// go to all the other ranges.
 static bk_result links_add(bk_editor *editor, bk_link range) {
     bk_links *self = &editor->links;
     BK_ASSERT(self->count < self->ranges_max);
     BK_ASSERT(range.start <= range.end);
     bk_anchor *ends = links_ends(self, self->count);
-    const bk_result start = bk_anchor_add(editor->document, range.start, BK_SIDE_BEFORE, &ends[0]);
+    const bk_side others = range.start == range.end ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
+    const bk_result start = bk_anchor_add_apart(
+        editor->document, range.start, BK_SIDE_BEFORE, others, &ends[0]);
     BK_ASSERT(start != BK_INVALID);
     if (start != BK_OK) return start;
-    const bk_result end = bk_anchor_add(editor->document, range.end, BK_SIDE_AFTER, &ends[1]);
+    const bk_result end = bk_anchor_add_apart(
+        editor->document, range.end, BK_SIDE_AFTER, BK_SIDE_BEFORE, &ends[1]);
     if (end == BK_OK) {
         self->count += 1;
     } else {
@@ -133,10 +139,27 @@ static bool links_is_shared(const bk_editor *editor) {
     return false;
 }
 
+// Whether other people took out all of a range and wrote there. Its text is not the same as the one
+// of the others any more, and what is written in it would go beside theirs.
+static bool links_is_gone(const bk_editor *editor) {
+    BK_ASSERT(editor->links.count > 0);
+    BK_ASSERT(editor->links.count <= editor->links.ranges_max);
+    for (uint32_t index = 0; index < editor->links.count; index += 1) {
+        const bk_anchor *ends = links_ends(&editor->links, index);
+        const uint32_t start = bk_anchor_place(editor->document, ends[0]).at;
+        if (start > bk_anchor_place(editor->document, ends[1]).at) return true;
+    }
+    return false;
+}
+
 void bk_links_look(bk_editor *editor) {
     bk_links *self = &editor->links;
     BK_ASSERT(self->count <= self->ranges_max);
     if (self->count == 0) return;
+    if (links_is_gone(editor)) {
+        bk_links_end(editor);
+        return;
+    }
     const bk_document *document = editor->document;
     const bk_link first = bk_links_range(editor, 0);
     bool is_inside = document->changes_count > document->changes_first;

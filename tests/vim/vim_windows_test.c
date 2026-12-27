@@ -237,8 +237,26 @@ static void a_question_that_ends_leaves_the_other_window_free(void) {
     vim_world_edit(&world, 0, 0, "x");
     TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
     vim_world_go(&world);
-    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "0x") == BLK_OK);
     vim_world_check(&world, lines_of_a, 0);
+    vim_world_close(&world);
+}
+
+/// The app writes just where the cursors are, and each one stays on its letter, as after
+/// `nvim_buf_set_text`.
+static void an_edit_of_the_app_at_the_cursor_leaves_it_on_its_letter(void) {
+    vim_world world;
+    open_text(&world, "one two");
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "w") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "w") == BLK_OK);
+    vim_world_edit(&world, 4, 4, "new ");
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    vim_world_check(&world, "one new wo", 8);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "rz") == BLK_OK);
+    vim_world_check(&world, "one new zo", 8);
     vim_world_close(&world);
 }
 
@@ -520,7 +538,8 @@ static void a_global_goes_to_its_lines_after_an_edit_of_the_app(void) {
             answer(&world, number);
         }
         TEST_CHECK(!is_waiting(&world));
-        vim_world_check(&world, texts[index], 3U * steps[index]);
+        // On its letter, after the last note: the line 8 and the line 5 in Neovim.
+        vim_world_check(&world, texts[index], (3U * steps[index]) + 8U);
         vim_world_close(&world);
     }
     // Nobody knows where the lines are after two edits, and it says so.
@@ -601,7 +620,7 @@ static void a_global_goes_once_to_each_line_that_is_left(void) {
 
 /// A window that did not see an edit of the app still does not after an edit of the other window.
 static void a_window_sees_all_the_edits_since_its_last_key(void) {
-    static const char *const others[] = {"u", "ggdd", "x", "ggddu", "<C-r>"};
+    static const char *const others[] = {"u", "ggdd", "ggx", "ggddu", "<C-r>"};
     static const char *const texts[] = {"one\ntwo\ntree\nfour", "one\ntwo\ntree\nfour",
         "se x\none\ntwo\ntree\nfour", "use x\none\ntwo\ntree\nfour", "use x\none\ntwo\ntree\nfour"};
     for (uint32_t index = 0; index < 5; index += 1) {
@@ -931,6 +950,7 @@ int main(void) {
         TEST_CASE(two_edits_of_the_app_end_what_was_open),
         TEST_CASE(two_edits_of_the_app_move_the_area_below_a_line),
         TEST_CASE(a_question_that_ends_leaves_the_other_window_free),
+        TEST_CASE(an_edit_of_the_app_at_the_cursor_leaves_it_on_its_letter),
         TEST_CASE(the_end_of_an_insert_closes_the_commands_of_the_app),
         TEST_CASE(an_escape_ends_the_commands_of_the_other_window),
         TEST_CASE(a_mapping_that_goes_round_leaves_nothing_open),

@@ -982,21 +982,23 @@ void bk_editor_leave(bk_editor *editor) {
     BK_ASSERT(editor->anchors_count == 0);
 }
 
-static bk_anchor editor_anchor(
-    bk_editor *editor, const bk_reader *reader, bk_spot spot, bk_side side) {
+static bk_anchor editor_anchor(bk_editor *editor, const bk_reader *reader, bk_spot spot,
+    bk_side side, bk_side side_of_others) {
     BK_ASSERT(side == BK_SIDE_BEFORE || side == BK_SIDE_AFTER);
     BK_ASSERT(bk_spot_is_same(bk_editor_spot_valid(editor, spot), spot));
     bk_anchor anchor = {.index = EDITOR_NO_ANCHOR};
     // Without room, that cursor keeps its place when somebody else edits.
-    const bk_result result = bk_anchor_add(
-        editor->document, bk_spot_byte(reader, spot), side, &anchor);
+    const bk_result result = bk_anchor_add_apart(
+        editor->document, bk_spot_byte(reader, spot), side, side_of_others, &anchor);
     if (result != BK_OK) anchor.index = EDITOR_NO_ANCHOR;
     return anchor;
 }
 
-// Each selection grows when something is typed at its ends, as `AlwaysGrowsWhenTypingAtEdges`. The
-// main one is the first one, as there may not be room for all, and then come the others as they go
-// in the text.
+// Each selection grows when something is typed at its ends, as `AlwaysGrowsWhenTypingAtEdges`. In
+// Monaco there are no other people. What they write there is not in the selection, or the next key
+// would delete it, and a cursor stays before it: two words that are typed at once would mix.
+// The main one is the first one, as there may not be room for all, and then come the others as they
+// go in the text.
 static void editor_track(bk_editor *editor) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->cursors.count <= editor->cursors.count_max);
@@ -1009,10 +1011,11 @@ static void editor_track(bk_editor *editor) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         const uint32_t first = 2U * at;
         editor->anchors_of[index] = at;
+        const bk_side others = bk_selection_is_empty(&selection) ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
         editor->anchors[first] = editor_anchor(
-            editor, &reader, bk_selection_first(&selection), BK_SIDE_BEFORE);
+            editor, &reader, bk_selection_first(&selection), BK_SIDE_BEFORE, others);
         editor->anchors[first + 1U] = editor_anchor(
-            editor, &reader, bk_selection_last(&selection), BK_SIDE_AFTER);
+            editor, &reader, bk_selection_last(&selection), BK_SIDE_AFTER, BK_SIDE_BEFORE);
         if (at + 1U == editor->cursors.count) break;
         if (editor->cursors.order[next] == 0) next += 1;
         index = editor->cursors.order[next];
@@ -1047,7 +1050,9 @@ static bk_selection editor_follow_one(
     const uint32_t at = 2U * editor->anchors_of[index];
     bk_spot first = editor_anchor_spot(editor, reader, at, bk_selection_first(&old));
     const bk_spot last = editor_anchor_spot(editor, reader, at + 1U, bk_selection_last(&old));
-    if (bk_selection_is_empty(&old)) first = last;
+    // Others may take out all that was selected, and write in its place. Then it is a cursor.
+    const bool is_gone = bk_spot_compare(first, last) > 0;
+    if (bk_selection_is_empty(&old) || is_gone) first = last;
     const bool is_forward = bk_spot_compare(old.anchor, old.place) <= 0;
     return is_forward ? (bk_selection){.anchor = first, .place = last}
                       : (bk_selection){.anchor = last, .place = first};

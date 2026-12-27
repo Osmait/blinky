@@ -85,6 +85,13 @@ bk_anchors bk_anchors_create(bk_arena *arena, uint32_t count_max) {
 }
 
 bk_result bk_anchor_add(bk_document *document, uint64_t byte, bk_side side, bk_anchor *added) {
+    BK_ASSERT(added != NULL);
+    BK_ASSERT(side == BK_SIDE_BEFORE || side == BK_SIDE_AFTER);
+    return bk_anchor_add_apart(document, byte, side, side, added);
+}
+
+bk_result bk_anchor_add_apart(
+    bk_document *document, uint64_t byte, bk_side side, bk_side side_of_others, bk_anchor *added) {
     bk_anchors *anchors = &document->anchors;
     BK_ASSERT(added != NULL);
     BK_ASSERT(side == BK_SIDE_BEFORE || side == BK_SIDE_AFTER);
@@ -119,7 +126,8 @@ bk_result bk_anchor_add(bk_document *document, uint64_t byte, bk_side side, bk_a
     block_add(group, block, (uint32_t)byte);
     anchors->slots[index] = (bk_anchor_slot){.byte = (uint32_t)byte - group->shift - block->shift,
         .age = age + 1U,
-        .side = (uint16_t)side,
+        .side = (uint8_t)side,
+        .side_of_others = (uint8_t)side_of_others,
         .is_inside = false};
     *added = (bk_anchor){.index = index, .age = age + 1U};
     return BK_OK;
@@ -243,7 +251,8 @@ static void block_leave(
         if (!slot_is_used(slot)) continue;
         const uint32_t place = slot->byte + block->shift + shift;
         if (place < start || place > end_old) continue;
-        slot->byte = bk_anchor_leave(move, (bk_byte){place}, (bk_side)slot->side);
+        const uint8_t side = move->of_others ? slot->side_of_others : slot->side;
+        slot->byte = bk_anchor_leave(move, (bk_byte){place}, (bk_side)side);
         slot->is_inside = true;
         block->has_inside = true;
     }
@@ -339,7 +348,10 @@ void bk_anchors_leave(bk_document *document, const bk_change *change, bool moves
     BK_ASSERT(anchors->count_used <= anchors->count_top);
     if (anchors->count_used == 0) return;
     const bk_reader reader = bk_document_reader(document);
-    const bk_anchor_move move = {.reader = &reader, .change = change, .moves_all = moves_all};
+    const bk_anchor_move move = {.reader = &reader,
+        .change = change,
+        .moves_all = moves_all,
+        .of_others = document->authorship.is_of_others};
     const uint32_t groups = ((anchors->count_top - 1U) / GROUP_SLOTS) + 1U;
     for (uint32_t index = 0; index < groups; index += 1) {
         const bk_anchor_group *group = &anchors->groups[index];

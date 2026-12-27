@@ -151,16 +151,20 @@ void bk_vim_window_places(bk_vim_window *window, uint32_t *places[BK_VIM_PLACES]
     }
 }
 
-/// The places of a window after the last changes of its text.
-static void follow_text(bk_vim_window *window) {
+/// The places of a window after the last changes of its text. `is_app`: the app wrote it, or
+/// another person, and not a key in another window.
+static void follow_text(bk_vim_window *window, bool is_app) {
     const blk_document *document = window->buffer->document;
     BK_ASSERT(document != NULL);
     BK_ASSERT(window->id > 0);
     uint32_t *places[BK_VIM_PLACES];
     bk_vim_window_places(window, places);
     for (uint32_t index = 0; index < BK_VIM_PLACES; index += 1) {
-        // What goes before the letters of the area is not in it.
-        const bool goes_after = index < BK_VIM_PLACES_AREA && bk_vim_is_visual(window->mode);
+        // What goes before the letters of the area is not in it. In Normal mode the cursor is on a
+        // letter and stays there, as `fix_cursor_cols` of Neovim does.
+        const bool is_on_letter = bk_vim_is_visual(window->mode) ||
+                                  (is_app && window->mode == BK_VIM_NORMAL);
+        const bool goes_after = index < BK_VIM_PLACES_AREA && is_on_letter;
         *places[index] = follow_place(document, 0, *places[index], goes_after);
     }
     bk_vim_surround *surround = &window->surround;
@@ -282,16 +286,14 @@ static void follow_frames(const bk_vim_window *window, bool knows_all) {
 }
 
 /// Whether the selection is the one that the window shows, which went with the text to some side.
+/// Each end may go to another one: it is before what is written there, or after it.
 static bool follow_is_shown(const bk_vim_window *window, const bk_vim_sides *sides,
     const blk_selection *main, uint32_t count) {
-    bool is_same = false;
     BK_ASSERT(count > 0);
     BK_ASSERT(sides->anchor[0] <= sides->anchor[1]);
-    for (uint32_t side = 0; side < 2 && !is_same; side += 1) {
-        is_same = count == window->selected_count && main->anchor == sides->anchor[side] &&
-                  main->cursor == sides->cursor[side];
-    }
-    return is_same;
+    const bool has_anchor = main->anchor == sides->anchor[0] || main->anchor == sides->anchor[1];
+    const bool has_cursor = main->cursor == sides->cursor[0] || main->cursor == sides->cursor[1];
+    return count == window->selected_count && has_anchor && has_cursor;
 }
 
 void bk_vim_follow_editor(bk_vim_window *window, const bk_vim_sides *sides) {
@@ -329,7 +331,7 @@ void bk_vim_follow_others(bk_vim_window *window, uint64_t before) {
         if (other == window || other->buffer != window->buffer) continue;
         if (other->version != before) continue; // Its next key sees that the text is another one.
         const bk_vim_sides sides = follow_sides(other);
-        follow_text(other);
+        follow_text(other, false);
         bk_vim_follow_editor(other, &sides);
         other->version = window->version;
     }
@@ -440,7 +442,7 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
             if (inserts && window->vim->is_repeat_recording) {
                 follow_record(window, (uint32_t)main.cursor);
             }
-            follow_text(window);
+            follow_text(window, true);
             // The editor knows on which side of a text that is written there it is.
             if (inserts && sides.is_cursor) window->cursor = (uint32_t)main.cursor;
         } else {

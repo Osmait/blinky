@@ -30,7 +30,8 @@ typedef struct bk_anchor {
 typedef struct bk_anchor_slot {
     uint32_t age;  // Odd if it is in use.
     uint32_t byte; // Without the shift of its block. If it is free, the next free one.
-    uint16_t side;
+    uint8_t side;
+    uint8_t side_of_others; // For what other people write: `text/author.h`.
     bool is_inside; // Only during an edit: `byte` is how many units of UTF-16 from its start.
 } bk_anchor_slot;
 
@@ -73,6 +74,10 @@ bk_anchors bk_anchors_create(bk_arena *arena, uint32_t count_max);
 
 /// BK_INVALID if there is no such place, and BK_LIMIT_REACHED if there are already `anchors_max`.
 bk_result bk_anchor_add(bk_document *document, uint64_t byte, bk_side side, bk_anchor *added);
+/// The same with another side for what other people write there: a selection grows with what its
+/// person types at its ends, and not with what somebody else does.
+bk_result bk_anchor_add_apart(
+    bk_document *document, uint64_t byte, bk_side side, bk_side side_of_others, bk_anchor *added);
 /// Whether it was added and not removed. For what comes from outside.
 bool bk_anchor_is_used(const bk_document *document, bk_anchor anchor);
 
@@ -86,6 +91,7 @@ typedef struct bk_anchor_move {
     const bk_reader *reader; // Of the old text.
     const bk_change *change;
     bool moves_all; // To the end of the new text.
+    bool of_others; // For a block of anchors, which side is the good one.
 } bk_anchor_move;
 
 /// How many units of UTF-16 after the start of the change a place will be, if it is not before the

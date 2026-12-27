@@ -88,7 +88,7 @@ static void test_a_word_is_one_step(void) {
     }
     uint8_t text[DESK_TEXT_MAX];
     TEST_CHECK(desk_text(&desks[0], text) == 12);
-    TEST_CHECK(memcmp(text, "wXXXXord....", 12) == 0);
+    TEST_CHECK(memcmp(text, "wXXXordX....", 12) == 0);
     const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
     TEST_CHECK(blk_editor_do(desks[0].editor, &undo, NULL) == BLK_OK);
     TEST_CHECK(desk_text(&desks[0], text) == 8);
@@ -97,9 +97,160 @@ static void test_a_word_is_one_step(void) {
     const blk_editor_command redo = {.size = sizeof(redo), .kind = BLK_DO_REDO};
     TEST_CHECK(blk_editor_do(desks[0].editor, &redo, NULL) == BLK_OK);
     TEST_CHECK(desk_text(&desks[0], text) == 12);
-    TEST_CHECK(memcmp(text, "wXXXXord....", 12) == 0);
+    TEST_CHECK(memcmp(text, "wXXXordX....", 12) == 0);
     desk_close(&desks[0]);
     desk_close(&desks[1]);
+}
+
+// Two people type in the same place, as in a document that both just opened. A message goes after
+// each few keys, and then who came first is the first one, or the one with the larger number.
+static void test_words_typed_at_once_are_whole(void) {
+    static const char *const words[2] = {"hello there!", "GOOD MORNING"};
+    const uint32_t size = (uint32_t)strlen(words[0]);
+    TEST_CHECK(strlen(words[1]) == size);
+    for (uint32_t keys = 0; keys < 5; keys += 1) {
+        desk desks[2];
+        desk_open(&desks[0], "", 71);
+        desk_open(&desks[1], "", 42);
+        for (uint32_t at = 0; at < size; at += 1) {
+            for (uint32_t index = 0; index < 2; index += 1) {
+                const char key[2] = {words[index][at], 0};
+                desk_types(&desks[index], key);
+                if (keys == 0) desk_gets(&desks[1U - index], &desks[index]);
+            }
+            if (keys == 0 || (at + 1U) % keys != 0) continue;
+            desk_gets(&desks[0], &desks[1]);
+            desk_gets(&desks[1], &desks[0]);
+        }
+        desk_gets(&desks[0], &desks[1]);
+        desk_gets(&desks[1], &desks[0]);
+        for (uint32_t index = 0; index < 2; index += 1) {
+            desk_text_is(
+                &desks[index], keys == 0 ? "GOOD MORNINGhello there!" : "hello there!GOOD MORNING");
+            desk_close(&desks[index]);
+        }
+    }
+}
+
+static void desk_writes(const desk *self, uint64_t start, uint64_t end, const char *text) {
+    const blk_edit edit = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self->document, &command, NULL) == BLK_OK);
+}
+
+static void desk_selection_is(const desk *self, uint64_t anchor, uint64_t cursor) {
+    blk_selection now = {.anchor = 0};
+    TEST_CHECK(blk_editor_selections(self->editor, &now, 1) == 1);
+    TEST_CHECK(now.anchor == anchor);
+    TEST_CHECK(now.cursor == cursor);
+}
+
+// A selection has the letters that were selected, and not what another one writes at its ends. What
+// the app writes in the same document goes in, as in Monaco.
+static void test_a_selection_does_not_take_what_others_write(void) {
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        const bool is_forward = turn == 0;
+        desk desks[2];
+        desk_open(&desks[0], "the name", 71);
+        desk_open(&desks[1], "", 42);
+        desk_gets(&desks[1], &desks[0]);
+        const blk_selection name = {.anchor = is_forward ? 4 : 8, .cursor = is_forward ? 8 : 4};
+        TEST_CHECK(blk_editor_select(desks[0].editor, &name, 1, NULL) == BLK_OK);
+        desk_writes(&desks[1], 8, 8, " of my dog");
+        desk_writes(&desks[1], 4, 4, "old ");
+        desk_gets(&desks[0], &desks[1]);
+        desk_selection_is(&desks[0], is_forward ? 8 : 12, is_forward ? 12 : 8);
+        // One of the app and one of another person, and the editor sees both at once.
+        desk_writes(&desks[0], 12, 12, "s");
+        desk_writes(&desks[1], 12, 12, "!");
+        desk_gets(&desks[0], &desks[1]);
+        desk_selection_is(&desks[0], is_forward ? 8 : 13, is_forward ? 13 : 8);
+        desk_text_is(&desks[0], "the old names! of my dog");
+        desk_types(&desks[0], "age");
+        desk_text_is(&desks[0], "the old age! of my dog");
+        desk_gets(&desks[1], &desks[0]);
+        desk_text_is(&desks[1], "the old age! of my dog");
+        desk_close(&desks[0]);
+        desk_close(&desks[1]);
+    }
+}
+
+// Another one writes over all that was selected.
+static void test_a_selection_that_goes_away_is_a_cursor(void) {
+    desk desks[2];
+    desk_open(&desks[0], "the name", 71);
+    desk_open(&desks[1], "", 42);
+    desk_gets(&desks[1], &desks[0]);
+    const blk_selection name = {.anchor = 8, .cursor = 4};
+    TEST_CHECK(blk_editor_select(desks[0].editor, &name, 1, NULL) == BLK_OK);
+    desk_writes(&desks[1], 4, 8, "age");
+    desk_gets(&desks[0], &desks[1]);
+    desk_text_is(&desks[0], "the age");
+    blk_selection now = {.anchor = 0};
+    TEST_CHECK(blk_editor_selections(desks[0].editor, &now, 1) == 1);
+    TEST_CHECK(now.anchor == now.cursor);
+    desk_types(&desks[0], "x");
+    desk_gets(&desks[1], &desks[0]);
+    uint8_t text[DESK_TEXT_MAX];
+    TEST_CHECK(desk_text(&desks[1], text) == 8); // Nothing of the other one went away.
+    desk_close(&desks[0]);
+    desk_close(&desks[1]);
+}
+
+// Who goes back to a place of a snippet writes over it, and not over what another one wrote after.
+static void test_a_place_of_a_snippet_does_not_take_what_others_write(void) {
+    desk desks[2];
+    desk_open(&desks[0], ".", 71);
+    desk_open(&desks[1], "", 42);
+    desk_gets(&desks[1], &desks[0]);
+    const char *text = "f(${1:one}, ${2:two})$0";
+    const blk_snippet snippet = {.size = sizeof(snippet),
+        .flags = BLK_SNIPPET_WITHOUT_TOKENS,
+        .text = {.text = (const uint8_t *)text, .text_bytes = strlen(text)}};
+    TEST_CHECK(blk_editor_snippet(desks[0].editor, &snippet, NULL) == BLK_OK);
+    desk_gets(&desks[1], &desks[0]);
+    desk_writes(&desks[1], 5, 5, "+1");
+    desk_writes(&desks[1], 2, 2, "-");
+    desk_gets(&desks[0], &desks[1]);
+    desk_selection_is(&desks[0], 3, 6);
+    TEST_CHECK(desk_does(&desks[0], BLK_DO_SNIPPET_NEXT) == BLK_OK);
+    TEST_CHECK(desk_does(&desks[0], BLK_DO_SNIPPET_PREVIOUS) == BLK_OK);
+    desk_selection_is(&desks[0], 3, 6);
+    desk_types(&desks[0], "a");
+    desk_text_is(&desks[0], "f(-a+1, two).");
+    desk_close(&desks[0]);
+    desk_close(&desks[1]);
+}
+
+// The names of a tag that change together, and what another one writes after one is not of the
+// name.
+static void test_a_linked_name_does_not_take_what_others_write(void) {
+    for (uint32_t index = 0; index < 2; index += 1) {
+        desk desks[2];
+        desk_open(&desks[0], "<div></div>", 71);
+        desk_open(&desks[1], "", 42);
+        desk_gets(&desks[1], &desks[0]);
+        const blk_selection cursor = {.anchor = 4, .cursor = 4};
+        TEST_CHECK(blk_editor_select(desks[0].editor, &cursor, 1, NULL) == BLK_OK);
+        const blk_range names[2] = {{.start = 1, .end = 4}, {.start = 7, .end = 10}};
+        TEST_CHECK(blk_editor_link(desks[0].editor, names, 2, NULL, NULL) == BLK_OK);
+        desk_writes(&desks[1], 4, 4, "-1");
+        desk_gets(&desks[0], &desks[1]);
+        desk_text_is(&desks[0], "<div-1></div>");
+        desk_types(&desks[0], "s");
+        desk_text_is(&desks[0], "<divs-1></divs>");
+        // One of the names goes away, and somebody writes there: they are not the same any more.
+        desk_gets(&desks[1], &desks[0]);
+        const uint64_t start = index == 0 ? 1 : 10;
+        desk_writes(&desks[1], start, start + 4U, "p");
+        desk_gets(&desks[0], &desks[1]);
+        desk_types(&desks[0], "xy");
+        desk_text_is(&desks[0], index == 0 ? "<xyp-1></divs>" : "<divsxy-1></p>");
+        TEST_CHECK(blk_editor_linked(desks[0].editor, NULL, 0) == 0);
+        desk_close(&desks[0]);
+        desk_close(&desks[1]);
+    }
 }
 
 // Two people delete the same line, and one of them undoes it. The line stays out, as the other one
@@ -158,6 +309,11 @@ static void test_redo_of_what_another_one_deleted(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_a_word_is_one_step),
+        TEST_CASE(test_words_typed_at_once_are_whole),
+        TEST_CASE(test_a_selection_does_not_take_what_others_write),
+        TEST_CASE(test_a_selection_that_goes_away_is_a_cursor),
+        TEST_CASE(test_a_place_of_a_snippet_does_not_take_what_others_write),
+        TEST_CASE(test_a_linked_name_does_not_take_what_others_write),
         TEST_CASE(test_undo_of_what_two_deleted),
         TEST_CASE(test_redo_of_what_another_one_deleted),
         TEST_CASE(test_alone_it_is_the_same_editor),

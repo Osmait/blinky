@@ -119,7 +119,85 @@ static void test_others_write_between_the_keys(void) {
     }
 }
 
+// Vim over a text that starts here, and somebody else who has it too.
+typedef struct both {
+    vim_world vim;
+    blk_together *mine;
+    other theirs;
+} both;
+
+static void both_open(both *self, const char *text, const char *keys) {
+    vim_world_open(&self->vim, vim_piece(text), 0, (vim_world_size){.columns = 0});
+    self->mine = together_of(&self->vim.memory, self->vim.document, 3, BLK_TOGETHER_STARTS);
+    self->theirs = (other){.document = NULL};
+    TEST_CHECK(blk_document_create(&(blk_document_options){.size = sizeof(blk_document_options),
+                                       .allocator = app_allocator(&self->theirs.memory),
+                                       .text_bytes_max = WORLD_DOCUMENT_BYTES},
+                   &self->theirs.document) == BLK_OK);
+    self->theirs.together = together_of(&self->theirs.memory, self->theirs.document, 8, 0);
+    together_gets(self->theirs.together, self->mine);
+    TEST_CHECK(vim_world_keys(&self->vim, keys) == BLK_OK);
+}
+
+static void both_close(both *self) {
+    TEST_CHECK(blk_together_destroy(self->mine) == BLK_OK);
+    TEST_CHECK(blk_together_destroy(self->theirs.together) == BLK_OK);
+    TEST_CHECK(blk_document_destroy(self->theirs.document) == BLK_OK);
+    TEST_CHECK(self->theirs.memory.alive == 0);
+    vim_world_close(&self->vim);
+}
+
+static void other_puts(const both *self, uint64_t at, const char *text) {
+    const blk_edit edit = {
+        .start = at, .end = at, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self->theirs.document, &command, NULL) == BLK_OK);
+}
+
+static void vim_text_is(const both *self, const char *expected) {
+    static uint8_t text[TEXT_MAX];
+    const uint32_t size = text_of(self->vim.document, text);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(text, expected, strlen(expected)) == 0);
+}
+
+// What another one writes at two places after some keys, both in one step, and what the next ones
+// do.
+typedef struct both_row {
+    const char *text;
+    const char *before;
+    uint32_t places[2]; // The second one goes first.
+    const char *words[2];
+    const char *after;
+    const char *expected;
+} both_row;
+
+// No key takes away what another one wrote just at the cursor, or at an end of an area. In Normal
+// mode the cursor stays on its letter, as when `nvim_buf_set_text` writes there.
+static void test_keys_do_not_take_what_others_write(void) {
+    static const both_row rows[] = {
+        {"the name of it", "w", {4, 8}, {"old ", "s"}, "x", "the old ames of it"},
+        {"the name of it", "wi", {4, 8}, {"old ", "s"}, "my <Esc>", "the my old names of it"},
+        {"the name of it", "wve", {4, 8}, {"old ", "s"}, "d", "the old s of it"},
+        {"the name of it", "wevb", {4, 8}, {"old ", "s"}, "d", "the old s of it"},
+        {"a\nbb\nc", "jV", {2, 5}, {"x", "y"}, "d", "a\nyc"},
+        {"a\nbb\nc", "jv$", {2, 5}, {"x", "y"}, "d", "a\nxyc"},
+    };
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        const both_row *row = &rows[index];
+        both self;
+        both_open(&self, row->text, row->before);
+        other_puts(&self, row->places[1], row->words[1]);
+        other_puts(&self, row->places[0], row->words[0]);
+        together_gets(self.mine, self.theirs.together);
+        TEST_CHECK(vim_world_keys(&self.vim, row->after) == BLK_OK);
+        vim_text_is(&self, row->expected);
+        both_close(&self);
+    }
+}
+
 int main(void) {
-    static const test_case cases[] = {TEST_CASE(test_others_write_between_the_keys)};
+    static const test_case cases[] = {TEST_CASE(test_keys_do_not_take_what_others_write),
+        TEST_CASE(test_others_write_between_the_keys)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

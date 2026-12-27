@@ -158,12 +158,96 @@ static void somebody_comes(const desk *from) {
     desk_close(&one);
 }
 
-void editors_run(const uint8_t *data, uint32_t size) {
+// A selection and its letters
+// ----------------------------------------------------------------------
+
+// Each letter from `a` to `z` is once in the text, or not any more. What others write are numbers.
+typedef struct letters_there {
+    uint32_t before; // The ones before the selection, one bit for each.
+    uint32_t inside;
+} letters_there;
+
+static bool is_letter(uint8_t byte) {
+    return byte >= 'a' && byte <= 'z';
+}
+
+static uint32_t letter_bit(uint8_t byte) {
+    return is_letter(byte) ? 1U << (uint32_t)(byte - 'a') : 0;
+}
+
+static letters_there letters_of(const uint8_t *text, uint32_t size, uint32_t first, uint32_t last) {
+    letters_there there = {.before = 0};
+    TEST_CHECK(first <= last && last <= size);
+    for (uint32_t at = 0; at < last; at += 1) {
+        if (at < first) there.before |= letter_bit(text[at]);
+        if (at >= first) there.inside |= letter_bit(text[at]);
+    }
+    return there;
+}
+
+static void somebody_writes(editors *self, const desk *one) {
+    const uint32_t size = (uint32_t)blk_text_end(blk_document_text(one->document)).byte;
+    const uint32_t start = next(self) % (size + 1U);
+    const uint32_t gone = next(self) % 2U == 0 ? 0 : next(self) % 6U;
+    const blk_edit edit = {.start = start,
+        .end = start + gone < size ? start + gone : size,
+        .text = (const uint8_t *)"0123",
+        .text_bytes = next(self) % 4U};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(one->document, &command, NULL) == BLK_OK);
+}
+
+// One selects, others write, and the selection has the letters of before that are still there. Its
+// first letter is still at its start, and the last one at its end, unless somebody took them out.
+// False if there is not much to select.
+static bool letters_step(editors *self, const desk *one, const desk *other) {
+    static uint8_t text[DESK_TEXT_MAX];
+    uint32_t size = desk_text(one, text);
+    uint32_t first = next(self) % (size + 1U);
+    uint32_t last = first + (next(self) % 8U);
+    if (last > size) last = size;
+    while (first < last && !is_letter(text[first])) first += 1;
+    while (first < last && !is_letter(text[last - 1U])) last -= 1;
+    const bool is_forward = next(self) % 2U == 0;
+    const blk_selection wanted = {
+        .anchor = is_forward ? first : last, .cursor = is_forward ? last : first};
+    TEST_CHECK(blk_editor_select(one->editor, &wanted, 1, NULL) == BLK_OK);
+    const letters_there old = letters_of(text, size, first, last);
+    const uint8_t ends[2] = {first < last ? text[first] : 0, first < last ? text[last - 1U] : 0};
+    const uint32_t edits = 1U + (next(self) % 4U);
+    for (uint32_t edit = 0; edit < edits; edit += 1) somebody_writes(self, other);
+    TEST_CHECK(desk_gets(one, other));
+
+    size = desk_text(one, text);
+    const uint32_t alive = letters_of(text, size, 0, size).inside;
+    blk_selection now = {.anchor = 0};
+    TEST_CHECK(blk_editor_selections(one->editor, &now, 1) == 1);
+    first = (uint32_t)(now.anchor < now.cursor ? now.anchor : now.cursor);
+    last = (uint32_t)(now.anchor < now.cursor ? now.cursor : now.anchor);
+    const letters_there there = letters_of(text, size, first, last);
+    TEST_CHECK(there.before == (old.before & alive));
+    TEST_CHECK(there.inside == (old.inside & alive));
+    TEST_CHECK(first == last || ((now.anchor < now.cursor) == is_forward && old.inside != 0));
+    if ((alive & letter_bit(ends[0])) != 0) TEST_CHECK(text[first] == ends[0]);
+    if ((alive & letter_bit(ends[1])) != 0) TEST_CHECK(text[last - 1U] == ends[1]);
+    return size < DESK_TEXT_MAX / 2U && alive != 0;
+}
+
+static void letters_run(editors *self) {
+    desk_open(&self->desks[0], "abcdefghijklmnopqrstuvwxyz", 5);
+    desk_open(&self->desks[1], "", 9);
+    TEST_CHECK(desk_gets(&self->desks[1], &self->desks[0]));
+    bool goes_on = true;
+    while (goes_on && self->at < self->size) {
+        goes_on = letters_step(self, &self->desks[0], &self->desks[1]);
+    }
+    texts_are_equal(&self->desks[0], &self->desks[1]);
+    desk_close(&self->desks[0]);
+    desk_close(&self->desks[1]);
+}
+
+static void editing_run(editors *self) {
     static const char start[] = "one two(three) four\n    five \xC3\xA9 six\n\n<b>seven</b>\nlast";
-    editors *self = calloc(1, sizeof(*self));
-    TEST_CHECK(self != NULL);
-    self->data = data;
-    self->size = size;
     desk_open(&self->desks[0], next(self) % 2U == 0 ? "" : start, 5);
     desk_open(&self->desks[1], "", 9);
     TEST_CHECK(desk_gets(&self->desks[1], &self->desks[0]));
@@ -181,6 +265,18 @@ void editors_run(const uint8_t *data, uint32_t size) {
         selections_check(&self->desks[index]);
         somebody_comes(&self->desks[index]);
         desk_close(&self->desks[index]);
+    }
+}
+
+void editors_run(const uint8_t *data, uint32_t size) {
+    editors *self = calloc(1, sizeof(*self));
+    TEST_CHECK(self != NULL);
+    self->data = data;
+    self->size = size;
+    if (next(self) % 4U == 0) {
+        letters_run(self);
+    } else {
+        editing_run(self);
     }
     free(self);
 }

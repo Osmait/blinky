@@ -21,6 +21,11 @@ Versions 0.x may break the API. Each one says how to move to it.
   was the one that was saved. A `BLK_COMMAND_OF_OTHERS` without edits says that others did something that is not seen here.
 - **Several people in one document**: a session can be given to somebody new, and opened from a file, after somebody goes on
   with a word that another person wrote after. The new copy stopped at that word for ever, and nothing said so but `waiting`.
+- **Several people in one document**: what another person writes at an end of a selection is not selected, so the next key does
+  not delete it, and two words that are typed at once in one place are not mixed. The same for the names that change together
+  and the places of a snippet. What the app writes still goes in the selection, as in Monaco.
+- **Vim**: when the app, or another person, writes just where the cursor is in Normal mode, the cursor stays on its letter, as
+  in Neovim. It went to the first new letter, and `x` deleted it.
 - **Different from Monaco**: in overtype, the end of a composition only takes the place of as much as each cursor wrote. It
   deleted other text when the cursor or the document moved meanwhile, with several cursors in one line, and over a selection
   when nothing was written.

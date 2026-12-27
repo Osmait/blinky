@@ -7,6 +7,7 @@
 #include "base/units.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/author.h"
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
@@ -29,8 +30,42 @@ typedef struct world {
     bk_document *document;
     bk_anchor anchors[ANCHORS];
     bk_side sides[ANCHORS];
+    bk_side sides_of_others[ANCHORS];
     uint32_t units[ANCHORS];
+    bool is_shared;    // Some edits are of other people.
+    bool is_of_others; // The last one.
 } world;
+
+// Who keeps what this person does. Nobody undoes here.
+static blk_result anybody_fits(void *context, const blk_edit *edits, uint32_t count,
+    uint32_t more_edits, uint64_t more_written, uint64_t more_deleted) {
+    (void)context;
+    (void)edits;
+    (void)count;
+    (void)more_edits;
+    (void)more_written;
+    (void)more_deleted;
+    return BLK_OK;
+}
+
+static uint32_t anybody_changes(
+    void *context, uint64_t start, uint64_t end, uint64_t written_bytes, uint32_t starts) {
+    uint32_t *done = context;
+    (void)starts;
+    const uint32_t before = *done;
+    *done += (uint32_t)(end - start + written_bytes);
+    return before;
+}
+
+static blk_result nobody_undoes(
+    void *context, uint32_t first, uint32_t end, uint32_t flags, uint64_t *missing_bytes) {
+    (void)context;
+    (void)first;
+    (void)end;
+    (void)flags;
+    *missing_bytes = 0;
+    return BLK_NOTHING_TO_DO;
+}
 
 static uint32_t place_units(const bk_document *document, bk_byte place) {
     const bk_reader reader = bk_document_reader(document);
@@ -50,8 +85,9 @@ static void world_follow(world *self, bool moves_all) {
     const bk_document *document = self->document;
     for (uint32_t index = 0; index < document->changes_count; index += 1) {
         for (uint32_t at = 0; at < ANCHORS; at += 1) {
+            const bk_side side = self->is_of_others ? self->sides_of_others[at] : self->sides[at];
             self->units[at] = marker_move(
-                self->units[at], self->sides[at], &document->changes[index], moves_all);
+                self->units[at], side, &document->changes[index], moves_all);
         }
     }
     for (uint32_t at = 0; at < ANCHORS; at += 1) {
@@ -69,7 +105,16 @@ static void world_anchor(world *self, test_random *random, uint32_t at) {
         while (!bk_reader_is_place(&reader, byte)) byte -= 1;
     }
     self->sides[at] = test_random_next(random) % 2U == 0 ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
-    TEST_CHECK(bk_anchor_add(self->document, byte, self->sides[at], &self->anchors[at]) == BK_OK);
+    self->sides_of_others[at] = self->sides[at];
+    if (test_random_next(random) % 2U == 0) {
+        TEST_CHECK(
+            bk_anchor_add(self->document, byte, self->sides[at], &self->anchors[at]) == BK_OK);
+    } else {
+        const bool is_before = test_random_next(random) % 2U == 0;
+        self->sides_of_others[at] = is_before ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
+        TEST_CHECK(bk_anchor_add_apart(self->document, byte, self->sides[at],
+                       self->sides_of_others[at], &self->anchors[at]) == BK_OK);
+    }
     self->units[at] = place_units(self->document, (bk_byte){byte});
 }
 
@@ -97,7 +142,11 @@ static void world_edit(world *self, test_random *random) {
             .flags = moves_all ? BLK_EDIT_MOVES_ANCHORS : 0U};
         start = end;
     }
-    const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+    self->is_of_others = self->is_shared && test_random_next(random) % 2U == 0;
+    const bk_edit_batch batch = {.edits = edits,
+        .count = count,
+        .forgets = !self->is_shared,
+        .of_others = self->is_of_others};
     const uint64_t version = self->document->version;
     bk_answer answer;
     TEST_CHECK(bk_document_edit(self->document, &batch, &answer) == BK_OK);
@@ -108,8 +157,15 @@ static void every_anchor_moves_as_in_monaco(void) {
     for (uint32_t seed = 0; seed < 30; seed += 1) {
         test_random random = {.state = seed};
         app_memory memory = {.allocations = 0};
+        uint32_t done = 0;
+        const bk_author author = {.context = &done,
+            .fits = anybody_fits,
+            .change = anybody_changes,
+            .undo = nobody_undoes};
         world self = {
-            .document = app_document(&memory, "one \xC3\xB1 two \xE4\xBD\xA0 three\nfour", 8192)};
+            .document = app_document(&memory, "one \xC3\xB1 two \xE4\xBD\xA0 three\nfour", 8192),
+            .is_shared = seed % 2U == 1U};
+        if (self.is_shared) TEST_CHECK(bk_author_set(self.document, &author) == BK_OK);
         for (uint32_t at = 0; at < ANCHORS; at += 1) world_anchor(&self, &random, at);
         for (uint32_t step = 0; step < 400; step += 1) {
             const uint32_t action = test_random_next(&random) % 16U;
@@ -127,6 +183,7 @@ static void every_anchor_moves_as_in_monaco(void) {
             }
         }
         document_check(self.document);
+        if (self.is_shared) TEST_CHECK(bk_author_set(self.document, NULL) == BK_OK);
         TEST_CHECK(bk_document_destroy(self.document) == BK_OK);
     }
 }

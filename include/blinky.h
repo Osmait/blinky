@@ -575,6 +575,9 @@ blk_result blk_document_undo_room(blk_document *document, uint32_t is_redo, blk_
 // What others did may change nothing in this text, as deleting what this person deleted too. Then a
 // command without edits says it: `content` and `version` stay, but undo and redo do not give back a
 // `content` of before, as its text would not be the same.
+//
+// What others write at an end of a selection of an editor is not selected, and a cursor stays
+// before it. What a command without this writes there is selected.
 #define BLK_COMMAND_OF_OTHERS 4U
 
 // What `undo` of an author is asked for.

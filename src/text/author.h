@@ -45,6 +45,7 @@ typedef struct bk_authorship {
     uint64_t versions; // How many of the document were of others.
     uint32_t content;  // A number of the text before this one never comes back.
     bool is_undoing;   // What the author writes now is of this person.
+    bool is_of_others; // During a command, whether another person did it.
     bool goes_on;      // The last record ends in the count of now.
 } bk_authorship;
 

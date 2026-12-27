@@ -71,16 +71,21 @@ static void session_stop_drop(bk_document *document, const bk_snippet_stop *stop
     bk_anchor_remove(document, stop->last);
 }
 
-// Both anchors on other sides. An empty range that never grows may have its end before its start:
-// both go to the start. There is always room for an anchor that was just removed.
+// Both anchors on other sides. What other people write at the ends of a range that grows is not in
+// it: who comes back to it writes over all of it. If it is empty, the cursor stays before that.
+//
+// An empty range that never grows may have its end before its start: both go to the start. There is
+// always room for an anchor that was just removed.
 static void session_stop_grow(bk_document *document, bk_snippet_stop *stop, bool is_growing) {
     BK_ASSERT(stop->is_growing != is_growing);
     const bk_snippet_range range = bk_snippet_stop_range(document, stop);
     session_stop_drop(document, stop);
-    const bk_result first = bk_anchor_add(
-        document, range.start, is_growing ? BK_SIDE_BEFORE : BK_SIDE_AFTER, &stop->first);
-    const bk_result last = bk_anchor_add(
-        document, range.end, is_growing ? BK_SIDE_AFTER : BK_SIDE_BEFORE, &stop->last);
+    const bool stays = is_growing && range.start == range.end;
+    const bk_result first = bk_anchor_add_apart(document, range.start,
+        is_growing ? BK_SIDE_BEFORE : BK_SIDE_AFTER, stays ? BK_SIDE_BEFORE : BK_SIDE_AFTER,
+        &stop->first);
+    const bk_result last = bk_anchor_add_apart(document, range.end,
+        is_growing ? BK_SIDE_AFTER : BK_SIDE_BEFORE, BK_SIDE_BEFORE, &stop->last);
     BK_ASSERT(first == BK_OK);
     BK_ASSERT(last == BK_OK);
     stop->is_growing = is_growing;

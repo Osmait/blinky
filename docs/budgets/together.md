@@ -139,6 +139,9 @@ same groups.
 - What was there to undo before the author came is forgotten.
 - An edit of others does not end the word that this person is typing: the editor asks the document whether all that
   changed was of others.
+- What others write at an end of a selection is not selected, and a cursor stays before it. So two words that are typed at
+  once in one place are both whole, and no key deletes what somebody else wrote after the text was selected. What the app
+  writes in the same document is of this person, and moves the selections as in Monaco (`anchors.md`).
 - A number of the text, `content`, never comes back once something of others joined, also if nothing of it is seen here.
   If two people delete one line and one undoes it, the line stays out, so the text is not the one of before.
 - After an edit of others, the selections that undo would give back are of another text. The cursor goes to what
@@ -178,11 +181,11 @@ p50), undoing one is 3.2 µs more (3.9 µs), and a key of another person takes 2
   little.
 - **The editors** (`tests/together/editors.c`): two people with an editor each edit, undo and get what the other one did,
   at any moment. A number of the text is always of the same text, both end equal, and so does somebody who comes at the
-  end. `together_editors_fuzz` does the same with what libFuzzer says.
+  end. In others, one selects and another one writes: what is selected are the letters of before that are still there. `together_editors_fuzz` does the same with what libFuzzer says.
 - **The same undo**: two editors get the same commands, one with the module and one without. Text, cursors, `can_undo`
   and every step of undo are equal.
 - **Small limits**: the same sessions with room for almost nothing, that reserves when it is asked to.
 - **Nothing lost, and nobody asks**: some sessions of the network repeat, delay and change the order, but lose nothing. In
   them nobody asks for what is missing, so an edit that the module forgets is seen.
-- **Vim** types, repeats and undoes in a document where others write.
+- **Vim** types, repeats and undoes in a document where others write, and takes out nothing that others wrote at its cursor.
 - **A larger version**: the tests run over a library whose structs have one field more, as the ones of the other modules.

@@ -7,7 +7,7 @@ is one byte of the text that moves with every edit, undo and redo.
 
 | What | How much | Why |
 | --- | --- | --- |
-| Each anchor | 12 bytes | Its byte, its age, its side, and whether it is in use |
+| Each anchor | 12 bytes | Its byte, its age, its two sides, and whether it is in use |
 | Each 64 together, a block | 20 bytes | Where the first and the last one are, and how much all of them moved |
 | Each 64 blocks, a group | 16 bytes | The same, for its blocks |
 | All of them | `anchors_max` × 12.3 bytes | The app chooses the limit. The document reserves them |
@@ -40,10 +40,15 @@ The same as the markers of Monaco (`nodeAcceptEdit` in `intervalTree.ts`), so th
 | Inside of it, or at its end with the side before | As many UTF-16 units from the start as it had, if the new text is that long. If not, at its end |
 | At the end of what is replaced, with the side after | At the end of the new text |
 
+The side of an anchor may be another one for what other people write (`bk_anchor_add_apart`). A selection, a place of a
+snippet that grows and a linked name have what their person writes at their ends, as in Monaco, and not what somebody else
+does. Each change has its own side, so what comes of both at once is right too. If all that was between two anchors goes
+away and others write there, the first one is after the last one: who has them makes them one place.
+
 An edit can also ask to move them all to the end of the new text. Monaco may leave a marker between the two halves of a
 letter. Here it goes to the start of that letter, because a place is never inside one (`docs/DIVERGENCES.md`).
 
 ## How it is checked
 
 A simple version with UTF-16 arrays, written from the code of Monaco and not from ours, against random edits, undo and
-redo.
+redo. In half of the sessions some edits are of others.
