@@ -165,7 +165,9 @@ static void widths_all_give(next_app *self) {
 // The whole app: what it has to do, and nothing about how a command goes on.
 static blk_result poor_run(next_script *self, blk_editor_command command) {
     next_app *app = &self->poor;
-    const uint64_t turns_max = 64U + (8U * command.text_bytes);
+    // It has the lines of the document coloured one by one.
+    const uint64_t lines = blk_text_end(blk_document_text(app->document)).line + 1U;
+    const uint64_t turns_max = 64U + (8U * command.text_bytes) + (2U * lines);
     for (uint64_t turn = 0;; turn += 1) {
         TEST_CHECK(turn < turns_max);
         blk_editor_answer answer = {.size = sizeof(answer)};

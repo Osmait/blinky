@@ -6,9 +6,9 @@
 # SEED is the date if it is not given, so that each night has its own cases, and the same one gives
 # the same cases again. TIMES is for more of them. ONLY is a pattern with the names of some. VSCODE
 # is the compiled copy that oracle/README.md asks for, and build/vscode if it is not given; it says
-# what DEFINITIONS is too. The sessions with a whole editor need the browser of CHROMIUM, as the tests
-# of the web do. What is not there is left out, and says so. The cases stay in build/compare/. The
-# preset gcc has to be built.
+# what DEFINITIONS is too, which is in build/monaco-editor. The sessions with a whole editor need the
+# browser of CHROMIUM, as the tests of the web do, or the one that Playwright downloaded. What is not
+# there is left out, and says so. The cases stay in build/compare/. The preset gcc has to be built.
 #
 # A case that is not the same is an error of Blinky, or a line of docs/DIVERGENCES.md that the oracle
 # has to leave out. Then it becomes a test, as small as it can be.
@@ -27,6 +27,17 @@ if(NOT SEED MATCHES "^[1-9][0-9]*$" OR NOT TIMES MATCHES "^[1-9][0-9]*$")
 endif()
 if(NOT DEFINED VSCODE)
   set(VSCODE "${root}/build/vscode")
+endif()
+if(NOT DEFINED DEFINITIONS)
+  set(DEFINITIONS "${root}/build/monaco-editor/definitions")
+endif()
+if("$ENV{CHROMIUM}" STREQUAL "")
+  set(chromium "the browser of CHROMIUM")
+  file(GLOB browsers "$ENV{HOME}/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell")
+  if(browsers)
+    list(GET browsers -1 chromium)
+  endif()
+  set(ENV{CHROMIUM} "${chromium}")
 endif()
 find_program(NODE node)
 if(NOT NODE)
@@ -101,7 +112,7 @@ foreach(one
   endif()
 endforeach()
 
-is_wanted(folds wanted "${VSCODE}/out" "${DEFINITIONS}/")
+is_wanted(folds wanted "${VSCODE}/out" "${DEFINITIONS}")
 if(wanted)
   math(EXPR count "150 * ${TIMES}")
   compare(folds folds_replay "${folder}/folds.jsonl"

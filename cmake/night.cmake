@@ -9,7 +9,8 @@
 #
 # Usage: cmake [-D SECONDS=480] [-D SEED=20261227] -P cmake/night.cmake
 #
-# SEED is the date if it is not given. What fails is said at the end, and the rest goes on.
+# SEED is the date if it is not given. What fails, and what could not be tried, is said at the end,
+# and the rest goes on.
 cmake_minimum_required(VERSION 3.25)
 if(NOT DEFINED SECONDS)
   set(SECONDS 480)
@@ -34,12 +35,19 @@ if(NOT DEFINED SEED)
   string(TIMESTAMP SEED "%Y%m%d")
 endif()
 set(failed "")
+set(skipped "")
 
 # These go one after another, before the fuzzers, which take every thread.
 function(run_long name)
-  execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${root}" RESULT_VARIABLE long_result)
+  execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${root}" RESULT_VARIABLE long_result
+    OUTPUT_VARIABLE output ERROR_VARIABLE errors ECHO_OUTPUT_VARIABLE ECHO_ERROR_VARIABLE)
   if(NOT long_result EQUAL 0)
     set(failed "${failed}\n  ${name}" PARENT_SCOPE)
+  endif()
+  string(REGEX MATCHALL "[^\n]*SKIPPED" found "${output}${errors}")
+  list(LENGTH found count)
+  if(count GREATER 0)
+    set(skipped "${skipped}\n  ${name}: ${count}" PARENT_SCOPE)
   endif()
 endfunction()
 run_step("${CMAKE_COMMAND}" --preset gcc)
@@ -59,6 +67,10 @@ if(NOT result EQUAL 0)
     "${root}/build/fuzz/oom-*" "${root}/build/fuzz/leak-*")
   list(JOIN found "\n    " found)
   string(APPEND failed "\n  a fuzzer. Give one of these to it, to see it again:\n    ${found}")
+endif()
+# A night that did not look is not one that found nothing.
+if(skipped)
+  message(NOTICE "These were skipped, and each one says why above:${skipped}")
 endif()
 if(failed)
   message(FATAL_ERROR "The night of ${SEED} found something in:${failed}")

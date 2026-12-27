@@ -4,6 +4,14 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: `]p` and `[p` stopped the program when the line of the cursor was longer than the bytes that a key may work with.
+- Remove Brackets with several cursors takes out the pair of each one or none. When a pair did not fit after others had gone,
+  as in an editor with an `edits_max` of 1, or when who keeps the undo refused it, it said `BLK_LIMIT_REACHED` with the text
+  changed.
+- **Large files**: when `blk_large_file_set` answers `BLK_LARGE_WAITS` for a file that got longer, nothing has changed. If the
+  file was near its `file_bytes_max`, redo was already lost.
+- `BLK_DO_VALUE_PREVIOUS` and `BLK_DO_VALUE_NEXT` in a line that is longer than `line_bytes_max` answer `BLK_LIMIT_REACHED`, as
+  `blk_editor_word` does. They said that there was nothing to do.
 - **The package for the web**: `frame()` paints a row in two directions when the cursor, or an empty mark, is at a letter
   without width, as U+200F at the start of a line in Hebrew. It threw, and nothing was painted. The same for a second cursor
   where a long row is cut for lack of room, and every run has its `left` and its `width`.
