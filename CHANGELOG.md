@@ -28,6 +28,13 @@ Versions 0.x may break the API. Each one says how to move to it.
   each node once, and that counts for the steps of `blk_ts_parse_run`. A long run of comments could take seconds in one call.
 - `blk_lsp_document_changed` with a cell whose notebook waits to be opened says `BLK_LIMIT_REACHED`, or `BLK_UNSUPPORTED` once
   the notebook is too long, as with any other document. It said `BLK_OK`, and the server did not have the change.
+- `blk_lsp_files_get` gives the number of the open document also when a server wants to create, rename or delete its file. A
+  symbol whose range has only its start is without a range, and not from the first line to there.
+- `blinky_treesitter`: a condition of a query over a capture that repeats, as `((comment)+ @doc (#match? @doc "x"))`, looks
+  at each node once, and that counts for the steps of `blk_ts_parse_run`. A long run of comments could take seconds in one
+  call.
+- `blk_lsp_document_changed` with a cell whose notebook waits to be opened says `BLK_LIMIT_REACHED`, or `BLK_UNSUPPORTED`
+  once the notebook is too long, as with any other document. It said `BLK_OK`, and the server did not have the change.
 - What a language server registers, or takes back, and the client refuses has `BLK_LSP_CODE_FAILED` in `code`. It was as one
   that is good, so an app could watch files for a registration that was not there.
 - A language server that takes back some of the notebooks or cells that it asked for, and still wants others, is told that

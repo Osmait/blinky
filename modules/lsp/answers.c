@@ -71,10 +71,15 @@ static bool position_of(const bk_json *json, uint32_t node, blk_position *positi
 
 bool bk_lsp_positions_of(
     const bk_json *json, uint32_t node, blk_position *start, blk_position *end) {
+    blk_position first;
+    blk_position last;
     BK_ASSERT(start != NULL);
     BK_ASSERT(end != NULL);
-    return position_of(json, bk_json_member(json, node, "start"), start) &&
-           position_of(json, bk_json_member(json, node, "end"), end);
+    if (!position_of(json, bk_json_member(json, node, "start"), &first)) return false;
+    if (!position_of(json, bk_json_member(json, node, "end"), &last)) return false;
+    *start = first;
+    *end = last;
+    return true;
 }
 
 bool bk_lsp_range_of(const blk_lsp *lsp, uint32_t node, const blk_text *text, blk_range *range) {
@@ -284,6 +289,8 @@ static bool file_of(const blk_lsp *lsp, uint32_t change, blk_lsp_file_edit *file
     file->address = bk_lsp_text_of(
         json, bk_json_member(json, change, is_renamed ? "oldUri" : "uri"));
     if (file->address.text == NULL) return false;
+    const bk_lsp_document *open = bk_lsp_sync_find(&lsp->sync, file->address);
+    if (open != NULL) file->document = open->number;
     if (is_renamed) {
         file->kind = BLK_LSP_FILE_RENAMED;
         file->address_new = bk_lsp_text_of(json, bk_json_member(json, change, "newUri"));

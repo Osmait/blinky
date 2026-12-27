@@ -180,6 +180,16 @@ static void files(void) {
     blk_edit edit = {.start = 9};
     TEST_CHECK(blk_lsp_edits_get(from(found[0].edits), &edit, 1, &count) == BLK_OK);
     TEST_CHECK(edit.start == 0 && edit.end == 1);
+    // Whatever is done to it, the app knows which of its documents it is.
+    value = say("{'documentChanges':[{'kind':'create','uri':'file:///a'},"
+                "{'kind':'rename','oldUri':'file:///a','newUri':'file:///b'},"
+                "{'kind':'delete','uri':'file:///a'},"
+                "{'kind':'rename','oldUri':'file:///b','newUri':'file:///a'}]}");
+    TEST_CHECK(blk_lsp_files_get(from(value), found, 4, &count) == BLK_OK && count == 4);
+    for (uint32_t at = 0; at < 3U; at += 1) {
+        TEST_CHECK(found[at].document == number && found[at].is_old == 0);
+    }
+    TEST_CHECK(found[3].document == 0); // It is of the old address.
     // One that makes no sense stops all of them: half of a change is worse than none.
     value = say("{'documentChanges':[{'kind':'burn','uri':'file:///a'}]}");
     TEST_CHECK(blk_lsp_files_get(from(value), found, 4, &count) == BLK_INVALID);
@@ -206,6 +216,15 @@ static void references(void) {
     const uint32_t turned = say("[{'uri':'file:///a'," RANGE(3, 5, 4) "}]");
     TEST_CHECK(blk_lsp_references_get(from(turned), found, 4, &count) == BLK_OK && count == 1);
     TEST_CHECK(found[0].unit == 4 && found[0].unit_end == 5);
+    // Half of a range is none, whichever half it is.
+    const uint32_t half = say(
+        "[{'name':'s','location':{'uri':'file:///a','range':{'start':{'line':3,'character':4}}}},"
+        "{'name':'s','location':{'uri':'file:///a','range':{'end':{'line':3,'character':4}}}}]");
+    TEST_CHECK(blk_lsp_references_get(from(half), found, 4, &count) == BLK_OK && count == 2);
+    for (uint32_t at = 0; at < count; at += 1) {
+        TEST_CHECK(found[at].line == 0 && found[at].unit == 0);
+        TEST_CHECK(found[at].line_end == 0 && found[at].unit_end == 0);
+    }
     // `definition` may be one alone.
     const uint32_t one = say("{'uri':'file:///a'," RANGE(3, 4, 5) "}");
     TEST_CHECK(blk_lsp_references_get(from(one), found, 4, &count) == BLK_OK && count == 1);
