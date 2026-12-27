@@ -1051,6 +1051,16 @@ foreach(uncalled bk_lines_last bk_vim_block_last)
     -D "ROOT=${PROJECT_SOURCE_DIR}/tests/samples/uncalled"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_uncalled.cmake")
 endforeach()
+add_test(NAME untried COMMAND ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_untried.cmake")
+foreach(sample IN ITEMS "new:is in no test that acts by chance" "tried:is tried now")
+  string(REGEX REPLACE ":.*" "" name "${sample}")
+  string(REGEX REPLACE ".*:" "" expected "${sample}")
+  add_test(NAME sample_untried_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
+    -D "ROOT=${PROJECT_SOURCE_DIR}/tests/samples/untried/${name}"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_untried.cmake")
+endforeach()
 
 # What a commit says when it solves an issue.
 add_test(NAME fixes COMMAND ${CMAKE_COMMAND} -P "${PROJECT_SOURCE_DIR}/cmake/check_fixes.cmake")

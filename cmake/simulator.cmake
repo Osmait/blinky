@@ -2,7 +2,8 @@
 set(simulator_files tests/simulator/actions.c tests/simulator/answers.c tests/simulator/check.c
   tests/simulator/do_app.c tests/simulator/do_editor.c tests/simulator/do_features.c
   tests/simulator/do_options.c tests/simulator/do_view.c tests/simulator/do_vim.c
-  tests/simulator/frame.c tests/simulator/later.c tests/simulator/model.c tests/simulator/run.c tests/simulator/server.c
+  tests/simulator/frame.c tests/simulator/later.c tests/simulator/model.c tests/simulator/run.c
+  tests/simulator/server.c
   tests/simulator/words.c tests/simulator/world.c tests/lsp/server.c tests/text/app.c)
 function(blinky_simulator name)
   target_include_directories(${name} PRIVATE modules)

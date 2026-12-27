@@ -24,8 +24,8 @@ endforeach()
 add_test(NAME sample_growth COMMAND growth_test --wrong)
 set_tests_properties(sample_growth PROPERTIES TIMEOUT 120)
 
-# Every command in every text with every way to put many cursors. In a change it has small texts, and
-# in a night, larger ones.
+# Every command in every text with every way to put many cursors. It takes some 20 minutes of
+# processor, so `cmake/night.cmake` runs it, and a change only sees that it refuses its sample.
 add_executable(growth_sweep tests/growth/sweep.c tests/growth/sweep_commands.c
   tests/growth/growth_work.c tests/growth/growth_world.c tests/text/app.c tests/test.c)
 target_include_directories(growth_sweep PRIVATE include src modules tests grammars)
@@ -35,6 +35,8 @@ target_link_libraries(growth_sweep PRIVATE blinky_counted $<TARGET_FILE:blinky_g
 target_link_options(growth_sweep PRIVATE
   "LINKER:--wrap=memcpy,--wrap=memmove,--wrap=memset,--wrap=memcmp")
 add_dependencies(growth_sweep blinky_grammars)
+add_test(NAME sample_growth_sweep COMMAND ${CMAKE_COMMAND} -D "EXPECTED=it costs too much"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- $<TARGET_FILE:growth_sweep> --wrong)
 
 # The same of the client of language servers.
 add_library(blinky_lsp_counted STATIC EXCLUDE_FROM_ALL ${lsp_sources})

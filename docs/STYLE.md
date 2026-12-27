@@ -33,6 +33,7 @@ Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/sampl
 | Nothing is downloaded while building [T12] | `dependency_fetched` |
 | Each folder of `third_party` has a row in `THIRD_PARTY_NOTICES.md` [T12] | `dependency_unlisted` |
 | A commit that solves an issue says why nobody saw it and what sees its kind now | `fixes`, from `cmake/check_fixes.cmake` |
+| Each function of the public headers is used by a fuzzer, by the simulator or by a model, or `tests/untried.txt` says why not | `untried`, from `cmake/check_untried.cmake` |
 
 `clang-tidy` reads a file again only if the file or a header that it includes changed: `cmake --build build/check --target
 lint`, or `lint/src_view_frame_c` for one of them. The test `lint` runs all of them.

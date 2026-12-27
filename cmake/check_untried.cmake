@@ -11,7 +11,12 @@ file(GLOB_RECURSE files "${ROOT}/tests/*.c" "${ROOT}/tests/*.h")
 set(used "")
 foreach(file IN LISTS files)
   file(RELATIVE_PATH place "${ROOT}" "${file}")
-  if(place MATCHES "^tests/samples/" OR
+  if(place MATCHES "^tests/samples/")
+    continue()
+  endif()
+  # `network_fuzz.c` only calls `network.c`, which a test calls too.
+  string(REGEX REPLACE "\\.[ch]$" "_fuzz.c" fuzzer "${file}")
+  if(NOT EXISTS "${fuzzer}" AND
       NOT place MATCHES "(_fuzz|model)[a-z_]*\\.[ch]$|^tests/simulator/|^tests/growth/sweep")
     continue()
   endif()

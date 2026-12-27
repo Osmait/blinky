@@ -1141,10 +1141,14 @@ const growth_row growth_rows[] = {
     LARGE("large file: find back in one letter", back),
 
     // What an app asks of a text or of its own lists.
-    RUN("marks without a name in one line", CODE, START, AS_MUCH, HARDLY, headings, .letters = "x"),
-    RUN("marks that only end a comment", CODE, START, AS_MUCH, HARDLY, headings, .letters = "/**/"),
-    RUN("problems of symbols in one place", CODE, START, AS_MUCH, HARDLY, outline, .command = 1),
-    RUN("problems of symbols with one inside", CODE, START, AS_MUCH, HARDLY, outline, .command = 2),
+    RUN("marks without a name in one line", CODE, START, AS_MUCH, HARDLY, headings, .letters = "x",
+        .is_still = true),
+    RUN("marks that only end a comment", CODE, START, AS_MUCH, HARDLY, headings, .letters = "/**/",
+        .is_still = true),
+    RUN("problems of symbols in one place", CODE, START, AS_MUCH, HARDLY, outline, .command = 1,
+        .is_still = true),
+    RUN("problems of symbols with one inside", CODE, START, AS_MUCH, HARDLY, outline, .command = 2,
+        .is_still = true),
 };
 const uint32_t growth_rows_count = sizeof(growth_rows) / sizeof(growth_rows[0]);
 

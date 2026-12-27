@@ -20,13 +20,18 @@ Now caught by: the simulator, which answers and edits in any order.
 Fixes #418
 ```
 
+Then `cmake -D SINCE=HEAD~1 -P cmake/without.cmake` takes the correction away and runs the tests of the commit: one has to
+fail.
+
 | What happened | What sees its kind |
 | --- | --- |
 | It stops the program, or gives a wrong answer, after some actions in some order | The model of that part, and the fuzzer that it feeds |
-| Something changed in the middle: another window, the app, a late answer, no room | The simulator, `tests/simulator/`: teach it the action that was missing |
-| It is slow, or it stops for seconds | A row in `tests/growth/`: the same work with four times as much text, lines or cursors |
+| Something changed in the middle: another window, the app, a late answer | The simulator, `tests/simulator/`: teach it the action that was missing. It goes over every pair of them |
+| It had no room, or no memory, in the middle | `tests/api/room_each_test.c`: each command with every limit just before it fits |
+| It is slow, or it stops for seconds | A row in `tests/growth/`: the same work with four times as much text, lines or cursors. `growth_sweep` has every command already: add the text or the cursors that it lacked |
 | It loses a text or damages a file | The simulator for the core, and `cmake/check_terminal.cmake` for an example |
-| It is not what Monaco or Vim does | A case that was recorded from them, in `parity/` or `tests/vim/` |
+| It is not what Monaco or Vim does | A case that was recorded from them, in `parity/` or `tests/vim/`, and the oracle that makes new ones for `cmake/compare.cmake` |
+| Nothing had ever called it in a strange moment | `tests/untried.txt` has what waits. Teach it to the simulator or to a fuzzer, and take its line out |
 | The header or the guide says something that is not so | A guide page: its code is run by a test |
 | Code that is wrong wherever it is written | A rule in `tools/tidy/`, with a sample that breaks it |
 
@@ -70,7 +75,9 @@ The times are of a computer of 12 threads.
 | `cmake -P cmake/ci.cmake` | Every preset, one after another. **At the end:** nothing is finished while it fails. GitHub runs each one in its own job, without `fuzz` | Some half an hour |
 | `cmake --build build/check --target format` | Formats every file | Less than a second |
 | `cmake --workflow --preset check` | Clang with every rule, and the tests with ASan and UBSan | Some 10 minutes |
-| `cmake -P cmake/night.cmake` | Eight minutes of each fuzzer, for a night. Only here, and never on GitHub | Some two hours |
+| `cmake -P cmake/compare.cmake` | New cases of Monaco and Neovim, other ones each day, played here. It needs the compiled Monaco of `oracle/README.md` | Some 15 minutes |
+| `cmake -P cmake/without.cmake` | Takes away the correction of each commit that solves an issue since `origin/main`, and says which ones no test sees. **Before publishing** | A minute or two each |
+| `cmake -P cmake/night.cmake` | `compare`, every pair of actions, the cost of every command, and eight minutes of each fuzzer. Only here, and never on GitHub | A night |
 
 The other presets are `gcc`, `gcc32`, `msan`, `tsan`, `fuzz`, `wasm` and `wasm-fast`. `docs/STYLE.md` says what each one
 catches.

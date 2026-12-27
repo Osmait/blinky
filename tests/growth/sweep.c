@@ -1,7 +1,7 @@
 // Every command, in every text, with every way to put many cursors: which of them cost more than
 // the text grows. `growth_rows.c` has what somebody thought of, and this is the rest.
 //
-// Usage: growth_sweep KNOWN PART PARTS | growth_sweep --say PART PARTS
+// Usage: growth_sweep KNOWN PART PARTS | growth_sweep --say PART PARTS | growth_sweep --wrong
 //
 // KNOWN has the ones that cost too much and wait for their correction, a line each. It is an error
 // if one of them is right now, so that the file only gets shorter.
@@ -166,6 +166,9 @@ static void command_run(growth_world *world, const sweep_command *command) {
     (void)blk_editor_do(world->editor, &asked, NULL);
 }
 
+// The sample that has to be refused: a command that looks at the text again for each line of it.
+static bool is_wrong_on_purpose;
+
 static cost cost_of(const sweep_cell *cell, uint32_t size) {
     const growth_row row = {.name = "sweep", .text = cell->text->kind, .cursors = GROWTH_MIDDLE};
     growth_world world;
@@ -177,7 +180,8 @@ static cost cost_of(const sweep_cell *cell, uint32_t size) {
     const uint64_t version = version_of(&world);
     cost found = {0};
     growth_work_start();
-    command_run(&world, cell->command);
+    const uint32_t times = is_wrong_on_purpose ? size : 1U;
+    for (uint32_t time = 0; time < times; time += 1) command_run(&world, cell->command);
     found.action = growth_work();
     growth_work_start();
     growth_frame(&world);
@@ -252,7 +256,17 @@ static bool known_check(const char *line, bool is_wrong) {
     return !is_wrong;
 }
 
+static int sample_run(void) {
+    char line[NAME_MAX];
+    is_wrong_on_purpose = true;
+    // A move with every cursor, which goes on having all of them.
+    const sweep_cell cell = {&sweep_commands[3], &texts[0], SWEEP_EACH};
+    if (known_check(line, cell_check(&cell, false, line))) return EXIT_SUCCESS;
+    return EXIT_FAILURE;
+}
+
 int main(int count, char **arguments) {
+    if (count == 2 && strcmp(arguments[1], "--wrong") == 0) return sample_run();
     TEST_CHECK(count == 4);
     const bool is_said = strcmp(arguments[1], "--say") == 0;
     if (!is_said) known_read(arguments[1]);

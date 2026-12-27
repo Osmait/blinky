@@ -72,6 +72,7 @@ simulator --say 7                    # Each action and each call. Here, and not 
 simulator --seconds 60 1000          # From that seed on.
 simulator --say "x0 edit:e undo:0"   # What a failure printed.
 simulator --bytes FILE               # What the fuzzer left.
+simulator --pairs 40 1               # Every pair of actions, forty times each.
 ```
 
 Each run goes in a process of its own, so one that stops the program ends only that one. When it fails, halves of the list
@@ -80,6 +81,13 @@ smaller. It takes 20 seconds at most (`--shrink`). Most of them end with two to 
 
 `simulator_test` runs fixed seeds in every preset, and what was found before. `simulator_fuzz` is the same with libFuzzer.
 To look for more, an optimized build runs five times more seeds than one with sanitizers: `--preset gcc`.
+
+## Every pair
+
+By chance, an action of weight 1 is hardly ever just after another one. `--pairs` goes over all of them: some steps before,
+one action, the other one, and some steps after, with the memory of the app failing in some of them. `simulator_pairs_0` to
+`_3` do each pair once for a change, and `cmake/night.cmake` forty times with the seed of the day. `--part N --parts N` does
+some of them.
 
 ## How to add an action
 
