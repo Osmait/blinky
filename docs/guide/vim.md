@@ -75,7 +75,8 @@ one of the area. An app that knows `:edit` has `gf` with nothing else.
 | CTRL-W gf | `tabedit` |
 
 `event.text` is the name as it is in the text, and the app looks for it: beside the file that is open, or in the folder of
-the project. If it is not there, the message of the answer says so. With an `F` in the place of the `f`, the line that is
+the project. If it is not there, the message of the answer says so: `BLK_VIM_EVENT_OF_KEYS` in `event.flags` says that the name
+is of the text, and `:edit`, which may make a new file, does not have it. With an `F` in the place of the `f`, the line that is
 written after the name comes too: `a.c:12` opens in the line 12. Then `event.flags` has `BLK_VIM_EVENT_HAS_COUNT` and
 `event.count` the line, from 1 on.
 

@@ -285,7 +285,8 @@ static bool ex_ask(bk_vim_window *window, const bk_vim_ex_command *command) {
         .flags = (command->has_bang ? BLK_VIM_EVENT_BANG : 0U) |
                  (range->given > 0 ? BLK_VIM_EVENT_HAS_RANGE : 0U) |
                  (command->line > 0 ? BLK_VIM_EVENT_HAS_COUNT : 0U) |
-                 (command->has_column ? BLK_VIM_EVENT_HAS_COLUMN : 0U),
+                 (command->has_column ? BLK_VIM_EVENT_HAS_COLUMN : 0U) |
+                 (command->is_of_keys ? BLK_VIM_EVENT_OF_KEYS : 0U),
         .count = command->line,
         .column = command->column,
         .text_kind = BK_VIM_LINES,
@@ -302,7 +303,8 @@ bool bk_vim_ex_ask_for(bk_vim_window *window, bk_vim_text name, const bk_vim_ex_
         .range = {.first = row, .last = row},
         .line = open->line,
         .column = open->column,
-        .has_column = open->has_column};
+        .has_column = open->has_column,
+        .is_of_keys = true};
     const bool is_known = ex_find(window->vim, name, &command);
     BK_ASSERT(is_known);
     BK_ASSERT(command.id == BK_VIM_EX_APP);

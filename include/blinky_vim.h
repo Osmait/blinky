@@ -264,6 +264,9 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 #define BLK_VIM_EVENT_HAS_RANGE 4U // `start`, `end` and the lines have something.
 #define BLK_VIM_EVENT_HAS_COUNT 8U // Somebody typed it, or it is the line of a file.
 #define BLK_VIM_EVENT_HAS_COLUMN 16U
+// Keys as `gf` or `` `A `` asked for it, and not a line of `:`. The name is of the text, so there
+// may be no such file: `:edit` makes a new one then, and `gf` only says that it is not there.
+#define BLK_VIM_EVENT_OF_KEYS 32U
 
 #define BLK_VIM_CHARS 0U
 #define BLK_VIM_LINES 1U

@@ -74,6 +74,7 @@ typedef struct bk_vim_ex_command {
     uint32_t line;   // Where the file of its argument opens, from 1 on, or zero.
     uint32_t column; // And in which column of it.
     bool has_column;
+    bool is_of_keys;      // Asked by keys as `gf`, and not by a line of `:`.
     bk_vim_frame *global; // Not NULL if it does many of its lines at once. It has no range then.
 } bk_vim_ex_command;
 

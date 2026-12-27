@@ -335,12 +335,13 @@ static bool asks(vim_world *world, const name_row *row) {
         if (event.kind != BLK_VIM_EVENT_REQUEST) continue;
         if (event.request != BLK_VIM_REQUEST_COMMAND) continue;
         const bool has_line = (event.flags & BLK_VIM_EVENT_HAS_COUNT) != 0;
+        const bool is_of_keys = (event.flags & BLK_VIM_EVENT_OF_KEYS) != 0;
         const bool is_right = row->command != NULL &&
                               event.name.text_bytes == strlen(row->command) &&
                               memcmp(event.name.text, row->command, strlen(row->command)) == 0 &&
                               event.text.text_bytes == strlen(row->name) &&
                               memcmp(event.text.text, row->name, strlen(row->name)) == 0 &&
-                              has_line == (row->line > 0) &&
+                              has_line == (row->line > 0) && is_of_keys == (row->keys[0] != ':') &&
                               (!has_line || event.count == row->line);
         if (!is_right) {
             (void)fprintf(stderr, "[%s] %s asks %.*s [%.*s] %u\n", row->text, row->keys,
