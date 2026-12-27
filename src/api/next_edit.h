@@ -38,6 +38,7 @@ typedef struct api_next_show {
     bk_edit_colours colours;
     api_next_made lines_made; // `is_done` if they fit.
     api_next_made colours_made;
+    uint64_t colours_times; // Which ones of the editor.
     uint64_t colours_epoch; // Of the colours of the document, then.
     uint32_t colours_state; // Of the line before.
     // The way does not change while the edit is the same one, but for the width of the view.

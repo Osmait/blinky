@@ -146,6 +146,7 @@ typedef struct api_editor {
     blk_formatting *formatting;    // Or NULL.
     bk_grow *growing;              // Or NULL.
     bk_grow_options grow_options;
+    uint64_t colours_times; // How many times the colours were of another object.
     uint32_t snippet_edits_max;
     uint32_t cursors_max;
     uint32_t page_seen;
@@ -323,8 +324,15 @@ bk_users *bk_api_editor_users(blk_editor *editor) {
     return &self->users;
 }
 
+uint64_t bk_api_editor_colours_times(blk_editor *editor) {
+    const api_editor *self = api_of(editor);
+    BK_ASSERT(self->editor.tokens.colours == NULL || self->colours_times > 0);
+    return self->colours_times;
+}
+
 void bk_api_editor_colours_use(blk_editor *editor, bk_users *colours) {
     api_editor *self = api_of(editor);
+    if (self->used[USES_COLOURS] != colours) self->colours_times += 1;
     BK_ASSERT(colours == NULL || self->editor.tokens.colours != NULL);
     bk_users_use(&self->used[USES_COLOURS], colours);
     BK_ASSERT(self->used[USES_COLOURS] == colours);

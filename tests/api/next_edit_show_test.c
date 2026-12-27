@@ -365,6 +365,49 @@ static void with_colours(void) {
     show_close(&self);
 }
 
+// The numbers of the types are of one object, and two new ones count everything the same. The app
+// may set the other one at once, or none between them, and nobody shows the edit meanwhile.
+static void with_the_colours_of_another(void) {
+    static show_world self;
+    const blk_grammar *const grammars[] = {blk_grammar_typescript(), blk_grammar_python()};
+    for (uint32_t round = 0; round < 2; round += 1) {
+        show_open(&self, "let a = 1;\nlet b = 2;", 100);
+        const blk_allocator allocator = app_allocator(&self.world.memory);
+        blk_languages *known[2] = {NULL};
+        blk_document_colours *colours[2] = {NULL};
+        for (uint32_t index = 0; index < 2; index += 1) {
+            TEST_CHECK(
+                blk_languages_create(&allocator, &grammars[index], 1, &known[index]) == BLK_OK);
+            const blk_document_colours_options options = {.size = sizeof(options),
+                .allocator = allocator,
+                .languages = known[index],
+                .document = self.world.document};
+            TEST_CHECK(blk_document_colours_create(&options, &colours[index]) == BLK_OK);
+        }
+        offer(&self, 1, 0, 9, "const a = 'x'");
+        for (uint32_t index = 0; index < 2; index += 1) {
+            if (round == 1) TEST_CHECK(blk_editor_colours_set(self.world.editor, NULL) == BLK_OK);
+            TEST_CHECK(blk_editor_colours_set(self.world.editor, colours[index]) == BLK_OK);
+            (void)view_world_frame(&self.world);
+            const blk_next_edit_shown shown = show(&self, 0);
+            const blk_next_edit_box *letters = box_of(&shown, BLK_BOX_TEXT);
+            TEST_CHECK(letters != NULL && letters->colours_count > 0);
+            const char *const name = index == 0 ? "keyword.ts" : "identifier.python";
+            const uint8_t *type = NULL;
+            uint64_t bytes = 0;
+            TEST_CHECK(blk_document_colours_type(colours[index],
+                           shown.colours[letters->colours_first].type, &type, &bytes) == BLK_OK);
+            TEST_CHECK(bytes == strlen(name) && memcmp(type, name, strlen(name)) == 0);
+        }
+        TEST_CHECK(blk_editor_colours_set(self.world.editor, NULL) == BLK_OK);
+        for (uint32_t index = 0; index < 2; index += 1) {
+            blk_document_colours_destroy(colours[index]);
+            blk_languages_destroy(known[index]);
+        }
+        show_close(&self);
+    }
+}
+
 // The new line would go over the one after it, which nobody wants if the cursor is there.
 static void a_cursor_under_the_new_lines(void) {
     static show_world self;
@@ -690,6 +733,7 @@ int main(void) {
         TEST_CASE(in_a_fold),
         TEST_CASE(widths_that_are_missing),
         TEST_CASE(with_colours),
+        TEST_CASE(with_the_colours_of_another),
         TEST_CASE(a_cursor_under_the_new_lines),
         TEST_CASE(what_is_refused),
         TEST_CASE(a_few_boxes),

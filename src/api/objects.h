@@ -63,6 +63,9 @@ bk_users *bk_api_echoes_users(blk_echoes *echoes);
 
 /// The colours that an editor uses from now on, or NULL.
 void bk_api_editor_colours_use(blk_editor *editor, bk_users *colours);
+/// How many times they were other ones. New ones may be in the place of the ones before and count
+/// everything the same, so who keeps something of them looks at this too.
+uint64_t bk_api_editor_colours_times(blk_editor *editor);
 
 /// The brackets inside of the ones of the app.
 bk_bracket_pairs *bk_api_brackets(blk_document_brackets *brackets);

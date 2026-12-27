@@ -113,11 +113,14 @@ static void show_colours(
         .room_bytes = self->inside.limits.text_bytes};
     uint32_t state = 0;
     const bool is_known = bk_edit_colours_before(&before, &state);
-    const bool is_same = show->colours_epoch == colours->epoch && show->colours_state == state;
+    const uint64_t times = bk_api_editor_colours_times(self->editor);
+    const bool is_same = show->colours_times == times && show->colours_epoch == colours->epoch &&
+                         show->colours_state == state;
     if (show->colours_made.is_done && is_known && is_same) return;
     show->colours.lines = 0;
     show->colours_made.is_done = is_known &&
                                  bk_edit_colours_set(&show->colours, colours, &show->lines, state);
+    show->colours_times = times;
     show->colours_epoch = colours->epoch;
     show->colours_state = state;
 }
