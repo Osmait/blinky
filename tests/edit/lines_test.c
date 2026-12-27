@@ -693,6 +693,59 @@ static void a_line_is_copied_once(void) {
     }
 }
 
+// Some cursors, two of them often in one line, which is copied once for all of them. Each one goes
+// to the copy, and none goes away.
+static void a_line_is_duplicated_once(void) {
+    test_random random = {.state = 643};
+    for (uint32_t round = 0; round < 4000U; round += 1U) {
+        model self;
+        model_random(&self, &random);
+        char text[TEXT_MAX];
+        model_text(&self, text);
+        world wide;
+        world_open(&wide, text, SORT_LINES_MAX, NULL);
+        bk_selection before[4];
+        uint32_t count = 1U + (test_random_next(&random) % 4U);
+        for (uint32_t at = 0; at < count; at += 1U) {
+            before[at].anchor = model_spot(&self, &random);
+            before[at].place = before[at].anchor;
+        }
+        (void)bk_editor_select(&wide.editor, before, count);
+        const bk_cursors *cursors = &wide.editor.cursors;
+        count = cursors->count;
+        bk_selection after[4];
+        for (uint32_t at = 0; at < count; at += 1U) {
+            before[at] = bk_cursor_selection(&cursors->cursors[at]);
+            after[at] = before[at];
+        }
+        const uint32_t lines = self.count;
+        for (uint32_t line = lines; line > 0; line -= 1U) {
+            bool is_taken = false;
+            for (uint32_t at = 0; at < count; at += 1U) {
+                is_taken = is_taken || before[at].place.line.at == line - 1U;
+            }
+            if (!is_taken) continue;
+            model_copy(&self, on(line - 1U, 0, line - 1U, 0));
+            for (uint32_t at = 0; at < count; at += 1U) {
+                if (before[at].place.line.at < line - 1U) continue;
+                after[at].anchor.line.at += 1U;
+                after[at].place.line.at += 1U;
+            }
+        }
+        const bk_do command = {.kind = BK_DO_DUPLICATE};
+        TEST_CHECK(bk_editor_do(&wide.editor, &command).result == BK_OK);
+        model_text(&self, text);
+        world_check(&wide, text);
+        TEST_CHECK(cursors->count == count);
+        for (uint32_t at = 0; at < count; at += 1U) {
+            const bk_selection one = bk_cursor_selection(&cursors->cursors[at]);
+            TEST_CHECK(bk_spot_is_same(one.anchor, after[at].anchor));
+            TEST_CHECK(bk_spot_is_same(one.place, after[at].place));
+        }
+        world_close(&wide);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(actions_do_what_the_model_says),
@@ -702,6 +755,7 @@ int main(void) {
         TEST_CASE(several_selections_change_their_own_lines),
         TEST_CASE(any_order_of_the_selections_does_the_same),
         TEST_CASE(a_line_is_copied_once),
+        TEST_CASE(a_line_is_duplicated_once),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

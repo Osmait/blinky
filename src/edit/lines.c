@@ -416,10 +416,10 @@ typedef struct lines_group {
     bool is_down;
 } lines_group;
 
-// `CopyLinesCommand`: the lines of a group go above it or below it, and the selection stays with
-// the copy below. With `is_noop` another selection of the group copies them.
-static void lines_copy_one(bk_editor *editor, const bk_moves *moves, bk_selection selection,
-    lines_group group, bool is_noop) {
+// The command of a selection whose lines are copied: it stays with the copy below. Answers its last
+// line.
+static uint32_t lines_copy_track(
+    bk_editor *editor, const bk_moves *moves, bk_selection selection, lines_group group) {
     bk_spot first = bk_selection_first(&selection);
     bk_spot last = bk_selection_last(&selection);
     bk_selection tracked = selection;
@@ -442,16 +442,25 @@ static void lines_copy_one(bk_editor *editor, const bk_moves *moves, bk_selectio
     }
     bk_executor_fix(&editor->executor, first_lines, last_lines, BK_EXECUTOR_NO_COLUMN);
     if (last_lines > 0) bk_executor_keep_direction(&editor->executor);
+    return last.line.at;
+}
+
+// `CopyLinesCommand`: the lines of a group go above it or below it. With `is_noop` another
+// selection of the group copies them.
+static void lines_copy_one(bk_editor *editor, const bk_moves *moves, bk_selection selection,
+    lines_group group, bool is_noop) {
+    const uint32_t last = lines_copy_track(editor, moves, selection, group);
+    BK_ASSERT(last < lines_count(moves));
     if (is_noop) {
         static const uint8_t line_break[] = {'\n'};
-        const bk_spot end = lines_end(moves, last.line.at);
-        if (last.line.at + 1U == lines_count(moves)) {
+        const bk_spot end = lines_end(moves, last);
+        if (last + 1U == lines_count(moves)) {
             // Its range ends on the line after the last one, and it writes nothing.
             bk_executor_add_kept(&editor->executor, moves->reader, lines_range(end, end), NULL, 0);
             bk_executor_raw(&editor->executor, 0, 1);
             return;
         }
-        lines_add(editor, moves, lines_range(end, lines_spot(last.line.at + 1U, 0)), line_break, 1);
+        lines_add(editor, moves, lines_range(end, lines_spot(last + 1U, 0)), line_break, 1);
         return;
     }
     const uint64_t from = lines_start(moves, group.first);
@@ -500,17 +509,25 @@ static bk_done lines_copy_lines(bk_editor *editor, const bk_moves *moves, bool i
 }
 
 // `DuplicateSelectionAction`: an empty selection copies its line down, another one its text
-// after it, selected.
+// after it, selected. Monaco copies the line for each empty one that is in it, and here the first
+// one does it for all.
 static bk_done lines_duplicate(bk_editor *editor, const bk_moves *moves) {
     BK_ASSERT(editor->cursors.count > 0);
     lines_commands_start(editor);
     const uint32_t *turns = bk_executor_turns(&editor->executor, &editor->cursors);
+    uint32_t copied = UINT32_MAX; // The last line that was copied.
     for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
         const bk_selection selection = lines_cursor(editor, turns[at]);
         if (bk_selection_is_empty(&selection)) {
             const uint32_t line = selection.place.line.at;
             const lines_group group = {.first = line, .last = line, .is_down = true};
-            lines_copy_one(editor, moves, selection, group, false);
+            if (line == copied) {
+                (void)lines_copy_track(editor, moves, selection, group);
+                bk_executor_follow(&editor->executor);
+            } else {
+                lines_copy_one(editor, moves, selection, group, false);
+            }
+            copied = line;
             continue;
         }
         const bk_spot last = bk_selection_last(&selection);

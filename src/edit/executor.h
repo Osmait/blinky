@@ -74,6 +74,7 @@ typedef struct bk_command {
     // the text unless it is at the end of its line.
     bool has_empty_side;
     bk_side empty_side;
+    bool is_follower; // Without edits of its own, its selection goes with the ones of the others.
     // What `computeCursorState` of a few commands does to the selection that they track: its
     // first end goes so many lines down, to their start, and so does its last end. Then the
     // last end goes to `last_column` if it is not BK_EXECUTOR_NO_COLUMN, and the selection is
@@ -185,6 +186,13 @@ void bk_executor_track(bk_executor *executor, bk_selection selection);
 
 /// For the last command, which tracks its selection: the side that it keeps if it is empty.
 void bk_executor_track_side(bk_executor *executor, bk_side side);
+
+/// For the last command, which tracks its selection: another one does its edits. In Monaco the
+/// cursor of a command without edits stays in the places of before, whatever moved its text.
+void bk_executor_follow(bk_executor *executor);
+
+/// Whether the cursor of a command goes to `bk_executor_selection`, and not where it was.
+bool bk_executor_has_selection(const bk_executor *executor, uint32_t command);
 
 /// The last command ends with `selection`, of the text after, if it edits.
 void bk_executor_give(bk_executor *executor, bk_selection selection);

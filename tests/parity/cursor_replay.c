@@ -217,6 +217,9 @@ static const difference differences[] = {
     // Monaco throws, or writes the indentation of a line once for each selection.
     {"Blinky: reindent reindent 8", 12},
     {"Blinky: reindent reindent 10", 12},
+    // Monaco takes away the second cursor of a line that has blanks.
+    {"Blinky: lines editor.action.indentLines 2", 16},
+    {"Blinky: mix mix 47", 137},
 };
 
 // Only for the recorded file: another one has other tests with the same titles.

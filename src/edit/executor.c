@@ -140,6 +140,21 @@ void bk_executor_track_side(bk_executor *executor, bk_side side) {
     command->empty_side = side;
 }
 
+void bk_executor_follow(bk_executor *executor) {
+    BK_ASSERT(executor->commands_count > 0);
+    bk_command *command = &executor->commands[executor->last];
+    BK_ASSERT(executor_is_kept(command->after));
+    command->is_follower = true;
+}
+
+bool bk_executor_has_selection(const bk_executor *executor, uint32_t command) {
+    BK_ASSERT(command < executor->commands_max);
+    BK_ASSERT(executor->commands_count <= executor->commands_max);
+    if (command >= executor->commands_count) return false;
+    const bk_command *done = &executor->commands[command];
+    return done->count > 0 || done->is_follower;
+}
+
 void bk_executor_give(bk_executor *executor, bk_selection selection) {
     BK_ASSERT(executor->commands_count > 0);
     bk_command *command = &executor->commands[executor->last];
@@ -795,7 +810,7 @@ bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command
     BK_ASSERT(command < executor->commands_count);
     const bk_command *done = &executor->commands[command];
     BK_ASSERT(!done->is_loser);
-    BK_ASSERT(done->count > 0);
+    BK_ASSERT(done->count > 0 || done->is_follower);
     if (executor_is_kept(done->after) || done->after == BK_AFTER_GIVEN) return done->kept_after;
     const bk_operation *first = &executor->operations[done->first];
     bk_selection selection = {.anchor = first->new_end, .place = first->new_end};

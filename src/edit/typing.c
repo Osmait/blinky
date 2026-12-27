@@ -113,7 +113,7 @@ bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
         const bool has_command = index < editor->executor.commands_count;
         if (has_command && editor->executor.commands[index].is_loser) continue;
         bk_selection after;
-        if (has_command && editor->executor.commands[index].count > 0) {
+        if (bk_executor_has_selection(&editor->executor, index)) {
             after = bk_executor_selection(&editor->executor, index);
             after.anchor = bk_editor_spot_valid(editor, after.anchor);
             after.place = bk_editor_spot_valid(editor, after.place);

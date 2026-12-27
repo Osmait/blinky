@@ -2844,7 +2844,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 0	Blinky: lines editor.action.deleteLines 11	played
 0	Blinky: lines editor.action.indentLines 0	played
 0	Blinky: lines editor.action.indentLines 1	played
-0	Blinky: lines editor.action.indentLines 2	played
+0	Blinky: lines editor.action.indentLines 2	different: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.indentLines 3	played
 0	Blinky: lines editor.action.indentLines 4	played
 0	Blinky: lines editor.action.indentLines 5	played
@@ -3104,7 +3104,7 @@ own:mix-own	Blinky: mix mix 43	played
 own:mix-own	Blinky: mix mix 44	played
 own:mix-own	Blinky: mix mix 45	played
 own:mix-own	Blinky: mix mix 46	played
-own:mix-own	Blinky: mix mix 47	played
+own:mix-own	Blinky: mix mix 47	different: docs/DIVERGENCES.md
 own:mix-own	Blinky: mix mix 48	played
 own:mix-own	Blinky: mix mix 49	played
 own:mix-own	Blinky: mix mix 50	played

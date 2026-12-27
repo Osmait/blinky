@@ -30,18 +30,6 @@ CUT | code | many | action
 DELETE_LEFT | code | many selections | action
 DELETE_RIGHT | code | many selections | action
 DELETE_WORD | code | many selections | action
-DUPLICATE | a line of a word | many by turns | action
-DUPLICATE | a line of a word | many from the end | action
-DUPLICATE | a line of a word | many | action
-DUPLICATE | a line of blanks | many by turns | action
-DUPLICATE | a line of blanks | many from the end | action
-DUPLICATE | a line of blanks | many | action
-DUPLICATE | a line of pairs | many by turns | action
-DUPLICATE | a line of pairs | many from the end | action
-DUPLICATE | a line of pairs | many | action
-DUPLICATE | three lines of blanks | many by turns | action
-DUPLICATE | three lines of blanks | many from the end | action
-DUPLICATE | three lines of blanks | many | action
 GROW | a line of a word | many by turns | action
 GROW | a line of a word | many from the end | action
 GROW | a line of a word | many selections | action

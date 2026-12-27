@@ -136,19 +136,6 @@ static void model_line(
     model_replace(line, blank, with, count);
 }
 
-// One line with stops and as many cursors.
-static void model_cursors(char *line, uint32_t cursors, bool is_less, bool is_spaces) {
-    if (cursors == 0) return;
-    if (is_less || model_blank(line) > 0) {
-        model_line(line, is_less, is_spaces, true, true);
-        return;
-    }
-    char with[LINE_MAX];
-    const uint32_t bytes = cursors * (is_spaces ? 4U : 1U);
-    for (uint32_t at = 0; at < bytes; at += 1) with[at] = is_spaces ? ' ' : '\t';
-    model_replace(line, 0, with, bytes);
-}
-
 static void model_text(const model *self, char *text) {
     size_t at = 0;
     for (uint32_t line = 0; line < self->count; line += 1) {
@@ -201,13 +188,35 @@ static void lines_shift_as_the_model_says(void) {
     }
 }
 
-// Some cursors, two of them often in the same line. Their edits are over the same blanks, so only
-// one stays, but where there are no blanks each one adds its own. What the line before wrote is
-// not of this one (#519).
+// Where a selection ends when it is the only one.
+static bk_selection alone(
+    const char *text, bk_selection selection, bk_do_kind kind, bool is_spaces, bool uses_stops) {
+    world it;
+    world_open(&it, text, is_spaces, uses_stops);
+    world_do(&it, selection, kind);
+    const bk_selection after = bk_cursor_selection(&it.editor.cursors.cursors[0]);
+    world_close(&it);
+    return after;
+}
+
+// With its ends in any order: when an empty one joins it, which is the first of both says it.
+static bool is_among(bk_selection selection, const bk_selection *all, uint32_t count) {
+    for (uint32_t at = 0; at < count; at += 1) {
+        if (bk_spot_is_same(bk_selection_first(&all[at]), bk_selection_first(&selection)) &&
+            bk_spot_is_same(bk_selection_last(&all[at]), bk_selection_last(&selection))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Some cursors and selections inside of a line, two of them often in the same one. Each line is
+// shifted once, and each cursor ends where it would alone, so none goes away but the ones that end
+// in the same place. What the line before wrote is not of this one (#519).
 static void cursors_shift_their_lines(void) {
     static const char letters[] = "  \t a";
     test_random random = {.state = 519};
-    for (uint32_t round = 0; round < 400U; round += 1) {
+    for (uint32_t round = 0; round < 2000U; round += 1) {
         model self = {.count = 3};
         for (uint32_t line = 0; line < self.count; line += 1) {
             const uint32_t size = 1U + test_random_next(&random) % 9U;
@@ -220,31 +229,49 @@ static void cursors_shift_their_lines(void) {
         model_text(&self, text);
         const bool is_spaces = test_random_next(&random) % 2U == 0;
         const bool is_less = test_random_next(&random) % 2U == 0;
+        const bool uses_stops = test_random_next(&random) % 4U != 0;
         world it;
-        world_open(&it, text, is_spaces, true);
+        world_open(&it, text, is_spaces, uses_stops);
         bk_selection cursors[4];
-        uint32_t there[3] = {0};
+        bool there[3] = {false};
         for (uint32_t index = 0; index < 4U; index += 1) {
             const uint32_t line = test_random_next(&random) % self.count;
             const uint32_t size = (uint32_t)strlen(self.lines[line]);
             const uint32_t column = test_random_next(&random) % (size + 1U);
-            cursors[index] = on(line, column, line, column);
-            bool is_new = true; // Two in one place are one.
-            for (uint32_t other = 0; other < index; other += 1) {
-                if (bk_spot_is_same(cursors[other].place, cursors[index].place)) is_new = false;
-            }
-            there[line] += is_new ? 1U : 0U;
+            const uint32_t start = test_random_next(&random) % (size + 1U);
+            const bool is_empty = test_random_next(&random) % 3U != 0;
+            cursors[index] = on(line, is_empty ? column : start, line, column);
+            there[line] = true;
         }
         TEST_CHECK(bk_editor_select(&it.editor, cursors, 4).result == BK_OK);
         const bk_do command = {.kind = is_less ? BK_DO_OUTDENT : BK_DO_INDENT};
+        const uint32_t count = it.editor.cursors.count; // The ones that touch are one.
+        bk_selection after[4];
+        for (uint32_t index = 0; index < count; index += 1) {
+            const bk_selection one = bk_cursor_selection(&it.editor.cursors.cursors[index]);
+            after[index] = alone(text, one, command.kind, is_spaces, uses_stops);
+        }
         const bk_result result = bk_editor_do(&it.editor, &command).result;
         TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
         for (uint32_t line = 0; line < self.count; line += 1) {
-            model_cursors(self.lines[line], there[line], is_less, is_spaces);
+            if (there[line]) model_line(self.lines[line], is_less, is_spaces, uses_stops, true);
         }
         model_text(&self, text);
         const bk_reader reader = bk_document_reader(it.document);
         app_text_check(&reader, text);
+        world other;
+        world_open(&other, text, is_spaces, uses_stops);
+        TEST_CHECK(bk_editor_select(&other.editor, after, count).result == BK_OK);
+        const uint32_t left = other.editor.cursors.count; // Again, the ones that touch are one.
+        TEST_CHECK(it.editor.cursors.count == left);
+        for (uint32_t index = 0; index < left; index += 1) {
+            after[index] = bk_cursor_selection(&other.editor.cursors.cursors[index]);
+        }
+        for (uint32_t index = 0; index < left; index += 1) {
+            const bk_selection got = bk_cursor_selection(&it.editor.cursors.cursors[index]);
+            TEST_CHECK(is_among(got, after, left));
+        }
+        world_close(&other);
         world_close(&it);
     }
 }

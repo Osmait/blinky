@@ -980,8 +980,8 @@ blk_result blk_editor_select(
 #define BLK_DO_PASTE 42U
 #define BLK_DO_CUT 43U     // `cut`.
 #define BLK_DO_TAB 44U     // `tab`.
-#define BLK_DO_OUTDENT 45U // `outdent`.
-#define BLK_DO_INDENT 46U  // `editor.action.indentLines`.
+#define BLK_DO_OUTDENT 45U // `outdent`. Each line once, whatever cursors it has.
+#define BLK_DO_INDENT 46U  // `editor.action.indentLines`. The same.
 // What an input method writes letter by letter. The start and the end have BLK_HOW_KEYBOARD, or
 // what is done when a word is typed, as closing a pair, is not done at the end. A cursor with a
 // selection is left as it is by a BLK_DO_COMPOSE that edits: the first letters go over it with
@@ -994,7 +994,7 @@ blk_result blk_editor_select(
 #define BLK_DO_WORD_DELETE_RIGHT 51U // `deleteWord*Right`.
 #define BLK_DO_DELETE_WORD 52U       // `deleteInsideWord`.
 #define BLK_DO_COPY_LINES 53U        // `editor.action.copyLines*Action`.
-#define BLK_DO_DUPLICATE 54U         // `editor.action.duplicateSelection`.
+#define BLK_DO_DUPLICATE 54U         // `editor.action.duplicateSelection`: a line once.
 #define BLK_DO_MOVE_LINES 55U        // `editor.action.moveLines*Action`.
 #define BLK_DO_SORT_LINES 56U        // `editor.action.sortLines*`.
 #define BLK_DO_DELETE_DUPLICATES 57U // `editor.action.removeDuplicateLines`.

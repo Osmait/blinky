@@ -16,6 +16,7 @@
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/names.h"
+#include "text/anchors.h"
 #include "text/document.h"
 #include "text/edit.h"
 #include "text/letters.h"
@@ -36,6 +37,7 @@ typedef struct shift_last {
     uint32_t line;
     uint32_t before;
     uint32_t extra;
+    uint32_t next; // The first line that no selection has shifted yet.
 } shift_last;
 
 // One `ShiftCommand`.
@@ -48,6 +50,8 @@ typedef struct shift {
     bool is_less;       // `isUnshift`.
     bool indents_empty; // `shouldIndentEmptyLines`: the selection is on one line.
     bool start_stays;   // `_selectionStartColumnStaysPut`.
+    bool is_shifted;    // Another selection that has this line shifts it.
+    uint32_t end;       // Where the indentation that changes in the last line ends.
 } shift;
 
 // `ShiftCommand.shiftIndent` and `unshiftIndent`: the indentation that puts the text at the next
@@ -209,11 +213,14 @@ static uint32_t shift_line_stops(shift *self, bk_line line, uint32_t before) {
         }
     }
     if (self->is_less && blank == 0) return extra;
-    const uint32_t shown = bk_moves_visible(self->moves, (bk_spot){line, blank});
-    uint32_t size = 0;
-    const uint8_t *written = shift_write(self, shown, &size);
-    if (size > 0 && written == NULL) return extra;
-    shift_add(self, line, blank, written, size);
+    self->end = blank;
+    if (!self->is_shifted) {
+        const uint32_t shown = bk_moves_visible(self->moves, (bk_spot){line, blank});
+        uint32_t size = 0;
+        const uint8_t *written = shift_write(self, shown, &size);
+        if (size > 0 && written == NULL) return extra;
+        shift_add(self, line, blank, written, size);
+    }
     if (line.at == self->first.line.at && !bk_selection_is_empty(&self->selection)) {
         self->start_stays = self->first.column <= blank;
     }
@@ -223,6 +230,7 @@ static uint32_t shift_line_stops(shift *self, bk_line line, uint32_t before) {
 // A line without stops: one indentation more at its start, or one less, or a tab less.
 static void shift_line_plain(shift *self, bk_line line) {
     static const uint8_t tab[] = "\t";
+    self->end = 0;
     const uint32_t bytes = bk_moves_line_bytes(self->moves, line);
     const uint32_t text = bk_moves_first_text(self->moves, line);
     BK_ASSERT(text == UINT32_MAX || text < bytes);
@@ -238,25 +246,27 @@ static void shift_line_plain(shift *self, bk_line line) {
             end = at + 1U;
             break;
         }
-        shift_add(self, line, end, NULL, 0);
+        if (!self->is_shifted) shift_add(self, line, end, NULL, 0);
         return;
     }
     const uint32_t size = settings->is_inserting_spaces ? settings->indent_size : 1U;
     const uint8_t *written = tab;
-    if (settings->is_inserting_spaces) {
+    if (settings->is_inserting_spaces && !self->is_shifted) {
         uint8_t *spaces = bk_executor_text(&self->editor->executor, size);
         if (spaces == NULL) return;
         for (uint32_t at = 0; at < size; at += 1) spaces[at] = ' ';
         written = spaces;
     }
-    shift_add(self, line, 0, written, size);
+    if (!self->is_shifted) shift_add(self, line, 0, written, size);
     if (line.at == self->first.line.at && !bk_selection_is_empty(&self->selection)) {
         self->start_stays = self->first.column == 0;
     }
 }
 
 // `ShiftCommand`: each line of the selection, with the selection kept as the text moves. On a
-// blank line, the cursor goes after the new indentation.
+// blank line, the cursor goes after the new indentation. A line that several selections have is
+// shifted once, by the first one, and the others go with it. Monaco does it for each one, or takes
+// cursors away.
 static void shift_lines(bk_editor *editor, const bk_moves *moves, shift_last *shared,
     bk_selection selection, bool is_less) {
     BK_ASSERT(editor->executor.commands_count < editor->cursors.count);
@@ -271,23 +281,33 @@ static void shift_lines(bk_editor *editor, const bk_moves *moves, shift_last *sh
         .selection = selection,
         .first = first,
         .is_less = is_less,
-        .indents_empty = first.line.at == end};
+        .indents_empty = first.line.at == end,
+        .end = first.column};
     const bool is_empty = bk_selection_is_empty(&selection);
     const bool uses_stops = editor->settings.is_using_tab_stops;
     const bool ends_after = uses_stops ? is_empty && shift_is_blank(moves, first.line)
                                        : !is_less && is_empty &&
                                              bk_moves_line_bytes(moves, first.line) == 0;
+    const bool is_shared = first.line.at < shared->next;
     bk_executor_command(
-        &editor->executor, selection, ends_after ? BK_AFTER_LAST : BK_AFTER_TRACKED);
+        &editor->executor, selection, ends_after && !is_shared ? BK_AFTER_LAST : BK_AFTER_TRACKED);
     uint32_t before = 0;
     for (uint32_t line = first.line.at; line <= end; line += 1) {
+        self.is_shifted = line < shared->next;
         if (uses_stops) {
             before = shift_line_stops(&self, (bk_line){line}, before);
         } else {
             shift_line_plain(&self, (bk_line){line});
         }
     }
+    if (end >= shared->next) shared->next = end + 1U;
     if (self.start_stays) bk_executor_keep_start(&editor->executor);
+    if (!is_shared) return;
+    bk_executor_follow(&editor->executor);
+    if (!ends_after) return;
+    const bk_spot after = {first.line, self.end};
+    bk_executor_track(&editor->executor, (bk_selection){.anchor = after, .place = after});
+    bk_executor_track_side(&editor->executor, BK_SIDE_AFTER);
 }
 
 // `_replaceJumpToNextIndent`: spaces to the next stop from the start of the selection, or a tab.
