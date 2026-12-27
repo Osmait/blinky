@@ -6,6 +6,7 @@
 
 #include "test.h"
 #include "text/app.h"
+#include "vim/structs.h"
 #include "vim_world.h"
 
 #include <stdbool.h>
@@ -941,6 +942,44 @@ static void an_edit_of_the_app_ends_the_rows_that_wait(void) {
     vim_world_close(&world);
 }
 
+/// The place where a command was typed goes with its text, and the one of an area of the mouse is
+/// where the button went down.
+static void an_undo_goes_where_the_text_of_its_command_is(void) {
+    vim_world world;
+    open_text(&world, "one two three\nfour");
+    TEST_CHECK(vim_world_keys(&world, "wv") == BLK_OK);
+    vim_world_edit(&world, 0, 0, "ab\n");
+    TEST_CHECK(vim_world_keys(&world, "edG0u") == BLK_OK);
+    vim_world_check(&world, "ab\none two three\nfour", 7);
+    static const uint64_t ends[][3] = {{7, 10, 7}, {10, 7, 9}};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        TEST_CHECK(vim_world_keys(&world, "<Esc>gg0") == BLK_OK);
+        vim_world_select(&world, ends[index][0], ends[index][1]);
+        TEST_CHECK(vim_world_keys(&world, "dG0u") == BLK_OK);
+        vim_world_check(&world, "ab\none two three\nfour", ends[index][2]);
+    }
+    vim_world_close(&world);
+}
+
+/// The steps of undo that are older than the places that a buffer keeps leave the cursor in the
+/// first line that changed.
+static void an_undo_of_an_old_step_goes_to_its_line(void) {
+    for (uint32_t more = BK_VIM_UNDO_CURSORS - 1U; more <= BK_VIM_UNDO_CURSORS; more += 1) {
+        vim_world world;
+        open_text(&world, "one two\n");
+        TEST_CHECK(vim_world_keys(&world, "wxj") == BLK_OK);
+        for (uint32_t step = 0; step < more; step += 1) {
+            TEST_CHECK(vim_world_keys(&world, "ix<Esc>") == BLK_OK);
+        }
+        for (uint32_t step = 0; step < more; step += 1) {
+            TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+        }
+        TEST_CHECK(vim_world_keys(&world, "G0u") == BLK_OK);
+        vim_world_check(&world, "one two\n", more < BK_VIM_UNDO_CURSORS ? 4 : 0);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -969,6 +1008,8 @@ int main(void) {
         TEST_CASE(undo_knows_the_changes_of_another_engine),
         TEST_CASE(a_surround_goes_with_its_text), TEST_CASE(a_surround_of_lines_keeps_their_tabs),
         TEST_CASE(a_surround_is_of_its_window),
-        TEST_CASE(an_edit_of_the_app_ends_the_rows_that_wait)};
+        TEST_CASE(an_edit_of_the_app_ends_the_rows_that_wait),
+        TEST_CASE(an_undo_goes_where_the_text_of_its_command_is),
+        TEST_CASE(an_undo_of_an_old_step_goes_to_its_line)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

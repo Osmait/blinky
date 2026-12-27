@@ -769,7 +769,8 @@ bool bk_vim_put_region(bk_vim_window *window, const bk_vim_region *region, bk_vi
     const bool is_hole = how->reg == '_' && mode == BK_VIM_VISUAL_LINE;
     window->mode = BK_VIM_NORMAL;
     bk_vim_change_begin(window);
-    if (!window->change_has_edits) { // Undo goes where the area starts, as after its operators.
+    // Undo goes where the area starts, as after its operators, if nobody typed the command.
+    if (!window->change_has_edits && !window->has_typed_cursor) {
         bk_vim_place start = region->start;
         if (region->kind == BK_VIM_BLOCK) {
             start.column = bk_vim_column_byte(window, start.row, region->left, true);

@@ -77,8 +77,8 @@ const kinds = [
 		return area + pick(8) === 0 ? area : area + register() + one(['d', 'y', 'x', 'p', 'P', '~', 'u', 'U', '>', '<lt>', 'J', 'gJ', `r${letter()}`, 'D', 'X', 'Y', '<Esc>', '<Esc>gvd',
 			'<C-a>', 'g<C-a>', `c${typed()}`, `I${plain()}`, `A${plain()}`, `s${typed()}`]);
 	}],
-	// Where the cursor goes is `undo-cursor` of docs/DIVERGENCES.md. `U`, `g-` and `g+` are not here.
-	[4, () => `${one(['u', 'u', '<C-r>', 'uu', 'uu<C-r>', 'u<C-r>'])}gg0`],
+	// `U`, `g-` and `g+` are not here.
+	[4, () => one(['u', 'u', '<C-r>', 'uu', 'uu<C-r>', 'u<C-r>', '2u', 'ugg<C-r>', 'uG<C-r>'])],
 	[6, () => {
 		const what = replaced();
 		const by = what === '\\n' ? other().replaceAll('&', 'Z') : other(); // `last-break`.
@@ -115,7 +115,8 @@ const cases = Array.from({ length: Number(count) }, () => {
 	const has = keys.findIndex(one => /<(Left|Right|Up|Down|Home|End)>|^(v|V|<C-v>)/.test(one));
 	// A `cgn` that finds nothing leaves them for its dot too.
 	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d*\.$|(?<=cgnZ<Esc>)\.$/, '');
-	return { lines, row, col, keys: [first, ...keys.map(dotted).filter(one => one !== '')] };
+	const undoes = keys.some(one => /^\d*(u|<C-r>)/.test(one));
+	return { lines, row, col, undoes, keys: [first, ...keys.map(dotted).filter(one => one !== '')] };
 });
 
 // Neovim -----------------------------------------------------------------------------------------
@@ -141,7 +142,18 @@ for _, keys in ipairs(case.keys) do
 end
 local cursor, area, regs = vim.api.nvim_win_get_cursor(0), vim.fn.getpos('v'), {}
 for name in ('"0123-ab./'):gmatch('.') do regs[name] = { vim.fn.getreg(name), vim.fn.getregtype(name) } end
-io.stdout:write(vim.json.encode({ lines = vim.api.nvim_buf_get_lines(0, 0, -1, false), mode = vim.api.nvim_get_mode().mode,
+local lines, mode = vim.api.nvim_buf_get_lines(0, 0, -1, false), vim.api.nvim_get_mode().mode
+-- A command that changes nothing, as CTRL-A without a number, is a step of undo there and none here.
+if case.undoes then
+  type_keys('<Esc>')
+  for step = 1, vim.fn.undotree().seq_last do
+    vim.cmd('silent undo ' .. step)
+    local after = vim.fn.getline(1, '$')
+    vim.cmd('silent undo')
+    if vim.deep_equal(after, vim.fn.getline(1, '$')) then vim.cmd('qa!') end
+  end
+end
+io.stdout:write(vim.json.encode({ lines = lines, mode = mode,
   row = cursor[1] - 1, col = cursor[2], vrow = area[2] - 1, vcol = area[3] - 1, regs = regs }))
 vim.cmd('qa!')
 `;

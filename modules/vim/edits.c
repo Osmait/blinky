@@ -526,6 +526,7 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
         // A step that does more than to move some lines is not known.
         window->buffer->undo_moved[window->change_tag % BK_VIM_UNDO_MOVED].tag = 0;
         window->change_has_edits = window->change_has_edits || is_edit;
+        if (is_edit) window->has_typed_cursor = false; // It is of the step that has it now.
         window->change_has_own = true;
         edits_move_others(window, edits, before);
     }
@@ -599,6 +600,14 @@ void bk_vim_change_typed(bk_vim_window *window) {
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
     if (!inserts) window->change_version = 0;
     if (inserts && window->insert.has_moved) bk_vim_change_again(window);
+    const bk_vim_pending *pending = &window->pending;
+    const bool is_first = pending->keys_count == 0 && pending->op == BK_VIM_OP_NONE &&
+                          pending->await == BK_VIM_AWAIT_NONE;
+    // The one of CTRL-O is a part of its insert.
+    const bool is_inside = window->held.is_held || window->insert.one_command != 0;
+    if (window->mode != BK_VIM_NORMAL || !is_first || is_inside) return;
+    window->typed_cursor = window->cursor;
+    window->has_typed_cursor = true;
 }
 
 void bk_vim_change_begin(bk_vim_window *window) {
@@ -613,6 +622,7 @@ void bk_vim_change_begin(bk_vim_window *window) {
         window->change_has_own = false;
         if (!is_joined) {
             window->change_cursor = next != BK_VIM_NOWHERE ? next : window->cursor;
+            if (window->has_typed_cursor) window->change_cursor = window->typed_cursor;
             window->change_tag = edits_tag_next(window->vim);
         }
     }

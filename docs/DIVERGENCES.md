@@ -203,7 +203,8 @@ Monaco decides the behaviour. Each difference is here, with its reason and its t
 `blinky_vim` is compared with Neovim, and not with Monaco. These are the exceptions of the 572 cases of
 `parity/recorded/vim-codemirror.tsv`, each with its name in `tests/vim/known_codemirror.txt`. The 22,376 of
 `parity/recorded/vim.tsv` have `end-of-text`, with 7 cases in `tests/vim/known.txt`, and one of `comment`: they were recorded
-with Neovim 0.12.5, whose `J` kept the second `//` there, and 0.13 leaves it out. A test fails if one of them starts to pass.
+with Neovim 0.12.5, whose `J` kept the second `//` there, and 0.13 leaves it out. The 102 cases with an undo that end in
+another way since 0.13 have the answer of 0.13.0. A test fails if one of them starts to pass.
 
 | Name | Keys | Neovim | Here | Why |
 | --- | --- | --- | --- | --- |
@@ -222,7 +223,6 @@ with Neovim 0.12.5, whose `J` kept the second `//` there, and 0.13 leaves it out
 | `repeat-columns` | `vl~j0.` with a tab in the area | 0.13 counts the letters of the area | `.` counts its columns, as `1v` does | It is what Vim 9.2 does, and Neovim itself for `1v` |
 | `repeat-count` | `vld3.`, or `Vjjd.` with two lines left | 0.13 takes three times the area and a part of it more, and nothing at all if that does not fit | The count is of nothing, and what there is goes | It is what Vim 9.2 and Neovim 0.12.5 do |
 | `last-break` | `:$s/\n/<&>/` | `&` has a line break, though the last line has none in a file that ends there | `&` has the text that was there | A replacement does not write what the text did not have |
-| `undo-cursor` | `dwjju` | 0.13 goes back to where the command was typed, with undo and with redo | The cursor goes to the change, but after a `:` command with a range | It is what 0.12.5 does, as the cases of `vim.tsv` say |
 | `place-before` | ``` `` ``` before any jump | It goes to the first line | Nothing happens | There is no place before, and the cases of `vim.tsv` say so |
 
 What nobody has recorded, and is not as Vim either:
@@ -254,8 +254,11 @@ What nobody has recorded, and is not as Vim either:
   CTRL-P puts a register as CTRL-R does.
 - `[[:lower:]]` also finds the few letters whose capital is two letters, as `ŉ`. With `\c` or `'ignorecase'`, it and
   `[[:upper:]]` find the letters of both cases, as `[a-z]` does. In Vim these two still look at the case.
-- `u` and CTRL-R after a command of `:` with a range, as `:%s`, `:g`, `:%norm`, `:1,2>` or `:1m2`, leave the cursor where the
-  command was typed, as Neovim 0.13 does. Vim 9.2 and Neovim 0.9 go to the first line that changed.
+- `u` and CTRL-R leave the cursor where the command was typed, as Neovim 0.13 does. Vim 9.2 and Neovim 0.12.5 go to the
+  change. That place is kept for the last 1,024 steps of a document, and an older one leaves the cursor in the first line that
+  changed. After an undo inside of a mapping, what the same mapping changes later goes back to where that change was.
+- A command that changes nothing, as CTRL-A in a line without a number, `x` in an empty line or `:s/$//`, is no step of undo.
+  In Neovim one `u` is spent on it.
 - `gq` and `gw` ask the app for `format`, as `=`, and the app says how. `gr` and `gR` are `r` and `R`.
 - `g@`, `zf`, `zy`, the letters of CTRL-K, and CTRL-G in an insert without its `u` are not here. They take their keys, and
   nothing of them is written. `!` opens the line of its command, and no command of the system is run.

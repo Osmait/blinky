@@ -124,7 +124,7 @@ case	search	3	4	11	1	-	<C-v>|S<Esc>y?a?e<CR>	|	n	0	0	2	0	2		57	"v:ass A {\n  voi
 text	\t// 10	// 9	x 3	-2	0x0f	b	a	B	007
 case	comment	15	3	1	0	-	(Vjgc>>	|	n	0	0	0	0	0		58
 text	café naïve résumé	日本語  ok	emoji 😀 x
-case	macro	0	1	13	1	-	<hqama_`aq@a@@u4x	|	n	0	1	10	1	10		59	"v:テキスト	-v:テキスト	av:ma_`a
+case	macro	0	1	13	1	-	<hqama_`aq@a@@u4x	|	n	0	1	13	1	13		10311	"v:キスト 	-v:キスト 	av:ma_`a
 case	insert	24	1	10	1	-	j3SY<Esc>	|	n	0	2	10	2	10		=	"V:<a><b>text</b></a>\n	0V:<a><b>text</b></a>\n
 text	foo(bar[baz{qux}])	x = "a string" + 'c'\t	<a><b>text</b></a>
 case	search	24	1	7	1	-	A<Tab><Down>ab<C-w><Esc>ft	|	n	0	2	17	2	17		60	.v:ab\x17
@@ -577,7 +577,7 @@ case	search	22	1	0	1	-	#N	|	n	0	1	0	1	0		=
 case	surround	4	0	15	2	-	ge/[aeiou]x<CR>	|	n	0	0	13	0	13		=	/v:[aeiou]x
 case	insert	17	1	4	1	-	[(gU2a{4gu4gE<G	|	n	0	0	0	0	0		=
 case	normal	27	1	0	1	-	l"b<<	|	n	0	1	0	1	0		=
-case	insert	24	2	0	1	-	ax<Esc>u	|	n	0	2	1	2	1		=	.v:x
+case	insert	24	2	0	1	-	ax<Esc>u	|	n	0	2	0	2	0		=	.v:x
 text	const std = @import("std");		pub fn add(a: u32, b: u32) u32 {	    RETURN A + B; // SUM	}
 case	normal	22	3	19	1	-	gUU	|	n	0	3	4	3	4		234
 text		ext</b></a>
@@ -688,7 +688,7 @@ case	normal	7	3	0	1	-	3Fr	|	n	0	3	0	3	0		=
 text	class A {	  q	  w  void f() {	    x(1);	  }	  void g() {	    if (y) { z(); }	  }	}
 case	search	3	1	7	1	-	#NOq<CR>w<Esc>a<Del><Esc>	|	n	0	2	2	2	2		272	.v:<80>kD	/v:\\<f\\>
 case	normal	13	2	0	1	-	<ge}	|	n	0	2	18	2	18		=
-case	macro	22	2	19	1	-	"byyIa bq<CR>w<Esc>u4u	|	n	0	2	0	2	0		=	"V:pub fn add(a: u32, b: u32) u32 {\n	bV:pub fn add(a: u32, b: u32) u32 {\n	.v:a bq\nw
+case	macro	22	2	19	1	-	"byyIa bq<CR>w<Esc>u4u	|	n	0	2	19	2	19		=	"V:pub fn add(a: u32, b: u32) u32 {\n	bV:pub fn add(a: u32, b: u32) u32 {\n	.v:a bq\nw
 text	\tindented with tab	    four aces	\t\tdeep	none
 case	search	6	1	13	1	-	#na<Del><BS><Esc>By4gg	|	n	0	1	4	1	4		273	"V:    four aces\n\t\tdeep\nnone\n	0V:    four aces\n\t\tdeep\nnone\n	.v:<80>kD<80>kb	/v:\\<spaces\\>
 case	normal	13	2	0	1	-	-)	|	n	0	2	18	2	18		=
@@ -995,7 +995,7 @@ text	class A {	  void f() {	    x(1);	  }	  void g() {	    if (y) { z(); }	  a b
 case	insert	3	6	2	1	-	ia b<Esc>	|	n	0	6	4	6	4		386	.v:a b
 case	search	13	1	1	1	-	3b4}*	|	n	0	0	6	0	6		=	/v:\\<beta\\>
 text	if (a) {	    b();	} else {	  c();	}
-case	ex	54	1	5	1	-	gI<Del><C-o>$<Esc>:1,2j!<CR>4"au:setlocal sw=2<CR>>>	|	n	0	1	0	1	0		387	.v:<80>kD	:v:setlocal sw=2
+case	ex	54	1	5	1	-	gI<Del><C-o>$<Esc>:1,2j!<CR>4"au:setlocal sw=2<CR>>>	|	n	0	1	5	1	5		387	.v:<80>kD	:v:setlocal sw=2
 text	`Y`	b	a	B	007
 case	surround	15	2	1	2	-	c4-X<Esc>3CY<Esc>geysiw`	|	n	0	0	0	0	0		388	"v:X\n-2\n0x0f	0v:X\n-2\n0x0f	1v:X\n-2\n0x0f	2V:10\n9\nx 3\n	-v:Y	.v:Y
 text	trailing   	\t  both  	   
@@ -1543,7 +1543,7 @@ text	const std = @import("std");		PUB Fn add(a: u32, b: u32) u32 {	    Return a 
 case	search	22	4	0	1	-	oabc<C-u><Esc>*(<C-v><CR>~	|	n	0	2	0	2	0		596	.v:abc\x15
 text	int main(void) {	    int x = foo(a, b);	    if (x > 0) {	        return x;	    }	    return 0;	}bbb
 case	insert	4	4	4	1	-	)Ab<Esc>j..	|	n	0	6	3	6	3		597	.v:b
-case	insert	15	4	3	1	-	g~a(2cgEX<Esc>ug~B	|	n	0	2	0	2	0		515	"v:3\n-2\n0x0f	1v:3\n-2\n0x0f	.v:X
+case	insert	15	4	3	1	-	g~a(2cgEX<Esc>ug~B	|	n	0	4	0	4	0		5652	"v:3\n-2\n0x0f	1v:3\n-2\n0x0f	.v:X
 text	if (a) {	  b();	} else {	  c()Xfo	}
 case	insert	54	3	5	1	-	rXAfoo<BS><Esc>3l	|	n	0	3	7	3	7		598	.v:foo<80>kb
 text	#if A	/* c1	   c2 */	int f() {	  // x	  return 1;	}	#else	int g(q	wa b;)	#endif
@@ -1647,7 +1647,7 @@ case	comment	24	1	3	0	-	v+|y<Esc>Oa b<Esc>maaq<CR>wfoo<Esc>]`	|	n	0	2	3	2	3		633
 case	search	22	4	0	1	-	<Te#	|	n	0	4	0	4	0		=	/v:}
 text	alpha beta gamma	delta epsilon	zeta eta theta iota	\tx	\t\tx	\t\t\tx	\t\t\t\txfo
 case	insert	13	2	9	1	-	4o<Tab>x<Esc>Afoo<BS><Esc>	|	n	0	6	6	6	6		634	.v:foo<80>kb
-case	insert	36	5	4	1	-	Ax<Esc><CR>2u	|	n	0	5	10	5	10		=	.v:x
+case	insert	36	5	4	1	-	Ax<Esc><CR>2u	|	n	0	5	4	5	4		=	.v:x
 text	#if a	/* c1	   c2 */	int f(a b\t) {	  // x	  return 1;	}	#else	int g;	#endif
 case	insert	36	3	5	1	-	aa b<Tab><Esc>4guis%	|	n	0	7	0	7	0		635	.v:a b\t
 text	\tindented with tab	    four spaces	    foofoo	\t\tdeep	none
@@ -1843,7 +1843,7 @@ case	macro	9	2	0	1	-	qadi`q2@aBV{p	|	n	0	0	0	0	0		614	"V:trailing   \n  both  \n
 case	search	27	2	0	1	-	"b<C-r>P_*n	|	n	0	2	0	2	0		=	/v:\\<x\\>
 case	insert	22	1	0	1	-	4daB4>Fa	|	n	0	1	0	1	0		=
 text	trailing   	  botxfooh  	   
-case	insert	9	1	4	1	-	axfoo<Esc>gIa b<Esc>u%	|	n	0	1	0	1	0		698	.v:a b
+case	insert	9	1	4	1	-	axfoo<Esc>gIa b<Esc>u%	|	n	0	1	8	1	8		698	.v:a b
 case	search	22	1	0	1	-	*N	|	n	0	1	0	1	0		=
 case	normal	24	1	3	1	-	2f 4gE	|	n	0	1	0	1	0		=
 case	normal	10	1	4	1	-	|3E	|	n	0	1	10	1	10		=
@@ -2378,7 +2378,7 @@ case	screen	1	1	0	1	20x6	g^	yg$	w	z.	z-	|	n	0	1	0	1	0		=	"v:a line that wraps pa
 case	macro	27	3	0	1	-	"qdi'	|	n	0	3	0	3	0		=
 text	#if A	/* c1		   c2 */	int f() {	  // x	  return 1;	}	#else	int g;	#endif
 case	insert	36	1	4	1	-	oab<C-w><Esc>ya]yy"bP	|	n	0	2	0	2	0		897	"V:\n	0V:\n	.v:ab\x17
-case	insert	24	2	4	1	-	2"aXca"X<Esc>4u	|	n	0	2	2	2	2		=	"v:a	-v:a	av:><
+case	insert	24	2	4	1	-	2"aXca"X<Esc>4u	|	n	0	2	4	2	4		=	"v:a	-v:a	av:><
 text	\tx 3	\t-2	\t0x0f	b	a	B	007
 case	ex	15	1	0	1	-	4>>"qy(:.,+1d<CR>	|	n	0	0	1	0	1		898	"V:10\n\t9\n	1V:10\n\t9\n	qV:10\n	:v:.,+1d
 case	normal	4	6	0	1	-	gU)	|	n	0	6	0	6	0		=
@@ -2450,7 +2450,7 @@ case	insert	29	1	5	1	-	ca`X<Esc>ddofoo<BS><Esc><<	|	n	0	2	1	2	1		922	"V:linetwo\
 case	visual	9	0	5	1	-	yyE<C-v>i(aBu	|	n	0	0	7	0	7		=	"V:trailing   \n	0V:trailing   \n
 case	insert	10	0	5	1	-	 <2i(	|	n	0	0	6	0	6		=
 case	normal	54	1	3	1	-	~	|	n	0	1	4	1	4		=
-case	macro	17	0	6	1	-	gufa}Ifooq<CR>w<Esc>u	|	n	0	1	0	1	0		=	.v:fooq\nw
+case	macro	17	0	6	1	-	gufa}Ifooq<CR>w<Esc>u	|	n	0	1	5	1	5		=	.v:fooq\nw
 case	insert	27	3	0	1	-	"a>B4<BS>	|	n	0	0	0	0	0		190
 text	\tindented (with) tab	    four spaces	\t\tdeep	none
 case	surround	6	0	13	2	-	<i(cs([viwS)	|	n	0	0	10	0	10		923	-v:with
@@ -3262,7 +3262,7 @@ case	normal	29	5	2	1	-	 	|	n	0	5	3	5	3		=
 text	The quick brown fox. Jumps over	the lazy dog! And then	fo		  sleeps (a lot) here.	End.
 case	insert	2	2	0	1	-	Ofoo<BS><Home><Esc>	|	n	0	2	0	2	0		1214	.v:foo<80>kb
 case	normal	15	8	1	1	-	2W	|	n	0	8	2	8	2		=
-case	comment	31	0	2	0	-	XT)u	|	n	0	0	1	0	1		=	"v:n	-v:n
+case	comment	31	0	2	0	-	XT)u	|	n	0	0	2	0	2		=	"v:n	-v:n
 case	search	10	0	2	1	-	2<C-r>]#	|	n	0	0	2	0	2		=
 case	surround	13	1	8	2	-	ds'dsbyi<	|	n	0	1	8	1	8		=
 text	X	x	
@@ -3355,7 +3355,7 @@ case	comment	17	0	13	0	-	gcG	|	n	0	0	13	0	13		948
 text	trai	  both  	   
 case	normal	9	0	4	1	-	D	|	n	0	0	3	0	3		1249	"v:ling   	-v:ling   
 case	search	15	8	2	1	-	_3<Egn<Esc>	|	n	0	8	0	8	0		=
-case	search	36	2	1	1	-	d2a{#n"b>hu	|	n	0	2	2	2	2		=	/v:\\<c2\\>
+case	search	36	2	1	1	-	d2a{#n"b>hu	|	n	0	2	3	2	3		=	/v:\\<c2\\>
 case	surround	27	3	0	2	-	cs]}	|	n	0	3	0	3	0		=
 text	word.word,word;word	xa_b c-de.f	UPPER lower MiXeD
 case	comment	10	1	7	0	-	*i<BS><C-a><Esc>VgelIx<Esc>	|	n	0	1	0	1	0		1250	.v:x	/v:\\<e\\>
@@ -3404,7 +3404,7 @@ text	\tindented with tab	    four spaces	\t\tdeepa b	none
 case	insert	6	2	0	1	-	y}guFtAabc<C-u>a b<Esc>4%	|	n	0	0	15	0	15		1265	"v:\t\tdeep\nnone	0v:\t\tdeep\nnone	.v:abc\x15a b
 case	surround	13	2	4	2	-	ds{cs)]	|	n	0	2	4	2	4		=
 case	normal	7	4	0	1	-	kDT.	|	n	0	3	0	3	0		501	"v:d	-v:d
-case	visual	24	1	6	1	-	vatAx<Esc>4"bu	|	n	0	1	7	1	7		=	.v:x
+case	visual	24	1	6	1	-	vatAx<Esc>4"bu	|	n	0	1	6	1	6		=	.v:x
 case	normal	6	2	5	1	-	3g_	|	n	0	3	3	3	3		=
 text	The quick brown fox. Jumps over	the lazy dog! And then		  sleeps (a lot) here.	End.	
 case	insert	2	4	2	1	-	oab<C-w>abc<C-u><Esc>ci'X<Esc>	|	n	0	5	0	5	0		1266	.v:ab\x17abc\x15
@@ -3780,7 +3780,7 @@ text	#if A	/* c1	   c2 */	int f() {	  // x	  return 1;	}	#else	int g;	Y
 case	insert	36	9	0	1	-	"aCY<Esc>_	|	n	0	9	0	9	0		1393	"v:#endif	av:#endif	.v:Y
 case	comment	17	1	2	0	-	gckvgcOabc<C-u><Del><Esc>gck	|	n	0	0	0	0	0		556	.v:abc\x15<80>kD
 case	comment	24	0	3	0	-	<CR>	|	n	0	1	0	1	0		=
-case	macro	2	3	2	1	-	WXu"q<T 	|	n	0	3	8	3	8		376	"v: 	-v: 
+case	macro	2	3	2	1	-	WXu"q<T 	|	n	0	3	9	3	9		376	"v: 	-v: 
 case	normal	17	1	1	1	-	Tt	|	n	0	1	1	1	1		=
 case	normal	27	0	0	1	-	-gg	|	n	0	0	0	0	0		=
 text	class A {	  void f() {	    x(1);	  }	  { void } g() {	    if (y) { z(); }	  }	}
@@ -4304,7 +4304,7 @@ case	search	54	4	0	1	-	pa<BS><Tab><Esc>?return<CR>	|	n	0	4	0	4	0		1573	.v:<80>kb
 case	normal	29	0	2	1	-	k	|	n	0	0	2	0	2		=
 case	comment	31	0	1	0	-	3c4wX<Esc>gc2ju	|	n	0	0	1	0	1		=	"v:ne	-v:ne	.v:X
 text	class A {	  void f() {	    x(1);	  }	  void g() {
-case	insert	3	5	6	1	-	ccY<Esc>u3D	|	n	0	4	4	4	4		1574	"V:    if (y) { z(); }\n  }\n}\n	1V:    if (y) { z(); }\n  }\n}\n	2V:    if (y) { z(); }\n	.v:Y
+case	insert	3	5	6	1	-	ccY<Esc>u3D	|	n	0	5	5	5	5		10308	"v: (y) { z(); }\n  }\n}	1v: (y) { z(); }\n  }\n}	2V:    if (y) { z(); }\n	.v:Y
 case	screen	1	2	0	1	20x6	z.	z-	|	n	0	2	0	2	0		=
 case	screen	1	1	0	1	20x6	2gj	0	<C-d>	2gj	2L	|	n	3	4	0	4	0		=
 text	// foo(bar[baz{qux}])	// x = "a string" + 'c'	<a><b>text</b></a>
@@ -4833,7 +4833,7 @@ text	a	b	c	fofood	e
 case	insert	7	3	0	1	-	'[Ifoo<BS>foo<Esc>	|	n	0	3	4	3	4		1763	.v:foo<80>kbfoo
 text	foo(bar[baz{qux}])	x = "a string" + 'c'	\t<a><b>text</b></a>
 case	normal	24	2	11	1	-	>>3dd	|	n	0	2	4	2	4		1764
-case	normal	13	1	2	1	-	<%dh-u	|	n	0	1	1	1	1		=	"v:e	-v:e
+case	normal	13	1	2	1	-	<%dh-u	|	n	0	1	2	1	2		=	"v:e	-v:e
 case	search	3	5	10	1	-	#nFtgEgUT)	|	n	0	5	10	5	10		=	/v:\\<z\\>
 case	screen	1	1	0	1	20x6	j	dgk	<C-u>	zt	3gk	|	n	0	0	4	0	4		393	"v:st twenty cells here	-v:st twenty cells here
 text	The quick brown fox. Jumps over	the lazy dog! And then		  sleeps (a l) here.	End.
@@ -5922,7 +5922,7 @@ case	search	36	2	4	1	-	{*Nvwd	|	n	0	0	0	0	0		2128	"v:if A	-v:if A	/v:\\<if\\>
 text	10	9	x Y	-2	0x0f	b	a	B	007
 case	insert	15	2	2	1	-	g_CY<Esc>	|	n	0	2	2	2	2		2129	"v:3	-v:3	.v:Y
 case	normal	2	3	12	1	-	u3gUTt	|	n	0	3	12	3	12		=
-case	visual	24	0	13	1	-	Va"+rZ4+<C-r>u	|	n	0	0	0	0	0		=
+case	visual	24	0	13	1	-	Va"+rZ4+<C-r>u	|	n	0	0	13	0	13		=
 case	screen	1	0	0	1	20x6	2H	j	gg	dgj	|	n	0	0	0	0	0		39	"V:short\n	1V:short\n
 case	screen	1	0	0	1	20x6	z-	<C-e>	cg0X<Esc>	3<C-e>	yg$	|	n	4	4	0	4	0		75	"v:x	0v:x	.v:X
 case	normal	27	3	0	1	-	g_	|	n	0	3	0	3	0		=
@@ -6002,7 +6002,7 @@ case	normal	15	2	2	1	-	h	|	n	0	2	1	2	1		=
 text	if (a) {	 yzb();	} else {	  c();	}
 case	macro	54	1	3	1	-	I<BS>z<Left>y<Esc>t(hqa$q2@a	|	n	0	1	6	1	6		2153	av:$	.v:y
 text	10	9	x 3	-2	0x0f	b	A	b	007
-case	visual	15	8	0	1	-	3wV-k~gUgeu	|	n	0	5	0	5	0		2154
+case	visual	15	8	0	1	-	3wV-k~gUgeu	|	n	0	6	0	6	0		2154
 case	insert	22	1	0	1	-	2gg3jya(	|	n	0	4	0	4	0		=
 case	insert	27	1	0	1	-	gUUI<Del><Esc>B	|	n	0	0	0	0	0		199	.v:<80>kD
 text	\tindented with tab	    four spaces	\t\tdeep	\t\txnone
@@ -6718,7 +6718,7 @@ case	screen	1	0	0	1	20x6	vgjd	<C-b>	|	n	0	0	0	0	0		175	"v:short\na	1v:short\na
 text	10	9	([ x 3 ])	-2	0x0f	b	a	B	007
 case	surround	15	2	0	2	-	ys2w[yssbft	|	n	0	2	0	2	0		2389	-v:[ x 3 ]
 text	foo(bar[baz{quxfo}]\t)	x = "a string" + 'c'	<a><b>text</b></a>
-case	insert	24	0	14	1	-	Aa b<Del><Esc>ui<Tab><C-Left>foo<BS><Esc>>i"	|	n	0	0	16	0	16		2390	.v:foo<80>kb
+case	insert	24	0	14	1	-	Aa b<Del><Esc>ui<Tab><C-Left>foo<BS><Esc>>i"	|	n	0	0	13	0	13		10309	.v:foo<80>kb
 case	normal	9	1	7	1	-	2u	|	n	0	1	7	1	7		=
 case	comment	15	2	1	0	-	gcc.2gU{	|	n	0	2	0	2	0		=
 case	insert	6	3	3	1	-	diB2guu	|	n	0	3	3	3	3		=
@@ -6814,7 +6814,7 @@ text	10	9	x 3	-2	0x0f	\t\t	\t\t\t	\t\t\t\t	\t	b	a	B	007
 case	insert	15	5	0	1	-	Iab<C-w><Esc>Oabc<C-u><Tab><Esc>3.	|	n	0	7	3	7	3		2421	.v:abc\x15\t
 text	line one	 q	 q	 wwline two	line three	line four	line five	line six
 case	macro	29	1	6	1	-	yfogI q<CR>w<Esc>3;.	|	n	0	3	1	3	1		2422	"v:wo	0v:wo	.v: q\nw
-case	search	29	1	6	1	-	d2-u*N	|	n	0	0	0	0	0		=	"V:line one\nline two\n	1V:line one\nline two\n	/v:\\<line\\>
+case	search	29	1	6	1	-	d2-u*N	|	n	0	1	5	1	5		=	"V:line one\nline two\n	1V:line one\nline two\n	/v:\\<two\\>
 text	oa
 case	search	31	0	2	1	-	/o/+1<CR>A<BS>abc<C-u><Esc>3c)X<Esc>	|	n	0	0	1	0	1		2423	"v:n	-v:n	.v:<80>kbabc\x15	/v:o
 text	const std = @import("std");		pub fn add(a: u32, b: u32) u32 {	    return a + b; // sum	fooé
@@ -6917,7 +6917,7 @@ text	\tTRAILING   	  both
 case	macro	9	0	2	1	-	y2l"q>$g~~	|	n	0	0	1	0	1		2455	"v:ai	0v:ai
 case	visual	27	3	0	1	-	v(+rZ2<BS>d+	|	n	0	1	0	1	0		859	"V:\nx\n	1V:\nx\n
 text	foo(bar[baz{qux}])	x = "a string" + 'c' <a><b>text</b></a>
-case	insert	24	1	2	1	-	2JXaa b<Home><Esc>2u	|	n	0	1	19	1	19		2456	"v:'	-v:'	.v:a b
+case	insert	24	1	2	1	-	2JXaa b<Home><Esc>2u	|	n	0	1	20	1	20		2456	"v:'	-v:'	.v:a b
 text	café naïve résumé		日本語 テキス \tト ok	emoji 😀 x
 case	insert	0	1	16	1	-	a <Tab><Esc>Oabc<C-u><Esc>	|	n	0	1	0	1	0		2457	.v:abc\x15
 text	word.word,word;word	a_b c-d e.f	X
@@ -8286,7 +8286,7 @@ text	foo(bar[baz{qux}])	x = "a string" + 'C'	<A><B>TEXT</B></A>
 case	normal	24	1	16	1	-	gU}.2guge	|	n	0	1	13	1	13		2905
 case	ex	27	0	0	1	-	d2a{"a>>:d<Home>2<CR>	|	n	0	1	0	1	0		199	"V:\n	1V:\n
 case	search	24	2	12	1	-	#h<f 	|	n	0	2	3	2	3		=	/v:\\<b\\>
-case	surround	36	9	2	2	-	F Ifoo<BS><Esc>u	|	n	0	9	0	9	0		=	.v:foo<80>kb
+case	surround	36	9	2	2	-	F Ifoo<BS><Esc>u	|	n	0	9	2	9	2		=	.v:foo<80>kb
 text	class A {	  void f() {	    x(1);	  }	  y	  }	}
 case	insert	3	4	1	1	-	gJccY<Esc>g~~F.	|	n	0	4	2	4	2		2906	"V:  void g() {    if (y) { z(); }\n	1V:  void g() {    if (y) { z(); }\n	.v:Y
 text	\tindented with tab	    four spaces	\t\tdeep	q	w	q	a bw	none
@@ -8461,7 +8461,7 @@ case	search	13	0	0	1	-	*nT.cg_X<Esc>3B	|	n	0	0	0	0	0		893	"v:alpha beta gamma	-v
 case	normal	9	0	9	1	-	0$|dh	|	n	0	0	0	0	0		=
 text	class A {	  void f() {	    x(1);	  }	  void g() {	    q	w if (y) { z(); }	  }	}
 case	macro	3	5	7	1	-	Iq<CR>w <Esc>^4<aw	|	n	0	6	4	6	4		2952	.v:q\nw 
-case	insert	9	0	4	1	-	2}gI <Del><Esc>u	|	n	0	0	0	0	0		=	.v: <80>kD
+case	insert	9	0	4	1	-	2}gI <Del><Esc>u	|	n	0	0	4	0	4		=	.v: <80>kD
 case	search	27	3	0	1	-	}gJ2"bgu%*	|	n	0	0	0	0	0		=
 text	\tindented with tab é	    four spaces	\t\tdeep	none
 case	visual	6	0	0	1	-	A <C-v>u00e9<Esc>	|	n	0	0	19	0	19		2953	.v: \x16é
@@ -9032,7 +9032,7 @@ case	normal	29	1	1	1	-	gu3(gJ	|	n	0	1	8	1	8		3138
 case	insert	22	2	8	1	-	dT.gIa b<Esc>	|	n	0	2	2	2	2		2749	.v:a b
 text	  void f() {	    x(1);	  }	  	  oid g() {	    if (y) { z(); }	  }	}
 case	ex	3	1	7	1	-	4_r<CR>:?a?d<CR>	|	n	0	0	2	0	2		3139	"V:class A {\n	1V:class A {\n	.v:\n	/v:a	:v:?a?d
-case	insert	31	0	1	1	-	Aabc<C-u><Tab><Esc>u	|	n	0	0	2	0	2		=	.v:abc\x15\t
+case	insert	31	0	1	1	-	Aabc<C-u><Tab><Esc>u	|	n	0	0	1	0	1		=	.v:abc\x15\t
 text	worY	a_b c-d e.f	UPPER lower MiXeD
 case	insert	10	0	3	1	-	"aCY<Esc>	|	n	0	0	3	0	3		3140	"v:d.word,word;word	av:d.word,word;word	.v:Y
 case	surround	22	2	16	2	-	"ay|	|	n	0	2	0	2	0		=	"v:pub fn add(a: u3	av:pub fn add(a: u3
@@ -10315,7 +10315,7 @@ case	comment	6	0	8	0	-	gck<C-v>jgc	|	n	0	0	8	0	8		929
 case	normal	31	0	1	1	-	-	|	n	0	0	1	0	1		=
 text	The quick brown fox. Jumps over	the lazy dog	aND THEN		  sleeps (a lot) here.	End.
 case	insert	2	1	3	1	-	jg~3ger<CR>	|	n	0	2	0	2	0		3551	.v:\n
-case	insert	13	0	8	1	-	3gIfooab<C-w><Esc>%u	|	n	0	0	0	0	0		=	.v:fooab\x17
+case	insert	13	0	8	1	-	3gIfooab<C-w><Esc>%u	|	n	0	0	8	0	8		=	.v:fooab\x17
 text	#if A	/* c1	   c2 */	int f() yz{	  // x	  return 1;	}	#else	int g;	#endif
 case	insert	36	3	8	1	-	iz<Left>y<Esc>	|	n	0	3	8	3	8		3552	.v:y
 case	screen	1	1	0	1	20x6	zz	z<CR>	<C-d>	3gk	|	n	0	1	0	1	0		=
@@ -10412,7 +10412,7 @@ case	insert	17	0	27	1	-	3)2>ib	|	n	0	0	27	0	27		=
 text	ne one	line two	line three	line four	line five	 line six
 case	insert	29	0	2	1	-	4XGlO<Del> <Esc>	|	n	0	5	0	5	0		3579	"v:li	-v:li	.v:<80>kD 
 case	insert	54	0	5	1	-	Y4SY<Esc>	|	n	0	0	0	0	0		2027	"V:if (a) {\n  b();\n} else {\n  c();\n	0V:if (a) {\n	1V:if (a) {\n  b();\n} else {\n  c();\n	.v:Y
-case	search	22	0	17	1	-	*vi(~u	|	n	0	0	20	0	20		=	/v:\\<import\\>
+case	search	22	0	17	1	-	*vi(~u	|	n	0	0	13	0	13		=	/v:\\<import\\>
 text	if (a) {  b();	} else {	  c();	}
 case	insert	54	0	6	1	-	o<BS><Esc>gJ	|	n	0	0	8	0	8		3580	.v:<80>kb
 case	screen	1	2	0	1	20x6	w	zz	zt	<C-e>	w	|	n	4	5	0	5	0		=
@@ -11146,7 +11146,7 @@ case	normal	9	2	0	1	-	>2}d}	|	n	0	2	0	2	0		505	"v:   	1v:   	-v:
 case	insert	9	0	8	1	-	3>ap.A <BS><Esc>	|	n	0	0	10	0	10		=	.v: <80>kb
 text	const std = @import("std");	    return a + b; // sum	}
 case	normal	22	1	0	1	-	3{f 2dd	|	n	0	1	0	1	0		3798	"V:\npub fn add(a: u32, b: u32) u32 {\n	1V:\npub fn add(a: u32, b: u32) u32 {\n
-case	insert	0	1	10	1	-	2^<4-"agUF.u	|	n	0	0	0	0	0		=
+case	insert	0	1	10	1	-	2^<4-"agUF.u	|	n	0	1	0	1	0		=
 case	screen	1	1	0	1	20x6	g^	zt	zb	zz	|	n	0	1	0	1	0		=
 text				foo(bar[baz{qux}])	x = "a string" + 'c'	<a><b>text</b></a>
 case	search	24	0	15	1	-	3Oabc<C-u><Esc>?x<CR>	|	n	0	5	8	5	8		3799	.v:abc\x15	/v:x
@@ -11189,7 +11189,7 @@ case	insert	31	0	2	1	-	_Oa b<Esc>T 	|	n	0	0	2	0	2		3136	.v:a b
 case	surround	31	0	0	2	-	d}	|	n	0	0	0	0	0		106	"v:one	1v:one	-v:one
 case	normal	54	3	2	1	-	G	|	n	0	4	0	4	0		=
 case	screen	1	2	0	1	20x6	<C-u>	G	g0	yg$	|	n	8	11	0	11	0		=	"v:last	0v:last
-case	insert	13	1	9	1	-	F(3<C-x>4"b><BS>u	|	n	0	1	5	1	5		=
+case	insert	13	1	9	1	-	F(3<C-x>4"b><BS>u	|	n	0	1	9	1	9		=
 case	insert	54	4	0	1	-	"agu 	|	n	0	4	0	4	0		=
 text	alpha beta gamma	delta epsilon\t	zeta eta theta iota
 case	insert	13	1	7	1	-	A<Tab><Esc>$	|	n	0	1	13	1	13		3812	.v:\t
@@ -11362,7 +11362,7 @@ case	visual	29	0	3	1	-	V(O<Esc>	|	n	0	0	3	0	3		=
 case	normal	9	2	2	1	-	(	|	n	0	0	0	0	0		=
 case	screen	1	1	0	1	20x6	2gj	L	|	n	0	3	0	3	0		=
 text	10	9	x 3	X2	0x0f	b	a	B	007
-case	insert	15	3	1	1	-	chX<Esc>u<C-r>3"ar<CR>	|	n	0	3	0	3	0		3863	"v:-	-v:-	.v:X
+case	insert	15	3	1	1	-	chX<Esc>u<C-r>3"ar<CR>	|	n	0	3	1	3	1		3863	"v:-	-v:-	.v:X
 text	a	b	c	{ d }	e
 case	surround	7	3	0	2	-	Pds`ysiW{	|	n	0	3	0	3	0		3864	-v:d
 text	café naïve résumé	日本語 テキスト Y	emoji 😀 x
@@ -11466,7 +11466,7 @@ text	#if A	/* c1	   c2 */	int f() {	  // x	  return 1;	}	#else	nt g;	#endif
 case	insert	36	8	1	1	-	XgU2a{gu+	|	n	0	8	0	8	0		3895	"v:i	-v:i
 text	\tindented with tab	\ta b	   four spaces	\t\tdeep	none
 case	insert	6	1	2	1	-	aab<C-w><BS><Esc>3Y{oa b<Esc>	|	n	0	1	3	1	3		3896	"V:   four spaces\n\t\tdeep\nnone\n	0V:   four spaces\n\t\tdeep\nnone\n	.v:a b
-case	insert	29	2	6	1	-	']"bdi"gI<Tab>x<Esc>u	|	n	0	2	0	2	0		=	.v:\tx
+case	insert	29	2	6	1	-	']"bdi"gI<Tab>x<Esc>u	|	n	0	2	6	2	6		=	.v:\tx
 case	insert	31	0	1	1	-	CY<Esc>tr	|	n	0	0	1	0	1		3455	"v:ne	-v:ne	.v:Y
 text	trailing     both     
 case	normal	9	0	9	1	-	4gJ	|	n	0	0	19	0	19		3897
@@ -11719,7 +11719,7 @@ case	insert	10	1	4	1	-	ya{dd	|	n	0	1	4	1	4		98	"V:a_b c-d e.f\n	1V:a_b c-d e.f\n
 text	The quick brown fox. Jumps over	THE LAZY DOG! And then		  sleeps (a lot) here.	End.
 case	search	2	1	0	1	-	/int<CR>n3g~e	|	n	0	1	0	1	0		3969	/v:int
 text	line one	line two	line three	line four	ine five	line six
-case	mapping	29	4	4	1	-	dbu:map ,a x<CR>,a/x\\zsa<CR>	|	n	0	4	0	4	0		3970	"v:l	-v:l	/v:x\\zsa	:v:map ,a x
+case	mapping	29	4	4	1	-	dbu:map ,a x<CR>,a/x\\zsa<CR>	|	n	0	4	4	4	4		10315	"v: 	-v: 	/v:x\\zsa	:v:map ,a x
 text		 	x	
 case	insert	27	1	0	1	-	a <Esc>Ta	|	n	0	1	0	1	0		3971	.v: 
 text	\tnumbers 1 22 -333 0x1f 0b101 007x	\tx9 y10
@@ -11818,7 +11818,7 @@ case	screen	1	1	0	1	20x6	$	k	<C-e>	2L	<C-y>	|	n	0	3	22	3	22		=
 case	macro	4	4	1	1	-	}2yF.qaXq@a@@	|	n	0	6	0	6	0		=	av:X
 case	comment	7	4	0	0	-	gcap4<fx	|	n	0	0	0	0	0		255
 case	search	29	2	1	1	-	*n	|	n	0	4	0	4	0		=	/v:\\<line\\>
-case	macro	36	3	8	1	-	l<C-v>gEJqauq2@a	|	n	0	3	6	3	6		=	av:u
+case	macro	36	3	8	1	-	l<C-v>gEJqauq2@a	|	n	0	3	8	3	8		=	av:u
 case	comment	13	0	7	0	-	4yi<gcj	|	n	0	0	7	0	7		2711
 case	insert	2	0	21	1	-	A <Esc>%dip	|	n	0	0	0	0	0		472	"V:The quick brown fox. Jumps over \nthe lazy dog! And then\n	1V:The quick brown fox. Jumps over \nthe lazy dog! And then\n	.v: 
 case	search	6	3	3	1	-	dnY	|	n	0	3	3	3	3		=	"V:none\n	0V:none\n
@@ -12371,7 +12371,7 @@ case	surround	10	0	10	2	-	CY<Esc>ysaw'yG	|	n	0	0	10	0	10		4169	"V:word.word,'Y'\
 text	The quick brown fox. Jumps over	the lazy dog! And then	--	  sleeps (a lot) here.	End.
 case	insert	2	2	0	1	-	g~~rXx2R-<Esc>	|	n	0	2	1	2	1		4170	.v:-
 text	q	xyz	café naïve résumé	日本語 テキスト ok	emoji 😀 x
-case	ex	0	0	16	1	-	gIq<CR>w<C-r>-abc<C-u><Esc><is:undo<CR>oxz<Left>y<Esc>	|	n	0	1	1	1	1		4171	.v:y	:v:undo
+case	ex	0	0	16	1	-	gIq<CR>w<C-r>-abc<C-u><Esc><is:undo<CR>oxz<Left>y<Esc>	|	n	0	2	1	2	1		10310	.v:y	:v:undo
 case	normal	36	4	0	1	-	u	|	n	0	4	0	4	0		=
 case	insert	27	3	0	1	-	Ifooabc<C-u><Esc>>ap	|	n	0	3	0	3	0		=	.v:fooabc\x15
 text	alpha beta gammadelta epsilonXeta eta theta iota
@@ -12802,7 +12802,7 @@ case	normal	31	0	2	1	-	`]	|	n	0	0	2	0	2		=
 case	search	3	7	0	1	-	#N	|	n	0	7	0	7	0		=	/v:}
 case	normal	0	0	1	1	-	<<	|	n	0	0	1	0	1		=
 text	int main(void) {	    int x = foo(a, b);	    if (x > 0) {	        return x;	    }	    Y	}
-case	insert	4	5	11	1	-	ccY<Esc><{u	|	n	0	0	0	0	0		4301	"V:    return 0;\n	1V:    return 0;\n	.v:Y
+case	insert	4	5	11	1	-	ccY<Esc><{u	|	n	0	5	4	5	4		4301	"V:    return 0;\n	1V:    return 0;\n	.v:Y
 text	10	9	x 3-2	0x0f	b	a	B	007
 case	normal	15	2	2	1	-	4{gJ`]-	|	n	0	1	0	1	0		4302
 case	insert	31	0	1	1	-	3g~4(>bcF.X<Esc>}	|	n	0	0	3	0	3		496
@@ -13055,7 +13055,7 @@ case	insert	27	3	0	1	-	>$gUi'3gUi<	|	n	0	3	0	3	0		=
 text	oneyz 
 case	insert	31	0	2	1	-	4Az<Left>y<Esc>A<Del> <Esc>"bgJB	|	n	0	0	0	0	0		4377	.v:<80>kD 
 case	insert	24	1	13	1	-	SY<Esc><C-o>e	|	n	0	2	0	2	0		1289	"V:x = "a string" + 'c'\n	1V:x = "a string" + 'c'\n	.v:Y
-case	macro	36	9	5	1	-	gIq<CR>w<C-v><Tab><Esc>}u	|	n	0	9	0	9	0		=	.v:q\nw\x16\t
+case	macro	36	9	5	1	-	gIq<CR>w<C-v><Tab><Esc>}u	|	n	0	9	5	9	5		=	.v:q\nw\x16\t
 text	#if A	/* c1	   c2 */	int f() {	  // x	  return 1;	}	#else	int g;	 #endif
 case	comment	36	9	1	0	-	Iabc<C-u> <Esc>	|	n	0	9	0	9	0		4378	.v:abc\x15 
 case	comment	27	1	0	0	-	gcip~	|	n	0	0	0	0	0		=
@@ -13065,7 +13065,7 @@ text	\tindented with tab	    four spaces	\t\t 	\t\tdeep	none
 case	insert	6	2	2	1	-	Oabc<C-u> <Esc>gUFr2P	|	n	0	2	2	2	2		4379	.v:abc\x15 
 case	search	0	0	12	1	-	E*n	|	n	0	0	13	0	13		=	/v:\\<résumé\\>
 case	comment	54	0	4	0	-	X4w"b~	|	n	0	1	4	1	4		4105	"v:(	-v:(
-case	normal	13	1	7	1	-	g~~u4t(	|	n	0	1	0	1	0		=
+case	normal	13	1	7	1	-	g~~u4t(	|	n	0	1	7	1	7		=
 case	screen	1	1	0	1	20x6	3<C-e>	z<CR>	|	n	3	3	1	3	1		=
 case	surround	54	4	0	2	-	csb{ysiw)#n	|	n	0	4	0	4	0		3302	-v:}	/v:(})
 case	visual	27	3	0	1	-	gIz<Left>y<Esc>>>va{>d 	|	n	0	3	0	3	0		4323	"v:\t	-v:\t	.v:y
@@ -13279,7 +13279,7 @@ case	comment	27	3	0	0	-	gcgg	|	n	0	0	0	0	0		1421
 case	screen	1	1	0	1	20x6	z.	g^	L	$	|	n	0	3	22	3	22		=
 text	The quick brown fox. Jumps over	fo\tthe lazy dog! And then		  sleeps (a lot) here.	End.
 case	insert	2	1	9	1	-	Ifoo<BS><Tab><Esc>Tt	|	n	0	1	2	1	2		4445	.v:foo<80>kb\t
-case	surround	36	3	8	2	-	VibiBd<C-o>%u	|	n	0	4	0	4	0		=	"v:  // x\n  return 1;\n	1v:  // x\n  return 1;\n
+case	surround	36	3	8	2	-	VibiBd<C-o>%u	|	n	0	3	8	3	8		=	"v:  // x\n  return 1;\n	1v:  // x\n  return 1;\n
 case	surround	3	5	4	2	-	ystx(	|	n	0	0	0	0	0		=
 case	insert	10	1	6	1	-	2<CR>	|	n	0	2	0	2	0		=
 text	alpha beta gamma	delta epsilon	zEta eta theta iota
@@ -13739,7 +13739,7 @@ case	insert	54	2	1	1	-	FoD	|	n	0	2	0	2	0		4580	"v: else {	-v: else {
 text	The quick brown fox. Jumps over	the lazy dog! And then	a b
 case	insert	2	3	2	1	-	2ddia b<Esc>	|	n	0	2	2	2	2		4581	"V:  sleeps (a lot) here.\nEnd.\n	1V:  sleeps (a lot) here.\nEnd.\n	.v:a b
 case	surround	13	0	14	2	-	#n	|	n	0	0	11	0	11		=	/v:\\<gamma\\>
-case	insert	22	0	23	1	-	3Pca'X<Esc>mb_`au	|	n	0	0	22	0	22		=	"v:t	-v:t
+case	insert	22	0	23	1	-	3Pca'X<Esc>mb_`au	|	n	0	0	23	0	23		=	"v:t	-v:t
 case	visual	10	1	7	1	-	v0<BS>uP	|	n	0	0	18	0	18		=
 text	alpha beta gama	delta epsilon	Y
 case	insert	13	0	14	1	-	ca]X<Esc>}yitccY<Esc>	|	n	0	2	0	2	0		4582	"V:zeta eta theta iota\n	1V:zeta eta theta iota\n	-v:m	.v:Y
@@ -14056,7 +14056,7 @@ text	indented with tab	   foOFOUR spaces	\tdeep	one
 case	ex	6	1	0	1	-	Iab<C-w>foo<Esc>:set tildeop<CR>~w:%norm! 0x<CR>	|	n	0	3	0	3	0		4677	"v:n	-v:n	.v:ab\x17foo	:v:%norm! 0x
 case	normal	2	1	11	1	-	4PgUU	|	n	0	1	0	1	0		1068
 case	insert	4	0	11	1	-	302<C-x>l%	|	n	0	0	8	0	8		=
-case	normal	10	0	15	1	-	g~~u	|	n	0	0	0	0	0		=
+case	normal	10	0	15	1	-	g~~u	|	n	0	0	15	0	15		=
 text			XFOOY	
 case	insert	27	2	0	1	-	SY<Esc>ccY<Esc>Ixfoo<Esc>gUap	|	n	0	2	0	2	0		4678	"V:Y\n	1V:Y\n	2V:x\n	.v:xfoo
 case	insert	7	1	0	1	-	}2<C-r>b	|	n	0	3	0	3	0		=
@@ -14097,7 +14097,7 @@ text	alpha beta gamma	// deLTA EPSILON	// ZETA eta theta iota
 case	comment	13	1	2	0	-	g~3E*3gcc	|	n	0	1	0	1	0		4689	/v:\\<deLTA\\>
 text	10			-2	0x0f	b	a	B	007
 case	visual	15	2	0	1	-	<C-v>-D	|	n	0	1	0	1	0		4690	"\x163:9\nx 3	1\x163:9\nx 3
-case	insert	9	0	7	1	-	ESY<Esc>u	|	n	0	1	2	1	2		=	"V:  both  \n	1V:  both  \n	.v:Y
+case	insert	9	0	7	1	-	ESY<Esc>u	|	n	0	1	5	1	5		=	"V:  both  \n	1V:  both  \n	.v:Y
 text	word.word,word;word	a_b c-ower MiXeD
 case	visual	10	1	6	1	-	v2i(jdFa	|	n	0	1	0	1	0		4691	"v:d e.f\nUPPER l	1v:d e.f\nUPPER l
 text	foword.word,word;wordfooyz	a_b c-d e.f	UPPER lower MiXeD
@@ -14109,7 +14109,7 @@ case	comment	17	0	9	0	-	g~a`	|	n	0	0	9	0	9		=
 case	comment	13	1	6	0	-	<<	|	n	0	1	6	1	6		=
 text	 with tab    four spaces	\t\tdeep	none
 case	insert	6	0	9	1	-	"b>tx<iBd2|gJ	|	n	0	0	9	0	9		4694	"v:\tindented	-v:\tindented
-case	insert	54	1	3	1	-	"b<a{u	|	n	0	0	7	0	7		=
+case	insert	54	1	3	1	-	"b<a{u	|	n	0	1	3	1	3		=
 case	screen	1	2	0	1	20x6	H	<C-e>	cg0X<Esc>	<C-e>	<C-d>	|	n	4	4	0	4	0		75	.v:X
 text	#if A	/* c1	   c2 */	int f() {	  // x	  return 1;	}		int g;	#endif
 case	ex	36	7	0	1	-	4h"bD:~<CR>:s/\\(\\w\\+\\) \\(\\w\\+\\)/\\2 \\1/<CR>	|	n	0	7	0	7	0		4695	"v:#else	bv:#else	/v:\\(\\w\\+\\) \\(\\w\\+\\)	:v:s/\\(\\w\\+\\) \\(\\w\\+\\)/\\2 \\1/
@@ -14422,7 +14422,7 @@ text	  void f() {	    x(1);	  }	  void g() {	    if (y) { z(); }	  }	}	clas s A 
 case	ex	3	6	0	1	-	4^:1m$<CR>2li <Esc>	|	n	0	7	4	7	4		4794	.v: 	:v:1m$
 case	surround	17	0	22	2	-	l	|	n	0	0	23	0	23		=
 text	XXXXers 1 22 -333 0x1f 0b101 007	x9 y10
-case	macro	17	0	0	1	-	4rXrXAfooq<CR>w<Esc>u	|	n	0	0	31	0	31		4795	.v:fooq\nw
+case	macro	17	0	0	1	-	4rXrXAfooq<CR>w<Esc>u	|	n	0	0	3	0	3		4795	.v:fooq\nw
 case	normal	7	3	0	1	-	b	|	n	0	2	0	2	0		=
 text	#if A	\t* c1xa b	   c2 */	int f() {	  // x	  return 1;	}	#else	int g;	#endif
 case	insert	36	1	2	1	-	gI<Del><Esc>>02c2a{X<Esc>Axa b<Esc>	|	n	0	1	8	1	8		4796	.v:xa b
@@ -16505,7 +16505,7 @@ case	insert	17	1	1	1	-	<CR>	|	n	-	1	1	1	1		=
 text	foo(bar[baz{qux}])	x = "a string" + 'c'	\tXext</b></a>
 case	insert	24	0	7	1	-	Gc^X<Esc>>>	|	n	-	2	0	2	0		5469	"v:<a><b>t	-v:<a><b>t	.v:X
 text	#if A	/* c1	   c2 */	int f() {	  // x	  return 1;	} #else	int g;	#endif
-case	insert	36	6	0	1	-	J<<"bd4<BS>u	|	n	-	5	9	5	9		5470	"v:1;\n}	1v:1;\n}	bv:1;\n}
+case	insert	36	6	0	1	-	J<<"bd4<BS>u	|	n	-	6	1	6	1		5470	"v:1;\n}	1v:1;\n}	bv:1;\n}
 text	The quick brown fox. Jumps over	the lazy dog! And then	\t	  sleeps (a lot) here.	End.
 case	insert	2	2	0	1	-	A<Tab><Esc>gUwp4guW	|	n	-	2	0	2	0		5471	.v:\t
 case	ex	2	2	0	1	-	:%y a<CR>	|	n	-	2	0	2	0		=	"V:The quick brown fox. Jumps over\nthe lazy dog! And then\n\n  sleeps (a lot) here.\nEnd.\n	aV:The quick brown fox. Jumps over\nthe lazy dog! And then\n\n  sleeps (a lot) here.\nEnd.\n	:v:%y a
@@ -16550,7 +16550,7 @@ case	insert	7	1	0	1	-	4"bcg_X<Esc>G	|	n	-	1	0	1	0		1154	"v:b\nc\nd\ne	1v:b\nc\nd
 text	word.word,word;word	a_b c-d e.f	UPPER lXwer MiXeD
 case	surround	10	2	7	2	-	rX	|	n	-	2	7	2	7		5486	.v:X
 text	The quick rown fox. Jumps over	the lazy dog! And then		  sleeps (a lot) here.	End.
-case	insert	2	0	11	1	-	3ca>X<Esc>I <BS><Esc>u	|	n	-	0	0	0	0		5487	"v:b	-v:b	.v: <80>kb
+case	insert	2	0	11	1	-	3ca>X<Esc>I <BS><Esc>u	|	n	-	0	10	0	10		5487	"v:b	-v:b	.v: <80>kb
 text	alpha beta gamma	 fo	delta epsilon	zeta eta theta iota
 case	insert	13	0	2	1	-	o foo<BS><Esc><a'3te	|	n	-	1	2	1	2		5488	.v: foo<80>kb
 text	\tindented with tab	    four spaces	\t\tdeep	none	
@@ -16882,7 +16882,7 @@ text	10	9	x 3	-2	0x0f	b	a	0B	007
 case	insert	15	6	0	1	-	3uo<Del><C-e><Esc>	|	n	-	7	0	7	0		5592	.v:<80>kD0
 case	normal	9	2	2	1	-	4_	|	n	-	2	2	2	2		=
 case	search	7	4	0	1	-	3tx/return<CR>N	|	n	-	4	0	4	0		=	/v:return
-case	search	9	2	0	1	-	I<Del><Insert>x<Esc>u	|	n	-	2	2	2	2		=	.v:<80>kD<80>kIx
+case	search	9	2	0	1	-	I<Del><Insert>x<Esc>u	|	n	-	2	0	2	0		=	.v:<80>kD<80>kIx
 text	q	w
 case	macro	31	0	2	1	-	hiabc<C-u><C-o>ddq<CR>w<Esc>	|	n	-	1	0	1	0		5593	"V:one\n	1V:one\n	.v:q\nw
 case	normal	31	0	0	1	-	eG	|	n	-	0	2	0	2		=
@@ -16919,7 +16919,7 @@ text	foo(bar[baz{qux}])	x = "a string" + 'c( ' )	<a><b>text</b></a>
 case	surround	24	1	19	2	-	ysiw(	|	n	-	1	19	1	19		5602	-v:'
 text	x9 y10fa bo	numbers 1 22 -333 0x1f 0b101 007	x9 y10
 case	ex	17	0	21	1	-	:2t0<CR>Afoo<BS><C-d><Esc>ia b<Up><Esc>	|	n	-	0	9	0	9		5603	.v:a b	:v:2t0
-case	insert	2	1	6	1	-	I<Tab><Esc>(a<BS><Esc>u	|	n	-	0	22	0	22		986	.v:<80>kb
+case	insert	2	1	6	1	-	I<Tab><Esc>(a<BS><Esc>u	|	n	-	0	21	0	21		986	.v:<80>kb
 text	const std = @import("std");		pub fn add(a: u32, b: u32) u32 {	    XXX; // sum	}
 case	insert	22	3	6	1	-	ft2daW3rX	|	n	-	3	6	3	6		5604	"v:return a 	-v:return a 	.v:X
 case	insert	13	2	18	1	-	dat	|	n	-	2	18	2	18		=
@@ -16987,7 +16987,7 @@ text	\tindented with tab	    four spaces	\t\tdeep	ne
 case	normal	6	3	0	1	-	"bxrX2(x	|	n	-	3	0	3	0		5619	"v:X	-v:X	bv:n	.v:X
 case	search	36	2	1	1	-	#n	|	n	-	2	3	2	3		=	/v:\\<c2\\>
 case	normal	7	0	0	1	-	\x7c	|	n	-	0	0	0	0		=
-case	insert	3	7	0	1	-	4c4BX<Esc>)u	|	n	-	0	6	0	6		=	"v:A {\n  void f() {\n    x(1);\n  }\n  void g() {\n    if (y) { z(); }\n  }	1v:A {\n  void f() {\n    x(1);\n  }\n  void g() {\n    if (y) { z(); }\n  }	.v:X
+case	insert	3	7	0	1	-	4c4BX<Esc>)u	|	n	-	7	0	7	0		=	"v:A {\n  void f() {\n    x(1);\n  }\n  void g() {\n    if (y) { z(); }\n  }	1v:A {\n  void f() {\n    x(1);\n  }\n  void g() {\n    if (y) { z(); }\n  }	.v:X
 case	visual	27	1	0	1	-	gv<Esc>	|	n	-	1	0	1	0		=
 case	surround	7	0	0	2	-	:nnoremap x X<CR>xB	|	n	-	0	0	0	0		=	:v:nnoremap x X
 text	int main(void) {	    int x = foo(a, b);	    if (x > 0) {	        return x;	    }	    q	w	    return 0;	}
@@ -17138,7 +17138,7 @@ case	comment	36	8	3	0	-	CY<Esc>gcc..gcap	|	n	-	0	0	0	0		5664	"v: g;	-v: g;	.v:Y
 text	a	b	a ba bfooc	d	e
 case	insert	7	2	0	1	-	0Ifoo<Esc>Ia ba b<Esc>	|	n	-	2	5	2	5		5665	.v:a ba b
 text	line one	line two	line three	line four	// line five	// line six
-case	comment	29	5	1	0	-	Ia b<Esc>gcjgcjugck	|	n	-	4	0	4	0		5666	.v:a b
+case	comment	29	5	1	0	-	Ia b<Esc>gcjgcjugck	|	n	-	4	1	4	1		5666	.v:a b
 text	\tcafé naïve résum	\t日本語 テキスト ok	\temoji 😀 x
 case	insert	0	0	1	1	-	ToAabc<C-u><BS><Esc>"b>}guu	|	n	-	0	1	0	1		5667	.v:abc\x15<80>kb
 case	surround	17	0	14	2	-	ds'ds{	|	n	-	0	14	0	14		=
@@ -17189,7 +17189,7 @@ text	a b q	wword.word,word;word 	a_b c-d e.f	UPPER lower MiXeD
 case	search	10	0	9	1	-	Aabc<C-u><End> <Esc>Ia b<Esc>3<C-r>a q<CR>w<Esc>	|	n	-	1	0	1	0		5682	.v: q\nw
 text	word.word,word;word	a_b c-d e.f	UPPER lower MiXeD	UPPER lower MiXeD	UPPER lower MiXeD
 case	search	10	2	7	1	-	"ayy"Ayy"apgUa>#"qcFaX<Esc>	|	n	-	2	0	2	0		5683	"V:UPPER lower MiXeD\nUPPER lower MiXeD\n	aV:UPPER lower MiXeD\nUPPER lower MiXeD\n	/v:\\<UPPER\\>
-case	insert	10	0	5	1	-	dTrt fa2u	|	n	-	0	3	0	3		=	"v:d.	-v:d.
+case	insert	10	0	5	1	-	dTrt fa2u	|	n	-	0	5	0	5		=	"v:d.	-v:d.
 text	indented with tab four spaces deep	none
 case	visual	6	0	0	1	-	>gedwXv+jJ	|	n	-	0	29	0	29		5684	"v:\t	-v:\t
 text	\tindented with tab	    four spaces	\t\t	none
@@ -18187,7 +18187,7 @@ case	comment	0	1	6	0	-	>><C-v>jgcgcc..	|	n	-	1	0	1	0		5974
 text	x	trailing   	  both  	   
 case	insert	9	0	1	1	-	Ox<Esc>	|	n	-	0	0	0	0		5975	.v:x
 case	ex	7	1	0	1	-	|:2d<CR>@:	|	n	-	1	0	1	0		4279	"V:c\n	1V:c\n	2V:b\n	:v:2d
-case	insert	27	2	0	1	-	iab<C-w><Esc>"a>2ku3g_	|	n	-	2	0	2	0		=	.v:ab\x17
+case	insert	27	2	0	1	-	iab<C-w><Esc>"a>2ku3g_	|	n	-	3	0	3	0		=	.v:ab\x17
 text	if (a) {	  b();	} else {	  // c();	// }
 case	comment	54	3	5	0	-	gccgcjgcc	|	n	-	3	0	3	0		5976
 text	yzyz	one
@@ -18223,7 +18223,7 @@ text	line one	line two	LINE Tee	line four	line five	line six
 case	insert	29	2	6	1	-	2"ax"bgU|	|	n	-	2	0	2	0		5984	"v:hr	av:hr
 case	normal	31	0	1	1	-	T)	|	n	-	0	1	0	1		=
 case	insert	24	0	16	1	-	_^"b<^cf.X<Esc>	|	n	-	0	0	0	0		=
-case	insert	31	0	0	1	-	a<BS><Esc>u	|	n	-	0	1	0	1		=	.v:<80>kb
+case	insert	31	0	0	1	-	a<BS><Esc>u	|	n	-	0	0	0	0		=	.v:<80>kb
 text	f oo	trailing   	  both  	   
 case	insert	9	0	7	1	-	Ofoo<Esc>geaab<C-w> <Esc>	|	n	-	0	1	0	1		5985	.v:ab\x17 
 case	visual	7	4	0	1	-	vjgJ	|	n	-	4	0	4	0		=
@@ -18496,7 +18496,7 @@ case	search	3	6	2	1	-	F(g?w	|	n	-	6	2	6	2		=
 case	search	22	3	5	1	-	EVg_x*n	|	n	-	3	0	3	0		3711	"V:    return a + b; // sum\n	1V:    return a + b; // sum\n	/v:}
 case	visual	2	4	1	1	-	kl<C-v>apa]O<Esc>-	|	n	-	1	0	1	0		=
 case	insert	27	2	0	1	-	ccX<Esc>SY<Esc>	|	n	-	2	0	2	0		1956	"V:X\n	1V:X\n	2V:x\n	.v:Y
-case	ex	54	2	1	1	-	:%s/a/\\U&/g<CR>f)"bXu	|	n	-	0	4	0	4		2578	"v:A	bv:A	/v:a	:v:%s/a/\\U&/g
+case	ex	54	2	1	1	-	:%s/a/\\U&/g<CR>f)"bXu	|	n	-	0	5	0	5		2578	"v:A	bv:A	/v:a	:v:%s/a/\\U&/g
 text	numbers 1 22 -3x3 0x1f 0b101 007	x9 y10
 case	insert	17	0	14	1	-	"b>a]ax<Del><Esc>g_	|	n	-	0	31	0	31		6067	.v:x<80>kD
 case	comment	13	2	6	0	-	GgcG	|	n	-	2	6	2	6		1143
@@ -19348,7 +19348,7 @@ case	insert	31	0	0	1	-	4>aW	|	n	-	0	2	0	2		=
 case	normal	15	2	1	1	-	gU4) u	|	n	-	2	2	2	2		=
 text	foo(bar[baz{qux}])	x = "a string" + 'c'	<a><b>text</b></a
 case	macro	24	1	6	1	-	<CR>qa<iWq2@aAab<C-w><BS><Esc>	|	n	-	2	16	2	16		6341	av:<iW	.v:ab\x17<80>kb
-case	insert	10	0	17	1	-	Iab<C-w><Esc>3u<i'	|	n	-	0	0	0	0		=	.v:ab\x17
+case	insert	10	0	17	1	-	Iab<C-w><Esc>3u<i'	|	n	-	0	17	0	17		=	.v:ab\x17
 text	INE ONE	LINE TWO	line three	line four	line five	line six
 case	insert	29	1	5	1	-	2"bg~kI<Del><Esc>	|	n	-	0	0	0	0		6342	.v:<80>kD
 text	line one	line two	line three	line our	line five	line six
@@ -19405,7 +19405,7 @@ case	insert	3	0	3	1	-	Az<Left>y<C-d><Esc>oz<Left>y<BS><Esc>	|	n	-	1	0	1	0		6358	
 text	\t byz	alpha beta gammadelta epsilonzeta eta theta iota
 case	insert	13	0	15	1	-	3gJA<Del>abc<C-u><Esc>Oa bz<Left>y<Esc>gI<Del><Tab><Esc>	|	n	-	0	0	0	0		6359	.v:<80>kD\t
 text	const std = @import("std");		pub fn add(a: u32, b: u32) u32 {	    RETURN a + b; // sum	}
-case	normal	22	3	12	1	-	yh2gUFr4g~gEu	|	n	-	2	20	2	20		6360	"v:a	0v:a
+case	normal	22	3	12	1	-	yh2gUFr4g~gEu	|	n	-	3	4	3	4		6360	"v:a	0v:a
 text		\t	x	
 case	insert	27	1	0	1	-	A<Tab><Esc>	|	n	-	1	0	1	0		6361	.v:\t
 case	insert	29	5	1	1	-	4eOz<Left>y<Esc>g~fe	|	n	-	5	0	5	0		5692	.v:y
@@ -19558,7 +19558,7 @@ case	insert	15	3	1	1	-	I<Del><Esc>f)Ofoo<Esc>	|	n	-	3	2	3	2		6410	.v:foo
 case	insert	7	0	0	1	-	"aP	|	n	-	0	0	0	0		=
 case	search	31	0	2	1	-	#N<4%	|	n	-	0	0	0	0		=	/v:\\<one\\>
 case	surround	29	3	5	2	-	ds(	|	n	-	3	5	3	5		=
-case	macro	2	4	2	1	-	<<>WIq<CR>w<Esc>u	|	n	-	4	1	4	1		829	.v:q\nw
+case	macro	2	4	2	1	-	<<>WIq<CR>w<Esc>u	|	n	-	4	0	4	0		829	.v:q\nw
 text	The quick brown fox. Jumps over	the lazy dog! And then		  SLEEPS (A LOT) HERE.	eND.
 case	insert	2	3	2	1	-	g~ip	|	n	-	3	0	3	0		6411
 case	comment	22	2	9	0	-	^	|	n	-	2	0	2	0		=
@@ -19872,7 +19872,7 @@ text	#if A	/*(   )c1	   c2 */	int f() {	  // x	  return 1;	}	#else	int g;	#endif
 case	surround	36	1	2	2	-	viwS(	|	n	-	1	2	1	2		6511	-v: 
 text	  		  
 case	visual	9	2	2	1	-	>)<C-v>gg xyy	|	n	-	0	0	0	0		6512	"V:  \n	0V:  \n	1\x169:trailing \n  both  \n\t 
-case	insert	9	1	3	1	-	4d2BdtouT)	|	n	-	0	0	0	0		=	"v:trailing   \n  b	1v:trailing   \n  b
+case	insert	9	1	3	1	-	4d2BdtouT)	|	n	-	1	3	1	3		=	"v:trailing   \n  b	1v:trailing   \n  b
 case	search	24	0	8	1	-	CY<Esc>?o\\><CR>4F.	|	n	-	0	2	0	2		2626	"v:baz{qux}])	-v:baz{qux}])	.v:Y	/v:o\\>
 case	normal	27	3	0	1	-	yy	|	n	-	3	0	3	0		=	"V:\n	0V:\n
 case	normal	2	3	0	1	-	2Fty4-4d-	|	n	-	0	0	0	0		=	"V:The quick brown fox. Jumps over\nthe lazy dog! And then\n\n  sleeps (a lot) here.\n	0V:The quick brown fox. Jumps over\nthe lazy dog! And then\n\n  sleeps (a lot) here.\n
@@ -19909,7 +19909,7 @@ text	trailing   	  foo 	  both
 case	insert	9	1	4	1	-	da{yaWOfoo <Esc>	|	n	-	1	5	1	5		6522	"v:both  	0v:both  	.v:foo 
 text	foo(bar[baz{qux}])	X = "A string" + 'c'
 case	normal	24	2	7	1	-	"bg~F)ddg~0	|	n	-	1	0	1	0		6523	"V:<a><b>text</b></a>\n	1V:<a><b>text</b></a>\n
-case	insert	2	4	1	1	-	gUku4_2<C-a>	|	n	-	4	0	4	0		=
+case	insert	2	4	1	1	-	gUku4_2<C-a>	|	n	-	4	1	4	1		=
 text	xword.word,word;word	a_b c-d e.f	UPPER lower MiXeD
 case	insert	10	0	8	1	-	2<2$lgIx<Esc>	|	n	-	0	0	0	0		6524	.v:x
 case	normal	22	4	0	1	-	<<	|	n	-	4	0	4	0		=
@@ -19993,7 +19993,7 @@ text	A	B	 c	d	e
 case	insert	7	1	0	1	-	o<Del> <Esc>"ag~{	|	n	-	0	0	0	0		6541	.v:<80>kD 
 case	surround	36	5	4	2	-	#N	|	n	-	5	2	5	2		=	/v:\\<return\\>
 case	search	24	2	9	1	-	*2yi'	|	n	-	2	6	2	6		=	/v:\\<text\\>
-case	insert	10	2	7	1	-	mac-X<Esc>'auyy	|	n	-	2	0	2	0		=	"V:UPPER lower MiXeD\n	0V:UPPER lower MiXeD\n	1V:a_b c-d e.f\nUPPER lower MiXeD\n	.v:X
+case	insert	10	2	7	1	-	mac-X<Esc>'auyy	|	n	-	2	7	2	7		=	"V:UPPER lower MiXeD\n	0V:UPPER lower MiXeD\n	1V:a_b c-d e.f\nUPPER lower MiXeD\n	.v:X
 text	\t\ta	b	c	d	e
 case	insert	7	0	0	1	-	frI<Tab><Esc>.G	|	n	-	4	0	4	0		6542	.v:\t
 case	macro	17	1	5	1	-	I<Del><Esc>k%"q>i"	|	n	-	0	0	0	0		18	.v:<80>kD
@@ -20040,7 +20040,7 @@ case	comment	31	0	1	0	-	gcap<C-r>	|	n	-	0	0	0	0		1041
 text	#if A	/* c1	\t   c2 */	int f() {	  // x	  return 1;	}	#else	int g;	#endif
 case	normal	36	2	1	1	-	>>	|	n	-	2	0	2	0		6556
 case	comment	10	2	11	0	-	gcc	|	n	-	2	0	2	0		1351
-case	comment	9	2	1	0	-	g~hgcjugcc..	|	n	-	2	0	2	0		=
+case	comment	9	2	1	0	-	g~hgcjugcc..	|	n	-	2	1	2	1		=
 case	surround	2	4	1	2	-	}	|	n	-	4	3	4	3		=
 case	search	15	4	2	1	-	^t.#ge	|	n	-	3	1	3	1		=	/v:\\<0x0f\\>
 case	insert	36	2	2	1	-	gUi[gUa(4Tr	|	n	-	3	5	3	5		=
@@ -20143,7 +20143,7 @@ text	foo(bar[baz{qux}])	\tx = "a string" + 'c'[ <a><b>text</b></a>]
 case	surround	24	1	1	2	-	"bJys$]>}	|	n	-	1	13	1	13		6589	-v: <a><b>text</b></a>
 text	trailing   	\t  both  	\t   
 case	insert	9	1	2	1	-	|4ya]"a>3E	|	n	-	1	0	1	0		6590
-case	macro	9	0	4	1	-	Ia bq<CR>w<Esc>u3)ix<Esc>	|	n	-	0	0	0	0		1276	.v:x
+case	macro	9	0	4	1	-	Ia bq<CR>w<Esc>u3)ix<Esc>	|	n	-	0	4	0	4		10312	.v:x
 text	word.word,word;word	a_b c-d e.f	UPPER lower MiXeDY
 case	visual	10	1	2	1	-	4"ayy3CY<Esc>P<C-v><CR>o<Esc>	|	n	-	1	2	1	2		6591	"v:b c-d e.f\nUPPER lower MiXeD	1v:b c-d e.f\nUPPER lower MiXeD	aV:a_b c-d e.f\nUPPER lower MiXeD\n	.v:Y
 case	insert	24	1	5	1	-	<C-r>	|	n	-	1	5	1	5		=
@@ -20474,7 +20474,7 @@ case	normal	3	4	1	1	-	wgUE	|	n	-	4	2	4	2		6696
 case	normal	10	1	5	1	-	y x	|	n	-	1	5	1	5		6625	"v:-	0v:-	-v:-
 text	Y	e
 case	search	7	0	0	1	-	*N4SY<Esc>	|	n	-	0	0	0	0		6697	"V:a\nb\nc\nd\n	1V:a\nb\nc\nd\n	.v:Y	/v:\\<a\\>
-case	macro	3	3	1	1	-	wV%gEugIq<CR>w<Esc>u	|	n	-	1	0	1	0		=	.v:q\nw
+case	macro	3	3	1	1	-	wV%gEugIq<CR>w<Esc>u	|	n	-	1	9	1	9		=	.v:q\nw
 case	normal	17	0	24	1	-	0d3gE	|	n	-	0	0	0	0		=
 text	numbers 1 22 -333 0x1f 0b101 007	x9 10	X
 case	insert	17	1	3	1	-	"b<f.xoab<C-w>x<Esc>2"a~	|	n	-	2	0	2	0		6698	"v:y	-v:y	.v:ab\x17x
@@ -20600,7 +20600,7 @@ case	insert	9	2	0	1	-	O<BS><Esc>	|	n	-	2	0	2	0		6739	.v:<80>kb
 case	insert	31	0	2	1	-	WgIx<Esc>	|	n	-	0	0	0	0		251	.v:x
 text	e.f	UPPER lower MiXeD
 case	search	10	0	3	1	-	^d/e<CR>	|	n	-	0	0	0	0		6740	"v:word.word,word;word\na_b c-d 	1v:word.word,word;word\na_b c-d 	/v:e
-case	insert	24	0	8	1	-	g~a{3Wu	|	n	-	0	11	0	11		=
+case	insert	24	0	8	1	-	g~a{3Wu	|	n	-	0	8	0	8		=
 case	search	36	3	7	1	-	*"1p..	|	n	-	3	8	3	8		=	/v:{
 case	normal	31	0	0	1	-	u	|	n	-	0	0	0	0		=
 text		fooa b	x	
@@ -20721,7 +20721,7 @@ case	insert	24	2	17	1	-	cgeX<Esc>o ab<C-w><Esc>	|	n	-	3	0	3	0		6779	"v:a>	-v:a>	
 case	insert	27	3	0	1	-	4gI<Del><Esc>c2bX<Esc>	|	n	-	1	0	1	0		358	"V:\nx\n	1V:\nx\n	.v:X
 text	line one	Y	line five	line six
 case	search	29	1	6	1	-	|/word<CR>2ddCY<Esc>	|	n	-	1	0	1	0		6780	"v:line four	1V:line two\nline three\n	-v:line four	.v:Y	/v:word
-case	insert	29	3	0	1	-	gUipu	|	n	-	0	0	0	0		=
+case	insert	29	3	0	1	-	gUipu	|	n	-	3	0	3	0		=
 case	normal	9	0	8	1	-	Tr	|	n	-	0	2	0	2		=
 text	\the quick brown fox. Jumps over	the lazy dog! And then		  sleeps (a lot) here.	End.
 case	search	2	4	3	1	-	gul*I<Del><C-a><Tab><Esc>ge	|	n	-	0	0	0	0		6781	.v:<80>kD\t	/v:\\.
@@ -20799,7 +20799,7 @@ case	search	2	2	0	1	-	gg3"a<gE2"bP*n	|	n	-	0	0	0	0		=	/v:\\<The\\>
 case	search	7	1	0	1	-	*	|	n	-	1	0	1	0		=	/v:\\<b\\>
 case	comment	7	3	0	0	-	<C-v>jgc	|	n	-	3	0	3	0		451
 text	int main(void) {	    int x = foo(a, b);	    if (x > 0) {	return x;	}	return 0;	}
-case	normal	4	6	0	1	-	4fr4<B3.u	|	n	-	2	10	2	10		6806
+case	normal	4	6	0	1	-	4fr4<B3.u	|	n	-	3	0	3	0		6806
 case	insert	13	0	1	1	-	"a<<2.3%	|	n	-	0	1	0	1		=
 text	a boXx
 case	insert	31	0	1	1	-	c4wX<Esc>2(mbgIa b<C-o>$x<Esc>y`a	|	n	-	0	5	0	5		6807	"v:ne	-v:ne	.v:x
@@ -21053,7 +21053,7 @@ case	comment	6	3	0	0	-	<C-a>T.3gcc	|	n	-	3	0	3	0		=
 text	q	\tone
 case	macro	31	0	2	1	-	Iq<CR>w<Tab><Esc>I<Del>ab<C-w><Esc>cibX<Esc>2>g_	|	n	-	1	0	1	0		6882	.v:<80>kDab\x17
 case	ex	6	3	3	1	-	4"qg~):set nrformats-=octal<CR><C-a>	|	n	-	3	3	3	3		=	:v:set nrformats-=octal
-case	surround	10	1	8	2	-	<C-v>apU2u	|	n	-	0	0	0	0		=
+case	surround	10	1	8	2	-	<C-v>apU2u	|	n	-	1	8	1	8		=
 case	normal	6	2	5	1	-	>>yyx	|	n	-	2	2	2	2		=	"v:\t	0V:\t\t\tdeep\n	-v:\t
 text	if (a) {	  b();	} else {	  X	  y z
 case	insert	54	3	3	1	-	c3+X<Esc>oz<Left>y <Esc>	|	n	-	4	3	4	3		6883	"V:  c();\n}\n	1V:  c();\n}\n	.v:y 
@@ -21302,7 +21302,7 @@ text	#if A	/* c1	x   C2 */	INT F() {	  // x	  return 1;	}	#else	int g;	#endif
 case	visual	36	2	0	1	-	2gUUV0Ax<Esc>	|	n	-	2	0	2	0		6958	.v:x
 case	insert	2	2	0	1	-	CY<Esc>	|	n	-	2	0	2	0		2720	.v:Y
 case	normal	4	6	0	1	-	<<	|	n	-	6	0	6	0		=
-case	visual	7	2	0	1	-	3dte<C-v>{(d2u%	|	n	-	0	0	0	0		=	"\x161:a\nb\nc	1\x161:a\nb\nc
+case	visual	7	2	0	1	-	3dte<C-v>{(d2u%	|	n	-	2	0	2	0		=	"\x161:a\nb\nc	1\x161:a\nb\nc
 case	surround	24	0	3	2	-	guT.*	|	n	-	0	4	0	4		=	/v:\\<bar\\>
 text	numbers 1 22 -333 0x1f 0b101 007	yxzx9 y10
 case	comment	17	1	4	0	-	gIz<Left>yx<Esc>E	|	n	-	1	4	1	4		6959	.v:yx
@@ -22195,7 +22195,7 @@ text	The quick   Brown fox. Jumps over	the lazy dog! And then		  sleeps (a lot) 
 case	insert	2	0	8	1	-	frgUhi  <Esc>p	|	n	-	0	11	0	11		7219	.v:  
 case	normal	9	2	0	1	-	mbt)'b	|	n	-	2	2	2	2		=
 case	ex	7	2	0	1	-	h:/e/d<CR>di{:~<CR>	|	n	-	3	0	3	0		1437	"V:e\n	1V:e\n	/v:e	:v:~
-case	insert	54	3	4	1	-	ccY<Esc>"bu2y "ag~F)	|	n	-	3	2	3	2		=	"v:c(	0v:c(	1V:  c();\n	.v:Y
+case	insert	54	3	4	1	-	ccY<Esc>"bu2y "ag~F)	|	n	-	3	4	3	4		=	"v:);	0v:);	1V:  c();\n	.v:Y
 text	int main(void) {	    int x = foo(a, b);	    if (x > 0) {	        return x;	    }	'    return' 0;	}
 case	surround	4	5	1	2	-	ysaw'cs]}	|	n	-	5	0	5	0		7220	-v:    return
 case	insert	13	0	0	1	-	i<Tab><C-o>0<Del><Esc>	|	n	-	0	0	0	0		=	.v:<80>kD
@@ -22526,7 +22526,7 @@ case	insert	6	0	1	1	-	Rab<BS><Esc>yaw2Tr	|	n	-	0	1	0	1		7326	"v:andented 	0v:and
 case	insert	17	1	2	1	-	Iz<Left>y<C-o>dd<Esc>	|	n	-	0	0	0	0		2698	"V:yzx9 y10\n	1V:yzx9 y10\n	.v:y
 text	a	b	c\t\t\t	d	e
 case	insert	7	2	0	1	-	3a<Tab><Esc>	|	n	-	2	3	2	3		7327	.v:\t
-case	insert	15	4	2	1	-	ca]X<Esc>u	|	n	-	4	1	4	1		=	"v:x	-v:x
+case	insert	15	4	2	1	-	ca]X<Esc>u	|	n	-	4	2	4	2		=	"v:x	-v:x
 text	const std = @import("std");		pub fn add(a: u32, b: u32) u32 {	 fooa b   return a + b; // sum	}
 case	visual	22	4	0	1	-	<C-v>geY<Esc><fxafooa b<Esc>	|	n	-	3	6	3	6		7328	"\x1624:    return a + b; // sum\n}	0\x1624:    return a + b; // sum\n}	.v:fooa b
 case	insert	10	1	4	1	-	gui[	|	n	-	1	4	1	4		=
@@ -22621,7 +22621,7 @@ case	insert	9	0	6	1	-	"b<a(t Aab<C-w><C-o>p <Esc>	|	n	-	0	11	0	11		3007	.v:
 text	class A {	  void f() {	    x(1);	  }	  void g() {	    if (y) { z(); }	  fofoo}	}
 case	insert	3	6	1	1	-	Ifoo<BS>foo<Esc>3F)3|guu	|	n	-	6	2	6	2		7355	.v:foo<80>kbfoo
 text	const std = @import("std");		pub fn adD	}
-case	normal	22	2	24	1	-	>F(u2Dg~4E	|	n	-	2	9	2	9		7356	"v:(a: u32, b: u32) u32 {\n    return a + b; // sum	1v:(a: u32, b: u32) u32 {\n    return a + b; // sum
+case	normal	22	2	24	1	-	>F(u2Dg~4E	|	n	-	2	23	2	23		10314	"v:2) u32 {\n    return a + b; // sum	1v:2) u32 {\n    return a + b; // sum
 case	insert	10	1	8	1	-	"b>i(2t 	|	n	-	1	8	1	8		=
 case	search	10	1	1	1	-	*n	|	n	-	1	0	1	0		=	/v:\\<a_b\\>
 text	a	b	\tc	\td	\te
@@ -23399,7 +23399,7 @@ case	surround	24	1	4	2	-	ysiW{	|	n	-	1	4	1	4		7569	-v:"a
 case	normal	29	1	6	1	-	(4+	|	n	-	4	0	4	0		=
 case	normal	22	3	1	1	-	u	|	n	-	3	1	3	1		=
 text	#if A	/*Yc1	   c2 */	int f() {	  // x	  return 1;	}	#else	int g;	#endif
-case	insert	36	1	2	1	-	sY<Esc>ccX<Esc>u	|	n	-	1	0	1	0		7570	"V:/*Yc1\n	1V:/*Yc1\n	-v: 	.v:X
+case	insert	36	1	2	1	-	sY<Esc>ccX<Esc>u	|	n	-	1	2	1	2		7570	"V:/*Yc1\n	1V:/*Yc1\n	-v: 	.v:X
 text	trailing   	  both  	xq	X
 case	macro	9	2	0	1	-	gIq<CR>w<Esc>2J"qccX<Esc>V-Ix<Esc>	|	n	-	2	0	2	0		7571	"V:w\n	1V:w\n	qV:w\n	.v:x
 case	macro	13	0	4	1	-	"qyeEWqamayy'aq@a@@	|	n	-	0	0	0	0		=	"V:alpha beta gamma\n	0V:alpha beta gamma\n	av:mayy'a	qv:a beta
@@ -23955,7 +23955,7 @@ case	visual	7720	0	2	1	-	<C-v>jly3gp	|	n	0	1	29	1	29		7764	"\x167:= 1;\n      i	
 case	insert	7730	0	0	1	-	"ayy"Ap"aP	|	n	0	1	0	1	0		7761	"V:a\n	aV:a\n
 case	insert	7720	0	2	1	-	"ayy"Ap"aP	|	n	0	1	0	1	0		7762	"V:x = 1;\n	aV:x = 1;\n
 case	visual	7730	0	0	1	-	<C-v>jjAx<Esc>u	|	n	0	0	0	0	0		=	.v:x
-case	visual	7720	0	2	1	-	<C-v>jjAx<Esc>u	|	n	0	0	5	0	5		=	.v:x
+case	visual	7720	0	2	1	-	<C-v>jjAx<Esc>u	|	n	0	0	2	0	2		=	.v:x
 text	ax	bbx	cccx	ddddx	eeeeex
 case	visual	7730	0	0	1	-	<C-v>4j$Ax<Esc>	|	n	0	0	0	0	0		7765	.v:x
 text	x = 1;x	\tif (y) {x	\t\tz(2);x	\t}x	donex
@@ -24950,7 +24950,7 @@ text	int main(void) {	    int x = foo(a, b);	    if (x > 0) ({)	        (return)
 case	surround	4	3	9	2	-	ysiw)bysiw) 	|	n	0	2	16	2	16		8090	-v:{
 text			\t	(xX)	
 case	surround	27	2	0	2	-	dsb:inoremap <lt>C-l> X<CR>a<C-l><Esc>ysiw)O<Tab>abc<C-u><Esc>	|	n	0	2	0	2	0		8091	-v:xX	.v:\tabc\x15
-case	visual	17	1	5	1	-	sY<Esc>V2i(~<F(u	|	n	0	1	0	1	0		3434	"v:0	-v:0	.v:Y
+case	visual	17	1	5	1	-	sY<Esc>V2i(~<F(u	|	n	0	1	5	1	5		3434	"v:0	-v:0	.v:Y
 case	macro	6	3	2	1	-	"bc2GX<Esc><C-v>2a{+$<Esc>v{}$<Esc>"q>Fa	|	n	0	1	4	1	4		3171	"V:    four spaces\n\t\tdeep\nnone\n	1V:    four spaces\n\t\tdeep\nnone\n	bV:    four spaces\n\t\tdeep\nnone\n	.v:X
 case	insert	29	0	5	1	-	u4gu2a{	|	n	0	0	5	0	5		=
 text	The quick brown fox. Jumps over	the lazy doG! And then		  sleeps (a lot) here.	End.
@@ -25214,7 +25214,7 @@ text	\ttrXng   	  both
 case	macro	9	0	6	1	-	3"bc|X<Esc>"q>><a{	|	n	0	0	0	0	0		8161	"v:aili	bv:aili	.v:X
 text	\t#if 	\t   c2 */	\tint f() {	\t  // x	\t  return 1;	\t}	\t#else	\tint g;	\t#endif
 case	normal	36	0	4	1	-	gg2D>}$	|	n	0	0	4	0	4		8162	"v:A\n/* c1	1v:A\n/* c1
-case	macro	29	5	2	1	-	qa"bgU4kq2@ada`u	|	n	0	0	2	0	2		2710	av:"bgU4k
+case	macro	29	5	2	1	-	qa"bgU4kq2@ada`u	|	n	0	1	2	1	2		2710	av:"bgU4k
 case	search	17	1	4	1	-	/a$<CR> [Mg~~	|	n	0	1	0	1	0		28	/v:a$
 case	surround	9	2	0	2	-	csb{	|	n	0	2	0	2	0		=
 case	screen	1	0	0	1	20x6	L	M	H	H	2H	|	n	0	1	0	1	0		=
@@ -25704,7 +25704,7 @@ case	insert	54	2	2	1	-	Ox<Tab><Esc>F)3gu{	|	n	0	2	1	2	1		8306	.v:x\t
 case	normal	0	0	19	1	-	gE	|	n	0	0	11	0	11		=
 case	macro	3	0	4	1	-	"q<ibp	|	n	0	1	4	1	4		3549
 case	ex	22	4	0	1	-	"qgUU:s/a/x<C-w>y/<CR>	|	n	0	4	0	4	0		=	/v:a
-case	insert	29	1	1	1	-	4g~i'gUipu	|	n	0	0	0	0	0		=
+case	insert	29	1	1	1	-	4g~i'gUipu	|	n	0	1	1	1	1		=
 case	screen	1	0	0	1	20x6	0	g0	|	n	0	0	0	0	0		=
 case	normal	2	2	0	1	-	4u2W	|	n	0	3	9	3	9		=
 case	search	17	1	5	1	-	<C-v>$u*g~~	|	n	0	1	0	1	0		28	/v:\\<y10\\>
@@ -25750,7 +25750,7 @@ case	insert	3	2	5	1	-	dd"a~Ofoo<BS>foo<BS><Esc>	|	n	0	2	5	2	5		8315	"V:    x(1);
 case	insert	0	0	1	1	-	)e"a<C-a>2gugg	|	n	0	1	13	1	13		=
 case	insert	2	1	6	1	-	guTa	|	n	0	1	6	1	6		=
 text	const std = @import("std");		pub fn add(a: u32, b: u32) u32 {	    return a ((+)) b; // sum	}
-case	surround	22	3	13	2	-	ysiwbysiwbgUUu	|	n	0	3	4	3	4		8316	-v:(+)
+case	surround	22	3	13	2	-	ysiwbysiwbgUUu	|	n	0	3	13	3	13		8316	-v:(+)
 case	screen	1	1	0	1	20x6	<C-y>	vgjd	|	n	0	1	0	1	0		427	"v:a line that wraps pas	-v:a line that wraps pas
 case	insert	17	0	20	1	-	g~2i(	|	n	0	0	20	0	20		=
 text	\t10	\t9	\tx 3	\t-2	\t0x0f	\tb	\ta	\tB	\t007
@@ -26125,7 +26125,7 @@ case	insert	24	1	6	1	-	yta0	|	n	0	1	0	1	0		=
 case	normal	13	1	5	1	-	b	|	n	0	1	0	1	0		=
 case	insert	3	1	6	1	-	Oab<C-w><Esc>	|	n	0	1	1	1	1		2258	.v:ab\x17
 text	café naïve résumé	日本語 テキスト ok	emoji 😀 q	wx
-case	macro	0	2	3	1	-	Ax<Esc>uiq<CR>w<C-r>a<Esc>guE	|	n	0	3	0	3	0		8434	.v:q\nw
+case	macro	0	2	3	1	-	Ax<Esc>uiq<CR>w<C-r>a<Esc>guE	|	n	0	3	0	3	0		10313	.v:q\nw
 text	if (a) {	  b();	} else {	 fo  c();	}
 case	insert	54	4	0	1	-	gegI foo<BS><Esc>3<BS>	|	n	0	2	7	2	7		8435	.v: foo<80>kb
 case	normal	29	3	4	1	-	4T.	|	n	0	3	4	3	4		=
@@ -26200,7 +26200,7 @@ text	class A {	  void f() {	    x(1);	  }	  void g() {	XXX if (y) { z(); }	  }	}
 case	normal	3	6	0	1	-	k3rX	|	n	0	5	2	5	2		8454	.v:X
 case	normal	24	0	2	1	-	4w4dd	|	n	0	0	0	0	0		106	"V:foo(bar[baz{qux}])\nx = "a string" + 'c'\n<a><b>text</b></a>\n	1V:foo(bar[baz{qux}])\nx = "a string" + 'c'\n<a><b>text</b></a>\n
 case	normal	31	0	0	1	-	fr	|	n	0	0	0	0	0		=
-case	surround	24	2	16	2	-	aq<CR>w<Esc>ucs"'	|	n	0	2	17	2	17		=	.v:q\nw
+case	surround	24	2	16	2	-	aq<CR>w<Esc>ucs"'	|	n	0	2	16	2	16		=	.v:q\nw
 case	comment	4	2	12	0	-	gckgcc.	|	n	0	1	4	1	4		2948
 case	insert	0	2	4	1	-	"agUU3dap	|	n	0	2	0	2	0		202
 case	screen	1	2	0	1	20x6	G	z-	z.	gj	|	n	9	11	0	11	0		=
@@ -26220,7 +26220,7 @@ case	comment	29	4	8	0	-	i<Del><Esc>gcjugck	|	n	0	3	7	3	7		8457	.v:<80>kD
 case	screen	1	0	0	1	20x6	3gk	|	n	0	0	0	0	0		=
 case	normal	13	0	7	1	-	4$	|	n	0	2	18	2	18		=
 case	insert	3	7	0	1	-	fx2ca>X<Esc>>>	|	n	0	7	0	7	0		3446
-case	macro	36	5	10	1	-	gIq<CR>w<BS><Esc>2"q<aBu	|	n	0	5	0	5	0		=	.v:q\nw<80>kb
+case	macro	36	5	10	1	-	gIq<CR>w<BS><Esc>2"q<aBu	|	n	0	5	10	5	10		=	.v:q\nw<80>kb
 case	visual	10	0	2	1	-	V{0<<2|v-$<Esc>	|	n	0	0	18	0	18		=
 case	normal	4	4	0	1	-	0	|	n	0	4	0	4	0		=
 case	macro	29	2	1	1	-	ge"aSY<Esc>3"qg~t .	|	n	0	1	0	1	0		4685	"V:Y\n	1V:Y\n	2V:line two\n	aV:Y\n	.v:Y
@@ -26457,7 +26457,7 @@ text	word.word,word;word	a_b c-d e.f	UPPER lower MiXeDq	wq	w
 case	macro	10	2	10	1	-	<C-v>wJAq<CR>wq<CR>w<Esc>	|	n	0	4	0	4	0		8523	.v:q\nwq\nw
 case	ex	27	2	0	1	-	:normal! x<CR>	|	n	0	2	0	2	0		441	"v:x	-v:x	:v:normal! x
 text	#if A	/* c1	   X	int f() {	// x	return 1;	}	#else	int g;	#endif
-case	insert	36	2	0	1	-	c_X<Esc><aBafooab<C-w><Esc>u	|	n	0	3	4	3	4		8524	"V:   c2 */\n	1V:   c2 */\n	.v:fooab\x17
+case	insert	36	2	0	1	-	c_X<Esc><aBafooab<C-w><Esc>u	|	n	0	3	3	3	3		8524	"V:   c2 */\n	1V:   c2 */\n	.v:fooab\x17
 case	comment	24	1	8	0	-	<BS>h	|	n	0	1	6	1	6		=
 case	surround	31	0	2	2	-	b4 <tavWIx<Esc>	|	n	0	0	0	0	0		251	.v:x
 case	insert	36	6	0	1	-	pdi"	|	n	0	6	0	6	0		=
@@ -26622,7 +26622,7 @@ text	numbers 1 22 -333 0x1f 0b101 007	y10
 case	insert	17	1	0	1	-	cTrX<Esc>4y3gg2diw3gUt 	|	n	0	1	0	1	0		8571	"v:x9 	0V:x9 y10\n	-v:x9 
 case	normal	31	0	2	1	-	b	|	n	0	0	0	0	0		=
 case	surround	27	0	0	2	-	ds'cs`'	|	n	0	0	0	0	0		=
-case	insert	36	8	2	1	-	Afoo<BS>foo<Esc>u"bY	|	n	0	8	5	8	5		=	"V:int g;\n	bV:int g;\n	.v:foo<80>kbfoo
+case	insert	36	8	2	1	-	Afoo<BS>foo<Esc>u"bY	|	n	0	8	2	8	2		=	"V:int g;\n	bV:int g;\n	.v:foo<80>kbfoo
 case	normal	54	1	3	1	-	h	|	n	0	1	2	1	2		=
 case	normal	15	5	0	1	-	<b	|	n	0	4	0	4	0		=
 text	]		  sleeps (a lot) here.	End.
@@ -26833,9 +26833,9 @@ case	insert	2	3	21	1	-	ca{X<Esc>	|	n	0	3	20	3	20		8628	"v:e	-v:e
 text	X	<a><b>text</b></a>
 case	insert	24	0	4	1	-	2ccX<Esc>	|	n	0	0	0	0	0		8629	"V:foo(bar[baz{qux}])\nx = "a string" + 'c'\n	1V:foo(bar[baz{qux}])\nx = "a string" + 'c'\n	.v:X
 case	ex	36	9	1	1	-	X:?a?d<CR>4yy 	|	n	0	9	1	9	1		378	"v:#	-v:#	/v:a	:v:?a?d
-case	insert	31	0	2	1	-	2F.c+X<Esc>3u	|	n	0	0	1	0	1		=	"v:n	-v:n
+case	insert	31	0	2	1	-	2F.c+X<Esc>3u	|	n	0	0	2	0	2		=	"v:n	-v:n
 text	int main(void) {	    int x = foo(a, b);	    if (x > 0) {	        RETURN x;	    }	    return 0;	}
-case	visual	4	2	12	1	-	3gUW<C-v>jj$Aab<Esc>u	|	n	0	2	15	2	15		8630	.v:ab
+case	visual	4	2	12	1	-	3gUW<C-v>jj$Aab<Esc>u	|	n	0	2	12	2	12		8630	.v:ab
 case	ex	54	4	0	1	-	f :d<Home>2<CR>^	|	n	0	1	0	1	0		3826	"V:  b();\n	1V:  b();\n
 case	comment	3	0	7	0	-	gck	|	n	0	0	7	0	7		=
 text	class A {	\t\t\toid f() {	\t    x(1);	\t  }	\t  void g() {	\t    if (y) { z(); }	\t  }	}
@@ -27134,7 +27134,7 @@ case	insert	0	1	22	1	-	"ayy^	|	n	0	1	0	1	0		=	"V:日本語 テキスト ok\n	aV:
 case	insert	6	0	16	1	-	o<Del><Esc>2lo <Esc>u	|	n	0	1	2	1	2		1026	.v: 
 case	search	3	3	1	1	-	*	|	n	0	5	18	5	18		=	/v:}
 text	int main(void) {	    int x = foo(a, b);	    if (x > 0) {	        return x;	    a b    return 0;	}
-case	insert	4	5	6	1	-	geDa<Del>a b<Esc>u<C-r>	|	n	0	4	4	4	4		8717	"v:}	-v:}	.v:<80>kDa b
+case	insert	4	5	6	1	-	geDa<Del>a b<Esc>u<C-r>	|	n	0	4	3	4	3		8717	"v:}	-v:}	.v:<80>kDa b
 text	int main(void) {	    int x = foo(a, b);	    if (x > 0) {	        return x;	    }	    foofoo	    return 0;	}
 case	insert	4	5	12	1	-	Ofoofoo<Esc>T)	|	n	0	5	9	5	9		8718	.v:foofoo
 case	normal	2	1	13	1	-	2g~~gU3+3P	|	n	0	1	13	1	13		3628
@@ -27156,7 +27156,7 @@ case	normal	7	0	0	1	-	}p	|	n	0	4	0	4	0		=
 case	search	24	2	3	1	-	#	|	n	0	2	12	2	12		=	/v:\\<b\\>
 text		f'o'	x	
 case	surround	27	1	0	2	-	ds'Ifoo<BS><Esc>ysl'cs]}	|	n	0	1	1	1	1		8724	-v:o	.v:foo<80>kb
-case	insert	24	0	9	1	-	4c^X<Esc>u	|	n	0	0	0	0	0		=	"v:foo(bar[b	-v:foo(bar[b	.v:X
+case	insert	24	0	9	1	-	4c^X<Esc>u	|	n	0	0	9	0	9		=	"v:foo(bar[b	-v:foo(bar[b	.v:X
 case	normal	0	0	7	1	-	^>>{G	|	n	0	2	6	2	6		266
 case	normal	15	0	0	1	-	G	|	n	0	8	0	8	0		=
 text	10	9	x 3	-2	0x0f	b	fo  a	B	007
@@ -27202,7 +27202,7 @@ case	normal	22	1	0	1	-	2<ep0	|	n	0	1	0	1	0		=
 case	insert	2	0	25	1	-	"accX<Esc><CR>	|	n	0	1	0	1	0		6709	"V:The quick brown fox. Jumps over\n	1V:The quick brown fox. Jumps over\n	aV:The quick brown fox. Jumps over\n	.v:X
 text	\tindented with tab	    four spaces	\t\tdeep	fo	none
 case	insert	6	3	2	1	-	Ofoo<BS><Esc>	|	n	0	3	1	3	1		8737	.v:foo<80>kb
-case	ex	3	3	1	1	-	g~aBu>>:set ww+=h,l<CR>hhh	|	n	0	1	1	1	1		3379	:v:set ww+=h,l
+case	ex	3	3	1	1	-	g~aBu>>:set ww+=h,l<CR>hhh	|	n	0	2	6	2	6		247	:v:set ww+=h,l
 case	normal	9	0	7	1	-	4"bguhd3%	|	n	0	0	3	0	3		5625	"V:trailing   \n	1V:trailing   \n
 text	\twordord,word;word	\ta_b c-d e.f	\t UPPER lower MiXeD
 case	visual	10	0	13	1	-	4>><C-v>hp}I <C-v>065abc<C-u><Esc>	|	n	0	2	1	2	1		8738	"\x162:.w	-\x162:.w	.v: \x16Aabc\x15
@@ -27531,7 +27531,7 @@ case	surround	31	0	1	2	-	<C-v>j$S)dkysiw("bg~ab	|	n	0	0	1	0	1		8833	-v:(
 text	line one	line q	wq	wtwo	line three	line four	line five	line six
 case	macro	29	1	5	1	-	F aq<CR>wq<CR>w<Esc>y4l 	|	n	0	3	1	3	1		8834	"v:wtwo	0v:wtwo	.v:q\nwq\nw
 case	screen	1	1	0	1	20x6	<C-y>	0	g0	yg$	g^	|	n	0	1	0	1	0		=	"v:a line that wraps pa	0v:a line that wraps pa
-case	insert	36	8	4	1	-	gIfoo<BS>x<Esc>wu	|	n	0	8	0	8	0		=	.v:foo<80>kbx
+case	insert	36	8	4	1	-	gIfoo<BS>x<Esc>wu	|	n	0	8	4	8	4		=	.v:foo<80>kbx
 case	search	27	0	0	1	-	ge#nr<CR>4gU^	|	n	0	0	0	0	0		=
 text	\tindented with tab	    four spaces	\t\td\t \t \t eep	none
 case	insert	6	2	3	1	-	T fo3i<Tab> <Esc>	|	n	0	2	8	2	8		8835	.v:\t 
@@ -27815,7 +27815,7 @@ case	surround	31	0	1	2	-	3j	|	n	0	0	1	0	1		=
 case	screen	1	0	0	1	20x6	w	g^	gj	3<C-e>	|	n	3	3	13	3	13		=
 case	insert	31	0	0	1	-	3gUG_Fx<i'	|	n	0	0	0	0	0		700
 text	int main(void) {	    Y	    if (x > 0) {	        return x;	    }	    return 0;	}
-case	insert	4	1	0	1	-	ccY<Esc>4di<ci"X<Esc>u	|	n	0	1	3	1	3		8915	"v: 	1V:    int x = foo(a, b);\n	-v: 	.v:Y
+case	insert	4	1	0	1	-	ccY<Esc>4di<ci"X<Esc>u	|	n	0	1	4	1	4		8915	"v: 	1V:    int x = foo(a, b);\n	-v: 	.v:Y
 case	insert	13	2	11	1	-	ya"gE3>>2|	|	n	0	2	1	2	1		=
 case	normal	22	3	23	1	-	hddD	|	n	0	3	0	3	0		4657	"v:}	1V:    return a + b; // sum\n	-v:}
 text	foo(bar[baz{qux}])	Y	<a><yyzb>text</b></a>
@@ -27891,7 +27891,7 @@ case	insert	4	2	7	1	-	gu4^Ofoo<Esc>c3lX<Esc>	|	n	0	2	6	2	6		8936	"v:o	-v:o	.v:X
 case	normal	54	3	5	1	-	u	|	n	0	3	5	3	5		=
 case	comment	0	2	11	0	-	Vjgcgcj	|	n	0	2	0	2	0		6774
 case	search	24	2	5	1	-	E#N4g_#	|	n	0	2	13	2	13		=	/v:>
-case	mapping	3	5	7	1	-	4"bccX<Esc>:cnoremap <lt>C-a> <lt>Home><CR>:s/e/E/<C-a><CR>u3%	|	n	0	0	2	0	2		=	"V:    if (y) { z(); }\n  }\n}\n	1V:    if (y) { z(); }\n  }\n}\n	bV:    if (y) { z(); }\n  }\n}\n	.v:X	/v:e	:v:s/e/E/
+case	mapping	3	5	7	1	-	4"bccX<Esc>:cnoremap <lt>C-a> <lt>Home><CR>:s/e/E/<C-a><CR>u3%	|	n	0	0	7	0	7		=	"V:    if (y) { z(); }\n  }\n}\n	1V:    if (y) { z(); }\n  }\n}\n	bV:    if (y) { z(); }\n  }\n}\n	.v:X	/v:e	:v:s/e/E/
 text	afé naïve résumé	本語 テキスト ok	moji 😀 x
 case	ex	0	1	3	1	-	:%norm! 0x<CR>(guu	|	n	0	0	0	0	0		8937	"v:e	-v:e	:v:%norm! 0x
 text	a b	c	d	e
@@ -28400,7 +28400,7 @@ case	surround	7	3	0	2	-	<C-v>kc<Esc>cs"'ysj(	|	n	0	2	0	2	0		9090	"\x161:c\nd	0\x
 case	search	9	2	1	1	-	*NO<BS><Esc>Y	|	n	0	2	0	2	0		6739	"V:\n	0V:\n	.v:<80>kb
 case	surround	54	2	5	2	-	ds'vhUcs'":set tildeop<CR>~w	|	n	0	2	4	2	4		=	:v:set tildeop
 case	screen	1	1	0	1	20x6	z<CR>	H	|	n	1	1	0	1	0		=
-case	insert	7	3	0	1	-	<C-a>2gUggu	|	n	0	1	0	1	0		=
+case	insert	7	3	0	1	-	<C-a>2gUggu	|	n	0	3	0	3	0		=
 case	search	54	3	4	1	-	/\\%(o\\|e\\)<CR>k<C-a>	|	n	0	1	2	1	2		=	/v:\\%(o\\|e\\)
 case	ex	10	0	17	1	-	:set is<CR>/fo<BS><CR>I <Esc>	|	n	0	1	0	1	0		4266	.v: 	/v:f	:v:set is
 case	macro	17	1	2	1	-	{2ykqa2Gq@a2P	|	n	0	1	0	1	0		=	av:2G
@@ -28686,7 +28686,7 @@ case	visual	17	1	2	1	-	V$Ix<Esc>	|	n	0	1	0	1	0		1515	.v:x
 text	trailin		  both  	   
 case	ex	9	0	7	1	-	:undo<CR>3"br<CR>	|	n	0	1	0	1	0		9172	.v:\n	:v:undo
 case	insert	13	0	14	1	-	0gUi[4.{	|	n	0	0	0	0	0		=
-case	comment	2	0	28	0	-	Aa b<Esc>u3<at	|	n	0	0	30	0	30		=	.v:a b
+case	comment	2	0	28	0	-	Aa b<Esc>u3<at	|	n	0	0	28	0	28		=	.v:a b
 case	insert	6	2	3	1	-	yyFa	|	n	0	2	3	2	3		=	"V:\t\tdeep\n	0V:\t\tdeep\n
 text	if (a) {	  b();	} else {		}
 case	visual	54	3	4	1	-	|V+O<Esc>Db	|	n	0	2	7	2	7		9173	"v:  c();	-v:  c();
@@ -28803,7 +28803,7 @@ case	normal	24	2	0	1	-	E	|	n	0	2	17	2	17		=
 case	screen	1	2	0	1	20x6	<C-f>	z<CR>	dgj	gj	|	n	3	4	0	4	0		2800	"v:tabbed line with a t	-v:tabbed line with a t
 case	insert	29	4	7	1	-	"ayyu	|	n	0	4	7	4	7		=	"V:line five\n	aV:line five\n
 case	search	10	1	6	1	-	*N4u3+"aX	|	n	0	2	0	2	0		=	/v:\\<d\\>
-case	insert	36	7	3	1	-	2gUiWu2<l	|	n	0	7	0	7	0		=
+case	insert	36	7	3	1	-	2gUiWu2<l	|	n	0	7	3	7	3		=
 text	alpha beta gamma	alpha beta gamma	delta epsilon	zeta eta theta iota
 case	surround	13	0	6	2	-	dsbdsbyyPcsb{	|	n	0	0	0	0	0		9211	"V:alpha beta gamma\n	0V:alpha beta gamma\n
 case	screen	1	0	0	1	20x6	zt	2L	<C-b>	z-	yg$	|	n	0	2	0	2	0		=
@@ -29186,7 +29186,7 @@ case	mapping	7	1	0	1	-	:nnoremap x X<CR>x-	|	n	0	0	0	0	0		=	:v:nnoremap x X
 case	insert	27	3	0	1	-	gg3rX3<CR>Ofoox<Esc>	|	n	0	3	3	3	3		4464	.v:foox
 case	surround	2	4	1	2	-	/e/e<CR>	|	n	0	0	2	0	2		=	/v:e
 case	screen	1	0	0	1	20x6	G	z-	2gj	|	n	8	11	0	11	0		=
-case	visual	27	3	0	1	-	V_brZ4eu	|	n	0	2	0	2	0		=
+case	visual	27	3	0	1	-	V_brZ4eu	|	n	0	3	0	3	0		=
 case	visual	7	0	0	1	-	vggY<Esc>y4<BS>	|	n	0	0	0	0	0		=
 case	insert	22	2	26	1	-	ugUaw	|	n	0	2	26	2	26		7546
 text	// # one
@@ -29410,7 +29410,7 @@ case	normal	6	0	4	1	-	4txgUU	|	n	0	0	1	0	1		3532
 case	macro	7	2	0	1	-	"q>2l	|	n	0	2	0	2	0		1359
 text		"	"x	
 case	surround	27	1	0	2	-	vS"3g~a{vg_y<Esc>	|	n	0	1	0	1	0		9391	"v:"	0v:"	1v:\n
-case	normal	17	1	0	1	-	g~Bu	|	n	0	0	29	0	29		=
+case	normal	17	1	0	1	-	g~Bu	|	n	0	1	0	1	0		=
 case	normal	6	0	2	1	-	Ft	|	n	0	0	2	0	2		=
 text	const std = @import("std");		pub fn add(a: u32, b: u32) u32 {	   a b\t	   X	}
 case	visual	22	3	4	1	-	<C-v>+geD'.rXmbOa b<C-v><Tab><Esc>'a	|	n	0	3	6	3	6		9392	"\x1620:return a + b; // sum	-\x1620:return a + b; // sum	.v:a b\x16\t
@@ -29834,7 +29834,7 @@ case	normal	2	0	14	1	-	"byy	|	n	0	0	14	0	14		=	"V:The quick brown fox. Jumps ove
 case	normal	54	3	0	1	-	}	|	n	0	4	0	4	0		=
 case	search	54	3	5	1	-	*	|	n	0	1	3	1	3		=	/v:();
 case	insert	2	1	2	1	-	gI<Tab><Esc> d<BS>	|	n	0	1	0	1	0		=	"v:\t	-v:\t	.v:\t
-case	surround	9	1	5	2	-	axabc<C-u><Esc><C-r>u	|	n	0	1	6	1	6		=	.v:xabc\x15
+case	surround	9	1	5	2	-	axabc<C-u><Esc><C-r>u	|	n	0	1	5	1	5		=	.v:xabc\x15
 text	a	b	c	Y
 case	macro	7	3	0	1	-	2ccY<Esc>"qyiB	|	n	0	3	0	3	0		9515	"V:d\ne\n	1V:d\ne\n	.v:Y
 case	screen	1	1	0	1	20x6	3gk	z<CR>	0	z.	|	n	0	0	0	0	0		=
@@ -30100,7 +30100,7 @@ text	trailing q	w	  both
 case	macro	9	0	8	1	-	aq<CR>w<Esc>	|	n	0	1	0	1	0		9590	.v:q\nw
 text	<a><b>text</b></a>	foo(bar[baz{qux}])	x = "a string" + 'c'
 case	ex	24	2	16	1	-	:sort u<CR>	|	n	0	0	0	0	0		9591	:v:sort u
-case	comment	9	2	1	0	-	guF gcjuJ	|	n	0	2	0	2	0		=
+case	comment	9	2	1	0	-	guF gcjuJ	|	n	0	2	1	2	1		=
 case	screen	1	2	0	1	20x6	yg$	g$	|	n	0	2	0	2	0		=
 case	insert	0	2	0	1	-	g~t)>4<CR>3G	|	n	0	2	0	2	0		=
 text	#if A	/* c1	   c2 */	int f() {	  // x	  return 1;	xq	w}	#else	int g;	#endif
@@ -30205,7 +30205,7 @@ case	visual	54	1	0	1	-	<C-v>2i((~ETe4gUa]	|	n	0	0	1	0	1		5691
 text			x	(	)
 case	surround	27	3	0	2	-	VS)	|	n	0	3	0	3	0		9607	1V:\n
 case	comment	22	4	0	0	-	gui[	|	n	0	4	0	4	0		=
-case	insert	6	2	5	1	-	Fe<iwurX	|	n	0	2	2	2	2		5955	.v:X
+case	insert	6	2	5	1	-	Fe<iwurX	|	n	0	2	4	2	4		9288	.v:X
 case	ex	29	0	5	1	-	vj:d<CR>|	|	n	0	0	0	0	0		2630	"V:line one\nline two\n	1V:line one\nline two\n
 case	insert	9	0	5	1	-	cawX<Esc>	|	n	0	0	0	0	0		1788	"v:trailing   	-v:trailing   	.v:X
 case	insert	9	1	1	1	-	"byG>a'4+Y	|	n	0	2	2	2	2		=	"V:   \n	0V:   \n	bV:  both  \n   \n
@@ -30735,7 +30735,7 @@ text	line one	line two	line three	line[' four']	line five	line six
 case	surround	29	3	7	2	-	ysaw'ys$]	|	n	0	3	4	3	4		9747	-v:' four'
 text	alpha beta gamma	delta epsilon	a xbzeta eta teta iota
 case	visual	13	2	5	1	-	feca`X<Esc>gIa b<Esc><C-v> %Ix<Esc>	|	n	0	2	2	2	2		9748	"v:h	-v:h	.v:x
-case	comment	3	7	0	0	-	<C-v>-Jgcju	|	n	0	6	0	6	0		=
+case	comment	3	7	0	0	-	<C-v>-Jgcju	|	n	0	7	0	7	0		=
 text	10	9	"X" 3	-2	0x0f	b	a	B	007
 case	surround	15	2	0	2	-	csb{cs]}vS"vE~	|	n	0	2	0	2	0		9749	-v:x
 case	surround	29	4	5	2	-	<C-r>	|	n	0	4	5	4	5		=
@@ -30879,7 +30879,7 @@ text	IF A	/* c1	   c2 */	int f() {	  // x	  return 1;	}	#else	int g;	#endif
 case	search	36	0	3	1	-	gUU"ax?x<CR>3%	|	n	0	0	3	0	3		9788	"v:#	av:#	/v:x
 case	search	17	0	27	1	-	4t.*	|	n	0	0	23	0	23		=	/v:\\<0b101\\>
 case	normal	36	5	3	1	-	Tr0	|	n	0	5	0	5	0		=
-case	search	2	3	9	1	-	*Ndggu4.	|	n	0	0	3	0	3		4342	"V:The quick brown fox. Jumps over\nthe lazy dog! And then\n\n  sleeps (a lot) here.\n	1V:The quick brown fox. Jumps over\nthe lazy dog! And then\n\n  sleeps (a lot) here.\n	2V:The quick brown fox. Jumps over\nthe lazy dog! And then\n\n  sleeps (a lot) here.\n	/v:\\<a\\>
+case	search	2	3	9	1	-	*Ndggu4.	|	n	0	3	3	3	3		755	"V:  sleeps (a lot) here.\n	1V:  sleeps (a lot) here.\n	2V:The quick brown fox. Jumps over\nthe lazy dog! And then\n\n  sleeps (a lot) here.\n	/v:\\<a\\>
 case	normal	7	3	0	1	-	>>3|p>T)	|	n	0	3	0	3	0		104
 case	comment	9	0	1	0	-	gcc..	|	n	0	0	0	0	0		8334
 text	// numbers 1 22 -333 0x1f 0b101 007	X/ x9 y10
@@ -31594,7 +31594,7 @@ text	class A {	  void f() {	    x(1);	  }``  void g'()' {	    if (y) { z(); }	  
 case	surround	3	4	0	2	-	ysiw`Iabc<C-u><BS><Esc>ds(ysaw'	|	n	0	3	13	3	13		9998	-v:() 	.v:abc\x15<80>kb
 text	if (a) {	  b();	(yz)	} else {	  c();	}
 case	surround	54	2	1	2	-	#ds"Oz<Left>y<Esc>ysiwb	|	n	0	2	0	2	0		9999	-v:yz	.v:y	/v:\\<else\\>
-case	search	29	0	5	1	-	Iabc<C-u><Esc>?e?e-1<CR>u	|	n	0	0	0	0	0		=	.v:abc\x15	/v:e
+case	search	29	0	5	1	-	Iabc<C-u><Esc>?e?e-1<CR>u	|	n	0	0	5	0	5		=	.v:abc\x15	/v:e
 case	insert	22	1	0	1	-	g~aW	|	n	0	1	0	1	0		2924
 text	int main(void) {	    int x = foo(a, b);	    if (x > 0) {	        return x;	    }		}
 case	ex	4	5	2	1	-	 <C-v>j$X:normal! x<CR>	|	n	0	5	0	5	0		10000	"v: 	1\x1612:   return 0;\n	-v: 	:v:normal! x
@@ -31892,7 +31892,7 @@ case	surround	6	1	11	2	-	viwS(dab	|	n	0	1	8	1	8		10079	"v:( spaces )	-v:( spaces
 case	normal	15	5	0	1	-	l	|	n	0	5	0	5	0		=
 case	screen	1	0	0	1	20x6	gk	dgk	2H	j	3<C-e>	|	n	3	3	0	3	0		=
 case	normal	7	4	0	1	-	2rXW3guu	|	n	0	4	0	4	0		=
-case	search	54	1	5	1	-	Ia b<Esc>*u	|	n	0	1	2	1	2		=	.v:a b	/v:\\<bb\\>
+case	search	54	1	5	1	-	Ia b<Esc>*u	|	n	0	1	5	1	5		=	.v:a b	/v:\\<bb\\>
 text	The quick brown fox. Jumps over\t\t	the lazy dog! And then		  sleeps (a lot) here.	End.
 case	macro	2	1	14	1	-	2-qaA<Tab><Esc>q@a}"aca{X<Esc>	|	n	0	2	0	2	0		10080	av:A\t\x1b	.v:\t
 text	class A {	\t    () {	    x(1);	  }	  void g() {	    if (y) { z(); }	  }	}
@@ -31979,7 +31979,7 @@ case	search	0	1	0	1	-	/a\\{2}<CR>	|	n	0	1	0	1	0		=	/v:a\\{2}
 text	The quick brown fox. Jumps over	the lazy dog! And then		  sleeps (a lot) here.	xxxEnd.
 case	search	2	4	1	1	-	*Ix<Esc>2.	|	n	0	4	1	4	1		10105	.v:x	/v:\\<End\\>
 case	normal	4	6	0	1	-	|4p3gU4g_	|	n	0	6	0	6	0		=
-case	insert	10	2	0	1	-	a <Esc>u	|	n	0	2	1	2	1		=	.v: 
+case	insert	10	2	0	1	-	a <Esc>u	|	n	0	2	0	2	0		=	.v: 
 case	insert	29	1	5	1	-	yi`b	|	n	0	1	0	1	0		=
 case	search	9	1	4	1	-	/\\v(a|e)<CR>P.	|	n	0	0	2	0	2		=	/v:\\v(a|e)
 case	normal	17	1	5	1	-	3dW	|	n	0	1	4	1	4		4703	"v:0	-v:0
@@ -32218,7 +32218,7 @@ case	visual	29	2	8	1	-	gUi<<C-v>-GDt aa bz<Left>y<Esc>	|	n	0	2	3	2	3		10167	"\x1
 case	insert	27	1	0	1	-	guug~<CR>)	|	n	0	2	0	2	0		322
 text	\tindented with tab	    four spaces	\t\tdeep	\t\tnone
 case	search	6	3	0	1	-	#Ngugeo<Del><Esc>	|	n	0	3	1	3	1		10168	.v:<80>kD	/v:\\<none\\>
-case	insert	13	2	2	1	-	Aab<C-w><C-o>$<Tab><Esc>gE30u	|	n	0	2	18	2	18		=	.v:\t
+case	insert	13	2	2	1	-	Aab<C-w><C-o>$<Tab><Esc>gE30u	|	n	0	2	2	2	2		=	.v:\t
 text	\t  #if A	/* c1	   c2 */	int f() {	  // x	  return 1;	}	#else	int g;	#endif
 case	ex	36	6	0	1	-	{:set sw+=2<CR>>>	|	n	0	0	0	0	0		10169	:v:set sw+=2
 text	class A {	  void f() {	    x(1);x foo	  }	  void g() {	    if (y) { z(); }	  }	}
@@ -32351,7 +32351,7 @@ case	visual	27	1	0	1	-	<a'visu2>_"bg~{	|	n	0	0	0	0	0		190
 text	line one	line two	line three	line four	yz	line five	line six
 case	insert	29	3	1	1	-	oz<Left>y<Esc>	|	n	0	4	0	4	0		10207	.v:y
 case	visual	4	4	1	1	-	<C-v>j<C-a>	|	n	0	4	1	4	1		=
-case	macro	9	1	3	1	-	afoo<BS><C-r>-q<CR>w<Esc>>iBu	|	n	0	1	4	1	4		=	.v:foo<80>kbq\nw
+case	macro	9	1	3	1	-	afoo<BS><C-r>-q<CR>w<Esc>>iBu	|	n	0	1	3	1	3		=	.v:foo<80>kbq\nw
 case	screen	1	2	0	1	20x6	G	vgjd	<C-f>	gk	|	n	10	10	20	10	20		1089	"v:l	-v:l
 case	normal	24	2	6	1	-	4gu^	|	n	0	2	0	2	0		=
 case	visual	13	0	1	1	-	gUUV|wd	|	n	0	0	6	0	6		6863	"V:ALPHA BETA GAMMA\n	1V:ALPHA BETA GAMMA\n
@@ -32703,3 +32703,11 @@ text	short	e		\ttabbed line with a tab	x	another long line that wraps around twi
 case	screen	1	1	0	1	20x6	g$	cg0X<Esc>	z<CR>	zb	vgjd	|	n	0	1	0	1	0		10307	"v:Xast twenty cells her	-v:Xast twenty cells her	.v:X
 case	normal	7	1	0	1	-	4lx}	|	n	0	4	0	4	0		2090	"v:b	-v:b
 case	insert	2	0	11	1	-	guawyyifooab<C-w><Esc>	|	n	0	0	9	0	9		=	"V:The quick brown fox. Jumps over\n	0V:The quick brown fox. Jumps over\n	.v:fooab\x17
+text	class A {	  void f() {	    x(1);	  }	  void g() {	    if
+text	foo(bar[baz{foqu\tx}])	x = "a string" + 'c'	<a><b>text</b></a>
+text	q	café naïve résumé	xyz	日本語 テキスト ok	emoji 😀 x
+text	café naïve résumé	日本語 テok	emoji 😀 x
+text	traixling   	  both  	   
+text	café naïve résumé	日本語 テキスト ok	emoq	wji 😀 x
+text	const std = @import("std");		pub fn add(a: u32, b: u3	}
+text	line one	line two	line three	line four	linefive	line six

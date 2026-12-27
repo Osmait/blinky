@@ -68,7 +68,7 @@ static const marks_row marks_rows[] = {
     {"jmaVd']x", "a1\n3\nd4\ne5\nf6", false},
     // Undo gives it back, in its column, and redo takes it away again.
     {"jlmaddu`ax", "a1\nb\nc3\nd4\ne5\nf6", false},
-    {"jlmaddu<C-r>`ax", "a1\n3\nd4\ne5\nf6", true},
+    {"jlmaddu<C-r>`ax", "a1\nc\nd4\ne5\nf6", true},
     {"jlmaddu<C-r>u`ax", "a1\nb\nc3\nd4\ne5\nf6", false},
     {"jmakvjdu<C-r>u'ax", "a1\n2\nc3\nd4\ne5\nf6", false},
     {"jma:2,3d<CR>:undo<CR>'ax", "a1\n2\nc3\nd4\ne5\nf6", false},

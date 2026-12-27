@@ -25,6 +25,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Indent, Outdent and Duplicate with several cursors in one line change the line once, and every cursor stays. As in Monaco,
   a line without blanks got an indentation for each cursor, one with blanks lost cursors, and Duplicate copied the line for
   each one. With thousands of cursors in one line they do not grow faster than the text any more.
+- **Vim**: `u` and CTRL-R leave the cursor where the command was typed, as Neovim 0.13: after `vjd` where `v` was, and after a
+  mapping where its key was. It went to the change. A redo of something far from there goes to the first line that changed.
 - **Vim**: a mark keeps its column when letters come or go before it in its line, as in Vim, also after an undo: the ones
   of letters, the one of `gi` and the ones of the jumps. `gi` after a paste in the same line went on some letters later.
 - **Vim**: `n` after `:s` or `:g` goes on in the direction of the last search. After a `?` it went down.

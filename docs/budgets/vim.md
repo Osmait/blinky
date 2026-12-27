@@ -2,7 +2,7 @@
 
 Phase 7, the module `vim` (D21, D15). It is a library of its own, `blinky_vim`, with its header `include/blinky_vim.h`.
 It is the only part of Blinky that receives keys. It is a port of the engine of libeditor, of the same owner, and it is
-checked against 22,376 cases that Neovim 0.12.5 answered (G7.1).
+checked against 22,376 cases that Neovim 0.12.5 answered, and 0.13.0 for the 102 where undo goes to another place (G7.1).
 
 It does nothing by itself and calls nobody: keys go in, the document and the selections of the editor change, and the app
 reads the state and takes the events, one by one. What only the app can do, as the clipboard, a file or a fold, is a
@@ -76,6 +76,10 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **A command is one step of undo.** The first edit of a command opens a step, and each other one has
   `BLK_COMMAND_CONTINUES`. The tag of the step says which place of the ring of undo cursors has where the cursor was, so
   it is right also after another window or the app changed the text.
+- **Where undo goes.** `undo.c`. A window keeps where the cursor was when a key started a command, 4 bytes that move with
+  the text, and the first edit takes it as the place of its step: so `d3w`, `vjd`, `:%s` and a mapping go back to where they
+  were typed. An undo always goes there. A redo does if a change of the step is in that line or beside it, and if not it
+  goes to the first line that the step left. To know it, it reads the changes of the step once, 64 at a time.
 - **So is all that one key did.** A mapping or a macro may be thousands of commands, and `u` takes them back together, as
   `u_sync` of Vim. When a change ends, its window keeps the version of the text. The next change goes on with the same step
   if the text still has that version. A key that a person types, an undo, and a cursor key in an insert forget it. With more changes than `undo_steps_max`, another step starts between two commands.

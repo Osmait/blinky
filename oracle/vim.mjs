@@ -6,6 +6,9 @@
 // has the MIT license, as `THIRD_PARTY_NOTICES.md` says. Nobody kept what Neovim answers to those: `oracle.sh` asks it,
 // ANSWERS is what it wrote, and only then the second file is written. The one of the repository is of Neovim 0.13.0.
 //
+// Since 0.13 an undo goes back to where the command was typed. The 102 cases of the first file that end in another way for it
+// were asked to 0.13.0 again, on December 27, 2026, and have its answer: who writes the file from libeditor loses them.
+//
 // Fields are between tabs. In them `\t`, `\n`, `\r`, `\\` and `\xNN` are a letter. A line is one of these:
 //
 //   text   LINES...                 A text. They are numbered as they come, from 0.

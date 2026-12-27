@@ -483,6 +483,8 @@ typedef struct bk_vim_window {
     uint32_t change_depth;
     uint32_t change_cursor;
     uint32_t change_next_cursor; // For the next step of undo, or BK_VIM_NOWHERE.
+    uint32_t typed_cursor;       // Where the last command was typed: undo goes back there.
+    bool has_typed_cursor;       // Nothing changed the text since then.
     uint32_t change_mark;        // Where `. goes, or BK_VIM_NOWHERE.
     uint32_t change_tag;
     uint64_t change_version; // The text after the last change, if what comes is of its step. Or 0.

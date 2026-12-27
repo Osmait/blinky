@@ -75,24 +75,90 @@ static void a_change_of_an_area_is_done_again_over_one_as_large(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
-/// As in Vim. Neovim goes to the end that was not the cursor.
-static void the_undo_of_a_put_goes_where_the_area_starts(void) {
+/// To where `v`, `V` or CTRL-V was typed, as Neovim 0.13. Vim goes to the start of the area.
+static void the_undo_of_a_put_goes_where_its_area_was_typed(void) {
     static const typed_case cases[] = {
         {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwwvjpu", "aaa bbb ccc ddd\nx y z\nhh ii", 4},
-        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwjlVpu", "aaa bbb ccc ddd\nx y z\nhh ii", 16},
-        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwlVjpu", "aaa bbb ccc ddd\nx y z\nhh ii", 0},
-        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwwVjpu", "aaa bbb ccc ddd\nx y z\nhh ii", 0},
-        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwjwVkpu", "aaa bbb ccc ddd\nx y z\nhh ii", 2},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwjlVpu", "aaa bbb ccc ddd\nx y z\nhh ii", 17},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwlVjpu", "aaa bbb ccc ddd\nx y z\nhh ii", 1},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwwVjpu", "aaa bbb ccc ddd\nx y z\nhh ii", 4},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwjwVkpu", "aaa bbb ccc ddd\nx y z\nhh ii", 18},
         {"aaa bbb ccc ddd\nx y z\nhh ii", "yiww<C-v>jlpu", "aaa bbb ccc ddd\nx y z\nhh ii", 4},
-        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwjww<C-v>khpu", "aaa bbb ccc ddd\nx y z\nhh ii", 3},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwjww<C-v>khpu", "aaa bbb ccc ddd\nx y z\nhh ii", 20},
         {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwwviwopu", "aaa bbb ccc ddd\nx y z\nhh ii", 4},
         {"aaa bbb ccc ddd\nx y z\nhh ii", "yyjwviwpu", "aaa bbb ccc ddd\nx y z\nhh ii", 18},
-        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyjwVpu", "aaa bbb ccc ddd\nx y z\nhh ii", 16},
-        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyjwVPu", "aaa bbb ccc ddd\nx y z\nhh ii", 16},
-        {"aaa bbb ccc ddd\nx y z\nhh ii", "wlVjdu", "aaa bbb ccc ddd\nx y z\nhh ii", 0},
-        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyww<C-v>jpu", "aaa bbb ccc ddd\nx y z\nhh ii", 5},
-        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyGwVpu", "aaa bbb ccc ddd\nx y z\nhh ii", 22},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyjwVpu", "aaa bbb ccc ddd\nx y z\nhh ii", 18},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyjwVPu", "aaa bbb ccc ddd\nx y z\nhh ii", 18},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "wlVjdu", "aaa bbb ccc ddd\nx y z\nhh ii", 5},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyww<C-v>jpu", "aaa bbb ccc ddd\nx y z\nhh ii", 8},
+        {"aaa bbb ccc ddd\nx y z\nhh ii", "yyGwVpu", "aaa bbb ccc ddd\nx y z\nhh ii", 25},
         {"aaa bbb ccc ddd\nx y z\nhh ii", "yiwGwviwpu", "aaa bbb ccc ddd\nx y z\nhh ii", 25},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// Undo goes back to where the command was typed: where `v` was, or `:`, or the key of a mapping. A
+/// redo does so too if something changed in that line or beside it, and if not it goes to the first
+/// line that changed. As Neovim 0.13. In an insert, a step after a cursor key starts at the cursor.
+static void an_undo_goes_where_the_command_was_typed(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        {text, "ldiwG0u", text, 1},
+        {text, "wjdkG0u", text, 18},
+        {text, "wjdkG0u<C-r>", "seven eight nine\nten eleven twelve", 4},
+        {text, "wvjdG0u", text, 4},
+        {text, "wvjdgg0u<C-r>", "one five six\nseven eight nine\nten eleven twelve", 4},
+        {text, "jwVkdG0u", text, 19},
+        {text, "wviwoU~G0u", "one TWO three\nfour five six\nseven eight nine\nten eleven twelve",
+            4},
+        {text, "wd<C-v>3$G0u", text, 4},
+        {text, "wjdbG0u", text, 18},
+        {text, "w3xG0uG0<C-r>", "one  three\nfour five six\nseven eight nine\nten eleven twelve",
+            4},
+        {text, "jwxj0x0xgg3ugg0<C-r>",
+            "one two three\nfour ive six\nseven eight nine\nten eleven twelve", 19},
+        {text, "wjoZ<Esc>gg0u", text, 18},
+        {text, "wjoZ<Esc>gg0uG0<C-r>",
+            "one two three\nfour five six\nZ\nseven eight nine\nten eleven twelve", 18},
+        {text, "jwOZ<Esc>G0ugg0<C-r>",
+            "one two three\nZ\nfour five six\nseven eight nine\nten eleven twelve", 14},
+        {text, "wjddgg0ugg0<C-r>", "one two three\nseven eight nine\nten eleven twelve", 18},
+        {text, "jjwddgg0ugg0<C-r>", "one two three\nfour five six\nten eleven twelve", 34},
+        {text, "jjwdkgg0ugg0<C-r>", "one two three\nten eleven twelve", 14},
+        {text, "wjJgg0uG0<C-r>", "one two three\nfour five six seven eight nine\nten eleven twelve",
+            18},
+        {text, "jwyyPG0uG0<C-r>",
+            "one two three\nfour five six\nfour five six\nseven eight nine\nten eleven twelve", 19},
+        {text, "wjyyGpgg0u", text, 49},
+        {text, "wjA!<Esc>gg0uG0<C-r>",
+            "one two three\nfour five six!\nseven eight nine\nten eleven twelve", 18},
+        {text, "wjI!<Esc>G0u", text, 18},
+        {text, "wjccZ<Esc>gg0u<C-r>", "one two three\nZ\nseven eight nine\nten eleven twelve", 14},
+        {text, "jwcwZ<Esc>G0ujl.gg0u", text, 34},
+        {text, "w>jG0uG0<C-r>",
+            "\tone two three\n\tfour five six\nseven eight nine\nten eleven twelve", 4},
+        {text, "jj:1,2s/o/X/<CR>gg0ugg0<C-r>",
+            "Xne two three\nfXur five six\nseven eight nine\nten eleven twelve", 28},
+        {text, "G$:1d<CR>gg0ugg0l<C-r>", "four five six\nseven eight nine\nten eleven twelve", 1},
+        {text, "jw:g/o/s/e/X/<CR>gg0u", text, 19},
+        {text, "jj$:1m$<CR>gg0ugg0<C-r>",
+            "four five six\nseven eight nine\nten eleven twelve\none two three", 46},
+        {text, "w:3,4m0<CR>G0uG0<C-r>",
+            "seven eight nine\nten eleven twelve\none two three\nfour five six", 4},
+        {text, "wd/five<CR>G0u", text, 4},
+        {text, "wiab<Down>cd<Esc>G0uG0u", text, 4},
+        {text, "wiab<Down>cd<Esc>G0uG0uG0<C-r>gg0<C-r>",
+            "one abtwo three\nfour fcdive six\nseven eight nine\nten eleven twelve", 22},
+        {text, "wiab<C-g>ucd<Esc>G0uG0u", text, 4},
+        {text, "jwi<C-o>dbcd<Esc>gg0ugg0u", text, 19},
+        {text, "wiab<C-o>gUkcd<Esc>gg0ugg0u", text, 4},
+        {text, "jwiab<C-o>dkcd<Esc>gg0ugg0ugg0u", text, 19},
+        {text, "jwA<C-o>x<Esc>gg0u", text, 19},
+        {text, ":nnoremap Q jwx0x<CR>wQG0u", text, 4},
+        {text, ":nnoremap Q wd<CR>jQwG0u", text, 14},
+        {text, "qajxxqgg3l@aG0u", "one two three\nur five six\nseven eight nine\nten eleven twelve",
+            3},
+        {text, "jwxgg0u:s/e/X/<CR>u", text, 19},
     };
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
@@ -2665,7 +2731,8 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(a_sentence_goes_over_a_sign_that_closes),
     TEST_CASE(a_block_is_found_after_many_blanks),
     TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
-    TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),
+    TEST_CASE(the_undo_of_a_put_goes_where_its_area_was_typed),
+    TEST_CASE(an_undo_goes_where_the_command_was_typed),
     TEST_CASE(a_letter_may_be_made_with_control_v),
     TEST_CASE(a_carriage_return_over_a_letter_is_a_line_break),
     TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),

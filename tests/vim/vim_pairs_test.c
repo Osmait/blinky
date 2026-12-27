@@ -101,7 +101,7 @@ static void other_commands_do_the_same(void) {
     gives("", "3if()<Esc>", "f()f()f(|)");
     gives("a b", "cwf(x<Esc>", "f(|x) b");
     // One step of undo.
-    gives("ab", "A(x)<Esc>u", "a|b");
+    gives("ab", "A(x)<Esc>u", "|ab");
     gives("", "if(x<Esc>u<C-r>", "|f(x)");
     // What does not come key by key is written as it is.
     gives("", ":let @a=\"(\"<CR>", "|");

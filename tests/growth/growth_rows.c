@@ -1289,6 +1289,8 @@ const growth_row growth_rows[] = {
     RUN("Vim: format all", SAME, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "gggqG"),
     RUN("Vim: numbers of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = "ggVGg<C-a>"),
     RUN("Vim: :s of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":%s/value/x/g<CR>"),
+    RUN("Vim: undo of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .letters = ":%s/value/x/g<CR>u<C-r>u"),
     RUN("Vim: :s of a long line", LONG, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":s/word/x/g<CR>"),
     RUN("Vim: :s of all, asking", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,

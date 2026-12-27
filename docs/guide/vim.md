@@ -112,6 +112,8 @@ would go: with this flag in all the lines that are seen, and without it in the o
 If it says that the key is unused, it is of the app. `blk_vim_keys` takes several of them as Vim writes them, which is
 handy for a test.
 
+`u` and CTRL-R leave the cursor where the command was typed, as Neovim 0.13 does, and not where the text changed.
+
 ```c
 static void app_keys(app *self, const char *keys) {
     self->time_ms += 10;
