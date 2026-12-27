@@ -521,6 +521,72 @@ static void test_a_step_that_stops_loses_nothing(void) {
     }
 }
 
+// Everything that the header does not name as the end of the name of somebody who is present. The
+// sanitizer sees a name that is read after its memory is released.
+static void test_a_name_stays_as_long_as_it_is_said(void) {
+    person self;
+    person other;
+    open_with(&self, "one two", 1, NULL);
+    open_with(&other, "", 2, NULL);
+    person_gets(&other, &self);
+    uint8_t cursors[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint8_t bytes[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint64_t cursors_bytes = 0;
+    uint64_t size = 0;
+    const blk_selection place = {.anchor = 4, .cursor = 7};
+    const blk_together_cursors mine = {.size = sizeof(mine),
+        .count = 1,
+        .selections = &place,
+        .name = (const uint8_t *)"me",
+        .name_bytes = 2};
+    TEST_CHECK(blk_together_cursors_write(
+                   self.together, &mine, cursors, sizeof(cursors), &cursors_bytes) == BLK_OK);
+    TEST_CHECK(edit(&self, 0, 0, "more ") == BLK_OK);
+    TEST_CHECK(blk_together_send(self.together, bytes, sizeof(bytes), &size) == BLK_OK);
+    TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_OK);
+    TEST_CHECK(blk_together_receive(other.together, cursors, cursors_bytes, 0) == BLK_OK);
+    blk_together_present present = {.size = sizeof(present)};
+    TEST_CHECK(blk_together_present_get(other.together, 0, &present) == BLK_OK);
+    for (uint32_t call = 0; call < 12; call += 1) {
+        uint64_t from = 0;
+        blk_selection found;
+        blk_together_present again = {.size = sizeof(again)};
+        if (call == 0) TEST_CHECK(blk_together_step(other.together, 0, NULL) == BLK_OK);
+        if (call == 1) TEST_CHECK(edit(&other, 0, 3, "") == BLK_OK);
+        if (call == 2) TEST_CHECK(blk_document_undo(other.document, NULL) == BLK_OK);
+        if (call == 3) TEST_CHECK(blk_document_redo(other.document, NULL) == BLK_OK);
+        if (call == 4) blk_together_forget_waiting(other.together);
+        if (call == 5) {
+            TEST_CHECK(blk_together_send(other.together, bytes, sizeof(bytes), &size) == BLK_OK);
+        }
+        if (call == 6) {
+            TEST_CHECK(blk_together_missing(other.together, (blk_piece){.text = NULL}, &from, bytes,
+                           sizeof(bytes), &size) == BLK_OK);
+        }
+        if (call == 7) {
+            TEST_CHECK(blk_together_seen(other.together, bytes, sizeof(bytes), &size) == BLK_OK);
+        }
+        if (call == 8) {
+            TEST_CHECK(blk_together_cursors_write(
+                           other.together, &mine, bytes, sizeof(bytes), &size) == BLK_OK);
+        }
+        if (call == 9) TEST_CHECK(blk_together_selections(other.together, 0, &found, 1) == 1);
+        if (call == 10) TEST_CHECK(info_of(&other).present == 1);
+        if (call == 11) {
+            TEST_CHECK(blk_together_present_get(other.together, 0, &again) == BLK_OK);
+            TEST_CHECK(again.name == present.name);
+        }
+        TEST_CHECK(present.name_bytes == 2 && memcmp(present.name, "me", 2) == 0);
+    }
+    // A reserve moves it, so it is asked again.
+    const blk_together_limits larger = {.size = sizeof(larger), .runs_max = 1U << 17U};
+    TEST_CHECK(blk_together_reserve(other.together, &larger) == BLK_OK);
+    TEST_CHECK(blk_together_present_get(other.together, 0, &present) == BLK_OK);
+    TEST_CHECK(present.name_bytes == 2 && memcmp(present.name, "me", 2) == 0);
+    close(&self);
+    close(&other);
+}
+
 // Texts come and go until the document has no room, as a snapshot holds what was deleted.
 static blk_result step_with_snapshot(
     const person *self, const person *other, blk_together_answer *answer) {
@@ -581,6 +647,7 @@ int main(void) {
         TEST_CASE(test_who_did_nothing_takes_no_place),
         TEST_CASE(test_a_text_that_is_there_cuts_nothing),
         TEST_CASE(test_cursors_go_with_the_text),
+        TEST_CASE(test_a_name_stays_as_long_as_it_is_said),
         TEST_CASE(test_seen_says_how_much_room_it_needs),
         TEST_CASE(test_a_step_that_stops_loses_nothing),
         TEST_CASE(test_a_snapshot_without_room_is_told),

@@ -195,7 +195,9 @@ typedef struct blk_together_present {
     uint32_t size; // sizeof(blk_together_present)
     uint32_t name_bytes;
     uint64_t person;
-    const uint8_t *name; // Until the next call that takes a message.
+    // Until the next `blk_together_receive`, `blk_together_reserve`, `blk_together_gone` or
+    // `blk_together_destroy`. No other call moves it.
+    const uint8_t *name;
     uint64_t selections; // How many there are.
 } blk_together_present;
 
