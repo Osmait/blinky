@@ -19,6 +19,9 @@ typedef struct bk_word {
     uint32_t end;
 } bk_word;
 
+/// What is further than so many bytes from a place says nothing about its word, as in Monaco.
+#define BK_LANGUAGE_WORD_BYTES 3072U
+
 /// The word around a place of a line, or that ends there. False if there is none. A text without a
 /// language, NULL, has the usual words of Monaco.
 bool bk_language_word(

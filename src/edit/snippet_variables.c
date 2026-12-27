@@ -545,9 +545,12 @@ static bool variable_selected(const variable_ask *ask, const bk_reader *reader, 
         *value = text;
         return true;
     }
+    const bk_moves moves = {.reader = reader, .tab_size = ask->place->editor->settings.tab_size};
+    const uint32_t blanks = bk_moves_first_text(&moves, first.line);
+    const uint64_t line_start = start - first.column;
+    const uint64_t line_blanks = blanks < first.column ? blanks : first.column;
     bk_slice line = {.start = 0};
-    if (!bk_snippet_copy(room, reader, start - first.column, start, &line)) return false;
-    line.bytes = bk_name_blanks(bk_slice_name(room, line));
+    if (!bk_snippet_copy(room, reader, line_start, line_start + line_blanks, &line)) return false;
     bk_slice indent = variable_indent(ask, line);
     const bk_name mine = bk_slice_name(room, indent);
     const bk_name old = bk_slice_name(room, line);
@@ -562,14 +565,32 @@ static bool variable_selected(const variable_ask *ask, const bk_reader *reader, 
     return true;
 }
 
-// `getWordAtPosition` of the model.
-static bool variable_word(const variable_ask *ask, bk_slice line, bk_slice *value) {
-    const bk_name text = bk_slice_name(ask->room, line);
+// `getWordAtPosition` of the model, in a line of so many bytes. Only the letters around the place
+// are copied, and only the word stays: the room is for all the cursors, and many may be in one
+// line.
+static bool variable_word(
+    const variable_ask *ask, const bk_reader *reader, uint32_t line_bytes, bk_slice *value) {
+    bk_snippet_room *room = ask->room;
     const bk_spot spot = ask->place->selection.place;
+    const uint64_t line = bk_spot_byte(reader, (bk_spot){.line = spot.line, .column = 0});
+    BK_ASSERT(spot.column <= line_bytes);
+    const uint32_t far = BK_LANGUAGE_WORD_BYTES;
+    uint32_t first = spot.column > far ? spot.column - far : 0;
+    uint32_t last = line_bytes - spot.column > far ? spot.column + far : line_bytes;
+    while (!bk_reader_is_place(reader, line + first)) first -= 1U;
+    while (!bk_reader_is_place(reader, line + last)) last += 1U;
+    bk_slice around = {.start = 0};
+    if (!bk_snippet_copy(room, reader, line + first, line + last, &around)) return false;
     bk_word word = {.start = 0};
-    if (!bk_word_at(ask->place->editor, text, spot, &word)) return false;
+    const bk_name text = bk_slice_name(room, around);
+    const bool has_word = bk_word_at(ask->place->editor, text, first, spot, &word);
+    room->text_count = around.start;
+    if (!has_word) return false;
     BK_ASSERT(word.start < word.end);
-    *value = (bk_slice){.start = line.start + word.start, .bytes = word.end - word.start};
+    uint8_t *to = bk_snippet_reserve(room, word.end - word.start);
+    BK_ASSERT(to == &room->text[around.start]);
+    bk_memory_move(to, &room->text[around.start + (word.start - first)], word.end - word.start);
+    *value = (bk_slice){.start = around.start, .bytes = word.end - word.start};
     return true;
 }
 
@@ -586,8 +607,8 @@ static bool variable_of_text(const variable_ask *ask, variable_kind kind, bk_sli
     const uint64_t start = bk_spot_byte(&reader, (bk_spot){.line = at.line, .column = 0});
     const uint32_t bytes = bk_moves_line_bytes(&moves, at.line);
     BK_ASSERT(at.column <= bytes);
-    if (!bk_snippet_copy(ask->room, &reader, start, start + bytes, value)) return false;
-    return kind == VARIABLE_LINE || variable_word(ask, *value, value);
+    if (kind == VARIABLE_WORD) return variable_word(ask, &reader, bytes, value);
+    return bk_snippet_copy(ask->room, &reader, start, start + bytes, value);
 }
 
 static bool variable_comment(const variable_ask *ask, variable_kind kind, bk_slice *value) {

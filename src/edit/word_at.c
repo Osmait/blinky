@@ -16,11 +16,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// The word at a place of a part of a line that has one language.
+// The word at a place of a part of a text that has one language.
 static bool word_at_part(
     bk_editor *editor, bk_name line, bk_word part, uint32_t language, uint32_t at, bk_word *word) {
     BK_ASSERT(part.start <= at);
     BK_ASSERT(at <= part.end);
+    BK_ASSERT(part.end <= line.size);
     BK_ASSERT(language == BK_INDEX_NONE || editor->languages != NULL);
     const bk_language *rules = language == BK_INDEX_NONE ? NULL
                                                          : &editor->languages->languages[language];
@@ -29,6 +30,15 @@ static bool word_at_part(
     word->start += part.start;
     word->end += part.start;
     return true;
+}
+
+// The part of some tokens of a line, in a text that is only from its byte `first` on.
+static bk_word word_part(const bk_word_line *read, uint32_t start, uint32_t end) {
+    BK_ASSERT(start <= end);
+    BK_ASSERT(end >= read->first);
+    const uint32_t size = end - read->first;
+    return (bk_word){.start = start > read->first ? start - read->first : 0,
+        .end = size < read->text.size ? size : read->text.size};
 }
 
 // The part of one language around a token of a line. The tokens of a line may be thousands, and all
@@ -41,14 +51,16 @@ static void word_part_find(
     uint32_t end = index + 1U;
     while (end < count && tokens[end].language == language) end += 1U;
     while (index > 0 && tokens[index - 1U].language == language) index -= 1U;
-    read->part = (bk_word){.start = index == 0 ? 0U : tokens[index].start,
-        .end = end == count ? read->text.size : tokens[end].start};
+    read->part = word_part(
+        read, index == 0 ? 0U : tokens[index].start, end == count ? UINT32_MAX : tokens[end].start);
     read->part_language = language;
     read->part_token = index;
 }
 
 // `bk_word_at`, in a line that was read.
-static bool word_at_line(bk_editor *editor, bk_word_line *read, uint32_t at, bk_word *word) {
+static bool word_at_line(bk_editor *editor, bk_word_line *read, uint32_t column, bk_word *word) {
+    BK_ASSERT(column >= read->first);
+    const uint32_t at = column - read->first;
     BK_ASSERT(at <= read->text.size);
     if (read->text.size == 0) return false;
     const bk_token *tokens = NULL;
@@ -60,12 +72,16 @@ static bool word_at_line(bk_editor *editor, bk_word_line *read, uint32_t at, bk_
     }
     BK_ASSERT(count > 0);
     const bool is_seen = read->part.start <= at && at < read->part.end;
-    if (!is_seen) word_part_find(read, tokens, count, bk_tokens_at(tokens, count, at));
+    if (!is_seen) word_part_find(read, tokens, count, bk_tokens_at(tokens, count, column));
     for (uint32_t tries = 0; tries < 2; tries += 1U) {
         const uint32_t own = read->part_language;
         const uint32_t rules = own == BK_INDEX_NONE ? editor->language : own;
         const bk_word part = read->part;
-        if (word_at_part(editor, read->text, part, rules, at, word)) return word->start < word->end;
+        if (word_at_part(editor, read->text, part, rules, at, word)) {
+            word->start += read->first;
+            word->end += read->first;
+            return word->start < word->end;
+        }
         // The word that ends there may be of the language before.
         if (read->part_token == 0 || part.start != at) return false;
         if (tries == 0) word_part_find(read, tokens, count, read->part_token - 1U);
@@ -73,10 +89,10 @@ static bool word_at_line(bk_editor *editor, bk_word_line *read, uint32_t at, bk_
     return false;
 }
 
-bool bk_word_at(bk_editor *editor, bk_name text, bk_spot spot, bk_word *word) {
+bool bk_word_at(bk_editor *editor, bk_name text, uint32_t first, bk_spot spot, bk_word *word) {
     BK_ASSERT(text.text != NULL || text.size == 0);
-    BK_ASSERT(spot.column <= text.size);
-    bk_word_line read = {.has_text = true, .line = spot.line, .text = text};
+    BK_ASSERT(spot.column >= first);
+    bk_word_line read = {.has_text = true, .line = spot.line, .first = first, .text = text};
     return word_at_line(editor, &read, spot.column, word);
 }
 

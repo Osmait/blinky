@@ -10,7 +10,9 @@
 #include "edit/snippet_room.h"
 #include "edit/snippet_world.h"
 #include "edit/tokens.h"
+#include "edit/word_at.h"
 #include "rules/grammar.h"
+#include "rules/language.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
@@ -224,6 +226,87 @@ static void words_of_two_languages(void) {
     snippet_world_close(&world);
 }
 
+#define LONG_BYTES 20000U
+#define LONG_TOKENS 400U
+
+// A line that is longer than the room: its word is the one that the whole line says, and nothing
+// else stays in the room, which is one for all the cursors (#585).
+static void words_of_a_long_line(void) {
+    static const char *const parts[] = {
+        "one", " ", "\xC3\xA9t\xC3\xA9", "\xF0\x9F\x98\x80", "-3.5", "\xE6\xBC\xA2", "a_b", "("};
+    static char line[LONG_BYTES + 4000];
+    static bk_token tokens[LONG_TOKENS];
+    bk_languages *languages = languages_of_tests();
+    const uint32_t known[] = {bk_languages_find(languages, snippet_name("c")),
+        bk_languages_find(languages, snippet_name("html"))};
+    uint32_t size = 0;
+    uint32_t tokens_count = 0;
+    for (uint32_t step = 0; size < LONG_BYTES; step += 1) {
+        const char *part = parts[(step * step + step / 7U) % 8U];
+        if (step % 50U == 0 && tokens_count < LONG_TOKENS) {
+            tokens[tokens_count] = (bk_token){.start = size, .language = known[tokens_count % 2U]};
+            tokens_count += 1;
+        }
+        // One word that is longer than what is looked at.
+        const bool is_long = step == 3000;
+        const size_t bytes = is_long ? 3500U : strlen(part);
+        if (is_long) (void)memset(&line[size], 'x', bytes);
+        if (!is_long) (void)memcpy(&line[size], part, bytes);
+        size += (uint32_t)bytes;
+    }
+    line[size] = 0;
+    snippet_world world;
+    snippet_world_open(&world, line);
+    for (uint32_t with_tokens = 0; with_tokens < 2; with_tokens += 1) {
+        const uint32_t line_first[] = {0, tokens_count};
+        if (with_tokens > 0) {
+            bk_editor_language(&world.editor, languages, known[0]);
+            world.editor.tokens = (bk_tokens){.source = BK_TOKENS_GIVEN,
+                .version = world.document->version,
+                .tokens = tokens,
+                .line_first = line_first,
+                .lines_count = 1};
+        }
+        uint32_t words = 0;
+        for (uint32_t at = 0; at <= size; at += at % 97U == 0 ? 1U : 13U) {
+            if (((uint8_t)line[at] & 0xC0U) == 0x80U) continue;
+            const bk_snippet_place place = {
+                .editor = &world.editor, .count = 1, .selection = between(0, at, 0, at)};
+            char expected[4000] = {0};
+            bk_word word = {.start = 0};
+            const bk_name all = {.text = (const uint8_t *)line, .size = size};
+            if (bk_word_at(&world.editor, all, 0, place.selection.place, &word)) {
+                (void)memcpy(expected, &line[word.start], word.end - word.start);
+                words += 1;
+            }
+            bk_snippet_room *room = snippet_room_open(ROOM_USUAL);
+            const size_t before = strlen("$TM_CURRENT_WORD");
+            const uint32_t root = resolve(room, &place, "$TM_CURRENT_WORD");
+            TEST_CHECK(room->result == BK_OK);
+            TEST_CHECK(snippet_is(room, root, expected[0] == 0 ? "" : expected));
+            TEST_CHECK(room->text_count <= before + before + strlen(expected));
+        }
+        TEST_CHECK(words > 500);
+    }
+    snippet_world_close(&world);
+}
+
+// Of the line where a selection starts only its whitespace is wanted, and not all that is before.
+static void a_selection_far_in_its_line(void) {
+    static char text[LONG_BYTES + 16];
+    static char before[LONG_BYTES - 1];
+    (void)memset(before, 'x', LONG_BYTES - 2);
+    (void)snprintf(text, sizeof(text), "  %sab\n  cd", before);
+    snippet_world world;
+    snippet_world_open(&world, text);
+    const bk_snippet_place place = {
+        .editor = &world.editor, .count = 1, .selection = between(0, LONG_BYTES, 1, 4)};
+    bk_snippet_room *room = snippet_room_open(ROOM_USUAL);
+    TEST_CHECK(snippet_is(room, resolve(room, &place, "    $TM_SELECTED_TEXT"), "    ab\n    cd"));
+    TEST_CHECK(room->result == BK_OK);
+    snippet_world_close(&world);
+}
+
 // Tokens that are not ready: the ask of the editor says which line, and nothing else goes on.
 static void tokens_that_are_not_ready(void) {
     bk_languages *languages = languages_of_tests();
@@ -334,6 +417,8 @@ int main(void) {
         TEST_CASE(random_ones_have_their_shape),
         TEST_CASE(comments_of_a_language),
         TEST_CASE(words_of_two_languages),
+        TEST_CASE(words_of_a_long_line),
+        TEST_CASE(a_selection_far_in_its_line),
         TEST_CASE(tokens_that_are_not_ready),
         TEST_CASE(rooms_that_are_too_small),
         TEST_CASE(the_ends_of_time),

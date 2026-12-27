@@ -10,16 +10,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/// `getWordAtPosition`: the word at a place of a line, whose text is given, as the language there
-/// says, or as the one that ends there. False if there is none. The command that runs asks for the
-/// tokens, and without them the line has the language of the text.
-bool bk_word_at(bk_editor *editor, bk_name text, bk_spot spot, bk_word *word);
+/// `getWordAtPosition`: the word at a place of a line, as the language there says, or as the one
+/// that ends there. False if there is none. `text` is the line from its byte `first` on: all of it,
+/// or at least `BK_LANGUAGE_WORD_BYTES` before the place and after it. The command that runs asks
+/// for the tokens, and without them the line has the language of the text.
+bool bk_word_at(bk_editor *editor, bk_name text, uint32_t first, bk_spot spot, bk_word *word);
 
 /// A line in the room of the editor for lines, for who asks about many of its places. It lasts
 /// until something else uses that room, or changes the text.
 typedef struct bk_word_line {
     bool has_text; // False at the start.
     bk_line line;
+    uint32_t first; // The byte of the line where `text` starts. Only `bk_word_at` gives a part.
     bk_name text;
     // The last part of one language that somebody asked about. It is empty for none.
     bk_word part;
