@@ -2277,6 +2277,25 @@ static void a_register_before_the_dot_is_for_the_change(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `<Del>` after a count takes a digit away, so `.` does `x`, which is the same command.
+static void a_count_before_the_dot_is_not_for_delete(void) {
+    static const typed_case cases[] = {
+        {"foo bar baz qux\nab cd ef gh", "<Del>3.", "bar baz qux\nab cd ef gh", 0},
+        {"foo bar baz qux\nab cd ef gh", "<Del>.", "o bar baz qux\nab cd ef gh", 0},
+        {"foo bar baz qux\nab cd ef gh", "<Del>2.3.", "r baz qux\nab cd ef gh", 0},
+        {"foo bar baz qux\nab cd ef gh", "<Del>12.", "ux\nab cd ef gh", 0},
+        {"foo bar baz qux\nab cd ef gh", "\"a<Del>3.0\"aP", "oo bar baz qux\nab cd ef gh", 2},
+        {"foo bar baz qux\nab cd ef gh", "12<Del>x.", "o bar baz qux\nab cd ef gh", 0},
+        {"foo bar baz qux\nab cd ef gh", "12<Del>x3.", "bar baz qux\nab cd ef gh", 0},
+        {"foo bar baz qux\nab cd ef gh", "<Del>j3.", "oo bar baz qux\ncd ef gh", 15},
+        {"foo bar baz qux\nab cd ef gh", "2d3<Del>w.", "\nab cd ef gh", 0},
+        {"foo bar baz qux\nab cd ef gh", "<Del>:normal 3.<CR>", "bar baz qux\nab cd ef gh", 0},
+        {"foo bar baz qux\nab cd ef gh", "v<Del>.", "o bar baz qux\nab cd ef gh", 0},
+        {"foo bar baz qux\nab cd ef gh", "x3.", "bar baz qux\nab cd ef gh", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -2345,6 +2364,7 @@ int main(void) {
         TEST_CASE(a_key_with_modifiers_moves_as_in_vim),
         TEST_CASE(a_register_that_is_only_read_takes_nothing),
         TEST_CASE(a_count_of_one_is_the_line_of_the_cursor),
-        TEST_CASE(a_register_before_the_dot_is_for_the_change)};
+        TEST_CASE(a_register_before_the_dot_is_for_the_change),
+        TEST_CASE(a_count_before_the_dot_is_not_for_delete)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

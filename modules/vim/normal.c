@@ -358,7 +358,9 @@ static bool normal_is_change(uint32_t key) {
 static normal_done normal_change(bk_vim_window *window, uint32_t key) {
     const normal_done done = normal_operator(window, key);
     if (done != NORMAL_OTHER || !normal_is_change(key)) return done;
-    if (!bk_vim_pending_add(window, key, true)) return NORMAL_FAILED;
+    // With a count, `.` would take a digit away with Delete. It is the same command as `x`.
+    const uint32_t again = key == BK_VIM_KEY_DELETE ? 'x' : key;
+    if (!bk_vim_pending_add(window, again, true)) return NORMAL_FAILED;
     const uint32_t count = bk_vim_count(window);
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;
     BK_ASSERT(count > 0);
