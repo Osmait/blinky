@@ -483,11 +483,56 @@ static void waiting_writes_the_same_text(void) {
     ruby_close(&ready);
 }
 
+// Reindents `text` with these selections and looks at what is left.
+static void reindented_check(
+    const char *text, const bk_selection *selections, uint32_t count, const char *wanted) {
+    ruby self;
+    ruby_open(&self, text);
+    bk_editor *editor = &self.world.editor;
+    TEST_CHECK(bk_editor_select(editor, selections, count).result == BK_OK);
+    const bk_do command = {.kind = BK_DO_REINDENT_SELECTED, .is_without_tokens = true};
+    TEST_CHECK(bk_editor_do(editor, &command).result == BK_OK);
+    const bk_reader reader = bk_document_reader(self.world.document);
+    app_text_check(&reader, wanted);
+    ruby_close(&self);
+}
+
+static bk_selection reindent_of(uint32_t first, uint32_t start, uint32_t last, uint32_t end) {
+    return (bk_selection){
+        .anchor = {.line = {first}, .column = start}, .place = {.line = {last}, .column = end}};
+}
+
+// A line is indented once, however many selections have it, and in any order.
+static void a_line_is_reindented_once(void) {
+    static const char bare[] = "def a\nx = 1\ny = 2\nend\n";
+    static const char blanks[] = "def a\n  x = 1\ny = 2\nend\n";
+    static const char one[] = "def a\n    x = 1\ny = 2\nend\n";
+    static const char both[] = "def a\n    x = 1\n    y = 2\nend\n";
+    const bk_selection cursors[] = {
+        reindent_of(1, 0, 1, 0), reindent_of(1, 2, 1, 2), reindent_of(1, 0, 1, 0)};
+    reindented_check(bare, cursors, 1, one);
+    reindented_check(blanks, cursors, 1, one);
+    // In the order of the text, and in the other one.
+    reindented_check(bare, cursors, 2, one);
+    reindented_check(blanks, cursors, 2, one);
+    reindented_check(bare, &cursors[1], 2, one);
+    reindented_check(blanks, &cursors[1], 2, one);
+    // Two selections that share the second line, and two that only touch.
+    const bk_selection shared[] = {reindent_of(1, 3, 2, 2), reindent_of(0, 2, 1, 2)};
+    reindented_check(bare, shared, 2, both);
+    reindented_check(blanks, shared, 2, both);
+    const bk_selection touching[] = {reindent_of(1, 0, 2, 0), reindent_of(2, 0, 2, 3)};
+    reindented_check(bare, touching, 1, one);
+    // The second one follows the line above as it was.
+    reindented_check(bare, touching, 2, one);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_text_is_the_model),
         TEST_CASE(too_many_lines_are_a_limit),
         TEST_CASE(reindent_waits_for_the_colours),
+        TEST_CASE(a_line_is_reindented_once),
         TEST_CASE(brackets_of_a_language_inside_of_another),
         TEST_CASE(a_paste_waits_for_the_colours),
         TEST_CASE(a_paste_stays_open_until_its_tokens),

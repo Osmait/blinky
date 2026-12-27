@@ -8,6 +8,7 @@
 #include "edit/edits.h"
 #include "edit/executor.h"
 #include "edit/indent.h"
+#include "edit/lines.h"
 #include "edit/moves.h"
 #include "edit/tokens.h"
 #include "edit/typing.h"
@@ -150,20 +151,27 @@ static void indentation_lines(bk_editor *editor, const bk_moves *moves, bool to_
 
 // Reindent ---------------------------------------------------------------------------------------
 
-// The lines of a selection that `ReindentSelectedLinesAction` reindents, from the line above it,
-// whose indentation they follow. False if there are none.
-static bool reindent_lines_of(bk_selection selection, uint32_t *first, uint32_t *last) {
-    BK_ASSERT(first != NULL);
-    BK_ASSERT(last != NULL);
-    const bk_spot start = bk_selection_first(&selection);
-    const bk_spot end = bk_selection_last(&selection);
-    *first = start.line.at;
-    *last = end.line.at;
-    if (*first != *last && end.column == 0) *last -= 1U;
-    if (*first == 0) return *first != *last;
-    *first -= 1U;
-    BK_ASSERT(*first <= *last);
-    return true;
+// `ReindentSelectedLinesAction`: the lines of each selection, from the line above it, whose
+// indentation they follow. Monaco writes a line once for each selection that has it, and here the
+// ones that share a line are one.
+static void reindent_selected(bk_editor *editor, const bk_moves *moves) {
+    const uint32_t count = editor->cursors.count;
+    const uint32_t *order = bk_lines_cursors_in_order(editor);
+    BK_ASSERT(count > 0);
+    for (uint32_t at = 0; at < count && !editor->ask.has_need;) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[order[at]]);
+        const uint32_t first = bk_selection_first(&selection).line.at;
+        uint32_t last = bk_lines_last_taken(selection);
+        for (at += 1; at < count; at += 1) {
+            const bk_selection next = bk_cursor_selection(&editor->cursors.cursors[order[at]]);
+            if (bk_selection_first(&next).line.at > last) break;
+            const uint32_t next_last = bk_lines_last_taken(next);
+            if (next_last > last) last = next_last;
+        }
+        BK_ASSERT(first <= last);
+        // Nothing is above the first line, and it stays as it is.
+        (void)bk_indent_reindent(editor, moves, first > 0 ? first - 1U : 0, last);
+    }
 }
 
 // The edits are one command of the first cursor, as `executeEdits` has them.
@@ -174,13 +182,10 @@ static void reindent_add(bk_editor *editor, const bk_moves *moves, bool is_selec
     bk_executor_command(
         &editor->executor, bk_cursor_selection(&editor->cursors.cursors[0]), BK_AFTER_END);
     const uint32_t line_count = bk_line_count(moves->reader);
-    if (!is_selected) (void)bk_indent_reindent(editor, moves, 0, line_count - 1U);
-    for (uint32_t index = 0; is_selected && index < count && !editor->ask.has_need; index += 1) {
-        uint32_t first = 0;
-        uint32_t last = 0;
-        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
-        if (!reindent_lines_of(selection, &first, &last)) continue;
-        (void)bk_indent_reindent(editor, moves, first, last);
+    if (is_selected) {
+        reindent_selected(editor, moves);
+    } else {
+        (void)bk_indent_reindent(editor, moves, 0, line_count - 1U);
     }
     BK_ASSERT(editor->executor.commands_count == 1U);
     for (uint32_t index = 1; index < count; index += 1) {

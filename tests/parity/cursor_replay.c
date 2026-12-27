@@ -214,6 +214,9 @@ static const difference differences[] = {
     {"Blinky: lines editor.action.copyLinesDownAction 5", 17},
     {"Blinky: lines editor.action.copyLinesDownAction 7", 17},
     {"Blinky: lines editor.action.copyLinesUpAction 3", 17},
+    // Monaco throws, or writes the indentation of a line once for each selection.
+    {"Blinky: reindent reindent 8", 12},
+    {"Blinky: reindent reindent 10", 12},
 };
 
 // Only for the recorded file: another one has other tests with the same titles.
@@ -240,9 +243,9 @@ static bool is_declared(const char *what) {
     if (!self.had_many) return false;
     return self.did == BK_DO_CUT || self.did == BK_DO_MOVE_LINES || self.did == BK_DO_JOIN_LINES ||
            self.did == BK_DO_COPY_LINES || self.did == BK_DO_LINE_COMMENT ||
-           self.did == BK_DO_REVERSE_LINES || self.did == BK_DO_DELETE_DUPLICATES ||
-           self.did == BK_DO_DELETE_LINES || self.did == BK_DO_DELETE_ALL_LEFT ||
-           self.did == BK_DO_DELETE_ALL_RIGHT;
+           self.did == BK_DO_REINDENT_SELECTED || self.did == BK_DO_REVERSE_LINES ||
+           self.did == BK_DO_DELETE_DUPLICATES || self.did == BK_DO_DELETE_LINES ||
+           self.did == BK_DO_DELETE_ALL_LEFT || self.did == BK_DO_DELETE_ALL_RIGHT;
 }
 
 static bool is_expected(uint32_t step) {

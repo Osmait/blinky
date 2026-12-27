@@ -1145,8 +1145,8 @@ typedef struct blk_editor_command {
 
 // BLK_NOTHING_TO_DO when there was nothing to do, as undo without a step, or a command that edits
 // in a read-only editor. BLK_INVALID when the edits of two cursors overlap, as when two of them
-// reverse the same lines. BLK_NEEDS_TOKENS when the tokens of a line that it reads are not ready:
-// the app colours more lines and calls it again, or calls it with BLK_HOW_WITHOUT_TOKENS.
+// change the case of one word. BLK_NEEDS_TOKENS when the tokens of a line that it reads are not
+// ready: the app colours more lines and calls it again, or calls it with BLK_HOW_WITHOUT_TOKENS.
 // BLK_NEEDS_WIDTHS as `blk_view_frame`, when it moves the cursors of an editor with a view. Any
 // result but BLK_OK changed nothing, except what `is_open` and `text_done` say. `answer` may be
 // NULL.

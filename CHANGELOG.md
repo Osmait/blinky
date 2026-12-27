@@ -13,6 +13,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Different from Monaco**: a line comment and Copy Line Up or Down do each line once when several selections share it, also with
   another cursor above them. A line got `// // ` and was copied for each cursor. Selections of several lines that share one are
   copied together, and not only the lines of one of them.
+- **Different from Monaco**: Reindent Selected Lines indents each line once when several selections share it. A line got its
+  indentation for each cursor, or the answer was `BLK_INVALID` and nothing changed.
 - **Different from Monaco**: in overtype, the end of a composition only takes the place of as much as each cursor wrote. It
   deleted other text when the cursor or the document moved meanwhile, with several cursors in one line, and over a selection
   when nothing was written.

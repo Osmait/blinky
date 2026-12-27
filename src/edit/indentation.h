@@ -12,6 +12,5 @@
 ///
 /// `ReindentLinesAction` and `ReindentSelectedLinesAction`: the edits of
 /// `getReindentEditOperations`, as `executeEdits`. BK_NEEDS_TOKENS, and nothing changes, when the
-/// tokens of a line are not ready; BK_INVALID when the edits of two selections overlap, as Monaco
-/// throws.
+/// tokens of a line are not ready. Each line is written once, also when several selections have it.
 bk_done bk_indentation_do(bk_editor *editor, const bk_do *command);
