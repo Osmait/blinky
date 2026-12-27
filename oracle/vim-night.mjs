@@ -51,8 +51,8 @@ const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[a
 const replaced = () => maybe(12, () => '\\n') || pattern();
 const other = () => one(['', 'Z', '&&', '\\r', '<lt>&>', 'é', '\\u&', '~', '-']);
 const typed = () => many(4, () => pick(5) === 0 ? one(['<BS>', '<C-w>', '<C-u>', '<CR>', '<Tab>', '<C-t>', '<C-d>', '<Left>', '<Right>', '<Up>', '<Down>', '<Del>',
-	'<C-r>"', '<C-r>a', '<C-y>', '<C-e>', '<C-o>x', '<C-o>w', '<Home>', '<End>']) : one(['Z', 'one two', '(', ')', ' ', 'é', '9', '.'])) + '<Esc>';
-/** Without the keys of `block-insert-live`. */
+	'<C-r>"', '<C-r>a', '<C-y>', '<C-e>', '<C-o>x', '<C-o>w', '<Home>', '<End>']) : one(['Z', 'one two', '(', ')', ' ', 'é', '9', ','])) + '<Esc>';
+/** Without the keys of `block-insert-live`, and without a dot in both: after `ca[` where there is none, these are commands. */
 const plain = () => many(3, () => one(['Z', 'one two', '(', ' ', 'é', '9', '<BS>'])) + '<Esc>';
 const register = () => maybe(6, () => `"${one(['a', 'A', 'b', '_', '0', '1', '-', '"'])}`);
 const operator = () => one(['d', 'd', 'c', 'y', 'g~', 'gu', 'gU', '>', '<lt>', 'g?', 'gJ', 'J']);
@@ -99,7 +99,7 @@ const cases = Array.from({ length: Number(count) }, () => {
 	// the first line for Neovim, and none here.
 	const first = 'm`:let @a="two" | let @b="x\\ny\\n" | let @"="-1 z"<CR>';
 	const keys = Array.from({ length: 1 + pick(4) }, command);
-	// `repeat-arrows` and `repeat-visual-mode`.
+	// `repeat-arrows`, `repeat-visual-mode` and `repeat-count`.
 	const has = keys.findIndex(one => /<(Left|Right|Up|Down|Home|End)>|^(v|V|<C-v>)/.test(one));
 	return { lines, row, col, keys: [first, ...keys.filter((one, index) => has < 0 || index <= has || !/^\d*\.$/.test(one))] };
 });

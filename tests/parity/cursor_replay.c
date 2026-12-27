@@ -128,11 +128,11 @@ typedef struct play {
     bool is_recorded;                    // Of the file whose differences have a name each.
     bk_do_kind did;                      // The last command, and whether it had many cursors.
     bool had_many;
-    bool is_on_purpose; // The first one that failed is one that `is_declared` knows.
-    bool is_unsupported;                 // A command needs what a later phase brings.
-    bool is_by_rows; // Its rows are not just its lines, or it says what the screen has.
-    bool is_far;     // The step that comes next has a line that Monaco would not colour.
-    bk_result last;  // What the last command answered.
+    bool is_on_purpose;  // The first one that failed is one that `is_declared` knows.
+    bool is_unsupported; // A command needs what a later phase brings.
+    bool is_by_rows;     // Its rows are not just its lines, or it says what the screen has.
+    bool is_far;         // The step that comes next has a line that Monaco would not colour.
+    bk_result last;      // What the last command answered.
     model models[MODELS_MAX];
     editor_slot editors[EDITORS_MAX];
 } play;

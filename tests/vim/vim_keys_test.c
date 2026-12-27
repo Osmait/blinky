@@ -1387,6 +1387,15 @@ static void a_hash_finds_a_question_mark(void) {
 }
 
 /// `:>` and `:<`.
+static void a_substitution_again_takes_as_many_lines_as_its_count(void) {
+    static const typed_case cases[] = {
+        {"a1\na2\na3\na4\na5", ":s/a/b/<CR>j&", "b1\nb2\na3\na4\na5", 3},
+        {"a1\na2\na3\na4\na5", ":s/a/b/<CR>j3&", "b1\nb2\nb3\nb4\na5", 9},
+        {"a1\na2\na3", ":s/a/b/<CR>j9&", "b1\na2\na3", 3}, // Too many are none.
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 static void a_shift_by_name_keeps_the_column(void) {
     static const typed_case cases[] = {
         {"wo\nab", "2l:%<lt><CR>ix<Esc>", "wo\naxb", 4},
@@ -2223,6 +2232,9 @@ static void a_register_that_is_only_read_takes_nothing(void) {
         {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".p", "xfoo bar\n  axb cd\nxy z", 12},
         {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".P", "xfoo bar\n  xab cd\nxy z", 11},
         {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".>>", "xfoo bar\n\t  ab cd\nxy z", 9},
+        // A key that writes nothing after an arrow leaves what there was before the arrow.
+        {"a", "ax<Left><C-r>z<Esc>\".p", "axx", 1},
+        {"a", "ax<Left>y<Esc>\".p", "ayyx", 2},
         {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".J", "xfoo bar\n  ab cd xy z", 16},
         {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\":dd", "xfoo bar\n  ab cd\nxy z", 11},
         {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\"/dw", "xfoo bar\n  ab cd\nxy z", 11},
@@ -2364,6 +2376,7 @@ int main(void) {
         TEST_CASE(the_dot_after_a_normal_ends_its_insert),
         TEST_CASE(an_empty_line_fills_its_register), TEST_CASE(a_hash_finds_a_question_mark),
         TEST_CASE(a_shift_by_name_keeps_the_column),
+        TEST_CASE(a_substitution_again_takes_as_many_lines_as_its_count),
         TEST_CASE(a_substitution_again_leaves_the_last_search),
         TEST_CASE(a_motion_that_fails_measures_the_column_again),
         TEST_CASE(a_number_with_a_zero_before_is_decimal), TEST_CASE(a_condition_goes_by_lines),

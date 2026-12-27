@@ -270,6 +270,11 @@ Versions 0.x may break the API. Each one says how to move to it.
   enough. `:g/^/norm dat` in 20,000 lines took 16 s, and now 0.6 s.
 - Vim: a `:g` or a `:v` inside of another one works on the line of that one, as in `:g/foo/v/bar/d`. It was always E147, which
   is now only for one with a range. Undo after a `:g` with commands between `|` goes back to where the cursor was.
+- Vim: `""dd` and `""x` write the register `0` and not `-`, as in Vim, which takes `""` for the register of yanks.
+- Vim: a line that `:g/…/j` joined to an empty one is not looked at again. `:g/$/j` joined other lines.
+- Vim: after `:.,$<` the next insert starts in the first column if one of the lines that moved is empty.
+- Vim: `3&` takes three lines, as `:.,.+2s`. The count was of nothing.
+- Vim: the register `.` keeps what was typed before an arrow if nothing is written after it.
 - Vim: `r<CR>` sets the marks `[` and `]`.
 - Vim: `J`, `gJ` and `:j` leave out the `//` or the `*` of a line when the one before ends in a comment too, as Neovim does
   from the start. The mark is the one of `'commentstring'`, and without one nothing changes.

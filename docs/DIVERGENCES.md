@@ -208,6 +208,9 @@ with Neovim 0.12.5, whose `J` kept the second `//` there, and 0.13 leaves it out
 | `end-of-text` | `:%s/$/;/g`, `:sort`, `:v/x/`, `:%y` over a text whose last line is empty | That line is one of all the lines | It is what comes after the last line break, and it is not | In a text of Blinky both are the same. In a file it is the line break of its end, and there Neovim leaves it too |
 | `replace-break` | `wvjr<CR>` | A `^M` in the place of each letter | A line break in the place of each letter | A document has no `\r` inside |
 | `repeat-columns` | `vl~j0.` with a tab in the area | 0.13 counts the letters of the area | `.` counts its columns, as `1v` does | It is what Vim 9.2 does, and Neovim itself for `1v` |
+| `repeat-count` | `vld3.`, or `Vjjd.` with two lines left | 0.13 takes three times the area and a part of it more, and nothing at all if that does not fit | The count is of nothing, and what there is goes | It is what Vim 9.2 and Neovim 0.12.5 do |
+| `undo-cursor` | `dwjju` | 0.13 goes back to where the command was typed, with undo and with redo | The cursor goes to the change, but after a `:` command with a range | It is what 0.12.5 does, as the cases of `vim.tsv` say |
+| `place-before` | ``` `` ``` before any jump | It goes to the first line | Nothing happens | There is no place before, and the cases of `vim.tsv` say so |
 
 What nobody has recorded, and is not as Vim either:
 

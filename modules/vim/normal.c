@@ -219,6 +219,18 @@ static normal_done normal_prefix(bk_vim_window *window, uint32_t key) {
     return NORMAL_OTHER;
 }
 
+/// `&`: the last substitution again, in as many lines as the count.
+static bool normal_substitute(bk_vim_window *window, uint32_t count) {
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    if (count < 2) return bk_vim_ex_type(window, BK_VIM_TEXT("s"));
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_build_add(&build, BK_VIM_TEXT(".,.+"));
+    bk_vim_build_number(&build, count - 1U, 10);
+    bk_vim_build_add(&build, BK_VIM_TEXT("s"));
+    BK_ASSERT(bk_vim_build_text(&build).size <= 15U);
+    return bk_vim_ex_type(window, bk_vim_build_text(&build));
+}
+
 /// Opens the line of a command, with the lines of the count, or the one of a search.
 static void normal_open_line(bk_vim_window *window, uint32_t key) {
     const uint32_t typed = bk_vim_count_typed(window);
@@ -506,7 +518,7 @@ static normal_done normal_command(bk_vim_window *window, uint32_t key) {
         return normal_says(bk_vim_repeat_again(window, typed, reg));
     case '&':
         bk_vim_pending_clear(window);
-        return normal_says(bk_vim_ex_type(window, BK_VIM_TEXT("s")));
+        return normal_says(normal_substitute(window, typed));
     case ':':
     case '/':
     case '?':

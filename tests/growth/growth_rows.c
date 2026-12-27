@@ -1138,7 +1138,6 @@ const growth_row growth_rows[] = {
     LARGE("large file: replace one in each page", replaced),
     LARGE("large file: delete with a full undo", erased),
     LARGE("large file: find back in one letter", back),
-        .letters = "/nowhere<CR>"),
 
     // What an app asks of a text or of its own lists.
     RUN("marks without a name in one line", CODE, START, AS_MUCH, HARDLY, headings, .letters = "x"),
