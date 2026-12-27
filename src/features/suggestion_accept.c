@@ -67,9 +67,9 @@ bool bk_suggestion_paint(const bk_reader *reader, const bk_accept_question *ques
     BK_ASSERT(question->edit->start.at <= question->edit->end.at);
     BK_ASSERT(cursor < question->cursors_count);
     const bk_byte place = question->cursors[cursor];
+    const bk_suggestion_edit *edit = question->trimmed != NULL ? question->trimmed : question->edit;
     *painted = *question->edit;
-    if (cursor > 0 &&
-        !bk_suggestion_repeat(reader, question->edit, question->cursors[0], place, painted)) {
+    if (cursor > 0 && !bk_suggestion_repeat(reader, edit, question->cursors[0], place, painted)) {
         return false;
     }
     const bk_ghost_question ghost = {.start = painted->start,
@@ -159,8 +159,12 @@ static bk_name first_letters(
     return (bk_name){.text = &edit->text.text[first->start], .size = end - first->start};
 }
 
-bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *question,
+bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *asked,
     bk_letter_diff *diff, bk_ghost_parts *parts, bk_accept_edits *accepted) {
+    const bk_suggestion_edit trimmed = bk_suggestion_trim(reader, asked->edit);
+    bk_accept_question own = *asked;
+    own.trimmed = &trimmed;
+    const bk_accept_question *question = &own;
     BK_ASSERT(question->cursors_count > 0);
     BK_ASSERT(accepted->edits != NULL);
     accepted->count = 0;
@@ -185,15 +189,15 @@ bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *que
     bool is_shared = false;
     for (uint32_t index = 1; index < question->cursors_count; index += 1) {
         bk_suggestion_edit *next = &accepted->edits[accepted->count];
-        const bk_byte own = question->cursors[index];
+        const bk_byte place = question->cursors[index];
         // All of it says where it goes, as `state.edits`: a part has less text around it to
         // compare, or none, and it would be written where nothing is painted.
         if (!bk_suggestion_paint(reader, question, index, diff, parts, next)) continue;
-        if (!is_whole && !bk_suggestion_repeat(reader, &edit, question->cursors[0], own, next)) {
+        if (!is_whole && !bk_suggestion_repeat(reader, &edit, question->cursors[0], place, next)) {
             continue;
         }
         accepted->count += 1;
-        is_shared = is_shared || (own.at >= edit.start.at && own.at <= edit.end.at);
+        is_shared = is_shared || (place.at >= edit.start.at && place.at <= edit.end.at);
     }
     // Two edits cannot go over the same text, so the main one has only what changes too.
     if (is_shared) accepted->edits[0] = bk_suggestion_trim(reader, &edit);

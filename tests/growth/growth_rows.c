@@ -247,6 +247,28 @@ static void run_diff(growth_world *world, const growth_row *row) {
 
 #define LIST_EVERY 16U // Letters for each one.
 
+/// All of one file, whose name is as long as the list, in another order.
+static void run_references_sort(growth_world *world, const growth_row *row) {
+    uint32_t count = world->size / LIST_EVERY;
+    (void)row;
+    blk_reference *list = calloc(count, sizeof(*list));
+    char *name = malloc(count);
+    TEST_CHECK(list != NULL && name != NULL);
+    (void)memset(name, 'a', count);
+    for (uint32_t at = 0; at < count; at += 1) {
+        const uint32_t line = (uint32_t)((uint64_t)at * 7919U % count);
+        list[at] = (blk_reference){.file = {.text = (const uint8_t *)name, .text_bytes = count},
+            .line = line,
+            .line_end = line,
+            .id = at};
+    }
+    uint32_t left = count;
+    TEST_CHECK(blk_references_sort(list, count, &left) == BLK_OK);
+    TEST_CHECK(left == count);
+    free(name);
+    free(list);
+}
+
 /// From one to the next one, all around and back.
 static void run_references(growth_world *world, const growth_row *row) {
     const uint32_t count = world->size / LIST_EVERY;
@@ -456,7 +478,21 @@ static void run_seen(growth_world *world, const growth_row *row) {
     blk_suggestions_destroy(asked);
 }
 
+/// A suggestion that writes the line again, as some servers do, and a word after it.
+static void suggestion_of_a_line(const growth_world *world) {
+    const uint32_t bytes = world->size + SUGGESTION_BYTES;
+    char *text = malloc(bytes);
+    TEST_CHECK(text != NULL);
+    (void)memset(text, ' ', world->size);
+    (void)memset(&text[world->size], 'v', SUGGESTION_BYTES);
+    const blk_suggestion one = {
+        .end = world->size, .text = {.text = (const uint8_t *)text, .text_bytes = bytes}};
+    TEST_CHECK(blk_suggestions_set(asked, &one, 1, 0) == BLK_OK);
+    free(text);
+}
+
 /// The same suggestion at many cursors in the blanks of one line. The main one is the last of them.
+/// With `flags`, it has the line too.
 static void prepare_ghosts(growth_world *world, const growth_row *row) {
     prepare_wide(world, row);
     const uint32_t count = world->size / 2U;
@@ -468,8 +504,12 @@ static void prepare_ghosts(growth_world *world, const growth_row *row) {
     }
     TEST_CHECK(blk_editor_select(world->editor, places, count, NULL) == BLK_OK);
     free(places);
-    asked = suggestions_open(world, 1, 0);
-    suggestions_give(asked, 1, (blk_range){world->size, world->size}, 0);
+    asked = suggestions_open(world, 1, row->flags == 0 ? 0 : world->size);
+    if (row->flags != 0) {
+        suggestion_of_a_line(world);
+    } else {
+        suggestions_give(asked, 1, (blk_range){world->size, world->size}, 0);
+    }
 }
 
 /// Paints it at each of them, or accepts it with `command`.
@@ -576,6 +616,46 @@ static void prepare_letter(growth_world *world, const growth_row *row) {
         .text = (const uint8_t *)"a",
         .text_bytes = 1};
     TEST_CHECK(blk_editor_do(world->editor, &command, NULL) == BLK_OK);
+}
+
+/// By the bytes, as an app that has an order of its own.
+static int32_t lines_by_app(
+    void *context, const uint8_t *a, uint64_t a_bytes, const uint8_t *b, uint64_t b_bytes) {
+    (void)context;
+    const int32_t order = memcmp(a, b, a_bytes < b_bytes ? a_bytes : b_bytes);
+    if (order != 0) return order;
+    return a_bytes < b_bytes ? -1 : a_bytes > b_bytes;
+}
+
+#define LINE_EVERY 64U // Letters of a long line for each one of the others.
+
+/// The app sorts the lines in an editor of its own, and the first one is longer than all the others
+/// together.
+static void run_sort_by_app(growth_world *world, const growth_row *row) {
+    const uint32_t bytes = world->size * LINE_EVERY;
+    (void)row;
+    char *line = malloc(bytes);
+    TEST_CHECK(line != NULL);
+    (void)memset(line, 'z', bytes);
+    line[bytes - 1U] = '\n';
+    const blk_edit edit = {.text = (const uint8_t *)line, .text_bytes = bytes};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+    free(line);
+    const blk_editor_options options = {.size = sizeof(options),
+        .line_bytes_max = bytes,
+        .text_bytes_max = 1U << 22U,
+        .allocator = app_allocator(&world->memory),
+        .document = world->document};
+    blk_editor *editor = NULL;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OK);
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(editor, &settings) == BLK_OK);
+    settings.compare = lines_by_app;
+    TEST_CHECK(blk_editor_settings_set(editor, &settings) == BLK_OK);
+    const blk_editor_command sort = {.size = sizeof(sort), .kind = BLK_DO_SORT_LINES};
+    TEST_CHECK(blk_editor_do(editor, &sort, NULL) == BLK_OK);
+    blk_editor_destroy(editor);
 }
 
 // Two directions ----------------------------------------------------------------------------------
@@ -945,6 +1025,7 @@ const growth_row growth_rows[] = {
     DO("trim all", CODE, ALL, AS_MUCH, AS_MUCH, TRIM_WHITESPACE),
     DO("sort all", CODE, ALL, AS_MUCH, AS_MUCH, SORT_LINES),
     DO("delete the lines that are repeated", SAME, ALL, AS_MUCH, AS_MUCH, DELETE_DUPLICATES),
+    RUN("sort by the app, with a long line", SAME, START, AS_MUCH, AS_MUCH, sort_by_app),
     DO("turn the lines around", CODE, ALL, AS_MUCH, AS_MUCH, REVERSE_LINES),
     DO("join all", CODE, ALL, AS_MUCH, AS_MUCH, JOIN_LINES),
     DO("copy all the lines", CODE, ALL, AS_MUCH, AS_MUCH, COPY_LINES, .flags = BLK_HOW_DOWN),
@@ -1118,6 +1199,8 @@ const growth_row growth_rows[] = {
     // Lists of the app.
     RUN("go through all the references", CODE, START, AS_MUCH, HARDLY, references,
         .is_still = true),
+    RUN("sort the references of one file", CODE, START, AS_MUCH, HARDLY, references_sort,
+        .is_still = true),
     RUN("go through all the problems", CODE, START, AS_MUCH, HARDLY, problems, .is_still = true),
     RUN("list the options of a snippet", CODE, START, AS_MUCH, AS_MUCH, options),
     // Proposals and suggestions.
@@ -1134,6 +1217,10 @@ const growth_row growth_rows[] = {
         .prepare = prepare_ghosts, .is_still = true),
     RUN("accept it at many between blanks", SPACES, END, AS_MUCH, AS_MUCH, ghosts,
         .prepare = prepare_ghosts, .command = 1),
+    RUN("a suggestion of a whole line at many", SPACES, END, AS_MUCH, HARDLY, ghosts,
+        .prepare = prepare_ghosts, .flags = 1, .is_still = true),
+    RUN("accept a whole line at many", SPACES, END, AS_MUCH, AS_MUCH, ghosts,
+        .prepare = prepare_ghosts, .flags = 1, .command = 1),
     RUN("suggestions over many blanks", SPACES, END, AS_MUCH, HARDLY, seen, .prepare = prepare_seen,
         .command = 1, .is_still = true),
     RUN("Tab with an edit and many in the blanks", SPACES, MIDDLE, AS_MUCH, AS_MUCH, tab,

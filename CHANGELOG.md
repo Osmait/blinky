@@ -4,6 +4,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- A suggestion that writes a long line again, at many cursors, is trimmed once and not for each cursor, when it is painted
+  and when it is accepted. Sorting lines with the `compare` of the app copies a line only when another one was in its place,
+  and sorting references of one file does not compare its name each time.
+- `blk_references_nearest` counts whole letters: two names that share the first bytes of a letter did not share it.
 - **Vim**: with `BLK_VIM_FINDS_LINES` in the flags of `blk_vim_create`, `f`, `t`, `F` and `T` go on in the other lines that the
   window shows, as flash.nvim does.
 - Indent, Outdent and Duplicate with several cursors in one line change the line once, and every cursor stays. As in Monaco,

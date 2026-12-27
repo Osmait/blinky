@@ -175,6 +175,9 @@ typedef struct lines_sorting {
     uint32_t count;
     bool is_by_app; // With the compare of the app, which needs copies of the lines.
     bool is_over;   // A line was longer than `line_bytes_max` for a copy.
+    // Which line each copy has, plus one. The next comparison nearly always has one of the two
+    // again, and it may be a long one.
+    uint32_t copied[2];
 } lines_sorting;
 
 // One of the lines that are sorted. Each one ends with a break, and so does the last one here.
@@ -186,10 +189,17 @@ static lines_span lines_sorting_span(const lines_sorting *sorting, uint32_t numb
         .start = starts[number], .bytes = starts[number + 1U] - starts[number] - 1U};
 }
 
-static bk_name lines_sorting_copy(const lines_sorting *sorting, lines_span line, uint8_t *text) {
-    BK_ASSERT(line.bytes <= sorting->editor->line_bytes_max);
-    BK_ASSERT(text != NULL);
-    lines_copy(sorting->moves, line.start, (uint64_t)line.start + line.bytes, text);
+// Line `number` in one of the two places for a copy.
+static bk_name lines_sorting_copy(lines_sorting *sorting, uint32_t number, uint32_t place) {
+    const lines_span line = lines_sorting_span(sorting, number);
+    const uint32_t max = sorting->editor->line_bytes_max;
+    uint8_t *text = &sorting->editor->lines[(uint64_t)place * max];
+    BK_ASSERT(place < 2U);
+    BK_ASSERT(line.bytes <= max);
+    if (sorting->copied[place] != number + 1U) {
+        lines_copy(sorting->moves, line.start, (uint64_t)line.start + line.bytes, text);
+        sorting->copied[place] = number + 1U;
+    }
     return (bk_name){.text = text, .size = line.bytes};
 }
 
@@ -206,8 +216,8 @@ static int32_t lines_compare(void *context, uint32_t a, uint32_t b) {
         editor->limit = BK_LIMIT_LINE;
         return lines_compare_bytes(sorting->moves, a_line, b_line);
     }
-    const bk_name a_name = lines_sorting_copy(sorting, a_line, editor->lines);
-    const bk_name b_name = lines_sorting_copy(sorting, b_line, &editor->lines[max]);
+    const bk_name a_name = lines_sorting_copy(sorting, a, 0);
+    const bk_name b_name = lines_sorting_copy(sorting, b, 1);
     BK_ASSERT(editor->settings.compare != NULL);
     return editor->settings.compare(editor->settings.compare_context, a_name, b_name);
 }

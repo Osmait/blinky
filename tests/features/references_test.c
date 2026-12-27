@@ -67,6 +67,28 @@ static void a_file_that_starts_as_another(void) {
     TEST_CHECK(near((const blk_reference[]){longer, same}, 2, neither) == 0);
 }
 
+// Two letters may start with the same byte, and that is nothing in common (#674).
+static void a_letter_counts_whole(void) {
+    const blk_reference here = at("file:///a.c", 0, 0);
+    const blk_reference far = at("file:///ñ.c", 100, 0);
+    const blk_reference same = at("file:///éa.c", 100, 0);
+    const blk_reference place = at("file:///é.c", 0, 0);
+    TEST_CHECK(near((const blk_reference[]){here, far}, 2, place) == 0);
+    TEST_CHECK(near((const blk_reference[]){far, here}, 2, place) == 1);
+    TEST_CHECK(near((const blk_reference[]){here, same}, 2, place) == 1);
+    TEST_CHECK(near((const blk_reference[]){same, here}, 2, place) == 0);
+}
+
+// The places of a file nearly always have the same name, and it is not read then (#673).
+static void a_name_that_is_the_same_one(void) {
+    static const char name[] = "file:///main.c";
+    static const char other[] = "file:///main.c";
+    blk_reference list[] = {at(name, 2, 0), at(other, 1, 0), at(name, 1, 0), at(name, 0, 0)};
+    list[3].file.text_bytes -= 2; // `file:///main`, in the same place.
+    TEST_CHECK(bk_references_sort(list, 4) == 3);
+    TEST_CHECK(list[0].line == 0 && list[1].line == 1 && list[2].line == 2);
+}
+
 static void around(void) {
     const blk_reference list[] = {at("a", 0, 0), at("a", 1, 0), at("b", 0, 0)};
     TEST_CHECK(bk_references_next(list, 3, 0, true) == 1);
@@ -83,6 +105,8 @@ int main(void) {
         TEST_CASE(in_order_and_once),
         TEST_CASE(the_nearest),
         TEST_CASE(a_file_that_starts_as_another),
+        TEST_CASE(a_letter_counts_whole),
+        TEST_CASE(a_name_that_is_the_same_one),
         TEST_CASE(around),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

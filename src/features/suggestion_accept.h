@@ -23,6 +23,9 @@ typedef enum bk_accept_part {
 
 typedef struct bk_accept_question {
     const bk_suggestion_edit *edit;
+    // The same one trimmed, which is what goes to the other cursors, or NULL. To find what is the
+    // same at both ends all of it is read, so it is done once and not for each cursor.
+    const bk_suggestion_edit *trimmed;
     const bk_byte *cursors; // The first one is the main one. All of them are different.
     uint32_t cursors_count;
     uint32_t preview_bytes; // At the end of `edit`: more than the proposal of a list would write.

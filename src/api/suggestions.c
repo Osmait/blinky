@@ -58,6 +58,29 @@ typedef struct api_proposal {
     bool is_preview; // It is seen also without a suggestion that goes on from it.
 } api_proposal;
 
+// What is seen now.
+typedef struct suggestion_seen {
+    bk_suggestion_edit edit;
+    uint32_t at; // In the list, or BK_INDEX_NONE.
+    uint32_t index;
+    uint32_t count;
+    uint32_t preview_bytes;
+    bk_ghost_mode mode;
+    bool has_edit; // Of the list, or of a proposal alone.
+} suggestion_seen;
+
+// What was worked out for the main cursor, for an app that asks about all of them one by one: all
+// of a suggestion is read for it. It is good while the text, the list, the proposal, what is chosen
+// and the place of that cursor are the same.
+typedef struct suggestion_known {
+    suggestion_seen seen;
+    bk_suggestion_edit trimmed; // `seen.edit`, for the other cursors.
+    bk_byte cursor;
+    bool has_seen;
+    bool has_trimmed;
+    bool is_painted; // Something is, at the main cursor. With `has_trimmed`.
+} suggestion_known;
+
 // One block of the allocator of the app.
 typedef struct api_suggestions {
     bk_suggestions inside;
@@ -71,6 +94,7 @@ typedef struct api_suggestions {
     bk_suggestion_line line; // Of the main one, where it was.
     bk_ghost_line lines[2];  // As `bk_accept_question` has them.
     bool has_lines;
+    suggestion_known known;
     bk_ghost_mode mode;
     uint32_t cursors_max;
     uint32_t others_max;   // Edits that the app adds.
@@ -221,7 +245,12 @@ static bk_reader suggestions_look(api_suggestions *self) {
     BK_ASSERT(editor->cursors.count <= self->cursors_max);
     self->cursors[0] = (bk_byte){(uint32_t)bk_spot_byte(&reader, editor->cursors.cursors[0].place)};
     const bool is_same = self->has_lines && self->lines_version == editor->document->version;
-    if (!is_same) self->lines[0] = self->lines[1] = (bk_ghost_line){.is_known = false};
+    if (!is_same) {
+        self->lines[0] = self->lines[1] = (bk_ghost_line){.is_known = false};
+    }
+    if (!is_same || self->known.cursor.at != self->cursors[0].at) {
+        self->known = (suggestion_known){.cursor = self->cursors[0]};
+    }
     if (!is_same || self->line.cursor.at != self->cursors[0].at) {
         self->line = bk_suggestion_line_open(&reader, self->cursors[0]);
     }
@@ -244,6 +273,7 @@ blk_result blk_suggestions_set(
     blk_suggestions *suggestions, const blk_suggestion *list, uint32_t count, uint32_t flags) {
     api_suggestions *self = suggestions_of(suggestions);
     BK_ASSERT(self->inside.count <= self->inside.limits.count);
+    self->known.has_seen = self->known.has_trimmed = false;
     if (list == NULL && count > 0) return BLK_INVALID;
     if ((flags & ~BLK_SUGGESTIONS_KEEP) != 0) return BLK_UNSUPPORTED;
     const bk_document *document = bk_api_editor(self->editor)->document;
@@ -278,6 +308,7 @@ blk_result blk_suggestions_behind(
     blk_suggestions *suggestions, const blk_edit *proposal, uint32_t mode, uint32_t is_preview) {
     api_suggestions *self = suggestions_of(suggestions);
     api_proposal *own = &self->proposal;
+    self->known.has_seen = self->known.has_trimmed = false;
     if (mode > BLK_SUGGESTIONS_SUBWORD_SMART) return BLK_UNSUPPORTED;
     const bk_document *document = bk_api_editor(self->editor)->document;
     if (proposal != NULL) {
@@ -309,20 +340,9 @@ blk_result blk_suggestions_behind(
     return fits ? BLK_OK : BLK_LIMIT_REACHED;
 }
 
-// What is seen now.
-typedef struct suggestion_seen {
-    bk_suggestion_edit edit;
-    uint32_t at; // In the list, or BK_INDEX_NONE.
-    uint32_t index;
-    uint32_t count;
-    uint32_t preview_bytes;
-    bk_ghost_mode mode;
-    bool has_edit; // Of the list, or of a proposal alone.
-} suggestion_seen;
-
 // Without a list of proposals, the one of the list that is chosen. With one, only what goes on from
 // its proposal.
-static suggestion_seen suggestions_seen(api_suggestions *self, const bk_reader *reader) {
+static suggestion_seen suggestions_look_for(api_suggestions *self, const bk_reader *reader) {
     const api_proposal *own = &self->proposal;
     suggestion_seen seen = {.at = BK_INDEX_NONE, .mode = self->mode};
     BK_ASSERT(self->inside.count <= self->inside.limits.count);
@@ -350,10 +370,23 @@ static suggestion_seen suggestions_seen(api_suggestions *self, const bk_reader *
     return seen;
 }
 
+static const suggestion_seen *suggestions_seen(api_suggestions *self, const bk_reader *reader) {
+    suggestion_known *known = &self->known;
+    BK_ASSERT(self->has_lines);
+    BK_ASSERT(known->cursor.at == self->cursors[0].at);
+    if (!known->has_seen) {
+        known->seen = suggestions_look_for(self, reader);
+        known->has_seen = true;
+        known->has_trimmed = false;
+    }
+    return &known->seen;
+}
+
 // What the parts of a cursor are: of the suggestion, or of the same one at another cursor.
 static bool suggestions_paint(
     api_suggestions *self, const bk_reader *reader, const suggestion_seen *seen, uint32_t cursor) {
     const bk_accept_question question = {.edit = &seen->edit,
+        .trimmed = cursor == 0 ? NULL : &self->known.trimmed,
         .cursors = self->cursors,
         .cursors_count = cursor + 1U,
         .preview_bytes = seen->preview_bytes,
@@ -380,16 +413,20 @@ static uint32_t suggestions_paint_at(
     BK_ASSERT(cursor < bk_api_editor(self->editor)->cursors.count);
     if (!seen->has_edit) return 0;
     BK_ASSERT(seen->index < seen->count || seen->at == BK_INDEX_NONE);
-    // Without a ghost text at the main cursor, there is none at the others.
-    if (!suggestions_paint(self, reader, seen, 0)) return 0;
-    if (cursor > 0) {
-        const bk_editor *editor = bk_api_editor(self->editor);
-        BK_ASSERT(editor->document != NULL);
-        self->cursors[cursor] = (bk_byte){
-            (uint32_t)bk_spot_byte(reader, editor->cursors.cursors[cursor].place)};
-        if (!suggestions_paint(self, reader, seen, cursor)) return 0;
+    suggestion_known *known = &self->known;
+    if (cursor == 0) return suggestions_paint(self, reader, seen, 0) ? self->parts.count : 0;
+    if (!known->has_trimmed) {
+        known->is_painted = suggestions_paint(self, reader, seen, 0);
+        known->trimmed = bk_suggestion_trim(reader, &seen->edit);
+        known->has_trimmed = true;
     }
-    return self->parts.count;
+    // Without a ghost text at the main cursor, there is none at the others.
+    if (!known->is_painted) return 0;
+    const bk_editor *editor = bk_api_editor(self->editor);
+    BK_ASSERT(editor->document != NULL);
+    self->cursors[cursor] = (bk_byte){
+        (uint32_t)bk_spot_byte(reader, editor->cursors.cursors[cursor].place)};
+    return suggestions_paint(self, reader, seen, cursor) ? self->parts.count : 0;
 }
 
 blk_result blk_suggestions_state_get(
@@ -400,12 +437,12 @@ blk_result blk_suggestions_state_get(
     if (known != BLK_OK) return known;
     const bk_reader reader = suggestions_look(self);
     if (cursor >= bk_api_editor(self->editor)->cursors.count) return BLK_INVALID;
-    const suggestion_seen seen = suggestions_seen(self, &reader);
-    const blk_suggestions_state own = {.count = seen.count,
-        .index = seen.index,
-        .id = seen.at == BK_INDEX_NONE ? BK_INDEX_NONE : self->inside.items[seen.at].id,
+    const suggestion_seen *seen = suggestions_seen(self, &reader);
+    const blk_suggestions_state own = {.count = seen->count,
+        .index = seen->index,
+        .id = seen->at == BK_INDEX_NONE ? BK_INDEX_NONE : self->inside.items[seen->at].id,
         .parts = self->shown,
-        .parts_count = suggestions_paint_at(self, &reader, &seen, cursor)};
+        .parts_count = suggestions_paint_at(self, &reader, seen, cursor)};
     BK_ASSERT(own.count == 0 || own.index < own.count);
     bk_app_suggestions_state_write(state, &own);
     return BLK_OK;
@@ -415,6 +452,7 @@ void blk_suggestions_select(blk_suggestions *suggestions, uint32_t is_next) {
     api_suggestions *self = suggestions_of(suggestions);
     const bk_reader reader = suggestions_look(self);
     BK_ASSERT(self->cursors[0].at <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
+    self->known.has_seen = self->known.has_trimmed = false;
     bk_suggestions_select(&self->inside, &reader, self->cursors[0], is_next != 0);
     BK_ASSERT(self->inside.count <= self->inside.limits.count);
 }
@@ -450,6 +488,7 @@ static blk_result suggestions_write(api_suggestions *self, const bk_reader *read
         .selections_count = cursors};
     const blk_result result = bk_api_editor_edits(self->editor, &command, answer);
     if (result != BLK_OK || !accepted->is_whole) return result;
+    self->known.has_seen = self->known.has_trimmed = false;
     bk_suggestions_clear(&self->inside);
     self->proposal.is_there = false;
     return result;
@@ -468,7 +507,7 @@ blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
     known = bk_api_edits_check(editor->document, others, others_count, 0);
     if (known != BLK_OK) return known;
     const bk_reader reader = suggestions_look(self);
-    const suggestion_seen seen = suggestions_seen(self, &reader);
+    const suggestion_seen seen = *suggestions_seen(self, &reader);
     // What is seen of a proposal alone is accepted with its list.
     if (seen.at == BK_INDEX_NONE) return BLK_NOTHING_TO_DO;
     for (uint32_t index = 1; index < editor->cursors.count; index += 1) {

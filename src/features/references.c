@@ -4,6 +4,7 @@
 
 #include "base/assert.h"
 #include "base/sort.h"
+#include "base/utf8.h"
 #include "rules/grammar.h"
 
 #include <stdbool.h>
@@ -20,11 +21,30 @@ typedef struct references_sorted {
 static uint64_t bytes_shared(blk_piece one, blk_piece other) {
     BK_ASSERT(one.text != NULL || one.text_bytes == 0);
     BK_ASSERT(other.text != NULL || other.text_bytes == 0);
+    // An app gives the same name to all the places of a file.
+    if (one.text == other.text) {
+        return one.text_bytes < other.text_bytes ? one.text_bytes : other.text_bytes;
+    }
     uint64_t shared = 0;
     while (shared < one.text_bytes && shared < other.text_bytes &&
            one.text[shared] == other.text[shared]) {
         shared += 1;
     }
+    return shared;
+}
+
+static bool starts_letter(blk_piece name, uint64_t at) {
+    BK_ASSERT(name.text != NULL || name.text_bytes == 0);
+    BK_ASSERT(at <= name.text_bytes);
+    return at == name.text_bytes || !bk_utf8_is_tail(name.text[at]);
+}
+
+// The same, only of whole letters: two of them may start with the same byte.
+static uint64_t letters_shared(blk_piece one, blk_piece other) {
+    uint64_t shared = bytes_shared(one, other);
+    BK_ASSERT(shared <= one.text_bytes);
+    BK_ASSERT(shared <= other.text_bytes);
+    while (shared > 0 && !(starts_letter(one, shared) && starts_letter(other, shared))) shared -= 1;
     return shared;
 }
 
@@ -107,7 +127,7 @@ uint32_t bk_references_nearest(
     uint64_t nearest_far = 0;
     for (uint32_t index = 0; index < count; index += 1) {
         const blk_reference *one = &references[index];
-        const uint64_t shared = bytes_shared(one->file, place->file);
+        const uint64_t shared = letters_shared(one->file, place->file);
         const uint64_t far = (gap_between(one->line, place->line) * LINE_WEIGHT) +
                              gap_between(one->unit, place->unit);
         const bool is_nearer = nearest == BK_INDEX_NONE || shared > nearest_shared ||
