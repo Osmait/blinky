@@ -15,6 +15,7 @@
 
 #define KEYS_MAX 128U
 #define MARKS_EVERY 2U
+#define COPIED_MAX 16384U // What the box of find takes, if nobody asks for more.
 
 static blk_piece piece_of(const char *text) {
     return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
@@ -74,6 +75,25 @@ static void run_find(growth_world *world, const growth_row *row) {
 static void run_search(growth_world *world, const growth_row *row) {
     prepare_find(world, row);
     run_find(world, row);
+}
+
+/// Some text of the document, longer when it is, and a frame after each part of the search: that
+/// there are many parts is what a person waits for, however little each one does.
+static void run_search_long(growth_world *world, const growth_row *row) {
+    static uint8_t text[COPIED_MAX];
+    uint64_t size = 0;
+    TEST_CHECK(world->size <= COPIED_MAX);
+    const blk_text *now = blk_document_text(world->document);
+    TEST_CHECK(blk_text_read(now, 0, text, world->size, &size) == BLK_OK);
+    TEST_CHECK(size == world->size);
+    const blk_finding_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&world->memory)};
+    TEST_CHECK(blk_finding_create(&options, &world->finding) == BLK_OK);
+    TEST_CHECK(blk_finding_open(world->finding, world->editor) == BLK_OK);
+    const blk_finding_asked asked = {
+        .size = sizeof(asked), .flags = row->flags, .text = {.text = text, .text_bytes = size}};
+    TEST_CHECK(blk_finding_change(world->finding, &asked) == BLK_OK);
+    while (blk_finding_step(world->finding, 1000) != 1) growth_frame(world);
 }
 
 // The rest ----------------------------------------------------------------------------------------
@@ -810,6 +830,9 @@ const growth_row growth_rows[] = {
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),
+    RUN("search a long text", CODE, MIDDLE, AS_MUCH, HARDLY, search_long,
+        .flags = BLK_FINDING_MATCHING_CASE),
+    RUN("search a long text in any case", CODE, MIDDLE, AS_MUCH, HARDLY, search_long),
     RUN("search a pattern", CODE, MIDDLE, AS_MUCH, HARDLY, search, .flags = BLK_FINDING_REGEX,
         .letters = "\\w+\\d(?=\\()"),
     RUN("search a pattern over lines", BLANK, MIDDLE, AS_MUCH, HARDLY, search,

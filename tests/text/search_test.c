@@ -241,6 +241,45 @@ static void a_call_does_not_work_more_than_it_was_told(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+static uint32_t calls_of(const char *text, const char *pattern, bool ignores_case) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, text, 1U << 24U);
+    const bk_reader reader = bk_document_reader(document);
+    const bk_search_options options = {.pattern = (const uint8_t *)pattern,
+        .pattern_bytes = (uint32_t)strlen(pattern),
+        .ignores_case = ignores_case,
+        .start = {0},
+        .end = {(uint32_t)strlen(text)}};
+    bk_search search;
+    TEST_CHECK(bk_search_open(&reader, &options, &search) == BK_OK);
+    uint32_t calls = 1;
+    bk_match match;
+    while (bk_search_next(&search, 65536, &match) == BK_SEARCH_MORE) calls += 1;
+    TEST_CHECK(search.options.end.at - search.at < search.bytes_min);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    return calls;
+}
+
+// Places that only have the first letter and the last one of the pattern are a few steps, however
+// long it is (#571). And they are some, however short it is: a call took fifty times what it says.
+static void the_work_is_what_is_compared(void) {
+    static char text[60001];
+    static char pattern[16001];
+    (void)memset(text, 'x', sizeof(text) - 1U);
+    (void)memset(pattern, 'y', sizeof(pattern) - 1U);
+    for (size_t at = 0; at < sizeof(text) - 1U; at += 10) text[at] = 'a';
+    pattern[0] = 'a';
+    pattern[sizeof(pattern) - 2U] = 'x';
+    for (uint32_t ignores_case = 0; ignores_case < 2; ignores_case += 1) {
+        const uint32_t calls = calls_of(text, pattern, ignores_case == 1);
+        TEST_CHECK(calls > 1 && calls < 32); // It was more than a thousand.
+        (void)memset(text, 'a', sizeof(text) - 1U);
+        TEST_CHECK(calls_of(text, "aba", ignores_case == 1) > 100); // It was four.
+        (void)memset(text, 'x', sizeof(text) - 1U);
+        for (size_t at = 0; at < sizeof(text) - 1U; at += 10) text[at] = 'a';
+    }
+}
+
 static void open_without_a_place_for_it(void) {
     const bk_search_options options = {.pattern_bytes = 0};
     TEST_CHECK(bk_search_open(NULL, &options, NULL) == BK_INVALID);
@@ -255,6 +294,7 @@ int main(void) {
         TEST_CASE(every_match_equals_a_simple_version),
         TEST_CASE(what_comes_from_outside_is_checked),
         TEST_CASE(a_call_does_not_work_more_than_it_was_told),
+        TEST_CASE(the_work_is_what_is_compared),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
