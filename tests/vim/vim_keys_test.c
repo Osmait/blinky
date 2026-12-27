@@ -2585,7 +2585,21 @@ static void a_block_that_is_joined_ends_as_a_plain_insert(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The register `".` has CTRL-V before a sign that CTRL-Y or CTRL-E copied, but only if it is one
+/// of the first 256.
+static void a_letter_that_is_copied_is_typed_with_control_v(void) {
+    static const typed_case cases[] = {
+        {"a\nx", "ji<C-y><Esc>:let @a=@.<CR>\"ap", "a\naax", 3},
+        {",\nx", "ji<C-y><Esc>:let @a=@.<CR>\"ap", ",\n,\x16,x", 4},
+        {"é\nx", "ji<C-y><Esc>:let @a=@.<CR>\"ap", "é\né\x16éx", 6},
+        {"日\nx", "ji<C-y><Esc>:let @a=@.<CR>\"ap", "日\n日日x", 7},
+        {"x\n🙂", "i<C-e><Esc>:let @a=@.<CR>\"ap", "🙂🙂x\n🙂", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 static const test_case cases[] = {TEST_CASE(a_block_that_is_joined_ends_as_a_plain_insert),
+    TEST_CASE(a_letter_that_is_copied_is_typed_with_control_v),
     TEST_CASE(a_substitute_leaves_the_way_of_the_search),
     TEST_CASE(a_word_that_is_not_there_leaves_the_cursor_at_the_end),
     TEST_CASE(an_object_that_is_not_there_forgets_the_column),

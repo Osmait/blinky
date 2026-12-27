@@ -563,7 +563,8 @@ static bool insert_edits_copy(bk_vim_window *window, bool is_below) {
     const uint32_t from = bk_vim_near_at_column(&line, columns, tab_size, true);
     if (from >= line.size) return true;
     const uint32_t letter = bk_vim_near_letter(&line, from);
-    if (!bk_vim_is_alpha(letter) && !bk_vim_is_digit(letter)) {
+    // As if it was typed after CTRL-V. The ones that are no key of one byte are as they are.
+    if (letter < 256U && !bk_vim_is_alpha(letter) && !bk_vim_is_digit(letter)) {
         bk_vim_insert_record(window, BK_VIM_CTRL('v'));
     }
     bk_vim_insert_record_letter(window, letter);
