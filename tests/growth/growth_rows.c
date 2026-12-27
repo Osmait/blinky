@@ -840,6 +840,9 @@ const growth_row growth_rows[] = {
     DO("join many lines into one", BLANK, LINES, AS_MUCH, AS_MUCH, DELETE_LEFT,
         .prepare = prepare_starts),
     DO("type with many cursors given backwards", CODE, BACK, AS_MUCH, AS_MUCH, TYPE, TYPED = "a"),
+    DO("many blank lines down in Ruby", BLANKS, LINES, AS_MUCH, AS_MUCH, MOVE_LINES,
+        .flags = BLK_HOW_DOWN, .is_ruby = true),
+    DO("many blank lines up in Ruby", BLANKS, LINES, AS_MUCH, AS_MUCH, MOVE_LINES, .is_ruby = true),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES),
     // Find.
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value"),

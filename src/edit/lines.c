@@ -583,15 +583,13 @@ static bool lines_is_text(
 
 // `matchEnterRule` walks up from line `above` counted from 1: the first line with more than
 // spaces and tabs, counted from 0. False if there is none.
-static bool lines_valid_above(const bk_moves *moves, uint32_t above, uint32_t *valid) {
+static bool lines_valid_above(
+    const bk_editor *editor, const bk_moves *moves, uint32_t above, uint32_t *valid) {
     BK_ASSERT(above <= lines_count(moves));
     BK_ASSERT(valid != NULL);
-    for (uint32_t line = above; line > 0; line -= 1U) {
-        if (bk_moves_last_text(moves, (bk_line){line - 1U}) == UINT32_MAX) continue;
-        *valid = line - 1U;
-        return true;
-    }
-    return false;
+    const uint32_t line = bk_indent_text_above(editor, moves, above);
+    if (line > 0) *valid = line - 1U;
+    return line > 0;
 }
 
 // `getIndentEditsOfMovingBlock`: lines `first` to `last` change their indentation by `offset`.
@@ -656,7 +654,7 @@ static int64_t lines_down_count(
     BK_ASSERT(moving < lines_count(moves));
     uint32_t valid = 0;
     int32_t change = 0;
-    if (lines_valid_above(moves, first, &valid) &&
+    if (lines_valid_above(editor, moves, first, &valid) &&
         bk_indent_enter_change(editor, moves, moving, valid, &change)) {
         const int64_t count = (int64_t)change + bk_indent_count(editor, moves, moving);
         return count < 0 ? 0 : count;
@@ -679,7 +677,7 @@ static int32_t lines_down_block(bk_editor *editor, const bk_moves *moves, uint32
     }
     int32_t change = 0;
     uint32_t valid = moving;
-    const bool has_valid = has_text != 0 || lines_valid_above(moves, first, &valid);
+    const bool has_valid = has_text != 0 || lines_valid_above(editor, moves, first, &valid);
     if (has_valid && bk_indent_enter_change(editor, moves, first, valid, &change)) return change;
     const bk_indent_view view = {.line = first,
         .source = moving,
@@ -719,7 +717,7 @@ static bool lines_move_indented(
         const bk_spot end = lines_end(moves, last.line.at);
         lines_add(editor, moves, lines_range(end, end), below.text, below.size);
         uint32_t valid = 0;
-        if (!(first >= 1U && lines_valid_above(moves, first - 1U, &valid) &&
+        if (!(first >= 1U && lines_valid_above(editor, moves, first - 1U, &valid) &&
                 bk_indent_enter_change(editor, moves, first, valid, &change))) {
             const bk_indent_view view = {
                 .line = moving, .source = first, .shifted_first = 1, .shifted_last = 0};
@@ -789,9 +787,13 @@ static void lines_move_one(
     bk_executor_fix(&editor->executor, 0, last_lines, column);
 }
 
-static bk_done lines_move_lines(bk_editor *editor, const bk_moves *moves, bool is_down) {
+static bk_done lines_move_lines(bk_editor *editor, const bk_moves *of_text, bool is_down) {
     BK_ASSERT(editor->cursors.count > 0);
-    BK_ASSERT(moves->reader != NULL);
+    BK_ASSERT(of_text->reader != NULL);
+    bk_moves_climbs climbs = {.of = {{.from = 0}}};
+    bk_moves with = *of_text;
+    with.climbs = &climbs;
+    const bk_moves *moves = &with;
     lines_commands_start(editor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         lines_move_one(editor, moves, lines_cursor(editor, index), is_down);

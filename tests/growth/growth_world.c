@@ -59,6 +59,7 @@ static void write_one(written *self, growth_text kind, uint32_t line, uint32_t s
     if (kind == GROWTH_CODE) write_code(self, line);
     if (kind == GROWTH_SAME) write_line(self, "    same(value);\n");
     if (kind == GROWTH_BLANK) write_line(self, "\n");
+    if (kind == GROWTH_BLANKS) write_line(self, "    \n");
     if (kind == GROWTH_COMMENT) {
         write_line(self, line == 0 ? "/* first\n" : (is_last ? "last */\n" : "a comment\n"));
     }
@@ -176,7 +177,7 @@ static void cursors_put(growth_world *self, const growth_row *row, const written
 void growth_world_open(growth_world *self, const growth_row *row, uint32_t size) {
     *self = (growth_world){.size = size};
     const blk_allocator allocator = app_allocator(&self->memory);
-    const blk_grammar *grammar = blk_grammar_typescript();
+    const blk_grammar *grammar = row->is_ruby ? blk_grammar_ruby() : blk_grammar_typescript();
     TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &self->languages) == BLK_OK);
     written text = text_write(row->text, size);
     const blk_document_options document = {.size = sizeof(document),

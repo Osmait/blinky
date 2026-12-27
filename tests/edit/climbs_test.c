@@ -132,6 +132,37 @@ static void line_check(world *self, const bk_moves *with, uint32_t line) {
     }
 }
 
+// What moving some lines asks, where only the lines above the ones that move are as in the text: a
+// line up over the one before it, a line down, or what follows a line that went down.
+static void moved_check(world *self, const bk_moves *with, uint32_t line, uint32_t last) {
+    bk_moves without = *with;
+    without.climbs = NULL;
+    static const char *const texts[] = {"", "  ", "def d", "  end"};
+    const char *own = texts[last % 4U];
+    const bk_name text = {.text = (const uint8_t *)own, .size = (uint32_t)strlen(own)};
+    const bk_indent_view views[] = {
+        {.line = line, .source = last, .shifted_first = 1, .shifted_last = 0},
+        {.line = line,
+            .source = last,
+            .text = text,
+            .has_text = true,
+            .shifted_first = line + 1U,
+            .shifted_last = last},
+    };
+    for (uint32_t index = 0; index < 2U; index += 1) {
+        for (uint32_t asked = line; asked <= last; asked += 1) {
+            uint32_t counts[2] = {0, 0};
+            const bk_indent_view *view = &views[index];
+            const bool is_good = bk_indent_good_moved(&self->editor, with, view, asked, &counts[0]);
+            TEST_CHECK(
+                bk_indent_good_moved(&self->editor, &without, view, asked, &counts[1]) == is_good);
+            TEST_CHECK(counts[0] == counts[1]);
+        }
+    }
+    TEST_CHECK(bk_indent_text_above(&self->editor, with, line) ==
+               bk_indent_text_above(&self->editor, &without, line));
+}
+
 static void text_of_lines(
     char *text, const char *const *lines, uint32_t count, test_random *random, uint32_t size) {
     size_t at = 0;
@@ -168,7 +199,12 @@ static void what_is_known_changes_no_answer(void) {
         const bk_moves moves = {.reader = &reader, .tab_size = 4, .climbs = &climbs};
         const bool is_down = test_random_next(&random) % 2U == 0;
         for (uint32_t line = 0; line < size; line += 1) {
-            line_check(&self, &moves, is_down ? line : test_random_next(&random) % size);
+            const uint32_t first = is_down ? line : test_random_next(&random) % size;
+            const uint32_t left = size - first;
+            // The one that is asked first is not always the same: each leaves what the other reads.
+            if (line % 2U == 0) line_check(&self, &moves, first);
+            moved_check(&self, &moves, first, first + (test_random_next(&random) % left));
+            if (line % 2U != 0) line_check(&self, &moves, first);
         }
         world_close(&self);
     }

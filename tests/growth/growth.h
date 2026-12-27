@@ -10,6 +10,7 @@
 
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /// Counted since the last `growth_work_start`.
@@ -21,6 +22,7 @@ typedef enum growth_text {
     GROWTH_CODE,    // Lines of TypeScript, in functions of ten lines.
     GROWTH_SAME,    // Lines that are all the same.
     GROWTH_BLANK,   // Lines without anything.
+    GROWTH_BLANKS,  // Lines with four spaces.
     GROWTH_COMMENT, // Lines of one comment, which ends in the last one.
     GROWTH_NEST,    // Lines, each one with a bracket that is inside of the one before.
     GROWTH_LONG,    // Words of one line.
@@ -79,6 +81,7 @@ struct growth_row {
     uint32_t flags;
     uint32_t way;
     uint32_t bidi;       // `bidi_bytes_max` and `row_bytes_max` of the view. Zero is the usual one.
+    bool is_ruby; // The code is of Ruby, which has `indentationRules`, and not of TypeScript.
     const char *letters; // That are typed, or the keys of Vim. `#` is the size.
 };
 

@@ -78,6 +78,10 @@ bool bk_indent_is_space(uint32_t point);
 /// `getEnterAction` at the end of a line. False if the language says nothing.
 bool bk_indent_enter_after(bk_editor *editor, const bk_moves *moves, bk_line line, bk_enter *enter);
 
+/// The first `line` lines, without the last ones of them that only have spaces and tabs: how many
+/// they are. The cursors of a command remember the way in `climbs`.
+uint32_t bk_indent_text_above(const bk_editor *editor, const bk_moves *moves, uint32_t line);
+
 /// `_goodIndentForLine` of Tab, normalized: the width of the indentation that the rules give a
 /// line, and a text of a rule of Enter after it. False if they give none.
 bool bk_indent_good(
