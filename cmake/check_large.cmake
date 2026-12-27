@@ -13,6 +13,7 @@ string(ASCII 17 quit)
 string(ASCII 19 save)
 string(ASCII 25 redo)
 string(ASCII 26 undo)
+string(ASCII 127 back)
 set(file "${FOLDER}/large.txt")
 string(REPEAT "a line of the start\n" 75000 start) # 20 bytes each one.
 string(REPEAT "a line of the end..\n" 75000 end)
@@ -58,6 +59,9 @@ drive(typing "${start}${middle}${end}"
   "one ${start}here is the pin\n${end}two")
 drive(undo "${start}${middle}${end}"
   "one ${escape}[1;5Ftwo${undo}${undo}${redo}${save}${quit}" "one ${start}${middle}${end}")
+# What came back is not selected, so what is typed next does not take its place.
+drive(typing_after_redo "one\n" "hello${undo}${redo} world${save}${quit}" "hello worldone\n")
+drive(typing_after_undo "one\n" "hello${back}${undo} world${save}${quit}" "hello worldone\n")
 # From the line of the needle to the end, which is half of the file.
 drive(deleting "${start}${middle}${end}"
   "${go}75001${enter}${mark}${escape}[1;5F${delete}${save}${quit}" "${start}")

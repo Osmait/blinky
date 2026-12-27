@@ -121,7 +121,8 @@ static void app_undo(app *self) {
     blk_large_undone undone = {.size = sizeof(undone), .is_more = 1};
     // A long step comes in parts, and an app may draw between two of them.
     while (undone.is_more != 0) check(blk_large_undo(self->large, 0, &undone), "undo");
-    const blk_selection cursor = {.anchor = undone.start, .cursor = undone.end};
+    // Not a selection of what came back: the next letter would take its place.
+    const blk_selection cursor = {.anchor = undone.end, .cursor = undone.end};
     check(blk_editor_select(self->editor, &cursor, 1, NULL), "go to what came back");
 }
 

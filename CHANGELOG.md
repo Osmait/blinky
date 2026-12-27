@@ -21,6 +21,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   key. Lines of up to 10,000 bytes are drawn whole.
 - **The example of large files** asks again before it ends without saving, or saves over what another program wrote, if
   something was typed after the question. The next Ctrl+Q ended it without a word, minutes later.
+- **Large files**: the guide and the example put the cursor after what undo and redo bring back. They selected it, so what was
+  typed next took its place. An app that copied those lines of the guide has to change them.
 - **The examples of the terminal** give the terminal back when somebody stops them, and draw all again when they go on. A
   language server that asks for more than 50 settings at once gets an answer for each one.
 - A row with letters from right to left that a command measured before its colours were known is painted once, and not twice.

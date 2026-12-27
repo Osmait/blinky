@@ -197,7 +197,8 @@ static void undo_run(app *self, uint32_t is_redo) {
         if (!went_well(self, blk_large_undo(self->large, is_redo, &undone))) return;
     }
     self->has_mark = false;
-    cursor_set(self, undone.start, undone.end, BLK_REVEAL_CENTER_OUTSIDE);
+    // Not a selection: what is typed next would take its place.
+    cursor_set(self, undone.end, undone.end, BLK_REVEAL_CENTER_OUTSIDE);
 }
 
 static void marked_delete(app *self) {

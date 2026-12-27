@@ -178,7 +178,9 @@ blk_result blk_large_edited(blk_large *large, uint32_t flags);
 typedef struct blk_large_undone {
     uint32_t size;    // sizeof(blk_large_undone)
     uint32_t is_more; // The step is not over: the app calls again, now or after a frame.
-    uint64_t start;   // What came back, in the document. The app puts its cursor there.
+    uint64_t start;   // What came back, in the document.
+    // The app puts its cursor here, and selects nothing: what is typed next would take the place of
+    // what came back.
     uint64_t end;
 } blk_large_undone;
 
