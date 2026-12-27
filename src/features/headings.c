@@ -6,6 +6,7 @@
 #include "base/units.h"
 #include "base/utf8.h"
 #include "features/find.h"
+#include "rules/grammar.h"
 #include "rules/names.h"
 #include "rules/pattern.h"
 #include "rules/pattern_build.h"
@@ -133,27 +134,46 @@ static bool part_ends_with(const bk_reader *reader, const bk_match *part, bk_nam
 
 // Marks ------------------------------------------------------------------------------------------
 
-// Whether the text before a place of a line leaves a block comment open. What starts one and what
-// ends it are looked for by turns, so they may be the same.
-static bool mark_is_in_comment(
-    const bk_reader *reader, const bk_headings_options *options, bk_byte place) {
-    const uint32_t line = bk_reader_place(reader, place).of[BK_SUM_BREAKS];
-    bk_byte from = {bk_reader_line(reader, (bk_line){line}).start};
+// Where what is after a place may start with something that is not whole before it.
+static bk_byte comment_rest(
+    const bk_reader *reader, bk_byte from, bk_byte place, uint32_t token_bytes) {
+    BK_ASSERT(token_bytes > 0);
     BK_ASSERT(from.at <= place.at);
-    bool is_open = false;
-    while (from.at < place.at) {
-        const bk_name token = is_open ? options->comment_close : options->comment_open;
+    if (place.at - from.at < token_bytes) return from;
+    bk_byte rest = {place.at - (token_bytes - 1U)};
+    while (!bk_reader_is_place(reader, rest.at)) rest.at -= 1;
+    return rest;
+}
+
+// Whether the text before a place of a line leaves a block comment open. What starts one and what
+// ends it are looked for by turns, so they may be the same. It goes on from where it was: a line
+// may have many marks that are no headings.
+static bool mark_is_in_comment(bk_headings *headings, bk_byte place) {
+    const bk_reader *reader = &headings->reader;
+    bk_headings_comment *known = &headings->comment;
+    const uint32_t line = bk_reader_place(reader, place).of[BK_SUM_BREAKS];
+    if (known->line != line || place.at < known->from.at) {
+        *known = (bk_headings_comment){
+            .line = line, .from = {bk_reader_line(reader, (bk_line){line}).start}};
+    }
+    BK_ASSERT(known->from.at <= place.at);
+    while (known->from.at < place.at) {
+        const bk_name token = known->is_open ? headings->options.comment_close
+                                             : headings->options.comment_open;
         const bk_search_options asked = {
-            .pattern = token.text, .pattern_bytes = token.size, .start = from, .end = place};
+            .pattern = token.text, .pattern_bytes = token.size, .start = known->from, .end = place};
         bk_search search;
         if (bk_search_open(reader, &asked, &search) != BK_OK) break;
         bk_match match;
-        if (bk_search_next(&search, UINT32_MAX, &match) != BK_SEARCH_FOUND) break;
-        BK_ASSERT(match.end.at > from.at);
-        is_open = !is_open;
-        from = match.end;
+        if (bk_search_next(&search, UINT32_MAX, &match) != BK_SEARCH_FOUND) {
+            known->from = comment_rest(reader, known->from, place, token.size);
+            break;
+        }
+        BK_ASSERT(match.end.at > known->from.at);
+        known->is_open = !known->is_open;
+        known->from = match.end;
     }
-    return is_open;
+    return known->is_open;
 }
 
 // Takes the end of the comment out of the name of a mark, which may have some of it in what it has
@@ -206,7 +226,7 @@ static bool mark_read(bk_headings *headings, const bk_match *match, bk_heading *
         bk_byte captured = match->end;
         if (separator.start.at < captured.at) captured = separator.start;
         if (heading->label.start.at < captured.at) captured = heading->label.start;
-        if (mark_is_in_comment(reader, options, captured)) {
+        if (mark_is_in_comment(headings, captured)) {
             const bool is_joined = has_separator && has_label &&
                                    separator.end.at == heading->label.start.at;
             mark_strip(reader, options->comment_close, &separator, is_joined, heading);
@@ -314,6 +334,7 @@ void bk_headings_open(
     headings->is_in_marks = false;
     headings->is_finding = false;
     headings->line_free = 0;
+    headings->comment = (bk_headings_comment){.line = BK_INDEX_NONE};
 }
 
 bk_headings_state bk_headings_next(bk_headings *headings, uint32_t work, bk_heading *heading) {

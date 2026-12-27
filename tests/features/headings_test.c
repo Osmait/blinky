@@ -171,6 +171,19 @@ static void the_groups_say_where_the_comment_is(void) {
         "<!-- MARK: Html Section -->", "1-1 Html Section|");
 }
 
+// What is not a heading does not hide the next one, and what is a comment is known after it (#609).
+static void after_marks_without_a_name(void) {
+    check(&(question){.pattern = "x(?<label>y?)", .open = "/*", .close = "*/"}, "xxxxy xy\nxx\nxxy",
+        "1-1 y|3-3 y|");
+    check(&(question){.pattern = "(?<label>\\*/|k)", .open = "/*", .close = "*/"}, "/**//**/k",
+        "1-1 k|");
+    // A mark ends in the middle of what opens the comment.
+    check(&(question){.pattern = "/|(?<label>n+\\*/)", .open = "/*", .close = "*/"}, "/* n*/",
+        "1-1 n|");
+    check(&(question){.pattern = "/|(?<label>n+\\*/)", .open = "/*", .close = "*/"},
+        "/* */ n*/\n/* */ /* n*/", "1-1 n*/|2-2 n|");
+}
+
 static void regions_have_a_name(void) {
     check(&(question){.pattern = "^\\s*<!--\\s*#?region\\b\\s*(?<label>.*?)\\s*-->",
               .is_region = true},
@@ -210,6 +223,7 @@ int main(void) {
         TEST_CASE(marks_over_the_end_of_some_lines),
         TEST_CASE(the_end_of_a_comment_is_not_in_the_name),
         TEST_CASE(the_groups_say_where_the_comment_is),
+        TEST_CASE(after_marks_without_a_name),
         TEST_CASE(regions_have_a_name),
         TEST_CASE(a_pattern_that_would_be_everywhere_is_none),
         TEST_CASE(without_patterns_there_is_nothing),

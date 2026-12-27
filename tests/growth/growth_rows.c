@@ -790,6 +790,37 @@ static void run_newcomer(growth_world *world, const growth_row *row) {
     {ROW(name_, SAME, START, AS_MUCH, AS_MUCH), .run = growth_large_##run_, .is_still = true}
 #define TYPED .flags = BLK_HOW_KEYBOARD, .letters
 
+// Lists ------------------------------------------------------------------------------------------
+
+/// The marks of one line that repeats the letters of the row, and none of them is a heading.
+static void run_headings(growth_world *world, const growth_row *row) {
+    const size_t letters = strlen(row->letters);
+    const size_t text_bytes = letters * world->size;
+    uint8_t *text = malloc(text_bytes);
+    TEST_CHECK(text != NULL);
+    for (size_t at = 0; at < text_bytes; at += 1) text[at] = (uint8_t)row->letters[at % letters];
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&world->memory),
+        .text = text,
+        .text_bytes = text_bytes,
+        .text_bytes_max = text_bytes};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    const blk_headings_options marks = {.size = sizeof(marks),
+        .flags = BLK_HEADINGS_MARKS,
+        .allocator = app_allocator(&world->memory),
+        .pattern = piece_of("x|(?<label>\\*/)")};
+    blk_headings *headings = NULL;
+    TEST_CHECK(blk_headings_create(&marks, &headings) == BLK_OK);
+    TEST_CHECK(
+        blk_headings_open(headings, blk_document_text(document), world->languages, 0) == BLK_OK);
+    blk_heading heading;
+    TEST_CHECK(blk_headings_next(headings, UINT32_MAX, &heading) == BLK_NOTHING_TO_DO);
+    blk_headings_destroy(headings);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    free(text);
+}
+
 const growth_row growth_rows[] = {
     // One cursor in a text of any size. Later the folds are joined again, some steps for each one.
     DO("type a letter", CODE, MIDDLE, HARDLY, AS_MUCH, TYPE, TYPED = "a"),
@@ -1091,6 +1122,11 @@ const growth_row growth_rows[] = {
     LARGE("large file: replace one in each page", replaced),
     LARGE("large file: delete with a full undo", erased),
     LARGE("large file: find back in one letter", back),
+        .letters = "/nowhere<CR>"),
+
+    // What an app asks of a text or of its own lists.
+    RUN("marks without a name in one line", CODE, START, AS_MUCH, HARDLY, headings, .letters = "x"),
+    RUN("marks that only end a comment", CODE, START, AS_MUCH, HARDLY, headings, .letters = "/**/"),
 };
 const uint32_t growth_rows_count = sizeof(growth_rows) / sizeof(growth_rows[0]);
 

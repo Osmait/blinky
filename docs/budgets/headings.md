@@ -33,7 +33,7 @@ the lines that changed are not enough.
 
 - A line where a pattern takes too long is left behind, as in the search of a person (`docs/budgets/find.md`).
 - One call may do more than it was asked for once in each line: the start of a mark is looked at from the start of its
-  line, to know if it is in a comment. Only the first mark of a line does it, because the next ones are not headings.
+  line, to know if it is in a comment. The next marks of the line go on from there.
 
 ## Checks
 

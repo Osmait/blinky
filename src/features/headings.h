@@ -55,6 +55,13 @@ typedef enum bk_headings_state {
     BK_HEADINGS_DONE,
 } bk_headings_state;
 
+/// What is known of the comments of a line, up to a place of it.
+typedef struct bk_headings_comment {
+    uint32_t line; // BK_INDEX_NONE for none.
+    bk_byte from;  // What starts or ends a comment before it is counted.
+    bool is_open;
+} bk_headings_comment;
+
 typedef struct bk_headings {
     bk_reader reader; // Valid as long as the text does not change. With a snapshot, until it goes.
     bk_headings_options options;
@@ -63,6 +70,7 @@ typedef struct bk_headings {
     bool is_in_marks;
     bool is_finding;
     uint32_t line_free; // The first line after the last mark.
+    bk_headings_comment comment;
     bk_finder find;
 } bk_headings;
 
