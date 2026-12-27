@@ -1037,6 +1037,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The proposals, the arguments or the format may be destroyed and made again between `blk_editor_typing_start` and
   `blk_editor_typing_end`, and while a paste waits for its colours: the ones that are there at the end hear what was typed or
   pasted. Destroying one stopped the program, or left the paste without its format.
+- `blk_completion_accept_one` in an editor that is read-only changes nothing. The proposal was remembered as one that was
+  picked, and its late edits went in once the editor could be written again.
 - Another proposal in place of the one that was accepted (`BLK_ACCEPT_INSTEAD`) takes out only that one. If the app or
   another editor of the document wrote after it, what they wrote was taken out in its place, and now
   `others_are_ready` is 0, `blk_completion_other` answers BLK_NOTHING_TO_DO and the text stays.

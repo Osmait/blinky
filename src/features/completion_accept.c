@@ -438,6 +438,11 @@ bk_completion_accepted bk_completion_accept_one(
     const uint32_t item = bk_completion_model_item(&self->model, accept->at);
     const bk_completion_item one = self->list.items[item];
     bk_completion_accepted accepted = {.id = one.id, .source = one.source};
+    // Nothing would go in, and then nobody picked it nor waits for its late edits.
+    if (self->editor->settings.is_read_only) {
+        accepted.done.result = BK_NOTHING_TO_DO;
+        return accepted;
+    }
     self->task = BK_COMPLETION_TASK_NONE;
     if (one.insert_bytes > self->insert_bytes_max || accept->edits_count > self->edits_max) {
         accepted.done.result = BK_LIMIT_REACHED;

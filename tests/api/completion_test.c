@@ -465,6 +465,57 @@ static blk_unit_edit import_at(uint32_t line, uint32_t unit) {
         .text = piece("import foo;\n")};
 }
 
+static void read_only_set(proposals_world *self, bool is_read_only) {
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(self->world.editor, &settings) == BLK_OK);
+    settings.flags &= ~BLK_SETTING_READ_ONLY;
+    if (is_read_only) settings.flags |= BLK_SETTING_READ_ONLY;
+    TEST_CHECK(blk_editor_settings_set(self->world.editor, &settings) == BLK_OK);
+}
+
+// An editor that became read-only while the list was open writes nothing, so nothing was accepted.
+// One whose text is there already is accepted where it could be written.
+static void what_a_read_only_editor_accepts(void) {
+    static const uint32_t flags[] = {0, BLK_ACCEPT_LATE, BLK_ACCEPT_LATE | BLK_ACCEPT_WITH_OTHERS,
+        BLK_ACCEPT_LATE | BLK_ACCEPT_COMMIT, BLK_ACCEPT_LATE | BLK_ACCEPT_BEST};
+    blk_proposal same = word("foo", 1);
+    same.insert = piece("f");
+    const blk_unit_edit late = import_at(0, 0);
+    // One that changes nothing is never the best, so that one is only with the other text.
+    for (uint32_t index = 0; index < 9; index += 1) {
+        static proposals_world self;
+        const blk_proposal words[] = {index % 2U == 0 ? word("foo", 1) : same, word("foobar", 2)};
+        proposals_open(&self, "x\nf");
+        TEST_CHECK(blk_completion_ask(self.completion, index / 8U) == BLK_OK);
+        TEST_CHECK(answer(&self, words, 2) == BLK_OK);
+        const blk_completion_state before = state_of(&self);
+        TEST_CHECK((before.best != BLK_COMPLETION_NONE) == (index == 8U));
+        const blk_completion_accept accept = {
+            .size = sizeof(accept), .at = index < 8U ? 0 : before.best, .flags = flags[index / 2U]};
+        read_only_set(&self, true);
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_NOTHING_TO_DO);
+        read_only_set(&self, false);
+        text_is(&self, "x\nf");
+        TEST_CHECK(blk_picks_count(self.picks) == 0);
+        const blk_completion_state after = state_of(&self);
+        TEST_CHECK(memcmp(&before, &after, sizeof(before)) == 0);
+        uint32_t other = 0;
+        TEST_CHECK(blk_completion_other(self.completion, 1, &other) == BLK_NOTHING_TO_DO);
+        TEST_CHECK(blk_completion_late_edits(self.completion, &late, 1, NULL) == BLK_NOTHING_TO_DO);
+        text_is(&self, "x\nf");
+        // And now it is.
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+        TEST_CHECK(blk_picks_count(self.picks) == 1);
+        TEST_CHECK(blk_completion_late_edits(self.completion, &late, 1, NULL) ==
+                   (index < 2 ? BLK_NOTHING_TO_DO : BLK_OK));
+        const uint32_t kind = (index < 2 ? 0U : 2U) + (index % 2U);
+        static const char *const texts[] = {
+            "x\nfoo", "x\nf", "import foo;\nx\nfoo", "import foo;\nx\nf"};
+        text_is(&self, texts[kind]);
+        proposals_close(&self);
+    }
+}
+
 static void a_snippet_with_other_edits(void) {
     static proposals_world self;
     proposals_open(&self, "x\nf");
@@ -1045,6 +1096,7 @@ int main(void) {
         TEST_CASE(others_after_late_edits),
         TEST_CASE(late_edits_over_what_changed),
         TEST_CASE(a_letter_that_accepts),
+        TEST_CASE(what_a_read_only_editor_accepts),
         TEST_CASE(a_snippet_with_other_edits),
         TEST_CASE(answers_that_are_wrong),
         TEST_CASE(more_than_there_is_room_for),

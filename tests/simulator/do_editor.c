@@ -412,8 +412,7 @@ void sim_do_compose(sim *self) {
     sim_later(self, editor_compose_event, editor->number, 1U + sim_choose(self, 3));
 }
 
-/// Somebody else has the file now, or not any more.
-static void editor_read_only(sim *self, sim_editor *editor) {
+void sim_read_only_change(sim *self, sim_editor *editor) {
     blk_editor_settings now = {.size = sizeof(now)};
     TEST_CHECK(blk_editor_settings_get(editor->editor, &now) == BLK_OK);
     now.flags ^= BLK_SETTING_READ_ONLY;
@@ -422,7 +421,7 @@ static void editor_read_only(sim *self, sim_editor *editor) {
 
 static void editor_read_only_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
-    if (editor != NULL) editor_read_only(self, editor);
+    if (editor != NULL) sim_read_only_change(self, editor);
 }
 
 /// A paste that needs the colours of lines that changed just now, more than what a command colours
@@ -475,7 +474,7 @@ void sim_do_setting(sim *self) {
     if (editor == NULL) return;
     const uint32_t kind = sim_choose(self, 4);
     if (kind == 0) { // Only this one: somebody else has the file now.
-        editor_read_only(self, editor);
+        sim_read_only_change(self, editor);
     } else if (kind == 1) {
         const blk_editor_settings settings = sim_editor_settings(self);
         sim_did(self, "blk_editor_settings_set", blk_editor_settings_set(editor->editor, &settings),

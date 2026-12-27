@@ -346,6 +346,8 @@ void sim_do_mark(sim *self);
 void sim_do_given(sim *self);
 void sim_do_wait(sim *self);
 void sim_do_background(sim *self);
+/// Somebody else has the file now, or not any more.
+void sim_read_only_change(sim *self, sim_editor *editor);
 void sim_do_type(sim *self);
 void sim_do_type_apart(sim *self);
 void sim_do_helpers(sim *self);

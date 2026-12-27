@@ -330,6 +330,7 @@ void sim_do_accept(sim *self) {
         if (self->has_ended || request == 0) return;
         sim_proposals_give(self, editor, request);
         if (self->has_ended) return;
+        if (sim_choose(self, 8) == 7) sim_read_only_change(self, editor);
     }
     complete_accept(self, editor, is_instead);
 }
@@ -361,7 +362,16 @@ static blk_result complete_run(sim *self, sim_editor *editor, const blk_completi
     blk_selection before[SIM_CURSORS_MAX];
     blk_selection now[SIM_CURSORS_MAX];
     const uint32_t count = blk_editor_selections(editor->editor, before, SIM_CURSORS_MAX);
+    const blk_completion_state state = complete_state(editor);
+    const uint32_t picks = blk_picks_count(self->picks);
     const blk_result done = blk_completion_accept_one(editor->completion, accept, accepted);
+    blk_editor_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_editor_settings_get(editor->editor, &settings) == BLK_OK);
+    if ((settings.flags & BLK_SETTING_READ_ONLY) != 0) {
+        const blk_completion_state after = complete_state(editor);
+        TEST_CHECK(done != BLK_OK && blk_picks_count(self->picks) == picks);
+        TEST_CHECK(after.seen == state.seen && after.count == state.count);
+    }
     const bool is_instead = (accept->flags & BLK_ACCEPT_INSTEAD) != 0;
     if (done != BLK_OK && done != BLK_NOTHING_TO_DO && !is_instead) {
         TEST_CHECK(blk_editor_selections(editor->editor, now, SIM_CURSORS_MAX) == count);
