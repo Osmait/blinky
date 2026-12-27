@@ -830,6 +830,147 @@ static void a_paste_is_the_same_each_time(void) {
     }
 }
 
+typedef struct block_case {
+    const char *keys;
+    const char *after;
+    uint64_t cursor;
+} block_case;
+
+static void check_block(const block_case *cases, size_t count) {
+    for (size_t index = 0; index < count; index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece("foo bar\nbaz qux\nfie"), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        vim_world_check(&world, cases[index].after, cases[index].cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// What is typed in a block is in all its rows at once. After a key that only one cursor can do,
+/// the others wait, and when the insert ends they have what Neovim writes in them.
+static void the_rows_of_an_insert_wait_for_its_end(void) {
+    static const block_case cases[] = {
+        {"yy<C-v>jIab<CR>c<Esc>", "ab\ncfoo bar\nbaz qux\nfie", 3},
+        {"yy<C-v>jIab<Del>c<Esc>", "abcoo bar\nabbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Left>c<Esc>", "acbfoo bar\nacbbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Right>c<Esc>", "abfcoo bar\nabfbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Up>c<Esc>", "abcfoo bar\nabcbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Down>c<Esc>", "abfoo bar\nbacz qux\nfie", 12},
+        {"yy<C-v>jIab<Home>c<Esc>", "cabfoo bar\ncabbaz qux\nfie", 0},
+        {"yy<C-v>jIab<End>c<Esc>", "abfoo barc\nabfbaz qux\nfie", 0},
+        {"yy<C-v>jIab<BS>c<Esc>", "acfoo bar\nacbaz qux\nfie", 0},
+        {"yy<C-v>jIab<BS><BS><BS>c<Esc>", "cfoo bar\ncbaz qux\nfie", 0},
+        {"yy<C-v>jIab<C-w>c<Esc>", "cfoo bar\ncbaz qux\nfie", 0},
+        {"yy<C-v>jIab<C-u>c<Esc>", "cfoo bar\ncbaz qux\nfie", 0},
+        {"yy<C-v>jIab<C-o>lc<Esc>", "acbfoo bar\nabbaz qux\nfie", 1},
+        {"yy<C-v>jIab<C-o>xc<Esc>", "cbfoo bar\nabbaz qux\nfie", 0},
+        {"yy<C-v>jIab<C-r>\"c<Esc>", "abfoo bar\ncfoo bar\nbaz qux\nfie", 10},
+        {"yy<C-v>jIab<C-t>c<Esc>", "\tabcfoo bar\n\tabcbaz qux\nfie", 0},
+        {"yy<C-v>jIab<C-d>c<Esc>", "abcfoo bar\nabcbaz qux\nfie", 0},
+        {"yy<C-v>jIab<C-e>c<Esc>", "abzcfoo bar\nabzcbaz qux\nfie", 0},
+        {"yy<C-v>jIab<C-y>c<Esc>", "abcfoo bar\nabcbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Tab>c<Esc>", "ab\tcfoo bar\nab\tcbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Insert>c<Esc>", "abcoo bar\nabbaz qux\nfie", 0},
+        {"yy<C-v>jIab<PageDown>c<Esc>", "abfoo bar\nbaz qux\nfice", 20},
+        {"yy<C-v>jIab<C-Left>c<Esc>", "cabfoo bar\ncabbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Left><Right>c<Esc>", "abcfoo bar\nabcbaz qux\nfie", 0},
+        {"yyl<C-v>jjIab<CR>c<Esc>", "fab\ncoo bar\nbaz qux\nfie", 4},
+        {"yyl<C-v>jjIab<Del>c<Esc>", "fabco bar\nbabaz qux\nfabie", 1},
+        {"yyl<C-v>jjIab<Left>c<Esc>", "facboo bar\nbacbaz qux\nfacbie", 1},
+        {"yyl<C-v>jjIab<C-Left>c<Esc>", "cfaboo bar\nbfabaz qux\nffabie", 0},
+        {"yy<C-v>jI<Left>c<Esc>", "cfoo bar\ncbaz qux\nfie", 0},
+        {"yy<C-v>jI<CR><Esc>", "\nfoo bar\nbaz qux\nfie", 1},
+        {"yy<C-v>jIab<Left><Esc>", "abfoo bar\nabbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Left>c<Esc>u", "abfoo bar\nbaz qux\nfie", 1},
+        {"yy<C-v>jIab<CR>c<Esc>u", "foo bar\nbaz qux\nfie", 0},
+        {"yy3<C-v>jIab<CR>c<Esc>", "ab\ncfoo bar\nbaz qux\nfie", 3},
+        {"yy<C-v>jIab<CR><BS>c<Esc>", "abcfoo bar\nabcbaz qux\nfie", 0},
+        {"yy<C-v>jIab<CR><BS><BS><Esc>", "afoo bar\nabaz qux\nfie", 0},
+        {"yy<C-v>jIab<Left>é<Esc>", "aébfoo bar\naébbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Left><Tab><Esc>", "a\tbfoo bar\na\tbbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Left><BS><BS><Esc>", "bfoo bar\nbbaz qux\nfie", 0},
+        {"yy<C-v>jIab<Left><Del><Del><Esc>", "aoo bar\nbaz qux\nfie", 0},
+    };
+    check_block(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static void the_rows_of_a_change_wait_for_its_end(void) {
+    static const block_case cases[] = {
+        {"yy<C-v>jcab<CR>c<Esc>", "ab\ncoo bar\naz qux\nfie", 3},
+        {"yy<C-v>jcab<Del>c<Esc>", "abco bar\nabaz qux\nfie", 2},
+        {"yy<C-v>jcab<Left>c<Esc>", "acboo bar\nacbaz qux\nfie", 1},
+        {"yy<C-v>jcab<Right>c<Esc>", "aboco bar\naboaz qux\nfie", 3},
+        {"yy<C-v>jcab<Home>c<Esc>", "caboo bar\ncabaz qux\nfie", 0},
+        {"yy<C-v>jcab<End>c<Esc>", "aboo barc\naboaz qux\nfie", 8},
+        {"yy<C-v>jcab<BS>c<Esc>", "acoo bar\nacaz qux\nfie", 1},
+        {"yy<C-v>jcab<BS><BS><BS>c<Esc>", "coo bar\ncaz qux\nfie", 0},
+        {"yy<C-v>jcab<C-w>c<Esc>", "coo bar\ncaz qux\nfie", 0},
+        {"yy<C-v>jcab<C-r>\"c<Esc>", "abf\nbcoo bar\naz qux\nfie", 5},
+        {"yy<C-v>jcab<C-t>c<Esc>", "\tabcoo bar\n\tabcaz qux\nfie", 3},
+        {"yy<C-v>jcab<C-e>c<Esc>", "ab coo bar\nab caz qux\nfie", 3},
+        {"yy<C-v>jcab<PageDown>c<Esc>", "aboo bar\nabaz qux\nfice", 20},
+        {"yy<C-v>jcab<C-Left>c<Esc>", "caboo bar\ncabaz qux\nfie", 0},
+        {"yy<C-v>jcab<Left><Right>c<Esc>", "abcoo bar\nabcaz qux\nfie", 2},
+        {"yy<C-v>jAab<CR>c<Esc>", "fab\ncoo bar\nbaz qux\nfie", 4},
+        {"yy<C-v>jAab<Del>c<Esc>", "fabco bar\nbabaz qux\nfie", 0},
+        {"yy<C-v>jAab<Left>c<Esc>", "facboo bar\nbacbaz qux\nfie", 0},
+        {"yy<C-v>jAab<Right>c<Esc>", "faboco bar\nbaboaz qux\nfie", 0},
+        {"yy<C-v>jAab<Down>c<Esc>", "faboo bar\nbazc qux\nfie", 13},
+        {"yy<C-v>jAab<End>c<Esc>", "faboo barc\nbaboaz qux\nfie", 0},
+        {"yy<C-v>jAab<BS>c<Esc>", "facoo bar\nbacaz qux\nfie", 0},
+        {"yy<C-v>jAab<BS><BS><BS>c<Esc>", "coo bar\nbaz qux\nfie", 0},
+        {"yy<C-v>jAab<C-w>c<Esc>", "fcoo bar\nbcaz qux\nfie", 0},
+        {"yy<C-v>jAab<C-r>\"c<Esc>", "fabfoo bar\ncoo bar\nbaz qux\nfie", 11},
+        {"yy<C-v>jAab<C-e>c<Esc>", "fab coo bar\nbab caz qux\nfie", 0},
+        {"yy<C-v>jAab<PageDown>c<Esc>", "faboo bar\nbaz qux\nfiec", 21},
+        {"yy<C-v>jAab<Left><Right>c<Esc>", "fabcoo bar\nbabcaz qux\nfie", 0},
+        {"yy<C-v>j$Aab<CR>c<Esc>", "foo barab\nc\nbaz qux\nfie", 10},
+        {"yy<C-v>j$Aab<Left>c<Esc>", "foo baracb\nbaz quxacb\nfie", 0},
+        {"yy<C-v>j$Aab<Right>c<Esc>", "foo barabc\nbaz quxabc\nfie", 0},
+        {"yy<C-v>j$Aab<Down>c<Esc>", "foo barab\nbaz quxc\nfie", 17},
+        {"yy<C-v>j$Aab<End>c<Esc>", "foo barabc\nbaz quxabc\nfie", 0},
+        {"yy<C-v>j$Aab<BS>c<Esc>", "foo barac\nbaz quxac\nfie", 0},
+        {"yy<C-v>j$Aab<BS><BS><BS>c<Esc>", "foo bac\nbaz qux\nfie", 6},
+        {"yy<C-v>j$Aab<C-w>c<Esc>", "foo barc\nbaz quxc\nfie", 0},
+        {"yy<C-v>j$Aab<C-r>\"c<Esc>", "foo barabfoo bar\nc\nbaz qux\nfie", 17},
+        {"yy<C-v>j$Aab<C-e>c<Esc>", "foo barabc\nbaz quxabc\nfie", 0},
+        {"yy<C-v>j$Aab<PageDown>c<Esc>", "foo barab\nbaz qux\nfiec", 21},
+        {"yy<C-v>j$Aab<Left><Right>c<Esc>", "foo barabc\nbaz quxabc\nfie", 0},
+    };
+    check_block(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// The same with `.`, a count, an undo and the marks, and with the cursor in any corner.
+static void the_rows_that_wait_go_with_other_commands(void) {
+    static const typed_case cases[] = {
+        {"foo bar\nbaz qux\nfie\nzz zz", "3<C-v>jIab<CR>c<Esc>",
+            "ab\ncfoo bar\nbaz qux\nfie\nzz zz", 3},
+        {"foo bar\nbaz qux\nfie\nzz zz", "<C-v>jIab<CR>c<Esc>2j.",
+            "ab\ncfoo bar\nbaz qux\nab\ncfie\nzz zz", 23},
+        {"foo bar\nbaz qux\nfie\nzz zz", "<C-v>jcab<CR>c<Esc>2j.",
+            "ab\ncoo bar\naz qux\nab\ncie\nz zz", 21},
+        {"foo bar\nbaz qux\nfie\nzz zz", "j<C-v>kIab<Left>c<Esc>",
+            "acbfoo bar\nacbbaz qux\nfie\nzz zz", 0},
+        {"foo bar\nbaz qux\nfie\nzz zz", "jj<C-v>kkIab<Down>c<Esc>",
+            "abfoo bar\nbacz qux\nfie\nzz zz", 12},
+        {"foo bar\nbaz qux\nfie\nzz zz", "<C-v>jIab<Left>c<C-o>x<Esc>",
+            "cbfoo bar\nacbbaz qux\nfie\nzz zz", 0},
+        {"foo bar\nbaz qux\nfie\nzz zz", "<C-v>jIab<Left><Esc>`]iZ<Esc>",
+            "abfoo bar\nabZbaz qux\nfie\nzz zz", 12},
+        {"foo bar\nbaz qux\nfie\nzz zz", "<C-v>jIab<Left>c<Esc>`]iZ<Esc>",
+            "acbfoo bar\nacbZbaz qux\nfie\nzz zz", 14},
+        {"foo bar\nbaz qux\nfie\nzz zz", "<C-v>jCab<Left>c<Esc>", "acb\nacb\nfie\nzz zz", 1},
+        {"foo bar\nbaz qux\nfie\nzz zz", "<C-v>jsab<Left>c<Esc>",
+            "acboo bar\nacbaz qux\nfie\nzz zz", 1},
+        {"foo bar\nbaz qux\nfie\nzz zz", "<C-v>jIab<Down><Up>d<Esc>",
+            "abdfoo bar\nabdbaz qux\nfie\nzz zz", 0},
+        {"foo bar\nbaz qux\nfie\nzz zz", "<C-v>jIab<Left>c<Right>d<Esc>u",
+            "acbfoo bar\nbaz qux\nfie\nzz zz", 3},
+        {"foo bar\nbaz qux\nfie\nzz zz", "l<C-v>jIa<BS><Esc>", "foo bar\nbaz qux\nfie\nzz zz", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
@@ -848,6 +989,8 @@ int main(void) {
         TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth), TEST_CASE(an_insert_ends_as_in_vim),
         TEST_CASE(an_insert_stops_where_it_started), TEST_CASE(a_soft_tab_is_written_as_in_vim),
         TEST_CASE(a_tab_that_nobody_types_goes_by_the_options),
-        TEST_CASE(a_paste_is_the_same_each_time)};
+        TEST_CASE(a_paste_is_the_same_each_time), TEST_CASE(the_rows_of_an_insert_wait_for_its_end),
+        TEST_CASE(the_rows_of_a_change_wait_for_its_end),
+        TEST_CASE(the_rows_that_wait_go_with_other_commands)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

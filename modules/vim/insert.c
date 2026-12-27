@@ -275,20 +275,31 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
     insert_drop_indent(window);
     // The column that `j` wants stays after an indentation that goes away.
     window->wants_again = window->cursor == written;
+    const bool waits = insert->rows_waiting > 0;
+    const bool is_live = insert->block_count > 0;
+    const bool are_rows_good = bk_vim_insert_rows_end(window);
+    // Whether something is left of what was typed in a block. An app that wrote ends its rows too.
+    const bool has_text = waits     ? insert->block_count > 0
+                          : is_live ? window->cursor > insert->start_first
+                                    : true;
     // Not after a cursor key with nothing typed since then.
-    if (!insert->has_moved) {
-        insert_keep_last(window);
-        insert_marks(window);
-    }
+    if (!insert->has_moved) insert_keep_last(window);
+    if (!insert->has_moved || insert->block_count > 0) insert_marks(window);
     bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_INSERT], window->cursor);
     bk_vim_insert_alone(window);
     window->mode = BK_VIM_NORMAL;
     window->is_one_command = false;
-    if (is_block && insert->kind != BK_VIM_INSERT_BLOCK_CHANGE) {
-        const bk_vim_place at = bk_vim_place_of(window, insert->block_origin);
-        window->cursor = bk_vim_byte_on_letter(window, at);
+    // With the cursor before it, an insert before the block started there.
+    const bool is_before = insert->kind == BK_VIM_INSERT_BLOCK &&
+                           insert->start < insert->block_origin;
+    const bk_vim_place origin = bk_vim_place_of(
+        window, is_before ? insert->start : insert->block_origin);
+    bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    // It goes back to the corner of the block, but not from another line nor with nothing typed.
+    const bool goes_back = is_block && insert->kind != BK_VIM_INSERT_BLOCK_CHANGE && has_text;
+    if (goes_back && at.row == origin.row) {
+        window->cursor = bk_vim_byte_on_letter(window, origin);
     } else {
-        bk_vim_place at = bk_vim_place_of(window, window->cursor);
         const uint32_t size = bk_vim_line_size(window, at.row);
         if (at.column > 0 && (!is_one_command || at.column >= size)) {
             at.column = bk_vim_letter_before(window, at);
@@ -301,7 +312,7 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
     if (is_one_command) window->vim->is_repeat_recording = false;
     bk_vim_repeat_keep(window->vim);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
-    return is_good;
+    return is_good && are_rows_good;
 }
 
 bool bk_vim_insert_close(bk_vim_window *window) {
@@ -607,7 +618,7 @@ static void insert_go(bk_vim_window *window, uint32_t place) {
     bk_vim_repeat_keep(window->vim);
     window->cursor = place;
     bk_vim_change_begin(window);
-    bk_vim_insert_alone(window);
+    if (insert->rows_waiting == 0) bk_vim_insert_alone(window);
     insert->start = window->cursor;
     insert->raw.size = 0;
     insert->is_raw_full = false;
@@ -636,11 +647,30 @@ void bk_vim_insert_click(bk_vim_window *window, uint32_t place) {
     if (insert->left_row == bk_vim_place_of(window, place).row) insert->left_row = BK_VIM_NOWHERE;
 }
 
+/// The rows of a block before a cursor key. False if there is no room.
+static bool insert_move_rows_end(bk_vim_window *window, uint32_t row) {
+    const bool leaves = row != bk_vim_place_of(window, window->cursor).row;
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    BK_ASSERT(window->change_depth > 0);
+    if (!leaves || window->insert.kind != BK_VIM_INSERT_BLOCK_CHANGE) {
+        return bk_vim_insert_rows_wait(window, 0);
+    }
+    // A change of a block has its text in all the rows, also if the cursor goes to another line.
+    if (!bk_vim_insert_rows_end(window)) return false;
+    bk_vim_insert_alone(window);
+    return true;
+}
+
 /// A cursor key of Insert mode.
-static void insert_move(bk_vim_window *window, uint32_t key) {
+static bool insert_move(bk_vim_window *window, uint32_t key) {
     bk_vim_place at = bk_vim_place_of(window, window->cursor);
     BK_ASSERT(insert_is_move(key));
-    if (!insert_move_place(window, key, &at)) return;
+    if (!insert_move_place(window, key, &at)) return true;
+    if (window->insert.block_count > 0 || window->insert.rows_waiting > 0) {
+        if (!insert_move_rows_end(window, at.row)) return false;
+        at = bk_vim_place_of(window, window->cursor);
+        (void)insert_move_place(window, key, &at); // The other lines are not as they were.
+    }
     const uint32_t code = bk_vim_key_code(key);
     const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN ||
                         code == BK_VIM_KEY_PAGE_UP || code == BK_VIM_KEY_PAGE_DOWN;
@@ -649,6 +679,7 @@ static void insert_move(bk_vim_window *window, uint32_t key) {
     if (!is_row) window->wants_again = code != BK_VIM_KEY_END;
     if (code == BK_VIM_KEY_END) window->want = BK_VIM_COLUMN_MAX;
     BK_ASSERT(window->change_depth > 0);
+    return true;
 }
 
 /// The first key after a cursor key is done, and it was typed at `place`. CTRL-W and CTRL-U stop
@@ -671,6 +702,11 @@ static void insert_start_again(bk_vim_window *window) {
     BK_ASSERT(!window->insert.is_repeating);
     if (!window->insert.has_moved) return;
     window->insert.has_moved = false;
+    // In another line, nothing more goes to the rows of a block.
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    if (window->insert.rows_waiting > 0 && row != window->insert.rows_first) {
+        bk_vim_insert_alone(window);
+    }
     bk_vim_record_empty(&vim->repeat_next);
     vim->is_repeat_recording = true;
     bk_vim_repeat_key(vim, 'i');
@@ -720,8 +756,7 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     }
     if (insert_is_move(key)) {
         insert->key_last = 0;
-        insert_move(window, key);
-        return true;
+        return insert_move(window, key);
     }
     if (key == BK_VIM_CTRL('o')) return insert_one_command(window); // It types nothing.
     if (bk_vim_insert_is_idle(window, key)) return true;

@@ -360,6 +360,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `dd`, `yk`, `:t.` or a second CTRL-O. The typed text went in one letter too early.
 - Vim: CTRL-D near the end of the text moves the cursor half of the window, as in Vim, and not only the rows that the window
   can still scroll. CTRL-D and CTRL-U go back to the same line there.
+- Vim: an insert or a change of a block ends as in Vim after any key. With an arrow or `<Del>` the other lines get all that
+  the first one has, and with a line break nothing. They kept what was typed before that key.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each

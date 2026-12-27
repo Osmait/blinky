@@ -61,6 +61,9 @@ static void a_text_of_windows_has_one_break_for_each_line(void) {
     write_text(&world, "x\r\ny");
     TEST_CHECK(vim_world_keys(&world, "Z") == BLK_OK);
     vim_world_check(&world, "ax\nyZbc\nax\nyZbc", 5);
+    // The lines stay in all the rows, and after an arrow only one cursor goes on.
+    TEST_CHECK(vim_world_keys(&world, "<Left>W<Esc>") == BLK_OK);
+    vim_world_check(&world, "ax\nyWZbc\nax\nyZbc", 4);
     vim_world_close(&world);
 }
 
@@ -900,6 +903,25 @@ static void a_surround_is_of_its_window(void) {
     }
 }
 
+/// The rows of a block that wait for the end of the insert are of a text that nobody else changes.
+static void an_edit_of_the_app_ends_the_rows_that_wait(void) {
+    vim_world world;
+    open_text(&world, "one\ntwo\nsix");
+    TEST_CHECK(vim_world_keys(&world, "<C-v>jIab<Left>") == BLK_OK);
+    vim_world_check(&world, "abone\ntwo\nsix", 1);
+    vim_world_edit(&world, 6, 7, "\xC3\xA9"); // As many letters, and one byte more.
+    TEST_CHECK(vim_world_keys(&world, "c<Esc>") == BLK_OK);
+    vim_world_check(&world, "acbone\n\xC3\xA9wo\nsix", 0);
+    vim_world_close(&world);
+    // The sizes are the same, but the lines are others.
+    open_text(&world, "one\ntwo\nsix");
+    TEST_CHECK(vim_world_keys(&world, "<C-v>jIab<Left>") == BLK_OK);
+    vim_world_edit(&world, 6, 13, "a\nbcdef");
+    TEST_CHECK(vim_world_keys(&world, "c<Esc>") == BLK_OK);
+    vim_world_check(&world, "acbone\na\nbcdef", 0);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -926,6 +948,7 @@ int main(void) {
         TEST_CASE(a_late_answer_shows_where_it_was_asked),
         TEST_CASE(undo_knows_the_changes_of_another_engine),
         TEST_CASE(a_surround_goes_with_its_text), TEST_CASE(a_surround_of_lines_keeps_their_tabs),
-        TEST_CASE(a_surround_is_of_its_window)};
+        TEST_CASE(a_surround_is_of_its_window),
+        TEST_CASE(an_edit_of_the_app_ends_the_rows_that_wait)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

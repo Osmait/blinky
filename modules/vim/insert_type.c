@@ -322,7 +322,7 @@ static bool insert_type_whole(
     bk_vim_insert_record(window, indents ? BK_VIM_CTRL('p') : BK_VIM_CTRL('o'));
     bk_vim_insert_record(window, name);
     if (is_letters && window->mode == BK_VIM_INSERT) return bk_vim_insert_put(window, source->text);
-    bk_vim_insert_alone(window);
+    if (!bk_vim_insert_rows_wait(window, source->text.size)) return false;
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;
     const bool stays = source->kind == BK_VIM_LINES && insert->indent_row == row;
     insert->indent_row = BK_VIM_NOWHERE;

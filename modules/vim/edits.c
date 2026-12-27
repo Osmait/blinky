@@ -279,6 +279,7 @@ static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
     other->insert.indent_row = BK_VIM_NOWHERE;
     if (vim->block_window == other->id) { // It goes on only where its cursor is.
         other->insert.block_count = 0;
+        other->insert.rows_waiting = 0;
         vim->block_window = 0;
     }
     bk_vim_run_forget_question(other); // Its match may not be there.

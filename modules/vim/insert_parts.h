@@ -17,6 +17,17 @@ void bk_vim_insert_record_letter(bk_vim_window *window, uint32_t letter);
 /// goes before each letter that would be another key.
 void bk_vim_insert_raw_text(bk_vim_window *window, bk_vim_text text);
 
+/// From here on only the first row of a block is written: with a cursor key, a line break or a key
+/// that deletes other letters. What was typed goes away from the other rows until the end of the
+/// insert, as Vim writes in them only then. `bytes` are the ones of the edit that comes. False if
+/// there is no room, and nothing changed.
+bool bk_vim_insert_rows_wait(bk_vim_window *window, uint32_t bytes);
+
+/// The end of the insert: the rows that wait get what their first line has more than before. They
+/// get nothing if an insert ends in another line, or if the lines are not the same. False without
+/// room.
+bool bk_vim_insert_rows_end(bk_vim_window *window);
+
 /// Writes a text where the cursor is, or over what is there in Replace mode.
 bool bk_vim_insert_put(bk_vim_window *window, bk_vim_text text);
 

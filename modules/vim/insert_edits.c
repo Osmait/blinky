@@ -31,6 +31,7 @@ void bk_vim_insert_alone(bk_vim_window *window) {
     BK_ASSERT(window->id > 0);
     BK_ASSERT(window->insert.block_count <= vim->block_places_max);
     window->insert.block_count = 0;
+    window->insert.rows_waiting = 0;
     if (vim->block_window == window->id) vim->block_window = 0;
 }
 
@@ -39,7 +40,7 @@ static bool insert_edits_one(
     bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text, uint32_t cursor) {
     BK_ASSERT(start <= end);
     BK_ASSERT(cursor <= bk_vim_size(window) + text.size);
-    bk_vim_insert_alone(window);
+    if (!bk_vim_insert_rows_wait(window, text.size)) return false;
     if (!bk_vim_change(window, start, end, text)) return false;
     bk_vim_replaced_move(&window->insert, start, end, text.size);
     window->cursor = cursor;
@@ -89,7 +90,8 @@ static bool insert_edits_before(bk_vim_window *window, uint32_t start, bk_vim_te
     const bool is_in_line = bk_vim_place_of(window, start).row ==
                             bk_vim_place_of(window, window->cursor).row;
     BK_ASSERT(window->change_depth > 0);
-    if (insert->block_count > 0 && is_in_line) {
+    // Before where the insert started, only the first row loses letters.
+    if (insert->block_count > 0 && is_in_line && start >= insert->start_first) {
         return insert_edits_rows_back(window, window->cursor - start, text);
     }
     return insert_edits_one(window, start, window->cursor, text, start + text.size);
@@ -529,13 +531,31 @@ static bool insert_edits_shift(bk_vim_window *window, bool is_left) {
     return insert_edits_indent(window, steps * width);
 }
 
+/// How many columns before one of them have what a block has typed in the line below, which for Vim
+/// is not there yet.
+static uint32_t insert_edits_typed_below(
+    const bk_vim_window *window, bk_vim_near *line, uint32_t columns) {
+    const bk_vim_insert *insert = &window->insert;
+    const uint32_t end = insert->block_count > 1 ? window->vim->block_places[1] : 0U;
+    if (end < line->start || end > line->start + line->size) return 0;
+    BK_ASSERT(insert->block_main == 0);
+    BK_ASSERT(insert->start_first <= window->cursor);
+    const uint32_t tab_size = bk_vim_tab_size(window);
+    const uint32_t start = end - (window->cursor - insert->start_first);
+    const uint32_t before = bk_vim_near_columns(line, start - line->start, tab_size);
+    if (columns < before) return 0;
+    return bk_vim_near_columns(line, end - line->start, tab_size) - before;
+}
+
 /// CTRL-E and CTRL-Y: the letter that is under the cursor, or over it.
 static bool insert_edits_copy(bk_vim_window *window, bool is_below) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     if (is_below ? at.row == bk_vim_row_last(window) : at.row == 0) return true;
     bk_vim_near line = bk_vim_near_open(window, is_below ? at.row + 1U : at.row - 1U);
-    const uint32_t from = bk_vim_near_at_column(
-        &line, bk_vim_columns_at(window, at), bk_vim_tab_size(window), true);
+    const uint32_t tab_size = bk_vim_tab_size(window);
+    uint32_t columns = bk_vim_columns_at(window, at);
+    if (is_below) columns += insert_edits_typed_below(window, &line, columns);
+    const uint32_t from = bk_vim_near_at_column(&line, columns, tab_size, true);
     if (from >= line.size) return true;
     const uint32_t letter = bk_vim_near_letter(&line, from);
     if (!bk_vim_is_alpha(letter) && !bk_vim_is_digit(letter)) {
@@ -605,6 +625,7 @@ static bool insert_edits_do(bk_vim_window *window, uint32_t key) {
     case BK_VIM_CTRL('d'):
         return insert_edits_shift(window, true);
     case BK_VIM_KEY_INSERT:
+        if (!bk_vim_insert_rows_wait(window, 0)) return false;
         window->mode = window->mode == BK_VIM_INSERT ? BK_VIM_REPLACE : BK_VIM_INSERT;
         return true;
     default:

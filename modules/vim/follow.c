@@ -109,11 +109,8 @@ static void follow_replaced(bk_vim_window *window) {
 
 /// What a change of somebody else ends, also where its places are known.
 static void follow_forget(bk_vim_window *window) {
-    if (window->insert.block_count > 0) {
-        BK_ASSERT(window->vim->block_window == window->id);
-        window->insert.block_count = 0;
-        window->vim->block_window = 0;
-    }
+    BK_ASSERT(window->insert.block_count == 0 || window->vim->block_window == window->id);
+    bk_vim_insert_alone(window); // Also the rows that wait for the end of the insert.
     window->insert.indent_row = BK_VIM_NOWHERE;
     window->is_screen_known = false;
     if (window->mode == BK_VIM_COMMAND_LINE && window->line_mode == BK_VIM_NORMAL) {

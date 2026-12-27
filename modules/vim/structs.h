@@ -289,6 +289,11 @@ typedef struct bk_vim_insert {
     uint32_t block_count;
     uint32_t block_main;
     uint32_t block_origin;
+    uint32_t rows_waiting; // The rows that get at the end what the first one has then, or zero.
+    uint32_t rows_first;   // That line, and how large it is without what was typed.
+    uint32_t rows_size;
+    uint32_t rows_last;   // The last line, and the bytes of all the lines but the first one: with
+    uint32_t rows_rest;   // others, something else changed, and those rows stay as they are.
     uint32_t one_command; // CTRL-O: 1 after the key, 2 when the command may have ended.
     uint32_t one_command_row;
     uint32_t one_command_start;   // Where that line starts when a call ends, or BK_VIM_NOWHERE.
