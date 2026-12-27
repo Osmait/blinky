@@ -2475,7 +2475,23 @@ static void a_substitute_leaves_the_way_of_the_search(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// An object that finds fewer words than its count ends where the text does.
+static void a_word_that_is_not_there_leaves_the_cursor_at_the_end(void) {
+    static const typed_case cases[] = {
+        {"end.\n  \n  ", "$3g~aW", "end.\n  \n  ", 9},
+        {"end.\n  \n  ", "Gdaw", "end.\n  \n  ", 9},
+        {"end.\none", "jv9iwd", "end.\n", 5},
+        {"end.\none", "jv9awd", "end.\n", 5},
+        {"ab one\n\n  \nx", "3lv3awd", "ab ", 2},
+        {"ab one\n\n  \nx", "3l9dawx", "ab one\n\n  \n", 11},
+        {"ab one two  ", "4l9yawx", "ab one two ", 10},
+        {"ab one\n\n  \nx", "Gvk9awd", "", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 static const test_case cases[] = {TEST_CASE(a_substitute_leaves_the_way_of_the_search),
+    TEST_CASE(a_word_that_is_not_there_leaves_the_cursor_at_the_end),
     TEST_CASE(a_block_is_found_after_many_blanks),
     TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
     TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),

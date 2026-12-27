@@ -127,16 +127,18 @@ static bool objects_one_left(bk_vim_object *object) {
     return true;
 }
 
-/// The first word. False if the text ended. `*wants_blanks` says that the blanks before it may be
-/// taken in the place of the ones after it.
+/// The first word. False if the text ended, and then the cursor is where it did, as in Vim: also in
+/// the ones below. `*wants_blanks` says that the blanks before it may be taken in the place of the
+/// ones after it.
 static bool objects_word_first(bk_vim_object *object, bool is_big, bool *wants_blanks) {
     objects_back_in_line(object, is_big);
     const bk_vim_place start = object->cursor;
     bk_vim_walk walk = bk_vim_walk_open(object->window, start, is_big);
     BK_ASSERT(walk.at.column == start.column);
     if ((bk_vim_walk_kind(&walk) == 0) == object->is_around) {
-        if (!bk_vim_word_end(&walk, 1, true, true)) return false;
+        const bool is_there = bk_vim_word_end(&walk, 1, true, true);
         object->cursor = walk.at;
+        if (!is_there) return false;
     } else {
         (void)bk_vim_word_next(&walk, 1, true);
         const bool is_next_line = walk.at.column == 0;
@@ -159,14 +161,12 @@ static bool objects_word_back(bk_vim_object *object, bool is_big) {
     bk_vim_walk walk = bk_vim_walk_open(object->window, object->cursor, is_big);
     BK_ASSERT(object->is_visual);
     if (bk_vim_walk_back_letter(&walk) == BK_VIM_STEP_NONE) return false;
-    object->cursor = walk.at; // It stays there if it cannot go on.
-    if (object->is_around != (bk_vim_walk_kind(&walk) != 0)) {
-        if (!bk_vim_word_before(&walk, 1, true)) return false;
-    } else {
-        if (!bk_vim_word_end_before(&walk, 1, true)) return false;
-        (void)bk_vim_walk_on_letter(&walk);
-    }
+    const bool to_start = object->is_around != (bk_vim_walk_kind(&walk) != 0);
+    const bool is_there = to_start ? bk_vim_word_before(&walk, 1, true)
+                                   : bk_vim_word_end_before(&walk, 1, true);
+    if (is_there && !to_start) (void)bk_vim_walk_on_letter(&walk);
     object->cursor = walk.at;
+    if (!is_there) return false;
     BK_ASSERT(walk.at.column <= walk.line.size);
     return true;
 }
@@ -174,15 +174,18 @@ static bool objects_word_back(bk_vim_object *object, bool is_big) {
 static bool objects_word_on(bk_vim_object *object, bool is_big, bool is_last) {
     bk_vim_walk walk = bk_vim_walk_open(object->window, object->cursor, is_big);
     BK_ASSERT(walk.at.row == object->cursor.row);
-    if (bk_vim_walk_on_letter(&walk) == BK_VIM_STEP_NONE) return false;
-    object->cursor = walk.at; // It stays there if it cannot go on.
+    const bk_vim_step step = bk_vim_walk_on_letter(&walk);
+    object->cursor = walk.at;
+    if (step == BK_VIM_STEP_NONE) return false;
     if (object->is_around != (bk_vim_walk_kind(&walk) == 0)) {
-        if (!bk_vim_word_next(&walk, 1, true) && !is_last) return false;
+        const bool is_there = bk_vim_word_next(&walk, 1, true);
         object->cursor = walk.at;
+        if (!is_there && !is_last) return false;
         if (!objects_one_left(object)) object->is_inclusive = false;
     } else {
-        if (!bk_vim_word_end(&walk, 1, true, true)) return false;
+        const bool is_there = bk_vim_word_end(&walk, 1, true, true);
         object->cursor = walk.at;
+        if (!is_there) return false;
     }
     BK_ASSERT(walk.at.column <= walk.line.size);
     return true;
