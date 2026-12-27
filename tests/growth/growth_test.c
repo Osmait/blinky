@@ -180,17 +180,7 @@ static bool row_check(const growth_row *row, bool is_said) {
             row->is_still ? "it says that it changes nothing, and it does"
                           : "it changes nothing, so it guards nothing: see `is_still`");
     }
-    const bool is_right = is_said_so && is_within(row->limit, small.action, large.action) &&
-                          is_within(row->limit, small.undo, large.undo) &&
-                          is_within_later(row->limit_rest, small.rest, large.rest);
-    if (is_right && !is_said) return true;
-    (void)printf("%-38s %s %10llu x%-6.1f undo %10llu x%-6.1f rest %10llu x%-6.1f\n", row->name,
-        is_right ? "  " : "NO", (unsigned long long)large.action,
-        ratio_of(small.action, large.action), (unsigned long long)large.undo,
-        ratio_of(small.undo, large.undo), (unsigned long long)large.rest,
-        ratio_of(small.rest, large.rest));
-    return is_right;
-    bool is_right = cost_check(row, &small, &large);
+    bool is_right = is_said_so && cost_check(row, &small, &large);
     if (!is_right || is_said) cost_say(row->name, is_right, &small, &large);
     if (row->cursors != GROWTH_LINES && row->cursors != GROWTH_WORDS) return is_right;
     is_right = order_check(row, GROWTH_BACKWARDS, is_said) && is_right;

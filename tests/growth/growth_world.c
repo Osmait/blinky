@@ -181,12 +181,10 @@ static void cursors_put(growth_world *self, const growth_row *row, const written
         TEST_CHECK(self->size <= CURSORS_MAX);
         for (count = 0; count < self->size; count += 1) {
             const bool is_back = row->cursors == GROWTH_BACK;
-            const uint32_t line = is_back ? self->size - 1U - count : count;
+            const growth_order order = is_back ? GROWTH_BACKWARDS : row->order;
+            const uint32_t line = cursor_at(order, count, self->size);
             const uint64_t bytes = text->lines[line + 1U] - text->lines[line];
             place = text->lines[line] + (bytes > 5U ? 4U : bytes - 1U);
-            const uint32_t at = cursor_at(row->order, count, self->size);
-            const uint64_t bytes = text->lines[at + 1U] - text->lines[at];
-            place = text->lines[at] + (bytes > 5U ? 4U : bytes - 1U);
             places[count] = (blk_selection){.anchor = place, .cursor = place};
         }
     }
