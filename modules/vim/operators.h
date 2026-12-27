@@ -7,6 +7,8 @@
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
+#include "blinky.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -81,7 +83,9 @@ bool bk_vim_add(bk_vim_window *window, int64_t amount);
 bool bk_vim_add_region(
     bk_vim_window *window, const bk_vim_region *region, int64_t amount, bool grows);
 
-bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo);
+/// BLK_NOTHING_TO_DO if there were fewer steps than `count`, with a message, and
+/// BLK_LIMIT_REACHED if one has to wait or does not fit.
+blk_result bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo);
 
 /// `curswant`: the column that `j` and `k` want. It is measured again if the cursor moved.
 uint32_t bk_vim_want(bk_vim_window *window);

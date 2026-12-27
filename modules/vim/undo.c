@@ -224,22 +224,24 @@ static blk_result undo_one(bk_vim_window *window, bool is_redo) {
     return BLK_OK;
 }
 
-bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
+blk_result bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
     BK_ASSERT(count > 0);
     BK_ASSERT(window->change_depth == 0 || window->vim->frames_count > 0);
     for (uint32_t left = count; left > 0; left -= 1) {
         const bk_vim_room_undo room = bk_vim_room_ask_undo(window, is_redo);
-        if (room == BK_VIM_UNDO_LATER) return undo_later(window, left, is_redo);
-        if (room == BK_VIM_UNDO_WAITS) return false;
+        if (room == BK_VIM_UNDO_LATER) {
+            return undo_later(window, left, is_redo) ? BLK_OK : BLK_LIMIT_REACHED;
+        }
+        if (room == BK_VIM_UNDO_WAITS) return BLK_LIMIT_REACHED;
         (void)bk_vim_want(window); // The one of the cursor where it is now.
         const blk_result done = undo_one(window, is_redo);
         if (done == BLK_OK) continue;
-        if (done != BLK_NOTHING_TO_DO) return false;
+        if (done != BLK_NOTHING_TO_DO) return BLK_LIMIT_REACHED;
         bk_vim_say(window, BK_VIM_SAYS,
             is_redo ? BK_VIM_TEXT("Already at newest change")
                     : BK_VIM_TEXT("Already at oldest change"));
         window->wants_again = true; // In a shorter line the column is the one of now.
-        break;
+        return BLK_NOTHING_TO_DO;
     }
-    return true;
+    return BLK_OK;
 }

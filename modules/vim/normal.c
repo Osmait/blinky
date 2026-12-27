@@ -482,13 +482,13 @@ static normal_done normal_command(bk_vim_window *window, uint32_t key) {
     bool is_done = true;
     switch (key) {
     case 'u':
-        is_done = bk_vim_undo(window, count, false);
+        is_done = bk_vim_undo(window, count, false) == BLK_OK;
         break;
     case 'U':
-        is_done = bk_vim_undo(window, 1, false);
+        is_done = bk_vim_undo(window, 1, false) == BLK_OK;
         break;
     case BK_VIM_CTRL('r'):
-        is_done = bk_vim_undo(window, count, true);
+        is_done = bk_vim_undo(window, count, true) == BLK_OK;
         break;
     case 'v':
         bk_vim_visual_start(window, BK_VIM_VISUAL, typed);

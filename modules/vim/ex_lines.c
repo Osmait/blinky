@@ -416,7 +416,8 @@ bool bk_vim_ex_edit_lines(bk_vim_window *window, const bk_vim_ex_command *comman
     if (id == BK_VIM_EX_UNDO || id == BK_VIM_EX_REDO) {
         // Nobody can go to the number of a change.
         if (!bk_vim_ex_nothing(window, command->argument)) return false;
-        return bk_vim_undo(window, 1, id == BK_VIM_EX_REDO);
+        // Without one it is a message and not an error, and what follows in its line is done.
+        return bk_vim_undo(window, 1, id == BK_VIM_EX_REDO) != BLK_LIMIT_REACHED;
     }
     return ex_lines_show(window, command);
 }

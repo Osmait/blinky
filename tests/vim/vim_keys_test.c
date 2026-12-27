@@ -163,6 +163,32 @@ static void an_undo_goes_where_the_command_was_typed(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+static void an_undo_of_nothing_ends_what_types_it(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        // In a mapping, a macro and a `:normal`. The keys that a person types go on.
+        {text, ":nnoremap Q ujx<CR>jQ", text, 14},
+        {text, ":nnoremap Q <lt>C-r>jx<CR>jQ", text, 14},
+        {text, "x:nnoremap Q 5ujx<CR>Q", text, 0},
+        {text, "xx:nnoremap Q 2ujx<CR>Q",
+            "one two three\nour five six\nseven eight nine\nten eleven twelve", 14},
+        {text, "xu:nnoremap Q 5<lt>C-r>jx<CR>Q",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "qqxujxq2@q", "one two three\nour five six\nseven eight nine\nen eleven twelve", 44},
+        {text, "xxqqujxq5@q", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            44},
+        {text, ":normal ujx<CR>", text, 0},
+        {text, ":g/e/normal ux<CR>", text, 45},
+        {text, "ujx", "one two three\nour five six\nseven eight nine\nten eleven twelve", 14},
+        {text, "5<C-r>jx", "one two three\nour five six\nseven eight nine\nten eleven twelve", 14},
+        // In a line of commands it is only a message.
+        {text, ":undo|2d<CR>", "one two three\nseven eight nine\nten eleven twelve", 14},
+        {text, ":redo|2d<CR>", "one two three\nseven eight nine\nten eleven twelve", 14},
+        {text, ":nnoremap Q :undo<Bar>2d<lt>CR>x<CR>Q", text, 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// CTRL-G `u` in an insert, CTRL-V after `r`, `gr`, `gR` and `!`. Neovim has other keys of its own
 /// for `gr`.
 static void a_letter_may_be_made_with_control_v(void) {
@@ -2733,6 +2759,7 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
     TEST_CASE(the_undo_of_a_put_goes_where_its_area_was_typed),
     TEST_CASE(an_undo_goes_where_the_command_was_typed),
+    TEST_CASE(an_undo_of_nothing_ends_what_types_it),
     TEST_CASE(a_letter_may_be_made_with_control_v),
     TEST_CASE(a_carriage_return_over_a_letter_is_a_line_break),
     TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),
