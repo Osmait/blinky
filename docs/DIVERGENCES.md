@@ -264,7 +264,6 @@ What nobody has recorded, and is not as Vim either:
 - There is no `'formatoptions'`: `J` always leaves out the second mark of a comment, as with its `j`, which Neovim has from the
   start and Vim does not. The mark is the one of `'commentstring'`, if nothing goes after the comment, and with `//` also
   `///`, `/*` and `*`. There is no `'comments'`, so the others that a language has, as `//!` or `---`, lose only that part.
-- `:g/x/.,+1j` still goes to the second line if the first one was empty. The edit is the same as the one of `dd`.
 - A text that ends with an end of line has an empty line after it, as in Monaco: `G`, `$` and `j` go there, `yG` takes it
   too, and `J` in the line before it takes the last end of line away. Vim does not count it. The commands of `:` do as Vim:
   `%`, and `:sort` or `:g` without a range, are for the lines before it, and a range that does not have it leaves the last

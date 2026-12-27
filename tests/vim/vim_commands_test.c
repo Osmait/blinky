@@ -115,6 +115,8 @@ static void only_one_line_break_is_the_end_of_the_text(void) {
             "2 matches on 2 lines"},
         // A line that was joined with another one is no more, though that one is empty.
         {"\n\nend", ":g/$/j<CR>", "\nend", ANYWHERE, ""},
+        {"x\n\nx\n\nb\nc", ":g/x/.,+1j<CR>", "x\nx\nb\nc", ANYWHERE, ""},
+        {"a\nx\n\n\nb\nx\nc", ":g/x/.,+1j<CR>", "a\nx\n\nb\nx c", ANYWHERE, ""},
         {"ab\n\n\nend", ":g/$/j<CR>", "ab\nend", ANYWHERE, ""},
         {"\n\n(a, b)\n\n\nend", ":g/^/j<CR>", "\n(a, b)\nend", ANYWHERE, ""},
         {"a\n\nb", ":g/\\n\\n/d<CR>", "\nb", ANYWHERE, ""},
