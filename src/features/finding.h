@@ -97,10 +97,13 @@ typedef struct bk_finding {
     bool is_revealing;
     // Where the next search while somebody writes starts. A column may not exist any more.
     bk_position start;
-    bool is_moving; // `cursorMoveOnType`: the cursor goes to the first match. True.
-    bool is_cut;    // There are more than `shown_max`.
+    bool is_moving;  // `cursorMoveOnType`: the cursor goes to the first match. True.
+    bool is_cut;     // There are more than the ones that it shows.
+    bool has_before; // One before the selection, and one after it, if it is not cut.
+    bool has_after;
     // What is being done.
-    bool is_open; // The search of `area` has started.
+    bool is_open;   // The search of `area` has started.
+    bool is_filled; // The search of now found more than the ones that fit.
     bool is_moving_after;
     bool is_stuck;    // Hunting.
     bool has_primary; // Selecting all.
@@ -158,7 +161,8 @@ bk_result bk_finding_scopes_set(
 /// `BK_FINDING_GO`.
 bk_result bk_finding_do(bk_finding *self, bk_finding_command command, uint32_t index);
 
-/// Whether there is a next match to go to, or one before.
+/// Whether there is a next match to go to, or one before, from where the cursor was the last time
+/// that the box knew of it.
 bool bk_finding_can_go(const bk_finding *self, bool is_back);
 
 /// The cursor moved by itself, or the text changed: the next search while somebody writes starts

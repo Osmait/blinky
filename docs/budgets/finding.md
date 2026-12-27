@@ -22,8 +22,8 @@ on, the old matches are still seen, and the two sets change places when it ends.
 are found by halves, and not one by one as in Monaco.
 
 **What is replaced is one of the matches that are shown.** The next match is not taken from the list to replace it, nor to go
-to it when the list is full: a hunt looks for it from the cursor. It goes over the same parts as the search, with the same ends
-of words, so nothing out of them is ever selected or written.
+to it when there are more than the ones in the list: a hunt looks for it from the cursor. It goes over the same parts as the
+search, with the same ends of words, so nothing out of them is ever selected or written.
 
 **An edit does not search again by itself**, because the core has no clock: the app asks for it some time later. An edit in
 the middle of a search starts it again. While all is being replaced the document is locked, and nobody else edits it.

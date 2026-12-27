@@ -25,6 +25,9 @@
 // From a match with no letters Monaco goes on in the next line if the pattern has a `^` or a `$` anywhere, and skips the
 // others of that line, or comes back to the same one. Here it goes one letter further. And to go back over the limit it
 // cuts the text at the cursor, where `$` and `\b` are then found. Here it takes the last one of the ones that the box shows.
+//
+// Without `loop` it looks at the number that the box shows, which is not the one of the cursor after it moves, and it goes
+// around if there are as many matches as the limit. Here it looks at the cursor, and only more than the limit are over it.
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import './page.mjs';
@@ -72,9 +75,11 @@ registerHooks({
 		}
 		if (!url.endsWith('contrib/find/browser/findModel.js')) { return loaded; }
 		const source = Buffer.from(loaded.source).toString(), limit = 'const MATCHES_LIMIT = 19999;';
+		const isOver = 'if (this._decorations.getCount() < MATCHES_LIMIT) {';
+		if (source.split(isOver).length !== 3) { throw new Error('findModel.js is not as it was'); }
 		const name = 'class FindModelBoundToEditorModel {', parts = source.split(name);
 		if (!source.includes(limit) || parts.length !== 2) { throw new Error('findModel.js is not as it was'); }
-		return { ...loaded, source: parts.join('class Whole {').replace(limit,
+		return { ...loaded, source: parts.join('class Whole {').replaceAll(isOver, 'if (!this.isCut) {').replace(limit,
 			'let MATCHES_LIMIT = 19999; export const limitSet = limit => { MATCHES_LIMIT = limit; };') + `
 				let before = null;
 				export const beforeSet = set => { before = set; };
@@ -149,7 +154,9 @@ function partsMatch(find, position, isBack, isForced) {
 		const part = texts[(first + (isBack ? 2 * texts.length - turn : turn)) % texts.length];
 		const match = partMatch(model, part, turn === 0 ? place : isBack ? part.end : part.start, isBack, state, separators);
 		if (!match) { continue; }
-		const isStuck = isForced && match.range.isEmpty() && model.getOffsetAt(match.range.getStartPosition()) === place;
+		// As in Monaco, a place after the end of its line is not the one of a match there.
+		const isStuck = isForced && match.range.isEmpty() && model.getOffsetAt(match.range.getStartPosition()) === place
+			&& model.validatePosition(position).equals(position);
 		if (!isStuck) { return match; }
 		const other = isBack ? find._prevSearchPosition(model.getPositionAt(place)) : find._nextSearchPosition(model.getPositionAt(place));
 		return partsMatch(find, other, isBack, false);
@@ -165,11 +172,46 @@ FindModelBoundToEditorModel.prototype._getNextMatch = function (after, captures,
 };
 const wholePrevious = FindModelBoundToEditorModel.prototype._moveToPrevMatch;
 FindModelBoundToEditorModel.prototype._moveToPrevMatch = function (before) {
-	const isWhole = this._decorations.getFindScopes() === null || !this._state.canNavigateBack() || this._decorations.getCount() < limit;
+	const isWhole = this._decorations.getFindScopes() === null || !this.isCut;
 	if (isWhole) { return wholePrevious.call(this, before); }
 	const match = this._cannotFind() ? null : partsMatch(this, before, true, true);
 	if (match) { this._setCurrentFindMatch(match.range); }
 };
+
+const research = FindModelBoundToEditorModel.prototype.research;
+FindModelBoundToEditorModel.prototype.research = function (...args) {
+	const isMoving = args[0];
+	// The move of the search comes after it.
+	research.call(this, false, ...args.slice(1));
+	const scopes = this._decorations.getFindScopes() ?? [null];
+	this.isCut = scopes.some(scope => this._findMatches([scope], false, limit + 1).length > limit);
+	if (isMoving && this._editor.getOption(EditorOption.find).cursorMoveOnType) {
+		this._moveToNextMatch(this._decorations.getStartPosition());
+	}
+};
+
+// Whether there is a match after a place, or before it, without going around.
+function hasBeside(ranges, place, isBack) {
+	const isPast = range => isBack ? range.getEndPosition().isBefore(place) : place.isBefore(range.getStartPosition());
+	const isAt = range => (isBack ? range.getEndPosition() : range.getStartPosition()).equals(place);
+	const first = ranges[isBack ? 'findLast' : 'find'](range => isPast(range) || isAt(range));
+	return first !== undefined && (!(isAt(first) && first.isEmpty()) || ranges.some(isPast));
+}
+for (const [name, isBack] of [['_moveToNextMatch', false], ['_moveToPrevMatch', true]]) {
+	const move = FindModelBoundToEditorModel.prototype[name];
+	FindModelBoundToEditorModel.prototype[name] = function (place) {
+		const ranges = this._decorations._decorations.map(id => this._editor.getModel().getDecorationRange(id));
+		if (!this._state._loop && !this.isCut && ranges.length > 0 && !hasBeside(ranges, place, isBack)) {
+			return this._setCurrentFindMatch(ranges.at(isBack ? 0 : -1));
+		}
+		// It may go. Its own tests ask the state the same, but not from here.
+		this._state.canNavigateForward = this._state.canNavigateBack = () => true;
+		try { move.call(this, place); } finally {
+			delete this._state.canNavigateForward;
+			delete this._state.canNavigateBack;
+		}
+	};
+}
 
 const WORDS = ['foo', 'Foo', 'FOO', 'bar', 'fooBar', 'a', 'aa', 'aaa', '1', 'ñ', '😀', '日本', 'foo-bar', ' ', '  ', '.', ''];
 const PATTERNS = ['foo', 'fo+', 'a', 'a+', '\\w+', '^', '$', '^$', '\\b', 'a*', '(a)(a)?', '(f)oo|(b)ar', '\\n', 'a\\n', '\\s+', '^\\s*', '.', '.*',

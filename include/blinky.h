@@ -2419,6 +2419,9 @@ blk_result blk_finding_moved(blk_finding *finding);
 uint32_t blk_finding_step(blk_finding *finding, uint32_t work);
 
 #define BLK_FINDING_IS_CUT 1U // There are more matches than the ones that it shows.
+// From where the cursor is, once `blk_finding_moved` says that it moved. Without
+// BLK_FINDING_LOOPING only if there is a match in that direction, or if it is cut: then it always
+// goes around the text.
 #define BLK_FINDING_CAN_GO_NEXT 2U
 #define BLK_FINDING_CAN_GO_BACK 4U
 #define BLK_FINDING_HAS_SCOPES 8U
@@ -2430,10 +2433,11 @@ uint32_t blk_finding_step(blk_finding *finding, uint32_t work);
 #define BLK_PATTERN_TOO_LARGE 3U // It has no room.
 
 typedef struct blk_finding_state {
-    uint32_t size;    // sizeof(blk_finding_state)
-    uint32_t flags;   // BLK_FINDING_IS_CUT and the ones after it.
-    uint32_t count;   // Matches.
-    uint32_t at;      // The number of the one where the cursor is, from one. Zero is none.
+    uint32_t size;  // sizeof(blk_finding_state)
+    uint32_t flags; // BLK_FINDING_IS_CUT and the ones after it.
+    uint32_t count; // Matches.
+    uint32_t at;    // The number of the one where the last search or command left the cursor, from
+                    // one, or of the last one before it. Zero is none.
     uint32_t pattern; // BLK_PATTERN_...
     // Lines that may have more matches: the pattern takes too long there, or needs too much room.
     uint32_t lines_left;

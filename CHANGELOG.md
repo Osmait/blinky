@@ -78,30 +78,35 @@ Versions 0.x may break the API. Each one says how to move to it.
   they are closed. It went on getting what changed in them.
 - Asking a document for room with `blk_document_edit_room` or `blk_document_undo_room` while the box of find or the echoes
   search no longer stops the program, nor makes them find what is not there.
-- A key while the box of find replaces all, with more than `edits_max` matches, no longer leaves a part of them out of its step
-  of undo, nor ends the program if the editor is read-only before it ends.
-- **Faster**: finding a text of some kilobytes, as a function that was pasted in the box. Each step of `blk_finding_step` and of
-  `blk_search_next` counts what it compares: 16,000 bytes in 3 MB of code took 3,509 steps and now 44. A short text that is
-  nearly everywhere took up to 25 ms in one step, and now it is less than one.
-- A regular expression with `\1`, as `(.{8,})\1`, finds its matches in lines of up to some 1,000 letters, and not of 430. In a
-  hostile text and without matching case it gives up after hundredths of a second, and not after more than one second.
-- `blk_text_grapheme_after` always moves until the end of the text. It stayed where it was in a letter of more than 64 KiB, as
-  one with 40,000 accents, so an app that went over such a file never ended.
+- A key while the box of find replaces all, with more than `edits_max` matches, no longer leaves a part of them out of its
+  step of undo, nor ends the program if the editor is read-only before it ends.
+- **Faster**: finding a text of some kilobytes, as a function that was pasted in the box. Each step of `blk_finding_step` and
+  of `blk_search_next` counts what it compares: 16,000 bytes in 3 MB of code took 3,509 steps and now 44. A short text that
+  is nearly everywhere took up to 25 ms in one step, and now it is less than one.
+- A regular expression with `\1`, as `(.{8,})\1`, finds its matches in lines of up to some 1,000 letters, and not of 430. In
+  a hostile text and without matching case it gives up after hundredths of a second, and not after more than one second.
+- `blk_text_grapheme_after` always moves until the end of the text. It stayed where it was in a letter of more than 64 KiB,
+  as one with 40,000 accents, so an app that went over such a file never ended.
 - A snippet with `$TM_CURRENT_WORD` goes in with many cursors in a long line, and with one in a line of any size. It answered
-  `BLK_LIMIT_REACHED` when the lines of the cursors were more than `snippet_bytes_max` together. The same for the text before a
-  `$TM_SELECTED_TEXT` of many lines.
-- Accepting an option of a snippet with `BLK_ACCEPT_WITH_OTHERS`, `BLK_ACCEPT_COMMIT` and `BLK_ACCEPT_ASKS`, and another
-  edit that ends the snippet, no longer stops the app at the next `blk_completion_state_get`.
+  `BLK_LIMIT_REACHED` when the lines of the cursors were more than `snippet_bytes_max` together. The same for the text before
+  a `$TM_SELECTED_TEXT` of many lines.
+- Accepting an option of a snippet with `BLK_ACCEPT_WITH_OTHERS`, `BLK_ACCEPT_COMMIT` and `BLK_ACCEPT_ASKS`, and another edit
+  that ends the snippet, no longer stops the app at the next `blk_completion_state_get`.
 - The headers say the least that `work_bytes_max`, `event_bytes_max` and `history_bytes_max` of Vim may be, and
-  `edited_bytes_max` and `undo_bytes_max` of a large file, and which three objects answer `BLK_LIMIT_REACHED` to a limit
-  that is too large.
-- Replacing with a text that starts with `\n` and ends with `\r` writes every line break of it. Between two matches that touch,
-  two of them became one, or not, as `written_bytes_max` said, and in a document with `\r\n` the last one could be lost.
-- The commands of the box of find that go to a match no longer stay in the first one, nor skip others of its line, with a pattern
-  that finds places without letters and has a `^` or a `$`, as `(?=[^z])`, `(?=\$)` and `^|$`. With more matches than
-  `matches_max`, the one before no longer goes to a place that is not a match, and neither stops at a letter as 😀.
-- A replacement that changes the case of what it writes fits in `written_bytes_max` when its text does. It asked for up to four
-  bytes for each letter, so with little room it answered `BLK_LIMIT_REACHED`.
+  `edited_bytes_max` and `undo_bytes_max` of a large file, and which three objects answer `BLK_LIMIT_REACHED` to a limit that
+  is too large.
+- **Different from Monaco**: replacing with a text that starts with `\n` and ends with `\r` writes every line break of it.
+  Between two matches that touch, two of them became one, or not, as `written_bytes_max` said, and in a document with `\r\n`
+  the last one could be lost.
+- **Different from Monaco**: the commands of the box of find that go to a match no longer stay in the first one, nor skip
+  others of its line, with a pattern that finds places without letters and has a `^` or a `$`, as `(?=[^z])`, `(?=\$)` and
+  `^|$`. With more matches than `matches_max`, the one before no longer goes to a place that is not a match, and neither
+  stops at a letter as 😀.
+- **Different from Monaco**: without `BLK_FINDING_LOOPING`, the box of find goes on from the cursor after it moves, and
+  `BLK_FINDING_CAN_GO_NEXT` and `BLK_FINDING_CAN_GO_BACK` say the same. It looked at the match where it was before. Nor does
+  it go around the text when there are just as many matches as `matches_max`.
+- A replacement that changes the case of what it writes fits in `written_bytes_max` when its text does. It asked for up to
+  four bytes for each letter, so with little room it answered `BLK_LIMIT_REACHED`.
 - Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.
 - **Next edits**: once the person went to its label, an edit is as any other one: what is far from the screen has its small window,
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does

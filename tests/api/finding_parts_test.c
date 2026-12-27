@@ -24,6 +24,8 @@ typedef struct box {
 } box;
 
 typedef struct model {
+    uint32_t matches_max;
+    bool is_looping;
     char text[TEXT_MAX];
     const char *word;
     bool is_whole_word;
@@ -68,20 +70,22 @@ static blk_piece piece(const char *text) {
 }
 
 static void box_ask(box *self, const char *text, uint32_t flags) {
-    const blk_finding_asked asked = {.size = sizeof(asked),
-        .flags = flags | BLK_FINDING_LOOPING,
-        .text = piece(text),
-        .replacement = piece("X")};
+    const blk_finding_asked asked = {
+        .size = sizeof(asked), .flags = flags, .text = piece(text), .replacement = piece("X")};
     TEST_CHECK(blk_finding_change(self->finding, &asked) == BLK_OK);
     box_wait(self);
+}
+
+static blk_finding_state box_state(const box *self) {
+    blk_finding_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_finding_get(self->finding, &state) == BLK_OK);
+    return state;
 }
 
 static void box_run(box *self, uint32_t command) {
     TEST_CHECK(blk_finding_do(self->finding, command, 0) == BLK_OK);
     box_wait(self);
-    blk_finding_state state = {.size = sizeof(state)};
-    TEST_CHECK(blk_finding_get(self->finding, &state) == BLK_OK);
-    TEST_CHECK(state.result == BLK_OK);
+    TEST_CHECK(box_state(self).result == BLK_OK);
 }
 
 static void box_select(box *self, uint64_t start, uint64_t end) {
@@ -90,7 +94,7 @@ static void box_select(box *self, uint64_t start, uint64_t end) {
     TEST_CHECK(blk_finding_moved(self->finding) == BLK_OK);
 }
 
-static blk_range box_selected(box *self) {
+static blk_range box_selected(const box *self) {
     blk_selection found;
     TEST_CHECK(blk_editor_selections(self->world.editor, &found, 1) == 1);
     TEST_CHECK(found.anchor <= found.cursor);
@@ -117,7 +121,7 @@ static void a_word_does_not_start_at_the_cursor(void) {
     for (uint32_t is_selected = 0; is_selected < 2; is_selected += 1) {
         box self;
         box_open(&self, "aaa a", 8);
-        box_ask(&self, "a", BLK_FINDING_WHOLE_WORD);
+        box_ask(&self, "a", BLK_FINDING_LOOPING | BLK_FINDING_WHOLE_WORD);
         box_select(&self, 2, 2U + is_selected);
         box_run(&self, BLK_FINDING_REPLACE);
         text_is(&self, "aaa a");
@@ -134,7 +138,7 @@ static void nothing_goes_out_of_the_parts(void) {
     for (uint32_t index = 0; index < 2; index += 1) {
         box self;
         box_open(&self, "Z a a a", limits[index]);
-        box_ask(&self, "a", 0);
+        box_ask(&self, "a", BLK_FINDING_LOOPING);
         const blk_range scopes[] = {{.start = 0, .end = 1}, {.start = 6, .end = 7}};
         TEST_CHECK(blk_finding_scopes_set(self.finding, scopes, 2, 0) == BLK_OK);
         box_wait(&self);
@@ -157,10 +161,12 @@ static void nothing_goes_out_of_the_parts(void) {
 
 // From a match with no letters, Next and Previous go to the one beside it, and to the first or the
 // last one after the ends: `^`, `$` and what looks like one of them are nothing else (#627).
-static blk_range beside(const blk_range *all, uint32_t count, uint32_t index, bool is_back) {
-    const blk_range from = all[index];
+// Without looping it stays, but when there are more than the ones in the list.
+static blk_range beside(
+    const blk_range *all, uint32_t count, uint32_t index, bool is_back, bool is_around) {
     TEST_CHECK(index < count);
-    TEST_CHECK(from.start == from.end);
+    TEST_CHECK(all[index].start == all[index].end);
+    if (!is_around && index == (is_back ? 0 : count - 1U)) return all[index];
     if (is_back) return all[index == 0 ? count - 1U : index - 1U];
     return all[index + 1U == count ? 0 : index + 1U];
 }
@@ -180,22 +186,25 @@ static void nothing_with_an_anchor_is_skipped(void) {
     static const char *const texts[] = {
         "aaa", "$$$", "a$b\n\n^a", "\n\naa\n", "a \xF0\x9F\x98\x80 a\n\xC3\xB1", "ba ab"};
     static const uint32_t limits[] = {TEXT_MAX, 2, 1};
+    enum { ALL = 15 * 6 * 3 };
     uint32_t steps = 0;
-    for (uint32_t which = 0; which < 15U * 6U * 3U; which += 1) {
+    for (uint32_t which = 0; which < 2U * ALL; which += 1) {
         static box self;
         static blk_range all[TEXT_MAX];
-        const char *const pattern = patterns[which / 18U];
+        const char *const pattern = patterns[which % ALL / 18U];
         const char *const text = texts[which / 3U % 6U];
         box_open(&self, text, TEXT_MAX);
         box_ask(&self, pattern, BLK_FINDING_REGEX);
         const uint32_t count = box_matches(&self, all);
         box_close(&self);
         box_open(&self, text, limits[which % 3U]);
-        box_ask(&self, pattern, BLK_FINDING_REGEX);
+        const bool is_looping = which < ALL;
+        box_ask(&self, pattern, BLK_FINDING_REGEX | (is_looping ? BLK_FINDING_LOOPING : 0U));
+        const bool is_around = is_looping || count > limits[which % 3U];
         for (uint32_t step = 0; step < 2U * count; step += 1) {
             const bool is_back = step % 2U == 1;
             const blk_range from = all[step / 2U];
-            const blk_range to = beside(all, count, step / 2U, is_back);
+            const blk_range to = beside(all, count, step / 2U, is_back, is_around);
             box_select(&self, from.start, from.end);
             box_run(&self, is_back ? BLK_FINDING_PREVIOUS : BLK_FINDING_NEXT);
             const blk_range found = box_selected(&self);
@@ -210,6 +219,45 @@ static void nothing_with_an_anchor_is_skipped(void) {
         box_close(&self);
     }
     TEST_CHECK(steps > 500);
+}
+
+static uint32_t box_ways(const box *self) {
+    return box_state(self).flags & (BLK_FINDING_CAN_GO_NEXT | BLK_FINDING_CAN_GO_BACK);
+}
+
+// Without looping, where it may go is said by the cursor of now, and not by the match where the box
+// was. With as many matches as fit in the list, none is out of it (#628).
+static void without_looping_it_goes_from_the_cursor(void) {
+    static const uint32_t limits[] = {8, 3};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        box self;
+        box_open(&self, "a a a", limits[index]);
+        box_ask(&self, "a", 0);
+        TEST_CHECK(blk_finding_do(self.finding, BLK_FINDING_GO, 2) == BLK_OK);
+        TEST_CHECK(box_ways(&self) == BLK_FINDING_CAN_GO_BACK);
+        box_run(&self, BLK_FINDING_NEXT);
+        selection_is(&self, 4, 5);
+        box_select(&self, 0, 0);
+        TEST_CHECK(box_ways(&self) == BLK_FINDING_CAN_GO_NEXT);
+        box_run(&self, BLK_FINDING_NEXT);
+        selection_is(&self, 0, 1);
+        box_run(&self, BLK_FINDING_PREVIOUS);
+        selection_is(&self, 0, 1);
+        box_select(&self, 5, 5);
+        TEST_CHECK(box_ways(&self) == BLK_FINDING_CAN_GO_BACK);
+        box_run(&self, BLK_FINDING_PREVIOUS);
+        selection_is(&self, 4, 5);
+        box_run(&self, BLK_FINDING_PREVIOUS);
+        selection_is(&self, 2, 3);
+        TEST_CHECK(box_ways(&self) == (BLK_FINDING_CAN_GO_NEXT | BLK_FINDING_CAN_GO_BACK));
+        // Selecting all moves the cursor too, to the first one.
+        box_run(&self, BLK_FINDING_NEXT);
+        TEST_CHECK(box_ways(&self) == BLK_FINDING_CAN_GO_BACK);
+        box_select(&self, 5, 5);
+        box_run(&self, BLK_FINDING_SELECT_ALL);
+        TEST_CHECK(box_ways(&self) == BLK_FINDING_CAN_GO_NEXT);
+        box_close(&self);
+    }
 }
 
 // The model ---------------------------------------------------------------------------------------
@@ -286,20 +334,41 @@ static void model_parts(box *of, model *self) {
     }
 }
 
+// Whether it goes around the text: always, if there are more matches than the ones in the list.
+static bool model_goes_around(const model *self) {
+    return self->is_looping || self->count > self->matches_max;
+}
+
 // The match where a button goes from a selection.
 static blk_range model_go(const model *self, uint32_t command, blk_range from) {
     TEST_CHECK(self->count > 0);
+    const bool is_around = command == BLK_FINDING_REPLACE || model_goes_around(self);
     if (command == BLK_FINDING_PREVIOUS) {
         for (uint32_t index = self->count; index > 0; index -= 1) {
             if (self->matches[index - 1U].end <= from.start) return self->matches[index - 1U];
         }
-        return self->matches[self->count - 1U];
+        return self->matches[is_around ? self->count - 1U : 0];
     }
     const uint64_t place = command == BLK_FINDING_NEXT ? from.end : from.start;
     for (uint32_t index = 0; index < self->count; index += 1) {
         if (self->matches[index].start >= place) return self->matches[index];
     }
-    return self->matches[0];
+    return self->matches[is_around ? 0 : self->count - 1U];
+}
+
+// What the buttons say, from where the cursor is.
+static void model_ways(const box *self, const model *wanted) {
+    const blk_range now = box_selected(self);
+    uint32_t ways = 0;
+    if (wanted->count > 0) {
+        const blk_range *const all = wanted->matches;
+        const bool is_around = model_goes_around(wanted);
+        const bool has_next = is_around || all[wanted->count - 1U].start >= now.end;
+        const bool has_back = is_around || all[0].end <= now.start;
+        ways = (has_next ? BLK_FINDING_CAN_GO_NEXT : 0U) |
+               (has_back ? BLK_FINDING_CAN_GO_BACK : 0U);
+    }
+    TEST_CHECK(box_ways(self) == ways);
 }
 
 static void model_text(box *self, model *to) {
@@ -321,6 +390,7 @@ static void model_step(box *self, const model *wanted) {
         const uint64_t size = strlen(wanted->word) * draw(self, 2);
         box_select(self, start, start + (size < rest ? size : rest));
     }
+    model_ways(self, wanted);
     const blk_range before = box_selected(self);
     box_run(self, command);
     if (wanted->count == 0) {
@@ -331,6 +401,7 @@ static void model_step(box *self, const model *wanted) {
     const blk_range match = model_go(wanted, command, before);
     const bool is_there = match.start == before.start && match.end == before.end;
     if (command != BLK_FINDING_REPLACE || !is_there) {
+        model_ways(self, wanted);
         selection_is(self, match.start, match.end);
         text_is(self, wanted->text);
         return;
@@ -349,9 +420,10 @@ static void model_step(box *self, const model *wanted) {
 static void it_goes_where_the_model_goes(void) {
     static box self = {.random = {.state = 464}};
     for (uint32_t session = 0; session < SESSIONS; session += 1) {
-        model wanted = {.count = 0};
+        model wanted = {.is_looping = draw(&self, 2) == 0,
+            .matches_max = draw(&self, 2) == 0 ? TEXT_MAX : 1U + draw(&self, 3)};
         model_text(&self, &wanted);
-        box_open(&self, wanted.text, draw(&self, 2) == 0 ? TEXT_MAX : 1U + draw(&self, 3));
+        box_open(&self, wanted.text, wanted.matches_max);
         const blk_editor_settings settings = {.size = sizeof(settings),
             .word_separators = (const uint8_t *)"-",
             .word_separators_bytes = 1};
@@ -359,7 +431,8 @@ static void it_goes_where_the_model_goes(void) {
         const bool is_regex = draw(&self, 2) == 0;
         const char *const pattern = wanted.word[1] == 0 ? "[a]" : "[a]b";
         const uint32_t flags = (wanted.is_whole_word ? BLK_FINDING_WHOLE_WORD : 0U) |
-                               (is_regex ? BLK_FINDING_REGEX : 0U);
+                               (is_regex ? BLK_FINDING_REGEX : 0U) |
+                               (wanted.is_looping ? BLK_FINDING_LOOPING : 0U);
         box_ask(&self, is_regex ? pattern : wanted.word, flags);
         model_parts(&self, &wanted);
         for (uint32_t step = 0; step < STEPS; step += 1) model_step(&self, &wanted);
@@ -372,6 +445,7 @@ int main(void) {
         TEST_CASE(a_word_does_not_start_at_the_cursor),
         TEST_CASE(nothing_goes_out_of_the_parts),
         TEST_CASE(nothing_with_an_anchor_is_skipped),
+        TEST_CASE(without_looping_it_goes_from_the_cursor),
         TEST_CASE(it_goes_where_the_model_goes),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

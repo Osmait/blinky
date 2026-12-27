@@ -84,6 +84,75 @@ static bk_position finding_position(const bk_reader *reader, uint32_t byte) {
     return bk_position_of(reader, &place, BK_ENCODING_UTF16);
 }
 
+// `_nextSearchPosition`: one letter further, or the next line. Monaco goes to the next line for any
+// pattern with a `^` or a `$`, which skips what the line has after them, and only one unit further
+// in a letter of two, from where it finds that letter again (#627).
+static bk_match_place finding_place_next(const bk_reader *reader, uint32_t byte) {
+    BK_ASSERT(bk_reader_is_place(reader, byte));
+    const uint32_t line = bk_reader_place(reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
+    if (byte == bk_reader_line(reader, (bk_line){line}).end) {
+        const uint32_t next = line + 1U == bk_line_count(reader) ? 0 : line + 1U;
+        return (bk_match_place){.byte = bk_reader_line(reader, (bk_line){next}).start};
+    }
+    bk_letters letters = bk_letters_open(reader, (bk_byte){byte});
+    uint32_t point = 0;
+    const bool has_letter = bk_letters_next(&letters, &point);
+    BK_ASSERT(has_letter);
+    return (bk_match_place){.byte = letters.place.at};
+}
+
+// `_prevSearchPosition`.
+static bk_match_place finding_place_before(const bk_reader *reader, uint32_t byte) {
+    BK_ASSERT(bk_reader_is_place(reader, byte));
+    const uint32_t line = bk_reader_place(reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
+    if (byte == bk_reader_line(reader, (bk_line){line}).start) {
+        const uint32_t before = line == 0 ? bk_line_count(reader) - 1U : line - 1U;
+        return (bk_match_place){.byte = bk_reader_line(reader, (bk_line){before}).end};
+    }
+    bk_letters letters = bk_letters_open(reader, (bk_byte){byte});
+    uint32_t point = 0;
+    const bool has_letter = bk_letters_back(&letters, &point);
+    BK_ASSERT(has_letter);
+    return (bk_match_place){.byte = letters.place.at};
+}
+
+// The match where Next or Previous goes from a place, going around the text. False if it had to go
+// around: Monaco asks the number that the box shows, which stays when the cursor moves (#628).
+static bool finding_beside(const bk_finding *self, const bk_reader *reader, bk_match_place place,
+    bool is_back, uint32_t *index) {
+    const bk_matches *all = &self->matches;
+    BK_ASSERT(bk_matches_count(all) > 0);
+    *index = is_back ? bk_matches_before(all, place) : bk_matches_after(all, place);
+    bk_match match = bk_matches_at(all, *index);
+    const bool is_empty = match.start.at == match.end.at;
+    const bool is_stuck = is_empty && !place.is_past && match.start.at == place.byte;
+    if (is_stuck) {
+        const bk_match_place next = is_back ? finding_place_before(reader, place.byte)
+                                            : finding_place_next(reader, place.byte);
+        *index = is_back ? bk_matches_before(all, next) : bk_matches_after(all, next);
+        match = bk_matches_at(all, *index);
+    }
+    BK_ASSERT(match.start.at <= match.end.at);
+    if (is_back) return is_stuck ? match.end.at < place.byte : match.end.at <= place.byte;
+    const bool is_after = is_stuck || place.is_past;
+    return is_after ? match.start.at > place.byte : match.start.at >= place.byte;
+}
+
+// Whether there is a match at each side of the selection.
+static void finding_look_around(bk_finding *self, const bk_reader *reader) {
+    BK_ASSERT(self->editor != NULL);
+    uint32_t index = 0;
+    self->has_before = false;
+    self->has_after = false;
+    if (bk_matches_count(&self->matches) == 0) return;
+    const bk_match now = finding_selection(self, reader);
+    BK_ASSERT(now.start.at <= now.end.at);
+    const bk_match_place start = {.byte = now.start.at};
+    const bk_match_place end = {.byte = now.end.at};
+    self->has_before = finding_beside(self, reader, start, true, &index);
+    self->has_after = finding_beside(self, reader, end, false, &index);
+}
+
 void bk_finding_moved(bk_finding *self) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(self->job != BK_FINDING_REPLACING);
@@ -93,6 +162,7 @@ void bk_finding_moved(bk_finding *self) {
     self->start = finding_position(&reader, (uint32_t)bk_spot_byte(&reader, selection.place));
     self->current = BK_MATCHES_NONE;
     self->is_moving_after = false; // The person is in the text now, and stays there.
+    finding_look_around(self, &reader);
 }
 
 // `changeMatchInfo`.
@@ -112,6 +182,7 @@ static void finding_take(bk_finding *self, const bk_match *match) {
     const bk_selection selection = {.anchor = bk_spot_at(&reader, match->start.at),
         .place = bk_spot_at(&reader, match->end.at)};
     self->result = bk_editor_select(self->editor, &selection, 1).result;
+    finding_look_around(self, &reader);
     self->reveal = *match;
     self->is_revealing = true;
     BK_ASSERT(self->current == BK_MATCHES_NONE || self->current < self->count);
@@ -123,40 +194,6 @@ static void finding_take_at(bk_finding *self, uint32_t index) {
     BK_ASSERT(self->editor != NULL);
     const bk_match match = bk_matches_at(&self->matches, index);
     finding_take(self, &match);
-}
-
-// `_nextSearchPosition`: one letter further, or the next line. Monaco goes to the next line for any
-// pattern with a `^` or a `$`, which skips what the line has after them, and only one unit further
-// in a letter of two, from where it finds that letter again (#627).
-static bk_match_place finding_place_next(const bk_finding *self, uint32_t byte) {
-    const bk_reader *reader = &self->reader;
-    BK_ASSERT(bk_reader_is_place(reader, byte));
-    const uint32_t line = bk_reader_place(reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
-    if (byte == bk_reader_line(reader, (bk_line){line}).end) {
-        const uint32_t next = line + 1U == bk_line_count(reader) ? 0 : line + 1U;
-        return (bk_match_place){.byte = bk_reader_line(reader, (bk_line){next}).start};
-    }
-    bk_letters letters = bk_letters_open(reader, (bk_byte){byte});
-    uint32_t point = 0;
-    const bool has_letter = bk_letters_next(&letters, &point);
-    BK_ASSERT(has_letter);
-    return (bk_match_place){.byte = letters.place.at};
-}
-
-// `_prevSearchPosition`.
-static bk_match_place finding_place_before(const bk_finding *self, uint32_t byte) {
-    const bk_reader *reader = &self->reader;
-    BK_ASSERT(bk_reader_is_place(reader, byte));
-    const uint32_t line = bk_reader_place(reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
-    if (byte == bk_reader_line(reader, (bk_line){line}).start) {
-        const uint32_t before = line == 0 ? bk_line_count(reader) - 1U : line - 1U;
-        return (bk_match_place){.byte = bk_reader_line(reader, (bk_line){before}).end};
-    }
-    bk_letters letters = bk_letters_open(reader, (bk_byte){byte});
-    uint32_t point = 0;
-    const bool has_letter = bk_letters_back(&letters, &point);
-    BK_ASSERT(has_letter);
-    return (bk_match_place){.byte = letters.place.at};
 }
 
 // The parts of the text where it searches, in order and joined if they share some letters.
@@ -209,41 +246,28 @@ static void finding_hunt(bk_finding *self, bk_match_place place, bool is_stuck) 
     self->is_stuck = is_stuck;
 }
 
-// `_moveToNextMatch` and `_moveToPrevMatch`. With all the matches in the list, they are there.
-// `canNavigateBack` and `canNavigateForward`.
 bool bk_finding_can_go(const bk_finding *self, bool is_back) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(self->at <= self->count);
-    if (self->asked.is_looping || self->count >= self->options.matches_max) return true;
-    return is_back ? self->at != 1U : self->at < self->count;
+    if (self->count == 0) return false;
+    if (self->asked.is_looping || self->is_cut) return true;
+    return is_back ? self->has_before : self->has_after;
 }
 
+// `_moveToNextMatch` and `_moveToPrevMatch`. With all the matches in the list, they are there.
 static void finding_go(bk_finding *self, bk_match_place place) {
     const bool is_back = self->command == BK_FINDING_PREVIOUS;
-    const bool is_over = self->count >= self->options.matches_max;
     BK_ASSERT(self->count == bk_matches_count(&self->matches));
     BK_ASSERT(self->job == BK_FINDING_IDLE);
-    if (!bk_finding_can_go(self, is_back)) {
-        // There is nowhere to go: the first one is taken again, or the last one.
-        finding_take_at(self, is_back ? bk_matches_after(&self->matches, place)
-                                      : bk_matches_before(&self->matches, place));
-        return;
-    }
-    if (is_over) {
+    if (self->count == 0) return;
+    if (self->is_cut) {
         finding_hunt(self, place, false);
         return;
     }
-    if (self->count == 0) return;
-    uint32_t index = is_back ? bk_matches_before(&self->matches, place)
-                             : bk_matches_after(&self->matches, place);
-    const bk_match match = bk_matches_at(&self->matches, index);
-    const bool is_empty = match.start.at == match.end.at;
-    if (is_empty && !place.is_past && match.start.at == place.byte) {
-        place = is_back ? finding_place_before(self, place.byte)
-                        : finding_place_next(self, place.byte);
-        index = is_back ? bk_matches_before(&self->matches, place)
-                        : bk_matches_after(&self->matches, place);
-    }
+    uint32_t index = 0;
+    const bool is_there = finding_beside(self, &self->reader, place, is_back, &index);
+    // If there is nowhere to go, the first one is taken again, or the last one.
+    if (!is_there && !self->asked.is_looping) index = is_back ? 0 : self->count - 1U;
     finding_take_at(self, index);
 }
 
@@ -300,7 +324,7 @@ static void finding_search(bk_finding *self, bool is_moving) {
     self->is_moving_after = is_moving && self->is_moving;
     finding_widen(self);
     finding_areas(self);
-    self->is_cut = false;
+    self->is_filled = false;
     bk_matches_start(&self->matches);
     BK_ASSERT(self->areas_count <= self->options.scopes_max);
 }
@@ -332,6 +356,7 @@ static bk_search_state finding_next(
 
 static void finding_search_end(bk_finding *self) {
     bk_matches_show(&self->matches);
+    self->is_cut = self->is_filled;
     self->job = BK_FINDING_IDLE;
     self->current = BK_MATCHES_NONE;
     const bk_match selection = finding_selection(self, &self->reader);
@@ -339,6 +364,7 @@ static void finding_search_end(bk_finding *self) {
     // On none of them, it is the number of the last one before.
     finding_info(self,
         touching != BK_MATCHES_NONE ? touching + 1U : bk_matches_rank(&self->matches, &selection));
+    finding_look_around(self, &self->reader);
     if (!self->is_moving_after) return;
     const bk_tree_sums place = bk_position_find(&self->reader, self->start, BK_ENCODING_UTF16);
     const bk_position valid = bk_position_of(&self->reader, &place, BK_ENCODING_UTF16);
@@ -362,7 +388,7 @@ static void finding_search_step(bk_finding *self, uint32_t *work) {
             return;
         }
         // One more than the ones that fit is enough to know that there are more.
-        self->is_cut = true;
+        self->is_filled = true;
         finding_area_end(self);
         if (!has_room && self->area < self->areas_count) return;
     }
@@ -454,8 +480,8 @@ static void finding_hunt_step(bk_finding *self, uint32_t *work) {
     const bool is_empty = match.start.at == match.end.at;
     const bool is_here = !self->place.is_past && match.start.at == self->place.byte;
     if (!is_replacing && !self->is_stuck && is_empty && is_here) {
-        const bk_match_place place = is_back ? finding_place_before(self, self->place.byte)
-                                             : finding_place_next(self, self->place.byte);
+        const bk_match_place place = is_back ? finding_place_before(&self->reader, self->place.byte)
+                                             : finding_place_next(&self->reader, self->place.byte);
         finding_hunt(self, place, true);
         return;
     }
@@ -682,6 +708,8 @@ static void finding_select_end(bk_finding *self) {
     const bk_done done = bk_editor_select(self->editor, first, count);
     self->result = done.result;
     self->left_out += done.cursors_left_out;
+    const bk_reader reader = bk_document_reader(self->editor->document);
+    finding_look_around(self, &reader);
 }
 
 static void finding_select_step(bk_finding *self, uint32_t *work) {

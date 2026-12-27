@@ -376,8 +376,8 @@ blk_result blk_finding_get(const blk_finding *finding, blk_finding_state *state)
     const bk_finding *inside = &self->inside;
     uint32_t flags = 0;
     if (inside->is_cut) flags |= BLK_FINDING_IS_CUT;
-    if (inside->count > 0 && bk_finding_can_go(inside, false)) flags |= BLK_FINDING_CAN_GO_NEXT;
-    if (inside->count > 0 && bk_finding_can_go(inside, true)) flags |= BLK_FINDING_CAN_GO_BACK;
+    if (bk_finding_can_go(inside, false)) flags |= BLK_FINDING_CAN_GO_NEXT;
+    if (bk_finding_can_go(inside, true)) flags |= BLK_FINDING_CAN_GO_BACK;
     if (inside->scopes.count > 0) flags |= BLK_FINDING_HAS_SCOPES;
     if (inside->job != BK_FINDING_IDLE) flags |= BLK_FINDING_IS_BUSY;
     const blk_finding_state own = {.flags = flags,
