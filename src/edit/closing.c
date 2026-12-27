@@ -426,7 +426,8 @@ static bool closing_tokens_allow(bk_editor *editor, const bk_pair *pair, bk_spot
     return closing_is_ok(pair, kind);
 }
 
-static bool closing_closes_at(
+// Whether the letters around a cursor let the pair close there. Nothing here waits for tokens.
+static bool closing_letters_allow(
     bk_editor *editor, const bk_moves *moves, closing_ask *ask, bk_spot place) {
     BK_ASSERT(ask->when != BK_CLOSE_NEVER);
     const uint32_t bytes = bk_moves_line_bytes(moves, place.line);
@@ -449,6 +450,22 @@ static bool closing_closes_at(
         const bool may = closing_may_close_before(editor, ask->when, ask->kind, unit);
         if (!may && !closing_is_before_close(editor, after)) return false;
     }
+    const bool is_single = bk_name_units(closing_text(editor, ask->pair->open)) == 1U;
+    const bool is_word_quote = ask->typed.text[0] == '\'' || ask->typed.text[0] == '"';
+    if (is_single && ask->typed.size == 1 && is_word_quote && ask->when != BK_CLOSE_ALWAYS &&
+        before > 0) {
+        const uint32_t unit = closing_unit_of(
+            closing_point_before(line, before - part.start), true);
+        if (closing_is_word_unit(editor, unit)) return false;
+    }
+    return true;
+}
+
+// The same for the kind of code there, and for the brackets around it.
+static bool closing_code_allows(
+    bk_editor *editor, const bk_moves *moves, closing_ask *ask, bk_spot place) {
+    BK_ASSERT(ask->when != BK_CLOSE_NEVER);
+    BK_ASSERT(place.column >= ask->back);
     // A letter that is already there leaves the brackets as they are: they are not checked.
     if (ask->kind == CLOSING_BRACKET && ask->when != BK_CLOSE_ALWAYS && ask->back == 0) {
         const uint64_t byte = bk_spot_byte(moves->reader, place);
@@ -461,19 +478,36 @@ static bool closing_closes_at(
         }
         if (editor->ask.has_need) return false;
     }
-    const bool is_single = bk_name_units(closing_text(editor, ask->pair->open)) == 1U;
-    const bool is_word_quote = ask->typed.text[0] == '\'' || ask->typed.text[0] == '"';
-    if (is_single && ask->typed.size == 1 && is_word_quote && ask->when != BK_CLOSE_ALWAYS &&
-        before > 0) {
-        const uint32_t unit = closing_unit_of(
-            closing_point_before(line, before - part.start), true);
-        if (closing_is_word_unit(editor, unit)) return false;
-    }
     // `isCheapToTokenize`: a line that Monaco would not colour closes no pair. Plain tokens let
     // every pair close, so only a pair kept out of some code reads them.
     if (!bk_tokens_ask_ready(&editor->ask, place.line.at)) return false;
     if (ask->pair->not_in == 0) return true;
+    const uint32_t before = place.column - ask->back;
     return closing_tokens_allow(editor, ask->pair, (bk_spot){place.line, before});
+}
+
+// Whether the pair closes at every cursor. Monaco goes over them as they were made, and stops at
+// the first one where it does not close, so nobody waits for tokens that change nothing: first the
+// letters around all of them, then the code of the first cursor, and then the one of the others.
+// Those go as they are in the text, so that the tokens of a line are there for the next one in it.
+static bool closing_closes(bk_editor *editor, const bk_moves *moves, closing_ask *ask) {
+    const bk_cursors *cursors = &editor->cursors;
+    BK_ASSERT(cursors->count > 0);
+    BK_ASSERT(!editor->ask.has_need);
+    bk_cursors_order(&editor->cursors);
+    for (uint32_t at = 0; at < cursors->count; at += 1) {
+        const bk_selection own = bk_cursor_selection(&cursors->cursors[cursors->order[at]]);
+        if (!closing_letters_allow(editor, moves, ask, own.place)) return false;
+    }
+    const bk_selection primary = bk_cursor_selection(&cursors->cursors[0]);
+    if (!closing_code_allows(editor, moves, ask, primary.place)) return false;
+    for (uint32_t at = 0; at < cursors->count; at += 1) {
+        const uint32_t index = cursors->order[at];
+        if (index == 0) continue;
+        const bk_selection own = bk_cursor_selection(&cursors->cursors[index]);
+        if (!closing_code_allows(editor, moves, ask, own.place)) return false;
+    }
+    return true;
 }
 
 // Whether the editor can remember that it closed a pair at every cursor. If not, it does not close
@@ -513,13 +547,7 @@ bool bk_closing_pair(
     const bk_pair *contained = closing_contained(editor, pair);
     ask.contained = contained == NULL ? (bk_name){.text = typed.text, .size = 0}
                                       : closing_text(editor, contained->close);
-    // Each one asks for the tokens of its line, which are there for the next one in it.
-    bk_cursors_order(&editor->cursors);
-    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
-        const uint32_t index = editor->cursors.order[at];
-        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
-        if (!closing_closes_at(editor, moves, &ask, selection.place)) return false;
-    }
+    if (!closing_closes(editor, moves, &ask)) return false;
     const uint32_t close = closing_text(editor, pair->close).size;
     BK_ASSERT(!ask.is_contained_present || ask.contained.size <= close);
     *closing = (bk_closing){

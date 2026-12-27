@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   changed.
 - **Large files**: when `blk_large_file_set` answers `BLK_LARGE_WAITS` for a file that got longer, nothing has changed. If the
   file was near its `file_bytes_max`, redo was already lost.
+- Typing what opens a pair with several cursors does not answer `BLK_NEEDS_TOKENS` when the letters around one of them, or the
+  code of the first one, already say that the pair does not close. The app coloured lines that changed nothing.
 - `BLK_DO_VALUE_PREVIOUS` and `BLK_DO_VALUE_NEXT` in a line that is longer than `line_bytes_max` answer `BLK_LIMIT_REACHED`, as
   `blk_editor_word` does. They said that there was nothing to do.
 - **The package for the web**: `frame()` paints a row in two directions when the cursor, or an empty mark, is at a letter

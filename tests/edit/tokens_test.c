@@ -238,6 +238,30 @@ static void a_quote_in_a_string_does_not_close(void) {
     world_close(&self);
 }
 
+// The pair does not close at the first cursor, which is in a string, so nobody waits for what the
+// other one needs, though it is before it in the text.
+static void only_the_first_cursor_is_asked_if_it_does_not_close(void) {
+    world self;
+    world_open(&self, "a   '");
+    const bk_selection selections[2] = {{.anchor = {.column = 5}, .place = {.column = 5}},
+        {.anchor = {.column = 2}, .place = {.column = 2}}};
+    TEST_CHECK(bk_editor_select(&self.editor, selections, 2).result == BK_OK);
+    const bk_token string[2] = {{.start = 0}, {.start = 4, .kind = BK_CODE_STRING}};
+    world_tokens(&self, string, 2);
+    TEST_CHECK(world_type(&self, "'", false).result == BK_OK);
+    world_check(&self, "a '  ''", 7);
+    world_close(&self);
+    // Here it would close at the first one, and the letter before the other one says that it does
+    // not: nobody waits for any token.
+    world_open(&self, "a   ");
+    const bk_selection others[2] = {{.anchor = {.column = 3}, .place = {.column = 3}},
+        {.anchor = {.column = 1}, .place = {.column = 1}}};
+    TEST_CHECK(bk_editor_select(&self.editor, others, 2).result == BK_OK);
+    TEST_CHECK(world_type(&self, "'", false).result == BK_OK);
+    world_check(&self, "a'  ' ", 5);
+    world_close(&self);
+}
+
 // Without tokens, nothing is asked, and what wanted them is left out, as Monaco leaves it out on a
 // line that it would not colour: the quote does not close.
 static void without_tokens_what_wanted_them_is_left_out(void) {
@@ -566,6 +590,7 @@ int main(void) {
         TEST_CASE(given_tokens_are_of_one_version),
         TEST_CASE(a_quote_asks_and_then_closes),
         TEST_CASE(a_quote_in_a_string_does_not_close),
+        TEST_CASE(only_the_first_cursor_is_asked_if_it_does_not_close),
         TEST_CASE(without_tokens_what_wanted_them_is_left_out),
         TEST_CASE(the_letters_before_went_in),
         TEST_CASE(a_comment_waits_for_its_tokens),
