@@ -479,8 +479,10 @@ bk_vim_progress bk_vim_ex_next(bk_vim_window *window, bk_vim_frame *frame) {
     BK_ASSERT(frame->kind == BK_VIM_FRAME_LINE);
     BK_ASSERT(window->change_depth > 0);
     if (line.size == 0) return BK_VIM_STEP_ENDS;
-    // Undo goes to where the first command that changes something starts.
-    if (!window->change_has_edits) window->change_cursor = window->cursor;
+    // Undo goes to where the first command that changes something starts, or the `:g` around it.
+    if (!window->change_has_edits && !bk_vim_ex_in_global(window)) {
+        window->change_cursor = window->cursor;
+    }
     const bool is_done = ex_run_one(window, line, &rest);
     frame->command = rest;
     return is_done ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;

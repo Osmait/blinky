@@ -148,23 +148,14 @@ static bool global_find(
     return !window->vim->scratch.is_full;
 }
 
-bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
+/// Reads the pattern, which is the last one from now on, and makes it ready for a range. `rest` is
+/// the command after it. False, with a message, if it makes no sense.
+static bool global_pattern(
+    bk_vim_window *window, bk_vim_text argument, bool keeps_end, bk_vim_text *rest) {
     struct blk_vim *vim = window->vim;
-    const bk_vim_text argument = command->argument;
-    const bool is_without = command->has_bang || command->name.bytes[0] == 'v';
-    uint32_t at = 0;
-    BK_ASSERT(command->id == BK_VIM_EX_GLOBAL);
-    if (argument.size == 0) {
-        bk_vim_fail(
-            window, BK_VIM_TEXT("E148: Regular expression missing from :global"), (bk_vim_text){0});
-        return false;
-    }
-    if (bk_vim_ex_in_global(window)) {
-        bk_vim_fail(window, BK_VIM_TEXT("E147: Cannot do :global recursive with a range"),
-            (bk_vim_text){0});
-        return false;
-    }
     const uint8_t sign = argument.bytes[0];
+    uint32_t at = 0;
+    BK_ASSERT(argument.size > 0);
     if (bk_vim_is_alpha(sign) || sign >= 0x80U) { // The first byte of a letter is not one.
         bk_vim_fail(window, BK_VIM_TEXT("E146: Regular expressions can't be delimited by letters"),
             (bk_vim_text){0});
@@ -188,27 +179,57 @@ bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
     if (!bk_vim_search_keep(window, pattern, true)) return false;
     const bk_vim_text kept = bk_vim_kept_text(&vim->search.pattern);
     if (!bk_vim_kept_set(&vim->search.sub_pattern, kept)) return false; // `:&` looks for it too.
-    const bool keeps_end = bk_vim_ex_leaves_end(window, &command->range);
     if (!bk_vim_match_set_range(window, kept, BK_VIM_CASE_USUAL, keeps_end)) return false;
-    bk_vim_text rest = bk_vim_text_trim(bk_vim_text_part(argument, at, argument.size));
-    if (rest.size == 0) rest = BK_VIM_TEXT("p");
-    uint8_t *output = bk_vim_scratch_take(&vim->scratch, BK_VIM_LINE_BYTES);
+    *rest = bk_vim_text_trim(bk_vim_text_part(argument, at, argument.size));
+    if (rest->size == 0) *rest = BK_VIM_TEXT("p");
+    BK_ASSERT(kept.size > 0);
+    return true;
+}
+
+bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
+    struct blk_vim *vim = window->vim;
+    const bool is_without = command->has_bang || command->name.bytes[0] == 'v';
+    const bool is_inside = bk_vim_ex_in_global(window);
+    bk_vim_ex_range range = command->range;
+    BK_ASSERT(command->id == BK_VIM_EX_GLOBAL);
+    if (command->argument.size == 0) {
+        bk_vim_fail(
+            window, BK_VIM_TEXT("E148: Regular expression missing from :global"), (bk_vim_text){0});
+        return false;
+    }
+    const bool is_all = range.first == 0 && range.last >= bk_vim_row_last_written(window);
+    if (is_inside && !is_all) { // As without a range.
+        bk_vim_fail(window, BK_VIM_TEXT("E147: Cannot do :global recursive with a range"),
+            (bk_vim_text){0});
+        return false;
+    }
+    if (is_inside) {
+        range.first = bk_vim_place_of(window, window->cursor).row;
+        range.last = range.first;
+    }
+    bk_vim_text rest = {0};
+    const bool keeps_end = bk_vim_ex_leaves_end(window, &range);
+    if (!global_pattern(window, command->argument, keeps_end, &rest)) return false;
     global_lines lines = {0};
-    if (!global_find(window, &command->range, is_without, &lines)) return false;
+    if (!global_find(window, &range, is_without, &lines)) return false;
+    // Inside of another one it is for the line of that one, and what it says is of that one too.
+    if (is_inside) return lines.count == 0 || bk_vim_ex_open(window, rest);
     if (lines.count == 0) {
         bk_vim_build says = bk_vim_build_open(&vim->scratch);
         bk_vim_build_add(&says, BK_VIM_TEXT("Pattern not found: "));
-        bk_vim_build_add(&says, kept);
+        bk_vim_build_add(&says, bk_vim_kept_text(&vim->search.pattern));
         bk_vim_say(window, BK_VIM_SAYS, bk_vim_build_text(&says));
         return true;
     }
+    uint8_t *output = bk_vim_scratch_take(&vim->scratch, BK_VIM_LINE_BYTES);
+    if (output == NULL) return false;
     bk_vim_frame frame = {.kind = BK_VIM_FRAME_GLOBAL,
         .command = rest,
         .lines = lines.all,
         .lines_count = lines.count,
         .keeps_end = keeps_end,
         .output = {.bytes = output, .room = BK_VIM_LINE_BYTES}};
-    BK_ASSERT(output != NULL);
+    BK_ASSERT(!is_inside);
     bk_vim_jump_add(window, window->cursor);
     return global_open(window, &frame);
 }

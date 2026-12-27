@@ -1036,6 +1036,8 @@ const growth_row growth_rows[] = {
         .letters = ":g/^/normal \"Add<CR>"),
     RUN("Vim: a small register grows before a large one", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = "gg\"ayy:%y b<CR>:g/^/y A<CR>"),
+    RUN("Vim: :g inside of another", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .letters = ":g/value/g/other/s/other/x/<CR>"),
     RUN("Vim: the inside of a tag in each line", TAGS, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":g/^/normal dit<CR>"),
     RUN("Vim: a tag in each line", TAGS, MIDDLE, AS_MUCH, AS_MUCH, vim,

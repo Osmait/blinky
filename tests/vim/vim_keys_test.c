@@ -1759,6 +1759,30 @@ static void brackets_are_found_from_inside_of_a_string(void) {
     }
 }
 
+/// The one inside is for the line that the other one is in. Only one for all of the text may say
+/// it.
+static void a_global_may_have_another_inside(void) {
+    static const char *const text = "foo a\nfoo bar\nbar\nfoo c";
+    static const typed_case cases[] = {
+        {text, ":g/foo/v/bar/d<CR>", "foo bar\nbar", 8},
+        {text, ":g/foo/g!/bar/s/o/0/<CR>", "f0o a\nfoo bar\nbar\nf0o c", 18},
+        {text, ":v/foo/g/bar/d<CR>", "foo a\nfoo bar\nfoo c", 14},
+        {text, ":g/foo/g/bar/g/foo/d<CR>", "foo a\nbar\nfoo c", 10},
+        {text, ":g/bar/g//s//X/<CR>", "foo a\nfoo X\nX\nfoo c", 12},
+        {text, ":g/foo/g/foo/s/o/0/|s/o/1/<CR>", "f01 a\nf01 bar\nbar\nf01 c", 18},
+        {text, ":g/foo/g/foo/norm Ax<CR>", "foo ax\nfoo barx\nbar\nfoo cx", 25},
+        {text, ":g/foo/%g/bar/d<CR>", "foo a\nbar\nfoo c", 10},
+        {text, ":g/foo/1,2g/bar/d<CR>", "foo a\nfoo bar\nbar\nfoo c", 0},
+        {text, ":g/foo/.g/bar/d<CR>", "foo a\nfoo bar\nbar\nfoo c", 0},
+        // All of it is one step of undo, which goes to where the cursor was.
+        {text, ":g/foo/g/bar/d<CR>u", "foo a\nfoo bar\nbar\nfoo c", 0},
+        {text, ":g/bar/s/a/b/|s/b/c/<CR>u", "foo a\nfoo bar\nbar\nfoo c", 0},
+        // An error ends both.
+        {"z\nb\nz\nb\nz", ":g/b/g/b/m$|+1d<CR>", "z\nz\nb\nz\nb", 8},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// The ones that go away while it goes on are not done, and the ones that move are.
 static void a_global_follows_its_lines(void) {
     static const typed_case cases[] = {
@@ -2111,6 +2135,8 @@ int main(void) {
         TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
         TEST_CASE(a_command_of_an_insert_keeps_the_column_of_the_end),
         TEST_CASE(the_column_goes_on_after_a_command_of_an_insert),
-        TEST_CASE(an_attribute_may_have_the_letters_of_a_tag), TEST_CASE(a_global_follows_its_lines)};
+        TEST_CASE(an_attribute_may_have_the_letters_of_a_tag), TEST_CASE(a_global_follows_its_lines),
+        TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
+        TEST_CASE(a_global_may_have_another_inside), TEST_CASE(a_global_follows_its_lines)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

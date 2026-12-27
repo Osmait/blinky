@@ -386,11 +386,13 @@ static void run_stop(struct blk_vim *vim, bk_vim_window *window) {
     BK_ASSERT(vim->typeahead.count == 0);
 }
 
-/// A command of a `:g` failed, so it ends too.
+/// A command of a `:g` failed, so it ends too. It may be of another one inside, which is a line.
 static void run_drop_global(struct blk_vim *vim) {
-    BK_ASSERT(vim->frames_count < BK_VIM_FRAMES_MAX);
-    if (vim->frames_count == 0) return;
-    if (vim->frames[vim->frames_count - 1U].kind == BK_VIM_FRAME_GLOBAL) vim->frames_count -= 1;
+    uint32_t count = vim->frames_count;
+    BK_ASSERT(count < BK_VIM_FRAMES_MAX);
+    while (count > 0 && vim->frames[count - 1U].kind == BK_VIM_FRAME_LINE) count -= 1;
+    if (count == 0 || vim->frames[count - 1U].kind != BK_VIM_FRAME_GLOBAL) return;
+    vim->frames_count = count - 1U;
     BK_ASSERT(vim->frames_count < BK_VIM_FRAMES_MAX);
 }
 
