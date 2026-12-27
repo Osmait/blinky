@@ -38,6 +38,7 @@ typedef struct bk_lsp_registration {
     bk_lsp_sync_kind sync;          // Of `didChange`.
     bool has[BK_LSP_METHODS_COUNT]; // Its method, and what its options say that is there too.
     bool wants_text_saved;          // Of `didSave`.
+    bool is_gone;                   // Only while a message takes some of them back.
 } bk_lsp_registration;
 
 typedef struct bk_lsp_offers {

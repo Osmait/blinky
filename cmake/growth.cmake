@@ -21,3 +21,16 @@ foreach(part RANGE ${growth_last})
 endforeach()
 add_test(NAME sample_growth COMMAND growth_test --wrong)
 set_tests_properties(sample_growth PROPERTIES TIMEOUT 120)
+
+# The same of the client of language servers.
+add_library(blinky_lsp_counted STATIC EXCLUDE_FROM_ALL ${lsp_sources})
+target_include_directories(blinky_lsp_counted PRIVATE include src modules)
+target_compile_options(blinky_lsp_counted PRIVATE -O1 -fsanitize-coverage=trace-pc)
+add_executable(lsp_growth_test tests/growth/lsp_test.c tests/growth/growth_work.c tests/text/app.c
+  tests/test.c)
+target_include_directories(lsp_growth_test PRIVATE include src tests)
+target_link_libraries(lsp_growth_test PRIVATE blinky_lsp_counted blinky_counted blinky_warnings)
+target_link_options(lsp_growth_test PRIVATE
+  "LINKER:--wrap=memcpy,--wrap=memmove,--wrap=memset,--wrap=memcmp")
+add_test(NAME lsp_growth_test COMMAND lsp_growth_test)
+set_tests_properties(lsp_growth_test PROPERTIES TIMEOUT 120)

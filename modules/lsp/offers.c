@@ -198,13 +198,15 @@ bool bk_lsp_offers_start(bk_lsp_offers *self, const bk_json *json, uint32_t capa
     return self->encoding != BLK_ENCODING_UTF16 || bk_json_is_text(json, encoding, "utf-16");
 }
 
-static uint32_t offers_find(const bk_lsp_offers *self, const bk_json *json, uint32_t id) {
+// The first registration with that name from a place on.
+static uint32_t offers_find(
+    const bk_lsp_offers *self, const bk_json *json, uint32_t id, uint32_t from) {
     BK_ASSERT(self->registrations_count <= self->registrations_max);
     if (!bk_json_is(json, id, BK_JSON_STRING)) return BK_JSON_NONE;
     const bk_json_node *text = &json->nodes[id];
-    for (uint32_t index = 0; index < self->registrations_count; index += 1) {
+    for (uint32_t index = from; index < self->registrations_count; index += 1) {
         const bk_lsp_registration *one = &self->registrations[index];
-        if (one->id_bytes != text->count) continue;
+        if (one->is_gone || one->id_bytes != text->count) continue;
         if (text->count == 0) return index;
         if (bk_memory_is_equal(one->id, &json->text[text->start], text->count)) return index;
     }
@@ -285,6 +287,19 @@ bool bk_lsp_offers_add(bk_lsp_offers *self, const bk_json *json, uint32_t params
     return true;
 }
 
+// Takes out from a place on the ones that are gone, all at once.
+static void offers_compact(bk_lsp_offers *self, uint32_t from) {
+    BK_ASSERT(from <= self->registrations_count);
+    uint32_t kept = from;
+    for (uint32_t index = from; index < self->registrations_count; index += 1) {
+        if (self->registrations[index].is_gone) continue;
+        if (kept < index) self->registrations[kept] = self->registrations[index];
+        kept += 1;
+    }
+    self->registrations_count = kept;
+    BK_ASSERT(kept <= self->registrations_max);
+}
+
 bool bk_lsp_offers_remove(bk_lsp_offers *self, const bk_json *json, uint32_t params) {
     // The protocol spells it so, and says that it will be right in its next version.
     uint32_t list = bk_json_member(json, params, "unregisterations");
@@ -292,20 +307,21 @@ bool bk_lsp_offers_remove(bk_lsp_offers *self, const bk_json *json, uint32_t par
     if (!bk_json_is(json, list, BK_JSON_ARRAY)) return false;
     bool are_all = true;
     uint32_t node = bk_json_first(json, list);
+    uint32_t first = 0; // The ones before it are gone, as when all of them go in their order.
+    uint32_t gone = self->registrations_count;
     for (uint32_t index = 0; index < json->nodes[list].count; index += 1) {
-        const uint32_t at = offers_find(self, json, bk_json_member(json, node, "id"));
+        const uint32_t at = offers_find(self, json, bk_json_member(json, node, "id"), first);
         // It was told that it is there, though nothing was written down.
         if (at == BK_JSON_NONE && !offers_is_left_out(json, node)) are_all = false;
         node = json->nodes[node].next;
         if (at == BK_JSON_NONE) continue;
         BK_ASSERT(at < self->registrations_count);
         offers_unchoose(self, self->registrations[at].choice);
-        self->registrations_count -= 1;
-        const uint64_t after = self->registrations_count - at;
-        bk_memory_move(&self->registrations[at], &self->registrations[at + 1U],
-            after * sizeof(self->registrations[0]));
+        self->registrations[at].is_gone = true;
+        if (at < gone) gone = at;
+        if (at == first) first += 1;
     }
-    BK_ASSERT(self->registrations_count <= self->registrations_max);
+    offers_compact(self, gone);
     return are_all;
 }
 

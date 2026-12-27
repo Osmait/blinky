@@ -228,6 +228,42 @@ static bool choice_add(bk_lsp_offers *self, const char *id, const char *options)
 }
 
 // What is left out when it is registered is not a mistake when it is taken back.
+// Several of them go at once, in any order, and the ones that stay keep theirs. Of two with the
+// same name the first one goes.
+static void some_go_and_the_others_stay(void) {
+    static const char names[] = "abac";
+    static const struct {
+        const char *gone;
+        const char *left;
+        bool are_all;
+    } rows[] = {{"", "abac", true}, {"a", "bac", true}, {"ca", "ba", true}, {"aa", "bc", true},
+        {"cba", "a", true}, {"abac", "", true}, {"caab", "", true}, {"bxc", "aa", false},
+        {"aaa", "bc", false}, {"bb", "aac", false}};
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        char body[512];
+        bk_lsp_offers self = offers_of("{}", true);
+        for (uint32_t index = 0; names[index] != '\0'; index += 1) {
+            (void)snprintf(body, sizeof(body),
+                "{'registrations':[{'id':'%c','method':'textDocument/hover'}]}", names[index]);
+            const bk_json json = read_json(body);
+            TEST_CHECK(bk_lsp_offers_add(&self, &json, 0));
+        }
+        size_t bytes = (size_t)snprintf(body, sizeof(body), "{'unregisterations':[");
+        for (const char *name = rows[row].gone; *name != '\0'; name += 1) {
+            bytes += (size_t)snprintf(&body[bytes], sizeof(body) - bytes,
+                "%s{'id':'%c','method':'textDocument/hover'}", name == rows[row].gone ? "" : ",",
+                *name);
+        }
+        (void)snprintf(&body[bytes], sizeof(body) - bytes, "]}");
+        const bk_json json = read_json(body);
+        TEST_CHECK(bk_lsp_offers_remove(&self, &json, 0) == rows[row].are_all);
+        TEST_CHECK(self.registrations_count == strlen(rows[row].left));
+        for (uint32_t index = 0; index < self.registrations_count; index += 1) {
+            TEST_CHECK(self.registrations[index].id[0] == (uint8_t)rows[row].left[index]);
+        }
+    }
+}
+
 static void what_was_left_out(void) {
     static const char *const left_out[] = {"experimental/x", "", "notebookDocument/didOpen",
         "notebookDocument/didChange", "notebookDocument/didSave", "notebookDocument/didClose"};
@@ -389,6 +425,7 @@ int main(void) {
         TEST_CASE(what_it_counts_in),
         TEST_CASE(what_it_has),
         TEST_CASE(said_later),
+        TEST_CASE(some_go_and_the_others_stay),
         TEST_CASE(what_was_left_out),
         TEST_CASE(which_notebooks),
         TEST_CASE(what_the_client_can_do),

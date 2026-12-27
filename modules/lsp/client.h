@@ -63,6 +63,7 @@ typedef struct bk_lsp_client {
     bool gives_named;
     uint32_t number_last; // Of a request, ours or of the server. They are never used again.
     uint32_t answered;    // The request of ours that the last event answers, or zero.
+    uint32_t ended; // The first places of `requests` that have no one once the server is gone.
     bk_lsp_life life;
 } bk_lsp_client;
 

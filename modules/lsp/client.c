@@ -406,8 +406,10 @@ static void client_event(blk_lsp_event *event, uint32_t kind, const bk_lsp_reque
 // says how it ended.
 static void client_ended(bk_lsp_client *self, blk_lsp_event *event) {
     BK_ASSERT(self->life == BK_LSP_LOST || self->life == BK_LSP_ENDING);
-    for (uint32_t at = 0; at <= self->requests_max; at += 1) {
-        bk_lsp_request *request = &self->requests[at];
+    // No request comes any more, so the places that were looked at stay empty.
+    while (self->ended <= self->requests_max) {
+        bk_lsp_request *request = &self->requests[self->ended];
+        self->ended += 1;
         if (request->number == 0) continue;
         client_event(event, BLK_LSP_FAILED, request);
         event->code = BLK_LSP_CODE_LOST;
