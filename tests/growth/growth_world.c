@@ -283,7 +283,11 @@ void growth_keys(growth_world *self, const char *form) {
     TEST_CHECK(blk_vim_keys(self->vim, self->window, piece, BLK_VIM_KEYS_MAP, 0) == BLK_OK);
     blk_vim_event event = {.size = sizeof(event)};
     while (blk_vim_event_next(self->vim, &event) == BLK_OK) {
-        // Nothing asks for room here, and what a command says is not looked at.
-        TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) == 0);
+        // What a command says is not looked at. Only room is waited for here.
+        if ((event.flags & BLK_VIM_EVENT_WAITS) == 0) continue;
+        TEST_CHECK(event.request == BLK_VIM_REQUEST_ROOM);
+        TEST_CHECK(blk_document_reserve(self->document, event.missing_bytes) == BLK_OK);
+        const blk_vim_reply reply = {.size = sizeof(reply)};
+        TEST_CHECK(blk_vim_answer(self->vim, event.request_number, &reply, 0) == BLK_OK);
     }
 }
