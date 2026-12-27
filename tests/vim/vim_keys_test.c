@@ -2611,7 +2611,25 @@ static void the_last_letter_that_is_not_there_wants_the_end(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// It goes to the start of the area as any other one, and `k` goes up from there.
+static void a_join_that_fails_measures_the_column_again(void) {
+    static const typed_case cases[] = {
+        {"ab cd\nend x", "jllVJx", "ab cd\nnd x", 6},
+        {"ab cd\nend x", "jllVJkx", "b cd\nend x", 0},
+        {"ab cd\nend x", "jllVgJkx", "b cd\nend x", 0},
+        {"ab cd\nend x", "j$VJkx", "b cd\nend x", 0},
+        {"ab cd\n  nd x", "j$VJkx", "b cd\n  nd x", 0},
+        {"ab cd\nend x", "jllvlJkx", "abcd\nend x", 2},
+        {"ab cd\nend x", "j$vhhJkx", "abcd\nend x", 2},
+        {"ab cd\nend x", "jllvgJkx", "abcd\nend x", 2},
+        {"ab cd\nend x", "jllJkx", "abcd\nend x", 2},
+        {"ab cd\nend x", "j$<C-v>hhJkx", "abcd\nend x", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 static const test_case cases[] = {TEST_CASE(the_last_letter_that_is_not_there_wants_the_end),
+    TEST_CASE(a_join_that_fails_measures_the_column_again),
     TEST_CASE(a_block_that_is_joined_ends_as_a_plain_insert),
     TEST_CASE(a_letter_that_is_copied_is_typed_with_control_v),
     TEST_CASE(a_substitute_leaves_the_way_of_the_search),

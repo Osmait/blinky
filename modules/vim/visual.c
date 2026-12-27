@@ -361,6 +361,7 @@ bool bk_vim_visual_join(bk_vim_window *window, bool adds_spaces) {
     BK_ASSERT(rows > 0);
     visual_leave(window, &region);
     if (!bk_vim_join(window, region.start.row, rows < 2 ? 2 : rows, adds_spaces)) {
+        window->wants_again = true; // The cursor goes to the start of the area.
         window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
         return false;
     }

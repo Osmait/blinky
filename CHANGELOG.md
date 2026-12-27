@@ -20,6 +20,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: the register `".` has no CTRL-V before a letter that CTRL-Y or CTRL-E copied, if it is not one of the first
   256.
 - **Vim**: `3g_` near the end of the text, which goes nowhere, leaves the end of the line as the column of `k`, as `3$`.
+- **Vim**: `J` over an area in the last line, which joins nothing, leaves its start as the column of `k`.
 - **Vim**: `]p` and `[p` stopped the program when the line of the cursor was longer than the bytes that a key may work with.
 - Remove Brackets with several cursors takes out the pair of each one or none. When a pair did not fit after others had gone,
   as in an editor with an `edits_max` of 1, or when who keeps the undo refused it, it said `BLK_LIMIT_REACHED` with the text
