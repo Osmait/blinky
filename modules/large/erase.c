@@ -156,8 +156,11 @@ static blk_result erase_pages(blk_large *large, const erase_run *run, bk_large_e
     uint8_t *text = NULL;
     bk_large_history_cut(history);
     while (!bk_large_history_add(history, &record, &text)) {
-        const bool is_dropped = bk_large_undo_drop(large);
-        BK_ASSERT(is_dropped);
+        // One step may have all the records, and then this is another one: a step that goes on was
+        // looked at before.
+        if (bk_large_undo_drop(large)) continue;
+        BK_ASSERT(!erased->has_changed);
+        bk_large_undo_clear(large);
     }
     erased->has_changed = true;
     erase_done(erased, start, bk_large_pages_before(&large->pages, run->first).bytes);

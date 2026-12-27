@@ -220,7 +220,9 @@ static bool follow_is_blank(uint8_t letter) {
 }
 
 // Whether what was typed goes with what was typed before it: it is just after it, in the same line,
-// and no word starts with it. Or it was deleted just before what was deleted before.
+// and no word starts with it. Or it was deleted just before what was deleted before. If that step
+// has no room for it, it is one of its own: making room would forget the step, and with it the
+// start of what goes on.
 static bool follow_joins(
     const blk_large *large, const bk_large_record *record, const uint8_t *letters) {
     const uint32_t bytes = record->old_bytes + record->new_bytes;
@@ -234,12 +236,14 @@ static bool follow_joins(
     if ((last->flags & BK_LARGE_RECORD_GONE) != 0 || last->number != record->number) return false;
     if (last_bytes == 0 || last_bytes > JOINED_BYTES_MAX) return false;
     if (record->old_bytes > 0) {
-        return last->new_bytes == 0 && record->at + record->old_bytes == last->at;
+        return last->new_bytes == 0 && record->at + record->old_bytes == last->at &&
+               bk_large_history_fits(&large->history, 1, bytes, true);
     }
     if (last->new_bytes == 0 || record->at != last->at + last->new_bytes) return false;
     const uint8_t before = large->history.text[last->text_at + last_bytes - 1U];
     if (before == '\n') return false;
-    return !follow_is_blank(before) || follow_is_blank(letters[0]);
+    if (follow_is_blank(before) && !follow_is_blank(letters[0])) return false;
+    return bk_large_history_fits(&large->history, 1, bytes, true);
 }
 
 // How much text there is before a page in the ones with its number.

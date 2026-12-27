@@ -986,6 +986,8 @@ void large_model_run(const uint8_t *actions, uint32_t action_count) {
     memcpy(self.saved, &self.world.file[has_mark ? 3 : 0], self.saved_bytes);
     self.text_bytes = world_text(self.saved, self.saved_bytes, self.text);
     if (next_byte(&self) % 4U == 0) self.world.blocks = 48;
+    if (next_byte(&self) % 4U == 0) self.world.records = 1U + (next_byte(&self) % 16U);
+    if (next_byte(&self) % 4U == 0) self.world.undo_text = 64U + (next_byte(&self) * 4U);
     const uint32_t page_bytes = 16U << (next_byte(&self) % 4U);
     if (next_byte(&self) % 4U != 0) self.lines = lines_of(&self.world, page_bytes);
     world_open(&self.world, page_bytes, page_bytes * (4U + (next_byte(&self) % 8U)));

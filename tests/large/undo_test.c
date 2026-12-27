@@ -160,6 +160,49 @@ static void what_ends_a_letter_goes_with_it(void) {
     }
 }
 
+// One step that has all the records that there are, and then another one.
+static void a_step_takes_the_place_of_a_full_one(void) {
+    self = (world){.records = 4};
+    add(FIRST FIRST FIRST FIRST FIRST FIRST FIRST FIRST);
+    world_open(&self, 16, 64);
+    blk_large_find *find = NULL;
+    TEST_CHECK(blk_large_find_create(self.large, &find) == BLK_OK);
+    const blk_large_find_options options = {
+        .size = sizeof(options), .pattern = (const uint8_t *)"5", .pattern_bytes = 1};
+    blk_large_replaced replaced = {.size = sizeof(replaced)};
+    blk_result result = BLK_OK;
+    while (result == BLK_OK) {
+        result = blk_large_replace(find, &options, (const uint8_t *)"x", 1, &replaced);
+    }
+    TEST_CHECK(result == BLK_LIMIT_REACHED && replaced.count == 4);
+    TEST_CHECK(blk_large_find_destroy(find) == BLK_OK);
+    const uint32_t bytes = copy();
+    uint8_t before[WORLD_FILE_MAX];
+    memcpy(before, copied, bytes);
+    erase(0, 96);
+    TEST_CHECK(copy() == 32);
+    undo(0);
+    TEST_CHECK(copy() == bytes && memcmp(copied, before, bytes) == 0);
+    // There is no room to undo what was replaced too.
+    TEST_CHECK(world_info(&self).can_undo == 0);
+    world_close(&self);
+}
+
+// What is deleted just before what was deleted goes in the same step, but not in a full one.
+static void a_full_step_is_not_joined(void) {
+    self = (world){.records = 4};
+    add(FIRST FIRST FIRST FIRST);
+    world_open(&self, 16, 64);
+    const uint64_t end = show(41);
+    for (uint64_t left = 0; left < 4; left += 1) put(end - left - 1U, end - left, "");
+    // Two parts, and the first one is just before the letters that went.
+    erase(20, 37);
+    TEST_CHECK(copy() == 64 - 4 - 17);
+    undo(0);
+    copy_is(FIRST FIRST "012349abcde\n" FIRST);
+    world_close(&self);
+}
+
 // How the lines end -------------------------------------------------------------------------------
 
 // The first page has no line break for a while, and the file is still one with `\r\n`.
@@ -354,6 +397,8 @@ int main(void) {
         TEST_CASE(a_place_after_lines_that_end_with_a_return),
         TEST_CASE(what_a_file_got_stays_after_a_redo),
         TEST_CASE(what_ends_a_letter_goes_with_it),
+        TEST_CASE(a_step_takes_the_place_of_a_full_one),
+        TEST_CASE(a_full_step_is_not_joined),
         TEST_CASE(a_file_without_breaks_for_a_while_keeps_them),
         TEST_CASE(an_empty_page_gets_its_own_lines_back),
         TEST_CASE(a_text_in_an_empty_file_has_its_lines),
