@@ -58,10 +58,14 @@ static undo_lines undo_lines_of(
     bool is_whole = false;
     if (gone != come && start >= 0 && end <= size) {
         const bk_vim_place at = bk_vim_place_of(window, (uint32_t)start);
-        if (at.column > 0 && at.column == bk_vim_line_size(window, at.row)) {
+        const bk_vim_place after = bk_vim_place_of(window, (uint32_t)end);
+        // One that cuts a line, or takes the place of its letters, is of that line too.
+        const bool is_between = gone > 0 || change->end_old.byte == change->start.byte;
+        const bool is_after = is_between && after.column == bk_vim_line_size(window, after.row);
+        if (is_after && at.column > 0 && at.column == bk_vim_line_size(window, at.row)) {
             return (undo_lines){.first = first + 1U, .count = come};
         }
-        is_whole = at.column == 0 && bk_vim_place_of(window, (uint32_t)end).column == 0;
+        is_whole = is_between && at.column == 0 && after.column == 0;
     }
     return (undo_lines){.first = first, .count = is_whole ? come : come + 1U};
 }
@@ -177,13 +181,18 @@ static undo_step undo_look(bk_vim_window *window, bool is_redo) {
 }
 
 /// The steps that are left are another command, as if somebody typed it.
-static bool undo_later(bk_vim_window *window, uint32_t left, bool is_redo) {
-    uint32_t keys[11] = {0};
+static bool undo_later(bk_vim_window *window, uint32_t left, bool is_redo, bool rings) {
+    uint32_t keys[12] = {0};
     uint32_t first = sizeof(keys) / sizeof(keys[0]);
     uint32_t number = left;
     BK_ASSERT(left > 0);
     first -= 1;
-    keys[first] = is_redo ? BK_VIM_CTRL('r') : (uint32_t)'u';
+    keys[first] = rings ? (is_redo ? BK_VIM_CTRL('r') : (uint32_t)'u')
+                        : (uint32_t)(is_redo ? '+' : '-');
+    if (!rings) {
+        first -= 1;
+        keys[first] = 'g';
+    }
     while (number > 0) {
         first -= 1;
         keys[first] = (uint32_t)'0' + (number % 10U);
@@ -209,6 +218,7 @@ static blk_result undo_one(bk_vim_window *window, bool is_redo) {
     if (done == BLK_NOTHING_TO_DO) return done;
     bk_vim_room_said(window, done, &answer);
     if (done != BLK_OK) return done;
+    bk_vim_undo_second_now(window, answer.tag);
     if (!is_redo) undo_place(window, &step);
     const bool is_known = step.saved != BK_VIM_NOWHERE;
     const undo_changes changes = undo_follow(window, is_known ? &step.old : NULL, step.is_down);
@@ -224,24 +234,23 @@ static blk_result undo_one(bk_vim_window *window, bool is_redo) {
     return BLK_OK;
 }
 
-blk_result bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
+bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo, bool rings) {
     BK_ASSERT(count > 0);
     BK_ASSERT(window->change_depth == 0 || window->vim->frames_count > 0);
     for (uint32_t left = count; left > 0; left -= 1) {
         const bk_vim_room_undo room = bk_vim_room_ask_undo(window, is_redo);
-        if (room == BK_VIM_UNDO_LATER) {
-            return undo_later(window, left, is_redo) ? BLK_OK : BLK_LIMIT_REACHED;
-        }
-        if (room == BK_VIM_UNDO_WAITS) return BLK_LIMIT_REACHED;
+        if (room == BK_VIM_UNDO_LATER) return undo_later(window, left, is_redo, rings);
+        if (room == BK_VIM_UNDO_WAITS) return false;
         (void)bk_vim_want(window); // The one of the cursor where it is now.
         const blk_result done = undo_one(window, is_redo);
+        if (!rings) window->wants_again = false; // Only `u` and CTRL-R measure it again.
         if (done == BLK_OK) continue;
-        if (done != BLK_NOTHING_TO_DO) return BLK_LIMIT_REACHED;
+        if (done != BLK_NOTHING_TO_DO) return false;
         bk_vim_say(window, BK_VIM_SAYS,
             is_redo ? BK_VIM_TEXT("Already at newest change")
                     : BK_VIM_TEXT("Already at oldest change"));
-        window->wants_again = true; // In a shorter line the column is the one of now.
-        return BLK_NOTHING_TO_DO;
+        if (rings) window->wants_again = true; // In a shorter line it is the column of now.
+        return !rings;
     }
-    return BLK_OK;
+    return true;
 }

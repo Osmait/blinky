@@ -257,6 +257,12 @@ What nobody has recorded, and is not as Vim either:
 - `u` and CTRL-R leave the cursor where the command was typed, as Neovim 0.13 does. Vim 9.2 and Neovim 0.12.5 go to the
   change. That place is kept for the last 1,024 steps of a document, and an older one leaves the cursor in the first line that
   changed. After an undo inside of a mapping, what the same mapping changes later goes back to where that change was.
+- The undo of a document is one line and not a tree, so `g-` and `g+` go where `u` and CTRL-R go, and `:earlier 3` is three
+  undos. In Vim, after an undo and another change, `g-` goes back to the text that the undo had left. Here that text is gone.
+- `:earlier 10s`, and with `m`, `h` or `d`, go by the clock that the app gives with each key. The seconds of the last 1,024
+  steps are known: it stops at an older one, and says so. A count that is too large goes to the end. A step of the app has
+  no time, so it goes with the step before it, or alone if it is the last one. `:earlier 1f` is E475: the app may write the
+  file by itself, and nobody tells it to the module.
 - A command that changes nothing, as CTRL-A in a line without a number, `x` in an empty line or `:s/$//`, is no step of undo.
   In Neovim one `u` is spent on it.
 - `gq` and `gw` ask the app for `format`, as `=`, and the app says how. `gr` and `gR` are `r` and `R`.
@@ -296,11 +302,11 @@ them starts to work, so the list stays true.
 
 | What | What happens | Which ones |
 | --- | --- | --- |
-| Commands of `:` | E492 | `:put`, `:retab`, `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:earlier`, `:later`, `:startinsert`, `:abbreviate`, `:smagic`, `:changes`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd` |
+| Commands of `:` | E492 | `:put`, `:retab`, `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:undolist`, `:undojoin`, `:wundo`, `:rundo`, `:startinsert`, `:abbreviate`, `:smagic`, `:changes`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd` |
 | Patterns | E383 | `\%Vab`, `a\%[b]`, `\%1lab`, `\%1cab`, `\%#ab`, `\(a\)\@>b`, `\Zab` |
 | Patterns | E486 | `[[=a=]]b`, `[[.a.]]b` |
 | Operators | This operator | `g@j`, `zfj`, `zyj` |
-| Keys of Normal mode | The bell | `gf`, `gx`, `g-`, `g+`, `g;`, `g,`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
+| Keys of Normal mode | The bell | `gf`, `gx`, `g;`, `g,`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
 | Registers | The bell | `"%`, `"#`, `"=` |
 
 - `<S-CR>`, `<C-Del>`, `<C-Insert>`, `<C-Space>` and the keys with Alt do nothing in Normal and Visual mode, and the app may

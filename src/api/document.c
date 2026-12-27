@@ -258,6 +258,26 @@ blk_result blk_document_undo_tag(const blk_document *document, uint32_t is_redo,
     return BLK_OK;
 }
 
+blk_result blk_document_undo_step(
+    const blk_document *document, uint32_t is_redo, uint32_t *place, uint32_t *tag) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(place != NULL);
+    BK_ASSERT(tag != NULL);
+    if (bk_api_document_const(document)->refuses_undo) return BLK_NOTHING_TO_DO;
+    const bk_history *history = &((const bk_document *)document)->history;
+    const uint32_t most = is_redo != 0 ? history->redo_end - history->undo_count
+                                       : history->undo_count;
+    if (*place > most) return BLK_INVALID;
+    const uint32_t size = bk_history_group_after(history, is_redo != 0, *place);
+    if (size == 0) return BLK_NOTHING_TO_DO;
+    // The first record of a group has the tag of its command.
+    const uint32_t first = is_redo != 0 ? history->undo_count + *place
+                                        : history->undo_count - *place - size;
+    *tag = bk_history_at(history, first)->tag;
+    *place += size;
+    return BLK_OK;
+}
+
 blk_result blk_document_redo(blk_document *document, blk_answer *answer) {
     BK_ASSERT(document != NULL);
     bk_document *inside = bk_api_document(document);

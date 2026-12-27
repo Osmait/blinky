@@ -39,9 +39,9 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     "^", "$", "G", "gg", "H", "M", "L", "{", "}", "(", ")", "%", "ge", "f ", "Fa", "to", "T(", ";",
     ",", "1", "2", "3", "9", "d", "c", "y", ">", "lt", "=", "g~", "gu", "gU", "g?", "gJ", "J", "x",
     "X", "D", "C", "S", "s", "r", "R", "i", "a", "I", "A", "o", "O", "gi", "p", "P", "gp", "]p",
-    "u", "<C-r>", "U", ".", "v", "V", "<C-v>", "gv", "<Esc>", "<CR>", "<BS>", "<C-w>", "<C-u>",
-    "<C-d>", "<C-o>", "<C-i>", "<Tab>", "iw", "aw", "i(", "a{", "i\"", "ip", "ap", "it", "is",
-    "\"a", "\"A", "\"_", "\"+", "\"1", "qa", "q", "@a", "@@", "ma", "'a", "`a", "``", "''",
+    "u", "<C-r>", "U", "g-", "g+", ".", "v", "V", "<C-v>", "gv", "<Esc>", "<CR>", "<BS>", "<C-w>",
+    "<C-u>", "<C-d>", "<C-o>", "<C-i>", "<Tab>", "iw", "aw", "i(", "a{", "i\"", "ip", "ap", "it",
+    "is", "\"a", "\"A", "\"_", "\"+", "\"1", "qa", "q", "@a", "@@", "ma", "'a", "`a", "``", "''",
     "/one<CR>", "?a<CR>", "/", ":", "n", "N", "*", "#", "gn", "&", "g&", "~", "<C-a>", "<C-x>",
     "g<C-a>", "<C-e>", "<C-y>", "<C-f>", "<C-b>", "zz", "zt", "zb", "one ", "a(b", "x\ty",
     "\xC3\xA9", "e\xCC\x81", "\xF0\x9F\x98\x80", "7", "-3", ":s/a/bb/<CR>", ":%s/o/00/g<CR>",
@@ -50,12 +50,13 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     ":%normal J<CR>", ":2,3normal ddp<CR>", ":%s/\\n/,/<CR>", ":g/a/j<CR>", ":%s/\\n\\+/\\r/gc<CR>",
     ":normal! xp<CR>", ":%normal! Iab<CR>", ":s/a/b/|s//c/|p<CR>", ":d|u<CR>", ":s/o/x/gc<CR>",
     ":%s/\\n\\{2,}/\\r/<CR>", ":%s/a\\_.\\{-}o/x/c<CR>", ":%s/\\_s\\+/\\r/<CR>", ":<lt>,><CR>",
-    ":%><CR>", ":undo<CR>", ":redo<CR>", ":put a<CR>", ":y a|put!<CR>", ":set sw=3 et<CR>",
-    ":set noet ts=4<CR>", ":set tw=20<CR>", ":set ai<CR>", ":set nosi<CR>", ":set si<CR>",
-    ":nmap Q ddp<CR>", "Q", ":imap jk <lt>Esc><CR>", "jk", ":nmap QQ 3@a<CR>", "gcc", "gc", "ysiw)",
-    "ds(", "cs({", "S]", "<C-r>a", "<C-r>=", "<C-v>u00e9", "<C-t>", "<C-w>s", "ZZ", "gqip", "gq",
-    "!", "\"ap", "\"Ayy", "dd", "yy", "cc", "4ix<Esc>", "3ob<Esc>", "20@a", "<Del>", "<Left>",
-    "<Right>", "<Up>", "<Down>", "<Home>", "<End>", "<Insert>", "gj", "gk", "g$", "9gj", "\\",
+    ":%><CR>", ":undo<CR>", ":redo<CR>", ":earlier 3<CR>", ":later<CR>", ":earlier 9s<CR>",
+    ":later 4s<CR>", ":put a<CR>", ":y a|put!<CR>", ":set sw=3 et<CR>", ":set noet ts=4<CR>",
+    ":set tw=20<CR>", ":set ai<CR>", ":set nosi<CR>", ":set si<CR>", ":nmap Q ddp<CR>", "Q",
+    ":imap jk <lt>Esc><CR>", "jk", ":nmap QQ 3@a<CR>", "gcc", "gc", "ysiw)", "ds(", "cs({", "S]",
+    "<C-r>a", "<C-r>=", "<C-v>u00e9", "<C-t>", "<C-w>s", "ZZ", "gqip", "gq", "!", "\"ap", "\"Ayy",
+    "dd", "yy", "cc", "4ix<Esc>", "3ob<Esc>", "20@a", "<Del>", "<Left>", "<Right>", "<Up>",
+    "<Down>", "<Home>", "<End>", "<Insert>", "gj", "gk", "g$", "9gj", "\\",
     ":%s/\\n\\{3,}/\\r\\r/<CR>", ":s/{\\_.\\{-}}/x/<CR>", ":%s/one/a/g<CR>",
     ":%s/a/one two three/g<CR>", ":set so=3<CR>", "[[", "]]", ":set cb=unnamedplus<CR>", "<C-g>u",
     "<C-k>", "\"*", "gw", "g@", "zf", "r<C-v>065", "gR", ":g/\\n\\{2,}/s//-/<CR>",
@@ -161,7 +162,7 @@ static bool random_is_too_many(vim_world *world, const char *keys) {
 static blk_result random_type(vim_world *world, const char *keys) {
     if (random_is_too_many(world, keys)) return BLK_OK;
     world->has_moved_lines = world->has_moved_lines || strstr(keys, "3m0") != NULL;
-    world->time += 10;
+    world->time += world->time % 7U == 0 ? 3000U : 10U; // Some seconds go by.
     world->has_click = false;
     const blk_result done = blk_vim_keys(
         world->vim, world->window, vim_piece(keys), BLK_VIM_KEYS_MAP, world->time);

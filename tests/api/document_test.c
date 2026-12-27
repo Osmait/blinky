@@ -123,6 +123,56 @@ static void an_edit_of_several_documents(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+/// The tags of all the steps, going back or on, each one as a digit.
+static void steps_are(const blk_document *document, uint32_t is_redo, const char *wanted) {
+    char found[16];
+    uint32_t count = 0;
+    uint32_t place = 0;
+    uint32_t tag = 0;
+    while (blk_document_undo_step(document, is_redo, &place, &tag) == BLK_OK) {
+        TEST_CHECK(count + 1U < sizeof(found) && tag < 10U);
+        found[count] = (char)('0' + tag);
+        count += 1;
+    }
+    found[count] = 0;
+    TEST_CHECK(strcmp(found, wanted) == 0);
+    const uint32_t last = place;
+    TEST_CHECK(blk_document_undo_step(document, is_redo, &place, &tag) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(place == last);
+    place = last + 1U;
+    TEST_CHECK(blk_document_undo_step(document, is_redo, &place, &tag) == BLK_INVALID);
+}
+
+static void the_steps_of_undo_say_their_tags(void) {
+    app_memory memory = {.allocations = 0};
+    blk_document *document = document_open(&memory, "a text");
+    steps_are(document, 0, "");
+    steps_are(document, 1, "");
+    // The third step has three commands of two edits, and it has the tag of the first one.
+    const blk_edit edits[] = {{.start = 0, .end = 1},
+        {.start = 1, .end = 1, .text = (const uint8_t *)"xy", .text_bytes = 2}};
+    const uint32_t tags[] = {1, 2, 3, 7, 7, 0, 4};
+    for (uint32_t index = 0; index < 7; index += 1) {
+        const blk_command command = {.size = sizeof(command),
+            .edits = edits,
+            .count = 2,
+            .tag = tags[index],
+            .flags = tags[index] == 7 ? BLK_COMMAND_CONTINUES : 0U};
+        TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    }
+    steps_are(document, 0, "40321");
+    steps_are(document, 1, "");
+    for (uint32_t index = 0; index < 3; index += 1) {
+        TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+    }
+    steps_are(document, 0, "21");
+    steps_are(document, 1, "304");
+    TEST_CHECK(blk_document_redo(document, NULL) == BLK_OK);
+    steps_are(document, 0, "321");
+    steps_are(document, 1, "04");
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 static void a_snapshot_does_not_change(void) {
     app_memory memory = {.allocations = 0};
     blk_document *document = document_open(&memory, "before");
@@ -504,6 +554,8 @@ static void a_document_that_refuses_undo(void) {
         uint32_t tag = 0;
         TEST_CHECK(blk_document_undo_tag(document, is_redo, &tag) == BLK_NOTHING_TO_DO);
         TEST_CHECK(blk_document_undo_room(document, is_redo, NULL) == BLK_NOTHING_TO_DO);
+        uint32_t place = 0;
+        TEST_CHECK(blk_document_undo_step(document, is_redo, &place, &tag) == BLK_NOTHING_TO_DO);
     }
     TEST_CHECK(blk_document_undo(document, NULL) == BLK_NOTHING_TO_DO);
     TEST_CHECK(blk_document_redo(document, NULL) == BLK_NOTHING_TO_DO);
@@ -520,6 +572,7 @@ int main(void) {
         TEST_CASE(what_an_app_does_all_day),
         TEST_CASE(changes_come_in_parts),
         TEST_CASE(an_edit_of_several_documents),
+        TEST_CASE(the_steps_of_undo_say_their_tags),
         TEST_CASE(a_snapshot_does_not_change),
         TEST_CASE(a_full_document_says_how_much_to_reserve),
         TEST_CASE(a_command_in_a_full_document_ends_well),

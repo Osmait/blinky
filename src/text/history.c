@@ -173,6 +173,23 @@ uint32_t bk_history_redo_group(const bk_history *history) {
     return end - history->undo_count;
 }
 
+uint32_t bk_history_group_after(const bk_history *history, bool is_redo, uint32_t passed) {
+    const uint32_t most = is_redo ? history->redo_end - history->undo_count : history->undo_count;
+    BK_ASSERT(history->undo_count <= history->redo_end);
+    BK_ASSERT(passed <= most);
+    uint32_t size = 0;
+    while (passed + size < most) {
+        const uint32_t next = passed + size;
+        const uint32_t index = is_redo ? history->undo_count + next
+                                       : history->undo_count - 1U - next;
+        const bool opens = (bk_history_at(history, index)->flags & BK_RECORD_OPENS) != 0;
+        if (is_redo && opens && size > 0) break; // The one after it.
+        size += 1;
+        if (!is_redo && opens) break;
+    }
+    return size;
+}
+
 void bk_history_tree_set(bk_history *history, bk_record *record, uint32_t tree) {
     BK_ASSERT((record->flags & (BK_RECORD_TREE | BK_RECORD_NEWLINE)) == 0);
     BK_ASSERT(tree != BK_TREE_NONE);

@@ -980,6 +980,134 @@ static void an_undo_of_an_old_step_goes_to_its_line(void) {
     }
 }
 
+/// The clock of the app, in seconds, for the next key.
+static void at_second(vim_world *world, uint64_t second) {
+    world->time = second * 1000U;
+}
+
+static uint32_t letters_left(const vim_world *world) {
+    return (uint32_t)blk_text_end(blk_document_text(world->document)).byte;
+}
+
+/// Neovim 0.13 answered these with four letters that went away, each one at a second, and the
+/// commands at 7. It goes to the change that is nearest to the moment, and always to one more. Of
+/// two that are as near, to the text of the older one.
+static void a_moment_is_in_seconds(void) {
+    static const struct {
+        uint32_t seconds[4];
+        const char *commands[5];
+        uint32_t left[5];
+    } cases[] = {
+        {{0, 2, 3, 6}, {"earlier 1s"}, {5}},
+        {{0, 2, 3, 6}, {"earlier 2s"}, {5}},
+        {{0, 2, 3, 6}, {"earlier 3s"}, {6}},
+        {{0, 2, 3, 6}, {"earlier 4s"}, {6}},
+        {{0, 2, 3, 6}, {"earlier 5s"}, {7}},
+        {{0, 2, 3, 6}, {"earlier 6s"}, {8}},
+        {{0, 2, 3, 6}, {"earlier 7s"}, {8}},
+        {{0, 2, 3, 6}, {"earlier 20s"}, {8}},
+        {{0, 2, 3, 6}, {"earlier 1m"}, {8}},
+        {{0, 2, 3, 6}, {"earlier 2s", "earlier 1s", "later 1s", "later 2s", "later 3s"},
+            {5, 6, 5, 4, 4}},
+        {{0, 2, 3, 6}, {"undo", "earlier 1s", "later 1s", "later 1s"}, {5, 6, 5, 4}},
+        {{0, 2, 3, 6}, {"earlier 9", "later 1s", "later 2s", "later 1s"}, {8, 7, 6, 5}},
+        {{0, 2, 3, 6}, {"earlier 9", "later 3s"}, {8, 5}},
+        {{0, 2, 3, 6}, {"earlier 9", "later 4s"}, {8, 5}},
+        {{0, 2, 3, 6}, {"earlier 9", "later 5s", "earlier 0s"}, {8, 4, 4}},
+        {{0, 2, 3, 6}, {"earlier 9", "later 1m", "earlier 1h", "later 1d"}, {8, 4, 8, 4}},
+        {{0, 2, 4, 6}, {"earlier 9", "later 1s", "later 3s"}, {8, 7, 6}},
+        {{0, 2, 4, 6}, {"earlier 9", "later 5s", "earlier 1s"}, {8, 5, 7}},
+        {{0, 2, 4, 4}, {"earlier 9", "later 3s"}, {8, 6}},
+        {{0, 2, 4, 4}, {"earlier 9", "later 4s", "earlier 1s", "later 0s"}, {8, 4, 7, 6}},
+        {{0, 2, 2, 4}, {"earlier 9", "later 1s"}, {8, 7}},
+        {{0, 2, 2, 4}, {"earlier 2s", "later 1s"}, {7, 5}},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        open_text(&world, "abcdefgh");
+        for (uint32_t step = 0; step < 4; step += 1) {
+            at_second(&world, 1000U + cases[index].seconds[step]);
+            TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+        }
+        for (uint32_t at = 0; at < 5 && cases[index].commands[at] != NULL; at += 1) {
+            at_second(&world, 1007);
+            TEST_CHECK(vim_world_command(&world, cases[index].commands[at]) == BLK_OK);
+            TEST_CHECK(letters_left(&world) == cases[index].left[at]);
+        }
+        vim_world_close(&world);
+    }
+}
+
+/// What the app writes has no time of its own: it goes with the step before it, or alone if nothing
+/// came after it.
+static void a_moment_goes_over_the_steps_of_the_app(void) {
+    vim_world world;
+    open_text(&world, "abcdefgh");
+    at_second(&world, 100);
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    vim_world_edit(&world, 0, 0, "----");
+    at_second(&world, 200);
+    TEST_CHECK(vim_world_command(&world, "earlier 5s") == BLK_OK);
+    TEST_CHECK(letters_left(&world) == 7);
+    TEST_CHECK(vim_world_command(&world, "later 1s") == BLK_OK);
+    TEST_CHECK(letters_left(&world) == 11);
+    at_second(&world, 210);
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    TEST_CHECK(vim_world_command(&world, "earlier 50s") == BLK_OK);
+    TEST_CHECK(letters_left(&world) == 11);
+    TEST_CHECK(vim_world_command(&world, "later 1s") == BLK_OK);
+    TEST_CHECK(vim_world_command(&world, "earlier 100s") == BLK_OK);
+    TEST_CHECK(letters_left(&world) == 8);
+    TEST_CHECK(vim_world_command(&world, "later 1s") == BLK_OK);
+    TEST_CHECK(letters_left(&world) == 7);
+    TEST_CHECK(vim_world_command(&world, "later 9m") == BLK_OK);
+    TEST_CHECK(letters_left(&world) == 10);
+    vim_world_close(&world);
+}
+
+/// A step that is older than the ones that a buffer keeps has no time, so it goes up to it.
+static void a_moment_ends_where_the_steps_are_too_old(void) {
+    static const char said[] = "The time of older changes is not known";
+    vim_world world;
+    open_text(&world, "");
+    at_second(&world, 100);
+    for (uint32_t step = 0; step < BK_VIM_UNDO_CURSORS + 3U; step += 1) {
+        TEST_CHECK(vim_world_keys(&world, "ix<Esc>") == BLK_OK);
+    }
+    TEST_CHECK(vim_world_command(&world, "earlier 1h") == BLK_OK);
+    TEST_CHECK(letters_left(&world) == 3);
+    const blk_vim_state state = vim_world_state(&world);
+    TEST_CHECK(state.message.text_bytes == sizeof(said) - 1U);
+    TEST_CHECK(memcmp(state.message.text, said, sizeof(said) - 1U) == 0);
+    TEST_CHECK(vim_world_command(&world, "earlier 1h") == BLK_OK);
+    TEST_CHECK(letters_left(&world) == 2);
+    TEST_CHECK(vim_world_command(&world, "earlier 9") == BLK_OK);
+    TEST_CHECK(letters_left(&world) == 0);
+    TEST_CHECK(vim_world_command(&world, "later 1h") == BLK_OK);
+    TEST_CHECK(letters_left(&world) == 1);
+    vim_world_close(&world);
+}
+
+/// A clock that nobody would have, and one that goes back.
+static void a_moment_of_any_clock(void) {
+    static const uint64_t clocks[] = {0, 1, UINT32_MAX, UINT64_MAX / 1000U, 5, 0};
+    vim_world world;
+    open_text(&world, "abcdefgh");
+    for (uint32_t index = 0; index < 6; index += 1) {
+        at_second(&world, clocks[index]);
+        TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+        TEST_CHECK(letters_left(&world) == 7U - index);
+    }
+    for (uint32_t index = 0; index < 6; index += 1) {
+        const uint32_t before = letters_left(&world);
+        TEST_CHECK(vim_world_command(&world, "earlier 4294967295d") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, "later 4294967295d") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, "earlier 1s") == BLK_OK);
+        TEST_CHECK(letters_left(&world) <= 8 && before <= 8);
+    }
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -1010,6 +1138,8 @@ int main(void) {
         TEST_CASE(a_surround_is_of_its_window),
         TEST_CASE(an_edit_of_the_app_ends_the_rows_that_wait),
         TEST_CASE(an_undo_goes_where_the_text_of_its_command_is),
-        TEST_CASE(an_undo_of_an_old_step_goes_to_its_line)};
+        TEST_CASE(an_undo_of_an_old_step_goes_to_its_line), TEST_CASE(a_moment_is_in_seconds),
+        TEST_CASE(a_moment_goes_over_the_steps_of_the_app),
+        TEST_CASE(a_moment_ends_where_the_steps_are_too_old), TEST_CASE(a_moment_of_any_clock)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

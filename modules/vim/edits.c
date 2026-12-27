@@ -490,6 +490,28 @@ bool bk_vim_edits_fit(bk_vim_window *window, const bk_vim_edits *edits) {
     return bk_vim_room_fits(window, &command);
 }
 
+/// The clock of the app, in seconds.
+static uint32_t edits_second(const struct blk_vim *vim) {
+    const uint64_t second = vim->time_ms / 1000U;
+    const uint32_t kept = second < UINT32_MAX ? (uint32_t)second : UINT32_MAX - 1U;
+    BK_ASSERT(kept < UINT32_MAX);
+    BK_ASSERT(kept <= second);
+    return kept;
+}
+
+void bk_vim_undo_second_after(bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    window->buffer->undo_second = edits_second(window->vim) + 1U;
+    BK_ASSERT(window->buffer->undo_second > 0);
+}
+
+void bk_vim_undo_second_now(bk_vim_window *window, uint32_t tag) {
+    const bk_vim_undo_cursor *known = &window->buffer->undo_cursors[tag % BK_VIM_UNDO_CURSORS];
+    BK_ASSERT(window->buffer->document != NULL);
+    BK_ASSERT(known->tag == 0 || known->tag >= BLK_VIM_TAG_FIRST);
+    if (tag != 0 && known->tag == tag) window->buffer->undo_second = known->second;
+}
+
 static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
     const struct blk_vim *vim = window->vim;
     if (vim->scratch.is_full) return false;
@@ -521,7 +543,10 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
         if (is_edit && is_first) {
             bk_vim_marks_keep(window, &marks);
             window->buffer->undo_cursors[window->change_tag % BK_VIM_UNDO_CURSORS] =
-                (bk_vim_undo_cursor){.tag = window->change_tag, .cursor = window->change_cursor};
+                (bk_vim_undo_cursor){.tag = window->change_tag,
+                    .cursor = window->change_cursor,
+                    .second = edits_second(window->vim)};
+            bk_vim_undo_second_after(window);
         }
         // A step that does more than to move some lines is not known.
         window->buffer->undo_moved[window->change_tag % BK_VIM_UNDO_MOVED].tag = 0;

@@ -33,8 +33,8 @@ macros, mappings, `:normal` and `:g`. Here nothing is allocated after an object 
 ## Consequences
 
 - The undo of Vim and the one of the editor are the same, and an app may mix both.
-- The public API got `blk_pattern_*`, `blk_letter_columns`, `rows_seen`, `blk_document_edit_room` and
-  `blk_document_undo_room`. Another module may use them.
+- The public API got `blk_pattern_*`, `blk_letter_columns`, `rows_seen`, `blk_document_edit_room`,
+  `blk_document_undo_room` and `blk_document_undo_step`. Another module may use them.
 - With several cursors in the editor, Vim takes the first one, and gives one back.
 - An app has to answer `BLK_VIM_REQUEST_ROOM`, or nothing goes on until `blk_vim_escape`.
 - `:g` inside of `:g` is refused, as Vim does, and so is a depth of more than 32.

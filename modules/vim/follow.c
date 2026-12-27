@@ -454,6 +454,7 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
         }
         follow_frames(window, knows_all);
         window->version = version;
+        bk_vim_undo_second_after(window); // Of the app: since the last key, so it is of now.
     }
     follow_clamp(window);
     if (!is_same) {

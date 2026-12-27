@@ -72,6 +72,7 @@ set(vim_sources
   modules/vim/targets_far.c
   modules/vim/typeahead.c
   modules/vim/undo.c
+  modules/vim/undo_far.c
   modules/vim/visual.c
   modules/vim/walk.c)
 add_library(blinky_vim STATIC ${vim_sources})

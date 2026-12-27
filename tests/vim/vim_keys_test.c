@@ -163,6 +163,26 @@ static void an_undo_goes_where_the_command_was_typed(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// A line that is cut changes itself, and one that is opened is after it.
+static void a_redo_knows_the_line_that_was_cut(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        {text, "G:2s/f/\\r/<CR>u<C-r>",
+            "one two three\n\nour five six\nseven eight nine\nten eleven twelve", 28},
+        {text, "G:2s/i/\\r/<CR>u<C-r>",
+            "one two three\nfour f\nve six\nseven eight nine\nten eleven twelve", 28},
+        {text, "G:2s/x/\\r/<CR>u<C-r>",
+            "one two three\nfour five si\n\nseven eight nine\nten eleven twelve", 28},
+        {text, ":2s/i/\\r/<CR>u<C-r>",
+            "one two three\nfour f\nve six\nseven eight nine\nten eleven twelve", 0},
+        {text, ":2s/x/\\r/<CR>u<C-r>",
+            "one two three\nfour five si\n\nseven eight nine\nten eleven twelve", 0},
+        {text, "G:2s/$/\\r/<CR>u<C-r>",
+            "one two three\nfour five six\n\nseven eight nine\nten eleven twelve", 29},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 static void an_undo_of_nothing_ends_what_types_it(void) {
     static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
     static const typed_case cases[] = {
@@ -185,6 +205,117 @@ static void an_undo_of_nothing_ends_what_types_it(void) {
         {text, ":undo|2d<CR>", "one two three\nseven eight nine\nten eleven twelve", 14},
         {text, ":redo|2d<CR>", "one two three\nseven eight nine\nten eleven twelve", 14},
         {text, ":nnoremap Q :undo<Bar>2d<lt>CR>x<CR>Q", text, 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// The undo is one line, so `g-` and `g+` go back and on as `u` and CTRL-R.
+static void a_moment_is_a_number_of_steps(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        {text, "xxg-", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xxg-g-g-x", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xxg-g+x", " two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx5g-jx", "one two three\nour five six\nseven eight nine\nten eleven twelve", 14},
+        {text, "xxuug+5g+jx", "e two three\nour five six\nseven eight nine\nten eleven twelve", 12},
+        {text, "xg-g+xg-ix<Esc>",
+            "xne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "iab<Esc>xg-g-g+",
+            "abone two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xiab<C-o>g-cd<Esc>",
+            "cdne two three\nfour five six\nseven eight nine\nten eleven twelve", 1},
+        {text, "xwma0xg-`ax", "ne wo three\nfour five six\nseven eight nine\nten eleven twelve", 3},
+        {text, "yiwxxg-P", "nne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        // The keys do not end a mapping, as `u` does, and in an area or after an operator they are
+        // none.
+        {text, ":nnoremap Q 5g-jx<CR>xxQ",
+            "one two three\nour five six\nseven eight nine\nten eleven twelve", 14},
+        {text, ":nnoremap Q g+jx<CR>xxQ",
+            "e two three\nour five six\nseven eight nine\nten eleven twelve", 12},
+        {text, "x:g/e/normal g-<CR>x",
+            "one two three\nfour five six\nseven eight nine\nen eleven twelve", 45},
+        {text, "xxlvlg-x", "ewo three\nfour five six\nseven eight nine\nten eleven twelve", 1},
+        {text, "xddvg-d", "our five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xxuvg+d", "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "dg-x", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        // The commands.
+        {text, "xx:earlier<CR>jx",
+            "ne two three\nour five six\nseven eight nine\nten eleven twelve", 13},
+        {text, "xx:ea<CR>", "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xxu:lat<CR>", "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xxuu:later 2<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx:earl1<CR>", "ne two three\nfour five six\nseven eight nine\nten eleven twelve",
+            0},
+        {text, "xx:earlier  1  <CR>",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx:earlier 0<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xxu:later 0<CR>",
+            "ne two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx:earlier|later<CR>jx",
+            "e two three\nour five six\nseven eight nine\nten eleven twelve", 12},
+        {text, "xx:earlier 1|2d<CR>", "ne two three\nseven eight nine\nten eleven twelve", 13},
+        {text, "xx:earlier 9|2d<CR>", "one two three\nseven eight nine\nten eleven twelve", 14},
+        {text, "xx:later 9|2d<CR>", "e two three\nseven eight nine\nten eleven twelve", 12},
+        {text, ":nnoremap Q :earlier 9<lt>CR>jx<CR>xxQ",
+            "one two three\nour five six\nseven eight nine\nten eleven twelve", 14},
+        {text, ":g/e/earlier<CR>", text, 45},
+        {text, "xx:earlier 1d<CR>", text, 0},
+        {text, "xxuu:later 1h<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// What is not a number and a unit is refused, and the line ends there.
+static void a_moment_that_is_not_one_is_refused(void) {
+    static const char text[] = "one two three\nfour five six\nseven eight nine\nten eleven twelve";
+    static const typed_case cases[] = {
+        {text, "xx:earlier x|2d<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx:earlier s|2d<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx:earlier 1x|2d<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx:earlier 1 s|2d<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx:earlier 1ss|2d<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx:earlier -1|2d<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx:earlier!|2d<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        {text, "xx:2earlier|2d<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+        // Neovim counts the times that the file was written. Here nobody knows them.
+        {text, "xx:earlier 1f|2d<CR>",
+            "e two three\nfour five six\nseven eight nine\nten eleven twelve", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `j` and `k` go to the column of before `g-` and `:undo`, and after `u` to the one where it left
+/// the cursor.
+static void only_u_measures_the_column_again(void) {
+    static const char text[] = "\n\nendend";
+    static const typed_case cases[] = {
+        {text, "G$xhukj", text, 7},
+        {text, "G$xhg-kj", text, 5},
+        {text, "G$xh:undo<CR>kj", text, 5},
+        {text, "G$xh:earlier<CR>kj", text, 5},
+        {text, "G$xhu<C-r>kj", "\n\nenden", 6},
+        {text, "G$xhug+kj", "\n\nenden", 6},
+        {text, "G$xhu:redo<CR>kj", "\n\nenden", 6},
+        {text, "Gx$ggg-kj", text, 7},
+        {text, "Gx$g-g-kj", text, 7},
+        {text, "Gx$uukj", text, 2},
+        {text, "Gx$g+kj", "\n\nndend", 6},
+        {text, "Gx$<C-r>kj", "\n\nndend", 6},
+        {text, "G$xgg:earlier 1d<CR>G", text, 6},
+        // Far from where it was typed, a redo goes to that column too.
+        {text, ":g/n/normal! A;<CR>g-g+", "\n\nendend;", 8},
+        {text, ":g/n/normal! A;<CR>u<C-r>", "\n\nendend;", 2},
     };
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
@@ -2759,8 +2890,9 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
     TEST_CASE(the_undo_of_a_put_goes_where_its_area_was_typed),
     TEST_CASE(an_undo_goes_where_the_command_was_typed),
-    TEST_CASE(an_undo_of_nothing_ends_what_types_it),
-    TEST_CASE(a_letter_may_be_made_with_control_v),
+    TEST_CASE(an_undo_of_nothing_ends_what_types_it), TEST_CASE(a_moment_is_a_number_of_steps),
+    TEST_CASE(a_moment_that_is_not_one_is_refused), TEST_CASE(a_redo_knows_the_line_that_was_cut),
+    TEST_CASE(only_u_measures_the_column_again), TEST_CASE(a_letter_may_be_made_with_control_v),
     TEST_CASE(a_carriage_return_over_a_letter_is_a_line_break),
     TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),
     TEST_CASE(a_put_with_indentation_takes_the_place_of_an_area),

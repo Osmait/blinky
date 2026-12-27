@@ -56,6 +56,11 @@ void bk_vim_change_typed(bk_vim_window *window);
 /// Where the cursor was before a step of undo, or BK_VIM_NOWHERE if it is too old.
 uint32_t bk_vim_undo_cursor_of(const bk_vim_window *window, uint32_t tag);
 
+/// The moment from which `:earlier` and `:later` count: one second after a change that is new, or
+/// the one of the step that was undone or done again.
+void bk_vim_undo_second_after(bk_vim_window *window);
+void bk_vim_undo_second_now(bk_vim_window *window, uint32_t tag);
+
 uint64_t bk_vim_version(const bk_vim_window *window);
 
 void bk_vim_mark_set(const bk_vim_window *window, bk_vim_mark *mark, uint32_t place);

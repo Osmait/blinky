@@ -87,6 +87,10 @@ uint32_t bk_history_undo_group(const bk_history *history);
 bool bk_history_trees_are_last(const bk_history *history);
 uint32_t bk_history_redo_group(const bk_history *history);
 
+/// How many records the group has that comes after `passed` of them, going back or, with `is_redo`,
+/// on: they are of the groups before it, whole. Zero if there are no more.
+uint32_t bk_history_group_after(const bk_history *history, bool is_redo, uint32_t passed);
+
 /// What a record took out is a tree, or it is not one any more.
 void bk_history_tree_set(bk_history *history, bk_record *record, uint32_t tree);
 void bk_history_tree_clear(bk_history *history, bk_record *record);

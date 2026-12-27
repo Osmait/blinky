@@ -181,6 +181,7 @@ typedef struct bk_vim_visual {
 typedef struct bk_vim_undo_cursor {
     uint32_t tag; // Zero is no one.
     uint32_t cursor;
+    uint32_t second; // Of its first edit.
 } bk_vim_undo_cursor;
 
 /// Whole lines that go to another place of the text, as `:m` does it. In bytes, and as if the last
@@ -232,6 +233,7 @@ typedef struct bk_vim_buffer {
     bk_vim_mark specials[BK_VIM_MARK_SPECIALS];
     bk_vim_visual visual;
     bk_vim_undo_cursor undo_cursors[BK_VIM_UNDO_CURSORS];
+    uint32_t undo_second; // From when `:earlier` and `:later` count.
     bk_vim_undo_moved undo_moved[BK_VIM_UNDO_MOVED];
     bk_vim_undo_marks undo_marks[BK_VIM_UNDO_MARKS];
     bool has_leaving;         // Some mark `is_leaving`.

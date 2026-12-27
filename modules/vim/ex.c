@@ -59,6 +59,7 @@ static const ex_known ex_table[] = {
     {"copy", 2, BK_VIM_EX_COPY, TAKES_FOLD, 0}, {"t", 1, BK_VIM_EX_COPY, TAKES_FOLD, 0},
     {">", 1, BK_VIM_EX_RIGHT, TAKES_FOLD, 0}, {"<", 1, BK_VIM_EX_LEFT, TAKES_FOLD, 0},
     {"undo", 1, BK_VIM_EX_UNDO, 0, 0}, {"redo", 3, BK_VIM_EX_REDO, 0, 0},
+    {"earlier", 2, BK_VIM_EX_EARLIER, 0, 0}, {"later", 3, BK_VIM_EX_LATER, 0, 0},
     {"nohlsearch", 3, BK_VIM_EX_NO_HIGHLIGHT, 0, 0}, {"set", 2, BK_VIM_EX_SET, 0, 0},
     {"setlocal", 4, BK_VIM_EX_SET_LOCAL, 0, 0}, {"setglobal", 4, BK_VIM_EX_SET_GLOBAL, 0, 0},
     {"registers", 3, BK_VIM_EX_REGISTERS, 0, 0}, {"display", 2, BK_VIM_EX_REGISTERS, 0, 0},
@@ -250,12 +251,13 @@ static bk_vim_text ex_argument(
     return bk_vim_build_text(&build);
 }
 
-/// Whether a command that the app defined may have what goes before its argument. If not, it says
-/// so.
+/// Whether a command that the app defined, or one that goes to a moment, may have what goes before
+/// its argument. If not, it says so.
 static bool ex_may_have(bk_vim_window *window, const bk_vim_ex_command *command) {
     BK_ASSERT(command->id != BK_VIM_EX_NONE);
     BK_ASSERT(!command->is_defined || command->id == BK_VIM_EX_APP);
-    if (!command->is_defined) return true;
+    const bool is_moment = command->id == BK_VIM_EX_EARLIER || command->id == BK_VIM_EX_LATER;
+    if (!command->is_defined && !is_moment) return true;
     if (command->range.given > 0 && (command->modes & BLK_VIM_COMMAND_RANGE) == 0) {
         bk_vim_fail(window, BK_VIM_TEXT("E481: No range allowed"), (bk_vim_text){0});
         return false;

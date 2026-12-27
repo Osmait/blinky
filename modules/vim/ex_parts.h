@@ -26,6 +26,8 @@ typedef enum bk_vim_ex_id {
     BK_VIM_EX_LEFT,
     BK_VIM_EX_UNDO,
     BK_VIM_EX_REDO,
+    BK_VIM_EX_EARLIER,
+    BK_VIM_EX_LATER,
     BK_VIM_EX_NORMAL,
     BK_VIM_EX_PRINT,
     BK_VIM_EX_NUMBER,
@@ -90,6 +92,9 @@ void bk_vim_ex_range_folds(const bk_vim_window *window, bk_vim_ex_range *range, 
 
 /// True if nothing was written after the name of a command that takes nothing. If not, it says it.
 bool bk_vim_ex_nothing(bk_vim_window *window, bk_vim_text written);
+
+/// `:earlier` and `:later`.
+bool bk_vim_ex_undo_far(bk_vim_window *window, const bk_vim_ex_command *command);
 
 /// `:d 3`: the count makes a range that starts in the last row of the other one.
 bool bk_vim_ex_count(bk_vim_window *window, bk_vim_ex_range *range, bk_vim_text written);

@@ -234,6 +234,26 @@ static void brackets_read(world *self) {
     }
 }
 
+// The first step is the one of `blk_document_undo_tag`, and there is an end.
+static void steps_read(const world *self, uint32_t is_redo) {
+    uint32_t tag = 0;
+    uint32_t next = 0;
+    uint32_t place = 0;
+    uint32_t steps = 0;
+    const blk_result known = blk_document_undo_tag(self->document, is_redo, &tag);
+    blk_result found = blk_document_undo_step(self->document, is_redo, &place, &next);
+    TEST_CHECK(found == known);
+    TEST_CHECK(found != BLK_OK || next == tag);
+    while (found == BLK_OK) {
+        const uint32_t before = place;
+        steps += 1;
+        found = blk_document_undo_step(self->document, is_redo, &place, &next);
+        TEST_CHECK(found == BLK_OK ? place > before : place == before);
+    }
+    TEST_CHECK(found == BLK_NOTHING_TO_DO);
+    TEST_CHECK(steps <= place);
+}
+
 static void everything_read(world *self) {
     self->size = blk_text_end(blk_document_text(self->document)).byte;
     finding_read(self);
@@ -245,9 +265,8 @@ static void everything_read(world *self) {
     blk_change changes[2];
     const uint32_t count = blk_document_changes(self->document, changes, 2);
     TEST_CHECK(count == blk_document_changes(self->document, NULL, 0));
-    uint32_t tag = 0;
-    (void)blk_document_undo_tag(self->document, 0, &tag);
-    (void)blk_document_undo_tag(self->document, 1, &tag);
+    steps_read(self, 0);
+    steps_read(self, 1);
 }
 
 // What an app asks about a place, with no change

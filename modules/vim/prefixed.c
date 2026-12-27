@@ -174,6 +174,9 @@ static bool prefixed_g_change(bk_vim_window *window, uint32_t key) {
     case '&':
         bk_vim_pending_clear(window);
         return bk_vim_ex_run(window, BK_VIM_TEXT("%s//~/&"));
+    case '-':
+    case '+':
+        return !is_visual && bk_vim_ended(window, bk_vim_undo(window, count, key == '+', false));
     default:
         break;
     }

@@ -564,6 +564,14 @@ blk_result blk_document_edit_room(blk_document *document, const blk_command *com
 // can be redone, so here it is BLK_LIMIT_REACHED. BLK_NOTHING_TO_DO if there is none.
 blk_result blk_document_undo_room(blk_document *document, uint32_t is_redo, blk_answer *answer);
 
+// The tags of all the steps of undo, or of redo with `is_redo`, one after another, for who goes to
+// a moment: `blinky_vim` keeps when each step was done. With `place` at zero it is the tag of
+// `blk_document_undo_tag`, and each call leaves in `place` where the step after it is, further from
+// now. BLK_NOTHING_TO_DO after the last one. A place is good until the document changes, and
+// BLK_INVALID is for one that no call gave.
+blk_result blk_document_undo_step(
+    const blk_document *document, uint32_t is_redo, uint32_t *place, uint32_t *tag);
+
 // Several people in one text ------
 
 // `blinky_together` does all of this. It is here for who has another way to join what several
