@@ -707,6 +707,55 @@ static void who_hears_changes_while_typing(void) {
     }
 }
 
+// What was asked before a paste that waits is of another place now. Nobody sees it there, and its
+// answer does not come in until the paste ends.
+static void what_was_asked_before_a_paste_waits(void) {
+    static const uint32_t ends[] = {BLK_DO_SEQUENCE_CONTINUE, BLK_DO_SEQUENCE_CANCEL};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        coloured self;
+        hearing all = {.picks = NULL};
+        (void)pasting_ready(&self);
+        proposals_put(&all, &self.world, true);
+        arguments_put(&all, &self.world, true);
+        const blk_piece point = {.text = letters("."), .text_bytes = 1};
+        TEST_CHECK(blk_completion_sources_set(all.completion, &point, 1) == BLK_OK);
+        TEST_CHECK(blk_completion_ask(all.completion, 0) == BLK_OK);
+        blk_signatures_ask(all.signatures);
+        blk_completion_state list = {.size = sizeof(list)};
+        blk_signatures_state state = {.size = sizeof(state)};
+        TEST_CHECK(blk_completion_state_get(all.completion, &list) == BLK_OK);
+        TEST_CHECK(blk_signatures_state_get(all.signatures, &state) == BLK_OK);
+        TEST_CHECK(list.request == 1 && list.line == 301 && list.unit == 0);
+        TEST_CHECK(state.request == 1 && state.line == 301 && state.unit == 0);
+        TEST_CHECK(
+            run_with(&self.world, BLK_DO_PASTE, BLK_HOW_KEYBOARD, "b\n  end") == BLK_NEEDS_TOKENS);
+        TEST_CHECK(blk_signatures_state_get(all.signatures, &state) == BLK_BUSY);
+        TEST_CHECK(blk_signatures_answer(all.signatures, 1, 2, 0) == BLK_BUSY);
+        TEST_CHECK(blk_completion_state_get(all.completion, &list) == BLK_OK);
+        TEST_CHECK(list.request == 0 && list.seen == BLK_COMPLETION_HIDDEN);
+        const blk_completion_answer late = {.size = sizeof(late), .request = 1};
+        TEST_CHECK(blk_completion_answer_give(all.completion, &late) == BLK_BUSY);
+        TEST_CHECK(blk_document_colours_run(self.colours, 1000) == 1);
+        const blk_editor_command end = {.size = sizeof(end), .kind = ends[index]};
+        TEST_CHECK(blk_editor_do(self.world.editor, &end, NULL) == BLK_OK);
+        TEST_CHECK(blk_signatures_answer(all.signatures, 1, 2, 0) == BLK_NOTHING_TO_DO);
+        // When the paste is taken out, the cursor is where the proposals were asked.
+        TEST_CHECK(blk_completion_state_get(all.completion, &list) == BLK_OK);
+        TEST_CHECK(list.request == index && list.line == index * 301U && list.unit == 0);
+        TEST_CHECK(blk_completion_answer_give(all.completion, &late) ==
+                   (index == 0 ? BLK_NOTHING_TO_DO : BLK_OK));
+        TEST_CHECK(blk_signatures_state_get(all.signatures, &state) == BLK_OK);
+        TEST_CHECK(state.request == 0 && state.seen == 0 && state.is_waiting == 1);
+        blk_signatures_tick(all.signatures);
+        TEST_CHECK(blk_signatures_state_get(all.signatures, &state) == BLK_OK);
+        TEST_CHECK(state.request == 2 && state.line == (index == 0 ? 302U : 301U));
+        TEST_CHECK(state.unit == (index == 0 ? 3U : 0U));
+        proposals_put(&all, &self.world, false);
+        arguments_put(&all, &self.world, false);
+        coloured_close(&self);
+    }
+}
+
 // The same while a paste waits for its colours.
 static void who_hears_changes_while_a_paste_waits(void) {
     for (uint32_t way = 0; way < (HEARS_ALL + 1U) * (HEARS_ALL + 1U); way += 1) {
@@ -1703,6 +1752,7 @@ int main(void) {
         TEST_CASE(a_paste_that_waits_is_formatted),
         TEST_CASE(who_hears_changes_while_typing),
         TEST_CASE(who_hears_changes_while_a_paste_waits),
+        TEST_CASE(what_was_asked_before_a_paste_waits),
         TEST_CASE(a_sequence_ends_with_its_editor),
         TEST_CASE(occurrences_and_find),
         TEST_CASE(a_snippet_goes_in),

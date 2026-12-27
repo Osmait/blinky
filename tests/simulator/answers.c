@@ -32,8 +32,18 @@ static void answer_proposals(sim *self, sim_editor *editor, uint32_t request, ui
     }
     const blk_completion_answer answer = {
         .size = sizeof(answer), .request = request, .lists = lists, .lists_count = count};
-    sim_did(self, "blk_completion_answer_give",
-        blk_completion_answer_give(editor->completion, &answer), ANSWERED | SIM_BIT(BLK_BUSY));
+    const blk_result done = blk_completion_answer_give(editor->completion, &answer);
+    // It was asked at a place of the text before the sequence.
+    TEST_CHECK(!editor->is_open || done != BLK_OK);
+    sim_did(self, "blk_completion_answer_give", done,
+        ANSWERED | (editor->is_open ? SIM_BIT(BLK_BUSY) : 0U));
+}
+
+static void answer_signatures(
+    sim *self, sim_editor *editor, uint32_t request, uint32_t count, uint32_t active) {
+    const blk_result done = blk_signatures_answer(editor->signatures, request, count, active);
+    TEST_CHECK((done == BLK_BUSY) == editor->is_open);
+    sim_did(self, "blk_signatures_answer", done, SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_BUSY));
 }
 
 static void answer_format(
@@ -95,9 +105,7 @@ static void app_signatures_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
     if (editor == NULL || editor->signatures == NULL) return;
     const uint32_t count = sim_choose(self, 3);
-    sim_did(self, "blk_signatures_answer",
-        blk_signatures_answer(editor->signatures, event->request, count, sim_choose(self, 3)),
-        SIM_BIT(BLK_NOTHING_TO_DO));
+    answer_signatures(self, editor, event->request, count, sim_choose(self, 3));
 }
 
 /// Edits in order, some of them out of what was asked.
@@ -182,9 +190,7 @@ static void answer_failed(sim *self, const sim_server_asked *asked, sim_editor *
         answer_proposals(self, editor, asked->core_request, asked->sources, &none);
     }
     if (asked->method == BLK_LSP_TEXT_DOCUMENT_SIGNATURE_HELP && editor->signatures != NULL) {
-        sim_did(self, "blk_signatures_answer",
-            blk_signatures_answer(editor->signatures, asked->core_request, 0, 0),
-            SIM_BIT(BLK_NOTHING_TO_DO));
+        answer_signatures(self, editor, asked->core_request, 0, 0);
     }
 }
 
@@ -240,9 +246,7 @@ static void answer_good(
         blk_lsp_signatures said = {.size = sizeof(said)};
         TEST_CHECK(blk_lsp_signatures_get(from, &said) == BLK_OK);
         if (editor->signatures == NULL) return;
-        sim_did(self, "blk_signatures_answer",
-            blk_signatures_answer(editor->signatures, asked->core_request, said.count, said.active),
-            SIM_BIT(BLK_NOTHING_TO_DO));
+        answer_signatures(self, editor, asked->core_request, said.count, said.active);
     } else if (asked->method == BLK_LSP_TEXT_DOCUMENT_DOCUMENT_HIGHLIGHT) {
         blk_lsp_item items[ITEMS_MAX];
         TEST_CHECK(blk_lsp_items_get(from, items, ITEMS_MAX, &count) == BLK_OK);
@@ -370,7 +374,7 @@ void sim_answer_take(sim *self, const blk_lsp_event *event) {
 static void answer_follow_signatures(sim *self, sim_editor *editor) {
     if (editor->signatures == NULL) return;
     blk_signatures_state sign = {.size = sizeof(sign)};
-    TEST_CHECK(blk_signatures_state_get(editor->signatures, &sign) == BLK_OK);
+    if (blk_signatures_state_get(editor->signatures, &sign) == BLK_BUSY) return;
     if (sign.is_waiting != 0) sim_later(self, app_tick_event, editor->number, 1);
     if (sign.request != 0 && sign.request != editor->signatures_asked) {
         editor->signatures_asked = sign.request;

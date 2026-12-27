@@ -2966,7 +2966,8 @@ typedef struct blk_completion_answer {
 } blk_completion_answer;
 
 // What the sources that were asked said, once each. BLK_NOTHING_TO_DO if nobody waits for it any
-// more. If something in it is wrong it is BLK_INVALID, and the request still waits.
+// more. If something in it is wrong it is BLK_INVALID, and the request still waits. BLK_BUSY while
+// a sequence is open, and after it the app gives it again: it may still be waited for.
 blk_result blk_completion_answer_give(
     blk_completion *completion, const blk_completion_answer *answer);
 
@@ -3247,11 +3248,14 @@ typedef struct blk_signatures_state {
     uint32_t unit; // Of UTF-16, in the line.
 } blk_signatures_state;
 
+// BLK_BUSY while a sequence is open: what was asked is of the place before it, and at its end it is
+// asked again.
 blk_result blk_signatures_state_get(blk_signatures *signatures, blk_signatures_state *state);
 
 // How many there are, and which one is the best: the first one if `active` is none of them, as LSP
 // says. None, or an error of the source, closes them.
-// BLK_NOTHING_TO_DO if nobody waits for it any more, and then the app forgets those texts.
+// BLK_NOTHING_TO_DO if nobody waits for it any more, and then the app forgets those texts. BLK_BUSY
+// while a sequence is open, and they are of no use after it.
 blk_result blk_signatures_answer(
     blk_signatures *signatures, uint32_t request, uint32_t count, uint32_t active);
 

@@ -166,7 +166,9 @@ static void check_offers(sim_editor *editor) {
     }
     if (editor->signatures == NULL) return;
     blk_signatures_state sign = {.size = sizeof(sign)};
-    TEST_CHECK(blk_signatures_state_get(editor->signatures, &sign) == BLK_OK);
+    const blk_result known = blk_signatures_state_get(editor->signatures, &sign);
+    TEST_CHECK(known == (editor->is_open ? BLK_BUSY : BLK_OK));
+    if (known != BLK_OK) return;
     TEST_CHECK(sign.seen == 0 ? sign.count == 0 : sign.active < sign.count);
 }
 

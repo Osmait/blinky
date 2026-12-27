@@ -184,6 +184,8 @@ blk_result blk_signatures_state_get(blk_signatures *signatures, blk_signatures_s
     BK_ASSERT(state != NULL);
     const blk_result known = bk_app_signatures_state_fits(state);
     if (known != BLK_OK) return known;
+    // What was asked is of the place before the sequence, which hears of it at its end.
+    if (bk_api_editor(self->editor)->is_in_sequence) return BLK_BUSY;
     const bk_signatures *inside = &self->inside;
     blk_signatures_state own = {.seen = inside->seen.request,
         .count = inside->seen.count,
@@ -215,6 +217,7 @@ blk_result blk_signatures_answer(
     blk_signatures *signatures, uint32_t request, uint32_t count, uint32_t active) {
     api_signatures *self = signatures_of(signatures);
     if (request == 0) return BLK_INVALID;
+    if (bk_api_editor(self->editor)->is_in_sequence) return BLK_BUSY;
     const uint32_t best = active < count ? active : 0;
     const bool is_used = bk_signatures_answer(&self->inside, request, count, best);
     BK_ASSERT(!is_used || !bk_signatures_is_asked(&self->inside));

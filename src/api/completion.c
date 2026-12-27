@@ -526,6 +526,7 @@ blk_result blk_completion_answer_give(
     if (own.lists == NULL && own.lists_count > 0) return BLK_INVALID;
     if (own.blocks == NULL && own.blocks_count > 0) return BLK_INVALID;
     if (own.blocks_count > BLOCKS_MAX) return BLK_LIMIT_REACHED;
+    if (self->inside.editor->is_in_sequence) return BLK_BUSY;
     // One that comes late is of no use, and its places may no longer be of the text.
     const bk_completion_request *request = &self->inside.request;
     if (!request->is_waiting || request->number != own.request) return BLK_NOTHING_TO_DO;
