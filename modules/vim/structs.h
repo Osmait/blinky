@@ -313,6 +313,7 @@ typedef struct bk_vim_insert {
     uint32_t count_want; // The column of before an insert with a count, or BK_VIM_NOWHERE.
     bk_vim_kept raw;     // The keys, as the register `".` has them.
     uint32_t start;
+    uint32_t start_typed; // The `start` of before the last cursor keys, for CTRL-G `j` and `k`.
     uint32_t start_first; // `Insstart_orig`: where CTRL-W and CTRL-U stop once.
     bk_vim_replaced *replaced;
     uint32_t replaced_count;

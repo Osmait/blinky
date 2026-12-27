@@ -506,7 +506,7 @@ static bool insert_edits_indent(bk_vim_window *window, uint32_t columns) {
     } else if (!insert_edits_one(window, start, start + old, indent, start + column)) {
         return false;
     }
-    uint32_t *const starts[] = {&insert->start, &insert->start_first};
+    uint32_t *const starts[] = {&insert->start, &insert->start_typed, &insert->start_first};
     for (uint32_t index = 0; index < sizeof(starts) / sizeof(starts[0]); index += 1) {
         if (*starts[index] < start || *starts[index] > end) continue;
         insert_edits_start(starts[index], start, old, indent.size, is_in_text);

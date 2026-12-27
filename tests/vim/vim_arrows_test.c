@@ -1,0 +1,118 @@
+// The cursor keys of an insert, row by row, as Neovim does them: CTRL-G `j` and `k`, which go to
+// the column where the insert started, and Home and End with Control, which go to the ends of the
+// text.
+#include "test.h"
+#include "vim_world.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define CHECK_ROWS(rows) vim_world_rows((rows), (uint32_t)(sizeof(rows) / sizeof((rows)[0])))
+
+static void a_line_goes_to_the_column_of_the_start(void) {
+    static const vim_row rows[] = {
+        {"one\ntwo three\n\nsix seven", "wiX<C-g>jY<Esc>", "one\nXtwo three\nY\nsix seven", 15},
+        {"one\ntwo three\n\nsix seven", "2liX<C-g>jY<C-g>jZ<Esc>", "onXe\ntwYo three\nZ\nsix seven",
+            16},
+        {"one\ntwo three\n\nsix seven", "2liX<C-g><Down>Y<C-g><C-j>Z<Esc>",
+            "onXe\ntwYo three\nZ\nsix seven", 16},
+        {"one\ntwo three\n\nsix seven", "4G4liab<C-g>kY<C-g>kZ<Esc>u.",
+            "YZone\nabtwo three\nY\nsix abseven", 1},
+        {"one\ntwo three\n\nsix seven", "4G4liab<C-g><Up>Y<C-g><C-k>Z<Esc>",
+            "one\nZtwo three\nY\nsix abseven", 4},
+        {"one\ntwo three\n\nsix seven", "iab<C-g>kY<Esc>", "abYone\ntwo three\n\nsix seven", 2},
+        {"one\ntwo three\n\nsix seven", "4G4liab<C-g>jY<Esc>", "one\ntwo three\n\nsix abYseven",
+            21},
+        {"one\ntwo three\n\nsix seven", "2G3liab<Left><C-g>jY<Esc>",
+            "one\ntwoab three\nY\nsix seven", 16},
+        {"one\ntwo three\n\nsix seven", "1l3iab<C-g>jY<Esc>", "oabne\ntYwo three\n\nsix seven", 7},
+        {"one\ntwo three\nabcdef\nsix seven", "1liab<C-g>jY<Esc>j.",
+            "oabne\ntYwo three\naabbcdef\nsYix seven", 27},
+        {"one\ntwo three\n\nsix seven", "2G3liX<C-g>j<Down>Y<Esc>", "one\ntwoX three\n\nsix Yseven",
+            20},
+        {"one\ntwo three\n\nsix seven", "2G3lRX<C-g>jY<Esc>", "one\ntwoXthree\nY\nsix seven", 14},
+        {"one\ntwo three\n\nsix seven", "2G3liX<C-g>j<C-w>Y<Esc>", "one\ntwoX threeY\nsix seven",
+            14},
+        {"one\n\ttwo three\n\nsix seven", "2G3liXé<C-g>jY<C-g>jZ<Esc>",
+            "one\n\ttwXéo three\nY\nZsix seven", 20},
+        {"abcd\nabcd\nabcd\nabcd", "2G2l<C-v>jIX<C-g>jY<Esc>", "abcd\nabXcd\nabYcd\nabcd", 13},
+        {"abcd\nabcd\nabcd\nabcd", "2G2loX<C-g>jY<Esc>", "abcd\nabcd\nX\nYabcd\nabcd", 12},
+        {"abcd\nabcd\nabcd\nabcd", "2G2lAX<C-g>jY<C-g>kZ<Esc>u", "abcd\nabcdX\nabcdY\nabcd", 9},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5liab<Left><Left><Left><C-g>jY<Esc>",
+            "abcdeabfgh\nabcdeYfgh\nabcdefgh\nabcdefgh", 16},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5liab<Home><C-g>jY<C-g>jZ<Esc>",
+            "abcdeabfgh\nabcdeYfgh\nabcdeZfgh\nabcdefgh", 26},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5liab<C-g>j<C-g>jY<Esc>",
+            "abcdeabfgh\nabcdefgh\nabcdeYfgh\nabcdefgh", 25},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5liab<C-g>j<Down>Y<Esc>",
+            "abcdeabfgh\nabcdefgh\nabcdefgYh\nabcdefgh", 27},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5liab<Down><C-g>jY<Esc>",
+            "abcdeabfgh\nabcdefgh\nabcdeYfgh\nabcdefgh", 25},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5liab<BS><BS><BS>x<C-g>jY<Esc>",
+            "abcdxfgh\nabcdeYfgh\nabcdefgh\nabcdefgh", 14},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5liab<C-g>uc<C-g>jY<Esc>",
+            "abcdeabcfgh\nabcdefgYh\nabcdefgh\nabcdefgh", 19},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5liab<C-o>h<C-g>jY<Esc>",
+            "abcdeabfgh\nabcdefYgh\nabcdefgh\nabcdefgh", 17},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5liab<C-o>h<C-g>jY<Esc>gg0.",
+            "Yabcdeabfgh\nabcdefYgh\nabcdefgh\nabcdefgh", 0},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5liab<Left><C-g>jY<Esc>gg0.",
+            "ababcdeabfgh\nYabcdeYfgh\nabcdefgh\nabcdefgh", 13},
+        {"abcdefgh\nabcdefgh\nabcdefgh\nabcdefgh", "5lia<C-g>jY<Esc>uU",
+            "abcdeafgh\nabcdefgh\nabcdefgh\nabcdefgh", 15},
+        {"  abcdefgh\n  abcdefgh\nabcdefgh\nabcdefgh", "2lA<CR><C-g>jY<Esc>",
+            "  abcdefgh\n\n  abcdefghY\nabcdefgh\nabcdefgh", 22},
+        {"  abcdefgh\n  abcdefgh\nabcdefgh\nabcdefgh", "2lA<CR>x<C-g>jY<Esc>",
+            "  abcdefgh\n  x\n  abcdefghY\nabcdefgh\nabcdefgh", 25},
+        {"abcd\nabcd\nabcd\nabcd", "2G2l<C-v>jcX<C-g>kY<Esc>", "abYcd\nabXd\nabXd\nabcd", 2},
+        {"abcd\nabcd\nabcd\nabcd", "2G2l<C-v>jcX<C-g>kY<Esc>j0.", "YabYcd\nXbXd\nXbXd\nabcd", 0},
+        {"abcd\nabcd\nabcd\nabcd", "2G2lcwX<C-g>kY<Esc>jj0.", "abYcd\nYabX\nX\nabcd", 6},
+        {"abcd\nabcd\nabcd\nabcd", "2G2lqaiX<C-g>kY<Esc>qG@a", "abYcd\nabXcd\nabYcd\nabXcd", 14},
+        {"abcd\nabcd\nabcd\nabcd", "2G2liX<C-g>kY<Esc>`[", "abYcd\nabXcd\nabcd\nabcd", 2},
+        {"abcd\nabcd\nabcd\nabcd", "2G2liX<C-g>k<Esc>`^", "abcd\nabXcd\nabcd\nabcd", 2},
+        {"abcd\nabcd\nabcd\nabcd", "2G2liX<C-g>x<Esc>", "abcd\nabXcd\nabcd\nabcd", 7},
+        {"abcd\nabcd\nabcd\nabcd", "2G2liX<Left><C-g>uY<Esc>u", "abcd\nabXcd\nabcd\nabcd", 7},
+        {"a日本cd\nabcdefg", "2G2lgg3lix<C-g>jY<Esc>", "a日本cxd\nabcdefYg", 17},
+        {"abcd\nabcd\nabcd\nabcd", "2G2lRXYZW<C-g>kQ<BS><BS><Esc>", "abcd\nabXYZW\nabcd\nabcd", 0},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// `.` does not type them again, as they are a jump.
+static void with_control_they_go_to_the_ends_of_the_text(void) {
+    static const vim_row rows[] = {
+        {"one\ntwo three\n\nsix seven", "2G2liX<C-Home>Y<Esc>k", "Yone\ntwXo three\n\nsix seven",
+            0},
+        {"one\ntwo three\n\nsix seven", "2G2liX<C-End>Y<Esc>u", "one\ntwXo three\n\nsix seven", 24},
+        {"one\ntwo three\n\nsix seven", "2G2liX<C-End>Y<Esc>gg0.", "Yone\ntwXo three\n\nsix sevenY",
+            0},
+        {"one\ntwo three\n\nsix seven", "2G2liX<C-Home>Y<Esc>G.", "Yone\ntwXo three\n\nYsix seven",
+            17},
+        {"one\ntwo three\n\nsix seven", "i<C-Home>Y<Esc>", "Yone\ntwo three\n\nsix seven", 0},
+        {"one\ntwo three\n\nsix seven", "2G3li<C-End><Up>Y<Esc>", "one\ntwo three\nY\nsix seven",
+            14},
+        {"one\ntwo three\n\nsix seven", "2G3li<C-End><Up><Up>Y<Esc>",
+            "one\ntwo threeY\n\nsix seven", 13},
+        {"  abcdefgh\n  abcdefgh\nabcdefgh\nabcdefgh", "2lA<CR><C-Home>Y<Esc>",
+            "Y  abcdefgh\n\n  abcdefgh\nabcdefgh\nabcdefgh", 0},
+        {"  abcdefgh\n  abcdefgh\nabcdefgh\nabcdefgh", "2lA<CR><C-End>Y<Esc>",
+            "  abcdefgh\n\n  abcdefgh\nabcdefgh\nabcdefghY", 40},
+        {"  abcdefgh\n  abcdefgh\nabcdefgh\n  abcdefgh", "2lGA<CR><C-End>Y<Esc>",
+            "  abcdefgh\n  abcdefgh\nabcdefgh\n  abcdefgh\n  Y", 44},
+        {"  abcdefgh\n  abcdefgh\nabcdefgh\nabcdefgh", "2liX<S-Home>Y<S-End>Z<Esc>",
+            "Y  XabcdefghZ\n  abcdefgh\nabcdefgh\nabcdefgh", 12},
+        {"  abcdefgh\n  abcdefgh\nabcdefgh\nabcdefgh", "2liX<S-Home>Y<S-End>Z<Esc>j.",
+            "Y  XabcdefghZ\nY  abcdefgXhZ\nabcdefgh\nabcdefgh", 26},
+        {"abcd\nabcd\nabcd\nabcd", "2G2l2iX<C-End>Y<Esc>.", "abcd\nabXcd\nabcd\nabcdYY", 20},
+        {"abcd\nabcd\nabcd\nabcd", "2G2l<C-v>jIX<C-End>Y<Esc>", "abcd\nabXcd\nabcd\nabcdY", 20},
+        {"abcd\nabcd\nabcd\nabcd", "2G2l<C-v>jcX<C-Home>Y<Esc>", "Yabcd\nabXd\nabXd\nabcd", 0},
+        {"abcd\nabcd\nabcd\nabcd", "2G2liX<C-End><Esc>k", "abcd\nabXcd\nabcd\nabcd", 14},
+    };
+    CHECK_ROWS(rows);
+}
+
+int main(void) {
+    static const test_case cases[] = {TEST_CASE(a_line_goes_to_the_column_of_the_start),
+        TEST_CASE(with_control_they_go_to_the_ends_of_the_text)};
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

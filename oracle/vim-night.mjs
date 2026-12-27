@@ -52,7 +52,7 @@ const broken = () => one(['\\n', '.\\n', '^.*\\n', '\\w\\+\\n', 'e\\_s*', '\\n\\
 const replaced = () => maybe(12, () => '\\n') || pattern();
 const other = () => one(['', 'Z', '&&', '\\r', '<lt>&>', 'é', '\\u&', '~', '-']);
 const typed = () => many(4, () => pick(5) === 0 ? one(['<BS>', '<C-w>', '<C-u>', '<CR>', '<Tab>', '<C-t>', '<C-d>', '<Left>', '<Right>', '<Up>', '<Down>', '<Del>',
-	'<C-r>"', '<C-r>a', '<C-y>', '<C-e>', '<C-o>x', '<C-o>w', '<Home>', '<End>']) : one(['Z', 'one two', '(', ')', ' ', 'é', '9', ','])) + '<Esc>';
+	'<C-r>"', '<C-r>a', '<C-y>', '<C-e>', '<C-o>x', '<C-o>w', '<Home>', '<End>', '<C-g>j', '<C-g>k', '<C-g>j', '<C-Home>', '<C-End>']) : one(['Z', 'one two', '(', ')', ' ', 'é', '9', ','])) + '<Esc>';
 /** Words for a line that is broken. */
 const worded = () => pick(4) === 0 ? one(['<BS>', '<C-w>', '<C-u>', '<CR>', '<Tab>', '<Left>', '<C-r>"', '<C-t>', '/']) :
 	one([' one two', ' é ñandú x', 'three four ', ' 日本 a', 'a  b', ' foo(a, b) ', ' ', ' // x yy', ' */ z ']);

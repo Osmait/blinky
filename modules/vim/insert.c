@@ -43,6 +43,7 @@ void bk_vim_insert_open(
     insert->raw.size = 0;
     bk_vim_replaced_forget(insert);
     insert->start = window->cursor;
+    insert->start_typed = window->cursor;
     insert->start_first = window->cursor;
     insert->indent_row = BK_VIM_NOWHERE;
     insert->left_row = BK_VIM_NOWHERE;
@@ -263,8 +264,8 @@ static bool insert_drop_left(bk_vim_window *window, uint32_t bytes) {
     const uint32_t gone = end - start;
     window->change_tag = tag;
     window->change_has_edits = has_edits;
-    uint32_t *const places[] = {
-        &window->cursor, &window->change_cursor, &insert->start, &insert->start_first};
+    uint32_t *const places[] = {&window->cursor, &window->change_cursor, &insert->start,
+        &insert->start_typed, &insert->start_first};
     for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
         const uint32_t place = *places[index];
         if (place > start) *places[index] = place - start > gone ? place - gone : start;
@@ -592,6 +593,19 @@ static bool insert_move_rows(bk_vim_window *window, bk_vim_place *at, uint32_t r
     return true;
 }
 
+/// CTRL-G `j` and `k`: one line, in the column where the insert started. The one that Up and Down
+/// want stays.
+static bool insert_move_start(bk_vim_window *window, bk_vim_place *at, bool is_up) {
+    const bk_vim_insert *insert = &window->insert;
+    const uint32_t start = insert->has_moved ? insert->start_typed : insert->start;
+    BK_ASSERT(start <= bk_vim_size(window));
+    if (!insert_move_rows(window, at, 1, is_up)) return false;
+    const uint32_t column = bk_vim_columns_at(window, bk_vim_place_of(window, start));
+    at->column = bk_vim_column_byte(window, at->row, column, true);
+    BK_ASSERT(at->column <= bk_vim_line_size(window, at->row));
+    return true;
+}
+
 static bool insert_move_word(bk_vim_window *window, bk_vim_place *at, bool is_left) {
     BK_ASSERT(at->row <= bk_vim_row_last(window));
     BK_ASSERT(window->buffer != NULL);
@@ -636,11 +650,16 @@ static bool insert_move_place(bk_vim_window *window, uint32_t key, bk_vim_place 
     BK_ASSERT(code >= BK_VIM_KEY_HOME);
     BK_ASSERT(code <= BK_VIM_KEY_DOWN);
     BK_ASSERT(at->row <= bk_vim_row_last(window));
+    const bool is_far = (key & BK_VIM_CONTROL) != 0;
+    if (is_far && (code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN)) {
+        return insert_move_start(window, at, code == BK_VIM_KEY_UP);
+    }
     switch (code) {
     case BK_VIM_KEY_HOME:
-        at->column = 0;
+        *at = (bk_vim_place){.row = is_far ? 0 : at->row};
         return true;
     case BK_VIM_KEY_END:
+        if (is_far) at->row = bk_vim_row_last(window);
         at->column = bk_vim_line_size(window, at->row);
         return true;
     case BK_VIM_KEY_UP: // With Shift they are the keys of a page.
@@ -668,16 +687,21 @@ static bool insert_is_move(uint32_t key) {
     const bool is_up_or_down = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN;
     if (modifiers == 0) return code >= BK_VIM_KEY_HOME && code <= BK_VIM_KEY_DOWN;
     if (is_up_or_down) return modifiers == BK_VIM_SHIFT;
-    return is_side && (modifiers == BK_VIM_SHIFT || modifiers == BK_VIM_CONTROL);
+    const bool is_end = code == BK_VIM_KEY_HOME || code == BK_VIM_KEY_END;
+    return (is_side || is_end) && (modifiers == BK_VIM_SHIFT || modifiers == BK_VIM_CONTROL);
 }
 
-/// Whether `.` types a cursor key again. A page is of the lines that were seen.
+/// Whether `.` types a cursor key again. A page is of the lines that were seen, and the ends of the
+/// text are a jump.
 static bool insert_is_repeated(uint32_t key) {
     const uint32_t code = bk_vim_key_code(key);
-    BK_ASSERT(insert_is_move(key));
-    BK_ASSERT(code <= BK_VIM_CODE_MASK);
+    const uint32_t modifiers = key & BK_VIM_MODIFIERS;
+    BK_ASSERT(code >= BK_VIM_KEY_HOME);
+    BK_ASSERT(code <= BK_VIM_KEY_DOWN);
+    if (code == BK_VIM_KEY_PAGE_UP || code == BK_VIM_KEY_PAGE_DOWN) return false;
+    if (code == BK_VIM_KEY_HOME || code == BK_VIM_KEY_END) return modifiers != BK_VIM_CONTROL;
     const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN;
-    return code != BK_VIM_KEY_PAGE_UP && code != BK_VIM_KEY_PAGE_DOWN && (!is_row || key == code);
+    return !is_row || modifiers != BK_VIM_SHIFT;
 }
 
 /// The cursor goes to another place, with a key or a click, which is BK_VIM_NOWHERE. It ends a step
@@ -690,10 +714,14 @@ static void insert_go(bk_vim_window *window, uint32_t place, uint32_t key) {
         insert_keep_last(window);
         insert_marks(window);
         insert_mark_change(window);
+        insert->start_typed = insert->start;
     }
     bk_vim_change_end(window);
     if (key != BK_VIM_NOWHERE && insert_is_repeated(key)) {
-        bk_vim_repeat_key(window->vim, key);
+        const uint32_t code = bk_vim_key_code(key);
+        const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN;
+        if (is_row && key != code) bk_vim_repeat_key(window->vim, BK_VIM_CTRL('g'));
+        bk_vim_repeat_key(window->vim, is_row ? code : key);
     } else {
         bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
         bk_vim_repeat_keep(window->vim);
@@ -744,10 +772,11 @@ static bool insert_move_rows_end(bk_vim_window *window, uint32_t row) {
     return true;
 }
 
-/// A cursor key of Insert mode.
+/// A cursor key of Insert mode. Up and Down with Control are the ones of CTRL-G, and nobody types
+/// them so.
 static bool insert_move(bk_vim_window *window, uint32_t key) {
     bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    BK_ASSERT(insert_is_move(key));
+    BK_ASSERT(bk_vim_key_code(key) >= BK_VIM_KEY_HOME);
     if (!insert_move_place(window, key, &at)) return true;
     if (window->insert.block_count > 0 || window->insert.rows_waiting > 0) {
         if (!insert_move_rows_end(window, at.row)) return false;
@@ -757,7 +786,9 @@ static bool insert_move(bk_vim_window *window, uint32_t key) {
     const uint32_t code = bk_vim_key_code(key);
     const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN ||
                         code == BK_VIM_KEY_PAGE_UP || code == BK_VIM_KEY_PAGE_DOWN;
-    if (is_row) insert_drop_indent(window);
+    const bool is_end = code == BK_VIM_KEY_HOME || code == BK_VIM_KEY_END;
+    const bool leaves = at.row != bk_vim_place_of(window, window->cursor).row;
+    if (is_row || (leaves && is_end)) insert_drop_indent(window);
     insert_go(window, bk_vim_byte_of(window, at), key);
     if (!is_row) window->wants_again = code != BK_VIM_KEY_END;
     if (code == BK_VIM_KEY_END) window->want = BK_VIM_COLUMN_MAX;
@@ -818,7 +849,13 @@ static bool insert_prefixed(bk_vim_window *window, uint32_t key) {
         insert->start = window->cursor;
         return true;
     }
-    bk_vim_fail(window, BK_VIM_TEXT("CTRL-G is only here with u"), (bk_vim_text){0});
+    const bool is_up = key == 'k' || key == BK_VIM_CTRL('k') || key == BK_VIM_KEY_UP;
+    if (is_up || key == 'j' || key == BK_VIM_CTRL('j') || key == BK_VIM_KEY_DOWN) {
+        insert->key_last = 0;
+        const uint32_t code = is_up ? BK_VIM_KEY_UP : BK_VIM_KEY_DOWN;
+        return insert_move(window, BK_VIM_CONTROL | code);
+    }
+    bk_vim_fail(window, BK_VIM_TEXT("CTRL-G is only here with u, j and k"), (bk_vim_text){0});
     return key == 'U';
 }
 
@@ -855,15 +892,15 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
         window->mode = window->mode == BK_VIM_INSERT ? BK_VIM_REPLACE : BK_VIM_INSERT;
         return true;
     }
-    const bool had_moved = insert->has_moved;
-    const bool had_changed = insert->has_changed;
-    const uint32_t place = window->cursor;
-    insert_start_again(window);
     if (key == BK_VIM_CTRL('g') || key == BK_VIM_CTRL('k')) {
         insert->prefix = key;
         insert->prefix_left = key == BK_VIM_CTRL('k') ? 2 : 1;
         return true;
     }
+    const bool had_moved = insert->has_moved;
+    const bool had_changed = insert->has_changed;
+    const uint32_t place = window->cursor;
+    insert_start_again(window);
     bool is_known = false;
     const bool is_good = bk_vim_insert_act(window, key, &is_known);
     if (!is_known && is_typed) window->is_unhandled = true;

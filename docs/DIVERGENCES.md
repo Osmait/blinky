@@ -281,7 +281,7 @@ What nobody has recorded, and is not as Vim either:
 - With the cursor in the blanks before the text of a line that `gw` does not join, it stays there. Neovim takes it to the end of
   the line before, and to the first column if those blanks of a line that is joined are more than what is before them
   (`wrap-indentation`).
-- `g@`, `zf`, `zy`, the letters of CTRL-K, and CTRL-G in an insert without its `u` are not here. They take their keys, and
+- `g@`, `zf`, `zy`, the letters of CTRL-K, and CTRL-G `U` in an insert are not here. They take their keys, and
   nothing of them is written. `!` opens the line of its command, and no command of the system is run.
 - No text has a carriage return, so where Vim writes one there is a line break: CTRL-V and Enter in an insert and after
   `r`, and `r` with Enter over an area.

@@ -143,9 +143,9 @@ static void follow_waiting(bk_vim_window *window) {
 
 void bk_vim_window_places(bk_vim_window *window, uint32_t *places[BK_VIM_PLACES]) {
     uint32_t *const all[] = {&window->cursor, &window->anchor, &window->insert.start,
-        &window->insert.start_first, &window->insert.block_origin, &window->line.origin,
-        &window->confirm.origin, &window->confirm.last, &window->confirm.first,
-        &window->typed_cursor};
+        &window->insert.start_typed, &window->insert.start_first, &window->insert.block_origin,
+        &window->line.origin, &window->confirm.origin, &window->confirm.last,
+        &window->confirm.first, &window->typed_cursor};
     _Static_assert(sizeof(all) / sizeof(all[0]) == BK_VIM_PLACES, "all of them have a place");
     BK_ASSERT(window->buffer != NULL);
     for (uint32_t index = 0; index < BK_VIM_PLACES; index += 1) {

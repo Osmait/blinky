@@ -9,6 +9,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   it.
 - **Vim**: `gn` over the last line selects its end if the pattern takes it, as `/two\n`, and `j` after `gn` goes to the column of
   before.
+- **Vim**: CTRL-G `j` and `k` while inserting, which go to the next line in the column where the insert started, and
+  `<C-Home>` and `<C-End>`, which go to the ends of the text.
 - **Vim**: `gF` over a block or over lines stopped the program.
 - **Vim**: `.` after a command over an area types the keys of the selection again, as Neovim 0.13 does: after `viwd` it deletes
   the word under the cursor, and not as many letters as before. If the selection fails there, nothing changes. A count is
