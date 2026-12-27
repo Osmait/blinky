@@ -196,6 +196,39 @@ void bk_vim_record_literal(bk_vim_repeat *record, bk_vim_text text) {
     BK_ASSERT(at == text.size);
 }
 
+void bk_vim_record_line(bk_vim_repeat *record, bk_vim_text line) {
+    uint32_t at = 0;
+    BK_ASSERT(line.bytes != NULL || line.size == 0);
+    while (at < line.size) {
+        const uint32_t point = bk_utf8_point(line.bytes + at);
+        if (point < 0x20U || point == 0x7FU) bk_vim_record_key(record, BK_VIM_CTRL('v'));
+        bk_vim_record_key(record, point);
+        at += bk_utf8_point_bytes(point);
+    }
+    bk_vim_record_key(record, BK_VIM_KEY_ENTER);
+    BK_ASSERT(at == line.size);
+}
+
+void bk_vim_record_count(bk_vim_repeat *record, uint32_t count) {
+    uint32_t unit = 1;
+    BK_ASSERT(record->keys != NULL);
+    if (count == 0) return;
+    while (count / unit >= 10U) unit *= 10U;
+    while (unit > 0) {
+        bk_vim_record_key(record, '0' + (count / unit % 10U));
+        unit /= 10U;
+    }
+    BK_ASSERT(record->count > 0);
+}
+
+void bk_vim_record_register(bk_vim_repeat *record, uint32_t reg) {
+    BK_ASSERT(record->keys != NULL);
+    BK_ASSERT(record->count <= record->max);
+    if (reg == 0) return;
+    bk_vim_record_key(record, '"');
+    bk_vim_record_key(record, reg);
+}
+
 void bk_vim_record_empty(bk_vim_repeat *record) {
     BK_ASSERT(record->keys != NULL);
     BK_ASSERT(record->max > 0);
@@ -209,16 +242,9 @@ void bk_vim_repeat_key(struct blk_vim *vim, uint32_t key) {
 }
 
 void bk_vim_repeat_line(struct blk_vim *vim, bk_vim_text line) {
-    uint32_t at = 0;
     BK_ASSERT(vim->is_repeat_recording);
-    while (at < line.size) {
-        const uint32_t point = bk_utf8_point(line.bytes + at);
-        if (point < 0x20U || point == 0x7FU) bk_vim_repeat_key(vim, BK_VIM_CTRL('v'));
-        bk_vim_repeat_key(vim, point);
-        at += bk_utf8_point_bytes(point);
-    }
-    bk_vim_repeat_key(vim, BK_VIM_KEY_ENTER);
-    BK_ASSERT(at == line.size);
+    BK_ASSERT(vim->repeat_next.keys != vim->repeat.keys);
+    bk_vim_record_line(&vim->repeat_next, line);
 }
 
 void bk_vim_repeat_keep(struct blk_vim *vim) {

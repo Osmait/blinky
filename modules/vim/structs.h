@@ -407,6 +407,21 @@ typedef enum bk_vim_await {
     BK_VIM_AWAIT_SURROUND_NEW,
 } bk_vim_await;
 
+/// What `.` does again.
+typedef struct bk_vim_repeat {
+    uint32_t *keys;
+    uint32_t count;
+    uint32_t max;
+    uint32_t reg;
+    uint32_t times;
+    bk_vim_mode visual; // Normal if it was not over an area.
+    uint32_t rows;      // Of the area, after the first one.
+    uint32_t columns;   // After the first one, or the last one if it has some rows of letters.
+    bool to_end;        // The columns are up to the end of each line.
+    bool is_full;
+    bool is_selection; // Its keys make the area too, so its size counts for nothing.
+} bk_vim_repeat;
+
 typedef struct bk_vim_pending {
     uint32_t count_before; // Of the operator. Zero is none.
     uint32_t count;
@@ -426,6 +441,8 @@ typedef struct bk_vim_pending {
     bool is_literal;          // CTRL-V before the letter of `r`.
     uint32_t letters_missing; // Of a digraph, CTRL-K, which is not here.
     bk_vim_text line;         // What was typed after the `:` or the `/` of an operator.
+    bk_vim_repeat area;       // What the command is over, for `.`, if it left Visual mode already.
+    bool is_of_area;
 } bk_vim_pending;
 
 /// What is surrounded once the next letter says with what. Its two places move with the text, and
@@ -626,19 +643,17 @@ typedef struct bk_vim_history {
     uint32_t count;
 } bk_vim_history;
 
-/// What `.` does again.
-typedef struct bk_vim_repeat {
-    uint32_t *keys;
-    uint32_t count;
-    uint32_t max;
-    uint32_t reg;
-    uint32_t times;
-    bk_vim_mode visual; // Normal if it was not over an area.
-    uint32_t rows;      // Of the area, after the first one.
-    uint32_t columns;   // After the first one, or the last one if it has some rows of letters.
-    bool to_end;        // The columns are up to the end of each line.
-    bool is_full;
-} bk_vim_repeat;
+/// The keys that made the area of Visual mode (`area_keys.c`).
+typedef struct bk_vim_area_keys {
+    bk_vim_repeat record;
+    uint32_t kept;   // The ones of the commands that are done. The rest is of the one that goes on.
+    uint32_t window; // Whose they are.
+    uint32_t below;  // How many keys waited before the ones of a `.` over an area.
+    bool is_lost;    // They do not make the area again.
+    bool is_line;    // The last key was of the line of a search,
+    bool is_line_done; // and it was the one that does it.
+    bool is_repeated;  // `.` types them now.
+} bk_vim_area_keys;
 
 /// Which groups of the pattern of JavaScript are the ones of Vim. Zero is none.
 typedef struct bk_vim_pattern_groups {
@@ -802,6 +817,7 @@ typedef struct bk_vim_room {
     bk_vim_repeat repeat;
     bk_vim_repeat repeat_next;
     bk_vim_repeat area;
+    bk_vim_area_keys area_keys;
     uint32_t block_window;
     bk_vim_lack lack;
     bool has_key;
@@ -869,6 +885,7 @@ struct blk_vim {
     bk_vim_repeat repeat;
     bk_vim_repeat repeat_next;
     bk_vim_repeat area; // How large the last area of an operator was, for `1v`. It has no keys.
+    bk_vim_area_keys area_keys;
     bool is_repeat_recording;
     uint32_t find_command; // `f`, `t`, `F` or `T`, and its letter.
     uint32_t find_letter;

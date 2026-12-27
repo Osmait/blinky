@@ -4,6 +4,7 @@
 #include "base/assert.h"
 #include "base/memory.h"
 
+#include "vim/area_keys.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
 
@@ -79,18 +80,24 @@ void bk_vim_command_changed(bk_vim_window *window, const bk_vim_repeat *area) {
     struct blk_vim *vim = window->vim;
     const bk_vim_pending *pending = &window->pending;
     BK_ASSERT(pending->keys_count <= BK_VIM_PENDING_KEYS);
-    bk_vim_record_empty(&vim->repeat_next);
+    bk_vim_repeat *next = &vim->repeat_next;
+    bk_vim_record_empty(next);
     vim->is_repeat_recording = true;
+    const bool is_selection = area != NULL && bk_vim_area_write(window, next);
+    if (is_selection) {
+        bk_vim_record_register(next, pending->reg);
+        bk_vim_record_count(next, area->times);
+    }
     for (uint32_t index = 0; index < pending->keys_count; index += 1) {
         if ((pending->repeats >> index & 1U) == 0) continue;
         bk_vim_repeat_key(vim, pending->keys[index]);
     }
     if (pending->line.bytes != NULL) bk_vim_repeat_line(vim, pending->line);
-    bk_vim_repeat *next = &vim->repeat_next;
-    next->reg = pending->reg;
-    next->times = bk_vim_count_typed(window);
+    if (!is_selection) {
+        next->reg = pending->reg;
+        next->times = area != NULL ? area->times : bk_vim_count_typed(window);
+    }
     if (area != NULL) {
-        next->times = area->times;
         next->visual = area->visual;
         next->rows = area->rows;
         next->columns = area->columns;

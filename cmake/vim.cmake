@@ -68,6 +68,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/text/app.c)
   blinky_vim_test(vim_wrap_test tests/vim/vim_wrap_test.c tests/vim/vim_world.c
     tests/text/app.c)
+  blinky_vim_test(vim_repeat_test tests/vim/vim_repeat_test.c tests/vim/vim_world.c
+    tests/text/app.c)
   blinky_vim_test(vim_put_test tests/vim/vim_put_test.c tests/vim/vim_world.c tests/text/app.c)
   # Types what `docs/DIVERGENCES.md` says that is not there.
   blinky_program(vim_missing_test tests/vim/vim_missing_test.c tests/vim/vim_world.c

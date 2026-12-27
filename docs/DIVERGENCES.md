@@ -203,7 +203,8 @@ Monaco decides the behaviour. Each difference is here, with its reason and its t
 `blinky_vim` is compared with Neovim, and not with Monaco. These are the exceptions of the 572 cases of
 `parity/recorded/vim-codemirror.tsv`, each with its name in `tests/vim/known_codemirror.txt`. The 22,376 of
 `parity/recorded/vim.tsv` have `end-of-text`, with 7 cases in `tests/vim/known.txt`, and one of `comment`: they were recorded
-with Neovim 0.12.5, whose `J` kept the second `//` there, and 0.13 leaves it out. The 102 cases with an undo that end in
+with Neovim 0.12.5, whose `J` kept the second `//` there, and 0.13 leaves it out. The 26 cases with a `.` after an arrow
+or an area, which 0.13 repeats in another way, have the answer of 0.13.0. The 102 cases with an undo that end in
 another way since 0.13 have the answer of 0.13.0. A test fails if one of them starts to pass.
 
 | Name | Keys | Neovim | Here | Why |
@@ -216,13 +217,10 @@ another way since 0.13 have the answer of 0.13.0. A test fails if one of them st
 | `format-asks` | `<C-v>jj=` | It indents as `'cindent'` or `'indentexpr'` say | The app gets a request `format` with the lines | How a language is indented is of the app, or of its language server |
 | `new-line-indent` | `o`, `O` and `<CR>` after a line that opens a block | The indentation of the line, with its usual options | The one that the rules of the language give, and a bracket that closes goes back | `'smartindent'` is on from the start, and it asks the editor. Without a language, or with `:set nosmartindent`, it is as Vim |
 | `block-insert-live` | `<C-v>2jllIhello` | Only the first line has the text until `<Esc>` | All the lines have it while it is typed. With an arrow, `<Del>` or a line break only the first one, until `<Esc>` | The other lines are cursors that are seen. After `<Esc>` the text is the same, but after a key that goes before where an `A` started, or that joins two lines |
-| `repeat-visual-mode` | `<C-v>jR0<Esc>2j.` | 0.13 repeats `R`, `S`, `C`, `D` and `X` with the mode that the area had | They are repeated by lines | Neovim 0.12.5 does it by lines, and the same keys are a case of `vim.tsv` that passes |
-| `repeat-arrows` | `Oxyz<BS><Down><Esc>.` | 0.13 repeats the arrows of an insert too | `.` has what was typed after the last arrow | It is what 0.12.5 does, as the cases of `vim.tsv` with an arrow say |
 | `end-of-text` | `:%s/$/;/g`, `:sort`, `:v/x/`, `:%y` over a text whose last line is empty | That line is one of all the lines | It is what comes after the last line break, and it is not | In a text of Blinky both are the same. In a file it is the line break of its end, and there Neovim leaves it too |
 | `replace-break` | `wvjr<CR>` | A `^M` in the place of each letter | A line break in the place of each letter | A document has no `\r` inside |
-| `repeat-columns` | `vl~j0.` with a tab in the area | 0.13 counts the letters of the area | `.` counts its columns, as `1v` does | It is what Vim 9.2 does, and Neovim itself for `1v` |
-| `repeat-count` | `vld3.`, or `Vjjd.` with two lines left | 0.13 takes three times the area and a part of it more, and nothing at all if that does not fit | The count is of nothing, and what there is goes | It is what Vim 9.2 and Neovim 0.12.5 do |
-| `repeat-register` | `vld` and then `"b.` | 0.13 does not use the register if the change was over an area: `"b` stays as it was. After `x` it does | The register is for the change, always | It is what Vim 9.2 does |
+| `repeat-count` | `2vd3.`, or `gvd2.` | The count goes before the one that was there, or before `1v`, and they are one number: `32vd`, and `21vd` | It takes its place: `3vd`, and an area twice as large | Nobody wants an area 21 times as large |
+| `repeat-normal` | `viwd:normal w.<CR>w.` | After a `.` inside of `:normal`, the next one takes an area as large as the last | It takes the word that is there, as after any other `.` | The command is the same one |
 | `last-break` | `:$s/\n/<&>/` | `&` has a line break, though the last line has none in a file that ends there | `&` has the text that was there | A replacement does not write what the text did not have |
 | `mark-operator` | `` d`A `` from another file | 0.13 goes to that file and deletes there, from where the cursor was in this one | `E20`, and nothing changes | It is what Vim 9.2 does |
 | `mark-undo` | `jmAddu` | The mark `A` is a line later | It is in the line that comes back | It is where the person put it |
@@ -233,9 +231,6 @@ another way since 0.13 have the answer of 0.13.0. A test fails if one of them st
 What nobody has recorded, and is not as Vim either:
 
 - `:g` and `:normal` go 32 deep, one inside of another, and then it is E192. There is no recursion.
-- `.` after `I` and `A` over letters or lines takes an area as large, as after any other command of an area: `viwA)<Esc>w.`
-  puts the `)` after three letters. Vim 9.2 does an `i` or an `a` where the cursor is. Neovim 0.13 types the keys of the
-  selection again, so after `viw` it takes a word of any size.
 - Some options are only kept, and `:set` warns that they do nothing here: `'undolevels'`, `'selection'` with `exclusive`,
   `unsigned` and `blank` in `'nrformats'`, and the letters `a`, `w`, `n`, `2`, `v`, `b`, `m`, `M`, `B`, `1`, `]` and `p` of
   `'formatoptions'`. `u` goes as far as the document has, and the last letter of an area is always inside.

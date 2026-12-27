@@ -30,7 +30,7 @@ usual ones are in parentheses.
 | Commands inside of others | 2 × 32 × 112 bytes | `:g`, `:normal`, a line with bars, a text that the app writes at once, and an insert with a count. One more is refused with `E192`. The second half is of the one that may have to start again |
 | Mappings | `mappings_max` (512) × 24 bytes, and `mapping_keys_max` (16,384) × 4 | `:map` ends with an error |
 | Histories | `history_bytes_max` (64 KiB) for each of two | The oldest lines go |
-| What `.` repeats, and a macro that is recorded | 3 × `repeat_keys_max` (16,384) × 4 bytes | A change that is longer is done, and `.` repeats nothing after it. A macro ends there. Both ring |
+| What `.` repeats, the keys that made the area of Visual mode, and a macro that is recorded | 4 × `repeat_keys_max` (16,384) × 4 bytes | A change that is longer is done, and `.` repeats nothing after it. A macro ends there. Both ring. After an area with more keys, `.` takes one as large |
 | Events | `events_max` (256) × 88 bytes, and `event_bytes_max` (64 KiB) for their texts, but the one of a clipboard, which is read from its register | The oldest that is not a request goes, and a new write of a clipboard takes the place of the one that waits. A request without room is refused with its command |
 | Which window made a request | 64 × 8 bytes | The message of the answer to an older one shows nowhere |
 | The state of a window | `windows_max` (16) × 3.5 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
@@ -108,6 +108,10 @@ In a document, a buffer takes one anchor for each mark that is set, up to 66, an
 - **`:g` with many lines.** `:g/x/d`, `:g/x/t.` and `:g/x/s` do up to 1,024 of their lines with one edit of the document, if
   what they do in a line does not depend on the lines before it: `bk_vim_ex_goes_at_once` says when. The rest goes line by
   line. A test compares both ways, and only who listens to the document can tell one from the other.
+- **`.` over an area types its keys** (`area_keys.c`), as Neovim 0.13: after `viwd` it takes the word that is there. The keys of
+  each command stay when it is done, and the ones of a command that failed go away. A search is kept as its line was at
+  the end. What no key makes again, as an area of the mouse, of `gv` or of a page, leaves only its size, which is what
+  `1v` has too. If one of the keys fails while `.` types them, the rest is dropped, and Visual mode ends.
 - **No recursion.** Mappings, macros and `.` put their keys before the ones that wait. `:normal`, `:g` and a line with `|` push a frame, with
   how many keys waited below them; when only those are left, the frame goes on with its next line, or ends. The loop that
   takes keys is one, in `run.c`. It takes at most 1,000,000 for each one that a person types: then `E169`.
@@ -173,7 +177,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | `run.c`, `typeahead.c`, `mappings.c`, `pending.c`, `notation.c` | The loop that takes keys, and the command that is half written |
 | `lines.c`, `near.c`, `letters.c`, `edits.c`, `room.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
 | `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `changes.c`, `names.c`, `line_marks.c`, `far_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
-| `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `wrap.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `last_line.c`, `repeat.c` | Normal mode |
+| `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `wrap.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `last_line.c`, `repeat.c`, `area_keys.c` | Normal mode |
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |
 | `patterns*.c`, `matches.c`, `search*.c`, `seek.c`, `histories.c` | Search |
 | `line.c`, `ex*.c`, `substitute.c`, `global.c`, `sort.c`, `options*.c` | The command line |

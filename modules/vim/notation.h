@@ -17,6 +17,7 @@ typedef struct bk_vim_keys {
 
 bk_vim_keys bk_vim_keys_open(bk_vim_scratch *scratch);
 void bk_vim_keys_add(bk_vim_keys *keys, uint32_t key);
+void bk_vim_keys_number(bk_vim_keys *keys, uint32_t number);
 
 /// Reads the notation. What is not a key between `<` and `>` is taken letter by letter. False for
 /// what is not UTF-8, and for a `<Plug>` without a name.

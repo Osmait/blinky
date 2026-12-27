@@ -80,6 +80,10 @@ const kinds = [
 		return area + pick(8) === 0 ? area : area + register() + one(['d', 'y', 'x', 'p', 'P', '~', 'u', 'U', '>', '<lt>', 'J', 'gJ', `r${letter()}`, 'D', 'X', 'Y', '<Esc>', '<Esc>gvd',
 			'<C-a>', 'g<C-a>', `c${typed()}`, `I${plain()}`, `A${plain()}`, `s${typed()}`]);
 	}],
+	// What `.` types again: the keys of an area, and the arrows of an insert.
+	[4, () => (pick(2) === 0 ? one(['v', 'V', '<C-v>']) + many(2, () => pick(3) === 0 ? object() : counted(motion)) +
+		register() + one(['d', 'x', 'D', 'X', 'p', '~', 'U', '>', 'J', `r${letter()}`, 'g<C-a>', `c${typed()}`, `S${plain()}`, `R${plain()}`, `C${plain()}`]) :
+		number() + one(['i', 'a', 'A', 'o', 'cw', 'R']) + typed()) + maybe(2, () => counted(motion)) + one(['.', '.', '..', '.u'])],
 	[4, () => one(['u', 'u', '<C-r>', 'uu', 'uu<C-r>', 'u<C-r>', '2u', 'ugg<C-r>', 'uG<C-r>'])],
 	[2, () => one(['U', 'U', 'UU', '3U', 'GU', 'Uu', 'U.', 'g-', 'g+', '2g-', 'g-g+', 'g-g-g+', ':earlier<CR>', ':later<CR>', ':earlier 2<CR>', ':later 2|earlier<CR>', ':earlier 1d<CR>', ':later 1h<CR>'])],
 	[6, () => {
@@ -133,17 +137,16 @@ const cases = Array.from({ length: Number(count) }, () => {
 	// the first line for Neovim, and none here.
 	const first = 'm`:let @a="two" | let @b="x\\ny\\n" | let @"="-1 z"<CR>';
 	const keys = Array.from({ length: 1 + pick(4) }, command);
-	// `repeat-arrows`, `repeat-visual-mode` and `repeat-count`.
-	const has = keys.findIndex(one => /<(Left|Right|Up|Down|Home|End)>|^(v|V|<C-v>)/.test(one));
-	// A `cgn` that finds nothing leaves them for its dot too.
+	// `repeat-count`: after an area whose size is all that is known, or that had a count.
+	const has = keys.findIndex(one => /gv|\.p|^(v|V|<C-v>)\d/i.test(one));
 	// What is typed at once is one change for Neovim, and a letter at a time it is where the last one went. After an undo the
 	// place is `changes-undo`, and the mark `A` is `mark-undo`.
-	const firstUndo = keys.findIndex(one => /^\d*U?(u|<C-r>)|^\d*g[-+]|^:(earlier|later)/.test(one));
+	const firstUndo = keys.findIndex(one => /^\d*U?(u|<C-r>)|\.u$|^\d*g[-+]|^:(earlier|later)/.test(one));
 	const types = keys.findIndex(one => /<Esc>|normal/.test(one));
 	const placed = (one, index) => !/^\d*g[;,]$|[`']A/.test(one) ? one : firstUndo >= 0 && firstUndo < index ? '' : /A/.test(one) ? one : types >= 0 && types < index ? `${one}0` : one;
-	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d*\.$|(?<=cgnZ<Esc>|^U)\.$/, '');
+	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d+\.$/, '.');
 	const moments = keys.some(one => /^\d*g[-+]|^:(earlier|later)/.test(one));
-	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)/.test(one));
+	const undoes = moments || keys.some(one => /^\d*U?(u|<C-r>)|\.u$/.test(one));
 	return { lines, row, col, undoes, moments, keys: [first, ...keys.map(placed).map(dotted).filter(one => one !== '')] };
 });
 

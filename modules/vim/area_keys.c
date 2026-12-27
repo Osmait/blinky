@@ -1,0 +1,174 @@
+#define BLK_UNSTABLE
+#include "vim/area_keys.h"
+
+#include "base/assert.h"
+
+#include "vim/key.h"
+#include "vim/letters.h"
+#include "vim/normal.h"
+#include "vim/notation.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+#include "vim/typeahead.h"
+#include "vim/visual.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+static bool area_line_ends(uint32_t key) {
+    return key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m') || key == BK_VIM_CTRL('j');
+}
+
+/// A key of the line of `/`. Only what the line has at its end counts, for it may have been
+/// corrected, or taken from the history.
+static void area_line_key(bk_vim_window *window, uint32_t key) {
+    bk_vim_area_keys *area = &window->vim->area_keys;
+    BK_ASSERT(window->mode == BK_VIM_COMMAND_LINE);
+    BK_ASSERT(area->record.count >= area->kept);
+    const bk_vim_command_line *typed = &window->line;
+    const bool is_free = !typed->is_literal && typed->paste == BK_VIM_PASTE_NONE;
+    area->is_line = true;
+    area->is_line_done = is_free && area_line_ends(key);
+    if (!area->is_line_done || area->is_lost) return;
+    if (!bk_vim_is_visual(window->line_mode)) return;
+    const bk_vim_text line = {.bytes = window->line.text.bytes, .size = window->line.text.size};
+    bk_vim_record_line(&area->record, line);
+}
+
+void bk_vim_area_key(bk_vim_window *window, uint32_t key) {
+    bk_vim_area_keys *area = &window->vim->area_keys;
+    const bk_vim_pending *pending = &window->pending;
+    BK_ASSERT(area->record.keys != NULL);
+    BK_ASSERT(area->kept <= area->record.count);
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) return;
+    if (window->mode == BK_VIM_COMMAND_LINE) {
+        if (area->window != window->id) bk_vim_area_lose(window);
+        area_line_key(window, key);
+        return;
+    }
+    area->is_line = false;
+    const bool is_first = pending->keys_count == 0 && pending->op == BK_VIM_OP_NONE;
+    if (window->mode == BK_VIM_NORMAL && is_first) {
+        bk_vim_record_empty(&area->record);
+        area->kept = 0;
+        area->is_lost = false;
+        area->window = window->id;
+    }
+    // The keys of another window came in the middle.
+    if (area->window != window->id) bk_vim_area_lose(window);
+    if (!area->is_lost) bk_vim_record_key(&area->record, key);
+}
+
+/// The first key of a command, after its count and its register.
+static uint32_t area_command(const bk_vim_repeat *record, uint32_t first) {
+    uint32_t at = first;
+    BK_ASSERT(first < record->count);
+    while (at < record->count) {
+        const uint32_t key = record->keys[at];
+        if (key != '"' && !(bk_vim_is_digit(key) && (key != '0' || at > first))) return at;
+        at += key == '"' ? 2U : 1U;
+    }
+    return first;
+}
+
+/// Whether no key makes the area of a command again. A page is of the lines that were seen.
+static bool area_is_lost(const bk_vim_repeat *record, uint32_t command) {
+    const uint32_t key = record->keys[command];
+    BK_ASSERT(command < record->count);
+    if (key == 'g') return command + 1U < record->count && record->keys[command + 1U] == 'v';
+    if (bk_vim_key_is_scroll(key) || key == BK_VIM_KEY_BACKSPACE) return true;
+    const uint32_t code = key & ~(uint32_t)(BK_VIM_SHIFT | BK_VIM_CONTROL);
+    BK_ASSERT(record->count <= record->max);
+    if (code == key) return false;
+    return code == BK_VIM_KEY_LEFT || code == BK_VIM_KEY_RIGHT || code == BK_VIM_KEY_UP ||
+           code == BK_VIM_KEY_DOWN || code == BK_VIM_KEY_HOME || code == BK_VIM_KEY_END;
+}
+
+/// The command of the last keys is done, and the area is of them too.
+static void area_keep(bk_vim_window *window) {
+    bk_vim_area_keys *area = &window->vim->area_keys;
+    bk_vim_repeat *record = &area->record;
+    BK_ASSERT(area->kept <= record->count);
+    if (area->is_lost || record->is_full || record->count == area->kept) return;
+    const uint32_t command = area_command(record, area->kept);
+    const uint32_t key = record->keys[command];
+    if (area_is_lost(record, command)) {
+        bk_vim_area_lose(window);
+    } else if (key == '@' || key == 'q') {
+        record->count = area->kept; // The keys of a macro come one by one.
+    } else {
+        area->kept = record->count;
+    }
+    BK_ASSERT(area->kept == record->count);
+}
+
+void bk_vim_area_done(bk_vim_window *window, bool is_done) {
+    bk_vim_area_keys *area = &window->vim->area_keys;
+    const bk_vim_pending *pending = &window->pending;
+    BK_ASSERT(area->kept <= area->record.count);
+    if (window->mode == BK_VIM_COMMAND_LINE) return;
+    const bool goes_on = pending->keys_count > 0 || pending->op != BK_VIM_OP_NONE;
+    if (is_done && goes_on) return;
+    // A command that waits for the clipboard comes again, with all of its keys.
+    const bool is_again = window->vim->blocked.keys_again > 0;
+    const bool is_left = area->is_line && !area->is_line_done;
+    if (is_done && !is_again && !is_left && !window->is_unhandled) {
+        area_keep(window);
+    } else {
+        area->record.count = area->kept;
+    }
+    // The keys of a `.` are over.
+    if (window->vim->typeahead.count <= area->below) area->is_repeated = false;
+    BK_ASSERT(area->kept == area->record.count);
+}
+
+void bk_vim_area_lose(bk_vim_window *window) {
+    bk_vim_area_keys *area = &window->vim->area_keys;
+    BK_ASSERT(area->record.keys != NULL);
+    BK_ASSERT(window->id > 0);
+    bk_vim_record_empty(&area->record);
+    area->kept = 0;
+    area->is_lost = true;
+    area->window = window->id;
+}
+
+bool bk_vim_area_write(const bk_vim_window *window, bk_vim_repeat *record) {
+    const bk_vim_area_keys *area = &window->vim->area_keys;
+    BK_ASSERT(record->keys != area->record.keys);
+    BK_ASSERT(record->count == 0);
+    if (area->is_lost || area->record.is_full || area->window != window->id) return false;
+    // Without a key before the command, nobody typed `v`.
+    if (area->kept == 0) return false;
+    for (uint32_t index = 0; index < area->kept; index += 1) {
+        bk_vim_record_key(record, area->record.keys[index]);
+    }
+    record->is_selection = true;
+    return true;
+}
+
+bool bk_vim_area_again(bk_vim_window *window, const bk_vim_repeat *repeat, uint32_t count) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(repeat->is_selection);
+    BK_ASSERT(repeat->count > 0);
+    uint32_t first = 0;
+    while (first < repeat->count && count > 0 && bk_vim_is_digit(repeat->keys[first])) first += 1;
+    bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
+    if (count > 0) bk_vim_keys_number(&keys, count);
+    for (uint32_t index = first; index < repeat->count; index += 1) {
+        bk_vim_keys_add(&keys, repeat->keys[index]);
+    }
+    if (vim->scratch.is_full) return false;
+    if (window->insert.one_command != 0) window->insert.one_command_keys = vim->typeahead.count;
+    vim->area_keys.is_repeated = true;
+    vim->area_keys.below = vim->typeahead.count;
+    return bk_vim_stuff(vim, keys.all, keys.count, false);
+}
+
+void bk_vim_area_fails(bk_vim_window *window) {
+    bk_vim_area_keys *area = &window->vim->area_keys;
+    BK_ASSERT(window->buffer != NULL);
+    if (area->is_repeated && bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
+    area->is_repeated = false;
+    BK_ASSERT(!area->is_repeated);
+}

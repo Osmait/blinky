@@ -1,5 +1,6 @@
 #define BLK_UNSTABLE
 #include "vim/follow.h"
+#include "vim/area_keys.h"
 
 #include "base/assert.h"
 
@@ -419,6 +420,7 @@ static void follow_selection(
         return;
     }
     bk_vim_pending_clear(window);
+    bk_vim_area_lose(window);
     window->mode = BK_VIM_VISUAL;
     window->block_columns = 0;
     window->anchor = anchor <= cursor ? anchor : follow_before(window, anchor);

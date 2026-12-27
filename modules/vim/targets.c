@@ -257,7 +257,7 @@ static bool targets_word(bk_vim_window *window, const bk_vim_move *move, bk_vim_
     target->place = walk.at;
     if (!is_done && !has_op) {
         if (bk_vim_place_is(walk.at, from)) return false;
-        bk_vim_ring(window);
+        target->is_short = true;
     }
     if (!bk_vim_place_is_before(from, walk.at)) return true;
     // After going forward, never on the end of a line.
@@ -274,14 +274,15 @@ static bool targets_word(bk_vim_window *window, const bk_vim_move *move, bk_vim_
 /// There were not so many words. The cursor stays where it got, also when an operator waited and
 /// does nothing. False if the motion is none.
 static bool targets_word_falls_short(
-    bk_vim_window *window, const bk_vim_move *move, bk_vim_place from, bk_vim_place at) {
+    bk_vim_window *window, const bk_vim_move *move, bk_vim_place from, bk_vim_target *target) {
+    const bk_vim_place at = target->place;
     BK_ASSERT(!bk_vim_place_is_before(from, at));
     if (bk_vim_place_is(at, from)) return false;
     if (move->op != BK_VIM_OP_NONE) {
         window->cursor = bk_vim_byte_on_letter(window, at);
         return false;
     }
-    bk_vim_ring(window);
+    target->is_short = true;
     return true;
 }
 
@@ -298,13 +299,11 @@ static bool targets_word_back(
         move->motion == BK_VIM_MOTION_BIG_WORD_BEFORE) {
         const bool is_done = bk_vim_word_before(&walk, count, false);
         target->place = walk.at;
-        return is_done || targets_word_falls_short(window, move, from, walk.at);
+        return is_done || targets_word_falls_short(window, move, from, target);
     }
-    if (!bk_vim_word_end_before(&walk, count, false) &&
-        !targets_word_falls_short(window, move, from, walk.at)) {
-        return false;
-    }
+    const bool is_done = bk_vim_word_end_before(&walk, count, false);
     target->place = walk.at;
+    if (!is_done && !targets_word_falls_short(window, move, from, target)) return false;
     target->reach = BK_VIM_INCLUSIVE;
     const uint32_t size = bk_vim_line_size(window, walk.at.row);
     if (walk.at.column >= size && size > 0 && !bk_vim_is_visual(window->mode)) {

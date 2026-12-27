@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 
+#include "vim/area_keys.h"
 #include "vim/ex.h"
 #include "vim/key.h"
 #include "vim/letters.h"
@@ -17,34 +18,29 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static void repeat_number(bk_vim_keys *keys, uint32_t number) {
-    BK_ASSERT(number > 0);
-    bk_vim_build build = bk_vim_build_open(keys->scratch);
-    bk_vim_build_number(&build, number, 10);
-    const bk_vim_text text = bk_vim_build_text(&build);
-    BK_ASSERT(text.size <= 10U);
-    // The keys grow at the end of the room, so these go after the digits.
-    for (uint32_t at = 0; at < text.size; at += 1) bk_vim_keys_add(keys, text.bytes[at]);
-}
-
 bool bk_vim_repeat_again(bk_vim_window *window, uint32_t count, uint32_t reg) {
     struct blk_vim *vim = window->vim;
     bk_vim_repeat *repeat = &vim->repeat;
     BK_ASSERT(repeat->count <= repeat->max);
     if (repeat->count == 0 || repeat->is_full) return false;
+    // What is over an area has its own register, or none.
+    if (repeat->is_selection) return bk_vim_area_again(window, repeat, count);
+    const bool is_area = repeat->visual != BK_VIM_NORMAL;
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
     // After `"1p`, each `.` puts the next one.
-    if (repeat->reg >= '1' && repeat->reg < '9') repeat->reg += 1;
-    const uint32_t name = repeat->reg != 0 ? repeat->reg : reg;
+    if (!is_area && repeat->reg >= '1' && repeat->reg < '9') repeat->reg += 1;
+    const uint32_t name = repeat->reg != 0 || is_area ? repeat->reg : reg;
     if (name != 0) {
         bk_vim_keys_add(&keys, '"');
         bk_vim_keys_add(&keys, name);
     }
-    // Over an area it is the change of before, whatever the count is.
-    const bool is_area = repeat->visual != BK_VIM_NORMAL;
+    // Over an area the count is of its size.
     const uint32_t times = count > 0 && !is_area ? count : repeat->times;
-    if (is_area) bk_vim_visual_repeat(window, repeat);
-    if (times > 0) repeat_number(&keys, times);
+    if (is_area) {
+        bk_vim_area_lose(window); // The next `.` has only its size too.
+        bk_vim_visual_repeat(window, repeat, count > 0 ? count : 1U);
+    }
+    if (times > 0) bk_vim_keys_number(&keys, times);
     for (uint32_t index = 0; index < repeat->count; index += 1) {
         bk_vim_keys_add(&keys, repeat->keys[index]);
     }

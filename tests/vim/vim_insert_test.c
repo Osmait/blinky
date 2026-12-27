@@ -405,7 +405,7 @@ static void after_ctrl_o_a_dot_is_a_command(void) {
         // Another CTRL-O, with nothing typed since the last one, is no insert to do again.
         {text, "iab<C-o>zz<C-o>zz<Esc>w.", "abfoo abbar baz", 7},
         {text, "iab<C-o>x<C-o>zz<Esc>w.", "aboo ar baz", 5},
-        {text, "iab<Left><C-o>zz<Esc>w.", "abfoo abbar baz", 7},
+        {text, "iab<Left><C-o>zz<Esc>w.", "abfoo abbar baz", 6},
         // `@:` types the line again, and that is a command too.
         {"foo bar bbaz", "wi<C-o>:s/b/X/<CR>Z<C-o>@:Y<Esc>", "YZfoo Xar Xbaz", 0},
         {"foo bar bbaz", ":s/b/X/<CR>u$i<C-o>2@:Y<Esc>", "Yfoo Xar Xbaz", 0},

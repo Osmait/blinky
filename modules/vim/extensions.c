@@ -116,7 +116,7 @@ static bool extensions_action(bk_vim_window *window, uint32_t key, bk_vim_text n
         window->pending.op_action = place;
         if (is_visual) {
             const bk_vim_region region = bk_vim_visual_region(window);
-            bk_vim_visual_close(window);
+            bk_vim_visual_leave(window);
             return extensions_action_region(window, &region);
         }
         bk_vim_pending_operator(window, BK_VIM_OP_ACTION, key);
@@ -132,7 +132,7 @@ static bool extensions_action(bk_vim_window *window, uint32_t key, bk_vim_text n
         return extensions_ended(window, action->flags, bk_vim_ask(window, name, NULL, 0));
     }
     const bk_vim_region region = bk_vim_visual_region(window);
-    if ((action->flags & BLK_VIM_ACTION_ENDS_VISUAL) != 0) bk_vim_visual_close(window);
+    if ((action->flags & BLK_VIM_ACTION_ENDS_VISUAL) != 0) bk_vim_visual_leave(window);
     return extensions_ended(window, action->flags, bk_vim_ask(window, name, &region, 0));
 }
 
@@ -141,7 +141,12 @@ static bool extensions_area(bk_vim_window *window, extensions_kind kind) {
     const bk_vim_region region = bk_vim_visual_region(window);
     const bool is_lines = window->mode == BK_VIM_VISUAL_LINE;
     BK_ASSERT(region.is_visual);
-    bk_vim_visual_close(window);
+    // `surround.vim` alone repeats nothing over an area: that needs one more plugin.
+    if (kind != EXTENSION_COMMENT && window->vim->options.surround_vim) {
+        bk_vim_visual_close(window);
+    } else {
+        bk_vim_visual_leave(window);
+    }
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     if (kind == EXTENSION_COMMENT) return bk_vim_comment_region(window, &region);
     return bk_vim_surround_region(window, &region, is_lines);

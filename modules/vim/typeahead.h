@@ -44,6 +44,13 @@ void bk_vim_record_text(bk_vim_repeat *record, bk_vim_text text);
 void bk_vim_record_literal(bk_vim_repeat *record, bk_vim_text text);
 void bk_vim_record_empty(bk_vim_repeat *record);
 
+/// The letters of a line that is typed after `/` or `:`, and its Enter.
+void bk_vim_record_line(bk_vim_repeat *record, bk_vim_text line);
+
+/// A count or a register, before the command that has it. Zero is none.
+void bk_vim_record_count(bk_vim_repeat *record, uint32_t count);
+void bk_vim_record_register(bk_vim_repeat *record, uint32_t reg);
+
 /// A key of the change that `.` may do again, if one is being recorded.
 void bk_vim_repeat_key(struct blk_vim *vim, uint32_t key);
 

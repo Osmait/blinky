@@ -1,0 +1,283 @@
+// What `.` types again, row by row, as Neovim 0.13 does it: the keys of an area and not its size,
+// and the arrows of an insert.
+#define BLK_UNSTABLE
+#include "blinky_vim.h"
+
+#include "blinky.h"
+
+#include "test.h"
+#include "vim_world.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define TEXT_BYTES 4096U
+#define CHECK_ROWS(rows) check_rows((rows), (uint32_t)(sizeof(rows) / sizeof((rows)[0])))
+
+typedef struct repeat_row {
+    const char *text;
+    const char *keys;
+    const char *after;
+    uint64_t cursor;
+} repeat_row;
+
+static void check_rows(const repeat_row *rows, uint32_t count) {
+    uint32_t wrong = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const repeat_row *row = &rows[index];
+        char after[TEXT_BYTES];
+        vim_world world;
+        vim_world_open(
+            &world, vim_piece(row->text), 0, (vim_world_size){.columns = 80, .rows = 22});
+        (void)vim_world_keys(&world, row->keys);
+        (void)vim_world_text(&world, after, sizeof(after));
+        const blk_vim_state state = vim_world_state(&world);
+        if (strcmp(after, row->after) != 0 || state.cursor != row->cursor ||
+            state.mode != BLK_VIM_NORMAL) {
+            wrong += 1;
+            (void)fprintf(stderr, "[%s] %s\n  gives [%s] at %u, and not [%s] at %u\n", row->text,
+                row->keys, after, (uint32_t)state.cursor, row->after, (uint32_t)row->cursor);
+        }
+        vim_world_close(&world);
+    }
+    TEST_CHECK(wrong == 0);
+}
+
+/// The keys of the selection, and not its size.
+static void an_area_is_typed_again(void) {
+    static const repeat_row rows[] = {
+        {"aaa bbbbb cc ddddddd", "viwdw.", "  cc ddddddd", 1},
+        {"aaa bbbbb cc ddddddd", "viwcX<Esc>w.", "X X cc ddddddd", 2},
+        {"a(b)c d(eee)f", "f(va(dfd.", "ac df", 4},
+        {"aa bb. cc. dd", "v)d..", "", 0},
+        {"one\ntwo\n\nthree\nfour\nfive\n\nsix", "vipdjj.", "\n\nsix", 1},
+        {"aaa bbbbb cc", "v/cc<CR>hd.", "cc", 0},
+        {"aaa bbbbb cc bb cc", "v/b<BS>cc<CR>hd.", "cc", 0},
+        {"aaaa\nbbbbbb\ncc\nddddd", "<C-v>j$AX<Esc>jj.", "aaaaX\nbbbbbbX\nccX\ndddddX", 14},
+        {"aaaa\nbbbbbb\ncc\nddddd", "<C-v>jlrzjj.", "zzaa\nzzbbbb\nzz\nzzddd", 12},
+        {"aa bb cc dd ee", "vllohd.", "cc dd ee", 0},
+        {"abcd efgh", "vlr<C-v>065w.", "AAcd AAgh", 5},
+        {"a1\na1\na1\na1", "Vj3g<C-a>jj.", "a4\na7\na4\na7", 6},
+        {"aaa bbb ccc", "xviw~w.", "AA BBB ccc", 3},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// `D`, `S`, `R`, `C` and `X`.
+static void the_command_of_lines_is_the_plain_one(void) {
+    static const repeat_row rows[] = {
+        {"aaaa\nbbbbbb\ncc\nddddd", "vjD.", "dddd", 0},
+        {"aaaa\nbbbbbb\ncc\nddddd", "vlRX<Esc>j.", "X\nXbbbb\ncc\nddddd", 2},
+        {"ab\nabcd\nabcd\nab\nab", "<C-v>jDjj.", "\n\nbcd\nb\nab", 2},
+        {"ab\nabcd\nabcd\nab\nab", "<C-v>jC1<Esc>jj.", "1\n1\n1bcd\n1b\nab", 4},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// And nothing changes, but the cursor stays where it got.
+static void a_motion_that_fails_ends_it(void) {
+    static const repeat_row rows[] = {
+        {"aaa bbbbb\ncc", "vfbdj.", "bbbb\ncc", 5},
+        {"a\nb\nc\nd\ne", "Vjjd.", "d\ne", 2},
+        {"aaa bbbbb cc ddddddd e", "v2wd2.", "c ddddddd e", 10},
+        {"c d", "$vwd0.", "", 0},
+        {"c dd", "vwd.", "d", 0},
+        {"aaa bbbbb\ncc ccc", "vfbdjqa.xqu0@a", "bbbb\n ccc", 5},
+        {"aaa bbbbb cc ddddddd e", "vfzld.", "bbbbb cc ddddddd e", 0},
+        {"aaa bbbbb cc bb cc", "v/cc<Esc>ld.", "bbbbb cc bb cc", 0},
+    };
+    CHECK_ROWS(rows);
+}
+
+static void a_count_is_of_the_first_command(void) {
+    static const repeat_row rows[] = {
+        {"aaa bbbbb cc ddddddd e", "viwdw3.", "  e", 1},
+        {"aaa bbbbb cc ddddddd e", "vld3.", " cc ddddddd e", 0},
+        {"a\nb\nc\nd\ne\nf\ng", "Vjd2.", "", 0},
+        {"a\nb\nc\nd\ne\nf\ng", "Vj2>jj.", "\t\ta\n\t\tb\n\t\tc\n\t\td\ne\nf\ng", 8},
+        {"aaaa\nbbbbbb\ncc\nddddd", "<C-v>jl2AX<Esc>jj.", "aaXXaa\nbbXXbbbb\nccX\nddXddd", 16},
+        {"aaaa\nbbbbbb\ncc\nddddd", "vl2IX<Esc>jj.", "XXaaaa\nbbbbbb\nXcc\nddddd", 14},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// `gv`, a page and Backspace.
+static void what_no_key_makes_again_has_the_same_size(void) {
+    static const repeat_row rows[] = {
+        {"aaa bbbbb cc ddddddd e", "vll<Esc>0gvd.", "bbb cc ddddddd e", 0},
+        {"aaa bbbbb cc ddddddd e", "vll<Esc>0gvld.", "b cc ddddddd e", 0},
+        {"aaa bbbbb cc ddddddd e", "wvh<BS>dw.", "aabbbb ddddddd e", 7},
+        {"aaa bbbbb cc ddddddd e", "vl<Esc>0gvdw.w.", "a bbb  ddddddd e", 6},
+        {"aaa bbbbb cc ddddddd e", "vl<Esc>0gvcX<Esc>w.w.", "Xa Xbbb X ddddddd e", 8},
+        {"aaa bbbbb cc ddddddd e", "iab<Esc>wviw\".pw.w.", "abaaa ab abddddd ab", 18},
+        {"a\nb\nc\nd\ne\nf\ng", "ix<Esc>Vj\".pjj.", "x\nc\nxd\ne\nf\ng", 4},
+        {"r0\nr1\nr2\nr3\nr4\nr5\nr6", "V<C-e>djj.", "r2\nr3\nr6", 6},
+    };
+    CHECK_ROWS(rows);
+}
+
+static void the_register_is_of_the_command(void) {
+    static const repeat_row rows[] = {
+        {"aaa bbbbb cc ddddddd e", "vl\"bd\"c.\"bp", "ba bbbb cc ddddddd e", 2},
+        {"aaa bbbbb cc ddddddd e", "ylvld\"b.\"bp", "bbbbb cc ddddddd e", 0},
+        {"a\nb\nc\nd\ne\nf", "ddddVj\"1p.", "c\nd\nf", 0},
+    };
+    CHECK_ROWS(rows);
+}
+
+static void an_insert_types_its_arrows(void) {
+    static const repeat_row rows[] = {
+        {"one two\nthree four\nfive six", "iab<Left>c<Esc>j0.",
+            "acbone two\nacbthree four\nfive six", 12},
+        {"one two\nthree four\nfive six", "iab<Left>c<Left>d<Left>e<Esc>j0.u",
+            "aedcbone two\nthree four\nfive six", 13},
+        {"one two\nthree four\nfive six", "iab<Down>c<Esc>gg0.",
+            "ababone two\nthccree four\nfive six", 14},
+        {"one two\nthree four\nfive six", "Aab<Home>c<Esc>j0.",
+            "cone twoab\ncthree fourab\nfive six", 11},
+        {"one two\nthree four\nfive six", "iab<S-Right>c<Esc>j0.",
+            "abone ctwo\nabthree cfour\nfive six", 19},
+        {"one two\nthree four\nfive six", "iab<Left><BS>c<Esc>j0.",
+            "cbone two\ncbthree four\nfive six", 10},
+        {"one two\nthree four\nfive six", "oab<Left>c<Esc>j.",
+            "one two\nacb\nthree four\nacb\nfive six", 24},
+        {"one two\nthree four\nfive six", "cwab<Left>c<Esc>j0.", "acb two\nacb four\nfive six", 9},
+        {"one two\nthree four\nfive six", "viwcab<Left>c<Esc>j0.", "acb two\nacb four\nfive six",
+            9},
+        {"one two\nthree four\nfive six", "Rab<Left>c<Esc>j0.", "ace two\nacree four\nfive six", 9},
+        {"one two\nthree four\nfive six", "2iab<Left>c<Esc>j03.",
+            "acbone two\nacbthree four\nfive six", 12},
+        {"one two\nthree four\nfive six", "iab<Left><Esc>j0.", "abone two\nabthree four\nfive six",
+            10},
+        {"one two\nthree four\nfive six", "i<Left>c<Esc>jw.", "cone two\nthree cfour\nfive six",
+            15},
+        {"one two\nthree four\nfive six", "iab<Left>c<Esc>jA<C-o>.d<Esc>",
+            "acbone two\nthree fouadcbr\nfive six", 21},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// A page, and a command of CTRL-O.
+static void after_a_jump_only_the_last_part(void) {
+    static const repeat_row rows[] = {
+        {"one two\nthree four\nfive six", "iab<PageDown>c<Left>d<Esc>gg0.",
+            "dcabone two\nthree four\nfidcve six", 0},
+        {"one two\nthree four\nfive six", "i<S-Down>x<Esc>gg0.", "xone two\nthree four\nxfive six",
+            0},
+        {"one two\nthree four\nfive six", "ix<C-o>lc<Left>d<Esc>gg0.",
+            "dcxodcne two\nthree four\nfive six", 0},
+        {"one two\nthree four\nfive six", "ix<Left><C-o>l<Esc>gg0.",
+            "xxone two\nthree four\nfive six", 0},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// `repeat-count` and `repeat-normal` of `docs/DIVERGENCES.md`.
+static void what_is_another_way_on_purpose(void) {
+    static const repeat_row rows[] = {
+        {"aaa bbbbb cc ddddddd e", "vll<Esc>0gvd2.", " cc ddddddd e", 0},
+        {"aaa bbbbb cc ddddddd e", "vld1vd03.", "cc ddddddd e", 0},
+        {"aa bb ccc dddd", "viwd:normal w.<CR>w.", "   dddd", 2},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// The keys of an area are of its window, and the ones of another one do not go in the middle.
+static void another_window_has_its_own_area(void) {
+    vim_world world;
+    vim_world_open(&world, vim_piece("aaa bbbbb cc ddddddd"), 0, (vim_world_size){0});
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "viw") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "wvl<Esc>0") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "d") == BLK_OK);
+    vim_world_check(&world, " bbbbb cc ddddddd", 0);
+    // Nobody knows the keys any more, so it is an area of three letters.
+    TEST_CHECK(vim_world_keys(&world, "w.") == BLK_OK);
+    vim_world_check(&world, " bb cc ddddddd", 1);
+    vim_world_close(&world);
+}
+
+/// What the mouse selects has no keys, and the ones after it are not enough.
+static void an_area_of_the_mouse_has_its_size(void) {
+    vim_world world;
+    vim_world_open(&world, vim_piece("aaa bbbbb cc ddddddd"), 0, (vim_world_size){0});
+    TEST_CHECK(vim_world_keys(&world, "viw<Esc>0") == BLK_OK);
+    vim_world_select(&world, 0, 2);
+    TEST_CHECK(vim_world_keys(&world, "ld") == BLK_OK);
+    vim_world_check(&world, " bbbbb cc ddddddd", 0);
+    TEST_CHECK(vim_world_keys(&world, "w.") == BLK_OK);
+    vim_world_check(&world, " bb cc ddddddd", 1);
+    vim_world_close(&world);
+}
+
+/// `.` did nothing after them.
+static void a_command_of_a_plugin_is_over_an_area_too(void) {
+    static const struct {
+        const char *keys;
+        const char *after;
+        uint64_t cursor;
+    } rows[] = {
+        {"Vjgcjj.", "// a b\n// ccc d\n// e\n// f g\nh", 16},
+        {"vipgcu.", "// a b\n// ccc d\n// e\n// f g\n// h", 0},
+        {"Vgcj2..", "// a b\n// // ccc d\n// // e\n// f g\n// h", 7},
+        {"viw<Esc>gvgcj.", "// a b\n// ccc d\ne\nf g\nh", 7},
+        {"Vgcjgccj.", "// a b\n// ccc d\n// e\nf g\nh", 16},
+        {"viwS)jw0.", "(a) b\n(ccc) d\ne\nf g\nh", 6},
+        {"VjS)jjj.", "(a b\nccc d)\ne\n(f g\nh)", 14},
+    };
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece("a b\nccc d\ne\nf g\nh"), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_command(&world, "nmap gc <Plug>(comment)") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, "nmap gcc <Plug>(comment-line)") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, "xmap gc <Plug>(comment)") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, "xmap S <Plug>(surround-visual)") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, "set commentstring=//\\ %s") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, rows[index].keys) == BLK_OK);
+        vim_world_check(&world, rows[index].after, rows[index].cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// The clipboard comes in the middle of the command, and its keys are done twice.
+static void a_command_that_waited_is_typed_once(void) {
+    vim_world world;
+    vim_world_open(&world, vim_piece("aaa bbbbb cc"), 0, (vim_world_size){0});
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        TEST_CHECK(vim_world_keys(&world, turn == 0 ? "viw\"+p" : "w.") == BLK_OK);
+        blk_vim_event event = {.size = sizeof(event)};
+        uint32_t number = 0;
+        while (blk_vim_event_next(world.vim, &event) == BLK_OK) {
+            if (event.request == BLK_VIM_REQUEST_CLIPBOARD_READ) number = event.request_number;
+        }
+        TEST_CHECK(number != 0);
+        const blk_vim_reply reply = {.size = sizeof(reply), .text = vim_piece("X")};
+        TEST_CHECK(blk_vim_answer(world.vim, number, &reply, world.time) == BLK_OK);
+    }
+    vim_world_check(&world, "X X cc", 2);
+    vim_world_close(&world);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(an_area_is_typed_again),
+        TEST_CASE(the_command_of_lines_is_the_plain_one),
+        TEST_CASE(a_motion_that_fails_ends_it),
+        TEST_CASE(a_count_is_of_the_first_command),
+        TEST_CASE(what_no_key_makes_again_has_the_same_size),
+        TEST_CASE(the_register_is_of_the_command),
+        TEST_CASE(an_insert_types_its_arrows),
+        TEST_CASE(after_a_jump_only_the_last_part),
+        TEST_CASE(what_is_another_way_on_purpose),
+        TEST_CASE(another_window_has_its_own_area),
+        TEST_CASE(an_area_of_the_mouse_has_its_size),
+        TEST_CASE(a_command_of_a_plugin_is_over_an_area_too),
+        TEST_CASE(a_command_that_waited_is_typed_once),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

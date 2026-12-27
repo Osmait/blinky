@@ -7,8 +7,6 @@ map-colon-rhs-visual: bvb
 area-in-line: 3l<C-v>2j2<Left>AA<Esc>gvxgv
 format-asks: <C-v>jj=
 block-insert-live: <C-v>2jllIhello
-repeat-visual-mode: <C-v>jR0<Esc>2j.kvR1<Esc>k.p
-repeat-arrows: itest<Esc>.Oxyz<BS><Down><Esc>.
 end-of-text: :v/e/s/o/e<CR>:v/[vw]<CR>
 end-of-text: :%s/$/;/g<CR>
 end-of-text: :%s/\(a+\|$\)/<lt>\1>/g<CR>

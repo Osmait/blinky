@@ -1,5 +1,6 @@
 #define BLK_UNSTABLE
 #include "vim/run.h"
+#include "vim/area_keys.h"
 
 #include "base/assert.h"
 
@@ -160,6 +161,7 @@ void bk_vim_run_abort(bk_vim_window *window) {
     bk_vim_pending_clear(window);
     window->held.is_held = false;
     bk_vim_type_drop(vim);
+    bk_vim_area_fails(window);
     BK_ASSERT(window->pending.keys_count == 0);
 }
 
@@ -352,12 +354,14 @@ static void run_key(bk_vim_window *window) {
     if (is_recorded) bk_vim_record_key(&vim->recorded, typed.key);
     if (is_recorded) vim->recorded_last += 1;
     window->is_unhandled = false;
+    bk_vim_area_key(window, typed.key);
     const bool is_done = run_dispatch(window, typed);
     if (bk_vim_room_close(window)) {
         run_waits(vim);
         return;
     }
     vim->recorded_last = 0;
+    bk_vim_area_done(window, is_done);
     if (!is_done) bk_vim_run_abort(window);
     // An insert may be the last thing of a line that opened a change of its own.
     bk_vim_run_finish(window);
@@ -389,6 +393,7 @@ static void run_stop(struct blk_vim *vim, bk_vim_window *window) {
     }
     if (window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm) bk_vim_confirm_end(window);
     bk_vim_pending_clear(window);
+    bk_vim_area_fails(window);
     bk_vim_run_finish(window);
     BK_ASSERT(vim->typeahead.count == 0);
 }

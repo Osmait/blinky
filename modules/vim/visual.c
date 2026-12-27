@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 
+#include "vim/area_keys.h"
 #include "vim/edits.h"
 #include "vim/folds.h"
 #include "vim/insert.h"
@@ -268,15 +269,16 @@ void bk_vim_visual_select(bk_vim_window *window, const bk_vim_repeat *size, uint
     window->wants_again = is_lines && window->cursor != window->anchor;
 }
 
-void bk_vim_visual_repeat(bk_vim_window *window, const bk_vim_repeat *size) {
+void bk_vim_visual_repeat(bk_vim_window *window, const bk_vim_repeat *size, uint32_t times) {
     bk_vim_repeat own = *size;
     // After `$`, a block goes to the end of its lines, as in Vim.
     const bool is_block = size->visual == BK_VIM_VISUAL_BLOCK;
     if (is_block && visual_to_end(window)) own.to_end = true;
-    bk_vim_visual_select(window, &own, 1);
+    bk_vim_visual_select(window, &own, times);
     BK_ASSERT(window->block_columns == 0);
     if (!is_block) return;
-    window->block_columns = size->columns + 1U;
+    const uint64_t columns = ((uint64_t)size->columns + 1U) * times;
+    window->block_columns = columns < BK_VIM_COLUMN_MAX ? (uint32_t)columns : BK_VIM_COLUMN_MAX;
     window->block_cursor = window->cursor;
     BK_ASSERT(window->block_columns > 0);
 }
@@ -373,6 +375,16 @@ bool bk_vim_visual_join(bk_vim_window *window, bool adds_spaces) {
     return true;
 }
 
+void bk_vim_visual_leave(bk_vim_window *window) {
+    bk_vim_pending *pending = &window->pending;
+    BK_ASSERT(bk_vim_is_visual(window->mode));
+    pending->area = visual_size(window);
+    pending->area.times = bk_vim_count_typed(window);
+    pending->is_of_area = true;
+    bk_vim_visual_close(window);
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+}
+
 /// `size` is of the area before the change: `.` does it again over one as large.
 static bool visual_changed(bk_vim_window *window, const bk_vim_repeat *size, bool is_done) {
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
@@ -420,6 +432,8 @@ bool bk_vim_visual_put(bk_vim_window *window, const bk_vim_put_how *put, bool ke
     how.reg = window->pending.reg;
     how.count = bk_vim_count(window);
     const bool is_typed = how.reg == '.';
+    // It is typed as an insert, and `.` takes an area as large, as in Neovim.
+    if (is_typed) bk_vim_area_lose(window);
     if (is_typed && mode != BK_VIM_VISUAL_LINE) {
         bk_vim_pending_clear(window);
         return bk_vim_put_typed(window, &region, mode, &how, keeps);
@@ -451,8 +465,7 @@ static bool visual_insert_plain(bk_vim_window *window, bool is_append) {
     bk_vim_place end = bk_vim_place_of(window, window->cursor);
     const bool to_end = visual_to_end(window);
     const uint32_t count = bk_vim_count(window);
-    bk_vim_repeat size = visual_size(window);
-    size.times = bk_vim_count_typed(window);
+    const bk_vim_repeat size = visual_size(window); // `.` does not write it so many times.
     start.column = 0;
     if (!bk_vim_place_is_before(start, end)) {
         const bk_vim_place other = start;
@@ -489,8 +502,7 @@ static bool visual_insert(bk_vim_window *window, bool is_append) {
     BK_ASSERT(bk_vim_is_visual(window->mode));
     if (window->mode != BK_VIM_VISUAL_BLOCK) return visual_insert_plain(window, is_append);
     const bk_vim_region region = bk_vim_visual_region(window);
-    bk_vim_repeat size = visual_size(window);
-    size.times = bk_vim_count_typed(window);
+    const bk_vim_repeat size = visual_size(window); // `.` does not write it so many times.
     bk_vim_visual_save(window);
     window->mode = BK_VIM_NORMAL;
     if (!bk_vim_insert_block(window, &region, is_append, bk_vim_count(window))) return false;
@@ -627,12 +639,21 @@ static bool visual_operate(bk_vim_window *window, bk_vim_operator op, bk_vim_mod
     return is_done;
 }
 
+/// The key that `.` types for this one. The ones that take lines are the plain ones there, as in
+/// Neovim 0.13.
+static uint32_t visual_repeated(uint32_t key, bk_vim_operator op) {
+    BK_ASSERT(key != BK_VIM_NOWHERE);
+    BK_ASSERT(op < BK_VIM_OP_COMMENT);
+    if (op == BK_VIM_OP_DELETE) return 'd';
+    return op == BK_VIM_OP_CHANGE ? 'c' : key;
+}
+
 static bool visual_change_key(bk_vim_window *window, uint32_t key) {
     const bk_vim_mode mode = window->mode;
     const bk_vim_operator op = visual_operator(window, key);
     const int64_t count = bk_vim_count(window);
     BK_ASSERT(count > 0);
-    if (!bk_vim_pending_add(window, key, true)) return false;
+    if (!bk_vim_pending_add(window, visual_repeated(key, op), true)) return false;
     if (op != BK_VIM_OP_NONE) return visual_operate(window, op, mode);
     switch (key) {
     case 'J':

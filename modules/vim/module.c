@@ -144,6 +144,7 @@ static struct blk_vim module_rooms(bk_arena *arena, const blk_vim_options *limit
         .recorded = module_record(arena, limits->repeat_keys_max),
         .repeat = module_record(arena, limits->repeat_keys_max),
         .repeat_next = module_record(arena, limits->repeat_keys_max),
+        .area_keys = {.record = module_record(arena, limits->repeat_keys_max)},
         .search = {.pattern = module_kept(arena, BK_VIM_LINE_BYTES),
             .typing = module_kept(arena, BK_VIM_LINE_BYTES),
             .sub_pattern = module_kept(arena, BK_VIM_LINE_BYTES),

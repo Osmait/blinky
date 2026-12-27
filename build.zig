@@ -437,6 +437,7 @@ const together = [_][]const u8{
 
 // The keys of Vim: the module `blinky_vim`.
 const vim = [_][]const u8{
+    "modules/vim/area_keys.c",
     "modules/vim/answers.c",
     "modules/vim/blocks.c",
     "modules/vim/brackets.c",

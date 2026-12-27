@@ -215,7 +215,8 @@ static const char *const vim_keys[] = {"x", "dd", "p", "u", "<C-r>", ".", "j", "
     "mB", "`A", "'B", "d`A", "gJ", "g&", "gqip", "gwip", ":set tw=9<CR>", "==", "=G", "g??", "gUU",
     "jk", "Q", "QQ", "ga", "gcc", "gcj", "zc", "zo", "za", "zR", "zM", "zj", "4ix<Esc>",
     "<C-v>jjIab<Esc>", "<C-v>jA;<Esc>", "xp", "ddp", "yyp", "3dd", "d2j", "dG", "dgg", "ggVGd",
-    "gj", "gk", "g$", "<C-t>", "<C-k>", "gp", "]p", "[[", "]]", "(", ")"};
+    "viwd", "vjd", "v2lx", "ia<Left>b<Esc>", "gj", "gk", "g$", "<C-t>", "<C-k>", "gp", "]p", "[[",
+    "]]", "(", ")"};
 
 static const char *vim_some_keys(sim *self) {
     return vim_keys[sim_choose(self, sizeof(vim_keys) / sizeof(vim_keys[0]))];
@@ -244,7 +245,8 @@ static sim_editor *vim_other(sim *self, const sim_editor *editor) {
 static const char *const vim_shared[][3] = {{"q", "qa", "b"}, {"q", "qa", "a"}, {"qa", "q", "b"},
     {"@", "qa", "a"}, {"\"", "qa", "a"}, {"<C-v>jIx", "<C-v>jIy", "<Esc>"},
     {"ia", "ib<Esc>", "<Esc>"}, {"cwx", ".", "<Esc>"}, {"\"a", "\"ayy", "p"},
-    {"<C-v>jAx", "qa", "<Esc>"}};
+    {"<C-v>jAx", "qa", "<Esc>"}, {"viw", "vjd", "d"}, {"vl", ".", "x"}, {"v/f", "vl<Esc>", "<CR>d"},
+    {"ia<Left>b", ".", "<Esc>"}};
 
 /// A command that waits for its last key, while something is typed in another window.
 void sim_do_vim_half(sim *self) {
@@ -259,7 +261,8 @@ void sim_do_vim_half(sim *self) {
     sim_editor *other = vim_other(self, editor);
     const uint32_t kind = sim_choose(self, 6);
     if (kind > 3) {
-        const char *const *keys = vim_shared[sim_choose(self, 10)];
+        const char *const *keys =
+            vim_shared[sim_choose(self, sizeof(vim_shared) / sizeof(vim_shared[0]))];
         vim_type(self, editor, keys[0]);
         if (!self->has_ended) vim_type(self, other, keys[1]);
         if (!self->has_ended) vim_type(self, editor, keys[2]);
@@ -408,8 +411,9 @@ void sim_do_vim_app(sim *self) {
         static const char *const names[] = {"a.c", "b.c", ""};
         const char *name = names[sim_choose(self, 3)];
         const blk_piece piece = {.text = (const uint8_t *)name, .text_bytes = strlen(name)};
-        sim_vim_did(self, editor, "blk_vim_window_name",
-            blk_vim_window_name(self->vim, editor->window, piece), 0);
+        // It does not look at the text, so the cursor is where the last edit of the app left it.
+        const blk_result done = blk_vim_window_name(self->vim, editor->window, piece);
+        sim_did(self, "blk_vim_window_name", done, 0);
     } else if (kind == 4) { // There is no key after F12.
         const uint32_t held = sim_choose(self, 2) * BLK_VIM_CONTROL;
         const uint32_t key = (BLK_VIM_KEY_F1 + 12U + sim_choose(self, 4)) | held;

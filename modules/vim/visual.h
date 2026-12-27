@@ -17,7 +17,7 @@ void bk_vim_visual_start(bk_vim_window *window, bk_vim_mode mode, uint32_t count
 void bk_vim_visual_select(bk_vim_window *window, const bk_vim_repeat *size, uint32_t times);
 
 /// The same for `.`: a block has the columns that the last one had, also inside of a tab.
-void bk_vim_visual_repeat(bk_vim_window *window, const bk_vim_repeat *size);
+void bk_vim_visual_repeat(bk_vim_window *window, const bk_vim_repeat *size, uint32_t times);
 
 /// Goes back to Normal mode, and remembers the area for `gv`.
 void bk_vim_visual_close(bk_vim_window *window);
@@ -47,6 +47,9 @@ bool bk_vim_visual_again(bk_vim_window *window);
 /// Where the last area is, with its ends where the text moved them. False if there was none.
 bool bk_vim_visual_last(const bk_vim_window *window, bk_vim_visual *visual);
 void bk_vim_visual_keep(bk_vim_window *window, const bk_vim_visual *visual);
+
+/// The same, for a command that ends with `bk_vim_changed`: `.` does it over an area again.
+void bk_vim_visual_leave(bk_vim_window *window);
 
 /// Keeps the area that is there now.
 void bk_vim_visual_save(bk_vim_window *window);

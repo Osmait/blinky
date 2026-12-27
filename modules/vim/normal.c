@@ -1,5 +1,6 @@
 #define BLK_UNSTABLE
 #include "vim/normal.h"
+#include "vim/area_keys.h"
 
 #include "base/assert.h"
 
@@ -67,7 +68,8 @@ bool bk_vim_changed(bk_vim_window *window, bool is_done) {
     if (!is_done) return false;
     // It is done again when the clipboard comes.
     if (blocked->number != 0 && blocked->keys_again > 0) return true;
-    bk_vim_command_changed(window, NULL);
+    const bk_vim_repeat area = window->pending.area;
+    bk_vim_command_changed(window, window->pending.is_of_area ? &area : NULL);
     BK_ASSERT(window->pending.keys_count == 0);
     return true;
 }
@@ -138,7 +140,13 @@ static bool normal_move(bk_vim_window *window, const bk_vim_move *move) {
     BK_ASSERT(move->motion != BK_VIM_MOTION_NONE);
     BK_ASSERT(move->op == window->pending.op);
     if (!bk_vim_motion_find(window, move, &target)) return false;
-    return bk_vim_motion_done(window, &target);
+    if (!bk_vim_motion_done(window, &target)) return false;
+    if (!target.is_short) return true;
+    // The motion fails, but the cursor stays where it got.
+    bk_vim_ring(window);
+    bk_vim_type_drop(window->vim);
+    bk_vim_area_fails(window);
+    return true;
 }
 
 static bool normal_motion(bk_vim_window *window, bk_vim_motion motion) {
@@ -418,6 +426,20 @@ static normal_done normal_change(bk_vim_window *window, uint32_t key) {
         return normal_says(normal_insert(window, key));
     }
     return normal_says(bk_vim_changed(window, is_done));
+}
+
+bool bk_vim_key_is_scroll(uint32_t key) {
+    static const uint32_t keys[] = {BK_VIM_CTRL('e'), BK_VIM_CTRL('y'), BK_VIM_CTRL('d'),
+        BK_VIM_CTRL('u'), BK_VIM_CTRL('f'), BK_VIM_CTRL('b'), BK_VIM_KEY_PAGE_DOWN,
+        BK_VIM_KEY_PAGE_UP, (uint32_t)BK_VIM_KEY_PAGE_DOWN | BK_VIM_SHIFT,
+        (uint32_t)BK_VIM_KEY_PAGE_UP | BK_VIM_SHIFT, (uint32_t)BK_VIM_KEY_DOWN | BK_VIM_SHIFT,
+        (uint32_t)BK_VIM_KEY_UP | BK_VIM_SHIFT};
+    BK_ASSERT(key != BK_VIM_NOWHERE);
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        BK_ASSERT(keys[index] != 0);
+        if (keys[index] == key) return true;
+    }
+    return false;
 }
 
 bool bk_vim_scroll_key(bk_vim_window *window, uint32_t key, bool *is_done) {

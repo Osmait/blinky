@@ -32,6 +32,9 @@ bool bk_vim_ended(bk_vim_window *window, bool is_done);
 /// The key after `g`, `z`, `Z`, `[` or `]`.
 bool bk_vim_prefixed_key(bk_vim_window *window, uint32_t prefix, uint32_t key);
 
+/// Whether a key moves the view, and not only the cursor.
+bool bk_vim_key_is_scroll(uint32_t key);
+
 /// CTRL-E, CTRL-D, CTRL-F and the others that move the screen. False if it is another key, and
 /// then `is_done` says nothing.
 bool bk_vim_scroll_key(bk_vim_window *window, uint32_t key, bool *is_done);

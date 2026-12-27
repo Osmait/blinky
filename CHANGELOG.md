@@ -5,6 +5,15 @@ Versions 0.x may break the API. Each one says how to move to it.
 ## Not out yet
 
 - **Vim**: `gF` over a block or over lines stopped the program.
+- **Vim**: `.` after a command over an area types the keys of the selection again, as Neovim 0.13 does: after `viwd` it deletes
+  the word under the cursor, and not as many letters as before. If the selection fails there, nothing changes. A count is
+  of its first command, and a register typed before `.` is not for it. After an area of the mouse, of `gv` or of a page it
+  is still one as large.
+- **Vim**: `.` does a comment, a surround or an action of the app over an area again. It did nothing.
+- **Vim**: `.` after an insert types its arrows too: `iab<Left>c<Esc>.` writes `acb` again. It had only what came after the
+  last arrow. After `<PageDown>`, a click or CTRL-O it is still that.
+- **Vim**: `w`, `b` and `ge` that go as far as they can but not as far as asked end a macro or a mapping, as any motion that
+  fails.
 - **Vim**: with a `'textwidth'`, `gw` breaks and joins lines by itself, with their indentation and the mark of their comment, as
   in Neovim 0.13, and the cursor stays on its letter. It asked the app for `format`, as `gq` does and as `gw` goes on doing
   without a width. `gww` is `gw` up to the next word, as there: a line is `gwgw`.

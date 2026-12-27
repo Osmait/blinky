@@ -150,6 +150,16 @@ void bk_vim_keys_add(bk_vim_keys *keys, uint32_t key) {
     BK_ASSERT(keys->count <= keys->room);
 }
 
+void bk_vim_keys_number(bk_vim_keys *keys, uint32_t number) {
+    BK_ASSERT(number > 0);
+    bk_vim_build build = bk_vim_build_open(keys->scratch);
+    bk_vim_build_number(&build, number, 10);
+    const bk_vim_text text = bk_vim_build_text(&build);
+    BK_ASSERT(text.size <= 10U);
+    // The keys grow at the end of the room, so these go after the digits.
+    for (uint32_t at = 0; at < text.size; at += 1) bk_vim_keys_add(keys, text.bytes[at]);
+}
+
 uint32_t bk_vim_key_normal(uint32_t key) {
     const uint32_t code = bk_vim_key_code(key);
     uint32_t modifiers = key & BK_VIM_MODIFIERS;

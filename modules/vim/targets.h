@@ -28,6 +28,7 @@ typedef struct bk_vim_target {
     bool is_jump;
     bool is_exact; // The rule of the exclusive motions is not for it.
     bool is_big;   // What it deletes goes to `"1`.
+    bool is_short; // There was not so much, so the keys that wait are not typed.
 } bk_vim_target;
 
 /// The ones that the same function finds are together: `bk_vim_motion_find` needs that order.

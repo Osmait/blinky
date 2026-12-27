@@ -1,5 +1,6 @@
 # The module `blinky_vim`: the keys of Vim over an editor. docs/budgets/vim.md has its design.
 set(vim_sources
+  modules/vim/area_keys.c
   modules/vim/answers.c
   modules/vim/blocks.c
   modules/vim/brackets.c

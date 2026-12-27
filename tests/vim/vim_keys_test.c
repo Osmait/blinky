@@ -28,35 +28,35 @@ static void check_typed(const typed_case *cases, uint32_t count) {
     }
 }
 
-/// Neovim does something else with a count before `.`, and Vim leaves the count out.
-/// Vim deletes with the `.` of `p`, and Neovim puts the text.
-static void a_change_of_an_area_is_done_again_over_one_as_large(void) {
+/// The keys of the area are typed again, and a count before `.` is of the first of them: with more
+/// lines than there are, it fails. As Neovim 0.13. Vim takes an area as large.
+static void a_change_of_an_area_is_done_again(void) {
     static const typed_case cases[] = {
         {"abc abc abc", "viwrxw.", "xxx xxx abc", 4},
         {"- a\n- b\n- c\n- d", "<C-v>jr*jj.", "* a\n* b\n* c\n* d", 8},
         {"1\n1\n1\n1", "Vj<C-a>.", "3\n3\n1\n1", 0},
         {"1\n1\n1\n1", "Vj3<C-a>.", "7\n7\n1\n1", 0},
-        {"1\n1\n1\n1", "Vj3<C-a>2.", "7\n7\n1\n1", 0},
+        {"1\n1\n1\n1", "Vj3<C-a>2.", "4\n4\n1\n1", 6},
         {"1\n1\n1\n1\n1\n1", "Vj2g<C-a>jj.", "3\n5\n3\n5\n1\n1", 4},
-        {"1\n1\n1\n1\n1\n1", "Vj2<C-x>jj5.", "-1\n-1\n-1\n-1\n1\n1", 6},
+        {"1\n1\n1\n1\n1\n1", "Vj2<C-x>jj5.", "-1\n-1\n1\n1\n1\n1", 12},
         {"aaa bbb ccc ddd", "yiwwviwpw.", "aaa aaa bbb ddd", 10},
         {"aaa bbb ccc ddd", "yiwwviwPw.", "aaa aaa aaa ddd", 10},
         {"aaa\nbbb\nccc\nddd\neee", "yyjVpj.", "aaa\naaa\nbbb\nddd\neee", 8},
         {"aaa\nbbb\nccc\nddd\neee", "yyjVjpk.", "bbb\nccc\nddd\neee", 0},
         {"aaa bbb ccc ddd", "yiwwviw2pw.", "aaa aaaaaa bbbbbb ddd", 16},
-        {"aaa bbb ccc ddd", "yiwwviwpw3.", "aaa aaa bbb ddd", 10},
+        {"aaa bbb ccc ddd", "yiwwviwpw3.", "aaa aaa ccc ddd", 14},
         {"aaa bbb ccc ddd", "yiwwviwpwu.", "aaa bbb ccc ddd", 6},
         {"abcd\nabcd\nabcd\nabcd", "yl<C-v>jlpjj.", "acd\nacd\nabcd\nabcd", 8},
         {"abcd\nabcd\nabcd\nabcd", "<C-v>jlrxjj.", "xxcd\nxxcd\nxxcd\nxxcd", 10},
         {"abcd\nabcd\nabcd\nabcd", "Vrxj.", "xxxx\nxxxx\nabcd\nabcd", 5},
-        {"a\nb\nc\nd\ne\nf", "Vj>jj3.", "\ta\n\tb\n\tc\n\td\ne\nf", 6},
-        {"a\nb\nc\nd\ne\nf", "Vj>jj3..", "\ta\n\tb\n\t\tc\n\t\td\ne\nf", 6},
-        {"a\nb\nc\nd\ne\nf", "Vjdj2.", "c\nf", 2},
-        {"a\nb\nc\nd\ne\nf\ng\nh", "VjJj3.", "a b\nc d\ne\nf\ng\nh", 5},
-        {"abc abc abc abc", "vl~w3.", "ABc ABc abc abc", 4},
-        {"abc abc abc abc", "vld3.", "abc abc abc", 0},
-        {"aa\nbb\ncc\ndd\nee", "<C-v>jIx<Esc>jj3.", "xaa\nxbb\nxcc\nxdd\nee", 8},
-        {"aa\nbb\ncc\ndd\nee", "<C-v>jAx<Esc>jj3.", "axa\nbxb\ncxc\ndxd\nee", 8},
+        {"a\nb\nc\nd\ne\nf", "Vj>jj3.", "\ta\n\tb\nc\nd\ne\nf", 12},
+        {"a\nb\nc\nd\ne\nf", "Vj>jj3..", "\ta\n\tb\nc\nd\ne\nf", 12},
+        {"a\nb\nc\nd\ne\nf", "Vjdj2.", "c\nd\ne\nf", 6},
+        {"a\nb\nc\nd\ne\nf\ng\nh", "VjJj3.", "a b\nc\nd\ne\nf\ng\nh", 14},
+        {"abc abc abc abc", "vl~w3.", "ABc ABC ABC abc", 4},
+        {"abc abc abc abc", "vld3.", "bc abc", 0},
+        {"aa\nbb\ncc\ndd\nee", "<C-v>jIx<Esc>jj3.", "xaa\nxbb\ncc\ndd\nee", 15},
+        {"aa\nbb\ncc\ndd\nee", "<C-v>jAx<Esc>jj3.", "axa\nbxb\ncc\ndd\nee", 15},
         {"one two three", "viwA)<Esc>w.", "one) two) three", 8},
         {"one two three", "viwIab<Esc>w.", "ababone two three", 1},
         {"one two three", "viwI(<Esc>3.", "((one two three", 0},
@@ -64,8 +64,8 @@ static void a_change_of_an_area_is_done_again_over_one_as_large(void) {
         {"one two\nabc def", "VIx<Esc>jw.", "xone two\nxabc def", 9},
         {"one two\nabc def", "wviwA)<Esc>G$.", "one two)\nabc def)", 16},
         {"one two\nabc def", "wv$A)<Esc>j0w.", "one tw)o\nabc de)f", 15},
-        {"aa\nbb\ncc\ndd\nee", "<C-v>jcx<Esc>jj3.", "xa\nxb\nxc\nxd\nee", 6},
-        {"abc abc abc abc", "vlcx<Esc>w3.", "xc xc abc abc", 3},
+        {"aa\nbb\ncc\ndd\nee", "<C-v>jcx<Esc>jj3.", "xa\nxb\ncc\ndd\nee", 13},
+        {"abc abc abc abc", "vlcx<Esc>w3.", "xc x abc", 3},
         {"aaa bbb ccc ddd", "yiwwviwgpw.", "aaa aaa bbb ddd", 11},
         {"aa 1 1 1\nbb 1 1 1", "wv<C-a>w.", "aa 2 2 1\nbb 1 1 1", 5},
         {"aa 1 1 1\nbb 1 1 1", "wv<C-a>3.", "aa 3 1 1\nbb 1 1 1", 3},
@@ -945,12 +945,12 @@ static void an_insert_has_its_count_without_a_key_too(void) {
         {"abc\nabc\nabc", "<C-v>j3A-<Esc>", "a---bc\na---bc\nabc", 0},
         {"abc\nabc\nabc", "<C-v>jl3cx<Esc>", "xc\nxc\nabc", 0},
         {"abc\nabc\nabc", "<C-v>jl3sx<Esc>", "xc\nxc\nabc", 0},
-        {"abc\nabc\nabc", "<C-v>j3I-<Esc>jj.", "---abc\n---abc\n---abc", 14},
+        {"abc\nabc\nabc", "<C-v>j3I-<Esc>jj.", "---abc\n---abc\nabc", 14},
         {"abc\nabc\nabc", "<C-v>j2Iab<Esc>u", "abc\nabc\nabc", 0},
         {"abc\nabc\nabc", "V3I-<Esc>", "---abc\nabc\nabc", 2},
         {"abc\nabc\nabc", "V3A-<Esc>", "---abc\nabc\nabc", 2},
         {"abc\nabc\nabc", "Vj2I-<Esc>", "--abc\nabc\nabc", 1},
-        {"abc\nabc\nabc", "<C-v>j$2A-<Esc>G.", "abc--\nabc--\nabc--", 12},
+        {"abc\nabc\nabc", "<C-v>j$2A-<Esc>G.", "abc--\nabc--\nabc", 12},
         {"abc def", "v3I-<Esc>", "---abc def", 2},
         {"abc def", "v3A-<Esc>", "---abc def", 2},
         {"abc def", "ve3A-<Esc>", "abc--- def", 5},
@@ -1032,7 +1032,8 @@ static void a_count_makes_the_last_area_again(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
-/// A tab counts as wide as it is, and `$` goes to the end of each line.
+/// For `1v` a tab counts as wide as it is, and `$` goes to the end of each line. `.` types the
+/// keys.
 static void the_size_of_an_area_is_in_columns(void) {
     static const typed_case cases[] = {
         {"éé abcd\nab éécd", "vld", " abcd\nab éécd", 0},
@@ -1044,10 +1045,10 @@ static void the_size_of_an_area_is_in_columns(void) {
         {"éé abcd\nab éécd", "v$dj.", "", 0},
         {"éé abcd\nab éécd", "v$rxj.", "xxxxxxx\nxxxxxxx", 8},
         {"éé abcd\nab éécd", "vj0lrxj.", "xxxxxxx\nxx éécd", 8},
-        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "vlrxj0.", "xxb\tc\nxxxxxxxxijklmnopqrstuvwxyz", 6},
-        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "v2lrxj0.", "xxx\tc\nxxxxxxxxxjklmnopqrstuvwxyz",
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "vlrxj0.", "xxb\tc\nxxcdefghijklmnopqrstuvwxyz", 6},
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "v2lrxj0.", "xxx\tc\nxxxdefghijklmnopqrstuvwxyz",
             6},
-        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "jv8lrxk0.", "xxx\tc\nxxxxxxxxxjklmnopqrstuvwxyz",
+        {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "jv8lrxk0.", "xxxxx\nxxxxxxxxxjklmnopqrstuvwxyz",
             0},
         {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "vly1vrx", "xxb\tc\nabcdefghijklmnopqrstuvwxyz", 0},
         {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "vlyj01vrx", "a\tb\tc\nxxxxxxxxijklmnopqrstuvwxyz",
@@ -1057,18 +1058,18 @@ static void the_size_of_an_area_is_in_columns(void) {
         {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "jv8lygg01vrx",
             "xxx\tc\nabcdefghijklmnopqrstuvwxyz", 0},
         {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "<C-v>lrxj0.",
-            "xxxxxxxxb\tc\nxxxxxxxxijklmnopqrstuvwxyz", 12},
+            "xxxxxxxxb\tc\nxxcdefghijklmnopqrstuvwxyz", 12},
         {"a\tb\tc\nabcdefghijklmnopqrstuvwxyz", "l<C-v>lrxj0.",
-            "axxxxxxxx\tc\nxxxxxxxxijklmnopqrstuvwxyz", 12},
+            "axxxxxxxx\tc\nxxcdefghijklmnopqrstuvwxyz", 12},
         {"one two\nthree four\nfive", "v$yj01vd", "one two\nfive", 8},
         {"one two\nthree four\nfive", "v$yjw1vd", "one two\nthree five", 14},
         {"one two\nthree four\nfive", "vj$yj01vd", "one two\n", 8},
         {"one two\nthree four\nfive", "V$yj1Vd", "one two\nfive", 11},
         {"one two\nthree four\nfive", "V$yj1V<Esc>x", "one two\nthree fou\nfive", 16},
         {"one two\nthree four\nfive", "v$dj0.", "three four\n", 11},
-        {"one two\nthree four\nfive", "vj$d.", "", 0},
+        {"one two\nthree four\nfive", "vj$d.", "five", 0},
         {"one two\nthree four\nfive", "v$~jw.", "ONE TWO\nthree FOUR\nfive", 14},
-        {"one two\nthree four\nfive", "<C-v>j$rxjw.", "xxxxxxx\nxxxxxxxxxx\nxxxx", 19},
+        {"one two\nthree four\nfive", "<C-v>j$rxjw.", "xxxxxxx\nxxxxxxxxxx\nfive", 19},
         {"one two\nthree four\nfive", "<C-v>$yj1<C-v>jd", "one two\n\n", 8},
         {"one two\nthree four\nfive", "v$y2vd", "three four\nfive", 0},
         {"a\tb\nabcdefghijk\nabcdefghijk", "2lvhjd", "a\tcdefghijk\nabcdefghijk", 2},
@@ -1085,7 +1086,7 @@ static void an_enter_cuts_each_line_of_a_block_once(void) {
         {"one two\n  three\nx", "6l<C-v>jr<CR>", "one tw\n\n  thre\n\nx", 5},
         {"one two\n  three\nx", "l<C-v>2jlr<CR>", "o\ne two\n \nthree\nx", 0},
         {"one two\n  three\nx", "l<C-v>j$r<CR>", "o\n\n \n\nx", 0},
-        {"one two\n  three\nx", "2l<C-v>jlr<CR>G.", "on\ntwo\n  \nree\n\n", 14},
+        {"one two\n  three\nx", "2l<C-v>jlr<CR>G.", "on\ntwo\n  \nree\nx", 14},
         {"one two\n  three\nx", "2l<C-v>jlr<CR>u", "one two\n  three\nx", 2},
         {"a\tbc\nabcdefghijklmnop", "<C-v>jllr<CR>", "\nbc\n\ndefghijklmnop", 0},
         {"a\tbc\nabcdefghijklmnop", "j3l<C-v>8lkr<CR>", "a  \n\nabc\nlmnop", 1},
@@ -1448,7 +1449,7 @@ static void a_tag_is_counted_from_the_ones_that_are_open(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
-/// Only a tab counts from its last column. After `1v` and `.`, Neovim 0.13 counts letters.
+/// Only a tab counts from its last column.
 static void a_wide_letter_counts_from_its_first_column(void) {
     static const typed_case cases[] = {
         {"a日本語 b\n日 z", "lj", "a日本語 b\n日 z", 13},
@@ -1469,7 +1470,7 @@ static void a_wide_letter_counts_from_its_first_column(void) {
         {"日本語日本語", "vyl1vd", "日語日本語", 3},
         {"日本語日本語", "vyl2vd", "日日本語", 3},
         {"ab日本語日\n日本語日", "<C-v>jlyll1vd", "ab語日\n日日", 2},
-        {"ab日本語日本語", "vlrxll.", "xxx本語日本語", 2},
+        {"ab日本語日本語", "vlrxll.", "xxxx語日本語", 2},
         {"\ta\nabcdefghijkl", "j", "\ta\nabcdefghijkl", 10},
         {"\ta\nabcdefghijkl", "vj<Esc>", "\ta\nabcdefghijkl", 10},
         {"a\ta\nabcdefghijkl", "lvhlj<Esc>", "a\ta\nabcdefghijkl", 5},
@@ -1480,8 +1481,7 @@ static void a_wide_letter_counts_from_its_first_column(void) {
 }
 
 /// The width of a block with `$`, the cursor after `>`, the corners of `O`, and a block that `.`
-/// cuts inside of a tab, where Neovim 0.13 counts letters. Neovim 0.13 has another cursor after
-/// `3l.` too.
+/// types again beside a tab.
 static void a_block_is_as_wide_as_in_vim(void) {
     static const typed_case cases[] = {
         {"one two\nx", "ll<C-v>jcX<Esc>", "oX two\nxX", 1},
@@ -1500,13 +1500,13 @@ static void a_block_is_as_wide_as_in_vim(void) {
         {"abcdef\nab", "3l<C-v>jOx", "abef\nab", 2},
         {"abcdef\nab", "3l<C-v>j$Ohx", "aef\na", 1},
         {"\tx\nab", "<C-v>j$ocXY<Esc>", "XYx\nXY", 1},
-        {"a\tbcd\na\tbcd", "<C-v>jrxl.", "xx      bcd\nxx      bcd", 1},
-        {"abcd\nabcd\na\tbcd\na\tbcd", "l<C-v>jldjj.", "ad\nad\na     bcd\na     bcd", 7},
-        {"abcd\nabcd\na\tbcd\na\tbcd", "l<C-v>jl~jj.", "aBCd\naBCd\na\tbcd\na\tbcd", 11},
-        {"abcd\nabcd\na\tbcd\na\tbcd", "l<C-v>jlcx<Esc>jj.", "axd\naxd\nax     bcd\nax     bcd", 9},
-        {"bcd\nbcd\n日本b\n日本b", "<C-v>jcx<Esc>jj0.", "xcd\nxcd\nx 本b\nx 本b", 8},
+        {"a\tbcd\na\tbcd", "<C-v>jrxl.", "xxxxxxxxbcd\nxxxxxxxxbcd", 1},
+        {"abcd\nabcd\na\tbcd\na\tbcd", "l<C-v>jldjj.", "ad\nad\nacd\nacd", 7},
+        {"abcd\nabcd\na\tbcd\na\tbcd", "l<C-v>jl~jj.", "aBCd\naBCd\na\tBcd\na\tBcd", 11},
+        {"abcd\nabcd\na\tbcd\na\tbcd", "l<C-v>jlcx<Esc>jj.", "axd\naxd\naxcd\naxcd", 9},
+        {"bcd\nbcd\n日本b\n日本b", "<C-v>jcx<Esc>jj0.", "xcd\nxcd\nx本b\nx本b", 8},
         {"abc\nabcdef\nabcd\nabcdefgh", "<C-v>jrxjj$.", "xbc\nxbcdef\nabcx\nabcxxxxx", 14},
-        {"o\n", "<C-v>j>3l.", "\t\to\n", 1},
+        {"o\n", "<C-v>j>3l.", "\t\to\n", 0},
         {"abcd\n日本\nabcd", "l<C-v>jjIX<Esc>", "aXbcd\n X日本\naXbcd", 1},
         {"abcd\n日本\nabcd", "<C-v>jjAX<Esc>", "aXbcd\n X日本\naXbcd", 0},
     };
@@ -2208,9 +2208,9 @@ static void a_line_of_commands_keeps_the_place_where_it_was_typed(void) {
     "\tone 1 two\n\t2 four five\n\tsix 3 seven\n\tab cd 4 ef\n\tgh 5 ij\n\tkl 6 mn op\n\tqr 7 st " \
     "uv\n"
 
-/// `.` over an area as large does what the same command does there. So it is for each one that
-/// changes an area, whatever its kind.
-static void the_dot_is_as_the_command_over_an_area_as_large(void) {
+/// `.` does what the same keys do there. So it is for each command that changes an area, whatever
+/// its kind. As in Neovim 0.13, the ones that take whole lines are done as `d` and `c`.
+static void the_dot_is_as_the_command_over_an_area(void) {
     static const char *const areas[] = {"v", "vll", "vj", "vjl", "v$", "V", "Vj", "<C-v>",
         "<C-v>jl", "<C-v>j", "<C-v>ll", "<C-v>j$"};
     static const char *const commands[] = {"d", "x", "X", "D", "cZ<Esc>", "sZ<Esc>", "CZ<Esc>",
@@ -2219,14 +2219,21 @@ static void the_dot_is_as_the_command_over_an_area_as_large(void) {
         "g<C-a>"};
     for (uint32_t area = 0; area < sizeof(areas) / sizeof(areas[0]); area += 1) {
         for (uint32_t one = 0; one < sizeof(commands) / sizeof(commands[0]); one += 1) {
+            const char first = commands[one][0];
+            const bool are_lines = first == 'C' || first == 'S' || first == 'R';
+            const char *plain = commands[one];
+            if (are_lines) plain = "cZ<Esc>";
+            if (first == 'D' || first == 'X') plain = "d";
+            if (first == '3') plain += 1; // The count of `I` and `A` is of the first time.
             char again[64] = "4G02l";
             char typed[256];
             test_text_add(again, sizeof(again), areas[area]);
-            test_text_add(again, sizeof(again), commands[one]);
+            test_text_add(again, sizeof(again), plain);
             vim_world world;
             vim_world_open(&world, vim_piece(AREA_TEXT), 0, (vim_world_size){0});
             TEST_CHECK(vim_world_keys(&world, "wylgg02l") == BLK_OK);
-            TEST_CHECK(vim_world_keys(&world, again + strlen("4G02l")) == BLK_OK);
+            TEST_CHECK(vim_world_keys(&world, areas[area]) == BLK_OK);
+            TEST_CHECK(vim_world_keys(&world, commands[one]) == BLK_OK);
             TEST_CHECK(vim_world_keys(&world, "4G02l.") == BLK_OK);
             (void)vim_world_text(&world, typed, sizeof(typed));
             TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
@@ -3137,8 +3144,7 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(a_paragraph_keeps_the_column_of_its_first_line),
     TEST_CASE(nothing_over_lines_leaves_the_cursor_at_the_start),
     TEST_CASE(a_sentence_goes_over_a_sign_that_closes),
-    TEST_CASE(a_block_is_found_after_many_blanks),
-    TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
+    TEST_CASE(a_block_is_found_after_many_blanks), TEST_CASE(a_change_of_an_area_is_done_again),
     TEST_CASE(the_undo_of_a_put_goes_where_its_area_was_typed),
     TEST_CASE(an_undo_goes_where_the_command_was_typed),
     TEST_CASE(an_undo_of_nothing_ends_what_types_it), TEST_CASE(a_moment_is_a_number_of_steps),
@@ -3184,7 +3190,7 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(a_motion_that_fails_measures_the_column_again),
     TEST_CASE(a_number_with_a_zero_before_is_decimal), TEST_CASE(a_condition_goes_by_lines),
     TEST_CASE(a_line_of_commands_keeps_the_place_where_it_was_typed),
-    TEST_CASE(the_dot_is_as_the_command_over_an_area_as_large),
+    TEST_CASE(the_dot_is_as_the_command_over_an_area),
     TEST_CASE(a_put_over_letters_changes_nothing_around_them),
     TEST_CASE(a_put_over_an_area_goes_where_the_area_was),
     TEST_CASE(a_macro_does_what_its_keys_do_in_each_mode),

@@ -671,9 +671,18 @@ static bool insert_is_move(uint32_t key) {
     return is_side && (modifiers == BK_VIM_SHIFT || modifiers == BK_VIM_CONTROL);
 }
 
-/// The cursor goes to another place, with a key or a click. It ends a step of undo, and what was
-/// inserted until now is what `.` does.
-static void insert_go(bk_vim_window *window, uint32_t place) {
+/// Whether `.` types a cursor key again. A page is of the lines that were seen.
+static bool insert_is_repeated(uint32_t key) {
+    const uint32_t code = bk_vim_key_code(key);
+    BK_ASSERT(insert_is_move(key));
+    BK_ASSERT(code <= BK_VIM_CODE_MASK);
+    const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN;
+    return code != BK_VIM_KEY_PAGE_UP && code != BK_VIM_KEY_PAGE_DOWN && (!is_row || key == code);
+}
+
+/// The cursor goes to another place, with a key or a click, which is BK_VIM_NOWHERE. It ends a step
+/// of undo. If `.` does not go there, what was inserted until now is what it does.
+static void insert_go(bk_vim_window *window, uint32_t place, uint32_t key) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(place <= bk_vim_size(window));
@@ -683,8 +692,12 @@ static void insert_go(bk_vim_window *window, uint32_t place) {
         insert_mark_change(window);
     }
     bk_vim_change_end(window);
-    bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
-    bk_vim_repeat_keep(window->vim);
+    if (key != BK_VIM_NOWHERE && insert_is_repeated(key)) {
+        bk_vim_repeat_key(window->vim, key);
+    } else {
+        bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
+        bk_vim_repeat_keep(window->vim);
+    }
     window->cursor = place;
     bk_vim_change_begin(window);
     if (insert->rows_waiting == 0) bk_vim_insert_alone(window);
@@ -712,7 +725,7 @@ void bk_vim_insert_click(bk_vim_window *window, uint32_t place) {
         insert->left_tag = window->change_tag;
         insert->left_version = bk_vim_version(window);
     }
-    insert_go(window, place);
+    insert_go(window, place, BK_VIM_NOWHERE);
     // The cursor is there again, so the blanks are of who clicks.
     if (insert->left_row == bk_vim_place_of(window, place).row) insert->left_row = BK_VIM_NOWHERE;
 }
@@ -745,7 +758,7 @@ static bool insert_move(bk_vim_window *window, uint32_t key) {
     const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN ||
                         code == BK_VIM_KEY_PAGE_UP || code == BK_VIM_KEY_PAGE_DOWN;
     if (is_row) insert_drop_indent(window);
-    insert_go(window, bk_vim_byte_of(window, at));
+    insert_go(window, bk_vim_byte_of(window, at), key);
     if (!is_row) window->wants_again = code != BK_VIM_KEY_END;
     if (code == BK_VIM_KEY_END) window->want = BK_VIM_COLUMN_MAX;
     BK_ASSERT(window->change_depth > 0);
@@ -766,7 +779,7 @@ static void insert_starts_at(bk_vim_window *window, uint32_t place, bool had_cha
     }
 }
 
-/// Typing after a cursor key is another insert for `.`.
+/// Typing after a cursor key. For `.` it is another insert if it does not type that key.
 static void insert_start_again(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(!window->insert.is_repeating);
@@ -778,6 +791,7 @@ static void insert_start_again(bk_vim_window *window) {
     if (window->insert.rows_waiting > 0 && row != window->insert.rows_first) {
         bk_vim_insert_alone(window);
     }
+    if (vim->is_repeat_recording) return;
     bk_vim_record_empty(&vim->repeat_next);
     vim->is_repeat_recording = true;
     bk_vim_repeat_key(vim, 'i');
