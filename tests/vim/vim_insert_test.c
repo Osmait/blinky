@@ -971,6 +971,54 @@ static void the_rows_that_wait_go_with_other_commands(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// After CTRL-V, `x`, `o` and `u` add a base to the ones that there are. The base never goes in the
+/// text, and with `x` a code of two digits or more ends.
+static void a_base_of_a_code_may_come_after_its_digits(void) {
+    static const typed_case cases[] = {
+        {"foo", "i<C-v>u3b1xz<Esc>", "αzfoo", 2},
+        {"foo", "i<C-v>u3b1Xz<Esc>", "αzfoo", 2},
+        {"foo", "i<C-v>u3b1oz<Esc>", "αzfoo", 2},
+        {"foo", "i<C-v>u3b1u4z<Esc>", "㬔zfoo", 3},
+        {"foo", "i<C-v>u3b1Uz<Esc>", "αzfoo", 2},
+        {"foo", "i<C-v>u3b1gz<Esc>", "αgzfoo", 3},
+        {"foo", "i<C-v>u3b1gaz<Esc>", "αgazfoo", 4},
+        {"foo", "i<C-v>u100xz<Esc>", "Āzfoo", 2},
+        {"foo", "i<C-v>u65exz<Esc>", "ٞzfoo", 2},
+        {"foo", "i<C-v>u65eaz<Esc>", "旪zfoo", 3},
+        {"foo", "i<C-v>x4xz<Esc>", "\x04zfoo", 1},
+        {"foo", "i<C-v>x4o1z<Esc>", "Azfoo", 1},
+        {"foo", "i<C-v>x4u1z<Esc>", "Azfoo", 1},
+        {"foo", "i<C-v>o1xz<Esc>", "\x01zfoo", 1},
+        {"foo", "i<C-v>o1o7z<Esc>", "\x0fzfoo", 1},
+        {"foo", "i<C-v>o10xz<Esc>", "\x08zfoo", 1},
+        {"foo", "i<C-v>6x5z<Esc>", "ezfoo", 1},
+        {"foo", "i<C-v>6o5z<Esc>", "5zfoo", 1},
+        {"foo", "i<C-v>6u5z<Esc>", "ezfoo", 1},
+        {"foo", "i<C-v>06xz<Esc>", "\x06zfoo", 1},
+        {"foo", "i<C-v>U3b1xz<Esc>", "αzfoo", 2},
+        {"foo", "i<C-v>U1f60oz<Esc>", "ὠzfoo", 3},
+        {"foo", "i<C-v>U1f600xz<Esc>", "😀zfoo", 4},
+        {"foo", "i<C-v>xu3b1z<Esc>", ";1zfoo", 2},
+        {"foo", "i<C-v>ux41z<Esc>", "Azfoo", 1},
+        {"foo", "i<C-v>uo17xz<Esc>", "\x17zfoo", 1},
+        {"foo", "i<C-v>uo17a1z<Esc>", "ឡzfoo", 3},
+        {"foo", "i<C-v>xo41z<Esc>", "Azfoo", 1},
+        {"foo", "i<C-v>ox41z<Esc>", "Azfoo", 1},
+        {"foo", "i<C-v>300z<Esc>", "ÿzfoo", 2},
+        {"foo", "i<C-v>256z<Esc>", "ÿzfoo", 2},
+        {"foo", "i<C-v>xffxz<Esc>", "ÿxzfoo", 3},
+        {"foo", "i<C-v>o400z<Esc>", "ÿzfoo", 2},
+        {"foo", "i<C-v>uU1f600xz<Esc>", "😀zfoo", 4},
+        {"foo", "r<C-v>u3b1x", "αoo", 0},
+        {"foo", "r<C-v>u100x", "Āoo", 0},
+        {"foo", "R<C-v>u3b1xz<Esc>.", "ααz", 4},
+        {"foo", "a<C-v>u100oz<Esc>.", "fĀzĀzoo", 6},
+        {"foo", "r<C-v>x4x1", "Aoo", 0},
+        {"foo", ":s/f/<C-v>u3b1x/<CR>", "αoo", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
@@ -991,6 +1039,7 @@ int main(void) {
         TEST_CASE(a_tab_that_nobody_types_goes_by_the_options),
         TEST_CASE(a_paste_is_the_same_each_time), TEST_CASE(the_rows_of_an_insert_wait_for_its_end),
         TEST_CASE(the_rows_of_a_change_wait_for_its_end),
-        TEST_CASE(the_rows_that_wait_go_with_other_commands)};
+        TEST_CASE(the_rows_that_wait_go_with_other_commands),
+        TEST_CASE(a_base_of_a_code_may_come_after_its_digits)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

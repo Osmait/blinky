@@ -159,39 +159,53 @@ static uint32_t insert_type_control(uint32_t key) {
     return key;
 }
 
-static uint32_t insert_type_base(uint8_t base) {
-    BK_ASSERT(base != 0);
-    BK_ASSERT(base < 0x80U);
-    if (base == 'x' || base == 'u' || base == 'U') return 16;
-    return base == 'o' ? 8 : 10;
+/// The bases of a code. Vim keeps each one that is typed, also after some digits: with `x` a code
+/// ends after two of them, and with `u` it is one of Unicode, whatever else there is.
+#define LITERAL_HEX 1U
+#define LITERAL_OCTAL 2U
+#define LITERAL_UNICODE 4U
+#define LITERAL_UNICODE_LONG 8U
+#define LITERAL_UNICODE_ANY (LITERAL_UNICODE | LITERAL_UNICODE_LONG)
+
+static uint32_t insert_type_base(uint32_t bases) {
+    BK_ASSERT(bases < 16U);
+    BK_ASSERT((bases & LITERAL_UNICODE_ANY) != LITERAL_UNICODE_ANY);
+    if ((bases & (LITERAL_HEX | LITERAL_UNICODE_ANY)) != 0) return 16;
+    return (bases & LITERAL_OCTAL) != 0 ? 8 : 10;
 }
 
-static uint32_t insert_type_digits(uint8_t base) {
-    BK_ASSERT(base != 0);
-    BK_ASSERT(base < 0x80U);
-    if (base == 'x') return 2;
-    if (base == 'u') return 4;
-    return base == 'U' ? 8 : 3;
+static uint32_t insert_type_digits(uint32_t bases) {
+    BK_ASSERT(bases < 16U);
+    BK_ASSERT((bases & LITERAL_UNICODE_ANY) != LITERAL_UNICODE_ANY);
+    if ((bases & LITERAL_HEX) != 0) return 2;
+    if ((bases & LITERAL_UNICODE) != 0) return 4;
+    return (bases & LITERAL_UNICODE_LONG) != 0 ? 8 : 3;
 }
 
 /// One more letter of a code. False if it is not of it. `*is_done` says that it is complete.
 static bool insert_type_digit(bk_vim_insert *insert, uint32_t letter, bool *is_done) {
     BK_ASSERT(insert->is_literal);
     *is_done = false;
-    const uint32_t lower = letter == 'U' ? letter : bk_vim_lower(letter);
-    if (lower == 'x' || lower == 'o' || lower == 'u' || lower == 'U') {
-        insert->literal_base = (uint8_t)lower;
+    const uint32_t lower = bk_vim_lower(letter);
+    const uint32_t others = insert->literal_bases & ~LITERAL_UNICODE_ANY;
+    if (lower == 'x') {
+        insert->literal_bases |= LITERAL_HEX;
+    } else if (lower == 'o') {
+        insert->literal_bases |= LITERAL_OCTAL;
+    } else if (lower == 'u') {
+        const uint32_t unicode = letter == 'U' ? LITERAL_UNICODE_LONG : LITERAL_UNICODE;
+        insert->literal_bases = others | unicode;
     } else {
-        const uint32_t base = insert_type_base(insert->literal_base);
+        const uint32_t base = insert_type_base(insert->literal_bases);
         const uint32_t digit = bk_vim_is_hex(letter) ? bk_vim_digit(letter) : 16U;
         if (digit >= base) return false;
         const uint64_t value = ((uint64_t)insert->literal_value * base) + digit;
         insert->literal_value = value < BK_VIM_KEY_LAST ? (uint32_t)value : BK_VIM_KEY_LAST;
         insert->literal_digits += 1;
     }
-    const bool is_unicode = insert->literal_base == 'u' || insert->literal_base == 'U';
+    const bool is_unicode = (insert->literal_bases & LITERAL_UNICODE_ANY) != 0;
     if (insert->literal_value > 0xFFU && !is_unicode) insert->literal_value = 0xFFU;
-    *is_done = insert->literal_digits >= insert_type_digits(insert->literal_base);
+    *is_done = insert->literal_digits >= insert_type_digits(insert->literal_bases);
     BK_ASSERT(insert->literal_digits <= 8U);
     return true;
 }
@@ -231,9 +245,9 @@ static uint32_t insert_type_special(uint32_t key) {
 }
 
 void bk_vim_literal_open(bk_vim_insert *insert) {
-    BK_ASSERT(!insert->is_literal || insert->literal_base != 0);
+    BK_ASSERT(insert->literal_bases < 16U);
     insert->is_literal = true;
-    insert->literal_base = 'd';
+    insert->literal_bases = 0;
     insert->literal_value = 0;
     insert->literal_digits = 0;
     BK_ASSERT(insert->is_literal);

@@ -303,9 +303,9 @@ typedef struct bk_vim_insert {
     uint64_t one_command_version; // Of the text, before the command.
     uint32_t literal_value;
     uint32_t literal_digits;
-    uint32_t prefix;      // CTRL-G or CTRL-K, that wait for more keys. Zero is none.
-    uint32_t prefix_left; // How many.
-    uint8_t literal_base;
+    uint32_t literal_bases; // The ones that were typed after CTRL-V, all together.
+    uint32_t prefix;        // CTRL-G or CTRL-K, that wait for more keys. Zero is none.
+    uint32_t prefix_left;   // How many.
     bool has_changed;
     bool is_first_kept; // The cursor went after `start_first`, which only goes back from then on.
     bool has_space;     // One was typed, and Backspace takes spaces one by one. Not after a Tab.
