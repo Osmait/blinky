@@ -530,7 +530,8 @@ typedef struct bk_vim_register {
     uint32_t first; // In the room of all of them.
     uint32_t size;
     bk_vim_kind kind;
-    uint32_t width; // Of a block.
+    uint32_t width;  // Of a block.
+    bool is_written; // Also with nothing.
 } bk_vim_register;
 
 typedef struct bk_vim_registers {
@@ -683,6 +684,7 @@ typedef struct bk_vim_blocked {
     uint32_t request;
     uint32_t reg;
     uint32_t keys_again; // How many keys of the command wait to be done again.
+    bool is_unit;        // All of the unit of `room.h` is done again, and not only its keys.
 } bk_vim_blocked;
 
 typedef enum bk_vim_frame_kind {
@@ -776,6 +778,9 @@ typedef struct bk_vim_room {
     bool has_said;     // There is another message.
     bool is_last;      // The app has no more room.
     bool is_last_next; // The same, for the unit that comes now.
+    uint32_t reg;      // The clipboard that it lacks, or zero if it is room.
+    bool is_refused;   // The app has no clipboard for it.
+    bool is_refused_next;
 } bk_vim_room;
 
 /// Which window made a request that does not wait.

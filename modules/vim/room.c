@@ -48,6 +48,9 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
     // What the app said is for all of the command, and it is not done while there are frames.
     room->is_last = room->is_last_next || (room->is_last && vim->frames_count > 0);
     room->is_last_next = false;
+    room->is_refused = room->is_refused_next;
+    room->is_refused_next = false;
+    room->reg = 0;
     room->jumps.is_kept = false;
     room->is_asked = false;
     room->has_edits = false;
@@ -102,15 +105,20 @@ bool bk_vim_room_close(bk_vim_window *window) {
     BK_ASSERT(room->is_open);
     room->is_open = false;
     if (!room->is_lacking) return false;
-    BK_ASSERT(window->missing_bytes > 0);
+    const bool is_clipboard = room->reg != 0;
+    BK_ASSERT(is_clipboard || window->missing_bytes > 0);
     room->is_lacking = false;
     room_restore(window);
     const bk_vim_event event = {
-        .request = BLK_VIM_REQUEST_ROOM, .missing_bytes = window->missing_bytes};
+        .request = is_clipboard ? BLK_VIM_REQUEST_CLIPBOARD_READ : BLK_VIM_REQUEST_ROOM,
+        .reg = room->reg,
+        .missing_bytes = is_clipboard ? 0U : window->missing_bytes};
     // A request that has no place is refused with its command.
     if (!bk_vim_request(window, &event, (bk_vim_text){0}, (bk_vim_text){0}, true)) {
         vim->scratch.is_full = true;
+        return true;
     }
+    vim->blocked.is_unit = true;
     return true;
 }
 
@@ -286,6 +294,26 @@ bk_vim_room_undo bk_vim_room_ask_undo(bk_vim_window *window, bool is_redo) {
     if (room->has_edits) return BK_VIM_UNDO_LATER;
     room_refused(window, &answer);
     return BK_VIM_UNDO_WAITS;
+}
+
+bool bk_vim_room_has_clipboard(bk_vim_window *window, uint32_t reg) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_room *room = &vim->room;
+    BK_ASSERT(reg == '+' || reg == '*');
+    BK_ASSERT(room->is_open);
+    if (vim->clipboard_is_fresh) return true;
+    if (room->is_refused) return false; // The app said why.
+    BK_ASSERT(!room->has_edits);
+    room->reg = reg;
+    room->is_lacking = true;
+    vim->scratch.is_full = true;
+    return false;
+}
+
+void bk_vim_room_refuse_clipboard(struct blk_vim *vim) {
+    BK_ASSERT(!vim->room.is_open);
+    BK_ASSERT(vim->blocked.number == 0);
+    vim->room.is_refused_next = true;
 }
 
 void bk_vim_room_answered(struct blk_vim *vim, bool is_last) {

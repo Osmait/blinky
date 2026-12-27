@@ -72,15 +72,22 @@ static bool put_ask(bk_vim_window *window, uint32_t name) {
     return true;
 }
 
+uint32_t bk_vim_register_clipboard(const struct blk_vim *vim, uint32_t name) {
+    const uint32_t clipboards = vim->options.clipboard;
+    BK_ASSERT(name < 0x80U);
+    BK_ASSERT(clipboards <= (BK_VIM_CLIPBOARD_STAR | BK_VIM_CLIPBOARD_PLUS));
+    if (name == '+' || name == '*') return name;
+    if (name != 0 || clipboards == 0) return 0;
+    return (clipboards & BK_VIM_CLIPBOARD_PLUS) != 0 ? '+' : '*';
+}
+
 bk_vim_source bk_vim_register_source(
     bk_vim_window *window, uint32_t name, bk_vim_register_text *text) {
     struct blk_vim *vim = window->vim;
-    uint32_t own = name == 0 ? '"' : name;
+    const uint32_t clipboard = bk_vim_register_clipboard(vim, name);
+    const uint32_t own = clipboard != 0 ? clipboard : name == 0 ? '"' : name;
     BK_ASSERT(text != NULL);
     BK_ASSERT(bk_vim_register_is_name(own) || own == '_');
-    if (name == 0 && vim->options.clipboard != 0) {
-        own = (vim->options.clipboard & BK_VIM_CLIPBOARD_PLUS) != 0 ? '+' : '*';
-    }
     *text = (bk_vim_register_text){.kind = BK_VIM_CHARS};
     if (own == '_') return BK_VIM_SOURCE_NONE;
     if (own == ':') text->text = bk_vim_kept_text(&vim->command_last);
@@ -91,7 +98,7 @@ bk_vim_source bk_vim_register_source(
                                 : bk_vim_text_keep(&vim->scratch, text->text);
         return BK_VIM_SOURCE_TEXT;
     }
-    if (own == '+' || own == '*') {
+    if (clipboard != 0) {
         if (!vim->clipboard_is_fresh) {
             return put_ask(window, own) ? BK_VIM_SOURCE_WAITS : BK_VIM_SOURCE_NONE;
         }

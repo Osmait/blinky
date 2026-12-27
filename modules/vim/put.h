@@ -19,6 +19,9 @@ typedef enum bk_vim_source {
 bk_vim_source bk_vim_register_source(
     bk_vim_window *window, uint32_t name, bk_vim_register_text *text);
 
+/// `+` or `*` if that is what a name asks for, and zero if not. No name is the one of the option.
+uint32_t bk_vim_register_clipboard(const struct blk_vim *vim, uint32_t name);
+
 /// Takes a key after CTRL-R, where no register was named yet. False if it is the name, or whatever
 /// is in its place. With `is_good` false, the command has to fail, and the message says why.
 bool bk_vim_paste_takes(bk_vim_window *window, bk_vim_paste *paste, uint32_t key, bool *is_good);

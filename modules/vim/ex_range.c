@@ -253,6 +253,7 @@ bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range) {
     range->last = last < 0 ? 0U : (uint32_t)last;
     range->given = given;
     range->is_turned = is_turned;
+    range->is_zero = last < 0;
     return true;
 }
 

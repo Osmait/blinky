@@ -306,6 +306,8 @@ blk_result blk_vim_answer(
     if (message.size > 0) bk_vim_say(window, level, message);
     if (blocked.request == BLK_VIM_REQUEST_ROOM) {
         bk_vim_room_answered(vim, own.is_failed != 0);
+    } else if (own.is_failed != 0 && blocked.is_unit) {
+        bk_vim_room_refuse_clipboard(vim);
     } else if (own.is_failed != 0) {
         BK_ASSERT(blocked.keys_again <= vim->typeahead.count);
         vim->typeahead.count -= blocked.keys_again;

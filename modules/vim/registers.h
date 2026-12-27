@@ -23,6 +23,9 @@ bool bk_vim_register_is_writable(uint32_t name);
 bool bk_vim_register_read(
     const bk_vim_registers *registers, uint32_t name, bk_vim_register_text *read);
 
+/// Whether somebody wrote it, also with nothing. It is not for the ones that can only be read.
+bool bk_vim_register_is_written(const bk_vim_registers *registers, uint32_t name);
+
 /// Writes a register, or adds to it with a capital letter. `""` is `"0`, as `setreg` does it. False
 /// if there is no room, and then all of them are as they were. The text is not of a register.
 bool bk_vim_register_write(

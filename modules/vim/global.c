@@ -265,6 +265,14 @@ bool bk_vim_ex_normal(bk_vim_window *window, const bk_vim_ex_command *command) {
     return global_open(window, &frame);
 }
 
+bool bk_vim_ex_type_keys(bk_vim_window *window, const bk_vim_keys *keys) {
+    bk_vim_frame frame = {
+        .kind = BK_VIM_FRAME_NORMAL, .keys = keys->all, .keys_count = keys->count};
+    BK_ASSERT(keys->count > 0);
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    return global_open(window, &frame);
+}
+
 /// The keys of a line are done, and whatever they left open ends, as if Escape was typed.
 static void global_end_line(bk_vim_window *window) {
     BK_ASSERT(window->buffer != NULL);

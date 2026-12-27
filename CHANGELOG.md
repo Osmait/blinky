@@ -36,6 +36,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   Vim. What came after them was done. `:undo` and `:redo` only say it, and the line goes on.
 - **Vim**: `u` and CTRL-R leave the cursor where the command was typed, as Neovim 0.13: after `vjd` where `v` was, and after a
   mapping where its key was. It went to the change. A redo of something far from there goes to the first line that changed.
+- **Vim**: `:put` and `:iput`, with a line, `!` and a register, as in Neovim 0.13. With `"+` or `"*` the app gets a request for
+  the clipboard, and what comes after waits: the rest of the line, the other lines of a `:g` and the keys.
 - **Vim**: a mark keeps its column when letters come or go before it in its line, as in Vim, also after an undo: the ones
   of letters, the one of `gi` and the ones of the jumps. `gi` after a paste in the same line went on some letters later.
 - **Vim**: `n` after `:s` or `:g` goes on in the direction of the last search. After a `?` it went down.

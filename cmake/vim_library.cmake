@@ -11,6 +11,7 @@ set(vim_sources
   modules/vim/ex_lines.c
   modules/vim/ex_maps.c
   modules/vim/ex_notes.c
+  modules/vim/ex_put.c
   modules/vim/ex_range.c
   modules/vim/extensions.c
   modules/vim/folds.c

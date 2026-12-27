@@ -2,6 +2,7 @@
 #pragma once
 
 #include "vim/ex.h"
+#include "vim/notation.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -17,6 +18,8 @@ typedef enum bk_vim_ex_id {
     BK_VIM_EX_SAME_TEXT,  // `:~`.
     BK_VIM_EX_GLOBAL,
     BK_VIM_EX_SORT,
+    BK_VIM_EX_PUT,
+    BK_VIM_EX_PUT_INDENTED, // `:iput`.
     BK_VIM_EX_DELETE,
     BK_VIM_EX_YANK,
     BK_VIM_EX_JOIN,
@@ -53,6 +56,7 @@ typedef struct bk_vim_ex_range {
     uint32_t last;
     uint32_t given; // How many addresses there were, up to 2.
     bool is_turned; // The last one was before the first one.
+    bool is_zero;   // The last one is the row before the first of the text, and `last` is 0.
 } bk_vim_ex_range;
 
 /// A command that was read.
@@ -122,6 +126,15 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
 bool bk_vim_ex_sort(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_normal(bk_vim_window *window, const bk_vim_ex_command *command);
+
+/// What `:put` needs before anything changes: its register, and the clipboard if it is that one.
+/// False if something else is written there, or if the clipboard has to come first.
+bool bk_vim_ex_put_opens(bk_vim_window *window, const bk_vim_ex_command *command, uint32_t *reg);
+bool bk_vim_ex_put(bk_vim_window *window, const bk_vim_ex_command *command, uint32_t reg);
+
+/// Some keys that are not mapped, as with `:normal!`. What is left of the command waits for them.
+bool bk_vim_ex_type_keys(bk_vim_window *window, const bk_vim_keys *keys);
+
 /// Whether what `:s` does in a line of a `:g` does not depend on the lines before it.
 bool bk_vim_ex_substitute_is_apart(const bk_vim_window *window, bk_vim_text argument);
 

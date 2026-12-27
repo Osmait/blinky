@@ -61,7 +61,8 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
     ":%s/a/one two three/g<CR>", ":set so=3<CR>", "[[", "]]", ":set cb=unnamedplus<CR>", "<C-g>u",
     "<C-k>", "\"*", "gw", "g@", "zf", "r<C-v>065", "gR", ":g/\\n\\{2,}/s//-/<CR>",
     ":g/a\\_so/s//~/<CR>", "<C-r><C-o>\"", "<C-r><C-p>0", "<C-r><C-r>a", ":s/<C-r><C-w>/x/<CR>",
-    "/o/e<CR>", "/a\\n/e<CR>", "?o?s-1<CR>", "/a/+1<CR>", "d//e<CR>", "[p", "]P", "[P", "gP"};
+    "/o/e<CR>", "/a\\n/e<CR>", "?o?s-1<CR>", "/a/+1<CR>", "d//e<CR>", "[p", "]P", "[P", "gP",
+    ":put +<CR>", ":g/o/put! +|s/$/a<CR>", ":0iput a<CR>", ":put .|put<CR>", "gU:put +<CR>"};
 
 static const char *const random_texts[] = {"", "one", "f() {\n  if x\n}\n",
     "one two\n  three (a b)\n\nfour", "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7",
@@ -637,6 +638,9 @@ static const random_session random_sessions[] = {
     {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_GOES, "gg", "d", "G", SESSION_GOES, "y"}},
     {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_EMPTIES, "y", "u"}},
     {{6, 20, 0}, {"G", "k", ":s/o/x/gc<CR>", "y", SESSION_EDITS, "y", "u"}},
+    // `:put` waits for the clipboard, with and without room in the document.
+    {{5, 10, 33}, {":g/o/put! +|s/$/a<CR>", "u", "gU:put +<CR>", ":%s/o/00/g<CR>", ":put +<CR>"}},
+    {{4, 20, 0}, {"i", "one ", "<Esc>", ":put .|put<CR>", "u", ".", ":0iput a<CR>", "u", "<C-r>"}},
     // Letters of a paste that are keys too, typed again by a count. #437
     {{6, 20, 0}, {"2", "i", SESSION_PASTES, SESSION_PASTES, "<Esc>", "u", "."}},
     {{6, 20, 0}, {"2", "i", SESSION_PASTES, SESSION_PASTES, SESSION_PASTES, "<Esc>", "u", "."}},

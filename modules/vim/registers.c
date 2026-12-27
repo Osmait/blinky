@@ -53,6 +53,14 @@ bool bk_vim_register_read(
     return true;
 }
 
+bool bk_vim_register_is_written(const bk_vim_registers *registers, uint32_t name) {
+    const uint32_t own = name == 0 || name == '"' ? registers->unnamed : name;
+    const uint32_t place = own == 0 ? BK_VIM_NOWHERE : registers_place(own);
+    BK_ASSERT(registers->bytes != NULL);
+    BK_ASSERT(place == BK_VIM_NOWHERE || place < BK_VIM_REGISTERS);
+    return place != BK_VIM_NOWHERE && registers->all[place].is_written;
+}
+
 /// Which register a text is inside of, or BK_VIM_NOWHERE. An app may give back what it was given.
 static uint32_t registers_owner(const bk_vim_registers *registers, bk_vim_text text) {
     const uintptr_t start = (uintptr_t)text.bytes;
@@ -175,7 +183,8 @@ static void registers_put(
     registers->all[place] = (bk_vim_register){.first = text->text.size > 0 ? registers->used : 0U,
         .size = text->text.size,
         .kind = text->kind,
-        .width = text->width};
+        .width = text->width,
+        .is_written = true};
     registers->used += text->text.size;
 }
 
@@ -270,6 +279,7 @@ static void registers_append(
     }
     if (own->kind == BK_VIM_BLOCK && text->width > own->width) own->width = text->width;
     if (is_unknown) own->width = 0;
+    own->is_written = true;
     const uint32_t end = own->size;
     registers_grow(registers, place, size);
     // The line break that it had stays the last one.

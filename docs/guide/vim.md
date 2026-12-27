@@ -79,7 +79,8 @@ static void app_after(app *self) {
 ```
 
 An answer may come later, as the one of a clipboard that has to be asked for. Until then the keys wait, and
-`blk_vim_escape` forgets the request.
+`blk_vim_escape` forgets the request. While `:put +` waits, its line is still open, and a `:g` that has it asks for each
+line.
 
 ## Indentation
 

@@ -51,6 +51,12 @@ typedef enum bk_vim_room_undo {
 
 bk_vim_room_undo bk_vim_room_ask_undo(bk_vim_window *window, bool is_redo);
 
+/// Whether the app gave the clipboard that a unit needs before it changes anything. If not, the
+/// command ends there: all is as before its unit, which is done again after the answer. When the
+/// app refuses it, nothing is done again.
+bool bk_vim_room_has_clipboard(bk_vim_window *window, uint32_t reg);
+void bk_vim_room_refuse_clipboard(struct blk_vim *vim);
+
 /// The app answered. With `is_last` it has no more room, and the unit does what it can without it.
 void bk_vim_room_answered(struct blk_vim *vim, bool is_last);
 
