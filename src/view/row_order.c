@@ -294,7 +294,7 @@ static void line_given_cut(bk_row_order *own, const bk_given *given, bk_row_rang
 }
 
 // The first hint with letters in the text at hand, or after it.
-static uint32_t hint_first(const bk_row_order *own) {
+static uint32_t order_hint_first(const bk_row_order *own) {
     const bk_line_rows *rows = &own->projection->line.rows;
     BK_ASSERT(rows->hints != NULL || rows->hints_count == 0);
     BK_ASSERT(own->text_bytes <= own->bytes_max);
@@ -317,7 +317,7 @@ static void line_hints_cut(bk_row_order *own) {
     BK_ASSERT(own->bidi.bytes == own->text_bytes);
     BK_ASSERT(rows->hints != NULL || rows->hints_count == 0);
     const uint32_t text_end = own->text_start + own->text_bytes;
-    for (uint32_t index = hint_first(own); index < rows->hints_count; index += 1) {
+    for (uint32_t index = order_hint_first(own); index < rows->hints_count; index += 1) {
         const bk_row_hint *hint = &rows->hints[index];
         if (hint->at + hint->before >= text_end) break;
         if (hint->bytes == 0) continue;
@@ -332,7 +332,7 @@ static void line_hints_box(bk_row_order *own) {
     const bk_line_rows *rows = &projection->line.rows;
     const uint64_t text_end = (uint64_t)own->text_start + own->text_bytes;
     BK_ASSERT(text_end <= UINT32_MAX);
-    for (uint32_t index = hint_first(own); index < rows->hints_count; index += 1) {
+    for (uint32_t index = order_hint_first(own); index < rows->hints_count; index += 1) {
         const bk_row_hint *hint = &rows->hints[index];
         const uint32_t first = hint->at + hint->before;
         if (first >= text_end) break;
