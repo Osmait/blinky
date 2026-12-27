@@ -62,11 +62,16 @@ typedef struct bk_query_places {
     const bk_match *areas;
     uint32_t areas_count;
     uint32_t from;
+    // Where a match that is known ends, in the same area and before `from`, or zero. What goes over
+    // lines is looked for from there on, and not from the start of the area.
+    uint32_t known;
     bool is_past; // It is after the start of the letter at `from`.
     bool is_back;
 } bk_query_places;
 
-/// The first match from a place, or the last one before it, going around the parts once.
+/// The first match from a place, or the last one before it, going around the parts once. They are
+/// the ones that a search of all the text finds: with `aa` in `aaa`, there is none at the second
+/// letter, also if it is asked from there.
 typedef struct bk_query_hunt {
     bk_query query;
     bk_reader reader;

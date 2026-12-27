@@ -201,6 +201,7 @@ static void finding_areas(bk_finding *self) {
     self->areas_count = 0;
     self->area = 0;
     self->is_open = false;
+    self->has_last = false;
     if (self->query.text_bytes == 0 && self->query.pattern == NULL) return;
     if (self->scopes.count == 0) {
         const uint32_t end = bk_reader_end(&self->reader).of[BK_SUM_BYTES];
@@ -228,6 +229,16 @@ static void finding_areas(bk_finding *self) {
     BK_ASSERT(self->areas_count > 0);
 }
 
+// Where the last match of the list ends that is before a place, or zero.
+static uint32_t finding_known(const bk_finding *self, bk_match_place place) {
+    BK_ASSERT(self->editor != NULL);
+    if (bk_matches_count(&self->matches) == 0) return 0;
+    const uint32_t index = bk_matches_before(&self->matches, place);
+    BK_ASSERT(index != BK_MATCHES_NONE);
+    const uint32_t end = bk_matches_at(&self->matches, index).end.at;
+    return end <= place.byte ? end : 0;
+}
+
 // Starts to look for the next match, or the one before, over the same parts as a search. Monaco
 // looks for it in the first one, and may go out of all of them.
 static void finding_hunt(bk_finding *self, bk_match_place place, bool is_stuck) {
@@ -237,11 +248,13 @@ static void finding_hunt(bk_finding *self, bk_match_place place, bool is_stuck) 
     const bk_query_places places = {.areas = self->areas,
         .areas_count = self->areas_count,
         .from = place.byte,
+        .known = finding_known(self, place),
         .is_past = place.is_past,
         .is_back = self->command == BK_FINDING_PREVIOUS};
     bk_query_hunt_open(&self->hunt, &self->query, &self->reader, &places);
-    const uint32_t from = self->hunt.places.from;
-    self->place = from == place.byte ? place : (bk_match_place){.byte = from};
+    // Where the person is, and not where the hunt starts, which may be the start of the next part:
+    // a match without letters there is not where the cursor already was (#671).
+    self->place = place;
     self->job = BK_FINDING_HUNTING;
     self->is_stuck = is_stuck;
 }
@@ -349,6 +362,16 @@ static bk_search_state finding_next(
         self->area_matches = 0;
     }
     const bk_search_state state = bk_query_next(&self->run, work, match);
+    if (state == BK_SEARCH_FOUND) {
+        // Two parts that touch have both the place between them, and one without letters there is
+        // the same one (#670).
+        const bool is_empty = match->start.at == match->end.at;
+        const bool is_same = self->has_last && is_empty && self->last.start.at == match->start.at &&
+                             self->last.end.at == match->end.at;
+        self->last = *match;
+        self->has_last = true;
+        return is_same ? BK_SEARCH_MORE : BK_SEARCH_FOUND;
+    }
     if (state != BK_SEARCH_END) return state;
     finding_area_end(self);
     return self->area == self->areas_count ? BK_SEARCH_END : BK_SEARCH_MORE;
@@ -389,6 +412,7 @@ static void finding_search_step(bk_finding *self, uint32_t *work) {
         }
         // One more than the ones that fit is enough to know that there are more.
         self->is_filled = true;
+        self->has_last = false; // It is not in the list, so the next part may have it.
         finding_area_end(self);
         if (!has_room && self->area < self->areas_count) return;
     }

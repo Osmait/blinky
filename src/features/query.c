@@ -188,13 +188,31 @@ static void hunt_enter_next(bk_query_hunt *hunt) {
     }
 }
 
+// Where to look from for what is at `from` or after it. A match before that place may go over it,
+// and then there is none that starts inside: so from a place where no match goes over, as the start
+// of a line, if none has a line break. Who looks leaves out what is before `from`.
+static uint32_t hunt_start(const bk_query_hunt *hunt, uint32_t area_start) {
+    const bk_query_places *places = &hunt->places;
+    BK_ASSERT(!places->is_back);
+    BK_ASSERT(places->from >= area_start);
+    uint32_t start = places->known;
+    if (!bk_query_has_lines(&hunt->query)) {
+        const uint32_t line =
+            bk_reader_place(&hunt->reader, (bk_byte){places->from}).of[BK_SUM_BREAKS];
+        start = bk_reader_line(&hunt->reader, (bk_line){line}).start;
+    }
+    if (start < area_start) start = area_start;
+    return start < places->from ? start : places->from;
+}
+
 // The part of the text of this turn. False if there are no more.
 static bool hunt_turn(bk_query_hunt *hunt) {
     BK_ASSERT(hunt->turns <= hunt->turns_max);
     if (hunt->turns == hunt->turns_max) return false;
     const bool is_first = hunt->turns == 0;
     if (!is_first) hunt_enter_next(hunt);
-    bk_match text = hunt->places.areas[hunt->area];
+    const bk_query_places *places = &hunt->places;
+    bk_match text = places->areas[hunt->area];
     if (hunt->is_by_lines) {
         const bk_line_bytes line = bk_reader_line(&hunt->reader, (bk_line){hunt->line});
         if (text.start.at < line.start) text.start.at = line.start;
@@ -205,8 +223,8 @@ static bool hunt_turn(bk_query_hunt *hunt) {
     // does not: the box would go to what it does not show, and replace it. A pattern sees what
     // there is before the place, as `lastIndex` of JavaScript. Going back it sees what there is
     // after it too, and in Monaco it does not: `$` and `\b` would be at any place (#627).
-    if (is_first && hunt->places.is_back) part.range.end.at = hunt->places.from;
-    if (is_first && !hunt->places.is_back) part.range.start.at = hunt->places.from;
+    if (is_first && places->is_back) part.range.end.at = places->from;
+    if (is_first && !places->is_back) part.range.start.at = hunt_start(hunt, text.start.at);
     if (is_first || !query_again(&hunt->run, part)) {
         query_open(&hunt->run, &hunt->query, &hunt->reader, part);
     }
@@ -276,6 +294,8 @@ bk_search_state bk_query_hunt_next(bk_query_hunt *hunt, uint32_t *work, bk_match
         const bk_search_state state = bk_query_next(&hunt->run, work, &next);
         const bool is_past = hunt_is_past(hunt, state, &next);
         if (state == BK_SEARCH_MORE && !is_past) continue;
+        const bool is_first = hunt->turns == 1 && !hunt->places.is_back;
+        if (state == BK_SEARCH_FOUND && is_first && next.start.at < hunt->places.from) continue;
         if (state == BK_SEARCH_FOUND && !is_past) {
             hunt->found = next;
             hunt->has_found = true;

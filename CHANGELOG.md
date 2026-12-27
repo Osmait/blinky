@@ -6,6 +6,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 - Searching a long text that is nearly in every place, as a line of `=` in a file full of them, takes a time that grows as
   the text, and not as one length by the other.
+- **Find**: Next and Replace only go to the matches that the box shows. With `aa` in `aaa` and the cursor after the first
+  letter, Replace took the last two, as in Monaco, and so did Next when there are more matches than the limit.
+- **Find**: where two parts touch, a match without letters is one, and Replace All writes there once.
+- **Find**: with the cursor out of the parts, Next and Previous do not skip a match without letters at the edge of one.
 - `blk_code_token` has `type` in the place of `reserved`: still zero.
 - The late edits of a proposal, as its import, do not go in when undo has taken the proposal out: `blk_completion_late_edits`
   answers `BLK_NOTHING_TO_DO`. After a redo they go in. Monaco writes them.

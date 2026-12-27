@@ -31,6 +31,8 @@ typedef struct model {
     bool is_whole_word;
     blk_range matches[TEXT_MAX];
     uint32_t count;
+    blk_range parts[3]; // As they are given.
+    uint32_t parts_count;
 } model;
 
 static uint32_t draw(box *self, uint32_t below) {
@@ -303,7 +305,7 @@ static blk_range model_widen(const model *self, blk_range part) {
 // Up to three parts, that may be next to each other, and the matches that they have.
 static void model_parts(box *of, model *self) {
     const uint32_t size = (uint32_t)strlen(self->text);
-    blk_range parts[3];
+    blk_range parts[3] = {{0, 0}};
     uint32_t count = 0;
     uint32_t at = 0;
     while (count < 3 && at < size && draw(of, 4) != 0) {
@@ -313,6 +315,8 @@ static void model_parts(box *of, model *self) {
         at = (uint32_t)parts[count].end + draw(of, 3);
         count += 1;
     }
+    (void)memcpy(self->parts, parts, sizeof(parts));
+    self->parts_count = count;
     TEST_CHECK(blk_finding_scopes_set(of->finding, parts, count, 0) == BLK_OK);
     box_wait(of);
     // With whole lines, one may start before the ones that were before it.
@@ -375,7 +379,8 @@ static void model_text(box *self, model *to) {
     const uint32_t size = 1U + draw(self, TEXT_MAX - 2U);
     for (uint32_t at = 0; at < size; at += 1) to->text[at] = "aaab -\n"[draw(self, 7)];
     to->text[size] = 0;
-    to->word = draw(self, 2) == 0 ? "a" : "ab";
+    static const char *const some[] = {"a", "ab", "aa"};
+    to->word = some[draw(self, 3)];
     to->is_whole_word = draw(self, 2) == 0;
     to->count = 0;
 }
@@ -413,6 +418,11 @@ static void model_step(box *self, const model *wanted) {
     text_is(self, text);
     TEST_CHECK(view_world_run(&self->world, BLK_DO_UNDO, NULL) == BLK_OK);
     TEST_CHECK(blk_finding_moved(self->finding) == BLK_OK);
+    // Two parts that touch may have a piece in common now, as the marks of Monaco.
+    const blk_result result = blk_finding_scopes_set(
+        self->finding, wanted->parts, wanted->parts_count, 0);
+    TEST_CHECK(result == BLK_OK);
+    box_wait(self);
     box_run(self, BLK_FINDING_SEARCH);
 }
 
@@ -429,13 +439,100 @@ static void it_goes_where_the_model_goes(void) {
             .word_separators_bytes = 1};
         TEST_CHECK(blk_editor_settings_set(self.world.editor, &settings) == BLK_OK);
         const bool is_regex = draw(&self, 2) == 0;
-        const char *const pattern = wanted.word[1] == 0 ? "[a]" : "[a]b";
+        const char *const pattern = wanted.word[1] == 0     ? "[a]"
+                                    : wanted.word[1] == 'b' ? "[a]b"
+                                                            : "[a]a";
         const uint32_t flags = (wanted.is_whole_word ? BLK_FINDING_WHOLE_WORD : 0U) |
                                (is_regex ? BLK_FINDING_REGEX : 0U) |
                                (wanted.is_looping ? BLK_FINDING_LOOPING : 0U);
         box_ask(&self, is_regex ? pattern : wanted.word, flags);
         model_parts(&self, &wanted);
         for (uint32_t step = 0; step < STEPS; step += 1) model_step(&self, &wanted);
+        box_close(&self);
+    }
+}
+
+// What the list does not have is no match, also if a search from there would find it (#669).
+static void nothing_goes_over_the_end_of_another(void) {
+    static const struct {
+        const char *pattern;
+        uint32_t flags;
+        const char *text;
+        blk_range from;
+        blk_range to;
+    } cases[] = {{"aa", 0, "aaa aa", {1, 3}, {4, 6}}, {"aa", 0, "aaa aa", {1, 1}, {4, 6}},
+        {"a+", BLK_FINDING_REGEX, "aaa aa", {1, 3}, {4, 6}},
+        {"a+", BLK_FINDING_REGEX, "aaa aa", {2, 2}, {4, 6}},
+        {"a\\na", BLK_FINDING_REGEX, "a\na\na b\na\na", {2, 5}, {8, 11}},
+        {"a\\na", BLK_FINDING_REGEX, "b a\na\na b\na\na", {4, 7}, {10, 13}},
+        {"aa", 0, "b\naaa aa", {3, 5}, {6, 8}}};
+    static const uint32_t limits[] = {8, 1};
+    for (uint32_t which = 0; which < 2U * sizeof(cases) / sizeof(cases[0]); which += 1) {
+        static box self;
+        const uint32_t index = which / 2U;
+        for (uint32_t turn = 0; turn < 2; turn += 1) {
+            box_open(&self, cases[index].text, limits[which % 2U]);
+            box_ask(&self, cases[index].pattern, cases[index].flags | BLK_FINDING_LOOPING);
+            box_select(&self, cases[index].from.start, cases[index].from.end);
+            const bool is_next = turn == 1 && cases[index].from.start == cases[index].from.end;
+            box_run(&self, is_next ? BLK_FINDING_NEXT : BLK_FINDING_REPLACE);
+            text_is(&self, cases[index].text);
+            selection_is(&self, cases[index].to.start, cases[index].to.end);
+            box_close(&self);
+        }
+    }
+}
+
+// Two parts that touch share a place, and what goes there goes once (#670).
+static void a_place_between_two_parts_is_one(void) {
+    static const struct {
+        const char *text;
+        blk_range parts[3];
+        const char *after;
+        uint32_t count;
+    } cases[] = {{"ab", {{0, 1}, {1, 2}, {2, 2}}, "XaXbX", 3},
+        {"abc", {{1, 1}, {1, 1}, {1, 1}}, "aXbc", 1},
+        {"abc", {{0, 1}, {1, 1}, {1, 3}}, "XaXbXcX", 4}};
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        static box self;
+        box_open(&self, cases[index].text, 8);
+        box_ask(&self, "(?:)", BLK_FINDING_REGEX | BLK_FINDING_LOOPING);
+        TEST_CHECK(blk_finding_scopes_set(self.finding, cases[index].parts, 3, 0) == BLK_OK);
+        box_wait(&self);
+        TEST_CHECK(box_state(&self).count == cases[index].count);
+        box_run(&self, BLK_FINDING_REPLACE_ALL);
+        text_is(&self, cases[index].after);
+        TEST_CHECK(view_world_run(&self.world, BLK_DO_UNDO, NULL) == BLK_OK);
+        text_is(&self, cases[index].text);
+        box_close(&self);
+    }
+}
+
+// From out of the parts, the first match is the closest one, also if it has no letters and is where
+// the part starts or ends (#671).
+static void the_edge_of_a_part_is_not_skipped(void) {
+    static const struct {
+        const char *text;
+        const char *pattern;
+        uint32_t from;
+        uint32_t command;
+        uint32_t to;
+    } cases[] = {{"xaxax", "(?=a)", 0, BLK_FINDING_NEXT, 1},
+        {"xaxaX", "(?<=a)", 5, BLK_FINDING_PREVIOUS, 4}, {"xaxax", "(?=a)", 1, BLK_FINDING_NEXT, 3},
+        {"xaxaX", "(?<=a)", 4, BLK_FINDING_PREVIOUS, 2}, {"xaxax", "(?=a)", 5, BLK_FINDING_NEXT, 1},
+        {"xaxaX", "(?<=a)", 0, BLK_FINDING_PREVIOUS, 4}};
+    static const blk_range part = {1, 4};
+    static const uint32_t limits[] = {8, 1};
+    for (uint32_t which = 0; which < 2U * sizeof(cases) / sizeof(cases[0]); which += 1) {
+        static box self;
+        const uint32_t index = which / 2U;
+        box_open(&self, cases[index].text, limits[which % 2U]);
+        box_ask(&self, cases[index].pattern, BLK_FINDING_REGEX | BLK_FINDING_LOOPING);
+        TEST_CHECK(blk_finding_scopes_set(self.finding, &part, 1, 0) == BLK_OK);
+        box_wait(&self);
+        box_select(&self, cases[index].from, cases[index].from);
+        box_run(&self, cases[index].command);
+        selection_is(&self, cases[index].to, cases[index].to);
         box_close(&self);
     }
 }
@@ -447,6 +544,9 @@ int main(void) {
         TEST_CASE(nothing_with_an_anchor_is_skipped),
         TEST_CASE(without_looping_it_goes_from_the_cursor),
         TEST_CASE(it_goes_where_the_model_goes),
+        TEST_CASE(nothing_goes_over_the_end_of_another),
+        TEST_CASE(a_place_between_two_parts_is_one),
+        TEST_CASE(the_edge_of_a_part_is_not_skipped),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

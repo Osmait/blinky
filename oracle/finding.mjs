@@ -20,11 +20,13 @@
 // or ends. So it replaces a part of a word that it does not show. Here the letters at the other side of the cursor count too.
 //
 // It also looks for it from the first of the parts where it searches, in all the text, and may go out of all of them. Here each
-// part is a model of Monaco with only that text, and it goes from one to the next.
+// part is a model of Monaco with only that text, and it goes from one to the next. An empty match where two parts touch is
+// one, and one at the start of a part is not skipped when the cursor is before it.
 //
 // From a match with no letters Monaco goes on in the next line if the pattern has a `^` or a `$` anywhere, and skips the
-// others of that line, or comes back to the same one. Here it goes one letter further. And to go back over the limit it
-// cuts the text at the cursor, where `$` and `\b` are then found. Here it takes the last one of the ones that the box shows.
+// others of that line, or comes back to the same one. Here it goes one letter further. And over the limit, or to replace one,
+// it cuts the text at the cursor, where `$` and `\b` are then found, and `aa` in the end of `aaa`. Here it takes one of the
+// matches that the box shows.
 //
 // Without `loop` it looks at the number that the box shows, which is not the one of the cursor after it moves, and it goes
 // around if there are as many matches as the limit. Here it looks at the cursor, and only more than the limit are over it.
@@ -48,17 +50,18 @@ registerHooks({
 	load(url, context, next) {
 		const loaded = next(url, context);
 		if (url.endsWith('common/model/textModel.js')) {
-			// The other way that it has, for a pattern, sees the whole line.
+			// Only to the matches of all the text, one after the other.
 			return corrected(loaded, 'textModel.js', [[
 				'findPreviousMatch(searchString, rawSearchStart, isRegex, matchCase, wordSeparators, captureMatches) {',
 				'findPreviousMatch(searchString, rawSearchStart, isRegex, matchCase, wordSeparators, captureMatches) {\n'
-				+ 'if (isRegex) { const all = this.findMatches(searchString, false, true, matchCase, wordSeparators, captureMatches, 1e9), '
+				+ 'const all = this.findMatches(searchString, false, isRegex, matchCase, wordSeparators, captureMatches, 1e9), '
 				+ 'from = this.validatePosition(rawSearchStart); return all.findLast(({ range }) => !from.isBefore(range.getEndPosition())) '
-				+ '?? all.at(-1) ?? null; }'], [
+				+ '?? all.at(-1) ?? null;'], [
 				'findNextMatch(searchString, rawSearchStart, isRegex, matchCase, wordSeparators, captureMatches) {',
 				'findNextMatch(searchString, rawSearchStart, isRegex, matchCase, wordSeparators, captureMatches) {\n'
-				+ 'if (wordSeparators) { return TextModelSearch.findNextMatch(this, new SearchParams(searchString, isRegex, matchCase, '
-				+ 'wordSeparators), this.validatePosition(rawSearchStart), captureMatches); }']]);
+				+ 'const all = this.findMatches(searchString, false, isRegex, matchCase, wordSeparators, captureMatches, 1e9), '
+				+ 'from = this.validatePosition(rawSearchStart); return all.find(({ range }) => !range.getStartPosition().isBefore(from)) '
+				+ '?? all[0] ?? null;']]);
 		}
 		if (url.endsWith('common/model/textModelSearch.js')) {
 			return corrected(loaded, 'textModelSearch.js', [
@@ -119,6 +122,13 @@ FindModelBoundToEditorModel.prototype._prevSearchPosition = function ({ lineNumb
 	return new Position(line, model.getLineMaxColumn(line));
 };
 
+// Two parts that touch have both the place between them, and what is empty there is one match.
+const allMatches = FindModelBoundToEditorModel.prototype._findMatches;
+FindModelBoundToEditorModel.prototype._findMatches = function (scopes, captures, most) {
+	const all = allMatches.call(this, scopes, captures, most);
+	return all.filter(({ range }, at) => at === 0 || !range.isEmpty() || !range.equalsRange(all[at - 1].range));
+};
+
 // The first match from a place in one part, or the last one before it, without going around.
 function partMatch(model, { start, text }, place, isBack, state, separators) {
 	const part = createTextModel(text), asked = [state.isRegex, state.matchCase, state.wholeWord ? separators : null, true];
@@ -134,16 +144,23 @@ function partMatch(model, { start, text }, place, isBack, state, separators) {
 	} finally { part.dispose(); }
 }
 
-function partsMatch(find, position, isBack, isForced) {
-	const { _state: state, _editor: editor } = find, model = editor.getModel(), parts = [];
+// The parts where it searches: two that have a piece in common are one.
+function partsOf(find) {
+	const parts = [];
 	for (const scope of find._decorations.getFindScopes().sort(Range.compareRangesUsingStarts)) {
 		const last = parts.at(-1);
 		if (last && Range.areIntersecting(last, scope)) { parts[parts.length - 1] = last.plusRange(scope); } else { parts.push(scope); }
 	}
+	return parts;
+}
+
+function partsMatch(find, position, isBack, isForced) {
+	const { _state: state, _editor: editor } = find, model = editor.getModel(), parts = partsOf(find);
 	const texts = parts.map(range => ({
 		start: model.getOffsetAt(range.getStartPosition()), end: model.getOffsetAt(range.getEndPosition()), text: model.getValueInRange(range) }));
 	const separators = editor.getOption(EditorOption.wordSeparators);
-	let place = model.getOffsetAt(position);
+	const asked = model.getOffsetAt(position);
+	let place = asked;
 	let first = isBack ? texts.findLastIndex(({ start }) => start <= place) : texts.findIndex(({ end }) => end >= place);
 	if (first < 0) {
 		first = isBack ? texts.length - 1 : 0;
@@ -155,10 +172,10 @@ function partsMatch(find, position, isBack, isForced) {
 		const match = partMatch(model, part, turn === 0 ? place : isBack ? part.end : part.start, isBack, state, separators);
 		if (!match) { continue; }
 		// As in Monaco, a place after the end of its line is not the one of a match there.
-		const isStuck = isForced && match.range.isEmpty() && model.getOffsetAt(match.range.getStartPosition()) === place
+		const isStuck = isForced && match.range.isEmpty() && model.getOffsetAt(match.range.getStartPosition()) === asked
 			&& model.validatePosition(position).equals(position);
 		if (!isStuck) { return match; }
-		const other = isBack ? find._prevSearchPosition(model.getPositionAt(place)) : find._nextSearchPosition(model.getPositionAt(place));
+		const other = isBack ? find._prevSearchPosition(model.getPositionAt(asked)) : find._nextSearchPosition(model.getPositionAt(asked));
 		return partsMatch(find, other, isBack, false);
 	}
 	return null;
@@ -183,7 +200,7 @@ FindModelBoundToEditorModel.prototype.research = function (...args) {
 	const isMoving = args[0];
 	// The move of the search comes after it.
 	research.call(this, false, ...args.slice(1));
-	const scopes = this._decorations.getFindScopes() ?? [null];
+	const scopes = this._decorations.getFindScopes() === null ? [null] : partsOf(this);
 	this.isCut = scopes.some(scope => this._findMatches([scope], false, limit + 1).length > limit);
 	if (isMoving && this._editor.getOption(EditorOption.find).cursorMoveOnType) {
 		this._moveToNextMatch(this._decorations.getStartPosition());

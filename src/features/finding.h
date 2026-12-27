@@ -118,6 +118,8 @@ typedef struct bk_finding {
     uint32_t areas_count;
     uint32_t area;
     uint32_t area_matches;
+    bk_match last; // The one that was found before, in any area.
+    bool has_last;
     bk_query_run run;
     // Hunting.
     bk_query_hunt hunt;
