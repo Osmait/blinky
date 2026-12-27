@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **The package for the web**: `frame()` paints a row in two directions when the cursor, or an empty mark, is at a letter
+  without width, as U+200F at the start of a line in Hebrew. It threw, and nothing was painted. The same for a second cursor
+  where a long row is cut for lack of room, and every run has its `left` and its `width`.
 - **Different from Monaco**: a line comment and Copy Line Up or Down do each line once when several selections share it, also with
   another cursor above them. A line got `// // ` and was copied for each cursor. Selections of several lines that share one are
   copied together, and not only the lines of one of them.

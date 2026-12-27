@@ -965,10 +965,14 @@ class FrameReader {
                 add(start, end, { left: left / UNITS, width: (right - left) / UNITS });
                 continue;
             }
+            let side = (isFromRight ? right : left) / UNITS;
             for (let from = start; from < end;) {
                 const next = bytes.indexOf(TAB, from);
                 const to = next === from ? from + 1 : next < 0 || next > end ? end : next;
-                add(from, to, this.boxes(row, from, to)[0]);
+                // Letters without width have no box: they are where the part before them ends.
+                const box = this.boxes(row, from, to)[0] ?? { left: side, width: 0 };
+                add(from, to, box);
+                side = isFromRight ? box.left : box.left + box.width;
                 from = to;
             }
         }
@@ -1002,14 +1006,14 @@ class FrameReader {
     }
 
     // The side where the letter at a byte starts in a row in two directions, or where the row ends.
+    // A row that is cut for lack of room ends inside of a run, which goes on after it.
     edge(row, runs, byte) {
         if (runs.length === 0) return row.startWidth / UNITS;
-        if (byte >= row.bytes) {
-            const last = runs.find(({ end }) => end === row.bytes);
-            return last.isFromRight ? last.left : last.left + last.width;
-        }
-        const run = runs.find(({ start, end }) => start <= byte && byte < end);
-        const [box] = this.boxes(row, byte, run.end);
+        const run = runs.find(({ start, end }) => start <= byte && byte < end) ??
+            runs.reduce((last, one) => (one.end > last.end ? one : last));
+        // The letters up to the end of the run may have no width, and then it is at that end.
+        const [box] = byte < run.end ? this.boxes(row, byte, run.end) : [];
+        if (box === undefined) return run.isFromRight ? run.left : run.left + run.width;
         return run.isFromRight ? box.left + box.width : box.left;
     }
 

@@ -23,8 +23,9 @@ A row that has letters from right to left has the flag `BLK_FRAME_ROW_IS_ORDERED
 1. **Letters**: `blk_view_runs` gives its runs, from the left of the screen. The letters of a run go to one side, and all of
    them are together. Cut the pieces of the row where a run ends, and give each part to what shapes the text (HarfBuzz,
    DirectWrite, Core Text) with the direction of its run: from right to left if `level` is odd. Paint it at the `left` of
-   the box that `blk_view_boxes` gives for its bytes: inside of one run there is only one. The library does not turn letters
-   around: the text of a part goes to the font as it is.
+   the box that `blk_view_boxes` gives for its bytes: inside of one run there is only one, or none if no letter of the part
+   has a width, as the marks of direction. The library does not turn letters around: the text of a part goes to the font as
+   it is.
 2. **Brackets**: in a run from right to left, `(` is painted as `)`. What shapes the text does it, if it knows the direction.
    An app that paints letters one by one has to.
 3. **Selections and decorations**: a range of letters may be in several places. `blk_view_boxes` gives them.

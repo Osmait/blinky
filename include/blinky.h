@@ -2273,9 +2273,9 @@ typedef struct blk_row_box {
 } blk_row_box;
 
 // Where some letters of a row are, as the ones of a selection or of a decoration: several boxes if
-// it goes to both sides, from the left, and two that touch are one. The bytes are the ones of a
-// `blk_row_range`, and what is after the end of the row counts as its end. The rest is as in
-// `blk_view_runs`.
+// it goes to both sides, from the left, and two that touch are one. Letters without width, as the
+// marks of direction, have none. The bytes are the ones of a `blk_row_range`, and what is after the
+// end of the row counts as its end. The rest is as in `blk_view_runs`.
 blk_result blk_view_boxes(blk_view *view, uint32_t row, blk_row_range range, blk_row_box *boxes,
     uint32_t boxes_max, uint32_t *count);
 

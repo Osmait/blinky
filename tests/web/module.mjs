@@ -334,6 +334,78 @@ test("the cursor is where its box is", () => {
     }
 });
 
+// The marks that say to which side a line goes, as a font has them: without width.
+const LEFT_MARK = "\u200E";
+const RIGHT_MARK = "\u200F";
+const ARABIC_MARK = "\u061C";
+const measureFont = (letter) => (/^\p{Cf}+$/u.test(letter) ? 0 : 8);
+
+const isNumber = (value) => Number.isFinite(value) && value >= 0;
+
+// Each cursor of a frame is where `box` says, and all that is painted has a place.
+function checkPlaces(editor, where) {
+    const frame = editor.frame();
+    for (const { content } of frame.rows) {
+        for (const { left, width } of [...content.runs ?? [], ...content.decorations]) {
+            assert.ok(isNumber(left) && isNumber(width), `${where}: ${left}, ${width}`);
+        }
+    }
+    for (const { left, width } of frame.selections) {
+        assert.ok(isNumber(left) && isNumber(width), `${where}: ${left}, ${width}`);
+    }
+    return frame;
+}
+
+test("letters without width have a place in a row in two directions", () => {
+    const lines = [];
+    for (const mark of [LEFT_MARK, RIGHT_MARK, ARABIC_MARK]) {
+        lines.push(`${mark}שלום`, `${mark}# שלום`, mark, `${mark}abc`, `${mark}abc 12`,
+            `a\t${mark}\tב`, `א\t${mark}\tב`, `ab ${mark}${mark}`, `אב ${mark}`,
+            `${mark}\t${mark}`);
+    }
+    for (const direction of ["fromLeft", "fromRight", "byText"]) {
+        for (const showsControl of [true, false]) {
+            const view = { direction, showsControl, measure: measureFont, height: 400 };
+            withOrder(lines.join("\n"), { view }, (editor, document) => {
+                for (let line = 0; line < lines.length; line += 1) {
+                    const { length } = document.lineText(line);
+                    for (let column = 0; column <= length; column += 1) {
+                        const cursor = document.placeOf({ line, column });
+                        editor.select([{ cursor }]);
+                        document.mark({ look: "empty", start: cursor, end: cursor });
+                        const where = `${direction}, ${showsControl}, ${line}:${column}`;
+                        const { cursors: [found] } = checkPlaces(editor, where);
+                        assert.equal(found.left, editor.box(cursor).left, where);
+                    }
+                }
+            });
+        }
+    }
+});
+
+test("a cursor where a long row is cut for lack of room", () => {
+    // The rows of the screen share 512 KiB, so each one is cut inside of a run.
+    const line = "אבגדהוזחטי abc ".repeat(480);
+    const text = `${line}\n`.repeat(90);
+    const view = { height: 800, wrap: "off" };
+    withOrder(text, { view }, (editor, document) => {
+        const lineBytes = document.placeOf({ line: 1, column: 0 });
+        const shownBytes = Buffer.byteLength(shown(editor.frame())[1]);
+        assert.ok(shownBytes < 10000 && shownBytes < lineBytes, `it is cut at ${shownBytes}`);
+        for (let near = -2; near <= 2; near += 1) {
+            const cursor = lineBytes + shownBytes + near;
+            editor.select([{ cursor: 0 }, { cursor }]);
+            const { cursors } = checkPlaces(editor, `${near}`);
+            const second = cursors.find(({ isMain }) => !isMain);
+            // What is not in the row has no cursor to paint.
+            if (near <= 0) assert.ok(second !== undefined, `${near}`);
+            if (second === undefined) continue;
+            const [{ cursor: place }] = editor.selections.slice(1);
+            assert.equal(second.left, editor.box(place).left, `${near}`);
+        }
+    });
+});
+
 test("lines from right to left", () => {
     withOrder("אב\nab\n", { view: { direction: "byText" } }, (editor) => {
         const { rows } = editor.frame();
