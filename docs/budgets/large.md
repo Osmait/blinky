@@ -45,6 +45,8 @@ All is reserved when it is created. A page that was deleted whole takes nothing 
 1. **Opening** reads the first pages, of 64 KiB, and paints. The rest of the window comes after.
 2. **Moving** close to the end of the window slides it: some pages enter at one side and others leave at the other, as
    two edits of the document. The view stays where it was: its first row was the same in 160 of 160 slides.
+   The window has 320 pages and four times its size at most, 384 with the usual options, as after deleting most of a file
+   each page may have only a row. A screen with more rows than that, all in such pages, does not move past the last one.
 3. **Jumping** changes all of the text of the window.
 4. **An edit** is one of the ordinary document. Its page is marked, and `blk_large` writes down in its own undo what
    changed. When the window leaves, only the pages that are marked are copied.

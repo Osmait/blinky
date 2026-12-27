@@ -270,6 +270,77 @@ static void it_waits_for_who_uses_its_document(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+// Nearly all of the file is replaced with nothing, and each page has only a short line. A screen of
+// many rows has more of these pages than of any other ones, and it goes down until the end.
+#define SHORT_PAGES 400U
+#define SHORT_PAGE_BYTES 65536U
+#define SHORT_LINE_BYTES 12U
+#define SHORT_ROWS 200U
+
+static blk_result short_read(
+    void *context, uint64_t byte, uint8_t *buffer, uint64_t bytes, uint64_t *read_bytes) {
+    (void)context;
+    const uint64_t left = ((uint64_t)SHORT_PAGES * SHORT_PAGE_BYTES) - byte;
+    *read_bytes = bytes < left ? bytes : left;
+    for (uint64_t index = 0; index < *read_bytes; index += 1) {
+        const uint64_t at = (byte + index) % SHORT_PAGE_BYTES;
+        const bool is_end = at == SHORT_LINE_BYTES - 1U || at % 4096U == 4095U;
+        buffer[index] = is_end ? '\n' : (at < SHORT_LINE_BYTES ? 'x' : 'a');
+    }
+    return BLK_OK;
+}
+
+static void short_replace(blk_large *large, uint32_t bytes) {
+    static uint8_t text[4096];
+    memset(text, 'a', sizeof(text));
+    text[bytes - 1U] = '\n';
+    blk_large_find *find = NULL;
+    TEST_CHECK(blk_large_find_create(large, &find) == BLK_OK);
+    const blk_large_find_options options = {
+        .size = sizeof(options), .pattern = text, .pattern_bytes = bytes, .pages = 1000};
+    blk_large_replaced replaced = {.size = sizeof(replaced)};
+    blk_result result = BLK_OK;
+    while (result == BLK_OK) result = blk_large_replace(find, &options, NULL, 0, &replaced);
+    TEST_CHECK(result == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_large_find_destroy(find) == BLK_OK);
+}
+
+static void pages_that_have_a_short_line(void) {
+    app_memory memory = {.alive = 0};
+    const blk_large_options options = {
+        .size = sizeof(options),
+        .allocator = app_allocator(&memory),
+        .read = short_read,
+        .file_bytes = (uint64_t)SHORT_PAGES * SHORT_PAGE_BYTES,
+        .undo_bytes_max = 64ULL << 20U,
+    };
+    blk_large *large = NULL;
+    TEST_CHECK(blk_large_create(&options, &large) == BLK_OK);
+    short_replace(large, 4096);
+    short_replace(large, 4096U - SHORT_LINE_BYTES);
+    blk_large_info info = {.size = sizeof(info)};
+    uint64_t start = 0;
+    TEST_CHECK(blk_large_show(large, 0, &start) == BLK_OK);
+    TEST_CHECK(blk_large_info_get(large, &info) == BLK_OK);
+    TEST_CHECK(info.bytes == (uint64_t)SHORT_PAGES * SHORT_LINE_BYTES);
+    // Five rows down in each frame, until the last row is on the screen.
+    const uint64_t screen = (uint64_t)SHORT_ROWS * SHORT_LINE_BYTES;
+    for (uint32_t row = 0; row <= SHORT_PAGES - SHORT_ROWS; row += 5U) {
+        uint64_t end = start + screen;
+        const uint64_t all = blk_text_end(blk_document_text(blk_large_document(large))).byte;
+        TEST_CHECK(end <= all);
+        blk_result result = BLK_OK;
+        while (result == BLK_OK) result = blk_large_slide(large, &start, &end);
+        TEST_CHECK(result == BLK_NOTHING_TO_DO);
+        TEST_CHECK(blk_large_info_get(large, &info) == BLK_OK);
+        TEST_CHECK(info.window_start + start == (uint64_t)row * SHORT_LINE_BYTES);
+        start += 5U * (uint64_t)SHORT_LINE_BYTES;
+    }
+    TEST_CHECK(info.window_end == info.bytes);
+    TEST_CHECK(blk_large_destroy(large) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(places_over_32_bits),
@@ -279,6 +350,7 @@ int main(void) {
         TEST_CASE(what_an_app_does_wrong),
         TEST_CASE(the_least_of_each_limit),
         TEST_CASE(it_waits_for_who_uses_its_document),
+        TEST_CASE(pages_that_have_a_short_line),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -60,7 +60,7 @@ blk_result bk_large_window_only(blk_large *large, uint32_t first, uint32_t last)
 void bk_large_window_trim(blk_large *large, uint32_t first, uint32_t last, bool may_move);
 
 /// **Reads.** The pages from one to another are in the document, and alone if there would be no
-/// room for so many bytes more.
+/// room for so many bytes more. The ones between them that have no text may not be there.
 blk_result bk_large_window_reach(
     blk_large *large, uint32_t first, uint32_t last, uint32_t more_bytes);
 

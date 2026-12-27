@@ -2,6 +2,8 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 #include "blinky_large.h"
+#include "large/structs.h"
+#include "large/window.h"
 #include "large/world.h"
 #include "test.h"
 
@@ -170,6 +172,37 @@ static void it_stops_when_there_is_no_room(void) {
     close_all();
 }
 
+// More pages in a row are left without any text than what the window may have, and one line break
+// has them inside.
+static void a_match_over_many_empty_pages(void) {
+    enum { EMPTY = 400, START = 16 };
+    static const char start[] = "0123456789 first";
+    static const char end[] = "\nlast one";
+    self = (world){.blocks = 1024, .records = 1024, .undo_text = 1U << 14U};
+    memcpy(self.file, start, START);
+    memset(&self.file[START], 'a', (size_t)EMPTY * 16U);
+    memcpy(&self.file[START + (EMPTY * 16)], end, strlen(end));
+    self.file_bytes = START + (EMPTY * 16U) + (uint32_t)strlen(end);
+    world_open(&self, 16, 64);
+    const bk_large_limits *limits = &self.large->limits;
+    TEST_CHECK(bk_large_shown_max(limits) < EMPTY);
+    TEST_CHECK(blk_large_find_create(self.large, &find) == BLK_OK);
+    blk_large_replaced replaced = {.size = sizeof(replaced)};
+    blk_result result = BLK_OK;
+    while (result == BLK_OK) result = replace("aaaaaaaaaaaaaaaa", 0, "", &replaced);
+    TEST_CHECK(result == BLK_NOTHING_TO_DO && replaced.count == EMPTY);
+    saved_is("0123456789 first\nlast one");
+    replaced = (blk_large_replaced){.size = sizeof(replaced)};
+    result = BLK_OK;
+    while (result == BLK_OK) result = replace("first\nlast", 0, "any", &replaced);
+    TEST_CHECK(result == BLK_NOTHING_TO_DO && replaced.count == 1);
+    saved_is("0123456789 any one");
+    blk_large_undone undone = {.size = sizeof(undone), .is_more = 1};
+    while (undone.is_more != 0) TEST_CHECK(blk_large_undo(self.large, 0, &undone) == BLK_OK);
+    saved_is("0123456789 first\nlast one");
+    close_all();
+}
+
 static void what_an_app_does_wrong(void) {
     open_with("a text");
     blk_large_found found = {.size = sizeof(found)};
@@ -211,6 +244,7 @@ int main(void) {
         TEST_CASE(all_of_them_are_one_step),
         TEST_CASE(what_cannot_be_edited_is_skipped),
         TEST_CASE(it_stops_when_there_is_no_room),
+        TEST_CASE(a_match_over_many_empty_pages),
         TEST_CASE(what_an_app_does_wrong),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

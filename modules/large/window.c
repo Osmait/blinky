@@ -14,7 +14,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SHOWN_USUAL 64U
+// However few bytes each page has, as after most of a file is deleted, there is one screen of rows
+// and some more at each side, if each page has a row.
+#define SHOWN_USUAL 320U
 
 uint32_t bk_large_shown_max(const bk_large_limits *limits) {
     BK_ASSERT(limits->page_bytes > 0);
@@ -317,13 +319,14 @@ static bool window_enter_empty(blk_large *large, uint32_t index) {
     return true;
 }
 
-void bk_large_window_purge(blk_large *large) {
+// The pages without text go out, but not the one of `keep`, and one stays at least.
+static void window_purge(blk_large *large, uint32_t keep) {
     BK_ASSERT(large->shown_count > 0);
     uint32_t kept = 0;
     for (uint32_t slot = 0; slot < large->shown_count; slot += 1) {
         const bk_large_shown shown = large->shown[slot];
         const bool is_last_one = kept == 0 && slot + 1U == large->shown_count;
-        if (shown.text_bytes == 0 && !is_last_one) {
+        if (shown.text_bytes == 0 && shown.index != keep && !is_last_one) {
             window_left(large, &shown, 0);
             continue;
         }
@@ -331,6 +334,10 @@ void bk_large_window_purge(blk_large *large) {
         kept += 1U;
     }
     large->shown_count = kept;
+}
+
+void bk_large_window_purge(blk_large *large) {
+    window_purge(large, UINT32_MAX);
 }
 
 // The page after the ones that are shown.
@@ -362,8 +369,13 @@ blk_result bk_large_window_reach(
     // With the others there might be no room for all of these. The ones that are read stay, so an
     // app that has to call again for each page that it reads gets there.
     if (!has_room || !is_there) result = bk_large_window_only(large, first, last);
+    if (!is_there) window_purge(large, first);
     for (uint32_t index = first + 1U; result == BLK_OK && index <= last; index += 1) {
-        if (bk_large_page_is(bk_large_pages_at(&large->pages, index), BK_LARGE_GONE)) continue;
+        const bk_large_page *page = bk_large_pages_at(&large->pages, index);
+        if (bk_large_page_is(page, BK_LARGE_GONE)) continue;
+        // There may be more empty ones in a row than what the window has, and nothing is edited in
+        // the ones of the middle.
+        if (page->bytes == 0 && index < last) continue;
         result = window_reach_one(large, index);
     }
     return result;

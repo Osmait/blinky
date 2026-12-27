@@ -47,6 +47,10 @@ void world_open(world *self, uint32_t page_bytes, uint32_t window_bytes) {
         .document_more = self->more == 0 ? 1U << 20U : self->more,
     };
     TEST_CHECK(bk_large_open(&options, &limits, &self->large) == BLK_OK);
+    if (self->shown == 0) return;
+    // The lists have room for the usual ones.
+    TEST_CHECK(self->shown <= self->large->shown_max);
+    self->large->shown_max = self->shown;
 }
 
 void world_close(world *self) {

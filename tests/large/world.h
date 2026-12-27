@@ -18,12 +18,13 @@ typedef struct world {
     uint8_t file[WORLD_FILE_MAX];
     uint32_t file_bytes;
     uint32_t reads;
-    uint32_t blocks;      // Of edited text. Zero is 512.
-    uint32_t records;     // Of undo. Zero is 256.
-    uint32_t undo_text;   // Bytes. Zero is 2,048.
-    uint32_t pages;       // At most. Zero is 4,096.
-    uint32_t more;        // Bytes of the document, besides the ones of the window. Zero is 1 MiB.
-    uint32_t waits;       // The next so many reads answer that there is nothing yet.
+    uint32_t blocks;    // Of edited text. Zero is 512.
+    uint32_t records;   // Of undo. Zero is 256.
+    uint32_t undo_text; // Bytes. Zero is 2,048.
+    uint32_t pages;     // At most. Zero is 4,096.
+    uint32_t shown;     // Pages in the window, at most. Zero is the usual ones, which are the most.
+    uint32_t more;      // Bytes of the document, besides the ones of the window. Zero is 1 MiB.
+    uint32_t waits;     // The next so many reads answer that there is nothing yet.
     uint32_t waits_every; // And one of each so many too. Zero is none.
 } world;
 

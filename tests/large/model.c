@@ -1155,7 +1155,11 @@ void large_model_run(const uint8_t *actions, uint32_t action_count) {
     if (next_byte(&self) % 4U == 0) {
         self.world.pages = (self.world.file_bytes / page_bytes) + 2U + (next_byte(&self) % 64U);
     }
-    world_open(&self.world, page_bytes, page_bytes * (4U + (next_byte(&self) % 8U)));
+    const uint32_t window_pages = 4U + (next_byte(&self) % 8U);
+    // A small file has not as many pages as a window may have.
+    if (next_byte(&self) % 4U != 0)
+        self.world.shown = (next_byte(&self) % 65U) + (4U * window_pages);
+    world_open(&self.world, page_bytes, page_bytes * window_pages);
     TEST_CHECK(blk_large_find_create(self.world.large, &self.find) == BLK_OK);
     self.world.waits_every = next_byte(&self) % 16U;
     if (self.world.waits_every == 1) self.world.waits_every = 0;
