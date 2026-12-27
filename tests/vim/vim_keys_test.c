@@ -2186,6 +2186,52 @@ static void a_key_with_modifiers_moves_as_in_vim(void) {
     }
 }
 
+/// `".`, `":` and `"/` are only read. A delete or a yank to them does nothing, and a change types
+/// before the text. A put takes them as any other one.
+static void a_register_that_is_only_read_takes_nothing(void) {
+    static const typed_case cases[] = {
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".ddP", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".dwP", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".xP", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".XP", "xfoo bar\n  ab cd\nxy z", 10},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".DP", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".sZ<Esc>", "xfoo bar\n  Zab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".CZ<Esc>", "xfoo bar\n  Zab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".ccZ<Esc>", "xfoo bar\n  Zab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".SZ<Esc>", "xfoo bar\n  Zab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".cwZ<Esc>", "xfoo bar\n  Zab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".cbZ<Esc>", "xfoo Zbar\n  ab cd\nxy z", 5},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".cjZ<Esc>", "xfoo bar\n  Zab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".ciwZ<Esc>", "xfoo bar\n  Zab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".yyP", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".ywP", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".YP", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jwv\".dP", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jwvj\".cZ<Esc>", "xfoo bar\n  Zab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jwV\".y", "xfoo bar\n  ab cd\nxy z", 9},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw<C-v>j\".d", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw<C-v>j\".cZ<Esc>", "xfoo bar\n  Zab cd\nxyZ z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jwh<C-v>j$\".CZ<Esc>", "xfoo bar\n Z ab cd\nxZy z", 10},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".<Del>P", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".p", "xfoo bar\n  axb cd\nxy z", 12},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".P", "xfoo bar\n  xab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".>>", "xfoo bar\n\t  ab cd\nxy z", 9},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\".J", "xfoo bar\n  ab cd xy z", 16},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\":dd", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\"/dw", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw\":cwZ<Esc>", "xfoo bar\n  Zab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw:d .<CR>P", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw:d :<CR>P", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw:d /<CR>P", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw:y .<CR>P", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw:1,2d . 2<CR>P", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw:d \"<CR>P", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jw:d a<CR>\"aP", "xfoo bar\n  ab cd\nxy z", 11},
+        {"foo bar\n  ab cd\nxy z", "ix<Esc>jwqa\".ddxqj@a", "xfoo bar\n  b cd\nxy z", 18},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -2250,6 +2296,8 @@ int main(void) {
         TEST_CASE(a_global_may_have_another_inside), TEST_CASE(a_global_follows_its_lines),
         TEST_CASE(enter_in_place_of_a_letter_is_a_change),
         TEST_CASE(two_lines_of_a_comment_are_one),
-        TEST_CASE(a_key_with_modifiers_moves_as_in_vim)};
+        TEST_CASE(a_key_with_modifiers_moves_as_in_vim),
+        TEST_CASE(a_key_with_modifiers_moves_as_in_vim),
+        TEST_CASE(a_register_that_is_only_read_takes_nothing)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -24,8 +24,9 @@ static bool ex_lines_read(bk_vim_window *window, const bk_vim_ex_command *comman
     bk_vim_ex_range *range, uint32_t *reg) {
     const bk_vim_text text = command->argument;
     const uint8_t first = text.size > 0 ? text.bytes[0] : 0;
+    // One that can only be read is not of a command that writes it, so it is a letter too many.
     const bool has_register = first != 0 && !bk_vim_is_digit(first) &&
-                              bk_vim_register_is_name(first);
+                              bk_vim_register_is_writable(first);
     BK_ASSERT(range != NULL);
     *range = command->range;
     *reg = has_register ? first : 0U;

@@ -429,7 +429,8 @@ static bool operators_change_block(
         places[count] = row;
         count += 1;
     }
-    if (!bk_vim_delete(window, region, reg)) return false;
+    const bool deletes = reg == 0 || bk_vim_register_is_writable(reg);
+    if (deletes && !bk_vim_delete(window, region, reg)) return false;
     uint32_t main = 0;
     for (uint32_t index = 0; index < count; index += 1) {
         const uint32_t row = places[index];
@@ -637,11 +638,38 @@ static bool operators_is_nothing(const bk_vim_window *window, const bk_vim_regio
     return bk_vim_line_size(window, region->start.row) == 0;
 }
 
+/// A delete, a change or a yank to a register that can only be read. Nothing is taken nor deleted,
+/// and only a change goes on: it types before the text that stays.
+static bool operators_refuse(
+    bk_vim_window *window, bk_vim_operator op, const bk_vim_region *region, uint32_t reg) {
+    BK_ASSERT(!bk_vim_register_is_writable(reg));
+    BK_ASSERT(region->start.row <= region->end.row);
+    bk_vim_place place = region->start;
+    if (region->kind == BK_VIM_BLOCK) {
+        place.column = bk_vim_column_byte(window, place.row, region->left, true);
+    }
+    window->cursor = bk_vim_byte_on_letter(window, place);
+    if (op != BK_VIM_OP_CHANGE) return false;
+    bk_vim_ring(window);
+    bk_vim_change_begin(window);
+    if (region->kind == BK_VIM_BLOCK) {
+        const bool is_open = operators_change_block(window, region, reg);
+        if (!is_open) bk_vim_change_end(window);
+        return is_open;
+    }
+    bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false);
+    return true;
+}
+
 bool bk_vim_operate(bk_vim_window *window, bk_vim_operator op, const bk_vim_region *region,
     uint32_t reg, uint32_t count) {
     BK_ASSERT(region->start.row <= region->end.row);
     const uint32_t first = region->start.row;
     const uint32_t last = region->end.row;
+    const bool has_text = op == BK_VIM_OP_YANK || op == BK_VIM_OP_DELETE || op == BK_VIM_OP_CHANGE;
+    if (has_text && reg != 0 && !bk_vim_register_is_writable(reg)) {
+        return operators_refuse(window, op, region, reg);
+    }
     if (op == BK_VIM_OP_YANK) return bk_vim_yank(window, region, reg);
     if (op == BK_VIM_OP_DELETE) {
         if (!operators_is_nothing(window, region)) return bk_vim_delete(window, region, reg);

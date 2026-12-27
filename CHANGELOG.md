@@ -364,6 +364,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   the first one has, and with a line break nothing. They kept what was typed before that key.
 - Vim: in Normal and Visual mode `<S-Left>`, `<S-Right>`, `<C-Left>`, `<C-Right>`, `<C-Home>`, `<C-End>` and the other cursor
   keys with Shift or Control are the motions of Vim. They did nothing, and an app could take them.
+- Vim: a delete, a change or a yank to `".`, `":` or `"/`, which are only read, takes nothing. `:d /` is E488.
 - The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
   and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each
