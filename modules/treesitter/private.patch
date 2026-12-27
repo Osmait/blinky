@@ -197,6 +197,17 @@ Changes of our private copy of tree-sitter 0.27.0 (MIT, Copyright (c) 2018 Max B
    uint16_t step_index;
    uint16_t pattern_index;
    uint16_t consumed_capture_count: 12;
+@@ -3649,7 +3649,9 @@
+         // We're being a bit conservative here by asserting that the following step
+         // is not immediate, because this capture might end up being discarded if the
+         // following symbol in the tree isn't the required symbol for this step.
+-        *is_definite = step->root_pattern_guaranteed && !step->is_immediate;
++        // One with predicates waits for its end, because they look at all of its nodes.
++        *is_definite = step->root_pattern_guaranteed && !step->is_immediate &&
++          array_get(&self->query->patterns, state->pattern_index)->predicate_steps.length == 0;
+       } else if (step->root_pattern_guaranteed) {
+         continue;
+       }
 --- runtime/lib/src/stack.c
 +++ exact/lib/src/stack.c
 @@ -9,6 +9,9 @@

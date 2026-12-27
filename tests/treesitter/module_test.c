@@ -962,11 +962,16 @@ static void conditions_of_many_nodes(void) {
     // One of its sides has more nodes than the other.
     static const char fewer[] = "((argument_list . (identifier) @a . (identifier)+ @b .)"
                                 " (#eq? @a @b))";
+    // After any of its nodes there is always an end of the list.
+    static const char list[] = "((argument_list . ((identifier) @a \",\"?)+ \")\")"
+                               " (#match? @a \"NOTE\"))";
     static const struct {
         const char *query;
         const char *text;
         bool is_painted;
     } rows[] = {
+        {list, "int a = f(NOTE, NOTE, DONE);", false},
+        {list, "int a = f(NOTE, NOTE, NOTE);", true},
         {match, "// NOTE one\n// two\n", false},
         {match, "// one\n// NOTE two\n", false},
         {match, "// NOTE one\n// NOTE two\n", true},
@@ -999,6 +1004,26 @@ static void conditions_of_many_nodes(void) {
         }
         if (is_painted != rows[index].is_painted) (void)fprintf(stderr, "the row %u\n", index);
         TEST_CHECK(is_painted == rows[index].is_painted);
+        world_close(&self);
+    }
+}
+
+// The last node of a long group decides for all of them, wherever the call pauses.
+static void a_group_that_pauses(void) {
+    static char text[10000];
+    static uint8_t values[TEXT_BYTES_MAX];
+    static world self;
+    static const char query[] = "((comment)+ @a (#match? @a \"NOTE\"))";
+    uint32_t bytes = 0;
+    while (bytes + 32U < sizeof(text)) bytes = text_put(text, bytes, "// NOTE a\n");
+    (void)text_put(text, bytes, "// DONE\n");
+    for (uint32_t steps = 1; steps <= 64U; steps *= 2U) {
+        world_open_query(
+            &self, blk_ts_grammar_c(), query, (uint32_t)strlen(query), text, 8U << 20U);
+        TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+        TEST_CHECK(parse_finish(self.parse, self.given, steps) == BLK_TS_END);
+        values_read(&self, self.given, values);
+        for (uint32_t at = 0; at < text_bytes_of(&self); at += 1) TEST_CHECK(values[at] == 0);
         world_close(&self);
     }
 }
@@ -1051,8 +1076,7 @@ static const char far_match[] = "((comment)+ @comment (#match? @comment \"NOTE\"
 static void a_condition_over_several_lines(void) {
     static const char call[] = "((call_expression function: (identifier) @x arguments: "
                                "(argument_list (string_literal) @string)) (#eq? @x \"sql\"))";
-    // What is after the last capture of the condition is always there, so tree-sitter gives the
-    // first one before it knows the other.
+    // What is after the last capture of the condition is always there.
     static const char sides[] = "((assignment_expression left: (identifier) @x right: (_) @string)"
                                 " (#eq? @x \"sql\"))";
     static const struct {
@@ -1161,9 +1185,7 @@ static void sessions_of_groups(void) {
             const blk_result begun = blk_ts_parse_begin(self.parse, self.document, 0);
             TEST_CHECK(begun == BLK_OK || begun == BLK_NOTHING_TO_DO);
             if (begun == BLK_OK) {
-                // Without a pause. After one, tree-sitter 0.27 may give the first node of a long
-                // group before it knows the others.
-                TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+                TEST_CHECK(parse_finish(self.parse, self.given, 1U + step) == BLK_TS_END);
             }
         }
         if (!is_as_opened(&self)) different += 1;
@@ -1363,6 +1385,7 @@ int main(void) {
         TEST_CASE(an_answer_that_comes_too_late),
         TEST_CASE(every_query),
         TEST_CASE(conditions_of_many_nodes),
+        TEST_CASE(a_group_that_pauses),
         TEST_CASE(a_pattern_with_a_parent),
         TEST_CASE(a_word_that_was_a_type),
         TEST_CASE(a_condition_over_several_lines),

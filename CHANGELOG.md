@@ -56,6 +56,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   meanwhile what was typed had no new ones.
 - With tree-sitter, a word far from an edit that is now read in another way, as a type of C++ that becomes a value, has its
   new colour.
+- With tree-sitter, a condition of a query over a node that repeats looks at all of them before the first one has its colour.
 - An app that links `blinky_treesitter` does not see the header of the tree-sitter inside any more, so its own one is
   always the one that it includes.
 - `blk_lsp_suggestions_get` gives only `\n` as a line break, which is what `blk_suggestions_set` and `blk_next_edit_set` take.

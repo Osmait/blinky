@@ -110,6 +110,8 @@ stack, the next change is tried, because it may correct the text.
   two trees is looked for inside of every node that is not the same one in both: the original goes past the ones with the
   same kind, size and state, and in C++ a word inside may have gone from a type to a value. It costs 5% more instructions
   in 1 MiB of C and 3% in C++, and some 1.3 ms more after a letter, which took 10.
+- A match whose pattern has a condition is given when it ends. The original gives the first nodes of one that still grows,
+  so a condition over a list or a group was asked with a part of it, and a word had a colour that it does not have.
 - All its names have a prefix, and so do `malloc`, `calloc`, `realloc` and `free` in every grammar. A check of the objects
   refuses one that asks libc for memory.
 - `iswalpha` and the like are ours, with the tables of `base`, so the locale of the app changes nothing.

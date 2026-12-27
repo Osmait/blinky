@@ -199,7 +199,7 @@ static void reach_go(void *context) {
     BK_ASSERT(parse->cursor != NULL);
     BK_ASSERT(!parse->is_paused);
     TSQueryMatch match;
-    // Not the captures, as in `paint_go`: one may come before the ones after it are known.
+    // Not the captures, as in `paint_go`: one match is enough to know where all of its nodes are.
     while (ts_query_cursor_next_match(parse->cursor, &match)) {
         if (!bk_ts_colours_are_far(work->colours, match.pattern_index)) continue;
         bk_ts_part all = {.start = UINT32_MAX, .end = 0};
