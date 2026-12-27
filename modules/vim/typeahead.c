@@ -62,6 +62,60 @@ bool bk_vim_stuff(struct blk_vim *vim, const uint32_t *keys, uint32_t count, boo
     return is_done;
 }
 
+// Below the keys of a turn there are, from the top: a mark with how many turns are left, how many
+// keys each one has, and those keys. A turn is over when its mark is the next key, and the last one
+// takes the place of all of it. So a count costs nothing, and who drops the keys drops it too.
+#define TURNS_PLACES 2U
+
+bool bk_vim_type_times(struct blk_vim *vim, uint32_t first, uint32_t times) {
+    bk_vim_typeahead *typeahead = &vim->typeahead;
+    BK_ASSERT(first <= typeahead->count);
+    BK_ASSERT(times > 0);
+    const uint32_t size = typeahead->count - first;
+    if (times == 1 || size == 0) return true;
+    if (!typeahead_has_room(typeahead, size + TURNS_PLACES)) {
+        vim->scratch.is_full = true;
+        return false;
+    }
+    bk_vim_typed *keys = typeahead->keys + first;
+    keys[size] = (bk_vim_typed){.key = size};
+    keys[size + 1U] = (bk_vim_typed){.key = times - 1U, .is_turns = true};
+    bk_memory_copy(keys + size + TURNS_PLACES, keys, (uint64_t)size * sizeof(bk_vim_typed));
+    typeahead->count += size + TURNS_PLACES;
+    return true;
+}
+
+bool bk_vim_type_turn(struct blk_vim *vim, uint32_t mark) {
+    bk_vim_typeahead *typeahead = &vim->typeahead;
+    BK_ASSERT(mark < typeahead->count);
+    BK_ASSERT(typeahead->keys[mark].is_turns);
+    bk_vim_typed *over = typeahead->keys + mark + 1U; // What still waits before the turn.
+    const uint64_t over_bytes = (uint64_t)(typeahead->count - mark - 1U) * sizeof(bk_vim_typed);
+    const uint32_t size = typeahead->keys[mark - 1U].key;
+    const bool is_last = typeahead->keys[mark].key == 1U;
+    BK_ASSERT(size > 0);
+    BK_ASSERT(size + 1U <= mark);
+    if (is_last) {
+        bk_memory_move(over - TURNS_PLACES, over, over_bytes);
+        typeahead->count -= TURNS_PLACES;
+    } else {
+        if (!typeahead_has_room(typeahead, size)) {
+            vim->scratch.is_full = true;
+            return false;
+        }
+        typeahead->keys[mark].key -= 1U;
+        bk_memory_move(over + size, over, over_bytes);
+        bk_memory_copy(over, over - TURNS_PLACES - size, (uint64_t)size * sizeof(bk_vim_typed));
+        typeahead->count += size;
+    }
+    // One that asks takes its answers from the keys below it, which may be of a macro.
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        uint32_t *below = &vim->frames[index].keys_below;
+        if (*below > mark) *below = is_last ? *below - TURNS_PLACES : *below + size;
+    }
+    return true;
+}
+
 bool bk_vim_stuff_text(struct blk_vim *vim, bk_vim_text text) {
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
     BK_ASSERT(text.bytes != NULL || text.size == 0);
@@ -79,7 +133,7 @@ bk_vim_typed bk_vim_type_take(struct blk_vim *vim) {
     BK_ASSERT(vim->typeahead.count > 0);
     vim->typeahead.count -= 1;
     const bk_vim_typed typed = vim->typeahead.keys[vim->typeahead.count];
-    BK_ASSERT(typed.key != 0 || typed.is_typed || !typed.is_typed);
+    BK_ASSERT(!typed.is_turns);
     return typed;
 }
 

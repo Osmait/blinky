@@ -188,12 +188,18 @@ typedef enum run_mapped {
 static run_mapped run_map(bk_vim_window *window, bool is_late) {
     struct blk_vim *vim = window->vim;
     const uint32_t mode = bk_vim_run_map_mode(window);
-    const bk_vim_typeahead waiting = run_keys(vim);
+    bk_vim_typeahead waiting = run_keys(vim);
     BK_ASSERT(vim->typeahead.count > 0);
     if (mode == 0) return RUN_KEY;
     BK_ASSERT(waiting.count > 0);
     if (!waiting.keys[waiting.count - 1U].can_map) return RUN_KEY;
-    const bk_vim_map_found found = bk_vim_map_find(&vim->mappings, mode, &waiting);
+    bk_vim_map_found found = bk_vim_map_find(&vim->mappings, mode, &waiting);
+    // A mapping may start in a turn of a macro and end in the next one.
+    while (found.turns_at != BK_VIM_NOWHERE) {
+        if (!bk_vim_type_turn(vim, vim->typeahead.count - 1U - found.turns_at)) return RUN_AGAIN;
+        waiting = run_keys(vim);
+        found = bk_vim_map_find(&vim->mappings, mode, &waiting);
+    }
     // Inside of another command no more keys come.
     if (found.may_be_longer && !is_late && vim->frames_count == 0) return RUN_WAITS;
     if (found.place == BK_VIM_NOWHERE) return RUN_KEY;
@@ -447,6 +453,10 @@ void bk_vim_run(struct blk_vim *vim, bool is_late) {
         }
         if (run_frame(vim)) continue;
         if (vim->typeahead.count == 0) break;
+        if (vim->typeahead.keys[vim->typeahead.count - 1U].is_turns) {
+            (void)bk_vim_type_turn(vim, vim->typeahead.count - 1U);
+            continue;
+        }
         if (!bk_vim_run_spend(window)) {
             bk_vim_run_abort(window);
             const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;

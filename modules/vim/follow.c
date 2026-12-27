@@ -567,6 +567,7 @@ static void follow_keys(bk_vim_window *window) {
     }
     if (vim->waits_mapping && vim->keys_window == window->id) {
         for (uint32_t index = vim->typeahead.count; index > 0; index -= 1) {
+            if (vim->typeahead.keys[index - 1U].is_turns) break;
             bk_vim_notation_write(vim, &build, vim->typeahead.keys[index - 1U].key);
         }
     }

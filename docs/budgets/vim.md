@@ -26,7 +26,7 @@ usual ones are in parentheses.
 | --- | --- | --- |
 | Room of one key | `work_bytes_max` (256 MiB) | The lines, the edits and the texts of one command. It is empty again after each key. A command that does not fit changes nothing, and the call answers `BLK_LIMIT_REACHED` |
 | Registers | `text_bytes_max` (64 MiB), all together | The oldest of `"2` to `"9` go first. If that is not enough, the yank or the delete is refused, and the text stays |
-| Keys that wait | `keys_max` (65,536) × 8 bytes | What mappings, macros, `:normal` and `.` still have to type. A mapping that does not fit ends as one that calls itself: `E223` |
+| Keys that wait | `keys_max` (65,536) × 8 bytes | What mappings, macros, `:normal` and `.` still have to type. Of a macro with a count, one turn and a copy of its keys. A mapping that does not fit ends as one that calls itself: `E223` |
 | Commands inside of others | 2 × 32 × 112 bytes | `:g`, `:normal`, a line with bars, a text that the app writes at once, and an insert with a count. One more is refused with `E192`. The second half is of the one that may have to start again |
 | Mappings | `mappings_max` (512) × 24 bytes, and `mapping_keys_max` (16,384) × 4 | `:map` ends with an error |
 | Histories | `history_bytes_max` (64 KiB) for each of two | The oldest lines go |
@@ -89,6 +89,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **No recursion.** Mappings, macros and `.` put their keys before the ones that wait. `:normal`, `:g` and a line with `|` push a frame, with
   how many keys waited below them; when only those are left, the frame goes on with its next line, or ends. The loop that
   takes keys is one, in `run.c`. It takes at most 1,000,000 for each one that a person types: then `E169`.
+- **A macro with a count.** `typeahead.c`. The keys of one turn wait, and below them a mark with how many turns are left and
+  one copy of the keys, which gives the next turn. So `99999@a` takes as much as `2@a`, and when a command fails all of it
+  goes away with the keys. A mapping that needs one key more than the turn has takes it from the next one. `@:` is the same.
 - **A macro after CTRL-O.** In an insert, it puts one more key below its own, which nobody types. That one goes on with
   the insert, and a macro that fails takes it away with the rest.
 - **A document without room.** `room.c`. A *unit* is one key, one step of a frame, or one text of the app. Before it starts,

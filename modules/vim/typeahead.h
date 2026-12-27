@@ -15,6 +15,14 @@ bool bk_vim_type_last(struct blk_vim *vim, const uint32_t *keys, uint32_t count,
 /// Keys of the engine, before the ones that wait. If they do not fit, the command ends.
 bool bk_vim_stuff(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bool can_map);
 
+/// The keys over the first ones are typed some times in all, and only the ones of a turn wait at
+/// once. If they do not fit, the command ends.
+bool bk_vim_type_times(struct blk_vim *vim, uint32_t first, uint32_t times);
+
+/// Puts the keys of the next turn in the place of the mark that waits there. If they do not fit,
+/// the command ends.
+bool bk_vim_type_turn(struct blk_vim *vim, uint32_t mark);
+
 /// The letters of a text, as if they were typed in a command line.
 bool bk_vim_stuff_text(struct blk_vim *vim, bk_vim_text text);
 

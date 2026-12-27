@@ -120,7 +120,7 @@ bool bk_vim_map_is_forgotten(const bk_vim_mappings *mappings, uint32_t mode, uin
 
 bk_vim_map_found bk_vim_map_find(
     const bk_vim_mappings *mappings, uint32_t mode, const bk_vim_typeahead *typeahead) {
-    bk_vim_map_found found = {.place = BK_VIM_NOWHERE};
+    bk_vim_map_found found = {.place = BK_VIM_NOWHERE, .turns_at = BK_VIM_NOWHERE};
     BK_ASSERT(typeahead->count > 0);
     for (uint32_t index = 0; index < mappings->count; index += 1) {
         const bk_vim_mapping *mapping = &mappings->all[index];
@@ -129,7 +129,8 @@ bk_vim_map_found bk_vim_map_find(
         bool is_same = true;
         while (is_same && same < mapping->from_count && same < typeahead->count) {
             const bk_vim_typed *typed = &typeahead->keys[typeahead->count - 1U - same];
-            if (!typed->can_map) break;
+            if (typed->is_turns) found.turns_at = same;
+            if (typed->is_turns || !typed->can_map) break;
             is_same = typed->key == mappings->keys[mapping->from_first + same];
             if (is_same) same += 1;
         }

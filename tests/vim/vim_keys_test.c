@@ -1386,6 +1386,75 @@ static void a_hash_finds_a_question_mark(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+#define MACRO_LINES 1000U
+
+static void lines_repeat(char *text, uint32_t text_max, const char *line) {
+    text[0] = 0;
+    for (uint32_t row = 0; row < MACRO_LINES; row += 1) {
+        if (row > 0) test_text_add(text, text_max, "\n");
+        test_text_add(text, text_max, line);
+    }
+}
+
+/// Nobody counts the lines first: a count that is too large ends when a command fails. Its keys
+/// never fitted at once in the ones that wait.
+static void a_macro_goes_on_until_it_fails(void) {
+    static const struct {
+        const char *keys;
+        const char *line;
+    } cases[] = {
+        {"qaA;<Esc>jq9999@a", "a = b;"},
+        {"qaA;<Esc>jq99999@a", "a = b;"},
+        {"qa0f=lce 1<Esc>jq999@a", "a = 1"},
+        {"qa0f=lce 1<Esc>jq99999999@a", "a = 1"},
+        {"qa0f=lce 1<Esc>jq@a99999@@", "a = 1"},
+        {":s/b/c/|+1<CR>99999@:", "a = c"},
+    };
+    static char before[MACRO_LINES * 8U];
+    static char after[MACRO_LINES * 8U];
+    lines_repeat(before, sizeof(before), "a = b");
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(before), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        lines_repeat(after, sizeof(after), cases[index].line);
+        vim_world_check(&world, after, vim_world_state(&world).cursor);
+        // All of them are one step, after the ones that were typed first.
+        TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+        static char now[MACRO_LINES * 8U];
+        (void)vim_world_text(&world, now, sizeof(now));
+        TEST_CHECK(strstr(now, "a = b\na = b\na = b") != NULL);
+        TEST_CHECK(strstr(now, "a = b\na = b\n") - now <= 24);
+        vim_world_close(&world);
+    }
+}
+
+/// The keys of a turn come just after the ones of the turn before it, whoever takes them.
+static void the_turns_of_a_macro_are_together(void) {
+    static const typed_case cases[] = {
+        {"abcdefgh\nij", "qaxq5@a", "gh\nij", 0},
+        {"abcdefgh\nij", "qaxq3@aj@a", "efgh\nj", 5},
+        {"abcdefghijklm", ":let @a=\"x\"<CR>@a3@@", "efghijklm", 0},
+        // One macro inside of another.
+        {"a b c d e f g h i j k l m n o p", ":let @a=\"dw\"|let @b=\"3@ax\"<CR>3@b", " k l m n o p",
+            0},
+        // A mapping over two turns, or over more.
+        {"abcdefghijklmnop", ":nnoremap llll x<CR>:let @a=\"l\"<CR>5@ax", "bdefghijklmnop", 1},
+        {"abcdefghijklmnop", ":nnoremap lxl $x<CR>:let @a=\"xl\"<CR>4@a", "bcdefghijklm", 11},
+        // The rest goes away with the command that fails.
+        {"abc\nabc\nabc\nxyz\nabc", ":let @a=\"fbxj0\"<CR>9@ax", "ac\nac\nac\nyz\nabc", 9},
+        // Inside of `:normal`, of `:g` and of an insert.
+        {"abc def\nghi jkl\nmno", ":let @a=\"x\"<CR>:g/a/norm 3@a<CR>", " def\nghi jkl\nmno", 0},
+        {"abc def\nghi jkl\nmno", ":let @a=\"x\"<CR>:%norm 3@aAz<CR>", " defz\n jklz\nz", 12},
+        {"abc def\nghi jkl\nmno", ":let @a=\"x\"<CR>i<C-o>4@aZ<Esc>", "Zdef\nghi jkl\nmno", 0},
+        // Answers of a question that are in the next turn.
+        {"aaa\naaa\naaa\naaa", "qa:s/a/b/gc<CR>ynyjq2@aix<Esc>", "bab\nbab\nbab\nxaaa", 12},
+        {"a a a\na a a\na a a", "qa:g/a/s/a/n/c<CR>yq3@a", "n a a\na a a\nn a a", 12},
+        {"aab\naab\naab", "qa:g/b/s/a/n/gc<CR>yq3@a", "nab\nnnb\naab", 8},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// `:>` and `:<`.
 static void a_match_without_letters_is_selected(void) {
     static const typed_case cases[] = {
@@ -2416,5 +2485,69 @@ static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
     TEST_CASE(keys_are_added_to_the_last_line_of_a_macro)};
 
 int main(void) {
+    static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
+        TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
+        TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),
+        TEST_CASE(a_letter_may_be_made_with_control_v),
+        TEST_CASE(a_carriage_return_over_a_letter_is_a_line_break),
+        TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),
+        TEST_CASE(a_put_with_indentation_takes_the_place_of_an_area),
+        TEST_CASE(an_area_that_ends_with_the_text_is_replaced_in_its_place),
+        TEST_CASE(a_mark_goes_down_with_its_line),
+        TEST_CASE(an_area_that_was_replaced_is_selected_again),
+        TEST_CASE(a_motion_may_be_made_of_letters),
+        TEST_CASE(a_motion_of_letters_may_end_with_the_text),
+        TEST_CASE(an_insert_has_its_count_without_a_key_too),
+        TEST_CASE(a_count_makes_an_area_as_large), TEST_CASE(a_count_makes_the_last_area_again),
+        TEST_CASE(the_size_of_an_area_is_in_columns),
+        TEST_CASE(an_enter_cuts_each_line_of_a_block_once),
+        TEST_CASE(a_count_of_tags_larger_than_there_are_is_a_mistake),
+        TEST_CASE(a_count_of_sentences_larger_than_there_are_is_a_mistake),
+        TEST_CASE(small_differences_with_vim_are_gone), TEST_CASE(a_search_may_go_on_from_another),
+        TEST_CASE(an_operator_after_a_line_finds_the_text_as_it_is),
+        TEST_CASE(a_section_that_is_not_there_goes_to_a_first_letter),
+        TEST_CASE(a_motion_may_be_made_a_block), TEST_CASE(a_count_that_is_too_large_does_nothing),
+        TEST_CASE(a_tag_is_counted_from_the_ones_that_are_open),
+        TEST_CASE(a_wide_letter_counts_from_its_first_column),
+        TEST_CASE(a_block_is_as_wide_as_in_vim),
+        TEST_CASE(the_marks_after_a_change_are_the_ones_of_vim),
+        TEST_CASE(the_ends_of_the_text_are_as_in_vim),
+        TEST_CASE(the_middle_of_a_line_is_the_one_of_vim),
+        TEST_CASE(a_number_that_grows_leaves_its_marks),
+        TEST_CASE(an_area_of_lines_has_the_marks_of_vim),
+        TEST_CASE(an_address_goes_on_from_another_one),
+        TEST_CASE(a_class_takes_the_end_of_the_text),
+        TEST_CASE(a_jump_that_does_not_move_is_no_jump),
+        TEST_CASE(a_register_goes_between_two_counts),
+        TEST_CASE(a_put_leaves_the_lines_and_the_marks_of_vim),
+        TEST_CASE(the_dot_after_a_normal_ends_its_insert),
+        TEST_CASE(an_empty_line_fills_its_register), TEST_CASE(a_hash_finds_a_question_mark),
+        TEST_CASE(a_shift_by_name_keeps_the_column), TEST_CASE(a_match_without_letters_is_selected),
+        TEST_CASE(a_macro_goes_on_until_it_fails), TEST_CASE(the_turns_of_a_macro_are_together),
+        TEST_CASE(a_substitution_again_takes_as_many_lines_as_its_count),
+        TEST_CASE(a_substitution_again_leaves_the_last_search),
+        TEST_CASE(a_motion_that_fails_measures_the_column_again),
+        TEST_CASE(a_number_with_a_zero_before_is_decimal), TEST_CASE(a_condition_goes_by_lines),
+        TEST_CASE(a_line_of_commands_keeps_the_place_where_it_was_typed),
+        TEST_CASE(the_dot_is_as_the_command_over_an_area_as_large),
+        TEST_CASE(a_put_over_letters_changes_nothing_around_them),
+        TEST_CASE(a_put_over_an_area_goes_where_the_area_was),
+        TEST_CASE(a_macro_does_what_its_keys_do_in_each_mode),
+        TEST_CASE(a_macro_runs_and_ends_with_something_selected),
+        TEST_CASE(brackets_are_found_from_inside_of_a_string),
+        TEST_CASE(an_empty_pair_is_not_selected),
+        TEST_CASE(a_motion_after_the_end_gives_a_block_its_column_back),
+        TEST_CASE(a_block_knows_whether_it_goes_to_the_end),
+        TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
+        TEST_CASE(a_command_of_an_insert_keeps_the_column_of_the_end),
+        TEST_CASE(the_column_goes_on_after_a_command_of_an_insert),
+        TEST_CASE(a_global_follows_its_lines), TEST_CASE(a_global_may_have_another_inside),
+        TEST_CASE(enter_in_place_of_a_letter_is_a_change),
+        TEST_CASE(two_lines_of_a_comment_are_one), TEST_CASE(a_key_with_modifiers_moves_as_in_vim),
+        TEST_CASE(a_register_that_is_only_read_takes_nothing),
+        TEST_CASE(a_count_of_one_is_the_line_of_the_cursor),
+        TEST_CASE(a_register_before_the_dot_is_for_the_change),
+        TEST_CASE(a_count_before_the_dot_is_not_for_delete),
+        TEST_CASE(keys_are_added_to_the_last_line_of_a_macro)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

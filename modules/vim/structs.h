@@ -524,6 +524,7 @@ typedef struct bk_vim_typed {
     bool can_map;
     bool is_typed; // By a person, and not by a mapping or a macro.
     bool is_again; // It was already taken once, and the clipboard came for its command.
+    bool is_turns; // No key: more turns of a macro come, and `key` is how many (`typeahead.c`).
 } bk_vim_typed;
 
 /// The keys that wait. The next one is the last of the array, so the ones of a mapping go in and

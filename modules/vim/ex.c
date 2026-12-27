@@ -507,12 +507,11 @@ bool bk_vim_ex_repeat(bk_vim_window *window, uint32_t count) {
     const uint32_t colon = ':';
     BK_ASSERT(count > 0);
     // They are typed again, so what a `:normal` types goes before the next time.
-    for (uint32_t left = count; left > 0; left -= 1) {
-        if (!bk_vim_stuff(vim, &enter, 1, false) || !bk_vim_stuff_text(vim, line) ||
-            !bk_vim_stuff(vim, &colon, 1, false)) {
-            return false;
-        }
+    const uint32_t first = vim->typeahead.count;
+    if (!bk_vim_stuff(vim, &enter, 1, false) || !bk_vim_stuff_text(vim, line) ||
+        !bk_vim_stuff(vim, &colon, 1, false)) {
+        return false;
     }
-    BK_ASSERT(vim->typeahead.count > 0);
-    return true;
+    BK_ASSERT(vim->typeahead.count > first);
+    return bk_vim_type_times(vim, first, count);
 }

@@ -1135,6 +1135,8 @@ const growth_row growth_rows[] = {
         .is_still = true),
     RUN("Vim: a macro many times", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .prepare = prepare_macro,
         .letters = "#@q"),
+    RUN("Vim: a macro with a count that is too large", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .prepare = prepare_macro, .letters = "99999@q"),
     RUN("together: all for somebody new", CODE, START, AS_MUCH, HARDLY, newcomer,
         .prepare = prepare_together, .is_still = true),
     RUN("together: somebody new joins it", CODE, START, AS_MUCH, HARDLY, newcomer,

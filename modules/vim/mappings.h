@@ -26,6 +26,8 @@ typedef struct bk_vim_map_found {
     uint32_t place;     // Of the longest mapping that is complete, or BK_VIM_NOWHERE.
     uint32_t count;     // How many keys it takes.
     bool may_be_longer; // One more key could make another one.
+    uint32_t turns_at;  // How many keys go before the next turn of a macro, if one more is needed
+                        // and it is there. Or BK_VIM_NOWHERE.
 } bk_vim_map_found;
 
 /// The next key of the typeahead is the last of its array. Only keys that can be mapped count.

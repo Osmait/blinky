@@ -126,9 +126,9 @@ bool bk_vim_macro_type(bk_vim_window *window, uint32_t reg, uint32_t count) {
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
     bk_vim_raw_read(text.text, &keys);
     repeat_leave_insert(window);
-    for (uint32_t time = 0; time < count && !vim->scratch.is_full; time += 1) {
-        (void)bk_vim_stuff(vim, keys.all, keys.count, true);
-    }
+    const uint32_t first = vim->typeahead.count;
+    (void)bk_vim_stuff(vim, keys.all, keys.count, true);
+    if (!vim->scratch.is_full) (void)bk_vim_type_times(vim, first, count);
     BK_ASSERT(vim->macro_last != 0);
     return !vim->scratch.is_full;
 }
