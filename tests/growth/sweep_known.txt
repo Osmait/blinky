@@ -140,6 +140,7 @@ LINE_BREAK | a line of pairs | many selections | action
 LINE_BREAK | a line of pairs | many | action
 LINE_BREAK | three lines of blanks | many by turns | action
 LINE_BREAK | three lines of blanks | many from the end | action
+LINE_BREAK | three lines of blanks | many selections | action
 LINE_BREAK | three lines of blanks | many | action
 LINE_BREAK | three lines of words | many by turns | action
 LINE_BREAK | three lines of words | many from the end | action
@@ -177,6 +178,10 @@ SHRINK | a line of pairs | many by turns | action
 SHRINK | a line of pairs | many from the end | action
 SHRINK | a line of pairs | many selections | action
 SHRINK | a line of pairs | many | action
+SHRINK | brackets inside of others | many by turns | action
+SHRINK | brackets inside of others | many from the end | action
+SHRINK | brackets inside of others | many selections | action
+SHRINK | brackets inside of others | many | action
 SHRINK | three lines of blanks | many by turns | action
 SHRINK | three lines of blanks | many from the end | action
 SHRINK | three lines of blanks | many selections | action
