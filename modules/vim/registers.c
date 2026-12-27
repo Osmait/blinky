@@ -188,26 +188,55 @@ static void registers_reverse(uint8_t *bytes, uint32_t size) {
     BK_ASSERT(size == 0 || size - 1U < UINT32_MAX);
 }
 
-/// The text of a register goes after all the others, where it may grow. It takes no more room.
-static void registers_to_end(bk_vim_registers *registers, uint32_t place) {
+/// Two texts, one after the other, change places. What is in a register of the second one goes with
+/// it. It takes no more room.
+static void registers_rotate(
+    bk_vim_registers *registers, uint32_t first, uint32_t size, uint32_t after) {
+    BK_ASSERT(size > 0);
+    BK_ASSERT(after > 0);
+    registers_reverse(registers->bytes + first, size);
+    registers_reverse(registers->bytes + first + size, after);
+    registers_reverse(registers->bytes + first, size + after);
+}
+
+/// The text of a register goes after all the others, if they are more to move than itself. If not,
+/// what it gets goes before them. So one that grows a lot of times does not move each time.
+static void registers_go_last(bk_vim_registers *registers, uint32_t place) {
     const uint32_t first = registers->all[place].first;
     const uint32_t size = registers->all[place].size;
+    if (size == 0) return;
     const uint32_t after = registers->used - first - size;
     BK_ASSERT(first + size <= registers->used);
-    if (size > 0 && after > 0) {
-        registers_reverse(registers->bytes + first, size);
-        registers_reverse(registers->bytes + first + size, after);
-        registers_reverse(registers->bytes + first, size + after);
-        for (uint32_t index = 0; index < BK_VIM_REGISTERS; index += 1) {
-            if (registers->all[index].first > first) registers->all[index].first -= size;
-        }
+    if (size >= after) return;
+    registers_rotate(registers, first, size, after);
+    for (uint32_t index = 0; index < BK_VIM_REGISTERS; index += 1) {
+        if (registers->all[index].first > first) registers->all[index].first -= size;
     }
     registers->all[place].first = registers->used - size;
-    BK_ASSERT(registers->all[place].first >= first || size == 0);
+    BK_ASSERT(registers->all[place].first > first);
+}
+
+/// The last bytes of all are the new ones of a register.
+static void registers_grow(bk_vim_registers *registers, uint32_t place, uint32_t more) {
+    bk_vim_register *own = &registers->all[place];
+    if (more == 0) return;
+    BK_ASSERT(more <= registers->room - registers->used);
+    const uint32_t end = own->first + own->size;
+    if (own->size == 0) {
+        own->first = registers->used;
+    } else if (end < registers->used) {
+        registers_rotate(registers, end, registers->used - end, more);
+        for (uint32_t index = 0; index < BK_VIM_REGISTERS; index += 1) {
+            if (registers->all[index].first >= end) registers->all[index].first += more;
+        }
+    }
+    own->size += more;
+    registers->used += more;
+    BK_ASSERT(own->first + own->size <= registers->used);
 }
 
 /// Lines and letters together are lines. What is added to a block goes in rows after its own, and
-/// letters stay letters when a block is added to them. The register is after all the others.
+/// letters stay letters when a block is added to them.
 static void registers_append(
     bk_vim_registers *registers, uint32_t place, const bk_vim_register_text *text) {
     bk_vim_register *own = &registers->all[place];
@@ -215,17 +244,19 @@ static void registers_append(
     // The width of a block of the app is not known, nor the one of two blocks if one is of the app.
     const bool are_blocks = own->kind == BK_VIM_BLOCK && text->kind == BK_VIM_BLOCK;
     const bool is_unknown = are_blocks && own->size > 0 && (own->width == 0 || text->width == 0);
-    uint8_t *to = registers->bytes + own->first;
-    uint32_t size = own->size;
+    uint8_t last = own->size > 0 ? registers->bytes[own->first + own->size - 1U] : 0;
+    uint8_t *to = registers->bytes + registers->used;
+    uint32_t size = 0;
     BK_ASSERT(registers->room - registers->used >= text->text.size + BREAKS_ADDED);
-    const bool is_row = own->kind == BK_VIM_BLOCK && !is_lines && size > 0;
-    if (is_row || (is_lines && size > 0 && to[size - 1U] != '\n')) {
+    const bool is_row = own->kind == BK_VIM_BLOCK && !is_lines && own->size > 0;
+    if (is_row || (is_lines && own->size > 0 && last != '\n')) {
         to[size] = '\n';
         size += 1;
     }
     bk_memory_copy(to + size, text->text.bytes, text->text.size);
     size += text->text.size;
-    if (is_lines && (size == 0 || to[size - 1U] != '\n')) {
+    if (size > 0) last = to[size - 1U];
+    if (is_lines && last != '\n') {
         to[size] = '\n';
         size += 1;
     }
@@ -236,9 +267,7 @@ static void registers_append(
     }
     if (own->kind == BK_VIM_BLOCK && text->width > own->width) own->width = text->width;
     if (is_unknown) own->width = 0;
-    own->size = size;
-    registers->used = own->first + size;
-    if (size == 0) own->first = 0;
+    registers_grow(registers, place, size);
     BK_ASSERT(registers->used <= registers->room);
 }
 
@@ -260,11 +289,11 @@ static void registers_fill(bk_vim_registers *registers, const registers_targets 
     bk_vim_register_text text, uint32_t at) {
     BK_ASSERT(targets->count > 0);
     BK_ASSERT(targets->count <= TARGETS_MAX);
-    // The one that grows is the last, so that it is at the end the next time too.
+    // The one that grows is the last, so that what is after it is as little as it can be.
     for (uint32_t index = targets->count; index > 0; index -= 1) {
         const uint32_t place = targets->places[index - 1U];
         const bool is_added = index == 1 && targets->adds;
-        if (is_added) registers_to_end(registers, place);
+        if (is_added) registers_go_last(registers, place);
         // The register that it comes from may have moved.
         if (targets->owner != BK_VIM_NOWHERE) {
             text.text.bytes = registers->bytes + registers->all[targets->owner].first + at;

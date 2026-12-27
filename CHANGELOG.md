@@ -204,6 +204,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   deleted them.
 - Vim: `it` and `at` see that a `<` or a `>` in the value of an attribute is a letter of it, as in `<b @click="() => go()">`,
   and that `<P>` and `</p>` are a pair. They ended the tag in the middle of the value.
+- **Faster**: in Vim, `:g/x/d A` and `:g/x/norm "Add`, which moved all of the register for each line. 100,000 lines took
+  more than 40 s, and now 1 to 3 s.
 - Vim: a command of `blk_vim_command_define` takes only what its flags say. Lines, a `!` or a text that they do not have are
   E481, E477 and E488, and no request comes. An app whose command takes a name or lines adds `BLK_VIM_COMMAND_ARGUMENTS` or
   `BLK_VIM_COMMAND_RANGE`.
