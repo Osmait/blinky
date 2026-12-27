@@ -720,7 +720,15 @@ static bool put_area(bk_vim_window *window, const bk_vim_region *region, bk_vim_
                           region->end.row == bk_vim_row_last(window); // No line is left.
     BK_ASSERT(window->change_depth > 0);
     if (!bk_vim_operate(window, BK_VIM_OP_DELETE, region, keeps ? '_' : 0U, 1)) return false;
-    if (text == NULL) return bk_vim_put_nothing(window, how->reg);
+    if (text == NULL) {
+        // Lines go away as with `d`, but the cursor is where they would be put.
+        if (mode == BK_VIM_VISUAL_LINE) {
+            const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+            window->cursor = bk_vim_line_start(window, row);
+            window->wants_again = true;
+        }
+        return bk_vim_put_nothing(window, how->reg);
+    }
     bk_vim_put_how own = *how;
     own.is_before = !put_is_after(window, region, mode);
     own.as_lines = mode == BK_VIM_VISUAL_LINE;

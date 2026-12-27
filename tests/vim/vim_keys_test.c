@@ -2538,6 +2538,19 @@ static void a_paragraph_keeps_the_column_of_its_first_line(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// `p` over lines with nothing in the register deletes them, and goes to the start of the line.
+static void nothing_over_lines_leaves_the_cursor_at_the_start(void) {
+    static const typed_case cases[] = {
+        {"ab cd e\none two", "5lV\"zp", "one two", 0},
+        {"ab cd e\none two", "5lV\"zP", "one two", 0},
+        {"ab cd e\n  one two", "5lV\"zp", "  one two", 0},
+        {"ab cd e\none two\nthree four", "5lVj\"zp", "three four", 0},
+        {"ab cd e\none two", "5lVd", "one two", 5},
+        {"ab cd e\none two", "3lvl\"zp", "ab  e\none two", 3},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// Backspace at the start of a block goes to the line before, and the insert ends there as a plain
 /// one: a letter back, and not at the corner of the block.
 static void a_block_that_is_joined_ends_as_a_plain_insert(void) {
@@ -2560,6 +2573,7 @@ static const test_case cases[] = {TEST_CASE(a_block_that_is_joined_ends_as_a_pla
     TEST_CASE(an_object_that_is_not_there_forgets_the_column),
     TEST_CASE(only_a_typed_join_leaves_the_cursor_where_it_joins),
     TEST_CASE(a_paragraph_keeps_the_column_of_its_first_line),
+    TEST_CASE(nothing_over_lines_leaves_the_cursor_at_the_start),
     TEST_CASE(a_block_is_found_after_many_blanks),
     TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
     TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),

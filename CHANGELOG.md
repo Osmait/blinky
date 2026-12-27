@@ -15,6 +15,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:s/\n/~/`, and `&` or `:s` after `:s/\n//`, leave the cursor at the start of the line, as in Vim.
 - **Vim**: `vip` and `vap` keep the column where the area started, if it was in the first line of the paragraph, for `o`,
   `v` and CTRL-V after it.
+- **Vim**: `p` over lines with an empty register leaves the cursor at the start of the line.
 - **Vim**: `]p` and `[p` stopped the program when the line of the cursor was longer than the bytes that a key may work with.
 - Remove Brackets with several cursors takes out the pair of each one or none. When a pair did not fit after others had gone,
   as in an editor with an `edits_max` of 1, or when who keeps the undo refused it, it said `BLK_LIMIT_REACHED` with the text
