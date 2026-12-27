@@ -529,6 +529,48 @@ static void an_interruption_deletes_nothing(void) {
     }
 }
 
+static void world_read_only(world *self, bool is_read_only) {
+    bk_editor_settings settings = self->editor.settings;
+    settings.is_read_only = is_read_only;
+    bk_editor_settings_set(&self->editor, &settings);
+}
+
+// The input method goes on while nobody may write, and what it says of itself counts.
+static void a_composition_starts_and_ends_while_read_only(void) {
+    world self;
+    world_open(&self, "abcdef", true);
+    world_at(&self, 0, 0);
+    world_mark(&self, BK_DO_COMPOSE_START, true);
+    world_read_only(&self, true);
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_check(&self, "abcdef", 0, 0);
+    world_read_only(&self, false);
+    world_type(&self, "X");
+    world_check(&self, "Xbcdef", 0, 1);
+    world_type(&self, "Y");
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_check(&self, "XYcdef", 0, 2);
+    // With a letter that was composed: it ended, so it takes no place later.
+    world_mark(&self, BK_DO_COMPOSE_START, true);
+    world_compose(&self, "z", 0, 0, 0);
+    world_read_only(&self, true);
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_read_only(&self, false);
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_check(&self, "XYzcdef", 0, 3);
+    // And one that starts then goes on.
+    world_read_only(&self, true);
+    world_mark(&self, BK_DO_COMPOSE_START, true);
+    world_compose(&self, "k", 0, 0, 0);
+    world_check(&self, "XYzcdef", 0, 3);
+    world_read_only(&self, false);
+    world_type(&self, "k");
+    world_check(&self, "XYzkcdef", 0, 4);
+    world_mark(&self, BK_DO_COMPOSE_END, true);
+    world_check(&self, "XYzkdef", 0, 4);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(compositions_go_as_the_model_says),
@@ -540,6 +582,7 @@ int main(void) {
         TEST_CASE(overtype_stops_at_what_another_cursor_wrote),
         TEST_CASE(cursors_overtype_as_the_model_says),
         TEST_CASE(an_interruption_deletes_nothing),
+        TEST_CASE(a_composition_starts_and_ends_while_read_only),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

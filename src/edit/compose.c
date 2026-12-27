@@ -734,3 +734,14 @@ bk_done bk_compose_do(bk_editor *editor, const bk_do *command) {
     if (command->kind == BK_DO_COMPOSE) return compose_type(editor, command);
     return compose_end(editor, command->is_keyboard);
 }
+
+void bk_compose_read_only(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(editor->settings.is_read_only);
+    BK_ASSERT(command->kind <= BK_DO_REPLACE_MATCHES);
+    // Monaco leaves out both, so an end that comes now is never known, and what is typed when the
+    // editor can write again is of a composition for ever.
+    if (command->kind == BK_DO_COMPOSE_START) compose_start(editor);
+    if (command->kind != BK_DO_COMPOSE_END) return;
+    editor->compose.is_on = false;
+    editor->compose.is_refused = false;
+}

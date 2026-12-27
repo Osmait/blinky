@@ -1284,7 +1284,10 @@ static bk_done editor_do(bk_editor *editor, const bk_do *command) {
                          command->kind != BK_DO_PREVIOUS_CURSOR;
     const bool may_edit = !is_move && !is_cursor_undo && !is_occurrences && !is_snippet_move &&
                           !is_mark;
-    if (editor->settings.is_read_only && may_edit) return (bk_done){.result = BK_NOTHING_TO_DO};
+    if (editor->settings.is_read_only && may_edit) {
+        bk_compose_read_only(editor, command);
+        return (bk_done){.result = BK_NOTHING_TO_DO};
+    }
     bk_editor_follow(editor);
     if (editor->anchors_count == 0) editor_track(editor);
     editor_cursors_before(editor);

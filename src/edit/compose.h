@@ -19,3 +19,7 @@ void bk_compose_before(bk_editor *editor);
 
 /// After it, if it edited: what each cursor wrote, which the executor still has.
 void bk_compose_after(bk_editor *editor);
+
+/// In an editor that is read-only: the input method starts and ends as always, and nothing is
+/// written. Nothing happens with another command.
+void bk_compose_read_only(bk_editor *editor, const bk_do *command);

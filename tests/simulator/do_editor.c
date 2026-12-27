@@ -17,8 +17,9 @@
 
 // Running a command -------------------------------------------------------------------------------
 
-/// An input method that wrote nothing changes nothing when it ends, whatever happened meanwhile.
-/// Vim types in its editor by itself.
+/// An input method that wrote nothing changes nothing when it ends, whatever happened meanwhile,
+/// and neither does one that ended before, also if nobody could write then. Vim types in its editor
+/// by itself.
 static void editor_composed(
     sim_editor *editor, uint32_t kind, blk_result done, const blk_editor_answer *answer) {
     if (kind == BLK_DO_COMPOSE_START && done != BLK_BUSY) {
@@ -27,7 +28,8 @@ static void editor_composed(
     }
     if (kind == BLK_DO_TYPE || kind == BLK_DO_COMPOSE) editor->has_composed = true;
     if (kind != BLK_DO_COMPOSE_END) return;
-    TEST_CHECK(!editor->is_composing || editor->has_composed || answer->is_edited == 0);
+    const bool may_edit = editor->is_composing && editor->has_composed;
+    TEST_CHECK(may_edit || answer->is_edited == 0);
     if (done == BLK_OK || done == BLK_NOTHING_TO_DO) editor->is_composing = false;
 }
 
@@ -401,6 +403,19 @@ void sim_do_paste(sim *self) {
     (void)sim_command(self, editor, &cut);
 }
 
+/// Somebody else has the file now, or not any more.
+static void editor_read_only(sim *self, sim_editor *editor) {
+    blk_editor_settings now = {.size = sizeof(now)};
+    TEST_CHECK(blk_editor_settings_get(editor->editor, &now) == BLK_OK);
+    now.flags ^= BLK_SETTING_READ_ONLY;
+    sim_did(self, "read only, or not any more", blk_editor_settings_set(editor->editor, &now), 0);
+}
+
+static void editor_read_only_event(sim *self, const sim_event *event) {
+    sim_editor *editor = sim_editor_of(self, event->who);
+    if (editor != NULL) editor_read_only(self, editor);
+}
+
 /// An input method writes letter by letter, and something may happen between two of them.
 static void editor_compose_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
@@ -416,6 +431,8 @@ static void editor_compose_event(sim *self, const sim_event *event) {
         .text_bytes = is_end ? 0U : text.text_bytes};
     (void)sim_command(self, editor, &command);
     if (!is_end) sim_later(self, editor_compose_event, event->who, event->request - 1U);
+    // Some systems say it twice.
+    if (is_end && sim_choose(self, 3) == 2) sim_later(self, editor_compose_event, event->who, 0);
 }
 
 void sim_do_compose(sim *self) {
@@ -440,6 +457,9 @@ void sim_read_only_change(sim *self, sim_editor *editor) {
 static void editor_read_only_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
     if (editor != NULL) sim_read_only_change(self, editor);
+    if (kind != 2) return;
+    sim_later(self, editor_read_only_event, editor->number, 0);
+    sim_later(self, editor_read_only_event, editor->number, 0);
 }
 
 /// A paste that needs the colours of lines that changed just now, more than what a command colours

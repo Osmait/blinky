@@ -7,6 +7,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Different from Monaco**: in overtype, the end of a composition only takes the place of as much as each cursor wrote. It
   deleted other text when the cursor or the document moved meanwhile, with several cursors in one line, and over a selection
   when nothing was written.
+- **Different from Monaco**: a composition that starts or ends while the editor is read-only does start or end. What was typed
+  when it could write again was as in a composition for ever: no pair closed, and overtype took the place of nothing.
 - **The example of large files** never saves over what another program wrote without asking, follows a file that takes the
   name of the one that it opened, and leaves no copy behind when a signal ends it. A search that takes long stops with any
   key. Lines of up to 10,000 bytes are drawn whole.

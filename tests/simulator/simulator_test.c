@@ -71,6 +71,9 @@ static const struct {
         "xbeab1149da7f67ad format:0 vim_insert:0 compose:b8be05886c1f4f64 fits:0 find_go:0 "
         "select:0 vim_half:0"},
     {"the same, over a selection", "x0 close:1 occurrences:fd compose:fb25efe93e5d9080 wait:0"},
+    {"a composition that ended while read-only went on when it could write again",
+        "xe6978 type:0 compose:b0282d62a compose:2959dd5fc compose:0 type:0 setting:0 setting:43c "
+        "compose:0 type:0 compose:0 compose:0 compose:0 setting:0 wait:0"},
 };
 
 static void simulator_found(void) {
