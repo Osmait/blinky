@@ -20,6 +20,9 @@
 
 #define BK_ENTRY_STARTS 1U // A step of undo starts here.
 #define BK_ENTRY_IS_OFF 2U // A deletion that was undone.
+// Of a text that is added, and not kept: its key is the next one of the letter before it, which is
+// the last one of the same person. So who wrote it had to see nothing after that letter.
+#define BK_ENTRY_IN_A_ROW 4U
 
 typedef struct bk_entry {
     uint32_t count; // Of the first thing.

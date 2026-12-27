@@ -198,6 +198,8 @@ static bk_joined join_write(blk_together *together, join_edit *edit, uint32_t *w
     if (!join_text(letters, &place, edit->person, count, text, size)) return BK_JOINED_WRONG;
     uint32_t other_count = wire->other == BK_WIRE_NOBODY ? 0 : wire->other_count;
     if (goes_on) other_count = count - 1U;
+    const uint32_t flags = (wire->starts && edit->done == 0 ? BK_ENTRY_STARTS : 0U) |
+                           (goes_on ? BK_ENTRY_IN_A_ROW : 0U);
     bk_edits_add(&together->edits, &together->people,
         &(bk_entry){.count = count,
             .size = size,
@@ -205,7 +207,7 @@ static bk_joined join_write(blk_together *together, join_edit *edit, uint32_t *w
             .person = edit->person,
             .other = goes_on ? edit->person : edit->other,
             .kind = BK_ENTRY_WRITE,
-            .flags = wire->starts && edit->done == 0 ? BK_ENTRY_STARTS : 0U});
+            .flags = (uint8_t)flags});
     edit->done += size;
     const uint32_t more = size / TEXT_BYTES_OF_WORK;
     *work -= more < *work ? more : *work;

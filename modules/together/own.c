@@ -160,10 +160,12 @@ static void own_write(blk_together *together, uint32_t start, uint32_t size, boo
         entry.other = runs->all[before].person;
         entry.other_count = runs->all[before].count + inside;
     }
+    const uint32_t key_before = key;
     // Larger than the one of the letter after too, so that it goes just here, before what others
     // wrote after the same letter.
     const uint32_t next = bk_runs_next(runs, BK_RUNS_TEXT, before);
     if (next != BK_RUN_NONE && runs->all[next].key > key) key = runs->all[next].key;
+    if (key == key_before) entry.flags |= BK_ENTRY_IN_A_ROW;
     key += 1U;
     if (own_goes_on(together, before, key)) {
         runs->all[before].size += size;

@@ -93,6 +93,8 @@ Numbers take from 1 to 5 bytes, by their size.
 | Cursors | Who, a count that goes up, a name, and the selections, as letters and not as places |
 
 - **Repeated**: what is here already is passed over. **Early**: it waits in the inbox.
+- **The list of edits has what an edit speaks of before it**, also the letters that its key had seen. A text goes on in an
+  older entry only if its key is the next one, which says that it had seen nothing new there.
 - **A state is the same as all the edits**, from the first one. Opening it, joining and coming back after hours are one
   thing.
 - A long text goes in several messages, cut between letters. Each one can come alone.
@@ -169,7 +171,9 @@ p50), undoing one is 3.2 µs more (3.9 µs), and a key of another person takes 2
   above, going over all of them each time. It has no runs, no trees and no messages.
 - **The network** (`tests/together/network.c`) has several copies, and a queue for each two of them that delays,
   repeats, loses and changes the order. After each step, each copy has the text that the model gives for what that copy
-  has seen. At the end, all of them are equal. `together_network_fuzz` does the same with what libFuzzer says.
+  has seen. At the end, all of them are equal, and so is somebody new who gets the session from any of them. In half of the
+  sessions people write mostly at the end of the text, or go on with their own word, and see what the others wrote before:
+  only there is a key as large as all that was written. `together_network_fuzz` does the same with what libFuzzer says.
 - **Anything as a message**: `together_message_fuzz`, with bytes at random and with good messages that are changed a
   little.
 - **The editors** (`tests/together/editors.c`): two people with an editor each edit, undo and get what the other one did,

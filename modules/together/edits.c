@@ -37,6 +37,8 @@ static bool edits_goes_on(const bk_edits *edits, uint32_t last, const bk_entry *
     BK_ASSERT(entry->person == added->person);
     if (entry->kind != added->kind || bk_entry_is_turn(added)) return false;
     if (added->kind == BK_ENTRY_WRITE) {
+        // Its key may be the one that it is for a letter of an entry in the middle.
+        if (last + 1U != edits->count && (added->flags & BK_ENTRY_IN_A_ROW) == 0) return false;
         return added->other == added->person && added->other_count + 1U == added->count;
     }
     // What it deletes may be newer than the entries in the middle.
@@ -71,6 +73,7 @@ void bk_edits_add(bk_edits *edits, bk_people *people, const bk_entry *added) {
     const uint32_t index = edits->count;
     bk_entry *entry = &edits->all[index];
     *entry = *added;
+    entry->flags &= (uint8_t)~BK_ENTRY_IN_A_ROW;
     entry->before = person->last;
     entry->jump = index;
     entry->depth = 0;

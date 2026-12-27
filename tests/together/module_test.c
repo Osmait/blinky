@@ -637,6 +637,46 @@ static void test_a_snapshot_without_room_is_told(void) {
     }
 }
 
+// Somebody goes on with a word, after another person wrote just after it. The letters that come
+// then have seen the ones of the other, so in the list of all that was done they go after them.
+static void test_a_word_that_goes_on_can_be_given(void) {
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        person ana;
+        person ben;
+        open_with(&ana, "", 71, NULL);
+        open_with(&ben, "", 42, NULL);
+        TEST_CHECK(edit(&ana, 0, 0, "bread") == BLK_OK);
+        person_gets(&ben, &ana);
+        TEST_CHECK(edit(&ben, 5, 5, "x") == BLK_OK);
+        if (turn == 0) TEST_CHECK(edit(&ben, 5, 6, "") == BLK_OK);
+        person_gets(&ana, &ben);
+        const blk_edit more = {
+            .start = 5, .end = 5, .text = (const uint8_t *)"s, milk", .text_bytes = 7};
+        const blk_command command = {
+            .size = sizeof(command), .flags = BLK_COMMAND_CONTINUES, .edits = &more, .count = 1};
+        TEST_CHECK(blk_document_edit(ana.document, &command, NULL) == BLK_OK);
+        person_gets(&ben, &ana);
+        const person *both[2] = {&ana, &ben};
+        for (uint32_t index = 0; index < 2; index += 1) {
+            person one;
+            open_with(&one, "", 99, NULL);
+            uint8_t message[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+            uint64_t at = 0;
+            uint64_t size = 0;
+            while (blk_together_missing(both[index]->together, (blk_piece){.text = NULL}, &at,
+                       message, sizeof(message), &size) == BLK_OK) {
+                TEST_CHECK(blk_together_receive(one.together, message, size, 0) == BLK_OK);
+            }
+            TEST_CHECK(blk_together_step(one.together, 0, NULL) == BLK_OK);
+            TEST_CHECK(info_of(&one).messages == 0);
+            text_is(&one, turn == 0 ? "breads, milk" : "breads, milkx");
+            close(&one);
+        }
+        close(&ana);
+        close(&ben);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_what_makes_no_sense_is_refused),
@@ -651,6 +691,7 @@ int main(void) {
         TEST_CASE(test_seen_says_how_much_room_it_needs),
         TEST_CASE(test_a_step_that_stops_loses_nothing),
         TEST_CASE(test_a_snapshot_without_room_is_told),
+        TEST_CASE(test_a_word_that_goes_on_can_be_given),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

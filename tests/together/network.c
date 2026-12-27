@@ -28,6 +28,7 @@ typedef struct copy {
     blk_document *document;
     blk_together *together;
     uint32_t person; // In the numbers that were given.
+    uint32_t end;    // Of the last text that this person wrote, if nobody moved it.
 } copy;
 
 typedef struct message {
@@ -40,12 +41,13 @@ typedef struct network {
     const uint8_t *data;
     uint32_t size;
     uint32_t at;
-    copy copies[COPIES_MAX];
+    copy copies[COPIES_MAX + 1U]; // And somebody who comes at the end.
     uint32_t count;
     uint32_t people; // How many numbers were given.
     uint32_t written;
     bool is_small; // The limits.
     bool is_whole; // Nothing is lost, so nobody has to ask for it.
+    bool is_list;  // They write mostly at the end, and see what the others wrote before.
     message messages[MESSAGES_MAX];
     uint32_t messages_count;
     letters_model model;
@@ -296,6 +298,17 @@ static void person_commands(copy *one, const blk_command *command) {
     TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
 }
 
+// Where somebody writes, from `place` on.
+static uint32_t person_place(network *self, const copy *one, uint32_t place, uint32_t size) {
+    TEST_CHECK(place <= size);
+    if (!self->is_list) return place + next(self, size - place + 1U);
+    // In the middle of a text, a key is much less than all that was written. At the end it is not.
+    const uint32_t luck = next(self, 16);
+    if (luck < 7) return size;
+    if (luck < 14) return one->end >= place && one->end <= size ? one->end : size;
+    return size > place ? size - 1U : size;
+}
+
 static void person_edits(network *self, copy *one, uint32_t flags) {
     static const char *const words[] = {
         "", "a", "bc", "\n", "\xC3\xA9", "\xF0\x9F\x98\x80x", "some words", "\n    "};
@@ -307,7 +320,7 @@ static void person_edits(network *self, copy *one, uint32_t flags) {
     uint32_t count = 0;
     uint32_t place = 0;
     while (count < wanted && place <= size) {
-        uint32_t start = place + next(self, size - place + 1U);
+        uint32_t start = person_place(self, one, place, size);
         start = letter_start(text, size, start);
         if (start < place) start = place;
         uint32_t end = start;
@@ -317,6 +330,7 @@ static void person_edits(network *self, copy *one, uint32_t flags) {
         const char *word = words[next(self, 8)];
         edits[count] = (blk_edit){
             .start = start, .end = end, .text = (const uint8_t *)word, .text_bytes = strlen(word)};
+        one->end = start + (uint32_t)strlen(word);
         self->written += (uint32_t)strlen(word);
         count += 1;
         place = end + 1U;
@@ -334,7 +348,7 @@ static void person_goes_on(network *self, copy *one) {
     static uint8_t text[MODEL_LETTERS_MAX];
     const uint32_t steps = 1U + next(self, 3);
     const uint32_t size = copy_text(one, text);
-    uint64_t at = letter_start(text, size, next(self, size + 1U));
+    uint64_t at = letter_start(text, size, person_place(self, one, 0, size));
     for (uint32_t step = 0; step < steps && person_may_do(self, one); step += 1) {
         const blk_edit edit = {
             .start = at, .end = at, .text = (const uint8_t *)"xy", .text_bytes = 2};
@@ -459,6 +473,23 @@ static void network_deliver(network *self) {
     if (luck < 6) network_remove(self, index); // If not, it comes again.
 }
 
+static void network_deliver_all(network *self) {
+    while (self->messages_count > 0) {
+        const message *last = &self->messages[self->messages_count - 1U];
+        copy_receive(self, &self->copies[last->to], last->bytes, last->size);
+        network_remove(self, self->messages_count - 1U);
+    }
+}
+
+// A good network for a moment: what this one did is seen by all before anybody writes again.
+static void network_catch_up(network *self, uint32_t from) {
+    network_send(self, from);
+    network_deliver_all(self);
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        copy_step_all(self, &self->copies[index]);
+    }
+}
+
 static void network_act(network *self) {
     const uint32_t index = next(self, self->count);
     copy *one = &self->copies[index];
@@ -492,6 +523,7 @@ static void network_act(network *self) {
         network_send(self, index);
     }
     if (next(self, 4) != 0) network_send(self, index);
+    if (self->is_list && next(self, 8) != 0) network_catch_up(self, index);
     cursors_check(&self->copies[other]);
     copy_check(self, one);
 }
@@ -515,11 +547,7 @@ static void network_is_equal(network *self, uint32_t index) {
 // If something was lost, all of them ask for what they do not have. Then they are equal.
 static void network_end(network *self) {
     for (uint32_t index = 0; index < self->count; index += 1) network_send(self, index);
-    while (self->is_whole && self->messages_count > 0) {
-        const message *last = &self->messages[self->messages_count - 1U];
-        copy_receive(self, &self->copies[last->to], last->bytes, last->size);
-        network_remove(self, self->messages_count - 1U);
-    }
+    if (self->is_whole) network_deliver_all(self);
     for (uint32_t index = 0; self->is_whole && index < self->count; index += 1) {
         copy_step_all(self, &self->copies[index]);
         network_is_equal(self, index);
@@ -536,6 +564,16 @@ static void network_end(network *self) {
     for (uint32_t index = 0; index < self->count; index += 1) network_is_equal(self, index);
 }
 
+// Somebody who has nothing gets the whole session, and any of the others can give it.
+static void somebody_comes(network *self, uint32_t from) {
+    const uint32_t index = self->count;
+    copy_open(self, &self->copies[index], "", 0);
+    copy_ask(self, index, from, true);
+    copy_step_all(self, &self->copies[index]);
+    network_is_equal(self, index);
+    copy_close(&self->copies[index]);
+}
+
 void network_run(const uint8_t *data, uint32_t size) {
     network *self = calloc(1, sizeof(*self));
     TEST_CHECK(self != NULL);
@@ -544,6 +582,7 @@ void network_run(const uint8_t *data, uint32_t size) {
     self->count = 2U + next(self, COPIES_MAX - 1U);
     self->is_small = next(self, 2) == 0;
     self->is_whole = next(self, 2) == 0;
+    self->is_list = next(self, 2) == 0;
     const char *text = next(self, 2) == 0 ? "" : "The first\ntext \xC3\xA9 of all.\n";
     for (uint32_t index = 0; index < self->count; index += 1) {
         copy_open(self, &self->copies[index], index == 0 ? text : "",
@@ -553,6 +592,7 @@ void network_run(const uint8_t *data, uint32_t size) {
     network_send(self, 0);
     while (self->at < self->size) network_act(self);
     network_end(self);
+    for (uint32_t index = 0; index < self->count; index += 1) somebody_comes(self, index);
     while (self->messages_count > 0) network_remove(self, 0);
     for (uint32_t index = 0; index < self->count; index += 1) copy_close(&self->copies[index]);
     free(self);

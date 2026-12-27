@@ -19,6 +19,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   indentation for each cursor, or the answer was `BLK_INVALID` and nothing changed.
 - **Several people in one document**: undo of a line that another person deleted too stopped the program, or said that the text
   was the one that was saved. A `BLK_COMMAND_OF_OTHERS` without edits says that others did something that is not seen here.
+- **Several people in one document**: a session can be given to somebody new, and opened from a file, after somebody goes on
+  with a word that another person wrote after. The new copy stopped at that word for ever, and nothing said so but `waiting`.
 - **Different from Monaco**: in overtype, the end of a composition only takes the place of as much as each cursor wrote. It
   deleted other text when the cursor or the document moved meanwhile, with several cursors in one line, and over a selection
   when nothing was written.
