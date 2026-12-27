@@ -308,7 +308,8 @@ static void replay_compare(
 
 /// Who recorded the cases put the cursor in its place with the last column of its letter as the one
 /// that `j` wants, as `virtcol('.')` says it. For a letter of two columns that is not what a cursor
-/// that goes there by itself has, in Vim or in Neovim, so here it starts in the same way.
+/// that goes there by itself has, in Vim or in Neovim, so here it starts in the same way. The ones
+/// of `oracle/vim-night.mjs` have theirs put there by Neovim itself.
 static void replay_want(vim_world *world) {
     bk_vim_window *window = NULL;
     for (uint32_t index = 0; index < world->vim->windows_max; index += 1) {
@@ -359,7 +360,7 @@ static void replay_run(replay_file *file, replay_case *one, replay_report *repor
         if (rest != NULL) *rest++ = 0;
         (void)vim_world_command(&world, line);
     }
-    replay_want(&world);
+    if (strcmp(one->fields[0], "night") != 0) replay_want(&world);
     for (uint32_t index = 6; index + 1U < one->want; index += 1) {
         const blk_result done = vim_world_keys(&world, one->fields[index]);
         if (done != BLK_OK) replay_say(report, "answer", "BLK_OK", "another one");

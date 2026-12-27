@@ -66,7 +66,9 @@ const kinds = [
 		const name = operator();
 		if (name === 'J' || name === 'gJ') { return number() + name; }
 		const to = pick(4) === 0 ? TWICE[name]?.slice(name.length) ?? name : pick(2) === 0 ? object() : counted(motion);
-		return register() + number() + name + maybe(9, () => one(['v', 'V', '<C-v>'])) + to + (name === 'c' ? typed() : '');
+		// `g??` is of the line, and the pattern of a search after it would be an insert that nobody ends.
+		const apart = name === 'g?' ? to.replace(/^(\d*)\?(?=.)/, '$1/') : to;
+		return register() + number() + name + maybe(9, () => one(['v', 'V', '<C-v>'])) + apart + (name === 'c' ? typed() : '');
 	}],
 	[8, () => register() + number() + one(['x', 'X', 'D', 'Y', 'p', 'P', 'gp', 'gP', ']p', '~', `r${letter()}`, '<C-a>', '<C-x>', '.', '.', '&'])],
 	[8, () => number() + one(['i', 'a', 'I', 'A', 'o', 'O', 'gI', 'gi', 's', 'S', 'C', 'R']) + typed()],
@@ -111,7 +113,9 @@ const cases = Array.from({ length: Number(count) }, () => {
 	const keys = Array.from({ length: 1 + pick(4) }, command);
 	// `repeat-arrows`, `repeat-visual-mode` and `repeat-count`.
 	const has = keys.findIndex(one => /<(Left|Right|Up|Down|Home|End)>|^(v|V|<C-v>)/.test(one));
-	return { lines, row, col, keys: [first, ...keys.filter((one, index) => has < 0 || index <= has || !/^\d*\.$/.test(one))] };
+	// A `cgn` that finds nothing leaves them for its dot too.
+	const dotted = (one, index) => has < 0 || index <= has ? one : one.replace(/^\d*\.$|(?<=cgnZ<Esc>)\.$/, '');
+	return { lines, row, col, keys: [first, ...keys.map(dotted).filter(one => one !== '')] };
 });
 
 // Neovim -----------------------------------------------------------------------------------------
@@ -197,6 +201,8 @@ const numbered = text => {
 	}
 	return texts.get(key);
 };
+/** The window of a Neovim without a screen, for CTRL-D where an insert did not start: 24 lines, and two of them are below it. */
+const WINDOW = '80x22';
 let asked = 0;
 for (const [index, want] of (await ask()).entries()) {
 	if (want === null) { continue; }
@@ -205,7 +211,7 @@ for (const [index, want] of (await ask()).entries()) {
 	const before = numbered(first);
 	const after = numbered(want.lines);
 	const registers = Object.entries(want.regs).filter(([, [has, kind]]) => has !== '' || kind.startsWith('V') || kind.startsWith('\x16'));
-	lines.push(['case', 'night', before, row, col, 0, '-', ...keys.map(one => one === '|' ? '\\x7c' : escaped(one)), '|', escaped(want.mode), '-', want.row, want.col,
+	lines.push(['case', 'night', before, row, col, 0, WINDOW, ...keys.map(one => one === '|' ? '\\x7c' : escaped(one)), '|', escaped(want.mode), '-', want.row, want.col,
 		want.vrow, want.vcol, '', after === before ? '=' : after, ...registers.map(([name, [has, kind]]) => `${name}${escaped(kind)}:${escaped(has)}`).sort()].join('\t'));
 }
 fs.writeFileSync(file, lines.join('\n') + '\n');
