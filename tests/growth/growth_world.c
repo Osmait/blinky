@@ -21,6 +21,7 @@
 #define ROWS 50U
 #define LATER_LINES 1000U
 #define KEYS_MAX 128U
+#define FIFTHS 5U
 
 // The text ----------------------------------------------------------------------------------------
 
@@ -75,13 +76,15 @@ static void write_one(written *self, growth_text kind, uint32_t line, uint32_t s
     if (kind == GROWTH_QUOTES) write_line(self, "=\"<a \"\n");
 }
 
-static written text_write(growth_text kind, uint32_t size) {
+static written text_write(const growth_row *row, uint32_t size) {
     written self = {.text = malloc((size_t)size * LINE_BYTES_MAX),
         .lines = malloc(((size_t)size + 1U) * sizeof(uint64_t))};
     TEST_CHECK(self.text != NULL && self.lines != NULL);
     for (uint32_t line = 0; line < size; line += 1) {
         self.lines[line] = self.bytes;
-        write_one(&self, kind, line, size);
+        write_one(&self, row->text, line, size);
+        const uint32_t next = line + 1U;
+        if (row->has_fifths && next < size && next % (size / FIFTHS) == 0) write_line(&self, "\n");
     }
     self.lines[size] = self.bytes;
     return self;
@@ -154,6 +157,14 @@ static void vim_open(growth_world *self, blk_allocator allocator) {
                    self->vim, self->document, self->editor, self->view, &self->window) == BLK_OK);
 }
 
+/// Which cursor comes at some turn.
+static uint32_t cursor_at(growth_order order, uint32_t turn, uint32_t size) {
+    TEST_CHECK(turn < size && size % FIFTHS == 0);
+    if (order == GROWTH_BACKWARDS) return size - 1U - turn;
+    if (order == GROWTH_DEALT) return (turn % FIFTHS * (size / FIFTHS)) + (turn / FIFTHS);
+    return turn;
+}
+
 static void cursors_put(growth_world *self, const growth_row *row, const written *text) {
     static blk_selection places[CURSORS_MAX];
     uint32_t count = 1;
@@ -169,6 +180,9 @@ static void cursors_put(growth_world *self, const growth_row *row, const written
             const uint32_t line = is_back ? self->size - 1U - count : count;
             const uint64_t bytes = text->lines[line + 1U] - text->lines[line];
             place = text->lines[line] + (bytes > 5U ? 4U : bytes - 1U);
+            const uint32_t at = cursor_at(row->order, count, self->size);
+            const uint64_t bytes = text->lines[at + 1U] - text->lines[at];
+            place = text->lines[at] + (bytes > 5U ? 4U : bytes - 1U);
             places[count] = (blk_selection){.anchor = place, .cursor = place};
         }
     }
@@ -182,7 +196,7 @@ void growth_world_open(growth_world *self, const growth_row *row, uint32_t size)
     const blk_allocator allocator = app_allocator(&self->memory);
     const blk_grammar *grammar = row->is_ruby ? blk_grammar_ruby() : blk_grammar_typescript();
     TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &self->languages) == BLK_OK);
-    written text = text_write(row->text, size);
+    written text = text_write(row, size);
     const blk_document_options document = {.size = sizeof(document),
         .allocator = allocator,
         .text = (const uint8_t *)text.text,

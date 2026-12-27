@@ -22,6 +22,10 @@
 // What is left for later may start at some size, so it may cost this more for each line, about as
 // much as reading and folding it again.
 #define WORK_LATER 1000U
+// What it takes to sort all the cursors three times: to go over them, to join them and to show
+// them.
+#define WORK_SORT 45000000U
+#define NAME_MAX 120U
 
 // What an app sees of all that a row may change. The numbers of a row that changes nothing are the
 // ones of a command that had nothing to do, and guard nothing.
@@ -128,6 +132,45 @@ static double ratio_of(uint64_t small, uint64_t large) {
     return (double)large / (double)(small > 0 ? small : 1U);
 }
 
+static void cost_say(const char *name, bool is_right, const cost *small, const cost *large) {
+    (void)printf("%s\n    %s %10llu x%-6.1f undo %10llu x%-6.1f rest %10llu x%-6.1f\n", name,
+        is_right ? "  " : "NO", (unsigned long long)large->action,
+        ratio_of(small->action, large->action), (unsigned long long)large->undo,
+        ratio_of(small->undo, large->undo), (unsigned long long)large->rest,
+        ratio_of(small->rest, large->rest));
+}
+
+static bool cost_check(const growth_row *row, const cost *small, const cost *large) {
+    return is_within(row->limit, small->action, large->action) &&
+           is_within(row->limit, small->undo, large->undo) &&
+           is_within_later(row->limit_rest, small->rest, large->rest);
+}
+
+/// The same cursors as they go in the text, and in another order: it may cost sorting them, and no
+/// more than twice. If it does, it has to grow too much too, as in another order other cursors win
+/// where two of them edit the same. Growing alone does not say it: a text of five lines has lines
+/// that are too long for something only when it is large.
+static bool order_check(const growth_row *row, growth_order order, bool is_said) {
+    growth_row one = *row;
+    one.has_fifths = row->cursors == GROWTH_WORDS && order == GROWTH_DEALT;
+    const cost sorted = cost_of(&one, SIZE * TIMES);
+    one.order = order;
+    const cost other = cost_of(&one, SIZE * TIMES);
+    bool is_right = other.action <= (sorted.action * 2U) + WORK_SORT &&
+                    other.undo <= (sorted.undo * 2U) + WORK_SMALL &&
+                    other.rest <= (sorted.rest * 2U) + WORK_SMALL;
+    if (!is_right) {
+        const cost small = cost_of(&one, SIZE);
+        is_right = cost_check(row, &small, &other);
+    }
+    if (is_right && !is_said) return true;
+    char name[NAME_MAX];
+    TEST_CHECK(snprintf(name, sizeof(name), "%s, %s", row->name,
+                   order == GROWTH_DEALT ? "dealt" : "backwards") > 0);
+    cost_say(name, is_right, &sorted, &other);
+    return is_right;
+}
+
 static bool row_check(const growth_row *row, bool is_said) {
     const cost small = cost_of(row, SIZE);
     const cost large = cost_of(row, SIZE * TIMES);
@@ -147,6 +190,11 @@ static bool row_check(const growth_row *row, bool is_said) {
         ratio_of(small.undo, large.undo), (unsigned long long)large.rest,
         ratio_of(small.rest, large.rest));
     return is_right;
+    bool is_right = cost_check(row, &small, &large);
+    if (!is_right || is_said) cost_say(row->name, is_right, &small, &large);
+    if (!row->has_orders) return is_right;
+    is_right = order_check(row, GROWTH_BACKWARDS, is_said) && is_right;
+    return order_check(row, GROWTH_DEALT, is_said) && is_right;
 }
 
 static int wrong_check(void) {

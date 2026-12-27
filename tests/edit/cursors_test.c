@@ -189,6 +189,68 @@ static void a_limit_leaves_out_the_last(void) {
     memory_free(memory, size);
 }
 
+// Giving them one by one at their own place, in any order, is as giving the whole list.
+static void each_at_its_place_is_the_same_list(void) {
+    bk_cursors cursors;
+    uint64_t size = 0;
+    void *memory = memory_of(&cursors, 5, &size);
+    for (uint32_t each = 1; each <= 2; each += 1) {
+        bk_cursors_next_start(&cursors);
+        for (uint32_t index = 0; index < 4; index += 1) {
+            const bk_spot spot = {.line = {index}, .column = 0};
+            bk_cursors_next_add(
+                &cursors, bk_cursor_of((bk_selection){.anchor = spot, .place = spot}));
+        }
+        TEST_CHECK(bk_cursors_take(&cursors, 5) == 0);
+        bk_cursors_next_start(&cursors);
+        bk_cursors_next_each(&cursors, each);
+        for (uint32_t left = 4 * each; left > 0; left -= 1) {
+            const bk_spot spot = {.line = {left - 1U}, .column = 7};
+            bk_cursors_next_put(
+                &cursors, left - 1U, bk_cursor_of((bk_selection){.anchor = spot, .place = spot}));
+        }
+        const uint32_t dropped = each == 1 ? 0 : 3;
+        TEST_CHECK(bk_cursors_take(&cursors, 5) == dropped);
+        TEST_CHECK(cursors.count == (4 * each) - dropped);
+        for (uint32_t index = 0; index < cursors.count; index += 1) {
+            TEST_CHECK(cursors.cursors[index].place.line.at == index);
+            TEST_CHECK(cursors.cursors[index].place.column == 7);
+        }
+        bk_cursors_resize(&cursors, 1);
+    }
+    memory_free(memory, size);
+}
+
+// The order of the text, whatever the one of the cursors. Equal ones keep theirs.
+static void sorted_as_the_text(void) {
+    bk_cursors cursors;
+    uint64_t size = 0;
+    void *memory = memory_of(&cursors, CURSORS_MAX, &size);
+    test_random random = {.state = 5};
+    for (uint32_t round = 0; round < 3000; round += 1) {
+        const uint32_t count = 1U + (test_random_next(&random) % 12U);
+        const uint32_t shape = round % 3U; // As they go in the text, from its end, or any.
+        bk_cursors_next_start(&cursors);
+        for (uint32_t index = 0; index < count; index += 1) {
+            bk_spot spot = spot_random(&random);
+            const uint32_t along = shape == 0 ? index : count - index;
+            if (shape != 2) spot = (bk_spot){.line = {along / 4U}, .column = along % 4U};
+            bk_cursors_next_add(
+                &cursors, bk_cursor_of((bk_selection){.anchor = spot, .place = spot}));
+        }
+        TEST_CHECK(bk_cursors_take(&cursors, CURSORS_MAX) == 0);
+        bk_cursors_order(&cursors);
+        for (uint32_t at = 1; at < count; at += 1) {
+            const uint32_t before = cursors.order[at - 1U];
+            const uint32_t now = cursors.order[at];
+            const int32_t order = bk_spot_compare(
+                cursors.cursors[before].place, cursors.cursors[now].place);
+            TEST_CHECK(order < 0 || (order == 0 && before < now));
+        }
+    }
+    memory_free(memory, size);
+}
+
 // Ten thousand cursors on the same place become one, quickly.
 static void many_cursors_join_quickly(void) {
     bk_cursors cursors;
@@ -241,6 +303,8 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(joined_as_in_monaco),
         TEST_CASE(a_limit_leaves_out_the_last),
+        TEST_CASE(each_at_its_place_is_the_same_list),
+        TEST_CASE(sorted_as_the_text),
         TEST_CASE(many_cursors_join_quickly),
         TEST_CASE(the_number_tells_whether_they_moved),
     };

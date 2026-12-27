@@ -2,12 +2,15 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/objects.h"
 #include "blinky_grammars.h"
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define LINES_MAX 10000U
@@ -358,6 +361,172 @@ static void the_lines_between_the_cursors_keep_their_colours(void) {
     }
 }
 
+// Without room to follow all of them when the app edits, the main one is followed, wherever it is.
+static void without_room_the_main_cursor_is_followed(void) {
+    for (uint32_t main_line = 0; main_line < 40; main_line += 13) {
+        world self;
+        world_open(&self, 40, 16);
+        for (uint32_t index = 0; index < 40; index += 1) {
+            const uint64_t at = (uint64_t)((index + main_line) % 40U) * LINE_BYTES;
+            selections[index] = (blk_selection){.anchor = at, .cursor = at};
+        }
+        TEST_CHECK(blk_editor_select(self.editor, selections, 40, NULL) == BLK_OK);
+        const blk_edit edit = {.text = (const uint8_t *)"four", .text_bytes = 4};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        TEST_CHECK(blk_document_edit(self.document, &command, NULL) == BLK_OK);
+        blk_selection main_one;
+        TEST_CHECK(blk_editor_selections(self.editor, &main_one, 1) > 1);
+        TEST_CHECK(main_one.cursor == (main_line * LINE_BYTES) + 4U);
+        world_close(&self);
+    }
+}
+
+#define SHUFFLED 60U
+#define LEFT_MAX (4U * SHUFFLED)
+#define SHUFFLED_LINE "if (a) { b\tcd(\"e\") }  \n\n\n\n"
+
+// What an app sees of an editor with the cursors in some order.
+typedef struct seen {
+    uint64_t text_bytes;
+    blk_selection selections[LEFT_MAX];
+    blk_result result;
+    uint32_t count;
+    uint8_t text[1U << 14U];
+} seen;
+
+static void seen_get(const world *self, seen *now) {
+    TEST_CHECK(blk_text_read(blk_document_text(self->document), 0, now->text, sizeof(now->text),
+                   &now->text_bytes) == BLK_OK);
+    now->count = blk_editor_selections(self->editor, now->selections, LEFT_MAX);
+    TEST_CHECK(now->count > 0 && now->count <= LEFT_MAX);
+}
+
+static int order_of(const void *a, const void *b) {
+    const blk_selection *first = a;
+    const blk_selection *second = b;
+    if (first->anchor != second->anchor) return first->anchor < second->anchor ? -1 : 1;
+    if (first->cursor == second->cursor) return 0;
+    return first->cursor < second->cursor ? -1 : 1;
+}
+
+// Cursor `index` of `b` is `places[index]` of `a`, if each one left as many. Or else, only all of
+// them together are the same.
+static void seen_is_same(seen *a, seen *b, const uint32_t *places, bool is_by_place) {
+    TEST_CHECK(a->result == b->result);
+    TEST_CHECK(a->count == b->count);
+    TEST_CHECK(a->text_bytes == b->text_bytes);
+    TEST_CHECK(memcmp(a->text, b->text, (size_t)a->text_bytes) == 0);
+    const uint32_t each = a->count / SHUFFLED;
+    if (is_by_place && a->count % SHUFFLED == 0) {
+        static blk_selection moved[LEFT_MAX];
+        for (uint32_t index = 0; index < a->count; index += 1) {
+            moved[index] = a->selections[(places[index / each] * each) + (index % each)];
+        }
+        memcpy(a->selections, moved, a->count * sizeof(blk_selection));
+    } else {
+        qsort(a->selections, a->count, sizeof(blk_selection), order_of);
+        qsort(b->selections, b->count, sizeof(blk_selection), order_of);
+    }
+    for (uint32_t index = 0; index < a->count; index += 1) {
+        TEST_CHECK(a->selections[index].anchor == b->selections[index].anchor);
+        TEST_CHECK(a->selections[index].cursor == b->selections[index].cursor);
+    }
+}
+
+static void shuffled_run(const blk_editor_command *command, const uint32_t *places,
+    uint32_t selected, seen *after, seen *undone) {
+    world self;
+    const size_t line_bytes = strlen(SHUFFLED_LINE);
+    for (size_t at = 0; at < SHUFFLED * line_bytes; at += 1) {
+        text[at] = (uint8_t)SHUFFLED_LINE[at % line_bytes];
+    }
+    self = (world){.cursors = SHUFFLED};
+    const blk_allocator allocator = app_allocator(&self.memory);
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = allocator,
+        .text = text,
+        .text_bytes = SHUFFLED * line_bytes,
+        .text_bytes_max = 1U << 16U};
+    TEST_CHECK(blk_document_create(&document, &self.document) == BLK_OK);
+    const blk_editor_options options = {.size = sizeof(options),
+        .allocator = allocator,
+        .document = self.document,
+        .cursors_max = LEFT_MAX};
+    TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_OK);
+    const blk_grammar *grammars[] = {blk_grammar_typescript()};
+    TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &self.languages) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self.editor, self.languages, 0) == BLK_OK);
+    blk_editor_focus_set(self.editor, 1); // So that undo gives the selections back.
+    for (uint32_t index = 0; index < SHUFFLED; index += 1) {
+        // Another column in each one, and every third one selects backwards.
+        const uint64_t at = (places[index] * line_bytes) + (places[index] % 20U);
+        const bool is_back = places[index] % 3U == 0;
+        selections[index] = (blk_selection){
+            .anchor = is_back ? at + selected : at, .cursor = is_back ? at : at + selected};
+    }
+    TEST_CHECK(blk_editor_select(self.editor, selections, SHUFFLED, NULL) == BLK_OK);
+    after->result = blk_editor_do(self.editor, command, NULL);
+    seen_get(&self, after);
+    undone->result = run(&self, BLK_DO_UNDO, NULL);
+    seen_get(&self, undone);
+    world_close(&self);
+}
+
+// The commands that answer with the cursors in an order of their own, nearly always the one of the
+// text, as they do in Monaco. In the last two the main one is the one after it, or before.
+static bool has_own_order(uint32_t kind) {
+    static const uint32_t kinds[] = {BLK_DO_CUT, BLK_DO_COPY_LINES, BLK_DO_DELETE_LINES,
+        BLK_DO_DELETE_ALL_LEFT, BLK_DO_DELETE_ALL_RIGHT, BLK_DO_JOIN_LINES, BLK_DO_LINE_COMMENT,
+        BLK_DO_SELECT_MATCHES, BLK_DO_ADD_TO_BOTTOM, BLK_DO_ADD_TO_TOP, BLK_DO_NEXT_CURSOR,
+        BLK_DO_PREVIOUS_CURSOR};
+    for (uint32_t index = 0; index < sizeof(kinds) / sizeof(kinds[0]); index += 1) {
+        if (kinds[index] == kind) return true;
+    }
+    return false;
+}
+
+// Which cursor was given before changes nothing of what each one does, as none of them is where
+// another one is.
+static void the_order_of_the_cursors_changes_nothing(void) {
+    static uint32_t sorted[SHUFFLED];
+    static uint32_t dealt[SHUFFLED];
+    static seen seens[4];
+    test_random random = {.state = 3};
+    for (uint32_t index = 0; index < SHUFFLED; index += 1) {
+        sorted[index] = index;
+        // The first one and the last one stay, as some commands are only for one of them.
+        const bool is_end = index == 0 || index + 1U == SHUFFLED;
+        const uint32_t other = is_end ? index : 1U + (test_random_next(&random) % index);
+        dealt[index] = dealt[other];
+        dealt[other] = index;
+    }
+    static const char *const typed[] = {"a", "\n", "(", "\"", "}", "two words"};
+    uint32_t done = 0;
+    uint32_t kept = 0;
+    for (uint32_t turn = 0; turn < 4U * (BK_API_DO_LAST + 1U); turn += 1) {
+        // In Monaco the first cursors do what the ones after the start of a line have to.
+        if (turn / 4U == BLK_DO_TRANSPOSE_LETTERS) continue;
+        const char *letters = typed[turn % 6U];
+        const blk_editor_command command = {.size = sizeof(command),
+            .kind = turn / 4U,
+            .flags = BLK_HOW_WITHOUT_TOKENS | (turn % 2U == 0 ? 0 : BLK_HOW_KEYBOARD),
+            .text = (const uint8_t *)letters,
+            .text_bytes = strlen(letters)};
+        shuffled_run(&command, sorted, turn % 4U < 2U ? 0 : 5, &seens[0], &seens[1]);
+        shuffled_run(&command, dealt, turn % 4U < 2U ? 0 : 5, &seens[2], &seens[3]);
+        const bool is_other = has_own_order(command.kind);
+        seen_is_same(&seens[0], &seens[2], dealt, !is_other);
+        // Undo gives each one back where it was, and without an edit there is nothing to undo.
+        const bool is_undone = seens[1].result == BLK_OK;
+        seen_is_same(&seens[1], &seens[3], dealt, is_undone || !is_other);
+        if (seens[0].result == BLK_OK) done += 1;
+        if (seens[0].result == BLK_OK && seens[0].count % SHUFFLED == 0) kept += 1;
+    }
+    // Nearly all of them did something, and kept their cursors.
+    TEST_CHECK(done > 2U * BK_API_DO_LAST);
+    TEST_CHECK(kept > BK_API_DO_LAST);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(enter_works_each_time),
@@ -371,6 +540,8 @@ int main(void) {
         TEST_CASE(without_room_for_the_selections_nothing_changes),
         TEST_CASE(a_word_at_every_cursor_is_undone_whole),
         TEST_CASE(the_lines_between_the_cursors_keep_their_colours),
+        TEST_CASE(without_room_the_main_cursor_is_followed),
+        TEST_CASE(the_order_of_the_cursors_changes_nothing),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

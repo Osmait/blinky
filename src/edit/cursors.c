@@ -53,6 +53,21 @@ void bk_cursors_next_add(bk_cursors *cursors, bk_cursor cursor) {
     cursors->next_count += 1;
 }
 
+void bk_cursors_next_each(bk_cursors *cursors, uint32_t each) {
+    BK_ASSERT(each == 1U || each == 2U);
+    BK_ASSERT(cursors->count <= cursors->count_max);
+    const uint64_t wanted = (uint64_t)cursors->count * each;
+    const bool is_over = wanted > cursors->count_max;
+    cursors->next_count = is_over ? cursors->count_max : (uint32_t)wanted;
+    cursors->next_dropped = (uint32_t)(wanted - cursors->next_count);
+}
+
+void bk_cursors_next_put(bk_cursors *cursors, uint32_t at, bk_cursor cursor) {
+    BK_ASSERT(cursors->next_count > 0);
+    BK_ASSERT(at < cursors->next_count + cursors->next_dropped);
+    if (at < cursors->next_count) cursors->next[at] = cursor;
+}
+
 void bk_cursors_resize(bk_cursors *cursors, uint32_t count) {
     BK_ASSERT(count > 0);
     BK_ASSERT(count <= cursors->count_max);
@@ -111,10 +126,27 @@ static void cursors_sift(bk_cursors *cursors, uint32_t root, uint32_t count) {
     }
 }
 
+// Whether they are in order already, or all of them the other way around, which it turns. Nearly
+// always they are.
+static bool cursors_was_sorted(bk_cursors *cursors) {
+    const uint32_t count = cursors->count;
+    BK_ASSERT(count > 1);
+    BK_ASSERT(cursors->order != NULL);
+    const bool is_down = cursors_is_before(cursors, 1, 0);
+    for (uint32_t index = 1; index < count; index += 1) {
+        if (cursors_is_before(cursors, index, index - 1U) != is_down) return false;
+    }
+    for (uint32_t index = 0; index < count; index += 1) {
+        cursors->order[index] = is_down ? count - 1U - index : index;
+    }
+    return true;
+}
+
 // A heap sort: it needs no more room, and takes n log n with any order.
 static void cursors_sort(bk_cursors *cursors) {
     const uint32_t count = cursors->count;
     BK_ASSERT(count > 1);
+    if (cursors_was_sorted(cursors)) return;
     for (uint32_t index = 0; index < count; index += 1) cursors->order[index] = index;
     for (uint32_t root = count / 2U; root > 0; root -= 1) cursors_sift(cursors, root - 1U, count);
     for (uint32_t end = count - 1U; end > 0; end -= 1) {

@@ -32,6 +32,12 @@ void bk_cursors_next_start(bk_cursors *cursors);
 /// Adds a cursor to the new list, unless it is full.
 void bk_cursors_next_add(bk_cursors *cursors, bk_cursor cursor);
 
+/// Starts a list with `each` cursors, one or two, for each one that there is, where the full list
+/// of `bk_cursors_next_add` would have them. Every one has to be put, in any order: the one of
+/// `bk_cursors_order` reads each line once, however the app gave the cursors.
+void bk_cursors_next_each(bk_cursors *cursors, uint32_t each);
+void bk_cursors_next_put(bk_cursors *cursors, uint32_t at, bk_cursor cursor);
+
 /// The new list becomes the cursors, with at most `limit` of them. Answers how many were left out,
 /// with the ones that did not fit.
 uint32_t bk_cursors_take(bk_cursors *cursors, uint32_t limit);

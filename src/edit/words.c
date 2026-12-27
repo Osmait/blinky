@@ -733,16 +733,18 @@ bk_done bk_words_move(bk_editor *editor, const bk_moves *moves, const bk_do *com
     bk_word_seen seen = {.next = {0}};
     words.seen = &seen;
     const bool has_many = cursors->count > 1U;
-    bk_cursors_next_start(cursors);
-    for (uint32_t index = 0; index < cursors->count; index += 1) {
+    bk_cursors_order(cursors);
+    bk_cursors_next_each(cursors, 1);
+    for (uint32_t at = 0; at < cursors->count; at += 1) {
+        const uint32_t index = cursors->order[at];
         const bk_selection selection = bk_cursor_selection(&cursors->cursors[index]);
         const bk_spot place = command->kind == BK_DO_WORD_LEFT
                                   ? bk_words_left(&words, selection.place, command->word, has_many)
                                   : bk_words_right(&words, selection.place, command->word);
         // As `CursorState.fromModelSelection`: a selection of letters, without leftovers.
         const bk_spot anchor = command->is_selecting ? selection.anchor : place;
-        bk_cursors_next_add(
-            cursors, bk_cursor_of((bk_selection){.anchor = anchor, .place = place}));
+        bk_cursors_next_put(
+            cursors, index, bk_cursor_of((bk_selection){.anchor = anchor, .place = place}));
     }
     return bk_editor_take(editor);
 }

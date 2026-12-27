@@ -45,6 +45,15 @@ typedef enum growth_cursors {
     GROWTH_WORDS, // One in each word of the only line.
 } growth_cursors;
 
+/// In which order an app gives many cursors. It is theirs, and the first one is the main one, so a
+/// command may not cost more in one than in another.
+typedef enum growth_order {
+    GROWTH_FORWARDS,
+    GROWTH_BACKWARDS,
+    GROWTH_DEALT, // One of each fifth of the text, and again.
+    GROWTH_ORDERS,
+} growth_order;
+
 /// How much more work may be done when there is four times as much of everything.
 typedef enum growth_limit {
     GROWTH_HARDLY,  // The same, or some more steps down a tree.
@@ -88,6 +97,10 @@ struct growth_row {
     // or it is refused. Without it, a row that does so fails, as its cost says nothing.
     bool is_still;
     const char *letters; // That are typed, or the keys of Vim. `#` is the size.
+    // The test sets both when it tries the orders: it cuts a text of one line in five for some.
+    growth_order order;
+    bool has_fifths;
+    bool has_orders; // Every order is tried, and not only the one of the text.
 };
 
 extern const growth_row growth_rows[];
