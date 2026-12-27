@@ -397,6 +397,8 @@ static void complete_accept(sim *self, sim_editor *editor, bool is_instead) {
         accept.flags = sim_choose(self, 2) * BLK_ACCEPT_OTHER_MODE;
         accept.flags |= sim_choose(self, 2) * BLK_ACCEPT_WITH_OTHERS;
         accept.flags |= sim_choose(self, 2) * BLK_ACCEPT_LATE;
+        accept.flags |= sim_choose(self, 2) * BLK_ACCEPT_COMMIT;
+        accept.flags |= sim_choose(self, 2) * BLK_ACCEPT_ASKS;
         complete_preview(editor, accept.at);
     }
     blk_unit_edit edits[2];

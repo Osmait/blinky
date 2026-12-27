@@ -820,6 +820,33 @@ static void the_options_of_a_snippet_have_one_source(void) {
     proposals_close(&self);
 }
 
+// An option goes in with another edit over the snippet, which ends it, and with the command that
+// asks again. The options of the next place came in between, so nothing may take its place (#599).
+static void an_option_that_ends_its_snippet(void) {
+    static proposals_world self;
+    proposals_open(&self, "\n\n");
+    const blk_selection cursors[] = {{.anchor = 0, .cursor = 0}, {.anchor = 1, .cursor = 1}};
+    TEST_CHECK(blk_editor_select(self.world.editor, cursors, 2, NULL) == BLK_OK);
+    const blk_snippet snippet = {
+        .size = sizeof(snippet), .text = piece("${1|one,two|} ${2|a,b|}$0")};
+    TEST_CHECK(blk_editor_snippet(self.world.editor, &snippet, NULL) == BLK_OK);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_LEFT, NULL) == BLK_OK);
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    TEST_CHECK(state_of(&self).count == 2);
+    const blk_unit_edit edit = {.range = {.end = 1}, .text = piece("i")};
+    const blk_completion_accept accept = {.size = sizeof(accept),
+        .at = 1,
+        .flags = BLK_ACCEPT_WITH_OTHERS | BLK_ACCEPT_COMMIT | BLK_ACCEPT_ASKS,
+        .edits_count = 1,
+        .edits = &edit};
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    text_is(&self, "itwoa\ntwoone a\n");
+    TEST_CHECK(state_of(&self).others_are_ready == 0);
+    uint32_t at = 0;
+    TEST_CHECK(blk_completion_other(self.completion, 1, &at) == BLK_NOTHING_TO_DO);
+    proposals_close(&self);
+}
+
 static blk_signatures *signatures_open(proposals_world *self) {
     const blk_signatures_options options = {.size = sizeof(options),
         .flags = BLK_SIGNATURES_AUTOMATIC,
@@ -968,6 +995,7 @@ int main(void) {
         TEST_CASE(any_number_is_true),
         TEST_CASE(what_is_refused_can_be_given_again),
         TEST_CASE(the_options_of_a_snippet_have_one_source),
+        TEST_CASE(an_option_that_ends_its_snippet),
         TEST_CASE(what_blinky_does_is_told),
         TEST_CASE(what_a_find_does_is_told),
         TEST_CASE(closing_after_the_text_changed),

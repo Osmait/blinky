@@ -343,6 +343,7 @@ static bool accept_undo(bk_completion *self) {
 static void accept_after(bk_completion *self, const bk_completion_accept *accept,
     const bk_completion_others *others, bool is_choice) {
     const uint32_t typed_point = self->typed_point;
+    const uint32_t opened = self->opened;
     BK_ASSERT(others->at < self->list.count);
     BK_ASSERT(self->editor->cursors.count > 0);
     bk_completion_did(
@@ -355,8 +356,10 @@ static void accept_after(bk_completion *self, const bk_completion_accept *accept
         }
     }
     if (accept->is_asking && self->mode == BK_COMPLETION_IDLE) bk_completion_ask_again(self);
-    // The options of a snippet may have taken the place of the list.
-    if (self->mode == BK_COMPLETION_IDLE || self->request.is_waiting) {
+    // The options of a snippet may have taken the place of the list, also if they are no longer
+    // seen.
+    if (self->opened == opened) {
+        BK_ASSERT(self->mode == BK_COMPLETION_IDLE || self->request.is_waiting);
         self->others = *others;
         self->others.after = self->editor->document->content;
     }

@@ -225,6 +225,7 @@ typedef struct bk_completion {
     uint32_t typed_point; // The last letter that is being typed, or 0.
     uint32_t choice;      // The marker of the options of a snippet, or BK_MARKER_NONE.
     uint64_t choice_key;
+    uint32_t opened; // How many times other proposals took the place of the ones of the list.
     bool is_in_snippet;
     bool is_composing;
 

@@ -72,6 +72,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A snippet with `$TM_CURRENT_WORD` goes in with many cursors in a long line, and with one in a line of any size. It answered
   `BLK_LIMIT_REACHED` when the lines of the cursors were more than `snippet_bytes_max` together. The same for the text before a
   `$TM_SELECTED_TEXT` of many lines.
+- Accepting an option of a snippet with `BLK_ACCEPT_WITH_OTHERS`, `BLK_ACCEPT_COMMIT` and `BLK_ACCEPT_ASKS`, and another
+  edit that ends the snippet, no longer stops the app at the next `blk_completion_state_get`.
 - Typing in a long line of Ruby, whose rules of indentation read all of it, is some ten times faster.
 - **Next edits**: once the person went to its label, an edit is as any other one: what is far from the screen has its small window,
   and Tab goes there before it writes. An edit that is all in a fold is never accepted without opening it. Asking what Tab does

@@ -509,6 +509,7 @@ bool bk_completion_open(bk_completion *self, uint32_t number) {
     self->model.shown_count = 0;
     self->selected = BK_INDEX_NONE;
     self->others.is_on = false;
+    self->opened += 1U;
     self->late.item = BK_INDEX_NONE;
     return true;
 }
