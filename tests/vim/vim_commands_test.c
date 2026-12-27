@@ -875,6 +875,10 @@ static void a_motion_starts_the_marks_of_a_shift(void) {
         {"abc\ndef", ":g/./normal Axx<CR>gg`]rZ", "abcxx\ndefxZ", 10, ""},
         {"abc\ndef", "yyp`[ixy<Esc>`]rZ", "abc\nxyZbc\ndef", 6, ""},
         {"abc\ndef", "yyP:s/a/b/<CR>`]p", "bbc\nabc\nabc\ndef", 4, ""},
+        // A last line with nothing in it is one with what comes after, and so is its indentation.
+        {"one\n    a b", "v$yj$]P`]iX<Esc>", "one\n    a one\n   X b", 17, ""},
+        {"one\n    a b", "v$yjl2]P`]iX<Esc>", "one\n one\n one\nX    a b", 14, ""},
+        {"one\n    a b", "v$yj$i<C-r><C-p>\"Z<Esc>", "one\n    a one\n    Zb", 18, ""},
     };
     CHECK_ROWS(rows);
 }

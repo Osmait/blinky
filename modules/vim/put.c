@@ -141,14 +141,6 @@ static bk_vim_text put_line(const put_work *work, uint32_t *at) {
     return line;
 }
 
-static bk_vim_text put_last_line(const put_work *work) {
-    uint32_t start = work->text.size;
-    BK_ASSERT(work->lines > 0);
-    while (start > 0 && work->text.bytes[start - 1U] != '\n') start -= 1;
-    BK_ASSERT(start <= work->text.size);
-    return bk_vim_text_part(work->text, start, work->text.size);
-}
-
 /// What `]p` does with the indentation: the first line has the one of the cursor, and the others
 /// move with it.
 typedef struct put_indent {
@@ -156,6 +148,23 @@ typedef struct put_indent {
     int64_t difference;
     bool is_known;
 } put_indent;
+
+/// The first line that has something says how much all of them move.
+static void put_indent_know(put_indent *indent, uint32_t columns) {
+    if (indent->is_known) return;
+    indent->difference = (int64_t)indent->wanted - columns;
+    indent->is_known = true;
+}
+
+/// A line that has `columns` of indentation, with the one that it gets.
+static void put_add_indented(const put_work *work, bk_vim_build *build, bk_vim_text line,
+    uint32_t columns, const put_indent *indent) {
+    const int64_t wanted = (int64_t)columns + indent->difference;
+    BK_ASSERT(indent->is_known);
+    BK_ASSERT(wanted <= UINT32_MAX);
+    bk_vim_indent_write(work->window, build, wanted < 0 ? 0U : (uint32_t)wanted);
+    bk_vim_build_add(build, bk_vim_text_part(line, bk_vim_blanks(line), line.size));
+}
 
 static void put_add_line(
     const put_work *work, bk_vim_build *build, bk_vim_text line, put_indent *indent) {
@@ -166,14 +175,8 @@ static void put_add_line(
         return;
     }
     const uint32_t columns = bk_vim_indent_columns(line, tab_size);
-    if (!indent->is_known) {
-        indent->difference = (int64_t)indent->wanted - columns;
-        indent->is_known = true;
-    }
-    const int64_t wanted = (int64_t)columns + indent->difference;
-    BK_ASSERT(wanted <= UINT32_MAX);
-    bk_vim_indent_write(work->window, build, wanted < 0 ? 0U : (uint32_t)wanted);
-    bk_vim_build_add(build, bk_vim_text_part(line, bk_vim_blanks(line), line.size));
+    put_indent_know(indent, columns);
+    put_add_indented(work, build, line, columns, indent);
 }
 
 /// The indentation of the line that lines go next to. The one of a line that is split is what its
@@ -201,6 +204,7 @@ static void put_lines(put_work *work) {
     }
     uint32_t first_blanks = 0;
     uint32_t first_size = 0;
+    uint32_t size = 0; // Of the last line as it is written, with the indentation that it gets.
     BK_ASSERT(work->count > 0);
     for (uint32_t time = 0; time < work->count && !build.scratch->is_full; time += 1) {
         uint32_t at = 0;
@@ -208,6 +212,7 @@ static void put_lines(put_work *work) {
             if (breaks_before) bk_vim_build_letter(&build, '\n');
             const uint32_t before = build.size;
             put_add_line(work, &build, put_line(work, &at), &indent);
+            size = build.size - before;
             if (time == 0 && index == 0) {
                 const bk_vim_text first = bk_vim_text_part(
                     bk_vim_build_text(&build), before, build.size);
@@ -222,7 +227,6 @@ static void put_lines(put_work *work) {
     bk_vim_edits_add(&work->edits, place, place, bk_vim_build_text(&build));
     const uint32_t row = work->at.row + (work->is_forward ? 1U : 0U);
     const uint64_t last = (uint64_t)row + ((uint64_t)work->lines * work->count) - 1U;
-    const uint32_t size = put_last_line(work).size;
     BK_ASSERT(first_blanks <= first_size);
     if (last > UINT32_MAX - 2U) window->vim->scratch.is_full = true;
     work->start = (bk_vim_place){.row = row};
@@ -230,31 +234,79 @@ static void put_lines(put_work *work) {
     work->cursor = (bk_vim_place){.row = row, .column = first_blanks};
     if (work->goes_after) work->cursor = (bk_vim_place){.row = (uint32_t)last + 1U};
 }
+/// The last line of letters that are put, which is one with the text that comes after them. When it
+/// has only blanks, the ones of that text are of its indentation too.
+typedef struct put_tail {
+    uint32_t columns;
+    uint32_t taken; // Bytes of what comes after that are in `columns`.
+    bool is_as_it_is;
+} put_tail;
+
+static put_tail put_tail_of(const put_work *work, bk_vim_text last, bk_vim_text after) {
+    const uint32_t tab_size = bk_vim_tab_size(work->window);
+    BK_ASSERT(tab_size > 0);
+    BK_ASSERT(work->kind == BK_VIM_CHARS);
+    if (!work->indents || (last.size == 0 && after.size == 0)) {
+        return (put_tail){.is_as_it_is = true};
+    }
+    put_tail tail = {.columns = bk_vim_indent_columns(last, tab_size)};
+    if (bk_vim_blanks(last) < last.size) return tail;
+    tail.taken = bk_vim_blanks(after);
+    if (tail.taken == 0) return tail;
+    bk_vim_build both = bk_vim_build_open(&work->window->vim->scratch);
+    bk_vim_build_add(&both, last);
+    bk_vim_build_add(&both, bk_vim_text_part(after, 0, tail.taken));
+    tail.columns = bk_vim_indent_columns(bk_vim_build_text(&both), tab_size);
+    return tail;
+}
 
 /// Letters with line breaks between them.
 static void put_letters(put_work *work) {
     bk_vim_window *window = work->window;
-    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    const bk_vim_text line = bk_vim_line(window, work->at.row);
     put_indent indent = {.wanted = bk_vim_indent_in(window, work->at.row)};
+    uint32_t at = 0;
+    const bk_vim_text first = put_line(work, &at);
+    bk_vim_text last = first;
     BK_ASSERT(work->lines > 1);
-    BK_ASSERT(work->at.column <= bk_vim_line_size(window, work->at.row));
+    BK_ASSERT(work->at.column <= line.size);
+    for (uint32_t index = 1; index < work->lines; index += 1) last = put_line(work, &at);
+    // After each copy comes the next one, and after all of them, the rest of the line.
+    const put_tail between = put_tail_of(work, last, first);
+    const put_tail end = put_tail_of(
+        work, last, bk_vim_text_part(line, work->at.column, line.size));
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    uint32_t size = 0; // Of the last line as it is written. Vim takes the one of the first copy.
     for (uint32_t time = 0; time < work->count && !build.scratch->is_full; time += 1) {
-        uint32_t at = 0;
-        bk_vim_build_add(&build, put_line(work, &at));
-        for (uint32_t index = 1; index < work->lines; index += 1) {
+        const put_tail *tail = time + 1U < work->count ? &between : &end;
+        at = 0;
+        (void)put_line(work, &at);
+        bk_vim_build_add(&build, bk_vim_text_part(first, time > 0 ? between.taken : 0, first.size));
+        for (uint32_t index = 1; index + 1U < work->lines; index += 1) {
             bk_vim_build_letter(&build, '\n');
             put_add_line(work, &build, put_line(work, &at), &indent);
         }
+        bk_vim_build_letter(&build, '\n');
+        const uint32_t before = build.size;
+        if (tail->is_as_it_is) {
+            bk_vim_build_add(&build, last);
+        } else {
+            put_indent_know(&indent, end.is_as_it_is ? between.columns : end.columns);
+            put_add_indented(work, &build, last, tail->columns, &indent);
+        }
+        const uint32_t written = build.size - before;
+        if (time == 0) size = written > tail->taken ? written - tail->taken : 0;
     }
     const uint32_t place = bk_vim_byte_of(window, work->at);
-    bk_vim_edits_add(&work->edits, place, place, bk_vim_build_text(&build));
-    const uint32_t size = put_last_line(work).size;
-    const uint64_t last = work->at.row + ((uint64_t)(work->lines - 1U) * work->count);
-    if (last > UINT32_MAX - 2U) window->vim->scratch.is_full = true;
+    bk_vim_edits_add(&work->edits, place, place + end.taken, bk_vim_build_text(&build));
+    const uint64_t row = work->at.row + ((uint64_t)(work->lines - 1U) * work->count);
+    if (row > UINT32_MAX - 2U) window->vim->scratch.is_full = true;
     work->start = work->at;
-    work->end = (bk_vim_place){.row = (uint32_t)last, .column = size > 1 ? size - 1U : 0U};
+    work->end = (bk_vim_place){.row = (uint32_t)row, .column = size > 1 ? size - 1U : 0U};
     work->cursor = work->at;
-    if (work->goes_after) work->cursor = (bk_vim_place){.row = (uint32_t)last, .column = size};
+    if (!work->goes_after) return;
+    work->cursor = (bk_vim_place){.row = (uint32_t)row, .column = size};
+    if (size == 1U) work->end = work->cursor; // Vim says it so, only for a line of one byte.
 }
 
 /// Letters of one line. In the place of a block they go in each one of the rows that it had.

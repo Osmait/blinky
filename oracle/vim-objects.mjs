@@ -1,5 +1,6 @@
 // Writes `parity/recorded/vim-objects.tsv`: what Neovim does with text objects in texts made by chance, as calls with
-// strings, brackets that nobody closes and tags with attributes. `vim.mjs` says how the file is.
+// strings, brackets that nobody closes and tags with attributes, and with what is put or inserted from a register. `vim.mjs`
+// says how the file is.
 // Usage: node oracle/vim-objects.mjs [NVIM]
 //
 // The one of the repository is of Neovim 0.13.0. The cases of a group do not change when another group is added.
@@ -61,6 +62,20 @@ function page(pick) {
 	return text(3);
 }
 
+const one = (pick, list) => list[pick(list.length)];
+
+/** Lines with any indentation, as the ones of `]p` have to be. */
+const indented = pick => Array.from({ length: 1 + pick(4) }, () => one(pick, ['', '  ', '    ', '\t', '\t  ']) + one(pick, ['a b', 'é', 'one two', 'x']))
+	.join('\n');
+/** A register that is put with the indentation of the line, and where that leaves the marks and the cursor. */
+function put(pick) {
+	const register = Array.from({ length: 1 + pick(3) }, () => one(pick, ['', '', '  ', '      ', '\\t']) + one(pick, ['m', 'nop q', 'é', ''])).join('\\n') || 'm'; // An empty one is no register here.
+	const after = one(pick, ['', '`]iX<Esc>', '`[iX<Esc>', '`[v`]d', '`[v`]y', 'j.']);
+	const typed = `${one(pick, ['i', 'A', 'o', 'O'])}<C-r>${one(pick, ['<C-p>', '<C-p>', '<C-o>'])}aZ<Esc>${one(pick, ['', '', 'j.', '.'])}`;
+	const plain = `"a${one(pick, ['', '', '2'])}${one(pick, [']p', '[p', ']P', 'p', 'P', 'gp', 'gP'])}${after}`;
+	return `:let @a="${register}${one(pick, ['', '\\n'])}"<CR>${pick(2) === 0 ? typed : plain}`;
+}
+
 const operator = (pick, object) => ['d', 'y', 'c'].map(name => `${name}${['', '', '', '2'][pick(4)]}${object}${name === 'c' ? 'Z<Esc>' : ''}`)[pick(3)];
 const around = (pick, names) => 'ia'[pick(2)] + names[pick(names.length)];
 const area = (pick, names) => ['v', 'v', 'v', 'vl', 'vh', 'vj', 'V', '<C-v>'][pick(8)] + ['', '', '', '2'][pick(4)] + around(pick, names) +
@@ -74,6 +89,7 @@ const groups = {
 		// With a count Vim takes the `<y'>` of `'x<y'>` for one that is open. `docs/DIVERGENCES.md` says it.
 		return /[xa]<[yb]/.test(made) ? keys.replace('2', '') : keys;
 	} },
+	put: { seed: 654, text: indented, keys: put },
 };
 
 const cases = [];
@@ -96,6 +112,7 @@ local cases = vim.json.decode(table.concat(vim.fn.readfile(vim.env.CASES), '\\n'
 local answers = {}
 local function type_keys(keys) vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, true, true), 'xt', false) end
 vim.cmd('set nosmarttab nohlsearch noincsearch commentstring=//\\\\ %s nrformats=bin,octal,hex')
+vim.cmd('set nomore cmdheight=8 report=9999 shortmess+=s messagesopt=wait:0,history:500') -- No message waits for a key.
 for index, case in ipairs(cases) do
   vim.cmd('enew!')
   type_keys('i<Esc>')
@@ -122,7 +139,7 @@ function ask() {
 		fs.writeFileSync(file('asks.lua'), ASKS);
 		fs.writeFileSync(file('cases.json'), JSON.stringify(cases));
 		spawnSync(nvim, ['--clean', '--noplugin', '--headless', '-n', '-i', 'NONE', '-S', file('asks.lua')], {
-			env: { ...process.env, CASES: file('cases.json'), ANSWERS: file('answers.json') }, stdio: 'ignore', timeout: 60000
+			env: { ...process.env, CASES: file('cases.json'), ANSWERS: file('answers.json') }, stdio: 'ignore', timeout: 180000
 		});
 		return JSON.parse(fs.readFileSync(file('answers.json'), 'utf8'));
 	} finally {
@@ -148,7 +165,7 @@ for (const [index, want] of ask().entries()) {
 	const text = number(one.lines);
 	const after = number(want.lines);
 	const registers = Object.entries(want.regs).filter(([, [has, kind]]) => has !== '' || kind.startsWith('V') || kind.startsWith('\x16'));
-	lines.push(['case', one.group, text, one.row, one.col, 0, '-', one.keys, '|', escaped(want.mode), '-', want.row, want.col, want.vrow, want.vcol, '',
+	lines.push(['case', one.group, text, one.row, one.col, 0, '-', escaped(one.keys), '|', escaped(want.mode), '-', want.row, want.col, want.vrow, want.vcol, '',
 		after === text ? '=' : after, ...registers.map(([name, [has, kind]]) => `${name}${escaped(kind)}:${escaped(has)}`).sort()].join('\t'));
 }
 fs.writeFileSync('parity/recorded/vim-objects.tsv', lines.join('\n') + '\n');
