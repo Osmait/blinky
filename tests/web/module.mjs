@@ -774,6 +774,43 @@ test("the types have the names of the module", () => {
     assert.deepEqual(flags("ViewOptions"), names("BLK_VIEW_"));
 });
 
+// Every field of an object that the package gives is in its type, and no other one.
+test("the types have the fields of what the package gives", () => {
+    const types = fs.readFileSync(path.join(folder, "blinky.d.ts"), "utf8");
+    const fieldsOf = (name) => {
+        const [, inside] = new RegExp(`export interface ${name} {([^]*?)(?:\\n| )}`).exec(types);
+        const code = inside.replaceAll(/\/\*[^]*?\*\//g, "");
+        return [...code.matchAll(/(?:readonly )?(\w+)\??:/g)].map(([, one]) => one).toSorted();
+    };
+    withOrder("if (a) {\n    b \u05D0\u05D1\n}\n", { language: "c" }, (editor, document) => {
+        document.mark({ look: "error", start: 0, end: 4, paint: "text" });
+        const mark = document.mark({ look: "error", start: 0, end: 4 });
+        editor.type("x");
+        editor.select([{ anchor: 0, cursor: 12 }]);
+        editor.find({ text: "b" });
+        rest(editor);
+        const frame = editor.frame();
+        const { content } = frame.rows[1];
+        const { list: [change] } = document.changes();
+        const given = {
+            Range: document.line(0), Position: document.positionOf(0), Place: document.end(),
+            DocumentInfo: document.info(), Change: change, Mark: mark, Answer: editor.answer(),
+            Selection: editor.selections[0], FindState: editor.findState(), ViewInfo: editor.view(),
+            Hit: editor.hit(1, 1), Box: editor.box(0), Frame: frame, Row: frame.rows[0],
+            RowContent: content, Piece: content.pieces[0], Run: content.runs[0],
+            RowDecoration: frame.rows[0].content.decorations[0],
+            FrameSelection: frame.selections[0], FrameCursor: frame.cursors[0],
+            FrameGuide: frame.guides[0],
+        };
+        for (const [name, one] of Object.entries(given)) {
+            assert.ok(one, `there is no ${name} here`);
+            // The core has these two for itself.
+            const fields = Object.keys(one).filter((field) => !/^(size|reserved)$/.test(field));
+            assert.deepEqual(fields.toSorted(), fieldsOf(name), name);
+        }
+    });
+});
+
 // Loads the package with some functions of the module changed. No call of it that fails is known.
 async function loadWith(change) {
     const { instantiate } = WebAssembly;

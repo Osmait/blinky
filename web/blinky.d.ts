@@ -170,9 +170,15 @@ export type Way =
 
 export interface Answer {
     cursorsLeftOut: number;
+    /** After `limitReached` of the document: how much room it needs. Zero is another limit. */
+    missingBytes: number;
     undoForgotten: number;
     isAlmostFull: number;
+    /** After `needsTokens`: the line that is not coloured yet. */
+    lineNeeded: number;
     isOpen: number;
+    /** 1 when a box to find should show its options a moment. */
+    isShowingFindOptions: number;
     textDone: number;
     transformsLeftOut: number;
     /** 1 if the text is another one than before. */
@@ -315,8 +321,14 @@ export interface ViewInfo {
     width: number;
     scrollLeft: number;
     columnsSeen: number;
+    /** Whole rows of the usual height that fit in the screen. */
+    rowsSeen: number;
     wrapColumn: number;
+    /** 1 if the rows are cut at the width of the view. */
+    isWrappingAtWidth: number;
     pageSize: number;
+    /** What the widest zone needs. */
+    zonesWidth: number;
 }
 
 export interface Hit {
@@ -327,9 +339,20 @@ export interface Hit {
     line: number;
     isPastRow: number;
     isPastEnd: number;
+    /** 1 if it is over `zone`, and then `place` is of the row after it. */
+    isInZone: number;
+    zone: Mark;
 }
 
-export interface Box { left: number; top: number; height: number; row: number }
+export interface Box {
+    left: number;
+    top: number;
+    height: number;
+    row: number;
+    /** `constants.BLK_BOX_IS_FROM_RIGHT` if its letter goes from right to left: then it starts at its
+     * right side. */
+    flags: number;
+}
 
 /** Some letters that are painted in one way. */
 export interface Piece {
