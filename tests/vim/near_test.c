@@ -4,8 +4,11 @@
 #include "vim/near.h"
 
 #include "blinky.h"
+#include "blinky_vim.h"
 
+#include "base/utf8.h"
 #include "test.h"
+#include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -14,6 +17,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #define RUNS 24U
@@ -253,8 +257,149 @@ static void the_letters_may_move_without_an_edit(void) {
     vim_world_close(&world);
 }
 
+#define KINDS_LETTERS 64U
+#define KINDS_TEXT 8192U
+
+/// Two letters of each kind, some of no word, and blanks.
+static uint32_t kinds_letters(uint32_t letters[KINDS_LETTERS]) {
+    static const uint32_t usual[] = {'a', '_', '7', 0xE9U, 0x3B1U, '.', ' ', 0x3001U, 0x300CU};
+    uint32_t count = 0;
+    for (uint32_t index = 0; index < sizeof(usual) / sizeof(usual[0]); index += 1) {
+        letters[count++] = usual[index];
+    }
+    for (uint32_t kind = bk_vim_kind_after(2); kind != BK_VIM_NOWHERE;
+        kind = bk_vim_kind_after(kind)) {
+        uint32_t first = 0;
+        uint32_t last = 0;
+        TEST_CHECK(bk_vim_kind_run(kind, 0, &first, &last));
+        TEST_CHECK(count + 2U <= KINDS_LETTERS);
+        letters[count++] = first;
+        letters[count++] = last;
+    }
+    TEST_CHECK(count >= 20U); // There are eight kinds of scripts.
+    return count;
+}
+
+static uint32_t kinds_add(char *text, uint32_t size, uint32_t letter) {
+    uint8_t bytes[4];
+    const uint32_t count = bk_utf8_write(letter, bytes);
+    TEST_CHECK(size + count < KINDS_TEXT);
+    memcpy(text + size, bytes, count);
+    text[size + count] = 0;
+    return size + count;
+}
+
+static uint32_t kinds_at(const char *text, uint32_t at) {
+    const bk_vim_keywords usual = bk_vim_keywords_usual();
+    return bk_vim_letter_kind(&usual, bk_utf8_point((const uint8_t *)text + at), false);
+}
+
+/// The text with a sign where each word starts, or ends.
+static void kinds_model(const char *text, bool is_start, char *marked) {
+    uint32_t size = 0;
+    uint32_t before = 0; // As a blank.
+    for (uint32_t at = 0; text[at] != 0;) {
+        const uint32_t letter = bk_utf8_point((const uint8_t *)text + at);
+        const uint32_t kind = letter == '\n' ? 0U : kinds_at(text, at);
+        const uint32_t word = is_start ? kind : before;
+        if (kind != before && word >= 2U) size = kinds_add(marked, size, '|');
+        size = kinds_add(marked, size, letter);
+        before = kind;
+        at += bk_utf8_point_bytes(letter);
+    }
+    if (!is_start && before >= 2U) (void)kinds_add(marked, size, '|');
+}
+
+/// `\<` and `\>` in each pair of letters.
+static void a_word_ends_where_the_kind_changes(void) {
+    static char text[KINDS_TEXT];
+    static char marked[KINDS_TEXT];
+    static char after[WORLD_DOCUMENT_BYTES + 1U];
+    uint32_t letters[KINDS_LETTERS];
+    const uint32_t count = kinds_letters(letters);
+    uint32_t size = 0;
+    for (uint32_t index = 0; index < count * count; index += 1) {
+        if (index > 0) size = kinds_add(text, size, '\n');
+        size = kinds_add(text, size, letters[index / count]);
+        size = kinds_add(text, size, letters[index % count]);
+        size = kinds_add(text, size, '.'); // `:s` skips an empty match at the end of a line.
+    }
+    for (uint32_t index = 0; index < 4; index += 1) { // Also with `\c`, which changes none.
+        static const char *const keys[] = {
+            ":%s/\\>/|/g<CR>", ":%s/\\<lt>/|/g<CR>", ":%s/\\c\\>/|/g<CR>", ":%s/\\c\\<lt>/|/g<CR>"};
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, keys[index]) == BLK_OK);
+        (void)vim_world_text(&world, after, sizeof(after));
+        kinds_model(text, index % 2U == 1U, marked);
+        for (uint32_t at = 0; at <= strlen(marked); at += 1) {
+            if (after[at] == marked[at]) continue;
+            (void)fprintf(stderr, "%s: [%.24s] and not [%.24s]\n", keys[index],
+                after + (at < 8 ? 0 : at - 8U), marked + (at < 8 ? 0 : at - 8U));
+            break;
+        }
+        TEST_CHECK(strcmp(after, marked) == 0);
+        vim_world_close(&world);
+    }
+}
+
+/// Where the word of a place starts, or ends.
+static uint32_t kinds_edge(const char *text, uint32_t at, bool is_end) {
+    const uint32_t kind = kinds_at(text, at);
+    uint32_t edge = 0;
+    for (uint32_t next = 0; text[next] != 0;) {
+        const uint32_t bytes = bk_utf8_point_bytes(bk_utf8_point((const uint8_t *)text + next));
+        if (next <= at && (next == 0 || kinds_at(text, next) != kinds_at(text, edge))) edge = next;
+        if (is_end && next >= at && kinds_at(text, next) != kind) return next;
+        next += bytes;
+    }
+    return is_end ? (uint32_t)strlen(text) : edge;
+}
+
+/// `*` goes to the next word that is the same, and round to this one if there is no other.
+static void a_star_finds_the_word_that_it_takes(void) {
+    static const char *const words[] = {"foo", "x", "\xC3\xA9", "\xE5\xA4\x89\xE6\x95\xB0",
+        "\xE3\x82\xAB", "\xE3\x81\xB2", "\xED\x95\x9C", "\xF0\x9F\x98\x80", "\xE3\x80\x81", " ",
+        "-", "\xE2\x81\xB5"};
+    test_random random = {.state = 659};
+    for (uint32_t run = 0; run < 600; run += 1) {
+        char text[256] = "";
+        const uint32_t count = 2U + (test_random_next(&random) % 12U);
+        for (uint32_t index = 0; index < count; index += 1) {
+            const uint32_t word = test_random_next(&random) % (sizeof(words) / sizeof(words[0]));
+            memcpy(text + strlen(text), words[word], strlen(words[word]) + 1U);
+        }
+        const uint32_t size = (uint32_t)strlen(text);
+        uint32_t at = test_random_next(&random) % size;
+        while (((uint8_t)text[at] & 0xC0U) == 0x80U) at -= 1;
+        if (kinds_at(text, at) < 2U) continue;
+        const uint32_t start = kinds_edge(text, at, false);
+        const uint32_t bytes = kinds_edge(text, at, true) - start;
+        uint32_t want = start;
+        for (uint32_t step = 1; step < size && want == start; step += 1) {
+            const uint32_t other = (start + step) % size;
+            if (((uint8_t)text[other] & 0xC0U) == 0x80U || kinds_at(text, other) < 2U) continue;
+            const bool is_word = kinds_edge(text, other, false) == other &&
+                                 kinds_edge(text, other, true) == other + bytes;
+            if (is_word && memcmp(text + other, text + start, bytes) == 0) want = other;
+        }
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), at, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, "*") == BLK_OK);
+        const blk_vim_state state = vim_world_state(&world);
+        if (state.cursor != want) {
+            (void)fprintf(
+                stderr, "[%s] at %u: %u and not %u\n", text, at, (uint32_t)state.cursor, want);
+        }
+        TEST_CHECK(state.cursor == want);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_reads_as_the_whole_line),
-        TEST_CASE(the_lines_beside_are_right), TEST_CASE(the_letters_may_move_without_an_edit)};
+        TEST_CASE(the_lines_beside_are_right), TEST_CASE(the_letters_may_move_without_an_edit),
+        TEST_CASE(a_word_ends_where_the_kind_changes),
+        TEST_CASE(a_star_finds_the_word_that_it_takes)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

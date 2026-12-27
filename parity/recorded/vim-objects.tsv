@@ -12735,3 +12735,2070 @@ text	    x	    é	    AAZ	    é
 case	again	5229	1	1	0	-	o<C-v>065Z<Esc><C-v>l".p	|	n	-	2	6	2	6		5234	"\x162:Z	-\x162:Z	.v:\x16AZ
 text	Z    x	    é	    é
 case	again	5229	0	0	0	-	i<BS>Z<Esc>".2]pugg0	|	n	-	0	0	0	0		5235	.v:ZZ
+text	αβx² ひら カタ	¹カタ ひら😀
+case	border	5236	0	5	0	-	*	|	n	-	1	9	1	9		=	/v:\\<ひら\\>
+case	border	5236	1	5	0	-	#	|	n	-	0	15	0	15		=	/v:\\<カタ\\>
+text	αβx|² ひら| カタ|	¹カタ| ひら|😀
+case	border	5236	0	11	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5237	/v:\\>
+text	|αβx² |ひら |カタ	¹|カタ |ひら|😀
+case	border	5236	1	5	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5238	/v:\\<
+case	border	5236	1	12	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5238	/v:\\<
+text	αβx² ひら |	¹| ひら😀
+case	border	5236	0	7	0	-	:%s/\\<lt>カタ/|/ge<CR>	|	n	-	1	0	1	0		5239	/v:\\<カタ
+text	変ひら-x²	foo、、
+case	border	5240	0	11	0	-	g*	|	n	-	0	11	0	11		=	/v:²
+case	border	5240	1	3	0	-	3*	|	n	-	1	3	1	3		=	/v:、、
+case	border	5240	0	10	0	-	*	|	n	-	0	10	0	10		=	/v:\\<x\\>
+text	|変|ひら-|x²	|foo、、
+case	border	5240	0	9	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5241	/v:\\<
+case	border	5240	0	11	0	-	3*	|	n	-	0	11	0	11		=	/v:²
+case	border	5240	0	10	0	-	g*	|	n	-	0	10	0	10		=	/v:x
+text	  _1foo、	é foo、	x²「αβ⁵「
+text	  _1foo、	é |、	x²「αβ⁵「
+case	border	5242	2	0	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	1	0	1	0		5243	/v:\\<foo\\>
+text	  _1|、	é |、	x²「αβ⁵「
+case	border	5242	1	0	0	-	:%s/foo\\>/|/ge<CR>	|	n	-	1	0	1	0		5244	/v:foo\\>
+case	border	5242	1	2	0	-	*	|	n	-	1	3	1	3		=	/v:\\<foo\\>
+case	border	5242	1	6	0	-	#	|	n	-	0	7	0	7		=	/v:、
+case	border	5242	2	13	0	-	g*	|	n	-	2	3	2	3		=	/v:「
+case	border	5242	1	4	0	-	2*	|	n	-	1	3	1	3		=	/v:\\<foo\\>
+text	¹αβfoofoo 😀	한글「
+text	¹αβfoofoo 😀	|「
+case	border	5245	1	3	0	-	:%s/\\<lt>한글\\>/|/ge<CR>	|	n	-	1	0	1	0		5246	/v:\\<한글\\>
+case	border	5245	1	3	0	-	g*	|	n	-	1	0	1	0		=	/v:한글
+case	border	5245	0	4	0	-	g*	|	n	-	0	2	0	2		=	/v:αβfoofoo
+case	border	5245	1	3	0	-	#	|	n	-	1	0	1	0		=	/v:\\<한글\\>
+case	border	5245	0	10	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	1	0	1	0		5246	/v:한글\\>
+case	border	5245	1	3	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<한글\\>
+text	한글 
+case	border	5247	0	3	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5247	0	6	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	0	6	0	6		=	/v:\\<foo
+case	border	5247	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+text	한글| 
+case	border	5247	0	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5248	/v:\\>
+case	border	5247	0	3	0	-	#	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5247	0	6	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5248	/v:\\>
+text	x変数カタ	、😀foo😀変数한글	カタ😀foo
+text	|x|変数|カタ	、|😀|foo|😀|変数|한글	|カタ|😀|foo
+case	border	5249	0	4	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5250	/v:\\<
+case	border	5249	1	8	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5250	/v:\\<
+case	border	5249	1	9	0	-	#	|	n	-	2	10	2	10		=	/v:\\<foo\\>
+case	border	5249	2	10	0	-	#	|	n	-	1	7	1	7		=	/v:\\<foo\\>
+case	border	5249	1	20	0	-	g*	|	n	-	1	20	1	20		=	/v:한글
+case	border	5249	1	9	0	-	3*	|	n	-	2	10	2	10		=	/v:\\<foo\\>
+text	_1한글「ひらfoo変
+case	border	5251	0	11	0	-	#	|	n	-	0	11	0	11		=	/v:\\<ひら\\>
+text	_|한|「ひ|fo||
+case	border	5251	0	8	0	-	:%s/.\\>/|/ge<CR>	|	n	-	0	0	0	0		5252	/v:.\\>
+case	border	5251	0	17	0	-	2*	|	n	-	0	17	0	17		=	/v:\\<foo\\>
+case	border	5251	0	17	0	-	#	|	n	-	0	17	0	17		=	/v:\\<foo\\>
+case	border	5251	0	5	0	-	:%s/é\\>/|/ge<CR>	|	n	-	0	5	0	5		=	/v:é\\>
+text	_1|한글|「ひら|foo|変
+case	border	5251	0	19	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5253	/v:\\>
+text	_1-_1カタ「😀αβ	é 	αβ変ひら😀
+case	border	5254	2	7	0	-	3*	|	n	-	2	7	2	7		=	/v:\\<ひら\\>
+case	border	5254	2	4	0	-	2*	|	n	-	2	4	2	4		=	/v:\\<変\\>
+text	_1|-_1|カタ|「😀|αβ|	é| 	αβ|変|ひら|😀
+case	border	5254	1	2	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5255	/v:\\>
+case	border	5254	2	2	0	-	*	|	n	-	0	18	0	18		=	/v:\\<αβ\\>
+case	border	5254	2	7	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	2	7	2	7		=	/v:\\<変数\\>
+case	border	5254	1	0	0	-	#	|	n	-	1	0	1	0		=	/v:\\<é\\>
+text	x²αβ 変数_1😀
+case	border	5256	0	8	0	-	2*	|	n	-	0	8	0	8		=	/v:\\<変数\\>
+case	border	5256	0	16	0	-	*	|	n	-	0	16	0	16		=	/v:\\<😀\\>
+case	border	5256	0	5	0	-	#	|	n	-	0	3	0	3		=	/v:\\<αβ\\>
+case	border	5256	0	8	0	-	3*	|	n	-	0	8	0	8		=	/v:\\<変数\\>
+case	border	5256	0	5	0	-	3*	|	n	-	0	3	0	3		=	/v:\\<αβ\\>
+text	x|²αβ| 変数|_1|😀
+case	border	5256	0	14	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5257	/v:\\>
+text	⁵ é変数「変数	😀、ひらé	foo¹fooαβ¹¹
+case	border	5258	2	6	0	-	*	|	n	-	2	5	2	5		=	/v:\\<fooαβ\\>
+case	border	5258	1	4	0	-	:%s/\\<lt>한글/|/ge<CR>	|	n	-	1	4	1	4		=	/v:\\<한글
+case	border	5258	0	9	0	-	g*	|	n	-	0	15	0	15		=	/v:変数
+case	border	5258	1	0	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<😀\\>
+case	border	5258	2	1	0	-	2*	|	n	-	2	0	2	0		=	/v:\\<foo\\>
+case	border	5258	1	4	0	-	#	|	n	-	1	7	1	7		=	/v:\\<ひら\\>
+text	 foo、「 
+case	border	5259	0	4	0	-	*	|	n	-	0	4	0	4		=	/v:、「
+case	border	5259	0	7	0	-	g*	|	n	-	0	4	0	4		=	/v:、「
+case	border	5259	0	0	0	-	2*	|	n	-	0	1	0	1		=	/v:\\<foo\\>
+case	border	5259	0	4	0	-	3*	|	n	-	0	4	0	4		=	/v:、「
+case	border	5259	0	4	0	-	3*	|	n	-	0	4	0	4		=	/v:、「
+text	 fo|、「 
+case	border	5259	0	1	0	-	:%s/.\\>/|/ge<CR>	|	n	-	0	1	0	1		5260	/v:.\\>
+text	foo変 -αβ	変数
+case	border	5261	1	3	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<変数\\>
+case	border	5261	0	1	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5261	0	2	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5261	0	7	0	-	g*	|	n	-	0	8	0	8		=	/v:αβ
+text	|foo|変 -|αβ	|変数
+case	border	5261	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5262	/v:\\<
+case	border	5261	1	0	0	-	g*	|	n	-	1	0	1	0		=	/v:変数
+text	⁵😀 
+text	|⁵|😀 
+case	border	5263	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5264	/v:\\<
+case	border	5263	0	3	0	-	3*	|	n	-	0	3	0	3		=	/v:\\<😀\\>
+text	| 
+case	border	5263	0	7	0	-	:%s/\\<lt>..\\>/|/ge<CR>	|	n	-	0	0	0	0		5265	/v:\\<..\\>
+case	border	5263	0	3	0	-	3*	|	n	-	0	3	0	3		=	/v:\\<😀\\>
+case	border	5263	0	7	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	0	7	0	7		=	/v:\\<変数\\>
+case	border	5263	0	7	0	-	*	|	n	-	0	7	0	7		=
+text	「⁵変	変数	😀
+case	border	5266	0	3	0	-	#	|	n	-	0	3	0	3		=	/v:\\<⁵\\>
+case	border	5266	0	6	0	-	3*	|	n	-	0	6	0	6		=	/v:\\<変\\>
+case	border	5266	1	0	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<変数\\>
+text	「⁵変	変数	|
+case	border	5266	1	0	0	-	:%s/😀\\>/|/ge<CR>	|	n	-	2	0	2	0		5267	/v:😀\\>
+text	「|⁵|変	|変数	|😀
+case	border	5266	1	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5268	/v:\\<
+case	border	5266	2	0	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	2	0	2	0		=	/v:\\<\\w\\+\\>
+text	_1	한글 変_1
+case	border	5269	0	1	0	-	#	|	n	-	1	10	1	10		=	/v:\\<_1\\>
+case	border	5269	1	6	0	-	*	|	n	-	1	7	1	7		=	/v:\\<変\\>
+text	|_1	|한글 |変|_1
+case	border	5269	1	7	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5270	/v:\\<
+case	border	5269	0	1	0	-	*	|	n	-	1	10	1	10		=	/v:\\<_1\\>
+case	border	5269	0	0	0	-	#	|	n	-	1	10	1	10		=	/v:\\<_1\\>
+case	border	5269	0	1	0	-	:%s/カタ\\>/|/ge<CR>	|	n	-	0	1	0	1		=	/v:カタ\\>
+text	-	⁵¹ x éαβ	カタ한글é変数x-foo
+case	border	5271	0	0	0	-	3*	|	n	-	2	21	2	21		=	/v:-
+text	-	|⁵¹ |x |éαβ	|カタ|한글|é|変数|x-|foo
+case	border	5271	2	20	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5272	/v:\\<
+case	border	5271	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:-
+text	-	⁵¹ x éαβ	カタ한글|変数x-foo
+case	border	5271	0	0	0	-	:%s/\\<lt>é\\>/|/ge<CR>	|	n	-	2	0	2	0		5273	/v:\\<é\\>
+case	border	5271	0	0	0	-	g*	|	n	-	2	21	2	21		=	/v:-
+case	border	5271	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:-
+text	한글-¹	変数αβ
+case	border	5274	1	3	0	-	:%s/foo\\>/|/ge<CR>	|	n	-	1	3	1	3		=	/v:foo\\>
+case	border	5274	0	7	0	-	2*	|	n	-	0	6	0	6		=	/v:-¹
+text	|한글-¹	|変数|αβ
+case	border	5274	0	6	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5275	/v:\\<
+case	border	5274	0	6	0	-	#	|	n	-	0	6	0	6		=	/v:-¹
+case	border	5274	0	7	0	-	:%s/x\\>/|/ge<CR>	|	n	-	0	7	0	7		=	/v:x\\>
+case	border	5274	1	3	0	-	g*	|	n	-	1	0	1	0		=	/v:変数
+text	😀-
+case	border	5276	0	4	0	-	*	|	n	-	0	4	0	4		=	/v:-
+case	border	5276	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<😀\\>
+case	border	5276	0	4	0	-	:%s/\\<lt>한글/|/ge<CR>	|	n	-	0	4	0	4		=	/v:\\<한글
+case	border	5276	0	0	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<foo
+case	border	5276	0	4	0	-	*	|	n	-	0	4	0	4		=	/v:-
+case	border	5276	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<😀\\>
+text	😀
+case	border	5277	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<😀\\>
+text	|
+case	border	5277	0	0	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	0	0	0	0		5278	/v:\\<😀
+case	border	5277	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<😀\\>
+case	border	5277	0	0	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<foo
+case	border	5277	0	0	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5277	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<😀\\>
+text	変-	😀😀한글カタ	fooxカタ_1foo¹
+case	border	5279	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<変\\>
+text	変|-	😀😀|한글|カタ|	foox|カタ|_1foo|¹
+case	border	5279	0	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5280	/v:\\>
+case	border	5279	2	12	0	-	3*	|	n	-	2	10	2	10		=	/v:\\<_1foo\\>
+case	border	5279	2	7	0	-	g*	|	n	-	1	14	1	14		=	/v:カタ
+case	border	5279	0	3	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	0	3	0	3		=	/v:\\<変数\\>
+case	border	5279	1	4	0	-	*	|	n	-	1	0	1	0		=	/v:\\<😀😀\\>
+text	αβ¹é😀変⁵⁵	変¹ 	_1変数x
+case	border	5281	0	8	0	-	:%s/\\<lt>カタ\\>/|/ge<CR>	|	n	-	0	8	0	8		=	/v:\\<カタ\\>
+case	border	5281	1	5	0	-	*	|	n	-	1	5	1	5		=
+text	αβ¹|😀変⁵⁵	変¹ 	_1変数x
+case	border	5281	0	12	0	-	:%s/é\\>/|/ge<CR>	|	n	-	0	0	0	0		5282	/v:é\\>
+text	|αβ¹|é|😀|変|⁵⁵	|変¹ 	|_1|変数|x
+case	border	5281	2	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5283	/v:\\<
+case	border	5281	2	2	0	-	*	|	n	-	2	2	2	2		=	/v:\\<変数\\>
+case	border	5281	0	8	0	-	g*	|	n	-	0	8	0	8		=	/v:😀
+text	foo
+case	border	5284	0	2	0	-	:%s/\\<lt>\\k\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5278	/v:\\<\\k\\+\\>
+case	border	5284	0	1	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	|foo
+case	border	5284	0	1	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5285	/v:\\<
+case	border	5284	0	2	0	-	g*	|	n	-	0	0	0	0		=	/v:foo
+case	border	5284	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:foo
+case	border	5284	0	2	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	é	変한글_1xx²foo	foofoo x²¹変
+text	|é	|変|한글|_1xx²|foo	|foofoo |x²¹|変
+case	border	5286	1	6	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5287	/v:\\<
+text	é|	変|한글|_1xx|²foo|	foofoo| x|²¹変|
+case	border	5286	2	10	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5288	/v:\\>
+case	border	5286	2	0	0	-	3*	|	n	-	2	0	2	0		=	/v:\\<foofoo\\>
+case	border	5286	1	16	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	1	16	1	16		=	/v:\\<変数\\>
+case	border	5286	2	3	0	-	g*	|	n	-	2	0	2	0		=	/v:foofoo
+case	border	5286	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:é
+text	、「¹カタ⁵⁵
+case	border	5289	0	0	0	-	*	|	n	-	0	8	0	8		=	/v:\\<カタ\\>
+case	border	5289	0	14	0	-	:%s/\\<lt>é/|/ge<CR>	|	n	-	0	14	0	14		=	/v:\\<é
+case	border	5289	0	14	0	-	3*	|	n	-	0	14	0	14		=	/v:\\<⁵⁵\\>
+text	、「¹|カタ|⁵⁵
+case	border	5289	0	11	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5290	/v:\\<
+case	border	5289	0	17	0	-	*	|	n	-	0	14	0	14		=	/v:\\<⁵⁵\\>
+text	、「¹カタ|⁵⁵|
+case	border	5289	0	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5291	/v:\\>
+text	変foox² 한글変数foo	 -x한글変数変
+case	border	5292	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<変\\>
+text	変|foox|² 한글|変数|foo|	 -x|한글|変数変|
+case	border	5292	0	9	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	1	1	1		5293	/v:\\>
+case	border	5292	1	6	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	1	1	1		5293	/v:\\>
+text	|変|foox² |한글|変数|foo	 -|x|한글|変数変
+case	border	5292	1	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	1	1	1		5294	/v:\\<
+case	border	5292	1	2	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	1	1	1		5294	/v:\\<
+case	border	5292	1	1	0	-	3*	|	n	-	1	2	1	2		=	/v:\\<x\\>
+text	_1、	😀éαβ、	 変¹ foo、¹
+case	border	5295	2	4	0	-	g*	|	n	-	2	7	2	7		=	/v:foo
+case	border	5295	2	9	0	-	*	|	n	-	2	7	2	7		=	/v:\\<foo\\>
+case	border	5295	2	7	0	-	3*	|	n	-	2	7	2	7		=	/v:\\<foo\\>
+case	border	5295	2	6	0	-	3*	|	n	-	2	7	2	7		=	/v:\\<foo\\>
+text	|、	😀é|、	|¹ f|、¹
+case	border	5295	1	4	0	-	:%s/..\\>/|/ge<CR>	|	n	-	2	0	2	0		5296	/v:..\\>
+case	border	5295	1	10	0	-	*	|	n	-	2	10	2	10		=	/v:、
+text	¹x
+case	border	5297	0	0	0	-	*	|	n	-	0	2	0	2		=	/v:\\<x\\>
+text	¹x|
+case	border	5297	0	2	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5298	/v:\\>
+case	border	5297	0	2	0	-	3*	|	n	-	0	2	0	2		=	/v:\\<x\\>
+case	border	5297	0	0	0	-	:%s/\\<lt>変数/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<変数
+case	border	5297	0	0	0	-	#	|	n	-	0	2	0	2		=	/v:\\<x\\>
+case	border	5297	0	0	0	-	#	|	n	-	0	2	0	2		=	/v:\\<x\\>
+text	変数
+case	border	5299	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5299	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5299	0	3	0	-	#	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5299	0	3	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5299	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+text	|数
+case	border	5299	0	0	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	0	0	0	0		5300	/v:\\<.
+text	、
+case	border	5301	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:、
+case	border	5301	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:、
+case	border	5301	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:、
+case	border	5301	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:、
+case	border	5301	0	0	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<\\w\\+\\>
+case	border	5301	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:、
+text	変_1foo変数ひら変数	⁵αβ変¹	¹foox²「한글😀 
+case	border	5302	2	5	0	-	g*	|	n	-	2	2	2	2		=	/v:foox
+case	border	5302	1	10	0	-	g*	|	n	-	2	0	2	0		=	/v:¹
+text	変|_1foo|変数|ひら|変数|	⁵|αβ|変|¹	¹foox|²「한글|😀| 
+case	border	5302	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5303	/v:\\>
+case	border	5302	1	10	0	-	*	|	n	-	2	0	2	0		=	/v:¹
+case	border	5302	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<変\\>
+case	border	5302	2	17	0	-	2*	|	n	-	2	17	2	17		=	/v:\\<😀\\>
+text	-x	⁵	한글、x
+case	border	5304	1	0	0	-	g*	|	n	-	1	0	1	0		=	/v:⁵
+case	border	5304	2	0	0	-	*	|	n	-	2	0	2	0		=	/v:\\<한글\\>
+case	border	5304	1	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<⁵\\>
+case	border	5304	2	6	0	-	#	|	n	-	0	1	0	1		=	/v:\\<x\\>
+text	-|	|	|、|
+case	border	5304	2	3	0	-	:%s/\\<lt>\\k\\+\\>/|/ge<CR>	|	n	-	2	0	2	0		5305	/v:\\<\\k\\+\\>
+case	border	5304	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<⁵\\>
+text	_1⁵한글	foo変数変foo
+case	border	5306	0	2	0	-	g*	|	n	-	0	2	0	2		=	/v:⁵
+case	border	5306	0	8	0	-	#	|	n	-	0	5	0	5		=	/v:\\<한글\\>
+case	border	5306	0	2	0	-	#	|	n	-	0	2	0	2		=	/v:\\<⁵\\>
+case	border	5306	0	8	0	-	*	|	n	-	0	5	0	5		=	/v:\\<한글\\>
+case	border	5306	0	1	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<_1\\>
+case	border	5306	1	14	0	-	#	|	n	-	1	0	1	0		=	/v:\\<foo\\>
+text	「	foo
+case	border	5307	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:「
+case	border	5307	1	1	0	-	:%s/x\\>/|/ge<CR>	|	n	-	1	1	1	1		=	/v:x\\>
+case	border	5307	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:「
+text	「	|foo
+case	border	5307	1	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5308	/v:\\<
+case	border	5307	1	2	0	-	#	|	n	-	1	0	1	0		=	/v:\\<foo\\>
+text	「	foo|
+case	border	5307	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5309	/v:\\>
+text	foo한글カタ 変x	 「	_1😀foo
+text	|oo|글|タ ||	 「	|1||oo
+case	border	5310	2	6	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	2	0	2	0		5311	/v:\\<.
+case	border	5310	1	1	0	-	*	|	n	-	1	1	1	1		=	/v:「
+text	|한글カタ 変|	 「	|😀|
+case	border	5310	0	16	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	2	0	2	0		5312	/v:\\<\\w\\+\\>
+text	foo|한글|カタ| 変|x	 「	_1|😀|foo|
+case	border	5310	2	2	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5313	/v:\\>
+case	border	5310	2	8	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5310	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5313	/v:\\>
+text	fooカタx²、カタαβé
+case	border	5314	0	1	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5314	0	23	0	-	2*	|	n	-	0	21	0	21		=	/v:\\<αβé\\>
+text	|カタx²、カタαβé
+case	border	5314	0	21	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	0	0	0	0		5315	/v:\\<foo\\>
+case	border	5314	0	2	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5314	0	1	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	fooカタ|²、カタαβé
+case	border	5314	0	10	0	-	:%s/x\\>/|/ge<CR>	|	n	-	0	0	0	0		5316	/v:x\\>
+text	x²、😀_1⁵変
+case	border	5317	0	15	0	-	#	|	n	-	0	15	0	15		=	/v:\\<変\\>
+case	border	5317	0	12	0	-	2*	|	n	-	0	12	0	12		=	/v:\\<⁵\\>
+case	border	5317	0	6	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<😀\\>
+case	border	5317	0	3	0	-	#	|	n	-	0	6	0	6		=	/v:\\<😀\\>
+case	border	5317	0	3	0	-	3*	|	n	-	0	6	0	6		=	/v:\\<😀\\>
+case	border	5317	0	6	0	-	3*	|	n	-	0	6	0	6		=	/v:\\<😀\\>
+text	「fooカタfoo	カタx한글 x²	「x
+case	border	5318	0	5	0	-	*	|	n	-	0	12	0	12		=	/v:\\<foo\\>
+case	border	5318	2	3	0	-	g*	|	n	-	1	6	1	6		=	/v:x
+text	「foo|カタ|foo|	カタ|x|한글| x|²	「x|
+case	border	5318	0	4	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5319	/v:\\>
+case	border	5318	1	14	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5319	/v:\\>
+case	border	5318	0	4	0	-	g*	|	n	-	0	12	0	12		=	/v:foo
+text	「|foo|カタ|foo	|カタ|x|한글 |x²	「|x
+case	border	5318	2	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5320	/v:\\<
+text	¹ひら、 変数変数 
+case	border	5321	0	21	0	-	*	|	n	-	0	12	0	12		=	/v:\\<変数変数\\>
+text	¹|ひら、 |変数変数 
+case	border	5321	0	5	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5322	/v:\\<
+case	border	5321	0	24	0	-	*	|	n	-	0	24	0	24		=
+case	border	5321	0	0	0	-	2*	|	n	-	0	2	0	2		=	/v:\\<ひら\\>
+case	border	5321	0	5	0	-	3*	|	n	-	0	2	0	2		=	/v:\\<ひら\\>
+case	border	5321	0	0	0	-	2*	|	n	-	0	2	0	2		=	/v:\\<ひら\\>
+text	foo、
+case	border	5323	0	1	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5323	0	2	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5323	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	|o、
+case	border	5323	0	2	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	0	0	0	0		5324	/v:\\<..
+text	foo|、
+case	border	5323	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5325	/v:\\>
+text	|、
+case	border	5323	0	3	0	-	:%s/\\<lt>\\w\\+/|/ge<CR>	|	n	-	0	0	0	0		5326	/v:\\<\\w\\+
+text	「xfooé-ひら 	 、é
+case	border	5327	1	4	0	-	*	|	n	-	1	4	1	4		=	/v:\\<é\\>
+case	border	5327	1	1	0	-	g*	|	n	-	0	7	0	7		=	/v:é
+text	「xfooé|-ひら| 	 、é|
+case	border	5327	0	6	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	1	1	1		5328	/v:\\>
+case	border	5327	1	0	0	-	*	|	n	-	1	4	1	4		=	/v:\\<é\\>
+case	border	5327	0	6	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<xfooé\\>
+case	border	5327	1	0	0	-	:%s/変数\\>/|/ge<CR>	|	n	-	1	0	1	0		=	/v:変数\\>
+text	é  _1「 カタ
+case	border	5329	0	9	0	-	*	|	n	-	0	10	0	10		=	/v:\\<カタ\\>
+case	border	5329	0	6	0	-	*	|	n	-	0	10	0	10		=	/v:\\<カタ\\>
+case	border	5329	0	6	0	-	2*	|	n	-	0	10	0	10		=	/v:\\<カタ\\>
+case	border	5329	0	3	0	-	2*	|	n	-	0	4	0	4		=	/v:\\<_1\\>
+case	border	5329	0	13	0	-	g*	|	n	-	0	10	0	10		=	/v:カタ
+case	border	5329	0	6	0	-	g*	|	n	-	0	10	0	10		=	/v:カタ
+text	⁵_1、_1¹	x²_1「
+case	border	5330	1	1	0	-	*	|	n	-	0	3	0	3		=	/v:\\<_1\\>
+case	border	5330	0	8	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<_1\\>
+case	border	5330	1	1	0	-	g*	|	n	-	0	3	0	3		=	/v:_1
+text	⁵|_1|、_1|¹	x|²_1|「
+case	border	5330	1	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5331	/v:\\>
+case	border	5330	0	9	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<_1\\>
+case	border	5330	1	1	0	-	*	|	n	-	0	3	0	3		=	/v:\\<_1\\>
+text	-_1変数	「	¹ひら変数  foo 
+case	border	5332	0	2	0	-	#	|	n	-	0	1	0	1		=	/v:\\<_1\\>
+case	border	5332	2	14	0	-	2*	|	n	-	2	16	2	16		=	/v:\\<foo\\>
+case	border	5332	0	3	0	-	:%s/\\<lt>é/|/ge<CR>	|	n	-	0	3	0	3		=	/v:\\<é
+case	border	5332	0	3	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<変数\\>
+case	border	5332	2	8	0	-	2*	|	n	-	2	8	2	8		=	/v:\\<変数\\>
+case	border	5332	1	0	0	-	#	|	n	-	1	0	1	0		=	/v:「
+text	変-カタfoofooé	x²¹😀- x²foo
+case	border	5333	1	1	0	-	2*	|	n	-	1	5	1	5		=	/v:\\<😀\\>
+case	border	5333	0	11	0	-	*	|	n	-	0	10	0	10		=	/v:\\<foofooé\\>
+case	border	5333	0	11	0	-	*	|	n	-	0	10	0	10		=	/v:\\<foofooé\\>
+text	|変-|カタ|foofooé	|x²¹|😀- |x²|foo
+case	border	5333	1	1	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5334	/v:\\<
+case	border	5333	0	4	0	-	:%s/\\<lt>é\\>/|/ge<CR>	|	n	-	0	4	0	4		=	/v:\\<é\\>
+text	|-|	|²¹|- |²|
+case	border	5333	0	7	0	-	:%s/\\k\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5335	/v:\\k\\+\\>
+text	x「変数ひら
+text	|「変数ひら
+case	border	5336	0	0	0	-	:%s/\\<lt>x/|/ge<CR>	|	n	-	0	0	0	0		5337	/v:\\<x
+case	border	5336	0	10	0	-	2*	|	n	-	0	10	0	10		=	/v:\\<ひら\\>
+case	border	5336	0	13	0	-	#	|	n	-	0	10	0	10		=	/v:\\<ひら\\>
+case	border	5336	0	4	0	-	2*	|	n	-	0	4	0	4		=	/v:\\<変数\\>
+case	border	5336	0	1	0	-	*	|	n	-	0	4	0	4		=	/v:\\<変数\\>
+case	border	5336	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<x\\>
+text	変x _1カタx²
+case	border	5338	0	3	0	-	:%s/\\<lt>😀\\>/|/ge<CR>	|	n	-	0	3	0	3		=	/v:\\<😀\\>
+case	border	5338	0	13	0	-	g*	|	n	-	0	3	0	3		=	/v:x
+case	border	5338	0	7	0	-	*	|	n	-	0	7	0	7		=	/v:\\<カタ\\>
+case	border	5338	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<変\\>
+case	border	5338	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<変\\>
+case	border	5338	0	10	0	-	g*	|	n	-	0	7	0	7		=	/v:カタ
+text	ひらx変数ひらfoo	😀-変 ¹	foo⁵
+case	border	5339	2	1	0	-	*	|	n	-	0	19	0	19		=	/v:\\<foo\\>
+case	border	5339	0	6	0	-	g*	|	n	-	0	6	0	6		=	/v:x
+case	border	5339	1	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<😀\\>
+case	border	5339	2	3	0	-	#	|	n	-	2	3	2	3		=	/v:\\<⁵\\>
+text	|x||foo	😀-変 ¹	foo⁵
+case	border	5339	0	20	0	-	:%s/\\<lt>..\\>/|/ge<CR>	|	n	-	0	0	0	0		5340	/v:\\<..\\>
+case	border	5339	0	3	0	-	g*	|	n	-	0	13	0	13		=	/v:ひら
+text	カタ⁵「	fooカタé	変数αβ 
+text	カタ|⁵|「	foo|カタ|é	変数|αβ| 
+case	border	5341	1	9	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5342	/v:\\>
+case	border	5341	1	6	0	-	#	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5341	0	6	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<⁵\\>
+case	border	5341	0	0	0	-	3*	|	n	-	1	3	1	3		=	/v:\\<カタ\\>
+text	カタ⁵「	fooカタé	|αβ 
+case	border	5341	0	0	0	-	:%s/変数\\>/|/ge<CR>	|	n	-	2	0	2	0		5343	/v:変数\\>
+text	カタ⁵「	|カタé	変数αβ 
+case	border	5341	2	3	0	-	:%s/\\w\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5344	/v:\\w\\+\\>
+text	「 変数한글¹	é⁵変数foo「カタx²
+text	「 変数|¹	é⁵変数foo「カタx²
+case	border	5345	1	17	0	-	:%s/\\<lt>한글/|/ge<CR>	|	n	-	0	0	0	0		5346	/v:\\<한글
+case	border	5345	1	24	0	-	*	|	n	-	1	24	1	24		=	/v:²
+case	border	5345	1	11	0	-	*	|	n	-	1	11	1	11		=	/v:\\<foo\\>
+text	「 変数한글¹	é⁵変数|「カタx²
+case	border	5345	0	16	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	1	0	1	0		5347	/v:\\<foo
+case	border	5345	0	10	0	-	2*	|	n	-	0	10	0	10		=	/v:\\<한글\\>
+text	「 変数한글¹	|⁵変数foo「カタx²
+case	border	5345	0	13	0	-	:%s/é\\>/|/ge<CR>	|	n	-	1	0	1	0		5348	/v:é\\>
+text	⁵é	éひらカタ한글x²αβ	-ひら
+text	⁵é	éひら|한글x²αβ	-ひら
+case	border	5349	2	1	0	-	:%s/カタ\\>/|/ge<CR>	|	n	-	1	0	1	0		5350	/v:カタ\\>
+text	⁵é	éひらカタ|x²αβ	-ひら
+case	border	5349	2	0	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	1	0	1	0		5351	/v:한글\\>
+case	border	5349	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<⁵\\>
+case	border	5349	2	0	0	-	g*	|	n	-	1	2	1	2		=	/v:ひら
+case	border	5349	1	11	0	-	g*	|	n	-	1	8	1	8		=	/v:カタ
+text	||	||ら|タ|글|²|β	-|ら
+case	border	5349	2	4	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	2	0	2	0		5352	/v:\\<.
+text	x、
+case	border	5353	0	0	0	-	:%s/\\<lt>カタ/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<カタ
+case	border	5353	0	1	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	0	1	0	1		=	/v:한글\\>
+case	border	5353	0	0	0	-	:%s/カタ\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:カタ\\>
+case	border	5353	0	1	0	-	*	|	n	-	0	1	0	1		=	/v:、
+case	border	5353	0	1	0	-	3*	|	n	-	0	1	0	1		=	/v:、
+case	border	5353	0	1	0	-	2*	|	n	-	0	1	0	1		=	/v:、
+text	foo	fooé変数
+case	border	5354	0	2	0	-	:%s/😀\\>/|/ge<CR>	|	n	-	0	2	0	2		=	/v:😀\\>
+case	border	5354	1	5	0	-	*	|	n	-	1	5	1	5		=	/v:\\<変数\\>
+case	border	5354	1	1	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<fooé\\>
+case	border	5354	0	1	0	-	g*	|	n	-	1	0	1	0		=	/v:foo
+case	border	5354	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5354	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<fooé\\>
+text	カタfooé_1_1	-	éfoo
+case	border	5355	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:-
+case	border	5355	2	3	0	-	*	|	n	-	2	0	2	0		=	/v:\\<éfoo\\>
+text	|fooé_1_1	-	éfoo
+case	border	5355	1	0	0	-	:%s/\\<lt>カタ/|/ge<CR>	|	n	-	0	0	0	0		5356	/v:\\<カタ
+case	border	5355	1	0	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	1	0	1	0		=	/v:\\<foo\\>
+case	border	5355	0	13	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	0	13	0	13		=	/v:한글\\>
+case	border	5355	2	4	0	-	3*	|	n	-	2	0	2	0		=	/v:\\<éfoo\\>
+text	変カタ	é変変x	foo한글
+text	|変|カタ	|é|変変|x	|foo|한글
+case	border	5357	2	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5358	/v:\\<
+case	border	5357	0	6	0	-	*	|	n	-	0	3	0	3		=	/v:\\<カタ\\>
+text	変カタ	é変変x	|한글
+case	border	5357	2	2	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	2	0	2	0		5359	/v:\\<foo\\>
+text	変|	é変変x	foo한글
+case	border	5357	0	3	0	-	:%s/カタ\\>/|/ge<CR>	|	n	-	0	0	0	0		5360	/v:カタ\\>
+case	border	5357	1	2	0	-	g*	|	n	-	1	2	1	2		=	/v:変変
+case	border	5357	2	2	0	-	#	|	n	-	2	0	2	0		=	/v:\\<foo\\>
+case	border	5284	0	2	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5285	/v:\\<
+case	border	5284	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5284	0	0	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	0	0	0	0		5278	/v:\\<foo
+case	border	5284	0	2	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5284	0	1	0	-	#	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5284	0	2	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5285	/v:\\<
+text	 😀「 
+case	border	5361	0	0	0	-	2*	|	n	-	0	1	0	1		=	/v:\\<😀\\>
+case	border	5361	0	0	0	-	g*	|	n	-	0	1	0	1		=	/v:😀
+case	border	5361	0	5	0	-	:%s/\\<lt>カタ/|/ge<CR>	|	n	-	0	5	0	5		=	/v:\\<カタ
+case	border	5361	0	8	0	-	:%s/\\<lt>カタ\\>/|/ge<CR>	|	n	-	0	8	0	8		=	/v:\\<カタ\\>
+case	border	5361	0	1	0	-	*	|	n	-	0	1	0	1		=	/v:\\<😀\\>
+text	 |😀「 
+case	border	5361	0	8	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	1	0	1		5362	/v:\\<
+text	_1「foo変数	foox²ひらxxx²é	αβカタ
+case	border	5363	1	14	0	-	g*	|	n	-	1	12	1	12		=	/v:xxx
+case	border	5363	1	15	0	-	g*	|	n	-	1	17	1	17		=	/v:é
+case	border	5363	2	4	0	-	*	|	n	-	2	4	2	4		=	/v:\\<カタ\\>
+case	border	5363	2	0	0	-	3*	|	n	-	2	0	2	0		=	/v:\\<αβ\\>
+text	_1|「foo|変数|	foox|²ひら|xxx|²é|	αβ|カタ|
+case	border	5363	0	5	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5364	/v:\\>
+text	_1「foo変数	foox²ひらxxx²|	αβカタ
+case	border	5363	2	4	0	-	:%s/é\\>/|/ge<CR>	|	n	-	1	0	1	0		5365	/v:é\\>
+case	border	5299	0	3	0	-	#	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5299	0	3	0	-	:%s/\\<lt>カタ/|/ge<CR>	|	n	-	0	3	0	3		=	/v:\\<カタ
+text	変数|
+case	border	5299	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5366	/v:\\>
+case	border	5299	0	3	0	-	*	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5299	0	0	0	-	:%s/x\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:x\\>
+case	border	5299	0	3	0	-	g*	|	n	-	0	0	0	0		=	/v:変数
+text	x²_1ひら	⁵	「_1😀
+case	border	5367	0	1	0	-	#	|	n	-	2	3	2	3		=	/v:\\<_1\\>
+case	border	5367	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<⁵\\>
+text	|²_1ひら	|	「_1|
+case	border	5367	1	0	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	2	0	2	0		5368	/v:\\<.\\>
+case	border	5367	1	0	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<⁵\\>
+text	|²|	|	「|
+case	border	5367	1	0	0	-	:%s/\\<lt>\\k\\+/|/ge<CR>	|	n	-	2	0	2	0		5369	/v:\\<\\k\\+
+case	border	5367	2	3	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	2	3	2	3		=	/v:\\<foo\\>
+text	、	-変数 αβ_1
+case	border	5370	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:、
+text	、	-変数| αβ_1|
+case	border	5370	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5371	/v:\\>
+case	border	5370	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:、
+case	border	5370	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:、
+text	、	-|変数 |αβ_1
+case	border	5370	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5372	/v:\\<
+case	border	5370	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:、
+text	x 	😀한글한글変-
+case	border	5373	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5373	1	19	0	-	*	|	n	-	1	19	1	19		=	/v:-
+case	border	5373	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<x\\>
+text	| 	😀한글한글変-
+case	border	5373	0	0	0	-	:%s/x\\>/|/ge<CR>	|	n	-	0	0	0	0		5374	/v:x\\>
+text	| 	|-
+case	border	5373	1	13	0	-	:%s/\\<lt>\\k\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5375	/v:\\<\\k\\+\\>
+case	border	5373	0	1	0	-	#	|	n	-	0	1	0	1		=
+text	カタ-「😀 ⁵カタ	_1変	한글 한글fooひら- 
+case	border	5376	1	0	0	-	#	|	n	-	1	0	1	0		=	/v:\\<_1\\>
+text	|-「||タ	|変	| ||o|- 
+case	border	5376	1	2	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	2	0	2	0		5377	/v:\\<..
+case	border	5376	2	15	0	-	*	|	n	-	2	13	2	13		=	/v:\\<foo\\>
+case	border	5376	2	14	0	-	g*	|	n	-	2	13	2	13		=	/v:foo
+case	border	5376	1	1	0	-	g*	|	n	-	1	0	1	0		=	/v:_1
+case	border	5376	1	0	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<_1\\>
+text	 한글⁵x²-カタ
+case	border	5378	0	7	0	-	2*	|	n	-	0	7	0	7		=	/v:\\<⁵\\>
+case	border	5378	0	7	0	-	3*	|	n	-	0	7	0	7		=	/v:\\<⁵\\>
+text	 |한글|⁵|x²-|カタ
+case	border	5378	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	1	0	1		5379	/v:\\<
+case	border	5378	0	11	0	-	:%s/\\<lt>é\\>/|/ge<CR>	|	n	-	0	11	0	11		=	/v:\\<é\\>
+case	border	5378	0	4	0	-	*	|	n	-	0	1	0	1		=	/v:\\<한글\\>
+text	 한글|⁵|x|²-カタ|
+case	border	5378	0	14	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	1	0	1		5380	/v:\\>
+text	 한글カタ😀
+text	 한글|カタ|😀
+case	border	5381	0	10	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	1	0	1		5382	/v:\\>
+case	border	5381	0	4	0	-	#	|	n	-	0	1	0	1		=	/v:\\<한글\\>
+case	border	5381	0	10	0	-	3*	|	n	-	0	7	0	7		=	/v:\\<カタ\\>
+case	border	5381	0	13	0	-	*	|	n	-	0	13	0	13		=	/v:\\<😀\\>
+case	border	5381	0	4	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	1	0	1		5382	/v:\\>
+case	border	5381	0	13	0	-	*	|	n	-	0	13	0	13		=	/v:\\<😀\\>
+text	한글_1 foo 	_1αβひらfoo  
+case	border	5383	1	0	0	-	:%s/😀\\>/|/ge<CR>	|	n	-	1	0	1	0		=	/v:😀\\>
+case	border	5383	1	1	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<_1αβ\\>
+case	border	5383	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<_1αβ\\>
+case	border	5383	0	7	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<_1\\>
+text	|한글|_1 |foo 	|_1αβ|ひら|foo  
+case	border	5383	0	10	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5384	/v:\\<
+case	border	5383	1	9	0	-	g*	|	n	-	1	6	1	6		=	/v:ひら
+text	変éé¹foofoo 
+case	border	5385	0	12	0	-	#	|	n	-	0	9	0	9		=	/v:\\<foofoo\\>
+case	border	5385	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<変\\>
+case	border	5385	0	11	0	-	g*	|	n	-	0	9	0	9		=	/v:foofoo
+text	|変|éé¹|foofoo 
+case	border	5385	0	12	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5386	/v:\\<
+case	border	5385	0	10	0	-	:%s/変数\\>/|/ge<CR>	|	n	-	0	10	0	10		=	/v:変数\\>
+case	border	5385	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:変
+text	x、¹	fooαβ、foo変数¹
+case	border	5387	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5387	1	3	0	-	*	|	n	-	1	0	1	0		=	/v:\\<fooαβ\\>
+case	border	5387	1	5	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<fooαβ\\>
+case	border	5387	0	4	0	-	2*	|	n	-	0	1	0	1		=	/v:、¹
+case	border	5387	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5387	0	1	0	-	#	|	n	-	0	1	0	1		=	/v:、¹
+text	変foo¹、αβ한글_1	ひらxfoo-、 変数
+case	border	5388	0	4	0	-	*	|	n	-	0	3	0	3		=	/v:\\<foo\\>
+case	border	5388	0	21	0	-	g*	|	n	-	0	21	0	21		=	/v:_1
+case	border	5388	1	0	0	-	#	|	n	-	1	0	1	0		=	/v:\\<ひら\\>
+text	変|foo|¹、αβ|한글|_1|	ひら|xfoo|-、 変数|
+case	border	5388	1	18	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5389	/v:\\>
+case	border	5388	1	11	0	-	*	|	n	-	1	15	1	15		=	/v:\\<変数\\>
+text	|変|foo¹、|αβ|한글|_1	|ひら|xfoo-、 |変数
+case	border	5388	0	6	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5390	/v:\\<
+text	foo⁵x²-	⁵αβ、αβx
+case	border	5391	1	0	0	-	g*	|	n	-	0	3	0	3		=	/v:⁵
+case	border	5391	1	3	0	-	3*	|	n	-	1	3	1	3		=	/v:\\<αβ\\>
+case	border	5391	1	5	0	-	g*	|	n	-	1	10	1	10		=	/v:αβ
+case	border	5391	0	7	0	-	3*	|	n	-	0	7	0	7		=	/v:²-
+case	border	5391	1	0	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	1	0	1	0		=	/v:\\<😀
+case	border	5391	1	12	0	-	2*	|	n	-	1	10	1	10		=	/v:\\<αβx\\>
+text	ひら
+case	border	5392	0	3	0	-	:%s/\\<lt>カタ\\>/|/ge<CR>	|	n	-	0	3	0	3		=	/v:\\<カタ\\>
+case	border	5392	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:ひら
+case	border	5392	0	3	0	-	g*	|	n	-	0	0	0	0		=	/v:ひら
+text	ひら|
+case	border	5392	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5393	/v:\\>
+case	border	5392	0	3	0	-	g*	|	n	-	0	0	0	0		=	/v:ひら
+case	border	5392	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<ひら\\>
+text	x²⁵foo😀_1_1
+text	||oo|1_1
+case	border	5394	0	3	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	0	0	0	0		5395	/v:\\<..
+case	border	5394	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5394	0	7	0	-	g*	|	n	-	0	6	0	6		=	/v:foo
+case	border	5394	0	1	0	-	*	|	n	-	0	3	0	3		=	/v:\\<⁵\\>
+text	|x²|⁵|foo|😀|_1_1
+case	border	5394	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5396	/v:\\<
+text	|²|foo|_1_1
+case	border	5394	0	6	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	0	0	0	0		5397	/v:\\<.\\>
+text	x²x²éx²	한글é-é 
+case	border	5398	1	11	0	-	#	|	n	-	1	11	1	11		=
+case	border	5398	1	9	0	-	*	|	n	-	1	6	1	6		=	/v:\\<é\\>
+text	|²|²|²	|-| 
+case	border	5398	1	11	0	-	:%s/\\<lt>\\k\\+/|/ge<CR>	|	n	-	1	0	1	0		5399	/v:\\<\\k\\+
+text	x²x²éx²	한글|-| 
+case	border	5398	0	1	0	-	:%s/\\<lt>é\\>/|/ge<CR>	|	n	-	1	0	1	0		5400	/v:\\<é\\>
+text	|²|²éx²	한글é-é 
+case	border	5398	1	3	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	0	0	0	0		5401	/v:\\<x\\>
+case	border	5398	1	11	0	-	#	|	n	-	1	11	1	11		=
+text	foo 	é-foo_1ひらé
+case	border	5402	1	7	0	-	2*	|	n	-	1	3	1	3		=	/v:\\<foo_1\\>
+text	foo 	é-foo_1|é
+case	border	5402	1	2	0	-	:%s/\\<lt>..\\>/|/ge<CR>	|	n	-	1	0	1	0		5403	/v:\\<..\\>
+text	| 	é-|_1ひらé
+case	border	5402	0	3	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	1	0	1	0		5404	/v:\\<foo
+case	border	5402	0	2	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5402	0	1	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	0	1	0	1		=	/v:\\<x\\>
+case	border	5402	1	2	0	-	:%s/\\<lt>変数/|/ge<CR>	|	n	-	1	2	1	2		=	/v:\\<変数
+case	border	138	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<é\\>
+case	border	138	0	0	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<..
+case	border	138	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<é\\>
+case	border	138	0	0	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	0	0	0	0		5278	/v:\\<.\\>
+case	border	138	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:é
+case	border	138	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<é\\>
+text	 ⁵éαβ	カタ変x²ひら
+case	border	5405	0	6	0	-	*	|	n	-	0	4	0	4		=	/v:\\<éαβ\\>
+case	border	5405	1	15	0	-	g*	|	n	-	1	12	1	12		=	/v:ひら
+case	border	5405	0	8	0	-	g*	|	n	-	0	4	0	4		=	/v:éαβ
+case	border	5405	0	4	0	-	:%s/変数\\>/|/ge<CR>	|	n	-	0	4	0	4		=	/v:変数\\>
+case	border	5405	1	10	0	-	2*	|	n	-	1	12	1	12		=	/v:\\<ひら\\>
+case	border	5405	1	3	0	-	g*	|	n	-	1	0	1	0		=	/v:カタ
+text	⁵変foo	変数foo😀⁵
+case	border	5406	0	0	0	-	g*	|	n	-	1	13	1	13		=	/v:⁵
+case	border	5406	1	13	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<⁵\\>
+case	border	5406	0	6	0	-	3*	|	n	-	1	6	1	6		=	/v:\\<foo\\>
+case	border	5406	0	8	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<foo\\>
+case	border	5406	1	6	0	-	*	|	n	-	0	6	0	6		=	/v:\\<foo\\>
+case	border	5406	0	3	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<変\\>
+text	😀😀	é 	変 
+case	border	5407	1	0	0	-	#	|	n	-	1	0	1	0		=	/v:\\<é\\>
+text	|	| 	| 
+case	border	5407	1	0	0	-	:%s/\\<lt>\\k\\+/|/ge<CR>	|	n	-	2	0	2	0		5408	/v:\\<\\k\\+
+case	border	5407	1	2	0	-	g*	|	n	-	1	2	1	2		=
+case	border	5407	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<😀😀\\>
+case	border	5407	2	0	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	2	0	2	0		=	/v:\\<foo
+case	border	5407	1	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<é\\>
+text	 foox²変数_1x	-_1αβ한글 	¹😀
+case	border	5409	1	5	0	-	2*	|	n	-	1	1	1	1		=	/v:\\<_1αβ\\>
+text	 |foox²|変数|_1x	-|_1αβ|한글 	¹|😀
+case	border	5409	1	2	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5410	/v:\\<
+case	border	5409	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5410	/v:\\<
+case	border	5409	0	15	0	-	2*	|	n	-	0	13	0	13		=	/v:\\<_1x\\>
+case	border	5409	1	0	0	-	*	|	n	-	1	1	1	1		=	/v:\\<_1αβ\\>
+case	border	5409	1	2	0	-	g*	|	n	-	1	1	1	1		=	/v:_1αβ
+text	😀foo⁵αβ	-、_1変数x-
+case	border	5411	0	6	0	-	g*	|	n	-	0	4	0	4		=	/v:foo
+text	😀foo⁵αβ	-、_1|x-
+case	border	5411	1	4	0	-	:%s/変数\\>/|/ge<CR>	|	n	-	1	0	1	0		5412	/v:変数\\>
+case	border	5411	1	5	0	-	2*	|	n	-	1	4	1	4		=	/v:\\<_1\\>
+text	|oo|β	-、|||
+case	border	5411	1	1	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	1	0	1	0		5413	/v:\\<..
+case	border	5411	1	0	0	-	*	|	n	-	1	4	1	4		=	/v:\\<_1\\>
+case	border	5411	0	4	0	-	g*	|	n	-	0	4	0	4		=	/v:foo
+text	カタ「「한글	foo、ひら	x変foo カタ
+case	border	5414	2	0	0	-	*	|	n	-	2	0	2	0		=	/v:\\<x\\>
+case	border	5414	0	9	0	-	2*	|	n	-	0	12	0	12		=	/v:\\<한글\\>
+case	border	5414	0	15	0	-	3*	|	n	-	0	12	0	12		=	/v:\\<한글\\>
+case	border	5414	2	8	0	-	2*	|	n	-	2	8	2	8		=	/v:\\<カタ\\>
+text	カタ「「|	foo、ひら	x変foo カタ
+case	border	5414	2	7	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	0	0	0	0		5415	/v:한글\\>
+text	カタ「「한글	foo、ひら	|変foo カタ
+case	border	5414	1	0	0	-	:%s/x\\>/|/ge<CR>	|	n	-	2	0	2	0		5416	/v:x\\>
+text	αβ 、x変数😀 
+case	border	5417	0	9	0	-	*	|	n	-	0	9	0	9		=	/v:\\<変数\\>
+text	αβ 、x|😀 
+case	border	5417	0	12	0	-	:%s/変数\\>/|/ge<CR>	|	n	-	0	0	0	0		5418	/v:変数\\>
+case	border	5417	0	5	0	-	#	|	n	-	0	8	0	8		=	/v:\\<x\\>
+case	border	5417	0	2	0	-	#	|	n	-	0	0	0	0		=	/v:\\<αβ\\>
+case	border	5417	0	9	0	-	*	|	n	-	0	9	0	9		=	/v:\\<変数\\>
+case	border	5417	0	8	0	-	#	|	n	-	0	8	0	8		=	/v:\\<x\\>
+text	é変x¹ 、	 	foo_1カタひら
+case	border	5419	2	5	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	2	5	2	5		=	/v:\\<変数\\>
+case	border	5419	0	2	0	-	#	|	n	-	0	2	0	2		=	/v:\\<変\\>
+text	|¹ 、	 	|
+case	border	5419	2	4	0	-	:%s/\\k\\+\\>/|/ge<CR>	|	n	-	2	0	2	0		5420	/v:\\k\\+\\>
+text	|変x¹ 、	 	foo_1カタひら
+case	border	5419	2	3	0	-	:%s/é\\>/|/ge<CR>	|	n	-	0	0	0	0		5421	/v:é\\>
+text	é|変|x|¹ 、	 	foo_1|カタ|ひら|
+case	border	5419	2	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5422	/v:\\>
+case	border	5419	2	4	0	-	3*	|	n	-	2	0	2	0		=	/v:\\<foo_1\\>
+text	foo_1⁵x²、😀	_1
+case	border	5423	1	1	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<_1\\>
+case	border	5423	1	0	0	-	#	|	n	-	1	0	1	0		=	/v:\\<_1\\>
+case	border	5423	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<foo_1\\>
+case	border	5423	0	9	0	-	3*	|	n	-	0	14	0	14		=	/v:\\<😀\\>
+case	border	5423	0	3	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<foo_1\\>
+case	border	5423	1	1	0	-	g*	|	n	-	0	3	0	3		=	/v:_1
+text	_1変😀😀fooé-
+case	border	5424	0	16	0	-	*	|	n	-	0	13	0	13		=	/v:\\<fooé\\>
+case	border	5424	0	9	0	-	g*	|	n	-	0	5	0	5		=	/v:😀😀
+case	border	5424	0	14	0	-	:%s/\\<lt>カタ\\>/|/ge<CR>	|	n	-	0	14	0	14		=	/v:\\<カタ\\>
+case	border	5424	0	18	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	0	18	0	18		=	/v:한글\\>
+text	|変😀😀fooé-
+case	border	5424	0	5	0	-	:%s/\\w\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5425	/v:\\w\\+\\>
+case	border	5424	0	2	0	-	*	|	n	-	0	2	0	2		=	/v:\\<変\\>
+text	「😀_1_1変数	αβ αβ
+case	border	5426	1	7	0	-	2*	|	n	-	1	5	1	5		=	/v:\\<αβ\\>
+case	border	5426	0	11	0	-	*	|	n	-	0	11	0	11		=	/v:\\<変数\\>
+text	「😀_1_1|	αβ αβ
+case	border	5426	0	9	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	0	0	0	0		5427	/v:\\<変数\\>
+text	「😀_1_1|	| |
+case	border	5426	1	7	0	-	:%s/\\<lt>..\\>/|/ge<CR>	|	n	-	1	0	1	0		5428	/v:\\<..\\>
+text	「😀|_1_1|変数|	αβ| αβ|
+case	border	5426	1	5	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5429	/v:\\>
+case	border	5426	1	4	0	-	#	|	n	-	1	0	1	0		=	/v:\\<αβ\\>
+text	「	foo¹é変 
+case	border	5430	1	2	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<foo\\>
+case	border	5430	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:「
+case	border	5430	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:「
+text	「	|¹é変 
+case	border	5430	0	0	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5431	/v:\\<\\w\\+\\>
+text	「	foo¹|変 
+case	border	5430	0	0	0	-	:%s/\\<lt>é\\>/|/ge<CR>	|	n	-	1	0	1	0		5432	/v:\\<é\\>
+case	border	5430	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:「
+text	x αβx
+case	border	5433	0	1	0	-	g*	|	n	-	0	2	0	2		=	/v:αβx
+case	border	5433	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5433	0	6	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	0	6	0	6		=	/v:\\<😀
+case	border	5433	0	4	0	-	#	|	n	-	0	2	0	2		=	/v:\\<αβx\\>
+case	border	5433	0	2	0	-	g*	|	n	-	0	2	0	2		=	/v:αβx
+case	border	5433	0	6	0	-	3*	|	n	-	0	2	0	2		=	/v:\\<αβx\\>
+text	x	é、x²x²	ひら、、
+case	border	5434	1	9	0	-	2*	|	n	-	1	9	1	9		=	/v:²
+text	x|	é|、x|²x|²	ひら|、、
+case	border	5434	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5435	/v:\\>
+text	|x	|é、|x²|x²	|ひら、、
+case	border	5434	1	6	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5436	/v:\\<
+text	x	|、x²x²	ひら、、
+case	border	5434	1	2	0	-	:%s/\\<lt>é/|/ge<CR>	|	n	-	1	0	1	0		5437	/v:\\<é
+text	|	|、|²|²	|、、
+case	border	5434	1	8	0	-	:%s/\\<lt>\\k\\+/|/ge<CR>	|	n	-	2	0	2	0		5438	/v:\\<\\k\\+
+case	border	5434	2	9	0	-	*	|	n	-	2	6	2	6		=	/v:、、
+text	⁵foo変数	x¹	😀¹😀foo変数ひらひら
+text	⁵|foo|変数|	x|¹	😀|¹😀|foo|変数|ひらひら|
+case	border	5439	0	4	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5440	/v:\\>
+case	border	5439	2	11	0	-	3*	|	n	-	0	3	0	3		=	/v:\\<foo\\>
+case	border	5439	1	1	0	-	g*	|	n	-	2	4	2	4		=	/v:¹
+text	⁵foo|	x¹	😀¹😀foo|ひらひら
+case	border	5439	0	3	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	2	0	2	0		5441	/v:\\<変数\\>
+case	border	5439	0	4	0	-	#	|	n	-	2	10	2	10		=	/v:\\<foo\\>
+case	border	5439	2	28	0	-	*	|	n	-	2	19	2	19		=	/v:\\<ひらひら\\>
+text	한글x²変😀😀	é😀¹αβ
+case	border	5442	0	3	0	-	*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5442	0	12	0	-	*	|	n	-	0	12	0	12		=	/v:\\<😀😀\\>
+case	border	5442	1	10	0	-	3*	|	n	-	1	8	1	8		=	/v:\\<αβ\\>
+case	border	5442	0	7	0	-	*	|	n	-	0	9	0	9		=	/v:\\<変\\>
+text	|²|	|¹|
+case	border	5442	1	2	0	-	:%s/\\<lt>\\k\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5443	/v:\\<\\k\\+\\>
+case	border	5442	0	7	0	-	*	|	n	-	0	9	0	9		=	/v:\\<変\\>
+text	 xx
+case	border	5444	0	1	0	-	*	|	n	-	0	1	0	1		=	/v:\\<xx\\>
+case	border	5444	0	2	0	-	*	|	n	-	0	1	0	1		=	/v:\\<xx\\>
+case	border	5444	0	2	0	-	g*	|	n	-	0	1	0	1		=	/v:xx
+case	border	5444	0	1	0	-	#	|	n	-	0	1	0	1		=	/v:\\<xx\\>
+case	border	5444	0	2	0	-	3*	|	n	-	0	1	0	1		=	/v:\\<xx\\>
+case	border	5444	0	0	0	-	g*	|	n	-	0	1	0	1		=	/v:xx
+text	¹x²	カタ_1 ¹-「_1
+case	border	5445	1	3	0	-	g*	|	n	-	1	0	1	0		=	/v:カタ
+case	border	5445	0	3	0	-	*	|	n	-	0	3	0	3		=	/v:²
+text	¹|²	|タ|1 ¹-「|1
+case	border	5445	0	2	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	1	0	1	0		5446	/v:\\<.
+case	border	5445	0	0	0	-	*	|	n	-	0	2	0	2		=	/v:\\<x\\>
+case	border	5445	0	0	0	-	*	|	n	-	0	2	0	2		=	/v:\\<x\\>
+case	border	5445	1	12	0	-	#	|	n	-	1	6	1	6		=	/v:\\<_1\\>
+text	「 、 	 
+case	border	5447	1	0	0	-	*	|	n	-	1	0	1	0		=
+case	border	5447	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		=	/v:\\>
+case	border	5447	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:「
+case	border	5447	1	0	0	-	2*	|	n	-	1	0	1	0		=
+case	border	5447	1	0	0	-	3*	|	n	-	1	0	1	0		=
+case	border	5447	0	3	0	-	#	|	n	-	0	4	0	4		=	/v:、
+text	x²x²	é⁵x²カタ한글x²	変
+case	border	5448	1	21	0	-	*	|	n	-	0	1	0	1		=	/v:²
+case	border	5448	1	8	0	-	3*	|	n	-	1	8	1	8		=	/v:\\<カタ\\>
+case	border	5448	1	11	0	-	g*	|	n	-	1	8	1	8		=	/v:カタ
+case	border	5448	0	1	0	-	*	|	n	-	1	5	1	5		=	/v:\\<x\\>
+text	x|²x|²	é|⁵|x|²カタ|한글|x|²	変|
+case	border	5448	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5449	/v:\\>
+case	border	5448	1	21	0	-	:%s/\\<lt>😀\\>/|/ge<CR>	|	n	-	1	21	1	21		=	/v:\\<😀\\>
+text	x²⁵変数	x²、、fooカタfoo	¹xx²foo한글
+case	border	5450	1	10	0	-	*	|	n	-	1	18	1	18		=	/v:\\<foo\\>
+text	x|²⁵|変数|	x|²、、foo|カタ|foo|	¹xx|²foo|한글|
+case	border	5450	0	1	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5451	/v:\\>
+case	border	5450	1	1	0	-	2*	|	n	-	2	6	2	6		=	/v:\\<foo\\>
+text	|x²|⁵|変数	|x²、、|foo|カタ|foo	¹|xx²|foo|한글
+case	border	5450	1	9	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5452	/v:\\<
+text	|²⁵変数	|²、、|カタ|	¹|²|한글
+case	border	5450	1	15	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	2	0	2	0		5453	/v:\\<\\w\\+\\>
+text	|²|	|²、、|	¹|²|
+case	border	5450	2	12	0	-	:%s/\\k\\+\\>/|/ge<CR>	|	n	-	2	0	2	0		5454	/v:\\k\\+\\>
+text	カタ
+case	border	5455	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5455	0	3	0	-	:%s/x\\>/|/ge<CR>	|	n	-	0	3	0	3		=	/v:x\\>
+case	border	5455	0	3	0	-	g*	|	n	-	0	0	0	0		=	/v:カタ
+case	border	5455	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5455	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5455	0	3	0	-	*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5301	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:、
+case	border	5301	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:、
+case	border	5301	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:、
+case	border	5301	0	0	0	-	:%s/\\<lt>한글\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5301	0	0	0	-	:%s/\\<lt>\\w\\+/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<\\w\\+
+case	border	5301	0	0	0	-	:%s/\\<lt>カタ\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+text	_1_1	 変
+case	border	5456	0	2	0	-	*	|	n	-	0	0	0	0		=	/v:\\<_1_1\\>
+case	border	5456	1	1	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	1	1	1	1		=	/v:\\<x\\>
+case	border	5456	0	3	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<_1_1\\>
+case	border	5456	1	0	0	-	*	|	n	-	1	1	1	1		=	/v:\\<変\\>
+text	|	 |
+case	border	5456	1	1	0	-	:%s/\\<lt>\\k\\+\\>/|/ge<CR>	|	n	-	1	1	1	1		5457	/v:\\<\\k\\+\\>
+case	border	5456	0	3	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<_1_1\\>
+text	_1αβ-	カタfoo	、😀カタ-
+case	border	5458	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<_1αβ\\>
+text	|_1αβ-	|カタ|foo	、|😀|カタ-
+case	border	5458	2	10	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5459	/v:\\<
+text	_1αβ-	カタ|	、😀カタ-
+case	border	5458	1	8	0	-	:%s/foo\\>/|/ge<CR>	|	n	-	1	0	1	0		5460	/v:foo\\>
+case	border	5458	1	3	0	-	#	|	n	-	2	7	2	7		=	/v:\\<カタ\\>
+case	border	5458	0	1	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<_1αβ\\>
+case	border	5458	1	7	0	-	2*	|	n	-	1	6	1	6		=	/v:\\<foo\\>
+text	😀_1	foo¹カタéx変数	変x
+case	border	5461	1	13	0	-	*	|	n	-	1	11	1	11		=	/v:\\<éx\\>
+text	😀|	foo¹|||	|
+case	border	5461	1	13	0	-	:%s/\\<lt>..\\>/|/ge<CR>	|	n	-	2	0	2	0		5462	/v:\\<..\\>
+case	border	5461	2	3	0	-	*	|	n	-	2	3	2	3		=	/v:\\<x\\>
+case	border	5461	0	4	0	-	2*	|	n	-	0	4	0	4		=	/v:\\<_1\\>
+case	border	5461	0	4	0	-	#	|	n	-	0	4	0	4		=	/v:\\<_1\\>
+case	border	5461	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<😀\\>
+text	、😀 foo	αβカタ「ひらx、
+case	border	5463	0	10	0	-	#	|	n	-	0	8	0	8		=	/v:\\<foo\\>
+case	border	5463	0	8	0	-	*	|	n	-	0	8	0	8		=	/v:\\<foo\\>
+text	、|😀 |foo	|αβ|カタ「|ひら|x、
+case	border	5463	1	19	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5464	/v:\\<
+case	border	5463	1	13	0	-	#	|	n	-	1	13	1	13		=	/v:\\<ひら\\>
+case	border	5463	0	9	0	-	*	|	n	-	0	8	0	8		=	/v:\\<foo\\>
+case	border	5463	0	8	0	-	*	|	n	-	0	8	0	8		=	/v:\\<foo\\>
+text	xx⁵、 αβ
+case	border	5465	0	1	0	-	*	|	n	-	0	0	0	0		=	/v:\\<xx\\>
+case	border	5465	0	8	0	-	#	|	n	-	0	9	0	9		=	/v:\\<αβ\\>
+case	border	5465	0	9	0	-	g*	|	n	-	0	9	0	9		=	/v:αβ
+case	border	5465	0	1	0	-	*	|	n	-	0	0	0	0		=	/v:\\<xx\\>
+case	border	5465	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<xx\\>
+text	xx|⁵|、 αβ|
+case	border	5465	0	5	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5466	/v:\\>
+text	é한글「 「	-カタ_1foo
+case	border	5467	0	8	0	-	*	|	n	-	0	12	0	12		=	/v:「
+case	border	5467	0	5	0	-	3*	|	n	-	0	2	0	2		=	/v:\\<한글\\>
+case	border	5467	0	2	0	-	2*	|	n	-	0	2	0	2		=	/v:\\<한글\\>
+text	|é|한글「 「	-|カタ|_1foo
+case	border	5467	0	11	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5468	/v:\\<
+case	border	5467	1	10	0	-	2*	|	n	-	1	7	1	7		=	/v:\\<_1foo\\>
+case	border	5467	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<é\\>
+text	ひら変x²αβ_1é、	😀é¹x²éfoo
+case	border	5469	0	12	0	-	*	|	n	-	0	12	0	12		=	/v:\\<αβ_1é\\>
+case	border	5469	0	0	0	-	:%s/変数\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:変数\\>
+case	border	5469	0	14	0	-	*	|	n	-	0	12	0	12		=	/v:\\<αβ_1é\\>
+case	border	5469	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<ひら\\>
+case	border	5469	0	14	0	-	g*	|	n	-	0	12	0	12		=	/v:αβ_1é
+case	border	5469	1	13	0	-	:%s/\\<lt>한글/|/ge<CR>	|	n	-	1	13	1	13		=	/v:\\<한글
+text	x「éx²	カタfoo変한글¹カタfoo	_1x_1カタ変ひら
+text	|x「|éx²	|カタ|foo|変|한글¹|カタ|foo	|_1x_1|カタ|変|ひら
+case	border	5470	1	12	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5471	/v:\\<
+case	border	5470	0	7	0	-	#	|	n	-	0	7	0	7		=	/v:²
+case	border	5470	1	8	0	-	*	|	n	-	1	26	1	26		=	/v:\\<foo\\>
+case	border	5470	2	14	0	-	#	|	n	-	2	14	2	14		=	/v:\\<ひら\\>
+case	border	5470	0	6	0	-	#	|	n	-	0	4	0	4		=	/v:\\<éx\\>
+case	border	5470	1	20	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5471	/v:\\<
+text	  	é¹한글、foo--
+text	  	|é¹|한글、|foo--
+case	border	5472	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5473	/v:\\<
+text	  	|¹한글、foo--
+case	border	5472	1	14	0	-	:%s/\\<lt>é\\>/|/ge<CR>	|	n	-	1	0	1	0		5474	/v:\\<é\\>
+text	  	|¹|、|--
+case	border	5472	0	0	0	-	:%s/\\<lt>\\k\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5475	/v:\\<\\k\\+\\>
+case	border	5472	0	0	0	-	3*	|	n	-	0	0	0	0		=
+case	border	5472	1	7	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	1	7	1	7		=	/v:\\<x\\>
+case	border	5472	0	1	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	0	1	0	1		=	/v:\\<x\\>
+text	x²「-αβ⁵カタ
+case	border	5476	0	14	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	0	14	0	14		=	/v:\\<foo
+case	border	5476	0	6	0	-	2*	|	n	-	0	7	0	7		=	/v:\\<αβ\\>
+case	border	5476	0	0	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+text	x|²「-αβ|⁵|カタ|
+case	border	5476	0	11	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5477	/v:\\>
+case	border	5476	0	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5477	/v:\\>
+case	border	5476	0	1	0	-	*	|	n	-	0	7	0	7		=	/v:\\<αβ\\>
+text	 αβひら _1	カタ 変x²カタx 	¹x⁵「x²
+case	border	5478	1	13	0	-	2*	|	n	-	1	13	1	13		=	/v:\\<カタ\\>
+case	border	5478	2	6	0	-	g*	|	n	-	1	10	1	10		=	/v:x
+case	border	5478	0	3	0	-	g*	|	n	-	0	1	0	1		=	/v:αβ
+text	 αβ|ひら| _1|	カタ| 変|x|²カタ|x| 	¹x|⁵|「x|²
+case	border	5478	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5479	/v:\\>
+case	border	5478	1	3	0	-	3*	|	n	-	1	13	1	13		=	/v:\\<カタ\\>
+case	border	5478	1	19	0	-	g*	|	n	-	2	2	2	2		=	/v:x
+text	⁵、한글	カタ変数、éfooひらひら
+case	border	5480	0	6	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	0	6	0	6		=	/v:\\<\\w\\+\\>
+case	border	5480	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:⁵
+case	border	5480	0	6	0	-	#	|	n	-	0	6	0	6		=	/v:\\<한글\\>
+text	|、|	|、|
+case	border	5480	1	3	0	-	:%s/\\<lt>\\k\\+/|/ge<CR>	|	n	-	1	0	1	0		5481	/v:\\<\\k\\+
+text	⁵、한글	カタ変数、é|ひらひら
+case	border	5480	1	19	0	-	:%s/\\w\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5482	/v:\\w\\+\\>
+case	border	5480	1	9	0	-	*	|	n	-	1	6	1	6		=	/v:\\<変数\\>
+text	変数ひら¹-カタ⁵「
+text	変数ひら¹-|⁵「
+case	border	5483	0	0	0	-	:%s/\\<lt>カタ/|/ge<CR>	|	n	-	0	0	0	0		5484	/v:\\<カタ
+case	border	5483	0	9	0	-	g*	|	n	-	0	6	0	6		=	/v:ひら
+case	border	5483	0	6	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<ひら\\>
+case	border	5483	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5483	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5483	0	12	0	-	:%s/\\<lt>한글/|/ge<CR>	|	n	-	0	12	0	12		=	/v:\\<한글
+text	「αβカタx²한글	x²変数ひら 	αβ
+case	border	5485	0	16	0	-	2*	|	n	-	0	16	0	16		=	/v:\\<한글\\>
+text	「||||	||| 	|
+case	border	5485	2	0	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	2	0	2	0		5486	/v:\\<..
+case	border	5485	2	2	0	-	*	|	n	-	0	3	0	3		=	/v:\\<αβ\\>
+case	border	5485	2	2	0	-	2*	|	n	-	2	0	2	0		=	/v:\\<αβ\\>
+text	「αβ|カタ|x|²한글|	x|²変数|ひら| 	αβ|
+case	border	5485	2	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5487	/v:\\>
+case	border	5485	2	2	0	-	*	|	n	-	0	3	0	3		=	/v:\\<αβ\\>
+text	-αβ「変⁵変数	ひら変数_1 
+case	border	5488	0	17	0	-	*	|	n	-	1	6	1	6		=	/v:\\<変数\\>
+text	-αβ|「変|⁵|変数|	ひら|変数|_1| 
+case	border	5488	0	14	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5489	/v:\\>
+case	border	5488	1	13	0	-	*	|	n	-	1	12	1	12		=	/v:\\<_1\\>
+case	border	5488	0	17	0	-	*	|	n	-	1	6	1	6		=	/v:\\<変数\\>
+case	border	5488	0	8	0	-	*	|	n	-	0	8	0	8		=	/v:\\<変\\>
+case	border	5488	1	12	0	-	g*	|	n	-	1	12	1	12		=	/v:_1
+text	_1foofoo	x²αβ foo 	カタ
+case	border	5490	1	7	0	-	2*	|	n	-	1	8	1	8		=	/v:\\<foo\\>
+case	border	5490	1	10	0	-	:%s/\\<lt>é\\>/|/ge<CR>	|	n	-	1	10	1	10		=	/v:\\<é\\>
+case	border	5490	2	0	0	-	2*	|	n	-	2	0	2	0		=	/v:\\<カタ\\>
+case	border	5490	2	0	0	-	2*	|	n	-	2	0	2	0		=	/v:\\<カタ\\>
+case	border	5490	2	3	0	-	:%s/\\<lt>한글/|/ge<CR>	|	n	-	2	3	2	3		=	/v:\\<한글
+case	border	5490	1	5	0	-	*	|	n	-	1	3	1	3		=	/v:\\<αβ\\>
+text	foo変数	foofoo変	「x ¹
+case	border	5491	1	5	0	-	#	|	n	-	1	0	1	0		=	/v:\\<foofoo\\>
+case	border	5491	2	3	0	-	g*	|	n	-	2	3	2	3		=	/v:x
+case	border	5491	2	3	0	-	*	|	n	-	2	3	2	3		=	/v:\\<x\\>
+case	border	5491	0	6	0	-	*	|	n	-	0	3	0	3		=	/v:\\<変数\\>
+text	|foo|変数	|foofoo|変	「|x ¹
+case	border	5491	0	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5492	/v:\\<
+case	border	5491	2	0	0	-	#	|	n	-	2	3	2	3		=	/v:\\<x\\>
+text	한글fooひらfoo「한글
+case	border	5493	0	0	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5493	0	6	0	-	#	|	n	-	0	15	0	15		=	/v:\\<foo\\>
+case	border	5493	0	24	0	-	2*	|	n	-	0	21	0	21		=	/v:\\<한글\\>
+case	border	5493	0	21	0	-	2*	|	n	-	0	21	0	21		=	/v:\\<한글\\>
+case	border	5493	0	18	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5493	0	16	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	0	16	0	16		=	/v:\\<.\\>
+text	é変数😀カタx😀
+case	border	5494	0	2	0	-	2*	|	n	-	0	2	0	2		=	/v:\\<変数\\>
+case	border	5494	0	2	0	-	*	|	n	-	0	2	0	2		=	/v:\\<変数\\>
+case	border	5494	0	12	0	-	#	|	n	-	0	12	0	12		=	/v:\\<カタ\\>
+text	|変数😀カタx😀
+case	border	5494	0	18	0	-	:%s/é\\>/|/ge<CR>	|	n	-	0	0	0	0		5495	/v:é\\>
+case	border	5494	0	12	0	-	*	|	n	-	0	12	0	12		=	/v:\\<カタ\\>
+text	é変数|カタx|
+case	border	5494	0	15	0	-	:%s/\\<lt>😀\\>/|/ge<CR>	|	n	-	0	0	0	0		5496	/v:\\<😀\\>
+text	¹	-変数😀- 	変数変数変数¹⁵変数αβ
+case	border	5497	1	1	0	-	3*	|	n	-	2	23	2	23		=	/v:\\<変数\\>
+case	border	5497	1	7	0	-	*	|	n	-	1	7	1	7		=	/v:\\<😀\\>
+case	border	5497	0	0	0	-	g*	|	n	-	2	18	2	18		=	/v:¹
+case	border	5497	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:¹
+case	border	5497	1	0	0	-	#	|	n	-	2	23	2	23		=	/v:\\<変数\\>
+case	border	5497	0	0	0	-	:%s/foo\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:foo\\>
+text	αβ😀-	é한글	foo変αβfoofoox²
+case	border	5498	2	1	0	-	g*	|	n	-	2	10	2	10		=	/v:foo
+text	|αβ|😀-	|é|한글	|foo|変|αβfoofoox²
+case	border	5498	0	2	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5499	/v:\\<
+case	border	5498	2	6	0	-	g*	|	n	-	2	6	2	6		=	/v:αβfoofoox
+text	αβ|😀|-	é|한글|	foo|変|αβfoofoox|²
+case	border	5498	0	8	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5500	/v:\\>
+case	border	5498	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5500	/v:\\>
+case	border	5498	1	5	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5500	/v:\\>
+text	x	、x
+case	border	5501	0	0	0	-	*	|	n	-	1	3	1	3		=	/v:\\<x\\>
+case	border	5501	1	0	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	1	0	1	0		=	/v:\\<変数\\>
+case	border	5501	0	0	0	-	*	|	n	-	1	3	1	3		=	/v:\\<x\\>
+text	|	、|
+case	border	5501	0	0	0	-	:%s/\\w\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5502	/v:\\w\\+\\>
+case	border	5501	1	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5501	0	0	0	-	g*	|	n	-	1	3	1	3		=	/v:x
+case	border	138	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<é\\>
+case	border	138	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:é
+text	é|
+case	border	138	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5503	/v:\\>
+text	|é
+case	border	138	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5504	/v:\\<
+case	border	138	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:é
+case	border	138	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<é\\>
+text	 	、
+case	border	5505	0	0	0	-	3*	|	n	-	0	0	0	0		=
+case	border	5505	0	0	0	-	g*	|	n	-	0	0	0	0		=
+case	border	5505	1	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		=	/v:\\<
+case	border	5505	0	0	0	-	*	|	n	-	0	0	0	0		=
+case	border	5505	0	0	0	-	3*	|	n	-	0	0	0	0		=
+case	border	5505	0	0	0	-	3*	|	n	-	0	0	0	0		=
+text	「変数-x²ひら foo	é 
+case	border	5506	0	10	0	-	g*	|	n	-	0	10	0	10		=	/v:x
+text	「変数|-x|²ひら| foo|	é| 
+case	border	5506	0	19	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5507	/v:\\>
+case	border	5506	0	11	0	-	#	|	n	-	0	13	0	13		=	/v:\\<ひら\\>
+text	「|変数-|x²|ひら |foo	|é 
+case	border	5506	1	2	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5508	/v:\\<
+case	border	5506	0	13	0	-	*	|	n	-	0	13	0	13		=	/v:\\<ひら\\>
+case	border	5506	0	22	0	-	2*	|	n	-	0	20	0	20		=	/v:\\<foo\\>
+text	「αβ-変数foofooé	変
+case	border	5509	1	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<変\\>
+text	「|αβ-|変数|foofooé	|変
+case	border	5509	1	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5510	/v:\\<
+case	border	5509	0	8	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5510	/v:\\<
+case	border	5509	0	11	0	-	:%s/\\<lt>x/|/ge<CR>	|	n	-	0	11	0	11		=	/v:\\<x
+case	border	5509	1	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5510	/v:\\<
+case	border	5509	0	14	0	-	3*	|	n	-	0	14	0	14		=	/v:\\<foofooé\\>
+text	ひらé変「한글éfoo	 _1	_1「foo変数αβ
+case	border	5511	2	6	0	-	*	|	n	-	2	5	2	5		=	/v:\\<foo\\>
+case	border	5511	0	23	0	-	#	|	n	-	0	20	0	20		=	/v:\\<éfoo\\>
+case	border	5511	0	24	0	-	g*	|	n	-	0	20	0	20		=	/v:éfoo
+text	ひら|é|変|「한글|éfoo|	 _1|	_1|「foo|変数|αβ|
+case	border	5511	2	8	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5512	/v:\\>
+case	border	5511	0	11	0	-	2*	|	n	-	0	14	0	14		=	/v:\\<한글\\>
+case	border	5511	2	8	0	-	g*	|	n	-	2	8	2	8		=	/v:変数
+text	-- αβfooxひら	_1変数カタ	αβαβ_1αβ「
+case	border	5513	1	1	0	-	g*	|	n	-	2	8	2	8		=	/v:_1
+text	-- |αβfoox|ひら	|_1|変数|カタ	|αβαβ_1αβ「
+case	border	5513	1	1	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5514	/v:\\<
+case	border	5513	2	14	0	-	2*	|	n	-	2	14	2	14		=	/v:「
+case	border	5513	0	9	0	-	*	|	n	-	0	3	0	3		=	/v:\\<αβfoox\\>
+text	-- |foox|	|||	|αβ_1αβ「
+case	border	5513	1	8	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	2	0	2	0		5515	/v:\\<..
+case	border	5513	2	12	0	-	2*	|	n	-	2	0	2	0		=	/v:\\<αβαβ_1αβ\\>
+case	border	5284	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5284	0	1	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5284	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5284	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5284	0	1	0	-	g*	|	n	-	0	0	0	0		=	/v:foo
+case	border	5284	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	foo αβ-¹⁵	-	foo x
+text	|foo |αβ-¹|⁵	-	|foo |x
+case	border	5516	0	1	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5517	/v:\\<
+case	border	5516	1	0	0	-	#	|	n	-	0	8	0	8		=	/v:-
+case	border	5516	1	0	0	-	*	|	n	-	0	8	0	8		=	/v:-
+case	border	5516	2	2	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5516	1	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5517	/v:\\<
+case	border	5516	2	1	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	 x²αβ_1ひらfoo-
+case	border	5518	0	19	0	-	*	|	n	-	0	19	0	19		=	/v:-
+case	border	5518	0	6	0	-	*	|	n	-	0	4	0	4		=	/v:\\<αβ_1\\>
+case	border	5518	0	2	0	-	*	|	n	-	0	4	0	4		=	/v:\\<αβ_1\\>
+case	border	5518	0	10	0	-	*	|	n	-	0	10	0	10		=	/v:\\<ひら\\>
+text	 |x²|αβ_1|ひら|foo-
+case	border	5518	0	8	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	1	0	1		5519	/v:\\<
+case	border	5518	0	19	0	-	2*	|	n	-	0	19	0	19		=	/v:-
+text	_1変数変数-x²	カタfooひら「	é😀変数éカタ_1
+case	border	5520	2	6	0	-	g*	|	n	-	0	2	0	2		=	/v:変数
+case	border	5520	2	12	0	-	*	|	n	-	2	0	2	0		=	/v:\\<é\\>
+text	_1変数変数-|²	カタfooひら「	é😀変数éカタ_1
+case	border	5520	0	0	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	0	0	0	0		5521	/v:\\<x\\>
+case	border	5520	1	7	0	-	2*	|	n	-	1	6	1	6		=	/v:\\<foo\\>
+text	|_1|変数変数-|x²	|カタ|foo|ひら「	|é|😀|変数|é|カタ|_1
+case	border	5520	1	8	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5522	/v:\\<
+case	border	5520	1	15	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5522	/v:\\<
+text	 カタ¹⁵
+case	border	5523	0	4	0	-	*	|	n	-	0	1	0	1		=	/v:\\<カタ\\>
+case	border	5523	0	0	0	-	:%s/\\<lt>\\w\\+/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<\\w\\+
+text	 カタ|¹⁵|
+case	border	5523	0	7	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	1	0	1		5524	/v:\\>
+case	border	5523	0	0	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<😀
+case	border	5523	0	9	0	-	#	|	n	-	0	9	0	9		=	/v:\\<⁵\\>
+case	border	5523	0	1	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	1	0	1		5524	/v:\\>
+text	 😀変_1「ひらx	foo	「é¹「⁵
+case	border	5525	2	7	0	-	g*	|	n	-	2	10	2	10		=	/v:⁵
+text	 |😀|変|_1「|ひら|x	|foo	「|é¹「|⁵
+case	border	5525	2	5	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5526	/v:\\<
+case	border	5525	0	0	0	-	2*	|	n	-	0	1	0	1		=	/v:\\<😀\\>
+text	 ||_1「ひら|	foo	「|¹「|
+case	border	5525	0	19	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	2	0	2	0		5527	/v:\\<.\\>
+case	border	5525	2	3	0	-	2*	|	n	-	2	3	2	3		=	/v:\\<é\\>
+text	 😀|変|_1|「ひら|x	foo|	「é|¹「⁵|
+case	border	5525	2	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5528	/v:\\>
+text	 😀 カタ	_1x²ひら_1、	x²  
+case	border	5529	1	1	0	-	*	|	n	-	1	0	1	0		=	/v:\\<_1x\\>
+case	border	5529	2	0	0	-	#	|	n	-	2	0	2	0		=	/v:\\<x\\>
+case	border	5529	0	9	0	-	:%s/\\<lt>変数/|/ge<CR>	|	n	-	0	9	0	9		=	/v:\\<変数
+case	border	5529	0	6	0	-	g*	|	n	-	0	6	0	6		=	/v:カタ
+case	border	5529	1	1	0	-	#	|	n	-	1	0	1	0		=	/v:\\<_1x\\>
+case	border	5529	0	9	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<カタ\\>
+text	한글  αβαβx²「
+case	border	5530	0	3	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5530	0	14	0	-	#	|	n	-	0	8	0	8		=	/v:\\<αβαβx\\>
+case	border	5530	0	12	0	-	*	|	n	-	0	8	0	8		=	/v:\\<αβαβx\\>
+text	|  αβαβx²「
+case	border	5530	0	3	0	-	:%s/\\<lt>한글\\>/|/ge<CR>	|	n	-	0	0	0	0		5531	/v:\\<한글\\>
+case	border	5530	0	16	0	-	#	|	n	-	0	8	0	8		=	/v:\\<αβαβx\\>
+case	border	5530	0	19	0	-	*	|	n	-	0	17	0	17		=	/v:²「
+text	fooéαβ-x「	x²⁵-変数、、「	é😀-カタ
+case	border	5532	1	13	0	-	*	|	n	-	1	13	1	13		=	/v:、、「
+text	fooéα|-|「	|²|-変|、、「	||-カ|
+case	border	5532	0	3	0	-	:%s/.\\>/|/ge<CR>	|	n	-	2	0	2	0		5533	/v:.\\>
+case	border	5532	2	6	0	-	*	|	n	-	2	7	2	7		=	/v:\\<カタ\\>
+text	|-|「	|²|-|、、「	|-|
+case	border	5532	0	1	0	-	:%s/\\<lt>\\k\\+\\>/|/ge<CR>	|	n	-	2	0	2	0		5534	/v:\\<\\k\\+\\>
+case	border	5532	2	10	0	-	*	|	n	-	2	7	2	7		=	/v:\\<カタ\\>
+case	border	5532	2	7	0	-	#	|	n	-	2	7	2	7		=	/v:\\<カタ\\>
+text	⁵αβ
+text	|α|
+case	border	5535	0	0	0	-	:%s/.\\>/|/ge<CR>	|	n	-	0	0	0	0		5536	/v:.\\>
+case	border	5535	0	3	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	0	3	0	3		=	/v:\\<変数\\>
+case	border	5535	0	5	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	0	5	0	5		=	/v:\\<😀
+text	|β
+case	border	5535	0	5	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	0	0	0	0		5537	/v:\\<..
+case	border	5535	0	0	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<😀
+text	|⁵|αβ
+case	border	5535	0	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5538	/v:\\<
+text	¹fooカタ-¹é
+case	border	5539	0	11	0	-	2*	|	n	-	0	14	0	14		=	/v:\\<é\\>
+text	¹|カタ-¹é
+case	border	5539	0	12	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	0	0	0	0		5540	/v:\\<foo
+text	¹|foo|カタ-¹|é
+case	border	5539	0	12	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5541	/v:\\<
+text	¹fooカタ-¹|
+case	border	5539	0	4	0	-	:%s/\\<lt>é\\>/|/ge<CR>	|	n	-	0	0	0	0		5542	/v:\\<é\\>
+case	border	5539	0	4	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	0	4	0	4		=	/v:한글\\>
+case	border	5539	0	5	0	-	g*	|	n	-	0	5	0	5		=	/v:カタ
+text	¹😀	  ひらfoo
+case	border	5543	0	2	0	-	*	|	n	-	0	2	0	2		=	/v:\\<😀\\>
+case	border	5543	1	2	0	-	2*	|	n	-	1	2	1	2		=	/v:\\<ひら\\>
+text	¹|😀	  |ひら|foo
+case	border	5543	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	2	1	2		5544	/v:\\<
+case	border	5543	0	2	0	-	g*	|	n	-	0	2	0	2		=	/v:😀
+case	border	5543	0	0	0	-	2*	|	n	-	0	2	0	2		=	/v:\\<😀\\>
+case	border	5543	1	2	0	-	3*	|	n	-	1	2	1	2		=	/v:\\<ひら\\>
+text	変数カタ😀変、
+text	変数|カタ|😀|変|、
+case	border	5545	0	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5546	/v:\\>
+case	border	5545	0	16	0	-	*	|	n	-	0	16	0	16		=	/v:\\<変\\>
+text	|||、
+case	border	5545	0	6	0	-	:%s/..\\>/|/ge<CR>	|	n	-	0	0	0	0		5547	/v:..\\>
+case	border	5545	0	6	0	-	*	|	n	-	0	6	0	6		=	/v:\\<カタ\\>
+case	border	5545	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5545	0	3	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+text	⁵foo変 -変数_1	😀¹⁵한글αβx²
+text	⁵|変 -変数|	😀¹⁵한글αβ|²
+case	border	5548	1	9	0	-	:%s/\\w\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5549	/v:\\w\\+\\>
+case	border	5548	1	19	0	-	g*	|	n	-	1	15	1	15		=	/v:αβx
+case	border	5548	0	5	0	-	3*	|	n	-	0	3	0	3		=	/v:\\<foo\\>
+case	border	5548	0	9	0	-	2*	|	n	-	0	11	0	11		=	/v:\\<変数\\>
+case	border	5548	1	6	0	-	2*	|	n	-	1	6	1	6		=	/v:\\<⁵\\>
+case	border	5548	0	17	0	-	*	|	n	-	0	17	0	17		=	/v:\\<_1\\>
+text	カタひら😀αβé	é한글éfoo「カタfoo	foo変αβ 変
+text	|||βé	|글|oo「||o	|o|β 変
+case	border	5550	0	6	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	2	0	2	0		5551	/v:\\<..
+text	カタひら😀αβé	é한글éfoo「カタ|	|変αβ 変
+case	border	5550	0	3	0	-	:%s/\\<lt>\\w\\+/|/ge<CR>	|	n	-	2	0	2	0		5552	/v:\\<\\w\\+
+case	border	5550	1	13	0	-	2*	|	n	-	1	16	1	16		=	/v:\\<カタ\\>
+case	border	5550	1	24	0	-	*	|	n	-	2	0	2	0		=	/v:\\<foo\\>
+case	border	5550	1	22	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	2	0	2	0		5552	/v:\\<\\w\\+\\>
+text	カタひら😀αβé	é한글é|「カタ|	|変αβ 変
+case	border	5550	1	16	0	-	:%s/foo\\>/|/ge<CR>	|	n	-	2	0	2	0		5553	/v:foo\\>
+text	「foo変数x	éfoox²
+case	border	5554	1	3	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<éfoox\\>
+case	border	5554	0	9	0	-	*	|	n	-	0	6	0	6		=	/v:\\<変数\\>
+case	border	5554	1	5	0	-	*	|	n	-	1	0	1	0		=	/v:\\<éfoox\\>
+text	「foo|変数|x	éfoox|²
+case	border	5554	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5555	/v:\\>
+case	border	5554	1	5	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<éfoox\\>
+text	「|oo|数|	|foox²
+case	border	5554	0	9	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	1	0	1	0		5556	/v:\\<.
+text	x²ひら
+text	x|²ひら|
+case	border	5557	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5558	/v:\\>
+case	border	5557	0	1	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<ひら\\>
+text	|²ひら
+case	border	5557	0	0	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	0	0	0	0		5559	/v:\\<x\\>
+case	border	5557	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5557	0	1	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5558	/v:\\>
+case	border	5557	0	6	0	-	*	|	n	-	0	3	0	3		=	/v:\\<ひら\\>
+text	変한글--¹😀 	αβ	αβ
+case	border	5560	2	0	0	-	g*	|	n	-	1	0	1	0		=	/v:αβ
+case	border	5560	2	2	0	-	*	|	n	-	1	0	1	0		=	/v:\\<αβ\\>
+text	変|한글|--¹😀| 	αβ|	αβ|
+case	border	5560	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5561	/v:\\>
+case	border	5560	0	0	0	-	:%s/変数\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:変数\\>
+case	border	5560	1	0	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	1	0	1	0		=	/v:\\<x\\>
+case	border	5560	0	0	0	-	:%s/é\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:é\\>
+text	_1変「「⁵
+case	border	5562	0	5	0	-	#	|	n	-	0	11	0	11		=	/v:\\<⁵\\>
+case	border	5562	0	5	0	-	2*	|	n	-	0	11	0	11		=	/v:\\<⁵\\>
+case	border	5562	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<_1\\>
+case	border	5562	0	5	0	-	3*	|	n	-	0	11	0	11		=	/v:\\<⁵\\>
+case	border	5562	0	8	0	-	g*	|	n	-	0	11	0	11		=	/v:⁵
+case	border	5562	0	1	0	-	*	|	n	-	0	0	0	0		=	/v:\\<_1\\>
+text	 x
+case	border	5563	0	1	0	-	2*	|	n	-	0	1	0	1		=	/v:\\<x\\>
+text	 x|
+case	border	5563	0	1	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	1	0	1		5564	/v:\\>
+case	border	5563	0	0	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5563	0	1	0	-	g*	|	n	-	0	1	0	1		=	/v:x
+case	border	5563	0	0	0	-	#	|	n	-	0	1	0	1		=	/v:\\<x\\>
+case	border	5563	0	0	0	-	g*	|	n	-	0	1	0	1		=	/v:x
+text	x、「ééひら	αβ⁵、한글
+case	border	5565	0	4	0	-	#	|	n	-	0	7	0	7		=	/v:\\<éé\\>
+case	border	5565	0	1	0	-	3*	|	n	-	0	7	0	7		=	/v:\\<éé\\>
+text	x、「||	|⁵、|
+case	border	5565	0	7	0	-	:%s/..\\>/|/ge<CR>	|	n	-	1	0	1	0		5566	/v:..\\>
+case	border	5565	0	1	0	-	*	|	n	-	0	7	0	7		=	/v:\\<éé\\>
+case	border	5565	0	14	0	-	2*	|	n	-	0	11	0	11		=	/v:\\<ひら\\>
+case	border	5565	0	4	0	-	2*	|	n	-	0	7	0	7		=	/v:\\<éé\\>
+text	変数αβ「😀	-	xfoofoox²x_1é
+text	変数|αβ|「😀|	-	xfoofoox|²x_1é|
+case	border	5567	0	8	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5568	/v:\\>
+case	border	5567	1	0	0	-	2*	|	n	-	1	0	1	0		=	/v:-
+case	border	5567	0	6	0	-	g*	|	n	-	0	6	0	6		=	/v:αβ
+text	|変数|αβ「|😀	-	|xfoofoox²|x_1é
+case	border	5567	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5569	/v:\\<
+text	変|α|「|	-	xfoofoo|²x_1|
+case	border	5567	1	0	0	-	:%s/.\\>/|/ge<CR>	|	n	-	2	0	2	0		5570	/v:.\\>
+case	border	5567	2	7	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5568	/v:\\>
+text	😀変¹αβ-한글
+text	|😀|変¹|αβ-|한글
+case	border	5571	0	9	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5572	/v:\\<
+case	border	5571	0	14	0	-	2*	|	n	-	0	14	0	14		=	/v:\\<한글\\>
+case	border	5571	0	14	0	-	:%s/x\\>/|/ge<CR>	|	n	-	0	14	0	14		=	/v:x\\>
+case	border	5571	0	14	0	-	g*	|	n	-	0	14	0	14		=	/v:한글
+case	border	5571	0	4	0	-	:%s/\\<lt>変数/|/ge<CR>	|	n	-	0	4	0	4		=	/v:\\<変数
+case	border	5571	0	9	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5572	/v:\\<
+text	変_1한글ひら⁵ひら
+text	|変|_1|한글|ひら|⁵|ひら
+case	border	5573	0	23	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5574	/v:\\<
+case	border	5573	0	17	0	-	*	|	n	-	0	17	0	17		=	/v:\\<⁵\\>
+case	border	5573	0	23	0	-	*	|	n	-	0	11	0	11		=	/v:\\<ひら\\>
+case	border	5573	0	5	0	-	*	|	n	-	0	5	0	5		=	/v:\\<한글\\>
+case	border	5573	0	4	0	-	:%s/\\<lt>x/|/ge<CR>	|	n	-	0	4	0	4		=	/v:\\<x
+case	border	5573	0	14	0	-	g*	|	n	-	0	20	0	20		=	/v:ひら
+text	foo_1-「変⁵変	ひらfooαβ-「é😀
+case	border	5575	0	1	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo_1\\>
+case	border	5575	1	11	0	-	g*	|	n	-	1	6	1	6		=	/v:fooαβ
+case	border	5575	1	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<ひら\\>
+case	border	5575	0	12	0	-	:%s/x\\>/|/ge<CR>	|	n	-	0	12	0	12		=	/v:x\\>
+case	border	5575	1	11	0	-	:%s/x\\>/|/ge<CR>	|	n	-	1	11	1	11		=	/v:x\\>
+text	foo_1|-「変|⁵|変	ひら|fooαβ|-「é|😀
+case	border	5575	0	5	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5576	/v:\\>
+text	-⁵é変  	ひら	αβαβ 「foox²変数
+case	border	5577	1	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<ひら\\>
+case	border	5577	0	10	0	-	#	|	n	-	0	10	0	10		=
+case	border	5577	2	15	0	-	#	|	n	-	2	12	2	12		=	/v:\\<foox\\>
+text	-|||  	|ら	|βαβ 「|oox²|数
+case	border	5577	1	0	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	2	0	2	0		5578	/v:\\<.
+case	border	5577	2	15	0	-	#	|	n	-	2	12	2	12		=	/v:\\<foox\\>
+case	border	5577	2	18	0	-	#	|	n	-	2	18	2	18		=	/v:\\<変数\\>
+text	x-	é¹ foo変変	x「¹
+case	border	5579	2	4	0	-	g*	|	n	-	2	1	2	1		=	/v:「¹
+case	border	5579	2	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5579	1	5	0	-	g*	|	n	-	1	5	1	5		=	/v:foo
+case	border	5579	1	0	0	-	#	|	n	-	1	0	1	0		=	/v:\\<é\\>
+case	border	5579	1	11	0	-	2*	|	n	-	1	8	1	8		=	/v:\\<変変\\>
+case	border	5579	0	0	0	-	*	|	n	-	2	0	2	0		=	/v:\\<x\\>
+text	-変é foo_1	⁵xx²_1😀	変foo
+text	-変é foo_1	⁵|x²_1😀	変foo
+case	border	5580	2	0	0	-	:%s/\\<lt>x/|/ge<CR>	|	n	-	1	0	1	0		5581	/v:\\<x
+case	border	5580	1	8	0	-	g*	|	n	-	0	10	0	10		=	/v:_1
+case	border	5580	1	7	0	-	*	|	n	-	1	7	1	7		=	/v:\\<_1\\>
+case	border	5580	0	10	0	-	g*	|	n	-	0	7	0	7		=	/v:foo_1
+case	border	5580	1	5	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	1	5	1	5		=	/v:한글\\>
+case	border	5580	0	10	0	-	g*	|	n	-	0	7	0	7		=	/v:foo_1
+text	xひらfooéfoo
+text	x|ひら|fooéfoo|
+case	border	5582	0	13	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5583	/v:\\>
+case	border	5582	0	12	0	-	g*	|	n	-	0	7	0	7		=	/v:fooéfoo
+case	border	5582	0	10	0	-	*	|	n	-	0	7	0	7		=	/v:\\<fooéfoo\\>
+case	border	5582	0	9	0	-	2*	|	n	-	0	7	0	7		=	/v:\\<fooéfoo\\>
+case	border	5582	0	14	0	-	3*	|	n	-	0	7	0	7		=	/v:\\<fooéfoo\\>
+text	|x|ひら|fooéfoo
+case	border	5582	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5584	/v:\\<
+text	カタ	 
+case	border	5585	1	0	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		=	/v:\\<\\w\\+\\>
+case	border	5585	0	0	0	-	:%s/\\w\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\w\\+\\>
+case	border	5585	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5585	0	0	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<.\\>
+case	border	5585	0	3	0	-	*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5585	1	0	0	-	3*	|	n	-	1	0	1	0		=
+text	x 	カタ 
+case	border	5586	0	1	0	-	#	|	n	-	0	1	0	1		=
+case	border	5586	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:x
+case	border	5586	0	1	0	-	3*	|	n	-	0	1	0	1		=
+case	border	5586	1	3	0	-	g*	|	n	-	1	0	1	0		=	/v:カタ
+case	border	5586	1	3	0	-	*	|	n	-	1	0	1	0		=	/v:\\<カタ\\>
+case	border	5586	1	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<カタ\\>
+text	x ¹é「한글「	ひらαβ⁵、 foo
+text	x| ¹é|「한글|「	ひら|αβ|⁵|、 foo|
+case	border	5587	0	12	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5588	/v:\\>
+text	| ¹é「한글「	ひらαβ⁵、 foo
+case	border	5587	1	13	0	-	:%s/x\\>/|/ge<CR>	|	n	-	0	0	0	0		5589	/v:x\\>
+case	border	5587	0	4	0	-	*	|	n	-	0	4	0	4		=	/v:\\<é\\>
+text	|x ¹|é「|한글「	|ひら|αβ|⁵、 |foo
+case	border	5587	0	4	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5590	/v:\\<
+case	border	5587	1	18	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5588	/v:\\>
+case	border	5587	0	4	0	-	*	|	n	-	0	4	0	4		=	/v:\\<é\\>
+text	変数-「¹¹¹αβ	αβ⁵、変数変x²αβ	xfoo⁵
+text	変数|-「¹¹¹αβ|	αβ|⁵|、変数変|x|²αβ|	xfoo|⁵
+case	border	5591	0	6	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5592	/v:\\>
+case	border	5591	1	24	0	-	*	|	n	-	0	16	0	16		=	/v:\\<αβ\\>
+case	border	5591	2	4	0	-	#	|	n	-	1	4	1	4		=	/v:\\<⁵\\>
+case	border	5591	0	12	0	-	:%s/\\<lt>カタ/|/ge<CR>	|	n	-	0	12	0	12		=	/v:\\<カタ
+case	border	5591	2	2	0	-	2*	|	n	-	2	0	2	0		=	/v:\\<xfoo\\>
+case	border	5591	1	13	0	-	3*	|	n	-	1	10	1	10		=	/v:\\<変数変\\>
+text	foo_1foo¹xé
+case	border	5593	0	7	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo_1foo\\>
+case	border	5593	0	5	0	-	#	|	n	-	0	0	0	0		=	/v:\\<foo_1foo\\>
+case	border	5593	0	4	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<foo_1foo\\>
+text	|o_1foo¹|
+case	border	5593	0	1	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	0	0	0	0		5594	/v:\\<..
+case	border	5593	0	7	0	-	#	|	n	-	0	0	0	0		=	/v:\\<foo_1foo\\>
+case	border	5593	0	5	0	-	g*	|	n	-	0	0	0	0		=	/v:foo_1foo
+text	x²
+case	border	5595	0	1	0	-	3*	|	n	-	0	1	0	1		=	/v:²
+case	border	5595	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5595	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5595	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5595	0	1	0	-	#	|	n	-	0	1	0	1		=	/v:²
+text	x|²
+case	border	5595	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5596	/v:\\>
+text	x²😀-変-変、	foo😀⁵¹¹¹ひら	変数😀¹_1
+case	border	5597	2	3	0	-	*	|	n	-	2	0	2	0		=	/v:\\<変数\\>
+case	border	5597	1	3	0	-	g*	|	n	-	2	6	2	6		=	/v:😀
+case	border	5597	1	19	0	-	*	|	n	-	1	16	1	16		=	/v:\\<ひら\\>
+case	border	5597	2	12	0	-	2*	|	n	-	2	12	2	12		=	/v:\\<_1\\>
+case	border	5597	0	1	0	-	3*	|	n	-	0	3	0	3		=	/v:\\<😀\\>
+case	border	5597	0	12	0	-	*	|	n	-	0	8	0	8		=	/v:\\<変\\>
+text	 x²	한글x²é
+case	border	5598	1	7	0	-	*	|	n	-	1	9	1	9		=	/v:\\<é\\>
+text	 x|²	한글|x|²é|
+case	border	5598	1	6	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5599	/v:\\>
+case	border	5598	0	2	0	-	2*	|	n	-	0	2	0	2		=	/v:²
+case	border	5598	0	1	0	-	:%s/😀\\>/|/ge<CR>	|	n	-	0	1	0	1		=	/v:😀\\>
+text	 x²	|x²é
+case	border	5598	0	0	0	-	:%s/\\<lt>..\\>/|/ge<CR>	|	n	-	1	0	1	0		5600	/v:\\<..\\>
+case	border	5598	1	3	0	-	g*	|	n	-	1	0	1	0		=	/v:한글
+text	foo⁵変数fooひらfoo、
+case	border	5601	0	0	0	-	*	|	n	-	0	12	0	12		=	/v:\\<foo\\>
+case	border	5601	0	24	0	-	:%s/\\<lt>x/|/ge<CR>	|	n	-	0	24	0	24		=	/v:\\<x
+case	border	5601	0	14	0	-	3*	|	n	-	0	12	0	12		=	/v:\\<foo\\>
+case	border	5601	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	|oo||数|oo|ら|oo、
+case	border	5601	0	3	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	0	0	0	0		5602	/v:\\<.
+case	border	5601	0	14	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	カタ	カタx変-、ひら
+case	border	5603	1	11	0	-	*	|	n	-	1	14	1	14		=	/v:\\<ひら\\>
+case	border	5603	0	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<カタ\\>
+case	border	5603	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5603	0	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<カタ\\>
+case	border	5603	0	0	0	-	#	|	n	-	1	0	1	0		=	/v:\\<カタ\\>
+case	border	5603	0	0	0	-	g*	|	n	-	1	0	1	0		=	/v:カタ
+text	한글
+case	border	5604	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5604	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5604	0	3	0	-	*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5604	0	3	0	-	g*	|	n	-	0	0	0	0		=	/v:한글
+case	border	5604	0	3	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5604	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+text	-変😀αβαβ	é	αβ変数fooカタé
+case	border	5605	1	0	0	-	g*	|	n	-	2	19	2	19		=	/v:é
+case	border	5605	2	0	0	-	g*	|	n	-	0	8	0	8		=	/v:αβ
+case	border	5605	1	0	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<é\\>
+case	border	5605	1	0	0	-	#	|	n	-	2	19	2	19		=	/v:\\<é\\>
+case	border	5605	2	4	0	-	*	|	n	-	2	4	2	4		=	/v:\\<変数\\>
+case	border	5605	0	1	0	-	3*	|	n	-	0	1	0	1		=	/v:\\<変\\>
+text	_1ひら😀ひら、 
+case	border	5606	0	15	0	-	#	|	n	-	0	2	0	2		=	/v:\\<ひら\\>
+text	|1|ら||ら、 
+case	border	5606	0	2	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	0	0	0	0		5607	/v:\\<.
+text	_1ひら|ひら、 
+case	border	5606	0	5	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	0	0	0	0		5608	/v:\\<😀
+case	border	5606	0	8	0	-	*	|	n	-	0	8	0	8		=	/v:\\<😀\\>
+case	border	5606	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<_1\\>
+case	border	5606	0	8	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	0	0	0	0		5608	/v:\\<.\\>
+text	¹-、変数変数カタ	fooαβxfoo-_1x
+case	border	5609	1	9	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	1	9	1	9		=	/v:\\<変数\\>
+case	border	5609	0	12	0	-	*	|	n	-	0	6	0	6		=	/v:\\<変数変数\\>
+case	border	5609	1	0	0	-	#	|	n	-	1	0	1	0		=	/v:\\<fooαβxfoo\\>
+case	border	5609	1	7	0	-	*	|	n	-	1	0	1	0		=	/v:\\<fooαβxfoo\\>
+case	border	5609	0	2	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<変数変数\\>
+case	border	5609	0	3	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<変数変数\\>
+text	x  foofoo 	⁵_1foo-⁵ 、	変数ひら😀
+case	border	5610	0	1	0	-	3*	|	n	-	0	3	0	3		=	/v:\\<foofoo\\>
+text	|x  |foofoo 	|⁵|_1foo-|⁵ 、	|変数|ひら|😀
+case	border	5610	1	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5611	/v:\\<
+text	x|  foofoo| 	⁵|_1foo|-⁵| 、	変数|ひら|😀
+case	border	5610	1	13	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5612	/v:\\>
+case	border	5610	2	6	0	-	g*	|	n	-	2	6	2	6		=	/v:ひら
+case	border	5610	2	0	0	-	*	|	n	-	2	0	2	0		=	/v:\\<変数\\>
+text	|  foofoo 	|_1foo-| 、	変数ひら|
+case	border	5610	0	8	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	2	0	2	0		5613	/v:\\<.\\>
+text	😀、αβ
+case	border	5614	0	9	0	-	:%s/\\<lt>x/|/ge<CR>	|	n	-	0	9	0	9		=	/v:\\<x
+case	border	5614	0	7	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	0	7	0	7		=	/v:한글\\>
+case	border	5614	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:😀
+case	border	5614	0	4	0	-	#	|	n	-	0	7	0	7		=	/v:\\<αβ\\>
+case	border	5614	0	7	0	-	:%s/\\<lt>한글/|/ge<CR>	|	n	-	0	7	0	7		=	/v:\\<한글
+case	border	5614	0	7	0	-	3*	|	n	-	0	7	0	7		=	/v:\\<αβ\\>
+text	ひらαβ한글
+case	border	5615	0	13	0	-	:%s/変数\\>/|/ge<CR>	|	n	-	0	13	0	13		=	/v:変数\\>
+text	|ひら|αβ|한글
+case	border	5615	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5616	/v:\\<
+case	border	5615	0	8	0	-	*	|	n	-	0	6	0	6		=	/v:\\<αβ\\>
+text	|ら|β|글
+case	border	5615	0	3	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	0	0	0	0		5617	/v:\\<.
+text	|||
+case	border	5615	0	13	0	-	:%s/..\\>/|/ge<CR>	|	n	-	0	0	0	0		5618	/v:..\\>
+case	border	5615	0	13	0	-	#	|	n	-	0	10	0	10		=	/v:\\<한글\\>
+text	「	😀カタ
+case	border	5619	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:「
+text	「	|
+case	border	5619	0	0	0	-	:%s/\\<lt>\\k\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5620	/v:\\<\\k\\+\\>
+case	border	5619	1	0	0	-	g*	|	n	-	1	0	1	0		=	/v:😀
+text	「	|カタ
+case	border	5619	1	0	0	-	:%s/😀\\>/|/ge<CR>	|	n	-	1	0	1	0		5621	/v:😀\\>
+case	border	5619	1	4	0	-	g*	|	n	-	1	4	1	4		=	/v:カタ
+case	border	5619	1	4	0	-	2*	|	n	-	1	4	1	4		=	/v:\\<カタ\\>
+text	x²	-変数¹	x²⁵カタx한글⁵
+case	border	5622	2	1	0	-	*	|	n	-	2	19	2	19		=	/v:\\<⁵\\>
+text	|	-|¹	||タ|글⁵
+case	border	5622	0	0	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	2	0	2	0		5623	/v:\\<..
+case	border	5622	1	7	0	-	#	|	n	-	1	7	1	7		=	/v:¹
+case	border	5622	2	1	0	-	g*	|	n	-	2	19	2	19		=	/v:⁵
+text	x²	-|¹	x||x|⁵
+case	border	5622	0	1	0	-	:%s/..\\>/|/ge<CR>	|	n	-	2	0	2	0		5624	/v:..\\>
+text	x²	-変数¹	x²⁵|x한글⁵
+case	border	5622	2	12	0	-	:%s/カタ\\>/|/ge<CR>	|	n	-	2	0	2	0		5625	/v:カタ\\>
+text	-¹変数-⁵😀é
+case	border	5626	0	17	0	-	#	|	n	-	0	17	0	17		=	/v:\\<é\\>
+case	border	5626	0	0	0	-	:%s/\\<lt>한글\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5626	0	10	0	-	2*	|	n	-	0	10	0	10		=	/v:\\<⁵\\>
+text	-¹|||
+case	border	5626	0	0	0	-	:%s/..\\>/|/ge<CR>	|	n	-	0	0	0	0		5627	/v:..\\>
+case	border	5626	0	13	0	-	*	|	n	-	0	13	0	13		=	/v:\\<😀\\>
+text	-¹|-|
+case	border	5626	0	17	0	-	:%s/\\k\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5628	/v:\\k\\+\\>
+text	αβ¹😀	foo	😀カタ
+case	border	5629	2	0	0	-	2*	|	n	-	2	0	2	0		=	/v:\\<😀\\>
+case	border	5629	2	7	0	-	2*	|	n	-	2	4	2	4		=	/v:\\<カタ\\>
+text	αβ|¹😀|	foo|	😀|カタ|
+case	border	5629	2	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5630	/v:\\>
+case	border	5629	2	4	0	-	g*	|	n	-	2	4	2	4		=	/v:カタ
+case	border	5629	2	4	0	-	*	|	n	-	2	4	2	4		=	/v:\\<カタ\\>
+case	border	5629	2	4	0	-	*	|	n	-	2	4	2	4		=	/v:\\<カタ\\>
+text	_1 ひら😀カタ
+case	border	5631	0	3	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	0	3	0	3		=	/v:\\<foo\\>
+case	border	5631	0	2	0	-	3*	|	n	-	0	3	0	3		=	/v:\\<ひら\\>
+case	border	5631	0	16	0	-	#	|	n	-	0	13	0	13		=	/v:\\<カタ\\>
+case	border	5631	0	3	0	-	g*	|	n	-	0	3	0	3		=	/v:ひら
+case	border	5631	0	13	0	-	g*	|	n	-	0	13	0	13		=	/v:カタ
+text	| |
+case	border	5631	0	6	0	-	:%s/\\k\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5632	/v:\\k\\+\\>
+text	|カタ
+case	border	5455	0	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5633	/v:\\<
+case	border	5455	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5455	0	3	0	-	*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+text	カタ|
+case	border	5455	0	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5634	/v:\\>
+case	border	5455	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:カタ
+case	border	5455	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+text	한글⁵ é	é-αβ⁵、	 
+case	border	5635	1	7	0	-	2*	|	n	-	1	7	1	7		=	/v:\\<⁵\\>
+case	border	5635	0	9	0	-	#	|	n	-	1	0	1	0		=	/v:\\<é\\>
+case	border	5635	1	3	0	-	#	|	n	-	1	3	1	3		=	/v:\\<αβ\\>
+case	border	5635	0	10	0	-	g*	|	n	-	1	0	1	0		=	/v:é
+case	border	5635	2	0	0	-	*	|	n	-	2	0	2	0		=
+case	border	5635	1	5	0	-	*	|	n	-	1	3	1	3		=	/v:\\<αβ\\>
+text	 、	😀xfooカタ	、-カタ foo_1x²
+case	border	5636	1	8	0	-	g*	|	n	-	2	4	2	4		=	/v:カタ
+case	border	5636	0	0	0	-	3*	|	n	-	2	0	2	0		=	/v:、
+case	border	5636	2	7	0	-	*	|	n	-	1	8	1	8		=	/v:\\<カタ\\>
+case	border	5636	0	1	0	-	:%s/\\<lt>한글/|/ge<CR>	|	n	-	0	1	0	1		=	/v:\\<한글
+case	border	5636	1	6	0	-	g*	|	n	-	1	4	1	4		=	/v:xfoo
+case	border	5636	2	15	0	-	3*	|	n	-	2	11	2	11		=	/v:\\<foo_1x\\>
+text	-ひら
+case	border	5637	0	1	0	-	#	|	n	-	0	1	0	1		=	/v:\\<ひら\\>
+case	border	5637	0	1	0	-	*	|	n	-	0	1	0	1		=	/v:\\<ひら\\>
+text	-|
+case	border	5637	0	1	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	0	0	0	0		5638	/v:\\<..
+case	border	5637	0	0	0	-	:%s/foo\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:foo\\>
+case	border	5637	0	1	0	-	g*	|	n	-	0	1	0	1		=	/v:ひら
+case	border	5637	0	1	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	0	1	0	1		=	/v:\\<foo\\>
+case	border	5299	0	3	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5299	0	3	0	-	:%s/\\<lt>カタ\\>/|/ge<CR>	|	n	-	0	3	0	3		=	/v:\\<カタ\\>
+case	border	5299	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5299	0	3	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+case	border	5299	0	0	0	-	:%s/..\\>/|/ge<CR>	|	n	-	0	0	0	0		5278	/v:..\\>
+case	border	5299	0	3	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	0	3	0	3		=	/v:\\<😀
+text	x	 xひら_1	¹αβ
+text	x|	 x|ひら|_1|	¹αβ|
+case	border	5639	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5640	/v:\\>
+case	border	5639	2	2	0	-	*	|	n	-	2	2	2	2		=	/v:\\<αβ\\>
+case	border	5639	2	0	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	2	0	2	0		=	/v:\\<😀
+case	border	5639	2	2	0	-	#	|	n	-	2	2	2	2		=	/v:\\<αβ\\>
+case	border	5639	2	0	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	2	0	2	0		=	/v:\\<foo\\>
+case	border	5639	1	5	0	-	:%s/foo\\>/|/ge<CR>	|	n	-	1	5	1	5		=	/v:foo\\>
+text	😀αβfoo
+case	border	5641	0	8	0	-	:%s/\\<lt>x/|/ge<CR>	|	n	-	0	8	0	8		=	/v:\\<x
+case	border	5641	0	6	0	-	3*	|	n	-	0	4	0	4		=	/v:\\<αβfoo\\>
+case	border	5641	0	0	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<x\\>
+text	|😀|αβfoo
+case	border	5641	0	6	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5642	/v:\\<
+text	😀αβ|
+case	border	5641	0	10	0	-	:%s/\\w\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5643	/v:\\w\\+\\>
+case	border	5641	0	6	0	-	*	|	n	-	0	4	0	4		=	/v:\\<αβfoo\\>
+text	変変数foo「foo 	😀
+case	border	5644	1	0	0	-	g*	|	n	-	1	0	1	0		=	/v:😀
+text	変変数foo「foo 	|
+case	border	5644	0	18	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	1	0	1	0		5645	/v:\\<.\\>
+case	border	5644	0	9	0	-	2*	|	n	-	0	9	0	9		=	/v:\\<foo\\>
+text	変変数|foo|「foo| 	😀|
+case	border	5644	0	17	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5646	/v:\\>
+case	border	5644	0	9	0	-	2*	|	n	-	0	9	0	9		=	/v:\\<foo\\>
+case	border	5644	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<😀\\>
+text	αβ_1	変数αβ
+case	border	5647	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<αβ_1\\>
+case	border	5647	1	8	0	-	#	|	n	-	1	6	1	6		=	/v:\\<αβ\\>
+text	|αβ_1	|変数|αβ
+case	border	5647	0	5	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5648	/v:\\<
+case	border	5647	0	5	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<αβ_1\\>
+text	αβ_1|	変数|αβ|
+case	border	5647	1	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5649	/v:\\>
+case	border	5647	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5649	/v:\\>
+text	-	変ひら⁵x²変数、変
+case	border	5650	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:-
+case	border	5650	1	0	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<変\\>
+text	-	|変|ひら|⁵|x²|変数、|変
+case	border	5650	1	15	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5651	/v:\\<
+text	-	変||²|、変
+case	border	5650	0	0	0	-	:%s/\\<lt>..\\>/|/ge<CR>	|	n	-	1	0	1	0		5652	/v:\\<..\\>
+case	border	5650	0	0	0	-	:%s/カタ\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:カタ\\>
+case	border	5650	1	21	0	-	#	|	n	-	1	0	1	0		=	/v:\\<変\\>
+text	é変カタ-한글	한글¹😀foo「「x²
+text	|é|変|カタ-|한글	|한글¹|😀|foo「「|x²
+case	border	5653	0	11	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5654	/v:\\<
+text	é変カタ-한글	한글¹😀|「「x²
+case	border	5653	0	11	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	1	0	1	0		5655	/v:\\<foo\\>
+case	border	5653	0	5	0	-	:%s/変数\\>/|/ge<CR>	|	n	-	0	5	0	5		=	/v:変数\\>
+case	border	5653	0	2	0	-	*	|	n	-	0	2	0	2		=	/v:\\<変\\>
+case	border	5653	1	18	0	-	2*	|	n	-	1	21	1	21		=	/v:\\<x\\>
+text	é変カタ-한글	한글¹|foo「「x²
+case	border	5653	1	6	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	1	0	1	0		5656	/v:\\<😀
+text	変数xfoo	é ¹	変数「
+case	border	5657	0	8	0	-	#	|	n	-	0	6	0	6		=	/v:\\<xfoo\\>
+text	変数|xfoo|	é| ¹	変数|「
+case	border	5657	0	6	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5658	/v:\\>
+case	border	5657	1	2	0	-	3*	|	n	-	1	3	1	3		=	/v:¹
+case	border	5657	0	8	0	-	*	|	n	-	0	6	0	6		=	/v:\\<xfoo\\>
+case	border	5657	0	6	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5658	/v:\\>
+text	変数|	é ¹	変数「
+case	border	5657	0	9	0	-	:%s/\\<lt>\\w\\+/|/ge<CR>	|	n	-	0	0	0	0		5659	/v:\\<\\w\\+
+text	foo- ひら-x²
+text	f|- ||²
+case	border	5660	0	11	0	-	:%s/..\\>/|/ge<CR>	|	n	-	0	0	0	0		5661	/v:..\\>
+case	border	5660	0	13	0	-	#	|	n	-	0	13	0	13		=	/v:²
+case	border	5660	0	5	0	-	:%s/\\<lt>한글/|/ge<CR>	|	n	-	0	5	0	5		=	/v:\\<한글
+case	border	5660	0	4	0	-	3*	|	n	-	0	5	0	5		=	/v:\\<ひら\\>
+case	border	5660	0	2	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	foo|- ひら|-x|²
+case	border	5660	0	4	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5662	/v:\\>
+text	、éx 
+text	、| 
+case	border	5663	0	6	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	0	0	0	0		5664	/v:\\<..
+case	border	5663	0	6	0	-	g*	|	n	-	0	6	0	6		=
+case	border	5663	0	5	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<éx\\>
+text	、éx| 
+case	border	5663	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5665	/v:\\>
+case	border	5663	0	0	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<éx\\>
+case	border	5663	0	5	0	-	3*	|	n	-	0	3	0	3		=	/v:\\<éx\\>
+text	⁵変_1	ひら-ひら⁵한글é¹	ひら「¹¹ ひら 
+case	border	5666	1	16	0	-	*	|	n	-	1	16	1	16		=	/v:\\<한글\\>
+case	border	5666	0	6	0	-	*	|	n	-	0	6	0	6		=	/v:\\<_1\\>
+case	border	5666	2	3	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<ひら\\>
+case	border	5666	0	7	0	-	3*	|	n	-	0	6	0	6		=	/v:\\<_1\\>
+text	⁵変_1	ひら-ひら⁵|é¹	ひら「¹¹ ひら 
+case	border	5666	1	7	0	-	:%s/\\<lt>한글\\>/|/ge<CR>	|	n	-	1	0	1	0		5667	/v:\\<한글\\>
+text	⁵|変|_1|	ひら|-ひら|⁵|한글|é|¹	ひら|「¹¹ ひら| 
+case	border	5666	1	10	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5668	/v:\\>
+text	 foo「foox 	「😀 
+case	border	5669	1	7	0	-	#	|	n	-	1	7	1	7		=
+case	border	5669	0	1	0	-	#	|	n	-	0	1	0	1		=	/v:\\<foo\\>
+case	border	5669	0	2	0	-	2*	|	n	-	0	1	0	1		=	/v:\\<foo\\>
+text	 |foo「|foox 	「|😀 
+case	border	5669	0	4	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5670	/v:\\<
+case	border	5669	1	0	0	-	*	|	n	-	1	3	1	3		=	/v:\\<😀\\>
+text	 |「|x 	「😀 
+case	border	5669	0	11	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	0	1	0	1		5671	/v:\\<foo
+text	ひら😀¹⁵αβ	_1_1ひら
+case	border	5672	0	10	0	-	*	|	n	-	0	12	0	12		=	/v:\\<⁵\\>
+case	border	5672	1	4	0	-	#	|	n	-	0	0	0	0		=	/v:\\<ひら\\>
+case	border	5672	1	3	0	-	:%s/\\<lt>한글\\>/|/ge<CR>	|	n	-	1	3	1	3		=	/v:\\<한글\\>
+case	border	5672	0	15	0	-	g*	|	n	-	0	15	0	15		=	/v:αβ
+case	border	5672	1	4	0	-	g*	|	n	-	0	0	0	0		=	/v:ひら
+case	border	5672	1	3	0	-	*	|	n	-	1	0	1	0		=	/v:\\<_1_1\\>
+text	x 한글
+case	border	5673	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5673	0	2	0	-	g*	|	n	-	0	2	0	2		=	/v:한글
+text	|x |한글
+case	border	5673	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5674	/v:\\<
+case	border	5673	0	2	0	-	*	|	n	-	0	2	0	2		=	/v:\\<한글\\>
+case	border	5673	0	1	0	-	*	|	n	-	0	2	0	2		=	/v:\\<한글\\>
+case	border	5673	0	5	0	-	#	|	n	-	0	2	0	2		=	/v:\\<한글\\>
+text	- ¹x²
+case	border	5675	0	4	0	-	g*	|	n	-	0	4	0	4		=	/v:x
+case	border	5675	0	2	0	-	2*	|	n	-	0	4	0	4		=	/v:\\<x\\>
+case	border	5675	0	0	0	-	3*	|	n	-	0	4	0	4		=	/v:\\<x\\>
+text	- ¹|²
+case	border	5675	0	0	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	0	0	0	0		5676	/v:\\<.\\>
+text	- ¹x|²
+case	border	5675	0	5	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5677	/v:\\>
+case	border	5675	0	0	0	-	3*	|	n	-	0	4	0	4		=	/v:\\<x\\>
+text	foofoofoo、x	-_1foofoo
+case	border	5678	1	6	0	-	3*	|	n	-	1	1	1	1		=	/v:\\<_1foofoo\\>
+case	border	5678	1	6	0	-	g*	|	n	-	1	1	1	1		=	/v:_1foofoo
+case	border	5678	1	7	0	-	*	|	n	-	1	1	1	1		=	/v:\\<_1foofoo\\>
+case	border	5678	0	4	0	-	:%s/\\<lt>é/|/ge<CR>	|	n	-	0	4	0	4		=	/v:\\<é
+text	|、|	-|
+case	border	5678	1	5	0	-	:%s/\\<lt>\\k\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5679	/v:\\<\\k\\+\\>
+text	foofoof||	-_1foof|
+case	border	5678	0	6	0	-	:%s/..\\>/|/ge<CR>	|	n	-	1	0	1	0		5680	/v:..\\>
+text	한글é¹変数xx²	 変数カタ😀⁵	 、¹「変ひらfoo
+text	한글|¹変数xx²	 変数カタ😀⁵	 、¹「変ひらfoo
+case	border	5681	2	9	0	-	:%s/\\<lt>é\\>/|/ge<CR>	|	n	-	0	0	0	0		5682	/v:\\<é\\>
+case	border	5681	0	13	0	-	g*	|	n	-	1	1	1	1		=	/v:変数
+case	border	5681	2	6	0	-	3*	|	n	-	2	9	2	9		=	/v:\\<変\\>
+case	border	5681	0	8	0	-	*	|	n	-	1	1	1	1		=	/v:\\<変数\\>
+text	한글é¹|xx²	 |カタ😀⁵	 、¹「変ひらfoo
+case	border	5681	1	7	0	-	:%s/\\<lt>変数/|/ge<CR>	|	n	-	1	1	1	1		5683	/v:\\<変数
+case	border	5681	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+text	「変  	x²--ひら¹x	 カタfoo⁵
+text	「|  	|²--|ら¹|	 |タ|oo|
+case	border	5684	0	7	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	2	1	2	1		5685	/v:\\<.
+case	border	5684	0	0	0	-	*	|	n	-	0	3	0	3		=	/v:\\<変\\>
+case	border	5684	2	4	0	-	*	|	n	-	2	1	2	1		=	/v:\\<カタ\\>
+text	「変|  	x|²--ひら|¹x|	 カタ|foo|⁵
+case	border	5684	2	8	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	1	2	1		5686	/v:\\>
+case	border	5684	0	3	0	-	g*	|	n	-	0	3	0	3		=	/v:変
+case	border	5684	1	3	0	-	:%s/\\<lt>한글\\>/|/ge<CR>	|	n	-	1	3	1	3		=	/v:\\<한글\\>
+text	カタカタカタ-
+case	border	5687	0	12	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<カタカタカタ\\>
+case	border	5687	0	15	0	-	g*	|	n	-	0	0	0	0		=	/v:カタカタカタ
+case	border	5687	0	12	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<カタカタカタ\\>
+case	border	5687	0	12	0	-	g*	|	n	-	0	0	0	0		=	/v:カタカタカタ
+text	|-
+case	border	5687	0	9	0	-	:%s/\\k\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5688	/v:\\k\\+\\>
+case	border	5687	0	9	0	-	:%s/\\<lt>😀/|/ge<CR>	|	n	-	0	9	0	9		=	/v:\\<😀
+text	foo	αβ、xαβ
+text	|foo	|αβ、|xαβ
+case	border	5689	0	2	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5690	/v:\\<
+case	border	5689	0	2	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	0	2	0	2		=	/v:\\<変数\\>
+case	border	5689	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5689	1	8	0	-	*	|	n	-	1	7	1	7		=	/v:\\<xαβ\\>
+case	border	5689	0	2	0	-	#	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5689	1	8	0	-	g*	|	n	-	1	7	1	7		=	/v:xαβ
+text	⁵fooカタ変数αβひら¹	変数¹変数 カタ_1x
+case	border	5691	1	15	0	-	#	|	n	-	0	6	0	6		=	/v:\\<カタ\\>
+text	⁵|カタ変数αβひら¹	変数¹変数 カタ_1x
+case	border	5691	0	25	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	0	0	0	0		5692	/v:\\<foo
+text	⁵fooカタ変数αβひら¹	変数¹変数 カタ_1|
+case	border	5691	1	8	0	-	:%s/x\\>/|/ge<CR>	|	n	-	1	0	1	0		5693	/v:x\\>
+text	|oo||||¹	|¹| ||x
+case	border	5691	0	6	0	-	:%s/\\<lt>../|/ge<CR>	|	n	-	1	0	1	0		5694	/v:\\<..
+case	border	5691	1	11	0	-	:%s/x\\>/|/ge<CR>	|	n	-	1	0	1	0		5693	/v:x\\>
+case	border	5691	1	15	0	-	3*	|	n	-	0	6	0	6		=	/v:\\<カタ\\>
+text	¹x²αβ 	 
+case	border	5695	1	0	0	-	*	|	n	-	1	0	1	0		=
+case	border	5695	1	0	0	-	#	|	n	-	1	0	1	0		=
+case	border	5695	0	5	0	-	:%s/é\\>/|/ge<CR>	|	n	-	0	5	0	5		=	/v:é\\>
+case	border	5695	0	0	0	-	:%s/\\<lt>変数\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+text	¹|²αβ 	 
+case	border	5695	0	3	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5696	/v:\\<\\w\\+\\>
+case	border	5695	0	2	0	-	2*	|	n	-	0	2	0	2		=	/v:\\<x\\>
+text	変数😀 「	-한글😀ひらαβé変
+case	border	5697	0	3	0	-	g*	|	n	-	0	0	0	0		=	/v:変数
+case	border	5697	0	11	0	-	*	|	n	-	0	11	0	11		=	/v:「
+case	border	5697	1	11	0	-	*	|	n	-	1	11	1	11		=	/v:\\<ひら\\>
+case	border	5697	1	0	0	-	2*	|	n	-	1	1	1	1		=	/v:\\<한글\\>
+text	|変数|😀 「	-|한글|😀|ひら|αβé|変
+case	border	5697	0	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5698	/v:\\<
+text	変数|😀| 「	-한글|😀|ひら|αβé|変
+case	border	5697	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5699	/v:\\>
+text	é한글_1¹	⁵
+case	border	5700	1	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<⁵\\>
+case	border	5700	0	2	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	0	2	0	2		=	/v:\\<foo\\>
+case	border	5700	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<⁵\\>
+case	border	5700	1	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<⁵\\>
+text	é|한글|_1|¹	⁵|
+case	border	5700	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5701	/v:\\>
+case	border	5700	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<⁵\\>
+text	「カタ変	x	カタ、é😀αβ、
+case	border	5702	0	0	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<カタ\\>
+case	border	5702	0	9	0	-	g*	|	n	-	0	9	0	9		=	/v:変
+case	border	5702	2	0	0	-	3*	|	n	-	0	3	0	3		=	/v:\\<カタ\\>
+case	border	5702	2	6	0	-	#	|	n	-	2	9	2	9		=	/v:\\<é\\>
+case	border	5702	2	3	0	-	#	|	n	-	0	3	0	3		=	/v:\\<カタ\\>
+text	「カタ|変	x|	カタ|、é|😀|αβ|、
+case	border	5702	2	19	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5703	/v:\\>
+text	x²_1😀x²x	한글xx_1한글	 
+case	border	5704	0	1	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<_1\\>
+case	border	5704	1	3	0	-	*	|	n	-	1	10	1	10		=	/v:\\<한글\\>
+text	x|²_1|😀|x|²x|	한글|xx_1|한글|	 
+case	border	5704	2	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5705	/v:\\>
+case	border	5704	2	0	0	-	#	|	n	-	2	0	2	0		=
+case	border	5704	1	3	0	-	*	|	n	-	1	10	1	10		=	/v:\\<한글\\>
+text	|x²|_1|😀|x²|x	|한글|xx_1|한글	 
+case	border	5704	1	6	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5706	/v:\\<
+text	 é_1foo	変数 
+text	 |	| 
+case	border	5707	0	3	0	-	:%s/\\<lt>\\k\\+/|/ge<CR>	|	n	-	1	0	1	0		5708	/v:\\<\\k\\+
+text	 é_1foo	| 
+case	border	5707	0	7	0	-	:%s/\\<lt>..\\>/|/ge<CR>	|	n	-	1	0	1	0		5709	/v:\\<..\\>
+case	border	5707	0	5	0	-	3*	|	n	-	0	1	0	1		=	/v:\\<é_1foo\\>
+text	 |é_1foo	|変数 
+case	border	5707	0	7	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5710	/v:\\<
+case	border	5707	1	6	0	-	#	|	n	-	1	6	1	6		=
+case	border	5707	1	0	0	-	:%s/\\<lt>.\\>/|/ge<CR>	|	n	-	1	0	1	0		=	/v:\\<.\\>
+text	-_1変 ⁵	 ひら、αβfoo	¹  ¹한글 αβ
+text	-| |	 |、|	¹  ¹| |
+case	border	5711	2	2	0	-	:%s/\\<lt>\\k\\+\\>/|/ge<CR>	|	n	-	2	0	2	0		5712	/v:\\<\\k\\+\\>
+case	border	5711	2	9	0	-	*	|	n	-	2	6	2	6		=	/v:\\<한글\\>
+case	border	5711	1	16	0	-	*	|	n	-	1	10	1	10		=	/v:\\<αβfoo\\>
+case	border	5711	2	6	0	-	*	|	n	-	2	6	2	6		=	/v:\\<한글\\>
+case	border	5711	1	14	0	-	g*	|	n	-	1	10	1	10		=	/v:αβfoo
+case	border	5711	2	13	0	-	#	|	n	-	2	13	2	13		=	/v:\\<αβ\\>
+text	ひら⁵ 한글変数	foofoo	é変カタ _1変ひら
+text	|ひら|⁵ |한글|変数	|foofoo	|é|変|カタ |_1|変|ひら
+case	border	5713	0	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	2	0	2	0		5714	/v:\\<
+case	border	5713	1	2	0	-	*	|	n	-	1	0	1	0		=	/v:\\<foofoo\\>
+case	border	5713	1	1	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<foofoo\\>
+case	border	5713	2	14	0	-	2*	|	n	-	2	14	2	14		=	/v:\\<変\\>
+case	border	5713	0	0	0	-	*	|	n	-	2	17	2	17		=	/v:\\<ひら\\>
+case	border	5713	2	5	0	-	2*	|	n	-	2	5	2	5		=	/v:\\<カタ\\>
+text	한글x²x²カタ ¹	ひら
+case	border	5715	0	3	0	-	*	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+text	한글|x|²x|²カタ| ¹	ひら|
+case	border	5715	1	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5716	/v:\\>
+case	border	5715	1	3	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<ひら\\>
+text	|한글|x²|x²|カタ ¹	|ひら
+case	border	5715	1	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5717	/v:\\<
+case	border	5715	0	9	0	-	*	|	n	-	0	6	0	6		=	/v:\\<x\\>
+case	border	5715	1	0	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	1	0	1	0		=	/v:\\<foo\\>
+text	é😀é	fooαβαβé
+case	border	5718	0	2	0	-	3*	|	n	-	0	2	0	2		=	/v:\\<😀\\>
+text	é|😀|é	fooαβαβé|
+case	border	5718	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5719	/v:\\>
+case	border	5718	0	2	0	-	#	|	n	-	0	2	0	2		=	/v:\\<😀\\>
+case	border	5718	0	2	0	-	3*	|	n	-	0	2	0	2		=	/v:\\<😀\\>
+case	border	5718	0	6	0	-	*	|	n	-	0	0	0	0		=	/v:\\<é\\>
+case	border	5718	1	3	0	-	*	|	n	-	1	0	1	0		=	/v:\\<fooαβαβé\\>
+text	_1x😀	αβ-「	変数😀x²한글⁵ 
+case	border	5720	2	3	0	-	*	|	n	-	2	0	2	0		=	/v:\\<変数\\>
+case	border	5720	0	2	0	-	g*	|	n	-	0	0	0	0		=	/v:_1x
+case	border	5720	1	0	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<αβ\\>
+text	_1x😀	αβ-「	変数😀x²|⁵ 
+case	border	5720	2	10	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	2	0	2	0		5721	/v:한글\\>
+case	border	5720	0	1	0	-	*	|	n	-	0	0	0	0		=	/v:\\<_1x\\>
+case	border	5720	0	1	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<_1x\\>
+text	é한글
+case	border	5722	0	5	0	-	g*	|	n	-	0	2	0	2		=	/v:한글
+case	border	5722	0	2	0	-	3*	|	n	-	0	2	0	2		=	/v:\\<한글\\>
+case	border	5722	0	5	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	0	5	0	5		=	/v:\\<\\w\\+\\>
+case	border	5722	0	5	0	-	#	|	n	-	0	2	0	2		=	/v:\\<한글\\>
+case	border	5722	0	5	0	-	*	|	n	-	0	2	0	2		=	/v:\\<한글\\>
+case	border	5722	0	5	0	-	2*	|	n	-	0	2	0	2		=	/v:\\<한글\\>
+text	foo¹変_1	x変foox_1
+case	border	5723	1	4	0	-	*	|	n	-	1	4	1	4		=	/v:\\<foox_1\\>
+case	border	5723	0	0	0	-	g*	|	n	-	1	4	1	4		=	/v:foo
+case	border	5723	1	9	0	-	:%s/\\<lt>変数/|/ge<CR>	|	n	-	1	9	1	9		=	/v:\\<変数
+case	border	5723	1	1	0	-	*	|	n	-	0	5	0	5		=	/v:\\<変\\>
+case	border	5723	0	9	0	-	3*	|	n	-	0	8	0	8		=	/v:\\<_1\\>
+text	f|||	|foox|
+case	border	5723	1	5	0	-	:%s/..\\>/|/ge<CR>	|	n	-	1	0	1	0		5724	/v:..\\>
+text	「変「変数foofoo
+case	border	5725	0	15	0	-	#	|	n	-	0	15	0	15		=	/v:\\<foofoo\\>
+case	border	5725	0	16	0	-	g*	|	n	-	0	15	0	15		=	/v:foofoo
+text	「|変「|変数|foofoo
+case	border	5725	0	16	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5726	/v:\\<
+case	border	5725	0	16	0	-	*	|	n	-	0	15	0	15		=	/v:\\<foofoo\\>
+case	border	5725	0	17	0	-	*	|	n	-	0	15	0	15		=	/v:\\<foofoo\\>
+case	border	5725	0	16	0	-	:%s/\\<lt>カタ\\>/|/ge<CR>	|	n	-	0	16	0	16		=	/v:\\<カタ\\>
+case	border	438	0	0	0	-	3*	|	n	-	0	0	0	0		=
+case	border	438	0	0	0	-	:%s/é\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:é\\>
+case	border	438	0	0	0	-	*	|	n	-	0	0	0	0		=
+case	border	438	0	0	0	-	:%s/한글\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:한글\\>
+case	border	438	0	0	0	-	g*	|	n	-	0	0	0	0		=
+case	border	438	0	0	0	-	*	|	n	-	0	0	0	0		=
+text	「x変数-	---変数x²x²
+text	「|x|変数-	---|変数|x²|x²
+case	border	5727	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5728	/v:\\<
+case	border	5727	1	3	0	-	*	|	n	-	0	4	0	4		=	/v:\\<変数\\>
+case	border	5727	1	10	0	-	*	|	n	-	0	3	0	3		=	/v:\\<x\\>
+case	border	5727	1	6	0	-	g*	|	n	-	0	4	0	4		=	/v:変数
+text	「x|-	---|x²x²
+case	border	5727	0	4	0	-	:%s/\\<lt>..\\>/|/ge<CR>	|	n	-	1	0	1	0		5729	/v:\\<..\\>
+case	border	5727	1	1	0	-	g*	|	n	-	0	4	0	4		=	/v:変数
+text	x 	変数 ¹カタ
+case	border	5730	0	1	0	-	2*	|	n	-	0	1	0	1		=
+text	| 	変数 ¹カタ
+case	border	5730	0	0	0	-	:%s/\\<lt>x/|/ge<CR>	|	n	-	0	0	0	0		5731	/v:\\<x
+case	border	5730	0	1	0	-	g*	|	n	-	0	1	0	1		=
+case	border	5730	1	7	0	-	3*	|	n	-	1	9	1	9		=	/v:\\<カタ\\>
+case	border	5730	0	1	0	-	g*	|	n	-	0	1	0	1		=
+case	border	5730	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<x\\>
+text	foo😀한글カタ カタ
+text	fo||한|カ| カ|
+case	border	5732	0	1	0	-	:%s/.\\>/|/ge<CR>	|	n	-	0	0	0	0		5733	/v:.\\>
+case	border	5732	0	20	0	-	#	|	n	-	0	13	0	13		=	/v:\\<カタ\\>
+case	border	5732	0	20	0	-	2*	|	n	-	0	20	0	20		=	/v:\\<カタ\\>
+case	border	5732	0	2	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5732	0	19	0	-	:%s/\\<lt>x\\>/|/ge<CR>	|	n	-	0	19	0	19		=	/v:\\<x\\>
+case	border	5732	0	20	0	-	:%s/\\<lt>é/|/ge<CR>	|	n	-	0	20	0	20		=	/v:\\<é
+text	¹x変한글⁵é	x「foo ¹é	変-한글
+case	border	5734	1	0	0	-	2*	|	n	-	1	0	1	0		=	/v:\\<x\\>
+case	border	5734	2	7	0	-	3*	|	n	-	0	6	0	6		=	/v:\\<한글\\>
+case	border	5734	1	8	0	-	2*	|	n	-	1	10	1	10		=	/v:\\<é\\>
+case	border	5734	0	12	0	-	*	|	n	-	0	12	0	12		=	/v:\\<⁵\\>
+case	border	5734	2	7	0	-	*	|	n	-	0	6	0	6		=	/v:\\<한글\\>
+case	border	5734	0	15	0	-	g*	|	n	-	1	10	1	10		=	/v:é
+text	「 	x カタαβ-
+text	「 	| カタαβ-
+case	border	5735	0	0	0	-	:%s/x\\>/|/ge<CR>	|	n	-	1	0	1	0		5736	/v:x\\>
+case	border	5735	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:「
+case	border	5735	0	3	0	-	3*	|	n	-	0	3	0	3		=
+text	「 	x| カタ|αβ|-
+case	border	5735	1	1	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5737	/v:\\>
+case	border	5735	1	10	0	-	#	|	n	-	1	8	1	8		=	/v:\\<αβ\\>
+case	border	5735	1	5	0	-	g*	|	n	-	1	2	1	2		=	/v:カタ
+text	 foo_1😀
+case	border	5738	0	3	0	-	g*	|	n	-	0	1	0	1		=	/v:foo_1
+case	border	5738	0	6	0	-	#	|	n	-	0	6	0	6		=	/v:\\<😀\\>
+text	 foo|😀
+case	border	5738	0	6	0	-	:%s/..\\>/|/ge<CR>	|	n	-	0	1	0	1		5739	/v:..\\>
+case	border	5738	0	3	0	-	*	|	n	-	0	1	0	1		=	/v:\\<foo_1\\>
+case	border	5738	0	3	0	-	3*	|	n	-	0	1	0	1		=	/v:\\<foo_1\\>
+text	 |foo_1|😀
+case	border	5738	0	1	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	1	0	1		5740	/v:\\<
+text	変数⁵、変_1foo	 「ひら😀😀	⁵カタαβ
+case	border	5741	0	12	0	-	:%s/\\<lt>한글\\>/|/ge<CR>	|	n	-	0	12	0	12		=	/v:\\<한글\\>
+case	border	5741	0	6	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<⁵\\>
+text	変数⁵、変|	 「ひら😀😀	⁵カタαβ
+case	border	5741	0	9	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5742	/v:\\<\\w\\+\\>
+text	変数|⁵|、変|_1foo|	 「ひら|😀😀|	⁵|カタ|αβ|
+case	border	5741	1	14	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5743	/v:\\>
+case	border	5741	0	16	0	-	*	|	n	-	0	15	0	15		=	/v:\\<_1foo\\>
+case	border	5741	1	14	0	-	#	|	n	-	1	10	1	10		=	/v:\\<😀😀\\>
+text	é、⁵⁵x-ひら	変한글¹x
+case	border	5744	1	11	0	-	:%s/foo\\>/|/ge<CR>	|	n	-	1	11	1	11		=	/v:foo\\>
+case	border	5744	0	5	0	-	*	|	n	-	0	5	0	5		=	/v:\\<⁵⁵\\>
+case	border	5744	1	11	0	-	g*	|	n	-	0	11	0	11		=	/v:x
+text	|é、|⁵⁵|x-|ひら	|変|한글¹|x
+case	border	5744	1	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5745	/v:\\<
+case	border	5744	0	13	0	-	2*	|	n	-	0	13	0	13		=	/v:\\<ひら\\>
+case	border	5744	0	11	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5745	/v:\\<
+text	αβ、¹⁵変x²	 😀_1😀
+text	αβ|、¹⁵|変|x|²	 😀|_1|😀
+case	border	5746	1	1	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	1	1	1		5747	/v:\\>
+case	border	5746	0	2	0	-	*	|	n	-	0	0	0	0		=	/v:\\<αβ\\>
+text	|αβ、¹|⁵|変|x²	 |😀|_1|😀
+case	border	5746	1	6	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	1	1	1		5748	/v:\\<
+case	border	5746	0	2	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	1	1	1		5747	/v:\\>
+case	border	5746	0	9	0	-	*	|	n	-	0	9	0	9		=	/v:\\<⁵\\>
+case	border	5746	0	2	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	1	1	1		5748	/v:\\<
+text	カタ한글変	カタxfoo-変数
+text	カタ|한글|変	カタ|xfoo|-変数|
+case	border	5749	0	12	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5750	/v:\\>
+case	border	5749	1	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5749	1	6	0	-	*	|	n	-	1	6	1	6		=	/v:\\<xfoo\\>
+text	|カタ|한글|変	|カタ|xfoo-|変数
+case	border	5749	0	0	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5751	/v:\\<
+case	border	5749	0	9	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<한글\\>
+case	border	5749	0	9	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<한글\\>
+text	x_1	foo ひら
+case	border	5752	1	3	0	-	3*	|	n	-	1	4	1	4		=	/v:\\<ひら\\>
+case	border	5752	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<x_1\\>
+case	border	5752	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<x_1\\>
+text	|x_1	|foo |ひら
+case	border	5752	0	2	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5753	/v:\\<
+case	border	5752	1	4	0	-	#	|	n	-	1	4	1	4		=	/v:\\<ひら\\>
+case	border	5752	1	0	0	-	*	|	n	-	1	0	1	0		=	/v:\\<foo\\>
+text	_1😀_1foo_1¹	😀¹
+case	border	5754	1	4	0	-	2*	|	n	-	1	4	1	4		=	/v:¹
+case	border	5754	1	4	0	-	*	|	n	-	0	13	0	13		=	/v:¹
+case	border	5754	0	12	0	-	3*	|	n	-	0	6	0	6		=	/v:\\<_1foo_1\\>
+text	|😀|¹	😀¹
+case	border	5754	1	4	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5755	/v:\\<\\w\\+\\>
+case	border	5754	0	12	0	-	g*	|	n	-	0	6	0	6		=	/v:_1foo_1
+text	_1|😀|_1foo_1|¹	😀|¹
+case	border	5754	1	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5756	/v:\\>
+text	x²カタカタ¹カタ-
+case	border	5757	0	23	0	-	*	|	n	-	0	23	0	23		=	/v:-
+text	x|²カタカタ|¹カタ|-
+case	border	5757	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5758	/v:\\>
+case	border	5757	0	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5758	/v:\\>
+case	border	5757	0	9	0	-	2*	|	n	-	0	3	0	3		=	/v:\\<カタカタ\\>
+text	x²カタ|¹|-
+case	border	5757	0	3	0	-	:%s/カタ\\>/|/ge<CR>	|	n	-	0	0	0	0		5759	/v:カタ\\>
+case	border	5757	0	17	0	-	g*	|	n	-	0	3	0	3		=	/v:カタ
+text	「foo
+text	「|
+case	border	5760	0	3	0	-	:%s/\\k\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5761	/v:\\k\\+\\>
+text	「|oo
+case	border	5760	0	4	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	0	0	0	0		5762	/v:\\<.
+case	border	5760	0	0	0	-	g*	|	n	-	0	3	0	3		=	/v:foo
+case	border	5760	0	4	0	-	#	|	n	-	0	3	0	3		=	/v:\\<foo\\>
+case	border	5760	0	4	0	-	*	|	n	-	0	3	0	3		=	/v:\\<foo\\>
+case	border	5760	0	3	0	-	g*	|	n	-	0	3	0	3		=	/v:foo
+case	border	5455	0	0	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5455	0	3	0	-	:%s/\\w\\+\\>/|/ge<CR>	|	n	-	0	3	0	3		=	/v:\\w\\+\\>
+case	border	5455	0	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5633	/v:\\<
+case	border	5455	0	0	0	-	:%s/\\<lt>한글\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<한글\\>
+case	border	5455	0	3	0	-	#	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+case	border	5455	0	3	0	-	*	|	n	-	0	0	0	0		=	/v:\\<カタ\\>
+text	foo「αβ-한글x
+case	border	5763	0	11	0	-	2*	|	n	-	0	11	0	11		=	/v:\\<한글\\>
+case	border	5763	0	10	0	-	2*	|	n	-	0	11	0	11		=	/v:\\<한글\\>
+case	border	5763	0	1	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	foo「αβ-한글|
+case	border	5763	0	3	0	-	:%s/\\<lt>x/|/ge<CR>	|	n	-	0	0	0	0		5764	/v:\\<x
+case	border	5763	0	17	0	-	:%s/é\\>/|/ge<CR>	|	n	-	0	17	0	17		=	/v:é\\>
+case	border	5763	0	2	0	-	*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	xx 	αβひら
+case	border	5765	1	4	0	-	g*	|	n	-	1	4	1	4		=	/v:ひら
+case	border	5765	0	2	0	-	#	|	n	-	0	2	0	2		=
+case	border	5765	1	4	0	-	2*	|	n	-	1	4	1	4		=	/v:\\<ひら\\>
+case	border	5765	1	4	0	-	2*	|	n	-	1	4	1	4		=	/v:\\<ひら\\>
+case	border	5765	1	0	0	-	g*	|	n	-	1	0	1	0		=	/v:αβ
+case	border	5765	1	2	0	-	*	|	n	-	1	0	1	0		=	/v:\\<αβ\\>
+text	é⁵_1⁵x	カタ変数-foo「⁵
+case	border	5766	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<カタ\\>
+case	border	5766	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<カタ\\>
+case	border	5766	1	19	0	-	#	|	n	-	0	7	0	7		=	/v:\\<⁵\\>
+case	border	5766	1	12	0	-	g*	|	n	-	1	13	1	13		=	/v:foo
+case	border	5766	1	19	0	-	3*	|	n	-	1	19	1	19		=	/v:\\<⁵\\>
+case	border	5766	0	5	0	-	*	|	n	-	0	5	0	5		=	/v:\\<_1\\>
+text	¹é⁵変数
+case	border	5767	0	2	0	-	:%s/\\<lt>\\w\\+/|/ge<CR>	|	n	-	0	2	0	2		=	/v:\\<\\w\\+
+case	border	5767	0	2	0	-	g*	|	n	-	0	2	0	2		=	/v:é
+case	border	5767	0	4	0	-	:%s/\\<lt>foo/|/ge<CR>	|	n	-	0	4	0	4		=	/v:\\<foo
+case	border	5767	0	7	0	-	2*	|	n	-	0	7	0	7		=	/v:\\<変数\\>
+case	border	5767	0	2	0	-	2*	|	n	-	0	2	0	2		=	/v:\\<é\\>
+case	border	5767	0	10	0	-	*	|	n	-	0	7	0	7		=	/v:\\<変数\\>
+text	x²αβ	x é
+text	x²αβ	x |
+case	border	5768	1	2	0	-	:%s/\\<lt>é\\>/|/ge<CR>	|	n	-	1	0	1	0		5769	/v:\\<é\\>
+text	|²αβ	| é
+case	border	5768	1	0	0	-	:%s/\\<lt>\\w\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5770	/v:\\<\\w\\+\\>
+case	border	5768	1	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5768	0	5	0	-	*	|	n	-	0	3	0	3		=	/v:\\<αβ\\>
+case	border	5768	1	1	0	-	#	|	n	-	1	2	1	2		=	/v:\\<é\\>
+text	|²|	| |
+case	border	5768	0	5	0	-	:%s/\\k\\+\\>/|/ge<CR>	|	n	-	1	0	1	0		5771	/v:\\k\\+\\>
+text	é変x한글 変¹	変数éαβ	-x⁵
+text	é変|한글 変¹	変数éαβ	-|⁵
+case	border	5772	2	2	0	-	:%s/\\<lt>\\w\\+/|/ge<CR>	|	n	-	2	0	2	0		5773	/v:\\<\\w\\+
+case	border	5772	0	5	0	-	#	|	n	-	2	1	2	1		=	/v:\\<x\\>
+case	border	5772	2	2	0	-	#	|	n	-	2	2	2	2		=	/v:\\<⁵\\>
+case	border	5772	0	2	0	-	2*	|	n	-	0	2	0	2		=	/v:\\<変\\>
+case	border	5772	1	0	0	-	3*	|	n	-	1	0	1	0		=	/v:\\<変数\\>
+case	border	5772	2	1	0	-	g*	|	n	-	0	5	0	5		=	/v:x
+text	ひら⁵カタ
+text	|ひら|⁵|カタ
+case	border	5774	0	6	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5775	/v:\\<
+case	border	5774	0	12	0	-	*	|	n	-	0	9	0	9		=	/v:\\<カタ\\>
+text	ひら|⁵|カタ|
+case	border	5774	0	0	0	-	:%s/\\>/|/ge<CR>	|	n	-	0	0	0	0		5776	/v:\\>
+case	border	5774	0	3	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5775	/v:\\<
+case	border	5774	0	0	0	-	3*	|	n	-	0	0	0	0		=	/v:\\<ひら\\>
+case	border	5774	0	6	0	-	*	|	n	-	0	6	0	6		=	/v:\\<⁵\\>
+text	¹「	 -한글é x²foo	 
+case	border	5777	2	0	0	-	g*	|	n	-	2	0	2	0		=
+text	¹「	 -|글| |²|oo	 
+case	border	5777	2	0	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	1	1	1	1		5778	/v:\\<.
+case	border	5777	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:¹「
+case	border	5777	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:¹「
+case	border	5777	2	0	0	-	*	|	n	-	2	0	2	0		=
+case	border	5777	1	2	0	-	*	|	n	-	1	2	1	2		=	/v:\\<한글\\>
+text	ひらカタ⁵「
+case	border	5779	0	15	0	-	*	|	n	-	0	15	0	15		=	/v:「
+case	border	5779	0	3	0	-	g*	|	n	-	0	0	0	0		=	/v:ひら
+text	|ひら|カタ|⁵「
+case	border	5779	0	15	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5780	/v:\\<
+case	border	5779	0	9	0	-	g*	|	n	-	0	6	0	6		=	/v:カタ
+case	border	5779	0	15	0	-	*	|	n	-	0	15	0	15		=	/v:「
+case	border	5779	0	9	0	-	*	|	n	-	0	6	0	6		=	/v:\\<カタ\\>
+text	 - カタfoo😀한글	- αβ、	変数-
+text	 - カタfoo|한글	- αβ、	変数-
+case	border	5781	2	3	0	-	:%s/\\<lt>😀\\>/|/ge<CR>	|	n	-	0	1	0	1		5782	/v:\\<😀\\>
+text	 - カタ|😀한글	- αβ、	変数-
+case	border	5781	1	6	0	-	:%s/\\<lt>foo\\>/|/ge<CR>	|	n	-	0	1	0	1		5783	/v:\\<foo\\>
+text	 - カタfoo😀한글	- αβ、	|-
+case	border	5781	2	3	0	-	:%s/\\<lt>変数/|/ge<CR>	|	n	-	2	0	2	0		5784	/v:\\<変数
+case	border	5781	0	6	0	-	:%s/\\<lt>変数/|/ge<CR>	|	n	-	2	0	2	0		5784	/v:\\<変数
+text	 - |タ|oo||글	- |β、	|数-
+case	border	5781	2	3	0	-	:%s/\\<lt>./|/ge<CR>	|	n	-	2	0	2	0		5785	/v:\\<.
+case	border	5781	0	1	0	-	*	|	n	-	0	3	0	3		=	/v:\\<カタ\\>
+text	x「ひらx²αβ foo	é「 fooαβαβ	-ひら
+case	border	5786	1	7	0	-	3*	|	n	-	1	6	1	6		=	/v:\\<fooαβαβ\\>
+case	border	5786	2	1	0	-	*	|	n	-	0	4	0	4		=	/v:\\<ひら\\>
+case	border	5786	1	0	0	-	#	|	n	-	1	0	1	0		=	/v:\\<é\\>
+case	border	5786	0	4	0	-	g*	|	n	-	2	1	2	1		=	/v:ひら
+case	border	5786	2	1	0	-	*	|	n	-	0	4	0	4		=	/v:\\<ひら\\>
+case	border	5786	2	0	0	-	*	|	n	-	0	4	0	4		=	/v:\\<ひら\\>
+text	fooひら	한글
+case	border	5787	0	6	0	-	g*	|	n	-	0	3	0	3		=	/v:ひら
+text	foo|ひら|	한글|
+case	border	5787	0	3	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5788	/v:\\>
+case	border	5787	1	3	0	-	:%s/\\<lt>é/|/ge<CR>	|	n	-	1	3	1	3		=	/v:\\<é
+case	border	5787	0	2	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+case	border	5787	1	3	0	-	g*	|	n	-	1	0	1	0		=	/v:한글
+case	border	5787	0	0	0	-	#	|	n	-	0	0	0	0		=	/v:\\<foo\\>
+text	 _1foo変数	⁵😀
+case	border	5789	1	3	0	-	*	|	n	-	1	3	1	3		=	/v:\\<😀\\>
+case	border	5789	1	3	0	-	*	|	n	-	1	3	1	3		=	/v:\\<😀\\>
+case	border	5789	0	0	0	-	#	|	n	-	0	1	0	1		=	/v:\\<_1foo\\>
+text	 _1foo|	|
+case	border	5789	0	5	0	-	:%s/\\<lt>..\\>/|/ge<CR>	|	n	-	1	0	1	0		5790	/v:\\<..\\>
+case	border	5789	0	0	0	-	3*	|	n	-	0	1	0	1		=	/v:\\<_1foo\\>
+case	border	5789	1	3	0	-	#	|	n	-	1	3	1	3		=	/v:\\<😀\\>
+text	「😀foofoo変数	한글カタ	⁵αβ_1変数
+case	border	5791	1	0	0	-	g*	|	n	-	1	0	1	0		=	/v:한글
+case	border	5791	2	0	0	-	2*	|	n	-	2	0	2	0		=	/v:\\<⁵\\>
+case	border	5791	1	9	0	-	g*	|	n	-	1	6	1	6		=	/v:カタ
+case	border	5791	1	9	0	-	:%s/\\<lt>é/|/ge<CR>	|	n	-	1	9	1	9		=	/v:\\<é
+text	「😀|foofoo|変数|	한글|カタ|	⁵|αβ_1|変数|
+case	border	5791	2	7	0	-	:%s/\\>/|/ge<CR>	|	n	-	2	0	2	0		5792	/v:\\>
+text	「😀foofoo|	한글カタ	⁵αβ_1|
+case	border	5791	2	8	0	-	:%s/\\<lt>変数/|/ge<CR>	|	n	-	2	0	2	0		5793	/v:\\<変数
+text	 αβ変数変数変	--한글「x²
+case	border	5794	1	2	0	-	*	|	n	-	1	2	1	2		=	/v:\\<한글\\>
+text	 αβ|変数変数変|	--한글|「x|²
+case	border	5794	0	17	0	-	:%s/\\>/|/ge<CR>	|	n	-	1	0	1	0		5795	/v:\\>
+case	border	5794	0	0	0	-	*	|	n	-	0	1	0	1		=	/v:\\<αβ\\>
+case	border	5794	1	12	0	-	:%s/😀\\>/|/ge<CR>	|	n	-	1	12	1	12		=	/v:😀\\>
+case	border	5794	0	14	0	-	*	|	n	-	0	5	0	5		=	/v:\\<変数変数変\\>
+text	 |αβ|変数変数変	--|한글「|x²
+case	border	5794	1	12	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	1	0	1	0		5796	/v:\\<
+text	変数foo、é	xxé	 
+case	border	5797	2	0	0	-	2*	|	n	-	2	0	2	0		=
+case	border	5797	1	2	0	-	g*	|	n	-	1	0	1	0		=	/v:xxé
+case	border	5797	2	0	0	-	*	|	n	-	2	0	2	0		=
+case	border	5797	1	1	0	-	*	|	n	-	1	0	1	0		=	/v:\\<xxé\\>
+case	border	5797	0	7	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<foo\\>
+case	border	5797	0	0	0	-	*	|	n	-	0	0	0	0		=	/v:\\<変数\\>
+text	変数foo
+case	border	5798	0	6	0	-	3*	|	n	-	0	6	0	6		=	/v:\\<foo\\>
+case	border	5798	0	7	0	-	:%s/\\w\\+\\>/|/ge<CR>	|	n	-	0	0	0	0		5366	/v:\\w\\+\\>
+case	border	5798	0	8	0	-	*	|	n	-	0	6	0	6		=	/v:\\<foo\\>
+case	border	5798	0	6	0	-	2*	|	n	-	0	6	0	6		=	/v:\\<foo\\>
+case	border	5798	0	8	0	-	#	|	n	-	0	6	0	6		=	/v:\\<foo\\>
+case	border	5798	0	7	0	-	#	|	n	-	0	6	0	6		=	/v:\\<foo\\>
+text	αβ⁵ x² -
+case	border	5799	0	4	0	-	#	|	n	-	0	4	0	4		=	/v:\\<⁵\\>
+case	border	5799	0	2	0	-	g*	|	n	-	0	0	0	0		=	/v:αβ
+text	|αβ|⁵ |x² -
+case	border	5799	0	11	0	-	:%s/\\<lt>/|/ge<CR>	|	n	-	0	0	0	0		5800	/v:\\<
+case	border	5799	0	8	0	-	2*	|	n	-	0	8	0	8		=	/v:\\<x\\>
+case	border	5799	0	7	0	-	*	|	n	-	0	8	0	8		=	/v:\\<x\\>
+case	border	5799	0	0	0	-	g*	|	n	-	0	0	0	0		=	/v:αβ
+text	x²_1変数foox²😀
+text	x²_1変数foox²|
+case	border	5801	0	1	0	-	:%s/\\<lt>😀\\>/|/ge<CR>	|	n	-	0	0	0	0		5802	/v:\\<😀\\>
+case	border	5801	0	11	0	-	#	|	n	-	0	11	0	11		=	/v:\\<foox\\>
+case	border	5801	0	11	0	-	#	|	n	-	0	11	0	11		=	/v:\\<foox\\>
+case	border	5801	0	17	0	-	3*	|	n	-	0	17	0	17		=	/v:\\<😀\\>
+case	border	5801	0	0	0	-	2*	|	n	-	0	0	0	0		=	/v:\\<x\\>
+case	border	5801	0	0	0	-	:%s/\\<lt>カタ\\>/|/ge<CR>	|	n	-	0	0	0	0		=	/v:\\<カタ\\>

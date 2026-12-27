@@ -1,6 +1,6 @@
 // Writes `parity/recorded/vim-objects.tsv`: what Neovim does with text objects in texts made by chance, as calls with
-// strings, brackets that nobody closes and tags with attributes, and with what is put or inserted from a register. `vim.mjs`
-// says how the file is.
+// strings, brackets that nobody closes and tags with attributes, with what is put and inserted from a register, and with
+// words of several scripts together. `vim.mjs` says how the file is.
 // Usage: node oracle/vim-objects.mjs [NVIM]
 //
 // The one of the repository is of Neovim 0.13.0. The cases of a group do not change when another group is added.
@@ -95,6 +95,15 @@ function again(pick, made) {
 		(isBlock && ends === '.' ? '' : ends);
 }
 
+/** Words of several scripts with nothing between them, and with signs of each one. */
+const SCRIPTS = ['foo', 'foo', 'x', 'é', '変数', '変', 'カタ', 'ひら', '한글', 'αβ', '😀', 'x²', '¹', '⁵', '、', '「', ' ', ' ', '-', '_1'];
+const scripts = pick => Array.from({ length: 1 + pick(3) }, () => Array.from({ length: 1 + pick(7) }, () => one(pick, SCRIPTS)).join('') || 'x').join('\n');
+function border(pick) {
+	const word = one(pick, ['foo', 'x', '変数', 'カタ', '한글', '😀', 'é', '.', '\\w\\+', '\\k\\+', '..']);
+	const pattern = one(pick, [`\\<lt>${word}`, `${word}\\>`, `\\<lt>${word}\\>`, '\\<lt>', '\\>']);
+	return one(pick, ['*', '*', '#', 'g*', '2*', '3*', `:%s/${pattern}/|/ge<CR>`, `:%s/${pattern}/|/ge<CR>`, `:%s/${pattern}/|/ge<CR>`]);
+}
+
 const operator = (pick, object) => ['d', 'y', 'c'].map(name => `${name}${['', '', '', '2'][pick(4)]}${object}${name === 'c' ? 'Z<Esc>' : ''}`)[pick(3)];
 const around = (pick, names) => 'ia'[pick(2)] + names[pick(names.length)];
 const area = (pick, names) => ['v', 'v', 'v', 'vl', 'vh', 'vj', 'V', '<C-v>'][pick(8)] + ['', '', '', '2'][pick(4)] + around(pick, names) +
@@ -110,6 +119,7 @@ const groups = {
 	} },
 	put: { seed: 654, text: indented, keys: put },
 	again: { seed: 655, text: indented, keys: again },
+	border: { seed: 659, text: scripts, keys: border },
 };
 
 const cases = [];

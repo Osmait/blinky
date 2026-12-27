@@ -351,6 +351,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   last line that is empty or has only blanks gets its indentation together with the blanks after it, as in Vim.
 - Vim: `".p`, `".P` and the others that put type the last insert again, as Vim does, so a Backspace, CTRL-W or CTRL-T in it
   does its work. They wrote those keys in the text, as U+0080 and two letters or as a control letter.
+- Vim: in a pattern, `\<` and `\>` are also between two letters of different scripts, as in `変数foo`, where `w` stops too. `*`
+  did not find the word under the cursor there, and `:%s/\<foo\>/bar/g` left it out.
 - Vim: `J`, `gJ` and `:j` leave out the `//` or the `*` of a line when the one before ends in a comment too, as Neovim does
   from the start. The mark is the one of `'commentstring'`, and without one nothing changes.
 - Vim: a command of `blk_vim_command_define` takes only what its flags say. Lines, a `!` or a text that they do not have are
