@@ -80,7 +80,9 @@ typedef struct blk_large_options {
 // until `blk_large_show`.
 blk_result blk_large_create(const blk_large_options *options, blk_large **large);
 
-// BLK_BUSY, and nothing happens, while something that was made for its document is alive.
+// BLK_BUSY, and nothing happens, while something that was made for its document is alive. If the
+// document was edited and `blk_large_edited` was not called, that is written down as with any other
+// function of these. It does not read.
 blk_result blk_large_destroy(blk_large *large);
 
 // It lives as long as `large`, and the app does not destroy it.

@@ -269,6 +269,75 @@ static void after_saving_deleting_goes_on(void) {
     world_close(&self);
 }
 
+// Destroying it when it is in use
+// --------------------------------------------------------------------
+
+typedef struct busy_edit {
+    uint32_t start;
+    uint32_t end;
+    uint32_t written;
+    blk_result answer;
+} busy_edit;
+
+// The app edits, and before it says so it asks to destroy the file, which a snapshot of its
+// document does not let.
+static void destroy_busy(const busy_edit *edits, uint32_t count) {
+    static uint8_t text[512];
+    static uint8_t before[WORLD_TEXT_MAX];
+    static uint8_t after[WORLD_TEXT_MAX];
+    memset(text, 'P', sizeof(text));
+    self = (world){.file_bytes = 0};
+    for (uint32_t line = 0; line < 60; line += 1) add("0123456789abcde\n");
+    const uint32_t bytes = self.file_bytes;
+    world_open(&self, 16, 128);
+    (void)show(400);
+    const uint32_t shown = world_document(&self, before);
+    blk_document *document = blk_large_document(self.large);
+    blk_snapshot *snapshot = NULL;
+    TEST_CHECK(blk_snapshot_take(document, &snapshot) == BLK_OK);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const blk_edit edit = {.start = edits[index].start,
+            .end = edits[index].end,
+            .text = text,
+            .text_bytes = edits[index].written};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    }
+    const uint32_t edited = world_document(&self, after);
+    const uint32_t reads = self.reads;
+    TEST_CHECK(blk_large_destroy(self.large) == BLK_BUSY);
+    TEST_CHECK(blk_large_destroy(self.large) == BLK_BUSY);
+    TEST_CHECK(self.reads == reads);
+    const blk_result answer = edits[count - 1U].answer;
+    TEST_CHECK(blk_large_edited(self.large, 0) == answer);
+    static uint8_t now[WORLD_TEXT_MAX];
+    if (answer == BLK_NOTHING_TO_DO) {
+        TEST_CHECK(world_document(&self, now) == edited);
+        TEST_CHECK(memcmp(now, after, edited) == 0);
+        TEST_CHECK(copy() == bytes + edited - shown);
+        undo(0);
+    }
+    TEST_CHECK(blk_large_edited(self.large, 0) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(copy() == bytes);
+    TEST_CHECK(memcmp(copied, self.file, bytes) == 0);
+    TEST_CHECK(world_document(&self, now) > 0);
+    blk_snapshot_release(snapshot);
+    world_close(&self);
+}
+
+static void what_was_edited_stays_if_it_is_not_destroyed(void) {
+    const busy_edit letters = {.start = 20, .end = 30, .answer = BLK_NOTHING_TO_DO};
+    destroy_busy(&letters, 1);
+    const busy_edit first = {.start = 0, .end = 3, .answer = BLK_NOTHING_TO_DO};
+    destroy_busy(&first, 1);
+    const busy_edit two[] = {{.start = 20, .end = 30, .answer = BLK_NOTHING_TO_DO},
+        {.start = 10, .end = 12, .written = 5, .answer = BLK_NOTHING_TO_DO}};
+    destroy_busy(two, 2);
+    // More than what a window may have: who edited has to know that it was put back.
+    const busy_edit longer = {.start = 20, .end = 30, .written = 400, .answer = BLK_LIMIT_REACHED};
+    destroy_busy(&longer, 1);
+}
+
 // How the lines end -------------------------------------------------------------------------------
 
 // The first page has no line break for a while, and the file is still one with `\r\n`.
@@ -467,6 +536,7 @@ int main(void) {
         TEST_CASE(a_full_step_is_not_joined),
         TEST_CASE(after_saving_a_full_step_another_one_starts),
         TEST_CASE(after_saving_deleting_goes_on),
+        TEST_CASE(what_was_edited_stays_if_it_is_not_destroyed),
         TEST_CASE(a_file_without_breaks_for_a_while_keeps_them),
         TEST_CASE(an_empty_page_gets_its_own_lines_back),
         TEST_CASE(a_text_in_an_empty_file_has_its_lines),

@@ -45,8 +45,9 @@ typedef struct model {
     uint64_t edits_saved; // When the file was the one of `world` for the last time.
     bool is_half_undone;  // A step had no room to go on, so its redo goes further than its undo.
     model_lines lines;
-    bool is_shown;      // Something was, so an empty document is an empty file.
-    blk_snapshot *held; // Of the app, or NULL.
+    bool is_shown;        // Something was, so an empty document is an empty file.
+    blk_snapshot *held;   // Of the app, or NULL.
+    uint32_t allocations; // Only what creates something may do more.
 } model;
 
 static uint32_t next_byte(model *self) {
@@ -449,8 +450,22 @@ static bool edit_document(model *self, const blk_command *command) {
     return false;
 }
 
+// The app closes the file, but something else has a snapshot of its document. What was edited and
+// nobody said yet is not lost.
+static void destroy_busy(model *self) {
+    if (self->held == NULL || next_byte(self) % 2U == 0) return;
+    const uint32_t reads = self->world.reads;
+    TEST_CHECK(blk_large_find_destroy(self->find) == BLK_OK);
+    TEST_CHECK(blk_large_destroy(self->world.large) == BLK_BUSY);
+    TEST_CHECK(self->world.reads == reads);
+    TEST_CHECK(self->world.memory.allocations == self->allocations);
+    TEST_CHECK(blk_large_find_create(self->world.large, &self->find) == BLK_OK);
+    self->allocations = self->world.memory.allocations;
+}
+
 static void edit_ends(model *self) {
     static uint8_t shown[WORLD_TEXT_MAX];
+    destroy_busy(self);
     const uint32_t flags = next_byte(self) % 4U == 0 ? BLK_LARGE_CONTINUES : 0U;
     blk_result result = BLK_LARGE_WAITS;
     uint32_t rounds = 0;
@@ -459,8 +474,11 @@ static void edit_ends(model *self) {
         result = let_go(self, blk_large_edited(self->world.large, flags));
         rounds_check(self, &rounds);
     }
-    if (result == BLK_OK) {
-        TEST_CHECK(world_info(&self->world).edits > before_edit.edits);
+    const bool is_edited = world_info(&self->world).edits > before_edit.edits;
+    TEST_CHECK(is_edited || result != BLK_OK);
+    if (is_edited) {
+        // Or it was written down before, and then there is nothing else to do.
+        TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
     } else {
         // It is as it was before the command.
         const bool is_same = result == BLK_NOTHING_TO_DO;
@@ -1118,12 +1136,12 @@ void large_model_run(const uint8_t *actions, uint32_t action_count) {
     TEST_CHECK(blk_large_find_create(self.world.large, &self.find) == BLK_OK);
     self.world.waits_every = next_byte(&self) % 16U;
     if (self.world.waits_every == 1) self.world.waits_every = 0;
-    const uint32_t allocations = self.world.memory.allocations;
+    self.allocations = self.world.memory.allocations;
     while (self.at < self.action_count) {
         model_act(&self);
         model_check(&self);
     }
-    TEST_CHECK(self.world.memory.allocations == allocations);
+    TEST_CHECK(self.world.memory.allocations == self.allocations);
     if (self.held != NULL) blk_snapshot_release(self.held);
     TEST_CHECK(blk_large_destroy(self.world.large) == BLK_BUSY);
     TEST_CHECK(blk_large_find_destroy(self.find) == BLK_OK);

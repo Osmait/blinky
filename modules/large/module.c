@@ -114,9 +114,37 @@ blk_result blk_large_create(const blk_large_options *options, blk_large **large)
     return bk_large_open(&own, &limits, large);
 }
 
+// The app may have closed its file already.
+static blk_result large_reads_nothing(
+    // The type is the one of the function of the app. NOLINTNEXTLINE(*-non-const-parameter)
+    void *context, uint64_t byte, uint8_t *buffer, uint64_t bytes, uint64_t *read_bytes) {
+    (void)context;
+    (void)byte;
+    (void)buffer;
+    (void)bytes;
+    *read_bytes = 0;
+    return BLK_LARGE_WAITS;
+}
+
+// What was edited is written down, as only the snapshot has the text of before. If it cannot be,
+// whoever edited has to know it later. False if there is no room to put it back.
+static bool large_is_followed(blk_large *large) {
+    const blk_large_read read = large->read;
+    large->read = large_reads_nothing;
+    const blk_result result = bk_large_follow(large, 0);
+    large->read = read;
+    const bool is_seen = bk_large_window_is_seen(large);
+    const bool is_refused = result != BLK_OK && result != BLK_NOTHING_TO_DO;
+    if (is_refused && is_seen && large->refused == BLK_OK) large->refused = result;
+    BK_ASSERT(is_seen || large->refused != BLK_OK);
+    return is_seen;
+}
+
 blk_result blk_large_destroy(blk_large *large) {
     if (large == NULL) return BLK_OK;
     if (large->finds > 0) return BLK_BUSY;
+    // Only another snapshot of the document may have the memory that it needs.
+    if (!large_is_followed(large)) return BLK_BUSY;
     blk_snapshot_release(large->before);
     const blk_result result = blk_document_destroy(large->document);
     if (result != BLK_OK) {
