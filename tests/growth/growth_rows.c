@@ -94,7 +94,8 @@ static void run_search_long(growth_world *world, const growth_row *row) {
     const blk_finding_asked asked = {
         .size = sizeof(asked), .flags = row->flags, .text = {.text = text, .text_bytes = size}};
     TEST_CHECK(blk_finding_change(world->finding, &asked) == BLK_OK);
-    while (blk_finding_step(world->finding, 1000) != 1) growth_frame(world);
+    // Small parts, so that one more or less is not a large part of them.
+    while (blk_finding_step(world->finding, 200) != 1) growth_frame(world);
 }
 
 // The rest ----------------------------------------------------------------------------------------
