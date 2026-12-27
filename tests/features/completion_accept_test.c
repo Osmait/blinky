@@ -706,6 +706,31 @@ static void the_edits_go_back(void) {
     session_close();
 }
 
+// A word, a proposal that is refused in the middle of it, and one undo for all of the word.
+static void a_refused_one_ends_no_word(void) {
+    static char many[1000];
+    for (uint32_t index = 0; index + 1U < sizeof(many); index += 1U) {
+        many[index] = "$1"[index % 2U];
+    }
+    for (uint32_t run = 0; run < 3; run += 1) {
+        session_open("a ", 0, 2);
+        completion_world_type(&world, "f");
+        bk_completion_proposal snippet = propose("foo", many);
+        snippet.is_snippet = true;
+        ask(&snippet, 1);
+        const bk_completion_edit edits[] = {edit(0, 0, 0, "import\n")};
+        // Refused at once, and after its other edits went in.
+        const bk_completion_accept accept = {
+            .at = 0, .edits = run == 2 ? edits : NULL, .edits_count = run == 2 ? 1U : 0U};
+        if (run > 0) TEST_CHECK(accept_with(accept).result == BK_LIMIT_REACHED);
+        completion_world_type(&world, "o");
+        completion_world_text(&world, "a fo");
+        undo();
+        completion_world_text(&world, "a ");
+        session_close();
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(other_edits_before_it),
@@ -739,6 +764,7 @@ int main(void) {
         TEST_CASE(after_one_that_writes_nothing),
         TEST_CASE(only_the_simple_ones),
         TEST_CASE(what_does_not_fit),
+        TEST_CASE(a_refused_one_ends_no_word),
         TEST_CASE(the_edits_go_back),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

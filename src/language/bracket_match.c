@@ -111,9 +111,9 @@ static bk_done match_take(bk_editor *editor, const bk_bracket_pair *pair, bool i
     const blk_edit edits[2] = {{.start = pair->open.start, .end = pair->open.end},
         {.start = pair->close.start, .end = pair->close.end}};
     bk_done done = {.result = BK_OK};
-    bk_document_group_close(editor->document);
     if (is_kept) {
-        const bk_do command = {.kind = BK_DO_EDITS, .edits = edits, .edits_count = 2};
+        const bk_do command = {
+            .kind = BK_DO_EDITS, .edits = edits, .edits_count = 2, .is_apart = true};
         done = bk_editor_do(editor, &command);
     } else {
         const bk_edit_batch batch = {.edits = edits, .count = 2, .forgets = true};

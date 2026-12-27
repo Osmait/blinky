@@ -1,6 +1,7 @@
 // An app that believes `limit_full`: it makes only that limit larger and runs the command again. It
 // is done then, or it is another one that refuses it. And with every limit large but that one, it
-// is still the one that refuses.
+// is still the one that refuses. Whatever is refused between two letters leaves undo and redo as if
+// nobody had asked for it.
 #pragma once
 
 #include <stdint.h>

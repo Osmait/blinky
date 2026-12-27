@@ -645,6 +645,7 @@ static bk_done typing_keyboard(bk_editor *editor, const uint8_t *text, uint32_t 
         // Enter in a composition is a letter like the others.
         const bool is_enter = bytes == 1 && text[at] == '\n' && !editor->compose.is_on;
         const bk_name typed = {.text = &text[at], .size = bytes};
+        const bk_group_before group = bk_editor_group_before(editor);
         const bk_done one = is_enter ? typing_enter(editor) : typing_letter(editor, typed);
         done.cursors_left_out += one.cursors_left_out;
         const uint32_t forgotten = done.answer.forgotten_records + one.answer.forgotten_records;
@@ -654,6 +655,8 @@ static bk_done typing_keyboard(bk_editor *editor, const uint8_t *text, uint32_t 
         }
         done.answer.forgotten_records = forgotten;
         if (one.result != BK_OK && one.result != BK_NOTHING_TO_DO) {
+            // The letters before it stay, and what is typed next goes on with them.
+            bk_editor_group_back(editor, &group);
             done.text_done = at;
             return done;
         }

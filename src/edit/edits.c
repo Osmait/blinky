@@ -85,6 +85,7 @@ bk_done bk_edits_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind == BK_DO_EDITS);
     BK_ASSERT(editor->cursors.count > 0);
     if (!edits_add(editor, command)) return (bk_done){.result = BK_INVALID};
+    if (command->is_apart) bk_document_group_close(editor->document);
     return bk_edits_run(editor, command);
 }
 

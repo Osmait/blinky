@@ -276,6 +276,10 @@ The document says whether its last group of undo is still open (an element of Mo
 an editor joins it; any move of a cursor, undo and redo close it. Typing, deleting left and deleting right each close it
 when the kind of edit changes, as `shouldPushStackElementBetween` says.
 
+Most commands close that group before they know whether they fit. If one is refused, `bk_editor_do` opens it again and
+gives back the kind of the last edit, unless a part of the command stays in the text. Who runs several commands as one,
+as replacing all or a proposal, does the same with `bk_editor_group_back`.
+
 ### Indentation that nobody typed
 
 Enter writes indentation, and Monaco takes it away again when the next edit leaves that line blank, as the

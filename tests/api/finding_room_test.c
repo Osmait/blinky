@@ -153,11 +153,59 @@ static void more_edits_than_the_steps_of_undo(void) {
     room_close(&self);
 }
 
+static void room_key(room_world *self, uint32_t kind, const char *letter) {
+    const blk_piece text = piece(letter);
+    const blk_editor_command key = {.size = sizeof(key),
+        .kind = kind,
+        .flags = kind == BLK_DO_TYPE ? BLK_HOW_KEYBOARD : 0U,
+        .text = text.text,
+        .text_bytes = text.text_bytes};
+    TEST_CHECK(blk_editor_do(self->editor, &key, NULL) == BLK_OK);
+}
+
+// Replacing all was refused, or stopped before it wrote, in the middle of a word: one undo takes
+// back all of the word.
+static void a_refused_one_ends_no_word(void) {
+    for (uint32_t run = 0; run < 3; run += 1) {
+        static room_world self;
+        room_open(&self, 2000, UINT64_C(1) << 25U, 1200);
+        const blk_finding_asked asked = {
+            .size = sizeof(asked), .text = piece("value"), .replacement = piece("Other")};
+        TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_OK);
+        while (blk_finding_step(self.finding, 4096) == 0) {
+        }
+        const blk_selection top = {.anchor = 0, .cursor = 0};
+        TEST_CHECK(blk_editor_select(self.editor, &top, 1, NULL) == BLK_OK);
+        room_key(&self, BLK_DO_TYPE, "x");
+        while (blk_finding_step(self.finding, 4096) == 0) {
+        }
+        if (run > 0) {
+            TEST_CHECK(blk_finding_do(self.finding, BLK_FINDING_REPLACE_ALL, 0) == BLK_OK);
+            (void)blk_finding_step(self.finding, 1);
+            if (run == 2) blk_finding_close(self.finding);
+            while (run == 1 && blk_finding_step(self.finding, 4096) == 0) {
+            }
+        }
+        room_key(&self, BLK_DO_TYPE, "y");
+        uint8_t text[2];
+        uint64_t size = 0;
+        const blk_text *now = blk_document_text(self.document);
+        TEST_CHECK(blk_text_read(now, 0, text, sizeof(text), &size) == BLK_OK);
+        TEST_CHECK(text[0] == 'x' && text[1] == 'y');
+        room_key(&self, BLK_DO_UNDO, "");
+        now = blk_document_text(self.document);
+        TEST_CHECK(blk_text_read(now, 0, text, sizeof(text), &size) == BLK_OK);
+        TEST_CHECK(text[0] == 'v' && text[1] == 'a');
+        room_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(one_reserve_is_enough),
         TEST_CASE(it_asks_for_what_it_needs),
         TEST_CASE(more_edits_than_the_steps_of_undo),
+        TEST_CASE(a_refused_one_ends_no_word),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

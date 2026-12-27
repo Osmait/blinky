@@ -575,6 +575,7 @@ static bk_result finding_replace_back(bk_finding *self, bk_result result) {
         BK_ASSERT((undone == BK_OK) == (document->content == self->content));
         if (undone == BK_OK) bk_document_redo_forget(document);
     }
+    bk_editor_group_back(self->editor, &self->group);
     // The snapshot was the one of the box, if there is no other one.
     (void)bk_snapshots_collect(document);
     const bool is_own = bk_snapshots_oldest(document) == BK_SNAPSHOTS_NONE;
@@ -772,7 +773,10 @@ bool bk_finding_step(bk_finding *self, uint32_t work) {
 // Leaves what it was doing without its end.
 static void finding_stop(bk_finding *self) {
     BK_ASSERT(self->editor != NULL);
-    if (self->job == BK_FINDING_REPLACING) finding_replace_leave(self);
+    if (self->job == BK_FINDING_REPLACING) {
+        finding_replace_leave(self);
+        bk_editor_group_back(self->editor, &self->group); // If no round went in.
+    }
     self->job = BK_FINDING_IDLE;
     BK_ASSERT(self->snapshot == NULL);
 }
@@ -793,6 +797,7 @@ static bk_result finding_replace_all(bk_finding *self) {
     self->is_counting = true;
     self->counted = (bk_room){.forgets = true};
     self->content = document->content;
+    self->group = bk_editor_group_before(self->editor);
     self->shift = 0;
     return BK_OK;
 }

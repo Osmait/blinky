@@ -94,6 +94,44 @@ static void what_is_refused(void) {
     world_close(&self);
 }
 
+static void type(world *self, const char *letter) {
+    const blk_editor_command key = {.size = sizeof(key),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = letters(letter),
+        .text_bytes = 1};
+    TEST_CHECK(blk_editor_do(self->editor, &key, NULL) == BLK_OK);
+}
+
+// An app that was refused in the middle of a word: one undo still takes the word back.
+static void a_refused_one_ends_no_word(void) {
+    blk_edit edits[EDITS_MAX + 1U];
+    for (uint32_t at = 0; at <= EDITS_MAX; at += 1) {
+        edits[at] = (blk_edit){.text = letters("X"), .text_bytes = 1};
+    }
+    const blk_edit past = {.start = 1, .end = 99};
+    for (uint32_t run = 0; run < 3; run += 1) {
+        world self;
+        world_open(&self, 0, 65536);
+        type(&self, "v");
+        const uint32_t count = run == 1 ? 1U : EDITS_MAX + 1U;
+        const blk_result expected = run == 1 ? BLK_INVALID : BLK_LIMIT_REACHED;
+        if (run > 0) {
+            TEST_CHECK(
+                blk_editor_edit(self.editor, run == 1 ? &past : edits, count, NULL) == expected);
+        }
+        type(&self, "w");
+        const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+        TEST_CHECK(blk_editor_do(self.editor, &undo, NULL) == BLK_OK);
+        uint8_t text[8];
+        uint64_t size = 0;
+        TEST_CHECK(blk_text_read(blk_document_text(self.document), 0, text, sizeof(text), &size) ==
+                   BLK_OK);
+        TEST_CHECK(size == 3 && memcmp(text, "abc", 3) == 0);
+        world_close(&self);
+    }
+}
+
 static void more_edits_than_the_editor_has(void) {
     world self;
     world_open(&self, 0, 65536);
@@ -132,7 +170,7 @@ static void an_editor_that_only_reads(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(as_a_plain_text), TEST_CASE(what_is_refused),
-        TEST_CASE(more_edits_than_the_editor_has), TEST_CASE(room_is_reserved_and_it_fits),
-        TEST_CASE(an_editor_that_only_reads)};
+        TEST_CASE(a_refused_one_ends_no_word), TEST_CASE(more_edits_than_the_editor_has),
+        TEST_CASE(room_is_reserved_and_it_fits), TEST_CASE(an_editor_that_only_reads)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

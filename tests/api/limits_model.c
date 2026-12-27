@@ -7,7 +7,9 @@
 #include "text/app.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #define LIMITS_COUNT 14U
 #define TEXT_MAX 256U
@@ -21,7 +23,7 @@ typedef struct limits_case {
     uint32_t text_bytes;
     blk_selection selections[CURSORS_COUNT_MAX];
     uint32_t selections_count;
-    uint32_t kind; // BLK_DO_..., or one of the two below.
+    uint32_t kind; // BLK_DO_..., or one of the three below.
     uint32_t flags;
     uint32_t way;
     const char *written;
@@ -32,6 +34,7 @@ typedef struct limits_case {
 
 #define KIND_SNIPPET 1000U
 #define KIND_SNIPPET_EDITS 1001U
+#define KIND_EDITS 1002U
 
 typedef struct limits_all {
     uint32_t of[LIMITS_COUNT]; // By BLK_FULL_.
@@ -75,7 +78,8 @@ static void command_take(limits_case *self) {
         BLK_DO_LINE_COMMENT, BLK_DO_BLOCK_COMMENT, BLK_DO_TRIM_WHITESPACE,
         BLK_DO_INDENTATION_TO_SPACES, BLK_DO_INDENTATION_TO_TABS, BLK_DO_REINDENT,
         BLK_DO_ADD_NEXT_MATCH, BLK_DO_SELECT_MATCHES, BLK_DO_DELETE_LEFT, BLK_DO_TRANSPOSE_LETTERS,
-        BLK_DO_LINE_AFTER, KIND_SNIPPET, KIND_SNIPPET, KIND_SNIPPET_EDITS, BLK_DO_FINAL_BREAK};
+        BLK_DO_LINE_AFTER, KIND_SNIPPET, KIND_SNIPPET, KIND_SNIPPET_EDITS, BLK_DO_FINAL_BREAK,
+        KIND_EDITS, KIND_EDITS, BLK_DO_WORD_DELETE_LEFT, BLK_DO_CUT};
     self->kind = kinds[take(self) % (sizeof(kinds) / sizeof(kinds[0]))];
     self->flags = self->kind == BLK_DO_TYPE && (take(self) & 1U) != 0 ? BLK_HOW_KEYBOARD : 0U;
     self->written = texts[take(self) % (sizeof(texts) / sizeof(texts[0]))];
@@ -108,6 +112,16 @@ static blk_result command_do(
         }
         return blk_editor_snippet(editor, &snippet, answer);
     }
+    if (self->kind == KIND_EDITS) {
+        blk_edit edits[EDITS_COUNT_MAX];
+        for (uint32_t at = 0; at < self->edits_count; at += 1) {
+            edits[at] = (blk_edit){.start = self->edits[at].start,
+                .end = self->edits[at].end,
+                .text = text,
+                .text_bytes = self->written_bytes};
+        }
+        return blk_editor_edit(editor, edits, self->edits_count, answer);
+    }
     blk_editor_command command = {
         .size = sizeof(command), .kind = self->kind, .flags = self->flags};
     if (self->kind == BLK_DO_TYPE || self->kind == BLK_DO_PASTE) {
@@ -129,26 +143,30 @@ static int32_t lines_order(
     return a_bytes < b_bytes ? -1 : 1;
 }
 
-// In a text and an editor of its own.
-static blk_editor_answer command_try(
-    const limits_case *self, const limits_all *limits, blk_result *result) {
-    app_memory memory = {.allocations = 0};
+typedef struct limits_world {
+    app_memory memory;
+    blk_document *document;
+    blk_editor *editor;
+} limits_world;
+
+// A text and an editor of its own, with the selections of the case.
+static void limits_open(limits_world *world, const limits_case *self, const limits_all *limits) {
+    *world = (limits_world){.memory = {.allocations = 0}};
     const blk_document_options options = {.size = sizeof(options),
-        .allocator = app_allocator(&memory),
+        .allocator = app_allocator(&world->memory),
         .text = self->text,
         .text_bytes = self->text_bytes,
         .text_bytes_max = limits->of[BLK_FULL_TEXT],
         .undo_steps_max = limits->of[BLK_FULL_UNDO_STEPS],
         .edits_max = 64,
         .anchors_max = limits->of[BLK_FULL_ANCHORS]};
-    blk_document *document = NULL;
-    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    TEST_CHECK(blk_document_create(&options, &world->document) == BLK_OK);
     const blk_editor_settings settings = {.size = sizeof(settings), .compare = lines_order};
     const blk_editor_options editor_options = {.size = sizeof(editor_options),
         .settings = &settings,
         .cursors_max = CURSORS_COUNT_MAX,
-        .allocator = app_allocator(&memory),
-        .document = document,
+        .allocator = app_allocator(&world->memory),
+        .document = world->document,
         .edits_max = limits->of[BLK_FULL_EDITS],
         .text_bytes_max = limits->of[BLK_FULL_EDITS_TEXT],
         .line_bytes_max = limits->of[BLK_FULL_LINE],
@@ -158,15 +176,99 @@ static blk_editor_answer command_try(
         .snippet_markers_max = limits->of[BLK_FULL_SNIPPET_MARKERS],
         .snippet_bytes_max = limits->of[BLK_FULL_SNIPPET_BYTES],
         .snippet_edits_max = limits->of[BLK_FULL_SNIPPET_EDITS]};
-    blk_editor *editor = NULL;
-    TEST_CHECK(blk_editor_create(&editor_options, &editor) == BLK_OK);
-    TEST_CHECK(blk_editor_select(editor, self->selections, self->selections_count, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_create(&editor_options, &world->editor) == BLK_OK);
+    TEST_CHECK(
+        blk_editor_select(world->editor, self->selections, self->selections_count, NULL) == BLK_OK);
+}
+
+static void limits_close(limits_world *world) {
+    blk_editor_destroy(world->editor);
+    TEST_CHECK(blk_document_destroy(world->document) == BLK_OK);
+    TEST_CHECK(world->memory.alive == 0);
+}
+
+static blk_editor_answer command_try(
+    const limits_case *self, const limits_all *limits, blk_result *result) {
+    limits_world world;
+    limits_open(&world, self, limits);
     blk_editor_answer answer = {.size = sizeof(answer), .limit_full = 99};
-    *result = command_do(self, editor, &answer);
-    blk_editor_destroy(editor);
-    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
-    TEST_CHECK(memory.alive == 0);
+    *result = command_do(self, world.editor, &answer);
+    limits_close(&world);
     return answer;
+}
+
+#define SEEN_TEXT_MAX 4096U
+#define SEEN_STEPS 3U
+
+// What a person sees after some letters, when they undo and redo.
+typedef struct limits_seen {
+    uint8_t text[SEEN_STEPS][SEEN_TEXT_MAX];
+    uint64_t bytes[SEEN_STEPS];
+    blk_selection selections[SEEN_STEPS][CURSORS_COUNT_MAX];
+    uint32_t selections_count[SEEN_STEPS];
+} limits_seen;
+
+static void limits_look(limits_world *world, limits_seen *seen, uint32_t step) {
+    const blk_text *text = blk_document_text(world->document);
+    TEST_CHECK(step < SEEN_STEPS);
+    TEST_CHECK(
+        blk_text_read(text, 0, seen->text[step], SEEN_TEXT_MAX, &seen->bytes[step]) == BLK_OK);
+    TEST_CHECK(seen->bytes[step] < SEEN_TEXT_MAX);
+    seen->selections_count[step] = blk_editor_selections(
+        world->editor, seen->selections[step], CURSORS_COUNT_MAX);
+}
+
+static void key_do(limits_world *world, uint32_t kind, const char *letter) {
+    const blk_editor_command key = {.size = sizeof(key),
+        .kind = kind,
+        .flags = kind == BLK_DO_TYPE ? BLK_HOW_KEYBOARD : 0U,
+        .text = (const uint8_t *)letter,
+        .text_bytes = kind == BLK_DO_TYPE ? 1U : 0U};
+    (void)blk_editor_do(world->editor, &key, NULL); // The limits may refuse this one too.
+}
+
+// Two letters of one word, with the command between them or without it. True if it was refused, and
+// nothing that could be undone went away to make room.
+static bool letters_try(
+    const limits_case *self, const limits_all *limits, bool is_asked, limits_seen *seen) {
+    limits_world world;
+    limits_open(&world, self, limits);
+    *seen = (limits_seen){.bytes = {0}};
+    key_do(&world, BLK_DO_TYPE, "v");
+    bool is_refused = false;
+    if (is_asked) {
+        blk_editor_answer answer = {.size = sizeof(answer)};
+        const blk_result result = command_do(self, world.editor, &answer);
+        is_refused = result == BLK_LIMIT_REACHED && answer.undo_forgotten == 0 &&
+                     answer.is_edited == 0;
+    }
+    key_do(&world, BLK_DO_TYPE, "w");
+    limits_look(&world, seen, 0);
+    key_do(&world, BLK_DO_UNDO, NULL);
+    limits_look(&world, seen, 1);
+    key_do(&world, BLK_DO_REDO, NULL);
+    limits_look(&world, seen, 2);
+    limits_close(&world);
+    return is_refused;
+}
+
+// What was refused changed nothing, so undo takes back as much as if nobody had asked for it.
+static void refused_changes_nothing(const limits_case *self, const limits_all *limits) {
+    static limits_seen with;
+    static limits_seen without;
+    if (!letters_try(self, limits, true, &with)) return;
+    (void)letters_try(self, limits, false, &without);
+    for (uint32_t step = 0; step < SEEN_STEPS; step += 1) {
+        TEST_CHECK(with.bytes[step] == without.bytes[step]);
+        TEST_CHECK(memcmp(with.text[step], without.text[step], (size_t)with.bytes[step]) == 0);
+        const uint32_t count = with.selections_count[step];
+        TEST_CHECK(count == without.selections_count[step]);
+        for (uint32_t at = 0; at < count; at += 1) {
+            const blk_selection *one = &with.selections[step][at];
+            const blk_selection *other = &without.selections[step][at];
+            TEST_CHECK(one->anchor == other->anchor && one->cursor == other->cursor);
+        }
+    }
 }
 
 static bool is_poor(blk_result result, const blk_editor_answer *answer) {
@@ -195,6 +297,7 @@ uint32_t limits_model_run(const uint8_t *data, uint32_t size_bytes) {
     now.of[BLK_FULL_SNIPPET_EDITS] = 1U + (take(&self) % 4U);
     uint32_t seen = 0;
     blk_result result = BLK_OK;
+    refused_changes_nothing(&self, &now);
     blk_editor_answer answer = command_try(&self, &now, &result);
     while (is_poor(result, &answer)) {
         const uint32_t full = answer.limit_full;
@@ -203,6 +306,7 @@ uint32_t limits_model_run(const uint8_t *data, uint32_t size_bytes) {
         TEST_CHECK(large.of[full] > 0);
         limits_all only = large;
         only.of[full] = now.of[full];
+        refused_changes_nothing(&self, &only);
         answer = command_try(&self, &only, &result);
         TEST_CHECK(is_poor(result, &answer));
         TEST_CHECK(answer.limit_full == full);

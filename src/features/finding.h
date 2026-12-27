@@ -9,6 +9,8 @@
 
 #include "base/arena.h"
 #include "base/result.h"
+#include "edit/cursor.h"
+#include "edit/editor.h"
 #include "features/matches.h"
 #include "features/query.h"
 #include "features/replace.h"
@@ -24,9 +26,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef struct bk_editor bk_editor;
 typedef struct bk_snapshot bk_snapshot;
-typedef struct bk_selection bk_selection;
 
 typedef struct bk_finding_options {
     uint32_t text_bytes_max; // Of what is searched, and of what is written instead.
@@ -129,8 +129,9 @@ typedef struct bk_finding {
     uint32_t edits_count;
     uint32_t written_bytes;
     uint32_t rounds;
-    uint32_t content; // Of the document, before the first round.
-    int64_t shift;    // Of the rounds before.
+    uint32_t content;      // Of the document, before the first round.
+    bk_group_before group; // Of undo, then.
+    int64_t shift;         // Of the rounds before.
     // Selecting all. The first one is for the selection of now, if it is a match.
     bk_selection *selections;
     uint32_t selections_count;

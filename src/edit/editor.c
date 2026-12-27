@@ -1265,6 +1265,22 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
     return done;
 }
 
+bk_group_before bk_editor_group_before(const bk_editor *editor) {
+    BK_ASSERT(editor->document != NULL);
+    BK_ASSERT(editor->last_edit <= BK_EDIT_TYPING_MORE_SPACE);
+    return (bk_group_before){.content = editor->document->content,
+        .last_edit = editor->last_edit,
+        .is_open = bk_document_group_is_open(editor->document)};
+}
+
+void bk_editor_group_back(bk_editor *editor, const bk_group_before *before) {
+    BK_ASSERT(editor->document != NULL);
+    BK_ASSERT(before->last_edit <= BK_EDIT_TYPING_MORE_SPACE);
+    if (editor->document->content != before->content) return;
+    editor->last_edit = before->last_edit;
+    if (before->is_open) bk_document_group_open(editor->document);
+}
+
 static bk_done editor_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind <= BK_DO_REPLACE_MATCHES);
     BK_ASSERT(command->kind != BK_DO_SEQUENCE_CONTINUE);
@@ -1298,7 +1314,11 @@ static bk_done editor_do(bk_editor *editor, const bk_do *command) {
         .is_without_tokens = command->is_without_tokens,
         .lines = has_colours ? colours->limits.command_lines : 0};
     const uint64_t version = editor->document->version;
+    const bk_group_before group = bk_editor_group_before(editor);
     bk_done done = editor_run(editor, command);
+    // Most commands end the group before they know whether they fit.
+    const bool is_refused = done.result != BK_OK && done.result != BK_NOTHING_TO_DO;
+    if (is_refused) bk_editor_group_back(editor, &group);
     // A command that needs tokens stops before it changes anything.
     BK_ASSERT(editor->ask.has_need == (done.result == BK_NEEDS_TOKENS));
     if (editor->ask.has_need) {

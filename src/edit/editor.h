@@ -497,6 +497,7 @@ typedef struct bk_do {
     bool is_whole_line;
     bool is_continuing; // Column selection, or replacing all, goes on from the last one.
     bool is_in_rounds;  // Of replacing all: there was one before, or there will be another one.
+    bool is_apart;      // Of BK_DO_EDITS: they start a group of undo.
     bool is_keyboard;   // The text was typed, so Enter, brackets and quotes do more.
     bool is_whole_line_text; // `pasteOnNewLine`: the text was a line copied without a selection.
     bool is_block;           // `isBlock`: the text was a column selection.
@@ -594,6 +595,20 @@ void bk_editor_settings_set(bk_editor *editor, const bk_editor_settings *setting
 
 /// The language of the text, for what Enter and typing do. `BK_INDEX_NONE` for none.
 void bk_editor_language(bk_editor *editor, const bk_languages *languages, uint32_t language);
+
+/// What the next letter looks at to go on with the last group of undo.
+typedef struct bk_group_before {
+    uint32_t content; // Of the document.
+    bk_edit_kind last_edit;
+    bool is_open;
+} bk_group_before;
+
+bk_group_before bk_editor_group_before(const bk_editor *editor);
+
+/// Something was refused, and it is as if nobody had asked for it. If the text is another one than
+/// before, because a part of it stays, the group stays as it is now. `bk_editor_do` does it for
+/// each command; it is for who does more than one, or ends the group by itself.
+void bk_editor_group_back(bk_editor *editor, const bk_group_before *before);
 
 /// The new cursors of `editor->cursors` become the cursors, joined, as `setStates` of Monaco.
 bk_done bk_editor_take(bk_editor *editor);

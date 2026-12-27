@@ -201,9 +201,11 @@ bk_done bk_completion_late_edits(
             return (bk_done){.result = BK_NOTHING_TO_DO};
         }
     }
+    const bk_group_before group = bk_editor_group_before(self->editor);
     if (then.has_typed) bk_document_group_close(self->editor->document);
     const bk_done done = accept_edits(self, edits, edits_count, NULL);
     if (!accept_is_in(&done)) {
+        bk_editor_group_back(self->editor, &group);
         *late = then; // The app may give them again.
         return done;
     }
@@ -433,6 +435,7 @@ bk_completion_accepted bk_completion_accept_one(
     bk_document *document = self->editor->document;
     const bk_completion before = *self;
     const uint32_t content = document->content;
+    const bk_group_before group = bk_editor_group_before(self->editor);
     BK_ASSERT(accept->values != NULL);
     BK_ASSERT(accept->at < self->model.shown_count);
     const uint32_t item = bk_completion_model_item(&self->model, accept->at);
@@ -483,6 +486,7 @@ bk_completion_accepted bk_completion_accept_one(
     accepted.done = accept_run(self, &mine, item);
     if (!accept_is_in(&accepted.done)) {
         accept_refused(self, &before, content, suffix);
+        bk_editor_group_back(self->editor, &group);
         return accepted;
     }
     bk_completion_picks_add(self->picks, &place, &self->list, item);

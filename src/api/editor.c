@@ -39,7 +39,6 @@
 #include "rules/lexer.h"
 #include "rules/names.h"
 #include "text/document.h"
-#include "text/edit.h"
 #include "text/reader.h"
 #include "view/scroll.h"
 
@@ -1274,8 +1273,9 @@ blk_result bk_api_editor_edits(
     BK_ASSERT(command->kind == BK_DO_EDITS);
     BK_ASSERT(editor_answer_check(answer) == BLK_OK);
     if (self->editor.is_in_sequence) return BLK_BUSY;
-    bk_document_group_close(self->editor.document);
-    const command_asked asked = {.command = command};
+    bk_do inside = *command;
+    inside.is_apart = true;
+    const command_asked asked = {.command = &inside};
     const uint32_t content = content_of(self);
     const bk_done done = command_run(self, &asked);
     editor_tell(self, (event_told){.event = BK_COMPLETION_EVENT_OTHER}, &done);
