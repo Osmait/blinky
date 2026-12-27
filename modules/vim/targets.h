@@ -60,6 +60,7 @@ typedef enum bk_vim_motion {
     BK_VIM_MOTION_FIND_BACK,
     BK_VIM_MOTION_TOP,
     BK_VIM_MOTION_BOTTOM,
+    BK_VIM_MOTION_TEXT_END, // CTRL-End: the end of the line where `G` goes.
     BK_VIM_MOTION_BYTE,
     BK_VIM_MOTION_NEXT_LINE,
     BK_VIM_MOTION_LINE_BEFORE,

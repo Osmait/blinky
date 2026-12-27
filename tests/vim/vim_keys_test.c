@@ -2115,6 +2115,77 @@ static void the_column_goes_on_after_a_command_of_an_insert(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+#define MODIFIED_TEXT "foo.bar baz\nab (cd) ef gh\nx yz.one\n\nfin"
+
+/// A key with modifiers: where it goes, alone and with a count, and what it deletes, as Neovim
+/// does.
+typedef struct modified_key {
+    const char *key;
+    uint64_t once;
+    uint64_t twice;
+    const char *deleted;
+    const char *selected;
+} modified_key;
+
+static void check_modified(
+    const char *before, const char *key, const char *after, uint64_t cursor, const char *text) {
+    char keys[64];
+    vim_world world;
+    vim_world_open(
+        &world, vim_piece(MODIFIED_TEXT), 0, (vim_world_size){.columns = 80, .rows = 22});
+    (void)snprintf(keys, sizeof(keys), "jw%s%s%s", before, key, after);
+    (void)vim_world_keys(&world, keys);
+    vim_world_check(&world, text, cursor == UINT64_MAX ? vim_world_state(&world).cursor : cursor);
+    vim_world_close(&world);
+}
+
+static void a_key_with_modifiers_moves_as_in_vim(void) {
+    static const modified_key all[] = {
+        {"<S-Left>", 12, 8, "foo.bar baz\n(cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\ncd) ef gh\nx yz.one\n\nfin"},
+        {"<C-Left>", 12, 8, "foo.bar baz\n(cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\ncd) ef gh\nx yz.one\n\nfin"},
+        {"<C-S-Left>", 12, 8, "foo.bar baz\n(cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\ncd) ef gh\nx yz.one\n\nfin"},
+        {"<S-Right>", 16, 18, "foo.bar baz\nab cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\nab d) ef gh\nx yz.one\n\nfin"},
+        {"<C-Right>", 20, 23, "foo.bar baz\nab ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\nab f gh\nx yz.one\n\nfin"},
+        {"<C-S-Right>", 16, 18, "foo.bar baz\nab cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\nab d) ef gh\nx yz.one\n\nfin"},
+        {"<C-Up>", 3, 3, "x yz.one\n\nfin", "foocd) ef gh\nx yz.one\n\nfin"},
+        {"<C-Down>", 29, 35, "foo.bar baz\n\nfin", "foo.bar baz\nab .one\n\nfin"},
+        {"<S-Home>", 12, 12, "foo.bar baz\n(cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\ncd) ef gh\nx yz.one\n\nfin"},
+        {"<S-End>", 24, 33, "foo.bar baz\nab \nx yz.one\n\nfin", "foo.bar baz\nab x yz.one\n\nfin"},
+        {"<C-Home>", 3, 15, "x yz.one\n\nfin", "foocd) ef gh\nx yz.one\n\nfin"},
+        {"<C-End>", 38, 24, "foo.bar baz\nab ", "foo.bar baz\nab "},
+        {"<C-S-Home>", 3, 15, "x yz.one\n\nfin", "foocd) ef gh\nx yz.one\n\nfin"},
+        {"<C-S-End>", 38, 24, "foo.bar baz\nab ", "foo.bar baz\nab "},
+        {"<S-BS>", 12, 8, "foo.bar baz\n(cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\ncd) ef gh\nx yz.one\n\nfin"},
+        {"<C-BS>", 12, 8, "foo.bar baz\n(cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\ncd) ef gh\nx yz.one\n\nfin"},
+        {"<C-S-BS>", 12, 8, "foo.bar baz\n(cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\ncd) ef gh\nx yz.one\n\nfin"},
+        {"<C-CR>", 26, 35, "foo.bar baz\n\nfin", "foo.bar baz\nab  yz.one\n\nfin"},
+        {"<S-PageUp>", 15, 15, "foo.bar baz\nab (cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\nab cd) ef gh\nx yz.one\n\nfin"},
+        {"<S-PageDown>", 38, 38, "foo.bar baz\nab (cd) ef gh\nx yz.one\n\nfin", "foo.bar baz\nab "},
+        {"<C-S-Up>", 15, 15, "foo.bar baz\nab (cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\nab cd) ef gh\nx yz.one\n\nfin"},
+        {"<C-S-Down>", 15, 15, "foo.bar baz\nab (cd) ef gh\nx yz.one\n\nfin",
+            "foo.bar baz\nab cd) ef gh\nx yz.one\n\nfin"},
+    };
+    for (size_t index = 0; index < sizeof(all) / sizeof(all[0]); index += 1) {
+        const modified_key *one = &all[index];
+        check_modified("", one->key, "", one->once, MODIFIED_TEXT);
+        check_modified("2", one->key, "", one->twice, MODIFIED_TEXT);
+        check_modified("d", one->key, "", UINT64_MAX, one->deleted);
+        check_modified("v", one->key, "d", UINT64_MAX, one->selected);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_block_is_found_after_many_blanks),
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -2178,6 +2249,7 @@ int main(void) {
         TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
         TEST_CASE(a_global_may_have_another_inside), TEST_CASE(a_global_follows_its_lines),
         TEST_CASE(enter_in_place_of_a_letter_is_a_change),
-        TEST_CASE(two_lines_of_a_comment_are_one)};
+        TEST_CASE(two_lines_of_a_comment_are_one),
+        TEST_CASE(a_key_with_modifiers_moves_as_in_vim)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

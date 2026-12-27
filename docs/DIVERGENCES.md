@@ -277,6 +277,8 @@ them starts to work, so the list stays true.
 | Keys of Normal mode | The bell | `gf`, `gx`, `g-`, `g+`, `g;`, `g,`, `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
 | Registers | The bell | `"%`, `"#`, `"=` |
 
+- `<S-CR>`, `<C-Del>`, `<C-Insert>`, `<C-Space>` and the keys with Alt do nothing in Normal and Visual mode, and the app may
+  take them. In Neovim they are CTRL-F, `x`, `i`, `W`, and `<Esc>` before the key.
 - In an insert, CTRL-K puts no digraph: its two letters are taken, and nothing goes in. CTRL-X completes nothing.
 - The marks `A` to `Z` are the ones of the small letters: `mB` moves the mark `b`.
 - `:silent`, `:keepjumps`, `:keepmarks`, `:keeppatterns`, `:lockmarks` and `:noautocmd` may go before a command, and only that:

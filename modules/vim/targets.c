@@ -21,6 +21,37 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/// The keys that move, with Shift, Control or both. The others of these are not motions in Vim.
+static bk_vim_motion targets_modified(uint32_t key) {
+    static const struct {
+        uint32_t code;
+        bk_vim_motion shift;
+        bk_vim_motion control;
+        bk_vim_motion both;
+    } motions[] = {{BK_VIM_KEY_LEFT, BK_VIM_MOTION_WORD_BEFORE, BK_VIM_MOTION_BIG_WORD_BEFORE,
+                       BK_VIM_MOTION_WORD_BEFORE},
+        {BK_VIM_KEY_BACKSPACE, BK_VIM_MOTION_WORD_BEFORE, BK_VIM_MOTION_BIG_WORD_BEFORE,
+            BK_VIM_MOTION_WORD_BEFORE},
+        {BK_VIM_KEY_RIGHT, BK_VIM_MOTION_WORD, BK_VIM_MOTION_BIG_WORD, BK_VIM_MOTION_WORD},
+        {BK_VIM_KEY_UP, BK_VIM_MOTION_NONE, BK_VIM_MOTION_UP, BK_VIM_MOTION_NONE},
+        {BK_VIM_KEY_DOWN, BK_VIM_MOTION_NONE, BK_VIM_MOTION_DOWN, BK_VIM_MOTION_NONE},
+        {BK_VIM_KEY_HOME, BK_VIM_MOTION_LINE_START, BK_VIM_MOTION_TOP, BK_VIM_MOTION_TOP},
+        {BK_VIM_KEY_END, BK_VIM_MOTION_LINE_END, BK_VIM_MOTION_TEXT_END, BK_VIM_MOTION_TEXT_END},
+        {BK_VIM_KEY_ENTER, BK_VIM_MOTION_NONE, BK_VIM_MOTION_NEXT_LINE, BK_VIM_MOTION_NONE}};
+    const uint32_t code = bk_vim_key_code(key);
+    const uint32_t modifiers = key & BK_VIM_MODIFIERS;
+    BK_ASSERT(modifiers != 0);
+    BK_ASSERT(code + modifiers == key);
+    for (uint32_t index = 0; index < sizeof(motions) / sizeof(motions[0]); index += 1) {
+        if (motions[index].code != code) continue;
+        if (modifiers == BK_VIM_SHIFT) return motions[index].shift;
+        if (modifiers == BK_VIM_CONTROL) return motions[index].control;
+        const bool is_both = modifiers == (BK_VIM_SHIFT | BK_VIM_CONTROL);
+        return is_both ? motions[index].both : BK_VIM_MOTION_NONE;
+    }
+    return BK_VIM_MOTION_NONE;
+}
+
 bk_vim_motion bk_vim_motion_of(uint32_t key) {
     static const struct {
         uint32_t key;
@@ -52,7 +83,7 @@ bk_vim_motion bk_vim_motion_of(uint32_t key) {
         if (motions[index].key == key) return motions[index].motion;
     }
     BK_ASSERT(key != 'h');
-    return BK_VIM_MOTION_NONE;
+    return (key & BK_VIM_MODIFIERS) != 0 ? targets_modified(key) : BK_VIM_MOTION_NONE;
 }
 
 bk_vim_motion bk_vim_motion_after_g(uint32_t key) {
@@ -331,7 +362,7 @@ static uint32_t targets_line_column(const bk_vim_window *window, uint32_t row) {
     return bk_vim_row_column(window, row, window->want);
 }
 
-/// `gg`, `G`, `50%` and `go`.
+/// `gg`, `G`, `50%`, `go` and CTRL-End.
 static bool targets_whole(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
     const uint32_t last = bk_vim_row_last(window);
     target->is_jump = true;
@@ -351,6 +382,15 @@ static bool targets_whole(bk_vim_window *window, const bk_vim_move *move, bk_vim
         row = move->count - 1U < last ? move->count - 1U : last;
     }
     BK_ASSERT(row <= last);
+    if (move->motion == BK_VIM_MOTION_TEXT_END) {
+        window->want = BK_VIM_COLUMN_MAX;
+        window->wants_again = false;
+        const uint32_t column = bk_vim_row_column(window, row, BK_VIM_COLUMN_MAX);
+        target->place = (bk_vim_place){.row = row, .column = column};
+        target->reach = BK_VIM_INCLUSIVE;
+        target->wants = BK_VIM_WANTS_END;
+        return true;
+    }
     target->place = (bk_vim_place){.row = row, .column = targets_line_column(window, row)};
     target->reach = BK_VIM_BY_LINES;
     target->wants = BK_VIM_WANTS_OLD;
