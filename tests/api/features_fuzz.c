@@ -5,6 +5,7 @@
 #include "blinky.h"
 
 #include "blinky_grammars.h"
+#include "fuzz_random.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -388,8 +389,12 @@ static void act_command(world *self) {
         BLK_DO_LEFT, BLK_DO_RIGHT, BLK_DO_DOWN, BLK_DO_UNDO, BLK_DO_REDO, BLK_DO_DELETE_LEFT,
         BLK_DO_SEQUENCE_CONTINUE, BLK_DO_SEQUENCE_CANCEL, BLK_DO_ONE_CURSOR};
     const blk_piece text = take_word(self);
+    const uint32_t which = take(self) % (sizeof(kinds) / sizeof(kinds[0]));
+    // The first one is of the app, and the ones after it of the keyboard.
+    const bool is_keyboard = which != 0 && kinds[which] == BLK_DO_TYPE;
     const blk_editor_command command = {.size = sizeof(command),
-        .kind = kinds[take(self) % (sizeof(kinds) / sizeof(kinds[0]))],
+        .kind = kinds[which],
+        .flags = is_keyboard ? BLK_HOW_KEYBOARD : 0U,
         .count = 1,
         .text = text.text,
         .text_bytes = text.text_bytes};
@@ -877,6 +882,49 @@ static void act(world *self) {
     actions[take(self) % (sizeof(actions) / sizeof(actions[0]))](self);
 }
 
+static void world_open(world *self) {
+    editor_open(self);
+    marks_open(self);
+    helpers_open(self);
+    view_open(self);
+    everything_read(self);
+}
+
+// The bytes say `(` and a command. Only a letter of the keyboard asks for something.
+static void typing_check(uint8_t kind, bool is_keyboard) {
+    static world self;
+    app_memory memory = {.allocations = 0};
+    self = (world){.allocator = app_allocator(&memory)};
+    world_open(&self);
+    const uint8_t bytes[] = {4, kind};
+    self.data = bytes;
+    self.left = sizeof(bytes);
+    act_command(&self);
+    TEST_CHECK(self.left == 0);
+    self.data = NULL; // They go away before the world does.
+    blk_signatures_tick(self.signatures);
+    blk_signatures_state asked = {.size = sizeof(asked)};
+    TEST_CHECK(blk_signatures_state_get(self.signatures, &asked) == BLK_OK);
+    blk_formatting_state format = {.size = sizeof(format)};
+    TEST_CHECK(blk_formatting_state_get(self.formatting, &format) == BLK_OK);
+    TEST_CHECK((asked.request != 0) == is_keyboard && (format.request != 0) == is_keyboard);
+    if (is_keyboard) {
+        TEST_CHECK(asked.cause == BLK_SIGNATURES_LETTER && asked.letter == '(');
+        TEST_CHECK(format.cause == BLK_FORMATTING_TYPED && format.letter == '(');
+    }
+    world_close(&self);
+    TEST_CHECK(memory.alive == 0);
+}
+
+// Before any input: with a generator that never asks, all of them would pass.
+void fuzz_start(int count, char *const *arguments) {
+    (void)count;
+    (void)arguments;
+    typing_check(0, false);
+    typing_check(1, true);
+    typing_check(2, true);
+}
+
 // libFuzzer calls it from another file, so it cannot be static.
 // NOLINTNEXTLINE(misc-use-internal-linkage)
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
@@ -885,11 +933,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     static world self;
     app_memory memory = {.allocations = 0};
     self = (world){.data = data, .left = size, .allocator = app_allocator(&memory)};
-    editor_open(&self);
-    marks_open(&self);
-    helpers_open(&self);
-    view_open(&self);
-    everything_read(&self);
+    world_open(&self);
     for (uint32_t step = 0; step < STEPS_MAX && self.left > 0; step += 1) {
         act(&self);
         everything_read(&self);
