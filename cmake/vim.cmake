@@ -44,7 +44,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   target_link_libraries(vim_pairs_test PRIVATE blinky_grammars)
   blinky_vim_test(vim_find_lines_test tests/vim/vim_find_lines_test.c tests/vim/vim_world.c
     tests/text/app.c)
-  blinky_vim_test(vim_insert_test tests/vim/vim_insert_test.c tests/vim/vim_world.c
+  blinky_vim_test_parts(vim_insert_test 4 tests/vim/vim_insert_test.c tests/vim/vim_world.c
     tests/text/app.c)
   blinky_vim_test(vim_windows_test tests/vim/vim_windows_test.c tests/vim/vim_world.c
     tests/text/app.c)

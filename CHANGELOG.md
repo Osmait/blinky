@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: CTRL-R with a long register in Insert mode asks for its room before the first letter. In a document that was almost
+  full it stopped in the middle, with half of the text written. With `'textwidth'` a line of 24 KB was refused in the same way.
 - `is_late` of a frame is only of the lines on the screen, and the header and the guide say so: the pair of a bracket may be
   below it. An app goes on with the colours until they end, and then asks for one more frame. `examples/window` did not, and a
   bracket stayed as one without its pair after a quote was deleted.

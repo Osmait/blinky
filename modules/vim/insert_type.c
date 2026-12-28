@@ -27,6 +27,9 @@
 
 #define LETTER_BYTES 4U
 #define DIGITS_RECORDED 3U
+#define LETTERS_MAX                                                                                \
+    256U // Letters that are typed one after another end in a few pieces of the text.
+#define COMMENT_BYTES 64U // What a comment that goes on writes in its line, and more.
 
 static void insert_type_raw(bk_vim_window *window, bk_vim_text text) {
     BK_ASSERT(text.bytes != NULL || text.size == 0);
@@ -140,7 +143,8 @@ bool bk_vim_insert_put(bk_vim_window *window, bk_vim_text given) {
     if (window->mode == BK_VIM_REPLACE) {
         uint32_t at = 0;
         // Letters of a register: each one takes the place of another.
-        if (!bk_vim_room_ask(window, text.size < 256U ? text.size : 256U, text.size)) return false;
+        const uint32_t edits = text.size < LETTERS_MAX ? text.size : LETTERS_MAX;
+        if (!bk_vim_room_ask(window, edits, text.size)) return false;
         while (at < text.size) {
             const uint32_t size = bk_utf8_letter_bytes(text.bytes + at, text.size - at);
             if (!insert_type_over(window, bk_vim_text_part(text, at, at + size))) return false;
@@ -320,7 +324,10 @@ static bool insert_type_all(bk_vim_window *window, bk_vim_text text) {
     uint32_t at = 0;
     // Vim takes the letters after the first one all at once, and sees no space in them.
     if (text.size > 0 && text.bytes[0] == ' ') window->insert.has_space = true;
+    const uint32_t used = window->vim->scratch.used;
     while (at < text.size) {
+        // What the letter before needed is not needed any more.
+        if (!window->vim->scratch.is_full) bk_vim_scratch_return(&window->vim->scratch, used);
         const uint32_t letter = bk_utf8_point(text.bytes + at);
         at += bk_utf8_point_bytes(letter);
         if (letter == '\n' || letter == '\t') {
@@ -339,6 +346,34 @@ static bool insert_type_all(bk_vim_window *window, bk_vim_text text) {
     return true;
 }
 
+/// Asks for all that the letters of a register may write, before the first one: a command that
+/// finds no room in its middle cannot wait for it. Each line starts with the indentation of the one
+/// before and its own, and with `'textwidth'` it may be broken at each blank.
+static bool insert_type_room(bk_vim_window *window, bk_vim_text text) {
+    const bk_vim_text line = bk_vim_line(window, bk_vim_place_of(window, window->cursor).row);
+    const uint64_t rows = window->insert.block_count > 0 ? window->insert.block_count : 1U;
+    const bool breaks = window->buffer->options.text_width > 0 && !window->insert.is_whole;
+    uint64_t indent = bk_vim_blanks(line);
+    uint64_t lines = 0;
+    uint64_t bytes = text.size;
+    bool is_start = false;
+    BK_ASSERT(rows <= window->vim->block_places_max || rows == 1U);
+    for (uint32_t at = 0; at < text.size; at += 1) {
+        const uint8_t byte = text.bytes[at];
+        const bool is_blank = byte == ' ' || byte == '\t';
+        const uint32_t wide = byte == '\t' ? bk_vim_tab_size(window) : 1U;
+        bytes += wide - 1U;
+        if (is_start && is_blank) indent += wide;
+        is_start = byte == '\n' || (is_start && is_blank);
+        if (byte != '\n' && !(is_blank && breaks)) continue;
+        lines += 1;
+        bytes += indent + COMMENT_BYTES;
+    }
+    BK_ASSERT(bytes >= text.size);
+    const uint64_t letters = text.size < LETTERS_MAX ? text.size : LETTERS_MAX;
+    return bk_vim_room_ask(window, (letters + (2U * lines) + 1U) * rows, bytes * rows);
+}
+
 /// Each letter as after CTRL-V, but the line breaks and the tabs. Those are the keys, so a tab goes
 /// by `'expandtab'` and `'softtabstop'`, with any register. One with two lines or more has them as
 /// they are, however long, and no comment goes on in them.
@@ -348,7 +383,7 @@ static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
     BK_ASSERT(!window->insert.is_whole);
     bk_vim_insert_paste(window, true);
     window->insert.is_whole = first < text.size && first + 1U < text.size;
-    const bool is_good = insert_type_all(window, text);
+    const bool is_good = insert_type_room(window, text) && insert_type_all(window, text);
     window->insert.is_whole = false;
     if (is_good) bk_vim_insert_paste(window, false);
     return is_good;

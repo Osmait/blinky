@@ -145,6 +145,21 @@ static void a_command_goes_on_after_the_room(void) {
     }
 }
 
+/// Letter by letter, broken in lines, in the rows of a block, over others, and with tabs that are
+/// written as blanks. The room is for all of them, as the first ones cannot be taken back.
+static void a_register_that_is_typed_waits_before_its_first_letter(void) {
+    static const room_case cases[] = {
+        {{"\"ayG", "jo<C-r>a<Esc>", "."}, 256, 1},
+        {{":set tw=9<CR>600J0\"ay$", "o  <C-r>a<Esc>", "."}, 256, 1},
+        {{"\"ay9jggqbix<Tab><Esc>q", "<C-v>9jI<C-r>b<C-r>a<Esc>"}, 256, 0},
+        {{"\"ay99jgg", "R<C-r>a<Esc>", "."}, 256, 1},
+        {{":set et sw=8 ts=8<CR>:1,300s/ /\\t/g<CR>gg\"ay300j", "Go<C-r>a<Esc>"}, 256, 1},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        check_room(&cases[index]);
+    }
+}
+
 /// `:` is the motion of an operator, and it may write too. The room is for both, as the first one
 /// cannot be taken back.
 static void an_operator_waits_before_its_line(void) {
@@ -556,6 +571,7 @@ static void any_answer_of_an_author_is_a_refusal(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
+        TEST_CASE(a_register_that_is_typed_waits_before_its_first_letter),
         TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(a_guess_refuses_nothing),
         TEST_CASE(the_keys_after_it_wait), TEST_CASE(without_more_room_it_says_so),
         TEST_CASE(a_command_asks_no_more_after_a_refusal), TEST_CASE(a_count_without_end_ends),
