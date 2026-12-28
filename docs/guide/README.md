@@ -24,6 +24,6 @@ compares what it prints with what the page says.
 18. [What is stable](stable.md): what may change, and how you know.
 
 `include/blinky.h` says everything about each function, and these pages only the way through them. The code of all the
-pages but the first and the web one starts with [app.h](app.h), which has the allocator and three small helpers. Two whole
+pages but the first and the web one starts with [app.h](app.h), which has the allocator and four small helpers. Two whole
 apps are in `examples/`: an editor in a terminal, in C, and one in a window, in Zig. `examples/together.c` is small: two
 people who type at once over a bad network. `examples/large.c` opens a file of any size in a terminal.

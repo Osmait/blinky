@@ -77,16 +77,15 @@ which most is text. `memory_take` of `examples/terminal.c` does all of it.
 
 The room of a document is the only thing that can grow. `blk_document_reserve` asks the allocator for one block more, and
 nothing that was there moves. `missing_bytes` of the answer says how much a command needs, or zero if it is not a matter of bytes: then no
-memory helps, and `limit_full` says which limit it was.
+memory helps, and `limit_full` says which limit it was. `room_make` of [app.h](app.h) asks for twice as much, then only for
+what is missing, and says whether there was room.
 
 ```c
 static blk_result command_run(
     blk_document *document, blk_editor *editor, const blk_editor_command *command) {
     blk_editor_answer answer = {.size = sizeof(answer)};
     blk_result result = blk_editor_do(editor, command, &answer);
-    if (result != BLK_OK && answer.missing_bytes > 0) {
-        // Twice as much, so that the next one does not ask again.
-        check(blk_document_reserve(document, 2 * answer.missing_bytes), "reserve");
+    if (result != BLK_OK && room_make(document, answer.missing_bytes)) {
         (void)printf("it had to grow\n");
         result = blk_editor_do(editor, command, &answer);
     }
@@ -102,6 +101,10 @@ static blk_result command_run(
 - **`BLK_SNAPSHOT_HOLDS_MEMORY`** has `missing_bytes` too, so look at that number and not at the result. Waiting for the
   snapshot to go away is not always a way out: a client of language servers keeps one of each document that is open in it.
 - It can be done 31 times, so each one has to be larger than the one before: double what you reserve.
+- **A document has 3.6 GiB at most, and twice as much may not fit when what is missing does.** A command asks for some 2 KB for
+  each place that it changes, as if each one were far from the others. So one command changes some 1,900,000 places at most,
+  whatever the memory: with more, as when all of a larger file is indented, it is `BLK_LIMIT_REACHED`. Nothing changed, and the
+  app tells the person.
 - The colours, the brackets and the indentation of the document grow in the same call, with one block of their own allocator
   each, also if the app chose their limit. What was known and what was folded stays so. All of them grow or none does: with
   `BLK_OUT_OF_MEMORY` everything is as it was.
@@ -110,8 +113,11 @@ static blk_result command_run(
   `blk_document_indents_info` is 1, the lines that are left are plain, and reserving makes room for them.
 
 <!-- c
+// What the page says that one command may change.
+#define PLACES_MOST 1900000U
+
 // The commands from one to another over all of a text of so many lines. None may be refused for its
-// size.
+// size, but the ones with more lines than that.
 static void commands_fit(uint32_t lines, uint32_t line_bytes, uint32_t first, uint32_t last) {
     const size_t bytes = (size_t)lines * line_bytes;
     char *text = malloc(bytes + 1);
@@ -153,14 +159,15 @@ static void commands_fit(uint32_t lines, uint32_t line_bytes, uint32_t first, ui
             (void)blk_editor_do(editor, &all, NULL);
             blk_editor_answer answer = {.size = sizeof(answer)};
             blk_result result = blk_editor_do(editor, &one, &answer);
-            for (uint32_t turn = 0; turn < 4 && answer.missing_bytes > 0; turn += 1) {
-                check(blk_document_reserve(document, 2 * answer.missing_bytes), "reserve");
+            for (uint32_t turn = 0; turn < 4; turn += 1) {
+                if (!room_make(document, answer.missing_bytes)) break;
                 result = blk_editor_do(editor, &one, &answer);
             }
             // What find looks for has a limit that does not follow the size of a file.
-            if (result == BLK_LIMIT_REACHED && answer.limit_full != BLK_FULL_FIND) {
-                (void)printf("command %u of %u lines: %u is full\n", (unsigned)kind,
-                    (unsigned)lines, (unsigned)answer.limit_full);
+            const bool fits = result != BLK_LIMIT_REACHED || answer.limit_full == BLK_FULL_FIND;
+            if (fits != (lines <= PLACES_MOST)) {
+                (void)printf("command %u of %u lines: %d, and %u is full\n", (unsigned)kind,
+                    (unsigned)lines, (int)result, (unsigned)answer.limit_full);
             }
             if (answer.is_edited != 0) (void)blk_editor_do(editor, &undo, NULL);
         }
@@ -207,6 +214,11 @@ int main(void) {
     commands_fit(16500, 3, 0, BLK_DO_LINE_BREAK);
     commands_fit(101000, 4, BLK_DO_DELETE_DUPLICATES, BLK_DO_DELETE_DUPLICATES);
     commands_fit(1500, 900, BLK_DO_CASE, BLK_DO_CASE);
+// 32 bits have no such memory, and the sanitizers of clang take minutes.
+#if UINTPTR_MAX > UINT32_MAX && !defined(__clang__)
+    commands_fit(980000, 3, BLK_DO_INDENT, BLK_DO_INDENT);
+    commands_fit(1950000, 3, BLK_DO_INDENT, BLK_DO_INDENT);
+#endif
     return 0;
 }
 ```

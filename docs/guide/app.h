@@ -3,6 +3,7 @@
 
 #include <blinky.h>
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +30,15 @@ static inline void check(blk_result result, const char *what) {
     if (result == BLK_OK) return;
     (void)fprintf(stderr, "%s: %d\n", what, (int)result);
     exit(EXIT_FAILURE);
+}
+
+// Twice what a command lacked, so that the next one does not ask again, or only that if a document
+// cannot have so much. False if there is no such room either: the command is refused, and that is
+// all. More room does not help one that lacks no bytes.
+static inline bool room_make(blk_document *document, uint64_t missing_bytes) {
+    if (missing_bytes == 0) return false;
+    return blk_document_reserve(document, 2U * missing_bytes) == BLK_OK ||
+           blk_document_reserve(document, missing_bytes) == BLK_OK;
 }
 
 static inline blk_document *document_open(const char *text) {

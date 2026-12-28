@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- The guide and `examples/window`: a command that lacks room asks for twice as much, and then only for what it lacks. An app that
+  followed the guide ended when somebody indented a file of a million lines, which fits. `memory.md` says how many places one
+  command may change.
 - **Vim**: after an undo or a redo, `` `[ `` and `` `] `` go to the starts of the first line and of the last one that it changed.
   They were where the change had left them.
 - **Vim**: `.` after writing over the text that a snippet has by itself writes only what was typed. It deleted as many letters of

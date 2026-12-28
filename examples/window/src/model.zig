@@ -461,6 +461,13 @@ pub const Model = struct {
         return c.blk_document_reserve(model.document, bytes) == c.BLK_OK;
     }
 
+    /// Twice what a command lacked, or only that if a document cannot have so much: then the command
+    /// fits too. False if there is no such room.
+    pub fn make_room(model: *Model, missing: u64) bool {
+        if (missing == 0) return false;
+        return model.reserve(2 * missing) or model.reserve(missing);
+    }
+
     /// For who heard that the document is almost full, before a key has to forget the oldest undo.
     pub fn grow_ahead(model: *Model) void {
         if (model.room >= undo_bytes_max) return;
@@ -538,7 +545,7 @@ pub const Model = struct {
             } else if (next == c.BLK_NEXT_ROOM and !has_grown) {
                 // It is full, or a snapshot holds what could be used again.
                 const more = @max(answer.missing_bytes, model.room);
-                if (!model.reserve(more)) return false;
+                if (!model.reserve(more) and !model.reserve(answer.missing_bytes)) return false;
                 has_grown = true;
             } else {
                 if (answer.is_almost_full == 1) model.grow_ahead();

@@ -134,7 +134,8 @@ static blk_result command_run(code *self, blk_editor_command command) {
             const uint32_t is_done = blk_document_colours_run(self->colours, 2000);
             if (is_done == 0) command.flags |= BLK_HOW_WITHOUT_TOKENS;
         } else if (next == BLK_NEXT_ROOM) {
-            check(blk_document_reserve(self->document, 2 * answer.missing_bytes), "reserve");
+            // `room_make` is in `app.h`: twice as much, or only that. Without it, nothing changed.
+            if (!room_make(self->document, answer.missing_bytes)) return result;
         } else {
             return result; // `BLK_NEXT_WIDTHS` is only for a view with `BLK_VIEW_MEASURES_LETTERS`.
         }
