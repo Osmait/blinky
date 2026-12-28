@@ -345,7 +345,11 @@ them starts to work, so the list stays true.
   `<special>` and `<script>` are taken and mean nothing. An app that wants an action of its own in a key uses `<Plug>(name)`.
 - `<S-CR>`, `<C-Del>`, `<C-Insert>`, `<C-Space>` and the keys with Alt do nothing in Normal and Visual mode, and the app may
   take them. In Neovim they are CTRL-F, `x`, `i`, `W`, and `<Esc>` before the key.
-- In an insert, CTRL-K puts no digraph: its two letters are taken, and nothing goes in. CTRL-X completes nothing.
+- In an insert and in the line of `:`, CTRL-K puts no digraph: its two letters are taken, and nothing goes in.
+- CTRL-X completes nothing. It takes the key after it, as CTRL-O or `s`, and says that it is not here. CTRL-X CTRL-N and CTRL-X
+  CTRL-P are CTRL-N and CTRL-P, which the app may have. CTRL-X CTRL-E and CTRL-X CTRL-Y do not scroll.
+- CTRL-\ CTRL-N and CTRL-\ CTRL-G leave any mode. With another key, CTRL-\ writes nothing in an insert, where Vim writes a
+  control letter. CTRL-\ CTRL-O and CTRL-\ `e` take both keys and say that they are not here.
 - The marks `0` to `9` are not there, for nothing is kept of the last time that the app was open: `'0` is E20.
 - `` `A `` and `'A` in another file ask the app for it, and what a macro does after them is still in the window where it was.
   Only the keys go there: `:'A` from another file is E20, and in Neovim it goes.

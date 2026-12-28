@@ -351,8 +351,9 @@ typedef struct bk_vim_insert {
     uint32_t literal_value;
     uint32_t literal_digits;
     uint32_t literal_bases; // The ones that were typed after CTRL-V, all together.
-    uint32_t prefix;        // CTRL-G or CTRL-K, that wait for more keys. Zero is none.
+    uint32_t prefix;        // CTRL-G, CTRL-K or CTRL-X, that wait for more keys. Zero is none.
     uint32_t prefix_left;   // How many.
+    uint32_t completes;     // The key of the last CTRL-X, which may come again. Zero is none.
     bool has_changed;
     bool has_kept_line; // For `U`: only the first change after a cursor key keeps it.
     bool is_first_kept; // The cursor went after `start_first`, which only goes back from then on.
@@ -497,6 +498,7 @@ typedef struct bk_vim_command_line {
     uint32_t origin;           // Where the cursor was.
     uint32_t count;
     bool is_literal;
+    uint32_t letters_missing; // The ones of a CTRL-K, that are taken and write nothing.
     bk_vim_paste paste;
     bool is_confirm; // It is the question of `:s///c`.
     bool has_typed;  // A person typed some of its keys, and not only a mapping or a macro.
@@ -596,6 +598,7 @@ typedef struct bk_vim_window {
     uint64_t status;
     bk_vim_mode mode_told;
     bool is_unhandled;   // The last key did nothing here.
+    bool has_slash;      // The last key was a CTRL-\\, which waits for another one.
     bool is_failed;      // The line of `:` that the app gave could not be done.
     uint32_t screen_row; // With the cursor here and this first line, `'scrolloff'` is already done.
     uint32_t screen_top;

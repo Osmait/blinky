@@ -13,6 +13,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   are read as in Vim. A `:let` may end in a comment, and `:let @"='x'|d` does both.
 - **Vim**: `:v /foo/ d`, with a blank before the pattern, took the blank as the sign of the pattern and deleted every line.
   The same in `:g`, and `:s /a/b/` was refused.
+- **Vim**: CTRL-X and the key after it, as CTRL-X CTRL-O, change nothing in an insert, and CTRL-\ CTRL-N leaves any mode. An app
+  that has CTRL-\ for itself takes it away with `:unmap`, as any other key.
 - **Vim**: `:s` and `:g` with a pattern that makes no sense remember it as the last one, as Neovim does.
 - **Vim**: `U` after `o` and Escape beside an indented line does not write the blanks again. After `:d`, `z.` and CTRL-D
   the cursor is not in the middle of a letter if the line starts with a blank with a mark over it.

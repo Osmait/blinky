@@ -133,6 +133,9 @@ const kinds = [
 			`:let @${one(['a', 'b', '"'])}${one(['=', ' = ', '.='])}${joined(false)}${one(['', '', ' "o', '|d', '|s/o/Z/'])}<CR>${one(['"aP', '"bp', 'P', ''])}` :
 			`:${range()}s/${one(['o', '\\(\\w\\)', '\\w\\+', 'e'])}/\\=${joined(true)}/${one(['', 'g'])}<CR>`;
 	}],
+	// Keys of two parts: what CTRL-X completes, without the ones that find names of files and lines, and CTRL-\ CTRL-N, which leaves any mode.
+	[2, () => `${one(['A', 'i', 'o', 'cw', 'R', '2A'])}${one(['one', ' x', ''])}<C-x>${one(['<C-o>', '<C-u>', '<C-t>', '<C-d>', '<C-k>', '<C-e>', '<C-w>', '<BS>', 's', 'a'])}${typed()}${one(['', '.', 'j.'])}`],
+	[2, () => `${one(['ione', 'A;', '2ix', 'Rab', 'v', 'vw', 'Vj', '<C-v>j', 'd', '3', '"ay', 'f', 'r', ':s/o/Z/', '/one', 'ix<C-o>', 'gg', ''])}<C-\\>${one(['<C-n>', '<C-n>', '<C-g>'])}${one(['x', 'dd', '.', 'p'])}`],
 	// An indented line that is opened and left with nothing, and then the line of `U`.
 	[1, () => `:s/^/${one(['\\t', '  '])}/<CR>${maybe(2, () => 'x')}${one(['o', 'O', 'A<CR>', '2o'])}${one(['', '', 'x', 'x<BS>'])}<Esc>${one(['', 'j', 'k'])}${one(['U', 'UU'])}`],
 	[1, () => `:set ${one(['ts=4', 'ts=3', 'et', 'noet', 'nowrap', 'nu'])}<CR>`],

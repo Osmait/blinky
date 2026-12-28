@@ -65,6 +65,7 @@ void bk_vim_insert_open(
     insert->is_literal = false;
     insert->is_pasting = false;
     insert->prefix = 0;
+    insert->completes = 0;
     insert->paste = BK_VIM_PASTE_NONE;
     insert->is_repeating = false;
     insert->has_moved = false;
@@ -611,7 +612,8 @@ void bk_vim_insert_after_command(bk_vim_window *window) {
     }
     const bk_vim_pending *pending = &window->pending;
     const bool is_waiting = pending->keys_count > 0 || pending->await != BK_VIM_AWAIT_NONE ||
-                            pending->op != BK_VIM_OP_NONE || window->vim->blocked.number != 0 ||
+                            pending->op != BK_VIM_OP_NONE || window->has_slash ||
+                            window->vim->blocked.number != 0 ||
                             window->vim->frames_count > insert->one_command_frames;
     if (window->mode != BK_VIM_NORMAL || is_waiting) return;
     const uint32_t place = window->cursor;
@@ -897,6 +899,18 @@ static void insert_start_again(bk_vim_window *window) {
     if (!bk_vim_repeat_is_of(window)) insert_record_again(window);
 }
 
+/// Whether a key after CTRL-X asks for one of its ways to complete, or to scroll. The app may have
+/// one for CTRL-N and CTRL-P, which are the same alone.
+static bool insert_completes(uint32_t key) {
+    static const uint8_t letters[] = "defikloqrstuvxyz]";
+    BK_ASSERT(key != BK_VIM_KEY_NOTHING);
+    if (key == 's' || key == BK_VIM_KEY_TAB) return true;
+    for (uint32_t index = 0; index + 1U < sizeof(letters); index += 1) {
+        if (key == BK_VIM_CTRL(letters[index])) return true;
+    }
+    return false;
+}
+
 /// CTRL-G and CTRL-K take the keys after them, also where they do nothing here, so that no one of
 /// those is written.
 static bool insert_prefixed(bk_vim_window *window, uint32_t key) {
@@ -907,6 +921,11 @@ static bool insert_prefixed(bk_vim_window *window, uint32_t key) {
     const bool is_left = key == BK_VIM_KEY_ESCAPE || key == BK_VIM_CTRL('c');
     if (is_left || insert->prefix_left == 0) insert->prefix = 0;
     if (is_left || insert->prefix != 0) return true;
+    if (prefix == BK_VIM_CTRL('x')) { // What a macro types after it goes on.
+        insert->completes = key == 's' ? 0U : key;
+        bk_vim_fail(window, BK_VIM_TEXT("CTRL-X is not here"), (bk_vim_text){0});
+        return true;
+    }
     if (prefix == BK_VIM_CTRL('k')) {
         bk_vim_fail(window, BK_VIM_TEXT("CTRL-K is not here"), (bk_vim_text){0});
         return false;
@@ -941,7 +960,10 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     if (insert->is_literal) window->keeps_selections = false; // It is written once.
     if (insert->is_literal) return bk_vim_insert_literal(window, key);
     if (insert->paste != BK_VIM_PASTE_NONE) return bk_vim_insert_register(window, key);
+    if (insert->prefix == BK_VIM_CTRL('x') && !insert_completes(key)) insert->prefix = 0;
     if (insert->prefix != 0) return insert_prefixed(window, key);
+    if (key == insert->completes) return true;
+    insert->completes = 0;
     if (bk_vim_map_is_forgotten(&window->vim->mappings, BK_VIM_MAP_INSERT, key)) {
         window->is_unhandled = is_typed;
         return true;
@@ -964,7 +986,7 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
         window->mode = window->mode == BK_VIM_INSERT ? BK_VIM_REPLACE : BK_VIM_INSERT;
         return true;
     }
-    if (key == BK_VIM_CTRL('g') || key == BK_VIM_CTRL('k')) {
+    if (key == BK_VIM_CTRL('g') || key == BK_VIM_CTRL('k') || key == BK_VIM_CTRL('x')) {
         insert->prefix = key;
         insert->prefix_left = key == BK_VIM_CTRL('k') ? 2 : 1;
         return true;

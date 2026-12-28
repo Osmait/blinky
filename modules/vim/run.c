@@ -25,6 +25,7 @@
 #include "vim/side.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
+#include "vim/visual.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -108,6 +109,7 @@ bool bk_vim_run_spend(bk_vim_window *window) {
 uint32_t bk_vim_run_map_mode(const bk_vim_window *window) {
     const bk_vim_pending *pending = &window->pending;
     BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
+    if (window->has_slash) return 0;
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
         const bk_vim_insert *insert = &window->insert;
         const bool is_free = !insert->is_literal && insert->paste == BK_VIM_PASTE_NONE;
@@ -115,7 +117,8 @@ uint32_t bk_vim_run_map_mode(const bk_vim_window *window) {
     }
     if (window->mode == BK_VIM_COMMAND_LINE) {
         const bk_vim_command_line *line = &window->line;
-        const bool is_free = !line->is_literal && line->paste == BK_VIM_PASTE_NONE;
+        const bool is_free = !line->is_literal && line->paste == BK_VIM_PASTE_NONE &&
+                             line->letters_missing == 0;
         return is_free && !line->is_confirm ? BK_VIM_MAP_LINE : 0U;
     }
     if (pending->await != BK_VIM_AWAIT_NONE) return 0;
@@ -247,6 +250,50 @@ static run_mapped run_map(bk_vim_window *window, bool is_late) {
     return RUN_AGAIN;
 }
 
+/// Whether a CTRL-\\ waits for the next key, and is not a letter that something waits for.
+static bool run_opens_slash(const bk_vim_window *window, uint32_t key) {
+    const bk_vim_pending *pending = &window->pending;
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(!window->has_slash);
+    if (key != BK_VIM_CTRL('\\')) return false;
+    const uint32_t mode = bk_vim_run_map_mode(window);
+    if (mode != 0) return !bk_vim_map_is_forgotten(&window->vim->mappings, mode, key);
+    // After `r` or `f` too, but not after their CTRL-V.
+    return window->mode <= BK_VIM_VISUAL_BLOCK && !pending->is_literal &&
+           pending->letters_missing == 0;
+}
+
+/// The key after a CTRL-\\: with CTRL-N and CTRL-G it leaves any mode. False if it is a key as any
+/// other, or the Escape that it is changed into.
+static bool run_slash(bk_vim_window *window, uint32_t *key) {
+    const bool leaves = *key == BK_VIM_CTRL('n') || *key == BK_VIM_CTRL('g');
+    BK_ASSERT(window->has_slash);
+    BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
+    window->has_slash = false;
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
+        if (leaves) {
+            *key = BK_VIM_KEY_ESCAPE;
+            window->insert.count = 1; // As Vim, which only repeats with an Escape.
+        }
+        if (*key != BK_VIM_CTRL('o')) return false;
+        bk_vim_fail(window, BK_VIM_TEXT("CTRL-\\ CTRL-O is not here"), (bk_vim_text){0});
+        return true;
+    }
+    if (window->mode == BK_VIM_COMMAND_LINE) {
+        if (leaves) bk_vim_line_cancel(window);
+        if (*key == 'e') {
+            bk_vim_fail(window, BK_VIM_TEXT("CTRL-\\ e is not here"), (bk_vim_text){0});
+        }
+        return leaves || *key == 'e';
+    }
+    bk_vim_pending_clear(window);
+    if (!leaves) return true; // Vim takes both, and an area stays.
+    window->insert.one_command = 0;
+    bk_vim_visual_close(window);
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    return true;
+}
+
 static bool run_dispatch(bk_vim_window *window, bk_vim_typed typed) {
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(window->cursor <= UINT32_MAX - 1U);
@@ -254,6 +301,12 @@ static bool run_dispatch(bk_vim_window *window, bk_vim_typed typed) {
     if (typed.key == BK_VIM_KEY_NOTHING || typed.key == BK_VIM_KEY_IGNORE) return true;
     if (typed.key == BK_VIM_KEY_INSERT_AGAIN || typed.key == BK_VIM_KEY_REPLACE_AGAIN) {
         bk_vim_insert_after_macro(window, typed.key == BK_VIM_KEY_REPLACE_AGAIN);
+        return true;
+    }
+    if (window->has_slash) {
+        if (run_slash(window, &typed.key)) return true;
+    } else if (run_opens_slash(window, typed.key)) {
+        window->has_slash = true;
         return true;
     }
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {

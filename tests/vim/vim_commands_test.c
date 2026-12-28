@@ -2460,6 +2460,40 @@ static void the_blanks_before_a_pattern_mean_nothing(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+/// Checked against Neovim, with nothing to complete. What it writes in the text as a control
+/// letter is left out here.
+static void a_key_of_two_parts_takes_both(void) {
+    static const commands_row rows[] = {
+        {"bar foo\nz", "A one<C-x><C-o>dd<Esc>", "bar foo onedd\nz", 12, NULL},
+        {"bar foo\nz", "A one<C-x><C-u><C-u>two<Esc>", "bar foo onetwo\nz", 13, NULL},
+        {"bar foo\nz", "A one<C-x><C-t>two<Esc>j.", "bar foo onetwo\nz onetwo", 22, NULL},
+        {"bar foo\nz", "A one<C-x><Tab>two<Esc>", "bar foo onetwo\nz", 13, NULL},
+        {"bar foo\nz", "A one<C-x>stwo<Esc>", "bar foo onetwo\nz", 13, NULL},
+        {"bar foo\nz", "A one<C-x><C-w>two<Esc>", "bar foo two\nz", 10, NULL},
+        {"bar foo\nz", "A one<C-x><Esc>x", "bar foo on\nz", 9, NULL},
+        {"bar foo\nz", "R<C-x><C-e>ab<Esc>", "abr foo\nz", 1, NULL},
+        {"bar foo\nz", ":s/bar/<C-k>a:x/<CR>", "x foo\nz", 0, NULL},
+        {"bar foo\nz", "A one<C-\\><C-o>x<Esc>", "bar foo onex\nz", 11, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+static void a_ctrl_backslash_leaves_every_mode(void) {
+    static const commands_row rows[] = {
+        {"bar foo\ntwo", "ione<C-\\><C-n>ddp", "two\nonebar foo", 4, NULL},
+        {"bar foo\ntwo", "3ione<C-\\><C-g>.", "ononeoneoneebar foo\ntwo", 10, NULL},
+        {"bar foo\ntwo", "Rone<C-\\><C-n>x", "on foo\ntwo", 2, NULL},
+        {"bar foo\ntwo", "vw<C-\\><C-n>x", "bar oo\ntwo", 4, NULL},
+        {"bar foo\ntwo", "vw<C-\\>xx", "oo\ntwo", 0, NULL},
+        {"bar foo\ntwo", "3\"ad<C-\\><C-n>x", "ar foo\ntwo", 0, NULL},
+        {"bar foo\ntwo", "3<C-\\>xx", "ar foo\ntwo", 0, NULL},
+        {"bar foo\ntwo", "r<C-\\><C-n>x", "ar foo\ntwo", 0, NULL},
+        {"bar foo\ntwo", ":s/bar/X/<C-\\><C-n>x", "ar foo\ntwo", 0, NULL},
+        {"bar foo\ntwo", "d/foo<C-\\><C-n>x", "ar foo\ntwo", 0, NULL},
+        {"bar foo\ntwo", "ione<C-o><C-\\><C-n>x", "onear foo\ntwo", 3, NULL},
+        {"bar foo\ntwo", ":inoremap jk <lt>C-\\><lt>C-n><CR>ionejkx", "onbar foo\ntwo", 2, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 /// It is the last pattern from then on, with its flags, but `~` is the text of before.
 static void a_refused_pattern_is_remembered(void) {
     static const commands_row rows[] = {
@@ -2547,6 +2581,7 @@ int main(void) {
         TEST_CASE(the_next_command_starts_where_vim_does),
         TEST_CASE(a_value_is_read_whole_or_refused), TEST_CASE(a_value_ends_where_its_command_does),
         TEST_CASE(the_blanks_before_a_pattern_mean_nothing),
+        TEST_CASE(a_key_of_two_parts_takes_both), TEST_CASE(a_ctrl_backslash_leaves_every_mode),
         TEST_CASE(a_refused_pattern_is_remembered), TEST_CASE(a_loose_mark_is_of_the_blank_before),
         TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

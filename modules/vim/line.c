@@ -42,6 +42,7 @@ void bk_vim_line_open(bk_vim_window *window, uint32_t kind, bk_vim_text text, ui
     BK_ASSERT(window->mode != BK_VIM_COMMAND_LINE);
     line->kind = kind;
     line->is_literal = false;
+    line->letters_missing = 0;
     line->paste = BK_VIM_PASTE_NONE;
     line->is_confirm = false;
     line->has_typed = false;
@@ -374,6 +375,18 @@ static bool line_move(bk_vim_window *window, uint32_t key) {
 }
 
 /// The keys that write nothing.
+/// The two letters of a CTRL-K, which write nothing here, as in an insert.
+static bool line_digraph(bk_vim_window *window, uint32_t key) {
+    bk_vim_command_line *line = &window->line;
+    BK_ASSERT(line->letters_missing > 0);
+    BK_ASSERT(line->letters_missing <= 2);
+    const bool is_left = key == BK_VIM_KEY_ESCAPE || key == BK_VIM_CTRL('c');
+    line->letters_missing = is_left ? 0U : line->letters_missing - 1U;
+    if (is_left || line->letters_missing > 0) return true;
+    bk_vim_fail(window, BK_VIM_TEXT("CTRL-K is not here"), (bk_vim_text){0});
+    return true;
+}
+
 static bool line_command(bk_vim_window *window, uint32_t key, bool is_typed) {
     BK_ASSERT(!bk_vim_key_is_letter(key));
     BK_ASSERT(window->mode == BK_VIM_COMMAND_LINE);
@@ -402,6 +415,9 @@ static bool line_command(bk_vim_window *window, uint32_t key, bool is_typed) {
     case BK_VIM_CTRL('r'):
         window->line.paste = BK_VIM_PASTE_NAME;
         return true;
+    case BK_VIM_CTRL('k'):
+        window->line.letters_missing = 2;
+        return true;
     case BK_VIM_KEY_TAB:
         return line_letter(window, '\t');
     case BK_VIM_KEY_UP:
@@ -427,6 +443,7 @@ bool bk_vim_line_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     if (is_typed) window->line.has_typed = true;
     if (window->line.is_literal) return line_literal(window, key);
     if (window->line.paste != BK_VIM_PASTE_NONE) return line_register(window, key);
+    if (window->line.letters_missing > 0) return line_digraph(window, key);
     if (bk_vim_map_is_forgotten(&window->vim->mappings, BK_VIM_MAP_LINE, key)) {
         window->is_unhandled = is_typed;
         return true;
