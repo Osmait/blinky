@@ -166,7 +166,8 @@ static bk_vim_place shift_tilde_letters(
             const uint32_t end = bk_vim_near_after(&line, at.column);
             while (at.column < end) {
                 const uint32_t point = bk_vim_near_letter(&line, at.column);
-                bk_vim_build_letter(build, bk_vim_other_case(point));
+                const bool is_mark = point == BK_VIM_MARK_IOTA;
+                bk_vim_build_letter(build, is_mark ? point : bk_vim_other_case(point));
                 at.column += bk_utf8_point_bytes(point);
             }
             left -= 1;

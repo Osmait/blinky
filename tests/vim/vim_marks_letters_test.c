@@ -1,10 +1,19 @@
 // Patterns over letters that are made of several, as `e` and U+0301 or two emoji that are joined.
 // The answers are the ones of Neovim 0.13: what takes any letter takes all of one, and a letter of
 // the pattern is only itself, and is not there if a mark comes after it.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "base/utf8.h"
+#include "odd.h"
 #include "test.h"
+#include "vim/letters.h"
 #include "vim_world.h"
 
+#include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 
 static void a_pattern_takes_whole_letters(void) {
     static const vim_row rows[] = {
@@ -147,8 +156,131 @@ static void what_goes_over_several_letters(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+/// The answers of Neovim 0.13. A `:s` changes the iota under a letter too, and `gU` does not.
+static void a_change_of_case_leaves_the_marks(void) {
+    static const vim_row rows[] = {
+        {"cafe\xCC\x81 a\xCC\x81", ":s/.*/\\U&/<CR>", "CAFE\xCC\x81 A\xCC\x81", 0},
+        {"cafe\xCC\x81 a\xCC\x81", ":s/\\w\\+/\\L&/g<CR>", "cafe\xCC\x81 a\xCC\x81", 0},
+        {"\xE0\xA4\xA8\xE0\xA4\xAE\xE0\xA4\xB8\xE0\xA5\x8D\xE0\xA4\xA4\xE0\xA5\x87",
+            ":s/.*/\\U&/<CR>",
+            "\xE0\xA4\xA8\xE0\xA4\xAE\xE0\xA4\xB8\xE0\xA5\x8D\xE0\xA4\xA4\xE0\xA5\x87", 0},
+        {"\xD7\xA9\xD6\xB8\xD7\x9C\xD7\x95\xD6\xB9\xD7\x9D", ":s/.*/\\u&/<CR>",
+            "\xD7\xA9\xD6\xB8\xD7\x9C\xD7\x95\xD6\xB9\xD7\x9D", 0},
+        {"\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x92\xBB x", ":s/.*/\\U&/<CR>",
+            "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x92\xBB X", 0},
+        {"\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD x", ":s/.*/\\U&/<CR>",
+            "\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD X", 0},
+        {"\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8x", ":s/.*/\\U&/<CR>",
+            "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8X", 0},
+        {"e\xCC\x81"
+         "a E\xCC\x81"
+         "A",
+            ":s/.*/\\u\\L&/<CR>",
+            "E\xCC\x81"
+            "a e\xCC\x81"
+            "a",
+            0},
+        {"e\xCC\x81"
+         "a",
+            ":s/.*/\\U&\\ex&/<CR>",
+            "E\xCC\x81"
+            "Axe\xCC\x81"
+            "a",
+            0},
+        {"\xCC\x81"
+         "a",
+            ":s/.*/\\u&/<CR>",
+            "\xCC\x81"
+            "a",
+            0},
+        {"a\xCE\xB1\xCD\x85"
+         "b",
+            ":s/.*/\\U&/<CR>",
+            "A\xCE\x91\xCE\x99"
+            "B",
+            0},
+        {"a\xCE\xB1\xCD\x85"
+         "b",
+            "gUU",
+            "A\xCE\x91\xCD\x85"
+            "B",
+            0},
+        {"a\xCE\xB1\xCD\x85"
+         "b",
+            "l~",
+            "a\xCE\x91\xCD\x85"
+            "b",
+            5},
+        // A `\` of the match is not the one letter of `\u`, and one of the replacement is.
+        {"\\one", ":s/.*/\\u&/<CR>", "\\One", 0},
+        {"one", ":s/.*/\\u\\\\&/<CR>", "\\one", 0},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
+#define CASE_BYTES_MAX 256U
+
+/// Whether both have the same letters, one by one, and only the case of some is another one.
+static bool case_is_all(const uint8_t *left, const uint8_t *right, uint32_t left_bytes) {
+    uint32_t at = 0;
+    uint32_t to = 0;
+    while (at < left_bytes && right[to] != 0) {
+        const uint32_t was = bk_utf8_point(left + at);
+        const uint32_t is = bk_utf8_point(right + to);
+        const bool is_same = was == is || bk_vim_upper(was) == is || bk_vim_lower(was) == is ||
+                             bk_vim_other_case(was) == is;
+        if (!is_same) return false;
+        at += bk_utf8_point_bytes(was);
+        to += bk_utf8_point_bytes(is);
+    }
+    return at == left_bytes && right[to] == 0;
+}
+
+/// The rule of every command that changes the case: over any text, it takes no code point away and
+/// brings no new one.
+static void a_change_of_case_changes_only_the_case(void) {
+    static const char *const keys[] = {"gggUG", "ggguG", "ggg~G", "ggVG~", "ggVGU", "ggVGu",
+        "gg<C-v>G$~", "gg9~", "gg:%s/.*/\\U&/<CR>", "gg:%s/.*/\\L&/<CR>", "gg:%s/.*/\\u&/<CR>",
+        "gg:%s/./\\l&/g<CR>", "gg:%s/\\w\\+/\\u\\L&/g<CR>", "gg:%s/\\S\\+/\\L\\u&\\E/g<CR>",
+        "gg:%s/\\(.\\)\\(.*\\)/\\u\\1\\U\\2/<CR>"};
+    // Marks that `odd_texts.h` does not have: an iota, a vowel sign, a tone of skin, and half a
+    // flag.
+    static const char *const words[] = {"\xCE\xB1\xCD\x85", "\xE0\xA4\xA8\xE0\xA5\x87",
+        "\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD", "\xF0\x9F\x87\xAA", "e\xCC\x81", "\xC3\x89\xCC\xA3",
+        "Ab "};
+    test_random random = {.state = 688};
+    const uint32_t keys_count = sizeof(keys) / sizeof(keys[0]);
+    for (uint32_t run = 0; run < 40U * keys_count; run += 1) {
+        uint8_t text[CASE_BYTES_MAX];
+        uint32_t size = 0;
+        for (uint32_t piece = 0; piece < 6; piece += 1) {
+            const char *word = odd_word(words, 7, test_random_next(&random));
+            const uint32_t bytes = (uint32_t)strlen(word);
+            // How a line ends is of the document, and not of the letters.
+            if (strchr(word, '\r') != NULL || size + bytes >= sizeof(text)) continue;
+            memcpy(text + size, word, bytes);
+            size += bytes;
+        }
+        text[size] = 0;
+        vim_world world;
+        vim_world_open(&world, vim_piece((const char *)text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, keys[run % keys_count]) == BLK_OK);
+        char after[CASE_BYTES_MAX * 2U];
+        (void)vim_world_text(&world, after, sizeof(after));
+        const bool is_all = case_is_all(text, (const uint8_t *)after, size);
+        if (!is_all) {
+            (void)fprintf(stderr, "%s made of [%s]\n[%s]\n", keys[run % keys_count],
+                (const char *)text, after);
+        }
+        TEST_CHECK(is_all);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_pattern_takes_whole_letters),
-        TEST_CASE(what_is_beside_a_mark), TEST_CASE(what_goes_over_several_letters)};
+        TEST_CASE(what_is_beside_a_mark), TEST_CASE(what_goes_over_several_letters),
+        TEST_CASE(a_change_of_case_leaves_the_marks),
+        TEST_CASE(a_change_of_case_changes_only_the_case)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

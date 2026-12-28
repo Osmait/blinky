@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/utf8.h"
 
 #include "blinky.h"
 #include "vim/edits.h"
@@ -258,6 +259,7 @@ typedef struct matches_build {
     bk_vim_build out;
     uint32_t mode; // `U` or `L`, or zero.
     uint32_t once; // `u` or `l`, for one letter.
+    bool is_match; // What is added comes from the match, and not from the replacement.
 } matches_build;
 
 static void matches_add(matches_build *build, bk_vim_text text) {
@@ -267,8 +269,16 @@ static void matches_add(matches_build *build, bk_vim_text text) {
         bk_vim_build_add(&build->out, text);
         return;
     }
-    for (uint32_t at = 0; at < text.size; at = bk_vim_step_after(text, at)) {
-        const uint32_t letter = bk_vim_letter_in(text, at);
+    // By code points, as Vim does: a mark over a letter is one more, and `\u` is only for the
+    // first.
+    for (uint32_t at = 0; at < text.size;) {
+        const uint32_t letter = bk_utf8_point(text.bytes + at);
+        at += bk_utf8_point_bytes(letter);
+        // In Vim a `\` of the match is not the letter of `\u`: `\one` is then `\One`.
+        if (build->is_match && letter == '\\') {
+            bk_vim_build_letter(&build->out, letter);
+            continue;
+        }
         const uint32_t as = build->once != 0 ? build->once : build->mode;
         build->once = 0;
         const bool is_upper = as == 'u' || as == 'U';
@@ -286,7 +296,9 @@ static void matches_add_group(
     const uint32_t end = group == 0 ? match->end : match->ends[group];
     if (start == BK_VIM_NOWHERE) return;
     BK_ASSERT(start <= end);
+    build->is_match = true;
     matches_add(build, bk_vim_copy(window, start, end));
+    build->is_match = false;
 }
 
 /// The letter after a backslash that changes the case. False if it is another one.

@@ -24,6 +24,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `` `< `` and `` `> `` keep their column when something changes before them in their line, as the other marks do. They
   went with the text.
 - **Vim**: `.` after a `p` of an empty register is that `p`. It did the command before it again, so `dd"qp.` deleted two lines.
+- **Vim**: `\U`, `\L`, `\u` and `\l` in the replacement of a `:s` keep what goes with a letter: the accent of an `e` with U+0301,
+  the vowel signs of Hindi and Hebrew, the tone of an emoji and the rest of a joined one. They were deleted, without a message.
+- **Vim**: `:s/.*/\u&/` over `\one` gives `\One`, as in Vim. The `\` was the letter that it changed.
+- **Vim**: `gU`, `g~` and `~` leave the iota under a letter of Greek that is a code point of its own, as Vim does.
 - **Vim**: `go` takes an area up to a line break, and not to the letter before it.
 - **Vim**: `gF` over a block or over lines stopped the program.
 - **Vim**: a pattern takes whole letters, as Vim does: `.`, `\w` and `[aeo]` take an `e` with U+0301 after it, or two emoji that

@@ -34,6 +34,10 @@ uint32_t bk_vim_upper(uint32_t letter);
 uint32_t bk_vim_lower(uint32_t letter);
 uint32_t bk_vim_other_case(uint32_t letter);
 
+/// The iota under a letter of Greek, the only mark that has a case. An operator changes the letter
+/// and not its marks, and `\U` of a `:s` changes both, as in Vim.
+#define BK_VIM_MARK_IOTA 0x345U
+
 bool bk_vim_is_digit(uint32_t letter);
 bool bk_vim_is_hex(uint32_t letter);
 bool bk_vim_is_alpha(uint32_t letter); // Of ASCII.

@@ -493,6 +493,7 @@ static bool operators_change(bk_vim_window *window, const bk_vim_region *region,
 
 static uint32_t operators_case(bk_vim_operator op, uint32_t letter) {
     BK_ASSERT(letter <= 0x10FFFFU);
+    if (letter == BK_VIM_MARK_IOTA) return letter;
     if (op == BK_VIM_OP_LOWER) return bk_vim_lower(letter);
     if (op == BK_VIM_OP_UPPER) return bk_vim_upper(letter);
     if (op == BK_VIM_OP_TILDE) return bk_vim_other_case(letter);

@@ -57,7 +57,8 @@ const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[a
 const broken = () => one(['\\n', '.\\n', '^.*\\n', '\\w\\+\\n', 'e\\_s*', '\\n\\n', '\\w\\_.', 'o\\n\\ze', '\\w\\+\\ze\\n', '\\_.\\+', '^\\n', '\\w\\n\\=', '\\w\\zs\\W*\\n']);
 /** For `:s`. What `gn` takes may end in a line break too, and that is below. */
 const replaced = () => maybe(12, () => '\\n') || pattern();
-const other = () => one(['', 'Z', '&&', '\\r', '<lt>&>', 'é', '\\u&', '~', '-']);
+const other = () => pick(6) === 0 ? one(['\\U&', '\\L&', '\\u&', '\\l&', '\\L\\u&', '\\U&\\E&']) :
+	one(['', 'Z', '&&', '\\r', '<lt>&>', 'é', '~', '-']);
 const typed = () => many(4, () => pick(5) === 0 ? one(['<BS>', '<C-w>', '<C-u>', '<CR>', '<Tab>', '<C-t>', '<C-d>', '<Left>', '<Right>', '<Up>', '<Down>', '<Del>',
 	'<C-r>"', '<C-r>a', '<C-y>', '<C-e>', '<C-o>x', '<C-o>w', '<Home>', '<End>', '<C-g>j', '<C-g>k', '<C-g>j', '<C-Home>', '<C-End>']) : one(['Z', 'one two', '(', ')', ' ', 'é', '9', ','])) + '<Esc>';
 /** Words for a line that is broken. */
