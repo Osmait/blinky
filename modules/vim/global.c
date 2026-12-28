@@ -184,7 +184,7 @@ static bool global_pattern(
             (bk_vim_text){0});
         return false;
     }
-    const bk_vim_text written = bk_vim_ex_between(argument, &at);
+    const bk_vim_text written = bk_vim_ex_pattern(window, argument, &at);
     bk_vim_build build = bk_vim_build_open(&vim->scratch);
     for (uint32_t index = 0; index < written.size; index += 1) {
         if (written.bytes[index] == '\\' && index + 1U < written.size) {

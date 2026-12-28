@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: the sign of a command inside of `[...]` is a letter of its pattern: `:%s/[^/]*$/END/`, `:g/[/]c/d`, `/a[/]b`. The
+  pattern ended there. As in Vim, a `[` that nobody closes takes the rest of the line.
+- **Vim**: a `$` before `\c` or `\C` is the end of the line, as in `/foo$\c`. It was a dollar of the text.
 - **Vim**: `.` repeats a put over an area also if the register had nothing. The area went away, and `.` did the command of before.
 - The guide and `examples/window`: a command that lacks room asks for twice as much, and then only for what it lacks. An app that
   followed the guide ended when somebody indented a file of a million lines, which fits. `memory.md` says how many places one

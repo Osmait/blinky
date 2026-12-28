@@ -12,6 +12,7 @@
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/matches.h"
+#include "vim/patterns.h"
 #include "vim/scratch.h"
 #include "vim/search.h"
 #include "vim/structs.h"
@@ -91,6 +92,16 @@ bk_vim_text bk_vim_ex_between(bk_vim_text text, uint32_t *at) {
     return bk_vim_text_part(text, first, end);
 }
 
+bk_vim_text bk_vim_ex_pattern(const bk_vim_window *window, bk_vim_text text, uint32_t *at) {
+    const uint32_t first = *at + 1U;
+    BK_ASSERT(*at < text.size);
+    const uint32_t end = bk_vim_pattern_end(
+        text, first, text.bytes[*at], window->vim->options.magic);
+    BK_ASSERT(end >= first);
+    *at = end < text.size ? end + 1U : end;
+    return bk_vim_text_part(text, first, end);
+}
+
 /// `/x/`, `?x?`, and the ones with a backslash, which look for what was looked for before.
 static bool ex_range_pattern(bk_vim_ex_reader *reader, int64_t from, int64_t *row, bool *is_there) {
     BK_SEEN(VIM_RANGE_FINDS);
@@ -100,7 +111,7 @@ static bool ex_range_pattern(bk_vim_ex_reader *reader, int64_t from, int64_t *ro
     BK_ASSERT(from >= -1);
     if (sign != '\\') {
         *is_there = true;
-        const bk_vim_text pattern = bk_vim_ex_between(reader->text, &reader->at);
+        const bk_vim_text pattern = bk_vim_ex_pattern(reader->window, reader->text, &reader->at);
         return ex_range_find(reader->window, pattern, sign == '/', from, row);
     }
     const uint8_t next = reader->at + 1U < reader->text.size ? reader->text.bytes[reader->at + 1U]

@@ -12,6 +12,7 @@
 #include "vim/matches.h"
 #include "vim/near.h"
 #include "vim/normal.h"
+#include "vim/patterns.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/targets.h"
@@ -346,15 +347,12 @@ bool bk_vim_search_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
 // The line of `/` ---------------------------------------------------------------------------------
 
 /// Where the pattern ends, and what comes after is where the cursor goes from the match.
-static uint32_t search_pattern_end(bk_vim_text line, bool is_forward) {
-    const uint8_t sign = is_forward ? '/' : '?';
-    uint32_t at = 0;
+static uint32_t search_pattern_end(const bk_vim_window *window, bk_vim_text line, bool is_forward) {
     BK_ASSERT(line.bytes != NULL || line.size == 0);
-    while (at < line.size && line.bytes[at] != sign) {
-        at += line.bytes[at] == '\\' && at + 1U < line.size ? 2U : 1U;
-    }
-    BK_ASSERT(at <= line.size);
-    return at;
+    const uint32_t end = bk_vim_pattern_end(
+        line, 0, is_forward ? '/' : '?', window->vim->options.magic);
+    BK_ASSERT(end <= line.size);
+    return end;
 }
 
 /// Where an offset ends: a letter, a sign and a number, and any of them may not be there.
@@ -373,7 +371,7 @@ static uint32_t search_offset_end(bk_vim_text line, uint32_t start) {
 static bool search_part(bk_vim_window *window, bk_vim_text line, bool is_forward, uint32_t count,
     bk_vim_target *target) {
     bk_vim_search *search = &window->vim->search;
-    const uint32_t end = search_pattern_end(line, is_forward);
+    const uint32_t end = search_pattern_end(window, line, is_forward);
     // Only Enter takes the offset of the last time too. `//` has none.
     const bk_vim_search_offset offset = line.size == 0 ? search->offset
                                                        : search_offset_read(bk_vim_text_part(
@@ -404,7 +402,7 @@ bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward,
     bk_vim_target target = {.place = bk_vim_place_of(window, window->cursor)};
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     for (;;) {
-        const uint32_t end = search_pattern_end(rest, goes_forward);
+        const uint32_t end = search_pattern_end(window, rest, goes_forward);
         const uint32_t after = search_offset_end(rest, end + 1U);
         // After a `;`, one more search from where this one goes.
         const bool goes_on = after < rest.size && rest.bytes[after] == ';';
@@ -436,7 +434,8 @@ bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward,
 
 void bk_vim_search_type(bk_vim_window *window, bk_vim_text line, bool is_forward) {
     bk_vim_search *search = &window->vim->search;
-    const bk_vim_text pattern = bk_vim_text_part(line, 0, search_pattern_end(line, is_forward));
+    const bk_vim_text pattern = bk_vim_text_part(
+        line, 0, search_pattern_end(window, line, is_forward));
     BK_ASSERT(window->mode == BK_VIM_COMMAND_LINE);
     search->is_typing = pattern.size > 0 && bk_vim_kept_set(&search->typing, pattern);
     search->typing_start = BK_VIM_NOWHERE;

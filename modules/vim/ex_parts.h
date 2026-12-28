@@ -124,9 +124,12 @@ void bk_vim_ex_go(bk_vim_window *window, uint32_t row);
 /// The cursor goes to the same column of a row.
 void bk_vim_ex_go_same(bk_vim_window *window, uint32_t row);
 
-/// What goes between two signs, as the pattern of `:s/a/b/` from the first sign on. `at` ends after
-/// the second one. A sign with a backslash is one more letter.
+/// What goes between two signs, as the `b` of `:s/a/b/` from the second sign on. `at` ends after
+/// the last one. A sign with a backslash is one more letter.
 bk_vim_text bk_vim_ex_between(bk_vim_text text, uint32_t *at);
+
+/// The same for a pattern, where a sign inside of `[...]` is a letter too.
+bk_vim_text bk_vim_ex_pattern(const bk_vim_window *window, bk_vim_text text, uint32_t *at);
 
 /// The commands. False if they failed.
 bool bk_vim_ex_edit_lines(bk_vim_window *window, const bk_vim_ex_command *command);

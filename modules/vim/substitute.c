@@ -135,7 +135,7 @@ static bool substitute_read(
                 (bk_vim_text){0});
             return false;
         }
-        const bk_vim_text pattern = bk_vim_ex_between(argument, &at);
+        const bk_vim_text pattern = bk_vim_ex_pattern(window, argument, &at);
         parts->pattern = substitute_pattern(window, pattern, sign);
         parts->is_join = !command->has_comment && bk_vim_text_is(pattern, BK_VIM_TEXT("\\n"));
         if (at < argument.size) {
@@ -723,7 +723,7 @@ bool bk_vim_ex_substitute_is_apart(const bk_vim_window *window, bk_vim_text argu
     if (!substitute_is_of_line(argument)) return false;
     const uint8_t sign = argument.bytes[0];
     uint32_t at = 0;
-    if (bk_vim_ex_between(argument, &at).size == 0) { // The one of the `:g` again.
+    if (bk_vim_ex_pattern(window, argument, &at).size == 0) { // The one of the `:g` again.
         const bk_vim_text kept = bk_vim_kept_text(&window->vim->search.pattern);
         if (kept.size == 0 || !substitute_is_of_line(kept)) return false;
     }

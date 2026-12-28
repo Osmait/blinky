@@ -56,7 +56,7 @@ static bool sort_read(bk_vim_window *window, const bk_vim_ex_command *command, s
     while (at < text.size) {
         const uint8_t flag = text.bytes[at];
         if (flag == '/') {
-            how->pattern = bk_vim_ex_between(text, &at);
+            how->pattern = bk_vim_ex_pattern(window, text, &at);
             how->has_pattern = true;
             continue;
         }

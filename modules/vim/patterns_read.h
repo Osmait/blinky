@@ -84,5 +84,8 @@ void bk_vim_reading_word(bk_vim_reading *read, bool is_start);
 /// After the `[`.
 bool bk_vim_reading_collection(bk_vim_reading *read, bool has_break);
 
+/// How many bytes a `[:name:]` has at the start of a text, or 0 if there is none that is known.
+uint32_t bk_vim_reading_named(bk_vim_text text);
+
 /// The number after `\%d`, `\%x`, `\%u`, `\%U` or `\%o`. BK_VIM_NOWHERE if it is of no letter.
 uint32_t bk_vim_reading_code(bk_vim_reading *read, uint32_t kind);

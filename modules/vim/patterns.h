@@ -31,5 +31,9 @@ typedef struct bk_vim_pattern {
 bk_vim_pattern bk_vim_pattern_read(
     bk_vim_scratch *scratch, bk_vim_text source, const bk_vim_pattern_how *how);
 
+/// Where a pattern that starts at `first` ends: at its sign, or at the end of the text. One with a
+/// backslash, or inside of `[...]`, is a letter of it, and a `[` that nobody closes takes the rest.
+uint32_t bk_vim_pattern_end(bk_vim_text text, uint32_t first, uint8_t sign, bool is_magic);
+
 /// Whether a pattern finds both cases of a letter.
 bool bk_vim_pattern_folds(bk_vim_text source, bool ignores_case, bool is_smart);

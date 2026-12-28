@@ -2248,6 +2248,55 @@ static void undo_leaves_its_marks_in_its_lines(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+/// The sign of a command inside of `[...]` is a letter of its pattern, and not of what replaces it.
+static void a_sign_inside_of_brackets_ends_no_pattern(void) {
+    static const commands_row rows[] = {
+        {"path a/b/c", ":%s/[^/]*$/END/<CR>", "path a/b/END", 0, NULL},
+        {"path a/b/c", ":%s/[/]/-/g<CR>", "path a-b-c", 0, NULL},
+        {"path a/bc", "/a[/]b<CR>", "path a/bc", 5, NULL},
+        {"path a/b/c", "9l?b[?/]c<CR>", "path a/b/c", 7, NULL},
+        {"path a/b/c\nab", ":g/[/]c/d<CR>", "ab", 0, NULL},
+        {"path a/b/c", ":%s#[/#]#=#g<CR>", "path a=b=c", 0, NULL},
+        {"path\na\nb/c\nd", ":/b[/]c/d<CR>", "path\na\nd", 7, NULL},
+        {"b/2\na/3\nc/1", ":sort /[/]/<CR>", "c/1\nb/2\na/3", 0, NULL},
+        {"b/2\na/3\nc/1", ":sort /[^/]*[/]/ | 1d<CR>", "b/2\na/3", 0, NULL},
+        {"Foo one\nx foo", "d/x [f/]o<CR>", "x foo", 0, NULL},
+        // The first letters of the brackets, and the names in them.
+        {"path a/b/c", ":s/[]/]/X/g<CR>", "path aXbXc", 0, NULL},
+        {"path a/b/c", ":s/[^]/]/X/g<CR>", "XXXXXX/X/X", 0, NULL},
+        {"path a/b/c", ":s/[-/]/X/g<CR>", "path aXbXc", 0, NULL},
+        {"path a/b/c", ":s/[\\]/]/X/g<CR>", "path aXbXc", 0, NULL},
+        {"path a/b/c", ":s/[[:alpha:]/]/X/g<CR>", "XXXX XXXXX", 0, NULL},
+        {"path a/b/c", ":s/[[:foo:]/]/X/g<CR>", "path a/b/c", 0, NULL},
+        // One that nobody closes takes the rest.
+        {"path a/b/c\nx arr[1 y\nend", ":g/arr[1/d<CR>", "path a/b/c\nx arr[1 y\nend", 0,
+            "Pattern not found: arr[1/d"},
+        // It is only a letter after these.
+        {"a[/]b x", ":s/\\V[/X/g<CR>", "aX/]b x", 0, NULL},
+        {"a[/]b x", ":s/\\V\\[/]/X/g<CR>", "a[X]b x", 0, NULL},
+        {"a[/]b x", ":s/\\M\\v[/]/X/g<CR>", "a[X]b x", 0, NULL},
+        {"path a/b/c", ":s/a/[/<CR>", "p[th a/b/c", 0, NULL},
+        {"path a/b/c", ":s/x\\|[/|]/X/g | s/a/U/<CR>", "pUth aXbXc", 0, NULL},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+/// What says of the case is not in the text, so a `$` before it is the end of the line.
+static void a_dollar_before_the_case_is_the_end(void) {
+#define FOUR "Foo one\nx foo\nfoo$ y\nlast FOO"
+    static const commands_row rows[] = {
+        {FOUR, ":%s/foo$\\c/K/<CR>", "Foo one\nx K\nfoo$ y\nlast K", 19, NULL},
+        {FOUR, "/foo$\\c<CR>", FOUR, 10, NULL},
+        {FOUR, "/foo$\\C<CR>", FOUR, 10, NULL},
+        {FOUR, "/foo$\\c y<CR>", FOUR, 14, NULL},
+        {FOUR, ":%s/o$\\c\\|x/K/<CR>", "Foo one\nK foo\nfoo$ y\nlast FOK", 21, NULL},
+        {FOUR, ":%s/\\(o$\\c\\)/K/<CR>", "Foo one\nx foK\nfoo$ y\nlast FOK", 21, NULL},
+        {FOUR, "/foo$\\c\\C<CR>", FOUR, 10, NULL},
+    };
+#undef FOUR
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(undo_of_a_range_leaves_the_cursor),
         TEST_CASE(a_match_over_lines_is_not_found_again_inside),
@@ -2297,6 +2346,8 @@ int main(void) {
         TEST_CASE(delmarks_with_a_bang_takes_no_names),
         TEST_CASE(a_redo_goes_back_to_the_lines_of_its_command),
         TEST_CASE(a_mark_in_its_line_writes_the_small_register),
-        TEST_CASE(undo_leaves_its_marks_in_its_lines)};
+        TEST_CASE(undo_leaves_its_marks_in_its_lines),
+        TEST_CASE(a_sign_inside_of_brackets_ends_no_pattern),
+        TEST_CASE(a_dollar_before_the_case_is_the_end)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

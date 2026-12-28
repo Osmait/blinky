@@ -190,15 +190,20 @@ static bool ex_has_notes(const bk_vim_ex_command *command) {
 /// The place after a letter of an argument, or after all of what goes together from it on: a
 /// pattern of `:sort`, a value of `:let`, or a sign that something before it makes a letter.
 static uint32_t ex_argument_step(
-    const bk_vim_ex_command *command, bk_vim_text text, uint32_t at, uint8_t note) {
+    const bk_vim_ex_reader *reader, const bk_vim_ex_command *command, uint32_t at, uint8_t note) {
+    const bk_vim_text text = reader->text;
     BK_ASSERT(at < text.size);
     BK_ASSERT(command->id != BK_VIM_EX_NONE);
     const uint8_t sign = text.bytes[at];
     const uint8_t next = at + 1U < text.size ? text.bytes[at + 1U] : 0;
     const bool is_value = command->id == BK_VIM_EX_LET && (sign == '"' || sign == '\'');
-    if (is_value || (command->id == BK_VIM_EX_SORT && sign == '/')) {
-        uint32_t end = at;
+    uint32_t end = at;
+    if (is_value) {
         (void)bk_vim_ex_between(text, &end);
+        return end;
+    }
+    if (command->id == BK_VIM_EX_SORT && sign == '/') {
+        (void)bk_vim_ex_pattern(reader->window, text, &end);
         return end;
     }
     if (sign == '\\' && (next == '|' || next == note)) return at + 2U;
@@ -218,7 +223,7 @@ static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_
         const bool is_sign = !bk_vim_is_alpha(sign) && !bk_vim_is_digit(sign) && sign != '"' &&
                              sign != '|' && sign != '\\' && sign < 0x80U;
         if (is_sign) {
-            (void)bk_vim_ex_between(text, &at);
+            (void)bk_vim_ex_pattern(reader->window, text, &at);
             // The second sign is also the first one of the text.
             if (at < text.size && at > 0 && text.bytes[at - 1U] == sign) {
                 at -= 1;
@@ -228,7 +233,7 @@ static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_
     }
     const uint8_t note = ex_has_notes(command) ? '"' : '|';
     while (at < text.size && text.bytes[at] != '|' && text.bytes[at] != note) {
-        at = ex_argument_step(command, text, at, note);
+        at = ex_argument_step(reader, command, at, note);
     }
     BK_ASSERT(at <= text.size);
     return at;
@@ -482,7 +487,7 @@ static bool ex_skip_range(bk_vim_ex_reader *reader) {
         if (bk_vim_text_find(signs, 0, sign) == signs.size) break;
         if (sign == '\\' && next != '?' && next != '/' && next != '&') break;
         if (sign == '/' || sign == '?') {
-            (void)bk_vim_ex_between(text, &reader->at);
+            (void)bk_vim_ex_pattern(reader->window, text, &reader->at);
         } else {
             const bool is_two = (sign == '\\' || sign == '\'') && next != 0;
             reader->at += is_two ? 2U : 1U;

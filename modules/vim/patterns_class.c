@@ -187,36 +187,57 @@ static const patterns_class_named patterns_class_names[] = {{"alpha", "A-Za-z"},
     {"cntrl", "\\0-\\x1F\\x7F"}, {"print", " -~\\xA0-\\u{10FFFF}"}, {"graph", "!-~"},
     {"return", "\\r"}, {"tab", "\\t"}, {"escape", "\\x1B"}, {"backspace", "\\x08"}};
 
-/// `[:name:]`. False if it is not one of them, and then it is just letters.
-static bool patterns_class_name(bk_vim_reading *read) {
-    const bk_vim_text rest = bk_vim_text_part(read->source, read->at, read->source.size);
-    BK_ASSERT(read->at <= read->source.size);
-    if (!bk_vim_text_starts(rest, BK_VIM_TEXT("[:"))) return false;
-    const uint32_t end = bk_vim_text_find(rest, 2, ':');
-    if (end + 1U >= rest.size || rest.bytes[end + 1U] != ']') return false;
-    const bk_vim_text name = bk_vim_text_part(rest, 2, end);
+/// What a name is: one of the list, or a letter that is a class of its own.
+typedef struct patterns_class_match {
+    const patterns_class_named *named; // Or NULL.
+    uint32_t letter;                   // Or 0.
+    uint32_t size;                     // Of `[:name:]`, or 0 if it is none.
+} patterns_class_match;
+
+static patterns_class_match patterns_class_find(bk_vim_text text) {
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    if (!bk_vim_text_starts(text, BK_VIM_TEXT("[:"))) return (patterns_class_match){0};
+    const uint32_t end = bk_vim_text_find(text, 2, ':');
+    if (end + 1U >= text.size || text.bytes[end + 1U] != ']') return (patterns_class_match){0};
+    const bk_vim_text name = bk_vim_text_part(text, 2, end);
     for (uint32_t index = 0; index < sizeof(patterns_class_names) / sizeof(patterns_class_named);
         index += 1) {
         const patterns_class_named *known = &patterns_class_names[index];
         uint32_t size = 0;
         while (known->name[size] != 0) size += 1;
-        if (!bk_vim_text_is(
-                name, (bk_vim_text){.bytes = (const uint8_t *)known->name, .size = size})) {
-            continue;
+        const bk_vim_text its = {.bytes = (const uint8_t *)known->name, .size = size};
+        if (bk_vim_text_is(name, its)) {
+            return (patterns_class_match){.named = known, .size = end + 2U};
         }
-        patterns_class_add(&read->out, known->inside);
-        read->at += end + 2U;
-        return true;
     }
     const uint32_t letter = bk_vim_text_is(name, BK_VIM_TEXT("ident"))     ? 'i'
                             : bk_vim_text_is(name, BK_VIM_TEXT("keyword")) ? 'k'
                             : bk_vim_text_is(name, BK_VIM_TEXT("fname"))   ? 'f'
                                                                            : 0U;
-    if (letter == 0) return false;
-    const bool is_written = patterns_class_other(read, letter);
-    BK_ASSERT(is_written);
-    read->at += end + 2U;
-    return is_written;
+    BK_ASSERT(end + 2U <= text.size);
+    return (patterns_class_match){.letter = letter, .size = letter == 0 ? 0 : end + 2U};
+}
+
+uint32_t bk_vim_reading_named(bk_vim_text text) {
+    const uint32_t size = patterns_class_find(text).size;
+    BK_ASSERT(size <= text.size);
+    return size;
+}
+
+/// `[:name:]`. False if it is not one of them, and then it is just letters.
+static bool patterns_class_name(bk_vim_reading *read) {
+    BK_ASSERT(read->at <= read->source.size);
+    const patterns_class_match known = patterns_class_find(
+        bk_vim_text_part(read->source, read->at, read->source.size));
+    if (known.size == 0) return false;
+    if (known.named != NULL) {
+        patterns_class_add(&read->out, known.named->inside);
+    } else {
+        const bool is_written = patterns_class_other(read, known.letter);
+        BK_ASSERT(is_written);
+    }
+    read->at += known.size;
+    return true;
 }
 
 /// A letter inside of the brackets, which may have a backslash. BK_VIM_NOWHERE if a number of a

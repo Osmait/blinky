@@ -57,6 +57,51 @@ bool bk_vim_pattern_folds(bk_vim_text source, bool ignores_case, bool is_smart) 
     return ignores_case && !(is_smart && has_capital);
 }
 
+/// The `]` of a `[...]`, or the end of the text: `skip_anyof` of Vim. `at` is after the `[`.
+static uint32_t patterns_collection_end(bk_vim_text text, uint32_t at) {
+    const bk_vim_text escaped = BK_VIM_TEXT("]^-\\nrtebdoxuU");
+    uint32_t end = at;
+    BK_ASSERT(at <= text.size);
+    if (end < text.size && text.bytes[end] == '^') end += 1;
+    if (end < text.size && (text.bytes[end] == ']' || text.bytes[end] == '-')) end += 1;
+    while (end < text.size && text.bytes[end] != ']') {
+        const uint8_t byte = text.bytes[end];
+        const uint8_t next = end + 1U < text.size ? text.bytes[end + 1U] : 0;
+        end += 1;
+        if (byte == '\\') {
+            if (bk_vim_text_find(escaped, 0, next) < escaped.size) end += 1;
+        } else if (byte == '-') { // What a range ends with.
+            if (next != 0 && next != ']') end += 1;
+        } else if (byte == '[') { // Its `]` is of the name, if it is one.
+            const uint32_t name = bk_vim_reading_named(bk_vim_text_part(text, end - 1U, text.size));
+            if (name > 0) end += name - 1U;
+        }
+    }
+    BK_ASSERT(end <= text.size);
+    return end;
+}
+
+uint32_t bk_vim_pattern_end(bk_vim_text text, uint32_t first, uint8_t sign, bool is_magic) {
+    bool has_brackets = is_magic; // If not, it is `\[` that opens them.
+    uint32_t at = first;
+    BK_ASSERT(first <= text.size);
+    while (at < text.size && text.bytes[at] != sign) {
+        const uint8_t next = at + 1U < text.size ? text.bytes[at + 1U] : 0;
+        const bool is_escaped = text.bytes[at] == '\\';
+        if (is_escaped ? next == '[' && !has_brackets : text.bytes[at] == '[' && has_brackets) {
+            at = patterns_collection_end(text, at + (is_escaped ? 2U : 1U));
+            if (at < text.size) at += 1;
+            continue;
+        }
+        // Vim does not look at `\m` nor at `\M` here.
+        if (is_escaped && next == 'v') has_brackets = true;
+        if (is_escaped && next == 'V') has_brackets = false;
+        at += is_escaped && at + 1U < text.size ? 2U : 1U;
+    }
+    BK_ASSERT(at <= text.size);
+    return at;
+}
+
 static bool patterns_is_sign(uint32_t letter) {
     BK_ASSERT(letter <= 0x10FFFFU);
     BK_ASSERT('!' == 0x21);
@@ -115,7 +160,11 @@ static bool patterns_ends(bk_vim_reading *read) {
     const uint32_t at = read->at;
     const uint32_t magic = read->magic;
     BK_ASSERT(at <= read->source.size);
-    const bk_vim_token next = patterns_next(read);
+    bk_vim_token next = patterns_next(read);
+    // These say something of the whole pattern, and may be anywhere.
+    while (next.kind == BK_VIM_TOKEN_ESCAPE && (next.letter == 'c' || next.letter == 'C')) {
+        next = patterns_next(read);
+    }
     read->at = at;
     read->magic = magic;
     BK_ASSERT(read->error.size == 0);

@@ -53,7 +53,10 @@ const counted = make => { const to = make(); return to === '0' ? to : number() +
 const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + letter() : pick(14) === 0 ? one(['/', '?']) + pattern() + '<CR>' :
 	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>', '{', '}', '(', ')']) : one(LONELY);
 const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', '(', ')', 'b', '{', 'B', '[', '<lt>', 't']);
-const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*']);
+/** With a sign of the command inside of brackets, a `[` that nobody closes, and what says of the case anywhere. */
+const SIGNED = ['[^/]*$', '[/a]', '[]/]', '[^]/?]\\+', '[a-/]', '[[:punct:]/]', 'a[1', 'e$\\c', '\\cO', 'one\\C$', '\\V\\[/]', '\\M[/'];
+const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*',
+	...SIGNED]);
 /** Several words, each one whole or up to one of its ends. */
 const whole = () => Array.from({ length: 1 + pick(4) }, () => one(['\\<lt>', '\\<lt>', '']) + one(['one', 'two', 'a', '\\w\\+', '日本', 'é', '\\k\\+', '.']) + one(['\\>', '\\>', '']))
 	.join(one(['\\|', '\\|', '\\s*', '\\s\\+', '.']));
