@@ -113,7 +113,8 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
 // it with the one before (from 2 to 12 ms in 1 MiB of ordinary code), and the one that reads a very
 // long token, as a comment that nobody closed. So it is for another thread, or for small files.
 // Any thread, one at a time, also while the writer calls the functions that say so. Before the
-// first `blk_ts_parse_begin` it is BLK_TS_END.
+// first `blk_ts_parse_begin` it is BLK_TS_END. Zero steps do nothing: it says BLK_TS_MORE if there
+// is something left, or else what it would say without them.
 uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps);
 
 // Gives an answer to the tokens of the document, moved through what was written meanwhile. `given`

@@ -142,8 +142,10 @@ static void session_edit(session *self, source *from) {
 
 static void session_run(session *self, uint32_t steps, uint32_t turns) {
     for (uint32_t turn = 0; turn < turns; turn += 1) {
+        const uint32_t before = blk_ts_parse_run(self->parse, 0); // It says what is left.
         const uint32_t state = blk_ts_parse_run(self->parse, steps);
         TEST_CHECK(state <= BLK_TS_FULL);
+        TEST_CHECK(before == BLK_TS_MORE || before == state);
         blk_ts_parse_info info = {.size = sizeof(info)};
         TEST_CHECK(blk_ts_parse_info_get(self->parse, &info) == BLK_OK);
         TEST_CHECK(info.block_bytes_used <= info.block_bytes_peak);

@@ -89,6 +89,65 @@ static void person_gets(const person *to, const person *from) {
     TEST_CHECK(blk_together_step(to->together, 0, NULL) == BLK_OK);
 }
 
+// A computer with 64 MiB.
+static void *small_allocate(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
+    const blk_allocator *from = context;
+    if (size_bytes > (64U << 20U)) return NULL;
+    return from->allocate(from->context, size_bytes, alignment_bytes);
+}
+
+static void small_release(
+    void *context, void *memory, uint64_t size_bytes, uint64_t alignment_bytes) {
+    const blk_allocator *from = context;
+    from->release(from->context, memory, size_bytes, alignment_bytes);
+}
+
+// Every two limits that are as large as they can be alone, or not far from it: they get an answer.
+static void test_pairs_of_limits(void) {
+    static const uint32_t larges[] = {1U << 27U, 1U << 28U, 1U << 30U, INT32_MAX};
+    const uint32_t count = sizeof(larges) / sizeof(larges[0]);
+    person self = {.document = NULL};
+    person open = {.document = NULL};
+    self.document = document_of(&self, "text");
+    open.document = document_of(&open, "text");
+    blk_allocator own = app_allocator(&self.memory);
+    const blk_allocator small = {
+        .context = &own, .allocate = small_allocate, .release = small_release};
+    blk_together_options options = options_of(&open, 1);
+    options.allocator = small;
+    TEST_CHECK(blk_together_create(&options, &open.together) == BLK_OK);
+    options.document = self.document;
+    for (uint32_t pair = 0; pair < 64U; pair += 1) {
+        for (uint32_t size = 0; size < count * count; size += 1) {
+            uint32_t values[8] = {0};
+            values[pair / 8U] = larges[size / count];
+            values[pair % 8U] = larges[size % count];
+            const blk_together_limits limits = {.size = sizeof(limits),
+                .runs_max = values[0],
+                .edits_max = values[1],
+                .kept_bytes_max = values[2],
+                .inbox_bytes_max = values[3],
+                .messages_max = values[4],
+                .writes_max = values[5],
+                .present_max = values[6],
+                .selections_max = values[7]};
+            // A zero is the usual one, 32 or 64.
+            const uint64_t present = values[6] == 0 ? 32U : values[6];
+            const uint64_t selections = values[7] == 0 ? 64U : values[7];
+            const bool is_too_many = present * selections > INT32_MAX;
+            const blk_result expected = is_too_many ? BLK_INVALID : BLK_OUT_OF_MEMORY;
+            options.limits = &limits;
+            TEST_CHECK(blk_together_create(&options, &self.together) == expected);
+            TEST_CHECK(blk_together_reserve(open.together, &limits) == expected);
+        }
+    }
+    TEST_CHECK(blk_together_destroy(open.together) == BLK_OK);
+    TEST_CHECK(blk_document_destroy(open.document) == BLK_OK);
+    TEST_CHECK(blk_document_destroy(self.document) == BLK_OK);
+    TEST_CHECK(self.memory.alive == 0);
+    TEST_CHECK(open.memory.alive == 0);
+}
+
 static void test_what_makes_no_sense_is_refused(void) {
     person self = {.document = NULL};
     self.document = document_of(&self, "text");
@@ -1037,6 +1096,7 @@ static void test_deleting_words_that_are_half_there(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_what_makes_no_sense_is_refused),
+        TEST_CASE(test_pairs_of_limits),
         TEST_CASE(test_a_command_without_room_changes_nothing),
         TEST_CASE(test_an_undo_without_room_changes_nothing),
         TEST_CASE(test_an_undo_that_stops_in_the_middle),

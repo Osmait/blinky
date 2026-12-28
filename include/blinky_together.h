@@ -43,6 +43,8 @@ typedef struct blk_together_limits {
     uint32_t people_max;
     uint32_t present_max;    // Whose cursors there are: 32.
     uint32_t selections_max; // Of each one: 64. The others are left out.
+    // No limit is more than 2,147,483,647, and neither are the selections of everybody:
+    // `present_max` times `selections_max`. With more it is BLK_INVALID.
 } blk_together_limits;
 
 // The text that the document has starts the session. Without it, the document is empty, and the

@@ -128,11 +128,24 @@ static void world_close(world *self) {
     TEST_CHECK(self->memory.alive == 0);
 }
 
+// Zero steps do nothing, however often, and say what there is.
+static void no_steps_check(blk_ts_parse *parse, uint32_t expected) {
+    blk_ts_parse_info before = {.size = sizeof(before)};
+    TEST_CHECK(blk_ts_parse_info_get(parse, &before) == BLK_OK);
+    TEST_CHECK(blk_ts_parse_run(parse, 0) == expected);
+    TEST_CHECK(blk_ts_parse_run(parse, 0) == expected);
+    blk_ts_parse_info after = {.size = sizeof(after)};
+    TEST_CHECK(blk_ts_parse_info_get(parse, &after) == BLK_OK);
+    TEST_CHECK(memcmp(&before, &after, sizeof(before)) == 0);
+}
+
 // Until the end, with every answer published.
 static uint32_t parse_finish(blk_ts_parse *parse, blk_given *given, uint32_t steps) {
     for (uint32_t turn = 0; turn < STEPS_MANY; turn += 1) {
         const uint32_t state = blk_ts_parse_run(parse, steps);
-        if (state == BLK_TS_END || state == BLK_TS_FULL) return state;
+        const bool is_over = state == BLK_TS_END || state == BLK_TS_FULL;
+        no_steps_check(parse, is_over ? BLK_TS_END : state);
+        if (is_over) return state;
         if (state != BLK_TS_ANSWER) continue;
         uint32_t left_out = 9;
         TEST_CHECK(blk_ts_parse_publish(parse, given, &left_out) == BLK_OK);
@@ -724,6 +737,7 @@ static void the_steps_end(void) {
     uint32_t at = 0;
     while (at + 100U < sizeof(text)) at = text_put(text, at, "int a = f(\"b\", 'c'); // d\n");
     world_open(&self, "c", text, 16U << 20U);
+    no_steps_check(self.parse, BLK_TS_END); // Nothing began.
     const blk_allocator allocator = app_allocator(&self.memory);
     uint32_t in_the_parse = 0;
     uint32_t in_the_painting = 0;

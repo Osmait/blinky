@@ -355,10 +355,10 @@ static uint32_t parse_paint(blk_ts_parse *parse, const blk_text *text, uint32_t 
 
 uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps) {
     BK_ASSERT(parse != NULL);
-    BK_ASSERT(steps > 0);
     const parse_state state = state_get(parse);
     if (state == PARSE_IDLE) return BLK_TS_END;
     if (state == PARSE_ANSWERED) return BLK_TS_ANSWER;
+    if (steps == 0) return BLK_TS_MORE;
     const blk_text *text = blk_snapshot_text(parse->snapshot);
     if (state == PARSE_PAINTING) return parse_paint(parse, text, steps);
     const bk_ts_parse_result result = bk_ts_parse_run(&parse->inside, text, steps);

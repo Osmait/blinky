@@ -73,7 +73,8 @@ static bool module_limits(const blk_together_limits *given, const blk_together_l
         BK_ASSERT(all[index] > 0);
         are_good = are_good && all[index] <= LIMIT_MAX;
     }
-    return are_good;
+    // The selections of everybody are in one list.
+    return are_good && (uint64_t)limits->present_max * limits->selections_max <= LIMIT_MAX;
 }
 
 // Everything that a limit says how large it is.
