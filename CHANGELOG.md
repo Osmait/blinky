@@ -4,6 +4,12 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: `.` after writing over the text that a snippet has by itself writes only what was typed. It deleted as many letters of
+  the file as that text had, and joined lines.
+- **Vim**: in a snippet, a key that needs more room asks the app for it, as any other, and waits. The oldest undo went away in
+  silence, and then the letter was lost.
+- **Vim**: when an edit of another person joins two places of a snippet, the insert goes on. It went to Visual mode, and what was
+  typed next were commands.
 - **Vim**: going back over a long row of flags takes what the row grows, with `b`, `ge`, `F`, a count of `h`, quotes and
   brackets. Each step counted all the flags before it: with 64,000 bytes a `b` took 7 s.
 - **Vim**: `$`, `\n`, `\%$` and the other patterns of one place are not found in the middle of an emoji of several. `:s/$/;/`

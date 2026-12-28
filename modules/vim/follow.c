@@ -66,9 +66,34 @@ static uint32_t follow_place(
     return (uint32_t)moved;
 }
 
+/// How many of the letters that went away before the cursor are of what `.` does again.
+static uint64_t follow_recorded(bk_vim_insert *insert, uint64_t gone) {
+    const uint64_t after = gone < insert->apart_after ? gone : insert->apart_after;
+    insert->apart_after -= (uint32_t)after;
+    const uint64_t apart = gone - after < insert->apart ? gone - after : insert->apart;
+    insert->apart -= (uint32_t)apart;
+    BK_ASSERT(after + apart <= gone);
+    return gone - apart;
+}
+
+/// The letters from a place to the cursor were not typed, and `.` does not have them.
+static void follow_apart(bk_vim_window *window, uint64_t start, uint64_t cursor) {
+    const blk_text *text = blk_document_text(window->buffer->document);
+    blk_place from = {0};
+    blk_place to = {0};
+    BK_ASSERT(cursor <= bk_vim_size(window));
+    window->insert.apart = 0;
+    window->insert.apart_after = 0;
+    if (start >= cursor) return;
+    if (blk_text_place(text, start, &from) != BLK_OK) return;
+    if (blk_text_place(text, cursor, &to) != BLK_OK) return;
+    BK_ASSERT(from.point < to.point);
+    window->insert.apart = (uint32_t)(to.point - from.point);
+}
+
 /// What the app wrote just before the cursor of an insert, as a proposal, is also of the change
-/// that
-/// `.` does again. The bracket that it closed is after the one of the editor, and is not.
+/// that `.` does again. The bracket that it closed is after the one of the editor, and is not, nor
+/// is a snippet that goes on after it.
 static void follow_record(bk_vim_window *window, uint32_t editor_cursor) {
     const blk_document *document = window->buffer->document;
     struct blk_vim *vim = window->vim;
@@ -85,15 +110,20 @@ static void follow_record(bk_vim_window *window, uint32_t editor_cursor) {
             cursor = follow_change(&change, cursor, false);
             continue;
         }
-        const uint64_t gone = change.end_old.point - change.start.point;
+        const uint64_t gone = follow_recorded(
+            &window->insert, change.end_old.point - change.start.point);
         for (uint64_t letter = 0; letter < gone; letter += 1) {
             bk_vim_repeat_key(vim, BK_VIM_KEY_BACKSPACE);
         }
         const uint32_t start = follow_place(
             document, index + 1U, (uint32_t)change.start.byte, true);
         if (start < end) bk_vim_record_text(&vim->repeat_next, bk_vim_copy(window, start, end));
+        if (window->insert.apart > 0) {
+            window->insert.apart_after += (uint32_t)(change.end_new.point - change.start.point);
+        }
         cursor = change.end_new.byte;
     }
+    if (cursor != editor_cursor) follow_apart(window, cursor, editor_cursor);
 }
 
 /// What Replace mode took away goes with the letters that are in its place.
@@ -388,14 +418,21 @@ static void follow_selection(
     BK_ASSERT(count > 0);
     if (told.is_jump) bk_vim_jump_add(window, window->cursor);
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-    bool is_empty = anchor == cursor && count == 1;
+    // The places of a snippet that somebody else closed are only cursors.
+    bool is_empty = anchor == cursor && (count == 1 || inserts);
     // As after a cursor key, what was typed is not written again for the count.
     if (inserts) window->insert.count = 1;
-    const bool stays = is_empty || !told.is_told || bk_vim_places_are_open(window);
+    // An edit of somebody else may close a snippet and leave its place selected: nobody chose it.
+    const bool was_place = told.has_edits && window->shows_places;
+    const bool stays = is_empty || was_place || !told.is_told || bk_vim_places_are_open(window);
     if (window->mode == BK_VIM_COMMAND_LINE || (inserts && stays)) {
         // After an edit it is the app that wrote something, as the other bracket.
         const bool is_click = inserts && !told.has_edits && window->cursor != cursor;
         if (is_click) bk_vim_insert_click(window, cursor);
+        // The next letter takes the place of what is selected. In the next place of a snippet, all
+        // that is before is of the snippet.
+        if (is_click) follow_apart(window, anchor, cursor);
+        if (is_click && bk_vim_places_are_open(window)) window->insert.apart = UINT32_MAX;
         if (is_click) bk_vim_run_forget_repeat(window, true);
         window->cursor = cursor;
         if (inserts) bk_vim_insert_alone(window);
@@ -555,6 +592,7 @@ void bk_vim_show(bk_vim_window *window) {
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
     const bool is_kept = window->keeps_selections && inserts && now.cursor == window->cursor;
     window->keeps_selections = false;
+    window->shows_places = is_kept;
     if (!is_kept && (window->mode != BK_VIM_VISUAL_BLOCK || !follow_show_block(window))) {
         const blk_selection wanted = follow_wanted(window);
         const uint32_t count = blk_editor_selections(window->editor, &now, 1);

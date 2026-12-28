@@ -372,6 +372,10 @@ typedef struct bk_vim_insert {
     uint64_t unbroken_version;
     uint32_t unbroken_end;
     uint32_t unbroken_least;
+    // The letters just before the cursor that a snippet of the app put there, so `.` does not have
+    // them, and how many were written after them, which it has.
+    uint32_t apart;
+    uint32_t apart_after;
     bool is_long;  // Its first line was longer than `'textwidth'`: with `l` it stays whole.
     bool is_whole; // What comes is of some lines, which are not broken nor go on a comment.
 } bk_vim_insert;
@@ -554,6 +558,7 @@ typedef struct bk_vim_window {
     uint32_t selected_cursor;
     uint32_t selected_anchor;
     uint32_t selected_count;
+    bool shows_places;     // It left the ones of a snippet the last time.
     bool keeps_selections; // `bk_vim_show` leaves the ones of the editor, once: a snippet has them.
     bool wrote_places;     // The editor did the last key, and the window has to follow it.
     uint32_t change_depth;

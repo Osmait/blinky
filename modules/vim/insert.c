@@ -74,6 +74,8 @@ void bk_vim_insert_open(
     insert->is_long = bk_vim_insert_is_long(window);
     insert->is_whole = false;
     insert->unbroken_version = 0;
+    insert->apart = 0;
+    insert->apart_after = 0;
     window->mode = replaces ? BK_VIM_REPLACE : BK_VIM_INSERT;
 }
 

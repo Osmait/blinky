@@ -9,6 +9,7 @@
 #include "vim/edits.h"
 #include "vim/key.h"
 #include "vim/lines.h"
+#include "vim/operators.h"
 #include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -18,6 +19,7 @@
 #include <stdint.h>
 
 #define LETTER_BYTES 4U
+#define PAIR_BYTES 2U // What a bracket or a quote may write besides itself.
 
 bool bk_vim_places_are_open(const bk_vim_window *window) {
     if (window->mode != BK_VIM_INSERT && window->mode != BK_VIM_REPLACE) return false;
@@ -59,12 +61,30 @@ static bool places_do(bk_vim_window *window, const blk_editor_command *command) 
     return true;
 }
 
+/// Whether the letters have room in all of the places. Who types waits for it, and then nothing was
+/// done yet.
+static bool places_fit(bk_vim_window *window, uint32_t text_bytes, bool is_break) {
+    blk_selection main = {0};
+    const uint64_t count = blk_editor_selections(window->editor, &main, 1);
+    BK_ASSERT(count > 0);
+    uint64_t bytes = (uint64_t)text_bytes + PAIR_BYTES;
+    if (is_break) {
+        // Two lines with the indentation of this one, and one more level.
+        const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+        const uint32_t blanks = bk_vim_indent_in(window, row) + bk_vim_shift_width(window);
+        bytes += 2U * ((uint64_t)blanks + 1U);
+    }
+    BK_ASSERT(bytes >= text_bytes);
+    return bk_vim_room_ask(window, 2U * count, bytes * count);
+}
+
 /// Without the pairs of the module, a bracket is only a letter.
 static bool places_type(bk_vim_window *window, bk_vim_text text) {
     const bool is_break = text.size == 1 && text.bytes[0] == '\n';
     const bool is_smart = !window->insert.is_pasting && (is_break || window->vim->closes_pairs);
     BK_ASSERT(text.size > 0);
     BK_ASSERT(text.bytes != NULL);
+    if (!places_fit(window, text.size, is_break)) return false;
     const blk_editor_command command = {.size = sizeof(command),
         .kind = BLK_DO_TYPE,
         .flags = is_smart ? BLK_HOW_KEYBOARD | BLK_HOW_WITHOUT_TOKENS : 0U,
@@ -108,6 +128,15 @@ static void places_leave(bk_vim_window *window, uint32_t key) {
     (void)blk_editor_do(window->editor, &command, NULL); // It only moves cursors.
 }
 
+/// The module writes by itself, and does not count its letters after the ones of the app.
+static bool places_not_here(bk_vim_window *window) {
+    BK_ASSERT(window->change_depth > 0);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    window->insert.apart = 0;
+    window->insert.apart_after = 0;
+    return true;
+}
+
 bool bk_vim_places_key(bk_vim_window *window, uint32_t key, bool *is_done) {
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
@@ -115,7 +144,7 @@ bool bk_vim_places_key(bk_vim_window *window, uint32_t key, bool *is_done) {
     if (key == BK_VIM_CTRL('r')) return true; // The name of the register comes after it.
     window->keeps_selections = false;         // For any other key, Vim has one cursor.
     places_leave(window, key);
-    if (!places_are_ready(window)) return true;
+    if (!places_are_ready(window)) return places_not_here(window);
     const bool is_break = key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m') ||
                           key == BK_VIM_CTRL('j');
     const bool is_tab = window->insert.is_pasting &&
@@ -128,8 +157,11 @@ bool bk_vim_places_key(bk_vim_window *window, uint32_t key, bool *is_done) {
         return places_type(window, (bk_vim_text){.bytes = bytes, .size = size});
     }
     blk_editor_command command = {0};
-    if (!places_command(window, key, &command)) return true;
+    if (!places_command(window, key, &command)) return places_not_here(window);
     *is_done = true;
+    const bool moves = command.kind == BLK_DO_SNIPPET_NEXT ||
+                       command.kind == BLK_DO_SNIPPET_PREVIOUS;
+    if (!moves && !places_fit(window, 0, false)) return false;
     return places_do(window, &command);
 }
 
@@ -138,8 +170,9 @@ bool bk_vim_places_text(bk_vim_window *window, bk_vim_text text, bool *is_done) 
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     *is_done = false;
     window->keeps_selections = false;
-    if (text.size == 0 || !places_are_ready(window)) return true;
+    if (text.size == 0 || !places_are_ready(window)) return places_not_here(window);
     *is_done = true;
+    if (!places_fit(window, text.size, false)) return false;
     const blk_editor_command command = {
         .size = sizeof(command), .kind = BLK_DO_TYPE, .text = text.bytes, .text_bytes = text.size};
     return places_do(window, &command);
