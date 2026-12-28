@@ -24,6 +24,15 @@ bool bk_vim_screen_is_known(const bk_vim_window *window) {
     return bk_vim_screen_get(window, &screen);
 }
 
+/// A place of a row, on a letter. As with `j`, an area may have the line break too, and so may an
+/// operator after CTRL-O.
+static bk_vim_place screen_place(const bk_vim_window *window, bk_vim_place place) {
+    BK_ASSERT(place.row <= bk_vim_row_last(window));
+    BK_ASSERT(place.column <= bk_vim_line_size(window, place.row));
+    const bool past_end = bk_vim_is_visual(window->mode) || window->insert.one_command != 0;
+    return past_end ? bk_vim_in_line(window, place) : bk_vim_on_letter(window, place);
+}
+
 /// `gj` and `gk`. One that fails keeps the rows that it went.
 static bool screen_find_row(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
     const uint32_t before = window->cursor;
@@ -31,7 +40,7 @@ static bool screen_find_row(bk_vim_window *window, const bk_vim_move *move, bk_v
     BK_ASSERT(move->motion <= BK_VIM_MOTION_SCREEN_UP);
     const bool is_down = move->motion == BK_VIM_MOTION_SCREEN_DOWN;
     const bool is_done = bk_vim_screen_go(window, count, is_down);
-    target->place = bk_vim_on_letter(window, bk_vim_place_of(window, window->cursor));
+    target->place = screen_place(window, bk_vim_place_of(window, window->cursor));
     if (!is_done) {
         window->cursor = bk_vim_byte_of(window, target->place);
         return false;
@@ -106,7 +115,7 @@ static bool screen_find_in_row(
             at = bk_vim_near_after(&line, at);
         }
     }
-    target->place = bk_vim_on_letter(window, (bk_vim_place){.row = row, .column = at});
+    target->place = screen_place(window, (bk_vim_place){.row = row, .column = at});
     BK_ASSERT(target->reach == BK_VIM_EXCLUSIVE);
     return true;
 }

@@ -47,7 +47,7 @@ const text = () => {
 
 const number = () => maybe(4, () => `${1 + pick(4)}`);
 const letter = () => one(['a', 'o', 'e', ' ', '(', '"', 'é', ',', '1']);
-const LONELY = ['h', 'l', 'j', 'k', 'w', 'b', 'e', 'ge', 'W', 'B', 'E', 'gE', '0', '^', '$', 'g_', '|', '+', '-', '_', 'G', 'gg', '{', '}', '(', ')', '%', ';', ',', 'n', 'N', '*', '#', 'g*', '[(', ']}', 'go'];
+const LONELY = ['h', 'l', 'j', 'k', 'w', 'b', 'e', 'ge', 'W', 'B', 'E', 'gE', '0', '^', '$', 'g_', '|', '+', '-', '_', 'G', 'gg', '{', '}', '(', ')', '%', ';', ',', 'n', 'N', '*', '#', 'g*', '[(', ']}', 'go', 'gj', 'gk', 'gm'];
 /** `10` would be a count, and not a motion. */
 const counted = make => { const to = make(); return to === '0' ? to : number() + to; };
 const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + letter() : pick(14) === 0 ? one(['/', '?']) + pattern() + '<CR>' :

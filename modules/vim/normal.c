@@ -104,14 +104,15 @@ bool bk_vim_operate_pending(bk_vim_window *window, const bk_vim_region *region) 
 }
 
 /// After CTRL-O a motion up may go after the last letter of its line, if its column is there. An
-/// operator that leaves the cursor where the motion went leaves it there too: `yk` and `gUk`.
+/// operator that leaves the cursor where the motion went leaves it there too: `yk`, `gUk` and
+/// `ygk`.
 static void normal_goes_past(bk_vim_window *window, bk_vim_operator op, uint32_t want) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     BK_ASSERT(op != BK_VIM_OP_NONE);
     BK_ASSERT(at.row <= bk_vim_row_last(window));
     const bool is_case = op >= BK_VIM_OP_TILDE && op <= BK_VIM_OP_ROT13;
-    if (op != BK_VIM_OP_YANK && !is_case) return;
-    if (want <= bk_vim_cursor_column(window, at)) return;
+    if (window->insert.one_command == 0 || (op != BK_VIM_OP_YANK && !is_case)) return;
+    if (want < bk_vim_columns_in(window, at.row)) return;
     bk_vim_insert_goes_on(window, bk_vim_line_end(window, at.row));
 }
 
@@ -130,7 +131,7 @@ bool bk_vim_motion_done(bk_vim_window *window, const bk_vim_target *target) {
     const bool is_up = target->wants == BK_VIM_WANTS_OLD && target->place.row < from.row;
     const uint32_t want = window->want;
     const bool is_done = bk_vim_operate_pending(window, &region);
-    if (is_done && is_up && region.kind == BK_VIM_LINES) normal_goes_past(window, op, want);
+    if (is_done && is_up) normal_goes_past(window, op, want);
     return is_done;
 }
 

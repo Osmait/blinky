@@ -381,7 +381,8 @@ uint32_t bk_vim_screen_column(
         at = next;
     }
     const bool past_end = letters.is_last &&
-                          bk_vim_row_column(window, line, BK_VIM_COLUMN_MAX) == text.size;
+                          (window->insert.one_command != 0 ||
+                              bk_vim_row_column(window, line, BK_VIM_COLUMN_MAX) == text.size);
     BK_ASSERT(at <= text.size);
     if (past_end || at == letters.start) return at;
     return bk_vim_near_before(&text, at);

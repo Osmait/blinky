@@ -522,6 +522,57 @@ static void half_a_page_is_the_same_near_the_ends(void) {
     }
 }
 
+/// The answers of Neovim 0.13: with the column after the end of a line, an area takes the line
+/// break too. Without a view `gj` is `j`, and it is the same.
+static void an_area_by_rows_has_the_line_break(void) {
+    static const vim_row rows[] = {
+        {"abcdefgh\nabc\nxyzxyz", "05lvgjd", "abcdexyzxyz", 5},
+        {"abcdefgh\nabc\nxyzxyz", "05lvgjc-<Esc>", "abcde-xyzxyz", 5},
+        {"xyzxyz\nabc\nabcdefgh", "jj05lvgkd", "xyzxyz\nabcgh", 10},
+        {"abcdefgh\nabc\nxyzxyz", "05l<C-v>gjd", "abcgh\nabc\nxyzxyz", 3},
+        {"abcdefgh\nabc\nxyzxyz", "05l<C-v>gjgjd", "abcdegh\nabc\nxyzxy", 5},
+        {"abcdefgh\nabc\nxyzxyz", "05lv2gjd", "abcde", 4},
+        {"abcdefgh\n\nxyzxyz", "05lvgjd", "abcdexyzxyz", 5},
+        {"abcdefgh\nabc\nxyzxyz", "03lvgjd", "abcxyzxyz", 3},
+        {"abcdefgh\nabc\nxyzxyz", "05lv$gjd", "abcdexyzxyz", 5},
+        {"abcdefgh\nabc\nxyzxyz", "05lv$gjgkd", "abcdeabc\nxyzxyz", 5},
+        {"abc\nx", "v$gkd", "x", 0},
+        {"abcdefgh\nabc", "05lvjjd", "abcde", 4},
+        {"abc\nabcdefgh", "j05lvgkgkd", "abcgh", 3},
+        {"abcdefgh\nabc\nxyzxyz", "05lvgj<Esc>rZ", "abcdefgh\nabZ\nxyzxyz", 11},
+        {"abcdefgh\nabc\nxyzxyz", "05lvgj<Esc>gvd", "abcdexyzxyz", 5},
+        {"abcdefgh\nabc\nxyzxyz", "05lvgjogjd", "abcdefgh\nabcxyzxyz", 12},
+    };
+    const uint32_t count = (uint32_t)(sizeof(rows) / sizeof(rows[0]));
+    vim_world_rows(rows, count);
+    for (uint32_t index = 0; index < count; index += 1) {
+        vim_world world;
+        char after[64];
+        vim_world_open(&world, vim_piece(rows[index].text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, rows[index].keys) == BLK_OK);
+        (void)vim_world_text(&world, after, sizeof(after));
+        TEST_CHECK(strcmp(after, rows[index].after) == 0);
+        TEST_CHECK(vim_world_state(&world).cursor == rows[index].cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// The same of the middle of a row, of an operator, and of one after CTRL-O.
+static void an_operator_by_rows_goes_to_the_end(void) {
+    static const vim_row rows[] = {
+        {"abc\nx", "vgmd", "x", 0},
+        {"abc\nx", "<C-v>gmd", "\nx", 0},
+        {"abcdefgh\nabc\nxyzxyz", "05ldgj", "abcdec\nxyzxyz", 5},
+        {"abcdefgh\nabc\nxyzxyz", "05li<C-o>dgjZ<Esc>", "abcdeZ\nxyzxyz", 5},
+        {"abcdefgh\nabc\nxyzxyz", "jj05li<C-o>dgkZ<Esc>", "abcdefgh\nabcZz", 12},
+        {"abcdefgh\nabc\nxyzxyz", "jj05lA<C-o>dgkZ<Esc>", "abcdefgh\nabcZz", 12},
+        {"abc\nx", "i<C-o>dgmZ<Esc>", "Z\nx", 0},
+        {"\xE6\x97\xA5\n{ one", "j02li<C-o>ygkZ<Esc>", "\xE6\x97\xA5Z\n{ one", 3},
+        {"abc\nabcde", "j04lA<C-o>ygkZ<Esc>", "abcZ\nabcde", 3},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(rows_that_nobody_measured_are_right_too),
         TEST_CASE(another_width_leaves_the_rows_right),
@@ -534,6 +585,8 @@ int main(void) {
         TEST_CASE(letters_of_a_width_that_nobody_knows),
         TEST_CASE(without_wrapping_no_key_reads_the_other_lines),
         TEST_CASE(the_end_of_some_rows_stays_the_end), TEST_CASE(shift_and_an_arrow_go_a_page),
-        TEST_CASE(half_a_page_is_the_same_near_the_ends)};
+        TEST_CASE(half_a_page_is_the_same_near_the_ends),
+        TEST_CASE(an_area_by_rows_has_the_line_break),
+        TEST_CASE(an_operator_by_rows_goes_to_the_end)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
