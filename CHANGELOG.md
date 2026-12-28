@@ -18,6 +18,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: another range after the first one is skipped, as in `:'<,'>%d`. With it `:s` is E488 and `:g` does nothing, as in Vim.
 - **Vim**: a `"` starts a comment after every command that has them in Vim, and a `|` in it is of the comment.
 - **Vim**: `W`, `E`, `B`, `iW` and `aW` stop at every blank of Unicode, as `w` does. A `dW` before a narrow blank deleted two words.
+- **Vim**: CTRL-E and CTRL-Y count a closed fold as one line, and the cursor never ends inside of it. The next key wrote in a line
+  that nobody saw.
 - **Vim**: when the app edits while a `:g/a/s//b/c` of an operator asks, as in `d:g/a/s//b/c`, the operator ends with the question.
   It stayed, and a later `:g` of the app did it: it deleted text that nobody had asked for.
 - **Vim**: `.` after `ys/x` and the letter of a pair read memory that was of other things by then.

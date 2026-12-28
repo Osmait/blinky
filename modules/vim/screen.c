@@ -196,6 +196,19 @@ static uint32_t screen_last_whole(const bk_vim_screen *screen, uint32_t row) {
     return last > screen->top ? last : screen->top;
 }
 
+/// The first line of the screen after going some lines down or up. A closed fold is one.
+static uint32_t screen_top_after(const bk_vim_screen *screen, uint32_t count, bool is_down) {
+    const uint32_t end = is_down ? bk_vim_screen_before(screen, screen->lines) : screen->first;
+    uint32_t top = screen->top;
+    BK_ASSERT(screen->first <= top);
+    BK_ASSERT(end < screen->lines);
+    if (top == end || count >= (is_down ? screen->lines - top : top - end)) return end;
+    for (uint32_t passed = 0; passed < count && top != end; passed += 1) {
+        top = is_down ? bk_vim_screen_next(screen, top) : bk_vim_screen_before(screen, top);
+    }
+    return top;
+}
+
 bool bk_vim_screen_lines(bk_vim_window *window, uint32_t count, bool is_down) {
     if (window->is_screen_late) bk_vim_screen_follow(window);
     bk_vim_screen screen = {0};
@@ -204,21 +217,22 @@ bool bk_vim_screen_lines(bk_vim_window *window, uint32_t count, bool is_down) {
     const uint32_t want = bk_vim_want(window);
     const uint32_t before = bk_vim_place_of(window, window->cursor).row;
     const uint32_t top = screen.top;
-    const uint32_t last = screen.lines - 1U;
+    const uint32_t last = bk_vim_screen_before(&screen, screen.lines);
     uint32_t row = before;
+    screen.top = screen_top_after(&screen, count, is_down);
     if (is_down) {
-        screen.top = count < last - top ? top + count : last;
         if (row < screen.top) row = screen.top;
     } else {
-        screen.top = count < top - screen.first ? top - count : screen.first;
         row = screen_last_whole(&screen, row);
     }
     const bool has_off = window->options.scroll_off > 0;
     if (has_off) {
         row = bk_vim_screen_correct(&screen, row);
         if (screen.top == top) { // At least the cursor moves.
-            if (is_down && row <= before && row < last) row += 1;
-            if (!is_down && row >= before && top != screen.first && row > 0) row -= 1;
+            if (is_down && row <= before && row < last) row = bk_vim_screen_next(&screen, row);
+            if (!is_down && row >= before && top != screen.first && row > 0) {
+                row = bk_vim_screen_before(&screen, row);
+            }
         }
     }
     bk_vim_screen_set(&screen, screen.top);

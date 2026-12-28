@@ -312,9 +312,75 @@ static void a_command_of_the_app_has_all_of_the_fold(void) {
     }
 }
 
+/// CTRL-E and CTRL-Y go over a closed fold in one step, and the cursor is never inside of it. The
+/// answers are of Neovim 0.13, in a window of 10 rows with a number in each line.
+static void a_scroll_goes_over_a_fold(void) {
+    static const struct {
+        uint32_t lines;
+        uint32_t first; // The lines of the fold, from one.
+        uint32_t last;
+        uint32_t scroll_off;
+        const char *keys;
+        uint32_t line;
+    } cases[] = {
+        {15, 1, 3, 0, "<C-e>", 4},
+        {15, 1, 3, 0, "2<C-e>", 5},
+        {15, 1, 3, 0, "9<C-e>", 12},
+        {15, 1, 3, 0, "5<C-e><C-y>", 8},
+        {15, 1, 3, 0, "5<C-e>2<C-y>", 8},
+        {15, 1, 3, 0, "5<C-e>9<C-y>H", 1},
+        {40, 4, 9, 0, "3Gzt2<C-e>", 10},
+        {40, 4, 9, 0, "3Gzt<C-e>", 4},
+        {40, 4, 9, 0, "3Gzt<C-e><C-e>", 10},
+        {40, 5, 20, 0, "9<C-e>H", 25},
+        {40, 5, 20, 0, "21Gzt2<C-y>H", 4},
+        {40, 5, 20, 0, "21Gzt<C-y>H", 5},
+        {40, 5, 20, 0, "21Gzt<C-y><C-y>H", 4},
+        {40, 5, 20, 0, "30Gzt9<C-y>H", 21},
+        {40, 5, 20, 0, "30Gzt9<C-y>L", 30},
+        {40, 5, 20, 0, "30Gzt99<C-y>", 25},
+        {40, 5, 20, 0, "99<C-e>", 40},
+        {40, 5, 20, 2, "3<C-e>", 21},
+        {40, 5, 20, 2, "9<C-e>", 27},
+        {40, 5, 20, 2, "30Gzt9<C-y>", 26},
+        {40, 5, 20, 2, "25Gzt5<C-y>H", 5},
+        {40, 30, 40, 0, "99<C-e>", 30},
+        {40, 30, 40, 0, "25<C-e>", 26},
+        {40, 30, 40, 0, "99<C-e><C-y>H", 29},
+        {40, 30, 40, 3, "99<C-e>", 30},
+        {40, 5, 20, 20, "<C-e>", 21},
+        {40, 5, 20, 20, "G<C-y>", 34},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        char text[256];
+        uint32_t starts[64];
+        uint32_t size = 0;
+        for (uint32_t line = 1; line <= cases[index].lines; line += 1) {
+            starts[line] = size;
+            const char *end = line == cases[index].lines ? "" : "\n";
+            size += (uint32_t)snprintf(text + size, sizeof(text) - size, "%u%s", line, end);
+        }
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.columns = 20, .rows = 10});
+        const uint32_t hidden = cases[index].last - cases[index].first;
+        TEST_CHECK(blk_view_lines_hide(world.view, cases[index].first, hidden) == BLK_OK);
+        char option[32];
+        (void)snprintf(option, sizeof(option), "set so=%u", cases[index].scroll_off);
+        TEST_CHECK(vim_world_command(&world, option) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        const uint32_t cursor = (uint32_t)vim_world_state(&world).cursor;
+        if (cursor != starts[cases[index].line]) {
+            (void)fprintf(stderr, "%u: %s so=%u is at byte %u and not in line %u\n", index,
+                cases[index].keys, cases[index].scroll_off, cursor, cases[index].line);
+        }
+        TEST_CHECK(cursor == starts[cases[index].line]);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(what_the_app_hides_is_one_line),
         TEST_CASE(a_fold_is_one_line), TEST_CASE(what_is_not_known_is_not_folded),
-        TEST_CASE(a_command_of_the_app_has_all_of_the_fold)};
+        TEST_CASE(a_scroll_goes_over_a_fold), TEST_CASE(a_command_of_the_app_has_all_of_the_fold)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

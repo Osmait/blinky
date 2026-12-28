@@ -173,8 +173,39 @@ static bool random_is_too_many(vim_world *world, const char *keys) {
     return true;
 }
 
+static uint32_t random_line(vim_world *world) {
+    const uint64_t cursor = vim_world_state(world).cursor;
+    blk_place place = {0};
+    // It is of the text of before if the app wrote since the last key.
+    if (blk_text_place(blk_document_text(world->document), cursor, &place) != BLK_OK) return 0;
+    return (uint32_t)place.line;
+}
+
+/// A line that is folded has the row where the one before it ends.
+static bool random_is_seen(const vim_world *world, uint32_t line) {
+    const blk_text *text = blk_document_text(world->document);
+    uint64_t start = 0;
+    uint64_t end = 0;
+    blk_view_box box = {.size = sizeof(box)};
+    blk_view_box before = {.size = sizeof(before)};
+    if (line == 0) return true;
+    TEST_CHECK(blk_text_line(text, line, &start, &end) == BLK_OK);
+    if (blk_view_box_get(world->view, start, 0, &box) != BLK_OK) return true;
+    if (blk_view_box_get(world->view, start - 1U, 0, &before) != BLK_OK) return true;
+    return box.row != before.row;
+}
+
+/// If CTRL-E or CTRL-Y takes the cursor to another line, it is one that is seen.
+static void random_scrolled(vim_world *world, const char *keys, uint32_t line) {
+    if (strcmp(keys, "<C-e>") != 0 && strcmp(keys, "<C-y>") != 0) return;
+    if (world->view == NULL || random_line(world) == line) return;
+    if (vim_world_state(world).mode != BLK_VIM_NORMAL) return;
+    TEST_CHECK(random_is_seen(world, random_line(world)));
+}
+
 static blk_result random_type(vim_world *world, const char *keys) {
     if (random_is_too_many(world, keys)) return BLK_OK;
+    const uint32_t line = random_line(world);
     world->has_moved_lines = world->has_moved_lines || strstr(keys, "m0") != NULL ||
                              strstr(keys, "m$") != NULL;
     world->time += world->time % 7U == 0 ? 3000U : 10U; // Some seconds go by.
@@ -187,6 +218,7 @@ static blk_result random_type(vim_world *world, const char *keys) {
         TEST_CHECK(vim_world_state(world).mode == BLK_VIM_COMMAND_LINE);
     }
     random_answers(world);
+    random_scrolled(world, keys, line);
     const uint64_t until = blk_vim_wait_until(world->vim);
     if (until == UINT64_MAX) return done;
     world->time = until > world->time ? until : world->time;
