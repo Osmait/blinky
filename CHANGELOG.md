@@ -12,6 +12,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `\@3<=` and `\@3<!`, the look behind with a limit of bytes. They were refused with E383. And
   `\@<=` and `\@<!` look only in the line of the match and in the one before it, as Vim does. A `blk_pattern` has both things
   with the new flag `BLK_PATTERN_LOOK_LIMITS`.
+- **Vim**: a `J` or a `gJ` over an area, or with a count above 2, is what `.` repeats also if there was no line to join, and
+  with more lines than there are `.` keeps how many there were.
 - **Vim**: CTRL-A and CTRL-X over a number that does not fit in 64 bits write 18446744073709551615, as Neovim. They wrote
   another number.
 - **Vim**: `:mark a` and `:k a` put the mark in the first letter that is no blank, as Vim does.

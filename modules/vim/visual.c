@@ -368,6 +368,8 @@ bool bk_vim_visual_join(bk_vim_window *window, bool adds_spaces) {
     if (!bk_vim_join(window, region.start.row, rows < 2 ? 2 : rows, adds_spaces)) {
         window->wants_again = true; // The cursor goes to the start of the area.
         window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
+        // `.` is this one also if there was no line to join.
+        if (!window->vim->scratch.is_full) bk_vim_command_changed(window, &size);
         return false;
     }
     bk_vim_command_changed(window, &size);

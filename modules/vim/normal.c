@@ -387,9 +387,7 @@ static normal_done normal_change(bk_vim_window *window, uint32_t key) {
     const uint32_t again = key == BK_VIM_KEY_DELETE ? 'x' : key;
     if (!bk_vim_pending_add(window, again, true)) return NORMAL_FAILED;
     const uint32_t count = bk_vim_count(window);
-    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
     BK_ASSERT(count > 0);
-    BK_ASSERT(row <= bk_vim_row_last(window));
     const bk_vim_put_how how = {
         .reg = window->pending.reg, .count = count, .is_before = key == 'P'};
     bool is_done = false;
@@ -407,7 +405,7 @@ static normal_done normal_change(bk_vim_window *window, uint32_t key) {
         if (!is_done && !window->vim->scratch.is_full) bk_vim_command_changed(window, NULL);
         break;
     case 'J':
-        is_done = bk_vim_join(window, row, count < 2 ? 2 : count, true);
+        is_done = bk_vim_join_here(window, true);
         break;
     case '~':
         is_done = bk_vim_tilde(window, count);

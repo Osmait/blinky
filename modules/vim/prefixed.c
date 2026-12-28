@@ -165,11 +165,9 @@ static bool prefixed_g_change(bk_vim_window *window, uint32_t key) {
     BK_ASSERT(count > 0);
     if (!bk_vim_pending_add(window, key, key != 'v')) return false;
     switch (key) {
-    case 'J': {
+    case 'J':
         if (is_visual) return bk_vim_visual_join(window, false);
-        const uint32_t row = bk_vim_place_of(window, window->cursor).row;
-        return bk_vim_changed(window, bk_vim_join(window, row, count < 2 ? 2 : count, false));
-    }
+        return bk_vim_changed(window, bk_vim_join_here(window, false));
     case 'p':
     case 'P':
         return prefixed_put(

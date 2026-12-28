@@ -326,6 +326,26 @@ static void the_last_insert_may_be_commands(void) {
 }
 
 /// The zero of a count is not looked for in the mappings, and any other one is.
+// A `J` that had no line to join is the last change too, but not one of two lines.
+static void a_join_of_nothing_is_done_again(void) {
+    static const vim_row rows[] = {
+        {"ab cd\nend", "jxVJ.", "ab cd\nnd", 6},
+        {"ab cd\nend", "jxVJk.", "ab cd nd", 5},
+        {"ab cd\nend", "jxvgJk.", "ab cdnd", 5},
+        {"ab cd\nend", "jx<C-v>J.", "ab cd\nnd", 6},
+        {"ab cd\nend", "jx5J.", "ab cd\nnd", 6},
+        {"ab cd\nend", "jx3gJ.", "ab cd\nnd", 6},
+        {"ab cd\nend", "jx2J.", "ab cd\nd", 6},
+        {"a\nb\nc\nd\ne", "3j5Jgg.", "a b\nc\nd e", 1},
+        {"a\nb\nc\nd\ne", "3j5Jgg..", "a b c\nd e", 3},
+        {"a\nb\nc\nd\ne", "2j3gJgg.", "abcde", 2},
+        {"a\nb\nc\nd\ne", "4j9Jgg.", "a b\nc\nd\ne", 1},
+        {"a\nb\nc\nd\ne", "3jJgg3..", "a b c d e", 5},
+        {"a", "iz<Esc>VJu.", "a", 0},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 static void a_zero_of_a_count_has_no_mapping(void) {
     static const vim_row rows[] = {
         {"abcdefghijklmnopqrstuvwxyz\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12",
@@ -371,6 +391,7 @@ int main(void) {
         TEST_CASE(the_last_line_is_one_that_ended),
         TEST_CASE(the_last_insert_may_be_commands),
         TEST_CASE(a_zero_of_a_count_has_no_mapping),
+        TEST_CASE(a_join_of_nothing_is_done_again),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

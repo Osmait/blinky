@@ -75,6 +75,8 @@ bool bk_vim_replace_has_tabs(const bk_vim_window *window);
 bool bk_vim_replace_with_tabs(bk_vim_window *window, uint32_t count);
 bool bk_vim_replace_region(bk_vim_window *window, const bk_vim_region *region, uint32_t letter);
 bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_spaces);
+/// `J` and `gJ`, with the count that was typed. It has to end with `bk_vim_changed`.
+bool bk_vim_join_here(bk_vim_window *window, bool adds_spaces);
 
 /// How many spaces `J` puts after a row, which has its own text from a column on. `next` is the
 /// first letter that goes there, or BK_VIM_NOWHERE.

@@ -19,6 +19,7 @@
 #include "vim/lines.h"
 #include "vim/near.h"
 #include "vim/notation.h"
+#include "vim/pending.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
@@ -516,4 +517,19 @@ bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_
     }
     bk_vim_change_end(window);
     return is_done;
+}
+
+bool bk_vim_join_here(bk_vim_window *window, bool adds_spaces) {
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    const uint32_t lines = bk_vim_row_last(window) - row + 1U; // From here on.
+    const uint32_t count = bk_vim_count(window);
+    BK_ASSERT(count > 0);
+    BK_ASSERT(lines > 0);
+    if (!bk_vim_join(window, row, count < 2 ? 2 : count, adds_spaces)) return false;
+    if (count > 2 && count > lines) {
+        // Vim keeps for `.` how many lines there were.
+        window->pending.count_before = 0;
+        window->pending.count = lines;
+    }
+    return true;
 }
