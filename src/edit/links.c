@@ -2,6 +2,7 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "base/seen.h"
 #include "base/units.h"
@@ -153,6 +154,41 @@ static bool links_is_gone(const bk_editor *editor) {
     return false;
 }
 
+// Whether two parts of the text are the same.
+static bool links_is_same(const bk_reader *reader, bk_link one, bk_link other) {
+    BK_ASSERT(one.start <= one.end);
+    BK_ASSERT(other.start <= other.end);
+    const uint64_t size = one.end - one.start;
+    if (other.end - other.start != size) return false;
+    uint64_t at = 0;
+    while (at < size) {
+        const bk_chunk a = bk_reader_chunk_after(reader, (bk_byte){(uint32_t)(one.start + at)});
+        const bk_chunk b = bk_reader_chunk_after(reader, (bk_byte){(uint32_t)(other.start + at)});
+        uint64_t bytes = a.size_bytes < b.size_bytes ? a.size_bytes : b.size_bytes;
+        if (bytes > size - at) bytes = size - at;
+        BK_ASSERT(bytes > 0);
+        if (!bk_memory_is_equal(a.text, b.text, bytes)) return false;
+        at += bytes;
+    }
+    return true;
+}
+
+void bk_links_check(bk_editor *editor) {
+    const bk_links *self = &editor->links;
+    BK_ASSERT(self->count <= self->ranges_max);
+    // What was written in the first one goes to the others when the command ends.
+    if (self->count == 0 || self->is_due) return;
+    bool is_right = !links_is_gone(editor);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_link first = bk_links_range(editor, 0);
+    for (uint32_t index = 1; is_right && index < self->count; index += 1) {
+        is_right = links_is_same(&reader, first, bk_links_range(editor, index));
+    }
+    if (is_right) return;
+    BK_SEEN(LINK_CHANGED_BY_OTHERS);
+    bk_links_end(editor);
+}
+
 void bk_links_look(bk_editor *editor) {
     bk_links *self = &editor->links;
     BK_ASSERT(self->count <= self->ranges_max);
@@ -172,10 +208,13 @@ void bk_links_look(bk_editor *editor) {
         is_inside = change->start.of[BK_SUM_BYTES] <= first.end &&
                     change->end_old.of[BK_SUM_BYTES] >= first.start;
     }
-    if (is_inside && links_is_shared(editor)) {
+    // With text that waits for the others, they are not the same, so what touches them ends them.
+    if ((is_inside || self->is_due) && links_is_shared(editor)) {
         bk_links_end(editor);
     } else if (is_inside) {
         self->is_due = true;
+    } else {
+        bk_links_check(editor);
     }
 }
 
@@ -256,6 +295,7 @@ static bool links_sync(bk_editor *editor, bk_answer *answer) {
     const uint64_t version = editor->document->version;
     const bool was_open = bk_document_group_is_open(editor->document);
     bk_document_group_open(editor->document);
+    editor->links.is_due = false; // From here on they are the same, or they go.
     const bk_do edits = {.kind = BK_DO_EDITS};
     const bk_done done = bk_edits_run(editor, &edits);
     if (done.result != BK_OK) {

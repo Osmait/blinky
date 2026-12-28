@@ -822,6 +822,7 @@ typedef uint64_t (*blk_first_word)(void *context, const uint8_t *text, uint64_t 
 // `first_word` is for the pattern that the server may send, and lives with `context` as long as the
 // ranges; NULL takes the words of the language. When the range of the cursor is not one word any
 // more, or the cursor leaves it, or there is another cursor, or something does not fit, they end.
+// So they do when another change leaves one of them with a text that is not the one of the others.
 // The app asks again when the cursor moves and there are none, and after any change of the text
 // that was not made in the range of the cursor.
 //

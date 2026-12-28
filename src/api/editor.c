@@ -721,6 +721,8 @@ blk_result blk_editor_link(blk_editor *editor, const blk_range *ranges, uint32_t
 uint32_t blk_editor_linked(blk_editor *editor, blk_range *ranges, uint32_t ranges_max) {
     api_editor *self = api_of(editor);
     BK_ASSERT(ranges != NULL || ranges_max == 0);
+    // What others did may have ended them.
+    bk_editor_follow(&self->editor);
     const uint32_t count = self->editor.links.count;
     for (uint32_t index = 0; index < count && index < ranges_max; index += 1) {
         const bk_link range = bk_links_range(&self->editor, index);

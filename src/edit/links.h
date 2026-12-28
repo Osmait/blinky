@@ -45,8 +45,13 @@ bk_result bk_links_set(bk_editor *editor, const bk_link *ranges, uint32_t count,
 /// `clearRanges`.
 void bk_links_end(bk_editor *editor);
 
-/// After each edit of the document by this editor: whether all of it was in the first range.
+/// After each edit of the document by this editor: whether all of it was in the first range. If
+/// not, it checks them.
 void bk_links_look(bk_editor *editor);
+
+/// Ends the ranges if they do not have the same text any more, as after an edit of others in one of
+/// them: what is written next in the first one would put all of it in the others.
+void bk_links_check(bk_editor *editor);
 
 /// `_syncRanges`, after a command: the others get the text of the first one, in the same group of
 /// undo. They all go if that is not a word any more, if there is no room to write it, or if the

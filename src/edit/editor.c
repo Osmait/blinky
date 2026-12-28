@@ -1130,6 +1130,7 @@ void bk_editor_follow(bk_editor *editor) {
     if (!is_of_others) editor->last_edit = BK_EDIT_OTHER;
     bk_editor_settle(editor);
     bk_snippets_check(editor);
+    bk_links_check(editor);
 }
 
 // Commands ---------------------------------------------------------------------------------------

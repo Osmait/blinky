@@ -20,6 +20,7 @@
     EACH(COMPOSE_GOES_OVER) /* a composed letter over the one that closes a pair */ \
     EACH(COMPOSE_READ_ONLY) /* a composition in an editor that is read-only by now */ \
     EACH(LINK_WRITTEN) /* a name that changes in all of its places */ \
+    EACH(LINK_CHANGED_BY_OTHERS) /* a change in one of those places that was not typed there */ \
     EACH(PAIR_LONG) /* a pair whose open text is longer than a letter */ \
     EACH(AUTHOR_FULL) /* an edit that an author has no room to tell */ \
     EACH(UNDO_FULL) /* more edits than what undo may keep */ \

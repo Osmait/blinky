@@ -42,6 +42,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   after CTRL-O ends the insert, as `c` does.
 - **Large files**: `newline_mixed` of `blk_large_info` says that a part of the document ends its lines in more than one way: an
   edit there leaves all of its lines with one.
+- **Linked ranges** end when something else changes one of them: an edit of the app or of another window, or a command as Move
+  Line Down. The next letter wrote the whole name where the other one had been: `<ulx>aulx end`.
 - **Vim**: a `:s` of a `:g` that joins a line with the next one takes that one out of the `:g`, as in Vim. It went to the joined
   line again: `:g/^/s/^.*\n//` deleted all the text, and not every other line. If it breaks a line, the `:g` goes to the rest of
   it.

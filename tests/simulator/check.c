@@ -120,6 +120,11 @@ static void check_editor(sim_editor *editor) {
     const uint32_t linked = blk_editor_linked(editor->editor, ranges, 8);
     for (uint32_t index = 0; index < linked && index < 8U; index += 1) {
         sim_range_check(editor->of, ranges[index].start, ranges[index].end);
+        // Or what is typed next would write the name of the first one where the other one was.
+        const uint64_t bytes = ranges[0].end - ranges[0].start;
+        TEST_CHECK(ranges[index].end - ranges[index].start == bytes);
+        const uint8_t *text = editor->of->model.text;
+        TEST_CHECK(memcmp(&text[ranges[index].start], &text[ranges[0].start], (size_t)bytes) == 0);
     }
     blk_copied copied[SIM_CURSORS_MAX];
     const uint32_t parts = blk_editor_copied(editor->editor, copied, SIM_CURSORS_MAX);

@@ -497,6 +497,8 @@ app asks it and gives the ranges, and the core does the rest.
   the end of the command, each of the others gets its text: one command with an edit for each, only of what is not the
   same at the start and at the end, in the same group of undo. Monaco waits for the next turn of its loop; here nothing
   comes between them.
+- After any other change, of this editor out of the first range or of somebody else, the ranges are compared: if they do not
+  have the same text any more they go, or the next letter would write the whole name where the other one was.
 - The first range has to be one word, of the language or of a function that the app gives with the ranges, as the
   server may send a pattern. If it is not, or there is another cursor, or the cursor leaves it, all of them go.
 - The first range is copied in one of the three lines of `line_bytes_max`, and each other one in the next, to compare

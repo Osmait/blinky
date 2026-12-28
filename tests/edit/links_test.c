@@ -10,7 +10,9 @@
 #include "test.h"
 #include "text/blocks.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/reader.h"
+#include "text/room.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -186,8 +188,8 @@ static void over_two_lines(void) {
     editor_world_close(&self);
 }
 
-// `Edits outside the reference range refresh linked editing`: the ranges stay until the app asks
-// again, and what was written outside goes nowhere.
+// `Edits outside the reference range refresh linked editing`: Monaco asks again by itself. Here the
+// ranges end, as they are not the same any more, and what was written outside goes nowhere.
 static void edits_outside(void) {
     editor_world self;
     editor_world_open(&self, "<ooo></ooo>", 8, 64);
@@ -198,7 +200,10 @@ static void edits_outside(void) {
     const bk_do edits = {.kind = BK_DO_EDITS, .edits = &edit, .edits_count = 1};
     TEST_CHECK(bk_editor_do(&self.editor, &edits).result == BK_OK);
     editor_world_text(&self, "<ooo></other>");
-    TEST_CHECK(self.editor.links.count == 2);
+    TEST_CHECK(self.editor.links.count == 0);
+    TEST_CHECK(run(&self, BK_DO_TYPE, "e") == BK_OK);
+    editor_world_text(&self, "<eooo></other>");
+    TEST_CHECK(run(&self, BK_DO_UNDO, NULL) == BK_OK);
     TEST_CHECK(provide(&self, NULL) == BK_OK);
     TEST_CHECK(self.editor.links.count == 1);
     TEST_CHECK(run(&self, BK_DO_TYPE, "i") == BK_OK);
@@ -252,6 +257,84 @@ static void letters_of_several_bytes(void) {
     editor_world_close(&self);
 }
 
+typedef struct others_case {
+    const char *text;
+    bk_link ranges[2]; // The cursor is at the end of the first one.
+    blk_edit edit;     // Of the app, or of another window.
+    uint32_t left;     // How many ranges there are after it.
+    const char *typed; // The text after it and an `x`.
+} others_case;
+
+// What others change in one of the ranges ends them, and what they change out of them does not.
+static void others_change_a_range(void) {
+#define EDIT(from, to, letters)                                                                    \
+    {.start = (from),                                                                              \
+        .end = (to),                                                                               \
+        .text = (const uint8_t *)(letters),                                                        \
+        .text_bytes = sizeof(letters) - 1U}
+    static const others_case rows[] = {
+        {"<ul>a</ul> end", {{1, 3}, {7, 9}}, EDIT(5, 10, ""), 0, "<ulx>a end"},
+        {"<ul>a</ul> end", {{1, 3}, {7, 9}}, EDIT(7, 9, ""), 0, "<ulx>a</> end"},
+        {"<ul>a</ul> end", {{1, 3}, {7, 9}}, EDIT(7, 9, "ol"), 0, "<ulx>a</ol> end"},
+        {"<ul>a</ul> end", {{1, 3}, {7, 9}}, EDIT(8, 8, "o"), 0, "<ulx>a</uol> end"},
+        {"<ul>a</ul> end", {{1, 3}, {7, 9}}, EDIT(1, 2, ""), 0, "<lx>a</ul> end"},
+        {"<ul>a</ul> end", {{1, 3}, {7, 9}}, EDIT(4, 5, "bc"), 2, "<ulx>bc</ulx> end"},
+        {"<ul>a</ul> end", {{1, 3}, {7, 9}}, EDIT(0, 0, "- "), 2, "- <ulx>a</ulx> end"},
+        {"<ul>a</ul> end", {{1, 3}, {7, 9}}, EDIT(9, 9, " "), 0, "<ulx>a</ul > end"},
+    };
+#undef EDIT
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        const others_case *row = &rows[index];
+        editor_world self;
+        editor_world_open(&self, row->text, 8, 64);
+        editor_world_select(&self, 0, 3, 0, 3);
+        TEST_CHECK(bk_links_set(&self.editor, row->ranges, 2, NULL, NULL) == BK_OK);
+        const bk_edit_batch batch = {.edits = &row->edit, .count = 1};
+        bk_answer answer = {0};
+        TEST_CHECK(bk_document_edit(self.document, &batch, &answer) == BK_OK);
+        bk_editor_follow(&self.editor);
+        TEST_CHECK(self.editor.links.count == row->left);
+        TEST_CHECK(run(&self, BK_DO_TYPE, "x") == BK_OK);
+        editor_world_text(&self, row->typed);
+        editor_world_close(&self);
+    }
+}
+
+// Several changes of others before the editor looks, and the last one is not of a range.
+static void others_change_a_range_and_go_on(void) {
+    editor_world self;
+    editor_world_open(&self, "<ul>a</ul> end", 8, 64);
+    editor_world_select(&self, 0, 3, 0, 3);
+    const bk_link ranges[] = {{1, 3}, {7, 9}};
+    TEST_CHECK(bk_links_set(&self.editor, ranges, 2, NULL, NULL) == BK_OK);
+    const blk_edit edits[] = {{.start = 5, .end = 10},
+        {.start = 6, .end = 6, .text = (const uint8_t *)"the ", .text_bytes = 4}};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        const bk_edit_batch batch = {.edits = &edits[index], .count = 1};
+        bk_answer answer = {0};
+        TEST_CHECK(bk_document_edit(self.document, &batch, &answer) == BK_OK);
+    }
+    TEST_CHECK(run(&self, BK_DO_TYPE, "x") == BK_OK);
+    editor_world_text(&self, "<ulx>a the end");
+    editor_world_close(&self);
+}
+
+// The line of one name goes over the line of the other one, which is written again.
+static void a_line_of_a_name_moves(void) {
+    editor_world self;
+    editor_world_open(&self, "<ul>\n</ul>\nend", 8, 64);
+    editor_world_select(&self, 0, 3, 0, 3);
+    const bk_link ranges[] = {{1, 3}, {7, 9}};
+    TEST_CHECK(bk_links_set(&self.editor, ranges, 2, NULL, NULL) == BK_OK);
+    const bk_do down = {.kind = BK_DO_MOVE_LINES, .is_down = true};
+    TEST_CHECK(bk_editor_do(&self.editor, &down).result == BK_OK);
+    editor_world_text(&self, "</ul>\n<ul>\nend");
+    TEST_CHECK(self.editor.links.count == 0);
+    TEST_CHECK(run(&self, BK_DO_TYPE, "x") == BK_OK);
+    editor_world_text(&self, "</ul>\n<ulx>\nend");
+    editor_world_close(&self);
+}
+
 int main(void) {
     static const test_case tests[] = {
         TEST_CASE(as_the_tests_of_monaco),
@@ -259,6 +342,9 @@ int main(void) {
         TEST_CASE(edits_outside),
         TEST_CASE(ranges_end),
         TEST_CASE(letters_of_several_bytes),
+        TEST_CASE(others_change_a_range),
+        TEST_CASE(others_change_a_range_and_go_on),
+        TEST_CASE(a_line_of_a_name_moves),
     };
     return test_run(tests, sizeof(tests) / sizeof(tests[0]));
 }

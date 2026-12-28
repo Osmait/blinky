@@ -47,7 +47,7 @@ place, when the cursor leaves its places, and when undo takes it out.
 ## Linked ranges
 
 A server says which ones they are (`textDocument/linkedEditingRange`), or the app knows it. They last until the cursor leaves
-its range, or until what is in it is not a word:
+its range, or until what is in it is not a word, or until something else changes one of them, as an edit of the app:
 
 ```c
 int main(void) {
