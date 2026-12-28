@@ -15,8 +15,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define REPEATS_MAX 1000U
-
 // The last line has a line break too, although the text ends there. It is only one: nothing that
 // takes letters comes after it. The three are as long, so that one is written over another.
 #define BREAK_OR_END BK_VIM_TEXT("(?:\\n|(?![^]))")
@@ -427,8 +425,7 @@ static bool patterns_brace(bk_vim_reading *read, patterns_times *times) {
         times->most = swapped;
     }
     BK_ASSERT(times->least <= times->most);
-    return times->least <= REPEATS_MAX &&
-           (times->most <= REPEATS_MAX || times->most == BK_VIM_NOWHERE);
+    return true; // Who reads what this writes says which ones are too many.
 }
 
 /// How long an atom may be to be written twice. Each group around it does it again.
@@ -711,7 +708,8 @@ static bool patterns_escape(bk_vim_reading *read, uint32_t letter) {
         break;
     }
     if (letter >= '1' && letter <= '9') return patterns_reference(read, letter);
-    return bk_vim_reading_fail(read, BAD_SEARCH);
+    // `\Z` is not here. Any other one means nothing, and is a letter as if it had no backslash.
+    return letter == 'Z' ? bk_vim_reading_fail(read, BAD_SEARCH) : patterns_letter(read, letter);
 }
 
 /// Whether a token goes on with the atom before it.
@@ -731,6 +729,11 @@ static bool patterns_step(bk_vim_reading *read) {
     const bool is_case = token.kind == BK_VIM_TOKEN_ESCAPE &&
                          (token.letter == 'c' || token.letter == 'C');
     if (is_case) return true; // It is already known, for the whole pattern.
+    if (token.kind == BK_VIM_TOKEN_MAGIC && token.letter == '%' && read->at < read->source.size &&
+        read->source.bytes[read->at] == 'C') {
+        read->at += 1; // `\%C` is about marks, and here they are always of their letter.
+        return true;
+    }
     if (!patterns_goes_on(token)) {
         patterns_settle(read);
         read->atom_may_be_none = false;
@@ -757,8 +760,13 @@ bk_vim_pattern bk_vim_pattern_read(
         .out = bk_vim_build_open(scratch),
         .folds = bk_vim_pattern_folds(source, how->ignores_case, how->is_smart),
         .at_start = true};
+    // `\%#=1` chooses one of the engines of Vim, and here there is only one.
+    const bool has_engine = source.size > 4U && source.bytes[4] >= '0' && source.bytes[4] <= '2';
+    if (has_engine && bk_vim_text_starts(source, BK_VIM_TEXT("\\%#="))) read.at = 5;
     bool goes_on = true;
     while (goes_on) goes_on = patterns_step(&read);
+    // Only `\v` or `\c`: it is found everywhere.
+    if (source.size > 0 && read.out.size == 0) bk_vim_build_add(&read.out, BK_VIM_TEXT("(?:)"));
     if (read.error.size == 0) patterns_end(&read);
     if (read.error.size == 0) patterns_text_end(&read);
     read.found.takes_some = read.levels[0].takes_some && !read.levels[0].may_take_none;

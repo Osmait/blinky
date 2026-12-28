@@ -4204,8 +4204,10 @@ typedef uint32_t (*blk_letter_kind)(void *context, uint32_t letter);
 void blk_pattern_words_set(blk_pattern *pattern, blk_letter_kind kind, void *context);
 
 // Compiles one in the place of the last one. BLK_INVALID if JavaScript would not take it either,
-// BLK_UNSUPPORTED if only this does not, and BLK_LIMIT_REACHED if it is too long. BLK_INVALID too
-// if it asks for words and there are no kinds.
+// BLK_UNSUPPORTED if only this does not. BLK_INVALID too if it asks for words and there are no
+// kinds. BLK_LIMIT_REACHED if it is too long, if it has more groups than fit, or if something is
+// repeated a number of times larger than 65,534 for one letter, as in `.{2000,}`, or than 1,000 for
+// anything else.
 blk_result blk_pattern_set(
     blk_pattern *pattern, const uint8_t *source, uint64_t source_bytes, uint32_t flags);
 

@@ -333,7 +333,7 @@ static void a_tiny_room_changes_nothing(void) {
 static void an_unknown_transform_changes_nothing(void) {
     snippet_world_open(&world, "ab");
     TEST_CHECK(insert("${1/[a--b]/x/v}$0") == BK_UNSUPPORTED);
-    TEST_CHECK(insert("${1/a{1001}/x/}$0") == BK_LIMIT_REACHED);
+    TEST_CHECK(insert("${1/(?:ab){1001}/x/}$0") == BK_LIMIT_REACHED);
     TEST_CHECK(insert("${1/(x?){900}/x/}$0") == BK_LIMIT_REACHED);
     check_text("ab");
     TEST_CHECK(!is_open());

@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Patterns**: one letter may be repeated up to 65,534 times, as in `.{2000,}`, and not only 1,000. `a{1,65535}` had no
+  limit and is refused now. In **Vim**, `\v` alone is found everywhere, `\%#=1` and `\%C` do nothing, and `\g` is a `g`.
 - **Vim**: `gw` ended the app if a line of the paragraph ended with a blank and a loose mark. `:sort /a\|b/` and
   `:let @/='a\|b'` lost the backslash; any sign that is no letter may open the pattern of `:sort`.
 - **Vim**: an operator with nothing under it, as `x` in an empty line, makes `U` forget the line of before. A `:g` that an

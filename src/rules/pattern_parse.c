@@ -13,8 +13,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define REPEAT_MAX 1000U
+#define REPEAT_MAX 1000U                          // Each turn is written apart.
+#define REPEAT_SET_MAX (BK_PATTERN_NO_LIMIT - 1U) // Of one letter, which is only counted.
 #define NUMBER_MAX 100000U
+#define NO_LIMIT_READ UINT32_MAX // No number that is read is it.
 // Each level is a sequence, a choice, a group and a repetition.
 
 bk_pattern_workshop bk_pattern_workshop_create(bk_arena *arena, const bk_pattern_limits *limits) {
@@ -841,7 +843,7 @@ static uint16_t parse_atom(bk_pattern_workshop *shop, bool *may_repeat) {
 // False if nothing says how many times. Without `u`, a brace that is not a number is a letter.
 static bool parse_times(bk_pattern_workshop *shop, uint32_t *least, uint32_t *most) {
     *least = 0;
-    *most = BK_PATTERN_NO_LIMIT;
+    *most = NO_LIMIT_READ;
     BK_ASSERT(shop->error == BK_PATTERN_GOOD);
     BK_ASSERT(shop->at <= shop->source_bytes);
     if (parse_skip(shop, "*")) return true;
@@ -856,11 +858,24 @@ static bool parse_times(bk_pattern_workshop *shop, uint32_t *least, uint32_t *mo
     const uint32_t before = shop->at;
     if (parse_skip(shop, "{") && parse_number(shop, least)) {
         *most = *least;
-        if (parse_skip(shop, ",") && !parse_number(shop, most)) *most = BK_PATTERN_NO_LIMIT;
+        if (parse_skip(shop, ",") && !parse_number(shop, most)) *most = NO_LIMIT_READ;
         if (parse_skip(shop, "}")) return true;
     }
     shop->at = before;
     return false;
+}
+
+const bk_pattern_node *bk_pattern_node_set(const bk_pattern_workshop *shop, uint16_t node) {
+    BK_ASSERT(node < shop->nodes_count);
+    const bk_pattern_node *inside = &shop->nodes[node];
+    for (uint32_t depth = 0; depth < BK_PATTERN_DEPTH_MAX; depth += 1) {
+        if (inside->kind == BK_NODE_SET) return inside;
+        if (inside->kind != BK_NODE_SEQUENCE || inside->inside == BK_NODE_NONE) return NULL;
+        inside = &shop->nodes[inside->inside];
+        if (inside->next != BK_NODE_NONE) return NULL;
+        BK_ASSERT(inside->kind <= BK_NODE_ASSERT);
+    }
+    return NULL;
 }
 
 static uint16_t parse_repeat(
@@ -869,8 +884,9 @@ static uint16_t parse_repeat(
     uint32_t most = 0;
     if (atom == BK_NODE_NONE || !parse_times(shop, &least, &most)) return atom;
     if (!may_repeat || most < least) return bk_pattern_fail(shop, BK_PATTERN_WRONG);
-    const bool is_limited = most != BK_PATTERN_NO_LIMIT;
-    if (least > REPEAT_MAX || (is_limited && most > REPEAT_MAX)) {
+    const bool is_limited = most != NO_LIMIT_READ;
+    const uint32_t largest = bk_pattern_node_set(shop, atom) != NULL ? REPEAT_SET_MAX : REPEAT_MAX;
+    if (least > largest || (is_limited && most > largest)) {
         return bk_pattern_fail(shop, BK_PATTERN_TOO_LARGE);
     }
     BK_ASSERT(groups_before <= shop->groups);
@@ -881,7 +897,7 @@ static uint16_t parse_repeat(
         .is_back = frame_top(shop)->is_back,
         .inside = atom,
         .least = (uint16_t)least,
-        .most = (uint16_t)most,
+        .most = is_limited ? (uint16_t)most : BK_PATTERN_NO_LIMIT,
         .groups_first = groups_before,
         .groups_count = (uint16_t)(shop->groups - groups_before),
         .may_be_empty = least == 0 || shop->nodes[atom].may_be_empty,

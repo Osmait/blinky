@@ -187,21 +187,6 @@ static void build_look(bk_pattern_workshop *shop, bk_pattern_task *task) {
     task_push(shop, node->inside);
 }
 
-// The set inside of a repetition, if there is nothing more. `(?:a)` is the same as `a`.
-static const bk_pattern_node *repeat_set(
-    const bk_pattern_workshop *shop, const bk_pattern_node *node) {
-    BK_ASSERT(node->kind == BK_NODE_REPEAT);
-    const bk_pattern_node *inside = &shop->nodes[node->inside];
-    for (uint32_t depth = 0; depth < BK_PATTERN_DEPTH_MAX; depth += 1) {
-        if (inside->kind == BK_NODE_SET) return inside;
-        if (inside->kind != BK_NODE_SEQUENCE || inside->inside == BK_NODE_NONE) return NULL;
-        inside = &shop->nodes[inside->inside];
-        if (inside->next != BK_NODE_NONE) return NULL;
-        BK_ASSERT(inside->kind <= BK_NODE_ASSERT);
-    }
-    return NULL;
-}
-
 static void repeat_open_turn(bk_pattern_workshop *shop, bk_pattern_task *task) {
     const bk_pattern_node *node = &shop->nodes[task->node];
     const bool is_empty = shop->nodes[node->inside].may_be_empty;
@@ -290,7 +275,7 @@ static void build_next(bk_pattern_workshop *shop) {
     } else if (node->kind == BK_NODE_LOOK) {
         build_look(shop, task);
     } else if (node->kind == BK_NODE_REPEAT) {
-        const bk_pattern_node *set = repeat_set(shop, node);
+        const bk_pattern_node *set = bk_pattern_node_set(shop, node->inside);
         if (set != NULL) {
             build_run(shop, node, set);
         } else {

@@ -331,12 +331,14 @@ them starts to work, so the list stays true.
 | What | What happens | Which ones |
 | --- | --- | --- |
 | Commands of `:` | E492 | `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:undolist`, `:undojoin`, `:wundo`, `:rundo`, `:startinsert`, `:abbreviate`, `:smagic`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd`, `:make`, `:grep`, `:cnext`, `:args`, `:redir`, `:terminal`, `:spellgood`, `:digraphs`, `:iabbrev` |
-| Patterns | E383 | `\%Vab`, `a\%[b]`, `\%1lab`, `\%1cab`, `\%#ab`, `\(a\)\@>b`, `\Zab` |
+| Patterns | E383 | `\%Vab`, `a\%[b]`, `\%1lab`, `\%1cab`, `\%1vab`, `\%>80vab`, `\%.lab`, `\%.cab`, `\%'aab`, `\%<'aab`, `\%#ab`, `\(a\)\@>b`, `\Zab` |
 | Patterns | E486 | `[[=a=]]b`, `[[.a.]]b` |
 | Operators | This operator | `g@j`, `zfj`, `zyj` |
 | Keys of Normal mode | The bell | `gh`, `zg`, `z+`, `z^`, `[m`, `]s`, `[*`, `[#` |
 | Registers | The bell | `"%`, `"#`, `"=` |
 
+- In a pattern, one letter may be repeated up to 65,534 times by a number, as in `.\{2000,}`, and anything else up to 1,000. More
+  is E363.
 - In a mapping, `<expr>` and `<Cmd>` are not known, so their letters are typed. `<silent>`, `<buffer>`, `<nowait>`, `<unique>`,
   `<special>` and `<script>` are taken and mean nothing. An app that wants an action of its own in a key uses `<Plug>(name)`.
 - `<S-CR>`, `<C-Del>`, `<C-Insert>`, `<C-Space>` and the keys with Alt do nothing in Normal and Visual mode, and the app may

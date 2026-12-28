@@ -58,6 +58,7 @@ const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', 
 /** With a sign of the command inside of brackets, a `[` that nobody closes, and what says of the case anywhere. */
 const SIGNED = ['[^/]*$', '[/a]', '[]/]', '[^]/?]\\+', '[a-/]', '[[:punct:]/]', 'a[1', 'e$\\c', '\\cO', 'one\\C$', '\\V\\[/]', '\\M[/'];
 const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*',
+	'\\v', '\\c', '\\g', '\\j\\|\\0', '\\%#=1o', 'o\\%C', 'o\\{,2000}', '.\\{1001,}',
 	...SIGNED]);
 /** Several words, each one whole or up to one of its ends. */
 const whole = () => Array.from({ length: 1 + pick(4) }, () => one(['\\<lt>', '\\<lt>', '']) + one(['one', 'two', 'a', '\\w\\+', '日本', 'é', '\\k\\+', '.']) + one(['\\>', '\\>', '']))

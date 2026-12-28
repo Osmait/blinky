@@ -390,6 +390,15 @@ static void sort_takes_out_only_whole_lines(void) {
         {"01 a\n1 b\n01 a", ":sort ou<CR>", "01 a\n1 b\n01 a", ANYWHERE, ""},
         // The lines without the pattern go first, and one match is of the line where it starts.
         {"d\nc=2\nb\na\nz=1\ny", ":sort /=/<CR>", "d\nb\na\ny\nz=1\nc=2", ANYWHERE, ""},
+        // A pattern that only says how it is written is found everywhere, and a backslash before a
+        // letter that means nothing does nothing.
+        {"axb\nx", ":s/\\v/-/g<CR>", "-a-x-b\nx", ANYWHERE, ""},
+        {"axb\nx", "/\\v<CR>x", "ab\nx", 1, NULL},
+        {"axb\nx", ":g/\\c/s/$/;/<CR>", "axb;\nx;", ANYWHERE, NULL},
+        {"agb\nx0", ":%s/\\g\\|\\0/-/<CR>", "a-b\nx-", ANYWHERE, ""},
+        {"axb", ":s/\\%#=1x\\%C/-/<CR>", "a-b", 0, ""},
+        {"axxb", ":s/x\\{1001,}/-/e|s/x\\{,65534}b/-/<CR>", "a-", 0, ""},
+        {"axxb", ":s/\\(x\\)\\{1001,}/-/<CR>", "axxb", 0, NULL},
         // A `\|` stays as it is in the pattern, which any sign that is no letter may open.
         {"b=2\na:9\nd:0", ":sort /=\\|:/<CR>", "d:0\nb=2\na:9", 0, ""},
         {"b=2\na:9\nd:0", ":sort! #=\\|:#<CR>", "a:9\nb=2\nd:0", 0, ""},

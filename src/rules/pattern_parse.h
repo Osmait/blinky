@@ -124,6 +124,10 @@ bk_pattern_workshop bk_pattern_workshop_create(bk_arena *arena, const bk_pattern
 /// Keeps the first error, and answers `BK_NODE_NONE`.
 uint16_t bk_pattern_fail(bk_pattern_workshop *shop, bk_pattern_error error);
 
+/// The set that a node is, if there is nothing more in it. `(?:a)` is the same as `a`. NULL if it
+/// is something else.
+const bk_pattern_node *bk_pattern_node_set(const bk_pattern_workshop *shop, uint16_t node);
+
 /// Reads a pattern, which has to be UTF-8, and answers the node of all of it. `BK_NODE_NONE` if
 /// there is an error.
 uint16_t bk_pattern_parse(

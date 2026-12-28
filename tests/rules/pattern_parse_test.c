@@ -72,7 +72,13 @@ static void what_is_too_large_is_said(void) {
         groups[((size_t)index * 2U) + 2U] = '\0';
     }
     TEST_CHECK(error_of(self, groups, 0) == BK_PATTERN_TOO_LARGE);
-    TEST_CHECK(error_of(self, "a{1001}", 0) == BK_PATTERN_TOO_LARGE);
+    // One letter is counted, and anything else is written as many times as it says.
+    TEST_CHECK(error_of(self, "a{1001}[b-d]{0,65534}(?:.){65534,}", 0) == BK_PATTERN_GOOD);
+    TEST_CHECK(error_of(self, "a{65535}", 0) == BK_PATTERN_TOO_LARGE);
+    TEST_CHECK(error_of(self, "a{1,65535}", 0) == BK_PATTERN_TOO_LARGE);
+    TEST_CHECK(error_of(self, "(a){1000}", 0) == BK_PATTERN_GOOD);
+    TEST_CHECK(error_of(self, "(a){1001}", 0) == BK_PATTERN_TOO_LARGE);
+    TEST_CHECK(error_of(self, "(?:ab){0,1001}", 0) == BK_PATTERN_TOO_LARGE);
 }
 
 static void every_limit_of_the_workshop_is_an_answer(void) {
