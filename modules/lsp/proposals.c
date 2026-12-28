@@ -361,6 +361,33 @@ static void words_mark(bk_lsp_write *write, const char *mark) {
     bk_lsp_write_letters(write, (const uint8_t *)mark, bytes);
 }
 
+// How many back quotes go around a code: more than any run of them that could close it, which is
+// one at the start of a line, after three blanks at most.
+static uint32_t words_fence(blk_piece code) {
+    uint32_t longest = 0;
+    uint32_t run = 0;
+    uint32_t blanks = 0;
+    bool is_start = true;
+    BK_ASSERT(code.text != NULL || code.text_bytes == 0);
+    for (uint64_t at = 0; at < code.text_bytes; at += 1) {
+        const uint8_t letter = code.text[at];
+        if (letter == '\n' || letter == '\r') {
+            is_start = true;
+            run = 0;
+            blanks = 0;
+        } else if (is_start && letter == '`') {
+            run += 1;
+            if (run > longest) longest = run;
+        } else if (is_start && letter == ' ' && run == 0 && blanks < 3) {
+            blanks += 1;
+        } else {
+            is_start = false;
+        }
+    }
+    BK_ASSERT(longest <= code.text_bytes);
+    return longest < 3 ? 3 : longest + 1U;
+}
+
 // Whether a value is the `contents` of a hover: its key is the node before it.
 static bool words_are_hover(const bk_json *json, uint32_t node) {
     BK_ASSERT(node < json->nodes_count);
@@ -382,11 +409,13 @@ static bool words_one(bk_lsp_write *write, const bk_json *json, uint32_t node, b
         words_add(write, text);
         return !bk_json_is_text(json, bk_json_member(json, node, "kind"), "plaintext");
     }
-    words_mark(write, "```");
+    const uint32_t fence = words_fence(text);
+    for (uint32_t left = fence; left > 0; left -= 1) words_mark(write, "`");
     words_add(write, bk_lsp_text_of(json, language));
     words_mark(write, "\n");
     words_add(write, text);
-    words_mark(write, "\n```");
+    words_mark(write, "\n");
+    for (uint32_t left = fence; left > 0; left -= 1) words_mark(write, "`");
     return true;
 }
 
@@ -415,8 +444,7 @@ blk_result blk_lsp_words_get(const blk_lsp_answer *from, uint8_t *words, uint32_
     } else if (words_one(&write, json, value, words_are_hover(json, value))) {
         *is_markdown = 1;
     }
-    // What is put between them takes less than the quotes and the commas that it came with.
-    BK_ASSERT(write.wanted <= UINT32_MAX);
-    *words_bytes = (uint32_t)write.wanted;
+    // The back quotes around a code of back quotes may take twice as much as it.
+    *words_bytes = write.wanted < UINT32_MAX ? (uint32_t)write.wanted : UINT32_MAX;
     return write.is_full ? BLK_LIMIT_REACHED : BLK_OK;
 }

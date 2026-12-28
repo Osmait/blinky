@@ -267,12 +267,61 @@ static void words_of_a_hover(void) {
     end();
 }
 
+// How many back quotes a line has that is only them, with the blanks that a fence may have.
+static uint32_t fence_of(const char *line, size_t bytes) {
+    size_t at = 0;
+    while (at < bytes && at < 3 && line[at] == ' ') at += 1;
+    const size_t start = at;
+    while (at < bytes && line[at] == '`') at += 1;
+    return at == bytes ? (uint32_t)(at - start) : 0;
+}
+
+// Whatever a code has, only the last line closes it.
+static void words_of_any_code(void) {
+    test_random random = {.state = 7};
+    begin("{}");
+    for (uint32_t round = 0; round < 2000; round += 1) {
+        static const char *const parts[] = {"`", "`", "``", "```", " ", "\\n", "\\n", "a", "    "};
+        char code[64];
+        size_t size = 0;
+        for (uint32_t left = 1U + (test_random_next(&random) % 12U); left > 0; left -= 1) {
+            const char *part = parts[test_random_next(&random) % 9U];
+            size += (size_t)snprintf(code + size, sizeof(code) - size, "%s", part);
+            TEST_CHECK(size < sizeof(code));
+        }
+        char value[128];
+        (void)snprintf(value, sizeof(value), "{'language':'c','value':'%s'}", code);
+        char found[256];
+        uint32_t bytes = 0;
+        uint32_t is_markdown = 0;
+        TEST_CHECK(blk_lsp_words_get(from(say(value)), (uint8_t *)found, sizeof(found), &bytes,
+                       &is_markdown) == BLK_OK);
+        const char *line = memchr(found, '\n', bytes);
+        const uint32_t fence = (uint32_t)(line - found) - 1U; // Without the `c`.
+        const char *end = found + bytes;
+        while (line != NULL) {
+            line += 1;
+            const char *next = memchr(line, '\n', (size_t)(end - line));
+            const size_t line_bytes = (size_t)((next == NULL ? end : next) - line);
+            TEST_CHECK((fence_of(line, line_bytes) >= fence) == (next == NULL));
+            line = next;
+        }
+    }
+    end();
+}
+
 static void words(void) {
     begin("{}");
     words_are("'a *b*'", "a *b*", 0);
     words_are("{'kind':'plaintext','value':'a'}", "a", 0);
     words_are("{'kind':'markdown','value':'a'}", "a", 1);
     words_are("{'language':'c','value':'int a;'}", "```c\nint a;\n```", 1);
+    // Its own back quotes do not close it, as in Monaco.
+    words_are("{'language':'md','value':'```c\\na\\n```'}", "````md\n```c\na\n```\n````", 1);
+    words_are("{'language':'md','value':'a\\n   `````'}", "``````md\na\n   `````\n``````", 1);
+    words_are("{'language':'md','value':'a ````'}", "```md\na ````\n```", 1);
+    words_are("{'language':'md','value':'    ````'}", "```md\n    ````\n```", 1);
+    words_are("{'language':'md','value':'``'}", "```md\n``\n```", 1);
     words_are("['a',{'language':'c','value':'b'}]", "a\n\n```c\nb\n```", 1);
     words_are("['long','a','','b',{'value':'c'}]", "long\n\na\n\n\n\nb\n\nc", 1);
     words_are("[]", "", 1);
@@ -289,6 +338,7 @@ int main(void) {
         TEST_CASE(problems_and_actions),
         TEST_CASE(signatures),
         TEST_CASE(words),
+        TEST_CASE(words_of_any_code),
         TEST_CASE(words_of_a_hover),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
