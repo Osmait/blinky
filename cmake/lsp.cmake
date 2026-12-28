@@ -20,6 +20,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_lsp_test(lsp_glance_test tests/lsp/glance_test.c)
   blinky_lsp_test(lsp_glob_replay tests/lsp/glob_replay.c)
   blinky_lsp_test(lsp_glob_test tests/lsp/glob_test.c)
+  blinky_lsp_test(lsp_header_test tests/lsp/header_test.c tests/lsp/server.c
+    tests/api/header_rows.c tests/api/header_names.c tests/text/app.c)
   blinky_lsp_test(lsp_json_test tests/lsp/json_test.c)
   blinky_lsp_test(lsp_module_test tests/lsp/module_test.c tests/lsp/server.c tests/text/app.c)
   blinky_lsp_test(lsp_notebooks_test tests/lsp/notebooks_test.c tests/lsp/notebook_model.c

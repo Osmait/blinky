@@ -36,6 +36,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     set_tests_properties(vim_full_test_${part} PROPERTIES TIMEOUT 60
       ENVIRONMENT "${sanitizer_environment}")
   endforeach()
+  blinky_vim_test(vim_header_test tests/vim/vim_header_test.c tests/vim/vim_world.c
+    tests/api/header_rows.c tests/api/header_names.c tests/text/app.c)
   blinky_vim_test(vim_indent_test tests/vim/vim_indent_test.c tests/vim/vim_world.c
     tests/text/app.c)
   target_link_libraries(vim_indent_test PRIVATE blinky_grammars)

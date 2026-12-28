@@ -91,6 +91,8 @@ if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITI
   blinky_treesitter_test(ts_parse_test tests/treesitter/parse_test.c tests/treesitter/block_check.c
     tests/treesitter/parts_model.c tests/text/app.c)
   target_link_libraries(ts_parse_test PRIVATE blinky_ts_cpp)
+  blinky_treesitter_test(ts_header_test tests/treesitter/header_test.c
+    tests/api/header_rows.c tests/api/header_names.c tests/text/app.c)
   blinky_treesitter_test(ts_module_test tests/treesitter/module_test.c tests/text/app.c)
   target_link_libraries(ts_module_test PRIVATE blinky_ts_cpp blinky_ts_go blinky_ts_javascript
     blinky_ts_python blinky_ts_rust blinky_ts_tsx blinky_ts_typescript blinky_ts_zig)

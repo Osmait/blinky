@@ -1,4 +1,4 @@
-// What `blinky.h` says that an app gives and gets: each `blk_piece`, and each struct with a `size`,
+// What a header says that an app gives and gets: each `blk_piece`, and each struct with a `size`,
 // in the fields of the structs and in the calls. A test with a table of them reads the header, so
 // what is new there and not in the table makes it fail.
 #pragma once
@@ -21,5 +21,6 @@ typedef struct header_names {
     uint32_t count;
 } header_names;
 
-/// Reads the header of the repository, or ends the test.
-void header_names_read(header_names *self);
+/// Reads a header of the repository, as `blinky.h`, or ends the test. A header of a module may take
+/// the structs of `blinky.h` too.
+void header_names_read(header_names *self, const char *header);

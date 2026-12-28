@@ -207,7 +207,8 @@ static bool send_theirs(blk_together *together, const uint8_t *seen, uint64_t se
     bk_people *people = &together->people;
     BK_ASSERT(people->count <= people->count_max);
     for (uint32_t index = 0; index < people->count; index += 1) people->theirs[index] = 0;
-    if (seen == NULL) return seen_bytes == 0;
+    if (seen_bytes == 0) return true;
+    if (seen == NULL) return false;
     if (bk_wire_check(seen, seen_bytes, together->session) != BK_WIRE_SEEN) return false;
     const bk_wire_head head = bk_wire_head_read(seen, (uint32_t)seen_bytes);
     bk_wire_reader reader = {.bytes = seen, .size = (uint32_t)seen_bytes, .at = head.body_at};

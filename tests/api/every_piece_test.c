@@ -405,7 +405,7 @@ static bool row_is_of(const piece_row *row, const header_name *one) {
 
 static void every_piece_of_the_header_is_in_the_table(void) {
     static header_names names;
-    header_names_read(&names);
+    header_names_read(&names, "blinky.h");
     uint32_t used = 0;
     for (uint32_t index = 0; index < names.count; index += 1) {
         const header_name *one = &names.all[index];

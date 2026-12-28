@@ -32,6 +32,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_together_test(together_editors_test tests/together/editors_test.c
     tests/together/editors.c tests/together/steps.c tests/together/desk.c tests/text/app.c)
   blinky_test_split(together_editors_test 2)
+  blinky_together_test(together_header_test tests/together/header_test.c
+    tests/api/header_rows.c tests/api/header_names.c tests/text/app.c)
   blinky_together_test(together_module_test tests/together/module_test.c tests/text/app.c)
   blinky_together_test(together_vim_test tests/together/vim_test.c tests/vim/vim_world.c
     tests/text/app.c)

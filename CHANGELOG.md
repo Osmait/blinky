@@ -57,6 +57,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:delmarks! a` is E474, and forgets nothing.
 - **Vim**: the indentation that Enter or `o` wrote goes away with the next Enter or Escape also when somebody else wrote in
   the text in between.
+- LSP: `blk_lsp_pattern_has` and the scores of a selector answer zero to a text that is not UTF-8, or that has bytes and no
+  letters. Several people: `blk_together_missing` takes an empty `seen` that has a pointer, as one without it.
 - The guide of several people makes room for a command with more than 16,384 places, as a replace of all, and for its undo. Its
   code ended the program there. `blk_together_info` has `writes_max`, so an app knows how much to ask for.
 - A document goes on after its edit number 4,294,967,295, which ended the program. The numbers of `content` start again there, and

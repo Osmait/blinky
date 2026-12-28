@@ -21,8 +21,11 @@ static bool is_of_name(char letter) {
 }
 
 // Without comments nor lines of the preprocessor.
-static void text_read(void) {
-    FILE *file = fopen(TEST_SOURCE_FOLDER "/include/blinky.h", "r");
+static void text_read(const char *header) {
+    char path[512];
+    const int length = snprintf(path, sizeof(path), "%s/include/%s", TEST_SOURCE_FOLDER, header);
+    TEST_CHECK(length > 0 && (size_t)length < sizeof(path));
+    FILE *file = fopen(path, "r");
     TEST_CHECK(file != NULL);
     char line[512];
     size_t size = 0;
@@ -102,7 +105,6 @@ static void call_read(header_names *self, const char *start, const char *end) {
 static void sized_read(void) {
     static const char before[] = "typedef struct ";
     static const char field[] = " {\n    uint32_t size;";
-    sized_count = 0;
     for (const char *at = strstr(text, before); at != NULL; at = strstr(at, before)) {
         at += sizeof(before) - 1U;
         char name[HEADER_NAME_BYTES] = "";
@@ -115,9 +117,14 @@ static void sized_read(void) {
     TEST_CHECK(sized_count > 0);
 }
 
-void header_names_read(header_names *self) {
-    text_read();
+void header_names_read(header_names *self, const char *header) {
+    sized_count = 0;
+    text_read("blinky.h");
     sized_read();
+    if (strcmp(header, "blinky.h") != 0) {
+        text_read(header);
+        sized_read();
+    }
     self->count = 0;
     char owner[HEADER_NAME_BYTES] = ""; // The struct that is open, if one is.
     const char *start = text;

@@ -337,7 +337,7 @@ static const struct_row rows[] = {EVERY_PLACE(PLACE_ROW)};
 
 static void every_place_of_the_header_is_in_the_table(void) {
     static header_names names;
-    header_names_read(&names);
+    header_names_read(&names, "blinky.h");
     uint32_t count = 0;
     for (uint32_t index = 0; index < names.count; index += 1) {
         const header_name *one = &names.all[index];
