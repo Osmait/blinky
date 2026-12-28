@@ -1907,6 +1907,104 @@ test "with ! the file is read again, or what another program wrote is written ov
     try std.testing.expectEqualStrings("two.txt", std.fs.path.basename(stage.files.current().name));
 }
 
+test "a file that another program deletes is said once, and closing it asks" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.txt", "two\n" }, .{ "three.txt", "three\n" } });
+    defer own.close();
+    const io = std.testing.io;
+    const stage = &own.stage;
+    const files = &stage.files;
+    try own.show("two.txt");
+    try own.show("one.txt");
+    const count = files.list.items.len;
+    try own.folder.dir.deleteFile(io, "one.txt");
+    try std.testing.expectEqual(.gone, files.look());
+    try std.testing.expectEqual(.nothing, files.look());
+    try std.testing.expect(files.current().is_changed());
+    try stage.press("ctrl+w");
+    try std.testing.expectEqual(count, files.list.items.len);
+    try expect_said(&own, "one.txt was deleted, and this is its only copy. Again to close it");
+    try stage.press("ctrl+s");
+    try expect_said(&own, "Saved. The file was deleted, and is there again");
+    try expect_file(own.folder.dir, "one.txt", "one\n");
+    try std.testing.expect(!files.current().is_changed());
+    // The same one comes back, as when the branch changes twice: there is nothing to say or to save.
+    try own.folder.dir.rename("one.txt", own.folder.dir, "away.txt", io);
+    try std.testing.expectEqual(.gone, files.look());
+    try own.folder.dir.rename("away.txt", own.folder.dir, "one.txt", io);
+    try std.testing.expectEqual(.nothing, files.look());
+    try std.testing.expect(!files.current().is_changed());
+    // Another one in its place is read, and is of somebody else if there are changes here.
+    try own.folder.dir.deleteFile(io, "one.txt");
+    try std.testing.expectEqual(.gone, files.look());
+    try own.write("one.txt", "another one\n");
+    try std.testing.expectEqual(.read, files.look());
+    try expect_text(stage.model, "another one\n");
+    try stage.write("a");
+    try own.folder.dir.deleteFile(io, "one.txt");
+    try std.testing.expectEqual(.gone, files.look());
+    try own.write("one.txt", "of somebody\n");
+    try std.testing.expectEqual(.conflict, files.look());
+    try stage.press("ctrl+s");
+    try expect_said(&own, "Somebody else wrote the file. Save again to write over it");
+    // Nobody looked before the key, and it is of a file that is not on the screen.
+    try stage.press("ctrl+s");
+    try own.folder.dir.deleteFile(io, "one.txt");
+    try own.folder.dir.deleteFile(io, "two.txt");
+    try stage.press("ctrl+alt+s");
+    try expect_said(&own, "2 files saved");
+    try expect_file(own.folder.dir, "two.txt", "two\n");
+    // Whoever says it twice closes it.
+    try own.folder.dir.deleteFile(io, "one.txt");
+    try stage.press("ctrl+w");
+    try std.testing.expectEqual(count, files.list.items.len);
+    try stage.press("ctrl+w");
+    try std.testing.expectEqual(count - 1, files.list.items.len);
+}
+
+test "a file that was deleted is there the next time, and Vim asks too" {
+    const io = std.testing.io;
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.txt", "two\n" } });
+    defer own.close();
+    try own.start_vim();
+    const stage = &own.stage;
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const kept = try std.fmt.bufPrint(&room, "{s}/kept/here", .{own.at});
+    stage.files.kept = kept;
+    try own.show("two.txt");
+    try own.show("one.txt");
+    const count = stage.files.list.items.len;
+    for ([_][]const u8{ ":q", ":qa" }) |line| {
+        try own.folder.dir.deleteFile(io, "one.txt");
+        try type_keys(stage, line);
+        try stage.press("enter");
+        try expect_said(&own, "one.txt was deleted, and this is its only copy. With ! it closes");
+        try std.testing.expectEqual(count, stage.files.list.items.len);
+        try type_keys(stage, ":e!");
+        try stage.press("enter");
+        try expect_said(&own, "one.txt was deleted, and there is nothing to read");
+        try expect_text(stage.model, "one\n");
+        try type_keys(stage, ":up");
+        try stage.press("enter");
+        try expect_said(&own, "Saved. The file was deleted, and is there again");
+        try expect_file(own.folder.dir, "one.txt", "one\n");
+    }
+    // The window goes, and nobody looked since it was deleted.
+    const path = stage.files.current().path;
+    try own.folder.dir.deleteFile(io, "one.txt");
+    try std.testing.expectEqual(1, stage.files.keep_unsaved());
+    var later: Files = try .init(std.testing.allocator, io, path);
+    defer later.deinit();
+    later.has_servers = false;
+    later.kept = kept;
+    try later.open(path);
+    try expect_text(&later.current().model, "one\n");
+    try std.testing.expect(later.current().is_changed());
+    try later.save();
+    try expect_file(own.folder.dir, "one.txt", "one\n");
+}
+
 test "saving all the files says what the second time does" {
     var own: Project = undefined;
     try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.txt", "two\n" } });

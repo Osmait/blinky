@@ -66,6 +66,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:delmarks! a` is E474, and forgets nothing.
 - **Vim**: the indentation that Enter or `o` wrote goes away with the next Enter or Escape also when somebody else wrote in
   the text in between.
+- Both examples: a file that another program deletes, as git does when the branch changes, is said once and counts as one with
+  changes. Closing it asks, and saving makes it again and says so. It was closed without a word, and its text was lost.
 - LSP: the client does not say `dynamicRegistration` of `publishDiagnostics` any more, as the protocol has no such name.
 - LSP: `blk_lsp_pattern_has` and the scores of a selector answer zero to a text that is not UTF-8, or that has bytes and no
   letters. Several people: `blk_together_missing` takes an empty `seen` that has a pointer, as one without it.

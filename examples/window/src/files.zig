@@ -35,6 +35,9 @@ pub const File = struct {
     /// one that `save` asked about. Saving again writes over that one, and over no other.
     told: ?Version = null,
     asked: ?Version = null,
+    /// Another program deleted the file, so the text is its only copy until it is saved. It is said once.
+    is_gone: bool = false,
+    is_gone_told: bool = false,
     /// The file has bytes that are not UTF-8, which the text does not have. Saving asks once for each
     /// content.
     is_replaced: bool = false,
@@ -56,7 +59,7 @@ pub const File = struct {
     is_thrown: bool = false,
 
     pub fn is_changed(self: *const File) bool {
-        return self.model.document_info().content != self.saved_content;
+        return self.is_gone or self.model.document_info().content != self.saved_content;
     }
 };
 
@@ -264,17 +267,37 @@ pub const Files = struct {
         return .{ .time = found.mtime.nanoseconds, .size = found.size };
     }
 
+    /// One that cannot be seen for another reason may be there.
+    fn is_missing(files: *const Files, path: []const u8) bool {
+        _ = Dir.cwd().statFile(files.io, path, .{}) catch |failure| return switch (failure) {
+            error.FileNotFound, error.NotDir => true,
+            else => false,
+        };
+        return false;
+    }
+
+    /// Looks which files were there and are not any more. What closes one, or counts the ones that have
+    /// changes, looks first.
+    pub fn look_for_gone(files: *const Files) void {
+        for (files.list.items) |one| {
+            one.is_gone = one.stamp != null and files.is_missing(one.path);
+            if (!one.is_gone) one.is_gone_told = false;
+        }
+    }
+
     /// `error.Changed` if somebody else wrote the file, and `error.NotUtf8` if what it had would be
     /// lost. A second one writes over it, if nothing is new since then.
     pub fn save(files: *Files) !void {
         const one = files.current();
         const now: Version = .{ .stamp = files.stamp_of(one.path) };
-        if (!std.meta.eql(now.stamp, one.stamp) and !std.meta.eql(@as(?Version, now), one.asked)) {
+        // Of a file that is not there, nothing is lost.
+        const is_there = !files.is_missing(one.path);
+        if (is_there and !std.meta.eql(now.stamp, one.stamp) and !std.meta.eql(@as(?Version, now), one.asked)) {
             one.asked = now;
             return error.Changed;
         }
         var info = one.model.document_info();
-        if (one.is_replaced and one.replaced_asked != info.content) {
+        if (is_there and one.is_replaced and one.replaced_asked != info.content) {
             one.replaced_asked = info.content;
             return error.NotUtf8;
         }
@@ -289,6 +312,8 @@ pub const Files = struct {
         one.stamp = files.stamp_of(one.path);
         one.told = null;
         one.asked = null;
+        one.is_gone = false;
+        one.is_gone_told = false;
         one.is_replaced = false;
         one.mixed_content = null;
         files.forget(one);
@@ -313,6 +338,7 @@ pub const Files = struct {
     pub fn save_all(files: *Files) !u32 {
         const seen = files.at;
         var count: u32 = 0;
+        files.look_for_gone();
         for (files.list.items, 0..) |one, index| {
             if (!one.is_changed()) continue;
             files.at = index;
@@ -364,6 +390,7 @@ pub const Files = struct {
     /// For when the window closes: how many files have changes that will be there the next time.
     pub fn keep_unsaved(files: *Files) u32 {
         var count: u32 = 0;
+        files.look_for_gone();
         for (files.list.items) |one| {
             if (!one.is_changed() or one.is_thrown) {
                 files.forget(one);
@@ -477,12 +504,17 @@ pub const Files = struct {
         };
     }
 
-    pub const News = enum { nothing, read, conflict };
+    pub const News = enum { nothing, read, conflict, gone };
 
-    /// Whether somebody else wrote the current file. Without changes here it is read again, as one
-    /// step of undo.
+    /// Whether somebody else wrote the current file, or deleted it. Without changes here it is read
+    /// again, as one step of undo.
     pub fn look(files: *Files) News {
         const one = files.current();
+        files.look_for_gone();
+        if (one.is_gone) {
+            defer one.is_gone_told = true;
+            return if (one.is_gone_told) .nothing else .gone;
+        }
         const stamp = files.stamp_of(one.path) orelse return .nothing;
         if (std.meta.eql(@as(?Stamp, stamp), one.stamp)) return .nothing;
         if (one.is_changed()) return files.tell(one, stamp);

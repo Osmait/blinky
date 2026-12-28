@@ -32,7 +32,7 @@ start with:
 | --- | --- |
 | `ctrl+p` | A file of the project. Then `>` is for commands, `:` for a line, `@` for a symbol of the file, `#` for one of the project |
 | `ctrl+tab`, `ctrl+w`, `alt+left` | The next file, close this one, and back to where the cursor was |
-| `ctrl+s`, `ctrl+alt+s` | Save this file, or all of them. It says if somebody else wrote the file |
+| `ctrl+s`, `ctrl+alt+s` | Save this file, or all of them. It says if somebody else wrote the file, or deleted it |
 | `ctrl+f`, `ctrl+h`, `f3` | Find, replace, and the next match, with `alt+c`, `alt+w` and `alt+r` for case, words and patterns |
 | `ctrl+d`, `ctrl+shift+l`, `alt+click` | More cursors |
 | `ctrl+shift+[`, `ctrl+shift+]` | Fold and unfold. The arrow beside the number does both |

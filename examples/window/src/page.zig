@@ -10,6 +10,7 @@ const Action = action_zig.Action;
 const Order = action_zig.Order;
 const Code = @import("code.zig").Code;
 const Files = @import("files.zig").Files;
+const File = @import("files.zig").File;
 const Model = @import("model.zig").Model;
 const Popup = @import("popup.zig").Popup;
 const vim_zig = @import("vim.zig");
@@ -115,7 +116,7 @@ pub const Page = struct {
         has_no_kept: bool = false,
     };
 
-    const Closing = struct { file: *const anyopaque, content: u32 };
+    const Closing = struct { file: *const anyopaque, content: u32, is_gone: bool };
     const Moment = struct { file: ?*const anyopaque = null, content: u32 = 0, cursor: u64 = 0 };
 
     fn moment_of(page: *const Page) Moment {
@@ -337,6 +338,7 @@ pub const Page = struct {
             page.say(":{s} is only for the whole file here", .{name});
             return false;
         }
+        files.look_for_gone();
         const is_changed = files.current().is_changed();
         // Only a `!` says yes, and to nothing that comes later.
         files.ask_again();
@@ -376,6 +378,10 @@ pub const Page = struct {
     fn read_again(page: *Page, context: *Context, is_forced: bool) bool {
         const files = page.data.files;
         const one = files.current();
+        if (one.is_gone) {
+            page.say("{s} was deleted, and there is nothing to read", .{one.name});
+            return false;
+        }
         if (one.is_changed() and !is_forced) {
             page.say("{s} has changes. With ! it goes back to the file", .{one.name});
             return false;
@@ -396,20 +402,26 @@ pub const Page = struct {
         const files = page.data.files;
         const one = files.current();
         if (one.is_changed() and !is_forced) {
-            page.say("{s} has changes. With ! it closes without them", .{one.name});
+            page.say_open(one);
             return false;
         }
         if (files.list.items.len == 1) return page.quit_all(context, is_forced);
-        page.data.closing = .{ .file = one, .content = one.model.document_info().content };
+        page.data.closing = .{ .file = one, .content = one.model.document_info().content, .is_gone = one.is_gone };
         page.close_file(context);
         return true;
+    }
+
+    /// Why a line of Vim did not close it.
+    fn say_open(page: *Page, one: *const File) void {
+        if (one.is_gone) return page.say("{s} was deleted, and this is its only copy. With ! it closes", .{one.name});
+        page.say("{s} has changes. With ! it closes without them", .{one.name});
     }
 
     fn quit_all(page: *Page, context: *Context, is_forced: bool) bool {
         for (page.data.files.list.items) |one| {
             if (is_forced) one.is_thrown = true;
             if (is_forced or !one.is_changed()) continue;
-            page.say("{s} has changes. With ! it closes without them", .{one.name});
+            page.say_open(one);
             return false;
         }
         if (page.data.is_leaving) return false;
@@ -446,11 +458,14 @@ pub const Page = struct {
 
     /// False if it was not, and why is said.
     fn save(page: *Page, by: Saving) bool {
-        page.data.files.save() catch |failure| {
+        const files = page.data.files;
+        files.look_for_gone();
+        const was_gone = files.current().is_gone;
+        files.save() catch |failure| {
             page.say_unsaved(failure, by);
             return false;
         };
-        page.say("Saved", .{});
+        page.say("{s}", .{if (was_gone) "Saved. The file was deleted, and is there again" else "Saved"});
         return true;
     }
 
@@ -492,9 +507,11 @@ pub const Page = struct {
         const files = page.data.files;
         const one = files.current();
         if (files.list.items.len == 1) return page.say("It is the only file", .{});
-        const closing: Closing = .{ .file = one, .content = one.model.document_info().content };
+        files.look_for_gone();
+        const closing: Closing = .{ .file = one, .content = one.model.document_info().content, .is_gone = one.is_gone };
         if (one.is_changed() and !std.meta.eql(page.data.closing, @as(?Closing, closing))) {
             page.data.closing = closing;
+            if (one.is_gone) return page.say("{s} was deleted, and this is its only copy. Again to close it", .{one.name});
             return page.say("{s} has changes. Again to close it without them", .{one.name});
         }
         // The text looks at another one before this one goes.
@@ -727,6 +744,7 @@ pub const Page = struct {
             .nothing => return,
             .read => page.say("{s}", .{if (page.data.files.current().mixed_content == null) "Read again: somebody else wrote it" else "Read again: somebody else wrote it, and its lines end in two ways"}),
             .conflict => page.say("Somebody else wrote the file, and it has changes here", .{}),
+            .gone => page.say("The file was deleted, and only this text is left", .{}),
         }
         page.found(context);
         context.notify();

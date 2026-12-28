@@ -75,7 +75,8 @@ const Monkey = struct {
             90...92 => try stage.compose(words[random.uintLessThan(usize, words.len)]),
             93...95 => try monkey.press(gpuzi.testing.stroke("enter")),
             96, 97 => stage.files.listen(),
-            else => try monkey.interrupt(),
+            98 => try monkey.interrupt(),
+            else => try monkey.vanish(),
         }
     }
 
@@ -112,6 +113,52 @@ const Monkey = struct {
             if (which < 2 and was_said) return;
             return error.WrittenOver;
         }
+    }
+
+    /// Another program deletes the file. The text is its only copy, so closing it once leaves it there, and
+    /// saving it any way makes the file again.
+    fn vanish(monkey: *Monkey) !void {
+        const own = &monkey.own;
+        const stage = &own.stage;
+        const random = monkey.random;
+        for (0..2) |_| try monkey.press(gpuzi.testing.stroke("escape"));
+        // The keys are of a box that is still open, and not of the text.
+        if (monkey.has_box()) return;
+        const one = stage.files.current();
+        const count = stage.files.list.items.len;
+        note("another program deletes it", .{});
+        own.folder.dir.deleteFile(std.testing.io, one.path) catch return;
+        if (random.boolean()) _ = stage.files.look();
+        if (random.boolean()) {
+            if (monkey.has_vim) try monkey.run_line(":q") else try monkey.press(gpuzi.testing.stroke("ctrl+w"));
+            if (stage.files.list.items.len != count or stage.files.current() != one) return error.ClosedTheOnlyCopy;
+        }
+        switch (random.uintLessThan(u32, if (monkey.has_vim) 5 else 2)) {
+            0 => try monkey.press(gpuzi.testing.stroke("ctrl+s")),
+            1 => try monkey.press(gpuzi.testing.stroke("ctrl+alt+s")),
+            2 => try monkey.run_line(":w"),
+            3 => try monkey.run_line(":wa"),
+            else => try monkey.run_line(":up"),
+        }
+        own.folder.dir.access(std.testing.io, one.path, .{}) catch |failure| {
+            var page = stage.ui.lease(stage.page).?;
+            defer page.release();
+            std.debug.print("{s} is not there, and the window says: {s}\n", .{ one.name, page.value.data.message });
+            return failure;
+        };
+    }
+
+    fn has_box(monkey: *Monkey) bool {
+        const stage = &monkey.own.stage;
+        var page = stage.ui.lease(stage.page).?;
+        defer page.release();
+        return page.value.data.quick.is_open or stage.files.current().model.find.is_open;
+    }
+
+    fn run_line(monkey: *Monkey, line: []const u8) !void {
+        note("{s}", .{line});
+        for (line) |letter| try monkey.own.stage.write(&.{letter});
+        try monkey.press(gpuzi.testing.stroke("enter"));
     }
 
     /// A letter more in the word that is there, some time for the source, and what somebody does then.

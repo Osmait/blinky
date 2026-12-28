@@ -253,6 +253,45 @@ static void saving_asks_if_somebody_else_wrote(void) {
     TEST_CHECK(WIFEXITED(status));
 }
 
+// Another program deletes the file, as git when the branch changes. What the screen has is the only
+// copy, so it is said once, without a key, and closing asks as if there were changes.
+static void a_deleted_file_is_not_forgotten(void) {
+    terminal_open();
+    TEST_CHECK(terminal_shows("one"));
+    TEST_CHECK(remove(path) == 0);
+    TEST_CHECK(terminal_shows("The file was deleted, and only this text is left"));
+    terminal_keys("\x11");
+    TEST_CHECK(terminal_shows("The file was deleted: Ctrl+Q again to quit"));
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Saved: the file was deleted, and is there again"));
+    TEST_CHECK(file_has("one"));
+    // Also when it goes just before the key, and nobody had time to look.
+    TEST_CHECK(remove(path) == 0);
+    terminal_keys("\x11");
+    TEST_CHECK(terminal_shows("The file was deleted: Ctrl+Q again to quit"));
+    // Whoever knows it may leave.
+    TEST_CHECK(write(self.master, "\x11", 1) == 1);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+}
+
+static void vim_asks_if_the_file_was_deleted(void) {
+    has_vim = true;
+    terminal_open();
+    has_vim = false;
+    TEST_CHECK(terminal_shows("one"));
+    TEST_CHECK(remove(path) == 0);
+    terminal_keys(":q\r");
+    TEST_CHECK(terminal_shows("The file was deleted (add ! to override)"));
+    // `:x` writes only what is not in the file, and nothing is.
+    terminal_keys(":x\r");
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+    TEST_CHECK(file_has("one"));
+}
+
 static void vim_asks_if_somebody_else_wrote(void) {
     has_vim = true;
     terminal_open();
@@ -621,6 +660,8 @@ int main(int count, char **arguments) {
         TEST_CASE(a_letter_of_several_bytes_does_not_wait),
         TEST_CASE(saving_asks_if_somebody_else_wrote),
         TEST_CASE(vim_asks_if_somebody_else_wrote),
+        TEST_CASE(a_deleted_file_is_not_forgotten),
+        TEST_CASE(vim_asks_if_the_file_was_deleted),
         TEST_CASE(a_full_disk_takes_nothing_away),
 #ifdef __linux__
         TEST_CASE(saving_keeps_the_access_list),

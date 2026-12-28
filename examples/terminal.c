@@ -187,6 +187,7 @@ typedef struct find_box {
 #define POPUP_CELLS 60U
 #define DOTS "\xE2\x80\xA6" // Three of them in one letter.
 #define ANSWER_MS 10000     // That a run without a terminal waits for a server.
+#define LOOK_MS 2000        // Between two looks at whether the file is still there.
 
 // What the server says that is wrong, and where it is now.
 typedef struct problem {
@@ -291,6 +292,7 @@ typedef struct app {
     bool quit_asked;
     bool is_replaced; // The file has bytes that are not UTF-8, and the text does not.
     bool is_foreign;  // Somebody else wrote the file after it was read or saved.
+    bool is_gone;     // Somebody else deleted it, and the text is the only copy.
     bool save_asked;
     bool is_dragging;
     uint64_t undo_bytes; // The next reserve for undo.
@@ -331,6 +333,11 @@ static uint32_t content_now(const app *self) {
     blk_document_info info = {.size = sizeof(info)};
     (void)blk_document_info_get(self->document, &info);
     return info.content;
+}
+
+// Whether closing loses something: what was written here, or all of it if the file was deleted.
+static bool is_unsaved(const app *self) {
+    return content_now(self) != self->saved_content || self->is_gone;
 }
 
 // Its texts are there until the next key.
@@ -1805,7 +1812,7 @@ static void state_put(const app *self, bytes *to) {
     (void)blk_text_place(app_text(self), cursor, &place);
     line_range(self, place.line, &line_start, &line_end);
     (void)blk_text_place(app_text(self), line_start, &start);
-    bytes_text(to, content_now(self) != self->saved_content ? " +  " : "    ");
+    bytes_text(to, is_unsaved(self) ? " +  " : "    ");
     bytes_number(to, place.line + 1U);
     bytes_text(to, ":");
     bytes_number(to, place.unit - start.unit + 1U);
@@ -2098,7 +2105,7 @@ static file_stamp file_stamp_of(const struct stat *file) {
         .seconds = written.tv_sec, .nanoseconds = written.tv_nsec, .size_bytes = file->st_size};
 }
 
-// Whether somebody wrote the file since the last look. If it is gone, saving it loses nothing.
+// Whether somebody wrote the file since the last look. If it is gone, saving loses nothing of it.
 static bool file_look(app *self) {
     struct stat file;
     if (stat(self->path, &file) != 0) return false;
@@ -2110,6 +2117,26 @@ static bool file_look(app *self) {
     }
     self->stamp = now;
     self->is_foreign = true;
+    return true;
+}
+
+// Looks whether the file that was there is there. That it is gone is said once. Whether it is
+// another thing than before.
+static bool file_look_gone(app *self) {
+    struct stat file;
+    const file_stamp *last = &self->stamp;
+    const bool was_there = last->seconds != 0 || last->nanoseconds != 0 || last->size_bytes != 0;
+    const bool was_gone = self->is_gone;
+    // One that cannot be seen for another reason may be there.
+    self->is_gone = was_there && stat(self->path, &file) != 0 &&
+                    (errno == ENOENT || errno == ENOTDIR);
+    if (self->is_gone == was_gone) return false;
+    if (self->is_gone) {
+        self->quit_asked = false; // Who said yes did not know of it.
+        self->is_foreign = false; // Nothing of somebody else is there.
+        (void)snprintf(self->message, sizeof(self->message),
+            "The file was deleted, and only this text is left");
+    }
     return true;
 }
 
@@ -2242,6 +2269,7 @@ static char *file_real(const char *path) {
 
 // False if it was not saved, and the message says why.
 static bool file_save(app *self) {
+    (void)file_look_gone(self);
     // Who said yes did not know of what came later.
     const bool is_news = file_look(self);
     if (is_news || ((self->is_foreign || self->is_replaced) && !self->save_asked)) {
@@ -2273,7 +2301,9 @@ static bool file_save(app *self) {
     if (self->help.document != 0) {
         (void)blk_lsp_document_saved(self->help.link.lsp, self->help.document);
     }
-    (void)snprintf(self->message, sizeof(self->message), "Saved");
+    (void)snprintf(self->message, sizeof(self->message), "%s",
+        self->is_gone ? "Saved: the file was deleted, and is there again" : "Saved");
+    self->is_gone = false;
     return true;
 }
 
@@ -2425,12 +2455,13 @@ static const vim_line *vim_line_of(app *self, const blk_vim_event *event) {
 // False if it was not done, and the message says why.
 static bool vim_command(app *self, const blk_vim_event *event) {
     const bool is_forced = (event->flags & BLK_VIM_EVENT_BANG) != 0;
-    const bool is_changed = content_now(self) != self->saved_content;
+    (void)file_look_gone(self);
+    const bool is_changed = is_unsaved(self);
     const vim_line *line = vim_line_of(self, event);
     if (line == NULL) return false;
     if (!line->is_saving && is_changed && !is_forced) {
-        (void)snprintf(
-            self->message, sizeof(self->message), "No write since last change (add ! to override)");
+        (void)snprintf(self->message, sizeof(self->message), "%s (add ! to override)",
+            self->is_gone ? "The file was deleted" : "No write since last change");
         return false;
     }
     if (line->is_saving && (is_changed || !line->is_lazy)) {
@@ -2820,6 +2851,18 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
     self->is_dragging = true;
 }
 
+// Quits, or says what would be lost: then a second one quits.
+static void quit_ask(app *self) {
+    (void)file_look_gone(self);
+    if (!is_unsaved(self) || self->quit_asked) {
+        self->is_quitting = true;
+    } else {
+        self->quit_asked = true;
+        (void)snprintf(self->message, sizeof(self->message), "%s: Ctrl+Q again to quit",
+            self->is_gone ? "The file was deleted" : "Not saved");
+    }
+}
+
 static void key_control(app *self, uint8_t key) {
     if (self->vim != NULL) {
         vim_control(self, key);
@@ -2855,12 +2898,7 @@ static void key_control(app *self, uint8_t key) {
         (void)run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, (const uint8_t *)"\n", 1);
         break;
     case 0x11:
-        if (content_now(self) == self->saved_content || self->quit_asked) {
-            self->is_quitting = true;
-        } else {
-            self->quit_asked = true;
-            (void)snprintf(self->message, sizeof(self->message), "Not saved: Ctrl+Q again to quit");
-        }
+        quit_ask(self);
         break;
     case 0x13:
         (void)file_save(self);
@@ -3453,9 +3491,10 @@ static void app_close(app *self) {
     free(self->paste.data);
 }
 
-// While nobody writes: a new size of the screen, the colours that are late, the folds after an
-// edit, and the lines that nobody saw. Whether there is something new to draw.
+// While nobody writes: a file that is gone, a new size of the screen, the colours that are late,
+// the folds after an edit, and the lines that nobody saw. Whether there is something new to draw.
 static bool rest(app *self) {
+    if (file_look_gone(self)) return true;
     while (!keys_wait(0)) {
         if (terminal_mode_is_new()) {
             shown_forget(self); // Also with the size of before: it may have been another one.
@@ -3479,15 +3518,17 @@ static bool rest(app *self) {
     return false;
 }
 
-// Waits for keys, for something of the server, for another size or for the end of a key of Vim.
-// Whether there are keys.
+// Waits for keys, for something of the server, for another size, for the end of a key of Vim or for
+// the next look at the file. Whether there are keys.
 static bool events_wait(const app *self) {
     const server *link = &self->help.link;
     struct pollfd files[4] = {{.fd = STDIN_FILENO, .events = POLLIN},
         {.fd = link->out, .events = POLLIN},
         {.fd = server_is_sending(link) ? link->in : -1, .events = POLLOUT},
         {.fd = terminal_mode_file(), .events = POLLIN}};
-    return poll(files, 4, vim_wait(self)) > 0 && files[0].revents != 0;
+    const int wait = vim_wait(self);
+    const int most = wait < 0 || wait > LOOK_MS ? LOOK_MS : wait;
+    return poll(files, 4, most) > 0 && files[0].revents != 0;
 }
 
 static bool arguments_read(app *self, int count, char **arguments) {
