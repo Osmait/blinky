@@ -882,7 +882,6 @@ static void insert_starts_at(bk_vim_window *window, uint32_t place, bool had_cha
         insert->is_first_kept = true;
     } else {
         insert->start_first = place;
-        if (!had_changed) insert->rows_moved = insert->rows_waiting > 0;
     }
 }
 
@@ -910,6 +909,8 @@ static void insert_start_again(bk_vim_window *window) {
     if (window->insert.rows_waiting > 0 && row != window->insert.rows_first) {
         bk_vim_insert_alone(window);
     }
+    if (window->insert.rows_waiting > 0 && !window->insert.has_changed)
+        bk_vim_insert_rows_go(window);
     if (!bk_vim_repeat_is_of(window)) insert_record_again(window);
 }
 
@@ -1010,7 +1011,9 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     const uint32_t place = window->cursor;
     insert_start_again(window);
     bool is_known = false;
+    const bk_vim_rows_before before = bk_vim_insert_rows_before(window);
     const bool is_good = bk_vim_insert_act(window, key, &is_known);
+    if (is_good) bk_vim_insert_rows_follow(window, key, before);
     if (!is_known && is_typed) window->is_unhandled = true;
     if (had_moved && is_good) insert_starts_at(window, place, had_changed);
     return is_good;

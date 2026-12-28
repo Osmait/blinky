@@ -24,6 +24,22 @@ void bk_vim_insert_raw_text(bk_vim_window *window, bk_vim_text text);
 /// there is no room, and nothing changed.
 bool bk_vim_insert_rows_wait(bk_vim_window *window, uint32_t bytes);
 
+/// The first key after an arrow, with nothing typed in the block: the rows that wait go there too.
+void bk_vim_insert_rows_go(bk_vim_window *window);
+
+/// The line of the cursor before a key.
+typedef struct bk_vim_rows_before {
+    uint32_t row;
+    uint32_t column;
+    uint32_t size;
+} bk_vim_rows_before;
+
+bk_vim_rows_before bk_vim_insert_rows_before(const bk_vim_window *window);
+
+/// After a key: CTRL-T, CTRL-D and what deletes letters move the place of what was typed in the
+/// first line of the rows that wait.
+void bk_vim_insert_rows_follow(bk_vim_window *window, uint32_t key, bk_vim_rows_before before);
+
 /// The end of the insert: the rows that wait get what their first line has more than before. They
 /// get nothing if an insert ends in another line, or if the lines are not the same. False without
 /// room.

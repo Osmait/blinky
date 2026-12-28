@@ -2525,6 +2525,28 @@ static void a_block_starts_again_after_an_arrow(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+/// Each line gets what was typed, at the column where it was typed, and no piece of the first one.
+/// In the last five Neovim writes a letter of that line, as in `thre e four`.
+static void a_block_with_an_arrow_gets_only_what_was_typed(void) {
+    static const commands_row rows[] = {{"abcdef ghi\nmnopqr stu", "l<C-v>jI<Right>xy<C-t>z<Esc>",
+                                            "\tabxyzcdef ghi\nmnxyzopqr stu", ANYWHERE, NULL},
+        {"abcdef ghi\nmnopqr stu", "l<C-v>jI<End>xy<C-t><Esc>", "\tabcdef ghixy\nmnopqr stuxy",
+            ANYWHERE, NULL},
+        {"abcdef ghi\nmnopqr stu", "l<C-v>jA<Home>x<C-t><Esc>", "\txabcdef ghi\n\txmnopqr stu",
+            ANYWHERE, NULL},
+        {"abcdef ghi\nmnopqr stu", "l<C-v>jI<Right><BS>x<Esc>", "axcdef ghi\nmnopqr stu", ANYWHERE,
+            NULL},
+        {"one two XY\nthree four", "w<C-v>jI<Left>b<Esc>", "oneb two XY\nthrbee four", 3, NULL},
+        {"one two XY\nthree four", "w<C-v>jI<Home>b<Esc>", "bone two XY\nbthree four", 0, NULL},
+        {"one two XY\nthree four", "w<C-v>jA<Right>b<Esc>", "one twbo XY\nthree bfour", ANYWHERE,
+            NULL},
+        {"one two XY\nthree four", "w<C-v>jc<Right>b<Esc>", "one wbo XY\nthre bfour", ANYWHERE,
+            NULL},
+        {"one two XY\nthree four", "w<C-v>jA<End>b<Esc>", "one two XYb\nthree fourb", ANYWHERE,
+            NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 /// It is the last pattern from then on, with its flags, but `~` is the text of before.
 static void a_refused_pattern_is_remembered(void) {
     static const commands_row rows[] = {
@@ -2614,6 +2636,7 @@ int main(void) {
         TEST_CASE(the_blanks_before_a_pattern_mean_nothing),
         TEST_CASE(a_key_of_two_parts_takes_both), TEST_CASE(a_ctrl_backslash_leaves_every_mode),
         TEST_CASE(a_block_starts_again_after_an_arrow),
+        TEST_CASE(a_block_with_an_arrow_gets_only_what_was_typed),
         TEST_CASE(a_tilde_is_the_last_replacement_that_is_a_text),
         TEST_CASE(a_refused_pattern_is_remembered), TEST_CASE(a_loose_mark_is_of_the_blank_before),
         TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo)};
