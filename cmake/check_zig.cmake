@@ -68,6 +68,12 @@ if(NOT ZIG)
   message(STATUS "There is no Zig here, so only the list was compared")
   return()
 endif()
+# Zig never takes out of its cache what is old: each change leaves a library of 37 MB there.
+file(GLOB libraries "${BUILD}/zig/o/*/libblinky.a")
+list(LENGTH libraries libraries_count)
+if(libraries_count GREATER 6)
+  file(REMOVE_RECURSE "${BUILD}/zig")
+endif()
 execute_process(COMMAND "${ZIG}" build test --cache-dir "${BUILD}/zig" --prefix "${BUILD}/zig-out"
   WORKING_DIRECTORY "${ROOT}" RESULT_VARIABLE result ERROR_VARIABLE error)
 if(NOT result EQUAL 0)
