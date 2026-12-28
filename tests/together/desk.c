@@ -131,6 +131,25 @@ bool desk_steps(const desk *self, uint32_t work) {
     return result == BLK_OK;
 }
 
+void desk_shows(const desk *from, const desk *to) {
+    uint8_t message[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    blk_selection selections[DESK_SELECTIONS_MAX];
+    uint64_t size = 0;
+    const uint32_t count = blk_editor_selections(from->editor, selections, DESK_SELECTIONS_MAX);
+    TEST_CHECK(count > 0 && count <= DESK_SELECTIONS_MAX);
+    const blk_together_cursors cursors = {
+        .size = sizeof(cursors), .count = count, .selections = selections};
+    TEST_CHECK(blk_together_cursors_write(
+                   from->together, &cursors, message, sizeof(message), &size) == BLK_OK);
+    TEST_CHECK(blk_together_receive(to->together, message, size, 0) == BLK_OK);
+}
+
+blk_selection desk_sees(const desk *self) {
+    blk_selection selection = {.anchor = 0};
+    TEST_CHECK(blk_together_selections(self->together, 0, &selection, 1) > 0);
+    return selection;
+}
+
 bool desk_gets(const desk *to, const desk *from) {
     uint8_t message[4096];
     uint64_t size = 0;

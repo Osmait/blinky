@@ -176,6 +176,35 @@ static void test_a_selection_does_not_take_what_others_write(void) {
     }
 }
 
+// Another person sees in a selection what its owner has in it.
+static void test_others_see_the_selection_of_its_owner(void) {
+    static const struct {
+        blk_selection selected;
+        uint32_t start; // Where the other one writes `XY`.
+        uint32_t end;
+        blk_selection wanted; // For both.
+    } rows[] = {{{4, 7}, 4, 4, {6, 9}}, {{7, 4}, 4, 4, {9, 6}}, {{0, 11}, 0, 0, {2, 13}},
+        {{4, 7}, 7, 7, {4, 7}}, {{7, 4}, 7, 7, {7, 4}}, {{5, 5}, 5, 5, {5, 5}},
+        {{0, 0}, 0, 0, {0, 0}}, {{0, 11}, 11, 11, {0, 11}}, {{11, 11}, 11, 11, {11, 11}},
+        {{4, 7}, 3, 4, {5, 8}}, {{4, 7}, 7, 8, {4, 7}}};
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        desk desks[2];
+        desk_open(&desks[0], "foo bar baz", 71);
+        desk_open(&desks[1], "", 42);
+        desk_gets(&desks[1], &desks[0]);
+        TEST_CHECK(blk_editor_select(desks[0].editor, &rows[row].selected, 1, NULL) == BLK_OK);
+        desk_shows(&desks[0], &desks[1]);
+        desk_writes(&desks[1], rows[row].start, rows[row].end, "XY");
+        desk_gets(&desks[0], &desks[1]);
+        const blk_selection wanted = rows[row].wanted;
+        desk_selection_is(&desks[0], wanted.anchor, wanted.cursor);
+        const blk_selection seen = desk_sees(&desks[1]);
+        TEST_CHECK(seen.anchor == wanted.anchor && seen.cursor == wanted.cursor);
+        desk_close(&desks[0]);
+        desk_close(&desks[1]);
+    }
+}
+
 // Another one writes over all that was selected.
 static void test_a_selection_that_goes_away_is_a_cursor(void) {
     desk desks[2];
@@ -311,6 +340,7 @@ int main(void) {
         TEST_CASE(test_a_word_is_one_step),
         TEST_CASE(test_words_typed_at_once_are_whole),
         TEST_CASE(test_a_selection_does_not_take_what_others_write),
+        TEST_CASE(test_others_see_the_selection_of_its_owner),
         TEST_CASE(test_a_selection_that_goes_away_is_a_cursor),
         TEST_CASE(test_a_place_of_a_snippet_does_not_take_what_others_write),
         TEST_CASE(test_a_linked_name_does_not_take_what_others_write),

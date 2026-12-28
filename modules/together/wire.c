@@ -179,8 +179,9 @@ static bool wire_cursors_are_good(bk_wire_reader *reader, uint32_t people) {
     const uint32_t selections = bk_wire_read(reader);
     if (selections > wire_left(reader)) return false; // Each one takes two bytes at least.
     for (uint32_t index = 0; index < 2U * selections && !reader->is_wrong; index += 1) {
+        // All the people again are for a place before the letter.
         const uint32_t person = bk_wire_read(reader);
-        if (person > people) return false;
+        if (person > 2U * people) return false;
         if (person > 0) (void)bk_wire_read(reader);
     }
     BK_ASSERT(reader->at <= reader->size);

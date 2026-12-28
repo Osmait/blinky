@@ -206,7 +206,8 @@ blk_result blk_together_present_get(
     const blk_together *together, uint32_t index, blk_together_present *present);
 
 // The selections of one of them, in the text of now. The ones next to letters that did not come
-// yet are left out. Answers how many there are.
+// yet are left out. What somebody else writes at an end of a selection is not in it, as in the
+// editor of its owner. Answers how many there are.
 uint32_t blk_together_selections(const blk_together *together, uint32_t index,
     blk_selection *selections, uint32_t selections_max);
 

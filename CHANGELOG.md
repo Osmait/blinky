@@ -214,6 +214,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Several people in one document**: what another person writes at an end of a selection is not selected, so the next key does
   not delete it, and two words that are typed at once in one place are not mixed. The same for the names that change together
   and the places of a snippet. What the app writes still goes in the selection, as in Monaco.
+- **Several people in one document**: what somebody writes just before the selection of another person is not painted as
+  selected by them. The message of the cursors names the first end of a selection in another way: a copy from before this does
+  not take the ones that have letters selected, and answers `BLK_INVALID`. The edits, and the sessions in a file, are the same.
 - **Several people in one document**: deleting words of others that are only half in the text, as the document has no room for
   the rest, is refused with `BLK_LIMIT_REACHED` if there are few runs left. With six of them it ended the app.
 - **Language servers**: a server that registers several methods with one `id` and takes one of them back loses only that one. It

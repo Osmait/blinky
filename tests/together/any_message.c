@@ -178,7 +178,7 @@ static void any_cursors_write(bk_wire_writer *writer, const uint8_t *data, uint3
     bk_wire_write_bytes(writer, (const uint8_t *)"a\xC3\xA9", 3);
     bk_wire_write(writer, places / 2U);
     for (uint32_t place = 0; place < places; place += 1) {
-        const uint32_t person = data[0] % (PEOPLE + 1U);
+        const uint32_t person = data[0] % ((2U * PEOPLE) + 1U); // After its letter, or before it.
         bk_wire_write(writer, person);
         if (person > 0) bk_wire_write(writer, any_number(data[1], 32));
         data = &data[2];

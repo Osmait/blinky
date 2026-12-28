@@ -30,10 +30,12 @@ typedef struct bk_own {
     uint32_t undo_entry;
 } bk_own;
 
-/// A cursor is after a letter, or at the start of the text if `person` is zero.
+/// A cursor is after a letter, or at the start of the text if `person` is zero. The first end of a
+/// selection is before one, so what is written there is not in it.
 typedef struct bk_letter_name {
     uint64_t person;
     uint32_t count;
+    uint32_t is_before; // 1 if the place is before the letter.
 } bk_letter_name;
 
 typedef struct bk_present {

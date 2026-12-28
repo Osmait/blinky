@@ -182,6 +182,14 @@ Second is at 13
 
 `blk_together_gone` takes away the cursors of somebody who left. Their text stays.
 
+What somebody writes at an end of a selection is not in it, for its owner and for all who see it. There is one place where
+they may differ until the owner sends their cursors again: when another person replaces the text where a cursor is, its
+owner has it before the new text, and the others may see it after it. So the app sends the cursors also after a step that
+moved them, and not only after a key.
+
+A copy with a version of Blinky from before this was so does not take the message of a selection with letters, and answers
+`BLK_INVALID`. It takes the edits as always, and a session that was saved in a file opens in both.
+
 ## Undo
 
 Undo and redo are the ones of the document and of the editor, with the same steps: a word that is typed is one step,

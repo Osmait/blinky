@@ -41,5 +41,9 @@ void desk_types(const desk *self, const char *text);
 /// All that the other one has to send, and all of its steps. False if the editor is in the middle
 /// of something, and what came waits.
 bool desk_gets(const desk *to, const desk *from);
+/// The selections of one are sent to the other one, who has the same text.
+void desk_shows(const desk *from, const desk *to);
+/// What this one sees of the main selection of the other one.
+blk_selection desk_sees(const desk *self);
 /// Goes on with what waits.
 bool desk_steps(const desk *self, uint32_t work);

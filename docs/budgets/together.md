@@ -90,7 +90,11 @@ Numbers take from 1 to 5 bytes, by their size.
 | --- | --- |
 | Edits | The people that it names. Then the edits, each one with who did it and its count: write, delete, undo or redo. The letters that they name say what is needed before |
 | Seen | How much of each person is here. Who gets it answers with the edits that are missing |
-| Cursors | Who, a count that goes up, a name, and the selections, as letters and not as places |
+| Cursors | Who, a count that goes up, a name, and the selections, as letters and not as places. Each end is the number of who wrote its letter in the list of people, and the count of the letter. The start of the text is 0, alone |
+
+The first end of a selection is before its letter, and its number has the people of the list added to it. The other end and
+a cursor are after theirs. A copy from before this was so refuses a message with a selection that has letters, and one here
+takes all of the old ones. The edits, and so a session in a file, are the same as before.
 
 - **Repeated**: what is here already is passed over. **Early**: it waits in the inbox.
 - **The list of edits has what an edit speaks of before it**, also the letters that its key had seen. A text goes on in an

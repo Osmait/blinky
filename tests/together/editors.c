@@ -172,7 +172,8 @@ static bool is_letter(uint8_t byte) {
 }
 
 static uint32_t letter_bit(uint8_t byte) {
-    return is_letter(byte) ? 1U << (uint32_t)(byte - 'a') : 0;
+    const uint32_t at = (uint32_t)byte - 'a';
+    return at < 26U ? 1U << at : 0;
 }
 
 static letters_there letters_of(const uint8_t *text, uint32_t size, uint32_t first, uint32_t last) {
@@ -183,6 +184,20 @@ static letters_there letters_of(const uint8_t *text, uint32_t size, uint32_t fir
         if (at >= first) there.inside |= letter_bit(text[at]);
     }
     return there;
+}
+
+// The letters that a selection has, and its ends, are the ones of before that are still there.
+// What others wrote beside it is not in it.
+static void selection_has(const uint8_t *text, uint32_t size, blk_selection now, letters_there old,
+    const uint8_t ends[2]) {
+    const uint32_t alive = letters_of(text, size, 0, size).inside;
+    const uint32_t first = (uint32_t)(now.anchor < now.cursor ? now.anchor : now.cursor);
+    const uint32_t last = (uint32_t)(now.anchor < now.cursor ? now.cursor : now.anchor);
+    const letters_there there = letters_of(text, size, first, last);
+    TEST_CHECK(there.before == (old.before & alive));
+    TEST_CHECK(there.inside == (old.inside & alive));
+    if ((alive & letter_bit(ends[0])) != 0) TEST_CHECK(text[first] == ends[0]);
+    if ((alive & letter_bit(ends[1])) != 0) TEST_CHECK(text[last - 1U] == ends[1]);
 }
 
 static void somebody_writes(editors *self, const desk *one) {
@@ -199,6 +214,7 @@ static void somebody_writes(editors *self, const desk *one) {
 
 // One selects, others write, and the selection has the letters of before that are still there. Its
 // first letter is still at its start, and the last one at its end, unless somebody took them out.
+// The others see the same.
 // False if there is not much to select.
 static bool letters_step(editors *self, const desk *one, const desk *other) {
     static uint8_t text[DESK_TEXT_MAX];
@@ -214,6 +230,8 @@ static bool letters_step(editors *self, const desk *one, const desk *other) {
     TEST_CHECK(blk_editor_select(one->editor, &wanted, 1, NULL) == BLK_OK);
     const letters_there old = letters_of(text, size, first, last);
     const uint8_t ends[2] = {first < last ? text[first] : 0, first < last ? text[last - 1U] : 0};
+    const uint8_t left = first > 0 ? text[first - 1U] : 0;
+    desk_shows(one, other);
     const uint32_t edits = 1U + (next(self) % 4U);
     for (uint32_t edit = 0; edit < edits; edit += 1) somebody_writes(self, other);
     TEST_CHECK(desk_gets(one, other));
@@ -222,14 +240,16 @@ static bool letters_step(editors *self, const desk *one, const desk *other) {
     const uint32_t alive = letters_of(text, size, 0, size).inside;
     blk_selection now = {.anchor = 0};
     TEST_CHECK(blk_editor_selections(one->editor, &now, 1) == 1);
-    first = (uint32_t)(now.anchor < now.cursor ? now.anchor : now.cursor);
-    last = (uint32_t)(now.anchor < now.cursor ? now.cursor : now.anchor);
-    const letters_there there = letters_of(text, size, first, last);
-    TEST_CHECK(there.before == (old.before & alive));
-    TEST_CHECK(there.inside == (old.inside & alive));
-    TEST_CHECK(first == last || ((now.anchor < now.cursor) == is_forward && old.inside != 0));
-    if ((alive & letter_bit(ends[0])) != 0) TEST_CHECK(text[first] == ends[0]);
-    if ((alive & letter_bit(ends[1])) != 0) TEST_CHECK(text[last - 1U] == ends[1]);
+    const bool is_empty = now.anchor == now.cursor;
+    TEST_CHECK(is_empty || ((now.anchor < now.cursor) == is_forward && old.inside != 0));
+    selection_has(text, size, now, old, ends);
+    const blk_selection seen = desk_sees(other);
+    selection_has(text, size, seen, old, ends);
+    // A cursor is where its letter of before is. If somebody took that one out, what they wrote
+    // there may be at the other side of it.
+    if (first == last && (first == 0 || (alive & letter_bit(left)) != 0)) {
+        TEST_CHECK(seen.anchor == now.anchor && seen.cursor == now.cursor);
+    }
     return size < DESK_TEXT_MAX / 2U && alive != 0;
 }
 

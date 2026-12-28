@@ -28,15 +28,27 @@ typedef struct cursors_people {
     uint16_t all[BK_WIRE_PEOPLE_MAX];
 } cursors_people;
 
-// A place of the document as the letter before it, from a run. It is the start with
-// BK_PERSON_NONE.
-static uint16_t cursors_letter(const blk_together *together, uint64_t place, uint32_t *count) {
+// The first end of a selection stays with the letter after it, as in the editor of its owner. The
+// other end, and a cursor, stay with the one before.
+static bool cursors_goes_before(const blk_selection *selection, bool is_anchor) {
+    const uint64_t place = is_anchor ? selection->anchor : selection->cursor;
+    const uint64_t other = is_anchor ? selection->cursor : selection->anchor;
+    BK_ASSERT(place <= UINT32_MAX);
+    BK_ASSERT(other <= UINT32_MAX);
+    return place < other;
+}
+
+// A place of the document as the letter before it, or after it if the place is before that one,
+// from a run. It is the start with BK_PERSON_NONE.
+static uint16_t cursors_letter(
+    const blk_together *together, uint64_t place, bool is_before, uint32_t *count) {
     const bk_runs *runs = &together->letters.runs;
-    BK_ASSERT(place <= bk_runs_shown(runs));
+    BK_ASSERT(place + (is_before ? 1U : 0U) <= bk_runs_shown(runs));
     *count = 0;
-    if (place == 0) return BK_PERSON_NONE;
+    if (place == 0 && !is_before) return BK_PERSON_NONE;
     uint32_t inside = 0;
-    const uint32_t run = bk_runs_holding(runs, (uint32_t)place - 1U, &inside);
+    const uint32_t run = bk_runs_holding(
+        runs, is_before ? (uint32_t)place : (uint32_t)place - 1U, &inside);
     BK_ASSERT(run != BK_RUN_NONE);
     *count = runs->all[run].count + inside;
     return runs->all[run].person;
@@ -78,9 +90,12 @@ static uint32_t cursors_gather(const blk_together *together, const blk_selection
     if (count > together->limits.selections_max) count = together->limits.selections_max;
     if (count > room) count = (uint32_t)room;
     for (uint32_t index = 0; index < count; index += 1) {
+        const blk_selection *one = &selections[index];
         uint32_t unused = 0;
-        const uint16_t anchor = cursors_letter(together, selections[index].anchor, &unused);
-        const uint16_t cursor = cursors_letter(together, selections[index].cursor, &unused);
+        const uint16_t anchor = cursors_letter(
+            together, one->anchor, cursors_goes_before(one, true), &unused);
+        const uint16_t cursor = cursors_letter(
+            together, one->cursor, cursors_goes_before(one, false), &unused);
         if (!cursors_name(people, anchor) || !cursors_name(people, cursor)) return index;
     }
     return count;
@@ -99,11 +114,14 @@ static bool cursors_are_good(
 }
 
 static void cursors_write_place(const blk_together *together, const cursors_people *people,
-    uint64_t place, bk_wire_writer *writer) {
+    const blk_selection *selection, bool is_anchor, bk_wire_writer *writer) {
+    const uint64_t place = is_anchor ? selection->anchor : selection->cursor;
+    const bool is_before = cursors_goes_before(selection, is_anchor);
     uint32_t count = 0;
-    const uint16_t person = cursors_letter(together, place, &count);
+    const uint16_t person = cursors_letter(together, place, is_before, &count);
     BK_ASSERT(writer->at < writer->size);
-    bk_wire_write(writer, cursors_index(people, person));
+    BK_ASSERT(person != BK_PERSON_NONE || !is_before);
+    bk_wire_write(writer, cursors_index(people, person) + (is_before ? people->count : 0));
     if (person != BK_PERSON_NONE) bk_wire_write(writer, count);
     BK_ASSERT(writer->at <= writer->size);
 }
@@ -147,8 +165,8 @@ blk_result blk_together_cursors_write(blk_together *together, const blk_together
     bk_wire_write_bytes(&writer, given.name, name_bytes);
     bk_wire_write(&writer, count);
     for (uint32_t index = 0; index < count; index += 1) {
-        cursors_write_place(together, &people, given.selections[index].anchor, &writer);
-        cursors_write_place(together, &people, given.selections[index].cursor, &writer);
+        cursors_write_place(together, &people, &given.selections[index], true, &writer);
+        cursors_write_place(together, &people, &given.selections[index], false, &writer);
     }
     *message_bytes = writer.at;
     return BLK_OK;
@@ -196,7 +214,8 @@ blk_result bk_present_take(blk_together *together, const uint8_t *bytes, uint32_
         bk_letter_name *name = &present->names[place];
         *name = (bk_letter_name){.person = 0};
         if (who == 0) continue;
-        name->person = bk_wire_person(bytes, &head, who - 1U);
+        name->is_before = who > head.people_count ? 1U : 0U;
+        name->person = bk_wire_person(bytes, &head, (who - 1U) % head.people_count);
         name->count = bk_wire_read(&reader);
     }
     BK_ASSERT(!reader.is_wrong);
@@ -214,7 +233,7 @@ static bool cursors_place(
     const uint32_t run = bk_runs_find(&letters->runs, person, name->count);
     if (run == BK_RUN_NONE) return false;
     const bk_run *self = &letters->runs.all[run];
-    const uint32_t inside = name->count - self->count + 1U;
+    const uint32_t inside = name->count - self->count + 1U - name->is_before;
     BK_ASSERT(inside <= self->size);
     *place = bk_runs_place(&letters->runs, run);
     if (self->shown == 0) return true;

@@ -155,7 +155,11 @@ static void test_the_other_kinds(void) {
         TEST_CHECK(bk_wire_check(bytes, size, SESSION) == BK_WIRE_WRONG);
     }
     writer.at -= 2;
-    bk_wire_write(&writer, 2); // There is only one person.
+    bk_wire_write(&writer, 2); // The same person, and the place is before the letter.
+    bk_wire_write(&writer, 40);
+    TEST_CHECK(check(&writer) == BK_WIRE_CURSORS);
+    writer.at -= 2;
+    bk_wire_write(&writer, 3); // There is only one person.
     bk_wire_write(&writer, 40);
     TEST_CHECK(check(&writer) == BK_WIRE_WRONG);
 
