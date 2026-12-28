@@ -9,6 +9,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/jumps.h"
+#include "vim/kept.h"
 #include "vim/lines.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -54,12 +55,36 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
     room->is_refused_next = false;
     room->reg = 0;
     room->jumps.is_kept = false;
+    room->has_pattern = false;
+    room->offset = vim->search.offset;
+    room->is_forward = vim->search.is_forward;
     room->is_asked = false;
     room->has_edits = false;
     room->is_lacking = false;
     room->has_said = false;
     room->lack = BK_VIM_LACK_NONE;
     room->is_open = true;
+}
+
+void bk_vim_room_keep_pattern(struct blk_vim *vim) {
+    bk_vim_room *room = &vim->room;
+    const bk_vim_text pattern = bk_vim_kept_text(&vim->search.pattern);
+    BK_ASSERT(pattern.size <= BK_VIM_LINE_BYTES);
+    if (!room->is_open || room->has_edits || room->has_pattern) return;
+    if (pattern.size > 0) bk_memory_copy(room->pattern, pattern.bytes, pattern.size);
+    room->pattern_size = pattern.size;
+    room->has_pattern = true;
+}
+
+static void room_restore_pattern(struct blk_vim *vim) {
+    const bk_vim_room *room = &vim->room;
+    vim->search.offset = room->offset;
+    vim->search.is_forward = room->is_forward;
+    if (!room->has_pattern) return;
+    const bk_vim_text pattern = {.bytes = room->pattern, .size = room->pattern_size};
+    const bool is_kept = bk_vim_kept_set(&vim->search.pattern, pattern);
+    BK_ASSERT(is_kept); // It was there before.
+    BK_ASSERT(vim->search.pattern.size == room->pattern_size);
 }
 
 /// The jumps are anchors: they are put again and not copied. What was said stays.
@@ -95,6 +120,7 @@ static void room_restore(bk_vim_window *window) {
     vim->clipboard_is_fresh = room->clipboard_is_fresh;
     vim->block_window = room->block_window;
     vim->scratch.is_full = false;
+    room_restore_pattern(vim);
     if (!room->has_key) return;
     BK_ASSERT(vim->typeahead.count < vim->typeahead.max); // It was there before.
     bk_vim_typed key = room->key;

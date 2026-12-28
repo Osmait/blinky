@@ -21,6 +21,9 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key);
 /// True if the unit had no room: it is as if it had never started, and the app has a request.
 bool bk_vim_room_close(bk_vim_window *window);
 
+/// Before the last pattern changes: a unit that starts again needs the one of before, as `//;/o`.
+void bk_vim_room_keep_pattern(struct blk_vim *vim);
+
 /// After a unit that did not fit in the room of a key and changed nothing: the cursor goes back
 /// too.
 void bk_vim_room_go_back(bk_vim_window *window);

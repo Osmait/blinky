@@ -17,10 +17,11 @@ static const char *const phrase_operators[] = {"d", "c", "y", "d", "c", ">", "lt
 static const char *const phrase_motions[] = {"w", "b", "e", "ge", "W", "$", "0", "^", "j", "k", "G",
     "gg", "}", "{", ")", "(", "%", "f ", "to", "Fa", ";", ",", "fe\xCC\x81",
     "t\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD", "F\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8", "/a<CR>", "?o<CR>",
-    "/one/e<CR>", "//;/o<CR>", "'a", "`a", "`.", "`[", "']", "'}", "`{", "`)", "'(", "n", "N", "gn",
-    "*", "]*", "[*", "]/", "]}", "[{", "])", "[(", "]m", "[[", "]]", "][", "]#", "H", "L", "gj",
-    "gk", "gm", "g$", "|", "+", "-", "_", "iw", "aw", "iW", "is", "as", "ip", "ap", "i(", "a(",
-    "i{", "a[", "i<lt>", "it", "at", "i\"", "a'", "i`", "a\"", "v}", "Vk", "vgj", "<C-v>j"};
+    "/one/e<CR>", "//;/o<CR>", "2?a?;//<CR>", "'a", "`a", "`.", "`[", "']", "'}", "`{", "`)", "'(",
+    "n", "N", "gn", "*", "]*", "[*", "]/", "]}", "[{", "])", "[(", "]m", "[[", "]]", "][", "]#",
+    "H", "L", "gj", "gk", "gm", "g$", "|", "+", "-", "_", "iw", "aw", "iW", "is", "as", "ip", "ap",
+    "i(", "a(", "i{", "a[", "i<lt>", "it", "at", "i\"", "a'", "i`", "a\"", "v}", "Vk", "vgj",
+    "<C-v>j"};
 /// They change something without waiting for more.
 static const char *const phrase_changes[] = {"x", "X", "D", "J", "gJ", "~", "p", "P", "gp", "gP",
     "]p", "[p", "dd", "yyp", "rz", "r<CR>", "re\xCC\x81", "r\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD",

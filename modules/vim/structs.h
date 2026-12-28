@@ -843,7 +843,12 @@ typedef struct bk_vim_jumps_before {
 
 typedef struct bk_vim_room {
     bk_vim_window window;
-    bk_vim_jumps_before jumps; // Only if the unit changed them.
+    bk_vim_jumps_before jumps;          // Only if the unit changed them.
+    uint8_t pattern[BK_VIM_LINE_BYTES]; // The last one before the unit, if it has another one.
+    uint32_t pattern_size;
+    bk_vim_search_offset offset;
+    bool has_pattern;
+    bool is_forward;
     bk_vim_frame frames[BK_VIM_FRAMES_MAX];
     uint32_t frames_count;
     uint32_t keys_count;

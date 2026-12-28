@@ -13,6 +13,7 @@
 #include "vim/near.h"
 #include "vim/normal.h"
 #include "vim/patterns.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/targets.h"
@@ -43,6 +44,7 @@ bool bk_vim_search_keep(bk_vim_window *window, bk_vim_text pattern, bool is_forw
     // It may be the one that is there.
     const bk_vim_text own = bk_vim_text_keep(&vim->scratch, pattern);
     BK_ASSERT(pattern.bytes != NULL || pattern.size == 0);
+    bk_vim_room_keep_pattern(vim);
     if (own.size < pattern.size || !bk_vim_kept_set(&vim->search.pattern, own)) return false;
     vim->search.is_forward = is_forward;
     bk_vim_history_add(&vim->searches_done, own, vim->options.history);

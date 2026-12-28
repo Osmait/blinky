@@ -142,6 +142,10 @@ static void a_command_goes_on_after_the_room(void) {
         {{":set tw=9 fo+=ro cms=//\\ %s<CR>", "300o// ab cd ef<Esc>", "Rone two six<CR>five"}, 512,
             1},
         {{"900G", "gU``", "``", "<C-o>", "g?''"}, 0, 1}, // The motion changes where it goes.
+        // And these change the pattern that they start from.
+        {{"/two<CR>gg", ">//;/x<CR>", "u"}, 0, 1},
+        {{"/one<CR>gg", "://;/x/,$s/$/ and more/<CR>", "n"}, 0, 1},
+        {{"/one<CR>gg", ":1,//;?x?t$<CR>", "n"}, 0, 1},
     };
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
         check_room(&cases[index]);
