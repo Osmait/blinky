@@ -931,6 +931,49 @@ static void marks_stay_in_the_line(void) {
     CHECK_ROWS(rows);
 }
 
+/// What the review of 2026-12-28 found by hand, with the answers of Neovim.
+static void small_things_of_a_line(void) {
+    static const commands_row rows[] = {
+        {"a\nbb\nc\nd\ne", "jlVj<Esc>:'<,'>%d<CR>", "a\nd\ne", 2, NULL},
+        {"a\nbb\nc\nd\ne", ":1,2%d<CR>", "c\nd\ne", 0, NULL},
+        {"a\nbb\nc\nd\ne", ":%1d<CR>", "", 0, NULL},
+        {"a\nbb\nc\nd\ne", ":2%d<CR>", "a\nc\nd\ne", 2, NULL},
+        {"aaa\naaa\naaa", ":s/a/b/<CR>j:sg<CR>", "baa\nbbb\naaa", 4, NULL},
+        {"aaa\naaa\naaa", ":s/a/b/<CR>j:sr<CR>", "baa\nbaa\naaa", 4, NULL},
+        {"aaa\naaa\naaa", ":s/a/b/<CR>j:sI<CR>", "baa\nbaa\naaa", 4, NULL},
+        {"aaa\naaa\naaa", ":s/a/b/<CR>j:sge<CR>", "baa\nbbb\naaa", 4, NULL},
+        {"aaa\naaa\naaa", ":s/a/b/<CR>j:sg 2<CR>", "baa\nbbb\nbbb", 8, NULL},
+        {"aaa\naaa", ":s/a/b/<CR>:s&g<CR>", "baa\naaa", 0, NULL},
+        {"aaa\naaa", ":s&a&c&g|s/c/d/<CR>", "dcc\naaa", 0, NULL},
+        {"aaa\naaa", ":s/a/b/<CR>:s\"g<CR>", "bba\naaa", 0, NULL},
+        {"aaa\naaa", ":s/a/b/g 2 \"note<CR>", "bbb\nbbb", 4, NULL},
+        {"ab\nab\nc", ":%s/\\_[ab]/X/g<CR>", "XX\nXX\ncX", 6, NULL},
+        {"a\nab\nb\nc", ":%s/[b\\n]/X/g<CR>", "aXaX\nX\ncX", 7, NULL},
+        {"ab\nab\nc", ":%s/\\_[^a]/X/g<CR>", "aX\naX\nX", 6, NULL},
+        {"ab\nab\nc", ":%s/[]\\n]/X/g<CR>", "abXabXcX", 0, NULL},
+        {"ab\nab\nc", ":%s/b\\|\\n/X/g<CR>", "aXXaXXcX", 0, NULL},
+        {"ab\nab\nc", ":g/a/s/\\_[ab]/X/g<CR>", "XX\nXX\nc", 3, NULL},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// `z10<CR>` waits for its Enter, an `e` counts for the next search, and a sharp s has a capital.
+static void small_things_of_the_keys(void) {
+    static const commands_row rows[] = {
+        {"ab foo b c", "d/foo/e;/b/<CR>", " c", 0, NULL},
+        {"ab foo b c", "d/foo/;/b/<CR>", "b c", 0, NULL},
+        {"ab foo b c", "d/foo/e;/b/+1<CR>", "", 0, NULL},
+        {"a\n  b\nc\nd\ne", "jz3<CR>rZ", "a\nZ b\nc\nd\ne", 2, NULL},
+        {"a\n  b\nc\nd\ne", "jz10jx", "a\n b\nc\nd\ne", 2, NULL},
+        {"a\nb\nc\nd", "z1<Esc>x", "\nb\nc\nd", 0, NULL},
+        {"a\xC3\x9F\nb", "gUU", "A\xE1\xBA\x9E\nb", 0, NULL},
+        {"a\xC3\x9F\nb", "gUUguu", "a\xC3\x9F\nb", 0, NULL},
+        {"a\xC3\x9F\nb", "l~", "a\xE1\xBA\x9E\nb", 1, NULL},
+        {"a\xC3\x9F\nb", ":s/.*/\\U&/<CR>", "A\xE1\xBA\x9E\nb", 0, NULL},
+    };
+    CHECK_ROWS(rows);
+}
+
 /// `:y` leaves the column that `j` goes to, and `:mark` measures it again, as in Neovim.
 static void the_column_of_j_after_a_line(void) {
     static const commands_row rows[] = {
@@ -1765,7 +1808,7 @@ static void silent_goes_before_a_command(void) {
         {"ab\nab\ncd", ":silent 9d<CR>", "ab\nab\ncd", 0, "E16"},
         {"ab\nab\ncd", ":silent foo<CR>", "ab\nab\ncd", 0, "E492"},
         {"ab\nab\ncd", ":silentx d<CR>", "ab\nab\ncd", 0, "E492"},
-        {"ab\nab\ncd", ":si d<CR>", "ab\nab\ncd", 0, "E492"},
+        {"ab\nab\ncd", ":si d<CR>", "ab\nab\ncd", 0, "E35"},
         {"ab\nab\ncd", ":keep d<CR>", "ab\ncd", 0, ""},
         {"ab\nab\ncd", ":keepmarks d<CR>", "ab\ncd", 0, ""},
         {"ab\nab\ncd", ":nnoremap <lt>silent> Q :silent keepp s/a/x/<lt>CR><CR>Q", "xb\nab\ncd", 0,
@@ -1967,6 +2010,7 @@ int main(void) {
         TEST_CASE(a_change_of_many_lines_sets_its_marks),
         TEST_CASE(a_motion_starts_the_marks_of_a_shift), TEST_CASE(marks_stay_in_the_line),
         TEST_CASE(marks_around_the_cursor), TEST_CASE(the_column_of_j_after_a_line),
+        TEST_CASE(small_things_of_a_line), TEST_CASE(small_things_of_the_keys),
         TEST_CASE(a_normal_goes_over_the_numbers_of_the_lines),
         TEST_CASE(the_end_of_the_text_stays), TEST_CASE(the_empty_line_at_the_end_may_be_named),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),

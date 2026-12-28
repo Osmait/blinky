@@ -796,9 +796,16 @@ static bool normal_awaited(bk_vim_window *window, uint32_t key) {
             return bk_vim_ended(window, true);
         }
         return normal_await(window, key, BK_VIM_AWAIT_WINDOW, false);
+    case BK_VIM_AWAIT_Z: // `z10<CR>` is how many rows the window has, which is of the app.
+        if (bk_vim_is_digit(key)) {
+            pending->await = await;
+            pending->prefix = '0';
+            return true;
+        }
+        if (prefix == '0') return key == BK_VIM_KEY_ENTER && bk_vim_ended(window, true);
+        break;
     case BK_VIM_AWAIT_NONE:
     case BK_VIM_AWAIT_G:
-    case BK_VIM_AWAIT_Z:
     case BK_VIM_AWAIT_BIG_Z:
     case BK_VIM_AWAIT_BRACKET:
         break;

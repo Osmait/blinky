@@ -62,6 +62,8 @@ static void substitute_flags(bk_vim_window *window, bk_vim_text rest, substitute
     parts->flags = bk_vim_build_text(&build);
     parts->count = bk_vim_text_trim(bk_vim_text_part(rest, at, rest.size));
     BK_ASSERT(parts->count.size <= rest.size);
+    const uint32_t note = bk_vim_text_find(parts->count, 0, '"');
+    parts->count = bk_vim_text_trim(bk_vim_text_part(parts->count, 0, note));
 }
 
 /// The replacement as it is kept: the sign without its backslash, and a `~` is the last one.
@@ -106,13 +108,13 @@ static bk_vim_text substitute_pattern(bk_vim_window *window, bk_vim_text written
     return bk_vim_build_text(&build);
 }
 
-/// Whether `:s` has no pattern, so it is the last one again.
+/// Whether `:s` has no pattern, so it is the last one again. The `&` of `:s&a&b&` is a sign.
 static bool substitute_is_same(bk_vim_text argument) {
     const uint8_t sign = argument.size > 0 ? argument.bytes[0] : 0;
     BK_ASSERT(argument.bytes != NULL || argument.size == 0);
     BK_ASSERT(argument.size > 0 || sign == 0);
     return sign == 0 || bk_vim_is_alpha(sign) || bk_vim_is_digit(sign) || sign == ' ' ||
-           sign == '"' || sign == '|' || sign == '&';
+           sign == '"' || sign == '|';
 }
 
 static bool substitute_read(
@@ -198,13 +200,43 @@ typedef struct substitute_walk {
     bool has_breaks; // The pattern may take the end of a line.
 } substitute_walk;
 
-static bool substitute_has_breaks(bk_vim_text pattern) {
+/// Whether a pattern may take a line break.
+static bool substitute_may_break(bk_vim_text pattern) {
     BK_ASSERT(pattern.bytes != NULL);
     BK_ASSERT(pattern.size > 0);
     for (uint32_t at = 0; at + 1U < pattern.size; at += 1) {
         if (pattern.bytes[at] != '\\') continue;
         at += 1;
         if (pattern.bytes[at] == 'n' || pattern.bytes[at] == '_') return true;
+    }
+    return false;
+}
+
+/// Where the `]` of a `[` is, or the same place if it has none.
+static uint32_t substitute_class_end(bk_vim_text pattern, uint32_t start) {
+    BK_ASSERT(start < pattern.size);
+    BK_ASSERT(pattern.bytes[start] == '[');
+    uint32_t at = start + 1U;
+    if (at < pattern.size && pattern.bytes[at] == '^') at += 1;
+    if (at < pattern.size && pattern.bytes[at] == ']') at += 1;
+    while (at < pattern.size && pattern.bytes[at] != ']') {
+        at += pattern.bytes[at] == '\\' ? 2U : 1U;
+    }
+    return at < pattern.size ? at : start;
+}
+
+/// Whether Vim looks for the pattern at the end of a line that had a match. It does not count the
+/// line break of `[a\n]` and of `\_[ab]`.
+static bool substitute_has_breaks(bk_vim_text pattern) {
+    BK_ASSERT(pattern.bytes != NULL);
+    BK_ASSERT(pattern.size > 0);
+    for (uint32_t at = 0; at + 1U < pattern.size; at += 1) {
+        if (pattern.bytes[at] == '[') at = substitute_class_end(pattern, at);
+        if (pattern.bytes[at] != '\\' || at + 1U == pattern.size) continue;
+        at += 1;
+        if (pattern.bytes[at] == 'n') return true;
+        if (pattern.bytes[at] != '_') continue;
+        if (at + 1U == pattern.size || pattern.bytes[at + 1U] != '[') return true;
     }
     return false;
 }
@@ -263,7 +295,8 @@ static void substitute_after(
     if (is_long && !walk->only_looks) {
         // The line where it ends is now the one where it starts, and the rest of it is looked at.
         walk->next = bk_vim_break_after(window, match->end) + 1U;
-    } else if (is_long || !walk->is_global) {
+    } else if (is_long || !walk->is_global ||
+               (!walk->has_breaks && match->end + 1U == walk->next)) {
         const uint32_t next = walk->next < size ? walk->next : size;
         if (is_long) walk->last = BK_VIM_NOWHERE; // It may end after the next one starts.
         const bool is_last = walk->next > size;   // The end of the last line is not another one.
@@ -670,7 +703,7 @@ static bool substitute_is_of_line(bk_vim_text pattern) {
     if (bk_vim_text_find(pattern, 0, '~') < pattern.size) return false;
     if (bk_vim_text_find(pattern, 0, '%') < pattern.size) return false;
     if (bk_vim_text_find(pattern, 0, '\n') < pattern.size) return false;
-    return !substitute_has_breaks(pattern);
+    return !substitute_may_break(pattern);
 }
 
 bool bk_vim_ex_substitute_is_apart(const bk_vim_window *window, bk_vim_text argument) {

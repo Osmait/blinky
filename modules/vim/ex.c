@@ -189,7 +189,7 @@ static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_
         while (bk_vim_is_blank_at(text, at)) at += 1;
         const uint8_t sign = at < text.size ? text.bytes[at] : '|';
         const bool is_sign = !bk_vim_is_alpha(sign) && !bk_vim_is_digit(sign) && sign != '"' &&
-                             sign != '|' && sign != '&' && sign != '\\' && sign < 0x80U;
+                             sign != '|' && sign != '\\' && sign < 0x80U;
         if (is_sign) {
             (void)bk_vim_ex_between(text, &at);
             // The second sign is also the first one of the text.
@@ -345,6 +345,31 @@ static bool ex_do(bk_vim_window *window, const bk_vim_ex_command *command) {
 }
 
 /// The letters of the name. A sign is a name by itself.
+/// Whether a name is `:s` and its flags, by the rule of Vim: `:sr` is, and `:srewind` is not.
+static bool ex_is_again(bk_vim_text name) {
+    uint8_t letters[5] = {0};
+    BK_ASSERT(name.size >= 2);
+    for (uint32_t at = 0; at < name.size && at < sizeof(letters); at += 1) {
+        letters[at] = name.bytes[at];
+    }
+    const uint8_t third = letters[2];
+    if (letters[0] != 's') return false;
+    switch (letters[1]) {
+    case 'g':
+    case 'I':
+        return true;
+    case 'i':
+        return third != 'm' && third != 'l' && third != 'g';
+    case 'r':
+        return third != 'e';
+    case 'c':
+        return third != 's' && third != 'r' &&
+               (letters[3] == 0 || (letters[3] != 'i' && letters[4] != 'p'));
+    default:
+        return false;
+    }
+}
+
 static bk_vim_text ex_read_name(bk_vim_ex_reader *reader) {
     const bk_vim_text text = reader->text;
     const uint32_t first = reader->at;
@@ -354,12 +379,15 @@ static bk_vim_text ex_read_name(bk_vim_ex_reader *reader) {
         const bk_vim_text rest = bk_vim_text_part(text, first, text.size);
         reader->at += bk_vim_text_starts(rest, BK_VIM_TEXT("&&")) ? 2U : 1U;
     }
-    if (reader->at == first + 2U && text.bytes[first] == 'k') { // `:ka` is `:k a`.
-        bk_vim_ex_command command = {.id = BK_VIM_EX_NONE};
-        const bk_vim_text name = bk_vim_text_part(text, first, reader->at);
-        if (!ex_find(reader->window->vim, name, &command)) reader->at -= 1U;
-    }
+    const uint32_t size = reader->at - first;
     BK_ASSERT(reader->at <= text.size);
+    if (size < 2) return bk_vim_text_part(text, first, reader->at);
+    // `:ka` is `:k a`, and `:sg` is `:s g`.
+    const bk_vim_text name = bk_vim_text_part(text, first, reader->at);
+    if ((size == 2 && name.bytes[0] == 'k') || ex_is_again(name)) {
+        bk_vim_ex_command command = {.id = BK_VIM_EX_NONE};
+        if (!ex_find(reader->window->vim, name, &command)) reader->at = first + 1U;
+    }
     return bk_vim_text_part(text, first, reader->at);
 }
 
@@ -410,6 +438,16 @@ static bk_vim_text ex_trim(const struct blk_vim *vim, bk_vim_text line) {
     return bk_vim_text_part(line, at, line.size);
 }
 
+/// What looks like a range after the one that was read says nothing, as in `:'<,'>%d`.
+static void ex_skip_range(bk_vim_ex_reader *reader) {
+    const bk_vim_text text = reader->text;
+    uint32_t at = reader->at;
+    BK_ASSERT(at <= text.size);
+    while (at < text.size && (text.bytes[at] == '%' || bk_vim_is_digit(text.bytes[at]))) at += 1;
+    BK_ASSERT(at >= reader->at);
+    reader->at = at;
+}
+
 /// One command of a line. `rest` is what comes after its `|`.
 static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *rest) {
     bk_vim_ex_reader reader = {.window = window, .text = line};
@@ -420,6 +458,7 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
     // Who types `:` over an area has its range before `:silent` too.
     const bool is_area = bk_vim_text_starts(line, BK_VIM_TEXT("'<,'>"));
     if (is_area) reader.at = ex_skip(window->vim, line, reader.at);
+    if (command.range.given > 0) ex_skip_range(&reader);
     while (bk_vim_is_blank_at(line, reader.at) || bk_vim_ex_letter(&reader) == ':') reader.at += 1;
     const bk_vim_text name = ex_read_name(&reader);
     if (name.size == 0) {

@@ -14,6 +14,12 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `\@3<=` and `\@3<!`, the look behind with a limit of bytes. They were refused with E383. And
   `\@<=` and `\@<!` look only in the line of the match and in the one before it, as Vim does. A `blk_pattern` has both things
   with the new flag `BLK_PATTERN_LOOK_LIMITS`.
+- **Vim**: `:sg`, `:sr` and the others are `:s` with flags, `:'<,'>%d` works on the area, `&` may be the sign of `:s&a&b&`, and a
+  `"` after the flags starts a comment.
+- **Vim**: `:s/\_[ab]/X/g` leaves the line break after a match that ends its line, as Vim does. `:%s/\_[^a]/-/g` joined all of
+  the lines.
+- **Vim**: `z10<CR>` does not move the cursor, `gU` and `~` write `ẞ` for `ß`, `d/a/e;/b/` takes the `b`, and `<kEnter>`, `<kPlus>`
+  and the like are keys.
 - **Vim**: after `:y`, a `j` goes to the column of before, and after `:mark` or `:k` to the one of the cursor. A `gg` after
   `:g/a/ka` went to a column of before the `:g`.
 - **Vim**: a `J` or a `gJ` over an area, or with a count above 2, is what `.` repeats also if there was no line to join, and

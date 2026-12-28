@@ -400,6 +400,7 @@ static bool search_part(bk_vim_window *window, bk_vim_text line, bool is_forward
 bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward, uint32_t count) {
     bk_vim_text rest = line;
     bool goes_forward = is_forward;
+    bool takes_last = false;
     bk_vim_target target = {.place = bk_vim_place_of(window, window->cursor)};
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     for (;;) {
@@ -409,13 +410,18 @@ bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward,
         const bool goes_on = after < rest.size && rest.bytes[after] == ';';
         const bk_vim_text part = goes_on ? bk_vim_text_part(rest, 0, after) : rest;
         const bool is_found = search_part(window, part, goes_forward, count, &target);
+        // An `e` counts for the ones after it too: `d/a/e;/b/` takes the `b`.
+        takes_last = takes_last || target.reach == BK_VIM_INCLUSIVE;
         // `n` goes on as the command says, and not as its parts.
         window->vim->search.is_forward = is_forward;
         if (!is_found) {
             window->wants_again = true; // `j` measures its column again, as after a search.
             return false;
         }
-        if (!goes_on) return bk_vim_motion_done(window, &target);
+        if (!goes_on) {
+            if (takes_last && target.reach == BK_VIM_EXCLUSIVE) target.reach = BK_VIM_INCLUSIVE;
+            return bk_vim_motion_done(window, &target);
+        }
         const uint32_t next = after + 1U;
         if (next == rest.size || (rest.bytes[next] != '/' && rest.bytes[next] != '?')) {
             bk_vim_fail(

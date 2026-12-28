@@ -208,6 +208,7 @@ bool bk_vim_keywords_have(const bk_vim_keywords *keywords, uint32_t letter) {
 
 uint32_t bk_vim_upper(uint32_t letter) {
     BK_ASSERT(letter <= 0x10FFFFU);
+    if (letter == 0xDFU) return 0x1E9EU; // Unicode says two letters, and Vim has one.
     return bk_letter_upper_simple(letter);
 }
 
