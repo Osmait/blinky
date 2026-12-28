@@ -1275,13 +1275,13 @@ static void snippet_again(vim_world *vim) {
 
 /// While a snippet is open, what is typed goes to all of its places, as in the editor without Vim
 /// (#714). An app has nothing to do for it, but to give the room that it is asked for (#722).
-static void a_snippet_is_written_as_without_vim(void) {
+static void snippets_as_without_vim(uint32_t first) {
     static const char *const texts[] = {"for (${1:i}; $1 < ${2:n}; $1++) $0;",
         "f(${1:one two}, $1, ${2:n}) {\n\t${3:x}$1\n}$0", "${1:a}${2:b} $1 $0"};
     static const char *const before = "  zone\nb"; // Nobody types a `z`.
-    test_random random = {.state = 714};
+    test_random random = {.state = 714U + first};
     uint32_t rooms = 0;
-    for (uint32_t run = 0; run < 1200; run += 1) {
+    for (uint32_t run = first; run < first + 300U; run += 1) {
         vim_world vim;
         vim_world alone;
         const char *text = texts[run % (sizeof(texts) / sizeof(texts[0]))];
@@ -1324,6 +1324,20 @@ static void a_snippet_is_written_as_without_vim(void) {
         vim_world_close(&vim);
     }
     TEST_CHECK(rooms > 0);
+}
+
+// Four cases, so that they go in four parts of the test.
+static void a_snippet_is_written_as_without_vim(void) {
+    snippets_as_without_vim(0);
+}
+static void also_with_another_300_snippets(void) {
+    snippets_as_without_vim(300);
+}
+static void also_with_300_more(void) {
+    snippets_as_without_vim(600);
+}
+static void also_with_the_last_300(void) {
+    snippets_as_without_vim(900);
 }
 
 /// `.` after writing over a text that the snippet has: it was never typed (#721).
@@ -1458,7 +1472,8 @@ int main(void) {
         TEST_CASE(an_indentation_goes_away_with_the_key_after_a_click),
         TEST_CASE(after_a_click_the_indentation_waits_for_who_types),
         TEST_CASE(a_snippet_goes_on_with_the_insert),
-        TEST_CASE(a_snippet_is_written_as_without_vim),
+        TEST_CASE(a_snippet_is_written_as_without_vim), TEST_CASE(also_with_another_300_snippets),
+        TEST_CASE(also_with_300_more), TEST_CASE(also_with_the_last_300),
         TEST_CASE(a_dot_after_a_snippet_deletes_nothing),
         TEST_CASE(a_dot_after_a_snippet_for_a_word_deletes_nothing),
         TEST_CASE(places_that_are_joined_go_on_with_the_insert),
