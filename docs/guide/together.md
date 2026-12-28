@@ -58,8 +58,24 @@ static void desk_step(const desk *self) {
     blk_together_answer answer = {.is_more = 1};
     while (answer.is_more != 0) {
         answer = (blk_together_answer){.size = sizeof(answer)};
-        check(blk_together_step(self->together, 0, &answer), "join");
+        const blk_result result = blk_together_step(self->together, 0, &answer);
+        if (result == BLK_OK) continue;
+        if (answer.missing_bytes == 0) check(result, "join");
+        // The document is full. Twice as much as it has, so that it does not ask again soon.
+        const uint64_t bytes = blk_text_end(blk_document_text(self->document)).byte;
+        check(blk_document_reserve(self->document, bytes + answer.missing_bytes), "reserve");
+        answer.is_more = 1;
     }
+}
+
+// What waits has a limit, and only a step makes room in it.
+static void desk_receive(const desk *self, const uint8_t *message, uint64_t size) {
+    blk_result result = blk_together_receive(self->together, message, size, 0);
+    if (result == BLK_LIMIT_REACHED) {
+        desk_step(self);
+        result = blk_together_receive(self->together, message, size, 0);
+    }
+    if (result != BLK_NOTHING_TO_DO) check(result, "receive");
 }
 
 // Here the network is a call. In an app, these bytes go to a socket, and come from another one.
@@ -67,8 +83,7 @@ static void desk_send(const desk *from, const desk *to) {
     uint8_t message[4096];
     uint64_t size = 0;
     while (blk_together_send(from->together, message, sizeof(message), &size) == BLK_OK) {
-        const blk_result result = blk_together_receive(to->together, message, size, 0);
-        if (result != BLK_NOTHING_TO_DO) check(result, "receive");
+        desk_receive(to, message, size);
     }
     desk_step(to);
 }
@@ -77,7 +92,9 @@ static void desk_send(const desk *from, const desk *to) {
 `BLK_LIMIT_REACHED` never loses anything. From an edit, `blk_together_info_get` says in `full` what has no room, and
 `blk_together_reserve` gives more: the same as with the document. From `blk_together_step`, `full` is in the answer.
 It may be `BLK_SNAPSHOT_HOLDS_MEMORY` too, as any edit of a document with snapshots.
-From `blk_together_receive`, the message was not taken, and the app gives it again later.
+From `blk_together_receive`, the message was not taken: what makes room is `blk_together_step`, so the app calls it and
+gives the same message again, as `desk_receive` does. Waiting alone does not help. If it is refused again, the ones that are
+there wait for others that did not come: the app asks for those, or drops all with `blk_together_forget_waiting`.
 
 `BLK_INVALID` is a message that nobody of this session could write. The `tag` that the app gave to it says who it came
 from. The module does not know who sends a message, and a person who may write may delete all the text: who comes in is
@@ -100,9 +117,28 @@ static void desk_ask(const desk *self, const desk *other) {
     uint64_t from = 0;
     while (blk_together_missing(
                other->together, piece, &from, message, sizeof(message), &size) == BLK_OK) {
-        check(blk_together_receive(self->together, message, size, 0), "receive");
+        desk_receive(self, message, size);
     }
     desk_step(self);
+}
+```
+
+A text of more than 1 MiB does not fit in the messages that wait, nor in the document of who comes, which was opened
+empty. `desk_receive` and `desk_step` make room for both, so there is nothing else to do:
+
+```c
+static void long_text_open(void) {
+    static char text[5000001];
+    for (uint32_t at = 0; at < 5000000; at += 1) text[at] = at % 50 == 49 ? '\n' : 'a';
+    const desk first = desk_open(text, 71, BLK_TOGETHER_STARTS);
+    const desk second = desk_open("", 42, 0);
+    desk_ask(&second, &first);
+    const uint64_t bytes = blk_text_end(blk_document_text(second.document)).byte;
+    (void)printf("%llu bytes came\n", (unsigned long long)bytes);
+    check(blk_together_destroy(first.together), "stop sharing");
+    check(blk_together_destroy(second.together), "stop sharing");
+    check(blk_document_destroy(first.document), "close");
+    check(blk_document_destroy(second.document), "close");
 }
 ```
 
@@ -165,6 +201,7 @@ int main(void) {
     check(blk_together_destroy(second.together), "stop sharing");
     check(blk_document_destroy(first.document), "close");
     check(blk_document_destroy(second.document), "close");
+    long_text_open();
     return 0;
 }
 ```
@@ -178,6 +215,7 @@ The list:
 The list:
 - milk
 Second is at 13
+5000000 bytes came
 ```
 
 `blk_together_gone` takes away the cursors of somebody who left. Their text stays.

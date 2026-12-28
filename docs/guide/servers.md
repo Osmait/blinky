@@ -32,7 +32,11 @@ typedef struct app {
     uint32_t file;     // Its number in the client.
     uint32_t asked;    // What the proposals asked for,
     uint32_t question; // and the number of that question to the server.
+    blk_proposal *proposals; // PROPOSALS_MAX of them, for the answers.
 } app;
+
+// What `items_max` of the core is with zero.
+#define PROPOSALS_MAX 10000
 
 static blk_piece piece_of(const char *text) {
     return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
@@ -75,13 +79,16 @@ static void event_do(app *self, const blk_lsp_event *event) {
     // took when it asked. Here nobody writes while it waits.
     const blk_lsp_answer from = {
         .lsp = self->lsp, .text = blk_document_text(self->document), .value = event->value};
-    blk_proposal proposals[100];
     uint32_t count = 0;
     uint32_t is_incomplete = 0;
-    const blk_result result = blk_lsp_proposals_get(&from, proposals, 100, &count, &is_incomplete);
-    if (result == BLK_LIMIT_REACHED) count = 100; // There are more.
+    const blk_result result =
+        blk_lsp_proposals_get(&from, self->proposals, PROPOSALS_MAX, &count, &is_incomplete);
+    if (result == BLK_LIMIT_REACHED) {
+        count = PROPOSALS_MAX;
+        is_incomplete = 1; // So that the core asks again after the next letter.
+    }
     const blk_completion_list list = {
-        .is_incomplete = is_incomplete, .proposals = proposals, .count = count};
+        .is_incomplete = is_incomplete, .proposals = self->proposals, .count = count};
     const blk_completion_answer answer = {
         .size = sizeof(answer), .request = self->asked, .lists = &list, .lists_count = 1};
     (void)blk_completion_answer_give(self->completion, &answer);
@@ -100,6 +107,10 @@ static void server_listen(app *self, const uint8_t *bytes, uint64_t count) {
 }
 ```
 
+Give all the proposals that the server says. It gives them in its own order, many hundreds of them, and the core is who
+finds the ones that match and sorts them: with the first 100 alone, the word that the person types may not be there and no
+list opens. If an app does cut them, `is_incomplete` has to say so.
+
 A server may end by itself, or write something that nobody understands, as a line of its log. Then all the questions that
 wait fail, and `BLK_LSP_LOST` comes once. When the process ends, the app says so with `blk_lsp_lose`, and reads once more with
 no bytes to get those events. That client is of no use any more, and the editor goes on without it: end the process, close
@@ -114,9 +125,22 @@ After each command that changed the text, with none left out, `blk_lsp_document_
 is typed, and the rest is what a real app does when it waits for its events:
 
 <!-- c
-// A server in the same program, that knows one word.
+// A server in the same program. It says the word that the person types after 1,000 others.
+static const char *server_words(void) {
+    static char words[32768] = "[";
+    for (uint32_t at = 0; at < 1000; at += 1) {
+        char word[32];
+        const int bytes = snprintf(word, sizeof(word), "{\"label\":\"value%u\"},", (unsigned)at);
+        memcpy(&words[1 + strlen(&words[1])], word, (size_t)bytes + 1);
+    }
+    const char *last = "{\"label\":\"printf\",\"kind\":3,\"insertText\":\"printf($0);\","
+                       "\"insertTextFormat\":2},{\"label\":\"scanf\",\"kind\":3}]";
+    memcpy(&words[strlen(words)], last, strlen(last) + 1);
+    return words;
+}
+
 static void server_say(app *self, const char *json) {
-    char message[1024];
+    static char message[40000];
     const int bytes = snprintf(
         message, sizeof(message), "Content-Length: %zu\r\n\r\n%s", strlen(json), json);
     server_listen(self, (const uint8_t *)message, (uint64_t)bytes);
@@ -136,8 +160,7 @@ static void server_wait(app *self) {
         result = "{\"capabilities\":{\"textDocumentSync\":2,\"completionProvider\":{}}}";
     } else {
         method = strstr(asked, "\"textDocument/completion\"");
-        result = "[{\"label\":\"printf\",\"kind\":3,\"insertText\":\"printf($0);\","
-                 "\"insertTextFormat\":2},{\"label\":\"scanf\",\"kind\":3}]";
+        result = server_words();
     }
     if (method == NULL) return;
     // The number of the message where the method is.
@@ -147,7 +170,7 @@ static void server_wait(app *self) {
         next = strstr(next + 1, "\"id\":");
     }
     if (number == NULL) exit(EXIT_FAILURE);
-    char json[512];
+    static char json[33000];
     (void)snprintf(json, sizeof(json), "{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":%s}",
         (int)strtol(number + strlen("\"id\":"), NULL, 10), result);
     server_say(self, json);
@@ -171,6 +194,8 @@ static void letter_type(app *self, const char *letter) {
 }
 
 static void app_open(app *self) {
+    self->proposals = calloc(PROPOSALS_MAX, sizeof(blk_proposal));
+    if (self->proposals == NULL) exit(EXIT_FAILURE);
     self->document = document_open("");
     const blk_editor_options editor_options = {.size = sizeof(editor_options),
         .allocator = app_allocator,
@@ -228,6 +253,7 @@ int main(void) {
     blk_picks_destroy(self.picks);
     blk_editor_destroy(self.editor);
     check(blk_document_destroy(self.document), "close");
+    free(self.proposals);
     return 0;
 }
 ```

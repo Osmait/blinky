@@ -130,8 +130,8 @@ blk_result blk_together_send(
     blk_together *together, uint8_t *message, uint64_t message_max, uint64_t *message_bytes);
 
 // Takes a message of edits or of cursors, which is copied. Edits wait for `blk_together_step`.
-// BLK_NOTHING_TO_DO if all of it is here already. BLK_LIMIT_REACHED if there is no room: the app
-// gives it again later. BLK_UNSUPPORTED if a later version wrote it. BLK_INVALID if it is wrong, or
+// BLK_NOTHING_TO_DO if all of it is here already. BLK_LIMIT_REACHED if there is no room:
+// `blk_together_step` makes it, and the app gives the same message again after that. BLK_UNSUPPORTED if a later version wrote it. BLK_INVALID if it is wrong, or
 // if it says that this person did what they did not.
 blk_result blk_together_receive(
     blk_together *together, const uint8_t *message, uint64_t message_bytes, uint32_t tag);
