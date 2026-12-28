@@ -182,7 +182,8 @@ static bool ex_notes_mark(bk_vim_window *window, const bk_vim_ex_command *comman
         bk_vim_fail(window, BK_VIM_TEXT("E471: Argument required"), (bk_vim_text){0});
         return false;
     }
-    const uint32_t place = bk_vim_line_start(window, command->range.last);
+    const uint32_t row = command->range.last;
+    const uint32_t place = bk_vim_line_start(window, row) + bk_vim_first_column(window, row);
     BK_ASSERT(place <= bk_vim_size(window));
     return bk_vim_letter_mark_set(window, command->argument.bytes[0], place);
 }

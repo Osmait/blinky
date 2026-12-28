@@ -24,6 +24,7 @@ typedef struct numbers_number {
     uint8_t prefix; // 0, `x`, `b` in any case, `0` for octal, or a letter of the alphabet.
     bool is_negative;
     bool is_upper;
+    bool is_cut; // It does not fit, so the value is the largest one, and nothing is added to it.
 } numbers_number;
 
 static uint32_t numbers_letter(bk_vim_text line, uint32_t at) {
@@ -122,7 +123,8 @@ static void numbers_parse(numbers_number *number, bk_vim_text line, uint32_t for
         const uint8_t letter = line.bytes[at];
         const uint32_t digit = bk_vim_digit(letter);
         if (digit >= base) break;
-        number->value = (number->value * base) + digit;
+        if (number->value > (UINT64_MAX - digit) / base) number->is_cut = true;
+        number->value = number->is_cut ? UINT64_MAX : (number->value * base) + digit;
         if (digit > 9) number->is_upper = letter < 'a';
         at += 1;
     }
@@ -157,6 +159,7 @@ static bool numbers_find(const bk_vim_window *window, bk_vim_text line, uint32_t
 static void numbers_add(numbers_number *number, int64_t amount) {
     BK_ASSERT(number->prefix != ALPHA_PREFIX);
     BK_ASSERT(amount > INT64_MIN);
+    if (number->is_cut) return;
     const uint64_t size = amount < 0 ? (uint64_t)-amount : (uint64_t)amount;
     const bool subtracts = (amount < 0) != number->is_negative;
     const uint64_t old = number->value;

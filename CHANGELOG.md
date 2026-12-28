@@ -9,6 +9,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `@:` inside of a `:normal` runs the line of before, and not the `:normal` itself: `:g/foo/norm @:` changed nothing.
   The register `:` has the last line that ended, if a person typed some key of it: one that is all of a mapping or of a macro
   leaves it as it was, and does not go to the history either.
+- **Vim**: CTRL-A and CTRL-X over a number that does not fit in 64 bits write 18446744073709551615, as Neovim. They wrote
+  another number.
+- **Vim**: `:mark a` and `:k a` put the mark in the first letter that is no blank, as Vim does.
 - **Vim**: `@.` types the last insert as commands. It did nothing.
 - **Vim**: with a mapping of `0`, as `nnoremap 0 ^`, the zero of `20G` or `d10l` is of the count.
 - **Vim**: a pattern may have any number of `\<` and `\>`. With four of them, as in `/\<TODO\>\|\<FIXME\>`, it was refused with

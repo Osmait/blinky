@@ -72,8 +72,26 @@ static void each_command_ends(void) {
     }
 }
 
+// CTRL-A stops at the largest number of 64 bits, as Neovim 0.13.
+static void a_number_that_does_not_fit(void) {
+    static const vim_row rows[] = {
+        {"99999999999999999999", "<C-a>", "18446744073709551615", 19},
+        {"99999999999999999999", "<C-a><C-x>", "18446744073709551614", 19},
+        {"18446744073709551616", "<C-x>", "18446744073709551615", 19},
+        {"18446744073709551614", "3<C-a>", "-18446744073709551614", 20},
+        {"-99999999999999999999 a", "<C-x>", "-18446744073709551615 a", 20},
+        {"0x1ffffffffffffffff", "<C-a>", "0x0ffffffffffffffff", 18},
+        {"0x000000000000000000001f", "<C-a>", "0x0000000000000000000020", 23},
+        {"99999999999999999999\n7\n99999999999999999999", "VGg<C-a>",
+            "18446744073709551615\n9\n18446744073709551615", 0},
+        {"99999999999999999999\n7\n99999999999999999999", "VG3<C-x>",
+            "18446744073709551615\n4\n18446744073709551615", 0},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 int main(void) {
-    static const test_case cases[] = {
+    static const test_case cases[] = {TEST_CASE(a_number_that_does_not_fit),
         TEST_CASE(each_motion_ends), TEST_CASE(each_object_ends), TEST_CASE(each_command_ends)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

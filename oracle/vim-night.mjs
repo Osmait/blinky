@@ -152,6 +152,9 @@ const kinds = [
 	// A mapping that leaves the line open, and what is typed after it.
 	[1, () => `:nnoremap Q :${range()}s/${pattern()}/<CR>Q${other()}/${one(['', 'g'])}<CR>`],
 	[2, () => `m${one(['a', 'b', 'A'])}`],
+	[2, () => `:${one(['', '$', '2', '.,$', 'g/a/'])}${one(['k', 'mark ', 'k ', 'ma '])}a<CR>${maybe(2, () => one(['gg', 'G']))}${maybe(2, () => one(['d', 'y']))}\`a${maybe(2, () => 'x')}<Esc>`],
+	// Numbers at the end of what fits, and after it.
+	[1, () => `:s/^/${one(['', '-', '0', '000'])}${one(['99999999999999999999', '18446744073709551615', '18446744073709551616', '0x1ffffffffffffffff', '0xFFFFFFFFFFFFFFFF', '9223372036854775807', '0b' + '1'.repeat(65)])} /<CR>0${one(['', 'V', 'Vj', 'Vjg'])}${maybe(2, () => 1 + pick(9))}${one(['<C-a>', '<C-x>'])}${maybe(2, () => one(['<C-a>', '<C-x>', '.', 'u']))}<Esc>`],
 	// There is one file, so this one is always in it.
 	[2, () => one(['`A', '\'A', 'd`A', 'd\'A', 'y`A', 'v`Ad', 'g`A'])],
 	[4, () => number() + one(['g;', 'g;', 'g,'])],

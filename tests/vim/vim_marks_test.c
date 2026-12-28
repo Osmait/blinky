@@ -455,9 +455,23 @@ static void an_old_step_leaves_the_marks(void) {
     vim_world_close(&world);
 }
 
+// `:k` and `:mark` put it in the first letter that is no blank.
+static void a_mark_of_a_line_is_in_its_first_letter(void) {
+    static const vim_row rows[] = {
+        {"x\n  bar", ":2ka<CR>`ax", "x\n  ar", 4},
+        {"x\n  bar", "2G$:mark a<CR>gg`ax", "x\n  ar", 4},
+        {"x\n   \n", ":2ka<CR>`ax", "x\n  \n", 3},
+        {"x\n\n\ty", ":2ka<CR>`aix<Esc>", "x\nx\n\ty", 2},
+        {"x\n  bar\n\tbaz", ":g/ba/k e<CR>gg`ex", "x\n  bar\n\taz", 9},
+        {"x\n  bar\n\tbaz", ":2,3ma a<CR>gg`ax", "x\n  bar\n\taz", 9},
+        {"x\n  bar baz", ":2ka<CR>G$d`a", "x\n  z", 4},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 int main(void) {
-    static const test_case cases[] = {TEST_CASE(a_mark_goes_away_with_its_line),
-        TEST_CASE(a_mark_keeps_its_column), TEST_CASE(each_mark_is_as_in_a_list_of_lines),
-        TEST_CASE(an_old_step_leaves_the_marks)};
+    static const test_case cases[] = {TEST_CASE(a_mark_of_a_line_is_in_its_first_letter),
+        TEST_CASE(a_mark_goes_away_with_its_line), TEST_CASE(a_mark_keeps_its_column),
+        TEST_CASE(each_mark_is_as_in_a_list_of_lines), TEST_CASE(an_old_step_leaves_the_marks)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
