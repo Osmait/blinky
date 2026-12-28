@@ -343,6 +343,52 @@ static void a_full_step_refuses_another_line_ending(void) {
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
+// A command that changes nothing opens no step, so the first one after it has its flags.
+static void after_nothing_the_others_open_the_step(void) {
+    app_memory memory = {.allocations = 0};
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&memory),
+        .text = letters("0123456789"),
+        .text_bytes = 10,
+        .text_bytes_max = 65536,
+        .undo_steps_max = 8};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    // A step that has five of the eight.
+    for (uint32_t index = 0; index < 5; index += 1) {
+        const blk_edit edit = {.start = 9U - (index * 2U),
+            .end = 9U - (index * 2U),
+            .text = letters("x"),
+            .text_bytes = 1};
+        const blk_command one = {.size = sizeof(one),
+            .flags = index > 0 ? BLK_COMMAND_CONTINUES : 0U,
+            .edits = &edit,
+            .count = 1};
+        TEST_CHECK(blk_document_edit(document, &one, NULL) == BLK_OK);
+    }
+    const blk_edit nothing = {.text = NULL};
+    blk_command command = {.size = sizeof(command), .edits = &nothing, .count = 1};
+    command.flags = BLK_COMMAND_CONTINUES;
+    blk_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_document_edit_room(document, &command, 5, 5, &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes == 0);
+    command.flags = 0;
+    TEST_CHECK(blk_document_edit_room(document, &command, 5, 5, &answer) == BLK_OK);
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    for (uint32_t index = 0; index < 5; index += 1) {
+        const blk_edit edit = {.start = 1U + (index * 3U),
+            .end = 1U + (index * 3U),
+            .text = letters("y"),
+            .text_bytes = 1};
+        const blk_command one = {.size = sizeof(one),
+            .flags = index > 0 ? BLK_COMMAND_CONTINUES : 0U,
+            .edits = &edit,
+            .count = 1};
+        TEST_CHECK(blk_document_edit(document, &one, NULL) == BLK_OK);
+    }
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 // Somebody who has more to do than the edit asks first.
 static void it_says_if_an_edit_would_fit(void) {
     app_memory memory = {.allocations = 0};
@@ -579,6 +625,7 @@ int main(void) {
         TEST_CASE(undo_without_room_for_redo),
         TEST_CASE(a_document_that_refuses_undo),
         TEST_CASE(a_full_step_refuses_another_line_ending),
+        TEST_CASE(after_nothing_the_others_open_the_step),
         TEST_CASE(it_says_if_an_edit_would_fit),
         TEST_CASE(what_each_edit_of_the_limit_takes),
         TEST_CASE(what_is_not_known_is_refused),

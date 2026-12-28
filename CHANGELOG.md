@@ -25,6 +25,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:delmarks! a` is E474, and forgets nothing.
 - **Vim**: the indentation that Enter or `o` wrote goes away with the next Enter or Escape also when somebody else wrote in
   the text in between.
+- The web: `settings` and `viewSettings` went over all of the constants for each option, 1.5 ms each call. They take 0.05 ms.
 - **Vim**: `W`, `E`, `B`, `iW` and `aW` stop at every blank of Unicode, as `w` does. A `dW` before a narrow blank deleted two words.
 - **Vim**: CTRL-E and CTRL-Y count a closed fold as one line, and the cursor never ends inside of it. The next key wrote in a line
   that nobody saw.

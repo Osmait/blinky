@@ -503,6 +503,28 @@ test("the settings come back as they are given", () => {
     }));
 });
 
+// There are hundreds of constants, and a page may ask in each key.
+test("the settings go over the constants only once", () => {
+    withEditor("a", {}, (editor) => {
+        const { entries } = Object;
+        let times = 0;
+        Object.entries = (of) => {
+            if (of === blinky.constants) times += 1;
+            return entries(of);
+        };
+        try {
+            editor.settings();
+            editor.viewSettings();
+            times = 0;
+            editor.settings({ tabSize: 3, autoIndent: "keep" });
+            editor.viewSettings({ wrap: "on" });
+        } finally {
+            Object.entries = entries;
+        }
+        assert.equal(times, 0);
+    });
+});
+
 test("a wrong setting changes nothing", () => {
     withEditor("a\n", {}, (editor) => {
         const settings = editor.settings();

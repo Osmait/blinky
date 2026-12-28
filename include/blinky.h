@@ -554,9 +554,12 @@ extern "C" {
 
 // Whether a command would fit now, for who can still wait: the text does not change. After BLK_OK
 // the same command is done, and so are `more_edits` after it that add `more_bytes` in all: 65,535
-// at most, and less than 1 GiB. If not, `answer` is as the one of the command. One that changes
-// nothing asks only for the others. With BLK_COMMAND_FORGETS the oldest undo may go away already.
-// `answer` may be NULL.
+// at most, and less than 1 GiB. If not, `answer` is as the one of the command. With
+// BLK_COMMAND_FORGETS the oldest undo may go away already. `answer` may be NULL.
+//
+// One that changes nothing asks only for the others, and opens no step of undo. So the first of
+// them has to come with the `flags` of the command: with a BLK_COMMAND_CONTINUES that the command
+// did not have it goes on in the step of before, which was not counted, and it may not fit.
 blk_result blk_document_edit_room(blk_document *document, const blk_command *command,
     uint32_t more_edits, uint64_t more_bytes, blk_answer *answer);
 

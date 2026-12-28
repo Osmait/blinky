@@ -46,6 +46,7 @@ export class Memory {
     #bytes = null;
     #structs = new Map();
     #names = new Map();
+    #choices = new Map(); // Of each `named` of `optionsOf`, which are a few that do not change.
 
     constructor(exports) {
         this.exports = exports;
@@ -335,16 +336,28 @@ export class Memory {
         return found;
     }
 
-    // `BLK_WRAP_INDENT_NONE` starts with `BLK_WRAP_` too, but it is a choice of `BLK_WRAP_INDENT_`.
     #nameOf(start, value, named) {
+        let choices = this.#choices.get(named);
+        if (choices === undefined) {
+            choices = new Map();
+            this.#choices.set(named, choices);
+        }
+        if (!choices.has(start)) choices.set(start, this.#choicesOf(start, named));
+        return choices.get(start).get(value) ?? value;
+    }
+
+    // The names of a group by their numbers. `BLK_WRAP_INDENT_NONE` starts with `BLK_WRAP_` too, but
+    // it is a choice of `BLK_WRAP_INDENT_`.
+    #choicesOf(start, named) {
+        const choices = new Map();
         const others = Object.values(named)
             .filter((other) => other !== start && other.startsWith(start));
-        for (const [name, one] of Object.entries(this.constants)) {
-            if (one !== value || !name.startsWith(start)) continue;
+        for (const [name, value] of Object.entries(this.constants)) {
+            if (!name.startsWith(start) || choices.has(value)) continue;
             if (others.some((other) => name.startsWith(other))) continue;
-            return camel(name.slice(start.length));
+            choices.set(value, camel(name.slice(start.length)));
         }
-        return value;
+        return choices;
     }
 
     // Results -------------------------------------------------------------------------------------

@@ -89,10 +89,14 @@ void sim_do_promise(sim *self) {
     for (uint32_t round = 0; round < rounds; round += 1) {
         if (is_filling) sim_choices_refill(self);
         blk_edit edit = app_little_edit(self, of);
+        // One that changes nothing opens no step: the one after it does.
+        const bool is_nothing = sim_choose(self, 4) == 3;
+        const uint64_t bytes = more * edit.text_bytes;
+        if (is_nothing) edit = (blk_edit){.start = edit.start, .end = edit.start};
         blk_command command = {.size = sizeof(command), .flags = flags, .edits = &edit, .count = 1};
         blk_answer answer = {.size = sizeof(answer)};
         const blk_result fits = blk_document_edit_room(
-            of->document, &command, more, more * edit.text_bytes, &answer);
+            of->document, &command, more, bytes, &answer);
         app_answer(of, &answer);
         sim_did(self, "blk_document_edit_room", fits, SIM_LIMITS | SIM_BIT(BLK_BUSY));
         if (fits != BLK_OK || self->has_ended) return;
@@ -103,7 +107,8 @@ void sim_do_promise(sim *self) {
             sim_did(self, "an edit that was promised", done, SIM_BIT(BLK_NOTHING_TO_DO));
             if (self->has_ended) return;
             edit = app_little_edit(self, of);
-            command.flags = flags | BLK_COMMAND_CONTINUES;
+            const bool opens = is_nothing && index == 0;
+            command.flags = opens ? flags : flags | BLK_COMMAND_CONTINUES;
         }
     }
 }
