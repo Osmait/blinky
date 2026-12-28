@@ -14,6 +14,7 @@
 #include "vim/patterns.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
+#include "vim/values.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -408,58 +409,6 @@ static void matches_javascript(const bk_vim_window *window, matches_build *build
     BK_ASSERT(at >= replacement.size);
 }
 
-/// A string between double quotes.
-static bk_vim_text matches_quoted(bk_vim_scratch *scratch, bk_vim_text inside) {
-    bk_vim_build build = bk_vim_build_open(scratch);
-    BK_ASSERT(inside.bytes != NULL);
-    for (uint32_t at = 0; at < inside.size; at += 1) {
-        uint8_t byte = inside.bytes[at];
-        if (byte == '\\' && at + 1U < inside.size) {
-            at += 1;
-            byte = inside.bytes[at];
-            if (byte == 'n') byte = '\n';
-            if (byte == 't') byte = '\t';
-            if (byte == 'r') byte = '\r';
-            if (byte == 'e') byte = 0x1B;
-        }
-        bk_vim_build_fill(&build, byte, 1);
-    }
-    BK_ASSERT(build.size <= inside.size);
-    return bk_vim_build_text(&build);
-}
-
-bool bk_vim_literal_read(bk_vim_window *window, bk_vim_text written, bk_vim_text *value) {
-    const bk_vim_text text = bk_vim_text_trim(written);
-    bk_vim_scratch *scratch = &window->vim->scratch;
-    BK_ASSERT(text.size <= written.size);
-    const uint8_t quote = text.size >= 2 ? text.bytes[0] : 0;
-    const bool is_quoted = (quote == '"' || quote == '\'') && text.bytes[text.size - 1U] == quote;
-    if (is_quoted) {
-        const bk_vim_text inside = bk_vim_text_part(text, 1, text.size - 1U);
-        if (quote == '"') {
-            *value = matches_quoted(scratch, inside);
-            return true;
-        }
-        bk_vim_build build = bk_vim_build_open(scratch);
-        for (uint32_t at = 0; at < inside.size; at += 1) { // Two quotes are one.
-            bk_vim_build_fill(&build, inside.bytes[at], 1);
-            if (inside.bytes[at] == quote) at += 1;
-        }
-        *value = bk_vim_build_text(&build);
-        return true;
-    }
-    uint32_t digits = 0;
-    while (digits < text.size &&
-           (bk_vim_is_digit(text.bytes[digits]) || (digits == 0 && text.bytes[digits] == '-'))) {
-        digits += 1;
-    }
-    *value = text;
-    if (digits == text.size) return true;
-    bk_vim_fail(window, BK_VIM_TEXT("E15: Invalid expression: "), text);
-    BK_ASSERT(window->message_level == BK_VIM_FAILS);
-    return false;
-}
-
 /// Whether every match has the same text, which is the replacement as it is written.
 static bool matches_is_plain(bk_vim_text replacement) {
     BK_ASSERT(replacement.bytes != NULL || replacement.size == 0);
@@ -477,8 +426,8 @@ bool bk_vim_match_expand(bk_vim_window *window, const bk_vim_match *match, bk_vi
     BK_ASSERT(match->start <= match->end);
     BK_ASSERT(expanded != NULL);
     if (!is_javascript && bk_vim_text_starts(replacement, BK_VIM_TEXT("\\="))) {
-        return bk_vim_literal_read(
-            window, bk_vim_text_part(replacement, 2, replacement.size), expanded);
+        const bk_vim_text written = bk_vim_text_part(replacement, 2, replacement.size);
+        return bk_vim_value_read(window, written, match, expanded);
     }
     // With thousands of matches there is one text for all, and only their places take room.
     if (matches_is_plain(replacement)) {

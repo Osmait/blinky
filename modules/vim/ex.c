@@ -20,6 +20,7 @@
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
+#include "vim/values.h"
 #include "vim/visual.h"
 
 #include <stdbool.h>
@@ -188,16 +189,13 @@ static bool ex_has_notes(const bk_vim_ex_command *command) {
 }
 
 /// The place after what goes together from one of an argument on, and keeps all of its letters: a
-/// pattern of `:sort`, or a value of `:let`. The same place if nothing does.
+/// pattern of `:sort`. The same place if nothing does.
 static uint32_t ex_argument_whole(
     const bk_vim_window *window, const bk_vim_ex_command *command, bk_vim_text text, uint32_t at) {
     BK_ASSERT(at < text.size);
     BK_ASSERT(command->id != BK_VIM_EX_NONE);
     const uint8_t sign = text.bytes[at];
     uint32_t end = at;
-    if (command->id == BK_VIM_EX_LET && (sign == '"' || sign == '\'')) {
-        (void)bk_vim_ex_between(text, &end);
-    }
     if (command->id == BK_VIM_EX_SORT && bk_vim_sort_is_sign(sign)) {
         (void)bk_vim_ex_pattern(window, text, &end);
     }
@@ -226,6 +224,7 @@ static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_
     uint32_t at = reader->at;
     BK_ASSERT(at <= text.size);
     if (command->id != BK_VIM_EX_APP && (command->flags & TAKES_BAR) != 0) return text.size;
+    if (command->id == BK_VIM_EX_LET) return bk_vim_value_end(text, at);
     if (command->id == BK_VIM_EX_SUBSTITUTE) {
         while (bk_vim_is_blank_at(text, at)) at += 1;
         const uint8_t sign = at < text.size ? text.bytes[at] : '|';
@@ -271,6 +270,7 @@ static bk_vim_text ex_argument(
     BK_ASSERT(written.bytes != NULL || written.size == 0);
     BK_ASSERT(command->id != BK_VIM_EX_NONE);
     if (command->id != BK_VIM_EX_APP && (command->flags & TAKES_RAW) != 0) return written;
+    if (command->id == BK_VIM_EX_LET) return bk_vim_text_trim(written);
     const bool has_bar = command->id == BK_VIM_EX_APP || (command->flags & TAKES_BAR) == 0;
     const uint8_t note = ex_has_notes(command) ? '"' : '|';
     const bool has_sign = bk_vim_text_find(written, 0, '|') < written.size ||

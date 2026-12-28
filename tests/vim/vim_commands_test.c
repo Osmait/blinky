@@ -2405,6 +2405,47 @@ static void the_next_command_starts_where_vim_does(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+/// Checked against Neovim, but for the ones with E15: there it writes nothing in the place of the
+/// match, and here the text stays as it was.
+static void a_value_is_read_whole_or_refused(void) {
+    static const commands_row rows[] = {
+        {"foo bar foo", ":s/foo/\\='<lt>'.submatch(0).'>'/<CR>", "<foo> bar foo", 0, ""},
+        {"foo bar foo", ":%s/o/\\='a'.'b'/g<CR>", "fabab bar fabab", 0, NULL},
+        {"foo bar foo", ":s/\\(f\\)\\(o\\)/\\=submatch(2).submatch(1)/g<CR>", "ofo bar ofo", 0,
+            NULL},
+        {"foo", ":s/foo/\\= 'x' . submatch( 0 ) .. 5/<CR>", "xfoo5", 0, ""},
+        {"foo", ":let @a='x'.'y'<CR>\"aP", "xyfoo", 1, NULL},
+        {"foo", ":let @a='x''y'<CR>\"aP", "x'yfoo", 2, NULL},
+        {"foo", ":let @a=\"x\\\"\\\\y\"<CR>\"aP", "x\"\\yfoo", 3, NULL},
+        {"foo", ":let @a=\"\\x41\\101\\u00e9\\q\"<CR>\"aP", "AA\xC3\xA9qfoo", 4, NULL},
+        {"foo", ":let @a=\"ixz\\<lt>BS>y\\<lt>Esc>\"<CR>@a", "xyfoo", 1, NULL},
+        {"foo", "yw:let @b=@\".'-'.@@<CR>\"bP", "foo-foofoo", 6, NULL},
+        {"foo", ":s/foo/\\=\"a\\rb\"/<CR>", "a\nb", 2, NULL},
+        {"a foo", ":s/foo/\\=/<CR>", "a ", 0, NULL},
+        {"foo", ":s/foo/\\='a\\/b~&'/<CR>", "a\\/b~&", 0, NULL},
+        {"foo", ":s/foo/\\=submatch(0).toupper('x')/<CR>", "foo", 0,
+            "E15: Invalid expression: submatch(0).toupper('x')"},
+        {"foo", ":s/foo/\\='a'5/<CR>", "foo", 0, "E15: Invalid expression: 'a'5"},
+        {"foo", ":s/foo/\\='a'./<CR>", "foo", 0, "E15: Invalid expression: 'a'."},
+        {"foo", ":s/foo/\\=010/<CR>", "foo", 0, "E15: Invalid expression: 010"},
+        {"foo", ":s/foo/\\=\"\\xe9\"/<CR>", "foo", 0, "E15: Invalid expression: \"\\xe9\""},
+        {"foo", ":let @a='x<CR>", "foo", 0, "E15: Invalid expression: 'x"},
+        {"foo", ":let @a=submatch(0)<CR>", "foo", 0, "E15: Invalid expression: submatch(0)"}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+static void a_value_ends_where_its_command_does(void) {
+    static const commands_row rows[] = {{"foo\nz", ":let @\"='x'|d<CR>", "z", 0, NULL},
+        {"foo\nz", ":let @a='x\\'|d<CR>\"aP", "x\\z", 1, NULL},
+        {"foo\nz", ":let @a='a''|b'|d<CR>\"aP", "a'|bz", 3, NULL},
+        {"foo\nz", ":let @a='x' \"note|d<CR>\"aP", "xfoo\nz", 0, NULL},
+        {"foo\nz", ":let @a=5 \"note<CR>\"aP", "5foo\nz", 0, NULL},
+        {"foo\nz", "yw:let @b=@\"|d<CR>\"bP", "fooz", 2, NULL},
+        {"foo\nz", ":let @a='''|d<CR>", "foo\nz", 0, "E15: Invalid expression: '''|d"},
+        {"foo\nz", ":s/foo/\\='x' \"y/<CR>", "x\nz", 0, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(undo_of_a_range_leaves_the_cursor),
         TEST_CASE(a_match_over_lines_is_not_found_again_inside),
@@ -2459,6 +2500,7 @@ int main(void) {
         TEST_CASE(a_dollar_before_the_case_is_the_end),
         TEST_CASE(a_letter_of_several_code_points_is_one),
         TEST_CASE(a_match_is_found_after_the_end_of_a_selected_line),
-        TEST_CASE(the_next_command_starts_where_vim_does)};
+        TEST_CASE(the_next_command_starts_where_vim_does),
+        TEST_CASE(a_value_is_read_whole_or_refused), TEST_CASE(a_value_ends_where_its_command_does)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -259,8 +259,9 @@ What nobody has recorded, and is not as Vim either:
   but for a `\ze` in a `\@=` that ends the pattern: `a\(b\ze\)\@=` matches `ab` there and `a` here. Its two engines do not
   agree on these, and with the old one `\(\zsa\ze\)\@<=b` never ends in `:s///g`.
 - `:sort` with a pattern looks at the text, so `\n` may be in it. Vim looks at each line alone.
-- `\=` in a replacement takes a number or a string. There is no language of expressions, so CTRL-R `=` takes the keys up to
-  Enter and says E15, and so does `:put =`.
+- `\=` in a replacement and `:let` take strings, numbers of base ten, registers as `@a`, and in a replacement `submatch(0)`
+  to `submatch(9)`, joined with `.` or `..`. There is no other expression: it is E15 and the text stays as it was, where
+  Neovim puts nothing in the place of each match. CTRL-R `=` takes the keys up to Enter and says E15, and so does `:put =`.
 - `:retab` takes one width. There is no `'vartabstop'`, so a list as `:retab 4,8` is E475.
 - CTRL-R types the tabs of any register, so with `'expandtab'` or `'softtabstop'` they are as the ones of the keyboard. Vim and
   Neovim 0.9 do so too. Neovim 0.13 puts a register with two lines or more as it is, if it is not `"`.

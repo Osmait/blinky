@@ -56,6 +56,3 @@ uint32_t bk_vim_match_step(const bk_vim_window *window, uint32_t place);
 /// that makes no sense.
 bool bk_vim_match_expand(bk_vim_window *window, const bk_vim_match *match, bk_vim_text replacement,
     bk_vim_text *expanded);
-
-/// The value of a string or a number, as Vim writes them. False if it is something else.
-bool bk_vim_literal_read(bk_vim_window *window, bk_vim_text written, bk_vim_text *value);

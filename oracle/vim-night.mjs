@@ -123,6 +123,14 @@ const kinds = [
 	[2, () => `:${one(['', '', '1,2', '.', '.,$', '3'])}ret${one(['', 'ab', 'ab!', 'ab!'])}${one(['', ' 4', ' 2', ' 3', ' -indentonly', ' -indentonly 4', ' 0', ' 4x'])}<CR>`],
 	[1, () => `:${one(['s/ /\\t/g', 's/^/\\t /', '%s/ /\\t/', '%s/^/  \\t/'])}<CR>`],
 	[1, () => `:let @/=${one([`'o\\|a'`, '"o\\\\|a"', `'a|b'`])}<CR>${one(['n', 'nx', ':s//X/<CR>'])}`],
+	// Values that a dot joins, alone and in the place of a match. Without what ours refuses: that is E15 and no change.
+	[2, () => {
+		const value = ofMatch => one([`'x'`, `'a''b'`, `'x\\'`, `"a\\"b"`, `"\\x41\\t"`, `'o|a'`, `''`, `'7'`, '-5', '@a', '@"', '@@', ...ofMatch ? ['submatch(0)', 'submatch(0)', 'submatch(1)'] : []]);
+		const joined = ofMatch => value(ofMatch) + many(2, () => one([' . ', '..', ' .. ']) + value(ofMatch));
+		return pick(2) === 0 ?
+			`:let @${one(['a', 'b', '"'])}${one(['=', ' = ', '.='])}${joined(false)}${one(['', '', ' "o', '|d', '|s/o/Z/'])}<CR>${one(['"aP', '"bp', 'P', ''])}` :
+			`:${range()}s/${one(['o', '\\(\\w\\)', '\\w\\+', 'e'])}/\\=${joined(true)}/${one(['', 'g'])}<CR>`;
+	}],
 	[1, () => `:set ${one(['ts=4', 'ts=3', 'et', 'noet', 'nowrap', 'nu'])}<CR>`],
 	// Lines that are broken while they are typed. The width stays for the next keys, and `///` is not in the texts.
 	[3, () => `:set tw=${one(['5', '9', '12', '20'])}${one(['', '', ' fo+=r', ' fo+=ro', ' fo+=l', ' fo-=t', ' fo=c', ' noai', ' et sw=2'])}<CR>${maybe(3, small)}` +

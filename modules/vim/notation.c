@@ -260,8 +260,7 @@ static uint32_t notation_function_key(bk_vim_text name) {
     return BK_VIM_KEY_F1 + number - 1U;
 }
 
-/// The key of what is between `<` and `>`, or zero if it is none.
-static uint32_t notation_read_inner(bk_vim_text inner) {
+uint32_t bk_vim_notation_key(bk_vim_text inner) {
     BK_ASSERT(inner.size > 0);
     uint32_t at = 0;
     const uint32_t modifiers = notation_read_modifiers(inner, &at);
@@ -341,7 +340,7 @@ bool bk_vim_notation_read(struct blk_vim *vim, bk_vim_text text, bk_vim_keys *ke
                 at = end + 1U;
                 continue;
             }
-            const uint32_t key = is_closed ? notation_read_inner(inner) : 0;
+            const uint32_t key = is_closed ? bk_vim_notation_key(inner) : 0;
             if (key != 0) {
                 bk_vim_keys_add(keys, key);
                 at = end + 1U;

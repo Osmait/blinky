@@ -22,6 +22,9 @@ void bk_vim_keys_number(bk_vim_keys *keys, uint32_t number);
 /// Reads the notation. What is not a key between `<` and `>` is taken letter by letter. False for
 /// what is not UTF-8, and for a `<Plug>` without a name.
 bool bk_vim_notation_read(struct blk_vim *vim, bk_vim_text text, bk_vim_keys *keys);
+
+/// The key of what is between `<` and `>`, or zero if it is none.
+uint32_t bk_vim_notation_key(bk_vim_text inner);
 void bk_vim_notation_write(const struct blk_vim *vim, bk_vim_build *build, uint32_t key);
 
 /// What `getreg()` of Vim has for a key, and back: Control as a byte, and the keys that write

@@ -8,35 +8,21 @@
 #include "vim/ex_parts.h"
 #include "vim/far_marks.h"
 #include "vim/jumps.h"
-#include "vim/kept.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
-#include "vim/matches.h"
 #include "vim/notation.h"
 #include "vim/options.h"
 #include "vim/registers.h"
 #include "vim/scratch.h"
 #include "vim/search.h"
 #include "vim/structs.h"
+#include "vim/values.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #define NOTES_FILE_BYTES 60U // Of a name in `:marks`, which has one line for each mark.
-
-/// The text of a register as it is now, without asking for the clipboard.
-static bk_vim_register_text ex_notes_register(const struct blk_vim *vim, uint32_t name) {
-    bk_vim_register_text text = {0};
-    BK_ASSERT(name != 0);
-    if (name == ':') text.text = bk_vim_kept_text(&vim->command_last);
-    if (name == '.') text.text = bk_vim_kept_text(&vim->insert_last);
-    if (name == '/') text.text = bk_vim_kept_text(&vim->search.pattern);
-    if (name == ':' || name == '.' || name == '/') return text;
-    (void)bk_vim_register_read(&vim->registers, name, &text);
-    BK_ASSERT(text.text.bytes != NULL || text.text.size == 0);
-    return text;
-}
 
 /// Whether a list is for all of them, or for this one too.
 static bool ex_notes_lists(bk_vim_text argument, uint8_t name) {
@@ -52,7 +38,7 @@ static bool ex_notes_registers(bk_vim_window *window, bk_vim_text argument) {
     bk_vim_build_add(&build, BK_VIM_TEXT("Type Name Content"));
     for (uint32_t index = 0; index < names.size && build.size < BK_VIM_LINE_BYTES; index += 1) {
         const uint8_t name = names.bytes[index];
-        bk_vim_register_text text = ex_notes_register(vim, name);
+        bk_vim_register_text text = bk_vim_value_register(vim, name);
         BK_ASSERT(text.kind <= BK_VIM_BLOCK);
         if (name == '.') text.text = bk_vim_raw_unmarked(&window->vim->scratch, text.text);
         if (text.text.size == 0 || !ex_notes_lists(argument, name)) continue;
@@ -227,20 +213,6 @@ static bool ex_notes_not_expression(bk_vim_window *window, bk_vim_text text) {
     return false;
 }
 
-/// What goes in a register: a string, a number or another register.
-static bool ex_notes_value(bk_vim_window *window, bk_vim_text written, bk_vim_text *value) {
-    BK_ASSERT(value != NULL);
-    if (written.size == 0) return ex_notes_not_expression(window, written);
-    if (written.size != 2 || written.bytes[0] != '@') {
-        return bk_vim_literal_read(window, written, value);
-    }
-    if (!bk_vim_register_is_name(written.bytes[1])) return ex_notes_not_expression(window, written);
-    const bk_vim_register_text text = ex_notes_register(window->vim, written.bytes[1]);
-    *value = bk_vim_text_keep(&window->vim->scratch, text.text);
-    BK_ASSERT(value->size <= text.text.size);
-    return true;
-}
-
 /// `:let @a = 'x'`, and `:let @a .= 'x'`.
 static bool ex_notes_let(bk_vim_window *window, bk_vim_text argument) {
     struct blk_vim *vim = window->vim;
@@ -255,14 +227,14 @@ static bool ex_notes_let(bk_vim_window *window, bk_vim_text argument) {
     }
     rest = bk_vim_text_trim(bk_vim_text_part(rest, adds ? 2U : 1U, rest.size));
     bk_vim_text value = {0};
-    if (!ex_notes_value(window, rest, &value)) return false;
+    if (!bk_vim_value_read(window, rest, NULL, &value)) return false;
     if (name == '/') {
         vim->search.offset = (bk_vim_search_offset){0};
         return bk_vim_search_keep(window, value, vim->search.is_forward);
     }
     if (!bk_vim_register_is_writable(name)) return false;
     if (adds) {
-        const bk_vim_register_text old = ex_notes_register(vim, name);
+        const bk_vim_register_text old = bk_vim_value_register(vim, name);
         bk_vim_build build = bk_vim_build_open(&vim->scratch);
         bk_vim_build_add(&build, old.text);
         bk_vim_build_add(&build, value);

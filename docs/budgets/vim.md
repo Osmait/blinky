@@ -183,7 +183,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `changes.c`, `names.c`, `line_marks.c`, `far_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
 | `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `wrap.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `last_line.c`, `repeat.c`, `area_keys.c` | Normal mode |
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |
-| `patterns*.c`, `matches.c`, `search*.c`, `seek.c`, `histories.c` | Search |
+| `patterns*.c`, `matches.c`, `values.c`, `search*.c`, `seek.c`, `histories.c` | Search |
 | `line.c`, `ex*.c`, `substitute.c`, `global.c`, `sort.c`, `options*.c` | The command line |
 | `screen.c`, `screen_rows.c`, `screen_scroll.c`, `folds.c` | The rows that are seen, and scrolling |
 | `surround*.c`, `comments.c`, `extensions.c` | What plugins do in Vim |

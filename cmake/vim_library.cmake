@@ -83,6 +83,7 @@ set(vim_sources
   modules/vim/typeahead.c
   modules/vim/undo.c
   modules/vim/undo_far.c
+  modules/vim/values.c
   modules/vim/visual.c
   modules/vim/walk.c
   modules/vim/wrap.c)

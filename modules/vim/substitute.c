@@ -64,14 +64,16 @@ static void substitute_flags(bk_vim_window *window, bk_vim_text rest, substitute
     BK_ASSERT(parts->count.size <= rest.size);
 }
 
-/// The replacement as it is kept: the sign without its backslash, and a `~` is the last one.
+/// The replacement as it is kept: the sign without its backslash, and a `~` is the last one. An
+/// expression stays as it is.
 static bk_vim_text substitute_text(bk_vim_window *window, bk_vim_text written, uint8_t sign) {
     const struct blk_vim *vim = window->vim;
     const bk_vim_text last = bk_vim_kept_text(&vim->search.sub_replacement);
     const bool has_tilde = !vim->options.is_javascript;
+    BK_ASSERT(sign != 0);
+    if (has_tilde && bk_vim_text_starts(written, BK_VIM_TEXT("\\="))) return written;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     uint32_t at = 0;
-    BK_ASSERT(sign != 0);
     while (at < written.size) {
         const bool is_escaped = written.bytes[at] == '\\' && at + 1U < written.size;
         const uint8_t byte = written.bytes[is_escaped ? at + 1U : at];
