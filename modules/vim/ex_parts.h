@@ -131,6 +131,10 @@ bk_vim_text bk_vim_ex_between(bk_vim_text text, uint32_t *at);
 /// The same for a pattern, where a sign inside of `[...]` is a letter too.
 bk_vim_text bk_vim_ex_pattern(const bk_vim_window *window, bk_vim_text text, uint32_t *at);
 
+/// The pattern of a `\\/`, a `\\?` or a `\\&`, by the sign after the backslash. False, with a
+/// message, if there is none yet or it is another sign.
+bool bk_vim_ex_pattern_last(bk_vim_window *window, uint8_t sign, bk_vim_text *pattern);
+
 /// The commands. False if they failed.
 bool bk_vim_ex_edit_lines(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *command);

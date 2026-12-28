@@ -260,6 +260,7 @@ static bool run_opens_slash(const bk_vim_window *window, uint32_t key) {
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(!window->has_slash);
     if (key != BK_VIM_CTRL('\\')) return false;
+    if (window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm) return true;
     const uint32_t mode = bk_vim_run_map_mode(window);
     if (mode != 0) return !bk_vim_map_is_forgotten(&window->vim->mappings, mode, key);
     // After `r` or `f` too, but not after their CTRL-V.
@@ -282,6 +283,10 @@ static bool run_slash(bk_vim_window *window, uint32_t *key) {
         if (*key != BK_VIM_CTRL('o')) return false;
         bk_vim_fail(window, BK_VIM_TEXT("CTRL-\\ CTRL-O is not here"), (bk_vim_text){0});
         return true;
+    }
+    if (window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm) {
+        if (leaves) *key = BK_VIM_KEY_ESCAPE;
+        return false;
     }
     if (window->mode == BK_VIM_COMMAND_LINE) {
         if (leaves) bk_vim_line_cancel(window);

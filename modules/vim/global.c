@@ -184,7 +184,16 @@ static bool global_pattern(
             (bk_vim_text){0});
         return false;
     }
-    const bk_vim_text written = bk_vim_ex_pattern(window, argument, &at);
+    bk_vim_text last = bk_vim_kept_text(&vim->search.pattern);
+    bk_vim_text written = {0};
+    if (sign == '\\') { // `:g\\/` and `:g\\&` have the pattern of before.
+        if (!bk_vim_ex_pattern_last(window, argument.size > 1U ? argument.bytes[1] : 0, &last)) {
+            return false;
+        }
+        at = 2;
+    } else {
+        written = bk_vim_ex_pattern(window, argument, &at);
+    }
     bk_vim_build build = bk_vim_build_open(&vim->scratch);
     for (uint32_t index = 0; index < written.size; index += 1) {
         if (written.bytes[index] == '\\' && index + 1U < written.size) {
@@ -193,8 +202,7 @@ static bool global_pattern(
         }
         bk_vim_build_fill(&build, written.bytes[index], 1);
     }
-    const bk_vim_text pattern = build.size > 0 ? bk_vim_build_text(&build)
-                                               : bk_vim_kept_text(&vim->search.pattern);
+    const bk_vim_text pattern = build.size > 0 ? bk_vim_build_text(&build) : last;
     if (pattern.size == 0) {
         bk_vim_fail(window, BK_VIM_TEXT("E35: No previous regular expression"), (bk_vim_text){0});
         return false;

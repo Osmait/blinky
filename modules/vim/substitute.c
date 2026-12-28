@@ -24,6 +24,7 @@
 /// `:s/pattern/replacement/flags count`.
 typedef struct substitute_parts {
     bk_vim_text pattern;
+    bk_vim_text written; // The replacement with its `~`.
     bk_vim_text replacement;
     bk_vim_text flags;
     bk_vim_text count;
@@ -71,22 +72,37 @@ static bool substitute_is_value(const struct blk_vim *vim, bk_vim_text replaceme
     return !vim->options.is_javascript && bk_vim_text_starts(replacement, BK_VIM_TEXT("\\="));
 }
 
-/// The replacement as it is kept: the sign without its backslash, and a `~` is the last one. An
-/// expression stays as it is.
+/// The replacement as it is kept: the sign without its backslash, but for the ones that mean
+/// something in it. An expression stays as it is.
 static bk_vim_text substitute_text(bk_vim_window *window, bk_vim_text written, uint8_t sign) {
     const struct blk_vim *vim = window->vim;
-    const bk_vim_text last = bk_vim_kept_text(&vim->search.sub_text);
-    const bool has_tilde = !vim->options.is_javascript;
+    const bool is_letter = !vim->options.is_javascript && (sign == '&' || sign == '~');
     BK_ASSERT(sign != 0);
-    if (substitute_is_value(vim, written)) return written;
+    BK_ASSERT(written.bytes != NULL || written.size == 0);
+    if (is_letter || substitute_is_value(vim, written)) return written;
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    for (uint32_t at = 0; at < written.size; at += 1) {
+        if (written.bytes[at] == '\\' && at + 1U < written.size) {
+            if (written.bytes[at + 1U] != sign) bk_vim_build_fill(&build, '\\', 1);
+            at += 1;
+        }
+        bk_vim_build_fill(&build, written.bytes[at], 1);
+    }
+    return bk_vim_build_text(&build);
+}
+
+/// What it stands for now: a `~` is the last one that was a text.
+static bk_vim_text substitute_tildes(bk_vim_window *window, bk_vim_text written) {
+    const struct blk_vim *vim = window->vim;
+    const bk_vim_text last = bk_vim_kept_text(&vim->search.sub_text);
+    BK_ASSERT(written.bytes != NULL || written.size == 0);
+    if (vim->options.is_javascript || substitute_is_value(vim, written)) return written;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     uint32_t at = 0;
     while (at < written.size) {
         const bool is_escaped = written.bytes[at] == '\\' && at + 1U < written.size;
         const uint8_t byte = written.bytes[is_escaped ? at + 1U : at];
-        if (is_escaped && byte == sign) {
-            bk_vim_build_fill(&build, sign, 1);
-        } else if (has_tilde && byte == '~' && is_escaped != vim->options.magic) {
+        if (byte == '~' && is_escaped != vim->options.magic) {
             bk_vim_build_add(&build, last);
         } else {
             if (is_escaped) bk_vim_build_fill(&build, '\\', 1);
@@ -124,6 +140,40 @@ static bool substitute_is_same(bk_vim_text argument) {
            sign == '|';
 }
 
+/// One with a pattern, or with the sign of one: `:s/a/b/` and `:s\\/b/`.
+static bool substitute_read_new(
+    bk_vim_window *window, const bk_vim_ex_command *command, substitute_parts *parts) {
+    const bk_vim_text argument = command->argument;
+    uint8_t sign = argument.bytes[0];
+    uint32_t at = 0;
+    BK_ASSERT(argument.size > 0);
+    if (sign >= 0x80U) { // The first byte of a letter is not one.
+        bk_vim_fail(window, BK_VIM_TEXT("E146: Regular expressions can't be delimited by letters"),
+            (bk_vim_text){0});
+        return false;
+    }
+    if (sign == '\\') {
+        sign = argument.size > 1U ? argument.bytes[1] : 0;
+        if (!bk_vim_ex_pattern_last(window, sign, &parts->pattern)) return false;
+        parts->is_again = sign == '&';
+        at = 2;
+    } else {
+        const bk_vim_text pattern = bk_vim_ex_pattern(window, argument, &at);
+        parts->pattern = substitute_pattern(window, pattern, sign);
+        parts->is_join = !command->has_rest && bk_vim_text_is(pattern, BK_VIM_TEXT("\\n"));
+    }
+    if (at < argument.size) {
+        at -= 1; // The sign in the middle is of both.
+        const bk_vim_text written = bk_vim_ex_between(argument, &at);
+        const bool is_as_before = at < argument.size && argument.bytes[at] == '&';
+        parts->is_join = parts->is_join && written.size == 0 && !is_as_before;
+        parts->written = substitute_text(window, written, sign);
+        parts->replacement = substitute_tildes(window, parts->written);
+    }
+    substitute_flags(window, bk_vim_text_part(argument, at, argument.size), parts);
+    return parts->pattern.size > 0 || substitute_none_before(window);
+}
+
 static bool substitute_read(
     bk_vim_window *window, const bk_vim_ex_command *command, substitute_parts *parts) {
     const bk_vim_search *search = &window->vim->search;
@@ -135,35 +185,15 @@ static bool substitute_read(
         bk_vim_fail(window, BK_VIM_TEXT("E488: Trailing characters: "), argument);
         return false;
     }
-    if (!is_same) {
-        const uint8_t sign = argument.bytes[0];
-        uint32_t at = 0;
-        if (sign >= 0x80U) { // The first byte of a letter is not one.
-            bk_vim_fail(window,
-                BK_VIM_TEXT("E146: Regular expressions can't be delimited by letters"),
-                (bk_vim_text){0});
-            return false;
-        }
-        const bk_vim_text pattern = bk_vim_ex_pattern(window, argument, &at);
-        parts->pattern = substitute_pattern(window, pattern, sign);
-        parts->is_join = !command->has_rest && bk_vim_text_is(pattern, BK_VIM_TEXT("\\n"));
-        if (at < argument.size) {
-            at -= 1; // The sign in the middle is of both.
-            const bk_vim_text written = bk_vim_ex_between(argument, &at);
-            const bool is_as_before = at < argument.size && argument.bytes[at] == '&';
-            parts->is_join = parts->is_join && written.size == 0 && !is_as_before;
-            parts->replacement = substitute_text(window, written, sign);
-        }
-        substitute_flags(window, bk_vim_text_part(argument, at, argument.size), parts);
-        return parts->pattern.size > 0 || substitute_none_before(window);
-    }
+    if (!is_same) return substitute_read_new(window, command, parts);
     if (!search->has_sub) return substitute_none_before(window);
     // `:~` and the flag `r` say that it is the last one that was looked for.
     const bool is_last = command->id == BK_VIM_EX_SAME_TEXT ||
                          bk_vim_text_find(argument, 0, 'r') < argument.size;
     parts->is_again = true;
     parts->pattern = bk_vim_kept_text(is_last ? &search->pattern : &search->sub_pattern);
-    parts->replacement = bk_vim_kept_text(&search->sub_replacement);
+    parts->written = bk_vim_kept_text(&search->sub_replacement);
+    parts->replacement = substitute_tildes(window, parts->written);
     bk_vim_text rest = bk_vim_text_trim(argument);
     if (command->id == BK_VIM_EX_SAME_FLAGS) {
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
@@ -698,15 +728,14 @@ static bool substitute_keep(bk_vim_window *window, const substitute_parts *parts
     BK_ASSERT(parts->pattern.size > 0);
     BK_ASSERT(window->buffer != NULL);
     const bool is_kept = bk_vim_kept_set(&search->sub_pattern, parts->pattern) &&
-                         bk_vim_kept_set(&search->sub_replacement, parts->replacement) &&
+                         bk_vim_kept_set(&search->sub_replacement, parts->written) &&
                          bk_vim_kept_set(&search->sub_flags, parts->flags) &&
                          (parts->is_again ||
-                             bk_vim_search_keep(window, parts->pattern, search->is_forward));
+                             bk_vim_search_keep_sub(window, parts->pattern, search->is_forward)) &&
+                         (substitute_is_value(window->vim, parts->written) ||
+                             bk_vim_kept_set(&search->sub_text, parts->replacement));
     if (!is_kept) window->vim->scratch.is_full = true;
     if (is_kept) search->has_sub = true;
-    const bool is_text = !substitute_is_value(window->vim, parts->replacement);
-    if (is_kept && is_text)
-        (void)bk_vim_kept_set(&search->sub_text, parts->replacement); // It fits.
     return is_kept;
 }
 
@@ -736,6 +765,7 @@ static bool substitute_is_of_line(bk_vim_text pattern) {
 bool bk_vim_ex_substitute_is_apart(const bk_vim_window *window, bk_vim_text argument) {
     BK_ASSERT(argument.bytes != NULL || argument.size == 0);
     if (window->vim->options.is_javascript || substitute_is_same(argument)) return false;
+    if (argument.bytes[0] == '\\') return false; // The pattern is another one.
     if (!substitute_is_of_line(argument)) return false;
     const uint8_t sign = argument.bytes[0];
     uint32_t at = 0;
@@ -883,6 +913,7 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
     if (!substitute_read(window, command, &parts)) return false;
     // They may be the ones that are kept, which are written now.
     parts.pattern = bk_vim_text_keep(scratch, parts.pattern);
+    parts.written = bk_vim_text_keep(scratch, parts.written);
     parts.replacement = bk_vim_text_keep(scratch, parts.replacement);
     if (scratch->is_full) return false;
     if (!bk_vim_ex_count(window, &range, parts.count)) return false;
@@ -892,12 +923,15 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
     bk_vim_search *search = &window->vim->search;
     const bk_vim_text old = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_replacement));
     const bk_vim_text old_text = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_text));
+    const bk_vim_text old_pattern = bk_vim_text_keep(
+        scratch, bk_vim_kept_text(&search->sub_pattern));
     const bk_vim_text old_flags = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_flags));
     // Before the new text is kept: a `~` in the pattern is the one of before.
     if (!bk_vim_match_set_range(window, parts.pattern, how.letters, how.keeps_end)) {
         // Vim remembers a pattern that makes no sense and its flags, but not what was to be
         // written.
-        parts.replacement = old;
+        parts.written = old;
+        parts.replacement = old_text;
         if (!scratch->is_full) (void)substitute_keep(window, &parts);
         return false;
     }
@@ -906,6 +940,7 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
                              ? substitute_each(window, command->global, &how, parts.replacement)
                              : substitute_do(window, &range, &parts, &how);
     if (window->vim->room.is_lacking) {
+        (void)bk_vim_kept_set(&search->sub_pattern, old_pattern);
         (void)bk_vim_kept_set(&search->sub_replacement, old);
         (void)bk_vim_kept_set(&search->sub_text, old_text);
         (void)bk_vim_kept_set(&search->sub_flags, old_flags);

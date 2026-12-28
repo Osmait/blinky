@@ -4,6 +4,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: `:\/` and `:\?` look for the last pattern of `/` or `:g`, and not for the one of a `:s`, which deleted another line.
+  `:s\/x/`, `:s\&x&` and `:g\/d` are there, and any other sign after the backslash is E10.
+- **Vim**: `:&&`, `:&` and `:~` read a `~` of the replacement again, so it is the last text each time. After an empty one, a `~`
+  in a pattern is E33. With `&` as the sign of `:s`, `\&` is that letter.
+- **Vim**: CTRL-\ CTRL-N and CTRL-\ CTRL-G leave the question of `:s///c`. A command that waits for room says its message once.
 - **Snippets**: undo of a snippet that was accepted inside of another one takes its places away too, and Tab goes to the next
   place of the outer one. It went to the ones that were gone, and their transforms wrote letters in the text.
 - Destroying an editor or a view under a window of Vim, or a language of tree-sitter before its parses, **stops the program**

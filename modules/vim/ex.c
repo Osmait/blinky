@@ -228,11 +228,14 @@ static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_
     if (command->id == BK_VIM_EX_LET) return bk_vim_value_end(text, at);
     if (command->id == BK_VIM_EX_SUBSTITUTE) {
         while (bk_vim_is_blank_at(text, at)) at += 1;
-        const uint8_t sign = at < text.size ? text.bytes[at] : '|';
+        uint8_t sign = at < text.size ? text.bytes[at] : '|';
+        const bool is_last = sign == '\\' && at + 1U < text.size; // As `:s\\/x/`.
         const bool is_sign = !bk_vim_is_alpha(sign) && !bk_vim_is_digit(sign) && sign != '"' &&
                              sign != '|' && sign != '\\' && sign < 0x80U;
-        if (is_sign) {
-            (void)bk_vim_ex_pattern(reader->window, text, &at);
+        if (is_last) sign = text.bytes[at + 1U];
+        if (is_sign || (is_last && (sign == '/' || sign == '?' || sign == '&'))) {
+            if (is_last) at += 2U;
+            if (is_sign) (void)bk_vim_ex_pattern(reader->window, text, &at);
             // The second sign is also the first one of the text.
             if (at < text.size && at > 0 && text.bytes[at - 1U] == sign) {
                 at -= 1;

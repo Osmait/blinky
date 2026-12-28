@@ -44,6 +44,20 @@ static void events_remove(bk_vim_events *events, uint32_t index) {
     events->count -= 1;
 }
 
+void bk_vim_events_take_back(bk_vim_events *events) {
+    const uint32_t first = events->unit_count < events->count ? events->count - events->unit_count
+                                                              : 0;
+    BK_ASSERT(events->count <= events->max);
+    for (uint32_t index = events->count; index > first; index -= 1) {
+        const uint32_t kind = events->all[index - 1U].kind;
+        const bool is_said = kind == BLK_VIM_EVENT_MESSAGE || kind == BLK_VIM_EVENT_BELL;
+        if (is_said) events_remove(events, index - 1U);
+    }
+    bk_vim_events_clean(events);
+    events->unit_count = 0;
+    BK_ASSERT(events->bytes_used <= events->bytes_max);
+}
+
 /// The oldest one that is not a request goes away. False if there is none. The bytes of the others
 /// stay where they were: `bk_vim_events_clean` puts them together.
 static bool events_drop(bk_vim_events *events) {
@@ -85,6 +99,7 @@ bool bk_vim_event_add(
     bk_memory_copy(events->bytes + added->text_first, text.bytes, text.size);
     events->bytes_used += (uint32_t)size;
     events->count += 1;
+    events->unit_count += 1;
     BK_ASSERT(events->bytes_used <= events->bytes_max);
     return true;
 }

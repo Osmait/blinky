@@ -716,8 +716,9 @@ typedef struct bk_vim_search {
     bk_vim_search_offset offset; // Of the last pattern: `n` goes on with it.
     bk_vim_kept typing;          // The one of `'incsearch'`.
     bk_vim_kept sub_pattern;
-    bk_vim_kept sub_replacement;
-    bk_vim_kept sub_text; // The last one that is no expression, which a `~` stands for.
+    bk_vim_kept slash;           // The last one that was not of a `:s`, which `\\/` looks for.
+    bk_vim_kept sub_replacement; // As it was written: each time has its own `~`.
+    bk_vim_kept sub_text;        // The last one that is no expression, which a `~` stands for.
     bk_vim_kept sub_flags;
     blk_pattern *compiled;
     uint8_t compiled_key[BK_VIM_LINE_BYTES];
@@ -766,6 +767,7 @@ typedef struct bk_vim_events {
     uint8_t *bytes;
     uint32_t bytes_used;
     uint32_t bytes_max;
+    uint32_t unit_count; // The last ones, which the unit that is open added.
 } bk_vim_events;
 
 /// The request that nothing goes on without.
@@ -856,6 +858,8 @@ typedef struct bk_vim_room {
     bk_vim_jumps_before jumps;          // Only if the unit changed them.
     uint8_t pattern[BK_VIM_LINE_BYTES]; // The last one before the unit, if it has another one.
     uint32_t pattern_size;
+    uint8_t slash[BK_VIM_LINE_BYTES]; // The one of `\\/`, with it.
+    uint32_t slash_size;
     bk_vim_search_offset offset;
     bool has_pattern;
     bool is_forward;

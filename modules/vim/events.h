@@ -20,6 +20,9 @@ bool bk_vim_event_add(
 /// Takes the texts that nobody has any more out of the room.
 void bk_vim_events_clean(bk_vim_events *events);
 
+/// Takes out what the unit that is open said, for it starts again and says it then.
+void bk_vim_events_take_back(bk_vim_events *events);
+
 /// A message in the last line of the window. The next key takes it out.
 void bk_vim_say(bk_vim_window *window, uint32_t level, bk_vim_text text);
 

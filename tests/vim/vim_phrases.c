@@ -55,11 +55,12 @@ static const char *const phrase_commands[] = {"d", "y a", "m0", "m$", "t.", "t0"
     "g/a/m0", "g/./normal .", "g/a/normal @a", "normal! x", "normal ia", "normal .", "normal! .",
     "normal @a", "normal! \"ap", "sort", "sort! n", "sort u", "sort /o\\|a/", "sort! #o# r",
     "let @/='o\\|a'", "let @a='x'.@\".'|'", "s/o/\\='('.submatch(0).')'/g", "s/a/\\='b'.x/",
-    "s/\\w/<~>/", "s/~/Q/", "v /o/ d", "g  /a/j", "s /o/0/g", "retab! 3", "put a", "put! \"",
-    "copy .", "k a", "@a", "le 4", "right 20", "center", "g/o/s/\\n/,/", "g/o/.,+1j", "g/a/undo",
-    "s/o/x/|d", "s/o/x/ \"a|d", "d \"a", "%d", ".,$s/o/x/", "3>", "%g/o/d", "s/.*/\\U&/",
-    "s/\\w\\+/\\L\\u&/g", "normal vl", "normal! V", "g/./normal vlo", "v/\\w/1,$-1normal gJ",
-    "g/^$/normal yyjp", "g/^$/normal jo", "delm! a"};
+    "s/\\w/<~>/", "s/~/Q/", "s/o/\\0~/", "s/a//", "s\\/z/", "s\\&~&", "g\\/d", "g\\&s//~/",
+    "s~o~\\~~", "s/a/b/|s/o/~/|&&", "v /o/ d", "g  /a/j", "s /o/0/g", "retab! 3", "put a",
+    "put! \"", "copy .", "k a", "@a", "le 4", "right 20", "center", "g/o/s/\\n/,/", "g/o/.,+1j",
+    "g/a/undo", "s/o/x/|d", "s/o/x/ \"a|d", "d \"a", "%d", ".,$s/o/x/", "3>", "%g/o/d",
+    "s/.*/\\U&/", "s/\\w\\+/\\L\\u&/g", "normal vl", "normal! V", "g/./normal vlo",
+    "v/\\w/1,$-1normal gJ", "g/^$/normal yyjp", "g/^$/normal jo", "delm! a"};
 static const char *const phrase_options[] = {"set sts=3 et sw=3", "set sts=0 noet",
     "set sts=-1 sw=4", "set nf=octal,hex,alpha", "set nf=", "set tw=9 fo=tcroqn", "set tw=0",
     "set ts=3", "set sta", "set ve=all", "set ve=", "set sol", "set tildeop", "set notildeop",
@@ -71,7 +72,8 @@ static const char *const phrase_questions[] = {"d:g/o/s//x/c<CR>", "c:g/a/s//b\\
     ":g/one/s/e/<CR>", ":g/o/normal! :s/o/z/c\r<CR>", ":%normal! :s/a/zz/c\r<CR>",
     ":g/a/s/./&&/c|t.<CR>", ":g/o/put +<CR>", ":g/./normal \"+p<CR>", ":%normal! \"+P<CR>",
     ":g/a/put! +|s/$/;/<CR>"};
-static const char *const phrase_answers[] = {"y", "n", "a", "l", "q", "<Esc>", "yy", "nyyn", "yu"};
+static const char *const phrase_answers[] = {
+    "y", "n", "a", "l", "q", "<Esc>", "yy", "nyyn", "yu", "y<C-\\><C-n>", "<C-\\>y"};
 
 // `vim_random_phrases_each` goes over all of them.
 static_assert(sizeof(phrase_commands) / sizeof(phrase_commands[0]) <= VIM_PHRASE_ENTRIES &&

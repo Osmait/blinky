@@ -2492,7 +2492,10 @@ static void a_ctrl_backslash_leaves_every_mode(void) {
         {"bar foo\ntwo", "ione<C-o><C-\\><C-n>x", "onear foo\ntwo", 3, NULL},
         {"bar foo\ntwo", "2iX<C-o><C-\\><C-n>.", "XXXbar foo\ntwo", 2, NULL},
         {"bar foo\ntwo", "ione<C-o>d<C-\\><C-n>.", "oneonebar foo\ntwo", 5, NULL},
-        {"bar foo\ntwo", ":inoremap jk <lt>C-\\><lt>C-n><CR>ionejkx", "onbar foo\ntwo", 2, NULL}};
+        {"bar foo\ntwo", ":inoremap jk <lt>C-\\><lt>C-n><CR>ionejkx", "onbar foo\ntwo", 2, NULL},
+        {"aa aa\naa", ":%s/a/b/gc<CR>y<C-\\><C-n>x", "b aa\naa", 1, NULL},
+        {"aa aa\naa", ":%s/a/b/gc<CR>y<C-\\><C-g>x", "b aa\naa", 1, NULL},
+        {"aa aa\naa", ":%s/a/b/gc<CR>y<C-\\>yq", "bb aa\naa", 3, NULL}};
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
@@ -2504,6 +2507,66 @@ static void a_tilde_is_the_last_replacement_that_is_a_text(void) {
         {"ax bx  cx", ":s/c/K/<CR>:s/x/\\='Z'/<CR>:s/~/!/<CR>", "aZ bx  !x", 0, NULL},
         {"ax bx  cx", ":s/c/K/<CR>:s/x/\\='Z'/<CR>g&:s/b/~/<CR>", "aZ KK  Kx", ANYWHERE, NULL},
         {"ax bx  cx", ":s/c/K/<CR>:s/x/\\='Z'/<CR>:s/x/~/<CR>:&&<CR>", "aZ bK  KK", 0, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+/// Checked against Neovim and Vim. `:s` does not change what `\\/` looks for, and `:g` does.
+static void a_backslash_takes_the_pattern_of_its_sign(void) {
+#define FOOS "one foo\ntwo bar\nthree foo\nfour bar\nfive"
+    static const char e10[] = "E10: \\ should be followed by /, ? or &";
+    static const commands_row rows[] = {{FOOS, "/bar<CR>gg:s/foo/foo/<CR>:\\/d<CR>",
+                                            "one foo\nthree foo\nfour bar\nfive", ANYWHERE, NULL},
+        {FOOS, "/bar<CR>G:?foo?s/foo/foo/<CR>G:\\?d<CR>", "one foo\ntwo bar\nfour bar\nfive",
+            ANYWHERE, NULL},
+        {FOOS, "/bar<CR>gg:g/foo/s/o/o/<CR>gg:\\/d<CR>", "one foo\ntwo bar\nfour bar\nfive",
+            ANYWHERE, NULL},
+        {FOOS, "/bar<CR>gg:s/foo/foo/<CR>:\\&d<CR>gg:\\/d<CR>", "two bar\nfour bar\nfive", ANYWHERE,
+            NULL},
+        {FOOS, ":s/foo/foo/<CR>:\\/d<CR>", FOOS, ANYWHERE, "E35: No previous regular expression"},
+        {FOOS, "/bar<CR>gg:s/foo/foo/<CR>:g\\/d<CR>", "one foo\nthree foo\nfive", ANYWHERE, NULL},
+        {FOOS, "/bar<CR>gg:s/foo/foo/<CR>:g\\&d<CR>", "two bar\nfour bar\nfive", ANYWHERE, NULL},
+        {FOOS, "/bar<CR>:g\\x\\d<CR>", FOOS, ANYWHERE, e10},
+        {FOOS, "/bar/e<CR>gg:s/foo/foo/<CR>:\\/<CR>gg0nr#",
+            "one fo#\ntwo bar\nthree foo\nfour bar\nfive", ANYWHERE, NULL},
+        {FOOS, "?bar?e<CR>gg:s/foo/foo/<CR>:\\/<CR>gg0nr#",
+            "one foo\ntwo bar\nthree fo#\nfour bar\nfive", ANYWHERE, NULL},
+        {FOOS, "gg:s/foo/foo/<CR>/bar/e<CR>gg:\\&<CR>gg0nr#",
+            "one fo#\ntwo bar\nthree foo\nfour bar\nfive", ANYWHERE, NULL},
+        {FOOS, "gg:s/foo/foo/<CR>/bar/e<CR>gg:s\\&Q&<CR>gg0nr#",
+            "one Q\ntwo ba#\nthree foo\nfour bar\nfive", ANYWHERE, NULL},
+        {FOOS, ":s/foo/foo/<CR>n:s/t/t/<CR>gg:\\/d<CR>", "one foo\ntwo bar\nfour bar\nfive",
+            ANYWHERE, NULL},
+        {FOOS, ":s/foo/foo/<CR>gn<Esc>:s/o/o/<CR>gg:\\/d<CR>", FOOS, ANYWHERE,
+            "E35: No previous regular expression"},
+        {"axb", "/x<CR>:s/a/a/<CR>:s\\/Q/<CR>", "aQb", ANYWHERE, NULL},
+        {"axb", "/x<CR>:s/a/a/<CR>:s \\?Q?<CR>", "aQb", ANYWHERE, NULL},
+        {"axb", "/x<CR>:s/a/a/<CR>:s\\&Q&<CR>", "Qxb", ANYWHERE, NULL},
+        {"axb\nz", "/x<CR>:s/a/a/<CR>:s\\/|/|d<CR>", "z", ANYWHERE, NULL},
+        {"axb", ":%s \\x\\Q\\<CR>", "axb", ANYWHERE, e10}};
+#undef FOOS
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+/// Checked against Neovim and Vim. The text is kept as it was written, so each `:&&` has a `~` of
+/// its own, and an empty one is not there for a pattern.
+static void a_tilde_is_the_text_of_each_time(void) {
+    static const char e33[] = "E33: No previous substitute regular expression";
+    static const commands_row rows[] = {
+        {"abc\nabc\nabc\nabc", ":s/b/R/<CR>j:s/b/\\0~/<CR>j:&&<CR>j:&&<CR>",
+            "aRc\nabRc\nabbRc\nabbbRc", ANYWHERE, NULL},
+        {"abc\nabc\nabc", ":s/b/R/<CR>j:s/b/[~]/<CR>j&", "aRc\na[R]c\na[[R]]c", ANYWHERE, NULL},
+        {"abc\nabc\nabc", ":s/b/R/<CR>j:s/b/[~]/<CR>j:~<CR>", "aRc\na[R]c\na[[R]]c", ANYWHERE,
+            NULL},
+        {"abc\nabc", ":s/b/R/<CR>u:s/b/[~]/<CR>ug&", "a[R]c\na[R]c", ANYWHERE, NULL},
+        {"a~b", "/~<CR>x", "~b", ANYWHERE, NULL},
+        {"abc\na~c", ":s/b/R/<CR>:s/R//<CR>j:s/~/X/<CR>", "ac\na~c", ANYWHERE, e33},
+        {"abc\na~c", ":s/b//<CR>j:s/a\\|~/X/<CR>", "ac\na~c", ANYWHERE, e33},
+        {"abc\na~c", ":s/b//<CR>j:s/[~]/X/<CR>", "ac\naXc", ANYWHERE, NULL},
+        {"abc\nabc", ":s/b//<CR>j:s/b/[~]/<CR>", "ac\na[]c", ANYWHERE, NULL},
+        {"cat\ncat", ":s~a~\\~~<CR>j:&&<CR>", "c~t\nc~t", ANYWHERE, NULL},
+        {"cat", ":s&a&[\\&]&<CR>", "c[&]t", ANYWHERE, NULL},
+        {"cat a", ":s=a=\\=1=<CR>", "c1t a", ANYWHERE, NULL},
+        {"cat a", ":s=a=\\=1==g<CR>", "cat a", ANYWHERE, "E488: Trailing characters: =g"}};
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
@@ -2747,7 +2810,9 @@ int main(void) {
         TEST_CASE(an_operator_waits_for_all_of_a_normal),
         TEST_CASE(a_block_with_an_arrow_gets_only_what_was_typed),
         TEST_CASE(a_tilde_is_the_last_replacement_that_is_a_text),
-        TEST_CASE(a_refused_pattern_is_remembered), TEST_CASE(a_loose_mark_is_of_the_blank_before),
+        TEST_CASE(a_backslash_takes_the_pattern_of_its_sign),
+        TEST_CASE(a_tilde_is_the_text_of_each_time), TEST_CASE(a_refused_pattern_is_remembered),
+        TEST_CASE(a_loose_mark_is_of_the_blank_before),
         TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

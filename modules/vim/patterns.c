@@ -568,7 +568,10 @@ static bool patterns_percent(bk_vim_reading *read) {
 static bool patterns_last(bk_vim_reading *read) {
     const bk_vim_text last = read->how->last;
     BK_ASSERT(last.bytes != NULL || last.size == 0);
-    if (last.size == 0) return patterns_letter(read, '~');
+    if (last.size == 0) {
+        return bk_vim_reading_fail(
+            read, BK_VIM_TEXT("E33: No previous substitute regular expression"));
+    }
     const uint32_t first = read->out.size;
     bk_vim_build_add(&read->out, BK_VIM_TEXT("(?:"));
     for (uint32_t at = 0; at < last.size; at = bk_vim_step_after(last, at)) {

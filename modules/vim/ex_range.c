@@ -34,19 +34,11 @@ void bk_vim_ex_blanks(bk_vim_ex_reader *reader) {
 }
 
 /// The row of the next match, or of the one before. From -1, the first row is looked at too.
-static bool ex_range_find(
-    bk_vim_window *window, bk_vim_text written, bool is_forward, int64_t from, int64_t *row) {
-    const bk_vim_search *search = &window->vim->search;
+static bool ex_range_find(bk_vim_window *window, const bk_vim_kept *pattern, bool is_forward,
+    int64_t from, int64_t *row) {
+    const bk_vim_text kept = bk_vim_kept_text(pattern);
     BK_ASSERT(from >= -1);
     BK_ASSERT(from <= (int64_t)bk_vim_row_last(window));
-    const bk_vim_text pattern = written.size > 0 ? written : bk_vim_kept_text(&search->pattern);
-    if (pattern.size == 0) {
-        bk_vim_fail(window, BK_VIM_TEXT("E35: No previous regular expression"), (bk_vim_text){0});
-        return false;
-    }
-    if (!bk_vim_search_keep(window, pattern, is_forward)) return false;
-    window->vim->search.offset = (bk_vim_search_offset){0};
-    const bk_vim_text kept = bk_vim_kept_text(&search->pattern);
     if (!bk_vim_match_set(window, kept, BK_VIM_CASE_USUAL)) return false;
     bk_vim_seek seek = {.from = {.row = from < 0 ? 0U : (uint32_t)from},
         .is_forward = is_forward,
@@ -102,25 +94,55 @@ bk_vim_text bk_vim_ex_pattern(const bk_vim_window *window, bk_vim_text text, uin
     return bk_vim_text_part(text, first, end);
 }
 
+bool bk_vim_ex_pattern_last(bk_vim_window *window, uint8_t sign, bk_vim_text *pattern) {
+    const bk_vim_search *search = &window->vim->search;
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(pattern != NULL);
+    if (sign != '/' && sign != '?' && sign != '&') {
+        bk_vim_fail(
+            window, BK_VIM_TEXT("E10: \\ should be followed by /, ? or &"), (bk_vim_text){0});
+        return false;
+    }
+    *pattern = bk_vim_kept_text(sign == '&' ? &search->sub_pattern : &search->slash);
+    if (pattern->size > 0) return true;
+    bk_vim_fail(window,
+        sign == '&' ? BK_VIM_TEXT("E33: No previous substitute regular expression")
+                    : BK_VIM_TEXT("E35: No previous regular expression"),
+        (bk_vim_text){0});
+    return false;
+}
+
 /// `/x/`, `?x?`, and the ones with a backslash, which look for what was looked for before.
 static bool ex_range_pattern(bk_vim_ex_reader *reader, int64_t from, int64_t *row, bool *is_there) {
     BK_SEEN(VIM_RANGE_FINDS);
-    const struct blk_vim *vim = reader->window->vim;
     const uint8_t sign = bk_vim_ex_letter(reader);
     BK_ASSERT(sign == '/' || sign == '?' || sign == '\\');
     BK_ASSERT(from >= -1);
+    bk_vim_window *window = reader->window;
+    bk_vim_search *search = &window->vim->search;
     if (sign != '\\') {
         *is_there = true;
-        const bk_vim_text pattern = bk_vim_ex_pattern(reader->window, reader->text, &reader->at);
-        return ex_range_find(reader->window, pattern, sign == '/', from, row);
+        const bk_vim_text written = bk_vim_ex_pattern(window, reader->text, &reader->at);
+        const bk_vim_text given = written.size > 0 ? written : bk_vim_kept_text(&search->pattern);
+        if (given.size == 0) {
+            bk_vim_fail(
+                window, BK_VIM_TEXT("E35: No previous regular expression"), (bk_vim_text){0});
+            return false;
+        }
+        if (!bk_vim_search_keep(window, given, sign == '/')) return false;
+        search->offset = (bk_vim_search_offset){0};
+        return ex_range_find(window, &search->pattern, sign == '/', from, row);
     }
     const uint8_t next = reader->at + 1U < reader->text.size ? reader->text.bytes[reader->at + 1U]
                                                              : 0;
     if (next != '/' && next != '?' && next != '&') return true;
     *is_there = true;
     reader->at += 2;
-    const bk_vim_kept *kept = next == '&' ? &vim->search.sub_pattern : &vim->search.pattern;
-    return ex_range_find(reader->window, bk_vim_kept_text(kept), next != '?', from, row);
+    bk_vim_text last = {0};
+    if (!bk_vim_ex_pattern_last(window, next, &last)) return false;
+    // `n` still looks for its own after a `\\/`. After a `\\&` it looks for that one, as it did.
+    if (next == '&' && !bk_vim_search_keep(window, last, search->is_forward)) return false;
+    return ex_range_find(window, &search->slash, next != '?', from, row);
 }
 
 /// Where an address starts, without what is added to it.

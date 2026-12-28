@@ -124,6 +124,10 @@ const kinds = [
 	// Tabs of another width. The indentation of the next cases is not of it: each one has its options.
 	[2, () => `:${one(['', '', '1,2', '.', '.,$', '3'])}ret${one(['', 'ab', 'ab!', 'ab!'])}${one(['', ' 4', ' 2', ' 3', ' -indentonly', ' -indentonly 4', ' 0', ' 4x'])}<CR>`],
 	[1, () => `:${one(['s/ /\\t/g', 's/^/\\t /', '%s/ /\\t/', '%s/^/  \\t/'])}<CR>`],
+	[3, () => `${maybe(2, () => `/${one(['a', 'e', 'two', '\\w'])}<CR>`)}:${one(['', '%'])}s/${one(['o', 'a', 'n'])}/${one(['Z', '', '[~]', '\\0~'])}/<CR>${many(3, () => one([
+		':&&<CR>', 'j&', 'g&', ':%s/~/Q/<CR>', ':s/[~]/=/<CR>', ':s/e/<lt>~>/<CR>', ':%s\\/Z/<CR>', ':%s\\&-&<CR>', ':g\\/d<CR>', ':g\\&s//~/<CR>', 'gg:\\/d<CR>',
+		'gg:\\&d<CR>', ':s~e~\\~~<CR>', ':s&e&\\&&<CR>', ':s \\e\\Q\\<CR>', 'u']))}`],
+	[1, () => `:%s/${one(['a', 'o', 'e'])}/${other()}/gc<CR>${many(3, () => one(['n', 'y']))}<C-\\>${one(['<C-n>', '<C-g>', 'y', 'n'])}${one(['x', ''])}<Esc>`],
 	[1, () => `:let @/=${one([`'o\\|a'`, '"o\\\\|a"', `'a|b'`])}<CR>${one(['n', 'nx', ':s//X/<CR>'])}`],
 	// Values that a dot joins, alone and in the place of a match. Without what ours refuses: that is E15 and no change.
 	[2, () => {

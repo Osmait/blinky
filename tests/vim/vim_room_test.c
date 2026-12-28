@@ -94,6 +94,7 @@ static void check_room(const room_case *one) {
     vim_world_open(&little, text, 0, lines_room(one->free_bytes));
     vim_world_open(&large, text, 0, (vim_world_size){.document_bytes = 1U << 26U});
     little.gives_room = true;
+    large.gives_room = true; // It asks for none, and what it says is counted.
     for (uint32_t index = 0; index < KEYS_MAX && one->keys[index] != NULL; index += 1) {
         const blk_result done = vim_world_keys(&little, one->keys[index]);
         const blk_result done_other = vim_world_keys(&large, one->keys[index]);
@@ -102,6 +103,11 @@ static void check_room(const room_case *one) {
         }
         TEST_CHECK(done == BLK_OK && done_other == BLK_OK);
         same_worlds(&little, &large);
+        if (little.said != large.said) {
+            (void)fprintf(
+                stderr, "%s: says %u and %u\n", one->keys[index], little.said, large.said);
+        }
+        TEST_CHECK(little.said == large.said);
     }
     if (little.rooms_given < one->rooms) (void)fprintf(stderr, "%s\n", one->keys[0]);
     TEST_CHECK(little.rooms_given >= one->rooms);
@@ -146,6 +152,21 @@ static void a_command_goes_on_after_the_room(void) {
         {{"/two<CR>gg", ">//;/x<CR>", "u"}, 0, 1},
         {{"/one<CR>gg", "://;/x/,$s/$/ and more/<CR>", "n"}, 0, 1},
         {{"/one<CR>gg", ":1,//;?x?t$<CR>", "n"}, 0, 1},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        check_room(&cases[index]);
+    }
+}
+
+/// Some say something before they ask, which is said once. The others start from a pattern that
+/// they change.
+static void a_command_that_waits_says_things_once(void) {
+    static const room_case cases[] = {
+        {{"G$", "gU/two<CR>", "u"}, 0, 1},
+        {{"gg", "g~?two<CR>", "u"}, 0, 1},
+        {{":set nows<CR>G$", "gU/two<CR>", ":v/one/s/x/yy/<CR>"}, 0, 0},
+        {{"/one<CR>gg", ":\\/;/x/,$s/$/ and more/<CR>", ":\\/<CR>"}, 0, 1},
+        {{":2s/two/~2/<CR>", ":\\&;/x/,$s/$/ ~ more/<CR>", ":&&<CR>"}, 0, 1},
     };
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
         check_room(&cases[index]);
@@ -694,6 +715,7 @@ static void any_answer_of_an_author_is_a_refusal(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
+        TEST_CASE(a_command_that_waits_says_things_once),
         TEST_CASE(a_register_that_is_typed_waits_before_its_first_letter),
         TEST_CASE(a_register_asks_for_about_what_its_letters_need),
         TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(a_guess_refuses_nothing),

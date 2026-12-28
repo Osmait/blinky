@@ -26,6 +26,7 @@ typedef struct vim_world {
     blk_anchor marks[2];   // Of a test: where the cursor of the other window has to be.
     uint64_t time;
     uint32_t rooms_given; // How many requests of room there were.
+    uint32_t said;        // And messages and bells, while it gives room.
     uint32_t rooms_max;   // In a random test, the ones after it are refused. Zero is any number.
     bool gives_room;      // Each request of room has its answer at once.
     bool has_marks;

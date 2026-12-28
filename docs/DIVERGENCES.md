@@ -337,7 +337,8 @@ them starts to work, so the list stays true.
 
 | What | What happens | Which ones |
 | --- | --- | --- |
-| Commands of `:` | E492 | `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:undolist`, `:undojoin`, `:wundo`, `:rundo`, `:startinsert`, `:abbreviate`, `:smagic`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd`, `:make`, `:grep`, `:cnext`, `:args`, `:redir`, `:terminal`, `:spellgood`, `:digraphs`, `:iabbrev` |
+| Commands of `:` | E492 | `:left`, `:right`, `:center`, `:@a`, `:execute`, `:echo`, `:undolist`, `:undojoin`, `:wundo`, `:rundo`, `:startinsert`, `:abbreviate`, `:smagic`, `:jumps`, `:history`, `:messages`, `:read`, `:source`, `:call`, `:if`, `:function`, `:command`, `:autocmd`, `:make`, `:grep`, `:cnext`, `:args`, `:redir`, `:terminal`, `:spellgood`, `:digraphs`, `:iabbrev`, `:dl`, `:dp`, `:verbose` |
+| Commands of `:` | E488 | `:undo 0`, `:undo 3` |
 | Patterns | E383 | `\%Vab`, `a\%[b]`, `\%1lab`, `\%1cab`, `\%1vab`, `\%>80vab`, `\%.lab`, `\%.cab`, `\%'aab`, `\%<'aab`, `\%#ab`, `\(a\)\@>b`, `\Zab` |
 | Patterns | E486 | `[[=a=]]b`, `[[.a.]]b` |
 | Operators | This operator | `g@j`, `zfj`, `zyj` |

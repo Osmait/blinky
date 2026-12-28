@@ -62,6 +62,7 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
     room->has_edits = false;
     room->is_lacking = false;
     room->has_said = false;
+    vim->events.unit_count = 0;
     room->lack = BK_VIM_LACK_NONE;
     room->is_open = true;
 }
@@ -73,6 +74,9 @@ void bk_vim_room_keep_pattern(struct blk_vim *vim) {
     if (!room->is_open || room->has_edits || room->has_pattern) return;
     if (pattern.size > 0) bk_memory_copy(room->pattern, pattern.bytes, pattern.size);
     room->pattern_size = pattern.size;
+    const bk_vim_text slash = bk_vim_kept_text(&vim->search.slash);
+    if (slash.size > 0) bk_memory_copy(room->slash, slash.bytes, slash.size);
+    room->slash_size = slash.size;
     room->has_pattern = true;
 }
 
@@ -82,12 +86,15 @@ static void room_restore_pattern(struct blk_vim *vim) {
     vim->search.is_forward = room->is_forward;
     if (!room->has_pattern) return;
     const bk_vim_text pattern = {.bytes = room->pattern, .size = room->pattern_size};
-    const bool is_kept = bk_vim_kept_set(&vim->search.pattern, pattern);
+    const bk_vim_text slash = {.bytes = room->slash, .size = room->slash_size};
+    const bool is_kept = bk_vim_kept_set(&vim->search.pattern, pattern) &&
+                         bk_vim_kept_set(&vim->search.slash, slash);
     BK_ASSERT(is_kept); // It was there before.
     BK_ASSERT(vim->search.pattern.size == room->pattern_size);
 }
 
-/// The jumps are anchors: they are put again and not copied. What was said stays.
+/// The jumps are anchors: they are put again and not copied. What was said is shown until the unit
+/// says it again, and its event goes, so an app hears it once.
 static void room_restore(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     bk_vim_room *room = &vim->room;
@@ -120,6 +127,7 @@ static void room_restore(bk_vim_window *window) {
     vim->clipboard_is_fresh = room->clipboard_is_fresh;
     vim->block_window = room->block_window;
     vim->scratch.is_full = false;
+    bk_vim_events_take_back(&vim->events);
     room_restore_pattern(vim);
     if (!room->has_key) return;
     BK_ASSERT(vim->typeahead.count < vim->typeahead.max); // It was there before.

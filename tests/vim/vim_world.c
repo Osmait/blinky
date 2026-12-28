@@ -184,6 +184,9 @@ blk_result vim_world_give_room(vim_world *self, blk_result result) {
     uint64_t version = 0;
     uint32_t asked = 0; // Since the text changed.
     while (self->gives_room && blk_vim_event_next(self->vim, &event) == BLK_OK) {
+        const bool is_said = event.kind == BLK_VIM_EVENT_MESSAGE ||
+                             event.kind == BLK_VIM_EVENT_BELL;
+        if (is_said) self->said += 1;
         if (event.kind != BLK_VIM_EVENT_REQUEST || event.request != BLK_VIM_REQUEST_ROOM) continue;
         TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) != 0);
         TEST_CHECK(event.missing_bytes > 0);

@@ -40,6 +40,15 @@ static void search_show(bk_vim_window *window) {
 }
 
 bool bk_vim_search_keep(bk_vim_window *window, bk_vim_text pattern, bool is_forward) {
+    bk_vim_search *search = &window->vim->search;
+    BK_ASSERT(search->slash.room == search->pattern.room);
+    if (!bk_vim_search_keep_sub(window, pattern, is_forward)) return false;
+    const bool is_kept = bk_vim_kept_set(&search->slash, bk_vim_kept_text(&search->pattern));
+    BK_ASSERT(is_kept); // It has the same room.
+    return is_kept;
+}
+
+bool bk_vim_search_keep_sub(bk_vim_window *window, bk_vim_text pattern, bool is_forward) {
     struct blk_vim *vim = window->vim;
     // It may be the one that is there.
     const bk_vim_text own = bk_vim_text_keep(&vim->scratch, pattern);
@@ -208,6 +217,10 @@ static bool search_next(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     const uint32_t count = move->count == 0 ? 1U : move->count;
     BK_ASSERT(count > 0);
     if (!search_match_last(window)) return false;
+    // The one of a `:s` is of a `\\/` too once it was looked for, as in Vim. `gn` does not do it.
+    const bk_vim_text last = bk_vim_kept_text(&window->vim->search.pattern);
+    const bool is_kept = bk_vim_kept_set(&window->vim->search.slash, last);
+    BK_ASSERT(is_kept); // It has the same room.
     bool has_wrapped = false;
     target->place = bk_vim_place_of(window, window->cursor);
     bk_vim_found found = search_with_offset(window, is_forward, count, target, &has_wrapped);
