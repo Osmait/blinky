@@ -97,6 +97,14 @@ void bk_vim_last_line_keep(bk_vim_window *window, const bk_vim_edits *edits) {
     BK_ASSERT(last->is_known);
 }
 
+void bk_vim_last_line_here(bk_vim_window *window, bk_vim_place place) {
+    const bk_vim_last_line *last = &window->buffer->last_line;
+    BK_ASSERT(place.row <= bk_vim_row_last(window));
+    if (last->is_known && last->row == place.row) return;
+    last_line_read(window, place.row, place.column);
+    BK_ASSERT(last->is_known);
+}
+
 void bk_vim_last_line_follow(bk_vim_window *window, bool knows_all) {
     const blk_document *document = window->buffer->document;
     BK_ASSERT(document != NULL);

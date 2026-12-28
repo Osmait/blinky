@@ -12,6 +12,10 @@
 /// Before the edits of a command: keeps the line that they change, if it is another one.
 void bk_vim_last_line_keep(bk_vim_window *window, const bk_vim_edits *edits);
 
+/// An operator with nothing under it, as `x` in an empty line: Vim keeps its line too, and `U` does
+/// nothing to the one of before.
+void bk_vim_last_line_here(bk_vim_window *window, bk_vim_place place);
+
 /// `U` does nothing until the next change: after `dd`, `o`, Enter, `:m` or `:t`.
 void bk_vim_last_line_forget(bk_vim_window *window);
 

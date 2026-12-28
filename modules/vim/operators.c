@@ -695,6 +695,26 @@ static bool operators_refuse(
     return true;
 }
 
+/// Whether an operator has nothing to change and Vim keeps its line for `U` all the same. `D` and
+/// `diw` do not.
+static bool operators_keeps_line(
+    const bk_vim_window *window, bk_vim_operator op, const bk_vim_region *region) {
+    const bool is_case = op >= BK_VIM_OP_TILDE && op <= BK_VIM_OP_ROT13;
+    const bool is_shift = op == BK_VIM_OP_LEFT || op == BK_VIM_OP_RIGHT;
+    BK_ASSERT(op != BK_VIM_OP_NONE);
+    if (op != BK_VIM_OP_DELETE && op != BK_VIM_OP_CHANGE && !is_case && !is_shift) return false;
+    if (region->start.row != region->end.row) return false;
+    if (region->kind == BK_VIM_LINES) {
+        return op != BK_VIM_OP_DELETE && bk_vim_line_size(window, region->start.row) == 0;
+    }
+    if (region->kind != BK_VIM_CHARS) return false;
+    uint32_t start = 0;
+    uint32_t end = 0;
+    bk_vim_region_bytes(window, region, &start, &end);
+    BK_ASSERT(start <= end);
+    return start == end && (op != BK_VIM_OP_DELETE || !region->is_inclusive);
+}
+
 bool bk_vim_operate(bk_vim_window *window, bk_vim_operator op, const bk_vim_region *region,
     uint32_t reg, uint32_t count) {
     BK_ASSERT(region->start.row <= region->end.row);
@@ -705,6 +725,7 @@ bool bk_vim_operate(bk_vim_window *window, bk_vim_operator op, const bk_vim_regi
         return operators_refuse(window, op, region, reg);
     }
     if (op == BK_VIM_OP_YANK) return bk_vim_yank(window, region, reg);
+    if (operators_keeps_line(window, op, region)) bk_vim_last_line_here(window, region->start);
     if (op == BK_VIM_OP_DELETE) {
         if (!operators_is_nothing(window, region)) return bk_vim_delete(window, region, reg);
         window->cursor = bk_vim_line_start(window, first);

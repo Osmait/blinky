@@ -9,6 +9,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex.h"
+#include "vim/ex_parts.h"
 #include "vim/folds.h"
 #include "vim/follow.h"
 #include "vim/insert.h"
@@ -415,11 +416,17 @@ static void run_stop(struct blk_vim *vim, bk_vim_window *window) {
 }
 
 /// A command of a `:g` failed, so it ends too. It may be of another one inside, which is a line.
+/// The cursor goes to the first letter of its line if a `:s` changed something, as at its end.
 static void run_drop_global(struct blk_vim *vim) {
     uint32_t count = vim->frames_count;
     BK_ASSERT(count < BK_VIM_FRAMES_MAX);
     while (count > 0 && vim->frames[count - 1U].kind == BK_VIM_FRAME_LINE) count -= 1;
     if (count == 0 || vim->frames[count - 1U].kind != BK_VIM_FRAME_GLOBAL) return;
+    const bk_vim_frame *frame = &vim->frames[count - 1U];
+    bk_vim_window *window = &vim->windows[frame->window - 1U];
+    if (frame->has_replaced) {
+        bk_vim_ex_go(window, bk_vim_place_of(window, window->cursor).row);
+    }
     vim->frames_count = count - 1U;
     BK_ASSERT(vim->frames_count < BK_VIM_FRAMES_MAX);
 }

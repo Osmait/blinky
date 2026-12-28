@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: an operator with nothing under it, as `x` in an empty line, makes `U` forget the line of before. A `:g` that an
+  error ends after a `:s` leaves the cursor at the first letter of its line.
 - **Vim**: in a line from right to left, `<Left>` and `h` go to the left, and `<Right>` and `l` to the right, as the arrows
   without Vim. `blk_view_box_get` says with `BLK_BOX_LINE_FROM_RIGHT` that the line of a place goes from right to left.
 - **Vim**: with several windows in Insert mode, `.` does only what was typed in one of them, and not also what the other ones

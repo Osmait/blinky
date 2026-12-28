@@ -2362,10 +2362,22 @@ static void the_next_command_starts_where_vim_does(void) {
         // `:s` leaves the cursor at the start of the line, and the `:g` at its first letter.
         {"  c\nb", ":g/c/s/$/x/|normal vd<CR>", " cx\nb", 1, ""},
         {"  c\nb", ":s/$/x/|normal vd<CR>", "  x\nb", 2, ""},
+        // Also if a command after it is an error, which ends the `:g`.
+        {"\ta\n\tb", ":g/./s/$/-/|foo<CR>", "\ta-\n\tb", 1, NULL},
+        {"\ta\n\tb", ":g/a/s/$/-/|.,+5s/a/x/<CR>", "\ta-\n\tb", 1, NULL},
         // With another command after it, a `:s` that joins lines is as any other.
         {"  c\nb\n  c", ":s/\\n//|normal ix<CR>", "  xcb\n  c", 2, ""},
         {"  c\nb\n  c", ":s/\\n//<CR>", "  cb\n  c", 3, ""},
         {"  c\nb\n  c", ":g/c/s/\\n//|normal ix<CR>", "x  cb\nx  c", 6, ""},
+        // `U` is of the last line where an operator was, also if it had nothing under it.
+        {"ab\n\nend", "xjxkU", "b\n\nend", 2, NULL},
+        {"ab\ncd\nend", "xjd0kU", "b\ncd\nend", 2, NULL},
+        {"ab\ncd\nend", "xjXkU", "b\ncd\nend", 2, NULL},
+        {"ab\n\nend", "xjgUwkU", "b\n\nend", 2, NULL},
+        {"ab\n\nend", "xjylkU", "ab\n\nend", 0, NULL},
+        {"ab\n\nend", "xjDkU", "ab\n\nend", 0, NULL},
+        {"ab\n\nend", "xjcc<Esc>kU", "b\n\nend", 2, NULL},
+        {"ab\n\nend", "xj>>kU", "b\n\nend", 2, NULL},
         // A paragraph or a sentence that is not there forgets the end of the line.
         {"{  one  )\n[a]  #  \"a b\"\nab", "V$2}d", "[a]  #  \"a b\"\nab", 9, ""},
         {"one two\none two three", "V$9)d", "one two three", ANYWHERE, NULL},
