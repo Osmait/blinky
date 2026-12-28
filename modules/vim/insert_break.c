@@ -51,7 +51,7 @@ static bool break_find(break_work *work, break_blanks *found) {
     BK_ASSERT(width > 0);
     while (place < work->at.column && (column <= width || !is_found)) {
         const uint32_t start = place;
-        while (place < work->at.column && bk_vim_near_is_blank(&work->line, place)) {
+        while (place < work->at.column && bk_vim_near_is_gap(&work->line, place)) {
             column += bk_vim_near_width(&work->line, place, column, work->tab_size);
             place += 1;
         }
@@ -110,7 +110,7 @@ static void break_all(break_work *work, bk_vim_edits *edits) {
         uint32_t end = blanks.end;
         // The ones that are after the cursor do not go to the new line, as with Enter.
         if (end == work->at.column && window->buffer->options.indents) {
-            while (bk_vim_near_is_blank(&work->line, end)) end += 1;
+            while (bk_vim_near_is_gap(&work->line, end)) end += 1;
         }
         const uint32_t start = work->line.start;
         bk_vim_edits_add(edits, start + blanks.start, start + end, work->start);

@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { odd } from './odd.mjs';
 
 const [file, seed, count, nvim = 'nvim'] = process.argv.slice(2);
 
@@ -27,11 +28,17 @@ const many = (most, make) => Array.from({ length: 1 + pick(most) }, make).join('
 
 const WORDS = ['one', 'two', 'a', 'foo_bar', 'x1', '-7', '09', '0x1f', 'é', 'ñandú', '日本', '...', '==', ';', ',', '"a b"', '\'c\'', '(', ')', '(a, b)',
 	'{', '}', '[1]', '<p>', '</p>', 'end.', 'Yes!', '\\', '/', '#', '*'];
-const line = () => maybe(5, () => one(['  ', '\t', '    ', ' '])) + Array.from({ length: pick(6) }, () => one(WORDS)).join(one([' ', ' ', '', '  '])) +
+/** A `\r` is part of how a line ends here, and a letter for Vim. */
+const ODD = odd.map(({ text }) => text).filter(text => !text.includes('\r'));
+const ODD_WORDS = ODD.filter(text => !text.includes('\n'));
+const ODD_LINES = ODD.filter(text => text.includes('\n')).map(text => text.replace(/\n$/, '').split('\n'));
+const word = () => one(pick(4) === 0 ? ODD_WORDS : WORDS);
+const line = () => maybe(5, () => one(['  ', '\t', '    ', ' '])) + Array.from({ length: pick(6) }, word).join(one([' ', ' ', '', '  '])) +
 	maybe(9, () => one([' ', '\t', '  ']));
 /** An empty last line is the end of the file for Vim, and a line of its own here. */
 const text = () => {
 	const lines = Array.from({ length: 1 + pick(7) }, () => pick(6) === 0 ? '' : line());
+	if (pick(5) === 0) { lines.splice(pick(lines.length + 1), 0, ...one(ODD_LINES)); }
 	if (lines.at(-1) === '') { lines.push('end'); }
 	return lines;
 };

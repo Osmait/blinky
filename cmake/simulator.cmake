@@ -15,7 +15,7 @@ if(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_simulator(simulator_fuzz)
 elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   blinky_program(simulator tests/simulator/main.c tests/simulator/shrink.c ${simulator_files}
-    tests/test.c)
+    tests/odd.c tests/test.c)
   blinky_simulator(simulator)
   blinky_test(simulator_test tests/simulator/simulator_test.c tests/simulator/shrink.c
     ${simulator_files})

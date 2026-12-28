@@ -7,6 +7,7 @@
 
 #include "api/any_command.h"
 #include "blinky_grammars.h"
+#include "odd.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -53,7 +54,7 @@ static const char *const words[] = {"\n", "\n\n\n", "\t", "    ", "{", "}", "(["
     "\xD7\x90\xD7\x91", "a long line that has to wrap, with some words\n", "\xC2\xA0", ","};
 
 static blk_piece take_word(world *self) {
-    const char *word = words[take(self) % (sizeof(words) / sizeof(words[0]))];
+    const char *word = odd_word(words, sizeof(words) / sizeof(words[0]), take(self));
     return (blk_piece){.text = (const uint8_t *)word, .text_bytes = strlen(word)};
 }
 

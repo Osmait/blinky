@@ -7,6 +7,7 @@
 /// take several rows, and a line that does not fit in the room of a key, which costs nine times
 /// more. So it is one run of 64.
 #define VIM_RANDOM_ROWS 236U
+#define VIM_RANDOM_ODD 160U // From it to the rows, the text is made of `odd_texts.h`.
 #define VIM_RANDOM_STARVED 252U
 
 /// Each byte, or two, is one or more keys. After them both documents are the same, the cursor is on

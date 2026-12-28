@@ -10,6 +10,7 @@
 #include "large/structs.h"
 #include "large/window.h"
 #include "large/world.h"
+#include "odd.h"
 #include "test.h"
 
 #include <stdbool.h>
@@ -335,7 +336,7 @@ static uint32_t new_text(model *self, uint8_t *text) {
     if (next_byte(self) % 16U == 0) count = 40;
     uint32_t bytes = 0;
     for (uint32_t index = 0; index < count; index += 1) {
-        const char *piece = pieces[next_byte(self) % 8U];
+        const char *piece = odd_word(pieces, 8, next_byte(self));
         bytes_add(text, &bytes, (const uint8_t *)piece, (uint32_t)strlen(piece));
     }
     return bytes;
@@ -373,12 +374,14 @@ static uint32_t edits_write(model *self, blk_edit *edits, uint8_t (*texts)[1024]
         written += 1;
     }
     for (uint32_t index = written; index > 0; index -= 1) {
+        static uint8_t inside[WORLD_TEXT_MAX]; // What a document has of it: no `\r`.
         const blk_edit *edit = &edits[index - 1U];
         const uint32_t from = start + (uint32_t)edit->start;
         const uint32_t to = start + (uint32_t)edit->end;
-        memmove(&self->text[from + edit->text_bytes], &self->text[to], self->text_bytes - to);
-        memcpy(&self->text[from], edit->text, (size_t)edit->text_bytes);
-        self->text_bytes = self->text_bytes - (to - from) + (uint32_t)edit->text_bytes;
+        const uint32_t bytes = world_text(edit->text, (uint32_t)edit->text_bytes, inside);
+        memmove(&self->text[from + bytes], &self->text[to], self->text_bytes - to);
+        memcpy(&self->text[from], inside, bytes);
+        self->text_bytes = self->text_bytes - (to - from) + bytes;
     }
     return written;
 }
@@ -735,9 +738,9 @@ static uint32_t match_at(
         done += bk_utf8_point_bytes(wanted);
     }
     if (is_word) {
-        // The patterns of this model have no separator and no line break.
-        const bool is_start = start == 0 || strchr(" \n", self->text[start - 1U]) != NULL;
-        const bool is_end = at == self->text_bytes || strchr(" \n", self->text[at]) != NULL;
+        // The patterns of this model have no separator and no line break. A blank ends a word.
+        const bool is_start = start == 0 || strchr(" \t\n", self->text[start - 1U]) != NULL;
+        const bool is_end = at == self->text_bytes || strchr(" \t\n", self->text[at]) != NULL;
         if (!is_start || !is_end) return 0;
     }
     return at - start;

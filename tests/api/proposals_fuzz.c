@@ -5,6 +5,7 @@
 #include "blinky.h"
 
 #include "api/any_command.h"
+#include "odd.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -39,9 +40,10 @@ static const char *const words[] = {"foo", "f", "fooBar", "", "bar", "_f",
     "\xFF", " ", ".", "(", "\n", "$TM_SELECTED_TEXT", "FOO", "0"};
 
 static blk_piece take_word(world *self) {
-    const uint32_t which = take(self) % 32U;
-    if (which >= sizeof(words) / sizeof(words[0])) return (blk_piece){.text = NULL};
-    return (blk_piece){.text = (const uint8_t *)words[which], .text_bytes = strlen(words[which])};
+    const uint32_t which = take(self);
+    if (which % 3U == 0) return (blk_piece){.text = NULL};
+    const char *word = odd_word(words, sizeof(words) / sizeof(words[0]), which / 3U);
+    return (blk_piece){.text = (const uint8_t *)word, .text_bytes = strlen(word)};
 }
 
 static uint32_t take_number(world *self) {

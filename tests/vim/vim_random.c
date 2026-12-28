@@ -6,6 +6,7 @@
 #include "blinky_vim.h"
 
 #include "base/utf8.h"
+#include "odd.h"
 #include "test.h"
 #include "vim_world.h"
 
@@ -562,6 +563,9 @@ static void random_run_both(
     other.document_bytes = PLENTY_BYTES;
     vim_world_open(&little, text, 0, window);
     vim_world_open(&plenty, text, 0, other);
+    static char given[ROWS_BYTES_MAX]; // The text as the document has it, without a `\r`.
+    const blk_piece first = {.text = (const uint8_t *)given,
+        .text_bytes = vim_world_text(&little, given, sizeof(given))};
     random_map(&little);
     random_map(&plenty);
     vim_world_split(&little);
@@ -582,8 +586,8 @@ static void random_run_both(
         random_same(&little, &plenty);
     }
     if (random_size(&little) <= TEXT_MAX && random_size(&plenty) <= TEXT_MAX) {
-        random_undo_all(&plenty, text);
-        random_undo_all(&little, text);
+        random_undo_all(&plenty, first);
+        random_undo_all(&little, first);
     }
     vim_world_close(&little);
     vim_world_close(&plenty);
@@ -599,6 +603,12 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
     const bool has_rows = data[0] >= VIM_RANDOM_ROWS;
     blk_piece text = vim_piece(
         random_texts[data[0] % (sizeof(random_texts) / sizeof(random_texts[0]))]);
+    // Below the rows, some of what `odd_texts.h` has.
+    if (!has_rows && data[0] >= VIM_RANDOM_ODD) {
+        test_random odd = {.state = 1U + (data[0] * 256U) + data[1]};
+        text = (blk_piece){.text = (const uint8_t *)rows,
+            .text_bytes = odd_make(&odd, 1U + (data[1] % 12U), (uint8_t *)rows, sizeof(rows))};
+    }
     if (has_rows) {
         text = (blk_piece){.text = (const uint8_t *)rows,
             .text_bytes = random_rows_text(rows, sizeof(rows), data)};

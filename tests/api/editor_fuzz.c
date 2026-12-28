@@ -8,6 +8,7 @@
 #include "api/lexer_app.h"
 #include "api/objects.h"
 #include "blinky_grammars.h"
+#include "odd.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -67,7 +68,7 @@ static const char *const words[] = {"\n", "\r\n", "\t", "    ", "{", "}", "(", "
 static blk_piece take_piece(world *self) {
     const uint32_t first = take(self);
     if (first >= 64U) {
-        const char *word = words[first % (sizeof(words) / sizeof(words[0]))];
+        const char *word = odd_word(words, sizeof(words) / sizeof(words[0]), first);
         return (blk_piece){.text = (const uint8_t *)word, .text_bytes = strlen(word)};
     }
     const size_t wanted = first % 40U;

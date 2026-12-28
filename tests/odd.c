@@ -13,6 +13,11 @@ const odd_text odd_texts[] = {
 
 const uint32_t odd_texts_count = sizeof(odd_texts) / sizeof(odd_texts[0]);
 
+const char *odd_word(const char *const *words, uint32_t count, uint32_t choice) {
+    const uint32_t index = choice % (count + odd_texts_count);
+    return index < count ? words[index] : odd_texts[index - count].text;
+}
+
 uint32_t odd_make(test_random *random, uint32_t pieces, uint8_t *text, uint32_t bytes_max) {
     uint32_t size = 0;
     for (uint32_t piece = 0; piece < pieces; piece += 1) {

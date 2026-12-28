@@ -23,6 +23,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `.` after a `p` of an empty register is that `p`. It did the command before it again, so `dd"qp.` deleted two lines.
 - **Vim**: `go` takes an area up to a line break, and not to the letter before it.
 - **Vim**: `gF` over a block or over lines stopped the program.
+- **Vim**: `gwgw` in a line that starts with blanks and a mark, as U+0301 alone, stopped the program. A blank with a mark over it
+  is not where a line breaks.
 - **Vim**: `.` after a command over an area types the keys of the selection again, as Neovim 0.13 does: after `viwd` it deletes
   the word under the cursor, and not as many letters as before. If the selection fails there, nothing changes. A count is
   of its first command, and a register typed before `.` is not for it. After an area of the mouse, of `gv` or of a page it

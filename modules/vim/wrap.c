@@ -111,7 +111,7 @@ static wrap_word wrap_word_at(wrap_work *work, bk_vim_place place, uint32_t colu
     BK_ASSERT(place.column < line->size);
     while (true) {
         uint32_t at = word.end.column;
-        while (at < line->size && !bk_vim_near_is_blank(line, at)) {
+        while (at < line->size && !bk_vim_near_is_gap(line, at)) {
             const uint8_t byte = bk_vim_near_byte(line, at);
             word.closes = word.closes || (before == '*' && byte == '/');
             before = byte;
@@ -201,8 +201,10 @@ static void wrap_open(wrap_work *work, uint32_t first, uint32_t last) {
         work->column += bk_vim_near_width(line, at, work->column, work->tab_size);
         work->at.column = bk_vim_near_after(line, at);
     }
+    // A mark over the last blank is of its letter, and the text goes on after it.
+    if (work->at.column == line->size) work->at.column = text;
     work->is_inside = text > bk_vim_first_letter(work->window, first);
-    BK_ASSERT(work->at.column == text);
+    BK_ASSERT(work->at.column >= text);
 }
 
 /// What is after the last word, and where the next one starts. False if there is none.
@@ -212,7 +214,7 @@ static bool wrap_gap_next(wrap_work *work, wrap_gap *gap, bk_vim_place *next) {
     uint32_t at = work->at.column;
     uint32_t column = work->column;
     BK_ASSERT(work->at.row <= work->last);
-    while (at < line->size && bk_vim_near_is_blank(line, at)) {
+    while (at < line->size && bk_vim_near_is_gap(line, at)) {
         column += bk_vim_near_width(line, at, column, work->tab_size);
         at += 1;
     }

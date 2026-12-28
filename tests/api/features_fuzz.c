@@ -6,6 +6,7 @@
 
 #include "blinky_grammars.h"
 #include "fuzz_random.h"
+#include "odd.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -60,7 +61,7 @@ static const char *const words[] = {"\n", "\n  ", "{", "}", "(", ")", "\"", ",",
     "(\\w)(\\w)", "\t", "\xE2\x80\xA8", "import a;\n", "", "a\nb"};
 
 static blk_piece take_word(world *self) {
-    const char *word = words[take(self) % (sizeof(words) / sizeof(words[0]))];
+    const char *word = odd_word(words, sizeof(words) / sizeof(words[0]), take(self));
     return (blk_piece){.text = (const uint8_t *)word, .text_bytes = strlen(word)};
 }
 

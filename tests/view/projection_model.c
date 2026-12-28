@@ -6,6 +6,7 @@
 #include "base/units.h"
 #include "blinky.h"
 #include "edit/rows.h"
+#include "odd.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"
@@ -605,11 +606,12 @@ static void text_change(model *self, source *from) {
         "\xE4\xBD\xA0\xE5\xA5\xBD", "\r\n", "long_name_that_is_cut_somewhere_in_the_middle",
         "\n    a\n    b\n", "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7", "\xCC\x81"};
     static char text[1024];
-    const uint32_t kind = source_take(from, 16);
-    const char *word = kind < 12 ? words[kind] : text;
-    if (kind >= 12) {
+    const uint32_t count = 12U + odd_texts_count;
+    const uint32_t kind = source_take(from, count + 4U);
+    const char *word = kind < count ? odd_word(words, 12, kind) : text;
+    if (kind >= count) {
         // More rows than the ones that are looked at together.
-        memset(text, kind == 15 ? ' ' : 'x', sizeof(text) - 1U);
+        memset(text, kind == count ? ' ' : 'x', sizeof(text) - 1U);
         text[sizeof(text) - 1U] = 0;
     }
     const uint32_t start = letter_take(self, from);

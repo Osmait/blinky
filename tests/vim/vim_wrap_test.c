@@ -107,6 +107,52 @@ static void comments_keep_their_sign(void) {
 
 /// The names are of `docs/DIVERGENCES.md`. A `//` that Neovim puts before code takes it out of the
 /// program, and nobody sees it.
+// A blank with a mark over it, as U+0301, is a letter of its word.
+static void a_blank_with_a_mark_is_no_gap(void) {
+    static const wrap_row rows[] = {
+        {"  \xCC\x81"
+         "bb cc dd ee",
+            ":set tw=6<CR>gwgw",
+            "  \xCC\x81"
+            "bb\n  cc\n  dd\n  ee",
+            0},
+        {"aa \xCC\x81"
+         "bb cc dd",
+            ":set tw=6<CR>gwgw",
+            "aa \xCC\x81"
+            "bb\ncc dd",
+            0},
+        {"aa  \xCC\x81"
+         "bb cc dd",
+            ":set tw=6<CR>gwgw",
+            "aa  \xCC\x81"
+            "bb\ncc dd",
+            0},
+        {" \xCC\x81 aa bb", ":set tw=4<CR>gwgw", " \xCC\x81 aa\n bb", 0},
+        {"// \xCC\x81"
+         "aa bb cc",
+            ":set tw=8<CR>gwgw",
+            "// \xCC\x81"
+            "aa bb\n// cc",
+            0},
+        {"aa bb \xCC\x81 cc", ":set tw=5<CR>gwgw", "aa\nbb \xCC\x81\ncc", 0},
+        {"  \xCC\x81", ":set tw=5<CR>gwgw", "  \xCC\x81", 0},
+        {"aa\n \xCC\x81"
+         "bb",
+            ":set tw=20<CR>gwj",
+            "aa \xCC\x81"
+            "bb",
+            0},
+        {"",
+            ":set tw=6<CR>iaa \xCC\x81"
+            "bb cc dd<Esc>",
+            "aa \xCC\x81"
+            "bb\ncc dd",
+            12},
+    };
+    CHECK_ROWS(rows);
+}
+
 static void what_is_another_way_on_purpose(void) {
     static const wrap_row rows[] = {
         // `wrap-comment`: `// aaa int x = 1;` there.
@@ -199,9 +245,9 @@ static void without_a_width_the_app_is_asked(void) {
 int main(void) {
     static const test_case cases[] = {TEST_CASE(paragraphs_are_joined_and_broken),
         TEST_CASE(the_indentation_is_the_one_of_the_first_line),
-        TEST_CASE(comments_keep_their_sign), TEST_CASE(what_is_another_way_on_purpose),
-        TEST_CASE(the_cursor_stays_on_its_letter), TEST_CASE(marks_undo_and_repeat_know_it),
-        TEST_CASE(the_lines_are_the_ones_of_the_motion),
+        TEST_CASE(comments_keep_their_sign), TEST_CASE(a_blank_with_a_mark_is_no_gap),
+        TEST_CASE(what_is_another_way_on_purpose), TEST_CASE(the_cursor_stays_on_its_letter),
+        TEST_CASE(marks_undo_and_repeat_know_it), TEST_CASE(the_lines_are_the_ones_of_the_motion),
         TEST_CASE(without_a_width_the_app_is_asked)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

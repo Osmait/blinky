@@ -139,6 +139,12 @@ bool bk_vim_near_is_blank(bk_vim_near *near, uint32_t at) {
     return byte == ' ' || byte == '\t';
 }
 
+bool bk_vim_near_is_gap(bk_vim_near *near, uint32_t at) {
+    if (!bk_vim_near_is_blank(near, at)) return false;
+    BK_ASSERT(at < near->size);
+    return bk_vim_near_after(near, at) == at + 1U;
+}
+
 uint32_t bk_vim_near_blanks(bk_vim_near *near) {
     uint32_t at = 0;
     while (bk_vim_near_is_blank(near, at)) at += 1;

@@ -50,7 +50,7 @@ endfunction()
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL blinky_areas_write)
 
 function(blinky_test name)
-  blinky_program(${name} ${ARGN} tests/test.c)
+  blinky_program(${name} ${ARGN} tests/odd.c tests/test.c)
   add_test(NAME ${name} COMMAND ${name})
   set_tests_properties(${name} PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
 endfunction()
@@ -85,7 +85,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   # of a template, starts from the inputs of the folder FIRST, which it only reads.
   function(blinky_fuzzer name)
     cmake_parse_arguments(PARSE_ARGV 1 fuzzer "IS_TEXT" "BYTES;FIRST" "")
-    blinky_program(${name} ${fuzzer_UNPARSED_ARGUMENTS} tests/test.c tests/fuzz_random.c)
+    blinky_program(${name} ${fuzzer_UNPARSED_ARGUMENTS} tests/odd.c tests/test.c
+      tests/fuzz_random.c)
     if(NOT fuzzer_BYTES)
       set(fuzzer_BYTES 512)
     endif()
@@ -650,7 +651,7 @@ else()
     tests/text/line_edits.c
     tests/view/row_places.c tests/view/line_opening.c tests/view/zone_place.c
     tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
-    tests/text/document_check.c tests/base/tree_check.c tests/test.c)
+    tests/text/document_check.c tests/base/tree_check.c tests/odd.c tests/test.c)
   # Its random sessions take long, so each one runs a ninth of them.
   foreach(part RANGE 8)
     add_test(NAME projection_test_${part} COMMAND projection_test)
@@ -697,7 +698,7 @@ else()
     tests/view/cursor_rows_model.c tests/view/frame_model.c tests/view/zone_place.c
     tests/view/model_counts.c
     tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c tests/text/document_check.c
-    tests/base/tree_check.c tests/test.c)
+    tests/base/tree_check.c tests/odd.c tests/test.c)
   target_link_libraries(view_steps PRIVATE blinky_grammars)
   blinky_test(line_rows_test tests/view/line_rows_test.c tests/view/row_places.c tools/json/json.c)
   target_include_directories(line_rows_test PRIVATE tools/json)

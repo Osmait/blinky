@@ -2,6 +2,7 @@
 #include "simulator/simulator.h"
 
 #include "blinky.h"
+#include "odd.h"
 #include "test.h"
 
 #include <stddef.h>
@@ -114,9 +115,10 @@ blk_piece sim_words(sim *self) {
         "/* a", "*/", "// b\n", "\r\n", "if (a) {\n  b();\n}\n", "<p>a</p>", "```\n", "\"a\" + 'b'",
         "foo foo foo\n", "\xE2\x80\xA8", "x\ty\n", "", "#region\n", "  foo\n    bar\n", "o\r"};
     const uint32_t kind = sim_choose(self, 16);
+    const uint32_t count = sizeof(words) / sizeof(words[0]);
     if (kind == 15) return sim_words_long(self);
     if (kind < 6) return sim_word(self);
-    return sim_piece(words[sim_choose(self, sizeof(words) / sizeof(words[0]))]);
+    return sim_piece(odd_word(words, count, sim_choose(self, count + odd_texts_count)));
 }
 
 sim_document *sim_any_document(sim *self) {
