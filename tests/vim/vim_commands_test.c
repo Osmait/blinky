@@ -2335,6 +2335,23 @@ static void a_letter_of_several_code_points_is_one(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+// `$` goes after the last letter in Visual mode, and `%` looks from that letter on.
+static void a_match_is_found_after_the_end_of_a_selected_line(void) {
+#define FUNCTION "int f(void) {\n  if (a) {\n    b();\n  }\n}\nend"
+    static const commands_row rows[] = {
+        {FUNCTION, "V$%d", "end", 0, ""},
+        {FUNCTION, "v$%d", "\nend", 0, ""},
+        {FUNCTION, "jv$%d", "int f(void) {\n\n}\nend", 14, ""},
+        {FUNCTION, "v$l%d", "\nend", 0, ""},
+        {FUNCTION, "v$%%d", "\n  if (a) {\n    b();\n  }\n}\nend", ANYWHERE, ""},
+        {"f(a)\nx", "v$%d", "a)\nx", 0, ""},
+        {"\n(a)\nx", "v$%d", "(a)\nx", 0, NULL},
+        {"(a) */\nx", "v$%<Esc>", "(a) */\nx", 5, NULL},
+    };
+#undef FUNCTION
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(undo_of_a_range_leaves_the_cursor),
         TEST_CASE(a_match_over_lines_is_not_found_again_inside),
@@ -2387,6 +2404,7 @@ int main(void) {
         TEST_CASE(undo_leaves_its_marks_in_its_lines),
         TEST_CASE(a_sign_inside_of_brackets_ends_no_pattern),
         TEST_CASE(a_dollar_before_the_case_is_the_end),
-        TEST_CASE(a_letter_of_several_code_points_is_one)};
+        TEST_CASE(a_letter_of_several_code_points_is_one),
+        TEST_CASE(a_match_is_found_after_the_end_of_a_selected_line)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

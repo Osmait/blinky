@@ -100,6 +100,8 @@ const kinds = [
 		return area + pick(8) === 0 ? area : area + register() + one(['d', 'y', 'x', 'p', 'P', '~', 'u', 'U', '>', '<lt>', 'J', 'gJ', `r${letter()}`, 'D', 'X', 'Y', '<Esc>', '<Esc>gvd',
 			'<C-a>', 'g<C-a>', `c${typed()}`, `I${plain()}`, `A${plain()}`, `s${typed()}`]);
 	}],
+	// In Visual mode `$` goes after the last letter, and the next motion starts there.
+	[2, () => `${one(['', '', 'j'])}${one(['v', 'V', '<C-v>'])}$${pick(2) === 0 ? one(['%', '%', '%%', 'l%']) : pick(4) === 0 ? object() : counted(motion)}${one(['d', 'y', 'd', '~', 'J', '<Esc>x'])}`],
 	// What `.` types again: the keys of an area, and the arrows of an insert.
 	[4, () => (pick(2) === 0 ? one(['v', 'V', '<C-v>']) + many(2, () => pick(3) === 0 ? object() : counted(motion)) +
 		register() + one(['d', 'x', 'D', 'X', 'p', '~', 'U', '>', 'J', `r${letter()}`, 'g<C-a>', `c${typed()}`, `S${plain()}`, `R${plain()}`, `C${plain()}`]) :

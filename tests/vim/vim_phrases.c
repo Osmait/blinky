@@ -31,7 +31,7 @@ static const char *const phrase_changes[] = {"x", "X", "D", "J", "gJ", "~", "p",
     "Oabcd<Esc>yypO<C-v><Tab>x<Esc>k0l<C-v>jjIz<Esc>", "O 017 <Esc>:set nf=octal<CR>0<C-a>"};
 static const char *const phrase_inserts[] = {"i", "a", "I", "A", "o", "O", "R", "s", "S", "C", "cc",
     "cw", "ce", "gi", "gI", "c}", "cit", "ci(", "<C-v>jI", "<C-v>jA", "<C-v>2jllA", "<C-v>j$A",
-    "<C-v>jlc", "<C-v>jlc", "vjc", "Vjc", "<C-v>jR", "gR",
+    "V$%c", "<C-v>jlc", "<C-v>jlc", "vjc", "Vjc", "<C-v>jR", "gR",
     "Oabcd<Esc>yypO<C-v><Tab>x<Esc>k0l<C-v>jjI", "Oabcd<Esc>yypO<C-v><Tab><Esc>k0l<C-v>jjA"};
 static const char *const phrase_typed[] = {"ab", " ", "one two ", "\xC3\xA9", "e\xCC\x81", "(", ")",
     "\"", "{<CR>", "}", "<CR>", "<Tab>", "    ", "<BS>", "<BS><BS><BS>", "<Del>", "<C-w>", "<C-u>",

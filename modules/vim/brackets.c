@@ -415,10 +415,12 @@ static bool brackets_match_condition(const bk_vim_window *window, bk_vim_place *
 
 bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place, bool *is_condition) {
     const bk_vim_text line = bk_vim_line(window, place->row);
-    const uint32_t at = place->column;
     *is_condition = false;
     if (line.is_cut) return false;
-    BK_ASSERT(at <= line.size);
+    BK_ASSERT(place->column <= line.size);
+    // After `$` in Visual mode the cursor is past the last letter, and that one is looked at.
+    if (place->column == line.size) place->column = bk_vim_step_before(line, line.size);
+    const uint32_t at = place->column;
     if (at < line.size) {
         const uint8_t here = line.bytes[at];
         const uint8_t after = at + 1U < line.size ? line.bytes[at + 1U] : 0;
