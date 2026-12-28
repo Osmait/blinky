@@ -2446,6 +2446,17 @@ static void a_value_ends_where_its_command_does(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+/// It is the last pattern from then on, with its flags, but `~` is the text of before.
+static void a_refused_pattern_is_remembered(void) {
+    static const commands_row rows[] = {
+        {"foo bar foo", "/foo<CR>:s/[z-a]/X/<CR>:<Esc>n", "foo bar foo", 8, NULL},
+        {"foo bar foo", "/foo<CR>:g/[z-a]/d<CR>:<Esc>n", "foo bar foo", 8, NULL},
+        {"foo bar foo", ":s/foo/Z/<CR>:s/[z-a]/X/<CR>:s/bar/~/<CR>", "Z Z foo", 0, NULL},
+        {"foo bar foo", ":s/foo/Z/<CR>:s/[z-a]/X/g<CR>:s/o/~/&<CR>", "Z bar fZZ", 0, NULL},
+        {"foo bar foo", "/foo<CR>:s/bar/X/x<CR>:<Esc>n", "foo bar foo", 0, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 /// The line starts with a blank that has a mark over it, and the cursor is on both.
 static void a_loose_mark_is_of_the_blank_before(void) {
     static const commands_row rows[] = {{"one\n  \xCC\x81z o", ":d<CR>x", " z o", 1, NULL},
@@ -2521,7 +2532,7 @@ int main(void) {
         TEST_CASE(a_match_is_found_after_the_end_of_a_selected_line),
         TEST_CASE(the_next_command_starts_where_vim_does),
         TEST_CASE(a_value_is_read_whole_or_refused), TEST_CASE(a_value_ends_where_its_command_does),
-        TEST_CASE(a_loose_mark_is_of_the_blank_before),
+        TEST_CASE(a_refused_pattern_is_remembered), TEST_CASE(a_loose_mark_is_of_the_blank_before),
         TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -878,11 +878,18 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
     if (!bk_vim_ex_count(window, &range, parts.count)) return false;
     if (!substitute_mean(window, parts.flags, &how)) return false;
     how.keeps_end = bk_vim_ex_leaves_end(window, &range);
-    if (!bk_vim_match_set_range(window, parts.pattern, how.letters, how.keeps_end)) return false;
     // Both may be made of the ones before, so who starts again needs those.
     bk_vim_search *search = &window->vim->search;
     const bk_vim_text old = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_replacement));
     const bk_vim_text old_flags = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_flags));
+    // Before the new text is kept: a `~` in the pattern is the one of before.
+    if (!bk_vim_match_set_range(window, parts.pattern, how.letters, how.keeps_end)) {
+        // Vim remembers a pattern that makes no sense and its flags, but not what was to be
+        // written.
+        parts.replacement = old;
+        if (!scratch->is_full) (void)substitute_keep(window, &parts);
+        return false;
+    }
     if (!substitute_keep(window, &parts)) return false;
     const bool is_done = command->global != NULL
                              ? substitute_each(window, command->global, &how, parts.replacement)
