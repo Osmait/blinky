@@ -518,6 +518,7 @@ const vim = [_][]const u8{
     "modules/vim/surround_again.c",
     "modules/vim/targets.c",
     "modules/vim/targets_far.c",
+    "modules/vim/side.c",
     "modules/vim/typeahead.c",
     "modules/vim/undo.c",
     "modules/vim/undo_far.c",

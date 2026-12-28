@@ -178,7 +178,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | Files | What |
 | --- | --- |
 | `module.c`, `calls.c`, `answers.c`, `events.c` | What the app calls, the memory, the events and the requests |
-| `run.c`, `typeahead.c`, `mappings.c`, `pending.c`, `notation.c` | The loop that takes keys, and the command that is half written |
+| `run.c`, `side.c`, `typeahead.c`, `mappings.c`, `pending.c`, `notation.c` | The loop that takes keys, and the command that is half written |
 | `lines.c`, `near.c`, `letters.c`, `edits.c`, `room.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
 | `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `changes.c`, `names.c`, `line_marks.c`, `far_marks.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
 | `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `wrap.c`, `numbers.c`, `put.c`, `undo.c`, `undo_far.c`, `last_line.c`, `repeat.c`, `area_keys.c` | Normal mode |

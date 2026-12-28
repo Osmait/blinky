@@ -21,6 +21,7 @@
 #include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/screen.h"
+#include "vim/side.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
 
@@ -354,9 +355,10 @@ static void run_waits(struct blk_vim *vim) {
 /// Takes the next key and does it.
 static void run_key(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
-    const bk_vim_typed typed = bk_vim_type_take(vim);
+    bk_vim_typed typed = bk_vim_type_take(vim);
     if (typed.is_typed && !typed.is_again) bk_vim_change_typed(window);
-    bk_vim_room_open(window, &typed);
+    bk_vim_room_open(window, &typed); // If it has to wait, it is this same key again.
+    if (typed.is_typed && !typed.is_again) typed.key = bk_vim_side_key(window, typed.key);
     // An answer to a `:g` is one of the keys that come after it.
     for (uint32_t index = 0; index < vim->frames_count; index += 1) {
         uint32_t *below = &vim->frames[index].keys_below;

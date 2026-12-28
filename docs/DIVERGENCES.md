@@ -231,6 +231,7 @@ another way since 0.13 have the answer of 0.13.0. A test fails if one of them st
 | `changes-end` | `Gddggg;` | `E19`: the place of the change is after the last line. `` `. `` says it too | It goes to the last line | A place is always in the text here, for the text may change under it |
 | `changes-undo` | `:2,3m$<CR>ug;` | The last place is in the last block of lines that the undo put back | It is where the undo leaves the cursor | An undo here is one step, and not a list of blocks |
 | `letter-repeat` | `r👍🏽l.` | `.`, the register `".` and `r` over an area only have the first code point of the letter: `👍` | They have the whole letter | It is what the person typed, and what the command wrote the first time |
+| `side-shift` | `>>` in a line from right to left | With `'rightleft'`, `>` and `<` change places, and a macro with `h` goes to the other side when it is played | `>` indents, and a macro goes where it went when it was typed | Indentation is at the start of the text on both sides, and a macro does what the person did |
 | `place-before` | ``` `` ``` before any jump | It goes to the first line | Nothing happens | There is no place before, and the cases of `vim.tsv` say so |
 
 What nobody has recorded, and is not as Vim either:

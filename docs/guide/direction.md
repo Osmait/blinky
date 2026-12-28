@@ -39,7 +39,9 @@ Give the width that the font has for it alone. If a part is narrower or wider wh
 that it has, or leave the blank at its end: the next one has its own place.
 
 `stamp`, the mouse, the arrows and the wrapping need nothing. A click gives a place, and the left arrow goes to the left in a
-line from right to left. In a word of the other side it goes back in the text, as in Monaco.
+line from right to left. In a word of the other side it goes back in the text, as in Monaco. With the Vim module, `<Left>`,
+`<Right>`, `h` and `l` go to the side that they say too when a person types them, as in Neovim with `'rightleft'`. The keys of
+a mapping and of `:normal` go by the text. `blk_view_box.flags` has `BLK_BOX_LINE_FROM_RIGHT` for the line of a place.
 
 The boxes of a suggested edit (`blk_next_edit_show`) are over the letters of these rows too, and in a line from right to left
 all of it is a mirror: the arrow points to the left, and what goes beside is at the left. A box of letters goes to one side.

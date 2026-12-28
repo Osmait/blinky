@@ -2103,6 +2103,7 @@ typedef struct blk_view_box {
 // starts at its right side. Where letters of both kinds meet there are two places on the screen,
 // and the box is the one at the left, as in Monaco.
 #define BLK_BOX_IS_FROM_RIGHT 1U
+#define BLK_BOX_LINE_FROM_RIGHT 2U // Its line does, whatever the letter: the left arrow goes on.
 
 // BLK_NEEDS_WIDTHS as `blk_view_frame`.
 blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_view_box *box);

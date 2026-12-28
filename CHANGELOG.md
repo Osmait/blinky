@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: in a line from right to left, `<Left>` and `h` go to the left, and `<Right>` and `l` to the right, as the arrows
+  without Vim. `blk_view_box_get` says with `BLK_BOX_LINE_FROM_RIGHT` that the line of a place goes from right to left.
 - **Vim**: with several windows in Insert mode, `.` does only what was typed in one of them, and not also what the other ones
   typed in between. A window that goes on after another one changed something starts another insert for `.`, as after a click.
 - **Vim**: when the app has no more room, a command of several edits is done whole or not at all. `p` over a selection deleted

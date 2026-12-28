@@ -40,7 +40,8 @@ blk_view_settings vim_world_settings(uint32_t columns, uint32_t rows) {
 }
 
 static void world_view(vim_world *self, vim_world_size size) {
-    const blk_view_settings settings = vim_world_settings(size.columns, size.rows);
+    blk_view_settings settings = vim_world_settings(size.columns, size.rows);
+    settings.direction = size.direction;
     const blk_view_options options = {.size = sizeof(options),
         .spans_max = 2048,
         .zones_max = 1,
@@ -55,6 +56,7 @@ static void world_view(vim_world *self, vim_world_size size) {
         .tokens_max = 256,
         .decorations_max = 16,
         .selections_max = 64,
+        .bidi_bytes_max = size.bidi_bytes,
         .allocator = app_allocator(&self->memory),
         .editor = self->editor,
         .settings = &settings};

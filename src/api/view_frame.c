@@ -306,7 +306,7 @@ blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_
     bk_view_row row = {.row = 0};
     bk_box found = {.height = 0};
     uint64_t width = 0;
-    bool is_from_right = false;
+    uint32_t flags = 0;
     bk_settling settling = {.turns = 0};
     while (bk_projection_is_moving(projection, &settling)) {
         const bk_view_place seen = bk_vertical_place(projection, &asked, &found);
@@ -315,20 +315,21 @@ blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_
         if (order != NULL && bk_row_order_open(order, &row, &is_rough)) {
             const uint32_t at = seen.at < order->bytes ? seen.at : order->bytes;
             width = bk_row_order_x_near(order, at, &order->near, &is_rough);
-            is_from_right = bk_row_order_letter_is_from_right(order, at);
+            flags = bk_row_order_letter_is_from_right(order, at) ? BLK_BOX_IS_FROM_RIGHT : 0U;
+            if (bk_row_order_is_from_right(order)) flags |= BLK_BOX_LINE_FROM_RIGHT;
             continue;
         }
         const bk_row_letters letters = api_row_letters(self, &row, self->row_bytes_max);
         const uint32_t at = seen.at < letters.bytes ? seen.at : letters.bytes;
         width = bk_row_width_before(&letters, at, &is_rough);
-        is_from_right = false;
+        flags = 0;
     }
     if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
     const blk_view_box own = {.left = bk_pixels_of(width, self->settings.units),
         .top = found.top + self->settings.space_top,
         .height = found.height,
         .row = row.row,
-        .flags = is_from_right ? BLK_BOX_IS_FROM_RIGHT : 0U};
+        .flags = flags};
     bk_app_view_box_write(box, &own);
     BK_ASSERT(own.height > 0);
     return BLK_OK;
