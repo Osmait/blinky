@@ -217,7 +217,6 @@ bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
     const bool is_inside = bk_vim_ex_in_global(window);
     bk_vim_ex_range range = command->range;
     BK_ASSERT(command->id == BK_VIM_EX_GLOBAL);
-    if (command->has_skipped) return true; // As Vim: after two ranges it does nothing.
     if (command->argument.size == 0) {
         bk_vim_fail(
             window, BK_VIM_TEXT("E148: Regular expression missing from :global"), (bk_vim_text){0});
@@ -236,6 +235,8 @@ bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
     bk_vim_text rest = {0};
     const bool keeps_end = bk_vim_ex_leaves_end(window, &range);
     if (!global_pattern(window, command->argument, keeps_end, &rest)) return false;
+    // As Vim: after two ranges it does nothing, but its pattern is the last one.
+    if (command->has_skipped) return true;
     global_lines lines = {0};
     if (!global_find(window, &range, is_without, &lines)) return false;
     // Inside of another one it is for the line of that one, and what it says is of that one too.

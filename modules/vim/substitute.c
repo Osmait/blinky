@@ -137,7 +137,7 @@ static bool substitute_read(
         }
         const bk_vim_text pattern = bk_vim_ex_between(argument, &at);
         parts->pattern = substitute_pattern(window, pattern, sign);
-        parts->is_join = bk_vim_text_is(pattern, BK_VIM_TEXT("\\n"));
+        parts->is_join = !command->has_comment && bk_vim_text_is(pattern, BK_VIM_TEXT("\\n"));
         if (at < argument.size) {
             at -= 1; // The sign in the middle is of both.
             const bk_vim_text written = bk_vim_ex_between(argument, &at);
@@ -688,7 +688,7 @@ static bool substitute_keep(bk_vim_window *window, const substitute_parts *parts
 }
 
 /// `:s/\\n//` joins the lines, as Vim does it: the cursor stays where the last one goes. Vim looks
-/// at what was typed: not `:s` nor `&` after it, nor a `~` that is empty.
+/// at what was typed: not `:s` nor `&` after it, nor a `~` that is empty, nor one with a comment.
 static bool substitute_joins(const substitute_parts *parts) {
     const bk_vim_text flags = parts->flags;
     BK_ASSERT(flags.bytes != NULL || flags.size == 0);

@@ -965,6 +965,8 @@ static void what_goes_after_a_range_is_skipped(void) {
         {FIVE, "jVj:%s/b/x/<CR>", FIVE, 2, NULL},
         {FIVE, "jVj:%g/b/d<CR>", FIVE, 2, NULL},
         {FIVE, "jVj:%v/b/d<CR>", FIVE, 2, NULL},
+        {FIVE, ":1,2%g/c/d<CR>n", FIVE, 4, NULL},
+        {FIVE, "/b<CR>:1,2%s/c/d/<CR>nn", FIVE, 2, NULL},
         {FIVE, "jVj:.,$d<CR>", "a\nd\ne", 2, NULL},
         {FIVE, ":1,2.d<CR>", "c\nd\ne", 0, NULL},
         {FIVE, "j:2%<CR>", FIVE, 2, NULL},
@@ -984,6 +986,8 @@ static void a_comment_ends_a_command(void) {
 #define THREE "foo bar\nx\ny"
     static const commands_row rows[] = {
         {THREE, ":s/foo/Z/ \"old | d<CR>", "Z bar\nx\ny", 0, NULL},
+        {"abc\ndef\nghi", ":1,2s/\\n//<CR>x", "abcdefhi", 6, NULL},
+        {"abc\ndef\nghi", ":1,2s/\\n// \"old<CR>x", "bcdefghi", 0, NULL},
         {THREE, ":s/o/Z/<CR>:&& \"old | d<CR>", "fZZ bar\nx\ny", 0, NULL},
         {THREE, ":s/o/Z/<CR>:sg \"old | d<CR>", "fZZ bar\nx\ny", 0, NULL},
         {THREE, ":g/x/s/x/Z/ \"a|d<CR>", "foo bar\nZ\ny", 8, NULL},
