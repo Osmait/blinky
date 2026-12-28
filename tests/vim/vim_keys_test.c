@@ -2551,6 +2551,11 @@ static void a_match_leaves_the_comments_out(void) {
         // `[/` goes over the end of one, and `%` does not.
         {"a /* x\nb */ c", SLASHES "j7l[/d$", "a \nb */ c", 1},
         {"/* a */ /* b */ c", SLASHES "$[/D", "/* a */ ", 7},
+        // A `/` between two stars starts it, if nothing did before.
+        {"x /*/*/ b", SLASHES "$[/rX", "x /*X*/ b", 4},
+        {"x */*/ b", SLASHES "$[/rX", "x *X*/ b", 3},
+        {"x **/*/ b", SLASHES "$[/rX", "x **X*/ b", 4},
+        {"*/*/(}////", SLASHES "$[/rX", "*X*/(}////", 1},
         {"/* a */ /* b */ c", SLASHES "$2[/D", "", 0},
         {"/* a /* b */ c", SLASHES "$[/D", "", 0},
         // Without the comments of C, it is text.

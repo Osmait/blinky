@@ -323,9 +323,13 @@ static bool brackets_comment_start(
         if (line.is_cut) return false;
         const uint32_t comment = brackets_comment_line(line);
         for (uint32_t at = end < line.size ? end : line.size; at >= 2; at -= 1) {
-            // Without a start yet, the one of `/*/` is it.
-            const bool is_both = !is_found && at > 2 && line.bytes[at - 3U] == '/';
-            if (brackets_is_sign(line, at - 2U, '*', '/') && !is_both) {
+            const bool is_end = brackets_is_sign(line, at - 2U, '*', '/');
+            // Without a start yet, the one of `/*/` is it, also in `*/*/`.
+            if (is_end && !is_found && at > 2 && line.bytes[at - 3U] == '/' && at - 3U < comment) {
+                *place = (bk_vim_place){.row = left - 1U, .column = at - 3U};
+                return true;
+            }
+            if (is_end) {
                 if (is_found || !may_be_ended) return is_found;
                 continue;
             }

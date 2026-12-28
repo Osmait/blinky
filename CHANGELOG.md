@@ -62,7 +62,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   go on. E353 is only for a register that nobody wrote. `"_p` does the same.
 - **Vim**: `".p` with no insert yet is E29, and it and `@y` of a register that nobody wrote end a macro.
 - **Vim**: `%` goes over the brackets that are in a comment, if `'commentstring'` has `//` or `/*`, as Vim does. `d%` on the `{` of
-  a function with `// }` in it deleted only a part of it.
+  a function with `// }` in it deleted only a part of it. And `[/` finds the start of `*/*/`, which is its first `/`.
 - **Vim**: the marks `` `{ ``, `` `} ``, `` `( `` and `` `) `` are the start and the end of the paragraph and of the sentence, so `:'{,'}s/a/b/` works.
 - **Vim**: `gj`, `gk` and `gm` in an area take the line break of a line that is shorter, as `j` and `k` do: `vgjd` left it there.
 - **Vim**: `:delmarks` with a name that no mark has is E475, and `:mark` is E191. They did nothing, and did not say so.
