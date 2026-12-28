@@ -97,7 +97,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/vim/vim_world.c tests/text/app.c tests/odd.c tests/test.c)
   target_include_directories(vim_random_test PRIVATE modules)
   target_link_libraries(vim_random_test PRIVATE blinky_vim blinky_grammars)
-  foreach(part RANGE 9)
+  foreach(part RANGE 13)
     add_test(NAME vim_random_test_${part} COMMAND vim_random_test ${part})
     set_tests_properties(vim_random_test_${part} PROPERTIES TIMEOUT 60
       ENVIRONMENT "${sanitizer_environment}")

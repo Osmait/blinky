@@ -10,8 +10,8 @@
 #define RUNS_STARVED 96U
 #define RUNS_ROWS 30U
 #define RUNS_PHRASES 720U
-#define PARTS 10U
-#define PARTS_PHRASES 4U
+#define PARTS 14U
+#define PARTS_PHRASES 8U
 #define PARTS_STARVED 4U // Of the same case, as the ones of the phrases, which are the last ones.
 
 static uint32_t part_starved = PARTS_STARVED; // All of them.
