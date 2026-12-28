@@ -695,7 +695,8 @@ static int64_t lines_down_count(
     const bk_indent_view view = {
         .line = first, .source = moving, .shifted_first = 1, .shifted_last = 0};
     uint32_t good = 0;
-    if (!bk_indent_good_moved(editor, moves, &view, first, &good)) return -1;
+    const uint32_t language = bk_indent_line_language(editor, moves, moving);
+    if (!bk_indent_good_moved(editor, moves, &view, language, first, &good)) return -1;
     const uint32_t old = bk_indent_count(editor, moves, moving);
     return good == old ? -1 : (int64_t)good;
 }
@@ -719,7 +720,8 @@ static int32_t lines_down_block(bk_editor *editor, const bk_moves *moves, uint32
         .shifted_first = first + 1U,
         .shifted_last = last + 1U};
     uint32_t good = 0;
-    if (!bk_indent_good_moved(editor, moves, &view, first + 1U, &good)) return 0;
+    const uint32_t language = bk_indent_line_language(editor, moves, moving);
+    if (!bk_indent_good_moved(editor, moves, &view, language, first + 1U, &good)) return 0;
     const int64_t difference = (int64_t)good - bk_indent_count(editor, moves, first);
     BK_ASSERT(difference >= INT32_MIN);
     BK_ASSERT(difference <= INT32_MAX);
@@ -756,7 +758,8 @@ static bool lines_move_indented(
                 .line = moving, .source = first, .shifted_first = 1, .shifted_last = 0};
             uint32_t good = 0;
             change = 0;
-            if (bk_indent_good_moved(editor, moves, &view, moving, &good)) {
+            const uint32_t language = bk_indent_line_language(editor, moves, first);
+            if (bk_indent_good_moved(editor, moves, &view, language, moving, &good)) {
                 change = (int32_t)((int64_t)good - bk_indent_count(editor, moves, first));
             }
         }
@@ -765,11 +768,17 @@ static bool lines_move_indented(
     return lines_indent_block(editor, moves, first, last, change);
 }
 
-// `shouldAutoIndent`: the language has rules of indentation, and they are on in full.
-static bool lines_is_auto_indented(const bk_editor *editor) {
+// `shouldAutoIndent`: the rules of indentation are on in full, and the lines start and end in one
+// language that has them.
+static bool lines_is_auto_indented(
+    bk_editor *editor, const bk_moves *moves, uint32_t first, uint32_t last) {
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
-    BK_ASSERT(editor->settings.tab_size > 0);
-    return editor->settings.auto_indent == BK_LEVEL_FULL && bk_indent_has_rules(editor);
+    BK_ASSERT(first <= last);
+    if (editor->settings.auto_indent != BK_LEVEL_FULL) return false;
+    if (editor->language == BK_INDEX_NONE) return false;
+    const uint32_t language = bk_indent_line_language(editor, moves, first);
+    if (language == BK_INDEX_NONE) return false;
+    return first == last || bk_indent_line_language(editor, moves, last) == language;
 }
 
 // The bytes of the first letter after the indentation of a line, where `computeCursorState` puts
@@ -809,7 +818,7 @@ static void lines_move_one(
     bool is_shrunk = false;
     if (is_one_empty) {
         tracked = lines_move_empty(editor, moves, first.line.at, is_down);
-    } else if (lines_is_auto_indented(editor)) {
+    } else if (lines_is_auto_indented(editor, moves, first.line.at, last.line.at)) {
         is_shrunk = lines_move_indented(editor, moves, first.line.at, last, is_down);
     } else {
         lines_move_plain(editor, moves, first.line.at, last.line.at, is_down);

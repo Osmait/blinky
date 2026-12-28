@@ -97,8 +97,9 @@ static bool is_declared(const char *what) {
     }
     if (!playing.had_many) return false;
     // These are done once for each line, and with no line that is of two cursors they are the same.
+    // Tab indents the lines of a selection as Indent.
     const bool is_of_lines = playing.did == BK_DO_INDENT || playing.did == BK_DO_OUTDENT ||
-                             playing.did == BK_DO_DUPLICATE;
+                             playing.did == BK_DO_DUPLICATE || playing.did == BK_DO_TAB;
     if (is_of_lines) return playing.had_shared;
     return playing.did == BK_DO_CUT || playing.did == BK_DO_MOVE_LINES ||
            playing.did == BK_DO_JOIN_LINES || playing.did == BK_DO_COPY_LINES ||

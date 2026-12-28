@@ -88,9 +88,14 @@ bool bk_indent_good(
     bk_editor *editor, const bk_moves *moves, bk_line line, uint32_t *width, bk_name *rest);
 
 /// `getGoodIndentForLine` of `MoveLinesCommand`, on the lines of `view`: `getSpaceCnt` of the
-/// indentation that the rules give line `line`. False if they give none.
+/// indentation that the rules give line `line`. False if they give none. What the line itself and
+/// the rules of Enter say is of `language`, and without one there is nothing.
 bool bk_indent_good_moved(bk_editor *editor, const bk_moves *moves, const bk_indent_view *view,
-    uint32_t line, uint32_t *count);
+    uint32_t language, uint32_t line, uint32_t *count);
+
+/// `getLanguageIdAtPosition` of the start of a line, which may be one inside of the language of the
+/// editor. `BK_INDEX_NONE` if it has no `indentationRules`, or the tokens are not ready.
+uint32_t bk_indent_line_language(bk_editor *editor, const bk_moves *moves, uint32_t line);
 
 /// `parseEnterResult` of `MoveLinesCommand`: how much the rules of Enter at the end of line
 /// `enter_line` change `getSpaceCnt` of the indentation of line `line`. False if they say nothing,

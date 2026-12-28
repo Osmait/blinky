@@ -283,7 +283,8 @@ static bool pasted_first(bk_editor *editor, const bk_moves *moves, uint32_t line
     BK_ASSERT(*edits == 0);
     const bk_indent_view same = {.line = UINT32_MAX, .shifted_first = 1, .shifted_last = 0};
     uint32_t good = 0;
-    if (!bk_indent_good_moved(editor, moves, &same, line, &good)) return !editor->ask.has_need;
+    if (!bk_indent_good_moved(editor, moves, &same, editor->language, line, &good))
+        return !editor->ask.has_need;
     const uint32_t old = bk_indent_count(editor, moves, line);
     if (good == old) {
         // The first line was right, and its rules say nothing of the lines after it.
@@ -323,7 +324,7 @@ static void pasted_rest(bk_editor *editor, const bk_moves *moves, uint32_t line,
     }
     if (line == last) return;
     uint32_t good = 0;
-    if (!bk_indent_good_moved(editor, moves, view, line + 1U, &good)) return;
+    if (!bk_indent_good_moved(editor, moves, view, editor->language, line + 1U, &good)) return;
     const int64_t offset = (int64_t)good - bk_indent_count(editor, moves, line + 1U);
     if (offset == 0) return;
     for (uint32_t at = line + 1U; at <= last && !editor->executor.is_over; at += 1) {

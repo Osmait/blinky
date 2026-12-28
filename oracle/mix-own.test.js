@@ -6,6 +6,7 @@ import { DisposableStore } from '/out/vs/base/common/lifecycle.js';
 import { Selection } from '/out/vs/editor/common/core/selection.js';
 import { InputMode } from '/out/vs/editor/common/inputMode.js';
 import { EncodedTokenizationResult, TokenizationRegistry } from '/out/vs/editor/common/languages.js';
+import { IndentAction } from '/out/vs/editor/common/languages/languageConfiguration.js';
 import { ILanguageService } from '/out/vs/editor/common/languages/language.js';
 import { ILanguageConfigurationService } from '/out/vs/editor/common/languages/languageConfigurationRegistry.js';
 import { createCodeEditorServices, instantiateTestCodeEditor } from '/out/vs/editor/test/browser/testCodeEditor.js';
@@ -23,6 +24,9 @@ import '/out/vs/editor/contrib/caretOperations/browser/caretOperations.js';
 import '/out/vs/editor/contrib/comment/browser/comment.js';
 import '/out/vs/editor/contrib/lineSelection/browser/lineSelection.js';
 import '/out/vs/editor/contrib/multicursor/browser/multicursor.js';
+
+// `own:mix-own?PART/PARTS/SEED/EACH/MORE/INSIDE`, as `snippet-own.test.js`.
+const [part, parts, seed = 0, each = 60, isMore = 0, isInside = 0] = (new URL(import.meta.url).search.slice(1) || '0/1').split('/').map(Number);
 
 const chance = seed => {
 	let state = seed;
@@ -77,12 +81,89 @@ function kindsOf(line, inside) {
 	return [tokens, inside];
 }
 
-function colour(services, disposables) {
+// A language with others inside, as HTML with its scripts: what goes between `<<` and `>>` is of `ownMix`, in one line or in
+// many. Each one has rules of Enter and brackets that the other one does not have.
+const outerPairs = {
+	brackets: [['{', '}'], ['<', '>']],
+	comments: { blockComment: ['<!--', '-->'] },
+	autoClosingPairs: [{ open: '{', close: '}' }, { open: '(', close: ')' }, { open: '"', close: '"', notIn: ['string'] }],
+	surroundingPairs: [{ open: '<', close: '>' }, { open: '"', close: '"' }],
+	onEnterRules: [
+		{ beforeText: /<\w+>$/, afterText: /^<\/\w+>/, action: { indentAction: IndentAction.IndentOutdent } },
+		{ beforeText: /<\w+>$/, action: { indentAction: IndentAction.Indent } },
+		{ beforeText: /^\s*- /, action: { indentAction: IndentAction.None, appendText: '- ' } },
+		{ beforeText: /^\s*\+/, previousLineText: /^\s*\+/, action: { indentAction: IndentAction.None, appendText: '+ ' } },
+		{ beforeText: /\($/, afterText: /^$/, action: { indentAction: IndentAction.Outdent } },
+	],
+};
+const outerIndentation = {
+	increaseIndentPattern: /(<\w+>|\{)$/,
+	decreaseIndentPattern: /^\s*(<\/\w+>|\}|\))/,
+	indentNextLinePattern: /^\s*- .*:$/,
+};
+class OuterState {
+	constructor(isInner, inside) { this.isInner = isInner; this.inside = inside; }
+	clone() { return this; }
+	equals(other) { return other instanceof OuterState && other.isInner === this.isInner && other.inside === this.inside; }
+}
+const outerLexemes = [[/^<!--.*?(?:-->|$)/, 1], [/^"[^"]*(?:"|$)/, 2], [/^[^<"]+/, 0], [/^./u, 0]];
+function outerKindsOf(line, { isInner, inside }) {
+	const tokens = [];
+	while (line.length > 0) {
+		const end = line.indexOf(isInner ? '>>' : '<<');
+		const part = end === -1 ? line : line.slice(0, end);
+		if (isInner) {
+			const [found, after] = kindsOf(part, inside);
+			tokens.push(...found.map(one => ({ ...one, isInner })));
+			inside = after;
+		} else {
+			for (let rest = part; rest.length > 0;) {
+				const [pattern, kind] = outerLexemes.find(([one]) => one.test(rest));
+				const length = rest.match(pattern)[0].length;
+				tokens.push({ length, kind, isInner });
+				rest = rest.slice(length);
+			}
+		}
+		if (end === -1) { break; }
+		tokens.push({ length: 2, kind: 0, isInner: false });
+		line = line.slice(end + 2);
+		isInner = !isInner;
+		inside = '';
+	}
+	return [tokens, new OuterState(isInner, inside)];
+}
+
+function colourOuter(services, disposables, hasIndentation) {
+	services.invokeFunction(accessor => {
+		const languages = accessor.get(ILanguageService);
+		disposables.add(languages.registerLanguage({ id: 'ownOuter' }));
+		disposables.add(accessor.get(ILanguageConfigurationService).register('ownOuter',
+			hasIndentation ? { ...outerPairs, indentationRules: outerIndentation } : outerPairs));
+		const [outer, inner] = ['ownOuter', 'ownMix'].map(id => languages.languageIdCodec.encodeLanguageId(id));
+		disposables.add(TokenizationRegistry.register('ownOuter', {
+			getInitialState: () => new OuterState(false, ''),
+			tokenize: undefined,
+			tokenizeEncoded(line, hasEOL, state) {
+				const [tokens, after] = outerKindsOf(line, state);
+				const result = new Uint32Array(2 * tokens.length);
+				let start = 0;
+				for (const [index, { length, kind, isInner }] of tokens.entries()) {
+					result[2 * index] = start;
+					result[2 * index + 1] = (isInner ? inner : outer) | (kind << 8) | (kind === 0 ? 1024 : 0);
+					start += length;
+				}
+				return new EncodedTokenizationResult(result, [], after);
+			},
+		}));
+	});
+}
+
+function colour(services, disposables, hasIndentation) {
 	services.invokeFunction(accessor => {
 		const languages = accessor.get(ILanguageService);
 		disposables.add(languages.registerLanguage({ id: 'ownMix' }));
 		disposables.add(accessor.get(ILanguageConfigurationService).register('ownMix', {
-			...pairs, indentationRules: javascriptIndentationRules, onEnterRules: javascriptOnEnterRules,
+			...pairs, ...(hasIndentation ? { indentationRules: javascriptIndentationRules } : {}), onEnterRules: javascriptOnEnterRules,
 		}));
 		const language = languages.languageIdCodec.encodeLanguageId('ownMix');
 		disposables.add(TokenizationRegistry.register('ownMix', {
@@ -111,6 +192,12 @@ const blanks = ['', '', ' ', '  ', '    ', '\t', '\t ', ' \t', '\t\t'];
 const typed = ['a', 'b', 'x', ' ', ' ', '\n', '\n', '(', ')', '[', ']', '{', '}', '\'', '"', '`', '/', '*', ';', '.', '=', 'é', '😀', '1',
 	'if (', '/**', '//', 'ab', ' {\n', '\t'];
 const pasted = ['x', 'one\ntwo', 'line\n', '\n', ' {\n\ty\n}', 'é😀', '  a\n b\n\tc', '(', 'a\nb\nc'];
+
+// With one language inside of another, also these, as many times as the others.
+const outerCodes = ['<a>', '</a>', '<a></a>', '- one', '+ two', '{', '(', '<<', '<<', '>>', '>>', '<<{', '} >>', '<a><<f({', '})>></a>', 'x << /** >> y',
+	'<< /**', ' */ >>', '- << [ >>', '>> <<', '<!-- { -->', '"{"', '<<`t', '<<a = "(">>'];
+const outerTyped = ['<<', '>>', '<a>', '</a>', '- ', '+ ', '<', '\n', '\n', '\n', '\n', '\n'];
+if (isInside) { codes.push(...outerCodes); typed.push(...outerTyped); }
 
 const codeOf = (next, most) => Array.from({ length: 1 + next(most) }, () => of(next, blanks) + of(next, codes));
 
@@ -151,7 +238,7 @@ if (missing) { throw new Error(`Monaco has no ${missing}`); }
 // language there, and here it has: `docs/DIVERGENCES.md`.
 const colourAll = editor => {
 	const model = editor.getModel();
-	if (model.getLanguageId() === 'ownMix') { model.tokenization.forceTokenization(model.getLineCount()); }
+	if (model.getLanguageId().startsWith('own')) { model.tokenization.forceTokenization(model.getLineCount()); }
 };
 
 // A command that changes no text is one more undo in Monaco, and it forgets the redo and the whitespace
@@ -242,10 +329,11 @@ function session(next) {
 	const disposables = new DisposableStore();
 	const services = createCodeEditorServices(disposables);
 	try {
-		const isCode = next(4) !== 0;
-		if (isCode) { colour(services, disposables); }
+		const isCode = isInside || next(4) !== 0;
+		if (isCode) { colour(services, disposables, !isInside || next(4) !== 0); }
+		if (isInside) { colourOuter(services, disposables, next(2) === 0); }
 		const tabSize = of(next, [2, 4, 4, 8]);
-		const model = disposables.add(instantiateTextModel(services, codeOf(next, 7).join('\n'), isCode ? 'ownMix' : undefined, {
+		const model = disposables.add(instantiateTextModel(services, codeOf(next, 7).join('\n'), isInside ? 'ownOuter' : isCode ? 'ownMix' : undefined, {
 			insertSpaces: next(3) !== 0, tabSize, indentSize: next(4) === 0 ? of(next, [2, 4]) : tabSize, detectIndentation: false,
 			trimAutoWhitespace: next(4) !== 0,
 		}));
@@ -270,10 +358,7 @@ function session(next) {
 	}
 }
 
-// `own:mix-own?PART/PARTS/SEED/EACH/MORE`, as `snippet-own.test.js`.
-const [part, parts, seed = 0, each = 60, isMore = 0] = (new URL(import.meta.url).search.slice(1) || '0/1').split('/').map(Number);
-
-suite(isMore ? 'Blinky: more mix' : 'Blinky: mix', () => {
+suite(isInside ? 'Blinky: mix with a language inside' : isMore ? 'Blinky: more mix' : 'Blinky: mix', () => {
 	for (let index = 0; index < each; index++) {
 		if (index % parts === part) { test(`mix ${index}`, () => session(chance(seed + 500009 + index * 7919))); }
 	}

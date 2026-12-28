@@ -153,9 +153,10 @@ static void moved_check(world *self, const bk_moves *with, uint32_t line, uint32
         for (uint32_t asked = line; asked <= last; asked += 1) {
             uint32_t counts[2] = {0, 0};
             const bk_indent_view *view = &views[index];
-            const bool is_good = bk_indent_good_moved(&self->editor, with, view, asked, &counts[0]);
-            TEST_CHECK(
-                bk_indent_good_moved(&self->editor, &without, view, asked, &counts[1]) == is_good);
+            const bool is_good = bk_indent_good_moved(
+                &self->editor, with, view, self->editor.language, asked, &counts[0]);
+            TEST_CHECK(bk_indent_good_moved(&self->editor, &without, view, self->editor.language,
+                           asked, &counts[1]) == is_good);
             TEST_CHECK(counts[0] == counts[1]);
         }
     }

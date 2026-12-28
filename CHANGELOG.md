@@ -20,6 +20,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   the cursor is not in the middle of a letter if the line starts with a blank with a mark over it.
 - **Patterns**: one letter may be repeated up to 65,534 times, as in `.{2000,}`, and not only 1,000. `a{1,65535}` had no
   limit and is refused now. In **Vim**, `\v` alone is found everywhere, `\%#=1` and `\%C` do nothing, and `\g` is a `g`.
+- In a language inside of another one, as a script in HTML or a block of code in Markdown, Enter follows the rules of the
+  language of the cursor, and sees only the text that is of it. `def f():` in a block of Python indents the next line, and
+  `/**` in a script goes on with ` * `. The rules were the ones of HTML or Markdown. `blk_editor_new_line_indent`,
+  `blk_editor_new_block_indent`, the indentation of what is typed, closing brackets and moving lines do the same.
 - **Vim**: `gw` ended the app if a line of the paragraph ended with a blank and a loose mark. `:sort /a\|b/` and
   `:let @/='a\|b'` lost the backslash; any sign that is no letter may open the pattern of `:sort`.
 - **Vim**: an operator with nothing under it, as `x` in an empty line, makes `U` forget the line of before. A `:g` that an

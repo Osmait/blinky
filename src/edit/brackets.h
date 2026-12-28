@@ -60,9 +60,10 @@ typedef struct bk_brackets {
     const bk_brackets_index *index; // NULL if there is none.
     // The texts of `brackets` alone, as `RichEditBrackets` has them for electric characters: by
     // group of pairs that share a text, each text once without looking at capitals, and closing
-    // if the last group that has it closes with it.
+    // if the last group that has it closes with it. `bk_brackets_rich_of` says of which language.
     bk_bracket_text *rich;
     uint32_t rich_count;
+    uint32_t rich_language;
     uint32_t *groups;       // Of each pair, while the language is set.
     bk_bracket_open *opens; // The stack while a question is read.
     uint8_t *line;          // A copy of each line.
@@ -74,6 +75,10 @@ bk_brackets bk_brackets_create(bk_arena *arena, uint32_t line_bytes_max);
 
 /// The language of the text. A token of another one has the brackets of its own.
 void bk_brackets_language(bk_brackets *brackets, const bk_languages *languages, uint32_t language);
+
+/// `rich` has the texts of this language from here on, which may be one inside of the one of the
+/// text.
+void bk_brackets_rich_of(bk_brackets *brackets, uint32_t language);
 
 /// NULL for none. It lives until there is another one.
 void bk_brackets_index_set(bk_brackets *brackets, const bk_brackets_index *index);

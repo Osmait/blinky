@@ -27,7 +27,7 @@ JavaScript: it reads what is written in that language.
 | `cursor-own.test.js` | Cases that the tests of Monaco leave out, written here and run by `cursor.mjs` as if they were its own. They assert nothing: what Monaco does is what gets recorded |
 | `lines-own.test.js` | The commands about lines, and typing and pasting any line break, over texts and selections made by chance, in the same way. Its seed is the third number too: `own:lines-own?0/1/7` |
 | `small-own.test.js` | The small commands, in the same way: dropping text, the next value, the anchor of a selection, the ends of lines and of the text, and the options of deleting and cutting. `own:small-own?0/1/7` |
-| `mix-own.test.js` | Whole sessions of editing made by chance, in the same way: typing, moving, words, the clipboard, compositions, undo and the actions, mixed, in a language with colours. `own:mix-own?PART/PARTS/SEED/HOW_MANY/MORE`: with a `1` at the end, also cursors in other lines, another main cursor and `lineBreakInsert`, many times |
+| `mix-own.test.js` | Whole sessions of editing made by chance, in the same way: typing, moving, words, the clipboard, compositions, undo and the actions, mixed, in a language with colours. `own:mix-own?PART/PARTS/SEED/HOW_MANY/MORE/INSIDE`: with a `1` at the end, also cursors in other lines, another main cursor and `lineBreakInsert`, many times. With a `1` in the place of `INSIDE`, the language has another one inside, and each one has rules of its own for Enter, brackets and, in some sessions, indentation |
 | `snippet-own.test.js` | Sessions of snippets made by chance, and a few small ones, in the same way. `own:snippet-own?PART/PARTS/SEED` runs one part, so that several can run at once, and another seed makes other sessions |
 | `completion-own.test.js` | Sessions of suggestions made by chance, in the same way: typing, moving, answers of three sources, accepting, undo and snippets, with every option. It writes `parity/recorded/completion-sessions.jsonl` as `tests/parity/completion_session_replay.c` reads it. `own:completion-own?PART/PARTS/SEED/HOW_MANY`. A session ends before a step that Blinky does in another way, and `over` says why (`docs/DIVERGENCES.md`) |
 | `cursor-steps.mjs` | Turns what `cursor.mjs` saved into steps, in `parity/recorded/cursor.jsonl`, and the languages of the tests into `cursor-languages.jsonl` |
@@ -139,6 +139,7 @@ CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-snippet-own-0.jsonl ow
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-lines-own.jsonl own:lines-own
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-small-own.jsonl own:small-own
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-mix-more.jsonl "own:mix-own?0/1/0/60/1"
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-mix-inside.jsonl "own:mix-own?0/1/106/60/0/1"
 node oracle/cursor-steps.mjs parity/recorded/cursor.jsonl parity/recorded/cursor-languages.jsonl build/oracle/c-*.jsonl
 node oracle/ledger.mjs VSCODE
 ```

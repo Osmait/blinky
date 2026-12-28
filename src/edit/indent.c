@@ -442,31 +442,97 @@ static void indent_by_action(const bk_editor *editor, const bk_moves *moves, bk_
     plan->bytes = (int32_t)middle - (int32_t)last;
 }
 
+// The language of a place, and the part of its line that is of it: `createScopedLineTokens`.
+typedef struct indent_scope {
+    uint32_t language;
+    uint32_t start;
+    uint32_t end;
+    bool is_apart; // `isLanguageDifferentFromLineStart`.
+} indent_scope;
+
+static uint32_t indent_token_language(const bk_editor *editor, const bk_token *token) {
+    BK_ASSERT(editor->language < editor->languages->count);
+    BK_ASSERT(token->language == BK_INDEX_NONE || token->language < editor->languages->count);
+    return token->language == BK_INDEX_NONE ? editor->language : token->language;
+}
+
+// A language with no other inside does not ask for the tokens, and neither does one that is alone.
+// False if they are not ready, as
+// `bk_indent_process`. The line is the one of the text, also while the editor has a view: Monaco
+// asks its model for the languages.
+static bool indent_scope_at(bk_editor *editor, bk_spot place, uint32_t bytes, indent_scope *scope) {
+    BK_ASSERT(editor->language < editor->languages->count);
+    BK_ASSERT(place.column <= bytes);
+    *scope = (indent_scope){.language = editor->language, .end = bytes};
+    const bk_language *own = &editor->languages->languages[editor->language];
+    const bool may_have_others = own->has_others || editor->tokens.source == BK_TOKENS_GIVEN;
+    if (!may_have_others || editor->languages->count == 1U) return true;
+    const bk_token *tokens = NULL;
+    uint32_t count = 0;
+    if (!bk_tokens_ask_line(&editor->ask, place.line.at, &tokens, &count)) {
+        return editor->ask.is_without_tokens;
+    }
+    uint32_t first = bk_tokens_at(tokens, count, place.column);
+    uint32_t last = first;
+    scope->language = indent_token_language(editor, &tokens[first]);
+    while (first > 0 && indent_token_language(editor, &tokens[first - 1U]) == scope->language) {
+        first -= 1;
+    }
+    while (
+        last + 1U < count && indent_token_language(editor, &tokens[last + 1U]) == scope->language) {
+        last += 1;
+    }
+    if (first > 0) scope->start = tokens[first].start;
+    if (last + 1U < count && tokens[last + 1U].start < bytes) scope->end = tokens[last + 1U].start;
+    scope->is_apart = first > 0 && indent_token_language(editor, &tokens[0]) != scope->language;
+    BK_ASSERT(scope->start <= place.column);
+    BK_ASSERT(scope->end >= place.column);
+    return true;
+}
+
+// `_getProcessedPreviousLineTokens`: the line above, if the language goes on from it. Without the
+// brackets of strings and comments, as the other two.
+static bool indent_enter_above(bk_editor *editor, const bk_moves *moves, bk_line line,
+    const indent_scope *scope, bk_name *previous) {
+    BK_ASSERT(line.at < bk_line_count(moves->reader));
+    BK_ASSERT(previous->size == 0);
+    if (line.at == 0 || scope->start > 0) return true;
+    const bk_line above = {line.at - 1U};
+    bk_name text;
+    if (!indent_line(editor, moves, above, INDENT_PREVIOUS, &text)) return false;
+    indent_scope end;
+    if (!indent_scope_at(editor, (bk_spot){above, text.size}, text.size, &end)) return false;
+    if (end.language != scope->language) return true;
+    *previous = (bk_name){.text = &text.text[end.start], .size = text.size - end.start};
+    return bk_indent_process(editor, above, end.start, previous);
+}
+
 // `getEnterAction`: what the rules of Enter and the pairs of brackets say. False if they say
 // nothing, or a line is too long to ask them.
 static bool indent_enter_of(
     bk_editor *editor, const bk_moves *moves, bk_spot first, bk_spot last, bk_enter *enter) {
     BK_ASSERT(editor->language != BK_INDEX_NONE);
     BK_ASSERT(first.line.at <= last.line.at);
-    bk_name previous = {.text = NULL, .size = 0};
     bk_name start;
     bk_name end;
-    const bk_line above = {first.line.at - 1U};
-    if (first.line.at > 0 && !indent_line(editor, moves, above, INDENT_PREVIOUS, &previous)) {
-        return false;
-    }
     if (!indent_line(editor, moves, first.line, INDENT_START, &start)) return false;
     if (!indent_line(editor, moves, last.line, INDENT_END, &end)) return false;
-    // `IndentationContextProcessor`: the three texts without the brackets of strings and comments.
+    indent_scope scope;
+    indent_scope after;
+    if (!indent_scope_at(editor, first, start.size, &scope)) return false;
+    if (!indent_scope_at(editor, last, end.size, &after)) return false;
+    // `IndentationContextProcessor`: the three texts without the brackets of strings and comments,
+    // and each one only up to where another language starts.
+    const uint32_t from = scope.is_apart ? scope.start : 0U;
     bk_enter_text text = {
-        .previous = previous,
-        .before = {.text = start.text, .size = first.column},
-        .after = {.text = &end.text[last.column], .size = end.size - last.column},
+        .previous = {.text = NULL, .size = 0},
+        .before = {.text = &start.text[from], .size = first.column - from},
+        .after = {.text = &end.text[last.column], .size = after.end - last.column},
     };
-    if (first.line.at > 0 && !bk_indent_process(editor, above, 0, &text.previous)) return false;
-    if (!bk_indent_process(editor, first.line, 0, &text.before)) return false;
+    if (!indent_enter_above(editor, moves, first.line, &scope, &text.previous)) return false;
+    if (!bk_indent_process(editor, first.line, from, &text.before)) return false;
     if (!bk_indent_process(editor, last.line, last.column, &text.after)) return false;
-    return bk_language_enter(editor->languages, editor->language, &editor->room, &text,
+    return bk_language_enter(editor->languages, scope.language, &editor->room, &text,
         editor->settings.auto_indent, enter);
 }
 
@@ -514,20 +580,31 @@ static uint32_t indent_rules_of(bk_editor *editor, bk_name text) {
 
 // One of them alone. The rules for more read the whole line in some languages, as Ruby, and the
 // ones for less only its start.
+static bool indent_rule_of(bk_editor *editor, uint32_t language, bk_name text, uint32_t which) {
+    BK_ASSERT(language < editor->languages->count);
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    return bk_language_indents(&editor->languages->languages[language], &editor->room, text, which);
+}
+
 static bool indent_rule_is(bk_editor *editor, bk_name text, uint32_t which) {
     BK_ASSERT(editor->language < editor->languages->count);
-    BK_ASSERT(text.text != NULL || text.size == 0);
-    const bk_language *language = &editor->languages->languages[editor->language];
-    return bk_language_indents(language, &editor->room, text, which);
+    BK_ASSERT(which != 0);
+    return indent_rule_of(editor, editor->language, text, which);
 }
 
 // Whether the language has `indentationRules`.
-static bool indent_has_rules(const bk_editor *editor) {
+static bool indent_has_rules_of(const bk_editor *editor, uint32_t language) {
     BK_ASSERT(editor->languages != NULL);
-    BK_ASSERT(editor->language < editor->languages->count);
-    const bk_own_rules *own = &editor->languages->languages[editor->language].own;
+    BK_ASSERT(language < editor->languages->count);
+    const bk_own_rules *own = &editor->languages->languages[language].own;
     return own->indent_more != 0 || own->indent_less != 0 || own->indent_next != 0 ||
            own->indent_never != 0;
+}
+
+static bool indent_has_rules(const bk_editor *editor) {
+    BK_ASSERT(editor->language != BK_INDEX_NONE);
+    BK_ASSERT(editor->languages != NULL);
+    return indent_has_rules_of(editor, editor->language);
 }
 
 // A line as the rules see it: the line of `cut` ends at its column, as the virtual model of
@@ -626,17 +703,41 @@ static void indent_climb_keep(const bk_editor *editor, const bk_moves *moves, bk
     moves->climbs->of[climb] = (bk_moves_climb){.from = from, .stop = stop};
 }
 
-// `getPrecedingValidLine`: the first line above `below` that is neither blank nor ignored. False if
-// a line is too long. `BK_INDEX_NONE` if there is none.
+// The language that a line starts in. After the last line it is the one that the text ends in.
+static bool indent_start_language(
+    bk_editor *editor, const bk_moves *moves, uint32_t line, uint32_t *language) {
+    const uint32_t count = bk_line_count(moves->reader);
+    BK_ASSERT(count > 0);
+    BK_ASSERT(line <= count);
+    bk_spot place = {.line = {line < count ? line : count - 1U}, .column = 0};
+    const uint32_t bytes = bk_moves_line_bytes(moves, place.line);
+    if (line == count) place.column = bytes;
+    indent_scope scope;
+    if (!indent_scope_at(editor, place, bytes, &scope)) return false;
+    *language = scope.language;
+    return true;
+}
+
+// `getPrecedingValidLine`: the first line above `below` that is neither blank nor ignored, or the
+// last one before a line that starts in another language. False if a line is too long.
+// `BK_INDEX_NONE` if there is none.
 static bool indent_valid_above(
     bk_editor *editor, const bk_moves *moves, bk_spot cut, uint32_t below, uint32_t *found) {
     BK_ASSERT(below <= bk_line_count(moves->reader));
     BK_ASSERT(found != NULL);
     *found = BK_INDEX_NONE;
+    uint32_t own = BK_INDEX_NONE;
+    if (!indent_start_language(editor, moves, below, &own)) return false;
     uint32_t line = below;
     for (; line > 0; line -= 1) {
         line = indent_climb_skip(editor, moves, cut, INDENT_CLIMB_VALID, line);
         if (line == 0) break;
+        uint32_t language = own;
+        if (!indent_start_language(editor, moves, line - 1U, &language)) return false;
+        if (language != own) {
+            if (line < below) *found = line;
+            break;
+        }
         bk_name text;
         if (!indent_text_of(editor, moves, cut, line - 1U, &text)) return false;
         // Monaco reads the text of a line as it is, but the one that is cut as it is processed.
@@ -788,23 +889,36 @@ static bool indent_inherit_of(bk_editor *editor, const bk_moves *moves, bk_spot 
 }
 
 // `getIndentForEnter`, and what `_enter` does with it: the whitespace after the cursor goes, and
-// the new line has the indentation of the rules. False if they say nothing.
+// the new line has the indentation of the rules. False if they say nothing. The rules are the ones
+// of the language of the cursor, but the lines above go by the ones of the text: if it has none,
+// the line keeps the indentation that it has.
 static bool indent_by_indents(
     bk_editor *editor, const bk_moves *moves, bk_spot first, bk_spot last, bk_indent_plan *plan) {
     BK_ASSERT(editor->language < editor->languages->count);
     BK_ASSERT(first.line.at <= last.line.at);
-    if (!indent_has_rules(editor)) return false;
-    indent_inherit inherit;
-    if (!indent_inherit_of(editor, moves, first, first.line.at + 1U, true, &inherit)) return false;
-    indent_space after = indent_lead(editor, moves, first, first.line.at);
+    indent_scope scope;
+    indent_scope rest_scope;
+    const uint32_t first_bytes = bk_moves_line_bytes(moves, first.line);
+    const uint32_t last_bytes = bk_moves_line_bytes(moves, last.line);
+    if (!indent_scope_at(editor, first, first_bytes, &scope)) return false;
+    if (!indent_has_rules_of(editor, scope.language)) return false;
+    if (!indent_scope_at(editor, last, last_bytes, &rest_scope)) return false;
+    indent_inherit inherit = {.has_one = false};
+    if (indent_has_rules(editor) &&
+        !indent_inherit_of(editor, moves, first, first.line.at + 1U, true, &inherit)) {
+        return false;
+    }
+    const indent_space own = indent_space_of(
+        editor, moves, first.line, indent_blank(editor, moves, first.line));
+    indent_space after = scope.is_apart ? own : indent_lead(editor, moves, first, first.line.at);
     if (inherit.has_one) {
-        after = inherit.is_more ? indent_shift(&editor->settings, inherit.space, false)
-                                : inherit.space;
+        if (!scope.is_apart) after = inherit.space;
+        if (inherit.is_more) after = indent_shift(&editor->settings, after, false);
         bk_name end;
         if (!indent_line(editor, moves, last.line, INDENT_END, &end)) return false;
-        bk_name rest = {.text = &end.text[last.column], .size = end.size - last.column};
+        bk_name rest = {.text = &end.text[last.column], .size = rest_scope.end - last.column};
         if (!bk_indent_process(editor, last.line, last.column, &rest)) return false;
-        if (indent_rule_is(editor, rest, BK_LINE_INDENTS_LESS)) {
+        if (indent_rule_of(editor, scope.language, rest, BK_LINE_INDENTS_LESS)) {
             after = indent_shift(&editor->settings, after, true);
         }
     }
@@ -977,8 +1091,10 @@ static bool indent_around_of(bk_editor *editor, const bk_moves *moves, bk_spot f
     if (!indent_line(editor, moves, last.line, INDENT_END, &end)) return false;
     // `IndentationContextProcessor`: the texts before and after without the brackets of strings
     // and comments.
+    indent_scope scope;
+    if (!indent_scope_at(editor, last, end.size, &scope)) return false;
     bk_name before = {.text = start.text, .size = first.column};
-    bk_name after = {.text = &end.text[last.column], .size = end.size - last.column};
+    bk_name after = {.text = &end.text[last.column], .size = scope.end - last.column};
     if (!bk_indent_process(editor, first.line, 0, &before)) return false;
     if (!bk_indent_process(editor, last.line, last.column, &after)) return false;
     if ((uint64_t)before.size + typed.size + after.size > editor->line_bytes_max) return false;
@@ -1000,14 +1116,22 @@ static bool indent_for_type(bk_editor *editor, const bk_moves *moves, bk_selecti
     bk_name typed, bool has_pair, indent_space *chosen) {
     const bk_spot first = bk_selection_first(&selection);
     const bk_spot last = bk_selection_last(&selection);
+    // The rules are the ones of the language of the cursor, if the line starts in it.
+    indent_scope scope;
+    if (!indent_scope_at(editor, first, bk_moves_line_bytes(moves, first.line), &scope))
+        return false;
+    if (scope.is_apart || !indent_has_rules_of(editor, scope.language)) return false;
+    const uint32_t language = scope.language;
     indent_around around;
     if (!indent_around_of(editor, moves, first, last, typed, &around)) return false;
     // Most letters end here, so nothing else is looked at before: `with` is lost after `without`.
-    const bool is_less = indent_rule_is(editor, around.with, BK_LINE_INDENTS_LESS);
-    const bool has_next = editor->languages->languages[editor->language].own.indent_next != 0;
-    const bool is_more = has_next && indent_rule_is(editor, around.with, BK_LINE_INDENTS_MORE);
+    const bool is_less = indent_rule_of(editor, language, around.with, BK_LINE_INDENTS_LESS);
+    const bool has_next = editor->languages->languages[language].own.indent_next != 0;
+    const bool is_more = has_next &&
+                         indent_rule_of(editor, language, around.with, BK_LINE_INDENTS_MORE);
     indent_inherit inherit;
-    if (is_less && !indent_rule_is(editor, indent_without(editor, &around), BK_LINE_INDENTS_LESS)) {
+    if (is_less &&
+        !indent_rule_of(editor, language, indent_without(editor, &around), BK_LINE_INDENTS_LESS)) {
         if (!indent_inherit_of(editor, moves, BK_INDENT_NO_CUT, first.line.at, false, &inherit)) {
             return false;
         }
@@ -1019,7 +1143,7 @@ static bool indent_for_type(bk_editor *editor, const bk_moves *moves, bk_selecti
     bk_name previous;
     if (!indent_text_of(editor, moves, BK_INDENT_NO_CUT, first.line.at - 1U, &previous))
         return false;
-    if (!indent_rule_is(editor, previous, BK_LINE_INDENTS_NEXT)) return false;
+    if (!indent_rule_of(editor, language, previous, BK_LINE_INDENTS_NEXT)) return false;
     if (!indent_inherit_of(editor, moves, BK_INDENT_NO_CUT, first.line.at, false, &inherit)) {
         return false;
     }
@@ -1134,18 +1258,23 @@ static uint32_t indent_last_index(bk_name line, bk_name typed, bk_name text) {
 }
 
 // `onElectricCharacter`: the closing bracket that a typed letter ends, with only whitespace before
-// it, written as `toLowerCase` leaves it in the slot `INDENT_PREVIOUS`. False if there is none.
-static bool indent_electric_text(
-    bk_editor *editor, bk_name line, bk_spot place, bk_name typed, bk_name *bracket) {
+// it, written as `toLowerCase` leaves it in the slot `INDENT_PREVIOUS`. False if there is none. The
+// brackets are the ones of the language of the place, and only its part of the line is looked at.
+static bool indent_electric_text(bk_editor *editor, bk_name line, bk_spot place,
+    const indent_scope *scope, bk_name typed, bk_name *bracket) {
     BK_ASSERT(place.column <= line.size);
+    BK_ASSERT(scope->start <= place.column);
     BK_ASSERT(typed.size > 0);
     if ((uint64_t)place.column + typed.size > editor->line_bytes_max) return false;
     uint8_t *joined = &editor->lines[(uint64_t)INDENT_END * editor->line_bytes_max];
     for (uint32_t at = 0; at < place.column; at += 1) joined[at] = line.text[at];
     for (uint32_t at = 0; at < typed.size; at += 1) joined[place.column + at] = typed.text[at];
-    const bk_name text = {.text = joined, .size = place.column + typed.size};
+    const bk_name text = {
+        .text = &joined[scope->start], .size = place.column + typed.size - scope->start};
     uint32_t start = 0;
+    bk_brackets_rich_of(&editor->brackets, scope->language);
     const uint32_t found = indent_last_bracket(editor, text, &start);
+    start += scope->start;
     if (found == BK_INDEX_NONE || !editor->brackets.rich[found].is_close) return false;
     if (!indent_is_blank((bk_name){.text = joined, .size = start})) return false;
     const uint32_t size =
@@ -1168,8 +1297,10 @@ bool bk_indent_electric(bk_editor *editor, const bk_moves *moves, bk_spot place,
     if (!indent_is_electric(editor, typed)) return false;
     bk_name line;
     if (!indent_line(editor, moves, place.line, INDENT_START, &line)) return false;
+    indent_scope scope;
+    if (!indent_scope_at(editor, place, line.size, &scope)) return false;
     bk_name bracket;
-    if (!indent_electric_text(editor, line, place, typed, &bracket)) return false;
+    if (!indent_electric_text(editor, line, place, &scope, typed, &bracket)) return false;
     // `getClosingBracketInfo` knows the texts as they were written.
     const uint32_t close = bk_names_find(&editor->languages->names, bracket);
     if (close == BK_NAME_NONE) return false;
@@ -1319,17 +1450,25 @@ uint32_t bk_indent_count(const bk_editor *editor, const bk_moves *moves, uint32_
         &editor->settings, indent_space_of(editor, moves, (bk_line){line}, blank));
 }
 
+uint32_t bk_indent_line_language(bk_editor *editor, const bk_moves *moves, uint32_t line) {
+    BK_ASSERT(editor->language != BK_INDEX_NONE);
+    BK_ASSERT(line < bk_line_count(moves->reader));
+    uint32_t language = BK_INDEX_NONE;
+    if (!indent_start_language(editor, moves, line, &language)) return BK_INDEX_NONE;
+    return indent_has_rules_of(editor, language) ? language : BK_INDEX_NONE;
+}
+
 // `onEnter` with the text of a line alone, as `getGoodIndentForLine` asks it.
 static bool indent_enter_alone(
-    bk_editor *editor, const bk_moves *moves, uint32_t line, bk_enter *enter) {
-    BK_ASSERT(editor->language != BK_INDEX_NONE);
+    bk_editor *editor, const bk_moves *moves, uint32_t language, uint32_t line, bk_enter *enter) {
+    BK_ASSERT(language < editor->languages->count);
     BK_ASSERT(line < bk_line_count(moves->reader));
     bk_name text;
     if (!indent_line(editor, moves, (bk_line){line}, INDENT_START, &text)) return false;
     const bk_name nothing = {.text = NULL, .size = 0};
     const bk_enter_text asked = {.previous = nothing, .before = text, .after = nothing};
-    return bk_language_enter(editor->languages, editor->language, &editor->room, &asked,
-        editor->settings.auto_indent, enter);
+    return bk_language_enter(
+        editor->languages, language, &editor->room, &asked, editor->settings.auto_indent, enter);
 }
 
 // The whitespace at the start of `append` after `space`, as `getLeadingWhitespace` of both.
@@ -1344,25 +1483,31 @@ static indent_space indent_with_append(
     return space;
 }
 
-// The part of `getGoodIndentForLine` that follows a rule of Enter on the line that the
-// indentation comes from, when only blank lines are between them. False if it does not apply.
-static bool indent_good_by_enter_of(bk_editor *editor, const bk_moves *moves,
-    const indent_inherit *inherit, uint32_t line, bool is_less, indent_space *space) {
-    BK_ASSERT(inherit->line < line);
-    BK_ASSERT(editor->languages != NULL);
-    // Monaco looks from the line that it inherits from, which has text, up to the one before the
-    // line above: with a line in between, the rules of Enter never apply.
-    for (uint32_t between = inherit->line; between + 1U < line; between += 1) {
+// Whether only blank lines are between a line that has text and the one before the line above
+// `line`, as Monaco looks: with that one in between, the rules of Enter never apply.
+static bool indent_is_near(bk_editor *editor, const bk_moves *moves, uint32_t from, uint32_t line) {
+    BK_ASSERT(from < line);
+    BK_ASSERT(line <= bk_line_count(moves->reader));
+    for (uint32_t between = from; between + 1U < line; between += 1) {
         bk_name text;
         if (!indent_text_of(editor, moves, BK_INDENT_NO_CUT, between, &text)) return false;
         if (!indent_is_blank(text)) return false;
     }
+    return true;
+}
+
+// The part of `getGoodIndentForLine` that follows a rule of Enter on the line that the
+// indentation comes from. False if there is none.
+static bool indent_good_by_enter_of(bk_editor *editor, const bk_moves *moves, uint32_t language,
+    uint32_t from, bool is_less, indent_space *space) {
+    BK_ASSERT(from < bk_line_count(moves->reader));
+    BK_ASSERT(editor->languages != NULL);
     bk_enter enter;
-    if (!indent_enter_alone(editor, moves, inherit->line, &enter)) return false;
+    if (!indent_enter_alone(editor, moves, language, from, &enter)) return false;
     const bk_editor_settings *settings = &editor->settings;
-    uint32_t bytes = indent_blank(editor, moves, (bk_line){inherit->line});
+    uint32_t bytes = indent_blank(editor, moves, (bk_line){from});
     bytes -= enter.remove < bytes ? enter.remove : bytes;
-    indent_space found = indent_space_of(editor, moves, (bk_line){inherit->line}, bytes);
+    indent_space found = indent_space_of(editor, moves, (bk_line){from}, bytes);
     if (enter.action == BK_INDENT_MORE || enter.action == BK_INDENT_BLOCK) {
         found = indent_shift(settings, found, false);
     } else if (enter.action == BK_INDENT_LESS) {
@@ -1374,19 +1519,21 @@ static bool indent_good_by_enter_of(bk_editor *editor, const bk_moves *moves,
     return true;
 }
 
-// `getGoodIndentForLine`, with `honorIntentialIndent`.
-static bool indent_good_moved(
-    bk_editor *editor, const bk_moves *moves, uint32_t line, indent_space *space) {
+// `getGoodIndentForLine`, with `honorIntentialIndent`. The lines above go by the rules of the text.
+static bool indent_good_moved(bk_editor *editor, const bk_moves *moves, uint32_t language,
+    uint32_t line, indent_space *space) {
     BK_ASSERT(line < bk_line_count(moves->reader));
     BK_ASSERT(editor->indent_view != NULL);
     indent_inherit inherit;
     if (!indent_inherit_of(editor, moves, BK_INDENT_NO_CUT, line, true, &inherit)) return false;
     if (!inherit.has_one) return false;
-    uint32_t indents = 0;
-    if (!bk_indent_rules_at(editor, moves, BK_INDENT_NO_CUT, line, &indents)) return false;
-    const bool is_less = (indents & BK_LINE_INDENTS_LESS) != 0;
+    bk_name text;
+    if (!indent_text_of(editor, moves, BK_INDENT_NO_CUT, line, &text)) return false;
+    if (!bk_indent_process(editor, (bk_line){line}, 0, &text)) return false;
+    const bool is_less = indent_rule_of(editor, language, text, BK_LINE_INDENTS_LESS);
     const bool has_line = inherit.line != BK_INDEX_NONE;
-    if (has_line && indent_good_by_enter_of(editor, moves, &inherit, line, is_less, space)) {
+    if (has_line && indent_is_near(editor, moves, inherit.line, line) &&
+        indent_good_by_enter_of(editor, moves, language, inherit.line, is_less, space)) {
         return true;
     }
     *space = inherit.space;
@@ -1396,14 +1543,15 @@ static bool indent_good_moved(
 }
 
 bool bk_indent_good_moved(bk_editor *editor, const bk_moves *moves, const bk_indent_view *view,
-    uint32_t line, uint32_t *count) {
+    uint32_t language, uint32_t line, uint32_t *count) {
     BK_ASSERT(editor->indent_view == NULL);
     BK_ASSERT(line < bk_line_count(moves->reader));
     if (editor->settings.auto_indent != BK_LEVEL_FULL) return false;
     if (editor->language == BK_INDEX_NONE || !indent_has_rules(editor)) return false;
+    if (language == BK_INDEX_NONE) return false;
     editor->indent_view = view;
     indent_space space = {.shown = 0};
-    const bool has = indent_good_moved(editor, moves, line, &space);
+    const bool has = indent_good_moved(editor, moves, language, line, &space);
     editor->indent_view = NULL;
     *count = indent_count_of(&editor->settings, space);
     return has;

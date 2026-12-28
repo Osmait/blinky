@@ -54,6 +54,7 @@ bk_brackets bk_brackets_create(bk_arena *arena, uint32_t line_bytes_max) {
         .rich = bk_arena_take(
             arena, sizeof(bk_bracket_text) * BK_BRACKETS_TEXTS_MAX, alignof(bk_bracket_text)),
         .rich_count = 0,
+        .rich_language = BK_INDEX_NONE,
         .groups = bk_arena_take(arena, sizeof(uint32_t) * BK_BRACKETS_TEXTS_MAX, alignof(uint32_t)),
         .opens = bk_arena_take(
             arena, sizeof(bk_bracket_open) * BK_BRACKETS_DEPTH_MAX, alignof(bk_bracket_open)),
@@ -75,8 +76,8 @@ static bk_name brackets_name(const bk_brackets *brackets, uint32_t name) {
 
 static const bk_pair *brackets_rich_pair(const bk_brackets *brackets, uint32_t index) {
     BK_ASSERT(index < BRACKETS_RICH_PAIRS);
-    BK_ASSERT(brackets->language < brackets->languages->count);
-    return &brackets->languages->languages[brackets->language].pairs[brackets->groups[index]];
+    BK_ASSERT(brackets->rich_language < brackets->languages->count);
+    return &brackets->languages->languages[brackets->rich_language].pairs[brackets->groups[index]];
 }
 
 // `areOverlapping` of `groupFuzzyBrackets`.
@@ -159,10 +160,18 @@ void bk_brackets_language(bk_brackets *brackets, const bk_languages *languages, 
     brackets->languages = languages;
     brackets->language = language;
     brackets->rich_count = 0;
+    brackets->rich_language = BK_INDEX_NONE;
     bk_brackets_kept_language(&brackets->kept, languages, language);
-    if (language == BK_INDEX_NONE) return;
-    BK_ASSERT(language < languages->count);
-    brackets_rich(brackets, &languages->languages[language]);
+    if (language != BK_INDEX_NONE) bk_brackets_rich_of(brackets, language);
+}
+
+void bk_brackets_rich_of(bk_brackets *brackets, uint32_t language) {
+    BK_ASSERT(brackets->languages != NULL);
+    BK_ASSERT(language < brackets->languages->count);
+    if (brackets->rich_language == language) return;
+    brackets->rich_count = 0;
+    brackets->rich_language = language;
+    brackets_rich(brackets, &brackets->languages->languages[language]);
 }
 
 void bk_brackets_index_set(bk_brackets *brackets, const bk_brackets_index *index) {
