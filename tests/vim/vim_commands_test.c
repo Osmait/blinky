@@ -902,7 +902,7 @@ static void a_motion_starts_the_marks_of_a_shift(void) {
         {"x y", "A helo<BS><BS>lo<Esc>\".p", "x y helo helo", 12, ""},
         {"x y", "A one two<C-w>three<Esc>\".p", "x y one three one three", 22, ""},
         {"x y", "A helo<BS><BS>lo<Esc>0viw\".P", " helo y helo", 4, ""},
-        {"x y", "\".p", "x y", 0, ""},
+        {"x y", "\".p", "x y", 0, "E29: No inserted text yet"},
         // Without room for so many, the lines are not deleted.
         {"abc\ndef", "ixy<Esc>V99999999\".p", "xyabc\ndef", ANYWHERE, "Too large"},
         // A last line with nothing in it is one with what comes after, and so is its indentation.

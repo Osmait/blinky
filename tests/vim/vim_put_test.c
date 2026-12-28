@@ -135,6 +135,56 @@ static void an_empty_register_is_an_empty_line(void) {
     CHECK_ROWS(rows);
 }
 
+/// Who yanked nothing puts nothing, and what comes after goes on. As Neovim 0.13.
+static void a_put_of_nothing_is_no_error(void) {
+    static const put_row rows[] = {
+        {"1,\"a\"\n2,\"\"\n3,\"c\"", "qqyi\"$pj0q2@q", "1,\"a\"a\n2,\"\"\n3,\"c\"c", 17, NULL},
+        {"1,\"a\"\n2,\"\"\n3,\"c\"", ":nnoremap Q yi\"$p:s/$/;/<lt>CR>j<CR>QQQ",
+            "1,\"a\"a;\n2,\"\";\n3,\"c\"c;", 14, NULL},
+        {"\nabcdef gh", "\"ay$jl:normal viw\"apx<CR>", "\ngh", 1, NULL},
+        {"\nabcdef gh\nxy", "\"ay$jl:normal V\"apx<CR>", "\n\nxy", 1, NULL},
+        {"\nabcdef gh\nxyzz", "\"ay$jl:normal <C-v>j\"apx<CR>", "\nabcdef gh\nxzz", 12, NULL},
+        // It is a step of undo.
+        {"\nabcdef", "\"ay$jlx3l\"apu", "\nacdef", 5, NULL},
+        {"\nabcdef", "\"ay$jlx3l\"apuu", "\nabcdef", 2, NULL},
+        // What nobody wrote ends the keys.
+        {"\nabcdef", "jl:normal \"zpx<CR>", "\nabcdef", 2, "E353: Nothing in register z"},
+        {"\nabcdef", "jl:normal viw\"zpx<CR>", "\n", 1, "E353: Nothing in register z"},
+        {"\nabcdef", "jl:normal \".px<CR>", "\nabcdef", 2, "E29: No inserted text yet"},
+        {"\nabcdef", "jl:normal v\".px<CR>", "\nabcdef", 2, "E29: No inserted text yet"},
+        {"\nabcdef", "jl:normal @yx<CR>", "\nabcdef", 2, NULL},
+        {"\nabcdef", "\"ay$jl:normal @ax<CR>", "\nacdef", 2, NULL},
+        {"\nabcdef", "jl:normal @_x<CR>", "\nacdef", 2, NULL},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// The rule: after a register that has nothing, in any way, a put changes nothing and what is typed
+/// after it in a macro is done.
+static void every_put_of_nothing_goes_on(void) {
+    static const char *const yanks[] = {
+        "y$", "\"ay$", "yiw", "jjyi(", "jjyi\"", ":let @a=\"\"<CR>", ":let @\"=\"\"<CR>", "qaq"};
+    static const char *const registers[] = {"", "\"a", "", "", "", "\"a", "", "\"a"};
+    static const char *const puts[] = {"p", "P", "gp", "gP", "]p", "[p", "3p", "\"_p"};
+    static const char text[] = "\nabc\nd()\"\"";
+    for (uint32_t index = 0; index < 8U * 8U; index += 1) {
+        char keys[64];
+        const char *put = puts[index % 8U];
+        const int size = snprintf(keys, sizeof(keys), "%sgg0j:normal %s%six<CR>", yanks[index / 8U],
+            put[0] == '"' ? "" : registers[index / 8U], put);
+        TEST_CHECK(size > 0 && size < (int)sizeof(keys));
+        vim_world world;
+        char after[TEXT_BYTES];
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+        (void)vim_world_text(&world, after, sizeof(after));
+        const bool is_good = strcmp(after, "\nxabc\nd()\"\"") == 0;
+        if (!is_good) (void)fprintf(stderr, "%s gives [%s]\n", keys, after);
+        TEST_CHECK(is_good);
+        vim_world_close(&world);
+    }
+}
+
 /// The last insert is typed again: a Backspace of it deletes. No line gets an indentation.
 static void the_last_insert_is_typed_again(void) {
     static const put_row rows[] = {
@@ -329,7 +379,8 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(a_register_goes_in_lines_of_its_own),
         TEST_CASE(the_line_may_be_the_one_before_the_first),
         TEST_CASE(the_name_of_a_register_may_come_after_it),
-        TEST_CASE(an_empty_register_is_an_empty_line), TEST_CASE(the_last_insert_is_typed_again),
+        TEST_CASE(an_empty_register_is_an_empty_line), TEST_CASE(a_put_of_nothing_is_no_error),
+        TEST_CASE(every_put_of_nothing_goes_on), TEST_CASE(the_last_insert_is_typed_again),
         TEST_CASE(it_goes_with_other_commands), TEST_CASE(iput_has_the_indentation_of_the_line),
         TEST_CASE(what_comes_after_waits_for_the_clipboard),
         TEST_CASE(a_clipboard_that_is_refused_ends_the_command),

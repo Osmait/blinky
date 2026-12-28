@@ -138,6 +138,13 @@ const kinds = [
 		return `${outside}${maybe(3, () => one(['q', 'q ', 'é']))}<C-o>:${one(['', '', '', '.', '1', ...outside === 'A' ? [] : ['1,2', 'g/o/']])}normal ` +
 			`${moves()}${insert()}<CR>${one(['Z', 'ZY', 'Z<Left>Y', '<BS>', '<CR>Z', '<C-w>', '<C-o>xZ', '<Down>Z'])}<Esc>`;
 	}],
+	// A yank that may have nothing, and a put of it, in a macro that goes on.
+	[3, () => {
+		const name = one(['', '', '"a', '"b']);
+		const yank = one(['y$', 'yi"', 'yi(', 'yiw', 'yi[', 'y0', 'yl', 'd0', 'yi\'']);
+		const put = one(['p', 'P', 'gp', 'gP', ']p', 'viwp', 'viwP', 'Vp', 'v$p', '2p', '"_p']);
+		return `:${one(['', '%', '.,$'])}normal ${name}${yank}${one(['', '$', '0', 'w'])}${/^[v2V]|_p/.test(put) ? '' : name}${put}${one(['x', 'ix', 'A;', 'jx'])}<CR>`;
+	}],
 	// The question of a substitution. There may be more answers than questions, and Escape ends both.
 	[2, () => `:${range()}s/${one(['a', 'o', '\\w\\+', ',', 'one'])}/${other()}/${one(['c', 'gc'])}<CR>${many(5, () => one(['n', 'n', 'y']))}${one(['q', 'l', 'a', ''])}<Esc>`],
 	// One that ends in a blank: a key of an insert, or the letter that `f` waits for.

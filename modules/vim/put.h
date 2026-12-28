@@ -44,6 +44,9 @@ bool bk_vim_put_text(
 /// Says that nobody wrote a register. Always false.
 bool bk_vim_put_nothing(bk_vim_window *window, uint32_t name);
 
+/// Says that there was no insert yet, so `".` is not there. Always false.
+bool bk_vim_put_untyped(bk_vim_window *window);
+
 /// `p` in Visual mode, in the place of the area. With `is_before`, lines go over a block and not
 /// under it. `keeps` is for `P`, which does not write the registers.
 bool bk_vim_put_region(bk_vim_window *window, const bk_vim_region *region, bk_vim_mode mode,

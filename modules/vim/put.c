@@ -90,7 +90,7 @@ bk_vim_source bk_vim_register_source(
     BK_ASSERT(text != NULL);
     BK_ASSERT(bk_vim_register_is_name(own) || own == '_');
     *text = (bk_vim_register_text){.kind = BK_VIM_CHARS};
-    if (own == '_') return BK_VIM_SOURCE_NONE;
+    if (own == '_') return BK_VIM_SOURCE_TEXT; // Always there, and with nothing.
     if (own == ':') text->text = bk_vim_kept_text(&vim->command_last);
     if (own == '.') text->text = bk_vim_kept_text(&vim->insert_last);
     if (own == '/') text->text = bk_vim_kept_text(&vim->search.pattern);
@@ -108,7 +108,9 @@ bk_vim_source bk_vim_register_source(
     if (!bk_vim_register_read(&vim->registers, own, text)) return BK_VIM_SOURCE_NONE;
     if (text->text.size == 0 && text->kind == BK_VIM_CHARS) {
         BK_SEEN(VIM_PUT_NOTHING);
-        return BK_VIM_SOURCE_NONE;
+        // Who yanked nothing puts nothing. A clipboard with nothing is as one that nobody wrote.
+        const bool is_there = clipboard == 0 && bk_vim_register_is_written(&vim->registers, own);
+        if (!is_there) return BK_VIM_SOURCE_NONE;
     }
     text->text = bk_vim_text_keep(&vim->scratch, text->text);
     return BK_VIM_SOURCE_TEXT;
@@ -321,6 +323,23 @@ static void put_letters(put_work *work) {
     if (size == 1U) work->end = work->cursor; // Vim says it so, only for a line of one byte.
 }
 
+/// A put of nothing is a step of undo, as in Vim: a letter of the line in the place of itself. An
+/// empty line has none, and then there is no step, as with `gUU`.
+static void put_same(put_work *work) {
+    const bk_vim_window *window = work->window;
+    const uint32_t size = bk_vim_line_size(window, work->at.row);
+    BK_ASSERT(work->text.size == 0);
+    BK_ASSERT(work->edits.count == 0);
+    if (size == 0) return;
+    bk_vim_place at = work->at;
+    if (at.column >= size) at.column = bk_vim_last_column(window, at.row);
+    const uint32_t line = bk_vim_line_start(window, at.row);
+    const uint32_t start = line + at.column;
+    const uint32_t end = line + bk_vim_letter_after(window, at);
+    work->edits.are_same = true;
+    bk_vim_edits_add(&work->edits, start, end, bk_vim_copy(window, start, end));
+}
+
 /// Letters of one line. In the place of a block they go in each one of the rows that it had.
 static void put_in_line(put_work *work) {
     bk_vim_window *window = work->window;
@@ -333,7 +352,10 @@ static void put_in_line(put_work *work) {
     work->start = work->at;
     work->end = work->at;
     work->cursor = work->at;
-    if (work->text.size == 0) return;
+    if (work->text.size == 0) {
+        put_same(work);
+        return;
+    }
     for (uint32_t time = 0; time < work->count && !build.scratch->is_full; time += 1) {
         bk_vim_build_add(&build, work->text);
     }
@@ -616,6 +638,13 @@ bool bk_vim_put_nothing(bk_vim_window *window, uint32_t name) {
     return false;
 }
 
+bool bk_vim_put_untyped(bk_vim_window *window) {
+    BK_ASSERT(!window->vim->has_insert_last);
+    bk_vim_fail(window, BK_VIM_TEXT("E29: No inserted text yet"), (bk_vim_text){0});
+    BK_ASSERT(window->message.size > 0);
+    return false;
+}
+
 /// `".` is what was typed in the last insert, so it is typed again: a Backspace in it deletes, and
 /// each line gets its indentation. `first` is what starts the insert. With `are_lines` it is in a
 /// line of its own. No keys if nothing was typed.
@@ -665,6 +694,7 @@ bool bk_vim_put_typed(bk_vim_window *window, const bk_vim_region *region, bk_vim
     const bool are_lines = mode == BK_VIM_VISUAL_LINE;
     BK_ASSERT(how->reg == '.');
     BK_ASSERT(bk_vim_is_visual(mode));
+    if (!window->vim->has_insert_last) return bk_vim_put_untyped(window);
     const bk_vim_keys keys = put_typed_keys(window, how, are_lines ? 'i' : 'c', are_lines);
     if (window->vim->scratch.is_full) return false; // Before anything is deleted.
     const bk_vim_put_how hole = {.reg = '_', .count = 1, .is_before = how->is_before};
@@ -674,6 +704,7 @@ bool bk_vim_put_typed(bk_vim_window *window, const bk_vim_region *region, bk_vim
 
 bool bk_vim_put(bk_vim_window *window, const bk_vim_put_how *how) {
     if (how->reg == '.') {
+        if (!window->vim->has_insert_last) return bk_vim_put_untyped(window);
         const bk_vim_keys keys = put_typed_keys(window, how, how->is_before ? 'i' : 'a', false);
         return put_type(window, &keys);
     }

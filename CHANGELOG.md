@@ -38,6 +38,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   the vowel signs of Hindi and Hebrew, the tone of an emoji and the rest of a joined one. They were deleted, without a message.
 - **Vim**: `:s/.*/\u&/` over `\one` gives `\One`, as in Vim. The `\` was the letter that it changed.
 - **Vim**: `gU`, `g~` and `~` leave the iota under a letter of Greek that is a code point of its own, as Vim does.
+- **Vim**: `p` of what was yanked from an empty place, as `yi"` over `""`, puts nothing and is no error, so a macro and a mapping
+  go on. E353 is only for a register that nobody wrote. `"_p` does the same.
+- **Vim**: `".p` with no insert yet is E29, and it and `@y` of a register that nobody wrote end a macro.
 - **Vim**: `go` takes an area up to a line break, and not to the letter before it.
 - **Vim**: `gF` over a block or over lines stopped the program.
 - **Vim**: a pattern takes whole letters, as Vim does: `.`, `\w` and `[aeo]` take an `e` with U+0301 after it, or two emoji that

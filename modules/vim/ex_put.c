@@ -56,8 +56,7 @@ static bool ex_put_typed(bk_vim_window *window, const bk_vim_put_how *how) {
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     if (!vim->has_insert_last) {
         bk_vim_ex_go(window, bk_vim_place_of(window, window->cursor).row);
-        bk_vim_fail(window, BK_VIM_TEXT("E29: No inserted text yet"), (bk_vim_text){0});
-        return false;
+        return bk_vim_put_untyped(window);
     }
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
     bk_vim_keys_add(&keys, 'i');
