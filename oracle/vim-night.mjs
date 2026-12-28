@@ -131,6 +131,8 @@ const kinds = [
 			`:let @${one(['a', 'b', '"'])}${one(['=', ' = ', '.='])}${joined(false)}${one(['', '', ' "o', '|d', '|s/o/Z/'])}<CR>${one(['"aP', '"bp', 'P', ''])}` :
 			`:${range()}s/${one(['o', '\\(\\w\\)', '\\w\\+', 'e'])}/\\=${joined(true)}/${one(['', 'g'])}<CR>`;
 	}],
+	// An indented line that is opened and left with nothing, and then the line of `U`.
+	[1, () => `:s/^/${one(['\\t', '  '])}/<CR>${maybe(2, () => 'x')}${one(['o', 'O', 'A<CR>', '2o'])}${one(['', '', 'x', 'x<BS>'])}<Esc>${one(['', 'j', 'k'])}${one(['U', 'UU'])}`],
 	[1, () => `:set ${one(['ts=4', 'ts=3', 'et', 'noet', 'nowrap', 'nu'])}<CR>`],
 	// Lines that are broken while they are typed. The width stays for the next keys, and `///` is not in the texts.
 	[3, () => `:set tw=${one(['5', '9', '12', '20'])}${one(['', '', ' fo+=r', ' fo+=ro', ' fo+=l', ' fo-=t', ' fo=c', ' noai', ' et sw=2'])}<CR>${maybe(3, small)}` +

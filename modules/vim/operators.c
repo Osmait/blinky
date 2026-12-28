@@ -257,7 +257,8 @@ static bool operators_delete_lines(
     const uint32_t row = region->start.row <= last_now ? region->start.row
                                                        : bk_vim_fold_of(window, last_now).first;
     const uint32_t line = bk_vim_line_start(window, row);
-    window->cursor = line + bk_vim_first_column(window, row);
+    window->cursor = bk_vim_byte_on_letter(
+        window, (bk_vim_place){.row = row, .column = bk_vim_first_column(window, row)});
     bk_vim_old_column(window, region);
     bk_vim_change_marks(window, line, line);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
@@ -733,7 +734,8 @@ bool bk_vim_operate(bk_vim_window *window, bk_vim_operator op, const bk_vim_regi
     }
     if (op == BK_VIM_OP_FORMAT) {
         if (!bk_vim_ask(window, BK_VIM_TEXT("format"), region, 0)) return false;
-        window->cursor = bk_vim_line_start(window, first) + bk_vim_first_column(window, first);
+        window->cursor = bk_vim_byte_on_letter(
+            window, (bk_vim_place){.row = first, .column = bk_vim_first_column(window, first)});
         window->wants_again = true;
         return true;
     }

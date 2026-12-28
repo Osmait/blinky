@@ -248,7 +248,11 @@ static void insert_drop_indent(bk_vim_window *window) {
     BK_ASSERT(window->change_depth > 0);
     window->insert.indent_row = BK_VIM_NOWHERE;
     if (row != at.row || !insert_has_none(window, at)) return;
+    // Nobody typed it, so `U` does not give it back.
+    const bool has_kept_line = window->insert.has_kept_line;
+    window->insert.has_kept_line = true;
     const uint32_t start = insert_drop_blanks(window, row);
+    window->insert.has_kept_line = has_kept_line;
     if (window->cursor > start) window->cursor = start;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }

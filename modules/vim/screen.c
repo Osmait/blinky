@@ -356,7 +356,8 @@ static bool screen_page_of_lines(
     } else {
         row = lines < row ? row - lines : 0U;
     }
-    window->cursor = bk_vim_line_start(window, row) + bk_vim_first_column(window, row);
+    window->cursor = bk_vim_byte_on_letter(
+        window, (bk_vim_place){.row = row, .column = bk_vim_first_column(window, row)});
     window->wants_again = true;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;

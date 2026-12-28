@@ -154,7 +154,8 @@ void bk_vim_ex_go(bk_vim_window *window, uint32_t row) {
     const uint32_t last = bk_vim_row_last(window);
     const uint32_t there = row < last ? row : last;
     BK_ASSERT(there <= last);
-    window->cursor = bk_vim_line_start(window, there) + bk_vim_first_column(window, there);
+    window->cursor = bk_vim_byte_on_letter(
+        window, (bk_vim_place){.row = there, .column = bk_vim_first_column(window, there)});
     window->wants_again = true;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }

@@ -127,6 +127,21 @@ static uint64_t random_size(const vim_world *world) {
     return blk_text_end(blk_document_text(world->document)).byte;
 }
 
+/// Whether a letter starts there, with all of its marks: one after a blank is of the blank.
+static bool random_starts(const char *text, uint64_t size, uint64_t cursor) {
+    uint64_t at = cursor;
+    while (at > 0 && text[at - 1U] != '\n') at -= 1;
+    if (at == cursor) return true;
+    bk_grapheme state = {0};
+    bool starts = true;
+    while (at <= cursor && at < size) {
+        const uint8_t *bytes = (const uint8_t *)&text[at];
+        starts = bk_grapheme_next(&state, bk_utf8_point(bytes));
+        at += bk_utf8_letter_bytes(bytes, size - at);
+    }
+    return starts;
+}
+
 /// The cursor is on a letter of the text, or in Insert mode between two of them. The other end of
 /// an area starts at a letter too.
 static void random_cursor(const blk_vim_state *state, const char *text, uint32_t size) {
@@ -139,6 +154,7 @@ static void random_cursor(const blk_vim_state *state, const char *text, uint32_t
     // In Normal mode it is on a letter, and only in an empty line on its end.
     const bool is_end = state->cursor == size || text[state->cursor] == '\n';
     TEST_CHECK(!is_end || text[state->cursor - 1U] == '\n');
+    TEST_CHECK(is_end || random_starts(text, size, state->cursor));
 }
 
 /// The text of one is in the other, and both have the cursor in the same letter.

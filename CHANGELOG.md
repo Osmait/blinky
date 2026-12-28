@@ -11,6 +11,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:s/x/\='<'.submatch(0).'>'/` wrote the expression itself in the text, and so did `:let @a='x'.'y'`. Strings,
   numbers, registers and `submatch()` are joined with dots now, and what is something else is E15. `"\<Esc>"` and `"\x41"`
   are read as in Vim. A `:let` may end in a comment, and `:let @"='x'|d` does both.
+- **Vim**: `U` after `o` and Escape beside an indented line does not write the blanks again. After `:d`, `z.` and CTRL-D
+  the cursor is not in the middle of a letter if the line starts with a blank with a mark over it.
 - **Patterns**: one letter may be repeated up to 65,534 times, as in `.{2000,}`, and not only 1,000. `a{1,65535}` had no
   limit and is refused now. In **Vim**, `\v` alone is found everywhere, `\%#=1` and `\%C` do nothing, and `\g` is a `g`.
 - **Vim**: `gw` ended the app if a line of the paragraph ended with a blank and a loose mark. `:sort /a\|b/` and

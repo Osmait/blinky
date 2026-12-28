@@ -2446,6 +2446,25 @@ static void a_value_ends_where_its_command_does(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+/// The line starts with a blank that has a mark over it, and the cursor is on both.
+static void a_loose_mark_is_of_the_blank_before(void) {
+    static const commands_row rows[] = {{"one\n  \xCC\x81z o", ":d<CR>x", " z o", 1, NULL},
+        {"one\n  \xCC\x81z o", "j$z.x", "one\n z o", 5, NULL},
+        {"one\n  \xCC\x81z o", "j$:ka<CR>:s/o/-/<CR>x", "one\n z -", 5, NULL},
+        {"one\n \xCC\x81", ":d<CR>x", "", 0, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+static void the_blanks_of_enter_are_not_of_the_line_of_undo(void) {
+    static const commands_row rows[] = {{"\tone\ntwo", "o<Esc>U", "\tone\n\ntwo", 5, NULL},
+        {"\tone\ntwo", "O<Esc>U", "\n\tone\ntwo", 0, NULL},
+        {"\tone\ntwo", "o<Esc>jU", "\tone\n\ntwo", 8, NULL},
+        {"\tone\ntwo", "oab<Esc>o<Esc>kU", "\tone\n\tab\n\ntwo", 6, NULL},
+        {"\tone\ntwo", "ox<Esc>U", "\tone\n\t\ntwo", 5, NULL},
+        {"\tone\ntwo", "o<C-t><Esc>U", "\tone\n\t\ntwo", 5, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(undo_of_a_range_leaves_the_cursor),
         TEST_CASE(a_match_over_lines_is_not_found_again_inside),
@@ -2501,6 +2520,8 @@ int main(void) {
         TEST_CASE(a_letter_of_several_code_points_is_one),
         TEST_CASE(a_match_is_found_after_the_end_of_a_selected_line),
         TEST_CASE(the_next_command_starts_where_vim_does),
-        TEST_CASE(a_value_is_read_whole_or_refused), TEST_CASE(a_value_ends_where_its_command_does)};
+        TEST_CASE(a_value_is_read_whole_or_refused), TEST_CASE(a_value_ends_where_its_command_does),
+        TEST_CASE(a_loose_mark_is_of_the_blank_before),
+        TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

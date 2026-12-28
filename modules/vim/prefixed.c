@@ -238,7 +238,8 @@ static bool prefixed_z_scroll(bk_vim_window *window, uint32_t key) {
     }
     if (key == BK_VIM_KEY_ENTER || key == '.' || key == '-') {
         const uint32_t row = bk_vim_place_of(window, window->cursor).row;
-        window->cursor = bk_vim_line_start(window, row) + bk_vim_first_column(window, row);
+        window->cursor = bk_vim_byte_on_letter(
+            window, (bk_vim_place){.row = row, .column = bk_vim_first_column(window, row)});
         window->wants_again = true;
     }
     const bool is_top = key == 't' || key == BK_VIM_KEY_ENTER;
