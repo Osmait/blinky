@@ -4,6 +4,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: `.` repeats a put over an area also if the register had nothing. The area went away, and `.` did the command of before.
 - The guide and `examples/window`: a command that lacks room asks for twice as much, and then only for what it lacks. An app that
   followed the guide ended when somebody indented a file of a million lines, which fits. `memory.md` says how many places one
   command may change.

@@ -159,6 +159,22 @@ static void a_put_of_nothing_is_no_error(void) {
     CHECK_ROWS(rows);
 }
 
+/// The area goes away also if the register says an error, and `.` does it again: over what the
+/// first one left in the register.
+static void an_area_that_took_nothing_is_repeated(void) {
+    static const put_row rows[] = {
+        {"abc\nde\nfg", "lVp", "de\nfg", 0, "E353: Nothing in register \""},
+        {"abc\nde\nfg", "lVp.", "abc\nfg", 0, ""},
+        {"abc\nde\nfg", "lvp.", "ab\nde\nfg", 1, ""},
+        {"abc\nde\nfg", "lV\"zp.", "fg", 0, "E353: Nothing in register z"},
+        {"abc\nde\nfg\nhi", "lVjp.", "abc\nde", 0, ""},
+        {"abc\nde\nfg\nhi", "l<C-v>jp.", "ab\nde\nfg\nhi", 1, ""},
+        // The keys of a macro end there.
+        {"abc\nde\nfg", "l:normal Vpx<CR>", "de\nfg", 0, "E353: Nothing in register \""},
+    };
+    CHECK_ROWS(rows);
+}
+
 /// The rule: after a register that has nothing, in any way, a put changes nothing and what is typed
 /// after it in a macro is done.
 static void every_put_of_nothing_goes_on(void) {
@@ -379,7 +395,8 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(a_register_goes_in_lines_of_its_own),
         TEST_CASE(the_line_may_be_the_one_before_the_first),
         TEST_CASE(the_name_of_a_register_may_come_after_it),
-        TEST_CASE(an_empty_register_is_an_empty_line), TEST_CASE(a_put_of_nothing_is_no_error),
+        TEST_CASE(an_empty_register_is_an_empty_line),
+        TEST_CASE(an_area_that_took_nothing_is_repeated), TEST_CASE(a_put_of_nothing_is_no_error),
         TEST_CASE(every_put_of_nothing_goes_on), TEST_CASE(the_last_insert_is_typed_again),
         TEST_CASE(it_goes_with_other_commands), TEST_CASE(iput_has_the_indentation_of_the_line),
         TEST_CASE(what_comes_after_waits_for_the_clipboard),

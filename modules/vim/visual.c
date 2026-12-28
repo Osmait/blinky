@@ -443,6 +443,7 @@ bool bk_vim_visual_put(bk_vim_window *window, const bk_vim_put_how *put, bool ke
     bk_vim_repeat size = visual_size(window);
     size.times = bk_vim_count_typed(window);
     bk_vim_visual_save(window);
+    const uint64_t before = bk_vim_version(window);
     const bool is_done = is_typed ? bk_vim_put_typed(window, &region, mode, &how, keeps)
                                   : bk_vim_put_region(window, &region, mode, &how, keeps);
     BK_ASSERT(region.is_visual);
@@ -458,7 +459,9 @@ bool bk_vim_visual_put(bk_vim_window *window, const bk_vim_put_how *put, bool ke
         }
     }
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
-    return visual_changed(window, &size, is_done);
+    // With nothing to put the area goes away, and that is what `.` does again.
+    const bool is_gone = !is_done && bk_vim_version(window) != before;
+    return visual_changed(window, &size, is_done || is_gone) && is_done;
 }
 
 /// `I` and `A` over letters or lines: at the start of the first line, or after the end.
