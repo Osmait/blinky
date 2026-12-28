@@ -101,6 +101,7 @@ typedef struct play {
     bk_do_kind did;       // The last command, and whether it had many cursors.
     bool had_many;
     bool had_shared;     // Two of them had a part of the same line.
+    bool has_put_back;   // Undo took a snippet out of another one, which Monaco forgets.
     bool is_on_purpose;  // The first one that failed is one that `is_declared` knows.
     bool is_unsupported; // A command needs what a later phase brings.
     bool is_by_rows;     // Its rows are not just its lines, or it says what the screen has.
@@ -148,6 +149,8 @@ extern waiting play_waits;
 // that Monaco would not colour is one that the app does not colour either: the command goes
 // without it.
 void play_do(bk_editor *editor, const bk_do *command);
+// After an undo, with the snippets that were inside of another one before it.
+void play_put_back_look(const bk_editor *editor, uint32_t inside);
 model *play_model_named(const char *name);
 editor_slot *play_editor_named(const char *name);
 void play_name_read(const json *record, uint32_t node, char *name);

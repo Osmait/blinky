@@ -21,6 +21,7 @@
 #include "text/anchors.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/history.h"
 #include "text/reader.h"
 
 #include <stdalign.h>
@@ -126,7 +127,8 @@ static void session_stop_open(bk_editor *editor, uint32_t snippet, uint32_t mark
     BK_ASSERT(self->stops_count < self->room.markers_max);
     BK_ASSERT(self->room.markers[marker].kind == BK_MARKER_PLACEHOLDER);
     bk_snippet_stop *stop = &self->stops[self->stops_count];
-    *stop = (bk_snippet_stop){.marker = marker, .snippet = snippet};
+    *stop = (bk_snippet_stop){
+        .marker = marker, .snippet = snippet, .made_by = (uint8_t)self->inside_count};
     const bk_result result = bk_anchor_add(editor->document, byte, BK_SIDE_AFTER, &stop->first);
     BK_ASSERT(result == BK_OK);
     self->room.markers[marker].chain = self->stops_count;
@@ -185,10 +187,13 @@ static bool session_stop_is_after(const void *context, uint32_t a, uint32_t b) {
     const bk_snippet_stop *one = &self->stops[a];
     const bk_snippet_stop *other = &self->stops[b];
     BK_ASSERT(a != b);
-    BK_ASSERT(one->order != other->order);
+    BK_ASSERT(one->marker != other->marker);
+    if ((one->hidden_by == 0) != (other->hidden_by == 0)) return one->hidden_by != 0;
     if (one->snippet != other->snippet) return one->snippet > other->snippet;
     const int32_t order = bk_placeholder_compare(session_index(self, a), session_index(self, b));
-    return order != 0 ? order > 0 : one->order > other->order;
+    if (order != 0) return order > 0;
+    // Among the hidden ones only their numbers matter.
+    return one->hidden_by != 0 ? one->marker > other->marker : one->order > other->order;
 }
 
 static void session_stop_swap(void *context, uint32_t a, uint32_t b) {
@@ -200,8 +205,8 @@ static void session_stop_swap(void *context, uint32_t a, uint32_t b) {
     self->stops[b] = kept;
 }
 
-// The stops whose placeholder is still in a tree, by snippet, number and place in the tree. The
-// others go.
+// The stops whose placeholder is in a tree, by snippet, number and place in the tree. The others
+// were inside of what the last snippet took the place of: they are hidden too.
 static void session_sort(bk_editor *editor) {
     bk_snippets *self = &editor->snippets;
     bk_snippet_room *room = &self->room;
@@ -223,17 +228,22 @@ static void session_sort(bk_editor *editor) {
     }
     uint32_t count = 0;
     for (uint32_t at = 0; at < self->stops_count; at += 1U) {
-        if (self->stops[at].is_marked) {
-            self->stops[count] = self->stops[at];
+        bk_snippet_stop *stop = &self->stops[at];
+        if (stop->is_marked) {
+            BK_ASSERT(stop->hidden_by == 0);
             count += 1U;
-        } else {
-            session_stop_drop(editor->document, &self->stops[at]);
+        } else if (stop->hidden_by == 0) {
+            BK_ASSERT(self->inside_count > 0);
+            stop->hidden_by = (uint8_t)self->inside_count;
+            stop->order = BK_MARKER_NONE;
         }
     }
-    self->stops_count = count;
     const bk_sort_by by = {
         .is_after = session_stop_is_after, .swap = session_stop_swap, .context = self};
-    bk_sort(&by, count);
+    bk_sort(&by, self->stops_count);
+    for (uint32_t at = count; at < self->stops_count; at += 1U) {
+        room->markers[self->stops[at].marker].chain = at;
+    }
     uint32_t from = 0;
     for (uint32_t one = 0; one < self->ones_count; one += 1U) {
         uint32_t to = from;
@@ -256,6 +266,24 @@ static uint32_t session_group_end(const bk_snippets *self, uint32_t from, uint32
     uint32_t end = from + 1U;
     while (end < to && session_index(self, end) == index) end += 1U;
     return end;
+}
+
+// The first stop of a snippet with a number, or its end.
+static uint32_t session_find(const bk_snippets *self, const bk_snippet_one *one, uint64_t index) {
+    uint32_t from = one->stops_from;
+    uint32_t to = one->stops_to;
+    BK_ASSERT(from <= to);
+    BK_ASSERT(index > 0);
+    while (from < to) {
+        const uint32_t middle = from + ((to - from) / 2U);
+        if (bk_placeholder_compare(session_index(self, middle), index) < 0) {
+            from = middle + 1U;
+        } else {
+            to = middle;
+        }
+    }
+    const bool is_here = from < one->stops_to && session_index(self, from) == index;
+    return is_here ? from : one->stops_to;
 }
 
 // Reading ----------------------------------------------------------------------------------------
@@ -765,31 +793,61 @@ static void session_merge_one(bk_snippets *self, uint32_t outer, const bk_snippe
         const uint64_t index = marker->index < INDEX_MAX ? marker->index : INDEX_MAX;
         marker->index = base + (index == 0 ? last + 1U : index);
     }
-    bk_marker_replace_all(room, outer, inner->root);
+    bk_snippet_stop *stop = &self->stops[room->markers[outer].chain];
+    BK_ASSERT(stop->marker == outer);
+    stop->hidden_by = (uint8_t)self->inside_count;
+    stop->order = bk_marker_replace_all(room, outer, inner->root);
     BK_ASSERT(room->result == BK_OK);
 }
 
+// The hidden stops of a snippet from `at` on whose number is not after `index` get the ones that
+// come next. The answer is the first one that is left.
+static uint32_t session_number_hidden(
+    bk_snippets *self, uint32_t snippet, uint32_t at, uint64_t index, uint64_t *number) {
+    BK_ASSERT(at <= self->stops_count);
+    uint64_t last = 0;
+    while (at < self->stops_count && self->stops[at].snippet == snippet) {
+        const uint64_t own = session_index(self, at);
+        if (own == 0 || bk_placeholder_compare(own, index) > 0) break;
+        if (own != last) *number += 1U;
+        last = own;
+        // The shown ones that follow get the next number, also the hidden ones that are like them.
+        self->room.markers[self->stops[at].marker].index = own == index ? *number + 1U : *number;
+        at += 1U;
+    }
+    BK_ASSERT(at <= self->stops_count);
+    return at;
+}
+
 // `_renormalizePlaceholderIndices`: 1, 2, 3... in the order that they have, and the active ones
-// are the ones of the same position in it as before.
-static void session_number(bk_snippets *self, bk_snippet_one *one, uint32_t group) {
+// are the ones of the same position in it as before. The hidden ones have their numbers among
+// them, so they are right when they are shown again.
+static void session_number(bk_snippets *self, uint32_t snippet, uint32_t group) {
+    bk_snippet_one *one = &self->ones[snippet];
     BK_ASSERT(one->stops_to <= self->stops_count);
+    uint32_t hidden = self->ones[self->ones_count - 1U].stops_to;
+    while (hidden < self->stops_count && self->stops[hidden].snippet < snippet) hidden += 1U;
     uint64_t number = 0;
+    uint32_t groups = 0;
     uint32_t from = one->stops_from;
     one->active_from = one->stops_from;
     one->active_to = one->stops_from;
     while (from < one->stops_to) {
         const uint32_t to = session_group_end(self, from, one->stops_to);
-        if (number <= group) {
+        if (groups <= group) {
             one->active_from = from;
             one->active_to = to;
         }
+        groups += 1U;
+        const uint64_t index = session_index(self, from);
+        hidden = session_number_hidden(self, snippet, hidden, index, &number);
         number += 1U;
-        const bool is_final = session_index(self, from) == 0;
-        for (uint32_t at = from; !is_final && at < to; at += 1U) {
+        for (uint32_t at = from; index != 0 && at < to; at += 1U) {
             self->room.markers[self->stops[at].marker].index = number;
         }
         from = to;
     }
+    (void)session_number_hidden(self, snippet, hidden, 0, &number);
     BK_ASSERT(one->active_from <= one->active_to);
 }
 
@@ -805,6 +863,32 @@ static uint32_t session_group(const bk_snippets *self, const bk_snippet_one *one
     return group;
 }
 
+// The first of the ones that went inside is no longer apart: what it hid never comes back, and its
+// undo ends the session.
+static void session_inside_forget(bk_editor *editor) {
+    bk_snippets *self = &editor->snippets;
+    BK_ASSERT(self->inside_count > 0);
+    if (self->inside[0].has_record) self->step = self->inside[0];
+    self->inside_count -= 1U;
+    for (uint32_t at = 0; at < self->inside_count; at += 1U)
+        self->inside[at] = self->inside[at + 1U];
+    uint32_t count = 0;
+    for (uint32_t at = 0; at < self->stops_count; at += 1U) {
+        bk_snippet_stop stop = self->stops[at];
+        if (stop.hidden_by == 1U) {
+            session_stop_drop(editor->document, &stop);
+            continue;
+        }
+        if (stop.hidden_by > 0) stop.hidden_by = (uint8_t)(stop.hidden_by - 1U);
+        if (stop.made_by > 0) stop.made_by = (uint8_t)(stop.made_by - 1U);
+        self->stops[count] = stop;
+        self->room.markers[stop.marker].chain = count;
+        count += 1U;
+    }
+    self->stops_count = count;
+    BK_ASSERT(self->inside_count < BK_SNIPPETS_INSIDE_MAX);
+}
+
 // The snippets after the ones of the session, one for each active place, go in their place.
 static void session_merge_all(bk_editor *editor) {
     bk_snippets *self = &editor->snippets;
@@ -812,12 +896,15 @@ static void session_merge_all(bk_editor *editor) {
     const uint32_t outer = self->ones_count;
     uint32_t inner = outer;
     BK_ASSERT(outer > 0);
+    if (self->inside_count == BK_SNIPPETS_INSIDE_MAX) session_inside_forget(editor);
+    self->inside_count += 1U;
+    // The hidden ones too.
+    for (uint32_t at = 0; at < self->stops_count; at += 1U) {
+        bk_marker *marker = &room->markers[self->stops[at].marker];
+        marker->index = session_scaled(marker->index);
+    }
     for (uint32_t one = 0; one < outer; one += 1U) {
         const bk_snippet_one *into = &self->ones[one];
-        for (uint32_t at = into->stops_from; at < into->stops_to; at += 1U) {
-            bk_marker *marker = &room->markers[self->stops[at].marker];
-            marker->index = session_scaled(marker->index);
-        }
         for (uint32_t at = into->active_from; at < into->active_to; at += 1U) {
             session_follow(editor, inner, one, inner - outer, 1U);
             session_merge_one(self, self->stops[at].marker, &self->ones[inner]);
@@ -831,7 +918,7 @@ static void session_merge_all(bk_editor *editor) {
     }
     session_sort(editor);
     for (uint32_t one = 0; one < outer; one += 1U) {
-        session_number(self, &self->ones[one], self->ones[one].active_from);
+        session_number(self, one, self->ones[one].active_from);
     }
 }
 
@@ -860,6 +947,7 @@ bk_done bk_snippet_session_merge(bk_editor *editor, const bk_snippet_insert *ins
     const uint32_t first = self->ones_count;
     self->room.patterns = &editor->room;
     self->room.change_steps_left = BK_SNIPPET_CHANGE_STEPS_MAX;
+    const uint64_t content = editor->document->content;
     const bk_snippet_mark mark = bk_snippet_room_mark(&self->room);
     bk_done done = {.result = bk_snippet_from_cursors(editor, insert, true)};
     bk_edits_ran ran = {.has_edited = false};
@@ -892,7 +980,79 @@ bk_done bk_snippet_session_merge(bk_editor *editor, const bk_snippet_insert *ins
         bk_snippet_room_back(&self->room, mark);
     }
     session_take(editor, &ran, &done);
+    if (is_merged) {
+        self->inside[self->inside_count - 1U] = bk_document_step(
+            editor->document, content, BK_RECORD_SNIPPET);
+    }
     return done;
+}
+
+// The places that the snippets from the number `from` on took are in their trees again, and the
+// ones that they made go.
+static void session_put_back(bk_editor *editor, uint32_t from) {
+    bk_snippets *self = &editor->snippets;
+    BK_ASSERT(from > 0);
+    BK_ASSERT(from <= self->inside_count);
+    for (uint32_t number = self->inside_count; number >= from; number -= 1U) {
+        for (uint32_t at = 0; at < self->stops_count; at += 1U) {
+            const bk_snippet_stop *stop = &self->stops[at];
+            if (stop->hidden_by != number || stop->order == BK_MARKER_NONE) continue;
+            bk_marker_put_back(&self->room, stop->marker, stop->order);
+            // The active place is the one that the first of them took.
+            if (stop->made_by < from) self->ones[stop->snippet].active_from = stop->marker;
+        }
+    }
+    uint32_t count = 0;
+    for (uint32_t at = 0; at < self->stops_count; at += 1U) {
+        bk_snippet_stop stop = self->stops[at];
+        if (stop.made_by >= from) {
+            session_stop_drop(editor->document, &stop);
+            continue;
+        }
+        if (stop.hidden_by >= from) stop.hidden_by = 0;
+        self->stops[count] = stop;
+        self->room.markers[stop.marker].chain = count;
+        count += 1U;
+    }
+    self->stops_count = count;
+    self->inside_count = from - 1U;
+}
+
+// The first of the ones that went inside that undo took back, from one on, or zero.
+static uint32_t session_taken_back(const bk_editor *editor) {
+    const bk_snippets *self = &editor->snippets;
+    BK_ASSERT(self->inside_count <= BK_SNIPPETS_INSIDE_MAX);
+    for (uint32_t at = 0; at < self->inside_count; at += 1U) {
+        // One that wrote nothing has nothing to undo.
+        const bk_step *step = &self->inside[at];
+        if (step->has_record && bk_document_is_taken_back(editor->document, step)) return at + 1U;
+    }
+    return 0;
+}
+
+bool bk_snippet_session_look_back(bk_editor *editor) {
+    bk_snippets *self = &editor->snippets;
+    BK_ASSERT(self->ones_count > 0);
+    const uint32_t from = session_taken_back(editor);
+    if (from == 0) return false;
+    for (uint32_t one = 0; one < self->ones_count; one += 1U) {
+        self->ones[one].active_from = BK_MARKER_NONE;
+    }
+    session_put_back(editor, from);
+    // The sort moves the stops, and their markers know where they are.
+    session_sort(editor);
+    for (uint32_t index = 0; index < self->ones_count; index += 1U) {
+        bk_snippet_one *one = &self->ones[index];
+        const uint32_t marker = one->active_from;
+        one->active_from = one->stops_from;
+        one->active_to = one->stops_from;
+        if (marker == BK_MARKER_NONE) continue;
+        const uint64_t number = self->room.markers[marker].index;
+        one->active_from = session_find(self, one, number);
+        one->active_to = session_group_end(self, one->active_from, one->stops_to);
+        session_grow(editor, one);
+    }
+    return true;
 }
 
 void bk_snippet_session_end(bk_editor *editor) {
@@ -904,6 +1064,7 @@ void bk_snippet_session_end(bk_editor *editor) {
     }
     self->stops_count = 0;
     self->ones_count = 0;
+    self->inside_count = 0;
     bk_snippet_room_clear(&self->room);
     BK_ASSERT(self->room.result == BK_OK);
 }
@@ -950,24 +1111,6 @@ static bk_snippet_range session_selection(
     const uint64_t end = bk_spot_byte(reader, bk_selection_last(&selection));
     BK_ASSERT(end <= UINT32_MAX);
     return (bk_snippet_range){.start = (uint32_t)start, .end = (uint32_t)end};
-}
-
-// The first stop of a snippet with a number, or its end.
-static uint32_t session_find(const bk_snippets *self, const bk_snippet_one *one, uint64_t index) {
-    uint32_t from = one->stops_from;
-    uint32_t to = one->stops_to;
-    BK_ASSERT(from <= to);
-    BK_ASSERT(index > 0);
-    while (from < to) {
-        const uint32_t middle = from + ((to - from) / 2U);
-        if (bk_placeholder_compare(session_index(self, middle), index) < 0) {
-            from = middle + 1U;
-        } else {
-            to = middle;
-        }
-    }
-    const bool is_here = from < one->stops_to && session_index(self, from) == index;
-    return is_here ? from : one->stops_to;
 }
 
 // Whether the places of a number, in all the snippets, have one selection each.

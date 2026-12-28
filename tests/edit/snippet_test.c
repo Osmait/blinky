@@ -56,6 +56,32 @@ static void replaces(void) {
     TEST_CHECK(snippet_offset(room, root, inner) == 9);
 }
 
+// What was replaced comes back: in the middle, at the end, and one inside of another.
+static void puts_back(void) {
+    bk_snippet_room *room = snippet_room_open(large);
+    const uint32_t root = bk_snippet_parse(room, snippet_name("a${1:b}c${2:d}"), plain);
+    const uint32_t first = snippet_marker(room, root, BK_MARKER_PLACEHOLDER, 0);
+    const uint32_t second = snippet_marker(room, root, BK_MARKER_PLACEHOLDER, 1);
+    uint32_t cells[3];
+    cells[0] = bk_marker_replace_all(
+        room, first, bk_snippet_parse(room, snippet_name("x${3:y}z${4:w}"), plain));
+    const uint32_t nested = snippet_marker(room, root, BK_MARKER_PLACEHOLDER, 1);
+    cells[1] = bk_marker_replace_all(
+        room, nested, bk_snippet_parse(room, snippet_name("k${5:l}${6:m}"), plain));
+    cells[2] = bk_marker_replace_all(
+        room, second, bk_snippet_parse(room, snippet_name("e${7:f}g"), plain));
+    TEST_CHECK(snippet_is(room, root, "axyzklmcefg"));
+    snippet_check(room, root);
+    bk_marker_put_back(room, second, cells[2]);
+    snippet_check(room, root);
+    bk_marker_put_back(room, nested, cells[1]);
+    snippet_check(room, root);
+    TEST_CHECK(snippet_is(room, root, "axyzwcd"));
+    bk_marker_put_back(room, first, cells[0]);
+    snippet_check(room, root);
+    TEST_CHECK(snippet_template_is(room, root, "a${1:b}c${2:d}"));
+}
+
 // A copy has nothing of the first one.
 static void copies(void) {
     bk_snippet_room *room = snippet_room_open(large);
@@ -84,6 +110,6 @@ static void first_reason_stays(void) {
 
 int main(void) {
     const test_case cases[] = {TEST_CASE(order), TEST_CASE(texts_join), TEST_CASE(replaces),
-        TEST_CASE(copies), TEST_CASE(first_reason_stays)};
+        TEST_CASE(puts_back), TEST_CASE(copies), TEST_CASE(first_reason_stays)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -23,6 +23,10 @@ bk_done bk_snippet_session_start(bk_editor *editor, const bk_snippet_insert *ins
 /// `merge`: a template inside of the active places. The same if it does not fit.
 bk_done bk_snippet_session_merge(bk_editor *editor, const bk_snippet_insert *insert, bool *is_in);
 
+/// Undo took back a snippet that went inside, or several: their places go, and the ones that they
+/// took the place of are there again. False if nothing changed.
+bool bk_snippet_session_look_back(bk_editor *editor);
+
 /// `next` and `prev`: the cursors go to the places of another number, or to the ones of this one if
 /// there are no more. A transform that does not fit is left out, and the answer says why.
 bk_done bk_snippet_session_move(bk_editor *editor, bool is_forward);

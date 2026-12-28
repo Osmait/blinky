@@ -208,6 +208,7 @@ static void test_play(const json *record, totals *counts, bool is_recorded) {
     playing.did = BK_DO_TYPE;
     playing.had_many = false;
     playing.had_shared = false;
+    playing.has_put_back = false;
     playing.is_unsupported = false;
     playing.is_by_rows = false;
     play_is_overtyping = false;

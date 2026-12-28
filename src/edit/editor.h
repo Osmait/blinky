@@ -82,10 +82,18 @@ typedef struct bk_snippet_stop {
     bk_anchor last;
     uint32_t marker;
     uint32_t snippet; // Its number in `ones`.
-    uint32_t order;   // Where it is in the tree, among all of them.
-    bool is_growing;  // What is typed at its ends goes inside.
-    bool is_marked;   // Of a change that goes on.
+    // Where it is in the tree, among all of them. Of a hidden one, the last cell of what took its
+    // place, or `BK_MARKER_NONE` if it was inside of another one that went.
+    uint32_t order;
+    bool is_growing;   // What is typed at its ends goes inside.
+    bool is_marked;    // Of a change that goes on.
+    uint8_t made_by;   // The snippet that went inside and has it. Zero is the first one.
+    uint8_t hidden_by; // The one that took its place, or zero. Its undo shows it again.
 } bk_snippet_stop;
+
+/// How many snippets that went inside undo may take back one by one. With more, the undo of the
+/// ones before ends the session.
+#define BK_SNIPPETS_INSIDE_MAX 32U
 
 /// `OneSnippet`: the one of a cursor.
 typedef struct bk_snippet_one {
@@ -101,8 +109,8 @@ typedef struct bk_snippet_one {
 
 /// `SnippetController2` and its `SnippetSession`. `docs/budgets/snippets.md` has its rules.
 typedef struct bk_snippets {
-    bk_snippet_room room; // Without markers, this editor has no snippets.
-    bk_snippet_stop *stops;
+    bk_snippet_room room;   // Without markers, this editor has no snippets.
+    bk_snippet_stop *stops; // The hidden ones are after the others.
     bk_snippet_one *ones;
     uint64_t *ranges;  // One for each cursor.
     bk_selection *set; // One for each cursor: the selections that it saw last.
@@ -110,7 +118,11 @@ typedef struct bk_snippets {
     uint32_t ones_count;
     uint32_t ones_max;
     uint32_t set_count;
-    bk_step step; // The one that wrote the first of them.
+    // The one that wrote the first of them, or the last one that is not in `inside` any more: its
+    // undo ends the session.
+    bk_step step;
+    bk_step inside[BK_SNIPPETS_INSIDE_MAX]; // The ones that went inside, in their order.
+    uint32_t inside_count;
     bool is_open;
     bool must_look; // Although the selections did not change.
 } bk_snippets;

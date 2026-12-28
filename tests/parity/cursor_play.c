@@ -87,6 +87,7 @@ bool play_is_null(const json *record, uint32_t node) {
 // Monaco compares columns to know if an undo has something to show, where the core compares bytes.
 static bool is_declared(const char *what) {
     if (playing.is_recorded) return false;
+    if (playing.has_put_back) return true;
     const bool is_back = (playing.did == BK_DO_UNDO || playing.did == BK_DO_REDO) &&
                          strstr(what, "shown") != NULL;
     for (uint32_t index = 0; is_back && index < MODELS_MAX; index += 1) {
@@ -198,13 +199,19 @@ static bool lines_are_shared(const bk_cursors *cursors) {
     return false;
 }
 
+void play_put_back_look(const bk_editor *editor, uint32_t inside) {
+    if (editor->snippets.inside_count < inside) playing.has_put_back = true;
+}
+
 void play_do(bk_editor *editor, const bk_do *command) {
     bk_do with = *command;
     with.is_without_tokens = with.is_without_tokens || playing.is_far;
     playing.did = command->kind;
     playing.had_many = editor->cursors.count > 1;
     playing.had_shared = lines_are_shared(&editor->cursors);
+    const uint32_t inside = editor->snippets.inside_count;
     const bk_done done = waiting_do(editor, &with);
+    if (command->kind == BK_DO_UNDO) play_put_back_look(editor, inside);
     if (done.result == BK_NEEDS_TOKENS) {
         const bool is_first = !playing.has_failed;
         play_fail("tokens that Monaco did not need");

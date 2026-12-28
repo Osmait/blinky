@@ -52,7 +52,8 @@ void bk_snippets_check(bk_editor *editor) {
     if (!self->is_open) return;
     BK_ASSERT(self->ones_count > 0);
     // Undo of the whole snippet ends it, also when the cursors stay where they were.
-    const bool is_undone = bk_document_is_taken_back(editor->document, &self->step);
+    const bool is_undone = bk_document_is_taken_back(editor->document, &self->step) ||
+                           bk_snippet_session_look_back(editor);
     bool is_same = !is_undone && !self->must_look && self->set_count == editor->cursors.count;
     for (uint32_t index = 0; is_same && index < self->set_count; index += 1U) {
         const bk_selection now = bk_cursor_selection(&editor->cursors.cursors[index]);

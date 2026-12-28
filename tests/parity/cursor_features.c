@@ -256,6 +256,8 @@ static void snippet_is_step(const json *record, uint32_t step) {
     editor_slot *slot = play_editor_of(record, step);
     bk_editor_follow(&slot->editor);
     const bk_snippet_state state = bk_snippets_state(&slot->editor);
+    // When both have none, what was put back is over.
+    if (!state.is_open && !play_flag_at(record, step, 2)) playing.has_put_back = false;
     if (play_flag_at(record, step, 2) != state.is_open) play_fail("whether there is a snippet");
     if (play_flag_at(record, step, 3) != state.has_previous)
         play_fail("whether there is a place before");

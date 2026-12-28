@@ -104,6 +104,10 @@ anchors go to that place.
 active ones are a range of that list, so typing does not look for them. A snippet that goes inside another sorts the
 list again.
 
+**A place that another snippet took is hidden, and not removed**: it keeps its anchors, after the others in the list. Undo
+of that snippet puts it back in its tree. The session knows the steps of the last 32 that went inside. With more, the
+places that the first of them hid are removed, and its undo ends the session.
+
 **When something does not fit while moving,** the transforms of that place are left out and the session goes on.
 The command was done, so it answers `BLK_OK`, and `transforms_left_out` says how many. An insertion is all or nothing.
 
@@ -120,6 +124,8 @@ Differences with Monaco, which are errors there:
   before the snippet itself, and undo leaves another text. Here undo gives back the text there was.
 - After undo of the whole snippet, Monaco goes on until the selection changes again, and the next place may write a
   transform in a text that has no snippet. Here it ends with the undo.
+- After undo of a snippet that went inside of another, Monaco keeps its places, so the next one goes nowhere or writes a
+  transform. Here they go, and the ones that they took the place of are there again.
 - Two selections that touch and are not in the order of the text swap the places of what they wrote. Here each cursor
   goes to its own.
 - Two cursors whose snippets have different places, because a variable had a text for one of them only: Monaco throws

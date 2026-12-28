@@ -175,8 +175,13 @@ uint32_t bk_marker_clone(bk_snippet_room *room, uint32_t source);
 /// `replace` with one marker.
 void bk_marker_replace(bk_snippet_room *room, uint32_t old, uint32_t with);
 
-/// `replace` with all the children of `from`, which ends empty.
-void bk_marker_replace_all(bk_snippet_room *room, uint32_t old, uint32_t from);
+/// `replace` with all the children of `from`, which ends empty. The answer is the cell of the last
+/// one, for `bk_marker_put_back`, or `BK_MARKER_NONE` if there was no room.
+uint32_t bk_marker_replace_all(bk_snippet_room *room, uint32_t old, uint32_t from);
+
+/// The marker that was replaced takes its place again, and what is there up to the cell `last`
+/// goes. What was replaced later comes back before.
+void bk_marker_put_back(bk_snippet_room *room, uint32_t old, uint32_t last);
 
 /// Its only child is a text.
 void bk_marker_text_set(bk_snippet_room *room, uint32_t marker, bk_slice text);

@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Snippets**: undo of a snippet that was accepted inside of another one takes its places away too, and Tab goes to the next
+  place of the outer one. It went to the ones that were gone, and their transforms wrote letters in the text.
 - Destroying an editor or a view under a window of Vim, or a language of tree-sitter before its parses, **stops the program**
   there, and a document that `blinky_lsp.h` has open is BLK_BUSY. The next key read memory that went back.
   `blk_vim_window_open` is BLK_INVALID with an editor of another document or a view of another editor. What an app has over

@@ -1909,7 +1909,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 6	Blinky: snippets controller 120	played
 6	Blinky: snippets controller 126	played
 6	Blinky: snippets controller 132	played
-6	Blinky: snippets controller 138	played
+6	Blinky: snippets controller 138	different at step 25: docs/DIVERGENCES.md
 6	Blinky: snippets controller 144	played
 6	Blinky: snippets controller 150	played
 6	Blinky: snippets controller 156	played
@@ -2097,7 +2097,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 6	Blinky: snippets controller 349	played
 6	Blinky: snippets controller 355	played
 6	Blinky: snippets controller 361	played
-6	Blinky: snippets controller 367	played
+6	Blinky: snippets controller 367	different at step 24: docs/DIVERGENCES.md
 6	Blinky: snippets controller 373	played
 6	Blinky: snippets controller 379	played
 6	Blinky: snippets controller 385	played
@@ -2204,7 +2204,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 6	Blinky: snippets controller 152	played
 6	Blinky: snippets controller 158	played
 6	Blinky: snippets controller 164	played
-6	Blinky: snippets controller 170	played
+6	Blinky: snippets controller 170	different at step 30: docs/DIVERGENCES.md
 6	Blinky: snippets controller 176	played
 6	Blinky: snippets controller 182	played
 6	Blinky: snippets controller 188	played
@@ -2231,7 +2231,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 6	Blinky: snippets controller 320	played
 6	Blinky: snippets controller 326	played
 6	Blinky: snippets controller 332	played
-6	Blinky: snippets controller 338	played
+6	Blinky: snippets controller 338	different at step 30: docs/DIVERGENCES.md
 6	Blinky: snippets controller 344	played
 6	Blinky: snippets controller 350	played
 6	Blinky: snippets controller 356	played
@@ -2269,7 +2269,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 6	Blinky: snippets controller 548	played
 6	Blinky: snippets controller 554	played
 6	Blinky: snippets controller 560	played
-6	Blinky: snippets controller 566	played
+6	Blinky: snippets controller 566	different at step 39: docs/DIVERGENCES.md
 6	Blinky: snippets controller 572	played
 6	Blinky: snippets controller 578	played
 6	Blinky: snippets controller 584	played
@@ -2520,7 +2520,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 6	Blinky: snippets controller 448	played
 6	Blinky: snippets controller 454	played
 6	Blinky: snippets controller 460	played
-6	Blinky: snippets controller 466	played
+6	Blinky: snippets controller 466	different at step 39: docs/DIVERGENCES.md
 6	Blinky: snippets controller 472	played
 6	Blinky: snippets controller 478	played
 6	Blinky: snippets controller 484	played
@@ -2531,7 +2531,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 6	Blinky: snippets controller 514	played
 6	Blinky: snippets controller 520	played
 6	Blinky: snippets controller 526	played
-6	Blinky: snippets controller 532	played
+6	Blinky: snippets controller 532	different at step 38: docs/DIVERGENCES.md
 6	Blinky: snippets controller 538	played
 6	Blinky: snippets controller 544	played
 6	Blinky: snippets controller 550	played
@@ -2667,7 +2667,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 6	Blinky: snippets controller 485	played
 6	Blinky: snippets controller 491	played
 6	Blinky: snippets controller 497	played
-6	Blinky: snippets controller 503	played
+6	Blinky: snippets controller 503	different at step 39: docs/DIVERGENCES.md
 6	Blinky: snippets controller 509	played
 6	Blinky: snippets controller 515	played
 6	Blinky: snippets controller 521	played

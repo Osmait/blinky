@@ -367,10 +367,11 @@ blinky_test(snippet_variables_test tests/edit/snippet_variables_test.c ${snippet
 blinky_test(snippet_insert_test tests/edit/snippet_insert_test.c ${snippets})
 blinky_test(snippet_session_test tests/edit/snippet_session_test.c ${snippets})
 blinky_test(snippets_test tests/edit/snippets_test.c ${snippets})
+blinky_test(snippet_inside_test tests/edit/snippet_inside_random.c ${snippets})
 blinky_test(word_at_test tests/edit/word_at_test.c ${snippets})
 blinky_test(hint_place_test tests/edit/hint_place_test.c ${snippets})
 foreach(test snippet_variables_test snippet_insert_test snippet_session_test snippets_test
-        word_at_test hint_place_test)
+        snippet_inside_test word_at_test hint_place_test)
   target_link_libraries(${test} PRIVATE blinky_grammars)
 endforeach()
 blinky_test(undo_test tests/edit/undo_test.c)

@@ -47,3 +47,13 @@ Blinky: lines editor.action.copyLinesUpAction 11
 [Monaco gives what one cursor has to do to another one]
 Blinky: lines editor.action.transpose 3
 Blinky: lines editor.action.transpose 10
+
+[Monaco forgets the outer snippet when undo takes back one inside of it]
+Blinky: snippets controller 138
+Blinky: snippets controller 170
+Blinky: snippets controller 338
+Blinky: snippets controller 367
+Blinky: snippets controller 466
+Blinky: snippets controller 503
+Blinky: snippets controller 532
+Blinky: snippets controller 566

@@ -17,7 +17,9 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/reader.h"
+#include "text/room.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -126,6 +128,117 @@ static void undo_ends_it(void) {
     TEST_CHECK(run(BK_DO_REDO) == BK_OK);
     check_cursor(0, range_of(0, 2, 2));
     TEST_CHECK(!is_open());
+    snippet_world_close(&world);
+}
+
+// What went inside of a snippet goes with its undo, and Tab is of the outer one again.
+static void undo_of_one_inside_gives_the_outer_one_back(void) {
+    static const char *const inside[] = {"f(${1:p}, ${2:q})", "${1:p} ${1/(.*)/<$1>/}",
+        "get${1:name} ${1/(^.*$)/${1:/capitalize}!/}", "f()", "f($0)"};
+    for (uint32_t index = 0; index < sizeof(inside) / sizeof(inside[0]); index += 1U) {
+        snippet_world_open(&world, "");
+        bk_editor_focus(&world.editor, true);
+        TEST_CHECK(insert("a(${1:x}, ${2:y}, ${3:z})") == BK_OK);
+        type("b");
+        TEST_CHECK(insert(inside[index]) == BK_OK);
+        TEST_CHECK(run(BK_DO_UNDO) == BK_OK);
+        check_text("a(b, y, z)");
+        check_cursor(0, range_of(0, 3, 3));
+        TEST_CHECK(is_open());
+        TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_OK);
+        check_text("a(b, y, z)");
+        check_cursor(0, range_of(0, 5, 6));
+        TEST_CHECK(run(BK_DO_SNIPPET_PREVIOUS) == BK_OK);
+        check_cursor(0, range_of(0, 2, 3));
+        TEST_CHECK(run(BK_DO_SNIPPET_FINISH) == BK_OK);
+        TEST_CHECK(!is_open());
+        TEST_CHECK(world.document->anchors.count_used == 2);
+        snippet_world_close(&world);
+    }
+}
+
+// Undo takes back so many one by one, and the one before them ends it: its places are not known.
+static void many_go_one_inside_of_another(void) {
+    const uint32_t more = 3;
+    snippet_world_open(&world, "");
+    bk_editor_focus(&world.editor, true);
+    TEST_CHECK(insert("<$1>$2") == BK_OK);
+    for (uint32_t index = 0; index < BK_SNIPPETS_INSIDE_MAX + more; index += 1U) {
+        TEST_CHECK(insert("<$1>") == BK_OK);
+    }
+    for (uint32_t left = BK_SNIPPETS_INSIDE_MAX; left > 0; left -= 1U) {
+        TEST_CHECK(world.editor.snippets.inside_count == left);
+        TEST_CHECK(run(BK_DO_UNDO) == BK_OK);
+        TEST_CHECK(is_open());
+        check_cursor(0, range_of(0, left + more, left + more));
+    }
+    TEST_CHECK(run(BK_DO_UNDO) == BK_OK);
+    check_text("<<<>>>");
+    TEST_CHECK(!is_open());
+    TEST_CHECK(world.document->anchors.count_used == 2);
+    snippet_world_close(&world);
+}
+
+// One that writes no text has no undo, so its places stay. The next session has none inside.
+static void one_inside_without_text_stays(void) {
+    snippet_world_open(&world, "");
+    bk_editor_focus(&world.editor, true);
+    TEST_CHECK(insert("a(${1:x}, ${2:y})") == BK_OK);
+    type("b");
+    const uint64_t content = world.document->content;
+    TEST_CHECK(insert("$1$2") == BK_OK);
+    TEST_CHECK(world.document->content == content);
+    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_OK);
+    check_cursor(0, range_of(0, 3, 3));
+    TEST_CHECK(world.editor.snippets.inside_count == 1);
+    TEST_CHECK(run(BK_DO_SNIPPET_FINISH) == BK_OK);
+    TEST_CHECK(!is_open());
+    TEST_CHECK(insert("[$1]") == BK_OK);
+    TEST_CHECK(world.editor.snippets.inside_count == 0);
+    snippet_world_close(&world);
+}
+
+// The document goes back over two of them before this editor looks, as with another window.
+static void undo_of_two_at_once(void) {
+    snippet_world_open(&world, "");
+    bk_editor_focus(&world.editor, true);
+    TEST_CHECK(insert("a(${1:x}, ${2:y})") == BK_OK);
+    type("b");
+    TEST_CHECK(insert("f(${1:p}, ${2:q})") == BK_OK);
+    TEST_CHECK(insert("g(${1:r}, ${2:s})") == BK_OK);
+    check_text("a(bf(g(r, s), q), y)");
+    bk_answer answer;
+    TEST_CHECK(bk_document_undo(world.document, &answer) == BK_OK);
+    TEST_CHECK(bk_document_undo(world.document, &answer) == BK_OK);
+    bk_editor_follow(&world.editor);
+    TEST_CHECK(is_open());
+    TEST_CHECK(world.editor.snippets.inside_count == 0);
+    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_OK);
+    check_text("a(b, y)");
+    check_cursor(0, range_of(0, 5, 6));
+    snippet_world_close(&world);
+}
+
+// The places inside of one that was replaced keep their order, however many go inside.
+static void hidden_places_keep_their_order(void) {
+    const uint32_t count = BK_SNIPPETS_INSIDE_MAX - 1U;
+    snippet_world_open(&world, "");
+    bk_editor_focus(&world.editor, true);
+    TEST_CHECK(insert("${1:x$0$4$3}") == BK_OK);
+    for (uint32_t index = 0; index < count; index += 1U) TEST_CHECK(insert("<$1>") == BK_OK);
+    for (uint32_t index = 0; index < count; index += 1U) TEST_CHECK(run(BK_DO_UNDO) == BK_OK);
+    check_text("x");
+    TEST_CHECK(is_open());
+    const bk_snippets *self = &world.editor.snippets;
+    TEST_CHECK(self->stops_count == 4);
+    uint64_t numbers[4];
+    for (uint32_t at = 0; at < 4U; at += 1U) {
+        numbers[at] = self->room.markers[self->stops[at].marker].index;
+    }
+    TEST_CHECK(0 < numbers[0] && numbers[0] < numbers[1] && numbers[1] < numbers[2]);
+    TEST_CHECK(numbers[3] == 0);
+    // `$4` is before `$3` in the text.
+    TEST_CHECK(self->stops[1].marker > self->stops[2].marker);
     snippet_world_close(&world);
 }
 
@@ -429,6 +542,11 @@ int main(void) {
         TEST_CASE(places_of_one_number_change_together),
         TEST_CASE(it_ends_when_the_cursor_leaves),
         TEST_CASE(undo_ends_it),
+        TEST_CASE(undo_of_one_inside_gives_the_outer_one_back),
+        TEST_CASE(many_go_one_inside_of_another),
+        TEST_CASE(one_inside_without_text_stays),
+        TEST_CASE(undo_of_two_at_once),
+        TEST_CASE(hidden_places_keep_their_order),
         TEST_CASE(leaving_keeps_the_primary_cursor),
         TEST_CASE(a_snippet_goes_inside_of_another),
         TEST_CASE(leaving_a_place_transforms_it),

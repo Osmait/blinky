@@ -358,13 +358,13 @@ void bk_marker_replace(bk_snippet_room *room, uint32_t old, uint32_t with) {
     room->markers[with].parent = parent;
 }
 
-void bk_marker_replace_all(bk_snippet_room *room, uint32_t old, uint32_t from) {
-    if (room->result != BK_OK) return;
+uint32_t bk_marker_replace_all(bk_snippet_room *room, uint32_t old, uint32_t from) {
+    if (room->result != BK_OK) return BK_MARKER_NONE;
     const uint32_t parent = room->markers[old].parent;
     BK_ASSERT(parent != BK_MARKER_NONE);
     BK_ASSERT(room->markers[from].count > 0);
     list_split(room, parent);
-    if (room->result != BK_OK) return;
+    if (room->result != BK_OK) return BK_MARKER_NONE;
     bk_marker *source = &room->markers[from];
     bk_marker *into = &room->markers[parent];
     // The first one takes the cell of the old one, and the others come after it.
@@ -382,6 +382,21 @@ void bk_marker_replace_all(bk_snippet_room *room, uint32_t old, uint32_t from) {
     source->first = BK_MARKER_NONE;
     source->last = BK_MARKER_NONE;
     source->count = 0;
+    return tail;
+}
+
+void bk_marker_put_back(bk_snippet_room *room, uint32_t old, uint32_t last) {
+    BK_ASSERT(old < room->markers_count);
+    BK_ASSERT(last < room->cells_count);
+    const uint32_t cell = room->markers[old].cell;
+    bk_marker *into = &room->markers[room->markers[old].parent];
+    for (uint32_t at = cell; at != last; at = room->cells[at].next) {
+        BK_ASSERT(at != BK_MARKER_NONE);
+        into->count -= 1U;
+    }
+    if (into->last == last) into->last = cell;
+    room->cells[cell] = (bk_cell){.marker = old, .next = room->cells[last].next};
+    BK_ASSERT(into->count > 0);
 }
 
 void bk_marker_text_set(bk_snippet_room *room, uint32_t marker, bk_slice text) {

@@ -277,7 +277,9 @@ void play_model_undo_step(const json *record, uint32_t step, bool is_redo) {
     for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
         editor_slot *slot = &playing.editors[index];
         if (slot->memory == NULL || slot->model != of) continue;
+        const uint32_t inside = slot->editor.snippets.inside_count;
         bk_editor_follow(&slot->editor);
+        if (!is_redo) play_put_back_look(&slot->editor, inside);
         if (slot->editor.is_restored) slot->shown.what = BK_REVEAL_CURSORS;
         slot->editor.is_restored = false;
         // Monaco does nothing when the whole group leaves the text as it is (`DIVERGENCES.md`).
