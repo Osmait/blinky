@@ -11,18 +11,22 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define LINES 1500U
 #define MANY_LINES 12000U
 #define LITTLE_BYTES (1U << 16U)
 #define KEYS_MAX 6U
+#define MANY_STEPS 65536U // So that memory is what a command lacks, and not steps of undo.
+#define ASKED_TIMES 4U    // The most that a register may ask for, over the same letters by hand.
+#define ASKED_MORE_BYTES (1U << 22U)
 #define NOW_BYTES ((1U << 21U) + 1U)
 
 static char lines_text[LITTLE_BYTES];
 static uint32_t lines_bytes;
 
-/// Lines of some 40 bytes, so that little is left of the document.
+/// Lines of some 26 bytes, so that little is left of the document.
 static blk_piece lines_make(void) {
     lines_bytes = 0;
     for (uint32_t line = 0; line < LINES; line += 1) {
@@ -151,11 +155,73 @@ static void a_register_that_is_typed_waits_before_its_first_letter(void) {
         {{"\"ayG", "jo<C-r>a<Esc>", "."}, 256, 1},
         {{":set tw=9<CR>600J0\"ay$", "o  <C-r>a<Esc>", "."}, 256, 1},
         {{"\"ay9jggqbix<Tab><Esc>q", "<C-v>9jI<C-r>b<C-r>a<Esc>"}, 256, 0},
+        // More than the least that a document grows, which the first letter gets in any case.
+        {{"16J0\"ay$", "j0<C-v>250jI<C-r>a<Esc>"}, 256, 1},
         {{"\"ay99jgg", "R<C-r>a<Esc>", "."}, 256, 1},
         {{":set et sw=8 ts=8<CR>:1,300s/ /\\t/g<CR>gg\"ay300j", "Go<C-r>a<Esc>"}, 256, 1},
     };
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
         check_room(&cases[index]);
+    }
+}
+
+/// How much the app reserved for some keys, in a document of so many short lines with little room.
+/// The first ones fill a register, and are not counted.
+static uint64_t bytes_reserved(uint32_t lines, const char *first, const char *keys) {
+    static char text[MANY_LINES * 4U];
+    TEST_CHECK(lines <= MANY_LINES);
+    uint32_t bytes = 0;
+    for (uint32_t line = 0; line < lines; line += 1) {
+        const int added = snprintf(text + bytes, sizeof(text) - bytes, "%u\n", line % 100U);
+        TEST_CHECK(added > 0);
+        bytes += (uint32_t)added;
+    }
+    vim_world world;
+    vim_world_open(&world, (blk_piece){.text = (const uint8_t *)text, .text_bytes = bytes - 1U}, 0,
+        (vim_world_size){.document_bytes = bytes + LITTLE_BYTES, .undo_steps = MANY_STEPS});
+    world.gives_room = true;
+    blk_document_info before = {.size = sizeof(before)};
+    blk_document_info after = {.size = sizeof(after)};
+    TEST_CHECK(vim_world_keys(&world, first) == BLK_OK);
+    TEST_CHECK(blk_document_info_get(world.document, &before) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+    TEST_CHECK(blk_document_info_get(world.document, &after) == BLK_OK);
+    TEST_CHECK(after.version > before.version);
+    vim_world_close(&world);
+    return after.reserved_bytes - before.reserved_bytes;
+}
+
+/// The room of a register is asked for at once, and by hand each letter asks for its own. An app
+/// that gives only so much would refuse one that asks for many times more than it needs.
+static void a_register_asks_for_about_what_its_letters_need(void) {
+    static const struct {
+        uint32_t lines;
+        const char *first; // It writes the register `a`.
+        const char *keys;
+        const char *by_hand;
+    } cases[] = {
+        {100, "qaabcdefghijklmnopqrst<Esc>qu", "<C-v>GI<C-r>a<Esc>",
+            "<C-v>GIabcdefghijklmnopqrst<Esc>"},
+        {1000, "qaabcdefghijklmnopqrst<Esc>qu", "<C-v>GI<C-r>a<Esc>",
+            "<C-v>GIabcdefghijklmnopqrst<Esc>"},
+        {1000, "qaabcdefghijklmnopqrst<Esc>qu", "<C-v>G$A<C-r>a<Esc>",
+            "<C-v>G$Aabcdefghijklmnopqrst<Esc>"},
+        {1000, "qaabcdefghijklmnopqrst<Esc>qu", "<C-v>Gc<C-r>a<Esc>",
+            "<C-v>Gcabcdefghijklmnopqrst<Esc>"},
+        {10000, "\"ayG", "Go<C-r>a<Esc>", "G9999o12<Esc>"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const uint64_t asked = bytes_reserved(
+            cases[index].lines, cases[index].first, cases[index].keys);
+        const uint64_t by_hand = bytes_reserved(
+            cases[index].lines, cases[index].first, cases[index].by_hand);
+        const bool is_near = asked <= ASKED_TIMES * by_hand + ASKED_MORE_BYTES;
+        if (!is_near || getenv("BLINKY_ROOM_SAY") != NULL) {
+            (void)fprintf(stderr, "%s in %u lines: %llu bytes, and by hand %llu\n",
+                cases[index].keys, cases[index].lines, (unsigned long long)asked,
+                (unsigned long long)by_hand);
+        }
+        TEST_CHECK(is_near);
     }
 }
 
@@ -625,6 +691,7 @@ static void any_answer_of_an_author_is_a_refusal(void) {
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
         TEST_CASE(a_register_that_is_typed_waits_before_its_first_letter),
+        TEST_CASE(a_register_asks_for_about_what_its_letters_need),
         TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(a_guess_refuses_nothing),
         TEST_CASE(the_keys_after_it_wait), TEST_CASE(without_more_room_it_says_so),
         TEST_CASE(a_refused_command_leaves_nothing_half_done),

@@ -370,8 +370,11 @@ static bool insert_type_room(bk_vim_window *window, bk_vim_text text) {
         bytes += indent + COMMENT_BYTES;
     }
     BK_ASSERT(bytes >= text.size);
+    // Each letter is one command for all the rows, and in each row they all go to one place. Only
+    // what is broken or indented makes others: a register that is written whole has none of it.
     const uint64_t letters = text.size < LETTERS_MAX ? text.size : LETTERS_MAX;
-    return bk_vim_room_ask(window, (letters + (2U * lines) + 1U) * rows, bytes * rows);
+    const uint64_t breaks_most = window->insert.is_whole ? 0U : 2U * lines;
+    return bk_vim_room_ask(window, letters + breaks_most + rows, bytes * rows);
 }
 
 /// Each letter as after CTRL-V, but the line breaks and the tabs. Those are the keys, so a tab goes

@@ -70,6 +70,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:delmarks! a` is E474, and forgets nothing.
 - **Vim**: the indentation that Enter or `o` wrote goes away with the next Enter or Escape also when somebody else wrote in
   the text in between.
+- **Vim**: CTRL-R in the rows of a block asks the app for about the room that its text needs. It asked for many times more, 96 MB for
+  20 KB in 1,000 lines, and an app with a limit wrote nothing. A long one could also stop with only a part written.
 - LSP: errors come alone from every server. The client said that it could ask for them, so rust-analyzer sent only the ones of
   the compiler, and pyright none. An app that asks says it with the new flag `BLK_LSP_ASKS_PROBLEMS` in `blk_lsp_start`, where
   `reserved` is `flags` now. **An app that asked before has to say it.**
