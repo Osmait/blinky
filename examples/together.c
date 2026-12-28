@@ -2,7 +2,9 @@
 // that is slow and loses some messages. It draws both after each turn: `|` is the cursor of who
 // types there, and `^` is where the other one is, as far as it is known.
 //
-// Everything is in one program, so the network is an array. In an app, it is a socket.
+// Everything is in one program, so the network is an array. In an app, it is a socket. Two people
+// and some words are far from any limit, so this one makes no room for more: an app has to, as
+// `docs/guide/together.md` shows.
 #define BLK_UNSTABLE
 #include <blinky.h>
 #include <blinky_together.h>

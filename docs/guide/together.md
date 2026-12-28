@@ -13,6 +13,11 @@ One person starts the session with the text of the file. The others open an empt
 first messages. `session` is the number of this document for all of them. `person` is a new number at random **each time
 that somebody opens it**: two copies with the same number break the text of all.
 
+So who opens a text on three days and writes in it is three people, and each one of them stays for ever. A session
+that is kept grows in people, in edits and in letters, and sooner or later it gets to any limit that it was opened
+with: an app has to make room, as `desk_reserve` does. There is one end. A session has 65,000 people at most, and
+after them somebody has to start a new one from the text.
+
 ```c
 #define BLK_UNSTABLE
 #include "app.h"
@@ -36,13 +41,48 @@ static desk desk_open(const char *text, uint64_t person, uint32_t flags) {
     return self;
 }
 
+// Twice as much of what is full, so that it does not ask again soon. It ends the program if no room
+// would help.
+static void desk_reserve(const desk *self, uint32_t full, uint64_t missing_bytes) {
+    if (full == BLK_TOGETHER_FULL_DOCUMENT) {
+        const uint64_t bytes = blk_text_end(blk_document_text(self->document)).byte;
+        check(blk_document_reserve(self->document, bytes + missing_bytes), "reserve");
+        return;
+    }
+    blk_together_info info = {.size = sizeof(info)};
+    check(blk_together_info_get(self->together, &info), "look at the limits");
+    blk_together_limits limits = {.size = sizeof(limits)}; // A zero leaves that one as it is.
+    if (full == BLK_TOGETHER_FULL_RUNS) {
+        limits.runs_max = 2 * info.runs_max;
+    } else if (full == BLK_TOGETHER_FULL_EDITS) {
+        limits.edits_max = 2 * info.edits_max;
+    } else if (full == BLK_TOGETHER_FULL_KEPT) {
+        limits.kept_bytes_max = 2 * info.kept_bytes_max;
+    } else if (full == BLK_TOGETHER_FULL_PEOPLE && info.people_max < 65000) {
+        limits.people_max = info.people_max < 32500 ? 2 * info.people_max : 65000;
+    } else {
+        check(BLK_LIMIT_REACHED, "share");
+    }
+    check(blk_together_reserve(self->together, &limits), "reserve");
+}
+
 static void desk_edit(const desk *self, uint64_t start, uint64_t end, const char *text) {
     const blk_edit edit = {.start = start,
         .end = end,
         .text = (const uint8_t *)text,
         .text_bytes = strlen(text)};
     const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
-    check(blk_document_edit(self->document, &command, NULL), "edit");
+    blk_answer answer = {.size = sizeof(answer)};
+    blk_result result = blk_document_edit(self->document, &command, &answer);
+    while (result == BLK_LIMIT_REACHED) {
+        // It is the document that has no room if it says how much is missing.
+        blk_together_info info = {.size = sizeof(info)};
+        check(blk_together_info_get(self->together, &info), "look at the limits");
+        const uint32_t full = answer.missing_bytes > 0 ? BLK_TOGETHER_FULL_DOCUMENT : info.full;
+        desk_reserve(self, full, answer.missing_bytes);
+        result = blk_document_edit(self->document, &command, &answer);
+    }
+    check(result, "edit");
 }
 ```
 
@@ -60,10 +100,8 @@ static void desk_step(const desk *self) {
         answer = (blk_together_answer){.size = sizeof(answer)};
         const blk_result result = blk_together_step(self->together, 0, &answer);
         if (result == BLK_OK) continue;
-        if (answer.missing_bytes == 0) check(result, "join");
-        // The document is full. Twice as much as it has, so that it does not ask again soon.
-        const uint64_t bytes = blk_text_end(blk_document_text(self->document)).byte;
-        check(blk_document_reserve(self->document, bytes + answer.missing_bytes), "reserve");
+        if (answer.full == BLK_TOGETHER_FULL_NONE) check(result, "join");
+        desk_reserve(self, answer.full, answer.missing_bytes);
         answer.is_more = 1;
     }
 }
@@ -91,10 +129,12 @@ static void desk_send(const desk *from, const desk *to) {
 
 `BLK_LIMIT_REACHED` never loses anything. From an edit, `blk_together_info_get` says in `full` what has no room, and
 `blk_together_reserve` gives more: the same as with the document. From `blk_together_step`, `full` is in the answer.
-It may be `BLK_SNAPSHOT_HOLDS_MEMORY` too, as any edit of a document with snapshots.
-From `blk_together_receive`, the message was not taken: what makes room is `blk_together_step`, so the app calls it and
-gives the same message again, as `desk_receive` does. Waiting alone does not help. If it is refused again, the ones that are
-there wait for others that did not come: the app asks for those, or drops all with `blk_together_forget_waiting`.
+The usual limits are 256 people, 65,536 edits and as many runs of letters, and 1 MiB of letters that were deleted. A
+command of an editor is refused in the same way, and an app that has one does there what `desk_edit` does here. It may
+be `BLK_SNAPSHOT_HOLDS_MEMORY` too, as any edit of a document with snapshots. From `blk_together_receive`, the message
+was not taken: what makes room is `blk_together_step`, so the app calls it and gives the same message again, as
+`desk_receive` does. Waiting alone does not help. If it is refused again, the ones that are there wait for others that
+did not come: the app asks for those, or drops all with `blk_together_forget_waiting`.
 
 `BLK_INVALID` is a message that nobody of this session could write. The `tag` that the app gave to it says who it came
 from. The module does not know who sends a message, and a person who may write may delete all the text: who comes in is
@@ -106,11 +146,16 @@ for the app.
 only what is not there. It is the same for somebody new, for somebody who was away, and for a message that was lost. An
 app does it when a connection opens, and when messages wait for a while: `waiting` of the answer says so.
 
+It is some 10 bytes for each person who ever wrote, so no room is enough for ever. Without any, `blk_together_seen`
+says how much it needs.
+
 ```c
 static void desk_ask(const desk *self, const desk *other) {
-    uint8_t seen[4096];
     uint64_t seen_bytes = 0;
-    check(blk_together_seen(self->together, seen, sizeof(seen), &seen_bytes), "say what is here");
+    (void)blk_together_seen(self->together, NULL, 0, &seen_bytes);
+    uint8_t *seen = malloc((size_t)seen_bytes);
+    if (seen == NULL) check(BLK_OUT_OF_MEMORY, "say what is here");
+    check(blk_together_seen(self->together, seen, seen_bytes, &seen_bytes), "say what is here");
     const blk_piece piece = {.text = seen, .text_bytes = seen_bytes};
     uint8_t message[4096];
     uint64_t size = 0;
@@ -119,6 +164,7 @@ static void desk_ask(const desk *self, const desk *other) {
                other->together, piece, &from, message, sizeof(message), &size) == BLK_OK) {
         desk_receive(self, message, size);
     }
+    free(seen);
     desk_step(self);
 }
 ```
@@ -139,6 +185,28 @@ static void long_text_open(void) {
     check(blk_together_destroy(second.together), "stop sharing");
     check(blk_document_destroy(first.document), "close");
     check(blk_document_destroy(second.document), "close");
+}
+```
+
+The same code goes on however many people came before. Here somebody new opens the text each time and writes one
+letter, and who was there gets it and leaves:
+
+```c
+static void many_people_open(void) {
+    desk now = desk_open("", 1000, BLK_TOGETHER_STARTS);
+    for (uint64_t person = 1001; person <= 1400; person += 1) {
+        const desk next = desk_open("", person, 0);
+        desk_ask(&next, &now);
+        desk_edit(&next, 0, 0, "a");
+        desk_ask(&now, &next);
+        check(blk_together_destroy(now.together), "stop sharing");
+        check(blk_document_destroy(now.document), "close");
+        now = next;
+    }
+    const uint64_t bytes = blk_text_end(blk_document_text(now.document)).byte;
+    (void)printf("%llu people wrote a letter\n", (unsigned long long)bytes);
+    check(blk_together_destroy(now.together), "stop sharing");
+    check(blk_document_destroy(now.document), "close");
 }
 ```
 
@@ -202,6 +270,7 @@ int main(void) {
     check(blk_document_destroy(first.document), "close");
     check(blk_document_destroy(second.document), "close");
     long_text_open();
+    many_people_open();
     return 0;
 }
 ```
@@ -216,6 +285,7 @@ The list:
 - milk
 Second is at 13
 5000000 bytes came
+400 people wrote a letter
 ```
 
 `blk_together_gone` takes away the cursors of somebody who left. Their text stays.

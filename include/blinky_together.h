@@ -38,7 +38,9 @@ typedef struct blk_together_limits {
     // The places that are written at once: 16,384, of 40 bytes. A command of this person, and the
     // undo of a step, may not have more.
     uint32_t writes_max;
-    uint32_t people_max;     // Who ever wrote: 256. No more than 65,000.
+    // Who ever wrote: 256. No more than 65,000. Each time that somebody opens the session and
+    // writes is one more, so one that is kept in a file gets there: see `blk_together_reserve`.
+    uint32_t people_max;
     uint32_t present_max;    // Whose cursors there are: 32.
     uint32_t selections_max; // Of each one: 64. The others are left out.
 } blk_together_limits;
