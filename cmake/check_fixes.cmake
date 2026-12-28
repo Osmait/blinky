@@ -11,7 +11,7 @@ cmake_minimum_required(VERSION 3.25)
 cmake_path(GET CMAKE_CURRENT_LIST_DIR PARENT_PATH root)
 
 # What tries more than the cases that somebody thought of, or sees a mistake wherever it is written.
-set(generators "_(fuzz|model|random)\\.[ch]$|^tests/(simulator|growth)/|^tests/odd|^oracle/"
+set(generators "_(fuzz|model|random|phrases)\\.[ch]$|/monkey_test\\.zig$|^tests/(simulator|growth)/|^tests/odd|^oracle/"
   "|^tests/api/(any_command|every_command_test|room_each_test)\\.c$|^tools/tidy/|^cmake/check_"
   "|^src/base/seen\\.h$|^cmake/warnings\\.cmake$|^\\.clang-tidy$")
 list(JOIN generators "" generators)
