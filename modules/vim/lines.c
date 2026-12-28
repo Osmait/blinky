@@ -497,6 +497,27 @@ uint32_t bk_vim_step_before(bk_vim_text line, uint32_t at) {
     return start;
 }
 
+static bool lines_is_regional(bk_vim_text line, uint32_t at) {
+    BK_ASSERT(at < line.size);
+    return bk_grapheme_is_regional(bk_utf8_point(line.bytes + at));
+}
+
+uint32_t bk_vim_step_back(bk_vim_text line, uint32_t at) {
+    BK_ASSERT(at <= line.size);
+    if (at == line.size || !lines_is_regional(line, at)) return bk_vim_step_before(line, at);
+    // From the start of a flag, the one before has two halves, if there is another one before it.
+    uint32_t halves[3];
+    uint32_t start = at;
+    for (uint32_t half = 0; half < 3; half += 1) {
+        if (start == 0) return bk_vim_step_before(line, at);
+        start = lines_letter_start(line, start - 1U);
+        if (!lines_is_regional(line, start)) return bk_vim_step_before(line, at);
+        halves[half] = start;
+    }
+    BK_ASSERT(halves[1] < at);
+    return halves[1];
+}
+
 uint32_t bk_vim_letter_in(bk_vim_text line, uint32_t at) {
     BK_ASSERT(at < line.size);
     const uint32_t point = bk_utf8_point(line.bytes + lines_letter_start(line, at));

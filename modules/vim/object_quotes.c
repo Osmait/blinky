@@ -43,7 +43,7 @@ static uint32_t quotes_before(bk_vim_text line, uint32_t from, uint8_t quote, bo
     BK_ASSERT(from <= line.size);
     uint32_t at = from;
     while (at > 0) {
-        at = bk_vim_step_before(line, at);
+        at = bk_vim_step_back(line, at);
         uint32_t escapes = 0;
         while (has_escapes && at > escapes && line.bytes[at - escapes - 1U] == '\\') escapes += 1;
         if (escapes % 2U == 1U) {

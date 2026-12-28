@@ -49,6 +49,7 @@ static const sweep_text texts[] = {
     {"a line of a word", GROWTH_LETTERS, 1},
     {"a line of blanks", GROWTH_SPACES, 1},
     {"a line of pairs", GROWTH_PAIRS, 1},
+    {"a line of flags", GROWTH_FLAGS, 1},
     {"three lines of words", GROWTH_LONG, 3},
     {"three lines of blanks", GROWTH_SPACES, 3},
 };
@@ -136,11 +137,13 @@ static void lines_cut(growth_world *world, const sweep_text *text) {
 /// not.
 static void letters_type(growth_world *world, const sweep_text *text) {
     const bool is_blank = text->kind == GROWTH_SPACES || text->kind == GROWTH_BLANKS;
+    const char *letter = is_blank ? " " : "b";
+    if (text->kind == GROWTH_FLAGS) letter = "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8"; // One row still.
     cursors_put(world, text, SWEEP_EACH);
     const blk_editor_command command = {.size = sizeof(command),
         .kind = BLK_DO_TYPE,
-        .text = (const uint8_t *)(is_blank ? " " : "b"),
-        .text_bytes = 1};
+        .text = (const uint8_t *)letter,
+        .text_bytes = strlen(letter)};
     TEST_CHECK(blk_editor_do(world->editor, &command, NULL) == BLK_OK);
 }
 

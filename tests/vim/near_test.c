@@ -30,8 +30,10 @@ static struct blk_vim near_vim; // Of the windows that have nothing else.
 static const char *const parts[] = {"a", "one two ", "   ", "\t", "\t\t", "\x01", "\x7F",
     "\xC3\xA9", "e\xCC\x81", "\xCC\x81", "\xCC\x81\xCC\x81\xCC\x81\xCC\x81\xCC\x81\xCC\x81",
     "\xE4\xB8\x80", "\xF0\x9F\x98\x80", "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7",
-    "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8", "\xF0\x9F\x87\xAA", "\xE2\x80\x8D", "\xD8\x80", ".",
-    "a.b!? ", "\xE1\x84\x80\xE1\x85\xA1", "0123456789012345678901234567890123456789"};
+    "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8", "\xF0\x9F\x87\xAA",
+    "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8\xF0\x9F\x87\xAA",
+    "\xE2\x80\x8D", "\xD8\x80", ".", "a.b!? ", "\xE1\x84\x80\xE1\x85\xA1",
+    "0123456789012345678901234567890123456789"};
 
 /// The line as it is read at once.
 static bk_vim_text near_whole(vim_world *world) {
@@ -129,6 +131,7 @@ static void near_check(const bk_vim_window *window, vim_world *world, test_rando
     for (; at < line.size; at = bk_vim_near_after(&near, at)) near_check_place(&near, line, at);
     near_check_place(&near, line, at);
     while (at > 0) {
+        TEST_CHECK(bk_vim_step_back(line, at) == bk_vim_step_before(line, at));
         at = bk_vim_near_before(&near, at);
         near_check_place(&near, line, at);
     }

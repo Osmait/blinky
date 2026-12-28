@@ -120,6 +120,13 @@ bool bk_grapheme_is_mark(uint32_t point) {
     return !is_other && kind != BK_GRAPHEME_JOINER && class_is_extend(kind);
 }
 
+bool bk_grapheme_is_regional(uint32_t point) {
+    BK_ASSERT(point <= 0x10FFFFU);
+    const bool is_regional = point >= 0x1F1E6U && point <= 0x1F1FFU;
+    BK_ASSERT(!is_regional || bk_grapheme_classify(point) == BK_GRAPHEME_REGIONAL);
+    return is_regional;
+}
+
 bool bk_grapheme_is_apart(uint32_t first, uint32_t second) {
     BK_ASSERT(first <= 0x10FFFF);
     BK_ASSERT(second <= 0x10FFFF);

@@ -158,16 +158,16 @@ static bool targets_left(bk_vim_window *window, const bk_vim_move *move, bk_vim_
     const bool wraps = targets_wraps(window, move->motion);
     const bool deletes = move->op == BK_VIM_OP_DELETE || move->op == BK_VIM_OP_CHANGE;
     bool has_moved = false;
-    uint32_t size = bk_vim_line_size(window, place->row);
+    bk_vim_near line = bk_vim_near_open(window, place->row);
     for (uint32_t left = move->count == 0 ? 1U : move->count; left > 0; left -= 1) {
         if (place->column > 0) {
-            place->column = bk_vim_letter_before(window, *place);
+            place->column = bk_vim_near_before(&line, place->column);
         } else if (wraps && place->row > 0) {
             place->row -= 1;
-            size = bk_vim_line_size(window, place->row);
+            line = bk_vim_near_open(window, place->row);
             place->column = bk_vim_row_column(window, place->row, BK_VIM_COLUMN_MAX);
-            if (deletes && size > 0) { // The line break is also deleted.
-                place->column = size;
+            if (deletes && line.size > 0) { // The line break is also deleted.
+                place->column = line.size;
                 target->is_exact = true;
             }
         } else {
@@ -175,7 +175,7 @@ static bool targets_left(bk_vim_window *window, const bk_vim_move *move, bk_vim_
         }
         has_moved = true;
     }
-    BK_ASSERT(place->column <= size);
+    BK_ASSERT(place->column <= line.size);
     if (has_moved) return true;
     // An operator does its work anyway, with nothing.
     if (move->op != BK_VIM_OP_NONE) bk_vim_ring(window);

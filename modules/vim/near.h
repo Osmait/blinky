@@ -16,6 +16,7 @@ typedef struct bk_vim_near {
     uint32_t size;
     uint32_t first; // The bytes of the line that are here.
     uint32_t count;
+    uint32_t edge; // Where `bk_vim_near_before` was the last time: a letter starts there for sure.
     uint8_t bytes[BK_VIM_NEAR_BYTES];
 } bk_vim_near;
 

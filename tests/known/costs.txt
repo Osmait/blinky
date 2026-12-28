@@ -141,12 +141,16 @@ TAB | a line of blanks | many from the end | action
 TAB | a line of blanks | many | action
 TRANSPOSE | a line of a word | many by turns | action
 TRANSPOSE | a line of blanks | many by turns | action
+TRANSPOSE | a line of flags | many by turns | action
 TRANSPOSE | a line of pairs | many by turns | action
 TRANSPOSE | a line of words | many by turns | action
 TRANSPOSE | code | many by turns | action
 TRANSPOSE | lines of blanks | many by turns | action
 TRANSPOSE | three lines of blanks | many by turns | action
 TRANSPOSE | three lines of words | many by turns | action
+TRANSPOSE_LETTERS | a line of flags | many by turns | action
+TRANSPOSE_LETTERS | a line of flags | many from the end | action
+TRANSPOSE_LETTERS | a line of flags | many | action
 UP selecting | three lines of blanks | many by turns | action
 UP selecting | three lines of blanks | many from the end | action
 UP selecting | three lines of blanks | many selections | action
@@ -159,6 +163,7 @@ UP | three lines of blanks | many words | action
 UP | three lines of blanks | many | action
 Vim #ia<Esc> | a line of blanks | one cursor | action
 Vim #oa<Esc> | a line of blanks | one cursor | action
+Vim :%s/a*/x/g<CR> | a line of flags | one cursor | action
 WORD_DELETE_LEFT by parts | code | many selections | action
 WORD_DELETE_LEFT with its spaces | code | many selections | action
 WORD_DELETE_LEFT | code | many selections | action

@@ -103,11 +103,36 @@ static uint32_t near_apart(bk_vim_near *near, uint32_t letter) {
     return start;
 }
 
+/// Half of a flag.
+static bool near_is_regional(bk_vim_near *near, uint32_t at) {
+    BK_ASSERT(at < near->size);
+    BK_ASSERT(near->window != NULL);
+    return bk_grapheme_is_regional(bk_vim_near_letter(near, at));
+}
+
+/// Which halves make a flag depends on how many there are before, up to the start of the row. But
+/// from the start of a flag, the one before has two halves, so who goes back flag by flag does not
+/// count all of them each time. False if it has to.
+static bool near_flag_before(bk_vim_near *near, uint32_t end, uint32_t *start) {
+    BK_ASSERT(end > 0);
+    if (end != near->edge || end >= near->size || !near_is_regional(near, end)) return false;
+    uint32_t at = end;
+    for (uint32_t half = 0; half < 3; half += 1) { // The third one is of another flag.
+        if (at == 0) return false;
+        at = bk_vim_near_start(near, at - 1U);
+        if (!near_is_regional(near, at)) return false;
+        if (half == 1) *start = at;
+    }
+    BK_ASSERT(*start < end);
+    return true;
+}
+
 uint32_t bk_vim_near_before(bk_vim_near *near, uint32_t at) {
     BK_ASSERT(at <= near->size);
     if (at == 0) return 0;
     const uint32_t end = bk_vim_near_start(near, at);
     if (end == 0) return 0;
+    if (near_flag_before(near, end, &near->edge)) return near->edge;
     uint32_t start = near_apart(near, bk_vim_near_start(near, end - 1U));
     uint32_t next = bk_vim_near_after(near, start);
     while (next < end) {
@@ -115,6 +140,7 @@ uint32_t bk_vim_near_before(bk_vim_near *near, uint32_t at) {
         next = bk_vim_near_after(near, start);
     }
     BK_ASSERT(start < at);
+    near->edge = start;
     return start;
 }
 

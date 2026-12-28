@@ -221,7 +221,7 @@ static bool brackets_find(const bk_vim_window *window, bk_vim_place *place, brac
             if (scan->comments.skips) scan->comments.line = brackets_comment_line(line);
         } else {
             at.column = scan->is_forward ? bk_vim_step_after(line, at.column)
-                                         : bk_vim_step_before(line, at.column);
+                                         : bk_vim_step_back(line, at.column);
         }
         if (!scan->is_plain && (is_edge || !scan->quotes.has_started)) {
             brackets_quotes_line(window, &scan->quotes, at, scan->is_forward);

@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: going back over a long row of flags takes what the row grows, with `b`, `ge`, `F`, a count of `h`, quotes and
+  brackets. Each step counted all the flags before it: with 64,000 bytes a `b` took 7 s.
 - **Vim**: `$`, `\n`, `\%$` and the other patterns of one place are not found in the middle of an emoji of several. `:s/$/;/`
   put the `;` inside of it, and `:s/\n/ /` did not join the line. Two flags together are two letters.
 - **Vim**: `@:` inside of a `:normal` runs the line of before, and not the `:normal` itself: `:g/foo/norm @:` changed nothing.

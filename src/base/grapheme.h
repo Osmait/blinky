@@ -49,5 +49,8 @@ bool bk_grapheme_next(bk_grapheme *state, uint32_t point);
 /// joins emoji, nor a tone of skin.
 bool bk_grapheme_is_mark(uint32_t point);
 
+/// Half of a flag. A row of them is cut in pairs from its start.
+bool bk_grapheme_is_regional(uint32_t point);
+
 /// Whether two letters in a row are always of two graphemes, whatever there is before them.
 bool bk_grapheme_is_apart(uint32_t first, uint32_t second);

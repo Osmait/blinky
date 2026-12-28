@@ -92,6 +92,10 @@ uint32_t bk_vim_column_byte(
 
 uint32_t bk_vim_step_after(bk_vim_text line, uint32_t at);
 uint32_t bk_vim_step_before(bk_vim_text line, uint32_t at);
+
+/// The same, from a place where a letter starts for sure. Who goes back over a line letter by
+/// letter does not count all the flags of a row each time.
+uint32_t bk_vim_step_back(bk_vim_text line, uint32_t at);
 uint32_t bk_vim_letter_in(bk_vim_text line, uint32_t at);
 uint32_t bk_vim_blanks(bk_vim_text line);
 bool bk_vim_is_blank_at(bk_vim_text line, uint32_t at);

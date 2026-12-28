@@ -212,7 +212,7 @@ static uint32_t line_typed_part(const bk_vim_window *window, bk_vim_text word) {
     BK_ASSERT(cursor <= line.size);
     if (!window->vim->options.searches_typing) return 0;
     while (at > 0) {
-        const uint32_t before = bk_vim_step_before(line, at);
+        const uint32_t before = bk_vim_step_back(line, at);
         if (bk_vim_letter_kind(keywords, bk_vim_letter_in(line, before), false) < 2U) break;
         at = before;
     }
