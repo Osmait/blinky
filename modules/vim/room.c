@@ -240,6 +240,24 @@ void bk_vim_room_step(bk_vim_window *window, uint64_t edits) {
     if (result == BLK_LIMIT_REACHED && answer.missing_bytes == 0) bk_vim_change_again(window);
 }
 
+/// After the app said that it has no more, a command of several edits is done only if all of them
+/// fit. What is typed goes on in any case.
+static bool room_fits_without(
+    bk_vim_window *window, const blk_command *command, uint64_t edits, uint64_t bytes) {
+    bk_vim_room *room = &window->vim->room;
+    BK_ASSERT(!room->is_lacking);
+    if (!room->is_open || !room->is_last || room->has_edits) return true;
+    if (room_is_typing(window) || window->vim->scratch.is_full) return true;
+    blk_answer answer;
+    const blk_result result = room_look(window, command, edits, bytes, &answer);
+    if (result != BLK_LIMIT_REACHED || answer.missing_bytes == 0) return true;
+    window->missing_bytes = answer.missing_bytes;
+    room->lack = BK_VIM_LACK_ROOM;
+    window->vim->scratch.is_full = true;
+    BK_ASSERT(!room->is_lacking); // It does not wait: the app already answered.
+    return false;
+}
+
 bool bk_vim_room_ask(bk_vim_window *window, uint64_t edits, uint64_t bytes) {
     const blk_edit nothing = {.text = NULL};
     bk_vim_room_step(window, edits);
@@ -250,6 +268,7 @@ bool bk_vim_room_ask(bk_vim_window *window, uint64_t edits, uint64_t bytes) {
         .count = 1};
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(edits > 0);
+    if (!room_fits_without(window, &command, edits, bytes)) return false;
     return room_question(window, &command, edits + MORE_EDITS, bytes + MORE_BYTES);
 }
 

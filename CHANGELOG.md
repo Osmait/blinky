@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: when the app has no more room, a command of several edits is done whole or not at all. `p` over a selection deleted
+  it, wrote the register, and put nothing.
 - **Vim**: CTRL-R with a long register in Insert mode asks for its room before the first letter. In a document that was almost
   full it stopped in the middle, with half of the text written. With `'textwidth'` a line of 24 KB was refused in the same way.
 - **Vim**: `%` after `$` in Visual mode finds its bracket, so `V$%d` deletes a whole function. It did nothing, and only the first

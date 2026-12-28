@@ -47,8 +47,7 @@ static void same_text(vim_world *world, vim_world *other) {
     TEST_CHECK(memcmp(text, text_other, size) == 0);
 }
 
-static void same_registers(vim_world *world, vim_world *other) {
-    static const char names[] = "\"0123-abq./:";
+static void same_registers(vim_world *world, vim_world *other, const char *names) {
     for (const char *name = names; *name != 0; name += 1) {
         blk_piece text = {0};
         blk_piece text_other = {0};
@@ -74,7 +73,7 @@ static void same_worlds(vim_world *world, vim_world *other) {
     TEST_CHECK((state.flags & BLK_VIM_STATE_WAITING) == 0);
     TEST_CHECK(state.missing_bytes == 0);
     same_text(world, other);
-    same_registers(world, other);
+    same_registers(world, other, "\"0123-abq./:");
 }
 
 /// Each part of the keys is a call. `rooms` is how many requests there are at least.
@@ -267,6 +266,60 @@ static void without_more_room_it_says_so(void) {
 }
 
 /// Memory does not help here, and the message is another one.
+/// How many documents, each one with more room than the one before.
+#define SIZES 12U
+
+static void refuse_all(vim_world *world) {
+    const blk_vim_reply reply = {.size = sizeof(reply), .is_failed = 1};
+    while ((vim_world_state(world).flags & BLK_VIM_STATE_WAITING) != 0) {
+        (void)blk_vim_answer(world->vim, room_asked(world).request_number, &reply, 5000);
+    }
+}
+
+/// With an app that has no more, a command of several edits is done whole, or not at all: neither
+/// its text nor its registers.
+static void a_refused_command_leaves_nothing_half_done(void) {
+    static const char *const keys[][2] = {{"yy", "Vjjp"}, {"\"ay5j", "viw\"ap"},
+        {"\"ay5j", "viw\"aP"}, {"yiw", "<C-v>jjep"}, {"\"ay9j3j", "V9j\"ap"}, {"yiww", "velp"},
+        {"<C-v>jjey", "Vjjp"}, {"yy", "<C-v>jjep"}, {"", "ysiw)"}, {"", "ysj}"}, {"", "ds)"},
+        {"9w", "cs([Q"}, {"", "gc9j"}, {"", "9J"}, {"", "gU9j"}, {"", "9>>"}, {"", ":1,9m$<CR>"},
+        {"", ":1,9t$<CR>"}, {"", ":1,9s/one/three four/g<CR>"}, {"", ":1,9!<BS><CR>"},
+        {"\"ay9j", "9\"ap"}, {"", "V9j<C-a>"}, {"", ":1,9sort! n<CR>"}, {"", ":1,9retab! 3<CR>"}};
+    static char before[NOW_BYTES];
+    static char now[NOW_BYTES];
+    const uint32_t count = sizeof(keys) / sizeof(keys[0]);
+    uint32_t refused = 0;
+    for (uint32_t index = 0; index < count * SIZES; index += 1) {
+        const char *const *one = keys[index / SIZES];
+        vim_world little;
+        vim_world large;
+        const blk_piece text = lines_make();
+        vim_world_open(&little, text, 0, lines_room(index % SIZES * 320U));
+        vim_world_open(&large, text, 0, (vim_world_size){.document_bytes = 1U << 26U});
+        (void)vim_world_keys(&little, one[0]);
+        TEST_CHECK(vim_world_keys(&large, one[0]) == BLK_OK);
+        same_registers(&little, &large, "\"0123-ab"); // Not the line of `:` that was refused.
+        const uint32_t size = vim_world_text(&little, before, sizeof(before));
+        (void)vim_world_keys(&little, one[1]);
+        refuse_all(&little);
+        const uint32_t left = vim_world_text(&little, now, sizeof(now));
+        const bool is_same = left == size && memcmp(before, now, size) == 0;
+        if (is_same) {
+            refused += 1;
+        } else {
+            (void)vim_world_keys(&large, one[1]);
+            const uint32_t whole = vim_world_text(&large, before, sizeof(before));
+            const bool is_whole = left == whole && memcmp(before, now, whole) == 0;
+            if (!is_whole) (void)fprintf(stderr, "%s with %u\n", one[1], index % SIZES * 320U);
+            TEST_CHECK(is_whole);
+        }
+        same_registers(&little, &large, "\"0123-ab");
+        vim_world_close(&little);
+        vim_world_close(&large);
+    }
+    TEST_CHECK(refused > count && refused < count * (SIZES - 2U));
+}
+
 /// The app has no more, and it is asked once for all of the command.
 static void a_command_asks_no_more_after_a_refusal(void) {
     static const char *const keys[] = {
@@ -574,6 +627,7 @@ int main(void) {
         TEST_CASE(a_register_that_is_typed_waits_before_its_first_letter),
         TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(a_guess_refuses_nothing),
         TEST_CASE(the_keys_after_it_wait), TEST_CASE(without_more_room_it_says_so),
+        TEST_CASE(a_refused_command_leaves_nothing_half_done),
         TEST_CASE(a_command_asks_no_more_after_a_refusal), TEST_CASE(a_count_without_end_ends),
         TEST_CASE(too_many_edits_for_one_step_are_told_apart),
         TEST_CASE(typing_goes_on_when_its_step_is_full),
