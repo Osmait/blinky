@@ -258,6 +258,24 @@ static void test_an_undo_that_stops_in_the_middle(void) {
     close(&other);
 }
 
+// Each kind has the version that it came with, and nobody writes it with another one.
+static void test_a_kind_has_its_version(void) {
+    person self;
+    person other;
+    open_with(&self, "text", 1, NULL);
+    open_with(&other, "", 2, NULL);
+    uint8_t bytes[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint64_t size = 0;
+    TEST_CHECK(blk_together_send(self.together, bytes, sizeof(bytes), &size) == BLK_OK);
+    TEST_CHECK(bytes[0] == 1);
+    bytes[0] = BK_WIRE_VERSION;
+    TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_INVALID);
+    bytes[0] = 1;
+    TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_OK);
+    close(&self);
+    close(&other);
+}
+
 static void test_wrong_messages_are_told(void) {
     person self;
     person other;
@@ -277,7 +295,7 @@ static void test_wrong_messages_are_told(void) {
         blk_together_message_kind(other.together, bytes, size) == BLK_TOGETHER_MESSAGE_EDITS);
     // It is of this person, who knows it.
     TEST_CHECK(blk_together_receive(self.together, bytes, size, 0) == BLK_NOTHING_TO_DO);
-    bytes[0] = 2;
+    bytes[0] = BK_WIRE_VERSION + 1U;
     TEST_CHECK(blk_together_receive(other.together, bytes, size, 0) == BLK_UNSUPPORTED);
     bytes[0] = 1;
     bytes[2] ^= 1U; // Another session.
@@ -488,6 +506,277 @@ static void test_seen_says_how_much_room_it_needs(void) {
                    &message_bytes) == BLK_INVALID);
     close(&self);
     close(&other);
+}
+
+// How it is saved --------------------------------------------------------------------------------
+
+// The bytes that an app writes in the file.
+static void saves(const person *self, const char *expected) {
+    const blk_together_info info = info_of(self);
+    blk_save save = {.size = sizeof(save),
+        .newline = info.newline,
+        .flags = info.has_mark != 0 ? BLK_SAVE_MARK : 0};
+    uint8_t bytes[256];
+    uint64_t size = 0;
+    TEST_CHECK(blk_text_save(blk_document_text(self->document), &save, bytes, sizeof(bytes),
+                   &size) == BLK_OK);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(bytes, expected, (size_t)size) == 0);
+    blk_document_info document = {.size = sizeof(document)};
+    TEST_CHECK(blk_document_info_get(self->document, &document) == BLK_OK);
+    TEST_CHECK(document.newline == info.newline);
+}
+
+// Everything that one has, for somebody new or for a file.
+static void person_gets_all(const person *to, const person *from) {
+    uint8_t message[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint64_t size = 0;
+    uint64_t at = 0;
+    while (blk_together_missing(from->together, (blk_piece){.text = NULL}, &at, message,
+               sizeof(message), &size) == BLK_OK) {
+        const blk_result result = blk_together_receive(to->together, message, size, 0);
+        TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
+    }
+    TEST_CHECK(blk_together_step(to->together, 0, NULL) == BLK_OK);
+}
+
+static void newline_set(const person *self, uint32_t newline) {
+    TEST_CHECK(blk_document_newline_set(self->document, newline, 0, NULL) == BLK_OK);
+}
+
+static void test_all_save_the_same_bytes(void) {
+    static const char file[] = "\xEF\xBB\xBFone\r\ntwo\r\n";
+    person first;
+    person second;
+    person third;
+    open_with(&first, file, 1, NULL);
+    open_with(&second, "", 2, NULL);
+    open_with(&third, "", 3, NULL);
+    saves(&second, "");
+    person_gets(&second, &first);
+    saves(&first, file);
+    saves(&second, file);
+    TEST_CHECK(info_of(&first).has_unsent == 0);
+    TEST_CHECK(info_of(&second).has_unsent == 0);
+    // What came from the others is not of this person, and there is nothing to undo.
+    TEST_CHECK(blk_document_undo(second.document, NULL) == BLK_NOTHING_TO_DO);
+    // From somebody who did not start it, as from a file.
+    person_gets_all(&third, &second);
+    saves(&third, file);
+
+    newline_set(&second, BLK_NEWLINE_LF);
+    TEST_CHECK(info_of(&second).has_unsent == 1);
+    TEST_CHECK(blk_together_mark_set(third.together, 0) == BLK_OK);
+    TEST_CHECK(blk_together_mark_set(third.together, 0) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_together_mark_set(third.together, 2) == BLK_INVALID);
+    TEST_CHECK(info_of(&third).has_unsent == 1);
+    person_gets(&first, &second);
+    saves(&first, "\xEF\xBB\xBFone\ntwo\n");
+    person_gets(&first, &third);
+    saves(&first, "one\ntwo\n");
+    // Undo is of who did it, and it goes to the others too.
+    TEST_CHECK(blk_document_undo(first.document, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_document_undo(second.document, NULL) == BLK_OK);
+    person_gets(&first, &second);
+    saves(&first, "one\r\ntwo\r\n");
+    close(&first);
+    close(&second);
+    close(&third);
+}
+
+// Two at once: the same for both, whatever comes first. After it, the last one decides.
+static void test_the_last_one_decides_how_it_is_saved(void) {
+    person small;
+    person large;
+    open_with(&small, "a\r\n", 5, NULL);
+    open_with(&large, "", 9, NULL);
+    person_gets(&large, &small);
+    TEST_CHECK(blk_together_mark_set(small.together, 1) == BLK_OK);
+    TEST_CHECK(blk_together_mark_set(large.together, 1) == BLK_OK);
+    TEST_CHECK(blk_together_mark_set(large.together, 0) == BLK_OK); // Twice, so it is later.
+    newline_set(&small, BLK_NEWLINE_LF);
+    uint8_t message[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint64_t size = 0;
+    TEST_CHECK(blk_together_send(small.together, message, sizeof(message), &size) == BLK_OK);
+    TEST_CHECK(
+        blk_together_message_kind(large.together, message, size) == BLK_TOGETHER_MESSAGE_SAVING);
+    person_gets(&small, &large);
+    TEST_CHECK(blk_together_receive(large.together, message, size, 0) == BLK_OK);
+    // It waits for the step, as the text does.
+    TEST_CHECK(info_of(&large).has_unseen == 1);
+    blk_together_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_together_step(large.together, 0, &answer) == BLK_OK);
+    TEST_CHECK(answer.changed == 1);
+    TEST_CHECK(info_of(&large).has_unseen == 0);
+    TEST_CHECK(blk_together_receive(large.together, message, size, 0) == BLK_NOTHING_TO_DO);
+    saves(&small, "a\n");
+    saves(&large, "a\n");
+    // Neither knows of the other one, and the larger person decides.
+    newline_set(&small, BLK_NEWLINE_CRLF);
+    newline_set(&large, BLK_NEWLINE_CRLF);
+    TEST_CHECK(blk_together_send(small.together, message, sizeof(message), &size) == BLK_OK);
+    TEST_CHECK(blk_together_receive(large.together, message, size, 0) == BLK_NOTHING_TO_DO);
+    person_gets(&small, &large);
+    saves(&small, "a\r\n");
+    saves(&large, "a\r\n");
+    newline_set(&small, BLK_NEWLINE_LF);
+    person_gets(&large, &small);
+    saves(&large, "a\n");
+    close(&small);
+    close(&large);
+}
+
+// A session with nothing to say of how it is saved, as one before this version wrote it: `one`,
+// `two`, an undo, and a letter of two bytes. What is written now for the same one has to be equal,
+// so an older version opens it too.
+static const uint8_t recorded[] = {
+    0x01,
+    0x01,
+    0x28,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x02,
+    0x07,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x09,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x08,
+    0x00,
+    0x01,
+    0x6F,
+    0x6E,
+    0x65,
+    0x0A,
+    0x74,
+    0x77,
+    0x6F,
+    0x0A,
+    0x04,
+    0x01,
+    0x00,
+    0x03,
+    0x01,
+    0x02,
+    0x05,
+    0x20,
+    0xC3,
+    0xA9,
+    0x05,
+    0x00,
+    0x08,
+    0x01,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x09,
+    0x01,
+    0x01,
+    0x00,
+    0x03,
+    0x4F,
+    0x02,
+    0x00,
+    0x0A,
+    0x02,
+    0x08,
+};
+
+static void test_a_session_of_before_is_the_same(void) {
+    person self;
+    open_with(&self, "", 11, NULL);
+    TEST_CHECK(blk_together_receive(self.together, recorded, sizeof(recorded), 0) == BLK_OK);
+    TEST_CHECK(blk_together_step(self.together, 0, NULL) == BLK_OK);
+    text_is(&self, "one \xC3\xA9\ntwo\n");
+    saves(&self, "one \xC3\xA9\ntwo\n");
+    uint8_t message[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+    uint64_t size = 0;
+    uint64_t from = 0;
+    TEST_CHECK(blk_together_missing(self.together, (blk_piece){.text = NULL}, &from, message,
+                   sizeof(message), &size) == BLK_OK);
+    TEST_CHECK(size == sizeof(recorded));
+    TEST_CHECK(memcmp(message, recorded, sizeof(recorded)) == 0);
+    TEST_CHECK(blk_together_missing(self.together, (blk_piece){.text = NULL}, &from, message,
+                   sizeof(message), &size) == BLK_NOTHING_TO_DO);
+    // Only the new message has the number of the new version.
+    newline_set(&self, BLK_NEWLINE_CRLF);
+    TEST_CHECK(blk_together_send(self.together, message, sizeof(message), &size) == BLK_OK);
+    TEST_CHECK(message[0] == 2);
+    TEST_CHECK(edit(&self, 0, 0, "x") == BLK_OK);
+    TEST_CHECK(blk_together_send(self.together, message, sizeof(message), &size) == BLK_OK);
+    TEST_CHECK(message[0] == 1);
+    // One of a version that is not here yet. The text goes on without it.
+    message[0] = BK_WIRE_VERSION + 1U;
+    TEST_CHECK(blk_together_receive(self.together, message, size, 0) == BLK_UNSUPPORTED);
+    close(&self);
+}
+
+// A count without an end leaves no place for a later change, and all still have the same.
+static void test_a_count_that_ends(void) {
+    person self;
+    open_with(&self, "a\r\n", 5, NULL);
+    uint8_t bytes[64];
+    bk_wire_writer writer = {.bytes = bytes, .size = sizeof(bytes)};
+    bk_wire_write_head(&writer, BK_WIRE_SAVING, SESSION);
+    bk_wire_write(&writer, 1);
+    bk_wire_write_long(&writer, 8);
+    const bk_wire_saving last = {.count = UINT32_MAX, .value = 1};
+    bk_wire_write_saving(&writer, &last);
+    bk_wire_write_saving(&writer, &last);
+    TEST_CHECK(blk_together_receive(self.together, bytes, writer.at, 0) == BLK_OK);
+    TEST_CHECK(blk_together_step(self.together, 0, NULL) == BLK_OK);
+    TEST_CHECK(blk_together_mark_set(self.together, 0) == BLK_LIMIT_REACHED);
+    TEST_CHECK(info_of(&self).full == BLK_TOGETHER_FULL_COUNT);
+    newline_set(&self, BLK_NEWLINE_LF);
+    TEST_CHECK(blk_together_step(self.together, 0, NULL) == BLK_OK);
+    saves(&self, "\xEF\xBB\xBF"
+                 "a\r\n");
+    // Nobody else says what this person did.
+    writer = (bk_wire_writer){.bytes = bytes, .size = sizeof(bytes)};
+    bk_wire_write_head(&writer, BK_WIRE_SAVING, SESSION);
+    bk_wire_write(&writer, 1);
+    bk_wire_write_long(&writer, 9);
+    bk_wire_write_saving(&writer, &last);
+    bk_wire_write_saving(&writer, &(bk_wire_saving){.person = BK_WIRE_NOBODY});
+    TEST_CHECK(blk_together_receive(self.together, bytes, writer.at, 0) == BLK_OK);
+    close(&self);
+    open_with(&self, "a", 9, NULL);
+    TEST_CHECK(blk_together_receive(self.together, bytes, writer.at, 0) == BLK_INVALID);
+    saves(&self, "a");
+    close(&self);
+}
+
+// Who joins with an empty document of another kind has the lines of the session.
+static void test_who_joins_has_no_lines_of_their_own(void) {
+    person self = {.document = NULL};
+    self.document = document_of(&self, "");
+    newline_set(&self, BLK_NEWLINE_CRLF);
+    blk_together_options options = options_of(&self, 3);
+    options.flags = 0;
+    TEST_CHECK(blk_together_create(&options, &self.together) == BLK_OK);
+    TEST_CHECK(info_of(&self).newline == BLK_NEWLINE_LF);
+    TEST_CHECK(info_of(&self).has_unsent == 0);
+    close(&self);
 }
 
 // Nobody asks for anything again here, so an edit that a step passes over is never seen.
@@ -748,12 +1037,18 @@ int main(void) {
         TEST_CASE(test_a_command_without_room_changes_nothing),
         TEST_CASE(test_an_undo_without_room_changes_nothing),
         TEST_CASE(test_an_undo_that_stops_in_the_middle),
+        TEST_CASE(test_a_kind_has_its_version),
         TEST_CASE(test_wrong_messages_are_told),
         TEST_CASE(test_who_did_nothing_takes_no_place),
         TEST_CASE(test_a_text_that_is_there_cuts_nothing),
         TEST_CASE(test_cursors_go_with_the_text),
         TEST_CASE(test_a_name_stays_as_long_as_it_is_said),
         TEST_CASE(test_seen_says_how_much_room_it_needs),
+        TEST_CASE(test_all_save_the_same_bytes),
+        TEST_CASE(test_the_last_one_decides_how_it_is_saved),
+        TEST_CASE(test_a_session_of_before_is_the_same),
+        TEST_CASE(test_a_count_that_ends),
+        TEST_CASE(test_who_joins_has_no_lines_of_their_own),
         TEST_CASE(test_a_step_that_stops_loses_nothing),
         TEST_CASE(test_a_snapshot_without_room_is_told),
         TEST_CASE(test_a_word_that_goes_on_can_be_given),

@@ -7,6 +7,7 @@
 #include "together/inbox.h"
 #include "together/letters.h"
 #include "together/people.h"
+#include "together/wire.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -38,6 +39,20 @@ typedef struct bk_letter_name {
     uint32_t is_before; // 1 if the place is before the letter.
 } bk_letter_name;
 
+/// How the text is saved: each thing is as the last person who changed it left it. That is the one
+/// with the larger count, and of two that are equal the larger person, as with the letters.
+typedef struct bk_saved {
+    uint64_t person; // Zero if nobody said it: then the value is zero.
+    uint32_t count;
+    uint32_t value;
+} bk_saved;
+
+typedef struct bk_saved_all {
+    bk_saved all[BK_WIRE_SAVING_COUNT];
+    uint32_t newline; // The one of the document when it was looked at the last time.
+    bool is_unsent;
+} bk_saved_all;
+
 typedef struct bk_present {
     uint64_t person;
     uint32_t count; // Of its message. An older one is not taken.
@@ -64,6 +79,7 @@ struct blk_together {
     uint32_t idle; // How many before it, going round, wait for others since the last that joined.
     bk_turn turn;  // Of others. It is of the message that is next.
     bk_own own;
+    bk_saved_all saving;
     bool has_untold; // Something of others joined, and the document does not know it.
     blk_edit *writes;
     bk_present *present;
@@ -128,3 +144,20 @@ bk_joined bk_join(blk_together *together, bk_message *message, uint32_t *work);
 
 /// Keeps the cursors of a message, if they are newer than the ones that are here.
 blk_result bk_present_take(blk_together *together, const uint8_t *bytes, uint32_t size);
+
+// saved.c ----------------------------------------------------------------------------------------
+
+/// When the session is created. The document of who joins gets lines that end with `\n`.
+void bk_saved_open(blk_together *together, bool starts);
+/// What this person changed in the document since the last time. The ones below that change
+/// something begin with it, but `bk_saved_show`.
+void bk_saved_look(blk_together *together);
+/// Whether there is something for the others, also if nobody looked at it yet.
+bool bk_saved_is_unsent(const blk_together *together);
+/// Whether the document ends its lines as the session says.
+bool bk_saved_is_shown(const blk_together *together);
+/// Writes it in the document, or answers BLK_BUSY.
+blk_result bk_saved_show(blk_together *together);
+/// Writes a message and answers its size, or 0 if nobody ever said anything.
+uint32_t bk_saved_write(blk_together *together, uint8_t *message, uint32_t message_max);
+blk_result bk_saved_take(blk_together *together, const uint8_t *bytes, uint32_t size);

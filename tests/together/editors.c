@@ -49,6 +49,8 @@ static void content_check(editors *self, uint32_t index) {
     for (uint32_t at = 0; at < size; at += 1) {
         hash = (hash ^ text[at]) * UINT64_C(0x100000001B3);
     }
+    // And how it ends its lines: the file is another one.
+    hash = (hash ^ desk_info(&self->desks[index]).newline) * UINT64_C(0x100000001B3);
     if (hash == 0) hash = 1;
     if (content >= CONTENTS_MAX) return;
     uint64_t *known = &self->texts[index][content];
@@ -75,6 +77,7 @@ static void texts_are_equal(const desk *a, const desk *b) {
     const uint32_t size = desk_text(a, texts[0]);
     TEST_CHECK(desk_text(b, texts[1]) == size);
     TEST_CHECK(memcmp(texts[0], texts[1], size) == 0);
+    TEST_CHECK(desk_info(a).newline == desk_info(b).newline);
 }
 
 // What they do -----------------------------------------------------------------------------------
@@ -115,8 +118,13 @@ static void desk_acts(editors *self, uint32_t index) {
         (void)desk_does(one, BLK_DO_SELECT_ALL);
         (void)desk_does(one, BLK_DO_DELETE_LEFT);
     }
-    const uint32_t what = next(self) % 8U;
-    if (what == 0) {
+    const uint32_t luck = next(self);
+    const uint32_t what = luck % 8U;
+    if (luck >= 248U) {
+        // How the lines end, which is of both and has its own step of undo.
+        const uint32_t newline = 1U - desk_info(one).newline;
+        TEST_CHECK(blk_document_newline_set(one->document, newline, 0, NULL) != BLK_INVALID);
+    } else if (what == 0) {
         desk_opens_something(self, one);
     } else if (what == 1) {
         (void)desk_gets(one, other);

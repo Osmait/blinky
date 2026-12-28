@@ -914,6 +914,18 @@ bk_result bk_document_newline_set(
     return BK_OK;
 }
 
+bk_result bk_document_newline_of_others(bk_document *document, bool is_pair) {
+    BK_ASSERT(document != NULL);
+    if (document->is_locked) return BK_BUSY;
+    if (!bk_author_is_on(document)) return BK_INVALID;
+    if (document->newline_is_pair == is_pair) return BK_OK;
+    change_begin(document);
+    document->newline_is_pair = is_pair;
+    bk_author_others(document);
+    BK_ASSERT(document->changes_count == document->changes_first); // The text is the same.
+    return BK_OK;
+}
+
 // Undo and redo ----------------------------------------------------------------------------------
 
 // What the record has changes its place with what is in the text. If it does not keep that, the

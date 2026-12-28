@@ -218,11 +218,14 @@ blk_result blk_document_newline_set(
     if (newline > BLK_NEWLINE_CRLF) return BLK_UNSUPPORTED;
     const blk_result known = answer_check(answer);
     if (known != BLK_OK) return known;
-    if ((flags & ~BLK_COMMAND_CONTINUES) != 0) return BLK_UNSUPPORTED;
+    const bool is_of_others = flags == BLK_COMMAND_OF_OTHERS;
+    if (!is_of_others && (flags & ~BLK_COMMAND_CONTINUES) != 0) return BLK_UNSUPPORTED;
+    const bool is_pair = newline == BLK_NEWLINE_CRLF;
     bk_answer given = {.missing_bytes = 0};
-    const bk_result result = bk_document_newline_set(
-        inside, newline == BLK_NEWLINE_CRLF, flags == BLK_COMMAND_CONTINUES, &given);
-    BK_ASSERT(result == BK_OK || result == BK_BUSY || result == BK_LIMIT_REACHED);
+    const bk_result result = is_of_others ? bk_document_newline_of_others(inside, is_pair)
+                                          : bk_document_newline_set(inside, is_pair,
+                                                flags == BLK_COMMAND_CONTINUES, &given);
+    BK_ASSERT(result != BK_INVALID || is_of_others);
     BK_ASSERT(result != BK_OK || inside->newline_is_pair == (newline == BLK_NEWLINE_CRLF));
     return answer_give(result, &given, answer);
 }

@@ -20,7 +20,7 @@
 
 // The first byte of a message in the data: what it is, how much of its start is good, and what the
 // person does after it. The second one is how many bytes come from the data.
-#define ANY_KIND 3U
+#define ANY_KIND 3U // Zero is how the text is saved.
 #define ANY_HEAD_SHIFT 2U
 #define ANY_HEAD 3U
 #define ANY_DOES_SHIFT 4U
@@ -185,6 +185,17 @@ static void any_cursors_write(bk_wire_writer *writer, const uint8_t *data, uint3
     }
 }
 
+static void any_saving_write(bk_wire_writer *writer, const uint8_t *data, uint32_t size) {
+    for (uint32_t what = 0; what < BK_WIRE_SAVING_COUNT; what += 1) {
+        const uint8_t byte = size > what ? data[what] : 0;
+        const uint32_t count = any_number(byte, 32);
+        const bool is_nobody = count == 0;
+        bk_wire_write_saving(writer,
+            &(bk_wire_saving){
+                .person = is_nobody ? BK_WIRE_NOBODY : what, .count = count, .value = byte & 1U});
+    }
+}
+
 static void any_edits_write(
     const any_copy *self, bk_wire_writer *writer, const uint8_t *data, uint32_t size) {
     uint32_t seen[PEOPLE];
@@ -220,18 +231,22 @@ static void any_message(const any_copy *self, uint32_t first, const uint8_t *dat
     bk_wire_writer writer = {.bytes = start, .size = sizeof(start)};
     const uint32_t head = (first >> ANY_HEAD_SHIFT) & ANY_HEAD;
     const uint32_t said = first & ANY_KIND;
-    const bool is_edits = said == 0 || (said == BK_WIRE_SEEN && head == ANY_HEAD_ALL);
-    const uint32_t kind = is_edits ? BK_WIRE_EDITS : said;
+    const bool is_edits = said == BK_WIRE_SEEN && head == ANY_HEAD_ALL;
+    const uint32_t kind = is_edits ? BK_WIRE_EDITS : said == 0 ? BK_WIRE_SAVING : said;
+    const uint32_t people = kind == BK_WIRE_SAVING ? BK_WIRE_SAVING_COUNT : PEOPLE;
     if (head >= ANY_HEAD_SESSION) bk_wire_write_head(&writer, kind, SESSION);
     // The first one is whose cursors they are, and nobody takes their own.
-    const uint32_t whose = kind == BK_WIRE_CURSORS ? 1U + (size % (PEOPLE - 1U)) : 0;
-    if (head >= ANY_HEAD_PEOPLE) bk_wire_write(&writer, PEOPLE);
-    for (uint32_t index = 0; head >= ANY_HEAD_PEOPLE && index < PEOPLE; index += 1) {
+    const uint32_t whose = kind == BK_WIRE_CURSORS || kind == BK_WIRE_SAVING
+                               ? 1U + (size % (PEOPLE - 1U))
+                               : 0;
+    if (head >= ANY_HEAD_PEOPLE) bk_wire_write(&writer, people);
+    for (uint32_t index = 0; head >= ANY_HEAD_PEOPLE && index < people; index += 1) {
         bk_wire_write_long(&writer, ME + ((index + whose) % PEOPLE));
     }
     if (head == ANY_HEAD_ALL) {
         if (kind == BK_WIRE_CURSORS) any_cursors_write(&writer, data, size);
-        if (kind != BK_WIRE_CURSORS) any_edits_write(self, &writer, data, size);
+        if (kind == BK_WIRE_SAVING) any_saving_write(&writer, data, size);
+        if (kind == BK_WIRE_EDITS) any_edits_write(self, &writer, data, size);
         size = 0;
     }
     const uint32_t message_bytes = writer.at + size;
@@ -241,7 +256,7 @@ static void any_message(const any_copy *self, uint32_t first, const uint8_t *dat
     memcpy(bytes, start, writer.at);
     memcpy(&bytes[writer.at], data, size);
     const uint32_t found = blk_together_message_kind(self->together, bytes, message_bytes);
-    TEST_CHECK(found <= BLK_TOGETHER_MESSAGE_CURSORS);
+    TEST_CHECK(found <= BLK_TOGETHER_MESSAGE_SAVING);
     const blk_result result = blk_together_receive(self->together, bytes, message_bytes, 5);
     TEST_CHECK(result != BLK_OK || found != BLK_TOGETHER_MESSAGE_WRONG);
     any_missing(self, bytes, message_bytes);
@@ -265,6 +280,15 @@ static void any_do(const any_copy *self, uint32_t action) {
     if (action == 6) (void)blk_document_redo(self->document, NULL);
     if (action == 7) blk_together_forget_waiting(self->together);
     if (action == 8) any_reserve(self, any_info(self).full);
+    if (action == 9) {
+        const uint32_t newline = 1U - any_info(self).newline;
+        TEST_CHECK(blk_document_newline_set(self->document, newline, 0, NULL) == BLK_OK);
+    }
+    if (action == 10) {
+        const uint32_t has_mark = 1U - any_info(self).has_mark;
+        const blk_result result = blk_together_mark_set(self->together, has_mark);
+        TEST_CHECK(result == BLK_OK || result == BLK_LIMIT_REACHED);
+    }
 }
 
 void any_message_run(const uint8_t *data, uint32_t size) {

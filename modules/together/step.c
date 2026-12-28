@@ -21,6 +21,7 @@ _Static_assert(BLK_TOGETHER_MESSAGE_WRONG == BK_WIRE_WRONG, "the same numbers");
 _Static_assert(BLK_TOGETHER_MESSAGE_EDITS == BK_WIRE_EDITS, "the same numbers");
 _Static_assert(BLK_TOGETHER_MESSAGE_SEEN == BK_WIRE_SEEN, "the same numbers");
 _Static_assert(BLK_TOGETHER_MESSAGE_CURSORS == BK_WIRE_CURSORS, "the same numbers");
+_Static_assert(BLK_TOGETHER_MESSAGE_SAVING == BK_WIRE_SAVING, "the same numbers");
 
 uint32_t blk_together_message_kind(
     const blk_together *together, const uint8_t *message, uint64_t message_bytes) {
@@ -53,6 +54,7 @@ blk_result blk_together_receive(
     BK_ASSERT(kind == BK_WIRE_WRONG || message_bytes <= UINT32_MAX);
     const uint32_t size = (uint32_t)message_bytes;
     if (kind == BK_WIRE_CURSORS) return bk_present_take(together, message, size);
+    if (kind == BK_WIRE_SAVING) return bk_saved_take(together, message, size);
     if (kind != BK_WIRE_EDITS) return BLK_INVALID;
     const blk_result look = bk_join_look(together, message, size);
     if (look != BLK_OK) return look;
@@ -70,6 +72,16 @@ static void step_remove(blk_together *together) {
     bk_inbox_remove(&together->inbox, together->next);
     if (together->next == together->inbox.count) together->next = 0;
     if (together->idle > together->inbox.count) together->idle = together->inbox.count;
+}
+
+// How the lines end, which is not of the text: it needs no room.
+static blk_result step_saving(blk_together *together, blk_together_answer *answer) {
+    bk_saved_look(together);
+    const uint32_t newline = together->saving.newline;
+    const blk_result result = bk_saved_show(together);
+    BK_ASSERT(result == BLK_OK || result == BLK_BUSY);
+    if (together->saving.newline != newline) answer->changed = 1;
+    return result;
 }
 
 static uint64_t step_version(const blk_together *together) {
@@ -143,7 +155,8 @@ blk_result blk_together_step(blk_together *together, uint32_t work, blk_together
     uint32_t left = work == 0 ? WORK_USUAL : work;
     if (left < WORK_LEAST) left = WORK_LEAST;
     // What was left without room goes first.
-    blk_result result = step_show(together, &given);
+    blk_result result = step_saving(together, &given);
+    if (result == BLK_OK) result = step_show(together, &given);
     while (result == BLK_OK && left > 0 && together->idle < together->inbox.count) {
         result = step_message(together, &left, &given);
     }

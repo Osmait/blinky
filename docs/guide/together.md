@@ -113,7 +113,8 @@ static void desk_receive(const desk *self, const uint8_t *message, uint64_t size
         desk_step(self);
         result = blk_together_receive(self->together, message, size, 0);
     }
-    if (result != BLK_NOTHING_TO_DO) check(result, "receive");
+    // A later version may say more than this one knows. The text does not need it.
+    if (result != BLK_NOTHING_TO_DO && result != BLK_UNSUPPORTED) check(result, "receive");
 }
 
 // Here the network is a call. In an app, these bytes go to a socket, and come from another one.
@@ -214,6 +215,61 @@ With an empty piece, `blk_together_missing` writes all of it. That is how a sess
 opened again: the file is given to `blk_together_receive`. Saving only the text ends the session, as nobody could join
 it any more.
 
+## Saving the file
+
+How the lines of a file end, and whether it starts with a byte order mark, are not letters, but they are of the session too.
+Everybody has the ones of who started it, and who saves the text writes the same bytes. The app takes both from
+`blk_together_info_get`: the document of who came later was opened empty, so its own `has_mark` says nothing.
+
+```c
+static uint64_t desk_save(const desk *self, uint8_t *file, uint64_t file_max) {
+    blk_together_info info = {.size = sizeof(info)};
+    check(blk_together_info_get(self->together, &info), "look at how it is saved");
+    blk_save save = {.size = sizeof(save),
+        .newline = info.newline,
+        .flags = info.has_mark != 0 ? BLK_SAVE_MARK : 0};
+    uint64_t size = 0;
+    uint64_t written = 0;
+    do { // An app writes each part in its file, and needs no room for all of it.
+        check(blk_text_save(blk_document_text(self->document), &save, &file[size], file_max - size,
+                  &written),
+            "save");
+        size += written;
+    } while (written > 0);
+    return size;
+}
+
+static void windows_file_open(void) {
+    static const char text[] = "\xEF\xBB\xBFone\r\ntwo\r\n";
+    const desk first = desk_open(text, 71, BLK_TOGETHER_STARTS);
+    const desk second = desk_open("", 42, 0);
+    desk_ask(&second, &first);
+    uint8_t file[64];
+    uint64_t size = desk_save(&second, file, sizeof(file));
+    const int is_same = size == strlen(text) && memcmp(file, text, strlen(text)) == 0;
+    (void)printf("The second one saves %s\n", is_same ? "the same file" : "another file");
+
+    // One of them changes it for both.
+    check(blk_document_newline_set(second.document, BLK_NEWLINE_LF, 0, NULL), "change the lines");
+    check(blk_together_mark_set(second.together, 0), "take the mark away");
+    desk_send(&second, &first);
+    size = desk_save(&first, file, sizeof(file));
+    (void)printf("Now the first one saves %u bytes\n", (uint32_t)size);
+    check(blk_together_destroy(first.together), "stop sharing");
+    check(blk_together_destroy(second.together), "stop sharing");
+    check(blk_document_destroy(first.document), "close");
+    check(blk_document_destroy(second.document), "close");
+}
+```
+
+The last person who changes one of them decides, for each one apart. If two do it at once, all of them end with the same.
+`blk_document_newline_set` is the one of always, with its step of undo. The mark has a call of its own, as a document cannot
+change it, and no undo: the app may offer both in the same menu.
+
+A copy with a version of Blinky from before this was so answers `BLK_UNSUPPORTED` to the message that has them, and takes
+all the others. A session that was saved in a file before opens as always, and ends its lines with `\n` until somebody
+changes it.
+
 ## Cursors
 
 The cursors of the others are letters and not places, so they go with the text and nobody has to move them. The app
@@ -271,6 +327,7 @@ int main(void) {
     check(blk_document_destroy(second.document), "close");
     long_text_open();
     many_people_open();
+    windows_file_open();
     return 0;
 }
 ```
@@ -286,6 +343,8 @@ The list:
 Second is at 13
 5000000 bytes came
 400 people wrote a letter
+The second one saves the same file
+Now the first one saves 8 bytes
 ```
 
 `blk_together_gone` takes away the cursors of somebody who left. Their text stays.

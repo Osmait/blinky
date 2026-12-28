@@ -13,6 +13,7 @@ so a server only has to pass them on, and two computers alone need none.
 | `letters.c` | What each edit does to the runs, for the edits of this person and for the ones of others |
 | `people.c` | Who wrote, and how much of each one is here |
 | `cursors.c` | The cursors of the ones that are there now |
+| `saved.c` | How the text is saved: how its lines end, and its byte order mark |
 | `edits.c` | The list of all that was done, to give it to who does not have it |
 | `wire.c` | Numbers and texts in the bytes of a message, and the check of all of its form |
 | `inbox.c` | The messages that wait: for a turn, or for others that come before them |
@@ -87,7 +88,9 @@ one person makes a new session from the text once all have the same.
 
 ## Messages
 
-All of them start with a version, a kind, and the number of the session, so a message of another document is refused.
+All of them start with a version, a kind, and the number of the session, so a message of another document is refused. The
+version is the one that first had that kind. So a new kind breaks nothing: an older copy refuses that message alone, with
+`BLK_UNSUPPORTED`, and a session in a file opens as before.
 Numbers take from 1 to 5 bytes, by their size.
 
 | Kind | What it has |
@@ -95,6 +98,16 @@ Numbers take from 1 to 5 bytes, by their size.
 | Edits | The people that it names. Then the edits, each one with who did it and its count: write, delete, undo or redo. The letters that they name say what is needed before |
 | Seen | How much of each person is here. Who gets it answers with the edits that are missing |
 | Cursors | Who, a count that goes up, a name, and the selections, as letters and not as places. Each end is the number of who wrote its letter in the list of people, and the count of the letter. The start of the text is 0, alone |
+
+| How it is saved | Since version 2. For the end of the lines, and then for the byte order mark: who changed it last, a count and the value, 0 or 1. Or 0 alone, if nobody did |
+
+How the text is saved is of who changed it last. A change has one more than the count that its person knew. The larger count
+stays, and of two equal ones the larger person, as with the keys of the letters, so everybody ends with the same. A session
+whose lines end with `\n` and that has no mark never says it, and its messages are the ones of version 1. What each one has
+seen does not have it, as an older copy would refuse that message, so `blk_together_missing` always writes it, some 40 bytes
+at most, and who has it already answers `BLK_NOTHING_TO_DO`. A document says nothing when its lines change: the module
+compares it with what it knew, before it sends, joins or steps. The change of another person is a command of others in the
+document, without a step of undo.
 
 The first end of a selection is before its letter, and its number has the people of the list added to it. The other end and
 a cursor are after theirs. A copy from before this was so refuses a message with a selection that has letters, and one here

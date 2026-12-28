@@ -16,6 +16,7 @@
 #include "together/objects.h"
 #include "together/people.h"
 #include "together/runs.h"
+#include "together/wire.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -175,7 +176,9 @@ static blk_result module_start(blk_together *together, uint32_t flags) {
         .fits = bk_own_fits,
         .change = bk_own_change,
         .undo = bk_own_undo};
-    return blk_document_author_set(together->document, &author);
+    const blk_result set = blk_document_author_set(together->document, &author);
+    if (set == BLK_OK) bk_saved_open(together, (flags & BLK_TOGETHER_STARTS) != 0);
+    return set;
 }
 
 blk_result blk_together_create(const blk_together_options *options, blk_together **together) {
@@ -295,7 +298,12 @@ blk_result blk_together_info_get(const blk_together *together, blk_together_info
     const blk_result known = bk_app_together_info_fits(info);
     if (known != BLK_OK) return known;
     const bool is_shown = bk_show_is_done(together) && !together->has_untold &&
-                          !together->turn.is_on;
+                          !together->turn.is_on && bk_saved_is_shown(together);
+    const bool is_sent = together->own.sent == together->people.all[together->me].seen &&
+                         !bk_saved_is_unsent(together);
+    blk_document_info document = {.size = sizeof(document)};
+    const blk_result read = blk_document_info_get(together->document, &document);
+    BK_ASSERT(read == BLK_OK);
     const blk_together_info answer = {.full = together->full,
         .runs = together->letters.runs.count,
         .runs_max = together->limits.runs_max,
@@ -311,9 +319,11 @@ blk_result blk_together_info_get(const blk_together *together, blk_together_info
         .people_max = together->limits.people_max,
         .present = together->present_count,
         .present_max = together->limits.present_max,
-        .has_unsent = together->own.sent < together->people.all[together->me].seen ? 1U : 0U,
+        .has_unsent = is_sent ? 0U : 1U,
         .has_unseen = is_shown ? 0U : 1U,
-        .reserved_bytes = together->size_bytes + together->memory_bytes};
+        .reserved_bytes = together->size_bytes + together->memory_bytes,
+        .newline = document.newline,
+        .has_mark = together->saving.all[BK_WIRE_SAVING_MARK].value};
     bk_app_together_info_write(info, &answer);
     return BLK_OK;
 }

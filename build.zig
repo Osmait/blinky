@@ -429,6 +429,7 @@ const together = [_][]const u8{
     "modules/together/own.c",
     "modules/together/people.c",
     "modules/together/runs.c",
+    "modules/together/saved.c",
     "modules/together/send.c",
     "modules/together/show.c",
     "modules/together/step.c",

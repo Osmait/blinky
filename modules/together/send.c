@@ -18,6 +18,8 @@
 
 // The room of one letter at least.
 #define TEXT_BYTES_MIN 4U
+// In `from` of `blk_together_missing`: how the text is saved went already.
+#define FROM_SAVING_WENT (UINT64_C(1) << 63U)
 
 _Static_assert(BLK_TOGETHER_MESSAGE_BYTES_MIN >=
                    BK_WIRE_HEAD_BYTES_MAX + BK_WIRE_EDIT_BYTES_MAX + TEXT_BYTES_MIN,
@@ -31,12 +33,19 @@ typedef struct send_message {
     uint16_t people[BK_WIRE_PEOPLE_MAX];
 } send_message;
 
+// Nobody takes a longer message.
+static uint32_t send_room(uint64_t message_max) {
+    BK_ASSERT(message_max >= BLK_TOGETHER_MESSAGE_BYTES_MIN);
+    return message_max > UINT32_MAX / 2U ? UINT32_MAX / 2U : (uint32_t)message_max;
+}
+
 static send_message send_open(uint8_t *message, uint64_t message_max) {
     BK_ASSERT(message != NULL);
-    BK_ASSERT(message_max >= BLK_TOGETHER_MESSAGE_BYTES_MIN);
-    // Nobody takes a longer one.
-    const uint32_t size = message_max > UINT32_MAX / 2U ? UINT32_MAX / 2U : (uint32_t)message_max;
-    return (send_message){.body = {.bytes = message, .size = size, .at = BK_WIRE_HEAD_BYTES_MAX}};
+    return (send_message){.body = {
+                              .bytes = message,
+                              .size = send_room(message_max),
+                              .at = BK_WIRE_HEAD_BYTES_MAX,
+                          }};
 }
 
 // The place of a person in the message. BK_WIRE_NOBODY if there is none left.
@@ -175,7 +184,12 @@ blk_result blk_together_send(
     bk_own *own = &together->own;
     const uint32_t seen = together->people.all[together->me].seen;
     BK_ASSERT(own->sent <= seen);
-    if (own->sent == seen) return BLK_NOTHING_TO_DO;
+    if (own->sent == seen) {
+        if (!bk_saved_is_unsent(together)) return BLK_NOTHING_TO_DO;
+        *message_bytes = bk_saved_write(together, message, send_room(message_max));
+        together->saving.is_unsent = false;
+        return *message_bytes > 0 ? BLK_OK : BLK_NOTHING_TO_DO;
+    }
     send_message sending = send_open(message, message_max);
     while (own->sent < seen) {
         const bk_entry *entry = &together->edits.all[bk_edits_find(
@@ -241,16 +255,22 @@ blk_result blk_together_missing(blk_together *together, blk_piece seen, uint64_t
     *message_bytes = 0;
     if (from == NULL || message == NULL) return BLK_INVALID;
     if (message_max < BLK_TOGETHER_MESSAGE_BYTES_MIN) return BLK_INVALID;
-    send_place place = {.index = *from >> 32U, .inside = (uint32_t)*from};
+    uint64_t went = *from & FROM_SAVING_WENT;
+    send_place place = {.index = (*from ^ went) >> 32U, .inside = (uint32_t)*from};
     if (place.index > together->edits.count) return BLK_INVALID;
     if (place.index == together->edits.count && place.inside > 0) return BLK_INVALID;
     if (!send_theirs(together, seen.text, seen.text_bytes)) return BLK_INVALID;
     send_message sending = send_open(message, message_max);
     send_missing(together, &sending, &place);
-    *from = (place.index << 32U) | place.inside;
-    if (sending.people_count == 0) return BLK_NOTHING_TO_DO;
-    *message_bytes = send_close(together, &sending);
-    return BLK_OK;
+    if (sending.people_count > 0) {
+        *message_bytes = send_close(together, &sending);
+    } else if (went == 0) {
+        // Nobody says whether they have it, so it goes always, after the edits.
+        *message_bytes = bk_saved_write(together, message, send_room(message_max));
+        if (*message_bytes > 0) went = FROM_SAVING_WENT;
+    }
+    *from = went | (place.index << 32U) | place.inside;
+    return *message_bytes > 0 ? BLK_OK : BLK_NOTHING_TO_DO;
 }
 
 blk_result blk_together_seen(

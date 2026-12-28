@@ -38,6 +38,12 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:delmarks! a` is E474, and forgets nothing.
 - **Vim**: the indentation that Enter or `o` wrote goes away with the next Enter or Escape also when somebody else wrote in
   the text in between.
+- **Several people**: how the lines end and the byte order mark are of the session, so everybody saves the same bytes. Who joined
+  a file of Windows, or opened its session from a file, saved it with `\n` and without its mark. `blk_together_info` has
+  `newline` and `has_mark`, `blk_document_newline_set` goes to the others, and `blk_together_mark_set` changes the mark. A
+  session that was saved before opens as always. They go in a message of a new kind, `BLK_TOGETHER_MESSAGE_SAVING`: a version
+  from before answers `BLK_UNSUPPORTED` to it, and an app has to go on after that answer, as `desk_receive` of the guide does
+  now. The program of the guide of before ends there, but only in a session of a file with `\r\n` or with a mark.
 - The guide to edit with several people makes room for more people, edits and letters, and asks how much `blk_together_seen`
   needs. A program with its code ended after some 256 openings of the same text, or 65,536 edits: an app that copied it
   needs `desk_reserve`, and what `desk_edit`, `desk_step` and `desk_ask` do now.

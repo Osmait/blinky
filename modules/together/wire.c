@@ -98,6 +98,15 @@ bk_wire_edit bk_wire_read_edit(bk_wire_reader *reader) {
     return edit;
 }
 
+bk_wire_saving bk_wire_read_saving(bk_wire_reader *reader) {
+    const uint32_t person = bk_wire_read(reader);
+    if (person == 0) return (bk_wire_saving){.person = BK_WIRE_NOBODY};
+    const bk_wire_saving saving = {
+        .person = person - 1U, .count = bk_wire_read(reader), .value = bk_wire_read(reader)};
+    BK_ASSERT(reader->is_wrong || reader->at <= reader->size);
+    return saving;
+}
+
 bk_wire_head bk_wire_head_read(const uint8_t *bytes, uint32_t size) {
     BK_ASSERT(bytes != NULL);
     BK_ASSERT(size > BK_WIRE_HEAD_BYTES);
@@ -188,11 +197,29 @@ static bool wire_cursors_are_good(bk_wire_reader *reader, uint32_t people) {
     return !reader->is_wrong && wire_left(reader) == 0;
 }
 
+static bool wire_saving_is_good(bk_wire_reader *reader, uint32_t people) {
+    BK_ASSERT(!reader->is_wrong);
+    if (people == 0 || people > BK_WIRE_SAVING_COUNT) return false;
+    for (uint32_t index = 0; index < BK_WIRE_SAVING_COUNT; index += 1) {
+        const bk_wire_saving saving = bk_wire_read_saving(reader);
+        if (reader->is_wrong) return false;
+        if (saving.person == BK_WIRE_NOBODY) continue;
+        if (saving.person >= people || saving.count == 0 || saving.value > 1U) return false;
+    }
+    return wire_left(reader) == 0;
+}
+
+// The first version that had a kind.
+static uint8_t wire_version(uint32_t kind) {
+    BK_ASSERT(BK_WIRE_SAVING > BK_WIRE_CURSORS);
+    return kind == BK_WIRE_SAVING ? 2U : 1U;
+}
+
 uint32_t bk_wire_check(const uint8_t *bytes, uint64_t size, uint64_t session) {
     BK_ASSERT(bytes != NULL || size == 0);
     if (size <= BK_WIRE_HEAD_BYTES || size > UINT32_MAX / 2U) return BK_WIRE_WRONG;
     bk_wire_reader reader = {.bytes = bytes, .size = (uint32_t)size, .at = 2};
-    if (bytes[0] != BK_WIRE_VERSION) return BK_WIRE_WRONG;
+    if (bytes[0] != wire_version(bytes[1])) return BK_WIRE_WRONG;
     if (bk_wire_read_long(&reader) != session) return BK_WIRE_WRONG;
     BK_ASSERT(reader.at == BK_WIRE_HEAD_BYTES);
     const uint32_t people = bk_wire_read(&reader);
@@ -204,6 +231,7 @@ uint32_t bk_wire_check(const uint8_t *bytes, uint64_t size, uint64_t session) {
     if (bytes[1] == BK_WIRE_EDITS) is_good = wire_edits_are_good(&reader, people);
     if (bytes[1] == BK_WIRE_SEEN) is_good = wire_seen_is_good(&reader, people);
     if (bytes[1] == BK_WIRE_CURSORS) is_good = wire_cursors_are_good(&reader, people);
+    if (bytes[1] == BK_WIRE_SAVING) is_good = wire_saving_is_good(&reader, people);
     return is_good ? bytes[1] : BK_WIRE_WRONG;
 }
 
@@ -242,8 +270,8 @@ void bk_wire_write_long(bk_wire_writer *writer, uint64_t number) {
 void bk_wire_write_head(bk_wire_writer *writer, uint32_t kind, uint64_t session) {
     BK_ASSERT(writer->at == 0);
     BK_ASSERT(kind >= BK_WIRE_EDITS);
-    BK_ASSERT(kind <= BK_WIRE_CURSORS);
-    const uint8_t first[2] = {BK_WIRE_VERSION, (uint8_t)kind};
+    BK_ASSERT(kind <= BK_WIRE_SAVING);
+    const uint8_t first[2] = {wire_version(kind), (uint8_t)kind};
     bk_wire_write_bytes(writer, first, 2);
     bk_wire_write_long(writer, session);
 }
@@ -268,4 +296,14 @@ void bk_wire_write_edit(bk_wire_writer *writer, const bk_wire_edit *edit) {
     }
     if (edit->kind == BK_WIRE_DELETE) bk_wire_write(writer, edit->other);
     bk_wire_write(writer, edit->other_count);
+}
+
+void bk_wire_write_saving(bk_wire_writer *writer, const bk_wire_saving *saving) {
+    const bool is_nobody = saving->person == BK_WIRE_NOBODY;
+    BK_ASSERT(is_nobody || saving->count > 0);
+    BK_ASSERT(saving->value <= 1U);
+    bk_wire_write(writer, is_nobody ? 0 : saving->person + 1U);
+    if (is_nobody) return;
+    bk_wire_write(writer, saving->count);
+    bk_wire_write(writer, saving->value);
 }

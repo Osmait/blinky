@@ -107,9 +107,23 @@ typedef struct blk_together_info {
     uint32_t has_unsent; // Something for `blk_together_send`.
     uint32_t has_unseen; // Something that is not in the document yet, or only a part of an undo.
     uint64_t reserved_bytes;
+    // How the text is saved, for everybody: see `blk_together_mark_set`.
+    uint32_t newline;  // BLK_NEWLINE_..., as in the document.
+    uint32_t has_mark; // With a byte order mark: BLK_SAVE_MARK.
 } blk_together_info;
 
 blk_result blk_together_info_get(const blk_together *together, blk_together_info *info);
+
+// How the lines end and whether the file has a byte order mark are of the session too, so everybody
+// saves the same bytes. The last person who changes one of them decides, and both start as the ones
+// of the document with BLK_TOGETHER_STARTS. The document of who joins gets how its lines end from
+// the others, and before that they end with `\n`.
+//
+// To change how the lines end, the app calls `blk_document_newline_set` as always, and the next
+// call of this module sees it. A document has no way to change its mark, so it is this one: whoever
+// saves reads `has_mark` of the info, and not the one of the document. BLK_NOTHING_TO_DO if it is
+// so already, and BLK_LIMIT_REACHED if it was changed 4,294,967,295 times.
+blk_result blk_together_mark_set(blk_together *together, uint32_t has_mark);
 
 // Messages ----------------------------------------------------------------------------------------
 
@@ -120,6 +134,9 @@ blk_result blk_together_info_get(const blk_together *together, blk_together_info
 #define BLK_TOGETHER_MESSAGE_EDITS 1U
 #define BLK_TOGETHER_MESSAGE_SEEN 2U
 #define BLK_TOGETHER_MESSAGE_CURSORS 3U
+// How the text is saved. A version from before it was here answers BLK_UNSUPPORTED to it, and
+// takes all the others.
+#define BLK_TOGETHER_MESSAGE_SAVING 4U
 
 // What a message is, BLK_TOGETHER_MESSAGE_... It looks at all of its form.
 uint32_t blk_together_message_kind(
@@ -131,11 +148,12 @@ uint32_t blk_together_message_kind(
 blk_result blk_together_send(
     blk_together *together, uint8_t *message, uint64_t message_max, uint64_t *message_bytes);
 
-// Takes a message of edits or of cursors, which is copied. Edits wait for `blk_together_step`.
+// Takes a message of edits, of cursors or of how the text is saved, which is copied. What changes
+// the document waits for `blk_together_step`.
 // BLK_NOTHING_TO_DO if all of it is here already. BLK_LIMIT_REACHED if there is no room:
 // `blk_together_step` makes it, and the app gives the same message again after that.
-// BLK_UNSUPPORTED if a later version wrote it. BLK_INVALID if it is wrong, or if it says that this
-// person did what they did not.
+// BLK_UNSUPPORTED if a later version wrote it: the app goes on without it. BLK_INVALID if it is
+// wrong, or if it says that this person did what they did not.
 blk_result blk_together_receive(
     blk_together *together, const uint8_t *message, uint64_t message_bytes, uint32_t tag);
 
@@ -147,7 +165,7 @@ typedef struct blk_together_answer {
     // BLK_OUT_OF_MEMORY, that are always of the document.
     uint32_t full;
     uint32_t tag;           // With BLK_INVALID: the one of the message that was wrong.
-    uint32_t changed;       // The text changed.
+    uint32_t changed;       // The text changed, or how its lines end.
     uint64_t missing_bytes; // For the document to grow. With a snapshot, so as not to wait for it.
 } blk_together_answer;
 
@@ -171,7 +189,8 @@ blk_result blk_together_seen(
 
 // Writes the edits that another copy does not have, by the message with what it has seen, as much
 // as fits. With an empty one it is all of them, for somebody who comes, or to keep the session in a
-// file: to open it, the app gives them to `blk_together_receive`. `*from` starts at zero, and it is
+// file: to open it, the app gives them to `blk_together_receive`. How the text is saved goes last,
+// and always if somebody said it, as `seen` does not have it. `*from` starts at zero, and it is
 // called until BLK_NOTHING_TO_DO. BLK_INVALID if `seen` is wrong.
 blk_result blk_together_missing(blk_together *together, blk_piece seen, uint64_t *from,
     uint8_t *message, uint64_t message_max, uint64_t *message_bytes);

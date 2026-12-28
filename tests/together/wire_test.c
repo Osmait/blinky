@@ -179,12 +179,49 @@ static void test_the_other_kinds(void) {
     TEST_CHECK(check(&writer) == BK_WIRE_WRONG);
 }
 
+static uint32_t check_saving(uint32_t people, const bk_wire_saving *newline) {
+    uint8_t bytes[128];
+    bk_wire_writer writer = {.bytes = bytes, .size = sizeof(bytes)};
+    put_head(&writer, BK_WIRE_SAVING, people);
+    bk_wire_write(&writer, newline->person == BK_WIRE_NOBODY ? 0 : newline->person + 1U);
+    if (newline->person != BK_WIRE_NOBODY) {
+        bk_wire_write(&writer, newline->count);
+        bk_wire_write(&writer, newline->value);
+    }
+    bk_wire_write_saving(&writer, &(bk_wire_saving){.person = BK_WIRE_NOBODY});
+    for (uint32_t size = 0; size < writer.at; size += 1) {
+        TEST_CHECK(bk_wire_check(bytes, size, SESSION) == BK_WIRE_WRONG);
+    }
+    const uint32_t kind = check(&writer);
+    bytes[0] = 1; // The version of before did not have it.
+    TEST_CHECK(check(&writer) == BK_WIRE_WRONG);
+    bytes[0] = BK_WIRE_VERSION;
+    bk_wire_write(&writer, 0); // Something after its end.
+    TEST_CHECK(check(&writer) == BK_WIRE_WRONG);
+    return kind;
+}
+
+static void test_how_it_is_saved(void) {
+    bk_wire_saving saving = {.person = 1, .count = UINT32_MAX, .value = 1};
+    TEST_CHECK(check_saving(2, &saving) == BK_WIRE_SAVING);
+    TEST_CHECK(check_saving(1, &saving) == BK_WIRE_WRONG); // Who is it?
+    TEST_CHECK(check_saving(BK_WIRE_SAVING_COUNT + 1U, &saving) == BK_WIRE_WRONG);
+    saving.value = 2;
+    TEST_CHECK(check_saving(2, &saving) == BK_WIRE_WRONG);
+    saving = (bk_wire_saving){.person = 1, .count = 0, .value = 1};
+    TEST_CHECK(check_saving(2, &saving) == BK_WIRE_WRONG);
+    saving = (bk_wire_saving){.person = BK_WIRE_NOBODY};
+    TEST_CHECK(check_saving(1, &saving) == BK_WIRE_SAVING);
+    TEST_CHECK(check_saving(0, &saving) == BK_WIRE_WRONG);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_numbers_come_back),
         TEST_CASE(test_edits_come_back),
         TEST_CASE(test_wrong_edits_are_refused),
         TEST_CASE(test_the_other_kinds),
+        TEST_CASE(test_how_it_is_saved),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -277,6 +277,41 @@ static void test_others_are_not_undone(void) {
     close(document);
 }
 
+// How the lines end is not of the text, but the number of the text has it too.
+static void test_others_change_how_lines_end(void) {
+    app_memory memory = {.alive = 0};
+    bk_document *document = app_document(&memory, "a\nb", 65536);
+    TEST_CHECK(bk_document_newline_of_others(document, true) == BK_INVALID);
+    keeper_open(&author, document);
+    bk_answer answer;
+    type(document, 0, "w", false);
+    TEST_CHECK(bk_document_newline_set(document, true, false, &answer) == BK_OK);
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    TEST_CHECK(!document->newline_is_pair);
+    const uint32_t content = document->content;
+    const uint64_t version = document->version;
+    TEST_CHECK(bk_document_newline_of_others(document, false) == BK_OK); // As it is.
+    TEST_CHECK(document->version == version);
+    TEST_CHECK(bk_document_newline_of_others(document, true) == BK_OK);
+    TEST_CHECK(document->newline_is_pair);
+    TEST_CHECK(document->content > content);
+    TEST_CHECK(document->version == version + 1U);
+    TEST_CHECK(document->authorship.versions == 1);
+    // Undo takes back the letter and not the lines, and what was undone can still be done again.
+    TEST_CHECK(document->history.undo_count == 1);
+    TEST_CHECK(bk_history_has_redo(&document->history));
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    TEST_CHECK(document->newline_is_pair);
+    TEST_CHECK(document->content > content);
+    const bk_reader reader = bk_document_reader(document);
+    app_text_check(&reader, "a\nb");
+    bk_document_lock(document);
+    TEST_CHECK(bk_document_newline_of_others(document, false) == BK_BUSY);
+    bk_document_unlock(document);
+    document_check(document);
+    close(document);
+}
+
 static void test_what_is_refused_changes_nothing(void) {
     app_memory memory = {.alive = 0};
     bk_document *document = app_document(&memory, "text", 65536);
@@ -406,6 +441,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_undo_is_the_same),
         TEST_CASE(test_others_are_not_undone),
+        TEST_CASE(test_others_change_how_lines_end),
         TEST_CASE(test_what_is_refused_changes_nothing),
         TEST_CASE(test_the_oldest_steps_are_forgotten),
         TEST_CASE(test_a_forgotten_step_is_there),

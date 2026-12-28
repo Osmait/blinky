@@ -69,6 +69,9 @@ void bk_document_redo_forget(bk_document *document);
 /// before it if it `continues`.
 bk_result bk_document_newline_set(
     bk_document *document, bool is_pair, bool continues, bk_answer *answer);
+/// The same when somebody else changed it: undo does not know it, and what can be done again stays.
+/// BK_INVALID without an author, and BK_BUSY in the middle of a command.
+bk_result bk_document_newline_of_others(bk_document *document, bool is_pair);
 
 /// Whether the last group of undo still takes edits, as an element of Monaco that nobody closed. An
 /// edit that changes something opens it, and undo and redo close it. Editors read it to know if

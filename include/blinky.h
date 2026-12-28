@@ -589,6 +589,7 @@ blk_result blk_document_undo_step(
 //
 // What others write at an end of a selection of an editor is not selected, and a cursor stays
 // before it. What a command without this writes there is selected.
+// Alone in `blk_document_newline_set`, others changed how the lines end.
 #define BLK_COMMAND_OF_OTHERS 4U
 
 // What `undo` of an author is asked for.

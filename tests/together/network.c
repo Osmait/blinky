@@ -7,6 +7,7 @@
 #include "test.h"
 #include "text/app.h"
 #include "together/letters_model.h"
+#include "together/wire.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -23,12 +24,21 @@
 #define PEOPLE_LAST 12U
 #define RESERVED_LAST 33554432U
 
+// Who changed how the text is saved, of all that a copy sent or got: the larger count, and then the
+// larger person. It is learned from the messages, as the letters.
+typedef struct saved_model {
+    uint64_t person;
+    uint32_t count;
+    uint32_t value;
+} saved_model;
+
 typedef struct copy {
     app_memory *memory; // It does not move with the copy.
     blk_document *document;
     blk_together *together;
     uint32_t person; // In the numbers that were given.
     uint32_t end;    // Of the last text that this person wrote, if nobody moved it.
+    saved_model saved[BK_WIRE_SAVING_COUNT];
 } copy;
 
 typedef struct message {
@@ -146,12 +156,46 @@ static uint32_t copy_text(const copy *one, uint8_t *text) {
     return (uint32_t)read;
 }
 
+static blk_document_info copy_document(const copy *one) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(one->document, &info) == BLK_OK);
+    return info;
+}
+
+// False if it is another kind of message.
+static bool saved_learn(saved_model *saved, const uint8_t *bytes, uint32_t size) {
+    if (bk_wire_check(bytes, size, SESSION) != BK_WIRE_SAVING) return false;
+    const bk_wire_head head = bk_wire_head_read(bytes, size);
+    bk_wire_reader reader = {.bytes = bytes, .size = size, .at = head.body_at};
+    for (uint32_t what = 0; what < BK_WIRE_SAVING_COUNT; what += 1) {
+        const bk_wire_saving said = bk_wire_read_saving(&reader);
+        if (said.person == BK_WIRE_NOBODY) continue;
+        const saved_model one = {.person = bk_wire_person(bytes, &head, said.person),
+            .count = said.count,
+            .value = said.value};
+        saved_model *now = &saved[what];
+        const bool is_same = one.count == now->count && one.person == now->person;
+        TEST_CHECK(!is_same || one.value == now->value);
+        const bool is_newer = one.count > now->count ||
+                              (one.count == now->count && one.person > now->person);
+        if (is_newer) *now = one;
+    }
+    return true;
+}
+
+static void saved_check(const copy *one, const blk_together_info *info) {
+    TEST_CHECK(copy_document(one).newline == one->saved[BK_WIRE_SAVING_NEWLINE].value);
+    TEST_CHECK(info->newline == one->saved[BK_WIRE_SAVING_NEWLINE].value);
+    TEST_CHECK(info->has_mark == one->saved[BK_WIRE_SAVING_MARK].value);
+}
+
 static void copy_check(network *self, const copy *one) {
     static uint8_t asked[1024];
     static uint8_t expected[MODEL_LETTERS_MAX];
     static uint8_t text[MODEL_LETTERS_MAX];
     const blk_together_info info = copy_info(one);
     if (info.has_unsent != 0 || info.has_unseen != 0) return;
+    saved_check(one, &info);
     uint64_t size = 0;
     TEST_CHECK(blk_together_seen(one->together, asked, sizeof(asked), &size) == BLK_OK);
     const model_seen seen = letters_model_seen(&self->model, asked, (uint32_t)size);
@@ -190,9 +234,11 @@ static void network_send(network *self, uint32_t from) {
         result = blk_together_send(self->copies[from].together, bytes, room, &size);
         if (result != BLK_OK) break;
         TEST_CHECK(size <= room);
-        TEST_CHECK(blk_together_message_kind(self->copies[from].together, bytes, size) ==
-                   BLK_TOGETHER_MESSAGE_EDITS);
-        letters_model_learn(&self->model, bytes, (uint32_t)size);
+        if (!saved_learn(self->copies[from].saved, bytes, (uint32_t)size)) {
+            TEST_CHECK(blk_together_message_kind(self->copies[from].together, bytes, size) ==
+                       BLK_TOGETHER_MESSAGE_EDITS);
+            letters_model_learn(&self->model, bytes, (uint32_t)size);
+        }
         for (uint32_t to = 0; to < self->count; to += 1) {
             if (to != from) network_put(self, to, bytes, (uint32_t)size);
         }
@@ -208,22 +254,17 @@ static void copy_receive(network *self, copy *one, const uint8_t *bytes, uint32_
         if (result == BLK_LIMIT_REACHED) copy_reserve(one, copy_info(one).full, 0);
     }
     TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
+    (void)saved_learn(one->saved, bytes, size);
     copy_check(self, one);
-}
-
-static uint64_t copy_version(const copy *one) {
-    blk_document_info info = {.size = sizeof(info)};
-    TEST_CHECK(blk_document_info_get(one->document, &info) == BLK_OK);
-    return info.version;
 }
 
 // It says that the text changed if it did, also when it stopped.
 static blk_result copy_step_once(const copy *one, uint32_t work, blk_together_answer *answer) {
-    const uint64_t version = copy_version(one);
+    const uint64_t version = copy_document(one).version;
     *answer = (blk_together_answer){.size = sizeof(*answer)};
     const blk_result result = blk_together_step(one->together, work, answer);
     TEST_CHECK(result == BLK_OK || result == BLK_LIMIT_REACHED);
-    TEST_CHECK((copy_version(one) != version) == (answer->changed != 0));
+    TEST_CHECK((copy_document(one).version != version) == (answer->changed != 0));
     return result;
 }
 
@@ -247,7 +288,10 @@ static void copy_ask(network *self, uint32_t to, uint32_t from, bool is_at_once)
     const blk_piece theirs = {.text = seen, .text_bytes = seen_bytes};
     while (blk_together_missing(self->copies[from].together, theirs, &at, bytes, room, &size) ==
            BLK_OK) {
-        letters_model_learn(&self->model, bytes, (uint32_t)size);
+        saved_model said[BK_WIRE_SAVING_COUNT] = {{.count = 0}};
+        if (!saved_learn(said, bytes, (uint32_t)size)) {
+            letters_model_learn(&self->model, bytes, (uint32_t)size);
+        }
         if (is_at_once) {
             copy_receive(self, &self->copies[to], bytes, (uint32_t)size);
         } else {
@@ -397,6 +441,21 @@ static void person_takes_back(network *self, uint32_t index, uint32_t other) {
     if (next(self, 2) == 0) person_undoes(self, one, true);
 }
 
+// How the text is saved. What a document does by itself can be undone, as any other step.
+static void person_saves(network *self, copy *one) {
+    const uint32_t value = next(self, 2);
+    if (next(self, 2) == 0) {
+        const uint32_t flags = next(self, 2) == 0 ? 0 : BLK_COMMAND_CONTINUES;
+        const blk_result result = blk_document_newline_set(one->document, value, flags, NULL);
+        TEST_CHECK(result == BLK_OK || result == BLK_LIMIT_REACHED);
+    } else {
+        const uint32_t before = copy_info(one).has_mark;
+        const blk_result result = blk_together_mark_set(one->together, value);
+        TEST_CHECK(result == (before == value ? BLK_NOTHING_TO_DO : BLK_OK));
+        TEST_CHECK(copy_info(one).has_mark == value);
+    }
+}
+
 // The selections of one of them, for another one.
 static void person_moves(network *self, uint32_t from, uint32_t to) {
     static uint8_t text[MODEL_LETTERS_MAX];
@@ -494,7 +553,7 @@ static void network_act(network *self) {
     const uint32_t index = next(self, self->count);
     copy *one = &self->copies[index];
     const uint32_t other = (index + 1U + next(self, self->count - 1U)) % self->count;
-    const uint32_t action = next(self, 24);
+    const uint32_t action = next(self, 26);
     if (action < 6) {
         person_edits(self, one, action < 3 ? BLK_COMMAND_CONTINUES : 0);
     } else if (action < 8) {
@@ -519,6 +578,8 @@ static void network_act(network *self) {
         // Also when nothing is full, but not without end.
         const uint32_t which = 1U + next(self, 3);
         if (copy_info(one).reserved_bytes < RESERVED_LAST) copy_reserve(one, which, 0);
+    } else if (action >= 24) {
+        person_saves(self, one);
     } else {
         network_send(self, index);
     }
@@ -541,6 +602,12 @@ static void network_is_equal(network *self, uint32_t index) {
         TEST_CHECK(seen.counts[person] == self->model.counts[person]);
     }
     copy_check(self, one); // And so its text is the one of the others.
+    for (uint32_t what = 0; what < BK_WIRE_SAVING_COUNT; what += 1) {
+        const saved_model *first = &self->copies[0].saved[what];
+        TEST_CHECK(one->saved[what].person == first->person);
+        TEST_CHECK(one->saved[what].count == first->count);
+        TEST_CHECK(one->saved[what].value == first->value);
+    }
     cursors_check(one);
 }
 
@@ -583,7 +650,9 @@ void network_run(const uint8_t *data, uint32_t size) {
     self->is_small = next(self, 2) == 0;
     self->is_whole = next(self, 2) == 0;
     self->is_list = next(self, 2) == 0;
-    const char *text = next(self, 2) == 0 ? "" : "The first\ntext \xC3\xA9 of all.\n";
+    static const char *const texts[] = {"", "The first\ntext \xC3\xA9 of all.\n",
+        "\xEF\xBB\xBFThe first\r\ntext \xC3\xA9 of all.\r\n"};
+    const char *text = texts[next(self, 3)];
     for (uint32_t index = 0; index < self->count; index += 1) {
         copy_open(self, &self->copies[index], index == 0 ? text : "",
             index == 0 ? BLK_TOGETHER_STARTS : 0);

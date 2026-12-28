@@ -154,7 +154,12 @@ bool desk_gets(const desk *to, const desk *from) {
     uint8_t message[4096];
     uint64_t size = 0;
     while (blk_together_send(from->together, message, sizeof(message), &size) == BLK_OK) {
-        TEST_CHECK(blk_together_receive(to->together, message, size, 0) == BLK_OK);
+        const blk_result result = blk_together_receive(to->together, message, size, 0);
+        // Edits are always new here. How the text is saved may be of who changed it later.
+        const bool is_old = result == BLK_NOTHING_TO_DO &&
+                            blk_together_message_kind(to->together, message, size) ==
+                                BLK_TOGETHER_MESSAGE_SAVING;
+        TEST_CHECK(result == BLK_OK || is_old);
     }
     return desk_steps(to, 0);
 }

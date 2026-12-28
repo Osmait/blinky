@@ -5,6 +5,9 @@
 //     how many people     and the number of each one, of 8 bytes. An edit names them by their place
 //     the rest            by kind
 //
+// The version is the one that first had the kind of the message, so an older copy still takes all
+// the kinds that it knows.
+//
 // Any other number takes 1 to 5 bytes, of 7 bits each, the lowest first. All of them have 32 bits.
 //
 // What comes in is never trusted: `bk_wire_check` looks at all the form of a message. After it, the
@@ -14,7 +17,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define BK_WIRE_VERSION 1U
+#define BK_WIRE_VERSION 2U // The last one.
 #define BK_WIRE_HEAD_BYTES 10U
 #define BK_WIRE_NUMBER_BYTES_MAX 5U
 /// In a message of edits or of cursors. One with what somebody has seen may name more.
@@ -30,6 +33,12 @@
 #define BK_WIRE_EDITS 1U
 #define BK_WIRE_SEEN 2U
 #define BK_WIRE_CURSORS 3U
+#define BK_WIRE_SAVING 4U // Since version 2.
+
+/// What a message of how the text is saved has, in this order. Each one is 0 or 1.
+#define BK_WIRE_SAVING_NEWLINE 0U
+#define BK_WIRE_SAVING_MARK 1U
+#define BK_WIRE_SAVING_COUNT 2U
 
 /// The kinds of an edit.
 #define BK_WIRE_WRITE 0U
@@ -68,6 +77,13 @@ typedef struct bk_wire_edit {
     const uint8_t *text;
 } bk_wire_edit;
 
+/// Who changed how the text is saved the last time.
+typedef struct bk_wire_saving {
+    uint32_t person; // BK_WIRE_NOBODY if nobody did, and the rest is zero.
+    uint32_t count;
+    uint32_t value;
+} bk_wire_saving;
+
 /// How a message starts.
 typedef struct bk_wire_head {
     uint32_t kind;
@@ -92,9 +108,12 @@ const uint8_t *bk_wire_read_bytes(bk_wire_reader *reader, uint32_t size);
 /// The next edit of a message. The letters are the ones of the message.
 bk_wire_edit bk_wire_read_edit(bk_wire_reader *reader);
 
+bk_wire_saving bk_wire_read_saving(bk_wire_reader *reader);
+
 void bk_wire_write(bk_wire_writer *writer, uint32_t number);
 void bk_wire_write_long(bk_wire_writer *writer, uint64_t number);
 void bk_wire_write_bytes(bk_wire_writer *writer, const uint8_t *bytes, uint32_t size);
 void bk_wire_write_head(bk_wire_writer *writer, uint32_t kind, uint64_t session);
 /// All of an edit but the letters of a text, which come after it.
 void bk_wire_write_edit(bk_wire_writer *writer, const bk_wire_edit *edit);
+void bk_wire_write_saving(bk_wire_writer *writer, const bk_wire_saving *saving);
