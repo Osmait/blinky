@@ -746,7 +746,7 @@ static void session_choice_look(bk_completion *self) {
     const bk_snippets *snippets = &self->editor->snippets;
     const bk_snippet_state state = bk_snippets_state(self->editor);
     // The same number may be of another choice, after a snippet went inside of this one.
-    const uint64_t key = ((uint64_t)snippets->content << 32U) | snippets->ones_count;
+    const uint64_t key = ((uint64_t)snippets->step.content << 32U) | snippets->ones_count;
     const bool had_choice = session_has_choices(self);
     const bool is_same = state.choice == self->choice && key == self->choice_key;
     BK_ASSERT(state.is_open || state.choice == BK_MARKER_NONE);

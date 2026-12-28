@@ -82,14 +82,23 @@ void bk_document_group_open(bk_document *document);
 /// goes over the edits of the group.
 bool bk_document_group_content(const bk_document *document, uint32_t *content);
 
-/// The edits since the content of a number are a proposal that was accepted. That number is of the
-/// undo, and now it is found again with the next one.
-void bk_document_accepted(bk_document *document, uint32_t content);
+/// What was written since the content of a number, to ask later whether a person took it back. The
+/// number alone does not say it: after an edit of others, undo never gives it back.
+typedef struct bk_step {
+    uint32_t content;
+    uint32_t count; // Of an author, with `is_of_author`: the first one of its record.
+    uint16_t mark;
+    bool is_of_author;
+    bool has_record; // If not, there was no room to undo it, or it wrote no text.
+} bk_step;
 
-/// Whether a proposal that was accepted over the content of that number is in the text. It is not
-/// if a person took it back, also if something else was written there later. It goes over the edits
-/// since then.
-bool bk_document_has_accepted(const bk_document *document, uint32_t content);
+/// Just after it was written. `mark` is a flag of its record that says what it is, so two that wait
+/// at once are not taken for one another.
+bk_step bk_document_step(bk_document *document, uint32_t content, uint16_t mark);
+
+/// Whether it was taken back. It still was if something else was written there later, and it was
+/// not if the undo of it was forgotten.
+bool bk_document_is_taken_back(const bk_document *document, const bk_step *step);
 
 /// Undo and redo one group. BK_NOTHING_TO_DO if there is none.
 bk_result bk_document_undo(bk_document *document, bk_answer *answer);

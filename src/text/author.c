@@ -56,7 +56,9 @@ bk_result bk_author_set(bk_document *document, const bk_author *author) {
     if (now->is_undoing) return BK_BUSY;
     author_history_clear(document);
     document->edits_ready = 0;
-    document->authorship = (bk_authorship){.versions = now->versions, .content = document->content};
+    document->authorship = (bk_authorship){.versions = now->versions,
+        .content = document->content,
+        .content_first = document->content};
     if (author == NULL) return BK_OK;
     BK_ASSERT(author->fits != NULL);
     BK_ASSERT(author->change != NULL);

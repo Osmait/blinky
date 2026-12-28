@@ -222,6 +222,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Several people in one document**: what another person writes at an end of a selection is not selected, so the next key does
   not delete it, and two words that are typed at once in one place are not mixed. The same for the names that change together
   and the places of a snippet. What the app writes still goes in the selection, as in Monaco.
+- **Several people in one document**: after another person writes, undo of a proposal leaves out its edits that come late, undo of a
+  snippet closes it, and `BLK_ACCEPT_INSTEAD` takes only the word of the proposal before. The late edits were written, the next
+  snippet did not select its first place, and another proposal instead could delete some letters that came after the word.
 - **Several people in one document**: undo of a text that was replaced, or deleted and written again, gives the old one back in
   its place. If another person had written behind the new one, it came after that: `let foo;` ended as `let  = 1foo;`.
 - **Several people in one document**: what somebody writes just before the selection of another person is not painted as

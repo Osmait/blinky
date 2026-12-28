@@ -41,12 +41,14 @@ typedef struct bk_author {
 } bk_author;
 
 typedef struct bk_authorship {
-    bk_author author;  // Without functions, there is none.
-    uint64_t versions; // How many of the document were of others.
-    uint32_t content;  // A number of the text before this one never comes back.
-    bool is_undoing;   // What the author writes now is of this person.
-    bool is_of_others; // During a command, whether another person did it.
-    bool goes_on;      // The last record ends in the count of now.
+    bk_author author;       // Without functions, there is none.
+    uint64_t versions;      // How many of the document were of others.
+    uint32_t content;       // A number of the text before this one never comes back.
+    uint32_t content_first; // The one of the text when this author came, or when the last one left.
+    uint32_t forgotten;     // Where the counts end that are of a record that was forgotten.
+    bool is_undoing;        // What the author writes now is of this person.
+    bool is_of_others;      // During a command, whether another person did it.
+    bool goes_on;           // The last record ends in the count of now.
 } bk_authorship;
 
 /// NULL takes it away. What there was to undo is forgotten. BK_BUSY in the middle of a command.

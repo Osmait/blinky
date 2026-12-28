@@ -534,6 +534,9 @@ static void room_forget(bk_document *document, bk_answer *answer) {
         bk_record *record = bk_history_at(history, 0);
         const bool opens = (record->flags & BK_RECORD_OPENS) != 0;
         if (opens && history->undo_count < count_before) break;
+        if ((record->flags & BK_RECORD_AUTHOR) != 0) {
+            document->authorship.forgotten = record->at + record->inserted_bytes;
+        }
         bk_record_drop(document, record);
         bk_history_remove_first(history);
         bk_recovery_follow_removed_first(document);

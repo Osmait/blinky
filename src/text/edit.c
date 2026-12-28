@@ -818,23 +818,67 @@ static bk_record *record_over(const bk_document *document, uint32_t content) {
     return NULL;
 }
 
-void bk_document_accepted(bk_document *document, uint32_t content) {
-    BK_ASSERT(content < document->content);
-    bk_record *record = record_over(document, content);
-    if (record == NULL) return; // It was forgotten to have room.
-    BK_ASSERT(bk_history_has_undo(&document->history));
-    record->flags |= (uint16_t)BK_RECORD_ACCEPTED;
+// The same with the oldest ones too, which are in the order of their numbers. The ones of an author
+// are in the order of its counts, also when redo gave another number to one, and between them there
+// may be line endings, which have no count.
+static const bk_record *record_find(const bk_history *history, uint32_t wanted, bool is_of_author) {
+    uint32_t first = 0;
+    uint32_t end = history->undo_count;
+    BK_ASSERT(end <= history->count);
+    while (first < end) {
+        const uint32_t middle = first + ((end - first) / 2U);
+        uint32_t at = middle;
+        const bk_record *record = bk_history_at(history, at);
+        while (is_of_author && at > first && (record->flags & BK_RECORD_AUTHOR) == 0) {
+            at -= 1;
+            record = bk_history_at(history, at);
+        }
+        const bool has_count = (record->flags & BK_RECORD_AUTHOR) != 0;
+        const uint32_t number = is_of_author ? record->at : record->content;
+        if ((has_count || !is_of_author) && number == wanted) return record;
+        if ((!has_count && is_of_author) || number < wanted) {
+            first = middle + 1U;
+        } else {
+            end = at;
+        }
+    }
+    BK_ASSERT(first == end);
+    return NULL;
 }
 
-bool bk_document_has_accepted(const bk_document *document, uint32_t content) {
+bk_step bk_document_step(bk_document *document, uint32_t content, uint16_t mark) {
+    bk_step step = {.content = content, .mark = mark};
+    BK_ASSERT(mark != 0);
+    BK_ASSERT(content <= document->content);
+    if (content == document->content) return step;
+    bk_record *record = record_over(document, content);
+    if (record == NULL || (record->flags & BK_RECORD_NEWLINE) != 0) return step;
+    record->flags |= mark;
+    step.has_record = true;
+    step.is_of_author = (record->flags & BK_RECORD_AUTHOR) != 0;
+    if (step.is_of_author) step.count = record->at;
+    return step;
+}
+
+bool bk_document_is_taken_back(const bk_document *document, const bk_step *step) {
     const bk_history *history = &document->history;
-    BK_ASSERT(content <= document->content_count);
-    BK_ASSERT(history->undo_count <= history->redo_end);
-    const bk_record *record = record_over(document, content);
-    if (record != NULL) return (record->flags & BK_RECORD_ACCEPTED) != 0;
-    // The oldest ones may have been forgotten, and then it is there if nothing was taken back.
-    const bool has_older = history->undo_count > 0 && bk_history_at(history, 0)->content < content;
-    return !has_older && document->content > content && !bk_history_has_redo(history);
+    const bk_authorship *authorship = &document->authorship;
+    BK_ASSERT(step->mark != 0);
+    BK_ASSERT(step->content <= document->content_count);
+    if (document->content == step->content) return true;
+    // Nobody can take back what is of before the author came or left.
+    if (!step->has_record || step->content < authorship->content_first) return false;
+    if (step->is_of_author) {
+        // Its counts only go up, and undo leaves them in their records.
+        if (step->count < authorship->forgotten) return false;
+        return record_find(history, step->count, true) == NULL;
+    }
+    if (bk_author_is_on(document)) return true; // It was already, when the author came.
+    const bk_record *record = record_find(history, step->content, false);
+    if (record != NULL) return (record->flags & step->mark) == 0;
+    // The oldest ones may have been forgotten, and then nothing goes back to before them.
+    if (document->content < step->content) return true;
+    return history->undo_count > 0 && bk_history_at(history, 0)->content < step->content;
 }
 
 bk_result bk_document_newline_set(

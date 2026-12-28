@@ -22,6 +22,7 @@
 #include "rules/pattern_match.h"
 #include "text/anchors.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/room.h"
 
 #include <stdbool.h>
@@ -109,7 +110,7 @@ typedef struct bk_snippets {
     uint32_t ones_count;
     uint32_t ones_max;
     uint32_t set_count;
-    uint32_t content; // Of the document, before it started.
+    bk_step step; // The one that wrote the first of them.
     bool is_open;
     bool must_look; // Although the selections did not change.
 } bk_snippets;

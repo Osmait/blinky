@@ -25,6 +25,7 @@
 #include "text/change.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/history.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -194,7 +195,7 @@ bk_done bk_completion_late_edits(
     }
     // Monaco writes them also if the person took the proposal back, and then there is no redo.
     const bool is_gone = then.has_undo &&
-                         !bk_document_has_accepted(self->editor->document, then.content);
+                         bk_document_is_taken_back(self->editor->document, &then.step);
     if (is_gone) return (bk_done){.result = BK_NOTHING_TO_DO};
     if (edits_count > self->edits_max) return (bk_done){.result = BK_LIMIT_REACHED};
     const bool has_others = bk_completion_has_others(self);
@@ -351,7 +352,7 @@ static bool accept_undo(bk_completion *self) {
         if (!bk_document_group_content(document, &content)) return false;
         (void)bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
     }
-    if (document->content == self->others.content) accept_suffix_back(self);
+    if (bk_document_is_taken_back(document, &self->others.step)) accept_suffix_back(self);
     self->late.is_on = false;
     self->late.has_typed = false;
     return true;
@@ -442,8 +443,7 @@ static void accept_waits(bk_completion *self, uint32_t content_before) {
     BK_ASSERT(self->late.is_on);
     BK_ASSERT(!self->late.has_undo);
     if (document->content == content_before) return;
-    bk_document_accepted(document, content_before);
-    self->late.content = content_before;
+    self->late.step = bk_document_step(document, content_before, BK_RECORD_PROPOSAL);
     self->late.has_undo = true;
 }
 
@@ -508,6 +508,7 @@ bk_completion_accepted bk_completion_accept_one(
         bk_editor_group_back(self->editor, &group);
         return accepted;
     }
+    others.step = bk_document_step(document, content_before, BK_RECORD_OTHERS);
     if (is_late) accept_waits(self, content_before);
     bk_completion_picks_add(self->picks, &place, &self->list, item);
     if (accept->is_commit && had_stop) {

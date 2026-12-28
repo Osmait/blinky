@@ -10,6 +10,7 @@
 #include "edit/snippet_insert.h"
 #include "edit/snippet_session.h"
 #include "text/edit.h"
+#include "text/history.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -29,7 +30,8 @@ static void snippets_update(bk_editor *editor) {
     BK_ASSERT(self->is_open);
     BK_ASSERT(self->ones_count > 0);
     self->must_look = false;
-    if (self->content == editor->document->content || !bk_snippet_session_has_places(self)) {
+    if (bk_document_is_taken_back(editor->document, &self->step) ||
+        !bk_snippet_session_has_places(self)) {
         bk_snippets_end(editor);
         return;
     }
@@ -50,7 +52,7 @@ void bk_snippets_check(bk_editor *editor) {
     if (!self->is_open) return;
     BK_ASSERT(self->ones_count > 0);
     // Undo of the whole snippet ends it, also when the cursors stay where they were.
-    const bool is_undone = self->content == editor->document->content;
+    const bool is_undone = bk_document_is_taken_back(editor->document, &self->step);
     bool is_same = !is_undone && !self->must_look && self->set_count == editor->cursors.count;
     for (uint32_t index = 0; is_same && index < self->set_count; index += 1U) {
         const bk_selection now = bk_cursor_selection(&editor->cursors.cursors[index]);
@@ -78,7 +80,9 @@ static bk_done snippets_insert(bk_editor *editor, const bk_snippet_insert *inser
         if (done.result == BK_INVALID) bk_snippets_end(editor);
         return done;
     }
-    if (!self->is_open) self->content = content;
+    if (!self->is_open) {
+        self->step = bk_document_step(editor->document, content, BK_RECORD_SNIPPET);
+    }
     self->is_open = true;
     self->must_look = true;
     if (!insert->is_joined_to_next) bk_document_group_close(editor->document);

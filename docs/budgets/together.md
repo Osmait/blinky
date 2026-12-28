@@ -152,12 +152,15 @@ same groups.
   writes in the same document is of this person, and moves the selections as in Monaco (`anchors.md`).
 - A number of the text, `content`, never comes back once something of others joined, also if nothing of it is seen here.
   If two people delete one line and one undoes it, the line stays out, so the text is not the one of before.
+- So no number says whether a step was undone. Who has to know it, as an open snippet or a proposal whose other edits come
+  late, keeps a `bk_step`: the first count of its record, which undo and redo leave as it is. `bk_document_is_taken_back` looks
+  for it in halves, as the counts go up along the records.
 - After an edit of others, the selections that undo would give back are of another text. The cursor goes to what
   changed.
 
 | Without an author | |
 | --- | --- |
-| Memory of a document | 64 bytes more, with what is left to align them |
+| Memory of a document | 72 bytes more, with what is left to align them |
 | A command | One `if` for the command and one for each change |
 
 ## Goals
@@ -189,7 +192,10 @@ p50), undoing one is 3.2 µs more (3.9 µs), and a key of another person takes 2
   little.
 - **The editors** (`tests/together/editors.c`): two people with an editor each edit, undo and get what the other one did,
   at any moment. A number of the text is always of the same text, both end equal, and so does somebody who comes at the
-  end. In others, one selects and another one writes: what is selected are the letters of before that are still there. `together_editors_fuzz` does the same with what libFuzzer says.
+  end. In others, one selects and another one writes: what is selected are the letters of before that are still there. In
+  others (`steps.c`), one writes snippets and accepts proposals, and undoes them: a snippet is open only while its text is
+  there, and the late edits of a proposal go in only while the proposal is. `together_editors_fuzz` does the same with what
+  libFuzzer says.
 - **The same undo**: two editors get the same commands, one with the module and one without. Text, cursors, `can_undo`
   and every step of undo are equal.
 - **Small limits**: the same sessions with room for almost nothing, that reserves when it is asked to.

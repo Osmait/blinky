@@ -41,6 +41,10 @@ typedef struct pair {
     bk_document *plain;
     bk_document *kept;
     uint32_t contents[2][STEPS];
+    bk_step steps[2]; // One that is asked for after each command.
+    uint32_t depth;   // In which group of undo it is. Zero if there is none.
+    bool is_undone;
+    bool is_lost; // Something else was written when it was undone.
 } pair;
 
 static void texts_check(const bk_document *plain, const bk_document *kept) {
@@ -127,8 +131,41 @@ static void pair_go(pair *self, bool is_redo) {
     TEST_CHECK(self->kept->changes_since == version);
 }
 
+static uint32_t groups_of(const bk_document *document) {
+    uint32_t groups = 0;
+    for (uint32_t index = 0; index < document->history.undo_count; index += 1) {
+        const bk_record *record = bk_history_at(&document->history, index);
+        groups += (record->flags & BK_RECORD_OPENS) != 0 ? 1U : 0U;
+    }
+    return groups;
+}
+
+// Whether a step was taken back, known without any number of the text.
+static void pair_ask(pair *self, test_random *random, bool is_edit, const uint32_t before[2]) {
+    const uint32_t groups = groups_of(self->plain);
+    const bool has_changed = self->plain->content != before[0];
+    if (is_edit && has_changed && self->is_undone) self->is_lost = true;
+    if (!self->is_lost) self->is_undone = groups < self->depth;
+    if (is_edit && has_changed && test_random_next(random) % 4U == 0) {
+        self->steps[0] = bk_document_step(self->plain, before[0], BK_RECORD_PROPOSAL);
+        self->steps[1] = bk_document_step(self->kept, before[1], BK_RECORD_PROPOSAL);
+        self->depth = groups;
+        self->is_undone = false;
+        self->is_lost = false;
+    }
+    if (self->depth == 0) return;
+    const bk_document *documents[2] = {self->plain, self->kept};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        // It went on with a record of before, and nobody can tell them apart.
+        if (!self->steps[index].has_record) continue;
+        TEST_CHECK(
+            bk_document_is_taken_back(documents[index], &self->steps[index]) == self->is_undone);
+    }
+}
+
 static void pair_step(pair *self, test_random *random, uint32_t step) {
     const uint32_t action = test_random_next(random) % 16U;
+    const uint32_t before[2] = {self->plain->content, self->kept->content};
     bk_answer answer;
     if (action < 5) {
         pair_edit(self, random, step);
@@ -147,6 +184,7 @@ static void pair_step(pair *self, test_random *random, uint32_t step) {
         bk_document_group_close(self->plain);
         bk_document_group_close(self->kept);
     }
+    pair_ask(self, random, action < 7 || action == 14, before);
 }
 
 static void test_undo_is_the_same(void) {
@@ -164,6 +202,9 @@ static void test_undo_is_the_same(void) {
         TEST_CHECK(bk_document_create(&options, &self.plain) == BK_OK);
         TEST_CHECK(bk_document_create(&options, &self.kept) == BK_OK);
         keeper_open(&author, self.kept);
+        self.depth = 0;
+        self.is_undone = false;
+        self.is_lost = false;
         test_random random = {.state = 77U + round};
         for (uint32_t step = 0; step < STEPS; step += 1) {
             pair_step(&self, &random, step);
@@ -307,12 +348,68 @@ static void test_the_oldest_steps_are_forgotten(void) {
     close(document);
 }
 
+// A step that nobody can undo any more is still there, also after undo of the ones that came later.
+static void test_a_forgotten_step_is_there(void) {
+    for (uint32_t has_author = 0; has_author < 2; has_author += 1) {
+        app_memory memory = {.alive = 0};
+        const bk_document_options options = {.allocator = app_allocator(&memory),
+            .limits = {
+                .text_bytes_max = 65536, .undo_records_max = 3, .edits_max = 1, .anchors_max = 1}};
+        bk_document *document = NULL;
+        TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
+        if (has_author != 0) keeper_open(&author, document);
+        const uint32_t before = document->content;
+        type(document, 0, "a", false);
+        const bk_step first = bk_document_step(document, before, BK_RECORD_SNIPPET);
+        TEST_CHECK(first.has_record && first.is_of_author == (has_author != 0));
+        TEST_CHECK(!bk_document_is_taken_back(document, &first));
+        for (uint32_t step = 0; step < 3; step += 1) type(document, step, "b", false);
+        TEST_CHECK(!bk_document_is_taken_back(document, &first));
+        bk_answer answer;
+        for (uint32_t step = 0; step < 3; step += 1) {
+            TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+            TEST_CHECK(!bk_document_is_taken_back(document, &first));
+        }
+        // Nor when who keeps the undo comes or goes, and forgets all of it.
+        if (has_author == 0) keeper_open(&author, document);
+        if (has_author != 0) TEST_CHECK(bk_author_set(document, NULL) == BK_OK);
+        TEST_CHECK(!bk_document_is_taken_back(document, &first));
+        type(document, 0, "c", false);
+        TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+        TEST_CHECK(!bk_document_is_taken_back(document, &first));
+        close(document);
+    }
+}
+
+// What others write does not bring back a step that was undone, and does not take one away.
+static void test_a_step_with_others(void) {
+    app_memory memory = {.alive = 0};
+    bk_document *document = app_document(&memory, "text", 65536);
+    keeper_open(&author, document);
+    const uint32_t before = document->content;
+    type(document, 0, "w", false);
+    const bk_step word = bk_document_step(document, before, BK_RECORD_SNIPPET);
+    TEST_CHECK(others_edit(document, 5, "!") == BK_OK);
+    TEST_CHECK(!bk_document_is_taken_back(document, &word));
+    bk_answer answer;
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    TEST_CHECK(bk_document_is_taken_back(document, &word));
+    TEST_CHECK(bk_document_redo(document, &answer) == BK_OK);
+    TEST_CHECK(!bk_document_is_taken_back(document, &word));
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    type(document, 0, "z", false);
+    TEST_CHECK(bk_document_is_taken_back(document, &word));
+    close(document);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_undo_is_the_same),
         TEST_CASE(test_others_are_not_undone),
         TEST_CASE(test_what_is_refused_changes_nothing),
         TEST_CASE(test_the_oldest_steps_are_forgotten),
+        TEST_CASE(test_a_forgotten_step_is_there),
+        TEST_CASE(test_a_step_with_others),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -18,6 +18,7 @@
 #include "features/completion_typed.h"
 #include "rules/names.h"
 #include "text/anchors.h"
+#include "text/edit.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -144,8 +145,8 @@ typedef struct bk_completion_suffix {
 /// The other edits of the last one that was accepted, which may come later.
 typedef struct bk_completion_late {
     uint32_t item;
-    uint32_t content; // Of the document, before it was accepted.
-    uint32_t line;    // The first start of a change since then, in lines and units.
+    bk_step step;  // The one that wrote it.
+    uint32_t line; // The first start of a change since then, in lines and units.
     uint32_t column;
     bool is_on;
     bool has_stop; // Something that is typed is another undo.
@@ -158,6 +159,7 @@ typedef struct bk_completion_late {
 typedef struct bk_completion_others {
     uint32_t at;
     uint32_t content; // Of the document, before the first one.
+    bk_step step;     // The one that wrote the last one.
     uint32_t after;   // And after the last one, with its edits that came late.
     // What there was after the cursor then: an anchor inside of a text that goes and comes back is
     // at one end of it.

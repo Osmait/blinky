@@ -6,6 +6,7 @@
 
 #include "test.h"
 #include "together/desk.h"
+#include "together/steps.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -347,8 +348,8 @@ static void undone_run(editors *self) {
     desk_open(&desks[1], "", 9);
     TEST_CHECK(desk_gets(&desks[1], &desks[0]));
     while (self->at < self->size && marks.count < MARKS_MAX) {
-        const uint32_t steps = 1U + (next(self) % 3U);
-        for (uint32_t step = 0; step < steps; step += 1) undone_step(self, &desks[0], &marks);
+        const uint32_t many = 1U + (next(self) % 3U);
+        for (uint32_t step = 0; step < many; step += 1) undone_step(self, &desks[0], &marks);
         if (next(self) % 4U == 0) (void)blk_document_undo(desks[0].document, NULL);
         if (next(self) % 4U != 0) TEST_CHECK(desk_gets(&desks[1], &desks[0]));
         undone_mark(self, &desks[1], &marks);
@@ -405,11 +406,13 @@ void editors_run(const uint8_t *data, uint32_t size) {
     TEST_CHECK(self != NULL);
     self->data = data;
     self->size = size;
-    const uint32_t kind = next(self) % 5U;
+    const uint32_t kind = next(self) % 6U;
     if (kind == 0) {
         letters_run(self);
     } else if (kind == 1) {
         undone_run(self);
+    } else if (kind == 2) {
+        steps_run(&self->data[self->at], self->size - self->at);
     } else {
         editing_run(self);
     }
