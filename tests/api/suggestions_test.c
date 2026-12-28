@@ -834,6 +834,12 @@ static void with_what_is_painted(void) {
     proposal.text = state_of(&self, 0).parts[0].text.text + 1;
     proposal.text_bytes = 3;
     TEST_CHECK(blk_suggestions_behind(self.suggestions, &proposal, 0, 1) == BLK_INVALID);
+    // A place that is not of the text, and a line break that no text has inside.
+    const uint64_t after = blk_text_end(blk_document_text(self.world.document)).byte + 1U;
+    const blk_edit odd[] = {
+        {.start = after, .end = after}, {.text = (const uint8_t *)"a\r\n", .text_bytes = 3}};
+    TEST_CHECK(blk_suggestions_behind(self.suggestions, &odd[0], 0, 1) == BLK_INVALID);
+    TEST_CHECK(blk_suggestions_behind(self.suggestions, &odd[1], 0, 1) == BLK_INVALID);
     paints(&self, 0, 3, "bar baz");
     suggestions_close(&self);
 }

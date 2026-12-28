@@ -276,6 +276,9 @@ static void what_is_refused(void) {
         blk_formatting_answer(self.formatting, request, &odd[0], 1, NULL) == BLK_UNSUPPORTED);
     TEST_CHECK(
         blk_formatting_answer(self.formatting, request, &odd[1], 1, NULL) == BLK_UNSUPPORTED);
+    // Also in an answer that nobody waits for: the app has to know it.
+    TEST_CHECK(
+        blk_formatting_answer(self.formatting, request + 1U, &odd[0], 1, NULL) == BLK_UNSUPPORTED);
     TEST_CHECK(state_of(&self).request == request);
     const blk_edit wrong = {.start = 0, .end = 9};
     TEST_CHECK(blk_formatting_answer(self.formatting, request, &wrong, 1, NULL) == BLK_INVALID);

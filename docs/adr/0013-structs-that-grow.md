@@ -46,3 +46,5 @@ they could not get a field. Since December 25, 2026, they have a pointer to them
   of the API that were built with the header of today. It is an old app with the library of tomorrow. Before this, 41
   of 42 failed.
 - `versions_test` has each struct in a block of its own, so ASan sees a byte after its end.
+- `every_struct_test` gives a longer struct, and one that is too small, in every place of the header that takes one. It reads
+  the header, so a new place has to be in its table.

@@ -40,6 +40,12 @@ blinky_test(api_decorations_test tests/api/decorations_test.c tests/api/view_wor
 blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
 blinky_test(api_authors_test tests/api/authors_test.c tests/text/app.c)
 blinky_test(api_versions_test tests/api/versions_test.c tests/text/app.c)
+set(whole_world tests/api/whole_world.c tests/api/view_world.c tests/api/header_names.c
+  tests/text/app.c)
+blinky_test(api_every_piece_test tests/api/every_piece_test.c ${whole_world})
+target_link_libraries(api_every_piece_test PRIVATE blinky_grammars)
+blinky_test(api_every_struct_test tests/api/every_struct_test.c ${whole_world})
+target_link_libraries(api_every_struct_test PRIVATE blinky_grammars)
 blinky_test(api_editor_test tests/api/editor_test.c tests/text/app.c)
 target_link_libraries(api_editor_test PRIVATE blinky_grammars)
 blinky_test(api_given_test tests/api/given_test.c tests/api/view_world.c tests/text/app.c)
