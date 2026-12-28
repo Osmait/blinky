@@ -230,6 +230,7 @@ another way since 0.13 have the answer of 0.13.0. A test fails if one of them st
 | `undo-marks` | ``Aii<CR>jj<Esc>u<C-r>`[`` | After the redo of an insert of several lines, or of a put, `` `[ `` or `` `] `` may be a line away | They are the first line and the last one of what changed | An undo here is one step, and not a list of blocks |
 | `changes-end` | `Gddggg;` | `E19`: the place of the change is after the last line. `` `. `` says it too | It goes to the last line | A place is always in the text here, for the text may change under it |
 | `changes-undo` | `:2,3m$<CR>ug;` | The last place is in the last block of lines that the undo put back | It is where the undo leaves the cursor | An undo here is one step, and not a list of blocks |
+| `letter-repeat` | `r👍🏽l.` | `.`, the register `".` and `r` over an area only have the first code point of the letter: `👍` | They have the whole letter | It is what the person typed, and what the command wrote the first time |
 | `place-before` | ``` `` ``` before any jump | It goes to the first line | Nothing happens | There is no place before, and the cases of `vim.tsv` say so |
 
 What nobody has recorded, and is not as Vim either:

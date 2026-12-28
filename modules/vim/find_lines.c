@@ -72,7 +72,7 @@ static bool find_lines_row(
     BK_ASSERT(at <= line.size);
     while (find->is_forward ? at < line.size : at > 0) {
         if (!find->is_forward) at = bk_vim_near_before(&line, at);
-        const bool is_there = bk_vim_near_letter(&line, at) == find->letter;
+        const bool is_there = bk_vim_near_has(&line, at, find->letter);
         const bk_vim_place found = {.row = from.row, .column = at};
         if (find->is_forward) at = bk_vim_near_after(&line, at);
         if (!is_there) continue;

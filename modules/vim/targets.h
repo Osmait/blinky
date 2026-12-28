@@ -95,8 +95,9 @@ typedef enum bk_vim_motion {
 /// A motion with what it needs.
 typedef struct bk_vim_move {
     bk_vim_motion motion;
-    uint32_t letter;  // Of a mark, of `f`, or after `[`.
-    uint32_t command; // `f`, `t`, `F` or `T`.
+    uint32_t letter;            // Of a mark, of `f`, or after `[`.
+    const bk_vim_letter *whole; // Of `f`, or NULL if `letter` is all of it.
+    uint32_t command;           // `f`, `t`, `F` or `T`.
     bool is_forward;
     bool is_closing;    // The sections that `}` ends, and `[M`.
     uint32_t count;     // As it was typed: zero is none.

@@ -97,8 +97,8 @@ void bk_vim_block_yank(bk_vim_build *build, bk_vim_text line, const bk_vim_block
     BK_ASSERT(build->size <= build->room);
 }
 
-bool bk_vim_block_replace(
-    bk_vim_build *build, bk_vim_text line, bk_vim_block *block, uint32_t letter, uint32_t columns) {
+bool bk_vim_block_replace(bk_vim_build *build, bk_vim_text line, bk_vim_block *block,
+    bk_vim_text letter, uint32_t columns) {
     BK_ASSERT(columns > 0);
     BK_ASSERT(block->start + block->bytes <= line.size);
     if (block->bytes == 0) return false;
@@ -112,9 +112,11 @@ bool bk_vim_block_replace(
         count /= 2U;
     }
     bk_vim_build_fill(build, ' ', block->spaces_before);
-    const bool cuts = letter == '\n'; // The line, and once: what is after starts another one.
+    BK_ASSERT(letter.size > 0);
+    const bool cuts = letter.bytes[0] ==
+                      '\n'; // The line, and once: what is after starts another one.
     if (cuts && count > 0) count = 1;
-    for (uint32_t index = 0; index < count; index += 1) bk_vim_build_letter(build, letter);
+    for (uint32_t index = 0; index < count; index += 1) bk_vim_build_add(build, letter);
     if (!block->is_short && !cuts) bk_vim_build_fill(build, ' ', block->spaces_after);
     return true;
 }

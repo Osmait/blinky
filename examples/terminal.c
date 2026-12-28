@@ -2530,14 +2530,21 @@ static void vim_follow(app *self, bool is_jump) {
     selections_read(self);
 }
 
+// Letters that come together.
+static void vim_text(app *self, blk_piece text) {
+    const uint32_t content = content_now(self);
+    blk_view_info info = {.size = sizeof(info)};
+    while (blk_view_info_get(self->view, &info) == BLK_NEEDS_WIDTHS) widths_give(self);
+    (void)blk_vim_text(self->vim, self->vim_window, text, vim_now(self));
+    vim_after(self, content);
+}
+
 // A paste of the terminal in the line of `:`: its first line. What comes after it would be keys.
 static void vim_paste_line(app *self, blk_piece text) {
-    const uint32_t content = content_now(self);
     const uint8_t *end = text.text_bytes > 0 ? memchr(text.text, '\n', (size_t)text.text_bytes)
                                              : NULL;
     if (end != NULL) text.text_bytes = (uint64_t)(end - text.text);
-    (void)blk_vim_text(self->vim, self->vim_window, text, vim_now(self));
-    vim_after(self, content);
+    vim_text(self, text);
 }
 
 // How long until a key that may be the start of another one is on its own, or -1 if none waits.
@@ -3031,10 +3038,19 @@ static uint64_t key_letters(app *self, const uint8_t *in, uint64_t count, bool i
         return 1;
     }
     if (self->vim != NULL) {
-        // Each letter is a key.
+        // Each letter is a key. A command, as `r`, takes one of several characters whole, as an
+        // emoji with its tone of skin, if they come together.
         uint32_t letter = 0;
         cells walk = {.is_joined = false};
         (void)cells_next(&walk, in, size, &letter);
+        uint64_t end = letter;
+        while (end < size && in[end] >= 0x80U) end += letter_size(&in[end], size - end);
+        const uint32_t mode = vim_state(self).mode;
+        if (end > letter && mode != BLK_VIM_INSERT && mode != BLK_VIM_REPLACE &&
+            mode != BLK_VIM_COMMAND_LINE) {
+            vim_text(self, (blk_piece){.text = in, .text_bytes = end});
+            return end;
+        }
         (void)vim_press(self, walk.point);
         return letter;
     }

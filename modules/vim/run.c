@@ -134,6 +134,12 @@ static bk_vim_typeahead run_keys(const struct blk_vim *vim) {
     return own;
 }
 
+uint32_t bk_vim_run_next(const struct blk_vim *vim) {
+    const bk_vim_typeahead keys = run_keys(vim);
+    BK_ASSERT(keys.count <= vim->typeahead.count);
+    return keys.count == 0 ? BK_VIM_NOWHERE : keys.keys[keys.count - 1U].key;
+}
+
 /// Vim looks for one key more after the letter of `f`, `t` and `r`, with the mappings. If one was
 /// there it is gone with the command.
 static void run_peek(bk_vim_window *window) {

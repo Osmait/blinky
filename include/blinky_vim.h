@@ -134,7 +134,9 @@ blk_result blk_vim_key(
     blk_vim *vim, uint32_t window_number, uint32_t key, uint64_t time_ms, uint32_t *is_unused);
 
 // A text that comes whole, as the one of an input method. In Insert mode it is written as it is,
-// and in the others each letter is a key. A `\r\n` is one line break, as in a text of Windows.
+// and in the others each letter is a key. A `\r\n` is one line break, as in a text of Windows. A
+// letter of several code points, as an emoji with its tone of skin, has to come in one text: `f`,
+// `t` and `r` take it whole, and with `blk_vim_key` they only have its first code point.
 blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, uint64_t time_ms);
 
 #define BLK_VIM_KEYS_MAP 1U   // The mappings of the person see them.
@@ -173,7 +175,8 @@ blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms
 #define BLK_VIM_STATE_WAITING 2U     // A request has no answer yet, and the keys wait.
 #define BLK_VIM_STATE_MATCHES 4U     // The matches of the search are shown: `'hlsearch'`.
 #define BLK_VIM_STATE_ONE_COMMAND 8U // One command of Normal mode, after CTRL-O.
-#define BLK_VIM_STATE_FINDING 16U    // The last key was a jump of `f`, to `find_letter`.
+// The last key was a jump of `f`, to a letter whose first code point is `find_letter`.
+#define BLK_VIM_STATE_FINDING 16U
 // The document was above 75% after the last edit. Who reserves now has no request in the middle of
 // a key.
 #define BLK_VIM_STATE_ALMOST_FULL 32U
@@ -234,7 +237,8 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 // `signcolumn`, `showcmd` and `filetype`. The columns of Vim follow `tabstop` at once, so the app
 // gives it to its editors of that document. It hears the ones that it sets too.
 #define BLK_VIM_EVENT_OPTION 7U
-#define BLK_VIM_EVENT_FIND 8U    // `f` and the others went to `letter`. `count` is 1 if forward.
+// `f` and the others went to a letter that starts with `letter`. `count` is 1 if forward.
+#define BLK_VIM_EVENT_FIND 8U
 #define BLK_VIM_EVENT_REQUEST 9U // `request` says what.
 
 #define BLK_VIM_REQUEST_CLIPBOARD_READ 1U // It waits for the text.

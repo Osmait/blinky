@@ -395,17 +395,17 @@ static bool visual_changed(bk_vim_window *window, const bk_vim_repeat *size, boo
     return is_done;
 }
 
-bool bk_vim_visual_replace(bk_vim_window *window, uint32_t letter) {
+bool bk_vim_visual_replace(bk_vim_window *window, const bk_vim_letter *letter) {
     const bk_vim_region region = bk_vim_visual_region(window);
     const bk_vim_repeat size = visual_size(window);
     const bk_vim_place anchor = bk_vim_place_of(window, window->anchor);
     const bk_vim_place cursor = bk_vim_place_of(window, window->cursor);
-    BK_ASSERT(letter != BK_VIM_NOWHERE);
+    BK_ASSERT(letter->size > 0);
     BK_ASSERT(region.is_visual);
     bk_vim_visual_save(window);
     window->mode = BK_VIM_NORMAL;
     const bool is_done = bk_vim_replace_region(window, &region, letter);
-    if (is_done && letter != '\r' && letter != '\n') {
+    if (is_done && letter->point != '\r' && letter->point != '\n') {
         // The area has other letters in the same columns, and `gv` selects them.
         bk_vim_mark *const marks = window->buffer->specials;
         const uint32_t start = bk_vim_byte_of(window, bk_vim_in_line(window, anchor));

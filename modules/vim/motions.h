@@ -9,7 +9,7 @@
 
 /// `f`, `t`, `F` and `T`. `is_again` is for `;`, which does not stay before the same letter.
 typedef struct bk_vim_find {
-    uint32_t letter;
+    const bk_vim_letter *letter;
     uint32_t count;
     bool is_forward;
     bool is_till;

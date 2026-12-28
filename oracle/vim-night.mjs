@@ -50,7 +50,9 @@ const letter = () => one(['a', 'o', 'e', ' ', '(', '"', 'é', ',', '1']);
 const LONELY = ['h', 'l', 'j', 'k', 'w', 'b', 'e', 'ge', 'W', 'B', 'E', 'gE', '0', '^', '$', 'g_', '|', '+', '-', '_', 'G', 'gg', '{', '}', '(', ')', '%', ';', ',', 'n', 'N', '*', '#', 'g*', '[(', ']}', 'go', 'gj', 'gk', 'gm'];
 /** `10` would be a count, and not a motion. */
 const counted = make => { const to = make(); return to === '0' ? to : number() + to; };
-const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + letter() : pick(14) === 0 ? one(['/', '?']) + pattern() + '<CR>' :
+/** Also one of several code points. Not for `r`: `letter-repeat`. */
+const sought = () => pick(4) === 0 ? one(['e\u0301', '👍🏽', '👍', '🇪🇸', '👨\u200d👩\u200d👧']) : letter();
+const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + sought() : pick(14) === 0 ? one(['/', '?']) + pattern() + '<CR>' :
 	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>', '{', '}', '(', ')']) : one(LONELY);
 const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', '(', ')', 'b', '{', 'B', '[', '<lt>', 't']);
 /** With a sign of the command inside of brackets, a `[` that nobody closes, and what says of the case anywhere. */

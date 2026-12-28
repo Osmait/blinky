@@ -2297,6 +2297,44 @@ static void a_dollar_before_the_case_is_the_end(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+#define ACCENT "e\xCC\x81"
+#define TONE "\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD"
+#define FLAG "\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8"
+
+// `f`, `t` and `r` take a letter with all of its code points, and so does `ct` before the insert.
+// `.` repeats all of it: Neovim only its first one. Its cases are of there.
+static void a_letter_of_several_code_points_is_one(void) {
+    static const commands_row rows[] = {
+        {"ab" TONE "c" ACCENT "d", "r" TONE, TONE "b" TONE "c" ACCENT "d", 0, ""},
+        {"ab" TONE "c" ACCENT "d", "r" ACCENT, ACCENT "b" TONE "c" ACCENT "d", 0, ""},
+        {"ab" TONE "c" ACCENT "d", "ct" TONE "Z<Esc>", "Z" TONE "c" ACCENT "d", 0, ""},
+        {"ab" TONE "c" ACCENT "d", "ct" ACCENT "Z<Esc>", "Z" ACCENT "d", 0, ""},
+        {"aebc", "ct" ACCENT "<Esc>", "aebc", 0, NULL},
+        {"a" ACCENT "bcedx", "fex", "abcedx", 1, ""},
+        {"a\xF0\x9F\x91\x8D"
+         "b" TONE "c",
+            "f" TONE "x",
+            "a\xF0\x9F\x91\x8D"
+            "bc",
+            6, ""},
+        {"a" TONE "bc" TONE "d",
+            "f\xF0\x9F\x91\x8D"
+            ";x",
+            "a" TONE "bcd", 11, ""},
+        {"a" TONE "bc" TONE "d", "$F" TONE ";x", "abc" TONE "d", 1, ""},
+        {"abcd", "2r" FLAG, FLAG FLAG "cd", 8, ""},
+        {"abcd", "9r" FLAG, "abcd", 0, NULL},
+        {"abcd", "r" FLAG "l.", FLAG FLAG "cd", 8, ""},
+        {"abcd", "r" FLAG "o<C-r>.<Esc>", FLAG "bcd\n" FLAG, ANYWHERE, ""},
+        {"abcd", "vlr" TONE, TONE TONE "cd", 0, ""},
+        {"abcd\nabcd", "<C-v>jlr" TONE, TONE "cd\n" TONE "cd", 0, ""},
+        {"abcd\nabcd", "qar" TONE "jq@a", TONE "bcd\n" TONE "bcd", ANYWHERE, ""},
+        {"abcd\nabcd", ":g/a/normal! r" TONE "<CR>", TONE "bcd\n" TONE "bcd", ANYWHERE, ""},
+        {"abcd", "r" FLAG FLAG, FLAG "bcd", 0, NULL},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(undo_of_a_range_leaves_the_cursor),
         TEST_CASE(a_match_over_lines_is_not_found_again_inside),
@@ -2348,6 +2386,7 @@ int main(void) {
         TEST_CASE(a_mark_in_its_line_writes_the_small_register),
         TEST_CASE(undo_leaves_its_marks_in_its_lines),
         TEST_CASE(a_sign_inside_of_brackets_ends_no_pattern),
-        TEST_CASE(a_dollar_before_the_case_is_the_end)};
+        TEST_CASE(a_dollar_before_the_case_is_the_end),
+        TEST_CASE(a_letter_of_several_code_points_is_one)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

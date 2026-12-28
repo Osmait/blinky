@@ -2,6 +2,7 @@
 #include "vim/letters.h"
 
 #include "base/assert.h"
+#include "base/grapheme.h"
 #include "base/letter_case.h"
 #include "base/utf8.h"
 
@@ -223,6 +224,32 @@ uint32_t bk_vim_other_case(uint32_t letter) {
     BK_ASSERT(letter <= 0x10FFFFU);
     BK_ASSERT(upper <= 0x10FFFFU);
     return upper != letter ? upper : bk_vim_lower(letter);
+}
+
+bool bk_vim_letter_add(bk_vim_letter *letter, uint32_t point) {
+    BK_ASSERT(point < LETTERS_END);
+    BK_ASSERT(letter->size <= BK_VIM_LETTER_BYTES);
+    const uint32_t bytes = bk_utf8_point_bytes(point);
+    if (bytes > BK_VIM_LETTER_BYTES - letter->size) return false;
+    if (letter->size == 0) letter->point = point;
+    bk_grapheme state = {0};
+    uint32_t at = 0;
+    while (at < letter->size) {
+        const uint32_t before = bk_utf8_point(letter->bytes + at);
+        (void)bk_grapheme_next(&state, before);
+        at += bk_utf8_point_bytes(before);
+    }
+    if (letter->size > 0 && bk_grapheme_next(&state, point)) return false;
+    letter->size += bk_utf8_write(point, letter->bytes + letter->size);
+    return true;
+}
+
+bk_vim_letter bk_vim_letter_of(uint32_t point) {
+    bk_vim_letter letter = {0};
+    const bool is_added = bk_vim_letter_add(&letter, point);
+    BK_ASSERT(is_added);
+    BK_ASSERT(letter.point == point);
+    return letter;
 }
 
 bool bk_vim_is_digit(uint32_t letter) {

@@ -432,6 +432,16 @@ typedef struct bk_vim_repeat {
     bool is_selection; // Its keys make the area too, so its size counts for nothing.
 } bk_vim_repeat;
 
+/// As in Neovim. What comes after so many bytes is of another letter.
+#define BK_VIM_LETTER_BYTES 32U
+
+/// The letter after `f`, `t` or `r`: what a person sees as one, as an emoji with its tone of skin.
+typedef struct bk_vim_letter {
+    uint32_t point; // The first one.
+    uint32_t size;
+    uint8_t bytes[BK_VIM_LETTER_BYTES];
+} bk_vim_letter;
+
 typedef struct bk_vim_pending {
     uint32_t count_before; // Of the operator. Zero is none.
     uint32_t count;
@@ -448,6 +458,7 @@ typedef struct bk_vim_pending {
     uint32_t keys_count;
     uint64_t repeats; // Which ones `.` does again: not a count, nor a register.
     uint32_t surround_old;
+    bk_vim_letter letter;     // Of `f`, `t` or `r`, if more of it comes.
     bool is_literal;          // CTRL-V before the letter of `r`.
     uint32_t letters_missing; // Of a digraph, CTRL-K, which is not here.
     bk_vim_text line;         // What was typed after the `:` or the `/` of an operator.
@@ -913,7 +924,7 @@ struct blk_vim {
     bk_vim_area_keys area_keys;
     bool is_repeat_recording;
     uint32_t find_command; // `f`, `t`, `F` or `T`, and its letter.
-    uint32_t find_letter;
+    bk_vim_letter find_letter;
     bk_vim_search search;
     bk_vim_kept option_value; // The last one that the app asked for.
     bk_vim_kept insert_last;

@@ -15,14 +15,16 @@ static const char *const phrase_registers[] = {"", "", "", "\"a", "\"A", "\"_", 
 static const char *const phrase_operators[] = {"d", "c", "y", "d", "c", ">", "lt", "=", "gu", "gU",
     "g~", "g?", "gw", "gq", "gJ", "gc", "ys", "!", "zf", "g@"};
 static const char *const phrase_motions[] = {"w", "b", "e", "ge", "W", "$", "0", "^", "j", "k", "G",
-    "gg", "}", "{", ")", "(", "%", "f ", "to", "Fa", ";", ",", "/a<CR>", "?o<CR>", "/one/e<CR>",
-    "//;/o<CR>", "'a", "`a", "`.", "`[", "']", "'}", "`{", "`)", "'(", "n", "N", "gn", "*", "]*",
-    "[*", "]/", "]}", "[{", "])", "[(", "]m", "[[", "]]", "][", "]#", "H", "L", "gj", "gk", "gm",
-    "g$", "|", "+", "-", "_", "iw", "aw", "iW", "is", "as", "ip", "ap", "i(", "a(", "i{", "a[",
-    "i<lt>", "it", "at", "i\"", "a'", "i`", "a\"", "v}", "Vk", "vgj", "<C-v>j"};
+    "gg", "}", "{", ")", "(", "%", "f ", "to", "Fa", ";", ",", "fe\xCC\x81",
+    "t\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD", "F\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8", "/a<CR>", "?o<CR>",
+    "/one/e<CR>", "//;/o<CR>", "'a", "`a", "`.", "`[", "']", "'}", "`{", "`)", "'(", "n", "N", "gn",
+    "*", "]*", "[*", "]/", "]}", "[{", "])", "[(", "]m", "[[", "]]", "][", "]#", "H", "L", "gj",
+    "gk", "gm", "g$", "|", "+", "-", "_", "iw", "aw", "iW", "is", "as", "ip", "ap", "i(", "a(",
+    "i{", "a[", "i<lt>", "it", "at", "i\"", "a'", "i`", "a\"", "v}", "Vk", "vgj", "<C-v>j"};
 /// They change something without waiting for more.
 static const char *const phrase_changes[] = {"x", "X", "D", "J", "gJ", "~", "p", "P", "gp", "gP",
-    "]p", "[p", "dd", "yyp", "rz", "r<CR>", "<C-a>", "<C-x>", "g&", "&", "u", "<C-r>", "xp", "ddp",
+    "]p", "[p", "dd", "yyp", "rz", "r<CR>", "re\xCC\x81", "r\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD",
+    "2r\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8", "<C-a>", "<C-x>", "g&", "&", "u", "<C-r>", "xp", "ddp",
     "gvd", "gv<C-a>", "Vjg<C-a>", "@a", "@@", "@:", "gcc", "ds(", "cs({", "yss\"", "gwip", "gqG",
     "yi(p", "0y0Px", "qqyi\"$pj0q2@q", "O{/*}<Esc>0%", "O{ // }<Esc>0d%", "%", "d%", "dGvp",
     "3>>u<C-r>", "madv'a", "mbyyp`b", "mbyyP`b", "mbO<Esc>o<Esc>`b",

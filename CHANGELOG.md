@@ -6,6 +6,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 - **Vim**: CTRL-R with a long register in Insert mode asks for its room before the first letter. In a document that was almost
   full it stopped in the middle, with half of the text written. With `'textwidth'` a line of 24 KB was refused in the same way.
+- **Vim**: `f`, `t`, `F`, `T` and `r` take a letter with all of its code points, as an emoji with its tone of skin, a flag or `e`
+  with a loose accent. They took the first one, and after `ct` the others were written in the file. An app gives such a letter in
+  one text, with `blk_vim_text`: the examples do.
 - `is_late` of a frame is only of the lines on the screen, and the header and the guide say so: the pair of a bracket may be
   below it. An app goes on with the colours until they end, and then asks for one more frame. `examples/window` did not, and a
   bracket stayed as one without its pair after a quote was deleted.

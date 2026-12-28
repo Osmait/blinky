@@ -454,6 +454,8 @@ elseif(PART STREQUAL "vim")
   drive(vim_quit.txt "one" "x:q${enter}:q!${enter}" "one")
   drive(vim_undo.txt "one two" "dwu:x${enter}" "one two")
   drive(vim_keys.txt "one\ntwo" "${escape}[B${escape}[C${escape}[3~A${tab}é${escape}:wq${enter}" "one\nto\té")
+  # A letter of two characters is one: an emoji with its tone of skin.
+  drive(vim_letters.txt "ab👍🏽cd" "r👍🏽wct👍🏽Z${escape}:wq${enter}" "👍🏽Z👍🏽cd")
   drive(vim_console.txt "one two" "${escape}[[Cx:wq${enter}" "ne two")
   drive(vim_bad_byte.txt "one" "ia${latin}b${escape}:wq${enter}" "abone")
   state(vim_bad_paste.txt "one" ":s${escape}[200~abc${latin}def${escape}[201~" ":s")

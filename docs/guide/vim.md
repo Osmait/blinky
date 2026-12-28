@@ -244,6 +244,10 @@ After the last place no snippet is open. An app that gives those keys to the edi
 If it says that the key is unused, it is of the app. `blk_vim_keys` takes several of them as Vim writes them, which is
 handy for a test.
 
+A letter may have several code points, as an emoji with its tone of skin or `e` with a loose accent. `r`, `f` and `t` take it
+whole if it comes in one text. So outside of Insert mode, give what the keyboard or the input method writes together with
+`blk_vim_text`, where each letter is a key.
+
 `u` and CTRL-R leave the cursor where the command was typed, as Neovim 0.13 does, and not where the text changed.
 `:earlier 10s` and `:later 5m` go by the `time_ms` that you give with each key, so give a clock that goes on. The undo of a
 document is one line, and not the tree of Vim: `g-` and `g+` go where `u` and CTRL-R go, and a change after an undo forgets

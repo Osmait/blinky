@@ -222,6 +222,18 @@ pub const Vim = struct {
         return if (is_unused == 1) .unused else .used;
     }
 
+    /// Letters that come together, when each one is a command or a part of it.
+    pub fn write(vim: *Vim, model: *Model, text: []const u8, now_ms: u64) void {
+        const window = vim.window_of(model) orelse return;
+        _ = c.blk_vim_text(vim.engine, window, piece_of(text), now_ms);
+    }
+
+    /// Whether letters go in the text, or in the line of a command.
+    pub fn is_writing(vim: *Vim, model: *const Model) bool {
+        const now = vim.state(model) orelse return false;
+        return now.mode == c.BLK_VIM_INSERT or now.mode == c.BLK_VIM_REPLACE or now.mode == c.BLK_VIM_COMMAND_LINE;
+    }
+
     /// The window changed the text or the cursors by itself.
     pub fn follow(vim: *Vim, model: *Model, is_jump: bool) void {
         const window = vim.window_of(model) orelse return;

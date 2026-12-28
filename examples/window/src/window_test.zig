@@ -1710,6 +1710,10 @@ test "with the keys of Vim, letters are commands until one inserts" {
     try own.stage.press("escape");
     try type_keys(&own.stage, "jq2@q");
     try expect_text(model, "const one = 1;!\nconst four = 2;!\nconst three = 3;!\n");
+    // A letter of two code points is one for `r`.
+    try type_keys(&own.stage, "gg0r");
+    try own.stage.write("e\u{301}");
+    try expect_text(model, "e\u{301}onst one = 1;!\nconst four = 2;!\nconst three = 3;!\n");
 }
 
 test "a `:set` of Vim is drawn, and the cursor of `j` stays under it" {

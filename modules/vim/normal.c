@@ -27,6 +27,7 @@
 #include "vim/regions.h"
 #include "vim/registers.h"
 #include "vim/repeat.h"
+#include "vim/run.h"
 #include "vim/scratch.h"
 #include "vim/screen.h"
 #include "vim/structs.h"
@@ -621,9 +622,9 @@ static uint32_t normal_letter(uint32_t key) {
 }
 
 /// `f`, `t`, `F`, `T` and `r`, when their letter is known.
-static bool normal_with_letter(bk_vim_window *window, uint32_t letter) {
+static bool normal_with_letter(bk_vim_window *window, const bk_vim_letter *letter) {
     const uint32_t command = window->pending.letter_for;
-    BK_ASSERT(letter != BK_VIM_NOWHERE);
+    BK_ASSERT(letter->size > 0);
     BK_ASSERT(window->mode <= BK_VIM_VISUAL_BLOCK);
     if (command == 'r') {
         BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
@@ -635,7 +636,8 @@ static bool normal_with_letter(bk_vim_window *window, uint32_t letter) {
         .op = window->pending.op,
         .count = bk_vim_count_typed(window),
         .command = command,
-        .letter = letter};
+        .letter = letter->point,
+        .whole = letter};
     return normal_move(window, &move);
 }
 
@@ -657,7 +659,8 @@ static bool normal_literal(bk_vim_window *window, uint32_t key) {
     const bool is_control = code < ' ' || code == 0x7FU;
     if (is_control && !bk_vim_pending_add(window, BK_VIM_CTRL('v'), true)) return false;
     if (!bk_vim_pending_add(window, code, true)) return false;
-    if (!normal_with_letter(window, code == '\n' ? 0U : code)) return false;
+    const bk_vim_letter letter = bk_vim_letter_of(code == '\n' ? 0U : code);
+    if (!normal_with_letter(window, &letter)) return false;
     BK_ASSERT(window->pending.keys_count == 0);
     return made.rest == BK_VIM_NOWHERE || bk_vim_stuff(window->vim, &made.rest, 1, false);
 }
@@ -691,6 +694,30 @@ static bool normal_letter_prefix(bk_vim_window *window, uint32_t key) {
     return bk_vim_pending_add(window, key, false);
 }
 
+/// The letter of `f`, `t`, `F`, `T` or `r`. One of several code points comes in as many keys, and
+/// the command waits for all the ones that are there.
+static bool normal_letter_text(bk_vim_window *window, uint32_t key) {
+    bk_vim_pending *pending = &window->pending;
+    const uint32_t command = pending->letter_for;
+    const bool is_enter = key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m');
+    const uint32_t point = is_enter && command == 'r' ? (uint32_t)'\n' : normal_letter(key);
+    if (!bk_vim_pending_add(window, key, true) || point == BK_VIM_NOWHERE) return false;
+    const bool is_added = bk_vim_letter_add(&pending->letter, point);
+    BK_ASSERT(is_added); // Somebody looked at it before, or it is the first one.
+    const bk_vim_letter letter = pending->letter;
+    const uint32_t next = bk_vim_run_next(window->vim);
+    bk_vim_letter longer = letter;
+    if (bk_vim_key_is_letter(next) && bk_vim_letter_add(&longer, next)) {
+        pending->await = BK_VIM_AWAIT_LETTER;
+        return true;
+    }
+    const bool is_tab = command == 'r' && point == '\t' && window->mode == BK_VIM_NORMAL;
+    if (is_tab && bk_vim_replace_has_tabs(window)) {
+        return bk_vim_ended(window, bk_vim_replace_with_tabs(window, bk_vim_count(window)));
+    }
+    return normal_with_letter(window, &letter);
+}
+
 /// The letter of `f`, a mark, `r`, `m`, `q` or `@`.
 static bool normal_letter_key(bk_vim_window *window, uint32_t key) {
     const uint32_t command = window->pending.letter_for;
@@ -703,14 +730,7 @@ static bool normal_letter_key(bk_vim_window *window, uint32_t key) {
         if (key == BK_VIM_CTRL('k') || (is_literal && command == 'r')) {
             return normal_letter_prefix(window, key);
         }
-        const bool is_enter = key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m');
-        const uint32_t letter = is_enter && command == 'r' ? (uint32_t)'\n' : normal_letter(key);
-        if (!bk_vim_pending_add(window, key, true) || letter == BK_VIM_NOWHERE) return false;
-        const bool is_tab = command == 'r' && letter == '\t' && window->mode == BK_VIM_NORMAL;
-        if (is_tab && bk_vim_replace_has_tabs(window)) {
-            return bk_vim_ended(window, bk_vim_replace_with_tabs(window, count));
-        }
-        return normal_with_letter(window, letter);
+        return normal_letter_text(window, key);
     }
     if (!bk_vim_key_is_letter(key)) return false;
     if (command == '\'' || command == '`') {

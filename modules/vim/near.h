@@ -26,6 +26,8 @@ bk_vim_near bk_vim_near_open(const bk_vim_window *window, uint32_t row);
 uint32_t bk_vim_near_after(bk_vim_near *near, uint32_t at);
 uint32_t bk_vim_near_before(bk_vim_near *near, uint32_t at);
 uint32_t bk_vim_near_letter(bk_vim_near *near, uint32_t at);
+/// Whether the letter of a place is one, or starts as it: `👍` is also the start of `👍🏽`.
+bool bk_vim_near_has(bk_vim_near *near, uint32_t at, const bk_vim_letter *letter);
 bool bk_vim_near_is_blank(bk_vim_near *near, uint32_t at);
 /// The same, for where a line may be broken: not at a blank with a mark over it, as U+0301.
 bool bk_vim_near_is_gap(bk_vim_near *near, uint32_t at);

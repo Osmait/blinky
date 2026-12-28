@@ -65,4 +65,4 @@ bool bk_vim_visual_join(bk_vim_window *window, bool adds_spaces);
 /// which does not write the registers.
 bool bk_vim_visual_put(bk_vim_window *window, const bk_vim_put_how *put, bool keeps);
 bool bk_vim_visual_add(bk_vim_window *window, int64_t amount, bool grows);
-bool bk_vim_visual_replace(bk_vim_window *window, uint32_t letter);
+bool bk_vim_visual_replace(bk_vim_window *window, const bk_vim_letter *letter);

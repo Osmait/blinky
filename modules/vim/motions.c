@@ -27,7 +27,7 @@ bool bk_vim_find_letter(const bk_vim_window *window, bk_vim_place *place, const 
             if (at == 0) return false;
             at = bk_vim_near_before(&line, at);
         }
-        if (at < line.size && bk_vim_near_letter(&line, at) == find->letter && can_stop) left -= 1;
+        if (at < line.size && bk_vim_near_has(&line, at, find->letter) && can_stop) left -= 1;
         can_stop = true;
     }
     if (find->is_till) {

@@ -70,6 +70,17 @@ uint32_t bk_vim_near_letter(bk_vim_near *near, uint32_t at) {
     return point;
 }
 
+bool bk_vim_near_has(bk_vim_near *near, uint32_t at, const bk_vim_letter *letter) {
+    BK_ASSERT(letter->size > 0);
+    BK_ASSERT(letter->size <= BK_VIM_LETTER_BYTES);
+    if (bk_vim_near_letter(near, at) != letter->point) return false;
+    if (letter->size > near->size - at) return false;
+    for (uint32_t index = bk_utf8_point_bytes(letter->point); index < letter->size; index += 1) {
+        if (bk_vim_near_byte(near, at + index) != letter->bytes[index]) return false;
+    }
+    return true;
+}
+
 uint32_t bk_vim_near_after(bk_vim_near *near, uint32_t at) {
     if (at >= near->size) return near->size;
     uint32_t next = bk_vim_near_start(near, at);

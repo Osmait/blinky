@@ -8,6 +8,7 @@
 #include "vim/events.h"
 #include "vim/find_lines.h"
 #include "vim/jumps.h"
+#include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/motions.h"
 #include "vim/scratch.h"
@@ -15,6 +16,7 @@
 #include "vim/targets.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /// The same jump to the other side.
@@ -28,7 +30,7 @@ static uint32_t targets_far_turn(uint32_t command) {
 bool bk_vim_target_letter(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
     struct blk_vim *vim = window->vim;
     uint32_t command = move->command;
-    uint32_t letter = move->letter;
+    bk_vim_letter letter = move->whole != NULL ? *move->whole : bk_vim_letter_of(move->letter);
     const bool is_again = move->motion != BK_VIM_MOTION_FIND;
     if (is_again) {
         if (vim->find_command == 0) return false;
@@ -39,7 +41,7 @@ bool bk_vim_target_letter(bk_vim_window *window, const bk_vim_move *move, bk_vim
         vim->find_command = command;
         vim->find_letter = letter;
     }
-    const bk_vim_find find = {.letter = letter,
+    const bk_vim_find find = {.letter = &letter,
         .count = move->count == 0 ? 1U : move->count,
         .is_forward = command == 'f' || command == 't',
         .is_till = command == 't' || command == 'T',
@@ -48,11 +50,11 @@ bool bk_vim_target_letter(bk_vim_window *window, const bk_vim_move *move, bk_vim
     const bool is_found = vim->finds_lines ? bk_vim_find_letter_lines(window, &target->place, &find)
                                            : bk_vim_find_letter(window, &target->place, &find);
     if (!is_found) return false;
-    window->find_letter = letter;
+    window->find_letter = letter.point;
     window->is_finding = true;
     const bk_vim_event event = {.kind = BLK_VIM_EVENT_FIND,
         .window = window->id,
-        .letter = letter,
+        .letter = letter.point,
         .count = find.is_forward ? 1U : 0U};
     (void)bk_vim_event_add(vim, &event, (bk_vim_text){0}, (bk_vim_text){0});
     target->reach = find.is_forward ? BK_VIM_INCLUSIVE : BK_VIM_EXCLUSIVE;

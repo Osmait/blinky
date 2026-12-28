@@ -173,6 +173,15 @@ pub const Code = struct {
         return done;
     }
 
+    fn give_vim(code: *Code, context: *Context, vim: *Vim, text: []const u8) void {
+        const model = code.data.model;
+        const content = model.document_info().content;
+        const first = code.row_first(context);
+        model.show_from(first);
+        vim.write(model, text, now_ms(context));
+        code.after_vim(context, vim, first, content);
+    }
+
     fn after_vim(code: *Code, context: *Context, vim: *Vim, first: u32, content: u32) void {
         const model = code.data.model;
         const is_edited = model.document_info().content != content;
@@ -229,6 +238,8 @@ pub const Code = struct {
 
     fn write_in_vim(code: *Code, context: *Context, vim: *Vim, text: []const u8) void {
         var letters = (std.unicode.Utf8View.init(text) catch return).iterator();
+        // A command, as `r`, takes one of several code points whole, as an emoji with its tone of skin.
+        if (!vim.is_writing(code.data.model)) return code.give_vim(context, vim, text);
         while (letters.nextCodepoint()) |letter| _ = code.press_vim(context, vim, letter);
     }
 

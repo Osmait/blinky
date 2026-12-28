@@ -42,8 +42,8 @@ void bk_vim_block_yank(bk_vim_build *build, bk_vim_text line, const bk_vim_block
 
 /// What takes the place of the letters of the block with `r`. False if there are none. `columns` is
 /// how many the letter takes.
-bool bk_vim_block_replace(
-    bk_vim_build *build, bk_vim_text line, bk_vim_block *block, uint32_t letter, uint32_t columns);
+bool bk_vim_block_replace(bk_vim_build *build, bk_vim_text line, bk_vim_block *block,
+    bk_vim_text letter, uint32_t columns);
 
 typedef struct bk_vim_block_shift {
     uint32_t columns;

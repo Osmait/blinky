@@ -19,6 +19,9 @@ void bk_vim_run(struct blk_vim *vim, bool is_late);
 /// Tells the editor and the app how it all is after a call, and says if there was room for it.
 blk_result bk_vim_run_end(bk_vim_window *window);
 
+/// The next key of what goes on now, which stays there, or BK_VIM_NOWHERE.
+uint32_t bk_vim_run_next(const struct blk_vim *vim);
+
 /// One key more. False if a call of the app did too many: a macro that calls itself. Then all the
 /// keys that wait are gone.
 bool bk_vim_run_spend(bk_vim_window *window);

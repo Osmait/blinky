@@ -33,6 +33,12 @@ uint32_t bk_vim_other_case(uint32_t letter);
 /// and not its marks, and `\U` of a `:s` changes both, as in Vim.
 #define BK_VIM_MARK_IOTA 0x345U
 
+/// Adds a code point to a letter, which may have none yet. False if it is of the next one, or does
+/// not fit.
+bool bk_vim_letter_add(bk_vim_letter *letter, uint32_t point);
+/// A letter of one code point.
+bk_vim_letter bk_vim_letter_of(uint32_t point);
+
 bool bk_vim_is_digit(uint32_t letter);
 bool bk_vim_is_hex(uint32_t letter);
 bool bk_vim_is_alpha(uint32_t letter); // Of ASCII.

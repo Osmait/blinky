@@ -67,13 +67,14 @@ void bk_vim_old_column(bk_vim_window *window, const bk_vim_region *region);
 // The commands without a region.
 
 bool bk_vim_tilde(bk_vim_window *window, uint32_t count);
-bool bk_vim_replace_letters(bk_vim_window *window, uint32_t letter, uint32_t count);
+bool bk_vim_replace_letters(bk_vim_window *window, const bk_vim_letter *letter, uint32_t count);
 
 /// Whether the Tab of `r` goes by `'expandtab'` or `'smarttab'`. Then it is not a letter but a key,
 /// and the other function types it in Replace mode. A tab after CTRL-V is always a letter.
 bool bk_vim_replace_has_tabs(const bk_vim_window *window);
 bool bk_vim_replace_with_tabs(bk_vim_window *window, uint32_t count);
-bool bk_vim_replace_region(bk_vim_window *window, const bk_vim_region *region, uint32_t letter);
+bool bk_vim_replace_region(
+    bk_vim_window *window, const bk_vim_region *region, const bk_vim_letter *letter);
 bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_spaces);
 /// `J` and `gJ`, with the count that was typed. It has to end with `bk_vim_changed`.
 bool bk_vim_join_here(bk_vim_window *window, bool adds_spaces);
