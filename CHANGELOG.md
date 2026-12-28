@@ -15,6 +15,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   The same in `:g`, and `:s /a/b/` was refused.
 - **Vim**: CTRL-X and the key after it, as CTRL-X CTRL-O, change nothing in an insert, and CTRL-\ CTRL-N leaves any mode. An app
   that has CTRL-\ for itself takes it away with `:unmap`, as any other key.
+- In a block of code whose language is not loaded, as `mermaid` in Markdown or a script with only HTML, the line and block
+  comments change nothing, and brackets, words and Enter have no rules, as in Monaco. They were the ones of the language
+  outside: `<!-- let a = {}; -->`. The tokens that an app gives may say BLK_LANGUAGE_UNKNOWN for the same.
 - **Vim**: a `~` in `:s` stands for the last replacement that is a text. After a `\=` it wrote the expression itself.
 - **Vim**: an insert over a block that begins with an arrow, Home or End, as `<C-v>jI<End>;<Esc>`, writes what was typed in
   each line, and not a letter of the first one.

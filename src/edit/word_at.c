@@ -43,8 +43,8 @@ static bk_word word_part(const bk_word_line *read, uint32_t start, uint32_t end)
 
 // The part of one language around a token of a line. The tokens of a line may be thousands, and all
 // of them of one language, so whoever asks about many places keeps the last part.
-static void word_part_find(
-    bk_word_line *read, const bk_token *tokens, uint32_t count, uint32_t index) {
+static void word_part_find(const bk_editor *editor, bk_word_line *read, const bk_token *tokens,
+    uint32_t count, uint32_t index) {
     BK_ASSERT(index < count);
     BK_ASSERT(read->has_text);
     const uint32_t language = tokens[index].language;
@@ -53,7 +53,7 @@ static void word_part_find(
     while (index > 0 && tokens[index - 1U].language == language) index -= 1U;
     read->part = word_part(
         read, index == 0 ? 0U : tokens[index].start, end == count ? UINT32_MAX : tokens[end].start);
-    read->part_language = language;
+    read->part_language = bk_token_language(&tokens[index], editor->language);
     read->part_token = index;
 }
 
@@ -72,10 +72,9 @@ static bool word_at_line(bk_editor *editor, bk_word_line *read, uint32_t column,
     }
     BK_ASSERT(count > 0);
     const bool is_seen = read->part.start <= at && at < read->part.end;
-    if (!is_seen) word_part_find(read, tokens, count, bk_tokens_at(tokens, count, column));
+    if (!is_seen) word_part_find(editor, read, tokens, count, bk_tokens_at(tokens, count, column));
     for (uint32_t tries = 0; tries < 2; tries += 1U) {
-        const uint32_t own = read->part_language;
-        const uint32_t rules = own == BK_INDEX_NONE ? editor->language : own;
+        const uint32_t rules = read->part_language;
         const bk_word part = read->part;
         if (word_at_part(editor, read->text, part, rules, at, word)) {
             word->start += read->first;
@@ -84,7 +83,7 @@ static bool word_at_line(bk_editor *editor, bk_word_line *read, uint32_t column,
         }
         // The word that ends there may be of the language before.
         if (read->part_token == 0 || part.start != at) return false;
-        if (tries == 0) word_part_find(read, tokens, count, read->part_token - 1U);
+        if (tries == 0) word_part_find(editor, read, tokens, count, read->part_token - 1U);
     }
     return false;
 }
@@ -163,9 +162,9 @@ bool bk_word_is_whole(bk_editor *editor, bk_spot spot, bk_name text) {
     if (editor->languages != NULL && editor->language != BK_INDEX_NONE) {
         uint32_t count = 0;
         const bk_token *tokens = tokens_ready(editor, spot.line, &count);
-        const uint32_t own = tokens[bk_tokens_at(tokens, count, spot.column)].language;
-        const uint32_t language = own == BK_INDEX_NONE ? editor->language : own;
-        rules = &editor->languages->languages[language];
+        const bk_token *token = &tokens[bk_tokens_at(tokens, count, spot.column)];
+        const uint32_t language = bk_token_language(token, editor->language);
+        if (language != BK_INDEX_NONE) rules = &editor->languages->languages[language];
     }
     bk_word word = {.start = 0, .end = 0};
     if (!bk_language_word_next(rules, &editor->room, text, 0, &word)) return false;

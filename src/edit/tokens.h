@@ -17,7 +17,8 @@ typedef struct bk_colours bk_colours;
 
 /// From here to the next one, or to the end of the line. The one of the app, whose arrays are read
 /// where they are: another struct with the same fields would be another type for C. `language` is
-/// as the languages number them, or `BK_INDEX_NONE` for the one of the text, and `kind` is a
+/// as the languages number them, or `BK_INDEX_NONE` for the one of the text, or
+/// `BLK_LANGUAGE_UNKNOWN` for one inside that nobody knows, which has no rules: `kind` is a
 /// `bk_code_kind`. `type` is its name for the lexer, which says its colour, and commands do not
 /// read it. `has_brackets` is `containsBalancedBrackets`: its brackets are brackets, if it is
 /// plain.
@@ -115,6 +116,10 @@ bool bk_tokens_line(const bk_tokens *tokens, uint64_t version, uint32_t line,
 /// The token at a byte of a line, as `findTokenIndexAtOffset`: the last one that starts at it or
 /// before. A byte before the line is in the first one. The line has one at least.
 uint32_t bk_tokens_at(const bk_token *first, uint32_t count, int64_t byte);
+
+/// The language of a token in a text of language `own`, or `BK_INDEX_NONE` for one that has no
+/// rules: the null language of Monaco.
+uint32_t bk_token_language(const bk_token *token, uint32_t own);
 
 /// The kind of code of a letter inserted. False if nobody said.
 bool bk_tokens_inserting(

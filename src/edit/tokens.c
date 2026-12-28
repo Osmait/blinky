@@ -29,7 +29,8 @@ static bool tokens_are_good(const bk_token *first, uint32_t count, uint32_t lang
         if (index == 0 && token->start != 0) return false;
         if (index > 0 && token->start < first[index - 1U].start) return false;
         if (token->kind > BK_CODE_REGEX || token->type != 0) return false;
-        if (token->language != BK_INDEX_NONE && token->language >= languages_count) return false;
+        const uint32_t language = bk_token_language(token, BK_INDEX_NONE);
+        if (language != BK_INDEX_NONE && language >= languages_count) return false;
     }
     return true;
 }
@@ -158,6 +159,13 @@ bool bk_tokens_line(const bk_tokens *tokens, uint64_t version, uint32_t line,
         BK_ASSERT((*first)[index - 1U].start <= (*first)[index].start);
     }
     return true;
+}
+
+uint32_t bk_token_language(const bk_token *token, uint32_t own) {
+    BK_ASSERT(token != NULL);
+    BK_ASSERT(own != BLK_LANGUAGE_UNKNOWN);
+    if (token->language == BK_INDEX_NONE) return own;
+    return token->language == BLK_LANGUAGE_UNKNOWN ? BK_INDEX_NONE : token->language;
 }
 
 uint32_t bk_tokens_at(const bk_token *first, uint32_t count, int64_t byte) {

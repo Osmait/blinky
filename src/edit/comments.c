@@ -58,9 +58,7 @@ static uint32_t comment_language(bk_editor *editor, bk_spot spot) {
     const bk_token *first = NULL;
     uint32_t count = 0;
     if (!bk_tokens_ask_line(&editor->ask, spot.line.at, &first, &count)) return editor->language;
-    const uint32_t language = first[bk_tokens_at(first, count, spot.column)].language;
-    BK_ASSERT(language == BK_INDEX_NONE || language < editor->languages->count);
-    return language == BK_INDEX_NONE ? editor->language : language;
+    return bk_token_language(&first[bk_tokens_at(first, count, spot.column)], editor->language);
 }
 
 static bk_comment_marks comment_marks_of(const bk_editor *editor, uint32_t language) {

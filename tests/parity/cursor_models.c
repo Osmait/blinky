@@ -287,6 +287,13 @@ void play_model_undo_step(const json *record, uint32_t step, bool is_redo) {
     }
 }
 
+// One that the test did not register is the null language of Monaco.
+static uint32_t language_inside(const json *record, uint32_t node) {
+    const uint32_t language = language_named(record, node);
+    if (language != BK_INDEX_NONE || playing.languages == NULL) return language;
+    return play_is_null(record, node) ? BK_INDEX_NONE : BLK_LANGUAGE_UNKNOWN;
+}
+
 // The tokens of one line, at `first`. Answers how many.
 static uint32_t tokens_line_read(
     const json *record, model *of, uint32_t line, uint32_t list, uint32_t first) {
@@ -300,7 +307,7 @@ static uint32_t tokens_line_read(
         TEST_CHECK(kind >= 0 && kind <= (int64_t)BK_CODE_REGEX);
         of->tokens[count] = (bk_token){
             .start = play_spot_in(of->document, (int64_t)line + 1, units + 1).column,
-            .language = language_named(record, play_at(record, token, 2)),
+            .language = language_inside(record, play_at(record, token, 2)),
             .kind = (uint32_t)kind,
             .has_brackets = record->nodes[play_at(record, token, 3)].kind == JSON_TRUE,
         };

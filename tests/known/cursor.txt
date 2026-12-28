@@ -35,6 +35,7 @@ Blinky: reindent reindent 10
 [Monaco takes away the second cursor of a line that has blanks]
 Blinky: lines editor.action.indentLines 2
 Blinky: mix mix 47
+Blinky: mix with an unknown language inside mix 47
 
 [Monaco takes away a selection that shares a line with others]
 Blinky: comments comments 19

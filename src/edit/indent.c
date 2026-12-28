@@ -384,8 +384,8 @@ bool bk_indent_process(bk_editor *editor, bk_line line, uint32_t from, bk_name *
     }
     uint8_t *to = &editor->lines[copy->text - editor->lines];
     const uint32_t first = bk_tokens_at(tokens, count, from);
-    const uint32_t language = tokens[first].language == BK_INDEX_NONE ? editor->language
-                                                                      : tokens[first].language;
+    const uint32_t language = bk_token_language(&tokens[first], editor->language);
+    if (language == BK_INDEX_NONE) return true; // It has no brackets.
     BK_ASSERT(language < editor->languages->count);
     const bk_language *about = &editor->languages->languages[language];
     uint32_t write = 0;
@@ -444,7 +444,7 @@ static void indent_by_action(const bk_editor *editor, const bk_moves *moves, bk_
 
 // The language of a place, and the part of its line that is of it: `createScopedLineTokens`.
 typedef struct indent_scope {
-    uint32_t language;
+    uint32_t language; // Or `BK_INDEX_NONE` for one that has no rules.
     uint32_t start;
     uint32_t end;
     bool is_apart; // `isLanguageDifferentFromLineStart`.
@@ -452,8 +452,9 @@ typedef struct indent_scope {
 
 static uint32_t indent_token_language(const bk_editor *editor, const bk_token *token) {
     BK_ASSERT(editor->language < editor->languages->count);
-    BK_ASSERT(token->language == BK_INDEX_NONE || token->language < editor->languages->count);
-    return token->language == BK_INDEX_NONE ? editor->language : token->language;
+    const uint32_t language = bk_token_language(token, editor->language);
+    BK_ASSERT(language == BK_INDEX_NONE || language < editor->languages->count);
+    return language;
 }
 
 // A language with no other inside does not ask for the tokens, and neither does one that is alone.
@@ -521,6 +522,7 @@ static bool indent_enter_of(
     indent_scope after;
     if (!indent_scope_at(editor, first, start.size, &scope)) return false;
     if (!indent_scope_at(editor, last, end.size, &after)) return false;
+    if (scope.language == BK_INDEX_NONE) return false;
     // `IndentationContextProcessor`: the three texts without the brackets of strings and comments,
     // and each one only up to where another language starts.
     const uint32_t from = scope.is_apart ? scope.start : 0U;
@@ -595,6 +597,7 @@ static bool indent_rule_is(bk_editor *editor, bk_name text, uint32_t which) {
 // Whether the language has `indentationRules`.
 static bool indent_has_rules_of(const bk_editor *editor, uint32_t language) {
     BK_ASSERT(editor->languages != NULL);
+    if (language == BK_INDEX_NONE) return false;
     BK_ASSERT(language < editor->languages->count);
     const bk_own_rules *own = &editor->languages->languages[language].own;
     return own->indent_more != 0 || own->indent_less != 0 || own->indent_next != 0 ||
@@ -1299,6 +1302,7 @@ bool bk_indent_electric(bk_editor *editor, const bk_moves *moves, bk_spot place,
     if (!indent_line(editor, moves, place.line, INDENT_START, &line)) return false;
     indent_scope scope;
     if (!indent_scope_at(editor, place, line.size, &scope)) return false;
+    if (scope.language == BK_INDEX_NONE) return false;
     bk_name bracket;
     if (!indent_electric_text(editor, line, place, &scope, typed, &bracket)) return false;
     // `getClosingBracketInfo` knows the texts as they were written.

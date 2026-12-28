@@ -240,8 +240,8 @@ static bool pairs_put_line(
         if (end > size) end = size;
         bk_bracket_part part = {
             .line = pairs->line, .from = index == 0 ? 0 : token->start, .end = end};
-        const uint32_t language = token->language == BK_INDEX_NONE ? pairs->language
-                                                                   : token->language;
+        const uint32_t language = bk_token_language(token, pairs->language);
+        if (language == BK_INDEX_NONE) continue;
         while (part.from < part.end) {
             uint32_t start = 0;
             const uint32_t kind = bk_bracket_next(pairs->languages, language, &part, &start);

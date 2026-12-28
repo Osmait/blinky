@@ -161,6 +161,7 @@ function colourOuter(services, disposables, hasIndentation) {
 function colour(services, disposables, hasIndentation) {
 	services.invokeFunction(accessor => {
 		const languages = accessor.get(ILanguageService);
+		if (isInside === 2) { return; } // Nobody knows the one inside: its tokens are of the null language.
 		disposables.add(languages.registerLanguage({ id: 'ownMix' }));
 		disposables.add(accessor.get(ILanguageConfigurationService).register('ownMix', {
 			...pairs, ...(hasIndentation ? { indentationRules: javascriptIndentationRules } : {}), onEnterRules: javascriptOnEnterRules,
@@ -358,7 +359,7 @@ function session(next) {
 	}
 }
 
-suite(isInside ? 'Blinky: mix with a language inside' : isMore ? 'Blinky: more mix' : 'Blinky: mix', () => {
+suite(isInside === 2 ? 'Blinky: mix with an unknown language inside' : isInside ? 'Blinky: mix with a language inside' : isMore ? 'Blinky: more mix' : 'Blinky: mix', () => {
 	for (let index = 0; index < each; index++) {
 		if (index % parts === part) { test(`mix ${index}`, () => session(chance(seed + 500009 + index * 7919))); }
 	}

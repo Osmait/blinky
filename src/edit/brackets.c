@@ -224,10 +224,11 @@ static bool brackets_token_next(brackets_scan *scan) {
         uint32_t end = is_last ? scan->text.size : scan->tokens[index + 1U].start;
         if (end > scan->text.size) end = scan->text.size;
         BK_ASSERT(end > part->from);
-        if (token->kind == BK_CODE_PLAIN && token->has_brackets) {
+        const uint32_t language = bk_token_language(token, scan->brackets->language);
+        const bool is_code = token->kind == BK_CODE_PLAIN && token->has_brackets;
+        if (is_code && language != BK_INDEX_NONE) {
             part->end = end;
-            scan->token_language = token->language;
-            if (token->language == BK_INDEX_NONE) scan->token_language = scan->brackets->language;
+            scan->token_language = language;
             return true;
         }
         part->from = end;
@@ -329,8 +330,8 @@ static uint32_t brackets_kind_at(const bk_brackets *brackets, bk_tokens_ask *ask
         count = 1;
     }
     const uint32_t token = bk_tokens_at(tokens, count, place->of[BK_SUM_BYTES] - start);
-    uint32_t language = tokens[token].language;
-    if (language == BK_INDEX_NONE) language = brackets->language;
+    const uint32_t language = bk_token_language(&tokens[token], brackets->language);
+    if (language == BK_INDEX_NONE) return BK_BRACKET_NONE;
     const uint32_t kind = bk_bracket_kind_of(brackets->languages, language, name);
     if (kind == BK_BRACKET_NONE) return BK_BRACKET_NONE;
     return brackets_kind(brackets, kind)->is_close == is_close ? kind : BK_BRACKET_NONE;

@@ -25,7 +25,7 @@ typedef struct bk_word_line {
     bk_name text;
     // The last part of one language that somebody asked about. It is empty for none.
     bk_word part;
-    uint32_t part_language; // Or BK_INDEX_NONE for the one of the text.
+    uint32_t part_language; // Or BK_INDEX_NONE if it has no rules.
     uint32_t part_token;    // Its first token.
 } bk_word_line;
 

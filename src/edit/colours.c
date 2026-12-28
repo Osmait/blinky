@@ -335,7 +335,7 @@ static uint32_t colours_tokens(bk_colours *colours, const bk_line_colours *made)
         const blk_token *raw = &colours->raw[index];
         colours->tokens[index] = (bk_token){
             .start = index == 0 ? 0 : raw->start,
-            .language = raw->language < languages ? raw->language : BK_INDEX_NONE,
+            .language = raw->language < languages ? raw->language : BLK_LANGUAGE_UNKNOWN,
             .kind = bk_code_kind_of(bk_lexer_name(&colours->lexer, raw->type)),
             .type = raw->type,
             .has_brackets = true,

@@ -1,5 +1,5 @@
-// Enter where a text has a language inside of another one, as a script in HTML: the rules are the
-// ones of the language of the cursor, and they see only what is of it.
+// Enter and comments where a text has a language inside of another one, as a script in HTML: the
+// rules are the ones of the language of the cursor, and they see only what is of it.
 #define BLK_UNSTABLE
 #include "blinky.h"
 #include "blinky_grammars.h"
@@ -161,8 +161,28 @@ static void the_rules_see_only_their_language(void) {
     }
 }
 
+// A block of code of a language that is not loaded has no rules, and not the ones outside.
+static void nobody_knows_the_language_inside(void) {
+    static const char *const texts[] = {
+        "```mermaid\ngraph @TD\n```\n", "```mermaid\n@\n```\n", "<style>\na (@b)\n</style>\n"};
+    static const uint32_t kinds[] = {BLK_DO_LINE_COMMENT, BLK_DO_BLOCK_COMMENT};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        for (uint32_t which = 0; which < 2; which += 1) {
+            char before[TEXT_MAX];
+            const uint64_t place = cursor_take(texts[index], before);
+            world self;
+            world_open(&self, index < 2 ? IN_MARKDOWN : IN_HTML, before);
+            const blk_selection at = {.anchor = place, .cursor = place};
+            TEST_CHECK(blk_editor_select(self.editor, &at, 1, NULL) == BLK_OK);
+            const blk_editor_command comment = {.size = sizeof(comment), .kind = kinds[which]};
+            TEST_CHECK(blk_editor_do(self.editor, &comment, NULL) == BLK_NOTHING_TO_DO);
+            world_close(&self);
+        }
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_rules_are_of_the_language_inside),
-        TEST_CASE(the_rules_see_only_their_language)};
+        TEST_CASE(the_rules_see_only_their_language), TEST_CASE(nobody_knows_the_language_inside)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
