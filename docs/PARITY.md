@@ -24,4 +24,8 @@ folds, hints or a screen say `played by rows`, and they are of phase 3.
 `oracle/lsp.mjs` writes it, with `modules/lsp/methods.h`. The `layer` of each one is who does it: `module` if the client needs
 nobody, `core` if its answer becomes something that the core takes, and `app` if it is a value for the app.
 
+`parity/lsp-client.json` has every name that the capabilities of a client may have there. `oracle/lsp-client.mjs` writes it
+from the types that Neovim brings. `lsp_capabilities_test` fails if the client says another name, or if what it says is not
+what `tests/lsp/capabilities.txt` has. With `BLINKY_CAPABILITIES_WRITE=path` it writes that file again, to read what changed.
+
 To see how it goes: `build/check/ledger . parity/ledger.json`.

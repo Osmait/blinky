@@ -1,0 +1,117 @@
+general.positionEncodings [ utf-8 utf-16 utf-32 ]
+general.staleRequestSupport.cancel true
+general.staleRequestSupport.retryOnContentModified [ ]
+window.workDoneProgress true
+window.showMessage.messageActionItem.additionalPropertiesSupport true
+window.showDocument.support true
+workspace.applyEdit true
+workspace.configuration true
+workspace.workspaceFolders true
+workspace.workspaceEdit.documentChanges true
+workspace.workspaceEdit.normalizesLineEndings true
+workspace.workspaceEdit.resourceOperations [ create rename delete ]
+workspace.workspaceEdit.failureHandling abort
+workspace.didChangeConfiguration.dynamicRegistration true
+workspace.executeCommand.dynamicRegistration true
+workspace.textDocumentContent.dynamicRegistration true
+workspace.didChangeWatchedFiles.dynamicRegistration true
+workspace.didChangeWatchedFiles.relativePatternSupport true
+workspace.symbol.dynamicRegistration true
+workspace.symbol.symbolKind.valueSet [ 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 ]
+workspace.symbol.resolveSupport.properties [ location.range ]
+workspace.fileOperations.dynamicRegistration true
+workspace.fileOperations.didCreate true
+workspace.fileOperations.willCreate true
+workspace.fileOperations.didRename true
+workspace.fileOperations.willRename true
+workspace.fileOperations.didDelete true
+workspace.fileOperations.willDelete true
+workspace.codeLens.refreshSupport true
+workspace.diagnostics.refreshSupport true
+workspace.foldingRange.refreshSupport true
+workspace.inlayHint.refreshSupport true
+workspace.inlineValue.refreshSupport true
+workspace.semanticTokens.refreshSupport true
+textDocument.completion.dynamicRegistration true
+textDocument.completion.contextSupport true
+textDocument.completion.completionItem.snippetSupport true
+textDocument.completion.completionItem.commitCharactersSupport true
+textDocument.completion.completionItem.deprecatedSupport true
+textDocument.completion.completionItem.preselectSupport true
+textDocument.completion.completionItem.insertReplaceSupport true
+textDocument.completion.completionItem.labelDetailsSupport true
+textDocument.completion.completionItem.documentationFormat [ markdown plaintext ]
+textDocument.completion.completionItem.tagSupport.valueSet [ 1 ]
+textDocument.completion.completionItem.insertTextModeSupport.valueSet [ 1 2 ]
+textDocument.completion.completionItem.resolveSupport.properties [ documentation detail additionalTextEdits command ]
+textDocument.completion.completionItemKind.valueSet [ 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 ]
+textDocument.completion.completionList.itemDefaults [ editRange insertTextFormat insertTextMode ]
+textDocument.hover.dynamicRegistration true
+textDocument.hover.contentFormat [ markdown plaintext ]
+textDocument.signatureHelp.dynamicRegistration true
+textDocument.signatureHelp.contextSupport true
+textDocument.signatureHelp.signatureInformation.documentationFormat [ markdown plaintext ]
+textDocument.signatureHelp.signatureInformation.activeParameterSupport true
+textDocument.signatureHelp.signatureInformation.parameterInformation.labelOffsetSupport true
+textDocument.documentSymbol.dynamicRegistration true
+textDocument.documentSymbol.hierarchicalDocumentSymbolSupport true
+textDocument.documentSymbol.symbolKind.valueSet [ 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 ]
+textDocument.publishDiagnostics.relatedInformation true
+textDocument.publishDiagnostics.versionSupport true
+textDocument.publishDiagnostics.codeDescriptionSupport true
+textDocument.publishDiagnostics.dataSupport true
+textDocument.publishDiagnostics.tagSupport.valueSet [ 1 2 ]
+textDocument.diagnostic.dynamicRegistration true
+textDocument.diagnostic.relatedDocumentSupport true
+textDocument.synchronization.willSave true
+textDocument.synchronization.willSaveWaitUntil true
+textDocument.synchronization.didSave true
+textDocument.rename.dynamicRegistration true
+textDocument.rename.prepareSupport true
+textDocument.rename.prepareSupportDefaultBehavior 1
+textDocument.rangeFormatting.dynamicRegistration true
+textDocument.rangeFormatting.rangesSupport true
+textDocument.codeAction.dynamicRegistration true
+textDocument.codeAction.isPreferredSupport true
+textDocument.codeAction.disabledSupport true
+textDocument.codeAction.dataSupport true
+textDocument.codeAction.codeActionLiteralSupport.codeActionKind.valueSet [ quickfix refactor refactor.extract refactor.inline refactor.move refactor.rewrite source source.organizeImports source.fixAll ]
+textDocument.codeAction.resolveSupport.properties [ edit command ]
+textDocument.codeLens.dynamicRegistration true
+textDocument.codeLens.resolveSupport.properties [ command ]
+textDocument.documentLink.dynamicRegistration true
+textDocument.documentLink.tooltipSupport true
+textDocument.inlayHint.dynamicRegistration true
+textDocument.inlayHint.resolveSupport.properties [ tooltip textEdits label.tooltip label.location label.command ]
+textDocument.foldingRange.dynamicRegistration true
+textDocument.foldingRange.lineFoldingOnly true
+textDocument.foldingRange.foldingRangeKind.valueSet [ comment imports region ]
+textDocument.semanticTokens.dynamicRegistration true
+textDocument.semanticTokens.requests.range true
+textDocument.semanticTokens.requests.full.delta true
+textDocument.semanticTokens.tokenTypes [ namespace type class enum interface struct typeParameter parameter variable property enumMember event function method macro keyword modifier comment string number regexp operator decorator label ]
+textDocument.semanticTokens.tokenModifiers [ declaration definition readonly static deprecated abstract async modification documentation defaultLibrary ]
+textDocument.semanticTokens.formats [ relative ]
+textDocument.semanticTokens.serverCancelSupport true
+textDocument.semanticTokens.augmentsSyntaxTokens true
+textDocument.declaration.dynamicRegistration true
+textDocument.declaration.linkSupport true
+textDocument.definition.dynamicRegistration true
+textDocument.definition.linkSupport true
+textDocument.implementation.dynamicRegistration true
+textDocument.implementation.linkSupport true
+textDocument.typeDefinition.dynamicRegistration true
+textDocument.typeDefinition.linkSupport true
+textDocument.callHierarchy.dynamicRegistration true
+textDocument.colorProvider.dynamicRegistration true
+textDocument.documentHighlight.dynamicRegistration true
+textDocument.formatting.dynamicRegistration true
+textDocument.inlineCompletion.dynamicRegistration true
+textDocument.inlineValue.dynamicRegistration true
+textDocument.linkedEditingRange.dynamicRegistration true
+textDocument.moniker.dynamicRegistration true
+textDocument.onTypeFormatting.dynamicRegistration true
+textDocument.references.dynamicRegistration true
+textDocument.selectionRange.dynamicRegistration true
+textDocument.typeHierarchy.dynamicRegistration true
+notebookDocument.synchronization.dynamicRegistration true

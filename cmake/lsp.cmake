@@ -16,6 +16,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     target_link_libraries(${name} PRIVATE blinky_lsp)
   endfunction()
   blinky_lsp_test(lsp_answers_test tests/lsp/answers_test.c tests/lsp/server.c tests/text/app.c)
+  blinky_lsp_test(lsp_capabilities_test tests/lsp/capabilities_test.c tests/lsp/server.c
+    tests/text/app.c)
   blinky_lsp_test(lsp_frame_test tests/lsp/frame_test.c)
   blinky_lsp_test(lsp_glance_test tests/lsp/glance_test.c)
   blinky_lsp_test(lsp_glob_replay tests/lsp/glob_replay.c)

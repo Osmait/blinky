@@ -201,7 +201,8 @@ static void say_help(bk_lsp_write *write) {
     say_numbers(write, "valueSet", 26);
     say_close(write);
     say_close(write);
-    say_feature(write, "publishDiagnostics");
+    // A server sends these without being asked, so there is nothing to register.
+    say_open(write, "publishDiagnostics");
     say_yes(write, "relatedInformation");
     say_yes(write, "versionSupport");
     say_yes(write, "codeDescriptionSupport");
