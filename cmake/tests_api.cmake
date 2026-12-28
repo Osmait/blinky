@@ -1,0 +1,132 @@
+# The tests of the public API, over an editor as an app has it.
+
+blinky_test(api_brackets_test tests/api/brackets_test.c tests/api/brackets_world.c
+  tests/api/view_world.c tests/text/app.c)
+target_link_libraries(api_brackets_test PRIVATE blinky_grammars)
+blinky_test(api_growth_test tests/api/growth_test.c tests/text/app.c)
+blinky_test(api_parts_test tests/api/parts_test.c tests/api/parts_model.c tests/text/app.c)
+target_link_libraries(api_parts_test PRIVATE blinky_grammars)
+blinky_test(api_document_colours_test tests/api/document_colours_test.c tests/api/brackets_world.c
+  tests/api/view_world.c tests/text/app.c)
+target_link_libraries(api_document_colours_test PRIVATE blinky_grammars)
+blinky_test(api_view_brackets_test tests/api/view_brackets_test.c tests/api/brackets_world.c
+  tests/api/view_world.c tests/text/app.c)
+target_link_libraries(api_view_brackets_test PRIVATE blinky_grammars)
+blinky_test(api_indents_test tests/api/indents_test.c tests/api/view_world.c tests/text/app.c)
+target_link_libraries(api_indents_test PRIVATE blinky_grammars)
+blinky_test(api_folds_test tests/api/folds_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_view_guides_test tests/api/view_guides_test.c tests/api/brackets_world.c
+  tests/api/view_world.c tests/text/app.c)
+target_link_libraries(api_view_guides_test PRIVATE blinky_grammars)
+blinky_test(api_colours_test tests/api/colours_test.c tests/text/app.c)
+target_link_libraries(api_colours_test PRIVATE blinky_grammars)
+blinky_test(api_grammars_test tests/api/grammars_test.c tests/text/app.c)
+target_link_libraries(api_grammars_test PRIVATE blinky_grammars)
+blinky_test(api_mends_test tests/api/mends_test.c tests/api/view_world.c tests/text/app.c)
+target_link_libraries(api_mends_test PRIVATE blinky_grammars)
+blinky_test(api_completion_test tests/api/completion_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_signatures_test tests/api/signatures_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_refused_test tests/api/refused_test.c tests/text/app.c)
+blinky_test(api_pattern_test tests/api/pattern_test.c tests/text/app.c)
+blinky_test(api_picks_test tests/api/picks_test.c tests/text/app.c)
+blinky_program(api_code_tokens_test tests/api/code_tokens_test.c tests/api/lexer_app.c
+  tests/text/app.c tests/test.c)
+target_link_libraries(api_code_tokens_test PRIVATE blinky_grammars)
+# Its random sessions take long, so each one runs a fourth of them.
+foreach(part RANGE 3)
+  add_test(NAME api_code_tokens_test_${part} COMMAND api_code_tokens_test)
+  set_tests_properties(api_code_tokens_test_${part} PROPERTIES TIMEOUT 60
+    ENVIRONMENT "BLINKY_TEST_PART=${part}/4;${sanitizer_environment}")
+endforeach()
+blinky_test(api_convert_test tests/api/convert_test.c)
+blinky_test(api_pieces_test tests/api/pieces_test.c)
+blinky_test(api_decorations_test tests/api/decorations_test.c tests/api/view_world.c
+  tests/text/app.c)
+blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
+blinky_test(api_authors_test tests/api/authors_test.c tests/text/app.c)
+blinky_test(api_versions_test tests/api/versions_test.c tests/text/app.c)
+blinky_test(api_editor_test tests/api/editor_test.c tests/text/app.c)
+target_link_libraries(api_editor_test PRIVATE blinky_grammars)
+blinky_test(api_given_test tests/api/given_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_finding_test tests/api/finding_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_finding_room_test tests/api/finding_room_test.c tests/text/app.c)
+blinky_test(api_finding_parts_test tests/api/finding_parts_test.c tests/api/view_world.c
+  tests/text/app.c)
+blinky_test(api_finding_rounds_test tests/api/finding_rounds_test.c tests/api/view_world.c
+  tests/text/app.c)
+blinky_test_split(api_finding_rounds_test 3)
+blinky_test(api_letters_moved_test tests/api/letters_moved_test.c tests/text/app.c)
+blinky_test(api_diff_test tests/api/diff_test.c tests/text/app.c)
+blinky_test(api_suggestions_test tests/api/suggestions_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test_split(api_suggestions_test 8)
+target_link_libraries(api_suggestions_test PRIVATE blinky_grammars)
+blinky_test(api_version_test tests/api/version_test.c)
+blinky_test(api_smaller_test tests/api/smaller_test.c tests/text/app.c)
+blinky_test(api_outline_test tests/api/outline_test.c)
+blinky_test(api_pairs_test tests/api/pairs_test.c tests/text/app.c)
+target_link_libraries(api_pairs_test PRIVATE blinky_grammars)
+blinky_test(api_hinting_test tests/api/hinting_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_formatting_test tests/api/formatting_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_next_edit_test tests/api/next_edit_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_next_edit_show_test tests/api/next_edit_show_test.c tests/api/view_world.c
+  tests/text/app.c)
+target_link_libraries(api_next_edit_show_test PRIVATE blinky_grammars)
+blinky_test(api_next_edit_order_test tests/api/next_edit_order_test.c
+  tests/api/next_edit_order_model.c tests/api/view_world.c tests/text/app.c)
+blinky_test_split(api_next_edit_order_test 4)
+blinky_test(api_next_edit_go_test tests/api/next_edit_go_test.c tests/api/view_world.c
+  tests/text/app.c)
+blinky_test(api_actions_test tests/api/actions_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_headings_test tests/api/headings_test.c tests/text/app.c)
+target_link_libraries(api_headings_test PRIVATE blinky_grammars)
+blinky_test(api_echoes_test tests/api/echoes_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_growing_test tests/api/growing_test.c tests/api/view_world.c tests/text/app.c)
+target_link_libraries(api_growing_test PRIVATE blinky_grammars)
+blinky_test(api_sticky_test tests/api/sticky_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_scan_test tests/api/scan_test.c tests/text/app.c)
+blinky_test(api_answer_test tests/api/answer_test.c tests/text/app.c)
+blinky_test(api_any_command_test tests/api/any_command_test.c tests/api/any_command.c)
+blinky_test(api_command_next_test tests/api/command_next_test.c tests/api/command_next_model.c
+  tests/text/app.c)
+target_link_libraries(api_command_next_test PRIVATE blinky_grammars)
+blinky_test(api_editor_edit_test tests/api/editor_edit_test.c tests/api/editor_edit_model.c
+  tests/text/app.c)
+blinky_test(api_limits_test tests/api/limits_test.c tests/api/limits_model.c tests/text/app.c)
+blinky_test(api_room_each_test tests/api/room_each_test.c tests/api/command_world.c
+  tests/growth/sweep_commands.c tests/text/app.c)
+target_link_libraries(api_room_each_test PRIVATE blinky_grammars)
+blinky_test(known_test tests/known_test.c tests/known.c)
+blinky_program(every_command_test tests/api/every_command_test.c tests/api/command_world.c
+  tests/growth/sweep_commands.c tests/known.c tests/odd.c tests/test.c tests/text/app.c)
+target_link_libraries(every_command_test PRIVATE blinky_grammars)
+foreach(part RANGE 7)
+  add_test(NAME every_command_test_${part}
+    COMMAND every_command_test "${PROJECT_SOURCE_DIR}/tests/known/commands.txt" ${part} 8)
+  set_tests_properties(every_command_test_${part} PROPERTIES TIMEOUT 60
+    ENVIRONMENT "${sanitizer_environment}")
+endforeach()
+blinky_test_split(api_room_each_test 9)
+blinky_test(api_settings_test tests/api/settings_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_view_test tests/api/view_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_view_order_test tests/api/view_order_test.c tests/api/view_world.c
+  tests/text/app.c)
+target_link_libraries(api_view_order_test PRIVATE blinky_grammars)
+blinky_test(api_view_frame_test tests/api/view_frame_test.c tests/api/view_world.c
+  tests/text/app.c)
+target_link_libraries(api_view_frame_test PRIVATE blinky_grammars)
+blinky_test(api_reader_test tests/api/reader_test.c tests/api/view_world.c tests/text/app.c)
+blinky_test(api_server_tokens_test tests/api/server_tokens_test.c tests/api/view_world.c
+  tests/text/app.c)
+blinky_test(api_view_items_test tests/api/view_items_test.c tests/api/view_world.c
+  tests/text/app.c)
+blinky_test(api_order_test tests/api/order_test.c tests/text/app.c)
+target_link_libraries(api_order_test PRIVATE blinky_grammars)
+blinky_test(api_waiting_test tests/api/waiting_test.c tests/text/app.c)
+blinky_test_split(api_waiting_test 2)
+target_link_libraries(api_waiting_test PRIVATE blinky_grammars)
+blinky_test(api_many_cursors_test tests/api/many_cursors_test.c tests/text/app.c)
+target_link_libraries(api_many_cursors_test PRIVATE blinky_grammars)
+blinky_test_split(api_many_cursors_test 5)
+blinky_test(api_layout_test tests/api/layout_test.c tools/json/json.c)
+target_include_directories(api_layout_test PRIVATE tools/json)
+blinky_test(api_text_test tests/api/text_test.c tests/text/app.c)

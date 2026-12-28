@@ -1,4 +1,4 @@
-// Breaks a rule on purpose. `cmake/developer.cmake` checks that it is rejected.
+// Breaks a rule on purpose. `cmake/lint.cmake` checks that it is rejected.
 // The text of a page of a large file is read after its blocks were given back, or more of it than
 // what was written.
 #include "base/arena.h"

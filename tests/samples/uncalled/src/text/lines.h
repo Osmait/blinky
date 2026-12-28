@@ -1,4 +1,4 @@
-// Breaks a rule on purpose. `cmake/developer.cmake` checks that it is rejected.
+// Breaks a rule on purpose. `cmake/contents.cmake` checks that it is rejected.
 // Nobody calls the second function, although a comment names bk_lines_last().
 #pragma once
 

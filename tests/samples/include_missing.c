@@ -1,4 +1,4 @@
-// Breaks a rule on purpose. `cmake/developer.cmake` checks that it is rejected.
+// Breaks a rule on purpose. `cmake/lint.cmake` checks that it is rejected.
 // `uint64_t` arrives through another header.
 #include "base/arena.h"
 

@@ -1,0 +1,55 @@
+# The tools of `tools/`, and what they check.
+
+blinky_program(tidy tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c tools/tidy/scan.c)
+target_include_directories(tidy PRIVATE tools/tidy)
+add_test(NAME tidy COMMAND tidy "${PROJECT_SOURCE_DIR}")
+add_test(NAME tidy_samples COMMAND tidy --samples)
+set(version_check -P "${PROJECT_SOURCE_DIR}/cmake/check_version.cmake")
+add_test(NAME version COMMAND ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}"
+  -D "PACKAGE=${PROJECT_SOURCE_DIR}/build.zig.zon"
+  -D "CHANGES=${PROJECT_SOURCE_DIR}/CHANGELOG.md" ${version_check})
+foreach(sample IN ITEMS "package:and blinky.h has" "release:is not in data/api"
+    "title:has no title for")
+  string(REGEX REPLACE ":.*" "" name "${sample}")
+  string(REGEX REPLACE ".*:" "" expected "${sample}")
+  set(package "${PROJECT_SOURCE_DIR}/build.zig.zon")
+  if(name STREQUAL "package")
+    set(package "${PROJECT_SOURCE_DIR}/tests/samples/version_package.zon")
+  endif()
+  set(changes "${PROJECT_SOURCE_DIR}/tests/samples/version_${name}.md")
+  add_test(NAME sample_version_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
+    -D "ROOT=${PROJECT_SOURCE_DIR}" -D "PACKAGE=${package}" -D "CHANGES=${changes}"
+    ${version_check})
+endforeach()
+blinky_program(promise tools/promise/main.c tools/promise/promise.c tools/promise/samples.c)
+target_include_directories(promise PRIVATE tools/promise)
+add_test(NAME promise_samples COMMAND promise --samples)
+# What the last release has in its stable part has to be here, as it was.
+file(GLOB released CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/data/api/blinky-*.h")
+if(NOT released)
+  message(FATAL_ERROR "The header of the last release is not in data/api")
+endif()
+foreach(header IN LISTS released)
+  cmake_path(GET header STEM LAST_ONLY release)
+  add_test(NAME promise_${release} COMMAND promise "${header}" "${PROJECT_SOURCE_DIR}/include/blinky.h")
+endforeach()
+
+# The target writes the table. The test says whether somebody forgot to run it.
+set(unicode_table "${PROJECT_SOURCE_DIR}/src/base/unicode_tables.h"
+  "${PROJECT_SOURCE_DIR}/src/base/unicode_folds.h"
+  "${PROJECT_SOURCE_DIR}/src/rules/unicode_properties.h"
+  "${PROJECT_SOURCE_DIR}/src/base/unicode_cases.h"
+  "${PROJECT_SOURCE_DIR}/modules/vim/emoji_ranges.h"
+  "${PROJECT_SOURCE_DIR}/src/base/unicode_bidi.h")
+blinky_program(unicode tools/unicode/main.c tools/unicode/files.c tools/unicode/properties.c
+  tools/unicode/bidi.c)
+target_include_directories(unicode PRIVATE tools/unicode)
+add_custom_target(unicode_tables COMMAND unicode "${unicode_folder}" ${unicode_table} VERBATIM)
+add_test(NAME unicode COMMAND unicode --check "${unicode_folder}" ${unicode_table})
+add_test(NAME sample_unicode COMMAND ${CMAKE_COMMAND} -D "EXPECTED=it is not what the files"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- $<TARGET_FILE:unicode> --check
+  "${unicode_folder}" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
+  "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
+  "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
+  "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")

@@ -1,4 +1,4 @@
-// Breaks a rule on purpose. `cmake/developer.cmake` checks that it is rejected.
+// Breaks a rule on purpose. `cmake/lint.cmake` checks that it is rejected.
 // A place that nobody has is read, in the structure that the first letter of the argument says.
 #include "base/arena.h"
 #include "base/result.h"

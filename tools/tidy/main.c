@@ -101,11 +101,14 @@ static uint32_t repository_check(void) {
     static tidy_report report;
     const size_t length = file_read("CMakeLists.txt", whole.build, sizeof(whole.build));
     size_t end = length;
-    static const char *const parts[] = {"cmake/developer.cmake", "cmake/growth.cmake",
-        "cmake/large.cmake", "cmake/large_library.cmake", "cmake/lsp.cmake",
-        "cmake/lsp_library.cmake", "cmake/simulator.cmake", "cmake/treesitter.cmake",
-        "cmake/web.cmake", "cmake/guide.cmake", "cmake/together.cmake",
-        "cmake/together_library.cmake", "cmake/vim.cmake", "cmake/vim_library.cmake"};
+    static const char *const parts[] = {"cmake/benches.cmake", "cmake/contents.cmake",
+        "cmake/fuzzers.cmake", "cmake/growth.cmake", "cmake/large.cmake",
+        "cmake/large_library.cmake", "cmake/lint.cmake", "cmake/lsp.cmake",
+        "cmake/lsp_library.cmake", "cmake/simulator.cmake", "cmake/tests_api.cmake",
+        "cmake/tests_core.cmake", "cmake/tests_parity.cmake", "cmake/tests_terminal.cmake",
+        "cmake/tools.cmake", "cmake/treesitter.cmake", "cmake/web.cmake", "cmake/guide.cmake",
+        "cmake/together.cmake", "cmake/together_library.cmake", "cmake/vim.cmake",
+        "cmake/vim_library.cmake"};
     for (size_t index = 0; index < sizeof(parts) / sizeof(parts[0]); index += 1) {
         if (end >= sizeof(whole.build)) stop("too long", parts[index]);
         end += file_read(parts[index], &whole.build[end], sizeof(whole.build) - end);

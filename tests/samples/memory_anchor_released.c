@@ -1,4 +1,4 @@
-// Breaks a rule on purpose. `cmake/developer.cmake` checks that it is rejected.
+// Breaks a rule on purpose. `cmake/lint.cmake` checks that it is rejected.
 // The place of an anchor is read after the anchor was given back.
 #include "base/result.h"
 #include "text/anchors.h"

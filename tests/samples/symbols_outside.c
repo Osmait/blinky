@@ -1,4 +1,4 @@
-// Breaks a rule on purpose. `cmake/developer.cmake` checks that it is rejected.
+// Breaks a rule on purpose. `cmake/contents.cmake` checks that it is rejected.
 #include <stdint.h>
 
 void *sample_allocate(uint32_t size_bytes);
