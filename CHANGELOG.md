@@ -6,6 +6,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 - **Vim**: `$`, `\n`, `\%$` and the other patterns of one place are not found in the middle of an emoji of several. `:s/$/;/`
   put the `;` inside of it, and `:s/\n/ /` did not join the line. Two flags together are two letters.
+- **Vim**: `@:` inside of a `:normal` runs the line of before, and not the `:normal` itself: `:g/foo/norm @:` changed nothing.
+  The register `:` has the last line that ended, if a person typed some key of it: one that is all of a mapping or of a macro
+  leaves it as it was, and does not go to the history either.
+- **Vim**: `@.` types the last insert as commands. It did nothing.
+- **Vim**: with a mapping of `0`, as `nnoremap 0 ^`, the zero of `20G` or `d10l` is of the count.
 - **Vim**: a pattern may have any number of `\<` and `\>`. With four of them, as in `/\<TODO\>\|\<FIXME\>`, it was refused with
   E363. They are also faster: `:%s/\<\w/x/g` over 2.4 MB took some 400 ms and takes 250. A `blk_pattern` does the same with the
   new flag `BLK_PATTERN_WORDS`, and `blk_pattern_words_set` says what a word is.

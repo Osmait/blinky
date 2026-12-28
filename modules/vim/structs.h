@@ -478,6 +478,7 @@ typedef struct bk_vim_command_line {
     bool is_literal;
     bk_vim_paste paste;
     bool is_confirm; // It is the question of `:s///c`.
+    bool has_typed;  // A person typed some of its keys, and not only a mapping or a macro.
 } bk_vim_command_line;
 
 typedef struct bk_vim_match {
@@ -776,6 +777,7 @@ typedef struct bk_vim_frame {
     bool has_replaced; // A `:s` of a `:g` changed something, so it ends at a first letter.
     // The CTRL-O that a `:normal` is the command of, which its own keys know nothing about.
     bool one_command_replaces;
+    bool ends_command; // With it ends a line that was typed, or that a macro types.
     uint32_t one_command;
     uint32_t one_command_frames;
     uint32_t one_command_keys;
@@ -903,6 +905,11 @@ struct blk_vim {
     bk_vim_kept insert_last;
     bool has_insert_last; // Nothing may be what was typed in it.
     bk_vim_kept command_last;
+    // The line that somebody typed, until a line ends: what runs inside of it sees the one before.
+    bk_vim_kept command_next;
+    bool has_command_next;
+    bool is_command_again; // The line of now is of `@:`.
+    bool is_key_typed;     // The key of now, and not of a mapping nor of a macro.
     bool clipboard_is_fresh;
     uint32_t tag_next;
     uint32_t stamp_last; // Of the marks of letters.

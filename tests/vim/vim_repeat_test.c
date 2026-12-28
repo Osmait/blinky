@@ -276,6 +276,82 @@ static void a_command_that_waited_is_typed_once(void) {
     vim_world_close(&world);
 }
 
+/// `@:` and the register of `:` have the last line that a person typed some key of, and that ended.
+/// One that ran `@:` is not it. The answers are the ones of Neovim 0.13.
+static void the_last_line_is_one_that_ended(void) {
+    static const vim_row rows[] = {
+        {"a one a\nb a a a\na a a a\nend", ":s/a/X/<CR>:%norm @:<CR>",
+            "X one X\nb X a a\nX a a a\nend", 24},
+        {"a one a\nb a a a\na a a a\nend", ":s/a/X/<CR>:2norm @:@@<CR>",
+            "X one a\nb X X a\na a a a\nend", 8},
+        {"a one a\nb a a a\na a a a\nend", ":s/a/X/<CR>:g/a/norm @:<CR>",
+            "X one X\nb X a a\nX a a a\nend", 16},
+        {"a one a\nb a a a\na a a a\nend", ":s/a/X/<CR>:norm @:<CR>jj@:G\":p",
+            "X one X\nb a a a\nX a a a\nes/a/X/nd", 30},
+        {"a one a\nb a a a\na a a a\nend", ":s/a/X/|s/one/T/<CR>:%norm @:<CR>G\":p",
+            "X T X\nb X a a\nX a a a\nes/a/X/|s/one/T/nd", 37},
+        {"a one a\nb a a a\na a a a\nend", ":s/a/X/<CR>:norm \":p<CR>G\":p",
+            "Xs/a/X/ one a\nb a a a\na a a a\nendnorm \":p", 40},
+        {"a one a\nb a a a\na a a a\nend", ":s/a/X/<CR>:put :<CR>G\":p",
+            "X one a\ns/a/X/\nb a a a\na a a a\neput :nd", 36},
+        {"a one a\nb a a a\na a a a\nend", "qa:s/a/Z/<CR>q:s/o/P/<CR>@aG\":p",
+            "Z Pne Z\nb a a a\na a a a\nes/o/P/nd", 30},
+        {"a one a\nb a a a\na a a a\nend", ":s/a/X/<CR>:nnoremap Q :s/a/M/<lt>CR><CR>jQG\":p",
+            "X one a\nb M a a\na a a a\nennoremap Q :s/a/M/<CR>nd", 46},
+        {"a one a\nb a a a\na a a a\nend", ":nnoremap Q :s/a/M/<CR>:s/a/X/<CR>jQ<CR>G\":p",
+            "X one a\nb M a a\na a a a\nes/a/M/nd", 30},
+        {"a one a\nb a a a\na a a a\nend", ":nnoremap Q :s/a/M/<lt>CR><CR>:s/a/X/<CR>jQj:<Up><CR>",
+            "X one a\nb M a a\nX a a a\nend", 16},
+        {"a one a\nb a a a\na a a a\nend", ":s/a/X/<CR>j&G\":p", "X one a\nb X a a\na a a a\nesnd",
+            25},
+        {"a one a\nb a a a\na a a a\nend", ":s/a/X/<CR>:norm! j&<CR>G\":p",
+            "X one a\nb X a a\na a a a\nenorm! j&nd", 32},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
+/// `@.` types the last insert as commands.
+static void the_last_insert_may_be_commands(void) {
+    static const vim_row rows[] = {
+        {"foo bar\nab cd ef gh\nij kl", "ix<Esc>j@.", "xfoo bar\nb cd ef gh\nij kl", 9},
+        {"foo bar\nab cd ef gh\nij kl", "ix<Esc>j2@.@@", "xfoo bar\ncd ef gh\nij kl", 9},
+        {"foo bar\nab cd ef gh\nij kl", "ix<BS>dw<Esc>j@.", "dwfoo bar\ncd ef gh\nij kl", 10},
+        {"foo bar\nab cd ef gh\nij kl", "ix<Esc>qaj@.qgg2@a", "xfoo bar\n cd ef gh\nj kl", 19},
+        {"foo bar\nab cd ef gh\nij kl", "ix<Esc>:2norm @.<CR>@@", "xfoo bar\n cd ef gh\nij kl", 9},
+        {"foo bar\nab cd ef gh\nij kl", "odw<CR>x<Esc>gg@.", "bar\nw\nx\nab cd ef gh\nij kl", 4},
+        {"foo bar\nab cd ef gh\nij kl", "qa@.xq", "oo bar\nab cd ef gh\nij kl", 0},
+        {"foo bar\nab cd ef gh\nij kl", ":norm @.x<CR>", "foo bar\nab cd ef gh\nij kl", 0},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
+/// The zero of a count is not looked for in the mappings, and any other one is.
+static void a_zero_of_a_count_has_no_mapping(void) {
+    static const vim_row rows[] = {
+        {"abcdefghijklmnopqrstuvwxyz\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12",
+            ":noremap 0 ^<CR>10lx",
+            "abcdefghijlmnopqrstuvwxyz\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12", 10},
+        {"abcdefghijklmnopqrstuvwxyz\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12",
+            ":noremap 0 ^<CR>d10l",
+            "klmnopqrstuvwxyz\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12", 0},
+        {"abcdefghijklmnopqrstuvwxyz\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12",
+            ":noremap 0 ^<CR>10dd", "l11\nl12", 0},
+        {"abcdefghijklmnopqrstuvwxyz\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12",
+            ":noremap 0 ^<CR>V10jd", "l12", 0},
+        {"abcdefghijklmnopqrstuvwxyz\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12",
+            ":noremap 0 $<CR>0x",
+            "abcdefghijklmnopqrstuvwxy\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12", 24},
+        {"abcdefghijklmnopqrstuvwxyz\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12",
+            ":noremap 0 $<CR>5l2d0", "abcde\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12", 4},
+        {"abcdefghijklmnopqrstuvwxyz\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12",
+            ":noremap 01 x<CR>201lx01",
+            "abcdefghijklmnopqrstuvwx\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12", 23},
+        {"ab0cd\nef0", ":noremap 0 $<CR>f0r0x:s/0/<C-v>0/<CR>", "abcd\nef0", 2},
+        {"ab0cd\nef0", ":noremap 0 $<CR>20i0<Esc>", "00000000000000000000ab0cd\nef0", 19},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(an_area_is_typed_again),
@@ -292,6 +368,9 @@ int main(void) {
         TEST_CASE(an_area_of_the_mouse_has_its_size),
         TEST_CASE(a_command_of_a_plugin_is_over_an_area_too),
         TEST_CASE(a_command_that_waited_is_typed_once),
+        TEST_CASE(the_last_line_is_one_that_ended),
+        TEST_CASE(the_last_insert_may_be_commands),
+        TEST_CASE(a_zero_of_a_count_has_no_mapping),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

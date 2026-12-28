@@ -195,6 +195,10 @@ static run_mapped run_map(bk_vim_window *window, bool is_late) {
     if (mode == 0) return RUN_KEY;
     BK_ASSERT(waiting.count > 0);
     if (!waiting.keys[waiting.count - 1U].can_map) return RUN_KEY;
+    // The zero of `10` is of the count, also with a mapping of `0`.
+    const bool is_command = (mode & (BK_VIM_MAP_INSERT | BK_VIM_MAP_LINE)) == 0;
+    const bool is_zero = waiting.keys[waiting.count - 1U].key == '0';
+    if (is_command && is_zero && window->pending.count > 0) return RUN_KEY;
     bk_vim_map_found found = bk_vim_map_find(&vim->mappings, mode, &waiting);
     // A mapping may start in a turn of a macro and end in the next one.
     while (found.turns_at != BK_VIM_NOWHERE) {
@@ -237,6 +241,7 @@ static run_mapped run_map(bk_vim_window *window, bool is_late) {
 static bool run_dispatch(bk_vim_window *window, bk_vim_typed typed) {
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(window->cursor <= UINT32_MAX - 1U);
+    window->vim->is_key_typed = typed.is_typed;
     if (typed.key == BK_VIM_KEY_NOTHING || typed.key == BK_VIM_KEY_IGNORE) return true;
     if (typed.key == BK_VIM_KEY_INSERT_AGAIN || typed.key == BK_VIM_KEY_REPLACE_AGAIN) {
         bk_vim_insert_after_macro(window, typed.key == BK_VIM_KEY_REPLACE_AGAIN);

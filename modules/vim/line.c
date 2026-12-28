@@ -44,6 +44,7 @@ void bk_vim_line_open(bk_vim_window *window, uint32_t kind, bk_vim_text text, ui
     line->is_literal = false;
     line->paste = BK_VIM_PASTE_NONE;
     line->is_confirm = false;
+    line->has_typed = false;
     const bool is_set = bk_vim_kept_set(&line->text, text);
     BK_ASSERT(is_set);
     line->cursor = line->text.size;
@@ -91,9 +92,13 @@ static bool line_run(bk_vim_window *window) {
     const bk_vim_text line = bk_vim_text_keep(&vim->scratch, bk_vim_kept_text(&window->line.text));
     const uint32_t kind = window->line.kind;
     const uint32_t count = window->line.count;
+    const bool is_typed = window->line.has_typed;
     BK_ASSERT(kind == ':' || kind == '/' || kind == '?');
     if (vim->scratch.is_full) return false;
-    bk_vim_history_add(line_history(window), line, vim->options.history);
+    // As in Vim, a command that is all of a mapping or of a macro is not there, and a search is.
+    if (is_typed || kind != ':') {
+        bk_vim_history_add(line_history(window), line, vim->options.history);
+    }
     line_close(window);
     BK_ASSERT(window->mode != BK_VIM_COMMAND_LINE);
     window->pending.line = line;
@@ -104,7 +109,7 @@ static bool line_run(bk_vim_window *window) {
         .frames = vim->frames_count,
         .is_held = window->pending.op != BK_VIM_OP_NONE};
     bk_vim_pending_clear(window);
-    if (!bk_vim_ex_type(window, line)) return false;
+    if (!bk_vim_ex_type(window, line, is_typed)) return false;
     // The keys of a `:normal` are not done yet.
     if (!window->held.is_held || vim->frames_count > window->held.frames) return true;
     return bk_vim_line_held(window);
@@ -418,6 +423,7 @@ bool bk_vim_line_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     BK_ASSERT(window->mode == BK_VIM_COMMAND_LINE);
     BK_ASSERT(window->buffer != NULL);
     if (window->line.is_confirm) return bk_vim_confirm_key(window, key);
+    if (is_typed) window->line.has_typed = true;
     if (window->line.is_literal) return line_literal(window, key);
     if (window->line.paste != BK_VIM_PASTE_NONE) return line_register(window, key);
     if (bk_vim_map_is_forgotten(&window->vim->mappings, BK_VIM_MAP_LINE, key)) {

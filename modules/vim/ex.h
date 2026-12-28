@@ -21,8 +21,12 @@ bool bk_vim_frame_push(bk_vim_window *window, bk_vim_frame *frame);
 /// Takes the last one away.
 void bk_vim_frame_drop(struct blk_vim *vim);
 
-/// Does a line as if a person typed it: it is the one of `@:` too.
-bool bk_vim_ex_type(bk_vim_window *window, bk_vim_text line);
+/// Does a line that comes from the keys. If a person typed some of them, it is the one of `@:` once
+/// it ends.
+bool bk_vim_ex_type(bk_vim_window *window, bk_vim_text line, bool is_typed);
+
+/// A line of the keys ended, whatever it did.
+void bk_vim_ex_ended(struct blk_vim *vim);
 
 /// A file, and where it opens.
 typedef struct bk_vim_ex_where {

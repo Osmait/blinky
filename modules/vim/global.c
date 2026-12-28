@@ -127,6 +127,7 @@ void bk_vim_frame_drop(struct blk_vim *vim) {
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     vim->frames_count -= 1;
     const bk_vim_frame *frame = &vim->frames[vim->frames_count];
+    if (frame->ends_command) bk_vim_ex_ended(vim);
     if (frame->kind != BK_VIM_FRAME_NORMAL) return;
     bk_vim_insert_command_back(&vim->windows[frame->window - 1U], frame);
 }

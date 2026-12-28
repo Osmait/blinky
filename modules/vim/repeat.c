@@ -2,6 +2,8 @@
 #include "vim/repeat.h"
 
 #include "base/assert.h"
+#include "vim/events.h"
+#include "vim/kept.h"
 
 #include "vim/area_keys.h"
 #include "vim/ex.h"
@@ -115,8 +117,16 @@ bool bk_vim_macro_type(bk_vim_window *window, uint32_t reg, uint32_t count) {
         return bk_vim_ex_repeat(window, count);
     }
     bk_vim_register_text text = {0};
-    if (!bk_vim_register_is_name(name)) return false;
-    if (!bk_vim_register_read(&vim->registers, name, &text)) return false;
+    if (name == '.') {
+        if (!vim->has_insert_last) {
+            bk_vim_fail(window, BK_VIM_TEXT("E29: No inserted text yet"), (bk_vim_text){0});
+            return false;
+        }
+        text.text = bk_vim_text_keep(&vim->scratch, bk_vim_kept_text(&vim->insert_last));
+    } else if (!bk_vim_register_is_name(name) ||
+               !bk_vim_register_read(&vim->registers, name, &text)) {
+        return false;
+    }
     vim->macro_last = name;
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
     bk_vim_raw_read(text.text, &keys);

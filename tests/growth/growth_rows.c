@@ -1310,6 +1310,8 @@ const growth_row growth_rows[] = {
     RUN("Vim: :g runs keys", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .letters = ":g/value/normal Ab<CR>"),
     RUN("Vim: :normal of all", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim, .letters = ":%normal Ab<CR>"),
+    RUN("Vim: :normal of all, with the last line again", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
+        .letters = ":s/$/b/<CR>:%normal @:<CR>"),
     RUN("Vim: :normal of all with many marks", CODE, MIDDLE, AS_MUCH, AS_MUCH, vim,
         .prepare = prepare_marks, .letters = ":%normal Ib<CR>"),
     RUN("Vim: :s of a long line with many marks", LONG, START, AS_MUCH, AS_MUCH, vim,

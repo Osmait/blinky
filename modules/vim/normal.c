@@ -233,13 +233,14 @@ static normal_done normal_prefix(bk_vim_window *window, uint32_t key) {
 /// `&`: the last substitution again, in as many lines as the count.
 static bool normal_substitute(bk_vim_window *window, uint32_t count) {
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
-    if (count < 2) return bk_vim_ex_type(window, BK_VIM_TEXT("s"));
+    const bool is_typed = window->vim->is_key_typed;
+    if (count < 2) return bk_vim_ex_type(window, BK_VIM_TEXT("s"), is_typed);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_build_add(&build, BK_VIM_TEXT(".,.+"));
     bk_vim_build_number(&build, count - 1U, 10);
     bk_vim_build_add(&build, BK_VIM_TEXT("s"));
     BK_ASSERT(bk_vim_build_text(&build).size <= 15U);
-    return bk_vim_ex_type(window, bk_vim_build_text(&build));
+    return bk_vim_ex_type(window, bk_vim_build_text(&build), is_typed);
 }
 
 /// Opens the line of a command, with the lines of the count, or the one of a search.

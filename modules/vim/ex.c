@@ -534,11 +534,33 @@ bk_vim_progress bk_vim_ex_next(bk_vim_window *window, bk_vim_frame *frame) {
     return is_done ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
 }
 
-bool bk_vim_ex_type(bk_vim_window *window, bk_vim_text line) {
+void bk_vim_ex_ended(struct blk_vim *vim) {
+    const bk_vim_text next = bk_vim_kept_text(&vim->command_next);
+    BK_ASSERT(vim->command_last.size <= BK_VIM_LINE_BYTES);
+    // One that ran `@:` is not the last one: that would run itself.
+    if (vim->has_command_next && !vim->is_command_again) {
+        const bool is_set = bk_vim_kept_set(&vim->command_last, next);
+        BK_ASSERT(is_set);
+    }
+    vim->has_command_next = false;
+    vim->is_command_again = false;
+}
+
+bool bk_vim_ex_type(bk_vim_window *window, bk_vim_text line, bool is_typed) {
+    struct blk_vim *vim = window->vim;
+    const uint32_t frames = vim->frames_count;
     BK_ASSERT(window->mode != BK_VIM_COMMAND_LINE);
     BK_ASSERT(line.size <= BK_VIM_LINE_BYTES);
-    if (line.size > 0) (void)bk_vim_kept_set(&window->vim->command_last, line);
-    return bk_vim_ex_run(window, line);
+    if (is_typed && line.size > 0) {
+        vim->has_command_next = bk_vim_kept_set(&vim->command_next, line);
+    }
+    const bool is_done = bk_vim_ex_run(window, line);
+    if (vim->frames_count > frames) {
+        vim->frames[frames].ends_command = true;
+    } else {
+        bk_vim_ex_ended(vim);
+    }
+    return is_done;
 }
 
 bool bk_vim_ex_repeat(bk_vim_window *window, uint32_t count) {
@@ -559,5 +581,6 @@ bool bk_vim_ex_repeat(bk_vim_window *window, uint32_t count) {
         return false;
     }
     BK_ASSERT(vim->typeahead.count > first);
+    vim->is_command_again = true;
     return bk_vim_type_times(vim, first, count);
 }

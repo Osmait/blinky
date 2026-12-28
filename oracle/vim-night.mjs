@@ -122,6 +122,12 @@ const kinds = [
 	// A register in lines of its own, and the last insert.
 	[3, () => `:${one(['', '', '0', '$', '1', '.,$', '-', '2'])}${one(['put', 'put', 'iput', 'pu'])}${one(['', '', '!'])}${one(['', ' a', ' b', ' "', ' 0', ' 1', ' -', ' _', ' .'])}<CR>`],
 	[2, () => `q${one(['a', 'b'])}${small()}${maybe(2, () => 'j')}q${maybe(4, () => '99') || number()}@${one(['a', 'b', '@'])}<Esc>`],
+	// What runs again inside of another command, and the last insert as commands.
+	[2, () => `:s/${one(['a', 'o', 'e', '\\w'])}/${one(['Z', '&&', '-'])}/<CR>${maybe(2, () => 'j')}${one(['@:', '2@:', '@:@@', ':norm @:<CR>', ':%norm @:<CR>', ':g/o/norm @:<CR>', ':.,$norm j@:<CR>', ':norm @:<CR>@:'])}` +
+		maybe(3, () => 'G":p')],
+	[1, () => `${one(['i', 'a', 'o', 'O'])}${one(['x', 'dw', '2x', 'j', 'x<BS>dw', 'p', '~'])}<Esc>${maybe(2, () => counted(motion))}${number()}@.${maybe(3, () => '@@')}<Esc>`],
+	// A mapping of a digit is not for the ones of a count.
+	[1, () => `:noremap ${one(['0', '0', '01', '1'])} ${one(['^', '$', 'x', 'w'])}<CR>${many(3, () => one(['10l', '20h', '0', 'd10l', '10x', 'V10jy', '2d0', '100G', 'f0', '10j', '"a10x', 'y0']))}<Esc>`],
 	// After CTRL-O, keys that insert too, with a CTRL-O of their own: the insert around them goes on. With two inserts of
 	// theirs, Neovim forgets now and then that the one around was at the end of its line.
 	[4, () => {

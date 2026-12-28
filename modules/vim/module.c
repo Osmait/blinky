@@ -153,7 +153,8 @@ static struct blk_vim module_rooms(bk_arena *arena, const blk_vim_options *limit
             .sub_flags = module_kept(arena, BK_VIM_NAME_BYTES)},
         .option_value = module_kept(arena, BK_VIM_LINE_BYTES),
         .insert_last = module_kept(arena, limits->insert_bytes_max),
-        .command_last = module_kept(arena, BK_VIM_LINE_BYTES)};
+        .command_last = module_kept(arena, BK_VIM_LINE_BYTES),
+        .command_next = module_kept(arena, BK_VIM_LINE_BYTES)};
     return rooms;
 }
 
