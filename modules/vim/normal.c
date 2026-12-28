@@ -724,7 +724,10 @@ static bool normal_letter_key(bk_vim_window *window, uint32_t key) {
             return bk_vim_far_go(window, key, command == '\'');
         }
         if (!bk_vim_motion_find(window, &move, &target)) return false;
-        if (window->pending.prefix == 'g') target.is_jump = false;
+        if (window->pending.prefix == 'g') {
+            target.is_jump = false;
+            target.is_big = false;
+        }
         return bk_vim_motion_done(window, &target);
     }
     if (command == 'm') {

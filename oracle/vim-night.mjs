@@ -51,7 +51,7 @@ const LONELY = ['h', 'l', 'j', 'k', 'w', 'b', 'e', 'ge', 'W', 'B', 'E', 'gE', '0
 /** `10` would be a count, and not a motion. */
 const counted = make => { const to = make(); return to === '0' ? to : number() + to; };
 const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + letter() : pick(14) === 0 ? one(['/', '?']) + pattern() + '<CR>' :
-	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>']) : one(LONELY);
+	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>', '{', '}', '(', ')']) : one(LONELY);
 const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', '(', ')', 'b', '{', 'B', '[', '<lt>', 't']);
 const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*']);
 /** Several words, each one whole or up to one of its ends. */
@@ -72,7 +72,7 @@ const plain = () => many(3, () => one(['Z', 'one two', '(', ' ', 'é', '9', '<BS
 const register = () => maybe(6, () => `"${one(['a', 'A', 'b', '_', '0', '1', '-', '"'])}`);
 const operator = () => one(['d', 'd', 'c', 'y', 'g~', 'gu', 'gU', '>', '<lt>', 'g?', 'gJ', 'J']);
 const TWICE = { 'g~': 'g~~', gu: 'guu', gU: 'gUU', 'g?': 'g??' };
-const range = () => one(['', '', '%', '1,2', '.,$', '2', '$', '.,.+1', '\'a,.', '2,$']);
+const range = () => one(['', '', '%', '1,2', '.,$', '2', '$', '.,.+1', '\'a,.', '2,$', '\'{,\'}', '.,\')']);
 const small = () => one(['d', 'x', 'dw', 'A;<Esc>', 'I-<Esc>', '~', 'J', 'yyp', 'dd', '>>', 'D', 'rZ']);
 
 const kinds = [

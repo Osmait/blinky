@@ -931,6 +931,50 @@ static void marks_stay_in_the_line(void) {
     CHECK_ROWS(rows);
 }
 
+/// `'{`, `'}`, `'(` and `')` are always there: where the paragraph and the sentence of the cursor
+/// start and end. Nobody sets one nor deletes it. The answers are the ones of Neovim 0.13.
+static void marks_around_the_cursor(void) {
+    static const commands_row rows[] = {
+        {"a\n\nb\nc\n\nd", "jj:'{,'}s/$/;/<CR>", "a\n;\nb;\nc;\n;\nd", 10, NULL},
+        {"a\n\nb\nc\n\nd", "jjd'}", "a\n\nd", 3, NULL},
+        {"a b. c d.", "d`)", "c d.", 0, NULL},
+        {"a\n\nb\nc\n\nd", "jjjd`{", "a\nc\n\nd", 2, NULL},
+        {"a b. c d. e f.", "07ly'(P", "a b. c d. e f.\na b. c d. e f.", 0, NULL},
+        {"a\n\nb\nc\n\nd", "jjv'}d", "a\n\nd", 3, NULL},
+        {"a\n\nb\nc", "jj:'{,'}d<CR>", "a", 0, NULL},
+        {"a\nb\nc", "j:'{,'}d<CR>", "", 0, NULL},
+        {"a\nbc\ncd", "j`}rZ", "a\nbc\ncZ", 6, NULL},
+        {"a\nbc\ncd", "jd`}", "a\nd", 2, NULL},
+        {"a b. c d. e f.", "07l`(rZ", "a b. Z d. e f.", 5, NULL},
+        {"a b. c d. e f.", "07l`)rZ", "a b. c d. Z f.", 10, NULL},
+        {"a b. c d. e f.", "05l`(rZ", "Z b. c d. e f.", 0, NULL},
+        {"a b. c d. e f.", "05ld`(", "c d. e f.", 0, NULL},
+        {"a b. c d. e f.", "012ld`)", "a b. c d. e .", 12, NULL},
+        {"a b. c d. e f.", "012l`)rZ", "a b. c d. e fZ", 13, NULL},
+        {"  a\n\n  b\n  c\n\n  d", "jj03l'{rZ", "  a\n\n  b\n  c\n\n  d", 4, NULL},
+        {"a b.\nc d.\n\ne f.", ":'(,')s/$/;/<CR>", "a b.;\nc d.;\n\ne f.", 6, NULL},
+        {"a\n\nb\nc\n\nd", "jj'}x''rZ", "a\n\nZ\nc\n\nd", 3, NULL},
+        {"a\n\nb\nc\n\nd", "jj:'{,'}normal A;<CR>", "a\n;\nb;\nc;\n;\nd", 10, NULL},
+        {"a\n\nb\nc\n\nd", "jjc'}Z<Esc>", "a\n\nZ\nd", 3, NULL},
+        {"a\n\nb\nc\n\nd", "jj:2ka<CR>:'a,'}s/^/;/<CR>", "a\n;\n;b\n;c\n;\nd", 10, NULL},
+        {"ab cd", "02li<C-o>d`)Z<Esc>", "abZ", 2, NULL},
+        {"ab cd\nab", "0l<C-v>`)rZ", "aZZcd\naZ", 1, NULL},
+        {"ab cd", "02ldg`)\"1P", "abd", 2, NULL},
+        {"ab cd", "02ld`)\"1P", "ab cd", 3, NULL},
+        {"a\nb", ":mark {<CR>", "a\nb", 0, "E191"},
+        {"a\nb", ":k )<CR>", "a\nb", 0, "E191"},
+        {"a\nb", ":mark .<CR>", "a\nb", 0, "E191"},
+        {"a\nb", "ma:delmarks }<CR>", "a\nb", 0, "E475: Invalid argument: }"},
+        {"a\nb", "ma:delmarks a(<CR>j'arZ", "a\nZ", 2, "E20"},
+        {"a\nb", "ma:delmarks c-a<CR>", "a\nb", 0, "E475: Invalid argument: c-a"},
+        {"a\nb", "ma:delmarks c-a<CR>j'arZ", "Z\nb", 0, NULL},
+        {"a\nb", "ma:delmarks a-<CR>", "a\nb", 0, "E475: Invalid argument: a-"},
+        {"a\nb", "ma:delmarks a-<CR>j'arZ", "Z\nb", 0, NULL},
+        {"a\nb", "ma:delmarks a-c 1 : <lt><CR>j'arZ", "a\nZ", 2, "E20"},
+    };
+    CHECK_ROWS(rows);
+}
+
 /// Vim does the keys for a number of line after another, whatever they do to the lines. When there
 /// are not so many left, it is the last one. As Vim 9.1 and Neovim write the file. The cursor is
 /// anywhere where a key of the last line goes to the empty one after it.
@@ -1904,7 +1948,7 @@ int main(void) {
         TEST_CASE(a_global_is_one_jump), TEST_CASE(a_change_sets_its_marks),
         TEST_CASE(a_change_of_many_lines_sets_its_marks),
         TEST_CASE(a_motion_starts_the_marks_of_a_shift), TEST_CASE(marks_stay_in_the_line),
-        TEST_CASE(a_normal_goes_over_the_numbers_of_the_lines),
+        TEST_CASE(marks_around_the_cursor), TEST_CASE(a_normal_goes_over_the_numbers_of_the_lines),
         TEST_CASE(the_end_of_the_text_stays), TEST_CASE(the_empty_line_at_the_end_may_be_named),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),

@@ -210,6 +210,8 @@ const sweep_command sweep_commands[] = {
     KEYS("}"),
     KEYS("%"),
     KEYS(":set cms=//%s<CR>%"),
+    KEYS("'}"),
+    KEYS("`)"),
     KEYS("G"),
     KEYS("gg"),
     KEYS("H"),

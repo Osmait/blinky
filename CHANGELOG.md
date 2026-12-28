@@ -51,6 +51,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `".p` with no insert yet is E29, and it and `@y` of a register that nobody wrote end a macro.
 - **Vim**: `%` goes over the brackets that are in a comment, if `'commentstring'` has `//` or `/*`, as Vim does. `d%` on the `{` of
   a function with `// }` in it deleted only a part of it.
+- **Vim**: the marks `` `{ ``, `` `} ``, `` `( `` and `` `) `` are the start and the end of the paragraph and of the sentence, so `:'{,'}s/a/b/` works.
+- **Vim**: `:delmarks` with a name that no mark has is E475, and `:mark` is E191. They did nothing, and did not say so.
 - **Vim**: `go` takes an area up to a line break, and not to the letter before it.
 - **Vim**: `gF` over a block or over lines stopped the program.
 - **Vim**: a pattern takes whole letters, as Vim does: `.`, `\w` and `[aeo]` take an `e` with U+0301 after it, or two emoji that

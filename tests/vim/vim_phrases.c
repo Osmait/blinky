@@ -15,10 +15,10 @@ static const char *const phrase_operators[] = {"d", "c", "y", "d", "c", ">", "lt
     "g~", "g?", "gw", "gq", "gJ", "gc", "ys", "!", "zf", "g@"};
 static const char *const phrase_motions[] = {"w", "b", "e", "ge", "W", "$", "0", "^", "j", "k", "G",
     "gg", "}", "{", ")", "(", "%", "f ", "to", "Fa", ";", ",", "/a<CR>", "?o<CR>", "/one/e<CR>",
-    "//;/o<CR>", "'a", "`a", "`.", "`[", "']", "n", "N", "gn", "*", "]*", "[*", "]/", "]}", "[{",
-    "])", "[(", "]m", "[[", "]]", "][", "]#", "H", "L", "gj", "g$", "|", "+", "-", "_", "iw", "aw",
-    "iW", "is", "as", "ip", "ap", "i(", "a(", "i{", "a[", "i<lt>", "it", "at", "i\"", "a'", "i`",
-    "a\"", "v}", "Vk", "<C-v>j"};
+    "//;/o<CR>", "'a", "`a", "`.", "`[", "']", "'}", "`{", "`)", "'(", "n", "N", "gn", "*", "]*",
+    "[*", "]/", "]}", "[{", "])", "[(", "]m", "[[", "]]", "][", "]#", "H", "L", "gj", "g$", "|",
+    "+", "-", "_", "iw", "aw", "iW", "is", "as", "ip", "ap", "i(", "a(", "i{", "a[", "i<lt>", "it",
+    "at", "i\"", "a'", "i`", "a\"", "v}", "Vk", "<C-v>j"};
 /// They change something without waiting for more.
 static const char *const phrase_changes[] = {"x", "X", "D", "J", "gJ", "~", "p", "P", "gp", "gP",
     "]p", "[p", "dd", "yyp", "rz", "r<CR>", "<C-a>", "<C-x>", "g&", "&", "u", "<C-r>", "xp", "ddp",
@@ -39,8 +39,8 @@ static const char *const phrase_typed[] = {"ab", " ", "one two ", "\xC3\xA9", "e
 static const char *const phrase_ends[] = {"<Esc>", "<Esc>", "<Esc>.", "<Esc>j.", "<Esc>2.",
     "<Esc>u", "<Esc>u.", "<Esc>gvp", "<C-c>", "<Esc>U", "<Esc>`.x", "<Esc>\".p"};
 static const char *const phrase_ranges[] = {"", "", "%", ".", ".,+1", ".,$", "2,3", "1,2", "$", "0",
-    "'a,.", "'<lt>,'>", "/a/", "?o?", "/one/,$", ".,/a/+1", "\\/", "\\&", "/a/;+1", "-1,.",
-    "'[,']"};
+    "'a,.", "'<lt>,'>", "/a/", "?o?", "/one/,$", ".,/a/+1", "\\/", "\\&", "/a/;+1", "-1,.", "'[,']",
+    "'{,'}", "'(,')"};
 static const char *const phrase_commands[] = {"d", "y a", "m0", "m$", "t.", "t0", "j", "j!", ">",
     "lt>", "p", "s/o/0/g", "s/a/b\\r/", "s/\\n//", "s/o\\n/x/e", "s/\\v(a|o)/\\1\\1/g", "s//z/",
     "~", "&&", "g/o/d", "g/a/s/a/b/", "v/a/j", "g/o/t.", "g/a/normal! J", "g/o/normal! Ax",

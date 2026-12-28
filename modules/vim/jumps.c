@@ -10,6 +10,7 @@
 #include "vim/far_marks.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
+#include "vim/motions.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/visual.h"
@@ -175,6 +176,34 @@ static uint32_t jumps_index(uint32_t letter) {
     return index;
 }
 
+/// The marks that are always there, and that nobody sets: where the paragraph and the sentence of
+/// the cursor start and end.
+static bool jumps_is_around(uint32_t letter) {
+    return letter == '{' || letter == '}' || letter == '(' || letter == ')';
+}
+
+/// Where the motion with the name of the mark goes. Only an area and a command after CTRL-O may
+/// have the end of a line.
+static uint32_t jumps_around(const bk_vim_window *window, uint32_t letter) {
+    bk_vim_place place = bk_vim_place_of(window, window->cursor);
+    BK_ASSERT(jumps_is_around(letter));
+    const bool is_forward = letter == '}' || letter == ')';
+    bool is_found = false;
+    if (letter == '{' || letter == '}') {
+        bk_vim_paragraph paragraph = {.count = 1, .is_forward = is_forward};
+        is_found = bk_vim_find_paragraph(window, &place, &paragraph);
+    } else {
+        is_found = bk_vim_find_sentence(window, &place, is_forward, 1);
+    }
+    if (!is_found) return BK_VIM_NOWHERE;
+    if (!bk_vim_is_visual(window->mode) && window->insert.one_command == 0) {
+        const uint32_t last = bk_vim_last_column(window, place.row);
+        if (place.column > last) place.column = last;
+    }
+    BK_ASSERT(place.row <= bk_vim_row_last(window));
+    return bk_vim_byte_of(window, place);
+}
+
 uint32_t bk_vim_letter_mark(const bk_vim_window *window, uint32_t letter) {
     const bk_vim_buffer *buffer = window->buffer;
     BK_ASSERT(buffer != NULL);
@@ -183,6 +212,7 @@ uint32_t bk_vim_letter_mark(const bk_vim_window *window, uint32_t letter) {
     }
     if (letter == '\'' || letter == '`') return bk_vim_mark_place(window, &window->jump_mark);
     if (letter == '<' || letter == '>') return jumps_area(window, letter == '>');
+    if (jumps_is_around(letter)) return jumps_around(window, letter);
     const bk_vim_special special = jumps_special(letter);
     if (special == BK_VIM_MARK_SPECIALS) return BK_VIM_NOWHERE;
     const uint32_t place = bk_vim_mark_place(window, &buffer->specials[special]);

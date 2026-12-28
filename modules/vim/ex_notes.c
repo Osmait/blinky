@@ -142,7 +142,7 @@ static void ex_notes_forget(bk_vim_window *window, uint8_t name) {
         bk_vim_far_forget(window->vim, name);
         return;
     }
-    if (bk_vim_is_alpha(name)) {
+    if (name >= 'a' && name <= 'z') {
         bk_vim_mark_clear(window, &buffer->marks[name - 'a']);
         return;
     }
@@ -152,6 +152,26 @@ static void ex_notes_forget(bk_vim_window *window, uint8_t name) {
     // They are in the order of `bk_vim_special`.
     BK_ASSERT(place <= (uint32_t)BK_VIM_MARK_QUOTE);
     bk_vim_mark_clear(window, &buffer->specials[place]);
+}
+
+/// How many letters of `names` are of the next mark, or of some in a row as `a-c`, whose last one
+/// goes to `last`. Zero if they are none that can be deleted.
+static uint32_t ex_notes_run(bk_vim_text names, uint32_t at, uint8_t *last) {
+    const bk_vim_text others = BK_VIM_TEXT(" \"^.[]<>:");
+    BK_ASSERT(at < names.size);
+    const uint8_t first = names.bytes[at];
+    *last = first;
+    const bool is_small = first >= 'a' && first <= 'z';
+    const bool is_digit = bk_vim_is_digit(first);
+    if (!bk_vim_is_alpha(first) && !is_digit) {
+        return bk_vim_text_find(others, 0, first) < others.size ? 1U : 0U;
+    }
+    if (at + 1U == names.size || names.bytes[at + 1U] != '-') return 1;
+    if (at + 2U == names.size) return 0;
+    *last = names.bytes[at + 2U];
+    const uint8_t most = is_small ? 'z' : is_digit ? '9' : 'Z';
+    BK_ASSERT(first <= most);
+    return *last >= first && *last <= most ? 3U : 0U;
 }
 
 /// `:delmarks a-c x`.
@@ -164,15 +184,19 @@ static bool ex_notes_forget_all(bk_vim_window *window, const bk_vim_ex_command *
     }
     uint32_t at = 0;
     while (at < names.size) {
-        const uint8_t first = names.bytes[at];
-        const bool is_run = at + 2U < names.size && names.bytes[at + 1U] == '-';
-        const uint8_t last = is_run ? names.bytes[at + 2U] : first;
-        for (uint32_t name = first; name <= last; name += 1) {
+        uint8_t last = 0;
+        const uint32_t size = ex_notes_run(names, at, &last);
+        if (size == 0) {
+            bk_vim_fail(window, BK_VIM_TEXT("E475: Invalid argument: "),
+                bk_vim_text_part(names, at, names.size));
+            return false;
+        }
+        for (uint32_t name = names.bytes[at]; name <= last; name += 1) {
             ex_notes_forget(window, (uint8_t)name);
         }
-        at += is_run ? 3U : 1U;
+        at += size;
     }
-    BK_ASSERT(at >= names.size);
+    BK_ASSERT(at == names.size);
     return true;
 }
 
@@ -185,7 +209,10 @@ static bool ex_notes_mark(bk_vim_window *window, const bk_vim_ex_command *comman
     const uint32_t row = command->range.last;
     const uint32_t place = bk_vim_line_start(window, row) + bk_vim_first_column(window, row);
     BK_ASSERT(place <= bk_vim_size(window));
-    return bk_vim_letter_mark_set(window, command->argument.bytes[0], place);
+    if (bk_vim_letter_mark_set(window, command->argument.bytes[0], place)) return true;
+    bk_vim_fail(window, BK_VIM_TEXT("E191: Argument must be a letter or forward/backward quote"),
+        (bk_vim_text){0});
+    return false;
 }
 
 static bool ex_notes_not_expression(bk_vim_window *window, bk_vim_text text) {
