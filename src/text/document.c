@@ -273,9 +273,9 @@ bk_reader bk_document_reader(const bk_document *document) {
     };
 }
 
-uint32_t bk_document_content_next(bk_document *document) {
+uint64_t bk_document_content_next(bk_document *document) {
     BK_ASSERT(document->content <= document->content_count);
-    BK_ASSERT(document->content_count < UINT32_MAX);
+    BK_ASSERT(document->content_count < BK_CONTENT_MAX);
     document->content_count += 1;
     return document->content_count;
 }

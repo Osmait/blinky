@@ -2,11 +2,13 @@
 // small, so a run finds each one of them.
 #include "simulator/simulator.h"
 
+#include "api/convert.h"
 #include "blinky.h"
 #include "blinky_grammars.h"
 #include "blinky_vim.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/document.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -121,6 +123,12 @@ void sim_document_open(sim *self, sim_document *of) {
         .edits_max = 64,
         .anchors_max = sim_choose(self, 4) == 3 ? 64U : 2048U};
     TEST_CHECK(blk_document_create(&options, &of->document) == BLK_OK);
+    if (text.text_bytes % 2U == 0) {
+        // As after so many edits that the numbers which an app sees start again a little later.
+        bk_document *inside = bk_api_document(of->document);
+        inside->content_count = UINT32_MAX - (text.text_bytes % 32U);
+        inside->content = inside->content_count;
+    }
     of->anchors_max = options.anchors_max;
     sim_choices_refill(self);
     of->number = sim_number(self);

@@ -96,7 +96,7 @@ bool bk_author_change(
     const uint32_t first = author->change(
         author->context, edit->start, edit->end, written_bytes, is_new ? 1U : 0U);
     BK_ASSERT(first <= UINT32_MAX - size);
-    const uint32_t content_before = document->content;
+    const uint64_t content_before = document->content;
     document->content = bk_document_content_next(document);
     if (!is_new) {
         bk_record *last = bk_history_at(history, history->undo_count - 1U);
@@ -113,10 +113,10 @@ bool bk_author_change(
         .at = first,
         .inserted_bytes = (uint32_t)size,
         .slot = BK_TREE_NONE,
-        .flags = (uint16_t)(opened.flags | BK_RECORD_AUTHOR),
-        .content = content_before,
+        .flags = (uint8_t)(opened.flags | BK_RECORD_AUTHOR),
         .tag = opened.tag,
     };
+    bk_record_content_set(record, content_before);
     if (history->undo_count == 1) record->flags |= BK_RECORD_OPENS;
     bk_recovery_follow_added(document, history->undo_count - 1U);
     document->authorship.goes_on = true;

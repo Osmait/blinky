@@ -20,15 +20,16 @@
 #define BK_LSP_CHANGES_MAX 1024U // Of one command. With more, all the text goes.
 
 typedef struct bk_lsp_document {
-    blk_document *document; // NULL if the app closed it. Then only the server has to know.
-    blk_snapshot *before;   // What the server has, or NULL if nobody has to ask it.
-    uint32_t number;        // Zero if the place is free. They are never used again.
-    uint32_t version;       // Of the last text that was sent, or that waits to be sent.
-    uint32_t content;       // The number that the document gives to that text.
-    uint32_t their_version; // Of the last text that went. The server says this one.
-    uint32_t their_content; // Of the text that the server has: the last one that went, or, if it
-                            // does not want the changes, the last one that was saved.
-    uint64_t commands;      // The version of the document then, which counts its commands.
+    blk_document *document;  // NULL if the app closed it. Then only the server has to know.
+    blk_snapshot *before;    // What the server has, or NULL if nobody has to ask it.
+    uint32_t number;         // Zero if the place is free. They are never used again.
+    uint32_t version;        // Of the last text that was sent, or that waits to be sent.
+    uint32_t content;        // The number that the document gives to that text.
+    uint32_t their_version;  // Of the last text that went. The server says this one.
+    uint32_t their_content;  // Of the text that the server has: the last one that went, or, if it
+                             // does not want the changes, the last one that was saved.
+    uint64_t commands;       // The version of the document then, which counts its commands.
+    uint64_t their_commands; // The one of their text.
     uint32_t
         request_last; // Of the client when the text changed, or when it went if it had to wait.
     // Of the client when the last text was closed before this one was opened. What was asked up to
@@ -42,6 +43,7 @@ typedef struct bk_lsp_document {
     uint32_t next;     // The place of the next cell, or BK_LSP_CELL_NONE.
     uint32_t kind;     // BLK_LSP_CELL_...
     bool is_told;      // The server has it open.
+    bool is_other;     // Their text is of another document, and its numbers say nothing here.
     bool is_late;   // It did not get the last changes, so all of the text goes when there is room.
     bool is_wanted; // The server asked for cells as this one.
     bool is_alone;  // A cell that the server has as a document, as it knows of no notebooks.

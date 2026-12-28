@@ -213,6 +213,7 @@ typedef struct bk_vim_undo_moved {
 typedef struct bk_vim_undo_marks {
     uint32_t tag;     // Zero is no one.
     uint32_t content; // The number of that text. If others wrote, it does not come back.
+    uint64_t version; // Of the document then: long after it, the same number is of another text.
     uint32_t places[BK_VIM_MARKS];
     uint32_t stamps[BK_VIM_MARKS];
 } bk_vim_undo_marks;

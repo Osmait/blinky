@@ -834,7 +834,7 @@ static blk_result editor_answer_check(const blk_editor_answer *answer) {
 }
 
 // The number of the text, to know after a call whether it is another one.
-static uint32_t content_of(const api_editor *self) {
+static uint64_t content_of(const api_editor *self) {
     const bk_document *document = self->editor.document;
     BK_ASSERT(document != NULL);
     BK_ASSERT(document->content <= document->content_count);
@@ -843,7 +843,7 @@ static uint32_t content_of(const api_editor *self) {
 
 // `content` is the one of before the call.
 static blk_result editor_answer_give(
-    const api_editor *self, uint32_t content, const bk_done *done, blk_editor_answer *answer) {
+    const api_editor *self, uint64_t content, const bk_done *done, blk_editor_answer *answer) {
     BK_ASSERT(done != NULL);
     BK_ASSERT(done->result != BK_OK || done->answer.missing_bytes == 0);
     if (answer != NULL) {
@@ -1003,7 +1003,7 @@ blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections
     }
     bk_scroll_state before = {.place = 0};
     if (self->view != NULL) before = bk_api_view_before(self->view);
-    const uint32_t content = content_of(self);
+    const uint64_t content = content_of(self);
     bk_done done = bk_editor_select(&self->editor, self->selections, count);
     if (self->view != NULL) bk_api_view_after(self->view, &before, &done);
     BK_ASSERT(done.cursors_left_out < count);
@@ -1206,7 +1206,7 @@ blk_result blk_editor_do(
         const bk_name text = {.text = own.text, .size = (uint32_t)own.text_bytes};
         bk_api_completion_type(self->completion, text);
     }
-    const uint32_t content = content_of(self);
+    const uint64_t content = content_of(self);
     bk_done done;
     if (kind_is_apart(own.kind)) {
         const command_asked asked = {.kind = own.kind};
@@ -1279,7 +1279,7 @@ blk_result bk_api_editor_edits(
     bk_do inside = *command;
     inside.is_apart = true;
     const command_asked asked = {.command = &inside};
-    const uint32_t content = content_of(self);
+    const uint64_t content = content_of(self);
     const bk_done done = command_run(self, &asked);
     editor_tell(self, (event_told){.event = BK_COMPLETION_EVENT_OTHER}, &done);
     return editor_answer_give(self, content, &done, answer);
@@ -1395,7 +1395,7 @@ blk_result blk_editor_snippet(
         .snippet = &insert,
         .is_without_tokens = flag(flags, BLK_SNIPPET_WITHOUT_TOKENS)};
     const command_asked asked = {.command = &inside};
-    const uint32_t content = content_of(self);
+    const uint64_t content = content_of(self);
     const bk_done done = command_run(self, &asked);
     editor_tell(self, (event_told){.event = BK_COMPLETION_EVENT_OTHER}, &done);
     return editor_answer_give(self, content, &done, answer);

@@ -201,8 +201,10 @@ static void session_ask_for(bk_completion *self, const session_ask *ask) {
     self->is_shy = ask->is_shy;
     self->is_ready = false;
     self->kept = ask->kept;
+    // After 4,294,967,295 of them they start again, and zero is none.
+    const uint32_t last = self->request.number;
     self->request = (bk_completion_request){
-        .number = self->request.number + 1U,
+        .number = last == UINT32_MAX ? 1U : last + 1U,
         .is_waiting = true,
         .cause = ask->cause,
         .letter = ask->letter,
@@ -746,12 +748,15 @@ static void session_choice_look(bk_completion *self) {
     const bk_snippets *snippets = &self->editor->snippets;
     const bk_snippet_state state = bk_snippets_state(self->editor);
     // The same number may be of another choice, after a snippet went inside of this one.
-    const uint64_t key = ((uint64_t)snippets->step.content << 32U) | snippets->ones_count;
+    const uint64_t content = snippets->step.content;
+    const uint32_t ones = snippets->ones_count;
     const bool had_choice = session_has_choices(self);
-    const bool is_same = state.choice == self->choice && key == self->choice_key;
+    const bool is_same = state.choice == self->choice && content == self->choice_content &&
+                         ones == self->choice_ones;
     BK_ASSERT(state.is_open || state.choice == BK_MARKER_NONE);
     self->choice = state.choice;
-    self->choice_key = key;
+    self->choice_content = content;
+    self->choice_ones = ones;
     BK_ASSERT(session_has_choices(self) == (state.choice != BK_MARKER_NONE));
     if (had_choice != session_has_choices(self)) session_sources_changed(self);
     session_settle(self);

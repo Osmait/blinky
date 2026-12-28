@@ -86,9 +86,10 @@ void bk_signatures_did(bk_signatures *self, const bk_signatures_change *change) 
 void bk_signatures_tick(bk_signatures *self) {
     if (!self->is_waiting) return;
     BK_ASSERT(self->next_cause != BK_SIGNATURES_CAUSE_NONE);
-    BK_ASSERT(self->request.number < UINT32_MAX);
+    // After 4,294,967,295 of them they start again, and zero is none.
+    const uint32_t last = self->request.number;
     // The ones that are seen stay: the source is told about them, and they are changed at once.
-    self->request = (bk_signatures_request){.number = self->request.number + 1U,
+    self->request = (bk_signatures_request){.number = last == UINT32_MAX ? 1U : last + 1U,
         .cause = self->next_cause,
         .letter = self->next_letter,
         .is_again = self->mode != BK_SIGNATURES_IDLE};

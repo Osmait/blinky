@@ -63,6 +63,10 @@ A version is always of a text that was sent, or that waits to be. A command that
 how lines end, sends nothing and has none. The document counts its commands: if there was more than one since the last call,
 its list of changes is only of the last one, and all of the text goes.
 
+A server takes versions up to 2,147,483,647, and they only go up. After the last one a change of the text, or of the cells
+of a notebook, is `BLK_LIMIT_REACHED`, and the server keeps the text that it had, so nobody asks about it. The app closes it
+and opens it again, which starts with one. The numbers of the requests end there too, and then the app makes a client.
+
 The texts go always with `\n`. If the file has `\r\n`, the server does not know, and its answers do not need it.
 
 An answer has the number and the version of its document, and says if the text is another one now. As in Monaco, what is old

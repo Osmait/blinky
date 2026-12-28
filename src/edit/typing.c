@@ -94,7 +94,7 @@ bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
     BK_ASSERT(kind <= BK_EDIT_TYPING_MORE_SPACE);
     bk_done done = {.result = BK_OK};
     const bool continues = bk_document_group_is_open(editor->document);
-    const uint32_t content = editor->document->content;
+    const uint64_t content = editor->document->content;
     editor->executor.is_trimming = editor->settings.is_trimming;
     typing_keep(editor);
     done.result = bk_executor_run(

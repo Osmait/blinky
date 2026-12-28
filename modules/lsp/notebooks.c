@@ -470,11 +470,11 @@ bk_result bk_lsp_notebooks_changed(
     bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, change->notebook);
     if (notebook == NULL || change->first > notebook->cells_count) return BK_INVALID;
     if (change->removed > notebook->cells_count - change->first) return BK_INVALID;
+    if (notebook->version == INT32_MAX) return BK_LIMIT_REACHED;
     uint32_t fresh = BK_LSP_CELL_NONE;
     const bk_result added = cells_add(
         self, notebook->number, change->cells, change->cells_count, &fresh);
     if (added != BK_OK) return added;
-    BK_ASSERT(notebook->version < INT32_MAX);
     notebook->version += 1;
     bool was_late = notebook->is_late;
     notebook_change what = notebook_join(self, notebook, change, fresh);

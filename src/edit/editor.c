@@ -1081,10 +1081,10 @@ static bool editor_has(const bk_editor *editor, const bk_selection *selections, 
 // An edit of the app, or another line ending, went into the last group of this editor: undo of it
 // still gives back the selections before.
 static void editor_group_follow(bk_editor *editor) {
-    const uint32_t content = editor->document->content;
+    const uint64_t content = editor->document->content;
     BK_ASSERT(editor->version != editor->document->version);
     if (content == editor->content || !bk_undo_is_last(&editor->undo, editor->content)) return;
-    uint32_t before = content;
+    uint64_t before = content;
     if (!bk_document_group_content(editor->document, &before)) return;
     BK_ASSERT(before != content);
     if (!bk_undo_is_opened_at(&editor->undo, before)) return;

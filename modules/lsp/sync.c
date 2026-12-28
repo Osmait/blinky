@@ -160,13 +160,35 @@ static void sync_seen(bk_lsp_document *one) {
     one->room = 0;
 }
 
+// Two numbers of a content are of one text if they are the same and so near each other: after
+// 4,294,967,296 edits they start again.
+static bool sync_is_near(uint64_t version, uint64_t before) {
+    BK_ASSERT(before <= version);
+    return version - before <= UINT32_MAX;
+}
+
+// Whether the server has the text that was seen the last time.
+static bool sync_they_have(const bk_lsp_document *one) {
+    BK_ASSERT(one->is_other || one->their_commands <= one->commands);
+    return !one->is_other && one->their_content == one->content &&
+           sync_is_near(one->commands, one->their_commands);
+}
+
+static void sync_they_got(bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    one->their_content = one->content;
+    one->their_commands = one->commands;
+    one->is_other = false;
+    BK_ASSERT(sync_they_have(one));
+}
+
 // Whether the text is the one that was seen: the number of its content says so, or the only command
 // since then has no changes. The changes that a document has are the ones of its last command,
 // which may add several to the version.
 static bool sync_is_seen(const bk_lsp_document *one) {
     const blk_document_info info = sync_info(one);
     BK_ASSERT(info.version >= one->commands);
-    if (info.content == one->content) return true;
+    if (info.content == one->content && sync_is_near(info.version, one->commands)) return true;
     return blk_document_changes_since(one->document) == one->commands &&
            blk_document_changes(one->document, NULL, 0) == 0;
 }
@@ -413,7 +435,7 @@ void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one) {
     if (bk_lsp_sync_is_behind(client, one)) one->request_last = client->number_last;
     one->is_late = false;
     one->their_version = one->version;
-    one->their_content = one->content;
+    sync_they_got(one);
     if (!sync_takes_pieces(client, one)) return;
     // Without one, all of the text goes the next time.
     if (blk_snapshot_take(one->document, &one->before) != BLK_OK) one->before = NULL;
@@ -439,7 +461,7 @@ bool bk_lsp_sync_is_behind(const bk_lsp_client *client, const bk_lsp_document *o
     if (!one->is_late || one->version == 1U) return false;
     // One that does not want the changes reads the file, so it is behind until that is saved.
     const bool reads_file = one->is_told && !sync_has(client, sync_method(client, one));
-    return !reads_file || one->their_content != one->content;
+    return !reads_file || !sync_they_have(one);
 }
 
 bool bk_lsp_sync_is_old(const bk_lsp_client *client, const bk_lsp_document *one, uint32_t request) {
@@ -459,7 +481,7 @@ uint32_t bk_lsp_sync_version(const bk_lsp_document *one) {
 static void sync_file_written(const bk_lsp_client *client, bk_lsp_document *one) {
     BK_ASSERT(one->document != NULL);
     if (bk_lsp_sync_is_behind(client, one)) one->request_last = client->number_last;
-    one->their_content = one->content;
+    sync_they_got(one);
     BK_ASSERT(!one->is_told || one->their_version > 0);
 }
 
@@ -530,13 +552,25 @@ static bool sync_has_room(const bk_lsp_client *client, const bk_lsp_document *on
     return bk_lsp_sync_room(one) < client->write.bytes_max - pending;
 }
 
+// The versions of a text and of a notebook only go up, and a server takes up to INT32_MAX. After
+// that the app closes it and opens it again, which starts with one.
+static bool sync_is_full(
+    bk_lsp_sync *self, const bk_lsp_client *client, const bk_lsp_document *one) {
+    BK_ASSERT(one->version <= INT32_MAX);
+    if (one->version == INT32_MAX) return true;
+    if (!sync_is_inside(client, one)) return false;
+    const bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, one->notebook);
+    BK_ASSERT(notebook != NULL);
+    return notebook->version == INT32_MAX;
+}
+
 // Says all of the text if the server did not get its last changes. False if there is no room.
 static bool sync_late_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document *one) {
     BK_ASSERT(one->is_told);
     BK_ASSERT(one->document != NULL);
     if (!one->is_late) return true;
     if (!sync_has(client, sync_method(client, one))) return true;
-    if (!sync_has_room(client, one)) return false;
+    if (sync_is_full(self, client, one) || !sync_has_room(client, one)) return false;
     if (!sync_whole_say(self, client, one)) {
         sync_did_not_fit(client, one);
         return false;
@@ -635,6 +669,7 @@ static bool sync_may_return(const bk_lsp_document *one, uint32_t notebook, blk_p
     BK_ASSERT(one->number > 0);
     BK_ASSERT(one->document != NULL || one->is_told);
     if (one->document != NULL || notebook == 0 || one->notebook != notebook) return false;
+    if (one->version == INT32_MAX) return false; // It is closed first, and then starts again.
     if (!one->is_alone) return true;
     return one->language_bytes == language.text_bytes &&
            (language.text_bytes == 0 ||
@@ -697,7 +732,7 @@ void bk_lsp_sync_return(bk_lsp_sync *self, bk_lsp_document *one, blk_piece langu
     one->version += 1;
     one->is_late = true;
     sync_named(self, one, language);
-    one->their_content = UINT32_MAX; // Another document may give the same number to another text.
+    one->is_other = true;
 }
 
 bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_document *document,
@@ -728,13 +763,16 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
     const bool is_seen = sync_is_seen(one);
     const uint64_t room = is_seen ? one->room : sync_room_after(self, one);
     if (is_seen) {
-        const bool have_it = one->their_content == one->content;
+        const bool have_it = sync_they_have(one);
         sync_seen(one);
-        if (have_it) one->their_content = one->content;
+        if (have_it) sync_they_got(one);
         one->room = room;
         return sync_late(self, client, one);
     }
-    BK_ASSERT(one->version < INT32_MAX);
+    if (sync_is_full(self, client, one)) {
+        one->is_late = true; // And it stays so: what is asked about it waits for a text that the
+        return BK_LIMIT_REACHED; // app opens again.
+    }
     one->version += 1;
     one->request_last = client->number_last;
     if (!one->is_told || !sync_has(client, sync_method(client, one))) {

@@ -240,7 +240,7 @@ static uint32_t accept_next(const bk_completion *self, uint32_t at, bool is_next
 }
 
 bool bk_completion_has_others(const bk_completion *self) {
-    const uint32_t content = self->editor->document->content;
+    const uint64_t content = self->editor->document->content;
     BK_ASSERT(self->editor->cursors.count > 0);
     BK_ASSERT(!self->others.is_on || self->others.at < self->model.shown_count);
     // To put another one, the last undo is taken back: it has to be the one of the proposal, or the
@@ -285,7 +285,7 @@ bool bk_completion_will_type(bk_completion *self, bk_name text, bk_name commits)
 
 // The text of a proposal was refused after its edits went in: they go back, as if nobody had
 // accepted it.
-static void accept_back(bk_completion *self, uint32_t content) {
+static void accept_back(bk_completion *self, uint64_t content) {
     bk_document *document = self->editor->document;
     BK_ASSERT(document->content != content);
     const bk_done undone = bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
@@ -306,7 +306,7 @@ static bk_done accept_run(bk_completion *self, const bk_completion_accept *accep
     BK_ASSERT(accept->edits_count <= self->edits_max);
     accept_range(self, accept, one, &insert);
     bk_document *document = self->editor->document;
-    const uint32_t content = document->content;
+    const uint64_t content = document->content;
     if (accept->edits != NULL) {
         const bk_done edited = accept_edits(self, accept->edits, accept->edits_count, one);
         if (!accept_is_in(&edited)) return edited;
@@ -344,7 +344,7 @@ static void accept_suffix_back(bk_completion *self) {
 // Goes back to before the last one that was accepted. False if that is no longer possible.
 static bool accept_undo(bk_completion *self) {
     bk_document *document = self->editor->document;
-    uint32_t content = 0;
+    uint64_t content = 0;
     BK_ASSERT(self->others.is_on);
     BK_ASSERT(self->others.at < self->model.shown_count);
     if (!bk_completion_has_others(self)) return false;
@@ -406,7 +406,7 @@ bk_result bk_completion_preview(bk_completion *self, const bk_completion_accept 
 // It was refused, and it is as if nobody had accepted it. `suffix` is where the anchor of the text
 // after the cursor was, if it had one.
 static void accept_refused(
-    bk_completion *self, const bk_completion *before, uint32_t content, bk_byte suffix) {
+    bk_completion *self, const bk_completion *before, uint64_t content, bk_byte suffix) {
     bk_document *document = self->editor->document;
     BK_ASSERT(self->editor == before->editor);
     BK_ASSERT(self->mode == BK_COMPLETION_IDLE);
@@ -438,7 +438,7 @@ static void accept_refused(
 }
 
 // Its late edits are of the text that it leaves now. If somebody undoes it, they are of nothing.
-static void accept_waits(bk_completion *self, uint32_t content_before) {
+static void accept_waits(bk_completion *self, uint64_t content_before) {
     bk_document *document = self->editor->document;
     BK_ASSERT(self->late.is_on);
     BK_ASSERT(!self->late.has_undo);
@@ -451,7 +451,7 @@ bk_completion_accepted bk_completion_accept_one(
     bk_completion *self, const bk_completion_accept *accept) {
     bk_document *document = self->editor->document;
     const bk_completion before = *self;
-    const uint32_t content = document->content;
+    const uint64_t content = document->content;
     const bk_group_before group = bk_editor_group_before(self->editor);
     BK_ASSERT(accept->values != NULL);
     BK_ASSERT(accept->at < self->model.shown_count);
@@ -501,7 +501,7 @@ bk_completion_accepted bk_completion_accept_one(
     }
     bk_completion_end(self, false);
     if (accept->is_instead) bk_completion_follow(self);
-    const uint32_t content_before = document->content;
+    const uint64_t content_before = document->content;
     accepted.done = accept_run(self, &mine, item);
     if (!accept_is_in(&accepted.done)) {
         accept_refused(self, &before, content, suffix);

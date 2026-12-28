@@ -116,8 +116,8 @@ struct bk_document {
 
     uint64_t version;       // It only goes up.
     uint64_t version_held;  // The last one with a `BK_SNAPSHOT_HOLDS_MEMORY`, or UINT64_MAX.
-    uint32_t content;       // Going back gives the number that there was.
-    uint32_t content_count; // The last number given.
+    uint64_t content;       // Going back gives the number that there was.
+    uint64_t content_count; // The last number given, up to BK_CONTENT_MAX.
     bool newline_is_pair;   // What is written when saving: `\r\n` or `\n`.
     bool newline_is_mixed;  // The file had more than one kind.
     bool has_mark;          // The file started with a byte order mark.
@@ -160,7 +160,7 @@ bk_result bk_document_reserve(bk_document *document, uint64_t text_bytes);
 bk_reader bk_document_reader(const bk_document *document);
 
 /// A new number for a content that was never seen.
-uint32_t bk_document_content_next(bk_document *document);
+uint64_t bk_document_content_next(bk_document *document);
 
 /// All the memory that it asked for.
 uint64_t bk_document_reserved_bytes(const bk_document *document);

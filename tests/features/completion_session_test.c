@@ -794,6 +794,17 @@ static void at_the_end_of_a_word(void) {
     session_close();
 }
 
+// Zero is none, also after the last number.
+static void the_requests_start_again(void) {
+    session_open("  one\n  two", 5, "", "");
+    session->request.number = UINT32_MAX;
+    bk_completion_ask(session);
+    TEST_CHECK(session->request.number == 1);
+    completion_world_answer(&world, "one onetwo");
+    TEST_CHECK(session->mode != BK_COMPLETION_IDLE);
+    session_close();
+}
+
 static void when_the_cursor_leaves(void) {
     session_open("  one\n  two", 5, "", "");
     bk_completion_ask(session);
@@ -962,6 +973,7 @@ int main(void) {
         TEST_CASE(what_tab_completes_twice),
         TEST_CASE(at_the_end_of_a_word),
         TEST_CASE(when_the_cursor_leaves),
+        TEST_CASE(the_requests_start_again),
         TEST_CASE(in_a_composition_nothing_moves),
         TEST_CASE(other_sources_in_the_middle),
         TEST_CASE(letters_do_not_open),

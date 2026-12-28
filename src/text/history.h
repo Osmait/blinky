@@ -33,10 +33,18 @@ typedef struct bk_record {
     uint16_t breaks; // Of the piece, with what follows.
     uint16_t points;
     uint16_t units;
-    uint16_t flags;
-    uint32_t content; // Which content there is on the other side of this record.
-    uint32_t tag;     // Of the app, for edits of several documents.
+    uint8_t flags;
+    uint8_t content_high; // `bk_record_content`.
+    uint32_t content_low;
+    uint32_t tag; // Of the app, for edits of several documents.
 } bk_record;
+
+// The numbers of the contents go up to here: 35 years of a thousand edits each second.
+#define BK_CONTENT_MAX ((UINT64_C(1) << 40U) - 1U)
+
+/// Which content there is on the other side of a record.
+uint64_t bk_record_content(const bk_record *record);
+void bk_record_content_set(bk_record *record, uint64_t content);
 
 /// First the records of undo, from the oldest one. Then the ones of redo. At the end, the ones of
 /// redo that were forgotten, and whose text is still to be given back.

@@ -595,6 +595,73 @@ static void only_what_it_wants(void) {
     end(book);
 }
 
+// A server that knows no notebooks and reads the files. A cell comes back with another document,
+// which gives its text the number of the one that the server has.
+static void back_with_the_same_number(void) {
+    begin("{'hoverProvider':true,'textDocumentSync':{'openClose':true,'save':true}}");
+    ours[0] = cell_new("python", "one");
+    ours_count = 1;
+    const uint32_t book = book_open();
+    (void)their_read();
+    fill(20);
+    const blk_lsp_cells_change out = {.size = sizeof(out), .notebook = book, .removed = 1};
+    TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &out) == BLK_OK);
+    TEST_CHECK(blk_document_destroy(ours[0].document) == BLK_OK);
+    ours[0].document = document_new("other");
+    blk_lsp_cell cell = {.document = ours[0].document,
+        .address = piece(ours[0].name),
+        .language = piece("python"),
+        .kind = BLK_LSP_CELL_CODE};
+    const blk_lsp_cells_change in = {
+        .size = sizeof(in), .notebook = book, .cells = &cell, .cells_count = 1};
+    TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &in) == BLK_OK);
+    ours[0].number = cell.number;
+    const bk_lsp_document *one = bk_lsp_sync_get(&world.lsp->sync, cell.number);
+    TEST_CHECK(one->is_told && one->their_content == one->content);
+    TEST_CHECK(bk_lsp_sync_is_behind(&world.lsp->client, one));
+    (void)their_read();
+    end(book);
+}
+
+// The version of the notebook goes up with each change of its cells, and with their texts.
+static void no_more_versions(void) {
+    begin(ANY);
+    ours[0] = cell_new("python", "a");
+    ours_count = 1;
+    const uint32_t book = book_open();
+    (void)their_read();
+    bk_lsp_sync_notebook(&world.lsp->sync, book)->version = INT32_MAX - 1;
+    edit(ours[0].document, 0, 0, "z");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, ours[0].number) == BLK_OK);
+    (void)their_read();
+    check_same(NULL);
+    TEST_CHECK(theirs.version == INT32_MAX);
+    const uint32_t messages = theirs.messages;
+    edit(ours[0].document, 0, 0, "y");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, ours[0].number) == BLK_LIMIT_REACHED);
+    TEST_CHECK(hover(ours[0].number) == BLK_LIMIT_REACHED);
+    our_cell more = cell_new("python", "more");
+    blk_lsp_cell cell = {.document = more.document,
+        .address = piece(more.name),
+        .language = piece("python"),
+        .kind = BLK_LSP_CELL_CODE};
+    const blk_lsp_cells_change change = {
+        .size = sizeof(change), .notebook = book, .cells = &cell, .cells_count = 1};
+    TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &change) == BLK_LIMIT_REACHED);
+    TEST_CHECK(blk_lsp_document_find(world.lsp, cell.address) == 0);
+    (void)their_read();
+    TEST_CHECK(theirs.messages == messages);
+    // Closed and opened again, it starts with the first one.
+    blk_lsp_notebook_close(world.lsp, book);
+    const uint32_t again = book_open();
+    (void)their_read();
+    check_same(NULL);
+    TEST_CHECK(hover(ours[0].number) == BLK_OK);
+    (void)their_read();
+    TEST_CHECK(blk_document_destroy(more.document) == BLK_OK);
+    end(again);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(always_the_same),
@@ -609,6 +676,8 @@ int main(void) {
         TEST_CASE(one_version_for_each_change),
         TEST_CASE(what_is_refused),
         TEST_CASE(only_what_it_wants),
+        TEST_CASE(back_with_the_same_number),
+        TEST_CASE(no_more_versions),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

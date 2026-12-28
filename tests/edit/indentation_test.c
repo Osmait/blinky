@@ -250,7 +250,7 @@ static void reindent_waits_for_the_colours(void) {
     ruby self;
     ruby_open(&self, text);
     const bk_do command = {.kind = BK_DO_REINDENT};
-    const uint32_t content = self.world.document->content;
+    const uint64_t content = self.world.document->content;
     TEST_CHECK(bk_editor_do(&self.world.editor, &command).result == BK_NEEDS_TOKENS);
     TEST_CHECK(self.world.document->content == content);
     uint32_t lines = 1000;
@@ -333,7 +333,7 @@ static void a_paste_waits_for_the_colours(void) {
     const bk_selection pasted = {.anchor = {{101}, 0}, .place = {{102}, 5}};
     const bk_do command = {
         .kind = BK_DO_INDENT_PASTED, .selections = &pasted, .selections_count = 1};
-    const uint32_t content = self.world.document->content;
+    const uint64_t content = self.world.document->content;
     TEST_CHECK(bk_editor_do(&self.world.editor, &command).result == BK_NEEDS_TOKENS);
     TEST_CHECK(self.world.document->content == content);
     uint32_t lines = 1000;

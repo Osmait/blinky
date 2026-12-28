@@ -85,7 +85,8 @@ blk_result blk_document_info_get(const blk_document *document, blk_document_info
     const blk_document_info own = {
         .newline = inside->newline_is_pair ? BLK_NEWLINE_CRLF : BLK_NEWLINE_LF,
         .version = inside->version,
-        .content = inside->content,
+        // The header says what an app sees after the last one.
+        .content = (uint32_t)inside->content,
         .has_mark = inside->has_mark ? 1U : 0U,
         .newline_mixed = inside->newline_is_mixed ? 1U : 0U,
         .can_undo = !inside->refuses_undo && bk_history_has_undo(&inside->history) ? 1U : 0U,

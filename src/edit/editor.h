@@ -280,7 +280,7 @@ typedef struct bk_editor {
     uint32_t *anchors_of;   // One for each cursor: which selection of `anchors` is its own.
     uint32_t anchors_count; // Two for each cursor while the app has the editor, else zero.
     uint64_t version;       // Of the document, when the anchors were placed.
-    uint32_t content;       // Of the document, then.
+    uint64_t content;       // Of the document, then.
     uint64_t others;        // How many versions were of others, then: `text/author.h`.
     bk_undo undo;
     const bk_languages *languages; // NULL, or the ones that `language` is one of.
@@ -602,7 +602,7 @@ void bk_editor_language(bk_editor *editor, const bk_languages *languages, uint32
 
 /// What the next letter looks at to go on with the last group of undo.
 typedef struct bk_group_before {
-    uint32_t content; // Of the document.
+    uint64_t content; // Of the document.
     bk_edit_kind last_edit;
     bool is_open;
 } bk_group_before;

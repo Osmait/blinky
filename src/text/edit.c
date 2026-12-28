@@ -414,7 +414,7 @@ static void edit_record(bk_document *document, record_joins *joins, const bk_cha
     const uint32_t flags = opened.flags;
     BK_ASSERT((flags & BK_RECORD_TREE) == 0);
     const uint32_t start = change->start.of[BK_SUM_BYTES];
-    const uint32_t content_before = document->content;
+    const uint64_t content_before = document->content;
     document->content = bk_document_content_next(document);
     if (flags == 0 && record_continue(document, joins, change, removed)) return;
 
@@ -429,10 +429,10 @@ static void edit_record(bk_document *document, record_joins *joins, const bk_cha
         .at = start,
         .inserted_bytes = change->end_new.of[BK_SUM_BYTES] - start,
         .slot = BK_TREE_NONE,
-        .flags = (uint16_t)flags,
-        .content = content_before,
+        .flags = (uint8_t)flags,
         .tag = opened.tag,
     };
+    bk_record_content_set(place, content_before);
     *joins = joins_of_last(history);
     if (history->undo_count == 1) place->flags |= BK_RECORD_OPENS;
     record_keep(document, place, removed);
@@ -794,26 +794,26 @@ void bk_document_group_open(bk_document *document) {
     if (document->history.undo_count > 0) document->is_group_open = true;
 }
 
-bool bk_document_group_content(const bk_document *document, uint32_t *content) {
+bool bk_document_group_content(const bk_document *document, uint64_t *content) {
     BK_ASSERT(content != NULL);
     const bk_history *history = &document->history;
     const uint32_t count = bk_history_undo_group(history);
     BK_ASSERT(count <= history->undo_count);
     if (count == 0) return false;
-    *content = bk_history_at(history, history->undo_count - count)->content;
+    *content = bk_record_content(bk_history_at(history, history->undo_count - count));
     return true;
 }
 
 // The last record of undo over the content of a number, or NULL. The numbers go down from the last
 // one, so it ends where they are less.
-static bk_record *record_over(const bk_document *document, uint32_t content) {
+static bk_record *record_over(const bk_document *document, uint64_t content) {
     const bk_history *history = &document->history;
     BK_ASSERT(content <= document->content_count);
     BK_ASSERT(history->undo_count <= history->count);
     for (uint32_t index = history->undo_count; index > 0; index -= 1) {
         bk_record *record = bk_history_at(history, index - 1U);
-        if (record->content == content) return record;
-        if (record->content < content) return NULL;
+        if (bk_record_content(record) == content) return record;
+        if (bk_record_content(record) < content) return NULL;
     }
     return NULL;
 }
@@ -821,7 +821,7 @@ static bk_record *record_over(const bk_document *document, uint32_t content) {
 // The same with the oldest ones too, which are in the order of their numbers. The ones of an author
 // are in the order of its counts, also when redo gave another number to one, and between them there
 // may be line endings, which have no count.
-static const bk_record *record_find(const bk_history *history, uint32_t wanted, bool is_of_author) {
+static const bk_record *record_find(const bk_history *history, uint64_t wanted, bool is_of_author) {
     uint32_t first = 0;
     uint32_t end = history->undo_count;
     BK_ASSERT(end <= history->count);
@@ -834,7 +834,7 @@ static const bk_record *record_find(const bk_history *history, uint32_t wanted, 
             record = bk_history_at(history, at);
         }
         const bool has_count = (record->flags & BK_RECORD_AUTHOR) != 0;
-        const uint32_t number = is_of_author ? record->at : record->content;
+        const uint64_t number = is_of_author ? record->at : bk_record_content(record);
         if ((has_count || !is_of_author) && number == wanted) return record;
         if ((!has_count && is_of_author) || number < wanted) {
             first = middle + 1U;
@@ -846,7 +846,7 @@ static const bk_record *record_find(const bk_history *history, uint32_t wanted, 
     return NULL;
 }
 
-bk_step bk_document_step(bk_document *document, uint32_t content, uint16_t mark) {
+bk_step bk_document_step(bk_document *document, uint64_t content, uint8_t mark) {
     bk_step step = {.content = content, .mark = mark};
     BK_ASSERT(mark != 0);
     BK_ASSERT(content <= document->content);
@@ -878,7 +878,7 @@ bool bk_document_is_taken_back(const bk_document *document, const bk_step *step)
     if (record != NULL) return (record->flags & step->mark) == 0;
     // The oldest ones may have been forgotten, and then nothing goes back to before them.
     if (document->content < step->content) return true;
-    return history->undo_count > 0 && bk_history_at(history, 0)->content < step->content;
+    return history->undo_count > 0 && bk_record_content(bk_history_at(history, 0)) < step->content;
 }
 
 bk_result bk_document_newline_set(
@@ -905,8 +905,8 @@ bk_result bk_document_newline_set(
     *record = (bk_record){
         .slot = document->newline_is_pair ? 1U : 0U,
         .flags = opens ? BK_RECORD_NEWLINE | BK_RECORD_OPENS : BK_RECORD_NEWLINE,
-        .content = document->content,
     };
+    bk_record_content_set(record, document->content);
     bk_recovery_follow_added(document, history->undo_count - 1U);
     document->content = bk_document_content_next(document);
     document->newline_is_pair = is_pair;
@@ -932,9 +932,9 @@ bk_result bk_document_newline_of_others(bk_document *document, bool is_pair) {
 // record is of no use any more. `known` is where the last one starts, as in `edit_apply`.
 static void record_swap(bk_document *document, uint32_t index, bool keeps, bk_tree_sums *known) {
     bk_record *record = bk_history_at(&document->history, index);
-    const uint32_t content = document->content;
-    document->content = record->content;
-    record->content = content;
+    const uint64_t content = document->content;
+    document->content = bk_record_content(record);
+    bk_record_content_set(record, content);
     if ((record->flags & BK_RECORD_NEWLINE) != 0) {
         BK_ASSERT(record->slot <= 1);
         const bool is_pair = document->newline_is_pair;
@@ -1083,7 +1083,7 @@ static bk_result author_go(
     bk_document *document, uint32_t count, uint32_t flags, bk_answer *answer) {
     bk_history *history = &document->history;
     const bool is_redo = (flags & BK_AUTHOR_REDO) != 0;
-    const uint32_t content = document->content;
+    const uint64_t content = document->content;
     const uint64_t version = document->version;
     BK_ASSERT(count > 0);
     const bool gathers = !document->is_gathering;

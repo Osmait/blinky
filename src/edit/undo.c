@@ -56,7 +56,7 @@ static bk_undo_group *undo_last(bk_undo *undo) {
 }
 
 void bk_undo_open(
-    bk_undo *undo, uint32_t content_before, const bk_cursor *cursors, uint32_t count) {
+    bk_undo *undo, uint64_t content_before, const bk_cursor *cursors, uint32_t count) {
     BK_ASSERT(count > 0);
     BK_ASSERT(undo->groups_max > 0);
     uint32_t at = 0;
@@ -76,7 +76,7 @@ void bk_undo_open(
     };
 }
 
-bool bk_undo_is_last(const bk_undo *undo, uint32_t content_after) {
+bool bk_undo_is_last(const bk_undo *undo, uint64_t content_after) {
     BK_ASSERT(undo->groups_count <= undo->groups_max);
     if (undo->groups_count == 0) return false;
     const bk_undo_group *last = &undo->groups[undo->groups_last];
@@ -84,7 +84,7 @@ bool bk_undo_is_last(const bk_undo *undo, uint32_t content_after) {
     return last->content_after == content_after;
 }
 
-bool bk_undo_is_opened_at(const bk_undo *undo, uint32_t content_before) {
+bool bk_undo_is_opened_at(const bk_undo *undo, uint64_t content_before) {
     BK_ASSERT(undo->groups_count <= undo->groups_max);
     if (undo->groups_count == 0) return false;
     const bk_undo_group *last = &undo->groups[undo->groups_last];
@@ -93,7 +93,7 @@ bool bk_undo_is_opened_at(const bk_undo *undo, uint32_t content_before) {
 }
 
 void bk_undo_close(
-    bk_undo *undo, uint32_t content_after, const bk_cursor *cursors, uint32_t count) {
+    bk_undo *undo, uint64_t content_after, const bk_cursor *cursors, uint32_t count) {
     BK_ASSERT(undo->groups_count > 0);
     BK_ASSERT(cursors != NULL || count == 0);
     bk_undo_group *last = undo_last(undo);
@@ -115,7 +115,7 @@ void bk_undo_close(
     last->after_count = count;
 }
 
-void bk_undo_close_unknown(bk_undo *undo, uint32_t content_after) {
+void bk_undo_close_unknown(bk_undo *undo, uint64_t content_after) {
     BK_ASSERT(undo->groups_count > 0);
     bk_undo_group *last = undo_last(undo);
     BK_ASSERT(last->before_count > 0);
@@ -125,7 +125,7 @@ void bk_undo_close_unknown(bk_undo *undo, uint32_t content_after) {
 }
 
 const bk_selection *bk_undo_find(
-    const bk_undo *undo, uint32_t content_from, uint32_t content_to, uint32_t *count) {
+    const bk_undo *undo, uint64_t content_from, uint64_t content_to, uint32_t *count) {
     BK_ASSERT(count != NULL);
     BK_ASSERT(undo->groups_count <= undo->groups_max);
     *count = 0;

@@ -1,10 +1,12 @@
 // Only with `blinky.h`, as an app. What each function does inside has its own tests in
-// `tests/text`.
+// `tests/text`. One case looks inside, to be where nobody gets in a test.
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/convert.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/document.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -85,6 +87,41 @@ static void what_an_app_does_all_day(void) {
     TEST_CHECK(memory.allocations == 1);
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
     TEST_CHECK(memory.alive == 0);
+}
+
+static blk_document_info info_of(const blk_document *document) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(document, &info) == BLK_OK);
+    return info;
+}
+
+// After 4,294,967,296 edits the numbers of `content` start again, and undo goes over that as over
+// any other edit. The version says which of two texts with one number it is.
+static void the_numbers_start_again(void) {
+    app_memory memory = {.allocations = 0};
+    blk_document *document = document_open(&memory, "");
+    const blk_document_info first = info_of(document);
+    bk_document *inside = bk_api_document(document);
+    inside->content_count = UINT32_MAX - 2U;
+    uint32_t contents[6];
+    for (uint32_t at = 0; at < 6; at += 1) {
+        TEST_CHECK(document_write(document, at, at, "a", NULL) == BLK_OK);
+        contents[at] = info_of(document).content;
+    }
+    TEST_CHECK(contents[1] == UINT32_MAX && contents[2] == 0 && contents[5] == 3);
+    for (uint32_t at = 5; at > 0; at -= 1) {
+        TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+        TEST_CHECK(info_of(document).content == contents[at - 1U]);
+    }
+    for (uint32_t at = 1; at < 6; at += 1) {
+        TEST_CHECK(blk_document_redo(document, NULL) == BLK_OK);
+        TEST_CHECK(info_of(document).content == contents[at]);
+    }
+    text_is(blk_document_text(document), "aaaaaa");
+    for (uint32_t at = 0; at < 6; at += 1) TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+    TEST_CHECK(info_of(document).content == first.content);
+    TEST_CHECK(info_of(document).version - first.version == 6 + 5 + 5 + 6);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 // A rename: the same number in every document, and one is edited later (G5.6).
@@ -632,6 +669,7 @@ int main(void) {
         TEST_CASE(a_text_that_cannot_fit_is_refused_at_once),
         TEST_CASE(the_largest_text),
         TEST_CASE(misuse_stops_the_program),
+        TEST_CASE(the_numbers_start_again),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

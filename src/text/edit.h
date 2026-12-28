@@ -83,21 +83,21 @@ void bk_document_group_open(bk_document *document);
 
 /// The number of the content that undo of the last group gives back. False if there is none. It
 /// goes over the edits of the group.
-bool bk_document_group_content(const bk_document *document, uint32_t *content);
+bool bk_document_group_content(const bk_document *document, uint64_t *content);
 
 /// What was written since the content of a number, to ask later whether a person took it back. The
 /// number alone does not say it: after an edit of others, undo never gives it back.
 typedef struct bk_step {
-    uint32_t content;
+    uint64_t content;
     uint32_t count; // Of an author, with `is_of_author`: the first one of its record.
-    uint16_t mark;
+    uint8_t mark;
     bool is_of_author;
     bool has_record; // If not, there was no room to undo it, or it wrote no text.
 } bk_step;
 
 /// Just after it was written. `mark` is a flag of its record that says what it is, so two that wait
 /// at once are not taken for one another.
-bk_step bk_document_step(bk_document *document, uint32_t content, uint16_t mark);
+bk_step bk_document_step(bk_document *document, uint64_t content, uint8_t mark);
 
 /// Whether it was taken back. It still was if something else was written there later, and it was
 /// not if the undo of it was forgotten.

@@ -74,6 +74,11 @@ What undo takes out is kept for redo, and a word typed with thousands of cursors
 room for that, undo gives the text back and redo goes away: nothing of before is lost for what nobody asked yet. So undo
 asks in three turns: with its redo, without it, and only then forgetting the oldest undo.
 
+**The number of a content has 40 bits inside**, which are 35 years of a thousand edits each second. A record has room for
+them in its 32 bytes: 8 bits are where the flags had some that nobody used. The records are in the order of these numbers,
+so they cannot start again inside. An app sees the low 32 bits, and `version`, which has 64, says which of two texts with
+the same ones it is: each new content is a new version too.
+
 **A step of undo is not left without its first half.** Only the records that a command adds are counted, and a key that
 goes on typing, or deleting, adds none. When the nodes of the undo of its step are missing, or the text, what that step
 holds and what is new have more bytes than the limit, the key is refused with what to reserve, and the step stays. Before,

@@ -231,7 +231,7 @@ static void a_question_counts_the_steps_of_what_comes_next(void) {
 static void a_line_ending_is_undone_with_the_edit_before_it(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "one\ntwo\nthree", 4096);
-    const uint32_t content = document->content;
+    const uint64_t content = document->content;
     app_edit(document, 8, 8, "NEW");
     bk_answer answer;
     TEST_CHECK(bk_document_newline_set(document, true, true, &answer) == BK_OK);

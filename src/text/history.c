@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 _Static_assert(sizeof(bk_record) == 32, "two records in each cache line");
+_Static_assert(BK_CONTENT_MAX >> 32U == UINT8_MAX, "what does not fit in the low part");
 
 bk_history bk_history_create(bk_arena *arena, uint32_t count_max) {
     BK_ASSERT(count_max > 0);
@@ -202,9 +203,21 @@ void bk_history_tree_clear(bk_history *history, bk_record *record) {
     if ((record->flags & BK_RECORD_TREE) == 0) return;
     BK_ASSERT(history->trees > 0);
     BK_ASSERT(record->slot != BK_TREE_NONE);
-    record->flags = (uint16_t)((uint32_t)record->flags & ~BK_RECORD_TREE);
+    record->flags = (uint8_t)((uint32_t)record->flags & ~BK_RECORD_TREE);
     record->slot = BK_TREE_NONE;
     history->trees -= 1;
+}
+
+uint64_t bk_record_content(const bk_record *record) {
+    BK_ASSERT(record != NULL);
+    return ((uint64_t)record->content_high << 32U) | record->content_low;
+}
+
+void bk_record_content_set(bk_record *record, uint64_t content) {
+    BK_ASSERT(content <= BK_CONTENT_MAX);
+    record->content_low = (uint32_t)content;
+    record->content_high = (uint8_t)(content >> 32U);
+    BK_ASSERT(bk_record_content(record) == content);
 }
 
 bk_tree_item bk_record_piece(const bk_record *record) {

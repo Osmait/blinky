@@ -1,11 +1,13 @@
 // Vim in a document where others write at any moment. Nothing breaks, the cursor is always at a
 // letter, and all end with the same text.
 #define BLK_UNSTABLE
+#include "api/convert.h"
 #include "blinky.h"
 #include "blinky_together.h"
 
 #include "test.h"
 #include "text/app.h"
+#include "text/document.h"
 #include "vim/vim_world.h"
 
 #include <stdint.h>
@@ -196,8 +198,38 @@ static void test_keys_do_not_take_what_others_write(void) {
     }
 }
 
+// Somebody else writes after a step, and undo gives the number of before the step to another text,
+// as it does after 4,294,967,296 edits. The places that the marks had then are not of this one.
+static void test_a_number_that_starts_again(void) {
+    static uint8_t texts[2][TEXT_MAX];
+    uint32_t sizes[2] = {0};
+    uint64_t taken = 0; // How many numbers the undo takes, which the first turn says.
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        both self;
+        both_open(&self, "a1\nb2\nc3\nd4", "");
+        bk_document *inside = bk_api_document(self.vim.document);
+        const uint64_t before = inside->content;
+        TEST_CHECK(vim_world_keys(&self.vim, "jmadd") == BLK_OK);
+        together_gets(self.theirs.together, self.mine);
+        other_puts(&self, 0, "new\n");
+        together_gets(self.mine, self.theirs.together);
+        if (turn == 1) {
+            inside->content_count = before + UINT32_MAX + 1U - taken;
+            inside->version += UINT32_MAX;
+        }
+        const uint64_t count = inside->content_count;
+        TEST_CHECK(vim_world_keys(&self.vim, "u") == BLK_OK);
+        taken = inside->content - count;
+        TEST_CHECK(turn == 0 || inside->content == before + UINT32_MAX + 1U);
+        (void)vim_world_keys(&self.vim, "G'ax");
+        sizes[turn] = text_of(self.vim.document, texts[turn]);
+        both_close(&self);
+    }
+    TEST_CHECK(sizes[0] == sizes[1] && memcmp(texts[0], texts[1], sizes[0]) == 0);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(test_keys_do_not_take_what_others_write),
-        TEST_CASE(test_others_write_between_the_keys)};
+        TEST_CASE(test_a_number_that_starts_again), TEST_CASE(test_others_write_between_the_keys)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -228,7 +228,9 @@ than one, or a `\r` alone, `info.newline_mixed` says so. Then saving changes lin
 the person when it opens the file, as with one that is not UTF-8.
 
 `info.content` is a number that says which text it is. An app keeps the one that it saved: while they are the same,
-nothing is left to save, also after undo.
+nothing is left to save, also after undo. The numbers start again after 4,294,967,296 edits. An app that may write so much
+by itself, as one that shows the output of a server for weeks, keeps `info.version` too: the same number is the same text if
+the two versions are less than that apart.
 
 What an app does after each edit, as searching again or telling a server, is for a command whose `blk_editor_answer` has
 `is_edited`. It may have it without being `BLK_OK`: a text that was typed goes in letter by letter, until one does not fit.

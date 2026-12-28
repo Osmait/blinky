@@ -271,6 +271,16 @@ static void too_many_letters(void) {
     TEST_CHECK(self.again.points[2] == 0x20ACU);
 }
 
+// Zero says that nobody is asked, also after the last number.
+static void the_requests_start_again(void) {
+    bk_signatures self = signatures_open("(", "");
+    self.request.number = UINT32_MAX - 1U;
+    bk_signatures_ask(&self);
+    is_asked(&self, UINT32_MAX, BK_SIGNATURES_CAUSE_INVOKED, '\0', false);
+    bk_signatures_ask(&self);
+    is_asked(&self, 1, BK_SIGNATURES_CAUSE_INVOKED, '\0', true);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_letter_asks),
@@ -287,6 +297,7 @@ int main(void) {
         TEST_CASE(without_going_around),
         TEST_CASE(only_by_hand),
         TEST_CASE(too_many_letters),
+        TEST_CASE(the_requests_start_again),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

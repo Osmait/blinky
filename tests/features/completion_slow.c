@@ -410,7 +410,7 @@ static void accept(slow *self, uint32_t at, bool is_instead) {
         TEST_CHECK(accepted.done.result == BK_LIMIT_REACHED);
         return;
     }
-    uint32_t content = 0;
+    uint64_t content = 0;
     if (is_instead && !bk_document_group_content(self->world.document, &content) &&
         accepted.done.result == BK_NOTHING_TO_DO) {
         // There is nothing to undo, so Monaco does nothing either.
@@ -460,7 +460,7 @@ static void other_step(slow *self) {
     const uint32_t was = others->is_on ? others->at : 0;
     const bool is_next = byte_next(self, 2) == 0;
     // Undo and redo leave the same text, and still somebody else touched it.
-    const uint32_t content = completion->editor->document->content;
+    const uint64_t content = completion->editor->document->content;
     const bool is_mine = content == others->after || content == others->content;
     const uint32_t which = bk_completion_other(completion, is_next);
     TEST_CHECK((which == BK_INDEX_NONE) == !(others->is_on && is_mine));

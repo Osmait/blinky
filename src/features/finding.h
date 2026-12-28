@@ -134,7 +134,7 @@ typedef struct bk_finding {
     uint32_t edits_count;
     uint32_t written_bytes;
     uint32_t rounds;
-    uint32_t content;      // Of the document, before the first round.
+    uint64_t content;      // Of the document, before the first round.
     bk_group_before group; // Of undo, then.
     int64_t shift;         // Of the rounds before.
     // Selecting all. The first one is for the selection of now, if it is a match.

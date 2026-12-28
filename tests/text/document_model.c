@@ -33,8 +33,8 @@
 #define MODEL_CHECK_EVERY 8U
 
 typedef struct version {
+    uint64_t content; // The number that the document gave it.
     uint32_t size;
-    uint32_t content; // The number that the document gave it.
     // Of the group that goes to the next version: what undo keeps alive, and what redo does.
     uint32_t removed_bytes;
     uint32_t written_bytes;
@@ -361,11 +361,11 @@ static void changes_check(const model *self, const version *before, const versio
 }
 
 // To which version the last group of undo goes back.
-static uint32_t history_content(const bk_document *document) {
+static uint64_t history_content(const bk_document *document) {
     const bk_history *history = &document->history;
     const uint32_t size = bk_history_undo_group(history);
     TEST_CHECK(size > 0);
-    return bk_history_at(history, history->undo_count - size)->content;
+    return bk_record_content(bk_history_at(history, history->undo_count - size));
 }
 
 // The new version takes the place of the one of now, or goes after it.
@@ -778,6 +778,9 @@ static void model_open(model *self, source *from) {
         TEST_CHECK(bk_anchor_add(self->document, place, side, &anchor) == BK_OK);
     }
     versions[0].is_pair = self->document->newline_is_pair;
+    // As after so many edits that the numbers which an app sees start again a little later.
+    if (size % 2U == 0) self->document->content_count = UINT32_MAX - (size % 32U);
+    self->document->content = self->document->content_count;
     versions[0].content = self->document->content;
 }
 

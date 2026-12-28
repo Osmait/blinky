@@ -40,7 +40,7 @@ static void close(bk_document *document) {
 typedef struct pair {
     bk_document *plain;
     bk_document *kept;
-    uint32_t contents[2][STEPS];
+    uint64_t contents[2][STEPS];
     bk_step steps[2]; // One that is asked for after each command.
     uint32_t depth;   // In which group of undo it is. Zero if there is none.
     bool is_undone;
@@ -141,7 +141,7 @@ static uint32_t groups_of(const bk_document *document) {
 }
 
 // Whether a step was taken back, known without any number of the text.
-static void pair_ask(pair *self, test_random *random, bool is_edit, const uint32_t before[2]) {
+static void pair_ask(pair *self, test_random *random, bool is_edit, const uint64_t before[2]) {
     const uint32_t groups = groups_of(self->plain);
     const bool has_changed = self->plain->content != before[0];
     if (is_edit && has_changed && self->is_undone) self->is_lost = true;
@@ -165,7 +165,7 @@ static void pair_ask(pair *self, test_random *random, bool is_edit, const uint32
 
 static void pair_step(pair *self, test_random *random, uint32_t step) {
     const uint32_t action = test_random_next(random) % 16U;
-    const uint32_t before[2] = {self->plain->content, self->kept->content};
+    const uint64_t before[2] = {self->plain->content, self->kept->content};
     bk_answer answer;
     if (action < 5) {
         pair_edit(self, random, step);
@@ -201,6 +201,11 @@ static void test_undo_is_the_same(void) {
             .text_bytes = strlen(text)};
         TEST_CHECK(bk_document_create(&options, &self.plain) == BK_OK);
         TEST_CHECK(bk_document_create(&options, &self.kept) == BK_OK);
+        // Every second one goes over the last number that fits in 32 bits.
+        self.plain->content_count = round % 2U == 0 ? 0 : UINT32_MAX - round;
+        self.plain->content = self.plain->content_count;
+        self.kept->content_count = self.plain->content_count;
+        self.kept->content = self.plain->content_count;
         keeper_open(&author, self.kept);
         self.depth = 0;
         self.is_undone = false;
@@ -258,14 +263,14 @@ static void test_others_are_not_undone(void) {
 
     // And what was undone can still be done again.
     bk_answer answer;
-    const uint32_t content = document->content;
+    const uint64_t content = document->content;
     TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
     // Before the word there was no `?`: that number would be of another text.
     TEST_CHECK(document->content > content);
     TEST_CHECK(document->authorship.versions == 2);
     TEST_CHECK(others_edit(document, 6, "#") == BK_OK);
     TEST_CHECK(bk_history_has_redo(&document->history));
-    const uint32_t undone = document->content;
+    const uint64_t undone = document->content;
     TEST_CHECK(bk_document_redo(document, &answer) == BK_OK);
     const bk_reader again = bk_document_reader(document);
     app_text_check(&again, "wotext!?#");
@@ -288,7 +293,7 @@ static void test_others_change_how_lines_end(void) {
     TEST_CHECK(bk_document_newline_set(document, true, false, &answer) == BK_OK);
     TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
     TEST_CHECK(!document->newline_is_pair);
-    const uint32_t content = document->content;
+    const uint64_t content = document->content;
     const uint64_t version = document->version;
     TEST_CHECK(bk_document_newline_of_others(document, false) == BK_OK); // As it is.
     TEST_CHECK(document->version == version);
@@ -393,7 +398,7 @@ static void test_a_forgotten_step_is_there(void) {
         bk_document *document = NULL;
         TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
         if (has_author != 0) keeper_open(&author, document);
-        const uint32_t before = document->content;
+        const uint64_t before = document->content;
         type(document, 0, "a", false);
         const bk_step first = bk_document_step(document, before, BK_RECORD_SNIPPET);
         TEST_CHECK(first.has_record && first.is_of_author == (has_author != 0));
@@ -421,7 +426,7 @@ static void test_a_step_with_others(void) {
     app_memory memory = {.alive = 0};
     bk_document *document = app_document(&memory, "text", 65536);
     keeper_open(&author, document);
-    const uint32_t before = document->content;
+    const uint64_t before = document->content;
     type(document, 0, "w", false);
     const bk_step word = bk_document_step(document, before, BK_RECORD_SNIPPET);
     TEST_CHECK(others_edit(document, 5, "!") == BK_OK);

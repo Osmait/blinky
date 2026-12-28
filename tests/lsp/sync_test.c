@@ -1,12 +1,17 @@
 // The text that a server makes from what the client tells it is always the one of the document.
 #define BLK_UNSTABLE
+#include "api/convert.h"
 #include "blinky.h"
 #include "blinky_lsp.h"
+#include "lsp/client.h"
 #include "lsp/json.h"
+#include "lsp/objects.h" // NOLINT(misc-include-cleaner): what is inside of a `blk_lsp`.
 #include "lsp/server.h"
+#include "lsp/sync.h"
 
 #include "test.h"
 #include "text/app.h"
+#include "text/document.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -993,6 +998,85 @@ static void saved(void) {
     end(document, number);
 }
 
+// The document gives a number again after 4,294,967,296 edits, and its text is another one.
+static void the_same_number_long_after(void) {
+    begin("{'textDocumentSync':2}");
+    blk_document *document = document_new("one");
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    edit_one(document, 0, 0, "a");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+    (void)their_read(BLK_ENCODING_UTF16);
+    TEST_CHECK(is_same(document));
+    bk_document *inside = bk_api_document(document);
+    inside->content_count = inside->content + UINT32_MAX;
+    inside->version += UINT32_MAX;
+    edit_one(document, 0, 0, "b");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+    (void)their_read(BLK_ENCODING_UTF16);
+    TEST_CHECK(is_same(document));
+    end(document, number);
+}
+
+// As above, but the server did not get the text of before either: it only wants the ones of the
+// disk.
+static void the_same_number_since_it_was_saved(void) {
+    begin("{'hoverProvider':true,'textDocumentSync':{'openClose':true,'save':true}}");
+    blk_document *document = document_new("one");
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    edit_one(document, 0, 0, "a");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+    TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
+    const bk_lsp_client *client = &world.lsp->client;
+    bk_lsp_document *one = bk_lsp_sync_get(&world.lsp->sync, number);
+    TEST_CHECK(!bk_lsp_sync_is_behind(client, one));
+    bk_document *inside = bk_api_document(document);
+    inside->content_count = inside->content + UINT32_MAX;
+    inside->version += UINT32_MAX;
+    edit_one(document, 0, 0, "b");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+    TEST_CHECK(one->their_content == one->content && bk_lsp_sync_is_behind(client, one));
+    end(document, number);
+}
+
+// A server takes so many versions of a text. Closed and opened again, it starts with the first.
+static void no_more_versions(void) {
+    begin("{'textDocumentSync':2,'hoverProvider':true}");
+    blk_document *document = document_new("one");
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    (void)their_read(BLK_ENCODING_UTF16);
+    bk_lsp_sync_get(&world.lsp->sync, number)->version = INT32_MAX - 1;
+    edit_one(document, 0, 0, "a");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+    (void)their_read(BLK_ENCODING_UTF16);
+    TEST_CHECK(theirs_version == INT32_MAX && is_same(document));
+    const blk_lsp_question question = {
+        .size = sizeof(question), .method = BLK_LSP_TEXT_DOCUMENT_HOVER, .document = number};
+    uint32_t request = 0;
+    for (uint32_t turn = 0; turn < 3; turn += 1) {
+        edit_one(document, 0, 0, "b");
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_LIMIT_REACHED);
+        TEST_CHECK(blk_lsp_question_ask(world.lsp, &question, &request) == BLK_LIMIT_REACHED);
+        // What waits goes when something else was sent, and this one does not.
+        TEST_CHECK(
+            blk_lsp_tell(world.lsp, BLK_LSP_SET_TRACE, piece("{\"value\":\"off\"}")) == BLK_OK);
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(theirs_version == INT32_MAX && !is_same(document));
+    }
+    blk_lsp_document_close(world.lsp, number);
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    (void)their_read(BLK_ENCODING_UTF16);
+    TEST_CHECK(theirs_version == 1 && is_same(document));
+    TEST_CHECK(blk_lsp_question_ask(world.lsp, &question, &request) == BLK_INVALID);
+    end(document, number);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(always_the_same),
@@ -1013,6 +1097,9 @@ int main(void) {
         TEST_CASE(the_text_of_the_file),
         TEST_CASE(saved_before_the_answer),
         TEST_CASE(old_is_another_text),
+        TEST_CASE(the_same_number_long_after),
+        TEST_CASE(the_same_number_since_it_was_saved),
+        TEST_CASE(no_more_versions),
         TEST_CASE(saved),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

@@ -71,7 +71,7 @@ static bk_done snippets_insert(bk_editor *editor, const bk_snippet_insert *inser
     }
     // Edits never go inside of another snippet.
     if (self->is_open && insert->edits != NULL) bk_snippets_end(editor);
-    const uint32_t content = editor->document->content;
+    const uint64_t content = editor->document->content;
     bool is_in = false;
     const bk_done done = self->is_open ? bk_snippet_session_merge(editor, insert, &is_in)
                                        : bk_snippet_session_start(editor, insert, &is_in);

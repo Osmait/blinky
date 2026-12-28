@@ -28,7 +28,7 @@ typedef struct mark {
 static mark marks[REPLAY_MARKS_MAX];
 static uint32_t marks_count;
 // For each number that Monaco gives to a content, the one that we give.
-static uint32_t contents[CONTENTS_MAX];
+static uint64_t contents[CONTENTS_MAX];
 
 static void step_push(replay *self) {
     replay_check(self, replay_edits(self, replay_flag(self, 3)) == BK_OK, "the edit is refused");
@@ -60,7 +60,7 @@ static void step_state(replay *self) {
     const int64_t theirs = replay_number(self, 2);
     TEST_CHECK(theirs > 0);
     TEST_CHECK(theirs < CONTENTS_MAX);
-    const uint32_t ours = text->document->content + 1U;
+    const uint64_t ours = text->document->content + 1U;
     if (contents[theirs] == 0) contents[theirs] = ours;
     replay_check(self, contents[theirs] == ours, "the number of the content");
     const bk_history *history = &text->document->history;

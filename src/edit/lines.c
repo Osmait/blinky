@@ -337,7 +337,7 @@ bk_done bk_lines_edits_end(bk_editor *editor, bool is_units) {
     BK_ASSERT(editor->executor.commands_count == editor->cursors.count);
     BK_ASSERT(editor->executor.commands_count > 0);
     bk_done done = {.result = BK_OK};
-    const uint32_t content = editor->document->content;
+    const uint64_t content = editor->document->content;
     editor->executor.is_trimming = editor->settings.is_trimming;
     done.result = bk_executor_run(
         &editor->executor, editor->document, &editor->cursors, false, &done.answer);

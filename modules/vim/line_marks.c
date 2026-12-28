@@ -133,16 +133,17 @@ void bk_vim_marks_left(bk_vim_window *window, bool is_done) {
     BK_ASSERT(!buffer->has_leaving);
 }
 
-static uint32_t line_marks_content(const bk_vim_window *window) {
+static blk_document_info line_marks_info(const bk_vim_window *window) {
     blk_document_info info = {.size = sizeof(info)};
     const blk_result got = blk_document_info_get(window->buffer->document, &info);
     BK_ASSERT(got == BLK_OK);
     BK_ASSERT(info.version > 0 || info.can_undo == 0);
-    return info.content;
+    return info;
 }
 
 bk_vim_undo_marks bk_vim_marks_now(const bk_vim_window *window) {
-    bk_vim_undo_marks marks = {.content = line_marks_content(window)};
+    const blk_document_info info = line_marks_info(window);
+    bk_vim_undo_marks marks = {.content = info.content, .version = info.version};
     BK_ASSERT(window->buffer != NULL);
     for (uint32_t index = 0; index < BK_VIM_MARKS; index += 1) {
         marks.places[index] = bk_vim_mark_place(window, &window->buffer->marks[index]);
@@ -388,7 +389,9 @@ void bk_vim_marks_undo_done(bk_vim_window *window, bk_vim_marks_undo *undo, uint
         if (is_insert && (line->is_gone || line->is_taken)) bk_vim_mark_clear(window, mark);
     }
     if (tag < BLK_VIM_TAG_FIRST) return; // It is a step of the app.
-    if (kept->tag == tag && kept->content == line_marks_content(window)) {
+    const blk_document_info info = line_marks_info(window);
+    const bool is_near = info.version - kept->version <= UINT32_MAX;
+    if (kept->tag == tag && kept->content == info.content && is_near) {
         line_marks_give_back(window, kept, undo);
     }
     *kept = undo->before;

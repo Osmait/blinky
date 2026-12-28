@@ -121,7 +121,7 @@ bk_done bk_edits_apply(bk_editor *editor, bk_edits_ran *ran) {
     *ran = (bk_edits_ran){.has_edited = false};
     bk_done done = {.result = BK_INVALID};
     const bool continues = bk_document_group_is_open(editor->document);
-    const uint32_t content = editor->document->content;
+    const uint64_t content = editor->document->content;
     const uint64_t version = editor->document->version;
     editor->executor.is_trimming = editor->settings.is_trimming;
     done.result = bk_executor_run(

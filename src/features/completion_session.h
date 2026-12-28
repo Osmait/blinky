@@ -158,9 +158,9 @@ typedef struct bk_completion_late {
 /// `SuggestAlternatives`: another one instead of the one that was accepted.
 typedef struct bk_completion_others {
     uint32_t at;
-    uint32_t content; // Of the document, before the first one.
+    uint64_t content; // Of the document, before the first one.
     bk_step step;     // The one that wrote the last one.
-    uint32_t after;   // And after the last one, with its edits that came late.
+    uint64_t after;   // And after the last one, with its edits that came late.
     // What there was after the cursor then: an anchor inside of a text that goes and comes back is
     // at one end of it.
     bk_completion_suffix suffix;
@@ -214,21 +214,22 @@ typedef struct bk_completion {
     bool has_model; // `_completionModel`: the proposals are of this context.
     bool is_shy;    // They are for `best`, and nobody sees them.
     const uint32_t *distances;
-    uint64_t kept;                      // Sources whose proposals stay for the answer.
-    uint64_t requested;                 // `_requestedProviders`.
-    bool has_shown;                     // `_showedItems`.
-    bk_completion_prefix closed_prefix; // `_closedWithoutMatch`.
+    uint64_t kept;      // Sources whose proposals stay for the answer.
+    uint64_t requested; // `_requestedProviders`.
+    bool has_shown;     // `_showedItems`.
+    bool has_closed;    // `_closedWithoutMatch`, with the next two.
+    bk_completion_prefix closed_prefix;
     bk_line closed_line;
-    bool has_closed;
 
     // What it saw of the editor the last time.
     bk_selection last;   // `_currentSelection`.
     uint64_t last_hash;  // Of the selections.
     uint64_t last_state; // Of everything that the cursors keep.
     uint64_t last_version;
-    uint32_t typed_point; // The last letter that is being typed, or 0.
-    uint32_t choice;      // The marker of the options of a snippet, or BK_MARKER_NONE.
-    uint64_t choice_key;
+    uint32_t typed_point;    // The last letter that is being typed, or 0.
+    uint32_t choice;         // The marker of the options of a snippet, or BK_MARKER_NONE.
+    uint64_t choice_content; // When its snippet was written.
+    uint32_t choice_ones;
     uint32_t opened; // How many times other proposals took the place of the ones of the list.
     bool is_in_snippet;
     bool is_composing;

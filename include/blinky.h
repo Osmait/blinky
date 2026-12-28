@@ -139,10 +139,13 @@ blk_result blk_document_reserve(blk_document *document, uint64_t text_bytes);
 #define BLK_NEWLINE_CRLF 1U
 
 typedef struct blk_document_info {
-    uint32_t size;         // sizeof(blk_document_info)
-    uint32_t newline;      // BLK_NEWLINE_...: how lines end when saving. The kind that most had.
-    uint64_t version;      // It goes up with each change.
-    uint32_t content;      // The same number means the same text: after undo it is the old one.
+    uint32_t size;    // sizeof(blk_document_info)
+    uint32_t newline; // BLK_NEWLINE_...: how lines end when saving. The kind that most had.
+    uint64_t version; // It goes up with each change.
+    // The same number means the same text: after undo it is the old one. After 4,294,967,296 edits
+    // the numbers start again. So who keeps one for that long keeps `version` with it: two that are
+    // the same are of one text if their versions are less than 4,294,967,296 apart.
+    uint32_t content;
     uint8_t has_mark;      // The file started with a byte order mark.
     uint8_t newline_mixed; // The file had more than one kind of line ending.
     uint8_t can_undo;

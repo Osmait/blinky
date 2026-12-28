@@ -17,7 +17,7 @@ static bk_history history_create(uint32_t count_max) {
 static void add(bk_history *history, uint32_t at, uint32_t flags) {
     bk_record *record = bk_history_add(history);
     record->at = at;
-    record->flags = (uint16_t)flags;
+    record->flags = (uint8_t)flags;
 }
 
 static void groups_end_where_the_next_one_opens(void) {

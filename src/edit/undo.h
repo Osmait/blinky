@@ -19,8 +19,8 @@ typedef struct bk_undo_group {
     uint32_t after_at;
     uint32_t before_count;
     uint32_t after_count;
-    uint32_t content_before;
-    uint32_t content_after;
+    uint64_t content_before;
+    uint64_t content_after;
     bool has_before; // False if they did not fit: then only redo knows it.
     bool has_after;
 } bk_undo_group;
@@ -39,22 +39,22 @@ typedef struct bk_undo {
 bk_undo bk_undo_create(bk_arena *arena, uint32_t groups_max, uint32_t selections_max);
 
 /// A new group, with the selections before it. If they do not fit, undo of it is not known.
-void bk_undo_open(bk_undo *undo, uint32_t content_before, const bk_cursor *cursors, uint32_t count);
+void bk_undo_open(bk_undo *undo, uint64_t content_before, const bk_cursor *cursors, uint32_t count);
 
 /// Whether the last group opened ends with this content, so the next edit can be part of it.
-bool bk_undo_is_last(const bk_undo *undo, uint32_t content_after);
+bool bk_undo_is_last(const bk_undo *undo, uint64_t content_after);
 
 /// Whether the last group opened started with this content.
-bool bk_undo_is_opened_at(const bk_undo *undo, uint32_t content_before);
+bool bk_undo_is_opened_at(const bk_undo *undo, uint64_t content_before);
 
 /// The selections after the last group, now that its content is this one.
-void bk_undo_close(bk_undo *undo, uint32_t content_after, const bk_cursor *cursors, uint32_t count);
+void bk_undo_close(bk_undo *undo, uint64_t content_after, const bk_cursor *cursors, uint32_t count);
 
 /// The last group ends with this content, and the selections after it are not known: redo of it
 /// leaves the cursors where their anchors go.
-void bk_undo_close_unknown(bk_undo *undo, uint32_t content_after);
+void bk_undo_close_unknown(bk_undo *undo, uint64_t content_after);
 
 /// The selections of the group that goes from one content to the other, by undo or by redo, or
 /// NULL if none is known. They are valid until the next change of `undo`.
 const bk_selection *bk_undo_find(
-    const bk_undo *undo, uint32_t content_from, uint32_t content_to, uint32_t *count);
+    const bk_undo *undo, uint64_t content_from, uint64_t content_to, uint32_t *count);

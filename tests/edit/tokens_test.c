@@ -290,7 +290,7 @@ static void a_comment_waits_for_its_tokens(void) {
     world self;
     world_open(&self, "a = 1");
     TEST_CHECK(world_type(&self, "x", true).result == BK_OK);
-    const uint32_t content = self.document->content;
+    const uint64_t content = self.document->content;
     const bool was_open = bk_document_group_is_open(self.document);
     const bk_do comment = {.kind = BK_DO_LINE_COMMENT, .comment_way = BK_COMMENT_TOGGLE};
     bk_done done = bk_editor_do(&self.editor, &comment);
@@ -330,7 +330,7 @@ static void an_electric_bracket_reads_tokens(void) {
     const bk_selection end = {
         .anchor = {.line = {1}, .column = 4}, .place = {.line = {1}, .column = 4}};
     (void)bk_editor_select(&self.editor, &end, 1);
-    const uint32_t content = self.document->content;
+    const uint64_t content = self.document->content;
     bk_done done = world_type(&self, "}", false);
     TEST_CHECK(done.result == BK_NEEDS_TOKENS && done.need.line == 0 && done.need.letter == 0);
     TEST_CHECK(self.document->content == content);
@@ -367,7 +367,7 @@ static void enter_waits_for_its_line(void) {
     world_open(&self, "  a = {");
     world_end(&self, 7);
     TEST_CHECK(world_type(&self, " ", true).result == BK_OK);
-    const uint32_t content = self.document->content;
+    const uint64_t content = self.document->content;
     const bool was_open = bk_document_group_is_open(self.document);
     const bk_done done = world_enter(&self, false);
     TEST_CHECK(done.result == BK_NEEDS_TOKENS && done.need.line == 0 && done.need.letter == 0);
@@ -427,7 +427,7 @@ static void the_line_colours_colour_inside_a_command(void) {
     const bk_selection end = {
         .anchor = {.line = {300}, .column = 4}, .place = {.line = {300}, .column = 4}};
     (void)bk_editor_select(&self.editor, &end, 1);
-    const uint32_t content = self.document->content;
+    const uint64_t content = self.document->content;
     // Each call colours 100 more lines.
     for (uint32_t round = 0; round < 2; round += 1) {
         const bk_done done = world_type(&self, "'", false);

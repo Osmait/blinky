@@ -422,7 +422,7 @@ static void step_of_list(replay *self, uint32_t step, uint32_t name) {
         const bool has_edits = record->nodes[list].kind == JSON_ARRAY;
         self->is_late[self->last] = false;
         self->edits[self->last] = has_edits ? list : JSON_NONE;
-        const uint32_t content = self->world.document->content;
+        const uint64_t content = self->world.document->content;
         self->is_over = has_edits && is_over_a_change(&completion->late, edits, count);
         const bk_done done = bk_completion_late_edits(completion, has_edits ? edits : NULL, count);
         if (self->is_over) TEST_CHECK(done.result == BK_NOTHING_TO_DO);

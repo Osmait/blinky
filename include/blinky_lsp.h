@@ -185,6 +185,10 @@ blk_result blk_lsp_document_open(blk_lsp *lsp, blk_document *document, blk_piece
 // once there is, all of the text goes. BLK_UNSUPPORTED if all of it has to go and it is longer than
 // `out_bytes_max`, or all the cells of its notebook are: nothing goes until it is shorter, and the
 // app that wants it makes a client with more room.
+//
+// A server counts up to 2,147,483,647 changes of a text, or of a notebook with the ones of its
+// cells. After them it is BLK_LIMIT_REACHED each time, also for `blk_lsp_notebook_changed`, and
+// what is asked about that text too: the app closes it and opens it again.
 blk_result blk_lsp_document_changed(blk_lsp *lsp, uint32_t document);
 
 // After the app wrote the file. BLK_LIMIT_REACHED and BLK_UNSUPPORTED as above.
@@ -278,7 +282,9 @@ blk_result blk_lsp_question_ask(blk_lsp *lsp, const blk_lsp_question *question, 
 
 // Asks with parameters that the app wrote. `params` is JSON and is not looked at, and it may be
 // empty. `*request` is a number that is never used again. BLK_UNSUPPORTED if the server does not
-// have the method, BLK_BUSY if it is not ready, and BLK_LIMIT_REACHED if too many wait.
+// have the method, BLK_BUSY if it is not ready, and BLK_LIMIT_REACHED if too many wait. After
+// 2,147,483,647 requests, with the ones of the server, it is always BLK_LIMIT_REACHED: the app
+// makes another client.
 blk_result blk_lsp_ask(
     blk_lsp *lsp, uint32_t method, blk_piece params, uint64_t tag, uint32_t *request);
 
