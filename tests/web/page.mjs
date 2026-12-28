@@ -102,7 +102,10 @@ async function until(expression, expected, seconds = 10) {
             await new Promise((resolve) => { setTimeout(resolve, 20); });
         }
     }
-    assert.deepEqual(found, expected, expression);
+    // What the page says and asked tells which of its steps never came.
+    const state = await evaluate(`[document.getElementById("name")?.textContent,
+        document.getElementById("notice")?.textContent, document.visibilityState]`);
+    assert.deepEqual(found, expected, `${expression}: ${JSON.stringify([state, asked])}`);
 }
 
 const CODES = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, End: 35, Home: 36, ArrowLeft: 37,
