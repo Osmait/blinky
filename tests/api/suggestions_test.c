@@ -730,12 +730,25 @@ static uint32_t painted_is_accepted(random_lines *self) {
     return painted;
 }
 
-static void what_is_painted_is_accepted(void) {
+static void painted_are_accepted(uint32_t seed) {
     static random_lines self;
-    self.random.state = 486;
+    self.random.state = seed;
     uint32_t painted[LINES + 1U] = {0};
-    for (uint32_t turn = 0; turn < 3000; turn += 1) painted[painted_is_accepted(&self)] += 1;
-    for (uint32_t count = 0; count <= LINES; count += 1) TEST_CHECK(painted[count] > 100);
+    for (uint32_t turn = 0; turn < 1000; turn += 1) painted[painted_is_accepted(&self)] += 1;
+    for (uint32_t count = 0; count <= LINES; count += 1) TEST_CHECK(painted[count] > 33);
+}
+
+// Three cases, so that they go in parts: with a sanitizer each one takes some ten seconds.
+static void what_is_painted_is_accepted(void) {
+    painted_are_accepted(486);
+}
+
+static void what_else_is_painted_is_accepted(void) {
+    painted_are_accepted(487);
+}
+
+static void what_is_painted_is_accepted_again(void) {
+    painted_are_accepted(488);
 }
 
 // Whether two objects with the same suggestion paint the same at a cursor.
@@ -846,6 +859,8 @@ int main(void) {
         TEST_CASE(other_edits_of_windows),
         TEST_CASE(an_import_at_the_cursor),
         TEST_CASE(what_is_painted_is_accepted),
+        TEST_CASE(what_else_is_painted_is_accepted),
+        TEST_CASE(what_is_painted_is_accepted_again),
         TEST_CASE(blanks_that_change),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

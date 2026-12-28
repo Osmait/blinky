@@ -28,6 +28,8 @@ function(git_in folder result)
   if(failed)
     message(FATAL_ERROR "git ${ARGN}: ${error}")
   endif()
+  # A `;` of a title would cut it in two.
+  string(REPLACE ";" "," output "${output}")
   string(REPLACE "\n" ";" output "${output}")
   set(${result} "${output}" PARENT_SCOPE)
 endfunction()
