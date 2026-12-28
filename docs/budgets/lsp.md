@@ -29,7 +29,7 @@ All of it comes once, with the client. These are its limits and what each one ta
 | Its nodes | 16 for each value or key: 1 million of them. Nothing limits how deep they go: nobody calls itself to read them |
 | What goes out | 4 MiB, and at least the longest text of a document that is open, with its escapes |
 | Requests that wait | 256 on each side, and one more for `shutdown` |
-| What a server adds later | 256 registrations |
+| What a server adds later | 256 registrations, by their `id` and their method: two of them may share one `id`. 4 more bytes each are a table of the names, which every message makes again, so one that has many costs as much as there is |
 | Documents | 2.2 KiB for each one of 256: 2 KiB are its address |
 
 ## What happens at each limit

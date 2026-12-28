@@ -16,15 +16,23 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Two names that a server registers are no methods: each one stands for all of its own.
+#define OFFERS_TOKENS BK_LSP_METHODS_COUNT
+#define OFFERS_NOTEBOOKS (BK_LSP_METHODS_COUNT + 1U)
+#define OFFERS_UNKNOWN (BK_LSP_METHODS_COUNT + 2U) // The protocol does not have it.
+#define OFFERS_UNSAID (BK_LSP_METHODS_COUNT + 3U)
+
 bk_lsp_offers bk_lsp_offers_create(bk_arena *arena, uint32_t registrations_max) {
     BK_ASSERT(arena != NULL);
     BK_ASSERT(registrations_max > 0);
     const uint64_t bytes = registrations_max * (uint64_t)sizeof(bk_lsp_registration);
     const uint64_t choices_bytes = BK_LSP_CHOICES_MAX * sizeof(bk_lsp_choice);
+    const uint64_t buckets_bytes = registrations_max * (uint64_t)sizeof(uint32_t);
     bk_lsp_choice *choices = bk_arena_take(arena, choices_bytes, alignof(bk_lsp_choice));
     if (!bk_arena_is_measuring(arena)) bk_memory_zero(choices, choices_bytes);
     return (bk_lsp_offers){
         .registrations = bk_arena_take(arena, bytes, alignof(bk_lsp_registration)),
+        .buckets = bk_arena_take(arena, buckets_bytes, alignof(uint32_t)),
         .choices = choices,
         .registrations_max = registrations_max,
         .encoding = BLK_ENCODING_UTF16};
@@ -198,49 +206,91 @@ bool bk_lsp_offers_start(bk_lsp_offers *self, const bk_json *json, uint32_t capa
     return self->encoding != BLK_ENCODING_UTF16 || bk_json_is_text(json, encoding, "utf-16");
 }
 
-// The first registration with that name from a place on.
-static uint32_t offers_find(
-    const bk_lsp_offers *self, const bk_json *json, uint32_t id, uint32_t from) {
+// The method of what a server registers or takes back.
+static uint32_t offers_method(const bk_json *json, uint32_t node) {
+    const uint32_t name = bk_json_member(json, node, "method");
+    if (!bk_json_is(json, name, BK_JSON_STRING)) return OFFERS_UNSAID;
+    if (bk_json_is_text(json, name, "textDocument/semanticTokens")) return OFFERS_TOKENS;
+    if (bk_json_is_text(json, name, "notebookDocument/sync")) return OFFERS_NOTEBOOKS;
+    const bk_json_node *text = &json->nodes[name];
+    const uint32_t method = bk_lsp_method_find(&json->text[text->start], text->count);
+    BK_ASSERT(method <= BK_LSP_METHODS_COUNT);
+    return method < BK_LSP_METHODS_COUNT ? method : OFFERS_UNKNOWN;
+}
+
+static uint32_t *offers_bucket(const bk_lsp_offers *self, const uint8_t *id, uint32_t bytes) {
+    uint32_t hash = 2166136261U; // FNV-1a.
+    BK_ASSERT(bytes <= BK_LSP_REGISTRATION_BYTES_MAX);
+    for (uint32_t at = 0; at < bytes; at += 1) hash = (hash ^ id[at]) * 16777619U;
+    BK_ASSERT(self->registrations_max > 0);
+    return &self->buckets[hash % self->registrations_max];
+}
+
+// The last one that came is the first one of its bucket.
+static void offers_link(bk_lsp_offers *self, uint32_t index) {
+    BK_ASSERT(index < self->registrations_max);
+    bk_lsp_registration *one = &self->registrations[index];
+    uint32_t *bucket = offers_bucket(self, one->id, one->id_bytes);
+    one->next = *bucket;
+    *bucket = index;
+    BK_ASSERT(one->next == BK_JSON_NONE || one->next < index);
+}
+
+// Before a message is read. So nothing has to be moved here when some of them go.
+static void offers_link_all(bk_lsp_offers *self) {
     BK_ASSERT(self->registrations_count <= self->registrations_max);
-    if (!bk_json_is(json, id, BK_JSON_STRING)) return BK_JSON_NONE;
-    const bk_json_node *text = &json->nodes[id];
-    for (uint32_t index = from; index < self->registrations_count; index += 1) {
-        const bk_lsp_registration *one = &self->registrations[index];
-        if (one->is_gone || one->id_bytes != text->count) continue;
-        if (text->count == 0) return index;
-        if (bk_memory_is_equal(one->id, &json->text[text->start], text->count)) return index;
+    for (uint32_t at = 0; at < self->registrations_max; at += 1) self->buckets[at] = BK_JSON_NONE;
+    for (uint32_t at = 0; at < self->registrations_count; at += 1) {
+        BK_ASSERT(!self->registrations[at].is_gone);
+        offers_link(self, at);
     }
-    BK_ASSERT(id != BK_JSON_NONE);
-    return BK_JSON_NONE;
+}
+
+// The registration with its id and its method. The protocol says both. With an id alone, it is the
+// first one that has it.
+static uint32_t offers_find(const bk_lsp_offers *self, const bk_json *json, uint32_t node) {
+    const uint32_t id = bk_json_member(json, node, "id");
+    const uint32_t method = offers_method(json, node);
+    uint32_t found = BK_JSON_NONE;
+    BK_ASSERT(self->registrations_count <= self->registrations_max);
+    if (!bk_json_is(json, id, BK_JSON_STRING)) return found;
+    const uint8_t *text = &json->text[json->nodes[id].start];
+    const uint32_t bytes = json->nodes[id].count;
+    if (bytes > BK_LSP_REGISTRATION_BYTES_MAX) return found;
+    uint32_t at = *offers_bucket(self, text, bytes);
+    for (; at != BK_JSON_NONE; at = self->registrations[at].next) {
+        const bk_lsp_registration *one = &self->registrations[at];
+        if (one->is_gone || one->id_bytes != bytes) continue;
+        if (method != OFFERS_UNSAID && one->method != method) continue;
+        if (bytes > 0 && !bk_memory_is_equal(one->id, text, bytes)) continue;
+        found = at;
+        if (method != OFFERS_UNSAID) break;
+    }
+    BK_ASSERT(found == BK_JSON_NONE || found < self->registrations_max);
+    return found;
 }
 
 // Whether what a server registers, or takes back, is of a method that says nothing here: one that
 // the protocol does not have, or one of the notebooks without the ones that it wants.
 static bool offers_is_left_out(const bk_json *json, uint32_t node) {
-    const uint32_t name = bk_json_member(json, node, "method");
+    const uint32_t method = offers_method(json, node);
+    BK_ASSERT(method <= OFFERS_UNSAID);
     if (!bk_json_is(json, bk_json_member(json, node, "id"), BK_JSON_STRING)) return false;
-    if (!bk_json_is(json, name, BK_JSON_STRING)) return false;
-    const bk_json_node *text = &json->nodes[name];
-    const uint32_t method = bk_lsp_method_find(&json->text[text->start], text->count);
-    BK_ASSERT(method <= BK_LSP_METHODS_COUNT);
     if (method < BK_LSP_METHODS_COUNT) return offers_is_notebook(method);
-    // Two names that are no methods: they stand for all of theirs.
-    return !bk_json_is_text(json, name, "textDocument/semanticTokens") &&
-           !bk_json_is_text(json, name, "notebookDocument/sync");
+    return method == OFFERS_UNKNOWN;
 }
 
-static bool offers_add_one(bk_lsp_offers *self, const bk_json *json, uint32_t node) {
+// `gone` is the first one whose place was taken, which goes once all of the message fits.
+static bool offers_add_one(
+    bk_lsp_offers *self, const bk_json *json, uint32_t node, uint32_t *gone) {
     const uint32_t id = bk_json_member(json, node, "id");
-    const uint32_t name = bk_json_member(json, node, "method");
+    const uint32_t registered = offers_method(json, node);
     if (!bk_json_is(json, id, BK_JSON_STRING)) return false;
-    if (!bk_json_is(json, name, BK_JSON_STRING)) return false;
+    if (registered == OFFERS_UNSAID) return false;
     if (offers_is_left_out(json, node)) return true;
-    const bk_json_node *text = &json->nodes[name];
-    uint32_t method = bk_lsp_method_find(&json->text[text->start], text->count);
-    const bool is_tokens = bk_json_is_text(json, name, "textDocument/semanticTokens");
-    if (bk_json_is_text(json, name, "notebookDocument/sync")) {
-        method = BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN;
-    }
+    const bool is_tokens = registered == OFFERS_TOKENS;
+    uint32_t method = registered;
+    if (registered == OFFERS_NOTEBOOKS) method = BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN;
     const bk_json_node *from = &json->nodes[id];
     if (from->count > BK_LSP_REGISTRATION_BYTES_MAX) return false;
     if (self->registrations_count == self->registrations_max) return false;
@@ -252,7 +302,7 @@ static bool offers_add_one(bk_lsp_offers *self, const bk_json *json, uint32_t no
         if (choice == 0) return false;
     }
     bk_lsp_registration *one = &self->registrations[self->registrations_count];
-    *one = (bk_lsp_registration){.choice = choice, .id_bytes = from->count};
+    *one = (bk_lsp_registration){.choice = choice, .method = registered, .id_bytes = from->count};
     bk_memory_copy(one->id, &json->text[from->start], from->count);
     if (!is_tokens) one->has[method] = true;
     // The tokens have a name for what each one is, and none of them is there without its option.
@@ -263,27 +313,13 @@ static bool offers_add_one(bk_lsp_offers *self, const bk_json *json, uint32_t no
     }
     const uint32_t includes = bk_json_member(json, options, "includeText");
     one->wants_text_saved = bk_json_is(json, includes, BK_JSON_TRUE);
-    self->registrations_count += 1;
-    return true;
-}
-
-bool bk_lsp_offers_add(bk_lsp_offers *self, const bk_json *json, uint32_t params) {
-    const uint32_t list = bk_json_member(json, params, "registrations");
-    const uint32_t before = self->registrations_count;
-    BK_ASSERT(before <= self->registrations_max);
-    if (!bk_json_is(json, list, BK_JSON_ARRAY)) return false;
-    uint32_t node = bk_json_first(json, list);
-    for (uint32_t index = 0; index < json->nodes[list].count; index += 1) {
-        if (!offers_add_one(self, json, node)) {
-            for (uint32_t at = before; at < self->registrations_count; at += 1) {
-                offers_unchoose(self, self->registrations[at].choice);
-            }
-            self->registrations_count = before;
-            return false;
-        }
-        node = json->nodes[node].next;
+    const uint32_t old = offers_find(self, json, node);
+    if (old != BK_JSON_NONE) {
+        self->registrations[old].is_gone = true;
+        if (old < *gone) *gone = old;
     }
-    BK_ASSERT(self->registrations_count <= self->registrations_max);
+    offers_link(self, self->registrations_count);
+    self->registrations_count += 1;
     return true;
 }
 
@@ -292,12 +328,39 @@ static void offers_compact(bk_lsp_offers *self, uint32_t from) {
     BK_ASSERT(from <= self->registrations_count);
     uint32_t kept = from;
     for (uint32_t index = from; index < self->registrations_count; index += 1) {
-        if (self->registrations[index].is_gone) continue;
+        if (self->registrations[index].is_gone) {
+            offers_unchoose(self, self->registrations[index].choice);
+            continue;
+        }
         if (kept < index) self->registrations[kept] = self->registrations[index];
         kept += 1;
     }
     self->registrations_count = kept;
     BK_ASSERT(kept <= self->registrations_max);
+}
+
+bool bk_lsp_offers_add(bk_lsp_offers *self, const bk_json *json, uint32_t params) {
+    const uint32_t list = bk_json_member(json, params, "registrations");
+    const uint32_t before = self->registrations_count;
+    BK_ASSERT(before <= self->registrations_max);
+    if (!bk_json_is(json, list, BK_JSON_ARRAY)) return false;
+    offers_link_all(self);
+    uint32_t node = bk_json_first(json, list);
+    uint32_t gone = self->registrations_max;
+    for (uint32_t index = 0; index < json->nodes[list].count; index += 1) {
+        if (!offers_add_one(self, json, node, &gone)) {
+            for (uint32_t at = gone; at < before; at += 1) self->registrations[at].is_gone = false;
+            for (uint32_t at = before; at < self->registrations_count; at += 1) {
+                offers_unchoose(self, self->registrations[at].choice);
+            }
+            self->registrations_count = before;
+            return false;
+        }
+        node = json->nodes[node].next;
+    }
+    if (gone < self->registrations_count) offers_compact(self, gone);
+    BK_ASSERT(self->registrations_count <= self->registrations_max);
+    return true;
 }
 
 bool bk_lsp_offers_remove(bk_lsp_offers *self, const bk_json *json, uint32_t params) {
@@ -306,20 +369,18 @@ bool bk_lsp_offers_remove(bk_lsp_offers *self, const bk_json *json, uint32_t par
     if (list == BK_JSON_NONE) list = bk_json_member(json, params, "unregistrations");
     if (!bk_json_is(json, list, BK_JSON_ARRAY)) return false;
     bool are_all = true;
+    offers_link_all(self);
     uint32_t node = bk_json_first(json, list);
-    uint32_t first = 0; // The ones before it are gone, as when all of them go in their order.
     uint32_t gone = self->registrations_count;
     for (uint32_t index = 0; index < json->nodes[list].count; index += 1) {
-        const uint32_t at = offers_find(self, json, bk_json_member(json, node, "id"), first);
+        const uint32_t at = offers_find(self, json, node);
         // It was told that it is there, though nothing was written down.
         if (at == BK_JSON_NONE && !offers_is_left_out(json, node)) are_all = false;
         node = json->nodes[node].next;
         if (at == BK_JSON_NONE) continue;
         BK_ASSERT(at < self->registrations_count);
-        offers_unchoose(self, self->registrations[at].choice);
         self->registrations[at].is_gone = true;
         if (at < gone) gone = at;
-        if (at == first) first += 1;
     }
     offers_compact(self, gone);
     return are_all;

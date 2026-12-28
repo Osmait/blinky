@@ -89,29 +89,58 @@ static uint64_t work_of_an_end(uint32_t count) {
     return work;
 }
 
-static void registrations_add(const char *method, const char *list, uint32_t count) {
+// `first` and `times` say the number of each one: 0 and 1 are all of them in their order.
+static void registrations_add(
+    const char *method, const char *list, uint32_t count, uint32_t first, uint32_t times) {
     char text[128];
     (void)snprintf(text, sizeof(text), "{\"id\":7,\"method\":\"client/%s\",\"params\":{\"%s\":[",
         method, list);
     message_add(text);
     for (uint32_t index = 0; index < count; index += 1) {
         (void)snprintf(text, sizeof(text), "%s{\"id\":\"%u\",\"method\":\"textDocument/hover\"}",
-            index > 0 ? "," : "", index);
+            index > 0 ? "," : "", (first + (index * times)) % count);
         message_add(text);
     }
     message_add("]}}");
 }
 
-static uint64_t work_of_taking_back(uint32_t count) {
+static uint64_t work_of_adding(uint32_t count, uint32_t times) {
     blk_lsp *lsp = client_open(count);
-    registrations_add("registerCapability", "registrations", count);
-    TEST_CHECK(message_say(lsp).code == 0);
-    registrations_add("unregisterCapability", "unregisterations", count);
+    registrations_add("registerCapability", "registrations", count, 0, times);
     growth_work_start();
     TEST_CHECK(message_say(lsp).code == 0);
     const uint64_t work = growth_work();
     blk_lsp_destroy(lsp);
     return work;
+}
+
+static uint64_t work_of_registering(uint32_t count) {
+    return work_of_adding(count, 1);
+}
+
+// Each one takes the place of the one before.
+static uint64_t work_of_one_again(uint32_t count) {
+    return work_of_adding(count, 0);
+}
+
+static uint64_t work_of_removing(uint32_t count, uint32_t first, uint32_t times) {
+    blk_lsp *lsp = client_open(count);
+    registrations_add("registerCapability", "registrations", count, 0, 1);
+    TEST_CHECK(message_say(lsp).code == 0);
+    registrations_add("unregisterCapability", "unregisterations", count, first, times);
+    growth_work_start();
+    TEST_CHECK(message_say(lsp).code == 0);
+    const uint64_t work = growth_work();
+    blk_lsp_destroy(lsp);
+    return work;
+}
+
+static uint64_t work_of_taking_back(uint32_t count) {
+    return work_of_removing(count, 0, 1);
+}
+
+static uint64_t work_from_the_last_one(uint32_t count) {
+    return work_of_removing(count, count - 1U, count - 1U);
 }
 
 static void with_four_times_as_many(void) {
@@ -120,7 +149,10 @@ static void with_four_times_as_many(void) {
         uint64_t (*work)(uint32_t count);
     } rows[] = {
         {"the server is lost", work_of_an_end},
+        {"it registers", work_of_registering},
+        {"it registers the same one again", work_of_one_again},
         {"it takes back what it registered", work_of_taking_back},
+        {"it takes it back from the last one", work_from_the_last_one},
     };
     bool are_right = true;
     for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {

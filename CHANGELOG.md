@@ -216,6 +216,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and the places of a snippet. What the app writes still goes in the selection, as in Monaco.
 - **Several people in one document**: deleting words of others that are only half in the text, as the document has no room for
   the rest, is refused with `BLK_LIMIT_REACHED` if there are few runs left. With six of them it ended the app.
+- **Language servers**: a server that registers several methods with one `id` and takes one of them back loses only that one. It
+  lost the first one. The same `id` and method again takes the place of the one before.
 - **Window example**: `:w`, `:wa`, `:wq`, `:x` and `:up` never write over what another program wrote, however many times: only a
   `!` does. And saving all the files says that somebody else wrote one of them, and what a second time does.
 - **The terminal examples** keep what was typed before they started, or before they went on after CTRL-Z, as Vim does. They threw it

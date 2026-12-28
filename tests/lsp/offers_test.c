@@ -8,6 +8,7 @@
 #include "lsp/filter.h"
 #include "lsp/json.h"
 #include "lsp/method.h"
+#include "lsp/offers_model.h"
 #include "lsp/write.h"
 #include "test.h"
 
@@ -228,39 +229,63 @@ static bool choice_add(bk_lsp_offers *self, const char *id, const char *options)
 }
 
 // What is left out when it is registered is not a mistake when it is taken back.
-// Several of them go at once, in any order, and the ones that stay keep theirs. Of two with the
-// same name the first one goes.
+static char id_of(char name) {
+    return name >= 'A' && name <= 'Z' ? (char)(name - 'A' + 'a') : name;
+}
+
+static const char *method_of(char name) {
+    return name == id_of(name) ? "textDocument/hover" : "textDocument/formatting";
+}
+
+// Several of them go at once, in any order, and the ones that stay keep theirs. A capital is the
+// same name for another method, and only the one that is said goes.
 static void some_go_and_the_others_stay(void) {
-    static const char names[] = "abac";
+    static const char names[] = "abAc";
     static const struct {
         const char *gone;
         const char *left;
         bool are_all;
-    } rows[] = {{"", "abac", true}, {"a", "bac", true}, {"ca", "ba", true}, {"aa", "bc", true},
-        {"cba", "a", true}, {"abac", "", true}, {"caab", "", true}, {"bxc", "aa", false},
-        {"aaa", "bc", false}, {"bb", "aac", false}};
+    } rows[] = {{"", "abAc", true}, {"a", "bAc", true}, {"A", "abc", true}, {"cA", "ab", true},
+        {"aA", "bc", true}, {"Aa", "bc", true}, {"cba", "A", true}, {"abAc", "", true},
+        {"cAab", "", true}, {"bxc", "aA", false}, {"aAa", "bc", false}, {"bb", "aAc", false},
+        {"B", "abAc", false}};
     for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
         char body[512];
         bk_lsp_offers self = offers_of("{}", true);
         for (uint32_t index = 0; names[index] != '\0'; index += 1) {
-            (void)snprintf(body, sizeof(body),
-                "{'registrations':[{'id':'%c','method':'textDocument/hover'}]}", names[index]);
+            (void)snprintf(body, sizeof(body), "{'registrations':[{'id':'%c','method':'%s'}]}",
+                id_of(names[index]), method_of(names[index]));
             const bk_json json = read_json(body);
             TEST_CHECK(bk_lsp_offers_add(&self, &json, 0));
         }
         size_t bytes = (size_t)snprintf(body, sizeof(body), "{'unregisterations':[");
         for (const char *name = rows[row].gone; *name != '\0'; name += 1) {
             bytes += (size_t)snprintf(&body[bytes], sizeof(body) - bytes,
-                "%s{'id':'%c','method':'textDocument/hover'}", name == rows[row].gone ? "" : ",",
-                *name);
+                "%s{'id':'%c','method':'%s'}", name == rows[row].gone ? "" : ",", id_of(*name),
+                method_of(*name));
         }
         (void)snprintf(&body[bytes], sizeof(body) - bytes, "]}");
         const bk_json json = read_json(body);
         TEST_CHECK(bk_lsp_offers_remove(&self, &json, 0) == rows[row].are_all);
         TEST_CHECK(self.registrations_count == strlen(rows[row].left));
         for (uint32_t index = 0; index < self.registrations_count; index += 1) {
-            TEST_CHECK(self.registrations[index].id[0] == (uint8_t)rows[row].left[index]);
+            const char left = rows[row].left[index];
+            TEST_CHECK(self.registrations[index].id[0] == (uint8_t)id_of(left));
+            const uint32_t method = left == id_of(left) ? BLK_LSP_TEXT_DOCUMENT_HOVER
+                                                        : BLK_LSP_TEXT_DOCUMENT_FORMATTING;
+            TEST_CHECK(self.registrations[index].method == method);
         }
+    }
+}
+
+static void any_order_is_as_a_list(void) {
+    uint8_t bytes[400];
+    test_random random = {.state = 1};
+    for (uint32_t run = 0; run < 400; run += 1) {
+        for (uint32_t at = 0; at < sizeof(bytes); at += 1) {
+            bytes[at] = (uint8_t)(test_random_next(&random) >> 8U);
+        }
+        offers_model_run(bytes, sizeof(bytes));
     }
 }
 
@@ -426,6 +451,7 @@ int main(void) {
         TEST_CASE(what_it_has),
         TEST_CASE(said_later),
         TEST_CASE(some_go_and_the_others_stay),
+        TEST_CASE(any_order_is_as_a_list),
         TEST_CASE(what_was_left_out),
         TEST_CASE(which_notebooks),
         TEST_CASE(what_the_client_can_do),
