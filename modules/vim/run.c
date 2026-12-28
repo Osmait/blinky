@@ -318,6 +318,7 @@ void bk_vim_run_forget_question(bk_vim_window *window) {
     while (vim->frames_count > 0 && vim->frames[vim->frames_count - 1U].window == window->id) {
         bk_vim_frame_drop(vim);
     }
+    window->held.is_held = false; // Its command never ends. A later one would do the operator.
     // With nothing left to do here, the keys may be of another window.
     const bool is_free = vim->frames_count == 0 && vim->typeahead.count == 0;
     if (is_free && vim->keys_window == window->id) vim->keys_window = 0;

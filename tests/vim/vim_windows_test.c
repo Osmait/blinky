@@ -216,6 +216,30 @@ static void a_question_that_changed_something_ends_too(void) {
 }
 
 /// The document only knows its last command, so nothing is where it was.
+static void an_operator_ends_with_the_question_that_it_waits_for(void) {
+    static const char *const text = "ao b\nco d\neo f\ngo h";
+    static const char *const asks[] = {"d:g/o/s//x/c<CR>", "d:g/o/s//x/c<CR>y", "c:g/o/s//x/c<CR>"};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 6, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, asks[index]) == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_COMMAND_LINE);
+        // Somebody else writes, so nothing is asked any more.
+        vim_world_edit(&world, 0, 0, "import x\n");
+        TEST_CHECK(vim_world_keys(&world, "<Ignore>") == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        TEST_CHECK(vim_world_command(&world, "g/h/s/h/i/") == BLK_OK);
+        char now[128];
+        const uint32_t size = vim_world_text(&world, now, sizeof(now));
+        now[size] = 0;
+        const char *want = index == 1 ? "import x\nax b\nco d\neo f\ngo i"
+                                      : "import x\nao b\nco d\neo f\ngo i";
+        if (strcmp(now, want) != 0) (void)fprintf(stderr, "%s: [%s]\n", asks[index], now);
+        TEST_CHECK(strcmp(now, want) == 0);
+        vim_world_close(&world);
+    }
+}
+
 static void two_edits_of_the_app_end_what_was_open(void) {
     vim_world world;
     open_text(&world, lines_of_a);
@@ -1206,6 +1230,7 @@ int main(void) {
         TEST_CASE(a_question_ends_with_the_text_it_asks_about),
         TEST_CASE(a_question_that_changed_something_ends_too),
         TEST_CASE(two_edits_of_the_app_end_what_was_open),
+        TEST_CASE(an_operator_ends_with_the_question_that_it_waits_for),
         TEST_CASE(two_edits_of_the_app_move_the_area_below_a_line),
         TEST_CASE(a_question_that_ends_leaves_the_other_window_free),
         TEST_CASE(an_edit_of_the_app_at_the_cursor_leaves_it_on_its_letter),

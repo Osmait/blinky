@@ -55,10 +55,11 @@ static const char *const phrase_options[] = {"set sts=3 et sw=3", "set sts=0 noe
     "set bs=", "set bs=2", "set ic scs", "set noic", "set nows", "set ww=h,l,<lt>,>",
     "set com=s1:/*,mb:*,ex:*/ fo+=ro", "set sel=exclusive", "set sel=inclusive",
     "set cb=unnamedplus", "set cb=", "set mps+=<lt>:>"};
-static const char *const phrase_questions[] = {":g/./s/o/xy/gc<CR>", ":%s/o/xy/gc<CR>",
-    ":g/a/s/a/b\\r/c<CR>", ":%g/o/s/\\n/,/c<CR>", ":g/one/s/e/<CR>", ":g/o/normal! :s/o/z/c\r<CR>",
-    ":%normal! :s/a/zz/c\r<CR>", ":g/a/s/./&&/c|t.<CR>", ":g/o/put +<CR>", ":g/./normal \"+p<CR>",
-    ":%normal! \"+P<CR>", ":g/a/put! +|s/$/;/<CR>"};
+static const char *const phrase_questions[] = {"d:g/o/s//x/c<CR>", "c:g/a/s//b\\r/c<CR>",
+    ":g/./s/o/xy/gc<CR>", ":%s/o/xy/gc<CR>", ":g/a/s/a/b\\r/c<CR>", ":%g/o/s/\\n/,/c<CR>",
+    ":g/one/s/e/<CR>", ":g/o/normal! :s/o/z/c\r<CR>", ":%normal! :s/a/zz/c\r<CR>",
+    ":g/a/s/./&&/c|t.<CR>", ":g/o/put +<CR>", ":g/./normal \"+p<CR>", ":%normal! \"+P<CR>",
+    ":g/a/put! +|s/$/;/<CR>"};
 static const char *const phrase_answers[] = {"y", "n", "a", "l", "q", "<Esc>", "yy", "nyyn", "yu"};
 
 static void phrase_add(vim_phrase *phrase, uint32_t step, const char *keys) {
