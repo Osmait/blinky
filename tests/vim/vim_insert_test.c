@@ -1132,7 +1132,7 @@ static void a_base_of_a_code_may_come_after_its_digits(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
-#define SNIPPET_CURSORS 4U
+#define SNIPPET_CURSORS 64U
 #define SNIPPET_ROOM 9U // Bytes of a document that has little more than its text, or 40 times more.
 
 typedef struct snippet_key {
@@ -1225,6 +1225,22 @@ static void snippet_write(vim_world *vim, const blk_snippet *snippet) {
     TEST_CHECK(answer.undo_forgotten == 0);
 }
 
+/// Somebody types two letters, and the app accepts a snippet in the place of some of them, which
+/// may be inside of another one.
+static void snippet_accept(vim_world *vim, vim_world *alone, test_random *random) {
+    static const char *const texts[] = {"len(${1:some}) ", "len($1) ", "${1:list_of_all}[$2]", "l"};
+    const blk_editor_command typed = {
+        .size = sizeof(typed), .kind = BLK_DO_TYPE, .text = (const uint8_t *)"ab", .text_bytes = 2};
+    const blk_snippet snippet = {.size = sizeof(snippet),
+        .text = vim_piece(texts[test_random_next(random) % 4U]),
+        .units_before = (uint32_t)(test_random_next(random) % 3U)};
+    TEST_CHECK(vim_world_keys(vim, "ab") == BLK_OK);
+    TEST_CHECK(blk_editor_do(alone->editor, &typed, NULL) == BLK_OK);
+    snippet_write(vim, &snippet);
+    TEST_CHECK(blk_editor_snippet(alone->editor, &snippet, NULL) == BLK_OK);
+    TEST_CHECK(blk_vim_window_follow(vim->vim, vim->window, 0) == BLK_OK);
+}
+
 /// Another person writes a letter in both texts, or takes some away, and the app says it to Vim.
 static void snippet_others(vim_world *vim, vim_world *alone, test_random *random) {
     static char text[WORLD_DOCUMENT_BYTES + 1U];
@@ -1289,7 +1305,11 @@ static void a_snippet_is_written_as_without_vim(void) {
                 TEST_CHECK(vim_world_state(&vim).mode == BLK_VIM_INSERT);
                 if (snippet_state(&alone).is_open == 0) break;
             }
-            snippet_step(&vim, &alone, &random);
+            if (step < 4 && test_random_next(&random) % 4U == 0) {
+                snippet_accept(&vim, &alone, &random);
+            } else {
+                snippet_step(&vim, &alone, &random);
+            }
             snippet_same(&vim, &alone);
             TEST_CHECK(snippet_state(&vim).is_open == snippet_state(&alone).is_open);
             TEST_CHECK(vim_world_state(&vim).mode == BLK_VIM_INSERT);
@@ -1321,6 +1341,47 @@ static void a_dot_after_a_snippet_deletes_nothing(void) {
         vim_world_check(&world, "heyqr-qr one\ntwo", 4);
         TEST_CHECK(vim_world_keys(&world, "j0l.") == BLK_OK);
         vim_world_check(&world, "heyqr-qr one\ntheyqrwo", 18);
+        vim_world_close(&world);
+    }
+}
+
+typedef struct dot_case {
+    const char *typed;
+    uint32_t units_before;
+    const char *snippet;
+    const char *inside; // Written over its first place.
+    const char *after;  // The second line, after `.` in it.
+} dot_case;
+
+/// Nearly always a snippet takes the place of what was typed (#730).
+static void a_dot_after_a_snippet_for_a_word_deletes_nothing(void) {
+    static const dot_case cases[] = {
+        {"le", 2, "len(${1:some})", "x", "abcdxefgh"},
+        {"le", 1, "len(${1:some})", "x", "abcdlxefgh"},
+        {"le", 2, "len($1)", "x", "abcdxefgh"},
+        {"le", 2, "len", "x", "abcdlenxefgh"},
+        {"fo", 2, "for ${1:item} in ${2:list}:", "row<Tab>rows", "abcdrowefgh"},
+        {"a", 0, "len(${1:some})", "x<BS><BS>y", "abcdayefgh"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const dot_case *one = &cases[index];
+        vim_world world;
+        vim_world_open(&world, vim_piece("one two\nabcdefgh"), 4, (vim_world_size){0});
+        const blk_snippet snippet = {.size = sizeof(snippet),
+            .text = vim_piece(one->snippet),
+            .units_before = one->units_before};
+        TEST_CHECK(vim_world_keys(&world, "i") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, one->typed) == BLK_OK);
+        TEST_CHECK(blk_editor_snippet(world.editor, &snippet, NULL) == BLK_OK);
+        TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, one->inside) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, "<Esc>j04l.") == BLK_OK);
+        static char text[WORLD_DOCUMENT_BYTES + 1U];
+        (void)vim_world_text(&world, text, sizeof(text));
+        const char *line = strchr(text, '\n');
+        const bool is_right = line != NULL && strcmp(line + 1, one->after) == 0;
+        if (!is_right) (void)fprintf(stderr, "%s, %s: [%s]\n", one->snippet, one->inside, text);
+        TEST_CHECK(is_right);
         vim_world_close(&world);
     }
 }
@@ -1399,6 +1460,7 @@ int main(void) {
         TEST_CASE(a_snippet_goes_on_with_the_insert),
         TEST_CASE(a_snippet_is_written_as_without_vim),
         TEST_CASE(a_dot_after_a_snippet_deletes_nothing),
+        TEST_CASE(a_dot_after_a_snippet_for_a_word_deletes_nothing),
         TEST_CASE(places_that_are_joined_go_on_with_the_insert),
         TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth), TEST_CASE(an_insert_ends_as_in_vim),
         TEST_CASE(a_cursor_key_leaves_the_change_at_the_last_letter),

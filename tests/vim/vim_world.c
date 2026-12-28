@@ -85,8 +85,8 @@ static void world_editor(vim_world *self, blk_editor **editor) {
         .sort_lines_max = 64,
         .cursor_undo_selections_max = 2000,
         .find_bytes_max = 1024,
-        .snippet_markers_max = 64,
-        .snippet_bytes_max = 1024,
+        .snippet_markers_max = 1024,
+        .snippet_bytes_max = 16384,
         .snippet_edits_max = 16,
         .linked_ranges_max = 16,
         .settings = &settings};

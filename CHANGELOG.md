@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: `.` deletes nothing of the file after a snippet that took the place of what was typed, as `len(…)` for `le`. It deleted
+  as many letters as the text that the snippet has by itself.
 - **Vim**: the sign of a command inside of `[...]` is a letter of its pattern: `:%s/[^/]*$/END/`, `:g/[/]c/d`, `/a[/]b`. The
   pattern ended there. As in Vim, a `[` that nobody closes takes the rest of the line.
 - **Vim**: a `$` before `\c` or `\C` is the end of the line, as in `/foo$\c`. It was a dollar of the text.

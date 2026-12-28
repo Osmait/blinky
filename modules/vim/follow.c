@@ -76,19 +76,34 @@ static uint64_t follow_recorded(bk_vim_insert *insert, uint64_t gone) {
     return gone - apart;
 }
 
+/// What was typed goes away with a change of the app, and `.` deletes it too.
+static void follow_gone(bk_vim_window *window, const blk_change *change) {
+    const uint64_t gone = follow_recorded(
+        &window->insert, change->end_old.point - change->start.point);
+    BK_ASSERT(change->start.byte <= change->end_old.byte);
+    BK_ASSERT(gone <= change->end_old.point);
+    for (uint64_t letter = 0; letter < gone; letter += 1) {
+        bk_vim_repeat_key(window->vim, BK_VIM_KEY_BACKSPACE);
+    }
+}
+
 /// The letters from a place to the cursor were not typed, and `.` does not have them.
 static void follow_apart(bk_vim_window *window, uint64_t start, uint64_t cursor) {
     const blk_text *text = blk_document_text(window->buffer->document);
     blk_place from = {0};
     blk_place to = {0};
+    bk_vim_insert *insert = &window->insert;
     BK_ASSERT(cursor <= bk_vim_size(window));
-    window->insert.apart = 0;
-    window->insert.apart_after = 0;
-    if (start >= cursor) return;
+    // Inside of a place of another snippet, what is before is of that one, or was typed. How much
+    // of each is not kept, and `.` takes away no letter that it did not write.
+    const bool is_inside = insert->apart > 0 && bk_vim_places_are_open(window);
+    insert->apart = is_inside ? UINT32_MAX : 0;
+    insert->apart_after = 0;
+    if (is_inside || start >= cursor) return;
     if (blk_text_place(text, start, &from) != BLK_OK) return;
     if (blk_text_place(text, cursor, &to) != BLK_OK) return;
     BK_ASSERT(from.point < to.point);
-    window->insert.apart = (uint32_t)(to.point - from.point);
+    insert->apart = (uint32_t)(to.point - from.point);
 }
 
 /// What the app wrote just before the cursor of an insert, as a proposal, is also of the change
@@ -106,14 +121,14 @@ static void follow_record(bk_vim_window *window, uint32_t editor_cursor) {
         (void)blk_document_changes_from(document, index, &change, 1);
         const uint32_t end = follow_place(
             document, index + 1U, (uint32_t)change.end_new.byte, false);
-        if (change.end_old.byte != cursor || end > editor_cursor) {
+        if (change.end_old.byte != cursor) {
             cursor = follow_change(&change, cursor, false);
             continue;
         }
-        const uint64_t gone = follow_recorded(
-            &window->insert, change.end_old.point - change.start.point);
-        for (uint64_t letter = 0; letter < gone; letter += 1) {
-            bk_vim_repeat_key(vim, BK_VIM_KEY_BACKSPACE);
+        follow_gone(window, &change);
+        if (end > editor_cursor) { // All that is written from there on is of the snippet.
+            cursor = change.start.byte;
+            continue;
         }
         const uint32_t start = follow_place(
             document, index + 1U, (uint32_t)change.start.byte, true);
