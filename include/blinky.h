@@ -851,11 +851,12 @@ blk_result blk_editor_block(blk_editor *editor, uint64_t place, blk_range *block
 // Zero is the one of the settings of the editor, but an indentation of zero with a tab size is one
 // tab. Who writes the line itself may have other sizes than the editor. It is the one of Enter, for
 // an app that writes the line break by itself, as the Vim module does, without what a rule writes
-// after it, as the star of a comment. But with BLK_SETTING_TABS and a tab that is not as wide as a
-// level, Enter writes a tab for each level, as Monaco does, and this is still one level more than
-// what is seen. Between two brackets, where Enter writes two line breaks, it is the one of the
-// bracket that closes. BLK_NOTHING_TO_DO if the language says nothing of that place: the line keeps
-// the indentation of the one before. BLK_NEEDS_TOKENS as `blk_editor_do`, but not with
+// after it, as the star of a comment. But where a tab is not as wide as a level, Enter takes each
+// tab of the line for one level, as Monaco does: with tabs of 8 and levels of 4, after a tab and a
+// bracket that opens, it writes 8 blanks, or two tabs. This is 12, one level more than what is
+// seen. Between two brackets, where Enter writes two line breaks, it is the one of the bracket that
+// closes. BLK_NOTHING_TO_DO if the language says nothing of that place: the line keeps the
+// indentation of the one before. BLK_NEEDS_TOKENS as `blk_editor_do`, but not with
 // BLK_HOW_WITHOUT_TOKENS in `flags`, which takes no other.
 blk_result blk_editor_new_line_indent(blk_editor *editor, uint64_t place, uint32_t tab_size,
     uint32_t indent_size, uint32_t flags, uint32_t *columns);
@@ -3061,7 +3062,9 @@ typedef struct blk_completion_accepted {
 // If it is refused, the text and the list are as they were, and after giving what is missing it can
 // be accepted again. Only if it is BLK_ACCEPT_INSTEAD and has other edits, the one that was there
 // may be gone. If its other edits had room and its text did not, they went in and out again: a
-// cursor of another editor that was in what they replace may be beside it. `accepted` may be NULL.
+// cursor of another editor that was in what they replace may be beside it. BLK_INVALID also when
+// two cursors would write over the same letters, as two of them in one word. `accepted` may be
+// NULL.
 blk_result blk_completion_accept_one(blk_completion *completion,
     const blk_completion_accept *accept, blk_completion_accepted *accepted);
 
