@@ -7,8 +7,10 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #define LOOK_FIRST 40U
 #define LOOK_UNEXPECTED 77U
@@ -282,6 +284,85 @@ static void a_frame_does_not_wait_for_all_the_brackets(void) {
     brackets_world_close(&self);
 }
 
+// The brackets of both frames have the same look, letter by letter.
+static bool brackets_are_same(const blk_frame *one, const blk_frame *other) {
+    if (one->rows_count != other->rows_count) return false;
+    for (uint32_t row = 0; row < one->rows_count; row += 1) {
+        if (one->rows[row].bytes != other->rows[row].bytes) return false;
+        for (uint32_t at = 0; at < one->rows[row].bytes; at += 1) {
+            if (look_at(one, row, at) != look_at(other, row, at)) return false;
+        }
+    }
+    return true;
+}
+
+#define PIECES_COUNT 12U
+#define TEXT_LINES 40U
+
+// A line of code, or what opens or closes something that reaches far below.
+static const char *line_any(test_random *random) {
+    static const char *const lines[PIECES_COUNT] = {"f(a);\n", "f(a);\n", "[b];\n", "if (a) {\n",
+        "}\n", "`\n", "/*\n", "*/\n", "(\n", ")\n", "'a';\n", "\n"};
+    return lines[test_random_next(random) % PIECES_COUNT];
+}
+
+static void line_change(view_world *world, test_random *random) {
+    const blk_text *text = blk_document_text(world->document);
+    const uint32_t line = (uint32_t)(test_random_next(random) % blk_text_end(text).line);
+    const bool deletes = test_random_next(random) % 2U == 0;
+    uint64_t start = 0;
+    uint64_t end = 0;
+    TEST_CHECK(blk_text_line(text, line, &start, &end) == BLK_OK);
+    const char *added = deletes ? "" : line_any(random);
+    const blk_edit edit = {.start = start,
+        .end = deletes ? end + 1U : start, // With its line break.
+        .text = (const uint8_t *)added,
+        .text_bytes = strlen(added)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(world->document, &command, NULL) == BLK_OK);
+}
+
+// What the header says of `is_late`: with all the colours read, the next frame has the brackets of
+// an editor that was just opened, also if their pairs are below the screen (#731).
+static void the_brackets_are_right_after_the_colours(void) {
+    static brackets_world self;
+    static brackets_world other;
+    static char text[4096];
+    test_random random = {.state = 731};
+    const blk_bracket_looks looks = looks_usual();
+    uint32_t wrong = 0;
+    for (uint32_t run = 0; run < 40; run += 1) {
+        text[0] = 0;
+        for (uint32_t line = 0; line < TEXT_LINES; line += 1) {
+            test_text_add(text, sizeof(text), line_any(&random));
+        }
+        self = (brackets_world){.brackets = NULL};
+        brackets_world_open(&self, text);
+        TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_OK);
+        for (uint32_t step = 0; step < 12; step += 1) {
+            line_change(&self.world, &random);
+            blk_frame before = view_world_frame(&self.world);
+            while (before.is_late == 1) before = view_world_frame(&self.world);
+            uint64_t size = 0;
+            TEST_CHECK(blk_text_read(blk_document_text(self.world.document), 0, (uint8_t *)text,
+                           sizeof(text) - 1U, &size) == BLK_OK);
+            text[size] = 0;
+            other = (brackets_world){.brackets = NULL};
+            brackets_world_open(&other, text);
+            TEST_CHECK(blk_view_brackets_set(other.world.view, &looks) == BLK_OK);
+            const blk_frame right = view_world_frame(&other.world);
+            if (!brackets_are_same(&before, &right)) wrong += 1;
+            TEST_CHECK(blk_document_colours_run(self.colours, 1000) == 1);
+            const blk_frame after = view_world_frame(&self.world);
+            TEST_CHECK(after.is_late == 0);
+            TEST_CHECK(brackets_are_same(&after, &right));
+            brackets_world_close(&other);
+        }
+        brackets_world_close(&self);
+    }
+    TEST_CHECK(wrong > 0); // Or the texts are too easy, and this says nothing.
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(how_they_are_painted),
@@ -291,6 +372,7 @@ int main(void) {
         TEST_CASE(a_pair_that_a_frame_takes_out),
         TEST_CASE(another_order),
         TEST_CASE(a_frame_does_not_wait_for_all_the_brackets),
+        TEST_CASE(the_brackets_are_right_after_the_colours),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

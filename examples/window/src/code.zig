@@ -648,10 +648,7 @@ pub const Code = struct {
             is_late = is_late or frame.is_late != 0;
             if (next == start) break;
         }
-        if (is_late) {
-            _ = model.step_colours();
-            context.next_frame();
-        }
+        if (model.go_on_colours() or is_late) context.next_frame();
         // The rows that are gone since the list was asked.
         while (next < range.end) : (next += 1) {
             try builder.leaf(.{ .key = rows_key + next, .style = .{ .height = .{ .points = row_height } } });

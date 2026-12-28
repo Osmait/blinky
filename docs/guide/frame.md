@@ -114,7 +114,9 @@ With Arabic or Hebrew a row goes to both sides, and [Text from right to left](di
 - `stamp` of a row is another number only if something that is painted in it changed. An app that keeps the rows painted
   only paints the others again. Its `top` may change without it: that is scrolling.
 - `is_late` says that some colours are not there yet, because the lines before are still being read. Paint it, and ask for
-  the next frame.
+  the next frame. It is only of the lines on the screen: a bracket may have its pair below, where a quote that was just
+  deleted changed the colours too. So an app also goes on with [the work between two frames](code.md) until it ends, and then
+  asks for one more.
 - When nobody writes, `blk_view_step` measures lines that nobody saw. Until it answers 1, the height of all the text is a
   guess, and only the bar at the side notices.
 - All that a frame points to is good until the next one, also if the text changes.

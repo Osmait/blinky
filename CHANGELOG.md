@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- `is_late` of a frame is only of the lines on the screen, and the header and the guide say so: the pair of a bracket may be
+  below it. An app goes on with the colours until they end, and then asks for one more frame. `examples/window` did not, and a
+  bracket stayed as one without its pair after a quote was deleted.
 - **Vim**: `.` deletes nothing of the file after a snippet that took the place of what was typed, as `len(…)` for `le`. It deleted
   as many letters as the text that the snippet has by itself.
 - **Vim**: the sign of a command inside of `[...]` is a letter of its pattern: `:%s/[^/]*$/END/`, `:g/[/]c/d`, `/a[/]b`. The

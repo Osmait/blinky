@@ -772,6 +772,18 @@ pub const Model = struct {
         return true;
     }
 
+    /// The same after each frame, until every line of the file is right: a bracket on the screen may
+    /// have its pair far below. True if something changed, or there is more to do.
+    pub fn go_on_colours(model: *Model) bool {
+        const colours = model.colours orelse return false;
+        var known = sized(c.blk_document_colours_info);
+        check(c.blk_document_colours_info_get(colours, &known)) catch return false;
+        const before = known.lines_known;
+        if (!model.step_colours()) return true;
+        check(c.blk_document_colours_info_get(colours, &known)) catch return false;
+        return known.lines_known != before;
+    }
+
     /// The lines that stay at the top while what they start is on the screen, which starts at some
     /// pixels of the text. It is there until the next frame.
     pub fn sticky_frame(model: *Model, top: u64) ?c.blk_frame {

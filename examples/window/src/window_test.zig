@@ -261,6 +261,41 @@ test "a file in colours" {
     try std.testing.expect(stage.colors() >= 5);
 }
 
+/// The look of the first letter that has one at a byte of a row, or zero.
+fn look_at(model: *Model, line: u32, byte: u32) u32 {
+    const frame = model.frame(line, line + 1).?;
+    for (frame.rows[0..frame.rows_count]) |*one| {
+        if (one.row != line) continue;
+        for (frame.pieces[one.pieces..][0..one.pieces_count]) |*piece| {
+            if (byte < piece.range.start or byte >= piece.range.end) continue;
+            return if (piece.looks_count == 0) 0 else frame.looks[piece.looks];
+        }
+    }
+    return 0;
+}
+
+test "a bracket gets its pair back from below the screen" {
+    const line = "  a = b;\n";
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(std.testing.allocator);
+    try text.appendSlice(std.testing.allocator, "function f() {\n");
+    for (0..200) |_| try text.appendSlice(std.testing.allocator, line);
+    try text.appendSlice(std.testing.allocator, "}\n");
+    var stage: Stage = undefined;
+    try stage.open("a.ts", text.items);
+    defer stage.close();
+    const alone = @import("help.zig").look_error;
+    const bracket = "function f() ".len;
+    try std.testing.expect(look_at(stage.model, 0, bracket) != alone);
+    const start = "function f() {\n".len;
+    try std.testing.expect(stage.model.edit(&.{.{ .start = start, .end = start, .text = "`", .text_bytes = 1 }}));
+    try stage.press("down");
+    try std.testing.expectEqual(alone, look_at(stage.model, 0, bracket));
+    try std.testing.expect(stage.model.edit(&.{.{ .start = start, .end = start + 1, .text = null, .text_bytes = 0 }}));
+    try stage.press("down");
+    try std.testing.expect(look_at(stage.model, 0, bracket) != alone);
+}
+
 test "what is typed is seen" {
     var stage: Stage = undefined;
     try stage.open("a.txt", "b");
