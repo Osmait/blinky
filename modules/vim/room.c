@@ -44,6 +44,7 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
     room->area = vim->area;
     room->area_keys = vim->area_keys;
     room->is_repeat_recording = vim->is_repeat_recording;
+    room->repeat_window = vim->repeat_window;
     room->clipboard_is_fresh = vim->clipboard_is_fresh;
     room->block_window = vim->block_window;
     // What the app said is for all of the command, and it is not done while there are frames.
@@ -90,6 +91,7 @@ static void room_restore(bk_vim_window *window) {
     vim->area = room->area;
     vim->area_keys = room->area_keys;
     vim->is_repeat_recording = room->is_repeat_recording;
+    vim->repeat_window = room->repeat_window;
     vim->clipboard_is_fresh = room->clipboard_is_fresh;
     vim->block_window = room->block_window;
     vim->scratch.is_full = false;

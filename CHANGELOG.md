@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: with several windows in Insert mode, `.` does only what was typed in one of them, and not also what the other ones
+  typed in between. A window that goes on after another one changed something starts another insert for `.`, as after a click.
 - **Vim**: when the app has no more room, a command of several edits is done whole or not at all. `p` over a selection deleted
   it, wrote the register, and put nothing.
 - **Vim**: CTRL-R with a long register in Insert mode asks for its room before the first letter. In a document that was almost

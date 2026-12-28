@@ -81,8 +81,7 @@ void bk_vim_command_changed(bk_vim_window *window, const bk_vim_repeat *area) {
     const bk_vim_pending *pending = &window->pending;
     BK_ASSERT(pending->keys_count <= BK_VIM_PENDING_KEYS);
     bk_vim_repeat *next = &vim->repeat_next;
-    bk_vim_record_empty(next);
-    vim->is_repeat_recording = true;
+    bk_vim_repeat_open(window);
     const bool is_selection = area != NULL && bk_vim_area_write(window, next);
     if (is_selection) {
         bk_vim_record_register(next, pending->reg);
@@ -91,12 +90,12 @@ void bk_vim_command_changed(bk_vim_window *window, const bk_vim_repeat *area) {
     const bool has_line = pending->line.bytes != NULL;
     BK_ASSERT(!has_line || pending->line_at <= pending->keys_count);
     for (uint32_t index = 0; index < pending->keys_count; index += 1) {
-        if (has_line && index == pending->line_at) bk_vim_repeat_line(vim, pending->line);
+        if (has_line && index == pending->line_at) bk_vim_repeat_line(window, pending->line);
         if ((pending->repeats >> index & 1U) == 0) continue;
-        bk_vim_repeat_key(vim, pending->keys[index]);
+        bk_vim_repeat_key(window, pending->keys[index]);
     }
     if (has_line && pending->line_at == pending->keys_count) {
-        bk_vim_repeat_line(vim, pending->line);
+        bk_vim_repeat_line(window, pending->line);
     }
     if (!is_selection) {
         next->reg = pending->reg;
@@ -110,6 +109,6 @@ void bk_vim_command_changed(bk_vim_window *window, const bk_vim_repeat *area) {
     }
     bk_vim_pending_clear(window);
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-    if (!inserts) bk_vim_repeat_keep(vim);
+    if (!inserts) bk_vim_repeat_keep(window);
     BK_ASSERT(vim->is_repeat_recording == inserts);
 }

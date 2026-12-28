@@ -83,7 +83,7 @@ static void follow_gone(bk_vim_window *window, const blk_change *change) {
     BK_ASSERT(change->start.byte <= change->end_old.byte);
     BK_ASSERT(gone <= change->end_old.point);
     for (uint64_t letter = 0; letter < gone; letter += 1) {
-        bk_vim_repeat_key(window->vim, BK_VIM_KEY_BACKSPACE);
+        bk_vim_repeat_key(window, BK_VIM_KEY_BACKSPACE);
     }
 }
 
@@ -501,7 +501,7 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
             const bk_vim_sides sides = follow_sides(window);
             is_same = follow_is_shown(window, &sides, &main, count);
             const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-            if (inserts && window->vim->is_repeat_recording) {
+            if (inserts && bk_vim_repeat_is_of(window)) {
                 follow_record(window, (uint32_t)main.cursor);
             }
             follow_text(window, true);

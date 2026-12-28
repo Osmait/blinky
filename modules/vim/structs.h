@@ -855,6 +855,7 @@ typedef struct bk_vim_room {
     bk_vim_repeat area;
     bk_vim_area_keys area_keys;
     uint32_t block_window;
+    uint32_t repeat_window;
     bk_vim_lack lack;
     bool has_key;
     bool is_repeat_recording;
@@ -922,6 +923,7 @@ struct blk_vim {
     bk_vim_repeat repeat_next;
     bk_vim_repeat area; // How large the last area of an operator was, for `1v`. It has no keys.
     bk_vim_area_keys area_keys;
+    uint32_t repeat_window; // The one of the last change that was recorded for `.`.
     bool is_repeat_recording;
     uint32_t find_command; // `f`, `t`, `F` or `T`, and its letter.
     bk_vim_letter find_letter;

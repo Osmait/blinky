@@ -42,7 +42,7 @@ void bk_vim_insert_record(bk_vim_window *window, uint32_t key) {
     BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
     window->insert.has_changed = true;
     if (window->insert.is_repeating) return;
-    bk_vim_repeat_key(window->vim, key);
+    bk_vim_repeat_key(window, key);
     if (key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m') || key == BK_VIM_CTRL('j')) {
         insert_type_raw(window, BK_VIM_TEXT("\n"));
         return;
@@ -62,7 +62,7 @@ void bk_vim_insert_record_letter(bk_vim_window *window, uint32_t letter) {
     BK_ASSERT(window->vim != NULL);
     window->insert.has_changed = true;
     if (window->insert.is_repeating) return;
-    bk_vim_repeat_key(window->vim, letter == '\n' ? BK_VIM_CTRL('j') : letter);
+    bk_vim_repeat_key(window, letter == '\n' ? BK_VIM_CTRL('j') : letter);
     uint8_t bytes[LETTER_BYTES];
     const uint32_t size = bk_utf8_write(letter, bytes);
     insert_type_raw(window, (bk_vim_text){.bytes = bytes, .size = size});
@@ -91,7 +91,7 @@ void bk_vim_insert_paste(bk_vim_window *window, bool starts) {
     if (!window->vim->closes_pairs) return;
     window->insert.is_pasting = starts;
     if (window->insert.is_repeating) return;
-    bk_vim_repeat_key(window->vim, key);
+    bk_vim_repeat_key(window, key);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_raw_write(&build, key);
     insert_type_raw(window, bk_vim_build_text(&build));

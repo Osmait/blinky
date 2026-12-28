@@ -397,9 +397,9 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
     }
     bk_vim_change_end(window);
     // `.` after CTRL-O does the change of before this insert.
-    insert->one_command_repeats = is_one_command && window->vim->is_repeat_recording;
-    if (is_one_command) window->vim->is_repeat_recording = false;
-    bk_vim_repeat_keep(window->vim);
+    insert->one_command_repeats = is_one_command && bk_vim_repeat_is_of(window);
+    if (insert->one_command_repeats) window->vim->is_repeat_recording = false;
+    bk_vim_repeat_keep(window);
     // An insert that `.` typed after CTRL-O took no end of a line away: it went back a letter.
     if (!is_one_command) insert->one_command_version = bk_vim_version(window);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
@@ -410,7 +410,7 @@ bool bk_vim_insert_close(bk_vim_window *window) {
     BK_ASSERT(window->vim != NULL);
     BK_ASSERT(window->change_depth > 0);
     // Nobody typed the Escape, and `.` has to leave the insert too.
-    bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
+    bk_vim_repeat_key(window, BK_VIM_KEY_ESCAPE);
     return insert_end(window, false);
 }
 
@@ -613,10 +613,11 @@ void bk_vim_insert_after_command(bk_vim_window *window) {
     const uint32_t place = window->cursor;
     insert_go_after(window);
     // Without another change, the insert is still what `.` does.
-    if (insert->one_command_repeats && window->vim->repeat_next.count > 0) {
+    const bool is_own = window->vim->repeat_window == window->id;
+    if (insert->one_command_repeats && is_own && window->vim->repeat_next.count > 0) {
         window->vim->is_repeat_recording = true;
-        bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
-        bk_vim_repeat_keep(window->vim);
+        bk_vim_repeat_key(window, BK_VIM_KEY_ESCAPE);
+        bk_vim_repeat_keep(window);
     }
     bk_vim_change_begin(window);
     bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, 1, insert->one_command_replaces);
@@ -775,11 +776,11 @@ static void insert_go(bk_vim_window *window, uint32_t place, uint32_t key) {
     if (key != BK_VIM_NOWHERE && insert_is_repeated(key)) {
         const uint32_t code = bk_vim_key_code(key);
         const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN;
-        if (is_row && key != code) bk_vim_repeat_key(window->vim, BK_VIM_CTRL('g'));
-        bk_vim_repeat_key(window->vim, is_row ? code : key);
+        if (is_row && key != code) bk_vim_repeat_key(window, BK_VIM_CTRL('g'));
+        bk_vim_repeat_key(window, is_row ? code : key);
     } else {
-        bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
-        bk_vim_repeat_keep(window->vim);
+        bk_vim_repeat_key(window, BK_VIM_KEY_ESCAPE);
+        bk_vim_repeat_keep(window);
     }
     window->cursor = place;
     bk_vim_change_begin(window);
@@ -865,11 +866,23 @@ static void insert_starts_at(bk_vim_window *window, uint32_t place, bool had_cha
     }
 }
 
-/// Typing after a cursor key. For `.` it is another insert if it does not type that key.
+/// For `.`, what is typed from here on is another insert.
+static void insert_record_again(bk_vim_window *window) {
+    BK_ASSERT(window->change_depth > 0);
+    bk_vim_repeat_open(window);
+    bk_vim_repeat_key(window, 'i');
+    BK_ASSERT(window->vim->repeat_next.count == 1);
+}
+
+/// Typing after a cursor key. For `.` it is another insert if it does not type that key, and also
+/// after a change in another window.
 static void insert_start_again(bk_vim_window *window) {
-    struct blk_vim *vim = window->vim;
     BK_ASSERT(!window->insert.is_repeating);
-    if (!window->insert.has_moved) return;
+    const bool is_lost = window->vim->repeat_window != window->id;
+    if (!window->insert.has_moved) {
+        if (is_lost) insert_record_again(window);
+        return;
+    }
     window->insert.has_moved = false;
     window->insert.is_long = bk_vim_insert_is_long(window);
     // In another line, nothing more goes to the rows of a block.
@@ -877,11 +890,7 @@ static void insert_start_again(bk_vim_window *window) {
     if (window->insert.rows_waiting > 0 && row != window->insert.rows_first) {
         bk_vim_insert_alone(window);
     }
-    if (vim->is_repeat_recording) return;
-    bk_vim_record_empty(&vim->repeat_next);
-    vim->is_repeat_recording = true;
-    bk_vim_repeat_key(vim, 'i');
-    BK_ASSERT(vim->repeat_next.count == 1);
+    if (!bk_vim_repeat_is_of(window)) insert_record_again(window);
 }
 
 /// CTRL-G and CTRL-K take the keys after them, also where they do nothing here, so that no one of
@@ -937,7 +946,7 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     const bool has_room = bk_vim_places_key(window, key, &is_done);
     if (is_done) return has_room;
     if (key == BK_VIM_KEY_ESCAPE || key == BK_VIM_CTRL('[') || key == BK_VIM_CTRL('c')) {
-        bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
+        bk_vim_repeat_key(window, BK_VIM_KEY_ESCAPE);
         return insert_escape(window);
     }
     if (insert_is_move(key)) {
@@ -981,7 +990,7 @@ bool bk_vim_insert_text(bk_vim_window *window, bk_vim_text text) {
     insert_start_again(window);
     window->insert.key_last = 0;
     bk_vim_insert_paste(window, true);
-    if (window->vim->is_repeat_recording) bk_vim_record_text(&window->vim->repeat_next, text);
+    if (bk_vim_repeat_is_of(window)) bk_vim_record_text(&window->vim->repeat_next, text);
     bk_vim_insert_raw_text(window, text);
     bk_vim_insert_paste(window, false);
     window->insert.has_changed = true;

@@ -235,25 +235,51 @@ void bk_vim_record_empty(bk_vim_repeat *record) {
     *record = (bk_vim_repeat){.keys = record->keys, .max = record->max};
 }
 
-void bk_vim_repeat_key(struct blk_vim *vim, uint32_t key) {
-    BK_ASSERT(vim->repeat_next.keys != vim->repeat.keys);
-    BK_ASSERT(vim->repeat_next.max == vim->repeat.max);
-    if (vim->is_repeat_recording) bk_vim_record_key(&vim->repeat_next, key);
+bool bk_vim_repeat_is_of(const bk_vim_window *window) {
+    BK_ASSERT(window->vim != NULL);
+    BK_ASSERT(window->id > 0);
+    return window->vim->is_repeat_recording && window->vim->repeat_window == window->id;
 }
 
-void bk_vim_repeat_line(struct blk_vim *vim, bk_vim_text line) {
+/// What was recorded is what `.` does from now on.
+static void typeahead_keep(struct blk_vim *vim) {
     BK_ASSERT(vim->is_repeat_recording);
     BK_ASSERT(vim->repeat_next.keys != vim->repeat.keys);
-    bk_vim_record_line(&vim->repeat_next, line);
-}
-
-void bk_vim_repeat_keep(struct blk_vim *vim) {
-    BK_ASSERT(vim->repeat_next.max == vim->repeat.max);
-    BK_ASSERT(vim->repeat_next.keys != vim->repeat.keys);
-    if (!vim->is_repeat_recording) return;
     const bk_vim_repeat old = vim->repeat;
     vim->repeat = vim->repeat_next;
     vim->repeat_next = old;
     bk_vim_record_empty(&vim->repeat_next);
     vim->is_repeat_recording = false;
+}
+
+void bk_vim_repeat_open(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->id > 0);
+    if (vim->is_repeat_recording && vim->repeat_window != window->id) {
+        bk_vim_record_key(&vim->repeat_next, BK_VIM_KEY_ESCAPE);
+        typeahead_keep(vim);
+    }
+    bk_vim_record_empty(&vim->repeat_next);
+    vim->is_repeat_recording = true;
+    vim->repeat_window = window->id;
+    BK_ASSERT(bk_vim_repeat_is_of(window));
+}
+
+void bk_vim_repeat_key(bk_vim_window *window, uint32_t key) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim->repeat_next.keys != vim->repeat.keys);
+    BK_ASSERT(vim->repeat_next.max == vim->repeat.max);
+    if (bk_vim_repeat_is_of(window)) bk_vim_record_key(&vim->repeat_next, key);
+}
+
+void bk_vim_repeat_line(bk_vim_window *window, bk_vim_text line) {
+    BK_ASSERT(bk_vim_repeat_is_of(window));
+    BK_ASSERT(line.bytes != NULL);
+    bk_vim_record_line(&window->vim->repeat_next, line);
+}
+
+void bk_vim_repeat_keep(bk_vim_window *window) {
+    BK_ASSERT(window->vim->repeat_next.max == window->vim->repeat.max);
+    BK_ASSERT(window->vim->repeat_next.keys != window->vim->repeat.keys);
+    if (bk_vim_repeat_is_of(window)) typeahead_keep(window->vim);
 }
