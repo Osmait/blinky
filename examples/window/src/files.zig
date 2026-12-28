@@ -301,6 +301,14 @@ pub const Files = struct {
         one.replaced_asked = one.model.document_info().content;
     }
 
+    /// What was asked about any of them has no answer yet: saving it asks again.
+    pub fn ask_again(files: *const Files) void {
+        for (files.list.items) |one| {
+            one.asked = null;
+            one.replaced_asked = null;
+        }
+    }
+
     /// How many were written. The first one that cannot be is left as the current one.
     pub fn save_all(files: *Files) !u32 {
         const seen = files.at;

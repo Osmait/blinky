@@ -1043,7 +1043,7 @@ pub const Project = struct {
         own.stage.files.remove(0);
     }
 
-    fn write(own: *Project, name: []const u8, text: []const u8) !void {
+    pub fn write(own: *Project, name: []const u8, text: []const u8) !void {
         try own.folder.dir.writeFile(std.testing.io, .{ .sub_path = name, .data = text });
     }
 
@@ -1805,18 +1805,54 @@ test "with ! the file is read again, or what another program wrote is written ov
         try stage.press("escape");
         // Each one of another size, as the clock of the disk may not have moved.
         try own.write("one.txt", other);
-        try type_keys(stage, line);
-        try stage.press("enter");
+        // Without a `!` it is asked each time, whatever was said before, and it is the only yes.
+        for ([_][]const u8{ line, line, ":w", ":wa", ":up", ":x", ":wq", ":xa", ":w" }) |again| {
+            try type_keys(stage, again);
+            try stage.press("enter");
+            try expect_said(&own, "Somebody else wrote the file. :w! writes over it");
+            try expect_file(own.folder.dir, "one.txt", other);
+            try std.testing.expect(stage.files.current().is_changed());
+        }
+        // Nor did it say what `ctrl+s` does the second time.
+        try stage.press("ctrl+s");
+        try expect_said(&own, "Somebody else wrote the file. Save again to write over it");
         try expect_file(own.folder.dir, "one.txt", other);
-        try std.testing.expect(stage.files.current().is_changed());
-        // As if nobody had asked yet: the `!` is enough.
-        stage.files.current().asked = null;
         try type_keys(stage, line);
         try type_keys(stage, "!");
         try stage.press("enter");
     }
     try expect_file(own.folder.dir, "one.txt", "oneaaaa\n");
     try std.testing.expectEqualStrings("two.txt", std.fs.path.basename(stage.files.current().name));
+}
+
+test "saving all the files says what the second time does" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.txt", "two\n" } });
+    defer own.close();
+    const stage = &own.stage;
+    try own.show("one.txt");
+    try stage.write("a");
+    try own.show("two.txt");
+    try stage.write("a");
+    try own.write("one.txt", "somebody else");
+    try stage.press("ctrl+alt+s");
+    // The one that it is about is shown.
+    try std.testing.expectEqualStrings("one.txt", std.fs.path.basename(stage.files.current().name));
+    try expect_said(&own, "Somebody else wrote the file. Save again to write over it");
+    try expect_file(own.folder.dir, "one.txt", "somebody else");
+    try stage.press("ctrl+alt+s");
+    try expect_said(&own, "2 files saved");
+    try expect_file(own.folder.dir, "one.txt", "aone\n");
+    try expect_file(own.folder.dir, "two.txt", "atwo\n");
+    // One that is not UTF-8.
+    try own.write("one.txt", "\xffone");
+    try std.testing.expectEqual(.read, stage.files.look());
+    try stage.write("b");
+    try stage.press("ctrl+alt+s");
+    try expect_said(&own, "Not UTF-8, and some bytes would be lost. Save again to do it");
+    try expect_file(own.folder.dir, "one.txt", "\xffone");
+    try stage.press("ctrl+alt+s");
+    try expect_said(&own, "1 files saved");
 }
 
 test "a macro that closes the last file again and again closes the window once" {
@@ -2301,6 +2337,13 @@ fn later_in_page(own: *Project, comptime what: anytype) !void {
 
 fn expect_said(own: *Project, expected: []const u8) !void {
     try expect_message(&own.stage, expected);
+}
+
+/// Whether the line below starts with it.
+pub fn says(stage: *Stage, start: []const u8) !bool {
+    var page = stage.ui.lease(stage.page).?;
+    defer page.release();
+    return std.mem.startsWith(u8, page.value.data.message, start);
 }
 
 fn expect_message(stage: *Stage, expected: []const u8) !void {

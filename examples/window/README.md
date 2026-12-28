@@ -60,6 +60,7 @@ line below says the mode, the keys that wait and the macro that is being recorde
   ones of vim-surround.
 - `:w`, `:wa`, `:q`, `:qa`, `:wq`, `:x`, `:e FILE`, `:bn`, `:bp` and `:bd`. `:q!` closes without the
   changes, `:e!` takes them away and reads the file again, and `:w!`, `:wq!` and `:x!` write over what another program wrote.
+  Without the `!` it is asked each time.
 - `ctrl` and a letter is of Vim while the text has the focus, but for `ctrl+s`, `ctrl+p` and `ctrl+k`, which are
   still of the window. `ctrl+w` never closes a file, and there are no splits.
 - In Insert mode the proposals have their keys first: `tab`, `enter`, the arrows and `ctrl+n`.

@@ -74,7 +74,43 @@ const Monkey = struct {
             87...89 => try stage.rest(monkey.at),
             90...92 => try stage.compose(words[random.uintLessThan(usize, words.len)]),
             93...95 => try monkey.press(gpuzi.testing.stroke("enter")),
-            else => stage.files.listen(),
+            96, 97 => stage.files.listen(),
+            else => try monkey.interrupt(),
+        }
+    }
+
+    /// Another program writes the file that has changes here, and then somebody saves some times. It is
+    /// only written over once the line below said what saving again does, and never by a line of Vim.
+    fn interrupt(monkey: *Monkey) !void {
+        const own = &monkey.own;
+        const stage = &own.stage;
+        const random = monkey.random;
+        for (0..2) |_| try monkey.press(gpuzi.testing.stroke("escape"));
+        try stage.write(if (monkey.has_vim) "x" else "a");
+        const path = stage.files.current().path;
+        note("another program", .{});
+        var room: [32]u8 = undefined;
+        const text = try std.fmt.bufPrint(&room, "of another program {d}", .{random.int(u32)});
+        try own.write(path, text);
+        for (0..1 + random.uintLessThan(u32, 4)) |_| {
+            const was_said = try window.says(stage, "Somebody else wrote the file. Save again");
+            const which = random.uintLessThan(u32, if (monkey.has_vim) 5 else 2);
+            switch (which) {
+                0 => try monkey.press(gpuzi.testing.stroke("ctrl+s")),
+                1 => try monkey.press(gpuzi.testing.stroke("ctrl+alt+s")),
+                else => {
+                    const lines = [_][]const u8{ ":w", ":wa", ":up" };
+                    const line = lines[which - 2];
+                    note("{s}", .{line});
+                    for (line) |letter| try stage.write(&.{letter});
+                    try monkey.press(gpuzi.testing.stroke("enter"));
+                },
+            }
+            const saved = try own.folder.dir.readFileAlloc(std.testing.io, path, std.testing.allocator, .unlimited);
+            defer std.testing.allocator.free(saved);
+            if (std.mem.eql(u8, saved, text)) continue;
+            if (which < 2 and was_said) return;
+            return error.WrittenOver;
         }
     }
 

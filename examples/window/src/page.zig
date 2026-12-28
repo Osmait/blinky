@@ -142,8 +142,8 @@ pub const Page = struct {
         page.data.message = "";
         if (page.act_in_vim(context, order)) return context.notify();
         switch (order) {
-            .save => _ = page.save(),
-            .save_all => _ = page.save_all(context),
+            .save => _ = page.save(.keys),
+            .save_all => _ = page.save_all(context, .keys),
             .find, .replace => page.open_find(context, order == .replace),
             .find_next => page.go(context, c.BLK_FINDING_NEXT),
             .find_previous => page.go(context, c.BLK_FINDING_PREVIOUS),
@@ -338,20 +338,23 @@ pub const Page = struct {
             return false;
         }
         const is_changed = files.current().is_changed();
+        // Only a `!` says yes, and to nothing that comes later.
+        files.ask_again();
+        defer files.ask_again();
         if (is_forced) switch (known) {
             .write, .update, .wq, .xit, .exit => files.allow_over(files.current()),
             .wall, .wqall, .xall => for (files.list.items) |one| files.allow_over(one),
             else => {},
         };
         switch (known) {
-            .write => return page.save(),
-            .update => return !is_changed or page.save(),
-            .wall => return page.save_all(context),
-            .wq => return page.save() and page.quit(context, false),
-            .xit, .exit => return (!is_changed or page.save()) and page.quit(context, false),
+            .write => return page.save(.vim),
+            .update => return !is_changed or page.save(.vim),
+            .wall => return page.save_all(context, .vim),
+            .wq => return page.save(.vim) and page.quit(context, false),
+            .xit, .exit => return (!is_changed or page.save(.vim)) and page.quit(context, false),
             .quit, .bdelete => return page.quit(context, is_forced),
             .qall, .quitall => return page.quit_all(context, is_forced),
-            .wqall, .xall => return page.save_all(context) and page.quit_all(context, false),
+            .wqall, .xall => return page.save_all(context, .vim) and page.quit_all(context, false),
             .bnext, .bprevious, .bNext => {
                 files.step(known == .bnext);
                 page.show_file(context);
@@ -422,25 +425,40 @@ pub const Page = struct {
         page.data.vim_said = std.hash.Wyhash.hash(0, page.words_of_vim());
     }
 
+    /// What saves a file: the usual keys, where a second time says yes, or a line of Vim, where only a
+    /// `!` does.
+    const Saving = enum { keys, vim };
+
+    /// Why the current file was not saved, and what saves it.
+    fn say_unsaved(page: *Page, failure: anyerror, by: Saving) void {
+        switch (failure) {
+            error.Changed => page.say("Somebody else wrote the file. {s} over it", .{switch (by) {
+                .keys => "Save again to write",
+                .vim => ":w! writes",
+            }}),
+            error.NotUtf8 => page.say("Not UTF-8, and some bytes would be lost. {s}", .{switch (by) {
+                .keys => "Save again to do it",
+                .vim => ":w! does it",
+            }}),
+            else => page.say("Cannot save: {t}", .{failure}),
+        }
+    }
+
     /// False if it was not, and why is said.
-    fn save(page: *Page) bool {
+    fn save(page: *Page, by: Saving) bool {
         page.data.files.save() catch |failure| {
-            switch (failure) {
-                error.Changed => page.say("Somebody else wrote the file. Save again to write over it", .{}),
-                error.NotUtf8 => page.say("Not UTF-8, and some bytes would be lost. Save again to do it", .{}),
-                else => page.say("Cannot save: {t}", .{failure}),
-            }
+            page.say_unsaved(failure, by);
             return false;
         };
         page.say("Saved", .{});
         return true;
     }
 
-    fn save_all(page: *Page, context: *Context) bool {
+    fn save_all(page: *Page, context: *Context, by: Saving) bool {
         const seen = page.data.files.at;
         const count = page.data.files.save_all() catch |failure| {
             page.show_file(context);
-            page.say("Cannot save this one: {t}", .{failure});
+            page.say_unsaved(failure, by);
             return false;
         };
         std.debug.assert(page.data.files.at == seen);
