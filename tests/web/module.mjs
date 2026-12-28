@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { test } from "node:test";
+import { test as nodeTest } from "node:test";
 import { pathToFileURL } from "node:url";
 
 const folder = process.env.BLINKY_WEB;
@@ -11,6 +11,15 @@ const { BlinkyError, load, themed } =
 const bytes = fs.readFileSync(path.join(folder, "blinky.wasm"));
 const compiled = await WebAssembly.compile(bytes);
 const blinky = await load(compiled);
+
+// `BLINKY_TEST_CASES=1/4` runs one of each four, as the tests in C. All of them without it.
+const [part, parts] = (process.env.BLINKY_TEST_CASES ?? "0/1").split("/").map(Number);
+assert.ok(part < parts);
+let testsSeen = 0;
+function test(name, run) {
+    if (testsSeen % parts === part) nodeTest(name, run);
+    testsSeen += 1;
+}
 
 const VIEW = { width: 400, height: 100, rowHeight: 10, letterWidth: 8 };
 
