@@ -286,6 +286,18 @@ static uint32_t kinds_letters(uint32_t letters[KINDS_LETTERS]) {
     return count;
 }
 
+/// What is a blank for `w` is one for `W` too, and nothing else is.
+static void a_blank_is_one_for_both_words(void) {
+    const bk_vim_keywords keywords = bk_vim_keywords_usual();
+    uint32_t blanks = 0;
+    for (uint32_t letter = 0; letter <= 0x10FFFFU; letter += 1) {
+        const bool is_blank = bk_vim_letter_kind(&keywords, letter, false) == 0;
+        TEST_CHECK(bk_vim_letter_kind(&keywords, letter, true) == (is_blank ? 0U : 1U));
+        blanks += is_blank;
+    }
+    TEST_CHECK(blanks >= 20U);
+}
+
 static uint32_t kinds_add(char *text, uint32_t size, uint32_t letter) {
     uint8_t bytes[4];
     const uint32_t count = bk_utf8_write(letter, bytes);
@@ -440,6 +452,7 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(it_reads_as_the_whole_line),
         TEST_CASE(the_lines_beside_are_right), TEST_CASE(the_letters_may_move_without_an_edit),
         TEST_CASE(a_word_ends_where_the_kind_changes),
-        TEST_CASE(a_star_finds_the_word_that_it_takes), TEST_CASE(a_pattern_may_have_many_borders)};
+        TEST_CASE(a_star_finds_the_word_that_it_takes), TEST_CASE(a_pattern_may_have_many_borders),
+        TEST_CASE(a_blank_is_one_for_both_words)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

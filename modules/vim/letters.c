@@ -64,11 +64,12 @@ static void letters_bit_set(bk_vim_keywords *keywords, uint32_t letter, bool is_
 uint32_t bk_vim_letter_kind(const bk_vim_keywords *keywords, uint32_t letter, bool is_big) {
     BK_ASSERT(keywords != NULL);
     BK_ASSERT(letter <= 0x10FFFFU);
-    const bool is_blank = letter == ' ' || letter == '\t' || letter == 0 || letter == 0xA0U ||
-                          letter == 0x3000U;
-    if (is_big) return is_blank ? 0U : 1U;
-    if (letter >= 0x100U) return letters_kind_far(letter);
-    if (is_blank) return 0;
+    if (letter >= 0x100U) {
+        const uint32_t far = letters_kind_far(letter);
+        return is_big && far > 0 ? 1U : far;
+    }
+    if (letter == ' ' || letter == '\t' || letter == 0 || letter == 0xA0U) return 0;
+    if (is_big) return 1;
     return letters_bit(keywords, letter) ? 2U : 1U;
 }
 
