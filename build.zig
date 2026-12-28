@@ -467,6 +467,7 @@ const vim = [_][]const u8{
     "modules/vim/insert_edits.c",
     "modules/vim/insert_replace.c",
     "modules/vim/insert_pairs.c",
+    "modules/vim/insert_places.c",
     "modules/vim/find_lines.c",
     "modules/vim/insert_type.c",
     "modules/vim/jumps.c",

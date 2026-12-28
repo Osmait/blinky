@@ -37,6 +37,7 @@
     EACH(VIM_LINES_FOLLOW) /* a text that changed while a `:g` waited */ \
     EACH(VIM_KEY_HELD) /* a text that changed while an operator waited */ \
     EACH(VIM_ROWS_FILL) /* a line that is too short for the text of a block */ \
+    EACH(VIM_PLACES)    /* a key that the editor writes in the places of a snippet */ \
     EACH(VIM_ROWS_CUT)  /* a tab of another line that the text of a block cuts */ \
     EACH(VIM_ROWS_GROW) /* a block insert that another command cuts in the middle */ \
     EACH(VIM_MATCH_COMMENT) /* a `%` that goes over a bracket in a comment */ \

@@ -11,6 +11,7 @@
 #include "vim/events.h"
 #include "vim/insert.h"
 #include "vim/insert_parts.h"
+#include "vim/insert_places.h"
 #include "vim/jumps.h"
 #include "vim/kept.h"
 #include "vim/key.h"
@@ -378,17 +379,6 @@ static void follow_clamp(bk_vim_window *window) {
     BK_ASSERT(window->anchor <= size);
 }
 
-/// The places of a snippet are selected while Vim inserts. The letters go to the editor then, so
-/// neither the insert nor the selections end.
-static bool follow_is_in_snippet(const bk_vim_window *window) {
-    if (window->mode != BK_VIM_INSERT && window->mode != BK_VIM_REPLACE) return false;
-    blk_snippet_state state = {.size = sizeof(state)};
-    BK_ASSERT(window->editor != NULL);
-    if (blk_editor_snippet_state(window->editor, &state) != BLK_OK) return false;
-    BK_ASSERT(state.is_open <= 1);
-    return state.is_open != 0;
-}
-
 /// The app selected something: a click, or another command of its editor.
 static void follow_selection(
     bk_vim_window *window, const blk_selection *main, uint32_t count, bk_vim_told told) {
@@ -401,7 +391,7 @@ static void follow_selection(
     bool is_empty = anchor == cursor && count == 1;
     // As after a cursor key, what was typed is not written again for the count.
     if (inserts) window->insert.count = 1;
-    const bool stays = is_empty || !told.is_told || follow_is_in_snippet(window);
+    const bool stays = is_empty || !told.is_told || bk_vim_places_are_open(window);
     if (window->mode == BK_VIM_COMMAND_LINE || (inserts && stays)) {
         // After an edit it is the app that wrote something, as the other bracket.
         const bool is_click = inserts && !told.has_edits && window->cursor != cursor;
@@ -481,7 +471,8 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
         // The end of an insert may have made the text shorter.
         follow_clamp(window);
     }
-    window->keeps_selections = told.is_told && follow_is_in_snippet(window);
+    // The places of a snippet are of the editor, and a key that is not for them says so.
+    window->keeps_selections = bk_vim_places_are_open(window);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     BK_ASSERT(window->anchor <= bk_vim_size(window));
 }
@@ -542,11 +533,27 @@ static blk_selection follow_wanted(const bk_vim_window *window) {
     return (blk_selection){.anchor = cursor, .cursor = cursor};
 }
 
+void bk_vim_follow_places(bk_vim_window *window) {
+    if (!window->wrote_places) return;
+    BK_ASSERT(window->editor != NULL);
+    window->wrote_places = false;
+    // The insert goes on also if it closed the snippet, and then with one cursor.
+    bk_vim_follow(window, (bk_vim_told){0});
+    // The next key may come in this same call, and go back to the selection of before.
+    blk_selection now = {0};
+    window->selected_count = blk_editor_selections(window->editor, &now, 1);
+    window->selected_anchor = (uint32_t)now.anchor;
+    window->selected_cursor = (uint32_t)now.cursor;
+    BK_ASSERT(window->selected_count > 0);
+}
+
 void bk_vim_show(bk_vim_window *window) {
     BK_ASSERT(window->editor != NULL);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     blk_selection now = {0};
-    const bool is_kept = window->keeps_selections;
+    (void)blk_editor_selections(window->editor, &now, 1);
+    const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    const bool is_kept = window->keeps_selections && inserts && now.cursor == window->cursor;
     window->keeps_selections = false;
     if (!is_kept && (window->mode != BK_VIM_VISUAL_BLOCK || !follow_show_block(window))) {
         const blk_selection wanted = follow_wanted(window);

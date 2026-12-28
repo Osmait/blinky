@@ -96,7 +96,8 @@ blk_result blk_vim_window_name(blk_vim *vim, uint32_t window_number, blk_piece n
 // one ends it. In Insert mode another cursor in the same text is as a cursor key: what is typed
 // after it is another insert. A key does the same by itself, so this is for the app that wants to
 // draw before it. While a snippet is open (`blk_editor_snippet_state`), Insert mode and the
-// selections of its places stay, and the letters are for the editor.
+// selections of its places stay, and the keys that write do it in all of them: letters, Enter,
+// Backspace, Delete and CTRL-W. Tab and Shift+Tab go to another place.
 // With `is_jump`, CTRL-O comes back to where the cursor was.
 blk_result blk_vim_window_follow(blk_vim *vim, uint32_t window_number, uint32_t is_jump);
 

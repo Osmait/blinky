@@ -2624,8 +2624,8 @@ static uint32_t vim_key_of(uint8_t final, uint32_t code, uint32_t mods) {
     return key;
 }
 
-// An arrow or a key with a number. False if it is of the app: a paste, F8, F12, the arrows while
-// the proposals are open, and Shift+Tab in a snippet with a place before.
+// An arrow or a key with a number. False if it is of the app: a paste, F8, F12, or the
+// arrows while the proposals are open.
 static bool vim_sequence(app *self, uint8_t final, uint32_t code, uint32_t mods) {
     blk_completion_state state;
     const uint32_t key = vim_key_of(final, code, mods);
@@ -2633,21 +2633,7 @@ static bool vim_sequence(app *self, uint8_t final, uint32_t code, uint32_t mods)
     if ((key == BLK_VIM_KEY_UP || key == BLK_VIM_KEY_DOWN) && proposals_are_open(self, &state)) {
         return false;
     }
-    blk_snippet_state snippet = {.size = sizeof(snippet)};
-    (void)blk_editor_snippet_state(self->editor, &snippet);
-    if (final == 'Z' && snippet.has_previous == 1U && vim_is_inserting(self)) return false;
     return vim_press(self, key) || final != '~' || (code != 19U && code != 24U);
-}
-
-// Whether a place of a snippet is selected, or is there more than once. The editor writes in it
-// then: Vim has one cursor and no selection while it inserts, and it goes on from what the editor
-// did.
-static bool vim_is_filling(const app *self) {
-    blk_snippet_state snippet = {.size = sizeof(snippet)};
-    (void)blk_editor_snippet_state(self->editor, &snippet);
-    const blk_selection *first = &self->selections[0];
-    const bool is_selected = self->selections_count > 1U || first->anchor != first->cursor;
-    return snippet.is_open == 1U && is_selected && vim_is_inserting(self);
 }
 
 // A control key. The proposals and the places of a snippet go first while somebody writes.
@@ -2657,10 +2643,6 @@ static void vim_control(app *self, uint8_t key) {
     if (key == 0x09) which = BLK_VIM_KEY_TAB;
     if (key == 0x0D) which = BLK_VIM_KEY_ENTER;
     if (key == 0x7F) which = BLK_VIM_KEY_BACKSPACE;
-    if (key == 0x7F && vim_is_filling(self)) {
-        run_kind(self, BLK_DO_DELETE_LEFT, 0);
-        return;
-    }
     if (!vim_press(self, which) && key == 0x13) (void)file_save(self);
 }
 
@@ -3053,11 +3035,7 @@ static uint64_t key_letters(app *self, const uint8_t *in, uint64_t count, bool i
         uint32_t letter = 0;
         cells walk = {.is_joined = false};
         (void)cells_next(&walk, in, size, &letter);
-        if (vim_is_filling(self)) {
-            (void)run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, in, letter);
-        } else {
-            (void)vim_press(self, walk.point);
-        }
+        (void)vim_press(self, walk.point);
         return letter;
     }
     if (self->find.is_open) {

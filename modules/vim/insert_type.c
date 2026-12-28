@@ -1,6 +1,7 @@
 // What is typed in Insert mode: letters, codes after CTRL-V, and the text of a register.
 #define BLK_UNSTABLE
 #include "vim/insert_parts.h"
+#include "vim/insert_places.h"
 
 #include "base/assert.h"
 #include "base/seen.h"
@@ -413,6 +414,9 @@ bool bk_vim_insert_register(bk_vim_window *window, uint32_t key) {
     const bool is_whole = paste == BK_VIM_PASTE_PUT || paste == BK_VIM_PASTE_INDENTED;
     if (got == BK_VIM_SOURCE_NONE && is_whole) return bk_vim_put_nothing(window, key);
     if (got != BK_VIM_SOURCE_TEXT) return true;
+    bool is_done = false;
+    const bool has_room = key == '.' || bk_vim_places_text(window, source.text, &is_done);
+    if (is_done) return has_room;
     const bool is_named = bk_vim_is_alpha(key) || bk_vim_is_digit(key) || key == '*' || key == '+';
     const bool is_kept = is_named || key == '-' || key == '"';
     if (is_kept && is_whole) {

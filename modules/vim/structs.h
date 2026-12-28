@@ -555,6 +555,7 @@ typedef struct bk_vim_window {
     uint32_t selected_anchor;
     uint32_t selected_count;
     bool keeps_selections; // `bk_vim_show` leaves the ones of the editor, once: a snippet has them.
+    bool wrote_places;     // The editor did the last key, and the window has to follow it.
     uint32_t change_depth;
     uint32_t change_cursor;
     uint32_t change_next_cursor; // For the next step of undo, or BK_VIM_NOWHERE.

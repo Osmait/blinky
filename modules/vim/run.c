@@ -59,6 +59,7 @@ blk_result bk_vim_run_end(bk_vim_window *window) {
     vim->scratch.is_full = false;
     bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
     if (was_full) bk_vim_room_explain(window);
+    bk_vim_follow_places(window); // Of a text, which is no key.
     bk_vim_line_held_waits(window);
     bk_vim_insert_command_waits(window);
     bk_vim_show(window);
@@ -362,6 +363,7 @@ static void run_key(bk_vim_window *window) {
     window->is_unhandled = false;
     bk_vim_area_key(window, typed.key);
     const bool is_done = run_dispatch(window, typed);
+    bk_vim_follow_places(window);
     if (bk_vim_room_close(window)) {
         run_waits(vim);
         return;

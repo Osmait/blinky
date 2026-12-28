@@ -222,41 +222,21 @@ would go: with this flag in all the lines that are seen, and without it in the o
 
 ## Snippets
 
-A proposal of a server may be a snippet, with places that are selected and some that are written at once. Vim has one cursor
-and no selection in Insert mode, so while a snippet is open its letters go to the editor, and Tab to the next place. The app
-says each time what it did, as after anything else that is not a key: the insert goes on, and so do the places.
+A proposal of a server may be a snippet, with places that are selected and some that are written at once. The app writes it with
+the editor and says so, as after anything else that is not a key, and the insert goes on. From then on it gives the keys to Vim
+as always: while the snippet is open, a letter, Enter, Backspace, Delete, CTRL-W and a text that is pasted go to all the places,
+and Tab and Shift+Tab to the next one and the one before.
 
 ```c
-static int app_is_in_snippet(app *self) {
-    blk_vim_state state = {.size = sizeof(state)};
-    blk_snippet_state snippet = {.size = sizeof(snippet)};
-    check(blk_vim_state_get(self->vim, self->file->window, &state), "look");
-    check(blk_editor_snippet_state(self->file->editor, &snippet), "look at the snippet");
-    return state.mode == BLK_VIM_INSERT && snippet.is_open != 0;
-}
-
 static void app_snippet(app *self, const char *text) {
     const blk_snippet snippet = {.size = sizeof(snippet), .text = piece(text)};
     check(blk_editor_snippet(self->file->editor, &snippet, NULL), "write a snippet");
     check(blk_vim_window_follow(self->vim, self->file->window, 0), "say it");
 }
-
-// A letter, or Tab. If it answers 0, the key is of Vim.
-static int app_snippet_key(app *self, const char *key) {
-    if (!app_is_in_snippet(self)) return 0;
-    const int is_tab = key[0] == '\t';
-    const blk_editor_command command = {.size = sizeof(command),
-        .kind = is_tab ? BLK_DO_SNIPPET_NEXT : BLK_DO_TYPE,
-        .flags = is_tab ? 0 : BLK_HOW_KEYBOARD,
-        .text = (const uint8_t *)key,
-        .text_bytes = is_tab ? 0 : strlen(key)};
-    check(blk_editor_do(self->file->editor, &command, NULL), "write in a place");
-    return blk_vim_window_follow(self->vim, self->file->window, 0) == BLK_OK;
-}
 ```
 
-Every other key goes to Vim. Esc leaves the insert as always, and after the last place no snippet is open: then all the keys are
-of Vim again.
+Any other key ends the snippet, or does what it always does: Esc leaves the insert and the snippet, and a cursor key goes away from the places.
+After the last place no snippet is open. An app that gives those keys to the editor by itself, and then says it, works too.
 
 ## Keys
 
@@ -311,10 +291,8 @@ int main(void) {
     app_open(&self, "new.c", "\n");
     app_keys(&self, "i");
     app_snippet(&self, "for (${1:i}; $1 < ${2:n}; $1++) $0;");
-    const char *typed[] = {"k", "\t", "4", "\t", "f", "(", ")"};
-    for (uint32_t index = 0; index < sizeof(typed) / sizeof(typed[0]); index += 1) {
-        if (!app_snippet_key(&self, typed[index])) app_keys(&self, typed[index]);
-    }
+    // A wrong letter goes away from all the places too.
+    app_keys(&self, "x<BS>k<Tab>4<Tab>f()");
     app_keys(&self, "<Esc>");
     text_print(blk_document_text(self.file->document));
 
@@ -352,7 +330,7 @@ for (k; k < 4; k++) f();
 | The state has `BLK_VIM_STATE_ALMOST_FULL` | Reserves, so that no key has to wait |
 | It has an action of its own, as going to a definition | `blk_vim_action_define` with a name, and `blk_vim_map` with some keys to `<Plug>(name)`. It comes back as a request |
 | It has a command that takes lines or a name, as `:w other.c` | Defines it with `BLK_VIM_COMMAND_RANGE` or `BLK_VIM_COMMAND_ARGUMENTS` too. Vim refuses what the flags do not say, so here `:w other.c` is an error, and does not write this file |
-| A snippet is open while Vim inserts | Gives the letter to the editor, with `BLK_DO_TYPE`, and then calls `blk_vim_window_follow`: the insert and the places go on |
+| It wrote a snippet while Vim inserts | Calls `blk_vim_window_follow`. The keys go to Vim as always, and Vim writes in all the places |
 | The search is to be seen | `blk_vim_matches` gives the ones of a part of the text |
 | It has nothing to do | `blk_view_step`, as without Vim. The keys that go by rows of the screen measure what they need, so they are right before it too |
 | It measures its letters | Gives the widths that lack before each key: the engine asks the view where the rows are |

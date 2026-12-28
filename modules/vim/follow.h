@@ -16,6 +16,10 @@ typedef struct bk_vim_told {
 /// Before a key: the text and the selection may be others.
 void bk_vim_follow(bk_vim_window *window, bk_vim_told told);
 
+/// After each key or text: if the editor wrote it in the places of a snippet, the cursor goes
+/// there.
+void bk_vim_follow_places(bk_vim_window *window);
+
 /// After an undo or a redo in a window: the other ones of its document go with the text, if they
 /// had seen the one of `before`.
 void bk_vim_follow_others(bk_vim_window *window, uint64_t before);

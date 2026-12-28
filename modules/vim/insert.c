@@ -11,6 +11,7 @@
 #include "vim/ex.h"
 #include "vim/indents.h"
 #include "vim/insert_parts.h"
+#include "vim/insert_places.h"
 #include "vim/kept.h"
 #include "vim/key.h"
 #include "vim/last_line.h"
@@ -922,6 +923,7 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     if (is_typed) insert->is_pasting = false; // A paste that failed has no end.
     bk_vim_message_pass(window);
     if (!insert_drop_left(window, 0)) return false;
+    if (insert->is_literal) window->keeps_selections = false; // It is written once.
     if (insert->is_literal) return bk_vim_insert_literal(window, key);
     if (insert->paste != BK_VIM_PASTE_NONE) return bk_vim_insert_register(window, key);
     if (insert->prefix != 0) return insert_prefixed(window, key);
@@ -929,6 +931,9 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
         window->is_unhandled = is_typed;
         return true;
     }
+    bool is_done = false;
+    const bool has_room = bk_vim_places_key(window, key, &is_done);
+    if (is_done) return has_room;
     if (key == BK_VIM_KEY_ESCAPE || key == BK_VIM_CTRL('[') || key == BK_VIM_CTRL('c')) {
         bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
         return insert_escape(window);
@@ -965,6 +970,9 @@ bool bk_vim_insert_text(bk_vim_window *window, bk_vim_text text) {
     BK_ASSERT(window->change_depth > 0);
     bk_vim_message_pass(window);
     if (!insert_drop_left(window, text.size)) return false;
+    bool is_done = false;
+    const bool has_room = bk_vim_places_text(window, text, &is_done);
+    if (is_done) return has_room;
     const bool had_moved = window->insert.has_moved;
     const bool had_changed = window->insert.has_changed;
     const uint32_t place = window->cursor;

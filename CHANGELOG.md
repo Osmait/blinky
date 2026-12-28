@@ -17,6 +17,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:sg`, `:sr` and the others are `:s` with flags, and `&` may be the sign of `:s&a&b&`.
 - **Vim**: another range after the first one is skipped, as in `:'<,'>%d`. With it `:s` is E488 and `:g` does nothing, as in Vim.
 - **Vim**: a `"` starts a comment after every command that has them in Vim, and a `|` in it is of the comment.
+- **Vim**: while a snippet is open, the keys of an insert write in all of its places. An app gave the letters to the editor, but
+  Backspace, Delete, CTRL-W and Enter went to Vim, which changed only the first place and closed the snippet. Now the app gives
+  every key to Vim, and has nothing else to do.
 - **Vim**: `blk_vim_window_follow` keeps Insert mode, and all the selections, while a snippet is open. It started Visual mode over the
   first place, and the snippet ended, so an app that called it after a proposal of a server, as the guide says, lost it.
 - **Vim**: a mark in an empty line stays there when `p`, `o` or `:t.` puts lines after it. It went down with the new ones, and

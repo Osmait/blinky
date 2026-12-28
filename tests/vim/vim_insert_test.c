@@ -1132,6 +1132,121 @@ static void a_base_of_a_code_may_come_after_its_digits(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+#define SNIPPET_CURSORS 4U
+
+typedef struct snippet_key {
+    const char *key;
+    blk_editor_command command;
+} snippet_key;
+
+/// The keys of an insert, and what the editor alone does for each one.
+static const snippet_key snippet_keys[] = {
+    {"a", {.kind = BLK_DO_TYPE, .text = (const uint8_t *)"a", .text_bytes = 1}},
+    {"b", {.kind = BLK_DO_TYPE, .text = (const uint8_t *)"b", .text_bytes = 1}},
+    {"(", {.kind = BLK_DO_TYPE, .text = (const uint8_t *)"(", .text_bytes = 1}},
+    {"<Space>", {.kind = BLK_DO_TYPE, .text = (const uint8_t *)" ", .text_bytes = 1}},
+    {"\xC3\xA9", {.kind = BLK_DO_TYPE, .text = (const uint8_t *)"\xC3\xA9", .text_bytes = 2}},
+    {"<CR>", {.kind = BLK_DO_TYPE,
+                 .flags = BLK_HOW_KEYBOARD,
+                 .text = (const uint8_t *)"\n",
+                 .text_bytes = 1}},
+    {"<C-r>a", {.kind = BLK_DO_TYPE, .text = (const uint8_t *)"x (y", .text_bytes = 4}},
+    {"<BS>", {.kind = BLK_DO_DELETE_LEFT}}, {"<C-h>", {.kind = BLK_DO_DELETE_LEFT}},
+    {"<Del>", {.kind = BLK_DO_DELETE_RIGHT}},
+    {"<C-w>", {.kind = BLK_DO_WORD_DELETE_LEFT, .way = BLK_WORD_START}},
+    {"<Tab>", {.kind = BLK_DO_SNIPPET_NEXT}}, {"<S-Tab>", {.kind = BLK_DO_SNIPPET_PREVIOUS}}};
+
+static blk_snippet_state snippet_state(const vim_world *world) {
+    blk_snippet_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_editor_snippet_state(world->editor, &state) == BLK_OK);
+    return state;
+}
+
+static void snippet_same(vim_world *vim, vim_world *alone) {
+    static char texts[2][WORLD_DOCUMENT_BYTES + 1U];
+    blk_selection places[2][SNIPPET_CURSORS] = {{{.anchor = 0}}};
+    (void)vim_world_text(vim, texts[0], sizeof(texts[0]));
+    (void)vim_world_text(alone, texts[1], sizeof(texts[1]));
+    if (strcmp(texts[0], texts[1]) != 0) {
+        (void)fprintf(stderr, "with Vim [%s]\nwithout  [%s]\n", texts[0], texts[1]);
+    }
+    TEST_CHECK(strcmp(texts[0], texts[1]) == 0);
+    if (snippet_state(alone).is_open == 0) return; // Vim has one cursor then.
+    const uint32_t count = blk_editor_selections(vim->editor, places[0], SNIPPET_CURSORS);
+    TEST_CHECK(blk_editor_selections(alone->editor, places[1], SNIPPET_CURSORS) == count);
+    TEST_CHECK(count <= SNIPPET_CURSORS);
+    TEST_CHECK(memcmp(places[0], places[1], sizeof(places[0])) == 0);
+}
+
+/// One to three keys in one call, and the same commands.
+static void snippet_step(vim_world *vim, vim_world *alone, test_random *random) {
+    char keys[64] = {0};
+    const uint32_t count = 1U + (uint32_t)(test_random_next(random) % 3U);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t which = (uint32_t)(test_random_next(random) %
+                                          (sizeof(snippet_keys) / sizeof(snippet_keys[0])));
+        const blk_snippet_state state = snippet_state(alone);
+        blk_editor_command command = snippet_keys[which].command;
+        command.size = sizeof(command);
+        const bool is_next = command.kind == BLK_DO_SNIPPET_NEXT;
+        const bool is_previous = command.kind == BLK_DO_SNIPPET_PREVIOUS;
+        if (state.is_open == 0) break;
+        if ((is_next && state.has_next == 0) || (is_previous && state.has_previous == 0)) continue;
+        test_text_add(keys, sizeof(keys), snippet_keys[which].key);
+        const blk_result done = blk_editor_do(alone->editor, &command, NULL);
+        TEST_CHECK(done == BLK_OK || done == BLK_NOTHING_TO_DO);
+    }
+    TEST_CHECK(vim_world_keys(vim, keys) == BLK_OK);
+}
+
+/// Undo takes all of it back, and redo writes it again.
+static void snippet_undo(vim_world *vim, const char *before) {
+    static char after[WORLD_DOCUMENT_BYTES + 1U];
+    static char now[WORLD_DOCUMENT_BYTES + 1U];
+    (void)vim_world_text(vim, after, sizeof(after));
+    TEST_CHECK(vim_world_keys(vim, "99u") == BLK_OK);
+    (void)vim_world_text(vim, now, sizeof(now));
+    TEST_CHECK(strcmp(now, before) == 0);
+    TEST_CHECK(vim_world_keys(vim, "99<C-r>") == BLK_OK);
+    (void)vim_world_text(vim, now, sizeof(now));
+    TEST_CHECK(strcmp(now, after) == 0);
+}
+
+/// While a snippet is open, what is typed goes to all of its places, as in the editor without Vim
+/// (#714). An app has nothing to do for it.
+static void a_snippet_is_written_as_without_vim(void) {
+    static const char *const texts[] = {"for (${1:i}; $1 < ${2:n}; $1++) $0;",
+        "f(${1:one two}, $1, ${2:n}) {\n\t${3:x}$1\n}$0", "${1:a}${2:b} $1 $0"};
+    test_random random = {.state = 714};
+    for (uint32_t run = 0; run < 400; run += 1) {
+        vim_world vim;
+        vim_world alone;
+        const char *text = texts[run % (sizeof(texts) / sizeof(texts[0]))];
+        const blk_snippet snippet = {.size = sizeof(snippet), .text = vim_piece(text)};
+        vim_world_open(&vim, vim_piece("  one\nb"), 2, (vim_world_size){0});
+        vim_world_open(&alone, vim_piece("  one\nb"), 2, (vim_world_size){0});
+        TEST_CHECK(vim_world_command(&vim, "let @a = 'x (y'") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&vim, "i") == BLK_OK);
+        TEST_CHECK(blk_editor_snippet(vim.editor, &snippet, NULL) == BLK_OK);
+        TEST_CHECK(blk_editor_snippet(alone.editor, &snippet, NULL) == BLK_OK);
+        for (uint32_t step = 0; step < 12 && snippet_state(&alone).is_open != 0; step += 1) {
+            if (test_random_next(&random) % 4U == 0) {
+                TEST_CHECK(blk_vim_window_follow(vim.vim, vim.window, 0) == BLK_OK);
+            }
+            snippet_step(&vim, &alone, &random);
+            snippet_same(&vim, &alone);
+            TEST_CHECK(snippet_state(&vim).is_open == snippet_state(&alone).is_open);
+            TEST_CHECK(vim_world_state(&vim).mode == BLK_VIM_INSERT);
+        }
+        TEST_CHECK(vim_world_keys(&vim, "<Esc>") == BLK_OK);
+        TEST_CHECK(vim_world_state(&vim).mode == BLK_VIM_NORMAL);
+        TEST_CHECK(snippet_state(&vim).is_open == 0);
+        snippet_undo(&vim, "  one\nb");
+        vim_world_close(&alone);
+        vim_world_close(&vim);
+    }
+}
+
 /// The places of a snippet are written with the editor, and the insert goes on. An app that says
 /// what it did each time, as the guide asks, loses none of it (#704).
 static void a_snippet_goes_on_with_the_insert(void) {
@@ -1187,6 +1302,7 @@ int main(void) {
         TEST_CASE(an_indentation_goes_away_with_the_key_after_a_click),
         TEST_CASE(after_a_click_the_indentation_waits_for_who_types),
         TEST_CASE(a_snippet_goes_on_with_the_insert),
+        TEST_CASE(a_snippet_is_written_as_without_vim),
         TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth), TEST_CASE(an_insert_ends_as_in_vim),
         TEST_CASE(a_cursor_key_leaves_the_change_at_the_last_letter),
         TEST_CASE(an_insert_stops_where_it_started), TEST_CASE(a_soft_tab_is_written_as_in_vim),
