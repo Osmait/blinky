@@ -178,8 +178,35 @@ static bool ex_is_mapping(const bk_vim_ex_command *command) {
     return command->id >= BK_VIM_EX_MAP && command->id <= BK_VIM_EX_UNMAP;
 }
 
-/// Where the argument ends: at a `|` that has no backslash. The ones of the pattern and of the text
-/// of `:s` are of them.
+/// Whether a `"` starts a comment after a command. In the others it is a part of what they take.
+static bool ex_has_notes(const bk_vim_ex_command *command) {
+    BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    BK_ASSERT(command->name.size > 0);
+    if (command->is_defined || ex_is_mapping(command)) return false;
+    if (command->id == BK_VIM_EX_REGISTERS || command->id == BK_VIM_EX_LET) return false;
+    return !bk_vim_text_is(command->name, BK_VIM_TEXT("help"));
+}
+
+/// The place after a letter of an argument, or after all of what goes together from it on: a
+/// pattern of `:sort`, a value of `:let`, or a sign that something before it makes a letter.
+static uint32_t ex_argument_step(
+    const bk_vim_ex_command *command, bk_vim_text text, uint32_t at, uint8_t note) {
+    BK_ASSERT(at < text.size);
+    BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    const uint8_t sign = text.bytes[at];
+    const uint8_t next = at + 1U < text.size ? text.bytes[at + 1U] : 0;
+    const bool is_value = command->id == BK_VIM_EX_LET && (sign == '"' || sign == '\'');
+    if (is_value || (command->id == BK_VIM_EX_SORT && sign == '/')) {
+        uint32_t end = at;
+        (void)bk_vim_ex_between(text, &end);
+        return end;
+    }
+    if (sign == '\\' && (next == '|' || next == note)) return at + 2U;
+    return at + (sign == 0x16U && next != 0 && ex_is_mapping(command) ? 2U : 1U);
+}
+
+/// Where the argument ends: at a `|` or at a comment, without a backslash before. The ones of the
+/// patterns and of the text of `:s` and `:sort` are of them.
 static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_command *command) {
     const bk_vim_text text = reader->text;
     uint32_t at = reader->at;
@@ -199,12 +226,9 @@ static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_
             }
         }
     }
-    const bool is_mapping = ex_is_mapping(command);
-    while (at < text.size && text.bytes[at] != '|') {
-        const bool is_escaped = at + 1U < text.size &&
-                                ((text.bytes[at] == '\\' && text.bytes[at + 1U] == '|') ||
-                                    (is_mapping && text.bytes[at] == 0x16U));
-        at += is_escaped ? 2U : 1U;
+    const uint8_t note = ex_has_notes(command) ? '"' : '|';
+    while (at < text.size && text.bytes[at] != '|' && text.bytes[at] != note) {
+        at = ex_argument_step(command, text, at, note);
     }
     BK_ASSERT(at <= text.size);
     return at;
@@ -227,24 +251,27 @@ static bk_vim_text ex_argument_trim(const bk_vim_ex_command *command, bk_vim_tex
     return bk_vim_text_part(bk_vim_text_trim_start(written), 0, text.size + (slashes % 2U));
 }
 
-/// The argument without the backslashes, or the CTRL-V of a mapping, that a `|` needs.
+/// The argument without the backslashes, or the CTRL-V of a mapping, that a `|` and a `"` need.
 static bk_vim_text ex_argument(
     bk_vim_window *window, const bk_vim_ex_command *command, bk_vim_text written) {
     BK_ASSERT(written.bytes != NULL || written.size == 0);
     BK_ASSERT(command->id != BK_VIM_EX_NONE);
     if (command->id != BK_VIM_EX_APP && (command->flags & TAKES_RAW) != 0) return written;
     const bool has_bar = command->id == BK_VIM_EX_APP || (command->flags & TAKES_BAR) == 0;
-    if (!has_bar || bk_vim_text_find(written, 0, '|') == written.size) {
-        return ex_argument_trim(command, written);
-    }
+    const uint8_t note = ex_has_notes(command) ? '"' : '|';
+    const bool has_sign = bk_vim_text_find(written, 0, '|') < written.size ||
+                          bk_vim_text_find(written, 0, note) < written.size;
+    if (!has_bar || !has_sign) return ex_argument_trim(command, written);
     const bk_vim_text text = ex_argument_trim(command, written);
     const bool is_mapping = ex_is_mapping(command);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     for (uint32_t at = 0; at < text.size; at += 1) {
         const uint8_t letter = text.bytes[at];
         const bool has_next = at + 1U < text.size;
+        const uint8_t next = has_next ? text.bytes[at + 1U] : 0;
         const bool is_next = is_mapping && letter == 0x16U && has_next;
-        const bool is_bar = has_next && text.bytes[at + 1U] == '|' && (letter == '\\' || is_next);
+        const bool is_bar = (next == '|' && (letter == '\\' || is_next)) ||
+                            (next == note && letter == '\\');
         if (!is_bar) bk_vim_build_fill(&build, letter, 1);
         if (!is_next) continue;
         at += 1; // It is of the CTRL-V, whatever it is.
@@ -375,7 +402,8 @@ static bk_vim_text ex_read_name(bk_vim_ex_reader *reader) {
     const uint32_t first = reader->at;
     BK_ASSERT(first <= text.size);
     while (reader->at < text.size && bk_vim_is_alpha(text.bytes[reader->at])) reader->at += 1;
-    if (reader->at == first && first < text.size && text.bytes[first] != '|') {
+    const uint8_t sign = first < text.size ? text.bytes[first] : '|';
+    if (reader->at == first && sign != '|' && sign != '"') {
         const bk_vim_text rest = bk_vim_text_part(text, first, text.size);
         reader->at += bk_vim_text_starts(rest, BK_VIM_TEXT("&&")) ? 2U : 1U;
     }
@@ -438,14 +466,28 @@ static bk_vim_text ex_trim(const struct blk_vim *vim, bk_vim_text line) {
     return bk_vim_text_part(line, at, line.size);
 }
 
-/// What looks like a range after the one that was read says nothing, as in `:'<,'>%d`.
-static void ex_skip_range(bk_vim_ex_reader *reader) {
+/// What looks like a range after the one that was read says nothing, as in `:'<,'>%d`: `skip_range`
+/// of Vim. Whether there is something.
+static bool ex_skip_range(bk_vim_ex_reader *reader) {
+    const bk_vim_text signs = BK_VIM_TEXT(" \t0123456789.$%'/?-+,;\\");
     const bk_vim_text text = reader->text;
-    uint32_t at = reader->at;
-    BK_ASSERT(at <= text.size);
-    while (at < text.size && (text.bytes[at] == '%' || bk_vim_is_digit(text.bytes[at]))) at += 1;
-    BK_ASSERT(at >= reader->at);
-    reader->at = at;
+    BK_ASSERT(reader->at <= text.size);
+    bk_vim_ex_blanks(reader);
+    const uint32_t first = reader->at;
+    while (reader->at < text.size) {
+        const uint8_t sign = text.bytes[reader->at];
+        const uint8_t next = reader->at + 1U < text.size ? text.bytes[reader->at + 1U] : 0;
+        if (bk_vim_text_find(signs, 0, sign) == signs.size) break;
+        if (sign == '\\' && next != '?' && next != '/' && next != '&') break;
+        if (sign == '/' || sign == '?') {
+            (void)bk_vim_ex_between(text, &reader->at);
+        } else {
+            const bool is_two = (sign == '\\' || sign == '\'') && next != 0;
+            reader->at += is_two ? 2U : 1U;
+        }
+    }
+    BK_ASSERT(reader->at >= first);
+    return reader->at > first;
 }
 
 /// One command of a line. `rest` is what comes after its `|`.
@@ -458,17 +500,18 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
     // Who types `:` over an area has its range before `:silent` too.
     const bool is_area = bk_vim_text_starts(line, BK_VIM_TEXT("'<,'>"));
     if (is_area) reader.at = ex_skip(window->vim, line, reader.at);
-    if (command.range.given > 0) ex_skip_range(&reader);
+    command.has_skipped = command.range.given > 0 && ex_skip_range(&reader);
     while (bk_vim_is_blank_at(line, reader.at) || bk_vim_ex_letter(&reader) == ':') reader.at += 1;
     const bk_vim_text name = ex_read_name(&reader);
-    if (name.size == 0) {
-        *rest = bk_vim_text_part(line, reader.at + 1U, line.size + 1U);
+    if (name.size == 0 && !command.has_skipped) {
+        const bool has_more = bk_vim_ex_letter(&reader) == '|';
+        *rest = bk_vim_text_part(line, has_more ? reader.at + 1U : line.size, line.size + 1U);
         // To the last one that was written, also in `:5,2`.
         const uint32_t row = command.range.is_turned ? command.range.first : command.range.last;
-        if (command.range.given > 0) ex_jump(window, row, bk_vim_ex_letter(&reader) == '|');
+        if (command.range.given > 0) ex_jump(window, row, has_more);
         return true;
     }
-    if (!ex_find(window->vim, name, &command)) {
+    if (name.size == 0 || !ex_find(window->vim, name, &command)) {
         bk_vim_fail(window, BK_VIM_TEXT("E492: Not an editor command: "), line);
         return false;
     }
@@ -491,7 +534,8 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
     bk_vim_ex_range_folds(window, &command.range, (command.flags & TAKES_FOLD) != 0);
     const uint32_t end = ex_argument_end(&reader, &command);
     command.argument = ex_argument(window, &command, bk_vim_text_part(line, reader.at, end));
-    *rest = bk_vim_text_part(line, end + 1U, line.size + 1U);
+    const bool has_more = end < line.size && line.bytes[end] == '|';
+    *rest = bk_vim_text_part(line, has_more ? end + 1U : line.size, line.size + 1U);
     if (command.id == BK_VIM_EX_APP) return ex_ask(window, &command);
     return ex_do(window, &command);
 }

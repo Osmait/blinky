@@ -62,8 +62,6 @@ static void substitute_flags(bk_vim_window *window, bk_vim_text rest, substitute
     parts->flags = bk_vim_build_text(&build);
     parts->count = bk_vim_text_trim(bk_vim_text_part(rest, at, rest.size));
     BK_ASSERT(parts->count.size <= rest.size);
-    const uint32_t note = bk_vim_text_find(parts->count, 0, '"');
-    parts->count = bk_vim_text_trim(bk_vim_text_part(parts->count, 0, note));
 }
 
 /// The replacement as it is kept: the sign without its backslash, and a `~` is the last one.
@@ -123,7 +121,12 @@ static bool substitute_read(
     const bk_vim_text argument = command->argument;
     BK_ASSERT(command->id <= BK_VIM_EX_SAME_TEXT);
     BK_ASSERT(parts != NULL);
-    if (command->id == BK_VIM_EX_SUBSTITUTE && !substitute_is_same(argument)) {
+    const bool is_same = command->id != BK_VIM_EX_SUBSTITUTE || substitute_is_same(argument);
+    if (!is_same && command->has_skipped) { // After two ranges Vim does not see that it is `:s`.
+        bk_vim_fail(window, BK_VIM_TEXT("E488: Trailing characters: "), argument);
+        return false;
+    }
+    if (!is_same) {
         const uint8_t sign = argument.bytes[0];
         uint32_t at = 0;
         if (sign >= 0x80U) { // The first byte of a letter is not one.

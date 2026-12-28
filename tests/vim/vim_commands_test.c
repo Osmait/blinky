@@ -958,6 +958,53 @@ static void small_things_of_a_line(void) {
 }
 
 /// `z10<CR>` waits for its Enter, an `e` counts for the next search, and a sharp s has a capital.
+/// The answers are of Neovim 0.13.
+static void what_goes_after_a_range_is_skipped(void) {
+#define FIVE "a\nb\nc\nd\ne"
+    static const commands_row rows[] = {
+        {FIVE, "jVj:%s/b/x/<CR>", FIVE, 2, NULL},
+        {FIVE, "jVj:%g/b/d<CR>", FIVE, 2, NULL},
+        {FIVE, "jVj:%v/b/d<CR>", FIVE, 2, NULL},
+        {FIVE, "jVj:.,$d<CR>", "a\nd\ne", 2, NULL},
+        {FIVE, ":1,2.d<CR>", "c\nd\ne", 0, NULL},
+        {FIVE, "j:2%<CR>", FIVE, 2, NULL},
+        {FIVE, ":1,2/c/d<CR>", "d\ne", 0, NULL},
+        {FIVE, ":1,1 1d<CR>", "c\nd\ne", 0, NULL},
+        {FIVE, "jma:2'ad<CR>", "a\nc\nd\ne", 2, NULL},
+        {FIVE, ":%$d<CR>", "", 0, NULL},
+        {FIVE, ":1,%d<CR>", "", 0, NULL},
+        {FIVE, "jVj:%t.<CR>", "a\nb\nb\nc\nc\nd\ne", 6, NULL},
+    };
+#undef FIVE
+    CHECK_ROWS(rows);
+}
+
+/// The answers are of Neovim 0.13.
+static void a_comment_ends_a_command(void) {
+#define THREE "foo bar\nx\ny"
+    static const commands_row rows[] = {
+        {THREE, ":s/foo/Z/ \"old | d<CR>", "Z bar\nx\ny", 0, NULL},
+        {THREE, ":s/o/Z/<CR>:&& \"old | d<CR>", "fZZ bar\nx\ny", 0, NULL},
+        {THREE, ":s/o/Z/<CR>:sg \"old | d<CR>", "fZZ bar\nx\ny", 0, NULL},
+        {THREE, ":g/x/s/x/Z/ \"a|d<CR>", "foo bar\nZ\ny", 8, NULL},
+        {THREE, ":d \"a note<CR>", "x\ny", 0, NULL},
+        {THREE, ":d a \"b | d<CR>", "x\ny", 0, NULL},
+        {THREE, ":> \"a note<CR>", "\tfoo bar\nx\ny", 1, NULL},
+        {THREE, ":j \"x | d<CR>", "foo bar x\ny", 0, NULL},
+        {THREE, "jj:m0 \"x | d<CR>", "y\nfoo bar\nx", 0, NULL},
+        {THREE, ":t. \"x | d<CR>", "foo bar\nfoo bar\nx\ny", 8, NULL},
+        {THREE, ":y a \"x | d<CR>\"ap", "foo bar\nfoo bar\nx\ny", 8, NULL},
+        {"c\"b\na\"c", ":sort /\"/ \"x | d<CR>", "c\"b\na\"c", 0, NULL},
+        {THREE, "x:u \"x | d<CR>", THREE, 0, NULL},
+        {THREE, "yy:pu \"x | d<CR>", "foo bar\nfoo bar\nx\ny", 8, NULL},
+        {THREE, ":norm x\"ayy<CR>\"ap", "oo bar\noo bar\nx\ny", 7, NULL},
+        {"foo\"bar\nx", ":s/\"/\"\" | d/<CR>", "foo\"\" | dbar\nx", 0, NULL},
+        {THREE, ":let @a=\"x|y\"<CR>\"ap", "fx|yoo bar\nx\ny", 3, NULL},
+    };
+#undef THREE
+    CHECK_ROWS(rows);
+}
+
 static void small_things_of_the_keys(void) {
     static const commands_row rows[] = {
         {"ab foo b c", "d/foo/e;/b/<CR>", " c", 0, NULL},
@@ -2010,7 +2057,8 @@ int main(void) {
         TEST_CASE(a_change_of_many_lines_sets_its_marks),
         TEST_CASE(a_motion_starts_the_marks_of_a_shift), TEST_CASE(marks_stay_in_the_line),
         TEST_CASE(marks_around_the_cursor), TEST_CASE(the_column_of_j_after_a_line),
-        TEST_CASE(small_things_of_a_line), TEST_CASE(small_things_of_the_keys),
+        TEST_CASE(small_things_of_a_line), TEST_CASE(what_goes_after_a_range_is_skipped),
+        TEST_CASE(a_comment_ends_a_command), TEST_CASE(small_things_of_the_keys),
         TEST_CASE(a_normal_goes_over_the_numbers_of_the_lines),
         TEST_CASE(the_end_of_the_text_stays), TEST_CASE(the_empty_line_at_the_end_may_be_named),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),

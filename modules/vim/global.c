@@ -217,6 +217,7 @@ bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
     const bool is_inside = bk_vim_ex_in_global(window);
     bk_vim_ex_range range = command->range;
     BK_ASSERT(command->id == BK_VIM_EX_GLOBAL);
+    if (command->has_skipped) return true; // As Vim: after two ranges it does nothing.
     if (command->argument.size == 0) {
         bk_vim_fail(
             window, BK_VIM_TEXT("E148: Regular expression missing from :global"), (bk_vim_text){0});

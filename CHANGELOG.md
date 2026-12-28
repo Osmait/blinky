@@ -14,8 +14,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `\@3<=` and `\@3<!`, the look behind with a limit of bytes. They were refused with E383. And
   `\@<=` and `\@<!` look only in the line of the match and in the one before it, as Vim does. A `blk_pattern` has both things
   with the new flag `BLK_PATTERN_LOOK_LIMITS`.
-- **Vim**: `:sg`, `:sr` and the others are `:s` with flags, `:'<,'>%d` works on the area, `&` may be the sign of `:s&a&b&`, and a
-  `"` after the flags starts a comment.
+- **Vim**: `:sg`, `:sr` and the others are `:s` with flags, and `&` may be the sign of `:s&a&b&`.
+- **Vim**: another range after the first one is skipped, as in `:'<,'>%d`. With it `:s` is E488 and `:g` does nothing, as in Vim.
+- **Vim**: a `"` starts a comment after every command that has them in Vim, and a `|` in it is of the comment.
+- **Vim**: `W`, `E`, `B`, `iW` and `aW` stop at every blank of Unicode, as `w` does. A `dW` before a narrow blank deleted two words.
+- **Vim**: `.` after `ys/x` and the letter of a pair read memory that was of other things by then.
 - **Vim**: `:s/\_[ab]/X/g` leaves the line break after a match that ends its line, as Vim does. `:%s/\_[^a]/-/g` joined all of
   the lines.
 - **Vim**: `z10<CR>` does not move the cursor, `gU` and `~` write `ẞ` for `ß`, `d/a/e;/b/` takes the `b`, and `<kEnter>`, `<kPlus>`

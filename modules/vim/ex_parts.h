@@ -69,6 +69,7 @@ typedef struct bk_vim_ex_command {
     uint32_t modes;   // Of a mapping, or BLK_VIM_COMMAND_... if the app defined it.
     bool is_defined;  // By the app, with the flags of `modes`.
     bk_vim_ex_range range;
+    bool has_skipped; // There was another range after it, which counts for nothing.
     bool has_bang;
     bk_vim_text argument;
     uint32_t line;   // Where the file of its argument opens, from 1 on, or zero.

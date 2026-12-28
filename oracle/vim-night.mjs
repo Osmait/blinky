@@ -72,6 +72,9 @@ const plain = () => many(3, () => one(['Z', 'one two', '(', ' ', 'é', '9', '<BS
 const register = () => maybe(6, () => `"${one(['a', 'A', 'b', '_', '0', '1', '-', '"'])}`);
 const operator = () => one(['d', 'd', 'c', 'y', 'g~', 'gu', 'gU', '>', '<lt>', 'g?', 'gJ', 'J']);
 const TWICE = { 'g~': 'g~~', gu: 'guu', gU: 'gUU', 'g?': 'g??' };
+/** What Vim skips after a range, as in `:'<,'>%d`, and a comment, also with a `|` in it. */
+const skipped = () => one(['', '', '', '', '', '', '', '%', '.,$', '3', '\'a', '%,2']);
+const note = () => one(['', '', '', '', '', '', '', ' "x', ' "x | d', '"x|d']);
 const range = () => one(['', '', '%', '1,2', '.,$', '2', '$', '.,.+1', '\'a,.', '2,$', '\'{,\'}', '.,\')']);
 const small = () => one(['d', 'x', 'dw', 'A;<Esc>', 'I-<Esc>', '~', 'J', 'yyp', 'dd', '>>', 'D', 'rZ']);
 
@@ -101,11 +104,12 @@ const kinds = [
 	[6, () => {
 		const what = replaced();
 		const by = what === '\\n' ? other().replaceAll('&', 'Z') : other(); // `last-break`.
-		return `:${range()}s/${what}/${by}/${one(['', 'g', '', 'g', 'gi', 'n'])}<CR>`;
+		return `:${range()}s/${what}/${by}/${one(['', 'g', '', 'g', 'gi', 'n'])}${note()}<CR>`;
 	}],
 	[3, () => `:${range()}s/${whole()}/${other()}/${one(['', 'g'])}<CR>`],
 	[1, () => `${one(['/', '?'])}${whole()}<CR>${one(['', 'x', 'dgn', 'n'])}`],
-	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'j!', 'd a', 'y b', 'normal! x'])}<CR>`],
+	[3, () => `:${one(['1,2', '2,3', '1,$'])}${skipped()}${one(['d', 's/o/X/', 'g/o/d', '>', 'j', 't.'])}${note()}<CR>`],
+	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'j!', 'd a', 'y b', 'normal! x'])}${note()}<CR>`],
 	[3, () => `:${one(['g', 'v', 'g'])}/${pattern()}/${one(['d', 't.', 'm0', 's/o/0/', 'j', 'normal! A;', 'normal! A ', 'normal! I# ', 's/$/ ', 'd ', 'y A', '>', 'put', 'put! a', 'iput b'])}<CR>`],
 	// Tabs of another width. The indentation of the next cases is not of it: each one has its options.
 	[2, () => `:${one(['', '', '1,2', '.', '.,$', '3'])}ret${one(['', 'ab', 'ab!', 'ab!'])}${one(['', ' 4', ' 2', ' 3', ' -indentonly', ' -indentonly 4', ' 0', ' 4x'])}<CR>`],

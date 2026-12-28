@@ -176,16 +176,23 @@ static bool ex_range_wrong(bk_vim_window *window) {
     return false;
 }
 
-/// `*`: the last visual area.
-static bool ex_range_area(bk_vim_window *window, bk_vim_ex_range *range) {
-    const uint32_t start = bk_vim_letter_mark(window, '<');
-    const uint32_t end = bk_vim_letter_mark(window, '>');
-    BK_ASSERT(range != NULL);
-    if (start == BK_VIM_NOWHERE || end == BK_VIM_NOWHERE) return ex_range_wrong(window);
-    range->first = bk_vim_place_of(window, start).row;
-    range->last = bk_vim_place_of(window, end).row;
-    range->given = 2;
-    BK_ASSERT(range->first <= range->last);
+/// `%` is all the lines, and `*` the ones of the last visual area.
+static bool ex_range_many(bk_vim_ex_reader *reader, int64_t rows[2]) {
+    bk_vim_window *window = reader->window;
+    const uint8_t sign = bk_vim_ex_letter(reader);
+    BK_ASSERT(sign == '%' || sign == '*');
+    reader->at += 1;
+    rows[0] = 0;
+    rows[1] = bk_vim_row_last_written(window);
+    if (sign == '*') {
+        const uint32_t start = bk_vim_letter_mark(window, '<');
+        const uint32_t end = bk_vim_letter_mark(window, '>');
+        if (start == BK_VIM_NOWHERE || end == BK_VIM_NOWHERE) return ex_range_wrong(window);
+        rows[0] = bk_vim_place_of(window, start).row;
+        rows[1] = bk_vim_place_of(window, end).row;
+    }
+    bk_vim_ex_blanks(reader);
+    BK_ASSERT(rows[0] <= rows[1]);
     return true;
 }
 
@@ -213,16 +220,24 @@ static bool ex_range_all(bk_vim_ex_reader *reader, int64_t rows[2], uint32_t *gi
         if (!bk_vim_ex_address(reader, from, &row, &is_there)) return false;
         bk_vim_ex_blanks(reader);
         const uint8_t sign = bk_vim_ex_letter(reader);
+        uint8_t after = sign;
         goes_on = sign == ',' || sign == ';';
         // What is before or after a comma may be nothing, and then it is the row of now.
-        if (!is_there && !goes_on && *given == 0) return true;
+        const bool is_many = !is_there && (sign == '%' || sign == '*');
+        if (!is_there && !goes_on && !is_many && *given == 0) return true;
         rows[0] = rows[1];
         rows[1] = row;
         *given = *given == 0 ? 1U : 2U;
+        if (is_many) { // It is two at once, and what was before says nothing.
+            if (!ex_range_many(reader, rows)) return false;
+            *given = 2;
+            after = bk_vim_ex_letter(reader);
+            goes_on = after == ',' || after == ';';
+        }
         if (!goes_on) break;
         reader->at += 1;
         reader->has_first = true;
-        if (sign == ';') from = ex_range_move(window, row);
+        if (after == ';') from = ex_range_move(window, rows[1]);
     }
     BK_ASSERT(*given <= 2);
     return true;
@@ -233,13 +248,6 @@ bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range) {
     const uint32_t now = bk_vim_place_of(window, window->cursor).row;
     *range = (bk_vim_ex_range){.first = now, .last = now};
     bk_vim_ex_blanks(reader);
-    const uint8_t sign = bk_vim_ex_letter(reader);
-    if (sign == '%' || sign == '*') {
-        reader->at += 1;
-        if (sign == '*') return ex_range_area(window, range);
-        *range = (bk_vim_ex_range){.last = bk_vim_row_last_written(window), .given = 2};
-        return true;
-    }
     int64_t rows[2] = {0, 0};
     uint32_t given = 0;
     if (!ex_range_all(reader, rows, &given)) return false;
