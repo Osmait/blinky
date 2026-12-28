@@ -563,14 +563,15 @@ pub const Code = struct {
         code.state.press_place = place;
     }
 
-    /// With alt, only the last cursor changes.
-    fn kind_of_press(presses: u32, is_drag: bool, is_last: bool) u32 {
+    /// With alt, only the last cursor changes. A drag is of that one too, also if alt is up by then.
+    fn kind_of_press(presses: u32, is_drag: bool, is_alt: bool) u32 {
+        const is_last = is_drag or is_alt;
         return switch (presses) {
             2 => if (is_last) c.BLK_DO_LAST_WORD_SELECT else c.BLK_DO_WORD_SELECT,
             3 => if (is_last) c.BLK_DO_LAST_LINE_SELECT else c.BLK_DO_LINE_SELECT,
             else => if (is_drag)
                 c.BLK_DO_LAST_MOVE_TO
-            else if (is_last) c.BLK_DO_CREATE_CURSOR else c.BLK_DO_MOVE_TO,
+            else if (is_alt) c.BLK_DO_CREATE_CURSOR else c.BLK_DO_MOVE_TO,
         };
     }
 

@@ -113,7 +113,8 @@ const of_text = gpuzi.shortcuts(Action, .{
     .{ "f8", .problem_next },               .{ "shift+f8", .problem_previous }, .{ "ctrl+shift+space", .show_signature }, .{ "alt+shift+right", .grow },
     .{ "alt+shift+left", .shrink },         .{ "ctrl+b", .vim_b },              .{ "ctrl+e", .vim_e },                    .{ "ctrl+i", .vim_i },
     .{ "ctrl+n", .vim_n },                  .{ "ctrl+o", .vim_o },              .{ "ctrl+r", .vim_r },                    .{ "ctrl+[", .vim_bracket },
-    .{ "ctrl+]", .vim_bracket_end },
+    .{ "ctrl+]", .vim_bracket_end },        .{ "shift+page_up", .page_up },     .{ "shift+backspace", .delete_left },     .{ "shift+escape", .escape },
+    .{ "ctrl+shift+home", .top },           .{ "shift+page_down", .page_down }, .{ "ctrl+shift+end", .bottom },
 });
 
 const of_window = gpuzi.shortcuts(Order, .{

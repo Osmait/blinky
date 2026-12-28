@@ -709,6 +709,49 @@ test "a click puts the cursor, and shift selects" {
     try std.testing.expectEqual(4, main_one.cursor);
 }
 
+test "with alt the mouse is of the last cursor, and the others stay" {
+    for ([_]bool{ false, true }) |is_alt_up| {
+        var stage: Stage = undefined;
+        try stage.open("a.txt", "abc def ghi\nsecond line\nthird one\n");
+        defer stage.close();
+        const letter = stage.model.letter;
+        const first: gpuzi.testing.Point = .{ .x = code_zig.gutter + 5.1 * letter, .y = 11 };
+        const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + 3.1 * letter, .y = 2 * 22 + 11 };
+        try stage.run(&.{ .{ .pointer_entered = first }, .{ .button_pressed = .left }, .{ .button_released = .left } });
+        const alt = gpuzi.testing.stroke("alt+up").modifiers;
+        const none = gpuzi.testing.stroke("up").modifiers;
+        // Two presses take the word, and the mouse moves before the button is up.
+        try stage.run(&.{
+            .{ .modifiers_changed = alt },
+            .{ .pointer_entered = at },
+            .{ .button_pressed = .left },
+            .{ .button_released = .left },
+            .{ .button_pressed = .left },
+            .{ .modifiers_changed = if (is_alt_up) none else alt },
+            .{ .pointer_moved = .{ .x = at.x + 1, .y = at.y } },
+            .{ .button_released = .left },
+        });
+        try std.testing.expectEqual(2, stage.model.selected().len);
+        try stage.write("#");
+        try expect_text(stage.model, "abc d#ef ghi\nsecond line\n# one\n");
+    }
+}
+
+test "shift is still down after a capital letter" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "abc\ndef\n");
+    defer stage.close();
+    try stage.press("right");
+    try stage.press("right");
+    try stage.press("shift+backspace");
+    try expect_text(stage.model, "ac\ndef\n");
+    try stage.press("ctrl+shift+end");
+    try std.testing.expectEqual(1, stage.model.selected()[0].anchor);
+    try std.testing.expectEqual(7, stage.model.selected()[0].cursor);
+    try stage.press("shift+escape");
+    try std.testing.expectEqual(7, stage.model.selected()[0].anchor);
+}
+
 test "a long file is only drawn where it is seen" {
     const gpa = std.testing.allocator;
     const text = try gpa.alloc(u8, 200_000);
