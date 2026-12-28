@@ -105,7 +105,9 @@ bk_vim_source bk_vim_register_source(
         vim->clipboard_is_fresh = false;
     }
     if (!bk_vim_register_read(&vim->registers, own, text)) return BK_VIM_SOURCE_NONE;
-    if (text->text.size == 0 && text->kind == BK_VIM_CHARS) return BK_VIM_SOURCE_NONE;
+    if (text->text.size == 0 && text->kind == BK_VIM_CHARS) {
+        return BK_VIM_SOURCE_NONE;
+    }
     text->text = bk_vim_text_keep(&vim->scratch, text->text);
     return BK_VIM_SOURCE_TEXT;
 }
@@ -481,6 +483,7 @@ static void put_block(put_work *work) {
         }
     }
     const uint32_t rows_end = work->at.row + work->lines - 1U;
+    if (window->vim->scratch.is_full) return; // It stopped before the last line of the text.
     if (rows_end > row_last) {
         bk_vim_edits_add(&work->edits, work->end.column, work->end.row, bk_vim_build_text(&build));
     }
@@ -645,7 +648,7 @@ static bk_vim_keys put_typed_keys(
 
 static bool put_type(bk_vim_window *window, const bk_vim_keys *keys) {
     struct blk_vim *vim = window->vim;
-    BK_ASSERT(window->change_depth == 0);
+    BK_ASSERT(window->change_depth == 0 || vim->frames_count > 0); // `:normal` is one change.
     if (vim->scratch.is_full) return false;
     if (keys->count == 0) return true;
     // After CTRL-O these are all of one command.

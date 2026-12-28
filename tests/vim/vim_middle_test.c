@@ -1,0 +1,201 @@
+// What goes on in the middle of something else: a command of a `:normal`, half a command that a
+// macro ends in, or a key that has no room and is done again. The rows have Neovim's answers.
+#define BLK_UNSTABLE
+#include "blinky.h"
+#include "blinky_vim.h"
+
+#include "test.h"
+#include "vim_world.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK_ROWS(rows) vim_world_rows((rows), (uint32_t)(sizeof(rows) / sizeof((rows)[0])))
+#define STEPS_MAX 4U
+#define NOW_BYTES 16384U
+#define LINES 40U
+#define LINE_BYTES 48U
+/// The rooms that are tried.
+#define DOCUMENT_MORE 6000U
+#define DOCUMENT_STEP 40U
+#define WORK_BYTES (1U << 16U)
+/// How long the lines are.
+#define LONG_LINES 7U
+#define LONG_BYTES_MIN 200U
+#define LONG_BYTES_MAX 3200U
+#define LONG_STEP 40U
+
+/// The keys of the last insert, `".p`, are typed again, and a `:normal` or a `:g` is one change.
+static void the_last_insert_inside_of_a_line(void) {
+    static const vim_row rows[] = {
+        {"ab\ncd", "1liX<Esc>\".p:normal .<CR>", "aXXXb\ncd", 3},
+        {"ab\ncd", "1liX<Esc>:normal \".p<CR>", "aXXb\ncd", 2},
+        {"ab\ncd", "1liX<Esc>:g/./normal \".p<CR>", "aXXb\ncXd", 6},
+        {"ab\ncd", "1liX<Esc>\".p:g/./normal .<CR>", "aXXXb\ncXd", 7},
+        {"ab\ncd", "1liX<Esc>\".p:g/./normal .<CR>u", "aXXb\ncd", 2},
+        {"ab\ncd", "1liX<Esc>qa\".pq:normal @a<CR>u", "aXXb\ncd", 2},
+        {"ab\ncd", "1liX<Esc>:normal \".pix<CR>u", "aXb\ncd", 1},
+        {"ab\ncd", "1liX<Esc>i<C-o>:normal \".p<CR>Y<Esc>", "aYXb\ncd", 1},
+        {"ab\ncd", "1liX<Esc>i<C-o>\".pY<Esc>u", "aXb\ncd", 1},
+        {"ab\ncd", "1liX<Esc>2\".p:normal .<CR>u", "aXXXb\ncd", 3},
+        {"ab\ncd", "1liX<Esc>:put .<CR>:normal .<CR>u", "aXb\nX\ncd", 4},
+        {"ab\ncd", "1liX<Esc>:g/./put .<CR>u", "aXb\ncd", 1},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// After CTRL-O, a macro that ends in half a command. One that waits for a letter goes away, and
+/// the insert does not go on. After an operator or a count it does.
+static void a_macro_ends_in_half_a_command(void) {
+    static const vim_row rows[] = {
+        {"foo bar a b\nroo dad", "\"ayli<C-o>@aX<Esc>", "foo bar a b\nroo dad", 0},
+        {"foo bar a b\nroo dad", "\"aylwi<C-o>@abX<Esc>", "foo bar a b\nroo dad", 0},
+        {"foo bar a b\nroo dad", "\"aylA<C-o>@aX<Esc>", "foo bar ab\nroo dad", 9},
+        {"foo bar a b\nroo dad", "2G0\"aylwi<C-o>@aX<Esc>", "foo bar a b\nroodad", 15},
+        {"foo bar a b\nroo dad", "2G0\"aylwR<C-o>@aXY<Esc>", "foo bar a b\nroodad", 15},
+        {"foo bar a b\nroo dad", "2G4l\"ayl0i<C-o>@awX<Esc>", "foo bar a b\nwXroo dad", 13},
+        {"gab bar a b\nroo dad", "\"ayl2wi<C-o>@aX<Esc>", "gab bara b\nroo dad", 7},
+        {"\"ab bar a b\nroo dad", "\"ayl2wi<C-o>@apX<Esc>", "\"ab \"ar a b\nroo dad", 4},
+        {"2ab bar a b\nroo dad", "\"ayl2wi<C-o>@aX<Esc>", "2ab bar Xa b\nroo dad", 8},
+        {"mab bar a b\nroo dad", "\"ayl2wi<C-o>@aX<Esc>", "mab bara b\nroo dad", 7},
+        {"qab bar a b\nroo dad", "\"ayl2wi<C-o>@aX<Esc>", "qab bar Xa b\nroo dad", 8},
+        {"@ab bar a b\nroo dad", "\"ayl2wi<C-o>@aX<Esc>", "@abbar a b\nroo dad", 3},
+        {"]ab bar a b\nroo dad", "\"ayl2wi<C-o>@aX<Esc>", "]abbar a b\nroo dad", 3},
+        {"/ab bar a b\nroo dad", "\"ayl2wi<C-o>@abar<CR>X<Esc>", "/ab Xbar a b\nroo dad", 4},
+        {":ab bar a b\nroo dad", "\"ayl2wi<C-o>@as/a/X/<CR>Y<Esc>", "Y:Xb bar a b\nroo dad", 0},
+        {"iab bar a b\nroo dad", "\"ayl2wi<C-o>@aX<Esc>", "iab bar Xa b\nroo dad", 8},
+        {"f bar a b\nroo dad", "\"aylwi<C-o>2@aX<Esc>", "fbar a b\nroo dad", 1},
+        {"di bar a b\nroo dad", "\"ay2lwi<C-o>@aX<Esc>", "dibar a b\nroo dad", 2},
+        {"df bar a b\nroo dad", "\"ay2lwi<C-o>@aX<Esc>", "dfbar a b\nroo dad", 2},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// The first key of a mapping comes from a macro, and what is after it is not a key that somebody
+/// typed: the mapping does not wait for more.
+static void what_a_macro_starts_waits_for_no_mapping(void) {
+    static const vim_row rows[] = {
+        {"dab bar a b\nroo dad", ":nnoremap ds x<CR>\"aylA<C-o>@aX<Esc>", "dab bar a bX\nroo dad",
+            11},
+        {"dab bar a b\nroo dad", ":nnoremap ds x<CR>\"ayl2wi<C-o>@aX<Esc>", "dab bar Xa b\nroo dad",
+            8},
+        {"dab bar a b\nroo dad", ":nnoremap ds x<CR>\"ayl2wi<C-o>@as<Esc>", "dab bar sa b\nroo dad",
+            8},
+        {"dab bar a b\nroo dad", ":nnoremap ds x<CR>\"ayl2w@as", "dab bar  b\nroo dad", 8},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// Lines that a put took out come back, and with them the changes and the jumps of their first
+/// column. The document tells it as two changes: the lines of the put go, and then the others come.
+static void what_a_put_took_out_comes_back(void) {
+    static const vim_row rows[] = {
+        {"aa\nbb\ncc\ndd\nee\nff", "5Gyj2G0rxggVj[pu2g;", "aa\nxb\ncc\ndd\nee\nff", 6},
+        {"aa\nbb\ncc\ndd\nee\nff", "5Gyj2G0rxVk[pu2g;", "aa\nxb\ncc\ndd\nee\nff", 6},
+        {"aa\nbb\ncc\ndd\nee\nff", "5Gyj2G0rxVk[pug;", "aa\nxb\ncc\ndd\nee\nff", 0},
+        {"aa\nbb\ncc\ndd\nee\nff", "5Gyj2G0rxVk[p2g;", "ee\nff\ncc\ndd\nee\nff", 6},
+        {"aa\nbb\ncc\ndd\nee\nff", "5Gyj2G0rxggVjpu2g;", "aa\nxb\ncc\ndd\nee\nff", 6},
+        {"aa\nbb\ncc\ndd\nee\nff", "5Gyj2G0rxggVjpu:changes<CR>g;", "aa\nxb\ncc\ndd\nee\nff", 0},
+        {"aa\nbb\ncc\ndd\nee\nff", "5Gyj2G0rxGgg2GVpuG``", "aa\nxb\ncc\ndd\nee\nff", 3},
+        {"aa\nbb\ncc\ndd\nee\nff", "5Gyj2G0rxG2GVpu`.", "aa\nxb\ncc\ndd\nee\nff", 3},
+    };
+    CHECK_ROWS(rows);
+}
+
+static const char *const middle_all[][STEPS_MAX] = {
+    {"20Gy9j", "G<C-v>$A<Tab>", "<C-r><C-o>\"", "<Esc>."},
+    {"20Gy9j", "G<C-v>k$A<Tab><Right>", "<C-r><C-p>\"x", "<Esc>u"},
+    {"20Gy9j", "2G0rxVk[p", "u", "2g;"},
+    {"20Gy9j", "2G0rxggjlrz", "Vk[p", "ug;g;"},
+    {"l<C-v>9jy", "G", "3p", "u."},
+    {"l<C-v>9jy", "Gix<C-r><C-p>\"y<Esc>", "u.", "."},
+    {"qaqqayypq", "A<C-o>2@ab<Esc>", "u", "."},
+};
+
+static void middle_same(vim_world *little, vim_world *plenty) {
+    static char text[NOW_BYTES];
+    static char text_other[NOW_BYTES];
+    const blk_vim_state state = vim_world_state(little);
+    const blk_vim_state other = vim_world_state(plenty);
+    TEST_CHECK(state.mode == other.mode);
+    TEST_CHECK(state.cursor == other.cursor);
+    TEST_CHECK(state.message_level == other.message_level);
+    const uint32_t size = vim_world_text(little, text, sizeof(text));
+    TEST_CHECK(size == vim_world_text(plenty, text_other, sizeof(text_other)));
+    TEST_CHECK(memcmp(text, text_other, size) == 0);
+}
+
+/// Each limit of the document, from the one that only has the text. The app gives what is missing,
+/// and all ends as if it had been there from the start.
+static void any_room_of_the_document_ends_the_same(void) {
+    static char text[LINES * LINE_BYTES];
+    uint32_t bytes = 0;
+    for (uint32_t line = 0; line < LINES; line += 1) {
+        bytes += (uint32_t)snprintf(
+            text + bytes, sizeof(text) - bytes, "%u two (three) o four five six %u\n", line, line);
+    }
+    const blk_piece piece = {.text = (const uint8_t *)text, .text_bytes = bytes};
+    for (uint32_t index = 0; index < sizeof(middle_all) / sizeof(middle_all[0]); index += 1) {
+        uint32_t rooms = 0;
+        for (uint32_t more = 0; more < DOCUMENT_MORE; more += DOCUMENT_STEP) {
+            vim_world little;
+            vim_world plenty;
+            vim_world_open(
+                &little, piece, 0, (vim_world_size){.document_bytes = bytes + 1U + more});
+            vim_world_open(&plenty, piece, 0, (vim_world_size){.columns = 0});
+            little.gives_room = true;
+            for (uint32_t step = 0; step < STEPS_MAX; step += 1) {
+                const char *keys = middle_all[index][step];
+                TEST_CHECK(vim_world_keys(&little, keys) == vim_world_keys(&plenty, keys));
+                middle_same(&little, &plenty);
+            }
+            rooms += little.rooms_given;
+            vim_world_close(&little);
+            vim_world_close(&plenty);
+        }
+        TEST_CHECK(rooms > 0);
+    }
+}
+
+/// Lines so long that a block of them fills the memory of a key at one place or another. What does
+/// not fit is refused, and never ends the program.
+static void any_room_of_a_key_ends_nothing(void) {
+    static const char *const keys[] = {
+        "l<C-v>G$hy", "Gix<C-r><C-p>\"y<Esc>", "u", "4G9p", "Vk[p", "u", "G.", "1Gl<C-v>G$\"_dP"};
+    static char text[LONG_LINES * LONG_BYTES_MAX];
+    static char now[LONG_LINES * LONG_BYTES_MAX * 24U];
+    uint32_t refused = 0;
+    for (uint32_t bytes = LONG_BYTES_MIN; bytes < LONG_BYTES_MAX; bytes += LONG_STEP) {
+        uint32_t size = 0;
+        for (uint32_t line = 0; line < LONG_LINES; line += 1) {
+            (void)memset(text + size, 'a' + (int32_t)line, bytes);
+            size += bytes;
+            text[size] = '\n';
+            size += 1;
+        }
+        const blk_piece piece = {.text = (const uint8_t *)text, .text_bytes = size - 1U};
+        vim_world world;
+        vim_world_open(&world, piece, 0, (vim_world_size){.work_bytes = WORK_BYTES});
+        for (uint32_t step = 0; step < sizeof(keys) / sizeof(keys[0]); step += 1) {
+            const blk_result done = vim_world_keys(&world, keys[step]);
+            TEST_CHECK(done == BLK_OK || done == BLK_LIMIT_REACHED);
+            if (vim_world_state(&world).message_level != 0) refused += 1;
+            (void)vim_world_keys(&world, "<Esc>");
+            const uint32_t end = vim_world_text(&world, now, sizeof(now));
+            TEST_CHECK(vim_world_state(&world).cursor <= end);
+        }
+        vim_world_close(&world);
+    }
+    TEST_CHECK(refused > 0);
+}
+
+int main(void) {
+    static const test_case cases[] = {TEST_CASE(the_last_insert_inside_of_a_line),
+        TEST_CASE(a_macro_ends_in_half_a_command),
+        TEST_CASE(what_a_macro_starts_waits_for_no_mapping),
+        TEST_CASE(what_a_put_took_out_comes_back),
+        TEST_CASE(any_room_of_the_document_ends_the_same),
+        TEST_CASE(any_room_of_a_key_ends_nothing)};
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

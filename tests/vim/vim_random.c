@@ -5,9 +5,11 @@
 #include "blinky_grammars.h"
 #include "blinky_vim.h"
 
+#include "base/grapheme.h"
 #include "base/utf8.h"
 #include "odd.h"
 #include "test.h"
+#include "vim_phrases.h"
 #include "vim_world.h"
 
 #include <stdbool.h>
@@ -20,8 +22,10 @@
 #define TEXT_MAX (1U << 20U)
 #define PLENTY_BYTES (1U << 21U)
 #define KEYS_MAX 120U
-#define RANDOM_APP 15U // What `random_app` knows. The last ones go to the other window.
-#define RANDOM_KEYS (RANDOM_APP + 1U) // The first key. Between them is one step back and forward.
+#define RANDOM_APP 15U         // What `random_app` knows. The last ones go to the other window.
+#define RANDOM_STEP RANDOM_APP // One step back and forward.
+#define RANDOM_PHRASE (RANDOM_APP + 1U) // The next bytes say which one, of `vim_phrases.h`.
+#define RANDOM_KEYS (RANDOM_APP + 2U)   // The first key.
 #define RANDOM_MORE 255U // The next byte says which one it is, of this one and the ones after it.
 #define UNDO_MAX 20000U
 // The least room of one key that there is, and lines around it: some fit once, and some never.
@@ -171,7 +175,8 @@ static bool random_is_too_many(vim_world *world, const char *keys) {
 
 static blk_result random_type(vim_world *world, const char *keys) {
     if (random_is_too_many(world, keys)) return BLK_OK;
-    world->has_moved_lines = world->has_moved_lines || strstr(keys, "3m0") != NULL;
+    world->has_moved_lines = world->has_moved_lines || strstr(keys, "m0") != NULL ||
+                             strstr(keys, "m$") != NULL;
     world->time += world->time % 7U == 0 ? 3000U : 10U; // Some seconds go by.
     world->has_click = false;
     const blk_result done = blk_vim_keys(
@@ -283,6 +288,19 @@ static void random_marks_take(vim_world *world, uint64_t places[2]) {
     world->has_marks = false;
 }
 
+/// Whether a place is in the middle of the letter of the cursor, as a mark that came after it.
+static bool random_is_in_letter(const char *text, uint64_t cursor, uint64_t place) {
+    const uint8_t *bytes = (const uint8_t *)text;
+    bk_grapheme state = {0};
+    TEST_CHECK(text != NULL);
+    if (cursor >= place) return false;
+    for (uint64_t at = cursor; at <= place; at += bk_utf8_letter_bytes(bytes + at, 4)) {
+        const bool starts = bk_grapheme_next(&state, bk_utf8_point(bytes + at));
+        if (starts && at > cursor) return false;
+    }
+    return true;
+}
+
 /// To the other window. Its cursor went with the text, whoever changed it and as many times as it
 /// was, or to the last letter if the line ends there now.
 static void random_go(vim_world *world) {
@@ -309,7 +327,8 @@ static void random_go(vim_world *world) {
         const bool is_after = mode == BLK_VIM_INSERT && !is_end && cursor > place &&
                               cursor - place ==
                                   bk_utf8_letter_bytes((const uint8_t *)&text[place], size - place);
-        is_there = is_there || cursor == place || is_last || is_after;
+        const bool is_inside = !is_end && random_is_in_letter(text, cursor, place);
+        is_there = is_there || cursor == place || is_last || is_after || is_inside;
     }
     TEST_CHECK(is_there);
 }
@@ -482,6 +501,44 @@ static uint32_t random_flags(uint32_t choice) {
     return closes | (choice / 8U % 2U == 0 ? BLK_VIM_FINDS_LINES : 0U);
 }
 
+/// A phrase, and what the app does in the middle of it.
+static void random_phrase(vim_world *world, const uint8_t *choices) {
+    vim_phrase phrase;
+    vim_phrase_make(choices, &phrase);
+    for (uint32_t step = 0; step < phrase.count; step += 1) {
+        const uint32_t what = choices[VIM_PHRASE_CHOICES + step] % (RANDOM_APP * 2U);
+        if (step > 0 && what < RANDOM_APP) random_app(world, what);
+        // Two changes before the module knows of the first one.
+        if (step > 0 && what % 4U == 0) random_app(world, what % RANDOM_APP);
+        if (random_size(world) > TEXT_MAX) return;
+        (void)random_type(world, phrase.steps[step]);
+    }
+}
+
+/// Does what a choice says, which has no more bytes than PHRASE_BYTES after it.
+#define PHRASE_BYTES (VIM_PHRASE_CHOICES + VIM_PHRASE_STEPS)
+static void random_do(vim_world *world, uint32_t choice, const uint8_t *phrase) {
+    if (choice >= RANDOM_KEYS) {
+        const blk_result done = random_type(world, random_keys[choice - RANDOM_KEYS]);
+        const blk_vim_state state = vim_world_state(world);
+        TEST_CHECK(done != BLK_LIMIT_REACHED || state.message.text_bytes > 0);
+    } else if (choice == RANDOM_PHRASE) {
+        random_phrase(world, phrase);
+    } else if (choice < RANDOM_APP) {
+        random_app(world, choice);
+    } else {
+        random_step(world);
+    }
+}
+
+/// The bytes of a phrase, which are zero after the end of the data.
+static void random_phrase_read(const uint8_t *data, uint32_t size, uint32_t *at, uint8_t *phrase) {
+    for (uint32_t index = 0; index < PHRASE_BYTES; index += 1) {
+        *at += 1;
+        phrase[index] = *at < size ? data[*at] : 0;
+    }
+}
+
 #define RANDOM_COUNT (RANDOM_KEYS + (uint32_t)(sizeof(random_keys) / sizeof(random_keys[0])))
 _Static_assert(RANDOM_COUNT <= RANDOM_MORE + 256U, "two bytes say which one it is");
 
@@ -490,9 +547,10 @@ static uint32_t random_choice(const uint8_t *data, uint32_t size, uint32_t *at) 
     uint32_t choice = data[*at];
     if (choice == RANDOM_MORE && RANDOM_COUNT > RANDOM_MORE) {
         *at += 1;
-        choice = *at < size ? RANDOM_MORE + (data[*at] % (RANDOM_COUNT - RANDOM_MORE)) : RANDOM_APP;
+        choice = *at < size ? RANDOM_MORE + (data[*at] % (RANDOM_COUNT - RANDOM_MORE))
+                            : RANDOM_STEP;
     }
-    return choice < RANDOM_COUNT ? choice : RANDOM_APP;
+    return choice < RANDOM_COUNT ? choice : RANDOM_STEP;
 }
 
 /// The lines do not always fit in the room of a key. What is refused says so, no key ends the
@@ -521,15 +579,9 @@ static void random_run_starved(const uint8_t *data, uint32_t size) {
     vim_world_split(&world);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
         const uint32_t choice = random_choice(data, size, &at);
-        if (choice >= RANDOM_KEYS) {
-            const blk_result done = random_type(&world, random_keys[choice - RANDOM_KEYS]);
-            const blk_vim_state state = vim_world_state(&world);
-            TEST_CHECK(done != BLK_LIMIT_REACHED || state.message.text_bytes > 0);
-        } else if (choice < RANDOM_APP) {
-            random_app(&world, choice);
-        } else {
-            random_step(&world);
-        }
+        uint8_t phrase[PHRASE_BYTES];
+        if (choice == RANDOM_PHRASE) random_phrase_read(data, size, &at, phrase);
+        random_do(&world, choice, phrase);
         if (random_size(&world) > TEXT_MAX) break;
         const blk_vim_state state = vim_world_state(&world);
         random_cursor(&state, now, vim_world_text(&world, now, sizeof(now)));
@@ -572,16 +624,10 @@ static void random_run_both(
     vim_world_split(&plenty);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
         const uint32_t choice = random_choice(data, size, &at);
-        if (choice >= RANDOM_KEYS) {
-            (void)random_type(&little, random_keys[choice - RANDOM_KEYS]);
-            (void)random_type(&plenty, random_keys[choice - RANDOM_KEYS]);
-        } else if (choice < RANDOM_APP) {
-            random_app(&little, choice);
-            random_app(&plenty, choice);
-        } else {
-            random_step(&little);
-            random_step(&plenty);
-        }
+        uint8_t phrase[PHRASE_BYTES];
+        if (choice == RANDOM_PHRASE) random_phrase_read(data, size, &at, phrase);
+        random_do(&little, choice, phrase);
+        random_do(&plenty, choice, phrase);
         if (random_size(&little) > TEXT_MAX) break;
         random_same(&little, &plenty);
     }
@@ -700,6 +746,21 @@ uint32_t vim_random_session(uint32_t index, uint8_t *data, uint32_t size_max) {
         if (choice < RANDOM_MORE) continue;
         data[size] = (uint8_t)(choice - RANDOM_MORE);
         size += 1;
+    }
+    return size;
+}
+
+uint32_t vim_random_phrases(test_random *random, uint8_t *data) {
+    uint32_t size = 0;
+    for (; size < 3U; size += 1) data[size] = (uint8_t)test_random_next(random);
+    while (size + PHRASE_BYTES < VIM_RANDOM_PHRASES_BYTES) {
+        const bool is_phrase = test_random_next(random) % 4U != 0;
+        data[size] = is_phrase ? (uint8_t)RANDOM_PHRASE : (uint8_t)test_random_next(random);
+        size += 1;
+        for (uint32_t index = 0; index < PHRASE_BYTES && is_phrase; index += 1) {
+            data[size] = (uint8_t)test_random_next(random);
+            size += 1;
+        }
     }
     return size;
 }

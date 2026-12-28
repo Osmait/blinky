@@ -19,6 +19,7 @@
 #include "vim/notation.h"
 #include "vim/operators.h"
 #include "vim/options.h"
+#include "vim/pending.h"
 #include "vim/room.h"
 #include "vim/run.h"
 #include "vim/scratch.h"
@@ -465,6 +466,13 @@ static bool insert_one_command(bk_vim_window *window) {
 void bk_vim_insert_after_macro(bk_vim_window *window, bool replaces) {
     BK_ASSERT(window->buffer != NULL);
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) return;
+    // The macro ended in half a command. One that waits for a letter takes this key as if it was
+    // that letter, which is of nothing, and the insert does not go on. An operator, a count or a
+    // `q` only goes away.
+    const bool waits_letter = window->pending.await != BK_VIM_AWAIT_NONE &&
+                              window->pending.letter_for != 'q';
+    if (window->mode != BK_VIM_COMMAND_LINE) bk_vim_pending_clear(window);
+    if (waits_letter && window->mode != BK_VIM_COMMAND_LINE) return;
     if (window->insert.one_command == 0) {
         insert_wait_command(window, 2);
         window->insert.one_command_replaces = replaces;

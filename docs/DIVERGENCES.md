@@ -222,6 +222,7 @@ another way since 0.13 have the answer of 0.13.0. A test fails if one of them st
 | `replace-break` | `wvjr<CR>` | A `^M` in the place of each letter | A line break in the place of each letter | A document has no `\r` inside |
 | `repeat-count` | `2vd3.`, or `gvd2.` | The count goes before the one that was there, or before `1v`, and they are one number: `32vd`, and `21vd` | It takes its place: `3vd`, and an area twice as large | Nobody wants an area 21 times as large |
 | `repeat-normal` | `viwd:normal w.<CR>w.` | After a `.` inside of `:normal`, the next one takes an area as large as the last | It takes the word that is there, as after any other `.` | The command is the same one |
+| `macro-operator` | `i<C-o>@a`, where the macro ends in `c`, `>`, `=` or `!` | The key that goes back to the insert is taken as a motion: `>` indents a line, and after `c` the cursor is a letter before | The operator goes away and the insert goes on, as after a macro that ends in `d` or `y` | That key is one of Neovim's own, and nobody typed it |
 | `last-break` | `:$s/\n/<&>/` | `&` has a line break, though the last line has none in a file that ends there | `&` has the text that was there | A replacement does not write what the text did not have |
 | `mark-operator` | `` d`A `` from another file | 0.13 goes to that file and deletes there, from where the cursor was in this one | `E20`, and nothing changes | It is what Vim 9.2 does |
 | `mark-undo` | `jmAddu` | The mark `A` is a line later | It is in the line that comes back | It is where the person put it |

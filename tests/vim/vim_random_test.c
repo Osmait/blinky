@@ -9,10 +9,13 @@
 #define KEYS 60U
 #define RUNS_STARVED 96U
 #define RUNS_ROWS 30U
-#define PARTS 6U
-#define PARTS_STARVED 4U // The last ones, of the same case.
+#define RUNS_PHRASES 720U
+#define PARTS 10U
+#define PARTS_PHRASES 4U
+#define PARTS_STARVED 4U // Of the same case, as the ones of the phrases, which are the last ones.
 
 static uint32_t part_starved = PARTS_STARVED; // All of them.
+static uint32_t part_phrases = PARTS_PHRASES;
 
 static void any_keys_keep_the_text_right(void) {
     test_random random = {.state = 22376};
@@ -51,6 +54,17 @@ static void rows_that_are_not_measured_end_nothing(void) {
     }
 }
 
+/// Whole commands, with what the app does in the middle of them.
+static void any_phrases_keep_the_text_right(void) {
+    test_random random = {.state = 91};
+    for (uint32_t run = 0; run < RUNS_PHRASES; run += 1) {
+        uint8_t data[VIM_RANDOM_PHRASES_BYTES];
+        const uint32_t size = vim_random_phrases(&random, data);
+        if (part_phrases < PARTS_PHRASES && run % PARTS_PHRASES != part_phrases) continue;
+        vim_random_run(data, size);
+    }
+}
+
 static void what_broke_once_stays_right(void) {
     uint8_t data[VIM_RANDOM_SESSION_BYTES];
     uint32_t sessions = 0;
@@ -67,12 +81,17 @@ static void what_broke_once_stays_right(void) {
 int main(int argc, char **argv) {
     static const test_case cases[] = {TEST_CASE(any_keys_keep_the_text_right),
         TEST_CASE(rows_that_are_not_measured_end_nothing), TEST_CASE(what_broke_once_stays_right),
-        TEST_CASE(a_line_that_does_not_fit_ends_nothing)};
+        TEST_CASE(a_line_that_does_not_fit_ends_nothing),
+        TEST_CASE(any_phrases_keep_the_text_right)};
     if (argc < 2) return test_run(cases, sizeof(cases) / sizeof(cases[0]));
     const uint32_t part = (uint32_t)strtoul(argv[1], NULL, 10);
     TEST_CHECK(part < PARTS);
     if (part == 0) return test_run(cases, 1);
     if (part == 1) return test_run(&cases[1], 2);
-    part_starved = part - (PARTS - PARTS_STARVED);
-    return test_run(&cases[3], 1);
+    if (part < 2U + PARTS_STARVED) {
+        part_starved = part - 2U;
+        return test_run(&cases[3], 1);
+    }
+    part_phrases = part - (2U + PARTS_STARVED);
+    return test_run(&cases[4], 1);
 }

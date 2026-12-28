@@ -130,7 +130,8 @@ bk_vim_map_found bk_vim_map_find(
         while (is_same && same < mapping->from_count && same < typeahead->count) {
             const bk_vim_typed *typed = &typeahead->keys[typeahead->count - 1U - same];
             if (typed->is_turns) found.turns_at = same;
-            if (typed->is_turns || !typed->can_map) break;
+            // Only the first key says whether they are mapped, as in Vim.
+            if (typed->is_turns || (same == 0 && !typed->can_map)) break;
             is_same = typed->key == mappings->keys[mapping->from_first + same];
             if (is_same) same += 1;
         }

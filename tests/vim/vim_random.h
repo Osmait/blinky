@@ -1,6 +1,8 @@
 // Keys at random, in a document that has little room and in another with a lot of it.
 #pragma once
 
+#include "test.h"
+
 #include <stdint.h>
 
 /// The first byte of a run says its text. From these ones on it is another kind: many lines that
@@ -19,3 +21,8 @@ void vim_random_run(const uint8_t *data, uint32_t size);
 /// The bytes of a run that makes sense, or that broke something once: where a fuzzer starts. Zero
 /// after the last one.
 uint32_t vim_random_session(uint32_t index, uint8_t *data, uint32_t size_max);
+
+#define VIM_RANDOM_PHRASES_BYTES 120U
+
+/// The bytes of a run that is nearly all phrases of `vim_phrases.h`. Answers how many there are.
+uint32_t vim_random_phrases(test_random *random, uint8_t *data);

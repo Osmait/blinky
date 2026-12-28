@@ -111,8 +111,30 @@ static void with_control_they_go_to_the_ends_of_the_text(void) {
     CHECK_ROWS(rows);
 }
 
+/// CTRL-G with `j` and `k` goes to the column where the insert started, also if the text before the
+/// cursor was taken out since then. Neovim's answers.
+static void where_it_started_may_be_no_more(void) {
+    static const vim_row rows[] = {
+        {"abcdef\nabcdefgh", "1lA<Left><BS><C-g>jX<Esc>", "abcdf\nabcdeXfgh", 11},
+        {"abcdef\nabcdefgh", "1lA<Left><BS><BS><C-g>jX<Esc>", "abcf\nabcdXefgh", 9},
+        {"abcdef\nabcdefgh", "1l$i<Left><Left><BS><BS><C-g>jX<Esc>", "adef\nabcXdefgh", 8},
+        {"abcdefgh\ncdef", "2G1lA<Left><Del><C-g>kX<Esc>", "abcXdefgh\ncde", 3},
+        {"abcdefgh\ncdef", "2G1lA<Left><BS><C-g>kX<Esc>", "abcXdefgh\ncdf", 3},
+        {"abcdef", "1lA<BS><C-g>jX<Esc>", "abcdeX", 5},
+        {"abcdef\nabc", "2G1lA<BS><BS><BS><BS><BS><C-g>jX<Esc>", "abcdeX", 5},
+        {"abcdef\nabc\nabcdefgh", "2G1lA<BS><BS><BS><BS><BS><C-g>jX<Esc>", "abcde\nabcdeXfgh", 11},
+        {"abcdef\nabcdefgh", "1lAxy<C-u><C-g>jX<Esc>", "abcdef\nabcdefXgh", 13},
+        {"abcdef\nabcdefgh", "1lAxy<C-u><C-u><C-g>jX<Esc>", "\nXabcdefgh", 1},
+        {"abcdef\nabcdefgh\nabcdefgh", "1lA<BS><BS><CR><C-g>jX<Esc>", "abcd\n\nabcdXefgh\nabcdefgh",
+            10},
+        {"abcdef\nabcdefgh", "1lA<BS>xyz<BS><BS><BS><BS><C-g>jX<Esc>", "abcd\nabcdXefgh", 9},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_line_goes_to_the_column_of_the_start),
-        TEST_CASE(with_control_they_go_to_the_ends_of_the_text)};
+        TEST_CASE(with_control_they_go_to_the_ends_of_the_text),
+        TEST_CASE(where_it_started_may_be_no_more)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

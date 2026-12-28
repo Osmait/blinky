@@ -118,8 +118,10 @@ bool bk_vim_insert_rows_wait(bk_vim_window *window, uint32_t bytes) {
         bk_vim_insert_alone(window);
         return true;
     }
+    // Also with one row, which has no edit here: the places are not put back if the next one has no
+    // room, and the key is done again.
+    if (typed > 0 && !bk_vim_room_ask(window, (uint64_t)count + 1U, bytes)) return false;
     if (typed > 0 && count > 1) {
-        if (!bk_vim_room_ask(window, (uint64_t)count + 1U, bytes)) return false;
         bk_vim_edits edits = bk_vim_edits_open(window);
         for (uint32_t row = 1; row < count; row += 1) {
             bk_vim_edits_add(&edits, places[row] - typed, places[row], (bk_vim_text){0});

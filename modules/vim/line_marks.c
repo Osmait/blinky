@@ -173,14 +173,14 @@ static bk_vim_mark_line line_marks_line_of(const bk_vim_window *window, const bk
         .is_known = true};
 }
 
-/// One in the first column goes with its line as it is, but the one of `gi` may go away.
+/// Also one in the first column: with little room the document takes the text of a step out and
+/// then puts the other one there, and an anchor would stay before it.
 static void line_marks_add(
     const bk_vim_window *window, bk_vim_marks_undo *undo, bk_vim_mark *mark) {
     BK_ASSERT(undo->others != NULL);
     if (!mark->is_set) return;
-    const bk_vim_mark_line line = line_marks_line_of(window, mark);
-    if (line.column == 0 && mark != &window->buffer->specials[BK_VIM_MARK_INSERT]) return;
-    undo->others[undo->others_count] = (bk_vim_mark_other){.mark = mark, .line = line};
+    undo->others[undo->others_count] = (bk_vim_mark_other){
+        .mark = mark, .line = line_marks_line_of(window, mark)};
     undo->others_count += 1;
     undo->has_any = true;
     BK_ASSERT(undo->others_count > 0);

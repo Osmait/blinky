@@ -712,7 +712,7 @@ bool bk_vim_insert_is_idle(const bk_vim_window *window, uint32_t typed) {
     return is_back && window->cursor == 0;
 }
 
-bool bk_vim_insert_act(bk_vim_window *window, uint32_t typed, bool *is_known) {
+static bool insert_edits_act(bk_vim_window *window, uint32_t typed, bool *is_known) {
     BK_ASSERT(!window->insert.is_literal);
     BK_ASSERT(window->insert.paste == BK_VIM_PASTE_NONE);
     *is_known = true;
@@ -747,4 +747,18 @@ bool bk_vim_insert_act(bk_vim_window *window, uint32_t typed, bool *is_known) {
     }
     *is_known = bk_vim_key_is_plug(key);
     return true;
+}
+
+bool bk_vim_insert_act(bk_vim_window *window, uint32_t typed, bool *is_known) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(insert->start <= bk_vim_size(window));
+    const uint32_t row = bk_vim_place_of(window, insert->start).row;
+    const bool is_good = insert_edits_act(window, typed, is_known);
+    // Where the insert started is a column of its line. If that is shorter now, it is its end, and
+    // not a letter of the next one.
+    const uint32_t end = row <= bk_vim_row_last(window) ? bk_vim_line_end(window, row)
+                                                        : bk_vim_size(window);
+    if (insert->start > end) insert->start = end;
+    BK_ASSERT(insert->start <= bk_vim_size(window));
+    return is_good;
 }

@@ -26,6 +26,12 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: a pattern takes whole letters, as Vim does: `.`, `\w` and `[aeo]` take an `e` with U+0301 after it, or two emoji that
   are joined, and `e` alone is not there. `:s/./x/g` cut them. A `blk_pattern` does the same with the new flag
   `BLK_PATTERN_WHOLE_LETTERS`.
+- **Vim**: some commands inside of others stopped the program: `A<BS><C-g>j` in the last line, `:normal .` after `".p`, a macro
+  after CTRL-O that ends in half a command, CTRL-R CTRL-O of several lines in an insert over a block of one line without room
+  in the document, and a block that is put over the end of the text and does not fit the memory of a key.
+- **Vim**: after CTRL-O, a macro that ends in a command that waits for a letter, as `f`, leaves Insert, as in Vim.
+- **Vim**: the places of `g;` and of the jumps that are in the first column of a line go back with it when a put over it is
+  undone.
 - **Vim**: `gwgw` in a line that starts with blanks and a mark, as U+0301 alone, stopped the program. A blank with a mark over it
   is not where a line breaks.
 - **Vim**: `.` after a command over an area types the keys of the selection again, as Neovim 0.13 does: after `viwd` it deletes
