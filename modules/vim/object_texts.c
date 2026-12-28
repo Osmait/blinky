@@ -3,6 +3,7 @@
 #include "vim/objects.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "vim/lines.h"
 #include "vim/motions.h"
@@ -176,6 +177,7 @@ static uint32_t texts_turns(const bk_vim_object *object, bk_vim_place before, ui
 
 /// `findsent_forward`. The blanks between two sentences count as one.
 static void texts_sentences_on(bk_vim_object *object, uint32_t count, bool is_at_start) {
+    BK_SEEN(VIM_SENTENCES);
     BK_ASSERT(object->window != NULL);
     bool at_start = is_at_start;
     bk_vim_place before = {.row = BK_VIM_NOWHERE};

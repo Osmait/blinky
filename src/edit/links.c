@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
@@ -187,6 +188,7 @@ static bool links_is_letter(bk_name text, uint32_t at) {
 
 // The edit that makes range `index` the same as `text`, without what they share at both ends.
 static void links_write(bk_editor *editor, const bk_reader *reader, uint32_t index, bk_name text) {
+    BK_SEEN(LINK_WRITTEN);
     const bk_link range = bk_links_range(editor, index);
     const uint64_t size = range.end - range.start;
     BK_ASSERT(index > 0);

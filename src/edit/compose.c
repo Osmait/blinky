@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/closing.h"
@@ -254,6 +255,7 @@ static int32_t compose_moved(
 
 // The cursors go so many units, without an edit.
 static bk_done compose_move(bk_editor *editor, int32_t units) {
+    BK_SEEN(COMPOSE_MOVES);
     BK_ASSERT(units != 0);
     bk_compose_before(editor);
     bk_cursors *cursors = &editor->cursors;
@@ -569,6 +571,7 @@ static bool compose_surrounds(const bk_editor *editor, bk_name letter) {
 // `CompositionSurroundSelectionCommand`: what went comes back after the letter, with what closes
 // it, and is selected.
 static bk_done compose_surround(bk_editor *editor, bk_name close) {
+    BK_SEEN(COMPOSE_SURROUNDS);
     const bk_compose *compose = &editor->compose;
     BK_ASSERT(close.text != NULL || close.size == 0);
     BK_ASSERT(compose->count == editor->cursors.count);
@@ -598,6 +601,7 @@ static bk_done compose_nothing(void) {
 
 // The closing character after each cursor goes, as the letter that came is the same.
 static bk_done compose_go_over(bk_editor *editor, const bk_moves *moves, uint32_t bytes) {
+    BK_SEEN(COMPOSE_GOES_OVER);
     BK_ASSERT(editor->compose.count == editor->cursors.count);
     BK_ASSERT(moves->reader != NULL);
     bk_document_group_close(editor->document);
@@ -736,6 +740,7 @@ bk_done bk_compose_do(bk_editor *editor, const bk_do *command) {
 }
 
 void bk_compose_read_only(bk_editor *editor, const bk_do *command) {
+    BK_SEEN(COMPOSE_READ_ONLY);
     BK_ASSERT(editor->settings.is_read_only);
     BK_ASSERT(command->kind <= BK_DO_REPLACE_MATCHES);
     // Monaco leaves out both, so an end that comes now is never known, and what is typed when the

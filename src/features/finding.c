@@ -6,6 +6,7 @@
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -219,6 +220,7 @@ static void finding_areas(bk_finding *self) {
         // An empty one inside of another one is part of it, but not at its ends.
         if (self->areas_count > 0 && found.range.start < last->end.at &&
             found.range.end > last->start.at) {
+            BK_SEEN(SCOPES_TOUCH);
             if (found.range.end > last->end.at) last->end.at = found.range.end;
             continue;
         }
@@ -612,6 +614,7 @@ static void finding_replace_leave(bk_finding *self) {
 // Undo of the rounds. They went in when the editor could be edited, so they go back also if it is
 // read only now: nobody could take them out later.
 static bk_result finding_undo(bk_finding *self) {
+    BK_SEEN(REPLACE_UNDONE);
     bk_editor_settings *settings = &self->editor->settings;
     BK_ASSERT(self->snapshot == NULL);
     const bool is_read_only = settings->is_read_only;

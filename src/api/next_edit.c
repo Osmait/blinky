@@ -11,6 +11,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "base/users.h"
 #include "edit/cursor.h"
@@ -81,6 +82,7 @@ static bool next_place_follow(api_next_edit *self, const bk_change *change) {
     BK_ASSERT(start <= end_new);
     if (start > self->place.at) return true;
     if (self->place.at < end_old) return false;
+    BK_SEEN(NEXT_EDIT_MOVED);
     self->place.at = self->place.at - end_old + end_new;
     return true;
 }

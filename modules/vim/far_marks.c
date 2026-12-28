@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/seen.h"
 
 #include "blinky.h"
 #include "blinky_vim.h"
@@ -61,6 +62,7 @@ bool bk_vim_far_find(const bk_vim_window *window, uint32_t letter, bk_vim_far_pl
         const bk_vim_mark *mark = &other->buffer->marks[BK_VIM_MARKS_SMALL + index];
         if (!mark->is_set) continue;
         *place = far_place_of(other, mark);
+        BK_SEEN(VIM_MARK_ELSEWHERE);
         return true;
     }
     const bk_vim_far_mark *far = &vim->far_marks[index];

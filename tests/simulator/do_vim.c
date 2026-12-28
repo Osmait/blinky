@@ -4,6 +4,7 @@
 #include "blinky.h"
 #include "blinky_vim.h"
 #include "test.h"
+#include "vim/vim_phrases.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -246,7 +247,7 @@ static const char *const vim_shared[][3] = {{"q", "qa", "b"}, {"q", "qa", "a"}, 
     {"@", "qa", "a"}, {"\"", "qa", "a"}, {"<C-v>jIx", "<C-v>jIy", "<Esc>"},
     {"ia", "ib<Esc>", "<Esc>"}, {"cwx", ".", "<Esc>"}, {"\"a", "\"ayy", "p"},
     {"<C-v>jAx", "qa", "<Esc>"}, {"viw", "vjd", "d"}, {"vl", ".", "x"}, {"v/f", "vl<Esc>", "<CR>d"},
-    {"ia<Left>b", ".", "<Esc>"}};
+    {"ia<Left>b", ".", "<Esc>"}, {"mA", "`A", "x"}, {"mB", "d'B", "u"}, {"jmA", "'A", "`A"}};
 
 /// A command that waits for its last key, while something is typed in another window.
 void sim_do_vim_half(sim *self) {
@@ -274,6 +275,34 @@ void sim_do_vim_half(sim *self) {
     if (kind == 3) vim_type(self, other, vim_some_keys(self));
     if (self->has_ended) return;
     vim_type(self, editor, ends[sim_choose(self, 10)]);
+}
+
+/// A whole command, of `vim_phrases.h`, and in the middle of it the app or another window.
+void sim_do_vim_phrase(sim *self) {
+    sim_editor *editor = vim_any(self);
+    if (editor == NULL) return;
+    uint8_t choices[VIM_PHRASE_CHOICES];
+    for (uint32_t index = 0; index < VIM_PHRASE_CHOICES; index += 1) {
+        choices[index] = (uint8_t)sim_choose(self, 256);
+    }
+    const uint32_t number = editor->number;
+    const uint32_t between = sim_choose(self, 6);
+    vim_phrase phrase;
+    vim_phrase_make(choices, &phrase);
+    if (between == 5) { // A mark of a file that another window has, and this one goes there.
+        vim_type(self, vim_other(self, editor), "<Esc>mA");
+        phrase = (vim_phrase){.steps = {"`A", "d'A"}, .count = 2};
+    }
+    vim_type(self, editor, "<Esc>");
+    for (uint32_t step = 0; step < phrase.count && !self->has_ended; step += 1) {
+        const uint32_t times = step == 0 || between > 3 ? 0U : 1U + (between % 2U);
+        for (uint32_t time = 0; time < times && !self->has_ended; time += 1) sim_do_edit(self);
+        if (step > 0 && between == 4) vim_type(self, vim_other(self, editor), "x");
+        // What happened may have closed the window.
+        editor = sim_editor_of(self, number);
+        if (editor == NULL || editor->window == 0) return;
+        vim_type(self, editor, phrase.steps[step]);
+    }
 }
 
 /// A letter in Insert mode is in the text, or Vim says why not.

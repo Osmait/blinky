@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/seen.h"
 
 #include "vim/comments.h"
 #include "vim/edits.h"
@@ -167,6 +168,7 @@ static bool insert_repeat_step(bk_vim_window *window, bk_vim_frame *frame) {
     if (!bk_vim_run_spend(window)) return false;
     if (bk_vim_key_is_paste(key)) {
         bk_vim_insert_paste(window, key == BK_VIM_KEY_PASTE_START);
+        BK_SEEN(VIM_PASTE_AGAIN);
         return true;
     }
     if (insert->is_literal) return bk_vim_insert_literal(window, key);
@@ -475,6 +477,7 @@ void bk_vim_insert_after_macro(bk_vim_window *window, bool replaces) {
     if (waits_letter && window->mode != BK_VIM_COMMAND_LINE) return;
     if (window->insert.one_command == 0) {
         insert_wait_command(window, 2);
+        BK_SEEN(VIM_MACRO_IN_INSERT);
         window->insert.one_command_replaces = replaces;
     }
     // Or else the macro ended in a CTRL-O of its own insert. As in Vim, that one goes on, and

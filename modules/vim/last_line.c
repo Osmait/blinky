@@ -2,6 +2,7 @@
 #include "vim/last_line.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "vim/edits.h"
 #include "vim/events.h"
@@ -143,6 +144,7 @@ bool bk_vim_last_line_back(bk_vim_window *window) {
     bk_vim_last_line *last = &window->buffer->last_line;
     if (!last->is_known || last->row > bk_vim_row_last(window)) return false;
     if (last->is_too_long) {
+        BK_SEEN(VIM_LINE_LONG);
         bk_vim_fail(window, BK_VIM_TEXT("The line is too long for U"), (bk_vim_text){0});
         return false;
     }

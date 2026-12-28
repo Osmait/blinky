@@ -3,6 +3,7 @@
 #include "vim/motions.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "vim/lines.h"
 #include "vim/near.h"
@@ -222,6 +223,7 @@ static brackets_pair brackets_other(uint32_t letter) {
 
 /// The end of a comment from a place on, at its last letter.
 static bool brackets_comment_end(const bk_vim_window *window, bk_vim_place *place) {
+    BK_SEEN(VIM_COMMENT_JUMP);
     const uint32_t last = bk_vim_row_last(window);
     BK_ASSERT(place->row <= last);
     uint32_t from = place->column;

@@ -2,6 +2,7 @@
 #include "vim/put.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "blinky_vim.h"
 #include "vim/edits.h"
@@ -106,6 +107,7 @@ bk_vim_source bk_vim_register_source(
     }
     if (!bk_vim_register_read(&vim->registers, own, text)) return BK_VIM_SOURCE_NONE;
     if (text->text.size == 0 && text->kind == BK_VIM_CHARS) {
+        BK_SEEN(VIM_PUT_NOTHING);
         return BK_VIM_SOURCE_NONE;
     }
     text->text = bk_vim_text_keep(&vim->scratch, text->text);

@@ -4,6 +4,7 @@
 #include "vim/insert_parts.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 #include "base/utf8.h"
 
 #include "vim/comments.h"
@@ -149,6 +150,7 @@ static uint32_t insert_edits_step(const bk_vim_window *window, bk_vim_place at, 
 /// `'softtabstop'` and `'smarttab'`: Backspace goes to the stop before, and writes spaces if a tab
 /// was wider.
 static bool insert_edits_soft_back(bk_vim_window *window, bk_vim_place at, uint32_t soft) {
+    BK_SEEN(VIM_SOFT_BACK);
     bk_vim_near line = bk_vim_near_open(window, at.row);
     const uint32_t tab_size = bk_vim_tab_size(window);
     BK_ASSERT(soft > 0);

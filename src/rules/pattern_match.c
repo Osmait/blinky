@@ -5,6 +5,7 @@
 #include "base/bytes.h"
 #include "base/grapheme.h"
 #include "base/memory.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "rules/pattern.h"
@@ -1066,7 +1067,10 @@ static bk_match_result matcher_try(matcher *self) {
     const bk_pattern_op *ops = self->pattern->ops;
     while (true) {
         if (self->is_failing) {
-            if (self->is_full) return BK_MATCH_GAVE_UP;
+            if (self->is_full) {
+                BK_SEEN(PATTERN_FULL);
+                return BK_MATCH_GAVE_UP;
+            }
             if (!step_back(self)) return self->ways_count > 0 ? BK_MATCH_MORE : BK_MATCH_NONE;
             self->is_failing = false;
         }

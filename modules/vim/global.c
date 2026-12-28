@@ -2,6 +2,7 @@
 // the loop of the keys comes back for the next line when the keys of the last one are done.
 #define BLK_UNSTABLE
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "vim/edits.h"
 #include "vim/events.h"
@@ -346,6 +347,7 @@ static bk_vim_progress global_text(bk_vim_window *window, bk_vim_frame *frame) {
 /// The app changed the text more than once while a line waited for it, and the others may be
 /// anywhere.
 static bk_vim_progress global_lost(bk_vim_window *window, bk_vim_frame *frame) {
+    BK_SEEN(VIM_LINES_LOST);
     BK_ASSERT(frame->is_lost);
     BK_ASSERT(frame->lines != NULL);
     BK_ASSERT(frame->kind == BK_VIM_FRAME_GLOBAL);

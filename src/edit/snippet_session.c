@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/sort.h"
 #include "edit/closing.h"
 #include "edit/cursor.h"
@@ -368,6 +369,7 @@ static bk_slice session_transformed(const bk_editor *editor, bk_snippet_room *ro
             (void)bk_snippet_put(room, part);
         } else {
             bk_snippet_put_line(room, &editor->settings, leading, part);
+            BK_SEEN(SNIPPET_LINES);
         }
         if (end == text.size) break;
         static const uint8_t newline = '\n';

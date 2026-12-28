@@ -2,6 +2,7 @@
 
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -426,6 +427,7 @@ static void accept_refused(
                          now.anchor.age == before->suffix.anchor.age;
     if (!was_undone && is_same) return;
     // The anchor of the one that was there went away with it.
+    BK_SEEN(ACCEPT_UNDONE);
     self->suffix = now;
     if (!is_back || !before->suffix.has_anchor) return;
     if (now.has_anchor) bk_anchor_remove(document, now.anchor);
@@ -458,6 +460,7 @@ bk_completion_accepted bk_completion_accept_one(
     bk_completion_accepted accepted = {.id = one.id, .source = one.source};
     // Nothing would go in, and then nobody picked it nor waits for its late edits.
     if (self->editor->settings.is_read_only) {
+        BK_SEEN(ACCEPT_READ_ONLY);
         accepted.done.result = BK_NOTHING_TO_DO;
         return accepted;
     }

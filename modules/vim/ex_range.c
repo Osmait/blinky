@@ -3,6 +3,7 @@
 #include "vim/ex_parts.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "vim/events.h"
 #include "vim/folds.h"
@@ -92,6 +93,7 @@ bk_vim_text bk_vim_ex_between(bk_vim_text text, uint32_t *at) {
 
 /// `/x/`, `?x?`, and the ones with a backslash, which look for what was looked for before.
 static bool ex_range_pattern(bk_vim_ex_reader *reader, int64_t from, int64_t *row, bool *is_there) {
+    BK_SEEN(VIM_RANGE_FINDS);
     const struct blk_vim *vim = reader->window->vim;
     const uint8_t sign = bk_vim_ex_letter(reader);
     BK_ASSERT(sign == '/' || sign == '?' || sign == '\\');

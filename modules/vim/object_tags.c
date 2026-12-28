@@ -8,6 +8,7 @@
 #include "vim/objects.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 #include "base/utf8.h"
 
 #include "blinky.h"
@@ -273,6 +274,7 @@ static uint32_t tags_sure(tags_reader *reader, uint32_t from, uint32_t last) {
     BK_ASSERT(from <= last);
     BK_ASSERT(last <= reader->size);
     if (from == 0) return 0;
+    BK_SEEN(VIM_TAG_CUT);
     uint32_t ends = from; // The last end of the tags before.
     // One that starts before these is too long to have a `<`.
     uint32_t at = tags_next(reader, from > TAGS_SIGN_BYTES ? from - TAGS_SIGN_BYTES : 0);

@@ -2,6 +2,7 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/seen.h"
 #include "edit/cursor.h"
 #include "edit/spots.h"
 #include "text/reader.h"
@@ -189,6 +190,7 @@ static bool cursors_is_forward(const bk_selection *selection) {
 // The loser joins the winner. When nothing changes and the loser was the last added, Monaco gives
 // that role to the cursor just before it.
 static void cursors_join_two(bk_cursors *cursors, uint32_t winner, uint32_t loser) {
+    BK_SEEN(CURSORS_JOINED);
     BK_ASSERT(loser < cursors->count);
     BK_ASSERT(winner < loser);
     const bk_selection kept = bk_cursor_selection(&cursors->cursors[winner]);

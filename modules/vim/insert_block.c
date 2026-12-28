@@ -1,6 +1,7 @@
 // `I` and `A` over a block.
 #define BLK_UNSTABLE
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "vim/edits.h"
 #include "vim/insert.h"
@@ -155,6 +156,7 @@ static bk_vim_text block_grown(const bk_vim_window *window, uint32_t *grown) {
     const uint32_t from = window->vim->block_places[0] - line.start;
     if (line.size <= insert->rows_size || from >= line.size) return (bk_vim_text){0};
     *grown = line.size - insert->rows_size;
+    BK_SEEN(VIM_ROWS_GROW);
     const uint32_t to = *grown < line.size - from ? from + *grown : line.size;
     // The letters may be others now, and none goes by halves.
     return bk_vim_copy(window, line.start + bk_vim_near_start(&line, from),

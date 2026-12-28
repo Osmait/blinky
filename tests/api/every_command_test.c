@@ -394,6 +394,7 @@ static uint32_t commands_check(uint32_t part, uint32_t parts) {
 
 /// `every_command_test LIST PART PARTS`.
 int main(int count, char **arguments) {
+    test_seen_start();
     TEST_CHECK(count == 4);
     known_read(arguments[1]);
     const uint32_t part = (uint32_t)strtoul(arguments[2], NULL, 10);

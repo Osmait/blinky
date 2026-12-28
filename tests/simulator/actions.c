@@ -36,6 +36,8 @@ const sim_action sim_actions[] = {
     {"link", 2, sim_do_link},
     {"paste", 4, sim_do_paste},
     {"compose", 2, sim_do_compose},
+    {"compose_letter", 4, sim_do_compose_letter},
+    {"type_pair", 4, sim_do_type_pair},
     {"sequence", 4, sim_do_sequence},
     {"setting", 3, sim_do_setting},
     {"occurrences", 2, sim_do_occurrences},
@@ -43,6 +45,7 @@ const sim_action sim_actions[] = {
     // The keys of Vim.
     {"vim_keys", 20, sim_do_vim_keys},
     {"vim_half", 6, sim_do_vim_half},
+    {"vim_phrase", 10, sim_do_vim_phrase},
     {"vim_insert", 6, sim_do_vim_insert},
     {"vim_question", 4, sim_do_vim_question},
     {"vim_line", 5, sim_do_vim_line},

@@ -3,6 +3,7 @@
 #include "vim/insert_parts.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 #include "base/utf8.h"
 
 #include "vim/edits.h"
@@ -375,6 +376,7 @@ static bool insert_type_whole(
     BK_ASSERT(bk_vim_register_is_name(name));
     BK_ASSERT(insert->paste == BK_VIM_PASTE_NONE);
     // These keys are what is recorded, for the text may be of any kind.
+    BK_SEEN(VIM_REGISTER_WHOLE);
     bk_vim_insert_record(window, BK_VIM_CTRL('r'));
     bk_vim_insert_record(window, indents ? BK_VIM_CTRL('p') : BK_VIM_CTRL('o'));
     bk_vim_insert_record(window, name);

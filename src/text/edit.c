@@ -5,6 +5,7 @@
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/tree.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -660,6 +661,7 @@ bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_a
     if (document->is_locked) return BK_BUSY;
     // More memory does not help, and the answer has no missing bytes.
     if (all->records > document->history.count_max - bk_room_kept(document)) {
+        BK_SEEN(UNDO_FULL);
         answer->limit = BK_LIMIT_UNDO_STEPS;
         return BK_LIMIT_REACHED;
     }
@@ -671,6 +673,7 @@ bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_a
         const bk_result fits = bk_author_fits(
             document, NULL, 0, all->changes, all->text_bytes, all->deleted_bytes);
         if (fits != BK_OK) {
+            BK_SEEN(AUTHOR_FULL);
             answer->limit = BK_LIMIT_AUTHOR;
             return fits;
         }
@@ -1121,6 +1124,7 @@ bk_result bk_document_undo(bk_document *document, bk_answer *answer) {
     answer->tag = bk_history_at(history, history->undo_count)->tag;
     if (!keeps) {
         answer->forgotten_records += history->redo_end - history->undo_count;
+        BK_SEEN(UNDO_FORGETS_REDO);
         bk_history_forget_redo(history);
     }
     document->is_group_open = false;

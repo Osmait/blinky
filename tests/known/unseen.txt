@@ -1,0 +1,11 @@
+# The situations of `src/base/seen.h` that no generator gets to. `cmake/check_seen.cmake` reads this. `tests/known.h` says how
+# this is read.
+
+[it takes more than 262,144 folds that moved between two frames, and `api_folds_test` has that text]
+FOLDS_DROPPED
+
+[a replacement counts what it needs before it starts, so somebody has to take that memory in the middle: `api_finding_rounds_test` does]
+REPLACE_UNDONE
+
+[a group of many edits in a text of a few bytes, with no room for one more node: `room_test` has it with each limit]
+UNDO_FORGETS_REDO

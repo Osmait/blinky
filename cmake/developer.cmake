@@ -32,6 +32,9 @@ function(blinky_program name)
     set_property(GLOBAL APPEND PROPERTY BLINKY_AREAS ${CMAKE_MATCH_1})
     set_property(GLOBAL APPEND PROPERTY BLINKY_AREA_${CMAKE_MATCH_1} ${name})
   endif()
+  if(ARGN MATCHES "_model\\.c")
+    set_property(GLOBAL APPEND PROPERTY BLINKY_GENERATORS ${name})
+  endif()
 endfunction()
 
 # The programs of each folder of `tests/`, for `cmake/quick.cmake`: it only builds with sanitizers
@@ -384,6 +387,7 @@ else()
   blinky_test(grapheme_test tests/base/grapheme_test.c)
   blinky_test(divide_test tests/base/divide_test.c)
   blinky_test(pieces_test tests/base/pieces_test.c)
+  blinky_test(seen_test tests/base/seen_test.c)
   blinky_test(sort_test tests/base/sort_test.c)
   blinky_test(stretches_test tests/base/stretches_test.c tests/base/stretches_model.c)
   blinky_test(tree_nodes_test tests/base/tree_nodes_test.c)
@@ -1080,6 +1084,8 @@ foreach(sample IN ITEMS "new:is in no test that acts by chance" "tried:is tried 
     -D "ROOT=${PROJECT_SOURCE_DIR}/tests/samples/untried/${name}"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_untried.cmake")
 endforeach()
+
+include(cmake/seen.cmake)
 
 # What a commit says when it solves an issue.
 add_test(NAME fixes COMMAND ${CMAKE_COMMAND} -P "${PROJECT_SOURCE_DIR}/cmake/check_fixes.cmake")

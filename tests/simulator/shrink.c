@@ -32,6 +32,7 @@ static _Noreturn void shrink_child(const sim_run *run, int32_t output) {
     TEST_CHECK(dup2(output, STDERR_FILENO) == STDERR_FILENO);
     TEST_CHECK(close(output) == 0);
     sim_run_do(run, false, shrink_clock_start);
+    test_seen_save();
     _exit(EXIT_SUCCESS);
 }
 

@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "language/fold_given.h"
 #include "language/fold_ranges.h"
@@ -131,6 +132,7 @@ static void folds_nest(bk_folds *folds) {
 // The ranges that are open and were found go. The next merge does not look at them, and finds them
 // again if they are still there.
 static void folds_drop_open(bk_folds *folds) {
+    BK_SEEN(FOLDS_DROPPED);
     bk_fold_list *shown = &folds->shown;
     uint32_t count = 0;
     for (uint32_t index = 0; index < shown->count; index += 1) {

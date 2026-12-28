@@ -11,6 +11,7 @@
 
 #define WORK 100U
 #define PREVIEW_BYTES 512U
+#define SCOPES_MAX 3U
 #define USUAL (SIM_LIMITS | SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_BUSY))
 
 /// Half of the times so little that nothing ends, not even in a short text, so that something else
@@ -97,10 +98,14 @@ void sim_do_find(sim *self) {
     if (kind == 4) {
         const uint32_t which = sim_choose(self, 3);
         const uint32_t flags = sim_choose(self, 2) * BLK_FINDING_MOVING;
-        blk_range scope = sim_range(self, self->finding_at->of);
-        const blk_result done = which == 0 ? blk_finding_scopes_take(self->finding, flags)
-                                           : blk_finding_scopes_set(
-                                                 self->finding, &scope, which - 1U, flags);
+        blk_range scopes[SCOPES_MAX]; // Some of them are over others.
+        for (uint32_t index = 0; index < SCOPES_MAX; index += 1) {
+            scopes[index] = sim_range(self, self->finding_at->of);
+        }
+        const uint32_t count = which == 1 ? 0U : 1U + sim_choose(self, SCOPES_MAX);
+        const blk_result done = which == 0
+                                    ? blk_finding_scopes_take(self->finding, flags)
+                                    : blk_finding_scopes_set(self->finding, scopes, count, flags);
         sim_did(self, "the scopes of find", done, USUAL);
         return;
     }
@@ -556,7 +561,15 @@ static void next_edit_give(sim *self, sim_editor *editor) {
     const blk_range range = sim_range(self, editor->of);
     const blk_suggestion edit = {
         .start = range.start, .end = range.end, .text = sim_words(self), .id = sim_number(self)};
-    sim_did(self, "blk_next_edit_set", blk_next_edit_set(editor->next_edit, &edit),
+    const uint32_t flags = sim_choose(self, 16);
+    if (sim_choose(self, 2) == 0) {
+        sim_did(self, "blk_next_edit_set", blk_next_edit_set(editor->next_edit, &edit),
+            USUAL | SIM_BIT(BLK_INVALID) | SIM_CHANGES);
+        return;
+    }
+    const blk_offer offer = {
+        .size = sizeof(offer), .flags = flags, .edit = edit, .label = sim_place(self, editor->of)};
+    sim_did(self, "blk_next_edit_offer", blk_next_edit_offer(editor->next_edit, &offer),
         USUAL | SIM_BIT(BLK_INVALID) | SIM_CHANGES);
 }
 

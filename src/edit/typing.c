@@ -3,6 +3,7 @@
 #include "base/assert.h"
 #include "base/grapheme.h"
 #include "base/result.h"
+#include "base/seen.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/closing.h"
@@ -329,6 +330,7 @@ static void typing_and_then(bk_done *done, const bk_done *after) {
 
 static bk_done typing_close_after(
     bk_editor *editor, bk_name typed, bk_name close, uint64_t version, uint32_t cursors) {
+    BK_SEEN(PAIR_LONG);
     BK_ASSERT(typed.size > 0);
     BK_ASSERT(cursors > 0);
     bk_document_group_close(editor->document);

@@ -21,6 +21,13 @@ typedef struct test_case {
 _Noreturn void test_fail(const char *condition, const char *file, uint32_t line);
 void test_check_asserts(void (*run)(void), const char *condition, const char *file, uint32_t line);
 
+/// With BLINKY_SEEN, which situations of `src/base/seen.h` the program gets to go to that file when
+/// it ends. `test_run` does it, and a `main` without it has to.
+void test_seen_start(void);
+
+/// Writes them now. Only a process that ends without `exit` has to call it.
+void test_seen_save(void);
+
 /// Runs every case and returns what `main` must return. The process gets a limit of memory first.
 int test_run(const test_case *cases, uint32_t case_count);
 

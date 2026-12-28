@@ -3,6 +3,7 @@
 #include "vim/area_keys.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "blinky.h"
 #include "blinky_vim.h"
@@ -132,6 +133,7 @@ static void follow_waiting(bk_vim_window *window) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(insert->one_command <= 2);
     if (held->is_held && held->from_byte != BK_VIM_NOWHERE) {
+        BK_SEEN(VIM_KEY_HELD);
         held->from_byte = follow_place(document, 0, held->from_byte, true);
         held->from = bk_vim_place_of(window, held->from_byte);
     }
@@ -249,6 +251,7 @@ static uint32_t follow_line(const follow_lines *change, uint32_t line) {
 /// The lines that a `:g` or a `:normal` still has to go to, after the app changed the text while it
 /// waited for an answer.
 static void follow_frame(const bk_vim_window *window, bk_vim_frame *frame) {
+    BK_SEEN(VIM_LINES_FOLLOW);
     const uint32_t count = blk_document_changes(window->buffer->document, NULL, 0);
     BK_ASSERT(frame->lines != NULL);
     BK_ASSERT(frame->line_at <= frame->lines_count);

@@ -1,6 +1,7 @@
 #include "test.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -72,9 +73,49 @@ static bool test_is_asked(uint32_t index) {
     return index % (uint32_t)(asked[2] - '0') == (uint32_t)(asked[0] - '0');
 }
 
+// The situations ---------------------------------------------------------------------------------
+
+#ifdef BLK_SEEN
+/// With BLINKY_SEEN, the names of the ones that the program got to go to that file.
+void test_seen_save(void) {
+    static const char *const names[] = {
+#define TEST_NAME(name) #name,
+        BK_SITUATIONS(TEST_NAME)
+#undef TEST_NAME
+    };
+    const char *path = getenv("BLINKY_SEEN");
+    if (path == NULL) return;
+    char text[4096];
+    size_t bytes = 0;
+    for (uint32_t index = 0; index < BK_SITUATIONS_COUNT; index += 1) {
+        if (!atomic_load_explicit(&bk_seen[index], memory_order_relaxed)) continue;
+        const int added = snprintf(&text[bytes], sizeof(text) - bytes, "%s\n", names[index]);
+        if (added <= 0 || (size_t)added >= sizeof(text) - bytes) abort();
+        bytes += (size_t)added;
+    }
+    // Several processes of a program write in it at the same time, and each one in one go.
+    FILE *file = fopen(path, "a");
+    if (file == NULL || fwrite(text, 1, bytes, file) != bytes || fclose(file) != 0) abort();
+}
+
+void test_seen_start(void) {
+    const char *path = getenv("BLINKY_SEEN");
+    if (path == NULL) return;
+    FILE *file = fopen(path, "w"); // What it did the last time does not count.
+    if (file == NULL || fclose(file) != 0 || atexit(test_seen_save) != 0) abort();
+}
+#else
+void test_seen_save(void) {
+}
+
+void test_seen_start(void) {
+}
+#endif
+
 int test_run(const test_case *cases, uint32_t case_count) {
     test_limit_memory();
     TEST_CHECK(case_count > 0);
+    test_seen_start();
     bk_assert_handler_set(test_assert_unexpected, NULL);
     for (uint32_t index = 0; index < case_count; index += 1) {
         if (!test_is_asked(index)) continue;

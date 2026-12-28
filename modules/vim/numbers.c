@@ -3,6 +3,7 @@
 #include "vim/operators.h"
 
 #include "base/assert.h"
+#include "base/seen.h"
 
 #include "vim/edits.h"
 #include "vim/letters.h"
@@ -85,6 +86,7 @@ static uint32_t numbers_start(bk_vim_text line, uint32_t from, uint32_t formats,
 }
 
 static bool numbers_is_octal(bk_vim_text line, uint32_t at, uint32_t formats) {
+    BK_SEEN(VIM_OCTAL);
     BK_ASSERT(numbers_letter(line, at) == '0');
     const uint32_t first = numbers_letter(line, at + 1U);
     if ((formats & BK_VIM_NUMBER_OCTAL) == 0 || first < '0' || first > '7') return false;

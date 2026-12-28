@@ -28,6 +28,10 @@ if(BLK_SANITIZERS)
   add_compile_options(-fsanitize=${BLK_SANITIZERS} -fno-sanitize-recover=all
     -fno-omit-frame-pointer)
   add_link_options(-fsanitize=${BLK_SANITIZERS})
+  if(BLK_SANITIZERS MATCHES "address" AND NOT BLK_SANITIZERS MATCHES "fuzzer")
+    # The marks of `src/base/seen.h`, which are nothing in any other build.
+    add_compile_definitions(BLK_SEEN)
+  endif()
 endif()
 
 # Each file is written here by hand, so that a forgotten one is noticed.
@@ -90,6 +94,7 @@ set(blinky_sources
   src/base/grapheme.c
   src/base/divide.c
   src/base/pieces.c
+  src/base/seen.c
   src/base/sort.c
   src/base/stretches.c
   src/base/tree.c

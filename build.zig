@@ -66,6 +66,7 @@ const sources = [_][]const u8{
     "src/base/grapheme.c",
     "src/base/divide.c",
     "src/base/pieces.c",
+    "src/base/seen.c",
     "src/base/sort.c",
     "src/base/stretches.c",
     "src/base/tree.c",

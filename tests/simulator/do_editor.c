@@ -192,6 +192,54 @@ void sim_do_type(sim *self) {
     }
 }
 
+/// Letters that have a pair, one key after another, also the ones of a pair of several letters.
+void sim_do_type_pair(sim *self) {
+    static const char *const texts[] = {"/**", "\"\"\"", "<!--", "(", "{\n", "[)", "''", "${"};
+    sim_editor *editor = sim_any_editor(self);
+    if (editor == NULL) return;
+    const blk_piece text = sim_piece(texts[sim_choose(self, 8)]);
+    for (uint64_t at = 0; at < text.text_bytes && !self->has_ended; at += 1) {
+        const blk_editor_command command = {.size = sizeof(command),
+            .kind = BLK_DO_TYPE,
+            .flags = BLK_HOW_KEYBOARD,
+            .text = &text.text[at],
+            .text_bytes = 1};
+        if (sim_command(self, editor, &command) != BLK_OK) return;
+    }
+}
+
+/// An input method that writes only one letter: over what is selected, or before the same letter.
+void sim_do_compose_letter(sim *self) {
+    static const char *const letters[] = {"(", "\"", "{", "["};
+    static const char *const closing[] = {")", "\"", "}", "]"};
+    sim_editor *editor = sim_any_editor(self);
+    if (editor == NULL) return;
+    const uint32_t which = sim_choose(self, 4);
+    const bool goes_over = sim_choose(self, 2) == 0;
+    const blk_piece open = sim_piece(letters[which]);
+    const blk_piece letter = goes_over ? sim_piece(closing[which]) : open;
+    const blk_editor_command commands[] = {
+        {.size = sizeof(blk_editor_command),
+            .kind = goes_over ? BLK_DO_TYPE : BLK_DO_WORD_LEFT,
+            .flags = goes_over ? BLK_HOW_KEYBOARD : BLK_HOW_SELECTING,
+            .text = goes_over ? open.text : NULL,
+            .text_bytes = goes_over ? open.text_bytes : 0U},
+        {.size = sizeof(blk_editor_command),
+            .kind = BLK_DO_COMPOSE_START,
+            .flags = BLK_HOW_KEYBOARD},
+        {.size = sizeof(blk_editor_command),
+            .kind = goes_over ? BLK_DO_COMPOSE : BLK_DO_TYPE, // What selects is typed over.
+            .flags = goes_over ? 0U : BLK_HOW_KEYBOARD,
+            .text = letter.text,
+            .text_bytes = letter.text_bytes},
+        {.size = sizeof(blk_editor_command),
+            .kind = BLK_DO_COMPOSE_END,
+            .flags = BLK_HOW_KEYBOARD}};
+    for (uint32_t index = 0; index < 4 && !self->has_ended; index += 1) {
+        (void)sim_command(self, editor, &commands[index]);
+    }
+}
+
 /// What was typed asks for the format, whoever came or went in the middle.
 static void editor_format_check(const sim_editor *editor) {
     blk_formatting_state state = {.size = sizeof(state)};
@@ -386,7 +434,8 @@ void sim_do_edits(sim *self) {
 void sim_do_snippet(sim *self) {
     static const char *const texts[] = {"foo($1, ${2:b})$0",
         "${1:one}\n\t$1 ${1/(o)/${1:/upcase}/}$0", "${1|a,bb,ccc|} $1$0", "a$0b",
-        "${1:x${2:y}}\n$2", "$CLIPBOARD$1", "\\$ $TM_CURRENT_WORD$1"};
+        "${1:x${2:y}}\n$2", "$CLIPBOARD$1", "\\$ $TM_CURRENT_WORD$1", "\t${1:o\nxo}-$1 $1$0",
+        "\t${1:o\nxo} ${1/(o)/${1:/upcase}/g}$0"};
     sim_editor *editor = sim_any_editor(self);
     if (editor == NULL) return;
     const uint32_t kind = sim_choose(self, 4);
@@ -399,7 +448,7 @@ void sim_do_snippet(sim *self) {
     const bool is_busy = sim_is_busy(self, editor->of);
     const blk_snippet snippet = {.size = sizeof(snippet),
         .flags = sim_choose(self, 8) | (sim_choose(self, 2) * BLK_SNIPPET_WITHOUT_TOKENS),
-        .text = sim_piece(texts[sim_choose(self, 7)]),
+        .text = sim_piece(texts[sim_choose(self, 9)]),
         .units_before = sim_choose(self, 3),
         .units_after = sim_choose(self, 3),
         .clipboard = {.text = self->clipboard, .text_bytes = self->clipboard_bytes}};
@@ -410,6 +459,10 @@ void sim_do_snippet(sim *self) {
     sim_did(self, "blk_editor_snippet", done,
         SIM_LIMITS | SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_INVALID) | SIM_BIT(BLK_NEEDS_TOKENS) |
             SIM_BIT(BLK_UNSUPPORTED) | (is_busy ? SIM_BIT(BLK_BUSY) : 0U));
+    if (done != BLK_OK || self->has_ended || sim_choose(self, 2) == 0) return;
+    // Who goes on writes what the others of its number take from it.
+    const blk_editor_command next = {.size = sizeof(next), .kind = BLK_DO_SNIPPET_NEXT};
+    (void)sim_command(self, editor, &next);
 }
 
 /// The places of the word at the cursor that are after each other, as the names of a tag.
@@ -437,6 +490,15 @@ void sim_do_link(sim *self) {
     sim_did(self, "blk_editor_link", done,
         SIM_BIT(BLK_NOTHING_TO_DO) | SIM_BIT(BLK_LIMIT_REACHED) | SIM_BIT(BLK_BUSY) |
             SIM_BIT(BLK_INVALID));
+    if (done != BLK_OK || self->has_ended) return;
+    // What is typed in one of them is in all of them.
+    const blk_piece letter = sim_piece("n");
+    const blk_editor_command type = {.size = sizeof(type),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = letter.text,
+        .text_bytes = letter.text_bytes};
+    (void)sim_command(self, editor, &type);
 }
 
 // The clipboard -----------------------------------------------------------------------------------
@@ -497,19 +559,32 @@ static void editor_read_only_event(sim *self, const sim_event *event) {
     if (editor != NULL) sim_read_only_change(self, editor);
 }
 
+/// What an input method says: a word, a letter that may have a pair, or that only the cursor moved.
+static blk_editor_command editor_compose_next(sim *self) {
+    static const char *const letters[] = {"(", ")", "\"", "{", "}", "'"};
+    blk_editor_command command = {.size = sizeof(command), .kind = BLK_DO_COMPOSE};
+    const uint32_t kind = sim_choose(self, 5);
+    if (kind == 4) {
+        command.units_moved = sim_choose(self, 2) == 0 ? -1 : 1;
+        return command;
+    }
+    const blk_piece text = kind > 1 ? sim_piece(letters[sim_choose(self, 6)]) : sim_word(self);
+    command.text = text.text;
+    command.text_bytes = text.text_bytes;
+    if (kind == 3) return command; // Without anything around, as the first letter of all.
+    command.units_before = sim_choose(self, 3);
+    command.units_after = sim_choose(self, 2);
+    return command;
+}
+
 /// An input method writes letter by letter, and something may happen between two of them.
 static void editor_compose_event(sim *self, const sim_event *event) {
     sim_editor *editor = sim_editor_of(self, event->who);
     if (editor == NULL) return;
     const bool is_end = event->request == 0;
-    const blk_piece text = sim_word(self);
-    const blk_editor_command command = {.size = sizeof(command),
-        .kind = is_end ? BLK_DO_COMPOSE_END : BLK_DO_COMPOSE,
-        .flags = is_end ? BLK_HOW_KEYBOARD : 0U,
-        .units_before = is_end ? 0U : sim_choose(self, 3),
-        .units_after = is_end ? 0U : sim_choose(self, 2),
-        .text = is_end ? NULL : text.text,
-        .text_bytes = is_end ? 0U : text.text_bytes};
+    const blk_editor_command end = {
+        .size = sizeof(end), .kind = BLK_DO_COMPOSE_END, .flags = BLK_HOW_KEYBOARD};
+    const blk_editor_command command = is_end ? end : editor_compose_next(self);
     (void)sim_command(self, editor, &command);
     if (!is_end) sim_later(self, editor_compose_event, event->who, event->request - 1U);
     // Some systems say it twice.

@@ -37,6 +37,7 @@ fail.
 | It is not what Monaco or Vim does | A case that was recorded from them, in `parity/` or `tests/vim/`, and the oracle that makes new ones for `cmake/compare.cmake` |
 | Nothing had ever called it in a strange moment | `tests/known/untried.txt` has what waits. Teach it to the simulator or to a fuzzer, and take its line out |
 | The header or the guide says something that is not so | A guide page: its code is run by a test |
+| The code has a case for something strange, and only a test written by hand gets there | A `BK_SEEN(NAME)` of `src/base/seen.h` where the code handles it. The test `seen` fails until a generator gets there, or `tests/known/unseen.txt` says why none does |
 | Code that is wrong wherever it is written | A rule in `tools/tidy/`, with a sample that breaks it |
 
 ## Something slow
