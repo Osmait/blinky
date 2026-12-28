@@ -2,6 +2,7 @@
 #define BLK_UNSTABLE
 #include "vim/calls.h"
 #include "vim/near.h"
+#include "vim/patterns.h"
 
 #include "blinky.h"
 #include "blinky_vim.h"
@@ -267,14 +268,19 @@ static uint32_t kinds_letters(uint32_t letters[KINDS_LETTERS]) {
     for (uint32_t index = 0; index < sizeof(usual) / sizeof(usual[0]); index += 1) {
         letters[count++] = usual[index];
     }
-    for (uint32_t kind = bk_vim_kind_after(2); kind != BK_VIM_NOWHERE;
-        kind = bk_vim_kind_after(kind)) {
-        uint32_t first = 0;
-        uint32_t last = 0;
-        TEST_CHECK(bk_vim_kind_run(kind, 0, &first, &last));
-        TEST_CHECK(count + 2U <= KINDS_LETTERS);
-        letters[count++] = first;
-        letters[count++] = last;
+    const bk_vim_keywords keywords = bk_vim_keywords_usual();
+    const uint32_t scripts = count;
+    for (uint32_t letter = 0x100U; letter <= 0x10FFFFU; letter += 1) {
+        const uint32_t kind = bk_vim_letter_kind(&keywords, letter, false);
+        if (kind <= 2U || (letter >= 0xD800U && letter <= 0xDFFFU)) continue;
+        uint32_t at = scripts; // The first one of a kind, and the last one.
+        while (at < count && bk_vim_letter_kind(&keywords, letters[at], false) != kind) at += 2;
+        if (at == count) {
+            TEST_CHECK(count + 2U <= KINDS_LETTERS);
+            letters[at] = letter;
+            count += 2;
+        }
+        letters[at + 1U] = letter;
     }
     TEST_CHECK(count >= 20U); // There are eight kinds of scripts.
     return count;
@@ -343,6 +349,40 @@ static void a_word_ends_where_the_kind_changes(void) {
     }
 }
 
+#define BORDERS_WORDS 20U
+
+/// A pattern of many whole words, and what it takes: each border is a few bytes, whatever Unicode
+/// has.
+static void a_pattern_may_have_many_borders(void) {
+    static char keys[1024];
+    static char text[1024];
+    static char after[WORLD_DOCUMENT_BYTES + 1U];
+    static uint8_t memory[4096];
+    for (uint32_t count = 1; count <= BORDERS_WORDS; count += 1) {
+        size_t size = 0;
+        text[0] = 0;
+        for (uint32_t word = 0; word < count; word += 1) {
+            (void)snprintf(keys + size, sizeof(keys) - size, "%s\\<lt>w%u\\>",
+                word == 0 ? ":s/" : "\\|", word);
+            size = strlen(keys);
+            (void)snprintf(text + strlen(text), sizeof(text) - strlen(text), "w%u ", word);
+        }
+        (void)snprintf(keys + size, sizeof(keys) - size, "/X/g<CR>");
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, keys) == BLK_OK);
+        (void)vim_world_text(&world, after, sizeof(after));
+        TEST_CHECK(strlen(after) == (size_t)count * 2U);
+        for (uint32_t word = 0; word < count; word += 1)
+            TEST_CHECK(after[(size_t)word * 2U] == 'X');
+        vim_world_close(&world);
+    }
+    const bk_vim_keywords keywords = bk_vim_keywords_usual();
+    const bk_vim_pattern_how how = {.keywords = &keywords, .is_magic = true};
+    bk_vim_scratch scratch = {.bytes = memory, .size = sizeof(memory)};
+    TEST_CHECK(bk_vim_pattern_read(&scratch, BK_VIM_TEXT("\\<"), &how).source.size <= 8U);
+}
+
 /// Where the word of a place starts, or ends.
 static uint32_t kinds_edge(const char *text, uint32_t at, bool is_end) {
     const uint32_t kind = kinds_at(text, at);
@@ -400,6 +440,6 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(it_reads_as_the_whole_line),
         TEST_CASE(the_lines_beside_are_right), TEST_CASE(the_letters_may_move_without_an_edit),
         TEST_CASE(a_word_ends_where_the_kind_changes),
-        TEST_CASE(a_star_finds_the_word_that_it_takes)};
+        TEST_CASE(a_star_finds_the_word_that_it_takes), TEST_CASE(a_pattern_may_have_many_borders)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -15,6 +15,7 @@
 #include "vim/far_marks.h"
 #include "vim/follow.h"
 #include "vim/jumps.h"
+#include "vim/letters.h"
 #include "vim/options.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -211,6 +212,7 @@ blk_result blk_vim_create(const blk_vim_options *options, blk_vim **vim) {
     self->allocator = limits.allocator;
     self->size_bytes = arena.size_bytes;
     self->search.compiled = compiled;
+    blk_pattern_words_set(compiled, bk_vim_word_kind, &self->search.compiled_keywords);
     self->request_next = 1;
     self->search.is_forward = true;
     self->keys_budget = KEYS_BUDGET;

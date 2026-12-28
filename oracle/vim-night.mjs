@@ -54,6 +54,9 @@ const motion = () => pick(5) === 0 ? one(['f', 'F', 't', 'T']) + letter() : pick
 	pick(20) === 0 ? one(['`', '\'']) + one(['a', '`', '[', ']', '<lt>', '>']) : one(LONELY);
 const object = () => one(['i', 'a']) + one(['w', 'W', 's', 'p', '"', '\'', '`', '(', ')', 'b', '{', 'B', '[', '<lt>', 't']);
 const pattern = () => one(['a', 'o', 'one', '\\w\\+', '^', '$', '\\<lt>\\w', '[aeo]', '.', '\\s*$', 'x*', '\\d\\+', '\\(o\\)\\(.\\)', 'é', ',', '^\\s*']);
+/** Several words, each one whole or up to one of its ends. */
+const whole = () => Array.from({ length: 1 + pick(4) }, () => one(['\\<lt>', '\\<lt>', '']) + one(['one', 'two', 'a', '\\w\\+', '日本', 'é', '\\k\\+', '.']) + one(['\\>', '\\>', '']))
+	.join(one(['\\|', '\\|', '\\s*', '\\s\\+', '.']));
 const broken = () => one(['\\n', '.\\n', '^.*\\n', '\\w\\+\\n', 'e\\_s*', '\\n\\n', '\\w\\_.', 'o\\n\\ze', '\\w\\+\\ze\\n', '\\_.\\+', '^\\n', '\\w\\n\\=', '\\w\\zs\\W*\\n']);
 /** For `:s`. What `gn` takes may end in a line break too, and that is below. */
 const replaced = () => maybe(12, () => '\\n') || pattern();
@@ -100,6 +103,8 @@ const kinds = [
 		const by = what === '\\n' ? other().replaceAll('&', 'Z') : other(); // `last-break`.
 		return `:${range()}s/${what}/${by}/${one(['', 'g', '', 'g', 'gi', 'n'])}<CR>`;
 	}],
+	[3, () => `:${range()}s/${whole()}/${other()}/${one(['', 'g'])}<CR>`],
+	[1, () => `${one(['/', '?'])}${whole()}<CR>${one(['', 'x', 'dgn', 'n'])}`],
 	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'j!', 'd a', 'y b', 'normal! x'])}<CR>`],
 	[3, () => `:${one(['g', 'v', 'g'])}/${pattern()}/${one(['d', 't.', 'm0', 's/o/0/', 'j', 'normal! A;', 'normal! A ', 'normal! I# ', 's/$/ ', 'd ', 'y A', '>', 'put', 'put! a', 'iput b'])}<CR>`],
 	// Tabs of another width. The indentation of the next cases is not of it: each one has its options.

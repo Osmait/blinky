@@ -5,6 +5,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -103,6 +104,59 @@ static void it_may_take_whole_letters(void) {
     world_close(&world);
 }
 
+// Digits are of one kind, letters of another, and what `context` says is of none.
+static uint32_t kind_of(void *context, uint32_t letter) {
+    const uint32_t *none = context;
+    if (letter == *none) return 0;
+    if (letter >= '0' && letter <= '9') return 1;
+    return letter >= 'a' && letter <= 'z' ? 2U : 0U;
+}
+
+// Where a pattern of one place is, with a sign in each one.
+static void words_are(pattern_world *world, const char *text, const char *places) {
+    uint32_t at = 0;
+    for (uint32_t index = 0; index < strlen(places); index += 1) {
+        const bool is_there = places[index] == '^';
+        if (!is_there) continue;
+        TEST_CHECK(world_find(world, at) == BLK_OK);
+        world_is(world, 0, index, index);
+        at = index + 1U;
+        while (at < strlen(text) && ((uint8_t)text[at] & 0xC0U) == 0x80U) at += 1;
+    }
+    TEST_CHECK(at > strlen(text) || world_find(world, at) == BLK_NOTHING_TO_DO);
+}
+
+static void the_app_says_what_a_word_is(void) {
+    static pattern_world world;
+    static const char text[] = "ab12 e\xCC\x81z,x";
+    uint32_t none = 'x';
+    world_open(&world, text);
+    TEST_CHECK(world_set(&world, "\\<", BLK_PATTERN_WORDS) == BLK_INVALID); // There are no kinds.
+    blk_pattern_words_set(world.pattern, kind_of, &none);
+    TEST_CHECK(world_set(&world, "\\<", BLK_PATTERN_WORDS) == BLK_OK);
+    words_are(&world, text, "^ ^  ^  ^");
+    TEST_CHECK(world_set(&world, "\\>", BLK_PATTERN_WORDS) == BLK_OK);
+    words_are(&world, text, "  ^ ^ ^  ^");
+    // The mark goes with its letter.
+    const uint32_t whole = BLK_PATTERN_WORDS | BLK_PATTERN_WHOLE_LETTERS | BLK_PATTERN_UNICODE;
+    TEST_CHECK(world_set(&world, "\\<", whole) == BLK_OK);
+    words_are(&world, text, "^ ^  ^");
+    TEST_CHECK(world_set(&world, "\\>", whole) == BLK_OK);
+    words_are(&world, text, "  ^ ^    ^");
+    none = 'a'; // It asks each time.
+    TEST_CHECK(world_set(&world, "\\<.", whole) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_OK);
+    world_is(&world, 0, 1, 2);
+    // Without the flag it is only a letter, and with `u` an error.
+    TEST_CHECK(world_set(&world, "\\<", 0) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(world_set(&world, "\\<", BLK_PATTERN_UNICODE) == BLK_INVALID);
+    TEST_CHECK(world_set(&world, "\\<", whole) == BLK_OK);
+    blk_pattern_words_set(world.pattern, NULL, NULL);
+    TEST_CHECK(world_find(&world, 0) == BLK_INVALID);
+    world_close(&world);
+}
+
 static void what_is_asked_is_checked(void) {
     static pattern_world world;
     world_open(&world, "a\xC3\xB1o");
@@ -142,6 +196,7 @@ static void a_letter_has_columns(void) {
 int main(void) {
     it_finds_from_a_place();
     it_may_take_whole_letters();
+    the_app_says_what_a_word_is();
     what_is_asked_is_checked();
     a_letter_has_columns();
     return 0;

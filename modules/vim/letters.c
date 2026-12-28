@@ -192,35 +192,11 @@ bool bk_vim_keywords_run(
     return true;
 }
 
-/// If a letter from U+0100 on is of a kind, or of any script when that is BK_VIM_KIND_SCRIPTS.
-static bool letters_far_is(uint32_t letter, uint32_t kind) {
-    const uint32_t own = letters_kind_far(letter);
-    BK_ASSERT(kind > 2U);
-    return kind == BK_VIM_KIND_SCRIPTS ? own > 2U : own == kind;
-}
-
-bool bk_vim_kind_run(uint32_t kind, uint32_t from, uint32_t *first, uint32_t *last) {
-    uint32_t at = from < 0x100U ? 0x100U : from;
-    BK_ASSERT(kind > 2U);
-    while (at < LETTERS_END && !letters_far_is(at, kind)) at = letters_change(at);
-    if (at >= LETTERS_END) return false;
-    *first = at;
-    while (at < LETTERS_END && letters_far_is(at, kind)) at = letters_change(at);
-    *last = at - 1U;
-    BK_ASSERT(*first <= *last);
-    return true;
-}
-
-uint32_t bk_vim_kind_after(uint32_t kind) {
-    uint32_t next = bk_vim_emoji_ranges[0].kind > kind ? bk_vim_emoji_ranges[0].kind
-                                                       : BK_VIM_NOWHERE;
-    for (uint32_t index = 0; index < COUNT(bk_vim_class_ranges); index += 1) {
-        const uint32_t own = bk_vim_class_ranges[index].kind;
-        if (own > kind && own < next) next = own;
-    }
-    BK_ASSERT(kind >= 2U);
-    BK_ASSERT(next > kind);
-    return next;
+uint32_t bk_vim_word_kind(void *context, uint32_t letter) {
+    const bk_vim_keywords *keywords = context;
+    const uint32_t kind = bk_vim_letter_kind(keywords, letter, false);
+    BK_ASSERT(kind != BK_VIM_NOWHERE);
+    return kind < 2U ? 0U : kind;
 }
 
 bool bk_vim_keywords_have(const bk_vim_keywords *keywords, uint32_t letter) {

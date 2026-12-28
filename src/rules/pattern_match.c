@@ -716,6 +716,32 @@ static bool letter_is_break(const uint8_t *text, bool is_wide) {
     return text[0] == 0xE2 && text[1] == 0x80 && (text[2] == 0xA8 || text[2] == 0xA9);
 }
 
+// The kind of the letter that starts at a place, for the words of who runs the pattern.
+static uint32_t letter_kind(matcher *self, uint32_t at) {
+    const bk_pattern_words *words = &self->pattern->words;
+    BK_ASSERT(at < self->size);
+    BK_ASSERT(words->kind != NULL);
+    return words->kind(words->context, scan_point(self, at));
+}
+
+// Whether a word starts or ends at a place. With whole letters, their marks are of no kind.
+static bool step_word(matcher *self, const bk_pattern_op *op) {
+    const uint32_t at = self->at;
+    const bool is_whole = (self->pattern->flags & BK_PATTERN_WHOLE_LETTERS) != 0;
+    BK_ASSERT(at <= self->size);
+    BK_ASSERT(op->kind == BK_OP_WORD_START || op->kind == BK_OP_WORD_END);
+    self->op += 1;
+    if (is_whole && place_is_inside(self, at)) return false;
+    const uint32_t after = at == self->size ? 0U : letter_kind(self, at);
+    if (op->kind == BK_OP_WORD_START && after == 0) return false;
+    uint32_t before = 0;
+    if (at > 0) {
+        const uint32_t start = is_whole ? whole_before(self, at, 0) : letter_before(self, at);
+        before = letter_kind(self, start);
+    }
+    return before != after && (op->kind == BK_OP_WORD_START || before != 0);
+}
+
 static bool step_assert(matcher *self, const bk_pattern_op *op) {
     const uint32_t at = self->at;
     const bool is_start = at == 0;
@@ -1044,6 +1070,9 @@ static inline bool step_one(matcher *self, const bk_pattern_op *op) {
     case BK_OP_LOOP_IN:
     case BK_OP_LOOP_OUT:
         return step_loop(self, op);
+    case BK_OP_WORD_START:
+    case BK_OP_WORD_END:
+        return step_word(self, op);
     default:
         return step_assert(self, op);
     }
@@ -1321,7 +1350,7 @@ static bool pattern_is_free(const bk_pattern *pattern) {
     for (uint32_t index = first; index < pattern->ops_count; index += 1) {
         const bk_pattern_op *op = &pattern->ops[index];
         if (op->is_back || op->kind == BK_OP_TEXT_START || op->kind == BK_OP_LINE_START ||
-            op->kind == BK_OP_EDGE || op->kind == BK_OP_NOT_EDGE) {
+            (op->kind >= BK_OP_EDGE && op->kind <= BK_OP_WORD_END)) {
             return false;
         }
     }

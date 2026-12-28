@@ -18,6 +18,12 @@ stream of bytes: how many letters are not of it, how many are, and so on. There 
 as `L` reads several at once. `(?i:…)` changes the flags while its parenthesis is open: what they mean goes into the sets and
 into the ops, so running a pattern does not look at them.
 
+With `BK_PATTERN_WORDS`, `\<` and `\>` are where the kind of the letters changes, and whoever runs the pattern gives the
+function that says the kind: one step looks at two letters, with their marks. The core has no words of its own for this,
+because the ones of Vim depend on an option and are not the ones of Unicode. The other ways were worse: a set of letters
+for each kind in each border made the pattern larger than its limit, and a table of ranges would be a copy of the one that
+the app has already.
+
 Nothing is recursive. The parser keeps what is open in an array, and so does the builder.
 
 ## Memory

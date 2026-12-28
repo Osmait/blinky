@@ -144,57 +144,12 @@ bool bk_vim_reading_class(bk_vim_reading *read, uint32_t letter, bool has_break)
     return true;
 }
 
-/// A look at the letter before or after the place: `(?<=[` and the letters of a kind. Kind 2 is any
-/// letter of a word here.
-static void patterns_class_look(bk_vim_reading *read, const char *look, uint32_t kind) {
-    bk_vim_build *out = &read->out;
-    uint32_t first = 0;
-    uint32_t last = 0;
-    uint32_t from = 0;
-    BK_ASSERT(kind >= 2U);
-    patterns_class_add(out, look);
-    if (kind == 2U) patterns_class_words(out, read->how->keywords);
-    while (kind > 2U && bk_vim_kind_run(kind, from, &first, &last)) {
-        BK_ASSERT(first >= from);
-        patterns_class_range(out, first, last);
-        if (last == LETTER_LAST) break;
-        from = last + 1U;
-    }
-    bk_vim_build_add(out, BK_VIM_TEXT("])"));
-}
-
-/// `\<` and `\>`: a word also starts and ends where the kind of its letters changes, as `w` sees
-/// it. The first way is the border of all words. The others are of the letters of the scripts,
-/// which are all from U+0100 on, so in most of a text one look is enough to leave them.
+/// The pattern asks `bk_vim_word_kind`, so a border takes the same however many scripts there are.
 void bk_vim_reading_word(bk_vim_reading *read, bool is_start) {
-    bk_vim_build *out = &read->out;
-    const uint32_t first = out->size;
-    // The letter of the word, and the one at the other side.
-    const char *const has = is_start ? "(?=[" : "(?<=[";
-    const char *const other_has = is_start ? "(?<=[" : "(?=[";
-    BK_ASSERT(read->how->keywords != NULL);
-    bk_vim_build_add(out, read->folds ? BK_VIM_TEXT("(?-i:") : BK_VIM_TEXT("(?:"));
-    patterns_class_look(read, is_start ? "(?<![" : "(?<=[", 2);
-    patterns_class_look(read, is_start ? "(?=[" : "(?![", 2);
-    // Of a script, with a letter of any other kind beside, or with none.
-    bk_vim_build_letter(out, '|');
-    patterns_class_add(out, has);
-    patterns_class_range(out, 0x100U, LETTER_LAST);
-    bk_vim_build_add(out, BK_VIM_TEXT("])(?:"));
-    for (uint32_t kind = bk_vim_kind_after(2); kind != BK_VIM_NOWHERE;
-        kind = bk_vim_kind_after(kind)) {
-        if (kind != bk_vim_kind_after(2)) bk_vim_build_letter(out, '|');
-        patterns_class_look(read, has, kind);
-        patterns_class_look(read, is_start ? "(?<![" : "(?![", kind);
-    }
-    // Of none, beside one that is.
-    bk_vim_build_add(out, BK_VIM_TEXT(")|"));
-    patterns_class_look(read, other_has, BK_VIM_KIND_SCRIPTS);
-    patterns_class_look(read, has, 2);
-    patterns_class_look(read, is_start ? "(?![" : "(?<![", BK_VIM_KIND_SCRIPTS);
-    bk_vim_build_letter(out, ')');
+    const uint32_t first = read->out.size;
+    bk_vim_build_add(&read->out, is_start ? BK_VIM_TEXT("(?:\\<)") : BK_VIM_TEXT("(?:\\>)"));
     patterns_class_done(read, first, BK_VIM_ATOM_PLACE);
-    BK_ASSERT(first <= out->size);
+    BK_ASSERT(first <= read->out.size);
 }
 
 uint32_t bk_vim_reading_code(bk_vim_reading *read, uint32_t kind) {

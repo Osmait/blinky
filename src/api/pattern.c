@@ -29,13 +29,14 @@
 #define SOURCE_BYTES_MAX (1U << 16U)
 #define FLAGS_ALL                                                                                  \
     (BLK_PATTERN_IGNORES_CASE | BLK_PATTERN_UNICODE | BLK_PATTERN_LINES | BLK_PATTERN_DOT_ALL |    \
-        BLK_PATTERN_WHOLE_LETTERS)
+        BLK_PATTERN_WHOLE_LETTERS | BLK_PATTERN_WORDS)
 
 _Static_assert(BLK_PATTERN_IGNORES_CASE == BK_PATTERN_IGNORES_CASE, "the same numbers");
 _Static_assert(BLK_PATTERN_UNICODE == BK_PATTERN_UNICODE, "the same numbers");
 _Static_assert(BLK_PATTERN_LINES == BK_PATTERN_LINES, "the same numbers");
 _Static_assert(BLK_PATTERN_DOT_ALL == BK_PATTERN_DOT_ALL, "the same numbers");
 _Static_assert(BLK_PATTERN_WHOLE_LETTERS == BK_PATTERN_WHOLE_LETTERS, "the same numbers");
+_Static_assert(BLK_PATTERN_WORDS == BK_PATTERN_WORDS, "the same numbers");
 _Static_assert(BLK_PATTERN_GROUPS_MAX == BK_PATTERN_GROUPS_MAX, "the same number");
 
 // One block of the allocator of the app: this, the workshop, where the pattern stays, and the room.
@@ -43,6 +44,7 @@ typedef struct api_pattern {
     bk_pattern_workshop shop;
     bk_pattern_room room;
     bk_pattern made;
+    bk_pattern_words words;
     bool is_made;
     blk_allocator allocator;
     uint64_t size_bytes;
@@ -69,6 +71,7 @@ static api_pattern *pattern_layout(bk_arena *arena) {
     if (self == NULL) return NULL;
     self->shop = shop;
     self->room = room;
+    self->words = (bk_pattern_words){0};
     self->is_made = false;
     BK_ASSERT(self->room.ways_max > 0);
     return self;
@@ -97,11 +100,20 @@ void blk_pattern_destroy(blk_pattern *pattern) {
     bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
+void blk_pattern_words_set(blk_pattern *pattern, blk_letter_kind kind, void *context) {
+    api_pattern *self = pattern_of(pattern);
+    self->words = (bk_pattern_words){.kind = kind, .context = context};
+    // Without the kinds, one that is there and asks for them cannot run.
+    if (self->is_made && (self->made.flags & BK_PATTERN_WORDS) != 0) self->is_made = false;
+    BK_ASSERT(self->words.kind == kind);
+}
+
 blk_result blk_pattern_set(
     blk_pattern *pattern, const uint8_t *source, uint64_t source_bytes, uint32_t flags) {
     api_pattern *self = pattern_of(pattern);
     if ((flags & ~FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
     if (source_bytes == 0) return BLK_INVALID;
+    if ((flags & BLK_PATTERN_WORDS) != 0 && self->words.kind == NULL) return BLK_INVALID;
     if (!bk_api_text_is_good(source, source_bytes)) return BLK_INVALID;
     if (source_bytes > SOURCE_BYTES_MAX) return BLK_LIMIT_REACHED;
     self->is_made = false;
@@ -113,6 +125,7 @@ blk_result blk_pattern_set(
     BK_ASSERT(error == BK_PATTERN_GOOD);
     self->made.hint = bk_pattern_hint_find(&self->shop, &self->made);
     self->made.has_hint = true;
+    self->made.words = self->words;
     self->is_made = true;
     BK_ASSERT(self->made.groups >= 1);
     return BLK_OK;

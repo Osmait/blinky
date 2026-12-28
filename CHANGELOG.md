@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: a pattern may have any number of `\<` and `\>`. With four of them, as in `/\<TODO\>\|\<FIXME\>`, it was refused with
+  E363. They are also faster: `:%s/\<\w/x/g` over 2.4 MB took some 400 ms and takes 250. A `blk_pattern` does the same with the
+  new flag `BLK_PATTERN_WORDS`, and `blk_pattern_words_set` says what a word is.
 - **All the cursors of a line stay** after a line comment and after Copy Line Up or Down. Some of them went away, as in
   Monaco, above all with three or more.
 - **Transpose** and Transpose Letters with several cursors: each one does its own. When one of them had nothing to change, as a

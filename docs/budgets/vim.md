@@ -141,7 +141,8 @@ In a document, a buffer takes one anchor for each mark that is set, up to 66, an
   indentation that nobody typed after, in the line that the click left, goes away with the next key, before what the key
   does, and in the step of undo that wrote it. If the text changed meanwhile, or the mouse selects an area, it stays.
 - **Patterns.** `patterns.c` translates the magic of Vim to JavaScript, and `blk_pattern` of the core runs it. There is no
-  other engine of patterns (ADR 0012).
+  other engine of patterns (ADR 0012). `\<` and `\>` ask `letters.c` what each letter is, as `w` does, and are 6 bytes of
+  pattern each. With the letters of every script written in the pattern they were 20 KiB, and the fourth one did not fit.
 
 - **The object of a tag.** `it` and `at` read from 128 bytes before the cursor, by the pieces of the document, up to the pair
   that they look for. The tags that are open at the cursor say which one it is. If one from before may change the answer, they

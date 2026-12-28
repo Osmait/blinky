@@ -55,6 +55,7 @@ blk_pattern_create
 blk_pattern_destroy
 blk_pattern_find
 blk_pattern_set
+blk_pattern_words_set
 
 [gives back the memory of one language]
 blk_ts_language_destroy

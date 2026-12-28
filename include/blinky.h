@@ -4168,14 +4168,25 @@ typedef struct blk_pattern blk_pattern;
 // and U+0301, and do not start in the middle of one. A letter of the pattern is only itself, and no
 // match ends before a mark.
 #define BLK_PATTERN_WHOLE_LETTERS 32U
+// `\<` and `\>` are where a word starts and where it ends, by `blk_pattern_words_set`.
+#define BLK_PATTERN_WORDS 64U
 #define BLK_PATTERN_GROUPS_MAX 24U // With the whole match, which is the first one.
 
 // **Allocates**, once, some 1.5 MiB. It has no pattern yet.
 blk_result blk_pattern_create(const blk_allocator *allocator, blk_pattern **pattern);
 void blk_pattern_destroy(blk_pattern *pattern);
 
+// Of which kind of word a letter is: a number of the app, or zero if it is of no word.
+typedef uint32_t (*blk_letter_kind)(void *context, uint32_t letter);
+
+// What BLK_PATTERN_WORDS asks: a word ends where the kind of its letters changes, so `変数` and
+// `foo` may be two words with nothing between them. Both live as long as the pattern, or until the
+// next ones. If the pattern of now asks for them, it has to be set again. NULL takes them away.
+void blk_pattern_words_set(blk_pattern *pattern, blk_letter_kind kind, void *context);
+
 // Compiles one in the place of the last one. BLK_INVALID if JavaScript would not take it either,
-// BLK_UNSUPPORTED if only this does not, and BLK_LIMIT_REACHED if it is too long.
+// BLK_UNSUPPORTED if only this does not, and BLK_LIMIT_REACHED if it is too long. BLK_INVALID too
+// if it asks for words and there are no kinds.
 blk_result blk_pattern_set(
     blk_pattern *pattern, const uint8_t *source, uint64_t source_bytes, uint32_t flags);
 

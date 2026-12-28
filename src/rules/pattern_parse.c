@@ -738,7 +738,7 @@ static uint16_t parse_reference_by_name(bk_pattern_workshop *shop) {
 
 static uint16_t node_add_assert(bk_pattern_workshop *shop, bk_pattern_kind op, bool is_wide) {
     BK_ASSERT(op >= BK_OP_TEXT_START);
-    BK_ASSERT(op <= BK_OP_NOT_EDGE);
+    BK_ASSERT(op <= BK_OP_WORD_END);
     const bk_pattern_node node = {.kind = BK_NODE_ASSERT,
         .op = (uint8_t)op,
         .inside = BK_NODE_NONE,
@@ -757,6 +757,12 @@ static uint16_t parse_backslash(bk_pattern_workshop *shop, bool *may_repeat) {
         const uint32_t folds = BK_PATTERN_IGNORES_CASE | BK_PATTERN_UNICODE;
         const bool is_wide = (shop->flags & folds) == folds;
         return node_add_assert(shop, is_not ? BK_OP_NOT_EDGE : BK_OP_EDGE, is_wide);
+    }
+    const bool is_start = parse_look(shop, 0) == '<';
+    if ((shop->flags & BK_PATTERN_WORDS) != 0 && (is_start || parse_look(shop, 0) == '>')) {
+        shop->at += 1;
+        *may_repeat = false;
+        return node_add_assert(shop, is_start ? BK_OP_WORD_START : BK_OP_WORD_END, false);
     }
     if (parse_look(shop, 0) >= '1' && parse_look(shop, 0) <= '9') {
         const uint32_t before = shop->at;

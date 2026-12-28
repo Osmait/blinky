@@ -47,11 +47,20 @@ static void reach_check(workshop *self, const bk_pattern *pattern, const bk_patt
     }
 }
 
+// Letters, digits, and two scripts.
+static uint32_t word_kind(void *context, uint32_t letter) {
+    TEST_CHECK(context == NULL);
+    TEST_CHECK(letter <= BK_PATTERN_POINT_MAX);
+    if (letter >= '0' && letter <= '9') return 1;
+    if ((letter | 0x20U) >= 'a' && (letter | 0x20U) <= 'z') return 2;
+    return letter < 0x80U ? 0U : 3U + (letter % 2U);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     static workshop *self = NULL;
     if (self == NULL) self = workshop_open();
     if (size_bytes < 2 || size_bytes > 4096) return -1;
-    uint32_t flags = data[0] % 64U;
+    uint32_t flags = data[0] % 128U;
     if ((flags & BK_PATTERN_LINE_BY_LINE) != 0) flags &= ~BK_PATTERN_LINES;
     const uint32_t rest_bytes = (uint32_t)size_bytes - 2U;
     const uint32_t source_bytes = rest_bytes * data[1] / 256U;
@@ -63,6 +72,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
         return 0;
     }
     if (!bk_utf8_is_valid(text, text_bytes)) return 0;
+    pattern.words = (bk_pattern_words){.kind = word_kind};
     uint32_t places[3][2U * BK_PATTERN_GROUPS_MAX];
     bk_match_result results[3];
     for (uint32_t turn = 0; turn < 2; turn += 1) {

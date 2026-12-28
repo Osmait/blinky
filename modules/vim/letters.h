@@ -20,14 +20,9 @@ bool bk_vim_keywords_have(const bk_vim_keywords *keywords, uint32_t letter);
 bool bk_vim_keywords_run(
     const bk_vim_keywords *keywords, uint32_t from, uint32_t *first, uint32_t *last);
 
-/// The kinds that are of a script, all of them together.
-#define BK_VIM_KIND_SCRIPTS UINT32_MAX
-
-/// The next letters in a row of a kind from 3 on, as `bk_vim_keywords_run`.
-bool bk_vim_kind_run(uint32_t kind, uint32_t from, uint32_t *first, uint32_t *last);
-
-/// The next kind of a script after one, from 2 on. BK_VIM_NOWHERE if there are no more.
-uint32_t bk_vim_kind_after(uint32_t kind);
+/// The kind of a letter for `\<` and `\>`, or zero if it is of no word. The context is the
+/// `bk_vim_keywords`.
+uint32_t bk_vim_word_kind(void *context, uint32_t letter);
 
 /// One letter in another case, as one letter: `ß` stays.
 uint32_t bk_vim_upper(uint32_t letter);

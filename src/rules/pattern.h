@@ -33,6 +33,8 @@ typedef enum bk_pattern_kind {
     BK_OP_LINE_END,
     BK_OP_EDGE, // Of a word. With a value, `ſ` and the Kelvin sign are letters of one.
     BK_OP_NOT_EDGE,
+    BK_OP_WORD_START, // Where the kind of the letters changes, for who gave the kinds.
+    BK_OP_WORD_END,
     BK_OP_LOOK, // What follows, up to its end, has to match here. It goes on at `to`.
     BK_OP_LOOK_NOT,
     BK_OP_LOOK_END,
@@ -80,6 +82,17 @@ typedef struct bk_pattern_range {
 /// no match ends before a mark.
 #define BK_PATTERN_WHOLE_LETTERS 32U
 
+/// `\<` and `\>` are where a word starts and ends. Whoever runs it puts the kinds in `words`.
+#define BK_PATTERN_WORDS 64U
+
+/// Of which kind of word a letter is, or zero if it is of none.
+typedef uint32_t (*bk_pattern_letter_kind)(void *context, uint32_t letter);
+
+typedef struct bk_pattern_words {
+    bk_pattern_letter_kind kind;
+    void *context;
+} bk_pattern_words;
+
 #define BK_PATTERN_NO_OP UINT32_MAX
 
 /// Two bytes that every match has, to skip where there are none. `docs/budgets/find.md`.
@@ -105,4 +118,5 @@ typedef struct bk_pattern {
     bool has_references;
     bool has_hint; // Only if somebody asked for it.
     bk_pattern_hint hint;
+    bk_pattern_words words; // Only with `BK_PATTERN_WORDS`.
 } bk_pattern;
