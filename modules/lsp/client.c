@@ -319,7 +319,8 @@ bk_result bk_lsp_client_start(bk_lsp_client *self, const blk_lsp_start *start) {
     start_text(write, "locale", start->locale);
     start_folder(write, start);
     bk_lsp_write_key(write, "capabilities");
-    bk_lsp_capabilities_write(write, start->experimental_json);
+    bk_lsp_capabilities_write(
+        write, start->experimental_json, start->flags == BLK_LSP_ASKS_PROBLEMS);
     if (start->options_json.text_bytes > 0) {
         bk_lsp_write_key(write, "initializationOptions");
         bk_lsp_write_raw(write, start->options_json.text, start->options_json.text_bytes);

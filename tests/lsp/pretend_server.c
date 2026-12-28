@@ -1,5 +1,6 @@
 // A language server that knows one language with few words, for the example of the terminal: `bad`
-// is an error, and everything is defined in its first line. It says the same always. With `changes`
+// is an error, and everything is defined in its first line. It says the same always. A client that
+// says that it can ask for the errors gets none by itself, as with some real ones. With `changes`
 // it wants only what changes in the text, and then the client keeps a snapshot. With `long` it has
 // a lot to say of each name, and its proposals bring many other edits. With `large` its proposal
 // brings one of nearly a megabyte, and with `where` it says the address of the file. With `deaf` it
@@ -31,6 +32,7 @@ static char body[BODY_MAX]; // The last message of the client.
 static char id[32];         // Its number, and the address that it is about.
 static char address[1024];
 static char last_address[1024]; // Of the last message that had one.
+static bool waits_to_be_asked;  // The client says that it asks for what is wrong.
 
 // Says a message in two parts, where each `'` stands for a quote.
 static void say(const char *first, const char *second) {
@@ -82,6 +84,7 @@ static bool message_read(void) {
 
 // Where `bad` is, if it is in the first line of a text that came whole.
 static void problems_say(void) {
+    if (waits_to_be_asked) return;
     char start[TEXT_MAX / 2U];
     char list[512] = "";
     const char *text = strstr(body, "\"text\":\"");
@@ -379,6 +382,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "files") == 0 && has_leaks()) return 7;
     while (message_read()) {
         if (is_method("initialize")) {
+            waits_to_be_asked = strstr(body, "\"diagnostic\":") != NULL;
             offers_say(wants_changes);
         } else if (is_method("textDocument/didOpen") || is_method("textDocument/didChange")) {
             // Before it says anything: who hears it may write at once.

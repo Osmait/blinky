@@ -130,9 +130,18 @@ void blk_lsp_lose(blk_lsp *lsp);
 
 // The life of a server ----------------------------------------------------------------------------
 
+// The app asks for the problems of each text, with BLK_LSP_TEXT_DOCUMENT_DIAGNOSTIC: after it opens
+// it, after each change, and when the server asks for BLK_LSP_WORKSPACE_DIAGNOSTIC_REFRESH. Without
+// this the client does not say that it can, and every server sends them alone, as BLK_LSP_TOLD with
+// BLK_LSP_TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS.
+//
+// Some servers, as pyright, tell nothing to an app that says it, and rust-analyzer tells only what
+// the compiler finds. What is asked and what comes alone are two lists, and a person sees both.
+#define BLK_LSP_ASKS_PROBLEMS 1U
+
 typedef struct blk_lsp_start {
-    uint32_t size; // sizeof(blk_lsp_start)
-    uint32_t reserved;
+    uint32_t size;     // sizeof(blk_lsp_start)
+    uint32_t flags;    // BLK_LSP_ASKS_PROBLEMS or zero.
     int64_t process;   // The number of the process of the app, so the server ends with it. Or 0.
     blk_piece name;    // Of the app.
     blk_piece version; // Of the app.

@@ -104,9 +104,9 @@ static void say_general(bk_lsp_write *write) {
     BK_ASSERT(write->needs_comma);
 }
 
-static void say_workspace(bk_lsp_write *write) {
+static void say_workspace(bk_lsp_write *write, bool asks_problems) {
     static const char *const refreshed[] = {
-        "codeLens", "diagnostics", "foldingRange", "inlayHint", "inlineValue", "semanticTokens"};
+        "codeLens", "foldingRange", "inlayHint", "inlineValue", "semanticTokens"};
     BK_ASSERT(write->is_open);
     say_open(write, "workspace");
     say_yes(write, "applyEdit");
@@ -141,6 +141,11 @@ static void say_workspace(bk_lsp_write *write) {
     say_close(write);
     for (uint32_t index = 0; index < sizeof(refreshed) / sizeof(refreshed[0]); index += 1) {
         say_open(write, refreshed[index]);
+        say_yes(write, "refreshSupport");
+        say_close(write);
+    }
+    if (asks_problems) {
+        say_open(write, "diagnostics");
         say_yes(write, "refreshSupport");
         say_close(write);
     }
@@ -180,7 +185,7 @@ static void say_completion(bk_lsp_write *write) {
     BK_ASSERT(write->needs_comma);
 }
 
-static void say_help(bk_lsp_write *write) {
+static void say_help(bk_lsp_write *write, bool asks_problems) {
     BK_ASSERT(write->is_open);
     say_feature(write, "hover");
     say_words(write, "contentFormat", "markdown plaintext");
@@ -211,9 +216,12 @@ static void say_help(bk_lsp_write *write) {
     say_numbers(write, "valueSet", 2);
     say_close(write);
     say_close(write);
-    say_feature(write, "diagnostic");
-    say_yes(write, "relatedDocumentSupport");
-    say_close(write);
+    // A server that hears this may wait to be asked, and send nothing by itself.
+    if (asks_problems) {
+        say_feature(write, "diagnostic");
+        say_yes(write, "relatedDocumentSupport");
+        say_close(write);
+    }
     BK_ASSERT(write->needs_comma);
 }
 
@@ -286,7 +294,7 @@ static void say_decorations(bk_lsp_write *write) {
     BK_ASSERT(write->needs_comma);
 }
 
-void bk_lsp_capabilities_write(bk_lsp_write *write, blk_piece experimental) {
+void bk_lsp_capabilities_write(bk_lsp_write *write, blk_piece experimental, bool asks_problems) {
     static const char *const linked[] = {
         "declaration", "definition", "implementation", "typeDefinition"};
     static const char *const alone[] = {"callHierarchy", "colorProvider", "documentHighlight",
@@ -295,10 +303,10 @@ void bk_lsp_capabilities_write(bk_lsp_write *write, blk_piece experimental) {
     BK_ASSERT(write->is_open);
     bk_lsp_write_mark(write, '{');
     say_general(write);
-    say_workspace(write);
+    say_workspace(write, asks_problems);
     say_open(write, "textDocument");
     say_completion(write);
-    say_help(write);
+    say_help(write, asks_problems);
     say_edits(write);
     say_decorations(write);
     for (uint32_t index = 0; index < sizeof(linked) / sizeof(linked[0]); index += 1) {

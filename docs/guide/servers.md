@@ -282,5 +282,8 @@ the server ended
   the app answers all of it. Many servers only tell their own things to an app that says that it knows them: that goes in
   `experimental_json` of `blk_lsp_start`.
 - Errors come alone, as `BLK_LSP_TOLD` with `BLK_LSP_TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS`, and go to decorations
-  ([Marks and decorations](marks.md)).
+  ([Marks and decorations](marks.md)). An app may ask for them too, and then it says so with `BLK_LSP_ASKS_PROBLEMS` in the
+  `flags` of `blk_lsp_start`. Some servers send none by themselves to an app that says it: it has to ask with
+  `BLK_LSP_TEXT_DOCUMENT_DIAGNOSTIC` after it opens a text, after each change, and when the server asks for
+  `BLK_LSP_WORKSPACE_DIAGNOSTIC_REFRESH`. What is asked and what comes alone are two lists, and a person sees both.
 - `examples/terminal.c` does all of this with a real server, and `examples/terminal_server.c` is its process and its pipes.

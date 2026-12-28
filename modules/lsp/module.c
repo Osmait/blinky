@@ -175,7 +175,7 @@ blk_result blk_lsp_start_server(blk_lsp *lsp, const blk_lsp_start *start) {
     blk_lsp_start own;
     const blk_result known = bk_app_lsp_start_read(&own, start);
     if (known != BLK_OK) return known;
-    if (own.reserved != 0) return BLK_UNSUPPORTED;
+    if (own.flags > BLK_LSP_ASKS_PROBLEMS) return BLK_UNSUPPORTED;
     if (!bk_lsp_is_text(own.name) || !bk_lsp_is_text(own.version)) return BLK_INVALID;
     if (!bk_lsp_is_text(own.folder) || !bk_lsp_is_text(own.folder_name)) return BLK_INVALID;
     if (!bk_lsp_is_text(own.options_json) || !bk_lsp_is_text(own.locale)) return BLK_INVALID;

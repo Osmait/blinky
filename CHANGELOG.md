@@ -68,6 +68,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:delmarks! a` is E474, and forgets nothing.
 - **Vim**: the indentation that Enter or `o` wrote goes away with the next Enter or Escape also when somebody else wrote in
   the text in between.
+- LSP: errors come alone from every server. The client said that it could ask for them, so rust-analyzer sent only the ones of
+  the compiler, and pyright none. An app that asks says it with the new flag `BLK_LSP_ASKS_PROBLEMS` in `blk_lsp_start`, where
+  `reserved` is `flags` now. **An app that asked before has to say it.**
 - Both examples: a file that another program deletes, as git does when the branch changes, is said once and counts as one with
   changes. Closing it asks, and saving makes it again and says so. It was closed without a word, and its text was lost.
 - LSP: the client does not say `dynamicRegistration` of `publishDiagnostics` any more, as the protocol has no such name.

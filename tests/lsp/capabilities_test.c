@@ -144,23 +144,29 @@ static void lines_are(const lines *now, const char *kept) {
     }
 }
 
-static void all_that_the_client_says(void) {
+// What a client says when an app starts it with these flags.
+static void client_says(uint32_t flags, lines *now) {
     static server self;
-    static lines now;
-    static uint8_t kept[TEXT_BYTES_MAX];
     static uint8_t names_text[TEXT_BYTES_MAX];
     static bk_json_node nodes[NODES_MAX];
     bk_json names = {.text = names_text, .nodes = nodes, .nodes_max = NODES_MAX};
     names.text_bytes = file_read(TEST_PARITY_FOLDER "/lsp-client.json", names_text);
     TEST_CHECK(bk_json_read(&names) == BK_JSON_OK);
     server_open(&self, 0, 0);
-    const blk_lsp_start start = {.size = sizeof(start)};
+    const blk_lsp_start start = {.size = sizeof(start), .flags = flags};
     TEST_CHECK(blk_lsp_start_server(self.lsp, &start) == BLK_OK);
     server_expect(&self, "initialize");
     const uint32_t root = server_at(&self, "params.capabilities");
     TEST_CHECK(bk_json_is(&self.json, root, BK_JSON_OBJECT));
-    capabilities_write(&self.json, root, &names, &now);
+    now->bytes = 0;
+    capabilities_write(&self.json, root, &names, now);
     server_close(&self);
+}
+
+static void all_that_the_client_says(void) {
+    static lines now;
+    static uint8_t kept[TEXT_BYTES_MAX];
+    client_says(0, &now);
     // Whoever changes what the client says writes it again with this, and reads what changed.
     const char *write_to = getenv("BLINKY_CAPABILITIES_WRITE");
     if (write_to != NULL) {
@@ -173,7 +179,38 @@ static void all_that_the_client_says(void) {
     lines_are(&now, (const char *)kept);
 }
 
+// A server that hears that it can be asked for the problems may send none by itself, so only an app
+// that asks says it: these lines more, and nothing else.
+static void only_an_app_that_asks_for_problems_says_it(void) {
+    static const char *const more[] = {"workspace.diagnostics.refreshSupport true\n",
+        "textDocument.diagnostic.dynamicRegistration true\n",
+        "textDocument.diagnostic.relatedDocumentSupport true\n"};
+    static lines usual;
+    static lines asks;
+    client_says(0, &usual);
+    client_says(BLK_LSP_ASKS_PROBLEMS, &asks);
+    for (uint32_t index = 0; index < sizeof(more) / sizeof(more[0]); index += 1) {
+        TEST_CHECK(strstr(usual.text, more[index]) == NULL);
+        char *there = strstr(asks.text, more[index]);
+        TEST_CHECK(there != NULL);
+        const size_t bytes = strlen(more[index]);
+        (void)memmove(there, &there[bytes], strlen(&there[bytes]) + 1U);
+        asks.bytes -= (uint32_t)bytes;
+    }
+    lines_are(&asks, usual.text);
+}
+
+static void other_flags_are_of_another_version(void) {
+    static server self;
+    server_open(&self, 0, 0);
+    const blk_lsp_start start = {.size = sizeof(start), .flags = 2};
+    TEST_CHECK(blk_lsp_start_server(self.lsp, &start) == BLK_UNSUPPORTED);
+    server_close(&self);
+}
+
 int main(void) {
-    static const test_case cases[] = {TEST_CASE(all_that_the_client_says)};
+    static const test_case cases[] = {TEST_CASE(all_that_the_client_says),
+        TEST_CASE(only_an_app_that_asks_for_problems_says_it),
+        TEST_CASE(other_flags_are_of_another_version)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

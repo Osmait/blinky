@@ -27,7 +27,6 @@ workspace.fileOperations.willRename true
 workspace.fileOperations.didDelete true
 workspace.fileOperations.willDelete true
 workspace.codeLens.refreshSupport true
-workspace.diagnostics.refreshSupport true
 workspace.foldingRange.refreshSupport true
 workspace.inlayHint.refreshSupport true
 workspace.inlineValue.refreshSupport true
@@ -61,8 +60,6 @@ textDocument.publishDiagnostics.versionSupport true
 textDocument.publishDiagnostics.codeDescriptionSupport true
 textDocument.publishDiagnostics.dataSupport true
 textDocument.publishDiagnostics.tagSupport.valueSet [ 1 2 ]
-textDocument.diagnostic.dynamicRegistration true
-textDocument.diagnostic.relatedDocumentSupport true
 textDocument.synchronization.willSave true
 textDocument.synchronization.willSaveWaitUntil true
 textDocument.synchronization.didSave true

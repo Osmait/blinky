@@ -234,7 +234,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     blk_document *document = NULL;
     TEST_CHECK(blk_document_create(&document_options, &document) == BLK_OK);
     self.text = blk_document_text(document);
-    const blk_lsp_start start = {.size = sizeof(start)};
+    const blk_lsp_start start = {
+        .size = sizeof(start), .flags = (flags & 64U) != 0 ? BLK_LSP_ASKS_PROBLEMS : 0};
     TEST_CHECK(blk_lsp_start_server(self.lsp, &start) == BLK_OK);
     static const char ready[] = "{\"id\":1,\"result\":{\"capabilities\":{\"hoverProvider\":true}}}";
     if ((flags & 8U) != 0) feed_body(&self, (const uint8_t *)ready, sizeof(ready) - 1U);
