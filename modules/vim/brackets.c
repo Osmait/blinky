@@ -417,10 +417,8 @@ bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place, bool *i
     const bk_vim_text line = bk_vim_line(window, place->row);
     *is_condition = false;
     if (line.is_cut) return false;
-    BK_ASSERT(place->column <= line.size);
-    // After `$` in Visual mode the cursor is past the last letter, and that one is looked at.
-    if (place->column == line.size) place->column = bk_vim_step_before(line, line.size);
     const uint32_t at = place->column;
+    BK_ASSERT(at <= line.size);
     if (at < line.size) {
         const uint8_t here = line.bytes[at];
         const uint8_t after = at + 1U < line.size ? line.bytes[at + 1U] : 0;
@@ -444,7 +442,10 @@ bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place, bool *i
     // With the cursor after a `//`, what is in a comment is text as any other. The bracket may be
     // in the one of the line, and the cursor before it.
     const bool skips = bk_vim_comment_is_c(window) && at < brackets_comment_line(line);
-    for (uint32_t next = at; next < line.size; next = bk_vim_step_after(line, next)) {
+    // After `$` in Visual mode the cursor is past the last letter, which may be a bracket. The end
+    // of a comment is not looked at from there.
+    const uint32_t first = at < line.size ? at : bk_vim_step_before(line, line.size);
+    for (uint32_t next = first; next < line.size; next = bk_vim_step_after(line, next)) {
         const uint32_t letter = bk_vim_letter_in(line, next);
         const brackets_pair pair = brackets_other(letter);
         if (pair.other == 0) continue;

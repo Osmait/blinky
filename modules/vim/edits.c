@@ -654,8 +654,12 @@ bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_t
 bool bk_vim_change_gone(bk_vim_window *window, uint32_t start, uint32_t end) {
     BK_ASSERT(start < end);
     blk_edit edit = {.start = start, .end = end};
-    const bk_vim_edits edits = {
-        .scratch = &window->vim->scratch, .all = &edit, .count = 1, .room = 1, .is_region = true};
+    const bk_vim_edits edits = {.scratch = &window->vim->scratch,
+        .all = &edit,
+        .count = 1,
+        .room = 1,
+        .are_joins = true,
+        .is_region = true};
     BK_ASSERT(end <= bk_vim_size(window));
     return bk_vim_edits_apply(window, &edits);
 }

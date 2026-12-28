@@ -137,7 +137,7 @@ static bool substitute_read(
         }
         const bk_vim_text pattern = bk_vim_ex_pattern(window, argument, &at);
         parts->pattern = substitute_pattern(window, pattern, sign);
-        parts->is_join = !command->has_comment && bk_vim_text_is(pattern, BK_VIM_TEXT("\\n"));
+        parts->is_join = !command->has_rest && bk_vim_text_is(pattern, BK_VIM_TEXT("\\n"));
         if (at < argument.size) {
             at -= 1; // The sign in the middle is of both.
             const bk_vim_text written = bk_vim_ex_between(argument, &at);
@@ -460,7 +460,10 @@ static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const s
     bk_vim_ex_global_replaced(window);
     // The places may have filled it, and the message needs some.
     bk_vim_scratch_return(&window->vim->scratch, used);
-    bk_vim_ex_go(window, bk_vim_place_of(window, last).row);
+    const uint32_t row = bk_vim_place_of(window, last).row;
+    bk_vim_ex_go(window, row);
+    // The first letter of the line is for the end of the `:g`, and not for what comes after a `|`.
+    if (bk_vim_ex_in_global(window)) window->cursor = bk_vim_line_start(window, row);
     if (count > window->vim->options.report) substitute_say(window, count, lines, false);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
@@ -696,7 +699,8 @@ static bool substitute_keep(bk_vim_window *window, const substitute_parts *parts
 }
 
 /// `:s/\\n//` joins the lines, as Vim does it: the cursor stays where the last one goes. Vim looks
-/// at what was typed: not `:s` nor `&` after it, nor a `~` that is empty, nor one with a comment.
+/// at what was typed: not `:s` nor `&` after it, nor a `~` that is empty, nor one with a
+/// comment or a `|` after it.
 static bool substitute_joins(const substitute_parts *parts) {
     const bk_vim_text flags = parts->flags;
     BK_ASSERT(flags.bytes != NULL || flags.size == 0);

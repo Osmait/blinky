@@ -542,7 +542,7 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
     const uint32_t end = ex_argument_end(&reader, &command);
     command.argument = ex_argument(window, &command, bk_vim_text_part(line, reader.at, end));
     const bool has_more = end < line.size && line.bytes[end] == '|';
-    command.has_comment = end < line.size && !has_more;
+    command.has_rest = end < line.size;
     *rest = bk_vim_text_part(line, has_more ? end + 1U : line.size, line.size + 1U);
     if (command.id == BK_VIM_EX_APP) return ex_ask(window, &command);
     return ex_do(window, &command);

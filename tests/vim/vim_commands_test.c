@@ -2346,9 +2346,31 @@ static void a_match_is_found_after_the_end_of_a_selected_line(void) {
         {FUNCTION, "v$%%d", "\n  if (a) {\n    b();\n  }\n}\nend", ANYWHERE, ""},
         {"f(a)\nx", "v$%d", "a)\nx", 0, ""},
         {"\n(a)\nx", "v$%d", "(a)\nx", 0, NULL},
+        {"/* a\nb */\nx", "jv$%d", "/* a\nx", ANYWHERE, NULL},
         {"(a) */\nx", "v$%<Esc>", "(a) */\nx", 5, NULL},
     };
 #undef FUNCTION
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+/// What is left of a line that a `:g` or a motion that finds nothing goes through.
+static void the_next_command_starts_where_vim_does(void) {
+    static const commands_row rows[] = {
+        // The empty line takes the place of the next one, which is not of the `:g` any more.
+        {"a\n\n  \nb", ":g/^\\s*$/normal vd<CR>", "a\n  \nb", 2, ""},
+        {"a\n\n  \nb", ":g/^\\s*$/normal J<CR>", "a\n\nb", 2, ""},
+        // `:s` leaves the cursor at the start of the line, and the `:g` at its first letter.
+        {"  c\nb", ":g/c/s/$/x/|normal vd<CR>", " cx\nb", 1, ""},
+        {"  c\nb", ":s/$/x/|normal vd<CR>", "  x\nb", 2, ""},
+        // With another command after it, a `:s` that joins lines is as any other.
+        {"  c\nb\n  c", ":s/\\n//|normal ix<CR>", "  xcb\n  c", 2, ""},
+        {"  c\nb\n  c", ":s/\\n//<CR>", "  cb\n  c", 3, ""},
+        {"  c\nb\n  c", ":g/c/s/\\n//|normal ix<CR>", "x  cb\nx  c", 6, ""},
+        // A paragraph or a sentence that is not there forgets the end of the line.
+        {"{  one  )\n[a]  #  \"a b\"\nab", "V$2}d", "[a]  #  \"a b\"\nab", 9, ""},
+        {"one two\none two three", "V$9)d", "one two three", ANYWHERE, NULL},
+        {"one two\none two three", "V$]]kd", "one two three", ANYWHERE, NULL},
+    };
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
@@ -2405,6 +2427,7 @@ int main(void) {
         TEST_CASE(a_sign_inside_of_brackets_ends_no_pattern),
         TEST_CASE(a_dollar_before_the_case_is_the_end),
         TEST_CASE(a_letter_of_several_code_points_is_one),
-        TEST_CASE(a_match_is_found_after_the_end_of_a_selected_line)};
+        TEST_CASE(a_match_is_found_after_the_end_of_a_selected_line),
+        TEST_CASE(the_next_command_starts_where_vim_does)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

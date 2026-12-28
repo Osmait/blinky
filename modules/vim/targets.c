@@ -446,7 +446,11 @@ static bool targets_measures(bk_vim_motion motion) {
     BK_ASSERT(motion <= BK_VIM_MOTION_SCREEN_BOTTOM);
     const bool is_word = motion >= BK_VIM_MOTION_WORD && motion <= BK_VIM_MOTION_BIG_END_BEFORE;
     const bool is_mark = motion == BK_VIM_MOTION_MARK || motion == BK_VIM_MOTION_MARK_LINE;
-    return is_word || is_mark || motion == BK_VIM_MOTION_SEARCH ||
+    const bool is_part = motion == BK_VIM_MOTION_PARAGRAPH ||
+                         motion == BK_VIM_MOTION_PARAGRAPH_BEFORE ||
+                         motion == BK_VIM_MOTION_SENTENCE ||
+                         motion == BK_VIM_MOTION_SENTENCE_BEFORE || motion == BK_VIM_MOTION_SECTION;
+    return is_word || is_mark || is_part || motion == BK_VIM_MOTION_SEARCH ||
            motion == BK_VIM_MOTION_SEARCH_BACK;
 }
 
