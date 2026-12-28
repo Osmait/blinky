@@ -885,3 +885,34 @@ uint32_t vim_random_phrases(test_random *random, uint8_t *data) {
     }
     return size;
 }
+
+uint32_t vim_random_phrases_each(
+    test_random *random, uint32_t entry, uint32_t half, uint8_t *data) {
+    // The kind of a phrase, its first choice, and which one of them is the entry:
+    // `vim_phrase_make`.
+    static const struct {
+        uint8_t kind;
+        uint8_t first;
+        uint8_t place;
+    } parts[] = {{1, 0, 3}, {0, 1, 5}, {1, 2, 5}, {2, 0, 2}, {2, 0, 3}, {2, 0, 9}, {5, 0, 2},
+        {5, 1, 2}, {5, 1, 3}, {7, 0, 1}, {7, 0, 2}, {8, 1, 2}, {8, 0, 5}, {9, 0, 1}, {9, 1, 4},
+        {9, 2, 5}};
+    const uint32_t count = sizeof(parts) / sizeof(parts[0]) / VIM_RANDOM_EACH;
+    uint32_t size = 0;
+    TEST_CHECK(entry < VIM_PHRASE_ENTRIES);
+    TEST_CHECK(half < VIM_RANDOM_EACH);
+    TEST_CHECK(3U + (count * (1U + PHRASE_BYTES)) <= VIM_RANDOM_PHRASES_BYTES);
+    for (; size < 3U; size += 1) data[size] = (uint8_t)test_random_next(random);
+    for (uint32_t index = 0; index < count; index += 1) {
+        data[size] = (uint8_t)RANDOM_PHRASE;
+        uint8_t *phrase = &data[size + 1U];
+        for (uint32_t at = 0; at < PHRASE_BYTES; at += 1) {
+            phrase[at] = (uint8_t)test_random_next(random);
+        }
+        phrase[0] = parts[(half * count) + index].kind;
+        phrase[1] = parts[(half * count) + index].first;
+        phrase[parts[(half * count) + index].place] = (uint8_t)entry;
+        size += 1U + PHRASE_BYTES;
+    }
+    return size;
+}

@@ -8,6 +8,7 @@
 #define VIM_PHRASE_CHOICES 10U // How many bytes say which one it is.
 #define VIM_PHRASE_KEYS 160U
 #define VIM_PHRASE_STEPS 3U
+#define VIM_PHRASE_ENTRIES 96U // At most, in each table of parts.
 
 /// Between two steps something else may happen: the app edits, or somebody types in another window.
 typedef struct vim_phrase {

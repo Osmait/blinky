@@ -1,5 +1,6 @@
 // The model of the fuzzer, with the same keys in every run.
 #include "test.h"
+#include "vim_phrases.h"
 #include "vim_random.h"
 
 #include <stdint.h>
@@ -65,6 +66,19 @@ static void any_phrases_keep_the_text_right(void) {
     }
 }
 
+/// Each word that a phrase may have, in one of them at least.
+static void every_part_of_a_phrase_is_typed(void) {
+    test_random random = {.state = 92};
+    for (uint32_t run = 0; run < VIM_PHRASE_ENTRIES * VIM_RANDOM_EACH; run += 1) {
+        uint8_t data[VIM_RANDOM_PHRASES_BYTES];
+        const uint32_t size = vim_random_phrases_each(
+            &random, run / VIM_RANDOM_EACH, run % VIM_RANDOM_EACH, data);
+        const uint32_t part = run / VIM_RANDOM_EACH % PARTS_PHRASES;
+        if (part_phrases < PARTS_PHRASES && part != part_phrases) continue;
+        vim_random_run(data, size);
+    }
+}
+
 static void what_broke_once_stays_right(void) {
     uint8_t data[VIM_RANDOM_SESSION_BYTES];
     uint32_t sessions = 0;
@@ -82,7 +96,7 @@ int main(int argc, char **argv) {
     static const test_case cases[] = {TEST_CASE(any_keys_keep_the_text_right),
         TEST_CASE(rows_that_are_not_measured_end_nothing), TEST_CASE(what_broke_once_stays_right),
         TEST_CASE(a_line_that_does_not_fit_ends_nothing),
-        TEST_CASE(any_phrases_keep_the_text_right)};
+        TEST_CASE(any_phrases_keep_the_text_right), TEST_CASE(every_part_of_a_phrase_is_typed)};
     if (argc < 2) return test_run(cases, sizeof(cases) / sizeof(cases[0]));
     const uint32_t part = (uint32_t)strtoul(argv[1], NULL, 10);
     TEST_CHECK(part < PARTS);
@@ -93,5 +107,5 @@ int main(int argc, char **argv) {
         return test_run(&cases[3], 1);
     }
     part_phrases = part - (2U + PARTS_STARVED);
-    return test_run(&cases[4], 1);
+    return test_run(&cases[4], 2);
 }

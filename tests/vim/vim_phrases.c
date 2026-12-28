@@ -2,6 +2,7 @@
 
 #include "test.h"
 
+#include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -24,11 +25,12 @@ static const char *const phrase_changes[] = {"x", "X", "D", "J", "gJ", "~", "p",
     "]p", "[p", "dd", "yyp", "rz", "r<CR>", "<C-a>", "<C-x>", "g&", "&", "u", "<C-r>", "xp", "ddp",
     "gvd", "gv<C-a>", "Vjg<C-a>", "@a", "@@", "@:", "gcc", "ds(", "cs({", "yss\"", "gwip", "gqG",
     "yi(p", "0y0Px", "qqyi\"$pj0q2@q", "O{/*}<Esc>0%", "O{ // }<Esc>0d%", "%", "d%", "dGvp",
-    "3>>u<C-r>", "madv'a", "mbyyp`b", "mbyyP`b", "mbO<Esc>o<Esc>`b"};
+    "3>>u<C-r>", "madv'a", "mbyyp`b", "mbyyP`b", "mbO<Esc>o<Esc>`b",
+    "Oabcd<Esc>yypO<C-v><Tab>x<Esc>k0l<C-v>jjIz<Esc>", "O 017 <Esc>:set nf=octal<CR>0<C-a>"};
 static const char *const phrase_inserts[] = {"i", "a", "I", "A", "o", "O", "R", "s", "S", "C", "cc",
     "cw", "ce", "gi", "gI", "c}", "cit", "ci(", "<C-v>jI", "<C-v>jA", "<C-v>2jllA", "<C-v>j$A",
-    "<C-v>jlc", "<C-v>jlc", "vjc", "Vjc", "<C-v>jR", "gR", "Oabcd<Esc>o<C-v><Tab>x<Esc>k0l<C-v>jI",
-    "o<C-v><Tab><Esc>Oabcd<Esc>0ll<C-v>jA"};
+    "<C-v>jlc", "<C-v>jlc", "vjc", "Vjc", "<C-v>jR", "gR",
+    "Oabcd<Esc>yypO<C-v><Tab>x<Esc>k0l<C-v>jjI", "Oabcd<Esc>yypO<C-v><Tab><Esc>k0l<C-v>jjA"};
 static const char *const phrase_typed[] = {"ab", " ", "one two ", "\xC3\xA9", "e\xCC\x81", "(", ")",
     "\"", "{<CR>", "}", "<CR>", "<Tab>", "    ", "<BS>", "<BS><BS><BS>", "<Del>", "<C-w>", "<C-u>",
     "<Left>", "<Right>", "<Up>", "<Down>", "<Home>", "<End>", "<C-t>", "<C-d>", "<C-g>u", "<C-g>j",
@@ -64,6 +66,13 @@ static const char *const phrase_questions[] = {"d:g/o/s//x/c<CR>", "c:g/a/s//b\\
     ":g/a/s/./&&/c|t.<CR>", ":g/o/put +<CR>", ":g/./normal \"+p<CR>", ":%normal! \"+P<CR>",
     ":g/a/put! +|s/$/;/<CR>"};
 static const char *const phrase_answers[] = {"y", "n", "a", "l", "q", "<Esc>", "yy", "nyyn", "yu"};
+
+// `vim_random_phrases_each` goes over all of them.
+static_assert(sizeof(phrase_commands) / sizeof(phrase_commands[0]) <= VIM_PHRASE_ENTRIES &&
+                  sizeof(phrase_changes) / sizeof(phrase_changes[0]) <= VIM_PHRASE_ENTRIES &&
+                  sizeof(phrase_motions) / sizeof(phrase_motions[0]) <= VIM_PHRASE_ENTRIES &&
+                  sizeof(phrase_typed) / sizeof(phrase_typed[0]) <= VIM_PHRASE_ENTRIES,
+    "every one of a table is typed");
 
 static void phrase_add(vim_phrase *phrase, uint32_t step, const char *keys) {
     TEST_CHECK(step < VIM_PHRASE_STEPS);

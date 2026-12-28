@@ -26,3 +26,9 @@ uint32_t vim_random_session(uint32_t index, uint8_t *data, uint32_t size_max);
 
 /// The bytes of a run that is nearly all phrases of `vim_phrases.h`. Answers how many there are.
 uint32_t vim_random_phrases(test_random *random, uint8_t *data);
+
+#define VIM_RANDOM_EACH 2U // How many runs one entry takes.
+
+/// The same, where the phrases have the entry of each table that has that number, and the rest of
+/// them is by chance. So every one is typed, and it does not depend on the ones that come later.
+uint32_t vim_random_phrases_each(test_random *random, uint32_t entry, uint32_t half, uint8_t *data);
