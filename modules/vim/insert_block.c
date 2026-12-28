@@ -118,6 +118,7 @@ bool bk_vim_insert_block(
     is_done = is_done && bk_vim_insert_open_rows(window, kind, count, &taken);
     if (is_done) {
         window->insert.block_origin = block_place(window, first, region->left);
+        window->insert.rows_at_end = column == BK_VIM_COLUMN_MAX;
         if (waits) window->insert.rows_columns = column;
         if (waits) is_done = bk_vim_insert_rows_wait(window, 0); // Nothing was typed: no edit.
         BK_ASSERT(is_done);
@@ -157,6 +158,7 @@ bool bk_vim_insert_rows_wait(bk_vim_window *window, uint32_t bytes) {
     for (uint32_t row = 0; row < count; row += 1) places[row] -= (row + 1U) * typed;
     const uint32_t size = bk_vim_line_size(window, at.row);
     insert->block_count = 0;
+    insert->rows_moved = false;
     insert->rows_waiting = count;
     insert->rows_first = at.row;
     insert->rows_size = size - typed;
@@ -182,19 +184,28 @@ static int64_t block_shifted(const bk_vim_window *window) {
     return is_change || now > insert->rows_indent ? (int64_t)now - insert->rows_indent : 0;
 }
 
+/// Whether only the line of the rows that wait changed, with no line break, and the cursor is
+/// there.
+static bool block_is_there(const bk_vim_window *window) {
+    const bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(insert->rows_waiting > 0);
+    BK_ASSERT(insert->block_count == 0);
+    if (bk_vim_row_last(window) != insert->rows_last) return false;
+    const bool is_in_line = insert->kind == BK_VIM_INSERT_BLOCK_CHANGE ||
+                            bk_vim_place_of(window, window->cursor).row == insert->rows_first;
+    const uint32_t size = bk_vim_line_size(window, insert->rows_first);
+    return is_in_line && bk_vim_size(window) - size == insert->rows_rest;
+}
+
 /// What the first line of the rows that wait has more than before, from where the insert started,
 /// and without the indentation. `*grown` has that too.
-/// Nothing with a line break, which changes only that line, or if the cursor ends in another one.
 static bk_vim_text block_grown(const bk_vim_window *window, uint32_t *grown) {
     const bk_vim_insert *insert = &window->insert;
     BK_ASSERT(insert->rows_waiting > 0);
     BK_ASSERT(insert->block_count == 0);
     *grown = 0;
-    if (bk_vim_row_last(window) != insert->rows_last) return (bk_vim_text){0};
+    if (!block_is_there(window)) return (bk_vim_text){0};
     bk_vim_near line = bk_vim_near_open(window, insert->rows_first);
-    const bool is_there = insert->kind == BK_VIM_INSERT_BLOCK_CHANGE ||
-                          bk_vim_place_of(window, window->cursor).row == insert->rows_first;
-    if (!is_there || bk_vim_size(window) - line.size != insert->rows_rest) return (bk_vim_text){0};
     const uint32_t from = window->vim->block_places[0] - line.start;
     const int64_t shifted = block_shifted(window);
     const int64_t typed = (int64_t)line.size - insert->rows_size - shifted;
@@ -229,11 +240,75 @@ static block_blanks block_lacks(const bk_vim_window *window, uint32_t place) {
     return blanks;
 }
 
+/// The column of the other rows after an arrow that was typed before anything else, or
+/// BK_VIM_COLUMN_MAX if they go on in the one that they have. For a `$A`, how much is after the
+/// text.
+static uint32_t block_moved_to(const bk_vim_window *window, uint32_t grown) {
+    const bk_vim_insert *insert = &window->insert;
+    const uint32_t start = insert->start_first;
+    const uint32_t place = window->vim->block_places[0];
+    const bk_vim_place at = bk_vim_place_of(window, start);
+    BK_ASSERT(insert->rows_waiting > 0);
+    BK_ASSERT(grown > 0);
+    if (!insert->rows_moved || at.row != insert->rows_first) return BK_VIM_COLUMN_MAX;
+    if (insert->kind == BK_VIM_INSERT_BLOCK_END && insert->rows_at_end) {
+        const uint32_t end = bk_vim_line_end(window, at.row);
+        if (start >= place || start + grown > end) return BK_VIM_COLUMN_MAX;
+        const bk_vim_place after = bk_vim_place_of(window, start + grown);
+        return bk_vim_columns_at(window, bk_vim_place_of(window, end)) -
+               bk_vim_columns_at(window, after);
+    }
+    // As Vim, which does not go back from an `I`, and takes an `A` for one before its area.
+    const bool is_moved = insert->kind == BK_VIM_INSERT_BLOCK       ? start > place
+                          : insert->kind == BK_VIM_INSERT_BLOCK_END ? start <= insert->block_origin
+                                                                    : false;
+    return is_moved ? bk_vim_columns_at(window, at) : BK_VIM_COLUMN_MAX;
+}
+
+/// Puts the rows where the insert starts now. The ones that are shorter stay out.
+static void block_start_again(bk_vim_window *window) {
+    bk_vim_insert *insert = &window->insert;
+    uint32_t *places = window->vim->block_places;
+    if (!block_is_there(window)) return;
+    const uint32_t size = bk_vim_line_size(window, insert->rows_first);
+    if (size <= insert->rows_size) return;
+    const uint32_t grown = size - insert->rows_size;
+    const uint32_t column = block_moved_to(window, grown);
+    insert->rows_moved = false;
+    if (column == BK_VIM_COLUMN_MAX) return;
+    BK_SEEN(VIM_ROWS_MOVE);
+    if (insert->rows_at_end && insert->start_first < insert->block_origin) {
+        bk_vim_insert_alone(window); // Vim leaves the others as they were.
+        return;
+    }
+    uint32_t count = 1;
+    for (uint32_t index = 1; index < insert->rows_waiting; index += 1) {
+        const uint32_t row = bk_vim_place_of(window, places[index] + grown).row;
+        const uint32_t end = bk_vim_line_end(window, row);
+        const uint32_t columns = bk_vim_columns_at(window, bk_vim_place_of(window, end));
+        if (columns < column) continue;
+        const uint32_t wanted = insert->rows_at_end ? columns - column : column;
+        places[count] = block_place(window, row, wanted) - grown;
+        count += 1;
+    }
+    BK_ASSERT(count <= insert->rows_waiting);
+    insert->rows_waiting = count;
+    insert->rows_columns = insert->rows_at_end ? 0U : column;
+    const uint32_t line = bk_vim_line_start(window, insert->rows_first);
+    const bool is_after = insert->rows_indent != BK_VIM_NOWHERE &&
+                          insert->start_first > line + insert->rows_indent;
+    if (!is_after) insert->rows_indent = BK_VIM_NOWHERE;
+    places[0] = insert->start_first;
+    if (!insert->rows_at_end) insert->block_origin = insert->start_first; // The cursor ends there.
+}
+
 bool bk_vim_insert_rows_end(bk_vim_window *window) {
     bk_vim_insert *insert = &window->insert;
     uint32_t *places = window->vim->block_places;
+    if (insert->rows_waiting == 0 || window->vim->block_window != window->id) return true;
+    if (insert->rows_moved) block_start_again(window);
     const uint32_t count = insert->rows_waiting;
-    if (count == 0 || window->vim->block_window != window->id) return true;
+    if (count == 0) return true;
     BK_ASSERT(insert->block_count == 0);
     BK_ASSERT(count <= window->vim->block_places_max);
     uint32_t grown = 0;

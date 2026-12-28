@@ -2490,7 +2490,27 @@ static void a_ctrl_backslash_leaves_every_mode(void) {
         {"bar foo\ntwo", ":s/bar/X/<C-\\><C-n>x", "ar foo\ntwo", 0, NULL},
         {"bar foo\ntwo", "d/foo<C-\\><C-n>x", "ar foo\ntwo", 0, NULL},
         {"bar foo\ntwo", "ione<C-o><C-\\><C-n>x", "onear foo\ntwo", 3, NULL},
+        {"bar foo\ntwo", "2iX<C-o><C-\\><C-n>.", "XXXbar foo\ntwo", 2, NULL},
+        {"bar foo\ntwo", "ione<C-o>d<C-\\><C-n>.", "oneonebar foo\ntwo", 5, NULL},
         {"bar foo\ntwo", ":inoremap jk <lt>C-\\><lt>C-n><CR>ionejkx", "onbar foo\ntwo", 2, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+/// Checked against Neovim, but for the last row: there the text goes to other columns.
+static void a_block_starts_again_after_an_arrow(void) {
+    static const commands_row rows[] = {
+        {"one two XY\nthree four", "<C-v>jI<End>;<Esc>", "one two XY;\nthree four;", 10, NULL},
+        {"one two XY\nthree four", "<C-v>jI<Right>b<Esc>", "obne two XY\ntbhree four", 1, NULL},
+        {"one two XY\nthree four", "w<C-v>jI<C-Right>b<Esc>", "one two bXY\nthree fobur", 8, NULL},
+        {"one two XY\nthree four", "w<C-v>jA<Home>b<Esc>", "bone two XY\nbthree four", 0, NULL},
+        {"one two XY\nthree four", "w<C-v>j$A<Left>b<Esc>", "one two XbY\nthree foubr", 4, NULL},
+        {"one two XY\nthree four", "w<C-v>j$A<Home>b<Esc>", "bone two XY\nthree four", 0, NULL},
+        {"one two XY\nthree four", "w<C-v>jI<Right>b<Tab>c<Esc>", "one tb\tcwo XY\nthreeb\tc four",
+            5, NULL},
+        {"one two XY\nthree four", "w<C-v>jI<Right><Esc>", "one two XY\nthree four", 4, NULL},
+        {"one two\nab\n\tx y", "<C-v>2jI<C-Right>b<Esc>", "one btwo\nab\n    b    x y", 4, NULL},
+        {"one two\nabc\n\tx y", "w<C-v>2j$A<Left>b<Esc>", "one twbo\nabbc\n\tx by", ANYWHERE,
+            NULL}};
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
@@ -2582,7 +2602,8 @@ int main(void) {
         TEST_CASE(a_value_is_read_whole_or_refused), TEST_CASE(a_value_ends_where_its_command_does),
         TEST_CASE(the_blanks_before_a_pattern_mean_nothing),
         TEST_CASE(a_key_of_two_parts_takes_both), TEST_CASE(a_ctrl_backslash_leaves_every_mode),
-        TEST_CASE(a_refused_pattern_is_remembered), TEST_CASE(a_loose_mark_is_of_the_blank_before),
+        TEST_CASE(a_block_starts_again_after_an_arrow), TEST_CASE(a_refused_pattern_is_remembered),
+        TEST_CASE(a_loose_mark_is_of_the_blank_before),
         TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -74,6 +74,9 @@ void bk_vim_insert_command_leave(bk_vim_window *window, bk_vim_frame *frame);
 /// It ended, also in the middle: the CTRL-O around it is there again, and none of its own.
 void bk_vim_insert_command_back(bk_vim_window *window, const bk_vim_frame *frame);
 
+/// The insert before a CTRL-O does not go on: a CTRL-\\ CTRL-N came in the place of its command.
+void bk_vim_insert_leave_command(bk_vim_window *window);
+
 /// After each key: the command of CTRL-O ended, so it goes back to insert.
 void bk_vim_insert_after_command(bk_vim_window *window);
 

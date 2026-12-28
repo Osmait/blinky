@@ -595,6 +595,25 @@ static void insert_go_after(bk_vim_window *window) {
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 
+/// Without another change, the insert before a CTRL-O is still what `.` does.
+static void insert_command_repeats(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    BK_ASSERT(vim->repeat_next.count <= vim->repeat_next.max);
+    const bool is_own = vim->repeat_window == window->id;
+    if (!window->insert.one_command_repeats || !is_own || vim->repeat_next.count == 0) return;
+    vim->is_repeat_recording = true;
+    bk_vim_repeat_key(window, BK_VIM_KEY_ESCAPE);
+    bk_vim_repeat_keep(window);
+}
+
+void bk_vim_insert_leave_command(bk_vim_window *window) {
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    BK_ASSERT(window->insert.one_command <= 2);
+    if (window->insert.one_command != 0) insert_command_repeats(window);
+    window->insert.one_command = 0;
+}
+
 void bk_vim_insert_after_command(bk_vim_window *window) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(insert->one_command <= 2);
@@ -618,13 +637,7 @@ void bk_vim_insert_after_command(bk_vim_window *window) {
     if (window->mode != BK_VIM_NORMAL || is_waiting) return;
     const uint32_t place = window->cursor;
     insert_go_after(window);
-    // Without another change, the insert is still what `.` does.
-    const bool is_own = window->vim->repeat_window == window->id;
-    if (insert->one_command_repeats && is_own && window->vim->repeat_next.count > 0) {
-        window->vim->is_repeat_recording = true;
-        bk_vim_repeat_key(window, BK_VIM_KEY_ESCAPE);
-        bk_vim_repeat_keep(window);
-    }
+    insert_command_repeats(window);
     bk_vim_change_begin(window);
     bk_vim_insert_open(window, BK_VIM_INSERT_PLAIN, 1, insert->one_command_replaces);
     insert->one_command_at_end = false;
@@ -869,6 +882,7 @@ static void insert_starts_at(bk_vim_window *window, uint32_t place, bool had_cha
         insert->is_first_kept = true;
     } else {
         insert->start_first = place;
+        if (!had_changed) insert->rows_moved = insert->rows_waiting > 0;
     }
 }
 

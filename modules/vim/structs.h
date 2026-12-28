@@ -339,6 +339,8 @@ typedef struct bk_vim_insert {
     uint32_t rows_size;
     uint32_t rows_indent;  // Its indentation, or BK_VIM_NOWHERE if the text does not go after it.
     uint32_t rows_columns; // Where the text of an `A` goes: a shorter line gets blanks before it.
+    bool rows_at_end;      // It goes at the end of each line: `$A`.
+    bool rows_moved;       // An arrow went to another place of the line before anything was typed.
     uint32_t rows_last;    // The last line, and the bytes of all the lines but the first one: with
     uint32_t rows_rest;    // others, something else changed, and those rows stay as they are.
     uint32_t one_command;  // CTRL-O: 1 after the key, 2 when the command may have ended.

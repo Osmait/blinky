@@ -167,7 +167,7 @@ const kinds = [
 			`${moves()}${insert()}<CR>${one(['Z', 'ZY', 'Z<Left>Y', '<BS>', '<CR>Z', '<C-w>', '<C-o>xZ', '<Down>Z'])}<Esc>`;
 	}],
 	// The text of a block for lines that are shorter, and what is left of it after some keys. Without CTRL-T, for `block-indent-shift`.
-	[2, () => `${maybe(2, () => ':set ts=4 sw=2 et<CR>')}<C-v>${one(['j', '2j', '3j', 'G'])}${one(['', 'l', 'll', '3l', 'e'])}${one(['A', 'A', 'I', 'c'])}` +
+	[2, () => `${maybe(2, () => ':set ts=4 sw=2 et<CR>')}<C-v>${one(['j', '2j', '3j', 'G'])}${one(['', 'l', 'll', '3l', 'e'])}${one(['A', 'A', 'I', 'c', 'I', 'I<Right>', 'I<End>', 'I<C-Right>', 'I<Right><Right>', 'A<Home>'])}` +
 		`${many(3, () => one(['x', 'yz', 'é', ' ', 'x<BS>', 'xyz<BS><BS>', 'é <BS><BS>', 'xyz<C-w>']))}<Esc>${one(['', '', 'j.', 'u', 'u<C-r>'])}`],
 	// Places that are repeated, what is put over a text of nothing, a shift that comes back and moves something, and marks in their own line.
 	[1, () => `:${range()}s/${one(['\\_^', '\\_$', '\\%^', '\\<lt>', '\\>'])}${one(['*', '\\+', '\\=', '\\{-1,}', '\\{2}'])}${one(['', 'o', '\\w'])}/Z/${one(['', 'g'])}<CR>`],

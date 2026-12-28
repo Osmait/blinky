@@ -33,7 +33,8 @@ static const char *const phrase_changes[] = {"x", "X", "D", "J", "gJ", "~", "p",
 static const char *const phrase_inserts[] = {"i", "a", "I", "A", "o", "O", "R", "s", "S", "C", "cc",
     "cw", "ce", "gi", "gI", "c}", "cit", "ci(", "<C-v>jI", "<C-v>jA", "<C-v>2jllA", "<C-v>j$A",
     "V$%c", "<C-v>jlc", "<C-v>jlc", "vjc", "Vjc", "<C-v>jR", "gR",
-    "Oabcd<Esc>yypO<C-v><Tab>x<Esc>k0l<C-v>jjI", "Oabcd<Esc>yypO<C-v><Tab><Esc>k0l<C-v>jjA"};
+    "Oabcd<Esc>yypO<C-v><Tab>x<Esc>k0l<C-v>jjI", "Oabcd<Esc>yypO<C-v><Tab><Esc>k0l<C-v>jjA",
+    "<C-v>jI<Right>", "l<C-v>jI<End>", "w<C-v>jA<Home>", "w<C-v>2j$A<Left>"};
 static const char *const phrase_typed[] = {"ab", " ", "one two ", "\xC3\xA9", "e\xCC\x81", "(", ")",
     "\"", "{<CR>", "}", "<CR>", "<Tab>", "    ", "<BS>", "<BS><BS><BS>", "<Del>", "<C-w>", "<C-u>",
     "<Left>", "<Right>", "<Up>", "<Down>", "<Home>", "<End>", "<C-t>", "<C-d>", "<C-g>u", "<C-g>j",

@@ -288,8 +288,8 @@ static bool run_slash(bk_vim_window *window, uint32_t *key) {
     }
     bk_vim_pending_clear(window);
     if (!leaves) return true; // Vim takes both, and an area stays.
-    window->insert.one_command = 0;
     bk_vim_visual_close(window);
+    bk_vim_insert_leave_command(window);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     return true;
 }
