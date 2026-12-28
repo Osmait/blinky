@@ -119,8 +119,10 @@ static bool ex_lines_take(bk_vim_window *window, const bk_vim_ex_command *comman
     const bk_vim_region region = bk_vim_region_lines(range.first, range.last);
     if (command->id == BK_VIM_EX_YANK) {
         const uint32_t cursor = window->cursor;
+        const bool wants_again = window->wants_again;
         const bool is_done = bk_vim_yank(window, &region, reg);
         window->cursor = cursor;
+        window->wants_again = wants_again; // `j` goes to the column of before, as after `:>`.
         return is_done;
     }
     // A line that goes away is no place to go back to.

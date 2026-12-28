@@ -209,6 +209,7 @@ static bool ex_notes_mark(bk_vim_window *window, const bk_vim_ex_command *comman
     const uint32_t row = command->range.last;
     const uint32_t place = bk_vim_line_start(window, row) + bk_vim_first_column(window, row);
     BK_ASSERT(place <= bk_vim_size(window));
+    window->wants_again = true; // As in Vim, which goes to the line and comes back.
     if (bk_vim_letter_mark_set(window, command->argument.bytes[0], place)) return true;
     bk_vim_fail(window, BK_VIM_TEXT("E191: Argument must be a letter or forward/backward quote"),
         (bk_vim_text){0});

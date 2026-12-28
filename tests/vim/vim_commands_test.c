@@ -931,6 +931,24 @@ static void marks_stay_in_the_line(void) {
     CHECK_ROWS(rows);
 }
 
+/// `:y` leaves the column that `j` goes to, and `:mark` measures it again, as in Neovim.
+static void the_column_of_j_after_a_line(void) {
+    static const commands_row rows[] = {
+        {"abcdef\nabcdef\nabcdefghi", "$:y<CR>G", "abcdef\nabcdef\nabcdefghi", 22, NULL},
+        {"abcdef\nabcdef\nabcdefghi", "$:2y<CR>jj", "abcdef\nabcdef\nabcdefghi", 22, NULL},
+        {"abcdef\nab\nabcdef", "4lj:1,3y<CR>j", "abcdef\nab\nabcdef", 14, NULL},
+        {"abcdef\nab\nabcdef", "4lj:ka<CR>j", "abcdef\nab\nabcdef", 11, NULL},
+        {"abcdef\nabcdef\nabcdefghi", "$:mark a<CR>G", "abcdef\nabcdef\nabcdefghi", 19, NULL},
+        {"xx aa bb\n  aa cc\nzzzzzzz\n   aa ddd", "5l:g/aa/ka<CR>k",
+            "xx aa bb\n  aa cc\nzzzzzzz\n   aa ddd", 17, NULL},
+        {"xx aa bb\n  aa cc\nzzzzzzz\n   aa ddd", "5l:g/aa/ka<CR>gg",
+            "xx aa bb\n  aa cc\nzzzzzzz\n   aa ddd", 0, NULL},
+        {"xx aa bb\n  aa cc\nzzzzzzz\n   aa ddd", "5l:g/aa/y A<CR>k",
+            "xx aa bb\n  aa cc\nzzzzzzz\n   aa ddd", 22, NULL},
+    };
+    CHECK_ROWS(rows);
+}
+
 /// `'{`, `'}`, `'(` and `')` are always there: where the paragraph and the sentence of the cursor
 /// start and end. Nobody sets one nor deletes it. The answers are the ones of Neovim 0.13.
 static void marks_around_the_cursor(void) {
@@ -1948,7 +1966,8 @@ int main(void) {
         TEST_CASE(a_global_is_one_jump), TEST_CASE(a_change_sets_its_marks),
         TEST_CASE(a_change_of_many_lines_sets_its_marks),
         TEST_CASE(a_motion_starts_the_marks_of_a_shift), TEST_CASE(marks_stay_in_the_line),
-        TEST_CASE(marks_around_the_cursor), TEST_CASE(a_normal_goes_over_the_numbers_of_the_lines),
+        TEST_CASE(marks_around_the_cursor), TEST_CASE(the_column_of_j_after_a_line),
+        TEST_CASE(a_normal_goes_over_the_numbers_of_the_lines),
         TEST_CASE(the_end_of_the_text_stays), TEST_CASE(the_empty_line_at_the_end_may_be_named),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
