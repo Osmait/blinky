@@ -1,5 +1,15 @@
 # How a program of ours, a test and a test in parts are made.
 
+# Where the tests of the examples save. An example waits until what it saves is in the disk, which
+# takes seconds while something else fills it, as another build. The temporary folder is in memory in
+# many computers. Each build has its own names there.
+set(saved_files "/tmp")
+if(IS_DIRECTORY "$ENV{TMPDIR}")
+  set(saved_files "$ENV{TMPDIR}")
+endif()
+string(MD5 build_name "${PROJECT_BINARY_DIR}")
+string(APPEND saved_files "/blinky-${build_name}")
+
 function(blinky_program name)
   add_executable(${name} ${ARGN})
   target_include_directories(${name} PRIVATE src tests)

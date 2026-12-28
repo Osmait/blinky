@@ -36,11 +36,11 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   target_compile_definitions(blinky_large_example PRIVATE _POSIX_C_SOURCE=200809L _DEFAULT_SOURCE
     _FILE_OFFSET_BITS=64 $<$<PLATFORM_ID:Darwin>:_DARWIN_C_SOURCE>)
   add_test(NAME example_large COMMAND ${CMAKE_COMMAND}
-    -D "PROGRAM=$<TARGET_FILE:blinky_large_example>" -D "FOLDER=${PROJECT_BINARY_DIR}/example_large"
+    -D "PROGRAM=$<TARGET_FILE:blinky_large_example>" -D "FOLDER=${saved_files}-large"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_large.cmake")
   add_test(NAME example_large_paste COMMAND ${CMAKE_COMMAND} -D PART=paste
     -D "PROGRAM=$<TARGET_FILE:blinky_large_example>"
-    -D "FOLDER=${PROJECT_BINARY_DIR}/example_large_paste"
+    -D "FOLDER=${saved_files}-large-paste"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_large.cmake")
   set_tests_properties(example_large example_large_paste PROPERTIES TIMEOUT 300
     ENVIRONMENT "${sanitizer_environment}")
@@ -51,7 +51,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   # In parts that run at the same time, each one with its own folder.
   foreach(part RANGE 3)
     add_test(NAME example_large_screen_${part} COMMAND example_large_test
-      $<TARGET_FILE:blinky_large_example> "${PROJECT_BINARY_DIR}/example_large_screen_${part}")
+      $<TARGET_FILE:blinky_large_example> "${saved_files}-large-screen-${part}")
     set_tests_properties(example_large_screen_${part} PROPERTIES TIMEOUT 120
       ENVIRONMENT "BLINKY_TEST_CASES=${part}/4;${sanitizer_environment}")
   endforeach()

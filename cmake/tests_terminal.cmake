@@ -21,7 +21,7 @@ foreach(line IN LISTS terminal_parts)
   string(REGEX REPLACE ".*\"([a-z]+)\".*" "\\1" part "${line}")
   add_test(NAME example_terminal_${part} COMMAND ${CMAKE_COMMAND}
     -D "PROGRAM=$<TARGET_FILE:blinky_terminal>" -D "SERVER=$<TARGET_FILE:pretend_server>"
-    -D "FOLDER=${PROJECT_BINARY_DIR}/example_terminal"
+    -D "FOLDER=${saved_files}"
     -D "PART=${part}" -P "${terminal_checks}")
 endforeach()
 # And in a terminal of its own, for the size of the screen and for how it ends.
@@ -30,7 +30,7 @@ blinky_program(terminal_test tests/examples/terminal_test.c tests/examples/small
 # Most of it waits, so its parts go at the same time, each one with its own file.
 foreach(part RANGE 3)
   add_test(NAME example_terminal_screen_${part} COMMAND terminal_test
-    $<TARGET_FILE:blinky_terminal> "${PROJECT_BINARY_DIR}/example_terminal_screen_${part}.txt"
+    $<TARGET_FILE:blinky_terminal> "${saved_files}-screen-${part}.txt"
     $<TARGET_FILE:pretend_server>)
   set_tests_properties(example_terminal_screen_${part} PROPERTIES TIMEOUT 120
     ENVIRONMENT "BLINKY_TEST_CASES=${part}/4;${sanitizer_environment}")
