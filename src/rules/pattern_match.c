@@ -253,15 +253,6 @@ static inline uint32_t letter_before(matcher *self, uint32_t at) {
     return at - size;
 }
 
-// Whether a place is in the middle of what a person sees as one letter.
-static bool place_is_inside(matcher *self, uint32_t at) {
-    BK_ASSERT(at <= self->size);
-    if (at == 0 || at == self->size || *text_at(self, at) < 0x80) return false;
-    const uint32_t before = scan_point(self, letter_before(self, at));
-    BK_ASSERT(before <= BK_PATTERN_POINT_MAX);
-    return !bk_grapheme_is_apart(before, scan_point(self, at));
-}
-
 // How many bytes a letter has with all its marks.
 static uint32_t whole_bytes(matcher *self, uint32_t at) {
     bk_grapheme state = {0};
@@ -296,6 +287,18 @@ static inline uint32_t whole_before(matcher *self, uint32_t at, uint32_t least) 
         if (start + bytes >= at) return start;
         start += bytes;
     }
+}
+
+// Whether a place is in the middle of what a person sees as one letter.
+static bool place_is_inside(matcher *self, uint32_t at) {
+    BK_ASSERT(at <= self->size);
+    if (at == 0 || at == self->size || *text_at(self, at) < 0x80) return false;
+    const uint32_t before = scan_point(self, letter_before(self, at));
+    BK_ASSERT(before <= BK_PATTERN_POINT_MAX);
+    if (bk_grapheme_is_apart(before, scan_point(self, at))) return false;
+    // Two flags are four letters that go in pairs, so the ones before say which.
+    const uint32_t start = whole_before(self, at, 0);
+    return start + whole_bytes(self, start) > at;
 }
 
 // The same as `set_step`, with the marks of the letter. A match does not start with a set in the
@@ -1089,6 +1092,16 @@ static bool end_is_cut(matcher *self, uint32_t at) {
     return is_mark && *text_before(self, at) != '\n';
 }
 
+// Whether a match cannot start where it did: in the middle of a letter. A set says so itself, but
+// not inside of a `(?!`, so the ones of nothing are looked at here. The others start with a mark
+// that the pattern has.
+static bool start_is_cut(matcher *self) {
+    BK_ASSERT(self->start <= self->size);
+    BK_ASSERT(self->at <= self->size);
+    if ((self->pattern->flags & BK_PATTERN_WHOLE_LETTERS) == 0) return false;
+    return self->at == self->start && place_is_inside(self, self->start);
+}
+
 // Goes on with the match from one place.
 static bk_match_result matcher_try(matcher *self) {
     BK_ASSERT(self->is_trying);
@@ -1107,7 +1120,7 @@ static bk_match_result matcher_try(matcher *self) {
         const bk_pattern_op *op = &ops[self->op];
         self->steps += 1;
         if (op->kind == BK_OP_END) {
-            if (!end_is_cut(self, self->at)) break;
+            if (!start_is_cut(self) && !end_is_cut(self, self->at)) break;
             self->is_failing = true;
         } else if (op->kind == BK_OP_JUMP) {
             self->op = op->to;

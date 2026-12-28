@@ -57,6 +57,65 @@ static void a_pattern_takes_whole_letters(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+// Two emoji that are joined, one with its colour, and two flags.
+static void nothing_is_found_inside_of_a_letter(void) {
+    static const vim_row rows[] = {
+        {"ab \xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7 ==\nx", ":s/$/-/<CR>",
+            "ab \xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7 ==-\nx", 0},
+        {"ab \xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7 ==\nx", ":g/x*/s/$/-/<CR>",
+            "ab \xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7 ==-\nx-", 19},
+        {"ab \xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7 ==\nx", "/$<CR>x",
+            "ab \xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7 =\nx", 15},
+        {"a\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"
+         "b\nx",
+            ":s/\\n/-/<CR>",
+            "a\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"
+            "b-x",
+            0},
+        {"a\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"
+         "b\nx",
+            ":%s/\\%$/-/<CR>",
+            "a\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"
+            "b\nx-",
+            14},
+        {"a\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"
+         "b\nx",
+            ":s/\\(.\\)\\@!/-/g<CR>",
+            "a\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"
+            "b-\nx",
+            0},
+        {"a\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"
+         "b\nx",
+            ":s/\\(a.\\)\\@<=/-/g<CR>", "a\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7-b\nx", 0},
+        {"a\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD"
+         "b\nx",
+            ":s/$\\n/-/<CR>",
+            "a\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD"
+            "b-x",
+            0},
+        {"a\xF0\x9F\x87\xA9\xF0\x9F\x87\xB4\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8"
+         "b\nx",
+            ":s/$/-/<CR>",
+            "a\xF0\x9F\x87\xA9\xF0\x9F\x87\xB4\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8"
+            "b-\nx",
+            0},
+        {"a\xF0\x9F\x87\xA9\xF0\x9F\x87\xB4\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8"
+         "b\nx",
+            ":s/./-/g<CR>", "----\nx", 0},
+        {"a\xF0\x9F\x87\xA9\xF0\x9F\x87\xB4\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8"
+         "b\nx",
+            ":s/x*/-/g<CR>",
+            "-a-\xF0\x9F\x87\xA9\xF0\x9F\x87\xB4-\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8-b\nx", 0},
+        {"a\xF0\x9F\x87\xA9\xF0\x9F\x87\xB4\xF0\x9F\x87\xAA\xF0\x9F\x87\xB8"
+         "b\nx",
+            "/[^a]<CR>nx",
+            "a\xF0\x9F\x87\xA9\xF0\x9F\x87\xB4"
+            "b\nx",
+            9},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 static void what_is_beside_a_mark(void) {
     static const vim_row rows[] = {
         {"ae\xCC\x81o", ":s/a\\ze/<lt>&>/g<CR>", "<a>e\xCC\x81o", 0},
@@ -279,8 +338,8 @@ static void a_change_of_case_changes_only_the_case(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_pattern_takes_whole_letters),
-        TEST_CASE(what_is_beside_a_mark), TEST_CASE(what_goes_over_several_letters),
-        TEST_CASE(a_change_of_case_leaves_the_marks),
+        TEST_CASE(nothing_is_found_inside_of_a_letter), TEST_CASE(what_is_beside_a_mark),
+        TEST_CASE(what_goes_over_several_letters), TEST_CASE(a_change_of_case_leaves_the_marks),
         TEST_CASE(a_change_of_case_changes_only_the_case)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

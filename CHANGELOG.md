@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: `$`, `\n`, `\%$` and the other patterns of one place are not found in the middle of an emoji of several. `:s/$/;/`
+  put the `;` inside of it, and `:s/\n/ /` did not join the line. Two flags together are two letters.
 - **Vim**: a pattern may have any number of `\<` and `\>`. With four of them, as in `/\<TODO\>\|\<FIXME\>`, it was refused with
   E363. They are also faster: `:%s/\<\w/x/g` over 2.4 MB took some 400 ms and takes 250. A `blk_pattern` does the same with the
   new flag `BLK_PATTERN_WORDS`, and `blk_pattern_words_set` says what a word is.

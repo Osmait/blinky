@@ -2,6 +2,9 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "base/grapheme.h"
+#include "base/utf8.h"
+#include "odd.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -112,6 +115,60 @@ static uint32_t kind_of(void *context, uint32_t letter) {
     return letter >= 'a' && letter <= 'z' ? 2U : 0U;
 }
 
+// Whether a letter starts at a place, going over all of them.
+static bool place_is_whole(const uint8_t *text, uint32_t size, uint32_t place) {
+    bk_grapheme state = {0};
+    for (uint32_t at = 0; at < size;) {
+        const bool is_start = bk_grapheme_next(&state, bk_utf8_point(&text[at])) || at == 0;
+        if (at == place) return is_start;
+        at += bk_utf8_letter_bytes(&text[at], size - at);
+    }
+    return place == size;
+}
+
+// What a pattern finds with whole letters does not start in the middle of one if it is empty.
+static void nothing_is_found_inside_of_a_letter(void) {
+    static const char *const sources[] = {"(?![^\\n])", "(?![^])", "(?:\\n|(?![^]))", "x*",
+        "(?=[^])", "(?<=[^])", "(?<![^])", "(?!a)", "()", "$", "\\b", "\\B", "\\<", "\\>"};
+    static const char *const words[] = {
+        "a", " ", "\n", "\xF0\x9F\x87\xAA", "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"};
+    const uint32_t flags = BLK_PATTERN_LINES | BLK_PATTERN_UNICODE | BLK_PATTERN_WHOLE_LETTERS |
+                           BLK_PATTERN_WORDS;
+    test_random random = {.state = 2};
+    uint32_t none = 'x';
+    uint32_t empty = 0;
+    for (uint32_t run = 0; run < 2000; run += 1) {
+        char text[256];
+        uint32_t size = 0;
+        for (uint32_t piece = 0; piece < 8; piece += 1) {
+            const char *word = odd_word(words, 5, test_random_next(&random));
+            const uint32_t bytes = (uint32_t)strlen(word);
+            // How a line ends is of the document, and not of the letters.
+            if (strchr(word, '\r') != NULL || size + bytes >= sizeof(text)) continue;
+            memcpy(text + size, word, bytes);
+            size += bytes;
+        }
+        text[size] = 0;
+        static pattern_world world;
+        world_open(&world, text);
+        blk_pattern_words_set(world.pattern, kind_of, &none);
+        TEST_CHECK(world_set(&world, sources[run % (sizeof(sources) / sizeof(sources[0]))],
+                       flags) == BLK_OK);
+        uint64_t from = 0;
+        while (from <= size && world_find(&world, from) == BLK_OK) {
+            const blk_range found = world.groups[0];
+            if (found.start == found.end) {
+                TEST_CHECK(place_is_whole((const uint8_t *)text, size, (uint32_t)found.start));
+                empty += 1;
+            }
+            from = found.end > found.start ? found.end : found.start + 1U;
+            while (from < size && bk_utf8_is_tail((uint8_t)text[from])) from += 1;
+        }
+        world_close(&world);
+    }
+    TEST_CHECK(empty > 2000);
+}
+
 // Where a pattern of one place is, with a sign in each one.
 static void words_are(pattern_world *world, const char *text, const char *places) {
     uint32_t at = 0;
@@ -196,6 +253,7 @@ static void a_letter_has_columns(void) {
 int main(void) {
     it_finds_from_a_place();
     it_may_take_whole_letters();
+    nothing_is_found_inside_of_a_letter();
     the_app_says_what_a_word_is();
     what_is_asked_is_checked();
     a_letter_has_columns();

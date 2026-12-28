@@ -9,8 +9,10 @@
 #include "rules/workshop.h"
 #include "test.h"
 
+#include "base/grapheme.h"
 #include "base/utf8.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -45,6 +47,18 @@ static void reach_check(workshop *self, const bk_pattern *pattern, const bk_patt
         const size_t bytes = sizeof(uint32_t) * 2U * pattern->groups;
         TEST_CHECK(again == BK_MATCH_NONE || memcmp(found, places, bytes) == 0);
     }
+}
+
+// Whether a place is not in the middle of a letter with its marks.
+static bool place_is_whole(const uint8_t *text, uint32_t size, uint32_t place) {
+    bk_grapheme state = {0};
+    TEST_CHECK(place <= size);
+    if (place == 0 || place == size || text[place] < 0x80) return true;
+    for (uint32_t at = 0; at < place;) {
+        (void)bk_grapheme_next(&state, bk_utf8_point(&text[at]));
+        at += bk_utf8_letter_bytes(&text[at], size - at);
+    }
+    return bk_grapheme_next(&state, bk_utf8_point(&text[place]));
 }
 
 // Letters, digits, and two scripts.
@@ -114,6 +128,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     } while (results[2] == BK_MATCH_MORE);
     TEST_CHECK(results[0] == results[2]);
     if (results[0] == BK_MATCH_NONE) return 0;
+    if ((flags & BK_PATTERN_WHOLE_LETTERS) != 0 && places[0][0] == places[0][1]) {
+        TEST_CHECK(place_is_whole(text, text_bytes, places[0][0]));
+    }
     TEST_CHECK(memcmp(places[0], places[1], sizeof(uint32_t) * 2U * pattern.groups) == 0);
     TEST_CHECK(memcmp(places[0], places[2], sizeof(uint32_t) * 2U * pattern.groups) == 0);
     for (uint32_t index = 0; index < 2U * pattern.groups; index += 1) {
