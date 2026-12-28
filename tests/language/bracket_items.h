@@ -41,6 +41,9 @@ uint32_t bracket_items_kind(const bracket_items *self, uint32_t language, const 
 void bracket_items_change(
     bracket_items *self, uint32_t start, uint32_t end, uint32_t size, uint32_t chance);
 
+/// The text is empty again, as when a document gets another language.
+void bracket_items_clear(bracket_items *self);
+
 /// A random change, of any size.
 void bracket_items_step(bracket_items *self);
 

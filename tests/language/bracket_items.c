@@ -110,6 +110,12 @@ void bracket_items_change(
     items_lose(self);
 }
 
+void bracket_items_clear(bracket_items *self) {
+    bk_bracket_tree_clear(&self->tree);
+    self->count = 0;
+    self->size = 0;
+}
+
 void bracket_items_step(bracket_items *self) {
     const uint32_t start = items_take(self, self->size + 1U);
     uint32_t spans[2]; // What goes, and what comes.

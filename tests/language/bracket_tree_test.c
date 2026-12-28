@@ -48,9 +48,8 @@ static void an_edit_without_room_leaves_nothing_after_it(void) {
     TEST_CHECK(self.tree.is_cut);
     TEST_CHECK(self.tree.size == put.key - 1U);
     // The same if there is no room for the gap after the edit.
-    bk_bracket_tree_clear(&self.tree);
-    self.count = 0;
-    self.size = 0;
+    bracket_items_clear(&self);
+    TEST_CHECK(!self.tree.is_cut);
     uint32_t end = 1;
     do {
         bk_bracket_tree_clear(&self.tree);

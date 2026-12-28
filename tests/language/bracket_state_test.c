@@ -44,6 +44,13 @@ static void what_is_kept_is_right(void) {
         bracket_items_open(&self, ITEMS_MAX * 2U, seed * 57U);
         write_any(ITEMS_MAX / 2U);
         for (uint32_t step = 0; step < 300U; step += 1) {
+            // All the states of before are free again, or in the end no branch would get one.
+            if (step % 100U == 99U) {
+                TEST_CHECK(self.tree.states_top > 0);
+                bracket_items_clear(&self);
+                bracket_items_check(&self);
+                write_any(ITEMS_MAX / 2U);
+            }
             bracket_items_step(&self);
             if (step % 3U != 0) (void)go_over();
             bracket_items_check(&self);
