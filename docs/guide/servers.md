@@ -111,6 +111,10 @@ Give all the proposals that the server says. It gives them in its own order, man
 finds the ones that match and sorts them: with the first 100 alone, the word that the person types may not be there and no
 list opens. If an app does cut them, `is_incomplete` has to say so.
 
+To close a server, `blk_lsp_stop_server` asks it to end, and what `blk_lsp_pending` has goes to it as always. Then
+`BLK_LSP_STOPPED` comes, and its process ends by itself. An app that closes waits for that for a second or two, and no more: a
+server that hangs has to be ended.
+
 A server may end by itself, or write something that nobody understands, as a line of its log. Then all the questions that
 wait fail, and `BLK_LSP_LOST` comes once. When the process ends, the app says so with `blk_lsp_lose`, and reads once more with
 no bytes to get those events. That client is of no use any more, and the editor goes on without it: end the process, close

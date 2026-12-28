@@ -16,8 +16,8 @@ needs by its name and its first line, before any is loaded. The first one is its
 
 The **indentation of the file** is of the settings of the editor, so an app asks for it after it makes the document and
 before the editor. `blk_text_guess_indentation` looks at the lines: the app gives what it uses for a new file, and gets the
-size of a tab, and whether the file has tabs. That is `tab_size` and `BLK_SETTING_TABS`. A file without any indentation yet
-says nothing, so the app starts from tabs for the languages that need them, as a Makefile, or Go.
+size of a tab, and in `inserts_spaces` whether the file has spaces. That is `tab_size`, and `BLK_SETTING_TABS` if it is 0. A
+file without any indentation yet says nothing, so the app starts from tabs for the languages that need them, as a Makefile, or Go.
 
 An app opens them in that order, and destroys them in the other one:
 

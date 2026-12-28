@@ -393,7 +393,7 @@ uint32_t bk_case_write(bk_case_way way, uint32_t step, bk_name text, uint8_t *to
 // The action -------------------------------------------------------------------------------------
 
 // The steps of a way on the text of `range`, in room of the executor, and that text as one edit.
-// The room of the steps before the last goes back.
+// Each step goes over the one before it, so there are never more than two of them.
 static void case_one(
     bk_editor *editor, const bk_reader *reader, bk_selection range, bk_case_way way) {
     BK_ASSERT(bk_spot_compare(range.anchor, range.place) <= 0);
@@ -406,20 +406,18 @@ static void case_one(
     const uint64_t copied = bk_reader_copy(reader, (bk_byte){(uint32_t)start}, first, end - start);
     BK_ASSERT(copied == end - start);
     bk_name text = {.text = first, .size = (uint32_t)(end - start)};
-    uint64_t taken = text.size;
     for (uint32_t step = 0; step < bk_case_steps(way); step += 1) {
         const uint32_t bytes = bk_case_write(way, step, text, NULL);
         uint8_t *to = bk_executor_text(&editor->executor, bytes);
         if (to == NULL) return;
         const uint32_t written = bk_case_write(way, step, text, to);
         BK_ASSERT(written == bytes);
-        text = (bk_name){.text = to, .size = bytes};
-        taken += bytes;
+        BK_ASSERT(to == &first[text.size]);
+        // From its start, as it may go over a part of itself.
+        for (uint32_t at = 0; at < bytes; at += 1) first[at] = to[at];
+        bk_executor_text_less(&editor->executor, text.size);
+        text.size = bytes;
     }
-    // The last text goes where the first one was, before them, and the rest of the room back.
-    for (uint32_t at = 0; at < text.size; at += 1) first[at] = text.text[at];
-    BK_ASSERT(taken >= text.size);
-    bk_executor_text_less(&editor->executor, (uint32_t)(taken - text.size));
     bk_executor_add(
         &editor->executor, reader, range, text.size == 0 ? NULL : first, text.size, false);
 }

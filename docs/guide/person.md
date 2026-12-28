@@ -1,0 +1,238 @@
+# What a person does
+
+The first day of any editor: typing, copying, undoing, turning the wheel, selecting with the mouse, and writing an accent.
+All of it is a command of `blk_editor_do`, or one call of the view. Which key does each one is of the app.
+
+```c
+#define BLK_UNSTABLE
+#include "app.h"
+
+#define SCREEN_HEIGHT 100
+
+typedef struct app {
+    blk_document *document;
+    blk_editor *editor;
+    blk_view *view;
+    char clipboard[4096]; // Of the system, in a real app.
+    uint32_t is_line;     // What was copied is a line without a selection.
+} app;
+
+static void command_do(const app *self, uint32_t kind, uint32_t flags, const char *text) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = kind,
+        .flags = flags,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text)};
+    const blk_result result = blk_editor_do(self->editor, &command, NULL);
+    // Undo without a step, or an arrow at the end of the text.
+    if (result != BLK_NOTHING_TO_DO) check(result, "do");
+}
+```
+
+`memory.md` says what to do with `BLK_LIMIT_REACHED`: the document may have to grow.
+
+## Typing, undo and redo
+
+A letter is `BLK_DO_TYPE` with `BLK_HOW_KEYBOARD`, which is what closes brackets and indents after Enter. Enter is a `\n`
+that is typed, and Tab is `BLK_DO_TAB`. A word that is typed is one step of undo.
+
+With an editor, undo is `BLK_DO_UNDO` and `BLK_DO_REDO`, and not `blk_document_undo`: the editor also gives back the
+cursors and selections, if it has the keyboard. Say that with `blk_editor_focus_set`.
+
+## Copy, cut and paste
+
+`blk_editor_copied` says which parts of the text go to the clipboard, and the app reads them. There are three things to know:
+
+- An empty selection copies its line, and its line break is not in the range: the app adds it. A paste of that has
+  `BLK_HOW_WHOLE_LINE_TEXT`, and goes over the line of the cursor and not in the middle of it.
+- Several selections are several parts, with a line break between each two. If the app remembers them and gives them in
+  `texts`, a paste with as many cursors gives one to each. Here there is only one.
+- What came from another app has no flag: it is only text.
+
+Cutting is copying, and then `BLK_DO_CUT`.
+
+```c
+static void clipboard_copy(app *self) {
+    const blk_text *text = blk_document_text(self->document);
+    blk_copied parts[8];
+    uint32_t count = blk_editor_copied(self->editor, parts, 8);
+    if (count > 8) count = 8; // A real app asks again with more room.
+    size_t used = 0;
+    for (uint32_t at = 0; at < count; at += 1) {
+        if (at > 0) self->clipboard[used++] = '\n';
+        for (uint64_t from = parts[at].start; from < parts[at].end;) {
+            uint64_t copied = 0;
+            uint64_t room = parts[at].end - from;
+            if (room > sizeof(self->clipboard) - used - 2) exit(EXIT_FAILURE); // Too long here.
+            check(blk_text_read(text, from, (uint8_t *)&self->clipboard[used], room, &copied),
+                "read");
+            used += (size_t)copied;
+            from += copied;
+        }
+        if (parts[at].is_line != 0) self->clipboard[used++] = '\n';
+    }
+    self->clipboard[used] = '\0';
+    self->is_line = count == 1 ? parts[0].is_line : 0;
+}
+
+static void clipboard_paste(const app *self) {
+    const uint32_t flags = self->is_line != 0 ? BLK_HOW_WHOLE_LINE_TEXT : 0;
+    command_do(self, BLK_DO_PASTE, flags, self->clipboard);
+}
+```
+
+## The mouse
+
+`blk_view_hit_get` says what is under a pixel ([The frame](frame.md)). A click is `BLK_DO_MOVE_TO` there, and while the
+button is down each move of the mouse is the same with `BLK_HOW_SELECTING`. With Shift down, the click has it too. A
+second click is `BLK_DO_WORD_SELECT` and a third one `BLK_DO_LINE_SELECT`, and they go on by words or by lines with the
+same flag.
+
+The wheel asks the view for a scroll. Any place past the end is the end, but the view keeps what was asked and goes there
+when more text comes, so an app that adds turns stays inside by itself:
+
+```c
+static void mouse_do(const app *self, int32_t x, int32_t y, uint32_t flags) {
+    blk_view_hit hit = {.size = sizeof(hit)};
+    check(blk_view_hit_get(self->view, x, y, &hit), "ask what is there");
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_MOVE_TO,
+        .flags = flags,
+        .place = hit.place,
+        .aside = hit.aside};
+    check(blk_editor_do(self->editor, &command, NULL), "move there");
+}
+
+static void wheel_turn(const app *self, int64_t pixels) {
+    blk_view_info info = {.size = sizeof(info)};
+    check(blk_view_info_get(self->view, &info), "ask the view");
+    const int64_t last = (int64_t)info.height - SCREEN_HEIGHT;
+    int64_t top = (int64_t)info.scroll_top + pixels;
+    if (top > last) top = last;
+    if (top < 0) top = 0;
+    check(blk_view_scroll_set(self->view, (uint64_t)top, info.scroll_left), "scroll");
+}
+```
+
+## Accents and other alphabets
+
+A dead key, or an input method for Japanese or Chinese, writes something that changes until the person accepts it. The
+system says the text of now each time, and the app gives it in place of the one from before, whose length is in units of
+UTF-16. At the end it is one step of undo.
+
+```c
+static void compose(const app *self, const char *text, uint32_t units_before) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_COMPOSE,
+        .units_before = units_before,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text)};
+    check(blk_editor_do(self->editor, &command, NULL), "compose");
+}
+```
+
+If something is selected when it starts, its first letters go in with `BLK_DO_TYPE`, which writes over the selection, and
+the next ones with `BLK_DO_COMPOSE`.
+
+## All of it
+
+```c
+static void app_open(app *self, const char *text) {
+    self->document = document_open(text);
+    const blk_editor_options options = {
+        .size = sizeof(options), .allocator = app_allocator, .document = self->document};
+    check(blk_editor_create(&options, &self->editor), "make an editor");
+    blk_editor_focus_set(self->editor, 1);
+    blk_view_settings settings = {.size = sizeof(settings)};
+    check(blk_view_settings_usual(&settings), "ask for the usual settings");
+    settings.width = 400;
+    settings.height = SCREEN_HEIGHT;
+    settings.row_height = 20;
+    settings.units = 1;
+    settings.narrow = 10; // Each letter of ASCII has 10 pixels.
+    settings.wide = 20;
+    settings.control = 10;
+    const blk_view_options view_options = {.size = sizeof(view_options),
+        .allocator = app_allocator,
+        .editor = self->editor,
+        .settings = &settings};
+    check(blk_view_create(&view_options, &self->view), "make a view");
+}
+
+static void app_close(const app *self) {
+    blk_view_destroy(self->view);
+    blk_editor_destroy(self->editor);
+    check(blk_document_destroy(self->document), "close");
+}
+
+static void show(const app *self, const char *what) {
+    (void)printf("%s:\n", what);
+    text_print(blk_document_text(self->document));
+    (void)printf("\n");
+}
+
+int main(void) {
+    app self = {.document = NULL};
+    app_open(&self, "one two\nthree\n");
+
+    // The button goes down before "two", and up after it.
+    mouse_do(&self, 40, 10, 0);
+    mouse_do(&self, 70, 10, BLK_HOW_SELECTING);
+    clipboard_copy(&self);
+    command_do(&self, BLK_DO_CUT, 0, "");
+    command_do(&self, BLK_DO_BOTTOM, 0, "");
+    clipboard_paste(&self);
+    show(&self, "cut and pasted");
+
+    // Nothing is selected, so the line is copied, and it goes over the one of the cursor.
+    mouse_do(&self, 20, 30, 0);
+    clipboard_copy(&self);
+    clipboard_paste(&self);
+    show(&self, "a whole line");
+
+    command_do(&self, BLK_DO_UNDO, 0, "");
+    command_do(&self, BLK_DO_UNDO, 0, "");
+    command_do(&self, BLK_DO_REDO, 0, "");
+    show(&self, "undone twice, and done again");
+
+    // A dead key: the accent, and then the letter with it.
+    command_do(&self, BLK_DO_BOTTOM, 0, "");
+    command_do(&self, BLK_DO_COMPOSE_START, BLK_HOW_KEYBOARD, "");
+    compose(&self, "\xC2\xB4", 0);
+    compose(&self, "\xC3\xA9", 1);
+    command_do(&self, BLK_DO_COMPOSE_END, BLK_HOW_KEYBOARD, "");
+    show(&self, "with an accent");
+
+    for (uint32_t line = 0; line < 10; line += 1) command_do(&self, BLK_DO_TYPE, 0, "\n");
+    wheel_turn(&self, 30);
+    wheel_turn(&self, 10000);
+    wheel_turn(&self, -30);
+    blk_view_info info = {.size = sizeof(info)};
+    check(blk_view_info_get(self.view, &info), "ask the view");
+    (void)printf("%llu pixels, from %llu\n", (unsigned long long)info.height,
+        (unsigned long long)info.scroll_top);
+    app_close(&self);
+    return 0;
+}
+```
+
+```output
+cut and pasted:
+one 
+three
+two
+a whole line:
+one 
+three
+three
+two
+undone twice, and done again:
+one 
+three
+two
+with an accent:
+one 
+three
+twoé
+340 pixels, from 210
+```

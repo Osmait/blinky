@@ -12,7 +12,8 @@ app has to choose them:
 | `text_bytes_max` | `blk_document_options` | The bytes of the file, and room for what is written and its undo: 1 MiB is a good start |
 | `edits_max` | `blk_editor_options` | The lines of the file. Indenting all of them is one edit for each, of 168 bytes. The usual one is 16,384 |
 | `undo_steps_max` | `blk_document_options` | Four times that. It counts edits and not commands. The usual one is 65,536 |
-| `text_bytes_max` | `blk_editor_options` | What one command writes by itself: all of the text again, for capitals or for its indentation. The usual one is 1 MiB |
+| `text_bytes_max` | `blk_editor_options` | What one command writes by itself: for `camelCase` to `snake_case`, the text of before and the one of after. Three times the file is enough. The usual one is 1 MiB |
+| `sort_lines_max` | `blk_editor_options` | The lines of the file, to sort them or to delete the ones that are twice. The usual one is 100,000 |
 | `spans_max` | `blk_view_options` | One for each 65,535 bytes that the document may ever have, and two for each fold. The usual one is enough for any text |
 
 **`blk_document_options` has an `edits_max` too, and it is another one: leave it at zero.** It is how many changes of a
@@ -36,6 +37,7 @@ typedef struct file_limits {
     uint32_t edits_max;
     uint32_t undo_steps_max;
     uint32_t written_bytes_max;
+    uint32_t sort_lines_max;
 } file_limits;
 
 static uint32_t at_least(uint64_t wanted, uint32_t least) {
@@ -50,7 +52,8 @@ static file_limits limits_of(const char *text, uint64_t bytes) {
     file_limits limits = {.text_bytes_max = bytes + 1048576};
     limits.edits_max = at_least(lines + lines / 4, 16384); // Some more lines than now.
     limits.undo_steps_max = at_least(4 * (uint64_t)limits.edits_max, 65536);
-    limits.written_bytes_max = at_least(bytes + 128 * (uint64_t)limits.edits_max, 1048576);
+    limits.written_bytes_max = at_least(3 * bytes + 128 * (uint64_t)limits.edits_max, 1048576);
+    limits.sort_lines_max = at_least(limits.edits_max, 100000);
     return limits;
 }
 ```
@@ -106,6 +109,68 @@ static blk_result command_run(
   indentation, and 10 for each bracket. Then `is_full` of `blk_document_colours_info`, `blk_document_brackets_info` or
   `blk_document_indents_info` is 1, the lines that are left are plain, and reserving makes room for them.
 
+<!-- c
+// The commands from one to another over all of a text of so many lines. None may be refused for its
+// size.
+static void commands_fit(uint32_t lines, uint32_t line_bytes, uint32_t first, uint32_t last) {
+    const uint64_t bytes = (uint64_t)lines * line_bytes;
+    char *text = malloc(bytes + 1);
+    if (text == NULL) exit(EXIT_FAILURE);
+    for (uint64_t at = 0; at < bytes; at += 1) {
+        const uint64_t inside = at % line_bytes;
+        const uint64_t first_letter = inside % 7 == 3 ? 'A' : 'a';
+        text[at] = inside % 7 == 6 ? ' ' : (char)(first_letter + (at * 7 + at / line_bytes) % 26);
+        if (inside == line_bytes - 1) text[at] = '\n';
+    }
+    text[bytes] = '\0';
+    const file_limits limits = limits_of(text, bytes);
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator,
+        .text = (const uint8_t *)text,
+        .text_bytes = bytes,
+        .text_bytes_max = limits.text_bytes_max,
+        .undo_steps_max = limits.undo_steps_max};
+    blk_document *document = NULL;
+    check(blk_document_create(&options, &document), "open");
+    const blk_editor_options editor_options = {.size = sizeof(editor_options),
+        .allocator = app_allocator,
+        .document = document,
+        .edits_max = limits.edits_max,
+        .text_bytes_max = limits.written_bytes_max,
+        .sort_lines_max = limits.sort_lines_max};
+    blk_editor *editor = NULL;
+    check(blk_editor_create(&editor_options, &editor), "make an editor");
+    blk_editor_focus_set(editor, 1);
+    for (uint32_t kind = first; kind <= last; kind += 1) {
+        for (uint32_t way = 0; way < (kind == BLK_DO_CASE ? 7U : 1U); way += 1) {
+            const blk_editor_command all = {.size = sizeof(all), .kind = BLK_DO_SELECT_ALL};
+            const blk_editor_command one = {.size = sizeof(one),
+                .kind = kind,
+                .way = way,
+                .text = (const uint8_t *)"a",
+                .text_bytes = 1};
+            const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+            (void)blk_editor_do(editor, &all, NULL);
+            blk_editor_answer answer = {.size = sizeof(answer)};
+            blk_result result = blk_editor_do(editor, &one, &answer);
+            for (uint32_t turn = 0; turn < 4 && answer.missing_bytes > 0; turn += 1) {
+                check(blk_document_reserve(document, 2 * answer.missing_bytes), "reserve");
+                result = blk_editor_do(editor, &one, &answer);
+            }
+            // What find looks for has a limit that does not follow the size of a file.
+            if (result == BLK_LIMIT_REACHED && answer.limit_full != BLK_FULL_FIND) {
+                (void)printf("command %u of %u lines: %u is full\n", (unsigned)kind,
+                    (unsigned)lines, (unsigned)answer.limit_full);
+            }
+            if (answer.is_edited != 0) (void)blk_editor_do(editor, &undo, NULL);
+        }
+    }
+    blk_editor_destroy(editor);
+    check(blk_document_destroy(document), "close");
+    free(text);
+}
+-->
+
 ```c
 int main(void) {
     // 20,000 lines of three bytes.
@@ -126,7 +191,8 @@ int main(void) {
         .allocator = app_allocator,
         .document = document,
         .edits_max = limits.edits_max,
-        .text_bytes_max = limits.written_bytes_max};
+        .text_bytes_max = limits.written_bytes_max,
+        .sort_lines_max = limits.sort_lines_max};
     blk_editor *editor = NULL;
     check(blk_editor_create(&editor_options, &editor), "make an editor");
 
@@ -138,6 +204,9 @@ int main(void) {
 
     blk_editor_destroy(editor);
     check(blk_document_destroy(document), "close");
+    commands_fit(16500, 3, 0, BLK_DO_LINE_BREAK);
+    commands_fit(101000, 4, BLK_DO_DELETE_DUPLICATES, BLK_DO_DELETE_DUPLICATES);
+    commands_fit(1500, 900, BLK_DO_CASE, BLK_DO_CASE);
     return 0;
 }
 ```

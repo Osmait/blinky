@@ -1,6 +1,7 @@
 # Getting started
 
-Blinky is a library in C. With CMake, put this repository inside of yours, or install it and look for it:
+Blinky is a library in C. With CMake, put this repository inside of yours, or install it and look for it. To build it alone and
+install it, give `-D BLK_DEVELOPER=OFF`, which leaves out its tests and its tools: they are most of what there is to compile.
 
 ```cmake
 add_subdirectory(blinky) # Or: find_package(blinky 0.8 REQUIRED CONFIG)

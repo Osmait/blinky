@@ -224,18 +224,43 @@ static void the_action_takes_selections_and_words(void) {
     world_close(&wide);
 }
 
-// The steps take room of the executor: the copy and each step. Kebab case takes 40 bytes for 8
-// letters, and upper case 16; without enough, nothing changes.
-static void without_room_nothing_changes(void) {
-    world wide;
-    world_open(&wide, "abcdefgh", 20);
-    const bk_selection all = on(0, 0, 8);
-    TEST_CHECK(world_case(&wide, &all, 1, BK_CASE_KEBAB) == BK_LIMIT_REACHED);
-    const bk_reader reader = bk_document_reader(wide.document);
-    app_text_check(&reader, "abcdefgh");
-    TEST_CHECK(world_case(&wide, &all, 1, BK_CASE_UPPER) == BK_OK);
-    app_text_check(&reader, "ABCDEFGH");
-    world_close(&wide);
+// The room of the longest two texts in a row, and `after` is the last one.
+static uint32_t two_texts(const char *text, bk_case_way way, char after[TEXT_MAX]) {
+    uint32_t room = 0;
+    uint32_t bytes = (uint32_t)strlen(text);
+    memcpy(after, text, bytes);
+    for (uint32_t step = 0; step < bk_case_steps(way); step += 1) {
+        uint8_t before[TEXT_MAX];
+        memcpy(before, after, bytes);
+        const uint32_t next = bk_case_write(
+            way, step, (bk_name){.text = before, .size = bytes}, (uint8_t *)after);
+        TEST_CHECK(next < TEXT_MAX);
+        if (bytes + next > room) room = bytes + next;
+        bytes = next;
+    }
+    after[bytes] = '\0';
+    return room;
+}
+
+// Whatever steps it has, it takes the room of two texts: the one of a step and the one before. With
+// one byte less nothing changes.
+static void it_takes_the_room_of_two_texts(void) {
+    const char *text = "ab_cD_efG hIJk";
+    for (uint32_t way = 0; way < WAYS; way += 1) {
+        char after[TEXT_MAX];
+        const uint32_t room = two_texts(text, (bk_case_way)way, after);
+        TEST_CHECK(strcmp(text, after) != 0);
+        for (uint32_t less = 0; less < 2; less += 1) {
+            world self;
+            world_open(&self, text, room - less);
+            const bk_selection all = on(0, 0, (uint32_t)strlen(text));
+            const bk_result result = world_case(&self, &all, 1, (bk_case_way)way);
+            TEST_CHECK(result == (less == 0 ? BK_OK : BK_LIMIT_REACHED));
+            const bk_reader reader = bk_document_reader(self.document);
+            app_text_check(&reader, less == 0 ? after : text);
+            world_close(&self);
+        }
+    }
 }
 
 // Two cursors in one word are refused, and the text stays. The word below in the same columns is
@@ -258,7 +283,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(ways_write_what_javascript_writes),
         TEST_CASE(the_action_takes_selections_and_words),
-        TEST_CASE(without_room_nothing_changes),
+        TEST_CASE(it_takes_the_room_of_two_texts),
         TEST_CASE(two_in_one_word_are_refused),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

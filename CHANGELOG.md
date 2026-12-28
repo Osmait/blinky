@@ -219,6 +219,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   not take the ones that have letters selected, and answers `BLK_INVALID`. The edits, and the sessions in a file, are the same.
 - **Several people in one document**: deleting words of others that are only half in the text, as the document has no room for
   the rest, is refused with `BLK_LIMIT_REACHED` if there are few runs left. With six of them it ended the app.
+- **Changing the case** of a long text to title, snake or kebab takes the room of two texts and not of up to five, so
+  `text_bytes_max` of an editor may be smaller. The guide says how much, and has a page with
+  [what a person does](docs/guide/person.md): copying, undo, the mouse, the wheel and accents.
 - **Language servers**: a server that registers several methods with one `id` and takes one of them back loses only that one. It
   lost the first one. The same `id` and method again takes the place of the one before.
 - **Window example**: `:w`, `:wa`, `:wq`, `:x` and `:up` never write over what another program wrote, however many times: only a
