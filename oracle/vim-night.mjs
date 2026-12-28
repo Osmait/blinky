@@ -138,6 +138,11 @@ const kinds = [
 		return `${outside}${maybe(3, () => one(['q', 'q ', 'é']))}<C-o>:${one(['', '', '', '.', '1', ...outside === 'A' ? [] : ['1,2', 'g/o/']])}normal ` +
 			`${moves()}${insert()}<CR>${one(['Z', 'ZY', 'Z<Left>Y', '<BS>', '<CR>Z', '<C-w>', '<C-o>xZ', '<Down>Z'])}<Esc>`;
 	}],
+	// Brackets that may be in a comment or in a string, and `%` between them.
+	[3, () => {
+		const code = many(9, () => one(['{', '}', '(', ')', '{', '}', '//', '/*', '*/', '"', 'a', ' ', '<CR>']));
+		return `${one(['O', 'o'])}${code}<Esc>${one(['', '0', 'k0', '?[({]<CR>', '?[)}]<CR>'])}${one(['%', '%', 'd%', 'v%d', '%x', 'c%Z<Esc>'])}`;
+	}],
 	// A yank that may have nothing, and a put of it, in a macro that goes on.
 	[3, () => {
 		const name = one(['', '', '"a', '"b']);

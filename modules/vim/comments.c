@@ -252,6 +252,16 @@ static bk_vim_text comments_left(const bk_vim_window *window) {
     return bk_vim_text_trim(parts.left);
 }
 
+bool bk_vim_comment_is_c(const bk_vim_window *window) {
+    comments_parts parts = {0};
+    BK_ASSERT(window->buffer != NULL);
+    if (!comments_read(window, &parts)) return false;
+    const bk_vim_text left = bk_vim_text_trim(parts.left);
+    BK_ASSERT(left.size <= parts.left.size);
+    return bk_vim_text_starts(left, BK_VIM_TEXT("//")) ||
+           bk_vim_text_starts(left, BK_VIM_TEXT("/*"));
+}
+
 uint32_t bk_vim_comment_joined(const bk_vim_window *window, uint32_t row) {
     BK_ASSERT(row > 0);
     BK_ASSERT(row <= bk_vim_row_last(window));

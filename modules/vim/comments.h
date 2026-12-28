@@ -17,6 +17,10 @@ bool bk_vim_comment_lines(bk_vim_window *window, uint32_t count);
 /// sign out.
 uint32_t bk_vim_comment_joined(const bk_vim_window *window, uint32_t row);
 
+/// Whether the language has the comments of C. As in Vim, one of `//` and `/*` says that it has
+/// both.
+bool bk_vim_comment_is_c(const bk_vim_window *window);
+
 // A comment that goes on in another line. Its line has to start with the sign, and it ends at the
 // column of `place`, as after a line break there. Without a language that has comments up to the
 // end of their line, nothing is one.

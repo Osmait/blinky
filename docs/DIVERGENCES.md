@@ -304,7 +304,8 @@ What nobody has recorded, and is not as Vim either:
 - `U` puts back a line of 4,096 bytes at most. Of a longer one it says that it is too long. As in Vim, the line is known by
   its number: after `yyP` over it, `U` writes in the line that has that number now. A step of the app that adds lines or
   takes them away forgets it, and so do two steps between two keys, for only the last one is known.
-- There is no `'comments'`. The mark of a comment, for `J` and for a line that is broken or that `r` and `o` of
+- There is no `'comments'`. `%` leaves out what is in a comment of C if `'commentstring'` starts with `//` or `/*`. The mark
+  of a comment, for `J` and for a line that is broken or that `r` and `o` of
   `'formatoptions'` start with it, is the one of `'commentstring'`, if nothing goes after the comment, and with `//` also
   `///`, `/*` and `*`. So of the others that a language has, as `//!` or `---`, only that part is one, and a `/// ` goes on as
   `/// `, where Neovim may write `//`. A `/` right after the `*` of a new line ends the comment, but not after CTRL-V.

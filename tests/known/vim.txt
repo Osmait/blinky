@@ -11,3 +11,6 @@ oa b<Esc>mb:sort u<CR>'b4guipTe
 
 [`comment` of `docs/DIVERGENCES.md`]
 VjgcgcipgJgcap
+
+[Recorded in a text without the comments of C, which `%` leaves out here because its `gc` needs them]
+gcapgcc.<C-v>jgcqa%q@a

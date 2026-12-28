@@ -5,6 +5,7 @@
 #include "base/assert.h"
 #include "base/seen.h"
 
+#include "vim/comments.h"
 #include "vim/lines.h"
 #include "vim/near.h"
 #include "vim/scratch.h"
@@ -93,6 +94,63 @@ static uint32_t brackets_skip_letter(bk_vim_text line, uint32_t at, bool is_forw
     return at;
 }
 
+/// What `%` knows of the comments of C around a place: a bracket in one is not for one that is out
+/// of it. The end of one that was not gone into says that the search started inside, and until then
+/// its brackets count.
+typedef struct brackets_comments {
+    bool skips;     // The language has them, and the cursor was not after a `//`.
+    bool is_inside; // Of a `/*` that the search went into.
+    uint32_t line;  // Where the `//` of the line is, or its size.
+    uint32_t from;  // Where another `/*` may be in the line: the `/` of a `*/` is not of both.
+} brackets_comments;
+
+/// Whether two letters are in a place.
+static bool brackets_is_sign(bk_vim_text line, uint32_t at, char first, char second) {
+    BK_ASSERT(at <= line.size);
+    return at + 1U < line.size && line.bytes[at] == (uint8_t)first &&
+           line.bytes[at + 1U] == (uint8_t)second;
+}
+
+/// Where the `//` of a line is, or its size. It is not one in a string, and as in Vim a quote after
+/// a backslash opens or closes one too, and `'"'` does not. The one of `*//*` is of two comments.
+static uint32_t brackets_comment_line(bk_vim_text line) {
+    bool is_string = false;
+    for (uint32_t at = 0; at + 1U < line.size; at += 1) {
+        const uint8_t before = at > 0 ? line.bytes[at - 1U] : 0;
+        const bool is_letter = before == '\'' && line.bytes[at + 1U] == '\'';
+        if (line.bytes[at] == '"' && !is_letter) is_string = !is_string;
+        if (is_string || !brackets_is_sign(line, at, '/', '/')) continue;
+        if (before != '*' || !brackets_is_sign(line, at + 1U, '/', '*')) return at;
+    }
+    BK_ASSERT(line.bytes != NULL || line.size == 0);
+    return line.size;
+}
+
+/// Whether a comment of several lines starts in a place. As in Vim, `*/*` is an end and a star.
+static bool brackets_is_start(bk_vim_text line, uint32_t at) {
+    BK_ASSERT(at <= line.size);
+    return brackets_is_sign(line, at, '/', '*') && (at == 0 || line.bytes[at - 1U] != '*');
+}
+
+/// A sign that the search goes over, at its first letter: the one of `at` going on, and the one
+/// before it going back.
+static void brackets_comments_sign(
+    brackets_comments *comments, bk_vim_text line, uint32_t at, bool is_forward) {
+    BK_ASSERT(comments->skips);
+    BK_ASSERT(at < line.size);
+    if (!is_forward && at == 0) return;
+    const uint32_t first = is_forward ? at : at - 1U;
+    const bool is_start = brackets_is_sign(line, first, '/', '*') && first >= comments->from;
+    const bool is_end = brackets_is_sign(line, first, '*', '/');
+    if (comments->is_inside) {
+        if (!(is_forward ? is_end : is_start)) return;
+        comments->is_inside = false;
+        if (is_forward) comments->from = first + 2U;
+    } else if (is_forward ? is_start : is_end) {
+        comments->is_inside = at < comments->line; // The `/` of `*//` is of the other sign.
+    }
+}
+
 /// What is looked for, and how deep the place is.
 typedef struct brackets_way {
     uint32_t opens;
@@ -105,6 +163,7 @@ typedef struct brackets_way {
     uint32_t rows;  // That it went through, if it is near.
     uint32_t bytes; // The same, of the lines that it got to.
     brackets_quotes quotes;
+    brackets_comments comments;
 } brackets_way;
 
 /// Whether a search that is near goes on in a line that it gets to.
@@ -130,6 +189,10 @@ static bool brackets_way_letter(brackets_way *scan, bk_vim_text line, uint32_t a
         return false;
     }
     if (letter != scan->opens && letter != scan->closes) return false;
+    if (scan->comments.skips && (scan->comments.is_inside || at >= scan->comments.line)) {
+        BK_SEEN(VIM_MATCH_COMMENT);
+        return false;
+    }
     if (scan->quotes.is_inside && !scan->quotes.starts_inside) return false;
     if (brackets_is_escaped(line, at) != scan->is_escaped) return false;
     if (letter == scan->closes && scan->depth == 0) return true;
@@ -145,6 +208,7 @@ static bool brackets_find(const bk_vim_window *window, bk_vim_place *place, brac
     bk_vim_text line = bk_vim_line(window, at.row);
     BK_ASSERT(at.row <= last);
     BK_ASSERT(scan->depth == 0);
+    if (scan->comments.skips) scan->comments.line = brackets_comment_line(line);
     while (!line.is_cut) {
         const bool is_edge = scan->is_forward ? at.column >= line.size : at.column == 0;
         if (is_edge) {
@@ -153,6 +217,8 @@ static bool brackets_find(const bk_vim_window *window, bk_vim_place *place, brac
             line = bk_vim_line(window, at.row);
             at.column = scan->is_forward ? 0U : line.size;
             if (line.is_cut || !brackets_way_goes_on(scan, line)) break;
+            scan->comments.from = 0;
+            if (scan->comments.skips) scan->comments.line = brackets_comment_line(line);
         } else {
             at.column = scan->is_forward ? bk_vim_step_after(line, at.column)
                                          : bk_vim_step_before(line, at.column);
@@ -166,6 +232,9 @@ static bool brackets_find(const bk_vim_window *window, bk_vim_place *place, brac
                 scan->quotes.starts_inside = false;
             }
             continue;
+        }
+        if (scan->comments.skips && !scan->quotes.is_inside) {
+            brackets_comments_sign(&scan->comments, line, at.column, scan->is_forward);
         }
         if (line.bytes[at.column] == '\'' && !scan->is_plain) {
             at.column = brackets_skip_letter(line, at.column, scan->is_forward);
@@ -242,23 +311,31 @@ static bool brackets_comment_end(const bk_vim_window *window, bk_vim_place *plac
     return false;
 }
 
-/// The start of a comment that is whole before a place.
-static bool brackets_comment_start(const bk_vim_window *window, bk_vim_place *place) {
+/// The start of the comment that ends in a place, or of one that ended before it too. As in Vim, it
+/// is the first `/*` after the end of another one: a comment has none inside.
+static bool brackets_comment_start(
+    const bk_vim_window *window, bk_vim_place *place, bool may_be_ended) {
     BK_ASSERT(place->row <= bk_vim_row_last(window));
     uint32_t end = place->column;
+    bool is_found = false;
     for (uint32_t left = place->row + 1U; left > 0; left -= 1) {
         const bk_vim_text line = bk_vim_line(window, left - 1U);
         if (line.is_cut) return false;
+        const uint32_t comment = brackets_comment_line(line);
         for (uint32_t at = end < line.size ? end : line.size; at >= 2; at -= 1) {
-            if (line.bytes[at - 2U] == '/' && line.bytes[at - 1U] == '*') {
-                *place = (bk_vim_place){.row = left - 1U, .column = at - 2U};
-                BK_ASSERT(place->column < line.size);
-                return true;
+            // Without a start yet, the one of `/*/` is it.
+            const bool is_both = !is_found && at > 2 && line.bytes[at - 3U] == '/';
+            if (brackets_is_sign(line, at - 2U, '*', '/') && !is_both) {
+                if (is_found || !may_be_ended) return is_found;
+                continue;
             }
+            if (at - 2U >= comment || !brackets_is_start(line, at - 2U)) continue;
+            *place = (bk_vim_place){.row = left - 1U, .column = at - 2U};
+            is_found = true;
         }
         end = BK_VIM_COLUMN_MAX;
     }
-    return false;
+    return is_found;
 }
 
 typedef enum brackets_condition {
@@ -342,13 +419,14 @@ bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place, bool *i
         const uint8_t here = line.bytes[at];
         const uint8_t after = at + 1U < line.size ? line.bytes[at + 1U] : 0;
         const uint8_t before = at > 0 ? line.bytes[at - 1U] : 0;
-        if (here == '/' && after == '*') {
-            place->column += 2U;
+        const bool is_star = here == '*' && before == '/' && after != '/';
+        if ((here == '/' && after == '*') || is_star) {
+            place->column += is_star ? 1U : 2U;
             return brackets_comment_end(window, place);
         }
         if (here == '/' && before == '*') place->column -= 1U;
         if ((here == '/' && before == '*') || (here == '*' && after == '/')) {
-            return brackets_comment_start(window, place);
+            return brackets_comment_start(window, place, false);
         }
     }
     const uint32_t blanks = bk_vim_blanks(line);
@@ -357,6 +435,9 @@ bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place, bool *i
         *is_condition = true;
         return brackets_match_condition(window, place);
     }
+    // With the cursor after a `//`, what is in a comment is text as any other. The bracket may be
+    // in the one of the line, and the cursor before it.
+    const bool skips = bk_vim_comment_is_c(window) && at < brackets_comment_line(line);
     for (uint32_t next = at; next < line.size; next = bk_vim_step_after(line, next)) {
         const uint32_t letter = bk_vim_letter_in(line, next);
         const brackets_pair pair = brackets_other(letter);
@@ -365,7 +446,8 @@ bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place, bool *i
         brackets_way scan = {.opens = letter,
             .closes = pair.other,
             .is_forward = pair.is_forward,
-            .is_escaped = brackets_is_escaped(line, next)};
+            .is_escaped = brackets_is_escaped(line, next),
+            .comments = {.skips = skips}};
         return brackets_find(window, place, &scan);
     }
     BK_ASSERT(place->column == at);
@@ -444,7 +526,7 @@ static bool brackets_jump_once(
     case BK_VIM_JUMP_METHOD_END:
         break;
     case BK_VIM_JUMP_COMMENT:
-        if (!is_forward) return brackets_comment_start(window, place);
+        if (!is_forward) return brackets_comment_start(window, place, true);
         place->column += 1U;
         return brackets_comment_end(window, place);
     case BK_VIM_JUMP_CONDITION:

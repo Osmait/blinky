@@ -2462,6 +2462,104 @@ static void two_lines_of_a_comment_are_one(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// Where `%` goes, with the comments of C.
+typedef struct match_case {
+    const char *text;
+    const char *keys;
+    uint64_t cursor;
+} match_case;
+
+/// The answers of Neovim 0.13: a bracket in a comment is not for one that is out of it, and from
+/// inside of a comment they are as any other.
+static const match_case match_cases[] = {
+    {"int f(void) {\n  // }\n  return 1;\n}\nint g;", SLASHES "12l%", 33},
+    {"int f(void) {\n  // }\n  return 1;\n}\nint g;", SLASHES "4G0%", 12},
+    {"int f(void) {\n  /* } */\n  return 1;\n}\nint g;", SLASHES "12l%", 36},
+    {"int f(void) {\n  /* } */\n  return 1;\n}\nint g;", SLASHES "4G0%", 12},
+    {"int f(void) {\n  /* }\n   } */\n  return 1;\n}\nint g;", SLASHES "12l%", 41},
+    {"int f(void) {\n  /* }\n   { } */\n  return 1;\n}\nint g;", SLASHES "5G0%", 12},
+    {"f(a, // )\nb)", SLASHES "1l%", 11},
+    {"f(a, // )\nb)", SLASHES "2G01l%", 1},
+    {"x // ( a\n b )", SLASHES "2G03l%", 12},
+    {"(http://a.b/c)", SLASHES "%", 0},
+    {"a(\"/*\", b)", SLASHES "1l%", 9},
+    {"a(\"/*\", b) */", SLASHES "9l%", 1},
+    {"{ '/*' }", SLASHES "%", 0},
+    {"{ '//' }", SLASHES "7l%", 0},
+    {"{ a */ }", SLASHES "7l%", 7},
+    {"( a // b ( \n )", SLASHES "2G01l%", 0},
+    {"( a // b ) c\n )", SLASHES "2G01l%", 0},
+    {"{ /* a // } */ }", SLASHES "%", 0},
+    {"{ /* } \n }", SLASHES "%", 0},
+    {"// {\n}", SLASHES "2G0%", 5},
+    {"/* {\n*/ }", SLASHES "2G03l%", 8},
+    {"{ /* http://x\n } */\n }", SLASHES "%", 21},
+    {"{ /* http://x\n } */\n }", SLASHES "3G01l%", 0},
+    {"{ // /* } \n } /* a */ }", SLASHES "2G012l%", 22},
+    {"/* ( */ /* ) */ )", SLASHES "3l%", 16},
+    {"{ /*/ } */ }", SLASHES "%", 6},
+    {"{ \"\\\"//\" }", SLASHES "%", 0},
+    {"{ \"a // }\n}", SLASHES "%", 8},
+    {"{ /* \"*/ }", SLASHES "%", 9},
+    {"{ /* \" } \" */ }", SLASHES "%", 14},
+    {"// a { b\n// c } d\n}", SLASHES "5l%", 14},
+    {"{\n * }\n */\n}", SLASHES "4G0%", 11},
+    {"{ '\"' // }\n}", SLASHES "%", 11},
+    {"{ // }", SLASHES "%", 0},
+    {"/* a\n// { b\n } */ }", SLASHES "2G03l%", 13},
+    {"/* a\n// { b\n } */ }", SLASHES "3G01l%", 13},
+    {"// {\n /* } */\n}", SLASHES "3l%", 9},
+    {"{ /* a *//* } */ }\n}", SLASHES "%", 17},
+    {"{ /* a *// } b\n}", SLASHES "%", 15},
+    {"{ \"*/\" /* } */ }", SLASHES "15l%", 0},
+    {"{ // /* a\n b */ c }", SLASHES "2G08l%", 0},
+    {"{ \"/*\" a\n b */ c }", SLASHES "2G08l%", 17},
+    {"{ /* } \"*/\" c\n }", SLASHES "%", 0},
+    {"{ /* } \"*/ c\n }", SLASHES "2G01l%", 0},
+    {"( a //* )\n)", SLASHES "%", 10},
+    {"( a **/ ) /** ( **/ )", SLASHES "20l%", 20},
+    // Which bracket it takes, and the start and the end of a comment.
+    {"x // (a)", SLASHES "%", 0},
+    {"/* a\n /* b */", SLASHES "2G$%", 0},
+    {"/*/ a\n/* a */", SLASHES "2G$%", 6},
+    {"{\na *///}(*/", SLASHES "2G0%", 0},
+    {"{ a // } b", SLASHES "2l%", 0},
+    {"x // (a", SLASHES "%", 0},
+    {"{ a */* } */ }", SLASHES "%", 13},
+    {"(/*/*\"{)", SLASHES "%", 7},
+    {"/* /* */", SLASHES "7l%", 0},
+    {"/* a */* b */", SLASHES "12l%", 12},
+    {"/**/*/", SLASHES "4l%", 4},
+    {"/* a */", SLASHES "l%", 6},
+    {"/*/* a */", SLASHES "8l%", 0},
+    {"x /* (a) */ (b)", SLASHES "%", 7},
+    {"x //* b */", SLASHES "8l%", 8},
+};
+
+static void a_match_leaves_the_comments_out(void) {
+    for (uint32_t index = 0; index < sizeof(match_cases) / sizeof(match_cases[0]); index += 1) {
+        const match_case *place = &match_cases[index];
+        const typed_case own = {place->text, place->keys, place->text, place->cursor};
+        check_typed(&own, 1);
+    }
+    static const typed_case cases[] = {
+        {"int f(void) {\n  // }\n  return 1;\n}\nint g;", SLASHES "f{d%", "int f(void) \nint g;",
+            11},
+        {"int f(void) {\n  // }\n  return 1;\n}\nint g;", SLASHES "4Gv%d", "int f(void) \nint g;",
+            11},
+        {"a {\n  /* } */\n}", ":set commentstring=/*\\ %s\\ */<CR>f{d%", "a ", 1},
+        // `[/` goes over the end of one, and `%` does not.
+        {"a /* x\nb */ c", SLASHES "j7l[/d$", "a \nb */ c", 1},
+        {"/* a */ /* b */ c", SLASHES "$[/D", "/* a */ ", 7},
+        {"/* a */ /* b */ c", SLASHES "$2[/D", "", 0},
+        {"/* a /* b */ c", SLASHES "$[/D", "", 0},
+        // Without the comments of C, it is text.
+        {"a {\n  // }\n}", HASH "f{d%", "a \n}", 1},
+        {"a {\n  // }\n}", "f{d%", "a \n}", 1},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// Neovim takes a quote that nobody closes, as the last one, up to the end of the text.
 static void an_attribute_may_have_the_letters_of_a_tag(void) {
     static const typed_case cases[] = {
@@ -3203,7 +3301,7 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(the_column_goes_on_after_a_command_of_an_insert),
     TEST_CASE(a_global_follows_its_lines), TEST_CASE(a_global_may_have_another_inside),
     TEST_CASE(enter_in_place_of_a_letter_is_a_change), TEST_CASE(two_lines_of_a_comment_are_one),
-    TEST_CASE(a_key_with_modifiers_moves_as_in_vim),
+    TEST_CASE(a_match_leaves_the_comments_out), TEST_CASE(a_key_with_modifiers_moves_as_in_vim),
     TEST_CASE(a_register_that_is_only_read_takes_nothing),
     TEST_CASE(a_count_of_one_is_the_line_of_the_cursor),
     TEST_CASE(a_register_before_the_dot_is_for_the_change),

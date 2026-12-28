@@ -36,6 +36,7 @@
     EACH(VIM_LINES_FOLLOW) /* a text that changed while a `:g` waited */ \
     EACH(VIM_KEY_HELD) /* a text that changed while an operator waited */ \
     EACH(VIM_ROWS_GROW) /* a block insert that another command cuts in the middle */ \
+    EACH(VIM_MATCH_COMMENT) /* a `%` that goes over a bracket in a comment */ \
     EACH(VIM_MACRO_IN_INSERT) /* a macro after CTRL-O */ \
     EACH(VIM_NORMAL_IN_INSERT) /* a `:normal` after CTRL-O */ \
     EACH(VIM_PASTE_AGAIN) /* a paste of the terminal that `.` or a macro types again */ \

@@ -339,7 +339,12 @@ static void replay_run(replay_file *file, replay_case *one, replay_report *repor
         &world, (blk_piece){.text = (const uint8_t *)text, .text_bytes = size}, cursor, window);
     world.gives_room = true;
     // What Neovim had before each case, and is not usual here.
-    (void)vim_world_command(&world, "set commentstring=//\\ %s");
+    // Its `'comments'` had none of C, except where they were written again each night, and here the
+    // ones that `%` leaves out are of this option. The cases that comment need it.
+    const char *group = one->fields[0];
+    if (strcmp(group, "comment") == 0 || strcmp(group, "night") == 0) {
+        (void)vim_world_command(&world, "set commentstring=//\\ %s");
+    }
     (void)vim_world_command(&world, "set nrformats=bin,octal,hex");
     static char setup[TEXT_BYTES];
     (void)replay_text(&file->setups[strtoul(one->fields[4], NULL, 10)], setup);

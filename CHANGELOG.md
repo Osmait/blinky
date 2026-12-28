@@ -44,6 +44,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `p` of what was yanked from an empty place, as `yi"` over `""`, puts nothing and is no error, so a macro and a mapping
   go on. E353 is only for a register that nobody wrote. `"_p` does the same.
 - **Vim**: `".p` with no insert yet is E29, and it and `@y` of a register that nobody wrote end a macro.
+- **Vim**: `%` goes over the brackets that are in a comment, if `'commentstring'` has `//` or `/*`, as Vim does. `d%` on the `{` of
+  a function with `// }` in it deleted only a part of it.
 - **Vim**: `go` takes an area up to a line break, and not to the letter before it.
 - **Vim**: `gF` over a block or over lines stopped the program.
 - **Vim**: a pattern takes whole letters, as Vim does: `.`, `\w` and `[aeo]` take an `e` with U+0301 after it, or two emoji that

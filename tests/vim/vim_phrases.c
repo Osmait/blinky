@@ -23,7 +23,7 @@ static const char *const phrase_motions[] = {"w", "b", "e", "ge", "W", "$", "0",
 static const char *const phrase_changes[] = {"x", "X", "D", "J", "gJ", "~", "p", "P", "gp", "gP",
     "]p", "[p", "dd", "yyp", "rz", "r<CR>", "<C-a>", "<C-x>", "g&", "&", "u", "<C-r>", "xp", "ddp",
     "gvd", "gv<C-a>", "Vjg<C-a>", "@a", "@@", "@:", "gcc", "ds(", "cs({", "yss\"", "gwip", "gqG",
-    "yi(p", "0y0Px", "qqyi\"$pj0q2@q"};
+    "yi(p", "0y0Px", "qqyi\"$pj0q2@q", "O{/*}<Esc>0%", "O{ // }<Esc>0d%", "%", "d%"};
 static const char *const phrase_inserts[] = {"i", "a", "I", "A", "o", "O", "R", "s", "S", "C", "cc",
     "cw", "ce", "gi", "gI", "c}", "cit", "ci(", "<C-v>jI", "<C-v>jA", "<C-v>j$A", "<C-v>jlc",
     "<C-v>jlc", "vjc", "Vjc", "<C-v>jR", "gR"};
