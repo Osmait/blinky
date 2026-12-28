@@ -141,7 +141,7 @@ const kinds = [
 	// Brackets that may be in a comment or in a string, and `%` between them.
 	[3, () => {
 		const code = many(9, () => one(['{', '}', '(', ')', '{', '}', '//', '/*', '*/', '"', 'a', ' ', '<CR>']));
-		return `${one(['O', 'o'])}${code}<Esc>${one(['', '0', 'k0', '?[({]<CR>', '?[)}]<CR>'])}${one(['%', '%', 'd%', 'v%d', '%x', 'c%Z<Esc>'])}`;
+		return `${one(['O', 'o'])}${code}<Esc>${one(['', '0', 'k0', '?[({]<CR>', '?[)}]<CR>'])}${one(['%', '%', 'd%', 'v%d', '%x', 'c%Z<Esc>', '[/', '2[/', 'd[/', ']/', 'd]*'])}`;
 	}],
 	// A yank that may have nothing, and a put of it, in a macro that goes on.
 	[3, () => {
@@ -149,6 +149,12 @@ const kinds = [
 		const yank = one(['y$', 'yi"', 'yi(', 'yiw', 'yi[', 'y0', 'yl', 'd0', 'yi\'']);
 		const put = one(['p', 'P', 'gp', 'gP', ']p', 'viwp', 'viwP', 'Vp', 'v$p', '2p', '"_p']);
 		return `:${one(['', '%', '.,$'])}normal ${name}${yank}${one(['', '$', '0', 'w'])}${/^[v2V]|_p/.test(put) ? '' : name}${put}${one(['x', 'ix', 'A;', 'jx'])}<CR>`;
+	}],
+	// What is only looked at, with a limit and without one.
+	[2, () => {
+		const seen = one(['a', '.', 'o', 'one', 'é', '\\w', '\\w*', '^.*', '^\\s*', 'n\\n', '\\n', '[(,]', ' .*', '(.*']);
+		const sign = one([one(['', '1', '2', '3', '4', '9', '0']) + one(['<lt>=', '<lt>=', '<lt>!']), one(['=', '!'])]);
+		return `:${range()}s/\\(${seen}\\)\\@${sign}${one(['.', 'n', 'e', '\\w', '\\W', ' ', 'two', '$', 'a*'])}/${one(['Z', '<lt>&>', '-'])}/${one(['', 'g'])}<CR>`;
 	}],
 	// The question of a substitution. There may be more answers than questions, and Escape ends both.
 	[2, () => `:${range()}s/${one(['a', 'o', '\\w\\+', ',', 'one'])}/${other()}/${one(['c', 'gc'])}<CR>${many(5, () => one(['n', 'n', 'y']))}${one(['q', 'l', 'a', ''])}<Esc>`],

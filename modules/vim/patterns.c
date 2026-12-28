@@ -452,6 +452,9 @@ static bool patterns_repeat(bk_vim_reading *read, uint32_t sign) {
 
 /// `\@=` and the others: what is before it is only looked at.
 static bool patterns_look(bk_vim_reading *read) {
+    const uint32_t digits = read->at;
+    (void)bk_vim_number_read(read->source, &read->at);
+    const bk_vim_text limit = bk_vim_text_part(read->source, digits, read->at);
     const bk_vim_text rest = bk_vim_text_part(read->source, read->at, read->source.size);
     static const struct {
         bk_vim_text sign;
@@ -469,7 +472,17 @@ static bool patterns_look(bk_vim_reading *read) {
         read->at += looks[index].sign.size;
         patterns_forget_cuts(read, read->groups - read->atom_groups);
         patterns_breaks(read, read->atom_first, read->out.size, BREAK_LOOKED_AT);
-        patterns_insert(read, read->atom_first, looks[index].start);
+        // `\@3<=` looks only so far back. As in Vim, the number of a `\@3=` says nothing.
+        const bool is_back = looks[index].sign.size == 2;
+        const uint32_t sign = looks[index].start.size - 1U;
+        if (is_back) {
+            patterns_insert(
+                read, read->atom_first, bk_vim_text_part(looks[index].start, sign, sign + 1U));
+            if (limit.size > 0) patterns_insert(read, read->atom_first, limit);
+            patterns_insert(read, read->atom_first, bk_vim_text_part(looks[index].start, 0, sign));
+        } else {
+            patterns_insert(read, read->atom_first, looks[index].start);
+        }
         bk_vim_build_letter(&read->out, ')');
         read->atom = BK_VIM_ATOM_PLACE;
         BK_ASSERT(read->at <= read->source.size);

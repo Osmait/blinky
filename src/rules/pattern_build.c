@@ -181,7 +181,8 @@ static void build_look(bk_pattern_workshop *shop, bk_pattern_task *task) {
         task_end(shop);
         return;
     }
-    task->mark = op_add(shop, (bk_pattern_op){.kind = node->op});
+    BK_ASSERT(node->value == 0 || node->is_back);
+    task->mark = op_add(shop, (bk_pattern_op){.kind = node->op, .value = node->value});
     task->turn = 1;
     task_push(shop, node->inside);
 }

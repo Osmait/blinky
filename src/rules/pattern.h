@@ -47,7 +47,7 @@ typedef enum bk_pattern_kind {
 typedef struct bk_pattern_op {
     uint8_t kind;
     bool is_back;   // It reads towards the start.
-    uint16_t value; // The byte, the set, the group, or the loop.
+    uint16_t value; // The byte, the set, the group, or the loop. In a look, how far back it goes.
     uint32_t to;    // Where it goes. In a run, the least and the most. In a clear, how many.
 } bk_pattern_op;
 
@@ -84,6 +84,13 @@ typedef struct bk_pattern_range {
 
 /// `\<` and `\>` are where a word starts and ends. Whoever runs it puts the kinds in `words`.
 #define BK_PATTERN_WORDS 64U
+
+/// As Vim looks behind: not farther than the line before. `(?<3=a)` and `(?<3!a)` look there only
+/// at what starts less than a letter more than 3 bytes back, and in the line before they are
+/// counted from its end. Zero is as without a number.
+#define BK_PATTERN_LOOK_LIMITS 128U
+/// The limit of a look that has only the one of the lines.
+#define BK_PATTERN_LOOK_FAR UINT16_MAX
 
 /// Of which kind of word a letter is, or zero if it is of none.
 typedef uint32_t (*bk_pattern_letter_kind)(void *context, uint32_t letter);

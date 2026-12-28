@@ -442,6 +442,30 @@ static void parse_modifiers(bk_pattern_workshop *shop) {
     shop->flags = (shop->flags | changed[0]) & ~changed[1];
 }
 
+// `(?<3=` and `(?<3!`, and also without a number. In JavaScript no name starts with a digit.
+static bool parse_look_limit(bk_pattern_workshop *shop, bk_pattern_frame *frame) {
+    const uint32_t start = shop->at;
+    uint32_t limit = 0;
+    BK_ASSERT(frame->group == 0);
+    if ((shop->flags & BK_PATTERN_LOOK_LIMITS) == 0 || !parse_skip(shop, "?<")) return false;
+    const bool is_number = parse_number(shop, &limit);
+    const bool is_not = parse_look(shop, 0) == '!';
+    if (!is_not && parse_look(shop, 0) != '=') {
+        BK_ASSERT(shop->error == BK_PATTERN_GOOD);
+        shop->at = start; // It is the name of a group.
+        if (is_number) (void)bk_pattern_fail(shop, BK_PATTERN_WRONG);
+        return is_number;
+    }
+    shop->at += 1;
+    frame->kind = BK_NODE_LOOK;
+    frame->op = is_not ? BK_OP_LOOK_NOT : BK_OP_LOOK;
+    frame->is_back = true;
+    const bool is_near = limit > 0 && limit < BK_PATTERN_LOOK_FAR;
+    frame->group = is_near ? (uint16_t)limit : BK_PATTERN_LOOK_FAR;
+    frame_open(shop, *frame);
+    return true;
+}
+
 static void parse_open(bk_pattern_workshop *shop) {
     static const struct {
         char letters[4];
@@ -453,6 +477,7 @@ static void parse_open(bk_pattern_workshop *shop) {
     BK_ASSERT(shop->groups <= BK_PATTERN_GROUPS_MAX);
     BK_ASSERT(shop->groups > 0);
     frame.groups_before = (uint16_t)shop->groups;
+    if (parse_look_limit(shop, &frame)) return;
     for (uint32_t index = 0; index < sizeof(looks) / sizeof(looks[0]); index += 1) {
         if (!parse_skip(shop, looks[index].letters)) continue;
         frame.kind = BK_NODE_LOOK;

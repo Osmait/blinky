@@ -912,6 +912,27 @@ static bool step_look(matcher *self, const bk_pattern_op *op) {
     return way_open(self, WAY_LOOK, self->op - 1U, self->at, outer);
 }
 
+// Whether a look that goes back from a place may start where it is now: the letter after the start
+// is less than `limit` bytes back. As in Vim, the bytes start again from the end of the line
+// before, and there is no line before that one.
+static bool look_is_near(matcher *self, uint32_t from, uint32_t limit) {
+    const bool is_whole = (self->pattern->flags & BK_PATTERN_WHOLE_LETTERS) != 0;
+    uint32_t end = from;
+    bool is_before = false;
+    BK_ASSERT(limit > 0);
+    BK_ASSERT(self->at <= from);
+    for (uint32_t at = from; at > self->at;) {
+        if (limit < BK_PATTERN_LOOK_FAR && end - at >= limit) return false;
+        at = is_whole ? whole_before(self, at, 0) : letter_before(self, at);
+        self->steps += 1;
+        if (*text_at(self, at) != '\n') continue;
+        if (is_before) return false;
+        is_before = true;
+        end = at;
+    }
+    return true;
+}
+
 // What is inside matched.
 static bool step_look_end(matcher *self) {
     BK_ASSERT(self->look < self->ways_count);
@@ -919,6 +940,7 @@ static bool step_look_end(matcher *self) {
     const bk_pattern_way start = ways[self->look];
     const bk_pattern_op *op = &self->pattern->ops[start.op & OP_MASK];
     BK_ASSERT(start.op >> WAY_SHIFT == WAY_LOOK);
+    if (op->value > 0 && !look_is_near(self, start.at, op->value)) return false;
     uint32_t kept = self->look;
     reach_note(self, self->at);
     self->steps += (self->ways_count - kept) / 8U;

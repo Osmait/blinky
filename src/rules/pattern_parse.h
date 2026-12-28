@@ -41,7 +41,7 @@ typedef struct bk_pattern_node {
     bool is_first_wide; // It may start with a letter that is not ASCII.
     uint16_t inside;    // The first node inside.
     uint16_t next;      // In the same list.
-    uint16_t value;     // The set, the group, or whether an assertion is wide.
+    uint16_t value;     // The set, the group, whether an assertion is wide, or how far a look goes.
     uint16_t least;
     uint16_t most;
     uint16_t groups_first; // Inside of a repetition.
@@ -59,7 +59,7 @@ typedef struct bk_pattern_frame {
     uint8_t kind; // Of the node that it will be. A sequence if it is only a parenthesis.
     uint8_t op;
     bool is_back;
-    uint16_t group;
+    uint16_t group;       // Or how far back a look goes.
     uint16_t items_first; // Of the sequence of now.
     uint16_t items_last;
     uint16_t choices_first; // The sequences before it.

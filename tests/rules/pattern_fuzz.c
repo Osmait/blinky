@@ -74,7 +74,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     static workshop *self = NULL;
     if (self == NULL) self = workshop_open();
     if (size_bytes < 2 || size_bytes > 4096) return -1;
-    uint32_t flags = data[0] % 128U;
+    uint32_t flags = data[0];
     if ((flags & BK_PATTERN_LINE_BY_LINE) != 0) flags &= ~BK_PATTERN_LINES;
     const uint32_t rest_bytes = (uint32_t)size_bytes - 2U;
     const uint32_t source_bytes = rest_bytes * data[1] / 256U;

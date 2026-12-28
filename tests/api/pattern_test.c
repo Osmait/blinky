@@ -214,6 +214,41 @@ static void the_app_says_what_a_word_is(void) {
     world_close(&world);
 }
 
+// The number of `(?<3=` is how far back the start may be.
+static void a_look_behind_may_have_a_limit(void) {
+    static pattern_world world;
+    static const struct {
+        const char *source;
+        uint64_t start; // Or UINT64_MAX.
+    } cases[] = {{"(?<3=foo)b", 3}, {"(?<2=foo)b", UINT64_MAX}, {"(?<0=foo)b", 3},
+        {"(?<65535=foo)b", 3}, {"(?<2!foo)b", 3}, {"(?<3!foo)b", UINT64_MAX},
+        {"(?<1=\xC3\xA9)c", 6}, {"(?<4=f.*)c", UINT64_MAX}, {"(?<6=f.*)c", 6},
+        // Another way that is near enough.
+        {"(?<2=foo|oo)b", 3}, {"(?<1=f?o*)b", 3}};
+    world_open(&world, "foob\xC3\xA9"
+                       "c");
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        TEST_CHECK(world_set(&world, cases[index].source, BLK_PATTERN_LOOK_LIMITS) == BLK_OK);
+        const bool is_found = world_find(&world, 0) == BLK_OK;
+        TEST_CHECK(is_found == (cases[index].start != UINT64_MAX));
+        if (is_found) TEST_CHECK(world.groups[0].start == cases[index].start);
+    }
+    TEST_CHECK(world_set(&world, "(?<3>foo)b", BLK_PATTERN_LOOK_LIMITS) == BLK_INVALID);
+    TEST_CHECK(world_set(&world, "(?<a>foo)b", BLK_PATTERN_LOOK_LIMITS) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_OK);
+    world_close(&world);
+    // Not farther than the line before.
+    world_open(&world, "a\nb\nc");
+    TEST_CHECK(world_set(&world, "(?<=b\\n)c", BLK_PATTERN_LOOK_LIMITS) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_OK);
+    TEST_CHECK(world_set(&world, "(?<=a\\nb\\n)c", BLK_PATTERN_LOOK_LIMITS) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(world_set(&world, "(?<=a\\nb\\n)c", 0) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_OK);
+    TEST_CHECK(world_set(&world, "(?<3=foo)b", 0) == BLK_INVALID); // As in JavaScript.
+    world_close(&world);
+}
+
 static void what_is_asked_is_checked(void) {
     static pattern_world world;
     world_open(&world, "a\xC3\xB1o");
@@ -255,6 +290,7 @@ int main(void) {
     it_may_take_whole_letters();
     nothing_is_found_inside_of_a_letter();
     the_app_says_what_a_word_is();
+    a_look_behind_may_have_a_limit();
     what_is_asked_is_checked();
     a_letter_has_columns();
     return 0;

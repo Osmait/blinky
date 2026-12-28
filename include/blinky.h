@@ -4170,6 +4170,10 @@ typedef struct blk_pattern blk_pattern;
 #define BLK_PATTERN_WHOLE_LETTERS 32U
 // `\<` and `\>` are where a word starts and where it ends, by `blk_pattern_words_set`.
 #define BLK_PATTERN_WORDS 64U
+// As Vim looks behind: `(?<=a)` and `(?<!a)` do not go farther than the line before. `(?<3=a)` and
+// `(?<3!a)`, its `\@3<=` and `\@3<!`, look only some 3 bytes back: a letter that starts there is
+// looked at whole. In the line before they start again from its end.
+#define BLK_PATTERN_LOOK_LIMITS 128U
 #define BLK_PATTERN_GROUPS_MAX 24U // With the whole match, which is the first one.
 
 // **Allocates**, once, some 1.5 MiB. It has no pattern yet.

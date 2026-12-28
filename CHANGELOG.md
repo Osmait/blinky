@@ -9,6 +9,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `@:` inside of a `:normal` runs the line of before, and not the `:normal` itself: `:g/foo/norm @:` changed nothing.
   The register `:` has the last line that ended, if a person typed some key of it: one that is all of a mapping or of a macro
   leaves it as it was, and does not go to the history either.
+- **Vim**: `\@3<=` and `\@3<!`, the look behind with a limit of bytes. They were refused with E383. And
+  `\@<=` and `\@<!` look only in the line of the match and in the one before it, as Vim does. A `blk_pattern` has both things
+  with the new flag `BLK_PATTERN_LOOK_LIMITS`.
 - **Vim**: CTRL-A and CTRL-X over a number that does not fit in 64 bits write 18446744073709551615, as Neovim. They wrote
   another number.
 - **Vim**: `:mark a` and `:k a` put the mark in the first letter that is no blank, as Vim does.

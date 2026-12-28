@@ -24,6 +24,11 @@ because the ones of Vim depend on an option and are not the ones of Unicode. The
 for each kind in each border made the pattern larger than its limit, and a table of ranges would be a copy of the one that
 the app has already.
 
+With `BK_PATTERN_LOOK_LIMITS` a look behind stops at the start of the line before, as in Vim, and `(?<3=…)` is one whose
+start is near. The limit is in the op, and it is asked when
+what is inside has matched: one that starts too far is one more way that fails, so the others are tried. It costs a step for
+each letter from the start to the place.
+
 Nothing is recursive. The parser keeps what is open in an array, and so does the builder.
 
 ## Memory

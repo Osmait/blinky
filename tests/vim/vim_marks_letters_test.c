@@ -116,6 +116,47 @@ static void nothing_is_found_inside_of_a_letter(void) {
     vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
 }
 
+// `\@3<=` looks at what starts less than a letter more than 3 bytes back.
+static void a_look_behind_may_have_a_limit(void) {
+    static const vim_row rows[] = {
+        {"foobar xbar", ":s/\\(foo\\)\\@3<=bar/X/g<CR>", "fooX xbar", 0},
+        {"foobar xbar", ":s/\\(foo\\)\\@3<!bar/X/g<CR>", "foobar xX", 0},
+        {"foobar xbar", ":s/\\(foo\\)\\@2<=bar/X/g<CR>", "foobar xbar", 0},
+        {"foobar xbar", ":s/\\(foo\\)\\@2<!bar/X/g<CR>", "fooX xX", 0},
+        {"foobar xbar", ":s/\\(foo\\)\\@0<=bar/X/g<CR>", "fooX xbar", 0},
+        {"foobar xbar", ":s/\\v(foo)@99999999999<=bar/X/g<CR>", "fooX xbar", 0},
+        {"fooabar fooaabar", ":s/\\(foo.*\\)\\@4<=bar/X/g<CR>", "fooaX fooaabar", 0},
+        {"foo\nbar", ":%s/\\(foo\\n\\)\\@3<=bar/X/<CR>", "foo\nX", 4},
+        {"foo\nbar", ":%s/\\(foo\\n\\)\\@2<=bar/X/<CR>", "foo\nbar", 0},
+        {"foo\n\nbar", ":%s/\\(o\\n\\n\\)\\@1<=bar/X/<CR>", "foo\n\nbar", 0},
+        {"aa\xC3\xA9"
+         "b a\xC3\xA9"
+         "b",
+            ":s/\\(\xC3\xA9\\)\\@1<=b/X/g<CR>", "aa\xC3\xA9X a\xC3\xA9X", 0},
+        {"aa\xC3\xA9"
+         "b a\xC3\xA9"
+         "b",
+            ":s/\\(a\xC3\xA9\\)\\@2<=b/X/g<CR>",
+            "aa\xC3\xA9"
+            "b a\xC3\xA9"
+            "b",
+            0},
+        {"ae\xCC\x81"
+         "b",
+            ":s/\\(.\\)\\@1<=b/X/g<CR>", "ae\xCC\x81X", 0},
+        {"aab ab b", ":s/a\\@1<!b/X/g<CR>", "aab ab X", 0},
+        {"aab ab b", ":s/\\(^\\s*aa\\)\\@2<=b/X/g<CR>", "aaX ab b", 0},
+        {"foobar", ":s/\\(foo\\)\\@3=...bar/X/<CR>", "X", 0},
+        {"foobar", ":s/\\(bar\\)\\@3!.../X/<CR>", "Xbar", 0},
+        // Not farther than the line before.
+        {"foo\n\nbar", ":%s/\\(\\n\\n\\)\\@<=bar/X/<CR>", "foo\n\nbar", 0},
+        {"foo\nx\nbar", ":%s/\\(o\\nx\\n\\)\\@<=bar/X/<CR>", "foo\nx\nbar", 0},
+        {"foo\nx\nbar", ":%s/\\(o\\nx\\n\\)\\@<!bar/X/<CR>", "foo\nx\nX", 6},
+        {"foo\nx\nbar", ":%s/\\(x\\n\\)\\@<=bar/X/<CR>", "foo\nx\nX", 6},
+    };
+    vim_world_rows(rows, (uint32_t)(sizeof(rows) / sizeof(rows[0])));
+}
+
 static void what_is_beside_a_mark(void) {
     static const vim_row rows[] = {
         {"ae\xCC\x81o", ":s/a\\ze/<lt>&>/g<CR>", "<a>e\xCC\x81o", 0},
@@ -339,7 +380,8 @@ static void a_change_of_case_changes_only_the_case(void) {
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_pattern_takes_whole_letters),
         TEST_CASE(nothing_is_found_inside_of_a_letter), TEST_CASE(what_is_beside_a_mark),
-        TEST_CASE(what_goes_over_several_letters), TEST_CASE(a_change_of_case_leaves_the_marks),
+        TEST_CASE(a_look_behind_may_have_a_limit), TEST_CASE(what_goes_over_several_letters),
+        TEST_CASE(a_change_of_case_leaves_the_marks),
         TEST_CASE(a_change_of_case_changes_only_the_case)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
