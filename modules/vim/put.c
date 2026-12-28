@@ -525,7 +525,8 @@ static bool put_end(put_work *work) {
         const uint32_t row = bk_vim_line_start(window, work->cursor.row);
         after = row + bk_vim_letter_after(window, work->cursor);
     }
-    bk_vim_insert_goes_on(window, after); // Also if the put deleted some lines before.
+    // Also if the put deleted some lines before. One in the middle of what is typed is no command.
+    if (!is_typing) bk_vim_insert_goes_on(window, after);
     const bk_vim_place start = bk_vim_in_line(window, work->start);
     const bk_vim_place end = bk_vim_in_line(window, work->end);
     // Not `bk_vim_change_marks`: a block with nothing in it may end before it starts, as in Vim.

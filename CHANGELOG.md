@@ -9,6 +9,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Transpose** and Transpose Letters with several cursors: each one does its own. When one of them had nothing to change, as a
   selection, it left its place and the others did what was of another one, as in Monaco.
 - **Join Lines** keeps the cursor of the last line when that one is empty. It went away, as in Monaco.
+- **Vim**: a register that is put whole while typing, as with `<C-r><C-o>a`, no longer moves the place where the insert goes on
+  when `.` types it again after CTRL-O. It could also stop the program if the text was shorter by then. And `.` with a `c`
+  after CTRL-O ends the insert, as `c` does.
 - **Large files**: `newline_mixed` of `blk_large_info` says that a part of the document ends its lines in more than one way: an
   edit there leaves all of its lines with one.
 - **Vim**: a `:s` of a `:g` that joins a line with the next one takes that one out of the `:g`, as in Vim. It went to the joined

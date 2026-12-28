@@ -113,6 +113,38 @@ static const char *const middle_all[][STEPS_MAX] = {
     {"qaqqayypq", "A<C-o>2@ab<Esc>", "u", "."},
 };
 
+/// A register that is put whole while typing is no command of its own, also when `.` types it again
+/// after CTRL-O: the insert goes on where the one of `.` ended.
+static void a_put_of_an_insert_is_no_command(void) {
+    static const vim_row rows[] = {
+        {"abc def\nlast", "\"ayiwAx<C-r><C-o>a<C-w><Esc>i<C-o>.Z<Esc>", "abc deZf\nlast", 6},
+        {"last\nabc", "\"ayyGAx<C-r><C-o>a<BS><BS><Esc>i<C-o>.Z<Esc>", "last\nlaZslasabcxx", 7},
+        {"last\nabc", "\"ayyGAx<C-r><C-p>a<BS><BS><Esc>i<C-o>.Z<Esc>", "last\nlaZslasabcxx", 7},
+        {"last\nabc", "\"ayyGAx<C-r><C-o>ay<Left><BS><BS><Esc>i<C-o>.Z<Esc>",
+            "last\nlaZsylasyabcxx", 7},
+        {"last\nabc", "\"ayjGAx<C-r><C-o>a<Left><C-u><Esc>i<C-o>.Z<Esc>",
+            "last\nlast\nlast\nabZcabcabcxx", 17},
+        {"abc def\nlast", "yiw$i<C-o>pZ<Esc>", "abc defabcZ\nlast", 10},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// After CTRL-O, `.` with an insert goes back to the one of before, and `.` with a `c` does not.
+static void a_change_again_ends_the_insert(void) {
+    static const vim_row rows[] = {
+        {"abc def\nabc def", "Ax<Esc>ji<C-o>.Z<Esc>", "abc defx\nabc defZx", 16},
+        {"abc def\nabc def", "ox<Esc>ji<C-o>.Z<Esc>", "abc def\nx\nabc def\nZx", 18},
+        {"abc def\nabc def", "Rx<Esc>ji<C-o>.Z<Esc>", "xbc def\nZxbc def", 8},
+        {"abc def\nabc def", "cwx<Esc>ji<C-o>.Z<Esc>", "x def\nx def", 6},
+        {"abc def\nabc def", "ccx<Esc>ji<C-o>.Z<Esc>", "x\nx", 2},
+        {"abc def\nabc def", "sx<Esc>ji<C-o>.Z<Esc>", "xbc def\nxbc def", 8},
+        {"abc def\nabc def", "vlcx<Esc>ji<C-o>.Z<Esc>", "xc def\nxc def", 7},
+        {"abc def\nabc def", "wCx<BS><Esc>j0wi<C-o>.Z<Esc>", "abc \nabc ", 8},
+        {"abc def\nabc def", "wDj0wi<C-o>.Z<Esc>", "abc \nabc Z", 9},
+    };
+    CHECK_ROWS(rows);
+}
+
 static void middle_same(vim_world *little, vim_world *plenty) {
     static char text[NOW_BYTES];
     static char text_other[NOW_BYTES];
@@ -194,7 +226,8 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(the_last_insert_inside_of_a_line),
         TEST_CASE(a_macro_ends_in_half_a_command),
         TEST_CASE(what_a_macro_starts_waits_for_no_mapping),
-        TEST_CASE(what_a_put_took_out_comes_back),
+        TEST_CASE(what_a_put_took_out_comes_back), TEST_CASE(a_put_of_an_insert_is_no_command),
+        TEST_CASE(a_change_again_ends_the_insert),
         TEST_CASE(any_room_of_the_document_ends_the_same),
         TEST_CASE(any_room_of_a_key_ends_nothing)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

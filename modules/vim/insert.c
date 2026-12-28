@@ -51,8 +51,11 @@ void bk_vim_insert_open(
     insert->left_row = BK_VIM_NOWHERE;
     insert->indent_next = BK_VIM_NOWHERE;
     insert->key_last = 0;
-    // One that `.` does after CTRL-O is still its command.
-    if (window->vim->typeahead.count <= insert->one_command_keys) insert->one_command = 0;
+    // One that `.` does after CTRL-O is still its command, but not a `c`, which is another insert.
+    const bool is_change = kind == BK_VIM_INSERT_CHANGE || kind == BK_VIM_INSERT_BLOCK_CHANGE;
+    if (is_change || window->vim->typeahead.count <= insert->one_command_keys) {
+        insert->one_command = 0;
+    }
     insert->has_changed = false;
     insert->has_kept_line = false;
     insert->has_space = false;
@@ -383,6 +386,8 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
     insert->one_command_repeats = is_one_command && window->vim->is_repeat_recording;
     if (is_one_command) window->vim->is_repeat_recording = false;
     bk_vim_repeat_keep(window->vim);
+    // An insert that `.` typed after CTRL-O took no end of a line away: it went back a letter.
+    if (!is_one_command) insert->one_command_version = bk_vim_version(window);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     return is_good && are_rows_good;
 }
