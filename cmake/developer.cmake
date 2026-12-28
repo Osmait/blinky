@@ -1092,6 +1092,11 @@ foreach(sample IN ITEMS "silent:Missed because" "empty:Now caught by")
     -D "MESSAGE=${PROJECT_SOURCE_DIR}/tests/samples/fixes_${name}.txt"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_fixes.cmake")
 endforeach()
+add_test(NAME sample_fixes_cases COMMAND ${CMAKE_COMMAND} -D "EXPECTED=No generator because"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
+  -D "MESSAGE=${PROJECT_SOURCE_DIR}/tests/samples/fixes_cases.txt"
+  -D "FILES=src/text/edit.c$<SEMICOLON>tests/text/edit_test.c"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_fixes.cmake")
 
 # Sanitizers add names of their own, so this looks only at plain builds.
 if(NOT BLK_SANITIZERS)

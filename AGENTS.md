@@ -20,6 +20,9 @@ Now caught by: the simulator, which answers and edits in any order.
 Fixes #418
 ```
 
+If all that it leaves is cases that somebody wrote, and no model, simulator, oracle or rule learned the situation, the commit
+says why too: `No generator because: the simulator does it already, and its seed 7 fails without the correction.`
+
 Then `cmake -D SINCE=HEAD~1 -P cmake/without.cmake` takes the correction away and runs the tests of the commit: one has to
 fail.
 

@@ -1,0 +1,5 @@
+The cursor stays in the text
+
+Missed because: no test looked at the end.
+Now caught by: a row for the end.
+Fixes #1
