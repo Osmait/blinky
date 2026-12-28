@@ -28,12 +28,14 @@
 #define STEPS_PER_BYTE 16U
 #define SOURCE_BYTES_MAX (1U << 16U)
 #define FLAGS_ALL                                                                                  \
-    (BLK_PATTERN_IGNORES_CASE | BLK_PATTERN_UNICODE | BLK_PATTERN_LINES | BLK_PATTERN_DOT_ALL)
+    (BLK_PATTERN_IGNORES_CASE | BLK_PATTERN_UNICODE | BLK_PATTERN_LINES | BLK_PATTERN_DOT_ALL |    \
+        BLK_PATTERN_WHOLE_LETTERS)
 
 _Static_assert(BLK_PATTERN_IGNORES_CASE == BK_PATTERN_IGNORES_CASE, "the same numbers");
 _Static_assert(BLK_PATTERN_UNICODE == BK_PATTERN_UNICODE, "the same numbers");
 _Static_assert(BLK_PATTERN_LINES == BK_PATTERN_LINES, "the same numbers");
 _Static_assert(BLK_PATTERN_DOT_ALL == BK_PATTERN_DOT_ALL, "the same numbers");
+_Static_assert(BLK_PATTERN_WHOLE_LETTERS == BK_PATTERN_WHOLE_LETTERS, "the same numbers");
 _Static_assert(BLK_PATTERN_GROUPS_MAX == BK_PATTERN_GROUPS_MAX, "the same number");
 
 // One block of the allocator of the app: this, the workshop, where the pattern stays, and the room.

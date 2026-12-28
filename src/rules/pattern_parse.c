@@ -191,14 +191,14 @@ static uint16_t node_add(bk_pattern_workshop *shop, const bk_pattern_node *node)
 }
 
 // The set that is in the draft, or the same one if it was already made.
-static uint16_t set_add(bk_pattern_workshop *shop) {
+static uint16_t set_add(bk_pattern_workshop *shop, bool takes_marks) {
     bk_set_draft *draft = &shop->draft;
     bk_set_draft_sort(draft);
     if (draft->is_full || draft->count > shop->limits.ranges_max - shop->ranges_count) {
         (void)bk_pattern_fail(shop, BK_PATTERN_TOO_LARGE);
         return 0;
     }
-    bk_pattern_set set = {.ranges_first = shop->ranges_count};
+    bk_pattern_set set = {.ranges_first = shop->ranges_count, .takes_marks = takes_marks};
     bk_pattern_range *ranges = &shop->ranges[set.ranges_first];
     for (uint32_t index = 0; index < draft->count; index += 1) {
         bk_pattern_range range = draft->ranges[index];
@@ -206,6 +206,7 @@ static uint16_t set_add(bk_pattern_workshop *shop) {
             set.ascii[range.first >> 6U] |= UINT64_C(1) << (range.first & 63U);
         }
         if (range.first > range.last) continue;
+        BK_ASSERT(set.ranges_count < UINT16_MAX);
         ranges[set.ranges_count] = range;
         set.ranges_count += 1;
     }
@@ -215,7 +216,7 @@ static uint16_t set_add(bk_pattern_workshop *shop) {
     for (uint32_t index = 0; index < shop->sets_count; index += 1) {
         const bk_pattern_set *old = &shop->sets[index];
         if (old->ranges_count != set.ranges_count || old->ascii[0] != set.ascii[0]) continue;
-        if (old->ascii[1] != set.ascii[1]) continue;
+        if (old->ascii[1] != set.ascii[1] || old->takes_marks != takes_marks) continue;
         if (bk_memory_is_equal(&shop->ranges[old->ranges_first], ranges, ranges_bytes)) {
             return (uint16_t)index;
         }
@@ -232,7 +233,8 @@ static uint16_t set_add(bk_pattern_workshop *shop) {
     return (uint16_t)(shop->sets_count - 1U);
 }
 
-static uint16_t node_add_set(bk_pattern_workshop *shop, bool is_negated) {
+// `is_letter` if the pattern has only a letter there, and not a class.
+static uint16_t node_add_set(bk_pattern_workshop *shop, bool is_negated, bool is_letter) {
     bk_set_draft *draft = &shop->draft;
     if ((shop->flags & BK_PATTERN_IGNORES_CASE) != 0) {
         bk_set_draft_add_cases(draft, (shop->flags & BK_PATTERN_UNICODE) != 0);
@@ -244,7 +246,8 @@ static uint16_t node_add_set(bk_pattern_workshop *shop, bool is_negated) {
         shop->other = *draft;
         *draft = negated;
     }
-    const uint16_t set = set_add(shop);
+    const bool is_whole = (shop->flags & BK_PATTERN_WHOLE_LETTERS) != 0;
+    const uint16_t set = set_add(shop, is_whole && !is_letter);
     if (shop->error != BK_PATTERN_GOOD) return BK_NODE_NONE;
     BK_ASSERT(set < shop->sets_count);
     const bk_pattern_set *made = &shop->sets[set];
@@ -678,7 +681,7 @@ static uint16_t parse_class(bk_pattern_workshop *shop) {
         bk_set_draft_add(draft, '-', '-');
     }
     BK_ASSERT(draft->count <= draft->count_max);
-    return node_add_set(shop, is_negated);
+    return node_add_set(shop, is_negated, false);
 }
 
 static uint16_t parse_dot(bk_pattern_workshop *shop) {
@@ -688,12 +691,12 @@ static uint16_t parse_dot(bk_pattern_workshop *shop) {
     BK_ASSERT(shop->error == BK_PATTERN_GOOD);
     if ((shop->flags & BK_PATTERN_DOT_ALL) != 0) {
         bk_set_draft_add(draft, 0, BK_PATTERN_POINT_MAX);
-        return node_add_set(shop, false);
+        return node_add_set(shop, false, false);
     }
     bk_set_draft_add(draft, '\n', '\n');
     bk_set_draft_add(draft, '\r', '\r');
     bk_set_draft_add(draft, 0x2028, 0x2029);
-    return node_add_set(shop, true);
+    return node_add_set(shop, true, false);
 }
 
 // Atoms ------------------------------------------------------------------------------------------
@@ -767,9 +770,10 @@ static uint16_t parse_backslash(bk_pattern_workshop *shop, bool *may_repeat) {
     if (may_name && parse_skip(shop, "k")) return parse_reference_by_name(shop);
     uint32_t letter = 0;
     bk_set_draft_clear(&shop->draft);
-    if (parse_escape(shop, false, &letter)) bk_set_draft_add(&shop->draft, letter, letter);
+    const bool is_letter = parse_escape(shop, false, &letter);
+    if (is_letter) bk_set_draft_add(&shop->draft, letter, letter);
     if (shop->error != BK_PATTERN_GOOD) return BK_NODE_NONE;
-    return node_add_set(shop, false);
+    return node_add_set(shop, false, is_letter);
 }
 
 static uint16_t parse_atom(bk_pattern_workshop *shop, bool *may_repeat) {
@@ -798,7 +802,7 @@ static uint16_t parse_atom(bk_pattern_workshop *shop, bool *may_repeat) {
     bk_set_draft_clear(&shop->draft);
     bk_set_draft_add(&shop->draft, letter, letter);
     BK_ASSERT(shop->draft.count == 1);
-    return node_add_set(shop, false);
+    return node_add_set(shop, false, true);
 }
 
 // Repetitions ------------------------------------------------------------------------------------

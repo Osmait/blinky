@@ -248,6 +248,7 @@ What nobody has recorded, and is not as Vim either:
 - With `BLK_VIM_FINDS_LINES`, which an app turns on, `f`, `t`, `F` and `T` go on in the other lines that the window shows, as
   the plugin flash.nvim does. What is till a letter never goes over a line break: `dtx` before a line that starts with `x`
   leaves the break.
+- A pattern that is only a mark, as U+0301 without its letter, matches the mark. In Vim it matches any letter that has it.
 - `\zs` and `\ze` inside of what is only looked at, as `\(a\zs\)\@<=b` or before a `\&`, cut nothing. Vim does the same,
   but for a `\ze` in a `\@=` that ends the pattern: `a\(b\ze\)\@=` matches `ab` there and `a` here. Its two engines do not
   agree on these, and with the old one `\(\zsa\ze\)\@<=b` never ends in `:s///g`.

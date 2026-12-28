@@ -78,8 +78,9 @@ static bool matches_prepare(bk_vim_window *window, bk_vim_text pattern, bk_vim_c
     if (vim->scratch.is_full || read.error.size > 0) return false;
     search->is_compiled = false;
     const uint32_t modes = BLK_PATTERN_LINES | (read.ignores_case ? BLK_PATTERN_IGNORES_CASE : 0U);
-    blk_result set = blk_pattern_set(
-        search->compiled, read.source.bytes, read.source.size, modes | BLK_PATTERN_UNICODE);
+    blk_result set = blk_pattern_set(search->compiled, read.source.bytes, read.source.size,
+        modes | BLK_PATTERN_UNICODE |
+            (vim->options.is_javascript ? 0U : BLK_PATTERN_WHOLE_LETTERS));
     if (set == BLK_INVALID && vim->options.is_javascript) {
         set = blk_pattern_set(search->compiled, read.source.bytes, read.source.size, modes);
     }

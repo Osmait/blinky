@@ -45,5 +45,9 @@ bk_grapheme_class bk_grapheme_classify(uint32_t point);
 /// Takes the next code point. Answers whether a grapheme ended just before it.
 bool bk_grapheme_next(bk_grapheme *state, uint32_t point);
 
+/// Whether a code point is only a mark over the letter before it, as U+0301. It is not one what
+/// joins emoji, nor a tone of skin.
+bool bk_grapheme_is_mark(uint32_t point);
+
 /// Whether two letters in a row are always of two graphemes, whatever there is before them.
 bool bk_grapheme_is_apart(uint32_t first, uint32_t second);

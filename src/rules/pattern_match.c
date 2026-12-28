@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/bytes.h"
+#include "base/grapheme.h"
 #include "base/memory.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -224,17 +225,19 @@ static inline uint32_t letter_read(const uint8_t *text, uint32_t size) {
     return letter;
 }
 
-// How many bytes the letter at a place has if the set has it, or zero.
-static inline uint32_t set_step(matcher *self, const bk_pattern_set *set, uint32_t at) {
+// A place that it looked at. It only goes forward from one way back to the next one, so nobody else
+// but them, and who looks further than where it is, has to say it.
+static inline void reach_note(matcher *self, uint32_t at) {
     BK_ASSERT(at <= self->size);
-    BK_ASSERT(set != NULL);
-    if (at == self->size) return 0;
+    BK_ASSERT(self->room != NULL);
+    if (at > self->room->reach) self->room->reach = at;
+}
+
+static uint32_t scan_point(matcher *self, uint32_t at) {
     const uint8_t *text = text_at(self, at);
-    const uint8_t first = text[0];
-    if (first < 0x80) return set_has_ascii(set, first) ? 1 : 0;
-    if (set->ranges_count == 0) return 0;
-    const uint32_t size = letter_bytes(first);
-    return set_has_wide(self->pattern, set, letter_read(text, size)) ? size : 0;
+    BK_ASSERT(at < self->size);
+    BK_ASSERT(!bk_utf8_is_tail(*text));
+    return *text < 0x80 ? *text : letter_read(text, letter_bytes(*text));
 }
 
 static inline uint32_t letter_before(matcher *self, uint32_t at) {
@@ -249,12 +252,95 @@ static inline uint32_t letter_before(matcher *self, uint32_t at) {
     return at - size;
 }
 
+// Whether a place is in the middle of what a person sees as one letter.
+static bool place_is_inside(matcher *self, uint32_t at) {
+    BK_ASSERT(at <= self->size);
+    if (at == 0 || at == self->size || *text_at(self, at) < 0x80) return false;
+    const uint32_t before = scan_point(self, letter_before(self, at));
+    BK_ASSERT(before <= BK_PATTERN_POINT_MAX);
+    return !bk_grapheme_is_apart(before, scan_point(self, at));
+}
+
+// How many bytes a letter has with all its marks.
+static uint32_t whole_bytes(matcher *self, uint32_t at) {
+    bk_grapheme state = {0};
+    uint32_t end = at;
+    BK_ASSERT(at < self->size);
+    while (end < self->size) {
+        if (bk_grapheme_next(&state, scan_point(self, end)) && end > at) break;
+        end += letter_bytes(*text_at(self, end));
+        self->steps += 1;
+    }
+    reach_note(self, end); // The letter after it had to be seen.
+    BK_ASSERT(end > at);
+    return end - at;
+}
+
+// Where the letter before a place starts, with its marks, and never before `least`.
+static inline uint32_t whole_before(matcher *self, uint32_t at, uint32_t least) {
+    BK_ASSERT(at > least);
+    uint32_t start = letter_before(self, at);
+    // Two letters of ASCII are never one, and this is nearly always so.
+    if (start == least) return start;
+    if (at - start == 1U && *text_before(self, start) < 0x80) return start;
+    while (start > least) {
+        const uint32_t before = letter_before(self, start);
+        if (bk_grapheme_is_apart(scan_point(self, before), scan_point(self, start))) break;
+        start = before;
+        self->steps += 1;
+    }
+    BK_ASSERT(start >= least);
+    while (true) {
+        const uint32_t bytes = whole_bytes(self, start);
+        if (start + bytes >= at) return start;
+        start += bytes;
+    }
+}
+
+// The same as `set_step`, with the marks of the letter. A match does not start with a set in the
+// middle of one.
+static uint32_t set_step_whole(matcher *self, const bk_pattern_set *set, uint32_t at) {
+    const uint8_t *text = text_at(self, at);
+    const uint8_t first = text[0];
+    BK_ASSERT(set->takes_marks);
+    if (first < 0x80) {
+        if (!set_has_ascii(set, first)) return 0;
+        // Two letters of ASCII are never one: a text has no `\r\n` inside.
+        reach_note(self, at + 1U);
+        const bool is_alone = at + 1U == self->size || *text_at(self, at + 1U) < 0x80;
+        return is_alone ? 1U : whole_bytes(self, at);
+    }
+    if (set->ranges_count == 0) return 0;
+    if (!set_has_wide(self->pattern, set, letter_read(text, letter_bytes(first)))) return 0;
+    if (at == self->start && place_is_inside(self, at)) return 0;
+    const uint32_t bytes = whole_bytes(self, at);
+    BK_ASSERT(bytes >= letter_bytes(first));
+    return bytes;
+}
+
+// How many bytes the letter at a place has if the set has it, or zero.
+static inline uint32_t set_step(matcher *self, const bk_pattern_set *set, uint32_t at) {
+    BK_ASSERT(at <= self->size);
+    BK_ASSERT(set != NULL);
+    if (at == self->size) return 0;
+    if (set->takes_marks) return set_step_whole(self, set, at);
+    const uint8_t *text = text_at(self, at);
+    const uint8_t first = text[0];
+    if (first < 0x80) return set_has_ascii(set, first) ? 1 : 0;
+    if (set->ranges_count == 0) return 0;
+    const uint32_t size = letter_bytes(first);
+    return set_has_wide(self->pattern, set, letter_read(text, size)) ? size : 0;
+}
+
 static inline uint32_t set_step_to(
     matcher *self, const bk_pattern_set *set, uint32_t at, bool is_back) {
     BK_ASSERT(at <= self->size);
     BK_ASSERT(set != NULL);
     if (!is_back) return set_step(self, set, at);
-    return at == 0 ? 0 : set_step(self, set, letter_before(self, at));
+    if (at == 0) return 0;
+    if (!set->takes_marks) return set_step(self, set, letter_before(self, at));
+    const uint32_t start = whole_before(self, at, 0);
+    return set_step(self, set, start) > 0 ? at - start : 0;
 }
 
 // Ways -------------------------------------------------------------------------------------------
@@ -377,14 +463,6 @@ static void way_undo(matcher *self, const bk_pattern_way *way) {
     }
 }
 
-// A place that it looked at. It only goes forward from one way back to the next one, so nobody else
-// but them, and who looks further than where it is, has to say it.
-static inline void reach_note(matcher *self, uint32_t at) {
-    BK_ASSERT(at <= self->size);
-    BK_ASSERT(self->room != NULL);
-    if (at > self->room->reach) self->room->reach = at;
-}
-
 // Steps. Each one says whether it goes on --------------------------------------------------------
 
 static inline bool step_byte(matcher *self, const bk_pattern_op *op) {
@@ -403,7 +481,7 @@ static inline bool step_byte(matcher *self, const bk_pattern_op *op) {
 
 static inline bool step_set(matcher *self, const bk_pattern_op *op) {
     const uint32_t size = set_step_to(self, &self->pattern->sets[op->value], self->at, op->is_back);
-    BK_ASSERT(size <= BK_UTF8_LETTER_BYTES_MAX);
+    BK_ASSERT(size <= self->size);
     if (size == 0) return false;
     self->at = op->is_back ? self->at - size : self->at + size;
     BK_ASSERT(self->at <= self->size);
@@ -443,6 +521,23 @@ static uint32_t run_skip(const matcher *self, const bk_pattern_known *known, uin
     return at <= end && self->size - at <= known->start ? end : BK_PLACE_NONE;
 }
 
+// How many letters of ASCII a set has from a place on, up to some, in what is at hand of the text.
+// Zero says nothing: who asks looks at the letter by itself.
+static inline uint32_t run_ascii(
+    matcher *self, const bk_pattern_set *set, uint32_t at, uint32_t letters_max) {
+    BK_ASSERT(at <= self->size);
+    BK_ASSERT(letters_max > 0);
+    if (at == self->size) return 0;
+    const uint8_t *text = text_at(self, at);
+    const uint32_t left = self->window_first + self->window_bytes - at;
+    const uint32_t limit = letters_max < left ? letters_max : left;
+    uint32_t count = 0;
+    while (count < limit && text[count] < 0x80 && set_has_ascii(set, text[count])) count += 1;
+    if (!set->takes_marks || count == 0) return count;
+    // The last one may have a mark after it.
+    return count < left && text[count] < 0x80 ? count : count - 1U;
+}
+
 // As many letters as there are. A long text takes many turns, and all but the last one stay in the
 // same op.
 static inline bool step_run(matcher *self, const bk_pattern_op *op) {
@@ -472,6 +567,16 @@ static inline bool step_run(matcher *self, const bk_pattern_op *op) {
             self->is_in_turn = count - count_before == TURN_LETTERS;
             if (self->is_in_turn) break;
             count_stop += KNOWN_LETTERS;
+        }
+        if (!op->is_back) {
+            // Up to where something else has to be done.
+            uint32_t stop = count_stop < most ? count_stop : most;
+            if (count < least && least < stop) stop = least;
+            const uint32_t letters = run_ascii(self, set, at, stop - count);
+            at += letters;
+            count += letters;
+            if (letters > 0 && count == least) least_at = at;
+            if (count == stop) continue;
         }
         const uint32_t size = set_step_to(self, set, at, op->is_back);
         if (size == 0) break;
@@ -812,6 +917,19 @@ static bool step_look_end(matcher *self) {
 
 // Going back -------------------------------------------------------------------------------------
 
+// Where a run ends without its last letter. It never gives back what is before `least_at`.
+static inline uint32_t run_give(
+    matcher *self, const bk_pattern_op *op, uint32_t at, uint32_t least_at) {
+    const bool is_whole = self->pattern->sets[op->value].takes_marks;
+    BK_ASSERT(at != least_at);
+    BK_ASSERT(op->kind == BK_OP_RUN);
+    if (!op->is_back) {
+        return is_whole ? whole_before(self, at, least_at) : letter_before(self, at);
+    }
+    const uint32_t bytes = is_whole ? whole_bytes(self, at) : letter_bytes(*text_at(self, at));
+    return at + bytes < least_at ? at + bytes : least_at;
+}
+
 // A run gives one letter back, or a lazy one takes one more. False if it cannot, or if it has no
 // steps left, and then the way is still there.
 static bool back_run(matcher *self, bk_pattern_way *way) {
@@ -825,7 +943,7 @@ static bool back_run(matcher *self, bk_pattern_way *way) {
         const bool is_known = next->kind == BK_OP_BYTE && !next->is_back && !op->is_back;
         bool is_there = false;
         do {
-            at = op->is_back ? at + letter_bytes(*text_at(self, at)) : letter_before(self, at);
+            at = run_give(self, op, at, way->more);
             self->steps += 1;
             // What comes next says at once where it makes no sense to go on.
             is_there = !is_known || at == way->more || *text_at(self, at) == next->value;
@@ -930,6 +1048,17 @@ static inline bool step_one(matcher *self, const bk_pattern_op *op) {
     }
 }
 
+// Whether a match cannot end at a place: the letter before it has a mark there. The first letter of
+// a line has none before.
+static bool end_is_cut(matcher *self, uint32_t at) {
+    BK_ASSERT(at <= self->size);
+    if ((self->pattern->flags & BK_PATTERN_WHOLE_LETTERS) == 0) return false;
+    reach_note(self, at);
+    if (at == 0 || at == self->size || *text_at(self, at) < 0x80) return false;
+    const bool is_mark = bk_grapheme_is_mark(scan_point(self, at));
+    return is_mark && *text_before(self, at) != '\n';
+}
+
 // Goes on with the match from one place.
 static bk_match_result matcher_try(matcher *self) {
     BK_ASSERT(self->is_trying);
@@ -944,8 +1073,10 @@ static bk_match_result matcher_try(matcher *self) {
         if (self->steps >= self->steps_max) return BK_MATCH_MORE;
         const bk_pattern_op *op = &ops[self->op];
         self->steps += 1;
-        if (op->kind == BK_OP_END) break;
-        if (op->kind == BK_OP_JUMP) {
+        if (op->kind == BK_OP_END) {
+            if (!end_is_cut(self, self->at)) break;
+            self->is_failing = true;
+        } else if (op->kind == BK_OP_JUMP) {
             self->op = op->to;
         } else {
             self->is_failing = !step_one(self, op);

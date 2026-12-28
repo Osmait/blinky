@@ -20,6 +20,7 @@ typedef enum bk_vim_token_kind {
 typedef struct bk_vim_token {
     bk_vim_token_kind kind;
     uint32_t letter;
+    bk_vim_text written; // The letter with its marks. Only of a `BK_VIM_TOKEN_LETTER`.
 } bk_vim_token;
 
 typedef enum bk_vim_atom {

@@ -64,7 +64,7 @@ static void task_end(bk_pattern_workshop *shop) {
 static bool set_is_byte(const bk_pattern_set *set, uint16_t *byte) {
     BK_ASSERT(byte != NULL);
     BK_ASSERT(set != NULL);
-    if (set->ranges_count > 0) return false;
+    if (set->ranges_count > 0 || set->takes_marks) return false;
     const uint32_t half = set->ascii[0] != 0 ? 0 : 1;
     const uint64_t bits = set->ascii[half];
     if (bits == 0 || (bits & (bits - 1U)) != 0) return false;
@@ -103,7 +103,7 @@ static uint16_t first_set_add(bk_pattern_workshop *shop, const bk_pattern_node *
     }
     shop->sets[shop->sets_count] = (bk_pattern_set){.ascii = {node->first[0], node->first[1]},
         .ranges_first = shop->ranges_count,
-        .ranges_count = ranges_count};
+        .ranges_count = (uint16_t)ranges_count};
     if (ranges_count > 0) {
         shop->ranges[shop->ranges_count] = (bk_pattern_range){
             .first = 0x80, .last = BK_PATTERN_POINT_MAX};

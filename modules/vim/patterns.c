@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/utf8.h"
 
 #include "vim/letters.h"
 #include "vim/lines.h"
@@ -77,17 +78,20 @@ static bool patterns_is_magic(const bk_vim_reading *read, uint32_t sign) {
 static bk_vim_token patterns_next(bk_vim_reading *read) {
     const bk_vim_text source = read->source;
     while (read->at < source.size) {
-        const uint32_t letter = bk_vim_letter_in(source, read->at);
-        read->at = bk_vim_step_after(source, read->at);
+        const uint32_t start = read->at;
+        const uint32_t letter = bk_vim_letter_in(source, start);
+        read->at = bk_vim_step_after(source, start);
         const bool is_escaped = letter == '\\' && read->at < source.size;
         if (!is_escaped) {
             const bool is_magic = patterns_is_sign(letter) && patterns_is_magic(read, letter) &&
                                   letter != '\\';
-            return (bk_vim_token){
-                .kind = is_magic ? BK_VIM_TOKEN_MAGIC : BK_VIM_TOKEN_LETTER, .letter = letter};
+            return (bk_vim_token){.kind = is_magic ? BK_VIM_TOKEN_MAGIC : BK_VIM_TOKEN_LETTER,
+                .letter = letter,
+                .written = bk_vim_text_part(source, start, read->at)};
         }
-        const uint32_t next = bk_vim_letter_in(source, read->at);
-        read->at = bk_vim_step_after(source, read->at);
+        const uint32_t escaped = read->at;
+        const uint32_t next = bk_vim_letter_in(source, escaped);
+        read->at = bk_vim_step_after(source, escaped);
         BK_ASSERT(read->at <= source.size);
         if (next == 'v' || next == 'm' || next == 'M' || next == 'V') {
             read->magic = next;
@@ -98,8 +102,9 @@ static bk_vim_token patterns_next(bk_vim_reading *read) {
         // A backslash turns the meaning of a sign over.
         const bool is_magic = patterns_is_sign(next) && next != '\\' &&
                               !patterns_is_magic(read, next);
-        return (bk_vim_token){
-            .kind = is_magic ? BK_VIM_TOKEN_MAGIC : BK_VIM_TOKEN_LETTER, .letter = next};
+        return (bk_vim_token){.kind = is_magic ? BK_VIM_TOKEN_MAGIC : BK_VIM_TOKEN_LETTER,
+            .letter = next,
+            .written = bk_vim_text_part(source, escaped, read->at)};
     }
     BK_ASSERT(read->at == source.size);
     return (bk_vim_token){.kind = BK_VIM_TOKEN_END};
@@ -235,6 +240,20 @@ static bool patterns_atom(bk_vim_reading *read, bk_vim_text text, bk_vim_atom at
     read->atom = atom;
     read->at_start = false;
     read->at_break = false;
+    return true;
+}
+
+/// A letter that was written with its marks.
+static bool patterns_marked(bk_vim_reading *read, uint32_t letter, bk_vim_text written) {
+    const uint32_t first = read->out.size;
+    const uint32_t bytes = bk_utf8_point_bytes(letter);
+    BK_ASSERT(written.size > bytes);
+    bk_vim_build_add(&read->out, BK_VIM_TEXT("(?:"));
+    bk_vim_reading_letter(&read->out, letter);
+    bk_vim_build_add(&read->out, bk_vim_text_part(written, bytes, written.size));
+    (void)patterns_atom(read, BK_VIM_TEXT(")"), BK_VIM_ATOM_LETTERS);
+    read->atom_first = first;
+    BK_ASSERT(first <= read->out.size);
     return true;
 }
 
@@ -648,7 +667,11 @@ static bool patterns_step(bk_vim_reading *read) {
         read->atom_may_be_none = false;
         read->atom_groups = 0;
     }
-    if (token.kind == BK_VIM_TOKEN_LETTER) return patterns_letter(read, token.letter);
+    if (token.kind == BK_VIM_TOKEN_LETTER) {
+        const bool has_marks = token.written.size > bk_utf8_point_bytes(token.letter);
+        return has_marks ? patterns_marked(read, token.letter, token.written)
+                         : patterns_letter(read, token.letter);
+    }
     if (token.kind == BK_VIM_TOKEN_MAGIC) return patterns_sign(read, token.letter);
     if (token.kind == BK_VIM_TOKEN_ESCAPE) return patterns_escape(read, token.letter);
     if (read->depth > 0) return bk_vim_reading_fail(read, BK_VIM_TEXT("E54: Unmatched \\("));

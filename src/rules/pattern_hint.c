@@ -120,7 +120,7 @@ static bool part_add_set(
     const uint32_t count = set_letters(shop, set, letters);
     BK_ASSERT(part->count <= SPOTS_MAX);
     if (count == 0) {
-        if (set->ranges_count > 0 || part->count == SPOTS_MAX) return false;
+        if (set->ranges_count > 0 || set->takes_marks || part->count == SPOTS_MAX) return false;
         part->spots[part->count] = (hint_spot){.count = 0};
         part->count += 1;
         return true;
@@ -142,7 +142,7 @@ static bool part_add_set(
         part->count += 1;
     }
     BK_ASSERT(part->count <= SPOTS_MAX);
-    return is_same;
+    return is_same && !set->takes_marks;
 }
 
 // The same for a repetition: only what is in it always.

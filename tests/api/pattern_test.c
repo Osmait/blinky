@@ -77,6 +77,32 @@ static void it_finds_from_a_place(void) {
     world_close(&world);
 }
 
+// `e` and U+0301 are one letter, and so are two emoji that are joined.
+static void it_may_take_whole_letters(void) {
+    static pattern_world world;
+    world_open(&world, "ae\xCC\x81o \xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7");
+    const uint32_t flags = BLK_PATTERN_UNICODE | BLK_PATTERN_WHOLE_LETTERS;
+    TEST_CHECK(world_set(&world, "[e]", flags) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_OK);
+    world_is(&world, 0, 1, 4);
+    TEST_CHECK(world_find(&world, 4) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(world_set(&world, "e", flags) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(world_set(&world, "e", BLK_PATTERN_UNICODE) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_OK);
+    // Giving letters back, and looking at the ones before.
+    TEST_CHECK(world_set(&world, "([^]+)[^]o", flags) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_OK);
+    world_is(&world, 1, 0, 1);
+    TEST_CHECK(world_set(&world, "(?<=[e])o", flags) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_OK);
+    world_is(&world, 0, 4, 5);
+    TEST_CHECK(world_set(&world, ".$", flags) == BLK_OK);
+    TEST_CHECK(world_find(&world, 0) == BLK_OK);
+    world_is(&world, 0, 6, 17);
+    world_close(&world);
+}
+
 static void what_is_asked_is_checked(void) {
     static pattern_world world;
     world_open(&world, "a\xC3\xB1o");
@@ -115,6 +141,7 @@ static void a_letter_has_columns(void) {
 
 int main(void) {
     it_finds_from_a_place();
+    it_may_take_whole_letters();
     what_is_asked_is_checked();
     a_letter_has_columns();
     return 0;

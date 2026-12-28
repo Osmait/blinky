@@ -53,7 +53,9 @@ typedef struct bk_pattern_op {
 typedef struct bk_pattern_set {
     uint64_t ascii[2];
     uint32_t ranges_first;
-    uint32_t ranges_count;
+    uint16_t ranges_count;
+    bool takes_marks; // With each letter, all that a person sees as one with it.
+    uint8_t unused;
 } bk_pattern_set;
 
 typedef struct bk_pattern_range {
@@ -72,6 +74,11 @@ typedef struct bk_pattern_range {
 /// Each line of the text is a text apart: nothing matches a `\n`, and `^` and `$` are the ends of
 /// the line. It is not with `BK_PATTERN_LINES`.
 #define BK_PATTERN_LINE_BY_LINE 16U
+
+/// As Vim reads a text: a class, a dot and the ones like them take a letter with its marks, as `e`
+/// and U+0301, but do not start in the middle of one. A letter of the pattern is only itself, and
+/// no match ends before a mark.
+#define BK_PATTERN_WHOLE_LETTERS 32U
 
 #define BK_PATTERN_NO_OP UINT32_MAX
 

@@ -23,6 +23,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `.` after a `p` of an empty register is that `p`. It did the command before it again, so `dd"qp.` deleted two lines.
 - **Vim**: `go` takes an area up to a line break, and not to the letter before it.
 - **Vim**: `gF` over a block or over lines stopped the program.
+- **Vim**: a pattern takes whole letters, as Vim does: `.`, `\w` and `[aeo]` take an `e` with U+0301 after it, or two emoji that
+  are joined, and `e` alone is not there. `:s/./x/g` cut them. A `blk_pattern` does the same with the new flag
+  `BLK_PATTERN_WHOLE_LETTERS`.
 - **Vim**: `gwgw` in a line that starts with blanks and a mark, as U+0301 alone, stopped the program. A blank with a mark over it
   is not where a line breaks.
 - **Vim**: `.` after a command over an area types the keys of the selection again, as Neovim 0.13 does: after `viwd` it deletes

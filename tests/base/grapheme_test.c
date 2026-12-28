@@ -75,6 +75,18 @@ static void what_is_apart_never_depends_on_the_text_before(void) {
     }
 }
 
+static void what_is_only_a_mark(void) {
+    static const uint32_t marks[] = {0x0301, 0x094D, 0x20DD, 0xFE0F, 0x0E31};
+    static const uint32_t others[] = {
+        'a', '\n', 0xE9, 0x200B, 0x200C, 0x200D, 0x093E, 0x1161, 0x1F1E6, 0x1F3FD, 0x1F600};
+    for (uint32_t index = 0; index < sizeof(marks) / sizeof(marks[0]); index += 1) {
+        TEST_CHECK(bk_grapheme_is_mark(marks[index]));
+    }
+    for (uint32_t index = 0; index < sizeof(others) / sizeof(others[0]); index += 1) {
+        TEST_CHECK(!bk_grapheme_is_mark(others[index]));
+    }
+}
+
 static void a_family_and_flags(void) {
     static const uint32_t family[] = {0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467, 0xFE0F};
     bk_grapheme state = {.has_last = false};
@@ -100,6 +112,7 @@ int main(void) {
         TEST_CASE(every_case_of_unicode_passes),
         TEST_CASE(what_is_apart_never_depends_on_the_text_before),
         TEST_CASE(a_family_and_flags),
+        TEST_CASE(what_is_only_a_mark),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

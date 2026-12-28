@@ -86,6 +86,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     "${PROJECT_SOURCE_DIR}/docs/DIVERGENCES.md")
   set_tests_properties(vim_missing_test PROPERTIES TIMEOUT 60
     ENVIRONMENT "${sanitizer_environment}")
+  blinky_vim_test(vim_marks_letters_test tests/vim/vim_marks_letters_test.c tests/vim/vim_world.c
+    tests/text/app.c)
   blinky_vim_test(vim_near_test tests/vim/near_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test_parts(vim_screen_test 3 tests/vim/vim_screen_test.c tests/vim/vim_world.c
     tests/text/app.c)

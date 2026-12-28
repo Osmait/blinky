@@ -4164,7 +4164,11 @@ typedef struct blk_pattern blk_pattern;
 #define BLK_PATTERN_UNICODE 2U      // `u`
 #define BLK_PATTERN_LINES 4U        // `m`
 #define BLK_PATTERN_DOT_ALL 8U      // `s`
-#define BLK_PATTERN_GROUPS_MAX 24U  // With the whole match, which is the first one.
+// As Vim reads a text: a class, a dot and the ones like them take a letter with its marks, as `e`
+// and U+0301, and do not start in the middle of one. A letter of the pattern is only itself, and no
+// match ends before a mark.
+#define BLK_PATTERN_WHOLE_LETTERS 32U
+#define BLK_PATTERN_GROUPS_MAX 24U // With the whole match, which is the first one.
 
 // **Allocates**, once, some 1.5 MiB. It has no pattern yet.
 blk_result blk_pattern_create(const blk_allocator *allocator, blk_pattern **pattern);
