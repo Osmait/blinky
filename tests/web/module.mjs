@@ -513,11 +513,11 @@ test("the settings go over the constants only once", () => {
             return entries(of);
         };
         try {
-            editor.settings();
-            editor.viewSettings();
-            times = 0;
-            editor.settings({ tabSize: 3, autoIndent: "keep" });
-            editor.viewSettings({ wrap: "on" });
+            for (let round = 0; round < 2; round += 1) {
+                times = 0;
+                editor.settings({ tabSize: 3 + round, autoIndent: "keep" });
+                editor.viewSettings({ wrap: "on" });
+            }
         } finally {
             Object.entries = entries;
         }
