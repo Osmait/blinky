@@ -4,6 +4,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- Destroying an editor or a view under a window of Vim, or a language of tree-sitter before its parses, **stops the program**
+  there, and a document that `blinky_lsp.h` has open is BLK_BUSY. The next key read memory that went back.
+  `blk_vim_window_open` is BLK_INVALID with an editor of another document or a view of another editor. What an app has over
+  the core may say the same, with `blk_document_use_start`, `blk_editor_use_start` and `blk_view_use_start` and their ends.
 - **Patterns**: one letter may be repeated up to 65,534 times, as in `.{2000,}`, and not only 1,000. `a{1,65535}` had no
   limit and is refused now. In **Vim**, `\v` alone is found everywhere, `\%#=1` and `\%C` do nothing, and `\g` is a `g`.
 - **Vim**: `gw` ended the app if a line of the paragraph ended with a blank and a loose mark. `:sort /a\|b/` and

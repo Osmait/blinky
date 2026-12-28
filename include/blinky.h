@@ -634,6 +634,11 @@ typedef struct blk_author {
 // cannot be destroyed until it is taken away. BLK_BUSY in the middle of a sequence of an editor.
 blk_result blk_document_author_set(blk_document *document, const blk_author *author);
 
+// Something that is not of this header keeps the document, as `blinky_lsp.h`, and it left it.
+// Between both, destroying the document is BLK_BUSY. Each start has its end.
+void blk_document_use_start(blk_document *document);
+void blk_document_use_end(blk_document *document);
+
 // Cursors over a document, and the commands of Monaco that move them and edit. Only with
 // `BLK_UNSTABLE`: this part may change in any version until it is stable.
 typedef struct blk_editor blk_editor;
@@ -758,6 +763,15 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
 
 // Its anchors leave its document, and its memory goes back.
 void blk_editor_destroy(blk_editor *editor);
+
+// The document that it was made with.
+blk_document *blk_editor_document(const blk_editor *editor);
+
+// Something that is not of this header keeps the editor, as a window of `blinky_vim.h`, and it left
+// it. Destroying the editor between both stops the program there, and not later, when somebody
+// reads memory that went back. Each start has its end.
+void blk_editor_use_start(blk_editor *editor);
+void blk_editor_use_end(blk_editor *editor);
 
 blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings *settings);
 // The ones that it has now, as they were given: what was zero is zero. To change one of them, the
@@ -1848,6 +1862,11 @@ blk_result blk_view_create(const blk_view_options *options, blk_view **view);
 
 // Before its editor.
 void blk_view_destroy(blk_view *view);
+
+// The editor that it was made with. The other two are as the ones of an editor.
+blk_editor *blk_view_editor(const blk_view *view);
+void blk_view_use_start(blk_view *view);
+void blk_view_use_end(blk_view *view);
 
 // Another size, another font or another option. The text that was on the screen stays there.
 blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settings);

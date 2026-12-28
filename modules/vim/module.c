@@ -317,6 +317,8 @@ blk_result blk_vim_window_open(blk_vim *vim, blk_document *document, blk_editor 
     BK_ASSERT(vim != NULL);
     BK_ASSERT(window_number != NULL);
     if (document == NULL || editor == NULL) return BLK_INVALID;
+    if (blk_editor_document(editor) != document) return BLK_INVALID;
+    if (view != NULL && blk_view_editor(view) != editor) return BLK_INVALID;
     bk_vim_window *window = NULL;
     for (uint32_t index = 0; index < vim->windows_max && window == NULL; index += 1) {
         if (vim->windows[index].buffer == NULL) window = &vim->windows[index];
@@ -328,6 +330,8 @@ blk_result blk_vim_window_open(blk_vim *vim, blk_document *document, blk_editor 
     window->change_at = window->buffer->changes_count;
     window->editor = editor;
     window->view = view;
+    blk_editor_use_start(editor); // Until it closes, so neither may go before.
+    if (view != NULL) blk_view_use_start(view);
     window->version = bk_vim_version(window);
     blk_selection main = {0};
     (void)blk_editor_selections(editor, &main, 1);
@@ -369,6 +373,8 @@ blk_result blk_vim_window_close(blk_vim *vim, uint32_t window_number) {
         buffer->document = NULL;
     }
     window->buffer = NULL;
+    blk_editor_use_end(window->editor);
+    if (window->view != NULL) blk_view_use_end(window->view);
     BK_ASSERT(vim->keys_window != window->id);
     return BLK_OK;
 }

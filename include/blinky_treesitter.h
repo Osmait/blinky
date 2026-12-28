@@ -61,7 +61,8 @@ typedef struct blk_ts_language blk_ts_language;
 blk_result blk_ts_language_create(const blk_allocator *allocator,
     const blk_ts_language_options *options, blk_ts_language **language, uint32_t *error_byte);
 
-// After every parse that uses it is destroyed, so nobody runs with it.
+// After every parse that uses it is destroyed, so nobody runs with it. Before, it stops the
+// program.
 void blk_ts_language_destroy(blk_ts_language *language);
 
 // None of these may be zero.

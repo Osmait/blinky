@@ -170,9 +170,27 @@ static void a_window_needs_a_document_and_an_editor(void) {
     close();
 }
 
+// It showed one text and wrote in another one (#744).
+static void a_window_is_of_one_document(void) {
+    static vim_world there;
+    open();
+    vim_world_open(&there, vim_piece("AB\nCD"), 0, (vim_world_size){.columns = 20, .rows = 4});
+    uint32_t number = 0;
+    TEST_CHECK(
+        blk_vim_window_open(world.vim, world.document, there.editor, NULL, &number) == BLK_INVALID);
+    TEST_CHECK(blk_vim_window_open(world.vim, world.document, world.editor, there.view, &number) ==
+               BLK_INVALID);
+    TEST_CHECK(number == 0);
+    TEST_CHECK(blk_vim_window_open(world.vim, there.document, there.editor, there.view, &number) ==
+               BLK_OK);
+    TEST_CHECK(blk_vim_window_close(world.vim, number) == BLK_OK);
+    vim_world_close(&there);
+    close();
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_wrong_text_is_refused_everywhere),
         TEST_CASE(a_struct_of_another_version_is_refused_everywhere),
-        TEST_CASE(a_window_needs_a_document_and_an_editor)};
+        TEST_CASE(a_window_needs_a_document_and_an_editor), TEST_CASE(a_window_is_of_one_document)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

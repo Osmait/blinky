@@ -6,6 +6,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/users.h"
 #include "rules/pattern_match.h"
 #include "rules/pattern_parse.h"
 #include "treesitter/block.h"
@@ -41,6 +42,8 @@ struct blk_ts_language {
     bk_ts_colours colours;
     blk_allocator allocator;
     uint64_t size_bytes;
+    bk_users *users; // Parses: `counted`, also for who may not change the rest.
+    bk_users counted;
 };
 
 typedef struct language_layout {
@@ -115,6 +118,8 @@ blk_result blk_ts_language_create(const blk_allocator *allocator,
     blk_ts_language *self = made.self;
     self->allocator = *allocator;
     self->size_bytes = arena.size_bytes;
+    bk_users_open(&self->counted);
+    self->users = &self->counted;
     bk_ts_block_open(&self->colours.block, made.block, QUERY_BLOCK_BYTES, QUERY_STACK_BYTES);
     bk_arena patterns = bk_arena_open(made.patterns, QUERY_PATTERNS_BYTES);
     const bk_ts_colours_source source = {.grammar = (const TSLanguage *)own.grammar,
@@ -136,6 +141,7 @@ blk_result blk_ts_language_create(const blk_allocator *allocator,
 void blk_ts_language_destroy(blk_ts_language *language) {
     BK_ASSERT(language != NULL);
     BK_ASSERT(language->size_bytes > QUERY_BLOCK_BYTES);
+    BK_ASSERT(!bk_users_has_any(&language->counted)); // The parses go first.
     bk_app_memory_release(&language->allocator, language, language->size_bytes);
 }
 
@@ -151,6 +157,7 @@ typedef enum parse_state {
 struct blk_ts_parse {
     bk_ts_parse inside;
     const blk_ts_language *language;
+    bk_users *used; // The one of `language`.
     blk_allocator allocator;
     uint64_t size_bytes;
 
@@ -224,6 +231,7 @@ blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_lang
     blk_ts_parse *self = parse_lay(&arena, &own, &block);
     bk_arena_seal(&arena);
     self->language = language;
+    bk_users_use(&self->used, language->users);
     self->allocator = *allocator;
     self->size_bytes = arena.size_bytes;
     bk_ts_block_open(&self->inside.block, block, own.block_bytes, own.stack_bytes);
@@ -236,6 +244,7 @@ void blk_ts_parse_destroy(blk_ts_parse *parse) {
     BK_ASSERT(parse != NULL);
     BK_ASSERT(parse->language != NULL);
     if (parse->snapshot != NULL) blk_snapshot_release(parse->snapshot);
+    bk_users_use(&parse->used, NULL);
     bk_app_memory_release(&parse->allocator, parse, parse->size_bytes);
 }
 

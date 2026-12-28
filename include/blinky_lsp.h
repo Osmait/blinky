@@ -175,7 +175,7 @@ uint32_t blk_lsp_encoding(const blk_lsp *lsp);
 // Documents ---------------------------------------------------------------------------------------
 
 // The server has the text of each one, and gets only what changes in it. For that the client keeps
-// one snapshot of each, so a document is closed here before it is destroyed.
+// one snapshot of each, so a document is closed here before it is destroyed, or it is BLK_BUSY.
 //
 // That snapshot is there until the next change is told. So in a document that is almost full a
 // command may answer BLK_SNAPSHOT_HOLDS_MEMORY although the app has no snapshot, and then waiting

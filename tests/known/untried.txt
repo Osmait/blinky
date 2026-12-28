@@ -62,3 +62,13 @@ blk_ts_language_destroy
 
 [a number that never changes]
 blk_version
+
+[the modules call them each time that they take an object or leave it, and their fuzzers drive the modules]
+blk_document_use_end
+blk_document_use_start
+blk_editor_document
+blk_editor_use_end
+blk_editor_use_start
+blk_view_editor
+blk_view_use_end
+blk_view_use_start

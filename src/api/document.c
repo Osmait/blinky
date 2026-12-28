@@ -6,6 +6,7 @@
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "base/users.h"
 #include "text/anchors.h"
 #include "text/author.h"
 #include "text/change.h"
@@ -63,6 +64,21 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
 blk_result blk_document_destroy(blk_document *document) {
     BK_ASSERT(document != NULL);
     return bk_api_result(bk_document_destroy(bk_api_document(document)));
+}
+
+void blk_document_use_start(blk_document *document) {
+    BK_ASSERT(document != NULL);
+    bk_users *users = &bk_api_document(document)->users;
+    bk_users *used = NULL;
+    bk_users_use(&used, users);
+    BK_ASSERT(bk_users_has_any(users));
+}
+
+void blk_document_use_end(blk_document *document) {
+    BK_ASSERT(document != NULL);
+    bk_users *used = &bk_api_document(document)->users;
+    BK_ASSERT(bk_users_has_any(used));
+    bk_users_use(&used, NULL);
 }
 
 blk_result blk_document_reserve(blk_document *document, uint64_t text_bytes) {

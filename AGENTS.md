@@ -32,6 +32,7 @@ fail.
 | Something changed in the middle: another window, the app, a late answer | The simulator, `tests/simulator/`: teach it the action that was missing. It goes over every pair of them |
 | It had no room, or no memory, in the middle | `tests/api/room_each_test.c`: each command with every limit just before it fits |
 | A command loses a cursor, depends on the order in which they were made, or undo leaves something else | `tests/api/every_command_test.c`: rules for every command, also the ones that come later. Add the rule. What breaks one on purpose is in `tests/known/commands.txt`, with its reason |
+| An app destroys, or gives, one object in the place of another one | `tests/api/every_order_test.c`: a row for each kind of the headers, or it fails |
 | It is slow, or it stops for seconds | A row in `tests/growth/`: the same work with four times as much text, lines or cursors. `growth_sweep` has every command already: add the text or the cursors that it lacked |
 | It loses a text or damages a file | The simulator for the core, and `cmake/check_terminal.cmake` for an example |
 | It is not what Monaco or Vim does | A case that was recorded from them, in `parity/` or `tests/vim/`, and the oracle that makes new ones for `cmake/compare.cmake` |

@@ -73,7 +73,8 @@ void blk_vim_destroy(blk_vim *vim);
 // A window is a cursor over a document. `editor` is of that document, and gets the selection after
 // each call. `view` is of that editor and may be NULL: then nothing knows about the screen, CTRL-D
 // counts lines, and `H` does nothing. A document has as many windows as the app wants, and its
-// marks are of all of them. A window is closed before its document, its editor and its view.
+// marks are of all of them. A window is closed before its document, its editor and its view, as
+// destroying one of them first stops the program. BLK_INVALID if they are of other ones.
 //
 // It starts in Normal mode. `*window_number` is from 1 on.
 blk_result blk_vim_window_open(blk_vim *vim, blk_document *document, blk_editor *editor,

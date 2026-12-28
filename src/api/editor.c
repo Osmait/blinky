@@ -152,7 +152,8 @@ typedef struct api_editor {
     event_told event; // Of the sequence that is open, or of what the app types.
     bool is_event_kept;
     bool is_typing; // Between `blk_editor_typing_start` and its end.
-    bk_users users; // Suggestions, a next edit, and finds and echoes that are open.
+    // Suggestions, a next edit, finds and echoes that are open, and who said it: `use_start`.
+    bk_users users;
     bk_users *used[USES_COUNT];
 } api_editor;
 
@@ -307,6 +308,28 @@ blk_result blk_editor_settings_get(const blk_editor *editor, blk_editor_settings
     BK_ASSERT(settings_check(&self->settings) == BLK_OK);
     bk_app_editor_settings_write(settings, &self->settings);
     return BLK_OK;
+}
+
+blk_document *blk_editor_document(const blk_editor *editor) {
+    const api_editor *self = api_of_const(editor);
+    BK_ASSERT(self->editor.document != NULL);
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
+    return (blk_document *)self->editor.document;
+}
+
+void blk_editor_use_start(blk_editor *editor) {
+    bk_users *users = bk_api_editor_users(editor);
+    bk_users *used = NULL;
+    bk_users_use(&used, users);
+    BK_ASSERT(used == users);
+    BK_ASSERT(bk_users_has_any(users));
+}
+
+void blk_editor_use_end(blk_editor *editor) {
+    bk_users *used = bk_api_editor_users(editor);
+    BK_ASSERT(bk_users_has_any(used));
+    bk_users_use(&used, NULL);
+    BK_ASSERT(used == NULL);
 }
 
 bk_editor *bk_api_editor(blk_editor *editor) {

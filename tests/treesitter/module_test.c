@@ -1363,6 +1363,17 @@ static void the_largest_options(void) {
     world_close(&self);
 }
 
+// It ends the process where it runs (#744).
+static void a_language_before_its_parse(void) {
+    static world self;
+    world_open(&self, "json", "[1]", 4U << 20U);
+    blk_ts_language_destroy(self.language);
+}
+
+static void a_wrong_order_stops_the_app(void) {
+    TEST_CHECK_ASSERTS(a_language_before_its_parse, "bk_users_has_any");
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(colours_of_c),
@@ -1397,6 +1408,7 @@ int main(void) {
         TEST_CASE(a_long_line_is_not_painted_whole),
         TEST_CASE(a_long_node_changes_whole),
         TEST_CASE(sessions_in_a_long_line),
+        TEST_CASE(a_wrong_order_stops_the_app),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

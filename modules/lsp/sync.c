@@ -50,7 +50,9 @@ void bk_lsp_sync_close(bk_lsp_sync *self) {
     BK_ASSERT(self->documents != NULL);
     BK_ASSERT(self->documents_max > 0);
     for (uint32_t index = 0; index < self->documents_max; index += 1) {
-        if (self->documents[index].number > 0) sync_release(&self->documents[index]);
+        bk_lsp_document *one = &self->documents[index];
+        if (one->number > 0) sync_release(one);
+        if (one->number > 0 && one->document != NULL) blk_document_use_end(one->document);
     }
 }
 
@@ -628,6 +630,7 @@ bool bk_lsp_sync_close_alone(bk_lsp_client *client, bk_lsp_document *one) {
 void bk_lsp_sync_drop(bk_lsp_document *one) {
     BK_ASSERT(one->document != NULL);
     sync_release(one);
+    blk_document_use_end(one->document);
     one->document = NULL;
     BK_ASSERT(one->number > 0);
 }
@@ -708,9 +711,11 @@ bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece a
     if (returns) {
         BK_ASSERT(one->is_told);
         BK_ASSERT(one->next == BK_LSP_CELL_NONE);
+        blk_document_use_start(document);
         one->document = document;
         return BK_OK;
     }
+    blk_document_use_start(document);
     *one = (bk_lsp_document){.document = document,
         .version = 1,
         .notebook = notebook,

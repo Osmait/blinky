@@ -585,7 +585,7 @@ blk_result blk_view_create(const blk_view_options *options, blk_view **view) {
 void blk_view_destroy(blk_view *view) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
-    BK_ASSERT(!bk_users_has_any(&self->users)); // The sticky lines go first.
+    BK_ASSERT(!bk_users_has_any(&self->users)); // The sticky lines go first, and a window of Vim.
     for (uint32_t what = 0; what < VIEW_USES_COUNT; what += 1) {
         bk_users_use(&self->used[what], NULL);
     }
@@ -640,6 +640,28 @@ bk_layers bk_api_view_layers(api_view *self) {
     layers.count += bk_api_view_bracket_layers(self, &layers.layers[layers.count]);
     BK_ASSERT(layers.count <= BK_LAYERS_MAX);
     return layers;
+}
+
+blk_editor *blk_view_editor(const blk_view *view) {
+    const api_view *self = bk_api_view_const(view);
+    BK_ASSERT(self->owner != NULL);
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
+    return self->owner;
+}
+
+void blk_view_use_start(blk_view *view) {
+    bk_users *users = bk_api_view_users(view);
+    bk_users *used = NULL;
+    bk_users_use(&used, users);
+    BK_ASSERT(used == users);
+    BK_ASSERT(bk_users_has_any(users));
+}
+
+void blk_view_use_end(blk_view *view) {
+    bk_users *used = bk_api_view_users(view);
+    BK_ASSERT(bk_users_has_any(used));
+    bk_users_use(&used, NULL);
+    BK_ASSERT(used == NULL);
 }
 
 blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations) {

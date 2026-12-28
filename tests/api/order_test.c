@@ -128,7 +128,49 @@ static void a_document_with_who_follows_it_is_busy(void) {
     document_close();
 }
 
+// As a module that is over the public API does (#744).
+static void who_keeps_something_says_it(void) {
+    document_open();
+    blk_document_use_start(document);
+    TEST_CHECK(blk_document_destroy(document) == BLK_BUSY);
+    blk_document_use_end(document);
+    editor_open();
+    TEST_CHECK(blk_editor_document(editor) == document);
+    view_open();
+    TEST_CHECK(blk_view_editor(view) == editor);
+    blk_view_use_start(view);
+    blk_view_use_start(view);
+    blk_view_use_end(view);
+    blk_view_use_end(view);
+    blk_view_destroy(view);
+    blk_editor_use_start(editor);
+    blk_editor_use_end(editor);
+    blk_editor_destroy(editor);
+    document_close();
+}
+
 // Each of these ends the process where it runs.
+
+static void an_editor_that_is_used(void) {
+    document_open();
+    editor_open();
+    blk_editor_use_start(editor);
+    blk_editor_destroy(editor);
+}
+
+static void a_view_that_is_used(void) {
+    document_open();
+    editor_open();
+    view_open();
+    blk_view_use_start(view);
+    blk_view_destroy(view);
+}
+
+static void an_end_without_its_start(void) {
+    document_open();
+    editor_open();
+    blk_editor_use_end(editor);
+}
 
 static void colours_before_their_editor(void) {
     document_open();
@@ -284,7 +326,8 @@ static void the_wrong_order_stops_the_app(void) {
         languages_before_their_colours, languages_before_their_editor,
         decorations_before_their_view, given_before_their_view, finding_before_its_view,
         echoes_before_their_view, an_editor_before_its_finding, an_editor_before_its_suggestions,
-        a_view_before_its_sticky_lines, picks_before_their_proposals};
+        a_view_before_its_sticky_lines, picks_before_their_proposals, an_editor_that_is_used,
+        a_view_that_is_used, an_end_without_its_start};
     for (uint32_t index = 0; index < sizeof(wrong) / sizeof(wrong[0]); index += 1) {
         TEST_CHECK_ASSERTS(wrong[index], "bk_users_has_any");
     }
@@ -312,6 +355,7 @@ int main(void) {
         TEST_CASE(a_document_with_an_editor_is_busy),
         TEST_CASE(a_document_with_colours_is_busy),
         TEST_CASE(a_document_with_who_follows_it_is_busy),
+        TEST_CASE(who_keeps_something_says_it),
         TEST_CASE(the_wrong_order_stops_the_app),
         TEST_CASE(what_an_editor_left_may_go),
     };
