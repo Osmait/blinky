@@ -84,6 +84,16 @@ uint32_t bk_vim_edits_move(const bk_vim_edits *edits, uint32_t place, bool goes_
     return (uint32_t)((int64_t)place + moved);
 }
 
+/// Whether an edit puts whole lines before the one that starts in a place, which goes down.
+static bool edits_is_above(const bk_vim_edits *edits, const blk_edit *edit, uint64_t line) {
+    BK_ASSERT(edits->count > 0);
+    BK_ASSERT(edit->start <= edit->end);
+    if (!edits->are_lines || edit->text_bytes == 0) return false;
+    if (edit->start != line || edit->end != line) return false;
+    if (edits->is_last_below && edit == &edits->all[edits->count - 1U]) return false;
+    return edit->text[edit->text_bytes - 1U] == '\n';
+}
+
 /// Whether an edit takes a line out, or joins it with the one before. The text is as it was.
 static bool edits_drops(
     const bk_vim_window *window, const bk_vim_edits *edits, const blk_edit *edit, uint32_t line) {
@@ -96,6 +106,7 @@ static bool edits_drops(
     const bk_vim_text text = {.bytes = edit->text, .size = (uint32_t)edit->text_bytes};
     const uint32_t row = bk_vim_place_of(window, line).row;
     if (edit->start == line) {
+        if (edits->are_joins) return false; // It is empty, and the next one comes to it.
         // To take out the last lines, the break before them goes. So an empty one before stays.
         const bool is_to_end = edit->end == bk_vim_size(window);
         if (is_to_end && row > 0 && bk_vim_line_size(window, row) == 0) return false;
@@ -191,8 +202,7 @@ static uint32_t edits_move_line(const bk_vim_edits *edits, uint32_t line) {
         const blk_edit *edit = &edits->all[index];
         if (edit->start > line) break;
         BK_ASSERT(edit->start <= edit->end);
-        const bool is_there = edit->start == line && edit->end == line && edit->text_bytes > 0;
-        if (is_there) goes_after = edit->text[edit->text_bytes - 1U] == '\n';
+        if (edits_is_above(edits, edit, line)) goes_after = true;
     }
     return bk_vim_edits_move(edits, line, goes_after);
 }
@@ -210,9 +220,7 @@ static void edits_move_frame(bk_vim_frame *frame, const bk_vim_edits *edits) {
     for (uint32_t index = 0; index < edits->count && is_one_sum; index += 1) {
         const blk_edit *edit = &edits->all[index];
         // Whole lines that go before the next one move them all, as with `:g/x/t.`.
-        const bool is_there = edit->start == (uint64_t)next && edit->end == (uint64_t)next;
-        const bool is_lines = is_there && edit->text_bytes > 0 &&
-                              edit->text[edit->text_bytes - 1U] == '\n';
+        const bool is_lines = edits_is_above(edits, edit, (uint64_t)next);
         goes_after = goes_after || is_lines;
         is_one_sum = is_lines || edit->end < (uint64_t)next || edit->start > (uint64_t)last ||
                      (edit->end == (uint64_t)next && edit->start < edit->end);
@@ -311,7 +319,7 @@ static void edits_move_window(bk_vim_window *other, const bk_vim_edits *edits) {
     }
     bk_vim_follow_editor(other, &sides);
     edits_move_replaced(&other->insert, edits);
-    other->insert.indent_row = BK_VIM_NOWHERE;
+    bk_vim_insert_indent_goes(other);
     if (vim->block_window == other->id) { // It goes on only where its cursor is.
         other->insert.block_count = 0;
         other->insert.rows_waiting = 0;
@@ -370,9 +378,7 @@ static void edits_mark_lines(
     const uint32_t first = edits_first(edits, place, true);
     BK_ASSERT(mark->is_set);
     if (first == edits->count) return;
-    const blk_edit *edit = &edits->all[first];
-    const bool is_there = edit->start == place && edit->end == place && edit->text_bytes > 0;
-    if (!is_there || edit->text[edit->text_bytes - 1U] != '\n') return;
+    if (!edits_is_above(edits, &edits->all[first], place)) return;
     mark->next = bk_vim_edits_move(edits, place, true);
     BK_ASSERT(mark->next > 0);
 }
@@ -411,7 +417,7 @@ static edits_reach edits_reach_of(const bk_vim_window *window, const bk_vim_edit
         return is_before ? EDITS_OUT : EDITS_BREAK;
     }
     if (edit->end > end && edit->start == start) return EDITS_BREAK;
-    if (edit->end == start && ends_line && edits->are_lines) return EDITS_OUT;
+    if (edits_is_above(edits, edit, start)) return EDITS_OUT;
     if (edit->start == end && text.size > 0 && text.bytes[0] == '\n') return EDITS_OUT;
     return bk_vim_text_count(text, '\n') == 0 ? EDITS_IN_LINE : EDITS_SPLIT;
 }
@@ -654,13 +660,13 @@ bool bk_vim_change_gone(bk_vim_window *window, uint32_t start, uint32_t end) {
     return bk_vim_edits_apply(window, &edits);
 }
 
-bool bk_vim_change_lines(bk_vim_window *window, uint32_t place, bk_vim_text text) {
+bool bk_vim_change_lines(bk_vim_window *window, uint32_t place, bk_vim_text text, bool is_below) {
     BK_ASSERT(place <= bk_vim_size(window));
-    BK_ASSERT(
-        bk_vim_place_of(window, place).column == 0 || text.size == 0 || text.bytes[0] == '\n');
+    BK_ASSERT(is_below || bk_vim_place_of(window, place).column == 0);
     bk_vim_edits edits = bk_vim_edits_open(window);
     bk_vim_edits_add(&edits, place, place, text);
     edits.are_lines = true;
+    edits.is_last_below = is_below;
     return bk_vim_edits_apply(window, &edits);
 }
 

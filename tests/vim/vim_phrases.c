@@ -24,7 +24,7 @@ static const char *const phrase_changes[] = {"x", "X", "D", "J", "gJ", "~", "p",
     "]p", "[p", "dd", "yyp", "rz", "r<CR>", "<C-a>", "<C-x>", "g&", "&", "u", "<C-r>", "xp", "ddp",
     "gvd", "gv<C-a>", "Vjg<C-a>", "@a", "@@", "@:", "gcc", "ds(", "cs({", "yss\"", "gwip", "gqG",
     "yi(p", "0y0Px", "qqyi\"$pj0q2@q", "O{/*}<Esc>0%", "O{ // }<Esc>0d%", "%", "d%", "dGvp",
-    "3>>u<C-r>", "madv'a"};
+    "3>>u<C-r>", "madv'a", "mbyyp`b", "mbyyP`b", "mbO<Esc>o<Esc>`b"};
 static const char *const phrase_inserts[] = {"i", "a", "I", "A", "o", "O", "R", "s", "S", "C", "cc",
     "cw", "ce", "gi", "gI", "c}", "cit", "ci(", "<C-v>jI", "<C-v>jA", "<C-v>2jllA", "<C-v>j$A",
     "<C-v>jlc", "<C-v>jlc", "vjc", "Vjc", "<C-v>jR", "gR", "Oabcd<Esc>o<C-v><Tab>x<Esc>k0l<C-v>jI"};
@@ -49,7 +49,8 @@ static const char *const phrase_commands[] = {"d", "y a", "m0", "m$", "t.", "t0"
     "normal @a", "normal! \"ap", "sort", "sort! n", "sort u", "retab! 3", "put a", "put! \"",
     "copy .", "k a", "@a", "le 4", "right 20", "center", "g/o/s/\\n/,/", "g/o/.,+1j", "g/a/undo",
     "s/o/x/|d", "s/o/x/ \"a|d", "d \"a", "%d", ".,$s/o/x/", "3>", "%g/o/d", "s/.*/\\U&/",
-    "s/\\w\\+/\\L\\u&/g"};
+    "s/\\w\\+/\\L\\u&/g", "normal vl", "normal! V", "g/./normal vlo", "v/\\w/1,$-1normal gJ",
+    "g/^$/normal yyjp", "g/^$/normal jo", "delm! a"};
 static const char *const phrase_options[] = {"set sts=3 et sw=3", "set sts=0 noet",
     "set sts=-1 sw=4", "set nf=octal,hex,alpha", "set nf=", "set tw=9 fo=tcroqn", "set tw=0",
     "set ts=3", "set sta", "set ve=all", "set ve=", "set sol", "set tildeop", "set notildeop",

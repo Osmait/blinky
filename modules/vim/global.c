@@ -22,7 +22,6 @@
 #include "vim/search.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
-#include "vim/visual.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -391,10 +390,7 @@ bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
             return BK_VIM_STEP_ENDS;
         }
         frame->has_started = true;
-        if (frame->has_rows) {
-            if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
-            global_next_row(window, frame);
-        }
+        if (frame->has_rows) global_next_row(window, frame); // An area of the last one goes on.
         const bool is_typed = bk_vim_stuff(vim, frame->keys, frame->keys_count, frame->can_map);
         return is_typed ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
     }

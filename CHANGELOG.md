@@ -19,6 +19,12 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: a `"` starts a comment after every command that has them in Vim, and a `|` in it is of the comment.
 - **Vim**: `blk_vim_window_follow` keeps Insert mode, and all the selections, while a snippet is open. It started Visual mode over the
   first place, and the snippet ended, so an app that called it after a proposal of a server, as the guide says, lost it.
+- **Vim**: a mark in an empty line stays there when `p`, `o` or `:t.` puts lines after it. It went down with the new ones, and
+  a `:g` lost its place in the same way. An empty line of a `:g` that is joined with the next one is still one of its lines.
+- **Vim**: `:normal` leaves an area open for its next line, as Vim does, so in `:%normal vl` each second line closes it.
+- **Vim**: `:delmarks! a` is E474, and forgets nothing.
+- **Vim**: the indentation that Enter or `o` wrote goes away with the next Enter or Escape also when somebody else wrote in
+  the text in between.
 - **Vim**: `W`, `E`, `B`, `iW` and `aW` stop at every blank of Unicode, as `w` does. A `dW` before a narrow blank deleted two words.
 - **Vim**: CTRL-E and CTRL-Y count a closed fold as one line, and the cursor never ends inside of it. The next key wrote in a line
   that nobody saw.

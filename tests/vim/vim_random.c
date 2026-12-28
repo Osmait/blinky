@@ -22,13 +22,14 @@
 #define TEXT_MAX (1U << 20U)
 #define PLENTY_BYTES (1U << 21U)
 #define KEYS_MAX 120U
-#define RANDOM_APP 15U         // What `random_app` knows. The last ones go to the other window.
+#define RANDOM_APP 16U         // What `random_app` knows. The last ones go to the other window.
 #define RANDOM_STEP RANDOM_APP // One step back and forward.
 #define RANDOM_PHRASE (RANDOM_APP + 1U) // The next bytes say which one, of `vim_phrases.h`.
 #define RANDOM_KEYS (RANDOM_APP + 2U)   // The first key.
 #define RANDOM_MORE 255U // The next byte says which one it is, of this one and the ones after it.
 #define UNDO_MAX 20000U
-#define RANDOM_PLACES 4U // Of a snippet that are selected at once.
+#define RANDOM_PLACES 4U  // Of a snippet that are selected at once.
+#define RANDOM_BLANKS 64U // The longest line that is looked at.
 // The least room of one key that there is, and lines around it: some fit once, and some never.
 #define STARVED_WORK_BYTES (1U << 16U)
 #define STARVED_DOCUMENT_BYTES (1U << 18U) // A count of eleven digits fills it, a line at a time.
@@ -443,6 +444,48 @@ static void random_snippet(vim_world *world) {
     }
 }
 
+/// Whether a line has blanks and nothing else.
+static bool random_is_blank(vim_world *world, uint32_t line) {
+    uint8_t bytes[RANDOM_BLANKS] = {0};
+    uint64_t start = 0;
+    uint64_t end = 0;
+    const blk_text *text = blk_document_text(world->document);
+    if (blk_text_line(text, line, &start, &end) != BLK_OK) return false;
+    if (start == end || end - start > sizeof(bytes)) return false;
+    uint64_t read = 0;
+    TEST_CHECK(blk_text_read(text, start, bytes, end - start, &read) == BLK_OK);
+    TEST_CHECK(read == end - start);
+    for (uint64_t at = 0; at < end - start; at += 1) {
+        if (bytes[at] != ' ' && bytes[at] != '\t') return false;
+    }
+    return true;
+}
+
+/// Another person writes between an Enter and the next key: what Enter wrote by itself goes away
+/// when the insert leaves the line, as with nobody else.
+static void random_enter(vim_world *world) {
+    if (vim_world_state(world).mode != BLK_VIM_INSERT) return;
+    if (random_type(world, "<CR>") != BLK_OK) return;
+    if (vim_world_state(world).mode != BLK_VIM_INSERT) return;
+    // With the cursor after them, they are not of who typed them before.
+    const uint64_t cursor = vim_world_state(world).cursor;
+    uint64_t start = 0;
+    uint64_t end = 0;
+    const uint32_t line = random_line(world);
+    TEST_CHECK(blk_text_line(blk_document_text(world->document), line, &start, &end) == BLK_OK);
+    if (cursor != end || !random_is_blank(world, line)) return;
+    const uint64_t size = blk_text_end(blk_document_text(world->document)).byte;
+    const bool is_before = world->time / 10U % 2U == 0;
+    const uint64_t place = is_before ? 0 : size;
+    random_edit(world, place, place, is_before ? "new\n" : "\nnew");
+    if (world->time / 20U % 2U == 0) {
+        TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
+    }
+    if (random_type(world, "<Esc>") != BLK_OK) return;
+    if (vim_world_state(world).mode != BLK_VIM_NORMAL) return;
+    TEST_CHECK(!random_is_blank(world, random_line(world)));
+}
+
 /// What the app does by itself between two keys.
 static void random_app(vim_world *world, uint32_t what) {
     world->time += 10;
@@ -465,6 +508,8 @@ static void random_app(vim_world *world, uint32_t what) {
         random_hide(world);
     } else if (what == 11) {
         random_snippet(world);
+    } else if (what == 12) {
+        random_enter(world);
     } else {
         random_go(world);
     }

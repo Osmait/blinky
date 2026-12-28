@@ -178,6 +178,10 @@ static uint32_t ex_notes_run(bk_vim_text names, uint32_t at, uint8_t *last) {
 static bool ex_notes_forget_all(bk_vim_window *window, const bk_vim_ex_command *command) {
     const bk_vim_text names = command->has_bang ? BK_VIM_TEXT("a-z") : command->argument;
     BK_ASSERT(command->id == BK_VIM_EX_FORGET_MARKS);
+    if (command->has_bang && command->argument.size > 0) {
+        bk_vim_fail(window, BK_VIM_TEXT("E474: Invalid argument"), (bk_vim_text){0});
+        return false;
+    }
     if (names.size == 0) {
         bk_vim_fail(window, BK_VIM_TEXT("E471: Argument required"), (bk_vim_text){0});
         return false;

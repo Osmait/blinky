@@ -339,8 +339,8 @@ bool bk_vim_ex_ask_for(bk_vim_window *window, bk_vim_text name, const bk_vim_ex_
 }
 
 /// Before a command that changes the text or moves, the mode is Normal. An app may ask for one in
-/// any mode.
-static void ex_to_normal(bk_vim_window *window) {
+/// any mode. The area that a `:normal` of a `:g` left open is there for the next line.
+static void ex_to_normal(bk_vim_window *window, bool keeps_area) {
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
     if (window->mode == BK_VIM_COMMAND_LINE) bk_vim_line_cancel(window);
@@ -348,7 +348,7 @@ static void ex_to_normal(bk_vim_window *window) {
         bk_vim_insert_leave(window);
         bk_vim_change_again(window); // The insert was another step.
     }
-    if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
+    if (!keeps_area) bk_vim_visual_close(window);
     bk_vim_pending_clear(window);
 }
 
@@ -359,7 +359,9 @@ static bool ex_do(bk_vim_window *window, const bk_vim_ex_command *command) {
     const bool is_put = id == BK_VIM_EX_PUT || id == BK_VIM_EX_PUT_INDENTED;
     uint32_t reg = 0;
     if (is_put && !bk_vim_ex_put_opens(window, command, &reg)) return false;
-    if (id < BK_VIM_EX_NO_HIGHLIGHT) ex_to_normal(window);
+    if (id < BK_VIM_EX_NO_HIGHLIGHT) {
+        ex_to_normal(window, id == BK_VIM_EX_NORMAL && bk_vim_ex_in_global(window));
+    }
     if (is_put) return bk_vim_ex_put(window, command, reg);
     if (id <= BK_VIM_EX_SAME_TEXT) return bk_vim_ex_substitute(window, command);
     if (id == BK_VIM_EX_GLOBAL) return bk_vim_ex_global(window, command);

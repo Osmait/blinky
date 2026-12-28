@@ -26,10 +26,12 @@ typedef struct bk_vim_edits {
     uint32_t room;
     bool
         are_lines; // What goes in at the start of a line is whole lines: its marks go down with it.
-    bool are_joins;    // Each line break that goes away takes its line, also after an empty one.
-    bool are_replaced; // They are matches of `:s`: the lines of one become the first.
-    bool are_breaks;   // The marks after a line break go with their letters to the new line.
-    bool are_same;     // They are a step of undo that changes nothing: `. stays.
+    bool is_last_below; // The last one goes after the end of a line, and not before its start: in
+                        // an empty line both are one place.
+    bool are_joins;     // Each line break that goes away takes its line, also after an empty one.
+    bool are_replaced;  // They are matches of `:s`: the lines of one become the first.
+    bool are_breaks;    // The marks after a line break go with their letters to the new line.
+    bool are_same;      // They are a step of undo that changes nothing: `. stays.
     bk_vim_edits_line line;
     bool is_region; // The cursor goes to its start first, and `U` goes there.
 } bk_vim_edits;
@@ -55,8 +57,8 @@ void bk_vim_change_at(bk_vim_window *window, uint32_t place);
 bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text);
 /// A region that goes away.
 bool bk_vim_change_gone(bk_vim_window *window, uint32_t start, uint32_t end);
-/// Whole lines, before the one that starts there.
-bool bk_vim_change_lines(bk_vim_window *window, uint32_t place, bk_vim_text text);
+/// Whole lines, before the one that starts there, or after the one that ends there with `is_below`.
+bool bk_vim_change_lines(bk_vim_window *window, uint32_t place, bk_vim_text text, bool is_below);
 bool bk_vim_change_fits(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text);
 
 /// Where a place is after the edits. `goes_after` is for what is inserted just there.

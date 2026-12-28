@@ -114,7 +114,6 @@ static void follow_replaced(bk_vim_window *window) {
 static void follow_forget(bk_vim_window *window) {
     BK_ASSERT(window->insert.block_count == 0 || window->vim->block_window == window->id);
     bk_vim_insert_alone(window); // Also the rows that wait for the end of the insert.
-    window->insert.indent_row = BK_VIM_NOWHERE;
     window->is_screen_known = false;
     if (window->mode == BK_VIM_COMMAND_LINE && window->line_mode == BK_VIM_NORMAL) {
         // It goes back there when the line closes, and in Normal mode that is on a letter.
@@ -476,6 +475,7 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
         bk_vim_undo_second_after(window); // Of the app: since the last key, so it is of now.
     }
     follow_clamp(window);
+    if (told.has_edits) bk_vim_insert_indent_goes(window);
     if (!is_same) {
         follow_selection(window, &main, count, told);
         // The end of an insert may have made the text shorter.

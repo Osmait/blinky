@@ -235,6 +235,7 @@ static bool ex_lines_copy_each(bk_vim_window *window, bk_vim_frame *frame) {
         break;
     }
     BK_ASSERT(edits.count == next - frame->line_at);
+    edits.is_last_below = is_last;
     // Before the copy of the last line there is a line break.
     uint32_t copy = (uint32_t)edits.all[edits.count - 1U].start + (is_last ? 1U : 0U);
     for (uint32_t index = 0; index + 1U < edits.count; index += 1) {
@@ -261,7 +262,7 @@ static bool ex_lines_copy(bk_vim_window *window, const bk_vim_ex_command *comman
     // After the last line there is a line break first.
     const bool is_last = row == (int64_t)bk_vim_row_last(window);
     bk_vim_change_at(window, place + (is_last ? 1U : 0U));
-    if (!bk_vim_change_lines(window, place, text)) return false;
+    if (!bk_vim_change_lines(window, place, text, is_last)) return false;
     bk_vim_last_line_forget(window);
     const uint32_t first = (uint32_t)(row + 1);
     const uint32_t last = first + (range->last - range->first);
@@ -287,6 +288,7 @@ static bool ex_lines_move_text(bk_vim_window *window, const bk_vim_ex_range *ran
     if (goes_up) bk_vim_edits_add(&edits, place, place, text);
     bk_vim_edits_add(&edits, start, end, (bk_vim_text){0});
     if (!goes_up) bk_vim_edits_add(&edits, place, place, text);
+    edits.is_last_below = row == (int64_t)last;
     BK_ASSERT(edits.count == 2 || window->vim->scratch.is_full);
     if (!bk_vim_edits_apply(window, &edits)) return false;
     bk_vim_last_line_forget(window);

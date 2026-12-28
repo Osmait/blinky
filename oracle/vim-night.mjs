@@ -186,6 +186,12 @@ const kinds = [
 	// What takes the end of a line, also of the last one: the lines of a `:g` that are joined, and what `gn` selects.
 	[2, () => `:${one(['g', 'g', 'v'])}/${one(['.', '^', 'o', '\\w', 'e\\n', 'two'])}/${one(['', '', '', '.,+1', '+1', '-1'])}s/${broken()}/${one(['', 'Z', 'Z\\r', '-'])}/${one(['', 'g', 'e'])}<CR>`],
 	[3, () => `${one(['/', '/', '?'])}${broken()}<CR>${one(['', 'G$', 'gg'])}${one(['dgn', 'dgN', 'vgnd', 'vgNd', 'cgnZ<Esc>', 'vgnj<Esc>', 'vgny', 'vgnJ', 'gUgn', 'vgnd.', 'd2gn', 'gnrx'])}`],
+	// A mark beside lines that go in, also where a line is empty: before it and after it are one place then.
+	[2, () => `${maybe(2, () => 'O<Esc>')}ma${one(['yyp', 'yyP', 'yy2p', 'yyjp', 'yykP', 'o<Esc>', 'O<Esc>', ':t.<CR>', ':t-1<CR>', ':t$<CR>', ':m0<CR>', ':m$<CR>', 'Vyp', 'yypyyP'])}${one(['`ax', '`aiX<Esc>', 'd`a', 'y\'aP'])}`],
+	// What `:normal` leaves open for its next line, and the lines that a `:g` still has to go to.
+	[2, () => `:${one(['%', '1,2', '2,3', '.,$', 'g/./', 'g/o/', 'v/\\w/'])}normal ${one(['vl', 'v', 'V', 'lv', 'vlo', 'vd', 'vj', 'Vj', 'V<C-v><Esc>', 'v$'])}<CR>${one(['', 'd<Esc>', 'x', 'y<Esc>'])}`],
+	[2, () => `:${one(['g/^$/', 'v/\\w/', 'v/o/'])}${one(['', '', '1,2', '-1'])}normal ${one(['gJ', 'J', 'yyp', 'yyP', 'yyjp', 'jo', 'kO', 'dd', 'ddp', '2gJ'])}<CR>`],
+	[1, () => `ma:delm${one(['!', '! a', ' a', '', '!a', ' b'])}<CR>${one(['`ax', '\'ax'])}`],
 	[1, () => `/${pattern()}${maybe(5, () => '\\n')}<CR>${one(['n', 'N', 'cgnZ<Esc>.', 'dgn', 'vgnd', 'dgN', 'gnyP'])}`],
 ];
 const all = kinds.reduce((sum, [weight]) => sum + weight, 0);

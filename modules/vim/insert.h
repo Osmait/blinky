@@ -48,6 +48,10 @@ void bk_vim_insert_leave(bk_vim_window *window);
 /// indentation that nobody typed after goes away with the next key.
 void bk_vim_insert_click(bk_vim_window *window, uint32_t place);
 
+/// Somebody else changed the text, and the cursor went with it: the indentation that nobody typed
+/// is still the one of its line.
+void bk_vim_insert_indent_goes(bk_vim_window *window);
+
 /// A command ended just before `place`, which may be after the last letter of its line. After
 /// CTRL-O the insert goes on there. Without one it does nothing.
 void bk_vim_insert_goes_on(bk_vim_window *window, uint32_t place);

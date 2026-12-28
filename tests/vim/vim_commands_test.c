@@ -2115,6 +2115,61 @@ static void a_text_of_nothing_leaves_no_line(void) {
 }
 
 // But not `\\zs`, nor what is only looked at.
+/// In an empty line, what goes in after it goes in where it starts too.
+static void a_mark_of_an_empty_line_stays_in_it(void) {
+    static const commands_row rows[] = {
+        {"a\n\nb", "jmxyyp`xiX<Esc>", "a\nX\n\nb", 2, NULL},
+        {"a\n\nb", "jmxyyP`xiX<Esc>", "a\n\nX\nb", 3, NULL},
+        {"a\n\nb", "jmxyy2p`xiX<Esc>", "a\nX\n\n\nb", 2, NULL},
+        {"a\n\nb", "jmxo<Esc>`xiX<Esc>", "a\nX\n\nb", 2, NULL},
+        {"a\n\nb", "jmx:t.<CR>`xiX<Esc>", "a\nX\n\nb", 2, NULL},
+        {"a\n", "Gmx:t.<CR>`xiX<Esc>", "a\nX\n", 2, NULL},
+        {"a\n", "Gmx:1m$<CR>`xiX<Esc>", "X\na", 0, NULL},
+        {"", "mxyyp`xiX<Esc>", "X\n", 0, NULL},
+        // The lines that a `:g` still has to go to.
+        {"a\n\n\nb", ":g/^$/normal yyjp<CR>", "a\n\n\n\n\nb", ANYWHERE, NULL},
+        {"a\n\n\nb\n\nc", ":g/^$/normal jo<CR>", "a\n\n\n\n\nb\n\nc\n", 11, NULL},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// The first line of a join is still there, also if it is empty.
+static void a_global_goes_to_the_line_that_was_joined(void) {
+    static const commands_row rows[] = {
+        {"\na\n\nb", ":v/\\w/1,$-1normal gJ<CR>", "ab", 1, NULL},
+        {"a\n\nb\n\nc", ":v/\\w/1,$-1normal gJ<CR>", "a\nb\nc", 4, NULL},
+        {"a\n\n\nb\n\nc", ":v/\\w/1,$-1normal gJ<CR>", "abc", 2, NULL},
+        {"\n\n\na", ":g/^$/1,2normal gJ<CR>", "a", 0, NULL},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// Each line goes on in the mode where the one before ended, so the second `v` closes the area.
+static void normal_leaves_an_area_open_for_the_next_line(void) {
+#define LINES "one two\nthree\nfour x"
+    static const commands_row rows[] = {
+        {LINES, ":%normal vl<CR>d", "one two\nthree\nur x", 14, NULL},
+        {LINES, ":1,2normal vl<CR>d", LINES, 9, NULL},
+        {LINES, ":1,2normal V<CR>x", "one two\nhree\nfour x", 8, NULL},
+        {LINES, ":1,2normal vlo<CR>", "one two\nthree\n\nfour x", 14, NULL},
+        {LINES, ":g/./normal vlo<CR>d", "one two\nthree\n\nur x", 15, NULL},
+        {LINES, ":g/o/normal V<CR>x", "one two\nthree\nour x", 14, NULL},
+        {LINES, ":g/./normal vd<CR>", "ne two\nhree\nour x", 12, NULL},
+    };
+#undef LINES
+    CHECK_ROWS(rows);
+}
+
+static void delmarks_with_a_bang_takes_no_names(void) {
+    static const commands_row rows[] = {
+        {"abc\nd", "lma0:delm! a<CR>`aiX<Esc>", "aXbc\nd", 1, NULL},
+        {"abc\nd", "lma0:delm!a<CR>", "abc\nd", 0, "E474: Invalid argument"},
+        {"abc\nd", "lma0:delm!<CR>`a", "abc\nd", 0, "E20"},
+        {"abc\nd", "lma0:delm! |s/a/x/<CR>", "xbc\nd", 0, NULL},
+    };
+    CHECK_ROWS(rows);
+}
+
 static void a_place_of_a_pattern_may_be_repeated(void) {
     static const commands_row rows[] = {
         {"one two\none o", ":%s/\\_^*o/Z/<CR>", "Zne two\nZne o", 8, NULL},
@@ -2207,6 +2262,10 @@ int main(void) {
         TEST_CASE(a_short_line_of_a_block_waits_for_text),
         TEST_CASE(a_text_of_nothing_leaves_no_line),
         TEST_CASE(a_place_of_a_pattern_may_be_repeated),
+        TEST_CASE(a_mark_of_an_empty_line_stays_in_it),
+        TEST_CASE(a_global_goes_to_the_line_that_was_joined),
+        TEST_CASE(normal_leaves_an_area_open_for_the_next_line),
+        TEST_CASE(delmarks_with_a_bang_takes_no_names),
         TEST_CASE(a_redo_goes_back_to_the_lines_of_its_command),
         TEST_CASE(a_mark_in_its_line_writes_the_small_register)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

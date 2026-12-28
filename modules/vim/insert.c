@@ -111,7 +111,7 @@ static bool insert_new_line(bk_vim_window *window, uint32_t row) {
         bk_vim_build_add(&build, bk_vim_indent_break(window, end));
     }
     const bk_vim_text text = bk_vim_build_text(&build);
-    if (!bk_vim_change(window, at, at, text)) return false;
+    if (!bk_vim_change_lines(window, at, text, true)) return false;
     window->cursor = at + text.size;
     bk_vim_last_line_forget(window);
     return true;
@@ -133,7 +133,7 @@ bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t coun
         }
         const uint32_t size = build.size;
         bk_vim_build_letter(&build, '\n');
-        if (!bk_vim_change_lines(window, start, bk_vim_build_text(&build))) return false;
+        if (!bk_vim_change_lines(window, start, bk_vim_build_text(&build), false)) return false;
         window->cursor = start + size;
         bk_vim_last_line_forget(window);
     }
@@ -248,6 +248,14 @@ static void insert_drop_indent(bk_vim_window *window) {
     const uint32_t start = insert_drop_blanks(window, row);
     if (window->cursor > start) window->cursor = start;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
+}
+
+void bk_vim_insert_indent_goes(bk_vim_window *window) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    BK_ASSERT(window->buffer != NULL);
+    if (insert->indent_row == BK_VIM_NOWHERE) return;
+    insert->indent_row = bk_vim_place_of(window, window->cursor).row;
 }
 
 /// The one of the line that a click left, before a key that writes `bytes`. It goes in the step of
