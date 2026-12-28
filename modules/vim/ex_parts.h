@@ -135,6 +135,10 @@ bk_vim_text bk_vim_ex_pattern(const bk_vim_window *window, bk_vim_text text, uin
 bool bk_vim_ex_edit_lines(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_sort(bk_vim_window *window, const bk_vim_ex_command *command);
+
+/// Whether a byte of the argument of `:sort` starts a pattern, which goes up to the same one.
+bool bk_vim_sort_is_sign(uint8_t byte);
+
 bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_normal(bk_vim_window *window, const bk_vim_ex_command *command);
 

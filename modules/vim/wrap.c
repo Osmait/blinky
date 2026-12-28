@@ -259,7 +259,8 @@ static void wrap_break(wrap_work *work, const wrap_gap *gap, bk_vim_place next) 
 
 /// The line goes on after a gap.
 static void wrap_join(wrap_work *work, const wrap_gap *gap) {
-    BK_ASSERT(gap->columns > 0);
+    // A line that ends with a blank with a mark over it takes no other blank, and has none there.
+    BK_ASSERT(gap->columns > 0 || gap->is_join);
     BK_ASSERT(gap->start < gap->end);
     work->column += gap->columns;
     if (!gap->is_join) return;

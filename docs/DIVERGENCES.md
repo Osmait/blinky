@@ -285,6 +285,8 @@ What nobody has recorded, and is not as Vim either:
   Neovim and Vim make `// one int x = 1;` of them with `'commentstring'` or `'comments'` of C, and with `#` they do not.
 - After a `gw` that changes nothing, `u` undoes what was before it, and `U` too. In Neovim one `u` is spent on it
   (`wrap-nothing`).
+- A line that ends with a blank and a mark over it, as what is left of a deleted emoji, is joined to the next one with nothing
+  between them, as there. But if both do not fit, `gw` breaks them there again, and Neovim breaks at a blank before.
 - With the cursor in the blanks before the text of a line that `gw` does not join, it stays there. Neovim takes it to the end of
   the line before, and to the first column if those blanks of a line that is joined are more than what is before them
   (`wrap-indentation`).

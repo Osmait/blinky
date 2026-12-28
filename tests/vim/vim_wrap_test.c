@@ -143,6 +143,19 @@ static void a_blank_with_a_mark_is_no_gap(void) {
             "aa \xCC\x81"
             "bb",
             0},
+        // At the end of a line it is what goes between two words.
+        {"a \xEF\xB8\x8F\nb", ":set tw=40<CR>gwip",
+            "a \xEF\xB8\x8F"
+            "b",
+            0},
+        {"a \xEF\xB8\x8F\nb", ":set tw=3<CR>gwG",
+            "a \xEF\xB8\x8F"
+            "b",
+            0},
+        {"aa bb \xCC\x81\ncc\n", ":set tw=5<CR>gwG",
+            "aa\nbb \xCC\x81"
+            "cc\n",
+            0},
         {"",
             ":set tw=6<CR>iaa \xCC\x81"
             "bb cc dd<Esc>",

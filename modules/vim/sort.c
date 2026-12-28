@@ -47,6 +47,12 @@ typedef struct sort_work {
     uint32_t *other;
 } sort_work;
 
+bool bk_vim_sort_is_sign(uint8_t byte) {
+    BK_ASSERT(byte != 0 || !bk_vim_is_alpha(byte));
+    const bool is_other = byte == ' ' || byte == '\t' || byte == '"' || byte == '|';
+    return !is_other && !bk_vim_is_alpha(byte);
+}
+
 static bool sort_read(bk_vim_window *window, const bk_vim_ex_command *command, sort_how *how) {
     const bk_vim_text text = command->argument;
     uint32_t at = 0;
@@ -55,10 +61,14 @@ static bool sort_read(bk_vim_window *window, const bk_vim_ex_command *command, s
     *how = (sort_how){.is_reverse = command->has_bang};
     while (at < text.size) {
         const uint8_t flag = text.bytes[at];
-        if (flag == '/') {
+        if (bk_vim_sort_is_sign(flag) && !how->has_pattern) {
+            const uint32_t first = at + 1U;
             how->pattern = bk_vim_ex_pattern(window, text, &at);
             how->has_pattern = true;
-            continue;
+            if (first + how->pattern.size < text.size) continue;
+            bk_vim_fail(
+                window, BK_VIM_TEXT("E682: Invalid search pattern or delimiter"), (bk_vim_text){0});
+            return false;
         }
         at += 1;
         if (flag == 'i') how->ignores_case = true;

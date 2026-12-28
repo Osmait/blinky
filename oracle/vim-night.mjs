@@ -116,11 +116,12 @@ const kinds = [
 	[3, () => `:${range()}s/${whole()}/${other()}/${one(['', 'g'])}<CR>`],
 	[1, () => `${one(['/', '?'])}${whole()}<CR>${one(['', 'x', 'dgn', 'n'])}`],
 	[3, () => `:${one(['1,2', '2,3', '1,$'])}${skipped()}${one(['d', 's/o/X/', 'g/o/d', '>', 'j', 't.'])}${note()}<CR>`],
-	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'j!', 'd a', 'y b', 'normal! x'])}${note()}<CR>`],
+	[3, () => `:${range()}${one(['d', 'y', 'j', '>', '<lt>', 't.', 't0', 'm0', 'm$', 'sort', 'sort!', 'sort u', 'sort n', 'sort /o\\|a/', 'sort! #o\\|\\d# r', 'sort ,o,u', 'j!', 'd a', 'y b', 'normal! x'])}${note()}<CR>`],
 	[3, () => `:${one(['g', 'v', 'g'])}/${pattern()}/${one(['d', 't.', 'm0', 's/o/0/', 'j', 'normal! A;', 'normal! A ', 'normal! I# ', 's/$/ ', 'd ', 'y A', '>', 'put', 'put! a', 'iput b'])}<CR>`],
 	// Tabs of another width. The indentation of the next cases is not of it: each one has its options.
 	[2, () => `:${one(['', '', '1,2', '.', '.,$', '3'])}ret${one(['', 'ab', 'ab!', 'ab!'])}${one(['', ' 4', ' 2', ' 3', ' -indentonly', ' -indentonly 4', ' 0', ' 4x'])}<CR>`],
 	[1, () => `:${one(['s/ /\\t/g', 's/^/\\t /', '%s/ /\\t/', '%s/^/  \\t/'])}<CR>`],
+	[1, () => `:let @/=${one([`'o\\|a'`, '"o\\\\|a"', `'a|b'`])}<CR>${one(['n', 'nx', ':s//X/<CR>'])}`],
 	[1, () => `:set ${one(['ts=4', 'ts=3', 'et', 'noet', 'nowrap', 'nu'])}<CR>`],
 	// Lines that are broken while they are typed. The width stays for the next keys, and `///` is not in the texts.
 	[3, () => `:set tw=${one(['5', '9', '12', '20'])}${one(['', '', ' fo+=r', ' fo+=ro', ' fo+=l', ' fo-=t', ' fo=c', ' noai', ' et sw=2'])}<CR>${maybe(3, small)}` +

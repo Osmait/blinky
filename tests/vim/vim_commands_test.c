@@ -390,6 +390,16 @@ static void sort_takes_out_only_whole_lines(void) {
         {"01 a\n1 b\n01 a", ":sort ou<CR>", "01 a\n1 b\n01 a", ANYWHERE, ""},
         // The lines without the pattern go first, and one match is of the line where it starts.
         {"d\nc=2\nb\na\nz=1\ny", ":sort /=/<CR>", "d\nb\na\ny\nz=1\nc=2", ANYWHERE, ""},
+        // A `\|` stays as it is in the pattern, which any sign that is no letter may open.
+        {"b=2\na:9\nd:0", ":sort /=\\|:/<CR>", "d:0\nb=2\na:9", 0, ""},
+        {"b=2\na:9\nd:0", ":sort! #=\\|:#<CR>", "a:9\nb=2\nd:0", 0, ""},
+        {"b=2\na:9\nd:0", ":sort n?=\\|:?|s/$/X/<CR>", "d:0X\nb=2\na:9", 0, ""},
+        {"b=2\na:9\nd:0", ":sort 1=1<CR>", "a:9\nd:0\nb=2", 0, ""},
+        {"b=2\na:9\nd:0", ":sort /=<CR>", "b=2\na:9\nd:0", 0,
+            "E682: Invalid search pattern or delimiter"},
+        {"b=2\na:9\nd:0", ":sort /=/ /:/<CR>", "b=2\na:9\nd:0", 0, NULL},
+        {"b=2\na:9", ":let @/='=\\|:'<CR>nx", "b2\na:9", 1, NULL},
+        {"b", ":let @a='x\\|y' | let @b=\"p|q\"<CR>\"ap\"bp", "bx\\|yp|q", ANYWHERE, NULL},
         {"d\nc=2\nb\na\nz=1\ny", ":sort /=./ r<CR>", "d\nb\na\ny\nz=1\nc=2", ANYWHERE, ""},
         {"d\nc=2\nb\na\nz\ny", ":sort /b\\na/<CR>", "d\nc=2\nb\na\nz\ny", ANYWHERE, ""},
         {"x1a\nY1A\nz2", ":sort iu /^./<CR>", "x1a\nY1A\nz2", ANYWHERE, ""},

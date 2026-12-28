@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: `gw` ended the app if a line of the paragraph ended with a blank and a loose mark. `:sort /a\|b/` and
+  `:let @/='a\|b'` lost the backslash; any sign that is no letter may open the pattern of `:sort`.
 - **Vim**: an operator with nothing under it, as `x` in an empty line, makes `U` forget the line of before. A `:g` that an
   error ends after a `:s` leaves the cursor at the first letter of its line.
 - **Vim**: in a line from right to left, `<Left>` and `h` go to the left, and `<Right>` and `l` to the right, as the arrows

@@ -51,11 +51,11 @@ static const char *const phrase_commands[] = {"d", "y a", "m0", "m$", "t.", "t0"
     "lt>", "p", "s/o/0/g", "s/a/b\\r/", "s/\\n//", "s/o\\n/x/e", "s/\\v(a|o)/\\1\\1/g", "s//z/",
     "~", "&&", "g/o/d", "g/a/s/a/b/", "v/a/j", "g/o/t.", "g/a/normal! J", "g/o/normal! Ax",
     "g/a/m0", "g/./normal .", "g/a/normal @a", "normal! x", "normal ia", "normal .", "normal! .",
-    "normal @a", "normal! \"ap", "sort", "sort! n", "sort u", "retab! 3", "put a", "put! \"",
-    "copy .", "k a", "@a", "le 4", "right 20", "center", "g/o/s/\\n/,/", "g/o/.,+1j", "g/a/undo",
-    "s/o/x/|d", "s/o/x/ \"a|d", "d \"a", "%d", ".,$s/o/x/", "3>", "%g/o/d", "s/.*/\\U&/",
-    "s/\\w\\+/\\L\\u&/g", "normal vl", "normal! V", "g/./normal vlo", "v/\\w/1,$-1normal gJ",
-    "g/^$/normal yyjp", "g/^$/normal jo", "delm! a"};
+    "normal @a", "normal! \"ap", "sort", "sort! n", "sort u", "sort /o\\|a/", "sort! #o# r",
+    "let @/='o\\|a'", "retab! 3", "put a", "put! \"", "copy .", "k a", "@a", "le 4", "right 20",
+    "center", "g/o/s/\\n/,/", "g/o/.,+1j", "g/a/undo", "s/o/x/|d", "s/o/x/ \"a|d", "d \"a", "%d",
+    ".,$s/o/x/", "3>", "%g/o/d", "s/.*/\\U&/", "s/\\w\\+/\\L\\u&/g", "normal vl", "normal! V",
+    "g/./normal vlo", "v/\\w/1,$-1normal gJ", "g/^$/normal yyjp", "g/^$/normal jo", "delm! a"};
 static const char *const phrase_options[] = {"set sts=3 et sw=3", "set sts=0 noet",
     "set sts=-1 sw=4", "set nf=octal,hex,alpha", "set nf=", "set tw=9 fo=tcroqn", "set tw=0",
     "set ts=3", "set sta", "set ve=all", "set ve=", "set sol", "set tildeop", "set notildeop",

@@ -187,25 +187,34 @@ static bool ex_has_notes(const bk_vim_ex_command *command) {
     return !bk_vim_text_is(command->name, BK_VIM_TEXT("help"));
 }
 
-/// The place after a letter of an argument, or after all of what goes together from it on: a
-/// pattern of `:sort`, a value of `:let`, or a sign that something before it makes a letter.
+/// The place after what goes together from one of an argument on, and keeps all of its letters: a
+/// pattern of `:sort`, or a value of `:let`. The same place if nothing does.
+static uint32_t ex_argument_whole(
+    const bk_vim_window *window, const bk_vim_ex_command *command, bk_vim_text text, uint32_t at) {
+    BK_ASSERT(at < text.size);
+    BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    const uint8_t sign = text.bytes[at];
+    uint32_t end = at;
+    if (command->id == BK_VIM_EX_LET && (sign == '"' || sign == '\'')) {
+        (void)bk_vim_ex_between(text, &end);
+    }
+    if (command->id == BK_VIM_EX_SORT && bk_vim_sort_is_sign(sign)) {
+        (void)bk_vim_ex_pattern(window, text, &end);
+    }
+    return end;
+}
+
+/// The place after a letter of an argument, or after all of what goes together from it on, as a
+/// sign that something before it makes a letter.
 static uint32_t ex_argument_step(
     const bk_vim_ex_reader *reader, const bk_vim_ex_command *command, uint32_t at, uint8_t note) {
     const bk_vim_text text = reader->text;
     BK_ASSERT(at < text.size);
     BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    const uint32_t end = ex_argument_whole(reader->window, command, text, at);
+    if (end > at) return end;
     const uint8_t sign = text.bytes[at];
     const uint8_t next = at + 1U < text.size ? text.bytes[at + 1U] : 0;
-    const bool is_value = command->id == BK_VIM_EX_LET && (sign == '"' || sign == '\'');
-    uint32_t end = at;
-    if (is_value) {
-        (void)bk_vim_ex_between(text, &end);
-        return end;
-    }
-    if (command->id == BK_VIM_EX_SORT && sign == '/') {
-        (void)bk_vim_ex_pattern(reader->window, text, &end);
-        return end;
-    }
     if (sign == '\\' && (next == '|' || next == note)) return at + 2U;
     return at + (sign == 0x16U && next != 0 && ex_is_mapping(command) ? 2U : 1U);
 }
@@ -271,6 +280,12 @@ static bk_vim_text ex_argument(
     const bool is_mapping = ex_is_mapping(command);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     for (uint32_t at = 0; at < text.size; at += 1) {
+        const uint32_t whole = ex_argument_whole(window, command, text, at);
+        if (whole > at) {
+            bk_vim_build_add(&build, bk_vim_text_part(text, at, whole));
+            at = whole - 1U;
+            continue;
+        }
         const uint8_t letter = text.bytes[at];
         const bool has_next = at + 1U < text.size;
         const uint8_t next = has_next ? text.bytes[at + 1U] : 0;
