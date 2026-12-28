@@ -40,6 +40,7 @@ void bk_vim_insert_open(
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     bk_vim_insert_alone(window);
     insert->kind = kind;
+    insert->rows_columns = 0;
     insert->count = count;
     insert->count_want = BK_VIM_NOWHERE;
     insert->raw.size = 0;

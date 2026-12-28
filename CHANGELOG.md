@@ -51,6 +51,14 @@ Versions 0.x may break the API. Each one says how to move to it.
   edit there leaves all of its lines with one.
 - **Linked ranges** end when something else changes one of them: an edit of the app or of another window, or a command as Move
   Line Down. The next letter wrote the whole name where the other one had been: `<ulx>aulx end`.
+- **Vim**: CTRL-T while a block is inserted: the other lines get only what was typed. They got a letter or blanks of the first one.
+- **Vim**: `I` and `A` over a block change nothing in the other lines if nothing is written, as `A<Esc>` or after Backspace. They
+  left blanks in the ones that are too short, and in the place of a tab. While such a line waits, the others get their text at
+  `<Esc>`, as in Vim.
+- **Vim**: `vp` of whole lines in a text of no bytes, as after `dG`, leaves no empty line at the end.
+- **Vim**: a pattern may repeat a place, as `\%^*` and `\_^\{-1,}`. It was E64.
+- **Vim**: CTRL-R after `4>>` over lines that start with empty ones goes back to where the command was.
+- **Vim**: `dv'a` in the line of the mark writes the register `"-`, and not `"1`.
 - **Vim**: a `:s` of a `:g` that joins a line with the next one takes that one out of the `:g`, as in Vim. It went to the joined
   line again: `:g/^/s/^.*\n//` deleted all the text, and not every other line. If it breaks a line, the `:g` goes to the rest of
   it.

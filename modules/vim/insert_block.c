@@ -16,34 +16,54 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// Makes a row ready for text at a column. A short one gets spaces with `A`, and `I` leaves it out.
-/// A tab that the column cuts is spaces from now on, and a wide letter goes one column to the
-/// right. False if the row stays out.
-static bool block_prepare(
-    const bk_vim_window *window, bk_vim_edits *edits, uint32_t row, uint32_t column, bool fills) {
+/// What a row needs for text at a column: `before` blanks, and `after` them the ones of a tab that
+/// the column cuts, which goes away. A wide letter goes one column to the right.
+typedef struct block_blanks {
+    uint32_t before;
+    uint32_t after;
+    uint32_t tab_bytes;
+} block_blanks;
+
+/// `at` is the letter that has the column, or the end of a line that is shorter.
+static block_blanks block_blanks_of(
+    const bk_vim_window *window, bk_vim_near *line, uint32_t at, uint32_t column) {
+    const uint32_t tab_size = bk_vim_tab_size(window);
+    const uint32_t before = bk_vim_near_columns(line, at, tab_size);
+    block_blanks blanks = {0};
+    BK_ASSERT(at <= line->size);
+    BK_ASSERT(column != BK_VIM_COLUMN_MAX);
+    if (before >= column) return blanks;
+    blanks.before = column - before;
+    if (at == line->size || bk_vim_near_byte(line, at) != '\t') return blanks;
+    const uint32_t width = bk_vim_near_width(line, at, before, tab_size);
+    BK_ASSERT(width > blanks.before);
+    blanks.after = width - blanks.before;
+    blanks.tab_bytes = 1;
+    return blanks;
+}
+
+/// Makes the first row ready for text at a column. The others get their blanks with the text, at
+/// the end: with nothing typed they stay as they were. `waits` says that there is one of those.
+/// False if the row stays out, as a short one of `I`.
+static bool block_prepare(const bk_vim_window *window, bk_vim_edits *edits, uint32_t row,
+    uint32_t column, bool is_append, bool *waits) {
     bk_vim_near line = bk_vim_near_open(window, row);
     const uint32_t tab_size = bk_vim_tab_size(window);
-    const uint32_t start = line.start;
-    const uint32_t columns = bk_vim_near_columns(&line, line.size, tab_size);
-    bk_vim_build build = bk_vim_build_open(edits->scratch);
     BK_ASSERT(tab_size > 0);
     if (column == BK_VIM_COLUMN_MAX) return true;
-    if (columns < column) {
-        if (!fills) return false;
-        bk_vim_build_fill(&build, ' ', column - columns);
-        bk_vim_edits_add(edits, start + line.size, start + line.size, bk_vim_build_text(&build));
+    const bool is_short = bk_vim_near_columns(&line, line.size, tab_size) < column;
+    if (is_short && !is_append) return false;
+    const uint32_t at = is_short ? line.size : bk_vim_near_at_column(&line, column, tab_size, true);
+    const block_blanks blanks = block_blanks_of(window, &line, at, column);
+    if (blanks.before == 0) return true;
+    if (waits != NULL) {
+        *waits = true;
         return true;
     }
-    const uint32_t at = bk_vim_near_at_column(&line, column, tab_size, true);
-    BK_ASSERT(at <= line.size);
-    if (at == line.size) return true;
-    const bool is_tab = bk_vim_near_byte(&line, at) == '\t';
-    const uint32_t before = bk_vim_near_columns(&line, at, tab_size);
-    if (before >= column) return true;
-    const uint32_t width = bk_vim_near_width(&line, at, before, tab_size);
-    bk_vim_build_fill(&build, ' ', is_tab ? width : column - before);
-    const uint32_t end = start + at + (is_tab ? 1U : 0U);
-    bk_vim_edits_add(edits, start + at, end, bk_vim_build_text(&build));
+    bk_vim_build build = bk_vim_build_open(edits->scratch);
+    bk_vim_build_fill(&build, ' ', blanks.before + blanks.after);
+    const uint32_t place = line.start + at;
+    bk_vim_edits_add(edits, place, place + blanks.tab_bytes, bk_vim_build_text(&build));
     return true;
 }
 
@@ -75,10 +95,11 @@ bool bk_vim_insert_block(
     if (places == NULL) return false;
     bk_vim_edits edits = bk_vim_edits_open(window);
     bk_vim_insert_rows taken = {.places = places};
+    bool waits = false;
     for (uint32_t row = first; row <= region->end.row; row += 1) {
         const uint32_t used = vim->scratch.used;
         const uint32_t edits_before = edits.count;
-        if (block_prepare(window, &edits, row, column, is_append)) {
+        if (block_prepare(window, &edits, row, column, is_append, row == first ? NULL : &waits)) {
             places[taken.count] = row;
             taken.count += 1;
         }
@@ -97,6 +118,9 @@ bool bk_vim_insert_block(
     is_done = is_done && bk_vim_insert_open_rows(window, kind, count, &taken);
     if (is_done) {
         window->insert.block_origin = block_place(window, first, region->left);
+        if (waits) window->insert.rows_columns = column;
+        if (waits) is_done = bk_vim_insert_rows_wait(window, 0); // Nothing was typed: no edit.
+        BK_ASSERT(is_done);
     } else {
         bk_vim_change_end(window);
     }
@@ -136,12 +160,30 @@ bool bk_vim_insert_rows_wait(bk_vim_window *window, uint32_t bytes) {
     insert->rows_waiting = count;
     insert->rows_first = at.row;
     insert->rows_size = size - typed;
+    const uint32_t indent = bk_vim_first_letter(window, at.row);
+    const uint32_t line = bk_vim_line_start(window, at.row);
+    insert->rows_indent = places[0] > line + indent ? indent : BK_VIM_NOWHERE;
     insert->rows_last = bk_vim_row_last(window);
     insert->rows_rest = bk_vim_size(window) - size;
     return true;
 }
 
-/// What the first line of the rows that wait has more than before, from where the insert started.
+/// How many bytes CTRL-T or CTRL-D moved what was typed in the first line. With tabs a wider
+/// indentation may have less of them: Vim takes a part of that line for the others then, and here
+/// they stay as they are.
+static int64_t block_shifted(const bk_vim_window *window) {
+    const bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(insert->rows_waiting > 0);
+    BK_ASSERT(insert->rows_first <= bk_vim_row_last(window));
+    // As in Vim, what is written in the indentation takes all that the line has more.
+    if (insert->rows_indent == BK_VIM_NOWHERE) return 0;
+    const uint32_t now = bk_vim_first_letter(window, insert->rows_first);
+    const bool is_change = insert->kind == BK_VIM_INSERT_BLOCK_CHANGE;
+    return is_change || now > insert->rows_indent ? (int64_t)now - insert->rows_indent : 0;
+}
+
+/// What the first line of the rows that wait has more than before, from where the insert started,
+/// and without the indentation. `*grown` has that too.
 /// Nothing with a line break, which changes only that line, or if the cursor ends in another one.
 static bk_vim_text block_grown(const bk_vim_window *window, uint32_t *grown) {
     const bk_vim_insert *insert = &window->insert;
@@ -154,12 +196,16 @@ static bk_vim_text block_grown(const bk_vim_window *window, uint32_t *grown) {
                           bk_vim_place_of(window, window->cursor).row == insert->rows_first;
     if (!is_there || bk_vim_size(window) - line.size != insert->rows_rest) return (bk_vim_text){0};
     const uint32_t from = window->vim->block_places[0] - line.start;
-    if (line.size <= insert->rows_size || from >= line.size) return (bk_vim_text){0};
-    *grown = line.size - insert->rows_size;
+    const int64_t shifted = block_shifted(window);
+    const int64_t typed = (int64_t)line.size - insert->rows_size - shifted;
+    const int64_t typed_at = from + shifted;
+    if (typed <= 0 || typed_at < 0 || typed_at >= line.size) return (bk_vim_text){0};
+    *grown = line.size - insert->rows_size; // It may be less than before, and then it goes round.
     BK_SEEN(VIM_ROWS_GROW);
-    const uint32_t to = *grown < line.size - from ? from + *grown : line.size;
+    const uint32_t first = (uint32_t)typed_at;
+    const uint32_t to = typed < line.size - typed_at ? first + (uint32_t)typed : line.size;
     // The letters may be others now, and none goes by halves.
-    return bk_vim_copy(window, line.start + bk_vim_near_start(&line, from),
+    return bk_vim_copy(window, line.start + bk_vim_near_start(&line, first),
         line.start + bk_vim_near_start(&line, to));
 }
 
@@ -168,6 +214,19 @@ bk_vim_edits_line bk_vim_insert_line(const bk_vim_window *window) {
     BK_ASSERT(window->insert.block_count + window->insert.rows_waiting > 0);
     BK_ASSERT(window->vim->block_window == window->id);
     return is_change ? BK_VIM_EDITS_OF_FIRST : BK_VIM_EDITS_OF_LAST;
+}
+
+/// The blanks that a row that waits gets with the text.
+static block_blanks block_lacks(const bk_vim_window *window, uint32_t place) {
+    const uint32_t wanted = window->insert.rows_columns;
+    BK_ASSERT(place <= bk_vim_size(window));
+    if (wanted == 0) return (block_blanks){0};
+    const bk_vim_place at = bk_vim_place_of(window, place);
+    bk_vim_near line = bk_vim_near_open(window, at.row);
+    const block_blanks blanks = block_blanks_of(window, &line, at.column, wanted);
+    if (blanks.before > 0) BK_SEEN(VIM_ROWS_FILL);
+    if (blanks.after > 0) BK_SEEN(VIM_ROWS_CUT);
+    return blanks;
 }
 
 bool bk_vim_insert_rows_end(bk_vim_window *window) {
@@ -184,11 +243,31 @@ bool bk_vim_insert_rows_end(bk_vim_window *window) {
     edits.line = bk_vim_insert_line(window);
     // The rows are as before the insert, so the last one is read again.
     if (edits.line == BK_VIM_EDITS_OF_LAST) insert->has_kept_line = false;
+    // The text with the blanks of any row on both sides: each one takes as many of them as it
+    // lacks.
+    const uint32_t blanks = insert->rows_columns;
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    if (blanks > 0) {
+        bk_vim_build_fill(&build, ' ', blanks);
+        bk_vim_build_add(&build, text);
+        bk_vim_build_fill(&build, ' ', bk_vim_tab_size(window));
+    }
+    const bk_vim_text filled = blanks > 0 ? bk_vim_build_text(&build) : text;
+    if (window->vim->scratch.is_full) return false;
     for (uint32_t row = 1; row < count; row += 1) {
-        bk_vim_edits_add(&edits, places[row] + grown, places[row] + grown, text);
+        const uint32_t place = places[row] + grown;
+        const block_blanks lacks = block_lacks(window, place);
+        bk_vim_edits_add(&edits, place, place + lacks.tab_bytes,
+            bk_vim_text_part(filled, blanks - lacks.before, blanks + text.size + lacks.after));
     }
     if (count > 1 && !bk_vim_edits_apply(window, &edits)) return false;
-    for (uint32_t row = 1; row < count; row += 1) places[row] += grown + (row * text.size);
+    uint32_t moved = grown;
+    for (uint32_t row = 1; row < count; row += 1) {
+        const blk_edit *edit = &edits.all[row - 1U];
+        const uint32_t before = blanks - (uint32_t)(edit->text - filled.bytes);
+        places[row] += moved + before + text.size; // After the text, and before the rest of a tab.
+        moved += (uint32_t)(edit->text_bytes - (edit->end - edit->start));
+    }
     if (insert->start > places[0]) insert->start = places[0];
     places[0] = window->cursor;
     insert->block_count = count; // They have all the same again, and the marks go up to the last.

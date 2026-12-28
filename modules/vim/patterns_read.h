@@ -25,6 +25,7 @@ typedef struct bk_vim_token {
 
 typedef enum bk_vim_atom {
     BK_VIM_ATOM_NONE,  // At the start, or after something that ends.
+    BK_VIM_ATOM_ONCE,  // It takes no letters, and no `*` goes after it, as after `\zs` and `\@=`.
     BK_VIM_ATOM_PLACE, // It takes no letters.
     BK_VIM_ATOM_LETTERS,
     BK_VIM_ATOM_REPEATED,

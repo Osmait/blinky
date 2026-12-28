@@ -603,7 +603,8 @@ static bool edits_do(bk_vim_window *window, const bk_vim_edits *edits) {
             window->buffer->undo_cursors[window->change_tag % BK_VIM_UNDO_CURSORS] =
                 (bk_vim_undo_cursor){.tag = window->change_tag,
                     .cursor = window->change_cursor,
-                    .second = edits_second(window->vim)};
+                    .second = edits_second(window->vim),
+                    .is_around = window->change_is_around};
             bk_vim_undo_second_after(window);
         }
         // A step that does more than to move some lines is not known.
@@ -692,8 +693,18 @@ void bk_vim_change_again(bk_vim_window *window) {
     window->change_has_own = false;
     window->change_is_joined = false;
     window->change_cursor = window->cursor;
+    window->change_is_around = false;
     window->change_tag = edits_tag_next(window->vim);
     BK_ASSERT(window->change_tag >= BLK_VIM_TAG_FIRST);
+}
+
+void bk_vim_change_around(bk_vim_window *window, uint32_t first, uint32_t last) {
+    BK_ASSERT(first <= last);
+    BK_ASSERT(last <= bk_vim_row_last(window));
+    BK_ASSERT(window->change_depth > 0);  // Who opens it later forgets this.
+    if (window->change_has_edits) return; // The step has its first lines already.
+    const uint32_t row = bk_vim_place_of(window, window->change_cursor).row;
+    window->change_is_around = row + 1U >= first && row <= last + 1U;
 }
 
 void bk_vim_change_typed(bk_vim_window *window) {
@@ -726,6 +737,7 @@ void bk_vim_change_begin(bk_vim_window *window) {
         if (!is_joined) {
             window->change_cursor = next != BK_VIM_NOWHERE ? next : window->cursor;
             if (window->has_typed_cursor) window->change_cursor = window->typed_cursor;
+            window->change_is_around = false;
             window->change_tag = edits_tag_next(window->vim);
         }
     }
@@ -759,6 +771,13 @@ uint32_t bk_vim_undo_cursor_of(const bk_vim_window *window, uint32_t tag) {
     BK_ASSERT(found->tag == 0 || found->tag >= BLK_VIM_TAG_FIRST);
     BK_ASSERT(found->tag % BK_VIM_UNDO_CURSORS == tag % BK_VIM_UNDO_CURSORS || found->tag == 0);
     return found->tag == tag && tag != 0 ? found->cursor : BK_VIM_NOWHERE;
+}
+
+bool bk_vim_undo_is_around(const bk_vim_window *window, uint32_t tag) {
+    const bk_vim_undo_cursor *found = &window->buffer->undo_cursors[tag % BK_VIM_UNDO_CURSORS];
+    BK_ASSERT(found->tag == 0 || found->tag >= BLK_VIM_TAG_FIRST);
+    BK_ASSERT(!found->is_around || found->tag != 0);
+    return found->tag == tag && found->is_around;
 }
 
 void bk_vim_mark_set(const bk_vim_window *window, bk_vim_mark *mark, uint32_t place) {

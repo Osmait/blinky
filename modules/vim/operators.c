@@ -737,6 +737,7 @@ bool bk_vim_operate(bk_vim_window *window, bk_vim_operator op, const bk_vim_regi
     } else {
         BK_ASSERT(op >= BK_VIM_OP_TILDE);
         BK_ASSERT(op <= BK_VIM_OP_ROT13);
+        bk_vim_change_around(window, first, last);
         is_done = operators_case_change(window, op, region);
     }
     bk_vim_change_end(window);

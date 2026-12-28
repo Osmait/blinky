@@ -148,7 +148,7 @@ bool bk_vim_target_mark(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     const uint32_t size = bk_vim_size(window);
     const bk_vim_place place = bk_vim_place_of(window, mark < size ? mark : size);
     target->is_jump = true;
-    target->is_big = true;
+    target->is_big = move->motion != BK_VIM_MOTION_MARK_LINE; // `dv'a` in a line is a small one.
     target->place = bk_vim_in_line(window, place);
     if (move->motion == BK_VIM_MOTION_MARK_LINE) {
         target->reach = BK_VIM_BY_LINES;

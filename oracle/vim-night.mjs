@@ -142,6 +142,14 @@ const kinds = [
 		return `${outside}${maybe(3, () => one(['q', 'q ', 'é']))}<C-o>:${one(['', '', '', '.', '1', ...outside === 'A' ? [] : ['1,2', 'g/o/']])}normal ` +
 			`${moves()}${insert()}<CR>${one(['Z', 'ZY', 'Z<Left>Y', '<BS>', '<CR>Z', '<C-w>', '<C-o>xZ', '<Down>Z'])}<Esc>`;
 	}],
+	// The text of a block for lines that are shorter, and what is left of it after some keys. Without CTRL-T, for `block-indent-shift`.
+	[2, () => `${maybe(2, () => ':set ts=4 sw=2 et<CR>')}<C-v>${one(['j', '2j', '3j', 'G'])}${one(['', 'l', 'll', '3l', 'e'])}${one(['A', 'A', 'I', 'c'])}` +
+		`${many(3, () => one(['x', 'yz', 'é', ' ', 'x<BS>', 'xyz<BS><BS>', 'é <BS><BS>', 'xyz<C-w>']))}<Esc>${one(['', '', 'j.', 'u', 'u<C-r>'])}`],
+	// Places that are repeated, what is put over a text of nothing, a shift that comes back and moves something, and marks in their own line.
+	[1, () => `:${range()}s/${one(['\\_^', '\\_$', '\\%^', '\\<lt>', '\\>'])}${one(['*', '\\+', '\\=', '\\{-1,}', '\\{2}'])}${one(['', 'o', '\\w'])}/Z/${one(['', 'g'])}<CR>`],
+	[1, () => `gg0dG${one(['v', 'V', '<C-v>'])}${one(['p', 'P', '2p', 'gp'])}`],
+	[1, () => `Go one<Esc>k${one(['2', '2', '3'])}${one(['>>', '<lt><lt>', 'g~~', 'gUU'])}${one(['', 'j', 'G'])}u${one(['', 'G', 'gg'])}<C-r>`],
+	[1, () => `ma${one(['w', 'b', '$', '0', 'e'])}d${one(['v', '', 'V'])}${one(["'a", '\`a'])}${one(['"1P', '"-P', 'p'])}`],
 	// Brackets that may be in a comment or in a string, and `%` between them.
 	[3, () => {
 		const code = many(9, () => one(['{', '}', '(', ')', '{', '}', '//', '/*', '*/', '"', 'a', ' ', '<CR>']));
@@ -220,7 +228,8 @@ local case = vim.json.decode(vim.env.CASE)
 local function type_keys(keys) vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, true, true), 'xt', false) end
 vim.cmd('set nosmarttab nohlsearch noincsearch commentstring=//\\\\ %s nrformats=bin,octal,hex')
 vim.cmd('mapclear | mapclear!') -- Y, and * over an area, are mappings of Neovim.
-vim.fn.writefile(case.lines, vim.env.TEXT, 'S') -- Nobody waits for the disk.
+-- A text of no bytes has no line break either. And nobody waits for the disk.
+vim.fn.writefile(vim.deep_equal(case.lines, { '' }) and {} or case.lines, vim.env.TEXT, 'S')
 vim.cmd('edit ' .. vim.fn.fnameescape(vim.env.TEXT))
 -- The file type of a \`.txt\` leaves no comments. These are the ones that the module knows.
 vim.cmd('setlocal comments=s1:/*,mb:*,ex:*/,:///,:// commentstring=//\\\\ %s')

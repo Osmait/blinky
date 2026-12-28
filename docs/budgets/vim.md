@@ -40,7 +40,7 @@ usual ones are in parentheses.
 | A buffer | `windows_max` × 35 KiB | It has always one, for there is a place for each window |
 | The name of its file | 1 KiB, of those | A longer one is refused with `BLK_LIMIT_REACHED`, and its marks go away with it |
 | The marks `A` to `Z` of files without a window | 26 × 1,044 bytes, with the name of the file in each one | There is always a place, as there is one mark for each letter |
-| Its undo cursors, with the second of each step | 1,024 × 12 bytes, of those | Undo that is older leaves the cursor in the first line that changed, and `:earlier 10s` stops before it |
+| Its undo cursors, with the second of each step | 1,024 × 16 bytes, of those | Undo that is older leaves the cursor in the first line that changed, and `:earlier 10s` stops before it |
 | Its last line that changed, for `U` | 4,096 bytes, of those | `U` says that the line is too long, and does nothing |
 | Its steps that only moved lines | 64 × 16 bytes, of those | Undo of one that is older leaves the marks where the lines were |
 | Where its 52 marks of letters were on the other side of a step | 32 steps × 424 bytes, of those | Undo of a step that is older gives back no mark whose line had gone away. The others go with their lines |

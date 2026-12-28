@@ -760,8 +760,9 @@ static bool put_area(bk_vim_window *window, const bk_vim_region *region, bk_vim_
     const bk_vim_register_text *text, const bk_vim_put_how *how, bool keeps) {
     const bk_vim_place end = bk_vim_place_of(window, window->cursor);
     const uint32_t anchor_row = bk_vim_place_of(window, window->anchor).row;
-    const bool is_empty = mode == BK_VIM_VISUAL_LINE && region->start.row == 0 &&
-                          region->end.row == bk_vim_row_last(window); // No line is left.
+    const bool is_all = mode == BK_VIM_VISUAL_LINE && region->start.row == 0 &&
+                        region->end.row == bk_vim_row_last(window);
+    const bool is_empty = is_all || bk_vim_size(window) == 0; // No line is left, or there was none.
     BK_ASSERT(window->change_depth > 0);
     if (!bk_vim_operate(window, BK_VIM_OP_DELETE, region, keeps ? '_' : 0U, 1)) return false;
     if (text == NULL) {

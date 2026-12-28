@@ -2043,6 +2043,127 @@ static void undo_of_a_range_leaves_the_cursor(void) {
     CHECK_ROWS(rows);
 }
 
+// As Neovim 0.13 answers them. CTRL-T changes the indentation of the first line, and only what was
+// typed goes to the others.
+static void a_block_gives_its_rows_what_was_typed(void) {
+    static const commands_row rows[] = {
+        {"one\ntwo\nthree", "0l<C-v>jjIx<C-t>y<Esc>", "\toxyne\ntxywo\ntxyhree", 1, NULL},
+        {"one\ntwo\nthree", "0l:set ts=4 sw=2 et<CR><C-v>jjIx<C-t>y<Esc>",
+            "  oxyne\ntxywo\ntxyhree", 1, NULL},
+        {"one\ntwo\nthree", "0l:set ts=4 sw=2 et<CR><C-v>jjI<C-t><Esc>", "  one\ntwo\nthree", 2,
+            NULL},
+        {"one\ntwo\nthree", "0l<C-v>jjIx<C-t><C-d>y<Esc>", "oxyne\ntxywo\ntxyhree", 1, NULL},
+        {"one\ntwo\nthree", "0l<C-v>jjcx<C-t>y<Esc>", "\toxye\ntxyo\ntxyree", 3, NULL},
+        {"one\ntwo\nthree", "0l:set ts=4 sw=2 et<CR><C-v>jjIx<C-t>y<Esc>jj.",
+            "  oxyne\ntxywo\ntxyhree", 15, NULL},
+        {"\tone\n\ttwo\n\tthree", "02l:set ts=4 sw=2 et<CR><C-v>jjcx<C-t>y<Esc>",
+            "      oxye\n\ttxyo\n\ttxyree", 8, NULL},
+        // Not as Vim, which puts letters of the first line too: `block-indent-shift`.
+        {"\tone\n\ttwo\n\tthree", "0l<C-v>jjAx<C-t>y<Esc>", "\t\toxyne\n\ttxywo\n\ttxyhree",
+            ANYWHERE, NULL},
+        {"    one\n    two\n    three", "05l<C-v>jjcx<C-t>y<Esc>", "\toxye\n    txyo\n    txyree",
+            3, NULL},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+// `A` writes blanks in a line that is too short only if there is something to write after them.
+static void a_short_line_of_a_block_waits_for_text(void) {
+    static const commands_row rows[] = {
+        {"one two\na\nthree four\n\nfive six", "03l<C-v>3jA<Esc>",
+            "one two\na\nthree four\n\nfive six", 3, NULL},
+        {"one two\na\nthree four\n\nfive six", "03l<C-v>3jAx<BS><Esc>",
+            "one two\na\nthree four\n\nfive six", 3, NULL},
+        {"one two\na\nthree four\n\nfive six", "03l<C-v>3jA<BS><Esc>",
+            "onetwo\na\nthree four\n\nfive six", 2, NULL},
+        {"one two\na\nthree four\n\nfive six", "03l<C-v>3jAxy<BS><Esc>",
+            "one xtwo\na   x\nthrexe four\n    x\nfive six", 0, NULL},
+        {"one two\na\nthree four\n\nfive six", "03l<C-v>3jAx<C-w>yz<Esc>",
+            "one yztwo\na   yz\nthreyze four\n    yz\nfive six", 0, NULL},
+        {"one two\na\nthree four\n\nfive six", "03l<C-v>3jA<BS>x<Esc>",
+            "onextwo\na\nthree four\n\nfive six", 3, NULL},
+        {"one two\na\nthree four\n\nfive six\nb", "03l<C-v>3jAx<Esc>u",
+            "one two\na\nthree four\n\nfive six\nb", 3, NULL},
+        {"one two\na\nthree four\n\nfive six\nb", "03l<C-v>3jAx<BS><Esc>u",
+            "one two\na\nthree four\n\nfive six\nb", 3, NULL},
+        {"one two\na\nthree four\n\nfive six\nb", "03l<C-v>3j3Ax<Esc>",
+            "one xxxtwo\na   xxx\nthrexxxe four\n    xxx\nfive six\nb", 0, NULL},
+        {"one two\na\nthree four\n\nfive six\nb", "03l<C-v>3jAx<Esc>jj.",
+            "one xtwo\na   x\ntxhrexe four\n x   x\nfxive six\nbx", 15, NULL},
+        // And a tab is only cut if something is written in it.
+        {"one two\na\tb\nthree", "0l<C-v>2jlA<Esc>", "one two\na\tb\nthree", 2, NULL},
+        {"one two\na\tb\nthree", "0l<C-v>2jlAx<BS><Esc>", "one two\na\tb\nthree", 2, NULL},
+        {"one two\na\tb\nthree", "0l<C-v>2jlAxy<Esc>", "onexy two\na  xy     b\nthrxyee", 1, NULL},
+        {"one two\na\tb\nthree", "03l<C-v>2jIx<BS><Esc>", "one two\na\tb\nthree", 2, NULL},
+        {"one two\na\tb\nthree", "03l<C-v>2jIxy<Esc>", "onexy two\na  xy     b\nthrxyee", 3, NULL},
+        {"one two\na\tb\nthree\nc\td\ne", "0l<C-v>4jlAxy<Esc>",
+            "onxye two\na xy      b\nthxyree\nc xy      d\ne xy", 1, NULL},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+// What is put over it takes its place, as in a file of no bytes. A line break is a line.
+static void a_text_of_nothing_leaves_no_line(void) {
+    static const commands_row rows[] = {
+        {"x\ny", "dGvp", "\nx\ny", 1, NULL},
+        {"x\ny", "dGv2p", "\nx\ny\nx\ny", 1, NULL},
+        {"x\ny", "dGvgp", "\nx\ny", 3, NULL},
+        {"x\ny", "dG<C-v>p", "\nx\ny", 1, NULL},
+        {"\n", ":let @a=\"x\\ny\\n\"<CR>v\"ap", "\nx\ny\n", 1, NULL},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+// But not `\\zs`, nor what is only looked at.
+static void a_place_of_a_pattern_may_be_repeated(void) {
+    static const commands_row rows[] = {
+        {"one two\none o", ":%s/\\_^*o/Z/<CR>", "Zne two\nZne o", 8, NULL},
+        {"one two\none o", ":%s/\\%^*o/Z/<CR>", "Zne two\nZne o", 8, NULL},
+        {"one two\none o", ":%s/\\_^\\{-1,}o/Z/<CR>", "Zne two\nZne o", 8, NULL},
+        {"one two\none o", ":%s/\\_$\\{2}/Z/<CR>", "one twoZ\none oZ", 9, NULL},
+        {"one two\none o", ":%s/\\_$*/Z/<CR>", "Zone two\nZone o", 9, NULL},
+        {"one two\none o", ":%s/\\>*o/Z/<CR>", "Zne two\nZne o", 8, NULL},
+        {"one two\none o", ":%s/\\<lt>\\+o/Z/<CR>", "Zne two\nZne o", 8, NULL},
+        {"one two\none o", ":%s/\\(\\_^*\\)*o/Z/<CR>", "Zne two\nZne o", 8, NULL},
+        {"one two\none o", ":%s/\\_^\\=o/Z/g<CR>", "Zne twZ\nZne Z", 8, NULL},
+        {"one two\none o", ":%s/o\\_$\\+/Z/<CR>", "one twZ\none Z", 8, NULL},
+        {"one two\none o", ":%s/o\\_$\\{0}/Z/g<CR>", "Zne twZ\nZne Z", 8, NULL},
+        // The end of the line is not looked at again.
+        {"ab c\nb", ":%s/\\_^*/Z/g<CR>", "ZaZbZ Zc\nZb", 9, NULL},
+        {"ab c\nb", ":%s/\\_$\\=/Z/g<CR>", "ZaZbZ Zc\nZb", 9, NULL},
+        {"ab c\n\nb", ":%s/[bc]*\\_$/Z/g<CR>", "ab Z\nZ\nZ", 7, NULL},
+        {"ab c\n\nb", ":%s/\\_$\\n/Z/g<CR>", "ab cZZbZ", 0, NULL},
+        {"o", ":s/\\zs*o/Z/<CR>", "o", 0, "E64"},
+        {"o", ":s/\\(o\\)\\@=*o/Z/<CR>", "o", 0, "E64"},
+        {"o", ":s/\\_^**o/Z/<CR>", "o", 0, "E61"},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+// Vim saves all the lines that it shifts, also the empty ones, which do not change.
+static void a_redo_goes_back_to_the_lines_of_its_command(void) {
+    static const commands_row rows[] = {
+        {"\n\none\ntwo\nthree\nfour", "4>>u<C-r>", "\n\n\tone\n\ttwo\nthree\nfour", 0, NULL},
+        {"\n\none\ntwo\nthree\nfour", ">3ju<C-r>", "\n\n\tone\n\ttwo\nthree\nfour", 0, NULL},
+        {"\n\none\ntwo\nthree\nfour", ":1,4><CR>u<C-r>", "\n\n\tone\n\ttwo\nthree\nfour", 0, NULL},
+        {"\n\none\ntwo\nthree\nfour", "5j:1,4><CR>uG<C-r>", "\n\n\tone\n\ttwo\nthree\nfour", 2,
+            NULL},
+        {"\n\none\ntwo\nthree\nfour", "4gUUuG<C-r>", "\n\nONE\nTWO\nthree\nfour", 0, NULL},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+// Only the backquote writes `"1` in one line.
+static void a_mark_in_its_line_writes_the_small_register(void) {
+    static const commands_row rows[] = {
+        {"\tone two", "02lma$dv'a\"-P", "\tone two", 6, NULL},
+        {"one two three", "4l:let @1=\"OLD\"<CR>ma$dv'a\"1P", "OLDe", 2, NULL},
+        {"one two three", "4l:let @1=\"OLD\"<CR>ma$dv`a\"1P", "onetwo three ", 11, NULL},
+        {"one two three", "4l:let @1=\"OLD\"<CR>ma$dv'a\"-P", "one two three", 11, NULL},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(undo_of_a_range_leaves_the_cursor),
         TEST_CASE(a_match_over_lines_is_not_found_again_inside),
@@ -2081,6 +2202,12 @@ int main(void) {
         TEST_CASE(a_word_ends_before_every_emoji), TEST_CASE(a_count_of_lines_is_said_as_vim),
         TEST_CASE(a_letter_has_the_simple_case), TEST_CASE(a_mapping_may_leave_the_line_open),
         TEST_CASE(a_global_keeps_the_blanks_of_its_command),
-        TEST_CASE(a_mapping_may_end_in_a_blank), TEST_CASE(a_question_ends_where_it_asked)};
+        TEST_CASE(a_mapping_may_end_in_a_blank), TEST_CASE(a_question_ends_where_it_asked),
+        TEST_CASE(a_block_gives_its_rows_what_was_typed),
+        TEST_CASE(a_short_line_of_a_block_waits_for_text),
+        TEST_CASE(a_text_of_nothing_leaves_no_line),
+        TEST_CASE(a_place_of_a_pattern_may_be_repeated),
+        TEST_CASE(a_redo_goes_back_to_the_lines_of_its_command),
+        TEST_CASE(a_mark_in_its_line_writes_the_small_register)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

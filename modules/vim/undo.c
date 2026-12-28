@@ -151,7 +151,8 @@ typedef struct undo_step {
     bk_vim_place old;
     bk_vim_followers followers;
     bool has_followers;
-    bool is_down; // It only moves lines, and down.
+    bool is_around; // `old` was in the lines of its operator, or beside them.
+    bool is_down;   // It only moves lines, and down.
 } undo_step;
 
 /// The place is of the text without the step: the one before a redo, or the one after an undo.
@@ -172,6 +173,7 @@ static undo_step undo_look(bk_vim_window *window, bool is_redo) {
     BK_ASSERT(document != NULL);
     if (blk_document_undo_tag(document, is_redo ? 1U : 0U, &tag) != BLK_OK) return step;
     step.saved = bk_vim_undo_cursor_of(window, tag);
+    step.is_around = bk_vim_undo_is_around(window, tag);
     if (is_redo) undo_place(window, &step);
     if (!bk_vim_moved_of(window, tag, is_redo, &moved)) return step;
     BK_ASSERT(moved.bytes > 0);
@@ -222,7 +224,8 @@ static blk_result undo_one(bk_vim_window *window, bool is_redo) {
     bk_vim_undo_second_now(window, answer.tag);
     if (!is_redo) undo_place(window, &step);
     const bool is_known = step.saved != BK_VIM_NOWHERE;
-    const undo_changes changes = undo_follow(window, is_known ? &step.old : NULL, step.is_down);
+    undo_changes changes = undo_follow(window, is_known ? &step.old : NULL, step.is_down);
+    changes.is_near = changes.is_near || (is_known && step.is_around);
     undo_cursor(window, &changes, is_redo);
     window->version = bk_vim_version(window);
     bk_vim_follow_others(window, before);

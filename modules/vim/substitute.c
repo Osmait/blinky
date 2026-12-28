@@ -203,6 +203,13 @@ typedef struct substitute_walk {
     bool has_breaks; // The pattern may take the end of a line.
 } substitute_walk;
 
+/// Whether what goes after a `\_` makes it a place, as `\_^` and `\_$`, which takes nothing.
+static bool substitute_is_place(bk_vim_text pattern, uint32_t at) {
+    BK_ASSERT(pattern.bytes != NULL);
+    BK_ASSERT(at <= pattern.size);
+    return at < pattern.size && (pattern.bytes[at] == '^' || pattern.bytes[at] == '$');
+}
+
 /// Whether a pattern may take a line break.
 static bool substitute_may_break(bk_vim_text pattern) {
     BK_ASSERT(pattern.bytes != NULL);
@@ -210,7 +217,8 @@ static bool substitute_may_break(bk_vim_text pattern) {
     for (uint32_t at = 0; at + 1U < pattern.size; at += 1) {
         if (pattern.bytes[at] != '\\') continue;
         at += 1;
-        if (pattern.bytes[at] == 'n' || pattern.bytes[at] == '_') return true;
+        if (pattern.bytes[at] == 'n') return true;
+        if (pattern.bytes[at] == '_' && !substitute_is_place(pattern, at + 1U)) return true;
     }
     return false;
 }
@@ -238,7 +246,7 @@ static bool substitute_has_breaks(bk_vim_text pattern) {
         if (pattern.bytes[at] != '\\' || at + 1U == pattern.size) continue;
         at += 1;
         if (pattern.bytes[at] == 'n') return true;
-        if (pattern.bytes[at] != '_') continue;
+        if (pattern.bytes[at] != '_' || substitute_is_place(pattern, at + 1U)) continue;
         if (at + 1U == pattern.size || pattern.bytes[at + 1U] != '[') return true;
     }
     return false;

@@ -103,7 +103,9 @@ bool bk_vim_shift(
     bk_vim_window *window, uint32_t first, uint32_t last, bool is_left, uint32_t amount) {
     BK_ASSERT(first <= last);
     BK_ASSERT(last <= bk_vim_row_last(window));
+    bk_vim_change_begin(window); // `:>` has none yet.
     bk_vim_change_at(window, bk_vim_line_start(window, first));
+    bk_vim_change_around(window, first, last);
     bk_vim_edits edits = bk_vim_edits_open_rows(window, first, last);
     for (uint32_t row = first; row <= last; row += 1) {
         bk_vim_near line = bk_vim_near_open(window, row);
@@ -123,7 +125,9 @@ bool bk_vim_shift(
         const bk_vim_text letter = bk_vim_copy(window, start, end);
         if (letter.size > 0) bk_vim_edits_add(&edits, start, start + letter.size, letter);
     }
-    return bk_vim_edits_apply(window, &edits);
+    const bool is_done = bk_vim_edits_apply(window, &edits);
+    bk_vim_change_end(window);
+    return is_done;
 }
 
 bool bk_vim_shift_block(
@@ -149,6 +153,7 @@ bool bk_vim_shift_block(
     }
     BK_ASSERT(edits.count <= region->end.row - region->start.row + 1U);
     bk_vim_change_at(window, bk_vim_line_start(window, region->start.row));
+    bk_vim_change_around(window, region->start.row, region->end.row);
     return bk_vim_edits_apply(window, &edits);
 }
 

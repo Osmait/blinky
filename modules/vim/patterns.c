@@ -157,7 +157,7 @@ static void patterns_breaks(bk_vim_reading *read, uint32_t first, uint32_t last,
 /// the line breaks before it are not the end of the text.
 static void patterns_settle(bk_vim_reading *read) {
     bk_vim_level *level = &read->levels[read->depth];
-    const bool is_place = read->atom == BK_VIM_ATOM_NONE || read->atom == BK_VIM_ATOM_PLACE;
+    const bool is_place = read->atom <= BK_VIM_ATOM_PLACE;
     BK_ASSERT(level->part <= read->out.size || read->out.scratch->is_full);
     if (is_place || read->atom_may_be_none) return;
     BK_ASSERT(read->atom_first >= level->part);
@@ -423,7 +423,8 @@ static void patterns_repeat_breaks(bk_vim_reading *read, patterns_times *times) 
 static bool patterns_repeat(bk_vim_reading *read, uint32_t sign) {
     patterns_times times = {.most = BK_VIM_NOWHERE};
     BK_ASSERT(sign != 0);
-    if (read->atom != BK_VIM_ATOM_LETTERS) {
+    const bool is_place = read->atom == BK_VIM_ATOM_PLACE;
+    if (read->atom != BK_VIM_ATOM_LETTERS && !is_place) {
         return bk_vim_reading_fail(read, read->atom == BK_VIM_ATOM_REPEATED
                                              ? BK_VIM_TEXT("E61: Nested ")
                                              : BK_VIM_TEXT("E64: Nothing to repeat: "));
@@ -431,6 +432,11 @@ static bool patterns_repeat(bk_vim_reading *read, uint32_t sign) {
     read->atom = BK_VIM_ATOM_REPEATED;
     if (sign == '{' && !patterns_brace(read, &times)) {
         return bk_vim_reading_fail(read, BK_VIM_TEXT("E554: Syntax error in \\{...}"));
+    }
+    if (is_place) { // `\_^*`: what looks at the letters around it cannot be repeated by itself.
+        patterns_insert(read, read->atom_first, BK_VIM_TEXT("(?:"));
+        bk_vim_build_letter(&read->out, ')');
+        read->atom_may_be_none = true;
     }
     if (sign == '+') times.least = 1;
     if (sign == '=' || sign == '?') times.most = 1;
@@ -484,7 +490,7 @@ static bool patterns_look(bk_vim_reading *read) {
             patterns_insert(read, read->atom_first, looks[index].start);
         }
         bk_vim_build_letter(&read->out, ')');
-        read->atom = BK_VIM_ATOM_PLACE;
+        read->atom = BK_VIM_ATOM_ONCE;
         BK_ASSERT(read->at <= read->source.size);
         return true;
     }
@@ -545,7 +551,8 @@ static bool patterns_sign(bk_vim_reading *read, uint32_t sign) {
     case '.':
         return patterns_atom(read, BK_VIM_TEXT("[^\\n]"), BK_VIM_ATOM_LETTERS);
     case '*':
-        return read->at_start ? patterns_letter(read, '*') : patterns_repeat(read, sign);
+        if (!read->at_start || read->atom == BK_VIM_ATOM_ONCE) return patterns_repeat(read, sign);
+        return patterns_letter(read, '*');
     case '+':
     case '=':
     case '?':
@@ -587,7 +594,7 @@ static bool patterns_cut(bk_vim_reading *read) {
     if (kind == 's') read->found.starts |= bit;
     if (kind == 'e') read->found.ends |= bit;
     const bool at_start = read->at_start;
-    (void)patterns_atom(read, BK_VIM_TEXT("()"), BK_VIM_ATOM_PLACE);
+    (void)patterns_atom(read, BK_VIM_TEXT("()"), BK_VIM_ATOM_ONCE);
     read->atom_groups = 1;
     read->at_start = at_start;
     BK_ASSERT(read->groups > 0);

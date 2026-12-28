@@ -71,12 +71,19 @@ void bk_vim_change_end(bk_vim_window *window);
 /// What comes now is another step of undo, also inside of the same change.
 void bk_vim_change_again(bk_vim_window *window);
 
+/// Before the first edit of a command that takes some lines as one, as Vim saves them: a redo goes
+/// back to the cursor if it was in them, or beside them, also if its own line did not change.
+void bk_vim_change_around(bk_vim_window *window, uint32_t first, uint32_t last);
+
 /// The same before a key that a person types. In an insert it goes on with its step, but not after
 /// a cursor key: `may_sync_undo` of Vim.
 void bk_vim_change_typed(bk_vim_window *window);
 
 /// Where the cursor was before a step of undo, or BK_VIM_NOWHERE if it is too old.
 uint32_t bk_vim_undo_cursor_of(const bk_vim_window *window, uint32_t tag);
+
+/// Whether that place was in the lines of its operator, or beside them.
+bool bk_vim_undo_is_around(const bk_vim_window *window, uint32_t tag);
 
 /// The moment from which `:earlier` and `:later` count: one second after a change that is new, or
 /// the one of the step that was undone or done again.

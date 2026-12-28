@@ -185,6 +185,8 @@ typedef struct bk_vim_undo_cursor {
     uint32_t tag; // Zero is no one.
     uint32_t cursor;
     uint32_t second; // Of its first edit.
+    bool is_around;  // The cursor was in the lines of an operator, or beside them: a redo goes back
+                     // there also if those did not change, as the empty ones of `4>>`.
 } bk_vim_undo_cursor;
 
 /// Whole lines that go to another place of the text, as `:m` does it. In bytes, and as if the last
@@ -334,9 +336,11 @@ typedef struct bk_vim_insert {
     uint32_t rows_waiting; // The rows that get at the end what the first one has then, or zero.
     uint32_t rows_first;   // That line, and how large it is without what was typed.
     uint32_t rows_size;
-    uint32_t rows_last;   // The last line, and the bytes of all the lines but the first one: with
-    uint32_t rows_rest;   // others, something else changed, and those rows stay as they are.
-    uint32_t one_command; // CTRL-O: 1 after the key, 2 when the command may have ended.
+    uint32_t rows_indent;  // Its indentation, or BK_VIM_NOWHERE if the text does not go after it.
+    uint32_t rows_columns; // Where the text of an `A` goes: a shorter line gets blanks before it.
+    uint32_t rows_last;    // The last line, and the bytes of all the lines but the first one: with
+    uint32_t rows_rest;    // others, something else changed, and those rows stay as they are.
+    uint32_t one_command;  // CTRL-O: 1 after the key, 2 when the command may have ended.
     uint32_t one_command_row;
     uint32_t one_command_start;   // Where that line starts when a call ends, or BK_VIM_NOWHERE.
     uint32_t one_command_frames;  // How many commands were around it.
@@ -562,6 +566,7 @@ typedef struct bk_vim_window {
     bool change_has_edits;   // Its step has some, also the ones of a change before.
     bool change_is_joined;   // The step is the one of a change before.
     bool change_has_own;     // It did some itself.
+    bool change_is_around;   // For `is_around` of its cursor.
     bk_vim_kept shown;       // The keys of a command that is not complete, as text.
     bk_vim_kept message;
     uint32_t message_level;
