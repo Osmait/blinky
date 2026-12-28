@@ -2446,6 +2446,20 @@ static void a_value_ends_where_its_command_does(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+static void the_blanks_before_a_pattern_mean_nothing(void) {
+    static const char *const text = "foo a foo\nb foo\nc\nfoo d\nx b";
+    const commands_row rows[] = {{text, ":v /foo/ d<CR>", "foo a foo\nb foo\nfoo d", 16, NULL},
+        {text, ":g!  /foo/d<CR>", "foo a foo\nb foo\nfoo d", 16, NULL},
+        {text, ":g\t/foo/d<CR>", "c\nx b", 2, NULL}, {text, ":g /foo/ d<CR>", "c\nx b", 2, NULL},
+        {text, ":g /a/j<CR>", "foo a foo b foo\nc\nfoo d\nx b", ANYWHERE, NULL},
+        {text, ":s /foo/X/g<CR>", "X a X\nb foo\nc\nfoo d\nx b", 0, NULL},
+        {text, ":%s /o a/U/|s /U/V/<CR>", "foV foo\nb foo\nc\nfoo d\nx b", 0, NULL},
+        {text, ":s/foo/X/<CR>:s g<CR>", "X a X\nb foo\nc\nfoo d\nx b", 0, NULL},
+        {text, ":g /foo/normal A x <CR>", "foo a foo x \nb foo x \nc\nfoo d x \nx b", ANYWHERE,
+            NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 /// It is the last pattern from then on, with its flags, but `~` is the text of before.
 static void a_refused_pattern_is_remembered(void) {
     static const commands_row rows[] = {
@@ -2532,6 +2546,7 @@ int main(void) {
         TEST_CASE(a_match_is_found_after_the_end_of_a_selected_line),
         TEST_CASE(the_next_command_starts_where_vim_does),
         TEST_CASE(a_value_is_read_whole_or_refused), TEST_CASE(a_value_ends_where_its_command_does),
+        TEST_CASE(the_blanks_before_a_pattern_mean_nothing),
         TEST_CASE(a_refused_pattern_is_remembered), TEST_CASE(a_loose_mark_is_of_the_blank_before),
         TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

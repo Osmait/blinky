@@ -29,7 +29,7 @@
 
 #define TAKES_BAR 1U  // The rest of the line is its argument, also after a `|`.
 #define TAKES_ALL 2U  // Without a range, it is for all the lines.
-#define TAKES_RAW 4U  // Its argument keeps its blanks.
+#define TAKES_RAW 4U  // Its argument keeps the blanks at its end.
 #define TAKES_FOLD 8U // A line of a closed fold is all of it, also if it is the only one.
 
 #define USUAL ((uint8_t)BK_VIM_MAP_USUAL)
@@ -270,7 +270,9 @@ static bk_vim_text ex_argument(
     bk_vim_window *window, const bk_vim_ex_command *command, bk_vim_text written) {
     BK_ASSERT(written.bytes != NULL || written.size == 0);
     BK_ASSERT(command->id != BK_VIM_EX_NONE);
-    if (command->id != BK_VIM_EX_APP && (command->flags & TAKES_RAW) != 0) return written;
+    if (command->id != BK_VIM_EX_APP && (command->flags & TAKES_RAW) != 0) {
+        return bk_vim_text_trim_start(written);
+    }
     if (command->id == BK_VIM_EX_LET) return bk_vim_text_trim(written);
     const bool has_bar = command->id == BK_VIM_EX_APP || (command->flags & TAKES_BAR) == 0;
     const uint8_t note = ex_has_notes(command) ? '"' : '|';

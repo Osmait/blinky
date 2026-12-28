@@ -11,6 +11,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:s/x/\='<'.submatch(0).'>'/` wrote the expression itself in the text, and so did `:let @a='x'.'y'`. Strings,
   numbers, registers and `submatch()` are joined with dots now, and what is something else is E15. `"\<Esc>"` and `"\x41"`
   are read as in Vim. A `:let` may end in a comment, and `:let @"='x'|d` does both.
+- **Vim**: `:v /foo/ d`, with a blank before the pattern, took the blank as the sign of the pattern and deleted every line.
+  The same in `:g`, and `:s /a/b/` was refused.
 - **Vim**: `:s` and `:g` with a pattern that makes no sense remember it as the last one, as Neovim does.
 - **Vim**: `U` after `o` and Escape beside an indented line does not write the blanks again. After `:d`, `z.` and CTRL-D
   the cursor is not in the middle of a letter if the line starts with a blank with a mark over it.

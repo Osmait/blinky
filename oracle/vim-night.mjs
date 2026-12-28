@@ -82,6 +82,8 @@ const TWICE = { 'g~': 'g~~', gu: 'guu', gU: 'gUU', 'g?': 'g??' };
 const skipped = () => one(['', '', '', '', '', '', '', '%', '.,$', '3', '\'a', '%,2']);
 const note = () => one(['', '', '', '', '', '', '', ' "x', ' "x | d', '"x|d']);
 const range = () => one(['', '', '%', '1,2', '.,$', '2', '$', '.,.+1', '\'a,.', '2,$', '\'{,\'}', '.,\')']);
+/** Before the sign of a pattern. */
+const blanks = () => maybe(4, () => one([' ', '  ']));
 const small = () => one(['d', 'x', 'dw', 'A;<Esc>', 'I-<Esc>', '~', 'J', 'yyp', 'dd', '>>', 'D', 'rZ']);
 
 const kinds = [
@@ -112,7 +114,7 @@ const kinds = [
 	[6, () => {
 		const what = replaced();
 		const by = what === '\\n' ? other().replaceAll('&', 'Z') : other(); // `last-break`.
-		return `:${range()}s/${what}/${by}/${one(['', 'g', '', 'g', 'gi', 'n'])}${note()}<CR>`;
+		return `:${range()}s${blanks()}/${what}/${by}/${one(['', 'g', '', 'g', 'gi', 'n'])}${note()}<CR>`;
 	}],
 	[3, () => `:${range()}s/${whole()}/${other()}/${one(['', 'g'])}<CR>`],
 	[1, () => `${one(['/', '?'])}${whole()}<CR>${one(['', 'x', 'dgn', 'n'])}`],
@@ -203,7 +205,7 @@ const kinds = [
 	// No file has the name of a word here, and so it does nothing. A folder may.
 	[1, () => one(['gf', 'gF', '<C-w>f', '<C-w>gF'])],
 	// What takes the end of a line, also of the last one: the lines of a `:g` that are joined, and what `gn` selects.
-	[2, () => `:${one(['g', 'g', 'v'])}/${one(['.', '^', 'o', '\\w', 'e\\n', 'two'])}/${one(['', '', '', '.,+1', '+1', '-1'])}s/${broken()}/${one(['', 'Z', 'Z\\r', '-'])}/${one(['', 'g', 'e'])}<CR>`],
+	[2, () => `:${one(['g', 'g', 'v'])}${blanks()}/${one(['.', '^', 'o', '\\w', 'e\\n', 'two'])}/${one(['', '', '', '.,+1', '+1', '-1'])}s/${broken()}/${one(['', 'Z', 'Z\\r', '-'])}/${one(['', 'g', 'e'])}<CR>`],
 	[3, () => `${one(['/', '/', '?'])}${broken()}<CR>${one(['', 'G$', 'gg'])}${one(['dgn', 'dgN', 'vgnd', 'vgNd', 'cgnZ<Esc>', 'vgnj<Esc>', 'vgny', 'vgnJ', 'gUgn', 'vgnd.', 'd2gn', 'gnrx'])}`],
 	// A mark beside lines that go in, also where a line is empty: before it and after it are one place then.
 	[2, () => `${maybe(2, () => 'O<Esc>')}ma${one(['yyp', 'yyP', 'yy2p', 'yyjp', 'yykP', 'o<Esc>', 'O<Esc>', ':t.<CR>', ':t-1<CR>', ':t$<CR>', ':m0<CR>', ':m$<CR>', 'Vyp', 'yypyyP'])}${one(['`ax', '`aiX<Esc>', 'd`a', 'y\'aP'])}`],

@@ -39,10 +39,10 @@ static const char *const phrase_typed[] = {"ab", " ", "one two ", "\xC3\xA9", "e
     "<Left>", "<Right>", "<Up>", "<Down>", "<Home>", "<End>", "<C-t>", "<C-d>", "<C-g>u", "<C-g>j",
     "<C-r>a", "<C-r>\"", "<C-r><C-o>a", "<C-r><C-p>\"", "<C-r><C-r>a", "<C-r><C-o>+", "<C-o>x",
     "<C-o>dw", "<C-o>D", "<C-o>$", "<C-o>@a", "<C-o>u", "<C-o>p", "<C-o>.", "<C-o>:s/a/b/<CR>",
-    "<C-e>", "<C-y>", "<C-a>", "<C-v>065", "<C-k>a:", "017 -09 0x1f", "/* a", " */", "// b",
-    "<lt>p>a<lt>/p>", "<Tab><Tab><BS>", "<Esc>gi", "<Insert>", "<C-o>v}d", "<C-o><C-v>jd",
-    "<C-o>:normal ix<CR>", "<C-o>:normal! Ax<C-v><C-o><CR>", "<C-o>:g/o/normal cwx<C-v><C-o>u<CR>",
-    "<C-o>:normal \"+p<CR>", "<C-o>:normal .<CR>"};
+    "<C-e>", "<C-y>", "<C-a>", "<C-v>065",
+    "<C-k>a:", "017 -09 0x1f", "/* a", " */", "// b", "<lt>p>a<lt>/p>", "<Tab><Tab><BS>", "<Esc>gi",
+    "<Insert>", "<C-o>v}d", "<C-o><C-v>jd", "<C-o>:normal ix<CR>", "<C-o>:normal! Ax<C-v><C-o><CR>",
+    "<C-o>:g/o/normal cwx<C-v><C-o>u<CR>", "<C-o>:normal \"+p<CR>", "<C-o>:normal .<CR>"};
 static const char *const phrase_ends[] = {"<Esc>", "<Esc>", "<Esc>.", "<Esc>j.", "<Esc>2.",
     "<Esc>u", "<Esc>u.", "<Esc>gvp", "<C-c>", "<Esc>U", "<Esc>`.x", "<Esc>\".p"};
 static const char *const phrase_ranges[] = {"", "", "%", ".", ".,+1", ".,$", "2,3", "1,2", "$", "0",
@@ -54,10 +54,11 @@ static const char *const phrase_commands[] = {"d", "y a", "m0", "m$", "t.", "t0"
     "g/a/m0", "g/./normal .", "g/a/normal @a", "normal! x", "normal ia", "normal .", "normal! .",
     "normal @a", "normal! \"ap", "sort", "sort! n", "sort u", "sort /o\\|a/", "sort! #o# r",
     "let @/='o\\|a'", "let @a='x'.@\".'|'", "s/o/\\='('.submatch(0).')'/g", "s/a/\\='b'.x/",
-    "retab! 3", "put a", "put! \"", "copy .", "k a", "@a", "le 4", "right 20", "center",
-    "g/o/s/\\n/,/", "g/o/.,+1j", "g/a/undo", "s/o/x/|d", "s/o/x/ \"a|d", "d \"a", "%d", ".,$s/o/x/",
-    "3>", "%g/o/d", "s/.*/\\U&/", "s/\\w\\+/\\L\\u&/g", "normal vl", "normal! V", "g/./normal vlo",
-    "v/\\w/1,$-1normal gJ", "g/^$/normal yyjp", "g/^$/normal jo", "delm! a"};
+    "v /o/ d", "g  /a/j", "s /o/0/g", "retab! 3", "put a", "put! \"", "copy .", "k a", "@a", "le 4",
+    "right 20", "center", "g/o/s/\\n/,/", "g/o/.,+1j", "g/a/undo", "s/o/x/|d", "s/o/x/ \"a|d",
+    "d \"a", "%d", ".,$s/o/x/", "3>", "%g/o/d", "s/.*/\\U&/", "s/\\w\\+/\\L\\u&/g", "normal vl",
+    "normal! V", "g/./normal vlo", "v/\\w/1,$-1normal gJ", "g/^$/normal yyjp", "g/^$/normal jo",
+    "delm! a"};
 static const char *const phrase_options[] = {"set sts=3 et sw=3", "set sts=0 noet",
     "set sts=-1 sw=4", "set nf=octal,hex,alpha", "set nf=", "set tw=9 fo=tcroqn", "set tw=0",
     "set ts=3", "set sta", "set ve=all", "set ve=", "set sol", "set tildeop", "set notildeop",
