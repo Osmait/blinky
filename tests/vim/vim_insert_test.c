@@ -1132,6 +1132,43 @@ static void a_base_of_a_code_may_come_after_its_digits(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The places of a snippet are written with the editor, and the insert goes on. An app that says
+/// what it did each time, as the guide asks, loses none of it (#704).
+static void a_snippet_goes_on_with_the_insert(void) {
+    for (uint32_t is_told = 0; is_told < 2; is_told += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece("a\nb"), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, "ofor") == BLK_OK);
+        const blk_snippet snippet = {.size = sizeof(snippet),
+            .text = vim_piece("for (${1:i}; $1 < ${2:n}; $1++) $0;"),
+            .units_before = 3};
+        TEST_CHECK(blk_editor_snippet(world.editor, &snippet, NULL) == BLK_OK);
+        static const struct {
+            const char *text; // Or the next place.
+            uint32_t selections;
+        } steps[] = {{NULL, 3}, {"k", 3}, {"2", 3}, {"", 1}, {"m", 1}, {"", 1}};
+        for (uint32_t step = 0; step < sizeof(steps) / sizeof(steps[0]); step += 1) {
+            const char *text = steps[step].text;
+            const bool is_next = text != NULL && text[0] == '\0';
+            const blk_editor_command command = {.size = sizeof(command),
+                .kind = is_next ? BLK_DO_SNIPPET_NEXT : BLK_DO_TYPE,
+                .text = (const uint8_t *)text,
+                .text_bytes = is_next || text == NULL ? 0 : 1};
+            if (text != NULL) TEST_CHECK(blk_editor_do(world.editor, &command, NULL) == BLK_OK);
+            if (is_told != 0) {
+                TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+            }
+            TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_INSERT);
+            blk_selection main = {.anchor = 0};
+            TEST_CHECK(blk_editor_selections(world.editor, &main, 1) == steps[step].selections);
+        }
+        TEST_CHECK(vim_world_keys(&world, "x<Esc>") == BLK_OK);
+        vim_world_check(&world, "a\nfor (k2; k2 < m; k2++) x;\nb", 25);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
@@ -1149,6 +1186,7 @@ int main(void) {
         TEST_CASE(an_indentation_that_nobody_typed_does_not_stay),
         TEST_CASE(an_indentation_goes_away_with_the_key_after_a_click),
         TEST_CASE(after_a_click_the_indentation_waits_for_who_types),
+        TEST_CASE(a_snippet_goes_on_with_the_insert),
         TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth), TEST_CASE(an_insert_ends_as_in_vim),
         TEST_CASE(a_cursor_key_leaves_the_change_at_the_last_letter),
         TEST_CASE(an_insert_stops_where_it_started), TEST_CASE(a_soft_tab_is_written_as_in_vim),

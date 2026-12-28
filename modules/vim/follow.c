@@ -379,6 +379,17 @@ static void follow_clamp(bk_vim_window *window) {
     BK_ASSERT(window->anchor <= size);
 }
 
+/// The places of a snippet are selected while Vim inserts. The letters go to the editor then, so
+/// neither the insert nor the selections end.
+static bool follow_is_in_snippet(const bk_vim_window *window) {
+    if (window->mode != BK_VIM_INSERT && window->mode != BK_VIM_REPLACE) return false;
+    blk_snippet_state state = {.size = sizeof(state)};
+    BK_ASSERT(window->editor != NULL);
+    if (blk_editor_snippet_state(window->editor, &state) != BLK_OK) return false;
+    BK_ASSERT(state.is_open <= 1);
+    return state.is_open != 0;
+}
+
 /// The app selected something: a click, or another command of its editor.
 static void follow_selection(
     bk_vim_window *window, const blk_selection *main, uint32_t count, bk_vim_told told) {
@@ -391,7 +402,8 @@ static void follow_selection(
     bool is_empty = anchor == cursor && count == 1;
     // As after a cursor key, what was typed is not written again for the count.
     if (inserts) window->insert.count = 1;
-    if (window->mode == BK_VIM_COMMAND_LINE || (inserts && (is_empty || !told.is_told))) {
+    const bool stays = is_empty || !told.is_told || follow_is_in_snippet(window);
+    if (window->mode == BK_VIM_COMMAND_LINE || (inserts && stays)) {
         // After an edit it is the app that wrote something, as the other bracket.
         const bool is_click = inserts && !told.has_edits && window->cursor != cursor;
         if (is_click) bk_vim_insert_click(window, cursor);
@@ -469,6 +481,7 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
         // The end of an insert may have made the text shorter.
         follow_clamp(window);
     }
+    window->keeps_selections = told.is_told && follow_is_in_snippet(window);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     BK_ASSERT(window->anchor <= bk_vim_size(window));
 }
@@ -533,7 +546,9 @@ void bk_vim_show(bk_vim_window *window) {
     BK_ASSERT(window->editor != NULL);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     blk_selection now = {0};
-    if (window->mode != BK_VIM_VISUAL_BLOCK || !follow_show_block(window)) {
+    const bool is_kept = window->keeps_selections;
+    window->keeps_selections = false;
+    if (!is_kept && (window->mode != BK_VIM_VISUAL_BLOCK || !follow_show_block(window))) {
         const blk_selection wanted = follow_wanted(window);
         const uint32_t count = blk_editor_selections(window->editor, &now, 1);
         if (count != 1 || now.anchor != wanted.anchor || now.cursor != wanted.cursor) {

@@ -95,7 +95,8 @@ blk_result blk_vim_window_name(blk_vim *vim, uint32_t window_number, blk_piece n
 // server. The marks and the cursor go with the text. A selection starts Visual mode, and an empty
 // one ends it. In Insert mode another cursor in the same text is as a cursor key: what is typed
 // after it is another insert. A key does the same by itself, so this is for the app that wants to
-// draw before it.
+// draw before it. While a snippet is open (`blk_editor_snippet_state`), Insert mode and the
+// selections of its places stay, and the letters are for the editor.
 // With `is_jump`, CTRL-O comes back to where the cursor was.
 blk_result blk_vim_window_follow(blk_vim *vim, uint32_t window_number, uint32_t is_jump);
 

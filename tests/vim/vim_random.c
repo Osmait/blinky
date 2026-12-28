@@ -28,6 +28,7 @@
 #define RANDOM_KEYS (RANDOM_APP + 2U)   // The first key.
 #define RANDOM_MORE 255U // The next byte says which one it is, of this one and the ones after it.
 #define UNDO_MAX 20000U
+#define RANDOM_PLACES 4U // Of a snippet that are selected at once.
 // The least room of one key that there is, and lines around it: some fit once, and some never.
 #define STARVED_WORK_BYTES (1U << 16U)
 #define STARVED_DOCUMENT_BYTES (1U << 18U) // A count of eleven digits fills it, a line at a time.
@@ -401,6 +402,47 @@ static void random_paste(vim_world *world) {
         blk_vim_text(world->vim, world->window, vim_piece(text), world->time) != BLK_INVALID);
 }
 
+/// The app says what happened, and a snippet that is open stays so, with the insert and with all of
+/// its selections. False if it is not open.
+static bool random_snippet_stays(vim_world *world) {
+    blk_snippet_state state = {.size = sizeof(state)};
+    blk_selection before[RANDOM_PLACES] = {{.anchor = 0}};
+    blk_selection after[RANDOM_PLACES] = {{.anchor = 0}};
+    TEST_CHECK(blk_editor_snippet_state(world->editor, &state) == BLK_OK);
+    if (state.is_open == 0) return false;
+    const uint32_t mode = vim_world_state(world).mode;
+    const uint32_t count = blk_editor_selections(world->editor, before, RANDOM_PLACES);
+    TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 0) == BLK_OK);
+    TEST_CHECK(vim_world_state(world).mode == mode);
+    TEST_CHECK(blk_editor_selections(world->editor, after, RANDOM_PLACES) == count);
+    TEST_CHECK(count <= RANDOM_PLACES && memcmp(before, after, sizeof(before)) == 0);
+    TEST_CHECK(blk_editor_snippet_state(world->editor, &state) == BLK_OK);
+    TEST_CHECK(state.is_open != 0);
+    return true;
+}
+
+/// The proposal of a server that is a snippet, while Vim inserts, and some letters in its places as
+/// the guide says. The next key may come in the middle of it.
+static void random_snippet(vim_world *world) {
+    const uint32_t mode = vim_world_state(world).mode;
+    if (mode != BLK_VIM_INSERT && mode != BLK_VIM_REPLACE) return;
+    const blk_snippet snippet = {
+        .size = sizeof(snippet), .text = vim_piece("f(${1:i}, $1, ${2:n}) $0;")};
+    if (blk_editor_snippet(world->editor, &snippet, NULL) != BLK_OK) return;
+    TEST_CHECK(random_snippet_stays(world));
+    const uint64_t steps = world->time / 10U % 5U;
+    for (uint64_t step = 0; step < steps; step += 1) {
+        const bool goes_on = step % 2U == 1;
+        const blk_editor_command command = {.size = sizeof(command),
+            .kind = goes_on ? BLK_DO_SNIPPET_NEXT : BLK_DO_TYPE,
+            .flags = goes_on ? 0 : BLK_HOW_KEYBOARD,
+            .text = (const uint8_t *)"k",
+            .text_bytes = goes_on ? 0 : 1};
+        (void)blk_editor_do(world->editor, &command, NULL);
+        if (!random_snippet_stays(world)) return;
+    }
+}
+
 /// What the app does by itself between two keys.
 static void random_app(vim_world *world, uint32_t what) {
     world->time += 10;
@@ -421,6 +463,8 @@ static void random_app(vim_world *world, uint32_t what) {
         random_edit_middle(world);
     } else if (what == 10) {
         random_hide(world);
+    } else if (what == 11) {
+        random_snippet(world);
     } else {
         random_go(world);
     }

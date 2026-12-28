@@ -17,6 +17,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:sg`, `:sr` and the others are `:s` with flags, and `&` may be the sign of `:s&a&b&`.
 - **Vim**: another range after the first one is skipped, as in `:'<,'>%d`. With it `:s` is E488 and `:g` does nothing, as in Vim.
 - **Vim**: a `"` starts a comment after every command that has them in Vim, and a `|` in it is of the comment.
+- **Vim**: `blk_vim_window_follow` keeps Insert mode, and all the selections, while a snippet is open. It started Visual mode over the
+  first place, and the snippet ended, so an app that called it after a proposal of a server, as the guide says, lost it.
 - **Vim**: `W`, `E`, `B`, `iW` and `aW` stop at every blank of Unicode, as `w` does. A `dW` before a narrow blank deleted two words.
 - **Vim**: CTRL-E and CTRL-Y count a closed fold as one line, and the cursor never ends inside of it. The next key wrote in a line
   that nobody saw.
