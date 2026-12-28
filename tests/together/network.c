@@ -138,7 +138,7 @@ static void copy_reserve(copy *one, uint32_t full, uint64_t missing_bytes) {
     if (full == BLK_TOGETHER_FULL_INBOX) limits.inbox_bytes_max = 2U * info.inbox_bytes_max;
     if (full == BLK_TOGETHER_FULL_MESSAGES) limits.messages_max = 2U * info.messages_max;
     if (full == BLK_TOGETHER_FULL_PRESENT) limits.present_max = 2U * info.present_max;
-    if (full == BLK_TOGETHER_FULL_WRITES) limits.writes_max = 4096;
+    if (full == BLK_TOGETHER_FULL_WRITES) limits.writes_max = 2U * info.writes_max;
     if (full == BLK_TOGETHER_FULL_DOCUMENT) {
         TEST_CHECK(missing_bytes > 0);
         TEST_CHECK(blk_document_reserve(one->document, missing_bytes) == BLK_OK);

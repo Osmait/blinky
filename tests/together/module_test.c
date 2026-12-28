@@ -145,11 +145,14 @@ static void test_a_command_without_room_changes_nothing(void) {
     blk_together_limits larger = {.size = sizeof(larger), .runs_max = 5};
     TEST_CHECK(blk_together_reserve(self.together, &larger) == BLK_INVALID);
     larger.runs_max = 64;
+    larger.writes_max = 20000;
+    TEST_CHECK(info_of(&self).writes_max == 16384);
     self.memory.fails_at = self.memory.allocations + 1U;
     TEST_CHECK(blk_together_reserve(self.together, &larger) == BLK_OUT_OF_MEMORY);
     self.memory.fails_at = 0;
     TEST_CHECK(blk_together_reserve(self.together, &larger) == BLK_OK);
     TEST_CHECK(info_of(&self).runs_max == 64 && info_of(&self).edits_max == 64);
+    TEST_CHECK(info_of(&self).writes_max == 20000);
     TEST_CHECK(edit(&self, 2, 2, "-") == BLK_OK);
     text_is(&self, "so-me text");
     // More than undo could keep.

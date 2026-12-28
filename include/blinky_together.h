@@ -81,7 +81,7 @@ blk_result blk_together_reserve(blk_together *together, const blk_together_limit
 #define BLK_TOGETHER_FULL_PEOPLE 4U
 #define BLK_TOGETHER_FULL_INBOX 5U
 #define BLK_TOGETHER_FULL_MESSAGES 6U
-#define BLK_TOGETHER_FULL_WRITES 7U
+#define BLK_TOGETHER_FULL_WRITES 7U   // One command, or the undo of a step, with more places.
 #define BLK_TOGETHER_FULL_DOCUMENT 8U // `blk_document_reserve` makes room.
 // Somebody did 4,294,967,295 things, or that much was written. Only a new session helps.
 #define BLK_TOGETHER_FULL_COUNT 9U
@@ -108,8 +108,10 @@ typedef struct blk_together_info {
     uint32_t has_unseen; // Something that is not in the document yet, or only a part of an undo.
     uint64_t reserved_bytes;
     // How the text is saved, for everybody: see `blk_together_mark_set`.
-    uint32_t newline;  // BLK_NEWLINE_..., as in the document.
-    uint32_t has_mark; // With a byte order mark: BLK_SAVE_MARK.
+    uint32_t newline;    // BLK_NEWLINE_..., as in the document.
+    uint32_t has_mark;   // With a byte order mark: BLK_SAVE_MARK.
+    uint32_t writes_max; // Places that are written at once.
+    uint32_t reserved;   // Zero.
 } blk_together_info;
 
 blk_result blk_together_info_get(const blk_together *together, blk_together_info *info);

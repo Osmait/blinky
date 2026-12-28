@@ -323,7 +323,8 @@ blk_result blk_together_info_get(const blk_together *together, blk_together_info
         .has_unseen = is_shown ? 0U : 1U,
         .reserved_bytes = together->size_bytes + together->memory_bytes,
         .newline = document.newline,
-        .has_mark = together->saving.all[BK_WIRE_SAVING_MARK].value};
+        .has_mark = together->saving.all[BK_WIRE_SAVING_MARK].value,
+        .writes_max = together->limits.writes_max};
     bk_app_together_info_write(info, &answer);
     return BLK_OK;
 }

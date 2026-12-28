@@ -60,10 +60,41 @@ static void desk_reserve(const desk *self, uint32_t full, uint64_t missing_bytes
         limits.kept_bytes_max = 2 * info.kept_bytes_max;
     } else if (full == BLK_TOGETHER_FULL_PEOPLE && info.people_max < 65000) {
         limits.people_max = info.people_max < 32500 ? 2 * info.people_max : 65000;
+    } else if (full == BLK_TOGETHER_FULL_WRITES) {
+        limits.writes_max = 2 * info.writes_max;
     } else {
         check(BLK_LIMIT_REACHED, "share");
     }
     check(blk_together_reserve(self->together, &limits), "reserve");
+}
+
+// Room for what was refused. It is the document that has none if it says how much is missing.
+static void desk_more(const desk *self, const blk_answer *answer) {
+    blk_together_info info = {.size = sizeof(info)};
+    check(blk_together_info_get(self->together, &info), "look at the limits");
+    const uint32_t full = answer->missing_bytes > 0 ? BLK_TOGETHER_FULL_DOCUMENT : info.full;
+    desk_reserve(self, full, answer->missing_bytes);
+}
+
+static void desk_do(const desk *self, const blk_command *command) {
+    blk_answer answer = {.size = sizeof(answer)};
+    blk_result result = blk_document_edit(self->document, command, &answer);
+    while (result == BLK_LIMIT_REACHED) {
+        desk_more(self, &answer);
+        result = blk_document_edit(self->document, command, &answer);
+    }
+    check(result, "edit");
+}
+
+// It may need more room than the command that it takes back.
+static void desk_undo(const desk *self) {
+    blk_answer answer = {.size = sizeof(answer)};
+    blk_result result = blk_document_undo(self->document, &answer);
+    while (result == BLK_LIMIT_REACHED) {
+        desk_more(self, &answer);
+        result = blk_document_undo(self->document, &answer);
+    }
+    check(result, "undo");
 }
 
 static void desk_edit(const desk *self, uint64_t start, uint64_t end, const char *text) {
@@ -72,17 +103,7 @@ static void desk_edit(const desk *self, uint64_t start, uint64_t end, const char
         .text = (const uint8_t *)text,
         .text_bytes = strlen(text)};
     const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
-    blk_answer answer = {.size = sizeof(answer)};
-    blk_result result = blk_document_edit(self->document, &command, &answer);
-    while (result == BLK_LIMIT_REACHED) {
-        // It is the document that has no room if it says how much is missing.
-        blk_together_info info = {.size = sizeof(info)};
-        check(blk_together_info_get(self->together, &info), "look at the limits");
-        const uint32_t full = answer.missing_bytes > 0 ? BLK_TOGETHER_FULL_DOCUMENT : info.full;
-        desk_reserve(self, full, answer.missing_bytes);
-        result = blk_document_edit(self->document, &command, &answer);
-    }
-    check(result, "edit");
+    desk_do(self, &command);
 }
 ```
 
@@ -130,12 +151,16 @@ static void desk_send(const desk *from, const desk *to) {
 
 `BLK_LIMIT_REACHED` never loses anything. From an edit, `blk_together_info_get` says in `full` what has no room, and
 `blk_together_reserve` gives more: the same as with the document. From `blk_together_step`, `full` is in the answer.
-The usual limits are 256 people, 65,536 edits and as many runs of letters, and 1 MiB of letters that were deleted. A
-command of an editor is refused in the same way, and an app that has one does there what `desk_edit` does here. It may
-be `BLK_SNAPSHOT_HOLDS_MEMORY` too, as any edit of a document with snapshots. From `blk_together_receive`, the message
-was not taken: what makes room is `blk_together_step`, so the app calls it and gives the same message again, as
-`desk_receive` does. Waiting alone does not help. If it is refused again, the ones that are there wait for others that
-did not come: the app asks for those, or drops all with `blk_together_forget_waiting`.
+The usual limits are 256 people, 65,536 edits and as many runs of letters, 1 MiB of letters that were deleted, and 16,384
+places in one command. A replace of all may have more places, and its undo too. A command of an editor is refused in the
+same way, and an app that has one does there what `desk_do` and `desk_undo` do here. It may be `BLK_SNAPSHOT_HOLDS_MEMORY`
+too, as any edit of a document with snapshots. From `blk_together_receive`, the message was not taken: what makes room is
+`blk_together_step`, so the app calls it and gives the same message again, as `desk_receive` does. Waiting alone does not
+help. If it is refused again, the ones that are there wait for others that did not come: the app asks for those, or drops
+all with `blk_together_forget_waiting`.
+
+No room helps with two of them. `BLK_TOGETHER_FULL_PEOPLE` with 65,000 people, and `BLK_TOGETHER_FULL_COUNT`, when somebody
+did 4,294,967,295 things: somebody has to start a new session from the text.
 
 `BLK_INVALID` is a message that nobody of this session could write. The `tag` that the app gave to it says who it came
 from. The module does not know who sends a message, and a person who may write may delete all the text: who comes in is
@@ -208,6 +233,49 @@ static void many_people_open(void) {
     (void)printf("%llu people wrote a letter\n", (unsigned long long)bytes);
     check(blk_together_destroy(now.together), "stop sharing");
     check(blk_document_destroy(now.document), "close");
+}
+```
+
+One command may write in more places than the usual limit, as when all of something is replaced. Its undo comes to the
+others too:
+
+```c
+#define PLACES 20000
+
+static uint32_t desk_count(const desk *self, char letter) {
+    static uint8_t text[2 * PLACES];
+    uint64_t size = 0;
+    check(blk_text_read(blk_document_text(self->document), 0, text, sizeof(text), &size), "read");
+    uint32_t count = 0;
+    for (uint64_t at = 0; at < size; at += 1) count += text[at] == (uint8_t)letter ? 1 : 0;
+    return count;
+}
+
+static void many_places_change(void) {
+    static char text[2 * PLACES + 1];
+    static blk_edit edits[PLACES];
+    for (uint32_t at = 0; at < PLACES; at += 1) {
+        text[2 * at] = 'a';
+        text[2 * at + 1] = '\n';
+        edits[at] = (blk_edit){.start = 2 * (uint64_t)at,
+            .end = 2 * (uint64_t)at + 1,
+            .text = (const uint8_t *)"b",
+            .text_bytes = 1};
+    }
+    const desk first = desk_open(text, 71, BLK_TOGETHER_STARTS);
+    const desk second = desk_open("", 42, 0);
+    desk_ask(&second, &first);
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = PLACES};
+    desk_do(&first, &command);
+    desk_send(&first, &second);
+    (void)printf("%u letters changed\n", desk_count(&second, 'b'));
+    desk_undo(&first);
+    desk_send(&first, &second);
+    (void)printf("%u letters are back\n", desk_count(&second, 'a'));
+    check(blk_together_destroy(first.together), "stop sharing");
+    check(blk_together_destroy(second.together), "stop sharing");
+    check(blk_document_destroy(first.document), "close");
+    check(blk_document_destroy(second.document), "close");
 }
 ```
 
@@ -303,7 +371,7 @@ int main(void) {
     text_print(blk_document_text(first.document));
 
     // Undo takes back what the first one did, and nothing of the second one.
-    check(blk_document_undo(first.document, NULL), "undo");
+    desk_undo(&first);
     desk_send(&first, &second);
     text_print(blk_document_text(second.document));
 
@@ -327,6 +395,7 @@ int main(void) {
     check(blk_document_destroy(second.document), "close");
     long_text_open();
     many_people_open();
+    many_places_change();
     windows_file_open();
     return 0;
 }
@@ -343,6 +412,8 @@ The list:
 Second is at 13
 5000000 bytes came
 400 people wrote a letter
+20000 letters changed
+20000 letters are back
 The second one saves the same file
 Now the first one saves 8 bytes
 ```

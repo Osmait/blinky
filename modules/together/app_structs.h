@@ -7,7 +7,7 @@
 
 BK_APP_STRUCT(together_limits, selections_max, 40)
 BK_APP_STRUCT(together_options, person, 64)
-BK_APP_STRUCT_GROWN(together_info, reserved_bytes, 80, has_mark)
+BK_APP_STRUCT_GROWN(together_info, reserved_bytes, 80, reserved)
 BK_APP_STRUCT(together_answer, missing_bytes, 32)
 BK_APP_STRUCT(together_cursors, name_bytes, 32)
 BK_APP_STRUCT(together_present, selections, 32)
