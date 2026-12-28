@@ -205,6 +205,60 @@ static void test_others_see_the_selection_of_its_owner(void) {
     }
 }
 
+// A text that was replaced comes back in its place, and not after what another one wrote behind the
+// new one. Also if it was deleted first, letter by letter or at once, and the new one typed later.
+static void test_undo_gives_back_a_text_in_its_place(void) {
+    static const struct {
+        const char *start;
+        struct {
+            uint32_t start;
+            uint32_t end;
+            const char *text;
+        } steps[4];     // With NULL there are no more.
+        uint32_t place; // Where the other one writes, and what.
+        const char *written;
+        const char *between;
+        const char *wanted;
+    } rows[] = {
+        {"let foo;", {{4, 7, "bar"}}, 7, " = 1", "let bar = 1;", "let foo = 1;"},
+        {"let foo;", {{4, 7, ""}, {4, 4, "bar"}}, 7, " = 1", "let bar = 1;", "let foo = 1;"},
+        {"let foo;", {{6, 7, ""}, {5, 6, ""}, {4, 5, ""}, {4, 4, "bar"}}, 7, " = 1", "let bar = 1;",
+            "let foo = 1;"},
+        {"let foo;", {{4, 5, ""}, {4, 5, ""}, {4, 5, ""}, {4, 4, "bar"}}, 7, " = 1", "let bar = 1;",
+            "let foo = 1;"},
+        {"let foo;", {{4, 7, "bar"}}, 4, "my ", "let my bar;", "let my foo;"},
+        {"let foo", {{4, 7, "bar"}}, 7, "!", "let bar!", "let foo!"},
+        {"one\ntwo\nend", {{0, 7, "ONE\nTWO"}}, 7, "\nthree", "ONE\nTWO\nthree\nend",
+            "one\ntwo\nthree\nend"},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        desk desks[2];
+        desk_open(&desks[0], rows[row].start, 71);
+        desk_open(&desks[1], "", 42);
+        desk_gets(&desks[1], &desks[0]);
+        for (uint32_t step = 0; step < 4 && rows[row].steps[step].text != NULL; step += 1) {
+            desk_writes(&desks[0], rows[row].steps[step].start, rows[row].steps[step].end,
+                rows[row].steps[step].text);
+        }
+        desk_gets(&desks[1], &desks[0]);
+        desk_writes(&desks[1], rows[row].place, rows[row].place, rows[row].written);
+        desk_gets(&desks[0], &desks[1]);
+        desk_text_is(&desks[0], rows[row].between);
+        while (desk_info(&desks[0]).can_undo != 0) {
+            TEST_CHECK(blk_document_undo(desks[0].document, NULL) == BLK_OK);
+        }
+        desk_gets(&desks[1], &desks[0]);
+        desk_text_is(&desks[0], rows[row].wanted);
+        desk_text_is(&desks[1], rows[row].wanted);
+        while (desk_info(&desks[0]).can_redo != 0) {
+            TEST_CHECK(blk_document_redo(desks[0].document, NULL) == BLK_OK);
+        }
+        desk_text_is(&desks[0], rows[row].between);
+        desk_close(&desks[0]);
+        desk_close(&desks[1]);
+    }
+}
+
 // Another one writes over all that was selected.
 static void test_a_selection_that_goes_away_is_a_cursor(void) {
     desk desks[2];
@@ -341,6 +395,7 @@ int main(void) {
         TEST_CASE(test_words_typed_at_once_are_whole),
         TEST_CASE(test_a_selection_does_not_take_what_others_write),
         TEST_CASE(test_others_see_the_selection_of_its_owner),
+        TEST_CASE(test_undo_gives_back_a_text_in_its_place),
         TEST_CASE(test_a_selection_that_goes_away_is_a_cursor),
         TEST_CASE(test_a_place_of_a_snippet_does_not_take_what_others_write),
         TEST_CASE(test_a_linked_name_does_not_take_what_others_write),

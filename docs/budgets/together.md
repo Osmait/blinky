@@ -31,6 +31,10 @@ so a server only has to pass them on, and two computers alone need none.
   more than the keys of the letter before it and of the one after it when it was written. The larger one goes first, and
   then the larger person. A key is always larger than the one of the letter before, so everybody finds the same order,
   whatever came first. It is RGA.
+- **A new text goes after what the same person took out in its place**, in the same change or before it, and not only after
+  the letter that is seen before it. If not, what others write behind the new text would go between both, and undo would give
+  back the old one after it. Only the 16 hidden runs before the next letter that is seen are looked at. Who gets it needs to
+  know nothing of this: the edit says after which letter it goes, as always, and that one may be hidden.
 - **A letter that is deleted stays**, hidden, with a count of who hides it. Somebody may be writing after it, or may
   take the deletion back. It is seen when nobody hides it.
 - **Undo is one more edit**: "what I did from here to here is off", or on again. So it never deletes what others wrote

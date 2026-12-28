@@ -266,6 +266,118 @@ static void letters_run(editors *self) {
     desk_close(&self->desks[1]);
 }
 
+// What undo gives back ----------------------------------------------------------------------------
+
+#define MARKS_MAX 10U
+#define LETTERS_NEW 26U
+#define MARK_ANY 255U
+
+// A digit that the other person wrote between a new text of the first one and the letter that was
+// after it when it was written, or the end of the text. That letter is still the next one when all
+// of it is undone, so what the new text replaced comes back before the digit.
+typedef struct undone_marks {
+    uint8_t next[MARKS_MAX]; // The letter, zero for the end, or MARK_ANY.
+    uint32_t count;
+    uint8_t after[LETTERS_NEW]; // What was after each new text, by its last letter. The same.
+    uint32_t letters;           // The new ones, from `A` on. None is twice.
+} undone_marks;
+
+static bool is_new_text(uint8_t byte) {
+    return byte >= 'A' && byte <= 'Z';
+}
+
+static void undone_writes(const desk *one, uint32_t start, uint32_t end, const char *text) {
+    const blk_edit edit = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    const blk_result result = blk_document_edit(one->document, &command, NULL);
+    TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
+}
+
+// Replaces, deletes or writes, and never takes out a digit.
+static void undone_step(editors *self, const desk *one, undone_marks *marks) {
+    static uint8_t text[DESK_TEXT_MAX];
+    const uint32_t size = desk_text(one, text);
+    const uint32_t start = next(self) % (size + 1U);
+    const uint32_t wanted = next(self) % 5U;
+    uint32_t end = start;
+    while (end < size && end - start < wanted && (is_letter(text[end]) || is_new_text(text[end]))) {
+        end += 1;
+    }
+    char word[4] = "";
+    const uint32_t letters = next(self) % 4U;
+    for (uint32_t at = 0; at < letters && marks->letters < LETTERS_NEW; at += 1) {
+        word[at] = (char)('A' + marks->letters);
+        const uint8_t after = end < size ? text[end] : 0;
+        // It was never next to any but the last one.
+        if (at > 0) marks->after[marks->letters - 1U] = MARK_ANY;
+        marks->after[marks->letters] = after == 0 || is_letter(after) ? after : MARK_ANY;
+        marks->letters += 1;
+    }
+    undone_writes(one, start, end, word);
+}
+
+static void undone_mark(editors *self, const desk *other, undone_marks *marks) {
+    static uint8_t text[DESK_TEXT_MAX];
+    if (marks->count == MARKS_MAX) return;
+    const uint32_t size = desk_text(other, text);
+    // Often just after a new text, which is what it is about.
+    uint32_t start = next(self) % (size + 1U);
+    for (uint32_t turn = 0; turn < size && next(self) % 4U != 0; turn += 1) {
+        if (start > 0 && is_new_text(text[start - 1U])) break;
+        start = start < size ? start + 1U : 0;
+    }
+    uint8_t wanted = MARK_ANY;
+    if (start > 0 && is_new_text(text[start - 1U])) {
+        wanted = marks->after[text[start - 1U] - 'A'];
+        if (wanted != (start < size ? text[start] : 0)) wanted = MARK_ANY;
+    }
+    const char digit[2] = {(char)('0' + marks->count), '\0'};
+    marks->next[marks->count] = wanted;
+    marks->count += 1;
+    undone_writes(other, start, start, digit);
+}
+
+static void undone_run(editors *self) {
+    static const char start[] = "abcdefghijkl";
+    static uint8_t text[DESK_TEXT_MAX];
+    undone_marks marks = {.count = 0};
+    desk *desks = self->desks;
+    desk_open(&desks[0], start, 5);
+    desk_open(&desks[1], "", 9);
+    TEST_CHECK(desk_gets(&desks[1], &desks[0]));
+    while (self->at < self->size && marks.count < MARKS_MAX) {
+        const uint32_t steps = 1U + (next(self) % 3U);
+        for (uint32_t step = 0; step < steps; step += 1) undone_step(self, &desks[0], &marks);
+        if (next(self) % 4U == 0) (void)blk_document_undo(desks[0].document, NULL);
+        if (next(self) % 4U != 0) TEST_CHECK(desk_gets(&desks[1], &desks[0]));
+        undone_mark(self, &desks[1], &marks);
+        if (next(self) % 4U != 0) TEST_CHECK(desk_gets(&desks[0], &desks[1]));
+    }
+    TEST_CHECK(desk_gets(&desks[0], &desks[1]));
+    while (desk_info(&desks[0]).can_undo != 0) {
+        TEST_CHECK(blk_document_undo(desks[0].document, NULL) == BLK_OK);
+    }
+    TEST_CHECK(desk_gets(&desks[1], &desks[0]));
+    texts_are_equal(&desks[0], &desks[1]);
+    const uint32_t size = desk_text(&desks[0], text);
+    TEST_CHECK(size == marks.count + strlen(start));
+    uint8_t after = 0; // The first letter after a place.
+    for (uint32_t at = size; at > 0; at -= 1) {
+        const uint8_t byte = text[at - 1U];
+        if (is_letter(byte)) {
+            after = byte;
+            continue;
+        }
+        const uint32_t mark = (uint32_t)byte - '0';
+        TEST_CHECK(mark < MARKS_MAX);
+        const uint8_t wanted = marks.next[mark];
+        TEST_CHECK(wanted == MARK_ANY || wanted == after);
+    }
+    desk_close(&desks[0]);
+    desk_close(&desks[1]);
+}
+
 static void editing_run(editors *self) {
     static const char start[] = "one two(three) four\n    five \xC3\xA9 six\n\n<b>seven</b>\nlast";
     desk_open(&self->desks[0], next(self) % 2U == 0 ? "" : start, 5);
@@ -293,8 +405,11 @@ void editors_run(const uint8_t *data, uint32_t size) {
     TEST_CHECK(self != NULL);
     self->data = data;
     self->size = size;
-    if (next(self) % 4U == 0) {
+    const uint32_t kind = next(self) % 5U;
+    if (kind == 0) {
         letters_run(self);
+    } else if (kind == 1) {
+        undone_run(self);
     } else {
         editing_run(self);
     }

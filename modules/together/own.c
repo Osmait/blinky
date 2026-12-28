@@ -20,6 +20,8 @@
 // Undo may cut the runs at both ends of its step, and it is an entry too.
 #define UNDO_RUNS 2U
 #define UNDO_ENTRIES 1U
+// How many hidden runs are looked at for a new text. There may be a million of them in one place.
+#define LOOKED_RUNS 16U
 
 static uint64_t own_document_bytes(const blk_together *together) {
     BK_ASSERT(together->document != NULL);
@@ -95,9 +97,11 @@ blk_result bk_own_fits(void *context, const blk_edit *edits, uint32_t count, uin
 }
 
 // Some bytes of the document, which this person takes out. They are hidden from the last one, so
-// the places of the ones that are still to be read do not change.
-static void own_delete(blk_together *together, uint32_t start, uint32_t end, bool *starts) {
+// the places of the ones that are still to be read do not change. Answers the run of the last one,
+// or BK_RUN_NONE.
+static uint32_t own_delete(blk_together *together, uint32_t start, uint32_t end, bool *starts) {
     bk_written *letters = &together->letters;
+    uint32_t taken = BK_RUN_NONE;
     BK_ASSERT(end <= bk_runs_shown(&letters->runs));
     while (end > start) {
         uint32_t last = 0;
@@ -113,6 +117,7 @@ static void own_delete(blk_together *together, uint32_t start, uint32_t end, boo
             (bk_written_part){.count = self->count, .size = size, .person = self->person}, &work,
             &full);
         BK_ASSERT(done == size);
+        self->flags |= BK_RUN_TAKEN;
         self->shown = 0; // The document takes it out after this.
         bk_written_settle(letters, run);
         bk_edits_add(&together->edits, &together->people,
@@ -125,8 +130,10 @@ static void own_delete(blk_together *together, uint32_t start, uint32_t end, boo
                 .flags = *starts ? BK_ENTRY_STARTS : 0U});
         *starts = false;
         end -= size;
+        if (taken == BK_RUN_NONE) taken = run;
     }
     BK_ASSERT(end == start);
+    return taken;
 }
 
 // Whether a text goes on from a run of this person, as the next letter of a word.
@@ -140,8 +147,43 @@ static bool own_goes_on(const blk_together *together, uint32_t before, uint32_t 
            (run->flags & (BK_RUN_OFF | BK_RUN_KEPT)) == 0;
 }
 
-// A text just after a byte of the document, which it will have after this.
-static void own_write(blk_together *together, uint32_t start, uint32_t size, bool starts) {
+// The run with the letter that a text at a place of the document goes after, and which one of its
+// bytes, or BK_RUN_NONE for the start. It is the one before the place, but what this person took
+// out there goes before the text: if undo gives it back, it is in its place, and not after what
+// others wrote behind the text since then. `taken` is what this same change took out, or
+// BK_RUN_NONE.
+static uint32_t own_before(
+    const blk_together *together, uint32_t start, uint32_t taken, uint32_t *inside) {
+    const bk_runs *runs = &together->letters.runs;
+    uint32_t before = taken;
+    BK_ASSERT(start <= bk_runs_shown(runs));
+    *inside = 0;
+    if (taken == BK_RUN_NONE && start > 0) {
+        before = bk_runs_holding(runs, start - 1U, inside);
+        if (*inside + 1U < runs->all[before].size) return before;
+    }
+    uint32_t unused = 0;
+    const uint32_t seen = start < bk_runs_shown(runs) ? bk_runs_holding(runs, start, &unused)
+                                                      : BK_RUN_NONE;
+    uint32_t run = bk_runs_before(runs, BK_RUNS_TEXT, seen);
+    for (uint32_t looked = 0; looked < LOOKED_RUNS && run != before; looked += 1) {
+        BK_ASSERT(run != BK_RUN_NONE);
+        const bk_run *self = &runs->all[run];
+        const bool is_undone = self->person == together->me && (self->flags & BK_RUN_OFF) != 0;
+        if (self->shown == 0 && (is_undone || (self->flags & BK_RUN_TAKEN) != 0)) {
+            before = run;
+            break;
+        }
+        run = bk_runs_before(runs, BK_RUNS_TEXT, run);
+    }
+    if (before != BK_RUN_NONE) *inside = runs->all[before].size - 1U;
+    return before;
+}
+
+// A text just after a byte of the document, which it will have after this. `taken` is of
+// `own_before`.
+static void own_write(
+    blk_together *together, uint32_t start, uint32_t size, bool starts, uint32_t taken) {
     bk_written *letters = &together->letters;
     bk_runs *runs = &letters->runs;
     BK_ASSERT(start <= bk_runs_shown(runs));
@@ -152,11 +194,10 @@ static void own_write(blk_together *together, uint32_t start, uint32_t size, boo
         .other = BK_PERSON_NONE,
         .kind = BK_ENTRY_WRITE,
         .flags = starts ? BK_ENTRY_STARTS : 0U};
-    uint32_t before = BK_RUN_NONE;
+    uint32_t inside = 0;
     uint32_t key = 0; // Of the letter before.
-    if (start > 0) {
-        uint32_t inside = 0;
-        before = bk_runs_holding(runs, start - 1U, &inside);
+    const uint32_t before = own_before(together, start, taken, &inside);
+    if (before != BK_RUN_NONE) {
         if (inside + 1U < runs->all[before].size) {
             (void)bk_written_cut(letters, before, inside + 1U);
         }
@@ -194,9 +235,9 @@ uint32_t bk_own_change(
     BK_ASSERT(!together->own.is_undoing);
     const uint32_t count = own_seen(together);
     bool is_first = starts != 0;
-    own_delete(together, (uint32_t)start, (uint32_t)end, &is_first);
+    const uint32_t taken = own_delete(together, (uint32_t)start, (uint32_t)end, &is_first);
     if (written_bytes > 0) {
-        own_write(together, (uint32_t)start, (uint32_t)written_bytes, is_first);
+        own_write(together, (uint32_t)start, (uint32_t)written_bytes, is_first, taken);
     }
     BK_ASSERT(own_seen(together) == count + (end - start) + written_bytes);
     return count;
@@ -207,7 +248,7 @@ blk_result bk_own_start(blk_together *together, uint32_t text_bytes) {
     BK_ASSERT(together->letters.runs.count == 0);
     if (text_bytes == 0) return BLK_OK;
     if (text_bytes > UINT32_MAX / 2U) return own_refuse(together, BK_FULL_COUNT);
-    own_write(together, 0, text_bytes, false);
+    own_write(together, 0, text_bytes, false, BK_RUN_NONE);
     BK_ASSERT(bk_runs_shown(&together->letters.runs) == text_bytes);
     return BLK_OK;
 }

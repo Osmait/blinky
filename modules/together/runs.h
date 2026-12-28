@@ -25,6 +25,7 @@
 #define BK_RUN_NEW 4U            // The ones that are not in the document are on their way to it.
 #define BK_RUN_CHANGED 8U        // The document does not show what it should.
 #define BK_RUN_CHANGED_BELOW 16U // Or it is so in one below, in the tree of the text.
+#define BK_RUN_TAKEN 32U         // The person of this copy took it out once.
 
 typedef struct bk_run_links {
     uint32_t left;
