@@ -11,8 +11,10 @@
 // - The app reads the file, with a function that it gives. It is called from inside of the ones
 //   that say **Reads**, and from no other one. It may answer that it has nothing yet: then nothing
 //   changed, unless it says something else, and the app calls the same function again later.
-// - All the memory is asked for when it is created. A file of 10 GB takes less than 30 MiB with an
-//   editor and a view.
+// - All the memory is asked for when it is created. With the usual limits, a file of 10 GB asks the
+//   allocator for 43 MiB, and for 81 with an editor and a view: an app with a fixed pool needs
+//   them. With 1 TiB they are 143 and 182. Much less is touched, and a system that gives its memory
+//   when it is touched gives only that: `docs/budgets/large.md` says how much.
 // - One thread at a time uses it, and it is the one of its document. Only `blk_large_count` can be
 //   called from any thread.
 //
@@ -253,7 +255,7 @@ blk_result blk_large_file_set(blk_large *large, uint64_t file_bytes, uint32_t fl
 // call, and it does not move the window: it has a small document of its own.
 typedef struct blk_large_find blk_large_find;
 
-// **Allocates**, twice: some 3 MiB, and more with pages of more than 64 KiB.
+// **Allocates**, twice: 8 MiB, and more with pages of more than 64 KiB: 51 MiB in a file of 1 TiB.
 blk_result blk_large_find_create(blk_large *large, blk_large_find **find);
 // The large file is BLK_BUSY for its own `destroy` until then.
 blk_result blk_large_find_destroy(blk_large_find *find);

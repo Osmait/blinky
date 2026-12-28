@@ -36,9 +36,14 @@ borrowed text adds a mark to the blocks, and that has to be measured when it is 
 | Room to read | Two pages, and their text, which may be three times as long if it is not UTF-8 | `blk_large` |
 | Pages with edits, once the window goes away from them | Their text, in blocks: 16 MiB, or 64 pages if they are longer. An edit takes all of its page | `blk_large` |
 | Undo of the whole file | 24 bytes for each edit, and the text that it took out and put, in two rings: 8 MiB of text and 131,072 edits | `blk_large` |
-| Finding | Some 3 MiB, for a small document of its own. Only for who finds | `blk_large_find` |
+| Finding | 8 MiB, for a small document of its own, and 51 MiB with 1 TiB, whose pages are longer. Only for who finds | `blk_large_find` |
 
 All is reserved when it is created. A page that was deleted whole takes nothing more: it stays in the table with a mark.
+
+What is asked for and what is touched are two numbers. The allocator is asked for all of the first at once, so an app with a
+fixed pool, or on the web, needs that one. A system that gives a page when somebody writes in it gives only the second, and
+Linux gives them of 2 MiB or of 4 KiB. The test `large_memory_test` adds what the allocator is asked for, and fails if it is
+more than what is written here, in the guide and in the header.
 
 ## How it goes
 
@@ -210,7 +215,7 @@ memory.
 | What | Goal | What came out |
 | --- | --- | --- |
 | Every measure of section 10 with a normal file | No slower: less than 3 % in the instructions, and nothing out of the noise in the times | Met: the instructions of `text_bench` with 10 MiB of code went from 19,888,955,940 to 19,888,803,995. The only change of the core is `BLK_DOCUMENT_REFUSES_UNDO` |
-| Memory of everything, with the usual limits and without edits | ≤ 64 MiB | Met: 23 MiB, and 29 after using it. With 1 TiB, 72 |
+| Memory of everything, with the usual limits and without edits | ≤ 64 MiB | **Met only by what is touched**: 32 MiB after the first frame, and 53 with 1 TiB. The allocator is asked for 81 MiB, and for 182 with 1 TiB |
 | First screen, without the disk | ≤ 5 ms | Met: 0.4 ms, and 0.7 to create it |
 | Jump to a byte, or to a line that is known, without the disk | ≤ 2 ms | Met: 0.4 ms p50 and 1.2 p99, with its frame |
 | A slide with its frame, without the disk | ≤ 1 ms p99 | Met: 0.05 ms p99 of all the frames of a scroll, 3.1 the longest of 40,000 |
@@ -230,7 +235,9 @@ the best ones.
 | --- | --- | --- |
 | Pages and window | 64 KiB and 1 MiB | 1 MiB and 4 MiB |
 | Creating it, and first screen, with the bytes made | 5 and 7.5 ms | 12 and 19 ms |
-| Memory of the program: open, and after using it | 23 and 29 MiB | 49 and 72 MiB |
+| Asked of the allocator, with an editor and a view | 81 MiB: 43, 20 and 18 | 182 MiB: 143, 20 and 18 |
+| Touched after the first frame, and after edits in 240 pages, or 60 with 1 TiB, in pages of 2 MiB | 32 and 50 MiB | 53 and 133 MiB |
+| The same in pages of 4 KiB | 4 and 24 MiB | 29 and 105 MiB |
 | Jump to a byte with its frame, p50 and p99, with the bytes made | 0.65 and 2.3 ms | 3.7 and 5.3 ms |
 | Key, slide and frame, p50, p99 and maximum | 0.06, 0.09 and 0.5 ms | 0.07, 0.19 and 0.5 ms |
 | A step of undo with its frame, p50 and p99 | 0.02 and 0.3 ms | p99 4 ms: it reads a page of 1 MiB |

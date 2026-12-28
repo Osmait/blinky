@@ -23,6 +23,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   the cursor is not in the middle of a letter if the line starts with a blank with a mark over it.
 - **Patterns**: one letter may be repeated up to 65,534 times, as in `.{2000,}`, and not only 1,000. `a{1,65535}` had no
   limit and is refused now. In **Vim**, `\v` alone is found everywhere, `\%#=1` and `\%C` do nothing, and `\g` is a `g`.
+- **Large files**: the header and the guide say how much memory is asked for: 81 MiB for a file of 10 GB with its editor and its
+  view, and 182 for 1 TiB. They said less than 30 and some 40, which was near what is touched. Nothing changed in the code.
 - **Several people** and **tree-sitter**: two numbers that an app may give no longer end it. `blk_together_create` and
   `blk_together_reserve` answer BLK_INVALID if `present_max` times `selections_max` is more than 2,147,483,647, as for each limit
   alone. `blk_ts_parse_run` with zero steps does nothing, and says what is left.

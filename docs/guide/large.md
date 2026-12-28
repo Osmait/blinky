@@ -1,7 +1,12 @@
 # Files larger than memory
 
-`blinky_large` is a library of its own, with its header `blinky_large.h`. It opens a file of any size with some 40 MiB of
-memory, and an app that does not link it pays nothing.
+`blinky_large` is a library of its own, with its header `blinky_large.h`. It opens files that are larger than
+the memory, and an app that does not link it pays nothing.
+
+With the usual limits, a file of 10 GB asks the allocator for 81 MiB: 43 for the file, 20 for the editor and 18 for the view.
+With 1 TiB they are 182. An app with a fixed pool of memory needs all of it at the start, and 8 MiB more to find, or 51 with
+1 TiB. Much less is touched: some 32 MiB after the first frame in a Linux with pages of 2 MiB, and 4 with pages of 4 KiB.
+Smaller limits in `blk_large_options`, `blk_editor_options` and `blk_view_options` ask for less.
 
 **It keeps an ordinary document with a part of the file**, the window, of 1 MiB around the screen. The app makes its editor,
 its view and its colours for that document as for any other. The window moves with the screen, and nothing in them knows that
