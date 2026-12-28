@@ -390,13 +390,16 @@ $("keys").addEventListener("paste", (event) => {
 // The mouse ---------------------------------------------------------------------------------------
 
 let clicks = 0; // Of the button that is down: one, two for words, and three for lines.
-function mouse(event, options) {
+const PRESSES = ["moveTo", "wordSelect", "lineSelect"];
+// With Alt there is one cursor more, and only that one changes. While the button is down it is the
+// same without Alt: there is no other one then.
+const ALT_PRESSES = ["createCursor", "lastWordSelect", "lastLineSelect"];
+const DRAGS = ["lastMoveTo", "lastWordSelect", "lastLineSelect"];
+function mouse(event, commands, selecting) {
     const { left, top } = $("code").getBoundingClientRect();
     const hit = editor.hit(event.clientX - left, event.clientY - top);
     if (hit === null) return;
-    const command = ["moveTo", "wordSelect", "lineSelect"][clicks - 1];
-    run(options.command ?? command, { place: hit.place, aside: hit.aside,
-        selecting: options.selecting });
+    run(commands[clicks - 1], { place: hit.place, aside: hit.aside, selecting });
 }
 
 $("code").addEventListener("pointerdown", (event) => {
@@ -409,10 +412,10 @@ $("code").addEventListener("mousedown", (event) => {
     event.preventDefault(); // Or the textarea loses the keyboard.
     $("keys").focus();
     clicks = Math.min(event.detail, 3) || 1;
-    mouse(event, { selecting: event.shiftKey, command: event.altKey ? "createCursor" : undefined });
+    mouse(event, event.altKey ? ALT_PRESSES : PRESSES, event.shiftKey);
 });
 $("code").addEventListener("pointermove", (event) => {
-    if (clicks > 0 && event.buttons === 1) mouse(event, { selecting: true });
+    if (clicks > 0 && event.buttons === 1) mouse(event, DRAGS, true);
 });
 $("code").addEventListener("pointerup", () => { clicks = 0; });
 

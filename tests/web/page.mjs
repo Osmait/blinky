@@ -140,9 +140,9 @@ async function pixel(row, column) {
     })()`);
 }
 
-async function mouse(type, at, clickCount = 1) {
-    await send("Input.dispatchMouseEvent",
-        { type, ...at, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
+async function mouse(type, at, clickCount = 1, { alt = false } = {}) {
+    await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount,
+        modifiers: alt ? 1 : 0, buttons: type === "mouseReleased" ? 0 : 1 });
 }
 
 // What a person does ----------------------------------------------------------------------------
@@ -193,6 +193,47 @@ async function clicks() {
     await until(`${ROWS}.length`, 6);
     await evaluate(`document.querySelector("#margin .fold").click()`);
     await until(`${ROWS}.length`, 10);
+}
+
+// With Alt, the mouse is of the last cursor, and the others stay where they are.
+async function addsCursors() {
+    const text = ["abc def ghi", "second line here", "third one", "fourth one"];
+    await choose(`[${JSON.stringify(text.join("\n"))}]`, "cursors.txt");
+    await until(ROWS, text);
+    const press = async (from, to, times = 1) => {
+        for (let count = 1; count <= times; count += 1) {
+            await mouse("mousePressed", from, count, { alt: true });
+            if (count === times) await mouse("mouseMoved", to, count, { alt: true });
+            await mouse("mouseReleased", count === times ? to : from, count, { alt: true });
+        }
+    };
+    const written = async (letter, rows) => {
+        await write(letter);
+        await until(ROWS, rows);
+        await key("z", { ctrl: true });
+        await until(ROWS, text);
+    };
+    const first = await pixel(0, 5);
+    const click = async () => {
+        await mouse("mousePressed", first);
+        await mouse("mouseReleased", first);
+        await until(`document.getElementById("state").textContent`, "Line 1, column 6");
+    };
+    // A hand that moves one pixel.
+    await click();
+    const at = await pixel(2, 3);
+    await press(at, { x: at.x + 1, y: at.y });
+    await written("#", ["abc d#ef ghi", text[1], "thi#rd one", text[3]]);
+    // One that selects, by letters, by words and by lines.
+    await click();
+    await press(at, await pixel(2, 7));
+    await written("#", ["abc d#ef ghi", text[1], "thi#ne", text[3]]);
+    await click();
+    await press(at, await pixel(2, 7), 2);
+    await written("#", ["abc d#ef ghi", text[1], "#", text[3]]);
+    await click();
+    await press(at, { x: at.x + 1, y: at.y }, 3);
+    await written("#", ["abc d#ef ghi", text[1], "#fourth one"]);
 }
 
 async function finds() {
@@ -432,8 +473,8 @@ try {
     await send("Emulation.setDeviceMetricsOverride",
         { width: 900, height: 500, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-    for (const step of [edits, composes, clicks, finds, asks, tabs, ordered, opens, full, waits,
-        saves]) {
+    for (const step of [edits, composes, clicks, finds, asks, addsCursors, tabs, ordered,
+        opens, full, waits, saves]) {
         await step();
         console.log(step.name);
     }

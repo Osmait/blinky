@@ -83,21 +83,25 @@ static void clipboard_paste(const app *self) {
 
 ## The mouse
 
-`blk_view_hit_get` says what is under a pixel ([The frame](frame.md)). A click is `BLK_DO_MOVE_TO` there, and while the
-button is down each move of the mouse is the same with `BLK_HOW_SELECTING`. With Shift down, the click has it too. A
-second click is `BLK_DO_WORD_SELECT` and a third one `BLK_DO_LINE_SELECT`, and they go on by words or by lines with the
-same flag.
+`blk_view_hit_get` says what is under a pixel ([The frame](frame.md)). A click is `BLK_DO_MOVE_TO` there, or
+`BLK_DO_CREATE_CURSOR` with Alt down, which leaves the other cursors where they are. A second click is
+`BLK_DO_WORD_SELECT` and a third one `BLK_DO_LINE_SELECT`. With Alt they are `BLK_DO_LAST_WORD_SELECT` and
+`BLK_DO_LAST_LINE_SELECT`. If Shift is down, they have `BLK_HOW_SELECTING`.
+
+While the button is down, each move of the mouse is for the last cursor: `BLK_DO_LAST_MOVE_TO`, or the two `LAST` ones for
+words and lines, with `BLK_HOW_SELECTING`. The commands without `LAST` leave only one cursor. With them, one pixel of
+movement after an Alt and a click selects all the text between the two cursors, and the next letter deletes it.
 
 The wheel asks the view for a scroll. Any place past the end is the end, but the view keeps what was asked and goes there
 when more text comes, so an app that adds turns stays inside by itself:
 
 ```c
-static void mouse_do(const app *self, int32_t x, int32_t y, uint32_t flags) {
+static void mouse_do(const app *self, uint32_t kind, int32_t x, int32_t y) {
     blk_view_hit hit = {.size = sizeof(hit)};
     check(blk_view_hit_get(self->view, x, y, &hit), "ask what is there");
     const blk_editor_command command = {.size = sizeof(command),
-        .kind = BLK_DO_MOVE_TO,
-        .flags = flags,
+        .kind = kind,
+        .flags = kind == BLK_DO_LAST_MOVE_TO ? BLK_HOW_SELECTING : 0,
         .place = hit.place,
         .aside = hit.aside};
     check(blk_editor_do(self->editor, &command, NULL), "move there");
@@ -176,8 +180,8 @@ int main(void) {
     app_open(&self, "one two\nthree\n");
 
     // The button goes down before "two", and up after it.
-    mouse_do(&self, 40, 10, 0);
-    mouse_do(&self, 70, 10, BLK_HOW_SELECTING);
+    mouse_do(&self, BLK_DO_MOVE_TO, 40, 10);
+    mouse_do(&self, BLK_DO_LAST_MOVE_TO, 70, 10);
     clipboard_copy(&self);
     command_do(&self, BLK_DO_CUT, 0, "");
     command_do(&self, BLK_DO_BOTTOM, 0, "");
@@ -185,7 +189,7 @@ int main(void) {
     show(&self, "cut and pasted");
 
     // Nothing is selected, so the line is copied, and it goes over the one of the cursor.
-    mouse_do(&self, 20, 30, 0);
+    mouse_do(&self, BLK_DO_MOVE_TO, 20, 30);
     clipboard_copy(&self);
     clipboard_paste(&self);
     show(&self, "a whole line");

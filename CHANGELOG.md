@@ -38,6 +38,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:delmarks! a` is E474, and forgets nothing.
 - **Vim**: the indentation that Enter or `o` wrote goes away with the next Enter or Escape also when somebody else wrote in
   the text in between.
+- The guide of the mouse, and `examples/web`: a drag is of the last cursor, with `BLK_DO_LAST_MOVE_TO`, `BLK_DO_LAST_WORD_SELECT` and
+  `BLK_DO_LAST_LINE_SELECT`. With the ones that they said, one pixel of movement after an Alt and a click selected all the text
+  between the two cursors. An app that followed them has to change its drag.
 - **Several people**: how the lines end and the byte order mark are of the session, so everybody saves the same bytes. Who joined
   a file of Windows, or opened its session from a file, saved it with `\n` and without its mark. `blk_together_info` has
   `newline` and `has_mark`, `blk_document_newline_set` goes to the others, and `blk_together_mark_set` changes the mark. A
