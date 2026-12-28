@@ -102,6 +102,7 @@ static bool line_run(bk_vim_window *window) {
     line_close(window);
     BK_ASSERT(window->mode != BK_VIM_COMMAND_LINE);
     window->pending.line = line;
+    window->pending.line_at = window->pending.keys_count;
     if (kind != ':') return bk_vim_search_run(window, line, kind == '/', count);
     window->held = (bk_vim_held){.pending = window->pending,
         .from = bk_vim_place_of(window, window->cursor),

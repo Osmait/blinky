@@ -442,6 +442,7 @@ typedef struct bk_vim_pending {
     bool is_literal;          // CTRL-V before the letter of `r`.
     uint32_t letters_missing; // Of a digraph, CTRL-K, which is not here.
     bk_vim_text line;         // What was typed after the `:` or the `/` of an operator.
+    uint32_t line_at;         // How many of the keys go before it.
     bk_vim_repeat area;       // What the command is over, for `.`, if it left Visual mode already.
     bool is_of_area;
 } bk_vim_pending;

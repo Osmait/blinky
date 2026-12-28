@@ -88,11 +88,16 @@ void bk_vim_command_changed(bk_vim_window *window, const bk_vim_repeat *area) {
         bk_vim_record_register(next, pending->reg);
         bk_vim_record_count(next, area->times);
     }
+    const bool has_line = pending->line.bytes != NULL;
+    BK_ASSERT(!has_line || pending->line_at <= pending->keys_count);
     for (uint32_t index = 0; index < pending->keys_count; index += 1) {
+        if (has_line && index == pending->line_at) bk_vim_repeat_line(vim, pending->line);
         if ((pending->repeats >> index & 1U) == 0) continue;
         bk_vim_repeat_key(vim, pending->keys[index]);
     }
-    if (pending->line.bytes != NULL) bk_vim_repeat_line(vim, pending->line);
+    if (has_line && pending->line_at == pending->keys_count) {
+        bk_vim_repeat_line(vim, pending->line);
+    }
     if (!is_selection) {
         next->reg = pending->reg;
         next->times = area != NULL ? area->times : bk_vim_count_typed(window);

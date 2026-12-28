@@ -5,6 +5,7 @@
 
 #include "vim/edits.h"
 #include "vim/folds.h"
+#include "vim/kept.h"
 #include "vim/key.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
@@ -97,6 +98,13 @@ bool bk_vim_surround_region(bk_vim_window *window, const bk_vim_region *region, 
         kept->end = bk_vim_line_end(window, last);
     }
     kept->has_text = kept->end > kept->start;
+    bk_vim_text *line = &window->pending.line;
+    if (line->bytes !=
+        NULL) { // Of `ys/x`: it was of the last key, and `.` needs it after the next.
+        const bool is_set = bk_vim_kept_set(&window->line.text, *line);
+        BK_ASSERT(is_set); // It comes from there.
+        *line = bk_vim_kept_text(&window->line.text);
+    }
     surround_await(window, BK_VIM_AWAIT_SURROUND_NEW, SURROUND_ADDS);
     return true;
 }

@@ -2380,6 +2380,20 @@ static void brackets_are_found_from_inside_of_a_string(void) {
     }
 }
 
+/// What is typed after the `/` is of an earlier key than the letter of the pair.
+static void a_surround_up_to_a_match_is_done_again(void) {
+    vim_world world;
+    vim_world_open(&world, vim_piece("a b c b\nd e f b"), 0, (vim_world_size){0});
+    TEST_CHECK(vim_world_command(&world, "nmap ys <Plug>(surround-add)") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "ys/c<CR>") == BLK_OK);
+    TEST_CHECK(vim_world_command(&world, "\"a note that is long enough") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, ")") == BLK_OK);
+    vim_world_check(&world, "(a b )c b\nd e f b", 0);
+    TEST_CHECK(vim_world_keys(&world, "w.") == BLK_OK);
+    vim_world_check(&world, "((a b ))c b\nd e f b", 1);
+    vim_world_close(&world);
+}
+
 /// The one inside is for the line that the other one is in. Only one for all of the text may say
 /// it.
 static void a_global_may_have_another_inside(void) {
@@ -3298,7 +3312,8 @@ static const test_case cases[] = {TEST_CASE(an_undo_takes_the_place_of_the_last_
     TEST_CASE(a_put_over_an_area_goes_where_the_area_was),
     TEST_CASE(a_macro_does_what_its_keys_do_in_each_mode),
     TEST_CASE(a_macro_runs_and_ends_with_something_selected),
-    TEST_CASE(brackets_are_found_from_inside_of_a_string), TEST_CASE(an_empty_pair_is_not_selected),
+    TEST_CASE(brackets_are_found_from_inside_of_a_string),
+    TEST_CASE(a_surround_up_to_a_match_is_done_again), TEST_CASE(an_empty_pair_is_not_selected),
     TEST_CASE(a_motion_after_the_end_gives_a_block_its_column_back),
     TEST_CASE(a_block_knows_whether_it_goes_to_the_end),
     TEST_CASE(an_attribute_may_have_the_letters_of_a_tag),
