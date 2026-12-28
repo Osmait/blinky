@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: after an undo or a redo, `` `[ `` and `` `] `` go to the starts of the first line and of the last one that it changed.
+  They were where the change had left them.
 - **Vim**: `.` after writing over the text that a snippet has by itself writes only what was typed. It deleted as many letters of
   the file as that text had, and joined lines.
 - **Vim**: in a snippet, a key that needs more room asks the app for it, as any other, and waits. The oldest undo went away in

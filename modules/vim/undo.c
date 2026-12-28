@@ -30,7 +30,9 @@ typedef struct undo_changes {
     uint32_t row_first;      // Of all the places that changed.
     uint32_t row;            // Where a redo goes if nothing changed near `old`.
     uint32_t row_gone;       // The same, if the step only took lines out.
-    int64_t bytes_after;     // What the changes that were read move the ones before them.
+    uint32_t mark_first;     // The lines of `[ and `], which count the ones that went away too.
+    uint32_t mark_last;
+    int64_t bytes_after; // What the changes that were read move the ones before them.
     int64_t rows_after;
     uint64_t start; // Of the last one that was read.
     bool is_down;   // Lines that go down: Vim writes them there first.
@@ -86,6 +88,9 @@ static void undo_add(const bk_vim_window *window, undo_changes *all, const blk_c
     if (change->start.line < all->row_first) all->row_first = (uint32_t)change->start.line;
     if (lines.count > 0 && first < all->row) all->row = first;
     if (first > all->row_gone) all->row_gone = first;
+    const uint32_t end = lines.count == 0 ? first : first + lines.count - 1U;
+    if (first < all->mark_first) all->mark_first = first;
+    if (end > all->mark_last) all->mark_last = end;
     if (all->old != NULL) {
         const uint64_t row = all->old->row;
         all->is_near = all->is_near || (row + 1U >= first && row <= (uint64_t)first + lines.count);
@@ -101,8 +106,11 @@ static undo_changes undo_follow(
     const bk_vim_window *window, const bk_vim_place *old, bool is_down) {
     const blk_document *document = window->buffer->document;
     BK_ASSERT(document != NULL);
-    undo_changes all = {
-        .old = old, .row_first = BK_VIM_NOWHERE, .row = BK_VIM_NOWHERE, .is_down = is_down};
+    undo_changes all = {.old = old,
+        .row_first = BK_VIM_NOWHERE,
+        .row = BK_VIM_NOWHERE,
+        .mark_first = BK_VIM_NOWHERE,
+        .is_down = is_down};
     blk_change changes[CHANGES_AT_ONCE];
     uint32_t left = blk_document_changes(document, NULL, 0);
     while (left > 0) {
@@ -143,6 +151,19 @@ static void undo_cursor(bk_vim_window *window, const undo_changes *changes, bool
     const uint32_t mark = changes->row_first < last ? changes->row_first : last;
     bk_vim_mark_set(
         window, &window->buffer->specials[BK_VIM_MARK_CHANGE], bk_vim_line_start(window, mark));
+}
+
+/// `[ and `] are the starts of the first line and of the last one, as `u_undoredo` leaves them.
+static void undo_marks(bk_vim_window *window, const undo_changes *changes) {
+    if (changes->mark_first == BK_VIM_NOWHERE) return; // Others took out all that it had.
+    const uint32_t last = bk_vim_row_last(window);
+    const uint32_t first = changes->mark_first < last ? changes->mark_first : last;
+    const uint32_t end = changes->mark_last < last ? changes->mark_last : last;
+    bk_vim_mark *marks = window->buffer->specials;
+    BK_ASSERT(first <= end);
+    BK_ASSERT(end <= last);
+    bk_vim_mark_set(window, &marks[BK_VIM_MARK_START], bk_vim_line_start(window, first));
+    bk_vim_mark_set(window, &marks[BK_VIM_MARK_END], bk_vim_line_start(window, end));
 }
 
 /// What is known of the next step, before it is done.
@@ -210,6 +231,7 @@ static blk_result undo_one(bk_vim_window *window, bool is_redo) {
     blk_document *document = window->buffer->document;
     blk_answer answer = {.size = sizeof(answer)};
     const uint64_t before = bk_vim_version(window);
+    const uint32_t last_before = bk_vim_row_last(window);
     const uint32_t used = window->vim->scratch.used;
     undo_step step = undo_look(window, is_redo);
     bk_vim_marks_undo marks;
@@ -225,12 +247,16 @@ static blk_result undo_one(bk_vim_window *window, bool is_redo) {
     if (!is_redo) undo_place(window, &step);
     const bool is_known = step.saved != BK_VIM_NOWHERE;
     undo_changes changes = undo_follow(window, is_known ? &step.old : NULL, step.is_down);
+    const bool has_lines = changes.mark_first != BK_VIM_NOWHERE;
+    if (has_lines && changes.mark_first > last_before)
+        changes.mark_first = last_before; // As Vim starts there.
     changes.is_near = changes.is_near || (is_known && step.is_around);
     undo_cursor(window, &changes, is_redo);
     window->version = bk_vim_version(window);
     bk_vim_follow_others(window, before);
     bk_vim_marks_undo_done(window, &marks, answer.tag);
     if (step.has_followers) bk_vim_followers_go(window, &step.followers);
+    undo_marks(window, &changes);
     // After the others went with the text: it takes the place of the last one.
     bk_vim_changes_add(
         window, bk_vim_mark_place(window, &window->buffer->specials[BK_VIM_MARK_CHANGE]), 0);

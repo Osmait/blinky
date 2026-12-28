@@ -2219,6 +2219,35 @@ static void a_mark_in_its_line_writes_the_small_register(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+// The two marks are at the starts of the first line and of the last one that the step changed.
+static void undo_leaves_its_marks_in_its_lines(void) {
+    static const commands_row rows[] = {
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3lAx<Esc>u`[iZ<Esc>", "Zabcdef\ngh ij\nkl mn\nop\nqr", 0,
+            NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3ljrxu`]iZ<Esc>", "abcdef\nZgh ij\nkl mn\nop\nqr", 7,
+            NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3ljdju`[iZ<Esc>", "abcdef\nZgh ij\nkl mn\nop\nqr", 7,
+            NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3ljdju`]iZ<Esc>", "abcdef\ngh ij\nZkl mn\nop\nqr", 13,
+            NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3lv3jdu`]iZ<Esc>", "abcdef\ngh ij\nkl mn\nop\nZqr", 22,
+            NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3lJu`]iZ<Esc>", "abcdef\nZgh ij\nkl mn\nop\nqr", 7, NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3l:%s/$/x/<CR>u`]iZ<Esc>",
+            "abcdef\ngh ij\nkl mn\nop\nZqr", 22, NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3lyyGpu`[iZ<Esc>", "abcdef\ngh ij\nkl mn\nop\nZqr", 22,
+            NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3ljdGu`[iZ<Esc>", "Zabcdef\ngh ij\nkl mn\nop\nqr", 0,
+            NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3l:1,2m$<CR>u`]iZ<Esc>", "abcdef\ngh ij\nkl mn\nop\nZqr",
+            22, NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3ljdju<C-r>`]iZ<Esc>", "abcdef\nZop\nqr", 7, NULL},
+        {"abcdef\ngh ij\nkl mn\nop\nqr", "3ljOhh<CR>ii<Esc>u`[iZ<Esc>",
+            "abcdef\nZgh ij\nkl mn\nop\nqr", 7, NULL},
+    };
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(undo_of_a_range_leaves_the_cursor),
         TEST_CASE(a_match_over_lines_is_not_found_again_inside),
@@ -2267,6 +2296,7 @@ int main(void) {
         TEST_CASE(normal_leaves_an_area_open_for_the_next_line),
         TEST_CASE(delmarks_with_a_bang_takes_no_names),
         TEST_CASE(a_redo_goes_back_to_the_lines_of_its_command),
-        TEST_CASE(a_mark_in_its_line_writes_the_small_register)};
+        TEST_CASE(a_mark_in_its_line_writes_the_small_register),
+        TEST_CASE(undo_leaves_its_marks_in_its_lines)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

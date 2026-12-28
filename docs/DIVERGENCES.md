@@ -227,6 +227,7 @@ another way since 0.13 have the answer of 0.13.0. A test fails if one of them st
 | `last-break` | `:$s/\n/<&>/` | `&` has a line break, though the last line has none in a file that ends there | `&` has the text that was there | A replacement does not write what the text did not have |
 | `mark-operator` | `` d`A `` from another file | 0.13 goes to that file and deletes there, from where the cursor was in this one | `E20`, and nothing changes | It is what Vim 9.2 does |
 | `mark-undo` | `jmAddu` | The mark `A` is a line later | It is in the line that comes back | It is where the person put it |
+| `undo-marks` | ``Aii<CR>jj<Esc>u<C-r>`[`` | After the redo of an insert of several lines, or of a put, `` `[ `` or `` `] `` may be a line away | They are the first line and the last one of what changed | An undo here is one step, and not a list of blocks |
 | `changes-end` | `Gddggg;` | `E19`: the place of the change is after the last line. `` `. `` says it too | It goes to the last line | A place is always in the text here, for the text may change under it |
 | `changes-undo` | `:2,3m$<CR>ug;` | The last place is in the last block of lines that the undo put back | It is where the undo leaves the cursor | An undo here is one step, and not a list of blocks |
 | `place-before` | ``` `` ``` before any jump | It goes to the first line | Nothing happens | There is no place before, and the cases of `vim.tsv` say so |
