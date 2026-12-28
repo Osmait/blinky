@@ -113,12 +113,12 @@ static blk_result command_run(
 // The commands from one to another over all of a text of so many lines. None may be refused for its
 // size.
 static void commands_fit(uint32_t lines, uint32_t line_bytes, uint32_t first, uint32_t last) {
-    const uint64_t bytes = (uint64_t)lines * line_bytes;
+    const size_t bytes = (size_t)lines * line_bytes;
     char *text = malloc(bytes + 1);
     if (text == NULL) exit(EXIT_FAILURE);
-    for (uint64_t at = 0; at < bytes; at += 1) {
-        const uint64_t inside = at % line_bytes;
-        const uint64_t first_letter = inside % 7 == 3 ? 'A' : 'a';
+    for (size_t at = 0; at < bytes; at += 1) {
+        const size_t inside = at % line_bytes;
+        const size_t first_letter = inside % 7 == 3 ? 'A' : 'a';
         text[at] = inside % 7 == 6 ? ' ' : (char)(first_letter + (at * 7 + at / line_bytes) % 26);
         if (inside == line_bytes - 1) text[at] = '\n';
     }
