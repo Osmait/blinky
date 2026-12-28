@@ -76,8 +76,11 @@ The times are of a computer of 12 threads.
 
 | Command | What it does | Takes |
 | --- | --- | --- |
+| `cmake -D AREA=vim -P cmake/quick.cmake` | Only the tests of `modules/vim` and `tests/vim` with sanitizers, and the lint of what changed. Also several: `AREA=vim,edit`. **After each change** | A minute or two |
 | `cmake -P cmake/quick.cmake` | What changed since `origin/main`: every test with gcc, and the tests and the lint of what changed with sanitizers. **While working** | Some 3 minutes |
 | `cmake -P cmake/ci.cmake` | Every preset, one after another. **At the end:** nothing is finished while it fails. GitHub runs each one in its own job, without `fuzz` | Some half an hour |
+| `cmake -D COPY=../blinky-check -P cmake/ci.cmake` | The same over the last commit, in a copy of the repository in that folder, and here the work goes on. `-D ONLY=check,gcc` leaves the others out | The same |
+| `cmake -D ONLY=vim_fuzz -P cmake/fuzz.cmake` | A minute of the fuzzers with that name, or of the `simulator` with seeds that nobody used. `-D SECONDS=600` for longer. **After changing what they reach** | A minute, and what it takes to build |
 | `cmake --build build/check --target format` | Formats every file | Less than a second |
 | `cmake --workflow --preset check` | Clang with every rule, and the tests with ASan and UBSan | Some 10 minutes |
 | `cmake -P cmake/compare.cmake` | New cases of Monaco and Neovim, other ones each day, played here. It needs the compiled Monaco of `oracle/README.md` | Some 15 minutes |

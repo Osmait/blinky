@@ -8,7 +8,10 @@
 #   changed. Building all of it takes minutes, and that is what `ci.cmake` is for.
 # - The package for the web, if something of it changed.
 #
-# Usage: cmake [-D SINCE=origin/main] [-D JOBS=8] -P cmake/quick.cmake
+# With AREA it is only the sanitizers over the tests of those folders, changed or not, and the lint:
+# what is asked after every change.
+#
+# Usage: cmake [-D SINCE=origin/main] [-D AREA=vim,edit] [-D JOBS=8] -P cmake/quick.cmake
 cmake_minimum_required(VERSION 3.25)
 cmake_path(GET CMAKE_CURRENT_LIST_DIR PARENT_PATH root)
 cmake_path(GET CMAKE_COMMAND PARENT_PATH programs)
@@ -56,7 +59,7 @@ git(base merge-base HEAD "${SINCE}")
 git(changed diff --name-only --diff-filter=d ${base})
 git(new ls-files --others --exclude-standard)
 list(APPEND changed ${new})
-if(NOT changed)
+if(NOT changed AND NOT DEFINED AREA)
   message(STATUS "Nothing changed since ${SINCE}")
   return()
 endif()
@@ -79,19 +82,26 @@ list(REMOVE_DUPLICATES areas)
 list(LENGTH changed count)
 message(STATUS "${count} files changed since ${SINCE}")
 
-configure(gcc)
-step("gcc, build" "${CMAKE_COMMAND}" --build build/gcc -j ${JOBS} -- -k 0)
-step("gcc, every test" "${programs}/ctest" --test-dir build/gcc -j ${JOBS} --output-on-failure
-  -LE packaging)
+if(DEFINED AREA)
+  string(REPLACE "," ";" areas "${AREA}")
+else()
+  configure(gcc)
+  step("gcc, build" "${CMAKE_COMMAND}" --build build/gcc -j ${JOBS} -- -k 0)
+  step("gcc, every test" "${programs}/ctest" --test-dir build/gcc -j ${JOBS} --output-on-failure
+    -LE packaging)
 
-configure(gcc32)
-step("gcc32, build the library" "${CMAKE_COMMAND}" --build build/gcc32 -j ${JOBS}
-  --target libraries -- -k 0)
+  configure(gcc32)
+  step("gcc32, build the library" "${CMAKE_COMMAND}" --build build/gcc32 -j ${JOBS}
+    --target libraries -- -k 0)
+endif()
 
 configure(check)
 include("${root}/build/check/areas.cmake")
 set(tests "")
 foreach(area IN LISTS areas)
+  if(DEFINED AREA AND NOT DEFINED area_${area})
+    message(FATAL_ERROR "No test is of the area '${area}'")
+  endif()
   list(APPEND tests ${area_${area}})
 endforeach()
 if(tests)
@@ -120,4 +130,10 @@ endif()
 if(has_web)
   step("wasm" "${CMAKE_COMMAND}" --workflow --preset wasm)
 endif()
+foreach(build IN ITEMS gcc check)
+  if(NOT DEFINED AREA OR build STREQUAL "check")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -D "BUILD=${root}/build/${build}"
+      -P "${root}/cmake/times.cmake")
+  endif()
+endforeach()
 message(STATUS "What changed passes. At the end: cmake -P cmake/ci.cmake")

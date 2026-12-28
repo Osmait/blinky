@@ -107,6 +107,10 @@ add_test(NAME sample_fixes_cases COMMAND ${CMAKE_COMMAND} -D "EXPECTED=No genera
   -D "MESSAGE=${PROJECT_SOURCE_DIR}/tests/samples/fixes_cases.txt"
   -D "FILES=src/text/edit.c$<SEMICOLON>tests/text/edit_test.c"
   -P "${PROJECT_SOURCE_DIR}/cmake/check_fixes.cmake")
+add_test(NAME sample_times COMMAND ${CMAKE_COMMAND}
+  -D "EXPECTED=so give them more parts: slow_test: 41 s of 60 "
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND} -D STRICT=1
+  -D "BUILD=${PROJECT_SOURCE_DIR}/tests/samples/times" -P "${PROJECT_SOURCE_DIR}/cmake/times.cmake")
 
 # Sanitizers add names of their own, so this looks only at plain builds.
 if(NOT BLK_SANITIZERS)

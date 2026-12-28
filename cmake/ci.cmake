@@ -1,7 +1,10 @@
 # Every check, in order, stopping at the first failure. GitHub runs each one in a job of its own, but
 # for the fuzzers.
 #
-# Usage: cmake [-D WITHOUT=fuzz] [-D ONLY=gcc] -P cmake/ci.cmake
+# With COPY it checks the last commit in another folder, which it makes if it is not there, and here
+# the files can change in the meantime.
+#
+# Usage: cmake [-D WITHOUT=fuzz] [-D ONLY=check,gcc] [-D COPY=../blinky-check] -P cmake/ci.cmake
 cmake_minimum_required(VERSION 3.25)
 set(presets check gcc gcc32 msan tsan fuzz wasm wasm-fast)
 if(DEFINED WITHOUT)
@@ -18,17 +21,52 @@ foreach(preset IN LISTS presets)
   endif()
 endforeach()
 if(DEFINED ONLY)
-  if(NOT ONLY IN_LIST presets)
-    message(FATAL_ERROR "There is no preset '${ONLY}'")
-  endif()
+  string(REPLACE "," ";" ONLY "${ONLY}")
+  foreach(preset IN LISTS ONLY)
+    if(NOT preset IN_LIST presets)
+      message(FATAL_ERROR "There is no preset '${preset}'")
+    endif()
+  endforeach()
   set(presets ${ONLY})
+endif()
+cmake_path(GET CMAKE_CURRENT_LIST_DIR PARENT_PATH root)
+if(DEFINED COPY)
+  function(git folder result)
+    execute_process(COMMAND git ${ARGN} WORKING_DIRECTORY "${folder}" OUTPUT_VARIABLE output
+      ERROR_VARIABLE error OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE failed)
+    if(failed)
+      message(FATAL_ERROR "git ${ARGN}: ${error}")
+    endif()
+    set(${result} "${output}" PARENT_SCOPE)
+  endfunction()
+  cmake_path(ABSOLUTE_PATH COPY BASE_DIRECTORY "${root}" NORMALIZE)
+  git("${root}" commit rev-parse HEAD)
+  if(EXISTS "${COPY}")
+    # Only a copy of this repository, with nothing of somebody in it.
+    git("${root}" ours rev-parse --path-format=absolute --git-common-dir)
+    git("${COPY}" theirs rev-parse --path-format=absolute --git-common-dir)
+    git("${COPY}" top rev-parse --show-toplevel)
+    git("${COPY}" changed status --porcelain)
+    if(NOT ours STREQUAL theirs OR NOT top STREQUAL COPY OR top STREQUAL root OR changed)
+      message(FATAL_ERROR "${COPY} is not a clean copy of this repository, so nothing is done in it")
+    endif()
+    git("${COPY}" done checkout --quiet --detach ${commit})
+  else()
+    git("${root}" done worktree add --quiet --detach "${COPY}" ${commit})
+  endif()
+  set(root "${COPY}")
+  message(STATUS "The commit ${commit}, in ${COPY}")
 endif()
 foreach(preset IN LISTS presets)
   message(STATUS "---------- ${preset}")
   execute_process(COMMAND "${CMAKE_COMMAND}" --workflow --preset ${preset}
-    WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/.." RESULT_VARIABLE result)
+    WORKING_DIRECTORY "${root}" RESULT_VARIABLE result)
   if(NOT result EQUAL 0)
     message(FATAL_ERROR "${preset} failed. To repeat only this one: cmake --workflow --preset ${preset}")
+  endif()
+  if(EXISTS "${root}/build/${preset}/Testing")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -D "BUILD=${root}/build/${preset}"
+      -P "${root}/cmake/times.cmake")
   endif()
 endforeach()
 message(STATUS "Everything passes")
