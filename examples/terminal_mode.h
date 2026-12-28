@@ -3,11 +3,18 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 /// Changes the mode and writes `enter`. At the end, when a signal ends or stops the program, it
 /// writes `leave` and puts the mode of before. When it goes on, `enter` again. Both texts stay
 /// where they are. Nothing happens if the input is no terminal.
 void terminal_mode_enter(const char *enter, const char *leave);
+
+/// For what was read from the terminal, each time and in order. What was typed before the program
+/// started is there too, and until then the terminal gives Enter as a line break, which is Ctrl+J
+/// later: here it is Enter again.
+void terminal_mode_read(uint8_t *bytes, size_t count);
 
 /// For `poll`: there is something to read when everything has to be drawn again. -1 if nobody can
 /// say it.

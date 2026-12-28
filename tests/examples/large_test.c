@@ -77,6 +77,17 @@ static void example_quit(void) {
     TEST_CHECK(files_with(".saving-") == 0);
 }
 
+// Until it starts, the terminal gives Enter as a line break.
+static void what_is_typed_before_the_start_stays(void) {
+    file_write(path, "one\n");
+    self.typed_before = "new\r\rx";
+    example_open();
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    example_quit();
+    TEST_CHECK(file_has(path, "new\n\nxone"));
+}
+
 // As an editor saves, and as a log starts again.
 static void name_give_to_another(const char *text) {
     file_write(other, text);
@@ -408,6 +419,7 @@ static void a_signal_while_it_saves_leaves_no_copy(void) {
 
 int main(int count, char **arguments) {
     static const test_case cases[] = {
+        TEST_CASE(what_is_typed_before_the_start_stays),
         TEST_CASE(another_file_with_the_name_is_followed),
         TEST_CASE(a_file_that_is_written_again_is_followed),
         TEST_CASE(a_page_that_is_another_one_is_followed),

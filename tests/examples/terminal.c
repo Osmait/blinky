@@ -135,6 +135,12 @@ static _Noreturn void shell_run(const char *program, const char *const *argument
     _exit(WIFEXITED(status) ? WEXITSTATUS(status) : 125);
 }
 
+static void typed_write(const char **typed) {
+    if (*typed == NULL) return;
+    TEST_CHECK(write(self.master, *typed, strlen(*typed)) == (ssize_t)strlen(*typed));
+    *typed = NULL;
+}
+
 static void terminal_make(void) {
     self.master = posix_openpt(O_RDWR | O_NOCTTY);
     TEST_CHECK(self.master >= 0);
@@ -147,10 +153,12 @@ static void terminal_make(void) {
     TEST_CHECK((self.before.c_lflag & (tcflag_t)ICANON) != 0);
     terminal_size_set(30, 100);
     terminal_forget();
+    typed_write(&self.typed_before);
     (void)fflush(NULL);
 }
 
 static void program_wait(void) {
+    typed_write(&self.typed_meanwhile);
     TEST_CHECK(terminal_shows("\x1b[?25h"));
     self.has_mouse = strstr(self.shown, "\x1b[?1000h") != NULL;
     self.has_paste = strstr(self.shown, "\x1b[?2004h") != NULL;

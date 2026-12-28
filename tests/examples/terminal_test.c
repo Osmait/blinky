@@ -528,6 +528,33 @@ static void a_server_that_never_pauses_stops_no_key(void) {
     TEST_CHECK(WEXITSTATUS(status) == 0);
 }
 
+// Over a slow network, or when the command and the keys are pasted together. Until it starts, the
+// terminal gives Enter as a line break, which is Ctrl+J later.
+static void what_is_typed_before_the_start_stays(void) {
+    static const char *const keys[] = {"new\r\rx", "inew\r\rx\x1b:wq\r"};
+    for (uint32_t index = 0; index < 2U * strlen(keys[1]); index += 1) {
+        has_vim = index % 2U == 1U;
+        const char *all = keys[index % 2U];
+        const size_t early = index / 2U + 1U;
+        if (early > strlen(all)) continue;
+        char before[32];
+        (void)snprintf(before, sizeof(before), "%.*s", (int)early, all);
+        self.typed_before = before;
+        self.typed_meanwhile = &all[early];
+        terminal_open();
+        // Without Vim these two are of the terminal until the start.
+        if (!has_vim) terminal_keys("\x13");
+        TEST_CHECK(has_vim || terminal_shows("Saved"));
+        if (!has_vim) terminal_keys("\x11");
+        has_vim = false;
+        int status = 0;
+        terminal_close(&status);
+        TEST_CHECK(WIFEXITED(status));
+        TEST_CHECK(WEXITSTATUS(status) == 0);
+        TEST_CHECK(file_has("new\n\nxone\none"));
+    }
+}
+
 // As `kill -TSTP` does, and the shell with it: its terminal comes back, and all is drawn again when
 // it goes on.
 static void stopping_gives_the_terminal_back(void) {
@@ -551,6 +578,16 @@ static void stopping_gives_the_terminal_back(void) {
         TEST_CHECK(write(self.master, "x", 1) == 1);
         TEST_CHECK(terminal_shows(turn == 0 ? "xone" : "xxone"));
     }
+    // Somebody goes on typing after the line that the shell reads.
+    terminal_settle();
+    terminal_forget();
+    TEST_CHECK(kill(tcgetpgrp(self.master), SIGTSTP) == 0);
+    TEST_CHECK(terminal_shows("STOPPED as before\r\n"));
+    terminal_keys("fg\nab\rc");
+    TEST_CHECK(terminal_shows("cone"));
+    terminal_keys("\x13");
+    TEST_CHECK(terminal_shows("Saved"));
+    TEST_CHECK(file_has("xxab\ncone\none"));
     TEST_CHECK(write(self.master, "\x11\x11", 2) == 2);
     int status = 0;
     terminal_close(&status);
@@ -593,6 +630,7 @@ int main(int count, char **arguments) {
         TEST_CASE(vim_shows_its_mode),
         TEST_CASE(a_box_fits_in_any_width),
         TEST_CASE(a_server_that_never_pauses_stops_no_key),
+        TEST_CASE(what_is_typed_before_the_start_stays),
         TEST_CASE(stopping_gives_the_terminal_back),
         TEST_CASE(a_crash_leaves_the_terminal),
     };

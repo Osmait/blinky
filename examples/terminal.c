@@ -3553,6 +3553,7 @@ int main(int count, char **arguments) {
             keys(&self, true); // The end of the input: what is left goes as it is.
             break;
         }
+        if (self.is_terminal) terminal_mode_read(&self.input[taken], (size_t)got);
         self.input_count += (uint64_t)got;
         self.message[0] = '\0';
         keys(&self, false);

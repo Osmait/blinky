@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -18,11 +19,22 @@ static const char *text_leave;
 static int woken[2] = {-1, -1}; // A pipe: a signal writes in it, and whoever waits wakes up.
 // A signal reads it, and each one comes between two whole writes of it.
 static const char *volatile unfinished;
+// How many bytes that nobody read yet are of before the mode changed.
+static volatile sig_atomic_t early;
 
 // What is below is only with what a signal may call --------------------------------------------
 
 static void text_write(const char *text) {
     (void)!write(STDOUT_FILENO, text, strlen(text));
+}
+
+// What was typed before stays: whoever types does not wait for the program. `ioctl` is not in the
+// list of POSIX, but `tcsetattr` is, and it is made with it.
+static void mode_enter(void) {
+    int waiting = 0;
+    (void)tcsetattr(STDIN_FILENO, TCSADRAIN, &mode_raw);
+    // NOLINTNEXTLINE(bugprone-signal-handler,cert-msc54*,cert-sig30*)
+    if (ioctl(STDIN_FILENO, FIONREAD, &waiting) == 0) early = waiting;
 }
 
 static void mode_leave(void) {
@@ -67,7 +79,7 @@ static void signal_goes_on(int number) {
     const int error = errno;
     (void)signal(number, signal_goes_on);
     (void)signal(SIGTSTP, signal_stops);
-    (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &mode_raw);
+    mode_enter();
     text_write(text_enter);
     (void)!write(woken[1], "", 1);
     errno = error;
@@ -103,7 +115,7 @@ void terminal_mode_enter(const char *enter, const char *leave) {
     mode_raw.c_lflag &= ~(tcflag_t)(ECHO | ICANON | IEXTEN | ISIG);
     mode_raw.c_cc[VMIN] = 1;
     mode_raw.c_cc[VTIME] = 0;
-    (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &mode_raw);
+    mode_enter();
     (void)atexit(mode_leave);
     signals_take();
     text_write(text_enter);
@@ -118,6 +130,15 @@ bool terminal_mode_is_new(void) {
     bool is_new = false;
     while (woken[0] >= 0 && read(woken[0], told, sizeof(told)) > 0) is_new = true;
     return is_new;
+}
+
+void terminal_mode_read(uint8_t *bytes, size_t count) {
+    const size_t before = early > 0 ? (size_t)early : 0U;
+    const size_t most = count < before ? count : before;
+    for (size_t index = 0; index < most; index += 1) {
+        if (bytes[index] == '\n') bytes[index] = '\r';
+    }
+    early = (sig_atomic_t)(before - most);
 }
 
 void terminal_mode_unfinished(const char *path) {

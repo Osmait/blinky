@@ -19,6 +19,9 @@ typedef struct terminal {
     struct termios before;
     bool has_mouse; // It asked for the mouse.
     bool has_paste; // It asked for marks around what is pasted.
+    // What somebody types before the next program starts, and while it does. Each start forgets it.
+    const char *typed_before;
+    const char *typed_meanwhile;
     uint32_t shown_count;
     char shown[SHOWN_MAX]; // What the program wrote, with a zero at the end.
 } terminal;

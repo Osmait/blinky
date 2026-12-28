@@ -209,6 +209,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and the places of a snippet. What the app writes still goes in the selection, as in Monaco.
 - **Several people in one document**: deleting words of others that are only half in the text, as the document has no room for
   the rest, is refused with `BLK_LIMIT_REACHED` if there are few runs left. With six of them it ended the app.
+- **The terminal examples** keep what was typed before they started, or before they went on after CTRL-Z, as Vim does. They threw it
+  away, so of `inew` over a slow network `new` could be commands.
 - **Terminal example**: with the keys of Vim, a paste in Normal mode leaves the cursor on the last letter that was pasted, as
   in Vim and in Neovim, and not on the first one.
 - **Vim**: when the app, or another person, writes just where the cursor is in Normal mode, the cursor stays on its letter, as
