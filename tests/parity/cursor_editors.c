@@ -99,9 +99,10 @@ static void editor_options_read(
     if (sticky != JSON_NONE)
         settings->is_sticky_tab_stops = play_flag_of(record, options, "stickyTabStops");
     const uint32_t merging = json_member(record, options, "multiCursorMergeOverlapping");
-    if (merging != JSON_NONE)
+    if (merging != JSON_NONE) {
         settings->is_merging_overlaps = play_flag_of(
             record, options, "multiCursorMergeOverlapping");
+    }
     const uint32_t limit = json_member(record, options, "multiCursorLimit");
     if (limit != JSON_NONE) settings->cursors_limit = (uint32_t)play_number(record, limit);
     const uint32_t indent = json_member(record, options, "autoIndent");
@@ -133,9 +134,10 @@ static void editor_options_read(
     if (comments != JSON_NONE) {
         if (json_member(record, comments, "insertSpace") != JSON_NONE)
             settings->is_comment_spaced = play_flag_of(record, comments, "insertSpace");
-        if (json_member(record, comments, "ignoreEmptyLines") != JSON_NONE)
+        if (json_member(record, comments, "ignoreEmptyLines") != JSON_NONE) {
             settings->is_comment_skipping_blank = play_flag_of(
                 record, comments, "ignoreEmptyLines");
+        }
     }
     const uint32_t overtype = json_member(record, options, "overtypeOnPaste");
     if (overtype != JSON_NONE)

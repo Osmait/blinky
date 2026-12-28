@@ -63,10 +63,10 @@ foreach(part IN ITEMS actions answer brackets colours completion decorations dif
 endforeach()
 # In parts, as the test that it comes from.
 blinky_grown_program(api_code_tokens_test)
-foreach(part RANGE 3)
+foreach(part RANGE 7)
   add_test(NAME grown_api_code_tokens_test_${part} COMMAND grown_api_code_tokens_test)
   set_tests_properties(grown_api_code_tokens_test_${part} PROPERTIES TIMEOUT 120
-    ENVIRONMENT "BLINKY_TEST_PART=${part}/4;${sanitizer_environment}")
+    ENVIRONMENT "BLINKY_TEST_PART=${part}/8;${sanitizer_environment}")
 endforeach()
 blinky_grown_test(large_module_test)
 foreach(part IN ITEMS answers module notebooks proposals question sync)

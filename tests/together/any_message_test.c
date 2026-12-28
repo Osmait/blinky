@@ -22,8 +22,9 @@ static uint8_t byte_of(test_random *random, bool is_any) {
 // The same byte again and again, up to the end of the message.
 static void test_one_byte_all_the_time(void) {
     uint8_t data[2U + 64U];
+    const test_part part = test_part_asked();
     for (uint32_t first = 0; first < 16; first += 1) {
-        for (uint32_t byte = 0; byte < 256; byte += 1) {
+        for (uint32_t byte = part.at; byte < 256; byte += part.count) {
             for (uint32_t size = 0; size < 64; size += 21) {
                 data[0] = (uint8_t)first;
                 data[1] = (uint8_t)size;
@@ -36,8 +37,9 @@ static void test_one_byte_all_the_time(void) {
 
 static void test_bytes_that_say_something(void) {
     uint8_t data[DATA_BYTES];
-    test_random random = {.state = 11};
-    for (uint32_t round = 0; round < 1200; round += 1) {
+    const test_part part = test_part_asked();
+    test_random random = {.state = 11U + part.at};
+    for (uint32_t round = 0; round < 1200U / part.count; round += 1) {
         uint32_t at = 0;
         while (at < DATA_BYTES) {
             uint32_t size = 1U + (test_random_next(&random) % 40U);

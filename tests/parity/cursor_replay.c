@@ -235,18 +235,16 @@ static void test_play(const json *record, totals *counts, bool is_recorded) {
         counts->declared += 1;
         return;
     }
-    if (is_recorded && !known_check(title, playing.has_failed)) {
-        counts->failed += 1;
-    } else if (is_recorded && playing.has_failed) {
+    const bool is_as_known = is_recorded && known_check(title, playing.has_failed);
+    if (is_as_known && playing.has_failed) {
         char state[80];
         const int bytes = snprintf(
             state, sizeof(state), "different at step %u: docs/DIVERGENCES.md", playing.failed_step);
         TEST_CHECK(bytes > 0 && (uint32_t)bytes < sizeof(state));
         state_add(record, title, state);
         return;
-    } else if (playing.has_failed) {
-        counts->failed += 1;
     }
+    if (is_recorded ? !is_as_known : playing.has_failed) counts->failed += 1;
     state_add(record, title,
         playing.has_failed   ? "failed"
         : playing.is_by_rows ? "played by rows"

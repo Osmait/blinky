@@ -29,15 +29,10 @@ blinky_test(api_signatures_test tests/api/signatures_test.c tests/api/view_world
 blinky_test(api_refused_test tests/api/refused_test.c tests/text/app.c)
 blinky_test(api_pattern_test tests/api/pattern_test.c tests/text/app.c)
 blinky_test(api_picks_test tests/api/picks_test.c tests/text/app.c)
-blinky_program(api_code_tokens_test tests/api/code_tokens_test.c tests/api/lexer_app.c
-  tests/text/app.c tests/test.c)
+blinky_test(api_code_tokens_test tests/api/code_tokens_test.c tests/api/lexer_app.c
+  tests/text/app.c)
+blinky_test_split(api_code_tokens_test 8 REPEATS)
 target_link_libraries(api_code_tokens_test PRIVATE blinky_grammars)
-# Its random sessions take long, so each one runs a fourth of them.
-foreach(part RANGE 3)
-  add_test(NAME api_code_tokens_test_${part} COMMAND api_code_tokens_test)
-  set_tests_properties(api_code_tokens_test_${part} PROPERTIES TIMEOUT 60
-    ENVIRONMENT "BLINKY_TEST_PART=${part}/4;${sanitizer_environment}")
-endforeach()
 blinky_test(api_convert_test tests/api/convert_test.c)
 blinky_test(api_pieces_test tests/api/pieces_test.c)
 blinky_test(api_decorations_test tests/api/decorations_test.c tests/api/view_world.c
@@ -52,6 +47,7 @@ blinky_test(api_finding_test tests/api/finding_test.c tests/api/view_world.c tes
 blinky_test(api_finding_room_test tests/api/finding_room_test.c tests/text/app.c)
 blinky_test(api_finding_parts_test tests/api/finding_parts_test.c tests/api/view_world.c
   tests/text/app.c)
+blinky_test_split(api_finding_parts_test 3)
 blinky_test(api_finding_rounds_test tests/api/finding_rounds_test.c tests/api/view_world.c
   tests/text/app.c)
 blinky_test_split(api_finding_rounds_test 3)
@@ -73,7 +69,7 @@ blinky_test(api_next_edit_show_test tests/api/next_edit_show_test.c tests/api/vi
 target_link_libraries(api_next_edit_show_test PRIVATE blinky_grammars)
 blinky_test(api_next_edit_order_test tests/api/next_edit_order_test.c
   tests/api/next_edit_order_model.c tests/api/view_world.c tests/text/app.c)
-blinky_test_split(api_next_edit_order_test 4)
+blinky_test_split(api_next_edit_order_test 8 REPEATS)
 blinky_test(api_next_edit_go_test tests/api/next_edit_go_test.c tests/api/view_world.c
   tests/text/app.c)
 blinky_test(api_actions_test tests/api/actions_test.c tests/api/view_world.c tests/text/app.c)
@@ -105,7 +101,7 @@ foreach(part RANGE 7)
   set_tests_properties(every_command_test_${part} PROPERTIES TIMEOUT 60
     ENVIRONMENT "${sanitizer_environment}")
 endforeach()
-blinky_test_split(api_room_each_test 9)
+blinky_test_split(api_room_each_test 14 REPEATS)
 blinky_test(api_settings_test tests/api/settings_test.c tests/api/view_world.c tests/text/app.c)
 blinky_test(api_view_test tests/api/view_test.c tests/api/view_world.c tests/text/app.c)
 blinky_test(api_view_order_test tests/api/view_order_test.c tests/api/view_world.c
@@ -122,7 +118,7 @@ blinky_test(api_view_items_test tests/api/view_items_test.c tests/api/view_world
 blinky_test(api_order_test tests/api/order_test.c tests/text/app.c)
 target_link_libraries(api_order_test PRIVATE blinky_grammars)
 blinky_test(api_waiting_test tests/api/waiting_test.c tests/text/app.c)
-blinky_test_split(api_waiting_test 2)
+blinky_test_split(api_waiting_test 4 REPEATS)
 target_link_libraries(api_waiting_test PRIVATE blinky_grammars)
 blinky_test(api_many_cursors_test tests/api/many_cursors_test.c tests/text/app.c)
 target_link_libraries(api_many_cursors_test PRIVATE blinky_grammars)

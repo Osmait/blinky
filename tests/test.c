@@ -1,7 +1,6 @@
 #include "test.h"
 
 #include "base/assert.h"
-#include "base/seen.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -13,6 +12,12 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#ifdef BLK_SEEN
+#include "base/seen.h"
+
+#include <stdatomic.h>
+#endif
 
 #define TEST_ASSERT_EXPECTED 42
 #define TEST_ASSERT_OTHER 43
@@ -63,14 +68,28 @@ static void test_limit_memory(void) {
 #endif
 }
 
+static test_part test_part_read(const char *name) {
+    const char *asked = getenv(name);
+    if (asked == NULL) return (test_part){.at = 0, .count = 1};
+    char *end = NULL;
+    const uint64_t at = strtoull(asked, &end, 10);
+    TEST_CHECK(end != asked && end[0] == '/');
+    const char *of = end + 1;
+    const uint64_t count = strtoull(of, &end, 10);
+    TEST_CHECK(end != of && end[0] == 0);
+    TEST_CHECK(at < count && count < 100);
+    return (test_part){.at = (uint32_t)at, .count = (uint32_t)count};
+}
+
+test_part test_part_asked(void) {
+    return test_part_read("BLINKY_TEST_PART");
+}
+
 /// With BLINKY_TEST_CASES, as `1/4`, a run has only the cases whose number is one more than a
 /// multiple of four, so that the parts of a slow program run at the same time.
 static bool test_is_asked(uint32_t index) {
-    const char *asked = getenv("BLINKY_TEST_CASES");
-    if (asked == NULL) return true;
-    TEST_CHECK(asked[0] >= '0' && asked[0] < asked[2]);
-    TEST_CHECK(asked[1] == '/' && asked[2] <= '9' && asked[3] == 0);
-    return index % (uint32_t)(asked[2] - '0') == (uint32_t)(asked[0] - '0');
+    const test_part part = test_part_read("BLINKY_TEST_CASES");
+    return index % part.count == part.at;
 }
 
 // The situations ---------------------------------------------------------------------------------

@@ -24,15 +24,15 @@ static uint32_t actions_make(test_random *random, uint8_t *actions) {
 typedef void (*order_model)(const uint8_t *actions, uint32_t action_count);
 
 static void rounds_run(uint32_t state, order_model model) {
-    test_random random = {.state = state};
+    const test_part part = test_part_asked();
+    test_random random = {.state = state + (part.at * 4U)};
     uint8_t actions[ACTIONS_MAX];
-    for (uint32_t round = 0; round < ROUNDS; round += 1) {
+    for (uint32_t round = 0; round < ROUNDS / part.count; round += 1) {
         const uint32_t count = actions_make(&random, actions);
         model(actions, count);
     }
 }
 
-// Four parts, which run at the same time.
 static void a_mirror(void) {
     rounds_run(77, next_edit_mirror_run);
 }

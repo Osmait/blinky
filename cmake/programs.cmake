@@ -29,7 +29,7 @@ function(blinky_areas_write)
   set(text "")
   foreach(area IN LISTS areas)
     get_property(programs GLOBAL PROPERTY BLINKY_AREA_${area})
-    list(FILTER programs INCLUDE REGEX "_test$")
+    list(FILTER programs INCLUDE REGEX "_(test|replay)$")
     string(APPEND text "set(area_${area} ${programs})\n")
   endforeach()
   file(WRITE "${PROJECT_BINARY_DIR}/areas.cmake" "${text}")
@@ -42,14 +42,18 @@ function(blinky_test name)
   set_tests_properties(${name} PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
 endfunction()
 
-# The cases of a slow test go in parts that run at the same time. The first one keeps the name.
+# The cases of a slow test go in parts that run at the same time. The first one keeps the name. With
+# REPEATS each part has all the cases, and what divides them is `test_part_asked`.
 function(blinky_test_split name parts)
-  set_tests_properties(${name} PROPERTIES
-    ENVIRONMENT "BLINKY_TEST_CASES=0/${parts};${sanitizer_environment}")
+  set(what BLINKY_TEST_CASES)
+  if("REPEATS" IN_LIST ARGN)
+    set(what BLINKY_TEST_PART)
+  endif()
+  set_tests_properties(${name} PROPERTIES ENVIRONMENT "${what}=0/${parts};${sanitizer_environment}")
   math(EXPR last "${parts} - 1")
   foreach(part RANGE 1 ${last})
     add_test(NAME ${name}_${part} COMMAND ${name})
     set_tests_properties(${name}_${part} PROPERTIES TIMEOUT 60
-      ENVIRONMENT "BLINKY_TEST_CASES=${part}/${parts};${sanitizer_environment}")
+      ENVIRONMENT "${what}=${part}/${parts};${sanitizer_environment}")
   endforeach()
 endfunction()

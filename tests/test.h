@@ -28,6 +28,15 @@ void test_seen_start(void);
 /// Writes them now. Only a process that ends without `exit` has to call it.
 void test_seen_save(void);
 
+/// A slow test that repeats something many times does it in parts, which run at the same time. With
+/// BLINKY_TEST_PART, as `1/12`, this is the second one of twelve, and without it the only one.
+typedef struct test_part {
+    uint32_t at;
+    uint32_t count;
+} test_part;
+
+test_part test_part_asked(void);
+
 /// Runs every case and returns what `main` must return. The process gets a limit of memory first.
 int test_run(const test_case *cases, uint32_t case_count);
 

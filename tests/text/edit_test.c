@@ -26,7 +26,8 @@
 
 static void random_commands_equal_the_model(void) {
     static uint8_t actions[ACTION_BYTES];
-    for (uint32_t seed = 0; seed < SEED_COUNT; seed += 1) {
+    const test_part part = test_part_asked();
+    for (uint32_t seed = part.at; seed < SEED_COUNT; seed += part.count) {
         test_random random = {.state = seed};
         for (uint32_t index = 0; index < ACTION_BYTES; index += 1) {
             actions[index] = (uint8_t)test_random_next(&random);

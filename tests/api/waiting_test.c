@@ -275,12 +275,13 @@ static void session(uint32_t seed, counts *all) {
 
 static void a_command_that_waits_writes_the_same(void) {
     counts all = {.waits = 0};
-    for (uint32_t seed = 1; seed <= SESSIONS; seed += 1) session(seed, &all);
+    const test_part part = test_part_asked();
+    for (uint32_t seed = 1U + part.at; seed <= SESSIONS; seed += part.count) session(seed, &all);
     // The sessions got to each way of waiting.
-    TEST_CHECK(all.waits > SESSIONS);
-    TEST_CHECK(all.continued > 100U);
-    TEST_CHECK(all.cancelled > 20U);
-    TEST_CHECK(all.given_up > 100U);
+    TEST_CHECK(all.waits > SESSIONS / part.count);
+    TEST_CHECK(all.continued > 100U / part.count);
+    TEST_CHECK(all.cancelled > 20U / part.count);
+    TEST_CHECK(all.given_up > 100U / part.count);
 }
 
 // While a paste waits for the colours of its lines, nobody changes how they end (#8), nor what is

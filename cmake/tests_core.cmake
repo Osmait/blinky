@@ -96,8 +96,10 @@ target_link_libraries(bracket_tree_test PRIVATE blinky_grammars)
 blinky_test(bracket_rest_test tests/language/bracket_rest_test.c ${bracket_items})
 target_link_libraries(bracket_rest_test PRIVATE blinky_grammars)
 blinky_test(bracket_state_test tests/language/bracket_state_test.c ${bracket_items})
+blinky_test_split(bracket_state_test 3)
 target_link_libraries(bracket_state_test PRIVATE blinky_grammars)
 blinky_test(bracket_walk_test tests/language/bracket_walk_test.c ${bracket_items})
+blinky_test_split(bracket_walk_test 3)
 target_link_libraries(bracket_walk_test PRIVATE blinky_grammars)
 # Small cases, over an editor.
 set(bracket_world tests/language/bracket_world.c tests/text/app.c tests/text/document_check.c
@@ -287,17 +289,12 @@ target_include_directories(line_walk_test PRIVATE tools/json)
 blinky_test(long_lines_test tests/view/long_lines_test.c tests/view/line_opening.c
   tests/text/app.c
   tests/text/document_check.c tests/base/tree_check.c)
-blinky_program(projection_test tests/view/projection_test.c tests/view/projection_model.c
+blinky_test(projection_test tests/view/projection_test.c tests/view/projection_model.c
   tests/text/line_edits.c
   tests/view/row_places.c tests/view/line_opening.c tests/view/zone_place.c
   tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
-  tests/text/document_check.c tests/base/tree_check.c tests/odd.c tests/test.c)
-# Its random sessions take long, so each one runs a ninth of them.
-foreach(part RANGE 8)
-  add_test(NAME projection_test_${part} COMMAND projection_test)
-  set_tests_properties(projection_test_${part} PROPERTIES TIMEOUT 60
-    ENVIRONMENT "BLINKY_TEST_PART=${part}/9;${sanitizer_environment}")
-endforeach()
+  tests/text/document_check.c tests/base/tree_check.c)
+blinky_test_split(projection_test 13 REPEATS)
 set(recorded tests/view/recorded_rows.c tools/json/json.c tests/text/app.c
   tests/text/document_check.c tests/base/tree_check.c)
 blinky_test(row_text_test tests/view/row_text_test.c ${recorded})
@@ -387,6 +384,7 @@ blinky_test(blocks_test tests/text/blocks_test.c)
 blinky_test(document_test tests/text/document_test.c ${app})
 blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c
   tests/text/document_found.c tests/text/end_of_line.c ${app})
+blinky_test_split(edit_test 4 REPEATS)
 blinky_test(followers_test tests/text/followers_test.c ${app})
 blinky_test(growers_test tests/text/growers_test.c tests/text/app.c)
 blinky_test(graphemes_test tests/text/graphemes_test.c tests/text/spelled.c ${app})

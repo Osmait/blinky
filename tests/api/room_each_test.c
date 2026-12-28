@@ -192,7 +192,8 @@ static void limit_check(const room_case *what, room_limit limit) {
 static void every_command(uint32_t text, uint32_t shape) {
     command_languages_open();
     uint32_t wrong = 0;
-    for (uint32_t at = 0; at < sweep_commands_count; at += 1) {
+    const test_part part = test_part_asked();
+    for (uint32_t at = part.at; at < sweep_commands_count; at += part.count) {
         const sweep_command *command = &sweep_commands[at];
         if (command->keys != NULL) continue;
         command_world self;
@@ -231,7 +232,8 @@ static bool is_unseen(uint32_t kind) {
 static void every_command_does_something(void) {
     command_languages_open();
     uint32_t idle = 0;
-    for (uint32_t at = 0; at < sweep_commands_count; at += 1) {
+    const test_part part = test_part_asked();
+    for (uint32_t at = part.at; at < sweep_commands_count; at += part.count) {
         const sweep_command *command = &sweep_commands[at];
         if (command->keys != NULL || is_unseen(command->kind)) continue;
         bool does = false;
