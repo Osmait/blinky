@@ -713,6 +713,7 @@ typedef struct bk_vim_search {
     bk_vim_kept typing;          // The one of `'incsearch'`.
     bk_vim_kept sub_pattern;
     bk_vim_kept sub_replacement;
+    bk_vim_kept sub_text; // The last one that is no expression, which a `~` stands for.
     bk_vim_kept sub_flags;
     blk_pattern *compiled;
     uint8_t compiled_key[BK_VIM_LINE_BYTES];

@@ -64,14 +64,21 @@ static void substitute_flags(bk_vim_window *window, bk_vim_text rest, substitute
     BK_ASSERT(parts->count.size <= rest.size);
 }
 
+/// A `\=`: what is written is the value of what follows.
+static bool substitute_is_value(const struct blk_vim *vim, bk_vim_text replacement) {
+    BK_ASSERT(vim != NULL);
+    BK_ASSERT(replacement.bytes != NULL || replacement.size == 0);
+    return !vim->options.is_javascript && bk_vim_text_starts(replacement, BK_VIM_TEXT("\\="));
+}
+
 /// The replacement as it is kept: the sign without its backslash, and a `~` is the last one. An
 /// expression stays as it is.
 static bk_vim_text substitute_text(bk_vim_window *window, bk_vim_text written, uint8_t sign) {
     const struct blk_vim *vim = window->vim;
-    const bk_vim_text last = bk_vim_kept_text(&vim->search.sub_replacement);
+    const bk_vim_text last = bk_vim_kept_text(&vim->search.sub_text);
     const bool has_tilde = !vim->options.is_javascript;
     BK_ASSERT(sign != 0);
-    if (has_tilde && bk_vim_text_starts(written, BK_VIM_TEXT("\\="))) return written;
+    if (substitute_is_value(vim, written)) return written;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     uint32_t at = 0;
     while (at < written.size) {
@@ -697,6 +704,9 @@ static bool substitute_keep(bk_vim_window *window, const substitute_parts *parts
                              bk_vim_search_keep(window, parts->pattern, search->is_forward));
     if (!is_kept) window->vim->scratch.is_full = true;
     if (is_kept) search->has_sub = true;
+    const bool is_text = !substitute_is_value(window->vim, parts->replacement);
+    if (is_kept && is_text)
+        (void)bk_vim_kept_set(&search->sub_text, parts->replacement); // It fits.
     return is_kept;
 }
 
@@ -881,6 +891,7 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
     // Both may be made of the ones before, so who starts again needs those.
     bk_vim_search *search = &window->vim->search;
     const bk_vim_text old = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_replacement));
+    const bk_vim_text old_text = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_text));
     const bk_vim_text old_flags = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_flags));
     // Before the new text is kept: a `~` in the pattern is the one of before.
     if (!bk_vim_match_set_range(window, parts.pattern, how.letters, how.keeps_end)) {
@@ -896,6 +907,7 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
                              : substitute_do(window, &range, &parts, &how);
     if (window->vim->room.is_lacking) {
         (void)bk_vim_kept_set(&search->sub_replacement, old);
+        (void)bk_vim_kept_set(&search->sub_text, old_text);
         (void)bk_vim_kept_set(&search->sub_flags, old_flags);
     }
     return is_done;

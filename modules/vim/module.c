@@ -150,6 +150,7 @@ static struct blk_vim module_rooms(bk_arena *arena, const blk_vim_options *limit
             .typing = module_kept(arena, BK_VIM_LINE_BYTES),
             .sub_pattern = module_kept(arena, BK_VIM_LINE_BYTES),
             .sub_replacement = module_kept(arena, BK_VIM_LINE_BYTES),
+            .sub_text = module_kept(arena, BK_VIM_LINE_BYTES),
             .sub_flags = module_kept(arena, BK_VIM_NAME_BYTES)},
         .option_value = module_kept(arena, BK_VIM_LINE_BYTES),
         .insert_last = module_kept(arena, limits->insert_bytes_max),

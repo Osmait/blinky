@@ -37,7 +37,7 @@ static uint32_t matches_flags(
     const struct blk_vim *vim, bk_vim_case letters, bk_vim_pattern_how *how) {
     const bk_vim_options *options = &vim->options;
     BK_ASSERT(letters <= BK_VIM_CASE_SAME);
-    how->last = bk_vim_kept_text(&vim->search.sub_replacement);
+    how->last = bk_vim_kept_text(&vim->search.sub_text);
     how->is_magic = options->magic;
     how->ignores_case = letters == BK_VIM_CASE_ANY ||
                         (options->ignores_case && letters != BK_VIM_CASE_SAME);

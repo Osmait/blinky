@@ -2496,6 +2496,17 @@ static void a_ctrl_backslash_leaves_every_mode(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+/// Checked against Neovim. An expression is never what a `~` stands for.
+static void a_tilde_is_the_last_replacement_that_is_a_text(void) {
+    static const commands_row rows[] = {
+        {"ax bx  cx", ":s/c/K/<CR>:s/x/\\='Z'/<CR>:s/b/<lt>~>/<CR>", "aZ <K>x  Kx", 0, NULL},
+        {"ax bx  cx", ":s/x/\\='Z'/<CR>:s/b/~/<CR>", "aZ x  cx", 0, NULL},
+        {"ax bx  cx", ":s/c/K/<CR>:s/x/\\='Z'/<CR>:s/~/!/<CR>", "aZ bx  !x", 0, NULL},
+        {"ax bx  cx", ":s/c/K/<CR>:s/x/\\='Z'/<CR>g&:s/b/~/<CR>", "aZ KK  Kx", ANYWHERE, NULL},
+        {"ax bx  cx", ":s/c/K/<CR>:s/x/\\='Z'/<CR>:s/x/~/<CR>:&&<CR>", "aZ bK  KK", 0, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 /// Checked against Neovim, but for the last row: there the text goes to other columns.
 static void a_block_starts_again_after_an_arrow(void) {
     static const commands_row rows[] = {
@@ -2602,8 +2613,9 @@ int main(void) {
         TEST_CASE(a_value_is_read_whole_or_refused), TEST_CASE(a_value_ends_where_its_command_does),
         TEST_CASE(the_blanks_before_a_pattern_mean_nothing),
         TEST_CASE(a_key_of_two_parts_takes_both), TEST_CASE(a_ctrl_backslash_leaves_every_mode),
-        TEST_CASE(a_block_starts_again_after_an_arrow), TEST_CASE(a_refused_pattern_is_remembered),
-        TEST_CASE(a_loose_mark_is_of_the_blank_before),
+        TEST_CASE(a_block_starts_again_after_an_arrow),
+        TEST_CASE(a_tilde_is_the_last_replacement_that_is_a_text),
+        TEST_CASE(a_refused_pattern_is_remembered), TEST_CASE(a_loose_mark_is_of_the_blank_before),
         TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

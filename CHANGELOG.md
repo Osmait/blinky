@@ -15,6 +15,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   The same in `:g`, and `:s /a/b/` was refused.
 - **Vim**: CTRL-X and the key after it, as CTRL-X CTRL-O, change nothing in an insert, and CTRL-\ CTRL-N leaves any mode. An app
   that has CTRL-\ for itself takes it away with `:unmap`, as any other key.
+- **Vim**: a `~` in `:s` stands for the last replacement that is a text. After a `\=` it wrote the expression itself.
 - **Vim**: an insert over a block that begins with an arrow, Home or End, as `<C-v>jI<End>;<Esc>`, writes what was typed in
   each line, and not a letter of the first one.
 - **Vim**: `:s` and `:g` with a pattern that makes no sense remember it as the last one, as Neovim does.

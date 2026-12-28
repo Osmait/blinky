@@ -131,7 +131,7 @@ const kinds = [
 		const joined = ofMatch => value(ofMatch) + many(2, () => one([' . ', '..', ' .. ']) + value(ofMatch));
 		return pick(2) === 0 ?
 			`:let @${one(['a', 'b', '"'])}${one(['=', ' = ', '.='])}${joined(false)}${one(['', '', ' "o', '|d', '|s/o/Z/'])}<CR>${one(['"aP', '"bp', 'P', ''])}` :
-			`:${range()}s/${one(['o', '\\(\\w\\)', '\\w\\+', 'e'])}/\\=${joined(true)}/${one(['', 'g'])}<CR>`;
+			`:${range()}s/${one(['o', '\\(\\w\\)', '\\w\\+', 'e'])}/\\=${joined(true)}/${one(['', 'g'])}<CR>${one(['', '', ':s/e/[~]/<CR>', ':s/~/Q/<CR>', ':s/t/~/<CR>:&&<CR>'])}`;
 	}],
 	// Keys of two parts: what CTRL-X completes, without the ones that find names of files and lines, and CTRL-\ CTRL-N, which leaves any mode.
 	[2, () => `${one(['A', 'i', 'o', 'cw', 'R', '2A'])}${one(['one', ' x', ''])}<C-x>${one(['<C-o>', '<C-u>', '<C-t>', '<C-d>', '<C-k>', '<C-e>', '<C-w>', '<BS>', 's', 'a'])}${typed()}${one(['', '.', 'j.'])}`],
