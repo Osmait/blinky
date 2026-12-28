@@ -708,6 +708,8 @@ static void a_substitution_is_a_jump(void) {
         {"aa\nba\ncc", "jjl:g/z/d<CR>``rZ", "aa\nba\ncZ", 7, "E20"},
         {"aa\nba\ncc", "jjl:g/a/normal x<CR>``rZ", "a\na\ncZ", 5, ""},
         {"aa\nba\ncc", "jjl:g/b/normal Gx<CR>``rZ", "aa\nba\nZ", 6, ""},
+        // `j` wants the column where the `:normal` of the line before left the cursor.
+        {"fo\nxo bar\nx1*", "l:g/o/normal jrx<CR>", "fo\nxx bar\nxx*", 11, ""},
         {"aa\nba\ncc", "jjl:g/a/t.<CR>``rZ", "aa\naa\nba\nba\ncZ", 13, ""},
         {"aa\nba\ncc", "jjl:g/a/>/<CR>", "aa\nba\ncc", 0, "E488"},
         // The message is gone, and its level stays without it: only the jump is looked at.

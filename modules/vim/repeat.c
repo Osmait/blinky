@@ -100,7 +100,6 @@ static void repeat_leave_insert(bk_vim_window *window) {
                                                        : BK_VIM_KEY_INSERT_AGAIN;
     (void)bk_vim_stuff(window->vim, &back, 1, false);
     insert->one_command = 0;
-    window->is_one_command = false;
     BK_ASSERT(window->mode != BK_VIM_INSERT);
 }
 

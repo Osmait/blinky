@@ -116,6 +116,16 @@ const kinds = [
 	// A register in lines of its own, and the last insert.
 	[3, () => `:${one(['', '', '0', '$', '1', '.,$', '-', '2'])}${one(['put', 'put', 'iput', 'pu'])}${one(['', '', '!'])}${one(['', ' a', ' b', ' "', ' 0', ' 1', ' -', ' _', ' .'])}<CR>`],
 	[2, () => `q${one(['a', 'b'])}${small()}${maybe(2, () => 'j')}q${maybe(4, () => '99') || number()}@${one(['a', 'b', '@'])}<Esc>`],
+	// After CTRL-O, keys that insert too, with a CTRL-O of their own: the insert around them goes on. With two inserts of
+	// theirs, Neovim forgets now and then that the one around was at the end of its line.
+	[4, () => {
+		const moves = () => maybe(2, () => many(2, () => one(['x', 'w', 'D', '$', '0', 'j', 'gg', '~', 'dw', 'fo', 'p', 'yiw', 'J', 'ge', 'h', 'l', 'g~w'])));
+		const insert = () => one(['i', 'a', 'A', 'I', 'o', 'O', 'cw', 's', 'C', 'R', 'cc']) + one(['x', 'xy', 'x ']) +
+			one(['', '', '<C-v><Esc>', `<C-v><C-o>${one(['w', '', 'zz', 'xy', 'fZy', 'ly', '0', 'jx', 'x', '$', 'p', '~'])}`]);
+		const outside = one(['i', 'i', 'a', 'A', 'I', 'R']);
+		return `${outside}${maybe(3, () => one(['q', 'q ', 'é']))}<C-o>:${one(['', '', '', '.', '1', ...outside === 'A' ? [] : ['1,2', 'g/o/']])}normal ` +
+			`${moves()}${insert()}<CR>${one(['Z', 'ZY', 'Z<Left>Y', '<BS>', '<CR>Z', '<C-w>', '<C-o>xZ', '<Down>Z'])}<Esc>`;
+	}],
 	// The question of a substitution. There may be more answers than questions, and Escape ends both.
 	[2, () => `:${range()}s/${one(['a', 'o', '\\w\\+', ',', 'one'])}/${other()}/${one(['c', 'gc'])}<CR>${many(5, () => one(['n', 'n', 'y']))}${one(['q', 'l', 'a', ''])}<Esc>`],
 	// One that ends in a blank: a key of an insert, or the letter that `f` waits for.
@@ -147,7 +157,10 @@ const cases = Array.from({ length: Number(count) }, () => {
 	// The registers have something, as what an error leaves for `.` is of nobody. Before a jump, the previous place is
 	// the first line for Neovim, and none here.
 	const first = 'm`:let @a="two" | let @b="x\\ny\\n" | let @"="-1 z"<CR>';
-	const keys = Array.from({ length: 1 + pick(4) }, command);
+	const typed = Array.from({ length: 1 + pick(4) }, command);
+	// After a `:` of a CTRL-O, where an undo leaves the cursor depends on which keys Neovim saw at once.
+	const inside = typed.findIndex(one => one.includes('<C-o>:'));
+	const keys = typed.filter((one, index) => inside < 0 || index < inside || !/^\d*U?(u|<C-r>)|\.u$|^\d*g[-+]|^:(earlier|later)/.test(one));
 	// `repeat-count`: after an area whose size is all that is known, or that had a count.
 	const has = keys.findIndex(one => /gv|\.p|^(v|V|<C-v>)\d/i.test(one));
 	// What is typed at once is one change for Neovim, and a letter at a time it is where the last one went. After an undo the
@@ -170,7 +183,7 @@ local case = vim.json.decode(vim.env.CASE)
 local function type_keys(keys) vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, true, true), 'xt', false) end
 vim.cmd('set nosmarttab nohlsearch noincsearch commentstring=//\\\\ %s nrformats=bin,octal,hex')
 vim.cmd('mapclear | mapclear!') -- Y, and * over an area, are mappings of Neovim.
-vim.fn.writefile(case.lines, vim.env.TEXT)
+vim.fn.writefile(case.lines, vim.env.TEXT, 'S') -- Nobody waits for the disk.
 vim.cmd('edit ' .. vim.fn.fnameescape(vim.env.TEXT))
 -- The file type of a \`.txt\` leaves no comments. These are the ones that the module knows.
 vim.cmd('setlocal comments=s1:/*,mb:*,ex:*/,:///,:// commentstring=//\\\\ %s')

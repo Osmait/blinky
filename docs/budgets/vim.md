@@ -27,7 +27,7 @@ usual ones are in parentheses.
 | Room of one key | `work_bytes_max` (256 MiB) | The lines, the edits and the texts of one command. It is empty again after each key. A command that does not fit changes nothing, and the call answers `BLK_LIMIT_REACHED` |
 | Registers | `text_bytes_max` (64 MiB), all together | The oldest of `"2` to `"9` go first. If that is not enough, the yank or the delete is refused, and the text stays |
 | Keys that wait | `keys_max` (65,536) × 8 bytes | What mappings, macros, `:normal` and `.` still have to type. Of a macro with a count, one turn and a copy of its keys. A mapping that does not fit ends as one that calls itself: `E223` |
-| Commands inside of others | 2 × 32 × 112 bytes | `:g`, `:normal`, a line with bars, a text that the app writes at once, and an insert with a count. One more is refused with `E192`. The second half is of the one that may have to start again |
+| Commands inside of others | 2 × 32 × 128 bytes | `:g`, `:normal`, a line with bars, a text that the app writes at once, and an insert with a count. One more is refused with `E192`. The second half is of the one that may have to start again |
 | Mappings | `mappings_max` (512) × 24 bytes, and `mapping_keys_max` (16,384) × 4 | `:map` ends with an error |
 | Histories | `history_bytes_max` (64 KiB) for each of two | The oldest lines go |
 | What `.` repeats, the keys that made the area of Visual mode, and a macro that is recorded | 4 × `repeat_keys_max` (16,384) × 4 bytes | A change that is longer is done, and `.` repeats nothing after it. A macro ends there. Both ring. After an area with more keys, `.` takes one as large |
@@ -120,8 +120,11 @@ In a document, a buffer takes one anchor for each mark that is set, up to 66, an
   goes away with the keys. A mapping that needs one key more than the turn has takes it from the next one. `@:` is the same.
 - **A macro after CTRL-O.** In an insert, it puts one more key below its own, which nobody types. That one goes on with
   the insert, and a macro that fails takes it away with the rest.
+- **A `:normal` after CTRL-O.** Its frame takes the CTRL-O with it, 16 bytes, and gives it back when it ends, also if it
+  fails or if its keys did a CTRL-O of their own. Meanwhile none waits, so those keys go as in Normal mode. As in Vim, only
+  whether the insert was at the end of its line, and which one, is the same for all of them.
 - **A document without room.** `room.c`. A *unit* is one key, one step of a frame, or one text of the app. Before it starts,
-  the state of its window and the frames are copied, 6.2 KiB, and the places of its jumps if
+  the state of its window and the frames are copied, 7.7 KiB, and the places of its jumps if
   it changes them, 0.4 KiB. Before its first edit, `blk_document_edit_room` says if the
   edit fits, with some more after it: a command that makes many says how many. If it does not, nothing has changed: the copy
   comes back, the key too, and `BLK_VIM_REQUEST_ROOM` waits. After the answer the unit starts again. So one way serves for an

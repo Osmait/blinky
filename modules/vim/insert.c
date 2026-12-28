@@ -73,7 +73,6 @@ void bk_vim_insert_open(
     insert->is_whole = false;
     insert->unbroken_version = 0;
     window->mode = replaces ? BK_VIM_REPLACE : BK_VIM_INSERT;
-    window->is_one_command = false;
 }
 
 bool bk_vim_insert_open_rows(bk_vim_window *window, bk_vim_insert_kind kind, uint32_t count,
@@ -346,6 +345,10 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
     insert_drop_indent(window);
     // The column that `j` wants stays after an indentation that goes away.
     window->wants_again = window->cursor == written;
+    if (insert->one_command_at_end) { // Of an insert around this one, which goes on here then.
+        const bk_vim_place end = bk_vim_place_of(window, window->cursor);
+        if (end.column == bk_vim_line_size(window, end.row)) insert->one_command_row = end.row;
+    }
     const bool waits = insert->rows_waiting > 0;
     const bool is_live = insert->block_count > 0;
     const bool are_rows_good = bk_vim_insert_rows_end(window);
@@ -362,7 +365,6 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
     bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_INSERT], window->cursor);
     bk_vim_insert_alone(window);
     window->mode = BK_VIM_NORMAL;
-    window->is_one_command = false;
     // With the cursor before it, an insert before the block started there.
     const bool is_before = insert->kind == BK_VIM_INSERT_BLOCK &&
                            insert->start < insert->block_origin;
@@ -446,7 +448,6 @@ static void insert_wait_command(bk_vim_window *window, uint32_t step) {
     insert->one_command_keys = UINT32_MAX;
     insert->one_command_place = BK_VIM_NOWHERE;
     insert->one_command_version = bk_vim_version(window);
-    window->is_one_command = true;
 }
 
 /// CTRL-O: one command of Normal mode, and back.
@@ -503,8 +504,9 @@ void bk_vim_insert_goes_on(bk_vim_window *window, uint32_t place) {
 void bk_vim_insert_command_waits(bk_vim_window *window) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(insert->one_command <= 2);
-    if (insert->one_command == 0) return;
-    const bool has_row = insert->one_command_row <= bk_vim_row_last(window);
+    // Also in the middle of a `:normal`, whose frame has the rest of what it was.
+    const bool has_row = insert->one_command_at_end &&
+                         insert->one_command_row <= bk_vim_row_last(window);
     insert->one_command_start = has_row ? bk_vim_line_start(window, insert->one_command_row)
                                         : BK_VIM_NOWHERE;
     BK_ASSERT(!has_row || insert->one_command_start <= bk_vim_size(window));
@@ -515,6 +517,31 @@ void bk_vim_insert_command_goes(bk_vim_window *window, uint32_t start) {
     BK_ASSERT(start <= bk_vim_size(window));
     window->insert.one_command_start = start;
     window->insert.one_command_row = bk_vim_place_of(window, start).row;
+}
+
+void bk_vim_insert_command_leave(bk_vim_window *window, bk_vim_frame *frame) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(insert->one_command <= 2);
+    BK_ASSERT(frame->window == window->id);
+    frame->one_command = insert->one_command;
+    frame->one_command_frames = insert->one_command_frames;
+    frame->one_command_keys = insert->one_command_keys;
+    frame->one_command_replaces = insert->one_command_replaces;
+    insert->one_command = 0;
+}
+
+void bk_vim_insert_command_back(bk_vim_window *window, const bk_vim_frame *frame) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(frame->one_command <= 2);
+    BK_ASSERT(frame->window == window->id);
+    if (frame->one_command != 0) BK_SEEN(VIM_NORMAL_IN_INSERT);
+    insert->one_command = frame->one_command;
+    insert->one_command_frames = frame->one_command_frames;
+    insert->one_command_keys = frame->one_command_keys;
+    insert->one_command_replaces = frame->one_command_replaces;
+    insert->one_command_place = BK_VIM_NOWHERE;
+    // Its keys left the cursor on a letter, whatever they took away.
+    insert->one_command_version = bk_vim_version(window);
 }
 
 /// Whether the command took away the end of the line of the cursor.
@@ -543,7 +570,7 @@ static void insert_go_after(bk_vim_window *window) {
     const bool was_there = insert->one_command_at_end && at.row == insert->one_command_row;
     if (at.column >= size) return;
     const bool has_lost_end = insert_lost_end(window, at.row);
-    const bool is_past = window->want > bk_vim_cursor_column(window, at);
+    const bool is_past = window->want > bk_vim_columns_at(window, at);
     if (!was_there && !is_past && !has_lost_end) return;
     if (bk_vim_letter_after(window, at) != size) return;
     window->cursor += size - at.column;
@@ -563,7 +590,7 @@ void bk_vim_insert_after_command(bk_vim_window *window) {
     if (window->vim->typeahead.count > insert->one_command_keys || insert->is_repeating) return;
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
         insert->one_command = 0; // The command started another insert.
-        window->is_one_command = false;
+        insert->one_command_at_end = false;
         return;
     }
     const bk_vim_pending *pending = &window->pending;

@@ -32,7 +32,9 @@ static const char *const phrase_typed[] = {"ab", " ", "one two ", "\xC3\xA9", "e
     "<C-r>a", "<C-r>\"", "<C-r><C-o>a", "<C-r><C-p>\"", "<C-r><C-r>a", "<C-r><C-o>+", "<C-o>x",
     "<C-o>dw", "<C-o>D", "<C-o>$", "<C-o>@a", "<C-o>u", "<C-o>p", "<C-o>.", "<C-o>:s/a/b/<CR>",
     "<C-e>", "<C-y>", "<C-a>", "<C-v>065", "<C-k>a:", "017 -09 0x1f", "/* a", " */", "// b",
-    "<lt>p>a<lt>/p>", "<Tab><Tab><BS>", "<Esc>gi", "<Insert>", "<C-o>v}d", "<C-o><C-v>jd"};
+    "<lt>p>a<lt>/p>", "<Tab><Tab><BS>", "<Esc>gi", "<Insert>", "<C-o>v}d", "<C-o><C-v>jd",
+    "<C-o>:normal ix<CR>", "<C-o>:normal! Ax<C-v><C-o><CR>", "<C-o>:g/o/normal cwx<C-v><C-o>u<CR>",
+    "<C-o>:normal \"+p<CR>", "<C-o>:normal .<CR>"};
 static const char *const phrase_ends[] = {"<Esc>", "<Esc>", "<Esc>.", "<Esc>j.", "<Esc>2.",
     "<Esc>u", "<Esc>u.", "<Esc>gvp", "<C-c>", "<Esc>U", "<Esc>`.x", "<Esc>\".p"};
 static const char *const phrase_ranges[] = {"", "", "%", ".", ".,+1", ".,$", "2,3", "1,2", "$", "0",

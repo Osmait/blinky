@@ -16,6 +16,7 @@
 #include "vim/lines.h"
 #include "vim/matches.h"
 #include "vim/notation.h"
+#include "vim/operators.h"
 #include "vim/pending.h"
 #include "vim/scratch.h"
 #include "vim/search.h"
@@ -114,8 +115,20 @@ bool bk_vim_frame_push(bk_vim_window *window, bk_vim_frame *frame) {
     vim->frames[vim->frames_count] = *frame;
     vim->frames_count += 1;
     vim->keys_window = window->id;
+    if (frame->kind == BK_VIM_FRAME_NORMAL) {
+        bk_vim_insert_command_leave(window, &vim->frames[vim->frames_count - 1U]);
+    }
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     return true;
+}
+
+void bk_vim_frame_drop(struct blk_vim *vim) {
+    BK_ASSERT(vim->frames_count > 0);
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    vim->frames_count -= 1;
+    const bk_vim_frame *frame = &vim->frames[vim->frames_count];
+    if (frame->kind != BK_VIM_FRAME_NORMAL) return;
+    bk_vim_insert_command_back(&vim->windows[frame->window - 1U], frame);
 }
 
 /// A command that goes line by line. All of it is one change.
@@ -368,7 +381,12 @@ bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
     if (frame->is_lost && !is_last) return global_lost(window, frame);
     if (frame->kind == BK_VIM_FRAME_NORMAL) {
         if (frame->has_started) global_end_line(window);
-        if (is_last) return BK_VIM_STEP_ENDS;
+        if (is_last) {
+            // The next `j` wants the column of here, also if a `:g` takes the cursor to another
+            // line.
+            (void)bk_vim_want(window);
+            return BK_VIM_STEP_ENDS;
+        }
         frame->has_started = true;
         if (frame->has_rows) {
             if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);

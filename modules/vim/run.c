@@ -81,13 +81,13 @@ blk_result bk_vim_run_end(bk_vim_window *window) {
 /// The commands that go on end where they are, and so does what they would do at their end.
 static void run_drop_frames(struct blk_vim *vim) {
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
-    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
-        bk_vim_window *window = &vim->windows[vim->frames[index].window - 1U];
+    while (vim->frames_count > 0) {
+        bk_vim_window *window = &vim->windows[vim->frames[vim->frames_count - 1U].window - 1U];
         BK_ASSERT(window->buffer != NULL);
         window->insert.is_repeating = false;
         window->held.is_held = false;
+        bk_vim_frame_drop(vim);
     }
-    vim->frames_count = 0;
 }
 
 bool bk_vim_run_spend(bk_vim_window *window) {
@@ -311,7 +311,7 @@ void bk_vim_run_forget_question(bk_vim_window *window) {
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     if (window->mode != BK_VIM_COMMAND_LINE || !window->line.is_confirm) return;
     while (vim->frames_count > 0 && vim->frames[vim->frames_count - 1U].window == window->id) {
-        vim->frames_count -= 1;
+        bk_vim_frame_drop(vim);
     }
     // With nothing left to do here, the keys may be of another window.
     const bool is_free = vim->frames_count == 0 && vim->typeahead.count == 0;
@@ -420,9 +420,9 @@ static bool run_frame(struct blk_vim *vim) {
     bk_vim_scratch_return(&vim->scratch, frame->scratch_used);
     bk_vim_room_open(window, NULL);
     const bk_vim_progress step = bk_vim_ex_step(vim, frame);
-    // One that ended put no other over it.
-    if (step != BK_VIM_STEP_AGAIN && vim->frames_count > 0) vim->frames_count -= 1;
     const bk_vim_frame_kind kind = frame->kind;
+    // One that ended put no other over it.
+    if (step != BK_VIM_STEP_AGAIN && vim->frames_count > 0) bk_vim_frame_drop(vim);
     if (step == BK_VIM_STEP_FAILS && kind == BK_VIM_FRAME_LINE) run_drop_global(vim);
     const bk_vim_held *held = &window->held;
     bool is_done = step != BK_VIM_STEP_FAILS;
@@ -438,7 +438,9 @@ static bool run_frame(struct blk_vim *vim) {
         bk_vim_run_abort(window);
     }
     bk_vim_run_finish(window);
-    if (window->insert.one_command == 2) bk_vim_insert_after_command(window);
+    // A CTRL-O at the end of a line of a `:normal` waits for the first command of the next one.
+    const bool has_keys = kind == BK_VIM_FRAME_NORMAL && step == BK_VIM_STEP_AGAIN;
+    if (window->insert.one_command == 2 && !has_keys) bk_vim_insert_after_command(window);
     if (step == BK_VIM_STEP_ENDS && kind == BK_VIM_FRAME_REPEAT) {
         bk_vim_screen_follow_key(window, false);
     }

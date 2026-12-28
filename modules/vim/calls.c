@@ -256,7 +256,6 @@ blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms
         bk_vim_insert_leave(window);
     }
     window->insert.one_command = 0;
-    window->is_one_command = false;
     bk_vim_visual_close(window);
     bk_vim_pending_clear(window);
     bk_vim_run_finish(window); // The line that a question was of is still open.

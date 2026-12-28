@@ -18,6 +18,9 @@ bool bk_vim_ex_open(bk_vim_window *window, bk_vim_text line);
 /// Puts a frame over the ones that there are. False if there are too many.
 bool bk_vim_frame_push(bk_vim_window *window, bk_vim_frame *frame);
 
+/// Takes the last one away.
+void bk_vim_frame_drop(struct blk_vim *vim);
+
 /// Does a line as if a person typed it: it is the one of `@:` too.
 bool bk_vim_ex_type(bk_vim_window *window, bk_vim_text line);
 

@@ -569,9 +569,8 @@ typedef struct bk_vim_window {
     bool is_peeking;
     uint64_t status;
     bk_vim_mode mode_told;
-    bool is_unhandled; // The last key did nothing here.
-    bool is_failed;    // The line of `:` that the app gave could not be done.
-    bool is_one_command;
+    bool is_unhandled;   // The last key did nothing here.
+    bool is_failed;      // The line of `:` that the app gave could not be done.
     uint32_t screen_row; // With the cursor here and this first line, `'scrolloff'` is already done.
     uint32_t screen_top;
     uint64_t screen_version;
@@ -775,6 +774,11 @@ typedef struct bk_vim_frame {
     bool has_rows;     // A `:normal` with a range, which goes by the numbers of the lines.
     bool keeps_end;    // The last line break is not of its range, and stays.
     bool has_replaced; // A `:s` of a `:g` changed something, so it ends at a first letter.
+    // The CTRL-O that a `:normal` is the command of, which its own keys know nothing about.
+    bool one_command_replaces;
+    uint32_t one_command;
+    uint32_t one_command_frames;
+    uint32_t one_command_keys;
 } bk_vim_frame;
 
 typedef struct bk_vim_action {

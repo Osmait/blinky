@@ -137,7 +137,7 @@ static void follow_waiting(bk_vim_window *window) {
         held->from_byte = follow_place(document, 0, held->from_byte, true);
         held->from = bk_vim_place_of(window, held->from_byte);
     }
-    if (insert->one_command != 0 && insert->one_command_start != BK_VIM_NOWHERE) {
+    if (insert->one_command_start != BK_VIM_NOWHERE) {
         const uint32_t start = follow_place(document, 0, insert->one_command_start, true);
         bk_vim_insert_command_goes(window, start);
     }
@@ -196,7 +196,7 @@ static void follow_lost(bk_vim_window *window, uint32_t cursor) {
     }
     window->surround = (bk_vim_surround){.has_text = true}; // Nothing, as if it went away.
     window->held.is_held = false; // The operator would take another text away.
-    if (window->insert.one_command != 0 && window->insert.one_command_start != BK_VIM_NOWHERE) {
+    if (window->insert.one_command_start != BK_VIM_NOWHERE) {
         const uint32_t row = bk_vim_place_of(window, cursor).row;
         bk_vim_insert_command_goes(window, bk_vim_line_start(window, row));
     }
@@ -555,7 +555,9 @@ uint32_t bk_vim_state_flags(const bk_vim_window *window) {
     if (window->pending.op != BK_VIM_OP_NONE) flags |= BLK_VIM_STATE_OPERATOR;
     if (vim->blocked.number != 0) flags |= BLK_VIM_STATE_WAITING;
     if (vim->options.highlights && vim->search.is_shown) flags |= BLK_VIM_STATE_MATCHES;
-    if (window->is_one_command) flags |= BLK_VIM_STATE_ONE_COMMAND;
+    // While that command inserts something, as a `.` does, it is an insert as any other.
+    const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    if (window->insert.one_command != 0 && !inserts) flags |= BLK_VIM_STATE_ONE_COMMAND;
     if (window->is_finding) flags |= BLK_VIM_STATE_FINDING;
     if (window->buffer->is_almost_full) flags |= BLK_VIM_STATE_ALMOST_FULL;
     return flags;

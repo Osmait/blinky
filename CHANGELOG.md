@@ -32,6 +32,12 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: some commands inside of others stopped the program: `A<BS><C-g>j` in the last line, `:normal .` after `".p`, a macro
   after CTRL-O that ends in half a command, CTRL-R CTRL-O of several lines in an insert over a block of one line without room
   in the document, and a block that is put over the end of the text and does not fit the memory of a key.
+- **Vim**: the insert goes on after CTRL-O and a `:normal` that inserts something, or that has a CTRL-O itself. It ended there,
+  and what was typed after it were commands: `i<C-o>:normal ix<CR>Z<Esc>` had no `Z`. A `:normal ix<C-v><C-o>` typed in Normal
+  mode leaves Normal mode, and not that insert.
+- **Vim**: after a `:normal`, `j` and `k` want the column where it left the cursor also if a `:g` goes to its next line, so
+  `:g/o/normal jrx` changes the same column below each one.
+- **Vim**: after CTRL-O, a command that goes to the middle of a tab that ends its line leaves the insert after it.
 - **Vim**: after CTRL-O, a macro that ends in a command that waits for a letter, as `f`, leaves Insert, as in Vim.
 - **Vim**: the places of `g;` and of the jumps that are in the first column of a line go back with it when a put over it is
   undone.

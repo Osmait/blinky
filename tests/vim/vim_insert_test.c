@@ -381,6 +381,8 @@ static void after_one_command_the_insert_goes_on_where_it_ended(void) {
         {"foo bar", "yiwwi<C-o>viwpx<Esc>", "foo foox", 7},
         {"foo bar", "yiwwR<C-o>Px<Esc>", "foo fooxar", 7},
         {"foo\nbar", "yyjli<C-o>px<Esc>", "foo\nbar\nxfoo", 8},
+        {"ab  cdefgh\n\t", "lli<C-o>jx<Esc>", "ab  cdefgh\n\tx", 12},
+        {"ab  cdefgh\n\t", "i<C-o>jx<Esc>", "ab  cdefgh\nx\t", 11},
     };
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
@@ -468,6 +470,97 @@ static void after_ctrl_o_all_of_a_macro_is_commands(void) {
         TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
         TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
         vim_world_check(&world, cases[index].after, cases[index].cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// What Neovim 0.13 does: the insert goes on after a `:normal`, whatever its keys did, and what
+/// they left open is only of them.
+static void after_ctrl_o_a_normal_that_inserts_is_one_command(void) {
+    static const char text[] = "abc def ghi\nabc def ghi\nl";
+    static const typed_case cases[] = {
+        {text, "j4li<C-o>:normal ix<CR>Z<Esc>", "abc def ghi\nabc Zxdef ghi\nl", 16},
+        {text, "jA<C-o>:normal ix<CR>Z<Esc>", "abc def ghi\nabc def ghZxi\nl", 22},
+        {text, "j4li<C-o>:normal Ax<CR>Z<Esc>", "abc def ghi\nabc def ghiZx\nl", 23},
+        {text, "j4li<C-o>:normal cwx<CR>Z<Esc>", "abc def ghi\nabc Zx ghi\nl", 16},
+        {text, "j4li<C-o>:normal ox<CR>Z<Esc>", "abc def ghi\nabc def ghi\nZx\nl", 24},
+        {text, "j4lR<C-o>:normal ix<CR>ZY<Esc>", "abc def ghi\nabc ZYef ghi\nl", 17},
+        {text, "j4li<C-o>:g/l/normal ix<CR>Z<Esc>", "abc def ghi\nabc def ghi\nZxl", 24},
+        {text, "4li<C-o>:1,2normal ix<CR>Z<Esc>", "xabc def ghi\nZxabc def ghi\nl", 13},
+        // The insert of its keys was of another kind, or had a count.
+        {text, "4li<C-o>:normal Rxy<CR>ZY<Esc>", "abc xZYyf ghi\nabc def ghi\nl", 6},
+        {text, "4lR<C-o>:normal 3ix<CR>Z<Esc>", "abc xxZdef ghi\nabc def ghi\nl", 6},
+        // A CTRL-O of its keys, also one that nothing comes after, or that fails.
+        {text, "4li<C-o>:normal ix<C-v><C-o>wy<CR>Z<Esc>", "abc xdef Zyghi\nabc def ghi\nl", 9},
+        {text, "4li<C-o>:normal ix<C-v><C-o><CR>Z<Esc>", "abc xZdef ghi\nabc def ghi\nl", 5},
+        {text, "4li<C-o>:normal ix<C-v><C-o>fQy<CR>Z<Esc>", "abc Zxdef ghi\nabc def ghi\nl", 4},
+        {text, "4lR<C-o>:normal ix<C-v><C-o>ly<CR>ZY<Esc>", "abc xdZYf ghi\nabc def ghi\nl", 7},
+        // It fails in the middle.
+        {text, "4li<C-o>:normal fQix<CR>Z<Esc>", "abc Zdef ghi\nabc def ghi\nl", 4},
+        {text, "4li<C-o>:normal ix<C-v><Esc>fQx<CR>Z<Esc>", "abc Zxdef ghi\nabc def ghi\nl", 4},
+        // One inside of another, and one between other commands.
+        {text, "4li<C-o>:normal :normal ix<C-v><CR><CR>Z<Esc>", "abc Zxdef ghi\nabc def ghi\nl", 4},
+        {text, "4li<C-o>:s/a/b/|normal ix<CR>Z<Esc>", "Zxbbc def ghi\nabc def ghi\nl", 0},
+        // Where the end of the line is, for the insert that goes on.
+        {text, "A<C-o>:normal zz<CR>Z<Esc>", "abc def ghiZ\nabc def ghi\nl", 11},
+        {text, "A<C-o>:normal jAx<CR>Z<Esc>", "abc def ghi\nabc def ghixZ\nl", 24},
+        {text, "4li<C-o>:normal D<CR>Z<Esc>", "abcZ \nabc def ghi\nl", 3},
+        {text, "4li<C-o>:normal $<CR>Z<Esc>", "abc def ghiZ\nabc def ghi\nl", 11},
+        {"a\t", "i<C-o>:normal l<CR>Z<Esc>", "a\tZ", 2},
+        // From Normal mode it leaves no insert, and its CTRL-O does the first key of the next line.
+        {text, "4l:normal ix<C-v><C-o><CR>rZ", "abc xZef ghi\nabc def ghi\nl", 5},
+        {text, ":1,2normal xAx<C-v><C-o><CR>rZ", "bc def ghix\nAxZc def ghi\nl", 14},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+#define NORMAL_KEYS_MAX 128U
+
+/// The world where `:normal` is typed after `before`, over a text with some lines.
+static void normal_open(vim_world *world, const char *before, const char *keys) {
+    static const char text[] = "one two(a, b)\n\n\tthree  \xC3\xA9 four\nfive";
+    char typed[NORMAL_KEYS_MAX];
+    const int size = snprintf(typed, sizeof(typed), "%s:normal %s<CR>", before, keys);
+    TEST_CHECK(size > 0 && size < (int)sizeof(typed));
+    vim_world_open(world, vim_piece(text), 4, (vim_world_size){0});
+    TEST_CHECK(vim_world_keys(world, typed) == BLK_OK);
+}
+
+/// Whatever the keys of a `:normal` are, after CTRL-O it does what it does in Normal mode, and then
+/// the insert goes on.
+static void after_ctrl_o_a_normal_is_as_any_other(void) {
+    static const char *const moves[] = {"", "", "j", "2j", "w", "$", "x", "dw", "yyp", "J", "fQ"};
+    static const char *const inserts[] = {
+        "", "i", "a", "A", "I", "o", "O", "cw", "C", "R", "3i", "cc", "<C-v><C-v>jI"};
+    static const char *const typed[] = {"", "x", "xy ", "<C-v><CR>"};
+    static const char *const ends[] = {"", "", "<C-v><Esc>", "<C-v><Esc>x", "<C-v><Esc>fQx",
+        "<C-v><C-o>", "<C-v><C-o>w", "<C-v><C-o>xy", "<C-v><C-o>iy", "<C-v><C-o>:normal iz"};
+    test_random random = {.state = 682};
+    for (uint32_t run = 0; run < 150; run += 1) {
+        const char *insert = inserts[test_random_next(&random) % 13U];
+        char keys[NORMAL_KEYS_MAX];
+        const int size = snprintf(keys, sizeof(keys), "zz%s%s%s%s",
+            moves[test_random_next(&random) % 11U], insert,
+            insert[0] == 0 ? "" : typed[test_random_next(&random) % 4U],
+            insert[0] == 0 ? "" : ends[test_random_next(&random) % 10U]);
+        TEST_CHECK(size > 0 && size < (int)sizeof(keys));
+        const bool replaces = run % 2U == 0;
+        vim_world world;
+        vim_world wanted;
+        normal_open(&world, replaces ? "R<C-o>" : "i<C-o>", keys);
+        normal_open(&wanted, "", keys);
+        char text[NORMAL_KEYS_MAX];
+        TEST_CHECK(vim_world_text(&wanted, text, sizeof(text)) > 0);
+        const uint64_t cursor = vim_world_state(&wanted).cursor;
+        const blk_vim_state state = vim_world_state(&world);
+        const uint32_t mode = replaces ? BLK_VIM_REPLACE : BLK_VIM_INSERT;
+        if (state.mode != mode) (void)fprintf(stderr, "after CTRL-O and :normal %s\n", keys);
+        TEST_CHECK(state.mode == mode);
+        TEST_CHECK(vim_world_state(&wanted).mode == BLK_VIM_NORMAL);
+        // It may go on after the last letter of the line, where no cursor of Normal mode is.
+        vim_world_check(&world, text, state.cursor);
+        TEST_CHECK(state.cursor == cursor || text[state.cursor] == '\n' || text[state.cursor] == 0);
+        vim_world_close(&wanted);
         vim_world_close(&world);
     }
 }
@@ -1049,6 +1142,8 @@ int main(void) {
         TEST_CASE(after_one_command_the_insert_goes_on_where_it_ended),
         TEST_CASE(after_ctrl_o_a_dot_is_a_command),
         TEST_CASE(after_ctrl_o_all_of_a_macro_is_commands),
+        TEST_CASE(after_ctrl_o_a_normal_that_inserts_is_one_command),
+        TEST_CASE(after_ctrl_o_a_normal_is_as_any_other),
         TEST_CASE(after_ctrl_o_the_line_goes_with_the_text),
         TEST_CASE(ctrl_d_after_a_zero_takes_all_the_indentation),
         TEST_CASE(an_indentation_that_nobody_typed_does_not_stay),

@@ -37,6 +37,7 @@
     EACH(VIM_KEY_HELD) /* a text that changed while an operator waited */ \
     EACH(VIM_ROWS_GROW) /* a block insert that another command cuts in the middle */ \
     EACH(VIM_MACRO_IN_INSERT) /* a macro after CTRL-O */ \
+    EACH(VIM_NORMAL_IN_INSERT) /* a `:normal` after CTRL-O */ \
     EACH(VIM_PASTE_AGAIN) /* a paste of the terminal that `.` or a macro types again */ \
     EACH(VIM_MARK_ELSEWHERE) /* a mark of another file that is open */ \
     EACH(VIM_LINE_LONG) /* `U` over a line that is too long */ \
