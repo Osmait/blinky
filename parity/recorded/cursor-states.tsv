@@ -2905,14 +2905,14 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 0	Blinky: lines editor.action.transpose 0	played
 0	Blinky: lines editor.action.transpose 1	played
 0	Blinky: lines editor.action.transpose 2	played
-0	Blinky: lines editor.action.transpose 3	played
+0	Blinky: lines editor.action.transpose 3	different: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.transpose 4	played
 0	Blinky: lines editor.action.transpose 5	played
 0	Blinky: lines editor.action.transpose 6	played
 0	Blinky: lines editor.action.transpose 7	played
 0	Blinky: lines editor.action.transpose 8	played
 0	Blinky: lines editor.action.transpose 9	played
-0	Blinky: lines editor.action.transpose 10	played
+0	Blinky: lines editor.action.transpose 10	different: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.transpose 11	played
 0	Blinky: lines editor.action.moveCarretLeftAction 0	played
 0	Blinky: lines editor.action.moveCarretLeftAction 1	played

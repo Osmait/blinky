@@ -529,8 +529,6 @@ static void the_order_of_the_cursors_changes_nothing(void) {
     uint32_t done = 0;
     uint32_t kept = 0;
     for (uint32_t turn = 0; turn < 4U * (BK_API_DO_LAST + 1U); turn += 1) {
-        // In Monaco the first cursors do what the ones after the start of a line have to.
-        if (turn / 4U == BLK_DO_TRANSPOSE_LETTERS) continue;
         const char *letters = typed[turn % 6U];
         const blk_editor_command command = {.size = sizeof(command),
             .kind = turn / 4U,

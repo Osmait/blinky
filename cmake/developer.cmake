@@ -288,9 +288,18 @@ else()
   blinky_test(api_editor_edit_test tests/api/editor_edit_test.c tests/api/editor_edit_model.c
     tests/text/app.c)
   blinky_test(api_limits_test tests/api/limits_test.c tests/api/limits_model.c tests/text/app.c)
-  blinky_test(api_room_each_test tests/api/room_each_test.c tests/growth/sweep_commands.c
-    tests/text/app.c)
+  blinky_test(api_room_each_test tests/api/room_each_test.c tests/api/command_world.c
+    tests/growth/sweep_commands.c tests/text/app.c)
   target_link_libraries(api_room_each_test PRIVATE blinky_grammars)
+  blinky_program(every_command_test tests/api/every_command_test.c tests/api/command_world.c
+    tests/growth/sweep_commands.c tests/known.c tests/odd.c tests/test.c tests/text/app.c)
+  target_link_libraries(every_command_test PRIVATE blinky_grammars)
+  foreach(part RANGE 7)
+    add_test(NAME every_command_test_${part}
+      COMMAND every_command_test "${PROJECT_SOURCE_DIR}/tests/known/commands.txt" ${part} 8)
+    set_tests_properties(every_command_test_${part} PROPERTIES TIMEOUT 60
+      ENVIRONMENT "${sanitizer_environment}")
+  endforeach()
   blinky_test_split(api_room_each_test 9)
   blinky_test(api_settings_test tests/api/settings_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_view_test tests/api/view_test.c tests/api/view_world.c tests/text/app.c)

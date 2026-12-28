@@ -606,12 +606,6 @@ static void any_order_of_the_selections_does_the_same(void) {
         TEST_CHECK(strcmp(first, second) == 0);
         // Of the cursors in one line that goes, the first one says the column, as in Monaco.
         if (kind == BK_DO_DELETE_LINES) continue;
-        // One in the last line, if it is empty, has nothing to join. It stays only if it is the
-        // primary one, as in Monaco.
-        const size_t size = strlen(made.text);
-        const bool is_at_end = made.places[made.count - 1U][0] == size;
-        const bool is_blank = size == 0 || made.text[size - 1U] == '\n';
-        if (kind == BK_DO_JOIN_LINES && is_at_end && is_blank) continue;
         TEST_CHECK(second_count == count);
         TEST_CHECK(memcmp(first_places, second_places, count * sizeof(first_places[0])) == 0);
     }

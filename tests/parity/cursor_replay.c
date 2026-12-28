@@ -228,6 +228,9 @@ static const difference differences[] = {
     {"Blinky: comments comments 41", 28},
     {"Blinky: comments comments 61", 12},
     {"Blinky: lines editor.action.copyLinesUpAction 11", 11},
+    // Monaco gives what one cursor has to do to another one.
+    {"Blinky: lines editor.action.transpose 3", 11},
+    {"Blinky: lines editor.action.transpose 10", 11},
 };
 
 // Only for the recorded file: another one has other tests with the same titles.

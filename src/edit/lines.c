@@ -389,13 +389,6 @@ static void lines_commands_start(bk_editor *editor) {
     bk_executor_start(&editor->executor);
 }
 
-// A command for cursor `index` with no edits: it keeps its selection.
-static void lines_keep(bk_editor *editor, uint32_t index) {
-    BK_ASSERT(index < editor->cursors.count);
-    BK_ASSERT(editor->executor.commands_count == index);
-    bk_executor_command(&editor->executor, lines_cursor(editor, index), BK_AFTER_END);
-}
-
 static void lines_add(bk_editor *editor, const bk_moves *moves, bk_selection range,
     const uint8_t *text, uint32_t bytes) {
     BK_ASSERT(text != NULL || bytes == 0);
@@ -1504,7 +1497,12 @@ static bool lines_join_one(bk_editor *editor, const bk_moves *moves, bk_selectio
     BK_ASSERT(end >= first.line.at);
     BK_ASSERT(offset <= first.line.at);
     const bk_selection range = lines_range(lines_spot(first.line.at, 0), lines_end(moves, end));
-    if (bk_selection_is_empty(&range)) return false;
+    if (bk_selection_is_empty(&range)) {
+        // The last line, which is empty: Monaco takes this cursor away.
+        *after = (bk_selection){.anchor = lines_spot(first.line.at - offset, 0),
+            .place = lines_spot(first.line.at - offset, 0)};
+        return true;
+    }
     uint32_t most = 0;
     for (uint32_t line = first.line.at; line <= end; line += 1U)
         most += lines_bytes(moves, line) + 1U;
@@ -1628,49 +1626,63 @@ static void lines_transpose_one(
     lines_add(editor, moves, lines_range(from, to), text, written);
 }
 
-// The command for cursor `index` of the ones that `TransposeAction` and `TransposeLettersAction`
-// make: they go to the first cursors, as `_innerExecuteCommands` gives them out.
+// The letters at the sides of `spot` change places, or the last two of its line.
+static void lines_transpose_letters(
+    bk_editor *editor, const bk_moves *moves, bk_spot spot, bk_selection before) {
+    BK_ASSERT(spot.line.at < lines_count(moves));
+    const bool is_end = spot.column == lines_bytes(moves, spot.line.at);
+    const bk_spot end = is_end ? spot : bk_moves_right_spot(moves, spot);
+    const bk_spot middle = bk_moves_left_spot(moves, end);
+    const bk_spot begin = bk_moves_left_spot(moves, middle);
+    bk_executor_command(&editor->executor, before, BK_AFTER_END);
+    const uint64_t from = bk_spot_byte(moves->reader, begin);
+    const uint64_t between = bk_spot_byte(moves->reader, middle);
+    const uint64_t to = bk_spot_byte(moves->reader, end);
+    BK_ASSERT(from < to);
+    uint8_t *text = bk_executor_text(&editor->executor, (uint32_t)(to - from));
+    if (text == NULL) return;
+    lines_copy(moves, between, to, text);
+    lines_copy(moves, from, between, &text[to - between]);
+    lines_add(editor, moves, lines_range(begin, end), text, (uint32_t)(to - from));
+}
+
+// Whether there are not two letters to change at this cursor.
+static bool lines_transposes_nothing(
+    const bk_moves *moves, bk_selection selection, bool is_letters) {
+    const bk_spot spot = selection.place;
+    BK_ASSERT(spot.line.at < lines_count(moves));
+    if (!bk_selection_is_empty(&selection)) return true;
+    if (!is_letters) {
+        return spot.column >= lines_bytes(moves, spot.line.at) &&
+               spot.line.at + 1U == lines_count(moves);
+    }
+    if (spot.line.at > 0) return false;
+    return spot.column == 0 ||
+           (bk_moves_units(moves, spot) == 1U && bk_moves_units(moves, lines_end(moves, 0)) == 1U);
+}
+
+// `TransposeAction` and `TransposeLettersAction`. Monaco gives the commands to the first cursors,
+// so when one of them has nothing to change the others go to the places of another one.
 static bk_done lines_transpose(bk_editor *editor, const bk_moves *moves, bool is_letters) {
     const uint32_t count = editor->cursors.count;
     BK_ASSERT(count > 0);
     lines_commands_start(editor);
+    uint32_t made = 0;
     for (uint32_t index = 0; index < count; index += 1) {
         const bk_selection selection = lines_cursor(editor, index);
-        if (!bk_selection_is_empty(&selection)) continue;
-        const bk_spot spot = selection.place;
-        const uint32_t made = editor->executor.commands_count;
-        const bk_selection before = lines_cursor(editor, made);
-        if (is_letters) {
-            const bool is_start = spot.line.at == 0 &&
-                                  (spot.column == 0 ||
-                                      (bk_moves_units(moves, spot) == 1U &&
-                                          bk_moves_units(moves, lines_end(moves, 0)) == 1U));
-            if (is_start) continue;
-            const bool is_end = spot.column == lines_bytes(moves, spot.line.at);
-            const bk_spot end = is_end ? spot : bk_moves_right_spot(moves, spot);
-            const bk_spot middle = bk_moves_left_spot(moves, end);
-            const bk_spot begin = bk_moves_left_spot(moves, middle);
-            bk_executor_command(&editor->executor, before, BK_AFTER_END);
-            const uint64_t from = bk_spot_byte(moves->reader, begin);
-            const uint64_t between = bk_spot_byte(moves->reader, middle);
-            const uint64_t to = bk_spot_byte(moves->reader, end);
-            BK_ASSERT(from < to);
-            uint8_t *text = bk_executor_text(&editor->executor, (uint32_t)(to - from));
-            if (text == NULL) continue;
-            lines_copy(moves, between, to, text);
-            lines_copy(moves, from, between, &text[to - between]);
-            lines_add(editor, moves, lines_range(begin, end), text, (uint32_t)(to - from));
+        if (lines_transposes_nothing(moves, selection, is_letters)) {
+            bk_executor_command(&editor->executor, selection, BK_AFTER_TRACKED);
+            bk_executor_track(&editor->executor, selection);
+            bk_executor_follow(&editor->executor);
             continue;
         }
-        if (spot.column >= lines_bytes(moves, spot.line.at) &&
-            spot.line.at + 1U == lines_count(moves))
-            continue;
-        lines_transpose_one(editor, moves, spot, before);
+        made += 1;
+        if (is_letters) lines_transpose_letters(editor, moves, selection.place, selection);
+        if (!is_letters) lines_transpose_one(editor, moves, selection.place, selection);
     }
-    const uint32_t made = editor->executor.commands_count;
+    BK_ASSERT(made <= count);
     // `TransposeLettersAction` does nothing at all without a command.
     if (is_letters && made == 0) return (bk_done){.result = BK_NOTHING_TO_DO};
-    for (uint32_t index = made; index < count; index += 1) lines_keep(editor, index);
     return lines_commands_end(editor, true);
 }
 

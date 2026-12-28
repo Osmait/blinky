@@ -28,6 +28,7 @@ fail.
 | It stops the program, or gives a wrong answer, after some actions in some order | The model of that part, and the fuzzer that it feeds |
 | Something changed in the middle: another window, the app, a late answer | The simulator, `tests/simulator/`: teach it the action that was missing. It goes over every pair of them |
 | It had no room, or no memory, in the middle | `tests/api/room_each_test.c`: each command with every limit just before it fits |
+| A command loses a cursor, depends on the order in which they were made, or undo leaves something else | `tests/api/every_command_test.c`: rules for every command, also the ones that come later. Add the rule. What breaks one on purpose is in `tests/known/commands.txt`, with its reason |
 | It is slow, or it stops for seconds | A row in `tests/growth/`: the same work with four times as much text, lines or cursors. `growth_sweep` has every command already: add the text or the cursors that it lacked |
 | It loses a text or damages a file | The simulator for the core, and `cmake/check_terminal.cmake` for an example |
 | It is not what Monaco or Vim does | A case that was recorded from them, in `parity/` or `tests/vim/`, and the oracle that makes new ones for `cmake/compare.cmake` |
@@ -91,6 +92,8 @@ catches.
 | `tests/<layer>/` | One program for each file of `src`, plus models and fuzzers |
 | `tests/simulator/` | A whole editor with its windows, its server and an app that interrupts, driven by one seed |
 | `tests/growth/` | What each operation costs when there is four times as much of everything |
+| `tests/odd_texts.h` | What texts have that breaks an editor. If an error needed something that is not there, it goes there |
+| `tests/known/` | What a check says that is wrong and is so on purpose, with the reason of each one |
 | `tests/samples/` | Code that breaks a rule on purpose. Each one must be rejected |
 | `tools/tidy/` | The rules of this repository that no compiler checks |
 | `tools/promise/` | Compares the stable part of `blinky.h` with the one of each release that `data/api/` keeps |

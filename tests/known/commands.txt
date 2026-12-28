@@ -1,0 +1,179 @@
+# The commands that break a rule of `tests/api/every_command_test.c` on purpose. `tests/known.h` says how this is read. With
+# BLINKY_EVERY_COMMAND='NAME: RULE' the test says every case of one of them.
+
+[it is of one of the cursors, the main one or the one added last, and not of each one]
+LAST_MOVE_TO: the order of the cursors
+LAST_MOVE_TO: the order of far cursors
+LAST_LINE_SELECT: the order of the cursors
+LAST_LINE_SELECT: the order of far cursors
+COLUMN_LEFT: a cursor that is alone
+COLUMN_LEFT: a far cursor that is alone
+COLUMN_RIGHT: a cursor that is alone
+COLUMN_RIGHT: a far cursor that is alone
+COLUMN_UP: a cursor that is alone
+COLUMN_UP: a far cursor that is alone
+COLUMN_DOWN: a cursor that is alone
+COLUMN_DOWN: a far cursor that is alone
+CREATE_CURSOR: a cursor that is alone
+CREATE_CURSOR: a far cursor that is alone
+LAST_WORD_SELECT: the order of the cursors
+LAST_WORD_SELECT: a cursor that is alone
+LAST_WORD_SELECT: the order of far cursors
+LAST_WORD_SELECT: a far cursor that is alone
+CANCEL: a cursor that is alone
+CANCEL: a far cursor that is alone
+ONE_CURSOR: a cursor that is alone
+ONE_CURSOR: a far cursor that is alone
+ADD_NEXT_MATCH: a far cursor that is alone
+ADD_PREVIOUS_MATCH: the order of the cursors
+ADD_PREVIOUS_MATCH: a cursor that is alone
+ADD_PREVIOUS_MATCH: the order of far cursors
+ADD_PREVIOUS_MATCH: a far cursor that is alone
+MOVE_NEXT_MATCH: the order of the cursors
+MOVE_NEXT_MATCH: a cursor that is alone
+MOVE_NEXT_MATCH: the order of far cursors
+MOVE_NEXT_MATCH: a far cursor that is alone
+MOVE_PREVIOUS_MATCH: the order of the cursors
+MOVE_PREVIOUS_MATCH: a cursor that is alone
+MOVE_PREVIOUS_MATCH: the order of far cursors
+MOVE_PREVIOUS_MATCH: a far cursor that is alone
+SELECT_MATCHES: a cursor that is alone
+SELECT_MATCHES: a far cursor that is alone
+MARK_GO: a cursor that is alone
+MARK_GO: a far cursor that is alone
+MARK_SELECT: a cursor that is alone
+MARK_SELECT: a far cursor that is alone
+DROP: a cursor goes away
+DROP: two cursors in a line
+DROP: undo and redo
+DROP: a far cursor goes away
+VALUE_PREVIOUS: a cursor goes away
+VALUE_PREVIOUS: undo and redo
+VALUE_PREVIOUS: a far cursor goes away
+VALUE_NEXT: a cursor goes away
+VALUE_NEXT: undo and redo
+VALUE_NEXT: a far cursor goes away
+ADD_TO_BOTTOM: a cursor that is alone
+ADD_TO_BOTTOM: a far cursor that is alone
+ADD_TO_TOP: a cursor that is alone
+ADD_TO_TOP: a far cursor that is alone
+
+[each cursor writes or deletes its own text, and it is not once for each line]
+type a letter: two cursors in a line
+type a space: two cursors in a line
+type an open bracket: two cursors in a line
+type a close bracket: two cursors in a line
+type a quote: two cursors in a line
+type a close brace: two cursors in a line
+type Enter: two cursors in a line
+type two words: two cursors in a line
+DELETE_LEFT: two cursors in a line
+DELETE_RIGHT: two cursors in a line
+paste a word: two cursors in a line
+paste two lines: two cursors in a line
+paste a line that was whole: two cursors in a line
+paste a block: two cursors in a line
+CUT: two cursors in a line
+TAB: two cursors in a line
+COMPOSE: two cursors in a line
+WORD_DELETE_LEFT: two cursors in a line
+WORD_DELETE_LEFT by parts: two cursors in a line
+WORD_DELETE_LEFT with its spaces: two cursors in a line
+WORD_DELETE_RIGHT: two cursors in a line
+WORD_DELETE_RIGHT by parts: two cursors in a line
+WORD_DELETE_RIGHT with its spaces: two cursors in a line
+DELETE_WORD: two cursors in a line
+DUPLICATE: two cursors in a line
+LINE_BEFORE: two cursors in a line
+LINE_AFTER: two cursors in a line
+DELETE_ALL_LEFT: two cursors in a line
+DELETE_ALL_RIGHT: two cursors in a line
+TRANSPOSE: two cursors in a line
+CARET_LEFT: two cursors in a line
+CARET_RIGHT: two cursors in a line
+TRANSPOSE_LETTERS: two cursors in a line
+CASE: two cursors in a line
+CASE title: two cursors in a line
+CASE snake: two cursors in a line
+CASE camel: two cursors in a line
+BLOCK_COMMENT: two cursors in a line
+REDO: two cursors in a line
+BRACKET_REMOVE: two cursors in a line
+LINE_BREAK: two cursors in a line
+
+[it goes back to the cursors that there were, whatever they are now]
+CURSOR_UNDO: a cursor that is alone
+UNDO: undo and redo
+
+[a snippet was opened before it, and its places are of all the cursors]
+SNIPPET_NEXT: a cursor that is alone
+SNIPPET_NEXT: a far cursor that is alone
+SNIPPET_PREVIOUS: a cursor that is alone
+SNIPPET_PREVIOUS: a far cursor that is alone
+SNIPPET_FINISH: a cursor that is alone
+SNIPPET_FINISH: a far cursor that is alone
+SNIPPET_LEAVE: a cursor that is alone
+SNIPPET_LEAVE: a far cursor that is alone
+
+[cursors in one pair of brackets, or in one line, end in the same place]
+BRACKET_SELECT: a cursor that is alone
+BRACKET_SELECT: a far cursor that is alone
+BRACKET_SELECT_INSIDE: a cursor that is alone
+BRACKET_SELECT_INSIDE: a far cursor that is alone
+ADD_LINE_ENDS: a cursor that is alone
+ADD_LINE_ENDS: a far cursor that is alone
+
+[redo leaves the cursors as undo did, moved by the text, as in Monaco: issue 15761]
+REINDENT: undo and redo
+REINDENT_SELECTED: undo and redo
+
+[with one cursor and nothing selected it is of all the text]
+DELETE_DUPLICATES: a far cursor that is alone
+REVERSE_LINES: a cursor that is alone
+REVERSE_LINES: a far cursor that is alone
+
+[two cursors of lines that go away end in the line that is left]
+DELETE_LINES: a far cursor goes away
+
+[the lines of several cursors are one group, which has one cursor after it, as in Monaco]
+REVERSE_LINES: a cursor goes away
+JOIN_LINES: a cursor goes away
+JOIN_LINES: a cursor that is alone
+
+[cursors that are close end in one place, or in a selection, and Monaco joins those]
+INDENT: a cursor goes away
+COMPOSE: a cursor goes away
+CARET_LEFT: a cursor goes away
+
+[of two edits that are one over the other only one is written, and its cursor stays, as in Monaco]
+DELETE_LEFT: a cursor goes away
+DELETE_LEFT: the order of the cursors
+DELETE_RIGHT: the order of the cursors
+paste a line that was whole: the order of the cursors
+CUT: a cursor goes away
+WORD_DELETE_LEFT: a cursor goes away
+WORD_DELETE_LEFT: the order of the cursors
+WORD_DELETE_LEFT by parts: a cursor goes away
+WORD_DELETE_LEFT by parts: the order of the cursors
+WORD_DELETE_LEFT with its spaces: a cursor goes away
+WORD_DELETE_LEFT with its spaces: the order of the cursors
+WORD_DELETE_RIGHT: the order of the cursors
+WORD_DELETE_RIGHT by parts: the order of the cursors
+WORD_DELETE_RIGHT with its spaces: a cursor goes away
+WORD_DELETE_RIGHT with its spaces: the order of the cursors
+DELETE_WORD: a cursor goes away
+DELETE_WORD: the order of the cursors
+MOVE_LINES: a cursor goes away
+MOVE_LINES: the order of the cursors
+MOVE_LINES: a cursor that is alone
+MOVE_LINES down: a cursor goes away
+MOVE_LINES down: the order of the cursors
+DELETE_LINES: a cursor goes away
+DELETE_LINES: the order of the cursors
+TRANSPOSE: a cursor goes away
+TRANSPOSE: the order of the cursors
+TRANSPOSE: a cursor that is alone
+TRANSPOSE_LETTERS: a cursor goes away
+TRANSPOSE_LETTERS: the order of the cursors
+INDENTATION_TO_SPACES: a cursor goes away
+LINE_BREAK: the order of the cursors

@@ -1,0 +1,407 @@
+// What is so of every command, whichever it is, over texts, cursors and orders made at random. A
+// rule that somebody writes here is of the commands that come later too. The ones that break one on
+// purpose are in `tests/known/commands.txt`, with their reason.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/command_world.h"
+#include "growth/sweep_commands.h"
+#include "known.h"
+#include "odd.h"
+#include "test.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define ROUNDS 240U
+#define TEXT_MAX 240U // So that the commands that write more fit in what is seen.
+#define PIECES_MAX 24U
+#define CURSORS_MAX 6U
+#define UNDO_MAX 8U
+#define NAME_MAX 128U
+
+typedef enum every_rule {
+    RULE_CURSORS, // No cursor goes away, unless the text between it and another one did.
+    RULE_ORDER,   // The order in which the app gives the cursors changes nothing.
+    RULE_LINES,   // One more cursor in a line that has one changes nothing in the text.
+    RULE_UNDO,    // Undo leaves the text and the cursors of before, and redo the ones of after.
+    RULE_ALONE,   // Without changing the text, each cursor goes where it goes alone.
+    // The same with a whole line between the cursors, where no edit is over another one: a command
+    // that breaks one only when they are close has to keep it here.
+    RULE_CURSORS_FAR,
+    RULE_ORDER_FAR,
+    RULE_ALONE_FAR,
+    RULES,
+} every_rule;
+
+static const char *const rule_names[RULES] = {"a cursor goes away", "the order of the cursors",
+    "two cursors in a line", "undo and redo", "a cursor that is alone", "a far cursor goes away",
+    "the order of far cursors", "a far cursor that is alone"};
+
+typedef struct every_case {
+    uint8_t text[TEXT_MAX];
+    uint32_t text_bytes;
+    uint32_t language;
+    blk_selection selections[CURSORS_MAX]; // In the order of the text, and none touches another.
+    uint32_t count;
+    bool is_far; // There is a whole line between each cursor and the next one.
+} every_case;
+
+/// What a rule compared with the end, to say it.
+static command_seen other_seen;
+
+typedef struct every_end {
+    command_seen before;
+    command_seen after;
+    blk_result done;
+    bool is_edited;
+    uint32_t apart; // How many of the cursors have some text between them, after it.
+} every_end;
+
+static bool is_place(const every_case *self, uint32_t at) {
+    return at == self->text_bytes || (self->text[at] & 0xC0U) != 0x80U;
+}
+
+/// Where the line after the next one starts, or after the end.
+static uint32_t two_lines_after(const every_case *self, uint32_t at) {
+    uint32_t breaks = 0;
+    while (at < self->text_bytes && breaks < 2) {
+        breaks += self->text[at] == '\n' ? 1U : 0U;
+        at += 1;
+    }
+    return breaks == 2 ? at : self->text_bytes + 1U;
+}
+
+/// A third of the times the cursors are close, so that a line has several, and another third they
+/// are far.
+static void case_make(every_case *self, test_random *random) {
+    const uint32_t shape = test_random_next(random) % 3U;
+    *self = (every_case){.language = test_random_next(random) % 2U, .is_far = shape == 2};
+    const uint32_t pieces = 1U + (test_random_next(random) % PIECES_MAX);
+    self->text_bytes = odd_make(random, pieces, self->text, TEXT_MAX);
+    // Inside of a document there is no `\r`, and a strange letter is not cut.
+    uint32_t kept = 0;
+    for (uint32_t at = 0; at < self->text_bytes; at += 1) {
+        if (self->text[at] != '\r') self->text[kept++] = self->text[at];
+    }
+    self->text_bytes = kept;
+    const uint32_t step = shape == 1 ? 24U : 4U;
+    const bool has_selected = test_random_next(random) % 2U == 0;
+    const uint32_t wanted = 1U + (test_random_next(random) % CURSORS_MAX);
+    uint32_t at = test_random_next(random) % (step + 1U);
+    while (self->count < wanted) {
+        while (at < self->text_bytes && !is_place(self, at)) at += 1;
+        if (at > self->text_bytes) break;
+        uint32_t end = at;
+        if (has_selected) end += test_random_next(random) % 5U;
+        if (end > self->text_bytes) end = self->text_bytes;
+        while (!is_place(self, end)) end += 1;
+        const bool is_back = test_random_next(random) % 2U == 0;
+        self->selections[self->count] = (blk_selection){
+            .anchor = is_back ? end : at, .cursor = is_back ? at : end};
+        self->count += 1;
+        at = self->is_far ? two_lines_after(self, end) : end + 1U;
+        at += test_random_next(random) % step;
+    }
+    if (self->count == 0) self->count = 1; // At the start.
+}
+
+static uint64_t first_of(blk_selection one) {
+    return one.anchor < one.cursor ? one.anchor : one.cursor;
+}
+
+static int compare_selections(const void *left, const void *right) {
+    const blk_selection *one = left;
+    const blk_selection *other = right;
+    if (first_of(*one) != first_of(*other)) return first_of(*one) < first_of(*other) ? -1 : 1;
+    if (one->cursor != other->cursor) return one->cursor < other->cursor ? -1 : 1;
+    return 0;
+}
+
+static bool is_same_set(const command_seen *left, const command_seen *right) {
+    if (left->selections_count != right->selections_count) return false;
+    command_seen one = *left;
+    command_seen other = *right;
+    qsort(one.selections, one.selections_count, sizeof(one.selections[0]), compare_selections);
+    qsort(
+        other.selections, other.selections_count, sizeof(other.selections[0]), compare_selections);
+    for (uint32_t at = 0; at < one.selections_count; at += 1) {
+        if (one.selections[at].anchor != other.selections[at].anchor) return false;
+        if (one.selections[at].cursor != other.selections[at].cursor) return false;
+    }
+    return true;
+}
+
+/// The same, whichever end of each one has the cursor: of two selections that met, it is the one of
+/// the cursor that came first.
+static bool is_same_places(command_seen left, command_seen right) {
+    for (uint32_t at = 0; at < COMMAND_CURSORS; at += 1) {
+        blk_selection *one = &left.selections[at];
+        blk_selection *other = &right.selections[at];
+        const uint64_t start = first_of(*one);
+        *one = (blk_selection){.anchor = start, .cursor = one->anchor + one->cursor - start};
+        const uint64_t second = first_of(*other);
+        *other = (blk_selection){
+            .anchor = second, .cursor = other->anchor + other->cursor - second};
+    }
+    return is_same_set(&left, &right);
+}
+
+static bool is_fitting(const command_world *self) {
+    return blk_text_end(blk_document_text(self->document)).byte <= COMMAND_TEXT_BYTES &&
+           blk_editor_selections(self->editor, NULL, 0) <= COMMAND_CURSORS;
+}
+
+/// The place where what has `place` in it starts: a selection of the end, or only the place.
+static uint64_t group_of(const command_seen *after, uint64_t place) {
+    for (uint32_t index = 0; index < after->selections_count; index += 1) {
+        const blk_selection one = after->selections[index];
+        const uint64_t start = first_of(one);
+        if (start <= place && place <= one.anchor + one.cursor - start) return start;
+    }
+    return place;
+}
+
+/// How many of the cursors of before have some text between them, and are not in one selection.
+static uint32_t apart_of(const command_world *self, const blk_anchor *anchors, uint32_t count,
+    const command_seen *after) {
+    uint64_t places[COMMAND_CURSORS];
+    uint32_t apart = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        uint64_t place = 0;
+        TEST_CHECK(blk_anchor_place(self->document, anchors[index], &place) == BLK_OK);
+        place = group_of(after, place);
+        uint32_t at = 0;
+        while (at < apart && places[at] != place) at += 1;
+        if (at < apart) continue;
+        places[apart] = place;
+        apart += 1;
+    }
+    return apart;
+}
+
+/// Undo and redo, as a person does: by the editor, which has the cursors.
+static bool undo_is_right(command_world *self, const every_end *end) {
+    static const sweep_command undo = {.kind = BLK_DO_UNDO};
+    static const sweep_command redo = {.kind = BLK_DO_REDO};
+    blk_editor_answer answer;
+    command_seen now;
+    uint32_t turns = 0;
+    do {
+        if (command_world_do(self, &undo, &answer, 0) != BLK_OK) return false;
+        command_world_see(self, &now);
+        turns += 1;
+    } while (!command_seen_is_text(&now, &end->before) && turns < UNDO_MAX);
+    other_seen = now;
+    if (!command_seen_is_text(&now, &end->before) || !is_same_set(&now, &end->before)) return false;
+    for (uint32_t turn = 0; turn < turns; turn += 1) {
+        if (command_world_do(self, &redo, &answer, 0) != BLK_OK) return false;
+    }
+    command_world_see(self, &now);
+    other_seen = now;
+    return command_seen_is_text(&now, &end->after) && is_same_set(&now, &end->after);
+}
+
+/// The command over the cursors, in the order that is given. False if it leaves more than what is
+/// seen, or if it needed something first that did not go.
+static bool case_run(const every_case *self, const sweep_command *command,
+    const blk_selection *selections, uint32_t count, every_end *end, bool *undo_is_good) {
+    command_world world;
+    const blk_piece text = {.text = self->text, .text_bytes = self->text_bytes};
+    TEST_CHECK(command_world_open(&world, text, self->language, ROOM_LIMITS, 0));
+    TEST_CHECK(blk_editor_select(world.editor, selections, count, NULL) == BLK_OK);
+    bool is_good = command_world_prepare(&world, command->kind) && is_fitting(&world);
+    if (is_good) {
+        command_world_see(&world, &end->before);
+        blk_anchor anchors[COMMAND_CURSORS];
+        const uint32_t cursors = end->before.selections_count;
+        for (uint32_t at = 0; at < cursors; at += 1) {
+            TEST_CHECK(blk_anchor_add(world.document, end->before.selections[at].cursor,
+                           BLK_SIDE_AFTER, &anchors[at]) == BLK_OK);
+        }
+        blk_editor_answer answer;
+        end->done = command_world_do(&world, command, &answer, 0);
+        end->is_edited = answer.is_edited != 0;
+        is_good = is_fitting(&world);
+        if (is_good) command_world_see(&world, &end->after);
+        end->apart = is_good ? apart_of(&world, anchors, cursors, &end->after) : 0;
+        const bool has_changed = is_good && !command_seen_is_text(&end->before, &end->after);
+        // These two are of every command, without an exception.
+        TEST_CHECK(!has_changed || end->is_edited);
+        TEST_CHECK(
+            !is_good || end->done == BLK_OK || command_seen_is_same(&end->before, &end->after));
+        if (undo_is_good != NULL) {
+            *undo_is_good = !has_changed || undo_is_right(&world, end);
+        }
+    }
+    command_world_close(&world);
+    return is_good;
+}
+
+/// The same cursors in another order. The first one stays, as it is the main one.
+static bool order_is_right(const every_case *self, const sweep_command *command,
+    const every_end *end, test_random *random) {
+    blk_selection mixed[CURSORS_MAX];
+    (void)memcpy(mixed, self->selections, sizeof(mixed));
+    for (uint32_t at = self->count - 1U; at > 1U; at -= 1) {
+        const uint32_t other = 1U + (test_random_next(random) % at);
+        const blk_selection one = mixed[at];
+        mixed[at] = mixed[other];
+        mixed[other] = one;
+    }
+    every_end again;
+    if (!case_run(self, command, mixed, self->count, &again, NULL)) return false;
+    other_seen = again.after;
+    return again.done == end->done && command_seen_is_text(&again.after, &end->after) &&
+           is_same_places(again.after, end->after);
+}
+
+/// Without the last cursor, if there is another one in all of its lines.
+static bool line_is_right(
+    const every_case *self, const sweep_command *command, const every_end *end) {
+    const blk_selection last = self->selections[self->count - 1U];
+    const blk_selection other = self->selections[self->count - 2U];
+    const uint64_t to = first_of(last) + (last.anchor + last.cursor - (2U * first_of(last)));
+    for (uint64_t at = first_of(other); at < to; at += 1) {
+        if (self->text[at] == '\n') return true; // They are in two lines.
+    }
+    every_end again;
+    if (!case_run(self, command, self->selections, self->count - 1U, &again, NULL)) return true;
+    other_seen = again.after;
+    return command_seen_is_text(&again.after, &end->after);
+}
+
+/// Each cursor of the end is of one that went alone, or of several that met.
+static bool alone_is_right(
+    const every_case *self, const sweep_command *command, const every_end *end) {
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        every_end alone;
+        if (!case_run(self, command, &self->selections[index], 1, &alone, NULL)) return true;
+        bool is_there = false;
+        for (uint32_t at = 0; at < end->after.selections_count && !is_there; at += 1) {
+            const blk_selection now = end->after.selections[at];
+            const blk_selection one = alone.after.selections[0];
+            const uint64_t start = first_of(now);
+            const uint64_t stop = now.anchor + now.cursor - start;
+            is_there = start <= first_of(one) && one.anchor + one.cursor - first_of(one) <= stop;
+        }
+        other_seen = alone.after;
+        if (!is_there) return false;
+    }
+    return true;
+}
+
+static bool is_asked_for(const char *name) {
+    const char *asked = getenv("BLINKY_EVERY_COMMAND");
+    return asked != NULL && strcmp(asked, name) == 0;
+}
+
+static void text_say(const uint8_t *text, uint64_t bytes) {
+    (void)printf("\"");
+    for (uint64_t at = 0; at < bytes; at += 1) {
+        const bool is_plain = text[at] >= 0x20U && text[at] < 0x7FU;
+        (void)printf(is_plain ? "%c" : "\\x%02X", text[at]);
+    }
+    (void)printf("\", cursors");
+}
+
+static void selections_say(const blk_selection *selections, uint32_t count) {
+    for (uint32_t at = 0; at < count; at += 1) {
+        (void)printf(" %u-%u", (uint32_t)selections[at].anchor, (uint32_t)selections[at].cursor);
+    }
+    (void)printf("\n");
+}
+
+static void case_say(const every_case *self, const every_end *end, const char *name) {
+    (void)printf("%s, language %u\n  with  ", name, self->language);
+    text_say(self->text, self->text_bytes);
+    selections_say(self->selections, self->count);
+    (void)printf("  after ");
+    text_say(end->after.text, end->after.text_bytes);
+    selections_say(end->after.selections, end->after.selections_count);
+    (void)printf("  other ");
+    text_say(other_seen.text, other_seen.text_bytes);
+    selections_say(other_seen.selections, other_seen.selections_count);
+}
+
+static void name_make(char *name, const sweep_command *command, every_rule rule) {
+    (void)snprintf(name, NAME_MAX, "%s: %s", command->name, rule_names[rule]);
+}
+
+/// The first case of each one is said, if no list has it, or all of the one that is asked for.
+static void rule_broken(const every_case *self, const sweep_command *command, const every_end *end,
+    every_rule rule, bool *is_broken) {
+    char name[NAME_MAX];
+    name_make(name, command, rule);
+    if ((!is_broken[rule] && known_why(name) == NULL) || is_asked_for(name)) {
+        case_say(self, end, name);
+    }
+    is_broken[rule] = true;
+}
+
+static void case_check(
+    const every_case *self, const sweep_command *command, test_random *random, bool *is_broken) {
+    every_end end;
+    bool undo_is_good = true;
+    if (!case_run(self, command, self->selections, self->count, &end, &undo_is_good)) return;
+    const bool has_changed = !command_seen_is_text(&end.before, &end.after);
+    if (!undo_is_good) rule_broken(self, command, &end, RULE_UNDO, is_broken);
+    if (end.done == BLK_OK) {
+        if (has_changed && end.after.selections_count < end.apart) {
+            rule_broken(
+                self, command, &end, self->is_far ? RULE_CURSORS_FAR : RULE_CURSORS, is_broken);
+        }
+        if (self->count > 2 && !order_is_right(self, command, &end, random)) {
+            rule_broken(self, command, &end, self->is_far ? RULE_ORDER_FAR : RULE_ORDER, is_broken);
+        }
+        if (self->count > 1 && has_changed && !line_is_right(self, command, &end)) {
+            rule_broken(self, command, &end, RULE_LINES, is_broken);
+        }
+        if (self->count > 1 && !has_changed && !alone_is_right(self, command, &end)) {
+            rule_broken(self, command, &end, self->is_far ? RULE_ALONE_FAR : RULE_ALONE, is_broken);
+        }
+    }
+}
+
+/// The commands whose number is one more than a multiple of `parts` are of the first part.
+static uint32_t commands_check(uint32_t part, uint32_t parts) {
+    uint32_t wrong = 0;
+    for (uint32_t index = 0; index < sweep_commands_count; index += 1) {
+        const sweep_command *command = &sweep_commands[index];
+        if (command->keys != NULL) continue;
+        bool is_broken[RULES] = {false};
+        const bool is_mine = index % parts == part;
+        test_random random = {.state = 1 + index};
+        for (uint32_t round = 0; is_mine && round < ROUNDS; round += 1) {
+            every_case one;
+            case_make(&one, &random);
+            case_check(&one, command, &random, is_broken);
+        }
+        for (uint32_t rule = 0; rule < RULES; rule += 1) {
+            char name[NAME_MAX];
+            name_make(name, command, (every_rule)rule);
+            // What is of another part is seen there.
+            const bool is_right = is_mine ? known_check(name, is_broken[rule]) : true;
+            if (!is_mine) (void)known_is(name);
+            wrong += is_right ? 0U : 1U;
+        }
+    }
+    return wrong + known_unseen();
+}
+
+/// `every_command_test LIST PART PARTS`.
+int main(int count, char **arguments) {
+    TEST_CHECK(count == 4);
+    known_read(arguments[1]);
+    const uint32_t part = (uint32_t)strtoul(arguments[2], NULL, 10);
+    const uint32_t parts = (uint32_t)strtoul(arguments[3], NULL, 10);
+    TEST_CHECK(part < parts);
+    command_languages_open();
+    const uint32_t wrong = commands_check(part, parts);
+    command_languages_close();
+    (void)printf("%u are not as `%s` says\n", wrong, arguments[1]);
+    return wrong == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
