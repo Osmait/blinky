@@ -236,6 +236,32 @@ async function addsCursors() {
     await written("#", ["abc d#ef ghi", text[1], "#fourth one"]);
 }
 
+// Shift is still down after a capital letter, and with it an arrow does something else.
+async function holdsShift() {
+    await choose(`["abc def\\nghi"]`, "shift.txt");
+    await until(ROWS, ["abc def", "ghi"]);
+    await key("ArrowRight");
+    await key("ArrowRight");
+    await key("Backspace", { shift: true });
+    await until(ROWS, ["ac def", "ghi"]);
+    await key("ArrowDown", { shift: true, alt: true });
+    await until(ROWS, ["ac def", "ac def", "ghi"]);
+    await until(`document.getElementById("state").textContent`, "Line 2, column 2");
+    await key("ArrowUp", { shift: true, alt: true });
+    await until(ROWS, ["ac def", "ac def", "ac def", "ghi"]);
+    await until(`document.getElementById("state").textContent`, "Line 2, column 2");
+    await key("ArrowUp", { alt: true });
+    await key("ArrowRight", { shift: true });
+    await until(`document.querySelectorAll(".selection").length`, 1);
+    await key("Escape", { shift: true });
+    await until(`document.querySelectorAll(".selection").length`, 0);
+    await write("A");
+    // The browser writes this one, so it needs its letter.
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", text: "\r", modifiers: 8,
+        windowsVirtualKeyCode: CODES.Enter });
+    await until(ROWS, ["acA", " def", "ac def", "ac def", "ghi"]);
+}
+
 async function finds() {
     await key("Home", { ctrl: true });
     await key("f", { ctrl: true });
@@ -473,8 +499,8 @@ try {
     await send("Emulation.setDeviceMetricsOverride",
         { width: 900, height: 500, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-    for (const step of [edits, composes, clicks, finds, asks, addsCursors, tabs, ordered,
-        opens, full, waits, saves]) {
+    for (const step of [edits, composes, clicks, finds, asks, addsCursors, holdsShift, tabs,
+        ordered, opens, full, waits, saves]) {
         await step();
         console.log(step.name);
     }

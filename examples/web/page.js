@@ -313,13 +313,18 @@ const KEYS = {
     Home: ["home"], End: ["end"], "Ctrl+Home": ["top"], "Ctrl+End": ["bottom"],
     PageUp: ["up", { paged: true }], PageDown: ["down", { paged: true }],
     "Ctrl+ArrowLeft": ["wordLeft"], "Ctrl+ArrowRight": ["wordRight", WORD_END],
-    Backspace: ["deleteLeft"], Delete: ["deleteRight"], "Ctrl+Backspace": ["wordDeleteLeft"],
+    Backspace: ["deleteLeft"], "Shift+Backspace": ["deleteLeft"], Delete: ["deleteRight"],
+    "Ctrl+Backspace": ["wordDeleteLeft"],
     "Ctrl+Delete": ["wordDeleteRight", WORD_END], Tab: ["tab"], "Shift+Tab": ["outdent"],
     "Ctrl+a": ["selectAll"], "Ctrl+z": ["undo"], "Ctrl+y": ["redo"], "Ctrl+Shift+z": ["redo"],
     "Ctrl+d": ["addNextMatch"], "Ctrl+/": ["lineComment"], "Ctrl+Shift+k": ["deleteLines"],
     "Alt+ArrowUp": ["moveLines"], "Alt+ArrowDown": ["moveLines", { down: true }],
+    "Alt+Shift+ArrowUp": ["copyLines"], "Alt+Shift+ArrowDown": ["copyLines", { down: true }],
     "Ctrl+Alt+ArrowUp": ["addUp"], "Ctrl+Alt+ArrowDown": ["addDown"],
 };
+// These select with Shift. Any other key with Shift is another key.
+const MOVES = new Set(["left", "right", "up", "down", "home", "end", "top", "bottom", "wordLeft",
+    "wordRight"]);
 
 function keyOf(event) {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -334,12 +339,11 @@ function run(command, options = {}) {
 $("keys").addEventListener("keydown", (event) => {
     if (event.isComposing) return;
     const key = keyOf(event);
-    // With Shift, what moves selects.
-    const moves = key.replace("Shift+", "");
-    const isMove = /Arrow|Home|End|Page/.test(key);
-    const [command, options] = KEYS[key] ?? (isMove ? KEYS[moves] : null) ?? [];
+    const moves = KEYS[key.replace("Shift+", "")];
+    const isMove = MOVES.has(moves?.[0]);
+    const [command, options] = KEYS[key] ?? (isMove ? moves : null) ?? [];
     if (command) run(command, { ...options, ...(isMove && event.shiftKey && { selecting: true }) });
-    else if (key === "Escape") run(editor.selections.length > 1 ? "oneCursor" : "cancel");
+    else if (key === "Escape" || key === "Shift+Escape") run(editor.selections.length > 1 ? "oneCursor" : "cancel");
     else if (key === "Enter") run("type", { text: "\n", keyboard: true });
     else if (key === "Ctrl+s") save();
     else if (key === "Ctrl+f") findOpen();
