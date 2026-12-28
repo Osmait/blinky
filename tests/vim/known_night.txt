@@ -1,2 +1,0 @@
-# As `known.txt`, for the cases that `cmake/compare.cmake` asks Neovim for. They are new each time, so what is different on
-# purpose is left out by `oracle/vim-night.mjs`, and here goes only what a seed that is used again finds.

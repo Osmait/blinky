@@ -1,7 +1,8 @@
-# What costs more than the text grows, and waits for its correction: `growth_sweep` says what each column is.
-#
-# With four times as much text, and as many times more cursors, it takes more than five times as much, in two sizes. The last column says
-# where: in the action, in the frame after it, or in undoing it. A line that is right now has to go away from here.
+# What costs more than the text grows. With four times as much text, and as many times more cursors, it takes more than five
+# times as much, in two sizes. The last column says where: in the action, in the frame after it, or in undoing it.
+# `growth_sweep` reads it, and with `--one 'COMMAND | TEXT | CURSORS'` it says the numbers of one. `tests/known.h` says how this is read.
+
+[it grows faster than the text, and waits for its correction]
 ADD_UP | three lines of blanks | many by turns | action
 ADD_UP | three lines of blanks | many from the end | action
 ADD_UP | three lines of blanks | many selections | action

@@ -203,8 +203,8 @@ Monaco decides the behaviour. Each difference is here, with its reason and its t
 # Where the module of Vim differs from Neovim
 
 `blinky_vim` is compared with Neovim, and not with Monaco. These are the exceptions of the 572 cases of
-`parity/recorded/vim-codemirror.tsv`, each with its name in `tests/vim/known_codemirror.txt`. The 22,376 of
-`parity/recorded/vim.tsv` have `end-of-text`, with 7 cases in `tests/vim/known.txt`, and one of `comment`: they were recorded
+`parity/recorded/vim-codemirror.tsv`, each with its name in `tests/known/vim_codemirror.txt`. The 22,376 of
+`parity/recorded/vim.tsv` have `end-of-text`, with 7 cases in `tests/known/vim.txt`, and one of `comment`: they were recorded
 with Neovim 0.12.5, whose `J` kept the second `//` there, and 0.13 leaves it out. The 26 cases with a `.` after an arrow
 or an area, which 0.13 repeats in another way, have the answer of 0.13.0. The 102 cases with an undo that end in
 another way since 0.13 have the answer of 0.13.0. A test fails if one of them starts to pass.

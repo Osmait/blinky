@@ -32,7 +32,7 @@ fail.
 | It is slow, or it stops for seconds | A row in `tests/growth/`: the same work with four times as much text, lines or cursors. `growth_sweep` has every command already: add the text or the cursors that it lacked |
 | It loses a text or damages a file | The simulator for the core, and `cmake/check_terminal.cmake` for an example |
 | It is not what Monaco or Vim does | A case that was recorded from them, in `parity/` or `tests/vim/`, and the oracle that makes new ones for `cmake/compare.cmake` |
-| Nothing had ever called it in a strange moment | `tests/untried.txt` has what waits. Teach it to the simulator or to a fuzzer, and take its line out |
+| Nothing had ever called it in a strange moment | `tests/known/untried.txt` has what waits. Teach it to the simulator or to a fuzzer, and take its line out |
 | The header or the guide says something that is not so | A guide page: its code is run by a test |
 | Code that is wrong wherever it is written | A rule in `tools/tidy/`, with a sample that breaks it |
 
@@ -93,7 +93,7 @@ catches.
 | `tests/simulator/` | A whole editor with its windows, its server and an app that interrupts, driven by one seed |
 | `tests/growth/` | What each operation costs when there is four times as much of everything |
 | `tests/odd_texts.h` | What texts have that breaks an editor. If an error needed something that is not there, it goes there |
-| `tests/known/` | What a check says that is wrong and is so on purpose, with the reason of each one |
+| `tests/known/` | What is wrong on purpose, or waits: one format for every check, with the reason of each case. A case that is right by now has to leave |
 | `tests/samples/` | Code that breaks a rule on purpose. Each one must be rejected |
 | `tools/tidy/` | The rules of this repository that no compiler checks |
 | `tools/promise/` | Compares the stable part of `blinky.h` with the one of each release that `data/api/` keeps |

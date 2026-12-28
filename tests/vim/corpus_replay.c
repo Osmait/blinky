@@ -3,14 +3,15 @@
 //
 // Usage: vim_corpus_replay FILE KNOWN [PART PARTS] [GROUP] [KEYS]
 //
-// KNOWN has the ones that end in another way on purpose. Each line is a name, `: ` and a piece of
-// the keys. `docs/DIVERGENCES.md` has the reason of each one. With a GROUP, and also with KEYS that
-// a case has to have, it says everything that is not the same.
+// KNOWN is a list of `tests/known/`, with all the keys of each case that ends in another way on
+// purpose. With a GROUP, and also with KEYS that a case has to have, it says everything that is not
+// the same.
 #define BLK_UNSTABLE
 #include "base/utf8.h"
 #include "blinky.h"
 #include "blinky_vim.h"
 
+#include "known.h"
 #include "test.h"
 #include "vim/lines.h"
 #include "vim/registers.h"
@@ -29,7 +30,6 @@
 #define FIELDS_MAX 64U
 #define TEXT_BYTES (1U << 21U)
 #define GROUPS_MAX 16U
-#define KNOWN_MAX 32U
 #define SHOWN_MAX 20U
 
 typedef struct replay_line {
@@ -52,9 +52,6 @@ typedef struct replay_file {
     uint32_t texts_count;
     uint32_t setups_count;
     uint32_t cases_count;
-    char *exceptions;
-    char *known[KNOWN_MAX];
-    uint32_t known_count;
     replay_group groups[GROUPS_MAX];
     uint32_t groups_count;
     uint32_t rooms_given;
@@ -85,7 +82,7 @@ static char *replay_read(const char *name, uint32_t bytes_max) {
     return bytes;
 }
 
-static void replay_open(replay_file *self, const char *name, const char *known) {
+static void replay_open(replay_file *self, const char *name) {
     self->bytes = replay_read(name, FILE_BYTES);
     char *at = self->bytes;
     while (*at != 0) {
@@ -106,13 +103,6 @@ static void replay_open(replay_file *self, const char *name, const char *known) 
             self->cases[self->cases_count++] = line;
         }
         at = end + 1;
-    }
-    self->exceptions = replay_read(known, 1U << 16U);
-    for (char *line = strtok(self->exceptions, "\n"); line != NULL; line = strtok(NULL, "\n")) {
-        if (line[0] == '#') continue;
-        char *keys = strstr(line, ": ");
-        TEST_CHECK(keys != NULL && self->known_count < KNOWN_MAX);
-        self->known[self->known_count++] = keys + 2;
     }
 }
 
@@ -384,26 +374,32 @@ static replay_group *replay_group_of(replay_file *file, const char *name) {
     return &file->groups[file->groups_count++];
 }
 
-static bool replay_is_known(const replay_file *file, const char *keys) {
-    for (uint32_t index = 0; index < file->known_count; index += 1) {
-        if (strcmp(keys, file->known[index]) == 0) return true;
-    }
-    return false;
+/// The list has the keys as they are typed, and the file has them with `\\`.
+static bool replay_is_known(const char *field) {
+    char keys[4096];
+    const size_t size = strlen(field);
+    TEST_CHECK(size < sizeof(keys));
+    memcpy(keys, field, size + 1U);
+    (void)replay_unescape(keys);
+    return known_is(keys);
 }
 
 int main(int count, char **arguments) {
     static replay_file file;
     TEST_CHECK(count > 2);
-    replay_open(&file, arguments[1], arguments[2]);
+    replay_open(&file, arguments[1]);
+    known_read(arguments[2]);
     const uint32_t part = count > 4 ? (uint32_t)strtoul(arguments[3], NULL, 10) : 0;
     const uint32_t parts = count > 4 ? (uint32_t)strtoul(arguments[4], NULL, 10) : 1;
     const char *group_only = count > 5 ? arguments[5] : NULL;
     const char *keys_only = count > 6 ? arguments[6] : NULL;
     TEST_CHECK(parts > 0 && part < parts);
     uint32_t wrong = 0;
-    for (uint32_t index = part; index < file.cases_count; index += parts) {
+    for (uint32_t index = 0; index < file.cases_count; index += 1) {
         TEST_CHECK(index < LINES_MAX);
         replay_case one = replay_fields(file.cases[index]);
+        const bool is_known = replay_is_known(one.fields[6]);
+        if (index % parts != part) continue;
         if (group_only != NULL && strcmp(group_only, one.fields[0]) != 0) continue;
         if (keys_only != NULL && strstr(one.fields[6], keys_only) == NULL) continue;
         replay_report report = {.is_wrong = false};
@@ -411,7 +407,6 @@ int main(int count, char **arguments) {
         replay_run(&file, &one, &report);
         replay_group *group = replay_group_of(&file, one.fields[0]);
         group->cases += 1;
-        const bool is_known = replay_is_known(&file, one.fields[6]);
         if (!report.is_wrong && !is_known) {
             group->passes += 1;
         } else if (report.is_wrong && is_known) {
@@ -430,6 +425,7 @@ int main(int count, char **arguments) {
         (void)printf("%-10s %5u of %5u, and %u known\n", group->name, group->passes, group->cases,
             group->known);
     }
+    if (group_only == NULL) wrong += known_unseen();
     (void)printf("%u wrong, and %u waited for room\n", wrong, file.rooms_given);
     free(file.bytes);
     return wrong == 0 ? 0 : 1;

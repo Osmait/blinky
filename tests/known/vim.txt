@@ -1,0 +1,13 @@
+# The cases of `parity/recorded/vim.tsv` that end in another way on purpose, by all of their keys. `tests/known.h` says how this is read.
+
+[`end-of-text` of `docs/DIVERGENCES.md`]
+:v/e/s/o/e<CR>:v/[vw]<CR>
+:%s/$/;/g<CR>
+:%s/\(a+\|$\)/<lt>\1>/g<CR>
+:%s/\(..\|$\)/<lt>\1>/g<CR>
+4<<iab<C-w>ab<C-w><Esc>"bg~~:sort x<CR>
+:%y a<CR>ax<Esc>gJ
+oa b<Esc>mb:sort u<CR>'b4guipTe
+
+[`comment` of `docs/DIVERGENCES.md`]
+VjgcgcipgJgcap

@@ -545,7 +545,7 @@ own:cursor-own	Blinky: comments comments 3	played
 own:cursor-own	Blinky: comments comments 4	played
 own:cursor-own	Blinky: comments comments 5	played
 own:cursor-own	Blinky: comments comments 6	played
-own:cursor-own	Blinky: comments comments 7	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: comments comments 7	different at step 28: docs/DIVERGENCES.md
 own:cursor-own	Blinky: comments comments 8	played
 own:cursor-own	Blinky: comments comments 9	played
 own:cursor-own	Blinky: comments comments 10	played
@@ -557,10 +557,10 @@ own:cursor-own	Blinky: comments comments 15	played
 own:cursor-own	Blinky: comments comments 16	played
 own:cursor-own	Blinky: comments comments 17	played
 own:cursor-own	Blinky: comments comments 18	played
-own:cursor-own	Blinky: comments comments 19	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: comments comments 19	different at step 12: docs/DIVERGENCES.md
 own:cursor-own	Blinky: comments comments 20	played
-own:cursor-own	Blinky: comments comments 21	different: docs/DIVERGENCES.md
-own:cursor-own	Blinky: comments comments 22	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: comments comments 21	different at step 12: docs/DIVERGENCES.md
+own:cursor-own	Blinky: comments comments 22	different at step 12: docs/DIVERGENCES.md
 own:cursor-own	Blinky: comments comments 23	played
 own:cursor-own	Blinky: comments comments 24	played
 own:cursor-own	Blinky: comments comments 25	played
@@ -579,12 +579,12 @@ own:cursor-own	Blinky: comments comments 37	played
 own:cursor-own	Blinky: comments comments 38	played
 own:cursor-own	Blinky: comments comments 39	played
 own:cursor-own	Blinky: comments comments 40	played
-own:cursor-own	Blinky: comments comments 41	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: comments comments 41	different at step 28: docs/DIVERGENCES.md
 own:cursor-own	Blinky: comments comments 42	played
 own:cursor-own	Blinky: comments comments 43	played
 own:cursor-own	Blinky: comments comments 44	played
 own:cursor-own	Blinky: comments comments 45	played
-own:cursor-own	Blinky: comments comments 46	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: comments comments 46	different at step 12: docs/DIVERGENCES.md
 own:cursor-own	Blinky: comments comments 47	played
 own:cursor-own	Blinky: comments comments 48	played
 own:cursor-own	Blinky: comments comments 49	played
@@ -594,14 +594,14 @@ own:cursor-own	Blinky: comments comments 52	played
 own:cursor-own	Blinky: comments comments 53	played
 own:cursor-own	Blinky: comments comments 54	played
 own:cursor-own	Blinky: comments comments 55	played
-own:cursor-own	Blinky: comments comments 56	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: comments comments 56	different at step 12: docs/DIVERGENCES.md
 own:cursor-own	Blinky: comments comments 57	played
 own:cursor-own	Blinky: comments comments 58	played
 own:cursor-own	Blinky: comments comments 59	played
 own:cursor-own	Blinky: comments comments 60	played
-own:cursor-own	Blinky: comments comments 61	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: comments comments 61	different at step 12: docs/DIVERGENCES.md
 own:cursor-own	Blinky: comments comments 62	played
-own:cursor-own	Blinky: comments comments 63	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: comments comments 63	different at step 12: docs/DIVERGENCES.md
 own:cursor-own	Blinky: comments comments 64	played
 own:cursor-own	Blinky: comments comments 65	played
 own:cursor-own	Blinky: comments comments 66	played
@@ -610,7 +610,7 @@ own:cursor-own	Blinky: comments comments 68	played
 own:cursor-own	Blinky: comments comments 69	played
 own:cursor-own	Blinky: comments comments 70	played
 own:cursor-own	Blinky: comments comments 71	played
-own:cursor-own	Blinky: comments comments 72	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: comments comments 72	different at step 12: docs/DIVERGENCES.md
 own:cursor-own	Blinky: comments comments 73	played
 own:cursor-own	Blinky: comments comments 74	played
 own:cursor-own	Blinky: comments comments 75	played
@@ -766,9 +766,9 @@ own:cursor-own	Blinky: reindent reindent 4	played
 own:cursor-own	Blinky: reindent reindent 5	played
 own:cursor-own	Blinky: reindent reindent 6	played
 own:cursor-own	Blinky: reindent reindent 7	played
-own:cursor-own	Blinky: reindent reindent 8	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: reindent reindent 8	different at step 12: docs/DIVERGENCES.md
 own:cursor-own	Blinky: reindent reindent 9	played
-own:cursor-own	Blinky: reindent reindent 10	different: docs/DIVERGENCES.md
+own:cursor-own	Blinky: reindent reindent 10	different at step 12: docs/DIVERGENCES.md
 own:cursor-own	Blinky: reindent reindent 11	played
 own:cursor-own	Blinky: reindent reindent 12	played
 own:cursor-own	Blinky: reindent reindent 13	played
@@ -2725,7 +2725,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 0	Blinky: lines editor.action.copyLinesUpAction 0	played
 0	Blinky: lines editor.action.copyLinesUpAction 1	played
 0	Blinky: lines editor.action.copyLinesUpAction 2	played
-0	Blinky: lines editor.action.copyLinesUpAction 3	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.copyLinesUpAction 3	different at step 17: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.copyLinesUpAction 4	played
 0	Blinky: lines editor.action.copyLinesUpAction 5	played
 0	Blinky: lines editor.action.copyLinesUpAction 6	played
@@ -2733,15 +2733,15 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 0	Blinky: lines editor.action.copyLinesUpAction 8	played
 0	Blinky: lines editor.action.copyLinesUpAction 9	played
 0	Blinky: lines editor.action.copyLinesUpAction 10	played
-0	Blinky: lines editor.action.copyLinesUpAction 11	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.copyLinesUpAction 11	different at step 11: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.copyLinesDownAction 0	played
 0	Blinky: lines editor.action.copyLinesDownAction 1	played
 0	Blinky: lines editor.action.copyLinesDownAction 2	played
 0	Blinky: lines editor.action.copyLinesDownAction 3	played
 0	Blinky: lines editor.action.copyLinesDownAction 4	played
-0	Blinky: lines editor.action.copyLinesDownAction 5	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.copyLinesDownAction 5	different at step 17: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.copyLinesDownAction 6	played
-0	Blinky: lines editor.action.copyLinesDownAction 7	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.copyLinesDownAction 7	different at step 17: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.copyLinesDownAction 8	played
 0	Blinky: lines editor.action.copyLinesDownAction 9	played
 0	Blinky: lines editor.action.copyLinesDownAction 10	played
@@ -2807,8 +2807,8 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 0	Blinky: lines editor.action.sortLinesDescending 10	played
 0	Blinky: lines editor.action.sortLinesDescending 11	played
 0	Blinky: lines editor.action.removeDuplicateLines 0	played
-0	Blinky: lines editor.action.removeDuplicateLines 1	different: docs/DIVERGENCES.md
-0	Blinky: lines editor.action.removeDuplicateLines 2	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.removeDuplicateLines 1	different at step 11: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.removeDuplicateLines 2	different at step 11: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.removeDuplicateLines 3	played
 0	Blinky: lines editor.action.removeDuplicateLines 4	played
 0	Blinky: lines editor.action.removeDuplicateLines 5	played
@@ -2816,11 +2816,11 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 0	Blinky: lines editor.action.removeDuplicateLines 7	played
 0	Blinky: lines editor.action.removeDuplicateLines 8	played
 0	Blinky: lines editor.action.removeDuplicateLines 9	played
-0	Blinky: lines editor.action.removeDuplicateLines 10	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.removeDuplicateLines 10	different at step 11: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.removeDuplicateLines 11	played
 0	Blinky: lines editor.action.reverseLines 0	played
 0	Blinky: lines editor.action.reverseLines 1	played
-0	Blinky: lines editor.action.reverseLines 2	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.reverseLines 2	different at step 17: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.reverseLines 3	played
 0	Blinky: lines editor.action.reverseLines 4	played
 0	Blinky: lines editor.action.reverseLines 5	played
@@ -2844,7 +2844,7 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 0	Blinky: lines editor.action.deleteLines 11	played
 0	Blinky: lines editor.action.indentLines 0	played
 0	Blinky: lines editor.action.indentLines 1	played
-0	Blinky: lines editor.action.indentLines 2	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.indentLines 2	different at step 16: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.indentLines 3	played
 0	Blinky: lines editor.action.indentLines 4	played
 0	Blinky: lines editor.action.indentLines 5	played
@@ -2905,14 +2905,14 @@ snippetController2.old.test	SnippetController Insert snippet twice, #19449	playe
 0	Blinky: lines editor.action.transpose 0	played
 0	Blinky: lines editor.action.transpose 1	played
 0	Blinky: lines editor.action.transpose 2	played
-0	Blinky: lines editor.action.transpose 3	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.transpose 3	different at step 11: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.transpose 4	played
 0	Blinky: lines editor.action.transpose 5	played
 0	Blinky: lines editor.action.transpose 6	played
 0	Blinky: lines editor.action.transpose 7	played
 0	Blinky: lines editor.action.transpose 8	played
 0	Blinky: lines editor.action.transpose 9	played
-0	Blinky: lines editor.action.transpose 10	different: docs/DIVERGENCES.md
+0	Blinky: lines editor.action.transpose 10	different at step 11: docs/DIVERGENCES.md
 0	Blinky: lines editor.action.transpose 11	played
 0	Blinky: lines editor.action.moveCarretLeftAction 0	played
 0	Blinky: lines editor.action.moveCarretLeftAction 1	played
@@ -3104,7 +3104,7 @@ own:mix-own	Blinky: mix mix 43	played
 own:mix-own	Blinky: mix mix 44	played
 own:mix-own	Blinky: mix mix 45	played
 own:mix-own	Blinky: mix mix 46	played
-own:mix-own	Blinky: mix mix 47	different: docs/DIVERGENCES.md
+own:mix-own	Blinky: mix mix 47	different at step 137: docs/DIVERGENCES.md
 own:mix-own	Blinky: mix mix 48	played
 own:mix-own	Blinky: mix mix 49	played
 own:mix-own	Blinky: mix mix 50	played
@@ -3289,13 +3289,13 @@ own:mix-own	Blinky: mix mix 59	played
 0	Blinky: small options 9	played
 0	Blinky: small options 10	played
 0	Blinky: small options 11	played
-0	Blinky: small options 12	different: docs/DIVERGENCES.md
+0	Blinky: small options 12	different at step 17: docs/DIVERGENCES.md
 0	Blinky: small options 13	played
 0	Blinky: small options 14	played
 0	Blinky: small options 15	played
 0	Blinky: small options 16	played
 0	Blinky: small options 17	played
-0	Blinky: small options 18	different: docs/DIVERGENCES.md
+0	Blinky: small options 18	different at step 17: docs/DIVERGENCES.md
 0	Blinky: small options 19	played
 0	Blinky: small options 20	played
 0	Blinky: small options 21	played
@@ -3307,10 +3307,10 @@ own:mix-own	Blinky: mix mix 59	played
 0	Blinky: small options 27	played
 0	Blinky: small options 28	played
 0	Blinky: small options 29	played
-0	Blinky: small options 30	different: docs/DIVERGENCES.md
+0	Blinky: small options 30	different at step 11: docs/DIVERGENCES.md
 0	Blinky: small options 31	played
 0	Blinky: small options 32	played
-0	Blinky: small options 33	different: docs/DIVERGENCES.md
+0	Blinky: small options 33	different at step 28: docs/DIVERGENCES.md
 0	Blinky: small options 34	played
 0	Blinky: small options 35	played
 0	Blinky: small options 36	played
@@ -3363,7 +3363,7 @@ own:mix-own	Blinky: mix mix 59	played
 1	Blinky: more mix mix 44	played
 1	Blinky: more mix mix 45	played
 1	Blinky: more mix mix 46	played
-1	Blinky: more mix mix 47	different: docs/DIVERGENCES.md
+1	Blinky: more mix mix 47	different at step 110: docs/DIVERGENCES.md
 1	Blinky: more mix mix 48	played
 1	Blinky: more mix mix 49	played
 1	Blinky: more mix mix 50	played

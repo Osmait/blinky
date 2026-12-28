@@ -1,0 +1,8 @@
+# A list for `tests/known_test.c`.
+
+[it waits]
+one
+two: a space, and a [bracket]
+
+[it is so on purpose]
+three

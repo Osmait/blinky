@@ -1,0 +1,26 @@
+# The cases of `parity/recorded/vim-codemirror.tsv` that end in another way on purpose, by all of their keys.
+# `tests/known.h` says how this is read.
+
+[`unmap-builtin` of `docs/DIVERGENCES.md`]
+:unmap a<CR>a
+
+[`map-ex-lhs` of `docs/DIVERGENCES.md`]
+:map :del :w<CR>:del<CR>
+
+[`map-colon-rhs` of `docs/DIVERGENCES.md`]
+:map a :w<CR>a
+
+[`map-colon-rhs-visual` of `docs/DIVERGENCES.md`]
+bvb
+
+[`format-asks` of `docs/DIVERGENCES.md`]
+<C-v>jj=
+
+[`block-insert-live` of `docs/DIVERGENCES.md`]
+<C-v>2jllIhello
+
+[`end-of-text` of `docs/DIVERGENCES.md`]
+:v/e/s/o/e<CR>:v/[vw]<CR>
+:%s/$/;/g<CR>
+:%s/\(a+\|$\)/<lt>\1>/g<CR>
+:%s/\(..\|$\)/<lt>\1>/g<CR>

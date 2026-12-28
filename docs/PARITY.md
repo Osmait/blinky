@@ -17,7 +17,7 @@ also if the rest of it already passes: `text_replay` plays that part today.
 
 The tests of cursors take their state from `parity/recorded/cursor-states.tsv`: what `cursor_replay` did with each one,
 `played` or why it did not play it. The replay fails when that file is not what it plays; `BLINKY_REPLAY_STATES=path`
-writes it again. The ones that are `different` stop at a known step, which `cursor_replay.c` has. The ones with wrapping,
+writes it again. The ones that are `different` say at which step they stop, and `tests/known/cursor.txt` has their reasons. The ones with wrapping,
 folds, hints or a screen say `played by rows`, and they are of phase 3.
 
 `parity/lsp.json` has the methods of the Language Server Protocol, from the official package of version 3.18.

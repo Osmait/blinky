@@ -1,0 +1,2 @@
+# For what has nothing wrong on purpose: `parity/recorded/vim-objects.tsv`, and the cases that `cmake/compare.cmake` asks
+# Neovim for. Those are new each time, so `oracle/vim-night.mjs` leaves out what is different on purpose.

@@ -22,6 +22,7 @@
 #include "edit/spots.h"
 #include "edit/tokens.h"
 #include "json.h"
+#include "known.h"
 #include "parity/grammar_record.h"
 #include "parity/replay_view.h"
 #include "rules/grammar.h"
@@ -124,10 +125,9 @@ typedef struct play {
     const char *title;
     uint32_t step; // From zero.
     bool has_failed;
-    uint32_t failed_step;                // The first one.
-    const struct difference *difference; // Of this test, or NULL.
-    bool is_recorded;                    // Of the file whose differences have a name each.
-    bk_do_kind did;                      // The last command, and whether it had many cursors.
+    uint32_t failed_step; // The first one.
+    bool is_recorded;     // Of the file whose differences are in `tests/known/cursor.txt`.
+    bk_do_kind did;       // The last command, and whether it had many cursors.
     bool had_many;
     bool had_shared;     // Two of them had a part of the same line.
     bool is_on_purpose;  // The first one that failed is one that `is_declared` knows.
@@ -186,61 +186,6 @@ static bool is_null(const json *record, uint32_t node) {
     return node == JSON_NONE || record->nodes[node].kind == JSON_NULL;
 }
 
-// A recorded test where Blinky does something else on purpose, and the first step where it is seen.
-// Each one is in `docs/DIVERGENCES.md`. What comes after that step is not looked at.
-typedef struct difference {
-    const char *title;
-    uint32_t step;
-} difference;
-
-static const difference differences[] = {
-    // Monaco throws where two selections share a line.
-    {"Blinky: lines editor.action.removeDuplicateLines 1", 11},
-    {"Blinky: lines editor.action.removeDuplicateLines 2", 11},
-    {"Blinky: lines editor.action.removeDuplicateLines 10", 11},
-    {"Blinky: lines editor.action.reverseLines 2", 17},
-    // Each cursor goes to where its own text was.
-    {"Blinky: more mix mix 47", 110},
-    // An empty selection before some selected text of its line does not cut the line.
-    {"Blinky: small options 12", 17},
-    {"Blinky: small options 18", 17},
-    {"Blinky: small options 30", 11},
-    {"Blinky: small options 33", 28},
-    // Each line of several selections has one mark, and is copied once.
-    {"Blinky: comments comments 7", 28},
-    {"Blinky: comments comments 22", 12},
-    {"Blinky: comments comments 46", 12},
-    {"Blinky: comments comments 56", 12},
-    {"Blinky: comments comments 63", 12},
-    {"Blinky: comments comments 72", 12},
-    {"Blinky: lines editor.action.copyLinesDownAction 5", 17},
-    {"Blinky: lines editor.action.copyLinesDownAction 7", 17},
-    {"Blinky: lines editor.action.copyLinesUpAction 3", 17},
-    // Monaco throws, or writes the indentation of a line once for each selection.
-    {"Blinky: reindent reindent 8", 12},
-    {"Blinky: reindent reindent 10", 12},
-    // Monaco takes away the second cursor of a line that has blanks.
-    {"Blinky: lines editor.action.indentLines 2", 16},
-    {"Blinky: mix mix 47", 137},
-    // Monaco takes away a selection that shares a line with others.
-    {"Blinky: comments comments 19", 12},
-    {"Blinky: comments comments 21", 12},
-    {"Blinky: comments comments 41", 28},
-    {"Blinky: comments comments 61", 12},
-    {"Blinky: lines editor.action.copyLinesUpAction 11", 11},
-    // Monaco gives what one cursor has to do to another one.
-    {"Blinky: lines editor.action.transpose 3", 11},
-    {"Blinky: lines editor.action.transpose 10", 11},
-};
-
-// Only for the recorded file: another one has other tests with the same titles.
-static const difference *difference_of(const char *title) {
-    for (uint32_t index = 0; index < sizeof(differences) / sizeof(differences[0]); index += 1) {
-        if (strcmp(differences[index].title, title) == 0) return &differences[index];
-    }
-    return NULL;
-}
-
 // In tests that nobody has seen, what `docs/DIVERGENCES.md` says of a command is known by it: with
 // several cursors these are other ones when they share a line, or write in the text of another. And
 // Monaco compares columns to know if an undo has something to show, where the core compares bytes.
@@ -263,18 +208,15 @@ static bool is_declared(const char *what) {
            self.did == BK_DO_COPY_LINES || self.did == BK_DO_LINE_COMMENT ||
            self.did == BK_DO_REINDENT_SELECTED || self.did == BK_DO_REVERSE_LINES ||
            self.did == BK_DO_DELETE_DUPLICATES || self.did == BK_DO_DELETE_LINES ||
+           self.did == BK_DO_TRANSPOSE || self.did == BK_DO_TRANSPOSE_LETTERS ||
            self.did == BK_DO_DELETE_ALL_LEFT || self.did == BK_DO_DELETE_ALL_RIGHT;
-}
-
-static bool is_expected(uint32_t step) {
-    return self.difference != NULL && self.difference->step == step;
 }
 
 static void fail(const char *what) {
     if (!self.has_failed && !self.is_unsupported) {
         self.failed_step = self.step;
         self.is_on_purpose = is_declared(what);
-        if (!is_expected(self.step) && !self.is_on_purpose) {
+        if (known_why(self.title) == NULL && !self.is_on_purpose) {
             printf("%s\n  step %u: %s\n", self.title, self.step, what);
         }
     }
@@ -2621,7 +2563,6 @@ static void test_play(const json *record, totals *counts, bool is_recorded) {
     }
     self.title = title;
     self.has_failed = false;
-    self.difference = is_recorded ? difference_of(title) : NULL;
     self.is_recorded = is_recorded;
     self.is_on_purpose = false;
     self.did = BK_DO_TYPE;
@@ -2652,12 +2593,18 @@ static void test_play(const json *record, totals *counts, bool is_recorded) {
         counts->declared += 1;
         return;
     }
-    if (self.has_failed && is_expected(self.failed_step)) {
-        state_add(record, title, "different: docs/DIVERGENCES.md");
+    if (is_recorded && !known_check(title, self.has_failed)) {
+        counts->failed += 1;
+    } else if (is_recorded && self.has_failed) {
+        char state[80];
+        const int bytes = snprintf(
+            state, sizeof(state), "different at step %u: docs/DIVERGENCES.md", self.failed_step);
+        TEST_CHECK(bytes > 0 && (uint32_t)bytes < sizeof(state));
+        state_add(record, title, state);
         return;
+    } else if (self.has_failed) {
+        counts->failed += 1;
     }
-    if (self.difference != NULL) fail("it was different on purpose, and now it is not");
-    if (self.has_failed) counts->failed += 1;
     state_add(record, title,
         self.has_failed   ? "failed"
         : self.is_by_rows ? "played by rows"
@@ -2699,6 +2646,18 @@ static bool states_check(const char *path, replay_part part, uint32_t lines) {
     return false;
 }
 
+// The test of another part, for `known_unseen`.
+static void title_see(void) {
+    static const char key[] = "\"title\":\"";
+    char *title = strstr(record_text, key);
+    TEST_CHECK(title != NULL);
+    title += sizeof(key) - 1U;
+    char *end = strchr(title, '"');
+    TEST_CHECK(end != NULL);
+    *end = 0;
+    (void)known_is(title);
+}
+
 static totals file_play(const char *path, replay_part part) {
     FILE *file = fopen(path, "r");
     TEST_CHECK(file != NULL);
@@ -2706,7 +2665,10 @@ static totals file_play(const char *path, replay_part part) {
     while (fgets(record_text, sizeof(record_text), file) != NULL) {
         const bool is_mine = counts.lines % part.parts == part.first;
         counts.lines += 1;
-        if (!is_mine) continue;
+        if (!is_mine) {
+            title_see();
+            continue;
+        }
         json record = {.text = record_text,
             .text_bytes = (uint32_t)strlen(record_text),
             .nodes = nodes,
@@ -2735,7 +2697,10 @@ int main(int argc, char **argv) {
         languages != NULL ? languages : TEST_PARITY_FOLDER "/recorded/cursor-languages.jsonl");
     waits.is_on = getenv("BLINKY_REPLAY_WAITING") != NULL;
     const replay_part part = part_read();
-    const totals counts = file_play(path, part);
+    const bool is_recorded = strcmp(path, RECORDED) == 0;
+    if (is_recorded) known_read(TEST_SOURCE_FOLDER "/tests/known/cursor.txt");
+    totals counts = file_play(path, part);
+    if (is_recorded) counts.failed += known_unseen();
     for (uint32_t index = 0; index < spare.count; index += 1) {
         bk_memory_allow(spare.blocks[index], spare.bytes[index]);
         free(spare.blocks[index]);

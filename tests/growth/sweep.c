@@ -12,6 +12,7 @@
 
 #include "blinky.h"
 
+#include "known.h"
 #include "sweep_commands.h"
 #include "test.h"
 
@@ -32,7 +33,6 @@
 // 1,024 cursors, going over all of them for each one is more than this.
 #define WORK_SMALL 1500000U
 #define NAME_MAX 160U
-#define KNOWN_MAX 4096U
 
 typedef struct sweep_text {
     const char *name;
@@ -211,78 +211,52 @@ static bool is_too_much(uint64_t small, uint64_t large) {
     return large > WORK_SMALL + (small * TIMES * 5U / 4U);
 }
 
-/// Writes what is wrong, as a line of KNOWN. False if nothing is.
-static bool cell_check(const sweep_cell *cell, bool is_said, char *line) {
-    const cost small = cost_of(cell, SIZE);
-    const cost large = cost_of(cell, SIZE * TIMES);
-    bool action = is_too_much(small.action, large.action);
-    bool frame = is_too_much(small.frame, large.frame);
-    bool undo = is_too_much(small.undo, large.undo);
-    if (action || frame || undo) {
-        const cost middle = cost_of(cell, SIZE * 2U);
-        const cost huge = cost_of(cell, SIZE_MAX_TRIED);
-        action = action && is_too_much(middle.action, huge.action);
-        frame = frame && is_too_much(middle.frame, huge.frame);
-        undo = undo && is_too_much(middle.undo, huge.undo);
-    }
-    const int bytes = snprintf(line, NAME_MAX, "%s | %s | %s |%s%s%s", cell->command->name,
-        cell->text->name, shapes[cell->shape], action ? " action" : "", frame ? " frame" : "",
-        undo ? " undo" : "");
-    TEST_CHECK(bytes > 0 && (uint32_t)bytes < NAME_MAX);
-    if (is_said && (action || frame || undo)) {
-        (void)printf("%-90s %11llu x%-5.1f %11llu x%-5.1f %11llu x%-5.1f\n", line,
-            (unsigned long long)large.action, (double)large.action / (double)(small.action + 1U),
-            (unsigned long long)large.frame, (double)large.frame / (double)(small.frame + 1U),
-            (unsigned long long)large.undo, (double)large.undo / (double)(small.undo + 1U));
-    }
-    return action || frame || undo;
+typedef enum sweep_place {
+    SWEEP_ACTION,
+    SWEEP_FRAME,
+    SWEEP_UNDO,
+    SWEEP_PLACES,
+} sweep_place;
+
+static const char *const places[SWEEP_PLACES] = {"action", "frame", "undo"};
+
+static uint64_t cost_at(const cost *all, sweep_place place) {
+    return place == SWEEP_ACTION ? all->action : place == SWEEP_FRAME ? all->frame : all->undo;
 }
 
-// The known ones ----------------------------------------------------------------------------------
-
-static char known[KNOWN_MAX][NAME_MAX];
-static bool known_is_seen[KNOWN_MAX];
-static uint32_t known_count;
-
-static void known_read(const char *path) {
-    FILE *file = fopen(path, "r");
-    TEST_CHECK(file != NULL);
-    char line[NAME_MAX];
-    while (fgets(line, sizeof(line), file) != NULL) {
-        char *end = strchr(line, '\n');
-        if (end != NULL) *end = 0;
-        if (line[0] == '#' || line[0] == 0) continue;
-        TEST_CHECK(known_count < KNOWN_MAX);
-        memcpy(known[known_count], line, sizeof(line));
-        known_count += 1;
+static bool cell_check(const sweep_cell *cell, bool is_said) {
+    const cost costs[] = {cost_of(cell, SIZE), cost_of(cell, SIZE * TIMES)};
+    cost again[2];
+    bool is_again = false;
+    bool is_right = true;
+    for (uint32_t place = 0; place < SWEEP_PLACES; place += 1) {
+        const uint64_t small = cost_at(&costs[0], place);
+        const uint64_t large = cost_at(&costs[1], place);
+        bool is_wrong = is_too_much(small, large);
+        if (is_wrong && !is_again) {
+            again[0] = cost_of(cell, SIZE * 2U);
+            again[1] = cost_of(cell, SIZE_MAX_TRIED);
+            is_again = true;
+        }
+        is_wrong = is_wrong && is_too_much(cost_at(&again[0], place), cost_at(&again[1], place));
+        char name[NAME_MAX];
+        const int bytes = snprintf(name, NAME_MAX, "%s | %s | %s | %s", cell->command->name,
+            cell->text->name, shapes[cell->shape], places[place]);
+        TEST_CHECK(bytes > 0 && (uint32_t)bytes < NAME_MAX);
+        if (is_said && is_wrong) {
+            (void)printf("%-90s %11llu x%-5.1f\n", name, (unsigned long long)large,
+                (double)large / (double)(small + 1U));
+        }
+        if (!is_said && !known_check(name, is_wrong)) is_right = false;
     }
-    TEST_CHECK(fclose(file) == 0);
-}
-
-/// Whether a line is there, up to the last `|`: what is wrong of it has to be the same too.
-static bool known_check(const char *line, bool is_wrong) {
-    const char *last = strrchr(line, '|');
-    TEST_CHECK(last != NULL);
-    const size_t name = (size_t)(last - line);
-    for (uint32_t index = 0; index < known_count; index += 1) {
-        if (strncmp(known[index], line, name + 1U) != 0) continue;
-        known_is_seen[index] = true;
-        if (strcmp(known[index], line) == 0) return true;
-        (void)printf("it is another now, so correct its line: %s\n    %s\n", known[index],
-            is_wrong ? line : "nothing is wrong");
-        return false;
-    }
-    if (is_wrong) (void)printf("it costs too much: %s\n", line);
-    return !is_wrong;
+    return is_right;
 }
 
 static int sample_run(void) {
-    char line[NAME_MAX];
     is_wrong_on_purpose = true;
     // A move with every cursor, which goes on having all of them.
     const sweep_cell cell = {&sweep_commands[3], &texts[0], SWEEP_EACH};
-    if (known_check(line, cell_check(&cell, false, line))) return EXIT_SUCCESS;
-    return EXIT_FAILURE;
+    return cell_check(&cell, false) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
 /// The first cell whose name starts so.
@@ -328,13 +302,12 @@ int main(int count, char **arguments) {
             if ((number / 7U) % parts != part) continue;
             const sweep_cell now = {
                 command, &texts[at / SHAPES_OF(command)], (sweep_shape)(at % SHAPES_OF(command))};
-            char line[NAME_MAX];
-            const bool is_wrong = cell_check(&now, is_said, line);
-            if (!is_said && !known_check(line, is_wrong)) wrong += 1;
+            if (!cell_check(&now, is_said)) wrong += 1;
             (void)fflush(stdout);
         }
     }
     if (is_said) return EXIT_SUCCESS;
+    if (parts == 1) wrong += known_unseen();
     (void)printf("%u are not as `%s` says\n", wrong, arguments[1]);
     return wrong == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -292,6 +292,7 @@ else()
   blinky_test(api_room_each_test tests/api/room_each_test.c tests/api/command_world.c
     tests/growth/sweep_commands.c tests/text/app.c)
   target_link_libraries(api_room_each_test PRIVATE blinky_grammars)
+  blinky_test(known_test tests/known_test.c tests/known.c)
   blinky_program(every_command_test tests/api/every_command_test.c tests/api/command_world.c
     tests/growth/sweep_commands.c tests/known.c tests/odd.c tests/test.c tests/text/app.c)
   target_link_libraries(every_command_test PRIVATE blinky_grammars)
@@ -804,7 +805,7 @@ else()
     tests/api/view_world.c tools/json/json.c tests/text/app.c)
   target_include_directories(guides_replay PRIVATE tools/json)
   blinky_program(cursor_replay tests/parity/cursor_replay.c tests/parity/replay_view.c tests/parity/grammar_record.c
-    tools/json/json.c tests/text/end_of_line.c ${app} tests/test.c)
+    tools/json/json.c tests/text/end_of_line.c tests/known.c ${app} tests/test.c)
   target_include_directories(cursor_replay PRIVATE tools/json)
   # They are the slowest tests, so each one plays an eighth of the file. The ones with `waiting` give
   # each line of tokens only when a command asks for it.

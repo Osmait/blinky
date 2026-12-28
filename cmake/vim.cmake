@@ -117,14 +117,14 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   # What Neovim did, in parts that run at the same time.
   # `build/check/vim_corpus_replay FILE KNOWN 0 1 GROUP KEYS` says all that is not the same.
   blinky_program(vim_corpus_replay tests/vim/corpus_replay.c tests/vim/vim_world.c
-    tests/text/app.c tests/test.c)
+    tests/text/app.c tests/known.c tests/test.c)
   target_include_directories(vim_corpus_replay PRIVATE modules)
   target_link_libraries(vim_corpus_replay PRIVATE blinky_vim)
   set(parts 4)
   foreach(part RANGE 1 ${parts})
     math(EXPR part_index "${part} - 1")
     add_test(NAME vim_corpus_${part} COMMAND vim_corpus_replay
-      "${parity_folder}/recorded/vim.tsv" "${PROJECT_SOURCE_DIR}/tests/vim/known.txt" ${part_index}
+      "${parity_folder}/recorded/vim.tsv" "${PROJECT_SOURCE_DIR}/tests/known/vim.txt" ${part_index}
       ${parts})
     set_tests_properties(vim_corpus_${part} PROPERTIES TIMEOUT 240
       ENVIRONMENT "${sanitizer_environment}")
@@ -133,14 +133,14 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   # The cases of the tests of CodeMirror 5, with the answers of Neovim.
   add_test(NAME vim_corpus_codemirror COMMAND vim_corpus_replay
     "${parity_folder}/recorded/vim-codemirror.tsv"
-    "${PROJECT_SOURCE_DIR}/tests/vim/known_codemirror.txt" 0 1)
+    "${PROJECT_SOURCE_DIR}/tests/known/vim_codemirror.txt" 0 1)
   set_tests_properties(vim_corpus_codemirror PROPERTIES TIMEOUT 240
     ENVIRONMENT "${sanitizer_environment}")
 
   # Text objects in texts made by chance, with the answers of Neovim: `oracle/vim-objects.mjs`.
   foreach(part RANGE 3)
     add_test(NAME vim_corpus_objects_${part} COMMAND vim_corpus_replay
-      "${parity_folder}/recorded/vim-objects.tsv" "${PROJECT_SOURCE_DIR}/tests/vim/known.txt"
+      "${parity_folder}/recorded/vim-objects.tsv" "${PROJECT_SOURCE_DIR}/tests/known/none.txt"
       ${part} 4)
     set_tests_properties(vim_corpus_objects_${part} PROPERTIES TIMEOUT 60
       ENVIRONMENT "${sanitizer_environment}")
@@ -153,13 +153,13 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     blk_document_edit_room=waiting_edit_room blk_document_undo_room=waiting_undo_room)
   target_link_libraries(blinky_vim_waiting PUBLIC blinky PRIVATE blinky_warnings)
   blinky_program(vim_waiting_replay tests/vim/corpus_replay.c tests/vim/vim_world.c
-    tests/vim/waiting.c tests/text/app.c tests/test.c)
+    tests/vim/waiting.c tests/text/app.c tests/known.c tests/test.c)
   target_include_directories(vim_waiting_replay PRIVATE modules)
   target_link_libraries(vim_waiting_replay PRIVATE blinky_vim_waiting)
   foreach(part RANGE 1 ${parts})
     math(EXPR part_index "${part} - 1")
     add_test(NAME vim_waiting_${part} COMMAND vim_waiting_replay
-      "${parity_folder}/recorded/vim.tsv" "${PROJECT_SOURCE_DIR}/tests/vim/known.txt" ${part_index}
+      "${parity_folder}/recorded/vim.tsv" "${PROJECT_SOURCE_DIR}/tests/known/vim.txt" ${part_index}
       ${parts})
     set_tests_properties(vim_waiting_${part} PROPERTIES TIMEOUT 240
       ENVIRONMENT "${sanitizer_environment}")

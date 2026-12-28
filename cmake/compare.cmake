@@ -157,7 +157,7 @@ if(wanted)
   foreach(part RANGE ${last})
     math(EXPR seed "${SEED} * 1000 + ${part}")
     compare("vim-${part}" vim_corpus_replay
-      "${folder}/vim-${part}.tsv;${root}/tests/vim/known_night.txt;0;1;night"
+      "${folder}/vim-${part}.tsv;${root}/tests/known/none.txt;0;1;night"
       oracle/vim-night.mjs "${folder}/vim-${part}.tsv" ${seed} 1000 "${NVIM}")
   endforeach()
 endif()

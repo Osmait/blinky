@@ -1,0 +1,48 @@
+# The tests of `parity/recorded/cursor.jsonl` where Blinky does something else on purpose, by their title. Each reason is in
+# `docs/DIVERGENCES.md`. `parity/recorded/cursor-states.tsv` has the first step where each one is seen: what comes after it is
+# not looked at. `tests/known.h` says how this is read.
+
+[Monaco throws where two selections share a line]
+Blinky: lines editor.action.removeDuplicateLines 1
+Blinky: lines editor.action.removeDuplicateLines 2
+Blinky: lines editor.action.removeDuplicateLines 10
+Blinky: lines editor.action.reverseLines 2
+
+[each cursor goes to where its own text was]
+Blinky: more mix mix 47
+
+[an empty selection before some selected text of its line does not cut the line]
+Blinky: small options 12
+Blinky: small options 18
+Blinky: small options 30
+Blinky: small options 33
+
+[each line of several selections has one mark, and is copied once]
+Blinky: comments comments 7
+Blinky: comments comments 22
+Blinky: comments comments 46
+Blinky: comments comments 56
+Blinky: comments comments 63
+Blinky: comments comments 72
+Blinky: lines editor.action.copyLinesDownAction 5
+Blinky: lines editor.action.copyLinesDownAction 7
+Blinky: lines editor.action.copyLinesUpAction 3
+
+[Monaco throws, or writes the indentation of a line once for each selection]
+Blinky: reindent reindent 8
+Blinky: reindent reindent 10
+
+[Monaco takes away the second cursor of a line that has blanks]
+Blinky: lines editor.action.indentLines 2
+Blinky: mix mix 47
+
+[Monaco takes away a selection that shares a line with others]
+Blinky: comments comments 19
+Blinky: comments comments 21
+Blinky: comments comments 41
+Blinky: comments comments 61
+Blinky: lines editor.action.copyLinesUpAction 11
+
+[Monaco gives what one cursor has to do to another one]
+Blinky: lines editor.action.transpose 3
+Blinky: lines editor.action.transpose 10
