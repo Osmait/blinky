@@ -907,9 +907,7 @@ test("the types have the fields of what the package gives", () => {
         };
         for (const [name, one] of Object.entries(given)) {
             assert.ok(one, `there is no ${name} here`);
-            // The core has these two for itself.
-            const fields = Object.keys(one).filter((field) => !/^(size|reserved)$/.test(field));
-            assert.deepEqual(fields.toSorted(), fieldsOf(name), name);
+            assert.deepEqual(Object.keys(one).toSorted(), fieldsOf(name), name);
         }
     });
 });

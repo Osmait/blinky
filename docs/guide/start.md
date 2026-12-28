@@ -9,7 +9,14 @@ target_link_libraries(app PRIVATE blinky::blinky blinky::blinky_grammars)
 ```
 
 `blinky_grammars` has the colours of 95 languages, and an app that wants none leaves it out. An app without CMake compiles
-the files of `src/` with its own, with `include/` and `src/` in its path, and one file of `grammars/` for each language.
+the files of `src/` with its own, with `include/` and `src/` in its path, and one file of `grammars/` for each language. Two
+things need care there:
+
+- Files of different folders have the same name, as `src/api/document.c` and `src/text/document.c`. So each object keeps its
+  folder, or one is written over the other.
+- `src/features/diff_table.c`, `src/features/diff_join.c`, `src/language/tints.c`, `src/language/tint_forms.c` and
+  `src/language/tint_write.c` need `-ffp-contract=off`, and on x86 of 32 bits `-msse2 -mfpmath=sse` too. Without it the last
+  bit of a number may be another one, and so may a difference of two texts or a colour.
 
 `build.zig` is a package for Zig. An app imports one of its modules: `blinky`, with what is stable, or `blinky_all`, with all
 the headers together. With two of them, the document of one is another type for the other.

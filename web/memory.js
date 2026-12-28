@@ -67,7 +67,9 @@ export class Memory {
                 const many = count === undefined ? null : Number(count);
                 fields.set(camel(field), { offset, type: one, many });
             }
-            this.#structs.set(name, { size: struct.size, fields, list: [...fields] });
+            // What a page gets of one. The core has these two for itself.
+            const list = [...fields].filter(([field]) => field !== "size" && field !== "reserved");
+            this.#structs.set(name, { size: struct.size, fields, list });
         }
         this.results = new Map(RESULTS.map((name) => [this.constants[`BLK_${name}`], camel(name)]));
     }
@@ -329,7 +331,7 @@ export class Memory {
         const bits = this.field(struct, at, "flags");
         for (const [name, bit] of this.names(flags)) found[name] = (bits & bit) !== 0;
         for (const [name, field] of this.#structs.get(struct).list) {
-            if (field.type !== "u32" || ["size", "flags", "reserved"].includes(name)) continue;
+            if (field.type !== "u32" || name === "flags") continue;
             const value = this.#field(this.data, at, field);
             found[name] = name in named ? this.#nameOf(named[name], value, named) : value;
         }

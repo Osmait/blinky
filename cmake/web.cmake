@@ -107,3 +107,16 @@ endforeach()
 blinky_web_test(web_guide "${PROJECT_SOURCE_DIR}/tests/web/guide.mjs"
   "${PROJECT_SOURCE_DIR}/docs/guide/web.md" "${web_folder}")
 blinky_web_test(web_page "${PROJECT_SOURCE_DIR}/tests/web/page.mjs" "${page_folder}")
+# The table of the guide has the two builds that are published, with every language.
+if(CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
+  set(build wasm)
+elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
+  set(build wasm-fast)
+else()
+  set(build "")
+endif()
+if(build AND NOT BLK_WEB_LANGUAGES)
+  blinky_web_test(web_sizes "${PROJECT_SOURCE_DIR}/tests/web/sizes.mjs"
+    "${PROJECT_SOURCE_DIR}/docs/guide/web.md" ${build} "${web_folder}/blinky.wasm" "All 95"
+    "${few}" "HTML, CSS and JSON")
+endif()

@@ -18,13 +18,12 @@ python3 -m http.server --directory build/wasm/page
 ## Which build
 
 **Take `wasm`, the smallest one.** A key and a frame take the same in both. `wasm-fast` is 14 to 23% faster in what goes over
-thousands of lines, and has some 55 KB more to load. It is for a page where files are long and commands go over all of them.
+thousands of lines, and has some 60 KB more to load. It is for a page where files are long and commands go over all of them.
 
 | Languages | `wasm` | With gzip | `wasm-fast` | With gzip |
 | --- | --- | --- | --- | --- |
-| All 95 | 2,595 KB | 642 KB | 2,817 KB | 698 KB |
-| 11 of them | 1,209 KB | 405 KB | 1,431 KB | 460 KB |
-| HTML, CSS and JSON | 1,148 KB | 392 KB | 1,369 KB | 449 KB |
+| All 95 | 2,870 KB | 719 KB | 3,104 KB | 777 KB |
+| HTML, CSS and JSON | 1,349 KB | 462 KB | 1,583 KB | 519 KB |
 
 The languages weigh more than the build, so say which ones you need. The names are the ones of the files of `grammars/`:
 

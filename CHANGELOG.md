@@ -9,6 +9,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:&&`, `:&` and `:~` read a `~` of the replacement again, so it is the last text each time. After an empty one, a `~`
   in a pattern is E33. With `&` as the sign of `:s`, `\&` is that letter.
 - **Vim**: CTRL-\ CTRL-N and CTRL-\ CTRL-G leave the question of `:s///c`. A command that waits for room says its message once.
+- The web: `answer()`, `view()`, `hit()` and `box()` give only what `blinky.d.ts` names, without `size` and `reserved`.
 - **Snippets**: undo of a snippet that was accepted inside of another one takes its places away too, and Tab goes to the next
   place of the outer one. It went to the ones that were gone, and their transforms wrote letters in the text.
 - Destroying an editor or a view under a window of Vim, or a language of tree-sitter before its parses, **stops the program**
