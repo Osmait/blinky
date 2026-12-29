@@ -89,6 +89,7 @@ static void one_is_checked(const char *text, uint64_t from, vim_world_size size,
 }
 
 static void the_arrows_go_where_the_editor_does(void) {
+    const test_part part = test_part_asked();
     test_random random = {.state = 738};
     char text[TEXT_MAX];
     for (uint32_t round = 0; round < ROUNDS; round += 1) {
@@ -100,6 +101,7 @@ static void the_arrows_go_where_the_editor_does(void) {
         const uint64_t any = below(&random, (uint32_t)strlen(text) + 1U);
         uint64_t from = any;
         while (((uint8_t)text[from] & 0xC0U) == 0x80U) from -= 1U;
+        if (round % part.count != part.at) continue;
         vim_world_open(&world, vim_piece(text), from, size);
         TEST_CHECK(vim_world_keys(&world, "i<Esc>") == BLK_OK);
         from = cursor_of(&world);

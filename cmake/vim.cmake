@@ -21,7 +21,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
         ENVIRONMENT "BLINKY_TEST_CASES=${part}/${parts};${sanitizer_environment}")
     endforeach()
   endfunction()
-  blinky_vim_test_parts(vim_module_test 4 tests/vim/module_test.c tests/vim/vim_world.c
+  blinky_vim_test_parts(vim_module_test 8 tests/vim/module_test.c tests/vim/vim_world.c
     tests/text/app.c)
   blinky_vim_test_parts(vim_commands_test 5 tests/vim/vim_commands_test.c tests/vim/vim_world.c
     tests/text/app.c)
@@ -60,8 +60,10 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     tests/text/app.c)
   blinky_vim_test(vim_block_test tests/vim/vim_block_random.c tests/vim/vim_world.c
     tests/text/app.c)
-  blinky_vim_test_parts(vim_side_test 2 tests/vim/vim_side_random.c tests/vim/vim_world.c
+  blinky_test_split(vim_block_test 4 REPEATS)
+  blinky_vim_test(vim_side_test tests/vim/vim_side_random.c tests/vim/vim_world.c
     tests/text/app.c)
+  blinky_test_split(vim_side_test 4 REPEATS)
   blinky_vim_test(vim_keys_test tests/vim/vim_keys_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test(vim_count_test tests/vim/vim_count_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test(vim_registers_test tests/vim/vim_registers_test.c tests/vim/vim_world.c

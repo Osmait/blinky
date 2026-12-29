@@ -104,6 +104,7 @@ static bool is_right(const char *before, const char *after, uint32_t lines) {
 }
 
 static void the_other_lines_get_only_what_was_typed(void) {
+    const test_part part = test_part_asked();
     test_random random = {.state = 755};
     uint32_t wrong = 0;
     uint32_t written = 0;
@@ -112,6 +113,7 @@ static void the_other_lines_get_only_what_was_typed(void) {
         char keys[KEYS_MAX];
         uint32_t lines = 0;
         block_make(&random, text, keys, &lines);
+        if (round % part.count != part.at) continue;
         vim_world world;
         vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.columns = 80, .rows = 10});
         (void)vim_world_keys(&world, keys);
@@ -129,7 +131,7 @@ static void the_other_lines_get_only_what_was_typed(void) {
     }
     if (wrong > 0) (void)fprintf(stderr, "%u are wrong, %u write below\n", wrong, written);
     TEST_CHECK(wrong == 0);
-    TEST_CHECK(written > ROUNDS / 4U);
+    TEST_CHECK(written > ROUNDS / 4U / part.count);
 }
 
 int main(void) {
