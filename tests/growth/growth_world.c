@@ -209,7 +209,8 @@ void growth_world_open(growth_world *self, const growth_row *row, uint32_t size)
     const blk_editor_options editor = {.size = sizeof(editor),
         .allocator = allocator,
         .document = self->document,
-        .text_bytes_max = 1U << 23U};
+        .text_bytes_max = 1U << 23U,
+        .undo_groups_max = CURSORS_MAX};
     TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
     TEST_CHECK(blk_editor_language_set(self->editor, self->languages, 0) == BLK_OK);
     readers_open(self, allocator);

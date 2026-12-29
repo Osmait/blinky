@@ -2,8 +2,9 @@
 // elements of the undo stack of Monaco keep them. Undo and redo of that group give them back.
 //
 // A group is known by the numbers of the content of the document before and after it: undo goes
-// from the one after to the one before, and redo the other way. Old groups are forgotten when their
-// room is needed. `docs/budgets/edit.md` has its memory.
+// from the one after to the one before, and redo the other way. The groups are in the order of
+// their contents, so one is found by halves however many there are. Old groups are forgotten when
+// their room is needed. `docs/budgets/edit.md` has its memory.
 #pragma once
 
 #include "base/arena.h"

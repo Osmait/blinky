@@ -55,16 +55,35 @@ static bk_undo_group *undo_last(bk_undo *undo) {
     return &undo->groups[undo->groups_last];
 }
 
+// Counted back from the last one.
+static const bk_undo_group *undo_at(const bk_undo *undo, uint32_t age) {
+    BK_ASSERT(age < undo->groups_count);
+    BK_ASSERT(undo->groups_last < undo->groups_max);
+    const uint32_t last = undo->groups_last;
+    return &undo->groups[age <= last ? last - age : undo->groups_max - (age - last)];
+}
+
+// Nothing changed in it, so no undo goes through it.
+static bool undo_is_nothing(const bk_undo_group *group) {
+    BK_ASSERT(group != NULL);
+    BK_ASSERT(group->before_count > 0);
+    return group->content_before == group->content_after;
+}
+
 void bk_undo_open(
     bk_undo *undo, uint64_t content_before, const bk_cursor *cursors, uint32_t count) {
     BK_ASSERT(count > 0);
     BK_ASSERT(undo->groups_max > 0);
     uint32_t at = 0;
     const uint64_t start = undo_write(undo, cursors, count, &at);
-    if (undo->groups_count > 0) {
+    // One in which nothing changed gives its place to this one, so the others stay in order.
+    const bool is_next = undo->groups_count > 0 && !undo_is_nothing(undo_last(undo));
+    if (is_next) {
         undo->groups_last = undo->groups_last + 1U == undo->groups_max ? 0 : undo->groups_last + 1U;
     }
-    if (undo->groups_count < undo->groups_max) undo->groups_count += 1;
+    if (undo->groups_count == 0 || (is_next && undo->groups_count < undo->groups_max)) {
+        undo->groups_count += 1;
+    }
     *undo_last(undo) = (bk_undo_group){
         .before_start = start,
         .before_at = at,
@@ -124,24 +143,36 @@ void bk_undo_close_unknown(bk_undo *undo, uint64_t content_after) {
     last->after_count = 0;
 }
 
+// The group that ends with a content, or NULL. A content is a number that only grows, so the groups
+// go from the oldest one to the last one in the order of theirs.
+static const bk_undo_group *undo_ends_at(const bk_undo *undo, uint64_t content) {
+    BK_ASSERT(undo->groups_count <= undo->groups_max);
+    if (undo->groups_count == 0) return NULL;
+    uint32_t first = undo_is_nothing(undo_at(undo, 0)) ? 1U : 0U;
+    uint32_t end = undo->groups_count;
+    while (first < end) {
+        const uint32_t middle = first + ((end - first) / 2U);
+        const bk_undo_group *group = undo_at(undo, middle);
+        BK_ASSERT(group->content_before < group->content_after);
+        if (group->content_after == content) return group;
+        if (group->content_after > content) first = middle + 1U;
+        if (group->content_after < content) end = middle;
+    }
+    return NULL;
+}
+
 const bk_selection *bk_undo_find(
     const bk_undo *undo, uint64_t content_from, uint64_t content_to, uint32_t *count) {
     BK_ASSERT(count != NULL);
-    BK_ASSERT(undo->groups_count <= undo->groups_max);
     *count = 0;
-    uint32_t index = undo->groups_last;
-    for (uint32_t age = 0; age < undo->groups_count; age += 1) {
-        const bk_undo_group *group = &undo->groups[index];
-        index = index == 0 ? undo->groups_max - 1U : index - 1U;
-        const bool is_undo = group->content_after == content_from &&
-                             group->content_before == content_to && group->has_before;
-        const bool is_redo = group->content_before == content_from &&
-                             group->content_after == content_to && group->has_after;
-        if (!is_undo && !is_redo) continue;
-        const uint64_t start = is_undo ? group->before_start : group->after_start;
-        if (!undo_is_kept(undo, start)) return NULL;
-        *count = is_undo ? group->before_count : group->after_count;
-        return &undo->selections[is_undo ? group->before_at : group->after_at];
-    }
-    return NULL;
+    const bool is_undo = content_from > content_to;
+    const bk_undo_group *group = undo_ends_at(undo, is_undo ? content_from : content_to);
+    if (group == NULL) return NULL;
+    if (group->content_before != (is_undo ? content_to : content_from)) return NULL;
+    if (!(is_undo ? group->has_before : group->has_after)) return NULL;
+    const uint64_t start = is_undo ? group->before_start : group->after_start;
+    if (!undo_is_kept(undo, start)) return NULL;
+    BK_ASSERT(start <= undo->written);
+    *count = is_undo ? group->before_count : group->after_count;
+    return &undo->selections[is_undo ? group->before_at : group->after_at];
 }

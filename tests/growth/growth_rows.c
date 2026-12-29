@@ -206,7 +206,39 @@ static void prepare_wide(growth_world *world, const growth_row *row) {
     TEST_CHECK(blk_view_settings_set(world->view, &settings) == BLK_OK);
 }
 
-/// The same, and the spaces of the indentation move as if they were tabs.
+/// A letter in each line, and each one is a step of undo. With the focus, it gives the cursors
+/// back. Nothing wraps: each step would count some lines again, up to 8 KB of them, and hide the
+/// rest.
+static void prepare_steps(growth_world *world, const growth_row *row) {
+    prepare_wide(world, row);
+    blk_editor_focus_set(world->editor, 1);
+    const blk_text *text = blk_document_text(world->document);
+    for (uint32_t line = 0; line < world->size; line += 1) {
+        blk_editor_command move = {.size = sizeof(move), .kind = BLK_DO_MOVE_TO};
+        const blk_position start = {.line = line};
+        TEST_CHECK(blk_text_position_find(text, start, BLK_ENCODING_UTF8, &move.place) == BLK_OK);
+        TEST_CHECK(blk_editor_do(world->editor, &move, NULL) == BLK_OK);
+        const blk_editor_command typed = {.size = sizeof(typed),
+            .kind = BLK_DO_TYPE,
+            .text = (const uint8_t *)"a",
+            .text_bytes = 1};
+        TEST_CHECK(blk_editor_do(world->editor, &typed, NULL) == BLK_OK);
+    }
+}
+
+/// All of them, and all of them again.
+static void run_steps(growth_world *world, const growth_row *row) {
+    (void)row;
+    static const uint32_t kinds[] = {BLK_DO_UNDO, BLK_DO_REDO};
+    for (uint32_t way = 0; way < 2; way += 1) {
+        const blk_editor_command back = {.size = sizeof(back), .kind = kinds[way]};
+        uint32_t steps = 0;
+        while (blk_editor_do(world->editor, &back, NULL) == BLK_OK) steps += 1;
+        TEST_CHECK(steps == world->size);
+    }
+}
+
+/// As `prepare_wide`, and the spaces of the indentation move as if they were tabs.
 static void prepare_sticky(growth_world *world, const growth_row *row) {
     prepare_wide(world, row);
     blk_editor_settings settings = {.size = sizeof(settings)};
@@ -1184,6 +1216,8 @@ const growth_row growth_rows[] = {
         .is_in_turns = true),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES, .prepare = prepare_word),
     // Find.
+    RUN("undo and redo of many steps", CODE, START, AS_MUCH, AS_MUCH, steps,
+        .prepare = prepare_steps),
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value", .is_still = true),
     RUN("search a long text", CODE, MIDDLE, AS_MUCH, HARDLY, search_long,
         .flags = BLK_FINDING_MATCHING_CASE, .is_still = true),

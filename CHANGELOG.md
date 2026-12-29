@@ -18,6 +18,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `:9|d` in a text of five lines is E16, as in Vim. It deleted **the last line**. `:9` alone goes to the last line.
 - **Vim**: `:2`, `:t.`, `:m0` and `:p` from a selection leave the cursor in the column of its end that moved.
 - **Vim**: `%` on the `#` of `#define X(a)` goes to the `)`. It only stayed there if the line was not a condition as `#if`.
+- Undo and redo find the cursors of their step at once, however large `undo_groups_max` is. Undoing 100,000 steps went over all
+  the newer ones each time: 6.0 s, and now 0.3 s.
 - The web: `select` with something that is not a list, and `measure` that is not a function, throw a `BlinkyError` of the code
   `invalid`. The first one stopped the module, and every document of the page with it.
 - **Vim**: `dd`, `cc` and `:d` in a text without lines leave the registers as they were, also after an undo that leaves it so. One

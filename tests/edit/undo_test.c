@@ -131,12 +131,114 @@ static void too_many_after_an_edit_bring_nothing_back(void) {
     free(memory);
 }
 
+static uint32_t random_below(test_random *random, uint32_t limit) {
+    TEST_CHECK(limit > 0);
+    return test_random_next(random) % limit;
+}
+
+// The slow way: every group that there was, and the ones that fit are looked at from the last one.
+#define MODEL_GROUPS 600U
+#define MODEL_CURSORS 5U
+
+typedef struct model_group {
+    uint64_t before;
+    uint64_t after;
+    uint64_t before_start; // As the ring counts them.
+    uint64_t after_start;
+    uint32_t before_column; // Of its first cursor. The others go after it.
+    uint32_t after_column;
+    uint32_t before_count;
+    uint32_t after_count;
+} model_group;
+
+typedef struct model {
+    model_group groups[MODEL_GROUPS];
+    uint32_t count;
+    uint32_t groups_max; // Less one while the last command is one that changed nothing.
+} model;
+
+static uint32_t model_cursors(test_random *random, bk_cursor *cursors, uint32_t column) {
+    const uint32_t count = 1U + random_below(random, MODEL_CURSORS);
+    for (uint32_t index = 0; index < count; index += 1) cursors[index] = at(column + index);
+    return count;
+}
+
+static void model_check(const model *self, const bk_undo *undo, uint64_t from, uint64_t to) {
+    const model_group *right = NULL;
+    for (uint32_t age = 0; age < self->count && age < self->groups_max; age += 1) {
+        const model_group *group = &self->groups[self->count - 1U - age];
+        const bool is_it = (group->after == from && group->before == to) ||
+                           (group->before == from && group->after == to);
+        if (is_it && right == NULL) right = group;
+    }
+    uint32_t count = 0;
+    const bk_selection *found = bk_undo_find(undo, from, to, &count);
+    const bool is_undo = from > to;
+    if (right != NULL) {
+        const uint64_t start = is_undo ? right->before_start : right->after_start;
+        if (undo->written - start > undo->selections_max) right = NULL;
+    }
+    TEST_CHECK((found != NULL) == (right != NULL));
+    TEST_CHECK(count == (right == NULL ? 0U : is_undo ? right->before_count : right->after_count));
+    if (right == NULL) return;
+    const uint32_t column = is_undo ? right->before_column : right->after_column;
+    for (uint32_t index = 0; index < count; index += 1) {
+        TEST_CHECK(found[index].place.column == column + index);
+    }
+}
+
+// Commands that change something or nothing, and others that nobody wrote here, after some undos.
+static void any_group_is_the_one_of_the_slow_way(void) {
+    for (uint32_t seed = 0; seed < 40; seed += 1) {
+        test_random random = {.state = seed};
+        static model self;
+        self = (model){.groups_max = 1U + random_below(&random, 40)};
+        void *memory = NULL;
+        bk_undo undo = undo_make(&memory, self.groups_max, 8U + random_below(&random, 300));
+        uint64_t content = 0;
+        uint64_t newest = 0;
+        for (uint32_t step = 0; step < 500; step += 1) {
+            bk_cursor cursors[MODEL_CURSORS];
+            // An edit that this editor did not make, or an undo: the next one starts from there.
+            if (random_below(&random, 4) == 0) content = newest += 1;
+            if (random_below(&random, 4) == 0) {
+                content = (uint64_t)random_below(&random, (uint32_t)newest + 1U);
+            }
+            model_group group = {.before = content, .before_column = 10U * step};
+            group.before_count = model_cursors(&random, cursors, group.before_column);
+            bk_undo_open(&undo, content, cursors, group.before_count);
+            group.before_start = undo.written - group.before_count;
+            const bool is_nothing = random_below(&random, 5) == 0;
+            if (!is_nothing) content = newest += 1U + random_below(&random, 2);
+            group.after = content;
+            group.after_column = (10U * step) + 5U;
+            group.after_count = model_cursors(&random, cursors, group.after_column);
+            bk_undo_close(&undo, content, cursors, group.after_count);
+            group.after_start = undo.written - group.after_count;
+            // Nobody finds one where nothing changed, and the next one takes its place.
+            if (!is_nothing) self.groups[self.count++] = group;
+            self.groups_max = undo.groups_max - (is_nothing ? 1U : 0U);
+            for (uint32_t ask = 0; ask < 4 && self.count > 0; ask += 1) {
+                const uint32_t age = random_below(&random, self.count);
+                const model_group *asked = &self.groups[self.count - 1U - (ask == 0 ? 0 : age)];
+                model_check(&self, &undo, asked->after, asked->before);
+                model_check(&self, &undo, asked->before, asked->after);
+                model_check(&self, &undo, asked->after, asked->before + 1U);
+                model_check(&self, &undo, asked->before, newest + 1U);
+            }
+        }
+        bk_memory_allow(memory, undo_bytes);
+        free(memory);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_group_is_found_both_ways),
         TEST_CASE(old_groups_are_forgotten),
         TEST_CASE(a_long_group_keeps_what_was_before),
         TEST_CASE(too_many_after_an_edit_bring_nothing_back),
+        TEST_CASE(any_group_is_the_one_of_the_slow_way),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
