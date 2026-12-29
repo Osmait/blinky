@@ -4,6 +4,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: with a snippet open, a key that is not for its places, as `<C-k>a:`, and another one after it in the same call wrote the
+  second one in all of the places. It happened with a mapping, a macro and `blk_vim_keys`, and when the first one had to wait for
+  room. Now it is as when they come one by one.
+- **Vim**: the blanks that Enter writes in a snippet with one cursor go away with `<Esc>`, as those of any other Enter.
 - **Vim**: after `:silent!`, and in what it runs, a key or a command that fails ends alone, and what comes after it goes on, as in
   Vim: `:onoremap ae :<C-u>silent! normal! kV2j<CR>` works also on the first line.
 - **Vim**: from a selection, `:silent! 1d` and `:keepjumps 1d` go by the range that `:` writes, and not only by the `1`: they

@@ -1340,6 +1340,54 @@ static void also_with_the_last_300(void) {
     snippets_as_without_vim(900);
 }
 
+/// Some keys of an insert with a snippet open, in one call and one by one. The first ones may also
+/// have to wait for room in the middle. A key that is not of the places leaves one cursor, and the
+/// next one of the same call has to know.
+/// CTRL-O is not here: its command may go out of a place and come back, and that closes the snippet
+/// only if the app sees it there.
+static void keys_of_a_snippet_are_the_same_in_one_call(void) {
+    static const char *const keys[] = {"a", "b", "(", "<CR>", "<BS>", "<Del>", "<C-w>", "<Tab>",
+        "<S-Tab>", "<C-k>", "<C-v>", "<Left>", "<Right>", "<C-g>", "<C-t>", "<C-r>", "x"};
+    static const char *const texts[] = {"f(${1:i}, $1, ${2:n}) $0;", "${1:a}${2:b} $1 $0"};
+    static char after[2][WORLD_DOCUMENT_BYTES + 1U];
+    test_random random = {.state = 765U};
+    uint32_t rooms = 0;
+    for (uint32_t run = 0; run < 600; run += 1) {
+        const blk_snippet snippet = {.size = sizeof(snippet), .text = vim_piece(texts[run % 2U])};
+        const vim_world_size room = {
+            .document_bytes = run % 3U == 2 ? SNIPPET_ROOM * (1U + (run / 3U % 40U)) : 0U};
+        vim_world at_once;
+        vim_world apart;
+        vim_world_open(&at_once, vim_piece("  zone\nb"), 3, room);
+        vim_world_open(&apart, vim_piece("  zone\nb"), 3, (vim_world_size){0});
+        at_once.gives_room = true;
+        TEST_CHECK(vim_world_keys(&at_once, "i") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&apart, "i") == BLK_OK);
+        snippet_write(&at_once, &snippet);
+        snippet_write(&apart, &snippet);
+        char all[128] = {0};
+        for (uint32_t index = 0; index < 8; index += 1) {
+            const size_t which = test_random_next(&random) % (sizeof(keys) / sizeof(keys[0]));
+            test_text_add(all, sizeof(all), keys[which]);
+            (void)vim_world_keys(&apart, keys[which]);
+        }
+        (void)vim_world_keys(&at_once, all);
+        (void)vim_world_text(&at_once, after[0], sizeof(after[0]));
+        (void)vim_world_text(&apart, after[1], sizeof(after[1]));
+        const bool is_same = strcmp(after[0], after[1]) == 0 &&
+                             vim_world_state(&at_once).cursor == vim_world_state(&apart).cursor;
+        if (!is_same) {
+            (void)fprintf(
+                stderr, "%s in one call [%s], and one by one [%s]\n", all, after[0], after[1]);
+        }
+        TEST_CHECK(is_same);
+        rooms += at_once.rooms_given;
+        vim_world_close(&apart);
+        vim_world_close(&at_once);
+    }
+    TEST_CHECK(rooms > 0);
+}
+
 /// `.` after writing over a text that the snippet has: it was never typed (#721).
 static void a_dot_after_a_snippet_deletes_nothing(void) {
     static const char *const snippets[] = {
@@ -1494,6 +1542,7 @@ int main(void) {
         TEST_CASE(the_rows_of_a_change_wait_for_its_end),
         TEST_CASE(the_rows_that_wait_go_with_other_commands),
         TEST_CASE(a_base_of_a_code_may_come_after_its_digits),
-        TEST_CASE(a_blank_with_a_mark_is_no_word)};
+        TEST_CASE(a_blank_with_a_mark_is_no_word),
+        TEST_CASE(keys_of_a_snippet_are_the_same_in_one_call)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -438,6 +438,14 @@ static bool random_snippet_stays(vim_world *world) {
     return true;
 }
 
+/// The app gives what a command of its own needs, but in the world that is never given enough.
+/// Whether to do it again.
+static bool random_app_room(vim_world *world, blk_result done, const blk_editor_answer *answer) {
+    if (done != BLK_LIMIT_REACHED || world->rooms_max > 0) return false;
+    if (answer->missing_bytes == 0) return false;
+    return blk_document_reserve(world->document, answer->missing_bytes) == BLK_OK;
+}
+
 /// The proposal of a server that is a snippet, while Vim inserts, and some letters in its places as
 /// the guide says. The next key may come in the middle of it.
 static void random_snippet(vim_world *world) {
@@ -445,7 +453,12 @@ static void random_snippet(vim_world *world) {
     if (mode != BLK_VIM_INSERT && mode != BLK_VIM_REPLACE) return;
     const blk_snippet snippet = {
         .size = sizeof(snippet), .text = vim_piece("f(${1:i}, $1, ${2:n}) $0;")};
-    if (blk_editor_snippet(world->editor, &snippet, NULL) != BLK_OK) return;
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    blk_result done = blk_editor_snippet(world->editor, &snippet, &answer);
+    if (random_app_room(world, done, &answer)) {
+        done = blk_editor_snippet(world->editor, &snippet, &answer);
+    }
+    if (done != BLK_OK) return;
     TEST_CHECK(random_snippet_stays(world));
     const uint64_t steps = world->time / 10U % 5U;
     for (uint64_t step = 0; step < steps; step += 1) {
@@ -455,7 +468,11 @@ static void random_snippet(vim_world *world) {
             .flags = goes_on ? 0 : BLK_HOW_KEYBOARD,
             .text = (const uint8_t *)"k",
             .text_bytes = goes_on ? 0 : 1};
-        (void)blk_editor_do(world->editor, &command, NULL);
+        answer = (blk_editor_answer){.size = sizeof(answer)};
+        done = blk_editor_do(world->editor, &command, &answer);
+        if (random_app_room(world, done, &answer)) {
+            (void)blk_editor_do(world->editor, &command, NULL);
+        }
         if (!random_snippet_stays(world)) return;
     }
 }

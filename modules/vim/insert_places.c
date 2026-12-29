@@ -7,6 +7,7 @@
 
 #include "blinky.h"
 #include "vim/edits.h"
+#include "vim/follow.h"
 #include "vim/key.h"
 #include "vim/lines.h"
 #include "vim/operators.h"
@@ -85,6 +86,12 @@ static bool places_type(bk_vim_window *window, bk_vim_text text) {
     BK_ASSERT(text.size > 0);
     BK_ASSERT(text.bytes != NULL);
     if (!places_fit(window, text.size, is_break)) return false;
+    blk_selection main = {0};
+    const bool is_one = blk_editor_selections(window->editor, &main, 1) == 1;
+    // With one cursor the blanks of an Enter go away as after any other. `bk_vim_follow` has the
+    // row of the new line.
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    window->insert.indent_row = is_break && is_smart && is_one ? row : BK_VIM_NOWHERE;
     const blk_editor_command command = {.size = sizeof(command),
         .kind = BLK_DO_TYPE,
         .flags = is_smart ? BLK_HOW_KEYBOARD | BLK_HOW_WITHOUT_TOKENS : 0U,
@@ -137,10 +144,21 @@ static bool places_not_here(bk_vim_window *window) {
     return true;
 }
 
+/// After a key that is not of the places the editor has the cursor of Vim, and that may close the
+/// snippet. If this key comes in the same call, nobody has told it yet.
+static void places_told(bk_vim_window *window) {
+    BK_ASSERT(window->editor != NULL);
+    if (window->keeps_selections || !bk_vim_places_are_open(window)) return;
+    bk_vim_show(window);
+    window->keeps_selections = bk_vim_places_are_open(window);
+    BK_ASSERT(window->version == bk_vim_version(window));
+}
+
 bool bk_vim_places_key(bk_vim_window *window, uint32_t key, bool *is_done) {
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     *is_done = false;
+    places_told(window);
     if (key == BK_VIM_CTRL('r')) return true; // The name of the register comes after it.
     window->keeps_selections = false;         // For any other key, Vim has one cursor.
     places_leave(window, key);
@@ -162,6 +180,7 @@ bool bk_vim_places_key(bk_vim_window *window, uint32_t key, bool *is_done) {
     const bool moves = command.kind == BLK_DO_SNIPPET_NEXT ||
                        command.kind == BLK_DO_SNIPPET_PREVIOUS;
     if (!moves && !places_fit(window, 0, false)) return false;
+    window->insert.indent_row = BK_VIM_NOWHERE; // As without Vim, the blanks of an Enter stay.
     return places_do(window, &command);
 }
 
@@ -169,6 +188,7 @@ bool bk_vim_places_text(bk_vim_window *window, bk_vim_text text, bool *is_done) 
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     *is_done = false;
+    places_told(window);
     window->keeps_selections = false;
     if (text.size == 0 || !places_are_ready(window)) return places_not_here(window);
     *is_done = true;
