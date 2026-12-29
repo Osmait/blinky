@@ -957,11 +957,15 @@ typedef struct blk_editor_answer {
 } blk_editor_answer;
 
 // The selections, which have to be places of the text. `answer` may be NULL. BLK_BUSY, and nothing
-// changes, while a sequence is open.
+// changes, while a sequence is open. The screen and the folds stay as they are: to go to a place,
+// `blk_folds_reveal` and `blk_view_reveal` come after it.
 blk_result blk_editor_select(
     blk_editor *editor, const blk_selection *selections, uint32_t count, blk_editor_answer *answer);
 
-// The commands. Each one is a command of Monaco, which the comment names.
+// The commands. Each one is a command of Monaco, which the comment names. BLK_DO_MOVE_TO is a
+// click: from a place that is hidden the cursor goes to one that is seen, so `blk_editor_select` is
+// what goes to any line. BLK_DO_COLUMN_SELECT starts a rectangle, and with BLK_HOW_CONTINUING goes
+// on with it, as each move of the mouse does.
 #define BLK_DO_MOVE_TO 0U           // `_moveTo`: the main cursor goes to `place`.
 #define BLK_DO_LAST_MOVE_TO 1U      // `_lastCursorMoveToSelect`.
 #define BLK_DO_LEFT 2U              // `cursorMove` left, `count` units of UTF-16.

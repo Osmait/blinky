@@ -90,7 +90,8 @@ static void clipboard_paste(const app *self) {
 
 While the button is down, each move of the mouse is for the last cursor: `BLK_DO_LAST_MOVE_TO`, or the two `LAST` ones for
 words and lines, with `BLK_HOW_SELECTING`. The commands without `LAST` leave only one cursor. With them, one pixel of
-movement after an Alt and a click selects all the text between the two cursors, and the next letter deletes it.
+movement after an Alt and a click selects all the text between the two cursors, and the next letter deletes it. How to
+select a rectangle is in [Places, views and files](places.md).
 
 The wheel asks the view for a scroll. Any place past the end is the end, but the view keeps what was asked and goes there
 when more text comes, so an app that adds turns stays inside by itself:

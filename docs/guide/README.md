@@ -8,20 +8,21 @@ compares what it prints with what the page says.
 3. [Threads and snapshots](threads.md): save or search while somebody types.
 4. [The frame](frame.md): what is on the screen, and how to paint it.
 5. [What a person does](person.md): copying, undo, the mouse, the wheel and accents.
-6. [Text from right to left](direction.md): Arabic and Hebrew, whose letters the app shapes.
-7. [Colours, brackets and folds](code.md): what a document of code has besides its text.
-8. [Marks and decorations](marks.md): places that follow the text, errors and breakpoints.
-9. [Find and replace](find.md): with a box, or without one.
-10. [Snippets and linked ranges](snippets.md): places of a text that are written together.
-11. [What changed](diff.md): comparing two texts, and formatting without losing the cursor.
-12. [Proposals and language servers](servers.md): completion, and a client of LSP.
-13. [While somebody types](typing.md): the arguments of a function, suggestions, an edit somewhere else, the other places of
+6. [Places, views and files](places.md): going to a line, a file as it was left, a rectangle, two parts of a window.
+7. [Text from right to left](direction.md): Arabic and Hebrew, whose letters the app shapes.
+8. [Colours, brackets and folds](code.md): what a document of code has besides its text.
+9. [Marks and decorations](marks.md): places that follow the text, errors and breakpoints.
+10. [Find and replace](find.md): with a box, or without one.
+11. [Snippets and linked ranges](snippets.md): places of a text that are written together.
+12. [What changed](diff.md): comparing two texts, and formatting without losing the cursor.
+13. [Proposals and language servers](servers.md): completion, and a client of LSP.
+14. [While somebody types](typing.md): the arguments of a function, suggestions, an edit somewhere else, the other places of
     a word, a formatter.
-14. [Several people in one document](together.md): a module that joins what they write, without a network of its own.
-15. [Files larger than memory](large.md): a module with a window over a file of any size.
-16. [The keys of Vim](vim.md): a module that an app may start and stop.
-17. [In a web page](web.md): the package with the module, and which build to choose.
-18. [What is stable](stable.md): what may change, and how you know.
+15. [Several people in one document](together.md): a module that joins what they write, without a network of its own.
+16. [Files larger than memory](large.md): a module with a window over a file of any size.
+17. [The keys of Vim](vim.md): a module that an app may start and stop.
+18. [In a web page](web.md): the package with the module, and which build to choose.
+19. [What is stable](stable.md): what may change, and how you know.
 
 `include/blinky.h` says everything about each function, and these pages only the way through them. The code of all the
 pages but the first and the web one starts with [app.h](app.h), which has the allocator and four small helpers. Two whole
