@@ -279,7 +279,8 @@ typedef struct bk_vim_buffer {
     bk_vim_undo_marks undo_marks[BK_VIM_UNDO_MARKS];
     bool has_leaving;         // Some mark `is_leaving`.
     bool is_almost_full;      // As the last edit left the document.
-    uint64_t version_emptied; // Every line was deleted, and nothing has changed since then.
+    uint64_t version_emptied; // The last time that it had no lines: every one was deleted, or it
+    uint32_t content_emptied; // came so. UINT64_MAX if there was none.
     bk_vim_line_found line_found;
     bk_vim_file file;
 } bk_vim_buffer;

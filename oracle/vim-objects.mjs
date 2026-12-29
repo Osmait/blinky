@@ -146,7 +146,8 @@ vim.cmd('set nomore cmdheight=8 report=9999 shortmess+=s messagesopt=wait:0,hist
 for index, case in ipairs(cases) do
   vim.cmd('enew!')
   type_keys('i<Esc>')
-  vim.api.nvim_buf_set_lines(0, 0, -1, false, case.lines)
+  -- An empty text has no lines, as an empty file. The one that this would put is a line for dd.
+  if not vim.deep_equal(case.lines, { '' }) then vim.api.nvim_buf_set_lines(0, 0, -1, false, case.lines) end
   vim.api.nvim_win_set_cursor(0, { case.row + 1, case.col })
   for name in ('0123456789-abq/'):gmatch('.') do vim.fn.setreg(name, '') end
   vim.fn.setreg('"', '')

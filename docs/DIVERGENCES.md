@@ -286,6 +286,10 @@ What nobody has recorded, and is not as Vim either:
   file by itself, and nobody tells it to the module.
 - A command that changes nothing, as CTRL-A in a line without a number, `x` in an empty line or `:s/$//`, is no step of undo.
   In Neovim one `u` is spent on it, and `U` is of that line.
+- After an insert that deleted letters from before its start, as `A` and CTRL-W, `` `[ `` is where the new text starts. In Vim it
+  stays in the old column, which may be after that text.
+- `U` after a `:s` that puts a line break writes the old line in the place of the first of the two. Neovim writes it over the
+  second one, where another text was, and Vim 9.2 does nothing.
 - `gq` asks the app for `format`, as `=`, and the app says how. So does `gw` while `'textwidth'` is 0. `gr` and `gR` are `r`
   and `R`.
 - `gw` never puts code after a `//` that was in the line before: `// one` and `int x = 1;` stay two lines (`wrap-comment`).

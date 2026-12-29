@@ -1820,27 +1820,28 @@ static void the_dot_after_a_normal_ends_its_insert(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
-/// `C` and `cc`. `"_y` fills nothing, and leaves the marks.
+/// `C` and `cc`. `"_y` fills nothing, and leaves the marks. A new text without letters has no line,
+/// and after `ix<Esc>x` it has one.
 static void an_empty_line_fills_its_register(void) {
     static const typed_case cases[] = {
         {"abc d", "yww\"_yl`]ix<Esc>", "abcx d", 3},
         {"abc d", "ywlv\"_y`]ix<Esc>", "abcx d", 3},
         {"abc d", "ywl\"_yy`]ix<Esc>", "abcx d", 3},
         {"abc d", "ylw\"_yb`]ix<Esc>", "xabc d", 0},
-        {"", "ccX<Esc>[p", "\nX", 0},
-        {"", "ccX<Esc>P", "\nX", 0},
-        {"", "ccX<Esc>p", "X\n", 2},
+        {"", "ix<Esc>xccX<Esc>[p", "\nX", 0},
+        {"", "ix<Esc>xccX<Esc>P", "\nX", 0},
+        {"", "ix<Esc>xccX<Esc>p", "X\n", 2},
         {"a\n\nb", "xjC<Esc>P", "\n\nb", 1},
         {"a\n\nb", "xjc$<Esc>P", "\n\nb", 1},
         {"a\n\nb", "xjcg_<Esc>P", "\n\nb", 1},
         {"a\n\nb", "\"qxj\"qC<Esc>\"qP", "\n\nb", 1},
         {"a\n\nb", "xjC<Esc>\"-P", "\n\nb", 1},
         {"a\n\nb", "xjcvl<Esc>P", "\n\nb", 1},
-        {"", "Sq<Esc>P", "\nq", 0},
-        {"", "c_q<Esc>P", "\nq", 0},
-        {"", "\"qccq<Esc>\"qP", "\nq", 0},
-        {"", "\"qccq<Esc>\"1P", "\nq", 0},
-        {"", "Vcq<Esc>P", "\nq", 0},
+        {"", "ix<Esc>xSq<Esc>P", "\nq", 0},
+        {"", "ix<Esc>xc_q<Esc>P", "\nq", 0},
+        {"", "ix<Esc>x\"qccq<Esc>\"qP", "\nq", 0},
+        {"", "ix<Esc>x\"qccq<Esc>\"1P", "\nq", 0},
+        {"", "ix<Esc>xVcq<Esc>P", "\nq", 0},
         {"ab\n", "yljC<Esc>P", "ab\n", 3},
         {"ab\n", "yljcEX<Esc>P", "ab\nX", 3},
         // `""` is the register of yanks for a delete too.

@@ -99,7 +99,7 @@ static bool ex_lines_delete_each(bk_vim_window *window, bk_vim_frame *frame) {
     bk_vim_change_at(window, place);
     if (!bk_vim_edits_apply(window, &edits)) return false;
     bk_vim_last_line_forget(window);
-    if (is_all) window->buffer->version_emptied = bk_vim_version(window);
+    if (is_all) bk_vim_lines_none_set(window->buffer);
     const uint32_t most = ex_lines_last(window);
     const uint32_t there = is_last ? most : bk_vim_place_of(window, place).row;
     bk_vim_ex_go(window, there < most ? there : most);

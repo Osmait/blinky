@@ -319,9 +319,20 @@ static void wrap_paragraph(wrap_work *work, uint32_t first, uint32_t last) {
     wrap_changed(work);
 }
 
-/// The marks and the cursor, after the edits. `end` is where the last row ends.
-static void wrap_done(
-    const wrap_work *work, const bk_vim_region *region, uint32_t cursor, uint32_t end) {
+/// Where an area starts: a block does in its first corner.
+static bk_vim_place wrap_start(const bk_vim_window *window, const bk_vim_region *region) {
+    bk_vim_place start = region->start;
+    BK_ASSERT(region->start.row <= region->end.row);
+    if (region->kind == BK_VIM_BLOCK) {
+        start.column = bk_vim_column_byte(window, start.row, region->left, false);
+    }
+    return start;
+}
+
+/// The marks and the cursor, after the edits. `start` is where the area did before them, and `end`
+/// where the last row ends.
+static void wrap_done(const wrap_work *work, const bk_vim_region *region, bk_vim_place start,
+    uint32_t cursor, uint32_t end) {
     bk_vim_window *window = work->window;
     BK_ASSERT(cursor <= bk_vim_size(window));
     BK_ASSERT(end <= bk_vim_size(window));
@@ -333,7 +344,7 @@ static void wrap_done(
     bk_vim_change_marks(window, bk_vim_byte_of(window, last), bk_vim_byte_of(window, last));
     // As in Vim, of one line `[ has the column of the cursor, and `] is before it.
     bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_START],
-        bk_vim_byte_of(window, bk_vim_in_line(window, region->start)));
+        bk_vim_byte_of(window, bk_vim_in_line(window, start)));
     if (work->changed == BK_VIM_NOWHERE) return;
     const uint32_t changed = bk_vim_place_of(window, work->changed).row;
     window->change_mark = work->is_line_after ? bk_vim_line_next(window, changed) : work->changed;
@@ -385,8 +396,9 @@ bool bk_vim_wrap(bk_vim_window *window, const bk_vim_region *region) {
     if (work.changed != BK_VIM_NOWHERE) {
         work.changed = bk_vim_edits_move(&work.edits, work.changed, false);
     }
+    const bk_vim_place start = wrap_start(window, region);
     if (!bk_vim_edits_apply(window, &work.edits)) return false;
     if (work.moves_rows) bk_vim_last_line_forget(window); // As in Vim, `U` is of one line.
-    wrap_done(&work, region, cursor, end);
+    wrap_done(&work, region, start, cursor, end);
     return true;
 }

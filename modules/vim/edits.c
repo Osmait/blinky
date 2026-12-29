@@ -66,6 +66,28 @@ uint64_t bk_vim_version(const bk_vim_window *window) {
     return info.version;
 }
 
+void bk_vim_lines_none_set(bk_vim_buffer *buffer) {
+    blk_document_info info = {.size = sizeof(info)};
+    const blk_result got = blk_document_info_get(buffer->document, &info);
+    BK_ASSERT(got == BLK_OK);
+    BK_ASSERT(blk_text_end(blk_document_text(buffer->document)).byte == 0);
+    buffer->version_emptied = info.version;
+    buffer->content_emptied = info.content;
+}
+
+bool bk_vim_lines_none(const bk_vim_window *window) {
+    const bk_vim_buffer *buffer = window->buffer;
+    if (buffer->version_emptied == UINT64_MAX) return false;
+    blk_document_info info = {.size = sizeof(info)};
+    const blk_result got = blk_document_info_get(buffer->document, &info);
+    BK_ASSERT(got == BLK_OK);
+    // The numbers of the content start again after so many changes.
+    const bool is_near = info.version - buffer->version_emptied <= UINT32_MAX;
+    const bool has_none = is_near && info.content == buffer->content_emptied;
+    BK_ASSERT(!has_none || bk_vim_size(window) == 0);
+    return has_none;
+}
+
 uint32_t bk_vim_edits_move(const bk_vim_edits *edits, uint32_t place, bool goes_after) {
     int64_t moved = 0;
     for (uint32_t index = 0; index < edits->count; index += 1) {

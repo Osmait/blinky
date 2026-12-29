@@ -273,6 +273,7 @@ static bk_vim_buffer *module_buffer(struct blk_vim *vim, blk_document *document)
     free->document = document;
     free->options = vim->buffer_options;
     free->version_emptied = UINT64_MAX;
+    if (blk_text_end(blk_document_text(document)).byte == 0) bk_vim_lines_none_set(free);
     module_tags_start(vim, document);
     return free;
 }

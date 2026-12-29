@@ -94,6 +94,11 @@ void bk_vim_undo_second_now(bk_vim_window *window, uint32_t tag);
 
 uint64_t bk_vim_version(const bk_vim_window *window);
 
+/// The text has no lines, as when all of them are deleted. The empty one that is there is not a
+/// line, so no register gets it. After an undo or a redo that leaves it so, it has none again.
+void bk_vim_lines_none_set(bk_vim_buffer *buffer);
+bool bk_vim_lines_none(const bk_vim_window *window);
+
 void bk_vim_mark_set(const bk_vim_window *window, bk_vim_mark *mark, uint32_t place);
 void bk_vim_mark_clear(const bk_vim_window *window, bk_vim_mark *mark);
 

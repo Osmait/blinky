@@ -390,7 +390,11 @@ static uint32_t insert_edits_word(const bk_vim_window *window, bk_vim_place at, 
     const bk_vim_keywords *keywords = &window->buffer->options.keywords;
     uint32_t to = at.column;
     BK_ASSERT(to <= line.size);
-    while (to > 0 && to != stop && bk_vim_near_is_blank(&line, to - 1U)) to -= 1;
+    while (to > 0 && to != stop) {
+        const uint32_t before = bk_vim_near_before(&line, to);
+        if (!bk_vim_near_is_blank(&line, before)) break; // With a mark over it, it is one too.
+        to = before;
+    }
     if (to == stop || to == 0) return to;
     const uint32_t kind = bk_vim_letter_kind(
         keywords, bk_vim_near_letter(&line, bk_vim_near_before(&line, to)), false);

@@ -380,6 +380,13 @@ static bk_vim_progress global_lost(bk_vim_window *window, bk_vim_frame *frame) {
     return BK_VIM_STEP_FAILS;
 }
 
+/// Where a `:g` whose `:s` changed something ends, also if its last one failed.
+static void global_first_letter(bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    bk_vim_ex_go(window, bk_vim_place_of(window, window->cursor).row);
+}
+
 bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
     bk_vim_window *window = &vim->windows[frame->window - 1U];
     if (frame->kind == BK_VIM_FRAME_LINE) return bk_vim_ex_next(window, frame);
@@ -404,9 +411,7 @@ bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
         return is_typed ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
     }
     if (is_last) {
-        if (frame->has_replaced) {
-            bk_vim_ex_go(window, bk_vim_place_of(window, window->cursor).row);
-        }
+        if (frame->has_replaced) global_first_letter(window);
         const bk_vim_text output = bk_vim_kept_text(&frame->output);
         if (output.size > 0) bk_vim_say(window, BK_VIM_SAYS, output);
         return BK_VIM_STEP_ENDS;
@@ -418,5 +423,8 @@ bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
         return bk_vim_ex_do_at_once(window, frame) ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
     }
     global_next_line(window, frame);
-    return bk_vim_ex_run(window, frame->command) ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
+    if (bk_vim_ex_run(window, frame->command)) return BK_VIM_STEP_AGAIN;
+    // It ends here, as `run_drop_global` ends one whose command has several parts.
+    if (frame->has_replaced) global_first_letter(window);
+    return BK_VIM_STEP_FAILS;
 }

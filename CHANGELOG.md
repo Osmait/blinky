@@ -14,6 +14,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - **Vim**: `%` on the `#` of `#define X(a)` goes to the `)`. It only stayed there if the line was not a condition as `#if`.
 - The web: `select` with something that is not a list, and `measure` that is not a function, throw a `BlinkyError` of the code
   `invalid`. The first one stopped the module, and every document of the page with it.
+- **Vim**: `dd`, `cc` and `:d` in a text without lines leave the registers as they were, also after an undo that leaves it so. One
+  `dd` too many put an empty line over the last one that was deleted, and `p` gave that.
+- **Vim**: CTRL-W takes a blank with a mark over it as a blank, and goes on to the word before it. A `:g` whose last `:s` has no
+  line to go to ends at the first letter, as the others. `` `[ `` after `gw` of a block is its first corner.
 - `blinky_treesitter.h` said 4 to 10 for each KiB in `steps_max`, and real code takes 9 to 26: with 10, a file of the largest size
   had **no colours at all**. It says 200 now. An app that followed the old number should change its own.
 - **Vim**: `:let mapleader = " "`, as in most `vimrc` files, sets the leader of the mappings that come after it, and

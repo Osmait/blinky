@@ -2787,6 +2787,31 @@ static void the_blanks_of_enter_are_not_of_the_line_of_undo(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+/// The last `:s` had no line to go to, and the ones before it changed something.
+static void a_global_that_fails_ends_at_a_letter(void) {
+    static const commands_row rows[] = {{"a\n\tb c", ":g/^/.,+1s/b/x/<CR>", "a\n\tx c", 3, NULL},
+        {"a\n\tb c\n\td", ":g/^/+1s/b/x/<CR>", "a\n\tx c\n\td", 8, NULL},
+        {"a\n\tb\n\tc", ":v/two/+1s/\\n/Z\\r/<CR>", "a\n\tbZ\n\tc", 7, NULL},
+        {"a\n\tb c", ":g/^/+1s/z/x/<CR>", "a\n\tb c", 2, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
+/// There is no line to take away, so the registers stay. After an `x` there is one.
+static void a_text_without_lines_leaves_the_registers(void) {
+    static const commands_row rows[] = {{"", ":let @\"=\"z\"<CR>ddp", "z", 0, NULL},
+        {"", ":let @\"=\"z\"<CR>ccx<Esc>p", "xz", 1, NULL},
+        {"", ":let @\"=\"z\"<CR><C-v>cx<Esc>p", "xz", 1, NULL},
+        {"", ":let @\"=\"z\"<CR>:d<CR>p", "z", 0, NULL},
+        {"", ":let @\"=\"z\"<CR>dGp", "z", 0, NULL},
+        {"", ":let @a=\"z\"<CR>\"add\"ap", "z", 0, NULL},
+        {"a", ":let @\"=\"z\"<CR>ddddp", "\na", 1, NULL},
+        // It has none again after an undo or a redo that leaves it so.
+        {"abc", "ddix<Esc>uddp", "\nabc", 1, NULL}, {"abc", "ddu<C-r>ddp", "\nabc", 1, NULL},
+        {"abc", "ddSab<Esc>u.p", "ab\nabc", 3, NULL}, {"", "ix<Esc>uyyddp", "\n", 1, NULL},
+        {"abc", "xxxix<Esc>uddp", "\n", 1, NULL}, {"a", ":let @\"=\"z\"<CR>xddp", "\n", 1, NULL}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(undo_of_a_range_leaves_the_cursor),
         TEST_CASE(a_match_over_lines_is_not_found_again_inside),
@@ -2853,6 +2878,8 @@ int main(void) {
         TEST_CASE(a_backslash_takes_the_pattern_of_its_sign),
         TEST_CASE(a_tilde_is_the_text_of_each_time), TEST_CASE(a_refused_pattern_is_remembered),
         TEST_CASE(a_loose_mark_is_of_the_blank_before),
-        TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo)};
+        TEST_CASE(the_blanks_of_enter_are_not_of_the_line_of_undo),
+        TEST_CASE(a_global_that_fails_ends_at_a_letter),
+        TEST_CASE(a_text_without_lines_leaves_the_registers)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

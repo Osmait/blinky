@@ -219,19 +219,11 @@ static bool operators_delete_chars(
     return true;
 }
 
-/// All the lines went away, and the empty one that is there is not a line of the text.
-static bool operators_has_none(const bk_vim_window *window) {
-    BK_ASSERT(window->buffer != NULL);
-    const bool has_none = window->buffer->version_emptied == bk_vim_version(window);
-    BK_ASSERT(!has_none || bk_vim_size(window) == 0);
-    return has_none;
-}
-
 static bool operators_delete_lines(
     bk_vim_window *window, const bk_vim_region *region, uint32_t reg) {
     const uint32_t last = bk_vim_row_last(window);
     BK_ASSERT(region->end.row <= last);
-    if (operators_has_none(window)) return true;
+    if (bk_vim_lines_none(window)) return true;
     uint32_t start = bk_vim_line_start(window, region->start.row);
     const uint32_t end = bk_vim_line_next(window, region->end.row);
     // The last line takes the line break before it, so that no empty line is left.
@@ -250,7 +242,7 @@ static bool operators_delete_lines(
     }
     bk_vim_last_line_forget(window);
     if (region->start.row == 0 && region->end.row == last) {
-        window->buffer->version_emptied = bk_vim_version(window);
+        bk_vim_lines_none_set(window->buffer);
     }
     const uint32_t last_now = bk_vim_row_last(window);
     // What went away may leave the end of a fold as the last line.
@@ -401,7 +393,7 @@ static bool operators_change_chars(
     // `C` in an empty line leaves nothing in the register. `s`, and a selection, leave it as it
     // was.
     const bool is_empty_kept = region->is_inclusive && !region->is_visual;
-    const bool is_kept = start != end || (is_empty_kept && !operators_has_none(window));
+    const bool is_kept = start != end || (is_empty_kept && !bk_vim_lines_none(window));
     if (is_kept && !bk_vim_delete_keep(window, region, reg)) return false;
     if (region->end.row > region->start.row + 1U) {
         bk_vim_marks_leave(window, region->start.row + 1U, region->end.row - 1U);
@@ -423,7 +415,7 @@ static bool operators_change_lines(
     const uint32_t end = bk_vim_line_end(window, region->end.row);
     BK_ASSERT(start + indent <= end);
     if (!bk_vim_change_fits(window, start + indent, end, (bk_vim_text){0})) return false;
-    if (!operators_has_none(window) && !bk_vim_delete_keep(window, region, reg)) return false;
+    if (!bk_vim_lines_none(window) && !bk_vim_delete_keep(window, region, reg)) return false;
     if (region->end.row > row) bk_vim_marks_leave(window, row + 1U, region->end.row);
     if (start + indent < end && !bk_vim_change_gone(window, start + indent, end)) return false;
     if (region->end.row > row) bk_vim_last_line_forget(window);
@@ -451,7 +443,8 @@ static bool operators_change_block(
         count += 1;
     }
     const bool deletes = reg == 0 || bk_vim_register_is_writable(reg);
-    if (deletes && !bk_vim_delete(window, region, reg)) return false;
+    const bool has_text = !bk_vim_lines_none(window);
+    if (deletes && has_text && !bk_vim_delete(window, region, reg)) return false;
     uint32_t main = 0;
     for (uint32_t index = 0; index < count; index += 1) {
         const uint32_t row = places[index];

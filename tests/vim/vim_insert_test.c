@@ -1454,6 +1454,15 @@ static void a_snippet_goes_on_with_the_insert(void) {
     }
 }
 
+/// CTRL-W takes the word before some blanks, and a blank with a mark over it is one of them.
+static void a_blank_with_a_mark_is_no_word(void) {
+    static const typed_case cases[] = {{"09 \xCC\x81x", "$i<C-w><Esc>", "x", 0},
+        {"ab \xCC\x81", "A<C-w><Esc>", "", 0}, {"ab \xCC\x81 ", "A<C-w><Esc>", "", 0},
+        {"a \xCC\x81\xCC\x81x", "$i<C-w><Esc>", "x", 0}, {"\t\xCC\x81x", "$i<C-w><Esc>", "\tx", 0},
+        {"x\xCC\x81y ab", "$i<C-w><Esc>", "x\xCC\x81y b", 4}};
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(replace_mode_gives_back_only_what_it_took),
         TEST_CASE(replace_mode_goes_over_the_line_breaks),
@@ -1484,6 +1493,7 @@ int main(void) {
         TEST_CASE(a_paste_is_the_same_each_time), TEST_CASE(the_rows_of_an_insert_wait_for_its_end),
         TEST_CASE(the_rows_of_a_change_wait_for_its_end),
         TEST_CASE(the_rows_that_wait_go_with_other_commands),
-        TEST_CASE(a_base_of_a_code_may_come_after_its_digits)};
+        TEST_CASE(a_base_of_a_code_may_come_after_its_digits),
+        TEST_CASE(a_blank_with_a_mark_is_no_word)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

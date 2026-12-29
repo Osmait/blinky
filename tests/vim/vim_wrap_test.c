@@ -255,12 +255,23 @@ static void without_a_width_the_app_is_asked(void) {
     }
 }
 
+/// The first corner of the block, and not the start of its first line.
+static void the_mark_of_a_wrapped_block_is_its_corner(void) {
+    static const wrap_row rows[] = {{"-7", ":set tw=5<CR>l<C-v>gw0`[", "-7", 1},
+        {"-7\nx", ":set tw=5<CR>l<C-v>jgw0`[", "-7 x", 1},
+        {"-7 a b", ":set tw=4<CR>l<C-v>gw0`[", "-7 a\nb", 1},
+        {"abcd\nefgh", ":set tw=20<CR>3l<C-v>jhgw0`[", "abcd efgh", 2},
+        {"\xE6\x97\xA5xy\nab", ":set tw=20<CR>l<C-v>jgw0`[", "\xE6\x97\xA5xy ab", 3}};
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(paragraphs_are_joined_and_broken),
         TEST_CASE(the_indentation_is_the_one_of_the_first_line),
         TEST_CASE(comments_keep_their_sign), TEST_CASE(a_blank_with_a_mark_is_no_gap),
         TEST_CASE(what_is_another_way_on_purpose), TEST_CASE(the_cursor_stays_on_its_letter),
         TEST_CASE(marks_undo_and_repeat_know_it), TEST_CASE(the_lines_are_the_ones_of_the_motion),
-        TEST_CASE(without_a_width_the_app_is_asked)};
+        TEST_CASE(without_a_width_the_app_is_asked),
+        TEST_CASE(the_mark_of_a_wrapped_block_is_its_corner)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
