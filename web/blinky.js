@@ -539,6 +539,9 @@ class BlinkyEditor {
         const struct = "blk_view_settings";
         const at = memory.exports.web_editor_look(here);
         const { measure, ...rest } = options;
+        if (measure !== undefined && measure !== null && typeof measure !== "function") {
+            throw new BlinkyError("`measure` is a function, or null", "invalid");
+        }
         const isOtherFont = measure !== undefined || rest.letterWidth !== undefined;
         const letterWidth = rest.letterWidth ?? this.#letterWidth;
         for (const [name, field] of Object.entries(VIEW_WIDTHS)) {
@@ -660,6 +663,9 @@ class BlinkyEditor {
     select(selections) {
         const { memory } = this.#shared;
         const here = this.#here;
+        if (!Array.isArray(selections)) {
+            throw new BlinkyError("the selections are a list, as `[{ cursor: 3 }]`", "invalid");
+        }
         const size = memory.sizeOf("blk_selection");
         return memory.block(selections.length * size, (at) => {
             for (const [index, { cursor, anchor = cursor }] of selections.entries()) {

@@ -107,6 +107,8 @@ export class Memory {
     }
 
     take(bytes) {
+        // The module would stop, and every document of the page with it.
+        if (!(bytes > 0)) throw new BlinkyError(`${bytes} bytes are none`, "invalid");
         const at = this.exports.web_take(bytes) >>> 0;
         if (at === 0) throw new BlinkyError(`there is no memory for ${bytes} bytes`, "outOfMemory");
         return at;

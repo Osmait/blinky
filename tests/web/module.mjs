@@ -4,10 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { test as nodeTest } from "node:test";
 import { pathToFileURL } from "node:url";
+import { inspect } from "node:util";
 
 const folder = process.env.BLINKY_WEB;
 const { BlinkyError, load, themed } =
     await import(pathToFileURL(path.join(folder, "blinky.js")).href);
+const { Memory } = await import(pathToFileURL(path.join(folder, "memory.js")).href);
 const bytes = fs.readFileSync(path.join(folder, "blinky.wasm"));
 const compiled = await WebAssembly.compile(bytes);
 const blinky = await load(compiled);
@@ -849,6 +851,131 @@ test("what is used wrong is said, and closed things too", () => {
     assert.throws(() => blinky.open("", { room: 5e9 }), { code: "limitReached" });
     assert.equal(blinky.languageOf("a.cpp"), "cpp");
     assert.equal(blinky.languageOf("a.nothing"), null);
+});
+
+// Right values for each function of `blinky.d.ts`. One without them here fails.
+const CALLS = {
+    Blinky: { memory: [], languageOf: ["a.c", "int a;"], open: ["a", { language: "c" }] },
+    BlinkyText: { end: [], text: [0, 3], line: [0], lineText: [0], positionOf: [1],
+        placeOf: [{ line: 0, column: 1 }], file: [{ newline: "lf", hasMark: false }] },
+    BlinkySnapshot: { release: [] },
+    BlinkyDocument: { info: [], snapshot: [], changes: [], marksClear: [0], close: [],
+        editor: [{ ...VIEW, measure: () => 8, settings: { tabSize: 2 } }],
+        edit: [[{ start: 0, end: 1, text: "b" }]],
+        mark: [{ look: "error", start: 0, end: 1, paint: ["text"], grows: "endAfter" }],
+        markChange: [{ index: 0, age: 1 }, { look: "error", start: 0 }],
+        markRemove: [{ index: 0, age: 1 }], markPlace: [{ index: 0, age: 1 }] },
+    BlinkyEditor: { settings: [{ tabSize: 2, autoIndent: "keep" }],
+        viewSettings: [{ ...VIEW, measure: () => 8, wrap: "on" }], focus: [true],
+        run: ["paste", { text: "a", texts: ["a", "b"] }], type: ["a"], answer: [],
+        select: [[{ cursor: 1, anchor: 0 }]], copied: [], word: [1], rest: [1],
+        fold: ["foldLevel", { levels: 1 }], foldPress: [0, true], find: [{ text: "a" }],
+        findClose: [], findDo: ["go", 1], findState: [], findSeed: [], view: [], scroll: [10, 0],
+        reveal: [1, { end: 2, kind: "top", how: ["isMouse"] }], hit: [1, 1], box: [1, 0],
+        frame: [], close: [] },
+};
+
+// Some values with a wrong one in the place of each one of them, and of each one inside of it.
+function* wrongOnes(value) {
+    yield* [{ cursor: 3 }, 5, -1, NaN, "x", true, null, undefined, [], [null], new Set([value]),
+        () => ({})];
+    if (typeof value !== "object") return;
+    for (const [name, inside] of Object.entries(value)) {
+        for (const wrong of wrongOnes(inside)) {
+            const copy = Array.isArray(value) ? [...value] : { ...value };
+            copy[name] = wrong;
+            yield copy;
+        }
+    }
+}
+
+// Calls one function with some values, on objects of its own, and leaves nothing open.
+function callOnce(name, called, values) {
+    const document = blinky.open("if (a) {\n    b\n}\n", { language: "c" });
+    const editor = name === "BlinkyEditor" ? document.editor(VIEW) : null;
+    const snapshot = name === "BlinkySnapshot" ? document.snapshot() : null;
+    document.mark({ look: "error", start: 0, end: 4 });
+    const one = { Blinky: blinky, BlinkyText: document, BlinkyDocument: document }[name] ??
+        editor ?? snapshot;
+    const open = [editor, snapshot, document].filter((last) => last !== null);
+    try {
+        const given = one[called](...values);
+        if (typeof (given?.close ?? given?.release) === "function") open.unshift(given);
+        if (editor !== null && called !== "close") editor.frame();
+    } catch (error) {
+        if (!(error instanceof TypeError || error instanceof BlinkyError)) throw error;
+        if (error.code === "failure") throw error;
+    }
+    for (const last of open) {
+        try {
+            (last.close ?? last.release).call(last);
+        } catch (error) {
+            assert.equal(error.code, "closed"); // By the call.
+        }
+    }
+}
+
+for (const [name, functions] of Object.entries(CALLS)) {
+    test(`a wrong value for ${name} never stops the module`, () => {
+        const types = fs.readFileSync(path.join(folder, "blinky.d.ts"), "utf8");
+        const start = `export interface ${name}(?: extends \\w+)? {`;
+        const [, inside] = new RegExp(`${start}([^]*?)\n}`).exec(types);
+        const named = [...inside.matchAll(/^ {4}(\w+)\(/gm)].map(([, one]) => one);
+        assert.deepEqual(Object.keys(functions).toSorted(), named.toSorted());
+        withEditor("another file", {}, (other) => {
+            for (const [called, right] of Object.entries(functions)) {
+                for (const values of [right, ...wrongOnes(right)]) {
+                    if (!Array.isArray(values)) continue;
+                    try {
+                        callOnce(name, called, values);
+                        assert.equal(other.type("x"), "ok");
+                    } catch (error) {
+                        assert.fail(`${called}(${inspect(values)}): ${error.stack}`);
+                    }
+                }
+            }
+        });
+    });
+}
+
+test("the package never asks for a block of no size", () => {
+    const { exports } = new WebAssembly.Instance(compiled, { blinky: {
+        measure() {},
+        fail() {
+            throw new Error("the module stopped");
+        },
+    } });
+    assert.equal(exports.web_start(), 0);
+    const memory = new Memory(exports);
+    for (const wrong of [NaN, 0, -1, undefined]) {
+        assert.throws(() => memory.take(wrong), { code: "invalid" });
+    }
+    memory.give(memory.take(8), 8);
+});
+
+test("what is not a list of selections selects nothing", () => {
+    withEditor("my text", {}, (editor) => {
+        editor.select([{ anchor: 1, cursor: 2 }]);
+        for (const wrong of [{ cursor: 3 }, 3, new Set([{ cursor: 1 }]), null, undefined, "abc",
+            { length: 1 }]) {
+            assert.throws(() => editor.select(wrong), { code: "invalid" });
+            assert.deepEqual(editor.selections, [{ anchor: 1, cursor: 2 }]);
+        }
+        assert.equal(editor.select([]), "invalid");
+        assert.equal(editor.type("x"), "ok");
+    });
+});
+
+test("a `measure` that is no function is refused", () => {
+    withEditor("ab", {}, (editor) => {
+        for (const wrong of [5, "8", {}, true]) {
+            assert.throws(() => editor.viewSettings({ measure: wrong }), { code: "invalid" });
+            assert.equal(editor.frame().rows[0].width, 16);
+        }
+        editor.viewSettings({ measure: () => 5 });
+        editor.viewSettings({ measure: null, measuresLetters: false });
+        assert.equal(editor.frame().rows[0].width, 16);
+    });
 });
 
 // Every name that the module has is in the types, and no other one.
