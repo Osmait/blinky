@@ -315,14 +315,61 @@ void bk_vertical_row_height_set(bk_projection *projection, uint32_t row_height) 
     bk_vertical_refresh(projection, (bk_line){0}, bk_spans_lines(&projection->spans));
 }
 
-static void zone_refresh(bk_projection *projection, uint32_t place, bool is_first) {
+// How high a zone is where it is now: nothing if it is not seen.
+static uint32_t zone_height_now(const bk_projection *projection, bk_mark zone) {
+    const bk_heights *heights = &projection->heights;
+    BK_ASSERT(bk_marks_is_used(&heights->zones, zone));
+    const uint32_t height = bk_heights_of_zone(heights, zone.index, projection->row_height);
+    if (heights->entries[zone.index].is_first) return height;
+    const uint32_t place = bk_marks_range(&heights->zones, zone).start;
+    const uint32_t line = line_of(projection, place);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bool is_line_end = place == ends_of(&reader, line).end;
+    BK_ASSERT(height <= BK_HEIGHT_MAX);
+    return zone_is_seen(projection, zone.index, line, is_line_end) ? height : 0;
+}
+
+static bool line_has_tall(const bk_projection *projection, uint32_t line) {
+    const bk_marks *tall = &projection->heights.tall;
+    BK_ASSERT(line < bk_spans_lines(&projection->spans));
+    if (tall->count == 0) return false;
+    const bk_reader reader = bk_document_reader(projection->document);
+    const line_ends ends = ends_of(&reader, line);
+    BK_ASSERT(ends.start <= ends.end);
+    bk_marks_walk walk = bk_marks_search(
+        tall, (bk_mark_range){.start = ends.start, .end = ends.end});
+    bk_mark_found found;
+    return bk_marks_next(tall, &walk, &found);
+}
+
+// A zone went from one height to another one. The others of its line are as they were, so only the
+// difference counts: many changes in one line do not look at all of its zones each time.
+static void zone_follow(
+    bk_projection *projection, uint32_t place, bool is_first, uint32_t before, uint32_t after) {
+    bk_heights *heights = &projection->heights;
     BK_ASSERT(projection->document != NULL);
-    BK_ASSERT(!is_first || projection->heights.zones.count >= projection->heights.first_count);
+    BK_ASSERT(!is_first || heights->zones.count >= heights->first_count);
+    heights->loaded.is_valid = false;
     if (is_first) {
-        first_refresh(projection);
-    } else {
-        bk_vertical_refresh(projection, (bk_line){line_of(projection, place)}, 1);
+        BK_ASSERT(heights->first_height >= before);
+        heights->first_height = heights->first_height - before + after;
+        return;
     }
+    const uint32_t line = line_of(projection, place);
+    if (line_has_tall(projection, line)) {
+        // Whether its rows may be tall depends on what everything adds up to.
+        bk_vertical_refresh(projection, (bk_line){line}, 1);
+        return;
+    }
+    bk_span_extra extra = bk_spans_at_line(&projection->spans, line).extra;
+    BK_ASSERT(extra.rows == 0);
+    BK_ASSERT(extra.height >= before);
+    if (before == after) return;
+    extra.height = extra.height - before + after;
+    // As in `line_refresh`: the rows after it may move.
+    bk_projection_unmeasure(projection, (bk_line){line});
+    projection->measures += 1;
+    bk_spans_extra_set(&projection->spans, line, extra);
 }
 
 bk_result bk_vertical_zone_add(
@@ -334,7 +381,8 @@ bk_result bk_vertical_zone_add(
     const bk_reader reader = bk_document_reader(projection->document);
     if (!bk_reader_is_place(&reader, own.place)) return BK_INVALID;
     const bk_result result = bk_heights_zone_add(&projection->heights, &own, added);
-    if (result == BK_OK) zone_refresh(projection, own.place, own.is_first);
+    if (result != BK_OK) return result;
+    zone_follow(projection, own.place, own.is_first, 0, zone_height_now(projection, *added));
     return result;
 }
 
@@ -343,8 +391,9 @@ void bk_vertical_zone_remove(bk_projection *projection, bk_mark zone) {
     BK_ASSERT(bk_marks_is_used(&projection->heights.zones, zone));
     const uint32_t place = bk_marks_range(&projection->heights.zones, zone).start;
     const bool is_first = projection->heights.entries[zone.index].is_first;
+    const uint32_t before = zone_height_now(projection, zone);
     bk_heights_zone_remove(&projection->heights, zone);
-    zone_refresh(projection, place, is_first);
+    zone_follow(projection, place, is_first, before, 0);
 }
 
 bk_result bk_vertical_zone_change(bk_projection *projection, bk_mark zone, uint32_t height) {
@@ -352,9 +401,10 @@ bk_result bk_vertical_zone_change(bk_projection *projection, bk_mark zone, uint3
     BK_ASSERT(bk_marks_is_used(&projection->heights.zones, zone));
     bk_zone_entry *entry = &projection->heights.entries[zone.index];
     if (height > (entry->is_in_rows ? BK_ROW_PARTS_MAX : BK_HEIGHT_MAX)) return BK_INVALID;
+    const uint32_t before = zone_height_now(projection, zone);
     entry->height = height;
     const uint32_t place = bk_marks_range(&projection->heights.zones, zone).start;
-    zone_refresh(projection, place, entry->is_first);
+    zone_follow(projection, place, entry->is_first, before, zone_height_now(projection, zone));
     return BK_OK;
 }
 

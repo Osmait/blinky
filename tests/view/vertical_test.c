@@ -476,6 +476,109 @@ static void rows_that_are_near_are_the_same(void) {
     projection_close();
 }
 
+// Many zones in a few lines, one after another. The slow way adds all of them up each time.
+#define MANY_LINES 5U
+#define MANY_BYTES 4U // Of a line, with its break.
+
+typedef struct many {
+    bk_mark marks[ZONES_MAX];
+    bk_zone_options zones[ZONES_MAX];
+    uint32_t count;
+    bool is_hidden[MANY_LINES];
+    bk_mark tall; // The row of the second line.
+    bool is_tall;
+} many;
+
+static uint64_t many_height(const many *self, uint32_t row_height) {
+    uint64_t height = 0;
+    for (uint32_t line = 0; line < MANY_LINES; line += 1) {
+        height += self->is_hidden[line] ? 0U : row_height;
+    }
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        const bk_zone_options *zone = &self->zones[index];
+        const uint32_t line = zone->place / MANY_BYTES;
+        const bool is_line_end = zone->place % MANY_BYTES == MANY_BYTES - 1U;
+        // It goes with the line after it, and the last one, which is empty, is always hidden.
+        const uint32_t with = is_line_end ? line + 1U : line;
+        const bool is_seen = zone->is_first || zone->is_in_hidden ||
+                             (with < MANY_LINES && !self->is_hidden[with]);
+        const uint32_t own = zone->is_in_rows ? zone->height / BK_ROW_PARTS * row_height
+                                              : zone->height;
+        height += is_seen ? own : 0U;
+    }
+    return height;
+}
+
+static void many_change(many *self, test_random *random) {
+    const uint32_t action = test_random_next(random) % 5U;
+    const uint32_t index = self->count > 0 ? test_random_next(random) % self->count : 0;
+    const uint32_t height = test_random_next(random) % 4U;
+    if (action < 2 && self->count < ZONES_MAX) {
+        const uint32_t kinds = test_random_next(random);
+        bk_zone_options *zone = &self->zones[self->count];
+        *zone = (bk_zone_options){.place = test_random_next(random) % (MANY_LINES * MANY_BYTES),
+            .height = height,
+            .ordinal = (int32_t)(kinds % 3U),
+            .is_in_rows = kinds / 3U % 3U == 0,
+            .is_first = kinds / 9U % 6U == 0,
+            .is_in_hidden = kinds / 54U % 4U == 0};
+        if (zone->is_in_rows) zone->height *= BK_ROW_PARTS;
+        if (zone->is_first) zone->place = 0;
+        TEST_CHECK(bk_vertical_zone_add(&projection, zone, &self->marks[self->count]) == BK_OK);
+        self->count += 1;
+    } else if (action == 2 && self->count > 0) {
+        bk_vertical_zone_remove(&projection, self->marks[index]);
+        self->count -= 1;
+        self->marks[index] = self->marks[self->count];
+        self->zones[index] = self->zones[self->count];
+    } else if (action == 3 && self->count > 0) {
+        bk_zone_options *zone = &self->zones[index];
+        zone->height = zone->is_in_rows ? height * BK_ROW_PARTS : height;
+        const bk_mark mark = self->marks[index];
+        TEST_CHECK(bk_vertical_zone_change(&projection, mark, zone->height) == BK_OK);
+    } else if (action == 4) {
+        const uint32_t line = test_random_next(random) % MANY_LINES;
+        const bk_result result = self->is_hidden[line] ? bk_projection_show(&projection,
+                                                             (bk_line){line}, 1, BK_HIDDEN_BY_APP)
+                                                       : bk_projection_hide(&projection,
+                                                             (bk_line){line}, 1, BK_HIDDEN_BY_APP);
+        TEST_CHECK(result == BK_OK || result == BK_INVALID); // The last one that is seen.
+        if (result == BK_OK) self->is_hidden[line] = !self->is_hidden[line];
+    }
+}
+
+static void many_tall(many *self) {
+    const bk_mark_range range = {.start = 5, .end = 6};
+    const uint32_t parts = BK_ROW_PARTS * 3U;
+    if (self->is_tall) {
+        bk_vertical_tall_remove(&projection, self->tall);
+    } else {
+        TEST_CHECK(bk_vertical_tall_add(&projection, range, parts, &self->tall) == BK_OK);
+    }
+    self->is_tall = !self->is_tall;
+}
+
+static void many_zones_of_a_line_add_up(void) {
+    for (uint32_t seed = 1; seed <= 60; seed += 1) {
+        projection_open("abc\nabc\nabc\nabc\nabc\n", 0, 256);
+        TEST_CHECK(bk_projection_hide(&projection, (bk_line){MANY_LINES}, 1, BK_HIDDEN_BY_APP) ==
+                   BK_OK); // The empty one at the end.
+        bk_vertical_row_height_set(&projection, 10);
+        test_random random = {.state = seed};
+        many self = {.count = 0};
+        for (uint32_t step = 0; step < 300; step += 1) {
+            many_change(&self, &random);
+            if (test_random_next(&random) % 16U == 0) many_tall(&self);
+            const uint64_t more = self.is_tall && !self.is_hidden[1] ? 20U : 0U;
+            TEST_CHECK(bk_vertical_height(&projection) == many_height(&self, 10) + more);
+            for (uint32_t index = 0; index < self.count; index += 1) {
+                (void)zone_place(&projection, self.marks[index]);
+            }
+        }
+        projection_close();
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_heights_of_monaco),
@@ -492,6 +595,7 @@ int main(void) {
         TEST_CASE(another_document),
         TEST_CASE(what_is_too_high_is_refused),
         TEST_CASE(rows_that_are_near_are_the_same),
+        TEST_CASE(many_zones_of_a_line_add_up),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

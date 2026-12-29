@@ -140,6 +140,7 @@ static void view_open(growth_world *self, const growth_row *row, blk_allocator a
         .allocator = allocator,
         .editor = self->editor,
         .row_bytes_max = row->bidi,
+        .zones_max = CURSORS_MAX,
         .settings = &settings,
         .bidi_bytes_max = row->bidi};
     TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);

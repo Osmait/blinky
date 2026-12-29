@@ -173,6 +173,29 @@ static void run_scroll(growth_world *world, const growth_row *row) {
     TEST_CHECK(blk_view_scroll_set(world->view, info.height / 3U, 0) == BLK_OK);
 }
 
+/// Many zones in one place, as the lenses of a text that was deleted: they come, change and go.
+/// With `flags`, before the first row. The change leaves them without height, so the text is seen.
+static void run_zones(growth_world *world, const growth_row *row) {
+    const uint32_t count = world->size;
+    blk_mark *zones = malloc(count * sizeof(*zones));
+    TEST_CHECK(zones != NULL);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const blk_zone zone = {.size = sizeof(zone),
+            .flags = row->flags,
+            .height = 3,
+            .ordinal = (int32_t)(index % 7U)};
+        TEST_CHECK(blk_view_zone_add(world->view, &zone, &zones[index]) == BLK_OK);
+    }
+    for (uint32_t index = 0; index < count; index += 1) {
+        TEST_CHECK(blk_view_zone_change(world->view, zones[index], 0) == BLK_OK);
+    }
+    growth_frame(world);
+    for (uint32_t index = 1; index < count; index += 1) {
+        TEST_CHECK(blk_view_zone_remove(world->view, zones[index]) == BLK_OK);
+    }
+    free(zones);
+}
+
 static void run_narrow(growth_world *world, const growth_row *row) {
     (void)row;
     blk_view_settings settings = {.size = sizeof(settings)};
@@ -1216,6 +1239,9 @@ const growth_row growth_rows[] = {
         .is_in_turns = true),
     DO("all the matches", SAME, MIDDLE, AS_MUCH, AS_MUCH, SELECT_MATCHES, .prepare = prepare_word),
     // Find.
+    RUN("many zones in a line", CODE, START, AS_MUCH, HARDLY, zones, .is_still = true),
+    RUN("many zones before the first row", CODE, START, AS_MUCH, HARDLY, zones,
+        .flags = BLK_ZONE_IS_FIRST, .is_still = true),
     RUN("undo and redo of many steps", CODE, START, AS_MUCH, AS_MUCH, steps,
         .prepare = prepare_steps),
     RUN("search", CODE, MIDDLE, AS_MUCH, HARDLY, search, .letters = "value", .is_still = true),
