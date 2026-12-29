@@ -175,8 +175,9 @@ void bk_vim_run_abort(bk_vim_window *window) {
     // goes on. As in Vim, it does not if something was said.
     const bool is_inside = vim->frames_count > window->held.frames;
     const bool has_said = window->message.size > 0 && window->message_level == BK_VIM_FAILS;
-    if (!is_inside || has_said) window->held.is_held = false;
-    bk_vim_type_drop(vim);
+    const bool is_quiet = bk_vim_type_is_quiet(vim);
+    if (!is_quiet && (!is_inside || has_said)) window->held.is_held = false;
+    if (!is_quiet) bk_vim_type_drop(vim);
     bk_vim_area_fails(window);
     BK_ASSERT(window->pending.keys_count == 0);
 }

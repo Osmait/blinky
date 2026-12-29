@@ -46,6 +46,7 @@ void bk_vim_line_open(bk_vim_window *window, uint32_t kind, bk_vim_text text, ui
     line->paste = BK_VIM_PASTE_NONE;
     line->is_confirm = false;
     line->has_typed = false;
+    line->has_area = false;
     const bool is_set = bk_vim_kept_set(&line->text, text);
     BK_ASSERT(is_set);
     line->cursor = line->text.size;

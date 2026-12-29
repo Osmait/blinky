@@ -146,7 +146,7 @@ static bool normal_move(bk_vim_window *window, const bk_vim_move *move) {
     if (!target.is_short) return true;
     // The motion fails, but the cursor stays where it got.
     bk_vim_ring(window);
-    bk_vim_type_drop(window->vim);
+    if (!bk_vim_type_is_quiet(window->vim)) bk_vim_type_drop(window->vim);
     bk_vim_area_fails(window);
     return true;
 }

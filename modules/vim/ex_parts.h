@@ -180,6 +180,11 @@ bk_vim_progress bk_vim_ex_next(bk_vim_window *window, bk_vim_frame *frame);
 /// Whether a `:g` is going on.
 bool bk_vim_ex_in_global(const bk_vim_window *window);
 
+/// The column where a command that goes to another line leaves the cursor. In a line that was
+/// opened from an area it is the one of the end that moved, until something else takes the cursor
+/// away.
+uint32_t bk_vim_ex_want(bk_vim_window *window);
+
 /// A `:s` changed something. The `:g` that it is in, if any, ends at the first letter of a line.
 void bk_vim_ex_global_replaced(bk_vim_window *window);
 

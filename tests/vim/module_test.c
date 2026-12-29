@@ -685,8 +685,8 @@ static void a_command_of_the_app_takes_only_what_it_says(void) {
         {"Quiet a name", 0, "E488: Trailing characters: a name"},
         {"Quiet! a", BLK_VIM_COMMAND_BANG, "E488: Trailing characters: a"},
         {"Quiet a name", BLK_VIM_COMMAND_ARGUMENTS, ""},
-        // The ones of the module take what they took.
-        {"2,3edit! a", 0, ""}};
+        // The ones of the module too.
+        {"2,3edit! a", 0, "E481: No range allowed"}, {"edit! a", 0, ""}, {"2,3write! a", 0, ""}};
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
         vim_world world;
         const bool is_asked = cases[index].message[0] == 0;

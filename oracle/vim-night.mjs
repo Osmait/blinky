@@ -27,7 +27,7 @@ const many = (most, make) => Array.from({ length: 1 + pick(most) }, make).join('
 // The text ---------------------------------------------------------------------------------------
 
 const WORDS = ['one', 'two', 'a', 'foo_bar', 'x1', '-7', '09', '0x1f', 'é', 'ñandú', '日本', '...', '==', ';', ',', '"a b"', '\'c\'', '(', ')', '(a, b)',
-	'{', '}', '[1]', '<p>', '</p>', 'end.', 'Yes!', '\\', '/', '#', '*'];
+	'{', '}', '[1]', '#define X(a)', '#if (a)', '<p>', '</p>', 'end.', 'Yes!', '\\', '/', '#', '*'];
 /** A `\r` is part of how a line ends here, and a letter for Vim. */
 const ODD = odd.map(({ text }) => text).filter(text => !text.includes('\r'));
 const ODD_WORDS = ODD.filter(text => !text.includes('\n'));
@@ -223,8 +223,19 @@ const kinds = [
 	// A mark beside lines that go in, also where a line is empty: before it and after it are one place then.
 	[2, () => `${maybe(2, () => 'O<Esc>')}ma${one(['yyp', 'yyP', 'yy2p', 'yyjp', 'yykP', 'o<Esc>', 'O<Esc>', ':t.<CR>', ':t-1<CR>', ':t$<CR>', ':m0<CR>', ':m$<CR>', 'Vyp', 'yypyyP'])}${one(['`ax', '`aiX<Esc>', 'd`a', 'y\'aP'])}`],
 	// An operator that waits for a `:normal`, which finds what it looks for or not, as a text object of a mapping.
-	[2, () => `${one(['d', 'c', 'y', 'gU', '>'])}:normal! ${one(['', 'l', 'j', 'w', 'vl'])}${one(['f(', 'fo', 'lf(', 'vi(', 'vi"', '9j', 'n', ':noh<C-v><CR>', ':2<C-v><CR>',
+	[2, () => `${one(['d', 'c', 'y', 'gU', '>'])}:${one(['', '', 'silent! '])}normal! ${one(['', 'l', 'j', 'w', 'vl'])}${one(['f(', 'fo', 'lf(', 'vi(', 'vi"', '9j', 'n', ':noh<C-v><CR>', ':2<C-v><CR>',
 		':s/o/0/<C-v><CR>', ':g/zz/d<C-v><CR>', ':foo<C-v><CR>'])}<CR>${one(['', '', 'x', 'zx<Esc>', 'zx<Esc>j.', 'j.', 'P'])}<Esc>`],
+	// The range that `:` writes from an area, and what is typed after it.
+	[2, () => `${one(['v', 'vj', 'Vj', 'v$', 'vl', '<C-v>jl'])}:${one(['', '', 'silent! ', 'keepjumps ', ' ', ':'])}${one(['', '', '1', '2', '+1', ',$', '<C-u>', '<C-u>2', '<C-u>2|'])}${one([
+		'', 'd', 'y', 't.', 'm0', 'p', 'noh', 'set sw=3', 'nnoremap Q x', 'normal! x', 'normal! j', 's/a/X/', 'let @a="Z"', '>', 'k b', 'd!', 'redo', 'noh|d', 'silent! noh|d', 'j'])}<CR>${one(['', 'j', 'x', 'k'])}`],
+	// After `:silent!` a key that fails ends only its own command, and what comes after it goes on.
+	[2, () => {
+		const fails = () => one(['f(', 'dvi(', '9k', '`q', "d'q", 'fQx', 'd9k', 'vi"', '99l', '/QQ<C-v><CR>', ':s/QQ/x/<C-v><CR>', ':foo<C-v><CR>', ':/QQ/d<C-v><CR>', '<C-v><Esc>', 'ci"', '%', '@z']);
+		const does = () => one(['x', 'A;<C-v><Esc>', 'dw', 'j', 'l', '~', 'iZ<C-v><Esc>', 'w', 'v', 'yyp']);
+		const line = `silent! ${one(['', '', '', '%', '1,2', 'g/./', 'g/o/', 'keepjumps '])}normal! ${fails()}${does()}${maybe(2, () => fails() + does())}`;
+		return one([`:${line}<CR>`, `:${line}<CR>x`, `:g/./${line.replace('silent! g/o/', 'silent! ').replace('silent! g/./', 'silent! ')}<CR>`,
+			`:nnoremap Q :silent! ${one(['s/QQ/x/', 'foo', '/QQ/d', "'qd", 'normal! f('])}<lt>CR>${one(['x', 'dw', 'iZ<lt>Esc>'])}<CR>Q`]);
+	}],
 	// What `:normal` leaves open for its next line, and the lines that a `:g` still has to go to.
 	[2, () => `:${one(['%', '1,2', '2,3', '.,$', 'g/./', 'g/o/', 'v/\\w/'])}normal ${one(['vl', 'v', 'V', 'lv', 'vlo', 'vd', 'vj', 'Vj', 'V<C-v><Esc>', 'v$'])}<CR>${one(['', 'd<Esc>', 'x', 'y<Esc>'])}`],
 	[2, () => `:${one(['g/^$/', 'v/\\w/', 'v/o/'])}${one(['', '', '1,2', '-1'])}normal ${one(['gJ', 'J', 'yyp', 'yyP', 'yyjp', 'jo', 'kO', 'dd', 'ddp', '2gJ'])}<CR>`],

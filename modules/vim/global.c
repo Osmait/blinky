@@ -111,6 +111,7 @@ bool bk_vim_frame_push(bk_vim_window *window, bk_vim_frame *frame) {
     frame->keys_below = vim->typeahead.count;
     frame->scratch_used = vim->scratch.used;
     frame->change_depth = window->change_depth;
+    frame->is_quiet = bk_vim_type_is_quiet(vim);
     vim->frames[vim->frames_count] = *frame;
     vim->frames_count += 1;
     vim->keys_window = window->id;

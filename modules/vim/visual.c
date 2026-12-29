@@ -579,6 +579,7 @@ static bool visual_open_line(bk_vim_window *window, uint32_t key) {
         return true;
     }
     const bk_vim_region region = bk_vim_visual_region(window);
+    (void)bk_vim_want(window);
     (void)visual_size(window);
     visual_leave(window, &region);
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
@@ -586,6 +587,7 @@ static bool visual_open_line(bk_vim_window *window, uint32_t key) {
     bk_vim_pending_clear(window);
     const bk_vim_text rows = key == '!' ? BK_VIM_TEXT("'<,'>!") : BK_VIM_TEXT("'<,'>");
     bk_vim_line_open(window, ':', rows, count);
+    window->line.has_area = true;
     return true;
 }
 

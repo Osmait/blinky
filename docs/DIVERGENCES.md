@@ -367,4 +367,5 @@ them starts to work, so the list stays true.
   is E446: Neovim opens an empty one.
 - `:changes` shows the places around the one of the window, and 60 bytes of each line: a message here has 1 KiB.
 - `:silent`, `:keepjumps`, `:keepmarks`, `:keeppatterns`, `:lockmarks` and `:noautocmd` may go before a command, and only that:
-  the messages, the marks, the jumps and the last search are as without them. `:silent!` does not hide an error.
+  the messages, the marks, the jumps and the last search are as without them. `:silent!` shows the error, and as in Vim it
+  ends only the command that failed: the keys of a `:normal` or of a mapping, and the operator that waits, go on.

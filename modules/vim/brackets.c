@@ -435,7 +435,8 @@ bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place, bool *i
     }
     const uint32_t blanks = bk_vim_blanks(line);
     const bool is_hash = blanks < line.size && line.bytes[blanks] == '#';
-    if (is_hash && at <= blanks) {
+    const bool is_directive = brackets_condition_of(window, place->row) != CONDITION_NONE;
+    if (is_directive && at <= blanks) { // In `#define X(a)` it is a letter as any other.
         *is_condition = true;
         return brackets_match_condition(window, place);
     }

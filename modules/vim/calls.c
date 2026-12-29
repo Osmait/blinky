@@ -342,6 +342,7 @@ blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line,
     BK_ASSERT(window->buffer != NULL);
     vim->keys_window = window->id;
     window->is_failed = false;
+    window->line.has_area = false;
     bk_vim_change_typed(window); // As a line that a person typed.
     const bool wants_again = window->wants_again;
     window->command_want = bk_vim_want(window);

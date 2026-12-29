@@ -252,7 +252,7 @@ static bool ex_lines_copy_each(bk_vim_window *window, bk_vim_frame *frame) {
 
 static bool ex_lines_copy(bk_vim_window *window, const bk_vim_ex_command *command) {
     if (command->global != NULL) return ex_lines_copy_each(window, command->global);
-    const uint32_t want = bk_vim_want(window);
+    const uint32_t want = bk_vim_ex_want(window);
     const bk_vim_ex_range *range = &command->range;
     int64_t row = 0;
     if (!ex_lines_target(window, command->argument, &row)) return false;
@@ -296,7 +296,7 @@ static bool ex_lines_move_text(bk_vim_window *window, const bk_vim_ex_range *ran
 }
 
 static bool ex_lines_move(bk_vim_window *window, const bk_vim_ex_command *command) {
-    const uint32_t want = bk_vim_want(window);
+    const uint32_t want = bk_vim_ex_want(window);
     const bk_vim_ex_range *range = &command->range;
     const uint32_t last = bk_vim_row_last(window);
     int64_t row = 0;
@@ -392,7 +392,7 @@ static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *comma
 static bool ex_lines_show(bk_vim_window *window, const bk_vim_ex_command *command) {
     bk_vim_ex_range own = command->range;
     const bk_vim_ex_range *range = &own;
-    const uint32_t want = bk_vim_want(window);
+    const uint32_t want = bk_vim_ex_want(window);
     if (!bk_vim_ex_count(window, &own, command->argument)) return false;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     BK_ASSERT(range->last <= bk_vim_row_last(window));

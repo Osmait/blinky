@@ -4,6 +4,14 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: after `:silent!`, and in what it runs, a key or a command that fails ends alone, and what comes after it goes on, as in
+  Vim: `:onoremap ae :<C-u>silent! normal! kV2j<CR>` works also on the first line.
+- **Vim**: from a selection, `:silent! 1d` and `:keepjumps 1d` go by the range that `:` writes, and not only by the `1`: they
+  deleted **another line**. A command that takes no range, as `:noh` or `:let`, says E481 there and what comes after its `|` is not
+  done, and one that takes no `!` says E477.
+- **Vim**: `:9|d` in a text of five lines is E16, as in Vim. It deleted **the last line**. `:9` alone goes to the last line.
+- **Vim**: `:2`, `:t.`, `:m0` and `:p` from a selection leave the cursor in the column of its end that moved.
+- **Vim**: `%` on the `#` of `#define X(a)` goes to the `)`. It only stayed there if the line was not a condition as `#if`.
 - `blinky_treesitter.h` said 4 to 10 for each KiB in `steps_max`, and real code takes 9 to 26: with 10, a file of the largest size
   had **no colours at all**. It says 200 now. An app that followed the old number should change its own.
 - **Vim**: `:let mapleader = " "`, as in most `vimrc` files, sets the leader of the mappings that come after it, and

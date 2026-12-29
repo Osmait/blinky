@@ -32,6 +32,10 @@ bk_vim_typed bk_vim_type_take(struct blk_vim *vim);
 /// The keys that nobody typed go away, but the ones that a command before this one left below.
 void bk_vim_type_drop(struct blk_vim *vim);
 
+/// Whether what runs now is after a `:silent!`, or inside of what one runs: an error ends only its
+/// own command, and the keys after it go on.
+bool bk_vim_type_is_quiet(const struct blk_vim *vim);
+
 /// Forgets all of them.
 void bk_vim_type_clear(struct blk_vim *vim);
 

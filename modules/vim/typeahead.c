@@ -137,6 +137,12 @@ bk_vim_typed bk_vim_type_take(struct blk_vim *vim) {
     return typed;
 }
 
+bool bk_vim_type_is_quiet(const struct blk_vim *vim) {
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    if (vim->is_quiet) return true;
+    return vim->frames_count > 0 && vim->frames[vim->frames_count - 1U].is_quiet;
+}
+
 void bk_vim_type_drop(struct blk_vim *vim) {
     bk_vim_typeahead *typeahead = &vim->typeahead;
     const uint32_t below = vim->frames_count == 0 ? 0
