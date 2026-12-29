@@ -45,16 +45,25 @@ static uint32_t value_of_name(void *context, const char *name, uint32_t name_byt
     return self->count - 1U;
 }
 
-static uint32_t query_read(const char *name, char *query) {
+/// `name` is from the folder of the queries on. A zero goes after its text.
+static uint32_t file_read(const char *name, char *text, uint32_t text_bytes_max) {
     char path[512];
-    const int length = snprintf(path, sizeof(path), "%s/%s.scm", TEST_QUERIES_FOLDER, name);
+    const int length = snprintf(path, sizeof(path), "%s/%s", TEST_QUERIES_FOLDER, name);
     TEST_CHECK(length > 0 && (size_t)length < sizeof(path));
     FILE *file = fopen(path, "rb");
     TEST_CHECK(file != NULL);
-    const size_t bytes = fread(query, 1, QUERY_BYTES_MAX, file);
+    const size_t bytes = fread(text, 1, text_bytes_max, file);
     TEST_CHECK(fclose(file) == 0);
-    TEST_CHECK(bytes > 0 && bytes < QUERY_BYTES_MAX);
+    TEST_CHECK(bytes > 0 && bytes < text_bytes_max);
+    text[bytes] = 0;
     return (uint32_t)bytes;
+}
+
+static uint32_t query_read(const char *name, char *query) {
+    char file[64];
+    const int length = snprintf(file, sizeof(file), "%s.scm", name);
+    TEST_CHECK(length > 0 && (size_t)length < sizeof(file));
+    return file_read(file, query, QUERY_BYTES_MAX);
 }
 
 typedef struct world {
@@ -778,6 +787,94 @@ static void the_steps_end(void) {
     world_close(&self);
 }
 
+/// How many steps the header says for each KiB of the largest text.
+static uint32_t steps_of_the_header(void) {
+    static char header[TEXT_BYTES_MAX];
+    (void)file_read("../../../include/blinky_treesitter.h", header, sizeof(header));
+    static const char before[] = "// For the largest text: ";
+    const char *place = strstr(header, before);
+    TEST_CHECK(place != NULL);
+    uint32_t steps = 0;
+    for (place += sizeof(before) - 1U; *place >= '0' && *place <= '9'; place += 1) {
+        steps = steps * 10U + (uint32_t)(*place - '0');
+    }
+    TEST_CHECK(steps > 0);
+    TEST_CHECK(strncmp(place, " for each KiB", 13) == 0);
+    return steps;
+}
+
+/// An app that gives the steps of the comment has the colours of real files of its largest size.
+static void the_steps_of_the_header_are_enough(void) {
+    static const struct {
+        const char *query;
+        const blk_ts_grammar *(*grammar)(void);
+        const char *file;
+    } files[] = {{"c", blk_ts_grammar_c, "../../../src/edit/lines.c"},
+        {"c", blk_ts_grammar_c, "../../../include/blinky.h"},
+        {"javascript", blk_ts_grammar_javascript, "../../../web/blinky.js"}};
+    static char query[QUERY_BYTES_MAX];
+    static char text[TEXT_BYTES_MAX];
+    static world self;
+    const uint64_t for_each_kib = steps_of_the_header();
+    for (uint32_t index = 0; index < sizeof(files) / sizeof(files[0]); index += 1) {
+        const uint32_t query_bytes = query_read(files[index].query, query);
+        const uint32_t bytes = file_read(files[index].file, text, sizeof(text));
+        world_open_query(&self, files[index].grammar(), query, query_bytes, text, 64U << 20U);
+        const blk_allocator allocator = app_allocator(&self.memory);
+        const blk_ts_parse_options options = {.size = sizeof(options),
+            .block_bytes = 64U << 20U,
+            .stack_bytes = 256U << 10U,
+            .tokens_max = TOKENS_MAX,
+            .steps_max = for_each_kib * bytes / 1024U};
+        blk_ts_parse *parse = NULL;
+        TEST_CHECK(blk_ts_parse_create(&allocator, self.language, &options, &parse) == BLK_OK);
+        TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_OK);
+        uint32_t state = BLK_TS_MORE;
+        uint32_t answers = 0;
+        while (state == BLK_TS_MORE || state == BLK_TS_ANSWER) {
+            state = blk_ts_parse_run(parse, 100);
+            if (state != BLK_TS_ANSWER) continue;
+            // The document has room for the tokens of a part of it.
+            uint32_t left_out = 0;
+            TEST_CHECK(blk_ts_parse_publish(parse, self.given, &left_out) == BLK_OK);
+            answers += 1;
+        }
+        TEST_CHECK(state == BLK_TS_END);
+        TEST_CHECK(answers > 0);
+        blk_ts_parse_destroy(parse);
+        world_close(&self);
+    }
+}
+
+/// A wrong text of the largest size that never ends has its colours when it is corrected.
+static void a_long_text_that_never_ends_is_tried_again(void) {
+    static const char wrong[] = "return(<a /b} c={d}>e ";
+    static char query[QUERY_BYTES_MAX];
+    static char text[8192];
+    static world self;
+    const uint32_t query_bytes = query_read("tsx", query);
+    uint32_t start = 0;
+    while (start + 64U < sizeof(text)) start = text_put(text, start, "// one more line\n");
+    const uint32_t end = text_put(text, start, wrong);
+    world_open_query(&self, blk_ts_grammar_tsx(), query, query_bytes, text, 1U << 20U);
+    const blk_allocator allocator = app_allocator(&self.memory);
+    const blk_ts_parse_options options = {.size = sizeof(options),
+        .block_bytes = 64U << 20U,
+        .stack_bytes = 256U << 10U,
+        .tokens_max = TOKENS_MAX,
+        .steps_max = (uint64_t)steps_of_the_header() * end / 1024U};
+    blk_ts_parse *parse = NULL;
+    TEST_CHECK(blk_ts_parse_create(&allocator, self.language, &options, &parse) == BLK_OK);
+    TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(parse, self.given, 100) == BLK_TS_FULL);
+    TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_NOTHING_TO_DO);
+    text_write(&self, start + 9U, start + 13U, " b");
+    TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(parse, self.given, 100) == BLK_TS_END);
+    blk_ts_parse_destroy(parse);
+    world_close(&self);
+}
+
 static void commands_of_every_kind(void) {
     static world self;
     static uint8_t values[TEXT_BYTES_MAX];
@@ -1403,6 +1500,8 @@ int main(void) {
         TEST_CASE(other_line_ends_change_nothing),
         TEST_CASE(painting_stops),
         TEST_CASE(the_steps_end),
+        TEST_CASE(the_steps_of_the_header_are_enough),
+        TEST_CASE(a_long_text_that_never_ends_is_tried_again),
         TEST_CASE(commands_of_every_kind),
         TEST_CASE(another_thread_runs_meanwhile),
         TEST_CASE(a_text_that_does_not_fit),

@@ -68,21 +68,22 @@ void blk_ts_language_destroy(blk_ts_language *language);
 // None of these may be zero.
 typedef struct blk_ts_parse_options {
     uint32_t size; // sizeof(blk_ts_parse_options)
-    // For tree-sitter, from 1 KiB to 4 GiB less 65 bytes. With 64 MiB, files of 1.5 to 2.25 MiB
-    // fit.
+    // For tree-sitter, from 1 KiB to 4 GiB less 65 bytes. With 64 MiB, files of some 2 MiB fit.
     uint32_t block_bytes;
     uint32_t stack_bytes; // That it may use of the thread: 256 KiB is good. It needs 32 KiB more.
     uint32_t tokens_max;  // In one answer.
-    // For the largest text: 4 to 10 for each KiB of real code, 20 if it is dense. A text never has
-    // more than 500 and 500 for each KiB, as some that are wrong never end.
+    // For the largest text: 200 for each KiB. Real code takes 9 to 26 of them, and a text that
+    // needs more than there are has no colours at all. With 100 or less, one that is wrong and
+    // never ends is taken as too long, also after it is corrected. A text never has more than 500
+    // and 500 for each KiB.
     uint64_t steps_max;
 } blk_ts_parse_options;
 
 // What tree-sitter knows of one document.
 typedef struct blk_ts_parse blk_ts_parse;
 
-// **Allocates**, once, what the options say and 200 KiB more. The language lives longer. Any
-// thread, also while others run with the same language.
+// **Allocates**, once, `block_bytes`, 12 bytes for each one of `tokens_max`, and 53 KiB more. The
+// language lives longer. Any thread, also while others run with the same language.
 blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_language *language,
     const blk_ts_parse_options *options, blk_ts_parse **parse);
 

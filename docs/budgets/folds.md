@@ -70,6 +70,7 @@ of the ranges after it.
 | How each line starts | 2 bytes for each line. 4 are reserved, because a page may be half empty | `bk_indents`, one for each document |
 | The tree over the pages | 500 bytes for each 8 pages at most | The same |
 | The ranges | 45 bytes for each one that there may be, and 31 more for each one of the limit | `bk_folds`, one for each editor |
+| The lines of the cursors | 44 bytes for each cursor of the editor: 0.42 MiB with the usual 10,000 | The same |
 | The depths that are open | 12 KiB | The same |
 | What a view hides | 16 bytes for each range: what it hid before, and what it hides now | `bk_folding`, one for each view |
 
@@ -81,7 +82,7 @@ hand, `bench/folds.c` counts:
 | Lines | 23,800 | 238,000 | 2,378,000 |
 | How they start, reserved, with room for 10,000 lines more | 0.22 MiB | 1.06 MiB | 9.5 MiB |
 | Of that, the pages in use after reading everything | 0.05 MiB | 0.46 MiB | 4.5 MiB |
-| Ranges | 0.44 MiB | 0.44 MiB | 0.44 MiB |
+| Ranges, without the lines of the cursors | 0.44 MiB | 0.44 MiB | 0.44 MiB |
 | What a view hides | 0.09 MiB | 0.09 MiB | 0.09 MiB |
 
 Everything is reserved when each object is created. The app chooses how many lines and how many ranges.

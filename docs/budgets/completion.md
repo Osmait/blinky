@@ -40,11 +40,11 @@ accept it, the other edits and the command. Only the proposal that is accepted n
 What the usual limits take (`bk_completion_usual_limits`), with 64 bytes of text for each proposal. `completion_test.c`
 checks it.
 
-| Proposals | Memory |
-| --- | --- |
-| 1,000 | 0.4 MiB |
-| 10,000 | 1.7 MiB |
-| 100,000 | 14.4 MiB |
+| Proposals | Memory | What `blk_completion_create` asks for, with the text that one inserts and the one that is typed over |
+| --- | --- | --- |
+| 1,000 | 0.4 MiB | 0.58 MiB |
+| 10,000 | 1.7 MiB | 1.86 MiB |
+| 100,000 | 14.4 MiB | 14.56 MiB |
 
 | What | How much |
 | --- | --- |

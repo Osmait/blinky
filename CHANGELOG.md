@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- `blinky_treesitter.h` said 4 to 10 for each KiB in `steps_max`, and real code takes 9 to 26: with 10, a file of the largest size
+  had **no colours at all**. It says 200 now. An app that followed the old number should change its own.
 - **Vim**: `:let mapleader = " "`, as in most `vimrc` files, sets the leader of the mappings that come after it, and
   `:let maplocalleader` the one of `<localleader>`. Both were E15, and only `:set mapleader=,` did it.
 - **Vim**: `:\/` and `:\?` look for the last pattern of `/` or `:g`, and not for the one of a `:s`, which deleted another line.

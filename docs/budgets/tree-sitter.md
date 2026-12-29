@@ -98,7 +98,7 @@ take 510 steps, some 40 to 80 ms of the other thread for each key until they are
 each KiB, tokens of one letter some 50, and 48,000 open brackets take 821. In 3,600 files of nine languages none took a
 twentieth of what it has.
 
-The size is only the reason if the app gives less than 100 steps for each KiB, or less than 512 bytes of the block for each
+The size is only the reason if the app gives 100 steps for each KiB or less, or less than 512 bytes of the block for each
 byte. Only then the text waits until it has half the size. With any other reason, as brackets that are too deep for the
 stack, the next change is tried, because it may correct the text.
 

@@ -1395,8 +1395,8 @@ typedef struct blk_document_brackets_options {
     uint32_t reserved;
 } blk_document_brackets_options;
 
-// **Allocates**, once, up to 14 bytes for each one of `brackets_max`. BLK_BUSY if the colours have
-// others, and BLK_LIMIT_REACHED if too many objects follow the document.
+// **Allocates**, once, up to 14 bytes for each one of `brackets_max`, and 240 KB. BLK_BUSY if the
+// colours have others, and BLK_LIMIT_REACHED if too many objects follow the document.
 blk_result blk_document_brackets_create(
     const blk_document_brackets_options *options, blk_document_brackets **brackets);
 
@@ -3459,9 +3459,9 @@ void blk_next_edit_destroy(blk_next_edit *next_edit);
 // nothing, and BLK_LIMIT_REACHED if it does not fit. In both cases there is none.
 //
 // It compares what goes out with what comes in, all of it in this call, and who types waits for
-// it: 4 ms for 20 lines where every one changes, and 22 for 50, measured in one computer of 2026.
-// It stops after 4 million steps, so it is never much more than that, and then what it did not
-// compare is one piece. To see each change of a larger edit, it is better cut in several.
+// it: 4 ms for 20 lines where every one changes in part, measured in one computer of 2026. It
+// stops after 4 million steps, which are 20 to 45 ms there, and then what it did not compare is
+// one piece. To see each change of a larger edit, it is better cut in several.
 blk_result blk_next_edit_set(blk_next_edit *next_edit, const blk_suggestion *edit);
 
 typedef struct blk_next_edit_state {
@@ -3827,7 +3827,7 @@ typedef struct blk_smaller_options {
     uint32_t reserved; // Zero.
 } blk_smaller_options;
 
-// **Allocates**, once. A zero in a limit is the number that its comment says: 24 MiB with all.
+// **Allocates**, once. A zero in a limit is the number that its comment says: 23 MiB with all.
 // BLK_LIMIT_REACHED if one is too large.
 blk_result blk_smaller_create(const blk_smaller_options *options, blk_smaller **smaller);
 void blk_smaller_destroy(blk_smaller *smaller);
