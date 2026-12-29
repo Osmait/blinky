@@ -307,6 +307,8 @@ What nobody has recorded, and is not as Vim either:
   lines. In what goes by letters it is not: `x` and `dw` in the line of a closed fold take only letters of that line, and
   `w` goes over them. In Vim they take all of the fold, or jump over it, but it opens a fold when the cursor goes to one
   side, and its text is not seen. Here the app opens folds, and shows that line.
+- After `o`, `p` or `:put` on a closed fold it stays closed, but not at the end of the text, where the fold grows with what
+  goes after it. With the folds of the indentation `o` opens it too: for Monaco, an empty line after it is of the fold.
 - `it` and `at` with a count leave out what is inside of an element that is closed. Vim looks at no names there, so after
   `<p>a<br>b</p>` it counts that `<p>` as open. Tags that cross, as `<a><b></a></b>`, are not pairs in the same way either.
   A tag in the value of an attribute, as in `title="<b>"`, is never one here, and in Vim it may be. A quote that nobody

@@ -72,6 +72,14 @@ bk_vim_fold bk_vim_fold_of(const bk_vim_window *window, uint32_t row) {
     return folds_at(&screen, row);
 }
 
+bool bk_vim_fold_ends(const bk_vim_window *window, uint32_t row) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    if (row == bk_vim_row_last(window)) return false;
+    const bk_vim_fold fold = bk_vim_fold_of(window, row);
+    return fold.first < fold.last && fold.last == row;
+}
+
 bool bk_vim_fold_down(const bk_vim_window *window, uint32_t count, uint32_t *row) {
     const uint32_t last = bk_vim_row_last(window);
     bk_vim_screen screen = {0};

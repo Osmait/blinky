@@ -9,6 +9,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex.h"
+#include "vim/folds.h"
 #include "vim/indents.h"
 #include "vim/insert_parts.h"
 #include "vim/insert_places.h"
@@ -100,13 +101,15 @@ bool bk_vim_insert_open_rows(bk_vim_window *window, bk_vim_insert_kind kind, uin
     return true;
 }
 
-/// A line break with its indentation, where a line ends.
+/// A line break with its indentation, where a line ends. After a closed fold, a line before the
+/// next one.
 static bool insert_new_line(bk_vim_window *window, uint32_t row) {
-    const uint32_t at = bk_vim_line_end(window, row);
+    const bool is_next = bk_vim_fold_ends(window, row);
+    const uint32_t at = is_next ? bk_vim_line_next(window, row) : bk_vim_line_end(window, row);
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(at <= bk_vim_size(window));
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-    bk_vim_build_letter(&build, '\n');
+    if (!is_next) bk_vim_build_letter(&build, '\n');
     const bk_vim_place end = {.row = row, .column = bk_vim_line_size(window, row)};
     const bk_vim_comment comment = bk_vim_option_formats(window, 'o')
                                        ? bk_vim_comment_next(window, end, &build)
@@ -114,9 +117,10 @@ static bool insert_new_line(bk_vim_window *window, uint32_t row) {
     if (comment == BK_VIM_COMMENT_NONE && window->buffer->options.indents) {
         bk_vim_build_add(&build, bk_vim_indent_break(window, end));
     }
-    const bk_vim_text text = bk_vim_build_text(&build);
-    if (!bk_vim_change_lines(window, at, text, true)) return false;
-    window->cursor = at + text.size;
+    const uint32_t size = build.size;
+    if (is_next) bk_vim_build_letter(&build, '\n');
+    if (!bk_vim_change_lines(window, at, bk_vim_build_text(&build), !is_next)) return false;
+    window->cursor = at + size;
     bk_vim_last_line_forget(window);
     return true;
 }

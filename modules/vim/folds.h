@@ -16,6 +16,11 @@ typedef struct bk_vim_fold {
 /// The one that has a line, which is only that line if nothing is folded there.
 bk_vim_fold bk_vim_fold_of(const bk_vim_window *window, uint32_t row);
 
+/// Whether a line is the last one of a closed fold, with a line below. What goes after it is
+/// written before that one: a fold of the app grows with what is written at its end, and then it
+/// opens.
+bool bk_vim_fold_ends(const bk_vim_window *window, uint32_t row);
+
 /// Goes down or up some lines that are seen, or to the last or the first one if there are not so
 /// many. False if there is none that way.
 bool bk_vim_fold_down(const bk_vim_window *window, uint32_t count, uint32_t *row);

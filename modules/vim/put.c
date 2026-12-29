@@ -208,10 +208,14 @@ static void put_lines(put_work *work) {
     bk_vim_window *window = work->window;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     put_indent indent = {.wanted = put_wanted(work)};
-    const bool breaks_before = work->is_forward;
+    const bool is_next = work->is_forward && !work->splits &&
+                         bk_vim_fold_ends(window, work->at.row);
+    const bool breaks_before = work->is_forward && !is_next;
     uint32_t place = bk_vim_line_start(window, work->at.row);
     if (work->splits) {
         place += work->at.column;
+    } else if (is_next) {
+        place = bk_vim_line_next(window, work->at.row);
     } else if (work->is_forward) {
         place = bk_vim_line_end(window, work->at.row);
     }

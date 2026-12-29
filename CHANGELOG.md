@@ -24,6 +24,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   from an `A`, and CTRL-T and CTRL-D after it give the other lines only what was typed. They got a piece of the first line.
 - **Vim**: an operator that waits for a `:normal`, as the one of a text object made with a mapping, goes on when a key inside
   finds nothing, and with other `:` lines inside. After `cin(` with no bracket, what was typed ran as commands.
+- **Vim**: a closed fold stays closed after `yyp`, `Vyp`, `:put` and `o` on it. What went after it made it grow, and then
+  the app opened it.
 - **Vim**: a `~` in `:s` stands for the last replacement that is a text. After a `\=` it wrote the expression itself.
 - **Vim**: an insert over a block that begins with an arrow, Home or End, as `<C-v>jI<End>;<Esc>`, writes what was typed in
   each line, and not a letter of the first one.
