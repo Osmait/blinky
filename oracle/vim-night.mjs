@@ -200,6 +200,12 @@ const kinds = [
 	[2, () => `:${range()}s/${one(['a', 'o', '\\w\\+', ',', 'one'])}/${other()}/${one(['c', 'gc'])}<CR>${many(5, () => one(['n', 'n', 'y']))}${one(['q', 'l', 'a', ''])}<Esc>`],
 	// One that ends in a blank: a key of an insert, or the letter that `f` waits for.
 	[1, () => `:nnoremap Q ${one(['iZ ', 'f ', 'A é  ', 'r ', 'dt '])}<CR>${one(['', '<Esc>'])}Q${one(['<Esc>', ' <Esc>', 'x<Esc>'])}`],
+	// The leader of the mappings that come after it, as in a `vimrc`.
+	[1, () => {
+		const [value, keys] = one([['" "', ' '], ['","', ','], ["'g'", 'g'], ['"\\<lt>Space>"', ' '], ['"\\<lt>C-k>"', '<C-k>'], ['",".";"', ',;'], ["''", '\\']]);
+		const [name, written] = one([['mapleader', 'leader'], ['g:mapleader', 'Leader'], ['maplocalleader', 'localleader'], ['g:maplocalleader', 'LocalLeader']]);
+		return `:let ${name}${one(['=', ' = '])}${value}${one(['<CR>:', ' | '])}nnoremap <lt>${written}>x ${one(['x', 'dw', 'iZ<lt>Esc>'])}<CR>${keys}x${one(['', '.', `${keys}x`])}`;
+	}],
 	// A mapping that leaves the line open, and what is typed after it.
 	[1, () => `:nnoremap Q :${range()}s/${pattern()}/<CR>Q${other()}/${one(['', 'g'])}<CR>`],
 	[2, () => `m${one(['a', 'b', 'A'])}`],

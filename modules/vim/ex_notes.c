@@ -1,6 +1,7 @@
 // The commands of `:` about what the engine remembers: the registers, the marks and the options.
 #define BLK_UNSTABLE
 #include "base/assert.h"
+#include "base/memory.h"
 
 #include "vim/changes.h"
 #include "vim/edits.h"
@@ -213,9 +214,51 @@ static bool ex_notes_not_expression(bk_vim_window *window, bk_vim_text text) {
     return false;
 }
 
+/// Where a `:let` keeps the leader of the mappings that come later, or NULL if it is of something
+/// else. `*size` is what the name takes.
+static uint8_t *ex_notes_leader(struct blk_vim *vim, bk_vim_text argument, uint32_t *size) {
+    const uint32_t from = bk_vim_text_starts(argument, BK_VIM_TEXT("g:")) ? 2U : 0U;
+    uint32_t end = from;
+    while (end < argument.size && bk_vim_is_alpha(argument.bytes[end])) end += 1;
+    const bk_vim_text name = bk_vim_text_part(argument, from, end);
+    BK_ASSERT(end <= argument.size);
+    *size = end;
+    if (bk_vim_text_is(name, BK_VIM_TEXT("mapleader"))) return vim->options.leader;
+    if (bk_vim_text_is(name, BK_VIM_TEXT("maplocalleader"))) return vim->options.local_leader;
+    return NULL;
+}
+
+/// `:let mapleader = " "`. `rest` is what comes after the name.
+static bool ex_notes_let_leader(
+    bk_vim_window *window, uint8_t *leader, bk_vim_text argument, bk_vim_text rest) {
+    bk_vim_text value = {0};
+    BK_ASSERT(leader != NULL);
+    BK_ASSERT(rest.size <= argument.size);
+    if (!bk_vim_text_starts(rest, BK_VIM_TEXT("="))) {
+        return ex_notes_not_expression(window, argument);
+    }
+    rest = bk_vim_text_trim(bk_vim_text_part(rest, 1, rest.size));
+    if (!bk_vim_value_read(window, rest, NULL, &value)) return false;
+    if (window->vim->scratch.is_full) return false;
+    if (value.size >= BK_VIM_NAME_BYTES) {
+        bk_vim_fail(window, BK_VIM_TEXT("E474: Invalid argument: "), argument);
+        return false;
+    }
+    bk_memory_zero(leader, BK_VIM_NAME_BYTES);
+    if (value.size > 0) bk_memory_copy(leader, value.bytes, value.size);
+    return true;
+}
+
 /// `:let @a = 'x'`, and `:let @a .= 'x'`.
 static bool ex_notes_let(bk_vim_window *window, bk_vim_text argument) {
     struct blk_vim *vim = window->vim;
+    uint32_t name_size = 0;
+    BK_ASSERT(vim != NULL);
+    uint8_t *leader = ex_notes_leader(vim, argument, &name_size);
+    if (leader != NULL) {
+        const bk_vim_text after = bk_vim_text_part(argument, name_size, argument.size);
+        return ex_notes_let_leader(window, leader, argument, bk_vim_text_trim_start(after));
+    }
     if (argument.size < 2 || argument.bytes[0] != '@') {
         return ex_notes_not_expression(window, argument);
     }

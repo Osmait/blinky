@@ -303,19 +303,15 @@ static bool notation_read_plug(
     return true;
 }
 
-/// The letters of `<Leader>`, which has no notation of its own inside.
-static bool notation_read_leader(const struct blk_vim *vim, bk_vim_keys *keys) {
-    uint32_t at = 0;
-    BK_ASSERT(vim->options.leader[BK_VIM_NAME_BYTES - 1U] == 0);
-    const bk_vim_text leader = notation_string(
-        vim->options.leader[0] == 0 ? "\\" : (const char *)vim->options.leader);
-    while (at < leader.size) {
-        uint32_t point = 0;
-        if (!notation_letter(leader, at, &point)) return false;
-        bk_vim_keys_add(keys, point);
-        at += bk_utf8_point_bytes(point);
-    }
-    BK_ASSERT(at == leader.size);
+/// Adds the keys of `<Leader>` or `<LocalLeader>`, if `inner` is one. They have no notation of
+/// their own inside.
+static bool notation_read_leader(const struct blk_vim *vim, bk_vim_text inner, bk_vim_keys *keys) {
+    const bool is_local = bk_vim_text_is_like(inner, BK_VIM_TEXT("localleader"));
+    const uint8_t *leader = is_local ? vim->options.local_leader : vim->options.leader;
+    BK_ASSERT(leader[BK_VIM_NAME_BYTES - 1U] == 0);
+    BK_ASSERT(keys->scratch == &vim->scratch);
+    if (!is_local && !bk_vim_text_is_like(inner, BK_VIM_TEXT("leader"))) return false;
+    bk_vim_raw_read(notation_string(leader[0] == 0 ? "\\" : (const char *)leader), keys);
     return true;
 }
 
@@ -335,8 +331,7 @@ bool bk_vim_notation_read(struct blk_vim *vim, bk_vim_text text, bk_vim_keys *ke
             const uint32_t end = bk_vim_text_find(text, at + 1U, '>');
             const bk_vim_text inner = bk_vim_text_part(text, at + 1U, end);
             const bool is_closed = end < text.size && inner.size > 0;
-            if (is_closed && bk_vim_text_is_like(inner, BK_VIM_TEXT("leader"))) {
-                if (!notation_read_leader(vim, keys)) return false;
+            if (is_closed && notation_read_leader(vim, inner, keys)) {
                 at = end + 1U;
                 continue;
             }

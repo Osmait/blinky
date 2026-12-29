@@ -248,6 +248,11 @@ A letter may have several code points, as an emoji with its tone of skin or `e` 
 whole if it comes in one text. So outside of Insert mode, give what the keyboard or the input method writes together with
 `blk_vim_text`, where each letter is a key.
 
+The settings of a person are lines of `:` for `blk_vim_command`, one after another. `let mapleader = " "` sets what `<leader>`
+is in the mappings that come after it, and `let maplocalleader = ","` the one of `<localleader>`. Without them, both are a
+backslash. Of the language of Vim there is nothing else: another variable, an `if` or a function is an error in the message
+of the window, and the lines after it go on.
+
 `u` and CTRL-R leave the cursor where the command was typed, as Neovim 0.13 does, and not where the text changed.
 `:earlier 10s` and `:later 5m` go by the `time_ms` that you give with each key, so give a clock that goes on. The undo of a
 document is one line, and not the tree of Vim: `g-` and `g+` go where `u` and CTRL-R go, and a change after an undo forgets
@@ -272,14 +277,16 @@ int main(void) {
     app_start(&self);
     app_open(&self, "a.c", "int a;\nint b;\n");
     app_open(&self, "notes.txt", "one two\nthree\n");
-    // A line of the settings of a person.
+    // Some lines of the settings of a person.
     check(blk_vim_command(self.vim, self.file->window, piece("nnoremap Y y$"), 0), "map a key");
+    check(blk_vim_command(self.vim, self.file->window, piece("let mapleader = \" \""), 0), "the leader");
+    check(blk_vim_command(self.vim, self.file->window, piece("nnoremap <leader>w :w<CR>"), 0), "map");
 
     app_keys(&self, "wciwfour");
     blk_vim_state state = {.size = sizeof(state)};
     check(blk_vim_state_get(self.vim, self.file->window, &state), "look");
     (void)printf("inserting: %d\n", state.mode == BLK_VIM_INSERT);
-    app_keys(&self, "<Esc>j\"+p:w<CR>");
+    app_keys(&self, "<Esc>j\"+p<Space>w");
     text_print(blk_document_text(self.file->document));
 
     app_keys(&self, "osee a.c:2<Esc>0wgF");

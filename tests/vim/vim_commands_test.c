@@ -2446,6 +2446,46 @@ static void a_value_ends_where_its_command_does(void) {
     check_rows(rows, sizeof(rows) / sizeof(rows[0]));
 }
 
+/// The first lines of most `vimrc` files.
+static void a_let_sets_the_leader(void) {
+    static const commands_row rows[] = {
+        {"abc", ":let mapleader = \" \"<CR>:nnoremap <lt>leader>x x<CR><Space>x", "bc", 0, NULL},
+        {"abc", ":let mapleader=\",\"<CR>:nnoremap <lt>Leader>x x<CR>,x", "bc", 0, NULL},
+        {"abc", ":let mapleader = \"\\<lt>Space>\"<CR>:nnoremap <lt>leader>x x<CR><Space>x", "bc",
+            0, NULL},
+        {"abc", ":let g:mapleader = ','<CR>:nnoremap <lt>leader>x x<CR>,x", "bc", 0, NULL},
+        {"abc", ":let mapleader = \"\\<lt>F2>\"<CR>:nnoremap <lt>leader>x x<CR><F2>x", "bc", 0,
+            NULL},
+        {"abc", ":let mapleader = \"\\<lt>C-a>\"<CR>:nnoremap <lt>leader>x x<CR><C-a>x", "bc", 0,
+            NULL},
+        {"abc", ":let mapleader = ',' . ';'<CR>:nnoremap <lt>leader>x x<CR>,;x", "bc", 0, NULL},
+        {"abc", ":let mapleader = '\xC3\xA9'<CR>:nnoremap <lt>leader>x x<CR>\xC3\xA9x", "bc", 0,
+            NULL},
+        {"abc", ":let mapleader = ',' | nnoremap <lt>leader>x x<CR>,x", "bc", 0, NULL},
+        {"abc", ":let mapleader = ',' \" mine<CR>:nnoremap <lt>leader>x x<CR>,x", "bc", 0, NULL},
+        {"abc", ":let mapleader = ','<CR>:let mapleader = ''<CR>:nnoremap <lt>leader>x x<CR>\\x",
+            "bc", 0, NULL},
+        {"abc", ":nnoremap <lt>leader>x x<CR>:let mapleader = ','<CR>\\x", "bc", 0, NULL},
+        {"abc", ":let mapleader = ','<CR>:nnoremap Q <lt>leader>c<CR>lfcQ0Qx", "bc", 0, NULL},
+        // Each one is of its own.
+        {"abc", ":let maplocalleader = ','<CR>:nnoremap <lt>LocalLeader>x x<CR>,x", "bc", 0, NULL},
+        {"abc", ":let maplocalleader = ','<CR>:nnoremap <lt>leader>x x<CR>\\x", "bc", 0, NULL},
+        {"abc", ":let mapleader = ','<CR>:nnoremap <lt>localleader>x x<CR>\\x", "bc", 0, NULL}};
+    // Here and not in Neovim, where a variable may have any name and any value.
+    static const commands_row refused[] = {
+        {"abc", ":let foo = 1<CR>", "abc", 0, "E15: Invalid expression: foo = 1"},
+        {"abc", ":let mapleaders = ','<CR>", "abc", 0, "E15: Invalid expression: mapleaders = ','"},
+        {"abc", ":let mapleader .= ','<CR>", "abc", 0, "E15: Invalid expression: mapleader .= ','"},
+        {"abc",
+            ":let mapleader = "
+            "'aaaaaaaabbbbbbbbccccccccddddddddeeeeeeeeffffffffgggggggghhhhhhhh'<CR>",
+            "abc", 0,
+            "E474: Invalid argument: mapleader = "
+            "'aaaaaaaabbbbbbbbccccccccddddddddeeeeeeeeffffffffgggggggghhhhhhhh'"}};
+    check_rows(rows, sizeof(rows) / sizeof(rows[0]));
+    check_rows(refused, sizeof(refused) / sizeof(refused[0]));
+}
+
 static void the_blanks_before_a_pattern_mean_nothing(void) {
     static const char *const text = "foo a foo\nb foo\nc\nfoo d\nx b";
     const commands_row rows[] = {{text, ":v /foo/ d<CR>", "foo a foo\nb foo\nfoo d", 16, NULL},
@@ -2803,7 +2843,7 @@ int main(void) {
         TEST_CASE(a_match_is_found_after_the_end_of_a_selected_line),
         TEST_CASE(the_next_command_starts_where_vim_does),
         TEST_CASE(a_value_is_read_whole_or_refused), TEST_CASE(a_value_ends_where_its_command_does),
-        TEST_CASE(the_blanks_before_a_pattern_mean_nothing),
+        TEST_CASE(a_let_sets_the_leader), TEST_CASE(the_blanks_before_a_pattern_mean_nothing),
         TEST_CASE(a_key_of_two_parts_takes_both), TEST_CASE(a_ctrl_backslash_leaves_every_mode),
         TEST_CASE(a_block_starts_again_after_an_arrow),
         TEST_CASE(an_operator_goes_on_after_a_normal_that_fails),

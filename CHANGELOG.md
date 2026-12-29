@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- **Vim**: `:let mapleader = " "`, as in most `vimrc` files, sets the leader of the mappings that come after it, and
+  `:let maplocalleader` the one of `<localleader>`. Both were E15, and only `:set mapleader=,` did it.
 - **Vim**: `:\/` and `:\?` look for the last pattern of `/` or `:g`, and not for the one of a `:s`, which deleted another line.
   `:s\/x/`, `:s\&x&` and `:g\/d` are there, and any other sign after the backslash is E10.
 - **Vim**: `:&&`, `:&` and `:~` read a `~` of the replacement again, so it is the last text each time. After an empty one, a `~`

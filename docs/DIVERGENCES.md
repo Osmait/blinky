@@ -265,6 +265,8 @@ What nobody has recorded, and is not as Vim either:
 - `\=` in a replacement and `:let` take strings, numbers of base ten, registers as `@a`, and in a replacement `submatch(0)`
   to `submatch(9)`, joined with `.` or `..`. There is no other expression: it is E15 and the text stays as it was, where
   Neovim puts nothing in the place of each match. CTRL-R `=` takes the keys up to Enter and says E15, and so does `:put =`.
+- `:let` knows registers, `mapleader` and `maplocalleader`, these two also with `g:` and of 63 bytes at most. Any other
+  variable is E15, and so is `.=` with a leader. `:set mapleader=,` is here too, and in Vim there is no such option.
 - `:retab` takes one width. There is no `'vartabstop'`, so a list as `:retab 4,8` is E475.
 - CTRL-R types the tabs of any register, so with `'expandtab'` or `'softtabstop'` they are as the ones of the keyboard. Vim and
   Neovim 0.9 do so too. Neovim 0.13 puts a register with two lines or more as it is, if it is not `"`.

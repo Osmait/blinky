@@ -157,7 +157,9 @@ typedef struct bk_vim_options {
     uint32_t report;
     uint32_t undo_levels;
     uint32_t history;
+    // As a register has the keys. With nothing, each one is a backslash.
     uint8_t leader[BK_VIM_NAME_BYTES];
+    uint8_t local_leader[BK_VIM_NAME_BYTES];
 } bk_vim_options;
 
 /// The special marks of a buffer.
