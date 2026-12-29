@@ -212,6 +212,9 @@ const kinds = [
 	[3, () => `${one(['/', '/', '?'])}${broken()}<CR>${one(['', 'G$', 'gg'])}${one(['dgn', 'dgN', 'vgnd', 'vgNd', 'cgnZ<Esc>', 'vgnj<Esc>', 'vgny', 'vgnJ', 'gUgn', 'vgnd.', 'd2gn', 'gnrx'])}`],
 	// A mark beside lines that go in, also where a line is empty: before it and after it are one place then.
 	[2, () => `${maybe(2, () => 'O<Esc>')}ma${one(['yyp', 'yyP', 'yy2p', 'yyjp', 'yykP', 'o<Esc>', 'O<Esc>', ':t.<CR>', ':t-1<CR>', ':t$<CR>', ':m0<CR>', ':m$<CR>', 'Vyp', 'yypyyP'])}${one(['`ax', '`aiX<Esc>', 'd`a', 'y\'aP'])}`],
+	// An operator that waits for a `:normal`, which finds what it looks for or not, as a text object of a mapping.
+	[2, () => `${one(['d', 'c', 'y', 'gU', '>'])}:normal! ${one(['', 'l', 'j', 'w', 'vl'])}${one(['f(', 'fo', 'lf(', 'vi(', 'vi"', '9j', 'n', ':noh<C-v><CR>', ':2<C-v><CR>',
+		':s/o/0/<C-v><CR>', ':g/zz/d<C-v><CR>', ':foo<C-v><CR>'])}<CR>${one(['', '', 'x', 'zx<Esc>', 'zx<Esc>j.', 'j.', 'P'])}<Esc>`],
 	// What `:normal` leaves open for its next line, and the lines that a `:g` still has to go to.
 	[2, () => `:${one(['%', '1,2', '2,3', '.,$', 'g/./', 'g/o/', 'v/\\w/'])}normal ${one(['vl', 'v', 'V', 'lv', 'vlo', 'vd', 'vj', 'Vj', 'V<C-v><Esc>', 'v$'])}<CR>${one(['', 'd<Esc>', 'x', 'y<Esc>'])}`],
 	[2, () => `:${one(['g/^$/', 'v/\\w/', 'v/o/'])}${one(['', '', '1,2', '-1'])}normal ${one(['gJ', 'J', 'yyp', 'yyP', 'yyjp', 'jo', 'kO', 'dd', 'ddp', '2gJ'])}<CR>`],

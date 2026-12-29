@@ -171,7 +171,11 @@ void bk_vim_run_abort(bk_vim_window *window) {
     BK_ASSERT(window->buffer != NULL);
     if (window->is_peeking) run_peek(window);
     bk_vim_pending_clear(window);
-    window->held.is_held = false;
+    // A key of a `:normal` that finds nothing ends that one, and the operator that waits for it
+    // goes on. As in Vim, it does not if something was said.
+    const bool is_inside = vim->frames_count > window->held.frames;
+    const bool has_said = window->message.size > 0 && window->message_level == BK_VIM_FAILS;
+    if (!is_inside || has_said) window->held.is_held = false;
     bk_vim_type_drop(vim);
     bk_vim_area_fails(window);
     BK_ASSERT(window->pending.keys_count == 0);

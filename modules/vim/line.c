@@ -105,11 +105,14 @@ static bool line_run(bk_vim_window *window) {
     window->pending.line = line;
     window->pending.line_at = window->pending.keys_count;
     if (kind != ':') return bk_vim_search_run(window, line, kind == '/', count);
-    window->held = (bk_vim_held){.pending = window->pending,
-        .from = bk_vim_place_of(window, window->cursor),
-        .from_byte = window->cursor,
-        .frames = vim->frames_count,
-        .is_held = window->pending.op != BK_VIM_OP_NONE};
+    // A line inside of a `:normal` leaves the operator that waits for that one.
+    if (window->pending.op != BK_VIM_OP_NONE || vim->frames_count == 0) {
+        window->held = (bk_vim_held){.pending = window->pending,
+            .from = bk_vim_place_of(window, window->cursor),
+            .from_byte = window->cursor,
+            .frames = vim->frames_count,
+            .is_held = window->pending.op != BK_VIM_OP_NONE};
+    }
     bk_vim_pending_clear(window);
     if (!bk_vim_ex_type(window, line, is_typed)) return false;
     // The keys of a `:normal` are not done yet.
