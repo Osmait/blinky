@@ -79,7 +79,7 @@ static void command_take(limits_case *self) {
         BLK_DO_INDENTATION_TO_SPACES, BLK_DO_INDENTATION_TO_TABS, BLK_DO_REINDENT,
         BLK_DO_ADD_NEXT_MATCH, BLK_DO_SELECT_MATCHES, BLK_DO_DELETE_LEFT, BLK_DO_TRANSPOSE_LETTERS,
         BLK_DO_LINE_AFTER, KIND_SNIPPET, KIND_SNIPPET, KIND_SNIPPET_EDITS, BLK_DO_FINAL_BREAK,
-        KIND_EDITS, KIND_EDITS, BLK_DO_WORD_DELETE_LEFT, BLK_DO_CUT};
+        KIND_EDITS, KIND_EDITS, BLK_DO_WORD_DELETE_LEFT, BLK_DO_CUT, BLK_DO_MARK_SET};
     self->kind = kinds[take(self) % (sizeof(kinds) / sizeof(kinds[0]))];
     self->flags = self->kind == BLK_DO_TYPE && (take(self) & 1U) != 0 ? BLK_HOW_KEYBOARD : 0U;
     self->written = texts[take(self) % (sizeof(texts) / sizeof(texts[0]))];
@@ -285,8 +285,8 @@ uint32_t limits_model_run(const uint8_t *data, uint32_t size_bytes) {
     limits_all now = large;
     now.of[BLK_FULL_TEXT] = self.text_bytes + 1U + take(&self);
     now.of[BLK_FULL_UNDO_STEPS] = 1U + (take(&self) % 8U);
-    // The editor needs some of them for its cursors.
-    now.of[BLK_FULL_ANCHORS] = (4U * CURSORS_COUNT_MAX) + 2U + (take(&self) % 16U);
+    // With fewer than two for each cursor, which it asks for, some of them stay in their column.
+    now.of[BLK_FULL_ANCHORS] = 1U + (take(&self) % 32U);
     now.of[BLK_FULL_EDITS] = CURSORS_COUNT_MAX + (take(&self) % 8U);
     now.of[BLK_FULL_EDITS_TEXT] = 1U + take(&self);
     now.of[BLK_FULL_LINE] = 1U + (take(&self) % 16U);

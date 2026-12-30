@@ -32,6 +32,7 @@ static bk_result mark_set(bk_editor *editor, const bk_reader *reader, bk_spot sp
         editor->document, bk_spot_byte(reader, spot), BK_SIDE_AFTER, &editor->mark);
     BK_ASSERT(result != BK_INVALID);
     editor->has_mark = result == BK_OK;
+    if (!editor->has_mark) editor->limit = BK_LIMIT_ANCHORS;
     return result;
 }
 

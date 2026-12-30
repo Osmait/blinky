@@ -19,8 +19,9 @@
 #define COMMAND_RUBY 1U // Its lines have rules of indentation.
 
 typedef enum room_limit {
-    ROOM_TEXT, // Of the document, which can have more later. The others are of the editor.
+    ROOM_TEXT, // Of the document, which can have more later.
     ROOM_UNDO_STEPS,
+    ROOM_ANCHORS, // Of the document too.
     ROOM_EDITS,
     ROOM_EDITS_TEXT,
     ROOM_LINE,
@@ -52,6 +53,7 @@ typedef struct command_world {
     blk_document_colours *colours;
     blk_document_brackets *brackets;
     blk_growing *growing;
+    room_limit limit;     // The one that is small, or ROOM_LIMITS.
     uint32_t author_left; // Of the edits that it takes.
     uint32_t author_count;
     bool has_author;

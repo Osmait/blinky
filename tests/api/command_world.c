@@ -61,7 +61,7 @@ static uint32_t limit_or(room_limit limit, room_limit which, uint32_t value, uin
 
 bool command_world_open(
     command_world *self, blk_piece text, uint32_t language, room_limit limit, uint32_t value) {
-    *self = (command_world){.document = NULL};
+    *self = (command_world){.document = NULL, .limit = limit};
     const blk_allocator allocator = app_allocator(&self->memory);
     const uint64_t bytes = text.text_bytes;
     const uint32_t room = limit_or(limit, ROOM_TEXT, value, 65536);
@@ -72,7 +72,7 @@ bool command_world_open(
         .text_bytes_max = bytes + room,
         .undo_steps_max = limit_or(limit, ROOM_UNDO_STEPS, value, 256),
         .edits_max = 16,
-        .anchors_max = 1024};
+        .anchors_max = limit_or(limit, ROOM_ANCHORS, value, 1024)};
     if (blk_document_create(&document, &self->document) != BLK_OK) return false;
     const blk_editor_options editor = {.size = sizeof(editor),
         .cursors_max = COMMAND_CURSORS,

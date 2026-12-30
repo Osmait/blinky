@@ -18,7 +18,7 @@
 #define ROOM_TURNS 8U
 
 static const char *const limit_names[ROOM_LIMITS] = {"text_bytes_max", "undo_steps_max",
-    "edits_max", "text_bytes_max of the editor", "line_bytes_max", "sort_lines_max",
+    "anchors_max", "edits_max", "text_bytes_max of the editor", "line_bytes_max", "sort_lines_max",
     "find_bytes_max", "closed_max", "compose_bytes_max", "undo_groups_max", "undo_selections_max",
     "cursor_undo_selections_max", "edits of the author"};
 
@@ -75,10 +75,25 @@ static bool is_right = true;
         }                                                                                          \
     } while (false)
 
+/// Which one an app has to make larger. BLK_FULL_NONE for the ones that never refuse a command.
+static uint32_t limit_full_of(room_limit limit) {
+    static const uint32_t names[ROOM_LIMITS] = {[ROOM_TEXT] = BLK_FULL_TEXT,
+        [ROOM_UNDO_STEPS] = BLK_FULL_UNDO_STEPS,
+        [ROOM_ANCHORS] = BLK_FULL_ANCHORS,
+        [ROOM_EDITS] = BLK_FULL_EDITS,
+        [ROOM_EDITS_TEXT] = BLK_FULL_EDITS_TEXT,
+        [ROOM_LINE] = BLK_FULL_LINE,
+        [ROOM_SORT_LINES] = BLK_FULL_SORT_LINES,
+        [ROOM_FIND] = BLK_FULL_FIND,
+        [ROOM_AUTHOR] = BLK_FULL_AUTHOR};
+    TEST_CHECK(limit < ROOM_LIMITS);
+    return names[limit];
+}
+
 /// What was refused changed nothing, but for the letters that it says that were typed.
 static void refused_check(
     const command_world *self, const command_seen *before, const blk_editor_answer *answer) {
-    ROOM_CHECK(answer->limit_full != 0);
+    ROOM_CHECK(answer->limit_full == limit_full_of(self->limit));
     if (answer->missing_bytes > 0) {
         ROOM_CHECK(
             answer->limit_full == BLK_FULL_TEXT || answer->limit_full == BLK_FULL_UNDO_STEPS);
@@ -144,6 +159,14 @@ static bool is_another_way(room_limit limit, uint32_t kind) {
     return limit == ROOM_CURSOR_UNDO && (kind == BLK_DO_CURSOR_UNDO || kind == BLK_DO_CURSOR_REDO);
 }
 
+/// The same for the places of the document. A cursor without its two, which `anchors_max` asks for,
+/// stays in its column when what is before it changes, and a pair without its three is not closed.
+static bool is_without_places(uint32_t value, uint32_t kind, uint32_t cursors) {
+    TEST_CHECK(cursors > 0);
+    TEST_CHECK(cursors <= COMMAND_CURSORS);
+    return value < 2U * cursors || (kind == BLK_DO_TYPE && value < (2U + 3U) * cursors);
+}
+
 typedef struct room_case {
     const sweep_command *command;
     const char *text;
@@ -159,8 +182,8 @@ static bool value_check(const room_case *what, room_limit limit, uint32_t value,
         return false;
     command_seen first;
     command_seen now;
-    command_world_see(&self, &first);
     world_select(&self, what->shape);
+    command_world_see(&self, &first);
     blk_result done = BLK_OK;
     bool is_enough = false;
     bool is_known = false;
@@ -168,7 +191,9 @@ static bool value_check(const room_case *what, room_limit limit, uint32_t value,
         world_try(&self, what->command, &done)) {
         command_world_see(&self, &now);
         is_enough = done == what->all_done && command_seen_is_same(&now, what->all);
-        is_known = is_another_way(limit, what->command->kind);
+        is_known = limit == ROOM_ANCHORS
+                       ? is_without_places(value, what->command->kind, first.selections_count)
+                       : is_another_way(limit, what->command->kind);
         ROOM_CHECK(is_enough || is_known);
     }
     ROOM_CHECK(is_enough || !was_enough); // More room is never worse.

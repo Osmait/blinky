@@ -4,6 +4,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- `BLK_DO_MARK_SET` in a document without room for one more place says BLK_FULL_ANCHORS in `limit_full`: a larger `anchors_max` helps.
+  It said BLK_FULL_FIXED, that nothing does.
 - **Several people**: accepting a proposal leaves what another person wrote at the cursor while the list was open, and only takes the
   rest of the word if nobody else changed it. It **deleted their text for everybody**. When they move the word itself, with text
   before it in its line, the list closes, also if a letter comes before the app says anything: it wrote over other letters.
